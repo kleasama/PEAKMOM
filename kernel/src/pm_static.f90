@@ -96,8 +96,10 @@ contains
       rm = sqrt(r02 + sm*sm)
       rp = sqrt(r02 + sq*sq)
       ! The argument of the logarithm by the signs of the edge parameters: the form that
-      ! does not cancel for an edge ahead of, behind, or across the projection.
-      lg = pm_flog(merge((sq + rp)/(sm + rm), merge((rm - sm)/(rp - sq), &
+      ! does not cancel for an edge ahead of, behind, or across the projection (the
+      ! unselected forms may divide by zero, hence the guards).
+      lg = pm_flog(merge((sq + rp)/max(sm + rm, tiny(1.0_dp)), &
+           merge((rm - sm)/max(rp - sq, tiny(1.0_dp)), &
            (sq + rp)*(rm - sm)/max(r02, tiny(1.0_dp)), sq.le.0.0_dp), sm.ge.0.0_dp))
       jm1(:, 0, l) = lg
       j1(:, 0, l) = 0.5_dp*(sq*rp - sm*rm + r02*lg)
