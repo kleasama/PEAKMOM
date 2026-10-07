@@ -30,6 +30,7 @@ Commit format: `<area>: <imperative summary>` (+ optional body). No co-author li
 | P3 | perf | AVX-512 library slower than AVX2 on far pairs; load policy "widest wins" | open (Phase 4) |
 | P4 | hygiene | stray artifacts in the tree: `kernel/pm_kinds.mod`, `kernel/pm_samples.txt`, `kernel/validation/pm_samples.txt`, `kernel/pec_sphere_rcs_L3_ka2.png` | fixed ⟂1 |
 
+| B8 | medium, silent | touching strips padded the unused lanes with distance 1: for a growing kernel (Im k < 0, e.g. a pair of size 1e-6 at k·d = 2 − 0.4i → Im k = −4e5) e^{ik} overflowed there, and although the lanes weigh zero the ladder saw NaN: self pair est 0 (status 0), common edge est 1e308 (status 5). Found by the FPE-trapping sweep. Padding now repeats the last active distance. | fixed 6443cf7 |
 | B7 | note | est covers the moments and L; the composed K of a needle pair sharing its short edge cancels at O(h) (both long axes ⊥ the short edge), so K carries the moments' error × 1/h (2e-4 of \|K\| for h = 1e-6 at tol 1e-8) while \|K\| ≈ 1e-7 \|L\|. Harness measures K against max(\|K\|, \|L\|). | noted |
 
 ## Checklist
@@ -54,8 +55,8 @@ Legend: ☐ pending · ◐ in progress · ☑ done · ⟂ checkpoint (commit, re
 | 2.2 | geometry torture: slivers/needles/caps to the 1e-12 degeneracy edge, obtuse 179.9°, ε-shifted copies (1e-14..1e-2 d), gap just above/below `snap`, T-junctions, crossings, coplanar overlaps, piercing, hovering vertex, size ratios 1e3 | ☑ | found B3, B4; h ≤ 1e-11 "errors" are input conditioning (height known to ε·\|x\|/h) — tolerance follows it; h = 1e-9 slivers/caps in touching configurations return status 3 (NaN) → to investigate |
 | 2.3 | electrical-size torture: k·d 0.001..200 on all classes; est honesty (status 0 ⇒ err ≤ tol, err ≤ 10·est) | ☑ | found B1 (touching, absolute \|k\|) and B6 (near, k·d ≳ 30) |
 | 2.4 | point/plane-wave entries: points on vertices, edges, interior, grazing, far; directions non-unit (reject), huge batches | ☑ | found B5; jump relations verified to O(h/dist-to-edge) |
-| 2.5 | memory/UB: Debug `-fcheck=all -fsanitize=address,undefined` over tests + reduced stress; valgrind on test_api | ◐ | `-fcheck=all` quick suite: caught B3 (pre-fix lib); valgrind `--track-origins` on test_api clean; `-finit-real=snan` build clean; ASan/UBSan preset pending |
-| 2.6 | thread safety: concurrent batched calls from several caller threads (pool-busy path), TSan build of runtime | ☐ | |
+| 2.5 | memory/UB: Debug `-fcheck=all -fsanitize=address,undefined` over tests + reduced stress; valgrind on test_api | ☑ | `-fcheck=all` quick suite clean after B3; valgrind `--track-origins` on test_api: 0 errors (post-B2); `-finit-real=snan` clean; ASan+UBSan (scratch build, -O1): test_api/test_accuracy/test_c clean, quick stress suite clean; FPE-trapping build (MXCSR unmasked invalid/zero): found B8, the rest are deliberate overflow tests and masked unselected `merge` branches (guarded in a5dce45) |
+| 2.6 | thread safety: concurrent batched calls from several caller threads (pool-busy path), TSan build of runtime | ☑ | 3 caller threads × inner pools of 4 on 240 mixed pairs: bitwise identical to the single-threaded run (release); TSan build: test_api and the concurrent driver report no races |
 | 2.7 | file every finding above as B*n* with a 5-line reproducer | ☑ | B1–B6 above; reproducers in each regression test of `test_api.f90` |
 | ⟂2 | commit "test: …", review | ☑ | stress harness committed (435f911) |
 
@@ -65,7 +66,8 @@ Legend: ☐ pending · ◐ in progress · ☑ done · ⟂ checkpoint (commit, re
 | 3.1 | B1: active-lane Miller start degree, 1e150 rescaling, forward recurrence for κ ≥ 2n_d+40; regression test = scale invariance at \|k\| 2.4e6 | ☑ | a189ae4 |
 | 3.2 | B2–B5 fixed with regression tests (one commit each) | ☑ | be69c51 b7fef5b 8ee3f3a 4e513fe |
 | 3.2b | B6: honest remainder estimate at the degree cap | ☑ | regression: lifted copy k·d 99 → status 5 |
-| 3.2c | status 3 (NaN) for h = 1e-9 slivers/caps in touching configurations | ☐ | |
+| 3.2c | status 3 (NaN) for h = 1e-9 slivers/caps in touching configurations | ☑ | empty rule piece (45ea558); the nearly coincident sliver copies sharing an edge return status 5 (honest) |
+| 3.4 | coverage ≥ 95 % | ☑ | **96.9 %** (`make coverage`); added tests: sliver source near pair (thin route), common edge at k·d 97 (forward recurrence); uncovered: Miller rescale guard (unreachable in double for these rules), error-path lines |
 | 3.3 | regressions guarded by ctest | ☑ | added to `test_api.f90` (each verified to fail on the old source) |
 | ⟂3 | commit(s), review | ☐ | |
 

@@ -303,6 +303,17 @@ program test_api
   call check(st.eq.0 .and. st2.eq.0 .and. &
        maxval(abs(a - transpose(zl))).le.1.0e-12_dp*maxval(abs(a)), &
        'sliver of height 1e-9 sharing a vertex: evaluated in both roles')
+  ! A near pair whose source is a sliver (height 1e-5): the collapsed source route against
+  ! the closed forms of the swapped roles.
+  vj1 = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp]
+  vc = [0.1_dp, 0.2_dp, 0.05_dp, 0.9_dp, 0.3_dp, 0.05_dp, 0.5_dp, 0.25001_dp, 0.05_dp]
+  st = peakmom_eval_moments_pair(vj1, vc, 2.4_dp, 0.0_dp, 1, 1, o, c_loc(a), c_null_ptr, &
+       c_null_ptr, c_null_ptr, est)
+  st2 = peakmom_eval_moments_pair(vc, vj1, 2.4_dp, 0.0_dp, 1, 1, o, c_loc(zl), &
+       c_null_ptr, c_null_ptr, c_null_ptr, eb(1))
+  call check(st.eq.0 .and. st2.eq.0 .and. &
+       maxval(abs(a - transpose(zl))).le.10*o%tol*maxval(abs(a)), &
+       'near pair with a sliver source: both routes agree')
   vj1 = [0.16100639750493273_dp, 0.9048389750750361_dp, 0.39413623171137374_dp, &
        0.11975548783487416_dp, 0.8793445108320882_dp, 0.4608816056243803_dp, &
        0.19822722205588694_dp, 0.8685344953217569_dp, 0.4542618175371855_dp]
@@ -341,6 +352,16 @@ program test_api
        maxval(abs(znl - 1.0e18_dp*a)).le.1.0e-12_dp*maxval(abs(znl)) .and. &
        maxval(abs(zk - 1.0e12_dp*zl)).le.1.0e-12_dp*maxval(abs(znl)), &
        'common edge at k = (2 - 0.4i) 1e6: A, C and the estimate of the unit-size pair')
+  ! At k diam = 97 the strips take the forward recurrence: the ladder against order 32.
+  st = peakmom_eval_moments_pair(vt, vsnap, 80.0_dp, 0.0_dp, 1, 1, o, c_loc(znl), &
+       c_null_ptr, c_null_ptr, c_null_ptr, est)
+  o%fixed_order = 32
+  st2 = peakmom_eval_moments_pair(vt, vsnap, 80.0_dp, 0.0_dp, 1, 1, o, c_loc(a), &
+       c_null_ptr, c_null_ptr, c_null_ptr, eb(1))
+  o%fixed_order = 0
+  call check(st.eq.0 .and. st2.eq.0 .and. &
+       maxval(abs(znl - a)).le.1.0e-10_dp*maxval(abs(a)), &
+       'common edge at k diam = 97: the ladder agrees with order 32')
   ! Identity terms of the self pair with the source vertices rotated.
   st = peakmom_eval_tested_pair(vt, vt, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
        c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 8, o, c_null_ptr, &
