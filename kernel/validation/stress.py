@@ -381,15 +381,51 @@ def shape_grad(p, lam, j, G):
     return out
 
 
+def arcioni(P):
+    """Closed-form static p = 1 self terms of Arcioni, Bressan and Perregrini in 40-digit arithmetic:
+    I1 = int int 1/R and J_ij = int int (r - p_i).(r - p_j)/R, with the edge lengths and the area."""
+    import mpmath as mp
+    mp.mp.dps = 40
+    Q = [[mp.mpf(float(x)) for x in row] for row in P]
+    dist = lambda u, v: mp.sqrt(sum((a - b)**2 for a, b in zip(u, v)))
+    ell = [dist(Q[2], Q[1]), dist(Q[0], Q[2]), dist(Q[1], Q[0])]
+    s = sum(ell)/2
+    A = mp.sqrt(s*(s - ell[0])*(s - ell[1])*(s - ell[2]))
+    lg = [mp.log(1 - x/s) for x in ell]
+    I1 = -mp.mpf(4)/3*A*A*sum(g/x for g, x in zip(lg, ell))
+    J = np.zeros((3, 3))
+    for i in range(3):
+        for j in range(3):
+            m = i if i == j else 3 - i - j
+            ib, ic = [q for q in range(3) if q != m]
+            a, b, c = ell[m], ell[ib], ell[ic]
+            La, Lb, Lc = lg[m], lg[ib], lg[ic]
+            if i == j:
+                v = A*A/30*((10 + 3*(c*c - a*a)/(b*b) - 3*(a*a - b*b)/(c*c))*a
+                            - (5 - 3*(a*a - b*b)/(c*c) - 2*(b*b - c*c)/(a*a))*b
+                            - (5 + 3*(c*c - a*a)/(b*b) + 2*(b*b - c*c)/(a*a))*c
+                            + (a*a - 3*b*b - 3*c*c - 8*A*A/(a*a))*2/a*La
+                            + (a*a - 2*b*b - 4*c*c + 6*A*A/(b*b))*4/b*Lb
+                            + (a*a - 4*b*b - 2*c*c + 6*A*A/(c*c))*4/c*Lc)
+            else:
+                v = A*A/60*((-10 + (c*c - a*a)/(b*b) - (a*a - b*b)/(c*c))*a
+                            + (5 + (a*a - b*b)/(c*c) - 6*(b*b - c*c)/(a*a))*b
+                            + (5 - (c*c - a*a)/(b*b) + 6*(b*b - c*c)/(a*a))*c
+                            + (2*a*a - b*b - c*c + 4*A*A/(a*a))*12/a*La
+                            + (9*a*a - 3*b*b - c*c + 4*A*A/(b*b))*2/b*Lb
+                            + (9*a*a - b*b - 3*c*c + 4*A*A/(c*c))*2/c*Lc)
+            J[i, j] = float(v)
+    return float(I1), J, np.array([float(x) for x in ell]), float(A)
+
+
 def check_static(rng):
     """k = 0: self pairs against the closed forms of Arcioni, Bressan and Perregrini (int int 1/R and
-    int int f_i.f_j/R of the RWG functions), including slivers; moments against fixed order 40."""
-    from reference import arcioni_J
+    int int f_i.f_j/R of the RWG functions) in 40-digit arithmetic, including slivers."""
     for name, P in list(shapes().items()) + [(f'random{i}', random_tri(rng, kind)) for i, kind in
                                              enumerate(['random', 'sliver', 'cap', 'needle'])]:
         for tol in ((1e-6, 1e-10, 1e-13) if not QUICK else (1e-10,)):
             m, e, st = moments(P, P, 0.0, p=1, parts=1, tol=tol)
-            I1, J, ell, A = arcioni_J(P)
+            I1, J, ell, A = arcioni(P)
             F = (ell/(2*A))[:, None, None]*(P[None, :, :] - P[:, None, :])
             G = np.einsum('iax,jbx,ab->ij', F, F, PI4*m['A'])
             Jc = np.outer(ell, ell)/(4*A*A)*J
@@ -664,11 +700,13 @@ def check_identity(rng):
         # <f_a, f_b> = l_a l_b /(4 A^2) int (r - p_a).(r - p_b) = l_a l_b/(4A) [ (c-p_a).(c-p_b) + sum_i |p_i - c|^2/12 ]
         G = np.array([[ell[a]*ell[b]/(4*area)*((c - P[a]) @ (c - P[b]) + sum(((P[i] - c)**2).sum() for i in range(3))/12)
                        for b in range(3)] for a in range(3)])
+        # int f_a.(n x f_b) = l_a l_b/(4A) n.((p_b - c) x (p_a - c))
+        H = np.array([[ell[a]*ell[b]/(4*area)*(n @ np.cross(P[b] - c, P[a] - c)) for b in range(3)] for a in range(3)])
         for kd in (0.5, 2.4, 1 - 1j):
             for perm in ((0, 1, 2), (1, 2, 0), (0, 2, 1)):
                 b, e, st = blocks(P, P[list(perm)], kd, ops=pm.K | pm.NK, tol=1e-9)
                 ix = np.ix_(range(3), list(perm))
-                err = max(rel(b['i4nK'], sgn(perm)*G[ix]), rel(b['i4K'], np.zeros((3, 3)), np.abs(G).max()),
+                err = max(rel(b['i4nK'], sgn(perm)*G[ix]), rel(b['i4K'], sgn(perm)*H[ix], np.abs(G).max()),
                           rel(b['K'], np.zeros((3, 3)), np.abs(G).max()), rel(b['nK'], np.zeros((3, 3)), np.abs(G).max()))
                 record('identity', f'k·d={kd} perm={perm}', err, 1e-13, e, st, repro(P, P[list(perm)], kd, 1, 1e-9))
 

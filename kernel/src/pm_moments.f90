@@ -7,7 +7,7 @@ module pm_moments
 ! Constants
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument, pm_err_nonfinite_input, &
-       pm_err_tolerance_not_met, pm_err_overlapping
+       pm_err_degenerate_triangle, pm_err_tolerance_not_met, pm_err_overlapping
 ! Interfaces
   use pm_shapes, only: pm_max_shapes, pm_shape_nodes, pm_shape_eval
   use pm_geom, only: cross3, dist2, tri_check, tri_diam, tri_radius, tri_dist, &
@@ -102,8 +102,10 @@ contains
 
 
 !=========================================================================================
-! Each vertex of pt within eps of a not yet matched vertex of ps snapped onto it;
-! nshared counts the distinct shared vertices.
+! Each vertex of pt within eps of a not yet matched vertex of ps snapped onto it, the exact
+! coincidences matched first (a vertex of pt within eps of two vertices of ps must take the
+! one it equals, or two vertices of pt could end on one point); nshared counts the distinct
+! shared vertices.
 
   pure subroutine snap_pair(pt, ps, eps, nshared)
     implicit none
@@ -115,19 +117,27 @@ contains
     integer, intent(out) :: nshared
 
 ! Local variables
-    integer :: i, j
-    logical :: matched(3)
+    real(dp) :: d2, lim
+    integer :: pass, i, j
+    logical :: matched(3), done(3)
 
     nshared = 0
     matched = .false.
-    do i = 1, 3
-      do j = 1, 3
-        if (.not.matched(j) .and. dist2(pt(:, i), ps(:, j)).le.eps*eps) then
-          pt(:, i) = ps(:, j)
-          matched(j) = .true.
-          nshared = nshared + 1
-          exit
-        end if
+    done = .false.
+    do pass = 1, 2
+      lim = merge(0.0_dp, eps*eps, pass.eq.1)
+      do i = 1, 3
+        if (done(i)) cycle
+        do j = 1, 3
+          d2 = dist2(pt(:, i), ps(:, j))
+          if (.not.matched(j) .and. d2.le.lim) then
+            pt(:, i) = ps(:, j)
+            matched(j) = .true.
+            done(i) = .true.
+            nshared = nshared + 1
+            exit
+          end if
+        end do
       end do
     end do
 
@@ -180,6 +190,9 @@ contains
     r = (sqrt(dist2(tsum, ssum))/3 - trad - srad)/dm
     if (r.lt.far_sphere) then
       call snap_pair(pt, ps, opts%snap*dm, nsh)
+      ! A triangle whose vertices are not distinct at the snapping distance has collapsed.
+      if (min(dist2(pt(:, 1), pt(:, 2)), dist2(pt(:, 2), pt(:, 3)), &
+           dist2(pt(:, 3), pt(:, 1))).le.0.0_dp) status = pm_err_degenerate_triangle
       return
     end if
     call pm_far_model(r, kd, b, p, deg, rate)
