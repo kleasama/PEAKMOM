@@ -388,6 +388,14 @@ program test_api
        c_null_ptr, c_null_ptr, est)
   call check(st.eq.0 .and. est.lt.0, 'fixed order near pair reports no estimate')
 
+  ! A near pair at k d = 99, beyond the largest remainder rule, says so.
+  o%tol = 1.0e-4_dp
+  o%fixed_order = 0
+  st = peakmom_eval_moments_pair(unit, unit + [0.0_dp, 0.0_dp, 0.02_dp, 0.0_dp, 0.0_dp, &
+       0.02_dp, 0.0_dp, 0.0_dp, 0.02_dp], 70.0_dp, 0.0_dp, 1, 1, o, c_loc(zd), &
+       c_null_ptr, c_null_ptr, c_null_ptr, est)
+  call check(st.eq.5 .and. est.ge.1.0e-2_dp, 'under-resolved near pair not met')
+
   ! The a-priori orders on trust: no estimate, and a far pair still near the ladder.
   o%tol = 1.0e-8_dp
   o%fixed_order = 0

@@ -330,7 +330,8 @@ contains
 !=========================================================================================
 ! Pair context: geometry, orders (n and the oscillation points of the pair diameter) and
 ! the remainder rule of T' at the model degree for the phase range |k| dmax, dmax the
-! largest distance between vertices of the pair.
+! largest distance between vertices of the pair, capped at the largest rule so that the
+! check compares two different rules there.
 
   pure subroutine setup(pt, ps, p, k, tol, n, want_c, cx)
     implicit none
@@ -376,8 +377,8 @@ contains
       end do
     end do
     cx%nj = min(max_extra, ceiling(0.5_dp*cx%ak*dmax))
-    cx%deg = cx%p + ceiling((log10(1/tol) + 1)*(1 + rem_tol*cx%ak*dmax) + &
-         rem_kd*cx%ak*dmax - rem_shift)
+    cx%deg = min(pm_tri_product_max_degree, cx%p + ceiling((log10(1/tol) + 1)* &
+         (1 + rem_tol*cx%ak*dmax) + rem_kd*cx%ak*dmax - rem_shift))
     call remainder_rule(cx)
 
 ! Finished
@@ -848,7 +849,7 @@ contains
     if (cx%deg.le.pm_tri_table_max_degree) then
       call pm_tri_dunavant(cx%deg, rd, cx%nrem, bq, wq, st)
     else
-      call pm_tri_product(min(cx%deg, pm_tri_product_max_degree), rd, cx%nrem, bq, wq, st)
+      call pm_tri_product(cx%deg, rd, cx%nrem, bq, wq, st)
     end if
     sc = 0.5_dp*norm2(cross3(cx%ps(:, 2) - cx%ps(:, 1), cx%ps(:, 3) - cx%ps(:, 1)))/pi4
     do i = 1, cx%nrem
