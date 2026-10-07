@@ -485,6 +485,7 @@ def check_geometry(rng):
                  'needle': np.array([[0, 0, 0], e1, e1 + h*e2])}[kind]
             Rm = rot(rng.normal(size=3), rng.uniform(0, 3))
             P = P @ Rm.T + rng.normal(size=3)
+            cond = 2e-16*np.abs(P).max()/h                       # the height is known to this
             for cls in ('self', 'edge', 'vertex', 'near', 'far'):
                 S = place(rng, P, cls)
                 for kd in (0.0, 2.4):
@@ -496,7 +497,7 @@ def check_geometry(rng):
                     m1, e1_, s1 = moments(S, P, kd, p=1, tol=tol)
                     m2, e2_, s2 = moments(P*1e3 + 5.0, S*1e3 + 5.0, kd/1e3, p=1, tol=tol)
                     err = max(rel(m1['A'].T, m0['A']), rel(m2['A']/1e9, m0['A']))
-                    record('geometry', f'{kind} h={h:g} {cls} k·d={kd}', err, tol, max(e0, e1_, e2_),
+                    record('geometry', f'{kind} h={h:g} {cls} k·d={kd}', err, max(tol, 30*cond), max(e0, e1_, e2_),
                            5 if 5 in (s0, s1, s2) else max(s0, s1, s2), repro(P, S, kd, 1, tol))
     for ratio in (10.0, 100.0, 1000.0):
         for trial in range(3 if not QUICK else 1):
@@ -619,6 +620,7 @@ def check_points(rng):
                 lam = rng.dirichlet([3, 3, 3])
                 x0 = lam @ P
                 N0 = np.array([shape_vals(p, lam[None], j)[0] for j in range((p + 1)*(p + 2)//2)])
+                de = min(2*0.5*a2*lam[l]/np.linalg.norm(P[(l + 2) % 3] - P[(l + 1) % 3]) for l in range(3))/d
                 on = pm.point_moments(P, kd, x0, p=p, tol=tol)
                 for h in (1e-2, 1e-4, 1e-6, 1e-8):
                     up = pm.point_moments(P, kd, x0 + h*d*n, p=p, tol=tol)
@@ -630,23 +632,26 @@ def check_points(rng):
                     gpv = np.abs(0.5*(up['gradS'][:, :, 0] + dn['gradS'][:, :, 0]) - on['gradS'][:, :, 0]).max()/np.abs(on['gradS']).max()
                     cont = np.abs(up['S'][:, 0] - on['S'][:, 0]).max()/sc
                     st = max(on['status'], up['status'], dn['status'])
-                    record('points/jump', f'p={p} k·d={kd} h={h:g}: [Sp] = N (O(h))', jump, max(tol, 20*h), up['est'], st,
+                    hb = 20*h/de                                    # O(h/distance to the nearest edge)
+                    record('points/jump', f'p={p} k·d={kd} h={h:g}: [Sp] = N (O(h))', jump, max(tol, hb), up['est'], st,
                            repro(P, P, kd, p, tol, f'x0={x0.tolist()} h={h}'))
-                    record('points/jump', f'p={p} k·d={kd} h={h:g}: mean Sp = PV (O(h))', pv, max(tol, 20*h), up['est'], st)
-                    record('points/jump', f'p={p} k·d={kd} h={h:g}: [grad S] = -n N (O(h))', gj, max(tol, 20*h), up['est'], st)
+                    record('points/jump', f'p={p} k·d={kd} h={h:g}: mean Sp = PV (O(h))', pv, max(tol, hb), up['est'], st)
+                    record('points/jump', f'p={p} k·d={kd} h={h:g}: [grad S] = -n N (O(h))', gj, max(tol, hb), up['est'], st)
                     record('points/jump', f'p={p} k·d={kd} h={h:g}: mean grad S = PV (O(h log h))', gpv,
-                           max(tol, 60*h*max(1, -np.log(h))), up['est'], st)
+                           max(tol, 3*hb*max(1, -np.log(h))), up['est'], st)
                     record('points/jump', f'p={p} k·d={kd} h={h:g}: S continuous (O(h log h))', cont,
-                           max(tol, 20*h*max(1, -np.log(h))), up['est'], st)
-                # scale invariance of the potentials: S ~ s, Sp ~ 1, gradS ~ 1
-                for s in (1e-6, 1e3):
+                           max(tol, hb*max(1, -np.log(h))), up['est'], st)
+                # scale invariance of the potentials at an offset of 3: S ~ s, Sp ~ 1, gradS ~ 1 (the gradient only
+                # off the boundary of T', where it is log-singular); at s = 1e-6 the coordinates carry 2e-10 of noise
+                for s in (1e-3, 1e3, 1e-6):
                     pts = np.array([x0 + 0.3*d*n, x0, P[0], 0.5*(P[0] + P[1]), x0 + 5*d*n])
                     r0 = pm.point_moments(P, kd, pts, p=p, tol=tol)
                     r1 = pm.point_moments(P*s + 3.0, kd/s, pts*s + 3.0, p=p, tol=tol)
-                    err = max(rel(r1['S']/s, r0['S']), rel(r1['Sp'], r0['Sp'], np.abs(r0['S']).max()/d),
-                              rel(r1['gradS'], r0['gradS'], np.abs(r0['S']).max()/d))
-                    record('points/scale', f'p={p} k·d={kd} s={s:g}', err, 10*tol, max(r0['est'], r1['est']),
-                           max(r0['status'], r1['status']), repro(P, P, kd, p, tol, f's={s}'))
+                    sc = np.abs(r0['S']).max()/d
+                    err = max(rel(r1['S']/s, r0['S']), rel(r1['Sp'], r0['Sp'], sc),
+                              rel(r1['gradS'][:, :, [0, 1, 4]], r0['gradS'][:, :, [0, 1, 4]], sc))
+                    record('points/scale', f'p={p} k·d={kd} s={s:g}', err, 10*tol if s > 1e-5 else 1e-4,
+                           max(r0['est'], r1['est']), max(r0['status'], r1['status']), repro(P, P, kd, p, tol, f's={s}'))
                 # far point against the plane-wave moment: S_j(x) -> e^{ik r}/(4 pi r) P_j(-r^) for |x| -> inf
                 if kd != 0 and np.isreal(kd):
                     rh = rng.normal(size=3)
@@ -686,7 +691,8 @@ def check_pw(rng):
                     record('pw', f'p={p} k·d={kd} tol={tol:g}', rel(r['P'], ref), tol, r['est'], r['status'],
                            repro(P, P, kd, p, tol))
         r = pm.pw_moments(P, 0.0, dirs, p=1, tol=1e-12)
-        record('pw/static', 'p=1 k=0: int N_j = |T|/3', rel(r['P'], np.full((3, 50), area/3)), 1e-14, r['est'], r['status'])
+        record('pw/static', 'p=1 k=0: int N_j = |T|/3', rel(r['P'], np.full((3, 50), area/3)), 1e-14*d*d/area, r['est'],
+               r['status'])
 
 
 def check_identity(rng):
@@ -844,8 +850,12 @@ def check_complex_k(rng):
                     err = max(rel(m1['A'].T, m0['A']), rel(m2['A']/27, m0['A']),
                               rel(m1['D'].transpose(1, 0, 2), m0['B'], np.abs(m0['A']).max()))
                     finite = all(np.isfinite(v).all() for v in m0.values())
-                    record('complex-k', f'{cls} k·d={kd}', err if finite else 1.0, tol, max(e0, e1, e2),
-                           5 if 5 in (s0, s1, s2) else max(s0, s1, s2), repro(T, S, kd, 1, tol))
+                    st = 5 if 5 in (s0, s1, s2) else max(s0, s1, s2)
+                    if st == 3 and -kd.imag*6 > 700:                 # e^{-Im k R} beyond the range of a double
+                        record('complex-k', f'{cls} k·d={kd}: overflow reported (status 3)', 0, tol, -1, 0)
+                        continue
+                    record('complex-k', f'{cls} k·d={kd}', err if finite else 1.0, tol, max(e0, e1, e2), st,
+                           repro(T, S, kd, 1, tol))
                 except pm.PeakmomError as e:
                     record('complex-k', f'{cls} k·d={kd}: status {e.status}', 0, tol, -1, 0 if e.status == 3 else e.status,
                            repro(T, S, kd, 1, tol))
