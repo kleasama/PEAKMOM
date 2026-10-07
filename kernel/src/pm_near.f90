@@ -15,8 +15,8 @@ module pm_near
        pm_sinh_rule, pm_sinh_max, pm_tri_table_max_degree, pm_tri_product_max_degree, &
        pm_flog
   use pm_static, only: pm_static_eval, pm_static_lanes
-  use pm_geom, only: cross3, tri_normal, pt_tri, pt_tri_at, pt_seg_at, seg_seg_at, &
-       seg_tri_at, seg_hits_at
+  use pm_geom, only: cross3, dist2, tri_normal, pt_tri, pt_tri_at, pt_seg_at, &
+       seg_seg_at, seg_tri_at, seg_hits_at
   use pm_far, only: pm_eik
 
   implicit none
@@ -611,7 +611,7 @@ contains
     do i0 = 1, cx%nrem, rstrip
       ns = min(rstrip, cx%nrem - i0 + 1)
       do i = 1, ns
-        r(i) = norm2(x - cx%yr(:, i0 + i - 1))
+        r(i) = sqrt(dist2(x, cx%yr(:, i0 + i - 1)))
       end do
       call pm_eik(cx%k, r, ns, er, ei)
       do i = 1, ns

@@ -537,7 +537,7 @@ contains
           do kk = 1, ns
             vv(kk) = sv(k0 + kk - 1)
             zp = pz + vv(kk)*dz
-            rz(kk) = norm2(zp)
+            rz(kk) = sqrt(dot_product(zp, zp))
             zn(kk) = dot_product(zp, c%nrm)
             ww(kk) = wo(i)*wm(j)*wv(k0 + kk - 1)
             if (f%jp.eq.1) ww(kk) = ww(kk)*vv(kk)
