@@ -604,13 +604,13 @@ contains
     complex(dp), intent(out) :: ma(strip, max_lagrange), mc(strip, max_lagrange)
 
 ! Local variables
-    real(dp), parameter :: big = 1.0e150_dp
+    real(dp), parameter :: big = 1.0e100_dp
     real(dp), dimension(strip) :: g, ak, kr, ki, er, ei, rr, ri, l0r, l0i, l1r, l1i, gz
     real(dp), dimension(strip) :: far, fai, fbr, fbi, fcr, fci, wr, wi, tr, ti
     real(dp) :: lr(strip, 0:max_legendre), li(strip, 0:max_legendre), akm, kap_fwd
     real(dp), dimension(strip) :: s0r, s0i, s1r, s1i
     integer :: ml, d, ds, kk
-    logical :: sel(strip), fwd(strip)
+    logical :: sel(strip), fwd(strip), grd
 
     g = ww/(pi4*rz)
     if (c%stat) then
@@ -670,7 +670,9 @@ contains
     end do
     ds = c%nd + 8 + ceiling(0.5_dp*akm)
     ! f(d-1) = f(d+1) - (2d+1) r f(d) from f(ds+1) = 0, f(ds) = 1, three steps per turn
-    ! rotating the roles of fa, fb, fc; a lane past big is scaled down with what it stored.
+    ! rotating the roles of fa, fb, fc; a lane past big is scaled down with what it stored
+    ! (only lanes with |kap| < 0.02 can get there within the steps of ds).
+    grd = any(ak(1:ns).ge.1.0e-10_dp .and. ak(1:ns).lt.0.02_dp)
     far = 0
     fai = 0
     fbr = 1
@@ -681,8 +683,9 @@ contains
       call miller(d - 1, c%nd, rr, ri, fbr, fbi, fcr, fci, far, fai, lr, li)
       call miller(d - 2, c%nd, rr, ri, fcr, fci, far, fai, fbr, fbi, lr, li)
       d = d - 3
-      if (any(abs(far).gt.big .or. abs(fai).gt.big)) then
-        sel = abs(far).gt.big .or. abs(fai).gt.big
+      if (.not.grd) cycle
+      sel = abs(far).gt.big .or. abs(fai).gt.big
+      if (any(sel)) then
         tr = merge(1/big, 1.0_dp, sel)
         far = far*tr
         fai = fai*tr
