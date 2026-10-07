@@ -201,7 +201,9 @@ contains
 
 !=========================================================================================
 ! Barycentrics lam of x in the plane of t, coordinates within tol of 0 set to 0; on when
-! x lies on the closed triangle within tol of its diameter.
+! x lies on the closed triangle within tol of its diameter.  Through the normal and the
+! cross products of the edges, which a thin triangle conditions as 1/area; the Gram system
+! of the edges would square that.
 
   pure subroutine bary_in(t, x, tol, lam, on)
     implicit none
@@ -213,19 +215,15 @@ contains
     logical, intent(out) :: on
 
 ! Local variables
-    real(dp) :: e2(3), e3(3), r(3), g22, g23, g33, b2, b3, det
+    real(dp) :: e2(3), e3(3), r(3), nrm(3), a2
 
     e2 = t(:, 2) - t(:, 1)
     e3 = t(:, 3) - t(:, 1)
     r = x - t(:, 1)
-    g22 = dot_product(e2, e2)
-    g23 = dot_product(e2, e3)
-    g33 = dot_product(e3, e3)
-    b2 = dot_product(e2, r)
-    b3 = dot_product(e3, r)
-    det = g22*g33 - g23*g23
-    lam(2) = (g33*b2 - g23*b3)/det
-    lam(3) = (g22*b3 - g23*b2)/det
+    nrm = cross3(e2, e3)
+    a2 = dot_product(nrm, nrm)
+    lam(2) = dot_product(cross3(r, e3), nrm)/a2
+    lam(3) = dot_product(cross3(e2, r), nrm)/a2
     lam(1) = 1 - lam(2) - lam(3)
     where (abs(lam).le.tol) lam = 0
     on = all(lam.ge.0) .and. norm2(r - lam(2)*e2 - lam(3)*e3).le.tol*tri_diam(t)

@@ -642,7 +642,7 @@ def check_points(rng):
                 for s in (1e-6, 1e3):
                     pts = np.array([x0 + 0.3*d*n, x0, P[0], 0.5*(P[0] + P[1]), x0 + 5*d*n])
                     r0 = pm.point_moments(P, kd, pts, p=p, tol=tol)
-                    r1 = pm.point_moments(P*s + 3.0, pts*s + 3.0, kd/s, p=p, tol=tol)
+                    r1 = pm.point_moments(P*s + 3.0, kd/s, pts*s + 3.0, p=p, tol=tol)
                     err = max(rel(r1['S']/s, r0['S']), rel(r1['Sp'], r0['Sp'], np.abs(r0['S']).max()/d),
                               rel(r1['gradS'], r0['gradS'], np.abs(r0['S']).max()/d))
                     record('points/scale', f'p={p} k·d={kd} s={s:g}', err, 10*tol, max(r0['est'], r1['est']),
@@ -891,12 +891,16 @@ def report(selected):
         wr = max((r['err']/max(r['est'], 1e-16) for r in ok if r['est'] > 0), default=0)
         silent_all += len(silent) + len(bad)
         print(f'| {name} | {len(rows)} | {len(silent)} | {len(over)} | {len(nm)} | {len(bad)} | {we:.2g} | {wr:.2g} |')
-    worst = sorted([r for r in R if (r['status'] == 0 and r['err'] > 10*r['tol']) or r['status'] not in (0, 5)],
-                   key=lambda r: -r['err']/r['tol'])
+    worst = [r for r in R if (r['status'] == 0 and r['err'] > 10*r['tol']) or r['status'] not in (0, 5)]
     if worst:
-        print(f'\n## Findings ({len(worst)}; the 40 worst)\n\n| check | case | err | tol | est | status | reproducer |\n|---|---|---|---|---|---|---|')
-        for r in worst[:40]:
-            print(f"| {r['check']} | {r['case']} | {r['err']:.2e} | {r['tol']:.0e} | {r['est']:.1e} | {r['status']} | `{r['rep']}` |")
+        print(f'\n## Findings ({len(worst)}; up to 15 per check)')
+        for name in selected:
+            rows = sorted([r for r in worst if r['check'].split('/')[0] == name], key=lambda r: -r['err']/r['tol'])
+            if not rows:
+                continue
+            print(f'\n### {name} ({len(rows)})\n\n| check | case | err | tol | est | status | reproducer |\n|---|---|---|---|---|---|---|')
+            for r in rows[:15]:
+                print(f"| {r['check']} | {r['case']} | {r['err']:.2e} | {r['tol']:.0e} | {r['est']:.1e} | {r['status']} | `{r['rep']}` |")
     nm = sorted([r for r in R if r['status'] == 5 and r['err'] > 10*max(r['est'], r['tol'])], key=lambda r: -r['err'])
     if nm:
         print(f'\n## Status 5 with the error above 10 max(est, tol) ({len(nm)}; the 20 worst)\n\n| check | case | err | tol | est | reproducer |\n|---|---|---|---|---|---|')
