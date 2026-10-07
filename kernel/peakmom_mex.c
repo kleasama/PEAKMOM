@@ -16,7 +16,11 @@
 #include <dlfcn.h>
 #define LIB_OPEN(path) dlopen(path, RTLD_NOW)
 #define LIB_SYM(lib, name) dlsym(lib, name)
+#ifdef __APPLE__
+#define LIB_EXT ".dylib"
+#else
 #define LIB_EXT ".so"
+#endif
 #endif
 
 typedef struct { double tol, far_ratio, snap; int fixed_order, threads; } opts_t;

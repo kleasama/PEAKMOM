@@ -1,0 +1,46 @@
+"""Line coverage of the kernel from a coverage build: python coverage.py <object dir> [min %].
+
+Runs gcov over the notes of the baseline library objects, prints a markdown table per source file
+with the unexecuted lines, and exits 1 when the total is below the minimum.
+"""
+import glob
+import os
+import subprocess
+import sys
+import tempfile
+
+obj = os.path.abspath(sys.argv[1])
+need = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0
+with tempfile.TemporaryDirectory() as tmp:
+    subprocess.run(['gcov', '-o', obj] + sorted(glob.glob(os.path.join(obj, '*.gcno'))), cwd=tmp,
+                   capture_output=True, text=True, check=True)
+    rows, tot = [], [0, 0]
+    for fn in sorted(glob.glob(os.path.join(tmp, '*.gcov'))):
+        src, seen = None, {}
+        for line in open(fn):
+            if line.count(':') < 2:
+                continue
+            count, num, text = (s.strip() for s in line.split(':', 2))
+            if num == '0':
+                src = text[7:] if text.startswith('Source:') else src
+            elif count != '-':
+                seen[int(num)] = seen.get(int(num), False) or count not in ('#####', '=====')
+        if src is None or '/kernel/src/' not in src.replace(os.sep, '/'):
+            continue
+        miss = sorted(ln for ln, ok in seen.items() if not ok)
+        gaps = []
+        for ln in miss:
+            if gaps and ln == gaps[-1][1] + 1:
+                gaps[-1][1] = ln
+            else:
+                gaps.append([ln, ln])
+        tot[0] += len(seen) - len(miss)
+        tot[1] += len(seen)
+        rows.append((os.path.basename(src), len(seen), len(seen) - len(miss),
+                     ' '.join(f'{a}-{b}' if a != b else f'{a}' for a, b in gaps)))
+print('| file | lines | executed | % | missing |\n|---|---|---|---|---|')
+for name, n, hit, missing in rows:
+    print(f'| {name} | {n} | {hit} | {100*hit/max(n, 1):.1f} | {missing} |')
+pct = 100*tot[0]/max(tot[1], 1)
+print(f'| **total** | {tot[1]} | {tot[0]} | **{pct:.1f}** | |')
+sys.exit(0 if pct >= need else 1)

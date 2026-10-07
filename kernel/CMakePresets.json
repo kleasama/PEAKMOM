@@ -2,11 +2,16 @@
   "version": 3,
   "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
   "configurePresets": [
+    { "name": "base", "hidden": true, "generator": "Ninja", "binaryDir": "${sourceDir}/build/${presetName}" },
+    { "name": "release", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
+    { "name": "debug", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
+    { "name": "coverage", "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "PM_COVERAGE": "ON", "PM_V3": "OFF", "PM_V4": "OFF" } },
     {
-      "name": "toolchain",
+      "name": "tdm",
       "hidden": true,
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/${presetName}",
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
       "cmakeExecutable": "${sourceDir}/../thrdpt/cmake-3.31.12-windows-x86_64/bin/cmake.exe",
       "cacheVariables": {
         "CMAKE_Fortran_COMPILER": "${sourceDir}/../thrdpt/TDM-GCC-64/bin/gfortran.exe",
@@ -14,15 +19,21 @@
         "CMAKE_MAKE_PROGRAM": "${sourceDir}/../thrdpt/ninja.exe"
       }
     },
-    { "name": "release", "inherits": "toolchain", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
-    { "name": "debug", "inherits": "toolchain", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } }
+    { "name": "release-tdm", "inherits": "tdm", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
+    { "name": "debug-tdm", "inherits": "tdm", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } }
   ],
   "buildPresets": [
     { "name": "release", "configurePreset": "release" },
-    { "name": "debug", "configurePreset": "debug" }
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "coverage", "configurePreset": "coverage" },
+    { "name": "release-tdm", "configurePreset": "release-tdm" },
+    { "name": "debug-tdm", "configurePreset": "debug-tdm" }
   ],
   "testPresets": [
     { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
-    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } }
+    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
+    { "name": "coverage", "configurePreset": "coverage", "output": { "outputOnFailure": true } },
+    { "name": "release-tdm", "configurePreset": "release-tdm", "output": { "outputOnFailure": true } },
+    { "name": "debug-tdm", "configurePreset": "debug-tdm", "output": { "outputOnFailure": true } }
   ]
 }

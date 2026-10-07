@@ -4,12 +4,14 @@ Outputs are views in the C API index order, except that batched blocks put the p
 """
 import ctypes as ct
 import os
+import sys
 
 import numpy as np
 
 OK, NOT_MET = 0, 5
 L, NL, K, NK = 1, 2, 4, 8
 TABLES, RWG, NXRWG = 0, 1, 2
+EXT = '.dll' if sys.platform == 'win32' else '.dylib' if sys.platform == 'darwin' else '.so'
 
 
 class Opts(ct.Structure):
@@ -24,19 +26,19 @@ class PeakmomError(RuntimeError):
 
 
 def _load():
-    """PEAKMOM_DLL, else the widest of peakmom_v4.dll (AVX-512) and peakmom_v3.dll (AVX2/FMA)
-    the CPU supports, else peakmom.dll."""
+    """PEAKMOM_DLL, else the widest of peakmom_v4 (AVX-512) and peakmom_v3 (AVX2/FMA) the CPU
+    supports, else peakmom, from ../lib with the shared-library suffix of the platform."""
     if os.environ.get('PEAKMOM_DLL'):
         return ct.CDLL(os.environ['PEAKMOM_DLL'])
     lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'lib')
-    for name, ask in (('peakmom_v4.dll', 'peakmom_cpu_v4'), ('peakmom_v3.dll', 'peakmom_cpu_v3')):
+    for name, ask in (('peakmom_v4', 'peakmom_cpu_v4'), ('peakmom_v3', 'peakmom_cpu_v3')):
         try:
-            d = ct.CDLL(os.path.join(lib, name))
+            d = ct.CDLL(os.path.join(lib, name + EXT))
             if getattr(d, ask)():
                 return d
         except (OSError, AttributeError):
             pass
-    return ct.CDLL(os.path.join(lib, 'peakmom.dll'))
+    return ct.CDLL(os.path.join(lib, 'peakmom' + EXT))
 
 
 _dll = _load()

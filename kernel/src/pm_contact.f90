@@ -448,6 +448,8 @@ contains
       sub(:, n) = [4, 3 + i, 4 + i]
     end do
     ! The rings by angle about the centroid of the polygon.
+    ao = 0
+    ai = 0
     c = sum(lam(2:3, 4:3 + nq), 2)/nq
     no = 3
     outer(1:3) = [1, 2, 3]

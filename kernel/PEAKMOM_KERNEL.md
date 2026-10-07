@@ -164,18 +164,22 @@ PEC sphere EFIE, MFIE and CFIE agree with the Mie series to the discretization e
 
 ```sh
 cmake --preset release && cmake --build --preset release && ctest --preset release
+make -C .. all        # the whole pipeline from the repository root: clean, build, test, bench, validate
 ```
 
-Toolchain: gfortran ≥ 13 and gcc (C11), CMake ≥ 3.21, Ninja. The DLLs are copied to `../lib/`:
-`peakmom.dll` (portable x86-64), `peakmom_v3.dll` for AVX2/FMA with `PM_V3` (default on: dense fills
-1.2–1.4× faster, far pairs of high degree 2×), `peakmom_v4.dll` for AVX-512 with `PM_V4` (default on,
+Toolchain: gfortran ≥ 13 and gcc (C11), CMake ≥ 3.21, Ninja, on Linux, macOS or Windows (presets `release`,
+`debug`, `coverage` take the compilers from the PATH; `release-tdm`, `debug-tdm` the bundled TDM-GCC of
+`../thrdpt` on Windows). The libraries are copied to `../lib/` with the suffix of the platform (`.dll`, `.so`,
+`.dylib`): `peakmom` (portable x86-64), `peakmom_v3` for AVX2/FMA with `PM_V3` (default on: dense fills
+1.2–1.4× faster, far pairs of high degree 2×), `peakmom_v4` for AVX-512 with `PM_V4` (default on,
 untested speed: no AVX-512 on the development machine), and `peakmom.mex` when `mkoctfile` is found (MATLAB:
 `mex -outdir ../lib -output peakmom peakmom_mex.c`). `peakmom_cpu_v4()` and `peakmom_cpu_v3()` answer 1 when
-their own DLL needs at most that instruction set and the CPU has it, so `peakmom.py`, the gateway and a C
-caller load the widest that answers yes, else `peakmom.dll` (`PEAKMOM_DLL` overrides). The DLLs round
+their own library needs at most that instruction set and the CPU has it, so `peakmom.py`, the gateway and a C
+caller load the widest that answers yes, else `peakmom` (`PEAKMOM_DLL` overrides). The libraries round
 differently (FMA, wider accumulators), each is deterministic for any thread count; `ctest` runs the suites
-of those the host can execute. `-DPM_MARCH=...` changes the baseline target. `../docs/peakmom.tex` is the textbook:
-theory, algorithms, implementation notes and limits.
+of those the host can execute. `-DPM_MARCH=...` changes the baseline target. `make coverage` builds the
+`coverage` preset and reports the line coverage of `src/` (`validation/coverage.py`, gcov). `../docs/peakmom.tex`
+is the textbook: theory, algorithms, implementation notes and limits.
 The Fortran sources keep every line within 90 columns (enforced by the build).
 `test/reference*.txt` come from `validation/reference.py` (an independent integrator without
 singularity subtraction); `validation/sphere.py` compares EFIE, MFIE and CFIE solutions of a PEC

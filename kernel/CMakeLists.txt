@@ -8,7 +8,10 @@ set(PM_MARCH "" CACHE STRING "-march target (e.g. x86-64-v3 for AVX2/FMA); empty
 option(PM_V3 "Also build peakmom_v3 for AVX2/FMA, chosen at load time when the CPU supports it" ON)
 option(PM_V4 "Also build peakmom_v4 for AVX-512 (x86-64-v4), chosen at load time before v3" ON)
 option(PM_PROFILE "Also build profile_peakmom, one sampled fill for validation/profile.py" OFF)
+option(PM_COVERAGE "Instrument the baseline library and its tests for gcov" OFF)
+set(PM_WIN $<PLATFORM_ID:Windows>)
 set(PM_ARCH $<$<BOOL:${PM_MARCH}>:-march=${PM_MARCH}>)
+set(PM_COV $<$<BOOL:${PM_COVERAGE}>:--coverage>)
 set(PM_FFLAGS -std=f2018 -ffree-line-length-90 -frecursive -fstack-arrays -Wall -Wextra -Wpedantic -Werror
   $<$<CONFIG:Release>:-O3 -fno-tree-loop-distribute-patterns>
   $<$<CONFIG:Debug>:-O0 -g -fcheck=all -fbacktrace>)
@@ -24,6 +27,7 @@ set(PM_COMPOSE_INC src/pm_compose_l.inc src/pm_compose_lg.inc src/pm_compose_k.i
   src/pm_compose_kg.inc)
 list(TRANSFORM PM_COMPOSE_INC PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 set_source_files_properties(src/pm_compose.f90 PROPERTIES OBJECT_DEPENDS "${PM_COMPOSE_INC}")
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../lib)
 
 # 1 in <out> when the host runs the instruction set <level> (x86-64-v3 or v4), so that the
 # suites of a library are registered only where they can run.
@@ -36,27 +40,30 @@ function(pm_host_runs level out)
 endfunction()
 
 # The library <name> from the sources compiled with the extra flags <arch>; its suites run
-# when <runnable> is true.
-function(pm_library name arch runnable)
+# when <runnable> is true.  The baseline library (cov true) carries the coverage flags.
+function(pm_library name arch runnable cov)
+  set(flags ${arch} $<$<BOOL:${cov}>:${PM_COV}>)
   add_library(${name}_core OBJECT ${PM_SOURCES})
   target_compile_options(${name}_core PRIVATE
-    $<$<COMPILE_LANGUAGE:Fortran>:${PM_FFLAGS} ${arch}> $<$<COMPILE_LANGUAGE:C>:${PM_CFLAGS} ${arch}>)
-  set_target_properties(${name}_core PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_${name})
+    $<$<COMPILE_LANGUAGE:Fortran>:${PM_FFLAGS} ${flags}> $<$<COMPILE_LANGUAGE:C>:${PM_CFLAGS} ${flags}>)
+  set_target_properties(${name}_core PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_${name}
+    POSITION_INDEPENDENT_CODE ON)
   target_link_libraries(${name}_core PUBLIC Threads::Threads)
   add_library(${name} SHARED $<TARGET_OBJECTS:${name}_core> exports.def)
   set_target_properties(${name} PROPERTIES PREFIX "" OUTPUT_NAME_DEBUG ${name}_debug
     LINKER_LANGUAGE Fortran)
   target_link_libraries(${name} PRIVATE Threads::Threads)
-  target_link_options(${name} PRIVATE -static-libgcc -static-libgfortran -static-libquadmath
-    $<$<NOT:$<PLATFORM_ID:Windows>>:-Wl,-z,nodelete>)
+  target_link_options(${name} PRIVATE ${flags}
+    $<${PM_WIN}:-static-libgcc -static-libgfortran -static-libquadmath>
+    $<$<NOT:${PM_WIN}>:-Wl,-z,nodelete>)
   add_custom_command(TARGET ${name} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
     $<TARGET_FILE:${name}> ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>)
   foreach(t accuracy api)
     add_executable(test_${t}_${name} test/test_${t}.f90)
-    target_compile_options(test_${t}_${name} PRIVATE -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror ${arch})
+    target_compile_options(test_${t}_${name} PRIVATE -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror ${flags})
     set_target_properties(test_${t}_${name} PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_${name})
     target_link_libraries(test_${t}_${name} PRIVATE ${name}_core)
-    target_link_options(test_${t}_${name} PRIVATE -static)
+    target_link_options(test_${t}_${name} PRIVATE ${flags} $<${PM_WIN}:-static>)
   endforeach()
   if(runnable)
     add_test(NAME accuracy_${name} COMMAND test_accuracy_${name} ${CMAKE_CURRENT_SOURCE_DIR}/test)
@@ -65,15 +72,15 @@ function(pm_library name arch runnable)
 endfunction()
 
 enable_testing()
-pm_library(peakmom "${PM_ARCH}" ON)
+pm_library(peakmom "${PM_ARCH}" ON ON)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64")
   if(PM_V3)
     pm_host_runs(x86-64-v3 PM_HOST_V3)
-    pm_library(peakmom_v3 -march=x86-64-v3 "${PM_HOST_V3}")
+    pm_library(peakmom_v3 -march=x86-64-v3 "${PM_HOST_V3}" OFF)
   endif()
   if(PM_V4)
     pm_host_runs(x86-64-v4 PM_HOST_V4)
-    pm_library(peakmom_v4 -march=x86-64-v4 "${PM_HOST_V4}")
+    pm_library(peakmom_v4 -march=x86-64-v4 "${PM_HOST_V4}" OFF)
     if(NOT PM_HOST_V4)
       message(STATUS "peakmom_v4 built for AVX-512; this host cannot run it, so its suites are left out")
     endif()
@@ -94,15 +101,15 @@ if(PM_PROFILE)
     $<$<COMPILE_LANGUAGE:Fortran>:-std=f2018 -ffree-line-length-90 -O2 -Wall -Wextra -Wpedantic -Werror>
     $<$<COMPILE_LANGUAGE:C>:${PM_CFLAGS}>)
   set_target_properties(profile_peakmom PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_pg)
-  target_link_libraries(profile_peakmom PRIVATE peakmom_pg winmm)
-  target_link_options(profile_peakmom PRIVATE -static)
+  target_link_libraries(profile_peakmom PRIVATE peakmom_pg $<${PM_WIN}:winmm>)
+  target_link_options(profile_peakmom PRIVATE $<${PM_WIN}:-static>)
 endif()
 
 add_executable(test_c test/test_c.c)
-target_compile_options(test_c PRIVATE ${PM_CFLAGS})
+target_compile_options(test_c PRIVATE ${PM_CFLAGS} ${PM_COV})
 target_link_libraries(test_c PRIVATE peakmom_core)
 set_target_properties(test_c PROPERTIES LINKER_LANGUAGE Fortran)
-target_link_options(test_c PRIVATE -static)
+target_link_options(test_c PRIVATE ${PM_COV} $<${PM_WIN}:-static>)
 add_test(NAME c COMMAND test_c)
 
 # The tutorial of ../docs/peakmom.tex in C, Fortran, Python and Octave (MATLAB: mex
@@ -110,11 +117,11 @@ add_test(NAME c COMMAND test_c)
 add_executable(example_c examples/plate.c)
 target_compile_options(example_c PRIVATE ${PM_CFLAGS})
 target_include_directories(example_c PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(example_c PRIVATE peakmom $<$<NOT:$<PLATFORM_ID:Windows>>:m>)
+target_link_libraries(example_c PRIVATE peakmom $<$<NOT:${PM_WIN}>:m>)
 add_executable(example_f peakmom.f90 examples/plate.f90)
 target_compile_options(example_f PRIVATE -std=f2018 -ffree-line-length-90 -Wall -Wextra -Wpedantic -Werror)
 target_link_libraries(example_f PRIVATE peakmom)
-target_link_options(example_f PRIVATE -static-libgcc -static-libgfortran -static-libquadmath)
+target_link_options(example_f PRIVATE $<${PM_WIN}:-static-libgcc -static-libgfortran -static-libquadmath>)
 add_test(NAME example_c COMMAND example_c)
 add_test(NAME example_f COMMAND example_f)
 set(PM_EXAMPLES example_c example_f)

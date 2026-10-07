@@ -391,6 +391,8 @@ contains
       s1i = 0
       s2r = 0
       s2i = 0
+      v1r = 0
+      v1i = 0
       ! u = (r0/d) sinh(s) on panels of at most max_phase_step in |k| R.
       smax = asinh(d/r0)
       npan = max(1, ceiling(smax/max_sinh_step - 1.0e-9_dp))
