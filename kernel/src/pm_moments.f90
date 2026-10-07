@@ -1123,7 +1123,7 @@ contains
 ! Local variables
     complex(dp) :: s0(pm_max_shapes), sp0(pm_max_shapes), gs0(3, pm_max_shapes)
     complex(dp) :: s1(pm_max_shapes), sp1(pm_max_shapes), gs1(3, pm_max_shapes)
-    real(dp) :: o(3), ps(3, 3), x(3), e, dn, dm
+    real(dp) :: o(3), ps(3, 3), x(3), e, dn, dm, cmag
     integer :: ip, i, m, q
     logical :: ok
 
@@ -1140,15 +1140,16 @@ contains
     est = 0.0_dp
     do ip = 1, size(pts, 2)
       x = pts(:, ip) - o
+      cmag = max(maxval(abs(ps0)), maxval(abs(pts(:, ip))))
       e = huge(1.0_dp)
       i = first_order(opts%tol)
-      call pm_point_eval(x, ps, p, k, fixed_or(opts, gauss_orders(i)), s1, sp1, gs1)
+      call pm_point_eval(x, ps, p, k, fixed_or(opts, gauss_orders(i)), cmag, s1, sp1, gs1)
       do while (opts%fixed_order.eq.0 .and. i.lt.size(gauss_orders))
         s0 = s1
         sp0 = sp1
         gs0 = gs1
         i = i + 1
-        call pm_point_eval(x, ps, p, k, gauss_orders(i), s1, sp1, gs1)
+        call pm_point_eval(x, ps, p, k, gauss_orders(i), cmag, s1, sp1, gs1)
         dn = sum(abs(s1(1:m))) + sum(abs(sp1(1:m))) + sum(abs(gs1(:, 1:m)))
         e = (sum(abs(s1(1:m) - s0(1:m))) + sum(abs(sp1(1:m) - sp0(1:m))) + &
              sum(abs(gs1(:, 1:m) - gs0(:, 1:m))))/max(dn, tiny(1.0_dp))

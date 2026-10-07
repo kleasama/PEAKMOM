@@ -343,6 +343,14 @@ program test_api
   call check(st.eq.0 .and. maxval(abs(s1(1:3, 1))).le.1.0e-300_dp, &
        'lossy potentials far away vanish instead of overflowing')
 
+  ! The centroid of a tilted triangle of 1e-6 at a 3 m offset is on it to the rounding of
+  ! its own coordinates: the principal value (S' = 0), not a one-sided limit of random sign.
+  x = (vt(1:3) + vt(4:6) + vt(7:9))/3*1.0e-6_dp + 3.0_dp
+  st = peakmom_eval_point_moments(1.0e-6_dp*vt + 3.0_dp, 1.0e6_dp, 0.0_dp, 1, 1, x, o, &
+       s1, sp1, gs1, est)
+  call check((st.eq.0 .or. st.eq.5) .and. maxval(abs(sp1(1:3, 1))).le.0 .and. &
+       all(abs(gs1(:, 1:3, 1)).lt.huge(1.0_dp)), &
+       'centroid of a 1e-6 triangle at a 3 m offset: principal value')
   ! A far point where successive orders pick the same direct rule.
   x = [2.3559_dp, -6.4087_dp, 0.6742_dp]
   o%tol = 1.0e-8_dp

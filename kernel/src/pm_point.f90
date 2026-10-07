@@ -32,8 +32,11 @@ module pm_point
   real(dp), parameter :: max_sinh_step = 2.5_dp
   real(dp), parameter :: max_phase_step = 3.0_dp
 
-! Heights and distances up to coplanar_tol*diam count as zero.
+! Heights and distances up to coplanar_tol*diam, or to the rounding of the coordinates the
+! point and the triangle came with (coord_ulps units in the last place of their largest
+! magnitude), count as zero.
   real(dp), parameter :: coplanar_tol = 1.0e-13_dp
+  real(dp), parameter :: coord_ulps = 64.0_dp
 
 ! Direct rules: degree and error model log10 e = err_offset - err_slope*log10(dist/diam).
   integer, parameter :: nrules = 10
@@ -48,20 +51,22 @@ contains
 !=========================================================================================
 ! s(j) = S_j, sp(j) = S'_j and gs(:, j) = grad S_j at x for T' = ps, n Gauss points per
 ! panel; sp or gs may be zero-sized to skip them.  For x inside T', sp = 0 and gs is the
-! tangential principal value.
+! tangential principal value; cmag is the largest magnitude of the coordinates x and ps
+! were given in, whose rounding bounds the heights that can be told from zero.
 
-  pure subroutine pm_point_eval(x, ps, p, k, n, s, sp, gs)
+  pure subroutine pm_point_eval(x, ps, p, k, n, cmag, s, sp, gs)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: x(3), ps(3, 3)
     integer, value :: p, n
     complex(dp), value :: k
+    real(dp), value :: cmag
     complex(dp), intent(out) :: s(:), sp(:), gs(:, :)
 
 ! Local variables
     real(dp) :: q(3, 3), nrm(3), xr(3), rho(3), lam(3), lamc(3), cpt(3), rc(3)
-    real(dp) :: a2, diam, w0, r0, e(3), c0(3), t, dd, best, leps
+    real(dp) :: a2, diam, w0, r0, e(3), c0(3), t, dd, best, leps, ztol
     integer :: abc(3, 10), status
     integer :: m, l, ia, ib, nn, irule, iv
     logical :: wc, wg
@@ -84,9 +89,10 @@ contains
     a2 = norm2(nrm)
     nrm = nrm/a2
     diam = tri_diam(ps)
+    ztol = max(coplanar_tol*diam, coord_ulps*epsilon(1.0_dp)*cmag)
     xr = x - ps(:, iv)
     w0 = dot_product(xr, nrm)
-    if (abs(w0).le.coplanar_tol*diam) w0 = 0.0_dp
+    if (abs(w0).le.ztol) w0 = 0.0_dp
     rho = xr - w0*nrm
 
     ! Barycentric coordinates lam of rho, each from the nearer endpoint of its edge.
@@ -131,7 +137,7 @@ contains
     end if
     rc = rho - cpt
     r0 = sqrt(dot_product(rc, rc) + w0*w0)
-    if (r0.le.coplanar_tol*diam) then
+    if (r0.le.ztol) then
       r0 = 0.0_dp
       rc = 0.0_dp
       cpt = rho
