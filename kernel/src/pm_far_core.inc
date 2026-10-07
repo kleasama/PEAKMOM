@@ -15,9 +15,9 @@
 ! Local variables
     real(dp) :: bq(3, max_points), wq(max_points), nw(m, max_points)
     real(dp) :: x(max_obs, 3), y(max_points, 3), w0(max_obs), s(max_obs)
-    real(dp) :: e2(3), e3(3), f2(3), f3(3), nrm(3), wy(3), sa, kr, ki
+    real(dp) :: e2(3), e3(3), f2(3), f3(3), nrm(3), wy(3), cs(m), cw(m), sa, kr, ki
     complex(dp) :: t(3)
-    integer :: ip(max_obs), iq(max_obs), nq, ng, nb, i0, b0, a0, na, i, ia, ib, j
+    integer :: ip(max_obs), iq(max_obs), nq, ng, nb, i0, b0, a0, na, i, ia, ib, j, pr
     logical :: wf
 
     call far_setup(deg, p, nq, bq, wq, nw)
@@ -111,36 +111,31 @@
           end if
         end do
 
-        if (want_a) then
-          do j = 1, m
-            do ia = 1, na
-              a(1:m, j, i0 + ip(a0 + ia)) = a(1:m, j, i0 + ip(a0 + ia)) + &
-                   (s(ip(a0 + ia))*nw(1:m, iq(a0 + ia)))* &
-                   cmplx(ha(ia, j, 1), ha(ia, j, 2), dp)
+        ! Point by point into its pair: the weighted test shapes once per point.
+        do ia = 1, na
+          pr = i0 + ip(a0 + ia)
+          cs = s(ip(a0 + ia))*nw(1:m, iq(a0 + ia))
+          if (want_a) then
+            do j = 1, m
+              a(1:m, j, pr) = a(1:m, j, pr) + cs*cmplx(ha(ia, j, 1), ha(ia, j, 2), dp)
             end do
-          end do
-        end if
-        if (want_c) then
-          do j = 1, m
-            do ia = 1, na
-              c(1:m, j, i0 + ip(a0 + ia)) = c(1:m, j, i0 + ip(a0 + ia)) + &
-                   (w0(a0 + ia)*nw(1:m, iq(a0 + ia)))* &
-                   cmplx(hc(ia, j, 1), hc(ia, j, 2), dp)
+          end if
+          if (want_c) then
+            cw = w0(a0 + ia)*nw(1:m, iq(a0 + ia))
+            do j = 1, m
+              c(1:m, j, pr) = c(1:m, j, pr) + cw*cmplx(hc(ia, j, 1), hc(ia, j, 2), dp)
             end do
-          end do
-        end if
-        if (want_g) then
-          do j = 1, m
-            do ia = 1, na
+          end if
+          if (want_g) then
+            do j = 1, m
               t = cmplx(x(a0 + ia, :)*hc(ia, j, 1) - hy(ia, j, :, 1), &
                    x(a0 + ia, :)*hc(ia, j, 2) - hy(ia, j, :, 2), dp)
               do i = 1, m
-                g(:, i, j, i0 + ip(a0 + ia)) = g(:, i, j, i0 + ip(a0 + ia)) + &
-                     (s(ip(a0 + ia))*nw(i, iq(a0 + ia)))*t
+                g(:, i, j, pr) = g(:, i, j, pr) + cs(i)*t
               end do
             end do
-          end do
-        end if
+          end if
+        end do
       end do
     end do
 
