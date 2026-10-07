@@ -607,14 +607,15 @@ contains
     end do
     est = -1.0_dp
     if (opts%fixed_order.eq.0) then
-      ! Only the wanted families: the others were never written.
-      sz = 0
-      if (iand(parts, pm_mom_a).ne.0) sz(1) = sum(abs(a(1:m, 1:m)))
-      if (iand(parts, pm_mom_b).ne.0) sz(2) = sum(abs(b(1:m, 1:m, :)))
-      if (iand(parts, pm_mom_c).ne.0) sz(3) = sum(abs(c(1:m, 1:m)))
-      if (iand(parts, pm_mom_d).ne.0) sz(4) = sum(abs(d(1:m, 1:m, :)))
-      est = maxval(ea/max(sz, 1.0e-3_dp*sum(sz), tiny(1.0_dp)), &
-           mask=[(iand(parts, 2**l).ne.0, l = 0, 3)])
+      ! Only the wanted families: the others were never written; C, null for a coplanar
+      ! pair, at least at the pair scale.
+      sz = tiny(1.0_dp)
+      if (iand(parts, pm_mom_a).ne.0) sz(1) = sum(mag(a(1:m, 1:m)))
+      if (iand(parts, pm_mom_b).ne.0) sz(2) = sum(mag(b(1:m, 1:m, :)))
+      if (iand(parts, pm_mom_c).ne.0) sz(3) = max(sum(mag(c(1:m, 1:m))), &
+           1.0e-3_dp*sz(1)/max(tri_diam(xt(:, 1:3)), tri_diam(xs(:, 1:3))))
+      if (iand(parts, pm_mom_d).ne.0) sz(4) = sum(mag(d(1:m, 1:m, :)))
+      est = maxval(ea/sz, mask=[(iand(parts, 2**l).ne.0, l = 0, 3)])
     end if
     status = finish(est, opts%tol)
     do l = 1, 3
@@ -797,30 +798,28 @@ contains
 
 
 !=========================================================================================
-! Largest relative change sum|x1 - x0|/max(sum|x1|, f) of the wanted families x, y on the
-! leading m x m block, f = max(1e-3 (sum|x1| + sum|y1|), tiny) so that a near-null family
-! (C of a coplanar pair) is judged at the pair scale; huge when the change is not finite.
+! Largest relative change of the wanted families on the leading m x m block: x (A) at
+! its own scale sum|x1|, y (C, null for a coplanar pair) at least at the pair scale
+! 1e-3 sum|x1|/dm, dm the diameter (C carries one power of length less than A); huge when
+! the change is not finite.
 
-  pure real(dp) function rel_change(x1, x0, y1, y0, m, wx, wy)
+  pure real(dp) function rel_change(x1, x0, y1, y0, m, wx, wy, dm)
     implicit none
 
 ! Parameters
     complex(dp), intent(in) :: x1(:, :), x0(:, :), y1(:, :), y0(:, :)
     integer, value :: m
     logical, value :: wx, wy
+    real(dp), value :: dm
 
 ! Local variables
-    real(dp) :: dx, dy, dfloor
+    real(dp) :: dx
 
-    dx = 0
-    dy = 0
-    if (wx) dx = sum(mag(x1(1:m, 1:m)))
-    if (wy) dy = sum(mag(y1(1:m, 1:m)))
-    dfloor = max(0.001_dp*(dx + dy), tiny(1.0_dp))
+    dx = max(sum(mag(x1(1:m, 1:m))), tiny(1.0_dp))
     rel_change = 0.0_dp
-    if (wx) rel_change = sum(mag(x1(1:m, 1:m) - x0(1:m, 1:m)))/max(dx, dfloor)
-    if (wy) rel_change = max(rel_change, &
-         sum(mag(y1(1:m, 1:m) - y0(1:m, 1:m)))/max(dy, dfloor))
+    if (wx) rel_change = sum(mag(x1(1:m, 1:m) - x0(1:m, 1:m)))/dx
+    if (wy) rel_change = max(rel_change, sum(mag(y1(1:m, 1:m) - y0(1:m, 1:m)))/ &
+         max(sum(mag(y1(1:m, 1:m))), 0.001_dp*dx/dm))
     if (.not.ieee_is_finite(rel_change)) rel_change = huge(1.0_dp)
 
 ! Finished
@@ -864,7 +863,7 @@ contains
       i = i + 1
       call tri_eval(near, pt, ps, p, k, opts%tol, touch_order(opts%tol, i), wc, a1, c1, &
            er)
-      est = rel_change(a1, a0, c1, c0, m, .true., wc)
+      est = rel_change(a1, a0, c1, c0, m, .true., wc, max(tri_diam(pt), tri_diam(ps)))
       if (est.le.opts%tol) exit
     end do
     if (near .and. opts%fixed_order.eq.0) then
@@ -931,7 +930,7 @@ contains
 ! Local variables
     complex(dp), dimension((p + 1)*(p + 2)/2, (p + 1)*(p + 2)/2, n) :: a0, c0, a1, c1
     complex(dp), dimension(3, (p + 1)*(p + 2)/2, (p + 1)*(p + 2)/2, n) :: g0, g1
-    real(dp) :: qt(3, 3, n), ch(n), e, u
+    real(dp) :: qt(3, 3, n), ch(n), dmp(n), e, u
     integer :: act(n), m, na, nk, dmod, d0, d1, i, j
 
     m = (p + 1)*(p + 2)/2
@@ -950,6 +949,7 @@ contains
     na = n
     do i = 1, n
       act(i) = i
+      dmp(i) = max(tri_diam(pt(:, :, i)), tri_diam(ps))
     end do
     qt = pt
     ch = 0
@@ -959,7 +959,8 @@ contains
       nk = 0
       do j = 1, na
         i = act(j)
-        u = rel_change(a1(:, :, j), a0(:, :, j), c1(:, :, j), c0(:, :, j), m, .true., wc)
+        u = rel_change(a1(:, :, j), a0(:, :, j), c1(:, :, j), c0(:, :, j), m, .true., &
+             wc, dmp(i))
         if (wg) u = max(u, sum(mag(g1(:, :, :, j) - g0(:, :, :, j)))/ &
              max(sum(mag(g1(:, :, :, j))), tiny(1.0_dp)))
         e = max(max(u, ch(j))*exp(-far_credit*rate(i)*(d1 - d0 - 1)), far_floor)
@@ -1057,7 +1058,7 @@ contains
         b0(1:m, 1:m) = b(1:m, 1:m)
         i = i + 1
         call edge_eval(near, pt, l, ps, p, k, opts%tol, touch_order(opts%tol, i), b, er)
-        est = rel_change(b, b0, b, b0, m, .true., .false.)
+        est = rel_change(b, b0, b, b0, m, .true., .false., 1.0_dp)
         if (est.le.opts%tol) exit
       end do
       if (near .and. opts%fixed_order.eq.0) then
@@ -1072,7 +1073,7 @@ contains
       do
         b0(1:m, 1:m) = b(1:m, 1:m)
         call pm_far_edge(pt, l, ps, p, k, d1, b)
-        est = max(rel_change(b, b0, b, b0, m, .true., .false.)* &
+        est = max(rel_change(b, b0, b, b0, m, .true., .false., 1.0_dp)* &
              exp(-far_credit*rate*(d1 - d0 - 1)), far_floor)
         if (est.le.opts%tol .or. d1.ge.pm_far_maxdeg) exit
         d0 = d1
