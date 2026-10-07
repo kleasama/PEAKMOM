@@ -125,9 +125,8 @@ def tri_dist(A, B):
 
 # ------------------------------------------------------------------------------------------------- helpers
 def rel(x, y, scale=None):
-    """max |x - y| / max |y| (or scale when y is tiny against it)."""
-    dy = np.abs(y).max()
-    s = dy if scale is None or dy > 1e-12*scale else scale
+    """max |x - y| over max |y|, or over scale when that is larger (the natural scale of a cancelling family)."""
+    s = max(np.abs(y).max(), scale or 0.0)
     return np.abs(x - y).max()/max(s, np.finfo(float).tiny)
 
 
@@ -642,7 +641,9 @@ def check_points(rng):
                     record('points/jump', f'p={p} k·d={kd} h={h:g}: S continuous (O(h log h))', cont,
                            max(tol, hb*max(1, -np.log(h))), up['est'], st)
                 # scale invariance of the potentials at an offset of 3: S ~ s, Sp ~ 1, gradS ~ 1 (the gradient only
-                # off the boundary of T', where it is log-singular); at s = 1e-6 the coordinates carry 2e-10 of noise
+                # off the boundary of T', where it is log-singular); the shifted coordinates carry eps|x| of noise,
+                # which the smallest height of T' amplifies
+                hmin = a2/max(np.linalg.norm(P[i] - P[(i + 1) % 3]) for i in range(3))
                 for s in (1e-3, 1e3, 1e-6):
                     pts = np.array([x0 + 0.3*d*n, x0, P[0], 0.5*(P[0] + P[1]), x0 + 5*d*n])
                     r0 = pm.point_moments(P, kd, pts, p=p, tol=tol)
@@ -650,7 +651,8 @@ def check_points(rng):
                     sc = np.abs(r0['S']).max()/d
                     err = max(rel(r1['S']/s, r0['S']), rel(r1['Sp'], r0['Sp'], sc),
                               rel(r1['gradS'][:, :, [0, 1, 4]], r0['gradS'][:, :, [0, 1, 4]], sc))
-                    record('points/scale', f'p={p} k·d={kd} s={s:g}', err, 10*tol if s > 1e-5 else 1e-4,
+                    cond = 2e-16*np.abs(P*s + 3.0).max()/(hmin*s)
+                    record('points/scale', f'p={p} k·d={kd} s={s:g}', err, max(10*tol, 100*cond),
                            max(r0['est'], r1['est']), max(r0['status'], r1['status']), repro(P, P, kd, p, tol, f's={s}'))
                 # far point against the plane-wave moment: S_j(x) -> e^{ik r}/(4 pi r) P_j(-r^) for |x| -> inf
                 if kd != 0 and np.isreal(kd):
