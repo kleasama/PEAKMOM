@@ -56,8 +56,13 @@ function(pm_library name arch runnable cov)
   target_link_options(${name} PRIVATE ${flags}
     $<${PM_WIN}:-static-libgcc -static-libgfortran -static-libquadmath>
     $<$<NOT:${PM_WIN}>:-Wl,-z,nodelete>)
-  add_custom_command(TARGET ${name} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
-    $<TARGET_FILE:${name}> ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>)
+  # Copied under a temporary name and renamed: a process that has the old library loaded
+  # keeps it instead of reading a half-written file.
+  add_custom_command(TARGET ${name} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${name}>
+      ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>.tmp
+    COMMAND ${CMAKE_COMMAND} -E rename ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>.tmp
+      ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>)
   foreach(t accuracy api)
     add_executable(test_${t}_${name} test/test_${t}.f90)
     target_compile_options(test_${t}_${name} PRIVATE -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror ${flags})
