@@ -37,7 +37,7 @@ Legend: ☐ pending · ◐ in progress · ☑ done · ⟂ checkpoint (commit, re
 | 1.3 | platform-aware library lookup in `peakmom.py` and `peakmom_mex.c` (`.so`/`.dylib`/`.dll`), `PEAKMOM_DLL` override kept | ☑ | mex already handled `.so`; `.dylib` added |
 | 1.4 | one driver `Makefile` (repo root): `clean build test bench validate coverage all`; tables land in `reports/` | ☑ | `bench`/`validate` reuse the existing scripts |
 | 1.5 | remove stray artifacts (Q2) | ☑ | `pm_kinds.mod`, 2× `pm_samples.txt`, the PNG; rsps files kept |
-| 1.6 | coverage build (`--coverage`) and a `coverage` target; record baseline line coverage | ☑ | gcovr mis-parses gfortran JSON → own 50-line `validation/coverage.py` over gcov text; baseline **94.7 %** (pm_near 75 %: thin-T′ path untested) |
+| 1.6 | coverage build (`--coverage`) and a `coverage` target; record baseline line coverage | ☑ | gcovr mis-parses gfortran JSON → own 50-line `validation/linecov.py` over gcov text; baseline **94.7 %** (pm_near 75 %: thin-T′ path untested) |
 | ⟂1 | commit "build: …", review | ☑ | |
 
 ### Phase 2 — stress harness ("bleed")

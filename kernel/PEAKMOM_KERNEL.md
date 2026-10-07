@@ -178,7 +178,7 @@ their own library needs at most that instruction set and the CPU has it, so `pea
 caller load the widest that answers yes, else `peakmom` (`PEAKMOM_DLL` overrides). The libraries round
 differently (FMA, wider accumulators), each is deterministic for any thread count; `ctest` runs the suites
 of those the host can execute. `-DPM_MARCH=...` changes the baseline target. `make coverage` builds the
-`coverage` preset and reports the line coverage of `src/` (`validation/coverage.py`, gcov). `../docs/peakmom.tex`
+`coverage` preset and reports the line coverage of `src/` (`validation/linecov.py`, gcov). `../docs/peakmom.tex`
 is the textbook: theory, algorithms, implementation notes and limits.
 The Fortran sources keep every line within 90 columns (enforced by the build).
 `test/reference*.txt` come from `validation/reference.py` (an independent integrator without

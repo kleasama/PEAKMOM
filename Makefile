@@ -28,7 +28,7 @@ validate: | $(R)
 
 coverage: | $(R)
 	cd $(K) && cmake --preset coverage && cmake --build --preset coverage && ctest --preset coverage
-	$(PY) $(K)/validation/coverage.py $(K)/build/coverage/CMakeFiles/peakmom_core.dir/src 95 | tee $(R)/coverage.md
+	$(PY) $(K)/validation/linecov.py $(K)/build/coverage/CMakeFiles/peakmom_core.dir/src 95 | tee $(R)/coverage.md
 
 $(R):
 	mkdir -p $(R)

@@ -87,8 +87,10 @@ def _one(v):
     return v
 
 
-def _check(status):
-    if status not in (OK, NOT_MET):
+def _check(status, per_pair=None):
+    """Raises on an input error; a batch whose per-pair statuses were filled (some pairs rejected, the rest
+    evaluated) is returned with them instead."""
+    if status not in (OK, NOT_MET) and (per_pair is None or (per_pair < 0).any()):
         msg = ct.create_string_buffer(512)
         _last_error(msg, len(msg))
         raise PeakmomError(status, msg.value.decode())
@@ -161,7 +163,9 @@ def _tables(tables, counts, nbf, m):
 def tested_pairs(vt, vs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None, None), **kw):
     """vt, vs (n, 3, 3). Blocks L, nL, K, nK and real i4K, i4nK: (n, nbf_t, nbf_s).
 
-    Caller tables (fam TABLES) per side: (fk (n, nbf, M, 3), df (n, nbf, M), dnxf (n, nbf, M)).
+    Caller tables (fam TABLES) per side: (fk (n, nbf, M, 3), df (n, nbf, M), dnxf (n, nbf, M)).  An input error of
+    the whole call raises PeakmomError; pairs rejected one by one keep their status in status[i] (their blocks are
+    left untouched).
     """
     vt, vs, k = _rows(vt, 9), _rows(vs, 9), complex(k)
     n, m = len(vt), (p + 1)*(p + 2)//2
@@ -169,9 +173,9 @@ def tested_pairs(vt, vs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None
         raise ValueError(f'vt holds {n} triangles, vs {len(vs)}')
     tab = _tables(tables, (n, n), nbf, m)
     blk = {x: _buf(nbf[0], nbf[1], n, dtype=t) for x, bit, t in _BLOCKS if ops & bit}
-    est, status = np.zeros(n), np.zeros(n, np.int32)
+    est, status = np.zeros(n), np.full(n, -1, np.int32)
     _check(_pairs(n, _ptr(vt), _ptr(vs), k.real, k.imag, fam[0], fam[1], p, nbf[0], nbf[1], *map(_ptr, tab), ops,
-                  ct.byref(opts(**kw)), *(_ptr(blk.get(x)) for x, _, _ in _BLOCKS), _ptr(est), _ptr(status)))
+                  ct.byref(opts(**kw)), *(_ptr(blk.get(x)) for x, _, _ in _BLOCKS), _ptr(est), _ptr(status)), status)
     return dict({x: b.transpose(0, 2, 1) for x, b in blk.items()}, est=est, status=status)
 
 
@@ -185,8 +189,8 @@ def tested_blocks(vt, vs, k, ops=L, sym=False, fam=(RWG, RWG), p=1, nbf=(3, 3), 
     nt, ns, m = len(vt), len(vs), (p + 1)*(p + 2)//2
     tab = _tables(tables, (nt, ns), nbf, m)
     blk = {x: _buf(nbf[0], nbf[1], nt, ns, dtype=t) for x, bit, t in _BLOCKS if ops & bit}
-    est, status = _buf(nt, ns, dtype=float), _buf(nt, ns, dtype=np.int32)
+    est, status = _buf(nt, ns, dtype=float), np.full((ns, nt), -1, np.int32)
     _check(_blocks(nt, _ptr(vt), ns, _ptr(vs), k.real, k.imag, fam[0], fam[1], p, nbf[0], nbf[1], *map(_ptr, tab),
                    ops, int(bool(sym)), ct.byref(opts(**kw)), *(_ptr(blk.get(x)) for x, _, _ in _BLOCKS),
-                   _ptr(est), _ptr(status)))
+                   _ptr(est), _ptr(status)), status)
     return dict({x: b.transpose(1, 0, 3, 2) for x, b in blk.items()}, est=est.T, status=status.T)

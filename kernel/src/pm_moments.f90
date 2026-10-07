@@ -595,18 +595,22 @@ contains
     end do
     est = -1.0_dp
     if (opts%fixed_order.eq.0) then
-      sz = [sum(abs(a(1:m, 1:m))), sum(abs(b(1:m, 1:m, :))), sum(abs(c(1:m, 1:m))), &
-           sum(abs(d(1:m, 1:m, :)))]
+      ! Only the wanted families: the others were never written.
+      sz = 0
+      if (iand(parts, pm_mom_a).ne.0) sz(1) = sum(abs(a(1:m, 1:m)))
+      if (iand(parts, pm_mom_b).ne.0) sz(2) = sum(abs(b(1:m, 1:m, :)))
+      if (iand(parts, pm_mom_c).ne.0) sz(3) = sum(abs(c(1:m, 1:m)))
+      if (iand(parts, pm_mom_d).ne.0) sz(4) = sum(abs(d(1:m, 1:m, :)))
       est = maxval(ea/max(sz, 1.0e-3_dp*sum(sz), tiny(1.0_dp)), &
            mask=[(iand(parts, 2**l).ne.0, l = 0, 3)])
     end if
     status = finish(est, opts%tol)
     do l = 1, 3
-      if (iand(parts, pm_mom_b).ne.0 .and. .not.finite_block(b(1:m, 1:m, l))) then
-        status = pm_err_nonfinite_input
+      if (iand(parts, pm_mom_b).ne.0) then
+        if (.not.finite_block(b(1:m, 1:m, l))) status = pm_err_nonfinite_input
       end if
-      if (iand(parts, pm_mom_d).ne.0 .and. .not.finite_block(d(1:m, 1:m, l))) then
-        status = pm_err_nonfinite_input
+      if (iand(parts, pm_mom_d).ne.0) then
+        if (.not.finite_block(d(1:m, 1:m, l))) status = pm_err_nonfinite_input
       end if
     end do
 

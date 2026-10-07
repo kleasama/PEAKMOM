@@ -1,4 +1,4 @@
-"""Line coverage of the kernel from a coverage build: python coverage.py <object dir> [min %].
+"""Line coverage of the kernel from a coverage build: python linecov.py <object dir> [min %].
 
 Runs gcov over the notes of the baseline library objects, prints a markdown table per source file
 with the unexecuted lines, and exits 1 when the total is below the minimum.
