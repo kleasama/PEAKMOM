@@ -19,6 +19,14 @@ module pm_shapes
 ! Constant definitions
   integer, parameter :: pm_max_order = 3
   integer, parameter :: pm_max_shapes = 10
+! The multi-indices of the nodes, node_abc(:, j, p), in the node order above.
+  integer, parameter :: node_abc(3, pm_max_shapes, pm_max_order) = reshape([ &
+       1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, &
+       0, 0, 0, &
+       2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, &
+       0, 0, 0, &
+       3, 0, 0, 0, 3, 0, 0, 0, 3, 0, 2, 1, 0, 1, 2, 1, 0, 2, 2, 0, 1, 2, 1, 0, 1, 2, 0, &
+       1, 1, 1], [3, pm_max_shapes, pm_max_order])
 
 contains
 
@@ -55,30 +63,11 @@ contains
     integer, intent(out) :: abc(:, :), status
 
 ! Local variables
-    integer :: m, j, l, a, b, k, ia, ib
+    integer :: m
 
     call pm_shape_count(p, m, status)
     if (status.ne.pm_status_ok) return
-    abc(:, 1:m) = 0
-    do j = 1, 3
-      abc(j, j) = p
-    end do
-    j = 3
-    do l = 1, 3
-      a = mod(l, 3) + 1
-      b = mod(a, 3) + 1
-      do k = 1, p - 1
-        j = j + 1
-        abc(a, j) = p - k
-        abc(b, j) = k
-      end do
-    end do
-    do ia = 1, p - 2
-      do ib = 1, p - 1 - ia
-        j = j + 1
-        abc(:, j) = [ia, ib, p - ia - ib]
-      end do
-    end do
+    abc(:, 1:m) = node_abc(:, 1:m, p)
 
 ! Finished
     return
@@ -98,23 +87,22 @@ contains
     integer, intent(out) :: status
 
 ! Local variables
-    real(dp), parameter :: fact(0:3) = [1.0_dp, 1.0_dp, 2.0_dp, 6.0_dp]
-    integer :: abc(3, pm_max_shapes), m, c, i, j
+    real(dp), parameter :: rfact(0:3) = [1.0_dp, 1.0_dp, 0.5_dp, 1.0_dp/6]
+    integer :: m, c, k, j
     real(dp) :: r(0:pm_max_order, 3)
 
-    call pm_shape_nodes(p, abc, status)
+    call pm_shape_count(p, m, status)
     if (status.ne.pm_status_ok) return
-    m = (p + 1)*(p + 2)/2
-    ! r(i, c) = R(i, bary(c)).
+    ! r(k, c) = R(k, bary(c)).
     do c = 1, 3
       r(0, c) = 1.0_dp
-      do i = 1, p
-        r(i, c) = r(i - 1, c)*(p*bary(c) - (i - 1))
+      do k = 1, p
+        r(k, c) = r(k - 1, c)*(p*bary(c) - (k - 1))
       end do
-      r(0:p, c) = r(0:p, c)/fact(0:p)
+      r(0:p, c) = r(0:p, c)*rfact(0:p)
     end do
     do j = 1, m
-      vals(j) = r(abc(1, j), 1)*r(abc(2, j), 2)*r(abc(3, j), 3)
+      vals(j) = r(node_abc(1, j, p), 1)*r(node_abc(2, j, p), 2)*r(node_abc(3, j, p), 3)
     end do
 
 ! Finished
