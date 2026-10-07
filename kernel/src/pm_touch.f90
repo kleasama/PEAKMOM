@@ -543,7 +543,7 @@ contains
             ww(kk) = wo(i)*wm(j)*wv(k0 + kk - 1)
             if (f%jp.eq.1) ww(kk) = ww(kk)*vv(kk)
           end do
-          call kernel_strip(c, rz, zn, ww, ma, mc)
+          call kernel_strip(c, ns, rz, zn, ww, ma, mc)
           ve = 1
           do e = 0, c%p
             do ml = 1, c%nl
@@ -586,26 +586,31 @@ contains
 
 !=========================================================================================
 ! t-moments ma (A) and mc (C) of the kernels against the Lagrange basis at a strip of
-! face points with rz = |zp|, zn = zp.n' and the face weights ww (unused lanes: rz = 1,
-! ww = 0): the Legendre moments l(d) = int_0^1 P_d(2t-1) e^(i kap t) dt, kap = k rz, by
-! Miller's backward recurrence l(d+1) = l(d-1) + (2d+1) (2i/kap) l(d) normalized by l(0)
-! or l(1) (Taylor series for |kap| < 1/2), in real and imaginary strips.
+! face points, the first ns lanes active, with rz = |zp|, zn = zp.n' and the face weights ww
+! (unused lanes: rz = 1, ww = 0): the Legendre moments l(d) = int_0^1 P_d(2t-1) e^(i kap t)
+! dt, kap = k rz, in real and imaginary strips.  Lanes with |kap| below kap_fwd take
+! Miller's backward recurrence l(d-1) = l(d+1) - (2d+1) (2i/kap) l(d) from the degree
+! nd + 8 + |kap|/2 of the largest such lane, rescaled when it grows past 1e150, normalized
+! by l(0) or l(1) (Taylor series for |kap| < 1/2); the lanes at or above kap_fwd take the
+! forward recurrence from l(0) and l(1), stable while d < |kap|/2 and nd steps long.
 
-  pure subroutine kernel_strip(c, rz, zn, ww, ma, mc)
+  pure subroutine kernel_strip(c, ns, rz, zn, ww, ma, mc)
     implicit none
 
 ! Parameters
     type(pair_tables), intent(in) :: c
+    integer, value :: ns
     real(dp), intent(in) :: rz(strip), zn(strip), ww(strip)
     complex(dp), intent(out) :: ma(strip, max_lagrange), mc(strip, max_lagrange)
 
 ! Local variables
+    real(dp), parameter :: big = 1.0e150_dp
     real(dp), dimension(strip) :: g, ak, kr, ki, er, ei, rr, ri, l0r, l0i, l1r, l1i, gz
     real(dp), dimension(strip) :: far, fai, fbr, fbi, fcr, fci, wr, wi, tr, ti
-    real(dp) :: lr(strip, 0:max_legendre), li(strip, 0:max_legendre)
+    real(dp) :: lr(strip, 0:max_legendre), li(strip, 0:max_legendre), akm, kap_fwd
     real(dp), dimension(strip) :: s0r, s0i, s1r, s1i
     integer :: ml, d, ds, kk
-    logical :: sel(strip)
+    logical :: sel(strip), fwd(strip)
 
     g = ww/(pi4*rz)
     if (c%stat) then
@@ -654,9 +659,18 @@ contains
       l1i = merge(y1i, l1i, sel)
       end associate
     end if
+    ! The start degree from the active lanes below kap_fwd; the padding lanes carry
+    ! |kap| = |k| of no bearing.
+    kap_fwd = 2*c%nd + 40
+    fwd = .false.
+    fwd(1:ns) = ak(1:ns).ge.kap_fwd
+    akm = 0
+    do kk = 1, ns
+      if (.not.fwd(kk)) akm = max(akm, ak(kk))
+    end do
+    ds = c%nd + 8 + ceiling(0.5_dp*akm)
     ! f(d-1) = f(d+1) - (2d+1) r f(d) from f(ds+1) = 0, f(ds) = 1, three steps per turn
-    ! rotating the roles of fa, fb, fc.
-    ds = c%nd + 8 + ceiling(0.5_dp*maxval(ak))
+    ! rotating the roles of fa, fb, fc; a lane past big is scaled down with what it stored.
     far = 0
     fai = 0
     fbr = 1
@@ -667,6 +681,18 @@ contains
       call miller(d - 1, c%nd, rr, ri, fbr, fbi, fcr, fci, far, fai, lr, li)
       call miller(d - 2, c%nd, rr, ri, fcr, fci, far, fai, fbr, fbi, lr, li)
       d = d - 3
+      if (any(abs(far).gt.big .or. abs(fai).gt.big)) then
+        sel = abs(far).gt.big .or. abs(fai).gt.big
+        tr = merge(1/big, 1.0_dp, sel)
+        far = far*tr
+        fai = fai*tr
+        fbr = fbr*tr
+        fbi = fbi*tr
+        do kk = max(d, 0), c%nd
+          lr(:, kk) = lr(:, kk)*tr
+          li(:, kk) = li(:, kk)*tr
+        end do
+      end if
     end do
     if (d.eq.2) then
       call miller(2, c%nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
@@ -691,6 +717,27 @@ contains
       li(:, d) = qr*li(:, d) + qi*tr
     end do
     end associate
+    if (any(fwd)) then
+      ! l(d+1) = l(d-1) + (2d+1) r l(d) from l(0), l(1), for the lanes at or above kap_fwd.
+      far = l0r
+      fai = l0i
+      fbr = l1r
+      fbi = l1i
+      lr(:, 0) = merge(far, lr(:, 0), fwd)
+      li(:, 0) = merge(fai, li(:, 0), fwd)
+      lr(:, 1) = merge(fbr, lr(:, 1), fwd)
+      li(:, 1) = merge(fbi, li(:, 1), fwd)
+      do d = 1, c%nd - 1
+        fcr = far + (2*d + 1)*(rr*fbr - ri*fbi)
+        fci = fai + (2*d + 1)*(rr*fbi + ri*fbr)
+        lr(:, d + 1) = merge(fcr, lr(:, d + 1), fwd)
+        li(:, d + 1) = merge(fci, li(:, d + 1), fwd)
+        far = fbr
+        fai = fbi
+        fbr = fcr
+        fbi = fci
+      end do
+    end if
     if (any(ak.lt.1.0e-10_dp)) then
       do kk = 1, strip
         if (ak(kk).ge.1.0e-10_dp) cycle

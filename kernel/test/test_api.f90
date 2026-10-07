@@ -299,6 +299,25 @@ program test_api
   call check(st.eq.0 .and. est.le.o%tol, 'adjacent sphere facets: no spurious contact')
   o%tol = tsave
 
+  ! Scale invariance of the touching pairs at |k| = 2.4e6 (triangles of 1e-6 at k diam
+  ! 2.4): L scales as diam^2 and the moments as diam^3, with the same estimate.
+  vsnap = [vt(4:9), vt(1:3)]
+  st = peakmom_eval_tested_pair(vt, vsnap, 2.4_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
+       c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, o, c_loc(a), &
+       c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, est)
+  st2 = peakmom_eval_tested_pair(1.0e-6_dp*vt, 1.0e-6_dp*vsnap, 2.4e6_dp, 0.0_dp, 1, 1, &
+       1, 3, 3, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, &
+       1, o, c_loc(zl), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, eb(1))
+  call check(st.eq.0 .and. st2.eq.0 .and. abs(est - eb(1)).le.1.0e-3_dp*est .and. &
+       maxval(abs(a - 1.0e12_dp*zl)).le.1.0e-12_dp*maxval(abs(a)), &
+       'common edge at |k| = 2.4e6: the block of the unit-size pair scaled by diam^2')
+  st2 = peakmom_eval_moments_pair(1.0e-6_dp*vt, 1.0e-6_dp*vt, 2.4e6_dp, 0.0_dp, 1, 1, o, &
+       c_loc(zk), c_null_ptr, c_null_ptr, c_null_ptr, eb(1))
+  st = peakmom_eval_moments_pair(vt, vt, 2.4_dp, 0.0_dp, 1, 1, o, c_loc(znl), &
+       c_null_ptr, c_null_ptr, c_null_ptr, est)
+  call check(st.eq.0 .and. st2.eq.0 .and. &
+       maxval(abs(znl - 1.0e18_dp*zk)).le.1.0e-12_dp*maxval(abs(znl)), &
+       'self pair at |k| = 2.4e6: the moments of the pair of unit size scaled by diam^3')
   ! Identity terms of the self pair with the source vertices rotated.
   st = peakmom_eval_tested_pair(vt, vt, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
        c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 8, o, c_null_ptr, &
