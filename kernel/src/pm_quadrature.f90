@@ -921,7 +921,7 @@ contains
 ! at most nj more; when on, the sinh map v = cen + h sinh(sigma) (h at most the length of
 ! the interval, beyond which the map is a stretch) in panels of at most sinh_step in
 ! sigma, with sinh and cosh from one exponential per point.  nk points in all, at most
-! size(s).
+! size(s); none on an empty interval.
 
   pure subroutine pm_sinh_rule(n, nj, ak, lo, hi, cen, h, on, s, ws, nk)
     implicit none
@@ -937,6 +937,8 @@ contains
     real(dp) :: gx(sinh_order), gw(sinh_order), so, si, sa, sb, va, vb, sg, ea, en, ep, t
     integer :: npan, ip, np, i, st
 
+    nk = 0
+    if (hi.le.lo) return
     so = 0
     si = hi - lo
     npan = 1
@@ -949,7 +951,6 @@ contains
       npan = max(1, min(sinh_panels, ceiling((si - so)/sinh_step - 1.0e-9_dp)))
       ea = pm_fexp(so)
     end if
-    nk = 0
     vb = lo
     do ip = 1, npan
       sa = so + (ip - 1)*(si - so)/npan

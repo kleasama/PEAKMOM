@@ -289,6 +289,20 @@ program test_api
   call check(st.eq.0 .and. st2.eq.0 .and. &
        maxval(abs(a - transpose(zl))).le.10*o%tol*maxval(abs(a)), &
        'sliver base piercing a face at the shared apex: both roles agree')
+  ! A sliver of height 1e-9 sharing a vertex: two kinks of a middle rule coincide and
+  ! leave an empty piece, which must not divide by its length.
+  vj1 = [1.1855918323995009_dp, -0.9405229420960558_dp, 2.2955642584208813_dp, &
+       1.5273149701414526_dp, -0.86545229680022218_dp, 1.3587666840502692_dp, &
+       1.2881087727866103_dp, -0.91800174838461868_dp, 2.0145249857782881_dp]
+  vc = [vj1(7:9), 1.196845530906139_dp, -1.2944675656368523_dp, 2.6045551657501727_dp, &
+       0.6110376690058914_dp, -0.70657749807312709_dp, 2.04668921644355_dp]
+  st = peakmom_eval_moments_pair(vj1, vc, 0.0_dp, 0.0_dp, 1, 1, o, c_loc(a), c_null_ptr, &
+       c_null_ptr, c_null_ptr, est)
+  st2 = peakmom_eval_moments_pair(vc, vj1, 0.0_dp, 0.0_dp, 1, 1, o, c_loc(zl), &
+       c_null_ptr, c_null_ptr, c_null_ptr, eb(1))
+  call check(st.eq.0 .and. st2.eq.0 .and. &
+       maxval(abs(a - transpose(zl))).le.1.0e-12_dp*maxval(abs(a)), &
+       'sliver of height 1e-9 sharing a vertex: evaluated in both roles')
   vj1 = [0.16100639750493273_dp, 0.9048389750750361_dp, 0.39413623171137374_dp, &
        0.11975548783487416_dp, 0.8793445108320882_dp, 0.4608816056243803_dp, &
        0.19822722205588694_dp, 0.8685344953217569_dp, 0.4542618175371855_dp]
