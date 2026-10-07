@@ -1,0 +1,9 @@
+kernel/build*/
+lib/
+__pycache__/
+*.pyc
+*.mod
+*.o
+*.so
+*.dll
+*.mex

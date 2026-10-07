@@ -1,0 +1,763 @@
+! Tested operator blocks L, nL, K, nK as contractions of the moment matrices with nodal
+! basis tables fk = f(p_j), df = div f(p_j), dnxf = div(n x f)(p_j).
+! K^(+/-) = zk -/+ i4/2 with i4 = int_T g_a.(n' x f_b), nonzero only for T = T'.
+
+module pm_compose
+! Constants
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+  use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument, pm_err_nonfinite_input, &
+       pm_err_tolerance_not_met
+! Interfaces
+  use pm_shapes, only: pm_shape_eval, pm_max_shapes
+  use pm_quadrature, only: pm_tri_dunavant
+  use pm_geom, only: cross3
+  use pm_contact, only: pm_max_contacts, pm_max_pieces, pm_overlap, pm_overlap_pieces
+  use pm_moments, only: pm_opts, pm_mom_pair, pm_far_class, opts_ok, pm_mom_a, pm_mom_b, &
+       pm_mom_c, pm_mom_d
+
+  implicit none
+
+! Declare all entities private by default.
+  private
+
+! Declare the public entities.
+  public :: pm_max_bf
+  public :: pm_family
+  public :: pm_family_rwg
+  public :: pm_family_tables
+  public :: pm_tangential
+  public :: pm_far_pair
+  public :: pm_tested_pair
+  public :: pm_tested_far
+
+! Constant definitions
+  integer, parameter :: pm_op_l = 1
+  integer, parameter :: pm_op_nl = 2
+  integer, parameter :: pm_op_k = 4
+  integer, parameter :: pm_op_nk = 8
+  integer, parameter :: pm_max_bf = 20
+  integer, parameter :: ms = pm_max_shapes
+
+! Type definitions
+! Family of order p: nbf functions by their nodal tables, with the unit normal n, the
+! diameter dm, the vertex sum csum and the radius rad of its triangle, which the classifier
+! takes instead of recomputing them for every pair of a tile; a caller that builds its own
+! tables sets n and checks them against it (pm_tangential).
+  type pm_family
+    integer :: p = 0, nbf = 0
+    real(dp) :: n(3), dm, csum(3), rad
+    real(dp) :: fk(3, ms, pm_max_bf), df(ms, pm_max_bf), dnxf(ms, pm_max_bf)
+  end type pm_family
+
+! A far pair that pm_tested_pair leaves to pm_mom_far (deg > 0): the rule degree and rate
+! of pm_far_class and the triangles in the frame of the source.
+  type pm_far_pair
+    integer :: deg = 0
+    real(dp) :: rate, pt(3, 3), ps(3, 3)
+  end type pm_far_pair
+
+contains
+
+!=========================================================================================
+! Half-RWG functions f_i = l_i/(2A) (r - p_i) of triangle pv, l_i the length of the edge
+! opposite p_i, div f_i = l_i/A; rotated: g_i = n x f_i, div g_i = 0,
+! div(n x g_i) = -l_i/A.  Tangential to pv by construction, whose normal it returns.
+
+  pure subroutine pm_family_rwg(pv, rotated, fam)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: pv(3, 3)
+    logical, value :: rotated
+    type(pm_family), intent(out) :: fam
+
+! Local variables
+    real(dp) :: w(3), n(3), a2
+    integer :: i, j
+
+    n = cross3(pv(:, 2) - pv(:, 1), pv(:, 3) - pv(:, 1))
+    a2 = norm2(n)
+    w = [norm2(pv(:, 3) - pv(:, 2)), norm2(pv(:, 1) - pv(:, 3)), &
+         norm2(pv(:, 2) - pv(:, 1))]/a2
+    n = n/a2
+    fam%p = 1
+    fam%nbf = 3
+    fam%n = n
+    fam%df(1:3, 1:3) = 0
+    fam%dnxf(1:3, 1:3) = 0
+    do i = 1, 3
+      do j = 1, 3
+        fam%fk(:, j, i) = w(i)*(pv(:, j) - pv(:, i))
+        if (rotated) fam%fk(:, j, i) = cross3(n, fam%fk(:, j, i))
+      end do
+      if (rotated) then
+        fam%dnxf(1:3, i) = -2*w(i)
+      else
+        fam%df(1:3, i) = 2*w(i)
+      end if
+    end do
+
+! Finished
+    return
+  end subroutine pm_family_rwg
+
+
+!=========================================================================================
+! Family of nbf functions of order p from the caller tables fk(3, m, nbf), df(m, nbf) and
+! dnxf(m, nbf) at the m = (p + 1)(p + 2)/2 nodes.
+
+  pure subroutine pm_family_tables(p, nbf, fk, df, dnxf, fam, status)
+    implicit none
+
+! Parameters
+    integer, value :: p, nbf
+    real(dp), intent(in) :: fk(:, :, :), df(:, :), dnxf(:, :)
+    type(pm_family), intent(out) :: fam
+    integer, intent(out) :: status
+
+! Local variables
+    integer :: m
+
+    status = pm_err_invalid_argument
+    if (p.lt.1 .or. p.gt.3 .or. nbf.lt.1 .or. nbf.gt.pm_max_bf) return
+    m = (p + 1)*(p + 2)/2
+    status = pm_err_nonfinite_input
+    if (.not.(all(ieee_is_finite(fk(:, 1:m, 1:nbf))) .and. &
+         all(ieee_is_finite(df(1:m, 1:nbf))) .and. &
+         all(ieee_is_finite(dnxf(1:m, 1:nbf))))) return
+    fam%p = p
+    fam%nbf = nbf
+    fam%fk(:, 1:m, 1:nbf) = fk(:, 1:m, 1:nbf)
+    fam%df(1:m, 1:nbf) = df(1:m, 1:nbf)
+    fam%dnxf(1:m, 1:nbf) = dnxf(1:m, 1:nbf)
+    status = pm_status_ok
+
+! Finished
+    return
+  end subroutine pm_family_tables
+
+
+!=========================================================================================
+! Blocks zl, znl, zk, znk and identity terms i4k, i4nk (ft%nbf, fs%nbf) of the family ft
+! on pt tested against the family fs on ps, for the operators in ops (a sum of pm_op_*);
+! the triangles are those of the families, which carry their normals and diameters, and b
+! is the tolerance term of the degree model (pm_far_b).
+! With far present, a pair that pm_far_class finds far is checked and returned in far for
+! pm_mom_far and pm_tested_far (far%deg > 0) instead of being evaluated.
+
+  pure subroutine pm_tested_pair(pt, ps, k, ft, fs, ops, opts, b, zl, znl, zk, znk, i4k, &
+       i4nk, est, status, far)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: pt(3, 3), ps(3, 3)
+    complex(dp), value :: k
+    type(pm_family), intent(in) :: ft, fs
+    integer, value :: ops
+    type(pm_opts), intent(in) :: opts
+    real(dp), value :: b
+    complex(dp), intent(inout) :: zl(:, :), znl(:, :), zk(:, :), znk(:, :)
+    real(dp), intent(inout) :: i4k(:, :), i4nk(:, :)
+    real(dp), intent(out) :: est
+    integer, intent(out) :: status
+    type(pm_far_pair), intent(out), optional :: far
+
+! Local variables
+    real(dp) :: qt(3, 3), qs(3, 3), r, rate, ka
+    integer :: nsh, deg
+    logical :: sfar
+
+    est = -1.0_dp
+    status = pm_err_invalid_argument
+    if (ft%p.lt.1 .or. ft%p.ne.fs%p .or. ops.lt.1 .or. ops.gt.15 .or. &
+         .not.opts_ok(opts)) return
+    status = pm_err_nonfinite_input
+    if (.not.(ieee_is_finite(real(k)) .and. ieee_is_finite(aimag(k)))) return
+    status = pm_err_invalid_argument
+    ka = abs(k)
+    if (iand(ops, pm_op_l + pm_op_nl).ne.0 .and. .not.(ka.gt.0.0_dp)) return
+    call pm_far_class(pt, ps, max(ft%dm, fs%dm), ft%p, ka, b, opts, qt, qs, nsh, r, &
+         deg, rate, sfar, status, ft%csum, fs%csum, ft%rad, fs%rad)
+    if (status.ne.pm_status_ok) return
+    if (present(far) .and. sfar) then
+      far = pm_far_pair(deg, rate, qt, qs)
+      return
+    end if
+    call tested_direct(pt, ps, k, ft, fs, ops, opts, qt, qs, nsh, zl, znl, zk, znk, &
+         i4k, i4nk, est, status)
+
+! Finished
+    return
+  end subroutine pm_tested_pair
+
+
+!=========================================================================================
+! The blocks of pm_tested_pair for a pair evaluated in place: its local triangles qt, qs
+! and their nsh shared vertices from pm_far_class.  Its work arrays are why the pairs
+! deferred to the far batch leave pm_tested_pair before this call.
+
+  pure subroutine tested_direct(pt, ps, k, ft, fs, ops, opts, qt, qs, nsh, zl, znl, zk, &
+       znk, i4k, i4nk, est, status)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: pt(3, 3), ps(3, 3), qt(3, 3), qs(3, 3)
+    complex(dp), value :: k
+    type(pm_family), intent(in) :: ft, fs
+    integer, value :: ops, nsh
+    type(pm_opts), intent(in) :: opts
+    complex(dp), intent(inout) :: zl(:, :), znl(:, :), zk(:, :), znk(:, :)
+    real(dp), intent(inout) :: i4k(:, :), i4nk(:, :)
+    real(dp), intent(out) :: est
+    integer, intent(out) :: status
+
+! Local variables
+    complex(dp) :: a(ms, ms), b(ms, ms, 3), c(ms, ms), d(ms, ms, 3), g(3, ms, ms)
+    real(dp) :: gn(3, ms, pm_max_bf), w(3, ms, pm_max_bf), mgl(3, ms, pm_max_bf)
+    real(dp) :: mwl(3, ms, pm_max_bf), ngp(ms, pm_max_bf), ngr(ms, pm_max_bf)
+    real(dp) :: nt(3), ns(3), mhat(3, 3)
+    integer :: m, nbt, nbs, parts, i, j, l
+    logical :: coin, over, anydw, wg
+
+    m = (ft%p + 1)*(ft%p + 2)/2
+    nbt = ft%nbf
+    nbs = fs%nbf
+    nt = ft%n
+    ns = fs%n
+    coin = nsh.eq.3 .and. iand(ops, pm_op_k + pm_op_nk).ne.0
+    over = .not.coin .and. iand(ops, pm_op_k + pm_op_nk).ne.0 .and. &
+         pm_overlap(qt, qs, opts%snap)
+
+    ! Tested side: gn = n x g, mg_l = gn.mhat_l (unit edge normals mhat_l), n'.g, n'.gn.
+    do l = 1, 3
+      mhat(:, l) = cross3(qt(:, mod(l + 1, 3) + 1) - qt(:, mod(l, 3) + 1), nt)
+      mhat(:, l) = mhat(:, l)/norm2(mhat(:, l))
+    end do
+    do i = 1, nbt
+      do j = 1, m
+        gn(:, j, i) = cross3(nt, ft%fk(:, j, i))
+        mgl(:, j, i) = mhat(1, :)*gn(1, j, i) + mhat(2, :)*gn(2, j, i) + &
+             mhat(3, :)*gn(3, j, i)
+        ngp(j, i) = dot_product(ns, ft%fk(:, j, i))
+        ngr(j, i) = dot_product(ns, gn(:, j, i))
+      end do
+    end do
+
+    ! Source side: w = n' x f and mw_l = w.mhat'_l.
+    anydw = any(abs(fs%dnxf(1:m, 1:nbs)).gt.0.0_dp)
+    do l = 1, 3
+      mhat(:, l) = cross3(qs(:, mod(l + 1, 3) + 1) - qs(:, mod(l, 3) + 1), ns)
+      mhat(:, l) = mhat(:, l)/norm2(mhat(:, l))
+    end do
+    do i = 1, nbs
+      do j = 1, m
+        w(:, j, i) = cross3(ns, fs%fk(:, j, i))
+        mwl(:, j, i) = mhat(1, :)*w(1, j, i) + mhat(2, :)*w(2, j, i) + &
+             mhat(3, :)*w(3, j, i)
+      end do
+    end do
+
+    ! A for L and nL, B for nL; K and nK need C, D (and A when div w is nonzero), except
+    ! for T = T' where only the identity term remains, and for coplanar overlapping
+    ! triangles, whose C, D vanish and whose identity term runs over the overlap.
+    parts = 0
+    if (iand(ops, pm_op_l + pm_op_nl).ne.0) parts = ior(parts, pm_mom_a)
+    if (iand(ops, pm_op_nl).ne.0) parts = ior(parts, pm_mom_b)
+    if (iand(ops, pm_op_k + pm_op_nk).ne.0 .and. .not.coin) then
+      if (.not.over) parts = ior(parts, pm_mom_c + pm_mom_d)
+      if (anydw) parts = ior(parts, pm_mom_a)
+    end if
+    if (over) then
+      c(1:m, 1:m) = 0
+      d(1:m, 1:m, :) = 0
+    end if
+    est = merge(-1.0_dp, 0.0_dp, opts%fixed_order.gt.0)
+    status = pm_status_ok
+    wg = .false.
+    if (parts.ne.0) then
+      call pm_mom_pair(pt, ps, ft%p, k, parts, opts, a, b, c, d, est, status, g, wg)
+      if (status.ne.pm_status_ok .and. status.ne.pm_err_tolerance_not_met) return
+    end if
+
+    if (wg) then
+      call pm_tested_far(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
+      return
+    end if
+    if (iand(ops, pm_op_l).ne.0) then
+      call compose_l(m, nbt, nbs, k, ft%fk, ft%df, .false., mgl, fs, a, b, zl)
+    end if
+    if (iand(ops, pm_op_nl).ne.0) then
+      call compose_l(m, nbt, nbs, k, gn, ft%dnxf, .true., mgl, fs, a, b, znl)
+    end if
+    if (iand(ops, pm_op_k).ne.0) then
+      zk(1:nbt, 1:nbs) = 0
+      i4k(1:nbt, 1:nbs) = 0
+      if (coin) then
+        call identity(qt, qs, ft%p, m, nbt, nbs, ft%fk, fs, ns, i4k)
+      else
+        if (over) call overlap_identity(qt, qs, ft%p, m, nbt, nbs, ft%fk, fs, ns, &
+             opts%snap, i4k)
+        call compose_k(m, nbt, nbs, ft%fk, ngp, fs, anydw, w, mwl, a, c, d, zk)
+      end if
+    end if
+    if (iand(ops, pm_op_nk).ne.0) then
+      znk(1:nbt, 1:nbs) = 0
+      i4nk(1:nbt, 1:nbs) = 0
+      if (coin) then
+        call identity(qt, qs, ft%p, m, nbt, nbs, gn, fs, ns, i4nk)
+      else
+        if (over) call overlap_identity(qt, qs, ft%p, m, nbt, nbs, gn, fs, ns, &
+             opts%snap, i4nk)
+        call compose_k(m, nbt, nbs, gn, ngr, fs, anydw, w, mwl, a, c, d, znk)
+      end if
+    end if
+
+! Finished
+    return
+  end subroutine tested_direct
+
+
+!=========================================================================================
+! The blocks of pm_tested_pair for a far pair from its moments a and g (pm_mom_pair with
+! g, pm_mom_far); the identity terms vanish.
+
+  pure subroutine pm_tested_far(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
+    implicit none
+
+! Parameters
+    complex(dp), value :: k
+    type(pm_family), intent(in) :: ft, fs
+    integer, value :: ops
+    complex(dp), intent(in) :: a(:, :), g(:, :, :)
+    complex(dp), intent(inout) :: zl(:, :), znl(:, :), zk(:, :), znk(:, :)
+    real(dp), intent(inout) :: i4k(:, :), i4nk(:, :)
+
+! Local variables
+    real(dp) :: gn(3, ms, pm_max_bf)
+    integer :: m, nbt, nbs, i, j
+
+    m = (ft%p + 1)*(ft%p + 2)/2
+    nbt = ft%nbf
+    nbs = fs%nbf
+    do i = 1, merge(nbt, 0, iand(ops, pm_op_nl + pm_op_nk).ne.0)
+      do j = 1, m
+        gn(:, j, i) = cross3(ft%n, ft%fk(:, j, i))
+      end do
+    end do
+    if (iand(ops, pm_op_l).ne.0) then
+      call compose_l(m, nbt, nbs, k, ft%fk, ft%df, .false., gn, fs, a, g, zl)
+    end if
+    if (iand(ops, pm_op_nl).ne.0) call compose_lg(m, nbt, nbs, k, gn, fs, a, g, znl)
+    if (iand(ops, pm_op_k).ne.0) then
+      i4k(1:nbt, 1:nbs) = 0
+      call compose_kg(m, nbt, nbs, ft%fk, fs, g, zk)
+    end if
+    if (iand(ops, pm_op_nk).ne.0) then
+      i4nk(1:nbt, 1:nbs) = 0
+      call compose_kg(m, nbt, nbs, gn, fs, g, znk)
+    end if
+
+! Finished
+    return
+  end subroutine pm_tested_far
+
+
+!=========================================================================================
+! z = -ik [sum_c [g_c] A [f_c]^T + (-[dg] A [df]^T + line: sum_l [mg_l] B_l [df]^T)/k^2]
+! for the tested tables gk, dg, mgl and the source family fs, through the core compiled for
+! the shape count of the order.
+
+  pure subroutine compose_l(m, nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
+    implicit none
+
+! Parameters
+    integer, value :: m, nbt, nbs
+    complex(dp), value :: k
+    real(dp), intent(in) :: gk(:, :, :), dg(:, :), mgl(:, :, :)
+    logical, value :: line
+    type(pm_family), intent(in) :: fs
+    complex(dp), intent(in) :: a(:, :), b(:, :, :)
+    complex(dp), intent(inout) :: z(:, :)
+
+    select case (m)
+    case (3)
+      call compose_l3(nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
+    case (6)
+      call compose_l6(nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
+    case default
+      call compose_l10(nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
+    end select
+
+! Finished
+    return
+  end subroutine compose_l
+
+
+!=========================================================================================
+! compose_l for the 3 shapes of order 1.
+
+  pure subroutine compose_l3(nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 3
+
+    include 'pm_compose_l.inc'
+  end subroutine compose_l3
+
+
+!=========================================================================================
+! compose_l for the 6 shapes of order 2.
+
+  pure subroutine compose_l6(nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 6
+
+    include 'pm_compose_l.inc'
+  end subroutine compose_l6
+
+
+!=========================================================================================
+! compose_l for the 10 shapes of order 3.
+
+  pure subroutine compose_l10(nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 10
+
+    include 'pm_compose_l.inc'
+  end subroutine compose_l10
+
+
+!=========================================================================================
+! z = -sum_c [g_c] C [w_c]^T + sum_l [ng] D_l [mw_l]^T - [ng] A [dw]^T with w = n' x f and
+! dw = div w; the last term only when anydw, through the core compiled for the shape count.
+
+  pure subroutine compose_k(m, nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
+    implicit none
+
+! Parameters
+    integer, value :: m, nbt, nbs
+    real(dp), intent(in) :: gk(:, :, :), ng(:, :), w(:, :, :), mwl(:, :, :)
+    type(pm_family), intent(in) :: fs
+    logical, value :: anydw
+    complex(dp), intent(in) :: a(:, :), c(:, :), d(:, :, :)
+    complex(dp), intent(inout) :: z(:, :)
+
+    select case (m)
+    case (3)
+      call compose_k3(nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
+    case (6)
+      call compose_k6(nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
+    case default
+      call compose_k10(nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
+    end select
+
+! Finished
+    return
+  end subroutine compose_k
+
+
+!=========================================================================================
+! compose_k for the 3 shapes of order 1.
+
+  pure subroutine compose_k3(nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 3
+
+    include 'pm_compose_k.inc'
+  end subroutine compose_k3
+
+
+!=========================================================================================
+! compose_k for the 6 shapes of order 2.
+
+  pure subroutine compose_k6(nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 6
+
+    include 'pm_compose_k.inc'
+  end subroutine compose_k6
+
+
+!=========================================================================================
+! compose_k for the 10 shapes of order 3.
+
+  pure subroutine compose_k10(nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 10
+
+    include 'pm_compose_k.inc'
+  end subroutine compose_k10
+
+
+!=========================================================================================
+! Far pairs: z = -ik sum_ij [A_ij g_i.f_j + (g_i.G_ij) div f_j/k^2] = -ik sum_i g_i.v_i
+! with v_i = sum_j [A_ij f_j + G_ij div f_j/k^2], over the source functions.
+
+  pure subroutine compose_lg(m, nbt, nbs, k, gk, fs, a, g, z)
+    implicit none
+
+! Parameters
+    integer, value :: m, nbt, nbs
+    complex(dp), value :: k
+    real(dp), intent(in) :: gk(:, :, :)
+    type(pm_family), intent(in) :: fs
+    complex(dp), intent(in) :: a(:, :), g(:, :, :)
+    complex(dp), intent(inout) :: z(:, :)
+
+    select case (m)
+    case (3)
+      call compose_lg3(nbt, nbs, k, gk, fs, a, g, z)
+    case (6)
+      call compose_lg6(nbt, nbs, k, gk, fs, a, g, z)
+    case default
+      call compose_lg10(nbt, nbs, k, gk, fs, a, g, z)
+    end select
+
+! Finished
+    return
+  end subroutine compose_lg
+
+
+!=========================================================================================
+! compose_lg for the 3 shapes of order 1.
+
+  pure subroutine compose_lg3(nbt, nbs, k, gk, fs, a, g, z)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 3
+
+    include 'pm_compose_lg.inc'
+  end subroutine compose_lg3
+
+
+!=========================================================================================
+! compose_lg for the 6 shapes of order 2.
+
+  pure subroutine compose_lg6(nbt, nbs, k, gk, fs, a, g, z)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 6
+
+    include 'pm_compose_lg.inc'
+  end subroutine compose_lg6
+
+
+!=========================================================================================
+! compose_lg for the 10 shapes of order 3.
+
+  pure subroutine compose_lg10(nbt, nbs, k, gk, fs, a, g, z)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 10
+
+    include 'pm_compose_lg.inc'
+  end subroutine compose_lg10
+
+
+!=========================================================================================
+! Far pairs: z = sum_ij G_ij.(f_j x g_i) = sum_i g_i.h_i with h_i = sum_j G_ij x f_j.
+
+  pure subroutine compose_kg(m, nbt, nbs, gk, fs, g, z)
+    implicit none
+
+! Parameters
+    integer, value :: m, nbt, nbs
+    real(dp), intent(in) :: gk(:, :, :)
+    type(pm_family), intent(in) :: fs
+    complex(dp), intent(in) :: g(:, :, :)
+    complex(dp), intent(inout) :: z(:, :)
+
+    select case (m)
+    case (3)
+      call compose_kg3(nbt, nbs, gk, fs, g, z)
+    case (6)
+      call compose_kg6(nbt, nbs, gk, fs, g, z)
+    case default
+      call compose_kg10(nbt, nbs, gk, fs, g, z)
+    end select
+
+! Finished
+    return
+  end subroutine compose_kg
+
+
+!=========================================================================================
+! compose_kg for the 3 shapes of order 1.
+
+  pure subroutine compose_kg3(nbt, nbs, gk, fs, g, z)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 3
+
+    include 'pm_compose_kg.inc'
+  end subroutine compose_kg3
+
+
+!=========================================================================================
+! compose_kg for the 6 shapes of order 2.
+
+  pure subroutine compose_kg6(nbt, nbs, gk, fs, g, z)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 6
+
+    include 'pm_compose_kg.inc'
+  end subroutine compose_kg6
+
+
+!=========================================================================================
+! compose_kg for the 10 shapes of order 3.
+
+  pure subroutine compose_kg10(nbt, nbs, gk, fs, g, z)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 10
+
+    include 'pm_compose_kg.inc'
+  end subroutine compose_kg10
+
+
+!=========================================================================================
+! out(a, b) = int_T g_a.(n' x f_b) for T = T' with any vertex permutation, from the exact
+! Gram matrix of the order-p nodal shapes.
+
+  pure subroutine identity(qt, qs, p, m, nbt, nbs, gk, fs, ns, out)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: qt(3, 3), qs(3, 3), gk(:, :, :), ns(3)
+    integer, value :: p, m, nbt, nbs
+    type(pm_family), intent(in) :: fs
+    real(dp), intent(inout) :: out(:, :)
+
+! Local variables
+    real(dp) :: bq(3, 16), wq(16), lt(ms), ls(ms), g(ms, ms), nxf(3, ms), a2, mu(3)
+    integer :: rd, nq, st, q, i, j, ia, perm(3)
+
+    do j = 1, 3
+      perm(j) = findloc([(sum(abs(qs(:, j) - qt(:, i))).le.0.0_dp, i = 1, 3)], .true., &
+           dim=1)
+    end do
+    a2 = norm2(cross3(qt(:, 2) - qt(:, 1), qt(:, 3) - qt(:, 1)))
+    call pm_tri_dunavant(2*p, rd, nq, bq, wq, st)
+    g = 0
+    do q = 1, nq
+      mu = bq(perm, q)
+      call pm_shape_eval(p, bq(:, q), lt, st)
+      call pm_shape_eval(p, mu, ls, st)
+      do j = 1, m
+        g(1:m, j) = g(1:m, j) + (0.5_dp*a2*wq(q)*ls(j))*lt(1:m)
+      end do
+    end do
+    do j = 1, nbs
+      do i = 1, m
+        nxf(:, i) = cross3(ns, fs%fk(:, i, j))
+      end do
+      do ia = 1, nbt
+        out(ia, j) = 0
+        do q = 1, m
+          do i = 1, m
+            out(ia, j) = out(ia, j) + g(i, q)*dot_product(gk(:, i, ia), nxf(:, q))
+          end do
+        end do
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine identity
+
+
+!=========================================================================================
+! out(a, b) = int_P g_a.(n' x f_b) over the overlap P of the coplanar T, T' with the
+! tested tables gk and the source family fs: a piece of the arrangement at a time, by
+! the rule of degree 2p (exact for the polynomial bases).
+
+  pure subroutine overlap_identity(qt, qs, p, m, nbt, nbs, gk, fs, ns, tol, out)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: qt(3, 3), qs(3, 3), gk(:, :, :), ns(3)
+    integer, value :: p, m, nbt, nbs
+    type(pm_family), intent(in) :: fs
+    real(dp), value :: tol
+    real(dp), intent(inout) :: out(:, :)
+
+! Local variables
+    real(dp) :: q(3, 6), lt(3, 3 + pm_max_contacts), ls(3, 3 + pm_max_contacts)
+    real(dp) :: bq(3, 16), wq(16), nt(ms), nsv(ms), ga(3), fb(3), a2, w
+    integer :: st(3, pm_max_pieces), ss(3, pm_max_pieces), nq, np, nsp, rd, nr, i, r
+    integer :: ia, ib, stt, v(3)
+
+    call pm_overlap_pieces(qt, qs, tol, nq, q, np, st, lt, nsp, ss, ls)
+    if (nq.lt.3) return
+    call pm_tri_dunavant(2*p, rd, nr, bq, wq, stt)
+    ! The pieces of P come first in both lists, fanned from q(:, 1).
+    do i = 1, nq - 2
+      v = st(:, i)
+      a2 = norm2(cross3(q(:, v(2) - 3) - q(:, v(1) - 3), q(:, v(3) - 3) - q(:, v(1) - 3)))
+      do r = 1, nr
+        call pm_shape_eval(p, matmul(lt(:, v), bq(:, r)), nt, stt)
+        call pm_shape_eval(p, matmul(ls(:, v), bq(:, r)), nsv, stt)
+        w = 0.5_dp*a2*wq(r)
+        do ib = 1, nbs
+          fb = cross3(ns, matmul(fs%fk(:, 1:m, ib), nsv(1:m)))
+          do ia = 1, nbt
+            ga = matmul(gk(:, 1:m, ia), nt(1:m))
+            out(ia, ib) = out(ia, ib) + w*dot_product(ga, fb)
+          end do
+        end do
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine overlap_identity
+
+
+!=========================================================================================
+! True when every nodal value of fam is orthogonal to fam%n within 1e-9 of the largest
+! entry.
+
+  pure logical function pm_tangential(fam)
+    implicit none
+
+! Parameters
+    type(pm_family), intent(in) :: fam
+
+! Local variables
+    real(dp) :: big, off
+    integer :: i, j
+
+    big = 0
+    off = 0
+    do j = 1, fam%nbf
+      do i = 1, (fam%p + 1)*(fam%p + 2)/2
+        big = max(big, maxval(abs(fam%fk(:, i, j))))
+        off = max(off, abs(dot_product(fam%n, fam%fk(:, i, j))))
+      end do
+    end do
+    pm_tangential = off.le.1.0e-9_dp*big
+
+! Finished
+    return
+  end function pm_tangential
+
+end module pm_compose

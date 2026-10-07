@@ -1,0 +1,187 @@
+# PEAKMOM 1.0
+
+Galerkin Method-of-Moments integrals for flat triangles, delivered as a self-contained C-ABI DLL
+(`peakmom.dll`, Fortran 2018, no runtime dependencies). A triangle pair, a complex wavenumber, a
+basis and an operator mask go in; singular, near-singular and regular integrals come out with an
+error estimate that is checked against the requested tolerance. Mesh handling, assembly and
+solvers stay with the caller.
+
+## Conventions
+
+| Item | Definition |
+|---|---|
+| Time dependence | e<sup>−iωt</sup>; Green function g = e<sup>ikR</sup>/(4πR), any complex k |
+| Triangle | 9 doubles, vertex by vertex; normal n̂ = (p₂−p₁)×(p₃−p₁)/‖·‖; edge l runs p<sub>l+1</sub>→p<sub>l+2</sub> |
+| Nodal shapes | order p ≤ 3, M = (p+1)(p+2)/2; nodes: vertices, edge-l interior nodes from p<sub>l+1</sub>, interior (lexicographic) |
+| Arrays | column-major, 0-based indices, complex outputs as `double _Complex` |
+| A, C | ∫<sub>T</sub>N<sub>i</sub>∫<sub>T′</sub>g N<sub>j</sub>, ∫<sub>T</sub>N<sub>i</sub>∫<sub>T′</sub>∂g/∂n′ N<sub>j</sub> (M×M) |
+| B<sup>(l)</sup>, D<sup>(l)</sup> | ∫<sub>∂lT</sub>N<sub>i</sub>∫<sub>T′</sub>g N<sub>j</sub>, ∫<sub>∂lT′</sub>N<sub>j</sub>∫<sub>T</sub>g N<sub>i</sub> (M×M×3) |
+| Operators | ⟨t,𝓛b⟩ = −ik[∫∫t·b g − k⁻²∫∫(∇·t)(∇′·b) g]; n×𝓛 and n×𝒦 test with n̂×t; 𝒦b = ∫∇g×b dS′ |
+| K jump | blocks return the principal value zk and i4 = ∫<sub>T</sub>t·(n̂′×b); K<sup>±</sup> = zk ∓ ½ i4 (i4 ≠ 0 only for T = T′); PMCHWT adds no i4, the jumps of the two media cancel |
+| Point potentials | S<sub>j</sub>, S′<sub>j</sub> = ∫∂g/∂n′N<sub>j</sub> (principal value in plane), ∇S<sub>j</sub> (off the closed source triangle) |
+| Plane-wave moments | P<sub>j</sub>(d̂) = ∫<sub>T′</sub>N<sub>j</sub> e<sup>ik d̂·r′</sup> dS′ (absolute coordinates) |
+
+For a PEC scatterer with RWG t = b = f: η⟨f,𝓛f⟩ I = ⟨f,E<sup>inc</sup>⟩ (EFIE) and
+(zk<sub>n×</sub> + ½ i4<sub>n×</sub>) I = ⟨f, n̂×H<sup>inc</sup>⟩ (MFIE, outward n̂).
+
+## API
+
+`peakmom.h` declares the entries and the status, family, part and operator constants.
+
+```c
+typedef struct { double tol, far_ratio, snap; int fixed_order, threads; } peakmom_opts;
+
+int peakmom_version(int *major, int *minor, int *patch);
+int peakmom_get_last_error(char *buf, int buflen);              /* this thread's last message */
+int peakmom_opts_default(peakmom_opts *o);
+int peakmom_basis_builtin(int family, const double *v9, int *p, int *nbf,
+                          double *fk /*3,3,3*/, double *df /*3,3*/, double *dnxf /*3,3*/);
+int peakmom_eval_moments_pair(const double *vt, const double *vs, double kre, double kim, int p, int parts,
+                              const peakmom_opts *o, double _Complex *A, double _Complex *B,
+                              double _Complex *C, double _Complex *D, double *est);   /* parts: 1 A,2 B,4 C,8 D */
+int peakmom_eval_point_moments(const double *vs, double kre, double kim, int p, int npts, const double *pts,
+                               const peakmom_opts *o, double _Complex *s, double _Complex *sp,
+                               double _Complex *gs, double *est);
+int peakmom_eval_pw_moments(const double *vs, double kre, double kim, int p, int ndir, const double *dirs,
+                            const peakmom_opts *o, double _Complex *pmom, double *est);
+int peakmom_eval_tested_pair(const double *vt, const double *vs, double kre, double kim,
+                             int fam_t, int fam_s, int p, int nbf_t, int nbf_s,
+                             const double *fkt, const double *dft, const double *dnxft,
+                             const double *fks, const double *dfs, const double *dnxfs,
+                             int ops, const peakmom_opts *o,                       /* ops: 1 L,2 nL,4 K,8 nK */
+                             double _Complex *zl, double _Complex *znl, double _Complex *zk,
+                             double _Complex *znk, double *i4k, double *i4nk, double *est);
+int peakmom_eval_tested_pairs(int npairs, const double *vt /*9,n*/, const double *vs /*9,n*/, double kre,
+                              double kim, int fam_t, int fam_s, int p, int nbf_t, int nbf_s,
+                              /* tables (..,n) or NULL */ ..., int ops, const peakmom_opts *o,
+                              /* blocks (nbf_t,nbf_s,n) */ ..., double *est /*n*/, int *status /*n*/);
+int peakmom_eval_tested_blocks(int nt, const double *vt /*9,nt*/, int ns, const double *vs /*9,ns*/,
+                               ..., /* tables (..,nt), (..,ns) or NULL */ ..., int ops, int sym,
+                               const peakmom_opts *o, /* blocks (nbf_t,nbf_s,nt,ns) */ ...,
+                               double *est /*nt,ns*/, int *status /*nt,ns*/);
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `tol` | 1e-8 | target relative accuracy; `est` is the achieved estimate |
+| `far_ratio` | 0.25 | distance/diameter below which a non-touching pair takes the near path |
+| `snap` | 1e-10 | vertices of the two triangles within `snap`·diam are the same vertex (0: default) |
+| `fixed_order` | 0 | > 0: one fixed quadrature order, no estimate (`est` = −1); −1: the a-priori order of every path, one evaluation and no estimate |
+| `threads` | 0 | threads for batched, point and plane-wave calls (0: `OMP_NUM_THREADS` if set, else the CPUs available to the process) |
+
+`fixed_order` = −1 trades the accuracy contract for speed, and pays only at tight tolerances:
+the symmetric L fill of the 1280-triangle sphere at tol 1e-6 goes 1090 to 834 ns a cell on one
+thread (149 to 117 on 24) and the L|nK fill 4145 to 2741, while at tol 1e-3 it is 6% *slower* than
+the ladder, which finds the rules two and four degrees below the model sufficient where the model,
+calibrated on the worst shapes, will not say so. Its error is unbounded: over 400 random far pairs
+against degree 40 it misses `tol` by 11 to 18 times between 1e-3 and 1e-6 and by 690 times at 1e-8,
+against 0.18 `tol` for the ladder. Ask for one to one and a half decades tighter than the answer
+needs.
+
+Families: 0 caller tables (p ≤ 3, nbf ≤ 20; fk = f(p<sub>j</sub>), df = ∇·f, dnxf = ∇·(n̂×f) at the
+nodes), 1 RWG, 2 n̂×RWG. Status: 0 ok, 1 null argument, 2 invalid argument (also |k|·diam > 1e8, `fixed_order` outside −1..64),
+3 non-finite input or result, 4 degenerate triangle, 5 tolerance not met (best values and estimate
+returned), 6 coplanar triangles with overlapping interiors whose overlap polygon is degenerate. Unrequested
+outputs may be NULL. Pairs are independent and thread-safe; batched calls are bitwise identical for
+any thread count. `peakmom_eval_tested_blocks` evaluates every pair of two triangle lists with
+per-triangle tables; `sym` = 1 (one list, one family, ops within L and K) computes the pairs
+(it, is ≥ it) and fills the rest with the transposes. Batched calls share one pool of parked threads, started on demand and safe at
+process exit and from any calling thread; a batched call that finds the pool busy with another
+thread's call runs on its own thread.
+
+| Language | Binding | Tutorial program (the same PEC plate, the same RCS; run by `ctest`) |
+|---|---|---|
+| C, C++ | `peakmom.h` | `examples/plate.c` |
+| Fortran | `peakmom.f90`, an interface module compiled with the caller: whole arrays, optional outputs by keyword | `examples/plate.f90` |
+| Python | `peakmom.py` (ctypes, NumPy) | `examples/plate.py` |
+| MATLAB, Octave | `peakmom_mex.c`, the gateway `r = peakmom(cmd, ...)`; it loads the DLL next to itself | `examples/plate.m` |
+
+The step-by-step tutorial is Chapter 2 of `../docs/peakmom.tex`.
+
+## Integration
+
+| Pair class | Method | Estimate |
+|---|---|---|
+| Self, common edge, common vertex (shared within `snap`·diam) | relative-coordinate pyramid maps, radial variable integrated exactly, panelled sinh maps about each face's closest approach | a-priori order and one more |
+| Contact beyond the shared vertices (a vertex on an edge or face, edges crossing or piercing, within `snap`·diam) | both triangles split at the contact points into pieces that share them exactly; the moments of the pieces mapped through the parent shapes and summed | summed absolute changes of the pieces over the size of the sum |
+| Coplanar overlap (a vertex inside the other triangle, or edges crossing properly) | the overlap polygon (clipping) fanned, the rest of each triangle swept about its centroid; every piece pair coincides, touches or is apart; C = 0, the identity term over the overlap | as for contact; a piece pair without a result (change above 1 or not finite) is left out and its reach counted |
+| Near (distance < `far_ratio`·diam, or far degree > 40) | rules collapsed from the vertex of T farthest from T′ with sinh panels about the closest approaches of the rays to T′; inner potentials: even powers of ikR through the eighth in closed form (1/R … R⁵, w/R³ … wR⁵), smooth remainder by a rule of calibrated degree, checked against the rule six degrees away at the closest points and raised when it misses; a thin T′ (closed forms cancelling beyond tol/10) collapsed from its sharpest vertex with exact ray moments | a-priori order and one more, the remainder check and the floor of the potentials |
+| Far | symmetric triangle rules (Dunavant to degree 17, node elimination for the even degrees 18 to 40: 67 to 294 points against the 100 to 441 of the collapsed product) starting one rule below the calibrated degree D, two degrees up at a time until met | largest change of the last two steps, credited with the model rate; below the rule of D, at tol/8 |
+| Far tested pairs | A and ∫∫N<sub>i</sub>∇g N<sub>j</sub> in one pass: 𝓛, n×𝓛, 𝒦, n×𝒦 need no edge integrals; the far pairs of a chunk that share the source triangle and the rule degree are integrated in one call, each with its own estimate | as far |
+| Point potentials | decomposition about the closest point of T′, sinh maps, calibrated direct rules away from T′ | two successive orders |
+| Plane-wave moments | collapsed Gauss at a calibrated order | `tol` |
+
+All computation is done in pair-local coordinates and no pair allocates; only the point and plane-wave entries
+allocate, one array of estimates per call.
+A grid call hands out tiles of up to 16 test by 4 source triangles, so a triangle is checked and its family built
+once per tile (the family carries the normal and the diameter of its triangle); a pair gets the same values alone or
+in a group, and the single-pair, stacked and grid entries stay bitwise equal.
+
+## Measured
+
+Against `validation/reference.py` (26 cases: k ∈ {0, 2−0.4i, 10}, p ≤ 3, all blocks), one thread:
+
+| | tol 1e-6 | tol 1e-8 | tol 1e-12 |
+|---|---|---|---|
+| Worst error, touching and far pairs | 3.3e-7 | 3.7e-10 | 1.1e-12 |
+| Worst error, near pairs | 2.3e-8 | 4.5e-10 | 2.2e-12 (status 5 at k·diam = 12) |
+| Status OK with error above 10 tol | 0 | 0 | 0 |
+
+Far pairs (20000 random pairs of five shapes, ratios 1.3 to 32, k·diam ≤ 12, p = 1..3, A and ∇g, tol 1e-4 to
+1e-12) against degree 40: worst error 0.98 tol, no status 0 above tol except one case at tol 1e-4 (1.24 tol, the
+margin of the degree model), every error within 3.1× of `est`.
+Random pairs (2000 common-edge, common-vertex and near pairs of three shapes including a sliver, and 4280 near
+pairs at gaps from 0.002 to 0.25 diam with random, hovering and offset placements; k·diam ≤ 12, p = 1 and 3,
+tol 1e-4 to 1e-12) against fixed order 40: no block above 10 tol with status 0 (1.5 tol for the touching pairs),
+`est` within 10× of the error (4× for the touching pairs). Coplanar overlaps (1000 random shifts and
+rotations, p = 1..3) agree with the swapped evaluation to 1e-8 and with the near evaluation of the pair
+lifted by 1e-6 diam to 3e-6; 3% report status 5 with the estimate within 5x of the error, none status 0
+with an error above tol.
+
+Microseconds per L|nK half-RWG pair, diam 1.2, one thread, `peakmom_v3.dll` (`validation/bench.py`):
+
+| pair | k·diam 2.4, tol 1e-6 | k·diam 2.4, tol 1e-8 | k·diam 24, tol 1e-8 |
+|---|---|---|---|
+| self | 6.8 | 7.1 | 10.0 |
+| common edge | 74 | 85 | 309 |
+| common vertex | 121 | 158 | 1450 |
+| near (0.1 diam gap) | 493 | 820 | 21400 |
+| far (3 diam) | 8.6 | 13.7 | 367 |
+
+At k·diam 0.3 and tol 1e-6 the touching pairs cost 7.0, 73 and 246 µs and a near pair 468 (a mesh of lambda/20 elements is there): below
+k·diam 0.5 every lane of a strip takes the small-argument series, and what is left above the k·diam 2.4 column is a
+third ladder step on a common-vertex pair, whose C and edge moments improve every second order (a Gauss parity).
+
+A point potential of that triangle costs 41 µs at 0.15 diam and 3.0 at 3 diam (tol 1e-6); its ray moments
+run over strips of nodes.
+
+The 5120-triangle sphere (ka 4.5, 26 million pairs, almost all far, tol 1e-6): 2.6 µs per L|nK pair on one thread,
+0.36 µs on 24 (8 performance and 8 efficiency cores), 0.090 µs for the symmetric EFIE fill; the thread pool reaches 88%
+of the throughput of as many independent processes.
+PEC sphere EFIE, MFIE and CFIE agree with the Mie series to the discretization error of the facets.
+
+## Build
+
+```sh
+cmake --preset release && cmake --build --preset release && ctest --preset release
+```
+
+Toolchain: gfortran ≥ 13 and gcc (C11), CMake ≥ 3.21, Ninja. The DLLs are copied to `../lib/`:
+`peakmom.dll` (portable x86-64), `peakmom_v3.dll` for AVX2/FMA with `PM_V3` (default on: dense fills
+1.2–1.4× faster, far pairs of high degree 2×), `peakmom_v4.dll` for AVX-512 with `PM_V4` (default on,
+untested speed: no AVX-512 on the development machine), and `peakmom.mex` when `mkoctfile` is found (MATLAB:
+`mex -outdir ../lib -output peakmom peakmom_mex.c`). `peakmom_cpu_v4()` and `peakmom_cpu_v3()` answer 1 when
+their own DLL needs at most that instruction set and the CPU has it, so `peakmom.py`, the gateway and a C
+caller load the widest that answers yes, else `peakmom.dll` (`PEAKMOM_DLL` overrides). The DLLs round
+differently (FMA, wider accumulators), each is deterministic for any thread count; `ctest` runs the suites
+of those the host can execute. `-DPM_MARCH=...` changes the baseline target. `../docs/peakmom.tex` is the textbook:
+theory, algorithms, implementation notes and limits.
+The Fortran sources keep every line within 90 columns (enforced by the build).
+`test/reference*.txt` come from `validation/reference.py` (an independent integrator without
+singularity subtraction); `validation/sphere.py` compares EFIE, MFIE and CFIE solutions of a PEC
+sphere and `validation/dielectric_sphere.py` the PMCHWT solution of a penetrable sphere (ε<sub>r</sub>,
+μ<sub>r</sub>, loss tangents; `--sym 1` rotates the magnetic unknowns by i into the complex symmetric sPMCHWT,
+filled from the pairs s ≥ t alone and solved by LDL<sup>T</sup>) with the Mie series; `run_pec_sphere_demo.py`, `run_dielectric_sphere_demo.py`
+and `run_pec_plate_demo.py` plot the solutions.
+`-DPM_PROFILE=ON` adds `profile_peakmom`, one single-threaded fill sampled at its program counter,
+which `validation/profile.py` reports by routine and by line.

@@ -1,0 +1,184 @@
+"""PEC sphere (a = 1 m) by RWG Galerkin EFIE, MFIE and CFIE through PEAKMOM, compared with the Mie series.
+
+e^{-iwt}, E^inc = x e^{ikz}.  EFIE: eta <f, L f> I = <f, E^inc>.  MFIE: (<n x f, K f> + i4/2) I = <f, n x H^inc>.
+CFIE: (EFIE + eta MFIE)/2.  Far field F = (ik eta/4 pi) u.N with N = int J e^{-ik r.r'} from plane-wave moments.
+"""
+import argparse
+import ctypes
+import glob
+import os
+import sys
+import time
+
+import numpy as np
+import scipy
+from scipy.linalg import lapack
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
+import peakmom as pm  # noqa: E402
+import mie  # noqa: E402
+
+ETA = 376.730313668
+
+
+def icosphere(level):
+    t = (1 + 5**0.5)/2
+    P = [np.array(p, float)/np.linalg.norm(p) for p in
+         ((-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t),
+          (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1))]
+    F = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6),
+         (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10),
+         (8, 6, 7), (9, 8, 1)]
+    for _ in range(level):
+        mid = {}
+
+        def m(i, j):
+            key = min(i, j), max(i, j)
+            if key not in mid:
+                q = P[i] + P[j]
+                P.append(q/np.linalg.norm(q))
+                mid[key] = len(P) - 1
+            return mid[key]
+
+        F = [f for i, j, k in F for f in ((i, m(i, j), m(k, i)), (j, m(j, k), m(i, j)), (k, m(k, i), m(j, k)),
+                                          (m(i, j), m(j, k), m(k, i)))]
+    return np.array(P), np.array(F)
+
+
+class Mesh:
+    """Slot 3t + l is the RWG half basis of triangle t with free vertex l; DOF value = slot(plus) - slot(minus)."""
+
+    def __init__(self, level):
+        self.P, self.T = icosphere(level)
+        tri = self.P[self.T]
+        cross = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        assert np.all(np.einsum('ij,ij->i', cross, tri.sum(1)) > 0)
+        self.V, self.n = tri, cross/np.linalg.norm(cross, axis=1)[:, None]
+        self.area, self.cen = 0.5*np.linalg.norm(cross, axis=1), tri.mean(1)
+        u, v = self.T[:, [1, 2, 0]].ravel(), self.T[:, [2, 0, 1]].ravel()
+        order = np.argsort(np.minimum(u, v)*len(self.P) + np.maximum(u, v), kind='stable')
+        self.plus, self.minus = order[0::2], order[1::2]
+        assert np.all(u[self.plus] == v[self.minus]) and np.all(v[self.plus] == u[self.minus])
+        self.dof = np.empty(len(order), int)
+        self.dof[self.plus] = self.dof[self.minus] = np.arange(len(self.plus))
+        self.isplus = np.zeros(len(order), bool)
+        self.isplus[self.plus] = True
+        ell = np.linalg.norm(tri[:, [2, 0, 1]] - tri[:, [1, 2, 0]], axis=2)
+        self.fc = ell[:, :, None]/(2*self.area[:, None, None])*(self.cen[:, None] - tri)
+
+        self.tsp = [(s//3, s % 3) for s in (self.plus, self.minus)]     # triangle and slot of a DOF
+
+    def todof(self, x):
+        return x[self.plus] - x[self.minus]
+
+
+def fill(mesh, k, tol, threads=0, rows=64):
+    """eta <f, L f> and <n x f, K f> + i4/2 over the RWG DOFs, and the number of pairs not meeting tol."""
+    n, N = len(mesh.V), len(mesh.plus)
+    ZL, ZM = np.zeros((N, N), complex), np.zeros((N, N), complex)
+    not_met = 0
+    (tp, sp), (tm, sm) = mesh.tsp
+    for i0 in range(0, n, rows):
+        i1 = min(i0 + rows, n)
+        r = pm.tested_blocks(mesh.V[i0:i1], mesh.V, k, ops=pm.L | pm.NK, tol=tol, threads=threads)
+        not_met += np.count_nonzero(r['status'])
+        s = np.arange(3*i0, 3*i1)
+        p = mesh.isplus[s]
+        for Z, blk in ((ZL, r['L']), (ZM, r['nK'] + 0.5*r['i4nK'])):
+            C = (blk[:, tp, :, sp] - blk[:, tm, :, sm]).transpose(1, 2, 0).reshape(3*(i1 - i0), -1)
+            Z[mesh.dof[s[p]]] += C[p]
+            Z[mesh.dof[s[~p]]] -= C[~p]
+    return ETA*ZL, ZM, not_met
+
+
+def moments(mesh, k, dirs):
+    """Slot-level vector moments int f e^{ik d.r} dS, (3 ntri, ndir, 3)."""
+    H = np.empty((3*len(mesh.V), len(dirs), 3), complex)
+    for t, v in enumerate(mesh.V):
+        H[3*t:3*t + 3] = np.einsum('cja,jd->adc', pm.basis_builtin(pm.RWG, v)['fk'],
+                                   pm.pw_moments(v, k, dirs, tol=1e-12)['P'])
+    return H
+
+
+def blas_threads(n):
+    """Sets the thread count of the OpenBLAS of scipy, whose reference zsytrf slows down beyond 8; the old count."""
+    try:
+        lib = ctypes.CDLL(next(glob.iglob(os.path.join(os.path.dirname(scipy.__file__), '.libs', 'libopenblas*'))))
+        old = lib.openblas_get_num_threads()
+        lib.openblas_set_num_threads(n)
+        return old
+    except (StopIteration, OSError, AttributeError):
+        return 0
+
+
+def solve(Z, V, sym=False):
+    """Solution by LU, or by LDL^T of a complex symmetric Z, factored in place through the transpose of the
+    C-ordered Z, and the 1-norm condition estimate.  The reference zsytrf of OpenBLAS halves the flops but
+    loses to its tuned zgetrf above some 2500 unknowns (0.28 against 0.45 s at 1920, 5.4 against 3.8 at 7400)."""
+    anorm = np.abs(Z).sum(0).max()
+    if sym and len(Z) < 2500:
+        old = blas_threads(8)
+        f, piv, x, info = lapack.zsysv(Z.T, V, lwork=int(lapack.zsysv_lwork(len(Z), lower=1)[0].real), lower=1,
+                                       overwrite_a=1)
+        rcond = lapack.zsycon(f, piv, anorm, lower=1)[0]
+        if old:
+            blas_threads(old)
+    else:
+        f, piv, info = lapack.zgetrf(Z.T, overwrite_a=1)
+        x, rcond = lapack.zgetrs(f, piv, V, trans=1)[0], lapack.zgecon(f, anorm, norm='I')[0]
+    if info != 0:
+        raise np.linalg.LinAlgError(f'lapack info {info}')
+    return x, 1/rcond
+
+
+def run(level, ka, tol, threads=0):
+    mesh = Mesh(level)
+    th = np.radians(np.arange(181.0))
+    z, s, c = np.zeros_like(th), np.sin(th), np.cos(th)
+    rhat = np.vstack([np.stack([s, z, c], 1), np.stack([z, s, c], 1)])
+    uhat = np.vstack([np.stack([c, z, -s], 1), np.tile([-1.0, 0, 0], (th.size, 1))])
+    t0 = time.perf_counter()
+    ZL, ZM, not_met = fill(mesh, ka, tol, threads)
+    t_fill = time.perf_counter() - t0
+    H = moments(mesh, ka, np.vstack([[0, 0, 1.0], -rhat]))
+    nxy = np.repeat(np.stack([-mesh.n[:, 2], np.zeros(len(mesh.n)), mesh.n[:, 0]], 1), 3, axis=0)
+    VE, VH = mesh.todof(H[:, 0, 0]), mesh.todof(np.einsum('sc,sc->s', nxy, H[:, 0]))/ETA
+    Nd = mesh.todof(H[:, 1:])
+    Fref = np.concatenate(mie.far_field(ka, th))
+    Jref = mie.surface_current(ka, mesh.cen/np.linalg.norm(mesh.cen, axis=1)[:, None], ETA)
+    Jref -= mesh.n*np.einsum('tc,tc->t', mesh.n, Jref)[:, None]
+    sym = np.abs(ZL - ZL.T).max()/np.abs(ZL).max()
+    rows, far = [], {}
+    for name, Z, V, sy in (('EFIE', ZL, VE, True), ('MFIE', ZM, VH, False),
+                           ('CFIE', 0.5*(ZL + ETA*ZM), 0.5*(VE + ETA*VH), False)):
+        coeffs, cond = solve(Z, V, sy)                     # the EFIE matrix is complex symmetric
+        F = far[name] = 1j*ka*ETA/(4*np.pi)*np.einsum('dc,dc->d', uhat, np.einsum('n,ndc->dc', coeffs, Nd))
+        slot = np.zeros(3*len(mesh.V), complex)
+        slot[mesh.plus], slot[mesh.minus] = coeffs, -coeffs
+        J = np.einsum('ta,tac->tc', slot.reshape(-1, 3), mesh.fc)
+        db = 10*np.log10(np.abs(F)**2/np.abs(Fref)**2)
+        rows.append((name, np.sqrt(np.mean(db**2)), np.linalg.norm(F - Fref)/np.linalg.norm(Fref),
+                     np.sqrt(np.sum(mesh.area[:, None]*np.abs(J - Jref)**2)/np.sum(mesh.area[:, None]*np.abs(Jref)**2)),
+                     cond))
+    return dict(level=level, N=len(mesh.plus), ka=ka, tol=tol, fill=t_fill, not_met=not_met, sym=sym, rows=rows,
+                theta=th, far_mie=Fref, far=far)
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('--levels', default='2,3')
+    ap.add_argument('--ka', default='1,2.744,4.493')
+    ap.add_argument('--tol', type=float, default=1e-6)
+    ap.add_argument('--threads', type=int, default=0, help='PEAKMOM threads (0: all logical CPUs)')
+    a = ap.parse_args()
+    print(f"PEAKMOM {'.'.join(map(str, pm.version()))} ({os.path.basename(pm.dll_path)}), tol {a.tol:g}, "
+          f"threads {a.threads or os.cpu_count()}\n")
+    print('| level | N | ka | form | RMS dB | L2 far field | L2 current | cond1 | '
+          '\\|Z-Z^T\\|/\\|Z\\| | NOT_MET | fill s |')
+    print('|---|---|---|---|---|---|---|---|---|---|---|')
+    for level in map(int, a.levels.split(',')):
+        for ka in map(float, a.ka.split(',')):
+            r = run(level, ka, a.tol, a.threads)
+            for name, db, l2f, l2j, cond in r['rows']:
+                print(f"| {level} | {r['N']} | {ka:g} | {name} | {db:.3f} | {l2f:.2e} | {l2j:.2e} | {cond:.1e} | "
+                      f"{r['sym']:.1e} | {r['not_met']} | {r['fill']:.1f} |", flush=True)

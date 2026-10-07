@@ -1,0 +1,28 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "toolchain",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cmakeExecutable": "${sourceDir}/../thrdpt/cmake-3.31.12-windows-x86_64/bin/cmake.exe",
+      "cacheVariables": {
+        "CMAKE_Fortran_COMPILER": "${sourceDir}/../thrdpt/TDM-GCC-64/bin/gfortran.exe",
+        "CMAKE_C_COMPILER": "${sourceDir}/../thrdpt/TDM-GCC-64/bin/gcc.exe",
+        "CMAKE_MAKE_PROGRAM": "${sourceDir}/../thrdpt/ninja.exe"
+      }
+    },
+    { "name": "release", "inherits": "toolchain", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
+    { "name": "debug", "inherits": "toolchain", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } }
+  ],
+  "buildPresets": [
+    { "name": "release", "configurePreset": "release" },
+    { "name": "debug", "configurePreset": "debug" }
+  ],
+  "testPresets": [
+    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } }
+  ]
+}
