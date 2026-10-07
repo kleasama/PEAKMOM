@@ -532,7 +532,6 @@ contains
         do k0 = 1, nk, strip
           ns = min(strip, nk - k0 + 1)
           vv = 0
-          rz = 1
           zn = 0
           ww = 0
           do kk = 1, ns
@@ -543,6 +542,7 @@ contains
             ww(kk) = wo(i)*wm(j)*wv(k0 + kk - 1)
             if (f%jp.eq.1) ww(kk) = ww(kk)*vv(kk)
           end do
+          rz(ns + 1:) = rz(ns)
           call kernel_strip(c, ns, rz, zn, ww, ma, mc)
           ve = 1
           do e = 0, c%p
@@ -587,8 +587,8 @@ contains
 !=========================================================================================
 ! t-moments ma (A) and mc (C) of the kernels against the Lagrange basis at a strip of
 ! face points, the first ns lanes active, with rz = |zp|, zn = zp.n' and the face weights ww
-! (unused lanes: rz = 1, ww = 0): the Legendre moments l(d) = int_0^1 P_d(2t-1) e^(i kap t)
-! dt, kap = k rz, in real and imaginary strips.  Lanes with |kap| below kap_fwd take
+! (unused lanes: rz of lane ns, ww = 0): the Legendre moments l(d) = int_0^1 P_d(2t-1)
+! e^(i kap t) dt, kap = k rz, in real and imaginary strips.  Lanes with |kap| below kap_fwd take
 ! Miller's backward recurrence l(d-1) = l(d+1) - (2d+1) (2i/kap) l(d) from the degree
 ! nd + 8 + |kap|/2 of the largest such lane, rescaled when it grows past 1e150, normalized
 ! by l(0) or l(1) (Taylor series for |kap| < 1/2); the lanes at or above kap_fwd take the

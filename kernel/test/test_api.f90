@@ -332,6 +332,15 @@ program test_api
   call check(st.eq.0 .and. st2.eq.0 .and. &
        maxval(abs(znl - 1.0e18_dp*zk)).le.1.0e-12_dp*maxval(abs(znl)), &
        'self pair at |k| = 2.4e6: the moments of the pair of unit size scaled by diam^3')
+  ! With Im k = -4e5 the padding lanes of the strips must not overflow into the estimate.
+  st = peakmom_eval_moments_pair(vt, vsnap, 2.0_dp, -0.4_dp, 1, 5, o, c_loc(znl), &
+       c_null_ptr, c_loc(zk), c_null_ptr, est)
+  st2 = peakmom_eval_moments_pair(1.0e-6_dp*vt, 1.0e-6_dp*vsnap, 2.0e6_dp, -4.0e5_dp, 1, &
+       5, o, c_loc(a), c_null_ptr, c_loc(zl), c_null_ptr, eb(1))
+  call check(st.eq.0 .and. st2.eq.0 .and. abs(est - eb(1)).le.1.0e-3_dp*est .and. &
+       maxval(abs(znl - 1.0e18_dp*a)).le.1.0e-12_dp*maxval(abs(znl)) .and. &
+       maxval(abs(zk - 1.0e12_dp*zl)).le.1.0e-12_dp*maxval(abs(znl)), &
+       'common edge at k = (2 - 0.4i) 1e6: A, C and the estimate of the unit-size pair')
   ! Identity terms of the self pair with the source vertices rotated.
   st = peakmom_eval_tested_pair(vt, vt, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
        c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 8, o, c_null_ptr, &
