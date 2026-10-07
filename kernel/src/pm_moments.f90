@@ -58,10 +58,9 @@ module pm_moments
   integer, parameter :: touch_max = 32
 ! Far pairs: the change between two rules gap degrees apart, credited with
 ! e^(-far_credit rate (gap - 1)) of the model rate, estimates the finer rule, at least
-! far_floor; a rule below the model degree is accepted at tol/far_early only.
+! far_floor.
   real(dp), parameter :: far_credit = 0.75_dp
   real(dp), parameter :: far_floor = 3.0e-14_dp
-  real(dp), parameter :: far_early = 8.0_dp
 ! Distance ratio from which the bounding-sphere gap replaces the exact distance.
   real(dp), parameter :: far_sphere = 4.0_dp
 
@@ -782,6 +781,22 @@ contains
 
 
 !=========================================================================================
+! |z| as sqrt(re^2 + im^2): within an ulp of the library's hypot, without the call.
+
+  elemental real(dp) function mag(z)
+    implicit none
+
+! Parameters
+    complex(dp), intent(in) :: z
+
+    mag = sqrt(real(z, dp)**2 + aimag(z)**2)
+
+! Finished
+    return
+  end function mag
+
+
+!=========================================================================================
 ! Largest relative change sum|x1 - x0|/max(sum|x1|, f) of the wanted families x, y on the
 ! leading m x m block, f = max(1e-3 (sum|x1| + sum|y1|), tiny) so that a near-null family
 ! (C of a coplanar pair) is judged at the pair scale; huge when the change is not finite.
@@ -799,13 +814,13 @@ contains
 
     dx = 0
     dy = 0
-    if (wx) dx = sum(abs(x1(1:m, 1:m)))
-    if (wy) dy = sum(abs(y1(1:m, 1:m)))
+    if (wx) dx = sum(mag(x1(1:m, 1:m)))
+    if (wy) dy = sum(mag(y1(1:m, 1:m)))
     dfloor = max(0.001_dp*(dx + dy), tiny(1.0_dp))
     rel_change = 0.0_dp
-    if (wx) rel_change = sum(abs(x1(1:m, 1:m) - x0(1:m, 1:m)))/max(dx, dfloor)
+    if (wx) rel_change = sum(mag(x1(1:m, 1:m) - x0(1:m, 1:m)))/max(dx, dfloor)
     if (wy) rel_change = max(rel_change, &
-         sum(abs(y1(1:m, 1:m) - y0(1:m, 1:m)))/max(dy, dfloor))
+         sum(mag(y1(1:m, 1:m) - y0(1:m, 1:m)))/max(dy, dfloor))
     if (.not.ieee_is_finite(rel_change)) rel_change = huge(1.0_dp)
 
 ! Finished
@@ -894,13 +909,12 @@ contains
 
 !=========================================================================================
 ! A, C (wc) and G (wg) of the n far pairs pt(:, :, i), ps with the model degree deg and
-! the rates rate(i): a, c (m, m, n), g (3, m, m, n).  The ladder starts one rule below the
-! rule of deg (not below the rule of degree 2p + 2) against the rule two degrees below
-! it and goes two degrees up at a time; a pair leaves it when its credited change est is
-! within tol (tol/far_early below the rule of deg, where the model does not back the
-! estimate) or the degree reaches pm_far_maxdeg; est is -1 at a fixed order.  The change
-! of the last two steps is taken, so that two rules that happen to agree cannot end the
-! ladder.  A is always integrated and judged, G as one family.
+! the rates rate(i): a, c (m, m, n), g (3, m, m, n).  The ladder starts at the rule of
+! deg (at least the rule of degree 2p + 2) against the rule two degrees below it and goes
+! two degrees up at a time; a pair leaves it when its credited change est is within tol
+! or the degree reaches pm_far_maxdeg; est is -1 at a fixed order.  The change of the
+! last two steps is taken, so that two rules that happen to agree cannot end the ladder.
+! A is always integrated and judged, G as one family.
 
   pure subroutine far_block(n, pt, ps, deg, rate, p, k, wc, wg, opts, a, c, g, est)
     implicit none
@@ -931,7 +945,7 @@ contains
       call pm_far_tri(n, pt, ps, p, k, dmod, .true., wc, wg, a, c, g)
       return
     end if
-    d1 = max(far_below(dmod), pm_far_rule_degree(2*p + 2))
+    d1 = max(dmod, pm_far_rule_degree(2*p + 2))
     d0 = far_below(d1)
     na = n
     do i = 1, n
@@ -946,11 +960,10 @@ contains
       do j = 1, na
         i = act(j)
         u = rel_change(a1(:, :, j), a0(:, :, j), c1(:, :, j), c0(:, :, j), m, .true., wc)
-        if (wg) u = max(u, sum(abs(g1(:, :, :, j) - g0(:, :, :, j)))/ &
-             max(sum(abs(g1(:, :, :, j))), tiny(1.0_dp)))
+        if (wg) u = max(u, sum(mag(g1(:, :, :, j) - g0(:, :, :, j)))/ &
+             max(sum(mag(g1(:, :, :, j))), tiny(1.0_dp)))
         e = max(max(u, ch(j))*exp(-far_credit*rate(i)*(d1 - d0 - 1)), far_floor)
-        if (e.le.merge(opts%tol, opts%tol/far_early, d1.ge.dmod) .or. &
-             d1.ge.pm_far_maxdeg) then
+        if (e.le.opts%tol .or. d1.ge.pm_far_maxdeg) then
           est(i) = e
           a(1:m, 1:m, i) = a1(:, :, j)
           if (wc) c(1:m, 1:m, i) = c1(:, :, j)
