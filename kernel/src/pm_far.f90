@@ -39,9 +39,9 @@ module pm_far
 ! Most observation points of the pairs evaluated together (at least max_points).
   integer, parameter :: max_obs = 512
 ! Calibration of the degree model (pm_far_model, pm_far_b).
-  real(dp), parameter :: c0 = 1.5_dp
+  real(dp), parameter :: c0 = 0.0_dp
   real(dp), parameter :: c1 = 1.5_dp
-  real(dp), parameter :: kap = 0.3_dp
+  real(dp), parameter :: kap = 0.4_dp
   real(dp), parameter :: alpha = 4.0_dp
 ! The Dunavant rules with their weighted shapes per order, filled once by pm_far_tables.
   integer, parameter :: table_rules = 12
@@ -219,8 +219,9 @@ contains
 ! Rule degree deg for relative error tol/10 at ratio = distance/diam and its convergence
 ! rate s (e-folds per degree), from the ellipse bound: s = min(asinh(sh), (1.5 b/(kap
 ! kdiam))^(1/3)) with sh = alpha max(ratio, 1e-3), deg = max(2p + 2, c0 + (b + kap kdiam
-! sinh s)/s), b the tolerance term of pm_far_b and kdiam = |k| diam; calibrated on random
-! far pairs of three shapes against degree 40, checked by the ladder of pm_moments.
+! sinh s)/s), b the tolerance term of pm_far_b and kdiam = |k| diam; calibrated against
+! degree 40 on random far pairs of three shapes and on sphere fills (k diam 0.7 to 3) so
+! that the ladder of pm_moments, which starts at this rule, rarely climbs.
 
   pure subroutine pm_far_model(ratio, kdiam, b, p, deg, rate)
     implicit none
