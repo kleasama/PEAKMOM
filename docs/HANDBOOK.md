@@ -27,7 +27,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 |---|---|
 | `kernel/src/*.f90`, `*.inc`, `pm_runtime.c` | the library (Fortran 2018 + one C file); `pm_far_core.inc` and `pm_compose_*.inc` are included once per shape count |
 | `kernel/peakmom.h`, `peakmom.f90`, `peakmom.py`, `peakmom_mex.c` | C header, Fortran interface module, ctypes binding, MATLAB/Octave gateway |
-| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), `test_api.f90` (66 contract and regression checks), `test_c.c`, `reference*.txt` |
+| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), the themed suites `test_<theme>.f90` on `test_common.f90` (68 contract and regression checks, §6.1), `test_c.c`, `reference*.txt` |
 | `kernel/validation/` | `bench.py`, `sphere.py`, `dielectric_sphere.py`, `emcc.py`, `stress.py`, `reference.py` (independent integrator), `tri_rules.py`, `linecov.py`, `profile.py` |
 | `kernel/examples/` | the PEC plate in C, Fortran, Python, MATLAB (run by `ctest`) |
 | `kernel/CMakeLists.txt`, `CMakePresets.json` | build; presets `release`, `debug`, `coverage` (compilers from the `PATH`), `release-tdm`, `debug-tdm` (Windows, bundled TDM-GCC) |
@@ -44,10 +44,10 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 |---|---|---|
 | `make clean` | removes `kernel/build`, `lib/peakmom*`, `reports/`, `__pycache__` | — |
 | `make build` | `cmake --preset release && cmake --build --preset release` | three libraries in `lib/` |
-| `make test` | `ctest --preset release`: 10 tests (accuracy and API suites per library the host runs, C caller, three examples) | — |
+| `make test` | `ctest --preset release`: 187 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller and three examples); `ctest -L <theme>` or `-R <check>` selects | — |
 | `make bench` | `validation/bench.py`: µs per pair by class and a sphere fill, 1 and all threads | `reports/bench.md` |
 | `make bench-instr` | `validation/instr.py`: callgrind instruction counts of the SSE2 library per pair by class and for a 320-triangle sphere fill; load-independent, the gate of a performance change | `reports/instr.md` |
-| `make memcheck` | valgrind memcheck over the SSE2 accuracy, API and C test binaries; exit 1 on any error | — |
+| `make memcheck` | the `ctest` label `memcheck`, left out by the test presets: valgrind over the SSE2 accuracy suite, each themed suite with all its checks in one process and the C caller, in parallel; exit 1 on any error | — |
 | `make validate` | `sphere.py` (Mie: EFIE/MFIE/CFIE, levels 2–3, ka 1, 2.744, 4.493), `dielectric_sphere.py` (PMCHWT), `emcc.py` (almond, ogive) | `reports/sphere.md`, `dielectric_sphere.md`, `emcc.md`, RCS curves `*.csv` |
 | `make all` | `clean build test bench validate` (≈ 6 min on this host) | the above |
 | `cmake --install kernel/build/release --prefix <dir>` | the libraries the host built, `peakmom.h`, `peakmom.f90` and `peakmom.py` under `share/peakmom/`, and the package config: `find_package(peakmom 1.2)` gives `peakmom::peakmom` | an install tree; `.github/workflows/ci.yml` runs build, test, memcheck, quick stress and the install on Ubuntu |
@@ -67,7 +67,7 @@ take the widest library whose `peakmom_cpu_v4()`/`peakmom_cpu_v3()` answers 1; `
 |---|---|
 | commit message | `<area>: <summary>` (`fix`, `perf`, `test`, `build`, `validation`, `docs`, `release`, `progress`, or a module name), a body that states the mechanism and the measured effect, the trailer `Claude-Session: <url>`; no co-author lines |
 | source | 90 columns (`-ffree-line-length-90` under `-Werror`: check with `awk 'length > 90 && !/^ *!/' file`), modules private by default, `pure` everywhere below the API, scalars by `value`, calibration constants as named parameters at the top of the module, a banner comment per routine stating its contract, no narration in the code |
-| tests | each fix carries a regression test in `test_api.f90` that fails on the old source (verified with `git stash push -q src/<file>`); tests assert values, never mere finiteness; line coverage of `kernel/src` ≥ 95 % |
+| tests | each fix carries a regression test, a case of the themed suite it belongs to (§6.1), that fails on the old source (verified with `git stash push -q src/<file>`); tests assert values, never mere finiteness; line coverage of `kernel/src` ≥ 95 % |
 | results | accuracy and performance regressions are not accepted; a perf change is measured with instruction counts (callgrind, load-independent) and with `bench.py` |
 | hygiene | scratch builds, datasets and probes live outside the tree and are deleted when their finding is recorded |
 
@@ -462,18 +462,19 @@ are near; a level that is not near or has a single feature takes the plain path)
 ## 5. Bug record
 
 All found by the stress suite or the trapping build unless stated; each fix is one commit with a regression
-test in `test_api.f90` (B11 and B12 share a commit: both change the estimate plumbing of `pm_mom_pair`).
+test in a themed suite (§6.1), named here by its message (B11 and B12 share a commit: both change the
+estimate plumbing of `pm_mom_pair`).
 
 | id | severity | mechanism | symptom | fix | regression test |
 |---|---|---|---|---|---|
-| B1 | critical, silent | Miller start degree from the padding lanes ($\|\kappa\| = \|k\|$), no overflow guard | touching pairs lost scale invariance for $\|k\| \gtrsim 100$ (status 0 with `est` 0; `est` $10^{308}$; NaN) | a189ae4: Algorithm 4.1 | `common edge at \|k\| = 2.4e6 …`, `self pair at \|k\| = 2.4e6 …` |
+| B1 | critical, silent | Miller start degree from the padding lanes ($\|\kappa\| = \|k\|$), no overflow guard | touching pairs lost scale invariance for $\|k\| \gtrsim 100$ (status 0 with `est` 0; `est` $10^{308}$; NaN) | a189ae4: Algorithm 4.1 | `self pair, vertices rotated, at \|k\| = 2.4e6 …`, `common-edge pair at \|k\| = 2.4e6 …`, `self pair at \|k\| = 2.4e6 …` |
 | B2 | high, silent | `pieces_pair` read the unrequested families into `est` (uninitialised stack) | `est`/status of split and overlapping pairs depended on the thread count and the batching | be69c51 | `piercing contact, A alone: estimate independent of the stack and within tol` |
 | B3 | crash | `snap_pair` could map two vertices of a triangle onto one vertex of the other (needle with a sub-snap edge) | degenerate pair → out-of-bounds in `pm_touch_tri` (segfault in release) | b7fef5b: two-pass snap, degeneracy status | `needle with a sub-snap tip edge touching at the tip: evaluated, swap-symmetric` |
 | B4 | high, silent | contact test with Gram-determinant barycentrics, which cancel as thinness² on slivers | a piercing of the base missed, split skipped, value 1700× wrong | 8ee3f3a: cross-product barycentrics (condition 1/area) | `sliver base piercing a face at the shared apex: both roles agree` |
 | B5 | medium, silent | point entry on-plane test $\|w_0\| \le 10^{-13} d$ blind to coordinate rounding | $S'$ at the centroid of a $10^{-6}$ triangle at offset 3 returned the $\pm\tfrac12 N$ limit instead of the PV | 4e513fe: tolerance carries 64 ulp of the largest coordinate | `centroid of a 1e-6 triangle at a 3 m offset: principal value` |
 | B6 | high, silent | remainder check compared the capped rule (40) with the rule six degrees from the uncapped model degree (also 40) | near pairs at $k\,d \gtrsim 30$: `est_rem` 0, value 10 % off at $k\,d$ 100 with status 0 | 558ae10: cap in `setup`, (3.6) | `under-resolved near pair not met` |
 | B7 | note → B12 | the composed $\mathcal K$ of two needles sharing their short edge cancels at $O(h)$ | $\mathcal K$ carries the moments' error × $1/h$ while $\|\mathcal K\| \approx 10^{-7}\|\mathcal L\|$ ($h = 10^{-6}$) | the special case of B12: since 9d3179a reported as status 5 (`est` $\approx 1$); the harness measures $\mathcal K$ against $\max(\|\mathcal K\|, \|\mathcal L\|)$ | — |
-| B8 | medium, silent | padding lanes at distance 1 evaluated $e^{ik}$ of a growing kernel (Im $k = -4\cdot10^5$) | overflow in zero-weight lanes made the estimate NaN: self `est` 0 (status 0), common edge `est` $10^{308}$ | 6443cf7 | `common edge at k = (2 − 0.4i) 1e6: A, C and the estimate of the unit-size pair` |
+| B8 | medium, silent | padding lanes at distance 1 evaluated $e^{ik}$ of a growing kernel (Im $k = -4\cdot10^5$) | overflow in zero-weight lanes made the estimate NaN: self `est` 0 (status 0), common edge `est` $10^{308}$ | 6443cf7 | `self pair, vertices rotated, at k = (2 − 0.4i) 1e6 …`, `common-edge pair at k = (2 − 0.4i) 1e6: A, C and the estimate of the unit-size pair` |
 | B9 | medium (status 3) | sinh rule divided by the length of an empty piece | slivers of $h = 10^{-9}$ in touching arrangements returned NaN | 45ea558 | `sliver of height 1e-9 sharing a vertex: evaluated in both roles` |
 | B10 | high, silent | relative change of $A$ judged at the scale of $C$ when $C$ is larger ($C/A \sim 1/d$) | not scale invariant; two nearly coincident caps reported `est` $4\cdot10^{-6}$ at tol $3\cdot10^{-5}$ with $A$ $10^{-4}$ off | 2fe4112: (3.1) | `near pair at 1e-3 of its size: A, C and the estimate of the unit-size pair` |
 | B11 | medium, silent | the moments scale with areas known to $\epsilon\kappa$ from the vertices | self pair of a cap of height $10^{-6}d$: $2\cdot10^{-11}$ off, `est` $10^{-16}$ at tol $10^{-13}$ | 9d3179a: (3.8) | `self pair of a cap of height 1e-6: estimate at the rounding floor of its area`, `sliver of height 1e-9 …: at its floor` |
@@ -491,9 +492,28 @@ Reproducers of the stress findings are printed in its report as one-line Python 
 
 ### 6.1 Test suite and coverage
 
-`ctest` runs `accuracy_*` (27 reference pairs, tol $10^{-11}$, every relative error below $10^{-9}$) and
-`api_*` (66 checks: contract, batching, bitwise determinism, the order-2 and order-3 compose kernels against order 1, regressions of Chapters 4 and 5) for every library
-the host runs, `c`, and the three tutorial programs. Line coverage of `kernel/src` by `make coverage`:
+`ctest` runs, for every library the host runs, `accuracy_<library>` (27 reference pairs, tol $10^{-11}$, every
+relative error below $10^{-9}$) and the themed suites, one test per check named `<theme>.<check>.<library>`
+with the labels `<theme>` and `<library>`; then `c` and the three tutorial programs. A suite program
+`test_<theme>.f90` hands its checks to the driver of `test_common.f90` (the shared triangles, `check`, the
+failure count), which runs those named on its command line, each from the default options, so that no check
+sees the options or the outputs of another; CMake registers every `case` label of its `select`, so a new
+check is a new case. A case line holds labels of `[a-z0-9_]` on one line, `case ('a', 'b_2')`, and configure
+fails on any other. 68 checks in 60 tests:
+
+| suite | checks |
+|---|---|
+| `contract` | version, default options, rejection by every entry (status 1–4), `est` of `fixed_order` 8 and −1, the rounding floor on trust, an under-resolved near pair (status 5) |
+| `operators` | the four blocks of a far pair against direct integration, caller tables of order 1–3 against RWG, the near and far paths of one pair, $nL$ and $nK$ against order 32, the composed $K$ of a cap source and of a T-junction, identity terms under permutation |
+| `batch` | bitwise: 1 and 4 threads, batched and single, blocks and stacked pairs, threaded points and plane waves; the symmetric fill within 10 tol of the full one |
+| `geometry` | snapping, a vertex on an edge or on the face, coplanar and nearly coincident overlaps, crossing faces, piercings, a sub-snap needle, slivers and caps at their rounding floor, tip fans, folded caps |
+| `scale` | the self pair (vertices rotated) and a common-edge pair at $\|k\|$ $2.4\cdot10^6$ and Im $k = -4\cdot10^5$ against the unit-size pair, a near pair at $10^{-3}$ of its size, the forward recurrence at $k\,d = 97$ |
+| `points` | lossy decay far away, the principal value on the surface, status 0 within 10 tol |
+
+Output buffers whose check expects zeros (an identity term, $C$ of a coplanar pair, $S'$ on the surface) are
+filled with ones first, and the two sides of an agreement check (scale, tables, paths, threads) with different
+values, so an entry that does not write them fails. Line coverage of `kernel/src` by
+`make coverage`:
 
 | file | lines | executed | % |
 |---|---|---|---|
@@ -510,13 +530,15 @@ the host runs, `c`, and the three tutorial programs. Line coverage of `kernel/sr
 | pm_runtime.c | 98 | 94 | 95.9 |
 | pm_shapes.f90 | 23 | 23 | 100.0 |
 | pm_static.f90 | 187 | 187 | 100.0 |
-| pm_touch.f90 | 583 | 581 | 99.7 |
-| **total** | 3617 | 3543 | **98.0** |
+| pm_touch.f90 | 583 | 578 | 99.1 |
+| **total** | 3617 | 3540 | **97.9** |
 
 The uncovered lines are error paths, the Miller rescale (unreachable in double for these rules) and the
 fixed-order far calls; the thin-$T'$ route of the near path (75 % in 1.0.0) is covered by the sliver-source
 test and the $p = 2, 3$ compose kernels (uncovered in 1.1.0) by the order-2 and order-3 tables of the RWG
-functions. 1.0.0 measured 94.7 %, 1.1.0 97.5 %.
+functions. 1.0.0 measured 94.7 %, 1.1.0 97.5 %, 1.2.0 98.0 % on its release host; the table is the
+1.3 host, where three lines of `closest_sweep` in `pm_touch` are not taken and one line of the non-finite branch
+at `pm_moments.f90:295–297`, under the thread pool, is taken in some runs only.
 
 ### 6.2 Stress suite
 
@@ -599,7 +621,7 @@ These builds live outside the tree; the recipes:
 | bounds, uninitialised | `cmake --preset debug` (`-fcheck=all`, `-finit-real=snan` added to `PM_FFLAGS`), run `ctest` and `stress.py --quick` | clean |
 | ASan + UBSan | copy of `kernel/` built with `-O1 -g -fsanitize=address,undefined` on Fortran and C, `LD_PRELOAD` of libasan for the Python driver | tests and quick stress clean |
 | valgrind | `make memcheck` (the SSE2 library: valgrind does not decode the VEX `vmovq` of the AVX2 build); `--track-origins=yes` by hand when it reports | 0 errors (1.2: caught the unset ladder count of §2.4 that the Fortran tests and `-finit-real=snan` could not, an integer) |
-| TSan | `-fsanitize=thread` on `pm_runtime.c` and the Fortran, `test_api` and a driver with 3 caller threads × pools of 4 on 240 mixed pairs | no races; results bitwise equal to one thread |
+| TSan | `-fsanitize=thread` on `pm_runtime.c` and the Fortran, the themed suites and a driver with 3 caller threads × pools of 4 on 240 mixed pairs | no races; results bitwise equal to one thread |
 | FPE trapping | in a copy, `pm_fpenv_enter` unmasks invalid and divide-by-zero (MXCSR 0x1D00, x87 control word 0x037A); a `SIGFPE` handler prints the backtrace; run tests and quick stress | found B8 and the masked `merge` branches of `pm_static`; the rest are deliberate overflow tests |
 | determinism | `stress.py --only api`: single vs stacked vs grid vs sym vs 1/2 threads bitwise | identical |
 

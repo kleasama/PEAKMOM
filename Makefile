@@ -20,9 +20,7 @@ test:
 	cd $(K) && ctest --preset $(PRESET)
 
 memcheck:
-	for t in "test_accuracy_peakmom $(K)/test" test_api_peakmom test_c; do \
-	  valgrind -q --error-exitcode=1 $(K)/build/$(PRESET)/bin/$$t > /dev/null || exit 1; done
-	@echo "memcheck: clean"
+	ctest --test-dir $(K)/build/$(PRESET) -L memcheck --no-tests=error --output-on-failure -j $$(nproc)
 
 bench: | $(R)
 	$(PY) $(K)/validation/bench.py | tee $(R)/bench.md

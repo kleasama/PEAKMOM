@@ -30,10 +30,12 @@
     { "name": "debug-tdm", "configurePreset": "debug-tdm" }
   ],
   "testPresets": [
-    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
-    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
-    { "name": "coverage", "configurePreset": "coverage", "output": { "outputOnFailure": true } },
-    { "name": "release-tdm", "configurePreset": "release-tdm", "output": { "outputOnFailure": true } },
-    { "name": "debug-tdm", "configurePreset": "debug-tdm", "output": { "outputOnFailure": true } }
+    { "name": "base", "hidden": true, "output": { "outputOnFailure": true },
+      "filter": { "exclude": { "label": "memcheck" } } },
+    { "name": "release", "inherits": "base", "configurePreset": "release" },
+    { "name": "debug", "inherits": "base", "configurePreset": "debug" },
+    { "name": "coverage", "inherits": "base", "configurePreset": "coverage" },
+    { "name": "release-tdm", "inherits": "base", "configurePreset": "release-tdm" },
+    { "name": "debug-tdm", "inherits": "base", "configurePreset": "debug-tdm" }
   ]
 }
