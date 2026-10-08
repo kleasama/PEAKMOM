@@ -1,4 +1,5 @@
-"""Cost of PEAKMOM: microseconds per L|nK half-RWG pair by pair class on one thread, and a PEC sphere fill by threads.
+"""Cost of PEAKMOM: microseconds per L|nK half-RWG pair by pair class, per point potential and per plane-wave
+direction on one thread, and a PEC sphere fill by threads.
 
 The tables of the measured-cost section of docs/peakmom.tex; the best of --repeat runs.
 """
@@ -38,16 +39,23 @@ def best(repeat, call):
 
 
 def classes(kd, tol, repeat, d=1.2):
-    """T with diameter d against itself, a common-edge, a common-vertex, a near (0.1 d above) and a far (3 d) copy."""
+    """T with diameter d against itself, a common-edge, a common-vertex, a contact (vertex on an edge), a piercing,
+    an overlapping coplanar, a near (0.1 d above) and a far (3 d) copy; the potentials of T at a point 0.1 d above its
+    centroid and its plane-wave moments for one direction."""
     T = np.array([[0, 0, 0], [d, 0, 0], [0.3*d, 0.8*d, 0]])
     S = dict(self=T, edge=np.array([T[1], T[0], [0.5*d, -0.7*d, 0.4*d]]),
              vertex=np.array([T[0], [-0.9*d, -0.2*d, 0.3*d], [-0.4*d, -0.9*d, -0.2*d]]),
-             near=T + [0.1*d, 0.05*d, 0.1*d], far=T + [3*d, 0.4*d, 0.7*d])
+             contact=np.array([[0.5*d, 0, 0], [0.6*d, -0.7*d, 0.3*d], [0.2*d, -0.6*d, -0.4*d]]),
+             piercing=np.array([[0.4*d, 0.3*d, -0.5*d], [0.2*d, 0.2*d, 0.6*d], [0.9*d, -0.4*d, 0.3*d]]),
+             overlap=T + [0.3*d, 0.1*d, 0], near=T + [0.1*d, 0.05*d, 0.1*d], far=T + [3*d, 0.4*d, 0.7*d])
     out = {}
     for name, s in S.items():
-        n = 20 if name == 'near' else 400
+        n = 4 if name in ('piercing', 'overlap') else 20 if name in ('contact', 'near') else 400
         vt, vs = np.tile(T, (n, 1, 1)), np.tile(s, (n, 1, 1))
         out[name] = 1e6/n*best(repeat, lambda: pm.tested_pairs(vt, vs, kd/d, ops=pm.L | pm.NK, tol=tol, threads=1))
+    x, u = np.tile(T.mean(0) + [0, 0, 0.1*d], (400, 1)), np.tile([0.36, 0.48, 0.8], (400, 1))
+    out['point'] = 1e6/400*best(repeat, lambda: pm.point_moments(T, kd/d, x, tol=tol, threads=1))
+    out['pw'] = 1e6/400*best(repeat, lambda: pm.pw_moments(T, kd/d, u, tol=tol, threads=1))
     return out
 
 
@@ -62,7 +70,7 @@ if __name__ == '__main__':
     print(f"PEAKMOM {'.'.join(map(str, pm.version()))} ({os.path.basename(pm.dll_path)})\n")
     cols = ((2.4, 1e-6), (2.4, 1e-8), (24, 1e-8))
     res = [classes(kd, tol, a.repeat) for kd, tol in cols]
-    print('| pair | ' + ' | '.join(f'k diam {kd:g}, tol {tol:g}' for kd, tol in cols) + ' |\n|---|---|---|---|')
+    print('| case | ' + ' | '.join(f'k diam {kd:g}, tol {tol:g}' for kd, tol in cols) + ' |\n|---|---|---|---|')
     for name in res[0]:
         print(f'| {name} | ' + ' | '.join(f'{r[name]:.3g}' for r in res) + ' |')
     P, F = icosphere(a.level)
