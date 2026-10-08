@@ -1,7 +1,7 @@
 # PEAKMOM hardening and performance — progress tracker
 
 Repo: `peakmom/` (git, initial commit = pristine 1.0.0 zip). Host: Linux x86-64 (AVX-512), gfortran 13.3, 2 vCPU, 7 GB.
-Commit format: `<area>: <imperative summary>` (+ optional body). No co-author lines.
+Commit format: `<area>: <summary>` (lower case), prose body stating mechanism and measured effect, then the trailer `Claude-Session: <url>` (handbook §1.3). No co-author lines.
 
 ## Baseline (pristine sources, this host)
 
@@ -167,3 +167,23 @@ Instruction counts (callgrind, SSE2 build, 20 pairs): touching classes −2…�
 ## Notes
 - `-fcheck=all` reports array temporaries at `pm_near.f90` thin_static argument `x` and `pm_moments.f90` far_block call (fixed-order path); harmless, not on the hot paths.
 - Measured on a noisy 2-vCPU cloud box: bench numbers are ≈2× the i7-12850HX figures of the textbook and vary ±10 % between passes; compare relative changes only.
+
+## 1.3 series (opened 2026-10-08)
+
+Four parallel threads, each on its own branches through small pull requests reviewed by the
+coordinator before merge. A thread edits only the files it owns and its own sub-section here.
+
+| thread | owns | docs |
+|---|---|---|
+| Kernel | `kernel/src`, `kernel/peakmom.h`, `kernel/exports.def`; bindings only in a PR that adds an API entry | handbook 2, 4, 5, 8; textbook mathematics and implementation chapters |
+| Build and infrastructure | CMake, presets, Makefile, `.github`, `kernel/peakmom.f90`, `kernel/peakmom.py`, `kernel/peakmom_mex.c`, `kernel/examples`, README, CHANGELOG | handbook 1, 10; textbook tutorial, build and limits chapters; `kernel/PEAKMOM_KERNEL.md` |
+| Benchmark and validation | `kernel/test`, `kernel/validation`, reference data | handbook 3, 6, 7 |
+| Research | `docs/RESEARCH.md` | handbook 9 |
+
+### 1.3.1 Kernel
+
+### 1.3.2 Build and infrastructure
+
+### 1.3.3 Benchmark and validation
+
+### 1.3.4 Research
