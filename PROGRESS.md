@@ -228,7 +228,7 @@ does not compile on glibc (`Dl_info` needs `_GNU_SOURCE`); without Octave 10/10 
 |---|---|---|---|
 | I1 | this checklist | ☑ | ids I1–I18, checkpoints ⟂I1–⟂I5 |
 | I2 | gateway compiles on glibc (`_GNU_SOURCE`); `make build` green with Octave present | ☑ | `example_octave` is the regression test (it fails to build on the old source) |
-| I3 | stale docs: textbook title 1.2; `pm_far_class` → `pm_classify` (tex :288, 1290, 1346); single classification in `pm_mom_pair` (tex :1352–1355); `pm_shape_count` private (tex :278); install/wheel limit (tex :1732); platform-neutral library wording (`PEAKMOM_KERNEL.md`, `peakmom.py`) | ☐ | `pm_compose.f90:54`, `pm_api.f90:1`, `peakmom.h:1` left to the kernel thread |
+| I3 | stale docs: textbook title 1.2; `pm_far_class` → `pm_classify` (tex :288, 1290, 1346); single classification in `pm_mom_pair` (tex :1352–1355); `pm_shape_count` private (tex :278); install/wheel limit (tex :1732); platform-neutral library wording (`PEAKMOM_KERNEL.md`, `peakmom.py`) | ☑ | source comments (`pm_compose.f90:54`, `pm_api.f90:1`, `peakmom.h:1`) fixed by the kernel thread in 3cfb1cb |
 | ⟂I1 | review | ☐ | |
 | I4 | installed Python module finds its libraries (`<prefix>/lib`, `bin` on Windows); ctest installs to a temporary prefix and imports from there | ☐ | fails on the old source |
 | I5 | Python package: `pyproject.toml` (scikit-build-core over the CMake build, the three libraries inside the package), `pip install .`, wheel; examples import without `sys.path.insert`; ctest sets `PYTHONPATH` | ☐ | validation scripts with the validation thread |
@@ -244,7 +244,7 @@ does not compile on glibc (`Dl_info` needs `_GNU_SOURCE`); without Octave 10/10 
 | I13 | examples check every return code (`plate.c`, `plate.f90`) | ☐ | |
 | I14 | Windows presets from the `PATH` or `PEAKMOM_TDM`, no hard-coded `../thrdpt` | ☐ | |
 | ⟂I4 | review | ☐ | |
-| I15 | tags `v1.1.0` (172b0c5), `v1.2.0` (9345cfa) pushed after confirming the commits | ◐ | commits confirmed (`project` versions 1.1.0, 1.2.0); this session may push only its branch, the coordinator pushes the tags |
+| I15 | tags `v1.1.0` (172b0c5), `v1.2.0` (9345cfa) pushed after confirming the commits | ◐ | commits confirmed (`project` versions 1.1.0, 1.2.0); git pushes of tags are refused to both sessions, the owner pushes them (and `v1.3.0` at release) |
 | I16 | British spelling sweep (comments, messages, docs; never identifiers, files, ABI); `CONTRIBUTING.md` from handbook §1.3 | ☐ | after the coordinator's word |
 | I17 | release: `CHANGELOG.md` from 1.3.1–1.3.4, tracked PDF rebuilt | ☐ | |
 | I18 | layout proposal for integrators (not applied unasked) | ☐ | |

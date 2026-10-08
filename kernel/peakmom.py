@@ -1,4 +1,4 @@
-"""NumPy binding of peakmom.dll; definitions and array layouts in PEAKMOM_KERNEL.md.
+"""NumPy binding of the PEAKMOM shared library; definitions and array layouts in PEAKMOM_KERNEL.md.
 
 Outputs are views in the C API index order, except that batched blocks put the pair first.
 """
