@@ -11,7 +11,7 @@ program test_symmetry
   use pm_kinds, only: dp
 ! Interfaces
   use pm_api, only: peakmom_opts, peakmom_eval_moments_pair, peakmom_eval_tested_pair
-  use test_common, only: vt, check, run_checks
+  use test_common, only: vt, partner, check, run_checks
 
   implicit none
 
@@ -29,44 +29,22 @@ contains
     character(len=*), intent(in) :: name
     type(peakmom_opts), intent(inout) :: o
 
-! Local variables
-    real(c_double) :: vc(9), x(3)
-    integer :: i
-
     o%tol = merge(1.0e-8_dp, 1.0e-10_dp, index(name, 'piercing').gt.0)
-
     select case (name)
-    case ('moments_self', 'blocks_self')
-      vc = [vt(4:9), vt(1:3)]
-    case ('moments_edge', 'blocks_edge')
-      vc = [vt(4:6), vt(1:3), 0.9_dp, -0.6_dp, -0.4_dp]
-    case ('moments_vertex', 'blocks_vertex')
-      vc = [vt(1:3), vt(1:3) + [-0.9_dp, -0.2_dp, 0.3_dp], &
-           vt(1:3) + [-0.4_dp, -0.9_dp, -0.2_dp]]
+    case ('moments_self', 'blocks_self', 'moments_edge', 'blocks_edge')
+    case ('moments_vertex', 'blocks_vertex', 'moments_piercing', 'blocks_piercing')
     case ('moments_vertex_on_edge', 'blocks_vertex_on_edge')
-      x = 0.6_dp*vt(1:3) + 0.4_dp*vt(4:6)
-      vc = [x, x + [0.2_dp, -0.6_dp, 0.4_dp], x + [-0.3_dp, -0.5_dp, 0.5_dp]]
     case ('moments_vertex_on_face', 'blocks_vertex_on_face')
-      x = 0.3_dp*vt(1:3) + 0.3_dp*vt(4:6) + 0.4_dp*vt(7:9)
-      vc = [x, x + [0.5_dp, 0.1_dp, 0.6_dp], x + [-0.2_dp, 0.4_dp, 0.5_dp]]
-    case ('moments_piercing', 'blocks_piercing')
-      x = (vt(1:3) + vt(4:6) + vt(7:9))/3
-      vc = [x + [0.3_dp, 0.2_dp, -0.5_dp], x + [-0.4_dp, 0.1_dp, 0.6_dp], &
-           x + [0.1_dp, -0.4_dp, 0.3_dp]]
-    case ('moments_overlap', 'blocks_overlap')
-      vc = vt + 0.3_dp*[(vt(4:6) - vt(1:3), i = 1, 3)]
-    case ('moments_near', 'blocks_near')
-      vc = vt + [([0.1_dp, 0.05_dp, 0.1_dp], i = 1, 3)]
+    case ('moments_overlap', 'blocks_overlap', 'moments_near', 'blocks_near')
     case ('moments_far', 'blocks_far')
-      vc = vt + [([3.0_dp, 0.4_dp, 0.7_dp], i = 1, 3)]
     case default
       call check(.false., 'unknown check '//name)
       return
     end select
     if (name(1:7).eq.'moments') then
-      call swap_moments(vc, o, name(9:))
+      call swap_moments(partner(name(9:)), o, name(9:))
     else
-      call swap_blocks(vc, o, name(8:))
+      call swap_blocks(partner(name(8:)), o, name(8:))
     end if
 
 ! Finished
