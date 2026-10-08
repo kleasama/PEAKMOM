@@ -180,6 +180,9 @@ coordinator before merge. A thread edits only the files it owns and its own sub-
 | Benchmark and validation | `kernel/test`, `kernel/validation`, reference data | handbook 3, 6, 7 |
 | Research | `docs/RESEARCH.md` | handbook 9 |
 
+One exception: the pull request whose change moves an instruction count saves `kernel/validation/data/instr.json`
+again (`instr.py --save`) in the same commit, whichever thread owns it.
+
 ### 1.3.1 Kernel
 
 Baseline: master 06d174f on the 4-vCPU AVX-512 host, gfortran 13.3. Thousand instructions per `L|nK`
@@ -258,11 +261,11 @@ before it merges.
 
 | # | step | status | notes |
 |---|---|---|---|
-| V1 | split `test_api.f90` into themed suites, one `ctest` test per check from the default options; `make memcheck` through `ctest` | ◐ | six suites on one driver module `test_common.f90`, 68 checks in 60 tests (187 with three libraries): the 66 assertions of `test_api.f90` and the common-edge pair of the B1 and B8 regressions, each shown to fail on its bug (the B1 start degree from the padding lanes without the rescale, the B8 padding lanes at distance 1); three descriptions corrected (the old B1/B8 and forward-recurrence checks run the self pair with rotated vertices); expected-zero outputs filled with ones and the two sides of agreement checks filled apart; the stacked and symmetric fills on four threads; configure fails on a case line outside the label grammar (shown on four malformed lines); the trusted-floor check takes the cap its comment names; coverage 97.9 %, equal to master on this host; memcheck clean |
-| V2 | `instr.py --compare`: tracked baseline of counts per class and column and of the fill; exit 1 when a count rises above its tolerance | ☐ | build thread wires it into CI |
+| V1 | split `test_api.f90` into themed suites, one `ctest` test per check from the default options; `make memcheck` through `ctest` | ☑ | six suites on one driver module `test_common.f90`, 68 checks in 60 tests (187 with three libraries): the 66 assertions of `test_api.f90` and the common-edge pair of the B1 and B8 regressions, each shown to fail on its bug (the B1 start degree from the padding lanes without the rescale, the B8 padding lanes at distance 1); three descriptions corrected (the old B1/B8 and forward-recurrence checks run the self pair with rotated vertices); expected-zero outputs filled with ones and the two sides of agreement checks filled apart; the stacked and symmetric fills on four threads; configure fails on a case line outside the label grammar (shown on four malformed lines); the trusted-floor check takes the cap its comment names; coverage 97.9 %, equal to master on this host; memcheck clean |
+| V2 | `instr.py --compare`: tracked baseline of counts per class and column and of the fill; exit 1 when a count rises above its tolerance | ◐ | `--save`, `--compare`, `--tol` (0.5 %); `validation/data/instr.json` (20 pairs, level 2) saved on master after K2 (5b132c2), which fails the 1.2.0 counts with exit 2 (near −0.8 to −2.0 %, far −1.5 to −2.1 %, fill −1.0 %); the 1.2.0 counts were reproduced within 0.01 %; exit 2 when a count falls by more than tol (baseline stale); checks the baseline's library; runs in parallel, longest first, 2 m 9 s → 46 s; `touch_c` 4.6 → 4.0 fails it with exit 1 (tol 1e-8 columns +7.9 % self 24 to +73.5 % vertex 2.4, near 24 −32 %), the unchanged library passes; build thread wires it into CI |
 | V3 | contact, overlap and piercing pairs, point potentials and plane-wave moments in `bench.py` and `instr.py` | ☐ | `pieces_pair` (recursive, array temporaries) is in no benchmark class |
 | V4 | reciprocity and swap symmetry of every block family and pair class, contact included | ☐ | |
-| V5 | invariance under scale, rotation and translation per class; the B1 and B8 regressions on a true common-edge and common-vertex pair | ☐ | |
+| V5 | invariance under scale, rotation and translation per class; the B1 and B8 regressions on a common-vertex pair | ☐ | |
 | V6 | closed forms and identities: $k = 0$ closed forms, Green identities, the RWG Gram matrix, $\mathcal K$ self blocks, $k = 0$ plane-wave moments | ☐ | |
 | V7 | convergence in $p$ and tol; $k \to 0$ continuity; lossy $k$ with Im $k \ll 0$; caller tables of order 2 and 3 with `nbf` to 20 | ☐ | |
 | V8 | geometry extremes: aspect ratios to $10^{-12}$, needles, caps, 12 contact points, coplanar and near-degenerate overlaps, $\|k\|\,d$ to $10^8$ | ☐ | |

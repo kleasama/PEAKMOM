@@ -44,9 +44,9 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 |---|---|---|
 | `make clean` | removes `kernel/build`, `lib/peakmom*`, `reports/`, `__pycache__` | — |
 | `make build` | `cmake --preset release && cmake --build --preset release` | three libraries in `lib/` |
-| `make test` | `ctest --preset release`: 189 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, three examples, the install into `build/release/inst` and the import of its Python package), 190 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
+| `make test` | `ctest --preset release`: 189 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, the tutorial in C and Fortran and, where found, in Python and in Octave (`octave-cli` and `mkoctfile`), the install into `build/release/inst` and the import of its Python package), 190 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
 | `make bench` | `validation/bench.py`: µs per pair by class and a sphere fill, 1 and all threads | `reports/bench.md` |
-| `make bench-instr` | `validation/instr.py`: callgrind instruction counts of the SSE2 library per pair by class and for a 320-triangle sphere fill; load-independent, the gate of a performance change | `reports/instr.md` |
+| `make bench-instr` | `validation/instr.py`: callgrind instruction counts of the SSE2 library per pair by class and for a 320-triangle sphere fill; load-independent; `--compare validation/data/instr.json` exits 1 on a rise and 2 on a fall above 0.5 % (§6.4) | `reports/instr.md` |
 | `make memcheck` | the `ctest` label `memcheck`, left out by the test presets: valgrind over the SSE2 accuracy suite, each themed suite with all its checks in one process and the C caller, in parallel; exit 1 on any error | — |
 | `make validate` | `sphere.py` (Mie: EFIE/MFIE/CFIE, levels 2–3, ka 1, 2.744, 4.493), `dielectric_sphere.py` (PMCHWT), `emcc.py` (almond, ogive) | `reports/sphere.md`, `dielectric_sphere.md`, `emcc.md`, RCS curves `*.csv` |
 | `make all` | `clean build test bench validate` (≈ 6 min on this host) | the above |
@@ -496,7 +496,7 @@ Reproducers of the stress findings are printed in its report as one-line Python 
 
 `ctest` runs, for every library the host runs, `accuracy_<library>` (27 reference pairs, tol $10^{-11}$, every
 relative error below $10^{-9}$) and the themed suites, one test per check named `<theme>.<check>.<library>`
-with the labels `<theme>` and `<library>`; then `c` and the three tutorial programs. A suite program
+with the labels `<theme>` and `<library>`; then `c` and the tutorial programs (C and Fortran; Python and Octave where found). A suite program
 `test_<theme>.f90` hands its checks to the driver of `test_common.f90` (the shared triangles, `check`, the
 failure count), which runs those named on its command line, each from the default options, so that no check
 sees the options or the outputs of another; CMake registers every `case` label of its `select`, so a new
@@ -629,12 +629,24 @@ These builds live outside the tree; the recipes:
 
 ### 6.4 Profiling
 
-Instruction counts are load-independent on a shared box. `make bench-instr` (`validation/instr.py`,
-driver `validation/instr.c`) counts them with callgrind on the SSE2 library: per class the difference
-between 40 and 20 identical `L|nK` pairs over 20 (so the fixed cost of a call drops out), and a sphere fill
-of 320 triangles minus a one-pair call. For a profile by routine build the SSE2 library with `-g` into a
-scratch directory and run `valgrind --tool=callgrind --dump-instr=yes` on the same driver, then
-`callgrind_annotate --inclusive=yes`. The 1.1.0 profile (one thread, `A` and `G`, tol $10^{-6}$):
+Instruction counts are load-independent on a shared box. `make bench-instr` (`validation/instr.py`, driver
+`validation/instr.c`) counts them with callgrind on the SSE2 library: per class the difference between 40 and
+20 identical `L|nK` pairs over 20 (so the fixed cost of a call drops out), and a sphere fill of 320 triangles
+minus a one-pair call; the 32 runs go in parallel, one per CPU, the longest first (46 s on this host). The
+counts per pair are a regression gate: `instr.py --compare validation/data/instr.json` runs at the library,
+pairs and level of that tracked baseline, prints baseline, now and change per case, and exits 1 when a count
+rises by more than `--tol` (0.5 %) or a case is added or removed, and 2 when a count falls by more than `--tol`
+(baseline stale). The tracked file therefore never drifts: the pull request whose change moves a count, whichever
+thread owns it, saves the baseline again with `--save` in the same commit. A kernel with the touching cut-off
+`touch_c` lowered from 4.6 to 4.0 fails it with exit 1: at tol $10^{-8}$ the self, edge and vertex classes and
+near at $k\,d$ 2.4 rise by 7.9 % (self, $k\,d$ 24) to 73.5 % (vertex, $k\,d$ 2.4), and near at $k\,d$ 24
+falls by 32 %. CI calls the gate directly, `python3 kernel/validation/instr.py --compare
+kernel/validation/data/instr.json` (`make bench-instr` pipes through `tee` without `pipefail`); it needs
+valgrind, a C compiler, numpy and scipy (`sphere.py` imports scipy). The counts belong to the gfortran 13.3 and
+glibc 2.39 toolchain of ubuntu-24.04 and to the SSE2 library; a new toolchain saves the baseline again. For a profile by routine
+build the SSE2 library with `-g` into a scratch directory and run `valgrind --tool=callgrind --dump-instr=yes`
+on the same driver, then `callgrind_annotate --inclusive=yes`. The 1.1.0 profile (one thread, `A` and `G`,
+tol $10^{-6}$):
 
 | case | where the instructions go |
 |---|---|
@@ -811,7 +823,7 @@ best, sphere pairs already end at $n_1 + 1$); the geometric credit of §3.2.
    noise on this box; compare relative changes) and `reports/*.md` with Chapter 7.
 2. `python3 kernel/validation/stress.py` before and after any change to `pm_moments`, `pm_touch`,
    `pm_near`, `pm_far`, `pm_contact`, `pm_geom`; `--ref` after a change to the integrators themselves.
-3. A perf change: `make bench-instr` before and after (§6.4; `reports/instr.md`), then `bench.py`; a
+3. A perf change: `instr.py --compare validation/data/instr.json` (§6.4), then `bench.py`; a
    result must stay bitwise identical unless the change is to the arithmetic, in which case
    `test_accuracy` and the stress similarity/swap checks are the gate. `make memcheck` after any change
    that adds state (a record, a work array).
