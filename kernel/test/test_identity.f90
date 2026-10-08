@@ -14,7 +14,7 @@ program test_identity
   use pm_geom, only: cross3, tri_normal
   use pm_api, only: peakmom_opts, peakmom_eval_moments_pair, peakmom_eval_tested_pair, &
        peakmom_eval_point_moments, peakmom_eval_pw_moments
-  use test_common, only: vt, check, run_checks
+  use test_common, only: vt, nodes, check, run_checks
 
   implicit none
 
@@ -340,38 +340,6 @@ contains
 ! Finished
     return
   end function octahedron
-
-
-!=========================================================================================
-! The nodes of the shapes of order p on the triangle v: the vertices, the interior nodes
-! of edge l = 1, 2, 3 from p_(l+1) to p_(l+2), the centroid at order 3.
-
-  pure function nodes(v, p) result(y)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: v(9)
-    integer, value :: p
-    real(dp) :: y(3, (p + 1)*(p + 2)/2)
-
-! Local variables
-    real(dp) :: q(3, 3)
-    integer :: l, j, i
-
-    q = reshape(v, [3, 3])
-    y(:, 1:3) = q
-    i = 3
-    do l = 1, 3
-      do j = 1, p - 1
-        i = i + 1
-        y(:, i) = ((p - j)*q(:, mod(l, 3) + 1) + j*q(:, mod(l + 1, 3) + 1))/p
-      end do
-    end do
-    if (p.eq.3) y(:, 10) = sum(q, 2)/3
-
-! Finished
-    return
-  end function nodes
 
 
 !=========================================================================================

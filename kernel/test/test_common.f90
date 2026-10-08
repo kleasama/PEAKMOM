@@ -1,6 +1,6 @@
 ! Shared by the themed suites: the reference triangles, the partner of vt per pair class,
-! the failure count and the driver that runs the checks named on the command line, each
-! from the default options.
+! the shape nodes, the failure count and the driver that runs the checks named on the
+! command line, each from the default options.
 
 module test_common
 ! Constants
@@ -16,7 +16,7 @@ module test_common
 
 ! Declare the public entities.
   public :: vt, vs, unit, cap, k
-  public :: partner, check
+  public :: partner, nodes, check
   public :: run_checks
 
 ! Constant definitions
@@ -89,6 +89,38 @@ contains
 ! Finished
     return
   end function partner
+
+
+!=========================================================================================
+! The nodes of the shapes of order p on the triangle v: the vertices, the interior nodes
+! of edge l = 1, 2, 3 from p_(l+1) to p_(l+2), the centroid at order 3.
+
+  pure function nodes(v, p) result(y)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: v(9)
+    integer, value :: p
+    real(dp) :: y(3, (p + 1)*(p + 2)/2)
+
+! Local variables
+    real(dp) :: q(3, 3)
+    integer :: l, j, i
+
+    q = reshape(v, [3, 3])
+    y(:, 1:3) = q
+    i = 3
+    do l = 1, 3
+      do j = 1, p - 1
+        i = i + 1
+        y(:, i) = ((p - j)*q(:, mod(l, 3) + 1) + j*q(:, mod(l + 1, 3) + 1))/p
+      end do
+    end do
+    if (p.eq.3) y(:, 10) = sum(q, 2)/3
+
+! Finished
+    return
+  end function nodes
 
 
 !=========================================================================================

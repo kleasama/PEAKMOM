@@ -27,7 +27,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 |---|---|
 | `kernel/src/*.f90`, `*.inc`, `pm_runtime.c` | the library (Fortran 2018 + one C file); `pm_far_core.inc` and `pm_compose_*.inc` are included once per shape count |
 | `kernel/peakmom.h`, `peakmom.f90`, `peakmom.py`, `peakmom_mex.c` | C header, Fortran interface module, ctypes binding, MATLAB/Octave gateway |
-| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), the themed suites `test_<theme>.f90` on `test_common.f90` (221 contract, symmetry, invariance, identity and regression checks, §6.1), `test_c.c`, `reference*.txt` |
+| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), the themed suites `test_<theme>.f90` on `test_common.f90` (288 contract, symmetry, invariance, identity, convergence and regression checks, §6.1), `test_c.c`, `reference*.txt` |
 | `kernel/validation/` | `bench.py`, `sphere.py`, `dielectric_sphere.py`, `emcc.py`, `stress.py`, `reference.py` (independent integrator), `tri_rules.py`, `linecov.py`, `profile.py` |
 | `kernel/validation/external/`, `docs/BENCHMARKS.md` | the competitive benchmarks: `pairs.py` (the common test pairs), `build.sh`, `touching.cpp` and `touching.py` (DIRECTFN and DEMCEM on the touching pairs), `bempp_pairs.py`, `scuff.cpp` and `scuff_pairs.py` (Bempp-cl and SCUFF-EM on every test pair) and the report that grades PEAKMOM against other codes |
 | `kernel/examples/` | the PEC plate in C, C++, Fortran, Python, MATLAB (run by `ctest`) |
@@ -45,7 +45,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 |---|---|---|
 | `make clean` | removes `kernel/build`, `lib/peakmom*`, `reports/`, `__pycache__` | — |
 | `make build` | `cmake --preset release && cmake --build --preset release` | three libraries in `lib/` |
-| `make test` | `ctest --preset release`: 334 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (`octave-cli` and `mkoctfile`), the install into `build/release/inst` and the import of its Python package), 335 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
+| `make test` | `ctest --preset release`: 391 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (`octave-cli` and `mkoctfile`), the install into `build/release/inst` and the import of its Python package), 392 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
 | `make bench` | `validation/bench.py`: µs per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, 1 and all threads | `reports/bench.md` |
 | `make bench-instr` | `validation/instr.py`: callgrind instruction counts of the SSE2 library per pair by class, per point and per direction as `bench.py`, and for a 320-triangle sphere fill; load-independent; `--compare validation/data/instr.json` exits 1 on a rise and 2 on a fall above 0.5 % (§6.4) | `reports/instr.md` |
 | `make memcheck` | the `ctest` label `memcheck`, left out by the test presets: valgrind over the SSE2 accuracy suite, every themed check in a process of its own and the C caller, in parallel; exit 1 on any error | — |
@@ -561,7 +561,7 @@ with the labels `<theme>` and `<library>`; then `c` and the tutorial programs (C
 class, `check`, the failure count), which runs those named on its command line, each from the default options, so that no check
 sees the options or the outputs of another; CMake registers every `case` label of its `select`, so a new
 check is a new case. A case line holds labels of `[a-z0-9_]` on one line, `case ('a', 'b_2')`, and configure
-fails on any other. 221 checks in 108 tests:
+fails on any other. 288 checks in 127 tests:
 
 | suite | checks |
 |---|---|
@@ -573,6 +573,7 @@ fails on any other. 221 checks in 108 tests:
 | `points` | lossy decay far away, the principal value on the surface, status 0 within 10 tol |
 | `symmetry` | per pair class against `vt` (self with rotated vertices, common edge, common vertex, a vertex on an edge or on the face, piercing, coplanar overlap, near, far) at $k$ 2 and $2 - 0.4i$, tol $10^{-10}$ ($10^{-8}$ for the piercing pair): $A$, $B$ and $D$ at orders 1–3 under the swap, $C(T,T') = -C(T',T)^\mathsf T$ for near and far; for the four family pairs $(a, b)$ of RWG and $\hat n\times$ RWG, with $\bar a = \hat n\times a$ and $s = \pm1$ for $a$ RWG or $\hat n\times$ RWG, $Z^L$, $Z^K$ and $i_4^K$ against the transposes of the swapped pair with $(b, a)$ ($i_4^K$ negated), $Z^{nK} = s\,Z^K(T',T;b,\bar a)^\mathsf T$, $i_4^{nK} = -s\,i_4^K(T',T;b,\bar a)^\mathsf T$ and, for $b = \hat n\times$ RWG, $Z^{nL} = s\,Z^L(T',T;b,\bar a)^\mathsf T$ (an RWG source keeps in $Z^{nL}$ the edge line charges that $Z^L$ of an $\hat n\times$ RWG source omits); within 10 times the larger of tol and the estimates, every block on a scale of at least $10^{-3}$ of $Z^L$ |
 | `identity` | at $k = 0$ on the octahedron $\|x\|_1 = 1$, orders 1–3: $\sum S' = -1$ inside and 0 outside and Green's representation $\sum (\mathbf n\cdot\nabla u)S - uS' = u$ of a harmonic polynomial of the order, at points inside, outside, $10^{-3}$ from a face and near an edge; per face and node $\sum_{T'} C_{ij} = -\tfrac12\int N_i$, and at order 1 the representation of $\mathbf c\cdot x$ through $A$ and $C$; the static self pair of four shapes and `vt` against the closed forms of Arcioni, Bressan and Perregrini; the identity terms of the self pair and of its mirror against the RWG Gram matrix, $K$ and $nK$ zero; the plane-wave moments at $k = 0$ against the integrals of the shapes |
+| `convergence` | per pair class against `vt` at $k = 2.4$, tol $10^{-10}$: $A$, $B$, $C$, $D$ of orders 1 and 2 contracted from orders 2 and 3 ($X_{p-1} = T X_p T^{\mathsf T}$, $T_{ij} = N^{p-1}_i(\mathbf x^p_j)$), as are $S$, $S'$, $\nabla S$ at five points and the plane-wave moments in three directions; per class at $k$ 2.4 and $2 \pm 4i$, tol $10^{-4}$–$10^{-10}$ met or reported against tol $10^{-12}$; the static limit of every class at $k = 0.01$, $\mathrm{Im}\,A/k \in [1 - (kD)^2/6,\ 1]\,w$ and $\mathrm{Re}\,A - A_0 \in [-k^2D/2,\ 0]\,w$ with $w = \int N_i \int N'_j/(4\pi)$, $D$ the largest vertex distance, and of the classes off the plane of `vt` at $k = 0.1$, $\mathrm{Im}\,C_{ij}/k^3$ against $\int N'_j\,|T|(\sum_l h_l + h_i)/(144\pi)$, $h_l = \mathbf n'\cdot(\mathbf p_l - \mathbf p'_1)$, within $(kD)^2/10$ of the same with $|h|$; $M(-\bar k) = \overline{M(k)}$ at $k = 2 \pm 20i$ for the moments at order 2 and the RWG blocks of every class (tol $10^{-4}$), the potentials and the plane-wave moments, to $10^{-13}$; caller tables of orders 2 and 3, 20 test and 13 source functions, on the self, common-edge, common-vertex, near and far pairs: $Z^L$ and $Z^K$ reciprocal under the swap, the RWG functions in three columns equal to the built-in blocks, within 10 tol |
 
 Output buffers whose check expects zeros (an identity term, $C$ of a coplanar pair, $S'$ on the surface) are
 filled with ones first, and the two sides of an agreement check (scale, tables, paths, threads) with different
@@ -620,7 +621,7 @@ Perregrini in 40-digit arithmetic), the jump relations of the potentials, dense 
 | tables | caller tables reproduce the built-in families; a cubic tangential basis composed in Python from the moments |
 | static | $k = 0$ self pairs against the closed forms, slivers included |
 | ladder | tolerance sweep $10^{-2}$–$10^{-14}$: errors against the tightest answer, honesty of `est` |
-| electrical | $k\,d$ from $10^{-4}$ to 200 on every class |
+| electrical | $k\,d$ from $10^{-4}$ to 200, real and lossy (Im $k$ = 0.05 Re $k$), on every class, against the swap and the scaled frame |
 | geometry | slivers, caps, needles to $h = 10^{-12}$, $179.9^\circ$ angles, size ratios $10^3$ |
 | contact | T-junctions, vertices on faces, crossings, piercings, coplanar overlaps, nearly coincident copies |
 | snap | a shared vertex displaced across the snap threshold: continuity |
