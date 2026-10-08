@@ -253,3 +253,23 @@ does not compile on glibc (`Dl_info` needs `_GNU_SOURCE`); without Octave 10/10 
 ### 1.3.3 Benchmark and validation
 
 ### 1.3.4 Research
+
+Branch `claude/research-ln9s7e`, restarted from `master` after each merge; one note of
+`docs/RESEARCH.md` per pull request (problem, mathematics, prototype evidence, expected gain, risk,
+hand-off). Prototypes (NumPy, mpmath, the library through `peakmom.py`) stay outside the tree; the
+kernel thread receives a specification through the coordinator, never a patch to `kernel/`.
+
+| # | step | status | notes |
+|---|---|---|---|
+| N0 | this checklist | ◐ | state of the art surveyed first (singular and near-singular Galerkin integrals on triangles, error control, fast Helmholtz kernels) |
+| N1 | Note 1: far degree model from the extremal function of each triangle instead of the diameter (eq. 3.3); worst-case search for far needles at tol ≤ 1e-10 | ☐ | handbook 9 row (2× miss) against Phase 7 row 7.7 (no needle in 720 cases; two random-shape cases at 2.1 and 1.3 tol) settled either way; `docs/RESEARCH.md` opens with the ranked proposal table, handbook 10 item 5 becomes a pointer to it |
+| N2 | Note 2: touching ladder with a per-level convergence model: honest geometric credit, estimate of the 20 ladder "over" cases | ☐ | credit rejected in Phase 4 row 4.9 (−37 % on vertex pairs, 6–8 % under-estimated); worst over 8.1 tol (handbook §6.2) |
+| ⟂N1 | review; ranked proposals with expected gains in the thread | ☐ | |
+| N3 | Note 3: far estimate from one evaluation (embedded or null rule) instead of the lower rung | ☐ | far pairs: 99 % of the pairs and 75 % of the time of a fill |
+| N4 | Note 4: e^{ikR} in the far strips: range reduction, recurrences over rule points, 16 lanes at 512 bit | ☐ | strips 45 % of a far pair; 512-bit vectors and 16-lane strips measured slower on this host and declined (Phase 7 row 7.6, P3): the note argues against the recorded penalty |
+| N5 | Note 5: near-pair remainder above k·d ≈ 30 | ☐ | 24 ms per near pair at k·d 24, tol 1e-8 (handbook 8) |
+| ⟂N2 | review | ☐ | |
+| N6 | Note 6: shape order above 3 inside the black-box contract | ☐ | |
+| N7 | Note 7: lossy media (Im k·d ≫ 1): degree model, decay credit, floors | ☐ | |
+| N8 | handbook 9 in line with the notes | ☐ | the proposal table at the top of `docs/RESEARCH.md` is refreshed by every note |
+| ⟂N3 | review | ☐ | |
