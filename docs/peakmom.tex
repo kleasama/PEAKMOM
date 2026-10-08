@@ -739,7 +739,7 @@ field & default & meaning\\
 \code{tol} & $10^{-8}$ & target relative accuracy of every block; \code{est} reports the achieved estimate\\
 \code{far\_ratio} & 0.25 & distance/diameter below which a non-touching pair takes the near path\\
 \code{snap} & $10^{-10}$ & vertices of the two triangles within \code{snap}$\cdot\max\diam$ are one shared vertex (0: default)\\
-\code{fixed\_order} & 0 & $>0$: one fixed quadrature order on every adaptive path, no estimate (\code{est} $=-1$); $-1$: the a-priori order of every path, \code{est} the tolerance it was chosen for\\
+\code{fixed\_order} & 0 & $>0$: one fixed quadrature order on every adaptive path, capped at its top rule, no estimate (\code{est} $=-1$); $-1$: the a-priori order of every path, \code{est} the tolerance it was chosen for\\
 \code{threads} & 0 & threads of the batched, point and plane-wave entries (0: \code{OMP\_NUM\_THREADS} if set, else the CPUs of the process)\\
 \bottomrule
 \end{tabular}
@@ -1330,7 +1330,8 @@ does, could pass an unconverged $A$);
 point potentials run through the orders $4,6,8,10,12,16,20,24,32$ from index
 $1+\#\{10^{-4},10^{-6},10^{-8},10^{-10},10^{-12}>\mathrm{tol}\}$ (\code{gauss\_orders}).
 \code{fixed\_order}$>0$ evaluates that order once with \code{est} $=-1$ on every adaptive
-path. Status 5 when \code{est} $>$ \code{tol} at the end; status 3 when any returned entry is
+path, capped at the top rule of the path (degree 40 far, order 32 touching and near).
+Status 5 when \code{est} $>$ \code{tol} at the end; status 3 when any returned entry is
 not finite; status 6 for a degenerate overlap polygon. Inputs are rejected when $|k|\diam>10^8$ (the phase reductions use default integers).
 
 %======================================================================================

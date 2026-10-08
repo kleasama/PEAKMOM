@@ -114,6 +114,19 @@ contains
            0.0_dp, 0.3_dp, 0.0_dp, 0.0_dp, 0.3_dp], 12.0_dp, 0.0_dp, 1, 1, o, c_loc(zd), &
            c_null_ptr, c_null_ptr, c_null_ptr, est)
       call check(st.eq.0 .and. est.lt.0, 'fixed order near pair reports no estimate')
+    case ('fixed_order_far_top')
+      ! Orders above the top far rule (degree 40) take it, the edges of B and D too (B15).
+      zg(:, :, :, 1:2) = 1
+      zg(:, :, :, 3:4) = 2
+      do i = 1, 2
+        o%fixed_order = merge(40, 64, i.eq.1)
+        stg(i) = peakmom_eval_moments_pair(vt, vs, k, 0.0_dp, 1, 15, o, &
+             c_loc(zg(1, 1, 4, 2*i - 1)), c_loc(zg(1, 1, 1, 2*i - 1)), &
+             c_loc(zg(1, 1, 4, 2*i)), c_loc(zg(1, 1, 1, 2*i)), eg(i))
+      end do
+      call check(all(stg(1:2).eq.0) .and. &
+           all(abs(zg(:, :, :, 1:2) - zg(:, :, :, 3:4)).le.0), &
+           'far pair at fixed order 64: A, B, C, D of the rule of degree 40')
     case ('near_kd70_not_met')
       o%tol = 1.0e-4_dp
       st = peakmom_eval_moments_pair(unit, unit + [0.0_dp, 0.0_dp, 0.02_dp, 0.0_dp, &
