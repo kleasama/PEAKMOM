@@ -36,7 +36,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 | `reports/` | tables written by the pipeline (not tracked) |
 | `docs/peakmom.tex` (`.pdf`) | textbook |
 | `README.md`, `CHANGELOG.md`, `LICENSE`, `docs/HANDBOOK.md`, `PROGRESS.md` | the entry page, the release notes and the BSD 3-Clause license; this handbook; the progress tracker of the 1.1 and 1.2 series |
-| `.github/workflows/ci.yml` | build, test, memcheck, quick stress, the install and the package from a venv (`pip install .`, `plate.py`) on Ubuntu for every push |
+| `.github/workflows/ci.yml` | for every push and pull request: build and test on Ubuntu 24.04 (with Octave, memcheck, quick stress, the package config and the package from a venv), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64) |
 
 ### 1.2 Pipeline
 
@@ -50,7 +50,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 | `make memcheck` | the `ctest` label `memcheck`, left out by the test presets: valgrind over the SSE2 accuracy suite, each themed suite with all its checks in one process and the C caller, in parallel; exit 1 on any error | — |
 | `make validate` | `sphere.py` (Mie: EFIE/MFIE/CFIE, levels 2–3, ka 1, 2.744, 4.493), `dielectric_sphere.py` (PMCHWT), `emcc.py` (almond, ogive) | `reports/sphere.md`, `dielectric_sphere.md`, `emcc.md`, RCS curves `*.csv` |
 | `make all` | `clean build test bench validate` (≈ 6 min on this host) | the above |
-| `cmake --install kernel/build/release --prefix <dir>` | the libraries the host built, `peakmom.h`, `peakmom.f90` under `share/peakmom/`, the Python package `peakmom` beside the libraries (`PYTHONPATH=<dir>/lib`; `bin` on Windows), and the package config: `find_package(peakmom 1.2)` gives `peakmom::peakmom` | an install tree; `.github/workflows/ci.yml` runs build, test, memcheck, quick stress, the install and the package from a venv on Ubuntu |
+| `cmake --install kernel/build/release --prefix <dir>` | the libraries the host built, `peakmom.h`, `peakmom.f90` under `share/peakmom/`, the Python package `peakmom` beside the libraries (`PYTHONPATH=<dir>/lib`; `bin` on Windows), and the package config: `find_package(peakmom 1.2)` gives `peakmom::peakmom` | an install tree, tested by `ctest` (`install`) |
 | `pip install .`, `python -m build` | scikit-build-core (`pyproject.toml`) runs the CMake build with `SKBUILD` set: the libraries alone, no suites, nothing copied to `lib/`, installed with the binding as the package `peakmom` | the package; a `py3-none-<platform>` wheel |
 | `make coverage` | coverage preset (baseline library, `--coverage`), its tests, `linecov.py` over gcov text; fails below 95 % | `reports/coverage.md` |
 | `python3 kernel/validation/stress.py [--quick] [--seed N] [--ref] [--only a,b]` | the adversarial suite (§6.2); exit 1 on a silent failure | Markdown report on stdout |
@@ -490,6 +490,7 @@ estimate plumbing of `pm_mom_pair`).
 | P5 | build | glibc hides `Dl_info` and `dladdr` unless `_GNU_SOURCE` precedes the first system header | the gateway did not compile on Linux with Octave, `make build` stopped | PR #5: guarded define at the top of the gateway | `example_octave` |
 | P6 | build | `peakmom.py` installed under `share/peakmom`, so its `../lib` was `share/lib` | `import peakmom` from an install tree failed | PR #9: the package `peakmom` beside the libraries, the loader searching its own directory, its parent and `../lib` | `install_py` |
 | P7 | build | gfortran 16 (Homebrew on macOS, MSYS2 UCRT64 on Windows) takes `bd` of `compose_l3` as maybe used uninitialised: it is zeroed and read only under `if (line)`, a guard the compiler does not follow | `pm_compose.f90` did not compile under `-Werror` | PR #14: `bd` zeroed for every source function, results bitwise equal | `make build` with gfortran 16 (CI) |
+| P8 | build | `profile_sampler.c` (Windows-only body) and `-Wl,-z,nodelete` (ELF-only) applied on every non-Windows host | `-DPM_PROFILE=ON` stopped on an empty translation unit under `-Wpedantic -Werror`; `-z nodelete` is foreign to the macOS linker | I6: sampler on Windows only (profiling stays x86-64, `PM_PROFILE_MARCH`), `nodelete` off Windows and macOS | `-DPM_PROFILE=ON` links `profile_peakmom` on Linux; CI `macos` |
 
 Reproducers of the stress findings are printed in its report as one-line Python calls.
 
@@ -871,7 +872,7 @@ best, sphere pairs already end at $n_1 + 1$); the geometric credit of §3.2.
 | touching pairs whose near set is a ridge along a direction no level follows | §4.5 covers the ridge through the far end and the one entering and leaving a piece; a ridge diagonal to all three levels at once (two nearly coincident triangles with no shared simplex are near pairs, not touching, so none has been seen) would fall back to the honest status 5 |
 | thin-triangle inputs: a height known to $\epsilon\|x\|/h$ | input conditioning; the harness tolerances follow it |
 | `reference.py` on nearly coincident pairs | the two-resolution guard still sets aside cases where the integrator's cuts do not follow a near set that is a whole face (stacked thin pairs at gaps below the tanh-sinh step); the library's point-potential route and the swap symmetry are the arbiters there (§6.2) |
-| Platforms | Linux and Windows built and tested; no macOS run; install rule and package config since 1.2, `pip install .` and a wheel since 1.3 (verified on Linux; Windows untested) |
+| Platforms | Linux, macOS (arm64, the portable library alone) and Windows built and tested in CI; install rule and package config since 1.2, `pip install .` and a wheel since 1.3 (verified on Linux) |
 
 ## 10. Pickup checklist
 

@@ -425,7 +425,7 @@ Windows, \code{release-tdm} and \code{debug-tdm} the bundled TDM-GCC of \code{..
 Windows; \code{make all} at the repository root runs the whole pipeline (clean, build, test,
 bench, validate) and leaves its tables in \code{reports/}. Three libraries land in \code{lib/}
 from the same sources, with the suffix of the platform (\code{.dll}, \code{.so}, \code{.dylib}):
-\code{peakmom} for portable x86-64, \code{peakmom\_v3} for AVX2/FMA (\code{PM\_V3}, default on:
+\code{peakmom} for the portable baseline (the only one off x86-64), \code{peakmom\_v3} for AVX2/FMA (\code{PM\_V3}, default on:
 dense fills $1.2$--$1.4\times$ faster, far pairs of high degree $2\times$) and \code{peakmom\_v4}
 for AVX-512 (\code{PM\_V4}, default on, \code{x86-64-v4} with 256-bit vectors preferred: with
 512-bit vectors the far pairs ran 27--64\,\% slower than AVX2 on the one AVX-512 host measured,
@@ -1733,10 +1733,10 @@ a thin triangle amplify the error of its edge moments by its aspect ratio
 reach their top first, which for aspect ratios above $\sim10^4$ at \code{tol} $10^{-8}$ is
 the rule; two needles of aspect $10^5$ sharing their short edge have a $\mathcal K$ block
 that is zero to rounding and is reported as unknown.\\
-Platforms & built and tested on Windows and Linux (gfortran~$\ge13$, GCC; \code{make all} at
+Platforms & built and tested on Linux, macOS (arm64) and Windows (gfortran~$\ge13$, GCC; \code{make all} at
 the repository root runs clean, build, test, bench and validate). The sources are standard
 Fortran~2018 and C11 with no dependencies; the runtime and the gateway carry their POSIX
-branches (pthreads, \code{dlopen}); no macOS build has been run. \code{cmake --install}
+branches (pthreads, \code{dlopen}). \code{cmake --install}
 places the libraries, the header, the Fortran interface, the Python module and a CMake package config
 (\code{find\_package(peakmom)}); \code{pip install .} builds the Python package (verified on Linux; a wheel with
 \code{python -m build}).\\

@@ -1,14 +1,55 @@
 name: ci
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   linux:
-    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build valgrind python3-numpy python3-mpmath
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build valgrind python3-numpy python3-mpmath octave octave-dev
       - run: make build
-      - run: make test
+      - run: make test && test -f kernel/build/release/inst/lib/cmake/peakmom/peakmomConfig.cmake
       - run: make memcheck
       - run: python3 kernel/validation/stress.py --quick
-      - run: cmake --install kernel/build/release --prefix "$PWD/inst" && test -f inst/lib/cmake/peakmom/peakmomConfig.cmake
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/kernel/examples/plate.py" | grep -F '0 deg) =  10.229'
+  macos:
+    timeout-minutes: 30
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+      - run: |
+          brew install gcc ninja
+          v=$(brew list --versions gcc | awk '{print $2}' | cut -d. -f1)
+          echo "FC=gfortran-$v" >> "$GITHUB_ENV"
+          echo "CC=gcc-$v" >> "$GITHUB_ENV"
+          pip install numpy
+      - run: make build
+      - run: make test
+  windows:
+    timeout-minutes: 30
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            make mingw-w64-ucrt-x86_64-gcc-fortran mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-python-numpy
+      - uses: actions/checkout@v5
+      # FindPython takes the runner's registered Python, without numpy, before MSYS2's
+      - run: Python3_ROOT_DIR=$(cygpath -m /ucrt64) make build
+      - run: make test
