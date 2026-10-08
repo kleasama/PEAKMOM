@@ -438,7 +438,7 @@ Fortran program links the one it wants. \code{ctest} registers the suites of a l
 where the host can run them, so a machine without AVX-512 still builds \code{peakmom\_v4}
 and tests the other two. Every Fortran line stays within 90 columns and the sources
 compile with \code{-Wall -Wextra} \code{-Wpedantic -Werror}. \code{ctest} runs the accuracy suite
-against \code{test/reference*.txt} and the API contract suite (Section~\ref{sec:tests}) for both
+against \code{test/reference*.txt} and the themed suites (Section~\ref{sec:tests}) for both
 DLLs, the C test and the tutorial programs of this chapter.
 \begin{center}
 \begin{tabular}{@{}lll@{}}
@@ -1463,7 +1463,9 @@ dihedral angles $20^\circ$--$180^\circ$, common vertex, stacked and hovering nea
 pair; $k\in\{0,2-0.4\ii,10\}$; $p\in\{2,3\}$ lowered from the order-3 reference) and
 \code{reference\_point.txt} (two triangles, ten points each, $k\in\{2-0.4\ii,10\}$) and requires,
 at \code{tol} $=10^{-11}$, every relative error below $10^{-9}$ and no status 0 with an error
-above $10\,$\code{tol}. \code{test/test\_api.f90} checks the version, the option defaults,
+above $10\,$\code{tol}. The suites \code{test/test\_<theme>.f90} (contract, operators, batch,
+geometry, scale, points; one \code{ctest} test per check, each from the default options) check
+the version, the option defaults,
 argument rejection (order, null pointers, NaN, degenerate and sliver triangles, $|k|\diam$),
 the four tested blocks of a far RWG pair against a $24^4$-point direct integration to $10^{-11}$,
 caller tables against the built-in family, bitwise identity at 1 and 4 threads and against the
@@ -1528,7 +1530,7 @@ every class against the independent integrator; its report counts, per check, th
 failures (status 0 with an error above $10\,$\code{tol}), the errors above \code{tol} and the
 worst error over \code{est}, with a reproducer for every finding. The bugs it found and their
 fixes are recorded in \code{docs/HANDBOOK.md}, with the regression test of each in
-\code{test\_api.f90}. 1.2 added the composed blocks of pairs in contact against the fixed order
+the themed suites. 1.2 added the composed blocks of pairs in contact against the fixed order
 32 at \code{tol} $10^{-15}$ (which found B13: the blocks of a T-junction with a needle were
 120\,\% off with status 0 in 1.1.0, since the pieces' edge terms cancel like those of a thin
 triangle and the composed-block estimate did not see them; the rungs before are now summed

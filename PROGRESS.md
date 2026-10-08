@@ -252,6 +252,26 @@ does not compile on glibc (`Dl_info` needs `_GNU_SOURCE`); without Octave 10/10 
 
 ### 1.3.3 Benchmark and validation
 
+Each step Vn is one pull request followed by its checkpoint ⟂Vn: CI green, coordinator review, merge,
+fresh context. Every new test is shown once to fail on a deliberately broken kernel or a wrong reference
+before it merges.
+
+| # | step | status | notes |
+|---|---|---|---|
+| V1 | split `test_api.f90` into themed suites, one `ctest` test per check from the default options; `make memcheck` through `ctest` | ◐ | six suites on one driver module `test_common.f90`, 68 checks in 60 tests (187 with three libraries): the 66 assertions of `test_api.f90` and the common-edge pair of the B1 and B8 regressions, each shown to fail on its bug (the B1 start degree from the padding lanes without the rescale, the B8 padding lanes at distance 1); three descriptions corrected (the old B1/B8 and forward-recurrence checks run the self pair with rotated vertices); expected-zero outputs filled with ones and the two sides of agreement checks filled apart; the stacked and symmetric fills on four threads; configure fails on a case line outside the label grammar (shown on four malformed lines); the trusted-floor check takes the cap its comment names; coverage 97.9 %, equal to master on this host; memcheck clean |
+| V2 | `instr.py --compare`: tracked baseline of counts per class and column and of the fill; exit 1 when a count rises above its tolerance | ☐ | build thread wires it into CI |
+| V3 | contact, overlap and piercing pairs, point potentials and plane-wave moments in `bench.py` and `instr.py` | ☐ | `pieces_pair` (recursive, array temporaries) is in no benchmark class |
+| V4 | reciprocity and swap symmetry of every block family and pair class, contact included | ☐ | |
+| V5 | invariance under scale, rotation and translation per class; the B1 and B8 regressions on a true common-edge and common-vertex pair | ☐ | |
+| V6 | closed forms and identities: $k = 0$ closed forms, Green identities, the RWG Gram matrix, $\mathcal K$ self blocks, $k = 0$ plane-wave moments | ☐ | |
+| V7 | convergence in $p$ and tol; $k \to 0$ continuity; lossy $k$ with Im $k \ll 0$; caller tables of order 2 and 3 with `nbf` to 20 | ☐ | |
+| V8 | geometry extremes: aspect ratios to $10^{-12}$, needles, caps, 12 contact points, coplanar and near-degenerate overlaps, $\|k\|\,d$ to $10^8$ | ☐ | |
+| V9 | status contract of every entry; status handling of `peakmom.py` (status 5 of a single call passes through) | ☐ | binding fixes go to the build thread |
+| V10 | concurrent batched callers from several threads, bitwise against serial | ☐ | |
+| V11 | handbook §7.1 and §7.2 tables measured; `stress.py` report lists every "over" case | ☐ | |
+| V12 | EMCC almond and ogive measurements (Woo 1993): tabulated data if obtainable, `validation/data/<target>_<pol>.csv` and RMS in `emcc.py` | ☐ | else report what exists |
+| V13 | nightly reports: full `stress.py`, `--ref` and coverage as Markdown for a CI upload | ☐ | build thread owns the workflow |
+
 ### 1.3.4 Research
 
 Branch `claude/research-ln9s7e`, restarted from `master` after each merge; one note of

@@ -63,18 +63,43 @@ function(pm_library name arch runnable cov)
       ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>.tmp
     COMMAND ${CMAKE_COMMAND} -E rename ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>.tmp
       ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>)
-  foreach(t accuracy api)
-    add_executable(test_${t}_${name} test/test_${t}.f90)
+  add_library(test_common_${name} OBJECT test/test_common.f90)
+  foreach(t common accuracy ${PM_THEMES})
+    if(NOT t STREQUAL common)
+      add_executable(test_${t}_${name} test/test_${t}.f90)
+      target_link_libraries(test_${t}_${name} PRIVATE test_common_${name})
+      target_link_options(test_${t}_${name} PRIVATE ${flags} $<${PM_WIN}:-static>)
+    endif()
     target_compile_options(test_${t}_${name} PRIVATE -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror ${flags})
     set_target_properties(test_${t}_${name} PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_${name})
     target_link_libraries(test_${t}_${name} PRIVATE ${name}_core)
-    target_link_options(test_${t}_${name} PRIVATE ${flags} $<${PM_WIN}:-static>)
   endforeach()
   if(runnable)
     add_test(NAME accuracy_${name} COMMAND test_accuracy_${name} ${CMAKE_CURRENT_SOURCE_DIR}/test)
-    add_test(NAME api_${name} COMMAND test_api_${name})
+    foreach(t ${PM_THEMES})
+      foreach(c ${PM_CHECKS_${t}})
+        add_test(NAME ${t}.${c}.${name} COMMAND test_${t}_${name} ${c})
+        set_tests_properties(${t}.${c}.${name} PROPERTIES LABELS "${t};${name}")
+      endforeach()
+    endforeach()
   endif()
 endfunction()
+
+# The themed suites test/test_<theme>.f90 run the checks named on their command line; each
+# check is a test of its own, named by its case label.  Every case line of a suite must be
+# a list of labels of [a-z0-9_] on one line, or a check would never run.
+set(PM_THEMES contract operators batch geometry scale points)
+foreach(t ${PM_THEMES})
+  file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 lines REGEX "^ *case *\\(")
+  file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 cases
+    REGEX "^ *case \\('[a-z0-9_]+'(, '[a-z0-9_]+')*\\) *$")
+  if(NOT "${lines}" STREQUAL "${cases}")
+    message(FATAL_ERROR "test/test_${t}.f90: a case line other than case ('a', 'b_2', ...)")
+  endif()
+  string(REGEX MATCHALL "'[a-z0-9_]+'" cases "${cases}")
+  string(REPLACE "'" "" PM_CHECKS_${t} "${cases}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS test/test_${t}.f90)
+endforeach()
 
 enable_testing()
 pm_library(peakmom "${PM_ARCH}" ON ON)
@@ -116,6 +141,22 @@ target_link_libraries(test_c PRIVATE peakmom_core)
 set_target_properties(test_c PROPERTIES LINKER_LANGUAGE Fortran)
 target_link_options(test_c PRIVATE ${PM_COV} $<${PM_WIN}:-static>)
 add_test(NAME c COMMAND test_c)
+
+# make memcheck: the baseline test programs under valgrind, every check of a suite in one
+# process; label memcheck, which the test presets leave out.
+find_program(PM_VALGRIND valgrind)
+if(PM_VALGRIND)
+  set(PM_VG ${PM_VALGRIND} -q --error-exitcode=1)
+  add_test(NAME memcheck.accuracy COMMAND ${PM_VG} $<TARGET_FILE:test_accuracy_peakmom>
+    ${CMAKE_CURRENT_SOURCE_DIR}/test)
+  add_test(NAME memcheck.c COMMAND ${PM_VG} $<TARGET_FILE:test_c>)
+  set(PM_MEMCHECK memcheck.accuracy memcheck.c)
+  foreach(t ${PM_THEMES})
+    add_test(NAME memcheck.${t} COMMAND ${PM_VG} $<TARGET_FILE:test_${t}_peakmom> ${PM_CHECKS_${t}})
+    list(APPEND PM_MEMCHECK memcheck.${t})
+  endforeach()
+  set_tests_properties(${PM_MEMCHECK} PROPERTIES LABELS memcheck)
+endif()
 
 # The tutorial of ../docs/peakmom.tex in C, Fortran, Python and Octave (MATLAB: mex
 # -output peakmom peakmom_mex.c): the same plate, the same RCS.
