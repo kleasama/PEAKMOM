@@ -63,6 +63,10 @@ module pm_moments
   real(dp), parameter :: far_floor = 3.0e-14_dp
 ! Distance ratio from which the bounding-sphere gap replaces the exact distance.
   real(dp), parameter :: far_sphere = 4.0_dp
+! Rounding floor of the moments of a pair: machine epsilon times the conditioning d^2/2A
+! of its thinner triangle, the relative error of an area or a normal computed from the
+! vertices (a self pair of a cap of height 1e-6 d is off by 2e-11).
+  real(dp), parameter :: cond_eps = 4.4e-16_dp
 
 ! Largest |k| diam accepted: the phase reductions work in default integers.
   real(dp), parameter :: max_kdiam = 1.0e8_dp
@@ -207,15 +211,15 @@ contains
 
 !=========================================================================================
 ! The far moments A and, with wg, G (m, m, n and 3, m, m, n) of the n pairs pt(:, :, i),
-! ps that pm_far_class found far with the same deg, their estimates and statuses as from
-! pm_mom_pair.
+! ps that pm_far_class found far with the same deg, their estimates (at least the floor
+! of their conditionings cnd) and statuses as from pm_mom_pair.
 
-  pure subroutine pm_mom_far(n, pt, ps, p, k, deg, rate, wg, opts, a, g, est, status)
+  pure subroutine pm_mom_far(n, pt, ps, p, k, deg, rate, cnd, wg, opts, a, g, est, status)
     implicit none
 
 ! Parameters
     integer, value :: n, p, deg
-    real(dp), intent(in) :: pt(3, 3, n), ps(3, 3), rate(n)
+    real(dp), intent(in) :: pt(3, 3, n), ps(3, 3), rate(n), cnd(n)
     complex(dp), value :: k
     logical, value :: wg
     type(pm_opts), intent(in) :: opts
@@ -234,6 +238,7 @@ contains
     ok = finite_block(reshape(a(1:m, 1:m, 1:n), [m*m, n]))
     if (ok .and. wg) ok = finite_block(reshape(g(:, 1:m, 1:m, 1:n), [3*m*m, n]))
     do i = 1, n
+      if (est(i).ge.0.0_dp) est(i) = max(est(i), cond_eps*cnd(i))
       status(i) = finish(est(i), opts%tol)
       if (ok) cycle
       if (.not.finite_block(a(1:m, 1:m, i))) status(i) = pm_err_nonfinite_input
@@ -248,13 +253,15 @@ contains
 
 
 !=========================================================================================
-! Parts of T = pt0, T' = ps0 at order p, est the largest estimate; at a fixed order est is
-! -1 unless a near block, always adaptive, reports its own.  With g present, a far pair
-! wanting B, C or D returns G_ij = int_T N_i int_T' grad g N_j in place of B, C and D,
-! and with_g = .true.
+! Parts of T = pt0, T' = ps0 at order p, est the largest estimate, at least the rounding
+! floor cond_eps cond; at a fixed order est is -1 unless a near block, always adaptive,
+! reports its own.  With g present, a far pair wanting B, C or D returns
+! G_ij = int_T N_i int_T' grad g N_j in place of B, C and D, and with_g = .true.  With bq
+! and dq present they receive the B and D of the rung before the last of their ladders
+! (the blocks themselves where no ladder ran), for the estimate of a composed block.
 
   pure recursive subroutine pm_mom_pair(pt0, ps0, p, k, parts, opts, a, b, c, d, est, &
-       status, g, with_g)
+       status, g, with_g, bq, dq)
     implicit none
 
 ! Parameters
@@ -265,21 +272,21 @@ contains
     complex(dp), intent(inout) :: a(:, :), b(:, :, :), c(:, :), d(:, :, :)
     real(dp), intent(out) :: est
     integer, intent(out) :: status
-    complex(dp), intent(inout), optional :: g(:, :, :)
+    complex(dp), intent(inout), optional :: g(:, :, :), bq(:, :, :), dq(:, :, :)
     logical, intent(out), optional :: with_g
 
 ! Local variables
-    complex(dp) :: w(pm_max_shapes, pm_max_shapes)
+    complex(dp) :: w(pm_max_shapes, pm_max_shapes), w0(pm_max_shapes, pm_max_shapes)
     complex(dp), dimension(pm_max_shapes, pm_max_shapes, 1) :: a1, c1
     complex(dp) :: g1(3, pm_max_shapes, pm_max_shapes, 1)
     real(dp) :: pt(3, 3, 1), ps(3, 3), cp(3, pm_max_contacts), e, e1(1), dm, r, rate, ka
-    real(dp) :: bm, ct0(3), cs0(3)
+    real(dp) :: bm, ct0(3), cs0(3), cond
     integer :: l, m, nsh, deg, nc
     logical :: wa, wc, far, wg, ok
 
     est = -1.0_dp
     if (present(with_g)) with_g = .false.
-    call pair_check(pt0, ps0, p, k, opts, dm, status)
+    call pair_check(pt0, ps0, p, k, opts, dm, cond, status)
     if (status.ne.pm_status_ok) return
     ka = abs(k)
     bm = pm_far_b(opts%tol)
@@ -298,15 +305,23 @@ contains
 
     ! In contact beyond the shared vertices: overlapping, or split into touching pieces.
     if (nsh.lt.3 .and. (nsh.gt.0 .or. r.le.opts%snap)) then
-      if (pm_overlap(pt(:, :, 1), ps, opts%snap)) then
+      ok = pm_overlap(pt(:, :, 1), ps, opts%snap)
+      if (ok) then
         call overlap_pair(pt(:, :, 1), ps, p, k, parts, opts, a, b, c, d, est, status)
-        return
+      else
+        call pm_contact_points(pt(:, :, 1), ps, opts%snap*dm, nc, cp)
+        if (nc.ne.0) call contact_pair(pt(:, :, 1), ps, p, k, parts, nc, cp, opts, a, &
+             b, c, d, est, status, ok)
       end if
-      call pm_contact_points(pt(:, :, 1), ps, opts%snap*dm, nc, cp)
-      if (nc.ne.0) then
-        call contact_pair(pt(:, :, 1), ps, p, k, parts, nc, cp, opts, a, b, c, d, est, &
-             status, ok)
-        if (ok) return
+      if (ok) then
+        if (present(bq)) bq(1:m, 1:m, :) = b(1:m, 1:m, :)
+        if (present(dq)) dq(1:m, 1:m, :) = d(1:m, 1:m, :)
+        if ((status.eq.pm_status_ok .or. status.eq.pm_err_tolerance_not_met) .and. &
+             est.ge.0.0_dp) then
+          est = max(est, cond_eps*cond)
+          status = finish(est, opts%tol)
+        end if
+        return
       end if
     end if
     wa = iand(parts, pm_mom_a).ne.0
@@ -327,16 +342,19 @@ contains
     end if
     do l = 1, 3
       if (iand(parts, pm_mom_b).ne.0 .and. .not.wg) then
-        call edge_block(pt(:, :, 1), l, ps, p, k, opts, w, e)
+        call edge_block(pt(:, :, 1), l, ps, p, k, opts, w, w0, e)
         b(1:m, 1:m, l) = w(1:m, 1:m)
+        if (present(bq)) bq(1:m, 1:m, l) = w0(1:m, 1:m)
         est = max(est, e)
       end if
       if (iand(parts, pm_mom_d).ne.0 .and. .not.wg) then
-        call edge_block(ps, l, pt(:, :, 1), p, k, opts, w, e)
+        call edge_block(ps, l, pt(:, :, 1), p, k, opts, w, w0, e)
         d(1:m, 1:m, l) = transpose(w(1:m, 1:m))
+        if (present(dq)) dq(1:m, 1:m, l) = transpose(w0(1:m, 1:m))
         est = max(est, e)
       end if
     end do
+    if (est.ge.0.0_dp) est = max(est, cond_eps*cond)
     status = finish(est, opts%tol)
 
     ! Values that overflowed (a lossy k far from the pair) are an error, not a result.
@@ -360,9 +378,9 @@ contains
 
 !=========================================================================================
 ! Status of the inputs: order 1 <= p <= 3, valid options, finite k, triangles pt, ps and
-! |k| dm <= max_kdiam, dm the larger diameter.
+! |k| dm <= max_kdiam, dm the larger diameter and cond the larger conditioning.
 
-  pure subroutine pair_check(pt, ps, p, k, opts, dm, status)
+  pure subroutine pair_check(pt, ps, p, k, opts, dm, cond, status)
     implicit none
 
 ! Parameters
@@ -370,21 +388,23 @@ contains
     integer, value :: p
     complex(dp), value :: k
     type(pm_opts), intent(in) :: opts
-    real(dp), intent(out) :: dm
+    real(dp), intent(out) :: dm, cond
     integer, intent(out) :: status
 
 ! Local variables
-    real(dp) :: d
+    real(dp) :: d, c
 
     dm = 0
+    cond = 0
     status = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. .not.opts_ok(opts)) return
     status = pm_err_nonfinite_input
     if (.not.(ieee_is_finite(real(k)) .and. ieee_is_finite(aimag(k)))) return
-    call tri_check(pt, dm, status)
-    if (status.eq.pm_status_ok) call tri_check(ps, d, status)
+    call tri_check(pt, dm, cond, status)
+    if (status.eq.pm_status_ok) call tri_check(ps, d, c, status)
     if (status.ne.pm_status_ok) return
     dm = max(dm, d)
+    cond = max(cond, c)
     if (abs(k)*dm.gt.max_kdiam) status = pm_err_invalid_argument
 
 ! Finished
@@ -570,7 +590,7 @@ contains
             l = parent_edge(lt(:, st(mod(ll, 3) + 1, ia)), &
                  lt(:, st(mod(ll + 1, 3) + 1, ia)))
             if (l.gt.0) then
-              call edge_block(qa, ll, qb, p, k, opts, w, e)
+              call edge_block(qa, ll, qb, p, k, opts, w, wc, e)
               if (.not.finite_block(w(1:m, 1:m))) e = 2
               if (e.gt.1) then
                 ea(2) = ea(2) + ab(2)/dist* &
@@ -585,7 +605,7 @@ contains
             l = parent_edge(ls(:, ss(mod(ll, 3) + 1, ib)), &
                  ls(:, ss(mod(ll + 1, 3) + 1, ib)))
             if (l.gt.0) then
-              call edge_block(qb, ll, qa, p, k, opts, w, e)
+              call edge_block(qb, ll, qa, p, k, opts, w, wc, e)
               if (.not.finite_block(w(1:m, 1:m))) e = 2
               if (e.gt.1) then
                 ea(4) = ea(4) + ab(1)/dist* &
@@ -1005,11 +1025,13 @@ contains
 
 
 !=========================================================================================
-! B^(l)_ij = int_{edge l of T} N_i int_T' g N_j (T = pt, T' = ps) with estimate est: edges
-! touching T' by pm_touch_edge and near edges by pm_near_edge at the touch_order sequence,
-! other edges as far.
+! B^(l)_ij = int_{edge l of T} N_i int_T' g N_j (T = pt, T' = ps) with estimate est and
+! the block b0 whose difference from b is the estimated error (the rung before of a
+! touching or near ladder, the credited rule below of a far one, b itself without a
+! ladder): edges touching T' by pm_touch_edge and near edges by pm_near_edge at the
+! touch_order sequence, other edges as far.
 
-  pure subroutine edge_block(pt, l, ps, p, k, opts, b, est)
+  pure subroutine edge_block(pt, l, ps, p, k, opts, b, b0, est)
     implicit none
 
 ! Parameters
@@ -1017,11 +1039,10 @@ contains
     integer, value :: l, p
     complex(dp), value :: k
     type(pm_opts), intent(in) :: opts
-    complex(dp), intent(out) :: b(:, :)
+    complex(dp), intent(out) :: b(:, :), b0(:, :)
     real(dp), intent(out) :: est
 
 ! Local variables
-    complex(dp) :: b0(pm_max_shapes, pm_max_shapes)
     real(dp) :: ea(3), eb(3), dm, r, rate, er
     integer :: i, j, m, deg, d0, d1
     logical :: touch, near
@@ -1049,6 +1070,7 @@ contains
       i = 1
       call edge_eval(near, pt, l, ps, p, k, opts%tol, fixed_or(opts, &
            touch_order(opts%tol, 1)), b, er)
+      b0(1:m, 1:m) = b(1:m, 1:m)
       do while (opts%fixed_order.eq.0 .and. touch_order(opts%tol, i).lt.touch_max)
         b0(1:m, 1:m) = b(1:m, 1:m)
         i = i + 1
@@ -1061,6 +1083,7 @@ contains
       end if
     else if (opts%fixed_order.ne.0) then
       call pm_far_edge(pt, l, ps, p, k, deg, b)
+      b0(1:m, 1:m) = b(1:m, 1:m)
     else
       d1 = pm_far_rule_degree(deg)
       d0 = far_below(d1)
@@ -1068,12 +1091,14 @@ contains
       do
         b0(1:m, 1:m) = b(1:m, 1:m)
         call pm_far_edge(pt, l, ps, p, k, d1, b)
-        est = max(rel_change(b, b0, b, b0, m, .true., .false., 1.0_dp)* &
-             exp(-far_credit*rate*(d1 - d0 - 1)), far_floor)
+        er = exp(-far_credit*rate*(d1 - d0 - 1))
+        est = max(rel_change(b, b0, b, b0, m, .true., .false., 1.0_dp)*er, far_floor)
         if (est.le.opts%tol .or. d1.ge.pm_far_maxdeg) exit
         d0 = d1
         d1 = pm_far_rule_degree(d1 + 2)
       end do
+      ! The credited change is the estimate, so b0 is moved to where the credit puts it.
+      b0(1:m, 1:m) = b(1:m, 1:m) + er*(b0(1:m, 1:m) - b(1:m, 1:m))
     end if
 
 ! Finished
@@ -1132,12 +1157,12 @@ contains
 ! Local variables
     complex(dp) :: s0(pm_max_shapes), sp0(pm_max_shapes), gs0(3, pm_max_shapes)
     complex(dp) :: s1(pm_max_shapes), sp1(pm_max_shapes), gs1(3, pm_max_shapes)
-    real(dp) :: o(3), ps(3, 3), x(3), e, dn, dm, cmag
+    real(dp) :: o(3), ps(3, 3), x(3), e, dn, dm, cmag, cond
     integer :: ip, i, m, q
     logical :: ok
 
     est = -1.0_dp
-    call pair_check(ps0, ps0, p, k, opts, dm, status)
+    call pair_check(ps0, ps0, p, k, opts, dm, cond, status)
     if (status.ne.pm_status_ok) return
     status = pm_err_nonfinite_input
     if (.not.all(ieee_is_finite(pts))) return
@@ -1170,7 +1195,7 @@ contains
       sp(1:m, ip) = sp1(1:m)
       gs(:, 1:m, ip) = gs1(:, 1:m)
     end do
-    if (opts%fixed_order.ne.0) est = -1.0_dp
+    est = merge(-1.0_dp, max(est, cond_eps*cond), opts%fixed_order.ne.0)
     status = finish(est, opts%tol)
     ok = finite_block(s(1:m, 1:size(pts, 2))) .and. finite_block(sp(1:m, 1:size(pts, 2)))
     do q = 1, 3
@@ -1200,11 +1225,11 @@ contains
     integer, intent(out) :: status
 
 ! Local variables
-    real(dp) :: dm
+    real(dp) :: dm, cond
     integer :: m
 
     est = -1.0_dp
-    call pair_check(ps, ps, p, k, opts, dm, status)
+    call pair_check(ps, ps, p, k, opts, dm, cond, status)
     if (status.ne.pm_status_ok) return
     status = pm_err_nonfinite_input
     if (.not.all(ieee_is_finite(dirs))) return
@@ -1213,8 +1238,8 @@ contains
     m = (p + 1)*(p + 2)/2
     call pm_pw_eval(ps, p, k, dirs, fixed_or(opts, pm_pw_order(abs(k)*dm, opts%tol)), &
          pmom)
-    est = merge(-1.0_dp, opts%tol, opts%fixed_order.ne.0)
-    status = pm_status_ok
+    est = merge(-1.0_dp, max(opts%tol, cond_eps*cond), opts%fixed_order.ne.0)
+    status = finish(est, opts%tol)
     if (.not.all(ieee_is_finite(abs(pmom(1:m, 1:size(dirs, 2)))))) &
          status = pm_err_nonfinite_input
 

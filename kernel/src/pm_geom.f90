@@ -123,24 +123,31 @@ contains
 
 
 !=========================================================================================
-! Status of triangle p and its diameter d: non-finite vertices, or twice the area not
-! above 1e-12 d^2.
+! Status of triangle p, its diameter d and its conditioning cond = d^2/2A, the factor by
+! which rounding in the vertices reaches the area and the normal: non-finite vertices,
+! or twice the area not above 1e-12 d^2.
 
-  pure subroutine tri_check(p, d, status)
+  pure subroutine tri_check(p, d, cond, status)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: p(3, 3)
-    real(dp), intent(out) :: d
+    real(dp), intent(out) :: d, cond
     integer, intent(out) :: status
 
+! Local variables
+    real(dp) :: a2
+
     d = 0
+    cond = 0
     status = pm_err_nonfinite_input
     if (.not.all(ieee_is_finite(p))) return
     status = pm_err_degenerate_triangle
     d = tri_diam(p)
     if (.not.(d.gt.0.0_dp)) return
-    if (norm2(cross3(p(:, 2) - p(:, 1), p(:, 3) - p(:, 1))).le.1.0e-12_dp*d*d) return
+    a2 = norm2(cross3(p(:, 2) - p(:, 1), p(:, 3) - p(:, 1)))
+    if (a2.le.1.0e-12_dp*d*d) return
+    cond = d*d/a2
     status = pm_status_ok
 
 ! Finished

@@ -211,7 +211,7 @@ contains
 
 ! Local variables
     type(pm_family) :: fam
-    real(dp) :: d
+    real(dp) :: d, c
     integer :: fp, st
 
     if (family.ne.basis_rwg .and. family.ne.basis_nxrwg) then
@@ -220,7 +220,7 @@ contains
       return
     end if
     fp = fpenv_enter()
-    call tri_check(reshape(vertices, [3, 3]), d, st)
+    call tri_check(reshape(vertices, [3, 3]), d, c, st)
     if (st.eq.pm_status_ok) then
       call pm_family_rwg(reshape(vertices, [3, 3]), family.eq.basis_nxrwg, fam)
       p = fam%p
@@ -657,6 +657,7 @@ contains
         block
           complex(dp) :: a(m, m, max(1, far_size/m**2)), g(3, m, m, max(1, far_size/m**2))
           real(dp) :: qt(3, 3, size(a, 3)), rate(size(a, 3)), est(size(a, 3))
+          real(dp) :: cnd(size(a, 3))
           integer :: member(size(a, 3)), status(size(a, 3))
 
           n = 0
@@ -666,9 +667,10 @@ contains
               member(n) = j
               qt(:, :, n) = far(j)%pt
               rate(n) = far(j)%rate
+              cnd(n) = far(j)%cond
             end if
           end do
-          call pm_mom_far(n, qt, far(j0)%ps, job%p, job%k, far(j0)%deg, rate, &
+          call pm_mom_far(n, qt, far(j0)%ps, job%p, job%k, far(j0)%deg, rate, cnd, &
                iand(job%ops, 14).ne.0, job%o, a, g, est, status)
           do j = 1, n
             i = idx(member(j))
@@ -702,10 +704,10 @@ contains
       integer, intent(out) :: st
 
 ! Local variables
-      real(dp) :: d
+      real(dp) :: d, c
       integer :: i
 
-      call tri_check(v, d, st)
+      call tri_check(v, d, c, st)
       if (st.ne.pm_status_ok) return
       if (family.eq.basis_tables) then
         call pm_family_tables(job%p, nbf, fk(:, :, :, j), df(:, :, j), dnx(:, :, j), &
@@ -716,6 +718,7 @@ contains
         call pm_family_rwg(v, family.eq.basis_nxrwg, fam)
       end if
       fam%dm = d
+      fam%cond = c
       do i = 1, 3
         fam%csum(i) = v(i, 1) + v(i, 2) + v(i, 3)
       end do

@@ -290,7 +290,8 @@ program test_api
        maxval(abs(a - transpose(zl))).le.10*o%tol*maxval(abs(a)), &
        'sliver base piercing a face at the shared apex: both roles agree')
   ! A sliver of height 1e-9 sharing a vertex: two kinks of a middle rule coincide and
-  ! leave an empty piece, which must not divide by its length.
+  ! leave an empty piece, which must not divide by its length; its area is known to
+  ! 4e-7 (eps d^2/2A), which the estimate reports.
   vj1 = [1.1855918323995009_dp, -0.9405229420960558_dp, 2.2955642584208813_dp, &
        1.5273149701414526_dp, -0.86545229680022218_dp, 1.3587666840502692_dp, &
        1.2881087727866103_dp, -0.91800174838461868_dp, 2.0145249857782881_dp]
@@ -300,9 +301,9 @@ program test_api
        c_null_ptr, c_null_ptr, est)
   st2 = peakmom_eval_moments_pair(vc, vj1, 0.0_dp, 0.0_dp, 1, 1, o, c_loc(zl), &
        c_null_ptr, c_null_ptr, c_null_ptr, eb(1))
-  call check(st.eq.0 .and. st2.eq.0 .and. &
+  call check(st.eq.5 .and. st2.eq.5 .and. est.ge.1.0e-7_dp .and. est.le.1.0e-6_dp .and. &
        maxval(abs(a - transpose(zl))).le.1.0e-12_dp*maxval(abs(a)), &
-       'sliver of height 1e-9 sharing a vertex: evaluated in both roles')
+       'sliver of height 1e-9 sharing a vertex: evaluated in both roles, at its floor')
   ! A near pair whose source is a sliver (height 1e-5): the collapsed source route against
   ! the closed forms of the swapped roles.
   vj1 = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp]
@@ -376,6 +377,38 @@ program test_api
   call check(st.eq.0 .and. st2.eq.0 .and. &
        maxval(abs(znl - a)).le.1.0e-10_dp*maxval(abs(a)), &
        'common edge at k diam = 97: the ladder agrees with order 32')
+  ! The self pair of a cap of height 1e-6: its area is known to 4e-10 (eps d^2/2A), so
+  ! tol 1e-13 cannot be met and tol 1e-9 can.
+  vj1 = [0.1_dp, 0.2_dp, 0.3_dp, 1.1_dp, 0.2_dp, 0.3_dp, 0.6_dp, 0.2_dp, 0.3000011_dp]
+  o%tol = 1.0e-13_dp
+  st = peakmom_eval_moments_pair(vj1, vj1, 0.0_dp, 0.0_dp, 1, 1, o, c_loc(a), &
+       c_null_ptr, c_null_ptr, c_null_ptr, est)
+  o%tol = 1.0e-9_dp
+  st2 = peakmom_eval_moments_pair(vj1, vj1, 0.0_dp, 0.0_dp, 1, 1, o, c_loc(zl), &
+       c_null_ptr, c_null_ptr, c_null_ptr, eb(1))
+  o%tol = 1.0e-8_dp
+  call check(st.eq.5 .and. est.ge.1.0e-10_dp .and. est.le.1.0e-9_dp .and. st2.eq.0, &
+       'self pair of a cap of height 1e-6: estimate at the rounding floor of its area')
+  ! K tested on a well-shaped triangle with a cap of height 3e-5 as the source: the edge
+  ! terms of the composed block cancel by the aspect ratio, so the block must be judged
+  ! and refined as a whole (against the evaluation at tol 1e-10, at the scale of L).
+  vj1 = [-0.11605569908313484_dp, -0.16060956986004546_dp, 0.06723305025837302_dp, &
+       -0.73990639514798984_dp, 0.54637138824012887_dp, 0.40038201679309804_dp, &
+       -0.41230051260906381_dp, 0.17515981870050432_dp, 0.22543367220350644_dp]
+  vc = [-0.55864608880044186_dp, -0.15974053446548975_dp, -0.42519592065180378_dp, &
+       -0.85266460954874346_dp, 0.22632861705636426_dp, -0.52906002915663908_dp, &
+       -0.20595924310860561_dp, 0.43378889876909971_dp, 0.20492389473352335_dp]
+  st = peakmom_eval_tested_pair(vc, vj1, 6.0_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
+       c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 5, o, c_loc(zl), &
+       c_null_ptr, c_loc(zk), c_null_ptr, c_loc(r4), c_null_ptr, est)
+  o%tol = 1.0e-10_dp
+  st2 = peakmom_eval_tested_pair(vc, vj1, 6.0_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
+       c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 4, o, c_null_ptr, &
+       c_null_ptr, c_loc(znk), c_null_ptr, c_loc(r4b), c_null_ptr, eb(1))
+  o%tol = 1.0e-8_dp
+  call check(st.eq.0 .and. st2.eq.0 .and. &
+       maxval(abs(zk - znk)).le.10*o%tol*maxval(abs(zl)), &
+       'K of a near pair with a cap source: the composed block within 10 tol of L')
   ! Identity terms of the self pair with the source vertices rotated.
   st = peakmom_eval_tested_pair(vt, vt, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
        c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 8, o, c_null_ptr, &
