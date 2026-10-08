@@ -33,6 +33,8 @@ section of the textbook covers a topic it is cited as "tex §x.y".
 | `make build` | `cmake --preset release && cmake --build --preset release` | three libraries in `lib/` |
 | `make test` | `ctest --preset release`: 10 tests (accuracy and API suites per library the host runs, C caller, three examples) | — |
 | `make bench` | `validation/bench.py`: µs per pair by class and a sphere fill, 1 and all threads | `reports/bench.md` |
+| `make bench-instr` | `validation/instr.py`: callgrind instruction counts of the SSE2 library per pair by class and for a 320-triangle sphere fill; load-independent, the gate of a performance change | `reports/instr.md` |
+| `make memcheck` | valgrind memcheck over the SSE2 accuracy, API and C test binaries; exit 1 on any error | — |
 | `make validate` | `sphere.py` (Mie: EFIE/MFIE/CFIE, levels 2–3, ka 1, 2.744, 4.493), `dielectric_sphere.py` (PMCHWT), `emcc.py` (almond, ogive) | `reports/sphere.md`, `dielectric_sphere.md`, `emcc.md`, RCS curves `*.csv` |
 | `make all` | `clean build test bench validate` (≈ 6 min on this host) | the above |
 | `make coverage` | coverage preset (baseline library, `--coverage`), its tests, `linecov.py` over gcov text; fails below 95 % | `reports/coverage.md` |
@@ -105,27 +107,40 @@ diameter and `snap` the snapping option,
 
 $$ r_s = \frac{|c_T - c_{T'}| - \rho_T - \rho_{T'}}{d_m} \tag{2.1} $$
 
-**Algorithm 2.2** (`pm_far_class`; the triangles are first translated by $p'_1$).
+**Algorithm 2.2** (`pm_classify`; the triangles are first translated by $p'_1$; the result is a
+`pm_pair` record, §2.4).
 
 1. If $|k| d_m > 10^8$: status 2.
 2. If $r_s < 4$: snap every vertex of $T$ within $\text{snap}\cdot d_m$ of an unmatched vertex of $T'$
    onto it (two passes: exact matches first, each target once) and count the shared vertices $n_{sh}$. A
-   triangle whose vertices are no longer distinct is status 4. If $n_{sh} > 0$ return (touching or
-   contact path).
-3. $r = r_s$ when $r_s \ge 4$, else $r = \text{tri\_dist}(T, T')/d_m$ (exact, Algorithm 4.2).
-4. Read the degree model at $r$ (§3.3): $D$, rate $s$. Far when $r \ge$ `far_ratio` and $D \le 40$.
+   triangle whose vertices are no longer distinct is status 4.
+3. $r = r_s$ when $r_s \ge 4$, else $r = \text{tri\_dist}(T, T')/d_m$ (exact, Algorithm 4.2) when
+   $n_{sh} = 0$.
+4. $n_{sh} = 0$: read the degree model at $r$ (§3.3): $D$, rate $s$; kind far when $r \ge$ `far_ratio` and
+   $D \le 40$, else near. $n_{sh} > 0$: kind touch.
+5. $n_{sh} < 3$ and ($n_{sh} > 0$ or $r \le$ `snap`): kind overlap when the interiors are coplanar and
+   overlap, else contact when `pm_contact_points` finds contact points beyond the shared vertices.
 
-`pm_mom_pair` (the moment entry and `tested_direct`) repeats the classification and dispatches:
+The classification is done once per pair: `pm_tested_pair` hands the record to the far batch or to
+`tested_direct` → `pm_pair_moments`, and `pm_mom_pair` (the moment entry) is `pm_classify` followed by
+`pm_pair_moments`, which dispatches on the kind:
 
-| condition | path | routine | estimate |
+| kind | path | routine | estimate |
 |---|---|---|---|
-| $n_{sh} = 3$ | self | `pair_block` → `pm_touch_tri` | ladder (3.2) |
-| $n_{sh} = 1, 2$, and no contact beyond the shared vertices | common vertex / edge | `pair_block` → `pm_touch_tri` | ladder |
-| $n_{sh} < 3$ and ($n_{sh} > 0$ or $r \le$ `snap`) with coplanar overlapping interiors | overlap | `overlap_pair` → `pieces_pair` | sum of piece changes |
-| … with contact points (vertex on edge/face, crossing, piercing) | contact | `contact_pair` → `pm_split` → `pieces_pair` | sum of piece changes |
-| far by Algorithm 2.2 | far | `far_block` → `pm_far_tri` (A, C or G) | ladder (3.4) |
-| otherwise | near | `pair_block` → `pm_near_tri` | ladder + remainder check + floor |
-| each $B^{(l)}$, $D^{(l)}$ | edge blocks | `edge_block` → `pm_touch_edge` / `pm_near_edge` / `pm_far_edge` | as the pair |
+| touch, $n_{sh} = 3$ | self | `pair_block` → `pm_touch_tri` | ladder (3.2) |
+| touch, $n_{sh} = 1, 2$ | common vertex / edge | `pair_block` → `pm_touch_tri` | ladder |
+| overlap | overlap | `overlap_pair` → `pieces_pair` | sum of piece changes |
+| contact (vertex on edge/face, crossing, piercing) | contact | `contact_pair` → `pm_split` → `pieces_pair` | sum of piece changes |
+| far | far | `far_block` → `pm_far_tri` (A, C or G) | ladder (3.4) |
+| near | near | `pair_block` → `pm_near_tri` | ladder + remainder check + floor |
+| each $B^{(l)}$, $D^{(l)}$ | edge ladders | `edge_start`, `edge_run` → `pm_touch_edge` / `pm_near_edge` / `pm_far_edge` | as the pair |
+
+An edge ladder is a `pm_edge_ladder` record (§2.4): `edge_start` classifies the edge (touching when an end
+point is a vertex of $T'$, near when $r < $ `far_ratio` or the far rule would exceed degree 40, else far)
+and `edge_run` takes it from its current rung: the first rung, at least `more` further rungs, then rungs
+until the change is within tol or the top is reached. `pm_edge_more` runs the six ladders of a pair once
+more (`more` = 1) at a tighter tolerance, which is how the composed-block pass of §3.7 refines without
+restarting.
 
 ### 2.4 Data structures and the decisions behind them
 
@@ -135,6 +150,8 @@ $$ r_s = \frac{|c_T - c_{T'}| - \rho_T - \rho_{T'}}{d_m} \tag{2.1} $$
 | `pairs_job` | `pm_api` | pointer views (`contiguous`) of the vertex lists, tables, blocks, `est`, `status`; `grid`, `sym`, `k`, `b = pm_far_b(tol)`, families, `ops` | one job per batched call, shared read-only by the threads; `b` computed once so no logarithm per pair |
 | `pm_family` | `pm_compose` | `p`, `nbf`, node tables `fk`, `df`, `dnx`, normal, diameter, conditioning $\kappa$, centroid sum, radius | built once per triangle of a tile; carries what the classifier and the floor (3.8) need so a pair costs one `max` of diameters |
 | `pm_far_pair` | `pm_compose` | `deg`, `rate`, `cond`, `pt`, `ps` (pair-local) | the deferred far pair of Algorithm 2.1 step 2; `deg = 0` marks it done |
+| `pm_pair` | `pm_moments` | local triangles `pt`, `ps`, `dm`, `cond`, `nsh`, `r`, `deg`, `rate`, `kind` (far, near, touch, overlap, contact), contact points `cp(3, nc)` | the classified pair of Algorithm 2.2, computed once and handed down, so no path classifies twice |
+| `pm_edge_ladder` | `pm_moments` | `b`, `b0` (last rung, rung before or credited rule below), `chg`, `est`, `er`, `rate`, `l`, `i` (rungs taken; 0 = none), `deg`, `d0`, `d1`, `touch`, `near` | the state of one edge block's ladder, so a second pass continues the climb; all six of a pair have `i` set by `pm_pair_moments` whether requested or not (an unrequested ladder read with garbage `i` once looped `pm_edge_more`; `make memcheck` guards it) |
 | `pair_tables` | `pm_touch` | per pair: $g_a, g_c$ weights (3.5 of tex), Lagrange nodes, $k$, $n_d$, `stat` | built once per pair and order, shared by all faces and strips |
 | far strips | `pm_far_core.inc` | `strip_len = 32` observation points × source rule, real/imaginary parts separate, 32-byte aligned | vectorization; the scatter into the pairs runs per observation point (§4.3) |
 | `node_abc` | `pm_shapes` | constant table of the multi-indices (3, 10, 3) | replaced a routine that rebuilt the table per call (near −7 %) |
@@ -279,15 +296,19 @@ was within its estimate ($10^{-10}$) while the $K$ block was $6\cdot10^{-7}$ of 
 
 **Algorithm 3.3** (`tested_direct`).
 
-1. Volume moments ($A$, $C$) at tol; edge moments ($B$, $D$) at tol, returning also the blocks of the rung
-   before (`edge_block`: the previous rung of a touching or near ladder; for a far edge the rule below,
-   moved to the credited distance $b_0 \leftarrow b + e^{-0.75 s (d_1 - d_0 - 1)}(b_0 - b)$).
+1. Volume moments ($A$, $C$) at tol; edge moments ($B$, $D$) at tol, their ladders kept (`pm_edge_ladder`:
+   the block $b$ of the last rung and the block $b_0$ of the rung before of a touching or near ladder; for
+   a far edge the rule below, moved to the credited distance $b_0 \leftarrow b + e^{-0.75 s (d_1 - d_0 - 1)}(b_0 - b)$;
+   a pair in contact has $b_0 = b$ and no ladder).
 2. Compose the blocks; compose them again from the previous edge moments, all edges at once ($e_2$, the
    change of the block by (3.1) with the scale $10^{-3}\sum_{ij}|A_{ij}|\,|f_i|\,|f'_j|/d_m$ for $K$, $nK$) and
    one edge at a time (the amplification $\alpha = \max_l e_{2,l}/\delta_l$ of an edge's own change
    $\delta_l$).
-3. `est` $= \max(e_1, e_2)$. If $e_2 > $ tol while the moments met it, evaluate the edge moments once more
-   at $0.3\,\text{tol}/\alpha$ and repeat step 2; status 5 if the block is still above tol.
+3. `est` $= \max(e_1, e_2)$. If $e_2 > $ tol while the moments met it and a ladder ran, take every ladder
+   at least one rung further and then to $0.3\,\text{tol}/\alpha$ (`pm_edge_more`) and repeat step 2;
+   status 5 if the block is still above tol. Continuing the ladders instead of restarting them at the
+   tighter tolerance (1.1.0) gives errors against order 32 that are equal or smaller on every case of the
+   stress corpus where the pass runs, with `est` on the honest side.
 
 On the sphere fills no pair ends in status 5 (the tip fan of the fine almond keeps its six, §7.3); the
 second pass is taken by ordinary pairs whose edge terms cancel 10–40× when the first rung sits at the
@@ -368,7 +389,7 @@ $k\,d$ 2.4, tol $10^{-6}$, and from 594 to 347 µs at $k\,d$ 24, tol $10^{-8}$ (
 | unselected `merge` branches of the stable logarithm forms divided by `max(·, tiny)` | `pm_static` | no FPE in the masked branch (found by the trapping build) |
 | `pm_sinh_rule` returns an empty rule for `hi ≤ lo` | `pm_quadrature` | a piece of zero length (slivers of $h = 10^{-9}$ in touching arrangements) no longer divides by zero (B9) |
 | padding lanes repeat the last active distance | `pm_touch` | B8 |
-| far pairs classified by the exact distance and all batched | `pm_far_class`, `pm_tested_pair` | strips full, rule setup shared; per-pair overhead of a fill −27 % |
+| far pairs classified by the exact distance and all batched | `pm_classify`, `pm_tested_pair` | strips full, rule setup shared; per-pair overhead of a fill −27 % |
 
 ## 5. Bug record
 
@@ -500,18 +521,19 @@ These builds live outside the tree; the recipes:
 |---|---|---|
 | bounds, uninitialised | `cmake --preset debug` (`-fcheck=all`, `-finit-real=snan` added to `PM_FFLAGS`), run `ctest` and `stress.py --quick` | clean |
 | ASan + UBSan | copy of `kernel/` built with `-O1 -g -fsanitize=address,undefined` on Fortran and C, `LD_PRELOAD` of libasan for the Python driver | tests and quick stress clean |
-| valgrind | `valgrind --track-origins=yes build/release/bin/test_api_peakmom` (the SSE2 library: valgrind does not decode the VEX `vmovq` of the AVX2 build) | 0 errors |
+| valgrind | `make memcheck` (the SSE2 library: valgrind does not decode the VEX `vmovq` of the AVX2 build); `--track-origins=yes` by hand when it reports | 0 errors (1.2: caught the unset ladder count of §2.4 that the Fortran tests and `-finit-real=snan` could not, an integer) |
 | TSan | `-fsanitize=thread` on `pm_runtime.c` and the Fortran, `test_api` and a driver with 3 caller threads × pools of 4 on 240 mixed pairs | no races; results bitwise equal to one thread |
 | FPE trapping | in a copy, `pm_fpenv_enter` unmasks invalid and divide-by-zero (MXCSR 0x1D00, x87 control word 0x037A); a `SIGFPE` handler prints the backtrace; run tests and quick stress | found B8 and the masked `merge` branches of `pm_static`; the rest are deliberate overflow tests |
 | determinism | `stress.py --only api`: single vs stacked vs grid vs sym vs 1/2 threads bitwise | identical |
 
 ### 6.4 Profiling
 
-Instruction counts are load-independent on a shared box: build the SSE2 library with `-g` into a scratch
-directory, drive it from a 30-line C program per class (`peakmom_eval_tested_pairs` over 400 identical
-pairs, or a sphere fill through `peakmom_eval_tested_blocks`), run
-`valgrind --tool=callgrind --dump-instr=yes ./drv` and `callgrind_annotate --inclusive=yes`. The 1.1.0
-profile (one thread, `A` and `G`, tol $10^{-6}$):
+Instruction counts are load-independent on a shared box. `make bench-instr` (`validation/instr.py`,
+driver `validation/instr.c`) counts them with callgrind on the SSE2 library: per class the difference
+between 40 and 20 identical `L|nK` pairs over 20 (so the fixed cost of a call drops out), and a sphere fill
+of 320 triangles minus a one-pair call. For a profile by routine build the SSE2 library with `-g` into a
+scratch directory and run `valgrind --tool=callgrind --dump-instr=yes` on the same driver, then
+`callgrind_annotate --inclusive=yes`. The 1.1.0 profile (one thread, `A` and `G`, tol $10^{-6}$):
 
 | case | where the instructions go |
 |---|---|
@@ -663,9 +685,10 @@ best, sphere pairs already end at $n_1 + 1$); the geometric credit of §3.2.
    noise on this box; compare relative changes) and `reports/*.md` with Chapter 7.
 2. `python3 kernel/validation/stress.py` before and after any change to `pm_moments`, `pm_touch`,
    `pm_near`, `pm_far`, `pm_contact`, `pm_geom`; `--ref` after a change to the integrators themselves.
-3. A perf change: measure with callgrind on the SSE2 library first (§6.4), then `bench.py`; a result must
-   stay bitwise identical unless the change is to the arithmetic, in which case `test_accuracy` and the
-   stress similarity/swap checks are the gate.
+3. A perf change: `make bench-instr` before and after (§6.4; `reports/instr.md`), then `bench.py`; a
+   result must stay bitwise identical unless the change is to the arithmetic, in which case
+   `test_accuracy` and the stress similarity/swap checks are the gate. `make memcheck` after any change
+   that adds state (a record, a work array).
 4. A fix: a regression test that fails on the old source, one commit, a row in Chapter 5.
 5. Candidates with measured headroom: the touching strips (`kernel_strip`, 75 % of a common-vertex pair:
    a strip of 16 lanes for AVX-512, or the $v$-moments contracted before the strip); the near potentials at

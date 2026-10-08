@@ -32,8 +32,17 @@ module pm_moments
   public :: pm_mom_c
   public :: pm_mom_d
   public :: pm_opts
+  public :: pm_pair
+  public :: pm_edge_ladder
+  public :: pm_kind_far
+  public :: pm_kind_near
+  public :: pm_kind_touch
+  public :: pm_kind_overlap
+  public :: pm_kind_contact
   public :: pm_mom_pair
-  public :: pm_far_class
+  public :: pm_classify
+  public :: pm_pair_moments
+  public :: pm_edge_more
   public :: pm_mom_far
   public :: pm_mom_point
   public :: pm_mom_pw
@@ -81,6 +90,32 @@ module pm_moments
     real(dp) :: snap = 1.0e-10_dp
     integer :: fixed_order = 0
   end type pm_opts
+
+! A classified pair in the frame of T' (pm_classify): the local triangles after snapping,
+! the larger diameter dm and conditioning cond, the shared vertices nsh, the distance
+! ratio r, the degree and rate of the far rule, the kind of the pair and, for a pair in
+! contact beyond its shared vertices, the nc contact points cp.
+  integer, parameter :: pm_kind_far = 1
+  integer, parameter :: pm_kind_near = 2
+  integer, parameter :: pm_kind_touch = 3
+  integer, parameter :: pm_kind_overlap = 4
+  integer, parameter :: pm_kind_contact = 5
+  type pm_pair
+    real(dp) :: pt(3, 3), ps(3, 3), dm, cond, r, rate, cp(3, pm_max_contacts)
+    integer :: nsh, deg, kind, nc
+  end type pm_pair
+
+! The state of the ladder of one edge block B^(l) (edge l of pt against ps; transposed
+! into D by the caller): the block b of its last rung and the block b0 whose difference
+! from b is the estimated error (the rung before, the credited rule below of a far edge,
+! b itself without a ladder), the raw change chg, the estimate est, the remainder er of
+! a near edge, the rate and the rules d0, d1 of a far edge, and the count i of rungs.
+  type pm_edge_ladder
+    complex(dp) :: b(pm_max_shapes, pm_max_shapes), b0(pm_max_shapes, pm_max_shapes)
+    real(dp) :: chg, est, er, rate
+    integer :: l, i, deg, d0, d1
+    logical :: touch, near
+  end type pm_edge_ladder
 
 contains
 
@@ -150,68 +185,83 @@ contains
 
 
 !=========================================================================================
-! Class of a pair of checked triangles with the larger diameter dm: pt, ps translated by
-! -ps0(:, 1), nsh shared vertices, which only a bounding-sphere gap below far_sphere can
-! have (snap_pair), and r the distance ratio of the pair over dm: the sphere gap from
-! far_sphere on, the exact distance below it when no vertex is shared.  Without shared
-! vertices deg and rate are the degree and rate of the far rule, and far tells whether
-! that rule applies (r >= far_ratio, deg <= pm_far_maxdeg); else deg = 0.  An electrical
-! size kabs dm above max_kdiam is the one input left to reject.  b is the tolerance term
-! of the degree model (pm_far_b).
+! The classified pair pc of two checked triangles with the larger diameter dm and
+! conditioning cond, their vertex sums tsum, ssum and radii trad, srad: translated by
+! -ps0(:, 1); nsh shared vertices, which only a bounding-sphere gap below far_sphere can
+! have (snap_pair); r the distance ratio over dm, the sphere gap from far_sphere on and
+! the exact distance below it when no vertex is shared; the degree and rate of the far
+! rule from the model (b the tolerance term, pm_far_b), far when r >= far_ratio and the
+! degree is within pm_far_maxdeg; a pair with shared vertices or closer than snap is in
+! contact (overlapping, or at contact points beyond the shared vertices) or touching;
+! else near.  An electrical size kabs dm above max_kdiam is the one input left to reject.
 
-  pure subroutine pm_far_class(pt0, ps0, dm, p, kabs, b, opts, pt, ps, nsh, r, deg, &
-       rate, far, status, tsum, ssum, trad, srad)
+  pure subroutine pm_classify(pt0, ps0, dm, cond, p, kabs, b, opts, tsum, ssum, trad, &
+       srad, pc, status)
     implicit none
 
 ! Parameters
-    real(dp), intent(in) :: pt0(3, 3), ps0(3, 3)
-    real(dp), value :: dm, kabs, b
+    real(dp), intent(in) :: pt0(3, 3), ps0(3, 3), tsum(3), ssum(3)
+    real(dp), value :: dm, cond, kabs, b, trad, srad
     integer, value :: p
     type(pm_opts), intent(in) :: opts
-    real(dp), intent(out) :: pt(3, 3), ps(3, 3), r, rate
-    integer, intent(out) :: nsh, deg, status
-    logical, intent(out) :: far
-    real(dp), intent(in) :: tsum(3), ssum(3), trad, srad
+    type(pm_pair), intent(out) :: pc
+    integer, intent(out) :: status
 
 ! Local variables
     real(dp) :: o(3), kd
     integer :: i
 
-    far = .false.
-    deg = 0
-    rate = 0
-    r = 0
-    nsh = 0
+    pc%dm = dm
+    pc%cond = cond
+    pc%deg = 0
+    pc%rate = 0
+    pc%r = 0
+    pc%nsh = 0
+    pc%nc = 0
+    pc%kind = pm_kind_near
     kd = kabs*dm
     status = pm_err_invalid_argument
     if (kd.gt.max_kdiam) return
     status = pm_status_ok
     o = ps0(:, 1)
     do i = 1, 3
-      pt(:, i) = pt0(:, i) - o
-      ps(:, i) = ps0(:, i) - o
+      pc%pt(:, i) = pt0(:, i) - o
+      pc%ps(:, i) = ps0(:, i) - o
     end do
-    r = (sqrt(dist2(tsum, ssum))/3 - trad - srad)/dm
-    if (r.lt.far_sphere) then
-      call snap_pair(pt, ps, opts%snap*dm, nsh)
+    pc%r = (sqrt(dist2(tsum, ssum))/3 - trad - srad)/dm
+    if (pc%r.lt.far_sphere) then
+      call snap_pair(pc%pt, pc%ps, opts%snap*dm, pc%nsh)
       ! A triangle whose vertices are not distinct at the snapping distance has collapsed.
-      if (min(dist2(pt(:, 1), pt(:, 2)), dist2(pt(:, 2), pt(:, 3)), &
-           dist2(pt(:, 3), pt(:, 1))).le.0.0_dp) status = pm_err_degenerate_triangle
-      if (nsh.gt.0 .or. status.ne.pm_status_ok) return
-      r = tri_dist(pt, ps)/dm
+      if (min(dist2(pc%pt(:, 1), pc%pt(:, 2)), dist2(pc%pt(:, 2), pc%pt(:, 3)), &
+           dist2(pc%pt(:, 3), pc%pt(:, 1))).le.0.0_dp) status = pm_err_degenerate_triangle
+      if (status.ne.pm_status_ok) return
+      if (pc%nsh.eq.0) pc%r = tri_dist(pc%pt, pc%ps)/dm
     end if
-    call pm_far_model(r, kd, b, p, deg, rate)
-    deg = fixed_or(opts, deg)
-    far = r.ge.opts%far_ratio .and. deg.le.pm_far_maxdeg
+    if (pc%nsh.eq.0) then
+      call pm_far_model(pc%r, kd, b, p, pc%deg, pc%rate)
+      pc%deg = fixed_or(opts, pc%deg)
+      if (pc%r.ge.opts%far_ratio .and. pc%deg.le.pm_far_maxdeg) pc%kind = pm_kind_far
+    else
+      pc%kind = pm_kind_touch
+    end if
+    ! In contact beyond the shared vertices: overlapping, or touching at contact points.
+    if (pc%nsh.lt.3 .and. (pc%nsh.gt.0 .or. pc%r.le.opts%snap)) then
+      if (pm_overlap(pc%pt, pc%ps, opts%snap)) then
+        pc%kind = pm_kind_overlap
+      else
+        call pm_contact_points(pc%pt, pc%ps, opts%snap*dm, pc%nc, pc%cp)
+        if (pc%nc.ne.0) pc%kind = pm_kind_contact
+      end if
+    end if
 
 ! Finished
     return
-  end subroutine pm_far_class
+  end subroutine pm_classify
 
 
 !=========================================================================================
 ! The far moments A and, with wg, G (m, m, n and 3, m, m, n) of the n pairs pt(:, :, i),
-! ps that pm_far_class found far with the same deg, their estimates (at least the floor
+! ps that pm_classify found far with the same deg, their estimates (at least the floor
 ! of their conditionings cnd) and statuses as from pm_mom_pair.
 
   pure subroutine pm_mom_far(n, pt, ps, p, k, deg, rate, cnd, wg, opts, a, g, est, status)
@@ -253,15 +303,10 @@ contains
 
 
 !=========================================================================================
-! Parts of T = pt0, T' = ps0 at order p, est the largest estimate, at least the rounding
-! floor cond_eps cond; at a fixed order est is -1 unless a near block, always adaptive,
-! reports its own.  With g present, a far pair wanting B, C or D returns
-! G_ij = int_T N_i int_T' grad g N_j in place of B, C and D, and with_g = .true.  With bq
-! and dq present they receive the B and D of the rung before the last of their ladders
-! (the blocks themselves where no ladder ran), for the estimate of a composed block.
+! Parts of T = pt0, T' = ps0 at order p (pm_pair_moments of the classified pair).
 
   pure recursive subroutine pm_mom_pair(pt0, ps0, p, k, parts, opts, a, b, c, d, est, &
-       status, g, with_g, bq, dq)
+       status, g, with_g)
     implicit none
 
 ! Parameters
@@ -272,89 +317,131 @@ contains
     complex(dp), intent(inout) :: a(:, :), b(:, :, :), c(:, :), d(:, :, :)
     real(dp), intent(out) :: est
     integer, intent(out) :: status
-    complex(dp), intent(inout), optional :: g(:, :, :), bq(:, :, :), dq(:, :, :)
+    complex(dp), intent(inout), optional :: g(:, :, :)
     logical, intent(out), optional :: with_g
 
 ! Local variables
-    complex(dp) :: w(pm_max_shapes, pm_max_shapes), w0(pm_max_shapes, pm_max_shapes)
-    complex(dp), dimension(pm_max_shapes, pm_max_shapes, 1) :: a1, c1
-    complex(dp) :: g1(3, pm_max_shapes, pm_max_shapes, 1)
-    real(dp) :: pt(3, 3, 1), ps(3, 3), cp(3, pm_max_contacts), e, e1(1), dm, r, rate, ka
-    real(dp) :: bm, ct0(3), cs0(3), cond
-    integer :: l, m, nsh, deg, nc
-    logical :: wa, wc, far, wg, ok
+    type(pm_pair) :: pc
+    real(dp) :: dm, cond, ct0(3), cs0(3)
+    integer :: l
 
     est = -1.0_dp
     if (present(with_g)) with_g = .false.
     call pair_check(pt0, ps0, p, k, opts, dm, cond, status)
     if (status.ne.pm_status_ok) return
-    ka = abs(k)
-    bm = pm_far_b(opts%tol)
     do l = 1, 3
       ct0(l) = pt0(l, 1) + pt0(l, 2) + pt0(l, 3)
       cs0(l) = ps0(l, 1) + ps0(l, 2) + ps0(l, 3)
     end do
-    call pm_far_class(pt0, ps0, dm, p, ka, bm, opts, pt(:, :, 1), ps, nsh, r, deg, rate, &
-         far, status, ct0, cs0, tri_radius(pt0), tri_radius(ps0))
+    call pm_classify(pt0, ps0, dm, cond, p, abs(k), pm_far_b(opts%tol), opts, ct0, cs0, &
+         tri_radius(pt0), tri_radius(ps0), pc, status)
     if (status.ne.pm_status_ok) return
-    if (parts.lt.1 .or. parts.gt.15) then
-      status = pm_err_invalid_argument
-      return
-    end if
-    m = (p + 1)*(p + 2)/2
+    call pm_pair_moments(pc, p, k, parts, opts, a, b, c, d, est, status, g, with_g)
 
-    ! In contact beyond the shared vertices: overlapping, or split into touching pieces.
-    if (nsh.lt.3 .and. (nsh.gt.0 .or. r.le.opts%snap)) then
-      ok = pm_overlap(pt(:, :, 1), ps, opts%snap)
-      if (ok) then
-        call overlap_pair(pt(:, :, 1), ps, p, k, parts, opts, a, b, c, d, est, status)
-      else
-        call pm_contact_points(pt(:, :, 1), ps, opts%snap*dm, nc, cp)
-        if (nc.ne.0) call contact_pair(pt(:, :, 1), ps, p, k, parts, nc, cp, opts, a, &
-             b, c, d, est, status, ok)
+! Finished
+    return
+  end subroutine pm_mom_pair
+
+
+!=========================================================================================
+! Parts of the classified pair pc at order p, est the largest estimate, at least the
+! rounding floor cond_eps cond; at a fixed order est is -1 unless a near block, always
+! adaptive, reports its own.  With g present, a far pair wanting B, C or D returns
+! G_ij = int_T N_i int_T' grad g N_j in place of B, C and D, and with_g = .true.  With
+! lad present the edge ladders of B (1:3) and D (4:6) are returned for pm_edge_more and
+! for the estimate of a composed block (a pair in contact returns its blocks as b0; a
+! ladder not requested or not run has i = 0).
+
+  pure recursive subroutine pm_pair_moments(pc, p, k, parts, opts, a, b, c, d, est, &
+       status, g, with_g, lad)
+    implicit none
+
+! Parameters
+    type(pm_pair), intent(in) :: pc
+    integer, value :: p, parts
+    complex(dp), value :: k
+    type(pm_opts), intent(in) :: opts
+    complex(dp), intent(inout) :: a(:, :), b(:, :, :), c(:, :), d(:, :, :)
+    real(dp), intent(out) :: est
+    integer, intent(out) :: status
+    complex(dp), intent(inout), optional :: g(:, :, :)
+    logical, intent(out), optional :: with_g
+    type(pm_edge_ladder), intent(out), optional :: lad(6)
+
+! Local variables
+    type(pm_edge_ladder) :: el
+    complex(dp), dimension(pm_max_shapes, pm_max_shapes, 1) :: a1, c1
+    complex(dp) :: g1(3, pm_max_shapes, pm_max_shapes, 1)
+    real(dp) :: pt(3, 3, 1), e1(1)
+    integer :: l, m
+    logical :: wa, wc, wg, ok, done
+
+    est = -1.0_dp
+    if (present(with_g)) with_g = .false.
+    if (present(lad)) lad%i = 0
+    status = pm_err_invalid_argument
+    if (parts.lt.1 .or. parts.gt.15) return
+    status = pm_status_ok
+    m = (p + 1)*(p + 2)/2
+    pt(:, :, 1) = pc%pt
+    done = .false.
+    if (pc%kind.eq.pm_kind_overlap) then
+      call overlap_pair(pc%pt, pc%ps, p, k, parts, opts, a, b, c, d, est, status)
+      done = .true.
+    else if (pc%kind.eq.pm_kind_contact) then
+      call contact_pair(pc%pt, pc%ps, p, k, parts, pc%nc, pc%cp, opts, a, b, c, d, est, &
+           status, done)
+    end if
+    if (done) then
+      if (present(lad)) then
+        do l = 1, 3
+          lad(l)%b(1:m, 1:m) = b(1:m, 1:m, l)
+          lad(l)%b0 = lad(l)%b
+          lad(l + 3)%b(1:m, 1:m) = transpose(d(1:m, 1:m, l))
+          lad(l + 3)%b0 = lad(l + 3)%b
+        end do
       end if
-      if (ok) then
-        if (present(bq)) bq(1:m, 1:m, :) = b(1:m, 1:m, :)
-        if (present(dq)) dq(1:m, 1:m, :) = d(1:m, 1:m, :)
-        if ((status.eq.pm_status_ok .or. status.eq.pm_err_tolerance_not_met) .and. &
-             est.ge.0.0_dp) then
-          est = max(est, cond_eps*cond)
-          status = finish(est, opts%tol)
-        end if
-        return
+      if ((status.eq.pm_status_ok .or. status.eq.pm_err_tolerance_not_met) .and. &
+           est.ge.0.0_dp) then
+        est = max(est, cond_eps*pc%cond)
+        status = finish(est, opts%tol)
       end if
+      return
     end if
     wa = iand(parts, pm_mom_a).ne.0
     wc = iand(parts, pm_mom_c).ne.0
-    wg = present(g) .and. far .and. iand(parts, pm_mom_b + pm_mom_c + pm_mom_d).ne.0
+    wg = present(g) .and. pc%kind.eq.pm_kind_far .and. &
+         iand(parts, pm_mom_b + pm_mom_c + pm_mom_d).ne.0
     if (present(with_g)) with_g = wg
 
     est = merge(-1.0_dp, 0.0_dp, opts%fixed_order.gt.0)
-    if (far .and. (wg .or. wa .or. wc)) then
-      call far_block(1, pt, ps, deg, [rate], p, k, wc .and. .not.wg, wg, opts, a1, c1, &
-           g1, e1)
+    if (pc%kind.eq.pm_kind_far .and. (wg .or. wa .or. wc)) then
+      call far_block(1, pt, pc%ps, pc%deg, [pc%rate], p, k, wc .and. .not.wg, wg, opts, &
+           a1, c1, g1, e1)
       est = e1(1)
       a(1:m, 1:m) = a1(1:m, 1:m, 1)
       if (wc .and. .not.wg) c(1:m, 1:m) = c1(1:m, 1:m, 1)
       if (wg) g(:, 1:m, 1:m) = g1(:, 1:m, 1:m, 1)
     else if (wa .or. wc) then
-      call pair_block(nsh.eq.0, pt(:, :, 1), ps, p, k, wa, wc, opts, a, c, est)
+      call pair_block(pc%nsh.eq.0, pc%pt, pc%ps, p, k, wa, wc, opts, a, c, est)
     end if
     do l = 1, 3
       if (iand(parts, pm_mom_b).ne.0 .and. .not.wg) then
-        call edge_block(pt(:, :, 1), l, ps, p, k, opts, w, w0, e)
-        b(1:m, 1:m, l) = w(1:m, 1:m)
-        if (present(bq)) bq(1:m, 1:m, l) = w0(1:m, 1:m)
-        est = max(est, e)
+        call edge_start(pc%pt, l, pc%ps, p, k, opts, el)
+        call edge_run(pc%pt, pc%ps, p, k, opts, 0, el)
+        b(1:m, 1:m, l) = el%b(1:m, 1:m)
+        if (present(lad)) lad(l) = el
+        est = max(est, el%est)
       end if
       if (iand(parts, pm_mom_d).ne.0 .and. .not.wg) then
-        call edge_block(ps, l, pt(:, :, 1), p, k, opts, w, w0, e)
-        d(1:m, 1:m, l) = transpose(w(1:m, 1:m))
-        if (present(dq)) dq(1:m, 1:m, l) = transpose(w0(1:m, 1:m))
-        est = max(est, e)
+        call edge_start(pc%ps, l, pc%pt, p, k, opts, el)
+        call edge_run(pc%ps, pc%pt, p, k, opts, 0, el)
+        d(1:m, 1:m, l) = transpose(el%b(1:m, 1:m))
+        if (present(lad)) lad(l + 3) = el
+        est = max(est, el%est)
       end if
     end do
-    if (est.ge.0.0_dp) est = max(est, cond_eps*cond)
+    if (est.ge.0.0_dp) est = max(est, cond_eps*pc%cond)
     status = finish(est, opts%tol)
 
     ! Values that overflowed (a lossy k far from the pair) are an error, not a result.
@@ -373,7 +460,35 @@ contains
 
 ! Finished
     return
-  end subroutine pm_mom_pair
+  end subroutine pm_pair_moments
+
+
+!=========================================================================================
+! The edge ladders lad of pm_pair_moments taken at least one rung further and then until
+! their change is within opts%tol: lad(1:3) are the edges of pt against ps (B), lad(4:6)
+! those of ps against pt (D); a ladder without rungs (a pair in contact) is left alone.
+
+  pure subroutine pm_edge_more(pc, p, k, opts, lad)
+    implicit none
+
+! Parameters
+    type(pm_pair), intent(in) :: pc
+    integer, value :: p
+    complex(dp), value :: k
+    type(pm_opts), intent(in) :: opts
+    type(pm_edge_ladder), intent(inout) :: lad(6)
+
+! Local variables
+    integer :: l
+
+    do l = 1, 3
+      if (lad(l)%i.gt.0) call edge_run(pc%pt, pc%ps, p, k, opts, 1, lad(l))
+      if (lad(l + 3)%i.gt.0) call edge_run(pc%ps, pc%pt, p, k, opts, 1, lad(l + 3))
+    end do
+
+! Finished
+    return
+  end subroutine pm_edge_more
 
 
 !=========================================================================================
@@ -541,6 +656,7 @@ contains
     real(dp) :: ta(3, 3), tb(3, 3), qa(3, 3), qb(3, 3), e, ea(4), sz(4), dist, ab(2)
     complex(dp), dimension(pm_max_shapes, pm_max_shapes) :: wa, wc, w
     complex(dp), dimension(pm_max_shapes, pm_max_shapes, 3) :: wb, wd
+    type(pm_edge_ladder) :: el
     integer :: ia, ib, l, ll, m, nsh, sub
 
     m = (p + 1)*(p + 2)/2
@@ -590,7 +706,10 @@ contains
             l = parent_edge(lt(:, st(mod(ll, 3) + 1, ia)), &
                  lt(:, st(mod(ll + 1, 3) + 1, ia)))
             if (l.gt.0) then
-              call edge_block(qa, ll, qb, p, k, opts, w, wc, e)
+              call edge_start(qa, ll, qb, p, k, opts, el)
+              call edge_run(qa, qb, p, k, opts, 0, el)
+              w(1:m, 1:m) = el%b(1:m, 1:m)
+              e = el%est
               if (.not.finite_block(w(1:m, 1:m))) e = 2
               if (e.gt.1) then
                 ea(2) = ea(2) + ab(2)/dist* &
@@ -605,7 +724,10 @@ contains
             l = parent_edge(ls(:, ss(mod(ll, 3) + 1, ib)), &
                  ls(:, ss(mod(ll + 1, 3) + 1, ib)))
             if (l.gt.0) then
-              call edge_block(qb, ll, qa, p, k, opts, w, wc, e)
+              call edge_start(qb, ll, qa, p, k, opts, el)
+              call edge_run(qb, qa, p, k, opts, 0, el)
+              w(1:m, 1:m) = el%b(1:m, 1:m)
+              e = el%est
               if (.not.finite_block(w(1:m, 1:m))) e = 2
               if (e.gt.1) then
                 ea(4) = ea(4) + ab(1)/dist* &
@@ -1025,13 +1147,12 @@ contains
 
 
 !=========================================================================================
-! B^(l)_ij = int_{edge l of T} N_i int_T' g N_j (T = pt, T' = ps) with estimate est and
-! the block b0 whose difference from b is the estimated error (the rung before of a
-! touching or near ladder, the credited rule below of a far one, b itself without a
-! ladder): edges touching T' by pm_touch_edge and near edges by pm_near_edge at the
-! touch_order sequence, other edges as far.
+! The ladder of B^(l)_ij = int_{edge l of T} N_i int_T' g N_j (T = pt, T' = ps) before
+! its first rung: the edge touches T' when an end point equals a vertex of T' (snapped by
+! snap_pair), is near when its distance ratio is below far_ratio or the far rule would
+! exceed pm_far_maxdeg, and far otherwise (rule degree deg and rate from the model).
 
-  pure subroutine edge_block(pt, l, ps, p, k, opts, b, b0, est)
+  pure subroutine edge_start(pt, l, ps, p, k, opts, lad)
     implicit none
 
 ! Parameters
@@ -1039,71 +1160,120 @@ contains
     integer, value :: l, p
     complex(dp), value :: k
     type(pm_opts), intent(in) :: opts
-    complex(dp), intent(out) :: b(:, :), b0(:, :)
-    real(dp), intent(out) :: est
+    type(pm_edge_ladder), intent(out) :: lad
 
 ! Local variables
-    real(dp) :: ea(3), eb(3), dm, r, rate, er
-    integer :: i, j, m, deg, d0, d1
-    logical :: touch, near
+    real(dp) :: ea(3), eb(3), dm, r
+    integer :: j
 
-    m = (p + 1)*(p + 2)/2
-
-    ! The edge touches T' when an end point equals a vertex of T' (snapped by snap_pair).
+    lad%l = l
+    lad%i = 0
+    lad%chg = -1.0_dp
+    lad%est = -1.0_dp
+    lad%er = 0
+    lad%rate = 0
+    lad%deg = 0
+    lad%d0 = 0
+    lad%d1 = 0
     ea = pt(:, mod(l, 3) + 1)
     eb = pt(:, mod(l + 1, 3) + 1)
-    touch = .false.
+    lad%touch = .false.
     do j = 1, 3
-      touch = touch .or. sum(abs(ea - ps(:, j))).le.0.0_dp .or. &
+      lad%touch = lad%touch .or. sum(abs(ea - ps(:, j))).le.0.0_dp .or. &
            sum(abs(eb - ps(:, j))).le.0.0_dp
     end do
-    est = -1.0_dp
-    near = .false.
-    dm = max(tri_diam(pt), tri_diam(ps))
-    if (.not.touch) then
+    lad%near = .false.
+    if (.not.lad%touch) then
+      dm = max(tri_diam(pt), tri_diam(ps))
       r = seg_tri_dist(ea, eb, ps)/dm
-      call pm_far_model(r, abs(k)*dm, pm_far_b(opts%tol), p, deg, rate)
-      deg = fixed_or(opts, deg)
-      near = r.lt.opts%far_ratio .or. deg.gt.pm_far_maxdeg
-    end if
-    if (touch .or. near) then
-      i = 1
-      call edge_eval(near, pt, l, ps, p, k, opts%tol, fixed_or(opts, &
-           touch_order(opts%tol, 1)), b, er)
-      b0(1:m, 1:m) = b(1:m, 1:m)
-      do while (opts%fixed_order.eq.0 .and. touch_order(opts%tol, i).lt.touch_max)
-        b0(1:m, 1:m) = b(1:m, 1:m)
-        i = i + 1
-        call edge_eval(near, pt, l, ps, p, k, opts%tol, touch_order(opts%tol, i), b, er)
-        est = rel_change(b, b0, b, b0, m, .true., .false., 1.0_dp)
-        if (est.le.opts%tol) exit
-      end do
-      if (near .and. opts%fixed_order.eq.0) then
-        est = max(est, er, pm_near_floor(pt, ps, p, k, opts%tol))
-      end if
-    else if (opts%fixed_order.ne.0) then
-      call pm_far_edge(pt, l, ps, p, k, deg, b)
-      b0(1:m, 1:m) = b(1:m, 1:m)
-    else
-      d1 = pm_far_rule_degree(deg)
-      d0 = far_below(d1)
-      call pm_far_edge(pt, l, ps, p, k, d0, b)
-      do
-        b0(1:m, 1:m) = b(1:m, 1:m)
-        call pm_far_edge(pt, l, ps, p, k, d1, b)
-        er = exp(-far_credit*rate*(d1 - d0 - 1))
-        est = max(rel_change(b, b0, b, b0, m, .true., .false., 1.0_dp)*er, far_floor)
-        if (est.le.opts%tol .or. d1.ge.pm_far_maxdeg) exit
-        d0 = d1
-        d1 = pm_far_rule_degree(d1 + 2)
-      end do
-      ! The credited change is the estimate, so b0 is moved to where the credit puts it.
-      b0(1:m, 1:m) = b(1:m, 1:m) + er*(b0(1:m, 1:m) - b(1:m, 1:m))
+      call pm_far_model(r, abs(k)*dm, pm_far_b(opts%tol), p, lad%deg, lad%rate)
+      lad%deg = fixed_or(opts, lad%deg)
+      lad%near = r.lt.opts%far_ratio .or. lad%deg.gt.pm_far_maxdeg
     end if
 
 ! Finished
     return
-  end subroutine edge_block
+  end subroutine edge_start
+
+
+!=========================================================================================
+! The ladder lad of edge l of pt against ps run from its state: the first rung if none
+! was taken, then at least more further rungs, then rungs until the change is within
+! opts%tol or the top (touch_max, pm_far_maxdeg); a fixed order takes one rung.  Touching
+! and near edges climb the touch_order sequence (a near edge reports at least its
+! remainder and floor), far edges the rules two degrees apart with the credited change,
+! b0 moved to where the credit puts it.
+
+  pure subroutine edge_run(pt, ps, p, k, opts, more, lad)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: pt(3, 3), ps(3, 3)
+    integer, value :: p, more
+    complex(dp), value :: k
+    type(pm_opts), intent(in) :: opts
+    type(pm_edge_ladder), intent(inout) :: lad
+
+! Local variables
+    real(dp) :: cr
+    integer :: m, steps
+
+    m = (p + 1)*(p + 2)/2
+    steps = 0
+    if (lad%touch .or. lad%near) then
+      if (lad%i.eq.0) then
+        call edge_eval(lad%near, pt, lad%l, ps, p, k, opts%tol, &
+             fixed_or(opts, touch_order(opts%tol, 1)), lad%b, lad%er)
+        lad%b0(1:m, 1:m) = lad%b(1:m, 1:m)
+        lad%i = 1
+      end if
+      do while (opts%fixed_order.eq.0 .and. touch_order(opts%tol, lad%i).lt.touch_max &
+           .and. (lad%i.eq.1 .or. steps.lt.more .or. lad%chg.gt.opts%tol))
+        lad%b0(1:m, 1:m) = lad%b(1:m, 1:m)
+        lad%i = lad%i + 1
+        steps = steps + 1
+        call edge_eval(lad%near, pt, lad%l, ps, p, k, opts%tol, &
+             touch_order(opts%tol, lad%i), lad%b, lad%er)
+        lad%chg = rel_change(lad%b, lad%b0, lad%b, lad%b0, m, .true., .false., 1.0_dp)
+        lad%est = lad%chg
+      end do
+      if (lad%near .and. opts%fixed_order.eq.0) then
+        lad%est = max(lad%chg, lad%er, pm_near_floor(pt, ps, p, k, opts%tol))
+      end if
+    else if (opts%fixed_order.ne.0) then
+      if (lad%i.eq.0) call pm_far_edge(pt, lad%l, ps, p, k, lad%deg, lad%b)
+      lad%b0(1:m, 1:m) = lad%b(1:m, 1:m)
+      lad%i = 1
+    else
+      if (lad%i.eq.0) then
+        lad%d1 = pm_far_rule_degree(lad%deg)
+        lad%d0 = far_below(lad%d1)
+        call pm_far_edge(pt, lad%l, ps, p, k, lad%d0, lad%b)
+        lad%i = 1
+      else if (lad%d1.lt.pm_far_maxdeg) then
+        lad%d0 = lad%d1
+        lad%d1 = pm_far_rule_degree(lad%d1 + 2)
+      else
+        return
+      end if
+      do
+        lad%b0(1:m, 1:m) = lad%b(1:m, 1:m)
+        call pm_far_edge(pt, lad%l, ps, p, k, lad%d1, lad%b)
+        cr = exp(-far_credit*lad%rate*(lad%d1 - lad%d0 - 1))
+        lad%chg = rel_change(lad%b, lad%b0, lad%b, lad%b0, m, .true., .false., 1.0_dp)*cr
+        lad%est = max(lad%chg, far_floor)
+        lad%i = lad%i + 1
+        steps = steps + 1
+        if ((lad%est.le.opts%tol .and. steps.ge.more) .or. lad%d1.ge.pm_far_maxdeg) exit
+        lad%d0 = lad%d1
+        lad%d1 = pm_far_rule_degree(lad%d1 + 2)
+      end do
+      lad%b0(1:m, 1:m) = lad%b(1:m, 1:m) + cr*(lad%b0(1:m, 1:m) - lad%b(1:m, 1:m))
+    end if
+
+! Finished
+    return
+  end subroutine edge_run
 
 
 !=========================================================================================

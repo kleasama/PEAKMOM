@@ -1,11 +1,11 @@
-# PEAKMOM pipeline: make [all | clean | build | test | bench | bench-instr | validate | coverage]
+# PEAKMOM pipeline: make [all | clean | build | test | memcheck | bench | bench-instr | validate | coverage]
 # PRESET selects the CMake preset (release, debug; release-tdm, debug-tdm on Windows).
 PRESET ?= release
 PY ?= python3
 K := kernel
 R := reports
 
-.PHONY: all clean build test bench bench-instr validate coverage
+.PHONY: all clean build test memcheck bench bench-instr validate coverage
 all: clean build test bench validate
 
 clean:
@@ -18,6 +18,11 @@ build:
 
 test:
 	cd $(K) && ctest --preset $(PRESET)
+
+memcheck:
+	for t in "test_accuracy_peakmom $(K)/test" test_api_peakmom test_c; do \
+	  valgrind -q --error-exitcode=1 $(K)/build/$(PRESET)/bin/$$t > /dev/null || exit 1; done
+	@echo "memcheck: clean"
 
 bench: | $(R)
 	$(PY) $(K)/validation/bench.py | tee $(R)/bench.md

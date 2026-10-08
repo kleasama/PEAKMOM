@@ -12,7 +12,8 @@ module pm_compose
   use pm_quadrature, only: pm_tri_dunavant
   use pm_geom, only: cross3
   use pm_contact, only: pm_max_contacts, pm_max_pieces, pm_overlap, pm_overlap_pieces
-  use pm_moments, only: pm_opts, pm_mom_pair, pm_far_class, opts_ok, pm_mom_a, pm_mom_b, &
+  use pm_moments, only: pm_opts, pm_pair, pm_edge_ladder, pm_classify, pm_pair_moments, &
+       pm_edge_more, pm_kind_far, pm_kind_overlap, opts_ok, pm_mom_a, pm_mom_b, &
        pm_mom_c, pm_mom_d
 
   implicit none
@@ -142,7 +143,7 @@ contains
 ! on pt tested against the family fs on ps, for the operators in ops (a sum of pm_op_*);
 ! the triangles are those of the families, which carry their normals and diameters, and b
 ! is the tolerance term of the degree model (pm_far_b).
-! With far present, a pair that pm_far_class finds far is checked and returned in far for
+! With far present, a pair that pm_classify finds far is checked and returned in far for
 ! pm_mom_far and pm_tested_far (far%deg > 0) instead of being evaluated.
 
   pure subroutine pm_tested_pair(pt, ps, k, ft, fs, ops, opts, b, zl, znl, zk, znk, i4k, &
@@ -163,9 +164,8 @@ contains
     type(pm_far_pair), intent(out), optional :: far
 
 ! Local variables
-    real(dp) :: qt(3, 3), qs(3, 3), r, rate, ka
-    integer :: nsh, deg
-    logical :: sfar
+    type(pm_pair) :: pc
+    real(dp) :: ka
 
     est = -1.0_dp
     status = pm_err_invalid_argument
@@ -176,15 +176,15 @@ contains
     status = pm_err_invalid_argument
     ka = abs(k)
     if (iand(ops, pm_op_l + pm_op_nl).ne.0 .and. .not.(ka.gt.0.0_dp)) return
-    call pm_far_class(pt, ps, max(ft%dm, fs%dm), ft%p, ka, b, opts, qt, qs, nsh, r, &
-         deg, rate, sfar, status, ft%csum, fs%csum, ft%rad, fs%rad)
+    call pm_classify(pt, ps, max(ft%dm, fs%dm), max(ft%cond, fs%cond), ft%p, ka, b, &
+         opts, ft%csum, fs%csum, ft%rad, fs%rad, pc, status)
     if (status.ne.pm_status_ok) return
-    if (present(far) .and. sfar) then
-      far = pm_far_pair(deg, rate, max(ft%cond, fs%cond), qt, qs)
+    if (present(far) .and. pc%kind.eq.pm_kind_far) then
+      far = pm_far_pair(pc%deg, pc%rate, pc%cond, pc%pt, pc%ps)
       return
     end if
-    call tested_direct(pt, ps, k, ft, fs, ops, opts, qt, qs, nsh, zl, znl, zk, znk, &
-         i4k, i4nk, est, status)
+    call tested_direct(pc, k, ft, fs, ops, opts, zl, znl, zk, znk, i4k, i4nk, est, &
+         status)
 
 ! Finished
     return
@@ -192,19 +192,19 @@ contains
 
 
 !=========================================================================================
-! The blocks of pm_tested_pair for a pair evaluated in place: its local triangles qt, qs
-! and their nsh shared vertices from pm_far_class.  Its work arrays are why the pairs
-! deferred to the far batch leave pm_tested_pair before this call.
+! The blocks of pm_tested_pair for the classified pair pc evaluated in place.  Its work
+! arrays are why the pairs deferred to the far batch leave pm_tested_pair before this
+! call.
 
-  pure subroutine tested_direct(pt, ps, k, ft, fs, ops, opts, qt, qs, nsh, zl, znl, zk, &
-       znk, i4k, i4nk, est, status)
+  pure subroutine tested_direct(pc, k, ft, fs, ops, opts, zl, znl, zk, znk, i4k, i4nk, &
+       est, status)
     implicit none
 
 ! Parameters
-    real(dp), intent(in) :: pt(3, 3), ps(3, 3), qt(3, 3), qs(3, 3)
+    type(pm_pair), intent(in) :: pc
     complex(dp), value :: k
     type(pm_family), intent(in) :: ft, fs
-    integer, value :: ops, nsh
+    integer, value :: ops
     type(pm_opts), intent(in) :: opts
     complex(dp), intent(inout) :: zl(:, :), znl(:, :), zk(:, :), znk(:, :)
     real(dp), intent(inout) :: i4k(:, :), i4nk(:, :)
@@ -218,18 +218,22 @@ contains
     real(dp) :: gn(3, ms, pm_max_bf), w(3, ms, pm_max_bf), mgl(3, ms, pm_max_bf)
     real(dp) :: mwl(3, ms, pm_max_bf), ngp(ms, pm_max_bf), ngr(ms, pm_max_bf)
     real(dp) :: nt(3), ns(3), mhat(3, 3), e, e1, e2, sk, amp, fnt(ms), fns(ms)
+    real(dp) :: qt(3, 3), qs(3, 3)
     type(pm_opts) :: o2
+    type(pm_edge_ladder) :: lad(6)
     integer :: m, nbt, nbs, parts, i, j, l, pass
-    logical :: coin, over, anydw, wk
+    logical :: coin, over, anydw, wk, ladder
 
     m = (ft%p + 1)*(ft%p + 2)/2
     nbt = ft%nbf
     nbs = fs%nbf
     nt = ft%n
     ns = fs%n
-    coin = nsh.eq.3 .and. iand(ops, pm_op_k + pm_op_nk).ne.0
+    qt = pc%pt
+    qs = pc%ps
+    coin = pc%nsh.eq.3 .and. iand(ops, pm_op_k + pm_op_nk).ne.0
     over = .not.coin .and. iand(ops, pm_op_k + pm_op_nk).ne.0 .and. &
-         pm_overlap(qt, qs, opts%snap)
+         pc%kind.eq.pm_kind_overlap
 
     ! Tested side: gn = n x g, mg_l = gn.mhat_l (unit edge normals mhat_l), n'.g, n'.gn.
     do l = 1, 3
@@ -295,7 +299,7 @@ contains
 
     ! The composed nL, K and nK sum edge terms that cancel by the aspect ratio of a thin
     ! triangle, so the change of a block between the two rungs of the edge ladders is its
-    ! estimate; when it exceeds tol the edge moments are taken once more at tol over the
+    ! estimate; when it exceeds tol the edge ladders are taken further, to tol over the
     ! amplification of the change of an edge, so that every ladder climbs enough.  A null
     ! K (a coplanar pair) is judged at the scale of A, as C.
     o2 = opts
@@ -303,19 +307,26 @@ contains
     e1 = 0
     e = 0
     do pass = 1, 2
-      if (pass.eq.1 .and. iand(parts, pm_mom_a + pm_mom_c).ne.0) then
-        call pm_mom_pair(pt, ps, ft%p, k, iand(parts, pm_mom_a + pm_mom_c), opts, a, b, &
-             c, d, e1, status)
-        if (status.ne.pm_status_ok .and. status.ne.pm_err_tolerance_not_met) return
-      end if
-      if (iand(parts, pm_mom_b + pm_mom_d).ne.0) then
-        call pm_mom_pair(pt, ps, ft%p, k, iand(parts, pm_mom_b + pm_mom_d), o2, a, b, c, &
-             d, e, status, bq=b0, dq=d0)
-        if (status.ne.pm_status_ok .and. status.ne.pm_err_tolerance_not_met) return
-      end if
       if (pass.eq.1) then
-        e1 = max(e1, e)
+        call pm_pair_moments(pc, ft%p, k, parts, opts, a, b, c, d, e1, status, lad=lad)
+        if (status.ne.pm_status_ok .and. status.ne.pm_err_tolerance_not_met) return
+      else
+        call pm_edge_more(pc, ft%p, k, o2, lad)
+      end if
+      do l = 1, 3
+        if (iand(parts, pm_mom_b).ne.0) then
+          b(1:m, 1:m, l) = lad(l)%b(1:m, 1:m)
+          b0(1:m, 1:m, l) = lad(l)%b0(1:m, 1:m)
+        end if
+        if (iand(parts, pm_mom_d).ne.0) then
+          d(1:m, 1:m, l) = transpose(lad(l + 3)%b(1:m, 1:m))
+          d0(1:m, 1:m, l) = transpose(lad(l + 3)%b0(1:m, 1:m))
+        end if
+      end do
+      if (pass.eq.1) then
         est = e1
+        ladder = (iand(parts, pm_mom_b).ne.0 .and. lad(1)%i.gt.0) .or. &
+             (iand(parts, pm_mom_d).ne.0 .and. lad(4)%i.gt.0)
         if (iand(ops, pm_op_l).ne.0) then
           call compose_l(m, nbt, nbs, k, ft%fk, ft%df, .false., mgl, fs, a, b, zl)
         end if
@@ -370,7 +381,7 @@ contains
         if (l.eq.0) e2 = e
       end do
       est = max(e1, e2)
-      if (e2.le.opts%tol .or. e1.gt.opts%tol) exit
+      if (e2.le.opts%tol .or. e1.gt.opts%tol .or. .not.ladder) exit
       o2%tol = max(0.3_dp*opts%tol/amp, 1.0e-16_dp)
     end do
     status = pm_status_ok
