@@ -149,7 +149,10 @@ contains
 
 
 !=========================================================================================
-! Distance between two closed triangles, 0 when they touch or intersect.
+! Distance between two closed triangles, 0 when they touch or intersect: the least of the
+! heights of the vertices whose projections fall inside the other triangle and of the
+! nine edge distances (which cover the vertices against the edges), 0 when an edge
+! pierces the other face.
 
   pure function tri_dist(a, b) result(d)
     implicit none
@@ -159,20 +162,31 @@ contains
     real(dp) :: d
 
 ! Local variables
-    real(dp) :: y(3)
+    real(dp) :: na(3), nb(3), ha(3), hb(3), s, t, e
     integer :: i, j
-    logical :: hit
 
+    na = tri_normal(a)
+    nb = tri_normal(b)
+    do i = 1, 3
+      ha(i) = dot_product(a(:, i) - b(:, 1), nb)
+      hb(i) = dot_product(b(:, i) - a(:, 1), na)
+    end do
     d = huge(1.0_dp)
     do i = 1, 3
-      d = min(d, pt_tri(a(:, i), b), pt_tri(b(:, i), a))
+      if (inside(b, nb, a(:, i) - ha(i)*nb)) d = min(d, abs(ha(i)))
+      if (inside(a, na, b(:, i) - hb(i)*na)) d = min(d, abs(hb(i)))
       do j = 1, 3
-        d = min(d, seg_seg(a(:, i), a(:, mod(i, 3) + 1), b(:, j), b(:, mod(j, 3) + 1)))
+        call seg_seg_at(a(:, i), a(:, mod(i, 3) + 1), b(:, j), b(:, mod(j, 3) + 1), &
+             s, t, e)
+        d = min(d, e)
       end do
-      call seg_hits_at(a(:, i), a(:, mod(i, 3) + 1), b, y, hit)
-      if (hit) d = 0.0_dp
-      call seg_hits_at(b(:, i), b(:, mod(i, 3) + 1), a, y, hit)
-      if (hit) d = 0.0_dp
+      j = mod(i, 3) + 1
+      if (ha(i)*ha(j).lt.0.0_dp) then
+        if (inside(b, nb, a(:, i) + ha(i)/(ha(i) - ha(j))*(a(:, j) - a(:, i)))) d = 0
+      end if
+      if (hb(i)*hb(j).lt.0.0_dp) then
+        if (inside(a, na, b(:, i) + hb(i)/(hb(i) - hb(j))*(b(:, j) - b(:, i)))) d = 0
+      end if
     end do
 
 ! Finished
@@ -315,25 +329,6 @@ contains
 ! Finished
     return
   end subroutine pt_seg_at
-
-
-!=========================================================================================
-! Distance between segments p1 q1 and p2 q2.
-
-  pure real(dp) function seg_seg(p1, q1, p2, q2)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: p1(3), q1(3), p2(3), q2(3)
-
-! Local variables
-    real(dp) :: s, t
-
-    call seg_seg_at(p1, q1, p2, q2, s, t, seg_seg)
-
-! Finished
-    return
-  end function seg_seg
 
 
 !=========================================================================================
