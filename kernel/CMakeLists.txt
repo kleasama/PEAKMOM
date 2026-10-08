@@ -149,3 +149,26 @@ if(PM_MKOCTFILE AND PM_OCTAVE)
 endif()
 set_tests_properties(${PM_EXAMPLES} PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
   PASS_REGULAR_EXPRESSION "0 deg[)] = +10[.]229")
+
+# Install: the libraries the host can build, the C header, the Fortran interface source
+# and the Python module; find_package(peakmom) gives the target peakmom::peakmom.
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+set(PM_INSTALL peakmom)
+foreach(v v3 v4)
+  if(TARGET peakmom_${v})
+    list(APPEND PM_INSTALL peakmom_${v})
+  endif()
+endforeach()
+install(TARGETS ${PM_INSTALL} EXPORT peakmomTargets LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES peakmom.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(FILES peakmom.f90 peakmom.py DESTINATION ${CMAKE_INSTALL_DATADIR}/peakmom)
+install(EXPORT peakmomTargets NAMESPACE peakmom:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/peakmom)
+file(WRITE ${CMAKE_BINARY_DIR}/peakmomConfig.cmake
+  "include(\${CMAKE_CURRENT_LIST_DIR}/peakmomTargets.cmake)\n"
+  "set_target_properties(peakmom::peakmom PROPERTIES INTERFACE_INCLUDE_DIRECTORIES"
+  " \${CMAKE_CURRENT_LIST_DIR}/../../../${CMAKE_INSTALL_INCLUDEDIR})\n")
+write_basic_package_version_file(${CMAKE_BINARY_DIR}/peakmomConfigVersion.cmake COMPATIBILITY SameMajorVersion)
+install(FILES ${CMAKE_BINARY_DIR}/peakmomConfig.cmake ${CMAKE_BINARY_DIR}/peakmomConfigVersion.cmake
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/peakmom)
