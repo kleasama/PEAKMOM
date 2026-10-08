@@ -25,7 +25,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
 import peakmom as pm  # noqa: E402
 import mie  # noqa: E402
-from sphere import ETA, Mesh, moments, solve  # noqa: E402
+from sphere import ETA, Mesh, icosphere, moments, solve  # noqa: E402
 
 
 def fill(mesh, k, tol, threads, targets, sym=False, rows=64):
@@ -77,7 +77,7 @@ def media(ka, eps_r, mu_r, tande, tandm):
 
 
 def run(level, ka, eps_r, mu_r, tande=0.0, tandm=0.0, tol=1e-6, threads=0, sym=False):
-    mesh = Mesh(level)
+    mesh = Mesh(*icosphere(level))
     N = len(mesh.plus)
     k1, eta1, k2, eta2, eps, mu = media(ka, eps_r, mu_r, tande, tandm)
     rot = 1j if sym else 1.0

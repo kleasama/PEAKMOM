@@ -46,13 +46,14 @@ def icosphere(level):
 
 
 class Mesh:
-    """Slot 3t + l is the RWG half basis of triangle t with free vertex l; DOF value = slot(plus) - slot(minus)."""
+    """Closed triangulation P[T] oriented outward; slot 3t + l is the RWG half basis of triangle t with free
+    vertex l; DOF value = slot(plus) - slot(minus)."""
 
-    def __init__(self, level):
-        self.P, self.T = icosphere(level)
+    def __init__(self, P, T):
+        self.P, self.T = P, T
         tri = self.P[self.T]
         cross = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
-        assert np.all(np.einsum('ij,ij->i', cross, tri.sum(1)) > 0)
+        assert np.all(np.einsum('ij,ij->i', cross, tri.sum(1) - 3*P.mean(0)) > 0)
         self.V, self.n = tri, cross/np.linalg.norm(cross, axis=1)[:, None]
         self.area, self.cen = 0.5*np.linalg.norm(cross, axis=1), tri.mean(1)
         u, v = self.T[:, [1, 2, 0]].ravel(), self.T[:, [2, 0, 1]].ravel()
@@ -132,7 +133,7 @@ def solve(Z, V, sym=False):
 
 
 def run(level, ka, tol, threads=0):
-    mesh = Mesh(level)
+    mesh = Mesh(*icosphere(level))
     th = np.radians(np.arange(181.0))
     z, s, c = np.zeros_like(th), np.sin(th), np.cos(th)
     rhat = np.vstack([np.stack([s, z, c], 1), np.stack([z, s, c], 1)])

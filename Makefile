@@ -25,6 +25,7 @@ bench: | $(R)
 validate: | $(R)
 	$(PY) $(K)/validation/sphere.py | tee $(R)/sphere.md
 	$(PY) $(K)/validation/dielectric_sphere.py | tee $(R)/dielectric_sphere.md
+	$(PY) $(K)/validation/emcc.py --csv $(R) | tee $(R)/emcc.md
 
 coverage: | $(R)
 	cd $(K) && cmake --preset coverage && cmake --build --preset coverage && ctest --preset coverage
