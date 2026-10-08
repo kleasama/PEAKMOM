@@ -377,6 +377,26 @@ program test_api
   call check(st.eq.0 .and. st2.eq.0 .and. &
        maxval(abs(znl - a)).le.1.0e-10_dp*maxval(abs(a)), &
        'common edge at k diam = 97: the ladder agrees with order 32')
+  ! nL and nK of a common-edge pair and of a near pair, composed from the edge moments
+  ! of their ladders, against order 32.
+  vc = [vt(4:6), vt(1:3), 0.9_dp, -0.6_dp, -0.4_dp]
+  vj1 = vt + [([0.1_dp, 0.05_dp, 0.12_dp], i = 1, 3)]
+  do i = 1, 2
+    if (i.eq.2) vc = vj1
+    st = peakmom_eval_tested_pair(vt, vc, 2.4_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
+         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 10, o, c_null_ptr, &
+         c_loc(znl), c_null_ptr, c_loc(znk), c_null_ptr, c_loc(r4b), est)
+    o%fixed_order = 32
+    st2 = peakmom_eval_tested_pair(vt, vc, 2.4_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
+         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 10, o, c_null_ptr, &
+         c_loc(zl), c_null_ptr, c_loc(zk), c_null_ptr, c_loc(r4), eb(1))
+    o%fixed_order = 0
+    call check(st.eq.0 .and. st2.eq.0 .and. est.le.o%tol .and. &
+         maxval(abs(znl - zl)).le.10*o%tol*maxval(abs(zl)) .and. &
+         maxval(abs(znk - zk)).le.10*o%tol*maxval(abs(zk)) .and. all(r4b.eq.0) .and. &
+         all(r4.eq.0), merge('common edge', 'near pair  ', i.eq.1)// &
+         ': nL and nK of the ladder agree with order 32')
+  end do
   ! The self pair of a cap of height 1e-6: its area is known to 4e-10 (eps d^2/2A), so
   ! tol 1e-13 cannot be met and tol 1e-9 can.
   vj1 = [0.1_dp, 0.2_dp, 0.3_dp, 1.1_dp, 0.2_dp, 0.3_dp, 0.6_dp, 0.2_dp, 0.3000011_dp]
