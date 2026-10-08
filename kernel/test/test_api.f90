@@ -571,6 +571,22 @@ program test_api
   call check(st.eq.0 .and. st2.eq.0 .and. est.le.o%tol .and. &
        maxval(abs(zl - a)).le.o%tol*maxval(abs(a)), &
        'slivers of a tip fan side by side: met at tol 1e-8, A within tol of order 32')
+  ! A cap folded onto itself about half of its base (common edge, aspect 860): the edge
+  ! from the apex runs beside the other triangle's edge, the near ridge of the outer level
+  ! enters a piece at one end and leaves at the other; 1.1 stalled at 3e-6 with status 5.
+  ! B(3, 3) of edge 2 against the independent integrator (quad over point potentials
+  ! agrees to 1e-13).
+  vj1 = [0.36494046268266944_dp, -0.8643975977554427_dp, -0.2748580356612034_dp, &
+       -0.51623805308211_dp, -0.41139126811790666_dp, -0.410171333835878_dp, &
+       -0.07512281542642939_dp, -0.6368559213686844_dp, -0.34246317290273787_dp]
+  vc = [-0.07512281542642939_dp, -0.6368559213686844_dp, -0.34246317290273787_dp, &
+       -0.51623805308211_dp, -0.41139126811790666_dp, -0.410171333835878_dp, &
+       0.3657189649345318_dp, -0.8621503950570155_dp, -0.272446870314377_dp]
+  st = peakmom_eval_moments_pair(vj1, vc, 10.0_dp, 0.0_dp, 1, 2, o, c_null_ptr, &
+       c_loc(zb), c_null_ptr, c_null_ptr, est)
+  call check(st.eq.0 .and. est.le.o%tol .and. abs(zb(3, 3, 2) - &
+       (6.161432142297085e-05_dp, 2.0973926490111275e-05_dp)).le.1.0e-7_dp*1.02e-4_dp, &
+       'folded cap sharing half its base: edge block met at tol 1e-8 and within 1e-7')
   ! The RWG functions carried as order 2 and 3 tables give the blocks of order 1: the
   ! m = 6 and 10 compose kernels of every operator on a touching, a near and a far pair.
   do p = 2, 3

@@ -15,7 +15,7 @@ section of the textbook covers a topic it is cited as "tex §x.y".
 |---|---|
 | `kernel/src/*.f90`, `*.inc`, `pm_runtime.c` | the library (Fortran 2018 + one C file); `pm_far_core.inc` and `pm_compose_*.inc` are included once per shape count |
 | `kernel/peakmom.h`, `peakmom.f90`, `peakmom.py`, `peakmom_mex.c` | C header, Fortran interface module, ctypes binding, MATLAB/Octave gateway |
-| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), `test_api.f90` (63 contract and regression checks), `test_c.c`, `reference*.txt` |
+| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), `test_api.f90` (64 contract and regression checks), `test_c.c`, `reference*.txt` |
 | `kernel/validation/` | `bench.py`, `sphere.py`, `dielectric_sphere.py`, `emcc.py`, `stress.py`, `reference.py` (independent integrator), `tri_rules.py`, `linecov.py`, `profile.py` |
 | `kernel/examples/` | the PEC plate in C, Fortran, Python, MATLAB (run by `ctest`) |
 | `kernel/CMakeLists.txt`, `CMakePresets.json` | build; presets `release`, `debug`, `coverage` (compilers from the `PATH`), `release-tdm`, `debug-tdm` (Windows, bundled TDM-GCC) |
@@ -430,6 +430,19 @@ error counts, with 14 more geometry pairs, the snap pair and the api pair meetin
 three-level face (`closest_sweep`) keeps the single centre: it converged at a decade per two orders on the
 same pairs.
 
+A second form of the ridge came out of the independent integrator once it could handle thin shapes (§6.2):
+a cap folded onto itself about half of its base (common edge, $\kappa = 860$), whose edge from the apex runs
+beside the other triangle's edge. There the ridge enters a piece of the two-level outer rule at one end
+(a kink, where the closest point of the inner ray leaves $v = 0$) and leaves at the other (the far end
+$v = 1$); with the map about either end the level stalled at $3\cdot10^{-6}$ of the block up to order 32
+(status 5 with `est` $5\cdot10^{-6}$ — honest, but the independent value was $3.3\cdot10^{-6}$ away). A
+piece whose nearest feature sits at one end and that has a feature reaching within a tenth of its length
+from the other end is now halved, each half about its own end: the block converges to $10^{-13}$ at order
+12 and the pair meets tol $10^{-6}$ to $10^{-10}$. On the full stress suite 45 more swap pairs and 8 more
+geometry pairs meet tol; the instruction counts of the benchmark classes are back at the 1.1.0 level
+(+0.5 % on the touching classes against the first 1.2 form, the candidate bookkeeping of the levels that
+are near; a level that is not near or has a single feature takes the plain path).
+
 ## 5. Bug record
 
 All found by the stress suite or the trapping build unless stated; each fix is one commit with a regression
@@ -462,7 +475,7 @@ Reproducers of the stress findings are printed in its report as one-line Python 
 ### 6.1 Test suite and coverage
 
 `ctest` runs `accuracy_*` (27 reference pairs, tol $10^{-11}$, every relative error below $10^{-9}$) and
-`api_*` (63 checks: contract, batching, bitwise determinism, the order-2 and order-3 compose kernels against order 1, regressions of Chapters 4 and 5) for every library
+`api_*` (64 checks: contract, batching, bitwise determinism, the order-2 and order-3 compose kernels against order 1, regressions of Chapters 4 and 5) for every library
 the host runs, `c`, and the three tutorial programs. Line coverage of `kernel/src` by `make coverage`:
 
 | file | lines | executed | % |

@@ -874,7 +874,10 @@ contains
 ! points of the phase |k| dzn per unit v; when on, sinh-mapped in the pieces between the
 ! nb breakpoints brk (fractions of ln), each about the feature nearest to it: cen with
 ! width h, cen2 with h2 and the breakpoints with hb (a feature's reach is its width plus
-! its distance from the piece; the later candidates win ties).
+! its distance from the piece; the later candidates win ties).  A piece whose nearest
+! feature sits at one end and that has a feature reaching it from the other end is halved,
+! each half about its own end (a near ridge that enters at one end and leaves at the
+! other).
 
   pure subroutine face_rule(c, ln, cen, h, on, mid, dzn, nb, brk, s, ws, nk, cen2, h2, hb)
     implicit none
@@ -892,50 +895,80 @@ contains
     real(dp), intent(in), optional :: hb(4)
 
 ! Local variables
-    real(dp) :: b(5), w(5), lo, hi, t, u, ce, he, best, cand
-    integer :: i, j, k, np
+    real(dp) :: b(5), cc(6), hc(6), lo, hi, t, u, reach(6), rb, ro
+    integer :: i, j, k, np, nc, ib, io
 
+    if (.not.on .or. (nb.eq.0 .and. .not.present(cen2))) then
+      call pm_sinh_rule(merge(c%nmid, c%n, mid), c%nj, c%ak*dzn, 0.0_dp, ln, cen, h, on, &
+           s, ws, nk)
+      return
+    end if
     b(1:nb) = brk(1:nb)*ln
-    w = huge(1.0_dp)
-    if (present(hb)) w(1:nb) = hb(1:nb)
+    hc(1:nb) = huge(1.0_dp)
+    if (present(hb)) hc(1:nb) = hb(1:nb)
     b(nb + 1) = ln
     do i = 2, nb
       t = b(i)
-      u = w(i)
+      u = hc(i)
       do j = i - 1, 1, -1
         if (b(j).le.t) exit
         b(j + 1) = b(j)
-        w(j + 1) = w(j)
+        hc(j + 1) = hc(j)
       end do
       b(j + 1) = t
-      w(j + 1) = u
+      hc(j + 1) = u
     end do
+    ! The candidates, the breakpoints first so that they win ties.
+    cc(1:nb) = b(1:nb)
+    nc = nb + 1
+    cc(nc) = cen
+    hc(nc) = h
+    if (present(cen2)) then
+      nc = nc + 1
+      cc(nc) = cen2
+      hc(nc) = h2
+    end if
     nk = 0
     lo = 0
     do i = 1, nb + 1
       hi = b(i)
-      ce = cen
-      he = h
-      best = h + max(lo - cen, cen - hi, 0.0_dp)
-      if (present(cen2)) then
-        cand = h2 + max(lo - cen2, cen2 - hi, 0.0_dp)
-        if (cand.le.best) then
-          best = cand
-          ce = cen2
-          he = h2
-        end if
-      end if
-      do k = 1, nb
-        cand = w(k) + max(lo - b(k), b(k) - hi, 0.0_dp)
-        if (cand.le.best) then
-          best = cand
-          ce = b(k)
-          he = w(k)
-        end if
+      ib = 1
+      do k = 1, nc
+        reach(k) = hc(k) + max(lo - cc(k), cc(k) - hi, 0.0_dp)
+        if (reach(k).lt.reach(ib)) ib = k
       end do
-      call pm_sinh_rule(merge(c%nmid, c%n, mid), c%nj, c%ak*dzn, lo, hi, ce, he, on, &
-           s(nk + 1:), ws(nk + 1:), np)
-      nk = nk + np
+      ! The best feature at an end (within its width of it): the best one at the other
+      ! end, if it reaches the piece within a tenth of its length, takes the other half.
+      io = 0
+      if (cc(ib).le.lo + hc(ib) .or. cc(ib).ge.hi - hc(ib)) then
+        ro = 0.1_dp*(hi - lo)
+        do k = 1, nc
+          if (merge(cc(k).ge.hi - hc(k), cc(k).le.lo + hc(k), cc(ib).le.lo + hc(ib)) &
+               .and. reach(k).lt.ro) then
+            ro = reach(k)
+            io = k
+          end if
+        end do
+      end if
+      j = merge(c%nmid, c%n, mid)
+      if (io.eq.0) then
+        call pm_sinh_rule(j, c%nj, c%ak*dzn, lo, hi, cc(ib), hc(ib), on, s(nk + 1:), &
+             ws(nk + 1:), np)
+        nk = nk + np
+      else
+        rb = 0.5_dp*(lo + hi)
+        if (cc(ib).gt.cc(io)) then
+          k = ib
+          ib = io
+          io = k
+        end if
+        call pm_sinh_rule(j, c%nj, c%ak*dzn, lo, rb, cc(ib), hc(ib), on, s(nk + 1:), &
+             ws(nk + 1:), np)
+        nk = nk + np
+        call pm_sinh_rule(j, c%nj, c%ak*dzn, rb, hi, cc(io), hc(io), on, s(nk + 1:), &
+             ws(nk + 1:), np)
+        nk = nk + np
+      end if
       lo = hi
     end do
 

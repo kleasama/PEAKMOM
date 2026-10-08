@@ -76,8 +76,135 @@ def _shapes(p, abc, lam, E, u, out):
 
 
 @njit(cache=True)
+def _seg_closest(r, a, b):
+    """Parameter of the point of the segment a-b closest to r."""
+    d = b - a
+    dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
+    t = ((r[0] - a[0]) * d[0] + (r[1] - a[1]) * d[1] + (r[2] - a[2]) * d[2]) / dd
+    return min(max(t, 0.0), 1.0)
+
+
+@njit(cache=True)
+def _sinh_nodes(lo, hi, cen, h, PL, kl, xg, wg, s, ws):
+    """Panelled Gauss rule on [lo, hi] sinh-mapped about cen with width h (at most the length), one panel
+    per PL in the sinh variable and per phase 2 of kl (|k| times the length); returns the count."""
+    h = min(h, hi - lo)
+    slo = math.asinh((lo - cen) / h)
+    shi = math.asinh((hi - cen) / h)
+    npan = max(1, int(math.ceil((shi - slo) / PL)), int(math.ceil(kl / 2.0)))
+    dl = (shi - slo) / npan
+    n = 0
+    for ip in range(npan):
+        for ig in range(xg.shape[0]):
+            sig = slo + dl * (ip + xg[ig])
+            s[n] = cen + h * math.sinh(sig)
+            ws[n] = dl * wg[ig] * h * math.cosh(sig)
+            n += 1
+    return n
+
+
+@njit(cache=True)
+def _inner_tensor(r, Q, nQ, A2, p, abc, k, want_c, xg, wg, PL, outS, outC):
+    """S_j(r), S'_j(r) of Q for r whose projection lies well outside Q: Duffy about the sharpest vertex,
+    x = v0 + s d(t), d(t) = (1 - t)(v1 - v0) + t(v2 - v0), sinh maps in t about the ray through the closest
+    point of Q and in s about that point along every ray."""
+    M = abc.shape[0]
+    ng = xg.shape[0]
+    ik = 1j * k
+    lam = np.empty(3)
+    E = np.zeros(3)
+    Nb = np.empty(M)
+    # Sharpest vertex v0 (largest cosine), its neighbours v1, v2 in the cyclic order.
+    best = -2.0
+    i0 = 0
+    for i in range(3):
+        a = Q[(i + 1) % 3] - Q[i]
+        b = Q[(i + 2) % 3] - Q[i]
+        c = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / math.sqrt((a @ a) * (b @ b))
+        if c > best:
+            best = c
+            i0 = i
+    i1 = (i0 + 1) % 3
+    i2 = (i0 + 2) % 3
+    v0 = Q[i0]
+    e1 = Q[i1] - v0
+    e2 = Q[i2] - v0
+    # Closest point of Q to r (on an edge, r being outside): its barycentrics from the edge
+    # parameter (a Gram solve would be as ill-conditioned as the triangle is thin), then
+    # (s*, t*) and the distance.
+    dmin = 1e300
+    cs = 0.0
+    ct = 0.5
+    for e in range(3):
+        ia = (e + 1) % 3
+        ib = (e + 2) % 3
+        t = _seg_closest(r, Q[ia], Q[ib])
+        c = Q[ia] + t * (Q[ib] - Q[ia])
+        d = math.sqrt((r - c) @ (r - c))
+        if d < dmin:
+            dmin = d
+            lam[0] = 0.0
+            lam[1] = 0.0
+            lam[2] = 0.0
+            lam[ia] = 1.0 - t
+            lam[ib] = t
+            cs = lam[i1] + lam[i2]
+            ct = lam[i2] / cs if cs > 1e-12 else 0.5
+    w0 = (r[0] - v0[0]) * nQ[0] + (r[1] - v0[1]) * nQ[1] + (r[2] - v0[2]) * nQ[2]
+    e12 = math.sqrt((e2 - e1) @ (e2 - e1))
+    ts = np.empty(128 * ng)
+    wts = np.empty(128 * ng)
+    ss = np.empty(64 * ng)
+    wss = np.empty(64 * ng)
+    # t pieces split where the far edge s = 1 passes closest to r (the near ridge of a thin Q
+    # leaves through it), each about the nearer of that crossing and the closest point.
+    ht = dmin / max(cs * e12, 1e-300)
+    te = _seg_closest(r, Q[i1], Q[i2])
+    pe = Q[i1] + te * (Q[i2] - Q[i1])
+    he = math.sqrt((r - pe) @ (r - pe)) / e12
+    nt = 0
+    lo = 0.0
+    for piece in range(2):
+        hi = te if piece == 0 else 1.0
+        if hi - lo > 1e-12:
+            if ht + max(lo - ct, ct - hi, 0.0) <= he + max(lo - te, te - hi, 0.0):
+                nt += _sinh_nodes(lo, hi, ct, ht, PL, 0.0, xg, wg, ts[nt:], wts[nt:])
+            else:
+                nt += _sinh_nodes(lo, hi, te, he, PL, 0.0, xg, wg, ts[nt:], wts[nt:])
+        lo = hi
+    for it in range(nt):
+        t = ts[it]
+        d = (1.0 - t) * e1 + t * e2
+        dn = math.sqrt(d @ d)
+        # closest s along this ray and the distance there
+        sst = ((r - v0) @ d) / (dn * dn)
+        pc = v0 + min(max(sst, 0.0), 1.0) * d
+        drs = math.sqrt((r - pc) @ (r - pc))
+        ns = _sinh_nodes(0.0, 1.0, sst, drs / dn, PL, abs(k) * dn, xg, wg, ss, wss)
+        for i_s in range(ns):
+            sv = ss[i_s]
+            x = v0 + sv * d
+            R = math.sqrt((r - x) @ (r - x))
+            lam[i0] = 1.0 - sv
+            lam[i1] = sv * (1.0 - t)
+            lam[i2] = sv * t
+            _shapes(p, abc, lam, E, 0.0, Nb)
+            eikr = np.exp(ik * R)
+            wt = A2 * sv * wts[it] * wss[i_s]
+            vS = wt * eikr / (PI4 * R)
+            for j in range(M):
+                outS[j] += vS * Nb[j]
+            if want_c:
+                vC = -w0 * wt * (ik * R - 1.0) * eikr / (PI4 * R * R * R)
+                for j in range(M):
+                    outC[j] += vC * Nb[j]
+
+
+@njit(cache=True)
 def _inner(r, Q, nQ, A2, diam, p, abc, k, want_c, xg, wg, PL, outS, outC):
-    """Adds S_j(r) and, if want_c, S'_j(r) of the triangle Q (unit normal nQ, twice the area A2) to outS, outC."""
+    """Adds S_j(r) and, if want_c, S'_j(r) of the triangle Q (unit normal nQ, twice the area A2) to outS, outC:
+    the signed edge decomposition about the projection of r, or the tensor scheme when the projection lies
+    more than a height and a half outside Q (the signed pieces would cancel by the aspect ratio)."""
     M = abc.shape[0]
     Nb = np.empty(M)
     E = np.empty(3)
@@ -93,6 +220,9 @@ def _inner(r, Q, nQ, A2, diam, p, abc, k, want_c, xg, wg, PL, outS, outC):
         px = rho - Q[a]
         lam[e] = ((ex[1] * px[2] - ex[2] * px[1]) * nQ[0] + (ex[2] * px[0] - ex[0] * px[2]) * nQ[1]
                   + (ex[0] * px[1] - ex[1] * px[0]) * nQ[2]) / A2
+    if min(lam[0], lam[1], lam[2]) < -1.5:
+        _inner_tensor(r, Q, nQ, A2, p, abc, k, want_c, xg, wg, PL, outS, outC)
+        return
     aw0 = abs(w0)
     sgw = 1.0 if w0 > 0.0 else -1.0
     ng = xg.shape[0]
