@@ -66,7 +66,7 @@ int peakmom_eval_tested_blocks(int nt, const double *vt /*9,nt*/, int ns, const 
 | `tol` | 1e-8 | target relative accuracy; `est` is the achieved estimate |
 | `far_ratio` | 0.25 | distance/diameter below which a non-touching pair takes the near path |
 | `snap` | 1e-10 | vertices of the two triangles within `snap`·diam are the same vertex (0: default) |
-| `fixed_order` | 0 | > 0: one fixed quadrature order, no estimate (`est` = −1); −1: the a-priori order of every path, one evaluation and no estimate |
+| `fixed_order` | 0 | > 0: one fixed quadrature order, no estimate (`est` = −1); −1: the a-priori order of every path, one evaluation, `est` the tolerance it was chosen for (a rounding floor or a near remainder above it is still reported, status 5) |
 | `threads` | 0 | threads for batched, point and plane-wave calls (0: `OMP_NUM_THREADS` if set, else the CPUs available to the process) |
 
 `fixed_order` = −1 trades the accuracy contract for speed, and pays only at tight tolerances:

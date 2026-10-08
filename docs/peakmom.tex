@@ -737,7 +737,7 @@ field & default & meaning\\
 \code{tol} & $10^{-8}$ & target relative accuracy of every block; \code{est} reports the achieved estimate\\
 \code{far\_ratio} & 0.25 & distance/diameter below which a non-touching pair takes the near path\\
 \code{snap} & $10^{-10}$ & vertices of the two triangles within \code{snap}$\cdot\max\diam$ are one shared vertex (0: default)\\
-\code{fixed\_order} & 0 & $>0$: one fixed quadrature order on every adaptive path, no estimate (\code{est} $=-1$)\\
+\code{fixed\_order} & 0 & $>0$: one fixed quadrature order on every adaptive path, no estimate (\code{est} $=-1$); $-1$: the a-priori order of every path, \code{est} the tolerance it was chosen for\\
 \code{threads} & 0 & threads of the batched, point and plane-wave entries (0: \code{OMP\_NUM\_THREADS} if set, else the CPUs of the process)\\
 \bottomrule
 \end{tabular}
@@ -844,8 +844,9 @@ $3\cdot10^{-5}\diam$ as the source had a $K$ block $6\cdot10^{-7}$ of $L$ off at
 \code{tol} $10^{-8}$ with every $D$ within its estimate; a null $K$ of a coplanar pair is
 judged at the scale of $A$). \code{fixed\_order} $=-1$ keeps the a-priori order of
 every path -- the degree of the far model, $n_1$ of \code{touch\_order}, the first Gauss order of
-a point -- and evaluates once, without the confirmation that turns an order into an estimate; like
-a positive \code{fixed\_order} it reports \code{est} $=-1$ and is outside the accuracy contract.
+a point -- and evaluates once, without the confirmation that turns an order into an estimate; it
+reports \code{est} $=$ \code{tol}, the value the order was chosen for (the rounding floor and a near
+remainder above it are still reported, with status 5), and is outside the accuracy contract.
 It is worth having where the caller knows what it needs: the \code{L} fill of the 1280-triangle
 sphere at \code{tol} $10^{-6}$ runs $1.3\times$ faster and the L$\mid$nK fill $1.5\times$. It is
 not a loose-tolerance mode. At \code{tol} $10^{-3}$ it is 6\% \emph{slower} than the ladder,

@@ -531,7 +531,8 @@ program test_api
        c_null_ptr, c_null_ptr, c_null_ptr, est)
   call check(st.eq.5 .and. est.ge.1.0e-2_dp, 'under-resolved near pair not met')
 
-  ! The a-priori orders on trust: no estimate, and a far pair still near the ladder.
+  ! The a-priori orders on trust: est is the tolerance they were chosen for, and a far
+  ! pair is still near the ladder; a self pair of a cap reports its rounding floor.
   o%tol = 1.0e-8_dp
   o%fixed_order = 0
   st = peakmom_eval_tested_pair(vt, vs, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
@@ -541,9 +542,14 @@ program test_api
   st2 = peakmom_eval_tested_pair(vt, vs, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
        c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, o, c_loc(a), &
        c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, eb(1))
-  call check(st.eq.0 .and. st2.eq.0 .and. eb(1).lt.0 .and. &
+  call check(st.eq.0 .and. st2.eq.0 .and. eb(1).eq.o%tol .and. &
        maxval(abs(a - zl)).le.1.0e-5_dp*maxval(abs(zl)), &
-       'trusted orders: no estimate, and within 1e-5 of the ladder')
+       'trusted orders: est is the tolerance, and within 1e-5 of the ladder')
+  o%tol = 1.0e-13_dp
+  st = peakmom_eval_moments_pair(vj1, vj1, 0.0_dp, 0.0_dp, 1, 1, o, c_loc(zl), &
+       c_null_ptr, c_null_ptr, c_null_ptr, est)
+  call check(st.eq.5 .and. est.gt.1.0e-13_dp, 'trusted orders: the rounding floor stays')
+  o%tol = 1.0e-8_dp
   o%fixed_order = -2
   st = peakmom_eval_moments_pair(vt, vs, 1.0_dp, 0.0_dp, 1, 1, o, c_loc(zd), c_null_ptr, &
        c_null_ptr, c_null_ptr, est)

@@ -122,7 +122,8 @@ contains
 !=========================================================================================
 ! True when 0 < tol < 1, far_ratio is finite and positive, 0 < snap < 1 and
 ! -1 <= fixed_order <= 64: -1 takes the a-priori order of every path on trust, one
-! evaluation and no estimate, as a positive fixed_order does for an order of its own.
+! evaluation, est the tolerance the order was chosen for (at least the floors); a
+! positive fixed_order takes an order of its own with no estimate.
 
   pure logical function opts_ok(o)
     implicit none
@@ -981,9 +982,9 @@ contains
 
 !=========================================================================================
 ! A and C (wa, wc) of a near (pm_near_tri) or touching (pm_touch_tri) pair at the
-! touch_order sequence until the relative change est <= tol (est = -1 at a fixed order);
-! A, always integrated, is always judged; a near pair reports at least the floor of its
-! potentials.
+! touch_order sequence until the relative change est <= tol (est = -1 at a fixed order,
+! tol on trust); A, always integrated, is always judged; a near pair reports at least the
+! floor of its potentials.
 
   pure subroutine pair_block(near, pt, ps, p, k, wa, wc, opts, a, c, est)
     implicit none
@@ -1018,7 +1019,8 @@ contains
       est = rel_change(a1, a0, c1, c0, m, .true., wc, max(tri_diam(pt), tri_diam(ps)))
       if (est.le.opts%tol) exit
     end do
-    if (near .and. opts%fixed_order.eq.0) then
+    if (opts%fixed_order.lt.0) est = opts%tol
+    if (near .and. opts%fixed_order.le.0) then
       est = max(est, er, pm_near_floor(pt, ps, p, k, opts%tol))
     end if
     if (wa) a(1:m, 1:m) = a1(1:m, 1:m)
@@ -1094,6 +1096,7 @@ contains
     dmod = pm_far_rule_degree(deg)
     if (opts%fixed_order.lt.0) then
       call pm_far_tri(n, pt, ps, p, k, dmod, .true., wc, wg, a, c, g)
+      est = opts%tol
       return
     end if
     d1 = max(dmod, pm_far_rule_degree(2*p + 2))
@@ -1214,10 +1217,10 @@ contains
 !=========================================================================================
 ! The ladder lad of edge l of pt against ps run from its state: the first rung if none
 ! was taken, then at least more further rungs, then rungs until the change is within
-! opts%tol or the top (touch_max, pm_far_maxdeg); a fixed order takes one rung.  Touching
-! and near edges climb the touch_order sequence (a near edge reports at least its
-! remainder and floor), far edges the rules two degrees apart with the credited change,
-! b0 moved to where the credit puts it.
+! opts%tol or the top (touch_max, pm_far_maxdeg); a fixed order takes one rung (tol on
+! trust).  Touching and near edges climb the touch_order sequence (a near edge reports at
+! least its remainder and floor), far edges the rules two degrees apart with the credited
+! change, b0 moved to where the credit puts it.
 
   pure subroutine edge_run(pt, ps, p, k, opts, more, lad)
     implicit none
@@ -1252,13 +1255,15 @@ contains
         lad%chg = rel_change(lad%b, lad%b0, lad%b, lad%b0, m, .true., .false., 1.0_dp)
         lad%est = lad%chg
       end do
-      if (lad%near .and. opts%fixed_order.eq.0) then
-        lad%est = max(lad%chg, lad%er, pm_near_floor(pt, ps, p, k, opts%tol))
+      if (opts%fixed_order.lt.0) lad%est = opts%tol
+      if (lad%near .and. opts%fixed_order.le.0) then
+        lad%est = max(lad%est, lad%er, pm_near_floor(pt, ps, p, k, opts%tol))
       end if
     else if (opts%fixed_order.ne.0) then
       if (lad%i.eq.0) call pm_far_edge(pt, lad%l, ps, p, k, lad%deg, lad%b)
       lad%b0(1:m, 1:m) = lad%b(1:m, 1:m)
       lad%i = 1
+      if (opts%fixed_order.lt.0) lad%est = opts%tol
     else
       if (lad%i.eq.0) then
         lad%d1 = pm_far_rule_degree(lad%deg)
@@ -1324,8 +1329,8 @@ contains
 !=========================================================================================
 ! S_j = int_T' g N_j, S'_j = int_T' dg/dn' N_j and grad S_j (T' = ps0) at the points
 ! pts(:, i) over successive gauss_orders, est the largest relative change of the last two
-! orders (-1 at a fixed order).  An unchanged result (the same direct rule twice) verifies
-! nothing, so the orders go on.
+! orders (-1 at a positive fixed order, tol on trust).  An unchanged result (the same
+! direct rule twice) verifies nothing, so the orders go on.
 
   pure subroutine pm_mom_point(ps0, p, k, pts, opts, s, sp, gs, est, status)
     implicit none
@@ -1380,7 +1385,8 @@ contains
       sp(1:m, ip) = sp1(1:m)
       gs(:, 1:m, ip) = gs1(:, 1:m)
     end do
-    est = merge(-1.0_dp, max(est, cond_eps*cond), opts%fixed_order.ne.0)
+    if (opts%fixed_order.lt.0) est = opts%tol
+    est = merge(-1.0_dp, max(est, cond_eps*cond), opts%fixed_order.gt.0)
     status = finish(est, opts%tol)
     ok = finite_block(s(1:m, 1:size(pts, 2))) .and. finite_block(sp(1:m, 1:size(pts, 2)))
     do q = 1, 3
@@ -1395,7 +1401,7 @@ contains
 
 !=========================================================================================
 ! P_j(d) = int_T' N_j exp(ik d.y) (T' = ps) for the unit directions d = dirs(:, i) at the
-! a-priori collapsed Gauss order; est = tol (-1 at a fixed order).
+! a-priori collapsed Gauss order; est = tol (-1 at a positive fixed order).
 
   pure subroutine pm_mom_pw(ps, p, k, dirs, opts, pmom, est, status)
     implicit none
@@ -1423,7 +1429,7 @@ contains
     m = (p + 1)*(p + 2)/2
     call pm_pw_eval(ps, p, k, dirs, fixed_or(opts, pm_pw_order(abs(k)*dm, opts%tol)), &
          pmom)
-    est = merge(-1.0_dp, max(opts%tol, cond_eps*cond), opts%fixed_order.ne.0)
+    est = merge(-1.0_dp, max(opts%tol, cond_eps*cond), opts%fixed_order.gt.0)
     status = finish(est, opts%tol)
     if (.not.all(ieee_is_finite(abs(pmom(1:m, 1:size(dirs, 2)))))) &
          status = pm_err_nonfinite_input

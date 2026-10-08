@@ -840,7 +840,8 @@ def check_api(rng):
 
 
 def check_fixed(rng):
-    """fixed_order modes: -1 and positive orders agree with the ladder to the expected level and report est -1."""
+    """fixed_order modes: -1 and positive orders agree with the ladder to the expected level; est is tol
+    (or a floor above it) on trust and -1 at a positive order."""
     for cls in ('self', 'edge', 'vertex', 'near', 'far'):
         for trial in range(3 if not QUICK else 1):
             T = random_tri(rng)
@@ -851,8 +852,9 @@ def check_fixed(rng):
                 m, e, st = moments(T, S, kd, p=1, tol=1e-8, fixed_order=fo)
                 err = max(rel(m[x], ref[x], np.abs(ref['A']).max()) for x in m)
                 want = 1e-6 if fo == -1 else 10.0
-                record('fixed_order', f'{cls} fixed_order={fo} (est must be -1 unless near)', err, want, e,
-                       0 if (st == 0 and (e == -1 or cls == 'near')) else 3, repro(T, S, kd, 1, 1e-8, f'fixed_order={fo}'))
+                ok = (st == 0 and e == 1e-8) or (st == 5 and e > 1e-8 and cls == 'near') if fo == -1 else st == 0 and e == -1
+                record('fixed_order', f'{cls} fixed_order={fo} (est tol on trust, -1 at an order)', err, want, e,
+                       0 if ok else 3, repro(T, S, kd, 1, 1e-8, f'fixed_order={fo}'))
 
 
 def check_complex_k(rng):

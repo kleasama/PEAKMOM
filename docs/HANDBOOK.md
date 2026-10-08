@@ -189,7 +189,8 @@ $$ n_1 = \max\!\Big(3,\;\Big\lceil 4 + \frac{\log_{10}(1/\text{tol}) - 4.6}{1.15
 **Algorithm 3.1** (`pair_block`). Evaluate at $n_1$; for $i = 2, 3, \dots$ while $n_{i-1} < 32$: evaluate at
 $n_i$, `est` $= \delta(n_i, n_{i-1})$ by (3.1), stop when `est ≤ tol`. A near pair then takes
 `est = max(est, remainder estimate, floor)` (§3.5). `fixed_order > 0` evaluates that order once with
-`est = −1`.
+`est = −1`; `fixed_order = −1` evaluates $n_1$ once with `est = tol` (1.2; was −1), the remainder and the
+floors still applied.
 
 Evidence (1.1): on a per-order dataset of 150 random touching pairs (three shapes including a sliver,
 $k\,d \le 12$, $p = 1, 3$, tol $10^{-4}$–$10^{-12}$) the doubling sequence is honest in 100 % of the cases
@@ -244,7 +245,9 @@ $$ \text{est} = \max\!\big(\Delta\, e^{-0.75\, s\,(d_1 - d_0 - 1)},\; 3\cdot10^{
 
 A change is the error of the coarser rule; the finer one is credited with three quarters of the model rate
 over all but one of the degrees between them; the maximum over the last two steps keeps two rules that
-happen to agree from ending the ladder. `fixed_order = −1` evaluates the model rule once (`est = −1`).
+happen to agree from ending the ladder. `fixed_order = −1` evaluates the model rule once (`est = tol`,
+the design value of the rule, since the model's own margin at the rounded degree is not an error bound:
+in that mode the touching rungs miss tol by 10–200× while the far rules beat it).
 
 Evidence: on 218 random far pairs against degree 40 the 1.0.0 ladder (start two rules below $D$, acceptance
 at tol/8 below $D$) ended two or three rules above the need, 3–4 evaluations, results 3800× below tol; the
@@ -479,7 +482,7 @@ Perregrini in 40-digit arithmetic), the jump relations of the potentials, dense 
 | pw | plane-wave moments against a dense product rule and the exact $k = 0$ integrals |
 | identity | $i_4$ against the exact RWG Gram matrix; $\mathcal K$ self blocks vanish |
 | api | bitwise identity single/stacked/grid/sym/threads, status isolation, argument rejection, concurrent callers, large batches |
-| fixed_order | −1 and positive orders against the ladder, `est = −1` |
+| fixed_order | −1 and positive orders against the ladder; `est = tol` (or a floor above it) on trust, −1 at an order |
 | complex-k | Im $k$ of both signs to the overflow edge; status 3 beyond |
 | reference (`--ref`) | random well-shaped pairs of every class, $p = 1$–3, $k \in \{0, 2 - 0.4i, 10\}$, tol $10^{-6}, 10^{-10}$ against the independent integrator, run at two resolutions; a case whose two references differ by more than tol/10 is set aside and counted. Thin shapes are left out: the integrator's polar inner scheme (signed sub-triangles about the projection of the field point) cancels by the aspect ratio of the inner triangle (a cap of $\kappa = 3\cdot10^4$ left its $D$ 19× off, one of $\kappa = 500$ still $10^{-7}$), and its outer tanh-sinh rule about the shared vertex misses an edge grazing the face 9° away ($A$ $8\cdot10^{-5}$, $C$ 20 % off, both moving with the resolution); the library agreed with the point-potential route of its own point entry to $5\cdot10^{-9}$ and $6\cdot10^{-8}$ and with its order 32 to $10^{-12}$ in these cases |
 
