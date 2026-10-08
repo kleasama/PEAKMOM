@@ -40,7 +40,7 @@ program test_api
 
   nfail = 0
   st = peakmom_version(v(1), v(2), v(3))
-  call check(st.eq.0 .and. all(v.eq.[1, 0, 0]), 'version 1.0.0')
+  call check(st.eq.0 .and. all(v.eq.[1, 1, 0]), 'version 1.1.0')
   st = peakmom_opts_default(o)
   call check(st.eq.0 .and. o%tol.eq.1.0e-8_dp .and. o%far_ratio.eq.0.25_dp .and. &
        o%snap.eq.1.0e-10_dp .and. o%fixed_order.eq.0 .and. o%threads.eq.0, 'opts default')
