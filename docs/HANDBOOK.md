@@ -481,6 +481,7 @@ test in `test_api.f90` (B11 and B12 share a commit: both change the estimate plu
 | P2 | build | loaders looked for `*.dll` only | Python/mex failed on Linux | d7dabd9 | `example_py` |
 | P3 | perf | AVX-512 library slower than AVX2 on far pairs, loader prefers it | far 20.9 vs 16.4 µs (1240 vs 754 at $k\,d$ 24) | 862f22b: `-mprefer-vector-width=256` | `bench.py` |
 | P4 | hygiene | stray artifacts in the tree | — | d7dabd9 | — |
+| P5 | build | glibc hides `Dl_info` and `dladdr` unless `_GNU_SOURCE` precedes the first system header | the gateway did not compile on Linux with Octave, `make build` stopped | PR #5: guarded define at the top of the gateway | `example_octave` |
 
 Reproducers of the stress findings are printed in its report as one-line Python calls.
 
