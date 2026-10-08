@@ -865,7 +865,7 @@ best, sphere pairs already end at $n_1 + 1$); the geometric credit of §3.2.
 
 | item | status |
 |---|---|
-| far pairs of needles (aspect $\ge 10^3$) at tol $\le 10^{-10}$ can miss tol by up to 2× with status 0 | pre-existing; the model's ellipse is that of the diameter; random shapes and the meshes of Chapter 7 do not reach it |
+| far pairs at $r \lesssim 0.4$ facing the middle of an edge (any shape, worst between needles) end at status 0 up to 35 tol in $A$, $C$, $G$, 24 tol in $D$ and 40 tol in the block $nK$ (`docs/RESEARCH.md` §1.1, Tables 1.1 and 1.4) | the first rung of `far_block` and any rung of `edge_run` can compare two rules that share their error, and the credit uses $\operatorname{asinh}(4r)$ where every triangle converges at $\operatorname{asinh}(2r)$; fix specified in Note 1, owned by the kernel thread |
 | composed $\mathcal K$ of needles sharing the short edge (B7) | the block is zero to rounding; since 9d3179a it is reported as unknown (status 5, `est` $\approx 1$) rather than silently |
 | thin triangles ($\kappa \gtrsim 10^4$) in $K$/$nL$ fills at tol $\le 10^{-8}$ | the composed block needs the edge blocks to $\text{tol}/\kappa$, beyond double precision past $\kappa \approx 10^6$: status 5 with an honest `est` (§3.7) |
 | `est` optimistic in ≈ 1 % of far cases at the noise floor (error within 10 `est`, both below $10^{-12}$) | arithmetic, not the ladder |
@@ -885,8 +885,4 @@ best, sphere pairs already end at $n_1 + 1$); the geometric credit of §3.2.
    `test_accuracy` and the stress similarity/swap checks are the gate. `make memcheck` after any change
    that adds state (a record, a work array).
 4. A fix: a regression test that fails on the old source, one commit, a row in Chapter 5.
-5. Candidates with measured headroom: the touching strips (`kernel_strip`, 75 % of a common-vertex pair:
-   a strip of 16 lanes for AVX-512, or the $v$-moments contracted before the strip); the near potentials at
-   large $k\,d$ (the remainder rule of degree 40 dominates above $k\,d \approx 30$); a credit for the touching
-   ladder that is honest (would need the per-level convergence to be monotone, e.g. by fixing the sinh
-   panels across orders).
+5. Candidates with measured headroom: the ranked proposal table of `docs/RESEARCH.md`.
