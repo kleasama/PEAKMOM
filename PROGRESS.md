@@ -239,7 +239,7 @@ does not compile on glibc (`Dl_info` needs `_GNU_SOURCE`); without Octave 10/10 
 | I4 | installed Python module finds its libraries (`<prefix>/lib`, `bin` on Windows); ctest installs to a temporary prefix and imports from there | ☑ | `install` and `install_py`; the import fails on the old install rule |
 | I5 | Python package: `pyproject.toml` (scikit-build-core over the CMake build, the three libraries inside the package), `pip install .`, wheel; examples import without `sys.path.insert`; ctest sets `PYTHONPATH` | ☑ | wheel `py3-none-linux_x86_64` with the three libraries; `plate.py` from a fresh venv: 10.2295 dB at 0°; the `sys.path.insert` of the validation scripts stays with the validation thread |
 | ⟂I2 | review | ☐ | |
-| I6 | CI matrix: Ubuntu, macOS, Windows (MSYS2 UCRT64), build and test; Octave on Ubuntu; caching only where it pays | ☐ | macOS: `-z nodelete` Linux-only; arm64 needs `pm_runtime.c` CPU probes guarded (kernel thread) |
+| I6 | CI matrix: Ubuntu, macOS, Windows (MSYS2 UCRT64), build and test; Octave on Ubuntu; caching only where it pays | ☑ | Ubuntu 24.04 with Octave (gateway, I2), memcheck label, quick stress, venv package; macOS arm64 builds the portable library alone (`PM_V3`/`PM_V4` default to x86-64 hosts), `-z nodelete` off macOS; Windows MSYS2 UCRT64; no caching (builds take a few minutes); ctest Ubuntu 131/131, macOS 68/68, Windows 130/130 |
 | I7 | coverage job with the 95 % gate (`make coverage`) | ☐ | |
 | I8 | instruction-count gate: `instr.py` compare mode against a tracked baseline | ☐ | after the validation thread's compare mode |
 | I9 | nightly workflow: full `stress.py`, `stress.py --ref`, coverage; reports as artifacts; v4 suites on an AVX-512 runner or under Intel SDE | ☐ | |

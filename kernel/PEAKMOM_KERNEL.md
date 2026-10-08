@@ -177,7 +177,7 @@ make -C .. all        # the whole pipeline from the repository root: clean, buil
 Toolchain: gfortran ≥ 13 and gcc (C11), CMake ≥ 3.21, Ninja, on Linux, macOS or Windows (presets `release`,
 `debug`, `coverage` take the compilers from the PATH; `release-tdm`, `debug-tdm` the bundled TDM-GCC of
 `../thrdpt` on Windows). The libraries are copied to `../lib/` with the suffix of the platform (`.dll`, `.so`,
-`.dylib`): `peakmom` (portable x86-64), `peakmom_v3` for AVX2/FMA with `PM_V3` (default on: dense fills
+`.dylib`): `peakmom` (portable; the only one off x86-64), `peakmom_v3` for AVX2/FMA with `PM_V3` (default on: dense fills
 1.2–1.4× faster, far pairs of high degree 2×), `peakmom_v4` for AVX-512 with `PM_V4` (default on; built with
 `-mprefer-vector-width=256`, with which it runs at or below the AVX2 time where 512-bit vectors made it 27–64% slower on far pairs), and `peakmom.mex` when `mkoctfile` is found (MATLAB:
 `mex -outdir ../lib -output peakmom peakmom_mex.c`). `peakmom_cpu_v4()` and `peakmom_cpu_v3()` answer 1 when
@@ -206,5 +206,5 @@ which `validation/profile.py` reports by routine and by line.
 the target `peakmom::peakmom` with its include directory (the CPU-specific libraries sit beside it for a
 loader of the caller's own). `make memcheck` runs the SSE2 test binaries under valgrind and `make bench-instr`
 counts their instructions per pair class under callgrind, the load-independent gate of a performance
-change; `.github/workflows/ci.yml` builds, tests, memchecks, runs the quick stress suite and installs on
-Ubuntu.
+change; `.github/workflows/ci.yml` builds and tests on Ubuntu (with Octave, memcheck, the quick stress suite and
+the package from a venv), macOS and Windows.
