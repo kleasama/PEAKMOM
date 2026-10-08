@@ -214,14 +214,27 @@ endif()
 find_program(PM_MKOCTFILE mkoctfile)
 find_program(PM_OCTAVE octave-cli)
 if(PM_MKOCTFILE AND PM_OCTAVE)
+  execute_process(COMMAND ${PM_OCTAVE} --norc --quiet --eval "disp(OCTAVE_VERSION)"
+    OUTPUT_VARIABLE PM_OCTAVE_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE)
+  if(PM_OCTAVE_VERSION VERSION_LESS 8.4)
+    message(STATUS "Octave ${PM_OCTAVE_VERSION} below 8.4 (interleaved complex API): gateway not built")
+  endif()
+endif()
+if(PM_MKOCTFILE AND PM_OCTAVE AND PM_OCTAVE_VERSION VERSION_GREATER_EQUAL 8.4)
   set(PM_MEX ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/peakmom.mex)
+  # mkoctfile keeps the distribution's CFLAGS and appends these; -Werror in CI only
   add_custom_command(OUTPUT ${PM_MEX} DEPENDS peakmom_mex.c
-    COMMAND ${CMAKE_COMMAND} -E env CPPFLAGS=-I. ${PM_MKOCTFILE} --mex -o ${PM_MEX} ${CMAKE_CURRENT_SOURCE_DIR}/peakmom_mex.c
+    COMMAND ${PM_MKOCTFILE} --mex -R2018a -Wall -Wextra $<$<BOOL:$ENV{CI}>:-Werror>
+      -o ${PM_MEX} ${CMAKE_CURRENT_SOURCE_DIR}/peakmom_mex.c
     COMMAND ${CMAKE_COMMAND} -E copy ${PM_MEX} ${CMAKE_CURRENT_SOURCE_DIR}/../lib/peakmom.mex)
   add_custom_target(peakmom_mex ALL DEPENDS ${PM_MEX})
   add_test(NAME example_octave COMMAND ${PM_OCTAVE} --norc --quiet --eval
     "addpath('${CMAKE_RUNTIME_OUTPUT_DIRECTORY}'); addpath('${CMAKE_CURRENT_SOURCE_DIR}/examples'); plate")
   list(APPEND PM_EXAMPLES example_octave)
+  add_test(NAME build_mex COMMAND ${PM_OCTAVE} --norc --quiet --eval "addpath('${CMAKE_CURRENT_SOURCE_DIR}'); \
+build_mex; addpath('${CMAKE_CURRENT_SOURCE_DIR}/../lib'); disp(peakmom('version'))")
+  set_tests_properties(build_mex PROPERTIES PASS_REGULAR_EXPRESSION
+    "${PROJECT_VERSION_MAJOR} +${PROJECT_VERSION_MINOR} +${PROJECT_VERSION_PATCH}")
 endif()
 set_tests_properties(${PM_EXAMPLES} PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
   PASS_REGULAR_EXPRESSION "0 deg[)] = +10[.]229")

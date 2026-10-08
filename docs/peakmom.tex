@@ -596,12 +596,14 @@ results are dictionaries with the pair indices first, \code{r['L'][t, s, a, b]},
 \section{MATLAB and Octave}
 \label{sec:tutm}
 \begin{enumerate}
-\item Build the gateway once; it has no link dependencies and loads the library next to itself at
-the first call (\code{peakmom\_v3} when the CPU has AVX2/FMA). The CMake build does it when
-\code{mkoctfile} is found and puts \code{peakmom.mex} into \code{lib/}; by hand:
+\item Build the gateway once; it has no link dependencies and loads the library next to
+itself at the first call (the widest of \code{peakmom\_v4} and \code{peakmom\_v3} the CPU runs,
+else \code{peakmom}). It uses the interleaved complex API, so the library writes the complex
+outputs in place, and needs MATLAB R2018a or later or Octave 8.4 or later; there is no
+separate-complex path. The CMake build makes it when \code{mkoctfile} is found and puts
+\code{peakmom.mex} into \code{lib/}; by hand, in MATLAB or Octave:
 \begin{lstlisting}
-mkoctfile --mex -o lib/peakmom kernel/peakmom_mex.c          % Octave
-mex -outdir lib -output peakmom kernel/peakmom_mex.c          % MATLAB
+run kernel/build_mex                % mex -R2018a peakmom_mex.c into lib/
 addpath('lib')
 \end{lstlisting}
 \item One function, \code{r = peakmom(cmd, ...)}; arrays in the shapes of the C API
