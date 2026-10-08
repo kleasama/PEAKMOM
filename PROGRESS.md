@@ -244,7 +244,7 @@ does not compile on glibc (`Dl_info` needs `_GNU_SOURCE`); without Octave 10/10 
 | I8 | instruction-count gate: `instr.py` compare mode against a tracked baseline | ☑ | a step of the Ubuntu 24.04 job after memcheck, `instr.py --compare` called directly (exit 1 or 2 fails the job); every count within 0.01 % of the baseline on this host (74 s on 4 CPUs) and on the runner (3 m 12 s); Ubuntu job 6 m 23 s → 9 m 47 s, 12 s of it `python3-scipy` |
 | I9 | nightly workflow: full `stress.py`, `stress.py --ref`, coverage; reports as artifacts; v4 suites on an AVX-512 runner or under Intel SDE | ☐ | |
 | ⟂I3 | review | ☐ | |
-| I10 | C++ example `examples/plate.cpp` (`std::complex` through `peakmom.h`), run by ctest | ☐ | |
+| I10 | C++ example `examples/plate.cpp` (`std::complex` through `peakmom.h`), run by ctest | ☑ | `example_cpp` where CMake finds a C++ compiler, `-std=c++11 -Wpedantic -Werror`, every status an exception; prints the 10.2295 dB of the other tutorials; 287/287 with Octave on this host |
 | I11 | gateway: interleaved complex (`mxGetComplexDoubles`, `-R2018a`), `snprintf` with truncation checks; MATLAB build script | ☐ | |
 | I12 | Fortran interface installed as a compiled module and as source; `peakmom.pc` for pkg-config; consumer builds of both checked by ctest | ☐ | |
 | I13 | examples check every return code (`plate.c`, `plate.f90`) | ☐ | |

@@ -91,7 +91,7 @@ thread's call runs on its own thread.
 
 | Language | Binding | Tutorial program (the same PEC plate, the same RCS; run by `ctest`) |
 |---|---|---|
-| C, C++ | `peakmom.h` | `examples/plate.c` |
+| C, C++ | `peakmom.h` (`peakmom_complex` is `double _Complex` in C, `std::complex<double>` in C++) | `examples/plate.c`, `plate.cpp` |
 | Fortran | `peakmom.f90`, an interface module compiled with the caller: whole arrays, optional outputs by keyword | `examples/plate.f90` |
 | Python | `peakmom.py` (ctypes, NumPy; `pip install .` at the repository root) | `examples/plate.py` |
 | MATLAB, Octave | `peakmom_mex.c`, the gateway `r = peakmom(cmd, ...)`; it loads the library next to itself | `examples/plate.m` |

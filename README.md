@@ -35,7 +35,7 @@ r = pm.tested_blocks(V, V, k, ops=pm.L | pm.NK, sym=False, tol=1e-6)
 Z_L, Z_nK, est, status = r['L'], r['nK'], r['est'], r['status']     # blocks (nt, ns, 3, 3) over the half-RWG functions
 ```
 
-`kernel/examples/plate.{py,c,f90,m}` solve the EFIE of a PEC plate end to end; `kernel/validation/sphere.py`,
+`kernel/examples/plate.{py,c,cpp,f90,m}` solve the EFIE of a PEC plate end to end; `kernel/validation/sphere.py`,
 `dielectric_sphere.py` and `emcc.py` the PEC and penetrable spheres against the Mie series and the EMCC almond
 and ogive. Toolchain: gfortran ≥ 13, gcc, CMake ≥ 3.21, Ninja; Python 3 with NumPy (the stress suite also needs
 mpmath, the Mie and EMCC benchmarks SciPy, the independent integrator numba). The build makes `lib/peakmom`

@@ -445,7 +445,7 @@ library, the C test and the tutorial programs of this chapter.
 \toprule
 language & binding (in \code{kernel/}) & tutorial program\\
 \midrule
-C, C++ & \code{peakmom.h} & \code{examples/plate.c}\\
+C, C++ & \code{peakmom.h} & \code{examples/plate.c}, \code{plate.cpp}\\
 Fortran & \code{peakmom.f90} (interface module) & \code{examples/plate.f90}\\
 Python & \code{peakmom.py} (ctypes, NumPy) & \code{examples/plate.py}\\
 MATLAB, Octave & \code{peakmom\_mex.c} (gateway \code{peakmom.mex*}) & \code{examples/plate.m}\\
@@ -457,7 +457,7 @@ MATLAB, Octave & \code{peakmom\_mex.c} (gateway \code{peakmom.mex*}) & \code{exa
 \label{sec:plate}
 A square PEC plate of side $\lambda$ in $z=0$ is lit from above by
 $\vc E^{inc}=\hat{\vc x}\,e^{\ii k\hat{\vc d}\cdot\vc r}$, $\hat{\vc d}=-\hat{\vc z}$; wanted is the
-bistatic RCS in the plane $\phi=0$. The four programs of the next sections are the same six
+bistatic RCS in the plane $\phi=0$. The five programs of the next sections are the same six
 steps, numbered alike in their comments, and print the same numbers
 (Section~\ref{sec:result}). Two of the steps are PEAKMOM calls (3 and 5); the other four are
 the caller's own bookkeeping, and they are what an integral-equation code already has.
@@ -533,7 +533,7 @@ target_include_directories(app PRIVATE peakmom/kernel)
 target_link_libraries(app PRIVATE peakmom)
 
 gcc -std=gnu11 -O2 -Ikernel kernel/examples/plate.c \
-    -Lkernel/build/release -lpeakmom -lm -o plate
+    kernel/build/release/peakmom.so -Wl,-rpath,kernel/build/release -lm -o plate
 \end{lstlisting}
 \item Fill \code{peakmom\_opts} with \code{peakmom\_opts\_default} and change what is needed
 (\code{tol}, \code{threads}).
@@ -546,6 +546,22 @@ tables of the built-in families.
 \end{enumerate}
 \lstinputlisting[style=tut,language=C]{../kernel/examples/plate.c}
 
+\section{C++}
+\label{sec:tutcpp}
+The header serves C++ unchanged: \code{peakmom\_complex} is \code{std::complex<double>}, whose
+layout C++11 fixes to that of \code{double \_Complex}, and the entries have C linkage.
+\code{examples/plate.cpp} is the program above with \code{std::vector} buffers and every status
+turned into an exception; \code{ctest} builds it with \code{-std=c++11 -Wpedantic -Werror}.
+\begin{enumerate}
+\item Build it as the C program, with the C++ compiler; the CMake lines of the C section apply
+unchanged:
+\begin{lstlisting}
+g++ -std=c++11 -O2 -Ikernel kernel/examples/plate.cpp \
+    kernel/build/release/peakmom.so -Wl,-rpath,kernel/build/release -o plate
+\end{lstlisting}
+\end{enumerate}
+\lstinputlisting[style=tut,language=C++]{../kernel/examples/plate.cpp}
+
 \section{Fortran}
 \label{sec:tutf}
 \begin{enumerate}
@@ -553,7 +569,7 @@ tables of the built-in families.
 type and \code{bind(c)} interfaces, so any Fortran 2018 compiler can use the library.
 \begin{lstlisting}
 gfortran -O2 kernel/peakmom.f90 kernel/examples/plate.f90 \
-    -Lkernel/build/release -lpeakmom -o plate
+    kernel/build/release/peakmom.so -Wl,-rpath,kernel/build/release -o plate
 \end{lstlisting}
 \item Arrays are passed whole in their natural shapes, \code{verts(3, 3, nt)} and
 \code{zl(3, 3, nt, nt)}; outputs that are not requested and the tables of the built-in families
@@ -614,7 +630,7 @@ $=[3\;3]$; \code{tabt}, \code{tabs} are the cells \code{\{fk, df, dnxf\}} of fam
 
 \section{Result}
 \label{sec:result}
-All four programs print
+All five programs print
 \begin{lstlisting}
 sigma( 0 deg) =  10.2295 dB
 sigma(30 deg) =   6.9710 dB
@@ -1483,7 +1499,7 @@ edge against the mapped pieces, a vertex on the face, a shared vertex with cross
 against a fixed high order) and the overlaps (a coplanar overlap at $p=3$: all four moments
 met, $C=0$, $A$ symmetric under the swap; a pair shifted by $10^{-7}\diam$: the identity term
 of the self pair to $10^{-5}$). \code{test/test\_c.c} calls the library from
-C, and \code{ctest} also runs the four tutorial programs of Chapter~\ref{ch:tutorial} (C, Fortran, Python and,
+C, and \code{ctest} also runs the five tutorial programs of Chapter~\ref{ch:tutorial} (C, C++, Fortran, Python and,
 when \code{mkoctfile} is found, Octave through the gateway) against the printed RCS. A sweep of 2000 random common-edge and common-vertex pairs of three shapes (a sliver among
 them), $k\diam\le12$, $p=1,3$, \code{tol} $10^{-4}$ to $10^{-12}$, against fixed order 40 found
 no touching block above $1.5\,$\code{tol} with status 0 and \code{est} within $4\times$ of the
