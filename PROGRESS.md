@@ -307,14 +307,14 @@ loader picks. Competitors are built from pinned sources outside the tree by scri
 `kernel/validation/external/`; commercial codes enter with published figures only, each with its hardware and
 source. Error measures (`docs/BENCHMARKS.md`): a block against a high-precision reference,
 $\max|Z - Z_\text{ref}|/\max|Z_\text{ref}|$; a far field against Mie or measurement, RMS dB over angle and the
-relative $L^2$ error. Cost: µs per pair and ns per matrix entry on one thread, fills per unknown on 1 and 4 threads;
+relative $L^2$ error. Cost: µs per pair on one thread; fill wall time per matrix entry, $t/N^2$, on 1 and 4 threads;
 normalisation per core and clock only where defensible, labelled indicative. Findings about PEAKMOM go to the
 coordinator as bug reports.
 
 | # | step | status | notes |
 |---|---|---|---|
 | C1 | this checklist | ☑ | ids C1–C10, checkpoints ⟂C1–⟂C10 |
-| C2 | `docs/BENCHMARKS.md` opened: the field (EMK, FEKO, WIPL-D, HFSS IE, CST, Bempp, DIRECTFN, DEMCEM, SCUFF-EM, the singular-integration literature), what each publishes, the measures and the comparability rules | ☐ | EMK = Cilliers' electromagnetic kernel library (Stellenbosch, PhD 2023) |
+| C2 | `docs/BENCHMARKS.md` opened: the field (EMK, FEKO, WIPL-D, HFSS IE, CST, Bempp, DIRECTFN, DEMCEM, SCUFF-EM, the singular-integration literature), what each publishes, the measures and the comparability rules | ☑ | EMK = Cilliers' electromagnetic kernel library (Stellenbosch, PhD 2023) |
 | C3 | `external/pairs.py`: the standard singular and near-singular test pairs (the DIRECTFN triangles, the `bench.py` classes, near gaps 0.5 to 0.001 d) with references agreed by two independent routes; PEAKMOM's error against cost per class, tol $10^{-3}$ to $10^{-12}$ | ☐ | |
 | C4 | DIRECTFN and DEMCEM built from pinned commits; a driver computing the same RWG EFIE and MFIE entries; error against cost per order on the touching C3 pairs | ☐ | ST, EA and VA only; the near gaps fall to C5 |
 | C5 | Bempp-cl (numba): its singular and regular rules at each order on the C3 pairs | ☐ | SCUFF-EM's generalised Taylor–Duffy the same way if it builds, else why not |
