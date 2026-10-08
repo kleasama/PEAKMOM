@@ -68,12 +68,14 @@ module pm_api
     complex(dp) :: k
     real(dp) :: b
     type(pm_opts) :: o
-    real(dp), pointer :: vt(:, :, :), vs(:, :, :), est(:)
-    integer, pointer :: status(:)
-    real(dp), pointer :: fkt(:, :, :, :), dft(:, :, :), dnxt(:, :, :)
-    real(dp), pointer :: fks(:, :, :, :), dfs(:, :, :), dnxs(:, :, :)
-    complex(dp), pointer :: zl(:, :, :), znl(:, :, :), zk(:, :, :), znk(:, :, :)
-    real(dp), pointer :: i4k(:, :, :), i4nk(:, :, :)
+    ! Caller arrays, all contiguous.
+    real(dp), pointer, contiguous :: vt(:, :, :), vs(:, :, :), est(:)
+    integer, pointer, contiguous :: status(:)
+    real(dp), pointer, contiguous :: fkt(:, :, :, :), dft(:, :, :), dnxt(:, :, :)
+    real(dp), pointer, contiguous :: fks(:, :, :, :), dfs(:, :, :), dnxs(:, :, :)
+    complex(dp), pointer, contiguous :: zl(:, :, :), znl(:, :, :), zk(:, :, :)
+    complex(dp), pointer, contiguous :: znk(:, :, :)
+    real(dp), pointer, contiguous :: i4k(:, :, :), i4nk(:, :, :)
   end type pairs_job
 
 ! Point-potential and plane-wave jobs of one triangle; item i is a point or a chunk of
@@ -598,6 +600,7 @@ contains
     real(dp) :: w4k(pm_max_bf, pm_max_bf), w4nk(pm_max_bf, pm_max_bf)
     type(pm_family) :: ft(tile_t), fs
     type(pm_far_pair) :: far(tile_t)
+    real(dp) :: tt(3, 3, tile_t), ts(3, 3)
     integer :: idx(tile_t), fdx(tile_t), stt(tile_t), sts, st, nf, nc, m, n
     integer :: i, it, is, j, j0, t0, t1, s0, s1, jt
 
@@ -620,8 +623,8 @@ contains
     ! index fdx of their family in ft.
     do is = s0, s1
       if (job%sym .and. is.lt.t0) cycle
-      call side(job%fam_s, job%nbf_s, job%vs(:, :, is), job%fks, job%dfs, job%dnxs, is, &
-           fs, sts)
+      ts = job%vs(:, :, is)
+      call side(job%fam_s, job%nbf_s, ts, job%fks, job%dfs, job%dnxs, is, fs, sts)
       nf = 0
       do it = t0, t1
         if (job%sym .and. is.lt.it) cycle
@@ -629,10 +632,13 @@ contains
         i = merge(job%nt*(is - 1) + it, it, job%grid)
         job%est(i) = -1
         st = sts
-        if (st.eq.pm_status_ok .and. stt(jt).eq.-1) call side(job%fam_t, job%nbf_t, &
-             job%vt(:, :, it), job%fkt, job%dft, job%dnxt, it, ft(jt), stt(jt))
+        if (stt(jt).eq.-1) then
+          tt(:, :, jt) = job%vt(:, :, it)
+          if (st.eq.pm_status_ok) call side(job%fam_t, job%nbf_t, tt(:, :, jt), job%fkt, &
+               job%dft, job%dnxt, it, ft(jt), stt(jt))
+        end if
         if (st.eq.pm_status_ok) st = stt(jt)
-        if (st.eq.pm_status_ok) call pm_tested_pair(job%vt(:, :, it), job%vs(:, :, is), &
+        if (st.eq.pm_status_ok) call pm_tested_pair(tt(:, :, jt), ts, &
              job%k, ft(jt), fs, job%ops, job%o, job%b, wl, wnl, wk, wnk, w4k, w4nk, &
              job%est(i), st, far(nf + 1))
         if (st.eq.pm_status_ok .and. far(nf + 1)%deg.gt.0) then
