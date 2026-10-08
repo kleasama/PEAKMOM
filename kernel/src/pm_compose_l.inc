@@ -20,7 +20,7 @@
     do ib = 1, nbs
       af = 0
       ad = 0
-      if (line) bd = 0
+      bd = 0                                        ! unguarded, else gfortran 16 warns
       do j = 1, m
         do i = 1, m
           af(:, i) = af(:, i) + a(i, j)*fs%fk(:, j, ib)
