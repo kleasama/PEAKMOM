@@ -1,5 +1,6 @@
-! Shared by the themed suites: the reference triangles, the failure count and the driver
-! that runs the checks named on the command line, each from the default options.
+! Shared by the themed suites: the reference triangles, the partner of vt per pair class,
+! the failure count and the driver that runs the checks named on the command line, each
+! from the default options.
 
 module test_common
 ! Constants
@@ -15,7 +16,7 @@ module test_common
 
 ! Declare the public entities.
   public :: vt, vs, unit, cap, k
-  public :: check
+  public :: partner, check
   public :: run_checks
 
 ! Constant definitions
@@ -41,6 +42,54 @@ module test_common
   end interface
 
 contains
+
+!=========================================================================================
+! The partner of vt in the pair class cls: self (vertices rotated), edge, vertex,
+! vertex_on_edge, vertex_on_face, piercing, overlap, near or far.
+
+  function partner(cls) result(vc)
+    implicit none
+
+! Parameters
+    character(len=*), intent(in) :: cls
+    real(c_double) :: vc(9)
+
+! Local variables
+    real(dp) :: x(3)
+    integer :: i
+
+    select case (cls)
+    case ('self')
+      vc = [vt(4:9), vt(1:3)]
+    case ('edge')
+      vc = [vt(4:6), vt(1:3), 0.9_dp, -0.6_dp, -0.4_dp]
+    case ('vertex')
+      vc = [vt(1:3), vt(1:3) + [-0.9_dp, -0.2_dp, 0.3_dp], &
+           vt(1:3) + [-0.4_dp, -0.9_dp, -0.2_dp]]
+    case ('vertex_on_edge')
+      x = 0.6_dp*vt(1:3) + 0.4_dp*vt(4:6)
+      vc = [x, x + [0.2_dp, -0.6_dp, 0.4_dp], x + [-0.3_dp, -0.5_dp, 0.5_dp]]
+    case ('vertex_on_face')
+      x = 0.3_dp*vt(1:3) + 0.3_dp*vt(4:6) + 0.4_dp*vt(7:9)
+      vc = [x, x + [0.5_dp, 0.1_dp, 0.6_dp], x + [-0.2_dp, 0.4_dp, 0.5_dp]]
+    case ('piercing')
+      x = (vt(1:3) + vt(4:6) + vt(7:9))/3
+      vc = [x + [0.3_dp, 0.2_dp, -0.5_dp], x + [-0.4_dp, 0.1_dp, 0.6_dp], &
+           x + [0.1_dp, -0.4_dp, 0.3_dp]]
+    case ('overlap')
+      vc = vt + 0.3_dp*[(vt(4:6) - vt(1:3), i = 1, 3)]
+    case ('near')
+      vc = vt + [([0.1_dp, 0.05_dp, 0.1_dp], i = 1, 3)]
+    case ('far')
+      vc = vt + [([3.0_dp, 0.4_dp, 0.7_dp], i = 1, 3)]
+    case default
+      error stop 'unknown pair class '//cls
+    end select
+
+! Finished
+    return
+  end function partner
+
 
 !=========================================================================================
 ! Prints the outcome of a check and counts a failure.

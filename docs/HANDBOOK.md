@@ -27,7 +27,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 |---|---|
 | `kernel/src/*.f90`, `*.inc`, `pm_runtime.c` | the library (Fortran 2018 + one C file); `pm_far_core.inc` and `pm_compose_*.inc` are included once per shape count |
 | `kernel/peakmom.h`, `peakmom.f90`, `peakmom.py`, `peakmom_mex.c` | C header, Fortran interface module, ctypes binding, MATLAB/Octave gateway |
-| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), the themed suites `test_<theme>.f90` on `test_common.f90` (159 contract, symmetry and regression checks, §6.1), `test_c.c`, `reference*.txt` |
+| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), the themed suites `test_<theme>.f90` on `test_common.f90` (205 contract, symmetry, invariance and regression checks, §6.1), `test_c.c`, `reference*.txt` |
 | `kernel/validation/` | `bench.py`, `sphere.py`, `dielectric_sphere.py`, `emcc.py`, `stress.py`, `reference.py` (independent integrator), `tri_rules.py`, `linecov.py`, `profile.py` |
 | `kernel/validation/external/`, `docs/BENCHMARKS.md` | the competitive benchmarks: `pairs.py` (the common test pairs) and the report that grades PEAKMOM against other codes |
 | `kernel/examples/` | the PEC plate in C, Fortran, Python, MATLAB (run by `ctest`) |
@@ -45,7 +45,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 |---|---|---|
 | `make clean` | removes `kernel/build`, `lib/peakmom*`, `reports/`, `__pycache__` | — |
 | `make build` | `cmake --preset release && cmake --build --preset release` | three libraries in `lib/` |
-| `make test` | `ctest --preset release`: 246 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, the tutorial in C and Fortran and, where found, in Python and in Octave (`octave-cli` and `mkoctfile`), the install into `build/release/inst` and the import of its Python package), 247 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
+| `make test` | `ctest --preset release`: 285 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, the tutorial in C and Fortran and, where found, in Python and in Octave (`octave-cli` and `mkoctfile`), the install into `build/release/inst` and the import of its Python package), 286 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
 | `make bench` | `validation/bench.py`: µs per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, 1 and all threads | `reports/bench.md` |
 | `make bench-instr` | `validation/instr.py`: callgrind instruction counts of the SSE2 library per pair by class, per point and per direction as `bench.py`, and for a 320-triangle sphere fill; load-independent; `--compare validation/data/instr.json` exits 1 on a rise and 2 on a fall above 0.5 % (§6.4) | `reports/instr.md` |
 | `make memcheck` | the `ctest` label `memcheck`, left out by the test presets: valgrind over the SSE2 accuracy suite, each themed suite with all its checks in one process and the C caller, in parallel; exit 1 on any error | — |
@@ -503,11 +503,11 @@ Reproducers of the stress findings are printed in its report as one-line Python 
 `ctest` runs, for every library the host runs, `accuracy_<library>` (27 reference pairs, tol $10^{-11}$, every
 relative error below $10^{-9}$) and the themed suites, one test per check named `<theme>.<check>.<library>`
 with the labels `<theme>` and `<library>`; then `c` and the tutorial programs (C and Fortran; Python and Octave where found). A suite program
-`test_<theme>.f90` hands its checks to the driver of `test_common.f90` (the shared triangles, `check`, the
-failure count), which runs those named on its command line, each from the default options, so that no check
+`test_<theme>.f90` hands its checks to the driver of `test_common.f90` (the shared triangles, `partner` of `vt` per pair
+class, `check`, the failure count), which runs those named on its command line, each from the default options, so that no check
 sees the options or the outputs of another; CMake registers every `case` label of its `select`, so a new
 check is a new case. A case line holds labels of `[a-z0-9_]` on one line, `case ('a', 'b_2')`, and configure
-fails on any other. 159 checks in 79 tests:
+fails on any other. 205 checks in 92 tests:
 
 | suite | checks |
 |---|---|
@@ -515,7 +515,7 @@ fails on any other. 159 checks in 79 tests:
 | `operators` | the four blocks of a far pair against direct integration, caller tables of order 1–3 against RWG, the near and far paths of one pair, $nL$ and $nK$ against order 32, the composed $K$ of a cap source and of a T-junction, identity terms under permutation |
 | `batch` | bitwise: 1 and 4 threads, batched and single, blocks and stacked pairs, threaded points and plane waves; the symmetric fill within 10 tol of the full one |
 | `geometry` | snapping, a vertex on an edge or on the face, coplanar and nearly coincident overlaps, crossing faces, piercings, a sub-snap needle, slivers and caps at their rounding floor, tip fans, folded caps |
-| `scale` | the self pair (vertices rotated) and a common-edge pair at $\|k\|$ $2.4\cdot10^6$ and Im $k = -4\cdot10^5$ against the unit-size pair, a near pair at $10^{-3}$ of its size, the forward recurrence at $k\,d = 97$ |
+| `scale` | the self pair (vertices rotated), a common-edge and a common-vertex pair at $\|k\|$ $2.4\cdot10^6$ and Im $k = -4\cdot10^5$ against the unit-size pair, a near pair at $10^{-3}$ of its size, the forward recurrence at $k\,d = 97$; under $x \to s(Rx + t)$, $k \to k/s$ ($s = 10^{-6}, 10^6$, $R$ a quarter turn about $(1, 2, 2)/3$, $k$ 2 and $2 - 0.4i$, tol $10^{-10}$) the moments at order 2 and the RWG blocks with $i_4$ of every pair class of `symmetry` ($A \sim s^3$, the rest $\sim s^2$), the point potentials ($S \sim s$, $S'$ invariant, $\nabla S$ turned by $R$) and the plane-wave moments ($s^2 e^{ik\,(Ru)\cdot t}$) |
 | `points` | lossy decay far away, the principal value on the surface, status 0 within 10 tol |
 | `symmetry` | per pair class against `vt` (self with rotated vertices, common edge, common vertex, a vertex on an edge or on the face, piercing, coplanar overlap, near, far) at $k$ 2 and $2 - 0.4i$, tol $10^{-10}$ ($10^{-8}$ for the piercing pair): $A$, $B$ and $D$ at orders 1–3 under the swap, $C(T,T') = -C(T',T)^\mathsf T$ for near and far; for the four family pairs $(a, b)$ of RWG and $\hat n\times$ RWG, with $\bar a = \hat n\times a$ and $s = \pm1$ for $a$ RWG or $\hat n\times$ RWG, $Z^L$, $Z^K$ and $i_4^K$ against the transposes of the swapped pair with $(b, a)$ ($i_4^K$ negated), $Z^{nK} = s\,Z^K(T',T;b,\bar a)^\mathsf T$, $i_4^{nK} = -s\,i_4^K(T',T;b,\bar a)^\mathsf T$ and, for $b = \hat n\times$ RWG, $Z^{nL} = s\,Z^L(T',T;b,\bar a)^\mathsf T$ (an RWG source keeps in $Z^{nL}$ the edge line charges that $Z^L$ of an $\hat n\times$ RWG source omits); within 10 times the larger of tol and the estimates, every block on a scale of at least $10^{-3}$ of $Z^L$ |
 
