@@ -489,6 +489,7 @@ estimate plumbing of `pm_mom_pair`).
 | P4 | hygiene | stray artifacts in the tree | — | d7dabd9 | — |
 | P5 | build | glibc hides `Dl_info` and `dladdr` unless `_GNU_SOURCE` precedes the first system header | the gateway did not compile on Linux with Octave, `make build` stopped | PR #5: guarded define at the top of the gateway | `example_octave` |
 | P6 | build | `peakmom.py` installed under `share/peakmom`, so its `../lib` was `share/lib` | `import peakmom` from an install tree failed | PR #9: the package `peakmom` beside the libraries, the loader searching its own directory, its parent and `../lib` | `install_py` |
+| P7 | build | gfortran 16 (Homebrew on macOS, MSYS2 UCRT64 on Windows) takes `bd` of `compose_l3` as maybe used uninitialised: it is zeroed and read only under `if (line)`, a guard the compiler does not follow | `pm_compose.f90` did not compile under `-Werror` | PR #14: `bd` zeroed for every source function, results bitwise equal | `make build` with gfortran 16 (CI) |
 
 Reproducers of the stress findings are printed in its report as one-line Python calls.
 

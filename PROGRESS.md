@@ -222,6 +222,7 @@ to the old build; "numerics" steps also run `stress.py --ref`. No class count ma
 | K14 | 512-bit vectors and 16-lane strips re-measured on this host after K6 | perf | ☐ | declined in 1.2 on a 2-vCPU host |
 | K15 | next in the profile: far strips, near potentials, `pieces_pair`; the research proposals the coordinator forwards | perf | ☐ | |
 | K16 | B15: a fixed order above 40 keeps a far pair and its far edges on the far rules, capped at degree 40 (orders 41–64 went to the near route: A 1.8e-10, B 1.1e-9 off against 1.7e-12 at 40, found by the validation thread) | fix | ☑ | `fixed_order_far_top` fails on 1.2.0 in the three libraries; default options bitwise equal, counts equal |
+| K17 | P7: `compose_l` compiles on gfortran 16 (Homebrew, MSYS2 UCRT64), which took `bd` as maybe used uninitialised under `-Werror` | build | ☑ | `bd` zeroed per source function; bitwise equal, counts within 0.01 % |
 
 ### 1.3.2 Build and infrastructure
 
