@@ -101,8 +101,10 @@ For the $3\times3$ half-RWG block $Z \in \{\mathcal L, \mathcal K, \hat n\times\
 $$ \varepsilon_B = \frac{\max_{ij}|Z_{ij} - Z^\text{ref}_{ij}|}{\max_{ij}|Z^\text{ref}_{ij}|} \tag{2.1} $$
 
 $Z^\text{ref}$ is accepted when two independent routes agree to $\varepsilon_B \le 10^{-13}$: PEAKMOM at
-tol $10^{-14}$, and `kernel/validation/reference.py` (no singularity subtraction) or DIRECTFN at its top order. A
-pair whose routes agree less well is graded only at targets at least 100 times above their agreement.
+tol $10^{-14}$, and `kernel/validation/reference.py` (no singularity subtraction) or DIRECTFN at its top order. On
+near and far pairs PEAKMOM's tol $10^{-14}$ ends at its floor (status 5, est about $3\times10^{-14}$); its block
+stands as the reference there only through the agreement of the second route. A pair whose routes agree less well
+than $10^{-13}$ is graded only at targets at least 100 times above their agreement.
 Cost is µs per pair on one thread, the best of repeated calls on a batch of copies of the pair, each code timed
 around its own per-pair entry.
 
@@ -134,3 +136,39 @@ $$ e_\text{dB} = \Big(\frac1n\sum_m \big(20\log_{10}|F_m/F^\text{ref}_m|\big)^2\
 4. Normalisation across machines (per core, per GHz) is indicative only and marked as such; fill is never
    compared with total time.
 5. PEAKMOM stays a black box: the drivers pass coordinates, wavenumber and tol, nothing else.
+6. Timings run one at a time on an otherwise idle host (a neighbouring job doubled a fill time here), every
+   library held to the thread count stated, NumPy's BLAS and Numba's pool included.
+
+## 3. PEAKMOM on the test pairs
+
+`kernel/validation/external/pairs.py` (NumPy, SciPy, Numba). The touching pairs come from DIRECTFN's examples
+(`examples/Full_Paper_Examples/c++`), squares of side $d = 0.1$ at $k_0 = 2\pi$ ($\lambda/10$): the self pair ST
+is T11 of `tri_vs_quad.cpp`, $(d,d,0), (0,0,0), (d,0,0)$; EA and VA pair it with a half of the square folded
+into the plane $x = d$ of `ss_ea_one_N.cpp` and `ss_va_one_N.cpp`, $(d,d,0), (d,0,0), (d,0,d)$ across the edge
+$x = d$ and $(d,d,0), (d,2d,d), (d,2d,0)$ at the vertex $(d,d,0)$. The near pairs lift ST's triangle by $g\,d$
+above its plane and shift it by $(0.3d, 0.2d)$ in it, $g = 0.5$ to $0.001$; the far pair shifts it by
+$(3, 0.4, 0.7)\,d$. Block $\mathcal L$, error (2.1), µs per pair on one thread, best of five calls on a batch of
+200 copies (20 for near pairs).
+
+Table 3.1: µs per pair / $\varepsilon_B$ at each tol; the reference routes agree to the second column (†: PEAKMOM's
+tol $10^{-14}$ at its floor, status 5, est $3\times10^{-14}$). Measured on 2026-10-09 with `peakmom_v4.so` built
+from `master` at 5b12935, on the host above.
+
+| pair | routes | tol $10^{-3}$ | $10^{-4}$ | $10^{-6}$ | $10^{-8}$ | $10^{-10}$ | $10^{-12}$ |
+|---|---|---|---|---|---|---|---|
+| ST | 2e-16 | 11.4 / 1.1e-6 | 11.3 / 1.1e-8 | 11.4 / 1.0e-10 | 11.5 / 3.2e-12 | 14.0 / 7.6e-15 | 14.0 / 1.9e-16 |
+| EA | 2e-16 | 33.9 / 1.2e-4 | 71.3 / 3.8e-7 | 110 / 8.7e-9 | 207 / 8.4e-13 | 269 / 2.2e-14 | 344 / 4.5e-16 |
+| VA | 3e-16 | 27.3 / 3.3e-5 | 40.1 / 5.6e-8 | 89.9 / 2.2e-11 | 122 / 2.2e-12 | 313 / 2.9e-15 | 470 / 1.2e-16 |
+| gap 0.5 d | 5e-16 † | 8.03 / 2.2e-7 | 11.6 / 3.7e-8 | 27.9 / 8.8e-9 | 55.8 / 1.5e-11 | 117 / 3.6e-13 | 193 / 3.3e-13 |
+| gap 0.1 d | 2e-15 † | 258 / 3.7e-6 | 366 / 5.3e-8 | 746 / 4.2e-10 | 1050 / 4.5e-11 | 2090 / 3.6e-13 | 3200 / 9.7e-14 |
+| gap 0.01 d | 1e-15 † | 871 / 3.0e-6 | 1380 / 7.9e-8 | 3010 / 7.6e-10 | 4330 / 4.0e-11 | 8700 / 1.8e-13 | 13400 / 3.0e-15 |
+| gap 0.001 d | 6e-15 † | 1600 / 1.7e-5 | 2510 / 9.8e-7 | 5610 / 3.4e-9 | 8220 / 1.6e-10 | 16200 / 4.6e-13 | 24800 / 1.8e-14 |
+| far | 3e-16 † | 3.27 / 5.9e-9 | 3.34 / 5.9e-9 | 3.93 / 9.1e-11 | 6.20 / 3.7e-13 | 10.5 / 2.5e-14 | 16.5 / 3.0e-16 |
+
+Every block meets its tol, by a factor of 8 (EA) to $1.7\times10^5$ (far) at $10^{-3}$: the first rung of each
+ladder is already finer than that tol asks, so loose tolerances buy little (the self pair costs 11.3 to 11.5 µs
+from $10^{-3}$ to $10^{-8}$). Near pairs are the expensive class: a triangle $0.1d$ above another costs 23 times
+the self pair at $10^{-3}$, and at $0.001d$ 1.6 to 25 ms. The self pair's cost depends on how rounding breaks the
+tie between its two equal legs: the congruent $(0,0,0), (d,0,0), (0,d,0)$, ST turned by 90° in its plane, costs
+16 µs at $10^{-3}$ (error $4.1\times10^{-6}$) and 24 µs at $10^{-8}$, against 11.4 and 11.5 µs for ST; a scalene
+triangle turned in its plane keeps one cost and one error.
