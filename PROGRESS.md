@@ -170,15 +170,16 @@ Instruction counts (callgrind, SSE2 build, 20 pairs): touching classes −2…�
 
 ## 1.3 series (opened 2026-10-08)
 
-Four parallel threads, each on its own branches through small pull requests reviewed by the
+Five parallel threads, each on its own branches through small pull requests reviewed by the
 coordinator before merge. A thread edits only the files it owns and its own sub-section here.
 
 | thread | owns | docs |
 |---|---|---|
 | Kernel | `kernel/src`, `kernel/peakmom.h`, `kernel/exports.def`; bindings only in a PR that adds an API entry | handbook 2, 4, 5, 8; textbook mathematics and implementation chapters |
 | Build and infrastructure | CMake, presets, Makefile, `.github`, `kernel/peakmom.f90`, `kernel/peakmom.py`, `kernel/peakmom_mex.c`, `kernel/examples`, README, CHANGELOG | handbook 1, 10; textbook tutorial, build and limits chapters; `kernel/PEAKMOM_KERNEL.md` |
-| Benchmark and validation | `kernel/test`, `kernel/validation`, reference data | handbook 3, 6, 7 |
+| Benchmark and validation | `kernel/test`, `kernel/validation` except `kernel/validation/external/`, reference data | handbook 3, 6, 7 |
 | Research | `docs/RESEARCH.md` | handbook 9 |
+| Competitive benchmarking | `docs/BENCHMARKS.md`, `kernel/validation/external/` | `docs/BENCHMARKS.md` |
 
 One exception: the pull request whose change moves an instruction count saves `kernel/validation/data/instr.json`
 again (`instr.py --save`) in the same commit, whichever thread owns it.
@@ -296,3 +297,29 @@ kernel thread receives a specification through the coordinator, never a patch to
 | N7 | Note 7: lossy media (Im k·d ≫ 1): degree model, decay credit, floors | ☐ | |
 | N8 | handbook 9 in line with the notes | ☐ | the proposal table at the top of `docs/RESEARCH.md` is refreshed by every note |
 | ⟂N3 | review | ☐ | |
+
+### 1.3.5 Competitive benchmarking
+
+Branch `claude/compete-ioc8jy`, restarted from `master` after each merge. Each step C*n* is one pull request
+and its checkpoint ⟂C*n*: CI green, coordinator review, rebase merge. Host (as `lscpu` reports it): Intel Xeon
+Processor @ 2.80 GHz, 4 vCPU under KVM, AVX-512, 15 GB; gfortran 13.3.0; PEAKMOM `master`, the library the
+loader picks. Competitors are built from pinned sources outside the tree by scripts in
+`kernel/validation/external/`; commercial codes enter with published figures only, each with its hardware and
+source. Error measures (`docs/BENCHMARKS.md`): a block against a high-precision reference,
+$\max|Z - Z_\text{ref}|/\max|Z_\text{ref}|$; a far field against Mie or measurement, RMS dB over angle and the
+relative $L^2$ error. Cost: µs per pair and ns per matrix entry on one thread, fills per unknown on 1 and 4 threads;
+normalisation per core and clock only where defensible, labelled indicative. Findings about PEAKMOM go to the
+coordinator as bug reports.
+
+| # | step | status | notes |
+|---|---|---|---|
+| C1 | this checklist | ☑ | ids C1–C10, checkpoints ⟂C1–⟂C10 |
+| C2 | `docs/BENCHMARKS.md` opened: the field (EMK, FEKO, WIPL-D, HFSS IE, CST, Bempp, DIRECTFN, DEMCEM, SCUFF-EM, the singular-integration literature), what each publishes, the measures and the comparability rules | ☐ | EMK = Cilliers' electromagnetic kernel library (Stellenbosch, PhD 2023) |
+| C3 | `external/pairs.py`: the standard singular and near-singular test pairs (the DIRECTFN triangles, the `bench.py` classes, near gaps 0.5 to 0.001 d) with references agreed by two independent routes; PEAKMOM's error against cost per class, tol $10^{-3}$ to $10^{-12}$ | ☐ | |
+| C4 | DIRECTFN and DEMCEM built from pinned commits; a driver computing the same RWG EFIE and MFIE entries; error against cost per order on the touching C3 pairs | ☐ | ST, EA and VA only; the near gaps fall to C5 |
+| C5 | Bempp-cl (numba): its singular and regular rules at each order on the C3 pairs | ☐ | SCUFF-EM's generalised Taylor–Duffy the same way if it builds, else why not |
+| C6 | fill throughput: PEC sphere 1280 and 5120 triangles, RWG EFIE and EFIE + MFIE, PEAKMOM against Bempp-cl on 1 and 4 threads; published fill figures of EMK, FEKO, WIPL-D and the papers beside them | ☐ | |
+| C7 | full-solve accuracy: PEC sphere against Mie on the same meshes, PEAKMOM against Bempp-cl, tol swept until the discretisation error dominates; published solver accuracies on the same targets | ☐ | nothing expected from EMK: its accuracy is published against FEKO on its own models |
+| C8 | EMCC almond and ogive, and the Austin RCS suite where its data are public: PEAKMOM against published solver and measured curves | ☐ | measured data routed to V12; the Austin suite's data sit behind IEEE DataPort (DOI 10.21227/tbn0-sv67), its GitHub mirror is empty |
+| C9 | grade table at the top of `docs/BENCHMARKS.md`: accuracy and cost per class of comparison, with its caveats | ☐ | |
+| C10 | ranked gaps posted here for the kernel and research threads | ☐ | |
