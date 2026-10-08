@@ -9,6 +9,7 @@ program test_api
 ! Interfaces
   use pm_quadrature, only: pm_gauss_1d
   use pm_geom, only: cross3
+  use pm_shapes, only: pm_shape_nodes
   use pm_api, only: peakmom_opts, peakmom_version, peakmom_opts_default, &
        peakmom_basis_builtin, peakmom_eval_moments_pair, peakmom_eval_point_moments, &
        peakmom_eval_pw_moments, peakmom_eval_tested_pair, peakmom_eval_tested_pairs, &
@@ -570,6 +571,13 @@ program test_api
   call check(st.eq.0 .and. st2.eq.0 .and. est.le.o%tol .and. &
        maxval(abs(zl - a)).le.o%tol*maxval(abs(a)), &
        'slivers of a tip fan side by side: met at tol 1e-8, A within tol of order 32')
+  ! The RWG functions carried as order 2 and 3 tables give the blocks of order 1: the
+  ! m = 6 and 10 compose kernels of every operator on a touching, a near and a far pair.
+  do p = 2, 3
+    call prefine(vt, [vt(4:6), vt(1:3), 2*vt(7:9) - vt(1:3)], 2.4_dp, p, 'common edge')
+    call prefine(vt, vt + 0.1_dp, 2.4_dp, p, 'near')
+    call prefine(vt, vt + 3.0_dp, 2.4_dp, p, 'far')
+  end do
   o%fixed_order = -2
   st = peakmom_eval_moments_pair(vt, vs, 1.0_dp, 0.0_dp, 1, 1, o, c_loc(zd), c_null_ptr, &
        c_null_ptr, c_null_ptr, est)
@@ -598,6 +606,65 @@ contains
 ! Finished
     return
   end subroutine check
+
+
+!=========================================================================================
+! The four blocks of the RWG pair (vt, vs) at order 1 against the same functions carried
+! as caller tables of order p (their values at the order-p nodes, constant divergences).
+
+  subroutine prefine(vt, vs, k, p, what)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: vt(9), vs(9)
+    real(dp), value :: k
+    integer, value :: p
+    character(*), intent(in) :: what
+
+! Local variables
+    real(dp), allocatable, target :: ft(:, :, :), dt(:, :), nt(:, :), fs(:, :, :)
+    real(dp), allocatable, target :: ds(:, :), ns(:, :)
+    real(dp), target :: i4a(3, 3), i4b(3, 3), i4c(3, 3), i4d(3, 3)
+    complex(dp), target :: z1(3, 3, 4), z2(3, 3, 4)
+    real(dp) :: fk(3, 3, 3), df(3, 3), dn(3, 3), e1, e2
+    integer :: abc(3, 10), m, j, i, st, st1, st2, p1, nb
+
+    m = (p + 1)*(p + 2)/2
+    allocate (ft(3, m, 3), dt(m, 3), nt(m, 3), fs(3, m, 3), ds(m, 3), ns(m, 3))
+    call pm_shape_nodes(p, abc, st)
+    st = peakmom_basis_builtin(1, vt, p1, nb, fk, df, dn)
+    do i = 1, 3
+      do j = 1, m
+        ft(:, j, i) = matmul(fk(:, :, i), abc(:, j))/p
+      end do
+      dt(:, i) = df(1, i)
+      nt(:, i) = dn(1, i)
+    end do
+    st = peakmom_basis_builtin(1, vs, p1, nb, fk, df, dn)
+    do i = 1, 3
+      do j = 1, m
+        fs(:, j, i) = matmul(fk(:, :, i), abc(:, j))/p
+      end do
+      ds(:, i) = df(1, i)
+      ns(:, i) = dn(1, i)
+    end do
+    st1 = peakmom_eval_tested_pair(vt, vs, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
+         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 15, o, &
+         c_loc(z1(:, :, 1)), c_loc(z1(:, :, 2)), c_loc(z1(:, :, 3)), c_loc(z1(:, :, 4)), &
+         c_loc(i4a), c_loc(i4b), e1)
+    st2 = peakmom_eval_tested_pair(vt, vs, k, 0.0_dp, 0, 0, p, 3, 3, c_loc(ft), &
+         c_loc(dt), c_loc(nt), c_loc(fs), c_loc(ds), c_loc(ns), 15, o, &
+         c_loc(z2(:, :, 1)), c_loc(z2(:, :, 2)), c_loc(z2(:, :, 3)), c_loc(z2(:, :, 4)), &
+         c_loc(i4c), c_loc(i4d), e2)
+    call check(st1.eq.0 .and. st2.eq.0 .and. &
+         maxval(abs(z2 - z1)).le.10*o%tol*maxval(abs(z1(:, :, 1))) .and. &
+         maxval(abs(i4c - i4a)) + maxval(abs(i4d - i4b)).le.1.0e-14_dp*maxval(abs(z1)), &
+         'order-'//achar(48 + p)//' tables of the RWG functions reproduce the '//what// &
+         ' blocks')
+
+! Finished
+    return
+  end subroutine prefine
 
 
 !=========================================================================================

@@ -15,7 +15,7 @@ section of the textbook covers a topic it is cited as "tex §x.y".
 |---|---|
 | `kernel/src/*.f90`, `*.inc`, `pm_runtime.c` | the library (Fortran 2018 + one C file); `pm_far_core.inc` and `pm_compose_*.inc` are included once per shape count |
 | `kernel/peakmom.h`, `peakmom.f90`, `peakmom.py`, `peakmom_mex.c` | C header, Fortran interface module, ctypes binding, MATLAB/Octave gateway |
-| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), `test_api.f90` (57 contract and regression checks), `test_c.c`, `reference*.txt` |
+| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), `test_api.f90` (63 contract and regression checks), `test_c.c`, `reference*.txt` |
 | `kernel/validation/` | `bench.py`, `sphere.py`, `dielectric_sphere.py`, `emcc.py`, `stress.py`, `reference.py` (independent integrator), `tri_rules.py`, `linecov.py`, `profile.py` |
 | `kernel/examples/` | the PEC plate in C, Fortran, Python, MATLAB (run by `ctest`) |
 | `kernel/CMakeLists.txt`, `CMakePresets.json` | build; presets `release`, `debug`, `coverage` (compilers from the `PATH`), `release-tdm`, `debug-tdm` (Windows, bundled TDM-GCC) |
@@ -462,7 +462,7 @@ Reproducers of the stress findings are printed in its report as one-line Python 
 ### 6.1 Test suite and coverage
 
 `ctest` runs `accuracy_*` (27 reference pairs, tol $10^{-11}$, every relative error below $10^{-9}$) and
-`api_*` (57 checks: contract, batching, bitwise determinism, regressions of Chapters 4 and 5) for every library
+`api_*` (63 checks: contract, batching, bitwise determinism, the order-2 and order-3 compose kernels against order 1, regressions of Chapters 4 and 5) for every library
 the host runs, `c`, and the three tutorial programs. Line coverage of `kernel/src` by `make coverage`:
 
 | file | lines | executed | % |
