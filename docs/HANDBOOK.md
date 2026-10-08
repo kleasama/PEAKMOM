@@ -32,11 +32,11 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 | `kernel/examples/` | the PEC plate in C, Fortran, Python, MATLAB (run by `ctest`) |
 | `kernel/CMakeLists.txt`, `CMakePresets.json` | build; presets `release`, `debug`, `coverage` (compilers from the `PATH`), `release-tdm`, `debug-tdm` (Windows, bundled TDM-GCC) |
 | `lib/` | built libraries `peakmom`, `peakmom_v3`, `peakmom_v4` (+ `_debug`) with the platform suffix |
-| `Makefile` | the pipeline (§1.2) |
+| `Makefile`, `pyproject.toml` | the pipeline (§1.2); the Python package build |
 | `reports/` | tables written by the pipeline (not tracked) |
 | `docs/peakmom.tex` (`.pdf`) | textbook |
 | `README.md`, `CHANGELOG.md`, `LICENSE`, `docs/HANDBOOK.md`, `PROGRESS.md` | the entry page, the release notes and the BSD 3-Clause license; this handbook; the progress tracker of the 1.1 and 1.2 series |
-| `.github/workflows/ci.yml` | build, test, memcheck, quick stress and the install on Ubuntu for every push |
+| `.github/workflows/ci.yml` | build, test, memcheck, quick stress, the install and the package from a venv (`pip install .`, `plate.py`) on Ubuntu for every push |
 
 ### 1.2 Pipeline
 
@@ -50,7 +50,8 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 | `make memcheck` | the `ctest` label `memcheck`, left out by the test presets: valgrind over the SSE2 accuracy suite, each themed suite with all its checks in one process and the C caller, in parallel; exit 1 on any error | — |
 | `make validate` | `sphere.py` (Mie: EFIE/MFIE/CFIE, levels 2–3, ka 1, 2.744, 4.493), `dielectric_sphere.py` (PMCHWT), `emcc.py` (almond, ogive) | `reports/sphere.md`, `dielectric_sphere.md`, `emcc.md`, RCS curves `*.csv` |
 | `make all` | `clean build test bench validate` (≈ 6 min on this host) | the above |
-| `cmake --install kernel/build/release --prefix <dir>` | the libraries the host built, `peakmom.h`, `peakmom.f90` under `share/peakmom/`, the Python package `peakmom` beside the libraries (`PYTHONPATH=<dir>/lib`; `bin` on Windows), and the package config: `find_package(peakmom 1.2)` gives `peakmom::peakmom` | an install tree; `.github/workflows/ci.yml` runs build, test, memcheck, quick stress and the install on Ubuntu |
+| `cmake --install kernel/build/release --prefix <dir>` | the libraries the host built, `peakmom.h`, `peakmom.f90` under `share/peakmom/`, the Python package `peakmom` beside the libraries (`PYTHONPATH=<dir>/lib`; `bin` on Windows), and the package config: `find_package(peakmom 1.2)` gives `peakmom::peakmom` | an install tree; `.github/workflows/ci.yml` runs build, test, memcheck, quick stress, the install and the package from a venv on Ubuntu |
+| `pip install .`, `python -m build` | scikit-build-core (`pyproject.toml`) runs the CMake build with `SKBUILD` set: the libraries alone, no suites, nothing copied to `lib/`, installed with the binding as the package `peakmom` | the package; a `py3-none-<platform>` wheel |
 | `make coverage` | coverage preset (baseline library, `--coverage`), its tests, `linecov.py` over gcov text; fails below 95 % | `reports/coverage.md` |
 | `python3 kernel/validation/stress.py [--quick] [--seed N] [--ref] [--only a,b]` | the adversarial suite (§6.2); exit 1 on a silent failure | Markdown report on stdout |
 
@@ -802,7 +803,7 @@ best, sphere pairs already end at $n_1 + 1$); the geometric credit of §3.2.
 | touching pairs whose near set is a ridge along a direction no level follows | §4.5 covers the ridge through the far end and the one entering and leaving a piece; a ridge diagonal to all three levels at once (two nearly coincident triangles with no shared simplex are near pairs, not touching, so none has been seen) would fall back to the honest status 5 |
 | thin-triangle inputs: a height known to $\epsilon\|x\|/h$ | input conditioning; the harness tolerances follow it |
 | `reference.py` on nearly coincident pairs | the two-resolution guard still sets aside cases where the integrator's cuts do not follow a near set that is a whole face (stacked thin pairs at gaps below the tanh-sinh step); the library's point-potential route and the swap symmetry are the arbiters there (§6.2) |
-| Platforms | Linux and Windows built and tested; no macOS run; install rule and package config since 1.2, no wheel |
+| Platforms | Linux and Windows built and tested; no macOS run; install rule and package config since 1.2, `pip install .` and a wheel since 1.3 (verified on Linux; Windows untested) |
 
 ## 10. Pickup checklist
 

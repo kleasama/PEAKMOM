@@ -25,10 +25,11 @@ make all                        # clean, build, test, bench, validate (Mie and E
 make coverage memcheck bench-instr
 cmake --install kernel/build/release --prefix <dir>     # find_package(peakmom) -> peakmom::peakmom;
                                                         # PYTHONPATH=<dir>/lib -> import peakmom
+pip install .                   # the Python package with the three libraries (wheel: python -m build)
 ```
 
 ```python
-import numpy as np, peakmom as pm                       # kernel/ on sys.path
+import numpy as np, peakmom as pm                       # pip install ., or kernel/ on PYTHONPATH
 V = ...                                                 # (nt, 3, 3) vertex coordinates of a closed mesh
 r = pm.tested_blocks(V, V, k, ops=pm.L | pm.NK, sym=False, tol=1e-6)
 Z_L, Z_nK, est, status = r['L'], r['nK'], r['est'], r['status']     # blocks (nt, ns, 3, 3) over the half-RWG functions

@@ -93,7 +93,7 @@ thread's call runs on its own thread.
 |---|---|---|
 | C, C++ | `peakmom.h` | `examples/plate.c` |
 | Fortran | `peakmom.f90`, an interface module compiled with the caller: whole arrays, optional outputs by keyword | `examples/plate.f90` |
-| Python | `peakmom.py` (ctypes, NumPy) | `examples/plate.py` |
+| Python | `peakmom.py` (ctypes, NumPy; `pip install .` at the repository root) | `examples/plate.py` |
 | MATLAB, Octave | `peakmom_mex.c`, the gateway `r = peakmom(cmd, ...)`; it loads the library next to itself | `examples/plate.m` |
 
 The step-by-step tutorial is Chapter 2 of `../docs/peakmom.tex`.
