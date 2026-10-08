@@ -3,10 +3,11 @@ every entry on torture geometries, over sizes, positions, wavenumbers and tolera
 
     python stress.py [--quick] [--seed N] [--ref] [--only name,...]     markdown report; exit 1 on silent failures
 
-A silent failure is status 0 with an error above 10 tol (the contract of the library); "over" counts status 0
-above tol.  Truth: the same pair in another frame (scale, rotation, translation, vertex order), the swapped pair,
-the evaluation at fixed order 40, closed forms, the jump relations of the potentials and, with --ref, the
-independent integrator of reference.py (numba).
+A silent failure is status 0 with an error above 10 tol (the contract of the library); "over" counts status 0 above
+tol, and the findings list every such case and every error status with its reproducer.  Truth: the same pair in
+another frame (scale, rotation, translation, vertex order), the swapped pair, the evaluation at fixed order 40,
+closed forms, the jump relations of the potentials and, with --ref, the independent integrator of reference.py
+(numba).
 """
 import argparse
 import itertools
@@ -672,7 +673,7 @@ def check_points(rng):
                               rel(r1['gradS'][:, :, [0, 1, 4]], r0['gradS'][:, :, [0, 1, 4]], sc))
                     cond = 2e-16*np.abs(P*s + 3.0).max()/(hmin*s)
                     record('points/scale', f'p={p} k·d={kd} s={s:g}', err, max(10*tol, 100*cond),
-                           max(r0['est'], r1['est']), max(r0['status'], r1['status']), repro(P, P, kd, p, tol, f's={s}'))
+                           max(r0['est'], r1['est']), max(r0['status'], r1['status']), repro(P, P, kd, p, tol, f'x0={x0.tolist()} s={s}'))
                 # far point against the plane-wave moment: S_j(x) -> e^{ik r}/(4 pi r) P_j(-r^) for |x| -> inf
                 if kd != 0 and np.isreal(kd):
                     rh = rng.normal(size=3)
@@ -840,8 +841,8 @@ def check_api(rng):
 
 
 def check_fixed(rng):
-    """fixed_order modes: -1 and positive orders agree with the ladder to the expected level; est is tol
-    (or a floor above it) on trust and -1 at a positive order."""
+    """fixed_order modes: -1 and the orders from 32 agree with the ladder to 1e-6, the lower orders run; est is
+    tol (or a floor above it) on trust and -1 at a positive order."""
     for cls in ('self', 'edge', 'vertex', 'near', 'far'):
         for trial in range(3 if not QUICK else 1):
             T = random_tri(rng)
@@ -851,7 +852,7 @@ def check_fixed(rng):
             for fo in (-1, 1, 2, 4, 8, 16, 32, 40, 64):
                 m, e, st = moments(T, S, kd, p=1, tol=1e-8, fixed_order=fo)
                 err = max(rel(m[x], ref[x], np.abs(ref['A']).max()) for x in m)
-                want = 1e-6 if fo == -1 else 10.0
+                want = 1e-6 if fo == -1 or fo >= 32 else 10.0
                 ok = (st == 0 and e == 1e-8) or (st == 5 and e > 1e-8 and cls == 'near') if fo == -1 else st == 0 and e == -1
                 record('fixed_order', f'{cls} fixed_order={fo} (est tol on trust, -1 at an order)', err, want, e,
                        0 if ok else 3, repro(T, S, kd, 1, 1e-8, f'fixed_order={fo}'))
@@ -935,16 +936,19 @@ def report(selected):
     if SKIPPED:
         print(f'\nReference cases set aside, the two resolutions of the integrator apart by more than tol/10: '
               f'{len(SKIPPED)} (e.g. {SKIPPED[0]})')
-    worst = [r for r in R if (r['status'] == 0 and r['err'] > 10*r['tol']) or r['status'] not in (0, 5)]
+    worst = [r for r in R if (r['status'] == 0 and r['err'] > r['tol']) or r['status'] not in (0, 5)]
     if worst:
-        print(f'\n## Findings ({len(worst)}; up to 15 per check)')
+        print(f'\n## Findings ({len(worst)}: status 0 above tol and error statuses)')
         for name in selected:
             rows = sorted([r for r in worst if r['check'].split('/')[0] == name], key=lambda r: -r['err']/r['tol'])
             if not rows:
                 continue
-            print(f'\n### {name} ({len(rows)})\n\n| check | case | err | tol | est | status | reproducer |\n|---|---|---|---|---|---|---|')
-            for r in rows[:15]:
-                print(f"| {r['check']} | {r['case']} | {r['err']:.2e} | {r['tol']:.0e} | {r['est']:.1e} | {r['status']} | `{r['rep']}` |")
+            print(f'\n### {name} ({len(rows)})\n\n| check | case | err | tol | err/tol | est | status | reproducer |'
+                  '\n|---|---|---|---|---|---|---|---|')
+            for r in rows:
+                silent = ' **silent**' if r['status'] == 0 and r['err'] > 10*r['tol'] else ''
+                print(f"| {r['check']}{silent} | {r['case']} | {r['err']:.2e} | {r['tol']:.0e} | {r['err']/r['tol']:.1f} | "
+                      f"{r['est']:.1e} | {r['status']} | `{r['rep']}` |")
     nm = sorted([r for r in R if r['status'] == 5 and r['err'] > 10*max(r['est'], r['tol'])], key=lambda r: -r['err'])
     if nm:
         print(f'\n## Status 5 with the error above 10 max(est, tol) ({len(nm)}; the 20 worst)\n\n| check | case | err | tol | est | reproducer |\n|---|---|---|---|---|---|')
