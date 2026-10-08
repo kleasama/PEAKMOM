@@ -226,29 +226,29 @@ does not compile on glibc (`Dl_info` needs `_GNU_SOURCE`); without Octave 10/10 
 
 | # | step | status | notes |
 |---|---|---|---|
-| B1 | this checklist | ☑ | ids B1–B18, checkpoints ⟂B1–⟂B5 |
-| B2 | gateway compiles on glibc (`_GNU_SOURCE`); `make build` green with Octave present | ☐ | `example_octave` fails on the old source |
-| B3 | stale docs: textbook title 1.2; `pm_far_class` → `pm_classify` (tex :288, 1290, 1346); single classification in `pm_mom_pair` (tex :1352–1355); `pm_shape_count` private (tex :278); install/wheel limit (tex :1732); platform-neutral library wording (`PEAKMOM_KERNEL.md`, `peakmom.py`) | ☐ | `pm_compose.f90:54`, `pm_api.f90:1`, `peakmom.h:1` left to the kernel thread |
-| ⟂B1 | review | ☐ | |
-| B4 | installed Python module finds its libraries (`<prefix>/lib`, `bin` on Windows); ctest installs to a temporary prefix and imports from there | ☐ | fails on the old source |
-| B5 | Python package: `pyproject.toml` (scikit-build-core over the CMake build, the three libraries inside the package), `pip install .`, wheel; examples import without `sys.path.insert`; ctest sets `PYTHONPATH` | ☐ | validation scripts with the validation thread |
-| ⟂B2 | review | ☐ | |
-| B6 | CI matrix: Ubuntu, macOS, Windows (MSYS2 UCRT64), build and test; Octave on Ubuntu; caching only where it pays | ☐ | macOS: `-z nodelete` Linux-only; arm64 needs `pm_runtime.c` CPU probes guarded (kernel thread) |
-| B7 | coverage job with the 95 % gate (`make coverage`) | ☐ | |
-| B8 | instruction-count gate: `instr.py` compare mode against a tracked baseline | ☐ | after the validation thread's compare mode |
-| B9 | nightly workflow: full `stress.py`, `stress.py --ref`, coverage; reports as artifacts; v4 suites on an AVX-512 runner or under Intel SDE | ☐ | |
-| ⟂B3 | review | ☐ | |
-| B10 | C++ example `examples/plate.cpp` (`std::complex` through `peakmom.h`), run by ctest | ☐ | |
-| B11 | gateway: interleaved complex (`mxGetComplexDoubles`, `-R2018a`), `snprintf` with truncation checks; MATLAB build script | ☐ | |
-| B12 | Fortran interface installed as a compiled module and as source; `peakmom.pc` for pkg-config; consumer builds of both checked by ctest | ☐ | |
-| B13 | examples check every return code (`plate.c`, `plate.f90`) | ☐ | |
-| B14 | Windows presets from the `PATH` or `PEAKMOM_TDM`, no hard-coded `../thrdpt` | ☐ | |
-| ⟂B4 | review | ☐ | |
-| B15 | tags `v1.1.0` (172b0c5), `v1.2.0` (9345cfa) pushed after confirming the commits | ☐ | owner pushes if the credential is refused |
-| B16 | British spelling sweep (comments, messages, docs; never identifiers, files, ABI); `CONTRIBUTING.md` from handbook §1.3 | ☐ | after the coordinator's word |
-| B17 | release: `CHANGELOG.md` from 1.3.1–1.3.4, tracked PDF rebuilt | ☐ | |
-| B18 | layout proposal for integrators (not applied unasked) | ☐ | |
-| ⟂B5 | review | ☐ | |
+| I1 | this checklist | ☑ | ids I1–I18, checkpoints ⟂I1–⟂I5 |
+| I2 | gateway compiles on glibc (`_GNU_SOURCE`); `make build` green with Octave present | ☑ | `example_octave` is the regression test (it fails to build on the old source) |
+| I3 | stale docs: textbook title 1.2; `pm_far_class` → `pm_classify` (tex :288, 1290, 1346); single classification in `pm_mom_pair` (tex :1352–1355); `pm_shape_count` private (tex :278); install/wheel limit (tex :1732); platform-neutral library wording (`PEAKMOM_KERNEL.md`, `peakmom.py`) | ☐ | `pm_compose.f90:54`, `pm_api.f90:1`, `peakmom.h:1` left to the kernel thread |
+| ⟂I1 | review | ☐ | |
+| I4 | installed Python module finds its libraries (`<prefix>/lib`, `bin` on Windows); ctest installs to a temporary prefix and imports from there | ☐ | fails on the old source |
+| I5 | Python package: `pyproject.toml` (scikit-build-core over the CMake build, the three libraries inside the package), `pip install .`, wheel; examples import without `sys.path.insert`; ctest sets `PYTHONPATH` | ☐ | validation scripts with the validation thread |
+| ⟂I2 | review | ☐ | |
+| I6 | CI matrix: Ubuntu, macOS, Windows (MSYS2 UCRT64), build and test; Octave on Ubuntu; caching only where it pays | ☐ | macOS: `-z nodelete` Linux-only; arm64 needs `pm_runtime.c` CPU probes guarded (kernel thread) |
+| I7 | coverage job with the 95 % gate (`make coverage`) | ☐ | |
+| I8 | instruction-count gate: `instr.py` compare mode against a tracked baseline | ☐ | after the validation thread's compare mode |
+| I9 | nightly workflow: full `stress.py`, `stress.py --ref`, coverage; reports as artifacts; v4 suites on an AVX-512 runner or under Intel SDE | ☐ | |
+| ⟂I3 | review | ☐ | |
+| I10 | C++ example `examples/plate.cpp` (`std::complex` through `peakmom.h`), run by ctest | ☐ | |
+| I11 | gateway: interleaved complex (`mxGetComplexDoubles`, `-R2018a`), `snprintf` with truncation checks; MATLAB build script | ☐ | |
+| I12 | Fortran interface installed as a compiled module and as source; `peakmom.pc` for pkg-config; consumer builds of both checked by ctest | ☐ | |
+| I13 | examples check every return code (`plate.c`, `plate.f90`) | ☐ | |
+| I14 | Windows presets from the `PATH` or `PEAKMOM_TDM`, no hard-coded `../thrdpt` | ☐ | |
+| ⟂I4 | review | ☐ | |
+| I15 | tags `v1.1.0` (172b0c5), `v1.2.0` (9345cfa) pushed after confirming the commits | ◐ | commits confirmed (`project` versions 1.1.0, 1.2.0); this session may push only its branch, the coordinator pushes the tags |
+| I16 | British spelling sweep (comments, messages, docs; never identifiers, files, ABI); `CONTRIBUTING.md` from handbook §1.3 | ☐ | after the coordinator's word |
+| I17 | release: `CHANGELOG.md` from 1.3.1–1.3.4, tracked PDF rebuilt | ☐ | |
+| I18 | layout proposal for integrators (not applied unasked) | ☐ | |
+| ⟂I5 | review | ☐ | |
 
 ### 1.3.3 Benchmark and validation
 

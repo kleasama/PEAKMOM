@@ -3,6 +3,9 @@
    mex -output peakmom peakmom_mex.c (MATLAB).  The library next to the gateway (PEAKMOM_DLL
    overrides) is loaded at the first call: peakmom_v3 when the CPU has AVX2/FMA, else peakmom.
    Arrays are column-major as in the C API; complex data cross as (re, im) pairs. */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE /* dladdr and Dl_info on glibc */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
