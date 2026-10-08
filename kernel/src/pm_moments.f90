@@ -147,12 +147,13 @@ contains
 
 !=========================================================================================
 ! Class of a pair of checked triangles with the larger diameter dm: pt, ps translated by
-! -ps0(:, 1), the gap r between their bounding spheres over dm and nsh shared vertices,
-! which only a gap below far_sphere can have (snap_pair).  From r = far_sphere on r is the
-! distance ratio of the pair: then deg and rate are the degree and rate of its far rule,
-! and far tells whether that rule applies (r >= far_ratio, deg <= pm_far_maxdeg); else
-! deg = 0.  An electrical size kabs dm above max_kdiam is the one input left to reject.
-! b is the tolerance term of the degree model (pm_far_b).
+! -ps0(:, 1), nsh shared vertices, which only a bounding-sphere gap below far_sphere can
+! have (snap_pair), and r the distance ratio of the pair over dm: the sphere gap from
+! far_sphere on, the exact distance below it when no vertex is shared.  Without shared
+! vertices deg and rate are the degree and rate of the far rule, and far tells whether
+! that rule applies (r >= far_ratio, deg <= pm_far_maxdeg); else deg = 0.  An electrical
+! size kabs dm above max_kdiam is the one input left to reject.  b is the tolerance term
+! of the degree model (pm_far_b).
 
   pure subroutine pm_far_class(pt0, ps0, dm, p, kabs, b, opts, pt, ps, nsh, r, deg, &
        rate, far, status, tsum, ssum, trad, srad)
@@ -192,7 +193,8 @@ contains
       ! A triangle whose vertices are not distinct at the snapping distance has collapsed.
       if (min(dist2(pt(:, 1), pt(:, 2)), dist2(pt(:, 2), pt(:, 3)), &
            dist2(pt(:, 3), pt(:, 1))).le.0.0_dp) status = pm_err_degenerate_triangle
-      return
+      if (nsh.gt.0 .or. status.ne.pm_status_ok) return
+      r = tri_dist(pt, ps)/dm
     end if
     call pm_far_model(r, kd, b, p, deg, rate)
     deg = fixed_or(opts, deg)
@@ -294,8 +296,6 @@ contains
     end if
     m = (p + 1)*(p + 2)/2
 
-    ! The pair is touching (shared vertices), far (distance ratio and degree) or near.
-    if (nsh.eq.0 .and. r.lt.far_sphere) r = tri_dist(pt(:, :, 1), ps)/dm
     ! In contact beyond the shared vertices: overlapping, or split into touching pieces.
     if (nsh.lt.3 .and. (nsh.gt.0 .or. r.le.opts%snap)) then
       if (pm_overlap(pt(:, :, 1), ps, opts%snap)) then
@@ -308,11 +308,6 @@ contains
              status, ok)
         if (ok) return
       end if
-    end if
-    if (nsh.eq.0 .and. deg.eq.0) then
-      call pm_far_model(r, ka*dm, bm, p, deg, rate)
-      deg = fixed_or(opts, deg)
-      far = r.ge.opts%far_ratio .and. deg.le.pm_far_maxdeg
     end if
     wa = iand(parts, pm_mom_a).ne.0
     wc = iand(parts, pm_mom_c).ne.0
