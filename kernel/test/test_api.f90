@@ -41,7 +41,7 @@ program test_api
 
   nfail = 0
   st = peakmom_version(v(1), v(2), v(3))
-  call check(st.eq.0 .and. all(v.eq.[1, 1, 0]), 'version 1.1.0')
+  call check(st.eq.0 .and. all(v.eq.[1, 2, 0]), 'version 1.2.0')
   st = peakmom_opts_default(o)
   call check(st.eq.0 .and. o%tol.eq.1.0e-8_dp .and. o%far_ratio.eq.0.25_dp .and. &
        o%snap.eq.1.0e-10_dp .and. o%fixed_order.eq.0 .and. o%threads.eq.0, 'opts default')
@@ -587,6 +587,16 @@ program test_api
   call check(st.eq.0 .and. est.le.o%tol .and. abs(zb(3, 3, 2) - &
        (6.161432142297085e-05_dp, 2.0973926490111275e-05_dp)).le.1.0e-7_dp*1.02e-4_dp, &
        'folded cap sharing half its base: edge block met at tol 1e-8 and within 1e-7')
+  ! The same pair swapped: the outer level runs the other way, the halved piece has its
+  ! nearest feature at the far end, and D of the swap is B transposed edge by edge.
+  st2 = peakmom_eval_moments_pair(vc, vj1, 10.0_dp, 0.0_dp, 1, 8, o, c_null_ptr, &
+       c_null_ptr, c_null_ptr, c_loc(zd), eb(1))
+  do i = 1, 3
+    zd(:, :, i) = zd(:, :, i) - transpose(zb(:, :, i))
+  end do
+  call check(st2.eq.0 .and. eb(1).le.o%tol .and. maxval(abs(zd(:, :, 1:3))).le. &
+       o%tol*maxval(abs(zb(:, :, 1:3))), &
+       'folded cap swapped: D of the swap is B transposed, met at tol 1e-8')
   ! The RWG functions carried as order 2 and 3 tables give the blocks of order 1: the
   ! m = 6 and 10 compose kernels of every operator on a touching, a near and a far pair.
   do p = 2, 3

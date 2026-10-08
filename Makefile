@@ -9,7 +9,7 @@ R := reports
 all: clean build test bench validate
 
 clean:
-	rm -rf $(K)/build $(K)/build-linux $(R)
+	rm -rf $(K)/build $(R)
 	rm -f lib/peakmom*.so lib/peakmom*.dylib lib/peakmom*.dll lib/peakmom*.mex
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +
 

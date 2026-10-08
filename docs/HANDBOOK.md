@@ -1,11 +1,23 @@
 # PEAKMOM developer handbook
 
-Version 1.1.0. The textbook `peakmom.tex` holds the theory and the algorithms of every path; this handbook
+Version 1.2.0. The textbook `peakmom.tex` holds the theory and the algorithms of every path; this handbook
 holds what a developer needs to pick the project up: the layout and the pipeline, the control flow and the
-data structures, the accuracy contract as it is implemented, the kernels that changed in 1.1, the bug
-record, the verification kit, and the measured tables of the Linux host of this release. Equations are
+data structures, the accuracy contract as it is implemented, the kernels that changed in 1.1 and 1.2, the
+bug record, the verification kit, and the measured tables of the Linux host of this release. Equations are
 numbered (c.n) by chapter, algorithms likewise; `code` names a routine, a file or an option. Where a
 section of the textbook covers a topic it is cited as "tex §x.y".
+
+What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 only where noted):
+
+| area | change | where |
+|---|---|---|
+| contact pairs | B13: the composed $K$, $nK$, $nL$ of a T-junction, a vertex on a face or a piercing were judged by the piece estimates alone and could be 120 % off with status 0; now judged and refined as a whole like every other pair | §3.7, Chapter 5 |
+| touching pairs | the panelled levels map every piece about its nearest feature (closest approach, kinks, the far end of the inner rays) and halve a piece with a feature at each end: the tip-fan and folded-sliver pairs that reached order 32 in status 5 now meet tol; 42 swap pairs, 22 geometry pairs and the 6 almond pairs of 1.1.0's status-5 lists meet tol | §4.5 |
+| control flow | one classification per pair (`pm_pair`), edge ladders continued in the composed-block pass instead of restarted (`pm_edge_ladder`, `pm_edge_more`); −1 % instructions on touching pairs | §2.3, §3.7 |
+| trusted mode | `fixed_order = −1` reports `est = tol` (the floors and a near remainder still apply) instead of −1 | §3.2 |
+| verification | `make bench-instr`, `make memcheck`, the `contact/blocks` stress check, thin shapes in the reference check, the independent integrator made a reference for thin and grazing pairs, order-2 and order-3 compose kernels tested in Fortran, 27 reference pairs and 66 API checks, line coverage 98.0 % | Chapter 6 |
+| build | install rule and package config (`find_package(peakmom)`), CI workflow | §1.2 |
+| measured and declined | 512-bit vectors and 16-lane strips (slower here), a series for the small-κ strips (2–3× Miller), PGO (no change), far groups across the tile (no per-group cost), a pre-filter before `tri_dist` (1 % at most), a status-5 reason code (new entry points for an inferable value) | `PROGRESS.md` Phase 7 |
 
 ## 1. Repository, pipeline, conventions
 
@@ -15,7 +27,7 @@ section of the textbook covers a topic it is cited as "tex §x.y".
 |---|---|
 | `kernel/src/*.f90`, `*.inc`, `pm_runtime.c` | the library (Fortran 2018 + one C file); `pm_far_core.inc` and `pm_compose_*.inc` are included once per shape count |
 | `kernel/peakmom.h`, `peakmom.f90`, `peakmom.py`, `peakmom_mex.c` | C header, Fortran interface module, ctypes binding, MATLAB/Octave gateway |
-| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), `test_api.f90` (64 contract and regression checks), `test_c.c`, `reference*.txt` |
+| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), `test_api.f90` (66 contract and regression checks), `test_c.c`, `reference*.txt` |
 | `kernel/validation/` | `bench.py`, `sphere.py`, `dielectric_sphere.py`, `emcc.py`, `stress.py`, `reference.py` (independent integrator), `tri_rules.py`, `linecov.py`, `profile.py` |
 | `kernel/examples/` | the PEC plate in C, Fortran, Python, MATLAB (run by `ctest`) |
 | `kernel/CMakeLists.txt`, `CMakePresets.json` | build; presets `release`, `debug`, `coverage` (compilers from the `PATH`), `release-tdm`, `debug-tdm` (Windows, bundled TDM-GCC) |
@@ -23,7 +35,8 @@ section of the textbook covers a topic it is cited as "tex §x.y".
 | `Makefile` | the pipeline (§1.2) |
 | `reports/` | tables written by the pipeline (not tracked) |
 | `docs/peakmom.tex` (`.pdf`) | textbook |
-| `docs/HANDBOOK.md`, `PROGRESS.md` | this handbook; the progress tracker of the 1.1 series |
+| `README.md`, `CHANGELOG.md`, `LICENSE`, `docs/HANDBOOK.md`, `PROGRESS.md` | the entry page, the release notes and the BSD 3-Clause license; this handbook; the progress tracker of the 1.1 and 1.2 series |
+| `.github/workflows/ci.yml` | build, test, memcheck, quick stress and the install on Ubuntu for every push |
 
 ### 1.2 Pipeline
 
@@ -37,6 +50,7 @@ section of the textbook covers a topic it is cited as "tex §x.y".
 | `make memcheck` | valgrind memcheck over the SSE2 accuracy, API and C test binaries; exit 1 on any error | — |
 | `make validate` | `sphere.py` (Mie: EFIE/MFIE/CFIE, levels 2–3, ka 1, 2.744, 4.493), `dielectric_sphere.py` (PMCHWT), `emcc.py` (almond, ogive) | `reports/sphere.md`, `dielectric_sphere.md`, `emcc.md`, RCS curves `*.csv` |
 | `make all` | `clean build test bench validate` (≈ 6 min on this host) | the above |
+| `cmake --install kernel/build/release --prefix <dir>` | the libraries the host built, `peakmom.h`, `peakmom.f90` and `peakmom.py` under `share/peakmom/`, and the package config: `find_package(peakmom 1.2)` gives `peakmom::peakmom` | an install tree; `.github/workflows/ci.yml` runs build, test, memcheck, quick stress and the install on Ubuntu |
 | `make coverage` | coverage preset (baseline library, `--coverage`), its tests, `linecov.py` over gcov text; fails below 95 % | `reports/coverage.md` |
 | `python3 kernel/validation/stress.py [--quick] [--seed N] [--ref] [--only a,b]` | the adversarial suite (§6.2); exit 1 on a silent failure | Markdown report on stdout |
 
@@ -438,7 +452,7 @@ $v = 1$); with the map about either end the level stalled at $3\cdot10^{-6}$ of 
 (status 5 with `est` $5\cdot10^{-6}$ — honest, but the independent value was $3.3\cdot10^{-6}$ away). A
 piece whose nearest feature sits at one end and that has a feature reaching within a tenth of its length
 from the other end is now halved, each half about its own end: the block converges to $10^{-13}$ at order
-12 and the pair meets tol $10^{-6}$ to $10^{-10}$. On the full stress suite 45 more swap pairs and 8 more
+12 and the pair meets tol $10^{-6}$ to $10^{-10}$. On the full stress suite 42 more swap pairs and 8 more
 geometry pairs meet tol; the instruction counts of the benchmark classes are back at the 1.1.0 level
 (+0.5 % on the touching classes against the first 1.2 form, the candidate bookkeeping of the levels that
 are near; a level that is not near or has a single feature takes the plain path).
@@ -475,17 +489,17 @@ Reproducers of the stress findings are printed in its report as one-line Python 
 ### 6.1 Test suite and coverage
 
 `ctest` runs `accuracy_*` (27 reference pairs, tol $10^{-11}$, every relative error below $10^{-9}$) and
-`api_*` (64 checks: contract, batching, bitwise determinism, the order-2 and order-3 compose kernels against order 1, regressions of Chapters 4 and 5) for every library
+`api_*` (66 checks: contract, batching, bitwise determinism, the order-2 and order-3 compose kernels against order 1, regressions of Chapters 4 and 5) for every library
 the host runs, `c`, and the three tutorial programs. Line coverage of `kernel/src` by `make coverage`:
 
 | file | lines | executed | % |
 |---|---|---|---|
 | pm_api.f90 | 319 | 306 | 95.9 |
-| pm_compose.f90 | 278 | 257 | 92.4 |
+| pm_compose.f90 | 281 | 275 | 97.9 |
 | pm_contact.f90 | 225 | 221 | 98.2 |
 | pm_far.f90 | 154 | 152 | 98.7 |
 | pm_geom.f90 | 134 | 132 | 98.5 |
-| pm_moments.f90 | 473 | 455 | 96.2 |
+| pm_moments.f90 | 542 | 521 | 96.1 |
 | pm_near.f90 | 406 | 399 | 98.3 |
 | pm_point.f90 | 326 | 324 | 99.4 |
 | pm_pw.f90 | 45 | 45 | 100.0 |
@@ -493,13 +507,13 @@ the host runs, `c`, and the three tutorial programs. Line coverage of `kernel/sr
 | pm_runtime.c | 98 | 94 | 95.9 |
 | pm_shapes.f90 | 23 | 23 | 100.0 |
 | pm_static.f90 | 187 | 187 | 100.0 |
-| pm_touch.f90 | 523 | 521 | 99.6 |
-| **total** | 3485 | 3399 | **97.5** |
+| pm_touch.f90 | 583 | 581 | 99.7 |
+| **total** | 3617 | 3543 | **98.0** |
 
-The uncovered lines are error paths, the Miller rescale (unreachable in double for these rules), the
-compose kernels of $p = 2, 3$ tested pairs (the Fortran suite tests blocks at $p = 1$; the Python stress
-suite composes a cubic basis) and the fixed-order far calls; the thin-$T'$ route of the near path (75 % in
-1.0.0) is covered by the sliver-source test. 1.0.0 measured 94.7 %.
+The uncovered lines are error paths, the Miller rescale (unreachable in double for these rules) and the
+fixed-order far calls; the thin-$T'$ route of the near path (75 % in 1.0.0) is covered by the sliver-source
+test and the $p = 2, 3$ compose kernels (uncovered in 1.1.0) by the order-2 and order-3 tables of the RWG
+functions. 1.0.0 measured 94.7 %, 1.1.0 97.5 %.
 
 ### 6.2 Stress suite
 
@@ -527,44 +541,51 @@ Perregrini in 40-digit arithmetic), the jump relations of the potentials, dense 
 | api | bitwise identity single/stacked/grid/sym/threads, status isolation, argument rejection, concurrent callers, large batches |
 | fixed_order | −1 and positive orders against the ladder; `est = tol` (or a floor above it) on trust, −1 at an order |
 | complex-k | Im $k$ of both signs to the overflow edge; status 3 beyond |
-| reference (`--ref`) | random well-shaped pairs of every class, $p = 1$–3, $k \in \{0, 2 - 0.4i, 10\}$, tol $10^{-6}, 10^{-10}$ against the independent integrator, run at two resolutions; a case whose two references differ by more than tol/10 is set aside and counted. Thin shapes are left out: the integrator's polar inner scheme (signed sub-triangles about the projection of the field point) cancels by the aspect ratio of the inner triangle (a cap of $\kappa = 3\cdot10^4$ left its $D$ 19× off, one of $\kappa = 500$ still $10^{-7}$), and its outer tanh-sinh rule about the shared vertex misses an edge grazing the face 9° away ($A$ $8\cdot10^{-5}$, $C$ 20 % off, both moving with the resolution); the library agreed with the point-potential route of its own point entry to $5\cdot10^{-9}$ and $6\cdot10^{-8}$ and with its order 32 to $10^{-12}$ in these cases |
+| reference (`--ref`) | random pairs of every class including caps, needles and slivers, $p = 1$–3, $k \in \{0, 2 - 0.4i, 10\}$, tol $10^{-6}, 10^{-10}$ against the independent integrator, run at two resolutions; a case whose two references differ by more than tol/10 is set aside and counted. In 1.1 thin shapes were left out: the integrator's polar inner scheme (signed sub-triangles about the projection of the field point) cancelled by the aspect ratio of the inner triangle (a cap of $\kappa = 3\cdot10^4$ left its $D$ 19× off), and its outer tanh-sinh rule about the shared vertex missed an edge grazing the face 9° away ($A$ $8\cdot10^{-5}$, $C$ 20 % off). 1.2 gave the integrator a tensor scheme for an inner triangle seen from more than a height and a half outside (Duffy about the sharpest vertex, sinh maps in both directions, the $t$ pieces split where the far edge passes closest; it agrees with the library's point potentials to $6\cdot10^{-13}$ on caps, needles and slivers, with the signed scheme to $10^{-15}$ where both apply), cuts its outer surface rule along the projection of the nearest edge of the other triangle (or fans it about the closest point) and splits its edge rules at the closest approaches of the other triangle's edges: the grazing pairs now agree between the two resolutions to $10^{-10}$ and with the library to $3\cdot10^{-11}$, and the moments of thin pairs to $10^{-11}$ at the scale of each family. Where the two disagreed on a common-edge cap pair, a quad rule over the library's own point potentials arbitrated for the integrator (§4.5) |
 
 Report columns: cases; silent (status 0, error > 10 tol); over (status 0, error > tol); not met (status 5);
 errors (status ≥ 2 other than the expected rejections); worst error/tol; worst error/`est`. Tolerances of the
 checks follow the conditioning of the input where that is the limit (a height known to $\epsilon|x|/h$ on a
-sliver, the cap-triangle conditioning of a scaled point check). Final report of 1.1.0:
+sliver, the cap-triangle conditioning of a scaled point check). Final report of 1.2.0:
 
 | check | cases | silent (err > 10 tol, status 0) | over (err > tol, status 0) | not met (5) | errors (status ≥ 2) | worst err/tol | worst err/est |
 |---|---|---|---|---|---|---|---|
 | similarity | 2760 | 0 | 1 | 84 | 0 | 1.3 | 1.6e+02 |
-| permutation | 4320 | 0 | 0 | 0 | 0 | 0.014 | 0.23 |
-| swap | 480 | 0 | 0 | 83 | 0 | 0.66 | 3.2 |
+| permutation | 4320 | 0 | 0 | 0 | 0 | 0.014 | 0.098 |
+| swap | 480 | 0 | 0 | 41 | 0 | 0.66 | 3.2 |
 | tables | 24 | 0 | 0 | 0 | 0 | 0.0068 | 0.18 |
 | static | 42 | 0 | 0 | 9 | 0 | 0.017 | 0.21 |
-| ladder | 1680 | 0 | 18 | 449 | 0 | 8.1 | 8.3 |
+| ladder | 1680 | 0 | 20 | 449 | 0 | 8.1 | 8.3 |
 | electrical | 540 | 0 | 0 | 161 | 0 | 0.23 | 2.6 |
-| geometry | 252 | 0 | 0 | 92 | 0 | 0.1 | 3.4 |
-| contact | 594 | 0 | 0 | 82 | 0 | 0.11 | 4e+03 |
-| snap | 104 | 0 | 0 | 1 | 0 | 0.021 | 1.2e+05 |
+| geometry | 252 | 0 | 0 | 70 | 0 | 0.15 | 3.4 |
+| contact | 666 | 0 | 0 | 82 | 0 | 0.25 | 2.6e+06 |
+| snap | 104 | 0 | 0 | 0 | 0 | 0.021 | 2.6e+05 |
 | points | 1152 | 0 | 1 | 96 | 0 | 1.3 | 6.7e+10 |
 | pw | 124 | 0 | 0 | 16 | 0 | 0.012 | 0.012 |
 | identity | 45 | 0 | 0 | 0 | 0 | 0.12 | 0 |
-| api | 48 | 0 | 0 | 1 | 0 | 0 | 0 |
-| fixed_order | 135 | 0 | 3 | 0 | 0 | 4.1 | 0 |
+| api | 48 | 0 | 0 | 0 | 0 | 0.0035 | 0.037 |
+| fixed_order | 135 | 0 | 3 | 0 | 0 | 6.5 | 6.5e+02 |
 | complex-k | 99 | 0 | 0 | 36 | 0 | 0.045 | 0.98 |
-| reference | 225 | 0 | 0 | 5 | 0 | 0.47 | 1.6e+02 |
+| reference | 321 | 0 | 0 | 32 | 0 | 0.7 | 3.4 |
 
-(`make all` library, seed 0; the 16 checks in 6 min, the reference check in 54 min with 45 of its 270
-cases set aside because the two resolutions of the integrator disagreed beyond tol/10: the grazing vertex pair
-and a far pair at tol $10^{-10}$.) Reading the table: no silent failure and no error status anywhere; the
-"over" cases are status 0 with an error between tol and 10 tol (ladder: 18 of 1680, worst 8.1 tol, at the
-margin of the touching ladder; fixed_order: the a-priori mode, outside the contract; similarity and points:
-one case each at 1.3 tol); "not met" counts the honest status 5, mostly the tolerance sweep at $10^{-13}$–$10^{-14}$,
-the thin shapes below their floor (3.8) and the needle pairs of §3.7; the large worst error/`est` ratios of
-geometry, snap, contact and points are status-0 cases at the rounding floor (both numbers below $10^{-12}$),
-the known optimism of an estimate that measures rounding. The 1.0.0 library on the same suite: 12 silent
-failures in swap and 2 in static (B11, B12), the overflow and scale-invariance failures of B1 and B8 (status 3
-and `est` $10^{308}$), and the crash of B3.
+(`make all` library, seed 0; the 16 checks in 7 min, the reference check in 99 min on a loaded box with 39
+of its 360 cases set aside because the two resolutions of the integrator disagreed beyond tol/10 (a
+common-edge pair at $k = 0$ whose references differ by $4.7\cdot10^{-11}$ at tol $10^{-10}$, say); 1.1.0 ran
+270 cases without thin shapes, 45 set aside.) Reading the table: no silent
+failure and no error status anywhere; the "over" cases are status 0 with an error between tol and 10 tol
+(ladder: 20 of 1680, worst 8.1 tol, at the margin of the touching ladder; fixed_order: the a-priori mode,
+outside the contract, worst 6.5 tol; similarity and points: one case each at 1.3 tol); "not met" counts the
+honest status 5: the tolerance sweep at $10^{-13}$–$10^{-14}$, the thin shapes below their floor (3.8), the
+needle pairs of §3.7 and, in the reference check, 32 cases whose status-0 companions have a true error of at
+most 0.7 tol. Against 1.1.0 the status-5 lists of swap (83 → 41) and geometry (92 → 70) shrank with §4.5 and those of
+snap and api emptied, with no new case above tol anywhere. The large worst error/`est` ratios of snap and
+contact belong to continuity checks (a vertex displaced across the snap threshold, a copy shifted by
+$\epsilon$) whose "error" is the expected $\delta\log\delta$ change of the moments, not an integration
+error; those of geometry and points are status-0 cases at the rounding floor (both numbers below
+$10^{-12}$), the known optimism of an estimate that measures rounding. The 1.0.0 library on the same suite:
+12 silent failures in swap and 2 in static (B11, B12), the overflow and scale-invariance failures of B1 and B8
+(status 3 and `est` $10^{308}$), and the crash of B3; 1.1.0 on the 1.2 suite: 4 silent failures of
+`contact/blocks` in quick mode (B13).
 
 ### 6.3 Memory, threads, floating point
 
@@ -594,6 +615,23 @@ scratch directory and run `valgrind --tool=callgrind --dump-instr=yes` on the sa
 | common vertex | `kernel_strip` 75 % |
 | near pair | potentials 37 %, static closed forms 30 % |
 | sphere fill, 320 triangles | far 45 %, touching 37 %, classification and families < 10 %; 8.36 G → 4.82 G instructions over the series |
+
+`reports/instr.md` of the two releases (thousand instructions per pair; columns $k\,d$ 2.4 at tol $10^{-6}$,
+2.4 at $10^{-8}$, 24 at $10^{-8}$; the fill is `L|nK` at tol $10^{-6}$):
+
+| case | 1.1.0 | 1.2.0 |
+|---|---|---|
+| self | 119.2 / 125.7 / 197.9 | 118.5 / 125.0 / 197.1 |
+| common edge | 1492.1 / 1700.9 / 6705.8 | 1487.8 / 1697.5 / 6707.2 |
+| common vertex | 2393.0 / 3113.2 / 31328.8 | 2393.3 / 3117.2 / 31364.5 |
+| near | 10849.8 / 17005.9 / 414437.2 | 10840.9 / 16997.0 / 414429.2 |
+| far | 214.3 / 382.9 / 9530.6 | 214.3 / 382.9 / 9530.6 |
+| sphere fill, per pair | 182.9 | 182.8 |
+
+The 1.2 changes are neutral to the instruction count within 0.1 % except where they do work that 1.1.0 did
+not: the per-piece features of §4.5 cost 0.1 % on the common-vertex class at $k\,d$ 24 (the fast path of
+`face_rule` keeps the single-feature levels at the 1.1.0 count), and the continued ladders save 0.3–0.6 % on the
+touching classes at $k\,d$ 2.4.
 
 ## 7. Validation against benchmarks
 
@@ -635,12 +673,12 @@ VV. Results on this host (tol $10^{-6}$, `make validate` defaults $h = \lambda/8
 | almond | 0.125, 0.02 | 400 | 600 | 5.5 | 0 | EFIE | 5.3e+05 | VV | -38.9, -40.4, -31.8, -22.6, -31.7, -40.3, -38.9 | 0.12 |
 | almond | 0.125, 0.02 | 400 | 600 | 5.5 | 0 | MFIE | 5.0e+03 | HH | -27.5, -20.3, -22.3, -15.6, -16.9, -19.2, -28.9 | 1.37 |
 | almond | 0.125, 0.02 | 400 | 600 | 5.5 | 0 | MFIE | 5.0e+03 | VV | -38.8, -40.4, -31.7, -22.6, -31.6, -40.3, -38.8 | 0.14 |
-| almond | 0.0625, 0.02 | 1360 | 2040 | 2.7 | 6 | CFIE | 4.9e+03 | HH | -27.2, -20.3, -21.1, -16.1, -16.0, -19.0, -28.3 | 0.00 |
-| almond | 0.0625, 0.02 | 1360 | 2040 | 2.7 | 6 | CFIE | 4.9e+03 | VV | -38.4, -39.8, -31.9, -22.6, -31.8, -39.6, -38.4 | 0.00 |
-| almond | 0.0625, 0.02 | 1360 | 2040 | 2.7 | 6 | EFIE | 1.1e+06 | HH | -27.1, -20.3, -21.0, -16.1, -15.9, -19.0, -28.3 | 0.08 |
-| almond | 0.0625, 0.02 | 1360 | 2040 | 2.7 | 6 | EFIE | 1.1e+06 | VV | -38.4, -39.8, -31.9, -22.6, -31.8, -39.6, -38.4 | 0.03 |
-| almond | 0.0625, 0.02 | 1360 | 2040 | 2.7 | 6 | MFIE | 6.2e+03 | HH | -27.1, -20.2, -21.4, -16.1, -16.2, -19.0, -28.3 | 0.46 |
-| almond | 0.0625, 0.02 | 1360 | 2040 | 2.7 | 6 | MFIE | 6.2e+03 | VV | -38.4, -39.8, -31.9, -22.6, -31.7, -39.6, -38.3 | 0.04 |
+| almond | 0.0625, 0.02 | 1360 | 2040 | 2.7 | 0 | CFIE | 4.9e+03 | HH | -27.2, -20.3, -21.1, -16.1, -16.0, -19.0, -28.3 | 0.00 |
+| almond | 0.0625, 0.02 | 1360 | 2040 | 2.7 | 0 | CFIE | 4.9e+03 | VV | -38.4, -39.8, -31.9, -22.6, -31.8, -39.6, -38.4 | 0.00 |
+| almond | 0.0625, 0.02 | 1360 | 2040 | 2.7 | 0 | EFIE | 1.1e+06 | HH | -27.1, -20.3, -21.0, -16.1, -15.9, -19.0, -28.3 | 0.08 |
+| almond | 0.0625, 0.02 | 1360 | 2040 | 2.7 | 0 | EFIE | 1.1e+06 | VV | -38.4, -39.8, -31.9, -22.6, -31.8, -39.6, -38.4 | 0.03 |
+| almond | 0.0625, 0.02 | 1360 | 2040 | 2.7 | 0 | MFIE | 6.2e+03 | HH | -27.1, -20.2, -21.4, -16.1, -16.2, -19.0, -28.3 | 0.46 |
+| almond | 0.0625, 0.02 | 1360 | 2040 | 2.7 | 0 | MFIE | 6.2e+03 | VV | -38.4, -39.8, -31.9, -22.6, -31.7, -39.6, -38.3 | 0.04 |
 | ogive | 0.125, 0.02 | 352 | 528 | 15.5 | 0 | CFIE | 8.5e+02 | HH | -43.9, -20.3, -18.5, -12.6, -18.5, -20.4, -44.0 | 0.00 |
 | ogive | 0.125, 0.02 | 352 | 528 | 15.5 | 0 | CFIE | 8.5e+02 | VV | -43.9, -56.6, -25.3, -18.8, -25.3, -56.6, -44.0 | 0.00 |
 | ogive | 0.125, 0.02 | 352 | 528 | 15.5 | 0 | EFIE | 5.3e+04 | HH | -43.7, -20.0, -18.0, -12.6, -18.0, -20.0, -43.7 | 0.34 |
@@ -660,11 +698,11 @@ angles 7.8° and 3.5°) give the same curves within their coarser discretization
 elsewhere against the 1360-triangle mesh) with no pair not met; the almond's HH/VV levels at 0° and 90° and
 the ogive's −43 dBsm nose-on return follow the published measured curves (the almond nose-on HH ≈ −27 dBsm,
 broadside ≈ −16; ogive nose ≈ −43, broadside ≈ −13).
-The pairs that report status 5 (6 on the fine almond) are common-vertex pairs of the tip fan in the
-$nK$ fill (minimum angle 2.7°): their composed $K$ block (§3.7) is certified only to `est`
-$9\cdot10^{-6}$–$6\cdot10^{-5}$ of itself, where the edge ladders reach order 32; against the evaluation at
-tol $10^{-11}$ the error is $\le 4.4\cdot10^{-7}$ of the block and $\le 6\cdot10^{-9}$ of $L$, so the
-solution is unaffected, and the $L$ fills report none.
+No pair reports status 5. In 1.1.0 six common-vertex pairs of the tip fan of the fine almond (minimum
+angle 2.7°) did in the $nK$ fill: their composed $K$ block (§3.7) was certified only to `est`
+$9\cdot10^{-6}$–$6\cdot10^{-5}$ of itself with the edge ladders at order 32, while the true error was
+$\le 4.4\cdot10^{-7}$ of the block and $\le 6\cdot10^{-9}$ of $L$; the per-piece features of §4.5 take
+these pairs to tol at order 8–16.
 
 To overlay digitized measurements, drop `kernel/validation/data/<target>_<pol>.csv` (two columns: azimuth
 in degrees, dBsm; `target` ∈ `almond`, `ogive`, `pol` ∈ `HH`, `VV`): the table then reports the RMS
@@ -680,19 +718,26 @@ Three alternating passes of `bench.py` per library on the quiet box, median (µs
 ±10 % between passes); the three columns are $k\,d = 2.4$ at tol $10^{-6}$, $k\,d = 2.4$ at $10^{-8}$,
 $k\,d = 24$ at $10^{-8}$:
 
-| pair | 1.0.0 (`peakmom_v3`) | 1.1.0 (`peakmom_v4`) |
-|---|---|---|
-| self | 9.1 / 9.6 / 14.2 | 9.5 / 9.5 / 11.5 |
-| common edge | 90 / 118 / 436 | 100 / 114 / 339 |
-| common vertex | 168 / 206 / 2000 | 157 / 197 / 1740 |
-| near (gap 0.1 d) | 829 / 1210 / 31600 | 721 / 1110 / 20700 |
-| far (3 d) | 14.4 / 23.5 / 594 | 10.2 / 14.9 / 347 |
-
-| 1280-triangle sphere, ka 4.5, tol $10^{-6}$ | threads | 1.0.0 | 1.1.0 |
+| pair | 1.0.0 (`peakmom_v3`) | 1.1.0 (`peakmom_v4`) | 1.2.0 (`peakmom_v4`) |
 |---|---|---|---|
-| `L`, `sym` | 1 / 2 | 1.79 / 0.91 | 1.58 / 0.81 |
-| `L` | 1 / 2 | 3.36 / 1.69 | 2.87 / 1.54 |
-| `L\|nK` | 1 / 2 | 7.29 / 3.76 | 6.09 / 3.13 |
+| self | 9.1 / 9.6 / 14.2 | 9.5 / 9.5 / 11.5 | 9.4 / 8.8 / 12.7 |
+| common edge | 90 / 118 / 436 | 100 / 114 / 339 | 98 / 110 / 383 |
+| common vertex | 168 / 206 / 2000 | 157 / 197 / 1740 | 154 / 198 / 1700 |
+| near (gap 0.1 d) | 829 / 1210 / 31600 | 721 / 1110 / 20700 | 744 / 1180 / 24200 |
+| far (3 d) | 14.4 / 23.5 / 594 | 10.2 / 14.9 / 347 | 9.8 / 16.9 / 340 |
+
+| 1280-triangle sphere, ka 4.5, tol $10^{-6}$ | threads | 1.0.0 | 1.1.0 | 1.2.0 |
+|---|---|---|---|---|
+| `L`, `sym` | 1 / 2 | 1.79 / 0.91 | 1.58 / 0.81 | 1.64 / 0.84 |
+| `L` | 1 / 2 | 3.36 / 1.69 | 2.87 / 1.54 | 3.11 / 1.60 |
+| `L\|nK` | 1 / 2 | 7.29 / 3.76 | 6.09 / 3.13 | 6.13 / 3.20 |
+
+The 1.2.0 column and its 1.1.0 control were measured together at the 1.2.0 release: six alternating passes of
+the two libraries (the 1.1.0 library rebuilt from 172b0c5), medians per case. In that session 1.1.0 itself read
+self 8.4 / 8.8 / 12.8, edge 101 / 110 / 404, vertex 160 / 198 / 1820, near 736 / 1170 / 25000, far
+9.7 / 17.0 / 364 and the fills 1.71 / 0.85, 3.15 / 1.66, 6.32 / 3.27, so the two releases are equal within the
+pass-to-pass spread of the box (10–20 % on the single-pair classes, whose calls last milliseconds), as the
+instruction counts of §6.4 say more precisely: 1.2 is neutral on every class and 0.1 % lighter on the fill.
 
 The touching classes are unchanged within the noise (instruction counts fell 2–4 % through the series with
 the Miller guard and the strips, and rose 2–3 % on common-edge and common-vertex pairs with the
@@ -725,12 +770,12 @@ best, sphere pairs already end at $n_1 + 1$); the geometric credit of §3.2.
 |---|---|
 | far pairs of needles (aspect $\ge 10^3$) at tol $\le 10^{-10}$ can miss tol by up to 2× with status 0 | pre-existing; the model's ellipse is that of the diameter; random shapes and the meshes of Chapter 7 do not reach it |
 | composed $\mathcal K$ of needles sharing the short edge (B7) | the block is zero to rounding; since 9d3179a it is reported as unknown (status 5, `est` $\approx 1$) rather than silently |
-| thin triangles ($\kappa \gtrsim 10^4$) in $K$/$nL$ fills at tol $\le 10^{-8}$ | the edge ladders reach order 32 before the composed block meets tol: status 5 with `est` $10^{-7}$–$10^{-5}$, the true error often smaller (§3.7) |
+| thin triangles ($\kappa \gtrsim 10^4$) in $K$/$nL$ fills at tol $\le 10^{-8}$ | the composed block needs the edge blocks to $\text{tol}/\kappa$, beyond double precision past $\kappa \approx 10^6$: status 5 with an honest `est` (§3.7) |
 | `est` optimistic in ≈ 1 % of far cases at the noise floor (error within 10 `est`, both below $10^{-12}$) | arithmetic, not the ladder |
-| tip needles reach order 32 with `est` $10^{-6}$–$10^{-5}$ in $C$ while the error is $10^{-9}$ (§3.2) | conservative; the credit that would fix it is not honest enough |
+| touching pairs whose near set is a ridge along a direction no level follows | §4.5 covers the ridge through the far end and the one entering and leaving a piece; a ridge diagonal to all three levels at once (two nearly coincident triangles with no shared simplex are near pairs, not touching, so none has been seen) would fall back to the honest status 5 |
 | thin-triangle inputs: a height known to $\epsilon\|x\|/h$ | input conditioning; the harness tolerances follow it |
-| `reference.py` on thin inner triangles and grazing approaches | the brute-force integrator is not a reference there (its polar split cancels; its outer rule is graded about the shared vertex only); the check sets such cases aside by comparing two resolutions, and the point-potential route of the library served as the arbiter (§6.2) |
-| Platforms | Linux and Windows built and tested; no macOS run; no install rule or wheel |
+| `reference.py` on nearly coincident pairs | the two-resolution guard still sets aside cases where the integrator's cuts do not follow a near set that is a whole face (stacked thin pairs at gaps below the tanh-sinh step); the library's point-potential route and the swap symmetry are the arbiters there (§6.2) |
+| Platforms | Linux and Windows built and tested; no macOS run; install rule and package config since 1.2, no wheel |
 
 ## 10. Pickup checklist
 

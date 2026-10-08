@@ -51,7 +51,7 @@ Legend: ☐ pending · ◐ in progress · ☑ done · ⟂ checkpoint (commit, re
 | 1.2 | root-fix the two `-Werror` warnings (initialize `ao`/`ai`, `v1r`/`v1i`) | ☑ | false positives of gfortran 13; zeroing costs nothing measurable |
 | 1.3 | platform-aware library lookup in `peakmom.py` and `peakmom_mex.c` (`.so`/`.dylib`/`.dll`), `PEAKMOM_DLL` override kept | ☑ | mex already handled `.so`; `.dylib` added |
 | 1.4 | one driver `Makefile` (repo root): `clean build test bench validate coverage all`; tables land in `reports/` | ☑ | `bench`/`validate` reuse the existing scripts |
-| 1.5 | remove stray artifacts (Q2) | ☑ | `pm_kinds.mod`, 2× `pm_samples.txt`, the PNG; rsps files kept |
+| 1.5 | remove stray artifacts (Q2) | ☑ | `pm_kinds.mod`, 2× `pm_samples.txt`, the PNG; the rsps files (`README_RSPS.md`, `unit_scaling_excerpt.cpp`, `build_peakmom.sh`) removed in 1.2.0 once B1 was fixed |
 | 1.6 | coverage build (`--coverage`) and a `coverage` target; record baseline line coverage | ☑ | gcovr mis-parses gfortran JSON → own 50-line `validation/linecov.py` over gcov text; baseline **94.7 %** (pm_near 75 %: thin-T′ path untested) |
 | ⟂1 | commit "build: …", review | ☑ | |
 
@@ -132,6 +132,7 @@ Instruction counts (callgrind, SSE2 build, 20 pairs): touching classes −2…�
 | Q4 | Handbook as `docs/HANDBOOK.md` beside the textbook `peakmom.tex`? |
 | Q5 | Coverage ≥ 95 % measured over `kernel/src` lines with gcov; agreed? |
 | Q6 | OK to pursue the embedded far-pair estimate (4.4) only under the no-regression rule, otherwise drop it? |
+| Q7 | License for the public repository? (answered 2026-10-08: whichever suits integration into larger EM codes best → BSD 3-Clause) |
 
 ### Phase 7 — 1.2 series (autonomous follow-up of the review list)
 | # | step | status | notes |
@@ -145,21 +146,23 @@ Instruction counts (callgrind, SSE2 build, 20 pairs): touching classes −2…�
 | 7.7 | far needles at tight tolerance: in-plane extent in the degree model (A6) | ☒ closed by measurement | 720 far cases (random, cap and needle shapes × k·d 0.3, 2.4, 12 × p 1, 2 × tol 1e-8, 1e-10, 1e-12) against degree 40: no needle above tol with status 0; two random-shape cases at 2.1 and 1.3 tol (k·d 0.3, tol 1e-10), within the suite's band. The 1.1 ladder and credit removed the 1.0 miss; nothing to change |
 | 7.8 | small-angle common-vertex pairs (A4) | ☑ | root cause found with per-level order scans (not the panel layout, which never depended on the order): for two slivers sharing a vertex with nearly parallel long edges the near set is a ridge vθ ≈ o through the (θ, v) patch; the middle level's sinh map was centred at the 3-D closest patch point (θ = 1) while the integrated θ-feature is where the ridge crosses the far end v = ℓ (θ ≈ o), and at small o no kink exists and the level ran a plain rule against a pole-like peak 0.04 wide. `face_rule` now picks each piece's map from the closest approach, the far-end minimum and the kinks (width + distance smallest). Middle level of the almond pair 9e-5 → 9e-13 at order 8; all six fine-almond pairs meet tol (0 not met, was 6); full stress 0 silent / 0 errors with 16 more pairs meeting tol; instruction counts unchanged; `vertex/side-by-side` added to the reference corpus. Handbook §4.5 |
 | 7.9 | p = 2, 3 tested-block tests; status-5 detail entry (C3, C4) | ☑ C4, ☒ C3 | `prefine` in `test_api`: the RWG functions carried as order-2 and order-3 caller tables reproduce the order-1 blocks of all four operators on a common-edge, a near and a far pair (the m = 6 and 10 compose kernels of L, nL, K, nK and their far G forms, previously covered only by the cubic Python check). C3 declined: a per-pair reason code needs a new output and so a second set of entry points for a value that the remaining status-5 pairs make inferable from `est` and the geometry (needle floors, near pairs beyond k·d 30, cancelling blocks); revisit on demand |
-| 7.10 | reference integrator: Duffy split of thin inner triangles, outer rule graded to the closest approach (C1); frozen regression corpus of the stress reproducers | ☐ in progress | tensor scheme for an inner triangle seen from well outside (Duffy about the sharpest vertex, sinh maps in both directions, the t pieces split where the far edge passes closest) agrees with the library's point potentials to ≤ 6e-13 on caps, needles and slivers (the signed-piece scheme was 19× off); at the moments level it exposed a touching-path weakness: a cap folded about half its base had its edge block 3.3e-6 off up to order 32 (status 5, honest) — fixed by halving a piece with a feature at each end (`face_rule`), regression test added; 45 more swap pairs meet tol |
-| 7.11 | PGO build option measured (P3); far groups across the tile and a separating-axis pre-filter measured (P4, P5) | ☐ | |
-| 7.12 | install rule, package config, CI workflow (C5, C6); docs, handbook, version 1.2.0 | ☐ | |
+| 7.10 | reference integrator: Duffy split of thin inner triangles, outer rule graded to the closest approach (C1); frozen regression corpus of the stress reproducers | ☑ | inner: tensor scheme for a triangle seen from more than 1.5 heights outside (Duffy about the sharpest vertex, sinh maps in both directions, the t pieces split where the far edge passes closest) — agrees with the library's point potentials to ≤ 6e-13 on caps, needles and slivers (the signed-piece scheme was 19× off). Outer: the surface rule is cut along the projection of the nearest edge of the other triangle (else fanned about the closest point) and the edge rules split at the closest approaches of the other triangle's edges — grazing pairs now agree between resolutions to 1e-10 and with the library to 3e-11 (were 1e-4–1e-1 apart). Thin shapes admitted to the `--ref` check; corpus regenerated (old entries moved ≤ 1e-11). It exposed a touching-path weakness (a cap folded about half its base, edge block 3.3e-6 off to order 32, status 5) fixed in a5d60ca. Frozen reproducer corpus not added: every finding already has its regression test in `test_api.f90` |
+| 7.11 | PGO build option measured (P3); far groups across the tile and a separating-axis pre-filter measured (P4, P5) | ☒ closed by measurement | PGO (`-fprofile-generate` on the five classes and the sphere fill, then `-fprofile-use`): instruction counts within ±0.5 % and timings within the noise (medians of 7 alternating runs) — no option added. Far groups: the far batch has no measurable per-group cost (N(17) − N(16) = N(2) − N(1) = 214.3 k instructions on the far class), so fuller groups across the tile would gain nothing; the sphere fill's groups average 8.7 of 16 pairs. Pre-filter: `tri_dist` is 1.1 % of the fill's instructions (classification 1.7 %), so a separating-axis test could save at most 0.5 %. Fill profile (320 triangles, L\|nK, tol 1e-6): far core 55 % (`pm_eik` 16 %), touching 37 % (strips 20 %), composition 3 % |
+| 7.12 | install rule, package config, CI workflow (C5, C6); docs, handbook, version 1.2.0; GitHub | ☑ | install rule and `peakmomConfig.cmake` (`find_package(peakmom 1.2)` → `peakmom::peakmom`, checked by a consumer build), `.github/workflows/ci.yml` (build, test, memcheck, quick stress, install); root `README.md`, `CHANGELOG.md`, `LICENSE` (BSD 3-Clause, Q7), `.gitattributes`; the rsps files removed (Q2); swapped folded-cap test (66 checks, covers the mirrored halving); final `make all` green, full stress 0 silent / 0 errors (table in the handbook §6.2), `--ref` 321 cases 0 silent / 0 over / 32 not met / 39 set aside (99 min), coverage 98.0 %, memcheck clean, bench-instr equal to 1.1.0 within 0.1 % (fill −0.1 %), six alternating `bench.py` passes against the 1.1.0 library: equal within the box's spread; handbook, textbook, README and PDF updated; version 1.2.0; tags `v1.1.0` (172b0c5), `v1.2.0`; pushed to github.com/kleasama/peakmom |
 
-## Final state (1.1.0)
+## Final state (1.2.0)
 
 | item | state |
 |---|---|
-| `make all` | green: 10/10 tests, `reports/{bench,sphere,dielectric_sphere,emcc,coverage}.md` |
-| coverage | 97.5 % of `kernel/src` lines (`make coverage`; 94.7 % in 1.0.0) |
-| stress (`--ref`, seed 0) | 0 silent failures, 0 errors over 17 checks (handbook §6.2) |
-| bugs | B1–B6, B8–B12 fixed with regression tests; B7 folded into B12; P1–P4 fixed; R1 (harness) fixed |
-| performance | table above; no class slower beyond the noise, far −30…−42 %, fills −12…−17 % |
-| documentation | `docs/HANDBOOK.md` (developer handbook), `docs/peakmom.tex`/`.pdf` updated, `kernel/PEAKMOM_KERNEL.md` updated |
-| open | geometric credit for the touching ladder rejected (4.9); tip-fan common-vertex pairs of the EMCC meshes report status 5 in K fills (true error ≤ 6e-9 of L); no digitized EMCC measurements in the tree (`validation/data/<target>_<pol>.csv` hook) |
+| `make all` | green: 10/10 tests (66 API checks, 27 reference pairs), `reports/{bench,sphere,dielectric_sphere,emcc}.md`; `make coverage memcheck bench-instr` |
+| coverage | 98.0 % of `kernel/src` lines (`make coverage`; 97.5 % in 1.1.0, 94.7 % in 1.0.0) |
+| stress (seed 0) | 16 checks: 0 silent failures, 0 errors; `--ref`: 321 cases, 0 silent, 0 over, 32 honest status 5, 39 set aside by the two-resolution guard (handbook §6.2) |
+| bugs | B1–B6, B8–B13 fixed with regression tests; B7 folded into B12; P1–P4 fixed |
+| performance | instruction counts equal to 1.1.0 within 0.1 % on every class, fill −0.1 %; timings equal within the box's spread (handbook ch. 8) |
+| validation | PEC and dielectric spheres against Mie, EMCC almond and ogive: 0 pairs not met (the fine almond's 6 of 1.1.0 meet tol) |
+| documentation | `README.md`, `CHANGELOG.md`, `docs/HANDBOOK.md`, `docs/peakmom.tex`/`.pdf`, `kernel/PEAKMOM_KERNEL.md`; BSD 3-Clause `LICENSE` |
+| repository | github.com/kleasama/peakmom, branch `master`, tags `v1.1.0`, `v1.2.0`; CI on every push |
+| open | geometric credit for the touching ladder rejected (4.9); a status-5 reason code declined (7.9); needle far pairs at tol ≤ 1e-10 can miss tol 2× with status 0 (handbook ch. 9); no macOS build; no digitized EMCC measurements in the tree (`validation/data/<target>_<pol>.csv` hook) |
 
 ## Notes
 - `-fcheck=all` reports array temporaries at `pm_near.f90` thin_static argument `x` and `pm_moments.f90` far_block call (fixed-order path); harmless, not on the hot paths.

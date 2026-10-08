@@ -35,7 +35,7 @@ module pm_api
   public :: peakmom_eval_tested_blocks
 
 ! Constant definitions
-  integer, parameter :: version(3) = [1, 1, 0]
+  integer, parameter :: version(3) = [1, 2, 0]
   integer, parameter :: basis_tables = 0
   integer, parameter :: basis_rwg = 1
   integer, parameter :: basis_nxrwg = 2

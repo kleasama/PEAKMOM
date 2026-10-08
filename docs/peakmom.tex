@@ -838,11 +838,14 @@ by $2\cdot10^{-11}$ whatever the order). The tested entries also judge the compo
 \code{nL}, \code{K} and \code{nK} blocks: their edge terms ($B$, $D$) cancel by the aspect
 ratio of the test or the source triangle, so \code{tested\_direct} composes each block
 again from the edge moments of the rung before and reports the change of the block when it
-exceeds that of the moments, evaluating the edge moments once more, at \code{tol} over the
-amplification of the change of one edge, when it exceeds \code{tol} (a cap of height
-$3\cdot10^{-5}\diam$ as the source had a $K$ block $6\cdot10^{-7}$ of $L$ off at
+exceeds that of the moments, continuing the edge ladders (since 1.2; 1.1 restarted them) to
+\code{tol} over the amplification of the change of one edge when it exceeds \code{tol} (a cap
+of height $3\cdot10^{-5}\diam$ as the source had a $K$ block $6\cdot10^{-7}$ of $L$ off at
 \code{tol} $10^{-8}$ with every $D$ within its estimate; a null $K$ of a coplanar pair is
-judged at the scale of $A$). \code{fixed\_order} $=-1$ keeps the a-priori order of
+judged at the scale of $A$). A pair in contact sums the rungs before of its pieces' ladders
+through the same shape maps and, when flagged, takes its pieces again at the tighter tolerance
+(B13: without this a needle with its vertex on the edge of a thin triangle returned $K$
+120\,\% off with status 0). \code{fixed\_order} $=-1$ keeps the a-priori order of
 every path -- the degree of the far model, $n_1$ of \code{touch\_order}, the first Gauss order of
 a point -- and evaluates once, without the confirmation that turns an order into an estimate; it
 reports \code{est} $=$ \code{tol}, the value the order was chosen for (the rounding floor and a near
@@ -1037,9 +1040,21 @@ width is capped at the interval, beyond which the map is a stretch. When the clo
 is near, an outer or middle level is also cut where the closest point of the level below
 leaves an end of its interval (the integrand has a kink there: $\vc p_z\cdot\vc d_z=0$ and
 $\vc p_z\cdot\vc d_z+\ell|\vc d_z|^2=0$, linear in $o$, quadratic in $\theta$;
-\code{add\_breaks}), every piece sinh-mapped about the same centre. Without the cut a needle
+\code{add\_breaks}). Without the cut a needle
 piece of an arrangement (Section~\ref{sec:control}) converged at $0.4$ decades per order;
-with it the ladder is exponential again. On the
+with it the ladder is exponential again. Since 1.2 every piece is mapped about the feature
+nearest to it, chosen among the closest approach, the kinks and the least distance of the far
+end $v=\ell$ of the inner rays over the level's variable, each with the width distance/speed
+(the reach of a feature is its width plus its distance from the piece; a feature within its
+width of an end counts as sitting there), and a piece whose nearest feature sits at one end is
+halved about both ends when a feature reaches it within a tenth of its length from the other.
+The far-end feature is where the integrated level peaks when two triangles run side by side
+(the near set is then a ridge $v\theta\approx o$ through the patch, which the 3-D closest point
+only touches at a boundary ray): the middle level of two slivers of a tip fan went from
+$9\cdot10^{-5}$ at order 8 to $9\cdot10^{-13}$, and the fine EMCC almond lost its six status-5
+pairs; the halving resolves a ridge that enters a piece at a kink and leaves through the far
+end (a cap folded about half its base: the edge block stalled at $3\cdot10^{-6}$ up to order
+32 and now converges to $10^{-13}$ at order 12). On the
 inner level the $\beta$-side shapes are polynomials of degree $p$ in $v$ (\code{v\_shapes})
 contracted with the $v$-moments $\sum_qw_qv_q^e\,m(v_q)$ of the kernel strips, so no shape is
 evaluated at an inner point. The $\alpha$-side shapes are evaluated once per outer node and the
@@ -1501,7 +1516,7 @@ far pairs; near pairs $2.3\times10^{-8}$, $4.5\times10^{-10}$ and $2.2\times10^{
 $k\diam=12$, where the cancellation floor exceeds \code{tol}); no status 0 with an error above
 $10\,$\code{tol}, and every error within $10\,$\code{est} above the arithmetic floor.
 
-\paragraph{Stress harness and benchmarks (1.1.0).}
+\paragraph{Stress harness and benchmarks (1.1.0, extended in 1.2.0).}
 \code{validation/stress.py} is the adversarial suite: 17 checks of invariance (similarity to
 $10^{-6}$ and $10^{3}$ at fixed $k\diam$, translation, rotation, vertex permutation, swap
 symmetry, reciprocity), of the geometry to the degeneracy edge (slivers, needles and caps to
@@ -1513,7 +1528,15 @@ every class against the independent integrator; its report counts, per check, th
 failures (status 0 with an error above $10\,$\code{tol}), the errors above \code{tol} and the
 worst error over \code{est}, with a reproducer for every finding. The bugs it found and their
 fixes are recorded in \code{docs/HANDBOOK.md}, with the regression test of each in
-\code{test\_api.f90}. \code{validation/emcc.py} meshes the EMCC almond and ogive and solves
+\code{test\_api.f90}. 1.2 added the composed blocks of pairs in contact against the fixed order
+32 at \code{tol} $10^{-15}$ (which found B13: the blocks of a T-junction with a needle were
+120\,\% off with status 0 in 1.1.0, since the pieces' edge terms cancel like those of a thin
+triangle and the composed-block estimate did not see them; the rungs before are now summed
+through the pieces and the second pass takes the pieces again), thin shapes in the reference
+check (the integrator gained a tensor scheme for an inner triangle seen from outside and cuts of
+its outer rule along the near edge of the other triangle), \code{make memcheck} (valgrind over
+the SSE2 test binaries) and \code{make bench-instr} (callgrind instruction counts per class and
+for a sphere fill, the load-independent gate of a performance change). \code{validation/emcc.py} meshes the EMCC almond and ogive and solves
 them by EFIE, MFIE and CFIE (Chapter~7 of the handbook); the fill of those meshes exercises
 the tip needles that no sphere has.
 
@@ -1555,31 +1578,34 @@ series to the discretization error of the facets, as does PMCHWT at $ka=2$: $\ep
 0.15~dB RMS with 1280 facets and 0.04~dB with 5120, $\epsilon_r=2.5(1+0.3\ii)$,
 $\mu_r=1.5(1+0.1\ii)$ 0.13 and 0.03~dB, the $L^2$ far-field errors falling fourfold per level.
 
-\paragraph{Linux host of the 1.1.0 series.}
-On a 2-vCPU x86-64 cloud box with AVX-512 (gfortran 13.3, a noisy machine: $\pm10\%$ between
-passes), medians of three alternating passes of \code{validation/bench.py}, microseconds per pair at
-$k\diam=2.4$ with tol $10^{-6}$ and $10^{-8}$ and at $k\diam=24$ with $10^{-8}$; 1.0.0 is the pristine
-\code{peakmom\_v3}, 1.1.0 the \code{peakmom\_v4} the loader picks:
+\paragraph{Linux host of the 1.1 and 1.2 series.}
+On a 2-vCPU x86-64 cloud box with AVX-512 (gfortran 13.3, a noisy machine: $\pm10\%$ and more between
+passes), medians of alternating passes of \code{validation/bench.py} (three for 1.0.0 against 1.1.0, six
+for 1.1.0 against 1.2.0), microseconds per pair at $k\diam=2.4$ with tol $10^{-6}$ and $10^{-8}$ and at
+$k\diam=24$ with $10^{-8}$; 1.0.0 is the pristine \code{peakmom\_v3}, the others the \code{peakmom\_v4}
+the loader picks:
 \begin{center}
-\begin{tabular}{@{}lll@{}}
+\begin{tabular}{@{}llll@{}}
 \toprule
-pair & 1.0.0 & 1.1.0\\
+pair & 1.0.0 & 1.1.0 & 1.2.0\\
 \midrule
-self & 9.1 / 9.6 / 14.2 & 9.5 / 9.5 / 11.5\\
-common edge & 90 / 118 / 436 & 100 / 114 / 339\\
-common vertex & 168 / 206 / 2000 & 157 / 197 / 1740\\
-near ($0.1\diam$ gap) & 829 / 1210 / 31600 & 721 / 1110 / 20700\\
-far ($3\diam$) & 14.4 / 23.5 / 594 & 10.2 / 14.9 / 347\\
-sphere \code{L}, \code{sym} (1 / 2 threads) & 1.79 / 0.91 & 1.58 / 0.81\\
-sphere \code{L} & 3.36 / 1.69 & 2.87 / 1.54\\
-sphere \code{L}$\mid$\code{nK} & 7.29 / 3.76 & 6.09 / 3.13\\
+self & 9.1 / 9.6 / 14.2 & 9.5 / 9.5 / 11.5 & 9.4 / 8.8 / 12.7\\
+common edge & 90 / 118 / 436 & 100 / 114 / 339 & 98 / 110 / 383\\
+common vertex & 168 / 206 / 2000 & 157 / 197 / 1740 & 154 / 198 / 1700\\
+near ($0.1\diam$ gap) & 829 / 1210 / 31600 & 721 / 1110 / 20700 & 744 / 1180 / 24200\\
+far ($3\diam$) & 14.4 / 23.5 / 594 & 10.2 / 14.9 / 347 & 9.8 / 16.9 / 340\\
+sphere \code{L}, \code{sym} (1 / 2 threads) & 1.79 / 0.91 & 1.58 / 0.81 & 1.64 / 0.84\\
+sphere \code{L} & 3.36 / 1.69 & 2.87 / 1.54 & 3.11 / 1.60\\
+sphere \code{L}$\mid$\code{nK} & 7.29 / 3.76 & 6.09 / 3.13 & 6.13 / 3.20\\
 \bottomrule
 \end{tabular}
 \end{center}
 The far pairs gain from the ladder that starts at the model rule and from the scatter of the strips,
 the fills from the batching of every far pair, the near pairs from the node table; the touching
-classes are unchanged within the noise. \code{docs/HANDBOOK.md} holds the instruction counts behind
-each change.
+classes are unchanged within the noise. 1.2 is neutral: its 1.1.0 control measured in the same session
+read within the pass-to-pass spread of the 1.2.0 column, and the instruction counts (callgrind,
+\code{make bench-instr}) agree to 0.1\,\% on every class, with the sphere fill 0.1\,\% lighter.
+\code{docs/HANDBOOK.md} holds the instruction counts behind each change.
 
 \code{-DPM\_PROFILE=ON} builds \code{profile\_peakmom}, one single-threaded fill of an
 $n\times n$ plate against itself (\code{test/profile.f90}, with the order, the tolerance and the

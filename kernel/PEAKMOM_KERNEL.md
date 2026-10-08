@@ -1,4 +1,4 @@
-# PEAKMOM 1.1
+# PEAKMOM 1.2
 
 Galerkin Method-of-Moments integrals for flat triangles, delivered as a self-contained C-ABI DLL
 (`peakmom.dll`, Fortran 2018, no runtime dependencies). A triangle pair, a complex wavenumber, a
@@ -123,12 +123,12 @@ in a group, and the single-pair, stacked and grid entries stay bitwise equal.
 
 ## Measured
 
-Against `validation/reference.py` (26 cases: k ∈ {0, 2−0.4i, 10}, p ≤ 3, all blocks), one thread:
+Against `validation/reference.py` (27 cases: k ∈ {0, 2−0.4i, 10}, p ≤ 3, all blocks; `test/reference.txt`), one thread, 1.2.0:
 
 | | tol 1e-6 | tol 1e-8 | tol 1e-12 |
 |---|---|---|---|
-| Worst error, touching and far pairs | 3.3e-7 | 3.7e-10 | 1.1e-12 |
-| Worst error, near pairs | 2.3e-8 | 4.5e-10 | 2.2e-12 (status 5 at k·diam = 12) |
+| Worst error, touching and far pairs | 1.7e-7 | 5.7e-9 | 2.3e-13 (status 5 on the side-by-side slivers: est 2.8e-11 at their rounding floor, error 1.8e-13) |
+| Worst error, near pairs | 1.2e-8 | 5.3e-10 | 3.4e-13 (status 5 at k·diam = 12) |
 | Status OK with error above 10 tol | 0 | 0 | 0 |
 
 Far pairs (20000 random pairs of five shapes, ratios 1.3 to 32, k·diam ≤ 12, p = 1..3, A and ∇g, tol 1e-4 to
@@ -157,10 +157,10 @@ k·diam 0.5 every lane of a strip takes the small-argument series, and what is l
 third ladder step on a common-vertex pair, whose C and edge moments improve every second order (a Gauss parity).
 
 A point potential of that triangle costs 41 µs at 0.15 diam and 3.0 at 3 diam (tol 1e-6); its ray moments
-run over strips of nodes. On the Linux host of 1.1.0 (2 vCPU with AVX-512, `peakmom_v4`) the same pairs cost
-9.5 / 100 / 157 / 721 / 10.2 µs at k·diam 2.4, tol 1e-6 (1.0.0 there: 9.1 / 90 / 168 / 829 / 14.4) and the
-1280-triangle sphere L|nK fill 6.1 µs per pair on one thread (7.3); `../docs/HANDBOOK.md` chapter 8 has the
-tables.
+run over strips of nodes. On the Linux host of the 1.1 and 1.2 series (2 vCPU with AVX-512, `peakmom_v4`) the
+same pairs cost 9.4 / 98 / 154 / 744 / 9.8 µs at k·diam 2.4, tol 1e-6 in 1.2.0 (1.1.0: 9.5 / 100 / 157 / 721 /
+10.2; 1.0.0: 9.1 / 90 / 168 / 829 / 14.4) and the 1280-triangle sphere L|nK fill 6.1 µs per pair on one thread
+(1.1.0 6.1, 1.0.0 7.3); `../docs/HANDBOOK.md` chapter 8 has the tables and the instruction counts.
 
 The 5120-triangle sphere (ka 4.5, 26 million pairs, almost all far, tol 1e-6): 2.6 µs per L|nK pair on one thread,
 0.36 µs on 24 (8 performance and 8 efficiency cores), 0.090 µs for the symmetric EFIE fill; the thread pool reaches 88%
@@ -196,7 +196,7 @@ filled from the pairs s ≥ t alone and solved by LDL<sup>T</sup>) with the Mie 
 and `run_pec_plate_demo.py` plot the solutions. `validation/stress.py` is the adversarial suite (invariances, geometry
 and electrical-size torture, API contract, `--ref` against the independent integrator; a Markdown report with a
 reproducer per finding) and `validation/emcc.py` solves the EMCC almond and ogive by EFIE, MFIE and CFIE.
-`../docs/HANDBOOK.md` is the developer handbook: pipeline, control flow, data structures, the 1.1 bug record,
+`../docs/HANDBOOK.md` is the developer handbook: pipeline, control flow, data structures, the bug record of the 1.1 and 1.2 series,
 the verification kit and the measured tables of this host.
 `-DPM_PROFILE=ON` adds `profile_peakmom`, one single-threaded fill sampled at its program counter,
 which `validation/profile.py` reports by routine and by line.
