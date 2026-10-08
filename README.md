@@ -3,7 +3,7 @@
 [![ci](https://github.com/kleasama/peakmom/actions/workflows/ci.yml/badge.svg)](https://github.com/kleasama/peakmom/actions/workflows/ci.yml)
 
 Galerkin Method-of-Moments integrals for flat triangles, delivered as a self-contained C-ABI shared library
-(Fortran 2018, no runtime dependencies). A triangle pair, a complex wavenumber, a basis and an operator mask go
+(Fortran 2018, no dependencies beyond the compiler runtime). A triangle pair, a complex wavenumber, a basis and an operator mask go
 in; the singular, near-singular and regular integrals of the EFIE, MFIE, CFIE and PMCHWT operators come out
 with an error estimate that is checked against the requested tolerance. Mesh handling, assembly and solvers
 stay with the caller.

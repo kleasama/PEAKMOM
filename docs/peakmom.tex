@@ -25,7 +25,7 @@
 \setlength{\parindent}{0pt}
 \renewcommand{\arraystretch}{1.15}
 
-\title{PEAKMOM 1.1\\[6pt]\large Method-of-Moments Integrals for Flat Triangles:\\
+\title{PEAKMOM 1.2\\[6pt]\large Method-of-Moments Integrals for Flat Triangles:\\
 Theory, Algorithms and Implementation}
 \author{}
 \date{}
@@ -275,7 +275,7 @@ tangential to $10^{-9}$, tested by \code{pm\_tangential}).
 module & contents & public routines\\
 \midrule
 \code{pm\_kinds} & \code{dp}, $4\pi$, status codes & ---\\
-\code{pm\_shapes} & node multi-indices, shape values & \code{pm\_shape\_count}, \code{pm\_shape\_nodes}, \code{pm\_shape\_eval}\\
+\code{pm\_shapes} & node multi-indices, shape values, \code{pm\_max\_shapes} & \code{pm\_shape\_nodes}, \code{pm\_shape\_eval}\\
 \code{pm\_quadrature} & Gauss--Legendre on $[0,1]$ ($\le512$, tabulated to 48), panelled sinh rules, Dunavant rules (degree $\le17$), node-elimination rules (even degrees 18--40), collapsed product rules (degree $\le40$), $e^x$, $\log x$, $\arctan(y/x)$ & \code{pm\_gauss\_1d}, \code{pm\_gauss\_tables}, \code{pm\_sinh\_rule}, \code{pm\_tri\_dunavant}, \code{pm\_tri\_orbits}, \code{pm\_tri\_product}, \code{pm\_fexp}, \code{pm\_flog}, \code{pm\_fatan2}\\
 \code{pm\_geom} & checks, diameter, normal, exact point/segment/triangle distances with the closest points & \code{tri\_check}, \code{tri\_dist}, \code{seg\_tri\_dist}, \code{pt\_tri}, \code{*\_at}\\
 \code{pm\_contact} & contact points of a pair without shared vertices, conforming split at them, coplanar overlap test and the pieces of the arrangement of overlapping triangles & \code{pm\_contact\_points}, \code{pm\_split}, \code{pm\_overlap}, \code{pm\_overlap\_pieces}\\
@@ -285,7 +285,7 @@ module & contents & public routines\\
 \code{pm\_near} & $A,C$ and $B$ of non-touching near pairs by collapsed sinh rules & \code{pm\_near\_tri}, \code{pm\_near\_edge}, \code{pm\_near\_floor}\\
 \code{pm\_far} & $A,C,G$ and $B$ of far pairs (several pairs against one source triangle in one pass; the strip core in \code{pm\_far\_core.inc}, compiled per order), degree model, tabulated rules, vectorized $e^{\ii kR}$ (shared by the strips of every path) & \code{pm\_far\_tri/edge/model/b/tables}, \code{pm\_eik}\\
 \code{pm\_pw} & plane-wave moments & \code{pm\_pw\_eval}, \code{pm\_pw\_order}\\
-\code{pm\_moments} & classification, snapping, order policy, estimates, statuses & \code{pm\_mom\_pair/point/pw}, \code{pm\_far\_class}, \code{pm\_mom\_far}\\
+\code{pm\_moments} & classification, snapping, order policy, estimates, statuses & \code{pm\_mom\_pair/point/pw}, \code{pm\_classify}, \code{pm\_pair\_moments}, \code{pm\_edge\_more}, \code{pm\_mom\_far}\\
 \code{pm\_compose} & families, tested blocks (the four contractions compiled per shape count in \code{pm\_compose\_*.inc}), identity term & \code{pm\_tested\_pair}, \code{pm\_tested\_far}, \code{pm\_family\_*}, \code{pm\_tangential}\\
 \code{pm\_api} & C ABI, argument checks, batched, grid and point jobs & \code{peakmom\_*}\\
 \code{pm\_runtime.c} & thread pool, floating-point environment, per-thread last error & \code{pm\_parallel\_for}, \code{pm\_fpenv\_*}\\
@@ -431,15 +431,15 @@ for AVX-512 (\code{PM\_V4}, default on, \code{x86-64-v4} with 256-bit vectors pr
 512-bit vectors the far pairs ran 27--64\,\% slower than AVX2 on the one AVX-512 host measured,
 and now run at or below the AVX2 time);
 the debug preset adds \code{peakmom\_debug} and its two siblings (\code{-fcheck=all}). \code{peakmom\_cpu\_v4()}
-and \code{peakmom\_cpu\_v3()} each return 1 when their DLL needs at most that instruction set and
-the CPU has it, so a caller loads the widest DLL that answers yes and falls back, as
+and \code{peakmom\_cpu\_v3()} each return 1 when their library needs at most that instruction set and
+the CPU has it, so a caller loads the widest library that answers yes and falls back, as
 \code{peakmom.py} and the MATLAB/Octave gateway do (\code{PEAKMOM\_DLL} overrides); a C or
 Fortran program links the one it wants. \code{ctest} registers the suites of a library only
 where the host can run them, so a machine without AVX-512 still builds \code{peakmom\_v4}
 and tests the other two. Every Fortran line stays within 90 columns and the sources
 compile with \code{-Wall -Wextra} \code{-Wpedantic -Werror}. \code{ctest} runs the accuracy suite
-against \code{test/reference*.txt} and the themed suites (Section~\ref{sec:tests}) for both
-DLLs, the C test and the tutorial programs of this chapter.
+against \code{test/reference*.txt} and the themed suites (Section~\ref{sec:tests}) for each
+library, the C test and the tutorial programs of this chapter.
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -550,7 +550,7 @@ tables of the built-in families.
 \label{sec:tutf}
 \begin{enumerate}
 \item Compile \code{kernel/peakmom.f90} with the program: it holds only constants, the options
-type and \code{bind(c)} interfaces, so any Fortran 2018 compiler can use the DLL.
+type and \code{bind(c)} interfaces, so any Fortran 2018 compiler can use the library.
 \begin{lstlisting}
 gfortran -O2 kernel/peakmom.f90 kernel/examples/plate.f90 \
     -Lkernel/build/release -lpeakmom -o plate
@@ -578,7 +578,7 @@ results are dictionaries with the pair indices first, \code{r['L'][t, s, a, b]},
 \section{MATLAB and Octave}
 \label{sec:tutm}
 \begin{enumerate}
-\item Build the gateway once; it has no link dependencies and loads the DLL next to itself at
+\item Build the gateway once; it has no link dependencies and loads the library next to itself at
 the first call (\code{peakmom\_v3} when the CPU has AVX2/FMA). The CMake build does it when
 \code{mkoctfile} is found and puts \code{peakmom.mex} into \code{lib/}; by hand:
 \begin{lstlisting}
@@ -686,7 +686,7 @@ Large meshes & row blocks: \code{tested\_blocks(verts[rows], verts)} for 64 to 2
 Near fields & \code{point\_moments}: $S_j$, $S'_j$, $\nabla S_j$ at any points, on and off the surface\\
 Lossy media & any complex $k$ with $e^{-\ii\omega t}$; overflow is status 3\\
 Non-conforming meshes & nothing to do: contacts, T-junctions and coplanar overlaps are split internally (Section~\ref{sec:control})\\
-Speed & Section~\ref{sec:perf}: batched entries, \code{sym}, the AVX2 DLL, \code{tol} no tighter than the discretization needs\\
+Speed & Section~\ref{sec:perf}: batched entries, \code{sym}, the AVX2 library, \code{tol} no tighter than the discretization needs\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -716,7 +716,7 @@ a matrix that should be symmetric is not & \code{sym} mirrors \code{L} and \code
 \code{nL} or \code{nK} in \code{ops} the fill has to be full. And a caller-side mirror must not
 be applied to the diagonal block twice\\
 a fill slower than expected & \code{tol} tighter than the discretization deserves (each decade
-costs one to two rules), one thread instead of \code{threads} $=0$, the portable DLL where the
+costs one to two rules), one thread instead of \code{threads} $=0$, the portable library where the
 CPU has AVX2, pairs passed one at a time instead of in blocks, or a mesh whose triangles differ
 so much in size that most pairs are near rather than far\\
 \bottomrule
@@ -747,7 +747,7 @@ Entries (all return a status; \code{peakmom\_get\_last\_error} gives the calling
 \begin{tabular}{@{}lp{106mm}@{}}
 \toprule
 \code{peakmom\_version} & major, minor, patch\\
-\code{peakmom\_cpu\_v3} & 1 when this DLL was built for AVX2/FMA and the CPU supports them\\
+\code{peakmom\_cpu\_v3} & 1 when this library was built for AVX2/FMA and the CPU supports them\\
 \code{peakmom\_opts\_default} & fills the defaults\\
 \code{peakmom\_basis\_builtin} & family 1 or 2 of a triangle: $p=1$, $n_{bf}=3$, tables \code{fk(3,3,3)}, \code{df(3,3)}, \code{dnxf(3,3)}\\
 \code{peakmom\_eval\_moments\_pair} & $A,C$ $(M,M)$ and $B,D$ $(M,M,3)$ of a pair; \code{parts} bits 1 $A$, 2 $B$, 4 $C$, 8 $D$; unrequested pointers may be NULL\\
@@ -774,7 +774,7 @@ missed the tolerance, and the per-pair \code{status}. Pairs are independent; res
 identical for any thread count.
 
 \section{Python binding}
-\code{kernel/peakmom.py} binds the same entries with NumPy (\code{PEAKMOM\_DLL} overrides the DLL
+\code{kernel/peakmom.py} binds the same entries with NumPy (\code{PEAKMOM\_DLL} overrides the library
 path). Outputs are dictionaries with the arrays in the C index order, batched blocks with the
 pair first: \code{tested\_pairs} returns \code{L, nL, K, nK} as $(n,n_{bf,t},n_{bf,s})$
 arrays with \code{i4K, i4nK}, \code{est} and \code{status}; \code{tested\_blocks} (two
@@ -1287,7 +1287,7 @@ point and plane-wave paths. Weights of triangle rules sum to 1.
 
 \section{Classification, orders and estimates}
 \label{sec:control}
-\code{pm\_far\_class} takes a checked pair with its larger diameter, $|k|$ and the tolerance term
+\code{pm\_classify} takes a checked pair with its larger diameter, $|k|$ and the tolerance term
 $b$ of the degree model (from the families and the job in the tested entries, from
 \code{pair\_check} and \code{pm\_far\_b} in the moment entry, where \code{tri\_check} returns the
 diameters it computes), translates it by $p'_1$ and takes the gap between the
@@ -1298,8 +1298,9 @@ Without shared vertices $r$ is the sphere gap at 4 and above and the exact dista
 (\code{tri\_dist}) below it, the degree model is read at $r$ and the pair is far when
 $r\ge$\code{far\_ratio} and $D\le40$. \code{pm\_tested\_pair} hands every far pair to the batch
 (Section~\ref{sec:flow}; 1.0.0 deferred only the pairs the spheres proved far and evaluated the
-others one by one, with the strips of the far core partly empty) and any other to
-\code{pm\_mom\_pair}, which repeats the classification. A pair whose triangles
+others one by one, with the strips of the far core partly empty) and any other, with its
+classification (\code{pm\_pair}), to \code{tested\_direct}, which calls \code{pm\_pair\_moments}; the moment entry
+\code{pm\_mom\_pair} classifies once and calls the same routine. A pair whose triangles
 touch beyond their shared vertices (within \code{snap}$\cdot\max\diam$) is in contact, and a
 coplanar pair whose interiors intersect is an overlap; both are integrated through the pieces
 of their arrangement (\code{contact\_pair}, \code{pieces\_pair}; Section~\ref{sec:contact}).
@@ -1343,17 +1344,19 @@ of its mirror (\code{tested\_batch}). Each triangle of a tile is checked and its
 once (\code{side}), which also records the normal and the diameter in the family, so that a
 pair costs one \code{max} instead of two checks; only a family from caller tables is tested for
 tangentiality, the built-in ones being tangential by construction. Then
-\code{pm\_tested\_pair} classifies the pair (\code{pm\_far\_class}) and either returns it for the
+\code{pm\_tested\_pair} classifies the pair (\code{pm\_classify}) and either returns it for the
 far batch or hands it to \code{tested\_direct}, which holds the 46~KB of work arrays that the
 deferred pairs must not pay for (Section~\ref{sec:numerics}): the node tables
 of $\nrm\times\vc a$, $\vc a\cdot\mh_l$, $\vc a\cdot\nrmp$, $\vc w$, $\vc w\cdot\mh'_l$, the
 \code{parts} mask implied by \code{ops} ($A$ for L, nL and, when $\nabla'\!\cdot\!\vc w\ne0$, K;
-$B$ for nL; $C,D$ for K, nK except $T=T'$), one \code{pm\_mom\_pair} call (which may return $G$ for
-a far pair), and the compositions. \code{pm\_mom\_pair} classifies again and dispatches $A,C$ to
-\code{pair\_block} (the touching and near ladders, \code{tri\_eval} per order),
-\code{far\_block} (the far ladder) or \code{contact\_pair}, and each $B^{(l)}$, $D^{(l)}$ to
-\code{edge\_block} (with the triangles swapped and the block transposed for $D$), takes the
-largest \code{est}, and finishes with the status.
+$B$ for nL; $C,D$ for K, nK except $T=T'$), one \code{pm\_pair\_moments} call on the classified
+pair (which may return $G$ for a far pair), and the compositions. \code{pm\_pair\_moments}
+hands an overlapping pair whole to \code{overlap\_pair} and dispatches $A,C$ to \code{pair\_block} (the touching and near ladders, \code{tri\_eval} per
+order), \code{far\_block} (the far ladder) or \code{contact\_pair}, and each $B^{(l)}$,
+$D^{(l)}$ to \code{edge\_start} and \code{edge\_run} (with the triangles swapped and the block
+transposed for $D$), takes the largest \code{est}, and finishes with the status; it returns the
+edge ladders (\code{pm\_edge\_ladder}), which \code{pm\_edge\_more} continues from their last rung
+when a composed block misses \code{tol} (Section~\ref{sec:tol}).
 
 A pair that the classifier finds far leaves \code{pm\_tested\_pair} unevaluated
 (\code{pm\_far\_pair}: rule degree, rate and the local triangles). Once the source triangle of
@@ -1458,7 +1461,7 @@ the top of the module.
 
 \section{Tests and validation}
 \label{sec:tests}
-\code{test/test\_accuracy.f90} reads \code{reference.txt} (26 pair cases: self, common edge with
+\code{test/test\_accuracy.f90} reads \code{reference.txt} (27 pair cases: self, common edge with
 dihedral angles $20^\circ$--$180^\circ$, common vertex, stacked and hovering near pairs, a far
 pair; $k\in\{0,2-0.4\ii,10\}$; $p\in\{2,3\}$ lowered from the order-3 reference) and
 \code{reference\_point.txt} (two triangles, ten points each, $k\in\{2-0.4\ii,10\}$) and requires,
@@ -1476,7 +1479,7 @@ overflow reported as status 3, the fixed-order contract, the contact cases (a ve
 edge against the mapped pieces, a vertex on the face, a shared vertex with crossing faces
 against a fixed high order) and the overlaps (a coplanar overlap at $p=3$: all four moments
 met, $C=0$, $A$ symmetric under the swap; a pair shifted by $10^{-7}\diam$: the identity term
-of the self pair to $10^{-5}$). \code{test/test\_c.c} calls the DLL from
+of the self pair to $10^{-5}$). \code{test/test\_c.c} calls the library from
 C, and \code{ctest} also runs the four tutorial programs of Chapter~\ref{ch:tutorial} (C, Fortran, Python and,
 when \code{mkoctfile} is found, Octave through the gateway) against the printed RCS. A sweep of 2000 random common-edge and common-vertex pairs of three shapes (a sliver among
 them), $k\diam\le12$, $p=1,3$, \code{tol} $10^{-4}$ to $10^{-12}$, against fixed order 40 found
@@ -1512,7 +1515,7 @@ along their edges and against a product rule of degree 40 to $10^{-10}$. A sweep
 and $G$, tol $10^{-4}$ to $10^{-12}$) against degree 40 is the acceptance test of the far ladder
 and of the rules above degree 17 (Section~\ref{sec:far}); the tabled rules themselves are
 verified in 50 digits by \code{validation/tri\_rules.py}. The reference integrator
-(\code{validation/reference.py}) is independent of every algorithm in the library. Measured accuracy (26 cases, all blocks): worst error $3.3\times10^{-7}$ at \code{tol}
+(\code{validation/reference.py}) is independent of every algorithm in the library. Measured accuracy (27 cases, all blocks): worst error $3.3\times10^{-7}$ at \code{tol}
 $10^{-6}$, $3.7\times10^{-10}$ at $10^{-8}$, $1.1\times10^{-12}$ at $10^{-12}$ for touching and
 far pairs; near pairs $2.3\times10^{-8}$, $4.5\times10^{-10}$ and $2.2\times10^{-12}$ (status 5 at
 $k\diam=12$, where the cancellation floor exceeds \code{tol}); no status 0 with an error above
@@ -1632,8 +1635,8 @@ counter, so performance and efficiency cores and SMT siblings stay busy whatever
 (4~$\mu$s to 40~ms); 88\% of the throughput of as many independent processes
 (Figure~\ref{fig:scaling})\\
 vector units & strips of 8 to 32 kernel evaluations in real and imaginary parts, $e^{\ii kR}$
-without libm: SSE2 in \code{peakmom.dll}, AVX2/FMA in \code{peakmom\_v3.dll}, AVX-512 in
-\code{peakmom\_v4.dll}, the widest the CPU supports chosen at load time\\
+without libm: SSE2 in \code{peakmom}, AVX2/FMA in \code{peakmom\_v3}, AVX-512 in
+\code{peakmom\_v4}, the widest the CPU supports chosen at load time\\
 caches & all work arrays on the stack: a fill commits 256 to 372~KB of the 8~MB a worker
 thread reserves, the tile's 16 families under a far group's strip core or a near pair's
 potentials; rules and weighted shapes tabulated once; each output block written once, the symmetric mirror by the
@@ -1730,8 +1733,9 @@ that is zero to rounding and is reported as unknown.\\
 Platforms & built and tested on Windows and Linux (gfortran~$\ge13$, GCC; \code{make all} at
 the repository root runs clean, build, test, bench and validate). The sources are standard
 Fortran~2018 and C11 with no dependencies; the runtime and the gateway carry their POSIX
-branches (pthreads, \code{dlopen}); no macOS build has been run, and there is no
-\code{install} rule, CMake package config or Python wheel.\\
+branches (pthreads, \code{dlopen}); no macOS build has been run. \code{cmake --install}
+places the libraries, the header, the Fortran interface, the Python module and a CMake package config
+(\code{find\_package(peakmom)}); there is no Python wheel.\\
 Out of scope by design & curved elements, mesh data structures, assembly and solvers.\\
 \bottomrule
 \end{longtable}

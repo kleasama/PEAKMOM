@@ -1,10 +1,10 @@
 # PEAKMOM 1.2
 
-Galerkin Method-of-Moments integrals for flat triangles, delivered as a self-contained C-ABI DLL
-(`peakmom.dll`, Fortran 2018, no runtime dependencies). A triangle pair, a complex wavenumber, a
-basis and an operator mask go in; singular, near-singular and regular integrals come out with an
-error estimate that is checked against the requested tolerance. Mesh handling, assembly and
-solvers stay with the caller.
+Galerkin Method-of-Moments integrals for flat triangles, delivered as a self-contained C-ABI shared
+library (`peakmom.so`, `.dylib` or `.dll`; Fortran 2018, no dependencies beyond the compiler runtime). A triangle pair,
+a complex wavenumber, a basis and an operator mask go in; singular, near-singular and regular
+integrals come out with an error estimate that is checked against the requested tolerance. Mesh
+handling, assembly and solvers stay with the caller.
 
 ## Conventions
 
@@ -94,7 +94,7 @@ thread's call runs on its own thread.
 | C, C++ | `peakmom.h` | `examples/plate.c` |
 | Fortran | `peakmom.f90`, an interface module compiled with the caller: whole arrays, optional outputs by keyword | `examples/plate.f90` |
 | Python | `peakmom.py` (ctypes, NumPy) | `examples/plate.py` |
-| MATLAB, Octave | `peakmom_mex.c`, the gateway `r = peakmom(cmd, ...)`; it loads the DLL next to itself | `examples/plate.m` |
+| MATLAB, Octave | `peakmom_mex.c`, the gateway `r = peakmom(cmd, ...)`; it loads the library next to itself | `examples/plate.m` |
 
 The step-by-step tutorial is Chapter 2 of `../docs/peakmom.tex`.
 
