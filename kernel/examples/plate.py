@@ -1,11 +1,8 @@
 """PEAKMOM tutorial: bistatic RCS of a PEC plate of 1 x 1 wavelengths, RWG Galerkin EFIE (e^{-iwt})."""
-import os
 import sys
 
 import numpy as np
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-import peakmom as pm  # noqa: E402
+import peakmom as pm
 
 ETA, K, N = 376.730313668, 2*np.pi, 8
 

@@ -566,8 +566,10 @@ are simply left out, the rest is passed by keyword (\code{ops=}, \code{sym=}, \c
 \section{Python}
 \label{sec:tutpy}
 \begin{enumerate}
-\item \code{import peakmom} from \code{kernel/} (NumPy only); it loads \code{peakmom\_v4}, \code{peakmom\_v3} or
-\code{peakmom} from \code{lib/}, the widest the CPU runs.
+\item \code{pip install .} at the repository root builds the libraries into the package
+\code{peakmom} (NumPy only); in the source tree \code{kernel/} on \code{PYTHONPATH} does the same
+with the libraries of \code{lib/}. It loads \code{peakmom\_v4}, \code{peakmom\_v3} or
+\code{peakmom}, the widest the CPU runs.
 \item Triangles are \code{(n, 3, 3)} arrays; options are keywords (\code{tol=}, \code{threads=});
 results are dictionaries with the pair indices first, \code{r['L'][t, s, a, b]}, plus
 \code{est} and \code{status}. A status other than 0 or 5 raises \code{PeakmomError}.
@@ -1735,7 +1737,8 @@ the repository root runs clean, build, test, bench and validate). The sources ar
 Fortran~2018 and C11 with no dependencies; the runtime and the gateway carry their POSIX
 branches (pthreads, \code{dlopen}); no macOS build has been run. \code{cmake --install}
 places the libraries, the header, the Fortran interface, the Python module and a CMake package config
-(\code{find\_package(peakmom)}); there is no Python wheel.\\
+(\code{find\_package(peakmom)}); \code{pip install .} builds the Python package (verified on Linux; a wheel with
+\code{python -m build}).\\
 Out of scope by design & curved elements, mesh data structures, assembly and solvers.\\
 \bottomrule
 \end{longtable}

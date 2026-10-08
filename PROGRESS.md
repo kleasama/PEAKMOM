@@ -235,7 +235,7 @@ does not compile on glibc (`Dl_info` needs `_GNU_SOURCE`); without Octave 10/10 
 | I3 | stale docs: textbook title 1.2; `pm_far_class` → `pm_classify` (tex :288, 1290, 1346); single classification in `pm_mom_pair` (tex :1352–1355); `pm_shape_count` private (tex :278); install/wheel limit (tex :1732); platform-neutral library wording (`PEAKMOM_KERNEL.md`, `peakmom.py`) | ☑ | source comments (`pm_compose.f90:54`, `pm_api.f90:1`, `peakmom.h:1`) fixed by the kernel thread in 3cfb1cb |
 | ⟂I1 | review | ☐ | |
 | I4 | installed Python module finds its libraries (`<prefix>/lib`, `bin` on Windows); ctest installs to a temporary prefix and imports from there | ☑ | `install` and `install_py`; the import fails on the old install rule |
-| I5 | Python package: `pyproject.toml` (scikit-build-core over the CMake build, the three libraries inside the package), `pip install .`, wheel; examples import without `sys.path.insert`; ctest sets `PYTHONPATH` | ☐ | validation scripts with the validation thread |
+| I5 | Python package: `pyproject.toml` (scikit-build-core over the CMake build, the three libraries inside the package), `pip install .`, wheel; examples import without `sys.path.insert`; ctest sets `PYTHONPATH` | ☑ | wheel `py3-none-linux_x86_64` with the three libraries; `plate.py` from a fresh venv: 10.2295 dB at 0°; the `sys.path.insert` of the validation scripts stays with the validation thread |
 | ⟂I2 | review | ☐ | |
 | I6 | CI matrix: Ubuntu, macOS, Windows (MSYS2 UCRT64), build and test; Octave on Ubuntu; caching only where it pays | ☐ | macOS: `-z nodelete` Linux-only; arm64 needs `pm_runtime.c` CPU probes guarded (kernel thread) |
 | I7 | coverage job with the 95 % gate (`make coverage`) | ☐ | |

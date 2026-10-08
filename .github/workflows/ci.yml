@@ -11,3 +11,4 @@ jobs:
       - run: make memcheck
       - run: python3 kernel/validation/stress.py --quick
       - run: cmake --install kernel/build/release --prefix "$PWD/inst" && test -f inst/lib/cmake/peakmom/peakmomConfig.cmake
+      - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/kernel/examples/plate.py" | grep -F '0 deg) =  10.229'

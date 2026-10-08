@@ -27,7 +27,9 @@ set(PM_COMPOSE_INC src/pm_compose_l.inc src/pm_compose_lg.inc src/pm_compose_k.i
   src/pm_compose_kg.inc)
 list(TRANSFORM PM_COMPOSE_INC PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 set_source_files_properties(src/pm_compose.f90 PROPERTIES OBJECT_DEPENDS "${PM_COMPOSE_INC}")
-file(MAKE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../lib)
+if(NOT SKBUILD)
+  file(MAKE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../lib)
+endif()
 
 # 1 in <out> when the host runs the instruction set <level> (x86-64-v3 or v4), so that the
 # suites of a library are registered only where they can run.
@@ -40,7 +42,8 @@ function(pm_host_runs level out)
 endfunction()
 
 # The library <name> from the sources compiled with the extra flags <arch>; its suites run
-# when <runnable> is true.  The baseline library (cov true) carries the coverage flags.
+# when <runnable> is true.  The baseline library (cov true) carries the coverage flags.  A
+# wheel build (SKBUILD) makes the library alone.
 function(pm_library name arch runnable cov)
   set(flags ${arch} $<$<BOOL:${cov}>:${PM_COV}>)
   add_library(${name}_core OBJECT ${PM_SOURCES})
@@ -56,6 +59,9 @@ function(pm_library name arch runnable cov)
   target_link_options(${name} PRIVATE ${flags}
     $<${PM_WIN}:-static-libgcc -static-libgfortran -static-libquadmath>
     $<$<NOT:${PM_WIN}>:-Wl,-z,nodelete>)
+  if(SKBUILD)
+    return()
+  endif()
   # Copied under a temporary name and renamed: a process that has the old library loaded
   # keeps it instead of reading a half-written file.
   add_custom_command(TARGET ${name} POST_BUILD
@@ -103,19 +109,31 @@ endforeach()
 
 enable_testing()
 pm_library(peakmom "${PM_ARCH}" ON ON)
+set(PM_INSTALL peakmom)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64")
   if(PM_V3)
     pm_host_runs(x86-64-v3 PM_HOST_V3)
     pm_library(peakmom_v3 -march=x86-64-v3 "${PM_HOST_V3}" OFF)
+    list(APPEND PM_INSTALL peakmom_v3)
   endif()
   if(PM_V4)
     pm_host_runs(x86-64-v4 PM_HOST_V4)
     pm_library(peakmom_v4 "-march=x86-64-v4;-mprefer-vector-width=256" "${PM_HOST_V4}" OFF)
+    list(APPEND PM_INSTALL peakmom_v4)
     if(NOT PM_HOST_V4)
       message(STATUS "peakmom_v4 built for AVX-512; this host cannot run it, so its suites are left out")
     endif()
   endif()
 endif()
+# pip install, python -m build (scikit-build-core): the libraries and the binding as the
+# package peakmom of the wheel.
+if(SKBUILD)
+  install(TARGETS ${PM_INSTALL} LIBRARY DESTINATION peakmom RUNTIME DESTINATION peakmom
+    ARCHIVE EXCLUDE_FROM_ALL)
+  install(FILES peakmom.py DESTINATION peakmom RENAME __init__.py)
+  return()
+endif()
+
 # -DPM_PROFILE=ON adds profile_peakmom: one single-threaded fill (test/profile.f90) of the
 # release library plus -g, sampled by test/profile_sampler.c.  validation/profile.py runs it
 # and turns the samples into lines.
@@ -190,18 +208,15 @@ if(PM_MKOCTFILE AND PM_OCTAVE)
 endif()
 set_tests_properties(${PM_EXAMPLES} PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
   PASS_REGULAR_EXPRESSION "0 deg[)] = +10[.]229")
+if(Python3_FOUND)
+  set_property(TEST example_py APPEND PROPERTY ENVIRONMENT PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR})
+endif()
 
 # Install: the libraries the host can build, the C header, the Fortran interface source
 # and the Python package peakmom in the directory of the libraries, which its loader
 # searches; find_package(peakmom) gives the target peakmom::peakmom.
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
-set(PM_INSTALL peakmom)
-foreach(v v3 v4)
-  if(TARGET peakmom_${v})
-    list(APPEND PM_INSTALL peakmom_${v})
-  endif()
-endforeach()
 install(TARGETS ${PM_INSTALL} EXPORT peakmomTargets LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES peakmom.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})

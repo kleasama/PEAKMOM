@@ -11,3 +11,4 @@ __pycache__/
 *.mex
 *.gcda
 *.gcno
+dist/
