@@ -23,6 +23,7 @@ import peakmom as pm  # noqa: E402
 PI4 = 4*np.pi
 ETA = 376.730313668
 R = []          # findings
+SKIPPED = []    # reference cases set aside
 T0 = time.perf_counter()
 QUICK = False
 RNG = np.random.default_rng(0)
@@ -864,21 +865,31 @@ def check_complex_k(rng):
 
 
 def check_reference(rng):
-    """Random pairs of every class against the independent integrator (numba), p = 1..3."""
+    """Random pairs of every class against the independent integrator (numba), p = 1..3, well-shaped
+    triangles only: the polar inner scheme of the integrator cancels by the aspect ratio of the inner
+    triangle (a cap of diam^2/2A = 500 leaves its D at 1e-7), so caps and needles are checked by the swap,
+    similarity, static and geometry checks and against fixed order 40 instead.  The integrator is run at
+    two resolutions and a case whose two references differ by more than tol/10 is set aside (its outer rule
+    does not resolve a grazing approach away from the shared vertex): the report counts them."""
     import reference as ref
     for cls in ('self', 'edge', 'vertex', 'near', 'far'):
         for trial in range(3 if not QUICK else 1):
-            T = random_tri(rng, rng.choice(['random', 'random', 'cap', 'needle']))
+            T = random_tri(rng)
             S = place(rng, T, cls)
             for kd in ((0.0, 2 - 0.4j, 10.0) if not QUICK else (2 - 0.4j,)):
-                p = 3
                 near = cls == 'near'
                 t0 = time.perf_counter()
-                r3 = ref.ref_moments(T, S, kd, p=3, parts='ABCD', h_ts=0.04 if near else 0.06, ng=24 if near else 20)
+                h, ng = (0.04, 24) if near else (0.06, 20)
+                r3 = ref.ref_moments(T, S, kd, p=3, parts='ABCD', h_ts=h, ng=ng)
+                r3c = ref.ref_moments(T, S, kd, p=3, parts='ABCD', h_ts=1.5*h, ng=ng - 4)
                 dt = time.perf_counter() - t0
+                conv = max(rel(r3c[x], r3[x], np.abs(r3['A']).max()) for x in r3)
                 for p in (1, 2, 3):
                     rp = ref.lower(r3, p) if p < 3 else r3
                     for tol in (1e-6, 1e-10):
+                        if conv > 0.1*tol:
+                            SKIPPED.append(f'{cls} k·d={kd} p={p} tol={tol:g}: references differ by {conv:.1e}')
+                            continue
                         m, e, st = moments(T, S, kd, p=p, tol=tol)
                         err = max(rel(m[x], rp[x], np.abs(rp['A']).max()) for x in m)
                         record('reference', f'{cls} k·d={kd} p={p} tol={tol:g} (ref {dt:.1f} s)', err, tol, e, st,
@@ -903,6 +914,9 @@ def report(selected):
         wr = max((r['err']/max(r['est'], 1e-16) for r in ok if r['est'] > 0), default=0)
         silent_all += len(silent) + len(bad)
         print(f'| {name} | {len(rows)} | {len(silent)} | {len(over)} | {len(nm)} | {len(bad)} | {we:.2g} | {wr:.2g} |')
+    if SKIPPED:
+        print(f'\nReference cases set aside, the two resolutions of the integrator apart by more than tol/10: '
+              f'{len(SKIPPED)} (e.g. {SKIPPED[0]})')
     worst = [r for r in R if (r['status'] == 0 and r['err'] > 10*r['tol']) or r['status'] not in (0, 5)]
     if worst:
         print(f'\n## Findings ({len(worst)}; up to 15 per check)')
