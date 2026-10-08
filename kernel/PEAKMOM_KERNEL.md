@@ -201,7 +201,8 @@ the verification kit and the measured tables of this host.
 `-DPM_PROFILE=ON` adds `profile_peakmom`, one single-threaded fill sampled at its program counter,
 which `validation/profile.py` reports by routine and by line.
 `cmake --install build/release --prefix <dir>` installs the libraries the host built, `peakmom.h`,
-`peakmom.f90` and `peakmom.py` (`share/peakmom/`) and a package config: `find_package(peakmom 1.2)` gives
+`peakmom.f90` (`share/peakmom/`), the Python package `peakmom` beside the libraries (`PYTHONPATH=<dir>/lib`,
+`bin` on Windows) and a package config: `find_package(peakmom 1.2)` gives
 the target `peakmom::peakmom` with its include directory (the CPU-specific libraries sit beside it for a
 loader of the caller's own). `make memcheck` runs the SSE2 test binaries under valgrind and `make bench-instr`
 counts their instructions per pair class under callgrind, the load-independent gate of a performance

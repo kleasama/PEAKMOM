@@ -23,7 +23,8 @@ stay with the caller.
 make build test                 # cmake --preset release, ctest; libraries in lib/
 make all                        # clean, build, test, bench, validate (Mie and EMCC benchmarks) -> reports/
 make coverage memcheck bench-instr
-cmake --install kernel/build/release --prefix <dir>     # find_package(peakmom) -> peakmom::peakmom
+cmake --install kernel/build/release --prefix <dir>     # find_package(peakmom) -> peakmom::peakmom;
+                                                        # PYTHONPATH=<dir>/lib -> import peakmom
 ```
 
 ```python

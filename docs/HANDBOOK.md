@@ -44,13 +44,13 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 |---|---|---|
 | `make clean` | removes `kernel/build`, `lib/peakmom*`, `reports/`, `__pycache__` | — |
 | `make build` | `cmake --preset release && cmake --build --preset release` | three libraries in `lib/` |
-| `make test` | `ctest --preset release`: 187 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller and three examples); `ctest -L <theme>` or `-R <check>` selects | — |
+| `make test` | `ctest --preset release`: 189 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, three examples, the install into `build/release/inst` and the import of its Python package), 190 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
 | `make bench` | `validation/bench.py`: µs per pair by class and a sphere fill, 1 and all threads | `reports/bench.md` |
 | `make bench-instr` | `validation/instr.py`: callgrind instruction counts of the SSE2 library per pair by class and for a 320-triangle sphere fill; load-independent, the gate of a performance change | `reports/instr.md` |
 | `make memcheck` | the `ctest` label `memcheck`, left out by the test presets: valgrind over the SSE2 accuracy suite, each themed suite with all its checks in one process and the C caller, in parallel; exit 1 on any error | — |
 | `make validate` | `sphere.py` (Mie: EFIE/MFIE/CFIE, levels 2–3, ka 1, 2.744, 4.493), `dielectric_sphere.py` (PMCHWT), `emcc.py` (almond, ogive) | `reports/sphere.md`, `dielectric_sphere.md`, `emcc.md`, RCS curves `*.csv` |
 | `make all` | `clean build test bench validate` (≈ 6 min on this host) | the above |
-| `cmake --install kernel/build/release --prefix <dir>` | the libraries the host built, `peakmom.h`, `peakmom.f90` and `peakmom.py` under `share/peakmom/`, and the package config: `find_package(peakmom 1.2)` gives `peakmom::peakmom` | an install tree; `.github/workflows/ci.yml` runs build, test, memcheck, quick stress and the install on Ubuntu |
+| `cmake --install kernel/build/release --prefix <dir>` | the libraries the host built, `peakmom.h`, `peakmom.f90` under `share/peakmom/`, the Python package `peakmom` beside the libraries (`PYTHONPATH=<dir>/lib`; `bin` on Windows), and the package config: `find_package(peakmom 1.2)` gives `peakmom::peakmom` | an install tree; `.github/workflows/ci.yml` runs build, test, memcheck, quick stress and the install on Ubuntu |
 | `make coverage` | coverage preset (baseline library, `--coverage`), its tests, `linecov.py` over gcov text; fails below 95 % | `reports/coverage.md` |
 | `python3 kernel/validation/stress.py [--quick] [--seed N] [--ref] [--only a,b]` | the adversarial suite (§6.2); exit 1 on a silent failure | Markdown report on stdout |
 
@@ -59,7 +59,8 @@ Build flags (`PM_FFLAGS`): `-std=f2018 -ffree-line-length-90 -frecursive -fstack
 adds `-march=x86-64-v3`, `peakmom_v4` `-march=x86-64-v4 -mprefer-vector-width=256`. C: `-std=gnu11 -O2`, same
 warnings. Every library is copied to `lib/` under a temporary name and renamed, so a process that loads
 `lib/` during a build never sees a half-written file. The loaders (`peakmom.py`, the gateway, `test_c.c`)
-take the widest library whose `peakmom_cpu_v4()`/`peakmom_cpu_v3()` answers 1; `PEAKMOM_DLL` overrides.
+take the widest library whose `peakmom_cpu_v4()`/`peakmom_cpu_v3()` answers 1; `PEAKMOM_DLL` overrides. `peakmom.py`
+falls back to `peakmom_debug` in a debug tree and names the directories it searched when none holds a library.
 
 ### 1.3 Conventions
 
@@ -485,6 +486,7 @@ estimate plumbing of `pm_mom_pair`).
 | P3 | perf | AVX-512 library slower than AVX2 on far pairs, loader prefers it | far 20.9 vs 16.4 µs (1240 vs 754 at $k\,d$ 24) | 862f22b: `-mprefer-vector-width=256` | `bench.py` |
 | P4 | hygiene | stray artifacts in the tree | — | d7dabd9 | — |
 | P5 | build | glibc hides `Dl_info` and `dladdr` unless `_GNU_SOURCE` precedes the first system header | the gateway did not compile on Linux with Octave, `make build` stopped | PR #5: guarded define at the top of the gateway | `example_octave` |
+| P6 | build | `peakmom.py` installed under `share/peakmom`, so its `../lib` was `share/lib` | `import peakmom` from an install tree failed | PR #9: the package `peakmom` beside the libraries, the loader searching its own directory, its parent and `../lib` | `install_py` |
 
 Reproducers of the stress findings are printed in its report as one-line Python calls.
 
