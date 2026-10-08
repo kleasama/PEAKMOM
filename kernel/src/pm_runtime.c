@@ -36,7 +36,8 @@ void pm_far_tables(void);
 
 /* 1 when this library needs at most that instruction set and the CPU has it, so that a
    caller loads the widest library whose own question answers yes; baseline code, so that a
-   baseline CPU can ask. */
+   baseline CPU can ask.  0 off x86. */
+#if (defined(__i386__) || defined(__x86_64__)) && defined(__GNUC__)
 __attribute__((target("arch=x86-64"))) int peakmom_cpu_v3(void) {
 #if defined(__AVX2__) && defined(__FMA__) && !defined(__AVX512F__)
   __builtin_cpu_init();
@@ -56,6 +57,10 @@ __attribute__((target("arch=x86-64"))) int peakmom_cpu_v4(void) {
   return 0;
 #endif
 }
+#else
+int peakmom_cpu_v3(void) { return 0; }
+int peakmom_cpu_v4(void) { return 0; }
+#endif
 
 void pm_init(void) {
   static atomic_int ready;
@@ -184,8 +189,10 @@ static int cpus(void) {
     for (; proc; proc &= proc - 1) n++;
   return n > 0 ? n : (int)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
 #else
+#ifdef __linux__
   cpu_set_t set;
   if (sched_getaffinity(0, sizeof set, &set) == 0) n = CPU_COUNT(&set);
+#endif
   return n > 0 ? n : (int)sysconf(_SC_NPROCESSORS_ONLN);
 #endif
 }

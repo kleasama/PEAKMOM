@@ -88,7 +88,9 @@ All batched entries run `pm_parallel_for(n, nt, body, ctx)` (`pm_runtime.c`): th
 parked pool threads take item indices from one atomic counter; each item is computed independently in a
 fixed order of operations, so results are bitwise identical for any thread count and equal to the
 single-pair entry. `pm_fpenv_enter` sets the x87 control word to 53-bit precision and the MXCSR to
-round-to-nearest without FTZ/DAZ for the call on every thread. Pool threads have 8 MB stacks (every work
+round-to-nearest without FTZ/DAZ for the call on every thread (x86; elsewhere a no-op, and
+`peakmom_cpu_v3`/`v4` answer 0). `nt ≤ 0` takes `OMP_NUM_THREADS`, else the CPUs of the affinity mask
+(Linux, Windows) or the online CPUs (elsewhere). Pool threads have 8 MB stacks (every work
 array is automatic: a tile keeps ≈ 170 KB, the near path 105 KB); the last error text is thread-local.
 
 ### 2.2 A tile of a fill
