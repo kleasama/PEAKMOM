@@ -573,10 +573,12 @@ Perregrini in 40-digit arithmetic), the jump relations of the potentials, dense 
 | complex-k | Im $k$ of both signs to the overflow edge; status 3 beyond |
 | reference (`--ref`) | random pairs of every class including caps, needles and slivers, $p = 1$–3, $k \in \{0, 2 - 0.4i, 10\}$, tol $10^{-6}, 10^{-10}$ against the independent integrator, run at two resolutions; a case whose two references differ by more than tol/10 is set aside and counted. In 1.1 thin shapes were left out: the integrator's polar inner scheme (signed sub-triangles about the projection of the field point) cancelled by the aspect ratio of the inner triangle (a cap of $\kappa = 3\cdot10^4$ left its $D$ 19× off), and its outer tanh-sinh rule about the shared vertex missed an edge grazing the face 9° away ($A$ $8\cdot10^{-5}$, $C$ 20 % off). 1.2 gave the integrator a tensor scheme for an inner triangle seen from more than a height and a half outside (Duffy about the sharpest vertex, sinh maps in both directions, the $t$ pieces split where the far edge passes closest; it agrees with the library's point potentials to $6\cdot10^{-13}$ on caps, needles and slivers, with the signed scheme to $10^{-15}$ where both apply), cuts its outer surface rule along the projection of the nearest edge of the other triangle (or fans it about the closest point) and splits its edge rules at the closest approaches of the other triangle's edges: the grazing pairs now agree between the two resolutions to $10^{-10}$ and with the library to $3\cdot10^{-11}$, and the moments of thin pairs to $10^{-11}$ at the scale of each family. Where the two disagreed on a common-edge cap pair, a quad rule over the library's own point potentials arbitrated for the integrator (§4.5) |
 
-Report columns: cases; silent (status 0, error > 10 tol); over (status 0, error > tol); not met (status 5);
-errors (status ≥ 2 other than the expected rejections); worst error/tol; worst error/`est`. Tolerances of the
-checks follow the conditioning of the input where that is the limit (a height known to $\epsilon|x|/h$ on a
-sliver, the cap-triangle conditioning of a scaled point check). Final report of 1.2.0:
+Report columns: cases; silent (status 0, error > 10 tol); over (status 0, error > tol); not met (status 5); errors
+(status ≥ 2 other than the expected rejections); worst error/tol; worst error/`est`. Below the table the findings
+list every status-0 case above tol (err/tol given, those above 10 tol tagged silent) and every error status, worst
+first by check, each with its reproducer, then the 20 worst status-5 cases whose error exceeds 10 max(`est`, tol).
+Tolerances of the checks follow the conditioning of the input where that is the limit (a height known to
+$\epsilon|x|/h$ on a sliver, the cap-triangle conditioning of a scaled point check). Final report of 1.2.0:
 
 | check | cases | silent (err > 10 tol, status 0) | over (err > tol, status 0) | not met (5) | errors (status ≥ 2) | worst err/tol | worst err/est |
 |---|---|---|---|---|---|---|---|
@@ -598,24 +600,30 @@ sliver, the cap-triangle conditioning of a scaled point check). Final report of 
 | complex-k | 99 | 0 | 0 | 36 | 0 | 0.045 | 0.98 |
 | reference | 321 | 0 | 0 | 32 | 0 | 0.7 | 3.4 |
 
-(`make all` library, seed 0; the 16 checks in 7 min, the reference check in 99 min on a loaded box with 39
-of its 360 cases set aside because the two resolutions of the integrator disagreed beyond tol/10 (a
-common-edge pair at $k = 0$ whose references differ by $4.7\cdot10^{-11}$ at tol $10^{-10}$, say); 1.1.0 ran
-270 cases without thin shapes, 45 set aside.) Reading the table: no silent
-failure and no error status anywhere; the "over" cases are status 0 with an error between tol and 10 tol
-(ladder: 20 of 1680, worst 8.1 tol, at the margin of the touching ladder; fixed_order: the a-priori mode,
-outside the contract, worst 6.5 tol; similarity and points: one case each at 1.3 tol); "not met" counts the
-honest status 5: the tolerance sweep at $10^{-13}$–$10^{-14}$, the thin shapes below their floor (3.8), the
-needle pairs of §3.7 and, in the reference check, 32 cases whose status-0 companions have a true error of at
-most 0.7 tol. Against 1.1.0 the status-5 lists of swap (83 → 41) and geometry (92 → 70) shrank with §4.5 and those of
-snap and api emptied, with no new case above tol anywhere. The large worst error/`est` ratios of snap and
-contact belong to continuity checks (a vertex displaced across the snap threshold, a copy shifted by
-$\epsilon$) whose "error" is the expected $\delta\log\delta$ change of the moments, not an integration
-error; those of geometry and points are status-0 cases at the rounding floor (both numbers below
-$10^{-12}$), the known optimism of an estimate that measures rounding. The 1.0.0 library on the same suite:
-12 silent failures in swap and 2 in static (B11, B12), the overflow and scale-invariance failures of B1 and B8
-(status 3 and `est` $10^{308}$), and the crash of B3; 1.1.0 on the 1.2 suite: 4 silent failures of
-`contact/blocks` in quick mode (B13).
+(`make all` library, seed 0; the 16 checks in 7 min, the reference check in 99 min on a loaded box with 39 of its
+360 cases set aside because the two resolutions of the integrator disagreed beyond tol/10 (a common-edge pair at
+$k = 0$ whose references differ by $4.7\cdot10^{-11}$ at tol $10^{-10}$, say); 1.1.0 ran 270 cases without thin
+shapes, 45 set aside.) Reading the table: no silent failure and no error status anywhere; the "over" cases are
+status 0 with an error between tol and 10 tol. `ladder`, 20 of 1680: 14 common-edge and common-vertex pairs at tol
+$10^{-2}$ (1.0–4.8 tol) and one common-vertex pair at $k\,d$ 12, tol $10^{-10}$ (2.1 tol); the worst, 8.1 tol in
+$C$, a near pair at gap $0.116\,d$, $k\,d$ 12, $p = 2$, tol $10^{-8}$, whose two references (the tol-$10^{-14}$
+ladder and order 40) differ by 8.2 tol, so the reference is the limit there (against order 40 its $B$ is at 3.2
+tol, its $C$ at 0.65), with its $p = 1$ companion at 1.02 tol; three of one far pair at gap $0.58\,d$ against
+order 40 ($D$ 3.2 tol at $k\,d$ 0.3, tol $10^{-10}$; $C$ 1.7 and 1.1 tol at $k\,d$ 2.4 and $1 - 0.5i$, $p = 2$,
+tol $10^{-8}$), of the family of B14. `fixed_order`: the a-priori mode, outside the contract, at 6.5 and 1.7 tol,
+and the far pair at gap $76\,d$ at order 64 with an error of 13 (B15, fixed after 1.2.0 in 4b3b8c3; the orders
+from 32 are now judged at $10^{-6}$, which reports it as silent). `similarity` and `points`: one case each at 1.3
+tol; "not met" counts the honest status 5: the tolerance sweep at $10^{-13}$–$10^{-14}$, the thin shapes below
+their floor (3.8), the needle pairs of §3.7 and, in the reference check, 32 cases whose status-0 companions have a
+true error of at most 0.7 tol. Against 1.1.0 the status-5 lists of swap (83 → 41) and geometry (92 → 70) shrank
+with §4.5 and those of snap and api emptied, with no new case above tol anywhere. The large worst error/`est`
+ratios of snap and contact belong to continuity checks (a vertex displaced across the snap threshold, a copy
+shifted by $\epsilon$) whose "error" is the expected $\delta\log\delta$ change of the moments, not an integration
+error; those of geometry and points are status-0 cases at the rounding floor (both numbers below $10^{-12}$), the
+known optimism of an estimate that measures rounding. The 1.0.0 library on the same suite: 12 silent failures in
+swap and 2 in static (B11, B12), the overflow and scale-invariance failures of B1 and B8 (status 3 and `est`
+$10^{308}$), and the crash of B3; 1.1.0 on the 1.2 suite: 4 silent failures of `contact/blocks` in quick mode
+(B13).
 
 ### 6.3 Memory, threads, floating point
 
@@ -693,22 +701,53 @@ $1.9\cdot10^{-6}$, and both stop at 10.
 
 ### 7.1 PEC sphere against the Mie series
 
-`validation/sphere.py` (icosphere levels 2 and 3: 480 and 1920 RWG unknowns; ka 1, and the interior
-resonances 2.744 and 4.493 of the EFIE/MFIE; tol $10^{-6}$):
+`validation/sphere.py` (icosphere levels 2 and 3: 480 and 1920 RWG unknowns; ka 1 and the lowest TM and TE
+interior resonances of the sphere, 2.744 ($(x j_1(x))' = 0$) and 4.493 ($j_1(x) = 0$); tol $10^{-6}$;
+`peakmom_v4`):
 
-| level | N | ka | form | RMS dB | L2 far field | L2 current | cond1 | \ | Z-Z^T\ | /\ | Z\ |  | NOT_MET |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| level | N | ka | form | RMS dB | L2 far field | L2 current | cond1 | \|Z-Z^T\|/\|Z\| | NOT_MET |
+|---|---|---|---|---|---|---|---|---|---|
+| 2 | 480 | 1 | EFIE | 0.209 | 2.22e-02 | 3.37e-02 | 6.5e+02 | 8.2e-12 | 0 |
+| 2 | 480 | 1 | MFIE | 0.221 | 2.26e-02 | 3.39e-02 | 1.4e+01 | 8.2e-12 | 0 |
+| 2 | 480 | 1 | CFIE | 0.211 | 2.23e-02 | 3.35e-02 | 8.1e+01 | 8.2e-12 | 0 |
+| 2 | 480 | 2.744 | EFIE | 0.276 | 3.44e-02 | 1.14e-01 | 5.0e+02 | 9.4e-12 | 0 |
+| 2 | 480 | 2.744 | MFIE | 0.582 | 7.60e-02 | 1.22e-01 | 1.5e+02 | 9.4e-12 | 0 |
+| 2 | 480 | 2.744 | CFIE | 0.334 | 4.09e-02 | 1.14e-01 | 4.0e+01 | 9.4e-12 | 0 |
+| 2 | 480 | 4.493 | EFIE | 0.375 | 4.65e-02 | 1.84e-01 | 2.5e+02 | 1.6e-11 | 0 |
+| 2 | 480 | 4.493 | MFIE | 0.713 | 1.02e-01 | 1.91e-01 | 1.4e+02 | 1.6e-11 | 0 |
+| 2 | 480 | 4.493 | CFIE | 0.540 | 6.51e-02 | 1.84e-01 | 3.6e+01 | 1.6e-11 | 0 |
+| 3 | 1920 | 1 | EFIE | 0.052 | 5.55e-03 | 1.61e-02 | 2.6e+03 | 3.2e-11 | 0 |
+| 3 | 1920 | 1 | MFIE | 0.055 | 5.64e-03 | 1.60e-02 | 1.5e+01 | 3.2e-11 | 0 |
+| 3 | 1920 | 1 | CFIE | 0.052 | 5.58e-03 | 1.60e-02 | 2.1e+02 | 3.2e-11 | 0 |
+| 3 | 1920 | 2.744 | EFIE | 0.068 | 8.57e-03 | 5.53e-02 | 3.2e+03 | 1.6e-11 | 0 |
+| 3 | 1920 | 2.744 | MFIE | 0.346 | 4.50e-02 | 6.04e-02 | 6.3e+02 | 1.6e-11 | 0 |
+| 3 | 1920 | 2.744 | CFIE | 0.085 | 1.02e-02 | 5.52e-02 | 9.0e+01 | 1.6e-11 | 0 |
+| 3 | 1920 | 4.493 | EFIE | 0.091 | 1.13e-02 | 8.83e-02 | 1.3e+03 | 2.3e-11 | 0 |
+| 3 | 1920 | 4.493 | MFIE | 0.187 | 2.63e-02 | 8.90e-02 | 5.1e+02 | 2.3e-11 | 0 |
+| 3 | 1920 | 4.493 | CFIE | 0.137 | 1.60e-02 | 8.81e-02 | 7.2e+01 | 2.3e-11 | 0 |
 
-The $L^2$ far-field error falls ≈ 4× per level (second order in $h$), the three formulations agree to the
-discretization error, the CFIE condition number stays at 70–200 through the resonances where the EFIE
-reaches $10^3$ and the MFIE degrades at ka 2.744, and no pair reports status 5.
+The $L^2$ far-field error falls 3.9–4.1× per level (second order in $h$) for every formulation and ka but the
+MFIE at ka 2.744 (1.7×), and the $L^2$ current error 2.0–2.2× (first order, the RWG interpolation). At ka 2.744 the
+MFIE degrades: 0.35 dB RMS at level 3 against 0.07 (EFIE) and 0.09 (CFIE), condition number $6.3\cdot10^2$
+against 15 at ka 1. The EFIE condition number grows as $h^{-2}$ ($6.5\cdot10^2$ → $2.6\cdot10^3$ at ka 1), the
+CFIE's stays at 36–210 throughout. $Z^L$ filled without `sym` is symmetric to $3\cdot10^{-11}$, and no pair
+reports status 5.
 
 ### 7.2 Dielectric sphere, PMCHWT
 
-`validation/dielectric_sphere.py` ($\epsilon_r = 4$, ka 1 and 2, levels 2–3):
+`validation/dielectric_sphere.py` ($\epsilon_r = 4$, ka 1 and 2, levels 2 and 3, tol $10^{-6}$; `peakmom_v4`; N
+counts the RWG functions, the unknowns are $2N$):
 
-| level | N | ka | k2 a | RMS dB | L2 far field | cond1 | \ | Z-Z^T\ | /\ | Z\ |  | NOT_MET |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| level | N | ka | k2 a | RMS dB | L2 far field | cond1 | \|Z-Z^T\|/\|Z\| | NOT_MET |
+|---|---|---|---|---|---|---|---|---|
+| 2 | 480 | 1 | 2 | 0.324 | 3.65e-02 | 8.4e+02 | 6.8e-08 | 0 |
+| 2 | 480 | 2 | 4 | 0.578 | 8.13e-02 | 3.8e+02 | 5.4e-08 | 0 |
+| 3 | 1920 | 1 | 2 | 0.081 | 9.28e-03 | 3.0e+03 | 1.3e-07 | 0 |
+| 3 | 1920 | 2 | 4 | 0.151 | 2.16e-02 | 9.9e+02 | 6.8e-08 | 0 |
+
+The far-field error falls 3.8–3.9× per level and grows with $k_2 a$, the mesh resolving the interior wavelength,
+half the exterior one. The asymmetry, the larger of the $L$ and $K$ blocks', is at most 0.13 tol, and no pair
+reports status 5.
 
 ### 7.3 EMCC almond and ogive
 

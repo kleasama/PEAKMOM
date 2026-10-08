@@ -142,6 +142,7 @@ if __name__ == '__main__':
     for level in map(int, a.levels.split(',')):
         for ka in map(float, a.ka.split(',')):
             r = run(level, ka, a.eps_r, a.mu_r, a.tande, a.tandm, a.tol, a.threads, bool(a.sym))
-            print(f"| {level} | {r['N']} | {ka:g} | {r['k2']:.3g} | {r['rms_db']:.3f} | {r['l2']:.2e} | "
-                  f"{r['cond']:.1e} | {r['asym']:.1e} | {r['not_met']} | {r['fill']:.1f} | {r['solve']:.1f} |",
+            print(f"| {level} | {r['N']} | {ka:g} | {np.real_if_close(r['k2']):.3g} | {r['rms_db']:.3f} | "
+                  f"{r['l2']:.2e} | {r['cond']:.1e} | {r['asym']:.1e} | {r['not_met']} | {r['fill']:.1f} | "
+                  f"{r['solve']:.1f} |",
                   flush=True)
