@@ -192,7 +192,8 @@ set_tests_properties(${PM_EXAMPLES} PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET
   PASS_REGULAR_EXPRESSION "0 deg[)] = +10[.]229")
 
 # Install: the libraries the host can build, the C header, the Fortran interface source
-# and the Python module; find_package(peakmom) gives the target peakmom::peakmom.
+# and the Python package peakmom in the directory of the libraries, which its loader
+# searches; find_package(peakmom) gives the target peakmom::peakmom.
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 set(PM_INSTALL peakmom)
@@ -204,7 +205,9 @@ endforeach()
 install(TARGETS ${PM_INSTALL} EXPORT peakmomTargets LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES peakmom.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(FILES peakmom.f90 peakmom.py DESTINATION ${CMAKE_INSTALL_DATADIR}/peakmom)
+install(FILES peakmom.f90 DESTINATION ${CMAKE_INSTALL_DATADIR}/peakmom)
+install(FILES peakmom.py DESTINATION $<IF:${PM_WIN},${CMAKE_INSTALL_BINDIR},${CMAKE_INSTALL_LIBDIR}>/peakmom
+  RENAME __init__.py)
 install(EXPORT peakmomTargets NAMESPACE peakmom:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/peakmom)
 file(WRITE ${CMAKE_BINARY_DIR}/peakmomConfig.cmake
   "include(\${CMAKE_CURRENT_LIST_DIR}/peakmomTargets.cmake)\n"
@@ -213,3 +216,17 @@ file(WRITE ${CMAKE_BINARY_DIR}/peakmomConfig.cmake
 write_basic_package_version_file(${CMAKE_BINARY_DIR}/peakmomConfigVersion.cmake COMPATIBILITY SameMajorVersion)
 install(FILES ${CMAKE_BINARY_DIR}/peakmomConfig.cmake ${CMAKE_BINARY_DIR}/peakmomConfigVersion.cmake
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/peakmom)
+
+# The install tree in build/<preset>/inst; its Python package imported from there alone.
+if(Python3_FOUND)
+  set(PM_PYDIR ${CMAKE_BINARY_DIR}/inst/$<IF:${PM_WIN},${CMAKE_INSTALL_BINDIR},${CMAKE_INSTALL_LIBDIR}>)
+  add_test(NAME install COMMAND ${CMAKE_COMMAND} --install ${CMAKE_BINARY_DIR}
+    --prefix ${CMAKE_BINARY_DIR}/inst --config $<CONFIG>)
+  add_test(NAME install_py COMMAND Python3::Interpreter -c "import os, sys; \
+os.environ.pop('PEAKMOM_DLL', None); import peakmom as pm; \
+assert os.path.samefile(os.path.dirname(pm.dll_path), sys.argv[1]), pm.dll_path; \
+print(*pm.version(), sep='.')" ${PM_PYDIR})
+  set_tests_properties(install PROPERTIES FIXTURES_SETUP inst)
+  set_tests_properties(install_py PROPERTIES FIXTURES_REQUIRED inst ENVIRONMENT PYTHONPATH=${PM_PYDIR}
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/inst PASS_REGULAR_EXPRESSION "^${PROJECT_VERSION}")
+endif()
