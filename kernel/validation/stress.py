@@ -454,7 +454,7 @@ def check_ladder(rng):
 
 
 def check_electrical(rng):
-    """k d from 1e-4 to 200 on every class (truth: swap, scaled frame, fixed order 40 for far pairs)."""
+    """k d from 1e-4 to 200, real and lossy, on every class (truth: swap and scaled frame)."""
     kds = (1e-4, 1e-2, 0.5, 3, 12, 30, 60, 120, 200) if not QUICK else (1e-3, 3, 30, 120)
     for cls in ('self', 'edge', 'vertex', 'near', 'far'):
         for trial in range(3 if not QUICK else 1):
@@ -462,7 +462,7 @@ def check_electrical(rng):
             S = place(rng, T, cls)
             for kd in kds:
                 for tol in (1e-6, 1e-10):
-                    for kk in (kd, kd*(1 - 0.05j)):
+                    for kk in (kd, kd*(1 + 0.05j)):
                         t0 = time.perf_counter()
                         m0, e0, s0 = moments(T, S, kk, p=1, tol=tol)
                         dt = time.perf_counter() - t0
