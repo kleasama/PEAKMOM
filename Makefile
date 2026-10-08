@@ -1,11 +1,11 @@
-# PEAKMOM pipeline: make [all | clean | build | test | bench | validate | coverage]
+# PEAKMOM pipeline: make [all | clean | build | test | bench | bench-instr | validate | coverage]
 # PRESET selects the CMake preset (release, debug; release-tdm, debug-tdm on Windows).
 PRESET ?= release
 PY ?= python3
 K := kernel
 R := reports
 
-.PHONY: all clean build test bench validate coverage
+.PHONY: all clean build test bench bench-instr validate coverage
 all: clean build test bench validate
 
 clean:
@@ -21,6 +21,9 @@ test:
 
 bench: | $(R)
 	$(PY) $(K)/validation/bench.py | tee $(R)/bench.md
+
+bench-instr: | $(R)
+	$(PY) $(K)/validation/instr.py | tee $(R)/instr.md
 
 validate: | $(R)
 	$(PY) $(K)/validation/sphere.py | tee $(R)/sphere.md
