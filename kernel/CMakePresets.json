@@ -16,6 +16,7 @@
       "cacheVariables": {
         "CMAKE_Fortran_COMPILER": "${sourceDir}/../thrdpt/TDM-GCC-64/bin/gfortran.exe",
         "CMAKE_C_COMPILER": "${sourceDir}/../thrdpt/TDM-GCC-64/bin/gcc.exe",
+        "CMAKE_CXX_COMPILER": "${sourceDir}/../thrdpt/TDM-GCC-64/bin/g++.exe",
         "CMAKE_MAKE_PROGRAM": "${sourceDir}/../thrdpt/ninja.exe"
       }
     },

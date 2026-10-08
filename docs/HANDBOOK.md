@@ -30,7 +30,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 | `kernel/test/` | `test_accuracy.f90` (27 reference pairs), the themed suites `test_<theme>.f90` on `test_common.f90` (205 contract, symmetry, invariance and regression checks, §6.1), `test_c.c`, `reference*.txt` |
 | `kernel/validation/` | `bench.py`, `sphere.py`, `dielectric_sphere.py`, `emcc.py`, `stress.py`, `reference.py` (independent integrator), `tri_rules.py`, `linecov.py`, `profile.py` |
 | `kernel/validation/external/`, `docs/BENCHMARKS.md` | the competitive benchmarks: `pairs.py` (the common test pairs) and the report that grades PEAKMOM against other codes |
-| `kernel/examples/` | the PEC plate in C, Fortran, Python, MATLAB (run by `ctest`) |
+| `kernel/examples/` | the PEC plate in C, C++, Fortran, Python, MATLAB (run by `ctest`) |
 | `kernel/CMakeLists.txt`, `CMakePresets.json` | build; presets `release`, `debug`, `coverage` (compilers from the `PATH`), `release-tdm`, `debug-tdm` (Windows, bundled TDM-GCC) |
 | `lib/` | built libraries `peakmom`, `peakmom_v3`, `peakmom_v4` (+ `_debug`) with the platform suffix |
 | `Makefile`, `pyproject.toml` | the pipeline (§1.2); the Python package build |
@@ -45,7 +45,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 |---|---|---|
 | `make clean` | removes `kernel/build`, `lib/peakmom*`, `reports/`, `__pycache__` | — |
 | `make build` | `cmake --preset release && cmake --build --preset release` | three libraries in `lib/` |
-| `make test` | `ctest --preset release`: 285 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, the tutorial in C and Fortran and, where found, in Python and in Octave (`octave-cli` and `mkoctfile`), the install into `build/release/inst` and the import of its Python package), 286 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
+| `make test` | `ctest --preset release`: 286 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (`octave-cli` and `mkoctfile`), the install into `build/release/inst` and the import of its Python package), 287 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
 | `make bench` | `validation/bench.py`: µs per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, 1 and all threads | `reports/bench.md` |
 | `make bench-instr` | `validation/instr.py`: callgrind instruction counts of the SSE2 library per pair by class, per point and per direction as `bench.py`, and for a 320-triangle sphere fill; load-independent; `--compare validation/data/instr.json` exits 1 on a rise and 2 on a fall above 0.5 % (§6.4) | `reports/instr.md` |
 | `make memcheck` | the `ctest` label `memcheck`, left out by the test presets: valgrind over the SSE2 accuracy suite, each themed suite with all its checks in one process and the C caller, in parallel; exit 1 on any error | — |
@@ -502,7 +502,7 @@ Reproducers of the stress findings are printed in its report as one-line Python 
 
 `ctest` runs, for every library the host runs, `accuracy_<library>` (27 reference pairs, tol $10^{-11}$, every
 relative error below $10^{-9}$) and the themed suites, one test per check named `<theme>.<check>.<library>`
-with the labels `<theme>` and `<library>`; then `c` and the tutorial programs (C and Fortran; Python and Octave where found). A suite program
+with the labels `<theme>` and `<library>`; then `c` and the tutorial programs (C and Fortran; C++, Python and Octave where found). A suite program
 `test_<theme>.f90` hands its checks to the driver of `test_common.f90` (the shared triangles, `partner` of `vt` per pair
 class, `check`, the failure count), which runs those named on its command line, each from the default options, so that no check
 sees the options or the outputs of another; CMake registers every `case` label of its `select`, so a new

@@ -33,6 +33,7 @@ jobs:
           v=$(brew list --versions gcc | awk '{print $2}' | cut -d. -f1)
           echo "FC=gfortran-$v" >> "$GITHUB_ENV"
           echo "CC=gcc-$v" >> "$GITHUB_ENV"
+          echo "CXX=g++-$v" >> "$GITHUB_ENV"
           pip install numpy
       - run: make build
       - run: make test

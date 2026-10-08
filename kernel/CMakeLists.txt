@@ -180,7 +180,7 @@ if(PM_VALGRIND)
   set_tests_properties(${PM_MEMCHECK} PROPERTIES LABELS memcheck)
 endif()
 
-# The tutorial of ../docs/peakmom.tex in C, Fortran, Python and Octave (MATLAB: mex
+# The tutorial of ../docs/peakmom.tex in C, C++, Fortran, Python and Octave (MATLAB: mex
 # -output peakmom peakmom_mex.c): the same plate, the same RCS.
 add_executable(example_c examples/plate.c)
 target_compile_options(example_c PRIVATE ${PM_CFLAGS})
@@ -193,6 +193,17 @@ target_link_options(example_f PRIVATE $<${PM_WIN}:-static-libgcc -static-libgfor
 add_test(NAME example_c COMMAND example_c)
 add_test(NAME example_f COMMAND example_f)
 set(PM_EXAMPLES example_c example_f)
+include(CheckLanguage)
+check_language(CXX)
+if(CMAKE_CXX_COMPILER)
+  enable_language(CXX)
+  add_executable(example_cpp examples/plate.cpp)
+  target_compile_options(example_cpp PRIVATE -std=c++11 -O2 -Wall -Wextra -Wpedantic -Werror)
+  target_include_directories(example_cpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(example_cpp PRIVATE peakmom)
+  add_test(NAME example_cpp COMMAND example_cpp)
+  list(APPEND PM_EXAMPLES example_cpp)
+endif()
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
   add_test(NAME example_py COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/examples/plate.py)
