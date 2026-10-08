@@ -45,8 +45,8 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 | `make clean` | removes `kernel/build`, `lib/peakmom*`, `reports/`, `__pycache__` | — |
 | `make build` | `cmake --preset release && cmake --build --preset release` | three libraries in `lib/` |
 | `make test` | `ctest --preset release`: 189 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, the tutorial in C and Fortran and, where found, in Python and in Octave (`octave-cli` and `mkoctfile`), the install into `build/release/inst` and the import of its Python package), 190 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
-| `make bench` | `validation/bench.py`: µs per pair by class and a sphere fill, 1 and all threads | `reports/bench.md` |
-| `make bench-instr` | `validation/instr.py`: callgrind instruction counts of the SSE2 library per pair by class and for a 320-triangle sphere fill; load-independent; `--compare validation/data/instr.json` exits 1 on a rise and 2 on a fall above 0.5 % (§6.4) | `reports/instr.md` |
+| `make bench` | `validation/bench.py`: µs per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, 1 and all threads | `reports/bench.md` |
+| `make bench-instr` | `validation/instr.py`: callgrind instruction counts of the SSE2 library per pair by class, per point and per direction as `bench.py`, and for a 320-triangle sphere fill; load-independent; `--compare validation/data/instr.json` exits 1 on a rise and 2 on a fall above 0.5 % (§6.4) | `reports/instr.md` |
 | `make memcheck` | the `ctest` label `memcheck`, left out by the test presets: valgrind over the SSE2 accuracy suite, each themed suite with all its checks in one process and the C caller, in parallel; exit 1 on any error | — |
 | `make validate` | `sphere.py` (Mie: EFIE/MFIE/CFIE, levels 2–3, ka 1, 2.744, 4.493), `dielectric_sphere.py` (PMCHWT), `emcc.py` (almond, ogive) | `reports/sphere.md`, `dielectric_sphere.md`, `emcc.md`, RCS curves `*.csv` |
 | `make all` | `clean build test bench validate` (≈ 6 min on this host) | the above |
@@ -631,23 +631,26 @@ These builds live outside the tree; the recipes:
 ### 6.4 Profiling
 
 Instruction counts are load-independent on a shared box. `make bench-instr` (`validation/instr.py`, driver
-`validation/instr.c`) counts them with callgrind on the SSE2 library: per class the difference between 40 and
-20 identical `L|nK` pairs over 20 (so the fixed cost of a call drops out), and a sphere fill of 320 triangles
-minus a one-pair call; the 32 runs go in parallel, one per CPU, the longest first (46 s on this host). The
-counts per pair are a regression gate: `instr.py --compare validation/data/instr.json` runs at the library,
-pairs and level of that tracked baseline, prints baseline, now and change per case, and exits 1 when a count
-rises by more than `--tol` (0.5 %) or a case is added or removed, and 2 when a count falls by more than `--tol`
-(baseline stale). The tracked file therefore never drifts: the pull request whose change moves a count, whichever
-thread owns it, saves the baseline again with `--save` in the same commit. A kernel with the touching cut-off
-`touch_c` lowered from 4.6 to 4.0 fails it with exit 1: at tol $10^{-8}$ the self, edge and vertex classes and
-near at $k\,d$ 2.4 rise by 7.9 % (self, $k\,d$ 24) to 73.5 % (vertex, $k\,d$ 2.4), and near at $k\,d$ 24
-falls by 32 %. CI calls the gate directly, `python3 kernel/validation/instr.py --compare
-kernel/validation/data/instr.json` (`make bench-instr` pipes through `tee` without `pipefail`); it needs
-valgrind, a C compiler, numpy and scipy (`sphere.py` imports scipy). The counts belong to the gfortran 13.3 and
-glibc 2.39 toolchain of ubuntu-24.04 and to the SSE2 library; a new toolchain saves the baseline again. For a profile by routine
-build the SSE2 library with `-g` into a scratch directory and run `valgrind --tool=callgrind --dump-instr=yes`
-on the same driver, then `callgrind_annotate --inclusive=yes`. The 1.1.0 profile (one thread, `A` and `G`,
-tol $10^{-6}$):
+`validation/instr.c`) counts them with callgrind on the SSE2 library: per class the difference between 40 and 20
+identical `L|nK` pairs over 20 (4 and 2 for the piercing and overlap classes), so that the fixed cost of a call
+drops out, the same per point for the potentials at a point $0.1\,d$ above the centroid and per direction for the
+plane-wave moments, and a sphere fill of 320 triangles minus a one-pair call; the runs go in parallel, one per
+CPU, the longest first (61 s on this host). The counts per pair are a regression gate: `instr.py --compare
+validation/data/instr.json` runs at the library, pairs and level of that tracked baseline, prints baseline, now
+and change per case and the cases with status 5, and exits 1 when a count rises by more than `--tol` (0.5 %) or a
+case is added or removed, and 2 when a count falls by more than `--tol` (baseline stale). The tracked file
+therefore never drifts: the pull request whose change moves a count, whichever thread owns it, saves the baseline
+again with `--save` in the same commit. A kernel with the touching cut-off `touch_c` lowered from 4.6 to 4.0 fails
+it with exit 1: at tol $10^{-8}$ ten touching, split and near cases rise by 5.3 % (piercing, $k\,d$ 2.4) to 73.5 %
+(vertex, $k\,d$ 2.4), and near at $k\,d$ 24, contact at 2.4, piercing at 24 and overlap at 2.4 fall by 32, 24,
+13.5 and 0.9 %; one with `max_sinh_step` lowered from 2.5 to 1.5 in `pm_point` fails it on the point class alone
+(+87 % at $k\,d$ 2.4, tol $10^{-8}$), which no pair class sees. CI is to call the gate directly once the build
+thread wires it (I8), `python3 kernel/validation/instr.py --compare kernel/validation/data/instr.json`, since
+`make bench-instr` pipes through `tee` without `pipefail`; it needs valgrind, a C compiler, numpy and scipy
+(`sphere.py` imports scipy). The counts belong to the gfortran 13.3 and glibc 2.39 toolchain of ubuntu-24.04 and
+to the SSE2 library; a new toolchain saves the baseline again. For a profile by routine build the SSE2 library
+with `-g` into a scratch directory and run `valgrind --tool=callgrind --dump-instr=yes` on the same driver, then
+`callgrind_annotate --inclusive=yes`. The 1.1.0 profile (one thread, `A` and `G`, tol $10^{-6}$):
 
 | case | where the instructions go |
 |---|---|
@@ -666,12 +669,23 @@ tol $10^{-6}$):
 | common vertex | 2393.0 / 3113.2 / 31328.8 | 2393.3 / 3117.2 / 31364.5 |
 | near | 10849.8 / 17005.9 / 414437.2 | 10840.9 / 16997.0 / 414429.2 |
 | far | 214.3 / 382.9 / 9530.6 | 214.3 / 382.9 / 9530.6 |
+| contact, a vertex on an edge | — | 10266.3 / 13752.9 / 46892.8 |
+| piercing | — | 373041.6 / 558700.1 / 614258.7 |
+| overlapping coplanar | — | 582628.7 / 666162.0 / 1622880.6 |
+| point potentials, per point | — | 663.0 / 523.8 / 10361.2 |
+| plane-wave moments, per direction | — | 8.6 / 10.3 / 37.7 |
 | sphere fill, per pair | 182.9 | 182.8 |
 
 The 1.2 changes are neutral to the instruction count within 0.1 % except where they do work that 1.1.0 did
 not: the per-piece features of §4.5 cost 0.1 % on the common-vertex class at $k\,d$ 24 (the fast path of
-`face_rule` keeps the single-feature levels at the 1.1.0 count), and the continued ladders save 0.3–0.6 % on the
-touching classes at $k\,d$ 2.4.
+`face_rule` keeps the single-feature levels at the 1.1.0 count), and the continued ladders save 0.3–0.6 % on
+the touching classes at $k\,d$ 2.4. The pairs split into pieces (`pieces_pair`) are the dearest: a piercing
+pair costs 34 near pairs and an overlapping one 54 at $k\,d$ 2.4, tol $10^{-6}$. Each new class meets its
+estimate against tol $10^{-12}$ (the piercing pair against fixed order 40, which agrees with order 32 to
+$7\cdot10^{-11}$); the piercing pair at $k\,d$ 24 reports status 5 at tol $10^{-6}$ and $10^{-8}$ with errors 40
+and 64 times below its estimate. The point potentials at $k\,d$ 2.4 cost 27 % more at tol $10^{-6}$ than at
+$10^{-8}$ for the same result: the ladder starts at 6 Gauss points against 8, the change from 6 to 8 is
+$1.9\cdot10^{-6}$, and both stop at 10.
 
 ## 7. Validation against benchmarks
 
