@@ -44,7 +44,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 |---|---|---|
 | `make clean` | removes `kernel/build`, `lib/peakmom*`, `reports/`, `__pycache__` | — |
 | `make build` | `cmake --preset release && cmake --build --preset release` | three libraries in `lib/` |
-| `make test` | `ctest --preset release`: 189 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, the tutorial in C and Fortran and, where found, in Python and in Octave (`octave-cli` and `mkoctfile`), the install into `build/release/inst` and the import of its Python package), 190 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
+| `make test` | `ctest --preset release`: 192 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, the tutorial in C and Fortran and, where found, in Python and in Octave (`octave-cli` and `mkoctfile`), the install into `build/release/inst` and the import of its Python package), 193 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
 | `make bench` | `validation/bench.py`: µs per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, 1 and all threads | `reports/bench.md` |
 | `make bench-instr` | `validation/instr.py`: callgrind instruction counts of the SSE2 library per pair by class, per point and per direction as `bench.py`, and for a 320-triangle sphere fill; load-independent; `--compare validation/data/instr.json` exits 1 on a rise and 2 on a fall above 0.5 % (§6.4) | `reports/instr.md` |
 | `make memcheck` | the `ctest` label `memcheck`, left out by the test presets: valgrind over the SSE2 accuracy suite, each themed suite with all its checks in one process and the C caller, in parallel; exit 1 on any error | — |
@@ -135,7 +135,7 @@ $$ r_s = \frac{|c_T - c_{T'}| - \rho_T - \rho_{T'}}{d_m} \tag{2.1} $$
 3. $r = r_s$ when $r_s \ge 4$, else $r = \text{tri\_dist}(T, T')/d_m$ (exact, Algorithm 4.2) when
    $n_{sh} = 0$.
 4. $n_{sh} = 0$: read the degree model at $r$ (§3.3): $D$, rate $s$; kind far when $r \ge$ `far_ratio` and
-   $D \le 40$, else near. $n_{sh} > 0$: kind touch.
+   $D \le 40$ or the order is fixed (B15), else near. $n_{sh} > 0$: kind touch.
 5. $n_{sh} < 3$ and ($n_{sh} > 0$ or $r \le$ `snap`): kind overlap when the interiors are coplanar and
    overlap, else contact when `pm_contact_points` finds contact points beyond the shared vertices.
 
@@ -154,11 +154,11 @@ The classification is done once per pair: `pm_tested_pair` hands the record to t
 | each $B^{(l)}$, $D^{(l)}$ | edge ladders | `edge_start`, `edge_run` → `pm_touch_edge` / `pm_near_edge` / `pm_far_edge` | as the pair |
 
 An edge ladder is a `pm_edge_ladder` record (§2.4): `edge_start` classifies the edge (touching when an end
-point is a vertex of $T'$, near when $r < $ `far_ratio` or the far rule would exceed degree 40, else far)
-and `edge_run` takes it from its current rung: the first rung, at least `more` further rungs, then rungs
-until the change is within tol or the top is reached. `pm_edge_more` runs the six ladders of a pair once
-more (`more` = 1) at a tighter tolerance, which is how the composed-block pass of §3.7 refines without
-restarting.
+point is a vertex of $T'$, near when $r < $ `far_ratio` or the model's far rule would exceed degree 40,
+else far) and `edge_run` takes it from its current rung: the first rung, at least `more` further rungs,
+then rungs until the change is within tol or the top is reached. `pm_edge_more` runs the six ladders of a
+pair once more (`more` = 1) at a tighter tolerance, which is how the composed-block pass of §3.7 refines
+without restarting.
 
 ### 2.4 Data structures and the decisions behind them
 
@@ -482,6 +482,7 @@ estimate plumbing of `pm_mom_pair`).
 | B11 | medium, silent | the moments scale with areas known to $\epsilon\kappa$ from the vertices | self pair of a cap of height $10^{-6}d$: $2\cdot10^{-11}$ off, `est` $10^{-16}$ at tol $10^{-13}$ | 9d3179a: (3.8) | `self pair of a cap of height 1e-6: estimate at the rounding floor of its area`, `sliver of height 1e-9 …: at its floor` |
 | B12 | high, silent | the edge terms of the composed $K$, $nK$, $nL$ cancel by the aspect ratio of a thin triangle, with independent outer errors | cap of $\kappa = 3\cdot10^4$ as source: $K$ block $6\cdot10^{-7}$ of $L$ off at tol $10^{-8}$, `est` $8\cdot10^{-9}$ | 9d3179a: Algorithm 3.3 | `K of a near pair with a cap source: the composed block within 10 tol of L` |
 | B13 | critical, silent | the composed blocks of a pair in contact sum the edge terms of its pieces, which cancel by the aspect ratio of a thin piece, and `pieces_pair` returned no rung before, so Algorithm 3.3 never judged them | needle ($\kappa = 4\cdot10^5$) with its vertex on the edge of a thin triangle: $K$ 120 % off at tol $10^{-6}$, `est` $1.7\cdot10^{-7}$, status 0; 99 of 240 random contact pairs with thin shapes above tol with status 0 | 1.2: the rungs before summed through the pieces, second pass takes the pieces again at tol/$\alpha$ | `K of a T-junction with a needle source: the composed block within tol`; stress `contact/blocks` |
+| B15 | low, silent | `pm_classify` and `edge_start` tested the far degree against 40 after a fixed order had replaced it | a fixed order 41–64 (accepted) sent far pairs and far edges to the near route, whose order stops at 32 and whose remainder rule follows tol: a small triangle facing an edge at gap/$d$ 0.26, $k\,d$ 2.4, $p = 2$ came out $A$ $1.8\cdot10^{-10}$, $B$ $1.1\cdot10^{-9}$ off at orders 41–64 against $1.7\cdot10^{-12}$ at 40 (found by the validation thread) | 1.3: a fixed order keeps the far class, its rule capped at 40 as the touching and near orders are at 32 | `far pair at fixed order 64: A, B, C, D of the rule of degree 40` |
 | P1 | build | presets hard-coded Windows paths; non-PIC objects; `-static-libgfortran` into a `.so`; two `-Werror` false positives | no Linux build | d7dabd9 | `ctest` |
 | P2 | build | loaders looked for `*.dll` only | Python/mex failed on Linux | d7dabd9 | `example_py` |
 | P3 | perf | AVX-512 library slower than AVX2 on far pairs, loader prefers it | far 20.9 vs 16.4 µs (1240 vs 754 at $k\,d$ 24) | 862f22b: `-mprefer-vector-width=256` | `bench.py` |
@@ -502,11 +503,11 @@ with the labels `<theme>` and `<library>`; then `c` and the tutorial programs (C
 failure count), which runs those named on its command line, each from the default options, so that no check
 sees the options or the outputs of another; CMake registers every `case` label of its `select`, so a new
 check is a new case. A case line holds labels of `[a-z0-9_]` on one line, `case ('a', 'b_2')`, and configure
-fails on any other. 68 checks in 60 tests:
+fails on any other. 69 checks in 61 tests:
 
 | suite | checks |
 |---|---|
-| `contract` | version, default options, rejection by every entry (status 1–4), `est` of `fixed_order` 8 and −1, the rounding floor on trust, an under-resolved near pair (status 5) |
+| `contract` | version, default options, rejection by every entry (status 1–4), `est` of `fixed_order` 8 and −1, a far pair at `fixed_order` 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5) |
 | `operators` | the four blocks of a far pair against direct integration, caller tables of order 1–3 against RWG, the near and far paths of one pair, $nL$ and $nK$ against order 32, the composed $K$ of a cap source and of a T-junction, identity terms under permutation |
 | `batch` | bitwise: 1 and 4 threads, batched and single, blocks and stacked pairs, threaded points and plane waves; the symmetric fill within 10 tol of the full one |
 | `geometry` | snapping, a vertex on an edge or on the face, coplanar and nearly coincident overlaps, crossing faces, piercings, a sub-snap needle, slivers and caps at their rounding floor, tip fans, folded caps |

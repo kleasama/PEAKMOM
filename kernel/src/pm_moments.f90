@@ -192,7 +192,8 @@ contains
 ! have (snap_pair); r the distance ratio over dm, the sphere gap from far_sphere on and
 ! the exact distance below it when no vertex is shared; the degree and rate of the far
 ! rule from the model (b the tolerance term, pm_far_b), far when r >= far_ratio and the
-! degree is within pm_far_maxdeg; a pair with shared vertices or closer than snap is in
+! degree is within pm_far_maxdeg or fixed (a fixed order above it takes the top rule,
+! pm_far_rule_degree); a pair with shared vertices or closer than snap is in
 ! contact (overlapping, or at contact points beyond the shared vertices) or touching;
 ! else near.  An electrical size kabs dm above max_kdiam is the one input left to reject.
 
@@ -241,7 +242,8 @@ contains
     if (pc%nsh.eq.0) then
       call pm_far_model(pc%r, kd, b, p, pc%deg, pc%rate)
       pc%deg = fixed_or(opts, pc%deg)
-      if (pc%r.ge.opts%far_ratio .and. pc%deg.le.pm_far_maxdeg) pc%kind = pm_kind_far
+      if (pc%r.ge.opts%far_ratio .and. (pc%deg.le.pm_far_maxdeg .or. &
+           opts%fixed_order.gt.0)) pc%kind = pm_kind_far
     else
       pc%kind = pm_kind_touch
     end if
@@ -1167,8 +1169,9 @@ contains
 !=========================================================================================
 ! The ladder of B^(l)_ij = int_{edge l of T} N_i int_T' g N_j (T = pt, T' = ps) before
 ! its first rung: the edge touches T' when an end point equals a vertex of T' (snapped by
-! snap_pair), is near when its distance ratio is below far_ratio or the far rule would
-! exceed pm_far_maxdeg, and far otherwise (rule degree deg and rate from the model).
+! snap_pair), is near when its distance ratio is below far_ratio or the model's far rule
+! would exceed pm_far_maxdeg, and far otherwise (rule degree deg and rate from the model;
+! a fixed order above pm_far_maxdeg takes the top rule).
 
   pure subroutine edge_start(pt, l, ps, p, k, opts, lad)
     implicit none
@@ -1206,7 +1209,8 @@ contains
       r = seg_tri_dist(ea, eb, ps)/dm
       call pm_far_model(r, abs(k)*dm, pm_far_b(opts%tol), p, lad%deg, lad%rate)
       lad%deg = fixed_or(opts, lad%deg)
-      lad%near = r.lt.opts%far_ratio .or. lad%deg.gt.pm_far_maxdeg
+      lad%near = r.lt.opts%far_ratio .or. (lad%deg.gt.pm_far_maxdeg .and. &
+           opts%fixed_order.le.0)
     end if
 
 ! Finished

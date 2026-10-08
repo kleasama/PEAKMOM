@@ -221,6 +221,7 @@ to the old build; "numerics" steps also run `stress.py --ref`. No class count ma
 | K13 | the 20 "over" cases of the ladder check (status 0 at up to 8.1 tol, 1.2.0 report): reproduce, root-cause, fix | fix | ☐ | |
 | K14 | 512-bit vectors and 16-lane strips re-measured on this host after K6 | perf | ☐ | declined in 1.2 on a 2-vCPU host |
 | K15 | next in the profile: far strips, near potentials, `pieces_pair`; the research proposals the coordinator forwards | perf | ☐ | |
+| K16 | B15: a fixed order above 40 keeps a far pair and its far edges on the far rules, capped at degree 40 (orders 41–64 went to the near route: A 1.8e-10, B 1.1e-9 off against 1.7e-12 at 40, found by the validation thread) | fix | ☑ | `fixed_order_far_top` fails on 1.2.0 in the three libraries; default options bitwise equal, counts equal |
 
 ### 1.3.2 Build and infrastructure
 
