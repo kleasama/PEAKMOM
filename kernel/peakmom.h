@@ -1,4 +1,4 @@
-/* C ABI of peakmom.dll: conventions, layouts and status codes in ../docs/peakmom.tex. */
+/* C ABI of the peakmom library: conventions, layouts and status codes in ../docs/peakmom.tex. */
 #ifndef PEAKMOM_H
 #define PEAKMOM_H
 #ifdef __cplusplus
@@ -17,13 +17,13 @@ enum { PEAKMOM_TABLES = 0, PEAKMOM_RWG = 1, PEAKMOM_NXRWG = 2 };
 enum { PEAKMOM_PART_A = 1, PEAKMOM_PART_B = 2, PEAKMOM_PART_C = 4, PEAKMOM_PART_D = 8 };
 enum { PEAKMOM_OP_L = 1, PEAKMOM_OP_NL = 2, PEAKMOM_OP_K = 4, PEAKMOM_OP_NK = 8 };
 
-/* fixed_order: 0 adaptive; > 0 that order once; -1 the a-priori order once.  Neither
-   non-zero value estimates its error: est = -1 and the tolerance is not checked. */
+/* fixed_order: 0 adaptive; > 0 that order once, est = -1; -1 the a-priori order once,
+   est = tol (a rounding floor or near remainder above tol is still reported, with status 5). */
 typedef struct { double tol, far_ratio, snap; int fixed_order, threads; } peakmom_opts;
 
 int peakmom_version(int *major, int *minor, int *patch);
-int peakmom_cpu_v3(void);   /* 1: this DLL needs at most AVX2/FMA and the CPU has them */
-int peakmom_cpu_v4(void);   /* 1: this DLL needs AVX-512 (x86-64-v4) and the CPU has it */
+int peakmom_cpu_v3(void);   /* 1: this library needs at most AVX2/FMA and the CPU has them */
+int peakmom_cpu_v4(void);   /* 1: this library needs AVX-512 (x86-64-v4) and the CPU has it */
 int peakmom_get_last_error(char *buf, int buflen);
 int peakmom_opts_default(peakmom_opts *o);
 int peakmom_basis_builtin(int family, const double *v9, int *p, int *nbf, double *fk /*3,3,3*/,

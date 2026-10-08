@@ -51,7 +51,7 @@ module pm_compose
   end type pm_family
 
 ! A far pair that pm_tested_pair leaves to pm_mom_far (deg > 0): the rule degree and rate
-! of pm_far_class and the triangles in the frame of the source.
+! of pm_classify and the triangles in the frame of the source.
   type pm_far_pair
     integer :: deg = 0
     real(dp) :: rate, cond, pt(3, 3), ps(3, 3)

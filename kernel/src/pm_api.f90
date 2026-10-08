@@ -1,6 +1,6 @@
-! C ABI of peakmom.dll.  Arrays are column-major, k is passed as (kre, kim), and every
-! entry returns a status code (0 ok, 5 tolerance not met with the best values returned);
-! the message of a failure is kept for peakmom_get_last_error.
+! C ABI of the peakmom library.  Arrays are column-major, k is passed as (kre, kim), and
+! every entry returns a status code (0 ok, 5 tolerance not met with the best values
+! returned); the message of a failure is kept for peakmom_get_last_error.
 
 module pm_api
 ! Constants
