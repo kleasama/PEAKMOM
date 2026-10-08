@@ -412,9 +412,12 @@ contains
 ! Adds face f to acc (A) and ccc (C): alpha-side shapes (outer o only) times the inner
 ! sums against the beta-side shapes.  The rules in o and th are panelled Gauss-Legendre,
 ! sinh-mapped about the closest approach of the face image to 0 and, when that approach
-! is near, split where the closest point of the inner ray leaves an end (a kink); in
-! the inner v the beta-side shapes are polynomials, integrated exactly against the
-! v-moments of the kernel over the same rule.
+! is near, split where the closest point of the inner ray leaves an end (a kink), each
+! piece about the nearest of that approach, the kinks and the least distance of the far
+! end v = ln of the inner rays (the feature of the integrated level when the two
+! triangles run side by side and the near ridge crosses the far end; the widths are the
+! distances over the end's speed); in the inner v the beta-side shapes are polynomials,
+! integrated exactly against the v-moments of the kernel over the same rule.
 
   pure subroutine add_face(c, f, acc, ccc)
     implicit none
@@ -430,8 +433,8 @@ contains
     real(dp) :: sv(max_gauss), wv(max_gauss), bl(3, max_points)
     real(dp) :: na(pm_max_shapes, max_points), cf(0:3, pm_max_shapes, max_points)
     real(dp) :: ca(3), cb0(3), cb3(3), pz(3), dz(3), zp(3), b0(3), b1(3)
-    real(dp) :: rz(strip), zn(strip), ww(strip), vv(strip), ve(strip), brk(4)
-    real(dp) :: o, s0, v0, d, rate, ln, vs, dzn, z33, z34
+    real(dp) :: rz(strip), zn(strip), ww(strip), vv(strip), ve(strip), brk(4), hb(4)
+    real(dp) :: o, s0, v0, d, rate, ln, vs, dzn, z33, z34, te, he, re
     logical :: on
     complex(dp) :: va(pm_max_shapes, max_points), vc(pm_max_shapes, max_points)
     complex(dp) :: ma(strip, max_lagrange), mc(strip, max_lagrange)
@@ -474,8 +477,19 @@ contains
         call add_breaks(0.0_dp, f%lcol*z33 - dot_product(f%z1, f%z3), &
              -dot_product(f%z0, f%z3) - z33, nb, brk)
       end if
+      dz = f%z1 - f%lcol*f%z3
+      re = max(norm2(dz), min_width*norm2(f%z1))
+      te = -dot_product(f%z0 + f%z3, dz)/max(dot_product(dz, dz), tiny(1.0_dp))
+      te = min(max(te, 0.0_dp), 1.0_dp)
+      he = norm2(f%z0 + f%z3 + te*dz)/re
+      do kk = 1, nb
+        ln = 1 - f%lcol*brk(kk)
+        pz = f%z0 + brk(kk)*f%z1
+        hb(kk) = merge(norm2(pz + ln*f%z3)/re, huge(1.0_dp), &
+             -dot_product(pz, f%z3).gt.0.5_dp*ln*z33)
+      end do
       call face_rule(c, 1.0_dp, s0, max(d/max(rate, min_width*norm2(f%z1)), min_width), &
-           on, .false., norm2(f%z1), nb, brk, so, wo, no)
+           on, .false., norm2(f%z1), nb, brk, so, wo, no, te, he, hb)
     case (3)
       call closest_sweep(f%z0, f%z1, f%z3, f%z3 + f%z4, s0, d)
       call face_rule(c, 1.0_dp, s0, max(d/norm2(f%z1), min_width), &
@@ -513,8 +527,18 @@ contains
           call add_breaks(ln*dot_product(f%z4, f%z4), 2*ln*z34 + dot_product(pz, f%z4), &
                ln*z33 + dot_product(pz, f%z3), nb, brk)
         end if
+        re = ln*max(norm2(f%z4), min_width*norm2(f%z3))
+        te = -dot_product(pz + ln*f%z3, f%z4)/max(ln*dot_product(f%z4, f%z4), &
+             tiny(1.0_dp))
+        te = min(max(te, 0.0_dp), 1.0_dp)
+        he = norm2(pz + ln*(f%z3 + te*f%z4))/re
+        do kk = 1, nb
+          dz = f%z3 + brk(kk)*f%z4
+          hb(kk) = merge(norm2(pz + ln*dz)/re, huge(1.0_dp), &
+               -dot_product(pz, dz).gt.0.5_dp*ln*dot_product(dz, dz))
+        end do
         call face_rule(c, 1.0_dp, v0/max(s0 + v0, tiny(1.0_dp)), max(d/rate, min_width), &
-             on, .true., norm2(f%z4), nb, brk, sm, wm, nm)
+             on, .true., norm2(f%z4), nb, brk, sm, wm, nm, te, he, hb)
       end if
       do j = 1, nm
         dz = f%z3 + sm(j)*f%z4
@@ -847,10 +871,12 @@ contains
 
 !=========================================================================================
 ! Rule s, ws on [0, ln] of base order n (nmid on a middle level) with the oscillation
-! points of the phase |k| dzn per unit v; when on, sinh-mapped about cen with width h,
-! in the pieces between the nb breakpoints brk (fractions of ln).
+! points of the phase |k| dzn per unit v; when on, sinh-mapped in the pieces between the
+! nb breakpoints brk (fractions of ln), each about the feature nearest to it: cen with
+! width h, cen2 with h2 and the breakpoints with hb (a feature's reach is its width plus
+! its distance from the piece; the later candidates win ties).
 
-  pure subroutine face_rule(c, ln, cen, h, on, mid, dzn, nb, brk, s, ws, nk)
+  pure subroutine face_rule(c, ln, cen, h, on, mid, dzn, nb, brk, s, ws, nk, cen2, h2, hb)
     implicit none
 
 ! Parameters
@@ -862,26 +888,52 @@ contains
     real(dp), intent(in) :: brk(4)
     real(dp), intent(out) :: s(max_gauss), ws(max_gauss)
     integer, intent(out) :: nk
+    real(dp), value, optional :: cen2, h2
+    real(dp), intent(in), optional :: hb(4)
 
 ! Local variables
-    real(dp) :: b(5), lo, hi, t
-    integer :: i, j, np
+    real(dp) :: b(5), w(5), lo, hi, t, u, ce, he, best, cand
+    integer :: i, j, k, np
 
     b(1:nb) = brk(1:nb)*ln
+    w = huge(1.0_dp)
+    if (present(hb)) w(1:nb) = hb(1:nb)
     b(nb + 1) = ln
     do i = 2, nb
       t = b(i)
+      u = w(i)
       do j = i - 1, 1, -1
         if (b(j).le.t) exit
         b(j + 1) = b(j)
+        w(j + 1) = w(j)
       end do
       b(j + 1) = t
+      w(j + 1) = u
     end do
     nk = 0
     lo = 0
     do i = 1, nb + 1
       hi = b(i)
-      call pm_sinh_rule(merge(c%nmid, c%n, mid), c%nj, c%ak*dzn, lo, hi, cen, h, on, &
+      ce = cen
+      he = h
+      best = h + max(lo - cen, cen - hi, 0.0_dp)
+      if (present(cen2)) then
+        cand = h2 + max(lo - cen2, cen2 - hi, 0.0_dp)
+        if (cand.le.best) then
+          best = cand
+          ce = cen2
+          he = h2
+        end if
+      end if
+      do k = 1, nb
+        cand = w(k) + max(lo - b(k), b(k) - hi, 0.0_dp)
+        if (cand.le.best) then
+          best = cand
+          ce = b(k)
+          he = w(k)
+        end if
+      end do
+      call pm_sinh_rule(merge(c%nmid, c%n, mid), c%nj, c%ak*dzn, lo, hi, ce, he, on, &
            s(nk + 1:), ws(nk + 1:), np)
       nk = nk + np
       lo = hi

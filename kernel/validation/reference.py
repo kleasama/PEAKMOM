@@ -367,6 +367,14 @@ def geometries():
     G['vertex/coplanar'] = (good, np.array([v, v + (good[1] - good[0])*0.9 + 0.1*(good[2] - good[0]),
                                             v + (good[1] - good[2])*0.8]), None)
     G['vertex/tilted'] = (good, np.array([v, [2.0, 0.2, 0.9], [1.6, -0.7, 0.1]]), None)
+    # Two slivers of a tip fan (the fine EMCC almond) sharing a vertex, their long edges 7 deg
+    # apart and nearly coincident: the near ridge of the middle level crosses the far end.
+    G['vertex/side-by-side'] = (np.array([[0.13837496696427407, 0.00579085096912687, 0.0],
+                                          [0.14341349567015643, 0.0024151555279357012, 0.00026157720016403084],
+                                          [0.14341349567015643, 0.002539444803284619, 0.0]]),
+                                np.array([[0.13837496696427407, 0.005507426549082215, -0.0005964904537842794],
+                                          [0.14341349567015643, 0.002539444803284619, 0.0],
+                                          [0.14341349567015643, 0.0024151555279357012, -0.00026157720016403105]]), None)
     for dl in (1e-1, 1e-2, 1e-3):
         G[f'near/stacked{dl:.0e}'] = (good, good + dl*dG*nG, None)
     mirror = fold(good, math.pi)

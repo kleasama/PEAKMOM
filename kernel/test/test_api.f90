@@ -432,7 +432,8 @@ program test_api
   ! K tested on a thin triangle with a needle (aspect 4e5) whose vertex lies on its edge:
   ! the blocks of the pieces cancel by the aspect ratio, so the composed block must be
   ! judged and refined as a whole also for a pair in contact (against order 32 at tol
-  ! 1e-15; 1.1.0 returned it 120 % off with status 0).
+  ! 1e-15, at the scale of L as a K that nearly vanishes is judged; 1.1.0 returned it
+  ! 120 % off with status 0).
   vj1 = [-0.07017906946001223_dp, 0.18649629898579917_dp, 0.3918926648310342_dp, &
        -0.5723183439905075_dp, 0.6763859503279284_dp, -0.3207533051160883_dp, &
        -0.27229238130573596_dp, 0.383815178013271_dp, 0.1048598447488868_dp]
@@ -441,7 +442,7 @@ program test_api
        0.058104000111837195_dp, 0.09860703528621131_dp, 0.16684863350275164_dp]
   o%tol = 1.0e-6_dp
   st = peakmom_eval_tested_pair(vj1, vc, 2.4_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-       c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 4, o, c_null_ptr, &
+       c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 5, o, c_loc(zl), &
        c_null_ptr, c_loc(zk), c_null_ptr, c_loc(r4), c_null_ptr, est)
   o%tol = 1.0e-15_dp
   o%fixed_order = 32
@@ -451,8 +452,8 @@ program test_api
   o%tol = 1.0e-8_dp
   o%fixed_order = 0
   call check(st.eq.0 .and. st2.eq.0 .and. &
-       maxval(abs(zk - znk)).le.1.0e-6_dp*maxval(abs(znk)), &
-       'K of a T-junction with a needle source: the composed block within tol')
+       maxval(abs(zk - znk)).le.1.0e-6_dp*maxval(abs(zl)), &
+       'K of a T-junction with a needle source: the composed block within tol of L')
   ! Identity terms of the self pair with the source vertices rotated.
   st = peakmom_eval_tested_pair(vt, vt, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
        c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 8, o, c_null_ptr, &
@@ -550,6 +551,25 @@ program test_api
        c_null_ptr, c_null_ptr, c_null_ptr, est)
   call check(st.eq.5 .and. est.gt.1.0e-13_dp, 'trusted orders: the rounding floor stays')
   o%tol = 1.0e-8_dp
+  o%fixed_order = 0
+  ! Two slivers of a tip fan sharing a vertex, long edges 7 degrees apart (the fine EMCC
+  ! almond): the near ridge crosses the far end of the inner rays, which the middle level
+  ! must map; 1.1 reached order 32 with est 3e-6 and status 5 for an error of 5e-10.
+  vj1 = [0.13837496696427407_dp, 0.00579085096912687_dp, 0.0_dp, 0.14341349567015643_dp, &
+       0.0024151555279357012_dp, 0.00026157720016403084_dp, 0.14341349567015643_dp, &
+       0.002539444803284619_dp, 0.0_dp]
+  vc = [0.13837496696427407_dp, 0.005507426549082215_dp, -0.0005964904537842794_dp, &
+       0.14341349567015643_dp, 0.002539444803284619_dp, 0.0_dp, 0.14341349567015643_dp, &
+       0.0024151555279357012_dp, -0.00026157720016403105_dp]
+  st = peakmom_eval_moments_pair(vj1, vc, 24.94_dp, 0.0_dp, 1, 15, o, c_loc(zl), &
+       c_loc(zb), c_loc(znl), c_loc(zd), est)
+  o%fixed_order = 32
+  st2 = peakmom_eval_moments_pair(vj1, vc, 24.94_dp, 0.0_dp, 1, 1, o, c_loc(a), &
+       c_null_ptr, c_null_ptr, c_null_ptr, eb(1))
+  o%fixed_order = 0
+  call check(st.eq.0 .and. st2.eq.0 .and. est.le.o%tol .and. &
+       maxval(abs(zl - a)).le.o%tol*maxval(abs(a)), &
+       'slivers of a tip fan side by side: met at tol 1e-8, A within tol of order 32')
   o%fixed_order = -2
   st = peakmom_eval_moments_pair(vt, vs, 1.0_dp, 0.0_dp, 1, 1, o, c_loc(zd), c_null_ptr, &
        c_null_ptr, c_null_ptr, est)

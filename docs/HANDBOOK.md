@@ -15,7 +15,7 @@ section of the textbook covers a topic it is cited as "tex §x.y".
 |---|---|
 | `kernel/src/*.f90`, `*.inc`, `pm_runtime.c` | the library (Fortran 2018 + one C file); `pm_far_core.inc` and `pm_compose_*.inc` are included once per shape count |
 | `kernel/peakmom.h`, `peakmom.f90`, `peakmom.py`, `peakmom_mex.c` | C header, Fortran interface module, ctypes binding, MATLAB/Octave gateway |
-| `kernel/test/` | `test_accuracy.f90` (26 reference pairs), `test_api.f90` (53 contract and regression checks), `test_c.c`, `reference*.txt` |
+| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), `test_api.f90` (57 contract and regression checks), `test_c.c`, `reference*.txt` |
 | `kernel/validation/` | `bench.py`, `sphere.py`, `dielectric_sphere.py`, `emcc.py`, `stress.py`, `reference.py` (independent integrator), `tri_rules.py`, `linecov.py`, `profile.py` |
 | `kernel/examples/` | the PEC plate in C, Fortran, Python, MATLAB (run by `ctest`) |
 | `kernel/CMakeLists.txt`, `CMakePresets.json` | build; presets `release`, `debug`, `coverage` (compilers from the `PATH`), `release-tdm`, `debug-tdm` (Windows, bundled TDM-GCC) |
@@ -207,9 +207,10 @@ changes, as the far ladder does from its model rate) was simulated on the same d
 
 The credit saves a third of the cost of the slow pairs but reports an estimate below the true error in 6 % of
 the cases it accepts, whatever the safety factor, because the per-order ratio of a sinh-mapped level is not
-monotone. The plain change stays. The cost of the conservatism is visible on the tip fans of the EMCC
-meshes (§7.3): common-vertex pairs of small angle reach order 32 with the $C$ and $D$ families still
-changing at $10^{-6}$ of themselves while the error of the solution is unaffected.
+monotone. The plain change stays. The cost of the conservatism was visible on the tip fans of the EMCC
+meshes (§7.3) in 1.1: common-vertex pairs of small angle reached order 32 with the $C$ and $D$ families
+still changing at $10^{-6}$ of themselves while the error of the solution was unaffected; §4.5 traced that
+to the map of the middle level, and those pairs now meet tol.
 
 ### 3.3 Far degree model
 
@@ -314,7 +315,7 @@ was within its estimate ($10^{-10}$) while the $K$ block was $6\cdot10^{-7}$ of 
    tighter tolerance (1.1.0) gives errors against order 32 that are equal or smaller on every case of the
    stress corpus where the pass runs, with `est` on the honest side.
 
-On the sphere fills no pair ends in status 5 (the tip fan of the fine almond keeps its six, §7.3); the
+On the sphere fills no pair ends in status 5 (the tip fan of the fine almond kept its six in 1.1, §4.5); the
 second pass is taken by ordinary pairs whose edge terms cancel 10–40× when the first rung sits at the
 margin, which costs a common-edge pair 3 % and a common-vertex pair 2 % of its instructions and the
 320-triangle sphere fill 0.1 %. Thin pairs now meet tol or say so; needles of aspect $10^5$ sharing their
@@ -400,6 +401,35 @@ $k\,d$ 2.4, tol $10^{-6}$, and from 594 to 347 µs at $k\,d$ 24, tol $10^{-8}$ (
 | padding lanes repeat the last active distance | `pm_touch` | B8 |
 | far pairs classified by the exact distance and all batched | `pm_classify`, `pm_tested_pair` | strips full, rule setup shared; per-pair overhead of a fill −27 % |
 
+### 4.5 Features of the panelled levels of a touching pair (1.2)
+
+A touching pair is integrated in Duffy coordinates about the shared simplex: the radial $t$ analytically
+(the Legendre moments of §4.1), then up to three numerical levels — the outer $o$ along the opposite edge of
+one triangle, the middle $\theta$ along the opposite edge of the other, the inner $v = t'/t$ — each a
+panelled Gauss rule sinh-mapped about the closest approach of the face image $z_p(o, \theta, v)$ to the
+origin (`add_face`). The 1.1 maps took that approach from the 3-D minimum over the patch (`closest_patch`,
+`closest_sweep`). Two slivers of a tip fan sharing a vertex with their long edges 7° apart (the fine EMCC
+almond, §7.3; `vertex/side-by-side` in the reference corpus) showed where that is wrong: their near set is
+not a point but a ridge $v\theta \approx o$ through the $(\theta, v)$ patch, the 3-D minimum sits where the
+ridge meets the boundary ray $\theta = 1$, while the $\theta$-integrand after the inner integration peaks where
+the ridge crosses the far end $v = \ell$ of the inner rays (at $\theta \approx o$, with the width
+$|z_p(\theta, \ell)| / (\ell\,|z_4|)$), and for small $o$ no kink is found and the level fell back to a
+plain rule against a pole-like peak 0.04 wide. The middle level then converged at half a decade per two
+orders and A reached $5\cdot10^{-10}$ only at order 32 with `est` $10^{-6}$ (status 5).
+
+`face_rule` now chooses the map of every piece between the kinks from three candidates — the 3-D closest
+approach, the least distance of the far end $v = \ell$ over $\theta$ (or over $o$ on a two-level face, with
+$\ell = 1 - l_{col}\,o$) and the kinks themselves, each with its own width — taking the one whose width plus
+distance from the piece is least (later candidates win ties). Measured on the almond pair with the other
+levels at order 32: the middle level went from $9\cdot10^{-5}$ at order 8 and $3\cdot10^{-10}$ at 32 to
+$9\cdot10^{-13}$ at order 8; the full ladder meets tol $10^{-6}$ and $10^{-8}$ on all six almond pairs
+(errors $8\cdot10^{-12}$ at $10^{-8}$) and the fine almond fill has no pair left in status 5. The
+features are computed for every face but only used when the level is near (`on`), so the benchmark classes
+and the sphere fill are unchanged in instruction count; the full stress suite is unchanged in its silent and
+error counts, with 14 more geometry pairs, the snap pair and the api pair meeting tol. The outer level of a
+three-level face (`closest_sweep`) keeps the single centre: it converged at a decade per two orders on the
+same pairs.
+
 ## 5. Bug record
 
 All found by the stress suite or the trapping build unless stated; each fix is one commit with a regression
@@ -431,8 +461,8 @@ Reproducers of the stress findings are printed in its report as one-line Python 
 
 ### 6.1 Test suite and coverage
 
-`ctest` runs `accuracy_*` (26 reference pairs, tol $10^{-11}$, every relative error below $10^{-9}$) and
-`api_*` (53 checks: contract, batching, bitwise determinism, regressions of Chapter 5) for every library
+`ctest` runs `accuracy_*` (27 reference pairs, tol $10^{-11}$, every relative error below $10^{-9}$) and
+`api_*` (57 checks: contract, batching, bitwise determinism, regressions of Chapters 4 and 5) for every library
 the host runs, `c`, and the three tutorial programs. Line coverage of `kernel/src` by `make coverage`:
 
 | file | lines | executed | % |
