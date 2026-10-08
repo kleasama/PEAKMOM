@@ -31,7 +31,13 @@ Commit format: `<area>: <imperative summary>` (+ optional body). No co-author li
 | P4 | hygiene | stray artifacts in the tree: `kernel/pm_kinds.mod`, `kernel/pm_samples.txt`, `kernel/validation/pm_samples.txt`, `kernel/pec_sphere_rcs_L3_ka2.png` | fixed ⟂1 |
 
 | B8 | medium, silent | touching strips padded the unused lanes with distance 1: for a growing kernel (Im k < 0, e.g. a pair of size 1e-6 at k·d = 2 − 0.4i → Im k = −4e5) e^{ik} overflowed there, and although the lanes weigh zero the ladder saw NaN: self pair est 0 (status 0), common edge est 1e308 (status 5). Found by the FPE-trapping sweep. Padding now repeats the last active distance. | fixed 6443cf7 |
-| B7 | note | est covers the moments and L; the composed K of a needle pair sharing its short edge cancels at O(h) (both long axes ⊥ the short edge), so K carries the moments' error × 1/h (2e-4 of \|K\| for h = 1e-6 at tol 1e-8) while \|K\| ≈ 1e-7 \|L\|. Harness measures K against max(\|K\|, \|L\|). | noted |
+| B7 | note | est covers the moments and L; the composed K of a needle pair sharing its short edge cancels at O(h) (both long axes ⊥ the short edge), so K carries the moments' error × 1/h (2e-4 of \|K\| for h = 1e-6 at tol 1e-8) while \|K\| ≈ 1e-7 \|L\|. Harness measures K against max(\|K\|, \|L\|). | noted (tex limits, handbook §9) |
+| B9 | medium (status 3) | `pm_sinh_rule` divided by the length of an empty piece: slivers of h = 1e-9 in touching arrangements returned NaN. | fixed 45ea558 |
+| B11 | medium, silent | the moments scale with the areas, known to ε·d²/2A from the vertices: a self pair of a cap of height 1e-6 d was 2e-11 off with est 1e-16 at tol 1e-13 (found by the static check at tol 1e-13 on random slivers). Every estimate is floored at 4.4e-16 × the larger d²/2A. | fixed 9d3179a |
+| B12 | high, silent | the composed K/nK (D edge terms) and nL (B edge terms) blocks of a thin test or source triangle cancel by its aspect ratio: with a cap of height 3e-5 d as the source the K block was 6e-7 of L off at tol 1e-8 with est 8e-9 (found by the swap check; ordinary shapes amplify ≤ 45× and stay within tol). `tested_direct` composes the blocks also from the edge moments of the rung before, takes the change as the block estimate and refines the edge moments once at tol/amplification. L\|nK fills +3 %. | fixed 9d3179a |
+| B10 | high, silent | `rel_change` judged A against 1e-3 of the sum of all families; C/A ~ 1/diam, so in small units A was judged at a scale above its own: not scale invariant, two nearly coincident caps reported est 4e-6 at tol 3e-5 with A 1e-4 off. A at its own scale, C at least at 1e-3 Σ\|A\|/diam (unit-consistent). Regression test 5840f5c. | fixed 2fe4112 |
+
+| R1 | harness | `reference.py` (the independent integrator) splits the inner triangle about the projection of the field point into three signed sub-triangles, which cancel by the aspect ratio of a thin inner triangle: D of a cap of d²/2A = 3e4 was 19× off while the library agreed with the point-potential route to 5e-9 (the first complete `--ref` run showed 81 "silent" cases, all caps of d²/2A ≥ 2e4). Its outer tanh-sinh rule about the shared vertex also misses an edge grazing the face 9° away (A 8e-5, C 20 % off, moving with the resolution; the library agrees with a graded composite rule over its point potentials to 6e-8). The reference check now draws well-shaped triangles, runs the integrator at two resolutions and sets aside the cases whose references disagree beyond tol/10. | fixed d71f0f2 (harness) |
 
 ## Checklist
 
@@ -69,7 +75,8 @@ Legend: ☐ pending · ◐ in progress · ☑ done · ⟂ checkpoint (commit, re
 | 3.2c | status 3 (NaN) for h = 1e-9 slivers/caps in touching configurations | ☑ | empty rule piece (45ea558); the nearly coincident sliver copies sharing an edge return status 5 (honest) |
 | 3.4 | coverage ≥ 95 % | ☑ | **96.9 %** (`make coverage`); added tests: sliver source near pair (thin route), common edge at k·d 97 (forward recurrence); uncovered: Miller rescale guard (unreachable in double for these rules), error-path lines |
 | 3.3 | regressions guarded by ctest | ☑ | added to `test_api.f90` (each verified to fail on the old source) |
-| ⟂3 | commit(s), review | ☐ | |
+| 3.5 | B11, B12 from the final full stress run (swap/static findings on slivers and caps) | ☑ | 9d3179a; sphere and almond fills 0 NOT_MET, thin stress pairs met or status 5 |
+| ⟂3 | commit(s), review | ☑ | a189ae4 … 2fe4112, 9d3179a, tests 7359bdd, 5840f5c |
 
 ### Phase 4 — performance (black-box and accuracy unchanged; bitwise thread determinism kept)
 | # | step | status | notes |
@@ -82,39 +89,38 @@ Legend: ☐ pending · ◐ in progress · ☑ done · ⟂ checkpoint (commit, re
 | 4.6 | bench table before/after | ☑ | see the table below; `reports/bench.md` |
 | 4.7 | fill overhead | ☑ | fixed cost per pair of a fill 19k → 11k instructions: all far pairs batched (exact distance in the classifier, strips full), tri_dist with shared normals, contiguous job arrays; sphere fill instructions (320 tri, SSE2 build) 8.36G → 4.82G |
 | 4.8 | touching ladder in fills | ☑ (analysed) | sphere pairs end at n₁+1 (2 evaluations) at tol 1e-6/1e-8 — the minimum for an estimate; starting one order lower saves ≈ 5 % at best. Not changed. |
+| 4.9 | geometric credit for the touching ladder (tip needles reach order 32 with est 1e-6–2e-5 in C while the true error is ~1e-9) | ☑ (rejected) | simulation on the 150-pair per-order data: safety ×10 cuts the vertex cost 37 % with every accepted error ≤ tol, but est < error in 6–8 % of the accepted cases (min est/err 0.21), the same at ×20/×30; ×3 passes 2 % above tol. The plain change stays; recorded in the handbook §3.2 |
 
-Performance, 1 thread, µs per pair (loader's library; baseline = pristine v3 on this host):
+Performance, µs per pair, medians of three alternating `bench.py` passes on the quiet box (1.0.0 = pristine v3, 1.1.0 = v4 the loader picks; columns k·d 2.4 tol 1e-6 / 2.4 tol 1e-8 / 24 tol 1e-8):
 
-| case | baseline | now |
+| case | 1.0.0 | 1.1.0 |
 |---|---|---|
-| self, k·d 2.4, tol 1e-6 | 11.8 | 11.7 |
-| edge | 132 | 127 |
-| vertex | 201 | 197 |
-| near (lifted copy at 0.1 d) | 1010 | 880–1020 (noise) |
-| far | 16.4 (v4: 20.9) | 12.3 |
-| far, k·d 2.4, tol 1e-8 | — | 21.6 |
-| far, k·d 24, tol 1e-8 | 754 (v4: 1240) | 330–390 |
-| sphere 1280 tri, ka 4.5, tol 1e-6, L sym | 2.16 | 2.15–2.24 |
-| sphere, L | 4.0 | 4.14 |
-| sphere, L\|nK | 8.9 | 7.56 |
+| self | 9.1 / 9.6 / 14.2 | 9.5 / 9.5 / 11.5 |
+| common edge | 90 / 118 / 436 | 100 / 114 / 339 |
+| common vertex | 168 / 206 / 2000 | 157 / 197 / 1740 |
+| near (0.1 d gap) | 829 / 1210 / 31600 | 721 / 1110 / 20700 |
+| far (3 d) | 14.4 / 23.5 / 594 | 10.2 / 14.9 / 347 |
+| sphere 1280 tri, ka 4.5, tol 1e-6: L sym (1 / 2 threads) | 1.79 / 0.91 | 1.58 / 0.81 |
+| L | 3.36 / 1.69 | 2.87 / 1.54 |
+| L\|nK | 7.29 / 3.76 | 6.09 / 3.13 |
 
-The sphere fill at this size is 38 % touching pairs (unchanged by design) and small far rules; larger k·d or tighter tolerances gain 2×.
-| ⟂4 | commit(s), review | ☐ | |
+Instruction counts (callgrind, SSE2 build, 20 pairs): touching classes −2…−4 % through the series, +2…+3 % back with the composed-block estimate (B12); sphere fill 8.36 G → 4.81 G (320 triangles). The box varies ±10 % between passes: compare relative changes only.
+| ⟂4 | commit(s), review | ☑ | dd47725 … 669b9ad |
 
 ### Phase 5 — validation against established benchmarks
 | # | step | status | notes |
 |---|---|---|---|
-| 5.1 | PEC sphere (Mie): EFIE/MFIE/CFIE levels 2–4, ka 1–8 incl. resonances; dielectric/lossy sphere PMCHWT | ☐ | quantitative |
-| 5.2 | EMCC targets: NASA almond (1.19 GHz) and ogive (1.18 GHz), parametric meshes with tip slivers, CFIE monostatic HH/VV vs published measurements (Q1) | ☐ | robustness + physics |
-| 5.3 | performance tables on these fills (µs/pair by class, threads) | ☐ | |
-| ⟂5 | commit, review | ☐ | |
+| 5.1 | PEC sphere (Mie): EFIE/MFIE/CFIE levels 2–3, ka 1, 2.744, 4.493 (interior resonances); dielectric sphere PMCHWT | ☑ | `reports/sphere.md`, `dielectric_sphere.md`: L2 far-field error ≈ 4× down per level; CFIE cond 72–210 through the resonances (EFIE to 3.2e3, MFIE degrades at ka 2.744); PMCHWT ε_r 4: 0.08 dB RMS at level 3; 0 NOT_MET. Levels ≥ 4 / ka 8 need more than this box (dense solve) |
+| 5.2 | EMCC targets: NASA almond (1.19 GHz) and ogive (1.18 GHz), parametric meshes with tip slivers (and `--uniform` needles), EFIE/MFIE/CFIE monostatic HH/VV | ☑ | `validation/emcc.py` (3479bcb), `reports/emcc.md`: EFIE–CFIE ≤ 0.1 dB RMS on the fine meshes, MFIE ≤ 0.5; needle-tipped uniform meshes give the same curves within their coarser discretization with 0 NOT_MET; levels follow the published curves (almond HH −27/−16 dBsm at 0°/90°, ogive −43/−13); NOT_MET only tip common-vertex pairs in the K fill, est ≤ 2.2e-5, true error ~3.5e-9. No digitized Woo-1993 data available here (GitHub API off): overlay hook `validation/data/<target>_<pol>.csv` |
+| 5.3 | performance tables on these fills | ☑ | handbook ch. 8 (bench on the final library) |
+| ⟂5 | commit, review | ☑ | 3479bcb |
 
 ### Phase 6 — documentation
 | # | step | status | notes |
 |---|---|---|---|
-| 6.1 | `docs/HANDBOOK.md`: numbered chapters/equations/algorithms, data-structure decisions, metrics, pickup notes | ☐ | |
-| 6.2 | update `peakmom.tex` / `PEAKMOM_KERNEL.md` where behaviour or numbers changed; version bump (Q3) | ☐ | |
-| ⟂6 | final commit, review | ☐ | |
+| 6.1 | `docs/HANDBOOK.md`: numbered chapters/equations/algorithms, data-structure decisions, metrics, pickup notes | ☑ | 10 chapters; tables from `reports/` of the final `make all` |
+| 6.2 | update `peakmom.tex` / `PEAKMOM_KERNEL.md` where behaviour or numbers changed; version bump (Q3) | ☑ | tex: Miller/B1/B8, near cap, far model constants and ladder, classification, rel_change, data flow, stress/EMCC paragraph, limits, Linux build; README: 1.1, far rows, v4, validation tools; version 1.1.0 (d5c0712) |
+| ⟂6 | final commit, review | ☑ | full `stress.py --ref` on the final library (handbook §6.2), `make all` green, scratchpad cleaned |
 
 ## Open questions for Klearchos (answered 2026-10-07: all defaults accepted)
 | id | question |
@@ -126,6 +132,18 @@ The sphere fill at this size is 38 % touching pairs (unchanged by design) and sm
 | Q5 | Coverage ≥ 95 % measured over `kernel/src` lines with gcov; agreed? |
 | Q6 | OK to pursue the embedded far-pair estimate (4.4) only under the no-regression rule, otherwise drop it? |
 
+## Final state (1.1.0)
+
+| item | state |
+|---|---|
+| `make all` | green: 10/10 tests, `reports/{bench,sphere,dielectric_sphere,emcc,coverage}.md` |
+| coverage | 97.5 % of `kernel/src` lines (`make coverage`; 94.7 % in 1.0.0) |
+| stress (`--ref`, seed 0) | 0 silent failures, 0 errors over 17 checks (handbook §6.2) |
+| bugs | B1–B6, B8–B12 fixed with regression tests; B7 folded into B12; P1–P4 fixed; R1 (harness) fixed |
+| performance | table above; no class slower beyond the noise, far −30…−42 %, fills −12…−17 % |
+| documentation | `docs/HANDBOOK.md` (developer handbook), `docs/peakmom.tex`/`.pdf` updated, `kernel/PEAKMOM_KERNEL.md` updated |
+| open | geometric credit for the touching ladder rejected (4.9); tip-fan common-vertex pairs of the EMCC meshes report status 5 in K fills (true error ≤ 6e-9 of L); no digitized EMCC measurements in the tree (`validation/data/<target>_<pol>.csv` hook) |
+
 ## Notes
-- `-fcheck=all` reports array temporaries at `pm_near.f90` thin_static argument `x` and `pm_moments.f90` far_block call: candidates for Phase 4.
-- Measured on a noisy 2-vCPU cloud box: bench numbers are ≈2× the i7-12850HX figures of the textbook; compare relative changes only.
+- `-fcheck=all` reports array temporaries at `pm_near.f90` thin_static argument `x` and `pm_moments.f90` far_block call (fixed-order path); harmless, not on the hot paths.
+- Measured on a noisy 2-vCPU cloud box: bench numbers are ≈2× the i7-12850HX figures of the textbook and vary ±10 % between passes; compare relative changes only.

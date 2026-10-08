@@ -1,4 +1,4 @@
-# PEAKMOM 1.0
+# PEAKMOM 1.1
 
 Galerkin Method-of-Moments integrals for flat triangles, delivered as a self-contained C-ABI DLL
 (`peakmom.dll`, Fortran 2018, no runtime dependencies). A triangle pair, a complex wavenumber, a
@@ -106,11 +106,15 @@ The step-by-step tutorial is Chapter 2 of `../docs/peakmom.tex`.
 | Contact beyond the shared vertices (a vertex on an edge or face, edges crossing or piercing, within `snap`·diam) | both triangles split at the contact points into pieces that share them exactly; the moments of the pieces mapped through the parent shapes and summed | summed absolute changes of the pieces over the size of the sum |
 | Coplanar overlap (a vertex inside the other triangle, or edges crossing properly) | the overlap polygon (clipping) fanned, the rest of each triangle swept about its centroid; every piece pair coincides, touches or is apart; C = 0, the identity term over the overlap | as for contact; a piece pair without a result (change above 1 or not finite) is left out and its reach counted |
 | Near (distance < `far_ratio`·diam, or far degree > 40) | rules collapsed from the vertex of T farthest from T′ with sinh panels about the closest approaches of the rays to T′; inner potentials: even powers of ikR through the eighth in closed form (1/R … R⁵, w/R³ … wR⁵), smooth remainder by a rule of calibrated degree, checked against the rule six degrees away at the closest points and raised when it misses; a thin T′ (closed forms cancelling beyond tol/10) collapsed from its sharpest vertex with exact ray moments | a-priori order and one more, the remainder check and the floor of the potentials |
-| Far | symmetric triangle rules (Dunavant to degree 17, node elimination for the even degrees 18 to 40: 67 to 294 points against the 100 to 441 of the collapsed product) starting one rule below the calibrated degree D, two degrees up at a time until met | largest change of the last two steps, credited with the model rate; below the rule of D, at tol/8 |
-| Far tested pairs | A and ∫∫N<sub>i</sub>∇g N<sub>j</sub> in one pass: 𝓛, n×𝓛, 𝒦, n×𝒦 need no edge integrals; the far pairs of a chunk that share the source triangle and the rule degree are integrated in one call, each with its own estimate | as far |
+| Far | symmetric triangle rules (Dunavant to degree 17, node elimination for the even degrees 18 to 40: 67 to 294 points against the 100 to 441 of the collapsed product) starting at the calibrated degree D against the rule two degrees below, two degrees up at a time until met: two evaluations for most pairs | largest change of the last two steps, credited with the model rate |
+| Far tested pairs | A and ∫∫N<sub>i</sub>∇g N<sub>j</sub> in one pass: 𝓛, n×𝓛, 𝒦, n×𝒦 need no edge integrals; every far pair of a tile (classified by the exact distance when the bounding spheres are closer than 4 diam) that shares the source triangle and the rule degree is integrated in one call, each with its own estimate | as far |
 | Point potentials | decomposition about the closest point of T′, sinh maps, calibrated direct rules away from T′ | two successive orders |
 | Plane-wave moments | collapsed Gauss at a calibrated order | `tol` |
 
+Every estimate is at least 4.4e-16 · diam²/2A of the thinner triangle (the rounding of its area, which the
+moments scale with), and the tested entries judge the composed nL, K and nK blocks themselves: their edge terms
+cancel by the aspect ratio of a thin triangle, so each block is composed again from the edge moments of the rung
+before, the change is its estimate, and the edge moments are refined once when it exceeds `tol`.
 All computation is done in pair-local coordinates and no pair allocates; only the point and plane-wave entries
 allocate, one array of estimates per call.
 A grid call hands out tiles of up to 16 test by 4 source triangles, so a triangle is checked and its family built
@@ -153,7 +157,10 @@ k·diam 0.5 every lane of a strip takes the small-argument series, and what is l
 third ladder step on a common-vertex pair, whose C and edge moments improve every second order (a Gauss parity).
 
 A point potential of that triangle costs 41 µs at 0.15 diam and 3.0 at 3 diam (tol 1e-6); its ray moments
-run over strips of nodes.
+run over strips of nodes. On the Linux host of 1.1.0 (2 vCPU with AVX-512, `peakmom_v4`) the same pairs cost
+9.5 / 100 / 157 / 721 / 10.2 µs at k·diam 2.4, tol 1e-6 (1.0.0 there: 9.1 / 90 / 168 / 829 / 14.4) and the
+1280-triangle sphere L|nK fill 6.1 µs per pair on one thread (7.3); `../docs/HANDBOOK.md` chapter 8 has the
+tables.
 
 The 5120-triangle sphere (ka 4.5, 26 million pairs, almost all far, tol 1e-6): 2.6 µs per L|nK pair on one thread,
 0.36 µs on 24 (8 performance and 8 efficiency cores), 0.090 µs for the symmetric EFIE fill; the thread pool reaches 88%
@@ -171,8 +178,8 @@ Toolchain: gfortran ≥ 13 and gcc (C11), CMake ≥ 3.21, Ninja, on Linux, macOS
 `debug`, `coverage` take the compilers from the PATH; `release-tdm`, `debug-tdm` the bundled TDM-GCC of
 `../thrdpt` on Windows). The libraries are copied to `../lib/` with the suffix of the platform (`.dll`, `.so`,
 `.dylib`): `peakmom` (portable x86-64), `peakmom_v3` for AVX2/FMA with `PM_V3` (default on: dense fills
-1.2–1.4× faster, far pairs of high degree 2×), `peakmom_v4` for AVX-512 with `PM_V4` (default on,
-untested speed: no AVX-512 on the development machine), and `peakmom.mex` when `mkoctfile` is found (MATLAB:
+1.2–1.4× faster, far pairs of high degree 2×), `peakmom_v4` for AVX-512 with `PM_V4` (default on; built with
+`-mprefer-vector-width=256`, with which it runs at or below the AVX2 time where 512-bit vectors made it 27–64% slower on far pairs), and `peakmom.mex` when `mkoctfile` is found (MATLAB:
 `mex -outdir ../lib -output peakmom peakmom_mex.c`). `peakmom_cpu_v4()` and `peakmom_cpu_v3()` answer 1 when
 their own library needs at most that instruction set and the CPU has it, so `peakmom.py`, the gateway and a C
 caller load the widest that answers yes, else `peakmom` (`PEAKMOM_DLL` overrides). The libraries round
@@ -186,6 +193,10 @@ singularity subtraction); `validation/sphere.py` compares EFIE, MFIE and CFIE so
 sphere and `validation/dielectric_sphere.py` the PMCHWT solution of a penetrable sphere (ε<sub>r</sub>,
 μ<sub>r</sub>, loss tangents; `--sym 1` rotates the magnetic unknowns by i into the complex symmetric sPMCHWT,
 filled from the pairs s ≥ t alone and solved by LDL<sup>T</sup>) with the Mie series; `run_pec_sphere_demo.py`, `run_dielectric_sphere_demo.py`
-and `run_pec_plate_demo.py` plot the solutions.
+and `run_pec_plate_demo.py` plot the solutions. `validation/stress.py` is the adversarial suite (invariances, geometry
+and electrical-size torture, API contract, `--ref` against the independent integrator; a Markdown report with a
+reproducer per finding) and `validation/emcc.py` solves the EMCC almond and ogive by EFIE, MFIE and CFIE.
+`../docs/HANDBOOK.md` is the developer handbook: pipeline, control flow, data structures, the 1.1 bug record,
+the verification kit and the measured tables of this host.
 `-DPM_PROFILE=ON` adds `profile_peakmom`, one single-threaded fill sampled at its program counter,
 which `validation/profile.py` reports by routine and by line.
