@@ -182,6 +182,42 @@ coordinator before merge. A thread edits only the files it owns and its own sub-
 
 ### 1.3.1 Kernel
 
+Baseline: master 06d174f on the 4-vCPU AVX-512 host, gfortran 13.3. Thousand instructions per `L|nK`
+RWG pair of the SSE2 library under callgrind (k·d 2.4 at tol 1e-6 / 2.4 at 1e-8 / 24 at 1e-8):
+
+| case | 1.2.0 | where the instructions go (k·d 2.4, tol 1e-6) |
+|---|---|---|
+| self | 118.5 / 125.0 / 197.1 | `add_face` 31 %, Gauss tables 21 % (once per process), strip 16 % |
+| common edge | 1487.8 / 1697.5 / 6707.2 | `add_face` 43 %, `kernel_strip` 28 %, Miller 11 % |
+| common vertex | 2393.3 / 3117.2 / 31364.5 | Lagrange contractions 21 %, Miller 14 %, v-moments 11 %, `v_shapes` and q contraction 10 %, normalisation 5 %, `pm_eik` 5 % |
+| near | 10841.0 / 16997.2 / 414428.1 | remainder rule 32 %, static closed forms 32 %, `pm_eik` 12 %, copy of the 46 KB pair context 3 %, `dist2` calls 3 % |
+| far | 214.3 / 382.9 / 9530.6 | far core 50 %, `pm_eik` 17 % |
+| fill, 320 triangles, ka 4.5 | 182.8 per pair | far core 41 % (C and G strips 17 %), `pm_eik` 15 % (`maxval(abs(r))` 2 %), touching 32 %, compose 4 % |
+
+Every step K*n* is one pull request and checkpoint ⟂K*n* from `claude/kernel-byu6en`, restarted from
+master after each merge, with callgrind counts per class and fill and best-of `bench.py --repeat` timings
+before and after, `test_accuracy`, the full `stress.py`, bitwise equality across thread counts and
+batching, and the documentation in the same request. "Bitwise" steps leave every result bitwise equal
+to the old build; "numerics" steps also run `stress.py --ref`. No class count may rise.
+
+| # | step | kind | status | notes |
+|---|---|---|---|---|
+| K1 | this checklist; `pm_runtime.c` builds off x86 (the CPU probes answer 0) and off Linux (CPU count from `sysconf`); stale wording (`peakmom.dll`, `pm_far_class`, the `fixed_order` comment of `peakmom.h`) | build, docs | ☑ | x86 libraries byte-identical; arm64 suites pass under qemu |
+| K2 | `pm_eik`: the largest distance by a plain loop instead of `maxval(abs(r))`, which gfortran does not vectorise | perf, bitwise | ☐ | 2 % of the fill |
+| K3 | near: no copy of the pair context in `remainder_check`, the distance inlined in `potentials` | perf, bitwise | ☐ | 6 % of a near pair |
+| K4 | touching: Miller's recurrence for real k as one real recurrence (the unnormalised moments alternate between real and imaginary) | perf, bitwise | ☐ | Miller 14 % of a vertex pair |
+| K5 | touching: `v_shapes`, `local_shapes` and the per-lane set-up of `add_face` trimmed and hoisted | perf, bitwise | ☐ | |
+| K6 | touching: v-moments of the Legendre moments before the Lagrange contraction (the lane work 2.1–2.5× smaller) | perf, numerics | ☐ | 31 % of a vertex pair |
+| K7 | touching: Miller's start degree from an error bound instead of nd + 8 + κ/2 | perf, numerics | ☐ | |
+| K8 | far: C and G strips accumulated over the order-(p + 1) nodal basis (p = 1: 12 accumulations per point pair become 6) | perf, numerics | ☐ | 17 % of the fill |
+| K9 | near at large k·d: the remainder rule from the symmetric rules (294 points at degree 40 against 441), checked against the model | perf, numerics | ☐ | near at k·d 24 |
+| K10 | sym fills: only the upper-triangular tiles dispatched | perf, bitwise | ☐ | measured first; declined if below 0.1 % |
+| K11 | one set of reduction constants (π/2, ln 2) and shared `strip`, `min_width`, `max_extra`; `feik` and `eikr` of `pm_point` replaced by `pm_eik` (their cosine stops at degree 14: 1.0e-15 at π/4, against 2e-18); the Windows-only sampler retired with its owners | refactor, numerics (points) | ☐ | |
+| K12 | hardening: `stat=` on the point and plane-wave allocations (status 2, no abort), `OMP_NUM_THREADS` by `strtol` with range checks and a thread cap, `pm_fpenv` on AArch64 (FPCR: round-to-nearest, no flush-to-zero), pool spawn failure and the `table_ready` ordering documented, regression tests | fix | ☐ | |
+| K13 | the 20 "over" cases of the ladder check (status 0 at up to 8.1 tol, 1.2.0 report): reproduce, root-cause, fix | fix | ☐ | |
+| K14 | 512-bit vectors and 16-lane strips re-measured on this host after K6 | perf | ☐ | declined in 1.2 on a 2-vCPU host |
+| K15 | next in the profile: far strips, near potentials, `pieces_pair`; the research proposals the coordinator forwards | perf | ☐ | |
+
 ### 1.3.2 Build and infrastructure
 
 ### 1.3.3 Benchmark and validation
