@@ -35,9 +35,9 @@ Z_L, Z_nK, est, status = r['L'], r['nK'], r['est'], r['status']     # blocks (nt
 
 `kernel/examples/plate.{py,c,f90,m}` solve the EFIE of a PEC plate end to end; `kernel/validation/sphere.py`,
 `dielectric_sphere.py` and `emcc.py` the PEC and penetrable spheres against the Mie series and the EMCC almond
-and ogive. Toolchain: gfortran ≥ 13, gcc, CMake ≥ 3.21, Ninja; Python 3 with NumPy (numba for the independent
-integrator). The build makes `lib/peakmom` (portable x86-64), `peakmom_v3` (AVX2/FMA) and `peakmom_v4`
-(AVX-512); the loaders pick the widest the CPU runs.
+and ogive. Toolchain: gfortran ≥ 13, gcc, CMake ≥ 3.21, Ninja; Python 3 with NumPy (the stress suite also needs
+mpmath, the Mie and EMCC benchmarks SciPy, the independent integrator numba). The build makes `lib/peakmom`
+(portable x86-64), `peakmom_v3` (AVX2/FMA) and `peakmom_v4` (AVX-512); the loaders pick the widest the CPU runs.
 
 ## Layout
 
