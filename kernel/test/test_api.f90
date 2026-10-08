@@ -352,6 +352,20 @@ program test_api
        maxval(abs(znl - 1.0e18_dp*a)).le.1.0e-12_dp*maxval(abs(znl)) .and. &
        maxval(abs(zk - 1.0e12_dp*zl)).le.1.0e-12_dp*maxval(abs(znl)), &
        'common edge at k = (2 - 0.4i) 1e6: A, C and the estimate of the unit-size pair')
+  ! A near pair at 1e-3 of its size (k diam fixed): C grows as 1/diam against A, and an
+  ! estimate judging A at the scale of C left the ladder at another rung.
+  o%tol = 1.0e-6_dp
+  vj1 = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.3_dp, 0.8_dp, 0.0_dp]
+  vc = vj1 + [0.0_dp, 0.0_dp, 0.1_dp, 0.0_dp, 0.0_dp, 0.1_dp, 0.0_dp, 0.0_dp, 0.1_dp]
+  st = peakmom_eval_moments_pair(vj1, vc, 2.4_dp, 0.0_dp, 1, 5, o, c_loc(znl), &
+       c_null_ptr, c_loc(zk), c_null_ptr, est)
+  st2 = peakmom_eval_moments_pair(1.0e-3_dp*vj1, 1.0e-3_dp*vc, 2.4e3_dp, 0.0_dp, 1, 5, &
+       o, c_loc(a), c_null_ptr, c_loc(zl), c_null_ptr, eb(1))
+  o%tol = 1.0e-8_dp
+  call check(st.eq.0 .and. st2.eq.0 .and. abs(est - eb(1)).le.1.0e-3_dp*est .and. &
+       maxval(abs(znl - 1.0e9_dp*a)).le.1.0e-12_dp*maxval(abs(znl)) .and. &
+       maxval(abs(zk - 1.0e6_dp*zl)).le.1.0e-12_dp*maxval(abs(zk)), &
+       'near pair at 1e-3 of its size: A, C and the estimate of the unit-size pair')
   ! At k diam = 97 the strips take the forward recurrence: the ladder against order 32.
   st = peakmom_eval_moments_pair(vt, vsnap, 80.0_dp, 0.0_dp, 1, 1, o, c_loc(znl), &
        c_null_ptr, c_null_ptr, c_null_ptr, est)
