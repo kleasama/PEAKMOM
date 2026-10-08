@@ -94,7 +94,7 @@ thread's call runs on its own thread.
 | C, C++ | `peakmom.h` (`peakmom_complex` is `double _Complex` in C, `std::complex<double>` in C++) | `examples/plate.c`, `plate.cpp` |
 | Fortran | `peakmom.f90`, an interface module compiled with the caller: whole arrays, optional outputs by keyword | `examples/plate.f90` |
 | Python | `peakmom.py` (ctypes, NumPy; `pip install .` at the repository root) | `examples/plate.py` |
-| MATLAB, Octave | `peakmom_mex.c`, the gateway `r = peakmom(cmd, ...)`; it loads the library next to itself | `examples/plate.m` |
+| MATLAB, Octave | `peakmom_mex.c`, the gateway `r = peakmom(cmd, ...)` (interleaved complex API: MATLAB R2018a or later, Octave 8.4 or later, no separate-complex path; `build_mex.m`); it loads the library next to itself | `examples/plate.m` |
 
 The step-by-step tutorial is Chapter 2 of `../docs/peakmom.tex`.
 
@@ -181,8 +181,8 @@ Toolchain: gfortran ≥ 13 and gcc (C11), CMake ≥ 3.21, Ninja, on Linux, macOS
 `../thrdpt` on Windows). The libraries are copied to `../lib/` with the suffix of the platform (`.dll`, `.so`,
 `.dylib`): `peakmom` (portable; the only one off x86-64), `peakmom_v3` for AVX2/FMA with `PM_V3` (default on: dense fills
 1.2–1.4× faster, far pairs of high degree 2×), `peakmom_v4` for AVX-512 with `PM_V4` (default on; built with
-`-mprefer-vector-width=256`, with which it runs at or below the AVX2 time where 512-bit vectors made it 27–64% slower on far pairs), and `peakmom.mex` when `mkoctfile` is found (MATLAB:
-`mex -outdir ../lib -output peakmom peakmom_mex.c`). `peakmom_cpu_v4()` and `peakmom_cpu_v3()` answer 1 when
+`-mprefer-vector-width=256`, with which it runs at or below the AVX2 time where 512-bit vectors made it 27–64% slower on far pairs), and `peakmom.mex` when `mkoctfile` is found (MATLAB or Octave by hand:
+`build_mex.m`, `mex -R2018a`, the interleaved complex API: MATLAB R2018a or later, Octave 8.4 or later). `peakmom_cpu_v4()` and `peakmom_cpu_v3()` answer 1 when
 their own library needs at most that instruction set and the CPU has it, so `peakmom.py`, the gateway and a C
 caller load the widest that answers yes, else `peakmom` (`PEAKMOM_DLL` overrides). The libraries round
 differently (FMA, wider accumulators), each is deterministic for any thread count; `ctest` runs the suites
