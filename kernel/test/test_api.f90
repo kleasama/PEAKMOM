@@ -429,6 +429,30 @@ program test_api
   call check(st.eq.0 .and. st2.eq.0 .and. &
        maxval(abs(zk - znk)).le.10*o%tol*maxval(abs(zl)), &
        'K of a near pair with a cap source: the composed block within 10 tol of L')
+  ! K tested on a thin triangle with a needle (aspect 4e5) whose vertex lies on its edge:
+  ! the blocks of the pieces cancel by the aspect ratio, so the composed block must be
+  ! judged and refined as a whole also for a pair in contact (against order 32 at tol
+  ! 1e-15; 1.1.0 returned it 120 % off with status 0).
+  vj1 = [-0.07017906946001223_dp, 0.18649629898579917_dp, 0.3918926648310342_dp, &
+       -0.5723183439905075_dp, 0.6763859503279284_dp, -0.3207533051160883_dp, &
+       -0.27229238130573596_dp, 0.383815178013271_dp, 0.1048598447488868_dp]
+  vc = [-0.2690782655107621_dp, 0.3805433746634339_dp, 0.10961099980130301_dp, &
+       0.48189684596364163_dp, -0.2665853986841725_dp, 0.24099110732001827_dp, &
+       0.058104000111837195_dp, 0.09860703528621131_dp, 0.16684863350275164_dp]
+  o%tol = 1.0e-6_dp
+  st = peakmom_eval_tested_pair(vj1, vc, 2.4_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
+       c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 4, o, c_null_ptr, &
+       c_null_ptr, c_loc(zk), c_null_ptr, c_loc(r4), c_null_ptr, est)
+  o%tol = 1.0e-15_dp
+  o%fixed_order = 32
+  st2 = peakmom_eval_tested_pair(vj1, vc, 2.4_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
+       c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 4, o, c_null_ptr, &
+       c_null_ptr, c_loc(znk), c_null_ptr, c_loc(r4b), c_null_ptr, eb(1))
+  o%tol = 1.0e-8_dp
+  o%fixed_order = 0
+  call check(st.eq.0 .and. st2.eq.0 .and. &
+       maxval(abs(zk - znk)).le.1.0e-6_dp*maxval(abs(znk)), &
+       'K of a T-junction with a needle source: the composed block within tol')
   ! Identity terms of the self pair with the source vertices rotated.
   st = peakmom_eval_tested_pair(vt, vt, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
        c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 8, o, c_null_ptr, &

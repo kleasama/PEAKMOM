@@ -566,6 +566,24 @@ def check_contact(rng):
                 A = M1.T @ a1['A'] + M2.T @ a2_['A']
                 record('contact/pieces', f'{cls} k·d={kd} split u={u:.3f}', rel(A, m0['A']), 3*tol, max(e0, e1, e2),
                        5 if 5 in (s0, s1, s2) else max(s0, s1, s2), repro(T, S, kd, 1, tol))
+        # composed blocks of a pair in contact with a thin piece (B13): against order 32 at tol 1e-15
+        for kind in ('vertex-on-edge', 'vertex-on-face', 'piercing'):
+            Q = random_tri(rng, rng.choice(['cap', 'needle', 'sliver']))
+            if kind == 'vertex-on-edge':
+                S = Q - Q[0] + T[0] + u*(T[1] - T[0])
+            elif kind == 'vertex-on-face':
+                S = Q - Q[0] + rng.dirichlet([2, 2, 2]) @ T
+            else:
+                S = Q - Q.mean(0) + T.mean(0)
+            for A, B in ((T, S), (S, T)):
+                for tol in ((1e-6, 1e-8) if not QUICK else (1e-6,)):
+                    b0, e0, s0 = blocks(A, B, 2.4, ops=pm.L | pm.NL | pm.K | pm.NK, tol=tol)
+                    b1, e1, s1 = blocks(A, B, 2.4, ops=pm.L | pm.NL | pm.K | pm.NK, tol=1e-15, fixed_order=32)
+                    if s0 in (0, 5) and s1 == 0:
+                        sc = np.abs(b1['L']).max()
+                        err = max(rel(b0[x], b1[x], sc) for x in ('nL', 'K', 'nK'))
+                        record('contact/blocks', f'{kind} {"T,S" if A is T else "S,T"} tol={tol:g}', err, tol, e0, s0,
+                               repro(A, B, 2.4, 1, tol))
         # nearly coincident copies and copies lifted off the plane: the limit of the overlap evaluation
         for eps in (1e-14, 1e-12, 1e-10, 1e-8, 1e-6, 1e-4, 1e-2):
             S = T + eps*d*(T[1] - T[0])/np.linalg.norm(T[1] - T[0])

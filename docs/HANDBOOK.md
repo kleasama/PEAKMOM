@@ -299,13 +299,14 @@ was within its estimate ($10^{-10}$) while the $K$ block was $6\cdot10^{-7}$ of 
 1. Volume moments ($A$, $C$) at tol; edge moments ($B$, $D$) at tol, their ladders kept (`pm_edge_ladder`:
    the block $b$ of the last rung and the block $b_0$ of the rung before of a touching or near ladder; for
    a far edge the rule below, moved to the credited distance $b_0 \leftarrow b + e^{-0.75 s (d_1 - d_0 - 1)}(b_0 - b)$;
-   a pair in contact has $b_0 = b$ and no ladder).
+   a pair in contact sums the $b_0$ of its pieces' ladders and keeps no ladder).
 2. Compose the blocks; compose them again from the previous edge moments, all edges at once ($e_2$, the
    change of the block by (3.1) with the scale $10^{-3}\sum_{ij}|A_{ij}|\,|f_i|\,|f'_j|/d_m$ for $K$, $nK$) and
    one edge at a time (the amplification $\alpha = \max_l e_{2,l}/\delta_l$ of an edge's own change
    $\delta_l$).
-3. `est` $= \max(e_1, e_2)$. If $e_2 > $ tol while the moments met it and a ladder ran, take every ladder
-   at least one rung further and then to $0.3\,\text{tol}/\alpha$ (`pm_edge_more`) and repeat step 2;
+3. `est` $= \max(e_1, e_2)$. If $e_2 > $ tol while the moments met it, take every ladder at least one
+   rung further and then to $0.3\,\text{tol}/\alpha$ (`pm_edge_more`; a pair in contact takes its pieces
+   again at that tolerance, their rungs before summed through the pieces as $b_0$) and repeat step 2;
    status 5 if the block is still above tol. Continuing the ladders instead of restarting them at the
    tighter tolerance (1.1.0) gives errors against order 32 that are equal or smaller on every case of the
    stress corpus where the pass runs, with `est` on the honest side.
@@ -314,7 +315,12 @@ On the sphere fills no pair ends in status 5 (the tip fan of the fine almond kee
 second pass is taken by ordinary pairs whose edge terms cancel 10–40× when the first rung sits at the
 margin, which costs a common-edge pair 3 % and a common-vertex pair 2 % of its instructions and the
 320-triangle sphere fill 0.1 %. Thin pairs now meet tol or say so; needles of aspect $10^5$ sharing their
-short edge have a $K$ that is zero to rounding and is reported as unknown (`est` $\approx 1$).
+short edge have a $K$ that is zero to rounding and is reported as unknown (`est` $\approx 1$). Pairs in
+contact (B13) are judged the same way since 1.2: on 240 random T-junctions, vertex-on-face and piercing
+pairs with thin shapes, 99 blocks above tol with status 0 in 1.1.0 became 0, the rest status 5; a
+T-junction whose $K$ needs the edge blocks of a needle to $10^{-15}$ relative is beyond double precision
+and says so (`est` 0.4 at tol $10^{-8}$). The reference for this class is the fixed order 32 at tol
+$10^{-15}$: at the case tolerance the reference's own remainder rule (§3.5) is the larger error.
 
 ### 3.8 Status semantics
 
@@ -410,6 +416,7 @@ test in `test_api.f90` (B11 and B12 share a commit: both change the estimate plu
 | B10 | high, silent | relative change of $A$ judged at the scale of $C$ when $C$ is larger ($C/A \sim 1/d$) | not scale invariant; two nearly coincident caps reported `est` $4\cdot10^{-6}$ at tol $3\cdot10^{-5}$ with $A$ $10^{-4}$ off | 2fe4112: (3.1) | `near pair at 1e-3 of its size: A, C and the estimate of the unit-size pair` |
 | B11 | medium, silent | the moments scale with areas known to $\epsilon\kappa$ from the vertices | self pair of a cap of height $10^{-6}d$: $2\cdot10^{-11}$ off, `est` $10^{-16}$ at tol $10^{-13}$ | 9d3179a: (3.8) | `self pair of a cap of height 1e-6: estimate at the rounding floor of its area`, `sliver of height 1e-9 …: at its floor` |
 | B12 | high, silent | the edge terms of the composed $K$, $nK$, $nL$ cancel by the aspect ratio of a thin triangle, with independent outer errors | cap of $\kappa = 3\cdot10^4$ as source: $K$ block $6\cdot10^{-7}$ of $L$ off at tol $10^{-8}$, `est` $8\cdot10^{-9}$ | 9d3179a: Algorithm 3.3 | `K of a near pair with a cap source: the composed block within 10 tol of L` |
+| B13 | critical, silent | the composed blocks of a pair in contact sum the edge terms of its pieces, which cancel by the aspect ratio of a thin piece, and `pieces_pair` returned no rung before, so Algorithm 3.3 never judged them | needle ($\kappa = 4\cdot10^5$) with its vertex on the edge of a thin triangle: $K$ 120 % off at tol $10^{-6}$, `est` $1.7\cdot10^{-7}$, status 0; 99 of 240 random contact pairs with thin shapes above tol with status 0 | 1.2: the rungs before summed through the pieces, second pass takes the pieces again at tol/$\alpha$ | `K of a T-junction with a needle source: the composed block within tol`; stress `contact/blocks` |
 | P1 | build | presets hard-coded Windows paths; non-PIC objects; `-static-libgfortran` into a `.so`; two `-Werror` false positives | no Linux build | d7dabd9 | `ctest` |
 | P2 | build | loaders looked for `*.dll` only | Python/mex failed on Linux | d7dabd9 | `example_py` |
 | P3 | perf | AVX-512 library slower than AVX2 on far pairs, loader prefers it | far 20.9 vs 16.4 µs (1240 vs 754 at $k\,d$ 24) | 862f22b: `-mprefer-vector-width=256` | `bench.py` |
@@ -450,7 +457,7 @@ suite composes a cubic basis) and the fixed-order far calls; the thin-$T'$ route
 
 ### 6.2 Stress suite
 
-`validation/stress.py` runs 17 checks (≈ 6 min; `--quick` 1.5 min; `--ref` adds the independent integrator,
+`validation/stress.py` runs 17 checks (`contact` includes `contact/blocks` since 1.2) (≈ 6 min; `--quick` 1.5 min; `--ref` adds the independent integrator,
 ≈ 80 min). Truth is never the library itself at the same orders: the same pair in another frame (scale with
 $k/s$, rotation, translation, vertex order), the swapped pair, fixed order 40, closed forms (Arcioni–Bressan–
 Perregrini in 40-digit arithmetic), the jump relations of the potentials, dense product rules, and

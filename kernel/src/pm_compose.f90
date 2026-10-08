@@ -13,8 +13,8 @@ module pm_compose
   use pm_geom, only: cross3
   use pm_contact, only: pm_max_contacts, pm_max_pieces, pm_overlap, pm_overlap_pieces
   use pm_moments, only: pm_opts, pm_pair, pm_edge_ladder, pm_classify, pm_pair_moments, &
-       pm_edge_more, pm_kind_far, pm_kind_overlap, opts_ok, pm_mom_a, pm_mom_b, &
-       pm_mom_c, pm_mom_d
+       pm_edge_more, pm_kind_far, pm_kind_overlap, pm_kind_contact, opts_ok, pm_mom_a, &
+       pm_mom_b, pm_mom_c, pm_mom_d
 
   implicit none
 
@@ -222,7 +222,7 @@ contains
     type(pm_opts) :: o2
     type(pm_edge_ladder) :: lad(6)
     integer :: m, nbt, nbs, parts, i, j, l, pass
-    logical :: coin, over, anydw, wk, ladder
+    logical :: coin, over, anydw, wk, pieces
 
     m = (ft%p + 1)*(ft%p + 2)/2
     nbt = ft%nbf
@@ -234,6 +234,7 @@ contains
     coin = pc%nsh.eq.3 .and. iand(ops, pm_op_k + pm_op_nk).ne.0
     over = .not.coin .and. iand(ops, pm_op_k + pm_op_nk).ne.0 .and. &
          pc%kind.eq.pm_kind_overlap
+    pieces = pc%kind.eq.pm_kind_overlap .or. pc%kind.eq.pm_kind_contact
 
     ! Tested side: gn = n x g, mg_l = gn.mhat_l (unit edge normals mhat_l), n'.g, n'.gn.
     do l = 1, 3
@@ -300,8 +301,9 @@ contains
     ! The composed nL, K and nK sum edge terms that cancel by the aspect ratio of a thin
     ! triangle, so the change of a block between the two rungs of the edge ladders is its
     ! estimate; when it exceeds tol the edge ladders are taken further, to tol over the
-    ! amplification of the change of an edge, so that every ladder climbs enough.  A null
-    ! K (a coplanar pair) is judged at the scale of A, as C.
+    ! amplification of the change of an edge, so that every ladder climbs enough (the
+    ! pieces of a pair in contact are taken again at that tolerance).  A null K (a
+    ! coplanar pair) is judged at the scale of A, as C.
     o2 = opts
     sk = 0
     e1 = 0
@@ -309,10 +311,13 @@ contains
     do pass = 1, 2
       if (pass.eq.1) then
         call pm_pair_moments(pc, ft%p, k, parts, opts, a, b, c, d, e1, status, lad=lad)
-        if (status.ne.pm_status_ok .and. status.ne.pm_err_tolerance_not_met) return
+      else if (pieces) then
+        call pm_pair_moments(pc, ft%p, k, iand(parts, pm_mom_b + pm_mom_d), o2, a, b, c, &
+             d, e, status, lad=lad)
       else
         call pm_edge_more(pc, ft%p, k, o2, lad)
       end if
+      if (status.ne.pm_status_ok .and. status.ne.pm_err_tolerance_not_met) return
       do l = 1, 3
         if (iand(parts, pm_mom_b).ne.0) then
           b(1:m, 1:m, l) = lad(l)%b(1:m, 1:m)
@@ -325,8 +330,6 @@ contains
       end do
       if (pass.eq.1) then
         est = e1
-        ladder = (iand(parts, pm_mom_b).ne.0 .and. lad(1)%i.gt.0) .or. &
-             (iand(parts, pm_mom_d).ne.0 .and. lad(4)%i.gt.0)
         if (iand(ops, pm_op_l).ne.0) then
           call compose_l(m, nbt, nbs, k, ft%fk, ft%df, .false., mgl, fs, a, b, zl)
         end if
@@ -381,7 +384,7 @@ contains
         if (l.eq.0) e2 = e
       end do
       est = max(e1, e2)
-      if (e2.le.opts%tol .or. e1.gt.opts%tol .or. .not.ladder) exit
+      if (e2.le.opts%tol .or. e1.gt.opts%tol) exit
       o2%tol = max(0.3_dp*opts%tol/amp, 1.0e-16_dp)
     end do
     status = pm_status_ok

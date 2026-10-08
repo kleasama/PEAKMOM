@@ -349,8 +349,8 @@ contains
 ! adaptive, reports its own.  With g present, a far pair wanting B, C or D returns
 ! G_ij = int_T N_i int_T' grad g N_j in place of B, C and D, and with_g = .true.  With
 ! lad present the edge ladders of B (1:3) and D (4:6) are returned for pm_edge_more and
-! for the estimate of a composed block (a pair in contact returns its blocks as b0; a
-! ladder not requested or not run has i = 0).
+! for the estimate of a composed block (a pair in contact returns the sums of its pieces'
+! rungs before as b0 and no ladder; a ladder not requested or not run has i = 0).
 
   pure recursive subroutine pm_pair_moments(pc, p, k, parts, opts, a, b, c, d, est, &
        status, g, with_g, lad)
@@ -386,19 +386,17 @@ contains
     pt(:, :, 1) = pc%pt
     done = .false.
     if (pc%kind.eq.pm_kind_overlap) then
-      call overlap_pair(pc%pt, pc%ps, p, k, parts, opts, a, b, c, d, est, status)
+      call overlap_pair(pc%pt, pc%ps, p, k, parts, opts, a, b, c, d, est, status, lad)
       done = .true.
     else if (pc%kind.eq.pm_kind_contact) then
       call contact_pair(pc%pt, pc%ps, p, k, parts, pc%nc, pc%cp, opts, a, b, c, d, est, &
-           status, done)
+           status, done, lad)
     end if
     if (done) then
       if (present(lad)) then
         do l = 1, 3
           lad(l)%b(1:m, 1:m) = b(1:m, 1:m, l)
-          lad(l)%b0 = lad(l)%b
           lad(l + 3)%b(1:m, 1:m) = transpose(d(1:m, 1:m, l))
-          lad(l + 3)%b0 = lad(l + 3)%b
         end do
       end if
       if ((status.eq.pm_status_ok .or. status.eq.pm_err_tolerance_not_met) .and. &
@@ -550,7 +548,7 @@ contains
 ! when no point split either triangle.
 
   pure recursive subroutine contact_pair(pt, ps, p, k, parts, nc, cp, opts, a, b, c, d, &
-       est, status, done)
+       est, status, done, lad)
     implicit none
 
 ! Parameters
@@ -562,6 +560,7 @@ contains
     real(dp), intent(out) :: est
     integer, intent(out) :: status
     logical, intent(out) :: done
+    type(pm_edge_ladder), intent(inout), optional :: lad(6)
 
 ! Local variables
     real(dp), dimension(3, 3 + pm_max_contacts) :: xt, xs, lt, ls
@@ -579,7 +578,7 @@ contains
     done = nt.gt.1 .or. ns.gt.1
     if (.not.done) return
     call pieces_pair(p, k, parts, nt, st, lt, xt, ns, ss, ls, xs, opts, a, b, c, d, est, &
-         status)
+         status, lad)
 
 ! Finished
     return
@@ -592,7 +591,7 @@ contains
 ! when the overlap is degenerate.
 
   pure recursive subroutine overlap_pair(pt, ps, p, k, parts, opts, a, b, c, d, est, &
-       status)
+       status, lad)
     implicit none
 
 ! Parameters
@@ -603,6 +602,7 @@ contains
     complex(dp), intent(inout) :: a(:, :), b(:, :, :), c(:, :), d(:, :, :)
     real(dp), intent(out) :: est
     integer, intent(out) :: status
+    type(pm_edge_ladder), intent(inout), optional :: lad(6)
 
 ! Local variables
     real(dp), dimension(3, 3 + pm_max_contacts) :: xt, xs, lt, ls
@@ -619,7 +619,7 @@ contains
     xs(:, 4:3 + nq) = q(:, 1:nq)
     if (iand(parts, pm_mom_c).ne.0) c(1:(p + 1)*(p + 2)/2, 1:(p + 1)*(p + 2)/2) = 0
     call pieces_pair(p, k, iand(parts, not(pm_mom_c)), nt, st, lt, xt, ns, ss, ls, xs, &
-         opts, a, b, c, d, est, status)
+         opts, a, b, c, d, est, status, lad)
 
 ! Finished
     return
@@ -635,9 +635,11 @@ contains
 ! largest over the families A, B, C, D.  A piece pair without a result (change above 1,
 ! or not finite) is left out, its reach |T_a| |T_b|/d at the distance d, at least the
 ! larger diameter (or an edge length for |T_a|; a bound with margin), counted as its change.
+! With lad present, lad(1:3)%b0 and lad(4:6)%b0 receive B and D summed from the rungs
+! before of the piece ladders, for the estimate of a composed block.
 
   pure recursive subroutine pieces_pair(p, k, parts, nt, st, lt, xt, ns, ss, ls, xs, &
-       opts, a, b, c, d, est, status)
+       opts, a, b, c, d, est, status, lad)
     implicit none
 
 ! Parameters
@@ -649,13 +651,14 @@ contains
     complex(dp), intent(inout) :: a(:, :), b(:, :, :), c(:, :), d(:, :, :)
     real(dp), intent(out) :: est
     integer, intent(out) :: status
+    type(pm_edge_ladder), intent(inout), optional :: lad(6)
 
 ! Local variables
     real(dp) :: mt(pm_max_shapes, pm_max_shapes, pm_max_pieces)
     real(dp) :: ms(pm_max_shapes, pm_max_shapes, pm_max_pieces)
     real(dp) :: ta(3, 3), tb(3, 3), qa(3, 3), qb(3, 3), e, ea(4), sz(4), dist, ab(2)
     complex(dp), dimension(pm_max_shapes, pm_max_shapes) :: wa, wc, w
-    complex(dp), dimension(pm_max_shapes, pm_max_shapes, 3) :: wb, wd
+    complex(dp), dimension(pm_max_shapes, pm_max_shapes, 3) :: wb, wd, b0, d0
     type(pm_edge_ladder) :: el
     integer :: ia, ib, l, ll, m, nsh, sub
 
@@ -667,6 +670,8 @@ contains
     if (iand(parts, pm_mom_b).ne.0) b(1:m, 1:m, :) = 0
     if (iand(parts, pm_mom_c).ne.0) c(1:m, 1:m) = 0
     if (iand(parts, pm_mom_d).ne.0) d(1:m, 1:m, :) = 0
+    b0 = 0
+    d0 = 0
     ea = 0
     status = pm_status_ok
     do ia = 1, nt
@@ -717,6 +722,8 @@ contains
               else
                 ea(2) = ea(2) + e*sum(abs(w(1:m, 1:m)))
                 call add_mapped(m, mt(:, :, ia), w, ms(:, :, ib), b(:, :, l))
+                if (present(lad)) call add_mapped(m, mt(:, :, ia), el%b0, ms(:, :, ib), &
+                     b0(:, :, l))
               end if
             end if
           end if
@@ -736,6 +743,10 @@ contains
                 ea(4) = ea(4) + e*sum(abs(w(1:m, 1:m)))
                 w(1:m, 1:m) = transpose(w(1:m, 1:m))
                 call add_mapped(m, mt(:, :, ia), w, ms(:, :, ib), d(:, :, l))
+                if (present(lad)) then
+                  w(1:m, 1:m) = transpose(el%b0(1:m, 1:m))
+                  call add_mapped(m, mt(:, :, ia), w, ms(:, :, ib), d0(:, :, l))
+                end if
               end if
             end if
           end if
@@ -761,6 +772,10 @@ contains
       end if
       if (iand(parts, pm_mom_d).ne.0) then
         if (.not.finite_block(d(1:m, 1:m, l))) status = pm_err_nonfinite_input
+      end if
+      if (present(lad)) then
+        lad(l)%b0 = b0(:, :, l)
+        lad(l + 3)%b0 = transpose(d0(:, :, l))
       end if
     end do
 
