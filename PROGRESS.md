@@ -27,7 +27,7 @@ Commit format: `<area>: <imperative summary>` (+ optional body). No co-author li
 | B6 | high, silent | near path at k·d ≳ 30: the remainder rule of T′ is capped at degree 40 but its check compared against the rule "6 degrees away" from the *uncapped* model degree (also 40) → est_rem = 0, value 10 % off at k·d 100 with est 1.4e-6, status 0. Fix: cap the model degree in `setup`, so the check measures 40 vs 34; k·d ≤ 24 unchanged (model degree < 46 there). Lifted copy at k·d 99, tol 1e-4: old est 8.5e-5/status 0, new est 1.7/status 5. The capped check is pessimistic (k·d 45: est 2.9e-5 for a true 8.6e-9) — honest side. | fixed |
 | P1 | build | Linux build/test pipeline broken (see baseline) | fixed ⟂1 |
 | P2 | build | loaders (`peakmom.py`, `peakmom_mex.c`) look for `*.dll` only | fixed ⟂1 |
-| P3 | perf | AVX-512 library slower than AVX2 on far pairs; load policy "widest wins" | open (Phase 4) |
+| P3 | perf | AVX-512 library slower than AVX2 on far pairs; load policy "widest wins" | fixed: v4 built with `-mprefer-vector-width=256` (far 16.5 → 13.3 µs, now ≤ v3) |
 | P4 | hygiene | stray artifacts in the tree: `kernel/pm_kinds.mod`, `kernel/pm_samples.txt`, `kernel/validation/pm_samples.txt`, `kernel/pec_sphere_rcs_L3_ka2.png` | fixed ⟂1 |
 
 | B8 | medium, silent | touching strips padded the unused lanes with distance 1: for a growing kernel (Im k < 0, e.g. a pair of size 1e-6 at k·d = 2 − 0.4i → Im k = −4e5) e^{ik} overflowed there, and although the lanes weigh zero the ladder saw NaN: self pair est 0 (status 0), common edge est 1e308 (status 5). Found by the FPE-trapping sweep. Padding now repeats the last active distance. | fixed 6443cf7 |
@@ -74,12 +74,31 @@ Legend: ☐ pending · ◐ in progress · ☑ done · ⟂ checkpoint (commit, re
 ### Phase 4 — performance (black-box and accuracy unchanged; bitwise thread determinism kept)
 | # | step | status | notes |
 |---|---|---|---|
-| 4.1 | profile on Linux (gprof `-pg` static exe / callgrind) per class: far strips, common vertex, common edge, near | ☐ | project sampler is Windows-only |
-| 4.2 | build-level: `-fno-semantic-interposition`, LTO, `-fno-math-errno`; v4 flags (`-mprefer-vector-width`), fix P3 load policy | ☐ | measure each |
-| 4.3 | `pm_eik`: shorter minimax sin/cos/exp kernels (full double on the reduced range) | ☐ | |
-| 4.4 | far ladder: evaluate embedded (same-node) error estimate à la Laurie/Berntsen–Espelid to remove the coarse rule evaluation; adopt only if the 20 000-pair honesty sweep shows no regression (Q6) | ☐ | |
-| 4.5 | common-vertex pairs (25 % of a sphere fill): confirmation step n₁→n₁+2 (Gauss parity), level reuse | ☐ | |
-| 4.6 | bench table before/after every change; no regression accepted | ☐ | |
+| 4.1 | profile on Linux per class | ☑ | callgrind on C drivers (instruction counts, load-independent): far = far_core3 (eik 18 %, strips 45 %, scatter 20 %); vertex = kernel_strip 75 %; near = potentials 37 %, static closed forms 30 %; sphere fill (320 tri): far 45 %, touching 37 % |
+| 4.2 | build-level flags | ☑ | LTO + `-fno-semantic-interposition`: no measurable gain (dropped); v4 `-mprefer-vector-width=256`: fixes P3 |
+| 4.3 | `pm_eik`: shorter minimax sin/cos/exp kernels | ☐ (dropped) | Taylor 9+9 terms → minimax 7+7 would save ~2 % of far time for last-bit changes everywhere; not worth it |
+| 4.4 | far ladder | ☑ | study of 218 random far pairs vs degree 40: the ladder started 2 rules below the model and ended 2–3 rules above the need (3–4 evaluations, result 3800× below tol). Now starts at the model rule against the rule below: 2 evaluations, same estimate, margins kept (10 % quantile 160× below tol), 0 status-0 pairs above tol. Far −20 % (k·d 2.4) to −56 % (k·d 24); sphere fill −18 % instructions |
+| 4.5 | touching ladder | ☑ (analysed) | simulation on 150 pairs with per-order errors: finer or shifted rung sequences cost more or lose honesty (accidental agreement of close orders); the doubling sequence stays. Micro: Miller rescale guard only for \|κ\| < 0.02 (−4 %), plain sqrt in strips (−2 %), constant node table (near −7 %) |
+| 4.6 | bench table before/after | ☑ | see the table below; `reports/bench.md` |
+| 4.7 | fill overhead | ☑ | fixed cost per pair of a fill 19k → 11k instructions: all far pairs batched (exact distance in the classifier, strips full), tri_dist with shared normals, contiguous job arrays; sphere fill instructions (320 tri, SSE2 build) 8.36G → 4.82G |
+| 4.8 | touching ladder in fills | ☑ (analysed) | sphere pairs end at n₁+1 (2 evaluations) at tol 1e-6/1e-8 — the minimum for an estimate; starting one order lower saves ≈ 5 % at best. Not changed. |
+
+Performance, 1 thread, µs per pair (loader's library; baseline = pristine v3 on this host):
+
+| case | baseline | now |
+|---|---|---|
+| self, k·d 2.4, tol 1e-6 | 11.8 | 11.7 |
+| edge | 132 | 127 |
+| vertex | 201 | 197 |
+| near (lifted copy at 0.1 d) | 1010 | 880–1020 (noise) |
+| far | 16.4 (v4: 20.9) | 12.3 |
+| far, k·d 2.4, tol 1e-8 | — | 21.6 |
+| far, k·d 24, tol 1e-8 | 754 (v4: 1240) | 330–390 |
+| sphere 1280 tri, ka 4.5, tol 1e-6, L sym | 2.16 | 2.15–2.24 |
+| sphere, L | 4.0 | 4.14 |
+| sphere, L\|nK | 8.9 | 7.56 |
+
+The sphere fill at this size is 38 % touching pairs (unchanged by design) and small far rules; larger k·d or tighter tolerances gain 2×.
 | ⟂4 | commit(s), review | ☐ | |
 
 ### Phase 5 — validation against established benchmarks
