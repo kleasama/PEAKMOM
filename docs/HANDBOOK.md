@@ -784,6 +784,7 @@ last).
 | `tri_dist` with shared normals (Algorithm 4.2); tile copies, `contiguous` job arrays | with the above, the fixed cost of a pair of a fill 19k → 11k instructions | e2a4f14, 669b9ad |
 | node table, plain `sqrt`, Miller guard | near −7 %, strips −2 %, touching −4 % | 3365873, 9434861, 1f3c04f |
 | `-mprefer-vector-width=256` for `peakmom_v4` | far 16.5 → 13.3 µs on this host, now ≤ v3 | 862f22b |
+| `pm_eik`: the largest distance by a vectorised loop instead of `maxval(abs(r))` | far −1.5 to −2.1 %, near −0.8 to −2.0 %, sphere fill −1.0 % instructions; far −4 to −8 %, fills −3 to −6 % time; results bitwise equal | K2 |
 
 Tried and dropped: LTO with `-fno-semantic-interposition` (no measurable gain); minimax $\sin/\cos/\exp$
 kernels in `pm_eik` (≈ 2 % of far time for last-bit changes everywhere); `contiguous` on the `compose_*`
