@@ -29,6 +29,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 | `kernel/peakmom.h`, `peakmom.f90`, `peakmom.py`, `peakmom_mex.c` | C header, Fortran interface module, ctypes binding, MATLAB/Octave gateway |
 | `kernel/test/` | `test_accuracy.f90` (27 reference pairs), the themed suites `test_<theme>.f90` on `test_common.f90` (68 contract and regression checks, §6.1), `test_c.c`, `reference*.txt` |
 | `kernel/validation/` | `bench.py`, `sphere.py`, `dielectric_sphere.py`, `emcc.py`, `stress.py`, `reference.py` (independent integrator), `tri_rules.py`, `linecov.py`, `profile.py` |
+| `kernel/validation/external/`, `docs/BENCHMARKS.md` | the competitive benchmarks: `pairs.py` (the common test pairs) and the report that grades PEAKMOM against other codes |
 | `kernel/examples/` | the PEC plate in C, Fortran, Python, MATLAB (run by `ctest`) |
 | `kernel/CMakeLists.txt`, `CMakePresets.json` | build; presets `release`, `debug`, `coverage` (compilers from the `PATH`), `release-tdm`, `debug-tdm` (Windows, bundled TDM-GCC) |
 | `lib/` | built libraries `peakmom`, `peakmom_v3`, `peakmom_v4` (+ `_debug`) with the platform suffix |
@@ -54,6 +55,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 | `pip install .`, `python -m build` | scikit-build-core (`pyproject.toml`) runs the CMake build with `SKBUILD` set: the libraries alone, no suites, nothing copied to `lib/`, installed with the binding as the package `peakmom` | the package; a `py3-none-<platform>` wheel |
 | `make coverage` | coverage preset (baseline library, `--coverage`), its tests, `linecov.py` over gcov text; fails below 95 % | `reports/coverage.md` |
 | `python3 kernel/validation/stress.py [--quick] [--seed N] [--ref] [--only a,b]` | the adversarial suite (§6.2); exit 1 on a silent failure | Markdown report on stdout |
+| `python3 kernel/validation/external/pairs.py [--repeat N]` | PEAKMOM's error against µs per pair on the common test pairs, tol $10^{-3}$ to $10^{-12}$ (`docs/BENCHMARKS.md` ch. 3) | Markdown table on stdout |
 
 Build flags (`PM_FFLAGS`): `-std=f2018 -ffree-line-length-90 -frecursive -fstack-arrays -Wall -Wextra -Wpedantic
 -Werror`, Release `-O3 -fno-tree-loop-distribute-patterns`, Debug `-O0 -g -fcheck=all -fbacktrace`; `peakmom_v3`
