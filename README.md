@@ -1,4 +1,4 @@
-# PEAKMOM
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/logo/peakmom-dark.svg"><img src="docs/logo/peakmom-light.svg" alt="PEAKMOM" height="64"></picture></h1>
 
 [![ci](https://github.com/kleasama/peakmom/actions/workflows/ci.yml/badge.svg)](https://github.com/kleasama/peakmom/actions/workflows/ci.yml)
 
