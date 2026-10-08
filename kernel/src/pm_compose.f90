@@ -212,7 +212,7 @@ contains
     integer, intent(out) :: status
 
 ! Local variables
-    complex(dp) :: a(ms, ms), b(ms, ms, 3), c(ms, ms), d(ms, ms, 3), g(3, ms, ms)
+    complex(dp) :: a(ms, ms), b(ms, ms, 3), c(ms, ms), d(ms, ms, 3)
     complex(dp) :: b0(ms, ms, 3), d0(ms, ms, 3), z0(pm_max_bf, pm_max_bf)
     complex(dp) :: bl(ms, ms, 3), dl(ms, ms, 3)
     real(dp) :: gn(3, ms, pm_max_bf), w(3, ms, pm_max_bf), mgl(3, ms, pm_max_bf)
@@ -220,7 +220,7 @@ contains
     real(dp) :: nt(3), ns(3), mhat(3, 3), e, e1, e2, sk, amp, fnt(ms), fns(ms)
     type(pm_opts) :: o2
     integer :: m, nbt, nbs, parts, i, j, l, pass
-    logical :: coin, over, anydw, wg, wk
+    logical :: coin, over, anydw, wk
 
     m = (ft%p + 1)*(ft%p + 2)/2
     nbt = ft%nbf
@@ -303,16 +303,10 @@ contains
     e1 = 0
     e = 0
     do pass = 1, 2
-      wg = .false.
       if (pass.eq.1 .and. iand(parts, pm_mom_a + pm_mom_c).ne.0) then
         call pm_mom_pair(pt, ps, ft%p, k, iand(parts, pm_mom_a + pm_mom_c), opts, a, b, &
-             c, d, e1, status, g, wg)
+             c, d, e1, status)
         if (status.ne.pm_status_ok .and. status.ne.pm_err_tolerance_not_met) return
-        if (wg) then
-          call pm_tested_far(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
-          est = e1
-          return
-        end if
       end if
       if (iand(parts, pm_mom_b + pm_mom_d).ne.0) then
         call pm_mom_pair(pt, ps, ft%p, k, iand(parts, pm_mom_b + pm_mom_d), o2, a, b, c, &
