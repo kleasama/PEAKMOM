@@ -466,7 +466,10 @@ contains
     kr = real(k, dp)
     ki = aimag(k)
     if (n.lt.1) return
-    rmax = maxval(abs(r))
+    rmax = 0
+    do i = 1, n
+      rmax = max(rmax, abs(r(i)))
+    end do
     if (abs(k)*rmax.gt.1.0e8_dp .or. abs(ki)*rmax.gt.440) then
       do i = 1, n
         z = exp(cmplx(-ki*r(i), kr*r(i), dp))

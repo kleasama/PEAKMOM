@@ -203,7 +203,7 @@ to the old build; "numerics" steps also run `stress.py --ref`. No class count ma
 | # | step | kind | status | notes |
 |---|---|---|---|---|
 | K1 | this checklist; `pm_runtime.c` builds off x86 (the CPU probes answer 0) and off Linux (CPU count from `sysconf`); stale wording (`peakmom.dll`, `pm_far_class`, the `fixed_order` comment of `peakmom.h`) | build, docs | ☑ | x86 libraries byte-identical; arm64 suites pass under qemu |
-| K2 | `pm_eik`: the largest distance by a plain loop instead of `maxval(abs(r))`, which gfortran does not vectorise | perf, bitwise | ☐ | 2 % of the fill |
+| K2 | `pm_eik`: the largest distance by a plain loop instead of `maxval(abs(r))`, which gfortran does not vectorise | perf, bitwise | ☑ | instructions: fill −1.0 %, far −1.5 to −2.1 %, near −0.8 to −2.0 %; time (v4, median of 3): far −4 to −8 %, fills −3 to −6 % |
 | K3 | near: no copy of the pair context in `remainder_check`, the distance inlined in `potentials` | perf, bitwise | ☐ | 6 % of a near pair |
 | K4 | touching: Miller's recurrence for real k as one real recurrence (the unnormalised moments alternate between real and imaginary) | perf, bitwise | ☐ | Miller 14 % of a vertex pair |
 | K5 | touching: `v_shapes`, `local_shapes` and the per-lane set-up of `add_face` trimmed and hoisted | perf, bitwise | ☐ | |
