@@ -885,16 +885,14 @@ def check_complex_k(rng):
 
 
 def check_reference(rng):
-    """Random pairs of every class against the independent integrator (numba), p = 1..3, well-shaped
-    triangles only: the polar inner scheme of the integrator cancels by the aspect ratio of the inner
-    triangle (a cap of diam^2/2A = 500 leaves its D at 1e-7), so caps and needles are checked by the swap,
-    similarity, static and geometry checks and against fixed order 40 instead.  The integrator is run at
-    two resolutions and a case whose two references differ by more than tol/10 is set aside (its outer rule
-    does not resolve a grazing approach away from the shared vertex): the report counts them."""
+    """Random pairs of every class against the independent integrator (numba), p = 1..3, thin shapes
+    included (its tensor scheme for an inner triangle seen from outside and the cuts of its outer rule
+    along the near edges of the other triangle took them in).  The integrator is run at two resolutions
+    and a case whose two references differ by more than tol/10 is set aside: the report counts them."""
     import reference as ref
     for cls in ('self', 'edge', 'vertex', 'near', 'far'):
-        for trial in range(3 if not QUICK else 1):
-            T = random_tri(rng)
+        for trial in range(4 if not QUICK else 1):
+            T = random_tri(rng, rng.choice(['random', 'random', 'cap', 'needle', 'sliver']))
             S = place(rng, T, cls)
             for kd in ((0.0, 2 - 0.4j, 10.0) if not QUICK else (2 - 0.4j,)):
                 near = cls == 'near'

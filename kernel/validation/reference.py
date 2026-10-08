@@ -335,12 +335,46 @@ def _duffy_sub(P, bary_v, h_ts):
     return bary @ P, bary, A2s * U * WU * WT
 
 
-def outer_surface_nodes_split(P, h_ts, center=None):
-    """Outer rule on T: points, barycentrics, weights. center=None: two right sub-triangles split along the altitude
-    from the largest angle (apexes at the acute vertices); else a fan about the barycentric point center."""
+def _split_tri(tri, pt, dr, n):
+    """The barycentric triangle tri (3 x 3 rows) cut by the line through pt along dr in the plane of normal n;
+    P-barycentrics stay affine, so the cut is done on the vertices' signed distances."""
+    def sd(b):
+        return np.cross(b @ _split_tri.P - pt, dr) @ n
+    d = np.array([sd(b) for b in tri])
+    eps = 1e-9 * np.abs(d).max()
+    if (d >= -eps).all() or (d <= eps).all():
+        return [tri]
+    lone = int(np.argmax([(d[i] > eps) != (d[(i + 1) % 3] > eps) and (d[i] > eps) != (d[(i + 2) % 3] > eps)
+                          for i in range(3)]))
+    a, b = (lone + 1) % 3, (lone + 2) % 3
+    xa = tri[lone] + d[lone] / (d[lone] - d[a]) * (tri[a] - tri[lone])
+    xb = tri[lone] + d[lone] / (d[lone] - d[b]) * (tri[b] - tri[lone])
+    return [np.array([tri[lone], xa, xb]), np.array([xa, tri[a], tri[b]]), np.array([xa, tri[b], xb])]
+
+
+def outer_surface_nodes_split(P, h_ts, center=None, lines=()):
+    """Outer rule on T: points, barycentrics, weights. lines: (point, direction) pairs in the plane of T along
+    which T is cut first, so that a near ridge lies on a parameter boundary of the tanh-sinh maps; then
+    center=None: two right sub-triangles split along the altitude from the largest angle (apexes at the acute
+    vertices); else a fan about the barycentric point center."""
     P = np.asarray(P, float)
     E = np.eye(3)
-    if center is not None:
+    if lines:
+        n = frame(P)[0]
+        _split_tri.P = P
+        tris = [E.copy()]
+        for pt, dr in lines:
+            tris = [piece for tri in tris for piece in _split_tri(tri, np.asarray(pt, float), np.asarray(dr, float), n)]
+        parts = []
+        for tri in tris:
+            V = tri @ P
+            ang = [math.acos(np.clip((V[(o + 1) % 3] - V[o]) @ (V[(o + 2) % 3] - V[o])
+                                     / (np.linalg.norm(V[(o + 1) % 3] - V[o]) * np.linalg.norm(V[(o + 2) % 3] - V[o])
+                                        + 1e-300), -1, 1)) for o in range(3)]
+            o = int(np.argmax(ang))
+            if np.linalg.norm(np.cross(V[1] - V[0], V[2] - V[0])) > 1e-14 * frame(P)[1]:
+                parts.append(_duffy_sub(P, (tri[o], tri[(o + 1) % 3], tri[(o + 2) % 3]), h_ts))
+    elif center is not None:
         c = np.asarray(center, float)
         parts = [_duffy_sub(P, (c, E[(e + 1) % 3], E[(e + 2) % 3]), h_ts) for e in range(3)]
     else:
@@ -358,15 +392,21 @@ def outer_surface_nodes_split(P, h_ts, center=None):
 
 
 def outer_edge_nodes(P, e, h_ts, Pother=None):
-    """Tanh-sinh along edge e of P, split at the projections of the vertices of Pother."""
+    """Tanh-sinh along edge e of P, split at the projections of the vertices of Pother and at the closest
+    approaches of its edges."""
     P = np.asarray(P, float)
     a, b = (e + 1) % 3, (e + 2) % 3
     ev = P[b] - P[a]
     ell = np.linalg.norm(ev)
     cuts = [0.0, 1.0]
     if Pother is not None:
-        for q in np.asarray(Pother, float):
+        Q = np.asarray(Pother, float)
+        for q in Q:
             t = (q - P[a]) @ ev / (ell * ell)
+            if 1e-9 < t < 1 - 1e-9:
+                cuts.append(float(t))
+        for j in range(3):
+            t = _seg_seg(P[a], P[b], Q[j], Q[(j + 1) % 3])[0]
             if 1e-9 < t < 1 - 1e-9:
                 cuts.append(float(t))
     cuts = sorted(set(cuts))
@@ -383,7 +423,59 @@ def outer_edge_nodes(P, e, h_ts, Pother=None):
     return np.vstack(Xs), np.vstack(Bs), np.concatenate(Ws)
 
 
+def _seg_seg(a, b, c, d):
+    """Closest points of the segments a-b and c-d: parameters (s, t)."""
+    u, v, w = b - a, d - c, a - c
+    uu, uv, vv, uw, vw = u @ u, u @ v, v @ v, u @ w, v @ w
+    den = uu * vv - uv * uv
+    s = np.clip((uv * vw - vv * uw) / den, 0, 1) if den > 1e-14 * uu * vv else 0.0
+    t = np.clip((uv * s + vw) / vv, 0, 1)
+    s = np.clip((uv * t - uw) / uu, 0, 1)
+    return s, t
+
+
+def _point_tri(x, P):
+    """Barycentrics of the point of P closest to x."""
+    n, A2, _ = frame(P)
+    y = x - (x - P[0]) @ n * n
+    lam = np.array([np.cross(P[(e + 1) % 3] - y, P[(e + 2) % 3] - y) @ n / A2 for e in range(3)])
+    if lam.min() >= 0:
+        return lam
+    best = None
+    for e in range(3):
+        a, b = (e + 1) % 3, (e + 2) % 3
+        t = np.clip((x - P[a]) @ (P[b] - P[a]) / ((P[b] - P[a]) @ (P[b] - P[a])), 0, 1)
+        lam = np.zeros(3)
+        lam[a], lam[b] = 1 - t, t
+        d = np.linalg.norm(x - lam @ P)
+        if best is None or d < best[0]:
+            best = (d, lam)
+    return best[1]
+
+
+def tri_closest(P, Q):
+    """Distance between the triangles and the barycentrics on P of a closest point."""
+    best = None
+    for i in range(3):
+        for (X, Y, swap) in ((P, Q, False), (Q, P, True)):
+            lam = _point_tri(X[i], Y)
+            d = np.linalg.norm(X[i] - lam @ Y)
+            if best is None or d < best[0]:
+                best = (d, np.eye(3)[i] if not swap else lam)
+    for i in range(3):
+        for j in range(3):
+            s, t = _seg_seg(P[i], P[(i + 1) % 3], Q[j], Q[(j + 1) % 3])
+            d = np.linalg.norm(P[i] + s * (P[(i + 1) % 3] - P[i]) - Q[j] - t * (Q[(j + 1) % 3] - Q[j]))
+            if d < best[0]:
+                lam = np.zeros(3)
+                lam[i], lam[(i + 1) % 3] = 1 - s, s
+                best = (d, lam)
+    return best
+
+
 def ref_moments(Pt, Ps, k, p=1, parts='ABCD', h_ts=0.1, ng=16, PL=1.5, center=None):
+    """The moments by the outer rules of this module over the inner potentials; the outer surface rule
+    fans about the closest approach of T to T' when that lies inside T within half its diameter."""
     Pt, Ps = np.asarray(Pt, float), np.asarray(Ps, float)
     abc = abc_table(p)
     M = abc.shape[0]
@@ -392,8 +484,22 @@ def ref_moments(Pt, Ps, k, p=1, parts='ABCD', h_ts=0.1, ng=16, PL=1.5, center=No
     nS, A2S, dS = frame(Ps)
     nT, A2T, dT = frame(Pt)
     out = {}
+    lines = []
+    if center is None:
+        d, lam = tri_closest(Pt, Ps)
+        if 0 < d < 0.5 * dT:
+            # The edges of T' within half a diameter of T, projected onto T: cuts of the outer rule.
+            for j in range(3):
+                a, b = Ps[j], Ps[(j + 1) % 3]
+                dj = min(np.linalg.norm(a + s * (b - a) - (lam2 @ Pt)) for s, lam2 in
+                         [(s, _point_tri(a + s * (b - a), Pt)) for s in np.linspace(0, 1, 41)])
+                dr = (b - a) - ((b - a) @ nT) * nT
+                if dj < 0.5 * dT and np.linalg.norm(dr) > 1e-9 * dS:
+                    lines.append((a - ((a - Pt[0]) @ nT) * nT, dr / np.linalg.norm(dr)))
+            if not lines and lam.min() > 1e-6:
+                center = lam
     if 'A' in parts or 'C' in parts:
-        X, B, W = outer_surface_nodes_split(Pt, h_ts, center)
+        X, B, W = outer_surface_nodes_split(Pt, h_ts, center, lines)
         S, C = _inner_batch(X, Ps, nS, A2S, dS, p, abc, k, 'C' in parts, xg, wg, PL)
         Nt = shapes_np(p, B)
         out['A'] = (Nt * W[:, None]).T @ S
