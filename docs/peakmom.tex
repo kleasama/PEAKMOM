@@ -473,14 +473,14 @@ target & does & leaves\\
 \endhead
 \code{make clean} & removes \code{kernel/build}, \code{lib/peakmom*}, \code{reports/}, \code{\_\_pycache\_\_} & ---\\
 \code{make build} & \code{cmake -{}-preset release \&\& cmake -{}-build -{}-preset release} & three libraries in \code{lib/} (one off x86-64); \code{peakmom.mex} with Octave 8.4+\\
-\code{make test} & \code{ctest -{}-preset release}: 430 tests on a host that runs the three libraries, 432 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst} and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
+\code{make test} & \code{ctest -{}-preset release}: 431 tests on a host that runs the three libraries, 433 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
 \code{make bench} & \code{bench.py}: $\mu$s per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, at 1 and all threads & \code{reports/bench.md}\\
 \code{make bench-instr} & \code{instr.py}: callgrind instruction counts of the SSE2 library for the cases of \code{bench.py} and a 320-triangle sphere fill; \code{-{}-compare data/instr.json} exits 1 on a rise and 2 on a fall above 0.5\,\% (Section~\ref{hb-sec-6.4}) & \code{reports/instr.md}\\
 \code{make memcheck} & the \code{ctest} label \code{memcheck}, left out by the test presets: valgrind over the SSE2 accuracy suite, every themed check in a process of its own and the C caller, in parallel; exit 1 on any error & ---\\
 \code{make validate} & \code{sphere.py} (Mie: EFIE, MFIE, CFIE, levels 2--3, $ka$ 1, 2.744, 4.493), \code{dielectric\_sphere.py} (PMCHWT), \code{emcc.py} (almond, ogive) & \code{reports/sphere.md}, \code{dielectric\_sphere.md}, \code{emcc.md}, RCS curves \code{*.csv}\\
 \code{make all} & \code{clean build test bench validate} & the above\\
 \code{make coverage} & coverage preset (baseline library, \code{-{}-coverage}), its tests, \code{linecov.py} over gcov text (gcovr mis-parses the gfortran JSON); fails below 95\,\%. The suites link dynamically: linked \code{-static}, they segfault at exit in libgfortran \code{close\_unit\_1} & \code{reports/coverage.md}\\
-\code{cmake -{}-install kernel/build/release -{}-prefix <dir>} & the libraries the host built, \code{peakmom.h}, \code{peakmom.f90} under \code{share/peakmom/}, the Python package \code{peakmom} beside the libraries (\code{PYTHONPATH=<dir>/lib}; \code{bin} on Windows) and the package config: \code{find\_package(peakmom 1.2)} gives \code{peakmom::peakmom} & an install tree, tested by \code{ctest} (\code{install})\\
+\code{cmake -{}-install kernel/build/release -{}-prefix <dir>} & the libraries the host built (and \code{libpeakmom.so}, \code{.dylib}, a link for \code{-lpeakmom}), \code{peakmom.h} and \code{peakmom.mod} under \code{include/}, \code{peakmom.f90} under \code{share/peakmom/}, \code{lib/pkgconfig/peakmom.pc}, the Python package \code{peakmom} beside the libraries (\code{PYTHONPATH=<dir>/lib}; \code{bin} on Windows) and the package config: \code{find\_package(peakmom 1.2)} gives \code{peakmom::peakmom} & an install tree, tested by \code{ctest} (\code{install})\\
 \code{pip install .}, \code{python -m build} & scikit-build-core (\code{pyproject.toml}) runs the CMake build with \code{SKBUILD} set: the libraries alone, no suites, nothing copied to \code{lib/}, installed with the binding as the package \code{peakmom} & the package; a \code{py3-none-<platform>} wheel\\
 \code{cmake -DPM\_PROFILE=ON} & adds \code{profile\_peakmom}, one single-threaded fill sampled at its program counter (Section~\ref{sec:cost}); \code{profile.py} reports it by routine and by line & profile on stdout\\
 \code{stress.py [-{}-quick] [-{}-seed N] [-{}-ref] [-{}-only a,b]} & the adversarial suite (Section~\ref{hb-sec-6.2}); exit 1 on a silent failure & report on stdout\\
@@ -517,6 +517,7 @@ path & contents\\
 \endhead
 \code{kernel/build\_mex.m} & build script of the MATLAB/Octave gateway (interleaved complex API: MATLAB R2018a or later, Octave 8.4 or later; no separate-complex path)\\
 \code{kernel/exports.def} & Windows export list\\
+\code{kernel/examples/}\allowbreak\code{CMakeLists.txt} & the C and Fortran tutorials built against an install tree through \code{find\_package} and \code{pkg-config}\\
 \code{kernel/peakmom\_farfield.py}, \code{kernel/run\_*\_demo.py} & far field; the plate, sphere and dielectric-sphere demos\\
 \code{kernel/CMakeLists.txt}, \code{CMakePresets.json} & build; presets \code{release}, \code{debug}, \code{coverage}, \code{release-tdm}, \code{debug-tdm}\\
 \code{lib/} & built libraries with the platform suffix (\code{\_debug} from the debug preset); \code{peakmom.mex} where Octave 8.4+ is found\\
@@ -599,9 +600,15 @@ the current flows from $T^+$ into $T^-$.}
 \section{C}
 \label{sec:tutc}
 \begin{enumerate}
-\item Include \code{kernel/peakmom.h} and link \code{peakmom} (or \code{peakmom\_v3}, \code{peakmom\_v4}). In a CMake
-project that adds the kernel directory, or with the compiler alone:
+\item Include \code{peakmom.h} and link \code{peakmom} (or \code{peakmom\_v3}, \code{peakmom\_v4}): from an install
+tree (\code{cmake -{}-install kernel/build/release -{}-prefix <dir>}), from a CMake project that
+adds the kernel directory, or from the build tree:
 \begin{lstlisting}
+find_package(peakmom 1.2 REQUIRED)                  # CMAKE_PREFIX_PATH=<dir>
+target_link_libraries(app PRIVATE peakmom::peakmom)
+
+cc plate.c $(pkg-config --cflags --libs peakmom) -Wl,-rpath,<dir>/lib -lm -o plate
+                                                    # PKG_CONFIG_PATH=<dir>/lib/pkgconfig
 add_subdirectory(peakmom/kernel)
 target_include_directories(app PRIVATE peakmom/kernel)
 target_link_libraries(app PRIVATE peakmom)
@@ -639,11 +646,14 @@ g++ -std=c++11 -O2 -Ikernel kernel/examples/plate.cpp \
 \section{Fortran}
 \label{sec:tutf}
 \begin{enumerate}
-\item Compile \code{kernel/peakmom.f90} with the program: it holds only constants, the options
-type and \code{bind(c)} interfaces, so any Fortran 2018 compiler can use the library.
+\item \code{use peakmom}. \code{kernel/peakmom.f90} holds only constants, the options type and
+\code{bind(c)} interfaces, so any Fortran 2018 compiler compiles it with the program; an install
+tree also holds it compiled by the gfortran of the build (\code{include/peakmom.mod}, for that
+gfortran only).
 \begin{lstlisting}
 gfortran -O2 kernel/peakmom.f90 kernel/examples/plate.f90 \
     kernel/build/release/peakmom.so -Wl,-rpath,kernel/build/release -o plate
+gfortran -O2 plate.f90 $(pkg-config --cflags --libs peakmom) -Wl,-rpath,<dir>/lib -o plate
 \end{lstlisting}
 \item Arrays are passed whole in their natural shapes, \code{verts(3, 3, nt)} and
 \code{zl(3, 3, nt, nt)}; outputs that are not requested and the tables of the built-in families
@@ -3938,8 +3948,8 @@ $\epsilon|\vc x|/h$; the harness tolerances follow this input conditioning.\\
 Platforms & built and tested on Linux, macOS (arm64, the portable library alone) and Windows in CI (gfortran~$\ge13$, GCC). The sources are standard
 Fortran~2018 and C11 with no dependencies; the runtime and the gateway carry their POSIX
 branches (pthreads, \code{dlopen}). \code{cmake -{}-install}
-places the libraries, the header, the Fortran interface, the Python module and a CMake package config
-(\code{find\_package(peakmom)}); \code{pip install .} builds the Python package (verified on Linux; a wheel with
+places the libraries, the header, the Fortran interface (source and compiled module), the Python module, a CMake package config
+(\code{find\_package(peakmom)}) and \code{peakmom.pc}; \code{pip install .} builds the Python package (verified on Linux; a wheel with
 \code{python -m build}).\\
 Estimate at the noise floor & \code{est} is optimistic in about 1\,\% of far cases at the noise
 floor (error within $10\,$\code{est}, both below $10^{-12}$): arithmetic, not the ladder.\\
@@ -4072,6 +4082,7 @@ mpmath & \code{stress.py} (the \code{static} closed forms)\\
 SciPy & \code{sphere.py}, \code{dielectric\_sphere.py}, \code{emcc.py} (Mie and EMCC)\\
 numba & \code{reference.py}, the independent integrator\\
 valgrind & \code{make memcheck}, \code{make bench-instr}\\
+pkg-config (optional) & the \code{pkg-config} half of the \code{consumer} test\\
 latexmk, pdflatex, TeX Live (\code{lmodern}, \code{latex-recommended}, \code{pictures}, \code{plain-generic}) & the manual:
   \code{cd docs \&\& latexmk -pdf -outdir=build peakmom.tex} writes \code{docs/build/peakmom.pdf}\\
 MATLAB R2018a or Octave 8.4 and later & the gateway (interleaved complex API, no separate-complex path): \code{peakmom.mex} when \code{mkoctfile} is found, else \code{build\_mex.m} or \code{mex -R2018a} by hand\\
