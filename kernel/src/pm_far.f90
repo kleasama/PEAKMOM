@@ -28,6 +28,7 @@ module pm_far
   public :: pm_far_tables
   public :: pm_eik
   public :: pm_far_maxdeg
+  public :: pm_far_degrees
 
 ! Constant definitions
 ! Most Gauss-Legendre points per direction of an edge rule, highest rule degree, most
@@ -47,6 +48,10 @@ module pm_far
   integer, parameter :: table_rules = 12
   integer, parameter :: table_degrees(table_rules) = [1, 2, 4, 5, 6, 8, 9, 10, 12, 13, &
        14, 17]
+! The degrees pm_far_rule_degree returns, ascending: the Dunavant rules, then the orbit
+! rules of even degree.
+  integer, parameter :: pm_far_degrees(24) = [table_degrees, 18, 20, 22, 24, 26, 28, 30, &
+       32, 34, 36, 38, 40]
   logical, save :: table_ready = .false.
   integer, save :: table_nq(table_rules)
   real(dp), save :: table_bq(3, pm_tri_table_max_points, table_rules)

@@ -1231,7 +1231,15 @@ a degree-1 rule, with no rule degree moved on the sphere fill. Calibrated on
 random far pairs of three
 shapes ($r$ from 0.3 to 32, $k\diam\le12$, $p=1,3$) against degree 40 and on sphere fills
 ($k\diam$ 0.7 to 3). The ladder (\code{pm\_moments::far\_block}) starts at the rule of degree
-$D_1=\max(D,2p+2)$ against the largest rule at least two degrees below it, $D_0$, and reports
+$D_1=\max(D,2p+2)$ against the largest rule at least two degrees below it, $D_0$ (from $r=1$ on,
+for a pair whose triangles have conditionings below 10, at the least rule degree $D_1\ge2p+2$
+whose $D_0$ meets the a-priori bound $0.1\big(q^n+(\Phi/4)^n/n!\big)e^{-0.75\,s\,(D_1-D_0-1)}
+\le\mathrm{tol}$, the error of $D_0$ after the credit of the rung, or at that rule if none below
+it does; $n=D_0+1-p$, $q=e^{-\asinh(2\max(r,10^{-3}))}$ and
+$\Phi=|k|\max_X\min\big(\diam X,\,w_X+(\rho_T+\rho_{T'})^2/(2R_0)\big)$ the phase spread over the
+two triangles $X$, $w_X$ the extent of $X$ along the line of the centroids, $R_0$ their distance
+and $\rho$ the radii about them: \code{far\_start}, the geometric term of a side-on pair and the
+Taylor term of the phase), and reports
 $\mathrm{est}=\max\big(\Delta\,e^{-0.75\,\sigma\,(D_1-D_0-1)},\,3\cdot10^{-14}\big)$ with $\Delta$
 the largest relative change of the last two steps and $\sigma=s$: a change is the error of the
 coarser rule, the finer one is credited with three quarters of the rate over all but one of the
@@ -1246,14 +1254,23 @@ takes no credit on its rung to degree 20, where the rules 14 to 20 of a needle s
 plateau. The far edge ladders of $B$ and $D$ climb the same way, the guard set by the distance
 of the edge; from $r=1$ on they take the credited change of their last rung alone. A pair
 leaves the ladder at $\mathrm{est}\le\mathrm{tol}$ or at degree 40; otherwise it continues two
-degrees at a time. Two evaluations per pair is the minimum for an estimate, and the model is
-calibrated so that the first one suffices for most pairs: on 218 random far pairs the 1.0.0
-ladder, which started two rules below $D$, ended two or three rules above the need (three to
-four evaluations, results 3800 times below \code{tol}); the present one gives the same
-estimates with two, its tenth percentile 160 times below \code{tol}, and no status-0 pair above
-\code{tol}. On 20\,000 random far pairs of 1.0.0 ($A$ and $G$, five tolerances from $10^{-4}$
-to $10^{-12}$) the estimate was within $3.1\times$ of the error above the arithmetic floor;
-the estimate is the same quantity now (below $r=1$ credited at the slower $\sigma$).
+degrees at a time, and from $r=1$ on a pair that is not thin credits its previous change over
+that change's own span, $\mathrm{est}=\max\big(u\,e^{-0.75s(D_1-D_0-1)},\,u_{\mathrm{prev}}
+e^{-0.75s(D_1-D_{-1}-1)},\,3\cdot10^{-14}\big)$ with $D_{-1}$ the coarser rule of the previous
+rung, so that a pair which climbs from a low start stops a rung earlier. Two evaluations per pair
+is the minimum for an estimate, and the model is calibrated so that the first one suffices on the
+worst shapes: on 218 random far pairs the 1.0.0 ladder, which started two rules below $D$, ended
+two or three rules above the need (three to four evaluations, results 3800 times below
+\code{tol}); the 1.1 ladder, which started at $D$, gave the same estimates with two, its tenth
+percentile 160 times below \code{tol}, and no status-0 pair above \code{tol}; the start of 1.3
+lets the other pairs begin lower (the far pair of the instruction gate,
+Section~\ref{sec:tests}, costs 33 to 44\% fewer instructions at $k\diam=2.4$). On 20\,000 random
+far pairs of 1.0.0 ($A$ and $G$, five tolerances from $10^{-4}$ to $10^{-12}$) the estimate was
+within $3.1\times$ of the error above the arithmetic floor; on 19\,863 random far pairs of 1.3
+(five shapes, $r$ from 0.25 to 32, $k\diam\le12$, $p=1$--3, $A$ to $D$, tol $10^{-4}$ to
+$10^{-12}$) every error above $10^{-12}$ is within $3.1\times$ of the estimate and 9
+status-0 results are above \code{tol}, at most $1.6\times$, each at or below its error in
+1.2.0 (1.2.0: 87, at most $6.9\times$).
 
 \section{Point potentials}
 \label{sec:point}
