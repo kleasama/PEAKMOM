@@ -27,6 +27,7 @@ Deposits are under research/.
 | 17 | far rule of a thin triangle along its long axis | 1 | needles converge in plateaus | a new rule family | open |
 | 18 | touching edges of needles meeting at a short edge, long edges collinear | 2 | 6 cases above tol at tol $10^{-2}$, up to 4.8 tol | no start or credit is honest on an algebraic rate | open |
 | 19 | the 60-point rule of degree 17 (Xiao and Gimbutas 2010) for Dunavant's 61 | — | −3.3 % of a rung on rule 17 | results move within tol | open |
+| 20 | far pairs past the model's degree on the far route (F1–F3; B16) | 7 | on 324 changed cases (strong loss, $k\,d$ 45–60) status 5 with the error above 10 `est` 148 → 0 (up to $2.7\cdot10^{73}$), status 0 53 → 168, none above tol | none on the sets of §7.3; `instr.py` bit for bit | hand-off |
 
 ## Note 1. Far ladder: the rate of a triangle
 
@@ -172,6 +173,92 @@ Checks: the pair of §2.1 at the three gaps, the 83 parallel and 173 tilted pair
 $10^{-3}$ and $10^{-6}$ at status 0 within tol, at $10^{-9}$ within tol or at status 5; `stress.py` with no new case at
 status 0 above tol (the bow-tie excepted); `instr.py`: the near class falls at $k\,d$ 2.4 under H1, the others stay; a
 right isosceles self pair at five turns at one instruction count (T2).
+
+## Note 7. Far pairs past the model's degree: strong loss and large $k\,d$ (B16)
+
+**7.1 Question.** A pair at $r \ge$ `far_ratio` whose model degree $D$ (3.14) exceeds 40 goes to the near route
+(`pm_classify`; `edge_start` alike). On the far pair of the convergence suite ($T$ = `vt`, $T' = T + (3, 0.4, 0.7)$,
+$d_m = 1.22$, $r = 1.68$, $p = 1$) and on $T'$ moved along that line to $r$ 1.33 and 2.32, master 7fed425 (SSE2)
+returns:
+
+Table 7.1. Master, $A$ / $B$ / $C$ / $D$ against the reference of §7.3.
+
+| $k$ | tol | $D$ | status | `est` | error | fixed order 40 |
+|---|---|---|---|---|---|---|
+| $2 + 30i$ | $10^{-8}$, $10^{-10}$ | 36, 39 | 0 | $3\cdot10^{-14}$ | $\le 8.5\cdot10^{-15}$ | $8.5\cdot10^{-15}$ |
+| | $10^{-12}$ | 42 | 5 | 1.31 | $3.1\cdot10^{25}$ / $2.6\cdot10^{24}$ / $2.4\cdot10^{26}$ / $3.5\cdot10^{24}$ | |
+| $2 + 40i$ | $10^{-8}$–$10^{-12}$ | 43–50 | 5 | 1.39–1.54 | $3.0\cdot10^{35}$ / $2.8\cdot10^{34}$ / $3.2\cdot10^{36}$ / $4.0\cdot10^{34}$ | $1.4\cdot10^{-14}$ |
+| $k\,d_m = 60$, $r = 1.33$ | $10^{-6}$–$10^{-10}$ | 46–53 | 5 | 0.036–0.14 | 0.11 / 0.012 / 1.66 / 0.0076 | $1.1\cdot10^{-5}$ |
+| $k\,d_m = 60$, $r = 2.32$ | | | 5 | 0.38–0.59 | 3.75 / 0.51 / 85.8 / 0.22 | $2.8\cdot10^{-5}$ |
+
+**7.2 Cause.** The near route (§3.7) adds the closed-form lanes $(ik)^{2q}\int_{T'} R^{2q-1}N_j/(2q)!$, $q \le 3$,
+to a rule of degree $D_r$ (3.11) on $T'$ of the remainder. Where $|e^{ikR}| = e^{-\operatorname{Im}k\,R}$ is small
+the two cancel, and the result keeps their error:
+
+$$ \frac{|\Delta A|}{|A|} \approx (u + \eta)\,\sigma(|k|\,R_{\max})\,e^{\operatorname{Im}k\,R_{\min}},\qquad
+ \sigma(x) = \sum_{q=0}^{3}\frac{x^{2q}}{(2q)!}, \tag{7.1} $$
+
+$R_{\min}$, $R_{\max}$ the least and largest distances of the pair, $u = 2^{-53}$, $\eta$ the error of the remainder
+rule on the static lanes ($u$ alone gives $2.8\cdot10^{20}$ and $1.2\cdot10^{30}$ for Table 7.1's $3.1\cdot10^{25}$ and
+$3.0\cdot10^{35}$: $\eta \approx 10^{-11}$). Every rung shares the remainder rule, so changes and remainder check see
+noise of order one and `est` saturates near 1; the floor (3.12) holds $10^{-15}(|k|\,d_m)^6/720 = 3.4\cdot10^{-9}$.
+At real $k\,d_{\max} = 180$ the remainder rule, capped at degree 40, does not resolve $e^{ikR}$. The far rules subtract
+nothing: degree 40 errs by $10^{-14}$ under loss and by $10^{-5}$ at $k\,d_m = 60$. Under loss they also converge faster
+than (3.14), which counts $\operatorname{Im}k$ as phase (Table 7.3).
+
+**7.3 Result.** Prototype (scratch build of 7fed425, `proto.diff`): far at any $D$ from `far_ratio`, near edges only
+below it; Algorithm 3.3 unchanged, from the rule of $\min(D, 40)$ to degree 40 and its credited change. Table 7.1's
+pairs: status 0 within $1.4\cdot10^{-14}$ at every tol under loss; at $k\,d_m = 60$ status 5, `est`
+$1.9$–$3.5\cdot10^{-4}$, errors $1.0$–$2.8\cdot10^{-5}$. Reference: each triangle cut into $4^L$ pieces, a collapsed
+Gauss product of $n^2$ points on each, every piece pair summed ($L = 3$, $n = 10$ where $|k|\,d > 40$ or
+$\operatorname{Im}k\,d > 30$, else $L = 2$, $n = 12$; within $9\cdot10^{-15}$ of $L = 3$, $n = 13$ on the closest
+pairs at $k\,d$ 60 and $2 + 60i$, and of fixed order 40 where that converges).
+
+Table 7.2. 13 random far pairs (`stress.random_tri` of the kinds random, random, sliver, cap, needle, placed by
+`stress.place` at gaps 0.26–4 $d$, `default_rng(7)`; $d = 1$), $p$ 1 and 3, tol $10^{-6}$, $10^{-9}$, $10^{-12}$,
+$A$ to $D$: the 324 of 468 cases whose result changes (none at $k\,d = 2 + 10i$, also run). Master: status 0, status 5
+with the error above 10 `est`, largest error; prototype: status 0, largest error/`est`, largest error. No case of either
+ends at status 0 above tol.
+
+| $k\,d$ | cases | master | prototype |
+|---|---|---|---|
+| $2 + 30i$ | 12 | 6, 2, 130 | 6, 0.19, $3.6\cdot10^{-8}$ |
+| $2 + 60i$ | 78 | 0, 78, $8.3\cdot10^{73}$ | 58, 0.35, $1.2\cdot10^{-7}$ |
+| $30 + 30i$ | 78 | 26, 48, $4.3\cdot10^{35}$ | 63, 0.36, $3.3\cdot10^{-8}$ |
+| 45 | 78 | 21, 5, 9.1 | 32, 1.93, $7.2\cdot10^{-7}$ |
+| 60 | 78 | 0, 15, 220 | 9, 0.17, $4.6\cdot10^{-3}$ |
+
+`stress.py` (`electrical`, `complex-k`, `far`; seed 0): no new case at status 0 above tol; status 5 falls from 157 to
+145 and from 36 to 23 of 540 and 99 cases, `far` as on master.
+
+Near pairs keep their route: on the near pair of the suites (`vt` and `vt` + (0.1, 0.05, 0.1)) at $k = 2 + 30i$,
+$2 + 60i$ and 45 master ends at status 5 with `est` $1.3\cdot10^{-6}$, $2.9\cdot10^{-2}$ and $5.4\cdot10^{-3}$ above
+errors of $5.8\cdot10^{-8}$, $8.6\cdot10^{-5}$ and $1.8\cdot10^{-5}$ (`reference.py`), tol $10^{-6}$–$10^{-12}$.
+
+Table 7.3. Table 7.1's pair: start of Algorithm 3.3 / least rule within tol from there on ($A$, $C$ against degree 40).
+
+| $k$ | tol $10^{-6}$ | $10^{-9}$ | $10^{-12}$ |
+|---|---|---|---|
+| $2 + 3i$ | 10 / 10 | 14 / 12 | 17 / 17 |
+| $2 + 10i$ | 17 / 14 | 22 / 18 | 26 / 22 |
+| $2 + 20i$ | 26 / 18 | 30 / 24 | 34 / 26 |
+| $2 + 30i$ | 34 / 22 | 38 / 26 | 40 / 32 |
+| $2 + 40i$ | 40 / 24 | 40 / 32 | 40 / 36 |
+
+A decay credit in (3.14) would save rules only where $\operatorname{Im}k\,R_{\min} \gtrsim 20$, on blocks below
+$e^{-20}$ of their static size; not proposed.
+
+**7.4 Hand-off.** Three lines of `pm_moments`, the prototype's.
+
+| step | change |
+|---|---|
+| F1 | `pm_classify`: far when $r \ge$ `far_ratio`, whatever $D$ (with C2 of Note 8: or $D \le 16$); `far_block` already starts at the rule of $\min(D, 40)$ and ends at 40 |
+| F2 | `edge_start`: near only when $r <$ `far_ratio` |
+| F3 | `fixed_order` $= -1$: a far pair or edge with $D > 40$ reports `est` $= \text{tol}\,e^{s(D - 40)}$, $s$ its rate (3.13), the model's own excess at degree 40: status 5 on Table 7.1's pairs with `est` $1.9\cdot10^{-11}$–$6.4\cdot10^{-7}$ under loss and $3.0$–$4.7\cdot10^{-4}$ at $k\,d_m = 60$, against errors of $10^{-14}$ and $10^{-5}$; master returns the near route, 1.6 to $5\cdot10^{36}$ off at `est` 0.05–0.26 |
+
+Checks: validation's strong-loss checks (the far pair at $k = 2 + 30i$, $2 + 40i$, tol $10^{-8}$–$10^{-12}$) at status 0
+within tol; the pairs at $k\,d_m = 60$ at status 5 with the error below `est`; Table 7.2's cases; the classes and the
+fill of `instr.py` bit for bit (as in the prototype); `stress.py` with no new case at status 0 above tol.
 
 ## Note 8. Low tolerance: the far pair's fixed cost, the start and the near route
 
