@@ -65,7 +65,7 @@ Open bugs (kernel):
 | B18 | plane-wave moments at status 0 are wrong above \|k\| diam 3.7e3 | queued |
 | B19 | point potentials at \|k\| diam 1e4 take 58 s for one point | queued |
 | B20 | touching ladders at tol 1e-3 end at status 0 above tol (44 of 150 random edge and vertex pairs, up to 21 tol); fix: rung 4's middle order 3 after rung 3 where n₁ = 3 | queued |
-| B21 | a piercing pair within a few snap of coplanar returns C off by 0.9–2.5 times its size at status 0 (`validation/snap-band.patch`) | queued |
+| B21 | a piercing pair within a few snap of coplanar returns C off by 0.9–2.5 times its size at status 0 | fixed: Note 9 X2 floor (move Δh in place of snap); Note 9's set at θ 1e-8–3e-10: 23 silent runs → status 5, no other run changes |
 | B22b | the five pairs of B22a end at status 5; they need a lifted kind: A and C against the lifted limits A0 − H/2 and −J/2 (`coplanar-lifted.patch`) | queued |
 | B23 | NULL outputs of the point entry crash the caller (`null-arguments.patch`) | queued |
 | B24 | last-error messages: plane-wave counts in chunks of 64 directions, the single tested pair reports as the stacked entry; 14 of 71 checks fail (`messages.patch`) | queued |

@@ -26,6 +26,7 @@ module pm_geom
   public :: pt_seg_at
   public :: seg_seg_at
   public :: seg_hits_at
+  public :: tri_cross
 
 contains
 
@@ -429,5 +430,60 @@ contains
 ! Finished
     return
   end function inside
+
+
+!=========================================================================================
+! The length lx of the segment two triangles a, b share when each has vertices strictly on
+! both sides of the other's plane (else 0), and the sine sth of the angle of the planes.
+
+  pure subroutine tri_cross(a, b, lx, sth)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: a(3, 3), b(3, 3)
+    real(dp), intent(out) :: lx, sth
+
+! Local variables
+    real(dp) :: u(3), ha(3), hb(3), sa(2), sb(2)
+    integer :: i
+
+    u = cross3(tri_normal(a), tri_normal(b))
+    sth = norm2(u)
+    lx = 0
+    if (.not.(sth.gt.0)) return
+    u = u/sth
+    do i = 1, 3
+      ha(i) = dot_product(a(:, i) - b(:, 1), tri_normal(b))
+      hb(i) = dot_product(b(:, i) - a(:, 1), tri_normal(a))
+    end do
+    if (.not.(maxval(ha).gt.0 .and. minval(ha).lt.0 .and. maxval(hb).gt.0 .and. &
+         minval(hb).lt.0)) return
+    call span(a, ha, sa)
+    call span(b, hb, sb)
+    lx = max(0.0_dp, min(sa(2), sb(2)) - max(sa(1), sb(1)))
+
+! Finished
+    return
+
+  contains
+
+    ! Extent s along u of the points where triangle v (heights h) meets the other plane.
+    pure subroutine span(v, h, s)
+      real(dp), intent(in) :: v(3, 3), h(3)
+      real(dp), intent(out) :: s(2)
+      real(dp) :: t
+      integer :: i, j
+      s = [huge(1.0_dp), -huge(1.0_dp)]
+      do i = 1, 3
+        j = mod(i, 3) + 1
+        t = dot_product(v(:, i), u)
+        if (abs(h(i)).le.0) s = [min(s(1), t), max(s(2), t)]
+        if (h(i)*h(j).lt.0) then
+          t = dot_product(v(:, i) + h(i)/(h(i) - h(j))*(v(:, j) - v(:, i)), u)
+          s = [min(s(1), t), max(s(2), t)]
+        end if
+      end do
+    end subroutine span
+  end subroutine tri_cross
 
 end module pm_geom

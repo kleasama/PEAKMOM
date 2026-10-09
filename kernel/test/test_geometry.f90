@@ -276,6 +276,26 @@ contains
              maxval(abs(d)).le.o%tol*maxval(abs(b)), &
              'folded cap swapped: D of the swap is B transposed, met at tol 1e-8')
       end if
+    case ('piercing_snapped')
+      ! Research Note 9: the equilateral triangle and its point reflection in its
+      ! centroid turned by 1e-9 about the line through the centroid along x, a copy at
+      ! 0.3 its size moved by (0.1, 0.05, 0); its vertices 0.87 snap below and 1.7 above
+      ! the plane, snapping moves one into it and C gets one sign over the overlap.
+      ! Against the pair as given (snap 1e-15): C 2.6 off at status 0 in 1.2 (B21).
+      vc = [0.75_dp, 0.4252776749732567_dp, 8.660254037844386e-11_dp, 0.45_dp, &
+           0.4252776749732567_dp, 8.660254037844386e-11_dp, 0.6_dp, &
+           0.16547005383792518_dp, -1.7320508075688773e-10_dp]
+      vj1 = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.5_dp, sqrt(0.75_dp), &
+           0.0_dp]
+      o%tol = 1.0e-6_dp
+      st = peakmom_eval_moments_pair(vj1, vc, 2.4_dp, 0.0_dp, 1, 5, o, c_loc(a), &
+           c_null_ptr, c_loc(c), c_null_ptr, est)
+      o%snap = 1.0e-15_dp
+      st2 = peakmom_eval_moments_pair(vj1, vc, 2.4_dp, 0.0_dp, 1, 5, o, c_loc(a2), &
+           c_null_ptr, c_loc(c2), c_null_ptr, eb(1))
+      call check(st.eq.5 .and. any(st2.eq.[0, 5]) .and. sum(abs(c - c2)).le.10*est* &
+           max(sum(abs(c)), 1.0e-3_dp*sum(abs(a))), 'piercing pair moved within snap '// &
+           'of the plane: status 5, C within 10 est of the pair as given')
     case default
       call check(.false., 'unknown check '//name)
     end select

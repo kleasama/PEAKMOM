@@ -473,7 +473,7 @@ target & does & leaves\\
 \endhead
 \code{make clean} & removes \code{kernel/build}, \code{lib/peakmom*}, \code{reports/}, \code{\_\_pycache\_\_} & ---\\
 \code{make build} & \code{cmake -{}-preset release \&\& cmake -{}-build -{}-preset release} & three libraries in \code{lib/} (one off x86-64); \code{peakmom.mex} with Octave 8.4+\\
-\code{make test} & \code{ctest -{}-preset release}: 443 tests on a host that runs the three libraries, 445 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
+\code{make test} & \code{ctest -{}-preset release}: 446 tests on a host that runs the three libraries, 448 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
 \code{make bench} & \code{bench.py}: $\mu$s per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, at 1 and all threads & \code{reports/bench.md}\\
 \code{make bench-instr} & \code{instr.py}: callgrind instruction counts of the SSE2 library for the cases of \code{bench.py} and a 320-triangle sphere fill; \code{-{}-compare data/instr.json} exits 1 on a rise and 2 on a fall above 0.5\,\% (Section~\ref{hb-sec-6.4}) & \code{reports/instr.md}\\
 \code{make memcheck} & the \code{ctest} label \code{memcheck}, left out by the test presets: valgrind over the SSE2 accuracy suite, every themed check in a process of its own and the C caller, in parallel; exit 1 on any error & ---\\
@@ -1681,7 +1681,19 @@ within an order of magnitude of the error above the arithmetic floor. The estima
 are \eqref{hb-eq-3.1} with Algorithm~\ref{hb-alg-3.1} (touching and near),
 \eqref{hb-eq-3.5} with Algorithm~\ref{hb-alg-3.2} (far) and the floor \eqref{hb-eq-3.7} (near);
 pairs in contact or overlapping sum the changes of their pieces (Section~\ref{sec:contact}), and
-the plane-wave moments report \code{tol}. Two more apply to every pair.
+the plane-wave moments report \code{tol}. A pair in contact or overlapping whose triangles as given
+pierce, each with vertices on both sides of the other's plane, and whose split or overlap moves a
+point by $\Delta h$ (a vertex within snap of the other triangle, edges crossing within snap, or the
+whole triangle onto the plane) reports for $C$ at least
+\begin{equation}\label{hb-eq-3.9}
+\varepsilon_s=\frac{\Delta h\,\ell_\times}{\sin\theta\;\sigma_C},\qquad
+\sigma_C=\max\Big(\sum_{ij}|C_{ij}|,\,10^{-3}\sum_{ij}|A_{ij}|/\diam\Big),
+\end{equation}
+$\ell_\times$ the length of the segment the triangles share and $\theta$ the angle of their planes:
+moving a plane by $\Delta h$ moves that segment by $\Delta h/\sin\theta$ and $C$ by
+$\Delta h\,\ell_\times/\sin\theta$ (\code{snap\_floor}, research Note~9, X2, at \code{fixed\_order}
+$-1$ too; B21). Two more
+apply to every pair.
 
 \paragraph{Rounding floor of a thin triangle.}\label{hb-sec-3.6}
 The moments scale with the areas of the two triangles, and a cross product of two nearly parallel
@@ -2048,7 +2060,7 @@ suite & checks\\
 \code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, the floating-point environment of a call under upward rounding and flush to zero (x87 53-bit precision by \code{test/x87.c}, SSE round-to-nearest without flush to zero, the caller's modes after; x86, B28), \code{est} of \code{fixed\_order} 8 and $-1$ (of $-1$ also on pairs cut into pieces: status 5, \code{est} within a factor 2 of the adaptive one, when a piece pair is left out, B30), a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17), five triangles within $5.3\cdot10^{-10}$ of the plane of their partner, four crossing it, by $A$ against their projections at tol $10^{-6}$, within 10 tol at status 0 or 10 est at status 5 (B22a), the small triangle facing an edge at gap$/d$ $0.24+j$~ulp, $j=-6,-2,2,6$ (the far pair of \code{stress.py} at $j=2$), $kd$ 0.3, order 2, by $A$ at tol $10^{-10}$ and $10^{-12}$ against \code{reference.py}, within tol at status 0 or 10 est at status 5 (B32)\\
 \code{operators} & the four blocks of a far pair against direct integration, caller tables of order 1--3 against RWG, the near and far paths of one pair, $nL$ and $nK$ against order 32, the composed $K$ of a cap source and of a T-junction, identity terms under permutation\\
 \code{batch} & bitwise: 1 and 4 threads, batched and single, blocks and stacked pairs, a far ladder shared by pairs on both sides of distance ratio 1 (the guard rung of Algorithm~\ref{hb-alg-3.2} alone, then the other pair joining), threaded points and plane waves; the symmetric fill within 10 tol of the full one\\
-\code{geometry} & snapping, a vertex on an edge or on the face, coplanar and nearly coincident overlaps, crossing faces, piercings, a sub-snap needle, slivers and caps at their rounding floor, tip fans, folded caps\\
+\code{geometry} & snapping, a vertex on an edge or on the face, coplanar and nearly coincident overlaps, crossing faces, piercings, a sub-snap needle, slivers and caps at their rounding floor, tip fans, folded caps, a piercing pair moved within snap of coplanar (B21)\\
 \code{scale} & the self pair (vertices rotated), a common-edge and a common-vertex pair at $|k|=2.4\cdot10^6$ and $\mathrm{Im}\,k=-4\cdot10^5$ against the unit-size pair, a near pair at $10^{-3}$ of its size, the forward recurrence at $kd=97$; under $\vc x\to s(R\vc x+\vc t)$, $k\to k/s$ ($s=10^{-6},10^6$, $R$ a quarter turn about $(1,2,2)/3$, $k$ 2 and $2-0.4\ii$, tol $10^{-10}$) the moments at order 2 and the RWG blocks with $i_4$ of every pair class of \code{symmetry} ($A\sim s^3$, the rest $\sim s^2$), the point potentials ($S\sim s$, $S'$ invariant, $\nabla S$ turned by $R$) and the plane-wave moments ($s^2e^{\ii k(R\vc u)\cdot\vc t}$)\\
 \code{points} & lossy decay far away, the principal value on the surface, status 0 within 10 tol\\
 \code{symmetry} & per pair class against \code{vt} (self with rotated vertices, common edge, common vertex, a vertex on an edge or on the face, piercing, coplanar overlap, near, far) at $k$ 2 and $2-0.4\ii$, tol $10^{-10}$ ($10^{-8}$ for the piercing pair): $A$, $B$ and $D$ at orders 1--3 under the swap, $C(T,T')=-C(T',T)^\mathsf T$ for near and far; for the four family pairs $(a,b)$ of RWG and $\nrm\times$RWG, with $\bar a=\nrm\times a$ and $s=\pm1$ for $a$ RWG or $\nrm\times$RWG, $Z^L$, $Z^K$ and $i_4^K$ against the transposes of the swapped pair with $(b,a)$ ($i_4^K$ negated), $Z^{nK}=s\,Z^K(T',T;b,\bar a)^\mathsf T$, $i_4^{nK}=-s\,i_4^K(T',T;b,\bar a)^\mathsf T$ and, for $b=\nrm\times$RWG, $Z^{nL}=s\,Z^L(T',T;b,\bar a)^\mathsf T$ (an RWG source keeps in $Z^{nL}$ the edge line charges that $Z^L$ of an $\nrm\times$RWG source omits); within 10 times the larger of tol and the estimates, every block on a scale of at least $10^{-3}$ of $Z^L$\\
@@ -3929,6 +3941,17 @@ $10^{-12}$ go from status 0 to 5 with \code{est} 1.0 to 140~tol above the error,
 tol before (9 at a threshold of 10, which cost the gate's overlap and piercing pairs 13\,\% and
 3\,\%) & \code{near pair, thin triangle by an edge, Note 8 case 0: A, B, C and D within tol of tol
 1e-12} and its three siblings in the \code{contract} suite\\
+\bugid{B21} & high, silent & a pair in contact whose triangles pierce at a few snap from coplanar
+is split at contact points that snapping moves into the other plane (or made coplanar), which
+loses the common segment and gives $C$ one sign over the overlap; no estimate saw it, since every
+rung shares the move & research Note~9's pairs (the hexagram, its copy at 0.3 the size and the
+moved copy, turned by $10^{-8}$ to $3\cdot10^{-10}$, $p=1$, tol $10^{-4}$--$10^{-8}$, against the
+pair as given, snap $10^{-15}$): 23 runs at status 0 with $C$ 1.0 to 2.6 off, the copy at
+$\theta=10^{-9}$ moved by $(0.1,0.05,0)$ at $2.6\cdot10^{6}$~tol (found by the validation and
+research threads) & the floor \eqref{hb-eq-3.9} on the top pair (\code{snap\_floor},
+\code{tri\_cross}; the move from \code{pm\_contact\_points} or the overlap test): the 23 at
+status 5, \code{est} 0.9 where a vertex moved and $3$--$5\cdot10^{3}$ where the pair was made
+coplanar; no other run changes & \code{piercing\_snapped} (\code{geometry})\\
 \bugid{B25} & high (status 5) & \code{pm\_sinh\_rule} stopped at its 432-point arrays without a
 sign, dropping the rest of a level (up to 16 pieces of 288 points) & overlaps lifted by $10^{-6}$
 to $10^{-9}$: status 5, $A$ 30 to 46\,\% off against \code{est} $1.6\cdot10^{-4}$ to 0.37; a near
@@ -4079,10 +4102,11 @@ Fills at loose tol & at tol $\ge10^{-4}$: at $10^{-3}$ a far pair spends 62\,\% 
 instructions outside its point evaluations (5b12935), and near pairs stay near where the far
 model would accept them. Specified (\code{docs/RESEARCH.md} §8.3).\\
 Shallow piercing pairs & where snapping moves a vertex within \code{snap} of the other plane into
-it, $C$ is off by 0.88--2.5\,$|C|$ at status 0; below a crossing angle of about 0.1 mostly status
-5, with \code{est} up to $10^8$ below the error. Specified: a route by homogeneity about the
-common segment ($p=1$, $kd_{\max}\le7.5$) and a floor where snapping moves a contact point
-(\code{docs/RESEARCH.md} §9.6).\\
+it, $C$ is off by up to $2.6\,|C|$; since B21 such a pair reports $\varepsilon_s$
+\eqref{hb-eq-3.9} and ends at status 5. Below a crossing angle of about 0.1 mostly status 5,
+with \code{est} up to $10^8$ below the error where nothing is snapped (the hexagram turned by
+$4\cdot10^{-10}$: \code{est} 0.08, $C$ 0.7 off). Specified: a route by homogeneity about the
+common segment ($p=1$, $kd_{\max}\le7.5$; \code{docs/RESEARCH.md}, Note~9, X1).\\
 Triangles within a few \code{snap}$\cdot\diam$ of the partner's plane & a piece pair that would
 split a third time is left out, and the call ends at status 5 within \code{est} (B22a: five pairs
 within $5.3\cdot10^{-10}$, tol $10^{-6}$, \code{est} 0.24 to 2.2). Open: a lifted kind (B22b).\\

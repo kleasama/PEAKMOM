@@ -11,7 +11,7 @@ module pm_moments
 ! Interfaces
   use pm_shapes, only: pm_max_shapes, pm_shape_nodes, pm_shape_eval
   use pm_geom, only: cross3, dist2, tri_check, tri_diam, tri_radius, tri_dist, &
-       seg_tri_dist
+       seg_tri_dist, tri_normal, tri_cross
   use pm_contact, only: pm_max_contacts, pm_max_pieces, pm_contact_points, pm_overlap, &
        pm_split, pm_overlap_pieces
   use pm_touch, only: pm_touch_tri, pm_touch_edge
@@ -86,6 +86,9 @@ module pm_moments
 ! of its thinner triangle, the relative error of an area or a normal computed from the
 ! vertices (a self pair of a cap of height 1e-6 d is off by 2e-11).
   real(dp), parameter :: cond_eps = 4.4e-16_dp
+! A point a split moves by at most move_ulps ulps of the largest coordinate moves nothing
+! (the rounding of a vertex placed on the other triangle).
+  real(dp), parameter :: move_ulps = 64.0_dp
 ! Piece splits stop two deep, the deepest a result at status 0 reaches; a deeper split
 ! (triangles within snap of each other's plane) is left out by its parent.
   integer, parameter :: piece_depth = 2
@@ -110,14 +113,15 @@ module pm_moments
 ! the larger diameter dm and conditioning cond, the shared vertices nsh, the distance
 ! ratio r, the degree (the start of an adaptive ladder) and rate of the far rule, the
 ! kind of the pair and, for a pair in contact beyond its shared vertices, the nc contact
-! points cp.
+! points cp and mv, the largest move of a point of the pair that its split or overlap
+! makes.
   integer, parameter :: pm_kind_far = 1
   integer, parameter :: pm_kind_near = 2
   integer, parameter :: pm_kind_touch = 3
   integer, parameter :: pm_kind_overlap = 4
   integer, parameter :: pm_kind_contact = 5
   type pm_pair
-    real(dp) :: pt(3, 3), ps(3, 3), dm, cond, r, rate, cp(3, pm_max_contacts)
+    real(dp) :: pt(3, 3), ps(3, 3), dm, cond, r, rate, cp(3, pm_max_contacts), mv
     integer :: nsh, deg, kind, nc
   end type pm_pair
 
@@ -239,6 +243,7 @@ contains
     pc%r = 0
     pc%nsh = 0
     pc%nc = 0
+    pc%mv = 0
     pc%kind = pm_kind_near
     kd = kabs*dm
     status = pm_err_invalid_argument
@@ -273,10 +278,17 @@ contains
     if (pc%nsh.lt.3 .and. (pc%nsh.gt.0 .or. pc%r.le.opts%snap)) then
       if (pm_overlap(pc%pt, pc%ps, opts%snap)) then
         pc%kind = pm_kind_overlap
+        do i = 1, 3
+          pc%mv = max(pc%mv, abs(dot_product(pc%ps(:, i) - pc%pt(:, 1), &
+               tri_normal(pc%pt))))
+        end do
       else
-        call pm_contact_points(pc%pt, pc%ps, opts%snap*dm, pc%nc, pc%cp)
+        call pm_contact_points(pc%pt, pc%ps, opts%snap*dm, pc%nc, pc%cp, pc%mv)
         if (pc%nc.ne.0) pc%kind = pm_kind_contact
       end if
+      ! A move within the rounding of the coordinates as given moves nothing.
+      if (pc%mv.le.move_ulps*epsilon(1.0_dp)*max(maxval(abs(pt0)), maxval(abs(ps0)))) &
+           pc%mv = 0
     end if
 
 ! Finished
@@ -419,6 +431,9 @@ contains
            status, done, lad)
     end if
     if (done) then
+      if (opts%depth.eq.0 .and. iand(parts, pm_mom_c).ne.0 .and. opts%fixed_order.le.0 &
+           .and. (status.eq.pm_status_ok .or. status.eq.pm_err_tolerance_not_met)) &
+           est = max(est, snap_floor(pc, p, iand(parts, pm_mom_a).ne.0, a, c))
       if (present(lad)) then
         do l = 1, 3
           lad(l)%b(1:m, 1:m) = b(1:m, 1:m, l)
@@ -485,6 +500,39 @@ contains
 ! Finished
     return
   end subroutine pm_pair_moments
+
+
+!=========================================================================================
+! Floor of C of a pair in contact or overlapping whose triangles as given pierce: the
+! snapping that split them moved a point by mv, which moves their common segment of length
+! lx by mv/sin theta and C by mv lx/sin theta (research Note 9, (9.1)), relative to
+! sigma_C = max(sum|C|, 1e-3 sum|A|/dm) (A when wa); 0 when nothing moved or no pierce.
+
+  pure real(dp) function snap_floor(pc, p, wa, a, c)
+    implicit none
+
+! Parameters
+    type(pm_pair), intent(in) :: pc
+    integer, value :: p
+    logical, value :: wa
+    complex(dp), intent(in) :: a(:, :), c(:, :)
+
+! Local variables
+    real(dp) :: lx, sth, sc
+    integer :: m
+
+    snap_floor = 0
+    if (.not.(pc%mv.gt.0)) return
+    call tri_cross(pc%pt, pc%ps, lx, sth)
+    if (.not.(lx.gt.0)) return
+    m = (p + 1)*(p + 2)/2
+    sc = sum(mag(c(1:m, 1:m)))
+    if (wa) sc = max(sc, 1.0e-3_dp*sum(mag(a(1:m, 1:m)))/pc%dm)
+    snap_floor = pc%mv*lx/(sth*max(sc, tiny(1.0_dp)))
+
+! Finished
+    return
+  end function snap_floor
 
 
 !=========================================================================================

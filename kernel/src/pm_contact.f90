@@ -32,16 +32,17 @@ contains
 !=========================================================================================
 ! The n points q within eps of both triangles other than shared vertices: vertices of one
 ! on the other, proper crossings of edges (crossing) and edges piercing the other face;
-! n = -1 when there are more than pm_max_contacts.
+! n = -1 when there are more than pm_max_contacts; mv the largest distance of such a
+! vertex from the other triangle or of the lines of such edges, the move a split makes.
 
-  pure subroutine pm_contact_points(pt, ps, eps, n, q)
+  pure subroutine pm_contact_points(pt, ps, eps, n, q, mv)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
     real(dp), value :: eps
     integer, intent(out) :: n
-    real(dp), intent(out) :: q(3, pm_max_contacts)
+    real(dp), intent(out) :: q(3, pm_max_contacts), mv
 
 ! Local variables
     real(dp) :: xc(3), nt(3), ns(3), d, s, t
@@ -49,13 +50,16 @@ contains
     logical :: hit
 
     n = 0
+    mv = 0
     nt = tri_normal(pt)
     ns = tri_normal(ps)
     do j = 1, 3
       call pt_tri_at(ps(:, j), pt, xc, d)
       if (d.le.eps) call add_point(ps(:, j), pt, ps, eps, n, q)
+      if (d.le.eps) mv = max(mv, d)
       call pt_tri_at(pt(:, j), ps, xc, d)
       if (d.le.eps) call add_point(pt(:, j), pt, ps, eps, n, q)
+      if (d.le.eps) mv = max(mv, d)
     end do
     do i = 1, 3
       i2 = mod(i, 3) + 1
@@ -64,6 +68,7 @@ contains
         if (crossing(pt(:, i), pt(:, i2), ps(:, j), ps(:, j2), eps)) then
           call seg_seg_at(pt(:, i), pt(:, i2), ps(:, j), ps(:, j2), s, t, d)
           call add_point(pt(:, i) + s*(pt(:, i2) - pt(:, i)), pt, ps, eps, n, q)
+          mv = max(mv, d)
         end if
       end do
       ! Piercing needs both ends clear of the other plane (an edge in it is no crossing).
