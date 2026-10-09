@@ -484,6 +484,7 @@ target & does & leaves\\
 \code{pip install .}, \code{python -m build} & scikit-build-core (\code{pyproject.toml}) runs the CMake build with \code{SKBUILD} set: the libraries alone, no suites, nothing copied to \code{lib/}, installed with the binding as the package \code{peakmom} & the package; a \code{py3-none-<platform>} wheel\\
 \code{cmake -DPM\_PROFILE=ON} & adds \code{profile\_peakmom}, one single-threaded fill sampled at its program counter (Section~\ref{sec:cost}); \code{profile.py} reports it by routine and by line & profile on stdout\\
 \code{stress.py [-{}-quick] [-{}-seed N] [-{}-ref] [-{}-only a,b]} & the adversarial suite (Section~\ref{hb-sec-6.2}); exit 1 on a silent failure & report on stdout\\
+\code{calibration/check.py} & the checks of the calibration harness \code{calib.py} (Chapter~\ref{ch:calibration}); exit 1 on a failure & a line per check on stdout\\
 \code{external/pairs.py [-{}-repeat N]} & PEAKMOM's error against $\mu$s per pair on the common test pairs, tol $10^{-3}$ to $10^{-12}$ (Section~\ref{bm-sec-3}) & table on stdout\\
 \code{external/build.sh}, then \code{external/touching.py [-{}-repeat N]} & builds DIRECTFN, DEMCEM and SCUFF-EM from pinned commits, and their drivers, in \code{\$PEAKMOM\_EXTERNAL} (default \code{\textasciitilde/.cache/peakmom-external}); times the touching pairs against PEAKMOM at matched accuracy (Section~\ref{bm-sec-4}) & the drivers; table on stdout\\
 \code{external/bempp\_pairs.py}; \code{build.sh}, then \code{external/scuff\_pairs.py} & Bempp-cl's error and $\mu$s per pair at each order of its rules, SCUFF-EM's with a fresh and a filled cache, on the common test pairs (Section~\ref{bm-sec-5}) & tables on stdout\\
@@ -953,7 +954,8 @@ is a self-testing Mie series of the PEC and the penetrable sphere (far field, su
 optical theorem, Rayleigh limits); \code{validation/sphere.py} solves EFIE, MFIE and CFIE and
 \code{validation/dielectric\_sphere.py} PMCHWT ($\epsilon_r$, $\mu_r$ with loss tangents;
 the full fill by default, \code{-{}-sym 1} for sPMCHWT) on icospheres and report RMS dB, $L^2$ far-field (and current) errors and condition numbers
-against it.
+against it. \code{validation/calibration/calib.py} builds the populations, references and tables of
+Chapter~\ref{ch:calibration} and emulates the calibrated mode through \code{peakmom.py}.
 
 %======================================================================================
 \chapter{Mathematics}
@@ -3243,7 +3245,7 @@ certificate. Steps F1--F10 are in \code{PROGRESS.md}, \S1.3.6; Note~$n$ and rank
 
 Host: Intel Xeon Processor @ 2.10~GHz, 4 vCPU, AVX-512; gfortran 13.3.0, NumPy 2.5.3. Pilot of F1: the library of
 e69f8d7, instructions of its SSE2 build under callgrind, times (Section~\ref{cal-sec-6}) of its AVX-512 build on
-one thread.
+one thread. F2: the library of 837eaca, deposit \code{calibration/f2/}.
 
 \section{Premise}
 \label{cal-sec-1}
@@ -3395,7 +3397,7 @@ $\kappa_d$ & $[0, 0.35)$, then doubling bins to 60 & sets the degree at large $r
 $r_s$ & 0.25, 0.5, 1, 2, 4, 8, 16, $\infty$ & sets the degree at small $r_s$\\
 $\kappa$ & below \code{thin\_cond} = 10; 10 to $10^3$ & thin pairs need at most two rules more, one from $r = 1$
   in 192 of 200 cells (pilot); merged where they agree\\
-angle & touching from 5\textdegree: between the half-planes
+angle & touching, bins from 5\textdegree, 15\textdegree, 45\textdegree, 90\textdegree: between the half-planes
   at a common edge (180\textdegree{} flat), at a common vertex the least angle there between a point of $T$ and
   one of $T'$ & a nearly folded pair keeps the certified route\\
 orientation & none & face-on (a normal within 60\textdegree{} of the line of the centroids) against side-on moves
@@ -3407,7 +3409,9 @@ loss & $\operatorname{Im} k \le 0.3\,|k|$ & cells sampled at $\operatorname{Im} 
 Outside the domain a pair takes the certified route: a far pair below $r_s = 0.25$ the certified far route (960
 of the sphere's 810,910), a touching pair below 5\textdegree{} the certified touching route, and likewise near,
 contact, piercing and overlap pairs, $\kappa > 10^3$, $\kappa_d > 60$, $\operatorname{Im} k > 0.3\,|k|$,
-$p > 1$, tol below $10^{-8}$ and a cell whose degree would exceed 40 or order 32.
+$p > 1$, tol below $10^{-8}$ and a cell whose degree would exceed 40 or order 32. Pairs that meet beyond their
+shared vertices (contact, piercing, overlap) lie at $r_s \le 0$ or, sharing a vertex, at angle 0: triangles
+meeting beyond a common vertex share a direction from it.
 
 \section{Error and acceptance}
 \label{cal-sec-3}
@@ -3421,14 +3425,15 @@ is the largest over the blocks it requests:
 \label{cal-eq-3.1}
 \end{equation}
 without the second term for $Z = \mathcal L$. References: degree 40 for far pairs, with degree 38 within
-$10^{-\bar L - 2}$; certified $10^{-12}$ for touching pairs, with \code{reference.py} within $10^{-\bar L - 2}$.
-For a cell $\mathcal C$ and a far degree $d$ (touching cells likewise with the order $n$):
+$10^{-\bar L - 2}$ (Table~\ref{cal-tab-3.3}); certified $10^{-12}$ for touching pairs, with its \code{est} (F2)
+and \code{reference.py} (F4) within $10^{-\bar L - 2}$. Degrees and orders run from 1, below the certified
+starts. For a cell $\mathcal C$ and a far degree $d$ (touching cells likewise with the order $n$):
 \begin{gather}
 \text{err}_{\mathcal C}(d) = \max_{(T, T') \in \mathcal C} \text{err}_d(T, T'), \label{cal-eq-3.2}\\
 d_{\mathcal C} = \min\{d : \zeta\, \text{err}_{\mathcal C}(d) \le 10^{-\bar L}\}, \label{cal-eq-3.3}
 \end{gather}
 then $d_{\mathcal C}$ made non-increasing in $r_s$ and non-decreasing in $\kappa_d$, $\bar L$ and the block
-family, and
+family, the certified route where a reference or an easier cell fails, and
 \begin{gather}
 \text{est} = \max\big(\zeta\, \text{err}_{\mathcal C}(d_{\mathcal C}),\; \varepsilon_\kappa\big),
 \label{cal-eq-3.4}\\
@@ -3437,7 +3442,8 @@ family, and
 {\min(\text{err}_{\mathcal C'}, \text{err}_{\mathcal C''})}\Big),
 \label{cal-eq-3.5}
 \end{gather}
-$\mathcal C'$, $\mathcal C''$ a random split of $\mathcal C$ into halves,. The maximum, never the mean: the contract is per pair. Each cell is sampled at its worst corner,
+$\mathcal C'$, $\mathcal C''$ a random split of $\mathcal C$ into halves, at the degrees where both exceed
+$10^{-10}$. The maximum, never the mean: the contract is per pair. Each cell is sampled at its worst corner,
 $r_s$ at its lower and $\kappa_d$ at its upper edge, with interior pairs as a check. A table is accepted when a
 held-out population, the corpora and the known worst cases of Table~\ref{cal-tab-4.1} hold no pair above
 $10^{-\bar L}$ and none above its \code{est}; a failure raises the cell's rule by \eqref{cal-eq-3.3}, never drops
@@ -3497,12 +3503,29 @@ certified $10^{-3}$ & $2.3\cdot10^{-7}$ & $1.9\cdot10^{-7}$ & $6.7\cdot10^{-6}$ 
 The $\bar L = 3$ row of Table~\ref{cal-tab-3.1} meets $10^{-3}$ on the sphere, with a margin of 2.9 at $r_s = 2$
 against the 3 of \eqref{cal-eq-3.5}: the cells must be binned by $r_s$, as the kernel will look them up.
 
+{\small
+\begin{longtable}{@{}p{56mm}p{46mm}p{52mm}@{}}
+\caption{References and lowest steps (F2).}\label{cal-tab-3.3}\\
+\toprule
+quantity & value & consequence\\
+\midrule
+\endfirsthead
+far degree 38 against 40: 50 regular pairs, seed 5, $r_s$ 0.25 and 1, family all, real $k$ & $4\cdot10^{-14}$
+  to $\kappa_d$ 22.4; $9\cdot10^{-7}$ at 44.8; $7\cdot10^{-3}$ at 60 & no reference for rows 6, 8 in the bins
+  from 22.4, for any row in the bin from 44.8\\
+touching orders 1, 2 against certified $10^{-12}$: level-3 sphere, random pairs & largest per class, order 1:
+  $5.3\cdot10^{-2}$ to $1.6\cdot10^{-1}$; order 2: $1.9\cdot10^{-3}$ to $1.5\cdot10^{-2}$ & above row 3: the
+  start $n_1 = 3$ binds no row\\
+\bottomrule
+\end{longtable}}
+
 \section{Populations}
 \label{cal-sec-4}
 
 {\small
 \begin{longtable}{@{}p{20mm}p{100mm}p{34mm}@{}}
-\caption{Each set is a deterministic function of its seed.}\label{cal-tab-4.1}\\
+\caption{Each set is a deterministic function of its seed; \code{kernel/validation/calibration/calib.py} builds
+the first four.}\label{cal-tab-4.1}\\
 \toprule
 set & content & use\\
 \midrule
@@ -3512,10 +3535,10 @@ set & content & use\\
 \midrule
 \endhead
 far cells & per cell, at its corner: random triangles below \code{thin\_cond} and thin ones (cap, needle, sliver,
-  height $10^{-3}$--$10^{-1}$ of the base), turned at random, placed along a random
+  height $10^{-2.99}$--$10^{-1.05}$ of the base, $\kappa$ 11--977), turned at random, placed along a random
   direction at the cell's $r_s$; real $k$ and $\operatorname{Im} k/|k|$ = 0.1, 0.3 &
   \eqref{cal-eq-3.2}, \eqref{cal-eq-3.5}\\
-adversarial far & the four families of \code{check\_far} (needle above and beside its copy, edge
+adversarial far & the four families of \code{check\_far} (needle of $\kappa$ 999 above and beside its copy, edge
   facing its mirror, small triangle facing an edge) at every $r_s$ bin & worst orientation\\
 touching & self, common edge, common vertex; angle 5\textdegree{} to 180\textdegree{}
   (Section~\ref{cal-sec-2}); shapes and $\kappa$ as above & the touching order per cell\\
