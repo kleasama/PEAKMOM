@@ -342,11 +342,18 @@ degrees away and raised a quarter decade per degree, at most to 40. The cap in (
 degree 40 with itself and reported a zero remainder. The floor of a near pair,
 
 $$ \varepsilon = \max\!\Big(\tfrac{1}{10}\text{tol},\; 3\cdot10^{-14},\; 10^{-15}\max\big(1, (|k|d)^6/720\big),\;
- 10^{-15}\big(d' d/2|T'|\big)^{p+1}\Big) \tag{3.7} $$
+ 10^{-15}\gamma\,\sigma\Big),\quad \gamma = \big(d' d/2|T'|\big)^{p+1},\quad
+ \sigma = \sum_{q=0}^{3}\frac{\kappa_x^{2q}}{(2q)!} \tag{3.7} $$
 
-covers the arithmetic, the cancellation of the subtracted series and the cancellation of the shapes of
-$T'$ in the closed forms; above $\text{tol}/10$ the last term switches $T'$ to the thin route
-(`thin_static`, exact ray moments).
+covers the arithmetic, the cancellation of the subtracted series and the cancellation $10^{-15}\gamma$
+of the shapes of $T'$ in the closed forms, which the series grows by $\sigma$ ($\approx 10^3$ at
+$|k|d = 7.2$, $10^5$–$10^6$ at 24). $T'$ takes the thin route (`thin_static`, exact ray moments), and the
+last term drops out, when $10^{-15}\gamma$ passes $\text{tol}/10$ or $10^{-15}\gamma\,\sigma$ does with
+$\gamma > 100$. Every rung shares the loss, so the ladder cannot see it (B17). The threshold 100 is
+measured, not derived: from $\gamma > 10$ the thin pieces of the gate's overlap and piercing pairs
+($|k|d = 24$, tol $10^{-8}$) took the thin route for 13 % and 3 % more instructions and nothing at the
+pair. A source below it keeps its closed forms and reports $10^{-15}\gamma\,\sigma$, which overstates its
+loss by two decades (median; K13).
 
 ### 3.6 Rounding floor of a thin triangle
 
@@ -539,6 +546,7 @@ estimate plumbing of `pm_mom_pair`).
 | B13 | critical, silent | the composed blocks of a pair in contact sum the edge terms of its pieces, which cancel by the aspect ratio of a thin piece, and `pieces_pair` returned no rung before, so Algorithm 3.3 never judged them | needle ($\kappa = 4\cdot10^5$) with its vertex on the edge of a thin triangle: $K$ 120 % off at tol $10^{-6}$, `est` $1.7\cdot10^{-7}$, status 0; 99 of 240 random contact pairs with thin shapes above tol with status 0 | 1.2: the rungs before summed through the pieces, second pass takes the pieces again at tol/$\alpha$ | `K of a T-junction with a needle source: the composed block within tol`; stress `contact/blocks` |
 | B15 | low, silent | `pm_classify` and `edge_start` tested the far degree against 40 after a fixed order had replaced it | a fixed order 41–64 (accepted) sent far pairs and far edges to the near route, whose order stops at 32 and whose remainder rule follows tol: a small triangle facing an edge at gap/$d$ 0.26, $k\,d$ 2.4, $p = 2$ came out $A$ $1.8\cdot10^{-10}$, $B$ $1.1\cdot10^{-9}$ off at orders 41–64 against $1.7\cdot10^{-12}$ at 40 (found by the validation thread) | 1.3: a fixed order keeps the far class, its rule capped at 40 as the touching and near orders are at 32 | `far pair at fixed order 64: A, B, C, D of the rule of degree 40` |
 | B14 | high, silent | the far ladder took the change between its first two rules, credited at the model rate $s$, as the error of the finer one, and a far edge its last change alone: below distance ratio 1 the rules of degree 28–32 of a needle or of a pair side-on to an edge agree far closer than their error | far pairs at gap/$d$ 0.26–0.4 returned status 0 with errors of 11–40 tol (needle above its copy, $C$ 35 tol at tol $10^{-10}$; small triangle facing an edge, $D$ 24 tol; `stress.py far`: 21 silent and 311 above tol of 7776; found by the research thread) | 1.3: below ratio 1 a guard rung, credit at the rate of a side-on pair, no credit onto the plateau of a thin pair, far edges on two changes (Algorithm 3.2) | `far pair, needle above its copy at gap/d 0.260: A, B, C and D within 10 tol of order 40` and its five siblings (V14); `stress.py far`; `far pairs on both sides of distance ratio 1 in one block equal single calls` (batch) |
+| B17 | high, silent | the switch of a near source to exact ray moments and the floor judged the cancellation $10^{-15}\gamma$ of its shapes in the closed forms alone, which the subtracted series grows by $\sigma$ (3.7) and every rung shares | near pairs returned status 0 above tol: ten of Note 8's random near set at $|k|d$ 7.2 at 1.0–13.6 tol ($D$ or $B$, sources of $\gamma$ 107 to $7\cdot10^{10}$; found by the research thread), 16 of the 2160 runs of a sweep (60 random pairs, $|k|d$ 2.4–24, $p$ 1–3, tol $10^{-6}$–$10^{-12}$) at 1.1–15 tol | 1.3: $10^{-15}\gamma\,\sigma$ in the floor, the thin route also from $10^{-15}\gamma\,\sigma > \text{tol}/10$ at $\gamma > 100$ (§3.5): the ten within 0.14 tol; of the sweep's 16, 14 within 0.22 tol and 2 status 5; 31 runs at tol $10^{-9}$ and $10^{-12}$ go from status 0 to 5 with `est` 1.0–140 tol above the error, 29 of them within tol before (9 at a threshold of 10, which cost the gate's overlap and piercing pairs 13 % and 3 %) | `near pair, thin triangle by an edge, Note 8 case 0: A, B, C and D within tol of tol 1e-12` and its three siblings (V15) |
 | P1 | build | presets hard-coded Windows paths; non-PIC objects; `-static-libgfortran` into a `.so`; two `-Werror` false positives | no Linux build | d7dabd9 | `ctest` |
 | P2 | build | loaders looked for `*.dll` only | Python/mex failed on Linux | d7dabd9 | `example_py` |
 | P3 | perf | AVX-512 library slower than AVX2 on far pairs, loader prefers it | far 20.9 vs 16.4 µs (1240 vs 754 at $k\,d$ 24) | 862f22b: `-mprefer-vector-width=256` | `bench.py` |

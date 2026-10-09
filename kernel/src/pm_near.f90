@@ -3,8 +3,9 @@
 ! the eighth in closed form, the rest by a rule on T').  The outer rules are collapsed
 ! from the vertex of T farthest from T' and panelled with sinh maps about the parameters
 ! where the rays pass closest to the edges of T', with breakpoints where they cross its
-! face.  A thin T', whose shapes cancel in the closed forms, is collapsed from its
-! sharpest vertex instead: exact moments along each ray, a panelled rule across.
+! face.  A thin T', whose shapes cancel in the closed forms (see shape_cond), is
+! collapsed from its sharpest vertex instead: exact moments along each ray, a panelled
+! rule across.
 
 module pm_near
 ! Constants
@@ -51,6 +52,9 @@ module pm_near
   real(dp), parameter :: rem_rate = 0.25_dp
   real(dp), parameter :: arith_eps = 3.0e-14_dp
   real(dp), parameter :: cancel_eps = 1.0e-15_dp
+! Growth of the shapes of T' from which the static series alone makes it thin
+! (shape_cond), measured: below it the collapsed route gains under two decades.
+  real(dp), parameter :: thin_gamma = 100.0_dp
 
 ! Type definitions
   type pair_ctx
@@ -277,7 +281,7 @@ contains
 !=========================================================================================
 ! Accuracy floor of the potentials: tol/10 for the remainder rule, the arithmetic, the
 ! cancellation of the static series, or that of the shapes of T' in the closed forms
-! while below tol/10 (a thinner T' takes the collapsed route).
+! through it unless T' takes the collapsed route.
 
   pure real(dp) function pm_near_floor(pt, ps, p, k, tol)
     implicit none
@@ -290,11 +294,12 @@ contains
 
 ! Local variables
     real(dp) :: dm, sh
+    logical :: thin
 
     dm = max(maxval(norm2(pt - pt(:, [2, 3, 1]), dim=1)), &
          maxval(norm2(ps - ps(:, [2, 3, 1]), dim=1)))
-    sh = shape_cond(pt, ps, p)
-    if (sh.gt.0.1_dp*tol) sh = 0
+    call shape_cond(pt, ps, p, k, tol, sh, thin)
+    if (thin) sh = 0
     pm_near_floor = max(0.1_dp*tol, arith_eps, sh, &
          cancel_eps*max(1.0_dp, (abs(k)*dm)**6/720))
 
@@ -304,27 +309,43 @@ contains
 
 
 !=========================================================================================
-! Cancellation of the shapes of T' in the closed forms: their affine factors grow as
-! diam' diam/2|T'|, diam the larger diameter of the pair, diam' that of T'.
+! Cancellation of the shapes of T' in the closed forms, cancel_eps c, c = (diam' diam/
+! 2|T'|)^(p + 1) the growth of their affine factors (diam the larger diameter of the pair,
+! diam' that of T'), grown by the static series to cf = cancel_eps c sum_(q <= 3)
+! (|k| dmax)^(2q)/(2q)!.  T' is thin when cancel_eps c passes tol/10, or cf does with c
+! above thin_gamma.
 
-  pure real(dp) function shape_cond(pt, ps, p)
+  pure subroutine shape_cond(pt, ps, p, k, tol, cf, thin)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
     integer, value :: p
+    complex(dp), value :: k
+    real(dp), value :: tol
+    real(dp), intent(out) :: cf
+    logical, intent(out) :: thin
 
 ! Local variables
-    real(dp) :: dm, ds
+    real(dp) :: dm, ds, c, x2
+    integer :: i, j
 
     ds = maxval(norm2(ps - ps(:, [2, 3, 1]), dim=1))
     dm = max(maxval(norm2(pt - pt(:, [2, 3, 1]), dim=1)), ds)
-    shape_cond = cancel_eps*(ds*dm/norm2(cross3(ps(:, 2) - ps(:, 1), &
-         ps(:, 3) - ps(:, 1))))**(p + 1)
+    c = (ds*dm/norm2(cross3(ps(:, 2) - ps(:, 1), ps(:, 3) - ps(:, 1))))**(p + 1)
+    x2 = 0
+    do i = 1, 3
+      do j = 1, 3
+        x2 = max(x2, dist2(pt(:, i), ps(:, j)))
+      end do
+    end do
+    x2 = x2*abs(k)**2
+    cf = cancel_eps*c*(1 + x2*(0.5_dp + x2*(1.0_dp/24 + x2/720)))
+    thin = cancel_eps*c.gt.0.1_dp*tol .or. (cf.gt.0.1_dp*tol .and. c.gt.thin_gamma)
 
 ! Finished
     return
-  end function shape_cond
+  end subroutine shape_cond
 
 
 !=========================================================================================
@@ -346,7 +367,7 @@ contains
     type(pair_ctx), intent(out) :: cx
 
 ! Local variables
-    real(dp) :: dmax, ang(3), d1(3), d2(3)
+    real(dp) :: dmax, cf, ang(3), d1(3), d2(3)
     integer :: i, j, st
 
     cx%pt = pt
@@ -356,7 +377,7 @@ contains
     cx%a2 = norm2(cross3(pt(:, 2) - pt(:, 1), pt(:, 3) - pt(:, 1)))
     cx%a2s = norm2(cross3(ps(:, 2) - ps(:, 1), ps(:, 3) - ps(:, 1)))
     ! A thin T' is collapsed from its sharpest vertex.
-    cx%thin = shape_cond(pt, ps, p).gt.0.1_dp*tol
+    call shape_cond(pt, ps, p, k, tol, cf, cx%thin)
     do i = 1, 3
       d1 = ps(:, mod(i, 3) + 1) - ps(:, i)
       d2 = ps(:, mod(i + 1, 3) + 1) - ps(:, i)
