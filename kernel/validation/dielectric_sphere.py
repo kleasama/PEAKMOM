@@ -25,7 +25,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
 import peakmom as pm  # noqa: E402
 import mie  # noqa: E402
-from sphere import ETA, Mesh, icosphere, moments, solve  # noqa: E402
+from sphere import ETA, RHAT, TH, UHAT, Mesh, icosphere, moments, solve  # noqa: E402
 
 
 def fill(mesh, k, tol, threads, targets, sym=False, rows=64):
@@ -81,12 +81,8 @@ def run(level, ka, eps_r, mu_r, tande=0.0, tandm=0.0, tol=1e-6, threads=0, sym=F
     N = len(mesh.plus)
     k1, eta1, k2, eta2, eps, mu = media(ka, eps_r, mu_r, tande, tandm)
     rot = 1j if sym else 1.0
-    th = np.radians(np.arange(181.0))
-    z, s, c = np.zeros_like(th), np.sin(th), np.cos(th)
-    rhat = np.vstack([np.stack([s, z, c], 1), np.stack([z, s, c], 1)])
-    uhat = np.vstack([np.stack([c, z, -s], 1), np.tile([-1.0, 0, 0], (th.size, 1))])
-    vhat = np.vstack([np.tile([0, 1.0, 0], (th.size, 1)), np.stack([z, c, -s], 1)])
-    sgn = np.concatenate([np.ones(th.size), -np.ones(th.size)])
+    vhat = np.vstack([np.tile([0, 1.0, 0], (TH.size, 1)), np.stack([0*TH, np.cos(TH), -np.sin(TH)], 1)])
+    sgn = np.concatenate([np.ones(TH.size), -np.ones(TH.size)])
     Z = np.zeros((2*N, 2*N), complex)
     A, D, KK, KL = Z[:N, :N], Z[N:, N:], Z[:N, N:], Z[N:, :N]
     wl = eta2/eta1
@@ -103,20 +99,20 @@ def run(level, ka, eps_r, mu_r, tande=0.0, tandm=0.0, tol=1e-6, threads=0, sym=F
     KK *= rot
     t_fill = time.perf_counter() - t0
     asym = max(np.abs(B - B.T).max()/np.abs(B).max() for B in (A, KK))
-    H = moments(mesh, ka, np.vstack([[0, 0, 1.0], -rhat]))
+    H = moments(mesh, ka, np.vstack([[0, 0, 1.0], -RHAT]))
     V = np.concatenate([mesh.todof(H[:, 0, 0]), mesh.todof(H[:, 0, 1])/rot])/eta1
     t0 = time.perf_counter()
     coeffs, cond = solve(Z, V, sym)
     t_solve = time.perf_counter() - t0
     Nd = mesh.todof(H[:, 1:])
     NJ, LM = (np.einsum('n,ndc->dc', x, Nd) for x in (coeffs[:N], rot*eta1*coeffs[N:]))
-    F = 1j*ka/(4*np.pi)*(eta1*np.einsum('dc,dc->d', uhat, NJ) + sgn*np.einsum('dc,dc->d', vhat, LM))
-    Fref = np.concatenate(mie.far_field(ka, th, eps_r=eps, mu_r=mu))
+    F = 1j*ka/(4*np.pi)*(eta1*np.einsum('dc,dc->d', UHAT, NJ) + sgn*np.einsum('dc,dc->d', vhat, LM))
+    Fref = np.concatenate(mie.far_field(ka, TH, eps_r=eps, mu_r=mu))
     with np.errstate(divide='ignore', invalid='ignore'):
         db = 10*np.log10(np.abs(F)**2/np.abs(Fref)**2)
     return dict(level=level, N=N, ka=ka, eps=eps, mu=mu, k2=k2, tol=tol, sym=sym, fill=t_fill, solve=t_solve,
                 not_met=not_met, asym=asym, rms_db=np.sqrt(np.mean(db**2)),
-                l2=np.linalg.norm(F - Fref)/np.linalg.norm(Fref), cond=cond, theta=th, far_mie=Fref, far=F)
+                l2=np.linalg.norm(F - Fref)/np.linalg.norm(Fref), cond=cond, theta=TH, far_mie=Fref, far=F)
 
 
 if __name__ == '__main__':
