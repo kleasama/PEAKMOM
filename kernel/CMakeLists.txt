@@ -51,13 +51,15 @@ if(NOT SKBUILD)
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../lib)
 endif()
 
-# 1 in <out> when the host runs the instruction set <level> (x86-64-v3 or v4), so that the
-# suites of a library are registered only where they can run.
+# 1 in <out> when the compiler takes -march=<level> and the CPU has the features <ARGN>, those
+# peakmom_cpu_v3 or v4 asks, so that the suites of a library are registered only where it runs.
 function(pm_host_runs level out)
   include(CheckCSourceRuns)
   set(CMAKE_REQUIRED_FLAGS -march=${level})
-  check_c_source_runs("int main(void){ double a[8] = {1}; double s = 0; int i;
-    for (i = 0; i < 8; i++) s += a[i]*i; return s > 1e9; }" ${out})
+  list(TRANSFORM ARGN REPLACE "(.+)" "__builtin_cpu_supports(\"\\1\")")
+  list(JOIN ARGN " && " ask)
+  check_c_source_runs("__attribute__((target(\"arch=x86-64\"))) int main(void) {
+    __builtin_cpu_init(); return !(${ask}); }" ${out})
   set(${out} ${${out}} PARENT_SCOPE)
 endfunction()
 
@@ -132,12 +134,12 @@ pm_library(peakmom "${PM_ARCH}" ON ON)
 set(PM_INSTALL peakmom)
 if(PM_X86)
   if(PM_V3)
-    pm_host_runs(x86-64-v3 PM_HOST_V3)
+    pm_host_runs(x86-64-v3 PM_HOST_V3 avx2 fma)
     pm_library(peakmom_v3 -march=x86-64-v3 "${PM_HOST_V3}" OFF)
     list(APPEND PM_INSTALL peakmom_v3)
   endif()
   if(PM_V4)
-    pm_host_runs(x86-64-v4 PM_HOST_V4)
+    pm_host_runs(x86-64-v4 PM_HOST_V4 avx512f avx512dq avx512bw avx512vl avx512cd)
     pm_library(peakmom_v4 "-march=x86-64-v4;-mprefer-vector-width=256" "${PM_HOST_V4}" OFF)
     list(APPEND PM_INSTALL peakmom_v4)
     if(NOT PM_HOST_V4)
