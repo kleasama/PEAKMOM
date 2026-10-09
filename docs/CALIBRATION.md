@@ -236,7 +236,7 @@ nothing does. Target, measured at F9 and not promised: the $10^{-3}$ fill of the
 ns per entry on this host (0.36–0.43 of the certified fill's 329–339 ns in `pilot_fill.json` and
 `probe_fill2.log`, instructions taken as time; ns per entry $t/N^2$, $N = 1920$, as `BENCHMARKS.md`), against
 EMK's 18.7–36 on a 3.7 GHz i7-8700K [1]. The touching pairs are then 38–63 ns of it; parity with EMK needs them
-several times cheaper (rank 10), beyond this mode.
+several times cheaper (rank 12), beyond this mode.
 
 ## 7. Kernel hand-off
 
@@ -246,7 +246,7 @@ Requirements for the specification of F7, through the coordinator; the kernel th
 |---|---|---|
 | H1 | the tables as named module parameters: bin edges, $d_{\mathcal C}$, $n_{\mathcal C}$, $\zeta\,\text{err}_{\mathcal C}$, the domain bounds | §2, §3 |
 | H2 | the calibrated far pair: $r_s$ and the table lookup, one rule, no lower rung, ladder or start, `est` by (3.4) | §2, §3 |
-| H3 | per-triangle tables once per call or tile (points and weights per degree used, centred vertices of Note 8's (8.1), diameter, $\kappa$, centroid, radius), written before the parallel loop or by their work item, read-only afterwards | rank 14 |
+| H3 | per-triangle tables once per call or tile (points and weights per degree used, centred vertices of Note 8's (8.1), diameter, $\kappa$, centroid, radius), written before the parallel loop or by their work item, read-only afterwards | rank 16 |
 | H4 | recommendation, the kernel's choice: the far pairs of a tile grouped by rule across source triangles, several sources per vector as EMK's four | [1] §4.4 |
 | H5 | the touching route at the calibrated order, no lower order; the angle of §2 for its domain | §2, §3 |
 
@@ -259,7 +259,7 @@ thread count; the certified mode keeps its results and cost (H3 may lower its co
 |---|---|
 | a pair inside the domain unlike every calibrated pair | corners, adversarial families, the known worst cases, $\zeta$, held-out acceptance; the certified mode one field away |
 | a kernel change moves the errors under a fixed table | a held-out subset replayed by `ctest` per row (F9) |
-| overlap with research | rank 11 stays the certified one-rule estimate, this mode its calibrated counterpart; rank 14's triangle tables are H3 |
+| overlap with research | rank 13 stays the certified one-rule estimate, this mode its calibrated counterpart; rank 16's triangle tables are H3 |
 | −1 slower below $10^{-8}$ | intended: the model orders miss tol there |
 | no parameter separates the touching orders (F4) | coarse cells under the cost rule of §3, Table 6.1's coarse column |
 
