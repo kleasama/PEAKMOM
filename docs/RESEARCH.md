@@ -3,7 +3,7 @@
 Each note takes one question about the kernel from the problem to a specification the kernel thread
 implements: the mathematics, the evidence of a prototype run outside the tree against the library's
 fixed-order evaluations and an independent reference, the expected gain and the risk. Equations are
-numbered (n.k) by note; (3.x), §x.y and Algorithm 3.x refer to `HANDBOOK.md`.
+numbered (n.k) by note; handbook (2.1), (3.x), §3.x and Algorithm 3.x refer to `HANDBOOK.md`, other § to these notes.
 
 ## Proposals
 
@@ -16,7 +16,7 @@ Ranked by expected effect and confidence; refreshed by every note.
 | 3 | leaner far pair: real accumulation, reduction by pair, RWG compose, $e^{ikR}$ series cut at tol/1000 | 8 | sphere fill −22 % at tol $10^{-3}$, −11 % at $10^{-6}$; with rank 2 the far pair falls from 14.5 to 10.0 k instructions and from 48.2 to 22.0 k (Table 8.1); with ranks 2 and 4 the fill takes 0.69 and 0.63 of master's time | the cut series spends a factor 1000 of tol: blocks move by at most $1.2\cdot10^{-4}$ tol | hand-off |
 | 4 | exact distance only where it can move the start | 8 | fill −3.1 % at tol $10^{-3}$, −0.4 % at $10^{-6}$ (§8.5) | none: blocks bit for bit, estimates of the gated pairs up to 1.26 times higher | hand-off |
 | 5 | near pairs to the far route when the model degree is 16 or less | 8 | at tol $10^{-3}$ a pair sent far costs a median quarter of its near evaluation, the near set 0.80 of its time (Table 8.4); nothing at tol $\le 10^{-6}$ | rank 1's guarded estimate certifies it below $r = 0.26$, untested there: at most 0.40 tol on 1476 cases | hand-off |
-| 6 | touching ladders at loose tol: order 4 first on common-edge and common-vertex pairs (T1), superseded by the kernel's B20; the self pair's tie to the graded rule | 2 | at tol $10^{-3}$ the 44 of 150 random edge and vertex pairs at status 0 above tol (2 above 10 tol) fall to none under B20, and under T1 for +8.1 % on the sphere fill (+45 % on its touching pairs; Tables 2.5, 2.6), kept as the record; a right isosceles self pair −31 %, −37 %, −55 % at tol $10^{-3}$, $10^{-6}$, $10^{-8}$ | T1: the ladder check's bow-tie, 6 cases above tol become 12, at most 5.9 tol | B20 (kernel); tie: hand-off |
+| 6 | touching ladders at loose tol: order 4 first on common-edge and common-vertex pairs (T1), to be superseded by the kernel's queued B20; the self pair's tie to the graded rule | 2 | at tol $10^{-3}$ the 44 of 150 random edge and vertex pairs at status 0 above tol (2 above 10 tol) fall to none under B20's prototype, and under T1 for +8.1 % on the sphere fill (+45 % on its touching pairs; Tables 2.5, 2.6), kept as the record; a right isosceles self pair −31 %, −37 %, −55 % at tol $10^{-3}$, $10^{-6}$, $10^{-8}$ | T1: the ladder check's bow-tie, 6 cases above tol become 12, at most 5.9 tol | B20 queued (kernel, open); tie: hand-off |
 | 7 | shallow piercing pairs: a floor where snapping moves a contact point | 9 | the 27 runs at status 0 with $C$ off by 0.88–2.5 $\lvert C\rvert$ ($p$ = 1, 2) end at status 5 ($\varepsilon_s$ 1.4–5.6); no status-0 run within 10 tol changes (§9.2) | none: estimates only grow | hand-off |
 | 8 | near remainder by one product rule per pair, judged on both rules | 2, 9 | the remainder is 41 % of the near pair of `instr.py` at $k\,d$ 2.4, tol $10^{-6}$; judged by (9.5), the two rules take that of $A$ and $C$ from 4.0 to 0.41 M and cost 0.16–1.12 times master's remainder on unequal near pairs to $k\,d_{\max} = 7.5$ (§2.4, §9.4) | `remainder_check` alone: 49 of 160 unequal near runs at status 0 above tol (30 above 10 tol); (9.5): none, `est` at least 3.7 times the error; above $k\,d_{\max} = 7.5$ (the pair of `instr.py` at $k\,d$ 24) today's route | hand-off |
 | 9 | near pairs by homogeneity: parallel planes by radial closed forms, tilted planes about their line | 2 | parallel: 6.3–28.8 times fewer instructions on the pair of Table 8.5, medians 3.0–18.2 by distance on 83 random pairs, points growing as $\ln(1/g)$ (Tables 2.2, 2.3); tilted with $\kappa(c) \le 4$ (65 % of the pairs below $10^{-2}\,d$, 43 % above): 1.3–8.9 times, priced (Table 2.4) | `est` at least 1.16 and 1.18 times the error on parallel and tilted pairs; the tilted pairs' higher $C$ lanes are untried; the near-parallel band keeps today's route | hand-off |
@@ -35,17 +35,17 @@ Ranked by expected effect and confidence; refreshed by every note.
 
 ### 1.1 Problem
 
-Algorithm 3.2 takes the change $\delta(d_1, d_0)$ between two rules as the error of the coarser one and
-credits the finer one with $e^{-0.75\,s\,(d_1 - d_0 - 1)}$, $s$ the model rate (3.3). On 3240 adversarial far
+Algorithm 3.2 of 1.2.0 took the change $\delta(d_1, d_0)$ between two rules as the error of the coarser one and
+credited the finer one with $e^{-0.75\,s\,(d_1 - d_0 - 1)}$, $s$ the model rate (3.3). On 3240 adversarial far
 pairs (Table 1.1: five configurations, $r \in [0.26, 1.2]$, $k\,d \in \{0.3, 2.4, 12\}$, $p \le 3$, tol
-$10^{-8}$–$10^{-12}$) 1.2.0 returns status 0 above 10 tol six times and above 2 tol 39 times, against the
-contract of Chapter 3. `check_far` of `stress.py` finds 21 such cases, up to 40 tol: 14 in the moments, of $A$
-or $C$ and of $D$, whose edge ladders (`edge_run`) end the same way (Table 1.4), and 7 in the blocks $nL$,
-$K$, $nK$. The check is in validation's `far-regressions.patch`, which ships with the B14 pull request: a
+$10^{-8}$–$10^{-12}$) 1.2.0 returned status 0 above 10 tol six times and above 2 tol 39 times, against the
+contract of Chapter 3. `check_far` of `stress.py` found 21 such cases, up to 40 tol: 14 in the moments, of $A$
+or $C$ and of $D$, whose edge ladders (`edge_run`) ended the same way (Table 1.4), and 7 in the blocks $nL$,
+$K$, $nK$. `check_far`, in master since B14, sweeps a
 needle above and beside its copy, an equilateral triangle facing its mirror image and a small triangle facing
 an edge, at gap/$d$ 0.20 to 1.00 by 0.01, $k\,d$ 0.3 and 2.4, $p$ 1 and 2, tol $10^{-8}$ and $10^{-10}$, the
 moments $A$, $B$, $C$, $D$ and the blocks $L$, $nL$, $K$, $nK$ against fixed order 40. On the sphere and plate
-fills every far pair ends at its first rung (§3.4): the start is above the need.
+fills every far pair ended at its first rung (§3.4): the start was above the need.
 
 Table 1.1. Largest error/tol at status 0, library 1.2.0, reference of §1.5.
 
@@ -98,9 +98,9 @@ The rate alone breaks (1.5) only for $g \ge 4$ at $r \lesssim 0.3$. The constant
 edge-facing pairs: consecutive rules share most of their error, and $u$ falls far below
 $\varepsilon_{d_0}$. On the needle pair of Table 1.1 at $r = 0.26$, $\varepsilon_{30} = 4.2\cdot10^{-9}$ and
 $\varepsilon_{32} = 3.5\cdot10^{-9}$ while $\delta(32, 30) = 1.6\cdot10^{-10}$; rules 14 to 20 sit on one
-plateau of $10^{-5}$. The guard $\max(u, u_{\text{prev}})$ of Algorithm 3.2 catches a plateau of two
+plateau of $10^{-5}$. In 1.2.0 the guard $\max(u, u_{\text{prev}})$ of Algorithm 3.2 caught a plateau of two
 rules, but not on the first rung, and all six silent pairs ended on their first rung, at degree 24–32.
-`edge_run` keeps no previous change, so for $B$ and $D$ two rules that agree end any rung.
+`edge_run` kept no previous change, so for $B$ and $D$ two rules that agreed ended any rung.
 
 ### 1.4 Phase spread and a two-term model
 
@@ -110,7 +110,7 @@ T$ and $y = c_{T'} + \eta \in T'$,
 $$ |x - y| = R_0 + \hat u\cdot(\xi - \eta) + \frac{|(\xi - \eta)_\perp|^2}{2R_0} + O\big(d_m^3/R_0^2\big), $$
 
 so on $T$ the kernel is $e^{ikR_0}\,e^{ik\,\hat u\cdot\xi}$ times a factor whose phase varies by at most
-$|k|(\rho_T + \rho_{T'})^2/(2R_0)$, $\rho$ the radii of (2.1). Its phase spread on $T$ is
+$|k|(\rho_T + \rho_{T'})^2/(2R_0)$, $\rho$ the radii of handbook (2.1). Its phase spread on $T$ is
 
 $$ \Phi_T = |k|\,\min\Big(d_T,\ w_T + \frac{(\rho_T + \rho_{T'})^2}{2R_0}\Big), \qquad
  w_T = \max_j \hat u\cdot P_j - \min_j \hat u\cdot P_j, \tag{1.6} $$
@@ -237,7 +237,7 @@ the cap of (3.3) on the edge rate (1.4); $s$ of (3.3) still sets $D$ by (3.4).
 A2. Guard rung. A guarded ladder also evaluates the rule $d_{-1} =$ `far_below`$(d_0)$ (degree 1 when $d_0
 = 2$) and enters its loop with $u_{\text{prev}} = \delta(d_0, d_{-1})$, so that it never ends on a single
 change. `far_block` batches by source and $D$, and its record `pm_far_pair` carries deg, rate, cond, pt,
-ps: it gains the guard flag and $\sigma_c$, and the guard rule runs for the guarded pairs of a batch only.
+ps: it gains $r$, from which `far_block` takes the guard ($r < 1$) and $\sigma_c$ (`credit_rate`), and the guard rule runs for the guarded pairs of a batch only.
 The exit rule (est $\le$ tol or $d_1 \ge 40$) and the statuses are unchanged. The test is on $r$: $\sigma_c
 < \operatorname{asinh} 2$ would also guard every pair whose rate the cap sets, above $\kappa_d \approx 21$
 at tol $10^{-6}$ and 33 at $10^{-10}$; $r < 0.5$ leaves 2 tol (§1.5).
@@ -255,7 +255,7 @@ of a needle share one plateau (§1.3). No rung runs from 17 to 18: `far_below`(1
 Step B applies to the far pairs with $r \ge 1$ in `far_block`. The edge ladders keep the start and credit
 of 1.2.0: there (1.7) raised groups of the sets by up to 2.7 % and ended one new case above tol.
 
-B1. Phase spread $\Phi = \max(\Phi_T, \Phi_{T'})$ of (1.6), from the centroids and the radii of (2.1)
+B1. Phase spread $\Phi = \max(\Phi_T, \Phi_{T'})$ of (1.6), from the centroids and the radii of handbook (2.1)
 that `pm_classify` has.
 
 B2. Start (corrected by B14). With $d_{\text{mod}} =$ `pm_far_rule_degree`$(\max(D, 2p + 2))$, $d_1$ is the
@@ -263,7 +263,8 @@ smallest rule degree $d \ge 2p + 2$ below $d_{\text{mod}}$ with
 
 $$ \hat\varepsilon_{d_0}\, e^{-0.75\,s\,(d - d_0 - 1)} \le \text{tol}, \qquad d_0 = \texttt{far\_below}(d), \tag{1.9} $$
 
-$\hat\varepsilon$ of (1.7); $d_1 = d_{\text{mod}}$ when none passes. The $\sigma$ of (1.7) is the uncapped
+$\hat\varepsilon$ of (1.7); $d_1 = d_{\text{mod}}$ when none passes.
+The $\sigma$ of (1.7) is the uncapped
 edge rate by design: the cap of (3.3) stands for the growth of $e^{ikR}$ off the triangle, which (1.7)
 carries in its second term. A scan down from $d_{\text{mod}}$ that stops at its first failure finds the
 same $d_1$ on 83,160 grid cases ($r$ 1–64, $k\,d$ 0.01–60, tol $10^{-3}$–$10^{-12}$, $p$ 1–3, $\Phi$
@@ -582,8 +583,8 @@ in 16, $A$ and $C$ in 5 each, at every dihedral angle and aspect class, error up
 agree by accident on a quarter of the edge pairs and a third of the vertex pairs, the effect 1.1 saw in finer and
 shifted sequences. The geometric credit stays rejected: at loose tol the plain change is already below the error in
 the median (1.17 and 1.22 times on edge and vertex pairs), and at tight tol 1.1 found it under the error in 6–8 % of
-cases. The kernel's B20 (rung 4's middle order 3 after rung 3, applying only where $n_1 = 3$) removes the 44 cases and
-supersedes T1, whose floor stays as the measured record (Table 2.6).
+cases. The kernel's queued B20 (rung 4's middle order 3 after rung 3, applying only where $n_1 = 3$) is to remove the 44 cases
+and supersede T1, whose floor stays as the measured record (Table 2.6).
 
 Table 2.6. Instructions at tol $10^{-3}$ (callgrind, SSE2): the RWG blocks of the common-edge (EA) and common-vertex
 (VA) pairs of `BENCHMARKS.md` chapter 3 ($10^3$) and the level-3 sphere fill of §8.1 ($\mathcal L$, $10^9$).
@@ -639,8 +640,8 @@ static check's worst case moves from 0.017 to 0.015 tol.
 ### 2.9 Hand-off specification
 
 H1 to H4 change the near route of $A$ and $C$ (`pm_near_tri`); its edge ladders ($B$, $D$, `pm_near_edge`) and the
-fixed orders keep today's route. H1 stands alone; H2 and H3 need H1 and H4. T2 is independent; T1 is superseded by the
-kernel's B20 and stays as the record. The prototypes, the SymPy tables and the drivers are in
+fixed orders keep today's route. H1 stands alone; H2 and H3 need H1 and H4. T2 is independent; T1 is to be superseded by the
+kernel's queued B20 and stays as the record. The prototypes, the SymPy tables and the drivers are in
 `/mnt/project-files/research/note2/` (`README.md` there).
 
 H1. Remainder (corrected by Note 9). The remainder $\chi_k$ by the product of the library's rules on $T$ and on $T'$
@@ -661,11 +662,11 @@ takes H2 when the heights of the vertices of $T'$ over $\Pi$, and of $T$ over $\
 most $\text{tol}\cdot g/10$ ($R$ then moves by at most tol/10 of itself), else H3 when $\kappa(c) \le 4$ (2.3), else
 today's route. Rungs (3.2) on the edge order $n$, `est` (2.8), statuses as Algorithm 3.1.
 
-T1. Touching floor (superseded). `pair_block` with `near` false on triangles sharing fewer than three vertices, and
+T1. Touching floor (to be superseded). `pair_block` with `near` false on triangles sharing fewer than three vertices, and
 `edge_run` of a touching edge ladder on such triangles, take $\max(4, n_1)$ for $n_1$ in (3.2): rungs 4, 5, 7, 11, …
 at tol $\ge 3.55\cdot10^{-4}$; self pairs and near pairs keep (3.2) (`touch-floor-4.diff`). The 44 cases of Table 2.5
-are in `touch-over-1e-3.json` (vertices, $k$, tol, `est`, error per part). The kernel's B20 (rung 4's middle order 3
-after rung 3, applying only where $n_1 = 3$) removes them and supersedes T1, which stays as the measured record
+are in `touch-over-1e-3.json` (vertices, $k$, tol, `est`, error per part). The kernel's queued B20 (rung 4's middle order 3
+after rung 3, applying only where $n_1 = 3$) is to remove them and supersede T1, which stays as the measured record
 (+8.1 % of the sphere fill).
 
 T2. Self-pair tie. `near_ratio` $= 0.5 + 10^{-12}$ in `pm_touch` (`self-tie.diff`).
@@ -676,7 +677,7 @@ $10^{-6}$ at status 0 within tol of tol $10^{-13}$, at $10^{-9}$ within tol or a
 case at status 0 above tol, the bow-tie of its ladder check excepted (proposal 18), `--ref` for the near checks;
 `instr.py`: the near class falls at $k\,d$ 2.4 under H1 alone (its pair is a parallel copy at $0.1\,d$, which H2 takes
 too), self, edge and vertex stay (T2 acts on ties, and the gate's self pair is scalene); the 44 cases of Table 2.5
-within tol at status 0 (B20), and a right isosceles self pair at five turns at one instruction count (T2).
+within tol at status 0 (B20, once landed), and a right isosceles self pair at five turns at one instruction count (T2).
 
 ### 2.10 Risk
 
@@ -734,7 +735,7 @@ start in the form (8.2).
 At tol $10^{-3}$, 9.0 k of master's 14.5 k lie outside the strip products. `compose_l` contracts the $3 \times 3$
 moments with the basis tables in complex arithmetic (2.87 k); the reduction multiplies real weights into complex
 sums, which gfortran compiles as complex products (1.49 k); `pm_classify` spends half its 1.09 k on `tri_dist`
-(3.1 k a call) for the 17 % of far pairs with $r_s < 4$ (2.1); a tile of 16 test by 4 source triangles builds the
+(3.1 k a call) for the 17 % of far pairs with $r_s < 4$ (handbook (2.1)); a tile of 16 test by 4 source triangles builds the
 test family tables once per four sources. `pm_eik` sums its sine and cosine series to $u^{17}$ and $u^{16}$ at
 every tol: 55 instructions per point pair at $10^{-3}$, 53 at $10^{-6}$. The lower rung is 9 of the 58 point
 pairs of $(2, 5)$. The touching pairs take $2.57\cdot10^9$ instructions at $10^{-3}$ and $7.80\cdot10^9$ at
@@ -886,8 +887,8 @@ L2. `far_core3/6/10`: the moments $A$ of a strip pair by pair, real sums over th
 shapes times the real and imaginary strip products, then one complex update scaled by the area; $C$ and $G$
 point by point as now.
 
-L3. `tile_s` = 16; `pm_mom_far` tests finiteness by one sum over the batch and falls back to `finite_block` per
-pair only when that sum is not finite; `far_block` takes each pair's $d_m$ from `pm_far_pair` instead of two
+L3. `tile_s` = 16; `pm_mom_far` tests the batch by one sum in place of `finite_block` over every entry (the
+per-pair fallback stays); `far_block` takes each pair's $d_m$ from `pm_far_pair` instead of two
 `tri_diam`; `pm_classify` calls `snap_pair` only when $r_s \le$ snap (beyond, no vertex of $T$ lies within the
 snapping distance of a vertex of $T'$).
 
@@ -904,7 +905,7 @@ L6. `far_core3/6/10`: the normal offsets only when $C$ is wanted, the point-by-p
 the barycentric rows of the rule as contiguous arrays, the area by the square root of the sum of squares
 (`norm2` scales).
 
-S. B2 of Note 1 evaluated as (8.2), the form `far_start` already has in the kernel's B14 pull request, with its rule
+S (in master, B14). B2 of Note 1 evaluated as (8.2) in `far_start`, with its rule
 for thin pairs: a pair with $\max(\kappa_T, \kappa_{T'}) \ge 10$ keeps the rule of $D$ (the scratch build starts
 every pair with $r \ge 1$; on the sphere $\kappa \le 1.45$). The powers of $e^{-\sigma}$ and $\Phi/4$ multiplied up a
 scan from `pm_far_rule_degree`$(2p + 2)$ that stops at the first degree passing (1.9), below $d_{\text{mod}}$, and

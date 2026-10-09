@@ -4,7 +4,7 @@ Where PEAKMOM 1.2 stands among method-of-moments integrators and solvers, in acc
 build here run on this host with the same pairs, meshes and tolerances as PEAKMOM; commercial codes enter with
 their published figures, each with its hardware and source. Chapters 3 to 8 and the grade table come one step
 at a time (`PROGRESS.md` §1.3.5). Equations are numbered (c.n) by chapter; the operators are those of
-`kernel/PEAKMOM_KERNEL.md` ($e^{-i\omega t}$, $g = e^{ikR}/(4\pi R)$).
+`peakmom.tex` §Conventions and §Operators and tested blocks ($e^{-i\omega t}$, $g = e^{ikR}/(4\pi R)$).
 
 Host: Intel Xeon Processor @ 2.80 GHz (as `lscpu` reports it), 4 vCPU under KVM, AVX-512, 15 GB; gfortran and
 g++ 13.3.0, Python 3.13, NumPy 2.5; PEAKMOM `master`, the library the loader picks.
@@ -15,7 +15,7 @@ g++ 13.3.0, Python 3.13, NumPy 2.5; PEAKMOM `master`, the library the loader pic
 
 | code | kind | touching and near pairs | accuracy control | publishes | enters |
 |---|---|---|---|---|---|
-| PEAKMOM 1.2 (BSD-3) | pair-integral library; RWG, $\hat n\times$RWG, nodal shapes to order 3; $\mathcal L$, $\mathcal K$ blocks and their moments | touching: Duffy coordinates about the shared simplex with sinh-mapped panelled levels; contacts and overlaps: conforming splits; near: collapsed sinh rules over exact potentials | `tol` per pair, every block with `est` and a status | µs per pair, fill per pair, sphere against Mie (`kernel/PEAKMOM_KERNEL.md`) | measured |
+| PEAKMOM 1.2 (BSD-3) | pair-integral library; RWG, $\hat n\times$RWG, nodal shapes to order 3; $\mathcal L$, $\mathcal K$ blocks and their moments | touching: Duffy coordinates about the shared simplex with sinh-mapped panelled levels; contacts and overlaps: conforming splits; near: collapsed sinh rules over exact potentials | `tol` per pair, every block with `est` and a status | µs per pair, fill per pair, sphere against Mie (`HANDBOOK.md` ch. 7–8, `peakmom.tex` §Measured cost) | measured |
 | EMK (P. I. Cilliers, PhD, Stellenbosch University, March 2023, supervisor M. M. Botha [1]; not public) | C/C++ RWG EFIE MoM, symmetric fill (upper blocks), MKL Bunch–Kaufman, shared-memory threads, AVX2 with four source triangles per vector | $1/R$ and $R$ extracted, inner integrals analytic, outer Gauss for every pair including self; 7-point rule within about three edge lengths, 3-point beyond | fixed rules; four significant digits judged sufficient | fill and solve times against Feko on eight models, parallel speed-ups (i7-8700K; [1] Table 6.1, Fig. 6.4) | published |
 | Feko (Altair, now Siemens) | RWG MoM, MLFMM, ACA, higher-order bases, GPU LU | not published | not published | total time and memory; no fill time | published |
 | WIPL-D Pro | higher-order bases on quadrilaterals; CPU fill, GPU LU | not published | not published | CPU fill and GPU inversion times with hardware | published |
@@ -198,7 +198,7 @@ $\hat n\times\mathcal K$ references are PEAKMOM at tol $10^{-14}$ and DIRECTFN a
 $2\times10^{-15}$ or better. Before any timing the driver checks both competitors at $N = 30$ against the reference
 of every block (2.4.2): both agree with it to $2\times10^{-15}$ or better, and with each other to
 $2.4\times10^{-15}$. DIRECTFN's $\mathcal L$ is its RWG weakly singular kernel plus its constant kernel, the two
-timings summed. Cost: PEAKMOM as in chapter 3, best of 20 calls in one process; a competitor the best of 20 calls in
+timings summed. Cost: PEAKMOM as in chapter 3, best of 20 calls (`touching.py --repeat 20`) in one process; a competitor the best of 20 calls in
 each of three processes (one process in 30 here runs about 30 % slower throughout, so any bias is against PEAKMOM).
 
 Table 4.1: µs per pair at matched accuracy, PEAKMOM at tol = target / DEMCEM / DIRECTFN. Measured on 2026-10-09
