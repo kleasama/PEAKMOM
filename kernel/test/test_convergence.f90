@@ -2,8 +2,8 @@
 ! for every pair class, the point potentials and the plane-wave moments; the tolerance met
 ! or reported by every pair class at real k, loss and gain; the static limit k -> 0 of A
 ! and C against its closed forms; M(-conj k) = conj M(k) at strong loss and gain; caller
-! tables of order 2 and 3 with 20 and 13 functions.  Runs the checks named on the command
-! line, each from the default options.
+! tables of order 2 and 3 with 20 and 13 functions; touching ladders at tol 1e-3.  Runs the
+! checks named on the command line, each from the default options.
 
 program test_convergence
 ! Constants
@@ -58,6 +58,8 @@ contains
       call ladder((2.0_dp, 4.0_dp), 'k = 2 + 4i', o)
     case ('ladder_gain')
       call ladder((2.0_dp, -4.0_dp), 'k = 2 - 4i', o)
+    case ('ladder_loose')
+      call ladder_loose(o)
     case ('static_a')
       call static_a(o)
     case ('static_c')
@@ -178,6 +180,56 @@ contains
 ! Finished
     return
   end subroutine ladder
+
+
+!=========================================================================================
+! A common-edge pair at k d 6 and a common-vertex pair at k d 0.6 (random pairs of research
+! Note 2, Table 2.5) at tol 1e-3: status 0 and A, B, C, D within tol of tol 1e-12.  Their
+! ladders started at order 3, whose change to order 4 left the middle levels at order 2:
+! status 0 at 4.2 and 2.1 tol (B20).
+
+  subroutine ladder_loose(o)
+    implicit none
+
+! Parameters
+    type(peakmom_opts), intent(inout) :: o
+
+! Local variables
+    real(dp), parameter :: t(9, 2) = reshape([-0.008799231978441702_dp, &
+         -0.1373796397968455_dp, -0.5966951778663988_dp, 0.20096044046720374_dp, &
+         -0.10504291143948061_dp, 0.3805229225669883_dp, 0.07686388917314817_dp, &
+         -0.1484009267097638_dp, -0.19293342427738272_dp, 0.8829068957844365_dp, &
+         -0.26326538741075084_dp, -0.4926807976710853_dp, 0.42144775202549206_dp, &
+         0.10362776955370488_dp, -0.280007289115186_dp, 0.1302571412566216_dp, &
+         0.31845406408738275_dp, -0.18426415292257228_dp], [9, 2])
+    real(dp), parameter :: s(3, 2) = reshape([-0.064354906760788_dp, &
+         -0.5454425884627582_dp, -1.3979348206049504_dp, 0.5643967190458963_dp, &
+         -0.42580094620720793_dp, -0.4458746605644919_dp], [3, 2])
+    real(dp), parameter :: kd(2) = [6.0_dp, 0.6_dp]
+    complex(c_double_complex), target :: x(3, 3, 8, 2)
+    real(dp) :: v(9), est
+    integer :: i, j, st(2)
+    logical :: ok
+
+    ok = .true.
+    do i = 1, 2
+      ! The edge pair shares the first two vertices, the vertex pair the first.
+      v = [t(1:3, i), merge(t(4:6, i), [1.473291562958703_dp, -0.014084241355187016_dp, &
+           -0.5122035204560139_dp], i.eq.1), s(:, i)]
+      do j = 1, 2
+        o%tol = merge(1.0e-12_dp, 1.0e-3_dp, j.eq.1)
+        x(:, :, :, j) = j
+        st(j) = peakmom_eval_moments_pair(t(:, i), v, kd(i), 0.0_dp, 1, 15, o, &
+             c_loc(x(:, :, 1, j)), c_loc(x(:, :, 2, j)), c_loc(x(:, :, 5, j)), &
+             c_loc(x(:, :, 6, j)), est)
+      end do
+      ok = ok .and. all(st.eq.0) .and. change(x(:, :, :, 2), x(:, :, :, 1)).le.o%tol
+    end do
+    call check(ok, 'common-edge and common-vertex pairs at tol 1e-3: status 0 within tol')
+
+! Finished
+    return
+  end subroutine ladder_loose
 
 
 !=========================================================================================

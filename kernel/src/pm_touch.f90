@@ -333,7 +333,7 @@ contains
 
     c%p = p
     c%m = (p + 1)*(p + 2)/2
-    c%n = min(max(n, 1), max_order)
+    c%n = min(max(abs(n), 1), max_order)
     c%k = k
     c%kr = real(k, dp)
     c%ki = aimag(k)
@@ -345,7 +345,7 @@ contains
       c%lx(:, j) = abc(ix, j)
       c%ly(:, j) = abc(iy, j)
     end do
-    c%nmid = max(2, c%n - 2)
+    c%nmid = max(2, c%n - 2) + merge(1, 0, n.lt.0)
     c%nj = min(max_extra, ceiling(0.5_dp*c%ak*dmax))
     c%ga = 0
     c%gc = 0

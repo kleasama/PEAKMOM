@@ -66,7 +66,7 @@ Open bugs (kernel):
 | B16 | a far pair whose degree model exceeds 40 (strong loss, Im k·d ≫ 1, or k diam 60) goes to the near route: moments up to 1e25 times too large under status 5 with est 0.1–1.9 | queued |
 | B18 | plane-wave moments at status 0 are wrong above \|k\| diam 3.7e3 | queued |
 | B19 | point potentials at \|k\| diam 1e4 take 58 s for one point | queued |
-| B20 | touching ladders at tol 1e-3 end at status 0 above tol (44 of 150 random edge and vertex pairs, up to 21 tol); fix: rung 4's middle order 3 after rung 3 where n₁ = 3 | queued |
+| B20 | touching ladders at tol 1e-3 end at status 0 above tol | fixed: rung 2 of a ladder from order 3 takes middle levels of order 3; Note 2's recipe regenerated (180 random edge and vertex pairs, tol 1e-3): 59 status-0 cases above tol (up to 10.5 tol) → 0; stress.py ladder 16 → 10 (bow-tie 6 → 8, others 10 → 2); instr.py classes and fill (tol 1e-6) unchanged; cost: level-2 fill at tol 1e-3 +12.0 % (vertex pair +92 %, edge +1.8 %) |
 | B21 | a piercing pair within a few snap of coplanar returns C off by 0.9–2.5 times its size at status 0 (`validation/snap-band.patch`) | queued |
 | B22b | the five pairs of B22a end at status 5; they need a lifted kind: A and C against the lifted limits A0 − H/2 and −J/2 (`coplanar-lifted.patch`) | queued |
 | B23 | NULL outputs of the point and plane-wave entries crash the caller | fixed: status 1 `null requested output`; four `contract` checks |

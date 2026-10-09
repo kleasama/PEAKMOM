@@ -981,6 +981,27 @@ contains
 
 
 !=========================================================================================
+! Order of rung i of a touching (near false) or near ladder: touch_order, except that rung
+! 2 of a touching ladder from n1 = 3 is -4, order 4 with middle levels of order 3 (at
+! order 4 they stay at 2, so that rungs 3 and 4 would compare unchanged middle levels).
+
+  pure integer function touch_rung(near, tol, i)
+    implicit none
+
+! Parameters
+    logical, value :: near
+    real(dp), value :: tol
+    integer, value :: i
+
+    touch_rung = touch_order(tol, i)
+    if (.not.near .and. i.eq.2 .and. touch_order(tol, 1).eq.3) touch_rung = -touch_rung
+
+! Finished
+    return
+  end function touch_rung
+
+
+!=========================================================================================
 ! |z| as sqrt(re^2 + im^2): within an ulp of the library's hypot, without the call.
 
   elemental real(dp) function mag(z)
@@ -1060,8 +1081,8 @@ contains
       a0 = a1
       c0 = c1
       i = i + 1
-      call tri_eval(near, pt, ps, p, k, opts%tol, touch_order(opts%tol, i), wc, a1, c1, &
-           er)
+      call tri_eval(near, pt, ps, p, k, opts%tol, touch_rung(near, opts%tol, i), wc, a1, &
+           c1, er)
       est = rel_change(a1, a0, c1, c0, m, .true., wc, max(tri_diam(pt), tri_diam(ps)))
       if (est.le.opts%tol) exit
     end do
@@ -1488,7 +1509,7 @@ contains
         lad%i = lad%i + 1
         steps = steps + 1
         call edge_eval(lad%near, pt, lad%l, ps, p, k, opts%tol, &
-             touch_order(opts%tol, lad%i), lad%b, lad%er)
+             touch_rung(lad%near, opts%tol, lad%i), lad%b, lad%er)
         lad%chg = rel_change(lad%b, lad%b0, lad%b, lad%b0, m, .true., .false., 1.0_dp)
         lad%est = lad%chg
       end do
