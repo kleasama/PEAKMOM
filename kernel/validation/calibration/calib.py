@@ -24,6 +24,7 @@ LOSS = (0, 0.1, 0.3)
 THIN_COND, KAPPA_MAX = 10, 1e3
 THIN_H = (-2.99, -1.05)
 COND_EPS = 4.4e-16
+FLOOR = 1e-13
 ALL = pm.L | pm.NL | pm.K | pm.NK
 SHAPE = (len(ROUTES), len(ROWS), len(FAMILIES), 2, len(LOSS), len(KD), len(RS))
 
@@ -88,18 +89,59 @@ def _unit(vt, vs):
     return vt/dm, vs/dm
 
 
-def far_pop(seed, n, rs, thin=False):
-    """n far pairs at gap ratio rs (4.1), d_m = 1: T of the class, its partner random (thin: half of them
-    thin), turned at random and placed along a random direction."""
+def _seg(p, a, b):
+    """Distances of points p from segments ab (n, 3)."""
+    e = b - a
+    t = np.clip(np.sum((p - a)*e, -1)/np.sum(e*e, -1), 0, 1)
+    return np.linalg.norm(p - a - t[:, None]*e, axis=-1)
+
+
+def gap(vt, vs):
+    """Exact distance between disjoint triangles (n, 3, 3): the least over the vertices of each against the other
+    triangle and over the pairs of edges."""
+    out = []
+    for A, B in ((vt, vs), (vs, vt)):
+        nB = np.cross(B[:, 1] - B[:, 0], B[:, 2] - B[:, 0])
+        for p in A.transpose(1, 0, 2):
+            h = np.sum((p - B[:, 0])*nB, -1)/np.sum(nB*nB, -1)
+            q = p - h[:, None]*nB
+            inside = np.all([np.sum(np.cross(B[:, (j + 1) % 3] - B[:, j], q - B[:, j])*nB, -1) >= 0
+                             for j in range(3)], 0)
+            out.append(np.where(inside, np.abs(h)*np.linalg.norm(nB, axis=-1), np.inf))
+    for i in range(3):
+        for j in range(3):
+            a, b, c, d = vt[:, i], vt[:, (i + 1) % 3], vs[:, j], vs[:, (j + 1) % 3]
+            out += [_seg(a, c, d), _seg(b, c, d), _seg(c, a, b), _seg(d, a, b)]
+            u, v, w = b - a, d - c, a - c
+            uu, uv, vv, uw, vw = (np.sum(x*y, -1) for x, y in ((u, u), (u, v), (v, v), (u, w), (v, w)))
+            den = np.maximum(uu*vv - uv*uv, 1e-300)
+            s, t = (uv*vw - vv*uw)/den, (uu*vw - uv*uw)/den
+            ok = (s >= 0) & (s <= 1) & (t >= 0) & (t <= 1) & (uu*vv - uv*uv > 1e-12*uu*vv)
+            s, t = np.where(ok, s, 0)[:, None], np.where(ok, t, 0)[:, None]
+            out.append(np.where(ok, np.linalg.norm(w + s*u - t*v, axis=-1), np.inf))
+    return np.min(out, 0)
+
+
+def far_pop(seed, n, rs, thin=False, exact=False):
+    """n far pairs at gap ratio rs (4.1), or at the exact gap ratio r when exact, d_m = 1: T of the class, its
+    partner random (thin: half of them thin), turned at random and placed along a random direction."""
     rng = np.random.default_rng(seed)
-    vt, vs = np.empty((n, 3, 3)), np.empty((n, 3, 3))
+    vt, vs, u, t, dm = np.empty((n, 3, 3)), np.empty((n, 3, 3)), np.empty((n, 3)), np.empty(n), np.empty(n)
     for i in range(n):
         T = shape(rng, thin)
         Q = shape(rng, thin and rng.random() < 0.5) @ st.rot(rng.normal(size=3), rng.uniform(0, np.pi)).T
         (ct, rt, dt, _), (cq, rq, dq, _) = side(T[None]), side(Q[None])
-        u = rng.normal(size=3)
-        vt[i], vs[i] = T, Q - cq + ct + u/np.linalg.norm(u)*(rs*max(dt[0], dq[0]) + rt[0] + rq[0])
-    return _unit(vt, vs)
+        w = rng.normal(size=3)
+        vt[i], vs[i], u[i], dm[i] = T, Q - cq + ct, w/np.linalg.norm(w), max(dt[0], dq[0])
+        t[i] = rs*dm[i] + rt[0] + rq[0]
+    if exact:
+        lo, hi = np.zeros(n), t
+        for _ in range(60):
+            t = (lo + hi)/2
+            out = gap(vt, vs + (t[:, None]*u)[:, None]) >= rs*dm
+            lo, hi = np.where(out, lo, t), np.where(out, t, hi)
+        t = hi
+    return _unit(vt, vs + (t[:, None]*u)[:, None])
 
 
 def adversarial(rs):
@@ -142,6 +184,19 @@ def touch_pop(seed, n, route, lo=5.0, hi=180.0, thin=False):
     return _unit(np.array(vt), np.array(vs))
 
 
+def corner(key, seed, n, exact=False):
+    """Population (vt, vs, k) of the far cell key = (kappa class, loss class, kappa_d bin, r_s bin) at its corner: r_s,
+    or the exact gap ratio r when exact, at the lower edge, kappa_d and Im k/|k| at the upper; the adversarial
+    families of the class (none when exact), then n pairs of far_pop at seed plus the cell's flat index."""
+    kp, ls, kd, ax = key
+    vt, vs = far_pop(seed + int(np.ravel_multi_index(key, SHAPE[3:])), n, RS[ax], kp == 1, exact)
+    if not exact:
+        a, b = adversarial(RS[ax])
+        m = (geom(a, b)['kappa'] >= THIN_COND) == kp
+        vt, vs = np.concatenate((a[m], vt)), np.concatenate((b[m], vs))
+    return vt, vs, KD[kd]*np.exp(1j*np.arcsin(LOSS[ls]))
+
+
 def err(b, ref):
     """(6.3) per pair: the L block, and the largest over the blocks of ref (L, nL, K, nK)."""
     sl = np.abs(ref['L']).max((1, 2))
@@ -157,13 +212,18 @@ def reference(vt, vs, k, ops=ALL):
 
 
 def measure(vt, vs, k, ops=ALL):
-    """Errors (6.3) by family (n, steps) at every far degree or touching order against the reference, and the
-    reference's own error (degree 38 against 40, est)."""
+    """Errors (6.3) by family (n, steps) at every far degree or touching order against the reference, the steps after
+    the first whose largest error is below FLOOR taking its errors, and the reference's own error (degree 38 against
+    40, est)."""
     ops |= pm.L
     ref, far = reference(vt, vs, k, ops)
-    e = [err(pm.tested_pairs(vt, vs, k, ops=ops, fixed_order=n), ref) for n in STEPS[not far]]
+    e, i38 = [], STEPS[0].index(38)
+    for n in STEPS[not far]:
+        e.append(e[-1] if e and e[-1]['all'].max() < FLOOR else
+                 err(pm.tested_pairs(vt, vs, k, ops=ops, fixed_order=n), ref))
     out = {f: np.array([x[f] for x in e]).T for f in FAMILIES}
-    out['ref'] = out['all'][:, STEPS[0].index(38)] if far else ref['est']
+    out['ref'] = (ref['est'] if not far else out['all'][:, i38] if e[i38] is not e[i38 - 1] else
+                  err(pm.tested_pairs(vt, vs, k, ops=ops, fixed_order=38), ref)['all'])
     return out
 
 
@@ -173,14 +233,17 @@ def least(cmax, L, zeta, start=0):
     return int(np.argmax(ok)) if ok.any() else None
 
 
+def halves(x, rng, floor=1e-10):
+    """Ratios of the larger to the smaller maximum of random halves of pairs x (n, steps) where both exceed floor."""
+    h = rng.permutation(len(x)) < len(x)//2
+    a, b = np.sort([x[h].max(0), x[~h].max(0)], 0)
+    return b[a > floor]/a[a > floor]
+
+
 def margin(curves, rng, floor=1e-10):
-    """(6.7): max(3, Q99) of the ratios of the maxima of random halves of each cell's pairs where both exceed floor."""
-    r = []
-    for x in curves:
-        h = rng.permutation(len(x)) < len(x)//2
-        a, b = np.sort([x[h].max(0), x[~h].max(0)], 0)
-        r.extend(b[a > floor]/a[a > floor])
-    return max(3.0, np.percentile(r, 99) if r else 0)
+    """(6.7): max(3, Q99) of the ratios of halves over the cells' pairs (n, steps)."""
+    r = np.concatenate([halves(x, rng, floor) for x in curves] + [[]])
+    return max(3.0, np.percentile(r, 99) if len(r) else 0)
 
 
 def build(cells, zeta):
