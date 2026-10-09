@@ -522,7 +522,7 @@ path & contents\\
 \code{Makefile}, \code{pyproject.toml} & the pipeline; the Python package build\\
 \code{reports/} & tables written by the pipeline (not tracked)\\
 \code{.github/workflows/ci.yml} & every push to master and every pull request (a new push to a pull request cancels its run in progress; a master run is never cancelled, a queued one is replaced by the newer push): build and test on Ubuntu 24.04 (with Octave, quick stress, the package config and the package from a venv; memcheck and the instruction-count gate in jobs of their own), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64)\\
-\code{.github/workflows/manual.yml} & pushes to master and pull requests that touch \code{docs/peakmom.tex}, \code{kernel/examples/plate.*} or the workflow, releases, manual dispatch: compiles the manual; Actions artifact \code{peakmom-pdf} (14 days), asset of each release\\
+\code{.github/workflows/manual.yml} & pushes to master and pull requests that touch \code{docs/peakmom.tex}, \code{kernel/examples/plate.*} or the workflow, releases, manual dispatch: compiles the manual; Actions artifact \code{peakmom-pdf} (14 days), asset of each release; a dispatch with input \code{tag} builds that release's manual and attaches it\\
 \bottomrule
 \end{longtable}}
 
