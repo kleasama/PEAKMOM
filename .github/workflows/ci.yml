@@ -6,6 +6,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# a new push to a pull request cancels its run; a master run is never cancelled, but a master run
+# still queued behind it is replaced by the newer push
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   linux:
     timeout-minutes: 30
