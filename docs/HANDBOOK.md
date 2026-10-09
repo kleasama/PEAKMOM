@@ -27,7 +27,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 |---|---|
 | `kernel/src/*.f90`, `*.inc`, `pm_runtime.c` | the library (Fortran 2018 + one C file); `pm_far_core.inc` and `pm_compose_*.inc` are included once per shape count |
 | `kernel/peakmom.h`, `peakmom.f90`, `peakmom.py`, `peakmom_mex.c` | C header, Fortran interface module, ctypes binding, MATLAB/Octave gateway |
-| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), the themed suites `test_<theme>.f90` on `test_common.f90` (205 contract, symmetry, invariance and regression checks, §6.1), `test_c.c`, `reference*.txt` |
+| `kernel/test/` | `test_accuracy.f90` (27 reference pairs), the themed suites `test_<theme>.f90` on `test_common.f90` (211 contract, symmetry, invariance and regression checks, §6.1), `test_c.c`, `reference*.txt` |
 | `kernel/validation/` | `bench.py`, `sphere.py`, `dielectric_sphere.py`, `emcc.py`, `stress.py`, `reference.py` (independent integrator), `tri_rules.py`, `linecov.py`, `profile.py` |
 | `kernel/validation/external/`, `docs/BENCHMARKS.md` | the competitive benchmarks: `pairs.py` (the common test pairs) and the report that grades PEAKMOM against other codes |
 | `kernel/examples/` | the PEC plate in C, C++, Fortran, Python, MATLAB (run by `ctest`) |
@@ -45,7 +45,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 |---|---|---|
 | `make clean` | removes `kernel/build`, `lib/peakmom*`, `reports/`, `__pycache__` | — |
 | `make build` | `cmake --preset release && cmake --build --preset release` | three libraries in `lib/` |
-| `make test` | `ctest --preset release`: 286 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (`octave-cli` and `mkoctfile`), the install into `build/release/inst` and the import of its Python package), 287 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
+| `make test` | `ctest --preset release`: 304 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (`octave-cli` and `mkoctfile`), the install into `build/release/inst` and the import of its Python package), 305 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
 | `make bench` | `validation/bench.py`: µs per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, 1 and all threads | `reports/bench.md` |
 | `make bench-instr` | `validation/instr.py`: callgrind instruction counts of the SSE2 library per pair by class, per point and per direction as `bench.py`, and for a 320-triangle sphere fill; load-independent; `--compare validation/data/instr.json` exits 1 on a rise and 2 on a fall above 0.5 % (§6.4) | `reports/instr.md` |
 | `make memcheck` | the `ctest` label `memcheck`, left out by the test presets: valgrind over the SSE2 accuracy suite, each themed suite with all its checks in one process and the C caller, in parallel; exit 1 on any error | — |
@@ -507,11 +507,11 @@ with the labels `<theme>` and `<library>`; then `c` and the tutorial programs (C
 class, `check`, the failure count), which runs those named on its command line, each from the default options, so that no check
 sees the options or the outputs of another; CMake registers every `case` label of its `select`, so a new
 check is a new case. A case line holds labels of `[a-z0-9_]` on one line, `case ('a', 'b_2')`, and configure
-fails on any other. 205 checks in 92 tests:
+fails on any other. 211 checks in 98 tests:
 
 | suite | checks |
 |---|---|
-| `contract` | version, default options, rejection by every entry (status 1–4), `est` of `fixed_order` 8 and −1, a far pair at `fixed_order` 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5) |
+| `contract` | version, default options, rejection by every entry (status 1–4), `est` of `fixed_order` 8 and −1, a far pair at `fixed_order` 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap/$d$ 0.26–0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14) |
 | `operators` | the four blocks of a far pair against direct integration, caller tables of order 1–3 against RWG, the near and far paths of one pair, $nL$ and $nK$ against order 32, the composed $K$ of a cap source and of a T-junction, identity terms under permutation |
 | `batch` | bitwise: 1 and 4 threads, batched and single, blocks and stacked pairs, threaded points and plane waves; the symmetric fill within 10 tol of the full one |
 | `geometry` | snapping, a vertex on an edge or on the face, coplanar and nearly coincident overlaps, crossing faces, piercings, a sub-snap needle, slivers and caps at their rounding floor, tip fans, folded caps |
@@ -573,6 +573,7 @@ Perregrini in 40-digit arithmetic), the jump relations of the potentials, dense 
 | pw | plane-wave moments against a dense product rule and the exact $k = 0$ integrals |
 | identity | $i_4$ against the exact RWG Gram matrix; $\mathcal K$ self blocks vanish |
 | api | bitwise identity single/stacked/grid/sym/threads, status isolation, argument rejection, concurrent callers, large batches |
+| far | the first rung of the far ladder at gap/$d$ 0.20–1.00: a needle above and beside its copy, an equilateral triangle facing its mirror image, a small triangle facing an edge; $k\,d$ 0.3 and 2.4, tol $10^{-8}$ and $10^{-10}$; $A$, $B$, $C$, $D$ at $p$ 1 and 2 and the RWG blocks against order 40, the first family at its own scale and the others at least at $10^{-3}$ of it per diameter. Order 40 is within $4\cdot10^{-11}$ of the independent integrator except $B$ of the small triangle at gap/$d \le 0.3$ ($1.6\cdot10^{-10}$), where an over at tol $10^{-10}$ may be the reference's |
 | fixed_order | −1 and positive orders against the ladder; `est = tol` (or a floor above it) on trust, −1 at an order |
 | complex-k | Im $k$ of both signs to the overflow edge; status 3 beyond |
 | reference (`--ref`) | random pairs of every class including caps, needles and slivers, $p = 1$–3, $k \in \{0, 2 - 0.4i, 10\}$, tol $10^{-6}, 10^{-10}$ against the independent integrator, run at two resolutions; a case whose two references differ by more than tol/10 is set aside and counted. In 1.1 thin shapes were left out: the integrator's polar inner scheme (signed sub-triangles about the projection of the field point) cancelled by the aspect ratio of the inner triangle (a cap of $\kappa = 3\cdot10^4$ left its $D$ 19× off), and its outer tanh-sinh rule about the shared vertex missed an edge grazing the face 9° away ($A$ $8\cdot10^{-5}$, $C$ 20 % off). 1.2 gave the integrator a tensor scheme for an inner triangle seen from more than a height and a half outside (Duffy about the sharpest vertex, sinh maps in both directions, the $t$ pieces split where the far edge passes closest; it agrees with the library's point potentials to $6\cdot10^{-13}$ on caps, needles and slivers, with the signed scheme to $10^{-15}$ where both apply), cuts its outer surface rule along the projection of the nearest edge of the other triangle (or fans it about the closest point) and splits its edge rules at the closest approaches of the other triangle's edges: the grazing pairs now agree between the two resolutions to $10^{-10}$ and with the library to $3\cdot10^{-11}$, and the moments of thin pairs to $10^{-11}$ at the scale of each family. Where the two disagreed on a common-edge cap pair, a quad rule over the library's own point potentials arbitrated for the integrator (§4.5) |
