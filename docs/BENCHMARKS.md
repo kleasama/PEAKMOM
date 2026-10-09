@@ -25,7 +25,7 @@ g++ 13.3.0, Python 3.13, NumPy 2.5; PEAKMOM `master`, the library the loader pic
 | Bempp-cl 0.4.2 (MIT) | Galerkin BEM in Python (Numba, OpenCL); Maxwell RWG and SNC spaces | touching: Sauter–Schwab regularised Gauss; every other pair: the regular rule | fixed orders, default 4 (singular) and 4 (regular); no near class | assembly plots, no absolute times | measured |
 | DIRECTFN (A. G. Polimeridis et al.; GPL-3, LGPL-3) | touching-pair integrator, triangles and quadrilaterals | fully numerical: singularity cancellation, then four 1-D Gauss rules | Gauss order $N$ per dimension | convergence against $N$ | measured on self, edge and vertex pairs |
 | DEMCEM (Polimeridis, Mosig et al.; LGPL-3+) | touching-pair integrator | direct evaluation: the 4-D integral reduced to smooth 1-D (self) and 2-D (edge, vertex) integrals | Gauss order per dimension | convergence against order | measured on self, edge and vertex pairs |
-| SCUFF-EM 0.96 (M. T. H. Reid; GPL-2+) | BEM library; RWG EFIE, PMCHWT | self pairs, and touching pairs at $\lvert k\rvert\rho > \pi$ ($\rho$ the larger panel radius): generalised Taylor–Duffy; other pairs within four panel radii: the leading terms of $e^{ikR}/R$ subtracted (static integrals by Taylor–Duffy), the rest by fixed cubature | Taylor–Duffy adaptive to its own tolerance; cubature fixed | none for the pair integrals | measured |
+| SCUFF-EM 0.96 (M. T. H. Reid; GPL-2+) | BEM library; RWG EFIE, PMCHWT | self pairs, and touching pairs at $\lvert k\rvert\rho > \pi$ ($\rho$ the larger panel radius): generalised Taylor–Duffy; other pairs within four panel radii: the first four terms of $e^{ikR}/R$ subtracted, their frequency-independent integrals (Taylor–Duffy when touching, adaptive cubature otherwise) cached per relative geometry, the rest by fixed cubature (`PanelPanelInteractions.cc` `GetPanelPanelInteractions` :58, :66, :449, :523–545, `GetPPIs_Cubature` :159; `FIPPICache.cc` `GetQIFIPPIData` :135–185; `QIFIPPICubature.cc` `ComputeQIFIPPIData` :465–478) | Taylor–Duffy to relative $10^{-10}$ in at most 1000 evaluations (`TaylorDuffy.cc` `InitTaylorDuffyArgs` :263–272); static integrals to relative $10^{-6}$ (`QIFIPPICubature.cc` :42); cubature fixed, 6 points per panel (`GetPPIs_Cubature` :274–277) | none for the pair integrals | measured |
 
 ### 1.2 Published reference results
 
@@ -113,6 +113,9 @@ around its own per-pair entry.
 A code of fixed rules cannot know its error; it is credited with the cheapest order that meets the target
 $\varepsilon$ (an oracle its user does not have). PEAKMOM is shown twice: at tol $= \varepsilon$ (what a user
 pays, with the error it achieves) and at the largest tol that still meets $\varepsilon$ (the oracle cost).
+Where a code's error is not monotone in its order, it is credited with the cheapest order from which every higher
+order tried meets $\varepsilon$; a sweep ends when the error falls below $10^{-13}$ or at the code's highest order,
+which, reached unconverged, is not credited on its own.
 
 ### 2.3 Fills and solutions
 
@@ -138,6 +141,11 @@ $$ e_\text{dB} = \Big(\frac1n\sum_m \big(20\log_{10}|F_m/F^\text{ref}_m|\big)^2\
 5. PEAKMOM stays a black box: the drivers pass coordinates, wavenumber and tol, nothing else.
 6. Timings run one at a time on an otherwise idle host (a neighbouring job doubled a fill time here), every
    library held to the thread count stated, NumPy's BLAS and Numba's pool included.
+7. Cost per pair is marginal. PEAKMOM's is the per-pair cost inside one batched pairs call (200 copies, 20 for near
+   pairs) and SCUFF-EM's the cost of one call of its pair routine, both already marginal (PEAKMOM's within the 7 %
+   spread of repeat runs, but for the gap $0.5d$ at $10^{-3}$ and $10^{-4}$, about 1.3 µs above it); Bempp-cl's
+   assemblers carry per-call costs of milliseconds, so it is charged the difference between calls on $4m$ and $m$
+   copies of the pair over the difference in pairs, $m$ sized so that the smaller call lasts about 0.05 s.
 
 ## 3. PEAKMOM on the test pairs
 
@@ -208,3 +216,76 @@ $10^{-10}$; DEMCEM on EA $\hat n\times\mathcal K$ and VA $\mathcal K$ at $10^{-4
 VA $\mathcal K$ and $\hat n\times\mathcal K$ at $10^{-3}$ by 1.23 and 1.15, DEMCEM on VA $\mathcal K$ at $10^{-3}$ by
 1.22. Everywhere else PEAKMOM leads, by 1.1 to 2.1 on EA $\mathcal K$ and $\hat n\times\mathcal K$ and 1.8 to 5.6 on
 VA from $10^{-6}$. DIRECTFN is up to 12,000 times slower (ST at $10^{-12}$).
+
+## 5. Bempp-cl and SCUFF-EM on the test pairs
+
+`bempp_pairs.py` (bempp-cl 0.4.2) and `scuff_pairs.py` compute block $\mathcal L$ of the eight pairs of chapter 3
+against its reference; `build.sh` builds SCUFF-EM (9c6d0cb) outside the tree with `-O3 -march=native` and `scuff`,
+its driver.
+
+Bempp-cl assembles the DP1 single layer, test space on P's triangle and trial space on Q's, whose nodal moments give
+$\mathcal L$ as in `pairs.py`. Its singular order (touching pairs, Sauter–Schwab over 1-D Gauss rules to order 30)
+runs until $\varepsilon_B < 10^{-13}$, its regular order (every other pair; it has no near class) to 20, the highest
+of its triangle rules; both are credited by 2.2. Cost (2.4.7), test space on P's copies and trial space on Q's:
+touching pairs through its singular assembler ($m$ pairs per call), the others through its dense assembler, whose one
+regular rule serves all $m^2$ pairs and which finds no singular pair; best of three calls on its Numba backend, one
+thread (its OpenCL backend, through PoCL on this CPU, costs 2.5 to 4.3 times more per touching pair even on 400
+copies). Its top orders meet 2.4.2 on the touching and far pairs ($\varepsilon_B \le 9.2\times10^{-14}$).
+(`api/utils/parameters.py` :27–28; `api/integration/gauss.py` `rule` :1048; `api/integration/triangle_gauss.py` :36;
+`core/numba_assemblers.py` :125; `core/dense_assembler.py` `assemble_dense` :49–100; `core/singular_assembler.py`
+:151–182; `api/__init__.py` :276–282.)
+
+SCUFF-EM makes nine panel-panel calls per pair, one per half-RWG pair as its edge-edge assembly does
+(`EdgeEdgeInteractions.cc` `GetEdgeEdgeInteractions` :156–187), on one thread (these routines hold no OpenMP
+region), and $\mathcal L_{ij} = -ik\,l_i l_j H_0$. It has one accuracy (§1.1). Within four panel radii it
+computes the frequency-independent integrals of the subtracted terms once per relative geometry and caches them,
+so its cost is shown with a fresh cache (one frequency) and with the cache filled (the later frequencies of a
+sweep, or a relative geometry met before); best of 20 calls in each of three processes. Its mapping meets 2.4.2 on
+ST, which its Taylor–Duffy integrates to $5.6\times10^{-16}$.
+
+Table 5.1: µs per pair at matched accuracy, PEAKMOM at tol = target (table 3.1) / Bempp-cl (order), Bempp-cl's
+marginal cost between $m$ and $4m$ copies (2.4.7); —: no order qualifies. Measured on 2026-10-09.
+
+| pair | $10^{-3}$ | $10^{-4}$ | $10^{-6}$ | $10^{-8}$ | $10^{-10}$ | $10^{-12}$ |
+|---|---|---|---|---|---|---|
+| ST | 11.4 / 84.4 (4) | 11.3 / 154 (5) | 11.4 / 652 (7) | 11.5 / 2880 (10) | 14.0 / 5590 (12) | 14.0 / 25300 (15) |
+| EA | 33.9 / 59.7 (4) | 71.3 / 139 (5) | 110 / 584 (7) | 207 / 1170 (9) | 269 / 6180 (12) | 344 / 15100 (14) |
+| VA | 27.3 / 9.85 (3) | 40.1 / 9.85 (3) | 89.9 / 57.5 (5) | 122 / 118 (6) | 313 / 118 (6) | 470 / 604 (9) |
+| gap 0.5 d | 8.03 / 1.47 (4) | 11.6 / 1.47 (4) | 27.9 / 21.6 (10) | 55.8 / 136 (17) | 117 / — | 193 / — |
+| gap 0.1 d | 258 / 63.8 (14) | 366 / — | 746 / — | 1050 / — | 2090 / — | 3200 / — |
+| gap 0.01 d | 871 / — | 1380 / — | 3010 / — | 4330 / — | 8700 / — | 13400 / — |
+| gap 0.001 d | 1600 / — | 2510 / — | 5610 / — | 8220 / — | 16200 / — | 24800 / — |
+| far | 3.27 / 0.488 (2) | 3.34 / 0.488 (2) | 3.93 / 1.43 (4) | 6.20 / 5.28 (6) | 10.5 / 9.25 (8) | 16.5 / 22.2 (10) |
+
+PEAKMOM leads on ST (7.4 to 1,800 times) and EA (1.8 to 44) at every target. Bempp-cl leads on VA at $10^{-3}$,
+$10^{-4}$, $10^{-6}$ and $10^{-10}$ (2.8, 4.1, 1.6, 2.7; a tie at $10^{-8}$), on the gap $0.5d$ to $10^{-6}$ (5.5,
+7.9, 1.3), on the gap $0.1d$ at $10^{-3}$ (4.0) and on the far pair to $10^{-10}$ (6.7, 6.8, 2.7, 1.2, 1.1); PEAKMOM
+leads at the other targets or alone meets them. Repeat runs of five entries spread by up to 16 % (50 % on ST at order
+12), so the far pair's leads of 1.2 and 1.1 lie within it. Bempp-cl's one regular rule does not converge on near
+pairs, and its error there is erratic in the order: order 16 alone meets $10^{-4}$ at $0.1d$; orders 7 and 19 meet
+$10^{-3}$ at $0.01d$, order 20 errs by $6.5\times10^{-3}$; orders 16 and 20 meet it at $0.001d$, orders 17 to 19 miss
+it tenfold. At its default orders (4 and 4) Bempp-cl's error is $1.6\times10^{-4}$ (ST), $1.7\times10^{-4}$ (EA),
+$1.1\times10^{-6}$ (VA), $3.3\times10^{-5}$, 3.5 %, 12 % and 14 % at the gaps $0.5d$ to $0.001d$ and
+$8.1\times10^{-7}$ on the far pair.
+
+Table 5.2: SCUFF-EM at its one accuracy, and PEAKMOM at the loosest tol of table 3.1 that meets it. Measured on
+2026-10-09.
+
+| pair | SCUFF-EM $\varepsilon_B$ | SCUFF-EM µs, fresh cache | SCUFF-EM µs, cache filled | PEAKMOM µs (tol) |
+|---|---|---|---|---|
+| ST | 5.6e-16 | 371 | 371 | 14.0 ($10^{-12}$) |
+| EA | 1.2e-7 | 11400 | 30.5 | 110 ($10^{-6}$) |
+| VA | 4.4e-7 | 103 | 32.9 | 40.1 ($10^{-4}$) |
+| gap 0.5 d | 7.8e-8 | 41600 | 31.2 | 11.6 ($10^{-4}$) |
+| gap 0.1 d | 3.9e-8 | 97100 | 30.2 | 746 ($10^{-6}$) |
+| gap 0.01 d | 7.6e-8 | 93800 | 30.2 | 3010 ($10^{-6}$) |
+| gap 0.001 d | 6.4e-8 | 92800 | 30.2 | 5610 ($10^{-6}$) |
+| far | 8.1e-7 | 21.0 | 21.0 | 3.27 ($10^{-3}$) |
+
+At one frequency PEAKMOM is faster on every pair: 26 times on ST, 104 on EA, 2.6 on VA, 17 to 3,600 on the gap
+pairs and 6.4 on the far pair; SCUFF-EM's adaptive cubature of the static integrals costs 42 to 97 ms per gap
+pair. With the cache filled SCUFF-EM's cost no longer depends on the gap: about 30 µs at $\varepsilon_B$ of
+$4\times10^{-8}$ to $4\times10^{-7}$, 3.6 times below PEAKMOM on EA, 1.2 on VA and 25, 100 and 186 times at the
+gaps $0.1d$, $0.01d$ and $0.001d$, while PEAKMOM's cost grows as the gap closes (27.9 µs at $0.5d$ to 5.6 ms at
+$0.001d$, tol $10^{-6}$); PEAKMOM still leads on ST, the gap $0.5d$ and the far pair. Singularity subtraction with
+cheap static integrals is the method to beat on close pairs.

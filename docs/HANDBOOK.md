@@ -29,7 +29,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 | `kernel/peakmom.h`, `peakmom.f90`, `peakmom.py`, `peakmom_mex.c` | C header, Fortran interface module, ctypes binding, MATLAB/Octave gateway |
 | `kernel/test/` | `test_accuracy.f90` (27 reference pairs), the themed suites `test_<theme>.f90` on `test_common.f90` (212 contract, symmetry, invariance and regression checks, §6.1), `test_c.c`, `reference*.txt` |
 | `kernel/validation/` | `bench.py`, `sphere.py`, `dielectric_sphere.py`, `emcc.py`, `stress.py`, `reference.py` (independent integrator), `tri_rules.py`, `linecov.py`, `profile.py` |
-| `kernel/validation/external/`, `docs/BENCHMARKS.md` | the competitive benchmarks: `pairs.py` (the common test pairs), `build.sh`, `touching.cpp` and `touching.py` (DIRECTFN and DEMCEM on the touching pairs) and the report that grades PEAKMOM against other codes |
+| `kernel/validation/external/`, `docs/BENCHMARKS.md` | the competitive benchmarks: `pairs.py` (the common test pairs), `build.sh`, `touching.cpp` and `touching.py` (DIRECTFN and DEMCEM on the touching pairs), `bempp_pairs.py`, `scuff.cpp` and `scuff_pairs.py` (Bempp-cl and SCUFF-EM on every test pair) and the report that grades PEAKMOM against other codes |
 | `kernel/examples/` | the PEC plate in C, C++, Fortran, Python, MATLAB (run by `ctest`) |
 | `kernel/CMakeLists.txt`, `CMakePresets.json` | build; presets `release`, `debug`, `coverage` (compilers from the `PATH`), `release-tdm`, `debug-tdm` (Windows, bundled TDM-GCC) |
 | `lib/` | built libraries `peakmom`, `peakmom_v3`, `peakmom_v4` (+ `_debug`) with the platform suffix |
@@ -56,7 +56,8 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 | `make coverage` | coverage preset (baseline library, `--coverage`), its tests, `linecov.py` over gcov text; fails below 95 % | `reports/coverage.md` |
 | `python3 kernel/validation/stress.py [--quick] [--seed N] [--ref] [--only a,b]` | the adversarial suite (§6.2); exit 1 on a silent failure | Markdown report on stdout |
 | `python3 kernel/validation/external/pairs.py [--repeat N]` | PEAKMOM's error against µs per pair on the common test pairs, tol $10^{-3}$ to $10^{-12}$ (`docs/BENCHMARKS.md` ch. 3) | Markdown table on stdout |
-| `kernel/validation/external/build.sh`, then `python3 kernel/validation/external/touching.py [--repeat N]` | builds DIRECTFN and DEMCEM from pinned commits and their driver in `$PEAKMOM_EXTERNAL` (default `~/.cache/peakmom-external`), then times the touching pairs against PEAKMOM at matched accuracy (`docs/BENCHMARKS.md` ch. 4) | the driver; Markdown table on stdout |
+| `kernel/validation/external/build.sh`, then `python3 kernel/validation/external/touching.py [--repeat N]` | builds DIRECTFN, DEMCEM and SCUFF-EM from pinned commits and their drivers in `$PEAKMOM_EXTERNAL` (default `~/.cache/peakmom-external`), then times the touching pairs against PEAKMOM at matched accuracy (`docs/BENCHMARKS.md` ch. 4) | the driver; Markdown table on stdout |
+| `python3 kernel/validation/external/bempp_pairs.py`; `build.sh`, then `python3 kernel/validation/external/scuff_pairs.py` | Bempp-cl's error and µs per pair at each order of its rules, SCUFF-EM's with a fresh and a filled cache, on the common test pairs (`docs/BENCHMARKS.md` ch. 5) | Markdown tables on stdout |
 
 Build flags (`PM_FFLAGS`): `-std=f2018 -ffree-line-length-90 -frecursive -fstack-arrays -Wall -Wextra -Wpedantic
 -Werror`, Release `-O3 -fno-tree-loop-distribute-patterns`, Debug `-O0 -g -fcheck=all -fbacktrace`; `peakmom_v3`
