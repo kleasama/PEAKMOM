@@ -25,6 +25,7 @@ make build test                 # cmake --preset release, ctest; libraries in li
 make all                        # clean, build, test, bench, validate (Mie and EMCC benchmarks) -> reports/
 make coverage memcheck bench-instr  # memcheck and bench-instr: after make build, with valgrind
 cmake --install kernel/build/release --prefix <dir>     # find_package(peakmom) -> peakmom::peakmom;
+                                                        # pkg-config peakmom; Fortran: use peakmom (include/peakmom.mod)
                                                         # PYTHONPATH=<dir>/lib (lib64 on some systems, bin on Windows) -> import peakmom
 pip install .                   # the Python package with its libraries (three on x86-64; wheel: python -m build)
 ```

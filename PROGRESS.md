@@ -91,7 +91,7 @@ Baseline `master` 06d174f: with Octave 8 installed `make build` fails (the gatew
 | ⟂I3 | review | ☐ | |
 | I10 | C++ example `examples/plate.cpp` (`std::complex` through `peakmom.h`), run by ctest | ☑ | `example_cpp` where CMake finds a C++ compiler, `-std=c++11 -Wpedantic -Werror`, every status an exception; prints the 10.2295 dB of the other tutorials; 287/287 with Octave on this host |
 | I11 | gateway: interleaved complex (`mxGetComplexDoubles`, `-R2018a`), `snprintf` with truncation checks; MATLAB build script | ☑ | outputs created first and written in place by the library (no `mxCalloc` buffers or element copies); `build_mex.m` run by ctest under Octave; floor MATLAB R2018a, Octave 8.4 (CMake skips the gateway below 8.4, `build_mex.m` errors); `-Wall -Wextra` over mkoctfile's CFLAGS, `-Werror` in CI; every command bitwise equal to the old gateway on master f9efdb2 (Octave 8.4); 420/420 with Octave on this host |
-| I12 | Fortran interface installed as a compiled module and as source; `peakmom.pc` for pkg-config; consumer builds of both checked by ctest | ☐ | |
+| I12 | Fortran interface installed as a compiled module and as source; `peakmom.pc` for pkg-config; consumer builds of both checked by ctest | ☑ | `consumer`: `plate.c`, `plate.f90` through `find_package` and `pkg-config` against `build/release/inst`; 436/436 with Octave |
 | I13 | examples check every return code (`plate.c`, `plate.f90`) | ☐ | |
 | I14 | Windows presets from the `PATH` or `PEAKMOM_TDM`, no hard-coded `../thrdpt` | ☐ | |
 | ⟂I4 | review | ☐ | |
