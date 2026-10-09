@@ -1120,7 +1120,11 @@ l_d(\kappa)=\int_0^1P_d(2t-1)e^{\ii\kappa t}\dd t,\quad \kappa=k\,r_z,
 with $g_a(m,d)=(2d+1)\int t^{k_a}(1-t)^{k_b}\ell_mP_d$ precomputed once per pair
 (\code{setup}, $n_d=k_a+k_b+n_l-1\le8$) and $l_d$ by Algorithm~\ref{hb-alg-4.1} for a strip
 of 8 lanes with $\kappa=kr_z$ per lane; the lanes beyond the $n_s$ active ones repeat the last
-active $r_z$ with zero weight.
+active $r_z$ with zero weight. The strips do not contract $l_d$ with $g_a$ lane by lane: they
+add the $v$-moments $L(e,d)=\sum_q w_q v_q^e g_q\,l_d(\kappa_q)$, $e\le p$, $g=1/(4\pi r_z)$, by
+lane, and the inner line contracts them once, $\sum_d g_a(m,d)L(e,d)$: per lane
+$(p+1)(n_d+1)$ products instead of $n_l(n_d+1)$ for the contraction and $(p+1)n_l$ for the
+$v$-moments of its result.
 \label{hb-sec-4.1}%
 \begin{algo}{(\code{kernel\_strip}, Legendre moments of a strip)}\label{hb-alg-4.1}
 \item Form $l_0=(e^{\ii\kappa}-1)/(\ii\kappa)$ and $l_1=[e^{\ii\kappa}+1-2l_0]/(\ii\kappa)$. These
@@ -1141,6 +1145,8 @@ active $r_z$ with zero weight.
 \item Normalise each lane by whichever of $l_0,l_1$ is larger in modulus.
 \item Lanes with $|\kappa|<10^{-10}$ take $l_0=1+\ii\kappa/2$, $l_1=\ii\kappa/6$ and $l_d=0$ for
   $d\ge2$.
+\item Add $v^eg\,l_d$, $e\le p$, $d\le n_d$, to the $v$-moments of the inner line, by lane
+  (\code{strip\_moments}); with $C$ also $v^eg_z\,l_d$ and $v^eg_zr_z\,l_d$.
 \end{algo}
 The forward branch bounds the cost of a strip at any electrical size: a common edge at
 $k\diam=97$ agrees with order 32 to $10^{-10}$, and the independent reference agrees at
@@ -1148,7 +1154,9 @@ $k\diam=60$ and 100 to $10^{-10}$; the start degree from the active lanes alone 
 lanes at the last active $r_z$ keep the strip independent of the unit of length (B1, B8). The
 $C$ kernel $\partial_{n'}g=t\,z_n(1-\ii ktr_z)e^{\ii ktr_z}/(4\pi t^3r_z^3)$,
 $z_n=\vc z_p\cdot\nrmp$, uses the weights with $t^{k_a-1}$ (\code{gc}) and
-$m_c=(s_1-\ii\kappa s_0)\,z_n/(4\pi r_z^3)$. \code{kernel\_strip} does this for strips of
+$m_c=(s_1-\ii\kappa s_0)\,z_n/(4\pi r_z^3)$, contracted per inner line as
+$\sum_d g_c(m,d)L_z(e,d)-\ii k\sum_d g_a(m,d)L_{zr}(e,d)$ from the $v$-moments of $g_zl_d$ and
+$g_zr_zl_d$, $g_z=gz_n/r_z^2$. \code{kernel\_strip} does this for strips of
 8 face points in real and imaginary parts ($e^{\ii\kappa}$ by \code{pm\_eik}). For $k=0$ a
 $(p+2)$-point Gauss rule in $t$ is exact.
 \paragraph{Face rules.}
@@ -1218,7 +1226,7 @@ suite meet \code{tol}\\
 On the
 inner level the $\beta$-side shapes are polynomials of degree $p$ in $v$ (\code{v\_shapes}, from
 factors fixed by the outer node, \code{v\_base})
-contracted with the $v$-moments $\sum_qw_qv_q^e\,m(v_q)$ of the kernel strips, so no shape is
+contracted with the $v$-moments $\sum_dg_a(m,d)L(e,d)$ of the kernel strips, so no shape is
 evaluated at an inner point. The $\alpha$-side shapes are evaluated once per outer node and the
 accumulation is a rank-$M$ update per shared-simplex point (\code{add\_face}). Results scale by
 $(2A)(2A')$ (or $|e|\,2A'$ for $B$).
@@ -2309,17 +2317,17 @@ case & 1.1.0 & 1.2.0 & master (\code{data/instr.json})\\
 case & 1.1.0 & 1.2.0 & master (\code{data/instr.json})\\
 \midrule
 \endhead
-self & 119.2 / 125.7 / 197.9 & 118.5 / 125.0 / 197.1 & 104.2 / 109.0 / 156.2\\
-common edge & 1492.1 / 1700.9 / 6705.8 & 1487.8 / 1697.5 / 6707.2 & 1276.8 / 1451.6 / 5131.2\\
-common vertex & 2393.0 / 3113.2 / 31328.8 & 2393.3 / 3117.2 / 31364.5 & 2037.7 / 2649.4 / 23851.9\\
+self & 119.2 / 125.7 / 197.9 & 118.5 / 125.0 / 197.1 & 99.0 / 102.5 / 139.7\\
+common edge & 1492.1 / 1700.9 / 6705.8 & 1487.8 / 1697.5 / 6707.2 & 1158.1 / 1312.7 / 4263.6\\
+common vertex & 2393.0 / 3113.2 / 31328.8 & 2393.3 / 3117.2 / 31364.5 & 1804.4 / 2338.8 / 19051.7\\
 near & 10849.8 / 17005.9 / 414437.2 & 10840.9 / 16997.0 / 414429.2 & 10207.9 / 15990.2 / 387571.2\\
 far & 214.3 / 382.9 / 9530.6 & 214.3 / 382.9 / 9530.6 & 140.5 / 212.0 / 9334.0\\
-contact, vertex on an edge & --- & 10266.3 / 13752.9 / 46892.8 & 8653.4 / 11641.5 / 37062.9\\
-piercing & --- & 373041.6 / 558700.1 / 614258.7 & 324942.3 / 487785.6 / 512410.2\\
-overlapping coplanar & --- & 582628.7 / 666162.0 / 1622880.6 & 487190.0 / 556811.1 / 1292997.1\\
+contact, vertex on an edge & --- & 10266.3 / 13752.9 / 46892.8 & 7115.8 / 9588.8 / 29736.0\\
+piercing & --- & 373041.6 / 558700.1 / 614258.7 & 258634.0 / 387223.1 / 413107.6\\
+overlapping coplanar & --- & 582628.7 / 666162.0 / 1622880.6 & 414066.6 / 475488.7 / 1130472.1\\
 point potentials, per point & --- & 663.0 / 523.8 / 10361.2 & 658.3 / 519.8 / 10253.5\\
 plane-wave moments, per direction & --- & 8.6 / 10.3 / 37.7 & 8.2 / 9.9 / 36.1\\
-sphere fill, per pair & 182.9 & 182.8 & 162.2\\
+sphere fill, per pair & 182.9 & 182.8 & 155.7\\
 \bottomrule
 \end{longtable}}
 {\small
@@ -2413,6 +2421,7 @@ far ladder (Algorithm~\ref{hb-alg-3.2}, B14): from ratio 1 the start of an a-pri
 near: the remainder rule of \code{remainder\_check} beside the pair context instead of in a copy of it (46~KB), the distance inline in \code{potentials} & near $-4.6$ to $-5.1\,\%$, overlap and piercing at $kd$ 24 $-1.9$ and $-0.6\,\%$ instructions; near $-7$ to $-10\,\%$ time; results bitwise equal & K3\\
 touching: Miller's recurrence for real $k$ as one real recurrence (Algorithm~\ref{hb-alg-4.1}, \code{miller\_real}) & self $-7.9$ to $-17.9\,\%$, common edge $-10.7$ to $-21.3\,\%$, common vertex $-12.3$ to $-22.7\,\%$, contact $-13.4$ to $-20.0\,\%$, piercing $-11.0$ to $-15.4\,\%$, overlap $-13.9$ to $-16.6\,\%$, sphere fill $-4.6\,\%$ instructions; touching pairs $-3$ to $-15\,\%$ time; bitwise equal in \code{peakmom} and \code{peakmom\_v3}, the last bit of \code{peakmom\_v4} on 6\,\% of the results & K4\\
 touching: the $\beta$-side shape polynomials from factors fixed once per outer node (\code{v\_base}), the trivial factors skipped; the lane set-up hoisted & self $-3.2$ to $-4.3\,\%$, common edge $-2.6$ to $-3.8\,\%$, common vertex $-2.1$ to $-3.4\,\%$, contact $-2.2$ to $-2.7\,\%$, piercing $-1.8$ to $-2.0\,\%$, overlap $-1.6$ to $-2.4\,\%$, sphere fill $-1.2\,\%$ instructions; results bitwise equal & K5\\
+touching: the $v$-moments of the Legendre moments by lane, the Lagrange contraction once per inner line (Section~\ref{sec:touch}, Algorithm~\ref{hb-alg-4.1}) & self $-5.0$ to $-10.6\,\%$, common edge $-9.3$ to $-16.9\,\%$, common vertex $-11.5$ to $-20.1\,\%$, contact $-17.6$ to $-19.8\,\%$, piercing $-19.4$ to $-20.6\,\%$, overlap $-12.6$ to $-15.0\,\%$, sphere fill $-4.0\,\%$ instructions; results within $1.9\cdot10^{-15}$ & K6\\
 \bottomrule
 \end{longtable}}
 {\small

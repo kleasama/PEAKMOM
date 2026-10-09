@@ -436,18 +436,21 @@ contains
     real(dp) :: na(pm_max_shapes, max_points), cf(0:3, pm_max_shapes)
     real(dp) :: a0(3, 3, max_points), p0(0:3, 3, max_points)
     real(dp) :: ca(3), cb0(3), cb3(3), pz(3), dz(3), zp(3), b1(3)
-    real(dp) :: rz(strip), zn(strip), ww(strip), vv(strip), ve(strip), brk(4), hb(4)
+    real(dp) :: rz(strip), zn(strip), ww(strip), vv(strip), brk(4), hb(4)
+    real(dp) :: sl(strip, 0:3, 0:max_legendre, 6)
     real(dp) :: o, s0, v0, d, rate, ln, vs, dzn, z33, z34, te, he, re, w
     logical :: on
     complex(dp) :: va(pm_max_shapes, max_points), vc(pm_max_shapes, max_points)
-    complex(dp) :: ma(strip, max_lagrange), mc(strip, max_lagrange)
-    complex(dp) :: mv(0:3, max_lagrange), mcv(0:3, max_lagrange)
+    complex(dp) :: mv(0:3, max_lagrange), mcv(0:3, max_lagrange), mik
+    real(dp) :: tl(0:max_legendre, 6)
     integer :: la(3, pm_max_shapes), lb(3, pm_max_shapes)
-    integer :: i, j, k0, kk, q, jj, e, ml, ns, no, nm, nk, m, npt, nb
+    integer :: i, j, k0, kk, q, jj, e, ns, no, nm, nk, m, npt, nb, ml, nsl
     logical :: fixa
 
     m = c%m
     npt = c%np
+    nsl = merge(6, 2, c%wantc)
+    mik = cmplx(c%ki, -c%kr, dp)
     if (f%ax) then
       la = c%lx
       lb = c%ly
@@ -556,9 +559,7 @@ contains
              norm2(pz + min(max(vs, 0.0_dp), ln)*dz).lt.near_ratio*dzn*ln, .false., dzn, &
              0, brk, sv, wv, nk)
 
-        ! v-moments mv(e, ml) = sum_v v^e ma(v, ml) of the kernel moments over the rule.
-        mv(0:c%p, 1:c%nl) = 0
-        mcv(0:c%p, 1:c%nl) = 0
+        ! v-moments of the Legendre moments over the rule, by lane (kernel_strip).
         w = wo(i)*wm(j)
         do k0 = 1, nk, strip
           ns = min(strip, nk - k0 + 1)
@@ -574,14 +575,22 @@ contains
           zn(ns + 1:) = 0
           ww(ns + 1:) = 0
           rz(ns + 1:) = rz(ns)
-          call kernel_strip(c, ns, rz, zn, ww, ma, mc)
-          ve = 1
-          do e = 0, c%p
-            do ml = 1, c%nl
-              mv(e, ml) = mv(e, ml) + sum(ve*ma(:, ml))
-              if (c%wantc) mcv(e, ml) = mcv(e, ml) + sum(ve*mc(:, ml))
-            end do
-            ve = ve*vv
+          call kernel_strip(c, ns, k0.eq.1, rz, zn, ww, vv, sl)
+        end do
+
+        ! Lagrange contraction of the v-moments L, sl summed over the lanes:
+        ! mv(e, ml) = sum_d ga(d, ml) L(e, d, 1:2) and, wanted,
+        ! mcv(e, ml) = sum_d gc(d, ml) L(e, d, 3:4) - i k ga(d, ml) L(e, d, 5:6).
+        do e = 0, c%p
+          tl(0:c%nd, 1:nsl) = sum(sl(:, e, 0:c%nd, 1:nsl), 1)
+          do ml = 1, c%nl
+            mv(e, ml) = cmplx(dot_product(c%ga(0:c%nd, ml), tl(0:c%nd, 1)), &
+                 dot_product(c%ga(0:c%nd, ml), tl(0:c%nd, 2)), dp)
+            if (.not.c%wantc) cycle
+            mcv(e, ml) = cmplx(dot_product(c%gc(0:c%nd, ml), tl(0:c%nd, 3)), &
+                 dot_product(c%gc(0:c%nd, ml), tl(0:c%nd, 4)), dp) + &
+                 mik*cmplx(dot_product(c%ga(0:c%nd, ml), tl(0:c%nd, 5)), &
+                 dot_product(c%ga(0:c%nd, ml), tl(0:c%nd, 6)), dp)
           end do
         end do
 
@@ -615,9 +624,9 @@ contains
 
 
 !=========================================================================================
-! t-moments ma (A) and mc (C) of the kernels against the Lagrange basis at a strip of
-! face points, the first ns lanes active, with rz = |zp|, zn = zp.n' and the face weights ww
-! (unused lanes: rz of lane ns, ww = 0): the Legendre moments l(d) = int_0^1 P_d(2t-1)
+! Adds to sl the v-moments of the t-moments of a strip of face points at v = vv, the first
+! ns lanes active, with rz = |zp|, zn = zp.n' and the face weights ww (unused lanes: rz of
+! lane ns, ww = 0, vv = 0; strip_moments): the Legendre moments l(d) = int_0^1 P_d(2t-1)
 ! e^(i kap t) dt, kap = k rz, in real and imaginary strips.  Lanes with |kap| below kap_fwd take
 ! Miller's backward recurrence l(d-1) = l(d+1) - (2d+1) (2i/kap) l(d) from the degree
 ! nd + 8 + |kap|/2 of the largest such lane, rescaled when it grows past big, normalised
@@ -625,29 +634,29 @@ contains
 ! (miller_real); the lanes at or above kap_fwd take the
 ! forward recurrence from l(0) and l(1), stable while d < |kap|/2 and nd steps long.
 
-  pure subroutine kernel_strip(c, ns, rz, zn, ww, ma, mc)
+  pure subroutine kernel_strip(c, ns, first, rz, zn, ww, vv, sl)
     implicit none
 
 ! Parameters
     type(pair_tables), intent(in) :: c
     integer, value :: ns
-    real(dp), intent(in) :: rz(strip), zn(strip), ww(strip)
-    complex(dp), intent(out) :: ma(strip, max_lagrange), mc(strip, max_lagrange)
+    logical, value :: first
+    real(dp), intent(in) :: rz(strip), zn(strip), ww(strip), vv(strip)
+    real(dp), intent(inout) :: sl(strip, 0:3, 0:max_legendre, 6)
 
 ! Local variables
     real(dp), dimension(strip) :: g, ak, kr, ki, er, ei, rr, ri, l0r, l0i, l1r, l1i, gz
     real(dp), dimension(strip) :: far, fai, fbr, fbi, fcr, fci, wr, wi, tr, ti
     real(dp) :: lr(strip, 0:max_legendre), li(strip, 0:max_legendre), akm, kap_fwd
-    real(dp), dimension(strip) :: s0r, s0i, s1r, s1i
-    integer :: ml, d, ds, kk
+    integer :: d, ds, kk
     logical :: sel(strip), fwd(strip), grd
 
     g = ww/(pi4*rz)
+    if (c%wantc) gz = g*zn/rz**2
     if (c%stat) then
-      do ml = 1, c%nl
-        ma(:, ml) = c%ga(0, ml)*g
-        if (c%wantc) mc(:, ml) = c%gc(0, ml)*(g*zn/rz**2)
-      end do
+      lr(:, 0) = 1
+      li(:, 0) = 0
+      call strip_moments(c, first, vv, rz, g, gz, lr, li, sl)
       return
     end if
     kr = c%kr*rz
@@ -785,29 +794,73 @@ contains
         li(kk, 1) = kr(kk)/6
       end do
     end if
-    ! ma = s0 g and, wanted, mc = (s1 - i kap s0) g zn/rz^2, one Lagrange node at a time.
-    if (c%wantc) gz = g*zn/rz**2
-    do ml = 1, c%nl
-      s0r = 0
-      s0i = 0
-      do d = 0, c%nd
-        s0r = s0r + lr(:, d)*c%ga(d, ml)
-        s0i = s0i + li(:, d)*c%ga(d, ml)
-      end do
-      ma(:, ml) = cmplx(s0r*g, s0i*g, dp)
-      if (.not.c%wantc) cycle
-      s1r = 0
-      s1i = 0
-      do d = 0, c%nd
-        s1r = s1r + lr(:, d)*c%gc(d, ml)
-        s1i = s1i + li(:, d)*c%gc(d, ml)
-      end do
-      mc(:, ml) = cmplx((s1r + kr*s0i + ki*s0r)*gz, (s1i - kr*s0r + ki*s0i)*gz, dp)
-    end do
+    call strip_moments(c, first, vv, rz, g, gz, lr, li, sl)
 
 ! Finished
     return
   end subroutine kernel_strip
+
+
+!=========================================================================================
+! v-moments by lane of the Legendre moments lr + i li of a strip: sl(:, e, d, 1:2) gets
+! v^e g l(d) and, with C, sl(:, e, d, 3:4) v^e gz l(d) and sl(:, e, d, 5:6) v^e gz rz l(d)
+! (A = g s0, C = gz (s1 - i k rz s0) with s0, s1 the sums of l(d) against ga and gc).
+
+  pure subroutine strip_moments(c, first, vv, rz, g, gz, lr, li, sl)
+    implicit none
+
+! Parameters
+    type(pair_tables), intent(in) :: c
+    logical, value :: first
+    real(dp), intent(in), dimension(strip) :: vv, rz, g, gz
+    real(dp), intent(in) :: lr(strip, 0:max_legendre), li(strip, 0:max_legendre)
+    real(dp), intent(inout) :: sl(strip, 0:3, 0:max_legendre, 6)
+
+! Local variables
+    real(dp), dimension(strip) :: wa, wc, wk
+    integer :: e, d
+
+    wa = g
+    do e = 0, c%p
+      if (first) then
+        do d = 0, c%nd
+          sl(:, e, d, 1) = wa*lr(:, d)
+          sl(:, e, d, 2) = wa*li(:, d)
+        end do
+      else
+        do d = 0, c%nd
+          sl(:, e, d, 1) = sl(:, e, d, 1) + wa*lr(:, d)
+          sl(:, e, d, 2) = sl(:, e, d, 2) + wa*li(:, d)
+        end do
+      end if
+      wa = wa*vv
+    end do
+    if (.not.c%wantc) return
+    wc = gz
+    wk = gz*rz
+    do e = 0, c%p
+      if (first) then
+        do d = 0, c%nd
+          sl(:, e, d, 3) = wc*lr(:, d)
+          sl(:, e, d, 4) = wc*li(:, d)
+          sl(:, e, d, 5) = wk*lr(:, d)
+          sl(:, e, d, 6) = wk*li(:, d)
+        end do
+      else
+        do d = 0, c%nd
+          sl(:, e, d, 3) = sl(:, e, d, 3) + wc*lr(:, d)
+          sl(:, e, d, 4) = sl(:, e, d, 4) + wc*li(:, d)
+          sl(:, e, d, 5) = sl(:, e, d, 5) + wk*lr(:, d)
+          sl(:, e, d, 6) = sl(:, e, d, 6) + wk*li(:, d)
+        end do
+      end if
+      wc = wc*vv
+      wk = wk*vv
+    end do
+
+! Finished
+    return
+  end subroutine strip_moments
 
 
 !=========================================================================================
