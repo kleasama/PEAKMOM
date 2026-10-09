@@ -442,7 +442,8 @@ and \code{peakmom\_cpu\_v3()} each return 1 only in the library built for that i
 on a CPU that has it, so a caller loads the widest library that answers yes and falls back, as
 \code{peakmom.py} and the MATLAB/Octave gateway do (\code{PEAKMOM\_DLL} overrides); a C or
 Fortran program links the one it wants. \code{ctest} registers the suites of a library only
-where the host can run them, so a machine without AVX-512 still builds \code{peakmom\_v4}
+where the CPU has the features its \code{peakmom\_cpu} function asks, so a machine without
+AVX-512 still builds \code{peakmom\_v4}
 and tests the other two. \code{ctest} runs the accuracy suite
 against \code{test/reference*.txt} and the themed suites (Section~\ref{sec:tests}) for each
 library, the C test and the tutorial programs of this chapter.
@@ -4099,11 +4100,21 @@ a thin source's ray as $c-b^2/4a$ and $\int_0^1du/R$ as the log of $(r_1+s_1)/(r
 mirror, which lose every digit at $\rho\approx10^{-8}|\vc x-c|$ & a common-vertex pair whose source
 rises $3.1\cdot10^{-9}$ and $2.7\cdot10^{-8}$ ($k$ 0 to 60, $p$ 1 and 3, tol $10^{-6}$ to
 $10^{-12}$): status 3 on 26 of 32 calls; the near pair $1.9\cdot10^{-5}$ diam apart, tol
-$10^{-10}$: $C$ $2.2\cdot10^{-7}$ off against \code{est} $7.3\cdot10^{-9}$ after 14~s & PR \#81:
+$10^{-10}$: $C$ $2.2\cdot10^{-7}$ off against \code{est} $7.3\cdot10^{-9}$ after 14~s & 0db2c4b:
 $\rho^2$ from the vectors and the bases of Section~\ref{sec:near}; the 32 calls at status 5 ($B$
 $1.3\cdot10^{-14}$ off at tol $10^{-12}$), $C$ of the near pair $1.0\cdot10^{-11}$ off in 1.1~s
 (deposit kernel/b26-rays/); the estimate of the composed $n\mathcal L$ of a needle above its
 copy misses its floor (B35, open) & \code{lifted\_vertex}, \code{near\_cap} (\code{extremes})\\
+\bugid{B33} & high & the host check of \code{ctest} ran a loop that icx folds to \code{return 0},
+so it passed on any CPU & built with icx on a CPU without AVX-512, every \code{peakmom\_v4} suite
+failed with an illegal instruction (found by the build thread) & PR \#74: the check asks the CPU
+for the features \code{peakmom\_cpu\_v3} or \code{v4} asks & the job \code{intel} on an AVX2
+runner\\
+\bugid{B34} & low & the \code{fpenv} case compared the in-call quotient with 0 after the call,
+under the caller's modes & under ifx, flush to zero also sets DAZ, which reads the correct
+subnormal as 0: the case failed on all three libraries (found by the build thread) & PR \#74:
+\code{ieee\_class} of the quotient, positive subnormal & \code{fpenv} (\code{contract}) in the
+job \code{intel}\\
 \bugid{R1} & harness & \code{reference.py} split the inner triangle about the projection of the
 field point into three signed sub-triangles, which cancel by the aspect ratio of a thin inner
 triangle; its outer tanh-sinh rule about the shared vertex missed an edge grazing the face

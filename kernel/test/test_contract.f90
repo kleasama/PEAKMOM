@@ -10,7 +10,8 @@ program test_contract
   use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_int, c_int64_t, &
        c_char, c_null_char, c_ptr, c_loc, c_null_ptr
   use, intrinsic :: ieee_arithmetic, only: ieee_round_type, ieee_up, operator(==), &
-       ieee_get_rounding_mode, ieee_set_rounding_mode, ieee_set_underflow_mode
+       ieee_get_rounding_mode, ieee_set_rounding_mode, ieee_set_underflow_mode, &
+       ieee_class, ieee_positive_denormal
   use pm_kinds, only: dp
 ! Interfaces
   use pm_api, only: peakmom_opts, peakmom_version, peakmom_opts_default, &
@@ -120,8 +121,9 @@ contains
     case ('fpenv')
       ! Under upward rounding and flush to zero, a call computes in x87 53-bit precision
       ! and SSE round-to-nearest without flush to zero (B28), then restores the caller's
-      ! modes (flush to zero as before the call: valgrind ignores it); x86 only, else exit
-      ! 77, skipped.
+      ! modes (flush to zero as before the call: valgrind ignores it); the in-call
+      ! quotient by its class, as the caller's DAZ (ifx) reads it as 0 (B34); x86 only,
+      ! else exit 77, skipped.
       if (x87_rounds().lt.0) stop 77
       call ieee_set_rounding_mode(ieee_up)
       call ieee_set_underflow_mode(.false.)
@@ -134,8 +136,8 @@ contains
       call fpenv_leave(fp)
       w(4) = w(4)/2
       call ieee_get_rounding_mode(rm)
-      call check(p.eq.1 .and. w(1).eq.1 .and. w(2).gt.0 .and. w(4).eq.w(3) .and. &
-           rm.eq.ieee_up, &
+      call check(p.eq.1 .and. w(1).eq.1 .and. ieee_class(w(2)).eq.ieee_positive_denormal &
+           .and. w(4).eq.w(3) .and. rm.eq.ieee_up, &
            'x87 53-bit, SSE nearest, no flush to zero in a call; caller''s modes back')
     case ('fixed_order_no_estimate')
       o%tol = 1.0e-10_dp
