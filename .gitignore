@@ -1,4 +1,5 @@
 kernel/build*/
+docs/build/
 lib/
 reports/
 __pycache__/

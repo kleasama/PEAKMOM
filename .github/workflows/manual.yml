@@ -1,0 +1,47 @@
+name: manual
+on:
+  push:
+    branches: [master]
+    paths: [docs/peakmom.tex, kernel/examples/plate.*, .github/workflows/manual.yml]
+  pull_request:
+    paths: [docs/peakmom.tex, kernel/examples/plate.*, .github/workflows/manual.yml]
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  pdf:
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends latexmk lmodern texlive-latex-recommended texlive-pictures texlive-plain-generic
+      # an undefined or multiply defined reference, citation or label fails the job
+      - working-directory: docs
+        run: |
+          latexmk -pdf -halt-on-error -interaction=nonstopmode -outdir=build peakmom.tex
+          if grep -E "LaTeX Warning: (Reference|Citation|Label|There were (undefined|multiply))" build/peakmom.log; then exit 1; fi
+      - uses: actions/upload-artifact@v5
+        with:
+          name: peakmom-pdf
+          path: docs/build/peakmom.pdf
+          retention-days: 14
+  release:
+    if: github.event_name == 'release'
+    needs: pdf
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: peakmom-pdf
+      - run: gh release upload "$TAG" peakmom.pdf --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
