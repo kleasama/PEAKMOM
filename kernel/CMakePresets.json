@@ -11,13 +11,14 @@
       "name": "tdm",
       "hidden": true,
       "inherits": "base",
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
-      "cmakeExecutable": "${sourceDir}/../thrdpt/cmake-3.31.12-windows-x86_64/bin/cmake.exe",
+      "condition": { "type": "allOf", "conditions": [
+        { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+        { "type": "notEquals", "lhs": "$env{PEAKMOM_TDM}", "rhs": "" } ] },
+      "environment": { "PATH": "$env{PEAKMOM_TDM}/bin;$penv{PATH}" },
       "cacheVariables": {
-        "CMAKE_Fortran_COMPILER": "${sourceDir}/../thrdpt/TDM-GCC-64/bin/gfortran.exe",
-        "CMAKE_C_COMPILER": "${sourceDir}/../thrdpt/TDM-GCC-64/bin/gcc.exe",
-        "CMAKE_CXX_COMPILER": "${sourceDir}/../thrdpt/TDM-GCC-64/bin/g++.exe",
-        "CMAKE_MAKE_PROGRAM": "${sourceDir}/../thrdpt/ninja.exe"
+        "CMAKE_Fortran_COMPILER": "gfortran",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_CXX_COMPILER": "g++"
       }
     },
     { "name": "release-tdm", "inherits": "tdm", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },

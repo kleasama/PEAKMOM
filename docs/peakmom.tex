@@ -427,8 +427,9 @@ cmake --preset release && cmake --build --preset release && ctest --preset relea
 \end{lstlisting}
 The toolchain is in Table~\ref{hb-tab-1.2-toolchain}; the presets \code{release},
 \code{debug} and \code{coverage} take the compilers from the \code{PATH} on Linux, macOS and
-Windows, \code{release-tdm} and \code{debug-tdm} the bundled TDM-GCC of \code{../thrdpt} on
-Windows; \code{make all} at the repository root runs the whole pipeline (clean, build, test,
+Windows, \code{release-tdm} and \code{debug-tdm} (Windows, listed when \code{PEAKMOM\_TDM} is set) those of
+\code{\%PEAKMOM\_TDM\%/bin}, a TDM-GCC or other MinGW-w64 tree, ahead of the \code{PATH}, which supplies Ninja if that
+directory does not; \code{make all} at the repository root runs the whole pipeline (clean, build, test,
 bench, validate) and leaves its tables in \code{reports/}. Three libraries land in \code{lib/}
 from the same sources, with the suffix of the platform (\code{.dll}, \code{.so}, \code{.dylib}):
 \code{peakmom} for the portable baseline (the only one off x86-64), \code{peakmom\_v3} for AVX2/FMA (\code{PM\_V3}, default on:
@@ -4313,7 +4314,7 @@ tool & for\\
 tool & for\\
 \midrule
 \endhead
-gfortran $\ge13$, gcc (C11), CMake $\ge3.22$, Ninja & the build, on Linux, macOS or Windows\\
+gfortran $\ge13$, gcc (C11), CMake $\ge3.22$, Ninja & the build, on Linux, macOS or Windows (MSYS2 UCRT64 on the \code{PATH}, or a TDM-GCC tree named by \code{PEAKMOM\_TDM} for the \code{*-tdm} presets)\\
 ifx, icx (oneAPI 2026.1) & the build on Linux with \code{FC=ifx CC=icx}: IEEE arithmetic as with gfortran (\code{-fp-model=precise}, no flush to zero), the Intel runtime linked statically into the libraries; checked by hand, not yet in CI\\
 Python 3 with NumPy & the binding, the validation and the benchmarks\\
 mpmath & \code{stress.py} (the \code{static} closed forms)\\
