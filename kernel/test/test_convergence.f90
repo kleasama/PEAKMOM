@@ -2,8 +2,8 @@
 ! for every pair class, the point potentials and the plane-wave moments; the tolerance met
 ! or reported by every pair class at real k, loss and gain; the static limit k -> 0 of A
 ! and C against its closed forms; M(-conj k) = conj M(k) at strong loss and gain; caller
-! tables of order 2 and 3 with 20 and 13 functions.  Runs the checks named on the command
-! line, each from the default options.
+! tables of order 2 and 3 with 20 and 13 functions; the far pair under strong loss.  Runs
+! the checks named on the command line, each from the default options.
 
 program test_convergence
 ! Constants
@@ -58,6 +58,9 @@ contains
       call ladder((2.0_dp, 4.0_dp), 'k = 2 + 4i', o)
     case ('ladder_gain')
       call ladder((2.0_dp, -4.0_dp), 'k = 2 - 4i', o)
+    case ('strong_loss_30', 'strong_loss_40')
+      call strong_loss(cmplx(2, merge(30, 40, name.eq.'strong_loss_30'), dp), &
+           'k = 2 + '//name(13:14)//'i', o)
     case ('static_a')
       call static_a(o)
     case ('static_c')
@@ -178,6 +181,42 @@ contains
 ! Finished
     return
   end subroutine ladder
+
+
+!=========================================================================================
+! The far pair under strong loss at k: tol 1e-8, 1e-10 and 1e-12 met at status 0 against
+! the rule of degree 40.  The model degree passes 40 there, and the pair went to the near
+! route, whose closed forms cancel against the remainder rule by e^(Im k R): moments 1e26
+! to 1e36 too large at status 5 (B16).
+
+  subroutine strong_loss(k, what, o)
+    implicit none
+
+! Parameters
+    complex(dp), value :: k
+    character(len=*), intent(in) :: what
+    type(peakmom_opts), intent(inout) :: o
+
+! Local variables
+    complex(c_double_complex), target :: r(3, 3, 8), x(3, 3, 8)
+    real(dp) :: est
+    integer :: j, st
+    logical :: ok
+
+    o%fixed_order = 40
+    call moments(partner('far'), k, 1, o, r, est, st, -1.0_dp)
+    ok = st.eq.0
+    o%fixed_order = 0
+    do j = 4, 6
+      o%tol = 10.0_dp**(-2*j)
+      call moments(partner('far'), k, 1, o, x, est, st, real(j, dp))
+      ok = ok .and. st.eq.0 .and. change(x, r).le.o%tol
+    end do
+    call check(ok, 'far pair, '//what//': tol 1e-8 to 1e-12 met against degree 40')
+
+! Finished
+    return
+  end subroutine strong_loss
 
 
 !=========================================================================================

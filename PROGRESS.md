@@ -63,7 +63,7 @@ Open bugs (kernel):
 
 | id | symptom | status |
 |---|---|---|
-| B16 | a far pair whose degree model exceeds 40 (strong loss, Im k·d ≫ 1, or k diam 60) goes to the near route: moments up to 1e25 times too large under status 5 with est 0.1–1.9 | queued |
+| B16 | a far pair whose degree model exceeds 40 (strong loss, Im k·d ≫ 1, or k diam 60) goes to the near route: moments up to 1e25 times too large under status 5 with est 0.1–1.9 | fixed: Note 7 F1–F3; Table 7.1: loss status 0 within 2e-15, k d 60 status 5 at est 1.4–3.6e-4 |
 | B18 | plane-wave moments at status 0 are wrong above \|k\| diam 3.7e3 | queued |
 | B19 | point potentials at \|k\| diam 1e4 take 58 s for one point | queued |
 | B20 | touching ladders at tol 1e-3 end at status 0 above tol (44 of 150 random edge and vertex pairs, up to 21 tol); fix: rung 4's middle order 3 after rung 3 where n₁ = 3 | queued |

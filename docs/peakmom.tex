@@ -475,7 +475,7 @@ target & does & leaves\\
 \endhead
 \code{make clean} & removes \code{kernel/build}, \code{lib/peakmom*}, \code{reports/}, \code{\_\_pycache\_\_} & ---\\
 \code{make build} & \code{cmake -{}-preset release \&\& cmake -{}-build -{}-preset release} & three libraries in \code{lib/} (one off x86-64); \code{peakmom.mex} with Octave 8.4+\\
-\code{make test} & \code{ctest -{}-preset release}: 446 tests on a host that runs the three libraries, 448 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
+\code{make test} & \code{ctest -{}-preset release}: 452 tests on a host that runs the three libraries, 454 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
 \code{make bench} & \code{bench.py}: $\mu$s per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, at 1 and all threads & \code{reports/bench.md}\\
 \code{make bench-instr} & \code{instr.py}: callgrind instruction counts of the SSE2 library for the cases of \code{bench.py} and a 320-triangle sphere fill; \code{-{}-compare data/instr.json} exits 1 on a rise and 2 on a fall above 0.5\,\% (Section~\ref{hb-sec-6.4}) & \code{reports/instr.md}\\
 \code{make memcheck} & the \code{ctest} label \code{memcheck}, left out by the test presets: valgrind over the SSE2 accuracy suite, every themed check in a process of its own and the C caller, in parallel; exit 1 on any error & ---\\
@@ -842,7 +842,7 @@ typedef struct { double tol, far_ratio, snap; int fixed_order, threads; } peakmo
 field & default & meaning\\
 \midrule
 \code{tol} & $10^{-8}$ & target relative accuracy of every block, $0<\code{tol}<1$; \code{est} reports the achieved estimate\\
-\code{far\_ratio} & 0.25 & distance/diameter below which a non-touching pair takes the near path (as does an adaptive one whose far rule would exceed degree 40)\\
+\code{far\_ratio} & 0.25 & distance/diameter below which a non-touching pair takes the near path\\
 \code{snap} & $10^{-10}$ & vertices of the two triangles within \code{snap}$\cdot\max\diam$ are one shared vertex (${\le}0$: default; below 1)\\
 \code{fixed\_order} & 0 & $>0$: one fixed quadrature order on every adaptive path, capped at its top rule, no estimate (\code{est} $=-1$); $-1$: the a-priori order of every path, \code{est} the tolerance it was chosen for, or above it at status 5; $-1\le\code{fixed\_order}\le64$\\
 \code{threads} & 0 & threads of the batched, point and plane-wave entries (0: \code{OMP\_NUM\_THREADS} if set, else the CPUs of the process)\\
@@ -1872,8 +1872,9 @@ triangle whose vertices are no longer distinct is status 4.
 \item $r=r_s$ when $r_s\ge4$; else, when $n_{sh}=0$, $r=\code{tri\_dist}(T,T')/d_m$ (exact,
 Algorithm~\ref{hb-alg-4.2}).
 \item $n_{sh}=0$: read the degree model at $r$ (Section~\ref{hb-sec-3.3}) for the degree $D$ and
-the rate $s$; far when $r\ge$ \code{far\_ratio} and either $D\le40$ (\code{pm\_far\_maxdeg}) or
-\code{fixed\_order} $>0$ (B15), else near. An adaptive far pair from ratio 1 on whose conditioning
+the rate $s$; far when $r\ge$ \code{far\_ratio} at any $D$, the rules stopping at degree 40
+(\code{pm\_far\_maxdeg}; B15, B16), else near. Under \code{fixed\_order} $-1$ a far pair or edge
+with $D>40$ reports $\mathrm{tol}\,e^{s(D-40)}$, the model's excess at degree 40. An adaptive far pair from ratio 1 on whose conditioning
 is below 10 (not thin) carries its start (Section~\ref{hb-sec-3.4}) as its degree. $n_{sh}>0$:
 touching.
 \item $n_{sh}<3$ and ($n_{sh}>0$ or $r\le$ \code{snap}): overlap when the interiors are coplanar
@@ -1902,8 +1903,7 @@ each $B^{(l)}$, $D^{(l)}$ & edge ladders & \code{edge\_start}, \code{edge\_run};
 \bottomrule
 \end{longtable}}
 An edge ladder is a \code{pm\_edge\_ladder} record. \code{edge\_start} classifies the edge:
-touching when an end point is a vertex of $T'$; near when $r<$ \code{far\_ratio} or, without a
-positive \code{fixed\_order}, when the model's far rule would exceed degree 40; else far, with a
+touching when an end point is a vertex of $T'$; near when $r<$ \code{far\_ratio}; else far, with a
 guard rung when its own distance ratio is below 1 (Section~\ref{hb-sec-3.4}).
 \code{edge\_run} takes it from its current rung: the first rung, at least \code{more} further
 rungs, then rungs until the change is within tol or the top is reached. \code{pm\_edge\_more} runs
@@ -2064,7 +2064,7 @@ suite & checks\\
 \code{points} & lossy decay far away, the principal value on the surface, status 0 within 10 tol\\
 \code{symmetry} & per pair class against \code{vt} (self with rotated vertices, common edge, common vertex, a vertex on an edge or on the face, piercing, coplanar overlap, near, far) at $k$ 2 and $2-0.4\ii$, tol $10^{-10}$ ($10^{-8}$ for the piercing pair): $A$, $B$ and $D$ at orders 1--3 under the swap, $C(T,T')=-C(T',T)^\mathsf T$ for near and far; for the four family pairs $(a,b)$ of RWG and $\nrm\times$RWG, with $\bar a=\nrm\times a$ and $s=\pm1$ for $a$ RWG or $\nrm\times$RWG, $Z^L$, $Z^K$ and $i_4^K$ against the transposes of the swapped pair with $(b,a)$ ($i_4^K$ negated), $Z^{nK}=s\,Z^K(T',T;b,\bar a)^\mathsf T$, $i_4^{nK}=-s\,i_4^K(T',T;b,\bar a)^\mathsf T$ and, for $b=\nrm\times$RWG, $Z^{nL}=s\,Z^L(T',T;b,\bar a)^\mathsf T$ (an RWG source keeps in $Z^{nL}$ the edge line charges that $Z^L$ of an $\nrm\times$RWG source omits); within 10 times the larger of tol and the estimates, every block on a scale of at least $10^{-3}$ of $Z^L$\\
 \code{identity} & at $k=0$ on the octahedron $\|\vc x\|_1=1$, orders 1--3: $\sum S'=-1$ inside and 0 outside, and Green's representation $\sum(\vc n\cdot\nabla u)S-uS'=u$ of a harmonic polynomial of the order at points inside, outside, $10^{-3}$ from a face and near an edge; per face and node $\sum_{T'}C_{ij}=-\tfrac12\int N_i$, and at order 1 the representation of $\vc c\cdot\vc x$ through $A$ and $C$; the static self pair of four shapes and \code{vt} against the closed forms of Arcioni, Bressan and Perregrini; the identity terms of the self pair and of its mirror against the RWG Gram matrix, $K$ and $nK$ zero; the plane-wave moments at $k=0$ against the integrals of the shapes\\
-\code{convergence} & per pair class against \code{vt} at $k=2.4$, tol $10^{-10}$: $A$, $B$, $C$, $D$ of orders 1 and 2 contracted from orders 2 and 3 ($X_{p-1}=TX_pT^\mathsf T$, $T_{ij}=N^{p-1}_i(\vc x^p_j)$), as are $S$, $S'$, $\nabla S$ at five points and the plane-wave moments in three directions; per class at $k$ 2.4 and $2\pm4\ii$, tol $10^{-4}$--$10^{-10}$ met or reported against tol $10^{-12}$; the static limit of every class at $k=0.01$, $\mathrm{Im}\,A/k\in[1-(kD)^2/6,\,1]\,w$ and $\mathrm{Re}\,A-A_0\in[-k^2D/2,\,0]\,w$ with $w=\int N_i\int N'_j/(4\pi)$, $D$ the largest vertex distance, and of the classes off the plane of \code{vt} at $k=0.1$, $\mathrm{Im}\,C_{ij}/k^3$ against $\int N'_j\,|T|(\sum_lh_l+h_i)/(144\pi)$, $h_l=\vc n'\cdot(\vc p_l-\vc p'_1)$, within $(kD)^2/10$ of the same with $|h|$; $M(-\bar k)=\overline{M(k)}$ at $k=2\pm20\ii$ for the moments at order 2 and the RWG blocks of every class (tol $10^{-4}$), the potentials and the plane-wave moments, to $10^{-13}$; caller tables of orders 2 and 3, 20 test and 13 source functions, on the self, common-edge, common-vertex, near and far pairs: $Z^L$ and $Z^K$ reciprocal under the swap, the RWG functions in three columns equal to the built-in blocks, within 10 tol\\
+\code{convergence} & per pair class against \code{vt} at $k=2.4$, tol $10^{-10}$: $A$, $B$, $C$, $D$ of orders 1 and 2 contracted from orders 2 and 3 ($X_{p-1}=TX_pT^\mathsf T$, $T_{ij}=N^{p-1}_i(\vc x^p_j)$), as are $S$, $S'$, $\nabla S$ at five points and the plane-wave moments in three directions; per class at $k$ 2.4 and $2\pm4\ii$, tol $10^{-4}$--$10^{-10}$ met or reported against tol $10^{-12}$; the static limit of every class at $k=0.01$, $\mathrm{Im}\,A/k\in[1-(kD)^2/6,\,1]\,w$ and $\mathrm{Re}\,A-A_0\in[-k^2D/2,\,0]\,w$ with $w=\int N_i\int N'_j/(4\pi)$, $D$ the largest vertex distance, and of the classes off the plane of \code{vt} at $k=0.1$, $\mathrm{Im}\,C_{ij}/k^3$ against $\int N'_j\,|T|(\sum_lh_l+h_i)/(144\pi)$, $h_l=\vc n'\cdot(\vc p_l-\vc p'_1)$, within $(kD)^2/10$ of the same with $|h|$; $M(-\bar k)=\overline{M(k)}$ at $k=2\pm20\ii$ for the moments at order 2 and the RWG blocks of every class (tol $10^{-4}$), the potentials and the plane-wave moments, to $10^{-13}$; caller tables of orders 2 and 3, 20 test and 13 source functions, on the self, common-edge, common-vertex, near and far pairs: $Z^L$ and $Z^K$ reciprocal under the swap, the RWG functions in three columns equal to the built-in blocks, within 10 tol; the far pair at $k=2+30\ii$ and $2+40\ii$, tol $10^{-8}$--$10^{-12}$, met at status 0 against degree 40 (\code{strong\_loss\_30}, \code{strong\_loss\_40}, B16)\\
 \code{extremes} & the cap, needle and sliver over a unit base at heights $10^{-3}$, $10^{-6}$ and $10^{-9}$ with a far, near, common-vertex and common-edge partner at $k=2.4$, tol $10^{-8}$, in both roles, against $\int_TN_iS_j$ by the point route over a graded Duffy rule (within $10^{-9}$); the cap of $2A=1.01\cdot10^{-12}d^2$ in a self and a far pair (status 5 at its rounding floor) and of $0.99\cdot10^{-12}d^2$ (status 4); the hexagram (six edge crossings, the most two triangles have, so \code{pm\_max\_contacts} $=12$ never fills) and a copy at 0.1 the size inside it: $A$, $B$, $C$ with the source split at its centroid, mapped and summed, against the whole at tol $10^{-6}$--$10^{-10}$; the copy of \code{vt} $10^{-9}\diam$ above and below it (the snap is $10^{-10}$): $A$, $B$, $D$ against the self pair and $C$ against $\mp M/2$, the jump of the double layer, at tol $10^{-6}$ and $10^{-8}$; the self pair at $|k|\diam$ $10^6$ and $9.9\cdot10^7$ against $\ii M/(2k)+E/(2\pi k^2)$, $M_{ij}=\int N_iN_j$ and $E$ its boundary integral, within $10/(k\diam)^2$ more; the unit equilateral triangle under a triangle whose projection overlaps it, lifted by $h$ (or by $h$, $0.3h$ and $0.6h$ at its vertices), $h=10^{-6}$--$10^{-9}$, at tol $10^{-12}$: $A$ against the point potentials of the upper triangle integrated on rules graded towards its projected edges (\code{lifted\_part}, \code{lifted\_tilt}); within 10 tol at status 0 or 10 est at status 5; a copy of that triangle at 0.3 its size, turned by 0.7~rad and lifted by $10^{-9}$, at $k=16$: $A$ within 10 tol of the coplanar copy at tol $10^{-6}$ and $10^{-8}$ (\code{lifted\_copy}); a near pair $1.9\cdot10^{-5}\diam$ apart whose projections cross, at $k=0.897$: $D$ met at tol $10^{-6}$ and $C$ met or reported at tol $10^{-10}$ against such references (\code{near\_cap}); a common-vertex pair whose source rises $2.7\cdot10^{-8}$ and $3.1\cdot10^{-9}$ at its other vertices, at tol $10^{-10}$ and $10^{-12}$: $B$ against such a reference (\code{lifted\_vertex})\\
 \bottomrule
 \end{longtable}}
@@ -4036,6 +4036,18 @@ triangle facing an edge at gap$/d$ 0.26, $k\,d=2.4$, $p=2$ came out $A$ $1.8\cdo
 $1.1\cdot10^{-9}$ off at orders 41 to 64, against $1.7\cdot10^{-12}$ at 40 (found by the validation
 thread) & 4b3b8c3: a fixed order keeps the far class, its rule capped at 40 as the touching and
 near orders are at 32 & \code{far pair at fixed order 64: A, B, C, D of the rule of degree 40}\\
+\bugid{B16} & high & a far pair or far edge whose degree model passed 40 (strong loss, or
+$k\diam\gtrsim50$) went to the near route, whose closed forms cancel against its remainder rule by
+$e^{\operatorname{Im}k\,R}$; every rung shares the rule, so \code{est} saturated near 1 & the far
+pair of the convergence suite ($r=1.68$) at $k=2+30\ii$, tol $10^{-12}$, and $2+40\ii$, tol
+$10^{-8}$--$10^{-12}$: status 5, moments $2.4\cdot10^{26}$ and $3.2\cdot10^{36}$ times off; at
+$k\diam=60$ ($r$ 1.33, 2.32) $A$--$D$ 0.62 and 220 off at \code{est} 0.03--1.1 (research Note~7) &
+far from \code{far\_ratio} at any degree, the ladder from the rule of $\min(D,40)$ to 40; an edge
+near only below \code{far\_ratio}; at \code{fixed\_order} $-1$ a degree $D>40$ reports
+$\mathrm{tol}\,e^{s(D-40)}$, $s$ the rate (Note~7, F1--F3): status 0 within $2\cdot10^{-15}$
+under loss; status 5 with \code{est} 1.4--3.6$\cdot10^{-4}$ at $k\diam=60$ (Note~7's error
+1.0--2.8$\cdot10^{-5}$); $-1$ under loss status 5 at $1.9\cdot10^{-11}$--$7\cdot10^{-7}$ &
+\code{strong\_loss\_30}, \code{strong\_loss\_40} (\code{convergence})\\
 \bugid{B17} & high, silent & the switch of a near source to exact ray moments, and the floor, judged
 the cancellation $10^{-15}\gamma$ of its shapes in the closed forms alone, which the subtracted
 series grows by $\sigma$ \eqref{hb-eq-3.7} and every rung shares & near pairs returned status 0

@@ -208,9 +208,9 @@ contains
 ! -ps0(:, 1); nsh shared vertices, which only a bounding-sphere gap below far_sphere can
 ! have (snap_pair); r the distance ratio over dm, the sphere gap from far_sphere on and
 ! the exact distance below it when no vertex is shared; the degree and rate of the far
-! rule from the model (b the tolerance term, pm_far_b), far when r >= far_ratio and the
-! degree is within pm_far_maxdeg or fixed (a fixed order above it takes the top rule,
-! pm_far_rule_degree), the degree of an adaptive far pair from far_guard on and below
+! rule from the model (b the tolerance term, pm_far_b), far when r >= far_ratio whatever
+! the degree (the rules stop at pm_far_maxdeg, pm_far_rule_degree), the degree of an
+! adaptive far pair from far_guard on and below
 ! thin_cond lowered to its start (far_start); a pair with shared vertices or closer than
 ! snap is in contact (overlapping, or at contact points beyond the shared vertices) or
 ! touching; else near.  An electrical size kabs dm above max_kdiam is the one input left
@@ -261,8 +261,7 @@ contains
     if (pc%nsh.eq.0) then
       call pm_far_model(pc%r, kd, b, p, pc%deg, pc%rate)
       pc%deg = fixed_or(opts, pc%deg)
-      if (pc%r.ge.opts%far_ratio .and. (pc%deg.le.pm_far_maxdeg .or. &
-           opts%fixed_order.gt.0)) pc%kind = pm_kind_far
+      if (pc%r.ge.opts%far_ratio) pc%kind = pm_kind_far
       if (pc%kind.eq.pm_kind_far .and. opts%fixed_order.eq.0 .and. pc%r.ge.far_guard &
            .and. cond.lt.thin_cond) pc%deg = far_start(pc%deg, p, pc%r, pc%rate, &
            kabs*phase_spread(pc%pt, pc%ps, trad + srad), opts%tol)
@@ -1113,7 +1112,8 @@ contains
 ! the rule of degree 2p + 2) against the rule two degrees below it, below far_guard after
 ! a guard rung from the rule below that, and goes two degrees up at a time; a pair leaves
 ! it when its estimate (far_est) is within tol or the degree reaches pm_far_maxdeg; est
-! is -1 at a fixed order.  The change of the last two steps is taken, so that two rules
+! is -1 at a positive fixed order and at -1 tol e^(rate (deg - 40)) for a degree past the
+! top rule (the model's own excess).  The change of the last two steps is taken, so that two rules
 ! that happen to agree cannot end the ladder.  A is always integrated and judged, G as
 ! one family.
 
@@ -1146,7 +1146,7 @@ contains
     dmod = pm_far_rule_degree(deg)
     if (opts%fixed_order.lt.0) then
       call pm_far_tri(n, pt, ps, p, k, dmod, .true., wc, wg, a, c, g)
-      est = opts%tol
+      est = opts%tol*exp(rate*max(0, deg - pm_far_maxdeg))
       return
     end if
     d1 = max(dmod, pm_far_rule_degree(2*p + 2))
@@ -1393,11 +1393,10 @@ contains
 !=========================================================================================
 ! The ladder of B^(l)_ij = int_{edge l of T} N_i int_T' g N_j (T = pt, T' = ps) before
 ! its first rung: the edge touches T' when an end point equals a vertex of T' (snapped by
-! snap_pair), is near when its distance ratio is below far_ratio or the model's far rule
-! would exceed pm_far_maxdeg, and far otherwise (rule degree deg and rate from the model;
-! below far_guard a guard rung, the rate of credit_rate and thin from the larger
-! conditioning cond of the pair and thin_cond; a fixed order above pm_far_maxdeg takes
-! the top rule).
+! snap_pair), is near when its distance ratio is below far_ratio, and far otherwise (rule
+! degree deg and rate from the model; below far_guard a guard rung, the rate of
+! credit_rate and thin from the larger conditioning cond of the pair and thin_cond; a
+! degree above pm_far_maxdeg takes the top rule).
 
   pure subroutine edge_start(pt, l, ps, p, k, cond, opts, lad)
     implicit none
@@ -1441,8 +1440,7 @@ contains
       lad%guard = r.lt.far_guard
       lad%thin = lad%guard .and. cond.ge.thin_cond
       lad%deg = fixed_or(opts, lad%deg)
-      lad%near = r.lt.opts%far_ratio .or. (lad%deg.gt.pm_far_maxdeg .and. &
-           opts%fixed_order.le.0)
+      lad%near = r.lt.opts%far_ratio
     end if
 
 ! Finished
@@ -1454,7 +1452,7 @@ contains
 ! The ladder lad of edge l of pt against ps run from its state: the first rung if none
 ! was taken, then at least more further rungs, then rungs until the change is within
 ! opts%tol or the top (touch_max, pm_far_maxdeg); a fixed order takes one rung (tol on
-! trust).  Touching and near edges climb the touch_order sequence (a near edge reports at
+! trust, a far edge past the top rule tol e^(rate (deg - 40))).  Touching and near edges climb the touch_order sequence (a near edge reports at
 ! least its remainder and floor), far edges the rules two degrees apart with the credited
 ! change, of the last two rungs on a guarded edge (the guard rung's the first), b0 moved
 ! to where the credit of the last puts it.
@@ -1500,7 +1498,8 @@ contains
       if (lad%i.eq.0) call pm_far_edge(pt, lad%l, ps, p, k, lad%deg, lad%b)
       lad%b0(1:m, 1:m) = lad%b(1:m, 1:m)
       lad%i = 1
-      if (opts%fixed_order.lt.0) lad%est = opts%tol
+      if (opts%fixed_order.lt.0) lad%est = opts%tol*exp(lad%rate*max(0, lad%deg - &
+           pm_far_maxdeg))
     else
       if (lad%i.eq.0) then
         lad%d1 = pm_far_rule_degree(lad%deg)
