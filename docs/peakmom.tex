@@ -475,7 +475,7 @@ target & does & leaves\\
 \endhead
 \code{make clean} & removes \code{kernel/build}, \code{lib/peakmom*}, \code{reports/}, \code{\_\_pycache\_\_} & ---\\
 \code{make build} & \code{cmake -{}-preset release \&\& cmake -{}-build -{}-preset release} & three libraries in \code{lib/} (one off x86-64); \code{peakmom.mex} with Octave 8.4+\\
-\code{make test} & \code{ctest -{}-preset release}: 446 tests on a host that runs the three libraries, 448 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
+\code{make test} & \code{ctest -{}-preset release}: 449 tests on a host that runs the three libraries, 451 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
 \code{make bench} & \code{bench.py}: $\mu$s per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, at 1 and all threads & \code{reports/bench.md}\\
 \code{make bench-instr} & \code{instr.py}: callgrind instruction counts of the SSE2 library for the cases of \code{bench.py} and a 320-triangle sphere fill; \code{-{}-compare data/instr.json} exits 1 on a rise and 2 on a fall above 0.5\,\% (Section~\ref{hb-sec-6.4}) & \code{reports/instr.md}\\
 \code{make memcheck} & the \code{ctest} label \code{memcheck}, left out by the test presets: valgrind over the SSE2 accuracy suite, every themed check in a process of its own and the C caller, in parallel; exit 1 on any error & ---\\
@@ -1728,8 +1728,10 @@ blocks it delivers.
   $10^{-3}\sum_{ij}|A_{ij}|\,|f_i|\,|f'_j|/\diam$ for $K$ and $nK$; and one edge at a time,
   giving the amplification $\alpha=\max(1,\max_le_{2,l}/\delta_l)$ of the change $\delta_l$ of
   edge $l$.
-\item Set $\mathrm{est}=\max(e_1,e_2)$, $e_1$ the estimate of the moments. If $e_2>\mathrm{tol}$
-  while the moments met it, take every ladder at least one rung further and then to
+\item Set $\mathrm{est}=\max(e_1,e_2,4.4\cdot10^{-16}\alpha)$: $e_1$ the estimate of the moments,
+  the last term the rounding of the edge blocks amplified by their cancellation, $\alpha$ the
+  largest of the passes (B35). If $e_2>\mathrm{tol}$ while the moments met it, take every ladder
+  at least one rung further and then to
   $\max(0.3\,\mathrm{tol}/\alpha,\,10^{-16})$ (\code{pm\_edge\_more}; a pair in contact takes its
   pieces again at that tolerance, their rungs before summed through the pieces as $b_0$) and
   repeat step 2; status 5 if the block is still above \code{tol}.
@@ -1759,6 +1761,16 @@ needles of aspect $10^5$ sharing their short edge & $K$ zero to rounding, report
 above \code{tol} at status 0 in 1.1.0, none in 1.2.0; the rest status 5\\
 a T-junction whose $K$ needs the edge blocks of a needle to $10^{-15}$ relative & beyond double
 precision: \code{est} 0.4 at tol $10^{-8}$\\
+the needle above its copy of \code{stress.py far} (gap$/\diam$ 0.20--0.25, $k\diam$ 0.3 and 2.4,
+tol $10^{-8}$ and $10^{-10}$) against a long-double quadrature (B35) & $n\mathcal L$,
+$3.5\cdot10^{-6}$ of $L$ at $k\diam$ 0.3, sums edge terms $\alpha\approx10^8$ times larger and is up
+to $5.1\cdot10^{-8}$ off; every call above \code{tol} at status 5, within $1.55\,$\code{est}
+(before: one at status 0, 1.17 \code{tol} off, and status 5 within $3.97\,$\code{est})\\
+two needles of aspect $1.5\cdot10^5$ on their short edge, folded by $10.6^\circ$, of
+\code{stress.py swap} ($k$ $10^{-3}$, tol $10^{-8}$; both orders) against a long-double
+integration of $\nabla\!\int_S g$ (B35) & $\mathcal K$ 0.95 to 6.4 \code{tol} off at the scale of
+$A$, every call at status 5 within $0.33\,$\code{est} (before: one at status 0, 1.02 \code{tol}
+off, SSE2)\\
 \bottomrule
 \end{longtable}
 
@@ -2043,8 +2055,8 @@ above $10\,$\code{tol}. A suite program \code{test\_<theme>.f90} hands its check
 default options, so that no check sees the options or the outputs of another. CMake registers
 every \code{case} label of the \code{select}, so a new check is a new case; a case line holds
 labels of \code{[a-z0-9\_]} on one line, \code{case ('a', 'b\_2')}, and configure fails on any
-other. A check that does not apply to the host exits with 77, reported as skipped. 382 checks
-in 145 tests:
+other. A check that does not apply to the host exits with 77, reported as skipped. 383 checks
+in 146 tests:
 {\small
 \begin{longtable}{@{}>{\raggedright}p{20mm}>{\raggedright\arraybackslash}p{138mm}@{}}
 \caption{Themed suites.}\label{hb-tab-6.1-suites}\\
@@ -2056,7 +2068,7 @@ suite & checks\\
 suite & checks\\
 \midrule
 \endhead
-\code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, the floating-point environment of a call under upward rounding and flush to zero (x87 53-bit precision by \code{test/x87.c}, SSE round-to-nearest without flush to zero, the caller's modes after; x86, B28), \code{est} of \code{fixed\_order} 8 and $-1$ (of $-1$ also on pairs cut into pieces: status 5, \code{est} within a factor 2 of the adaptive one, when a piece pair is left out, B30), a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17), five triangles within $5.3\cdot10^{-10}$ of the plane of their partner, four crossing it, by $A$ against their projections at tol $10^{-6}$, within 10 tol at status 0 or 10 est at status 5 (B22a), the small triangle facing an edge at gap$/d$ $0.24+j$~ulp, $j=-6,-2,2,6$ (the far pair of \code{stress.py} at $j=2$), $kd$ 0.3, order 2, by $A$ at tol $10^{-10}$ and $10^{-12}$ against \code{reference.py}, within tol at status 0 or 10 est at status 5 (B32)\\
+\code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, the floating-point environment of a call under upward rounding and flush to zero (x87 53-bit precision by \code{test/x87.c}, SSE round-to-nearest without flush to zero, the caller's modes after; x86, B28), \code{est} of \code{fixed\_order} 8 and $-1$ (of $-1$ also on pairs cut into pieces: status 5, \code{est} within a factor 2 of the adaptive one, when a piece pair is left out, B30), a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17), five triangles within $5.3\cdot10^{-10}$ of the plane of their partner, four crossing it, by $A$ against their projections at tol $10^{-6}$, within 10 tol at status 0 or 10 est at status 5 (B22a), the small triangle facing an edge at gap$/d$ $0.24+j$~ulp, $j=-6,-2,2,6$ (the far pair of \code{stress.py} at $j=2$), $kd$ 0.3, order 2, by $A$ at tol $10^{-10}$ and $10^{-12}$ against \code{reference.py}, within tol at status 0 or 10 est at status 5 (B32), the needle above its copy at gap$/d$ 0.20, 0.23 and 0.25, $kd$ 0.3, by $Z^{nL}$ at tol $10^{-8}$ against the far route at \code{fixed\_order} 40 (no edge sums), within tol at status 0 or 10 est at status 5 (B35)\\
 \code{operators} & the four blocks of a far pair against direct integration, caller tables of order 1--3 against RWG, the near and far paths of one pair, $nL$ and $nK$ against order 32, the composed $K$ of a cap source and of a T-junction, identity terms under permutation\\
 \code{batch} & bitwise: 1 and 4 threads, batched and single, blocks and stacked pairs, a far ladder shared by pairs on both sides of distance ratio 1 (the guard rung of Algorithm~\ref{hb-alg-3.2} alone, then the other pair joining), threaded points and plane waves; the symmetric fill within 10 tol of the full one\\
 \code{geometry} & snapping, a vertex on an edge or on the face, coplanar and nearly coincident overlaps, crossing faces, piercings, a sub-snap needle, slivers and caps at their rounding floor, tip fans, folded caps\\
@@ -4104,17 +4116,27 @@ $10^{-10}$: $C$ $2.2\cdot10^{-7}$ off against \code{est} $7.3\cdot10^{-9}$ after
 $\rho^2$ from the vectors and the bases of Section~\ref{sec:near}; the 32 calls at status 5 ($B$
 $1.3\cdot10^{-14}$ off at tol $10^{-12}$), $C$ of the near pair $1.0\cdot10^{-11}$ off in 1.1~s
 (deposit kernel/b26-rays/); the estimate of the composed $n\mathcal L$ of a needle above its
-copy misses its floor (B35, open) & \code{lifted\_vertex}, \code{near\_cap} (\code{extremes})\\
+copy misses its floor (B35) & \code{lifted\_vertex}, \code{near\_cap} (\code{extremes})\\
 \bugid{B33} & high & the host check of \code{ctest} ran a loop that icx folds to \code{return 0},
 so it passed on any CPU & built with icx on a CPU without AVX-512, every \code{peakmom\_v4} suite
-failed with an illegal instruction (found by the build thread) & PR \#74: the check asks the CPU
+failed with an illegal instruction (found by the build thread) & 0f87a06: the check asks the CPU
 for the features \code{peakmom\_cpu\_v3} or \code{v4} asks & the job \code{intel} on an AVX2
 runner\\
 \bugid{B34} & low & the \code{fpenv} case compared the in-call quotient with 0 after the call,
 under the caller's modes & under ifx, flush to zero also sets DAZ, which reads the correct
-subnormal as 0: the case failed on all three libraries (found by the build thread) & PR \#74:
+subnormal as 0: the case failed on all three libraries (found by the build thread) & 0f87a06:
 \code{ieee\_class} of the quotient, positive subnormal & \code{fpenv} (\code{contract}) in the
 job \code{intel}\\
+\bugid{B35} & low, silent & the estimate of a composed block took $e_2$, the change between edge rungs,
+which misses the rounding of the edge blocks that their cancellation amplifies; $\alpha$ took
+edges $l$ to 3 at once and, for $\mathcal K$, the change of $n\mathcal L$ & $n\mathcal L$ of the
+needle above its copy ($3.5\cdot10^{-6}$ of $L$, $\alpha\approx10^8$; gap$/\diam$ 0.20--0.25,
+$k\diam$ 0.3, tol $10^{-8}$ and $10^{-10}$) against a long-double quadrature: at status 0 1.17
+\code{tol} off (gap$/\diam$ 0.25, tol $10^{-8}$; AVX2, AVX-512), at status 5 up to
+$3.97\,$\code{est} off; $\mathcal K$ of two needles on their short edge (\code{stress.py swap})
+at status 0 1.02 \code{tol} off (SSE2) & PR \#90: $\mathrm{est}\ge4.4\cdot10^{-16}\alpha$,
+$\alpha$ one edge at a time (Algorithm~\ref{hb-alg-3.3}): every such call at status 5 within
+$1.55\,$\code{est} (deposit kernel/b35-floor/) & \code{composed\_floor} (\code{contract})\\
 \bugid{R1} & harness & \code{reference.py} split the inner triangle about the projection of the
 field point into three signed sub-triangles, which cancel by the aspect ratio of a thin inner
 triangle; its outer tanh-sinh rule about the shared vertex missed an edge grazing the face
@@ -4183,13 +4205,15 @@ needle is above tol at status 0, two random shapes at 2.1 and 1.3 tol ($kd$ 0.3,
 $10^{-10}$).\\
 Thin triangles & the estimate of a pair is at least $4.4\cdot10^{-16}\diam^2/2A$ (the
 rounding of its area), so a sliver of height $h$ cannot meet a tolerance below
-$4.4\cdot10^{-16}\diam/h$ (status 5). The composed $\mathcal K$ and \code{nL} blocks of
-a thin triangle amplify the error of its edge moments by its aspect ratio
-(Section~\ref{sec:tol}): the library refines them, and reports status 5 where the ladders
-reach their top first, which for aspect ratios above $\sim10^4$ at \code{tol} $10^{-8}$ is
-the rule; two needles of aspect $10^5$ sharing their short edge have a $\mathcal K$ block
-that is zero to rounding and is reported as unknown. A height is known only to
-$\epsilon|\vc x|/h$; the harness tolerances follow this input conditioning.\\
+$4.4\cdot10^{-16}\diam/h$ (status 5). The composed $\mathcal K$ and $n\mathcal L$ blocks of
+a thin triangle amplify the error of its edge moments by its aspect ratio or more, $\alpha$ of
+Algorithm~\ref{hb-alg-3.3} ($10^8$ for $n\mathcal L$ of a needle of aspect $10^3$ above its
+copy), and their estimate is at least $4.4\cdot10^{-16}\alpha$ (Section~\ref{sec:tol}): the
+library refines them, and reports status 5 where the ladders reach their top first, which for
+aspect ratios above $\sim10^4$ at \code{tol} $10^{-8}$ is the rule; two needles of aspect $10^5$
+sharing their short edge have a $\mathcal K$ block that is zero to rounding and is reported as
+unknown. A height is known only to $\epsilon|\vc x|/h$; the harness tolerances follow this input
+conditioning.\\
 Platforms & built and tested on Linux, macOS (arm64, the portable library alone) and Windows in CI (gfortran~$\ge13$, GCC), on Linux also with ifx and icx. The sources are standard
 Fortran~2018 and C11 with no dependencies; the runtime and the gateway carry their POSIX
 branches (pthreads, \code{dlopen}). \code{cmake -{}-install}

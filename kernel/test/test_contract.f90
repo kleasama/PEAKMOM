@@ -2,7 +2,8 @@
 ! on each input error and of the batches over items, the floating-point environment of a
 ! call, est of the fixed-order modes, the error of status 0 on far pairs at small gap
 ! ratios and on near pairs of a thin triangle and A of triangles within 5.3e-10 of the
-! plane of their partner and of a near pair within six ulps of the stress.py far pair.
+! plane of their partner and of a near pair within six ulps of the stress.py far pair, and
+! nL of a needle above its copy on its own norm.
 ! Runs the checks named on the command line, each from the default options.
 
 program test_contract
@@ -82,6 +83,9 @@ contains
          2.9645978191712125e-1_dp, 3.6172988042741324e-12_dp, 9.012158557940146e-1_dp, &
          1.268970031791079e0_dp, -5.219981946530154e-10_dp, 3.885157064900718e-1_dp, &
          3.285905421628997e-1_dp, -1.0055699115236048e-12_dp], [9, 3])
+    ! Gaps of composed_floor, as stress.py steps them.
+    real(c_double), parameter :: gaps(3) = [0.2_dp, 0.23000000000000004_dp, &
+         0.25000000000000006_dp]
     real(c_double) :: eg(16), x(3), y(2), est, eb
     complex(c_double_complex), target :: zl(3, 3), a(3, 3), zd(3, 3, 4)
     complex(c_double_complex), target :: zg(3, 3, 4, 4)
@@ -221,6 +225,31 @@ contains
       call coplanar_crash(equi, o)
     case ('near_plateau')
       call near_plateau(equi, o)
+    case ('composed_floor')
+      ! A needle above its copy at gap/d 0.2, 0.23 and 0.25 (near pairs), k d 0.3, tol
+      ! 1e-8: nL, 3.5e-6 of L, sums edge terms that cancel 1e8-fold, so the rounding of
+      ! the edge blocks leaves it up to 4.7e-8 off on its own 1-norm (B35). Against the
+      ! far route at fixed order 40, which has no edge sums: within tol at status 0, 10
+      ! est at status 5.
+      i = 0
+      do p = 1, 3
+        x = [0.0_dp, 0.0_dp, gaps(p)]
+        do st = 1, 2
+          o%tol = 1.0e-8_dp
+          o%fixed_order = merge(0, 40, st.eq.1)
+          o%far_ratio = merge(0.25_dp, 0.05_dp, st.eq.1)
+          stg(st) = peakmom_eval_tested_pair(needle, needle + [x, x, x], &
+               0.2999998500001125_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, c_null_ptr, &
+               c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 2, o, c_null_ptr, &
+               c_loc(zd(1, 1, st)), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, &
+               eg(st))
+        end do
+        eb = sum(abs(zd(:, :, 1) - zd(:, :, 2)))/sum(abs(zd(:, :, 2)))
+        if (stg(2).eq.0 .and. ((stg(1).eq.0 .and. eb.le.o%tol) .or. (stg(1).eq.5 .and. &
+             eb.le.10*eg(1)))) i = i + 1
+      end do
+      call check(i.eq.3, 'needle above its copy: nL on its own norm within tol at '// &
+           'status 0, 10 est at status 5')
     case default
       call check(.false., 'unknown check '//name)
     end select

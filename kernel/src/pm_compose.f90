@@ -14,7 +14,7 @@ module pm_compose
   use pm_contact, only: pm_max_contacts, pm_max_pieces, pm_overlap, pm_overlap_pieces
   use pm_moments, only: pm_opts, pm_pair, pm_edge_ladder, pm_classify, pm_pair_moments, &
        pm_edge_more, pm_kind_far, pm_kind_overlap, pm_kind_contact, opts_ok, pm_mom_a, &
-       pm_mom_b, pm_mom_c, pm_mom_d
+       pm_mom_b, pm_mom_c, pm_mom_d, cond_eps
 
   implicit none
 
@@ -218,11 +218,11 @@ contains
     complex(dp) :: bl(ms, ms, 3), dl(ms, ms, 3)
     real(dp) :: gn(3, ms, pm_max_bf), w(3, ms, pm_max_bf), mgl(3, ms, pm_max_bf)
     real(dp) :: mwl(3, ms, pm_max_bf), ngp(ms, pm_max_bf), ngr(ms, pm_max_bf)
-    real(dp) :: nt(3), ns(3), mhat(3, 3), e, e1, e2, sk, amp, fnt(ms), fns(ms)
+    real(dp) :: nt(3), ns(3), mhat(3, 3), e, ed, e1, e2, sk, amp, fnt(ms), fns(ms)
     real(dp) :: qt(3, 3), qs(3, 3)
     type(pm_opts) :: o2
     type(pm_edge_ladder) :: lad(6)
-    integer :: m, nbt, nbs, parts, i, j, l, pass
+    integer :: m, nbt, nbs, parts, i, j, l, l0, l1, pass
     logical :: coin, over, anydw, wk, pieces
 
     m = (ft%p + 1)*(ft%p + 2)/2
@@ -301,14 +301,16 @@ contains
 
     ! The composed nL, K and nK sum edge terms that cancel by the aspect ratio of a thin
     ! triangle, so the change of a block between the two rungs of the edge ladders is its
-    ! estimate; when it exceeds tol the edge ladders are taken further, to tol over the
-    ! amplification of the change of an edge, so that every ladder climbs enough (the
-    ! pieces of a pair in contact are taken again at that tolerance).  A null K (a
-    ! coplanar pair) is judged at the scale of A, as C.
+    ! estimate, at least the rounding of the edge blocks amplified by that cancellation,
+    ! cond_eps amp; when the change exceeds tol the edge ladders are taken further, to tol
+    ! over the largest amplification amp of the change of an edge, so that every ladder
+    ! climbs enough (the pieces of a pair in contact are taken again at that tolerance).
+    ! A null K (a coplanar pair) is judged at the scale of A, as C.
     o2 = opts
     sk = 0
     e1 = 0
     e = 0
+    amp = 1
     do pass = 1, 2
       if (pass.eq.1) then
         call pm_pair_moments(pc, ft%p, k, parts, opts, a, b, c, d, e1, status, lad=lad)
@@ -355,36 +357,38 @@ contains
         call compose_k(m, nbt, nbs, gn, ngr, fs, anydw, w, mwl, a, c, d, znk)
       end if
       if (opts%fixed_order.ne.0 .or. iand(parts, pm_mom_b + pm_mom_d).eq.0) exit
-      ! The change of a block from the blocks b0, d0 of all edges at once, and the
-      ! largest amplification of the change of one edge, which sets the tolerance of the
-      ! second pass.
+      ! The change of a block from the blocks b0, d0 of all edges at once (l = 0) and of
+      ! edge l alone, whose ratio to the change of the edge is its amplification.
       e2 = 0
-      amp = 1
       do l = 0, 3
+        l0 = max(l, 1)
+        l1 = merge(3, l, l.eq.0)
         e = 0
         if (iand(ops, pm_op_nl).ne.0) then
           bl(1:m, 1:m, :) = b(1:m, 1:m, :)
-          bl(1:m, 1:m, max(l, 1):max(l, 3)) = b0(1:m, 1:m, max(l, 1):max(l, 3))
+          bl(1:m, 1:m, l0:l1) = b0(1:m, 1:m, l0:l1)
           call compose_l(m, nbt, nbs, k, gn, ft%dnxf, .true., mgl, fs, a, bl, z0)
           e = change(znl, z0, 0.0_dp)
           if (l.gt.0) amp = max(amp, e/max(layer(b, b0, l), tiny(1.0_dp)))
         end if
         if (wk) then
           dl(1:m, 1:m, :) = d(1:m, 1:m, :)
-          dl(1:m, 1:m, max(l, 1):max(l, 3)) = d0(1:m, 1:m, max(l, 1):max(l, 3))
+          dl(1:m, 1:m, l0:l1) = d0(1:m, 1:m, l0:l1)
+          ed = 0
           if (iand(ops, pm_op_k).ne.0) then
             call compose_k(m, nbt, nbs, ft%fk, ngp, fs, anydw, w, mwl, a, c, dl, z0)
-            e = max(e, change(zk, z0, sk))
+            ed = change(zk, z0, sk)
           end if
           if (iand(ops, pm_op_nk).ne.0) then
             call compose_k(m, nbt, nbs, gn, ngr, fs, anydw, w, mwl, a, c, dl, z0)
-            e = max(e, change(znk, z0, sk))
+            ed = max(ed, change(znk, z0, sk))
           end if
-          if (l.gt.0) amp = max(amp, e/max(layer(d, d0, l), tiny(1.0_dp)))
+          if (l.gt.0) amp = max(amp, ed/max(layer(d, d0, l), tiny(1.0_dp)))
+          e = max(e, ed)
         end if
         if (l.eq.0) e2 = e
       end do
-      est = max(e1, e2)
+      est = max(e1, e2, cond_eps*amp)
       if (e2.le.opts%tol .or. e1.gt.opts%tol) exit
       o2%tol = max(0.3_dp*opts%tol/amp, 1.0e-16_dp)
     end do
