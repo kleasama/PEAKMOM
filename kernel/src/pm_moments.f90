@@ -113,7 +113,8 @@ module pm_moments
 ! the larger diameter dm and conditioning cond, the shared vertices nsh, the distance
 ! ratio r, the degree (the start of an adaptive ladder) and rate of the far rule, the
 ! kind of the pair and, for a pair in contact beyond its shared vertices, the nc contact
-! points cp.
+! points cp; gap when r is the bounding-sphere gap of a far pair whose exact distance
+! cannot move the start (its ladder takes the exact rate where a decision needs it).
   integer, parameter :: pm_kind_far = 1
   integer, parameter :: pm_kind_near = 2
   integer, parameter :: pm_kind_touch = 3
@@ -122,6 +123,7 @@ module pm_moments
   type pm_pair
     real(dp) :: pt(3, 3), ps(3, 3), dm, cond, r, rate, cp(3, pm_max_contacts)
     integer :: nsh, deg, kind, nc
+    logical :: gap
   end type pm_pair
 
 ! The state of the ladder of one edge block B^(l) (edge l of pt against ps; transposed
@@ -214,10 +216,10 @@ contains
 ! rule from the model (b the tolerance term, pm_far_b), far when r >= far_ratio and the
 ! degree is within pm_far_maxdeg or fixed (a fixed order above it takes the top rule,
 ! pm_far_rule_degree), the degree of an adaptive far pair from far_guard on and below
-! thin_cond lowered to its start (far_start); a pair with shared vertices or closer than
-! snap is in contact (overlapping, or at contact points beyond the shared vertices) or
-! touching; else near.  An electrical size kabs dm above max_kdiam is the one input left
-! to reject.
+! thin_cond lowered to its start (far_start), the exact distance skipped where it cannot
+! move the start; a pair with shared vertices or closer than snap is in contact
+! (overlapping, or at contact points beyond the shared vertices) or touching; else near.
+! An electrical size kabs dm above max_kdiam is the one input left to reject.
 
   pure subroutine pm_classify(pt0, ps0, dm, cond, p, kabs, b, opts, tsum, ssum, trad, &
        srad, pc, status)
@@ -232,8 +234,9 @@ contains
     integer, intent(out) :: status
 
 ! Local variables
-    real(dp) :: o(3), kd
-    integer :: i
+    real(dp) :: o(3), kd, phi, rc, rate
+    integer :: i, d, ds
+    logical :: gate
 
     pc%dm = dm
     pc%cond = cond
@@ -243,6 +246,7 @@ contains
     pc%nsh = 0
     pc%nc = 0
     pc%kind = pm_kind_near
+    pc%gap = .false.
     kd = kabs*dm
     status = pm_err_invalid_argument
     if (kd.gt.max_kdiam) return
@@ -260,16 +264,47 @@ contains
       if (min(dist2(pc%pt(:, 1), pc%pt(:, 2)), dist2(pc%pt(:, 2), pc%pt(:, 3)), &
            dist2(pc%pt(:, 3), pc%pt(:, 1))).le.0.0_dp) status = pm_err_degenerate_triangle
       if (status.ne.pm_status_ok) return
-      if (pc%nsh.eq.0) pc%r = tri_dist(pc%pt, pc%ps)/dm
+    end if
+    ! The exact distance r only where it can move the start: the start does not rise with
+    ! r, and r_s <= r <= r_c (the centroid distance over dm), so when the start at r_s is
+    ! the floor or equals the start at r_c, r_s is kept with its degree and rate (gap).
+    gate = .false.
+    phi = -1
+    if (pc%nsh.eq.0 .and. pc%r.lt.far_sphere) then
+      gate = opts%fixed_order.eq.0 .and. pc%r.ge.max(far_guard, opts%far_ratio)
+      if (gate) then
+        call pm_far_model(pc%r, kd, b, p, pc%deg, pc%rate)
+        gate = pc%deg.le.pm_far_maxdeg
+      end if
+      if (gate) then
+        rc = sqrt(dist2(tsum, ssum))/(3*dm)
+        call pm_far_model(rc, kd, b, p, d, rate)
+        if (cond.lt.thin_cond) then
+          phi = kabs*phase_spread(pc%pt, pc%ps, trad + srad)
+          ds = gate_start(pc%deg, pc%r, pc%rate, d, rc, rate, p, phi, opts%tol)
+        else
+          ds = pm_far_rule_degree(max(pc%deg, 2*p + 2))
+          if (ds.ne.pm_far_rule_degree(max(d, 2*p + 2))) ds = 0
+        end if
+        gate = ds.gt.0
+      end if
+      if (.not.gate) pc%r = tri_dist(pc%pt, pc%ps)/dm
+      pc%gap = gate
     end if
     if (pc%nsh.eq.0) then
-      call pm_far_model(pc%r, kd, b, p, pc%deg, pc%rate)
-      pc%deg = fixed_or(opts, pc%deg)
+      if (.not.gate) then
+        call pm_far_model(pc%r, kd, b, p, pc%deg, pc%rate)
+        pc%deg = fixed_or(opts, pc%deg)
+      end if
       if (pc%r.ge.opts%far_ratio .and. (pc%deg.le.pm_far_maxdeg .or. &
            opts%fixed_order.gt.0)) pc%kind = pm_kind_far
-      if (pc%kind.eq.pm_kind_far .and. opts%fixed_order.eq.0 .and. pc%r.ge.far_guard &
-           .and. cond.lt.thin_cond) pc%deg = far_start(pc%deg, p, pc%r, pc%rate, &
-           kabs*phase_spread(pc%pt, pc%ps, trad + srad), opts%tol)
+      if (gate .and. cond.lt.thin_cond) then
+        pc%deg = ds
+      else if (pc%kind.eq.pm_kind_far .and. opts%fixed_order.eq.0 .and. &
+           pc%r.ge.far_guard .and. cond.lt.thin_cond) then
+        if (phi.lt.0.0_dp) phi = kabs*phase_spread(pc%pt, pc%ps, trad + srad)
+        pc%deg = far_start(pc%deg, p, pc%r, pc%rate, phi, opts%tol)
+      end if
     else
       pc%kind = pm_kind_touch
     end if
@@ -291,16 +326,18 @@ contains
 !=========================================================================================
 ! The far moments A and, with wg, G (m, m, n and 3, m, m, n) of the n pairs pt(:, :, i),
 ! ps that pm_classify found far with the same deg, their estimates (at least the floor
-! of their conditionings cnd) and statuses as from pm_mom_pair; dm the larger diameters.
+! of their conditionings cnd) and statuses as from pm_mom_pair; dm the larger diameters,
+! gap whether r is the sphere gap of pm_classify.
 ! One sum tests the whole batch; when it is not finite, each pair is tested alone.
 
-  pure subroutine pm_mom_far(n, pt, ps, p, k, deg, rate, r, cnd, dm, wg, opts, a, g, &
-       est, status)
+  pure subroutine pm_mom_far(n, pt, ps, p, k, deg, rate, r, cnd, dm, gap, wg, opts, a, &
+       g, est, status)
     implicit none
 
 ! Parameters
     integer, value :: n, p, deg
     real(dp), intent(in) :: pt(3, 3, n), ps(3, 3), rate(n), r(n), cnd(n), dm(n)
+    logical, intent(in) :: gap(n)
     complex(dp), value :: k
     logical, value :: wg
     type(pm_opts), intent(in) :: opts
@@ -315,8 +352,8 @@ contains
 
     m = (p + 1)*(p + 2)/2
     c = 0
-    call far_block(n, pt, ps, deg, rate, r, cnd, dm, p, k, .false., wg, opts, a, c, g, &
-         est)
+    call far_block(n, pt, ps, deg, rate, r, cnd, dm, gap, p, k, .false., wg, opts, a, c, &
+         g, est)
     t = sum(a(1:m, 1:m, 1:n))
     if (wg) t = t + sum(g(:, 1:m, 1:m, 1:n))
     ok = ieee_is_finite(real(t, dp)) .and. ieee_is_finite(aimag(t))
@@ -405,7 +442,7 @@ contains
     type(pm_edge_ladder) :: el
     complex(dp), dimension(pm_max_shapes, pm_max_shapes, 1) :: a1, c1
     complex(dp) :: g1(3, pm_max_shapes, pm_max_shapes, 1)
-    real(dp) :: pt(3, 3, 1), e1(1)
+    real(dp) :: pt(3, 3, 1), e1(1), rate
     integer :: l, m
     logical :: wa, wc, wg, ok, done
 
@@ -447,9 +484,12 @@ contains
 
     est = merge(-1.0_dp, 0.0_dp, opts%fixed_order.gt.0)
     if (pc%kind.eq.pm_kind_far .and. (wg .or. wa .or. wc)) then
-      call far_block(1, pt, pc%ps, pc%deg, [pc%rate], [pc%r], [pc%cond], &
-           [max(tri_diam(pc%pt), tri_diam(pc%ps))], p, k, wc .and. .not.wg, wg, opts, &
-           a1, c1, g1, e1)
+      rate = pc%rate
+      if (pc%gap) call pm_far_model(tri_dist(pc%pt, pc%ps)/pc%dm, abs(k)*pc%dm, &
+           pm_far_b(opts%tol), p, l, rate)
+      call far_block(1, pt, pc%ps, pc%deg, [rate], [pc%r], [pc%cond], &
+           [max(tri_diam(pc%pt), tri_diam(pc%ps))], [.false.], p, k, wc .and. .not.wg, &
+           wg, opts, a1, c1, g1, e1)
       est = e1(1)
       a(1:m, 1:m) = a1(1:m, 1:m, 1)
       if (wc .and. .not.wg) c(1:m, 1:m) = c1(1:m, 1:m, 1)
@@ -1117,22 +1157,25 @@ contains
 !=========================================================================================
 ! A, C (wc) and G (wg) of the n far pairs pt(:, :, i), ps with the degree deg (the start
 ! of an adaptive ladder), the rates rate(i), distance ratios r(i), conditionings cnd(i)
-! and larger diameters dm(i): a, c (m, m, n), g (3, m, m, n).  The ladder starts at the
-! rule of deg (at least the rule of degree 2p + 2) against the rule two degrees below it,
-! below far_guard after a guard rung from the rule below that, and goes two degrees up at
-! a time; a pair leaves it when its estimate (far_est) is within tol or the degree reaches
-! pm_far_maxdeg; est is -1 at a fixed order.  The change of the last two steps is taken,
-! so that two rules that happen to agree cannot end the ladder.  A is always integrated
-! and judged, G as one family.  An adaptive ladder cuts the series of exp(ikR) for tol
-! (pm_far_series).
+! and larger diameters dm(i): a, c (m, m, n), g (3, m, m, n).  A pair whose r(i) is its
+! sphere gap (gap(i)) and whose estimate misses tol takes the exact distance and its rate
+! before the decision, so that every decision is that of the exact rate.  The ladder
+! starts at the rule of deg (at least the rule of degree 2p + 2) against the rule two
+! degrees below it, below far_guard after a guard rung from the rule below that, and goes
+! two degrees up at a time; a pair leaves it when its estimate (far_est) is within tol or
+! the degree reaches pm_far_maxdeg; est is -1 at a fixed order.  The change of the last
+! two steps is taken, so that two rules that happen to agree cannot end the ladder.  A is
+! always integrated and judged, G as one family.  An adaptive ladder cuts the series of
+! exp(ikR) for tol (pm_far_series).
 
-  pure subroutine far_block(n, pt, ps, deg, rate, r, cnd, dm, p, k, wc, wg, opts, a, c, &
-       g, est)
+  pure subroutine far_block(n, pt, ps, deg, rate, r, cnd, dm, gap, p, k, wc, wg, opts, &
+       a, c, g, est)
     implicit none
 
 ! Parameters
     integer, value :: n, deg, p
     real(dp), intent(in) :: pt(3, 3, n), ps(3, 3), rate(n), r(n), cnd(n), dm(n)
+    logical, intent(in) :: gap(n)
     complex(dp), value :: k
     logical, value :: wc, wg
     type(pm_opts), intent(in) :: opts
@@ -1142,9 +1185,9 @@ contains
 ! Local variables
     complex(dp), dimension((p + 1)*(p + 2)/2, (p + 1)*(p + 2)/2, n) :: a0, c0, a1, c1
     complex(dp), dimension(3, (p + 1)*(p + 2)/2, (p + 1)*(p + 2)/2, n) :: g0, g1
-    real(dp) :: qt(3, 3, n), ch(n), cr(n), e, u
-    integer :: act(n), m, na, ng, nk, dmod, ds, dl, d0, d1, i, j, lev
-    logical :: guard, thin
+    real(dp) :: qt(3, 3, n), ch(n), cr(n), e, u, s
+    integer :: act(n), m, na, ng, nk, dmod, ds, dl, d0, d1, i, j, lev, dd
+    logical :: guard, thin, gp(n)
 
     m = (p + 1)*(p + 2)/2
     est = -1.0_dp
@@ -1178,6 +1221,7 @@ contains
       act(j) = i
       qt(:, :, j) = pt(:, :, i)
       cr(i) = credit_rate(r(i), rate(i))
+      gp(i) = gap(i)
     end do
     ch = 0
     dl = 0
@@ -1202,6 +1246,14 @@ contains
         thin = cnd(i).ge.thin_cond
         e = far_est(u, ch(j), rung_credit(cr(i), d0, d1, thin .and. r(i).lt.far_guard), &
              cr(i), merge(d1 - dl, 0, .not.thin .and. r(i).ge.far_guard))
+        if (gp(i) .and. e.gt.opts%tol) then
+          call pm_far_model(tri_dist(qt(:, :, j), ps)/dm(i), abs(k)*dm(i), &
+               pm_far_b(opts%tol), p, dd, s)
+          cr(i) = credit_rate(r(i), s)
+          gp(i) = .false.
+          e = far_est(u, ch(j), rung_credit(cr(i), d0, d1, .false.), cr(i), &
+               merge(d1 - dl, 0, .not.thin))
+        end if
         if (.not.guard .and. (e.le.opts%tol .or. d1.ge.pm_far_maxdeg)) then
           est(i) = e
           a(1:m, 1:m, i) = a1(:, :, j)
@@ -1369,6 +1421,69 @@ contains
 ! Finished
     return
   end function far_start
+
+
+!=========================================================================================
+! The start far_start of the ratio rc (model degree dc, rate sc) when it is also the start
+! of the ratio rs < rc (degree ds, rate ss), else 0: one scan at rc carries the powers of
+! q at rs, and the start found at rc is tested at rs, whose rules below fail as they fail
+! at rc (q and the credit do not fall, nor the model degree, as the ratio falls).
+
+  pure integer function gate_start(ds, rs, ss, dc, rc, sc, p, phi, tol) result(d)
+    implicit none
+
+! Parameters
+    integer, value :: ds, dc, p
+    real(dp), value :: rs, ss, rc, sc, phi, tol
+
+! Local variables
+    real(dp) :: ws(3), wc(3), qs, qc, qns, qnc, t, x
+    integer :: dms, dmc, d0, n, i, j
+
+    dms = pm_far_rule_degree(max(ds, 2*p + 2))
+    dmc = pm_far_rule_degree(max(dc, 2*p + 2))
+    x = 2*max(rs, 1.0e-3_dp)
+    qs = 1/(x + sqrt(1 + x*x))
+    x = 2*max(rc, 1.0e-3_dp)
+    qc = 1/(x + sqrt(1 + x*x))
+    ws(1) = exp(-far_credit*ss)
+    ws(2) = ws(1)*ws(1)
+    ws(3) = ws(2)*ws(1)
+    wc(1) = exp(-far_credit*sc)
+    wc(2) = wc(1)*wc(1)
+    wc(3) = wc(2)*wc(1)
+    qns = 1
+    qnc = 1
+    t = 1
+    n = 0
+    i = 1
+    do while (pm_far_degrees(i).lt.2*p + 2)
+      i = i + 1
+    end do
+    j = max(1, i - 2)
+    do
+      d = pm_far_degrees(i)
+      do while (pm_far_degrees(j + 1).le.d - 2)
+        j = j + 1
+      end do
+      d0 = pm_far_degrees(j)
+      do while (n.lt.d0 + 1 - p)
+        n = n + 1
+        qnc = qnc*qc
+        qns = qns*qs
+        t = t*(0.25_dp*phi)/n
+      end do
+      if (d.ge.dmc) exit
+      if (start_err*(qnc + t)*wc(d - d0 - 1).le.tol) exit
+      i = i + 1
+    end do
+    if (d.lt.dms) then
+      if (start_err*(qns + t)*ws(d - d0 - 1).gt.tol) d = 0
+    end if
+
+! Finished
+    return
+  end function gate_start
 
 
 !=========================================================================================

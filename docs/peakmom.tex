@@ -1881,7 +1881,14 @@ up to $10^7d_m$), snap every vertex of $T$ within $\mathrm{snap}\cdot d_m$ of an
 of $T'$ onto it (exact matches first, each target once) and count the shared vertices $n_{sh}$. A
 triangle whose vertices are no longer distinct is status 4.
 \item $r=r_s$ when $r_s\ge4$; else, when $n_{sh}=0$, $r=\code{tri\_dist}(T,T')/d_m$ (exact,
-Algorithm~\ref{hb-alg-4.2}).
+Algorithm~\ref{hb-alg-4.2}), except where it cannot move the start: an adaptive pair with
+$r_s\ge\max(1,\code{far\_ratio})$ and $D(r_s)\le40$ keeps $r=r_s$ with its $D$ and rate
+(\code{gap}) when its start at $r_c=|\vc c_T-\vc c_{T'}|/d_m$ is also its start at $r_s$
+(\code{gate\_start}; for a thin pair, the rules of $D(r_s)$ and $D(r_c)$ agree). The start does
+not rise with $r$ and $r_s\le r\le r_c$, so it is that of the exact distance; the ladder of such
+a pair takes the exact distance and its rate before any decision whose estimate misses
+\code{tol}, so that its blocks are those of the exact distance and only its \code{est} may be
+higher (the credit at the rate of $r_s$).
 \item $n_{sh}=0$: read the degree model at $r$ (Section~\ref{hb-sec-3.3}) for the degree $D$ and
 the rate $s$; far when $r\ge$ \code{far\_ratio} and either $D\le40$ (\code{pm\_far\_maxdeg}) or
 \code{fixed\_order} $>0$ (B15), else near. An adaptive far pair from ratio 1 on whose conditioning
@@ -1937,8 +1944,8 @@ structure & module & fields & decision\\
 \code{peakmom\_opts} & \code{pm\_api} (C ABI) & \code{tol}, \code{far\_ratio}, \code{snap}, \code{fixed\_order}, \code{threads} & one struct per call, defaults from \code{peakmom\_opts\_default}; fixed by the ABI\\
 \code{pairs\_job} & \code{pm\_api} & \code{contiguous} pointer views of the vertex lists, tables, blocks, \code{est}, \code{status}; \code{grid}, \code{sym}, \code{k}, \code{b} $=$ \code{pm\_far\_b(tol)}, \code{o}, \code{p}, \code{ops}, \code{nt}, \code{ns}, the family codes \code{fam\_t}, \code{fam\_s} and counts \code{nbf\_t}, \code{nbf\_s} & one job per batched call, shared read-only by the threads; \code{b} computed once, so no logarithm per pair\\
 \code{pm\_family} & \code{pm\_compose} & \code{p}, \code{nbf}, node tables \code{fk}, \code{df}, \code{dnxf}, normal, diameter, conditioning $\kappa$, centroid sum, radius; built-in: weights \code{w}, vertices \code{vc} about the centroid, \code{rwg}, \code{div} & built once per triangle of a tile; carries what the classifier and the floor \eqref{hb-eq-3.8} need, so a pair costs one \code{max} of diameters\\
-\code{pm\_far\_pair} & \code{pm\_compose} & \code{deg}, \code{rate}, \code{r}, \code{cond}, \code{dm}, \code{pt}, \code{ps} (pair-local) & the deferred far pair of Algorithm~\ref{hb-alg-2.1}; \code{deg} $=0$ marks it done\\
-\code{pm\_pair} & \code{pm\_moments} & local triangles \code{pt}, \code{ps}, \code{dm}, \code{cond}, \code{nsh}, \code{r}, \code{deg} (the start of an adaptive far ladder), \code{rate}, \code{kind}, contact points \code{cp} and their count \code{nc} & the classified pair of Algorithm~\ref{hb-alg-2.2}, computed once and handed down, so no path classifies twice\\
+\code{pm\_far\_pair} & \code{pm\_compose} & \code{deg}, \code{rate}, \code{r}, \code{cond}, \code{dm}, \code{pt}, \code{ps} (pair-local), \code{gap} & the deferred far pair of Algorithm~\ref{hb-alg-2.1}; \code{deg} $=0$ marks it done\\
+\code{pm\_pair} & \code{pm\_moments} & local triangles \code{pt}, \code{ps}, \code{dm}, \code{cond}, \code{nsh}, \code{r}, \code{deg} (the start of an adaptive far ladder), \code{rate}, \code{kind}, contact points \code{cp} and their count \code{nc}, \code{gap} & the classified pair of Algorithm~\ref{hb-alg-2.2}, computed once and handed down, so no path classifies twice\\
 \code{pm\_edge\_ladder} & \code{pm\_moments} & \code{b}, \code{b0} (last rung; rung before or credited rule below), \code{chg} (raw change of the last rung), \code{est}, \code{er}, \code{rate}, \code{l}, \code{i} (rungs taken, 0 none), \code{deg}, \code{d0}, \code{d1}, \code{touch}, \code{near}, \code{guard}, \code{thin} & the state of one edge block's ladder, so a second pass continues the climb; \code{pm\_pair\_moments} sets \code{i} of all six whether requested or not (an unrequested ladder read with a garbage \code{i} once looped \code{pm\_edge\_more}; \code{make memcheck} guards it)\\
 \code{pair\_tables} & \code{pm\_touch} & per pair: the weights $g_a$, $g_c$ (Section~\ref{sec:touch}), Lagrange nodes, $k$, $n_d$, \code{stat} & built once per pair and order, shared by all faces and strips\\
 far strips & \code{pm\_far} (\code{pm\_far\_core.inc}) & \code{strip\_len} $=32$ observation points $\times$ \code{m} shapes, summed over the source rule; real and imaginary parts apart; 32-byte aligned & vectorisation; $A$ reduced per pair by real sums in point order, $C$ and $G$ per observation point (Section~\ref{hb-sec-4.3})\\
@@ -2440,6 +2447,7 @@ node table, plain \code{sqrt}, Miller guard & near $-7\,\%$, strips $-2\,\%$, to
 far ladder (Algorithm~\ref{hb-alg-3.2}, B14): from ratio 1 the start of an a-priori bound and the span credit, thin pairs aside; below it the guard rung & far pairs $-33/-44/0\,\%$ instructions, $-26/-39/+1\,\%$ time; sphere fill $-4.8\,\%$ instructions (320 triangles), $-26$ to $-28\,\%$ and $-21$ to $-25\,\%$ time (1280 triangles, one thread and all threads of a host with 3 or more CPUs); the guard rungs of far edges: vertex $+0.6$--$0.8\,\%$, contact $+0.3$--$1.3\,\%$, piercing $+0.3$--$1.6\,\%$ instructions & 53242e1, 956f20b\\
 far pair lean (Note 8 L1--L3, L6): real sums of $A$ per pair (Section~\ref{hb-sec-4.3}), \code{compose\_l} in real parts, tiles of $16\times16$, one finiteness sum per far group & $\mathcal L$ sym fill (1280 triangles) $-11.9/-8.2\,\%$ instructions (tol $10^{-3}/10^{-6}$), L$\mid$nK fill $-1.2/-0.0\,\%$, far $-3.6/-0.4\,\%$; time within the noise of the shared host; blocks within $9\cdot10^{-16}$ & K30\\
 far series cut below $\mathrm{tol}/1000$ (Section~\ref{sec:far}), $\mathcal L$ of built-in families by \eqref{eq:far-rwg} & $\mathcal L$ sym fill $-10.7/-5.8\,\%$ instructions, L$\mid$nK fill $-2.5/-1.3\,\%$, far $-3.7/-1.9/-0.4\,\%$ (tol $10^{-3}/10^{-6}/10^{-8}$); time within the noise of the shared host; blocks within $1.2\cdot10^{-4}$\,\code{tol} & K31\\
+exact distance only where it can move the start (Algorithm~\ref{hb-alg-2.2}) & $\mathcal L$ sym fill $-2.6/-0.5\,\%$ instructions, L$\mid$nK fill $-1.7/-0.8\,\%$, far $-6.3/-1.9/+0.4\,\%$; with the two rows above, 1280-triangle fills $-18/-6\,\%$ ($\mathcal L$ sym) and $-10/-8\,\%$ (L$\mid$nK) CPU time on one thread; blocks bitwise & K32\\
 \bottomrule
 \end{longtable}}
 {\small

@@ -659,6 +659,7 @@ contains
           real(dp) :: qt(3, 3, size(a, 3)), rate(size(a, 3)), est(size(a, 3))
           real(dp) :: rd(size(a, 3)), cnd(size(a, 3)), dm(size(a, 3))
           integer :: member(size(a, 3)), status(size(a, 3))
+          logical :: gap(size(a, 3))
 
           n = 0
           do j = j0, nf
@@ -670,10 +671,11 @@ contains
               rd(n) = far(j)%r
               cnd(n) = far(j)%cond
               dm(n) = far(j)%dm
+              gap(n) = far(j)%gap
             end if
           end do
           call pm_mom_far(n, qt, far(j0)%ps, job%p, job%k, far(j0)%deg, rate, rd, cnd, &
-               dm, iand(job%ops, 14).ne.0, job%o, a, g, est, status)
+               dm, gap, iand(job%ops, 14).ne.0, job%o, a, g, est, status)
           do j = 1, n
             i = idx(member(j))
             call pm_tested_far(job%k, ft(fdx(member(j))), fs, job%ops, a(:, :, j), &
