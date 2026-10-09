@@ -43,7 +43,7 @@ module pm_api
 ! Test and source triangles of the tile a loop item of the grid job covers; far pairs
 ! integrated together: far_size over the square of their shape count.
   integer, parameter :: tile_t = 16
-  integer, parameter :: tile_s = 4
+  integer, parameter :: tile_s = 16
   integer, parameter :: far_size = 144
   character(len=25), parameter :: status_text(0:6) = [character(len=25) :: '', &
        'null argument', 'invalid argument', 'nonfinite input or result', &
@@ -657,7 +657,7 @@ contains
         block
           complex(dp) :: a(m, m, max(1, far_size/m**2)), g(3, m, m, max(1, far_size/m**2))
           real(dp) :: qt(3, 3, size(a, 3)), rate(size(a, 3)), est(size(a, 3))
-          real(dp) :: rd(size(a, 3)), cnd(size(a, 3))
+          real(dp) :: rd(size(a, 3)), cnd(size(a, 3)), dm(size(a, 3))
           integer :: member(size(a, 3)), status(size(a, 3))
 
           n = 0
@@ -669,10 +669,11 @@ contains
               rate(n) = far(j)%rate
               rd(n) = far(j)%r
               cnd(n) = far(j)%cond
+              dm(n) = far(j)%dm
             end if
           end do
           call pm_mom_far(n, qt, far(j0)%ps, job%p, job%k, far(j0)%deg, rate, rd, cnd, &
-               iand(job%ops, 14).ne.0, job%o, a, g, est, status)
+               dm, iand(job%ops, 14).ne.0, job%o, a, g, est, status)
           do j = 1, n
             i = idx(member(j))
             call pm_tested_far(job%k, ft(fdx(member(j))), fs, job%ops, a(:, :, j), &

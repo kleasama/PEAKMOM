@@ -1496,12 +1496,15 @@ $|k|\diam$ and the start stays at $D$; the guard rungs alone add $3.7\,\%$ to th
 \bottomrule
 \end{longtable}
 \paragraph{Scatter.}\label{hb-sec-4.3}
-\code{pm\_far\_core.inc} accumulates the strips into the pairs per observation point: for each
-point \code{ia} of the strip, its pair \code{pr = i0 + ip(a0 + ia)} and the weighted test shapes
-\code{cs = s(ip)*nw(1:m, iq)} are formed once, and \code{a(1:m, j, pr) += cs*h(ia, j)} runs over
-the source shapes \code{j} (likewise \code{c} with \code{cw} and the three components of
-\code{g}). The result is bitwise that of a scatter per (point, $i$, $j$), at $4.5\,\%$ fewer
-instructions (Table~\ref{hb-tab-8-changes}).
+\code{pm\_far\_core.inc} reduces the strips into the pairs. $A$: over the run of points of one
+pair in a strip, real sums \code{tr(:, j) += nw(:, iq)*h(ia, j, 1)} (and \code{ti} of the
+imaginary strip) continue the pair's sums point by point in point order, so that where the
+strips cut a pair does not change its sums; the factor $|T|\,|T'|/4\pi$ scales them once per
+pair. $C$ and $G$, only when wanted: for each point \code{ia}, its pair \code{pr = i0 + ip(a0 +
+ia)} and the weighted test shapes \code{cs = s(ip)*nw(1:m, iq)} are formed once, and
+\code{c(1:m, j, pr) += cw*h(ia, j)} runs over the source shapes \code{j} (likewise the three
+components of \code{g}), bitwise a scatter per (point, $i$, $j$) at $4.5\,\%$ fewer instructions
+(Table~\ref{hb-tab-8-changes}).
 
 \section{Point potentials}
 \label{sec:point}
@@ -1805,7 +1808,7 @@ C entry & work & parallel item\\
 \code{peakmom\_eval\_moments\_pair} & \code{pm\_mom\_pair}: $A$, $B$, $C$, $D$ of one pair & ---\\
 \code{peakmom\_eval\_tested\_pair} & \code{tested\_batch} with one pair: the path of a list & ---\\
 \code{peakmom\_eval\_tested\_pairs} & \code{tested\_batch(grid = false)}: pair $i$ of two stacked lists & one pair\\
-\code{peakmom\_eval\_tested\_blocks} & \code{tested\_batch(grid = true)}: every pair of two lists, \code{sym} for one list & a tile of $16\times4$ triangles\\
+\code{peakmom\_eval\_tested\_blocks} & \code{tested\_batch(grid = true)}: every pair of two lists, \code{sym} for one list & a tile of $16\times16$ triangles\\
 \code{peakmom\_eval\_point\_moments} & \code{pm\_mom\_point} per point & one point\\
 \code{peakmom\_eval\_pw\_moments} & \code{pm\_mom\_pw} per chunk of 64 directions & one chunk\\
 \bottomrule
@@ -1814,7 +1817,7 @@ The tested entries build a job of pointer views (\code{pairs\_job}) and run
 \code{tested\_tile\_i} over its work items through \code{pm\_parallel\_for}
 (Section~\ref{sec:threads}).
 \begin{algo}{(\code{tested\_tile\_i}, one work item of \code{tested\_batch}: a tile of a grid job or
-one pair of a stacked one; \code{tile\_t} $=16$, \code{tile\_s} $=4$, \code{far\_size} $=144$.)}
+one pair of a stacked one; \code{tile\_t} $=16$, \code{tile\_s} $=16$, \code{far\_size} $=144$.)}
 \label{hb-alg-2.1}
 \item For each source triangle of the tile: copy it into \code{ts} and build its family once
 (\code{side}: checks, normal, diameter, node tables).
@@ -1855,7 +1858,9 @@ r_s=\frac{|\vc c_T-\vc c_{T'}|-\rho_T-\rho_{T'}}{d_m}.
 a \code{pm\_pair}.)}
 \label{hb-alg-2.2}
 \item If $|k|d_m>10^8$: status 2.
-\item If $r_s<4$: snap every vertex of $T$ within $\mathrm{snap}\cdot d_m$ of an unmatched vertex
+\item If $r_s<4$: when $r_s\le\mathrm{snap}+10^{-8}$ (beyond, no vertex of $T$ lies within the
+snapping distance of a vertex of $T'$; the $10^{-8}$ covers the rounding of $r_s$ at coordinates
+up to $10^7d_m$), snap every vertex of $T$ within $\mathrm{snap}\cdot d_m$ of an unmatched vertex
 of $T'$ onto it (exact matches first, each target once) and count the shared vertices $n_{sh}$. A
 triangle whose vertices are no longer distinct is status 4.
 \item $r=r_s$ when $r_s\ge4$; else, when $n_{sh}=0$, $r=\code{tri\_dist}(T,T')/d_m$ (exact,
@@ -1915,11 +1920,11 @@ structure & module & fields & decision\\
 \code{peakmom\_opts} & \code{pm\_api} (C ABI) & \code{tol}, \code{far\_ratio}, \code{snap}, \code{fixed\_order}, \code{threads} & one struct per call, defaults from \code{peakmom\_opts\_default}; fixed by the ABI\\
 \code{pairs\_job} & \code{pm\_api} & \code{contiguous} pointer views of the vertex lists, tables, blocks, \code{est}, \code{status}; \code{grid}, \code{sym}, \code{k}, \code{b} $=$ \code{pm\_far\_b(tol)}, \code{o}, \code{p}, \code{ops}, \code{nt}, \code{ns}, the family codes \code{fam\_t}, \code{fam\_s} and counts \code{nbf\_t}, \code{nbf\_s} & one job per batched call, shared read-only by the threads; \code{b} computed once, so no logarithm per pair\\
 \code{pm\_family} & \code{pm\_compose} & \code{p}, \code{nbf}, node tables \code{fk}, \code{df}, \code{dnxf}, normal, diameter, conditioning $\kappa$, centroid sum, radius & built once per triangle of a tile; carries what the classifier and the floor \eqref{hb-eq-3.8} need, so a pair costs one \code{max} of diameters\\
-\code{pm\_far\_pair} & \code{pm\_compose} & \code{deg}, \code{rate}, \code{r}, \code{cond}, \code{pt}, \code{ps} (pair-local) & the deferred far pair of Algorithm~\ref{hb-alg-2.1}; \code{deg} $=0$ marks it done\\
+\code{pm\_far\_pair} & \code{pm\_compose} & \code{deg}, \code{rate}, \code{r}, \code{cond}, \code{dm}, \code{pt}, \code{ps} (pair-local) & the deferred far pair of Algorithm~\ref{hb-alg-2.1}; \code{deg} $=0$ marks it done\\
 \code{pm\_pair} & \code{pm\_moments} & local triangles \code{pt}, \code{ps}, \code{dm}, \code{cond}, \code{nsh}, \code{r}, \code{deg} (the start of an adaptive far ladder), \code{rate}, \code{kind}, contact points \code{cp} and their count \code{nc} & the classified pair of Algorithm~\ref{hb-alg-2.2}, computed once and handed down, so no path classifies twice\\
 \code{pm\_edge\_ladder} & \code{pm\_moments} & \code{b}, \code{b0} (last rung; rung before or credited rule below), \code{chg} (raw change of the last rung), \code{est}, \code{er}, \code{rate}, \code{l}, \code{i} (rungs taken, 0 none), \code{deg}, \code{d0}, \code{d1}, \code{touch}, \code{near}, \code{guard}, \code{thin} & the state of one edge block's ladder, so a second pass continues the climb; \code{pm\_pair\_moments} sets \code{i} of all six whether requested or not (an unrequested ladder read with a garbage \code{i} once looped \code{pm\_edge\_more}; \code{make memcheck} guards it)\\
 \code{pair\_tables} & \code{pm\_touch} & per pair: the weights $g_a$, $g_c$ (Section~\ref{sec:touch}), Lagrange nodes, $k$, $n_d$, \code{stat} & built once per pair and order, shared by all faces and strips\\
-far strips & \code{pm\_far} (\code{pm\_far\_core.inc}) & \code{strip\_len} $=32$ observation points $\times$ \code{m} shapes, summed over the source rule; real and imaginary parts apart; 32-byte aligned & vectorisation; the scatter into the pairs runs per observation point (Section~\ref{hb-sec-4.3})\\
+far strips & \code{pm\_far} (\code{pm\_far\_core.inc}) & \code{strip\_len} $=32$ observation points $\times$ \code{m} shapes, summed over the source rule; real and imaginary parts apart; 32-byte aligned & vectorisation; $A$ reduced per pair by real sums in point order, $C$ and $G$ per observation point (Section~\ref{hb-sec-4.3})\\
 \code{node\_abc} & \code{pm\_shapes} & constant table of the multi-indices $(3,10,3)$ & replaced a routine that rebuilt the table per call (near $-7\,\%$)\\
 Gauss and far-rule tables & \code{pm\_quadrature}, \code{pm\_far} & Gauss--Legendre nodes and the 12 tabled far rules with their weighted shapes, filled once by \code{pm\_init}; Dunavant and orbit rules are constants & no table building per pair\\
 \bottomrule
@@ -1961,7 +1966,10 @@ turns the zeroing of the strip accumulators into \code{memset} calls in \code{pm
 which keeps the work arrays of the ladder and of a far group off the heap; each costs 3 to 5\%
 of a fill when dropped.
 \item Complex arithmetic in the vectorised paths is split into real and imaginary strips;
-$A$ and $C$ are accumulated in real pairs and combined once per strip.
+$A$ is reduced into its pairs by real sums joined once per pair, and \code{compose\_l}
+contracts the real and imaginary parts apart, one complex result per entry. One sum tests a
+far group for finiteness; a group that fails it is tested pair by pair, so a pair's status
+does not depend on its group.
 \item Determinism: pair indices are handed out dynamically (an atomic counter), but each pair
 is computed independently in the same order of operations, so batched results are bitwise
 identical for any thread count and equal to the single-pair entry.
@@ -1989,7 +1997,7 @@ sinh rules & base order 32, 16 oscillation points, 6 panels of 48: 288 points a 
 level in chunks of 432, a touching level whole (2880), the rays of a thin source whole (1152) &
 \code{pm\_sinh\_rule}\\
 triangle rules & Dunavant degree 17 (61 points); node elimination, even degrees 18--40 (294 points); product degree 40 (441, point and near-remainder paths) & \code{pm\_quadrature}\\
-far pairs per group & $\lfloor144/M^2\rfloor$, from a tile of 16 test by 4 source triangles & \code{pm\_api}\\
+far pairs per group & $\lfloor144/M^2\rfloor$, from a tile of 16 test by 16 source triangles & \code{pm\_api}\\
 near centres per level & 12 & \code{pm\_near}\\
 contact points, pieces & 12, 25 & \code{pm\_contact}\\
 piece splits & 2 deep & \code{pm\_moments::piece\_depth}\\
@@ -2413,6 +2421,7 @@ node table, plain \code{sqrt}, Miller guard & near $-7\,\%$, strips $-2\,\%$, to
 \code{-mprefer-vector-width=256} for \code{peakmom\_v4} & far 16.5 $\to$ 13.3~$\mu$s on the 2-vCPU AVX-512 host of 1.1, at or below \code{peakmom\_v3} & 862f22b\\
 \code{pm\_eik}: the largest distance by a vectorised loop instead of \code{maxval(abs(r))} & far $-1.5$ to $-2.1\,\%$, near $-0.8$ to $-2.0\,\%$, sphere fill $-1.0\,\%$ instructions; far $-4$ to $-8\,\%$, fills $-3$ to $-6\,\%$ time; results bitwise equal & 6477f31\\
 far ladder (Algorithm~\ref{hb-alg-3.2}, B14): from ratio 1 the start of an a-priori bound and the span credit, thin pairs aside; below it the guard rung & far pairs $-33/-44/0\,\%$ instructions, $-26/-39/+1\,\%$ time; sphere fill $-4.8\,\%$ instructions (320 triangles), $-26$ to $-28\,\%$ and $-21$ to $-25\,\%$ time (1280 triangles, one thread and all threads of a host with 3 or more CPUs); the guard rungs of far edges: vertex $+0.6$--$0.8\,\%$, contact $+0.3$--$1.3\,\%$, piercing $+0.3$--$1.6\,\%$ instructions & 53242e1, 956f20b\\
+far pair lean (Note 8 L1--L3, L6): real sums of $A$ per pair (Section~\ref{hb-sec-4.3}), \code{compose\_l} in real parts, tiles of $16\times16$, one finiteness sum per far group & $\mathcal L$ sym fill (1280 triangles) $-11.9/-8.2\,\%$ instructions (tol $10^{-3}/10^{-6}$), L$\mid$nK fill $-1.2/-0.0\,\%$, far $-3.6/-0.4\,\%$; time within the noise of the shared host; blocks within $9\cdot10^{-16}$ & K30\\
 \bottomrule
 \end{longtable}}
 {\small
@@ -2426,6 +2435,7 @@ change & measured\\
 change & measured\\
 \midrule
 \endhead
+far $C$ and $G$ strips over the six products of the source barycentrics ($p=1$, K8) & L$\mid$nK fill $-2.7/-7.2\,\%$, far $-12\,\%$ instructions at tol $10^{-6}$; $\mathrm{n}\mathcal K$ moves $2.2\cdot10^{-15}$ per block, above the $10^{-15}$ set for a change by rounding\\
 LTO with \code{-fno-semantic-interposition} & no measurable gain\\
 minimax $\sin$, $\cos$, $\exp$ kernels in \code{pm\_eik} & about 2\,\% of far time for last-bit changes everywhere\\
 \code{contiguous} on the \code{compose\_*} dummies & created copy-in temporaries: \code{pm\_tested\_far} 243~M instructions\\

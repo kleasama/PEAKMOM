@@ -80,8 +80,11 @@ module pm_moments
   real(dp), parameter :: thin_cond = 10.0_dp
   integer, parameter :: plateau_rule = 20
   real(dp), parameter :: start_err = 0.1_dp
-! Distance ratio from which the bounding-sphere gap replaces the exact distance.
+! Distance ratio from which the bounding-sphere gap replaces the exact distance, and the
+! margin of that gap over snap from which no vertex can be snapped (its rounding at
+! coordinates up to 1e7 diameters).
   real(dp), parameter :: far_sphere = 4.0_dp
+  real(dp), parameter :: snap_margin = 1.0e-8_dp
 ! Rounding floor of the moments of a pair: machine epsilon times the conditioning d^2/2A
 ! of its thinner triangle, the relative error of an area or a normal computed from the
 ! vertices (a self pair of a cap of height 1e-6 d is off by 2e-11).
@@ -251,7 +254,8 @@ contains
     end do
     pc%r = (sqrt(dist2(tsum, ssum))/3 - trad - srad)/dm
     if (pc%r.lt.far_sphere) then
-      call snap_pair(pc%pt, pc%ps, opts%snap*dm, pc%nsh)
+      if (pc%r.le.opts%snap + snap_margin) call snap_pair(pc%pt, pc%ps, opts%snap*dm, &
+           pc%nsh)
       ! A triangle whose vertices are not distinct at the snapping distance has collapsed.
       if (min(dist2(pc%pt(:, 1), pc%pt(:, 2)), dist2(pc%pt(:, 2), pc%pt(:, 3)), &
            dist2(pc%pt(:, 3), pc%pt(:, 1))).le.0.0_dp) status = pm_err_degenerate_triangle
@@ -287,32 +291,35 @@ contains
 !=========================================================================================
 ! The far moments A and, with wg, G (m, m, n and 3, m, m, n) of the n pairs pt(:, :, i),
 ! ps that pm_classify found far with the same deg, their estimates (at least the floor
-! of their conditionings cnd) and statuses as from pm_mom_pair.
+! of their conditionings cnd) and statuses as from pm_mom_pair; dm the larger diameters.
+! One sum tests the whole batch; when it is not finite, each pair is tested alone.
 
-  pure subroutine pm_mom_far(n, pt, ps, p, k, deg, rate, r, cnd, wg, opts, a, g, est, &
-       status)
+  pure subroutine pm_mom_far(n, pt, ps, p, k, deg, rate, r, cnd, dm, wg, opts, a, g, &
+       est, status)
     implicit none
 
 ! Parameters
     integer, value :: n, p, deg
-    real(dp), intent(in) :: pt(3, 3, n), ps(3, 3), rate(n), r(n), cnd(n)
+    real(dp), intent(in) :: pt(3, 3, n), ps(3, 3), rate(n), r(n), cnd(n), dm(n)
     complex(dp), value :: k
     logical, value :: wg
     type(pm_opts), intent(in) :: opts
-    complex(dp), intent(inout) :: a(:, :, :), g(:, :, :, :)
+    complex(dp), intent(inout), contiguous :: a(:, :, :), g(:, :, :, :)
     real(dp), intent(out) :: est(n)
     integer, intent(out) :: status(n)
 
 ! Local variables
-    complex(dp) :: c(1, 1, 1)
+    complex(dp) :: c(1, 1, 1), t
     integer :: i, l, m
     logical :: ok
 
     m = (p + 1)*(p + 2)/2
     c = 0
-    call far_block(n, pt, ps, deg, rate, r, cnd, p, k, .false., wg, opts, a, c, g, est)
-    ok = finite_block(reshape(a(1:m, 1:m, 1:n), [m*m, n]))
-    if (ok .and. wg) ok = finite_block(reshape(g(:, 1:m, 1:m, 1:n), [3*m*m, n]))
+    call far_block(n, pt, ps, deg, rate, r, cnd, dm, p, k, .false., wg, opts, a, c, g, &
+         est)
+    t = sum(a(1:m, 1:m, 1:n))
+    if (wg) t = t + sum(g(:, 1:m, 1:m, 1:n))
+    ok = ieee_is_finite(real(t, dp)) .and. ieee_is_finite(aimag(t))
     do i = 1, n
       if (est(i).ge.0.0_dp) est(i) = max(est(i), cond_eps*cnd(i))
       status(i) = finish(est(i), opts%tol)
@@ -440,8 +447,9 @@ contains
 
     est = merge(-1.0_dp, 0.0_dp, opts%fixed_order.gt.0)
     if (pc%kind.eq.pm_kind_far .and. (wg .or. wa .or. wc)) then
-      call far_block(1, pt, pc%ps, pc%deg, [pc%rate], [pc%r], [pc%cond], p, k, &
-           wc .and. .not.wg, wg, opts, a1, c1, g1, e1)
+      call far_block(1, pt, pc%ps, pc%deg, [pc%rate], [pc%r], [pc%cond], &
+           [max(tri_diam(pc%pt), tri_diam(pc%ps))], p, k, wc .and. .not.wg, wg, opts, &
+           a1, c1, g1, e1)
       est = e1(1)
       a(1:m, 1:m) = a1(1:m, 1:m, 1)
       if (wc .and. .not.wg) c(1:m, 1:m) = c1(1:m, 1:m, 1)
@@ -1108,8 +1116,8 @@ contains
 
 !=========================================================================================
 ! A, C (wc) and G (wg) of the n far pairs pt(:, :, i), ps with the degree deg (the start
-! of an adaptive ladder), the rates rate(i), distance ratios r(i) and conditionings
-! cnd(i): a, c (m, m, n), g (3, m, m, n).  The ladder starts at the rule of deg (at least
+! of an adaptive ladder), the rates rate(i), distance ratios r(i), conditionings cnd(i)
+! and larger diameters dm(i): a, c (m, m, n), g (3, m, m, n).  The ladder starts at the rule of deg (at least
 ! the rule of degree 2p + 2) against the rule two degrees below it, below far_guard after
 ! a guard rung from the rule below that, and goes two degrees up at a time; a pair leaves
 ! it when its estimate (far_est) is within tol or the degree reaches pm_far_maxdeg; est
@@ -1117,13 +1125,13 @@ contains
 ! that happen to agree cannot end the ladder.  A is always integrated and judged, G as
 ! one family.
 
-  pure subroutine far_block(n, pt, ps, deg, rate, r, cnd, p, k, wc, wg, opts, a, c, g, &
-       est)
+  pure subroutine far_block(n, pt, ps, deg, rate, r, cnd, dm, p, k, wc, wg, opts, a, c, &
+       g, est)
     implicit none
 
 ! Parameters
     integer, value :: n, deg, p
-    real(dp), intent(in) :: pt(3, 3, n), ps(3, 3), rate(n), r(n), cnd(n)
+    real(dp), intent(in) :: pt(3, 3, n), ps(3, 3), rate(n), r(n), cnd(n), dm(n)
     complex(dp), value :: k
     logical, value :: wc, wg
     type(pm_opts), intent(in) :: opts
@@ -1133,7 +1141,7 @@ contains
 ! Local variables
     complex(dp), dimension((p + 1)*(p + 2)/2, (p + 1)*(p + 2)/2, n) :: a0, c0, a1, c1
     complex(dp), dimension(3, (p + 1)*(p + 2)/2, (p + 1)*(p + 2)/2, n) :: g0, g1
-    real(dp) :: qt(3, 3, n), ch(n), dmp(n), cr(n), e, u
+    real(dp) :: qt(3, 3, n), ch(n), cr(n), e, u
     integer :: act(n), m, na, ng, nk, dmod, ds, dl, d0, d1, i, j
     logical :: guard, thin
 
@@ -1166,7 +1174,6 @@ contains
       end if
       act(j) = i
       qt(:, :, j) = pt(:, :, i)
-      dmp(i) = max(tri_diam(pt(:, :, i)), tri_diam(ps))
       cr(i) = credit_rate(r(i), rate(i))
     end do
     ch = 0
@@ -1186,7 +1193,7 @@ contains
       do j = 1, na
         i = act(j)
         u = rel_change(a1(:, :, j), a0(:, :, j), c1(:, :, j), c0(:, :, j), m, .true., &
-             wc, dmp(i))
+             wc, dm(i))
         if (wg) u = max(u, sum(mag(g1(:, :, :, j) - g0(:, :, :, j)))/ &
              max(sum(mag(g1(:, :, :, j))), tiny(1.0_dp)))
         thin = cnd(i).ge.thin_cond

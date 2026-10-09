@@ -51,11 +51,11 @@ module pm_compose
   end type pm_family
 
 ! A far pair that pm_tested_pair leaves to pm_mom_far (deg > 0): the rule degree, rate,
-! distance ratio and conditioning of pm_classify and the triangles in the frame of the
-! source.
+! distance ratio, conditioning and larger diameter of pm_classify and the triangles in the
+! frame of the source.
   type pm_far_pair
     integer :: deg = 0
-    real(dp) :: rate, r, cond, pt(3, 3), ps(3, 3)
+    real(dp) :: rate, r, cond, dm, pt(3, 3), ps(3, 3)
   end type pm_far_pair
 
 contains
@@ -181,7 +181,7 @@ contains
          opts, ft%csum, fs%csum, ft%rad, fs%rad, pc, status)
     if (status.ne.pm_status_ok) return
     if (present(far) .and. pc%kind.eq.pm_kind_far) then
-      far = pm_far_pair(pc%deg, pc%rate, pc%r, pc%cond, pc%pt, pc%ps)
+      far = pm_far_pair(pc%deg, pc%rate, pc%r, pc%cond, pc%dm, pc%pt, pc%ps)
       return
     end if
     call tested_direct(pc, k, ft, fs, ops, opts, zl, znl, zk, znk, i4k, i4nk, est, &
