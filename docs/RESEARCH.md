@@ -20,7 +20,7 @@ Deposits are under research/.
 | 10 | piercing pairs by homogeneity about the common segment (X1) | 9 | 22–10,650 times fewer instructions on 51 pairs at tol $10^{-6}$ | $p = 1$, $k\,d_{\max} \le 7.5$ only | hand-off |
 | 11 | contacts at a vertex and folded common edges by homogeneity about the touching point (X3; B27, B29) | 10 | every judged contact of validation's corpus at $k\,d$ 2.4 within tol, or at status 5 by the floor; 35–1849 times fewer instructions on folded contacts | $p = 1$, $k\,d_{\max} \le 7.5$ only | hand-off |
 | 12 | touching strips: $v$-moments contracted before the strip | — | `kernel_strip` is 75 % of a common-vertex pair | 16 lanes at 512 bit measured slower in 1.2 | open |
-| 13 | far ladder of one rule: an a-priori bound or a null rule for the lower rung | 3 | the lower rung is 24 % of a far pair at $k\,d$ 2.4, tol $10^{-6}$ | null rules miss 19 % of pair errors | open |
+| 13 | far pairs on one rule: an a-priori estimate (N3.1)–(N3.2) for the lower rung (O1–O3) | 3 | far pair −20 % to −30 %, fill −13 % instructions (`instr.py`); point pairs 0.64–0.82 of master on fills | `est` rests on the populations of Note 3 ($S = 20$, 1.4 times the largest ratio), none at status 0 above tol there | hand-off |
 | 14 | near potentials above $k\,d \approx 30$: the subtracted series and the remainder rule | 5 | the remainder of $A$ and $C$ is 363 M of the near pair of `instr.py` at $k\,d$ 24, tol $10^{-8}$ | the floor of the subtracted terms grows as $(k\,d)^m/m!$ | open |
 | 15 | $e^{ikR}$ in the far strips: range reduction, recurrences, 512 bit | 4 | strip products 42 % / 70 % of a far pair at tol $10^{-3}$ / $10^{-6}$ after ranks 2 and 3 | 512 bit measured slower on this host | open |
 | 16 | triangle tables once per distinct triangle within a call | 4 | 7 % of a far pair at tol $10^{-3}$ after ranks 2 and 3 | none: bitwise identical | open |
@@ -174,6 +174,82 @@ $10^{-3}$ and $10^{-6}$ at status 0 within tol, at $10^{-9}$ within tol or at st
 status 0 above tol (the bow-tie excepted); `instr.py`: the near class falls at $k\,d$ 2.4 under H1, the others stay; a
 right isosceles self pair at five turns at one instruction count (T2).
 
+## Note 3. Far pairs on one rule: an a-priori estimate for the lower rung
+
+Equations (N3.k) are this note's; (3.k) stay the manual's.
+
+**3.1 Question.** Algorithm 3.3 evaluates an adaptive far pair on two rules, $D_0$ and $D_1$ (three below $r = 1$): the
+lower rung is 24 % of a far pair at $k\,d$ 2.4, tol $10^{-6}$, and far pairs are 99 % of a fill's pairs. Can an
+a-priori bound certify one rule, honest on Note 1's populations?
+
+**3.2 Result.** Not the start's bound (3.16) as it stands: where the line of the centroids runs along a normal (a copy
+above, opposite sides of a sphere) the phase across $T$ is quadratic, $k|\xi_\perp|^2/2R_0$, and $e^{i\beta t^2} =
+e^{i\beta/2}e^{i(\beta/2)T_2(t)}$ has Chebyshev coefficients $2|J_j(\beta/2)| \approx 2(\beta/4)^j/j!$ at degree $2j$,
+half the rate of the plane wave that (3.16) carries. With that term,
+
+$$ \hat\varepsilon_d = 0.1\Big[q^n + \frac{(\Phi/4)^n}{n!} + \frac{(\beta/4)^j}{j!}\Big],\qquad
+ n = d + 1 - p,\ j = \lfloor n/2\rfloor,\ \beta = \frac{|k|\max(\rho_T, \rho_{T'})^2}{2R_0}, \tag{N3.1} $$
+
+$q$ and $\Phi$ as in (3.16), $\rho$ the radii of (4.1), $R_0$ the distance of the centroids, one rule carries
+
+$$ d^* = \min\{d \ge 2p + 2 : S\,\hat\varepsilon_d \le \text{tol}\},\qquad \text{est} = \max\big(S\,\hat\varepsilon_{d^*},\
+ 3\cdot10^{-14},\ \varepsilon_\kappa\big), \tag{N3.2} $$
+
+Algorithm 3.3 where no rule to 40 qualifies. Populations (902 pairs on the far route below conditioning 10; 9,612
+cases; tol $10^{-3}$, $10^{-4}$, $10^{-6}$, $10^{-8}$, $10^{-10}$, $10^{-12}$; 57,672 runs): fills, the level-3
+icosphere and the plate of 40 × 40 cells, 50 pairs per octave of $r_s$ from 0.25 to 64 (`default_rng(3)`), weighted by
+the octave's population, $k\,d$ 0.3, 0.72, 2.4, 7.2 ($d$ the mean diameter), $p$ 1–3; random, 150 pairs at gaps
+0.26–8 $d$ (`stress.random_tri`, a third caps of conditioning 2–10; `default_rng(11)`), $k\,d$ 0.3, 2.4, 12, $p$ 1 and
+3; adversarial, an equilateral triangle against its mirror facing an edge, a small triangle facing an edge, a copy above
+an edge and a copy above, at gaps $0.26\cdot8^{j/12}$ ($j = 0, \dots, 12$), $k\,d$ and $p$ as random. Errors of $A$
+and $C$ by (3.17) at every rule (fixed orders) against degree 40 where it agrees with 38 within $10^{-14}$, else
+subdivision ($4^2$ pieces of $12^2$ points, 67 cases); $L$ and $nK$ at $p = 1$. Replay of Algorithm 3.3 and (N3.2) on
+these blocks; the prototype (scratch build of 2d37d06) takes the replay's rule on 8,197 of 8,204 sampled one-rule runs
+and its `est` within 5 % on 8,174, the rest at the edge of tol by the classifier's distance.
+
+Table 3.1. Error over $\hat\varepsilon_d$ on the 64,259 rules whose error lies between $10^{-13}$ and 0.1; (N3.2) at $S
+= 20$: runs at status 0 above tol, largest error/`est`.
+
+| bound | largest error/$\hat\varepsilon_d$ | 99.9 % | median | status 0 above tol | error/`est` |
+|---|---|---|---|---|---|
+| (3.16), two terms | 6,227 (copy above), 3,862 (sphere, $r_s$ 8–16) | 57 | 0.27 | 31 | 152 |
+| (N3.1) | 14.7 (random cap, rule 8) | 5.8 | 0.21 | 0 | 0.73 |
+
+Under (N3.1), $S$ = 10, 15, 20, 30 leave 1 (1.05 tol), 0, 0, 0 runs at status 0 above tol; every error lies within 10
+`est`, the $L$ and $nK$ blocks within tol at status 0. `est` over the error (errors above $10^{-13}$): median 78, 1 %
+below 6.0 at $S = 20$, against 28 and 1.16 for master's ladder.
+
+Table 3.2. Point pairs $\sum n_d^2$ under (N3.2), $S = 20$, over master's ladder (fills weighted): from `far_guard`
+($r \ge 1$) / from $r = 0.25$.
+
+| set | $10^{-3}$ | $10^{-4}$ | $10^{-6}$ | $10^{-8}$ | $10^{-10}$ | $10^{-12}$ |
+|---|---|---|---|---|---|---|
+| fills | 0.82 / 0.81 | 0.76 / 0.75 | 0.74 / 0.72 | 0.68 / 0.67 | 0.67 / 0.66 | 0.64 / 0.63 |
+| random | 0.97 / 0.72 | 0.94 / 0.72 | 0.95 / 0.73 | 0.93 / 0.81 | 0.93 / 0.83 | 0.93 / 0.80 |
+| adversarial | 1.00 / 0.68 | 0.98 / 0.68 | 0.99 / 0.71 | 0.98 / 0.79 | 0.98 / 0.86 | 0.98 / 0.86 |
+
+Table 3.3. `instr.py` (callgrind, SSE2), the prototype at $S = 20$ against the baseline of 2d37d06.
+
+| from | far, $k\,d$ 2.4, $10^{-6}$ | 2.4, $10^{-8}$ | 24, $10^{-8}$ | fill | other classes |
+|---|---|---|---|---|---|
+| `far_guard` | −20.3 % | −24.0 % | −29.7 % | −13.2 % | −0.08 % to 0 |
+| $r = 0.25$ | −20.3 % | −24.0 % | −29.7 % | −17.9 % | piercing +0.56 %, +1.21 % at $k\,d$ 2.4 (its pieces' far pairs) |
+
+`stress.py` (`far`, `ladder`, `electrical`; seed 0) ends the same cases above tol on both (19, 14, 0 of 7776, 1680,
+540) and the same status 5.
+
+**3.3 Hand-off.** From `far_guard`; below it the guard rung stays (a rise in the piercing class, Table 3.3).
+
+| step | change |
+|---|---|
+| O1 | `pm_classify`: an adaptive far pair from `far_guard` below `thin_cond` takes $d^*$ and `est` of (N3.2), $S = 20$ (`single_safety`), $\beta$ from the radii and centroids it has, the three terms multiplied up as (3.16)'s; where no rule to 40 qualifies, `far_start` as today |
+| O2 | `far_block`: a batch of such pairs evaluates the rule of $d^*$ once and returns that `est` (at least `far_floor`; `pm_mom_far` adds $\varepsilon_\kappa$) |
+| O3 | `pm_pair` and `pm_far_pair` carry the one-rule flag and `est`; `far_block` batches by degree and flag (the prototype marks $d^* + 1000$ and keeps `est` in `rate`) |
+
+Checks: `instr.py` as Table 3.3, the baseline saved again; the far blocks of the sphere fill within tol of master at tol
+$10^{-12}$; `stress.py` with no new case at status 0 above tol; `test_accuracy`'s far pairs within their bound. Risk: the
+bound rests on these populations, as the start's constant 0.1 does: $S = 20$ is 1.4 times the largest ratio seen; the
+fixed orders and thin pairs keep their routes; `est` grows (median 78 times the error against 28).
 ## Note 7. Far pairs past the model's degree: strong loss and large $k\,d$ (B16)
 
 **7.1 Question.** A pair at $r \ge$ `far_ratio` whose model degree $D$ (3.14) exceeds 40 goes to the near route
