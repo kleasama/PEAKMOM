@@ -106,7 +106,7 @@ The step-by-step tutorial is Chapter 2 of `../docs/peakmom.tex`.
 | Contact beyond the shared vertices (a vertex on an edge or face, edges crossing or piercing, within `snap`·diam) | both triangles split at the contact points into pieces that share them exactly; the moments of the pieces mapped through the parent shapes and summed | summed absolute changes of the pieces over the size of the sum |
 | Coplanar overlap (a vertex inside the other triangle, or edges crossing properly) | the overlap polygon (clipping) fanned, the rest of each triangle swept about its centroid; every piece pair coincides, touches or is apart; C = 0, the identity term over the overlap | as for contact; a piece pair without a result (change above 1 or not finite) is left out and its reach counted |
 | Near (distance < `far_ratio`·diam, or far degree > 40) | rules collapsed from the vertex of T farthest from T′ with sinh panels about the closest approaches of the rays to T′; inner potentials: even powers of ikR through the eighth in closed form (1/R … R⁵, w/R³ … wR⁵), smooth remainder by a rule of calibrated degree, checked against the rule six degrees away at the closest points and raised when it misses; a thin T′ (closed forms cancelling beyond tol/10) collapsed from its sharpest vertex with exact ray moments | a-priori order and one more, the remainder check and the floor of the potentials |
-| Far | symmetric triangle rules (Dunavant to degree 17, node elimination for the even degrees 18 to 40: 67 to 294 points against the 100 to 441 of the collapsed product) starting at the calibrated degree D against the rule two degrees below (below distance ratio 1 after a guard rung from the rule below that), two degrees up at a time until met: two evaluations for most pairs | largest change of the last two steps, credited with the model rate (below distance ratio 1 the rate of a triangle side-on to an edge) |
+| Far | symmetric triangle rules (Dunavant to degree 17, node elimination for the even degrees 18 to 40: 67 to 294 points against the 100 to 441 of the collapsed product) starting against the rule two degrees below at the calibrated degree D (below distance ratio 1 after a guard rung from the rule below that) or, from ratio 1 for a pair that is not thin, at the least rule whose rule below an a-priori bound puts within tol, two degrees up at a time until met: two evaluations for most pairs | largest change of the last two steps, credited with the model rate (below distance ratio 1 the rate of a triangle side-on to an edge; from ratio 1 the previous change over its own span) |
 | Far tested pairs | A and ∫∫N<sub>i</sub>∇g N<sub>j</sub> in one pass: 𝓛, n×𝓛, 𝒦, n×𝒦 need no edge integrals; every far pair of a tile (classified by the exact distance when the bounding spheres are closer than 4 diam) that shares the source triangle and the rule degree is integrated in one call, each with its own estimate | as far |
 | Point potentials | decomposition about the closest point of T′, sinh maps, calibrated direct rules away from T′ | two successive orders |
 | Plane-wave moments | collapsed Gauss at a calibrated order | `tol` |
@@ -131,9 +131,11 @@ Against `validation/reference.py` (27 cases: k ∈ {0, 2−0.4i, 10}, p ≤ 3, a
 | Worst error, near pairs | 1.2e-8 | 5.3e-10 | 3.4e-13 (status 5 at k·diam = 12) |
 | Status OK with error above 10 tol | 0 | 0 | 0 |
 
-Far pairs (20000 random pairs of five shapes, ratios 1.3 to 32, k·diam ≤ 12, p = 1..3, A and ∇g, tol 1e-4 to
-1e-12) against degree 40: worst error 0.98 tol, no status 0 above tol except one case at tol 1e-4 (1.24 tol, the
-margin of the degree model), every error within 3.1× of `est`.
+Far pairs (20000 random pairs of five shapes, ratios 0.25 to 32, k·diam ≤ 12, p = 1..3, A, B, C, D, tol 1e-4 to
+1e-12) against degree 40, 1.3: 9 status-0 results above tol, at most 1.6 tol, each at or below its error in 1.2.0
+(1.2.0: 87, at most 6.9 tol), every error above 1e-12 within 3.1× of `est`; of the 7776 cases of `stress.py far`
+(needles, a small triangle facing an edge) 7 far pairs at gap/diam 0.26 to 0.3 up to 1.8 tol, and 14 near pairs
+below 0.25 diam up to 2.9 tol (the near route's estimate).
 Random pairs (2000 common-edge, common-vertex and near pairs of three shapes including a sliver, and 4280 near
 pairs at gaps from 0.002 to 0.25 diam with random, hovering and offset placements; k·diam ≤ 12, p = 1 and 3,
 tol 1e-4 to 1e-12) against fixed order 40: no block above 10 tol with status 0 (1.5 tol for the touching pairs),

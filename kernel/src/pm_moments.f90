@@ -17,7 +17,7 @@ module pm_moments
   use pm_touch, only: pm_touch_tri, pm_touch_edge
   use pm_near, only: pm_near_tri, pm_near_edge, pm_near_floor
   use pm_far, only: pm_far_tri, pm_far_edge, pm_far_model, pm_far_b, pm_far_rule_degree, &
-       pm_far_maxdeg
+       pm_far_degrees, pm_far_maxdeg
   use pm_point, only: pm_point_eval
   use pm_pw, only: pm_pw_eval, pm_pw_order
 
@@ -70,12 +70,16 @@ module pm_moments
 ! far_floor.  A ladder below the distance ratio far_guard credits at credit_rate, starts
 ! with a guard rung, the rule below its first, so that it never ends on a single change,
 ! and for a pair of conditioning from thin_cond takes no credit on its rung to the rule
-! of degree plateau_rule (the rules 14 to 20 of a needle share one plateau).
+! of degree plateau_rule (the rules 14 to 20 of a needle share one plateau).  From
+! far_guard on an adaptive ladder of a pair below thin_cond starts at the rule whose rule
+! below start_err predicts within tol (far_start) and credits its previous change over
+! that change's own span.
   real(dp), parameter :: far_credit = 0.75_dp
   real(dp), parameter :: far_floor = 3.0e-14_dp
   real(dp), parameter :: far_guard = 1.0_dp
   real(dp), parameter :: thin_cond = 10.0_dp
   integer, parameter :: plateau_rule = 20
+  real(dp), parameter :: start_err = 0.1_dp
 ! Distance ratio from which the bounding-sphere gap replaces the exact distance.
   real(dp), parameter :: far_sphere = 4.0_dp
 ! Rounding floor of the moments of a pair: machine epsilon times the conditioning d^2/2A
@@ -99,8 +103,9 @@ module pm_moments
 
 ! A classified pair in the frame of T' (pm_classify): the local triangles after snapping,
 ! the larger diameter dm and conditioning cond, the shared vertices nsh, the distance
-! ratio r, the degree and rate of the far rule, the kind of the pair and, for a pair in
-! contact beyond its shared vertices, the nc contact points cp.
+! ratio r, the degree (the start of an adaptive ladder) and rate of the far rule, the
+! kind of the pair and, for a pair in contact beyond its shared vertices, the nc contact
+! points cp.
   integer, parameter :: pm_kind_far = 1
   integer, parameter :: pm_kind_near = 2
   integer, parameter :: pm_kind_touch = 3
@@ -200,9 +205,11 @@ contains
 ! the exact distance below it when no vertex is shared; the degree and rate of the far
 ! rule from the model (b the tolerance term, pm_far_b), far when r >= far_ratio and the
 ! degree is within pm_far_maxdeg or fixed (a fixed order above it takes the top rule,
-! pm_far_rule_degree); a pair with shared vertices or closer than snap is in
-! contact (overlapping, or at contact points beyond the shared vertices) or touching;
-! else near.  An electrical size kabs dm above max_kdiam is the one input left to reject.
+! pm_far_rule_degree), the degree of an adaptive far pair from far_guard on and below
+! thin_cond lowered to its start (far_start); a pair with shared vertices or closer than
+! snap is in contact (overlapping, or at contact points beyond the shared vertices) or
+! touching; else near.  An electrical size kabs dm above max_kdiam is the one input left
+! to reject.
 
   pure subroutine pm_classify(pt0, ps0, dm, cond, p, kabs, b, opts, tsum, ssum, trad, &
        srad, pc, status)
@@ -251,6 +258,9 @@ contains
       pc%deg = fixed_or(opts, pc%deg)
       if (pc%r.ge.opts%far_ratio .and. (pc%deg.le.pm_far_maxdeg .or. &
            opts%fixed_order.gt.0)) pc%kind = pm_kind_far
+      if (pc%kind.eq.pm_kind_far .and. opts%fixed_order.eq.0 .and. pc%r.ge.far_guard &
+           .and. cond.lt.thin_cond) pc%deg = far_start(pc%deg, p, pc%r, pc%rate, &
+           kabs*phase_spread(pc%pt, pc%ps, trad + srad), opts%tol)
     else
       pc%kind = pm_kind_touch
     end if
@@ -1072,14 +1082,15 @@ contains
 
 
 !=========================================================================================
-! A, C (wc) and G (wg) of the n far pairs pt(:, :, i), ps with the model degree deg, the
-! rates rate(i), distance ratios r(i) and conditionings cnd(i): a, c (m, m, n),
-! g (3, m, m, n).  The ladder starts at the rule of deg (at least the rule of degree
-! 2p + 2) against the rule two degrees below it, below far_guard after a guard rung from
-! the rule below that, and goes two degrees up at a time; a pair leaves it when its
-! credited change est is within tol or the degree reaches pm_far_maxdeg; est is -1 at a
-! fixed order.  The change of the last two steps is taken, so that two rules that happen
-! to agree cannot end the ladder.  A is always integrated and judged, G as one family.
+! A, C (wc) and G (wg) of the n far pairs pt(:, :, i), ps with the degree deg (the start
+! of an adaptive ladder), the rates rate(i), distance ratios r(i) and conditionings
+! cnd(i): a, c (m, m, n), g (3, m, m, n).  The ladder starts at the rule of deg (at least
+! the rule of degree 2p + 2) against the rule two degrees below it, below far_guard after
+! a guard rung from the rule below that, and goes two degrees up at a time; a pair leaves
+! it when its estimate (far_est) is within tol or the degree reaches pm_far_maxdeg; est
+! is -1 at a fixed order.  The change of the last two steps is taken, so that two rules
+! that happen to agree cannot end the ladder.  A is always integrated and judged, G as
+! one family.
 
   pure subroutine far_block(n, pt, ps, deg, rate, r, cnd, p, k, wc, wg, opts, a, c, g, &
        est)
@@ -1098,8 +1109,8 @@ contains
     complex(dp), dimension((p + 1)*(p + 2)/2, (p + 1)*(p + 2)/2, n) :: a0, c0, a1, c1
     complex(dp), dimension(3, (p + 1)*(p + 2)/2, (p + 1)*(p + 2)/2, n) :: g0, g1
     real(dp) :: qt(3, 3, n), ch(n), dmp(n), cr(n), e, u
-    integer :: act(n), m, na, ng, nk, dmod, ds, d0, d1, i, j
-    logical :: guard
+    integer :: act(n), m, na, ng, nk, dmod, ds, dl, d0, d1, i, j
+    logical :: guard, thin
 
     m = (p + 1)*(p + 2)/2
     est = -1.0_dp
@@ -1134,6 +1145,7 @@ contains
       cr(i) = credit_rate(r(i), rate(i))
     end do
     ch = 0
+    dl = 0
     ds = d1
     na = n
     guard = ng.gt.0
@@ -1152,8 +1164,9 @@ contains
              wc, dmp(i))
         if (wg) u = max(u, sum(mag(g1(:, :, :, j) - g0(:, :, :, j)))/ &
              max(sum(mag(g1(:, :, :, j))), tiny(1.0_dp)))
-        e = max(max(u, ch(j))*rung_credit(cr(i), d0, d1, r(i).lt.far_guard .and. &
-             cnd(i).ge.thin_cond), far_floor)
+        thin = cnd(i).ge.thin_cond
+        e = far_est(u, ch(j), rung_credit(cr(i), d0, d1, thin .and. r(i).lt.far_guard), &
+             cr(i), merge(d1 - dl, 0, .not.thin .and. r(i).ge.far_guard))
         if (.not.guard .and. (e.le.opts%tol .or. d1.ge.pm_far_maxdeg)) then
           est(i) = e
           a(1:m, 1:m, i) = a1(:, :, j)
@@ -1177,6 +1190,7 @@ contains
       end if
       if (nk.eq.0) exit
       na = nk
+      dl = d0
       d0 = d1
       d1 = max(ds, pm_far_rule_degree(d1 + 2))       ! the guard rung is followed by ds
     end do
@@ -1243,6 +1257,112 @@ contains
 ! Finished
     return
   end function rung_credit
+
+
+!=========================================================================================
+! Estimate of a far rung of change u and credit w after the rung of change ch: ch with
+! the same credit, or (span > 0) over its own span of span degrees at the rate rate; at
+! least far_floor.
+
+  pure real(dp) function far_est(u, ch, w, rate, span)
+    implicit none
+
+! Parameters
+    real(dp), value :: u, ch, w, rate
+    integer, value :: span
+
+    if (span.gt.0 .and. ch.gt.0.0_dp) then
+      far_est = max(u*w, ch*exp(-far_credit*rate*(span - 1)), far_floor)
+    else
+      far_est = max(max(u, ch)*w, far_floor)
+    end if
+
+! Finished
+    return
+  end function far_est
+
+
+!=========================================================================================
+! Start of the far ladder of a pair of distance ratio r, rate rate, phase spread phi and
+! model degree deg: the least rule degree d from that of 2p + 2 whose rule below,
+! of degree d0, is predicted within tol after the credit of the rung,
+! start_err (q^n + (phi/4)^n/n!) e^(-far_credit rate (d - d0 - 1)) <= tol with
+! n = d0 + 1 - p and q = e^(-asinh(2 max(r, 1e-3))), else the rule of max(deg, 2p + 2).
+
+  pure integer function far_start(deg, p, r, rate, phi, tol) result(d)
+    implicit none
+
+! Parameters
+    integer, value :: deg, p
+    real(dp), value :: r, rate, phi, tol
+
+! Local variables
+    real(dp) :: w(3), q, qn, t, x
+    integer :: dmod, d0, n, i, j
+
+    dmod = pm_far_rule_degree(max(deg, 2*p + 2))
+    x = 2*max(r, 1.0e-3_dp)
+    q = 1/(x + sqrt(1 + x*x))
+    w(1) = exp(-far_credit*rate)
+    w(2) = w(1)*w(1)
+    w(3) = w(2)*w(1)
+    qn = 1
+    t = 1
+    n = 0
+    i = 1
+    j = 1
+    do while (pm_far_degrees(i).lt.2*p + 2)
+      i = i + 1
+    end do
+    ! The rules from 4 lie 2 to 4 degrees above their rule below.
+    do
+      d = pm_far_degrees(i)
+      if (d.ge.dmod) return
+      do while (pm_far_degrees(j + 1).le.d - 2)
+        j = j + 1
+      end do
+      d0 = pm_far_degrees(j)
+      do while (n.lt.d0 + 1 - p)
+        n = n + 1
+        qn = qn*q
+        t = t*(0.25_dp*phi)/n
+      end do
+      if (start_err*(qn + t)*w(d - d0 - 1).le.tol) return
+      i = i + 1
+    end do
+
+! Finished
+    return
+  end function far_start
+
+
+!=========================================================================================
+! Phase spread over |k| of a far pair: the larger over T = pt and T' = ps of the extent
+! along the line of the centroids plus (rho_T + rho_T')^2/(2 R0), at most the diameter
+! of the triangle; R0 the distance of the centroids, rad = rho_T + rho_T' the sum of the
+! radii about them.
+
+  pure real(dp) function phase_spread(pt, ps, rad)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: pt(3, 3), ps(3, 3)
+    real(dp), value :: rad
+
+! Local variables
+    real(dp) :: u(3), a(3), b(3), r0, h
+
+    u = (pt(:, 1) + pt(:, 2) + pt(:, 3) - ps(:, 1) - ps(:, 2) - ps(:, 3))/3
+    r0 = norm2(u)
+    a = matmul(u, pt)/r0
+    b = matmul(u, ps)/r0
+    h = rad*rad/(2*r0)
+    phase_spread = max(min(tri_diam(pt), maxval(a) - minval(a) + h), &
+         min(tri_diam(ps), maxval(b) - minval(b) + h))
+
+! Finished
+    return
+  end function phase_spread
 
 
 !=========================================================================================

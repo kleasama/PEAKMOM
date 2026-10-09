@@ -138,7 +138,8 @@ $$ r_s = \frac{|c_T - c_{T'}| - \rho_T - \rho_{T'}}{d_m} \tag{2.1} $$
 3. $r = r_s$ when $r_s \ge 4$, else $r = \text{tri\_dist}(T, T')/d_m$ (exact, Algorithm 4.2) when
    $n_{sh} = 0$.
 4. $n_{sh} = 0$: read the degree model at $r$ (§3.3): $D$, rate $s$; kind far when $r \ge$ `far_ratio` and
-   $D \le 40$ or the order is fixed (B15), else near. $n_{sh} > 0$: kind touch.
+   $D \le 40$ or the order is fixed (B15), else near; an adaptive far pair from ratio 1 on that is not thin
+   carries its start (§3.4) as its degree. $n_{sh} > 0$: kind touch.
 5. $n_{sh} < 3$ and ($n_{sh} > 0$ or $r \le$ `snap`): kind overlap when the interiors are coplanar and
    overlap, else contact when `pm_contact_points` finds contact points beyond the shared vertices.
 
@@ -171,7 +172,7 @@ tolerance, which is how the composed-block pass of §3.7 refines without restart
 | `pairs_job` | `pm_api` | pointer views (`contiguous`) of the vertex lists, tables, blocks, `est`, `status`; `grid`, `sym`, `k`, `b = pm_far_b(tol)`, families, `ops` | one job per batched call, shared read-only by the threads; `b` computed once so no logarithm per pair |
 | `pm_family` | `pm_compose` | `p`, `nbf`, node tables `fk`, `df`, `dnx`, normal, diameter, conditioning $\kappa$, centroid sum, radius | built once per triangle of a tile; carries what the classifier and the floor (3.8) need so a pair costs one `max` of diameters |
 | `pm_far_pair` | `pm_compose` | `deg`, `rate`, `r`, `cond`, `pt`, `ps` (pair-local) | the deferred far pair of Algorithm 2.1 step 2; `deg = 0` marks it done |
-| `pm_pair` | `pm_moments` | local triangles `pt`, `ps`, `dm`, `cond`, `nsh`, `r`, `deg`, `rate`, `kind` (far, near, touch, overlap, contact), contact points `cp(3, nc)` | the classified pair of Algorithm 2.2, computed once and handed down, so no path classifies twice |
+| `pm_pair` | `pm_moments` | local triangles `pt`, `ps`, `dm`, `cond`, `nsh`, `r`, `deg` (the start of an adaptive far ladder), `rate`, `kind` (far, near, touch, overlap, contact), contact points `cp(3, nc)` | the classified pair of Algorithm 2.2, computed once and handed down, so no path classifies twice |
 | `pm_edge_ladder` | `pm_moments` | `b`, `b0` (last rung, rung before or credited rule below), `chg` (raw change of the last rung), `est`, `er`, `rate`, `l`, `i` (rungs taken; 0 = none), `deg`, `d0`, `d1`, `touch`, `near`, `guard`, `thin` | the state of one edge block's ladder, so a second pass continues the climb; all six of a pair have `i` set by `pm_pair_moments` whether requested or not (an unrequested ladder read with garbage `i` once looped `pm_edge_more`; `make memcheck` guards it) |
 | `pair_tables` | `pm_touch` | per pair: $g_a, g_c$ weights (3.5 of tex), Lagrange nodes, $k$, $n_d$, `stat` | built once per pair and order, shared by all faces and strips |
 | far strips | `pm_far_core.inc` | `strip_len = 32` observation points × source rule, real/imaginary parts separate, 32-byte aligned | vectorization; the scatter into the pairs runs per observation point (§4.3) |
@@ -253,10 +254,11 @@ does not climb).
 The rule of degree $d$ is the Dunavant rule for $d \le 17$ (degrees 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14,
 17) and the orbit rule of the next even degree up to 40 (`pm_far_rule_degree`).
 
-**Algorithm 3.2** (`far_block`, $n$ pairs of one source triangle, same $D$; `far_credit` $= 0.75$,
-`far_floor` $= 3\cdot10^{-14}$, `far_guard` $= 1$, `thin_cond` $= 10$).
+**Algorithm 3.2** (`far_block`, $n$ pairs of one source triangle, same start; `far_credit` $= 0.75$,
+`far_floor` $= 3\cdot10^{-14}$, `far_guard` $= 1$, `thin_cond` $= 10$, `start_err` $= 0.1$).
 
-1. $d_1 = \max(D, 2p + 2)$ snapped to a rule degree; $d_0 =$ the largest rule degree $\le d_1 - 2$.
+1. $d_1 =$ the start of the pairs (below), else $\max(D, 2p + 2)$ snapped to a rule degree; $d_0 =$ the
+   largest rule degree $\le d_1 - 2$.
 2. Guard rung: evaluate the pairs with $r <$ `far_guard` at the rule below $d_0$ and at $d_0$, their change
    $\delta$ by (3.1) kept as $u_{\text{prev}}$, none leaving; evaluate the other pairs at $d_0$,
    $u_{\text{prev}} = 0$.
@@ -267,13 +269,30 @@ $$ \text{est} = \max\!\big(\Delta\, w,\; 3\cdot10^{-14}\big),\qquad w = e^{-0.75
 
    $\sigma = s$ from `far_guard` on and $\sigma = \min\big(\operatorname{asinh}(2\max(r, 10^{-3})),\, s\big)$ below it
    (`credit_rate`), $w = 1$ on the rung to degree 20 of a guarded pair whose conditioning $\kappa$ reaches
-   `thin_cond`.
-4. A pair leaves at `est ≤ tol` or $d_1 \ge 40$; the rest continue with $d_0 \leftarrow d_1$,
-   $d_1 \leftarrow$ next rule $\ge d_1 + 2$, keeping $u$ as $u_{\text{prev}}$.
+   `thin_cond`. From `far_guard` on a pair below `thin_cond` takes instead
+   $\text{est} = \max\big(u\,w,\; u_{\text{prev}}\,e^{-0.75\,s\,(d_1 - d_{-1} - 1)},\; 3\cdot10^{-14}\big)$, the
+   previous change credited over its own span from $d_{-1}$, the coarser rule of the previous rung.
+4. A pair leaves at `est ≤ tol` or $d_1 \ge 40$; the rest continue with $d_{-1} \leftarrow d_0$,
+   $d_0 \leftarrow d_1$, $d_1 \leftarrow$ next rule $\ge d_1 + 2$, keeping $u$ as $u_{\text{prev}}$.
 
-A far edge ladder (`edge_run`) climbs the same rules. Below ratio 1 of its own distance it takes the guard
-rung, $\sigma$ and the plateau rule and keeps the raw change of its previous rung as $u_{\text{prev}}$; from
-ratio 1 on it takes the credited change of its last rung alone, as in 1.2.
+The start (`far_start`, adaptive mode, pairs from `far_guard` on below `thin_cond`) is the least rule degree
+$d_1 \ge 2p + 2$ whose rule below, of degree $d_0$, an a-priori bound puts within tol after the credit of the
+rung, or the rule of $\max(D, 2p + 2)$ if none below it does:
+
+$$ 0.1\,\big(q^{\,n} + (\Phi/4)^n/n!\big)\, e^{-0.75\,s\,(d_1 - d_0 - 1)} \le \text{tol},\qquad
+ n = d_0 + 1 - p,\quad q = e^{-\operatorname{asinh}(2\max(r, 10^{-3}))}, $$
+
+$\Phi = |k| \max_{X = T, T'} \min\big(d_X,\; w_X + (\rho_T + \rho_{T'})^2/(2R_0)\big)$ the phase spread
+(`phase_spread`; $d_X$ the diameter of $X$, $w_X$ its extent along the line of the centroids, $R_0$ their
+distance, $\rho$ the radii of (2.1)): the geometric term of a side-on pair and the Taylor term of the phase
+across the pair at the polynomial degree that the rule of degree $d_0$ leaves to the kernel. $D$ is
+calibrated so that the first rung suffices on the worst shapes; the start lets the other pairs begin lower
+(1.3). A thin pair keeps $D$: from the start, credited at $s$, a cap at $r = 1.14$ ($\kappa = 351$,
+$k\,d = 8.2$, tol $10^{-8}$) ended at degree 13 at 1.2 tol.
+
+A far edge ladder (`edge_run`) climbs the same rules from the rule of its own $D$. Below ratio 1 of its own
+distance it takes the guard rung, $\sigma$ and the plateau rule and keeps the raw change of its previous rung
+as $u_{\text{prev}}$; from ratio 1 on it takes the credited change of its last rung alone, as in 1.2.
 
 A change is the error of the coarser rule; the finer one is credited with three quarters of $\sigma$ over
 all but one of the degrees between them; the maximum over the last two steps keeps two rules that happen
@@ -281,23 +300,33 @@ to agree from ending the ladder. Below ratio 1 the rules of degree 28–32 of a 
 to an edge can agree far closer than their error, and a triangle side-on to the middle of an edge
 converges at $\operatorname{asinh}(2r)$ ($s$ is that rate at twice the distance), so there the first
 decision too takes two changes, credited at that rate (B14); the rules 14 to 20 of a needle share one error
-plateau, so the rung onto it earns no credit. Ladders from ratio 1 on are those of 1.2.
+plateau, so the rung onto it earns no credit. From ratio 1 on the previous change of a pair that is not
+thin, credited over its own span, lets a pair that climbs from a low start stop a rung earlier; a thin
+pair there keeps the ladder of 1.2.
 `fixed_order = −1` evaluates the model rule once (`est = tol`, the design value of the rule, since the
 model's own margin at the rounded degree is not an error bound: in that mode the touching rungs miss tol
 by 10–200× while the far rules beat it).
 
 Evidence: on 218 random far pairs against degree 40 the 1.0.0 ladder (start two rules below $D$, acceptance
 at tol/8 below $D$) ended two or three rules above the need, 3–4 evaluations, results 3800× below tol; the
-present ladder gives the same estimates with 2 evaluations, the 10 % quantile of the result 160× below tol.
+1.1 ladder gave the same estimates with 2 evaluations, the 10 % quantile of the result 160× below tol.
 On 234 random far pairs (five shapes, tol $10^{-4}$–$10^{-12}$) no status-0 pair is above tol. The fill of the
-1280-triangle sphere ends at the first rung for all its far pairs at tol $10^{-6}$ and $10^{-8}$.
+1280-triangle sphere ended at the first rung for all its far pairs at tol $10^{-6}$ and $10^{-8}$ (1.1).
 
 Evidence (1.3, B14): the far sweep of `stress.py far` (§6.2; 7776 first rungs at gap/$d$ 0.20–1.00 against
 order 40) had 21 silent failures (up to 40 tol) and 311 status-0 results above tol in 1.2.0; with
 Algorithm 3.2 it has none silent and 21 above tol, each at or below its error in 1.2.0: 14 at gap/$d$
 0.20–0.24, below `far_ratio` on the near route and unchanged (at most 2.9 tol, 7.8 `est`), and 7 on the far
 ladders at 0.26–0.30 (at most 1.8 tol, 2.2 `est`); status 5 on 158 cases against 128 (the 30 new at tol
-$10^{-10}$, 11 of them silent before, with errors of at most 0.27 tol).
+$10^{-10}$, 11 of them silent before, with errors of at most 0.27 tol). On 20 000 random far pairs (five
+shapes, $r$ 0.25–32, $k\,d \le 12$, $p$ 1–3, tol $10^{-4}$–$10^{-12}$, $A$, $B$, $C$, $D$ against degree 40; the
+19 863 whose rules 38 and 40 agree within tol/10) status 0 above tol fell from 87 cases (at most 6.9 tol) to
+9 (at most 1.6 tol, each at or below its error in 1.2.0), none silent in either, status 5 on 152 in both,
+and every error above $10^{-12}$ is within 3.1 `est` (9.2 in 1.2.0). Instructions (§6.4): far pairs
+−33.4 % and −43.6 % ($k\,d$ 2.4 at tol $10^{-6}$ and $10^{-8}$) and unchanged at $k\,d$ 24 (there $\Phi$ reaches
+$|k|\,d$ and the start stays at $D$), the sphere fill −4.8 % (the guard rungs alone +3.7 %); the far edges of
+common-vertex pairs and of the pieces of pairs in contact pay their guard rungs, vertex +0.6–0.8 %, contact
++0.3–1.3 %, piercing +0.3–1.6 %.
 
 ### 3.5 Near remainder rule and floor
 
@@ -882,6 +911,7 @@ last).
 | node table, plain `sqrt`, Miller guard | near −7 %, strips −2 %, touching −4 % | 3365873, 9434861, 1f3c04f |
 | `-mprefer-vector-width=256` for `peakmom_v4` | far 16.5 → 13.3 µs on this host, now ≤ v3 | 862f22b |
 | `pm_eik`: the largest distance by a vectorised loop instead of `maxval(abs(r))` | far −1.5 to −2.1 %, near −0.8 to −2.0 %, sphere fill −1.0 % instructions; far −4 to −8 %, fills −3 to −6 % time; results bitwise equal | K2 |
+| far ladder (Algorithm 3.2, B14): from ratio 1 the start of an a-priori bound and the span credit, thin pairs aside; below it the guard rung | far pairs −33 / −44 / 0 % instructions, −26 / −39 / +1 % time; sphere fill −4.8 % instructions (320 triangles), −26 to −28 % and −21 to −25 % time (1280 triangles, one and three threads); the guard rungs of far edges: vertex +0.6–0.8 %, contact +0.3–1.3 %, piercing +0.3–1.6 % instructions | K18 |
 
 Tried and dropped: LTO with `-fno-semantic-interposition` (no measurable gain); minimax $\sin/\cos/\exp$
 kernels in `pm_eik` (≈ 2 % of far time for last-bit changes everywhere); `contiguous` on the `compose_*`
