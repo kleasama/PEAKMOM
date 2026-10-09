@@ -524,6 +524,7 @@ path & contents\\
 \code{reports/} & tables written by the pipeline (not tracked)\\
 \code{.github/workflows/ci.yml} & every push to master and every pull request (a new push to a pull request cancels its run in progress; a master run is never cancelled, a queued one is replaced by the newer push): build and test on Ubuntu 24.04 (with Octave, quick stress, the package config and the package from a venv; memcheck and the instruction-count gate in jobs of their own), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64)\\
 \code{.github/workflows/manual.yml} & pushes to master and pull requests that touch \code{docs/peakmom.tex}, \code{kernel/examples/plate.*} or the workflow, releases, manual dispatch: compiles the manual; Actions artifact \code{peakmom-pdf} (14 days), asset of each release; a dispatch with input \code{tag} builds that release's manual and attaches it\\
+\code{.github/workflows/}\allowbreak\code{nightly.yml} & daily at 02:17 UTC, manual dispatch, pull requests that touch the workflow; four Ubuntu 24.04 jobs, each report a Markdown artifact: \code{stress} (\code{make test}, the suites per library in the run summary; without AVX-512 the \code{peakmom\_v4} checks under Intel SDE 9.33, \code{-skx}, skipped with a note in the summary when its download fails; the full \code{stress.py}), \code{reference} (\code{stress.py -{}-only reference}, numba and SciPy from pip in a venv), \code{bench-validate} (\code{make bench validate}: \code{bench.md}, \code{sphere.md}, \code{dielectric\_sphere.md}, \code{emcc.md}), \code{coverage}\\
 \bottomrule
 \end{longtable}}
 
@@ -4070,7 +4071,7 @@ gfortran $\ge13$, gcc (C11), CMake $\ge3.21$, Ninja & the build, on Linux, macOS
 Python 3 with NumPy & the binding, the validation and the benchmarks\\
 mpmath & \code{stress.py} (the \code{static} closed forms)\\
 SciPy & \code{sphere.py}, \code{dielectric\_sphere.py}, \code{emcc.py} (Mie and EMCC)\\
-numba & \code{reference.py}, the independent integrator\\
+numba (with SciPy for its BLAS) & \code{reference.py}, the independent integrator\\
 valgrind & \code{make memcheck}, \code{make bench-instr}\\
 latexmk, pdflatex, TeX Live (\code{lmodern}, \code{latex-recommended}, \code{pictures}, \code{plain-generic}) & the manual:
   \code{cd docs \&\& latexmk -pdf -outdir=build peakmom.tex} writes \code{docs/build/peakmom.pdf}\\

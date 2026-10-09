@@ -1,0 +1,96 @@
+name: nightly
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/nightly.yml]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+defaults:
+  run:
+    shell: bash  # -eo pipefail
+env:
+  SDE: sde-external-9.33.0-2024-01-07-lin
+jobs:
+  stress:
+    timeout-minutes: 120
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build python3-numpy python3-mpmath
+      - run: make build
+      # the suites of each library the runner's CPU runs (pm_host_runs at configure)
+      - run: |
+          make test
+          for l in peakmom peakmom_v3 peakmom_v4; do
+            echo "$l suites: $(ctest --test-dir kernel/build/release -N -R "[.]$l\$" | tail -1)"
+          done | tee -a "$GITHUB_STEP_SUMMARY"
+      # without AVX-512 the checks of the v4 library run under Intel SDE (Skylake-SP)
+      - if: ${{ !cancelled() }}
+        working-directory: kernel/build/release
+        run: |
+          if grep -qw avx512f /proc/cpuinfo; then exit 0; fi
+          s=$SECONDS
+          if ! curl -fsSL "https://downloadmirror.intel.com/813591/$SDE.tar.xz" | tar -xJ -C /tmp; then
+            echo "peakmom_v4 suites not run: SDE download failed" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "SDE installed in $((SECONDS - s)) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          ctest -N -R '[.]peakmom$' | sed -n 's/.*: \([a-z]*\)[.]\([a-z0-9_]*\)[.]peakmom$/bin\/test_\1_peakmom_v4 \2/p' > cases
+          echo "bin/test_accuracy_peakmom_v4 ../../test" >> cases
+          xargs -P 4 -L 1 "/tmp/$SDE/sde64" -skx -- < cases
+          echo "peakmom_v4 under SDE: $(wc -l < cases) tests in $((SECONDS - s)) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !cancelled() }}
+        run: mkdir -p reports && python3 kernel/validation/stress.py > reports/stress.md
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: stress
+          path: reports/stress.md
+  reference:
+    timeout-minutes: 300
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      # numba (its np.dot needs SciPy's BLAS) is not packaged for Ubuntu 24.04
+      - run: |
+          sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q numpy scipy numba
+      - run: make build
+      - run: mkdir -p reports && /tmp/venv/bin/python kernel/validation/stress.py --only reference > reports/reference.md
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: reference
+          path: reports/reference.md
+  bench:
+    timeout-minutes: 120
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build python3-numpy python3-scipy
+      - run: make build
+      - run: make bench
+      - if: ${{ !cancelled() }}
+        run: make validate
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: bench-validate
+          path: reports/*.md
+  coverage:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build python3-numpy
+      - run: make coverage
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: coverage
+          path: reports/coverage.md
