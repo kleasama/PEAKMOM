@@ -1,7 +1,7 @@
 """Fill throughput on the PEC sphere of sphere.py: wall time per RWG entry of the EFIE matrix eta <f, L f>, and of
 it with the magnetic-field matrix <f, K f>, and the entry error (2.1) of each against PEAKMOM at tol 1e-10, for PEAKMOM
 at each tol and for Bempp-cl 0.4.2 at each quadrature order on its OpenCL backend, whose magnetic_field with its SNC
-dual is -<f, K f> (docs/BENCHMARKS.md, chapter 6).  Cost: best of --repeat fills.  With --rcs, the EFIE alone, each
+dual is -<f, K f> (docs/peakmom.tex, §5.9).  Cost: best of --repeat fills.  With --rcs, the EFIE alone, each
 fill solved for sphere.py's plane wave and its far field graded against Mie.  Needs PoCL.
 """
 import argparse

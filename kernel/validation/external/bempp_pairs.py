@@ -1,6 +1,6 @@
 """Bempp-cl on the test pairs of pairs.py: error and µs per pair of block L at each order of its singular rule
 (touching pairs) or regular rule (every other pair), until the error falls below 1e-13 or order 20, the highest of
-its regular rules (docs/BENCHMARKS.md, chapter 5).  Cost: best of --repeat calls.  Needs bempp-cl 0.4.2.
+its regular rules (docs/peakmom.tex, §5.8).  Cost: best of --repeat calls.  Needs bempp-cl 0.4.2.
 """
 import argparse
 

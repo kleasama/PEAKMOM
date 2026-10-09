@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the competitor pair integrators of docs/BENCHMARKS.md from pinned commits, outside the tree, into
+# Builds the competitor pair integrators of docs/peakmom.tex §5 from pinned commits, outside the tree, into
 # $PEAKMOM_EXTERNAL (default ~/.cache/peakmom-external): DIRECTFN and DEMCEM with touching, their driver, and
 # SCUFF-EM with scuff, its driver.  SCUFF-EM needs autoconf, automake, libtool, readline, BLAS and LAPACK.
 set -eu
