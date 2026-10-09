@@ -37,7 +37,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 | `reports/` | tables written by the pipeline (not tracked) |
 | `docs/peakmom.tex` (`.pdf`) | textbook |
 | `README.md`, `CHANGELOG.md`, `LICENSE`, `docs/HANDBOOK.md`, `PROGRESS.md` | the entry page, the release notes and the BSD 3-Clause license; this handbook; the progress tracker of the 1.1 and 1.2 series |
-| `.github/workflows/ci.yml` | for every push and pull request: build and test on Ubuntu 24.04 (with Octave, quick stress, the package config and the package from a venv; memcheck and the instruction-count gate of §6.4 in jobs of their own on the same image), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64) |
+| `.github/workflows/ci.yml` | for every push to master and every pull request (a new push to a pull request cancels its run in progress; a master run is never cancelled, a queued one is replaced by the newer push): build and test on Ubuntu 24.04 (with Octave, quick stress, the package config and the package from a venv; memcheck and the instruction-count gate of §6.4 in jobs of their own on the same image), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64) |
 
 ### 1.2 Pipeline
 

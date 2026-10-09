@@ -233,7 +233,7 @@ does not compile on glibc (`Dl_info` needs `_GNU_SOURCE`); without Octave 10/10 
 
 | # | step | status | notes |
 |---|---|---|---|
-| I1 | this checklist | ☑ | ids I1–I18, checkpoints ⟂I1–⟂I5 |
+| I1 | this checklist | ☑ | ids I1–I20, checkpoints ⟂I1–⟂I5 |
 | I2 | gateway compiles on glibc (`_GNU_SOURCE`); `make build` green with Octave present | ☑ | `example_octave` is the regression test (it fails to build on the old source) |
 | I3 | stale docs: textbook title 1.2; `pm_far_class` → `pm_classify` (tex :288, 1290, 1346); single classification in `pm_mom_pair` (tex :1352–1355); `pm_shape_count` private (tex :278); install/wheel limit (tex :1732); platform-neutral library wording (`PEAKMOM_KERNEL.md`, `peakmom.py`) | ☑ | source comments (`pm_compose.f90:54`, `pm_api.f90:1`, `peakmom.h:1`) fixed by the kernel thread in 3cfb1cb |
 | ⟂I1 | review | ☐ | |
@@ -256,6 +256,7 @@ does not compile on glibc (`Dl_info` needs `_GNU_SOURCE`); without Octave 10/10 
 | I17 | release: `CHANGELOG.md` from 1.3.1–1.3.4, tracked PDF rebuilt | ☐ | |
 | I18 | layout proposal for integrators (not applied unasked) | ☐ | |
 | I19 | CI time: memcheck and the instruction-count gate in jobs of their own; memcheck one process per check | ☑ | runner: `linux` 3 m 16 s, `gate` 3 m 39 s, `memcheck` 11 m 57 s (1257 s of valgrind over 629 s, both runner cores busy; longest check `scale.similar_piercing` 227 s), so CI 17 m → 12 m; here memcheck 5 m 41 s on 4 CPUs against at least 7 m 23 s for the symmetry suite in one process |
+| I20 | CI `concurrency` per ref: a new push to a pull request cancels its run in progress; a master run is never cancelled, a master run still queued behind it is replaced by the newer push, so the tip is always checked | ☑ | a superseded pull-request run bills only up to its cancellation, against 36 billed minutes for a full run (Ubuntu 1×, Windows 2×, macOS 10×) |
 | ⟂I5 | review | ☐ | |
 
 ### 1.3.3 Benchmark and validation
