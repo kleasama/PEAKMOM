@@ -12,7 +12,7 @@ Ranked by expected effect and confidence; refreshed by every note.
 | rank | proposal | note | effect, measured or expected | risk | state |
 |---|---|---|---|---|---|
 | 1 | far ladders below $r = 1$: guard rung, credit at the edge rate | 1 | removes the far silent failures of 1.2.0 (6 of 3240 adversarial pairs at 11–35 tol and 21 cases of `check_far` at up to 40 tol, §1.1) with no new case above tol; instructions: fill +3.7 %, vertex, contact and piercing pairs +0.3 to +1.6 %, other classes unchanged (Table 1.5) | none: estimates only grow | in master (B14) |
-| 2 | far pairs from $r = 1$: start from the two-term error model, span credit | 1, 8 | with rank 1: far pair −33 % / −43 % instructions at tol $10^{-6}$ / $10^{-8}$, fill −4.4 % (Table 1.5); far evaluations of the fills 0.74–0.79 of 1.2.0; evaluated as (8.2), sphere fill −4.8 % at tol $10^{-3}$ and −37 % at $10^{-6}$ (§8.4) | the span credit lowers estimates: no new case above tol on the sets of §1.5 or in `stress.py` | in master (B14) |
+| 2 | far pairs from $r = 1$: start from the two-term error model, span credit | 1, 8 | with rank 1: far pair −33 % / −43 % instructions at tol $10^{-6}$ / $10^{-8}$, fill −4.4 % (Table 1.5); far evaluations of the fills 0.74–0.79 of 1.2.0; evaluated as (8.2), sphere fill −4.8 % at tol $10^{-3}$ and −37 % at $10^{-6}$ (§8.4) | the span credit lowers estimates: no new case above tol on the sets of §1.5 or in `stress.py`; (1.9) gives a thin cap a start 1.22 tol off, so thin pairs keep the start of 1.2.0 (Table 1.6) | in master (B14) |
 | 3 | leaner far pair: real accumulation, reduction by pair, RWG compose, $e^{ikR}$ series cut at tol/1000 | 8 | sphere fill −22 % at tol $10^{-3}$, −11 % at $10^{-6}$; with rank 2 the far pair falls from 14.5 to 10.0 k instructions and from 48.2 to 22.0 k (Table 8.1); with ranks 2 and 4 the fill takes 0.69 and 0.63 of master's time | the cut series spends a factor 1000 of tol: blocks move by at most $1.2\cdot10^{-4}$ tol | hand-off |
 | 4 | exact distance only where it can move the start | 8 | fill −3.1 % at tol $10^{-3}$, −0.4 % at $10^{-6}$ (§8.5) | none: blocks bit for bit, estimates of the gated pairs up to 1.26 times higher | hand-off |
 | 5 | near pairs to the far route when the model degree is 16 or less | 8 | at tol $10^{-3}$ a pair sent far costs a median quarter of its near evaluation, the near set 0.80 of its time (Table 8.4); nothing at tol $\le 10^{-6}$ | rank 1's guarded estimate certifies it below $r = 0.26$, untested there: at most 0.40 tol on 1476 cases | hand-off |
@@ -258,8 +258,8 @@ of 1.2.0: there (1.7) raised groups of the sets by up to 2.7 % and ended one new
 B1. Phase spread $\Phi = \max(\Phi_T, \Phi_{T'})$ of (1.6), from the centroids and the radii of (2.1)
 that `pm_classify` has.
 
-B2. Start. With $d_{\text{mod}} =$ `pm_far_rule_degree`$(\max(D, 2p + 2))$, $d_1$ is the smallest rule
-degree $d \ge 2p + 2$ below $d_{\text{mod}}$ with
+B2. Start (corrected by B14). With $d_{\text{mod}} =$ `pm_far_rule_degree`$(\max(D, 2p + 2))$, $d_1$ is the
+smallest rule degree $d \ge 2p + 2$ below $d_{\text{mod}}$ with
 
 $$ \hat\varepsilon_{d_0}\, e^{-0.75\,s\,(d - d_0 - 1)} \le \text{tol}, \qquad d_0 = \texttt{far\_below}(d), \tag{1.9} $$
 
@@ -268,7 +268,8 @@ edge rate by design: the cap of (3.3) stands for the growth of $e^{ikR}$ off the
 carries in its second term. A scan down from $d_{\text{mod}}$ that stops at its first failure finds the
 same $d_1$ on 83,160 grid cases ($r$ 1–64, $k\,d$ 0.01–60, tol $10^{-3}$–$10^{-12}$, $p$ 1–3, $\Phi$
 0.3–1 of $|k|\,d_m$), at one or two tests per pair. `pm_classify` keeps $d_1$ as the pair's degree, so that
-`far_block` batches by it; the fixed orders keep $D$.
+`far_block` batches by it; the fixed orders keep $D$. A thin pair, $\max(\kappa_T, \kappa_{T'}) \ge 10$, keeps
+the start of 1.2.0, as in B3: on a thin cap (1.9) gives degree 13, whose rule errs 1.22 tol (Table 1.6).
 
 B3. Span credit. Unless $\max(\kappa_T, \kappa_{T'}) \ge 10$, the previous change is credited over its own
 span:
@@ -315,12 +316,26 @@ phase, and a change can fall far below the error (Donaldson and Elliott 1972; Es
 The guard rung and the edge rate make the estimate honest on the sets of §1.5, not in general. On guarded
 ladders status 0 above tol remains at most 2.6 tol: 0.8 % of the adversarial pairs at tol $10^{-10}$ and
 $10^{-12}$ and 4 or 5 of 1208 sweep cases at $10^{-10}$, nearly all at $r$ 0.26–0.31 on rungs from 26 → 28
-to 38 → 40; on the others the cases of 1.2.0 stay, up to 1.5 tol (random, $10^{-8}$). A rule along the
-long axis of a thin triangle (proposal 17) would remove the needle cases. At complex $k$ ($k\,d = 2.4i$,
-$10i$, $2.4(1 + 0.3i)$, $10(1 + 0.3i)$; the random and adversarial pairs, $A$ with $G$) neither step ends a
-ladder above 10 tol, where 1.2.0 ends four at up to 38 tol, nor above tol a case that 1.2.0 does not, the
-largest at 1.7 tol; these sets, mostly below $r = 1$, cost 1.07–1.47 (A) and 1.06–1.45 (A + B) of 1.2.0.
-The constant 0.1 of (1.7) was set on the fills and moves cost only.
+to 38 → 40; on the others the cases of 1.2.0 stay, up to 1.5 tol (random, $10^{-8}$). B14 leaves 9 of 19,863
+random far pairs at status 0 above tol, each at or below its error in 1.2.0; four are thin pairs at $r \ge 1$
+(Table 1.6). A rule along the long axis of a thin triangle (proposal 17) would remove the needle cases. At
+complex $k$ ($k\,d = 2.4i$, $10i$, $2.4(1 + 0.3i)$, $10(1 + 0.3i)$; the random and adversarial pairs, $A$ with
+$G$) neither step ends a ladder above 10 tol, where 1.2.0 ends four at up to 38 tol, nor above tol a case that
+1.2.0 does not, the largest at 1.7 tol; these sets, mostly below $r = 1$, cost 1.07–1.47 (A) and 1.06–1.45
+(A + B) of 1.2.0. The constant 0.1 of (1.7) was set on the fills and moves cost only.
+
+Table 1.6. B14 (956f20b) against its base (5bec22d, the far ladders of 1.2.0): 20,000 random far pairs
+(`randfar.py`: five shapes, $r$ 0.25–32, $k\,d$ 0–12, $p$ 1–3, tol $10^{-4}$–$10^{-12}$), counted on the
+19,863 whose rules 38 and 40 agree within tol/10 (`summary.log`), and a thin cap (`ladder12504.log`);
+/mnt/project-files/kernel/b14-random-far/.
+
+| | 1.2.0 | B14 |
+|---|---|---|
+| status 0 above tol | 87, at most 6.87 tol | 9, at most 1.63 tol |
+| status 0 above 10 tol | 0 | 0 |
+| status 5 | 152 | 152, no status changed |
+| error/`est`, errors above $10^{-12}$ | at most 9.2 | at most 3.07 |
+| thin cap: conditioning 351, $r$ 1.14, $k\,d$ 8.19, $p$ 1, tol $10^{-8}$ | start 17, error of $A$, $C$ $5.3\cdot10^{-4}$ tol | the same; (1.9) would start at 13, error of $A$, $C$ 1.22 tol |
 
 ## Note 2. Near pairs by homogeneity; touching ladders at loose tol
 
