@@ -3,7 +3,7 @@
 ! weighted shapes are only as wide as m, not as the largest order.
 
 ! Parameters
-    integer, value :: n, p, deg
+    integer, value :: n, p, deg, lev
     real(dp), intent(in) :: pt(3, 3, n), ps(3, 3)
     complex(dp), value :: k
     logical, value :: want_a, want_c, want_g
@@ -78,7 +78,7 @@
             r(ia) = sqrt((x(a0 + ia, 1) - y(ib, 1))**2 + (x(a0 + ia, 2) - y(ib, 2))**2 + &
                  (x(a0 + ia, 3) - y(ib, 3))**2)
           end do
-          call pm_eik(k, r, na, er, ei)
+          call far_eik(k, r, na, lev, er, ei)
           r(1:na) = 1/r(1:na)
           if (want_a) then
             do ia = 1, na

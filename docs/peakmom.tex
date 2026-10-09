@@ -1377,7 +1377,13 @@ integrates $n$ pairs that share the source triangle: the source rule and the str
 once and a pair gets the same values alone or in any company. Observation points are processed in strips of 32 so that $R$, $e^{\ii kR}$
 (\code{pm\_eik}: Taylor series after reduction of $\mathrm{Re}(k)R$ modulo $\pi/2$ and of
 $-\mathrm{Im}(k)R$ modulo $\ln2$, no libm calls) and the accumulations over the source points
-vectorise; $A$, $C$ and $G$ come from one pass through $g$, $F=(z-1)e^z/(4\pi R^3)$ and
+vectorise. On the strips of an adaptive far ladder the sine and cosine series stop at
+$u^7/u^8$, $u^{11}/u^{10}$ or $u^{13}/u^{14}$ for \code{tol} from $3.2\cdot10^{-4}$,
+$1.2\cdot10^{-7}$ or $2\cdot10^{-11}$, whose truncation on $|u|\le\pi/4$ ($3.1\cdot10^{-7}$,
+$1.2\cdot10^{-10}$, $2\cdot10^{-14}$) is below $\mathrm{tol}/1000$ (\code{far\_eik} at the cut of \code{pm\_far\_series}, set once
+per ladder); below, at a fixed order and on every other path the series run to $u^{17}/u^{16}$.
+A block whose strip products cancel by more than a factor 1000 would see that truncation
+reach \code{tol}; on the sphere fills it moves the blocks by at most $1.2\cdot10^{-4}$\,\code{tol}. $A$, $C$ and $G$ come from one pass through $g$, $F=(z-1)e^z/(4\pi R^3)$ and
 $\vc y F$. The degree comes from the ellipse bound (\code{pm\_far\_model}): with the nearest
 singularity at relative distance $r=\mathrm{dist}/\diam$, the Bernstein parameter
 $s=\asinh(\alpha r)$ (the rate, in e-folds per degree) and the growth $e^{\kappa\,k\diam\sinh s}$
@@ -1829,10 +1835,21 @@ and stored.
 $\lfloor144/M^2\rfloor$ at a time, and integrate each group in one call (\code{pm\_mom\_far},
 \code{far\_block}, \code{pm\_far\_tri}: one source rule, one set of strips, each pair with its own
 ladder and estimate); \code{pm\_tested\_far} composes the blocks from $A$ and $G$ (the identity
-terms of a far pair vanish) and stores them.
+terms of a far pair vanish; $\mathcal L$ of two built-in families by \eqref{eq:far-rwg}) and
+stores them.
 \item With \code{sym}, the pair $(i_t,\,i_s\ge i_t)$ also writes its mirror: the transposes, with
 $i_4$ negated.
 \end{algo}
+For two built-in families, $\vc f_m=w_m(\vc x-\vc v_m)$ on $T$ and $\vc f'_n=w'_n(\vc y-\vc v'_n)$
+on $T'$ (\code{compose\_rwg}), $\vc x-\vc v_m=\sum_iN_i(\tilde{\vc v}_i-\tilde{\vc v}_m)$ with the
+vertices $\tilde{\vc v}$ about the centroid (turned by $\nrm\times$ for $\nrm\times$RWG) gives,
+with $G_{ij}=\tilde{\vc v}_i\cdot\tilde{\vc v}'_j$,
+\begin{equation}\label{eq:far-rwg}
+\mathcal L_{mn}=-\ii k\,w_mw'_n\Big(P-T_n-U_m+G_{mn}S-\frac{4\delta}{k^2}S\Big),\quad
+S=\sum_{ij}A_{ij},\ P=\sum_{ij}A_{ij}G_{ij},\ T_n=\sum_{ij}A_{ij}G_{in},\ U_m=\sum_{ij}A_{ij}G_{mj},
+\end{equation}
+$\delta=1$ when both families have $\nabla\cdot\vc f=2w$, else 0; about the centroids the four
+sums stay of the order of $d_m^2|S|$.
 The family records the normal and the diameter, so that a pair costs one \code{max} instead of two
 checks; only a family from caller tables is tested for tangentiality, the built-in ones being
 tangential by construction. \code{tested\_direct} holds the 46~KB of work arrays that the deferred
@@ -1919,7 +1936,7 @@ structure & module & fields & decision\\
 \endhead
 \code{peakmom\_opts} & \code{pm\_api} (C ABI) & \code{tol}, \code{far\_ratio}, \code{snap}, \code{fixed\_order}, \code{threads} & one struct per call, defaults from \code{peakmom\_opts\_default}; fixed by the ABI\\
 \code{pairs\_job} & \code{pm\_api} & \code{contiguous} pointer views of the vertex lists, tables, blocks, \code{est}, \code{status}; \code{grid}, \code{sym}, \code{k}, \code{b} $=$ \code{pm\_far\_b(tol)}, \code{o}, \code{p}, \code{ops}, \code{nt}, \code{ns}, the family codes \code{fam\_t}, \code{fam\_s} and counts \code{nbf\_t}, \code{nbf\_s} & one job per batched call, shared read-only by the threads; \code{b} computed once, so no logarithm per pair\\
-\code{pm\_family} & \code{pm\_compose} & \code{p}, \code{nbf}, node tables \code{fk}, \code{df}, \code{dnxf}, normal, diameter, conditioning $\kappa$, centroid sum, radius & built once per triangle of a tile; carries what the classifier and the floor \eqref{hb-eq-3.8} need, so a pair costs one \code{max} of diameters\\
+\code{pm\_family} & \code{pm\_compose} & \code{p}, \code{nbf}, node tables \code{fk}, \code{df}, \code{dnxf}, normal, diameter, conditioning $\kappa$, centroid sum, radius; built-in: weights \code{w}, vertices \code{vc} about the centroid, \code{rwg}, \code{div} & built once per triangle of a tile; carries what the classifier and the floor \eqref{hb-eq-3.8} need, so a pair costs one \code{max} of diameters\\
 \code{pm\_far\_pair} & \code{pm\_compose} & \code{deg}, \code{rate}, \code{r}, \code{cond}, \code{dm}, \code{pt}, \code{ps} (pair-local) & the deferred far pair of Algorithm~\ref{hb-alg-2.1}; \code{deg} $=0$ marks it done\\
 \code{pm\_pair} & \code{pm\_moments} & local triangles \code{pt}, \code{ps}, \code{dm}, \code{cond}, \code{nsh}, \code{r}, \code{deg} (the start of an adaptive far ladder), \code{rate}, \code{kind}, contact points \code{cp} and their count \code{nc} & the classified pair of Algorithm~\ref{hb-alg-2.2}, computed once and handed down, so no path classifies twice\\
 \code{pm\_edge\_ladder} & \code{pm\_moments} & \code{b}, \code{b0} (last rung; rung before or credited rule below), \code{chg} (raw change of the last rung), \code{est}, \code{er}, \code{rate}, \code{l}, \code{i} (rungs taken, 0 none), \code{deg}, \code{d0}, \code{d1}, \code{touch}, \code{near}, \code{guard}, \code{thin} & the state of one edge block's ladder, so a second pass continues the climb; \code{pm\_pair\_moments} sets \code{i} of all six whether requested or not (an unrequested ladder read with a garbage \code{i} once looped \code{pm\_edge\_more}; \code{make memcheck} guards it)\\
@@ -2422,6 +2439,7 @@ node table, plain \code{sqrt}, Miller guard & near $-7\,\%$, strips $-2\,\%$, to
 \code{pm\_eik}: the largest distance by a vectorised loop instead of \code{maxval(abs(r))} & far $-1.5$ to $-2.1\,\%$, near $-0.8$ to $-2.0\,\%$, sphere fill $-1.0\,\%$ instructions; far $-4$ to $-8\,\%$, fills $-3$ to $-6\,\%$ time; results bitwise equal & 6477f31\\
 far ladder (Algorithm~\ref{hb-alg-3.2}, B14): from ratio 1 the start of an a-priori bound and the span credit, thin pairs aside; below it the guard rung & far pairs $-33/-44/0\,\%$ instructions, $-26/-39/+1\,\%$ time; sphere fill $-4.8\,\%$ instructions (320 triangles), $-26$ to $-28\,\%$ and $-21$ to $-25\,\%$ time (1280 triangles, one thread and all threads of a host with 3 or more CPUs); the guard rungs of far edges: vertex $+0.6$--$0.8\,\%$, contact $+0.3$--$1.3\,\%$, piercing $+0.3$--$1.6\,\%$ instructions & 53242e1, 956f20b\\
 far pair lean (Note 8 L1--L3, L6): real sums of $A$ per pair (Section~\ref{hb-sec-4.3}), \code{compose\_l} in real parts, tiles of $16\times16$, one finiteness sum per far group & $\mathcal L$ sym fill (1280 triangles) $-11.9/-8.2\,\%$ instructions (tol $10^{-3}/10^{-6}$), L$\mid$nK fill $-1.2/-0.0\,\%$, far $-3.6/-0.4\,\%$; time within the noise of the shared host; blocks within $9\cdot10^{-16}$ & K30\\
+far series cut below $\mathrm{tol}/1000$ (Section~\ref{sec:far}), $\mathcal L$ of built-in families by \eqref{eq:far-rwg} & $\mathcal L$ sym fill $-10.7/-5.8\,\%$ instructions, L$\mid$nK fill $-2.5/-1.3\,\%$, far $-3.7/-1.9/-0.4\,\%$ (tol $10^{-3}/10^{-6}/10^{-8}$); time within the noise of the shared host; blocks within $1.2\cdot10^{-4}$\,\code{tol} & K31\\
 \bottomrule
 \end{longtable}}
 {\small

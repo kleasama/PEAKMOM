@@ -17,7 +17,7 @@ module pm_moments
   use pm_touch, only: pm_touch_tri, pm_touch_edge
   use pm_near, only: pm_near_tri, pm_near_edge, pm_near_floor
   use pm_far, only: pm_far_tri, pm_far_edge, pm_far_model, pm_far_b, pm_far_rule_degree, &
-       pm_far_degrees, pm_far_maxdeg
+       pm_far_degrees, pm_far_maxdeg, pm_far_series
   use pm_point, only: pm_point_eval
   use pm_pw, only: pm_pw_eval, pm_pw_order
 
@@ -1117,13 +1117,14 @@ contains
 !=========================================================================================
 ! A, C (wc) and G (wg) of the n far pairs pt(:, :, i), ps with the degree deg (the start
 ! of an adaptive ladder), the rates rate(i), distance ratios r(i), conditionings cnd(i)
-! and larger diameters dm(i): a, c (m, m, n), g (3, m, m, n).  The ladder starts at the rule of deg (at least
-! the rule of degree 2p + 2) against the rule two degrees below it, below far_guard after
-! a guard rung from the rule below that, and goes two degrees up at a time; a pair leaves
-! it when its estimate (far_est) is within tol or the degree reaches pm_far_maxdeg; est
-! is -1 at a fixed order.  The change of the last two steps is taken, so that two rules
-! that happen to agree cannot end the ladder.  A is always integrated and judged, G as
-! one family.
+! and larger diameters dm(i): a, c (m, m, n), g (3, m, m, n).  The ladder starts at the
+! rule of deg (at least the rule of degree 2p + 2) against the rule two degrees below it,
+! below far_guard after a guard rung from the rule below that, and goes two degrees up at
+! a time; a pair leaves it when its estimate (far_est) is within tol or the degree reaches
+! pm_far_maxdeg; est is -1 at a fixed order.  The change of the last two steps is taken,
+! so that two rules that happen to agree cannot end the ladder.  A is always integrated
+! and judged, G as one family.  An adaptive ladder cuts the series of exp(ikR) for tol
+! (pm_far_series).
 
   pure subroutine far_block(n, pt, ps, deg, rate, r, cnd, dm, p, k, wc, wg, opts, a, c, &
        g, est)
@@ -1142,18 +1143,20 @@ contains
     complex(dp), dimension((p + 1)*(p + 2)/2, (p + 1)*(p + 2)/2, n) :: a0, c0, a1, c1
     complex(dp), dimension(3, (p + 1)*(p + 2)/2, (p + 1)*(p + 2)/2, n) :: g0, g1
     real(dp) :: qt(3, 3, n), ch(n), cr(n), e, u
-    integer :: act(n), m, na, ng, nk, dmod, ds, dl, d0, d1, i, j
+    integer :: act(n), m, na, ng, nk, dmod, ds, dl, d0, d1, i, j, lev
     logical :: guard, thin
 
     m = (p + 1)*(p + 2)/2
     est = -1.0_dp
+    lev = 0
+    if (opts%fixed_order.eq.0) lev = pm_far_series(opts%tol)
     if (opts%fixed_order.gt.0) then
-      call pm_far_tri(n, pt, ps, p, k, deg, .true., wc, wg, a, c, g)
+      call pm_far_tri(n, pt, ps, p, k, deg, lev, .true., wc, wg, a, c, g)
       return
     end if
     dmod = pm_far_rule_degree(deg)
     if (opts%fixed_order.lt.0) then
-      call pm_far_tri(n, pt, ps, p, k, dmod, .true., wc, wg, a, c, g)
+      call pm_far_tri(n, pt, ps, p, k, dmod, lev, .true., wc, wg, a, c, g)
       est = opts%tol
       return
     end if
@@ -1186,9 +1189,9 @@ contains
       d1 = d0
       d0 = far_below(d0)
     end if
-    call pm_far_tri(na, qt, ps, p, k, d0, .true., wc, wg, a0, c0, g0)
+    call pm_far_tri(na, qt, ps, p, k, d0, lev, .true., wc, wg, a0, c0, g0)
     do
-      call pm_far_tri(na, qt, ps, p, k, d1, .true., wc, wg, a1, c1, g1)
+      call pm_far_tri(na, qt, ps, p, k, d1, lev, .true., wc, wg, a1, c1, g1)
       nk = 0
       do j = 1, na
         i = act(j)
@@ -1215,8 +1218,8 @@ contains
         end if
       end do
       if (guard) then
-        if (ng.lt.n) call pm_far_tri(n - ng, qt(:, :, ng + 1:), ps, p, k, d1, .true., &
-             wc, wg, a0(:, :, ng + 1:), c0(:, :, ng + 1:), g0(:, :, :, ng + 1:))
+        if (ng.lt.n) call pm_far_tri(n - ng, qt(:, :, ng + 1:), ps, p, k, d1, lev, &
+             .true., wc, wg, a0(:, :, ng + 1:), c0(:, :, ng + 1:), g0(:, :, :, ng + 1:))
         guard = .false.
         nk = n
       end if

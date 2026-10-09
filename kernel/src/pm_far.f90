@@ -26,6 +26,7 @@ module pm_far
   public :: pm_far_b
   public :: pm_far_rule_degree
   public :: pm_far_tables
+  public :: pm_far_series
   public :: pm_eik
   public :: pm_far_maxdeg
   public :: pm_far_degrees
@@ -39,6 +40,10 @@ module pm_far
   integer, parameter :: strip_len = 32
 ! Most observation points of the pairs evaluated together (at least max_points).
   integer, parameter :: max_obs = 512
+! Smallest tol of each cut of the sine and cosine series of the far strips
+! (pm_far_series): to u^7/u^8, u^11/u^10, u^13/u^14, whose truncation on |u| <= pi/4
+! (3.1e-7, 1.2e-10, 2e-14) is below tol/1000; the full series below the last.
+  real(dp), parameter :: series_tol(3) = [3.2e-4_dp, 1.2e-7_dp, 2.0e-11_dp]
 ! Calibration of the degree model (pm_far_model, pm_far_b).
   real(dp), parameter :: c0 = 0.0_dp
   real(dp), parameter :: c1 = 1.5_dp
@@ -66,15 +71,16 @@ contains
 ! one frame, by the degree-deg rule on both: a, c (m, m, n) and g (3, m, m, n);
 ! grad g = (x - y) F, dg/dn' = (y - x).n' F, F = (ikR - 1) exp(ikR)/(4 pi R^3).  The
 ! pairs share the source points and fill the strips together; a pair gets the same values
-! in any company.  The core is compiled per order (far_core3, 6, 10), and its strips
-! start at a 32-byte boundary of w: a stack aligned to 16 bytes only (Win64) would split
-! every other vector access of the accumulators over two cache lines.
+! in any company.  exp(ikR) takes the series cut lev (pm_far_series).  The core is
+! compiled per order (far_core3, 6, 10), and its strips start at a 32-byte boundary of w:
+! a stack aligned to 16 bytes only (Win64) would split every other vector access of the
+! accumulators over two cache lines.
 
-  pure subroutine pm_far_tri(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
+  pure subroutine pm_far_tri(n, pt, ps, p, k, deg, lev, want_a, want_c, want_g, a, c, g)
     implicit none
 
 ! Parameters
-    integer, value :: n, p, deg
+    integer, value :: n, p, deg, lev
     real(dp), intent(in) :: pt(3, 3, n), ps(3, 3)
     complex(dp), value :: k
     logical, value :: want_a, want_c, want_g
@@ -89,14 +95,14 @@ contains
     o(7:8) = o(6) + strip_len*((p + 1)*(p + 2))*[1, 2]
     select case (p)
     case (1)
-      call far_core3(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
-           w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
+      call far_core3(n, pt, ps, p, k, deg, lev, want_a, want_c, want_g, a, c, g, &
+           w(o(1)), w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
     case (2)
-      call far_core6(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
-           w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
+      call far_core6(n, pt, ps, p, k, deg, lev, want_a, want_c, want_g, a, c, g, &
+           w(o(1)), w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
     case default
-      call far_core10(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
-           w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
+      call far_core10(n, pt, ps, p, k, deg, lev, want_a, want_c, want_g, a, c, g, &
+           w(o(1)), w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
     end select
 
 ! Finished
@@ -108,8 +114,8 @@ contains
 ! pm_far_tri for the 3 shapes of order 1, with the strip workspaces r, er, ei, gr, gi
 ! and ha, hc, hy.
 
-  pure subroutine far_core3(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
-       er, ei, gr, gi, ha, hc, hy)
+  pure subroutine far_core3(n, pt, ps, p, k, deg, lev, want_a, want_c, want_g, a, c, &
+       g, r, er, ei, gr, gi, ha, hc, hy)
     implicit none
 
 ! Constant definitions
@@ -123,8 +129,8 @@ contains
 ! pm_far_tri for the 6 shapes of order 2, with the strip workspaces r, er, ei, gr, gi
 ! and ha, hc, hy.
 
-  pure subroutine far_core6(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
-       er, ei, gr, gi, ha, hc, hy)
+  pure subroutine far_core6(n, pt, ps, p, k, deg, lev, want_a, want_c, want_g, a, c, &
+       g, r, er, ei, gr, gi, ha, hc, hy)
     implicit none
 
 ! Constant definitions
@@ -138,8 +144,8 @@ contains
 ! pm_far_tri for the 10 shapes of order 3, with the strip workspaces r, er, ei, gr, gi
 ! and ha, hc, hy.
 
-  pure subroutine far_core10(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
-       er, ei, gr, gi, ha, hc, hy)
+  pure subroutine far_core10(n, pt, ps, p, k, deg, lev, want_a, want_c, want_g, a, c, &
+       g, r, er, ei, gr, gi, ha, hc, hy)
     implicit none
 
 ! Constant definitions
@@ -444,6 +450,26 @@ contains
 
 
 !=========================================================================================
+! Cut of the sine and cosine series of exp(ikR) in the far strips for tol (far_eik): the
+! number of the entries of series_tol at or below tol, 0 (the full series) below them all.
+
+  pure integer function pm_far_series(tol)
+    implicit none
+
+! Parameters
+    real(dp), value :: tol
+
+    pm_far_series = 0
+    if (tol.ge.series_tol(3)) pm_far_series = 3
+    if (tol.ge.series_tol(2)) pm_far_series = 2
+    if (tol.ge.series_tol(1)) pm_far_series = 1
+
+! Finished
+    return
+  end function pm_far_series
+
+
+!=========================================================================================
 ! er + i ei = exp(ikr) for r(1:n) by Taylor series after reducing Re(k) r modulo pi/2 and
 ! -Im(k) r modulo ln 2, free of libm calls so the loops vectorize; exp when |k| r > 1e8 or
 ! |Im k| r > 440.
@@ -526,5 +552,73 @@ contains
 ! Finished
     return
   end subroutine pm_eik
+
+
+!=========================================================================================
+! pm_eik with the sine and cosine series cut at u^7/u^8, u^11/u^10 or u^13/u^14 (|u| <=
+! pi/4) for lev 1, 2 or 3 (pm_far_series); pm_eik itself for lev 0, Re k = 0 or a
+! distance on its exp path.  The decay of a complex k is pm_eik's of i Im(k).
+
+  pure subroutine far_eik(k, r, n, lev, er, ei)
+    implicit none
+
+! Parameters
+    complex(dp), value :: k
+    integer, value :: n, lev
+    real(dp), intent(in) :: r(n)
+    real(dp), intent(out) :: er(n), ei(n)
+
+! Local variables
+    real(dp), parameter :: two_over_pi = 6.36619772367581382433e-01_dp
+    real(dp), parameter :: pio2_hi = 1.57079632673412561417e+00_dp
+    real(dp), parameter :: pio2_lo = 6.07710050650619224932e-11_dp
+    real(dp) :: dr(n), di(n), kr, ki, t, u, u2, sn, cs, rmax
+    integer :: i, q
+
+    kr = real(k, dp)
+    ki = aimag(k)
+    rmax = 0
+    do i = 1, n
+      rmax = max(rmax, abs(r(i)))
+    end do
+    if (lev.lt.1 .or. lev.gt.3 .or. .not.(abs(kr).gt.0) .or. &
+         abs(k)*rmax.gt.1.0e8_dp .or. abs(ki)*rmax.gt.440) then
+      call pm_eik(k, r, n, er, ei)
+      return
+    end if
+    do i = 1, n
+      t = kr*r(i)
+      q = int(t*two_over_pi + sign(0.5_dp, t))
+      u = (t - q*pio2_hi) - q*pio2_lo
+      u2 = u*u
+      select case (lev)
+      case (1)
+        sn = u*(1 + u2*(-1/6.0_dp + u2*(1/120.0_dp + u2*(-1/5040.0_dp))))
+        cs = 1 + u2*(-0.5_dp + u2*(1/24.0_dp + u2*(-1/720.0_dp + u2*(1/40320.0_dp))))
+      case (2)
+        sn = u*(1 + u2*(-1/6.0_dp + u2*(1/120.0_dp + u2*(-1/5040.0_dp + &
+             u2*(1/362880.0_dp + u2*(-1/39916800.0_dp))))))
+        cs = 1 + u2*(-0.5_dp + u2*(1/24.0_dp + u2*(-1/720.0_dp + u2*(1/40320.0_dp + &
+             u2*(-1/3628800.0_dp)))))
+      case default
+        sn = u*(1 + u2*(-1/6.0_dp + u2*(1/120.0_dp + u2*(-1/5040.0_dp + &
+             u2*(1/362880.0_dp + u2*(-1/39916800.0_dp + u2*(1/6227020800.0_dp)))))))
+        cs = 1 + u2*(-0.5_dp + u2*(1/24.0_dp + u2*(-1/720.0_dp + u2*(1/40320.0_dp + &
+             u2*(-1/3628800.0_dp + u2*(1/479001600.0_dp + u2*(-1/87178291200.0_dp)))))))
+      end select
+      t = merge(cs, sn, iand(q, 1).eq.1)
+      u = merge(-sn, cs, iand(q, 1).eq.1)
+      ei(i) = merge(-t, t, iand(q, 2).eq.2)
+      er(i) = merge(-u, u, iand(q, 2).eq.2)
+    end do
+    if (abs(ki).gt.0) then
+      call pm_eik(cmplx(0.0_dp, ki, dp), r, n, dr, di)
+      er = dr*er
+      ei = dr*ei
+    end if
+
+! Finished
+    return
+  end subroutine far_eik
 
 end module pm_far

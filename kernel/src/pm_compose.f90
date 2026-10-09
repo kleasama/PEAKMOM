@@ -43,11 +43,15 @@ module pm_compose
 ! Family of order p: nbf functions by their nodal tables, with the unit normal n, the
 ! diameter dm, the vertex sum csum and the radius rad of its triangle, which the classifier
 ! takes instead of recomputing them for every pair of a tile; a caller that builds its own
-! tables sets n and checks them against it (pm_tangential).
+! tables sets n and checks them against it (pm_tangential).  A built-in family (rwg) also
+! keeps f_i = w_i (x - v_i) by its weights w and vertices vc about the centroid (turned by
+! n x for n x RWG), and div whether div f_i = 2 w_i.
   type pm_family
     integer :: p = 0, nbf = 0
     real(dp) :: n(3), dm, cond, csum(3), rad
     real(dp) :: fk(3, ms, pm_max_bf), df(ms, pm_max_bf), dnxf(ms, pm_max_bf)
+    real(dp) :: w(3), vc(3, 3)
+    logical :: rwg = .false., div = .false.
   end type pm_family
 
 ! A far pair that pm_tested_pair leaves to pm_mom_far (deg > 0): the rule degree, rate,
@@ -74,7 +78,7 @@ contains
     type(pm_family), intent(out) :: fam
 
 ! Local variables
-    real(dp) :: w(3), n(3), a2
+    real(dp) :: w(3), n(3), c(3), a2
     integer :: i, j
 
     n = cross3(pv(:, 2) - pv(:, 1), pv(:, 3) - pv(:, 1))
@@ -85,6 +89,14 @@ contains
     fam%p = 1
     fam%nbf = 3
     fam%n = n
+    fam%rwg = .true.
+    fam%div = .not.rotated
+    fam%w = w
+    c = (pv(:, 1) + pv(:, 2) + pv(:, 3))/3
+    do i = 1, 3
+      fam%vc(:, i) = pv(:, i) - c
+      if (rotated) fam%vc(:, i) = cross3(n, fam%vc(:, i))
+    end do
     fam%df(1:3, 1:3) = 0
     fam%dnxf(1:3, 1:3) = 0
     do i = 1, 3
@@ -462,7 +474,9 @@ contains
         gn(:, j, i) = cross3(ft%n, ft%fk(:, j, i))
       end do
     end do
-    if (iand(ops, pm_op_l).ne.0) then
+    if (iand(ops, pm_op_l).ne.0 .and. ft%rwg .and. fs%rwg) then
+      call compose_rwg(k, ft, fs, a, zl)
+    else if (iand(ops, pm_op_l).ne.0) then
       call compose_l(m, nbt, nbs, k, ft%fk, ft%df, .false., gn, fs, a, g, zl)
     end if
     if (iand(ops, pm_op_nl).ne.0) call compose_lg(m, nbt, nbs, k, gn, fs, a, g, znl)
@@ -478,6 +492,57 @@ contains
 ! Finished
     return
   end subroutine pm_tested_far
+
+
+!=========================================================================================
+! L of two built-in families, f_m = w_m (x - v_m) on T and f'_n = w'_n (y - v'_n) on T',
+! from the order-1 moments a: with x - v_m = sum_i N_i (vc_i - vc_m) and G_ij = vc_i.vc'_j,
+! z_mn = -ik w_m w'_n (P - T_n - U_m + G_mn S - 4 delta S/k^2), S = sum_ij A_ij,
+! P = sum_ij A_ij G_ij, T_n = sum_ij A_ij G_in, U_m = sum_ij A_ij G_mj; delta = 1 when
+! both families have div f = 2 w, else 0.
+
+  pure subroutine compose_rwg(k, ft, fs, a, z)
+    implicit none
+
+! Parameters
+    complex(dp), value :: k
+    type(pm_family), intent(in) :: ft, fs
+    complex(dp), intent(in) :: a(:, :)
+    complex(dp), intent(inout) :: z(:, :)
+
+! Local variables
+    real(dp) :: gm(3, 3)
+    complex(dp) :: rs(3), cs(3), tn(3), um(3), s, q, ik
+    integer :: i, j
+
+    ik = -(0.0_dp, 1.0_dp)*k
+    do j = 1, 3
+      do i = 1, 3
+        gm(i, j) = ft%vc(1, i)*fs%vc(1, j) + ft%vc(2, i)*fs%vc(2, j) + &
+             ft%vc(3, i)*fs%vc(3, j)
+      end do
+    end do
+    q = 0
+    do j = 1, 3
+      rs(j) = a(j, 1) + a(j, 2) + a(j, 3)
+      cs(j) = a(1, j) + a(2, j) + a(3, j)
+      q = q + a(1, j)*gm(1, j) + a(2, j)*gm(2, j) + a(3, j)*gm(3, j)
+    end do
+    s = cs(1) + cs(2) + cs(3)
+    if (ft%div .and. fs%div) q = q - 4*s/k**2
+    do i = 1, 3
+      tn(i) = rs(1)*gm(1, i) + rs(2)*gm(2, i) + rs(3)*gm(3, i)
+      um(i) = cs(1)*gm(i, 1) + cs(2)*gm(i, 2) + cs(3)*gm(i, 3)
+    end do
+    do j = 1, 3
+      do i = 1, 3
+        z(i, j) = ik*((ft%w(i)*fs%w(j))*(q - tn(j) - um(i) + gm(i, j)*s))
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine compose_rwg
 
 
 !=========================================================================================
