@@ -303,7 +303,7 @@ contains
 
 !=========================================================================================
 ! Point potentials S, S' (m, npts) and grad S (3, m, npts) of the triangle vs at the
-! points pts(3, npts), on opts%threads threads.
+! points pts(3, npts), on opts%threads threads; each output is requested (none null).
 
   integer(c_int) function peakmom_eval_point_moments(vs, kre, kim, p, npts, pts, opts, &
        s, sp, gs, est) bind(c, name='peakmom_eval_point_moments')
@@ -315,9 +315,10 @@ contains
     integer(c_int), value :: p, npts
     real(c_double), intent(in), target :: pts(3, *)
     type(peakmom_opts), intent(in) :: opts
-    complex(c_double_complex), intent(out), target :: s((p + 1)*(p + 2)/2, *)
-    complex(c_double_complex), intent(out), target :: sp((p + 1)*(p + 2)/2, *)
-    complex(c_double_complex), intent(out), target :: gs(3, (p + 1)*(p + 2)/2, *)
+    complex(c_double_complex), intent(out), target, optional :: s((p + 1)*(p + 2)/2, *)
+    complex(c_double_complex), intent(out), target, optional :: sp((p + 1)*(p + 2)/2, *)
+    complex(c_double_complex), intent(out), target, optional :: &
+         gs(3, (p + 1)*(p + 2)/2, *)
     real(c_double), intent(out) :: est
 
 ! Local variables
@@ -328,6 +329,11 @@ contains
     if (p.lt.1 .or. p.gt.3 .or. npts.lt.1) then
       peakmom_eval_point_moments = report(pm_err_invalid_argument, &
            'peakmom_eval_point_moments: bad p or npts')
+      return
+    end if
+    if (.not.(present(s) .and. present(sp) .and. present(gs))) then
+      peakmom_eval_point_moments = report(pm_err_null_argument, &
+           'peakmom_eval_point_moments: null requested output')
       return
     end if
     allocate (e(npts), st(npts))
@@ -347,7 +353,7 @@ contains
 
 !=========================================================================================
 ! Plane-wave moments P_j(d) = int N_j exp(ik d.y) (m, ndir) of the triangle vs for the
-! unit directions dirs(3, ndir), on opts%threads threads.
+! unit directions dirs(3, ndir), on opts%threads threads; pmom is requested (not null).
 
   integer(c_int) function peakmom_eval_pw_moments(vs, kre, kim, p, ndir, dirs, opts, &
        pmom, est) bind(c, name='peakmom_eval_pw_moments')
@@ -359,7 +365,8 @@ contains
     integer(c_int), value :: p, ndir
     real(c_double), intent(in), target :: dirs(3, *)
     type(peakmom_opts), intent(in) :: opts
-    complex(c_double_complex), intent(out), target :: pmom((p + 1)*(p + 2)/2, *)
+    complex(c_double_complex), intent(out), target, optional :: &
+         pmom((p + 1)*(p + 2)/2, *)
     real(c_double), intent(out) :: est
 
 ! Local variables
@@ -371,6 +378,11 @@ contains
     if (p.lt.1 .or. p.gt.3 .or. ndir.lt.1) then
       peakmom_eval_pw_moments = report(pm_err_invalid_argument, &
            'peakmom_eval_pw_moments: bad p or ndir')
+      return
+    end if
+    if (.not.present(pmom)) then
+      peakmom_eval_pw_moments = report(pm_err_null_argument, &
+           'peakmom_eval_pw_moments: null requested output')
       return
     end if
     nchunk = (ndir + pw_chunk - 1)/pw_chunk

@@ -402,9 +402,9 @@ contains
 
 
 !=========================================================================================
-! peakmom_eval_point_moments: p and the point count out of range, then over the points
-! (the message counts those in error): a NaN point, a degenerate or non-finite triangle,
-! a non-finite k, |k| diam above 1e8 and an option out of range.
+! peakmom_eval_point_moments: p and the point count out of range, each output null (B23),
+! then over the points (the message counts those in error): a NaN point, a degenerate or
+! non-finite triangle, a non-finite k, |k| diam above 1e8 and an option out of range.
 
   subroutine status_points(o)
     implicit none
@@ -416,6 +416,9 @@ contains
     character(len=*), parameter :: e = 'peakmom_eval_point_moments: '
     real(c_double), parameter :: x(3, 3) = reshape([0.5_dp, 0.3_dp, 0.4_dp, nan, &
          0.0_dp, 0.0_dp, 0.1_dp, 0.2_dp, 2.0_dp], [3, 3])
+    character(len=*), parameter :: nul = 'null requested output'
+    complex(c_double_complex) :: s(3, 3), sp(3, 3), gs(3, 3, 3)
+    real(c_double) :: est
     type(peakmom_opts) :: ob
 
     ob = o
@@ -423,6 +426,12 @@ contains
     call expect(points(vs, k, 0.0_dp, 0, 3, x, o), 2, e, 'bad p or npts', 'points, p 0')
     call expect(points(vs, k, 0.0_dp, 1, 0, x, o), 2, e, 'bad p or npts', &
          'points, no point')
+    call expect(peakmom_eval_point_moments(vs, k, 0.0_dp, 1, 1, x, o, sp=sp, gs=gs, &
+         est=est), 1, e, nul, 'points, S null')
+    call expect(peakmom_eval_point_moments(vs, k, 0.0_dp, 1, 1, x, o, s=s, gs=gs, &
+         est=est), 1, e, nul, 'points, S'' null')
+    call expect(peakmom_eval_point_moments(vs, k, 0.0_dp, 1, 1, x, o, s=s, sp=sp, &
+         est=est), 1, e, nul, 'points, grad S null')
     call expect(points(vs, k, 0.0_dp, 1, 3, x, o), 3, e//'1 of 3 points: ', txt(3), &
          'points, a NaN point')
     call expect(points([vs(1:3), vs(1:3), vs(4:6)], k, 0.0_dp, 1, 2, x(:, [1, 3]), o), &
@@ -442,8 +451,9 @@ contains
 
 
 !=========================================================================================
-! peakmom_eval_pw_moments: p and the direction count out of range, then a NaN or non-unit
-! direction, a degenerate triangle, a non-finite k and moments that overflow.
+! peakmom_eval_pw_moments: p and the direction count out of range, the output null (B23),
+! then a NaN or non-unit direction, a degenerate triangle, a non-finite k and moments
+! that overflow.
 
   subroutine status_pw(o)
     implicit none
@@ -455,11 +465,14 @@ contains
     character(len=*), parameter :: e = 'peakmom_eval_pw_moments: '
     real(c_double), parameter :: d(3, 3) = reshape([0.0_dp, 0.6_dp, 0.8_dp, nan, 0.0_dp, &
          0.0_dp, 0.0_dp, 0.0_dp, 2.0_dp], [3, 3])
+    real(c_double) :: est
 
     call expect(waves(vs, k, 0.0_dp, 4, 1, d, o), 2, e, 'bad p or ndir', &
          'plane waves, p 4')
     call expect(waves(vs, k, 0.0_dp, 1, 0, d, o), 2, e, 'bad p or ndir', &
          'plane waves, no direction')
+    call expect(peakmom_eval_pw_moments(vs, k, 0.0_dp, 1, 1, d, o, est=est), 1, e, &
+         'null requested output', 'plane waves, P null')
     call expect(waves(vs, k, 0.0_dp, 1, 2, d, o), 3, e, ' directions: '//txt(3), &
          'plane waves, a NaN direction')
     call expect(waves(vs, k, 0.0_dp, 1, 2, d(:, [1, 3]), o), 2, e, &

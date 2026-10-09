@@ -63,7 +63,7 @@ and ogive. Toolchain, the three libraries and build options: manual, Tutorial (B
 | Green function | $g = e^{ikR}/(4\pi R)$, any complex $k$ |
 | loss | Im $k > 0$ is lossy; Im $k < 0$ grows |
 | units | any length unit, $k$ in its inverse |
-| arrays | column-major, dimensions as in the header's comments; a triangle is 9 doubles, vertex by vertex; complex outputs `peakmom_complex` (`double _Complex`, `std::complex<double>` in C++); the pair entries take NULL for parts and operators not asked; a NULL output crashes the point entry (B23) |
+| arrays | column-major, dimensions as in the header's comments; a triangle is 9 doubles, vertex by vertex; complex outputs `peakmom_complex` (`double _Complex`, `std::complex<double>` in C++); the pair entries take NULL for parts and operators not asked; a NULL requested output (any block of the point and plane-wave entries) is status 1 |
 | status | 0 met, 1 null argument, 2 invalid argument, 3 non-finite, 4 degenerate triangle, 5 tol not met (values and `est` returned), 6 overlap not resolved |
 
 Declarations: `kernel/peakmom.h`; definitions, status and estimates: manual, Tutorial (C API, Tolerance and
