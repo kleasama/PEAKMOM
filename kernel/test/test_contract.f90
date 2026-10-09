@@ -453,7 +453,7 @@ contains
 !=========================================================================================
 ! peakmom_eval_pw_moments: p and the direction count out of range, the output null (B23),
 ! then a NaN or non-unit direction, a degenerate triangle, a non-finite k and moments
-! that overflow.
+! that overflow; the message counts directions, not chunks of 64 (B24).
 
   subroutine status_pw(o)
     implicit none
@@ -465,7 +465,8 @@ contains
     character(len=*), parameter :: e = 'peakmom_eval_pw_moments: '
     real(c_double), parameter :: d(3, 3) = reshape([0.0_dp, 0.6_dp, 0.8_dp, nan, 0.0_dp, &
          0.0_dp, 0.0_dp, 0.0_dp, 2.0_dp], [3, 3])
-    real(c_double) :: est
+    complex(c_double_complex) :: w(3, 65)
+    real(c_double) :: est, dd(3, 65)
 
     call expect(waves(vs, k, 0.0_dp, 4, 1, d, o), 2, e, 'bad p or ndir', &
          'plane waves, p 4')
@@ -473,16 +474,21 @@ contains
          'plane waves, no direction')
     call expect(peakmom_eval_pw_moments(vs, k, 0.0_dp, 1, 1, d, o, est=est), 1, e, &
          'null requested output', 'plane waves, P null')
-    call expect(waves(vs, k, 0.0_dp, 1, 2, d, o), 3, e, ' directions: '//txt(3), &
+    call expect(waves(vs, k, 0.0_dp, 1, 2, d, o), 3, e//'2 of 2 directions: ', txt(3), &
          'plane waves, a NaN direction')
-    call expect(waves(vs, k, 0.0_dp, 1, 2, d(:, [1, 3]), o), 2, e, &
-         ' directions: '//txt(2), 'plane waves, a direction of length 2')
-    call expect(waves([vs(1:6), 2*vs(4:6) - vs(1:3)], k, 0.0_dp, 1, 1, d, o), 4, e, &
-         ' directions: '//txt(4), 'plane waves, a degenerate triangle')
-    call expect(waves(vs, nan, 0.0_dp, 1, 1, d, o), 3, e, ' directions: '//txt(3), &
-         'plane waves, NaN k')
-    call expect(waves(vs - 3000.0_dp, 2.0_dp, 0.5_dp, 1, 1, d, o), 3, e, &
-         ' directions: '//txt(3), 'plane waves, overflow at k = 2 + 0.5i 3000 away')
+    call expect(waves(vs, k, 0.0_dp, 1, 2, d(:, [1, 3]), o), 2, &
+         e//'2 of 2 directions: ', txt(2), 'plane waves, a direction of length 2')
+    call expect(waves([vs(1:6), 2*vs(4:6) - vs(1:3)], k, 0.0_dp, 1, 1, d, o), 4, &
+         e//'1 of 1 directions: ', txt(4), 'plane waves, a degenerate triangle')
+    call expect(waves(vs, nan, 0.0_dp, 1, 1, d, o), 3, e//'1 of 1 directions: ', &
+         txt(3), 'plane waves, NaN k')
+    call expect(waves(vs - 3000.0_dp, 2.0_dp, 0.5_dp, 1, 1, d, o), 3, &
+         e//'1 of 1 directions: ', txt(3), &
+         'plane waves, overflow at k = 2 + 0.5i 3000 away')
+    dd = spread(d(:, 1), 2, 65)
+    dd(:, 65) = d(:, 3)
+    call expect(peakmom_eval_pw_moments(vs, k, 0.0_dp, 1, 65, dd, o, w, est), 2, &
+         e//'1 of 65 directions: ', txt(2), 'plane waves, the 65th direction of length 2')
 
 ! Finished
     return
@@ -493,7 +499,7 @@ contains
 ! peakmom_eval_tested_pair: p, ops, the family and nbf out of range, a requested block,
 ! identity term or table null, then over the pair: L at k = 0, tables not tangential to
 ! their triangle, a non-finite k, a degenerate triangle with tables and |k| diam above
-! 1e8.
+! 1e8; under its own name and without counts (B24).
 
   subroutine status_tested(o)
     implicit none
@@ -665,8 +671,8 @@ contains
 
 !=========================================================================================
 ! The status st of the call what against want and, when want is not 0, the last error of
-! the thread against the message that starts with head and ends with tail; then the last
-! error cleared, so that the next check reads the message of its own call.
+! the thread against the message head followed by tail (trailing blanks dropped); then
+! the last error cleared, so that the next check reads the message of its own call.
 
   subroutine expect(st, want, head, tail, what)
     implicit none
@@ -688,7 +694,7 @@ contains
     end do
     l = len_trim(tail)
     ok = st.eq.want
-    if (want.ne.0) ok = ok .and. n.ge.len(head) + l .and. n.le.len(s)
+    if (want.ne.0) ok = ok .and. n.eq.len(head) + l .and. n.le.len(s)
     if (ok .and. want.ne.0) ok = s(1:len(head)).eq.head .and. s(n - l + 1:n).eq.tail
     call check(ok, what//': status '//achar(48 + want))
     call lasterr_set('', 0)

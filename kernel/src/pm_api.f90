@@ -343,8 +343,8 @@ contains
     job%sp => sp(:, 1:npts)
     job%gs => gs(:, :, 1:npts)
     call parallel_for(npts, opts%threads, c_funloc(point_i), c_loc(job))
-    peakmom_eval_point_moments = finish(e, st, est, 'peakmom_eval_point_moments', &
-         'points')
+    peakmom_eval_point_moments = finish(e, st, 1, npts, est, &
+         'peakmom_eval_point_moments', 'points')
 
 ! Finished
     return
@@ -391,8 +391,8 @@ contains
     job%pts => dirs(:, 1:ndir)
     job%pmom => pmom(:, 1:ndir)
     call parallel_for(nchunk, opts%threads, c_funloc(pw_i), c_loc(job))
-    peakmom_eval_pw_moments = finish(e, st, est, 'peakmom_eval_pw_moments', &
-         'directions')
+    peakmom_eval_pw_moments = finish(e, st, pw_chunk, ndir, est, &
+         'peakmom_eval_pw_moments', 'directions')
 
 ! Finished
     return
@@ -400,7 +400,8 @@ contains
 
 
 !=========================================================================================
-! Tested blocks of a single pair: peakmom_eval_tested_pairs with npairs = 1.
+! Tested blocks of a single pair: peakmom_eval_tested_pairs with npairs = 1, its
+! messages under its own name and without counts.
 
   integer(c_int) function peakmom_eval_tested_pair(vt, vs, kre, kim, fam_t, fam_s, p, &
        nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, opts, zl, znl, zk, znk, i4k, &
@@ -419,9 +420,9 @@ contains
     real(dp) :: e(1)
     integer :: st(1)
 
-    peakmom_eval_tested_pair = peakmom_eval_tested_pairs(1, vt, vs, kre, kim, fam_t, &
+    peakmom_eval_tested_pair = tested_batch(.false., 0, 1, 1, vt, vs, kre, kim, fam_t, &
          fam_s, p, nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, opts, zl, znl, zk, &
-         znk, i4k, i4nk, e, st)
+         znk, i4k, i4nk, e, st, 'peakmom_eval_tested_pair', '')
     est = e(1)
 
 ! Finished
@@ -451,7 +452,7 @@ contains
 
     peakmom_eval_tested_pairs = tested_batch(.false., 0, npairs, npairs, vt, vs, kre, &
          kim, fam_t, fam_s, p, nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, opts, &
-         zl, znl, zk, znk, i4k, i4nk, est, status, 'peakmom_eval_tested_pairs')
+         zl, znl, zk, znk, i4k, i4nk, est, status, 'peakmom_eval_tested_pairs', 'pairs')
 
 ! Finished
     return
@@ -489,7 +490,7 @@ contains
     end if
     peakmom_eval_tested_blocks = tested_batch(.true., sym, nt, ns, vt, vs, kre, kim, &
          fam_t, fam_s, p, nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, opts, zl, &
-         znl, zk, znk, i4k, i4nk, est, status, 'peakmom_eval_tested_blocks')
+         znl, zk, znk, i4k, i4nk, est, status, 'peakmom_eval_tested_blocks', 'pairs')
 
 ! Finished
     return
@@ -498,11 +499,12 @@ contains
 
 !=========================================================================================
 ! The batched job of peakmom_eval_tested_pairs (grid false: nt = ns = npairs) and
-! peakmom_eval_tested_blocks (grid true); name labels the messages.
+! peakmom_eval_tested_blocks (grid true); name labels the messages, which count the
+! items not at status 0 unless items is empty (a single pair).
 
   integer(c_int) function tested_batch(grid, sym, nt, ns, vt, vs, kre, kim, fam_t, &
        fam_s, p, nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, opts, zl, znl, zk, &
-       znk, i4k, i4nk, est, status, name)
+       znk, i4k, i4nk, est, status, name, items)
     implicit none
 
 ! Parameters
@@ -515,7 +517,7 @@ contains
     type(peakmom_opts), intent(in) :: opts
     real(c_double), intent(out), target :: est(*)
     integer(c_int), intent(out), target :: status(*)
-    character(len=*), intent(in) :: name
+    character(len=*), intent(in) :: name, items
 
 ! Local variables
     type(pairs_job), target :: job
@@ -579,9 +581,11 @@ contains
     ! Returned: the first pair error other than tolerance not met, else tolerance not met
     ! when any pair missed it.
     tested_batch = worst_of(status(1:npairs))
-    if (tested_batch.ne.pm_status_ok) then
-      write (msg, '(a,i0,a,i0,2a)') name//': ', count(status(1:npairs).ne.pm_status_ok), &
-           ' of ', npairs, ' pairs: ', trim(status_text(tested_batch))
+    if (tested_batch.ne.pm_status_ok .and. len(items).eq.0) then
+      tested_batch = report(tested_batch, name)
+    else if (tested_batch.ne.pm_status_ok) then
+      write (msg, '(a,i0,a,i0,4a)') name//': ', count(status(1:npairs).ne.pm_status_ok), &
+           ' of ', npairs, ' ', items, ': ', trim(status_text(tested_batch))
       tested_batch = report(tested_batch, trim(msg))
     end if
 
@@ -863,27 +867,34 @@ contains
 
 
 !=========================================================================================
-! Status of a job over items: the largest estimate and the worst status (the first error
-! other than tolerance not met, else tolerance not met when any item missed it), with
-! the message name: nbad of n items: text.
+! Status of a job over n items in chunks of chunk (the last one shorter), e and st per
+! chunk: the largest estimate and the worst status (the first error other than tolerance
+! not met, else tolerance not met when any chunk missed it), with the message name: nbad
+! of n items: text, nbad the items of the chunks not at status 0.
 
-  integer function finish(e, st, est, name, items)
+  integer function finish(e, st, chunk, n, est, name, items)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: e(:)
     integer, intent(in) :: st(:)
+    integer, value :: chunk, n
     real(dp), intent(out) :: est
     character(len=*), intent(in) :: name, items
 
 ! Local variables
     character(len=160) :: msg
+    integer :: i, nbad
 
     est = maxval(e)
     finish = worst_of(st)
     if (finish.ne.pm_status_ok) then
-      write (msg, '(a,i0,a,i0,4a)') name//': ', count(st.ne.pm_status_ok), ' of ', &
-           size(st), ' ', items, ': ', trim(status_text(finish))
+      nbad = 0
+      do i = 1, size(st)
+        if (st(i).ne.pm_status_ok) nbad = nbad + min(chunk, n - chunk*(i - 1))
+      end do
+      write (msg, '(a,i0,a,i0,4a)') name//': ', nbad, ' of ', n, ' ', items, ': ', &
+           trim(status_text(finish))
       finish = report(finish, trim(msg))
     end if
 

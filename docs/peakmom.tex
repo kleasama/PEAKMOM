@@ -1767,9 +1767,9 @@ of Table~\ref{hb-tab-3.8}, or \code{entry: reason} where the check names one
 \code{peakmom\_get\_last\_error(buf,~buflen)} returns its length and copies at most
 \code{buflen}${}-1$ characters and a NUL. An entry over points, directions or
 pairs returns the first status other than 0 and 5 among them, else 5, as
-\code{entry: n of m items: text}, $n$ the items not at status 0 (the plane-wave entry counts
-chunks of 64 directions until B24 is fixed); the stacked and grid entries also return the status
-of each pair.
+\code{entry: n of m items: text}, $n$ the items not at status 0 (a direction shares the status of
+its chunk of 64); the stacked and grid entries also return the status of each pair, and the
+single tested pair reports as \code{peakmom\_eval\_tested\_pair: text}.
 \begin{longtable}{@{}c>{\raggedright\arraybackslash}p{118mm}>{\raggedright\arraybackslash}p{28mm}@{}}
 \caption{Status codes.}\label{hb-tab-3.8}\\
 \toprule
@@ -4052,6 +4052,14 @@ tested them against NULL & a NULL $S$, $S'$, $\nabla S$ or $P$ crashed the calle
 fault) instead of status 1 (found by the validation thread) & the outputs optional (NULL is an
 absent argument), status 1 \code{null requested output} & \code{points, S null} and its two
 siblings, \code{plane waves, P null} (\code{contract})\\
+\bugid{B24} & low (message) & the plane-wave entry counted its items in chunks of 64
+directions, and the single tested pair ran as the stacked entry & \code{2 of 2 directions} read
+\code{1 of 1 directions}, one bad direction in 65 \code{1 of 2}; every error of
+\code{peakmom\_eval\_tested\_pair} carried the name \code{peakmom\_eval\_tested\_pairs}
+and \code{1 of 1 pairs} (found by the validation thread) & directions counted through their
+chunks; the single pair under its own name, without counts & the 71 message checks of
+\code{contract} compare the whole message (16 failed on 1.2.0), \code{plane waves, the 65th
+direction of length 2}\\
 \bugid{B25} & high (status 5) & \code{pm\_sinh\_rule} stopped at its 432-point arrays without a
 sign, dropping the rest of a level (up to 16 pieces of 288 points) & overlaps lifted by $10^{-6}$
 to $10^{-9}$: status 5, $A$ 30 to 46\,\% off against \code{est} $1.6\cdot10^{-4}$ to 0.37; a near
