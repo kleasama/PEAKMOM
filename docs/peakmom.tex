@@ -473,7 +473,7 @@ target & does & leaves\\
 \endhead
 \code{make clean} & removes \code{kernel/build}, \code{lib/peakmom*}, \code{reports/}, \code{\_\_pycache\_\_} & ---\\
 \code{make build} & \code{cmake -{}-preset release \&\& cmake -{}-build -{}-preset release} & three libraries in \code{lib/} (one off x86-64); \code{peakmom.mex} with Octave 8.4+\\
-\code{make test} & \code{ctest -{}-preset release}: 443 tests on a host that runs the three libraries, 445 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
+\code{make test} & \code{ctest -{}-preset release}: 446 tests on a host that runs the three libraries, 448 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
 \code{make bench} & \code{bench.py}: $\mu$s per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, at 1 and all threads & \code{reports/bench.md}\\
 \code{make bench-instr} & \code{instr.py}: callgrind instruction counts of the SSE2 library for the cases of \code{bench.py} and a 320-triangle sphere fill; \code{-{}-compare data/instr.json} exits 1 on a rise and 2 on a fall above 0.5\,\% (Section~\ref{hb-sec-6.4}) & \code{reports/instr.md}\\
 \code{make memcheck} & the \code{ctest} label \code{memcheck}, left out by the test presets: valgrind over the SSE2 accuracy suite, every themed check in a process of its own and the C caller, in parallel; exit 1 on any error & ---\\
@@ -1345,21 +1345,28 @@ instruction gate 13\,\% and 3\,\% more instructions ($k\diam=24$, tol $10^{-8}$)
 pair; the threshold is measured, not derived. Such a
 source keeps its closed forms and reports $\varepsilon_s\sigma$, a bound two decades above its loss as a
 rule. A thin $T'$ is
-collapsed from its sharpest vertex $c$, $\vc y=c+u[(1-v)\vc e_b+v\vc e_c]$, and the static
-moments $\int N_jR^q$ ($q=-3,-1,1,3,5$) are exact along each ray, $\int_0^1u^mR^q\,du$
-with $R^2=au^2+bu+c$ by the recurrence
+collapsed from its sharpest vertex $c$, $\vc y=c+u\vc d$, $\vc d=(1-v)\vc e_b+v\vc e_c$, and the
+static moments $\int N_jR^q$ ($q=-3,-1,1,3,5$) are exact along each ray, $\int_0^1u^mR^q\,du$
+with $R^2=au^2+bu+c=a(u-u^*)^2+\rho^2$ by the recurrence
 $(m+q+2)aI_{m+1}=[u^mR^{q+2}]_0^1-(m+\tfrac q2+1)bI_m-m\,cI_{m-1}$ from bases written
-without cancellation (the log of the end distances in its stable form, $\int R^{-3}$
-rationalised when the closest parameter is outside the ray). The recurrence loses a factor $\delta$
-per step, $\delta$ the distance of $\vc x$ from the ray over its length, so from $\delta=0.5$ the
-moments take Gauss--Legendre of $\lceil m_{\max}/2+20/\operatorname{asinh}2\delta\rceil$ points, at
-most 25, a rate $e^{-2\operatorname{asinh}2\delta}$ per point, as no branch point of $R$ lies
-inside the ellipse of foci 0, 1 and semi-minor axis $\delta$ (B32): within $8\cdot10^{-16}$ of
-40-digit moments for $\delta$ from 0.5 to $10^4$, where the recurrence was $7\cdot10^{-14}$ off at
-$\delta=1$, $6\cdot10^{-10}$ at 10 and lost every digit by $10^3$. They are taken against the
-shapes as polynomials in $u$ (\code{ray\_moments}, \code{ray\_shapes}); across the rays a rule of
-the level about the far edge's closest point to $\vc x$, the rays through its projection and along
-the sides (\code{thin\_static}). Everything in it is of the size of the potentials,
+without cancellation: with the end distances $r_0$, $r_1$, $s_0=-u^*\sqrt a$, $s_1=(1-u^*)\sqrt a$
+and $\rho^2=|\vc d\times(\vc x-c)|^2/|\vc d|^2$ from the vectors (as $c-b^2/4a$ it loses every
+digit at $\rho\approx10^{-8}|\vc x-c|$, B26), for $0<u^*<1$
+\[
+\int_0^1\frac{du}R=\frac1{\sqrt a}\ln\frac{(r_1+s_1)(r_0-s_0)}{\rho^2},\qquad
+\int_0^1\frac{du}{R^3}=\frac{(2a+b)/r_1-b/r_0}{2a\rho^2},
+\]
+and outside the ray the log of the end distances in its stable form and $\int R^{-3}$ rationalised.
+The recurrence loses a factor $\delta$ per step, $\delta$ the distance of $\vc x$ from the ray over
+its length, so from $\delta=0.5$ the moments take Gauss--Legendre of
+$\lceil m_{\max}/2+20/\operatorname{asinh}2\delta\rceil$ points, at most 25, a rate
+$e^{-2\operatorname{asinh}2\delta}$ per point, as no branch point of $R$ lies inside the ellipse of
+foci 0, 1 and semi-minor axis $\delta$ (B32): within $8\cdot10^{-16}$ of 40-digit moments for
+$\delta$ from 0.5 to $10^4$, where the recurrence was $7\cdot10^{-14}$ off at $\delta=1$,
+$6\cdot10^{-10}$ at 10 and lost every digit by $10^3$. They are taken against the shapes as
+polynomials in $u$ (\code{ray\_moments}, \code{ray\_shapes}); across the rays a rule of the level
+about the far edge's closest point to $\vc x$, the rays through its projection and along the sides
+(\code{thin\_static}). Everything in it is of the size of the potentials,
 so a needle of $0.5^\circ$ at $p=3$ agrees with a product rule of degree 40 to
 $10^{-13}$, where the closed forms lost everything. The midpoints
 between centres bound a piece only inside $[0,1]$: a centre outside (a projected feature of
@@ -2032,8 +2039,8 @@ above $10\,$\code{tol}. A suite program \code{test\_<theme>.f90} hands its check
 default options, so that no check sees the options or the outputs of another. CMake registers
 every \code{case} label of the \code{select}, so a new check is a new case; a case line holds
 labels of \code{[a-z0-9\_]} on one line, \code{case ('a', 'b\_2')}, and configure fails on any
-other. A check that does not apply to the host exits with 77, reported as skipped. 377 checks
-in 144 tests:
+other. A check that does not apply to the host exits with 77, reported as skipped. 378 checks
+in 145 tests:
 {\small
 \begin{longtable}{@{}>{\raggedright}p{20mm}>{\raggedright\arraybackslash}p{138mm}@{}}
 \caption{Themed suites.}\label{hb-tab-6.1-suites}\\
@@ -2054,7 +2061,7 @@ suite & checks\\
 \code{symmetry} & per pair class against \code{vt} (self with rotated vertices, common edge, common vertex, a vertex on an edge or on the face, piercing, coplanar overlap, near, far) at $k$ 2 and $2-0.4\ii$, tol $10^{-10}$ ($10^{-8}$ for the piercing pair): $A$, $B$ and $D$ at orders 1--3 under the swap, $C(T,T')=-C(T',T)^\mathsf T$ for near and far; for the four family pairs $(a,b)$ of RWG and $\nrm\times$RWG, with $\bar a=\nrm\times a$ and $s=\pm1$ for $a$ RWG or $\nrm\times$RWG, $Z^L$, $Z^K$ and $i_4^K$ against the transposes of the swapped pair with $(b,a)$ ($i_4^K$ negated), $Z^{nK}=s\,Z^K(T',T;b,\bar a)^\mathsf T$, $i_4^{nK}=-s\,i_4^K(T',T;b,\bar a)^\mathsf T$ and, for $b=\nrm\times$RWG, $Z^{nL}=s\,Z^L(T',T;b,\bar a)^\mathsf T$ (an RWG source keeps in $Z^{nL}$ the edge line charges that $Z^L$ of an $\nrm\times$RWG source omits); within 10 times the larger of tol and the estimates, every block on a scale of at least $10^{-3}$ of $Z^L$\\
 \code{identity} & at $k=0$ on the octahedron $\|\vc x\|_1=1$, orders 1--3: $\sum S'=-1$ inside and 0 outside, and Green's representation $\sum(\vc n\cdot\nabla u)S-uS'=u$ of a harmonic polynomial of the order at points inside, outside, $10^{-3}$ from a face and near an edge; per face and node $\sum_{T'}C_{ij}=-\tfrac12\int N_i$, and at order 1 the representation of $\vc c\cdot\vc x$ through $A$ and $C$; the static self pair of four shapes and \code{vt} against the closed forms of Arcioni, Bressan and Perregrini; the identity terms of the self pair and of its mirror against the RWG Gram matrix, $K$ and $nK$ zero; the plane-wave moments at $k=0$ against the integrals of the shapes\\
 \code{convergence} & per pair class against \code{vt} at $k=2.4$, tol $10^{-10}$: $A$, $B$, $C$, $D$ of orders 1 and 2 contracted from orders 2 and 3 ($X_{p-1}=TX_pT^\mathsf T$, $T_{ij}=N^{p-1}_i(\vc x^p_j)$), as are $S$, $S'$, $\nabla S$ at five points and the plane-wave moments in three directions; per class at $k$ 2.4 and $2\pm4\ii$, tol $10^{-4}$--$10^{-10}$ met or reported against tol $10^{-12}$; the static limit of every class at $k=0.01$, $\mathrm{Im}\,A/k\in[1-(kD)^2/6,\,1]\,w$ and $\mathrm{Re}\,A-A_0\in[-k^2D/2,\,0]\,w$ with $w=\int N_i\int N'_j/(4\pi)$, $D$ the largest vertex distance, and of the classes off the plane of \code{vt} at $k=0.1$, $\mathrm{Im}\,C_{ij}/k^3$ against $\int N'_j\,|T|(\sum_lh_l+h_i)/(144\pi)$, $h_l=\vc n'\cdot(\vc p_l-\vc p'_1)$, within $(kD)^2/10$ of the same with $|h|$; $M(-\bar k)=\overline{M(k)}$ at $k=2\pm20\ii$ for the moments at order 2 and the RWG blocks of every class (tol $10^{-4}$), the potentials and the plane-wave moments, to $10^{-13}$; caller tables of orders 2 and 3, 20 test and 13 source functions, on the self, common-edge, common-vertex, near and far pairs: $Z^L$ and $Z^K$ reciprocal under the swap, the RWG functions in three columns equal to the built-in blocks, within 10 tol\\
-\code{extremes} & the cap, needle and sliver over a unit base at heights $10^{-3}$, $10^{-6}$ and $10^{-9}$ with a far, near, common-vertex and common-edge partner at $k=2.4$, tol $10^{-8}$, in both roles, against $\int_TN_iS_j$ by the point route over a graded Duffy rule (within $10^{-9}$); the cap of $2A=1.01\cdot10^{-12}d^2$ in a self and a far pair (status 5 at its rounding floor) and of $0.99\cdot10^{-12}d^2$ (status 4); the hexagram (six edge crossings, the most two triangles have, so \code{pm\_max\_contacts} $=12$ never fills) and a copy at 0.1 the size inside it: $A$, $B$, $C$ with the source split at its centroid, mapped and summed, against the whole at tol $10^{-6}$--$10^{-10}$; the copy of \code{vt} $10^{-9}\diam$ above and below it (the snap is $10^{-10}$): $A$, $B$, $D$ against the self pair and $C$ against $\mp M/2$, the jump of the double layer, at tol $10^{-6}$ and $10^{-8}$; the self pair at $|k|\diam$ $10^6$ and $9.9\cdot10^7$ against $\ii M/(2k)+E/(2\pi k^2)$, $M_{ij}=\int N_iN_j$ and $E$ its boundary integral, within $10/(k\diam)^2$ more; the unit equilateral triangle under a triangle whose projection overlaps it, lifted by $h$ (or by $h$, $0.3h$ and $0.6h$ at its vertices), $h=10^{-6}$--$10^{-9}$, at tol $10^{-12}$: $A$ against the point potentials of the upper triangle integrated on rules graded towards its projected edges (\code{lifted\_part}, \code{lifted\_tilt}); within 10 tol at status 0 or 10 est at status 5; a copy of that triangle at 0.3 its size, turned by 0.7~rad and lifted by $10^{-9}$, at $k=16$: $A$ within 10 tol of the coplanar copy at tol $10^{-6}$ and $10^{-8}$ (\code{lifted\_copy}); a near pair $1.9\cdot10^{-5}\diam$ apart whose projections cross, at $k=0.897$: $D$ met at tol $10^{-6}$ against such a reference (\code{near\_cap})\\
+\code{extremes} & the cap, needle and sliver over a unit base at heights $10^{-3}$, $10^{-6}$ and $10^{-9}$ with a far, near, common-vertex and common-edge partner at $k=2.4$, tol $10^{-8}$, in both roles, against $\int_TN_iS_j$ by the point route over a graded Duffy rule (within $10^{-9}$); the cap of $2A=1.01\cdot10^{-12}d^2$ in a self and a far pair (status 5 at its rounding floor) and of $0.99\cdot10^{-12}d^2$ (status 4); the hexagram (six edge crossings, the most two triangles have, so \code{pm\_max\_contacts} $=12$ never fills) and a copy at 0.1 the size inside it: $A$, $B$, $C$ with the source split at its centroid, mapped and summed, against the whole at tol $10^{-6}$--$10^{-10}$; the copy of \code{vt} $10^{-9}\diam$ above and below it (the snap is $10^{-10}$): $A$, $B$, $D$ against the self pair and $C$ against $\mp M/2$, the jump of the double layer, at tol $10^{-6}$ and $10^{-8}$; the self pair at $|k|\diam$ $10^6$ and $9.9\cdot10^7$ against $\ii M/(2k)+E/(2\pi k^2)$, $M_{ij}=\int N_iN_j$ and $E$ its boundary integral, within $10/(k\diam)^2$ more; the unit equilateral triangle under a triangle whose projection overlaps it, lifted by $h$ (or by $h$, $0.3h$ and $0.6h$ at its vertices), $h=10^{-6}$--$10^{-9}$, at tol $10^{-12}$: $A$ against the point potentials of the upper triangle integrated on rules graded towards its projected edges (\code{lifted\_part}, \code{lifted\_tilt}); within 10 tol at status 0 or 10 est at status 5; a copy of that triangle at 0.3 its size, turned by 0.7~rad and lifted by $10^{-9}$, at $k=16$: $A$ within 10 tol of the coplanar copy at tol $10^{-6}$ and $10^{-8}$ (\code{lifted\_copy}); a near pair $1.9\cdot10^{-5}\diam$ apart whose projections cross, at $k=0.897$: $D$ met at tol $10^{-6}$ and $C$ met or reported at tol $10^{-10}$ against such references (\code{near\_cap}); a common-vertex pair whose source rises $2.7\cdot10^{-8}$ and $3.1\cdot10^{-9}$ at its other vertices, at tol $10^{-10}$ and $10^{-12}$: $B$ against such a reference (\code{lifted\_vertex})\\
 \bottomrule
 \end{longtable}}
 Output buffers whose check expects zeros (an identity term, $C$ of a coplanar pair, $S'$ on the
@@ -3965,11 +3972,21 @@ $A$ 0.16 to 0.61 off), 439 at status 0 with \code{est} \code{tol}, the rest as b
 step, $\delta$ the distance of $\vc x$ from the ray over its length & a small triangle facing an edge
 at gap$/d$ $0.24+j$~ulp, $kd$ 0.3, order 2 (the far pair of \code{stress.py} at $j=2$): $A$ 1.0 to
 $1.2\cdot10^{-9}$ off at tol $10^{-10}$ and $10^{-12}$, at status 0 up to 11 tol or at status 5 up
-to 25 \code{est} (found with B26) & PR \#77: Gauss--Legendre from $\delta=0.5$
+to 25 \code{est} (found with B26) & f9f2f9d: Gauss--Legendre from $\delta=0.5$
 (Section~\ref{sec:near}); the 13 gaps $j=-6$ to 6 at status 0 within $4.5\cdot10^{-13}$ (tol
 $10^{-10}$) and $1.3\cdot10^{-14}$ (tol $10^{-12}$) on the three libraries; ray moments within
 $8\cdot10^{-16}$ of 40 digits for $\delta$ from 0.5 to $10^4$ (deposit kernel/b26-rays/) &
 \code{near\_plateau} (\code{contract})\\
+\bugid{B26} & high (status 3, 5) & \code{ray\_moments} took the least squared distance $\rho^2$ of
+a thin source's ray as $c-b^2/4a$ and $\int_0^1du/R$ as the log of $(r_1+s_1)/(r_0+s_0)$ or its
+mirror, which lose every digit at $\rho\approx10^{-8}|\vc x-c|$ & a common-vertex pair whose source
+rises $3.1\cdot10^{-9}$ and $2.7\cdot10^{-8}$ ($k$ 0 to 60, $p$ 1 and 3, tol $10^{-6}$ to
+$10^{-12}$): status 3 on 26 of 32 calls; the near pair $1.9\cdot10^{-5}$ diam apart, tol
+$10^{-10}$: $C$ $2.2\cdot10^{-7}$ off against \code{est} $7.3\cdot10^{-9}$ after 14~s & PR \#81:
+$\rho^2$ from the vectors and the bases of Section~\ref{sec:near}; the 32 calls at status 5 ($B$
+$1.3\cdot10^{-14}$ off at tol $10^{-12}$), $C$ of the near pair $1.0\cdot10^{-11}$ off in 1.1~s
+(deposit kernel/b26-rays/); the estimate of the composed $n\mathcal L$ of a needle above its
+copy misses its floor (B35, open) & \code{lifted\_vertex}, \code{near\_cap} (\code{extremes})\\
 \bugid{R1} & harness & \code{reference.py} split the inner triangle about the projection of the
 field point into three signed sub-triangles, which cancel by the aspect ratio of a thin inner
 triangle; its outer tanh-sinh rule about the shared vertex missed an edge grazing the face

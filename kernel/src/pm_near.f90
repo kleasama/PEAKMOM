@@ -757,8 +757,8 @@ contains
       v = sv(iv)
       d = (1 - v)*eb + v*ec
       call ray_moments(dot_product(d, d), -2*dot_product(d, x - c), &
-           dot_product(x - c, x - c), norm2(x - c), norm2(x - c - d), cx%p + 1, &
-           cx%want_c, mo)
+           dot_product(x - c, x - c), sum(cross3(d, x - c)**2)/dot_product(d, d), &
+           norm2(x - c), norm2(x - c - d), cx%p + 1, cx%want_c, mo)
       call ray_shapes(cx%p, cx%m, cx%abc, ia, ib, ic, v, cf)
       sc = cx%a2s*wv(iv)
       do j = 1, cx%m
@@ -778,19 +778,19 @@ contains
 
 
 !=========================================================================================
-! Moments mo(m, iq) = int_0^1 u^m R^q du, R^2 = a u^2 + b u + cc with the end values r0, r1
-! (from the vectors, the sum can round below 0), for q = -3 (iq = 1, with want3), -1, 1,
-! 3, 5 and m <= mmax, by (m + q + 2) a I(m+1) = [u^m R^(q+2)]_0^1 - (m + q/2 + 1) b I(m)
-! - m cc I(m-1) from stable bases (u* the closest parameter).  The recurrence loses a
-! factor of the distance over the length of the ray per step, so a ray at least ray_far
-! of its length from x (the branch points of R as far from [0, 1]) takes Gauss-Legendre
-! (B32).
+! Moments mo(m, iq) = int_0^1 u^m R^q du, R^2 = a u^2 + b u + cc = a (u - u*)^2 + rho2
+! with the end values r0, r1 and the least squared distance rho2 (from the vectors: the
+! sums cancel near the line), for q = -3 (iq = 1, with want3), -1, 1, 3, 5 and m <= mmax,
+! by (m + q + 2) a I(m+1) = [u^m R^(q+2)]_0^1 - (m + q/2 + 1) b I(m) - m cc I(m-1) from
+! stable bases.  The recurrence loses a factor of the distance over the length of the ray
+! per step, so a ray at least ray_far of its length from x (the branch points of R as far
+! from [0, 1]) takes Gauss-Legendre (B32).
 
-  pure subroutine ray_moments(a, b, cc, r0, r1, mmax, want3, mo)
+  pure subroutine ray_moments(a, b, cc, rho2, r0, r1, mmax, want3, mo)
     implicit none
 
 ! Parameters
-    real(dp), value :: a, b, cc, r0, r1
+    real(dp), value :: a, b, cc, rho2, r0, r1
     integer, value :: mmax
     logical, value :: want3
     real(dp), intent(out) :: mo(0:10, 5)
@@ -803,7 +803,7 @@ contains
     us = -b/(2*a)
     mo = 0
     if (us.gt.0 .and. us.lt.1) then
-      dl = sqrt(max(cc/a - us*us, 0.0_dp))
+      dl = sqrt(rho2/a)
     else
       dl = min(r0, r1)/sa
     end if
@@ -824,7 +824,9 @@ contains
     s0 = -us*sa
     s1 = (1 - us)*sa
     ! q = -1: the log of the end distances in the form that does not cancel.
-    if (s0 + s1.ge.0) then
+    if (us.gt.0 .and. us.lt.1) then
+      mo(0, 2) = pm_flog((r1 + s1)*(r0 - s0)/max(rho2, tiny(rho2)))/sa
+    else if (s0 + s1.ge.0) then
       mo(0, 2) = pm_flog((r1 + s1)/(r0 + s0))/sa
     else
       mo(0, 2) = pm_flog((r0 - s0)/(r1 - s1))/sa
@@ -841,7 +843,7 @@ contains
     if (.not.want3) return
     ! q = -3: base without cancellation, m = 1 from the m = 0 identity, m = 2 from R^2.
     if (us.gt.0 .and. us.lt.1) then
-      mo(0, 1) = ((2*a + b)/r1 - b/r0)/(4*a*cc - b*b)*2
+      mo(0, 1) = ((2*a + b)/r1 - b/r0)/(2*a*max(rho2, tiny(rho2)))
     else
       mo(0, 1) = 2*(a + b)/(r0*r1*((2*a + b)*r0 + b*r1))
     end if
