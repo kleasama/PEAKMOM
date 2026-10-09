@@ -933,6 +933,9 @@ best, sphere pairs already end at $n_1 + 1$); the geometric credit of §3.2.
 | touching pairs whose near set is a ridge along a direction no level follows | §4.5 covers the ridge through the far end and the one entering and leaving a piece; a ridge diagonal to all three levels at once (two nearly coincident triangles with no shared simplex are near pairs, not touching, so none has been seen) would fall back to the honest status 5 |
 | thin-triangle inputs: a height known to $\epsilon\|x\|/h$ | input conditioning; the harness tolerances follow it |
 | `reference.py` on nearly coincident pairs | the two-resolution guard still sets aside cases where the integrator's cuts do not follow a near set that is a whole face (stacked thin pairs at gaps below the tanh-sinh step); the library's point-potential route and the swap symmetry are the arbiters there (§6.2) |
+| fills at loose tol ($\ge 10^{-4}$) | at tol $10^{-3}$ a far pair spends 62 % of its instructions outside its point evaluations and starts above the need, and near pairs stay near where the far model would accept them (`docs/RESEARCH.md` §8.2–8.5); fix specified in Note 8, owned by the kernel thread |
+| near pairs as the gap closes | from a gap of $0.1\,d$ to $0.001\,d$ the outer points grow 6.8 times and the instructions 3.9 times at tol $10^{-3}$, 5.4 times at $10^{-6}$, all in the outer rule (`docs/RESEARCH.md` Table 8.5); Note 2 |
+| near edge of $T'$ against a thin $T$ at $k\,d = 7.2$ | status 0 at up to 13.6 tol in $D$ (`docs/RESEARCH.md` §8.6); with the kernel thread |
 | Platforms | Linux, macOS (arm64, the portable library alone) and Windows built and tested in CI; install rule and package config since 1.2, `pip install .` and a wheel since 1.3 (verified on Linux) |
 
 ## 10. Pickup checklist
