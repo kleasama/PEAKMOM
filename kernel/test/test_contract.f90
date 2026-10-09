@@ -1,12 +1,15 @@
 ! C ABI contract: version, default options, the status and the last error of every entry
-! on each input error and of the batches over items, est of the fixed-order modes and the
-! error of status 0 on far pairs at small gap ratios and on near pairs of a thin triangle.
+! on each input error and of the batches over items, the floating-point environment of a
+! call, est of the fixed-order modes and the error of status 0 on far pairs at small gap
+! ratios and on near pairs of a thin triangle.
 ! Runs the checks named on the command line, each from the default options.
 
 program test_contract
 ! Constants
   use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_int, c_int64_t, &
-       c_char, c_null_char, c_ptr, c_loc, c_null_ptr
+       c_char, c_null_char, c_ptr, c_loc, c_null_ptr, c_long_double
+  use, intrinsic :: ieee_arithmetic, only: ieee_round_type, ieee_up, operator(==), &
+       ieee_get_rounding_mode, ieee_set_rounding_mode, ieee_set_underflow_mode
   use pm_kinds, only: dp
 ! Interfaces
   use pm_api, only: peakmom_opts, peakmom_version, peakmom_opts_default, &
@@ -27,13 +30,23 @@ program test_contract
        'invalid argument', 'nonfinite input or result', 'degenerate triangle', &
        'tolerance not met', 'overlapping triangles']
 
-! The runtime's setter of the thread's last error.
+! The runtime's setter of the thread's last error, and the entry to and exit from the
+! floating-point environment of a call.
   interface
     subroutine lasterr_set(msg, n) bind(c, name='pm_lasterr_set')
       import :: c_char, c_int
       character(kind=c_char), intent(in) :: msg(*)
       integer(c_int), value :: n
     end subroutine lasterr_set
+
+    integer(c_int) function fpenv_enter() bind(c, name='pm_fpenv_enter')
+      import :: c_int
+    end function fpenv_enter
+
+    subroutine fpenv_leave(saved) bind(c, name='pm_fpenv_leave')
+      import :: c_int
+      integer(c_int), value :: saved
+    end subroutine fpenv_leave
   end interface
 
   call run_checks(one)
@@ -58,7 +71,10 @@ contains
     real(c_double) :: eg(16), x(3), y(2), est, eb
     complex(c_double_complex), target :: zl(3, 3), a(3, 3), zd(3, 3, 4)
     complex(c_double_complex), target :: zg(3, 3, 4, 4)
-    integer(c_int) :: v(3), p, stg(16)
+    real(c_long_double), volatile :: u
+    real(c_double), volatile :: w(4)
+    type(ieee_round_type) :: rm
+    integer(c_int) :: v(3), p, stg(16), fp
     integer :: st, st2, i
 
     select case (name)
@@ -89,6 +105,27 @@ contains
       call status_basis()
     case ('last_error')
       call last_error(o)
+    case ('fpenv')
+      ! Under upward rounding and flush to zero, a call computes in x87 53-bit precision
+      ! and SSE round-to-nearest without flush to zero (B28), then restores the caller's
+      ! modes (flush to zero as before the call: valgrind ignores it); x86 only (the x87
+      ! long double), else exit 77, skipped.
+      if (c_long_double.ne.10) stop 77
+      call ieee_set_rounding_mode(ieee_up)
+      call ieee_set_underflow_mode(.false.)
+      u = 1
+      w = [1.0_dp, tiny(1.0_dp), tiny(1.0_dp), tiny(1.0_dp)]
+      w(3) = w(3)/2
+      fp = fpenv_enter()
+      u = u + 2.0_c_long_double**(-60)
+      w(1) = w(1) + 2.0_dp**(-60)
+      w(2) = w(2)/2
+      call fpenv_leave(fp)
+      w(4) = w(4)/2
+      call ieee_get_rounding_mode(rm)
+      call check(u.eq.1 .and. w(1).eq.1 .and. w(2).gt.0 .and. w(4).eq.w(3) .and. &
+           rm.eq.ieee_up, &
+           'x87 53-bit, SSE nearest, no flush to zero in a call; caller''s modes back')
     case ('fixed_order_no_estimate')
       o%tol = 1.0e-10_dp
       o%fixed_order = 8

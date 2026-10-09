@@ -96,7 +96,7 @@ int pm_lasterr_get(char *buf, int buflen) {
 /* 53-bit x87 precision and SSE round-to-nearest without FTZ/DAZ; returns the old state. */
 #if (defined(__i386__) || defined(__x86_64__)) && defined(__GNUC__)
 int pm_fpenv_enter(void) {
-  unsigned short cw, ncw = 0x037F;
+  unsigned short cw, ncw = 0x027F;
   unsigned int mx, nmx = 0x1F80;
   __asm__ __volatile__("fnstcw %0" : "=m"(cw));
   __asm__ __volatile__("stmxcsr %0" : "=m"(mx));
