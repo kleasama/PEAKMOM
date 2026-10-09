@@ -473,7 +473,7 @@ target & does & leaves\\
 \endhead
 \code{make clean} & removes \code{kernel/build}, \code{lib/peakmom*}, \code{reports/}, \code{\_\_pycache\_\_} & ---\\
 \code{make build} & \code{cmake -{}-preset release \&\& cmake -{}-build -{}-preset release} & three libraries in \code{lib/} (one off x86-64); \code{peakmom.mex} with Octave 8.4+\\
-\code{make test} & \code{ctest -{}-preset release}: 440 tests on a host that runs the three libraries, 442 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
+\code{make test} & \code{ctest -{}-preset release}: 443 tests on a host that runs the three libraries, 445 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
 \code{make bench} & \code{bench.py}: $\mu$s per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, at 1 and all threads & \code{reports/bench.md}\\
 \code{make bench-instr} & \code{instr.py}: callgrind instruction counts of the SSE2 library for the cases of \code{bench.py} and a 320-triangle sphere fill; \code{-{}-compare data/instr.json} exits 1 on a rise and 2 on a fall above 0.5\,\% (Section~\ref{hb-sec-6.4}) & \code{reports/instr.md}\\
 \code{make memcheck} & the \code{ctest} label \code{memcheck}, left out by the test presets: valgrind over the SSE2 accuracy suite, every themed check in a process of its own and the C caller, in parallel; exit 1 on any error & ---\\
@@ -1350,10 +1350,16 @@ moments $\int N_jR^q$ ($q=-3,-1,1,3,5$) are exact along each ray, $\int_0^1u^mR^
 with $R^2=au^2+bu+c$ by the recurrence
 $(m+q+2)aI_{m+1}=[u^mR^{q+2}]_0^1-(m+\tfrac q2+1)bI_m-m\,cI_{m-1}$ from bases written
 without cancellation (the log of the end distances in its stable form, $\int R^{-3}$
-rationalised when the closest parameter is outside the ray), against the shapes as
-polynomials in $u$ (\code{ray\_moments}, \code{ray\_shapes}); across the rays a rule of the
-level about the far edge's closest point to $\vc x$, the rays through its projection and
-along the sides (\code{thin\_static}). Everything in it is of the size of the potentials,
+rationalised when the closest parameter is outside the ray). The recurrence loses a factor $\delta$
+per step, $\delta$ the distance of $\vc x$ from the ray over its length, so from $\delta=0.5$ the
+moments take Gauss--Legendre of $\lceil m_{\max}/2+20/\operatorname{asinh}2\delta\rceil$ points, at
+most 25, a rate $e^{-2\operatorname{asinh}2\delta}$ per point, as no branch point of $R$ lies
+inside the ellipse of foci 0, 1 and semi-minor axis $\delta$ (B32): within $8\cdot10^{-16}$ of
+40-digit moments for $\delta$ from 0.5 to $10^4$, where the recurrence was $7\cdot10^{-14}$ off at
+$\delta=1$, $6\cdot10^{-10}$ at 10 and lost every digit by $10^3$. They are taken against the
+shapes as polynomials in $u$ (\code{ray\_moments}, \code{ray\_shapes}); across the rays a rule of
+the level about the far edge's closest point to $\vc x$, the rays through its projection and along
+the sides (\code{thin\_static}). Everything in it is of the size of the potentials,
 so a needle of $0.5^\circ$ at $p=3$ agrees with a product rule of degree 40 to
 $10^{-13}$, where the closed forms lost everything. The midpoints
 between centres bound a piece only inside $[0,1]$: a centre outside (a projected feature of
@@ -1978,7 +1984,7 @@ limit & value & where\\
 \midrule
 shape order, shapes & $p\le3$, $M\le10$ & \code{pm\_shapes}\\
 basis functions per family & 20 & \code{pm\_compose::pm\_max\_bf}\\
-Gauss points (1D) & 512, tabulated to 48; 64 in \code{pm\_point}; 21 in \code{pm\_far} & \code{pm\_quadrature}\\
+Gauss points (1D) & 512, tabulated to 48; 64 in \code{pm\_point}; 21 in \code{pm\_far}; 25 on a far ray (\code{pm\_near::ray\_gauss}) & \code{pm\_quadrature}\\
 sinh rules & base order 32, 16 oscillation points, 6 panels of 48: 288 points a piece; a near
 level in chunks of 432, a touching level whole (2880), the rays of a thin source whole (1152) &
 \code{pm\_sinh\_rule}\\
@@ -2026,8 +2032,8 @@ above $10\,$\code{tol}. A suite program \code{test\_<theme>.f90} hands its check
 default options, so that no check sees the options or the outputs of another. CMake registers
 every \code{case} label of the \code{select}, so a new check is a new case; a case line holds
 labels of \code{[a-z0-9\_]} on one line, \code{case ('a', 'b\_2')}, and configure fails on any
-other. A check that does not apply to the host exits with 77, reported as skipped. 376 checks
-in 143 tests:
+other. A check that does not apply to the host exits with 77, reported as skipped. 377 checks
+in 144 tests:
 {\small
 \begin{longtable}{@{}>{\raggedright}p{20mm}>{\raggedright\arraybackslash}p{138mm}@{}}
 \caption{Themed suites.}\label{hb-tab-6.1-suites}\\
@@ -2039,7 +2045,7 @@ suite & checks\\
 suite & checks\\
 \midrule
 \endhead
-\code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, the floating-point environment of a call under upward rounding and flush to zero (x87 53-bit precision by \code{test/x87.c}, SSE round-to-nearest without flush to zero, the caller's modes after; x86, B28), \code{est} of \code{fixed\_order} 8 and $-1$ (of $-1$ also on pairs cut into pieces: status 5, \code{est} within a factor 2 of the adaptive one, when a piece pair is left out, B30), a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17), five triangles within $5.3\cdot10^{-10}$ of the plane of their partner, four crossing it, by $A$ against their projections at tol $10^{-6}$, within 10 tol at status 0 or 10 est at status 5 (B22a)\\
+\code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, the floating-point environment of a call under upward rounding and flush to zero (x87 53-bit precision by \code{test/x87.c}, SSE round-to-nearest without flush to zero, the caller's modes after; x86, B28), \code{est} of \code{fixed\_order} 8 and $-1$ (of $-1$ also on pairs cut into pieces: status 5, \code{est} within a factor 2 of the adaptive one, when a piece pair is left out, B30), a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17), five triangles within $5.3\cdot10^{-10}$ of the plane of their partner, four crossing it, by $A$ against their projections at tol $10^{-6}$, within 10 tol at status 0 or 10 est at status 5 (B22a), the small triangle facing an edge at gap$/d$ $0.24+j$~ulp, $j=-6,-2,2,6$ (the far pair of \code{stress.py} at $j=2$), $kd$ 0.3, order 2, by $A$ at tol $10^{-10}$ and $10^{-12}$ against \code{reference.py}, within tol at status 0 or 10 est at status 5 (B32)\\
 \code{operators} & the four blocks of a far pair against direct integration, caller tables of order 1--3 against RWG, the near and far paths of one pair, $nL$ and $nK$ against order 32, the composed $K$ of a cap source and of a T-junction, identity terms under permutation\\
 \code{batch} & bitwise: 1 and 4 threads, batched and single, blocks and stacked pairs, a far ladder shared by pairs on both sides of distance ratio 1 (the guard rung of Algorithm~\ref{hb-alg-3.2} alone, then the other pair joining), threaded points and plane waves; the symmetric fill within 10 tol of the full one\\
 \code{geometry} & snapping, a vertex on an edge or on the face, coplanar and nearly coincident overlaps, crossing faces, piercings, a sub-snap needle, slivers and caps at their rounding floor, tip fans, folded caps\\
@@ -3950,11 +3956,20 @@ thread) & 9cd4a24: \code{PEAKMOM\_DLL}, the library of the build & \code{build\_
 \code{est}: a pair cut into pieces ended at status 0 with \code{est} $-1$, a piece pair left out
 unreported (found with B22a) & \code{fixed\_order} $-1$, 2063 corpus calls: 318 with \code{est}
 above tol unreported, among them the five triangles of B22a (tol $10^{-6}$), $A$ 0.12 to 0.61 off &
-PR \#73: under $-1$ \code{est} is the larger of the largest \code{est} of the piece pairs and the
+1701f98: under $-1$ \code{est} is the larger of the largest \code{est} of the piece pairs and the
 reaches over the size of the sum; the 318 at status 5 with \code{est} 1.05~tol to 21 (83 on AVX2,
 AVX-512; the five 0.24 to 2.1, four of them leaving out nested piece pairs above 1 as at order 0,
 $A$ 0.16 to 0.61 off), 439 at status 0 with \code{est} \code{tol}, the rest as before; orders 0 and
 4 bitwise unchanged (deposit kernel/b30-trusted/) & \code{trusted\_pieces} (\code{contract})\\
+\bugid{B32} & medium, silent & the upward recurrence of \code{ray\_moments} lost a factor $\delta$ per
+step, $\delta$ the distance of $\vc x$ from the ray over its length & a small triangle facing an edge
+at gap$/d$ $0.24+j$~ulp, $kd$ 0.3, order 2 (the far pair of \code{stress.py} at $j=2$): $A$ 1.0 to
+$1.2\cdot10^{-9}$ off at tol $10^{-10}$ and $10^{-12}$, at status 0 up to 11 tol or at status 5 up
+to 25 \code{est} (found with B26) & PR \#77: Gauss--Legendre from $\delta=0.5$
+(Section~\ref{sec:near}); the 13 gaps $j=-6$ to 6 at status 0 within $4.5\cdot10^{-13}$ (tol
+$10^{-10}$) and $1.3\cdot10^{-14}$ (tol $10^{-12}$) on the three libraries; ray moments within
+$8\cdot10^{-16}$ of 40 digits for $\delta$ from 0.5 to $10^4$ (deposit kernel/b26-rays/) &
+\code{near\_plateau} (\code{contract})\\
 \bugid{R1} & harness & \code{reference.py} split the inner triangle about the projection of the
 field point into three signed sub-triangles, which cancel by the aspect ratio of a thin inner
 triangle; its outer tanh-sinh rule about the shared vertex missed an edge grazing the face

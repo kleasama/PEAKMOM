@@ -14,7 +14,7 @@ module pm_near
   use pm_shapes, only: pm_shape_eval, pm_shape_nodes
   use pm_quadrature, only: pm_tri_product_max_points, pm_tri_dunavant, pm_tri_product, &
        pm_sinh_rule, pm_sinh_max, pm_sinh_interval, pm_tri_table_max_degree, &
-       pm_tri_product_max_degree, pm_flog
+       pm_tri_product_max_degree, pm_flog, pm_gauss_1d
   use pm_static, only: pm_static_eval, pm_static_lanes
   use pm_geom, only: cross3, dist2, tri_normal, pt_tri, pt_tri_at, pt_seg_at, &
        seg_seg_at, seg_tri_at, seg_hits_at
@@ -52,6 +52,12 @@ module pm_near
   real(dp), parameter :: rem_rate = 0.25_dp
   real(dp), parameter :: arith_eps = 3.0e-14_dp
   real(dp), parameter :: cancel_eps = 1.0e-15_dp
+! A ray dl >= ray_far of its length from x: Gauss-Legendre of ceiling(mmax/2 + ray_exp/
+! asinh(2 dl)) points, at most ray_gauss (R has no branch point inside the ellipse of foci
+! 0, 1 and semi-minor axis dl).
+  real(dp), parameter :: ray_far = 0.5_dp
+  real(dp), parameter :: ray_exp = 20.0_dp
+  integer, parameter :: ray_gauss = 25
 ! Growth of the shapes of T' from which the static series alone makes it thin
 ! (shape_cond), measured: below it the collapsed route gains under two decades.
   real(dp), parameter :: thin_gamma = 100.0_dp
@@ -775,7 +781,10 @@ contains
 ! Moments mo(m, iq) = int_0^1 u^m R^q du, R^2 = a u^2 + b u + cc with the end values r0, r1
 ! (from the vectors, the sum can round below 0), for q = -3 (iq = 1, with want3), -1, 1,
 ! 3, 5 and m <= mmax, by (m + q + 2) a I(m+1) = [u^m R^(q+2)]_0^1 - (m + q/2 + 1) b I(m)
-! - m cc I(m-1) from stable bases (u* the closest parameter).
+! - m cc I(m-1) from stable bases (u* the closest parameter).  The recurrence loses a
+! factor of the distance over the length of the ray per step, so a ray at least ray_far
+! of its length from x (the branch points of R as far from [0, 1]) takes Gauss-Legendre
+! (B32).
 
   pure subroutine ray_moments(a, b, cc, r0, r1, mmax, want3, mo)
     implicit none
@@ -787,14 +796,33 @@ contains
     real(dp), intent(out) :: mo(0:10, 5)
 
 ! Local variables
-    real(dp) :: sa, us, s0, s1, t
-    integer :: m, iq, q, mq
+    real(dp) :: sa, us, s0, s1, t, dl, xg(ray_gauss), wg(ray_gauss), r
+    integer :: m, iq, q, mq, i, n, st
 
     sa = sqrt(a)
     us = -b/(2*a)
+    mo = 0
+    if (us.gt.0 .and. us.lt.1) then
+      dl = sqrt(max(cc/a - us*us, 0.0_dp))
+    else
+      dl = min(r0, r1)/sa
+    end if
+    if (dl.ge.ray_far) then
+      n = min(ray_gauss, ceiling(0.5_dp*mmax + ray_exp/asinh(2*dl)))
+      call pm_gauss_1d(n, xg, wg, st)
+      do i = 1, n
+        r = sqrt(max(a*xg(i)**2 + b*xg(i) + cc, 0.0_dp))
+        do iq = merge(1, 2, want3), 5
+          t = wg(i)*r**(2*iq - 5)
+          do m = 0, mmax
+            mo(m, iq) = mo(m, iq) + t*xg(i)**m
+          end do
+        end do
+      end do
+      return
+    end if
     s0 = -us*sa
     s1 = (1 - us)*sa
-    mo = 0
     ! q = -1: the log of the end distances in the form that does not cancel.
     if (s0 + s1.ge.0) then
       mo(0, 2) = pm_flog((r1 + s1)/(r0 + s0))/sa
