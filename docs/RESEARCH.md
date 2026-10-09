@@ -21,7 +21,7 @@ Deposits are under research/.
 | 11 | contacts at a vertex and folded common edges by homogeneity about the touching point (X3; B27, B29) | 10 | every judged contact of validation's corpus at $k\,d$ 2.4 within tol, or at status 5 by the floor; 35–1849 times fewer instructions on folded contacts | $p = 1$, $k\,d_{\max} \le 7.5$ only | hand-off |
 | 12 | touching strips: $v$-moments contracted before the strip | — | `kernel_strip` is 75 % of a common-vertex pair | 16 lanes at 512 bit measured slower in 1.2 | open |
 | 13 | far pairs on one rule: an a-priori estimate (N3.1)–(N3.2) for the lower rung (O1–O3) | 3 | far pair −20 % to −30 %, fill −13 % instructions (`instr.py`); point pairs 0.64–0.82 of master on fills | `est` rests on the populations of Note 3 ($S = 20$, 1.4 times the largest ratio), none at status 0 above tol there | hand-off |
-| 14 | near potentials above $k\,d \approx 30$: the subtracted series and the remainder rule | 5 | the remainder of $A$ and $C$ is 363 M of the near pair of `instr.py` at $k\,d$ 24, tol $10^{-8}$ | the floor of the subtracted terms grows as $(k\,d)^m/m!$ | open |
+| 14 | near pairs above $k\,d \approx 30$: the remainder once per pair on pieces, the subtraction shortened by the floor (H5) | 5 | status 0 at $k\,d_m$ 48 from tol $10^{-6}$ and at 24 and 48 to $10^{-10}$, where master ends at status 5; at 24 the remainder of $A$ in 190 M at $10^{-8}$ (master's pair 405 M) | priced from point pairs, $A$ alone, one pair; 1.2–2.8 times master's instructions at $k\,d_m$ 48; $C$, small gaps, orbit rules untried | hand-off |
 | 15 | $e^{ikR}$ in the far strips: range reduction, recurrences, 512 bit | 4 | strip products 42 % / 70 % of a far pair at tol $10^{-3}$ / $10^{-6}$ after ranks 2 and 3 | 512 bit measured slower on this host | open |
 | 16 | triangle tables once per distinct triangle within a call | 4 | 7 % of a far pair at tol $10^{-3}$ after ranks 2 and 3 | none: bitwise identical | open |
 | 17 | far rule of a thin triangle along its long axis | 1 | needles converge in plateaus | a new rule family | open |
@@ -250,6 +250,75 @@ Checks: `instr.py` as Table 3.3, the baseline saved again; the far blocks of the
 $10^{-12}$; `stress.py` with no new case at status 0 above tol; `test_accuracy`'s far pairs within their bound. Risk: the
 bound rests on these populations, as the start's constant 0.1 does: $S = 20$ is 1.4 times the largest ratio seen; the
 fixed orders and thin pairs keep their routes; `est` grows (median 78 times the error against 28).
+## Note 5. Near pairs above $k\,d \approx 30$: a shorter subtraction and the remainder once per pair
+
+**5.1 Question.** The near route subtracts the static lanes to $(ikR)^6/6!$ and integrates the remainder by a rule on
+$T'$, capped at degree 40, at every outer point (§3.7). On the near pair of `instr.py` ($T = (0,0,0), (d,0,0),
+(0.3d,0.8d,0)$, $T' = T + (0.1, 0.05, 0.1)\,d$, $d = 1.2$) master 3a116c8 (SSE2) gives:
+
+Table 5.1. $A$ against `reference.py` at two resolutions (agreeing within $4.6\cdot10^{-13}$ at $k\,d_m$ 24 and
+$5.8\cdot10^{-8}$ at 48); instructions of the pair in `instr.py`'s form ($\mathcal L$ and $n\mathcal K$, $k\,d_m$ 24
+and 48, callgrind).
+
+| $k\,d_m$ | tol | status | `est` | error | instructions |
+|---|---|---|---|---|---|
+| 24 | $10^{-6}$ | 0 | $4.0\cdot10^{-7}$ | $3.0\cdot10^{-8}$ | 105 M |
+| | $10^{-8}$ | 0 | $3.4\cdot10^{-9}$ | $4.7\cdot10^{-11}$ | 405 M |
+| | $10^{-10}$, $10^{-12}$ | 5 | $1.3\cdot10^{-9}$ | $7.2$, $4.8\cdot10^{-12}$ | |
+| 48 | $10^{-6}$, $10^{-8}$ | 5 | $6.4\cdot10^{-5}$ | $2.1\cdot10^{-8}$, $8.3\cdot10^{-10}$ | 275 M, 571 M |
+| | $10^{-10}$, $10^{-12}$ | 5 | $6.4\cdot10^{-5}$ | $8\cdot10^{-10}$ | |
+
+**5.2 Cause.** The remainder $\chi_Q(R) = R^{-1}\big(e^{ikR} - \sum_{q \le Q}(ikR)^{2q}/(2q)!\big)$, $Q = 3$ today, keeps
+the size of the subtracted lanes: its rounding and the floor (3.12) grow as $\sigma_Q(|k|\,d_m)$, $\sigma_Q(x) =
+\sum_{q \le Q} x^{2q}/(2q)!$: $10^{-15}\sigma_Q$ is $2.8\cdot10^{-10}$, $1.4\cdot10^{-11}$,
+$2.9\cdot10^{-13}$ at $k\,d$ 24 for $Q$ = 3, 2, 1 and $1.7\cdot10^{-8}$, $2.2\cdot10^{-10}$, $1.2\cdot10^{-12}$ at 48. And
+the remainder check compares the rule of degree 40 with that of 34, which at $k\,d$ 48 resolves $e^{ikR}$ on $T'$ to
+the $6.4\cdot10^{-5}$ it reports while the result errs by $10^{-8}$: honest, useless.
+
+**5.3 Result.** H1 of Note 2 above $k\,d_{\max} = 7.5$: $\int_T N_i\int_{T'}\chi_Q N_j$ once per pair, by products of
+$n \times n$ collapsed Gauss rules (degree $2n - 1$) on the $4^L$ congruent pieces of each triangle, against $L = 3$,
+$n = 12$ (agreeing with $n = 9$ within the column "reference"); errors relative to $\sum|A|$.
+
+Table 5.2. Error of the remainder over $\sum|A|$ by pieces $L$ and points $n$ (point pairs $(4^L n^2)^2$).
+
+| $k\,d_m$, $Q$ | reference | $L$ 0, $n$ 12 ($2.1\cdot10^4$) | 1, 10 ($1.6\cdot10^5$) | 1, 12 ($3.3\cdot10^5$) | 1, 16 ($1.0\cdot10^6$) | 2, 8 ($1.0\cdot10^6$) | 2, 10 ($2.6\cdot10^6$) | 2, 12 ($5.3\cdot10^6$) |
+|---|---|---|---|---|---|---|---|---|
+| 24, 3 | $4.3\cdot10^{-12}$ | $1.6\cdot10^{-5}$ | $2.0\cdot10^{-8}$ | $2.7\cdot10^{-10}$ | $7.1\cdot10^{-12}$ | $9.4\cdot10^{-12}$ | $4.0\cdot10^{-12}$ | $2.3\cdot10^{-12}$ |
+| 24, 2 | $6.4\cdot10^{-13}$ | $6.3\cdot10^{-5}$ | $1.8\cdot10^{-7}$ | $2.9\cdot10^{-9}$ | $5.0\cdot10^{-11}$ | $6.6\cdot10^{-11}$ | $2.1\cdot10^{-12}$ | $5.5\cdot10^{-13}$ |
+| 24, 1 | $6.2\cdot10^{-14}$ | $2.3\cdot10^{-4}$ | $1.3\cdot10^{-6}$ | $2.9\cdot10^{-8}$ | $6.0\cdot10^{-10}$ | $5.7\cdot10^{-10}$ | $2.4\cdot10^{-11}$ | $4.4\cdot10^{-14}$ |
+| 48, 3 | $5.0\cdot10^{-10}$ | $6.0\cdot10^{-2}$ | $1.8\cdot10^{-5}$ | $2.0\cdot10^{-7}$ | $2.3\cdot10^{-9}$ | $1.4\cdot10^{-8}$ | $4.1\cdot10^{-10}$ | $8.0\cdot10^{-10}$ |
+| 48, 2 | $1.4\cdot10^{-11}$ | $6.6\cdot10^{-2}$ | $3.8\cdot10^{-5}$ | $5.3\cdot10^{-7}$ | $8.5\cdot10^{-9}$ | $2.1\cdot10^{-8}$ | $3.0\cdot10^{-10}$ | $2.0\cdot10^{-11}$ |
+| 48, 1 | $5.5\cdot10^{-13}$ | $7.1\cdot10^{-2}$ | $7.5\cdot10^{-5}$ | $1.3\cdot10^{-6}$ | $2.7\cdot10^{-8}$ | $3.6\cdot10^{-8}$ | $1.0\cdot10^{-9}$ | $1.1\cdot10^{-12}$ |
+
+With the certificate of (9.5) on the rungs $n \to n + 2$ at fixed $L$ ($\varepsilon_r = 2\delta \le$ tol/5) and the
+largest $Q$ whose floor $10^{-15}\sigma_Q(|k|\,d_m)$ is at most tol/10, per tol (point pairs at 201 instructions,
+Note 2; $\delta$ taken as the lower rung's error):
+
+Table 5.3. The cheapest certified scheme per tol: $Q$, $L$, rungs, point pairs, instructions, error; master's pair
+of Table 5.1 beside it ($\mathcal L$ and $n\mathcal K$ whole, against $A$'s remainder here).
+
+| $k\,d_m$ | tol | $Q$, $L$, $n$ | point pairs | instructions | error | master |
+|---|---|---|---|---|---|---|
+| 24 | $10^{-6}$ | 3, 1, 10 → 12 | $4.9\cdot10^5$ | 99 M | $2.7\cdot10^{-10}$ | 105 M, status 0 |
+| | $10^{-8}$ | 3, 1, 12 → 14 | $9.5\cdot10^5$ | 190 M | $6.7\cdot10^{-11}$ | 405 M, status 0 |
+| | $10^{-10}$ | 1, 2, 12 → 14 | $1.5\cdot10^7$ | 3.0 G | $2.0\cdot10^{-13}$ | status 5 |
+| 48 | $10^{-6}$ | 3, 1, 14 → 16 | $1.7\cdot10^6$ | 334 M | $2.3\cdot10^{-9}$ | 275 M, status 5 |
+| | $10^{-8}$ | 2, 2, 10 → 12 | $7.9\cdot10^6$ | 1.6 G | $2.0\cdot10^{-11}$ | 571 M, status 5 |
+| | $10^{-10}$ | 1, 2, 12 → 14 | $1.5\cdot10^7$ | 3.0 G | $1.6\cdot10^{-12}$ | status 5 |
+
+Above $k\,d_m \approx 30$ the floor, not the rule, sets what tol is reachable: $Q$ falls with tol and $k\,d$, and the
+remainder, less smooth by two powers of $R$ per lane dropped, needs more points. The gain is capability (status 0 at
+$k\,d_m$ 24 and 48 to $10^{-10}$), not cost: the products grow as $(4^L n^2)^2$.
+
+**5.4 Hand-off.** H5 extends H1 (Note 2) above $k\,d_{\max} = 7.5$, $p = 1$: the remainder of $A$ once per pair on
+$4^L$ pieces of each triangle, $L = \max(0, \lceil\log_2(|k|\,d_m/16)\rceil)$, collapsed products of degree $2n - 1$ from $n =
+8$, rungs $n \to n + 2$ with $\varepsilon_r = 2\delta$ until tol/5; the static lanes to $Q$ = the largest with
+$10^{-15}\sigma_Q(|k|\,d_m) \le$ tol/10 ($Q = 3$ keeps today's lanes; fewer leaves the lanes $q > Q$ in $\chi_Q$), the
+floor (3.12) with $\sigma_Q$; `est` (2.8). Untried: $C$'s remainder (the same points), gaps below $0.1\,d$, the
+orbit rules in place of the collapsed products (a third fewer points at equal degree), the outer rule of the static
+lanes at $k\,d$ 48. Checks: Table 5.1's pair within tol at status 0 at $k\,d$ 24 and 48, tol $10^{-6}$ and $10^{-8}$;
+`stress.py electrical` with no new case at status 0 above tol; `instr.py`: the near class at $k\,d$ 24 falls.
+
 ## Note 7. Far pairs past the model's degree: strong loss and large $k\,d$ (B16)
 
 **7.1 Question.** A pair at $r \ge$ `far_ratio` whose model degree $D$ (3.14) exceeds 40 goes to the near route
