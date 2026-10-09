@@ -516,6 +516,37 @@ def check_geometry(rng):
                            5 if 5 in (s0, s1) else max(s0, s1), repro(T, Sp, kd, 1, tol))
 
 
+def check_far(rng):
+    """Far pairs at gap/d 0.2 to 1.0 whose first rung compares two rules of nearly equal error: a needle above and
+    beside its copy, an equilateral triangle facing its mirror image and a small triangle facing its edge; the
+    moments A, B, C, D and the RWG blocks L, nL, K, nK, the first family at its own scale and the others at least at
+    1e-3 of it per diameter (truth: fixed order 40)."""
+    h, c = 1e-3, np.sqrt(0.75)
+    N, E = np.array([[0, 0, 0], [1, 0, 0], [1, h, 0]]), np.array([[0, 0, 0], [1, 0, 0], [0.5, c, 0]])
+    for g in np.arange(0.2, 1.0 + 1e-9, 0.01 if not QUICK else 0.04):
+        for fam, T, S in (('needle above', N, N + [0, 0, g]), ('needle beside', N, N - [0, g, 0]),
+                          ('edge facing', E, E*[1, -1, 1] - [0, g, 0]),
+                          ('small facing an edge', E, np.array([[0.49, -g - 0.02*c, 0], [0.51, -g - 0.02*c, 0],
+                                                                [0.5, -g, 0]]))):
+            d = max(np.linalg.norm(T[i] - T[j]) for i, j in ((0, 1), (1, 2), (2, 0)))
+            for kd in (0.3, 2.4):
+                for p in (1, 2):
+                    ref, _, _ = moments(T, S, kd/d, p=p, fixed_order=40)
+                    sc = 1e-3*np.abs(ref['A']).max()/d
+                    for tol in (1e-8, 1e-10):
+                        m, e, st = moments(T, S, kd/d, p=p, tol=tol)
+                        err = max(rel(m[x], ref[x], 0 if x == 'A' else sc) for x in m)
+                        record('far', f'{fam} gap/d={g:.2f} k·d={kd} p={p} tol={tol:g}', err, tol, e, st,
+                               repro(T, S, kd/d, p, tol))
+                ref, _, _ = blocks(T, S, kd/d, fixed_order=40)
+                for tol in (1e-8, 1e-10):
+                    b, e, st = blocks(T, S, kd/d, tol=tol)
+                    for x in ('L', 'nL', 'K', 'nK'):
+                        err = rel(b[x], ref[x], 0 if x == 'L' else 1e-3*np.abs(ref['L']).max())
+                        record(f'far/{x}', f'{fam} gap/d={g:.2f} k·d={kd} tol={tol:g}', err, tol, e, st,
+                               repro(T, S, kd/d, 1, tol, 'ops=15'))
+
+
 def check_contact(rng):
     """T-junctions, vertices on faces, crossings, piercings, coplanar overlaps, nearly coincident copies:
     swap symmetry, the mapped pieces, and continuity against a lifted copy."""
@@ -960,7 +991,7 @@ def report(selected):
 CHECKS = dict(similarity=check_similarity, permutation=check_permutation, swap=check_swap, tables=check_tables,
               static=check_static, ladder=check_ladder, electrical=check_electrical, geometry=check_geometry,
               contact=check_contact, snap=check_snap, points=check_points, pw=check_pw, identity=check_identity,
-              api=check_api, fixed_order=check_fixed, **{'complex-k': check_complex_k}, reference=check_reference)
+              api=check_api, fixed_order=check_fixed, far=check_far, **{'complex-k': check_complex_k}, reference=check_reference)
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
