@@ -1,4 +1,4 @@
-"""Accuracy against cost of one triangle pair: PEAKMOM on the common test pairs (docs/BENCHMARKS.md, chapter 3).
+"""Accuracy against cost of one triangle pair: PEAKMOM on the common test pairs (docs/peakmom.tex, §5.6).
 
 Block: the 3 x 3 half-RWG EFIE block L, e^{-iwt}, g = e^{ikR}/(4 pi R).  Error: max|L - Lref| / max|Lref| against the
 reference of two independent routes, PEAKMOM at tol 1e-14 and the moments of validation/reference.py.  Cost:

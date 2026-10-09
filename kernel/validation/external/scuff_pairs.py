@@ -1,6 +1,6 @@
 """SCUFF-EM on the test pairs of pairs.py: error and µs per pair of block L through the driver that build.sh makes in
-$PEAKMOM_EXTERNAL, with a fresh and with a filled cache of its frequency-independent integrals (docs/BENCHMARKS.md,
-chapter 5).  Cost: best of --repeat calls in each of three processes.
+$PEAKMOM_EXTERNAL, with a fresh and with a filled cache of its frequency-independent integrals (docs/peakmom.tex,
+§5.8).  Cost: best of --repeat calls in each of three processes.
 """
 import argparse
 import os

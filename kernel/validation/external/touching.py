@@ -1,4 +1,4 @@
-"""Touching pairs against DIRECTFN and DEMCEM: cost at matched accuracy (docs/BENCHMARKS.md, chapter 4).
+"""Touching pairs against DIRECTFN and DEMCEM: cost at matched accuracy (docs/peakmom.tex, §5.7).
 
 Blocks L, K and nK of the self, edge and vertex pairs of pairs.py.  The competitors run through the driver that
 build.sh makes in $PEAKMOM_EXTERNAL; their e^{jwt} values are conjugated, DEMCEM's divided by 4 pi.  References: L as
