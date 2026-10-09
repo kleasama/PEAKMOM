@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.22)
 project(peakmom VERSION 1.2.0 LANGUAGES Fortran C)
 
 find_package(Threads REQUIRED)
@@ -57,7 +57,7 @@ function(pm_library name arch runnable cov)
     POSITION_INDEPENDENT_CODE ON)
   target_link_libraries(${name}_core PUBLIC Threads::Threads)
   add_library(${name} SHARED $<TARGET_OBJECTS:${name}_core> exports.def)
-  set_target_properties(${name} PROPERTIES PREFIX "" OUTPUT_NAME_DEBUG ${name}_debug
+  set_target_properties(${name} PROPERTIES PREFIX "" IMPORT_PREFIX "" OUTPUT_NAME_DEBUG ${name}_debug
     LINKER_LANGUAGE Fortran)
   target_link_libraries(${name} PRIVATE Threads::Threads)
   target_link_options(${name} PRIVATE ${flags}
@@ -242,14 +242,19 @@ if(Python3_FOUND)
   set_property(TEST example_py APPEND PROPERTY ENVIRONMENT PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
-# Install: the libraries the host can build, the C header, the Fortran interface source
-# and the Python package peakmom in the directory of the libraries, which its loader
-# searches; find_package(peakmom) gives the target peakmom::peakmom.
+# Install: the libraries the host can build, the C header, the Fortran interface as source
+# and as the compiled module peakmom.mod, the Python package peakmom in the directory of the
+# libraries, which its loader searches, the package config (find_package(peakmom) gives the
+# target peakmom::peakmom) and peakmom.pc for pkg-config.
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
+add_library(peakmom_mod OBJECT peakmom.f90)
+target_compile_options(peakmom_mod PRIVATE -std=f2018 -ffree-line-length-90 -Wall -Wextra -Wpedantic
+  -Werror)
+set_target_properties(peakmom_mod PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_api)
 install(TARGETS ${PM_INSTALL} EXPORT peakmomTargets LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES peakmom.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(FILES peakmom.h ${CMAKE_BINARY_DIR}/mod_api/peakmom.mod DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES peakmom.f90 DESTINATION ${CMAKE_INSTALL_DATADIR}/peakmom)
 install(FILES peakmom.py DESTINATION $<IF:${PM_WIN},${CMAKE_INSTALL_BINDIR},${CMAKE_INSTALL_LIBDIR}>/peakmom
   RENAME __init__.py)
@@ -261,17 +266,41 @@ file(WRITE ${CMAKE_BINARY_DIR}/peakmomConfig.cmake
 write_basic_package_version_file(${CMAKE_BINARY_DIR}/peakmomConfigVersion.cmake COMPATIBILITY SameMajorVersion)
 install(FILES ${CMAKE_BINARY_DIR}/peakmomConfig.cmake ${CMAKE_BINARY_DIR}/peakmomConfigVersion.cmake
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/peakmom)
+file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/peakmom.pc CONTENT "prefix=\${pcfiledir}/../..
+libdir=\${prefix}/${CMAKE_INSTALL_LIBDIR}
+includedir=\${prefix}/${CMAKE_INSTALL_INCLUDEDIR}
 
-# The install tree in build/<preset>/inst; its Python package imported from there alone.
+Name: peakmom
+Description: Galerkin Method-of-Moments integrals for flat triangles
+Version: ${PROJECT_VERSION}
+Cflags: -I\${includedir}
+Libs: -L\${libdir} -l$<TARGET_LINKER_FILE_BASE_NAME:peakmom>
+")
+install(FILES ${CMAKE_BINARY_DIR}/peakmom.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
+# -lpeakmom finds peakmom.dll.a on Windows and lib<name>.so (.dylib) elsewhere: a link to it.
+if(NOT WIN32)
+  install(CODE "file(CREATE_LINK $<TARGET_FILE_NAME:peakmom> \$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/\
+${CMAKE_INSTALL_LIBDIR}/lib$<TARGET_LINKER_FILE_BASE_NAME:peakmom>${CMAKE_SHARED_LIBRARY_SUFFIX} SYMBOLIC)")
+endif()
+
+# The install tree in build/<preset>/inst: the tutorial programs built against it with
+# find_package and with pkg-config (examples/CMakeLists.txt), its Python package imported
+# from there alone.
+add_test(NAME install COMMAND ${CMAKE_COMMAND} --install ${CMAKE_BINARY_DIR}
+  --prefix ${CMAKE_BINARY_DIR}/inst --config $<CONFIG>)
+add_test(NAME consumer COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
+  ${CMAKE_CURRENT_SOURCE_DIR}/examples ${CMAKE_BINARY_DIR}/consumer --build-generator ${CMAKE_GENERATOR}
+  --build-makeprogram ${CMAKE_MAKE_PROGRAM} --build-options -DCMAKE_PREFIX_PATH=${CMAKE_BINARY_DIR}/inst -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+  -DCMAKE_Fortran_COMPILER=${CMAKE_Fortran_COMPILER} --test-command ${CMAKE_CTEST_COMMAND}
+  --output-on-failure)
+set_tests_properties(install PROPERTIES FIXTURES_SETUP inst)
+set_tests_properties(consumer PROPERTIES FIXTURES_REQUIRED inst)
 if(Python3_FOUND)
   set(PM_PYDIR ${CMAKE_BINARY_DIR}/inst/$<IF:${PM_WIN},${CMAKE_INSTALL_BINDIR},${CMAKE_INSTALL_LIBDIR}>)
-  add_test(NAME install COMMAND ${CMAKE_COMMAND} --install ${CMAKE_BINARY_DIR}
-    --prefix ${CMAKE_BINARY_DIR}/inst --config $<CONFIG>)
   add_test(NAME install_py COMMAND Python3::Interpreter -c "import os, sys; \
 os.environ.pop('PEAKMOM_DLL', None); import peakmom as pm; \
 assert os.path.samefile(os.path.dirname(pm.dll_path), sys.argv[1]), pm.dll_path; \
 print(*pm.version(), sep='.')" ${PM_PYDIR})
-  set_tests_properties(install PROPERTIES FIXTURES_SETUP inst)
   set_tests_properties(install_py PROPERTIES FIXTURES_REQUIRED inst ENVIRONMENT PYTHONPATH=${PM_PYDIR}
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/inst PASS_REGULAR_EXPRESSION "^${PROJECT_VERSION}")
 endif()
