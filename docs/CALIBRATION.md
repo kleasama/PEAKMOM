@@ -66,9 +66,10 @@ measures its table.
 ## 2. Parameters
 
 From the handbook: the centroid $c_T$ and radius $\rho_T$ of a triangle, the larger diameter $d_m$ of a pair and
-its bounding-sphere gap ratio $r_s$ (2.1), the gap ratio $r$ by the exact distance (Algorithm 2.2),
-$\kappa_d = |k|\,d_m$ (§3.3), the far degree $d$ (§3.4), the touching order $n$ (3.2), $L = \log_{10}(1/\text{tol})$
-(3.6), the conditioning $\kappa = \max(\kappa_T, \kappa_{T'})$ and the rounding floor $\varepsilon_\kappa$ (3.8).
+its bounding-sphere gap ratio $r_s$ (handbook (2.1)), the gap ratio $r$ by the exact distance (handbook Algorithm 2.2),
+$\kappa_d = |k|\,d_m$ (handbook §3.3), the far degree $d$ (handbook §3.4), the touching order $n$ (handbook (3.2)),
+$L = \log_{10}(1/\text{tol})$ (handbook (3.6)), the conditioning $\kappa = \max(\kappa_T, \kappa_{T'})$ and the rounding
+floor $\varepsilon_\kappa$ (handbook (3.8)).
 $r_s$ is a lower bound of $r$ from per-triangle data alone (no `tri_dist`).
 
 Table 2.1. Symbols of this note.
@@ -205,7 +206,7 @@ Table 5.1. Modes.
 
 Handbook §3.8 gains the calibrated meaning of status 0 with the PR that lands the mode. The change of −1 from
 1.2's trusted mode (model orders, `est` = tol) is visible to callers: calibrated orders and estimates, and the
-certified route below $10^{-8}$, where the model orders miss tol; the 1.3.0 CHANGELOG states it, and
+certified route below $10^{-8}$, where the model orders miss tol; the 1.3.0 CHANGELOG is to state it, and
 `BENCHMARKS.md` relabels its trusted rows at F10. The owner chose the calibrated default at ⟂F1:
 `peakmom_opts_default`, now certified, switches at F10, once the accepted table is in the kernel and F9 has
 measured it; the CHANGELOG states that too.
@@ -219,7 +220,7 @@ Table 6.1. Sphere of Table 1.1, projected by (6.1) (`project.py`): far degrees o
 3.1 at $\kappa_d = 0.72$ by $r_s$; the 960 pairs below $r_s = 0.25$ certified; touching pairs by class at the least
 orders at $\zeta = 3$ that the sphere's own pairs need (own; `pilot_touch.py`: 3; 6; 8 self, 7 edge and vertex)
 or the most that Note 2's random pairs at $|k| = 6$ ($\kappa_d$ 0.8–2.1) need (coarse; `touch_need.py` on the 44 of
-its 150 edge and vertex pairs above $10^{-3}$ at status 0, §2.8, and their 88 self pairs: self 4, 8, 10, edge 4, 8,
+its 150 edge and vertex pairs above $10^{-3}$ at status 0, Note 2 §2.8, and their 88 self pairs: self 4, 8, 10, edge 4, 8,
 11, vertex 5, 9, 13), a class on the certified route where that is cheaper (§3: coarse vertex pairs at
 $\bar L = 6$, edge and vertex at 8); $\mathcal W_1 = 107.2$; instructions as a fraction of certified at the same
 tol. $\mathcal W_0$ = 3.0 k is Note 8's far pair after its steps L1–L6 (Table 8.1, scratch, 9.96 k) less its strip
