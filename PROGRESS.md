@@ -53,6 +53,7 @@ Baseline: master 06d174f, 4-vCPU AVX-512 host, gfortran 13.3; instruction counts
 | K19 | B17: a near source whose closed forms lose tol/10 through the static series with a shape growth γ = (d′d/2\|T′\|)^(p+1) above 100 takes exact ray moments, any other carries that loss in its floor (Note 8, found by the research thread) | fix, numerics | ☑ | Note 8: ten pairs at 1.0–13.6 tol within 0.14 tol, case 7 to K13; sweep of 2160 runs (60 random near pairs, k·d 2.4–24, p 1–3, tol 1e-6–1e-12): status 0 above tol 16 → 0 (2 to status 5), status 0 → 5 on 31 at tol 1e-9 and 1e-12, 29 of them within tol before (9 at γ > 10, which cost overlap and piercing at k·d 24 13 % and 3 %); the four `contract` checks of V15; instructions within 0.5 % (near +0.03 %) |
 | K20 | B25: near levels' sinh rules in chunks of whole pieces within their 432-point arrays; thin rays and touching levels in arrays of their bound | fix, numerics | ☑ | lifted overlaps (h 1e-6–1e-9): status 5 with A 30–46 % off → status 0 within tol; bitwise equal to 4608-point arrays on SSE2, to ≤ 3.9e-16 on v3/v4 (kernel/b25/); instructions: none rises (≤ −0.08 %); an overlapping pair touches 510 → 573 KB of a painted stack |
 | K21 | B28: `pm_fpenv_enter` sets the x87 control word 0x027F (53-bit), as documented, not 0x037F (64-bit); two stale comments of `pm_touch` | fix | ☑ | the kernel's only x87 instructions load and store the control word; the suite and `stress.py` without a fault under 0x025F (precision exception unmasked) on Linux and Windows, bitwise equal on Linux (kernel/b28-x87/); regression `fpenv` (contract) |
+| K22 | B22a: piece splits stop two deep (`piece_depth` = 2); a piece pair that needs a third returns est 2 at status 5 and its parent leaves it out | fix | ☑ | the five pairs of `validation/near-coplanar-crash.json` (tol 1e-6): four segfaults and one 86 s run → status 5 within est (0.24–2.2) in ≤ 3.9 s; a pair split twice touches up to 658 KB of stack, the caller's need 600 → 700 KB; `stress.py`, the 712 corpus and the 1325 near-coplanar calls bitwise unchanged; gate within 0.01 % (deposit kernel/b22a-depth/, README.md) |
 
 Open bugs (kernel):
 
@@ -63,8 +64,7 @@ Open bugs (kernel):
 | B19 | point potentials at \|k\| diam 1e4 take 58 s for one point | queued |
 | B20 | touching ladders at tol 1e-3 end at status 0 above tol (44 of 150 random edge and vertex pairs, up to 21 tol); fix: rung 4's middle order 3 after rung 3 where n₁ = 3 | queued |
 | B21 | a piercing pair within a few snap of coplanar returns C off by 0.9–2.5 times its size at status 0 (`validation/snap-band.patch`) | queued |
-| B22a | a triangle within 5.3e-10 of its partner's plane overflows the stack in its piece pairs: segfault (`coplanar-crash.patch`; fix piece_depth = 2, deposit `kernel/b22a-depth/`) | queued |
-| B22b | the same pairs need a lifted kind: A and C against the lifted limits A0 − H/2 and −J/2 (`coplanar-lifted.patch`) | queued |
+| B22b | the five pairs of B22a end at status 5; they need a lifted kind: A and C against the lifted limits A0 − H/2 and −J/2 (`coplanar-lifted.patch`) | queued |
 | B23 | NULL outputs of the point entry crash the caller (`null-arguments.patch`) | queued |
 | B24 | last-error messages: plane-wave counts in chunks of 64 directions, the single tested pair reports as the stacked entry; 14 of 71 checks fail (`messages.patch`) | queued |
 | B26 | static ray moments cancel within about 1e-8 of a source ray: B not finite (status 3), C 2.2e-7 off against est 2.8e-9 after 14 s (`ray-moments.patch`; near cap 50 s → 1 s) | queued |

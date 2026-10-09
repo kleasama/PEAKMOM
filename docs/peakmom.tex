@@ -1249,8 +1249,10 @@ angle about the centroid of $P$ and merged, each step taking the next outer or t
 point, whichever comes first in angle, and each piece is oriented like its parent, those without
 area dropped.
 The moments of a split or overlapping pair are the sums over its piece pairs, every one of them
-evaluated by the machinery above (\code{pieces\_pair}, recursive: a piece pair needs no splitting
-of its own). A piece moment reaches the parent nodes through
+evaluated by the machinery above (\code{pieces\_pair}, recursive to two splits: a piece pair that
+needs a third returns \code{est} 2 at status 5 and is left out as below; under \code{fixed\_order}
+$\ne0$, as every piece left out, at status 0 with \code{est} $-1$). A piece moment reaches the
+parent nodes through
 \begin{equation}
 N_i\big|_{\text{piece}}=\sum_kN_i(q_k)\,N'_k,
 \end{equation}
@@ -1962,9 +1964,9 @@ heap use of the library is one array of estimates and one of statuses per point 
 of it the 16 families), the tested front 42~KB, a pair 11~KB, the far group and its ladder
 18~KB and the far strip core 64~KB, the touching faces 201~KB, the near path 105~KB and the
 pieces of a contact or an overlap 63~KB. On a painted thread stack a fill touches 275~KB where
-every pair is far and 490~KB where pairs touch or lie in the near band, and one overlapping pair
-573~KB. The pool gives its workers 8~MB; the caller's own thread needs 600~KB free (macOS gives a
-secondary thread 512~KB, Windows 1~MB).
+every pair is far and 490~KB where pairs touch or lie in the near band, a pair split once 573~KB
+and a pair split twice, the deepest (B22a), 658~KB. The pool gives its workers 8~MB; the caller's
+own thread needs 700~KB free (macOS gives a secondary thread 512~KB, Windows 1~MB).
 \begin{center}
 \begin{tabular}{@{}p{40mm}p{72mm}p{46mm}@{}}
 \toprule
@@ -1980,6 +1982,7 @@ triangle rules & Dunavant degree 17 (61 points); node elimination, even degrees 
 far pairs per group & $\lfloor144/M^2\rfloor$, from a tile of 16 test by 4 source triangles & \code{pm\_api}\\
 near centres per level & 12 & \code{pm\_near}\\
 contact points, pieces & 12, 25 & \code{pm\_contact}\\
+piece splits & 2 deep & \code{pm\_moments::piece\_depth}\\
 snapping, degeneracy & $10^{-10}\diam$, $2A\le10^{-12}\diam^2$ & \code{pm\_moments}, \code{pm\_geom}\\
 electrical size & $|k|\diam\le10^8$ & \code{pm\_moments::max\_kdiam}\\
 last error & 256 characters per thread & \code{pm\_runtime.c}\\
@@ -2032,7 +2035,7 @@ suite & checks\\
 suite & checks\\
 \midrule
 \endhead
-\code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, the floating-point environment of a call under upward rounding and flush to zero (x87 53-bit precision, SSE round-to-nearest without flush to zero, the caller's modes after; x86, B28), \code{est} of \code{fixed\_order} 8 and $-1$, a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17), five triangles within $5.3\cdot10^{-10}$ of the plane of their partner, four crossing it, by $A$ against their projections at tol $10^{-6}$, within 10 tol at status 0 or 10 est at status 5 (B22)\\
+\code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, the floating-point environment of a call under upward rounding and flush to zero (x87 53-bit precision, SSE round-to-nearest without flush to zero, the caller's modes after; x86, B28), \code{est} of \code{fixed\_order} 8 and $-1$, a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17), five triangles within $5.3\cdot10^{-10}$ of the plane of their partner, four crossing it, by $A$ against their projections at tol $10^{-6}$, within 10 tol at status 0 or 10 est at status 5 (B22a)\\
 \code{operators} & the four blocks of a far pair against direct integration, caller tables of order 1--3 against RWG, the near and far paths of one pair, $nL$ and $nK$ against order 32, the composed $K$ of a cap source and of a T-junction, identity terms under permutation\\
 \code{batch} & bitwise: 1 and 4 threads, batched and single, blocks and stacked pairs, a far ladder shared by pairs on both sides of distance ratio 1 (the guard rung of Algorithm~\ref{hb-alg-3.2} alone, then the other pair joining), threaded points and plane waves; the symmetric fill within 10 tol of the full one\\
 \code{geometry} & snapping, a vertex on an edge or on the face, coplanar and nearly coincident overlaps, crossing faces, piercings, a sub-snap needle, slivers and caps at their rounding floor, tip fans, folded caps\\
@@ -3926,7 +3929,14 @@ pair lifted $1.9\cdot10^{-5}$: $D$ 36\,\% off & b119ef7: near levels in chunks o
 precision) against its comment and Section~\ref{sec:numerics} (53-bit) & none: the kernel's only
 x87 instructions load and store the control word; the suite and \code{stress.py} run without a
 fault under 0x025F (53-bit, precision exception unmasked) on Linux and Windows (found by the
-documentation thread) & PR \#52: 0x027F & \code{fpenv} (\code{contract})\\
+documentation thread) & 2d37d06: 0x027F & \code{fpenv} (\code{contract})\\
+\bugid{B22a} & crash & \code{pieces\_pair} split a piece pair in contact again, without bound &
+five triangles within $5.3\cdot10^{-10}$ of their partner's plane, tol $10^{-6}$: four overflowed an
+8~MB stack, the fifth ran 86~s, 79 splits deep (found by the validation thread) & PR \#65: splits
+stop two deep (\code{piece\_depth}), a deeper piece pair returns \code{est} 2 at status 5 and is
+left out; the five end at status 5 within \code{est} (0.24 to 2.2) in under 4~s on at most
+658~KB, the calls of \code{stress.py} and of both near-coplanar corpora bitwise unchanged &
+\code{coplanar\_crash} (\code{contract})\\
 \bugid{R1} & harness & \code{reference.py} split the inner triangle about the projection of the
 field point into three signed sub-triangles, which cancel by the aspect ratio of a thin inner
 triangle; its outer tanh-sinh rule about the shared vertex missed an edge grazing the face
@@ -4040,6 +4050,9 @@ it, $C$ is off by 0.88--2.5\,$|C|$ at status 0; below a crossing angle of about 
 5, with \code{est} up to $10^8$ below the error. Specified: a route by homogeneity about the
 common segment ($p=1$, $kd_{\max}\le7.5$) and a floor where snapping moves a contact point
 (\code{docs/RESEARCH.md} §9.6).\\
+Triangles within a few \code{snap}$\cdot\diam$ of the partner's plane & a piece pair that would
+split a third time is left out, and the call ends at status 5 within \code{est} (B22a: five pairs
+within $5.3\cdot10^{-10}$, tol $10^{-6}$, \code{est} 0.24 to 2.2). Open: a lifted kind (B22b).\\
 Contacts near overlap & contacts at a vertex folded by at most 0.03 rad end at status 5 on 146
 of 188 calls at $kd$ 2.4, tol $10^{-8}$, where \code{est} lies up to 122 times below the error
 (B27); a common edge folded by $1.5\cdot10^{-5}$ ends at status 0 at 3.87~tol at tol $10^{-12}$

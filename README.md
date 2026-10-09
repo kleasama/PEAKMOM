@@ -15,7 +15,7 @@ stay with the caller.
 | bases | RWG, $\hat n\times$RWG and caller tables of nodal shapes to order 3 |
 | pairs | self, common edge, common vertex, contact (T-junctions, piercings, crossings), coplanar overlap, near, far — every pair classified and integrated by the method of its class, every result with an estimate unless a positive fixed order is asked |
 | wavenumber | any complex $k$; checked from $k\,d = 10^{-4}$ to 200, for $\|k\|$ to $10^6$ in absolute units and for Im $k$ of both signs to the overflow edge |
-| threads | a built-in pool (8 MB worker stacks; a calling thread needs 600 KB); results bitwise identical for any thread count and any batching |
+| threads | a built-in pool (8 MB worker stacks; a calling thread needs 700 KB); results bitwise identical for any thread count and any batching |
 | gateways | C (`peakmom.h`), Fortran (`peakmom.f90`), Python/NumPy (`peakmom.py`), MATLAB/Octave (`peakmom_mex.c`) |
 
 ## Quick start

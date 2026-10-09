@@ -86,6 +86,9 @@ module pm_moments
 ! of its thinner triangle, the relative error of an area or a normal computed from the
 ! vertices (a self pair of a cap of height 1e-6 d is off by 2e-11).
   real(dp), parameter :: cond_eps = 4.4e-16_dp
+! Piece splits stop two deep, the deepest a result at status 0 reaches; a deeper split
+! (triangles within snap of each other's plane) is left out by its parent.
+  integer, parameter :: piece_depth = 2
 
 ! Largest |k| diam accepted: the phase reductions work in default integers.
   real(dp), parameter :: max_kdiam = 1.0e8_dp
@@ -93,12 +96,14 @@ module pm_moments
 ! Type definitions
 ! Relative tolerance, distance/diameter ratio from which a non-touching pair is far, the
 ! ratio of the diameter within which vertices of the two triangles are the same vertex,
-! and a fixed quadrature order (0: adaptive orders with error estimates).
+! a fixed quadrature order (0: adaptive orders with error estimates) and the depth of
+! piece splits above the pair.
   type pm_opts
     real(dp) :: tol = 1.0e-8_dp
     real(dp) :: far_ratio = 0.25_dp
     real(dp) :: snap = 1.0e-10_dp
     integer :: fixed_order = 0
+    integer :: depth = 0
   end type pm_opts
 
 ! A classified pair in the frame of T' (pm_classify): the local triangles after snapping,
@@ -657,7 +662,8 @@ contains
 ! or not finite) is left out, its reach |T_a| |T_b|/d at the distance d, at least the
 ! larger diameter (or an edge length for |T_a|; a bound with margin), counted as its change.
 ! With lad present, lad(1:3)%b0 and lad(4:6)%b0 receive B and D summed from the rungs
-! before of the piece ladders, for the estimate of a composed block.
+! before of the piece ladders, for the estimate of a composed block.  A pair piece_depth
+! splits deep is not split: status 5, est 2.
 
   pure recursive subroutine pieces_pair(p, k, parts, nt, st, lt, xt, ns, ss, ls, xs, &
        opts, a, b, c, d, est, status, lad)
@@ -681,8 +687,16 @@ contains
     complex(dp), dimension(pm_max_shapes, pm_max_shapes) :: wa, wc, w
     complex(dp), dimension(pm_max_shapes, pm_max_shapes, 3) :: wb, wd, b0, d0
     type(pm_edge_ladder) :: el
+    type(pm_opts) :: o
     integer :: ia, ib, l, ll, m, nsh, sub
 
+    if (opts%depth.ge.piece_depth) then
+      status = pm_err_tolerance_not_met
+      est = 2
+      return
+    end if
+    o = opts
+    o%depth = opts%depth + 1
     m = (p + 1)*(p + 2)/2
     call shape_matrix(p, m, nt, st, lt, mt)
     call shape_matrix(p, m, ns, ss, ls, ms)
@@ -704,7 +718,7 @@ contains
         dist = max(tri_dist(ta, tb), tri_diam(ta), tri_diam(tb))
         cnd = max(tri_diam(ta)**2/(2*ab(1)), tri_diam(tb)**2/(2*ab(2)))
         if (sub.ne.0) then
-          call pm_mom_pair(ta, tb, p, k, sub, opts, wa, wb, wc, wd, e, status)
+          call pm_mom_pair(ta, tb, p, k, sub, o, wa, wb, wc, wd, e, status)
           if (status.eq.pm_err_nonfinite_input) e = 2
           if (status.ne.pm_status_ok .and. status.ne.pm_err_tolerance_not_met .and. &
                status.ne.pm_err_nonfinite_input) return
