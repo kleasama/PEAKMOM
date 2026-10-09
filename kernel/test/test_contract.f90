@@ -2,8 +2,8 @@
 ! on each input error and of the batches over items, the floating-point environment of a
 ! call, est of the fixed-order modes, the error of status 0 on far pairs at small gap
 ! ratios and on near pairs of a thin triangle and A of triangles within 5.3e-10 of the
-! plane of their partner.  Runs the checks named on the command line, each from the
-! default options.
+! plane of their partner and of a near pair within six ulps of the stress.py far pair.
+! Runs the checks named on the command line, each from the default options.
 
 program test_contract
 ! Constants
@@ -217,6 +217,8 @@ contains
       call near_edge(name, o)
     case ('coplanar_crash')
       call coplanar_crash(equi, o)
+    case ('near_plateau')
+      call near_plateau(equi, o)
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -886,5 +888,76 @@ contains
 ! Finished
     return
   end subroutine coplanar_crash
+
+!=========================================================================================
+! The small triangle facing an edge of t at gap/d 0.24 + j ulp, j = -6, -2, 2, 6 (2: the
+! stress.py far pair), k d 0.3, order 2, tol 1e-10 and 1e-12: A within tol at status 0 or
+! 10 est at status 5 of reference.py at gap/d 0.24, converged to 1e-14 (on 3a116c8 A is
+! 1.0e-9 to 1.2e-9 off at both tol on every library, at status 0 up to 11 tol and at
+! status 5 up to 25 est, B32; at the other j up to 2e-10).
+
+  subroutine near_plateau(t, o)
+    implicit none
+
+! Parameters
+    real(c_double), intent(in) :: t(9)
+    type(peakmom_opts), intent(inout) :: o
+
+! Local variables
+    real(c_double), parameter :: h = 0.017320508075688773_dp, r(72) = [ &
+         6.994800094263642e-10_dp, 8.921049398444894e-13_dp, -7.247793514938979e-10_dp, &
+         -4.4780162252115614e-13_dp, 2.892968643286346e-10_dp, &
+         -4.4178345976054577e-13_dp, -2.196883393727413e-09_dp, &
+         -3.989302598698989e-12_dp, -1.1189978420783033e-09_dp, &
+         -2.2051059284828942e-12_dp, -3.0201101231540107e-09_dp, &
+         -2.2097952544987484e-12_dp, -7.247793514936799e-10_dp, &
+         -4.4780162251346393e-13_dp, 6.994800094265233e-10_dp, 8.921049398404834e-13_dp, &
+         2.8929686432807536e-10_dp, -4.41783459765943e-13_dp, -1.118997842073307e-09_dp, &
+         -2.2051059275815662e-12_dp, -2.196883393722301e-09_dp, &
+         -3.989302597773177e-12_dp, -3.020110123147057e-09_dp, &
+         -2.2097952535796603e-12_dp, 2.6760738146690332e-11_dp, &
+         -4.4433552636999946e-13_dp, 2.6760738146723448e-11_dp, &
+         -4.443355263659517e-13_dp, -5.837614877240219e-10_dp, 8.836846895875235e-13_dp, &
+         3.3356930089041437e-09_dp, 6.135176478513285e-12_dp, 3.335693008904064e-09_dp, &
+         6.1351764785007335e-12_dp, 6.091144657408047e-09_dp, 4.360158165844906e-12_dp, &
+         3.8708506315926376e-08_dp, 8.830550814169514e-11_dp, 4.064496189462333e-08_dp, &
+         9.009209370737198e-11_dp, -1.195798614645911e-07_dp, -3.266672571346269e-10_dp, &
+         1.1046053322108985e-06_dp, 1.9769583251061698e-07_dp, &
+         1.1031416636708875e-06_dp, 1.976934534920726e-07_dp, 1.521609262612227e-06_dp, &
+         1.982499671178052e-07_dp, 4.06449618946243e-08_dp, 9.009209370746452e-11_dp, &
+         3.870850631592458e-08_dp, 8.830550814168748e-11_dp, -1.1957986146459208e-07_dp, &
+         -3.2666725713459343e-10_dp, 1.10314166367088e-06_dp, 1.976934534920712e-07_dp, &
+         1.104605332210895e-06_dp, 1.9769583251061483e-07_dp, 1.5216092626122237e-06_dp, &
+         1.9824996711780373e-07_dp, 3.961550810804808e-08_dp, 9.008740543378175e-11_dp, &
+         3.9615508108047044e-08_dp, 9.008740543380202e-11_dp, &
+         -1.1842817893198141e-07_dp, -3.2843445811874446e-10_dp, &
+         1.097272700459645e-06_dp, 1.9768233341033616e-07_dp, 1.0972727004596409e-06_dp, &
+         1.9768233341033635e-07_dp, 1.5095988208671507e-06_dp, &
+         1.9824120729730525e-07_dp]
+    complex(c_double_complex), parameter :: a0(6, 6) = reshape(cmplx(r(1:71:2), &
+         r(2:72:2), c_double_complex), [6, 6])
+    complex(c_double_complex), target :: a(6, 6)
+    real(c_double) :: g, est, e
+    integer :: i, j, st
+    logical :: ok
+
+    ok = .true.
+    do i = -6, 6, 4
+      g = 0.24_dp + i*2.0_dp**(-55)
+      do j = 1, 2
+        o%tol = merge(1.0e-10_dp, 1.0e-12_dp, j.eq.1)
+        st = peakmom_eval_moments_pair(t, [0.49_dp, -(g + h), 0.0_dp, 0.51_dp, -(g + h), &
+             0.0_dp, 0.5_dp, -g, 0.0_dp], 0.3_dp, 0.0_dp, 2, 1, o, c_loc(a), c_null_ptr, &
+             c_null_ptr, c_null_ptr, est)
+        e = maxval(abs(a - a0))/maxval(abs(a0))
+        ok = ok .and. (st.eq.0 .and. e.le.o%tol .or. st.eq.5 .and. e.le.10*est)
+      end do
+    end do
+    call check(ok, 'small triangle facing an edge at gap/d 0.24 + j ulp, j = -6, -2, 2, &
+         &6: A within tol at status 0, 10 est at status 5')
+
+! Finished
+    return
+  end subroutine near_plateau
 
 end program test_contract

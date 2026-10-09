@@ -592,6 +592,7 @@ contains
     real(dp), dimension(3, 3 + pm_max_contacts) :: xt, xs, lt, ls
     integer :: st(3, pm_max_pieces), ss(3, pm_max_pieces), nt, ns
 
+    est = -1.0_dp
     status = pm_err_overlapping
     done = .true.
     if (nc.lt.0) return
@@ -711,6 +712,7 @@ contains
     d0 = 0
     ea = 0
     emax = 0
+    est = -1.0_dp
     status = pm_status_ok
     do ia = 1, nt
       ta = xt(:, st(:, ia))
@@ -798,7 +800,6 @@ contains
         end do
       end do
     end do
-    est = -1.0_dp
     if (opts%fixed_order.le.0) then
       ! Only the wanted families: the others were never written; C, null for a coplanar
       ! pair, at least at the pair scale.
