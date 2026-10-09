@@ -3660,7 +3660,7 @@ a fraction of certified at the same tol: far degrees of the $\mathcal L$ rows of
 $\kappa_d = 0.72$ by $r_s$, the 960 pairs below $r_s = 0.25$ certified, $\mathcal W_1 = 107.2$; touching orders
 at $\zeta = 3$ by class, own (the least the sphere's pairs need, \code{pilot\_touch.py}) or coarse (the most
 Note~2's random pairs at $|k| = 6$, $\kappa_d$ 0.8--2.1, need: \code{touch\_need.py} on the 44 of its 150 edge
-and vertex pairs above $10^{-3}$ at status 0, Note~2 \S2.8, and their 88 self pairs); a class on the certified
+and vertex pairs above $10^{-3}$ at status 0, Note~2 \S2.5, and their 88 self pairs); a class on the certified
 route where that is cheaper (Section~\ref{cal-sec-3}: coarse vertex pairs at $\bar L = 6$, edge and vertex at 8).
 $\mathcal W_0$ = 3.0\,k is Note~8's far pair after L1--L6 (Table~8.1, scratch, 9.96\,k) less its strip products,
 reduction and ladder line, its node mapping (H3) and the exact distance.}\label{cal-tab-6.1}\\
@@ -3953,7 +3953,7 @@ agree by accident on a quarter of the common-edge and a third of the common-vert
 $10^{-3}$, 44 of 150 random such pairs end at status 0 above tol, 2 above $10\,$tol (up to 21
 tol), for tol $\ge3.55\cdot10^{-4}$. Open (B20): rung 4's middle order 3 after rung 3, only where
 $n_1=3$, would remove them; order 4 first costs $+8.1\,\%$ of the sphere fill
-(\code{docs/RESEARCH.md} §2.8).\\
+(\code{docs/RESEARCH.md} §2.5).\\
 Bow-tie needles & two needles meeting at a short edge, a long edge of each on one line (the
 bow-tie of \code{stress.py ladder}): $B$ and $D$ converge algebraically, so no start or credit is
 honest; 6 cases at status 0 above tol at tol $10^{-2}$ (up to 4.8 tol), 12 with order 4 first (up
@@ -3964,24 +3964,25 @@ back to the honest status 5 (none seen: two nearly coincident triangles with no 
 are near pairs, not touching).\\
 Near pairs as the gap closes & from a gap of $0.1\,d$ to $0.001\,d$ the outer points grow 6.8
 times and the instructions 3.9 times at tol $10^{-3}$, 5.4 times at $10^{-6}$, all in the outer
-rule, each of whose points also integrates the remainder (\code{docs/RESEARCH.md} Table 8.5,
+rule, each of whose points also integrates the remainder (\code{docs/RESEARCH.md} §2.1,
 §2.4). Specified: the remainder once per pair and the static lanes by homogeneity on parallel and
 tilted planes (Notes 2 and 9).\\
 Near edge against a thin triangle & at $kd=7.2$, ten pairs at status 0 up to 13.6 tol in $D$
-(\code{docs/RESEARCH.md} §8.6) are within 0.14 tol since B17; the eleventh, $C$ at 1.31 tol, is
+(\code{docs/RESEARCH.md} §8.2) are within 0.14 tol since B17; the eleventh, $C$ at 1.31 tol, is
 the outer rule over a needle.\\
 Fills at loose tol & at tol $\ge10^{-4}$: at $10^{-3}$ a far pair spends 62\,\% of its
-instructions outside its point evaluations and starts above the need, and near pairs stay near
-where the far model would accept them (\code{docs/RESEARCH.md} §8.2--8.5; specified in Note 8).\\
+instructions outside its point evaluations (5b12935), and near pairs stay near where the far
+model would accept them. Specified (\code{docs/RESEARCH.md} §8.3).\\
 Shallow piercing pairs & where snapping moves a vertex within \code{snap} of the other plane into
 it, $C$ is off by 0.88--2.5\,$|C|$ at status 0; below a crossing angle of about 0.1 mostly status
 5, with \code{est} up to $10^8$ below the error. Specified: a route by homogeneity about the
 common segment ($p=1$, $kd_{\max}\le7.5$) and a floor where snapping moves a contact point
 (\code{docs/RESEARCH.md} §9.6).\\
-Nearly overlapping common-vertex pairs & faces tilted by $10^{-9}$ to $10^{-6}$ about the shared
-vertex: status 5 at every tol from $10^{-4}$ to $10^{-12}$, $A$ off by $5$--$9\cdot10^{-4}$ at
-$kd$ 2.4; homogeneity about the shared vertex meets every tol there. Open
-(\code{docs/RESEARCH.md} §9.4, proposal 11).\\
+Contacts near overlap & contacts at a vertex folded by at most 0.03 rad end at status 5 on 146
+of 188 calls at $kd$ 2.4, tol $10^{-8}$, where \code{est} lies up to 122 times below the error
+(B27); a common edge folded by $1.5\cdot10^{-5}$ ends at status 0 at 3.87~tol at tol $10^{-12}$
+(B29). Specified: a route by homogeneity about the touching point ($p=1$, $kd_{\max}\le7.5$;
+\code{docs/RESEARCH.md} §10.4).\\
 Reference integrator & on nearly coincident pairs the two-resolution guard of
 \code{reference.py} still sets aside cases where its cuts do not follow a near set that is a whole
 face (stacked thin pairs at gaps below the tanh-sinh step); the library's point-potential route
