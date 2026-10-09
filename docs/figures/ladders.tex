@@ -1,0 +1,37 @@
+% Ladders (schematic): far pair below distance ratio 1 (Algorithm 3.2) and touching pair (Algorithm 3.1).
+\begin{tikzpicture}
+\begin{semilogyaxis}[pmaxis,name=far,width=80mm,height=64mm,xmin=7.5,xmax=20.5,ymin=1e-11,ymax=1e-2,
+  xtick={8,9,10,12,13,14,17,18,20},xlabel={rule degree $D$},ylabel={relative error, change, \code{est}},
+  title={\footnotesize far pair, $r<\code{far\_guard}$},legend pos=south west]
+\addplot[pmG,mark=o,mark size=1.2pt] coordinates {(8,1.6e-4) (9,4.0e-5) (10,1.0e-5) (12,6.3e-7) (13,1.6e-7)
+  (14,4.0e-8) (17,6.3e-10) (18,1.6e-10) (20,1.0e-11)};
+\addlegendentry{error}
+\addplot[only marks,pmB,mark=square*,mark size=1.6pt] coordinates {(12,1.0e-5) (14,6.3e-7) (17,4.0e-8)};
+\addlegendentry{change $u$}
+\addplot[only marks,pmC,mark=triangle*,mark size=2.4pt] coordinates {(12,1.4e-5) (14,3.5e-6) (17,7.9e-8)};
+\addlegendentry{\code{est}}
+\addplot[pmD,dashed,thick] coordinates {(7.5,1e-6) (20.5,1e-6)};
+\addlegendentry{\code{tol}}
+\addplot[only marks,pmA,mark=*,mark size=2pt] coordinates {(9,4.0e-5) (10,1.0e-5) (12,6.3e-7) (14,4.0e-8) (17,6.3e-10)};
+\addlegendentry{rung}
+\node[font=\scriptsize,anchor=south,align=center] at (axis cs:9.5,1.2e-4) {guard\\ rung};
+\node[font=\scriptsize,anchor=north east] at (axis cs:11.9,6.3e-7) {start};
+\node[font=\scriptsize,anchor=east] at (axis cs:16.6,6.3e-10) {stop};
+\draw[->,pmC,thick] (axis cs:12,8.0e-6) -- (axis cs:12,1.6e-5);
+\end{semilogyaxis}
+\begin{semilogyaxis}[pmaxis,at={(far.east)},anchor=west,xshift=14mm,width=72mm,height=64mm,
+  xmin=5.5,xmax=13.5,ymin=1e-11,ymax=1e-2,xtick={6,7,9,13},
+  xticklabels={$n_1$,$n_1{+}1$,$n_1{+}3$,$n_1{+}7$},xlabel={order $n$ of every level},
+  title={\footnotesize touching or near pair},legend pos=south west]
+\addplot[pmG,mark=o,mark size=1.2pt] coordinates {(6,1.0e-5) (7,3.2e-6) (8,1.0e-6) (9,3.2e-7) (10,1.0e-7)
+  (11,3.2e-8) (12,1.0e-8) (13,3.2e-9)};
+\addlegendentry{error}
+\addplot[only marks,pmC,mark=triangle*,mark size=2.4pt] coordinates {(7,1.0e-5) (9,3.2e-6) (13,3.2e-7)};
+\addlegendentry{\code{est}}
+\addplot[pmD,dashed,thick] coordinates {(5.5,1e-6) (13.5,1e-6)};
+\addlegendentry{\code{tol}}
+\addplot[only marks,pmA,mark=*,mark size=2pt] coordinates {(6,1.0e-5) (7,3.2e-6) (9,3.2e-7) (13,3.2e-9)};
+\addlegendentry{rung}
+\node[font=\scriptsize,anchor=east] at (axis cs:12.6,3.2e-9) {stop};
+\end{semilogyaxis}
+\end{tikzpicture}

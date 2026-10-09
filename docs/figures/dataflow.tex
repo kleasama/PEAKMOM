@@ -1,0 +1,42 @@
+% Data flow of a call (Algorithm 4.1 and the dispatch of Table 4.2).
+\begin{tikzpicture}[pm]
+\tikzset{e/.style={pmkey,minimum height=9mm},s/.style={pmbox,minimum height=9mm}}
+% entries
+\node[e] (tp) at (2.6,0) {\code{peakmom\_eval\_tested\_pair}, \code{\_pairs},\\ \code{peakmom\_eval\_tested\_blocks}};
+\node[e] (mp) at (7.6,0) {\code{peakmom\_eval\_}\\ \code{moments\_pair}};
+\node[e] (pt) at (10.75,0) {\code{peakmom\_eval\_}\\ \code{point\_moments}};
+\node[e] (pw) at (13.9,0) {\code{peakmom\_eval\_}\\ \code{pw\_moments}};
+% jobs
+\node[s] (tb) at (2.6,-1.55) {\code{tested\_batch}: one \code{pairs\_job}\\ (views, $b=\code{pm\_far\_b(tol)}$)};
+\node[s] (mm) at (7.6,-1.55) {\code{pm\_mom\_pair}: classified\\ once, \code{pm\_pair\_moments}};
+\node[s] (po) at (10.75,-1.55) {\code{pm\_mom\_point}\\ per point};
+\node[s] (pp) at (13.9,-1.55) {\code{pm\_mom\_pw} per\\ 64 directions};
+\foreach \a/\b in {tp/tb,mp/mm,pt/po,pw/pp} \draw[pmflow] (\a)--(\b);
+% pool
+\node[pmbox,minimum height=7mm,text width=156mm] (pool) at (8.25,-2.95)
+  {\code{pm\_parallel\_for}: the caller and up to $n_t-1$ parked threads take items from one atomic counter;
+   an item is a tile of $16\times4$ triangles (grid), one pair (stacked), one point or one chunk};
+\draw[pmflow] (tb)--(tb|-pool.north); \draw[pmflow] (po)--(po|-pool.north); \draw[pmflow] (pp)--(pp|-pool.north);
+% tile and classification
+\node[s] (tile) at (8.25,-4.4) {\code{tested\_tile\_i}: each triangle of the tile copied\\ and its family built once (\code{side})};
+\node[s] (cls) at (8.25,-5.85) {\code{pm\_tested\_pair}: \code{pm\_classify}\\ (Algorithm~\ref{hb-alg-2.2})};
+\draw[pmflow] (tile|-pool.south)--(tile); \draw[pmflow] (tile)--(cls);
+% not far
+\node[s] (td) at (2.9,-7.3) {\code{tested\_direct}: parts from \code{ops},\\ one \code{pm\_pair\_moments}};
+\node[s,align=left] (dis) at (2.9,-8.85)
+  {touching, near: \code{pair\_block}\\ contact, overlap: \code{pieces\_pair}\\ $B^{(l)}$, $D^{(l)}$: six edge ladders};
+\node[s] (cmp) at (2.9,-10.4) {\code{compose\_l}, \code{compose\_k}, judged by\\ Algorithm~\ref{hb-alg-3.3} (\code{pm\_edge\_more})};
+\draw[pmflow] (cls.south west)--node[above left=-1pt,font=\scriptsize] {not far} (td.north);
+\draw[pmflow] (td)--(dis); \draw[pmflow] (dis)--(cmp);
+% far
+\node[s] (q) at (13.6,-7.3) {queued unevaluated\\ as a \code{pm\_far\_pair}};
+\node[s] (grp) at (13.6,-8.85) {per source triangle and degree, up to\\ $\lfloor144/M^2\rfloor$ pairs: \code{far\_block},\\ \code{pm\_far\_tri}, a ladder per pair};
+\node[s] (tf) at (13.6,-10.4) {\code{pm\_tested\_far}:\\ \code{compose\_lg}, \code{compose\_kg}};
+\draw[pmflow] (cls.south east)--node[above right=-1pt,font=\scriptsize] {far} (q.north);
+\draw[pmflow] (q)--(grp); \draw[pmflow] (grp)--(tf);
+% store
+\node[pmkey,text width=156mm,minimum height=7mm] (st) at (8.25,-11.85)
+  {store blocks, \code{est}, \code{status}; with \code{sym} the pair $(i_t,\,i_s\ge i_t)$ also writes its mirror,
+   the transposes with $i_4$ negated; bitwise the same for any thread count and batching};
+\draw[pmflow] (cmp)--(cmp|-st.north); \draw[pmflow] (tf)--(tf|-st.north);
+\end{tikzpicture}

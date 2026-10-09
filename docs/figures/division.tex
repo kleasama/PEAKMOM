@@ -1,0 +1,12 @@
+% Division of work between the caller and the library.
+\begin{tikzpicture}[pm,font=\small]
+\node[pmbox,align=left,text width=38mm,inner sep=5pt] (call) {\textbf{caller}\\ mesh and materials\\
+  unknowns: signed map $T$\\ excitation, solver\\ C, C++, Fortran, Python,\\ MATLAB, Octave};
+\node[pmkey,align=left,text width=60mm,inner sep=5pt,right=46mm of call] (lib)
+  {\textbf{PEAKMOM} (per pair, all threads)\\ 1. classify from the coordinates\\
+  2. moments $A,B,C,D$ or $A,G$ to \code{tol}\\ 3. contract with the basis tables};
+\draw[pmflow] ([yshift=5mm]call.east) -- node[above,align=center,text=black]
+  {triangles $9+9$ doubles,\\ $k$, basis, \code{ops}, \code{tol}} ([yshift=5mm]lib.west);
+\draw[pmflow] ([yshift=-7mm]lib.west) -- node[below,align=center,text=black]
+  {blocks \code{L}, \code{nL}, \code{K}, \code{nK}, $i_4$,\\ \code{est}, \code{status}} ([yshift=-7mm]call.east);
+\end{tikzpicture}

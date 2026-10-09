@@ -1,0 +1,11 @@
+% EFIE fill of the 1280-triangle sphere on the i7-12850HX: thread pool against independent processes.
+\begin{tikzpicture}
+\begin{axis}[pmaxis,width=92mm,height=58mm,xmin=0,xmax=25,ymin=0,ymax=10,xtick={1,4,8,12,16,24},
+  xlabel={threads or processes},ylabel={throughput / one thread},legend pos=south east]
+\addplot[pA] coordinates {(1,1) (2,1.87) (4,3.52) (8,5.75) (12,6.33) (16,6.99) (24,8.29)};
+\addlegendentry{PEAKMOM threads}
+\addplot[pmG,thick,dashed,mark=o,mark size=1.6pt] coordinates {(1,1) (2,1.88) (4,3.55) (8,5.61) (12,6.98)
+  (16,7.63) (24,9.38)};
+\addlegendentry{independent processes}
+\end{axis}
+\end{tikzpicture}

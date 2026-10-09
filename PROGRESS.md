@@ -15,7 +15,7 @@ Legend: ☐ pending · ◐ in progress · ☑ done · ☒ declined or closed by 
 | Research | `docs/RESEARCH.md` | N |
 | Competitive benchmarking | `kernel/validation/external` | C |
 | Calibration | `kernel/validation/calibration` | F |
-| Documentation | `README.md`, `PROGRESS.md`, `docs/peakmom.tex` | — |
+| Documentation | `PROGRESS.md`, `docs/peakmom.tex`, `docs/figures` | D |
 | Curation | `README.md` presentation, `CONTRIBUTING.md`, `CITATION.cff`, `pyproject.toml` metadata | — |
 
 ### 1.3.1 Kernel
@@ -199,3 +199,9 @@ Design, tables and evidence: manual, Calibrated mode; harness `kernel/validation
 | F8 | the kernel's items verified here: blocks bitwise against the emulation, the contract on the corpora | ☐ | kernel PRs, ids from the kernel thread; the PR that lands the mode adds its status 0 to manual, Mathematics (status semantics) |
 | F9 | cost by mode: instructions and ns per entry on the 1280- and 5120-triangle spheres, 1 and 4 threads; a held-out subset per row as a `ctest` case (registered by the build thread) | ☐ | target about 118–146 ns per entry at $10^{-3}$ (projection, manual, Calibrated mode, Cost) |
 | F10 | manual, Calibrated mode, as measured; figures to the competitive thread for manual, Validation and benchmarks, its trusted rows relabelled; the default switch to calibrated | ☐ | the changes of −1 and of the default in the 1.3.0 release notes |
+
+### 1.3.7 Documentation
+
+| # | step | status | notes |
+|---|---|---|---|
+| D1 | manual synced with the code at 7fed425, leaner, figures in `docs/figures` (one palette, TikZ and pgfplots), `manual.yml` on `docs/**` | ☑ | 18 drifts fixed (PR list); 6 figures new or redrawn (classes and routes, data flow, ladders, cost per class, error against cost and against DEMCEM, DIRECTFN, Bempp-cl, PEC sphere RCS against Mie) and 5 restyled; source words 37,539 → 36,456 (−2.9 %; chapters 1–4 −4.8 %), every number, equation and algorithm kept and numbered as before; pages 90 → 93 (figures); overfull boxes 9 → 1 (Calibrated mode's); C9 dropped to the competitive thread (#55), README to the curator |

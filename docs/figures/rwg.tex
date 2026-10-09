@@ -1,0 +1,23 @@
+% Step 2 of the plate: the RWG unknown of an interior edge from two half functions.
+\begin{tikzpicture}[pm,scale=1.7]
+% mesh of 3 x 3 cells with the diagonals of the programs
+\foreach \i in {0,1,2} \foreach \j in {0,1,2} {
+  \draw[pmG] (\i,\j) rectangle (\i+1,\j+1);
+  \draw[pmG] (\i,\j) -- (\i+1,\j+1);
+}
+% one RWG function on the diagonal of the middle cell
+\filldraw[pmT] (1,1)--(2,1)--(2,2)--cycle;
+\filldraw[pmS] (1,1)--(2,2)--(1,2)--cycle;
+\draw[very thick] (1,1)--(2,2);
+\node at (1.55,1.13) {$T^+$}; \node at (1.13,1.55) {$T^-$};
+\fill (2,1) circle (1.1pt) node[below right] {$p_a^+$};
+\fill (1,2) circle (1.1pt) node[above left] {$p_a^-$};
+\foreach \s in {0.3,0.5,0.7} {
+  \draw[->,thick] ($(2,1)!0.45!($(1,1)!\s!(2,2)$)$) -- ($(2,1)!0.85!($(1,1)!\s!(2,2)$)$);
+  \draw[->,thick] ($(1,2)!0.85!($(1,1)!\s!(2,2)$)$) -- ($(1,2)!0.45!($(1,1)!\s!(2,2)$)$);}
+\node[anchor=west] at (3.4,2.6) {$\vc f_n=\vc f^+-\vc f^-$ on the two triangles of edge $n$};
+\node[anchor=west] at (3.4,2.1) {$\vc f^\pm=\dfrac{\ell_n}{2A^\pm}\,(\vc r-p_a^\pm)$: half RWG, family 1};
+\node[anchor=west] at (3.4,1.55) {row $n$ of $T$: $+1$ at $3t^++a^+$, $-1$ at $3t^-+a^-$};
+\node[anchor=west] at (3.4,1.05) {$Z=\eta\,T\,L\,T^{T}$,\quad $V=T\,h$};
+\node[anchor=west] at (3.4,0.55) {boundary edges: no unknown, no row};
+\end{tikzpicture}

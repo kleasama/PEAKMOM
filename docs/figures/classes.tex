@@ -1,0 +1,56 @@
+% Pair classes: the classifier's quantities and the route of each class (Algorithm 4.2).
+\begin{tikzpicture}[pm]
+% decision chain
+\node[pmbox,minimum height=13mm,anchor=north west] (b1) at (0,0)
+  {gap of the bounding spheres\\[1pt] $r_s=(|\vc c_T-\vc c_{T'}|-\rho_T-\rho_{T'})/d_m$};
+\node[pmbox,minimum height=13mm,right=5mm of b1] (b2)
+  {$r_s<4$: vertices within\\ \code{snap}$\cdot d_m$ made one,\\ $n_{sh}$ shared};
+\node[pmbox,minimum height=13mm,right=5mm of b2] (b3)
+  {$n_{sh}=0$: exact\\ $r=\code{tri\_dist}/d_m$;\\ $r=r_s$ from $r_s\ge4$};
+\node[pmbox,minimum height=13mm,right=5mm of b3] (b4)
+  {far model at $r$:\\ degree $D$,\\ rate $s$};
+\draw[pmflow] (b1)--(b2); \draw[pmflow] (b2)--(b3); \draw[pmflow] (b3)--(b4);
+% groups of cards
+\def\cy{-2.75}
+\foreach \x/\w/\t in {0/6.4/{touching: $n_{sh}=3,2,1$},
+  6.75/4.15/{in contact: $n_{sh}<3$, $n_{sh}>0$ or $r\le\code{snap}$},
+  11.25/4.15/{apart: $n_{sh}=0$}}
+  {\draw[pmG] (\x,\cy-0.15) -- ++(0,0.15) -- ++(\w,0) -- ++(0,-0.15);
+   \node[font=\scriptsize,anchor=south] at (\x+0.5*\w,\cy) {\t};}
+\draw[pmflow] ([xshift=-6mm]b2.south) -- (3.2,\cy+0.4);
+\draw[pmflow] ([xshift=6mm]b2.south) -- (8.8,\cy+0.4);
+\draw[pmflow] (b4.south) -- (13.3,\cy+0.4);
+% card: centre, picture (about the origin), name, condition, route
+\newcommand{\pmcard}[5]{%
+  \begin{scope}[shift={(#1,-4.2)}]
+  #2
+  \node[font=\footnotesize\bfseries,anchor=north] at (0,-0.85) {#3};
+  \node[font=\scriptsize,anchor=north,align=center,text width=20mm] at (0,-1.25) {#4};
+  \node[font=\scriptsize,anchor=north,align=center,text width=20mm,text=pmA] at (0,-1.95) {#5};
+  \end{scope}}
+\pmcard{1.0}{\filldraw[pmT] (-0.65,-0.6)--(0.65,-0.5)--(-0.25,0.7)--cycle;
+  \draw[pmB,thick,dashed] (-0.65,-0.6)--(0.65,-0.5)--(-0.25,0.7)--cycle;}
+  {self}{$n_{sh}=3$}{\code{pm\_touch\_tri}\\ 3 faces}
+\pmcard{3.2}{\filldraw[pmT] (-0.8,-0.6)--(0.25,-0.5)--(-0.2,0.7)--cycle;
+  \filldraw[pmS] (0.25,-0.5)--(-0.2,0.7)--(0.85,0.5)--cycle;
+  \draw[very thick] (0.25,-0.5)--(-0.2,0.7);}
+  {edge}{$n_{sh}=2$}{\code{pm\_touch\_tri}\\ 4 faces}
+\pmcard{5.4}{\filldraw[pmT] (-0.75,-0.6)--(0.15,-0.4)--(-0.05,0.15)--cycle;
+  \filldraw[pmS] (-0.05,0.15)--(0.75,0.3)--(0.25,0.75)--cycle;
+  \fill (-0.05,0.15) circle (1.4pt);}
+  {vertex}{$n_{sh}=1$}{\code{pm\_touch\_tri}\\ 2 faces}
+\pmcard{7.8}{\filldraw[pmT] (-0.75,-0.6)--(0.65,-0.6)--(-0.15,0.6)--cycle;
+  \filldraw[pmS] (-0.05,-0.6)--(0.85,0.1)--(0.65,0.7)--cycle;
+  \fill[pmD] (-0.05,-0.6) circle (1.6pt); \fill[pmD] (0.31,-0.04) circle (1.6pt);}
+  {contact}{contact points}{\code{pm\_split}\\ \code{pieces\_pair}}
+\pmcard{10.0}{\filldraw[pmT] (-0.75,-0.6)--(0.55,-0.6)--(-0.25,0.6)--cycle;
+  \filldraw[pmS,fill opacity=0.75] (-0.35,-0.3)--(0.85,-0.2)--(0.25,0.75)--cycle;}
+  {overlap}{coplanar,\\ interiors meet}{fan of $T\cap T'$\\ \code{pieces\_pair}}
+\pmcard{12.3}{\filldraw[pmT] (-0.75,-0.6)--(0.35,-0.6)--(-0.35,0.5)--cycle;
+  \filldraw[pmS] (0.12,0.0)--(0.85,-0.45)--(0.75,0.6)--cycle;}
+  {near}{$r<\code{far\_ratio}$\\ or $D>40$}{\code{pm\_near\_tri}\\ sinh rules}
+\pmcard{14.5}{\filldraw[pmT] (-0.75,-0.6)--(-0.15,-0.55)--(-0.5,-0.05)--cycle;
+  \filldraw[pmS] (0.2,0.2)--(0.8,0.25)--(0.45,0.75)--cycle;
+  \draw[<->,pmG] (-0.3,-0.3)--node[below right=-2pt,font=\scriptsize,text=black] {$r d_m$} (0.3,0.3);}
+  {far}{$r\ge\code{far\_ratio}$\\ and $D\le40$}{\code{pm\_far\_tri}\\ degree $D$}
+\end{tikzpicture}

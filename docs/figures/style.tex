@@ -1,0 +1,24 @@
+% One style for every figure: four hues (Okabe-Ito) and grey, lmodern, vector only.
+\definecolor{pmA}{HTML}{0072B2}% blue: PEAKMOM, test triangle T
+\definecolor{pmB}{HTML}{E69F00}% orange: source triangle T', second series
+\definecolor{pmC}{HTML}{009E73}% green: third series
+\definecolor{pmD}{HTML}{D55E00}% vermilion: contact points, fourth series, warnings
+\colorlet{pmG}{black!45}%        grey: reference, guides
+\tikzset{
+  pm/.style={>=Stealth,font=\footnotesize,line join=round,line cap=round},
+  pmbox/.style={draw=pmG,rounded corners=2pt,align=center,inner sep=3pt,fill=white},
+  pmkey/.style={draw=pmA,thick,rounded corners=2pt,align=center,inner sep=3pt,fill=pmA!8},
+  pmT/.style={draw=pmA,fill=pmA!18,thick},
+  pmS/.style={draw=pmB,fill=pmB!22,thick},
+  pmflow/.style={->,thick,pmG},
+}
+\pgfplotsset{
+  pmaxis/.style={width=78mm,height=62mm,grid=major,grid style={pmG!35},
+    tick label style={font=\footnotesize},label style={font=\footnotesize},
+    legend style={font=\scriptsize,draw=pmG,fill=white,fill opacity=0.9,text opacity=1},
+    legend cell align=left},
+  pA/.style={pmA,thick,mark=*,mark size=1.4pt},
+  pB/.style={pmB,thick,mark=square*,mark size=1.4pt},
+  pC/.style={pmC,thick,mark=triangle*,mark size=1.9pt},
+  pD/.style={pmD,thick,mark=diamond*,mark size=1.9pt},
+}

@@ -1,0 +1,18 @@
+% Cost per class (Section Measured cost, bench.py, peakmom_v4 at 52ec4f7): microseconds per pair, one thread.
+\begin{tikzpicture}
+\begin{semilogxaxis}[pmaxis,width=150mm,height=66mm,xmin=0.3,xmax=2e5,
+  ytick={1,...,10},yticklabels={plane wave,point,far ($3d$),near ($0.1d$),overlap,piercing,contact,
+  common vertex,common edge,self},ymin=0.4,ymax=10.6,y dir=reverse,
+  xlabel={$\mu$s per pair, point or direction, one thread},legend pos=south east,
+  yticklabel style={font=\footnotesize}]
+\addplot[only marks,pA] coordinates {(9.3,10) (107,9) (168,8) (686,7) (24600,6) (37000,5) (839,4) (7.7,3)
+  (72.9,2) (0.53,1)};
+\addlegendentry{$k\diam=2.4$, tol $10^{-6}$}
+\addplot[only marks,pB] coordinates {(10.1,10) (127,9) (225,8) (916,7) (37800,6) (43500,5) (1290,4) (9.9,3)
+  (55.3,2) (0.61,1)};
+\addlegendentry{$k\diam=2.4$, tol $10^{-8}$}
+\addplot[only marks,pD] coordinates {(13.8,10) (441,9) (1980,8) (3020,7) (41100,6) (106000,5) (26600,4) (350,3)
+  (1070,2) (2.11,1)};
+\addlegendentry{$k\diam=24$, tol $10^{-8}$}
+\end{semilogxaxis}
+\end{tikzpicture}

@@ -2,9 +2,9 @@ name: manual
 on:
   push:
     branches: [master]
-    paths: [docs/peakmom.tex, kernel/examples/plate.*, .github/workflows/manual.yml]
+    paths: [docs/**, kernel/examples/plate.*, .github/workflows/manual.yml]
   pull_request:
-    paths: [docs/peakmom.tex, kernel/examples/plate.*, .github/workflows/manual.yml]
+    paths: [docs/**, kernel/examples/plate.*, .github/workflows/manual.yml]
   release:
     types: [published]
   workflow_dispatch:

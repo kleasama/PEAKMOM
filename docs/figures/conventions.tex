@@ -1,0 +1,43 @@
+% Conventions: vertex order, normal, edges, in-plane normals, half RWG of vertex 1; nodes of p = 1, 2, 3.
+\begin{tikzpicture}[pm,font=\small]
+% triangle, edges opposite the vertices, in-plane normals, half RWG of vertex 1
+\coordinate (p1) at (0,0); \coordinate (p2) at (5.2,0.5); \coordinate (p3) at (1.9,3.3);
+\filldraw[pmT] (p1)--(p2)--(p3)--cycle;
+\foreach \s in {0.18,0.5,0.82} \foreach \t in {0.3,0.55,0.8}
+  \draw[->,pmA] ($(p1)!\t!($(p2)!\s!(p3)$)$) -- ($(p1)!1.22*\t!($(p2)!\s!(p3)$)$);
+\fill (p1) circle (1.5pt) node[below left] {$p_1$};
+\fill (p2) circle (1.5pt) node[below right] {$p_2$};
+\fill (p3) circle (1.5pt) node[above] {$p_3$};
+\draw[->,thick] ($(p2)!0.5!(p3)$) -- ++(0.62,0.73) node[right] {$\mh_1$};
+\draw[->,thick] ($(p3)!0.5!(p1)$) -- ++(-0.83,0.48) node[left] {$\mh_2$};
+\draw[->,thick] ($(p1)!0.5!(p2)$) -- ++(0.09,-0.95) node[below] {$\mh_3$};
+\node at ($(p2)!0.25!(p3)+(0.28,0.22)$) {$e_1$};
+\node at ($(p3)!0.75!(p1)+(-0.3,0.12)$) {$e_2$};
+\node at ($(p1)!0.25!(p2)+(0.05,-0.28)$) {$e_3$};
+\draw (4.4,3.0) circle (3.2pt); \fill (4.4,3.0) circle (0.9pt); \node[right] at (4.55,3.0) {$\nrm$};
+\node[pmA] at (2.45,2.05) {$\vc f_1$};
+% nodes of orders 1, 2, 3
+\begin{scope}[xshift=68mm,yshift=15mm,scale=0.6,font=\scriptsize]
+\foreach \p/\x in {1/0,2/5,3/10} {
+  \begin{scope}[xshift=\x cm]
+  \filldraw[pmT] (0,0)--(3.6,0)--(1.4,2.8)--cycle;
+  \node[font=\footnotesize] at (1.7,-1.0) {$p=\p$};
+  \end{scope}}
+\foreach \x in {0,5,10} {
+  \fill (\x,0) circle (2pt) node[below left] {1};
+  \fill (\x+3.6,0) circle (2pt) node[below right] {2};
+  \fill (\x+1.4,2.8) circle (2pt) node[above] {3};}
+% p = 2: edge midpoints 4 (edge 1), 5 (edge 2), 6 (edge 3)
+\fill (5+2.5,1.4) circle (2pt) node[right] {4};
+\fill (5+0.7,1.4) circle (2pt) node[left] {5};
+\fill (5+1.8,0) circle (2pt) node[below] {6};
+% p = 3: edge 1 from p2 to p3 (4, 5), edge 2 from p3 to p1 (6, 7), edge 3 from p1 to p2 (8, 9), centre 10
+\fill (10+2.867,0.933) circle (2pt) node[right] {4};
+\fill (10+2.133,1.867) circle (2pt) node[right] {5};
+\fill (10+0.933,1.867) circle (2pt) node[left] {6};
+\fill (10+0.467,0.933) circle (2pt) node[left] {7};
+\fill (10+1.2,0) circle (2pt) node[below] {8};
+\fill (10+2.4,0) circle (2pt) node[below] {9};
+\fill (10+1.667,0.933) circle (2pt) node[above] {10};
+\end{scope}
+\end{tikzpicture}
