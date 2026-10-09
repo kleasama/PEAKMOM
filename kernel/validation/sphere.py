@@ -101,29 +101,42 @@ def moments(mesh, k, dirs):
     return H
 
 
+def openblas():
+    """The OpenBLAS of scipy (scipy/.libs or scipy.libs) as (file, get, set) of its thread count, or None."""
+    d = os.path.dirname(scipy.__file__)
+    for path in glob.glob(os.path.join(d, '.libs', '*openblas*')) + glob.glob(d + '.libs/*openblas*'):
+        lib = ctypes.CDLL(path)
+        for p in ('openblas_', 'scipy_openblas_'):
+            if hasattr(lib, p + 'set_num_threads'):
+                return os.path.basename(path), getattr(lib, p + 'get_num_threads'), getattr(lib, p + 'set_num_threads')
+    return None
+
+
+BLAS = openblas()
+CPUS = len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else os.cpu_count() or 1
+LDL_MAX, LDL_THREADS = 2500, 8  # LDL^T below LDL_MAX unknowns on at most LDL_THREADS: 1.0.0's crossover and cap
+
+
 def blas_threads(n):
-    """Sets the thread count of the OpenBLAS of scipy, whose reference zsytrf slows down beyond 8; the old count."""
-    try:
-        lib = ctypes.CDLL(next(glob.iglob(os.path.join(os.path.dirname(scipy.__file__), '.libs', 'libopenblas*'))))
-        old = lib.openblas_get_num_threads()
-        lib.openblas_set_num_threads(n)
-        return old
-    except (StopIteration, OSError, AttributeError):
+    """Lowers the thread count of the OpenBLAS of scipy to at most n, CPUS and its current count; the old count."""
+    if BLAS is None:
         return 0
+    old = BLAS[1]()
+    BLAS[2](min(n, CPUS, old))
+    return old
 
 
 def solve(Z, V, sym=False):
-    """Solution by LU, or by LDL^T of a complex symmetric Z, factored in place through the transpose of the
-    C-ordered Z, and the 1-norm condition estimate.  The reference zsytrf of OpenBLAS halves the flops but
-    loses to its tuned zgetrf above some 2500 unknowns (0.28 against 0.45 s at 1920, 5.4 against 3.8 at 7400)."""
+    """Solution by LU, or by LDL^T of a complex symmetric Z below LDL_MAX unknowns, factored in place through the
+    transpose of the C-ordered Z, and the 1-norm condition estimate."""
     anorm = np.abs(Z).sum(0).max()
-    if sym and len(Z) < 2500:
-        old = blas_threads(8)
+    if sym and len(Z) < LDL_MAX:
+        old = blas_threads(LDL_THREADS)
         f, piv, x, info = lapack.zsysv(Z.T, V, lwork=int(lapack.zsysv_lwork(len(Z), lower=1)[0].real), lower=1,
                                        overwrite_a=1)
         rcond = lapack.zsycon(f, piv, anorm, lower=1)[0]
         if old:
-            blas_threads(old)
+            BLAS[2](old)
     else:
         f, piv, info = lapack.zgetrf(Z.T, overwrite_a=1)
         x, rcond = lapack.zgetrs(f, piv, V, trans=1)[0], lapack.zgecon(f, anorm, norm='I')[0]
@@ -173,7 +186,8 @@ if __name__ == '__main__':
     ap.add_argument('--threads', type=int, default=0, help='PEAKMOM threads (0: all logical CPUs)')
     a = ap.parse_args()
     print(f"PEAKMOM {'.'.join(map(str, pm.version()))} ({os.path.basename(pm.dll_path)}), tol {a.tol:g}, "
-          f"threads {a.threads or os.cpu_count()}\n")
+          f"threads {a.threads or os.cpu_count()}, " + (f"{BLAS[0]}: LDL^T on {min(LDL_THREADS, CPUS, BLAS[1]())} of "
+          f"{LDL_THREADS} threads ({CPUS} CPUs)\n" if BLAS else "OpenBLAS of scipy not found\n"))
     print('| level | N | ka | form | RMS dB | L2 far field | L2 current | cond1 | '
           '\\|Z-Z^T\\|/\\|Z\\| | NOT_MET | fill s |')
     print('|---|---|---|---|---|---|---|---|---|---|---|')
