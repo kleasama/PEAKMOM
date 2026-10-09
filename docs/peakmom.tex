@@ -1174,14 +1174,21 @@ $bc$ pierces $T'$. The $u$-level of the ray through $v$ centres on its closest a
 and to each of its edges, with the breakpoint where the ray pierces $T'$. Edge blocks
 (\code{pm\_near\_edge}) use one $u$-level along the edge. The pair reports the largest of the relative
 change between two base orders (Section~\ref{sec:control}), the remainder estimate and the
-floor $\varepsilon=\max(\tfrac1{10}\mathrm{tol},\,3\cdot10^{-14},\,10^{-15}\max(1,(|k|\diam)^6/720),\,\varepsilon_s)$
+floor $\varepsilon=\max(\tfrac1{10}\mathrm{tol},\,3\cdot10^{-14},\,10^{-15}\max(1,(|k|\diam)^6/720),\,\varepsilon_s\sigma)$
 of the arithmetic, of the cancellation of the subtracted series and of the cancellation
-$\varepsilon_s=10^{-15}(\diam'\diam/2|T'|)^{p+1}$ of the shapes of $T'$ in the closed forms,
-whose affine factors grow as $\diam'\diam/2|T'|$ (\code{pm\_near\_floor}, \code{shape\_cond}); the ladder
+$\varepsilon_s=10^{-15}\gamma$, $\gamma=(\diam'\diam/2|T'|)^{p+1}$, of the shapes of $T'$ in the closed forms,
+whose affine factors grow as $\diam'\diam/2|T'|$, which the series carries into the potentials grown by
+$\sigma=\sum_{q=0}^{3}\kappa^{2q}/(2q)!$ (\code{pm\_near\_floor}, \code{shape\_cond}); the ladder
 always judges $A$, whether wanted or not, so that a near-null $C$ (coplanar pairs) is judged
 at the pair scale.
 \paragraph{Thin $T'$.}
-When $\varepsilon_s$ exceeds $\mathrm{tol}/10$ the closed forms are abandoned for $T'$: it is
+When $\varepsilon_s$ exceeds $\mathrm{tol}/10$, or $\varepsilon_s\sigma$ does with $\gamma>100$, the closed
+forms are abandoned for $T'$, and $\varepsilon_s\sigma$ leaves the floor. Every rung shares their loss,
+so the ladder cannot see it: judged on $\varepsilon_s$ alone, a cap as the source at $k\diam=7.2$
+returned $D$ at $14\times$ tol with status 0 (B17). Below $\gamma=100$ the route gains less than two
+decades, and from $\gamma>10$ it cost the thin pieces of an overlapping pair 13\,\% at $k\diam=24$; such a
+source keeps its closed forms and reports $\varepsilon_s\sigma$, a bound two decades above its loss as a
+rule. A thin $T'$ is
 collapsed from its sharpest vertex $c$, $\vc y=c+u[(1-v)\vc e_b+v\vc e_c]$, and the static
 moments $\int N_jR^q$ ($q=-3,-1,1,3,5$) are exact along each ray, $\int_0^1u^mR^q\,du$
 with $R^2=au^2+bu+c$ by the recurrence
@@ -1759,8 +1766,10 @@ Shape order & $p\le3$. \code{pm\_shapes}, \code{pm\_static} and the table sizes 
 it; the recurrences are general, and $p\le5$ needs the moment arrays sized by $p$ and
 $E^q_{ab}$ for $a+b\le p-1$.\\
 Near pairs at large $k\diam$ & the subtracted series of Section~\ref{sec:near} cancels as
-$(k\diam)^6/720$, a floor of $3\cdot10^{-10}$ at $k\diam=24$. Tolerances below it are reported
-as not met (status 5), never as met.\\
+$(k\diam)^6/720$, a floor of $3\cdot10^{-10}$ at $k\diam=24$, and grows the cancellation of the
+shapes of a source in the closed forms by $\sigma$ (up to $10^6$ there; a source of $\gamma\le100$
+keeps them at \code{tol} $\ge10^{-12}$ and reports that bound, two decades above its loss as a
+rule). Tolerances below it are reported as not met (status 5), never as met.\\
 Arithmetic floor & \code{tol} below $10^{-12}$ is honoured where the arithmetic allows and
 otherwise reported as not met; the floors of a near pair are in Section~\ref{sec:near}.\\
 Input range & $|k|\diam\le10^8$ (the phase reductions use default integers); a triangle with
