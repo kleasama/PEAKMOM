@@ -4,8 +4,9 @@
 ! overlaps by split additivity, a copy 1e-9 diam off against the self pair and the jump of
 ! the double layer, the self pair at |k| diam 1e6 and 9.9e7 against its high-frequency
 ! expansion, overlaps lifted by 1e-6 to 1e-9 and a near pair 1.9e-5 diam apart against
-! graded references, and a copy 0.3 the size lifted by 1e-9 against the coplanar copy.
-! Runs the checks named on the command line, each from the default options.
+! graded references, a copy 0.3 the size lifted by 1e-9 against the coplanar copy, and a
+! common-vertex pair lifted by 3.1e-9 against a graded reference.  Runs the checks named
+! on the command line, each from the default options.
 
 program test_extremes
 ! Constants
@@ -51,6 +52,8 @@ contains
       call lifted_copy(o)
     case ('near_cap')
       call near_cap(o)
+    case ('lifted_vertex')
+      call lifted_vertex(o)
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -523,9 +526,10 @@ contains
 
 
 !=========================================================================================
-! A near pair at a gap of 1.9e-5 diam whose projections cross, at k = 0.897 and tol 1e-6:
-! D met within 10 tol of a reference by the point potentials of the source on a rule over
-! the test triangle graded towards the projected edges of the source.
+! A near pair at a gap of 1.9e-5 diam whose projections cross, at k = 0.897: D at tol 1e-6
+! met within 10 tol, and C at tol 1e-10 within 10 tol at status 0 and 10 est at status 5,
+! of references by the point potentials of the source on a rule over the test triangle
+! graded towards the projected edges of the source.
 
   subroutine near_cap(o)
     implicit none
@@ -556,21 +560,98 @@ contains
          3.166134446481886e-3_dp, 1.2177313600911764e-3_dp, 4.652444697024983e-3_dp, &
          1.2924376511245358e-3_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
          0.0_dp], [2, 3, 3, 3])
-    complex(c_double_complex), target :: x(3, 3, 3)
+    real(dp), parameter :: kc = 8.967585531404247e-1_dp
+    real(dp), parameter :: rc(2, 3, 3) = reshape([ &
+         -8.133273407268597e-5_dp, -2.0803939645777973e-11_dp, &
+         -1.4925468491936323e-4_dp, -2.0961659822076633e-11_dp, &
+         -1.1146330347560695e-4_dp, -2.075554699681463e-11_dp, -6.490955269159719e-5_dp, &
+         -2.0829690890434296e-11_dp, -1.3230403426579392e-4_dp, &
+         -2.0610318380381913e-11_dp, -1.1401511101344698e-4_dp, &
+         -2.0840318184075893e-11_dp, -5.494581515202135e-5_dp, &
+         -2.040192760908061e-11_dp, -1.0466549573408716e-4_dp, -2.07292545137509e-11_dp, &
+         -7.579576687956295e-5_dp, -2.032831256167437e-11_dp], [2, 3, 3])
+    complex(c_double_complex), target :: x(3, 3, 3), y(3, 3)
     complex(dp) :: r(3, 3, 3)
-    real(dp) :: est
+    real(dp) :: est, e
     integer :: st
+    logical :: ok
 
     o%tol = 1.0e-6_dp
     x = 1
-    st = peakmom_eval_moments_pair(t, s, 8.967585531404247e-1_dp, 0.0_dp, 1, 8, o, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_loc(x), est)
+    st = peakmom_eval_moments_pair(t, s, kc, 0.0_dp, 1, 8, o, c_null_ptr, c_null_ptr, &
+         c_null_ptr, c_loc(x), est)
     r = cmplx(ref(1, :, :, :), ref(2, :, :, :), dp)
-    call check(st.eq.0 .and. maxval(abs(x - r))/maxval(abs(r)).le.10*o%tol, &
-         'near pair 1.9e-5 diam apart: D met against the reference')
+    ok = st.eq.0 .and. maxval(abs(x - r))/maxval(abs(r)).le.10*o%tol
+    o%tol = 1.0e-10_dp
+    y = 1
+    st = peakmom_eval_moments_pair(t, s, kc, 0.0_dp, 1, 4, o, c_null_ptr, c_null_ptr, &
+         c_loc(y), c_null_ptr, est)
+    r(:, :, 1) = cmplx(rc(1, :, :), rc(2, :, :), dp)
+    e = maxval(abs(y - r(:, :, 1)))/maxval(abs(r(:, :, 1)))
+    ok = ok .and. (st.eq.0 .and. e.le.10*o%tol .or. st.eq.5 .and. e.le.10*est)
+    call check(ok, 'near pair 1.9e-5 diam apart: D met at tol 1e-6, C met or '// &
+         'reported at 1e-10 against the references')
 
 ! Finished
     return
   end subroutine near_cap
+
+
+!=========================================================================================
+! A common-vertex pair whose source rises 2.7e-8 and 3.1e-9 at its other vertices over the
+! plane of the test triangle, at k = 2.39 and tol 1e-10 and 1e-12: B within 10 tol at
+! status 0 and 10 est at status 5 of a reference by the point potentials of the source on
+! rules graded towards its projected edges.
+
+  subroutine lifted_vertex(o)
+    implicit none
+
+! Parameters
+    type(peakmom_opts), intent(inout) :: o
+
+! Local variables
+    real(dp), parameter :: t(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, &
+         -5.180816766458207e-3_dp, 1.4039673707126565e-1_dp, 0.0_dp]
+    real(dp), parameter :: s(9) = [0.0_dp, 0.0_dp, 0.0_dp, &
+         6.795893817828762e-1_dp, 7.335927154545412e-1_dp, 2.7300791126503445e-8_dp, &
+         5.633363769884089e-2_dp, 8.329418010347318e-2_dp, 3.0998086065362437e-9_dp]
+    real(dp), parameter :: ref(2, 3, 3, 3) = reshape([ &
+         0.0_dp, 0.0_dp, 1.3248651857080272e-4_dp, 1.749134568866453e-4_dp, &
+         5.725639149311998e-4_dp, 2.1839718683647655e-4_dp, 0.0_dp, 0.0_dp, &
+         9.68709519867783e-5_dp, 1.799288855999034e-4_dp, 2.756013023025752e-4_dp, &
+         2.048758922399475e-4_dp, 0.0_dp, 0.0_dp, 1.3633414207921677e-4_dp, &
+         1.7639908190685705e-4_dp, 5.869367525853311e-4_dp, 2.18597790956663e-4_dp, &
+         1.0696693216544464e-4_dp, 3.1120848797635795e-5_dp, 0.0_dp, 0.0_dp, &
+         9.525903944990876e-5_dp, 3.14620278660479e-5_dp, 2.266363935956617e-5_dp, &
+         2.576613474606177e-5_dp, 0.0_dp, 0.0_dp, 2.6213877617024796e-5_dp, &
+         2.650749717675887e-5_dp, 7.897247083391174e-5_dp, 3.082034000400215e-5_dp, &
+         0.0_dp, 0.0_dp, 8.286097063005749e-5_dp, 3.121784071500553e-5_dp, &
+         3.360625844700155e-4_dp, 2.0912761455866606e-4_dp, 8.051634452673002e-5_dp, &
+         1.6892950786581465e-4_dp, 0.0_dp, 0.0_dp, 1.369686071130911e-4_dp, &
+         1.8965155637672604e-4_dp, 5.561165924126359e-5_dp, 1.7071051219105373e-4_dp, &
+         0.0_dp, 0.0_dp, 2.917206329423286e-4_dp, 2.0852003649231746e-4_dp, &
+         7.860008083424414e-5_dp, 1.7000822847300698e-4_dp, 0.0_dp, 0.0_dp], [2, 3, 3, 3])
+    complex(c_double_complex), target :: x(3, 3, 3)
+    complex(dp) :: r(3, 3, 3)
+    real(dp) :: est, e
+    integer :: i, st
+    logical :: ok
+
+    r = cmplx(ref(1, :, :, :), ref(2, :, :, :), dp)
+    ok = .true.
+    do i = 5, 6
+      o%tol = 10.0_dp**(-2*i)
+      x = 1
+      st = peakmom_eval_moments_pair(t, s, 2.387630125812092e0_dp, 0.0_dp, 1, 2, o, &
+           c_null_ptr, c_loc(x), c_null_ptr, c_null_ptr, est)
+      e = maxval(abs(x - r))/maxval(abs(r))
+      ok = ok .and. (st.eq.0 .and. e.le.10*o%tol .or. st.eq.5 .and. e.le.10*est)
+    end do
+    call check(ok, 'common-vertex pair lifted by 3.1e-9 and 2.7e-8: B met or '// &
+         'reported against the reference')
+
+! Finished
+    return
+  end subroutine lifted_vertex
 
 end program test_extremes
