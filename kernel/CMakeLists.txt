@@ -16,10 +16,26 @@ option(PM_COVERAGE "Instrument the baseline library and its tests for gcov" OFF)
 set(PM_WIN $<PLATFORM_ID:Windows>)
 set(PM_ARCH $<$<BOOL:${PM_MARCH}>:-march=${PM_MARCH}>)
 set(PM_COV $<$<BOOL:${PM_COVERAGE}>:--coverage>)
-set(PM_FFLAGS -std=f2018 -ffree-line-length-90 -frecursive -fstack-arrays -Wall -Wextra -Wpedantic -Werror
-  $<$<CONFIG:Release>:-O3 -fno-tree-loop-distribute-patterns>
-  $<$<CONFIG:Debug>:-O0 -g -fcheck=all -fbacktrace>)
-set(PM_CFLAGS -std=gnu11 -O2 -Wall -Wextra -Wpedantic -Werror)
+# Flags by compiler, GNU or IntelLLVM (ifx, icx): PM_FSTD for every Fortran target, PM_FFLAGS
+# for the libraries, PM_FTEST for the test programs.  Intel: IEEE arithmetic as with GNU.
+set(PM_IFP -fp-model=precise -fimf-arch-consistency=true -no-ftz)
+if(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
+  set(PM_FSTD -stand f18 -warn all,errors,stderrors ${PM_IFP})
+  set(PM_FFLAGS ${PM_FSTD} -recursive $<$<CONFIG:Release>:-O3>
+    $<$<CONFIG:Debug>:-O0 -g -check all,noarg_temp_created,nouninit -traceback>)
+  set(PM_FTEST ${PM_FSTD} -O2)
+  set(PM_FLINK -static-intel)
+  set(CMAKE_C_IMPLICIT_LINK_LIBRARIES "")  # ifx adds the Intel runtime itself, statically
+else()
+  set(PM_FSTD -std=f2018 -ffree-line-length-90 -Wall -Wextra -Wpedantic -Werror)
+  set(PM_FFLAGS ${PM_FSTD} -frecursive -fstack-arrays
+    $<$<CONFIG:Release>:-O3 -fno-tree-loop-distribute-patterns>
+    $<$<CONFIG:Debug>:-O0 -g -fcheck=all -fbacktrace>)
+  set(PM_FTEST -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror)
+  set(PM_FLINK $<${PM_WIN}:-static-libgcc -static-libgfortran -static-libquadmath>)
+endif()
+set(PM_CFLAGS -std=gnu11 -O2 -Wall -Wextra -Wpedantic -Werror
+  $<$<C_COMPILER_ID:IntelLLVM>:${PM_IFP}>)
 set(PM_SOURCES
   src/pm_kinds.f90 src/pm_shapes.f90 src/pm_quadrature.f90 src/pm_geom.f90 src/pm_contact.f90
   src/pm_touch.f90
@@ -61,8 +77,7 @@ function(pm_library name arch runnable cov)
     LINKER_LANGUAGE Fortran)
   target_link_libraries(${name} PRIVATE Threads::Threads)
   target_link_options(${name} PRIVATE ${flags}
-    $<${PM_WIN}:-static-libgcc -static-libgfortran -static-libquadmath>
-    $<$<NOT:$<PLATFORM_ID:Windows,Darwin>>:-Wl,-z,nodelete>)
+    ${PM_FLINK} $<$<NOT:$<PLATFORM_ID:Windows,Darwin>>:-Wl,-z,nodelete>)
   if(SKBUILD)
     return()
   endif()
@@ -80,7 +95,7 @@ function(pm_library name arch runnable cov)
       target_link_libraries(test_${t}_${name} PRIVATE test_common_${name})
       target_link_options(test_${t}_${name} PRIVATE ${flags} $<${PM_WIN}:-static>)
     endif()
-    target_compile_options(test_${t}_${name} PRIVATE -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror ${flags})
+    target_compile_options(test_${t}_${name} PRIVATE ${PM_FTEST} ${flags})
     set_target_properties(test_${t}_${name} PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_${name})
     target_link_libraries(test_${t}_${name} PRIVATE ${name}_core)
   endforeach()
@@ -150,7 +165,7 @@ if(PM_PROFILE)
   target_link_libraries(peakmom_pg PUBLIC Threads::Threads)
   add_executable(profile_peakmom test/profile.f90 $<${PM_WIN}:test/profile_sampler.c>)
   target_compile_options(profile_peakmom PRIVATE -g
-    $<$<COMPILE_LANGUAGE:Fortran>:-std=f2018 -ffree-line-length-90 -O2 -Wall -Wextra -Wpedantic -Werror>
+    $<$<COMPILE_LANGUAGE:Fortran>:${PM_FSTD} -O2>
     $<$<COMPILE_LANGUAGE:C>:${PM_CFLAGS}>)
   set_target_properties(profile_peakmom PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_pg)
   target_link_libraries(profile_peakmom PRIVATE peakmom_pg $<${PM_WIN}:winmm>)
@@ -161,7 +176,7 @@ add_executable(test_c test/test_c.c)
 target_compile_options(test_c PRIVATE ${PM_CFLAGS} ${PM_COV})
 target_link_libraries(test_c PRIVATE peakmom_core)
 set_target_properties(test_c PROPERTIES LINKER_LANGUAGE Fortran)
-target_link_options(test_c PRIVATE ${PM_COV} $<${PM_WIN}:-static>)
+target_link_options(test_c PRIVATE ${PM_COV} $<${PM_WIN}:-static> $<$<Fortran_COMPILER_ID:IntelLLVM>:-nofor-main>)
 add_test(NAME c COMMAND test_c)
 
 # make memcheck: the baseline test programs under valgrind, one process per check so that
@@ -189,9 +204,9 @@ target_compile_options(example_c PRIVATE ${PM_CFLAGS})
 target_include_directories(example_c PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(example_c PRIVATE peakmom $<$<NOT:${PM_WIN}>:m>)
 add_executable(example_f peakmom.f90 examples/plate.f90)
-target_compile_options(example_f PRIVATE -std=f2018 -ffree-line-length-90 -Wall -Wextra -Wpedantic -Werror)
+target_compile_options(example_f PRIVATE ${PM_FSTD})
 target_link_libraries(example_f PRIVATE peakmom)
-target_link_options(example_f PRIVATE $<${PM_WIN}:-static-libgcc -static-libgfortran -static-libquadmath>)
+target_link_options(example_f PRIVATE ${PM_FLINK})
 add_test(NAME example_c COMMAND example_c)
 add_test(NAME example_f COMMAND example_f)
 set(PM_EXAMPLES example_c example_f)
@@ -249,8 +264,7 @@ endif()
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 add_library(peakmom_mod OBJECT peakmom.f90)
-target_compile_options(peakmom_mod PRIVATE -std=f2018 -ffree-line-length-90 -Wall -Wextra -Wpedantic
-  -Werror)
+target_compile_options(peakmom_mod PRIVATE ${PM_FSTD})
 set_target_properties(peakmom_mod PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_api)
 install(TARGETS ${PM_INSTALL} EXPORT peakmomTargets LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
