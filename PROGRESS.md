@@ -241,7 +241,7 @@ does not compile on glibc (`Dl_info` needs `_GNU_SOURCE`); without Octave 10/10 
 | ⟂I2 | review | ☐ | |
 | I6 | CI matrix: Ubuntu, macOS, Windows (MSYS2 UCRT64), build and test; Octave on Ubuntu; caching only where it pays | ☑ | Ubuntu 24.04 with Octave (gateway, I2), memcheck label, quick stress, venv package; macOS arm64 builds the portable library alone (`PM_V3`/`PM_V4` default to x86-64 hosts), `-z nodelete` off macOS; Windows MSYS2 UCRT64; no caching (builds take a few minutes); ctest Ubuntu 131/131, macOS 68/68, Windows 130/130 |
 | I7 | coverage job with the 95 % gate (`make coverage`) | ☐ | |
-| I8 | instruction-count gate: `instr.py` compare mode against a tracked baseline | ☐ | after the validation thread's compare mode |
+| I8 | instruction-count gate: `instr.py` compare mode against a tracked baseline | ☑ | a step of the Ubuntu 24.04 job after memcheck, `instr.py --compare` called directly (exit 1 or 2 fails the job); every count within 0.01 % of the baseline on this host (74 s on 4 CPUs) and on the runner (3 m 12 s); Ubuntu job 6 m 23 s → 9 m 47 s, 12 s of it `python3-scipy` |
 | I9 | nightly workflow: full `stress.py`, `stress.py --ref`, coverage; reports as artifacts; v4 suites on an AVX-512 runner or under Intel SDE | ☐ | |
 | ⟂I3 | review | ☐ | |
 | I10 | C++ example `examples/plate.cpp` (`std::complex` through `peakmom.h`), run by ctest | ☐ | |

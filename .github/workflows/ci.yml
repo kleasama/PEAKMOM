@@ -12,10 +12,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build valgrind python3-numpy python3-mpmath octave octave-dev
+      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build valgrind python3-numpy python3-scipy python3-mpmath octave octave-dev
       - run: make build
       - run: make test && test -f kernel/build/release/inst/lib/cmake/peakmom/peakmomConfig.cmake
       - run: make memcheck
+      # exit 1: a count rose > 0.5 % or a case changed; 2: one fell: the PR moving a count re-saves it (--save, §6.4)
+      - run: python3 kernel/validation/instr.py --compare kernel/validation/data/instr.json
       - run: python3 kernel/validation/stress.py --quick
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/kernel/examples/plate.py" | grep -F '0 deg) =  10.229'
   macos:
