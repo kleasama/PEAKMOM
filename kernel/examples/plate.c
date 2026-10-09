@@ -12,6 +12,15 @@ static double verts[NT][9];           /* 1. triangles: 3 vertices x 3 coordinate
 static int tri[NT][3], dof[NT][3], n; /* 2. signed unknown +-(1..n) per half function, 0: rim */
 static peakmom_opts opts;
 
+/* The library's message on stderr and exit unless st is PEAKMOM_OK. */
+static void check(int st) {
+  char msg[256];
+  if (st == PEAKMOM_OK) return;
+  peakmom_get_last_error(msg, sizeof msg);
+  fprintf(stderr, "status %d: %s\n", st, msg);
+  exit(1);
+}
+
 /* 5. out[0..n) = <f, u exp(ik d.r)> over the unknowns, from the plane-wave moments P_j and
       the nodal values fk[c + 3*(j + 3*a)] of the half functions f_a. */
 static void tested_wave(const double *u, const double *d, double k, peakmom_complex *out) {
@@ -20,8 +29,8 @@ static void tested_wave(const double *u, const double *d, double k, peakmom_comp
   int t, a, j, c, p, nbf;
   for (a = 0; a < n; a++) out[a] = 0;
   for (t = 0; t < NT; t++) {
-    peakmom_basis_builtin(PEAKMOM_RWG, verts[t], &p, &nbf, fk, df, dnxf);
-    peakmom_eval_pw_moments(verts[t], k, 0, 1, 1, d, &opts, P, &est);
+    check(peakmom_basis_builtin(PEAKMOM_RWG, verts[t], &p, &nbf, fk, df, dnxf));
+    check(peakmom_eval_pw_moments(verts[t], k, 0, 1, 1, d, &opts, P, &est));
     for (a = 0; a < 3; a++)
       for (j = 0; dof[t][a] && j < 3; j++)
         for (c = 0; c < 3; c++)
@@ -60,7 +69,7 @@ int main(void) {
   const double k = 2 * PI, xhat[3] = {1, 0, 0}, down[3] = {0, 0, -1};
   peakmom_complex *zl, *Z, *cur, *w;
   double *est;
-  int *status, t, s, a, b, c, i, deg, st;
+  int *status, t, s, a, b, c, i, deg;
 
   /* 1. Mesh (the caller's): lower triangles of the cells, then the upper ones.  PEAKMOM only
         ever sees triangles as 3 x 3 vertex coordinates. */
@@ -98,17 +107,11 @@ int main(void) {
   Z = calloc((size_t)n * n, sizeof *Z);
   cur = malloc(sizeof *cur * n);
   w = malloc(sizeof *w * n);
-  peakmom_opts_default(&opts);
+  check(peakmom_opts_default(&opts));
   opts.tol = 1e-6;
-  st = peakmom_eval_tested_blocks(NT, verts[0], NT, verts[0], k, 0, PEAKMOM_RWG, PEAKMOM_RWG, 1,
-                                  3, 3, NULL, NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 1,
-                                  &opts, zl, NULL, NULL, NULL, NULL, NULL, est, status);
-  if (st != PEAKMOM_OK) {
-    char msg[256];
-    peakmom_get_last_error(msg, sizeof msg);
-    fprintf(stderr, "%s\n", msg);
-    return 1;
-  }
+  check(peakmom_eval_tested_blocks(NT, verts[0], NT, verts[0], k, 0, PEAKMOM_RWG, PEAKMOM_RWG, 1,
+                                   3, 3, NULL, NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 1,
+                                   &opts, zl, NULL, NULL, NULL, NULL, NULL, est, status));
 
   /* 4. eta Z I = V over the unknowns. */
   for (s = 0; s < NT; s++)

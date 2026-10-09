@@ -4,6 +4,7 @@
 program plate
 ! Constants
   use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_int
+  use, intrinsic :: iso_fortran_env, only: error_unit
 ! Interfaces
   use peakmom
 
@@ -19,9 +20,8 @@ program plate
   real(dp), allocatable :: est(:, :)
   complex(c_double_complex), allocatable :: zl(:, :, :, :), z(:, :), cur(:), w(:)
   integer(c_int), allocatable :: status(:, :)
-  integer :: tri(3, nt), dof(3, nt), nu, t, s, a, b, c, i0, m, q, deg, st
+  integer :: tri(3, nt), dof(3, nt), nu, t, s, a, b, c, i0, m, q, deg
   type(peakmom_opts) :: opts
-  character(len=256) :: msg
 
   ! 1. Mesh (the caller's): lower triangles of the cells, then the upper ones.  PEAKMOM
   !    only ever sees triangles as 3 x 3 vertex coordinates.
@@ -55,16 +55,11 @@ program plate
 
   ! 3. Every pair of triangles in one call, on all threads: zl(a, b, t, s) = <f_a, L f_b>.
   allocate (zl(3, 3, nt, nt), est(nt, nt), status(nt, nt), z(nu, nu), cur(nu), w(nu))
-  st = peakmom_opts_default(opts)
+  call check(peakmom_opts_default(opts))
   opts%tol = 1.0e-6_dp
-  st = peakmom_eval_tested_blocks(nt, verts, nt, verts, k, 0.0_dp, peakmom_rwg, &
+  call check(peakmom_eval_tested_blocks(nt, verts, nt, verts, k, 0.0_dp, peakmom_rwg, &
        peakmom_rwg, 1, 3, 3, ops=peakmom_op_l, sym=1, o=opts, zl=zl, est=est, &
-       status=status)
-  if (st.ne.peakmom_ok) then
-    st = peakmom_get_last_error(msg, len(msg))
-    print '(a)', msg(1:st)
-    error stop 1
-  end if
+       status=status))
 
   ! 4. eta Z I = V over the unknowns.
   z = 0
@@ -96,6 +91,29 @@ program plate
 contains
 
 !=========================================================================================
+! The library's message on the error unit and stop unless st is peakmom_ok.
+
+  subroutine check(st)
+    implicit none
+
+! Parameters
+    integer(c_int), intent(in) :: st
+
+! Local variables
+    character(len=256) :: msg
+    integer(c_int) :: n
+
+    if (st.eq.peakmom_ok) return
+    n = peakmom_get_last_error(msg, len(msg))
+    write (error_unit, '(a,i0,2a)') 'status ', st, ': ', msg(1:min(n, len(msg) - 1))
+    error stop 1
+
+! Finished
+    return
+  end subroutine check
+
+
+!=========================================================================================
 ! 5. out = <f, u exp(ik d.r)> over the unknowns, from the plane-wave moments P_j and the
 !    nodal values fk(c, j, a) of the half functions f_a.
 
@@ -110,12 +128,12 @@ contains
     real(dp) :: fk(3, 3, 3), df(3, 3), dnxf(3, 3), e
     complex(c_double_complex) :: pw(3)
     integer(c_int) :: p, nbf
-    integer :: t, a, st
+    integer :: t, a
 
     out = 0
     do t = 1, nt
-      st = peakmom_basis_builtin(peakmom_rwg, verts(:, :, t), p, nbf, fk, df, dnxf)
-      st = peakmom_eval_pw_moments(verts(:, :, t), k, 0.0_dp, 1, 1, d, opts, pw, e)
+      call check(peakmom_basis_builtin(peakmom_rwg, verts(:, :, t), p, nbf, fk, df, dnxf))
+      call check(peakmom_eval_pw_moments(verts(:, :, t), k, 0.0_dp, 1, 1, d, opts, pw, e))
       do a = 1, 3
         if (dof(a, t).ne.0) out(abs(dof(a, t))) = out(abs(dof(a, t))) + &
              sign(1, dof(a, t))*sum(matmul(u, fk(:, :, a))*pw)

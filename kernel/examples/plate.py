@@ -37,7 +37,9 @@ def tested_wave(u, d):
     half = np.empty((3*nt, len(d)), complex)
     for t, v in enumerate(verts):
         fk = pm.basis_builtin(pm.RWG, v)['fk']                            # fk[c, j, a] = f_a(p_j).c
-        half[3*t:3*t + 3] = np.einsum('ic,cja,ji->ai', u, fk, pm.pw_moments(v, K, d, tol=1e-10)['P'])
+        m = pm.pw_moments(v, K, d, tol=1e-10)
+        assert not m['status'], f"est {m['est']:.1e}"
+        half[3*t:3*t + 3] = np.einsum('ic,cja,ji->ai', u, fk, m['P'])
     return T @ half
 
 

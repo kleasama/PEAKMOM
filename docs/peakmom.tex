@@ -624,7 +624,8 @@ gcc -std=gnu11 -O2 -Ikernel kernel/examples/plate.c \
 tables of the built-in families.
 \item Every entry returns a status; 0 and 5 (\code{PEAKMOM\_NOT\_MET}: values returned,
 \code{est} above \code{tol}) are results; 1--4 and 6 are errors whose text
-\code{peakmom\_get\_last\_error} returns.
+\code{peakmom\_get\_last\_error} returns. The program stops on any status other than 0 (\code{check}) with
+that text; a caller that accepts \code{est} above \code{tol} lets 5 pass.
 \end{enumerate}
 \lstinputlisting[style=tut,language=C]{../kernel/examples/plate.c}
 
@@ -674,7 +675,7 @@ with the libraries of \code{lib/}. It loads \code{peakmom\_v4}, \code{peakmom\_v
 \item Triangles are \code{(n, 3, 3)} arrays; options are keywords (\code{tol=}, \code{threads=});
 results are dictionaries with the pair indices first, \code{r['L'][t, s, a, b]}, plus
 \code{est} and \code{status}. A call-level error raises \code{PeakmomError}; in a batch a pair's
-own error stays in \code{status}.
+own error stays in \code{status}. The program asserts status 0 of every call.
 \item Steps 4 and 5 are matrix products with $T$.
 \end{enumerate}
 \lstinputlisting[style=tut,language=Python]{../kernel/examples/plate.py}
@@ -695,7 +696,7 @@ addpath('lib')
 \item One function, \code{r = peakmom(cmd, ...)}; arrays in the shapes of the C API
 (column-major), complex $k$ as a complex scalar, options as a struct with any of \code{tol},
 \code{far\_ratio}, \code{snap}, \code{fixed\_order}, \code{threads}; \code{r} is a struct with
-\code{est} and \code{status} (\code{version}: a row; \code{basis}: tables only); statuses other than 0 and 5 are errors.
+\code{est} and \code{status} (\code{version}: a row; \code{basis}: tables only); statuses other than 0 and 5 are errors; the program asserts status 0.
 \end{enumerate}
 \begin{center}
 \begin{tabular}{@{}p{88mm}p{70mm}@{}}
