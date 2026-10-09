@@ -8,7 +8,7 @@
 program test_contract
 ! Constants
   use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_int, c_int64_t, &
-       c_char, c_null_char, c_ptr, c_loc, c_null_ptr, c_long_double
+       c_char, c_null_char, c_ptr, c_loc, c_null_ptr
   use, intrinsic :: ieee_arithmetic, only: ieee_round_type, ieee_up, operator(==), &
        ieee_get_rounding_mode, ieee_set_rounding_mode, ieee_set_underflow_mode
   use pm_kinds, only: dp
@@ -48,6 +48,10 @@ program test_contract
       import :: c_int
       integer(c_int), value :: saved
     end subroutine fpenv_leave
+
+    integer(c_int) function x87_rounds() bind(c, name='x87_rounds')
+      import :: c_int
+    end function x87_rounds
   end interface
 
   call run_checks(one)
@@ -72,7 +76,6 @@ contains
     real(c_double) :: eg(16), x(3), y(2), est, eb
     complex(c_double_complex), target :: zl(3, 3), a(3, 3), zd(3, 3, 4)
     complex(c_double_complex), target :: zg(3, 3, 4, 4)
-    real(c_long_double), volatile :: u
     real(c_double), volatile :: w(4)
     type(ieee_round_type) :: rm
     integer(c_int) :: v(3), p, stg(16), fp
@@ -109,22 +112,21 @@ contains
     case ('fpenv')
       ! Under upward rounding and flush to zero, a call computes in x87 53-bit precision
       ! and SSE round-to-nearest without flush to zero (B28), then restores the caller's
-      ! modes (flush to zero as before the call: valgrind ignores it); x86 only (the x87
-      ! long double), else exit 77, skipped.
-      if (c_long_double.ne.10) stop 77
+      ! modes (flush to zero as before the call: valgrind ignores it); x86 only, else exit
+      ! 77, skipped.
+      if (x87_rounds().lt.0) stop 77
       call ieee_set_rounding_mode(ieee_up)
       call ieee_set_underflow_mode(.false.)
-      u = 1
       w = [1.0_dp, tiny(1.0_dp), tiny(1.0_dp), tiny(1.0_dp)]
       w(3) = w(3)/2
       fp = fpenv_enter()
-      u = u + 2.0_c_long_double**(-60)
+      p = x87_rounds()
       w(1) = w(1) + 2.0_dp**(-60)
       w(2) = w(2)/2
       call fpenv_leave(fp)
       w(4) = w(4)/2
       call ieee_get_rounding_mode(rm)
-      call check(u.eq.1 .and. w(1).eq.1 .and. w(2).gt.0 .and. w(4).eq.w(3) .and. &
+      call check(p.eq.1 .and. w(1).eq.1 .and. w(2).gt.0 .and. w(4).eq.w(3) .and. &
            rm.eq.ieee_up, &
            'x87 53-bit, SSE nearest, no flush to zero in a call; caller''s modes back')
     case ('fixed_order_no_estimate')
