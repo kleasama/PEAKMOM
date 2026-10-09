@@ -73,6 +73,14 @@ contains
          0.0_dp, 1.0_dp, 1.0e-3_dp, 0.0_dp]
     real(c_double), parameter :: equi(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
          0.0_dp, 0.5_dp, 0.8660254037844386_dp, 0.0_dp]
+    ! Partners of equi cut into pieces: piercing, overlapping in its plane, and the fifth
+    ! triangle of coplanar_crash.
+    real(c_double), parameter :: cut(9, 3) = reshape([0.3_dp, 0.3_dp, -0.4_dp, 0.7_dp, &
+         0.2_dp, 0.5_dp, 0.4_dp, 0.6_dp, 0.3_dp, 0.2_dp, 0.1_dp, 0.0_dp, 1.1_dp, 0.3_dp, &
+         0.0_dp, 0.4_dp, 0.9_dp, 0.0_dp, 6.691120439364857e-1_dp, &
+         2.9645978191712125e-1_dp, 3.6172988042741324e-12_dp, 9.012158557940146e-1_dp, &
+         1.268970031791079e0_dp, -5.219981946530154e-10_dp, 3.885157064900718e-1_dp, &
+         3.285905421628997e-1_dp, -1.0055699115236048e-12_dp], [9, 3])
     real(c_double) :: eg(16), x(3), y(2), est, eb
     complex(c_double_complex), target :: zl(3, 3), a(3, 3), zd(3, 3, 4)
     complex(c_double_complex), target :: zg(3, 3, 4, 4)
@@ -174,6 +182,19 @@ contains
            c_null_ptr, c_null_ptr, c_null_ptr, est)
       call check(st.eq.5 .and. est.gt.1.0e-13_dp, &
            'trusted orders: the rounding floor stays')
+    case ('trusted_pieces')
+      ! At tol 1e-6, est is the tolerance when every piece pair is met; when one is left
+      ! out the call ends at status 5, est within a factor 2 of the adaptive one (B30).
+      o%tol = 1.0e-6_dp
+      do i = 1, 4
+        o%fixed_order = merge(0, -1, i.eq.4)
+        stg(i) = peakmom_eval_moments_pair(equi, cut(:, min(i, 3)), 2.4_dp, 0.0_dp, 1, &
+             15, o, c_loc(zg(1, 1, 4, 1)), c_loc(zg(1, 1, 1, 1)), c_loc(zg(1, 1, 4, 2)), &
+             c_loc(zg(1, 1, 1, 2)), eg(i))
+      end do
+      call check(all(stg(1:4).eq.[0, 0, 5, 5]) .and. all(eg(1:2).eq.o%tol) .and. &
+           eg(3).ge.eg(4)/2 .and. eg(3).le.2*eg(4), &
+           'trusted orders: a piece pair left out is reported')
     case ('far_needle_260', 'far_needle_297', 'far_needle_260_blocks')
       ! A needle above its copy at k d 2.4: gap/d 0.26 at tol 1e-10, 0.297 at tol 1e-8.
       o%tol = merge(1.0e-8_dp, 1.0e-10_dp, name.eq.'far_needle_297')

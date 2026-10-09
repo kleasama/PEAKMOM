@@ -19,7 +19,8 @@ enum { PEAKMOM_OP_L = 1, PEAKMOM_OP_NL = 2, PEAKMOM_OP_K = 4, PEAKMOM_OP_NK = 8 
 
 /* fixed_order: 0 adaptive; > 0 that order once, capped at the top rule of the path (far degree
    40, touching and near order 32), est = -1; -1 the a-priori order once, est = tol (a rounding
-   floor or near remainder above tol is still reported, with status 5). */
+   floor, a near remainder or the reach of a piece pair left out above tol is still reported,
+   with status 5). */
 typedef struct { double tol, far_ratio, snap; int fixed_order, threads; } peakmom_opts;
 
 int peakmom_version(int *major, int *minor, int *patch);
