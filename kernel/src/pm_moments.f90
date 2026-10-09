@@ -31,6 +31,7 @@ module pm_moments
   public :: pm_mom_b
   public :: pm_mom_c
   public :: pm_mom_d
+  public :: cond_eps
   public :: pm_opts
   public :: pm_pair
   public :: pm_edge_ladder
