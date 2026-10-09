@@ -1068,7 +1068,8 @@ nearest to it, chosen among the closest approach, the kinks and the least distan
 end $v=\ell$ of the inner rays over the level's variable, each with the width distance/speed
 (the reach of a feature is its width plus its distance from the piece; a feature within its
 width of an end counts as sitting there), and a piece whose nearest feature sits at one end is
-halved about both ends when a feature reaches it within a tenth of its length from the other.
+halved about both ends when a feature reaches it within a tenth of its length from the other;
+a level's arrays hold its five pieces, each halved, at 288 points (2880).
 The far-end feature is where the integrated level peaks when two triangles run side by side
 (the near set is then a ridge $v\theta\approx o$ through the patch, which the 3-D closest point
 only touches at a boundary ray): the middle level of two slivers of a tip fan went from
@@ -1166,7 +1167,9 @@ equal to the closest distance over the local scale, active when the width is bel
 and merged when within one width of an existing centre (\code{add\_center}); breakpoints are the
 face crossings (\code{add\_break}). The interval is cut at the breakpoints and midway between
 consecutive centres, and every piece is sinh-mapped about its nearest centre by
-\code{pm\_sinh\_rule} with the base order $n$ and the oscillation points of the pair. The
+\code{pm\_sinh\_rule} with the base order $n$ and the oscillation points of the pair. A level
+of up to 16 pieces of at most 288 points comes in chunks of whole pieces within 432 points; the
+rays of a thin source (four pieces) take their rule whole. The
 $v$-level centres are the endpoints (distance of $b$, $c$ to $T'$), for each edge of $T'$ its
 closest points to $T$ (\code{seg\_tri\_at}), to $a$ (\code{pt\_seg\_at}) and to the edge $bc$
 (\code{seg\_seg\_at}), and the projected vertices of $T'$ inside $T$; the breakpoint is where
@@ -1471,11 +1474,11 @@ identical for any thread count and equal to the single-pair entry.
 All work arrays are automatic arrays sized by the limits below; no pair allocates, and the only
 heap use of the library is one array of estimates per point or plane-wave call. Frames, measured with \code{-fstack-usage}: a tile of a grid fill keeps 169~KB (129~KB
 of it the 16 families), the tested front 42~KB, a pair 11~KB, the far group and its ladder
-18~KB and the far strip core 64~KB, the touching faces 86~KB, the near path 105~KB and the
-pieces of a contact or an overlap 63~KB. What a fill commits, read from the thread's stack
-pages, is 256~KB where every pair is far, 324~KB where the two lists coincide and 372~KB where
-the mesh puts pairs in the near band. The pool gives its workers 8~MB; the caller's own thread
-needs half a megabyte free.
+18~KB and the far strip core 64~KB, the touching faces 201~KB, the near path 105~KB and the
+pieces of a contact or an overlap 63~KB. On a painted thread stack a fill touches 275~KB where
+every pair is far and 490~KB where pairs touch or lie in the near band, and one overlapping pair
+573~KB. The pool gives its workers 8~MB; the caller's own thread needs 600~KB free (macOS gives a
+secondary thread 512~KB, Windows 1~MB).
 \begin{center}
 \begin{tabular}{@{}p{40mm}p{72mm}p{46mm}@{}}
 \toprule
@@ -1484,7 +1487,7 @@ limit & value & where\\
 shape order, shapes & $p\le3$, $M\le10$ & \code{pm\_shapes}\\
 basis functions per family & 20 & \code{pm\_compose::pm\_max\_bf}\\
 Gauss points (1D) & 512, tabulated to 48; 64 in \code{pm\_point}; 21 in \code{pm\_far} & \code{pm\_quadrature}\\
-sinh rules & base order 32, 16 oscillation points, 6 panels of 48, 288 points per level & \code{pm\_sinh\_rule}\\
+sinh rules & base order 32, 16 oscillation points, 6 panels of 48: 288 points a piece; a near level in chunks of 432, a touching level whole (2880) & \code{pm\_sinh\_rule}\\
 triangle rules & Dunavant degree 17 (61 points); node elimination, even degrees 18--40 (294 points); product degree 40 (441, point and plane-wave paths) & \code{pm\_quadrature}\\
 far pairs per group & $\lfloor144/M^2\rfloor$, from a tile of 16 test by 4 source triangles & \code{pm\_api}\\
 near centres per level & 12 & \code{pm\_near}\\
@@ -1692,8 +1695,8 @@ counter, so performance and efficiency cores and SMT siblings stay busy whatever
 vector units & strips of 8 to 32 kernel evaluations in real and imaginary parts, $e^{\ii kR}$
 without libm: SSE2 in \code{peakmom}, AVX2/FMA in \code{peakmom\_v3}, AVX-512 in
 \code{peakmom\_v4}, the widest the CPU supports chosen at load time\\
-caches & all work arrays on the stack: a fill commits 256 to 372~KB of the 8~MB a worker
-thread reserves, the tile's 16 families under a far group's strip core or a near pair's
+caches & all work arrays on the stack: a fill touches 275 to 490~KB (painted stack) of the 8~MB
+a worker thread reserves, the tile's 16 families under a far group's strip core or a near pair's
 potentials; rules and weighted shapes tabulated once; each output block written once, the symmetric mirror by the
 thread that computed the pair\\
 alignment & the far strips start at 32-byte boundaries of one workspace: GCC cannot align the
