@@ -321,8 +321,9 @@ Table 8.2. Sphere fill instructions ($10^9$) at tol $10^{-3}$, master 14.41, eac
 | L4 | `pm_eik` on far strips: series to $u^7/u^8$, $u^{11}/u^{10}$, $u^{13}/u^{14}$ from tol $3.2\cdot10^{-4}$, $1.2\cdot10^{-7}$, $2\cdot10^{-11}$ (truncation below tol/1000 on $\lvert u\rvert \le \pi/4$); the full series below and at fixed orders | 12.61 (−2.9 %) |
 | L5 | $\mathcal L$ of two RWG families by (8.1); `pm_family` keeps the centred vertices (turned for $n \times$ RWG), the weights and whether $\nabla\cdot f = 2w$ | 11.43 (−9.4 %) |
 | L6 | normal offsets and the point loop only for $C$ and $G$; contiguous barycentric rows; areas without `norm2` | 11.24 (−1.7 %); L1–L6 −11.3 % at tol $10^{-6}$ |
+| S | shipped in B14 (`far_start`, (3.16) as products); left: the diameters of $\Phi$ from the families in place of two `tri_diam` per pair | — |
 | C1 | when $r_s \ge \max(1, \text{far\_ratio})$, `fixed_order` = 0 and $D(r_s) \le 40$: the start at $r_s$ and, above the floor, at $r_c$ (8.2); when they agree, or the first is the floor, $r = r_s$ with its $D$, rate and start, no `tri_dist`; a thin pair compares $D(r_s)$ with $D(r_c)$ | scratch fill −3.1 % (−0.4 % at tol $10^{-6}$) |
-| C2 | `pm_classify`: far when $r \ge$ far_ratio or $D \le 16$, and $D \le 40$; below $r = 1$ status 0 rests on the guarded ladder (A1–A4 of Note 1); edge ladders keep `far_ratio` | near set at tol $10^{-3}$ in 0.80 of its time |
+| C2 | `pm_classify`: far when $r \ge$ far_ratio or $D \le 16$, and $D \le 40$; below $r = 1$ status 0 rests on the guarded ladder (A1–A4 of Note 1); edge ladders keep `far_ratio`; the documentation of `far_ratio` gains the exception | near set at tol $10^{-3}$ in 0.80 of its time |
 
 Checks: the sphere fill within $10^{-15}$ per block of master under L1–L3 and L6, within $2\cdot10^{-7}$ under L4 and L5
 (at most $1.2\cdot10^{-4}$ tol), bit for bit under C1; `instr.py`: the far class and the fill fall, the touching
