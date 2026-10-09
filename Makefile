@@ -2,6 +2,7 @@
 # PRESET selects the CMake preset (release, debug; release-tdm, debug-tdm on Windows).
 PRESET ?= release
 PY ?= python3
+# a recipe piped into tee fails when its command does (the coverage gate)
 SHELL := bash
 .SHELLFLAGS := -o pipefail -c
 K := kernel
