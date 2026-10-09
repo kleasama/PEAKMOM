@@ -657,7 +657,7 @@ contains
         block
           complex(dp) :: a(m, m, max(1, far_size/m**2)), g(3, m, m, max(1, far_size/m**2))
           real(dp) :: qt(3, 3, size(a, 3)), rate(size(a, 3)), est(size(a, 3))
-          real(dp) :: cnd(size(a, 3))
+          real(dp) :: rd(size(a, 3)), cnd(size(a, 3))
           integer :: member(size(a, 3)), status(size(a, 3))
 
           n = 0
@@ -667,10 +667,11 @@ contains
               member(n) = j
               qt(:, :, n) = far(j)%pt
               rate(n) = far(j)%rate
+              rd(n) = far(j)%r
               cnd(n) = far(j)%cond
             end if
           end do
-          call pm_mom_far(n, qt, far(j0)%ps, job%p, job%k, far(j0)%deg, rate, cnd, &
+          call pm_mom_far(n, qt, far(j0)%ps, job%p, job%k, far(j0)%deg, rate, rd, cnd, &
                iand(job%ops, 14).ne.0, job%o, a, g, est, status)
           do j = 1, n
             i = idx(member(j))

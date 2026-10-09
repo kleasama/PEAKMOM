@@ -847,7 +847,8 @@ bases.
 wanted family, Section~\ref{sec:control}). Touching and near pairs report the relative
 change between two base orders (near pairs at least the floor of their potentials); far pairs
 report the largest change of the last two steps of their ladder, credited with the convergence
-rate of the degree model; pairs in contact or
+rate of the degree model (below distance ratio 1 at least two steps, credited at the rate of a
+triangle side-on to an edge); pairs in contact or
 overlapping report the summed absolute changes of their pieces over the size of the sum;
 plane-wave moments report \code{tol}. Every estimate is at least $4.4\cdot10^{-16}$ times the
 larger conditioning $\diam^2/2A$ of the pair: the moments scale with the areas, which the
@@ -1231,10 +1232,19 @@ random far pairs of three
 shapes ($r$ from 0.3 to 32, $k\diam\le12$, $p=1,3$) against degree 40 and on sphere fills
 ($k\diam$ 0.7 to 3). The ladder (\code{pm\_moments::far\_block}) starts at the rule of degree
 $D_1=\max(D,2p+2)$ against the largest rule at least two degrees below it, $D_0$, and reports
-$\mathrm{est}=\max\big(\Delta\,e^{-0.75\,s\,(D_1-D_0-1)},\,3\cdot10^{-14}\big)$ with $\Delta$ the
-largest relative change of the last two steps: a change is the error of the coarser rule, the
-finer one is credited with three quarters of the model rate over all but one of the degrees
-between them, and two rules that happen to agree cannot end the ladder by themselves. A pair
+$\mathrm{est}=\max\big(\Delta\,e^{-0.75\,\sigma\,(D_1-D_0-1)},\,3\cdot10^{-14}\big)$ with $\Delta$
+the largest relative change of the last two steps and $\sigma=s$: a change is the error of the
+coarser rule, the finer one is credited with three quarters of the rate over all but one of the
+degrees between them, and two rules that happen to agree cannot end the ladder by themselves.
+Below $r=1$ the ladder credits at $\sigma=\min\big(\asinh(2\max(r,10^{-3})),\,s\big)$, the rate
+of a triangle side-on to an edge of the other ($s$ is that rate at twice the distance), and a
+guard rung from the rule below $D_0$ gives the first decision two changes as well: there the
+rules of degree 28 to 32 of a needle or of a pair side-on to an edge agree far closer than their
+error, and 1.2.0, which credited at $s$ and decided on one change, returned status 0 at 11 to 40
+times \code{tol} on such pairs. Such a pair with a triangle of conditioning $\diam^2/2A\ge10$
+takes no credit on its rung to degree 20, where the rules 14 to 20 of a needle share one error
+plateau. The far edge ladders of $B$ and $D$ climb the same way, the guard set by the distance
+of the edge; from $r=1$ on they take the credited change of their last rung alone. A pair
 leaves the ladder at $\mathrm{est}\le\mathrm{tol}$ or at degree 40; otherwise it continues two
 degrees at a time. Two evaluations per pair is the minimum for an estimate, and the model is
 calibrated so that the first one suffices for most pairs: on 218 random far pairs the 1.0.0
@@ -1243,7 +1253,7 @@ four evaluations, results 3800 times below \code{tol}); the present one gives th
 estimates with two, its tenth percentile 160 times below \code{tol}, and no status-0 pair above
 \code{tol}. On 20\,000 random far pairs of 1.0.0 ($A$ and $G$, five tolerances from $10^{-4}$
 to $10^{-12}$) the estimate was within $3.1\times$ of the error above the arithmetic floor;
-the estimate is the same quantity now.
+the estimate is the same quantity now (below $r=1$ credited at the slower $\sigma$).
 
 \section{Point potentials}
 \label{sec:point}
@@ -1736,11 +1746,11 @@ Arithmetic floor & \code{tol} below $10^{-12}$ is honoured where the arithmetic 
 otherwise reported as not met; the floors of a near pair are in Section~\ref{sec:near}.\\
 Input range & $|k|\diam\le10^8$ (the phase reductions use default integers); a triangle with
 $2A\le10^{-12}\diam^2$ is degenerate.\\
-Far pairs of needles at tight tolerances & a far pair with a triangle of aspect ratio
-$10^{3}$ or worse at tol $\le10^{-10}$ can miss \code{tol} by up to $2\times$ with status 0:
-its convergence is slower than the ellipse model of its diameter, and the credited change
-of two rules two degrees apart under-reads it. Random shapes and the meshes of
-Section~\ref{sec:tests} do not reach it.\\
+Pairs at small gaps & a pair at a gap of 0.2 to 0.3 diameters (a needle, a small triangle
+facing an edge) at tol $10^{-8}$ to $10^{-10}$ can miss \code{tol} with status 0: of the 7776
+cases of the far sweep, 14 near pairs below 0.25 diameters by up to $3\times$ and 7 far pairs by
+up to $1.8\times$, none by $10\times$ (1.2.0: 21, up to $40\times$; Sections~\ref{sec:near}
+and~\ref{sec:far}).\\
 Thin triangles & the estimate of a pair is at least $4.4\cdot10^{-16}\diam^2/2A$ (the
 rounding of its area), so a sliver of height $h$ cannot meet a tolerance below
 $4.4\cdot10^{-16}\diam/h$ (status 5). The composed $\mathcal K$ and \code{nL} blocks of

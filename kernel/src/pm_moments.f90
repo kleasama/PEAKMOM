@@ -67,9 +67,15 @@ module pm_moments
   integer, parameter :: touch_max = 32
 ! Far pairs: the change between two rules gap degrees apart, credited with
 ! e^(-far_credit rate (gap - 1)) of the model rate, estimates the finer rule, at least
-! far_floor.
+! far_floor.  A ladder below the distance ratio far_guard credits at credit_rate, starts
+! with a guard rung, the rule below its first, so that it never ends on a single change,
+! and for a pair of conditioning from thin_cond takes no credit on its rung to the rule
+! of degree plateau_rule (the rules 14 to 20 of a needle share one plateau).
   real(dp), parameter :: far_credit = 0.75_dp
   real(dp), parameter :: far_floor = 3.0e-14_dp
+  real(dp), parameter :: far_guard = 1.0_dp
+  real(dp), parameter :: thin_cond = 10.0_dp
+  integer, parameter :: plateau_rule = 20
 ! Distance ratio from which the bounding-sphere gap replaces the exact distance.
   real(dp), parameter :: far_sphere = 4.0_dp
 ! Rounding floor of the moments of a pair: machine epsilon times the conditioning d^2/2A
@@ -108,13 +114,14 @@ module pm_moments
 ! The state of the ladder of one edge block B^(l) (edge l of pt against ps; transposed
 ! into D by the caller): the block b of its last rung and the block b0 whose difference
 ! from b is the estimated error (the rung before, the credited rule below of a far edge,
-! b itself without a ladder), the raw change chg, the estimate est, the remainder er of
-! a near edge, the rate and the rules d0, d1 of a far edge, and the count i of rungs.
+! b itself without a ladder), the raw change chg of the last rung, the estimate est, the
+! remainder er of a near edge, the credit rate, the rules d0, d1, the guard rung and the
+! thin pair of a far edge, and the count i of rungs.
   type pm_edge_ladder
     complex(dp) :: b(pm_max_shapes, pm_max_shapes), b0(pm_max_shapes, pm_max_shapes)
     real(dp) :: chg, est, er, rate
     integer :: l, i, deg, d0, d1
-    logical :: touch, near
+    logical :: touch, near, guard, thin
   end type pm_edge_ladder
 
 contains
@@ -267,12 +274,13 @@ contains
 ! ps that pm_classify found far with the same deg, their estimates (at least the floor
 ! of their conditionings cnd) and statuses as from pm_mom_pair.
 
-  pure subroutine pm_mom_far(n, pt, ps, p, k, deg, rate, cnd, wg, opts, a, g, est, status)
+  pure subroutine pm_mom_far(n, pt, ps, p, k, deg, rate, r, cnd, wg, opts, a, g, est, &
+       status)
     implicit none
 
 ! Parameters
     integer, value :: n, p, deg
-    real(dp), intent(in) :: pt(3, 3, n), ps(3, 3), rate(n), cnd(n)
+    real(dp), intent(in) :: pt(3, 3, n), ps(3, 3), rate(n), r(n), cnd(n)
     complex(dp), value :: k
     logical, value :: wg
     type(pm_opts), intent(in) :: opts
@@ -287,7 +295,7 @@ contains
 
     m = (p + 1)*(p + 2)/2
     c = 0
-    call far_block(n, pt, ps, deg, rate, p, k, .false., wg, opts, a, c, g, est)
+    call far_block(n, pt, ps, deg, rate, r, cnd, p, k, .false., wg, opts, a, c, g, est)
     ok = finite_block(reshape(a(1:m, 1:m, 1:n), [m*m, n]))
     if (ok .and. wg) ok = finite_block(reshape(g(:, 1:m, 1:m, 1:n), [3*m*m, n]))
     do i = 1, n
@@ -417,8 +425,8 @@ contains
 
     est = merge(-1.0_dp, 0.0_dp, opts%fixed_order.gt.0)
     if (pc%kind.eq.pm_kind_far .and. (wg .or. wa .or. wc)) then
-      call far_block(1, pt, pc%ps, pc%deg, [pc%rate], p, k, wc .and. .not.wg, wg, opts, &
-           a1, c1, g1, e1)
+      call far_block(1, pt, pc%ps, pc%deg, [pc%rate], [pc%r], [pc%cond], p, k, &
+           wc .and. .not.wg, wg, opts, a1, c1, g1, e1)
       est = e1(1)
       a(1:m, 1:m) = a1(1:m, 1:m, 1)
       if (wc .and. .not.wg) c(1:m, 1:m) = c1(1:m, 1:m, 1)
@@ -428,14 +436,14 @@ contains
     end if
     do l = 1, 3
       if (iand(parts, pm_mom_b).ne.0 .and. .not.wg) then
-        call edge_start(pc%pt, l, pc%ps, p, k, opts, el)
+        call edge_start(pc%pt, l, pc%ps, p, k, pc%cond, opts, el)
         call edge_run(pc%pt, pc%ps, p, k, opts, 0, el)
         b(1:m, 1:m, l) = el%b(1:m, 1:m)
         if (present(lad)) lad(l) = el
         est = max(est, el%est)
       end if
       if (iand(parts, pm_mom_d).ne.0 .and. .not.wg) then
-        call edge_start(pc%ps, l, pc%pt, p, k, opts, el)
+        call edge_start(pc%ps, l, pc%pt, p, k, pc%cond, opts, el)
         call edge_run(pc%ps, pc%pt, p, k, opts, 0, el)
         d(1:m, 1:m, l) = transpose(el%b(1:m, 1:m))
         if (present(lad)) lad(l + 3) = el
@@ -659,7 +667,7 @@ contains
 ! Local variables
     real(dp) :: mt(pm_max_shapes, pm_max_shapes, pm_max_pieces)
     real(dp) :: ms(pm_max_shapes, pm_max_shapes, pm_max_pieces)
-    real(dp) :: ta(3, 3), tb(3, 3), qa(3, 3), qb(3, 3), e, ea(4), sz(4), dist, ab(2)
+    real(dp) :: ta(3, 3), tb(3, 3), qa(3, 3), qb(3, 3), e, ea(4), sz(4), dist, ab(2), cnd
     complex(dp), dimension(pm_max_shapes, pm_max_shapes) :: wa, wc, w
     complex(dp), dimension(pm_max_shapes, pm_max_shapes, 3) :: wb, wd, b0, d0
     type(pm_edge_ladder) :: el
@@ -684,6 +692,7 @@ contains
         tb = xs(:, ss(:, ib))
         ab(2) = 0.5_dp*norm2(cross3(tb(:, 2) - tb(:, 1), tb(:, 3) - tb(:, 1)))
         dist = max(tri_dist(ta, tb), tri_diam(ta), tri_diam(tb))
+        cnd = max(tri_diam(ta)**2/(2*ab(1)), tri_diam(tb)**2/(2*ab(2)))
         if (sub.ne.0) then
           call pm_mom_pair(ta, tb, p, k, sub, opts, wa, wb, wc, wd, e, status)
           if (status.eq.pm_err_nonfinite_input) e = 2
@@ -714,7 +723,7 @@ contains
             l = parent_edge(lt(:, st(mod(ll, 3) + 1, ia)), &
                  lt(:, st(mod(ll + 1, 3) + 1, ia)))
             if (l.gt.0) then
-              call edge_start(qa, ll, qb, p, k, opts, el)
+              call edge_start(qa, ll, qb, p, k, cnd, opts, el)
               call edge_run(qa, qb, p, k, opts, 0, el)
               w(1:m, 1:m) = el%b(1:m, 1:m)
               e = el%est
@@ -734,7 +743,7 @@ contains
             l = parent_edge(ls(:, ss(mod(ll, 3) + 1, ib)), &
                  ls(:, ss(mod(ll + 1, 3) + 1, ib)))
             if (l.gt.0) then
-              call edge_start(qb, ll, qa, p, k, opts, el)
+              call edge_start(qb, ll, qa, p, k, cnd, opts, el)
               call edge_run(qb, qa, p, k, opts, 0, el)
               w(1:m, 1:m) = el%b(1:m, 1:m)
               e = el%est
@@ -1063,20 +1072,22 @@ contains
 
 
 !=========================================================================================
-! A, C (wc) and G (wg) of the n far pairs pt(:, :, i), ps with the model degree deg and
-! the rates rate(i): a, c (m, m, n), g (3, m, m, n).  The ladder starts at the rule of
-! deg (at least the rule of degree 2p + 2) against the rule two degrees below it and goes
-! two degrees up at a time; a pair leaves it when its credited change est is within tol
-! or the degree reaches pm_far_maxdeg; est is -1 at a fixed order.  The change of the
-! last two steps is taken, so that two rules that happen to agree cannot end the ladder.
-! A is always integrated and judged, G as one family.
+! A, C (wc) and G (wg) of the n far pairs pt(:, :, i), ps with the model degree deg, the
+! rates rate(i), distance ratios r(i) and conditionings cnd(i): a, c (m, m, n),
+! g (3, m, m, n).  The ladder starts at the rule of deg (at least the rule of degree
+! 2p + 2) against the rule two degrees below it, below far_guard after a guard rung from
+! the rule below that, and goes two degrees up at a time; a pair leaves it when its
+! credited change est is within tol or the degree reaches pm_far_maxdeg; est is -1 at a
+! fixed order.  The change of the last two steps is taken, so that two rules that happen
+! to agree cannot end the ladder.  A is always integrated and judged, G as one family.
 
-  pure subroutine far_block(n, pt, ps, deg, rate, p, k, wc, wg, opts, a, c, g, est)
+  pure subroutine far_block(n, pt, ps, deg, rate, r, cnd, p, k, wc, wg, opts, a, c, g, &
+       est)
     implicit none
 
 ! Parameters
     integer, value :: n, deg, p
-    real(dp), intent(in) :: pt(3, 3, n), ps(3, 3), rate(n)
+    real(dp), intent(in) :: pt(3, 3, n), ps(3, 3), rate(n), r(n), cnd(n)
     complex(dp), value :: k
     logical, value :: wc, wg
     type(pm_opts), intent(in) :: opts
@@ -1086,8 +1097,9 @@ contains
 ! Local variables
     complex(dp), dimension((p + 1)*(p + 2)/2, (p + 1)*(p + 2)/2, n) :: a0, c0, a1, c1
     complex(dp), dimension(3, (p + 1)*(p + 2)/2, (p + 1)*(p + 2)/2, n) :: g0, g1
-    real(dp) :: qt(3, 3, n), ch(n), dmp(n), e, u
-    integer :: act(n), m, na, nk, dmod, d0, d1, i, j
+    real(dp) :: qt(3, 3, n), ch(n), dmp(n), cr(n), e, u
+    integer :: act(n), m, na, ng, nk, dmod, ds, d0, d1, i, j
+    logical :: guard
 
     m = (p + 1)*(p + 2)/2
     est = -1.0_dp
@@ -1103,13 +1115,33 @@ contains
     end if
     d1 = max(dmod, pm_far_rule_degree(2*p + 2))
     d0 = far_below(d1)
-    na = n
+    ! The pairs below far_guard first: their guard rung, from the rule below d0 to d0,
+    ! runs alone and ends none of them; the other pairs join at d0.
+    ng = count(r.lt.far_guard)
+    na = 0
+    nk = ng
     do i = 1, n
-      act(i) = i
+      if (r(i).lt.far_guard) then
+        na = na + 1
+        j = na
+      else
+        nk = nk + 1
+        j = nk
+      end if
+      act(j) = i
+      qt(:, :, j) = pt(:, :, i)
       dmp(i) = max(tri_diam(pt(:, :, i)), tri_diam(ps))
+      cr(i) = credit_rate(r(i), rate(i))
     end do
-    qt = pt
     ch = 0
+    ds = d1
+    na = n
+    guard = ng.gt.0
+    if (guard) then
+      na = ng
+      d1 = d0
+      d0 = far_below(d0)
+    end if
     call pm_far_tri(na, qt, ps, p, k, d0, .true., wc, wg, a0, c0, g0)
     do
       call pm_far_tri(na, qt, ps, p, k, d1, .true., wc, wg, a1, c1, g1)
@@ -1120,8 +1152,9 @@ contains
              wc, dmp(i))
         if (wg) u = max(u, sum(mag(g1(:, :, :, j) - g0(:, :, :, j)))/ &
              max(sum(mag(g1(:, :, :, j))), tiny(1.0_dp)))
-        e = max(max(u, ch(j))*exp(-far_credit*rate(i)*(d1 - d0 - 1)), far_floor)
-        if (e.le.opts%tol .or. d1.ge.pm_far_maxdeg) then
+        e = max(max(u, ch(j))*rung_credit(cr(i), d0, d1, r(i).lt.far_guard .and. &
+             cnd(i).ge.thin_cond), far_floor)
+        if (.not.guard .and. (e.le.opts%tol .or. d1.ge.pm_far_maxdeg)) then
           est(i) = e
           a(1:m, 1:m, i) = a1(:, :, j)
           if (wc) c(1:m, 1:m, i) = c1(:, :, j)
@@ -1136,10 +1169,16 @@ contains
           if (wg) g0(:, :, :, nk) = g1(:, :, :, j)
         end if
       end do
+      if (guard) then
+        if (ng.lt.n) call pm_far_tri(n - ng, qt(:, :, ng + 1:), ps, p, k, d1, .true., &
+             wc, wg, a0(:, :, ng + 1:), c0(:, :, ng + 1:), g0(:, :, :, ng + 1:))
+        guard = .false.
+        nk = n
+      end if
       if (nk.eq.0) exit
       na = nk
       d0 = d1
-      d1 = pm_far_rule_degree(d1 + 2)
+      d1 = max(ds, pm_far_rule_degree(d1 + 2))       ! the guard rung is followed by ds
     end do
 
 ! Finished
@@ -1167,19 +1206,62 @@ contains
 
 
 !=========================================================================================
+! Credit rate of a far ladder at distance ratio r with the model rate s: s, and below
+! far_guard the rate asinh(2 max(r, 1e-3)) of a triangle side-on to an edge (s is that
+! of twice the distance) under the same cap.
+
+  pure real(dp) function credit_rate(r, s)
+    implicit none
+
+! Parameters
+    real(dp), value :: r, s
+
+    credit_rate = s
+    if (r.lt.far_guard) credit_rate = min(asinh(2*max(r, 1.0e-3_dp)), s)
+
+! Finished
+    return
+  end function credit_rate
+
+
+!=========================================================================================
+! Credit e^(-far_credit rate (d1 - d0 - 1)) of the far rung from the rule of degree d0
+! to d1, none on the rung to plateau_rule of a thin pair.
+
+  pure real(dp) function rung_credit(rate, d0, d1, thin)
+    implicit none
+
+! Parameters
+    real(dp), value :: rate
+    integer, value :: d0, d1
+    logical, value :: thin
+
+    rung_credit = 1
+    if (.not.(thin .and. d1.eq.plateau_rule)) &
+         rung_credit = exp(-far_credit*rate*(d1 - d0 - 1))
+
+! Finished
+    return
+  end function rung_credit
+
+
+!=========================================================================================
 ! The ladder of B^(l)_ij = int_{edge l of T} N_i int_T' g N_j (T = pt, T' = ps) before
 ! its first rung: the edge touches T' when an end point equals a vertex of T' (snapped by
 ! snap_pair), is near when its distance ratio is below far_ratio or the model's far rule
 ! would exceed pm_far_maxdeg, and far otherwise (rule degree deg and rate from the model;
-! a fixed order above pm_far_maxdeg takes the top rule).
+! below far_guard a guard rung, the rate of credit_rate and thin from the larger
+! conditioning cond of the pair and thin_cond; a fixed order above pm_far_maxdeg takes
+! the top rule).
 
-  pure subroutine edge_start(pt, l, ps, p, k, opts, lad)
+  pure subroutine edge_start(pt, l, ps, p, k, cond, opts, lad)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
     integer, value :: l, p
     complex(dp), value :: k
+    real(dp), value :: cond
     type(pm_opts), intent(in) :: opts
     type(pm_edge_ladder), intent(out) :: lad
 
@@ -1204,10 +1286,15 @@ contains
            sum(abs(eb - ps(:, j))).le.0.0_dp
     end do
     lad%near = .false.
+    lad%guard = .false.
+    lad%thin = .false.
     if (.not.lad%touch) then
       dm = max(tri_diam(pt), tri_diam(ps))
       r = seg_tri_dist(ea, eb, ps)/dm
       call pm_far_model(r, abs(k)*dm, pm_far_b(opts%tol), p, lad%deg, lad%rate)
+      lad%rate = credit_rate(r, lad%rate)
+      lad%guard = r.lt.far_guard
+      lad%thin = lad%guard .and. cond.ge.thin_cond
       lad%deg = fixed_or(opts, lad%deg)
       lad%near = r.lt.opts%far_ratio .or. (lad%deg.gt.pm_far_maxdeg .and. &
            opts%fixed_order.le.0)
@@ -1224,7 +1311,8 @@ contains
 ! opts%tol or the top (touch_max, pm_far_maxdeg); a fixed order takes one rung (tol on
 ! trust).  Touching and near edges climb the touch_order sequence (a near edge reports at
 ! least its remainder and floor), far edges the rules two degrees apart with the credited
-! change, b0 moved to where the credit puts it.
+! change, of the last two rungs on a guarded edge (the guard rung's the first), b0 moved
+! to where the credit of the last puts it.
 
   pure subroutine edge_run(pt, ps, p, k, opts, more, lad)
     implicit none
@@ -1237,7 +1325,7 @@ contains
     type(pm_edge_ladder), intent(inout) :: lad
 
 ! Local variables
-    real(dp) :: cr
+    real(dp) :: cr, u
     integer :: m, steps
 
     m = (p + 1)*(p + 2)/2
@@ -1272,7 +1360,14 @@ contains
       if (lad%i.eq.0) then
         lad%d1 = pm_far_rule_degree(lad%deg)
         lad%d0 = far_below(lad%d1)
-        call pm_far_edge(pt, lad%l, ps, p, k, lad%d0, lad%b)
+        lad%chg = 0
+        if (lad%guard) then
+          call pm_far_edge(pt, lad%l, ps, p, k, far_below(lad%d0), lad%b0)
+          call pm_far_edge(pt, lad%l, ps, p, k, lad%d0, lad%b)
+          lad%chg = rel_change(lad%b, lad%b0, lad%b, lad%b0, m, .true., .false., 1.0_dp)
+        else
+          call pm_far_edge(pt, lad%l, ps, p, k, lad%d0, lad%b)
+        end if
         lad%i = 1
       else if (lad%d1.lt.pm_far_maxdeg) then
         lad%d0 = lad%d1
@@ -1283,9 +1378,10 @@ contains
       do
         lad%b0(1:m, 1:m) = lad%b(1:m, 1:m)
         call pm_far_edge(pt, lad%l, ps, p, k, lad%d1, lad%b)
-        cr = exp(-far_credit*lad%rate*(lad%d1 - lad%d0 - 1))
-        lad%chg = rel_change(lad%b, lad%b0, lad%b, lad%b0, m, .true., .false., 1.0_dp)*cr
-        lad%est = max(lad%chg, far_floor)
+        cr = rung_credit(lad%rate, lad%d0, lad%d1, lad%thin)
+        u = rel_change(lad%b, lad%b0, lad%b, lad%b0, m, .true., .false., 1.0_dp)
+        lad%est = max(merge(max(u, lad%chg), u, lad%guard)*cr, far_floor)
+        lad%chg = u
         lad%i = lad%i + 1
         steps = steps + 1
         if ((lad%est.le.opts%tol .and. steps.ge.more) .or. lad%d1.ge.pm_far_maxdeg) exit
