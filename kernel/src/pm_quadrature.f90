@@ -33,6 +33,7 @@ module pm_quadrature
   public :: pm_tri_product
   public :: pm_sinh_rule
   public :: pm_sinh_max
+  public :: pm_sinh_interval
   public :: pm_fexp
   public :: pm_flog
   public :: pm_fatan2
@@ -497,9 +498,11 @@ module pm_quadrature
   real(dp), parameter :: orbit_tab(3, 406) = &
        reshape([orbit_t1, orbit_t2, orbit_t3], [3, 406])
 
-! Sinh rules: points per panel, panels, points in all, panel length in the sinh variable.
+! Sinh rules: points per panel, panels, points of an interval at most, points of a rule
+! array, panel length in the sinh variable.
   integer, parameter :: sinh_order = 48
   integer, parameter :: sinh_panels = 6
+  integer, parameter :: pm_sinh_interval = sinh_panels*sinh_order
   integer, parameter :: pm_sinh_max = (sinh_panels + 3)*sinh_order
   real(dp), parameter :: sinh_step = 2.3_dp
 
@@ -920,8 +923,9 @@ contains
 ! point per phase 2 of ak (the phase per unit length) over the panel beyond a phase of 2,
 ! at most nj more; when on, the sinh map v = cen + h sinh(sigma) (h at most the length of
 ! the interval, beyond which the map is a stretch) in panels of at most sinh_step in
-! sigma, with sinh and cosh from one exponential per point.  nk points in all, at most
-! size(s); none on an empty interval.
+! sigma, with sinh and cosh from one exponential per point.  nk points in all, none on an
+! empty interval; a panel beyond size(s) is counted, not written (nk > size(s): the rule
+! did not fit).
 
   pure subroutine pm_sinh_rule(n, nj, ak, lo, hi, cen, h, on, s, ws, nk)
     implicit none
@@ -963,8 +967,11 @@ contains
         en = ea*pm_fexp(sb - sa)
         vb = merge(hi, cen + 0.5_dp*h*(en - 1/en), ip.eq.npan)
       end if
-      np = min(n + min(nj, max(0, ceiling(0.4_dp*ak*(vb - va) - 1))), size(s) - nk)
-      if (np.lt.1) exit
+      np = n + min(nj, max(0, ceiling(0.4_dp*ak*(vb - va) - 1)))
+      if (nk + np.gt.size(s)) then
+        nk = nk + np
+        cycle
+      end if
       call pm_gauss_1d(np, gx, gw, st)
       do i = 1, np
         sg = (sb - sa)*gx(i)

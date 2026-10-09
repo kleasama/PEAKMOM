@@ -13,8 +13,8 @@ module pm_near
 ! Interfaces
   use pm_shapes, only: pm_shape_eval, pm_shape_nodes
   use pm_quadrature, only: pm_tri_product_max_points, pm_tri_dunavant, pm_tri_product, &
-       pm_sinh_rule, pm_sinh_max, pm_tri_table_max_degree, pm_tri_product_max_degree, &
-       pm_flog
+       pm_sinh_rule, pm_sinh_max, pm_sinh_interval, pm_tri_table_max_degree, &
+       pm_tri_product_max_degree, pm_flog
   use pm_static, only: pm_static_eval, pm_static_lanes
   use pm_geom, only: cross3, dist2, tri_normal, pt_tri, pt_tri_at, pt_seg_at, &
        seg_seg_at, seg_tri_at, seg_hits_at
@@ -31,8 +31,8 @@ module pm_near
   public :: pm_near_floor
 
 ! Constant definitions
-! Centers per level, oscillation points per panel, points per remainder strip, the width
-! below which a center is active and the smallest width.
+! Centres per level, oscillation points per panel, points per remainder strip, the width
+! below which a centre is active and the smallest width.
   integer, parameter :: max_centers = 12
   integer, parameter :: max_extra = 16
   integer, parameter :: rstrip = 32
@@ -70,7 +70,7 @@ module pm_near
   end type pair_ctx
 
   type level
-    ! Active sinh centers cen with widths wid, and breakpoints brk, on [0, 1].
+    ! Active sinh centres cen with widths wid, and breakpoints brk, on [0, 1].
     integer :: nc = 0, nb = 0
     real(dp) :: cen(max_centers), wid(max_centers), brk(4)
   end type level
@@ -97,13 +97,13 @@ contains
 
 ! Local variables
     type(pair_ctx) :: cx
-    type(level) :: lv
+    type(level) :: lv, lu
     real(dp) :: sv(pm_sinh_max), wv(pm_sinh_max), su(pm_sinh_max), wu(pm_sinh_max)
     real(dp) :: a0(3), eb(3), ec(3), e(3), xc(3), bary(3), dv(3), xs(3, 6)
     real(dp) :: xl(pm_static_lanes, 3), wl(pm_static_lanes), nvl(10, pm_static_lanes)
     real(dp) :: u, v, d, el, en, t
     complex(dp) :: s(pm_static_lanes, 10), sp(pm_static_lanes, 10)
-    integer :: ia, ib, ic, l, j, iv, i0, ip, np, nvp, nup, st
+    integer :: ia, ib, ic, l, j, iv, i0, ip, np, nvp, nup, st, iv1, iu1
     logical :: hit
 
     call setup(pt, ps, p, k, tol, n, want_c, cx)
@@ -152,44 +152,52 @@ contains
     end do
     call seg_hits_at(pt(:, ib), pt(:, ic), ps, xc, hit)
     if (hit) call add_break(lv, norm2(xc - pt(:, ib))/el)
-    call line_rule(cx, lv, cx%ak*el, sv, wv, nvp)
-
-    do iv = 1, nvp
-      v = sv(iv)
-      e = (1 - v)*eb + v*ec
-      en = norm2(e)
-      ! u-level: the closest approach of the ray to T' and to each of its edges, and its
-      ! face crossing.
-      lv%nc = 0
-      lv%nb = 0
-      call seg_tri_at(a0, a0 + e, ps, xc, d)
-      call add_center(lv, min(max(dot_product(xc - a0, e)/(en*en), 0.0_dp), 1.0_dp), d/en)
-      do l = 1, 3
-        call seg_seg_at(a0, a0 + e, ps(:, l), ps(:, mod(l, 3) + 1), u, t, d)
-        call add_center(lv, u, d/en)
-      end do
-      call seg_hits_at(a0, a0 + e, ps, xc, hit)
-      if (hit) call add_break(lv, norm2(xc - a0)/en)
-      call line_rule(cx, lv, cx%ak*en, su, wu, nup)
-      do i0 = 1, nup, pm_static_lanes
-        np = min(pm_static_lanes, nup - i0 + 1)
-        do ip = 1, np
-          u = su(i0 + ip - 1)
-          xl(ip, :) = a0 + u*e
-          bary(ia) = 1 - u
-          bary(ib) = u*(1 - v)
-          bary(ic) = u*v
-          wl(ip) = cx%a2*u*wu(i0 + ip - 1)*wv(iv)
-          call pm_shape_eval(cx%p, bary, nvl(:, ip), st)
+    ! Each rule in chunks of whole sub-intervals that fit its arrays (iv1, iu1: the next).
+    iv1 = 1
+    do while (iv1.gt.0)
+      call line_rule(cx, lv, cx%ak*el, sv, wv, nvp, iv1)
+      do iv = 1, nvp
+        v = sv(iv)
+        e = (1 - v)*eb + v*ec
+        en = norm2(e)
+        ! u-level: the closest approach of the ray to T' and to each of its edges, and its
+        ! face crossing.
+        lu%nc = 0
+        lu%nb = 0
+        call seg_tri_at(a0, a0 + e, ps, xc, d)
+        call add_center(lu, min(max(dot_product(xc - a0, e)/(en*en), 0.0_dp), 1.0_dp), &
+             d/en)
+        do l = 1, 3
+          call seg_seg_at(a0, a0 + e, ps(:, l), ps(:, mod(l, 3) + 1), u, t, d)
+          call add_center(lu, u, d/en)
         end do
-        do ip = np + 1, pm_static_lanes
-          xl(ip, :) = xl(np, :)
-        end do
-        call potentials(cx, np, xl, s, sp)
-        do ip = 1, np
-          do j = 1, cx%m
-            a(1:cx%m, j) = a(1:cx%m, j) + (wl(ip)*s(ip, j))*nvl(1:cx%m, ip)
-            if (want_c) c(1:cx%m, j) = c(1:cx%m, j) + (wl(ip)*sp(ip, j))*nvl(1:cx%m, ip)
+        call seg_hits_at(a0, a0 + e, ps, xc, hit)
+        if (hit) call add_break(lu, norm2(xc - a0)/en)
+        iu1 = 1
+        do while (iu1.gt.0)
+          call line_rule(cx, lu, cx%ak*en, su, wu, nup, iu1)
+          do i0 = 1, nup, pm_static_lanes
+            np = min(pm_static_lanes, nup - i0 + 1)
+            do ip = 1, np
+              u = su(i0 + ip - 1)
+              xl(ip, :) = a0 + u*e
+              bary(ia) = 1 - u
+              bary(ib) = u*(1 - v)
+              bary(ic) = u*v
+              wl(ip) = cx%a2*u*wu(i0 + ip - 1)*wv(iv)
+              call pm_shape_eval(cx%p, bary, nvl(:, ip), st)
+            end do
+            do ip = np + 1, pm_static_lanes
+              xl(ip, :) = xl(np, :)
+            end do
+            call potentials(cx, np, xl, s, sp)
+            do ip = 1, np
+              do j = 1, cx%m
+                a(1:cx%m, j) = a(1:cx%m, j) + (wl(ip)*s(ip, j))*nvl(1:cx%m, ip)
+                if (want_c) c(1:cx%m, j) = c(1:cx%m, j) + &
+                     (wl(ip)*sp(ip, j))*nvl(1:cx%m, ip)
+              end do
+            end do
           end do
         end do
       end do
@@ -226,7 +234,7 @@ contains
     real(dp) :: xl(pm_static_lanes, 3), wl(pm_static_lanes), nvl(10, pm_static_lanes)
     real(dp) :: u, t, d, el, xs(3, 3)
     complex(dp) :: s(pm_static_lanes, 10), sp(pm_static_lanes, 10)
-    integer :: ia, ib, j, i0, ip, np, nup, st
+    integer :: ia, ib, j, i0, ip, np, nup, st, iu1
     logical :: hit
 
     call setup(pt, ps, p, k, tol, n, .false., cx)
@@ -250,25 +258,28 @@ contains
     end do
     call seg_hits_at(e0, e0 + e, ps, xc, hit)
     if (hit) call add_break(lv, norm2(xc - e0)/el)
-    call line_rule(cx, lv, cx%ak*el, su, wu, nup)
-    do i0 = 1, nup, pm_static_lanes
-      np = min(pm_static_lanes, nup - i0 + 1)
-      do ip = 1, np
-        u = su(i0 + ip - 1)
-        xl(ip, :) = e0 + u*e
-        bary = 0
-        bary(ia) = 1 - u
-        bary(ib) = u
-        wl(ip) = el*wu(i0 + ip - 1)
-        call pm_shape_eval(cx%p, bary, nvl(:, ip), st)
-      end do
-      do ip = np + 1, pm_static_lanes
-        xl(ip, :) = xl(np, :)
-      end do
-      call potentials(cx, np, xl, s, sp)
-      do ip = 1, np
-        do j = 1, cx%m
-          b(1:cx%m, j) = b(1:cx%m, j) + (wl(ip)*s(ip, j))*nvl(1:cx%m, ip)
+    iu1 = 1
+    do while (iu1.gt.0)
+      call line_rule(cx, lv, cx%ak*el, su, wu, nup, iu1)
+      do i0 = 1, nup, pm_static_lanes
+        np = min(pm_static_lanes, nup - i0 + 1)
+        do ip = 1, np
+          u = su(i0 + ip - 1)
+          xl(ip, :) = e0 + u*e
+          bary = 0
+          bary(ia) = 1 - u
+          bary(ib) = u
+          wl(ip) = el*wu(i0 + ip - 1)
+          call pm_shape_eval(cx%p, bary, nvl(:, ip), st)
+        end do
+        do ip = np + 1, pm_static_lanes
+          xl(ip, :) = xl(np, :)
+        end do
+        call potentials(cx, np, xl, s, sp)
+        do ip = 1, np
+          do j = 1, cx%m
+            b(1:cx%m, j) = b(1:cx%m, j) + (wl(ip)*s(ip, j))*nvl(1:cx%m, ip)
+          end do
         end do
       end do
     end do
@@ -434,8 +445,8 @@ contains
 
 
 !=========================================================================================
-! Adds the sinh center cen of width wid to lv when active and not within the width of a
-! center already there (the narrower one stays).
+! Adds the sinh centre cen of width wid to lv when active and not within the width of a
+! centre already there (the narrower one stays).
 
   pure subroutine add_center(lv, cen, wid)
     implicit none
@@ -488,25 +499,27 @@ contains
 
 !=========================================================================================
 ! Rule s, ws on [0, 1] for the level lv: sub-intervals bounded by the breakpoints and the
-! midpoints between the centers that fall inside (a center may lie outside [0, 1]), each
-! sinh-mapped about its nearest center (plain Gauss-Legendre without centers) with panels
-! and oscillation points for the phase ak.
+! midpoints between the centres that fall inside (a centre may lie outside [0, 1]), each
+! sinh-mapped about its nearest centre (plain Gauss-Legendre without centres) with panels
+! and oscillation points for the phase ak; the sub-intervals from i1 on that fit s, i1
+! then the next (0 after the last).
 
-  pure subroutine line_rule(cx, lv, ak, s, ws, nk)
+  pure subroutine line_rule(cx, lv, ak, s, ws, nk, i1)
     implicit none
 
 ! Parameters
     type(pair_ctx), intent(in) :: cx
     type(level), intent(in) :: lv
     real(dp), value :: ak
-    real(dp), intent(out) :: s(pm_sinh_max), ws(pm_sinh_max)
+    real(dp), intent(out) :: s(:), ws(:)
     integer, intent(out) :: nk
+    integer, intent(inout) :: i1
 
 ! Local variables
     real(dp) :: cen(max_centers), wid(max_centers), bd(max_centers + 6), c, h, t, best, d
     integer :: nb, i, j, np, jn
 
-    ! Centers sorted; bounds 0, 1, the breakpoints and the midpoints, sorted.
+    ! Centres sorted; bounds 0, 1, the breakpoints and the midpoints, sorted.
     cen(1:lv%nc) = lv%cen(1:lv%nc)
     wid(1:lv%nc) = lv%wid(1:lv%nc)
     do i = 2, lv%nc
@@ -547,9 +560,9 @@ contains
       bd(j + 1) = t
     end do
     nk = 0
-    do i = 1, nb - 1
+    do i = i1, nb - 1
       if (bd(i + 1) - bd(i).le.1.0e-12_dp) cycle
-      ! The nearest center to the sub-interval.
+      ! The nearest centre to the sub-interval.
       jn = 0
       best = huge(1.0_dp)
       do j = 1, lv%nc
@@ -567,8 +580,13 @@ contains
       end if
       call pm_sinh_rule(cx%n, cx%nj, ak, bd(i), bd(i + 1), c, h, jn.gt.0, s(nk + 1:), &
            ws(nk + 1:), np)
+      if (nk + np.gt.size(s)) then
+        i1 = i
+        return
+      end if
       nk = nk + np
     end do
+    i1 = 0
 
 ! Finished
     return
@@ -692,9 +710,10 @@ contains
 
 ! Local variables
     type(level) :: lv
-    real(dp) :: sv(pm_sinh_max), wv(pm_sinh_max), c(3), e(3), eb(3), ec(3), xc(3), xp(3)
+    real(dp) :: sv(4*pm_sinh_interval), wv(4*pm_sinh_interval)
+    real(dp) :: c(3), e(3), eb(3), ec(3), xc(3), xp(3)
     real(dp) :: d(3), pv(3), cf(0:3, 10), mo(0:10, 5), w, el, dd, ux, vx, rate, v, sc
-    integer :: ia, ib, ic, iv, nv, j, a, q
+    integer :: ia, ib, ic, iv, nv, j, a, q, iv1
 
     ia = cx%ia_s
     ib = mod(ia, 3) + 1
@@ -705,7 +724,7 @@ contains
     e = ec - eb
     el = norm2(e)
     w = dot_product(x - c, cx%ns)
-    ! Centers: the far edge's closest point, the sides, the ray through the projection.
+    ! Centres: the far edge's closest point, the sides, the ray through the projection.
     lv%nc = 0
     lv%nb = 0
     call pt_seg_at(x, cx%ps(:, ib), cx%ps(:, ic), xc, dd)
@@ -722,7 +741,9 @@ contains
       rate = norm2(cross3(e, pv - c))/norm2(pv - c)*min(ux, 1.0_dp)
       call add_center(lv, vx, dd/max(rate, min_width))
     end if
-    call line_rule(cx, lv, cx%ak*el, sv, wv, nv)
+    ! Four centres, no breakpoints: at most four sub-intervals, all in sv, wv.
+    iv1 = 1
+    call line_rule(cx, lv, cx%ak*el, sv, wv, nv, iv1)
     s0(1:cx%m) = 0
     sr(:, 1:cx%m) = 0
     sd(1:cx%m) = 0

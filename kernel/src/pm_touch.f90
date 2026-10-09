@@ -10,7 +10,7 @@ module pm_touch
 ! Constants
   use pm_kinds, only: dp, pi4
 ! Interfaces
-  use pm_quadrature, only: pm_gauss_1d, pm_tri_dunavant, pm_sinh_rule, pm_sinh_max
+  use pm_quadrature, only: pm_gauss_1d, pm_tri_dunavant, pm_sinh_rule, pm_sinh_interval
   use pm_shapes, only: pm_shape_nodes, pm_max_shapes
   use pm_geom, only: cross3
   use pm_far, only: pm_eik
@@ -25,11 +25,11 @@ module pm_touch
   public :: pm_touch_edge
 
 ! Constant definitions
-! Largest base order, oscillation points per panel, points of a level, points of an
-! inner strip.
+! Largest base order, oscillation points per panel, points of a level (five pieces, each
+! halved), points of an inner strip.
   integer, parameter :: max_order = 32
   integer, parameter :: max_extra = 16
-  integer, parameter :: max_gauss = pm_sinh_max
+  integer, parameter :: max_gauss = 10*pm_sinh_interval
   integer, parameter :: strip = 8
   integer, parameter :: max_lagrange = 7
   integer, parameter :: max_simplex = 12
