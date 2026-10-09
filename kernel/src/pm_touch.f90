@@ -433,10 +433,11 @@ contains
 ! Local variables
     real(dp) :: so(max_gauss), wo(max_gauss), sm(max_gauss), wm(max_gauss)
     real(dp) :: sv(max_gauss), wv(max_gauss), bl(3, max_points)
-    real(dp) :: na(pm_max_shapes, max_points), cf(0:3, pm_max_shapes, max_points)
-    real(dp) :: ca(3), cb0(3), cb3(3), pz(3), dz(3), zp(3), b0(3), b1(3)
+    real(dp) :: na(pm_max_shapes, max_points), cf(0:3, pm_max_shapes)
+    real(dp) :: a0(3, 3, max_points), p0(0:3, 3, max_points)
+    real(dp) :: ca(3), cb0(3), cb3(3), pz(3), dz(3), zp(3), b1(3)
     real(dp) :: rz(strip), zn(strip), ww(strip), vv(strip), ve(strip), brk(4), hb(4)
-    real(dp) :: o, s0, v0, d, rate, ln, vs, dzn, z33, z34, te, he, re
+    real(dp) :: o, s0, v0, d, rate, ln, vs, dzn, z33, z34, te, he, re, w
     logical :: on
     complex(dp) :: va(pm_max_shapes, max_points), vc(pm_max_shapes, max_points)
     complex(dp) :: ma(strip, max_lagrange), mc(strip, max_lagrange)
@@ -514,6 +515,9 @@ contains
       end if
       pz = f%z0 + o*f%z1
       cb0 = f%cb0 + o*f%cb1
+      do q = 1, npt
+        call v_base(c%p, c%bq(:, q) + c%tp(q)*cb0, a0(:, :, q), p0(:, :, q))
+      end do
       ln = 1 - f%lcol*o
       nm = 1
       sm(1) = 0
@@ -555,19 +559,20 @@ contains
         ! v-moments mv(e, ml) = sum_v v^e ma(v, ml) of the kernel moments over the rule.
         mv(0:c%p, 1:c%nl) = 0
         mcv(0:c%p, 1:c%nl) = 0
+        w = wo(i)*wm(j)
         do k0 = 1, nk, strip
           ns = min(strip, nk - k0 + 1)
-          vv = 0
-          zn = 0
-          ww = 0
           do kk = 1, ns
             vv(kk) = sv(k0 + kk - 1)
             zp = pz + vv(kk)*dz
             rz(kk) = sqrt(dot_product(zp, zp))
-            zn(kk) = dot_product(zp, c%nrm)
-            ww(kk) = wo(i)*wm(j)*wv(k0 + kk - 1)
-            if (f%jp.eq.1) ww(kk) = ww(kk)*vv(kk)
+            if (c%wantc) zn(kk) = dot_product(zp, c%nrm)
+            ww(kk) = w*wv(k0 + kk - 1)
           end do
+          if (f%jp.eq.1) ww(1:ns) = ww(1:ns)*vv(1:ns)
+          vv(ns + 1:) = 0
+          zn(ns + 1:) = 0
+          ww(ns + 1:) = 0
           rz(ns + 1:) = rz(ns)
           call kernel_strip(c, ns, rz, zn, ww, ma, mc)
           ve = 1
@@ -582,12 +587,11 @@ contains
 
         ! Beta-side shapes at bl = b0 + v b1 as polynomials cf in v, contracted with mv.
         do q = 1, npt
-          b0 = c%bq(:, q) + c%tp(q)*cb0
           b1 = c%tp(q)*cb3
-          call v_shapes(c%p, m, lb, b0, b1, cf(:, :, q))
+          call v_shapes(c%p, m, lb, a0(:, :, q), p0(:, :, q), b1, cf)
           do jj = 1, m
-            va(jj, q) = va(jj, q) + sum(cf(0:c%p, jj, q)*mv(0:c%p, c%mp(q)))
-            if (c%wantc) vc(jj, q) = vc(jj, q) + sum(cf(0:c%p, jj, q)*mcv(0:c%p, c%mp(q)))
+            va(jj, q) = va(jj, q) + sum(cf(0:c%p, jj)*mv(0:c%p, c%mp(q)))
+            if (c%wantc) vc(jj, q) = vc(jj, q) + sum(cf(0:c%p, jj)*mcv(0:c%p, c%mp(q)))
           end do
         end do
       end do
@@ -1117,47 +1121,81 @@ contains
 
 
 !=========================================================================================
-! cf(e, j) = coefficient of v^e in the shape N_j of order p at the local barycentrics
-! b0 + v b1; lab(:, j) holds the exponents of node j at the local vertices.
+! The part of v_shapes fixed by b0: a0(i, c) = (p b0(c) - (i - 1))/i and the products
+! p0(i, c) = a0(1, c) .. a0(i, c), p0(0, c) = 1.
 
-  pure subroutine v_shapes(p, m, lab, b0, b1, cf)
+  pure subroutine v_base(p, b0, a0, p0)
+    implicit none
+
+! Parameters
+    integer, value :: p
+    real(dp), intent(in) :: b0(3)
+    real(dp), intent(out) :: a0(3, 3), p0(0:3, 3)
+
+! Local variables
+    integer :: c, i
+
+    do c = 1, 3
+      p0(0, c) = 1
+      do i = 1, p
+        a0(i, c) = (p*b0(c) - (i - 1))*one_over(i)
+        p0(i, c) = a0(i, c)*p0(i - 1, c)
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine v_base
+
+
+!=========================================================================================
+! cf(e, j) = coefficient of v^e in the shape N_j of order p at the local barycentrics
+! b0 + v b1, b0 given by a0, p0 of v_base; lab(:, j) holds the exponents of node j at the
+! local vertices.  The product over the vertices skips the factors R_0 = 1.
+
+  pure subroutine v_shapes(p, m, lab, a0, p0, b1, cf)
     implicit none
 
 ! Parameters
     integer, value :: p, m
     integer, intent(in) :: lab(3, pm_max_shapes)
-    real(dp), intent(in) :: b0(3), b1(3)
+    real(dp), intent(in) :: a0(3, 3), p0(0:3, 3), b1(3)
     real(dp), intent(out) :: cf(0:3, pm_max_shapes)
 
 ! Local variables
-    real(dp) :: pc(0:3, 0:3, 3), t(0:3), a0, a1
-    integer :: c, i, e, j, e1, e2
+    real(dp) :: pc(0:3, 0:3, 3), t(0:3), a1
+    integer :: c, i, e, j, e1, e2, l, nt
 
     ! pc(e, i, c) = coefficient of v^e in R_i(b0(c) + v b1(c)).
-    pc = 0
     do c = 1, 3
-      pc(0, 0, c) = 1
+      pc(0, 0:p, c) = p0(0:p, c)
       do i = 1, p
-        a0 = (p*b0(c) - (i - 1))*one_over(i)
         a1 = p*b1(c)*one_over(i)
-        pc(0, i, c) = a0*pc(0, i - 1, c)
-        do e = 1, i
-          pc(e, i, c) = a0*pc(e, i - 1, c) + a1*pc(e - 1, i - 1, c)
+        do e = 1, i - 1
+          pc(e, i, c) = a0(i, c)*pc(e, i - 1, c) + a1*pc(e - 1, i - 1, c)
         end do
+        pc(i, i, c) = a1*pc(i - 1, i - 1, c)
       end do
     end do
     do j = 1, m
-      t = 0
-      do e1 = 0, lab(1, j)
-        do e2 = 0, lab(2, j)
-          t(e1 + e2) = t(e1 + e2) + pc(e1, lab(1, j), 1)*pc(e2, lab(2, j), 2)
-        end do
-      end do
-      cf(:, j) = 0
-      do e1 = 0, lab(1, j) + lab(2, j)
-        do e2 = 0, lab(3, j)
-          cf(e1 + e2, j) = cf(e1 + e2, j) + t(e1)*pc(e2, lab(3, j), 3)
-        end do
+      nt = -1
+      do c = 1, 3
+        l = lab(c, j)
+        if (l.eq.0) cycle
+        if (nt.lt.0) then
+          do e = 0, l
+            cf(e, j) = pc(e, l, c)
+          end do
+        else
+          t(0:nt) = cf(0:nt, j)
+          cf(0:nt + l, j) = 0
+          do e1 = 0, nt
+            do e2 = 0, l
+              cf(e1 + e2, j) = cf(e1 + e2, j) + t(e1)*pc(e2, l, c)
+            end do
+          end do
+        end if
+        nt = max(nt, 0) + l
       end do
     end do
 

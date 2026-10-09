@@ -1216,7 +1216,8 @@ suite meet \code{tol}\\
 \bottomrule
 \end{longtable}
 On the
-inner level the $\beta$-side shapes are polynomials of degree $p$ in $v$ (\code{v\_shapes})
+inner level the $\beta$-side shapes are polynomials of degree $p$ in $v$ (\code{v\_shapes}, from
+factors fixed by the outer node, \code{v\_base})
 contracted with the $v$-moments $\sum_qw_qv_q^e\,m(v_q)$ of the kernel strips, so no shape is
 evaluated at an inner point. The $\alpha$-side shapes are evaluated once per outer node and the
 accumulation is a rank-$M$ update per shared-simplex point (\code{add\_face}). Results scale by
@@ -2308,17 +2309,17 @@ case & 1.1.0 & 1.2.0 & master (\code{data/instr.json})\\
 case & 1.1.0 & 1.2.0 & master (\code{data/instr.json})\\
 \midrule
 \endhead
-self & 119.2 / 125.7 / 197.9 & 118.5 / 125.0 / 197.1 & 108.9 / 113.8 / 161.4\\
-common edge & 1492.1 / 1700.9 / 6705.8 & 1487.8 / 1697.5 / 6707.2 & 1325.3 / 1508.2 / 5267.3\\
-common vertex & 2393.0 / 3113.2 / 31328.8 & 2393.3 / 3117.2 / 31364.5 & 2105.7 / 2741.9 / 24353.3\\
+self & 119.2 / 125.7 / 197.9 & 118.5 / 125.0 / 197.1 & 104.2 / 109.0 / 156.2\\
+common edge & 1492.1 / 1700.9 / 6705.8 & 1487.8 / 1697.5 / 6707.2 & 1276.8 / 1451.6 / 5131.2\\
+common vertex & 2393.0 / 3113.2 / 31328.8 & 2393.3 / 3117.2 / 31364.5 & 2037.7 / 2649.4 / 23851.9\\
 near & 10849.8 / 17005.9 / 414437.2 & 10840.9 / 16997.0 / 414429.2 & 10207.9 / 15990.2 / 387571.2\\
 far & 214.3 / 382.9 / 9530.6 & 214.3 / 382.9 / 9530.6 & 140.5 / 212.0 / 9334.0\\
-contact, vertex on an edge & --- & 10266.3 / 13752.9 / 46892.8 & 8884.5 / 11964.3 / 37891.6\\
-piercing & --- & 373041.6 / 558700.1 / 614258.7 & 331446.8 / 497647.4 / 521670.6\\
-overlapping coplanar & --- & 582628.7 / 666162.0 / 1622880.6 & 498645.2 / 570291.9 / 1314024.4\\
+contact, vertex on an edge & --- & 10266.3 / 13752.9 / 46892.8 & 8653.4 / 11641.5 / 37062.9\\
+piercing & --- & 373041.6 / 558700.1 / 614258.7 & 324942.3 / 487785.6 / 512410.2\\
+overlapping coplanar & --- & 582628.7 / 666162.0 / 1622880.6 & 487190.0 / 556811.1 / 1292997.1\\
 point potentials, per point & --- & 663.0 / 523.8 / 10361.2 & 658.3 / 519.8 / 10253.5\\
 plane-wave moments, per direction & --- & 8.6 / 10.3 / 37.7 & 8.2 / 9.9 / 36.1\\
-sphere fill, per pair & 182.9 & 182.8 & 164.2\\
+sphere fill, per pair & 182.9 & 182.8 & 162.2\\
 \bottomrule
 \end{longtable}}
 {\small
@@ -2411,6 +2412,7 @@ node table, plain \code{sqrt}, Miller guard & near $-7\,\%$, strips $-2\,\%$, to
 far ladder (Algorithm~\ref{hb-alg-3.2}, B14): from ratio 1 the start of an a-priori bound and the span credit, thin pairs aside; below it the guard rung & far pairs $-33/-44/0\,\%$ instructions, $-26/-39/+1\,\%$ time; sphere fill $-4.8\,\%$ instructions (320 triangles), $-26$ to $-28\,\%$ and $-21$ to $-25\,\%$ time (1280 triangles, one thread and all threads of a host with 3 or more CPUs); the guard rungs of far edges: vertex $+0.6$--$0.8\,\%$, contact $+0.3$--$1.3\,\%$, piercing $+0.3$--$1.6\,\%$ instructions & 53242e1, 956f20b\\
 near: the remainder rule of \code{remainder\_check} beside the pair context instead of in a copy of it (46~KB), the distance inline in \code{potentials} & near $-4.6$ to $-5.1\,\%$, overlap and piercing at $kd$ 24 $-1.9$ and $-0.6\,\%$ instructions; near $-7$ to $-10\,\%$ time; results bitwise equal & K3\\
 touching: Miller's recurrence for real $k$ as one real recurrence (Algorithm~\ref{hb-alg-4.1}, \code{miller\_real}) & self $-7.9$ to $-17.9\,\%$, common edge $-10.7$ to $-21.3\,\%$, common vertex $-12.3$ to $-22.7\,\%$, contact $-13.4$ to $-20.0\,\%$, piercing $-11.0$ to $-15.4\,\%$, overlap $-13.9$ to $-16.6\,\%$, sphere fill $-4.6\,\%$ instructions; touching pairs $-3$ to $-15\,\%$ time; bitwise equal in \code{peakmom} and \code{peakmom\_v3}, the last bit of \code{peakmom\_v4} on 6\,\% of the results & K4\\
+touching: the $\beta$-side shape polynomials from factors fixed once per outer node (\code{v\_base}), the trivial factors skipped; the lane set-up hoisted & self $-3.2$ to $-4.3\,\%$, common edge $-2.6$ to $-3.8\,\%$, common vertex $-2.1$ to $-3.4\,\%$, contact $-2.2$ to $-2.7\,\%$, piercing $-1.8$ to $-2.0\,\%$, overlap $-1.6$ to $-2.4\,\%$, sphere fill $-1.2\,\%$ instructions; results bitwise equal & K5\\
 \bottomrule
 \end{longtable}}
 {\small
