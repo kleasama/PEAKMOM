@@ -487,7 +487,7 @@ target & does & leaves\\
 \code{external/pairs.py [-{}-repeat N]} & PEAKMOM's error against $\mu$s per pair on the common test pairs, tol $10^{-3}$ to $10^{-12}$ (Section~\ref{bm-sec-3}) & table on stdout\\
 \code{external/build.sh}, then \code{external/touching.py [-{}-repeat N]} & builds DIRECTFN, DEMCEM and SCUFF-EM from pinned commits, and their drivers, in \code{\$PEAKMOM\_EXTERNAL} (default \code{\textasciitilde/.cache/peakmom-external}); times the touching pairs against PEAKMOM at matched accuracy (Section~\ref{bm-sec-4}) & the drivers; table on stdout\\
 \code{external/bempp\_pairs.py}; \code{build.sh}, then \code{external/scuff\_pairs.py} & Bempp-cl's error and $\mu$s per pair at each order of its rules, SCUFF-EM's with a fresh and a filled cache, on the common test pairs (Section~\ref{bm-sec-5}) & tables on stdout\\
-\code{external/fill.py [-{}-level L -{}-ka K -{}-threads T -{}-repeat N -{}-tols 1e-3,1e-4 -{}-orders 3,4,6 -{}-rcs]} & PEAKMOM's fills at each tol and Bempp-cl's (OpenCL) at each order of the EFIE matrix, and of it with $\langle f,\mathcal K f\rangle$, on the PEC sphere of \code{sphere.py}: entry error and ns per entry (Section~\ref{bm-sec-6}); \code{-{}-rcs}: EFIE only, plus the RMS dB and $L^2$ far-field error against Mie of each fill, the reference included & table on stdout\\
+\code{external/fill.py [-{}-level L -{}-ka K -{}-threads T -{}-repeat N -{}-tols 1e-3,1e-4 -{}-orders 3,4,6 -{}-rcs]} & PEAKMOM's fills at each tol and Bempp-cl's (OpenCL) at each order of the EFIE matrix, and of it with $\langle f,\mathcal K f\rangle$, on the PEC sphere of \code{sphere.py}: entry error and ns per entry (Section~\ref{bm-sec-6}); \code{-{}-rcs}: EFIE only, plus the RMS dB and $L^2$ far-field error against Mie of each fill, the reference included (Section~\ref{bm-sec-7}) & table on stdout\\
 \bottomrule
 \end{longtable}}
 
@@ -3232,6 +3232,69 @@ all the smaller sphere's pairs (443 and 1063~ns at $10^{-3}$ and $10^{-6}$) cost
 more than chunked calls. On one thread B14 leaves the fill unchanged at $10^{-3}$ (calls 390 and
 400~ns at 5b12935 and 82c372c) and takes 23\,\% off at $10^{-6}$ (901 and 691). WIPL-D's fills, of
 higher-order entries, have no RWG counterpart.
+
+%--------------------------------------------------------------------------------------
+\section{Solutions on the PEC sphere}
+\label{bm-sec-7}
+\code{fill.py -{}-rcs} solves each EFIE fill by LU for the plane wave of \code{sphere.py}, on 320,
+1280 and 5120 triangles at $ka=4.8$ and on 1280 and 5120 at $ka=9.6$, and grades its far field on
+the cuts $\phi=0^\circ$ and $90^\circ$ by \eqref{bm-eq-2.2}. PEAKMOM's plane-wave moments give both
+codes the excitation and the far-field map, so only the matrix differs: on 320 triangles the far
+fields of Bempp-cl's order 10 and PEAKMOM's tol $10^{-10}$ agree to $7.3\times10^{-11}$ (deposit
+\code{competitive/c7/}, \code{conv.py}). A setting qualifies when it and every tighter one lie
+within 10\,\% of the floor, PEAKMOM at tol $10^{-10}$, in $e_{\mathrm{dB}}$ and $e_2$: there the
+discretisation error dominates and the sweep stops. The CFIE stays \code{sphere.py}'s: Bempp-cl's
+magnetic-field operator takes only the SNC dual.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Far-field error against Mie, $e_{\mathrm{dB}}$ in dB / $e_2$ in \%: the EFIE at each
+setting, the CFIE's floor beside it; settings of Table~\ref{bm-tab-6.0}. Measured on 2026-10-09 with
+\code{fill.py -{}-rcs} and \code{sphere.py} at 67718e9, \code{peakmom\_v4.so} from \code{master} at
+3c17182 (kernel of 7da0323), host of Section~\ref{bm-sec-1}.}
+\label{bm-tab-7.1}
+\begin{tabular}{@{}rrlccccc@{}}
+\toprule
+triangles & $ka$ & edge & floor & tol $10^{-1}$ & Bempp-cl order 2 & order 3 & CFIE floor\\
+\midrule
+320 & 4.8 & $\lambda/4.4$ & 0.3625 / 4.70 & 0.3625 / 4.70 & 0.4748 / 5.22 & 0.3555 / 4.67 & 0.592 / 6.74\\
+1280 & 4.8 & $\lambda/8.7$ & 0.0863 / 1.13 & 0.0863 / 1.14 & 0.0978 / 1.23 & 0.0856 / 1.13 & 0.147 / 1.64\\
+5120 & 4.8 & $\lambda/17.3$ & 0.0210 / 0.279 & 0.0211 / 0.279 & 0.0213 / 0.278 & 0.0208 / 0.276 & 0.036 / 0.405\\
+1280 & 9.6 & $\lambda/4.3$ & 0.1145 / 1.80 & 0.1146 / 1.80 & 0.2523 / 2.36 & 0.1059 / 1.76 & 0.382 / 3.77\\
+5120 & 9.6 & $\lambda/8.7$ & 0.0254 / 0.422 & 0.0254 / 0.422 & 0.0382 / 0.489 & 0.0246 / 0.416 & 0.093 / 0.906\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Discretisation dominates on every mesh. PEAKMOM's loosest tol, $10^{-1}$ (the a-priori start, with
+the entry error of tol $10^{-3}$), lies within 1\,\% of the floor; Bempp-cl qualifies from order 3,
+from order 2 at $\lambda/17.3$. The fill moves the far field by $5.7\times10^{-6}$ to
+$4.1\times10^{-5}$ at PEAKMOM's tol $10^{-1}$, $1/1150$ to $1/490$ of $e_2$, and by
+$3.1\times10^{-5}$ to $1.6\times10^{-3}$ at Bempp-cl's order 3 (deposit \code{competitive/c7/},
+\code{delta.py}). The EFIE floor falls about 4 times per level (second order in $h$); the CFIE's is
+1.4 to 2.1 times it in $e_2$. No published solution shares these spheres (Table~\ref{bm-tab-1.2}).
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{EFIE fill at the loosest qualifying settings, ns per entry: PEAKMOM at tol $10^{-1}$ (in its
+calls) / Bempp-cl (order), best of three fills; leads below 1.34 are ties (Section~\ref{bm-sec-6}).
+Measured as Table~\ref{bm-tab-7.1}.}
+\label{bm-tab-7.2}
+\begin{tabular}{@{}rrcccc@{}}
+\toprule
+triangles & $ka$ & 1 thread & lead & 4 threads & lead\\
+\midrule
+320 & 4.8 & 744 (669) / 1176 (3) & PEAKMOM 1.58 & 298 (213) / 858 (3) & PEAKMOM 2.88\\
+1280 & 4.8 & 450 (383) / 379 (3) & tie & 203 (122) / 137 (3) & Bempp-cl 1.48\\
+5120 & 4.8 & 385 (314) / 289 (2) & tie & 163 (97) / 98 (2) & Bempp-cl 1.66\\
+1280 & 9.6 & 486 (400) / 371 (3) & tie & 182 (119) / 138 (3) & tie\\
+5120 & 9.6 & 393 (318) / 387 (3) & tie & 151 (89) / 155 (3) & tie\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Where Bempp-cl leads, PEAKMOM's calls alone cost 0.89 and 0.99 times Bempp-cl's whole fill; the
+rest of PEAKMOM's is this driver's serial NumPy assembly.
 
 
 %======================================================================================
