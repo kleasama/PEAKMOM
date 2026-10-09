@@ -190,7 +190,7 @@ contains
             do ip = np + 1, pm_static_lanes
               xl(ip, :) = xl(np, :)
             end do
-            call potentials(cx, np, xl, s, sp)
+            call potentials(cx, cx%nrem, cx%yr, cx%nr, np, xl, s, sp)
             do ip = 1, np
               do j = 1, cx%m
                 a(1:cx%m, j) = a(1:cx%m, j) + (wl(ip)*s(ip, j))*nvl(1:cx%m, ip)
@@ -275,7 +275,7 @@ contains
         do ip = np + 1, pm_static_lanes
           xl(ip, :) = xl(np, :)
         end do
-        call potentials(cx, np, xl, s, sp)
+        call potentials(cx, cx%nrem, cx%yr, cx%nr, np, xl, s, sp)
         do ip = 1, np
           do j = 1, cx%m
             b(1:cx%m, j) = b(1:cx%m, j) + (wl(ip)*s(ip, j))*nvl(1:cx%m, ip)
@@ -411,7 +411,7 @@ contains
     cx%nj = min(max_extra, ceiling(0.5_dp*cx%ak*dmax))
     cx%deg = min(pm_tri_product_max_degree, cx%p + ceiling((log10(1/tol) + 1)* &
          (1 + rem_tol*cx%ak*dmax) + rem_kd*cx%ak*dmax - rem_shift))
-    call remainder_rule(cx)
+    call remainder_rule(cx%ps, cx%p, cx%m, cx%deg, cx%nrem, cx%yr, cx%nr)
 
 ! Finished
     return
@@ -597,14 +597,17 @@ contains
 ! Potentials S_j = int_T' g N_j and, with want_c, S'_j = int_T' dg/dn' N_j at x: the terms
 ! 1/R .. R^5 and w/R^3 .. w R^5 (w = (x - y).n') of the even powers of ikR in closed form,
 ! the remainders (e^z - 1 - z^2/2 - z^4/24 - z^6/720)/R and
-! w ((1 - z) e^z - 1 + z^2/2 + z^4/8 + z^6/144 + z^8/5760)/R^3, z = ikR, by the rule on T'
-! in strips.
+! w ((1 - z) e^z - 1 + z^2/2 + z^4/8 + z^6/144 + z^8/5760)/R^3, z = ikR, by the remainder
+! rule (nrem, yr, nr) of remainder_rule in strips.
 
-  pure subroutine potentials(cx, np, xl, s, sp)
+  pure subroutine potentials(cx, nrem, yr, nr, np, xl, s, sp)
     implicit none
 
 ! Parameters
     type(pair_ctx), intent(in) :: cx
+    integer, value :: nrem
+    real(dp), intent(in) :: yr(3, pm_tri_product_max_points)
+    real(dp), intent(in) :: nr(pm_tri_product_max_points, 10)
     integer, value :: np
     real(dp), intent(in) :: xl(pm_static_lanes, 3)
     complex(dp), intent(out) :: s(pm_static_lanes, 10), sp(pm_static_lanes, 10)
@@ -647,10 +650,11 @@ contains
     ki = aimag(cx%k)
     k2 = real(kk2, dp)
     k2i = aimag(kk2)
-    do i0 = 1, cx%nrem, rstrip
-      ns = min(rstrip, cx%nrem - i0 + 1)
+    do i0 = 1, nrem, rstrip
+      ns = min(rstrip, nrem - i0 + 1)
       do i = 1, ns
-        r(i) = sqrt(dist2(x, cx%yr(:, i0 + i - 1)))
+        r(i) = sqrt((x(1) - yr(1, i0 + i - 1))**2 + (x(2) - yr(2, i0 + i - 1))**2 + &
+             (x(3) - yr(3, i0 + i - 1))**2)
       end do
       call pm_eik(cx%k, r, ns, er, ei)
       do i = 1, ns
@@ -664,8 +668,8 @@ contains
         ai(i) = (ei(i) - (ur(i)*ci(i) + ui(i)*cr(i)))/r(i)
       end do
       do j = 1, m
-        s(ip, j) = s(ip, j) + cmplx(dot_product(ar(1:ns), cx%nr(i0:i0 + ns - 1, j)), &
-             dot_product(ai(1:ns), cx%nr(i0:i0 + ns - 1, j)), dp)
+        s(ip, j) = s(ip, j) + cmplx(dot_product(ar(1:ns), nr(i0:i0 + ns - 1, j)), &
+             dot_product(ai(1:ns), nr(i0:i0 + ns - 1, j)), dp)
       end do
       if (.not.cx%want_c) cycle
       do i = 1, ns
@@ -682,8 +686,8 @@ contains
         ai(i) = wr3*(cr(i)*ei(i) + ci(i)*er(i) + ur(i)*bi(i) + ui(i)*br(i))
       end do
       do j = 1, m
-        sp(ip, j) = sp(ip, j) + cmplx(dot_product(ar(1:ns), cx%nr(i0:i0 + ns - 1, j)), &
-             dot_product(ai(1:ns), cx%nr(i0:i0 + ns - 1, j)), dp)
+        sp(ip, j) = sp(ip, j) + cmplx(dot_product(ar(1:ns), nr(i0:i0 + ns - 1, j)), &
+             dot_product(ai(1:ns), nr(i0:i0 + ns - 1, j)), dp)
       end do
       end do
     end do
@@ -874,30 +878,34 @@ contains
 
 
 !=========================================================================================
-! Rule on T' for the remainders of degree cx%deg (at most 40): points yr(:, i) and
-! weights times shapes nr(i, j) = w_i N_j(yr(:, i)) |T'|/(4 pi).
+! Rule on T' = ps (shapes of order p, m of them) for the remainders of degree deg (at most
+! 40): nrem points yr(:, i) and weights times shapes nr(i, j) = w_i N_j(yr(:, i)) |T'|/(4 pi).
 
-  pure subroutine remainder_rule(cx)
+  pure subroutine remainder_rule(ps, p, m, deg, nrem, yr, nr)
     implicit none
 
 ! Parameters
-    type(pair_ctx), intent(inout) :: cx
+    real(dp), intent(in) :: ps(3, 3)
+    integer, value :: p, m, deg
+    integer, intent(out) :: nrem
+    real(dp), intent(out) :: yr(3, pm_tri_product_max_points)
+    real(dp), intent(out) :: nr(pm_tri_product_max_points, 10)
 
 ! Local variables
     real(dp) :: bq(3, pm_tri_product_max_points), wq(pm_tri_product_max_points), sc
     real(dp) :: nv(10)
     integer :: rd, i, st
 
-    if (cx%deg.le.pm_tri_table_max_degree) then
-      call pm_tri_dunavant(cx%deg, rd, cx%nrem, bq, wq, st)
+    if (deg.le.pm_tri_table_max_degree) then
+      call pm_tri_dunavant(deg, rd, nrem, bq, wq, st)
     else
-      call pm_tri_product(cx%deg, rd, cx%nrem, bq, wq, st)
+      call pm_tri_product(deg, rd, nrem, bq, wq, st)
     end if
-    sc = 0.5_dp*norm2(cross3(cx%ps(:, 2) - cx%ps(:, 1), cx%ps(:, 3) - cx%ps(:, 1)))/pi4
-    do i = 1, cx%nrem
-      cx%yr(:, i) = matmul(cx%ps, bq(:, i))
-      call pm_shape_eval(cx%p, bq(:, i), nv, st)
-      cx%nr(i, 1:cx%m) = nv(1:cx%m)*(wq(i)*sc)
+    sc = 0.5_dp*norm2(cross3(ps(:, 2) - ps(:, 1), ps(:, 3) - ps(:, 1)))/pi4
+    do i = 1, nrem
+      yr(:, i) = matmul(ps, bq(:, i))
+      call pm_shape_eval(p, bq(:, i), nv, st)
+      nr(i, 1:m) = nv(1:m)*(wq(i)*sc)
     end do
 
 ! Finished
@@ -922,19 +930,17 @@ contains
     real(dp), intent(out) :: est
 
 ! Local variables
-    type(pair_ctx) :: cx2
     complex(dp) :: s(pm_static_lanes, 10), sp(pm_static_lanes, 10)
     complex(dp) :: s2(pm_static_lanes, 10), sp2(pm_static_lanes, 10)
     real(dp) :: xl(pm_static_lanes, 3)
-    integer :: i, pass
+    real(dp) :: yr2(3, pm_tri_product_max_points), nr2(pm_tri_product_max_points, 10)
+    integer :: i, pass, nrem2
 
     est = 0
     if (cx%ak.le.0) return
     do pass = 1, 2
-      cx2 = cx
-      cx2%deg = merge(cx%deg + rem_step, cx%deg - rem_step, &
-           cx%deg + rem_step.le.pm_tri_product_max_degree)
-      call remainder_rule(cx2)
+      call remainder_rule(cx%ps, cx%p, cx%m, merge(cx%deg + rem_step, cx%deg - rem_step, &
+           cx%deg + rem_step.le.pm_tri_product_max_degree), nrem2, yr2, nr2)
       est = 0
       do i = 1, min(nx, pm_static_lanes)
         xl(i, :) = xs(:, i)
@@ -942,8 +948,8 @@ contains
       do i = nx + 1, pm_static_lanes
         xl(i, :) = xs(:, nx)
       end do
-      call potentials(cx, min(nx, pm_static_lanes), xl, s, sp)
-      call potentials(cx2, min(nx, pm_static_lanes), xl, s2, sp2)
+      call potentials(cx, cx%nrem, cx%yr, cx%nr, min(nx, pm_static_lanes), xl, s, sp)
+      call potentials(cx, nrem2, yr2, nr2, min(nx, pm_static_lanes), xl, s2, sp2)
       do i = 1, min(nx, pm_static_lanes)
         est = max(est, maxval(abs(s2(i, 1:cx%m) - s(i, 1:cx%m)))/ &
              max(maxval(abs(s(i, 1:cx%m))), tiny(1.0_dp)))
@@ -953,7 +959,7 @@ contains
       if (est.le.0.1_dp*tol .or. cx%deg.ge.pm_tri_product_max_degree) exit
       cx%deg = min(pm_tri_product_max_degree, &
            cx%deg + ceiling(log10(est/(0.1_dp*tol))/rem_rate))
-      call remainder_rule(cx)
+      call remainder_rule(cx%ps, cx%p, cx%m, cx%deg, cx%nrem, cx%yr, cx%nr)
     end do
 
 ! Finished
