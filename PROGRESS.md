@@ -16,6 +16,7 @@ Legend: ☐ pending · ◐ in progress · ☑ done · ☒ declined or closed by 
 | Competitive benchmarking | `kernel/validation/external` | C |
 | Calibration | `kernel/validation/calibration` | F |
 | Documentation | `README.md`, `PROGRESS.md`, `docs/peakmom.tex` | — |
+| Curation | `README.md` presentation, `CONTRIBUTING.md`, `CITATION.cff`, `pyproject.toml` metadata | — |
 
 ### 1.3.1 Kernel
 
