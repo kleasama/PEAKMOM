@@ -527,7 +527,7 @@ path & contents\\
 \code{reports/} & tables written by the pipeline (not tracked)\\
 \code{.github/workflows/ci.yml} & every push to master and every pull request (a new push to a pull request cancels its run in progress; a master run is never cancelled, a queued one is replaced by the newer push): build and test on Ubuntu 24.04 (with Octave, quick stress, the sphere at level 1 and $ka$ 1, the package config and the package from a venv; memcheck, the instruction-count gate and line coverage in jobs of their own; the job \code{coverage} fails below 95\,\% and uploads \code{reports/coverage.md} as the artifact \code{coverage}; ifx and icx in the job \code{intel}: the suites, quick stress, no Intel shared library needed by the libraries), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64)\\
 \code{.github/workflows/manual.yml} & pushes to master and pull requests that touch \code{docs/peakmom.tex}, \code{kernel/examples/plate.*} or the workflow, releases, manual dispatch: compiles the manual; Actions artifact \code{peakmom-pdf} (14 days), asset of each release; a dispatch with input \code{tag} builds that release's manual and attaches it\\
-\code{.github/workflows/nightly.yml} & daily at 02:00 UTC and manual dispatch: full \code{stress.py}, \code{stress.py -{}-ref -{}-only reference} and \code{make coverage} on Ubuntu 24.04, each a job failing on its script's exit; Actions artifacts \code{stress}, \code{stress-ref}, \code{coverage} (14 days)\\
+\code{.github/workflows/}\allowbreak\code{nightly.yml} & daily at 02:00 UTC and manual dispatch: full \code{stress.py}, \code{stress.py -{}-ref -{}-only reference} and \code{make coverage} on Ubuntu 24.04, each a job failing on its script's exit; Actions artifacts \code{stress}, \code{stress-ref}, \code{coverage} (14 days)\\
 \bottomrule
 \end{longtable}}
 
@@ -2043,7 +2043,7 @@ above $10\,$\code{tol}. A suite program \code{test\_<theme>.f90} hands its check
 default options, so that no check sees the options or the outputs of another. CMake registers
 every \code{case} label of the \code{select}, so a new check is a new case; a case line holds
 labels of \code{[a-z0-9\_]} on one line, \code{case ('a', 'b\_2')}, and configure fails on any
-other. A check that does not apply to the host exits with 77, reported as skipped. 378 checks
+other. A check that does not apply to the host exits with 77, reported as skipped. 382 checks
 in 145 tests:
 {\small
 \begin{longtable}{@{}>{\raggedright}p{20mm}>{\raggedright\arraybackslash}p{138mm}@{}}
@@ -4051,7 +4051,7 @@ tol before (9 at a threshold of 10, which cost the gate's overlap and piercing p
 1e-12} and its three siblings in the \code{contract} suite\\
 \bugid{B23} & crash & the point and plane-wave entries took their outputs as arrays and never
 tested them against NULL & a NULL $S$, $S'$, $\nabla S$ or $P$ crashed the caller (segmentation
-fault) instead of status 1 (found by the validation thread) & the outputs optional (NULL is an
+fault) instead of status 1 (found by the validation thread) & ffd28cc: the outputs optional (NULL is an
 absent argument), status 1 \code{null requested output} & \code{points, S null} and its two
 siblings, \code{plane waves, P null} (\code{contract})\\
 \bugid{B25} & high (status 5) & \code{pm\_sinh\_rule} stopped at its 432-point arrays without a
