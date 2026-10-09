@@ -1,8 +1,9 @@
 ! C ABI contract: version, default options, the status and the last error of every entry
 ! on each input error and of the batches over items, the floating-point environment of a
-! call, est of the fixed-order modes and the error of status 0 on far pairs at small gap
-! ratios and on near pairs of a thin triangle.
-! Runs the checks named on the command line, each from the default options.
+! call, est of the fixed-order modes, the error of status 0 on far pairs at small gap
+! ratios and on near pairs of a thin triangle and A of triangles within 5.3e-10 of the
+! plane of their partner.  Runs the checks named on the command line, each from the
+! default options.
 
 program test_contract
 ! Constants
@@ -191,6 +192,8 @@ contains
            'small triangle facing an edge at gap/d 0.'//name(10:12))
     case ('near_edge_0', 'near_edge_1', 'near_edge_3', 'near_edge_4')
       call near_edge(name, o)
+    case ('coplanar_crash')
+      call coplanar_crash(equi, o)
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -801,5 +804,64 @@ contains
 ! Finished
     return
   end function blocks
+
+
+!=========================================================================================
+! Five triangles within 5.3e-10 of the plane of t whose projections overlap it, four of
+! them crossing the plane, at k = 2.4 and tol 1e-6 (1.2.0: the first four overflow the
+! stack in their piece pairs, the fifth runs 87 s): A within 10 tol at status 0 or 10 est
+! at status 5 of A of the projections at tol 1e-12, from which it differs by O(5e-10).
+
+  subroutine coplanar_crash(t, o)
+    implicit none
+
+! Parameters
+    real(c_double), intent(in) :: t(9)
+    type(peakmom_opts), intent(inout) :: o
+
+! Local variables
+    real(c_double), parameter :: s(9, 5) = reshape([ &
+         1.6236176840070926e-1_dp, 8.52017790727547e-1_dp, 2.487100757146464e-10_dp, &
+         4.7307090659503165e-1_dp, 2.7301300198018347e-1_dp, 1.8862251174181894e-11_dp, &
+         6.652002301608091e-1_dp, 7.24171926240764e-1_dp, 9.015864761151759e-12_dp, &
+         3.107395425335036e-1_dp, 6.90769465615918e-1_dp, 2.140854237066408e-10_dp, &
+         1.2187137372887422e0_dp, 7.253135626596068e-1_dp, 6.78146590826614e-13_dp, &
+         4.1730288303870505e-1_dp, -6.438770889626591e-2_dp, -3.182263272753136e-11_dp, &
+         1.1298947443076952e0_dp, -1.5274605174806674e-1_dp, 2.1400682870398844e-12_dp, &
+         1.1327626759861997e0_dp, 3.353172992303438e-2_dp, -1.3379469475254183e-12_dp, &
+         4.529484087302907e-1_dp, 6.520715840461655e-1_dp, 2.002997962951586e-10_dp, &
+         3.8166633390888943e-1_dp, 9.960452288447204e-1_dp, 1.9754175616624707e-13_dp, &
+         3.10718596754566e-1_dp, 5.202278830720619e-1_dp, -1.798162414742764e-12_dp, &
+         3.0623440590880074e-1_dp, -1.193375854196155e-1_dp, 4.912487600891889e-10_dp, &
+         6.691120439364857e-1_dp, 2.9645978191712125e-1_dp, 3.6172988042741324e-12_dp, &
+         9.012158557940146e-1_dp, 1.268970031791079e0_dp, -5.219981946530154e-10_dp, &
+         3.885157064900718e-1_dp, 3.285905421628997e-1_dp, &
+         -1.0055699115236048e-12_dp], [9, 5])
+    complex(c_double_complex), target :: x(3, 3, 8), a0(3, 3)
+    real(c_double) :: p(9), est, e
+    integer :: i, st
+    logical :: ok
+
+    ok = .true.
+    do i = 1, 5
+      p = s(:, i)
+      p(3:9:3) = 0
+      o%tol = 1.0e-12_dp
+      st = peakmom_eval_moments_pair(t, p, 2.4_dp, 0.0_dp, 1, 1, o, c_loc(a0), &
+           c_null_ptr, c_null_ptr, c_null_ptr, est)
+      ok = ok .and. any(st.eq.[0, 5]) .and. est.le.1.0e-8_dp
+      o%tol = 1.0e-6_dp
+      x = 1
+      st = peakmom_eval_moments_pair(t, s(:, i), 2.4_dp, 0.0_dp, 1, 15, o, &
+           c_loc(x(:, :, 1)), c_loc(x(:, :, 2)), c_loc(x(:, :, 5)), c_loc(x(:, :, 6)), &
+           est)
+      e = maxval(abs(x(:, :, 1) - a0))/maxval(abs(a0))
+      ok = ok .and. (st.eq.0 .and. e.le.10*o%tol .or. st.eq.5 .and. e.le.10*est)
+    end do
+    call check(ok, 'five triangles within 5.3e-10 of the plane: A met or reported')
+
+! Finished
+    return
+  end subroutine coplanar_crash
 
 end program test_contract
