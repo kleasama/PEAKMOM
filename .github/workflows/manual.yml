@@ -8,6 +8,10 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'release tag whose PDF is built and attached (empty: build only)'
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -19,6 +23,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends latexmk lmodern texlive-latex-recommended texlive-pictures texlive-plain-generic
       # an undefined or multiply defined reference, citation or label fails the job
       - working-directory: docs
@@ -31,7 +37,7 @@ jobs:
           path: docs/build/peakmom.pdf
           retention-days: 14
   release:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || inputs.tag != ''
     needs: pdf
     timeout-minutes: 5
     runs-on: ubuntu-24.04
@@ -44,4 +50,4 @@ jobs:
       - run: gh release upload "$TAG" peakmom.pdf --clobber --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
