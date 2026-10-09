@@ -965,7 +965,8 @@ optical theorem, Rayleigh limits); \code{validation/sphere.py} solves EFIE, MFIE
 \code{validation/dielectric\_sphere.py} PMCHWT ($\epsilon_r$, $\mu_r$ with loss tangents;
 the full fill by default, \code{-{}-sym 1} for sPMCHWT) on icospheres and report RMS dB, $L^2$ far-field (and current) errors and condition numbers
 against it. \code{validation/calibration/calib.py} builds the populations, references and tables of
-Chapter~\ref{ch:calibration} and emulates the calibrated mode through \code{peakmom.py}.
+Chapter~\ref{ch:calibration}, applies its cost rule, finds the held-out pairs a table fails, saves a table with its
+curves and emulates the calibrated mode through \code{peakmom.py}.
 
 %======================================================================================
 \chapter{Mathematics}
@@ -3568,8 +3569,9 @@ family, the certified route where a reference or an easier cell fails, and
 $\mathcal C'$, $\mathcal C''$ a random split of $\mathcal C$ into halves, at the degrees where both exceed
 $10^{-10}$. The maximum, never the mean: the contract is per pair. Each cell is sampled at its worst corner,
 $r_s$ at its lower and $\kappa_d$ at its upper edge, with interior pairs as a check. A table is accepted when a
-held-out population, the corpora and the known worst cases of Table~\ref{cal-tab-4.1} hold no pair above
-$10^{-\bar L}$ and none above its \code{est}; a failure raises the cell's rule by \eqref{cal-eq-3.3}, never drops
+held-out population, the corpora and the known worst cases of Table~\ref{cal-tab-4.1} hold no pair rejected
+(status other than 0 and 5) and none whose error is not within $10^{-\bar L}$ and its \code{est}; a failure
+raises the cell's rule by \eqref{cal-eq-3.3}, never drops
 the case, and adds optimiser starts over orientation and shape at that cell's corner (F3). A cell whose
 population costs more at $d_{\mathcal C}$ or $n_{\mathcal C}$ than certified at the same tol takes the certified
 route.
