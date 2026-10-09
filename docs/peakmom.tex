@@ -524,7 +524,7 @@ path & contents\\
 \code{lib/} & built libraries with the platform suffix (\code{\_debug} from the debug preset); \code{peakmom.mex} where Octave 8.4+ is found\\
 \code{Makefile}, \code{pyproject.toml} & the pipeline; the Python package build\\
 \code{reports/} & tables written by the pipeline (not tracked)\\
-\code{.github/workflows/ci.yml} & every push to master and every pull request (a new push to a pull request cancels its run in progress; a master run is never cancelled, a queued one is replaced by the newer push): build and test on Ubuntu 24.04 (with Octave, quick stress, the sphere at level 1 and $ka$ 1, the package config and the package from a venv; memcheck, the instruction-count gate and line coverage in jobs of their own; the job \code{coverage} fails below 95\,\% and uploads \code{reports/coverage.md} as the artifact \code{coverage}), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64)\\
+\code{.github/workflows/ci.yml} & every push to master and every pull request (a new push to a pull request cancels its run in progress; a master run is never cancelled, a queued one is replaced by the newer push): build and test on Ubuntu 24.04 (with Octave, quick stress, the sphere at level 1 and $ka$ 1, the package config and the package from a venv; memcheck, the instruction-count gate and line coverage in jobs of their own; the job \code{coverage} fails below 95\,\% and uploads \code{reports/coverage.md} as the artifact \code{coverage}; ifx and icx in the job \code{intel}: the suites, quick stress, no Intel shared library needed by the libraries), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64)\\
 \code{.github/workflows/manual.yml} & pushes to master and pull requests that touch \code{docs/peakmom.tex}, \code{kernel/examples/plate.*} or the workflow, releases, manual dispatch: compiles the manual; Actions artifact \code{peakmom-pdf} (14 days), asset of each release; a dispatch with input \code{tag} builds that release's manual and attaches it\\
 \code{.github/workflows/nightly.yml} & daily at 02:00 UTC and manual dispatch: full \code{stress.py}, \code{stress.py -{}-ref -{}-only reference} and \code{make coverage} on Ubuntu 24.04, each a job failing on its script's exit; Actions artifacts \code{stress}, \code{stress-ref}, \code{coverage} (14 days)\\
 \bottomrule
@@ -4179,7 +4179,7 @@ reach their top first, which for aspect ratios above $\sim10^4$ at \code{tol} $1
 the rule; two needles of aspect $10^5$ sharing their short edge have a $\mathcal K$ block
 that is zero to rounding and is reported as unknown. A height is known only to
 $\epsilon|\vc x|/h$; the harness tolerances follow this input conditioning.\\
-Platforms & built and tested on Linux, macOS (arm64, the portable library alone) and Windows in CI (gfortran~$\ge13$, GCC). The sources are standard
+Platforms & built and tested on Linux, macOS (arm64, the portable library alone) and Windows in CI (gfortran~$\ge13$, GCC), on Linux also with ifx and icx. The sources are standard
 Fortran~2018 and C11 with no dependencies; the runtime and the gateway carry their POSIX
 branches (pthreads, \code{dlopen}). \code{cmake -{}-install}
 places the libraries, the header, the Fortran interface (source and compiled module), the Python module, a CMake package config
@@ -4315,7 +4315,7 @@ tool & for\\
 \midrule
 \endhead
 gfortran $\ge13$, gcc (C11), CMake $\ge3.22$, Ninja & the build, on Linux, macOS or Windows (MSYS2 UCRT64 on the \code{PATH}, or a TDM-GCC tree named by \code{PEAKMOM\_TDM} for the \code{*-tdm} presets)\\
-ifx, icx (oneAPI 2026.1) & the build on Linux with \code{FC=ifx CC=icx}: IEEE arithmetic as with gfortran (\code{-fp-model=precise}, no flush to zero), the Intel runtime linked statically into the libraries; checked by hand, not yet in CI\\
+ifx, icx (oneAPI 2026.1) & the build on Linux with \code{FC=ifx CC=icx}: IEEE arithmetic as with gfortran (\code{-fp-model=precise}, no flush to zero), the Intel runtime linked statically into the libraries; CI job \code{intel}\\
 Python 3 with NumPy & the binding, the validation and the benchmarks\\
 mpmath & \code{stress.py} (the \code{static} closed forms)\\
 SciPy & \code{sphere.py}, \code{dielectric\_sphere.py}, \code{emcc.py} (Mie and EMCC)\\
