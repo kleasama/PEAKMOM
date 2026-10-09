@@ -3,6 +3,7 @@ and the mode emulated through peakmom.py. A table holds an order (0: certified r
 row, family, kappa class, loss class, kappa_d bin, r_s or angle bin).
 """
 import os
+import platform
 import sys
 
 import numpy as np
@@ -149,12 +150,17 @@ def err(b, ref):
     return dict(L=e[0], all=np.max(e, 0))
 
 
-def measure(vt, vs, k, ops=ALL):
-    """Errors (6.3) by family (n, steps) at every far degree or touching order against the reference (far degree 40,
-    touching tol 1e-12), and the reference's own error (degree 38 against 40, est)."""
+def reference(vt, vs, k, ops=ALL):
+    """The reference of pairs (n, 3, 3), far degree 40 or touching tol 1e-12, and whether they are far."""
     far = not geom(vt, vs)['nsh'].any()
+    return pm.tested_pairs(vt, vs, k, ops=ops, **(dict(fixed_order=40) if far else dict(tol=1e-12))), far
+
+
+def measure(vt, vs, k, ops=ALL):
+    """Errors (6.3) by family (n, steps) at every far degree or touching order against the reference, and the
+    reference's own error (degree 38 against 40, est)."""
     ops |= pm.L
-    ref = pm.tested_pairs(vt, vs, k, ops=ops, **(dict(fixed_order=40) if far else dict(tol=1e-12)))
+    ref, far = reference(vt, vs, k, ops)
     e = [err(pm.tested_pairs(vt, vs, k, ops=ops, fixed_order=n), ref) for n in STEPS[not far]]
     out = {f: np.array([x[f] for x in e]).T for f in FAMILIES}
     out['ref'] = out['all'][:, STEPS[0].index(38)] if far else ref['est']
@@ -200,17 +206,31 @@ def build(cells, zeta):
     return dict(zeta=zeta, order=order, est=est)
 
 
+def price(table, w):
+    """The cost rule (Section 6.3): the table, with w, and the cells whose order costs more than certified at the row's
+    tol on the certified route; w (2, table shape): instructions per pair on the blocks API (the pairs API prices fixed
+    orders above certified) at the order and certified, NaN where not priced."""
+    c = w[0] > w[1]
+    return dict(table, order=np.where(c, 0, table['order']), est=np.where(c, 0.0, table['est']), w=w)
+
+
+def maxima(ms):
+    """The cells of build from the curves of calibrate: cell maxima (6.4) and reference errors."""
+    return {(key[0], f) + key[1:]: (m[fam].max(0), m['ref'].max()) for key, m in ms.items()
+            for f, fam in enumerate(FAMILIES)}
+
+
 def calibrate(pops, rng, zeta=None):
     """Table from populations {(route, kappa class, loss class, kappa_d bin, r_s or angle bin): (vt, vs, k)} at their
-    cells' corners, at margin zeta or (6.7); ValueError for a population outside its cell."""
+    cells' corners, at margin zeta or (6.7), and its curves {population: measure}; ValueError for a population outside
+    its cell."""
     for key, (vt, vs, k) in pops.items():
         cl, ok = cell(vt, vs, k, 1e-9)
         if not (ok.all() and all((np.asarray(x) == y).all() for x, y in zip(cl, key))):
             raise ValueError(f'population {key} outside its cell')
     ms = {key: measure(vt, vs, k) for key, (vt, vs, k) in pops.items()}
     zeta = zeta or margin([m[f] for m in ms.values() for f in FAMILIES], rng)
-    return build({(key[0], f) + key[1:]: (m[fam].max(0), m['ref'].max()) for key, m in ms.items()
-                  for f, fam in enumerate(FAMILIES)}, zeta)
+    return build(maxima(ms), zeta), ms
 
 
 def cell(vt, vs, k, inset=0.0):
@@ -251,3 +271,41 @@ def emulate(table, vt, vs, k, tol, ops=pm.L):
     eps, s = COND_EPS*geom(vt[c], vs[c])['kappa'], out['status'][c]
     out['est'][c], out['status'][c] = np.maximum(est[c], eps), np.where((s == 0) & (eps > tol), 5, s)
     return out
+
+
+def accept(table, vt, vs, k):
+    """Failures (row, family, pair) of a held-out population (n, 3, 3): pairs the reference or the mode rejects (status
+    other than 0 and 5), and pairs in a calibrated cell whose error (6.3) is not within 10^-L and their est."""
+    ref = reference(vt, vs, k)[0]
+    out = np.zeros((len(ROWS), len(FAMILIES), len(vt)), bool)
+    for i, L in enumerate(ROWS):
+        for f, ops in enumerate((pm.L, ALL)):
+            r = emulate(table, vt, vs, k, 10.0**-L, ops)
+            with np.errstate(divide='ignore', invalid='ignore'):
+                e = err(r, ref if f else {'L': ref['L']})[FAMILIES[f]]
+            out[i, f] = ~(np.isin(ref['status'], (0, 5)) & np.isin(r['status'], (0, 5))) | (
+                (lookup(table, vt, vs, k, 10.0**-L, ops)[0] > 0) & ~((e <= 10.0**-L) & (e <= r['est'])))
+    return out
+
+
+def save(path, table, ms, commit, **meta):
+    """The table, its curves and meta (seeds, ...) to path by np.savez, with the library's commit, version and file,
+    the host and NumPy's version."""
+    meta = dict(meta, commit=commit, version=pm.version(), dll=os.path.basename(pm.dll_path),
+                host=f'{os.cpu_count()} CPU, {platform.platform()}', numpy=np.__version__)
+    np.savez(path, **table, **{'meta_' + x: v for x, v in meta.items()},
+             **{'ms_' + '_'.join(map(str, key + (x,))): v for key, m in ms.items() for x, v in m.items()})
+
+
+def load(path):
+    """(table, curves, meta) as save wrote them."""
+    table, ms, meta = {}, {}, {}
+    with np.load(path) as z:
+        for name in z.files:
+            kind, _, rest = name.partition('_')
+            if kind == 'ms':
+                *key, x = rest.split('_')
+                ms.setdefault(tuple(map(int, key)), {})[x] = z[name]
+            else:
+                (meta if kind == 'meta' else table)[rest or kind] = z[name]
+    return table, ms, meta

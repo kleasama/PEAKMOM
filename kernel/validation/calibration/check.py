@@ -3,7 +3,9 @@ pairs, emulation.
 
     python check.py        exit 1 on a failed check
 """
+import os
 import sys
+import tempfile
 
 import numpy as np
 
@@ -59,10 +61,21 @@ ok(c.least(cm, 3, 3) == 4 and c.least(cm, 3, 3, start=6) == 6 and c.least(cm, 30
 rng = np.random.default_rng(0)
 ok(np.isclose(c.margin([np.array([cm, cm*np.arange(1, 25)])], rng), 9.91) and
    c.margin([np.tile(cm, (10, 1))], rng) == 3, '(6.7) on known halves: Q99 of the ratios above the floor, else 3')
+x = c.maxima({(0, 0, 0, 2, 0): dict(L=np.array([cm, cm[::-1]]), all=np.array([2*cm, cm]), ref=np.array([1e-9, 1e-7]))})
+ok(x.keys() == {(0, 0, 0, 0, 2, 0), (0, 1, 0, 0, 2, 0)} and (x[0, 0, 0, 0, 2, 0][0] == np.maximum(cm, cm[::-1])).all()
+   and (x[0, 1, 0, 0, 2, 0][0] == 2*cm).all() and x[0, 0, 0, 0, 2, 0][1] == x[0, 1, 0, 0, 2, 0][1] == 1e-7,
+   'cell maxima (6.4) by family and the largest reference error from the curves')
 t = c.build({(0, 0, 0, 0, 2, 0): (cm, 0.0), (0, 0, 0, 0, 2, 1): (10*cm, 1e-7)}, 3.0)
 ok(t['order'][0, :, 0, 0, 0, 2, :2].tolist() == [[8, 8], [9, 9], [0, 0], [0, 0]] and
    t['est'][0, 0, 0, 0, 0, 2, :2].tolist() == [3*cm[5], 30*cm[5]],
    'orders raised to non-increasing in r_s, certified where the reference or a farther cell fails')
+w = np.full((2,) + c.SHAPE, np.nan)
+w[:, 0, :2, 0, 0, 0, 2, 0] = [[7e3, 9e3], [8e3, 8e3]]
+p = c.price(t, w)
+ok(p['order'][0, :2, 0, 0, 0, 2, :2].tolist() == [[8, 8], [0, 9]] and p['est'][0, 1, 0, 0, 0, 2, 0] == 0 and
+   p['est'][0, 1, 0, 0, 0, 2, 1] == t['est'][0, 1, 0, 0, 0, 2, 1] and t['order'][0, 1, 0, 0, 0, 2, 0] == 9 and
+   p['w'] is w, 'the cost rule: a cell costlier than certified on the certified route; cheaper or not priced, kept; '
+   'its prices kept')
 syn = c.build({(0, 0, kp, ls, kd, ax): (10.0**(kp + 2*ls + kd + 6 - ax - np.arange(24.0)), 0.0)
                for kp, ls, kd, ax in np.ndindex(2, 3, 9, 7)}, 3.0)
 P = {(0, 0): c.far_pop(50, 1, 0.3), (0, 3): c.far_pop(51, 1, 2.5), (1, 1): c.far_pop(52, 1, 0.6, thin=True),
@@ -81,12 +94,23 @@ with np.errstate(over='ignore'):
     ok(c.lookup(syn, a, b, 1.0, 1e-3)[0][0] > 0 and c.emulate(syn, a, b, 1.0, 1e-3)['status'][0] == 3,
        "the kernel's status kept in a cell: 3 for a pair 1e155 diameters apart")
 
-far = c.calibrate({(0, 0, 0, kd, ax): (*c.far_pop(10 + ax, 100, rs), k) for kd, k in ((2, 1.4), (6, 22.4))
-                   for ax, rs in enumerate(c.RS[:3])}, np.random.default_rng(0))
+far, fm = c.calibrate({(0, 0, 0, kd, ax): (*c.far_pop(10 + ax, 100, rs), k) for kd, k in ((2, 1.4), (6, 22.4))
+                       for ax, rs in enumerate(c.RS[:3])}, np.random.default_rng(0))
 o = far['order'][0, :, :, 0, 0][:, :, [2, 6], :3]
 ok((o > 0).all() and (np.diff(o, axis=3) <= 0).all() and (np.diff(o, axis=0) >= 0).all() and
    (o[:, 1] >= o[:, 0]).all() and (o[:, :, 1] >= o[:, :, 0]).all(),
    'far orders non-increasing in r_s, non-decreasing in the row, family and kappa_d')
+with tempfile.TemporaryDirectory() as d:
+    c.save(os.path.join(d, 'far.npz'), far, fm, '0123abc', seeds=np.arange(10, 13))
+    t, ms, meta = c.load(os.path.join(d, 'far.npz'))
+ok(t.keys() == far.keys() and all((t[x] == far[x]).all() for x in far) and ms.keys() == fm.keys() and
+   all(ms[key].keys() == fm[key].keys() and all((ms[key][x] == fm[key][x]).all() for x in fm[key]) for key in fm) and
+   str(meta['commit']) == '0123abc' and tuple(meta['version']) == pm.version() and
+   str(meta['dll']) == os.path.basename(pm.dll_path) and
+   str(meta['numpy']) == np.__version__ and f'{os.cpu_count()} CPU' in str(meta['host']) and
+   (meta['seeds'] == np.arange(10, 13)).all() and
+   all((c.build(c.maxima(ms), t['zeta'])[x] == far[x]).all() for x in ('order', 'est')),
+   'table, curves and meta saved and loaded; the table rebuilt from its curves')
 a, b = c.far_pop(60, 5, 0.25*(1 - 1e-12))
 k = 1.4*(1 + 1e-12)*np.exp(1j*np.arcsin(0.1*(1 + 1e-12)))
 ok(not refused((0, 0, 1, 2, 0), a, b, k) and refused((0, 0, 1, 2, 0), a, b, k*(1 + 1e-6)) and
@@ -109,6 +133,21 @@ out = c.emulate(far, vt, vs, 1.39, 1e-6)
 ok(len(set(order)) > 1 and (out['est'] == est).all() and
    all((out['L'][order == n] == pm.tested_pairs(vt[order == n], vs[order == n], 1.39, fixed_order=int(n))['L']).all()
        for n in set(order)), 'emulated blocks those of their orders, est from the table')
+r3, lo = far['order'].copy(), far['order'].copy()
+r3[:, 0], lo[:, :, 1] = np.minimum(r3[:, 0], 1), lo[:, :, 0]
+x = c.accept(dict(far, order=r3, est=far['est'] + 1), vt, vs, 1.39)
+ok(not c.accept(far, vt, vs, 1.39).any() and x[0].all() and not x[1:].any() and
+   c.accept(dict(far, est=far['est']*1e-9), vt, vs, 1.39)[:3].all(),
+   'held out: no fresh pair fails the table; with row 3 at degree 1 every one fails tol there, none elsewhere; above '
+   'the rounding floor (rows 3-6) every one fails est divided by 1e9')
+a = c.accept(dict(far, order=lo), vt, vs, 1.39)
+with np.errstate(over='ignore'):
+    rej = c.accept(far, P[0, 0][0], P[0, 0][1] + [1e155, 0, 0], 1.0)
+ok(not a[:, 0].any() and a[:, 1].any(1).all() and not c.accept(dict(far, order=r3), *c.far_pop(30, 10, 0.1), 1.39).any()
+   and not c.accept(far, vt[::30], vs[::30], 61.0).any() and rej.all() and
+   c.accept(syn, *c.far_pop(70, 1, 1000), 59*np.exp(0.1j))[:, 0].all(),
+   'held out: at the L orders the all family fails at every row, L none; the certified route (r_s 0.1, kappa_d 61 at '
+   'status 5) never; a pair rejected (1e155 apart) or with no finite error (underflow) always')
 ok(all((c.emulate(far, a, b, k, 1e-6)[x] == d[x]).all() for a, b, k in ((*c.far_pop(30, 10, 0.1), 1.39),
        (vt[:10], vs[:10], 3.0)) for d in [pm.tested_pairs(a, b, k, tol=1e-6)] for x in d),
    'certified route at r_s 0.1 and in an unmeasured cell')
@@ -116,7 +155,7 @@ ok(all((c.emulate(far, a, b, k, 1e-6)[x] == d[x]).all() for a, b, k in ((*c.far_
 k = 1.4*(1 - 1e-12)
 pops = {(r, 0, 0, 2, ax): (*c.touch_pop(40 + r, 30, route, 45, 90), k)
         for r, route, ax in ((1, 'vertex', 2), (2, 'edge', 2), (3, 'self', 0))}
-touch = c.calibrate(pops, np.random.default_rng(0), zeta=3.0)
+touch = c.calibrate(pops, np.random.default_rng(0), zeta=3.0)[0]
 good = True
 for vt, vs, _ in pops.values():
     for ops, fam in ((pm.L, 'L'), (c.ALL, 'all')):
