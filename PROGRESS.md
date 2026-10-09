@@ -170,16 +170,17 @@ Instruction counts (callgrind, SSE2 build, 20 pairs): touching classes −2…�
 
 ## 1.3 series (opened 2026-10-08)
 
-Five parallel threads, each on its own branches through small pull requests reviewed by the
+Six parallel threads, each on its own branches through small pull requests reviewed by the
 coordinator before merge. A thread edits only the files it owns and its own sub-section here.
 
 | thread | owns | docs |
 |---|---|---|
 | Kernel | `kernel/src`, `kernel/peakmom.h`, `kernel/exports.def`; bindings only in a PR that adds an API entry | handbook 2, 4, 5, 8; textbook mathematics and implementation chapters |
 | Build and infrastructure | CMake, presets, Makefile, `.github`, `kernel/peakmom.f90`, `kernel/peakmom.py`, `kernel/peakmom_mex.c`, `kernel/examples`, README, CHANGELOG | handbook 1, 10; textbook tutorial, build and limits chapters; `kernel/PEAKMOM_KERNEL.md` |
-| Benchmark and validation | `kernel/test`, `kernel/validation` except `kernel/validation/external/`, reference data | handbook 3, 6, 7 |
+| Benchmark and validation | `kernel/test`, `kernel/validation` except `kernel/validation/external/` and `kernel/validation/calibration/`, reference data | handbook 3, 6, 7 |
 | Research | `docs/RESEARCH.md` | handbook 9 |
 | Competitive benchmarking | `docs/BENCHMARKS.md`, `kernel/validation/external/` | `docs/BENCHMARKS.md` |
+| Calibration | `docs/CALIBRATION.md`, `kernel/validation/calibration/` | handbook chapter 11 (F10) |
 
 One exception: the pull request whose change moves an instruction count saves `kernel/validation/data/instr.json`
 again (`instr.py --save`) in the same commit, whichever thread owns it.
@@ -331,3 +332,24 @@ coordinator as bug reports.
 | C8 | EMCC almond and ogive, and the Austin RCS suite where its data are public: PEAKMOM against published solver and measured curves | ☐ | measured data routed to V12; the Austin suite's data sit behind IEEE DataPort (DOI 10.21227/tbn0-sv67), its GitHub mirror is empty |
 | C9 | grade table at the top of `docs/BENCHMARKS.md`: accuracy and cost per class of comparison, with its caveats | ☐ | |
 | C10 | ranked gaps posted here for the kernel and research threads | ☐ | |
+
+### 1.3.6 Calibrated mode
+
+Branch `claude/calib-8liyxn`, restarted from `master` after each merge. Each step F*n* is one pull request and
+its checkpoint ⟂F*n*: CI green, coordinator review, rebase merge. Design, tables and evidence in
+`docs/CALIBRATION.md`; the harness in `kernel/validation/calibration/`; data under
+`/mnt/project-files/calibration/`. No `kernel/src` edits: the kernel thread receives specifications through the
+coordinator.
+
+| # | step | status | notes |
+|---|---|---|---|
+| F1 | `docs/CALIBRATION.md`: parameters, error and acceptance, populations, the option, cost model, hand-off; this checklist | ☑ | pilot: 2,592 far pairs at 14 degrees and 5 $k\,d$, sphere fill by mode (callgrind); certificate 26 % of the $10^{-3}$ fill, fixed work 6.6 k of a 7.5 k far pair; the owner chose the calibrated default at ⟂F1 |
+| F2 | harness: populations by seed, references, error (3.1), cell maxima and table (3.2)–(3.5), the mode emulated through `peakmom.py` by per-order groups of pairs | ☐ | |
+| F3 | far tables: $\bar L$ = 3, 4, 6, 8, both block families, $\kappa_d$ to 60, $r_s$ from 0.25, two $\kappa$ classes, lossy cells; cell size from the margin (3.5); $r_s$ against exact $r$ decided on cost | ☐ | a held-out failure adds optimiser starts over orientation and shape at its cell's corner |
+| F4 | touching tables: self, common edge, common vertex, angle from 5° | ☐ | Note 2's random edge and vertex pairs above tol (§2.8, `/mnt/project-files/research/note2/touch-over-1e-3.json`) need orders up to 5, 9, 14 at $\bar L$ = 3, 6, 8, the sphere's own 3, 6, 8 (`touch_need.py`): cells by what sets the order, else Table 6.1's coarse column |
+| F5 | acceptance by emulation: held-out populations, the corpora and the known worst cases of Table 4.1; the tables into `docs/CALIBRATION.md` | ☐ | no pair above $10^{-\bar L}$ or its `est` |
+| F6 | icosphere fills against Mie (levels 2–4, $ka$ 1.2–19) by emulation: calibrated, certified and EMK's rules | ☐ | far-field RMS dB and relative $L^2$ error by mode |
+| F7 | hand-off specification H1–H5 to the kernel thread through the coordinator | ☐ | |
+| F8 | the kernel's items verified here: blocks bitwise against the emulation, the contract on the corpora | ☐ | kernel PRs, ids from the kernel thread; the PR that lands the mode adds its status 0 to handbook §3.8 |
+| F9 | cost by mode: instructions and ns per entry on the 1280- and 5120-triangle spheres, 1 and 4 threads; a held-out subset per row as a `ctest` case (registered by the build thread) | ☐ | target about 118–146 ns per entry at $10^{-3}$ (projection, §6) |
+| F10 | handbook chapter 11; figures to the competitive thread for `docs/BENCHMARKS.md`, its trusted rows relabelled; the default switch to calibrated | ☐ | the changes of −1 and of the default in the 1.3.0 CHANGELOG |
