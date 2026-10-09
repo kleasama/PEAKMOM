@@ -164,8 +164,8 @@ set_target_properties(test_c PROPERTIES LINKER_LANGUAGE Fortran)
 target_link_options(test_c PRIVATE ${PM_COV} $<${PM_WIN}:-static>)
 add_test(NAME c COMMAND test_c)
 
-# make memcheck: the baseline test programs under valgrind, every check of a suite in one
-# process; label memcheck, which the test presets leave out.
+# make memcheck: the baseline test programs under valgrind, one process per check so that
+# ctest -j spreads a suite over the cores; label memcheck, which the test presets leave out.
 find_program(PM_VALGRIND valgrind)
 if(PM_VALGRIND)
   set(PM_VG ${PM_VALGRIND} -q --error-exitcode=1)
@@ -174,8 +174,10 @@ if(PM_VALGRIND)
   add_test(NAME memcheck.c COMMAND ${PM_VG} $<TARGET_FILE:test_c>)
   set(PM_MEMCHECK memcheck.accuracy memcheck.c)
   foreach(t ${PM_THEMES})
-    add_test(NAME memcheck.${t} COMMAND ${PM_VG} $<TARGET_FILE:test_${t}_peakmom> ${PM_CHECKS_${t}})
-    list(APPEND PM_MEMCHECK memcheck.${t})
+    foreach(c ${PM_CHECKS_${t}})
+      add_test(NAME memcheck.${t}.${c} COMMAND ${PM_VG} $<TARGET_FILE:test_${t}_peakmom> ${c})
+      list(APPEND PM_MEMCHECK memcheck.${t}.${c})
+    endforeach()
   endforeach()
   set_tests_properties(${PM_MEMCHECK} PROPERTIES LABELS memcheck)
 endif()

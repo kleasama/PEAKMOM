@@ -37,7 +37,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 | `reports/` | tables written by the pipeline (not tracked) |
 | `docs/peakmom.tex` (`.pdf`) | textbook |
 | `README.md`, `CHANGELOG.md`, `LICENSE`, `docs/HANDBOOK.md`, `PROGRESS.md` | the entry page, the release notes and the BSD 3-Clause license; this handbook; the progress tracker of the 1.1 and 1.2 series |
-| `.github/workflows/ci.yml` | for every push and pull request: build and test on Ubuntu 24.04 (with Octave, memcheck, the instruction-count gate of §6.4, quick stress, the package config and the package from a venv), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64) |
+| `.github/workflows/ci.yml` | for every push and pull request: build and test on Ubuntu 24.04 (with Octave, quick stress, the package config and the package from a venv; memcheck and the instruction-count gate of §6.4 in jobs of their own on the same image), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64) |
 
 ### 1.2 Pipeline
 
@@ -48,7 +48,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 | `make test` | `ctest --preset release`: 307 tests on a host that runs the three libraries (per library the accuracy suite and one test per themed check, then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (`octave-cli` and `mkoctfile`), the install into `build/release/inst` and the import of its Python package), 308 with Octave; `ctest -L <theme>` or `-R <check>` selects | — |
 | `make bench` | `validation/bench.py`: µs per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, 1 and all threads | `reports/bench.md` |
 | `make bench-instr` | `validation/instr.py`: callgrind instruction counts of the SSE2 library per pair by class, per point and per direction as `bench.py`, and for a 320-triangle sphere fill; load-independent; `--compare validation/data/instr.json` exits 1 on a rise and 2 on a fall above 0.5 % (§6.4) | `reports/instr.md` |
-| `make memcheck` | the `ctest` label `memcheck`, left out by the test presets: valgrind over the SSE2 accuracy suite, each themed suite with all its checks in one process and the C caller, in parallel; exit 1 on any error | — |
+| `make memcheck` | the `ctest` label `memcheck`, left out by the test presets: valgrind over the SSE2 accuracy suite, every themed check in a process of its own and the C caller, in parallel; exit 1 on any error | — |
 | `make validate` | `sphere.py` (Mie: EFIE/MFIE/CFIE, levels 2–3, ka 1, 2.744, 4.493), `dielectric_sphere.py` (PMCHWT), `emcc.py` (almond, ogive) | `reports/sphere.md`, `dielectric_sphere.md`, `emcc.md`, RCS curves `*.csv` |
 | `make all` | `clean build test bench validate` (≈ 6 min on this host) | the above |
 | `cmake --install kernel/build/release --prefix <dir>` | the libraries the host built, `peakmom.h`, `peakmom.f90` under `share/peakmom/`, the Python package `peakmom` beside the libraries (`PYTHONPATH=<dir>/lib`; `bin` on Windows), and the package config: `find_package(peakmom 1.2)` gives `peakmom::peakmom` | an install tree, tested by `ctest` (`install`) |
@@ -712,7 +712,7 @@ again with `--save` in the same commit. A kernel with the touching cut-off `touc
 it with exit 1: at tol $10^{-8}$ ten touching, split and near cases rise by 5.3 % (piercing, $k\,d$ 2.4) to 73.5 %
 (vertex, $k\,d$ 2.4), and near at $k\,d$ 24, contact at 2.4, piercing at 24 and overlap at 2.4 fall by 32, 24,
 13.5 and 0.9 %; one with `max_sinh_step` lowered from 2.5 to 1.5 in `pm_point` fails it on the point class alone
-(+87 % at $k\,d$ 2.4, tol $10^{-8}$), which no pair class sees. CI (the Ubuntu 24.04 job) calls the gate
+(+87 % at $k\,d$ 2.4, tol $10^{-8}$), which no pair class sees. CI (the `gate` job on Ubuntu 24.04) calls the gate
 directly, `python3 kernel/validation/instr.py --compare kernel/validation/data/instr.json`, since
 `make bench-instr` pipes through `tee` without `pipefail`; it needs valgrind, a C compiler, numpy and scipy
 (`sphere.py` imports scipy). The counts belong to the gfortran 13.3 and glibc 2.39 toolchain of ubuntu-24.04 and
