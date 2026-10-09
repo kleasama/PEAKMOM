@@ -1,5 +1,5 @@
-"""Checks of calib.py: populations and their cells, angles, (6.3)-(6.7), lookup, far and touching tables on their
-pairs, emulation.
+"""Checks of calib.py: populations and their cells, angles, the exact distance, (6.3)-(6.7), lookup, far and touching
+tables on their pairs, emulation; the far tables of far.npz rebuilt and on a held-out seed.
 
     python check.py        exit 1 on a failed check
 """
@@ -151,6 +151,40 @@ ok(not a[:, 0].any() and a[:, 1].any(1).all() and not c.accept(dict(far, order=r
 ok(all((c.emulate(far, a, b, k, 1e-6)[x] == d[x]).all() for a, b, k in ((*c.far_pop(30, 10, 0.1), 1.39),
        (vt[:10], vs[:10], 3.0)) for d in [pm.tested_pairs(a, b, k, tol=1e-6)] for x in d),
    'certified route at r_s 0.1 and in an unmeasured cell')
+
+T = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0.0]])
+S = np.array([T + [0.2, 0.1, 0.5], [[0.5, -1, 0.3], [0.5, 1, 0.3], [0.5, 0, 2]]])
+vt, vs = c.far_pop(5, 100, 0.25)
+g, s = c.gap(vt, vs), np.array([st.tri_dist(a, b) for a, b in zip(vt, vs)])
+ok(np.allclose(c.gap(np.tile(T, (2, 1, 1)), S), [0.5, 0.3], rtol=1e-14, atol=0) and (g <= s).all() and
+   (s/g).max() < 1.01 and (c.geom(vt, vs)['rs'] <= g).all(),
+   'exact distance: a face, crossing edges; below the sampled distance, above r_s')
+a, b = c.far_pop(6, 50, 0.5, exact=True)
+ok(np.abs(c.gap(a, b)/c.geom(a, b)['dm'] - 0.5).max() < 1e-12 and (c.geom(a, b)['rs'] < 0.5).all(),
+   'pairs at the exact gap ratio 0.5')
+pop = [c.corner(key, 9, 5) for key in ((1, 2, 3, 1), (0, 0, 0, 6))]
+ok([len(x[0]) for x in pop] == [7, 7] and all(
+    o.all() and all((np.asarray(x) == y).all() for x, y in zip(cl, (0,) + key))
+    for (cl, o), key in zip((c.cell(*x, 1e-9) for x in pop), ((1, 2, 3, 1), (0, 0, 0, 6)))),
+   'corner populations in their cells, with the adversarial families of their class')
+
+table, ms, meta = c.load(os.path.join(c.HERE, 'far.npz'))
+re = c.price(c.build(c.maxima(ms), table['zeta']), table['w'])
+ok(all((re[x] == table[x]).all() for x in ('order', 'est')) and table['zeta'] == meta['zeta'][-1] >= 3,
+   'far table: (6.5) on its cell maxima at its margin, the cost rule on its prices')
+fails, n = 0, 0
+for ls, kd in np.ndindex(len(c.LOSS), len(c.KD)):
+    rng = np.random.default_rng([5000, ls, kd])
+    q = rng.uniform(c.LOSS[ls - 1], c.LOSS[ls]) if ls else 0.0
+    for k, inner in ((c.KD[kd]*np.exp(1j*np.arcsin(c.LOSS[ls])), False),
+                     (rng.uniform(c.KD[kd - 1] if kd else 0, c.KD[kd])*np.exp(1j*np.arcsin(q)), True)):
+        vt, vs = (np.concatenate(x) for x in zip(*(
+            c.far_pop(5000 + 2*np.ravel_multi_index((kp, ls, kd, ax), c.SHAPE[3:]) + inner, 2,
+                      rng.uniform(c.RS[ax], (c.RS + (32,))[ax + 1]) if inner else c.RS[ax], kp == 1)
+            for kp, ax in np.ndindex(2, len(c.RS)))))
+        fails += c.accept(table, vt, vs, k).sum()
+        n += len(vt)
+ok(fails == 0, f'far table on a held-out seed: {n} pairs at the corners and inside their cells, no failure')
 
 k = 1.4*(1 - 1e-12)
 pops = {(r, 0, 0, 2, ax): (*c.touch_pop(40 + r, 30, route, 45, 90), k)

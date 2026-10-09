@@ -967,7 +967,8 @@ optical theorem, Rayleigh limits); \code{validation/sphere.py} solves EFIE, MFIE
 the full fill by default, \code{-{}-sym 1} for sPMCHWT) on icospheres and report RMS dB, $L^2$ far-field (and current) errors and condition numbers
 against it. \code{validation/calibration/calib.py} builds the populations, references and tables of
 Chapter~\ref{ch:calibration}, applies its cost rule, finds the held-out pairs a table fails, saves a table with its
-curves and emulates the calibrated mode through \code{peakmom.py}.
+curves and emulates the calibrated mode through \code{peakmom.py}; \code{calibration/far.py} builds the far
+tables \code{far.npz} (Section~\ref{cal-sec-3}; about 1.5~hours on 2 processes of a busy host).
 
 %======================================================================================
 \chapter{Mathematics}
@@ -3389,7 +3390,8 @@ certificate. Steps F1--F10 are in \code{PROGRESS.md}, \S1.3.6; Note~$n$ and rank
 
 Host: Intel Xeon Processor @ 2.10~GHz, 4 vCPU, AVX-512; gfortran 13.3.0, NumPy 2.5.3. Pilot of F1: the library of
 e69f8d7, instructions of its SSE2 build under callgrind, times (Section~\ref{cal-sec-6}) of its AVX-512 build on
-one thread. F2: the library of 837eaca, deposit \code{calibration/f2/}.
+one thread. F2: the library of 837eaca, deposit \code{calibration/f2/}. F3: the same library, \code{far.py}
+(\code{far.npz}): errors of its AVX-512 build, instructions of its SSE2 build under callgrind.
 
 \section{Premise}
 \label{cal-sec-1}
@@ -3664,6 +3666,113 @@ touching orders 1, 2 against certified $10^{-12}$: level-3 sphere, random pairs 
 \bottomrule
 \end{longtable}}
 
+The far tables (F3, \code{far.py}, \code{far.npz}): 378 cells (two $\kappa$ classes, three losses, nine
+$\kappa_d$ and seven $r_s$ bins) at their corners, 24 degrees from 1 to 40 and both families against degree 40,
+the degrees after the first whose largest error is below $10^{-13}$ taking its error. References hold to
+$2.3\cdot10^{-13}$ up to $\kappa_d$ 11.2, $6.6\cdot10^{-12}$ at 22.4 and $8.7\cdot10^{-5}$ at 44.8 (rows 3 only);
+the bin to 60 (20 pairs a cell, $2.5\cdot10^{-1}$) is certified. 2,450 of the 3,024 cell rows (row, family,
+cell) have a degree by \eqref{cal-eq-3.3}; the cost rule leaves 1,625.
+
+{\small
+\begin{longtable}{@{}lrrrr@{}}
+\caption{Ratio of the maxima of random halves \eqref{cal-eq-3.5}, over the 329 cells with a reference, by the
+pairs a cell (the first $m$ of each, its adversarial ones among them).}\label{cal-tab-3.4}\\
+\toprule
+pairs a cell & 125 & 250 & 500 & 502 (all)\\
+\midrule
+\endfirsthead
+median & 1.46 & 1.39 & 1.33 & 1.32\\
+90th percentile & 3.76 & 3.38 & 3.06 & 2.87\\
+99th percentile, $\zeta$ & 77.9 & 63.7 & 48.0 & 45.4\\
+\bottomrule
+\end{longtable}}
+
+$\zeta = 45.4$ is set by the regular cells at $r_s$ 0.25 and 0.5 (99th percentile of their ratios 246 and 44;
+3.6--8.1 from $r_s = 1$; 5.1--10.7 over the thin cells): there an adversarial family, in every population, lies
+in one half and sets its maximum. It falls slowly with the population, so no cell size brings it near 3; the
+choice between \eqref{cal-eq-3.5} as written and halves of the random pairs alone is open (F3).
+
+{\small
+\begin{longtable}{@{}rr*{7}{c}@{}}
+\caption{Far degree $d_{\mathcal C}$ \eqref{cal-eq-3.3} of the regular real-$k$ cells at $\zeta = 45.4$, family
+$\mathcal L$/all, by $\kappa_d$ (upper edge of its bin) and $r_s$ (lower edge); in parentheses where the cost rule
+takes the certified route, -- where no reference holds. Thin cells take at most two rules more than the regular
+cell, lossy ones at most one.}\label{cal-tab-3.5}\\
+\toprule
+$\kappa_d$ & $\bar L$ & 0.25 & 0.5 & 1 & 2 & 4 & 8 & 16\\
+\midrule
+\endfirsthead
+\toprule
+$\kappa_d$ & $\bar L$ & 0.25 & 0.5 & 1 & 2 & 4 & 8 & 16\\
+\midrule
+\endhead
+0.35 & 3 & (8)/(10) & (6)/(8) & 4/(6) & 4/5 & 4/4 & 4/4 & 2/4\\
+ & 4 & (10)/(12) & (8)/(9) & (6)/(8) & 4/(6) & 4/5 & 4/4 & 4/4\\
+ & 6 & (17)/(17) & (12)/(13) & 9/(10) & 6/8 & 5/6 & 4/(6) & 4/5\\
+ & 8 & (20)/(22) & (17)/(17) & (12)/(12) & 9/(10) & 6/8 & 6/6 & 6/6\\
+0.7 & 3 & 8/(10) & (6)/(8) & 4/(6) & 4/5 & 4/4 & 4/4 & 4/4\\
+ & 4 & (10)/(12) & (8)/(9) & (6)/(8) & 4/(6) & 4/5 & 4/5 & 4/5\\
+ & 6 & (17)/(17) & (12)/(13) & 9/(10) & 6/8 & 6/6 & 6/6 & (6)/(6)\\
+ & 8 & (20)/(22) & (17)/(17) & (12)/(12) & 9/(10) & 6/8 & 6/8 & 6/8\\
+1.4 & 3 & 8/(10) & 6/(8) & 4/(6) & 4/5 & 4/5 & 4/5 & 4/5\\
+ & 4 & (10)/(12) & 8/(9) & 6/(8) & (6)/(6) & (6)/(6) & (6)/(6) & 5/(6)\\
+ & 6 & (17)/(17) & (12)/(13) & 9/(10) & 6/8 & 6/8 & 6/8 & 6/8\\
+ & 8 & (20)/(22) & (17)/(17) & (12)/(12) & 9/(10) & 8/9 & 8/9 & 8/9\\
+2.8 & 3 & 9/(10) & 6/(8) & (6)/(6) & (6)/(6) & (6)/(6) & (6)/(6) & (6)/(6)\\
+ & 4 & 10/(12) & 9/9 & 8/8 & 8/8 & 8/8 & 8/8 & 8/8\\
+ & 6 & (17)/(17) & (12)/(13) & 9/(10) & 9/(10) & 9/(10) & 9/(10) & 9/(10)\\
+ & 8 & (20)/(22) & (17)/(17) & 12/12 & 12/12 & 12/12 & (12)/(12) & (12)/(12)\\
+5.6 & 3 & 10/10 & (10)/(10) & (10)/(10) & (10)/(10) & (10)/(10) & (9)/(10) & (9)/(10)\\
+ & 4 & 12/12 & (12)/(12) & (12)/(12) & (12)/(12) & (12)/(12) & (10)/(12) & (10)/(12)\\
+ & 6 & (17)/(17) & 13/13 & 13/13 & 13/13 & 13/13 & 13/13 & (13)/(13)\\
+ & 8 & (20)/(22) & (17)/(17) & 14/14 & 14/14 & 14/14 & 14/14 & (14)/14\\
+11.2 & 3 & 14/14 & 14/14 & (14)/(14) & (14)/(14) & (14)/(14) & (14)/(14) & (14)/(14)\\
+ & 4 & 17/17 & (17)/(17) & (17)/(17) & (17)/(17) & (17)/(17) & (17)/(17) & (17)/(17)\\
+ & 6 & 18/18 & 18/18 & 18/18 & 18/18 & (18)/(18) & (18)/(18) & 18/18\\
+ & 8 & 22/22 & 22/22 & (22)/(22) & (22)/(22) & (22)/(22) & (22)/(22) & (22)/(22)\\
+22.4 & 3 & 22/22 & 22/22 & 22/22 & (22)/(22) & (22)/(22) & (22)/(22) & (22)/(22)\\
+ & 4 & 24/24 & 24/24 & 24/24 & (24)/(24) & (24)/(24) & (24)/(24) & (24)/(24)\\
+ & 6 & 26/26 & 26/26 & 26/26 & 26/26 & 26/26 & (26)/(26) & 26/26\\
+ & 8 & 30/30 & 30/30 & 30/30 & 30/30 & 30/30 & (30)/(30) & (30)/(30)\\
+44.8 & 3 & 36/36 & 36/36 & 36/36 & (36)/(36) & (36)/(36) & (36)/(36) & (36)/(36)\\
+ & 4 & --/-- & --/-- & --/-- & --/-- & --/-- & --/-- & --/--\\
+ & 6 & --/-- & --/-- & --/-- & --/-- & --/-- & --/-- & --/--\\
+ & 8 & --/-- & --/-- & --/-- & --/-- & --/-- & --/-- & --/--\\
+\bottomrule
+\end{longtable}}
+
+Cost rule (\code{calib.price}): per cell row, the instructions of the far rules (\code{pm\_far\_tri}, callgrind,
+SSE2) of 20 of the cell's pairs at $10^{-\bar L}$, one rule at $d_{\mathcal C}$ against certified; the rest of a
+pair is taken as equal, which favours the certified route (it keeps its ladder and the exact distance). One rule
+costs a median 0.76 of the certified rules (5th--95th percentile 0.38--1.85); 825 of the 2,450 cell rows take the
+certified route, where $\zeta$ lifts $d_{\mathcal C}$ above the rules the certificate accepts: most at $r_s \le 1$,
+for the family all and from $\kappa_d$ 5.6. The rules of degrees 1--40 at $\kappa_d$ 1.4, $r_s = 1$, tol $10^{-6}$ give
+$\mathcal W_1$ = 88.9 ($\mathcal L$) and 177.1 (all) instructions a point pair in \eqref{cal-eq-1.1}.
+
+{\small
+\begin{longtable}{@{}lrrrr@{}}
+\caption{$r_s$ against the exact $r$: far rules of the sphere of Table~\ref{cal-tab-1.1} (809,950 pairs from
+$r_s = 0.25$; 805,450 at $\bar L = 8$, where a cell is certified) by the $\mathcal L$ rows, instructions a pair
+at $\mathcal W_1 = 88.9$; cells by $r$ from a table of the regular real-$k$ cells to $\kappa_d$ 1.4 at the exact
+$r$ (500 pairs a cell), with the exact distance (3.1\,k, Note~8) only where $r_c$ of (8.3) gives another degree
+than $r_s$.}\label{cal-tab-3.6}\\
+\toprule
+$\bar L$ & by $r_s$ & by $r$ & pairs with the distance & choice\\
+\midrule
+\endfirsthead
+3 & 3,434 & 3,948 & 5.3\,\% & $r_s$\\
+4 & 13,172 & 13,537 & 1.8\,\% & $r_s$\\
+6 & 16,320 & 16,462 & 5.3\,\% & $r_s$\\
+8 & 30,381 & 30,044 & 11.9\,\% & $r_s$\\
+\bottomrule
+\end{longtable}}
+
+Cells binned by $r$ need higher degrees at the same edge (12 against 8 at $r = 0.25$, $\bar L = 3$): a pair at
+$r_s = 0.25$ lies at a larger $r$. The cells stay binned by $r_s$: 0.9--13\,\% cheaper at $\bar L$ = 3--6, 1.1\,\%
+dearer at 8, and no exact distance (H2). \code{check.py} rebuilds the table from its maxima and prices and holds
+a held-out seed (two pairs at each corner and two inside each cell, 1,512 pairs, every row and family) with no
+failure, so no optimiser starts are added.
+
 \section{Populations}
 \label{cal-sec-4}
 
@@ -3681,7 +3790,8 @@ set & content & use\\
 \endhead
 far cells & per cell, at its corner: random triangles below \code{thin\_cond} and thin ones (cap, needle, sliver,
   height $10^{-2.99}$--$10^{-1.05}$ of the base, $\kappa$ 11--977), turned at random, placed along a random
-  direction at the cell's $r_s$; real $k$ and $\operatorname{Im} k/|k|$ = 0.1, 0.3 &
+  direction at the cell's $r_s$; real $k$ and $\operatorname{Im} k/|k|$ = 0.1, 0.3; F3: 500 pairs a cell (20 in
+  the bin from $\kappa_d$ 44.8), seed 1000 plus the cell's index, and the adversarial families of its class &
   \eqref{cal-eq-3.2}, \eqref{cal-eq-3.5}\\
 adversarial far & the four families of \code{check\_far} (needle of $\kappa$ 999 above and beside its copy, edge
   facing its mirror, small triangle facing an edge) at every $r_s$ bin & worst orientation\\
