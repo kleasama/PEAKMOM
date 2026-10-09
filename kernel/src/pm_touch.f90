@@ -39,6 +39,8 @@ module pm_touch
   real(dp), parameter :: min_width = 1.0e-15_dp
   real(dp), parameter :: brk_eps = 1.0e-6_dp
   real(dp), parameter :: par_eps = 1.0e-8_dp
+  ! Miller's recurrence: a lane past big is scaled by 1/big.
+  real(dp), parameter :: big = 1.0e100_dp
   real(dp), parameter :: bary1(3) = [1.0_dp, 0.0_dp, 0.0_dp]
   real(dp), parameter :: bary2(3) = [0.0_dp, 1.0_dp, 0.0_dp]
   real(dp), parameter :: bary3(3) = [0.0_dp, 0.0_dp, 1.0_dp]
@@ -614,8 +616,9 @@ contains
 ! (unused lanes: rz of lane ns, ww = 0): the Legendre moments l(d) = int_0^1 P_d(2t-1)
 ! e^(i kap t) dt, kap = k rz, in real and imaginary strips.  Lanes with |kap| below kap_fwd take
 ! Miller's backward recurrence l(d-1) = l(d+1) - (2d+1) (2i/kap) l(d) from the degree
-! nd + 8 + |kap|/2 of the largest such lane, rescaled when it grows past 1e100, normalised
-! by l(0) or l(1) (Taylor series for |kap| < 1/2); the lanes at or above kap_fwd take the
+! nd + 8 + |kap|/2 of the largest such lane, rescaled when it grows past big, normalised
+! by l(0) or l(1) (Taylor series for |kap| < 1/2), for real k as one real recurrence
+! (miller_real); the lanes at or above kap_fwd take the
 ! forward recurrence from l(0) and l(1), stable while d < |kap|/2 and nd steps long.
 
   pure subroutine kernel_strip(c, ns, rz, zn, ww, ma, mc)
@@ -628,7 +631,6 @@ contains
     complex(dp), intent(out) :: ma(strip, max_lagrange), mc(strip, max_lagrange)
 
 ! Local variables
-    real(dp), parameter :: big = 1.0e100_dp
     real(dp), dimension(strip) :: g, ak, kr, ki, er, ei, rr, ri, l0r, l0i, l1r, l1i, gz
     real(dp), dimension(strip) :: far, fai, fbr, fbi, fcr, fci, wr, wi, tr, ti
     real(dp) :: lr(strip, 0:max_legendre), li(strip, 0:max_legendre), akm, kap_fwd
@@ -692,57 +694,61 @@ contains
       if (.not.fwd(kk)) akm = max(akm, ak(kk))
     end do
     ds = c%nd + 8 + ceiling(0.5_dp*akm)
-    ! f(d-1) = f(d+1) - (2d+1) r f(d) from f(ds+1) = 0, f(ds) = 1, three steps per turn
-    ! rotating the roles of fa, fb, fc; a lane past big is scaled down with what it stored
-    ! (only lanes with |kap| < 0.02 can get there within the steps of ds).
+    ! Complex k: f(d-1) = f(d+1) - (2d+1) r f(d) from f(ds+1) = 0, f(ds) = 1, three
+    ! steps per turn rotating the roles of fa, fb, fc; a lane past big is scaled down with
+    ! what it stored (only lanes with |kap| < 0.02 can get there within the steps of ds).
     grd = any(ak(1:ns).ge.1.0e-10_dp .and. ak(1:ns).lt.0.02_dp)
-    far = 0
-    fai = 0
-    fbr = 1
-    fbi = 0
-    d = ds
-    do while (d.ge.3)
-      call miller(d, c%nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
-      call miller(d - 1, c%nd, rr, ri, fbr, fbi, fcr, fci, far, fai, lr, li)
-      call miller(d - 2, c%nd, rr, ri, fcr, fci, far, fai, fbr, fbi, lr, li)
-      d = d - 3
-      if (.not.grd) cycle
-      sel = abs(far).gt.big .or. abs(fai).gt.big
-      if (any(sel)) then
-        tr = merge(1/big, 1.0_dp, sel)
-        far = far*tr
-        fai = fai*tr
-        fbr = fbr*tr
-        fbi = fbi*tr
-        do kk = max(d, 0), c%nd
-          lr(:, kk) = lr(:, kk)*tr
-          li(:, kk) = li(:, kk)*tr
-        end do
+    if (abs(c%ki).le.0.0_dp) then
+      call miller_real(ds, c%nd, grd, ri, l0r, l0i, l1r, l1i, lr, li)
+    else
+      far = 0
+      fai = 0
+      fbr = 1
+      fbi = 0
+      d = ds
+      do while (d.ge.3)
+        call miller(d, c%nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
+        call miller(d - 1, c%nd, rr, ri, fbr, fbi, fcr, fci, far, fai, lr, li)
+        call miller(d - 2, c%nd, rr, ri, fcr, fci, far, fai, fbr, fbi, lr, li)
+        d = d - 3
+        if (.not.grd) cycle
+        sel = abs(far).gt.big .or. abs(fai).gt.big
+        if (any(sel)) then
+          tr = merge(1/big, 1.0_dp, sel)
+          far = far*tr
+          fai = fai*tr
+          fbr = fbr*tr
+          fbi = fbi*tr
+          do kk = max(d, 0), c%nd
+            lr(:, kk) = lr(:, kk)*tr
+            li(:, kk) = li(:, kk)*tr
+          end do
+        end if
+      end do
+      if (d.eq.2) then
+        call miller(2, c%nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
+        call miller(1, c%nd, rr, ri, fbr, fbi, fcr, fci, far, fai, lr, li)
+      else if (d.eq.1) then
+        call miller(1, c%nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
       end if
-    end do
-    if (d.eq.2) then
-      call miller(2, c%nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
-      call miller(1, c%nd, rr, ri, fbr, fbi, fcr, fci, far, fai, lr, li)
-    else if (d.eq.1) then
-      call miller(1, c%nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
+      ! Scale every lane by w/l(d) at the degree d = 0 or 1 of the larger |l|; er, ei are
+      ! spent.
+      associate (qr => er, qi => ei)
+      sel = l0r**2 + l0i**2.ge.l1r**2 + l1i**2
+      wr = merge(l0r, l1r, sel)
+      wi = merge(l0i, l1i, sel)
+      tr = merge(lr(:, 0), lr(:, 1), sel)
+      ti = merge(li(:, 0), li(:, 1), sel)
+      qr = 1/max(tr*tr + ti*ti, tiny(1.0_dp))
+      qi = (wi*tr - wr*ti)*qr
+      qr = (wr*tr + wi*ti)*qr
+      do d = 0, c%nd
+        tr = lr(:, d)
+        lr(:, d) = qr*tr - qi*li(:, d)
+        li(:, d) = qr*li(:, d) + qi*tr
+      end do
+      end associate
     end if
-    ! Scale every lane by w/l(d) at the degree d = 0 or 1 of the larger |l|; er, ei are
-    ! spent.
-    associate (qr => er, qi => ei)
-    sel = l0r**2 + l0i**2.ge.l1r**2 + l1i**2
-    wr = merge(l0r, l1r, sel)
-    wi = merge(l0i, l1i, sel)
-    tr = merge(lr(:, 0), lr(:, 1), sel)
-    ti = merge(li(:, 0), li(:, 1), sel)
-    qr = 1/max(tr*tr + ti*ti, tiny(1.0_dp))
-    qi = (wi*tr - wr*ti)*qr
-    qr = (wr*tr + wi*ti)*qr
-    do d = 0, c%nd
-      tr = lr(:, d)
-      lr(:, d) = qr*tr - qi*li(:, d)
-      li(:, d) = qr*li(:, d) + qi*tr
-    end do
-    end associate
     if (any(fwd)) then
       ! l(d+1) = l(d-1) + (2d+1) r l(d) from l(0), l(1), for the lanes at or above kap_fwd.
       far = l0r
@@ -823,6 +829,107 @@ contains
 ! Finished
     return
   end subroutine miller
+
+
+!=========================================================================================
+! Miller's recurrence and the normalisation of kernel_strip for real k (r = i ri): l(d) is
+! real for even ds - d and imaginary for odd, so its nonzero part u(d) runs one real
+! recurrence u(d-1) = u(d+1) -+ (2d+1) ri u(d) from u(ds+1) = 0, u(ds) = 1, rescaled past
+! big where the complex one is (miller_scale); lr + i li = l(d) w/l(d0), d0 = 0 or 1 of
+! the larger |w|, w = l0 or l1.  The operations of the complex recurrence, its zero parts
+! left out.
+
+  pure subroutine miller_real(ds, nd, grd, ri, l0r, l0i, l1r, l1i, lr, li)
+    implicit none
+
+! Parameters
+    integer, value :: ds, nd
+    logical, value :: grd
+    real(dp), intent(in), dimension(strip) :: ri, l0r, l0i, l1r, l1i
+    real(dp), intent(out) :: lr(strip, 0:max_legendre), li(strip, 0:max_legendre)
+
+! Local variables
+    real(dp), dimension(strip) :: fa, fb, wr, wi, tr, ti, qr, qi
+    integer :: d
+    logical :: sel(strip)
+
+    ! Two steps per turn from fa = u(d+1), fb = u(d), (ds - d) even: fa = u(d-1) with the
+    ! sign of a real l(d), then fb = u(d-2) with that of an imaginary l(d-1).
+    fa = 0
+    fb = 1
+    d = ds
+    do while (d.ge.1)
+      fa = fa - (2*d + 1)*(ri*fb)
+      if (d - 1.le.nd) lr(:, d - 1) = fa
+      if (grd .and. mod(ds - d, 3).eq.2) then
+        sel = abs(fb).gt.big
+        if (any(sel)) call miller_scale(sel, d - 1, nd, fa, fb, lr)
+      end if
+      if (d.eq.1) exit
+      fb = fb + (2*d - 1)*(ri*fa)
+      if (d - 2.le.nd) lr(:, d - 2) = fb
+      if (grd .and. mod(ds - d + 1, 3).eq.2) then
+        sel = abs(fa).gt.big
+        if (any(sel)) call miller_scale(sel, d - 2, nd, fa, fb, lr)
+      end if
+      d = d - 2
+    end do
+    sel = l0r**2 + l0i**2.ge.l1r**2 + l1i**2
+    wr = merge(l0r, l1r, sel)
+    wi = merge(l0i, l1i, sel)
+    if (mod(ds, 2).eq.0) then
+      tr = merge(lr(:, 0), 0.0_dp, sel)
+      ti = merge(0.0_dp, lr(:, 1), sel)
+    else
+      tr = merge(0.0_dp, lr(:, 1), sel)
+      ti = merge(lr(:, 0), 0.0_dp, sel)
+    end if
+    qr = 1/max(tr*tr + ti*ti, tiny(1.0_dp))
+    qi = (wi*tr - wr*ti)*qr
+    qr = (wr*tr + wi*ti)*qr
+    do d = 0, nd
+      tr = lr(:, d)
+      if (mod(ds - d, 2).eq.0) then
+        lr(:, d) = qr*tr
+        li(:, d) = qi*tr
+      else
+        lr(:, d) = -(qi*tr)
+        li(:, d) = qr*tr
+      end if
+    end do
+
+! Finished
+    return
+  end subroutine miller_real
+
+
+!=========================================================================================
+! Rescaling of miller_real: the lanes sel of fa, fb and of the stored moments lr(:, d0:nd)
+! times 1/big.
+
+  pure subroutine miller_scale(sel, d0, nd, fa, fb, lr)
+    implicit none
+
+! Parameters
+    logical, intent(in) :: sel(strip)
+    integer, value :: d0, nd
+    real(dp), intent(inout), dimension(strip) :: fa, fb
+    real(dp), intent(inout) :: lr(strip, 0:max_legendre)
+
+! Local variables
+    real(dp) :: tr(strip)
+    integer :: kk
+
+    tr = merge(1/big, 1.0_dp, sel)
+    fa = fa*tr
+    fb = fb*tr
+    do kk = d0, nd
+      lr(:, kk) = lr(:, kk)*tr
+    end do
+
+! Finished
+    return
+  end subroutine miller_scale
 
 
 !=========================================================================================
