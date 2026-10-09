@@ -19,6 +19,9 @@ import peakmom as pm  # noqa: E402
 import mie  # noqa: E402
 
 ETA = 376.730313668
+TH = np.radians(np.arange(181.0))  # theta, directions and co-polar unit vectors on the cuts phi = 0 and 90 degrees
+RHAT = np.vstack([np.stack([np.sin(TH), 0*TH, np.cos(TH)], 1), np.stack([0*TH, np.sin(TH), np.cos(TH)], 1)])
+UHAT = np.vstack([np.stack([np.cos(TH), 0*TH, -np.sin(TH)], 1), np.tile([-1.0, 0, 0], (TH.size, 1))])
 
 
 def icosphere(level):
@@ -101,6 +104,16 @@ def moments(mesh, k, dirs):
     return H
 
 
+def excitation(mesh, k):
+    """<f, E^inc>, <f, n x H^inc>, the map from RWG currents to the far field at RHAT, and Mie's far field
+    there."""
+    H = moments(mesh, k, np.vstack([[0, 0, 1.0], -RHAT]))
+    nxy = np.repeat(np.stack([-mesh.n[:, 2], np.zeros(len(mesh.n)), mesh.n[:, 0]], 1), 3, axis=0)
+    M = 1j*k*ETA/(4*np.pi)*np.einsum('dc,ndc->dn', UHAT, mesh.todof(H[:, 1:]))
+    return (mesh.todof(H[:, 0, 0]), mesh.todof(np.einsum('sc,sc->s', nxy, H[:, 0]))/ETA, M,
+            np.concatenate(mie.far_field(k, TH)))
+
+
 def openblas():
     """The OpenBLAS of scipy (scipy/.libs or scipy.libs) as (file, get, set) of its thread count, or None."""
     d = os.path.dirname(scipy.__file__)
@@ -147,18 +160,10 @@ def solve(Z, V, sym=False):
 
 def run(level, ka, tol, threads=0):
     mesh = Mesh(*icosphere(level))
-    th = np.radians(np.arange(181.0))
-    z, s, c = np.zeros_like(th), np.sin(th), np.cos(th)
-    rhat = np.vstack([np.stack([s, z, c], 1), np.stack([z, s, c], 1)])
-    uhat = np.vstack([np.stack([c, z, -s], 1), np.tile([-1.0, 0, 0], (th.size, 1))])
     t0 = time.perf_counter()
     ZL, ZM, not_met = fill(mesh, ka, tol, threads)
     t_fill = time.perf_counter() - t0
-    H = moments(mesh, ka, np.vstack([[0, 0, 1.0], -rhat]))
-    nxy = np.repeat(np.stack([-mesh.n[:, 2], np.zeros(len(mesh.n)), mesh.n[:, 0]], 1), 3, axis=0)
-    VE, VH = mesh.todof(H[:, 0, 0]), mesh.todof(np.einsum('sc,sc->s', nxy, H[:, 0]))/ETA
-    Nd = mesh.todof(H[:, 1:])
-    Fref = np.concatenate(mie.far_field(ka, th))
+    VE, VH, M, Fref = excitation(mesh, ka)
     Jref = mie.surface_current(ka, mesh.cen/np.linalg.norm(mesh.cen, axis=1)[:, None], ETA)
     Jref -= mesh.n*np.einsum('tc,tc->t', mesh.n, Jref)[:, None]
     sym = np.abs(ZL - ZL.T).max()/np.abs(ZL).max()
@@ -166,7 +171,7 @@ def run(level, ka, tol, threads=0):
     for name, Z, V, sy in (('EFIE', ZL, VE, True), ('MFIE', ZM, VH, False),
                            ('CFIE', 0.5*(ZL + ETA*ZM), 0.5*(VE + ETA*VH), False)):
         coeffs, cond = solve(Z, V, sy)                     # the EFIE matrix is complex symmetric
-        F = far[name] = 1j*ka*ETA/(4*np.pi)*np.einsum('dc,dc->d', uhat, np.einsum('n,ndc->dc', coeffs, Nd))
+        F = far[name] = M @ coeffs
         slot = np.zeros(3*len(mesh.V), complex)
         slot[mesh.plus], slot[mesh.minus] = coeffs, -coeffs
         J = np.einsum('ta,tac->tc', slot.reshape(-1, 3), mesh.fc)
@@ -175,7 +180,7 @@ def run(level, ka, tol, threads=0):
                      np.sqrt(np.sum(mesh.area[:, None]*np.abs(J - Jref)**2)/np.sum(mesh.area[:, None]*np.abs(Jref)**2)),
                      cond))
     return dict(level=level, N=len(mesh.plus), ka=ka, tol=tol, fill=t_fill, not_met=not_met, sym=sym, rows=rows,
-                theta=th, far_mie=Fref, far=far)
+                theta=TH, far_mie=Fref, far=far)
 
 
 if __name__ == '__main__':

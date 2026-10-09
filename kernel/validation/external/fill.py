@@ -24,8 +24,7 @@ import numpy as np  # noqa: E402
 import scipy.sparse as sp  # noqa: E402
 import bempp_cl.api as bempp  # noqa: E402
 from bench import best, steady  # noqa: E402
-import mie  # noqa: E402
-from sphere import ETA, Mesh, icosphere, moments, solve  # noqa: E402
+from sphere import ETA, Mesh, excitation, icosphere, solve  # noqa: E402
 
 pm = pairs.pm
 bempp.DEFAULT_DEVICE_INTERFACE = 'opencl'
@@ -83,24 +82,12 @@ def error(Z, R):
     return max(np.abs(z - r).max()/np.abs(r).max() for z, r in zip(Z, R))
 
 
-def excitation(mesh, k):
-    """<f, E^inc> of sphere.py's plane wave, the map from RWG currents to the far field on the cuts phi = 0 and
-    90 degrees, and Mie's far field there."""
-    th = np.radians(np.arange(181.0))
-    z, s, c = np.zeros_like(th), np.sin(th), np.cos(th)
-    rhat = np.vstack([np.stack([s, z, c], 1), np.stack([z, s, c], 1)])
-    uhat = np.vstack([np.stack([c, z, -s], 1), np.tile([-1.0, 0, 0], (th.size, 1))])
-    H = moments(mesh, k, np.vstack([[0, 0, 1.0], -rhat]))
-    return (mesh.todof(H[:, 0, 0]), 1j*k*ETA/(4*np.pi)*np.einsum('dc,ndc->dn', uhat, mesh.todof(H[:, 1:])),
-            np.concatenate(mie.far_field(k, th)))
-
-
 def graded(Z, p, exc):
     """RMS dB and L2 error against Mie of the far field of the EFIE solution of Z, whose DOFs are PEAKMOM's p;
     Z is overwritten."""
     if exc is None:
         return ''
-    V, M, F0 = exc
+    V, _, M, F0 = exc
     F = M[:, p] @ solve(Z, V[p])[0]
     db = 20*np.log10(np.abs(F/F0))
     return f' {np.sqrt(np.mean(db**2)):.4f} | {np.linalg.norm(F - F0)/np.linalg.norm(F0):.2e} |'
