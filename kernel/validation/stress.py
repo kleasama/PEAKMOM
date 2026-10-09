@@ -803,18 +803,52 @@ def check_api(rng):
     r = pm.tested_pairs(bad, T, k, ops=pm.L, tol=1e-7)
     ok = r['status'][5] == 4 and np.all(r['status'][np.arange(n) != 5] == 0) and np.array_equal(r['L'][6], g1['L'][6, 6])
     record('api/status-isolation', 'degenerate pair 5 of 40', 0 if ok else 1, 1e-300, 0, 0 if ok else 3)
-    # concurrent callers
-    out = [None]*4
+    # concurrent callers: four threads at once through each batched entry on a pool of 4, each at a k of its own,
+    # against one caller at a time; then each through an input error of its own against its message
+    u = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0]])
+    px = rng.normal(size=(20000, 3))*3
+    dw = rng.normal(size=(20000, 3))
+    dw /= np.linalg.norm(dw, axis=1)[:, None]
+    run = (lambda q, th: pm.tested_blocks(T, T, q, ops=pm.L | pm.NK, tol=1e-7, threads=th),
+           lambda q, th: pm.tested_pairs(T, np.roll(T, 1, axis=0), q, ops=15, tol=1e-7, threads=th),
+           lambda q, th: pm.point_moments(T[0], q, px, p=2, tol=1e-8, threads=th),
+           lambda q, th: pm.pw_moments(T[0], q, dw, p=3, tol=1e-8, threads=th))
+    fail = ((lambda: pm.moments_pair(u, u + [0, 0, 1], 1.0, p=0), 'peakmom_eval_moments_pair: bad p or parts'),
+            (lambda: pm.point_moments(u, 1.0, px[:1], p=0), 'peakmom_eval_point_moments: bad p or npts'),
+            (lambda: pm.pw_moments(u, 1.0, dw[:1], p=0), 'peakmom_eval_pw_moments: bad p or ndir'),
+            (lambda: pm.tested_pairs(u[None], u[None] + [0, 0, 1], 1.0, p=0),
+             'peakmom_eval_tested_pairs: bad counts, p, ops or family'))
+    ks = k + 0.25*np.arange(4)
+    ref = [[f(q, 4) for q in ks] for f in run]
+    same, right, go = [0]*4, [0]*4, threading.Barrier(4, timeout=120)
 
     def worker(i):
-        out[i] = pm.tested_blocks(T, T, k, ops=pm.L | pm.NK, tol=1e-7, threads=2)
+        for f, r0 in zip(run, ref):
+            go.wait()
+            try:
+                r = f(ks[i], 4)
+                same[i] += all(np.array_equal(r[x], r0[i][x]) for x in r)
+            except pm.PeakmomError:
+                pass
+        go.wait()
+        for _ in range(500):
+            try:
+                fail[i][0]()
+            except pm.PeakmomError as e:
+                right[i] += str(e) == fail[i][1]
 
-    th = [threading.Thread(target=worker, args=(i,)) for i in range(4)]
+    th = [threading.Thread(target=worker, args=(i,), daemon=True) for i in range(4)]
     [t.start() for t in th]
-    [t.join() for t in th]
-    ref = pm.tested_blocks(T, T, k, ops=pm.L | pm.NK, tol=1e-7, threads=1)
-    same = all(np.array_equal(o[x], ref[x]) for o in out for x in ref)
-    record('api/concurrent-callers', '4 threads x tested_blocks', 0 if same else 1, 1e-300, 0, 0 if same else 3)
+    [t.join(75) for t in th]
+    ok = same == [4]*4
+    record('api/concurrent-callers', '4 threads at 4 k through blocks, pairs, points, directions against one at a time',
+           0 if ok else 1, 1e-300, 0, 0 if ok else 3)
+    ok = right == [500]*4
+    record('api/concurrent-last-error', '4 threads x 500 errors of their own', 0 if ok else 1, 1e-300, 0, 0 if ok else 3)
+    if any(t.is_alive() for t in th):  # a caller stuck in the pool: the report so far, before the next pool call
+        report(list(dict.fromkeys(r['check'].split('/')[0] for r in R)))
+        sys.stdout.flush()
+        os._exit(1)
     # large batches, points and directions
     big = np.array([random_tri(rng) + rng.normal(size=3)*60 for _ in range(2000 if QUICK else 20000)])
     r = pm.tested_pairs(big, np.roll(big, 1, axis=0), k, ops=pm.L, tol=1e-6)

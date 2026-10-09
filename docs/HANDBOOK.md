@@ -648,7 +648,7 @@ Perregrini in 40-digit arithmetic), the jump relations of the potentials, dense 
 | points | jump relations across the surface, the limit onto it, scale, far field |
 | pw | plane-wave moments against a dense product rule and the exact $k = 0$ integrals |
 | identity | $i_4$ against the exact RWG Gram matrix; $\mathcal K$ self blocks vanish |
-| api | bitwise identity single/stacked/grid/sym/threads, status isolation, argument rejection, status 5 of a single call returned and the message of an error raised, concurrent callers, large batches |
+| api | bitwise identity single/stacked/grid/sym/threads, status isolation, argument rejection, status 5 of a single call returned and the message of an error raised, four concurrent callers through each batched entry at a $k$ of their own (bitwise against one at a time) and through an input error of their own (each its own message), large batches |
 | far | the first rung of the far ladder at gap/$d$ 0.20–1.00: a needle above and beside its copy, an equilateral triangle facing its mirror image, a small triangle facing an edge; $k\,d$ 0.3 and 2.4, tol $10^{-8}$ and $10^{-10}$; $A$, $B$, $C$, $D$ at $p$ 1 and 2 and the RWG blocks against order 40, the first family at its own scale and the others at least at $10^{-3}$ of it per diameter. Order 40 is within $4\cdot10^{-11}$ of the independent integrator except $B$ of the small triangle at gap/$d \le 0.3$ ($1.6\cdot10^{-10}$), where an over at tol $10^{-10}$ may be the reference's |
 | fixed_order | −1 and positive orders against the ladder; `est = tol` (or a floor above it) on trust, −1 at an order |
 | complex-k | Im $k$ of both signs to the overflow edge; status 3 beyond |
