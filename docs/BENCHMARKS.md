@@ -172,3 +172,39 @@ the self pair at $10^{-3}$, and at $0.001d$ 1.6 to 25 ms. The self pair's cost d
 tie between its two equal legs: the congruent $(0,0,0), (d,0,0), (0,d,0)$, ST turned by 90° in its plane, costs
 16 µs at $10^{-3}$ (error $4.1\times10^{-6}$) and 24 µs at $10^{-8}$, against 11.4 and 11.5 µs for ST; a scalene
 triangle turned in its plane keeps one cost and one error.
+
+## 4. Touching pairs against DIRECTFN and DEMCEM
+
+`kernel/validation/external/build.sh` builds DIRECTFN (e1fc43e) and DEMCEM (4b8e2c9) outside the tree with
+`-O3 -march=native`, and `touching`, a driver that times one pair through either code. `touching.py` maps their
+blocks onto PEAKMOM's ($e^{j\omega t}$ conjugated, DEMCEM's $4\pi$ removed) and credits each with its cheapest
+Gauss order $N$ meeting the target (2.2). Blocks: $\mathcal L$ on the ST, EA and VA pairs of chapter 3;
+$\mathcal K$ and $\hat n\times\mathcal K$ on EA and VA (on a flat self pair both vanish). The $\mathcal K$ and
+$\hat n\times\mathcal K$ references are PEAKMOM at tol $10^{-14}$ and DIRECTFN at $N = 30$, which agree to
+$2\times10^{-15}$ or better. Before any timing the driver checks both competitors at $N = 30$ against the reference
+of every block (2.4.2): both agree with it to $2\times10^{-15}$ or better, and with each other to
+$2.4\times10^{-15}$. DIRECTFN's $\mathcal L$ is its RWG weakly singular kernel plus its constant kernel, the two
+timings summed. Cost: PEAKMOM as in chapter 3, best of 20 calls in one process; a competitor the best of 20 calls in
+each of three processes (one process in 30 here runs about 30 % slower throughout, so any bias is against PEAKMOM).
+
+Table 4.1: µs per pair at matched accuracy, PEAKMOM at tol = target / DEMCEM / DIRECTFN. Measured on 2026-10-09
+with `peakmom_v4.so` built from `master` at 5b12935.
+
+| pair | $10^{-3}$ | $10^{-4}$ | $10^{-6}$ | $10^{-8}$ | $10^{-10}$ | $10^{-12}$ |
+|---|---|---|---|---|---|---|
+| ST $\mathcal L$ | 11.3 / 205 / 676 | 11.3 / 273 / 2100 | 11.5 / 409 / 10600 | 11.5 / 550 / 33000 | 13.9 / 686 / 81100 | 14.0 / 819 / 166000 |
+| EA $\mathcal L$ | 33.4 / 139 / 1630 | 70.9 / 218 / 3970 | 111 / 427 / 15200 | 200 / 697 / 41200 | 269 / 1060 / 91800 | 341 / 1710 / 241000 |
+| EA $\mathcal K$ | 110 / 69.0 / 1420 | 237 / 154 / 7160 | 336 / 273 / 22900 | 667 / 515 / 81500 | 833 / 818 / 211000 | 1090 / 1210 / 458000 |
+| EA $\hat n\times\mathcal K$ | 111 / 130 / 1510 | 239 / 199 / 3660 | 336 / 499 / 24100 | 659 / 946 / 85300 | 842 / 1530 / 223000 | 1080 / 2270 / 486000 |
+| VA $\mathcal L$ | 27.0 / 45.9 / 58.2 | 39.8 / 107 / 179 | 89.7 / 362 / 888 | 121 / 573 / 1640 | 313 / 1240 / 4520 | 470 / 1690 / 6890 |
+| VA $\mathcal K$ | 62.2 / 50.9 / 50.7 | 154 / 119 / 157 | 168 / 404 / 783 | 216 / 644 / 1460 | 533 / 979 / 2500 | 788 / 1880 / 6140 |
+| VA $\hat n\times\mathcal K$ | 61.5 / 227 / 53.7 | 154 / 227 / 167 | 167 / 752 / 844 | 218 / 1220 / 1650 | 536 / 2530 / 4290 | 790 / 3500 / 6540 |
+
+The competitors' orders run from $N = 3$ or 4 at $10^{-3}$ to 10 to 17 at $10^{-12}$; PEAKMOM meets every target at
+tol = target. On $\mathcal L$ PEAKMOM is the fastest at every target: 18 to 59 times DEMCEM on ST, 3 to 5 on EA,
+1.7 to 4.7 on VA. On $\mathcal K$ and $\hat n\times\mathcal K$ the competitors lead at loose targets: DEMCEM on EA
+$\mathcal K$ by 1.5 to 1.6 times at $10^{-3}$ and $10^{-4}$ and 1.2 to 1.3 at $10^{-6}$ and $10^{-8}$, a tie at
+$10^{-10}$; DEMCEM on EA $\hat n\times\mathcal K$ and VA $\mathcal K$ at $10^{-4}$ by 1.2 and 1.3; DIRECTFN on
+VA $\mathcal K$ and $\hat n\times\mathcal K$ at $10^{-3}$ by 1.23 and 1.15, DEMCEM on VA $\mathcal K$ at $10^{-3}$ by
+1.22. Everywhere else PEAKMOM leads, by 1.1 to 2.1 on EA $\mathcal K$ and $\hat n\times\mathcal K$ and 1.8 to 5.6 on
+VA from $10^{-6}$. DIRECTFN is up to 12,000 times slower (ST at $10^{-12}$).
