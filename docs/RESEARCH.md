@@ -11,20 +11,23 @@ Ranked by expected effect and confidence; refreshed by every note.
 
 | rank | proposal | note | effect, measured or expected | risk | state |
 |---|---|---|---|---|---|
-| 1 | far ladders below $r = 1$: guard rung, credit at the edge rate | 1 | removes the far silent failures of 1.2.0 (6 of 3240 adversarial pairs at 11–35 tol and 21 cases of `check_far` at up to 40 tol, §1.1) with no new case above tol; instructions: fill +3.7 %, vertex, contact and piercing pairs +0.3 to +1.6 %, other classes unchanged (Table 1.5) | none: estimates only grow | hand-off |
-| 2 | far pairs from $r = 1$: start from the two-term error model, span credit | 1, 8 | with rank 1: far pair −33 % / −43 % instructions at tol $10^{-6}$ / $10^{-8}$, fill −4.4 % (Table 1.5); far evaluations of the fills 0.74–0.79 of 1.2.0; evaluated as (8.2), sphere fill −4.8 % at tol $10^{-3}$ and −37 % at $10^{-6}$ (§8.4) | the span credit lowers estimates: no new case above tol on the sets of §1.5 or in `stress.py` | hand-off |
+| 1 | far ladders below $r = 1$: guard rung, credit at the edge rate | 1 | removes the far silent failures of 1.2.0 (6 of 3240 adversarial pairs at 11–35 tol and 21 cases of `check_far` at up to 40 tol, §1.1) with no new case above tol; instructions: fill +3.7 %, vertex, contact and piercing pairs +0.3 to +1.6 %, other classes unchanged (Table 1.5) | none: estimates only grow | in master (B14) |
+| 2 | far pairs from $r = 1$: start from the two-term error model, span credit | 1, 8 | with rank 1: far pair −33 % / −43 % instructions at tol $10^{-6}$ / $10^{-8}$, fill −4.4 % (Table 1.5); far evaluations of the fills 0.74–0.79 of 1.2.0; evaluated as (8.2), sphere fill −4.8 % at tol $10^{-3}$ and −37 % at $10^{-6}$ (§8.4) | the span credit lowers estimates: no new case above tol on the sets of §1.5 or in `stress.py` | in master (B14) |
 | 3 | leaner far pair: real accumulation, reduction by pair, RWG compose, $e^{ikR}$ series cut at tol/1000 | 8 | sphere fill −22 % at tol $10^{-3}$, −11 % at $10^{-6}$; with rank 2 the far pair falls from 14.5 to 10.0 k instructions and from 48.2 to 22.0 k (Table 8.1); with ranks 2 and 4 the fill takes 0.69 and 0.63 of master's time | the cut series spends a factor 1000 of tol: blocks move by at most $1.2\cdot10^{-4}$ tol | hand-off |
 | 4 | exact distance only where it can move the start | 8 | fill −3.1 % at tol $10^{-3}$, −0.4 % at $10^{-6}$ (§8.5) | none: blocks bit for bit, estimates of the gated pairs up to 1.26 times higher | hand-off |
 | 5 | near pairs to the far route when the model degree is 16 or less | 8 | at tol $10^{-3}$ a pair sent far costs a median quarter of its near evaluation, the near set 0.80 of its time (Table 8.4); nothing at tol $\le 10^{-6}$ | rank 1's guarded estimate certifies it below $r = 0.26$, untested there: at most 0.40 tol on 1476 cases | hand-off |
-| 6 | near route whose cost stays flat as the gap closes, certified: the static terms' outer integral by homogeneity, or an outer rule split along the projected edges | 2 | from gap $0.1\,d$ to $0.001\,d$ a near pair's outer points grow 6.8 times and its instructions 3.9 times at tol $10^{-3}$ (7.0 and 5.4 times at $10^{-6}$), all of it in the outer rule (Table 8.5) | the certificate must hold on the new outer rule | next |
-| 7 | honest credit for the touching and near ladders | 2 | up to −37 % of a common-vertex pair (§3.2); the lower rung is 44 % of a near pair and of a self pair; touching pairs are 25 % of the sphere fill at tol $10^{-3}$ after ranks 2–4 | the 1.1 credit under-estimated 6–8 % of its cases | next |
-| 8 | touching strips: $v$-moments contracted before the strip | — | `kernel_strip` is 75 % of a common-vertex pair | 16 lanes at 512 bit measured slower in 1.2 | open |
-| 9 | far ladder of one rule: an a-priori bound or a null rule instead of the lower rung | 3 | the lower rung, 20–40 % of a far ladder, 24 % of a far pair at $k\,d$ 2.4, tol $10^{-6}$; 9 of 45 point pairs at tol $10^{-3}$ after rank 2 | null rules on a rule's own points reach degree $0.55\,d$ and miss 19 % of pair errors; a nodewise bound held on 44 pairs at a median 165 times the error | open |
-| 10 | near potentials above $k\,d \approx 30$: the remainder rule from the phase term | 5 | the remainder rule of degree 40 dominates, 24 ms per near pair at $k\,d$ 24, tol $10^{-8}$; degree $28 + p$ at $\Phi = 24$ would cost 0.34 of it | the floor of the subtracted terms grows as $(k\,d)^m/m!$ | open |
-| 11 | $e^{ikR}$ in the far strips: range reduction, recurrences, 512 bit | 4 | strip products 42 % / 70 % of a far pair at tol $10^{-3}$ / $10^{-6}$ after ranks 2 and 3 (Table 8.1), the range reduction and the quadrant left once the series is cut | 512 bit measured slower on this host | open |
-| 12 | triangle tables once per distinct triangle within a call | 4 | node mapping and areas 7 % of a far pair at tol $10^{-3}$ after ranks 2 and 3 (Table 8.1), 1–4 % at $10^{-6}$ | none: bitwise identical | open |
-| 13 | far rule of a thin triangle along its long axis | 1 | needles converge in plateaus (§1.3) | a new rule family | open |
-| 14 | the 60-point rule of degree 17 (Xiao and Gimbutas 2010) for Dunavant's 61 | — | −3.3 % of a rung on rule 17 | results move within tol | open |
+| 6 | touching ladders at loose tol: order 4 first on common-edge and common-vertex pairs (T1), superseded by the kernel's B20; the self pair's tie to the graded rule | 2 | at tol $10^{-3}$ the 44 of 150 random edge and vertex pairs at status 0 above tol (2 above 10 tol) fall to none under B20, and under T1 for +8.1 % on the sphere fill (+45 % on its touching pairs; Tables 2.5, 2.6), kept as the record; a right isosceles self pair −31 %, −37 %, −55 % at tol $10^{-3}$, $10^{-6}$, $10^{-8}$ | T1: the ladder check's bow-tie, 6 cases above tol become 12, at most 5.9 tol | B20 (kernel); tie: hand-off |
+| 7 | shallow piercing pairs (source heights of 1–2 snap): route and references | 9 | master returns $C$ off by 0.88–2.5 $\lvert C\rvert$ at status 0 | — | next |
+| 8 | near remainder by one product rule per pair | 2 | the remainder is 41 % of the near pair of `instr.py` at $k\,d$ 2.4, tol $10^{-6}$, and 94 % at $k\,d$ 24, tol $10^{-8}$; the library's rule of degree $D_r$ on each triangle takes that of $A$ and $C$ from 4.0 to 0.05 M and from 363 to 35 M instructions (§2.4) | checked at $k\,d$ 24 to the reference's floor, $10^{-7}$ | hand-off |
+| 9 | near pairs by homogeneity: parallel planes by radial closed forms, tilted planes about their line | 2 | parallel: 6.3–28.8 times fewer instructions on the pair of Table 8.5, medians 3.0–18.2 by distance on 83 random pairs, points growing as $\ln(1/g)$ (Tables 2.2, 2.3); tilted with $\kappa(c) \le 4$ (65 % of the pairs below $10^{-2}\,d$, 43 % above): 1.3–8.9 times, priced (Table 2.4) | `est` at least 1.16 and 1.18 times the error on parallel and tilted pairs; the tilted pairs' higher $C$ lanes are untried; the near-parallel band keeps today's route | hand-off |
+| 10 | touching strips: $v$-moments contracted before the strip | — | `kernel_strip` is 75 % of a common-vertex pair | 16 lanes at 512 bit measured slower in 1.2 | open |
+| 11 | far ladder of one rule: an a-priori bound or a null rule instead of the lower rung | 3 | the lower rung, 20–40 % of a far ladder, 24 % of a far pair at $k\,d$ 2.4, tol $10^{-6}$; 9 of 45 point pairs at tol $10^{-3}$ after rank 2 | null rules on a rule's own points reach degree $0.55\,d$ and miss 19 % of pair errors; a nodewise bound held on 44 pairs at a median 165 times the error | open |
+| 12 | near potentials above $k\,d \approx 30$: the subtracted series and the remainder rule | 5 | with rank 8 the remainder of $A$ and $C$ on the near pair of `instr.py` at $k\,d$ 24, tol $10^{-8}$ falls from 363 to 35 M instructions; the subtracted series is $2.5\cdot10^5$ times $\lvert A\rvert$ at $k\,d$ 24, and at a gap of $0.001\,d$ the library ends at status 5 with `est` $4.9\cdot10^{-2}$ for tol $10^{-12}$ (§2.4) | the floor of the subtracted terms grows as $(k\,d)^m/m!$ | open |
+| 13 | $e^{ikR}$ in the far strips: range reduction, recurrences, 512 bit | 4 | strip products 42 % / 70 % of a far pair at tol $10^{-3}$ / $10^{-6}$ after ranks 2 and 3 (Table 8.1), the range reduction and the quadrant left once the series is cut | 512 bit measured slower on this host | open |
+| 14 | triangle tables once per distinct triangle within a call | 4 | node mapping and areas 7 % of a far pair at tol $10^{-3}$ after ranks 2 and 3 (Table 8.1), 1–4 % at $10^{-6}$ | none: bitwise identical | open |
+| 15 | far rule of a thin triangle along its long axis | 1 | needles converge in plateaus (§1.3) | a new rule family | open |
+| 16 | touching edges of needles meeting at a short edge with collinear long edges | 2 | their $B$ and $D$ converge algebraically: the bow-tie of the ladder check, 6 cases above tol at tol $10^{-2}$ (12 under T1), at most 5.9 tol (§2.8) | no start or credit is honest on an algebraic rate | open |
+| 17 | the 60-point rule of degree 17 (Xiao and Gimbutas 2010) for Dunavant's 61 | — | −3.3 % of a rung on rule 17 | results move within tol | open |
 
 ## Note 1. Far ladder: the rate of a triangle, a guard rung and a two-term start
 
@@ -311,11 +314,360 @@ The guard rung and the edge rate make the estimate honest on the sets of §1.5, 
 ladders status 0 above tol remains at most 2.6 tol: 0.8 % of the adversarial pairs at tol $10^{-10}$ and
 $10^{-12}$ and 4 or 5 of 1208 sweep cases at $10^{-10}$, nearly all at $r$ 0.26–0.31 on rungs from 26 → 28
 to 38 → 40; on the others the cases of 1.2.0 stay, up to 1.5 tol (random, $10^{-8}$). A rule along the
-long axis of a thin triangle (proposal 9) would remove the needle cases. At complex $k$ ($k\,d = 2.4i$,
+long axis of a thin triangle (proposal 15) would remove the needle cases. At complex $k$ ($k\,d = 2.4i$,
 $10i$, $2.4(1 + 0.3i)$, $10(1 + 0.3i)$; the random and adversarial pairs, $A$ with $G$) neither step ends a
 ladder above 10 tol, where 1.2.0 ends four at up to 38 tol, nor above tol a case that 1.2.0 does not, the
 largest at 1.7 tol; these sets, mostly below $r = 1$, cost 1.07–1.47 (A) and 1.06–1.45 (A + B) of 1.2.0.
 The constant 0.1 of (1.7) was set on the fills and moves cost only.
+
+## Note 2. Near pairs by homogeneity; touching ladders at loose tol
+
+### 2.1 Problem
+
+The near route (§8.6) costs 4.0, 8.7 and 15.5 M instructions at tol $10^{-3}$ for gaps of $0.1\,d$, $0.01\,d$ and
+$0.001\,d$, and 9.6, 27.0 and 52.3 M at $10^{-6}$ (Table 8.5), the growth all in its outer rule on $T$, whose sinh
+panels follow the projections of the edges of $T'$. SCUFF-EM, its static integrals cached, takes a flat 30 µs at
+$\varepsilon_B \approx 10^{-7}$ where PEAKMOM takes 746, 3010 and 5610 µs at $10^{-6}$ (`BENCHMARKS.md` Table 5.2).
+The remainder rule of (3.6) runs at every outer point of every rung: 41 % of the near pair of `instr.py` at $k\,d$
+2.4, tol $10^{-6}$ (4.4 of 10.8 M per pair, 4.0 M of it in $A$ and $C$) and 94 % at $k\,d$ 24, tol $10^{-8}$ (382 of
+406 M, 363 M; callgrind, SSE2, master 7da0323, `remshare.py`).
+
+Algorithm 3.1 starts the touching ladder at $n_1 = 3$ for tol $\ge 3.55\cdot10^{-4}$ (3.2), outside its evidence (1.1:
+tol $10^{-4}$–$10^{-12}$, $n_1 \ge 4$). The competitive thread asks why the common-edge pair's $\mathcal K$ costs 3.3
+times its $\mathcal L$ at tol $10^{-3}$ where DEMCEM's $\mathcal K$ is cheaper than its $\mathcal L$ (`BENCHMARKS.md`
+Table 4.1), and why a right isosceles self pair costs 16 or 11.4 µs by its turn in its plane (chapter 3 there).
+
+### 2.2 Tilted pairs: homogeneity about the line of the planes
+
+Let the planes $\Pi \ni T$ and $\Pi' \ni T'$ meet in the line $\ell$, and $c \in \ell$. The map $(x, y) \mapsto (c +
+t(x - c),\ c + t(y - c))$ keeps each triangle's plane and takes $x - y$ to $t(x - y)$, so $R^q$ is homogeneous of
+degree $\mu = q$ and $w R^q$, $w = (x - y)\cdot n'$, of degree $q + 1$. For $f$ homogeneous of degree $\mu$, Euler's
+identity $\nabla_x\cdot\big((x - c) f\big) + \nabla_y\cdot\big((y - c) f\big) = (4 + \mu) f$ and the divergence
+theorem on each triangle give (Lenoir 2006; Lenoir and Salles 2012)
+
+$$ (4 + \mu)\int_T\!\!\int_{T'} f\,\mathrm dS_y\,\mathrm dS_x = \sum_{e \subset \partial T} h_e \int_e\!\int_{T'} f\,
+ \mathrm dS_y\,\mathrm ds_x + \sum_{e' \subset \partial T'} h_{e'} \int_T\!\int_{e'} f\,\mathrm ds_y\,\mathrm dS_x,
+ \qquad h_e = (x_e - c)\cdot\nu_e, \tag{2.1} $$
+
+$\nu_e$ the outward unit normal of $e$ in its plane and $x_e \in e$. Call the right-hand side $B[f]$ ($B$, like $\rho$
+of §2.3, is local to this note). With $s_i = N_i(c)$, $t_j = N'_j(c)$, $F_{ij} = B[N_i N'_j f]$, $\Omega = \sum_{ij}
+F_{ij}$, $\Psi_j = \sum_i F_{ij} - t_j\Omega$ and $\Psi'_i = \sum_j F_{ij} - s_i\Omega$, the parts of $N_i N'_j$ of
+degree 0, 1 and 2 about $c$ give, for $p = 1$,
+
+$$ \int_T\!\!\int_{T'} N_i N'_j f = \frac{s_i t_j \Omega}{4 + \mu} + \frac{s_i \Psi_j + \Psi'_i t_j}{5 + \mu} +
+ \frac{F_{ij} - s_i t_j \Omega - s_i \Psi_j - \Psi'_i t_j}{6 + \mu}. \tag{2.2} $$
+
+The inner integrals of $B$ are potentials of one triangle at points of an edge of the other, in closed form:
+`pm_static_eval` of $T'$ for the lanes of $A$ ($R^{-1}, R, R^3, R^5$) and of $C$ ($w R^q$, $q = -3, -1, 1, 3, 5$; $w$
+is constant over $T'$) at the edges of $T$, of $T$ for $A$ at the edges of $T'$. For $C$ at the edges of $T'$, with
+$n' = (n\cdot n')\,n + n'_\parallel$, the part along $n$ is $(n\cdot n')$ times the potentials of $T$ for its own
+normal, and the in-plane part follows from $(x - y)\cdot n'_\parallel\,R^q = n'_\parallel\cdot\nabla_x R^{q+2}/(q +
+2)$ by the divergence theorem on $T$: area and line potentials of $R^{q+2}$, $R^7$ among them for $q = 5$. The outer
+integrals run over the six edges by Gauss panels sinh-graded about the closest approaches to the other triangle's
+edges (width the distance) and about an end whose foot lies in the other triangle (width its height), at most 2.3 in
+sinh length and $n$ points per panel: points grow as $n\ln(1/g)$.
+
+The weights $h_e$ cancel when $c$ lies far from a triangle:
+
+$$ \kappa(c) = \max_{\tau \in \{T, T'\}} \frac{1}{2|\tau|}\sum_{e \subset \partial\tau} |h_e|\,|e| \ \ge 1,
+ \tag{2.3} $$
+
+with equality for $c \in \tau$. The branch takes for $c$ the point of $\ell$ nearest the midpoint of the closest
+points of $T$ and $T'$ and runs when $\kappa(c) \le 4$.
+
+### 2.3 Parallel pairs: homogeneity in the plane
+
+When $\Pi \parallel \Pi'$ at distance $g$, let $\hat x, \hat y$ be the in-plane coordinates of $x, y$ in one frame,
+$\rho = |\hat y - \hat x|$ and $R = (\rho^2 + g^2)^{1/2}$. Scaling both triangles about an in-plane $c$ from $t = 0$
+to 1 gives, for $W(\hat x, \hat y)$ homogeneous of degree $m$ about $(c, c)$,
+
+$$ \int_T\!\!\int_{T'} W R^p = \sum_{e \subset \partial T} h_e \int_e\!\int_{T'} W K_{p,m}(\rho) + \sum_{e' \subset
+ \partial T'} h_{e'} \int_T\!\int_{e'} W K_{p,m}(\rho), \qquad K_{p,m}(\rho) = \int_0^1 t^{3+m}\,(t^2\rho^2 +
+ g^2)^{p/2}\,\mathrm dt. \tag{2.4} $$
+
+$A$ takes $p = -1, 1, 3, 5$; $C$ is $\mp g$ times the lanes $p = -3, -1, 1, 3, 5$ ($w = \mp g$). With $a = \nabla
+N_i$, $b = \nabla N'_j$, the weights split into homogeneous parts: when the zero lines of $N_i$ and $N'_j$ cross at an
+angle whose sine is at least 1/2, $N_i N'_j$ has degree 2 about the crossing; otherwise, with $b = \lambda a +
+\lambda_\perp a_\perp$, $o$ the mean of the six vertices, $u = a\cdot(\hat x - o)$, $v = a\cdot(\hat y - o)$, $\alpha
+= N_i(o)$, $\beta = N'_j(o)$, $\gamma = -(\alpha + \beta/\lambda)/2$ and $\delta = \alpha - \beta/\lambda$,
+
+$$ N_i N'_j = \lambda_\perp N_i\, a_\perp\cdot(\hat y - o) + \lambda\,(u - \gamma)(v - \gamma) - \frac{\lambda
+ \delta^2}{4} + \frac{\lambda\delta}{2}\, a\cdot(\hat y - \hat x), \tag{2.5} $$
+
+of degree 2 about $o - \alpha a/|a|^2$ and about $o + \gamma a/|a|^2$, of degree 0, and a gradient: $\int_T\int_{T'}
+(\hat y - \hat x) R^p = -(p + 2)^{-1}\sum_{e \subset \partial T} \nu_e \int_e P_{p+2}$, $P_q(\hat x) = \int_{T'} R^q$.
+The inner integrals are radial: with $d_{e'} = (\hat y_{e'} - \hat x)\cdot\nu_{e'}$,
+
+$$ \int_{T'} F(\rho)\,\mathrm dS_{\hat y} = \sum_{e' \subset \partial T'} d_{e'} \int_{e'}
+ \frac{Q(\rho)}{\rho^2}\,\mathrm ds, \qquad \int_{T'} (\hat y - \hat x)\,F(\rho)\,\mathrm dS_{\hat y} = \sum_{e'
+ \subset \partial T'} \nu_{e'} \int_{e'} Q(\rho)\,\mathrm ds, \qquad Q(\rho) = \int_0^\rho r F(r)\,\mathrm dr,
+ \tag{2.6} $$
+
+and for $F = K_{p,m}$
+
+$$ Q_{p,m}(\rho) = \frac{1}{p + 2}\int_0^1 t^{1+m}\Big[(t^2\rho^2 + g^2)^{(p+2)/2} - g^{p+2}\Big]\,\mathrm dt,
+ \tag{2.7} $$
+
+a combination of $R$, $R^3$, $R^5$, $R^7$, $(R + g)^{-1}$, $(R + g)^{-2}$, $(R + g)^{-3}$ and 1 with coefficients in
+powers of $g$ (25 tables from SymPy). Along an edge at in-plane distance $d$ from $\hat x$, with $r_\perp = (d^2 +
+g^2)^{1/2}$ and $l$ measured from the foot, these integrate in closed form through $\operatorname{asinh}(l/r_\perp)$,
+$\tau = l/(R + r_\perp)$ and $\int_0^1 s^{2i}(1 + z s^2)^{-k}\,\mathrm ds$, $z = \big(d\tau/(r_\perp + g)\big)^2$
+(series below $z = 0.05$, arctangent forms above). On a segment far to one side of the foot ($\tau_1\tau_2 > 0$,
+$|\tau| \ge 0.9$ at both ends) the forms of $(R + g)^{-k}$ lose up to $2.4\cdot10^{-2}$ to the cancellation of their
+end values; a 5-point Gauss rule in $\eta = 1 - |\tau|$ there brings every atom within $3.4\cdot10^{-13}$ of 30-digit
+mpmath on 600 random segments ($d$, $g$ from $10^{-8}$ to 1) and moves the lanes by at most $3.5\cdot10^{-16}$. The
+lanes agree with numerical inner integrals to $6.9\cdot10^{-13}$ ($p = -3$), $9.7\cdot10^{-12}$, $6.6\cdot10^{-11}$,
+$3.7\cdot10^{-11}$ and $3.0\cdot10^{-11}$ ($p = 5$), the accuracy of those integrals. In C (`cf.c`, `-O3`) a point of
+an edge costs 3.2 k instructions for every lane of $A$ and $C$ and both weight degrees, against 4.1–4.9 k for an outer
+point of the near route; the edge rules are those of §2.2.
+
+### 2.4 Remainder
+
+What the static series leaves,
+
+$$ \chi_k(R) = \frac{1}{R}\Big(e^{ikR} - \sum_{m=0}^{3}\frac{(ikR)^{2m}}{(2m)!}\Big), $$
+
+begins with the polynomial $ik + (ik)^3R^2/3! + \dots$; its first other term, $(ik)^8R^7/8!$, is as smooth at any gap.
+The library's rule of degree $D_r$ (3.6) on each triangle, Dunavant's to degree 17 and above it the conical Gauss
+product of `pm_tri_product` ($21^2 = 441$ points at degree 40), integrates it once per pair with an error independent
+of the gap (Table 2.1): $n_D^2$ point pairs, $n_D$ the points of the rule, at the 181–201 instructions per point pair
+of the library's own loop for $A$ and $C$ (`remshare.py`), against $n_D$ points at every outer point of every rung
+today. On the pair of `instr.py` at $k\,d$ 24, tol $10^{-8}$, the remainder of $A$ and $C$ would take 35 M
+instructions ($441^2$ point pairs) in place of 363 M, and at $k\,d$ 2.4, tol $10^{-6}$, 0.05 M (Dunavant's degree 8,
+16 points) in place of 4.0 M; the far route's orbit rule of degree 40 (294 points) would take 16 M, untried.
+
+Table 2.1. The remainder by the conical product rule of degree $2n - 2$ ($n^2$ points on each triangle): largest error
+over $\max|A_{ij}|$ against the library at tol $10^{-12}$, and the remainder's moments over $\max|A_{ij}|$; ranges
+over $g$ = 0.1, 0.01, 0.001, $10^{-4}$; parallel: $T = (0,0,0), (d,0,0), (0,d,0)$ and $T + (0.3, 0.2, g)\,d$; tilted:
+that $T'$ turned by 20° about the $x$ axis through its centroid, lowest vertex at height $g\,d$; $d = 0.1$. At $k\,d$
+6 the library ends at status 5 in all eight runs.
+
+| pair | $k\,d$ | remainder | degree 2 | 4 | 6 | 8 | 10 |
+|---|---|---|---|---|---|---|---|
+| parallel | 0.6 | 0.16–0.19 | 4–5·10⁻⁴ | 3–4·10⁻⁷ | 1–2·10⁻¹⁰ | 6·10⁻¹³–2·10⁻¹¹ | 5·10⁻¹³–1·10⁻¹¹ |
+| | 2.4 | 0.58–0.70 | 2–3·10⁻² | 3·10⁻⁴ | 2–3·10⁻⁶ | 2·10⁻⁸ | 4–5·10⁻¹⁰ |
+| | 6 | 4.7–5.4 | 3 | 1–2·10⁻¹ | 2·10⁻³ | 5–6·10⁻⁵ | 2·10⁻⁶ |
+| tilted | 0.6 | 0.18–0.22 | 5–6·10⁻⁴ | 4–5·10⁻⁷ | 2·10⁻¹⁰ | 2–3·10⁻¹³ | 6·10⁻¹⁵–1·10⁻¹⁴ |
+| | 2.4 | 0.65–0.77 | 2–3·10⁻² | 3–4·10⁻⁴ | 3·10⁻⁶ | 2–3·10⁻⁸ | 6–7·10⁻¹⁰ |
+| | 6 | 5.1–6.2 | 3 | 2·10⁻¹ | 2·10⁻³ | 6–7·10⁻⁵ | 2·10⁻⁶ |
+
+At $k\,d$ 0.6 the parallel errors of degrees 8 and 10 are those of the static part subtracted from the reference. At
+$k\,d$ 12 and 24 ($g = 0.1$) the rule errs by $8\cdot10^{-6}$, $4\cdot10^{-8}$ and $9\cdot10^{-10}$ at degrees 14, 20
+and 26, and by $2\cdot10^{-2}$, $7\cdot10^{-5}$, $7\cdot10^{-7}$ and $1\cdot10^{-7}$ at degrees 14, 20, 26 and 32, the
+last values the reference's own: the static series is $1.4\cdot10^3$ and $2.5\cdot10^5$ times $|A|$ there, and the
+library ends status 5 at tol $10^{-12}$ (at $g = 0.001$ and $k\,d$ 24 with `est` $4.9\cdot10^{-2}$; proposal 12).
+
+### 2.5 Certificate
+
+Both branches run the ladder (3.2) on the order $n$ of their edge rules, $\delta$ of (3.1) between rungs, and report
+
+$$ \text{est} = \max\big(3\,\delta,\ \varepsilon_r,\ \varepsilon\big), \tag{2.8} $$
+
+$\varepsilon_r$ the remainder check of §3.5 doubled (a rule on each triangle) and $\varepsilon$ the floor (3.7) with
+the larger $\gamma$ of the two triangles, both of which act as sources in (2.1) and (2.4); a pair with a triangle on
+the thin route of §3.5 keeps today's route. The certificate is claimed in the kernel's form: $\delta$ of (3.1), $A$
+and $C$ together, against the error of `stress.py`, the larger of those of $A$ and $C$ in the max norm (`rungs31.py`).
+On the 83 random parallel pairs of §2.6, of 498 consecutive rungs $(n, n + 1)$, $n = 3$–8, 496 with an error above
+$10^{-12}$, $\delta$ alone fell below the error three times, at 0.39, 0.46 and 0.53 of it, and $3\delta$ never (at least
+1.16 times the error); on $A$ and $C$ apart in the max norm, twice in 981 of 996 (0.91, 0.95; $3\delta \ge 2.72$).
+
+### 2.6 Evidence
+
+Prototypes (NumPy, and the kernel's closed forms through a scratch library) give the static moments $A$ and $C$ ($k =
+0$, where the gap acts) against the library at tol $10^{-13}$, errors as in `stress.py` ($C$ at the scale of (3.1)). A
+new branch is priced at 3.2 k instructions per edge point plus its remainder ($n_D^2 \times 201$); today's route is
+counted by callgrind (SSE2; Table 8.5 for the offset pair, $\mathcal L$; master 661dfac for the random pairs, $A$ and
+$C$).
+
+Table 2.2. The pair of Table 8.5 by the parallel branch: rungs, `est` (2.8), error, edge points (today's outer
+points), instructions in $10^6$ (today's).
+
+| tol | $g$ | rungs | est | error | points | instructions | today/new |
+|---|---|---|---|---|---|---|---|
+| $10^{-3}$ | 0.1 | 3, 4 | $9.99\cdot10^{-4}$ | $1.8\cdot10^{-5}$ | 161 (424) | 0.52 (4.0) | 7.7 |
+| | 0.01 | 3, 4, 6 | $1.3\cdot10^{-4}$ | $4.1\cdot10^{-8}$ | 429 (1,388) | 1.38 (8.7) | 6.3 |
+| | 0.001 | 3, 4, 6 | $1.7\cdot10^{-4}$ | $5.3\cdot10^{-8}$ | 559 (2,880) | 1.80 (15.5) | 8.6 |
+| $10^{-6}$ | 0.1 | 6, 7 | $2.1\cdot10^{-7}$ | $6.5\cdot10^{-9}$ | 299 (1,403) | 0.99 (9.6) | 9.7 |
+| | 0.01 | 6, 7 | $8.7\cdot10^{-8}$ | $3.2\cdot10^{-9}$ | 429 (4,672) | 1.40 (27.0) | 19.3 |
+| | 0.001 | 6, 7 | $1.0\cdot10^{-7}$ | $3.7\cdot10^{-9}$ | 559 (9,752) | 1.82 (52.3) | 28.8 |
+
+The edge points are $23n$, $33n$ and $43n$ per order at the three gaps, growing as $\ln(1/g)$. From $0.1\,d$ to
+$0.001\,d$ the branch grows 3.4 times at tol $10^{-3}$ (a third rung) and 1.8 times at $10^{-6}$, against 3.9 and 5.4
+today.
+
+Table 2.3. 90 random parallel pairs (`default_rng(31)`; $T$ by `stress.random_tri`, $T'$ a copy of $T$ above it, a
+copy turned in its plane or a random triangle, 30 each, at plane gaps log-uniform in $[10^{-4}, 0.25]\,d$, the last
+two offset in the plane by normal deviates of $0.4\,d$; $d = 0.1$, $k = 2\pi$, $p = 1$), 83 with a reference at status
+0: instructions per pair in $10^6$, today's ($A$, $C$) → the branch's, medians, and their ratio, median (range); the 9
+at distances of 0.21–0.59 $d$ are left out.
+
+| distance/$d$ | pairs | tol $10^{-3}$ | ratio | tol $10^{-6}$ | ratio |
+|---|---|---|---|---|---|
+| $10^{-4}$–$10^{-3}$ | 19 | 21.3 → 2.09 | 10.4 (7.0–25.3) | 39.5 → 2.32 | 18.2 (9.3–39.0) |
+| $10^{-3}$–$10^{-2}$ | 19 | 9.63 → 1.59 | 7.5 (2.1–12.7) | 21.4 → 1.86 | 12.8 (6.6–25.0) |
+| 0.01–0.05 | 11 | 5.91 → 1.01 | 5.9 (2.8–16.6) | 11.5 → 1.28 | 9.0 (5.0–18.1) |
+| 0.05–0.2 | 25 | 1.69 → 0.55 | 3.0 (1.0–5.2) | 4.68 → 0.87 | 5.2 (1.7–12.7) |
+
+Every pair ends at status 0 within tol: the largest error is 0.038 tol at $10^{-3}$ and 0.075 tol at $10^{-6}$, the
+smallest `est`/error 22 and 3.2. Three pairs at distances of 0.21–0.45 $d$ reach rung 10 at $10^{-3}$ (errors below
+$3\cdot10^{-9}$ at order 9); above $0.25\,d$ today's far route is cheaper.
+
+Two sets of 160 tilted pairs (`default_rng(5)`, distances $10^{-4}$–$10^{-2}\,d$; `default_rng(7)`, $0.01$–$0.24\,d$):
+$T$ by `stress.random_tri` (random three times in six, sliver, cap, needle), $T'$ a random triangle or, two times in
+five, a copy of $T$, turned by up to 0.4 rad and moved to the distance; dihedral angles 0.5°–89.6°, medians 47.3°
+and 41.9°. $\kappa(c) \le 4$ holds for 104 and 69 of them; the near-parallel pairs fail most (5°–25°: 23 of 46 and 19
+of 47 pass). On those, (2.8) with $\delta$ of (3.1) between orders $(n, n + 1)$, $n = 4$–7, never fell below the error
+(416 and 276 rungs, smallest `est`/error 1.18 and 3.2; on $A$ and $C$ apart in the max norm 832 and 552, 1.37 and
+7.51); tol $10^{-3}$ was met by every pair and $10^{-6}$ by 94 and 67 within order 8, none above tol.
+
+Table 2.4. Tilted pairs with $\kappa(c) \le 4$: edge points / today's outer points at the same order $n$ (medians) and
+the largest error at $n = 8$, branch / today's rule.
+
+| distance/$d$ | pairs | $n = 4$ | $n = 6$ | $n = 8$ | error at $n = 8$ |
+|---|---|---|---|---|---|
+| $10^{-4}$–$10^{-3}$ | 56 | 160 / 474 | 240 / 1,065 | 320 / 1,892 | $7\cdot10^{-7}$ / $3\cdot10^{-6}$ |
+| $10^{-3}$–$10^{-2}$ | 48 | 126 / 318 | 189 / 720 | 252 / 1,284 | $8\cdot10^{-6}$ / $1\cdot10^{-6}$ |
+| 0.01–0.05 | 40 | 106 / 176 | 159 / 399 | 212 / 708 | $2\cdot10^{-7}$ / $2\cdot10^{-6}$ |
+| 0.05–0.25 | 29 | 84 / 72 | 126 / 162 | 168 / 288 | $1\cdot10^{-7}$ / $3\cdot10^{-6}$ |
+
+An edge point costs the closed forms of an outer point (2.6–3.3 k of its 4.1–4.9 k), so the branch would take about
+1/4.4, 1/6.7 and 1/8.9 of today's instructions at $n = 4$, 6, 8 below $10^{-3}\,d$ and 1/1.3–1/2.6 from $0.05\,d$:
+priced from points, not counted. Only the lanes $1/R$ and $w/R^3$ ran on these sets; the lanes $R$, $R^3$, $R^5$ and
+the remainder ran on the pair of Table 2.1.
+
+### 2.7 What did not work
+
+| tried | result |
+|---|---|
+| outer rule on $T$ split along the projected edges of $T'$, fans graded towards the corners and the edge lines | offset pair at $g = 0.001$: 666 points against 1,032 at $n = 3$, but 2.6–26 times today's error in $A$ at equal $n$, about today's points at equal error; still 3.1 times the points from $g = 0.1$ to 0.001 (a two-dimensional rule) |
+| numerical inner integrals in (2.4) | 25–76 inner points per edge point (offset pair); replaced by (2.6)–(2.7) |
+| $\kappa(c) > 4$: reduction along rays from the closest points, sinh rule in the ray parameter | 5.4 times (distances below $10^{-2}\,d$) and 3.8 times today's points at equal order, larger errors ($A$ up to $3\cdot10^{-5}$ and $5\cdot10^{-4}$ at $n = 8$) |
+| the $c \in \ell$ of least $\kappa(c)$ instead of the midpoint's | $\kappa(c) \le 4$ for 144 and 117 of 160 instead of 104 and 69; (2.8) held on the 40 and 48 pairs it adds (`est`/error at least 2.6 and 1.02 over 160 and 192 rungs), but on $A$ and $C$ apart in the max norm fell below the error once in 320 of the first set (0.58 of it: distance $9.7\cdot10^{-4}\,d$, $\kappa(c)$ 2.21, rungs 7, 8, $3\delta = 6.6\cdot10^{-6}$ for an error of $1.1\cdot10^{-5}$ in $A$) and never in 384 of the second (at least 1.23); open |
+
+### 2.8 Touching ladders at loose tol
+
+Table 2.5. 270 random touching pairs (`default_rng(7)`; diameter²/2·area below 4, 30, 300 in turn; $k\,d$ 0.6, 2.4, 6;
+$p = 1$; $A$, $B$, $C$, $D$ against tol $10^{-13}$, each part's error over the larger of its largest entry and the
+pair scale of (3.1)); the 240 with a reference at status 0 (30 common-vertex pairs have none) at tol $10^{-3}$:
+status 0 above tol / above 10 tol / largest error over tol.
+
+| pairs | master 661dfac | first order 4 (T1) | first rung (3, 5) |
+|---|---|---|---|
+| self (90) | 0 / 0 / 0.09 | 0 / 0 / 0.09 | 0 / 0 / 0.09 |
+| common edge (90) | 23 / 0 / 7.7 | 0 / 0 / 0.22 | 0 / 0 / 0.16 |
+| common vertex (60) | 21 / 2 / 21.2 | 0 / 0 / 0.12 | 0 / 0 / 0.41 |
+
+At tol $10^{-6}$ and $10^{-9}$ ($n_1 \ge 6$) no build ends a pair above tol. On master the 44 cases are $D$ in 18, $B$
+in 16, $A$ and $C$ in 5 each, at every dihedral angle and aspect class, error up to 23 times `est`: orders 3 and 4
+agree by accident on a quarter of the edge pairs and a third of the vertex pairs, the effect 1.1 saw in finer and
+shifted sequences. The geometric credit stays rejected: at loose tol the plain change is already below the error in
+the median (1.17 and 1.22 times on edge and vertex pairs), and at tight tol 1.1 found it under the error in 6–8 % of
+cases. The kernel's B20 (rung 4's middle order 3 after rung 3, applying only where $n_1 = 3$) removes the 44 cases and
+supersedes T1, whose floor stays as the measured record (Table 2.6).
+
+Table 2.6. Instructions at tol $10^{-3}$ (callgrind, SSE2): the RWG blocks of the common-edge (EA) and common-vertex
+(VA) pairs of `BENCHMARKS.md` chapter 3 ($10^3$) and the level-3 sphere fill of §8.1 ($\mathcal L$, $10^9$).
+
+| case | master | first order 4 | first rung (3, 5) |
+|---|---|---|---|
+| EA $\mathcal L$ | 376 | 472 | 427 |
+| EA $\mathcal K$ | 1,277 | 1,485 | 1,380 |
+| VA $\mathcal L$ | 312 | 478 | 440 |
+| VA $\mathcal K$ | 701 | 976 | 1,505 |
+| sphere fill | 14.02 | 15.15 (+8.1 %) | 14.84 (+5.9 %) |
+
+Its touching pairs take $2.51\cdot10^9$ on master 661dfac ($2.57\cdot10^9$ on 5b12935, §8.2) and $3.65\cdot10^9$
+under T1 (+45 %); at tol $3\cdot10^{-4}$ and below ($n_1 \ge 4$) the builds agree (fill $16.58\cdot10^9$; at
+$10^{-4}$ EA $\mathcal L$ 823 k, EA $\mathcal K$ 2,871 k, VA $\mathcal L$ 478 k, VA $\mathcal K$ 1,840 k). The rung
+(3, 5) is cheaper on the fill but doubles VA $\mathcal K$.
+
+The ladder check of `stress.py` (1680 cases, seed 0; the SSE2 library of 661dfac on an AVX-512 Xeon) ends 15 cases
+above tol on master, none above 10 tol: six on a bow-tie at tol $10^{-2}$ (up to 4.8 tol), seven vertex and one edge
+case at $10^{-2}$ (1.0–1.4 tol), one vertex case at $10^{-10}$ (2.1 tol). T1 ends 13: twelve on the bow-tie, up to
+5.9 tol, and the vertex case at $10^{-10}$, which another host with the same library does not reach (14 and 12). The
+bow-tie is two needles (aspect $1.3\cdot10^5$, long edges 1, shared short edge $7.75\cdot10^{-6}$) in one plane, a
+long edge of each on one line; the $B$ and $D$ moments of that edge converge algebraically (error against order 32
+$7.5\cdot10^{-2}$, $2.2\cdot10^{-2}$, $7.8\cdot10^{-3}$, $2.6\cdot10^{-3}$, $6.9\cdot10^{-4}$ at orders 3, 6, 10, 16,
+24; $k\,d$ 0.3, $p = 3$), so that the change between consecutive orders is a fraction $\approx 2/n$ of the error and
+no start or credit makes it honest; $A$ and $C$ converge geometrically (proposal 16).
+
+Common-edge $\mathcal K$. The pair ladder of $\mathcal K$ carries $C$, whose error is 6–13 times that of $A$ at orders
+2–6 (Table 2.7), so at tol $10^{-3}$ it ends at the rung (4, 6) where $A$ alone ends at (3, 4): 867 k against 369 k;
+the edge ladders of $D$ add 382 k and the composition 28 k, together 1,277 k against 376 k for $\mathcal L$. At a
+fixed order, $C$ adds 29 % to $A$. Neither the start nor the map is at fault: $C$ converges at nearly the rate of $A$,
+from a larger constant, and starting at order 4 (T1) only adds to it (1,485 k).
+
+Table 2.7. EA pair, fixed orders (master): largest error over the largest entry, against tol $10^{-13}$.
+
+| order | 2 | 3 | 4 | 5 | 6 | 8 | 10 |
+|---|---|---|---|---|---|---|---|
+| $A$ | $7.3\cdot10^{-3}$ | $9.8\cdot10^{-4}$ | $1.5\cdot10^{-4}$ | $2.2\cdot10^{-5}$ | $3.1\cdot10^{-6}$ | $7.0\cdot10^{-8}$ | $1.7\cdot10^{-9}$ |
+| $C$ | $4.2\cdot10^{-2}$ | $7.1\cdot10^{-3}$ | $1.3\cdot10^{-3}$ | $2.4\cdot10^{-4}$ | $4.0\cdot10^{-5}$ | $1.2\cdot10^{-6}$ | $3.5\cdot10^{-8}$ |
+| $B$, $D$ | $9.1\cdot10^{-3}$ | $1.4\cdot10^{-3}$ | $2.7\cdot10^{-4}$ | $3.3\cdot10^{-5}$ | $5.2\cdot10^{-6}$ | $1.3\cdot10^{-7}$ | $3.6\cdot10^{-9}$ |
+
+Self pairs. `add_face` grades a level by sinh panels about its closest approach and breaks it at the kinks when that
+distance is below `near_ratio` = 0.5 of the level's longer side, else it takes one Gauss panel. On a right isosceles
+triangle the middle level's test is an exact tie, $d = 0.5\max(|z_3|, |z_3 + z_4|)$, which rounding breaks by the
+turn, the entry point and the ISA (on SSE2 the test's two sides differ by 0 or $-1.4\cdot10^{-17}$). The graded branch
+is the cheaper: its rungs cost the same, and it meets tol a rung or two earlier, 118, 119 and 120 k instructions at
+tol $10^{-3}$, $10^{-6}$, $10^{-8}$ against 171, 190 and 267 k for the plain one (2 rungs against 3 at $10^{-3}$ and 4
+at $10^{-8}$), with errors $1.2\cdot10^{-6}$, $9.5\cdot10^{-11}$, $3.7\cdot10^{-12}$ against $3.9\cdot10^{-6}$,
+$1.6\cdot10^{-8}$, $2.0\cdot10^{-12}$. With `near_ratio` $= 0.5 + 10^{-12}$ every turn takes it; the 270 pairs of
+Table 2.5 and the checks ladder, similarity, permutation and swap of `stress.py` end exactly as on master, and the
+static check's worst case moves from 0.017 to 0.015 tol.
+
+### 2.9 Hand-off specification
+
+H1 to H4 change the near route of $A$ and $C$ (`pm_near_tri`); its edge ladders ($B$, $D$, `pm_near_edge`) and the
+fixed orders keep today's route. H1 stands alone; H2 and H3 need H1 and H4. T2 is independent; T1 is superseded by the
+kernel's B20 and stays as the record. The prototypes, the SymPy tables and the drivers are in
+`/mnt/project-files/research/note2/` (`README.md` there).
+
+H1. Remainder. The remainder $\chi_k$ by the product of the library's rules of degree $D_r$ (3.6) on $T$ and on $T'$
+(Dunavant's to degree 17, the conical Gauss product `pm_tri_product` above), once per pair; `remainder_check` as today
+sets $D_r$ and gives $\varepsilon_r$, doubled. Today's route keeps its outer rule for the static lanes only.
+
+H2. Parallel branch. (2.4)–(2.7) for the lanes of $A$ and $C$: the weights of (2.5) per shape pair, at each edge point
+the inner integrals $\int_{T'} K_{p,m}$ and $\int_{T'}(\hat y - \hat x) K_{p,m}$, $m = 0, 2$, by (2.6) from the atoms
+of (2.7) (`atoms.json`, `cf.c`), the 5-point rule in $\eta$ on far one-sided segments; edge rules of §2.2.
+
+H3. Tilted branch. (2.1)–(2.2) with $c$ the point of $\ell$ nearest the midpoint of the closest points; inner
+potentials by `pm_static_eval` and, for $C$ at the edges of $T'$, the split of §2.2; edge rules of §2.2.
+
+H4. Classification and certificate. A near pair with $p = 1$, `fixed_order` = 0 and neither triangle on the thin route
+takes H2 when the heights of the vertices of $T'$ over $\Pi$, and of $T$ over $\Pi'$, differ from their mean $g$ by at
+most $\text{tol}\cdot g/10$ ($R$ then moves by at most tol/10 of itself), else H3 when $\kappa(c) \le 4$ (2.3), else
+today's route. Rungs (3.2) on the edge order $n$, `est` (2.8), statuses as Algorithm 3.1.
+
+T1. Touching floor (superseded). `pair_block` with `near` false on triangles sharing fewer than three vertices, and
+`edge_run` of a touching edge ladder on such triangles, take $\max(4, n_1)$ for $n_1$ in (3.2): rungs 4, 5, 7, 11, …
+at tol $\ge 3.55\cdot10^{-4}$; self pairs and near pairs keep (3.2) (`touch-floor-4.diff`). The 44 cases of Table 2.5
+are in `touch-over-1e-3.json` (vertices, $k$, tol, `est`, error per part). The kernel's B20 (rung 4's middle order 3
+after rung 3, applying only where $n_1 = 3$) removes them and supersedes T1, which stays as the measured record
+(+8.1 % of the sphere fill).
+
+T2. Self-pair tie. `near_ratio` $= 0.5 + 10^{-12}$ in `pm_touch` (`self-tie.diff`).
+
+Checks for the kernel and validation threads: the pair of Table 2.2 at $g$ = 0.1, 0.01, 0.001, the 83 parallel pairs
+(`parallel-pairs.txt`) and the 173 tilted pairs with $\kappa(c) \le 4$ (`tilted-pairs.txt`) at tol $10^{-3}$ and
+$10^{-6}$ at status 0 within tol of tol $10^{-13}$, at $10^{-9}$ within tol or at status 5; `stress.py` with no new
+case at status 0 above tol, the bow-tie of its ladder check excepted (proposal 16), `--ref` for the near checks;
+`instr.py`: the near class falls under H1 alone (its pair is a parallel copy at $0.1\,d$, which H2 takes too), self,
+edge and vertex stay (T2 acts on ties, and the gate's self pair is scalene); the 44 cases of Table 2.5 within tol at
+status 0 (B20), and a right isosceles self pair at five turns at one instruction count (T2).
+
+### 2.10 Risk
+
+H2 and H3 are evidence on these sets, not a bound: in the kernel's form the margin of (2.8) is 1.16 on parallel and
+1.18 on tilted pairs, and on a tilted pair only $1/R$ and $w/R^3$ were run in the branch; the lanes $wR^q$ above
+$q = -3$ and the remainder of $C$ were not. The gains of H3 are priced from points. The near-parallel band (5°–25°)
+and every pair with $\kappa(c) > 4$, 35 % of the tilted pairs below $10^{-2}\,d$ and 57 % above, keep today's route,
+and the test of H4 for parallel planes was run on exactly parallel pairs only. $p = 2, 3$ keep today's route (the
+split (2.2) extends by Taylor parts about $c$ up to degree $2p$, untried). H1 at $D_r = 40$ costs $441^2$ point pairs
+of the conical product, cheaper than today at every outer count above 441; its rule was checked at $k\,d$ 24 only to
+$10^{-7}$, the reference's floor. T1 added 8.1 % to the sphere fill at tol $10^{-3}$ (+45 % on its touching pairs) to
+remove the silent cases and lifted the bow-tie of the ladder check from 6 to 12 cases above tol, at most 5.9 tol: no
+start fixes an algebraic convergence. B20's cost and its ladder-check count are the kernel's to report.
 
 ## Note 8. Low tolerance: the far pair's fixed cost, the start and the near route
 
@@ -411,7 +763,7 @@ $10^{-3}$ and 0.49 k at $10^{-6}$, gives the same degrees (identical fills) and 
 
 The certificate keeps two rules: at $(2, 4)$ the lower rule is 9 of the 45 point pairs, and the floor $2p + 2$
 of (3.4) holds the upper at degree 4 for $p = 1$ while the blocks end a median $10^{-4}$ tol from the reference
-(Table 8.3). One rule in place of two, EMK's choice, needs a bound in place of the lower rung (proposal 9).
+(Table 8.3). One rule in place of two, EMK's choice, needs a bound in place of the lower rung (proposal 11).
 
 Table 8.3. Far blocks of the sphere fill against master at tol $10^{-12}$, relative to the block's largest
 entry: error/tol at the median, the 99th percentile and the largest, and the median estimate/tol. The touching
