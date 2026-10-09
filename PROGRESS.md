@@ -160,7 +160,18 @@ defensible, labelled indicative.
 | C7 | full-solve accuracy: PEC sphere against Mie on the same meshes, PEAKMOM against Bempp-cl, tol swept until the discretisation error dominates; published solver accuracies on the same targets | ☑ | `fill.py --rcs` (manual, Solutions on the PEC sphere): discretisation dominates on every mesh, $\lambda/4.3$ to $\lambda/17.3$, at PEAKMOM's loosest tol and from Bempp-cl's order 3 (2 at $\lambda/17.3$); there the fills tie on one thread except on 320 triangles (PEAKMOM 1.58), and Bempp-cl leads by 1.48 and 1.66 on four threads at $ka = 4.8$; CFIE stays `sphere.py`'s: Bempp-cl's MFIE takes only the SNC dual (on RWG cond $10^5$ to $10^6$, 5 to 10.5 dB off Mie); no published solution on these spheres |
 | C8 | EMCC almond and ogive, and the Austin RCS suite where its data are public: PEAKMOM against published solver and measured curves | ☒ | no open data, V12 |
 | C9 | grade table at the top of manual, Validation and benchmarks: accuracy and cost per class of comparison, with its caveats | ☑ | Table 5.1: eight classes, cells copied from 5.7 to 5.10, ties below 1.34 |
-| C10 | ranked gaps posted here for the kernel and research threads | ☐ | |
+| C10 | ranked gaps posted here for the kernel and research threads | ☑ | the table below, sent to both threads through the coordinator |
+
+Gaps, ranked by lead and share of a fill: leads at matched accuracy from manual Table 5.1, shares from manual §4.7
+(1280-triangle sphere, tol 1e-6, a5d60ca), levers as `docs/RESEARCH.md` proposal ranks and step ids.
+
+| rank | gap | share of a fill | levers |
+|---|---|---|---|
+| 1 | far pair: Bempp-cl 5.1, 6.6 and 2.8 at tol 1e-3, 1e-4 and 1e-6, below ratio 1 (gap 0.5d) 5.0, 8.4 and 1.6 (§5.8); whole fills at 1e-3: Bempp-cl 1.4–1.8 (one tie), EMK 13 and 18 at the nearest sizes (§5.9) | 99.0 % of pairs, 70.5 % of time | proposals 3, 4, 13, 15, 16; K8; calibrated mode (1.3.6); below ratio 1 the pending kernel change for B14's 1.14–2.07 times the cost (§5.6) |
+| 2 | common-vertex $\mathcal L$: Bempp-cl 1.6–4.1 to 1e-10, a tie at 1e-8 (§5.8) | 0.69 % of pairs, 24.8 % of time | proposal 12; K4–K7 |
+| 3 | near pairs: Bempp-cl 4.0 at the gap 0.1d at 1e-3 (§5.8) | none on the sphere | proposals 5, 8, 9; K3, K9 |
+| 4 | common-edge $\mathcal K$: DEMCEM 1.6 and 1.5 at 1e-3 and 1e-4 (§5.7) | MFIE and CFIE fills only | none: $\mathcal K$ costs 3.3 times $\mathcal L$ at 1e-3 (110 against 33.4 µs, §5.7) |
+| 5 | frequency sweeps: SCUFF-EM's filled cache 3.6 on EA, 25–186 at the gaps 0.1d–0.001d (§5.8) | later frequencies of a sweep | none: the k-independent near integrals reused across calls |
 
 ### 1.3.6 Calibrated mode
 
