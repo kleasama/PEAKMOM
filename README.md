@@ -73,7 +73,7 @@ estimates); threads and pool: Implementation notes (Threading).
 | where | what |
 |---|---|
 | `kernel/src` | the library |
-| `kernel/test`, `kernel/validation` | accuracy suite (27 reference pairs) and ten themed suites (373 checks in 140 `ctest` tests per library), stress suite (18 adversarial checks), the independent integrator, benchmarks |
+| `kernel/test`, `kernel/validation` | accuracy suite (27 reference pairs) and ten themed suites (373 checks in 140 `ctest` tests per library), stress suite (18 adversarial checks), the independent integrator, the calibration harness, benchmarks |
 | `docs/peakmom.tex` | manual: What PEAKMOM computes, Tutorial, Mathematics, Implementation notes, Validation and benchmarks, Calibrated mode, Bug record, Limits, Development; [PDF](https://github.com/kleasama/PEAKMOM/releases/latest/download/peakmom.pdf) attached to each release and to every `manual` workflow run |
 | `docs/RESEARCH.md` | research notes and the ranked proposals |
 | `PROGRESS.md` | project tracker |
