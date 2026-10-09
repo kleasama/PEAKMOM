@@ -98,7 +98,7 @@ endfunction()
 # The themed suites test/test_<theme>.f90 run the checks named on their command line; each
 # check is a test of its own, named by its case label.  Every case line of a suite must be
 # a list of labels of [a-z0-9_] on one line, or a check would never run.
-set(PM_THEMES contract operators batch geometry scale points symmetry identity convergence)
+set(PM_THEMES contract operators batch geometry scale points symmetry identity convergence extremes)
 foreach(t ${PM_THEMES})
   file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 lines REGEX "^ *case *\\(")
   file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 cases

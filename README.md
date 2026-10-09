@@ -47,7 +47,7 @@ mpmath, the Mie and EMCC benchmarks SciPy, the independent integrator numba). Th
 |---|---|
 | `kernel/PEAKMOM_KERNEL.md` | conventions, API, integration methods, measured accuracy and cost, build |
 | `kernel/src` | the library |
-| `kernel/test`, `kernel/validation` | accuracy suite (27 reference pairs) and nine themed suites (288 checks in 127 `ctest` tests), stress suite (18 adversarial checks), the independent integrator, benchmarks |
+| `kernel/test`, `kernel/validation` | accuracy suite (27 reference pairs) and ten themed suites (306 checks in 136 `ctest` tests), stress suite (18 adversarial checks), the independent integrator, benchmarks |
 | `docs/peakmom.pdf` (`.tex`) | textbook: theory, algorithms, implementation notes, limits |
 | `docs/HANDBOOK.md` | developer handbook: pipeline, control flow, data structures, accuracy contract, bug record, verification kit, measurements |
 | `PROGRESS.md`, `CHANGELOG.md` | project tracker; release notes |
