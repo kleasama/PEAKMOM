@@ -2517,7 +2517,57 @@ rule isolates, is 0.40~$\mu$s against 3.1~ns per kernel evaluation.
 \label{ch:validation}\label{hb-sec-7}
 Section~\ref{sec:tests} holds the test suites, the random sweeps and the stress harness. This chapter
 solves scattering problems against the Mie series and against published measurements, then sets
-PEAKMOM against other method-of-moments integrators and solvers in accuracy and cost.
+PEAKMOM against other method-of-moments integrators and solvers in accuracy and cost,
+graded in Table~\ref{bm-tab-0}.
+
+{\footnotesize\setlength{\tabcolsep}{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{27mm}>{\raggedright\arraybackslash}p{33mm}%
+>{\raggedright\arraybackslash}p{60mm}>{\raggedright\arraybackslash}p{33mm}r@{}}
+\caption{Grades of PEAKMOM 1.2, copied from the tables of the section cited (each labelled with its
+commit, tool and host): leads are cost ratios at matched accuracy, and leads below 1.34 are
+ties.}\label{bm-tab-0}\\
+\toprule
+comparison & accuracy & cost & caveat & \S\\
+\midrule
+\endfirsthead
+\toprule
+comparison & accuracy & cost & caveat & \S\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+touching pairs, $\mathcal L$: DEMCEM, DIRECTFN & every code meets $10^{-3}$ to $10^{-12}$ & PEAKMOM
+leads at every target, by 1.7 to 58 (DEMCEM) and 2.2 to 12\,000 (DIRECTFN) & competitors credited
+with their cheapest order & \ref{bm-sec-4}\\
+touching pairs, $\mathcal K$, $\nrm\times\mathcal K$: same & as above & DEMCEM leads on EA
+$\mathcal K$ by 1.6 and 1.5 at $10^{-3}$ and $10^{-4}$, its other leads and DIRECTFN's are ties;
+PEAKMOM's leads reach 5.6 (DEMCEM) and 450 (DIRECTFN) & as above & \ref{bm-sec-4}\\
+test pairs, $\mathcal L$: Bempp-cl (Numba) & no Bempp-cl order qualifies at the gaps $0.01d$
+and $0.001d$, beyond $10^{-3}$ at $0.1d$ or beyond $10^{-8}$ at $0.5d$ & PEAKMOM leads on ST (7.4 to
+1800) and EA (1.8 to 44); Bempp-cl on VA to $10^{-10}$ (1.6 to 4.1, a tie at $10^{-8}$), on the gap
+$0.5d$ and the far pair to $10^{-6}$ (1.6 to 8.4, 2.8 to 6.6) and on the gap $0.1d$ at $10^{-3}$
+(4.0); ties elsewhere; PEAKMOM alone where no order qualifies & marginal cost (rule~\ref{bm-sec-2.4.7})
+& \ref{bm-sec-5}\\
+test pairs, $\mathcal L$: SCUFF-EM & one accuracy per pair, $5.6\times10^{-16}$ to
+$8.1\times10^{-7}$ & one frequency: PEAKMOM leads on every pair, by 2.6 to 3400; cache filled:
+SCUFF-EM leads on EA (3.6) and the gaps $0.1d$ to $0.001d$ (25 to 186), a tie on VA & the filled
+cache serves the later frequencies of a sweep & \ref{bm-sec-5}\\
+sphere fill, EFIE: Bempp-cl (OpenCL) & entry error matched, $10^{-3}$ to $10^{-6}$ & Bempp-cl leads
+by 1.4 to 1.8 at $10^{-3}$ (one tie); PEAKMOM by 1.5 at $10^{-4}$ (three ties) and 3.0 to 4.2 at
+$10^{-6}$ & PEAKMOM's fill includes the driver's serial NumPy assembly & \ref{bm-sec-6}\\
+sphere fill, EFIE and $\langle f,\mathcal K f\rangle$: same & $10^{-3}$ and $10^{-4}$ & ties at
+$10^{-3}$; PEAKMOM leads by 1.9 to 3.0 at $10^{-4}$ & as above; the MFIE's identity term left out &
+\ref{bm-sec-6}\\
+sphere solutions against Mie: Bempp-cl & both at the discretisation floor, PEAKMOM from its
+loosest tol, Bempp-cl from order 3 (2 at $\lambda/17.3$) & on 320 triangles PEAKMOM leads by 1.58
+and 2.88 (one, four threads); elsewhere ties on one thread, and on four Bempp-cl leads by 1.48 and
+1.66 at $ka=4.8$ & EFIE only: Bempp-cl's MFIE takes only
+the SNC dual & \ref{bm-sec-7}\\
+published fills: EMK, Feko & EMK's rules reproduced err by $2.8\times10^{-5}$, PEAKMOM at tol
+$10^{-3}$ by $1.0\times10^{-4}$ & EMK fills 5.6 to 26 times faster per
+entry (13 and 18 at the nearest sizes); PEAKMOM takes 0.55 to 0.82 of Feko's time & other machine
+and models, indicative (rule~\ref{bm-sec-2.4.4}); the $10^{-3}$ column favours PEAKMOM & \ref{bm-sec-6}\\
+\end{longtable}}
 
 %--------------------------------------------------------------------------------------
 \section{PEC sphere against the Mie series}
@@ -3052,9 +3102,9 @@ VA $\hat n\times\mathcal K$ & PEAKMOM & 61.5 & 154 & 167 & 218 & 536 & 790\\
 \end{table}
 
 The competitors' orders run from $N=3$ or 4 at $10^{-3}$ to 10 to 17 at $10^{-12}$; PEAKMOM meets
-every target at tol $=$ target. Where a competitor leads (DEMCEM or DIRECTFN on $\mathcal K$ and
-$\nrm\times\mathcal K$ at loose targets, DEMCEM on EA $\mathcal K$ to $10^{-8}$) it leads by at most
-$1.6\times$; DIRECTFN is up to 12\,000 times slower (ST at $10^{-12}$).
+every target at tol $=$ target. Competitors lead only on EA $\mathcal K$, DEMCEM by 1.6 and 1.5 at
+$10^{-3}$ and $10^{-4}$; their other leads are ties, and DIRECTFN is up to 12\,000 times slower (ST
+at $10^{-12}$).
 
 %--------------------------------------------------------------------------------------
 \section{Bempp-cl and SCUFF-EM on the test pairs}
@@ -3097,21 +3147,21 @@ ST & Bempp-cl & 84.4 (4) & 154 (5) & 652 (7) & 2880 (10) & 5590 (12) & 25300 (15
 EA & Bempp-cl & 59.7 (4) & 139 (5) & 584 (7) & 1170 (9) & 6180 (12) & 15100 (14)\\
  & lead & P 1.8 & P 1.9 & P 5.3 & P 5.7 & P 23 & P 44\\[2pt]
 VA & Bempp-cl & 9.85 (3) & 9.85 (3) & 57.5 (5) & 118 (6) & 118 (6) & 604 (9)\\
- & lead & B 2.8 & B 4.1 & B 1.6 & tie & B 2.7 & P 1.3\\[2pt]
+ & lead & B 2.8 & B 4.1 & B 1.6 & tie & B 2.7 & tie\\[2pt]
 gap $0.5d$ & Bempp-cl & 1.47 (4) & 1.47 (4) & 21.6 (10) & 136 (17) & -- & --\\
- & lead & B 5.0 & B 8.4 & B 1.6 & P 1.2 & P alone & P alone\\[2pt]
+ & lead & B 5.0 & B 8.4 & B 1.6 & tie & P alone & P alone\\[2pt]
 gap $0.1d$ & Bempp-cl & 63.8 (14) & -- & -- & -- & -- & --\\
  & lead & B 4.0 & P alone & P alone & P alone & P alone & P alone\\[2pt]
 gap $0.01d$, $0.001d$ & Bempp-cl & -- & -- & -- & -- & -- & --\\
  & lead & P alone & P alone & P alone & P alone & P alone & P alone\\[2pt]
 far & Bempp-cl & 0.488 (2) & 0.488 (2) & 1.43 (4) & 5.28 (6) & 9.25 (8) & 22.2 (10)\\
- & lead & B 5.1 & B 6.6 & B 2.8 & B 1.2 & B 1.2 & P 1.3\\[2pt]
+ & lead & B 5.1 & B 6.6 & B 2.8 & tie & tie & tie\\[2pt]
 \bottomrule
 \end{tabular}
 \end{table}
 
-Repeat runs of five entries spread by up to 16\,\% (50\,\% on ST at order 12), so leads of 1.2 lie
-within it. On near pairs Bempp-cl's error is erratic in the order: order 16 alone meets
+Repeat runs of five entries spread by up to 16\,\% (50\,\% on ST at order 12), so leads below 1.34
+are ties. On near pairs Bempp-cl's error is erratic in the order: order 16 alone meets
 $10^{-4}$ at $0.1d$; orders 7 and 19 meet $10^{-3}$ at $0.01d$, order 20 errs by
 $6.5\times10^{-3}$; orders 16 and 20 meet it at $0.001d$, orders 17 to 19 miss it tenfold. At its
 default orders (4 and 4) Bempp-cl's error is $1.6\times10^{-4}$ (ST), $1.7\times10^{-4}$ (EA),
@@ -3143,7 +3193,7 @@ far & $8.1\times10^{-7}$ & 21.0 & 21.0 & 2.47 ($10^{-3}$)\\
 
 At one frequency PEAKMOM leads on every pair (on the far pair at tol $10^{-3}$ the two blocks agree
 to $8\times10^{-13}$); SCUFF-EM's adaptive cubature of the static integrals costs 42 to 97~ms per
-gap pair. With the cache filled SCUFF-EM leads on EA, VA and the gaps $0.1d$ to $0.001d$.
+gap pair. With the cache filled SCUFF-EM leads on EA and the gaps $0.1d$ to $0.001d$; VA is a tie (1.22).
 
 %--------------------------------------------------------------------------------------
 \section{Fill throughput on the PEC sphere}
