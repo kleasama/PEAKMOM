@@ -141,11 +141,11 @@ $$ e_\text{dB} = \Big(\frac1n\sum_m \big(20\log_{10}|F_m/F^\text{ref}_m|\big)^2\
 5. PEAKMOM stays a black box: the drivers pass coordinates, wavenumber and tol, nothing else.
 6. Timings run one at a time on an otherwise idle host (a neighbouring job doubled a fill time here), every
    library held to the thread count stated, NumPy's BLAS and Numba's pool included.
-7. Cost per pair is marginal. PEAKMOM's is the per-pair cost inside one batched pairs call (200 copies, 20 for near
-   pairs) and SCUFF-EM's the cost of one call of its pair routine, both already marginal (PEAKMOM's within the 7 %
-   spread of repeat runs, but for the gap $0.5d$ at $10^{-3}$ and $10^{-4}$, about 1.3 µs above it); Bempp-cl's
-   assemblers carry per-call costs of milliseconds, so it is charged the difference between calls on $4m$ and $m$
-   copies of the pair over the difference in pairs, $m$ sized so that the smaller call lasts about 0.05 s.
+7. Cost per pair is marginal. PEAKMOM's is the per-pair cost inside one batched pairs call (200 copies, 20 for the
+   pairs it routes near) and SCUFF-EM's the cost of one call of its pair routine, both already marginal (PEAKMOM's
+   within the 7 % spread of repeat runs); Bempp-cl's assemblers carry per-call costs of milliseconds, so it is
+   charged the difference between calls on $4m$ and $m$ copies of the pair over the difference in pairs, $m$ sized so
+   that the smaller call lasts about 0.05 s.
 
 ## 3. PEAKMOM on the test pairs
 
@@ -153,33 +153,39 @@ $$ e_\text{dB} = \Big(\frac1n\sum_m \big(20\log_{10}|F_m/F^\text{ref}_m|\big)^2\
 (`examples/Full_Paper_Examples/c++`), squares of side $d = 0.1$ at $k_0 = 2\pi$ ($\lambda/10$): the self pair ST
 is T11 of `tri_vs_quad.cpp`, $(d,d,0), (0,0,0), (d,0,0)$; EA and VA pair it with a half of the square folded
 into the plane $x = d$ of `ss_ea_one_N.cpp` and `ss_va_one_N.cpp`, $(d,d,0), (d,0,0), (d,0,d)$ across the edge
-$x = d$ and $(d,d,0), (d,2d,d), (d,2d,0)$ at the vertex $(d,d,0)$. The near pairs lift ST's triangle by $g\,d$
+$x = d$ and $(d,d,0), (d,2d,d), (d,2d,0)$ at the vertex $(d,d,0)$. The gap pairs lift ST's triangle by $g\,d$
 above its plane and shift it by $(0.3d, 0.2d)$ in it, $g = 0.5$ to $0.001$; the far pair shifts it by
-$(3, 0.4, 0.7)\,d$. Block $\mathcal L$, error (2.1), µs per pair on one thread, best of five calls on a batch of
-200 copies (20 for near pairs).
+$(3, 0.4, 0.7)\,d$. PEAKMOM routes the gap $0.5d$ far, the nearer gaps near. Block $\mathcal L$, error (2.1), µs
+per pair on one thread, best of five calls on a batch of 200 copies (20 for the pairs routed near).
 
 Table 3.1: µs per pair / $\varepsilon_B$ at each tol; the reference routes agree to the second column (†: PEAKMOM's
 tol $10^{-14}$ at its floor, status 5, est $3\times10^{-14}$). Measured on 2026-10-09 with `peakmom_v4.so` built
-from `master` at 5b12935, on the host above.
+from `master` at 5b12935, the gap $0.5d$ and far rows with the kernel of 82c372c (best of four runs), with which the
+other rows cost the same within the spread of repeat runs.
 
 | pair | routes | tol $10^{-3}$ | $10^{-4}$ | $10^{-6}$ | $10^{-8}$ | $10^{-10}$ | $10^{-12}$ |
 |---|---|---|---|---|---|---|---|
 | ST | 2e-16 | 11.4 / 1.1e-6 | 11.3 / 1.1e-8 | 11.4 / 1.0e-10 | 11.5 / 3.2e-12 | 14.0 / 7.6e-15 | 14.0 / 1.9e-16 |
 | EA | 2e-16 | 33.9 / 1.2e-4 | 71.3 / 3.8e-7 | 110 / 8.7e-9 | 207 / 8.4e-13 | 269 / 2.2e-14 | 344 / 4.5e-16 |
 | VA | 3e-16 | 27.3 / 3.3e-5 | 40.1 / 5.6e-8 | 89.9 / 2.2e-11 | 122 / 2.2e-12 | 313 / 2.9e-15 | 470 / 1.2e-16 |
-| gap 0.5 d | 5e-16 † | 8.03 / 2.2e-7 | 11.6 / 3.7e-8 | 27.9 / 8.8e-9 | 55.8 / 1.5e-11 | 117 / 3.6e-13 | 193 / 3.3e-13 |
+| gap 0.5 d | 5e-16 † | 7.41 / 2.2e-7 | 12.4 / 3.7e-8 | 34.5 / 8.8e-9 | 111 / 8.9e-11 | 137 / 3.6e-13 | 373 / 1.5e-13 |
 | gap 0.1 d | 2e-15 † | 258 / 3.7e-6 | 366 / 5.3e-8 | 746 / 4.2e-10 | 1050 / 4.5e-11 | 2090 / 3.6e-13 | 3200 / 9.7e-14 |
 | gap 0.01 d | 1e-15 † | 871 / 3.0e-6 | 1380 / 7.9e-8 | 3010 / 7.6e-10 | 4330 / 4.0e-11 | 8700 / 1.8e-13 | 13400 / 3.0e-15 |
 | gap 0.001 d | 6e-15 † | 1600 / 1.7e-5 | 2510 / 9.8e-7 | 5610 / 3.4e-9 | 8220 / 1.6e-10 | 16200 / 4.6e-13 | 24800 / 1.8e-14 |
-| far | 3e-16 † | 3.27 / 5.9e-9 | 3.34 / 5.9e-9 | 3.93 / 9.1e-11 | 6.20 / 3.7e-13 | 10.5 / 2.5e-14 | 16.5 / 3.0e-16 |
+| far | 3e-16 † | 2.47 / 8.1e-7 | 3.20 / 5.9e-9 | 3.98 / 9.1e-11 | 6.19 / 3.7e-13 | 10.8 / 2.5e-14 | 16.6 / 3.0e-16 |
 
-Every block meets its tol, by a factor of 8 (EA) to $1.7\times10^5$ (far) at $10^{-3}$: the first rung of each
+Every block meets its tol, by a factor of 8 (EA) to over 4,000 (gap $0.5d$) at $10^{-3}$: the first rung of each
 ladder is already finer than that tol asks, so loose tolerances buy little (the self pair costs 11.3 to 11.5 µs
 from $10^{-3}$ to $10^{-8}$). Near pairs are the expensive class: a triangle $0.1d$ above another costs 23 times
 the self pair at $10^{-3}$, and at $0.001d$ 1.6 to 25 ms. The self pair's cost depends on how rounding breaks the
 tie between its two equal legs: the congruent $(0,0,0), (d,0,0), (0,d,0)$, ST turned by 90° in its plane, costs
 16 µs at $10^{-3}$ (error $4.1\times10^{-6}$) and 24 µs at $10^{-8}$, against 11.4 and 11.5 µs for ST; a scalene
 triangle turned in its plane keeps one cost and one error.
+
+B14 (`docs/HANDBOOK.md` Algorithm 3.2) gives the far ladders a guard rung below distance ratio 1 and starts them at
+an a-priori bound from ratio 1. Against 5b12935 (6.2, 10.9, 28.0, 54.4, 106 and 180 µs, best of three runs) the gap
+$0.5d$, below ratio 1, costs 1.14 to 2.07 times as much, every error within its tol, and the far pair 20 % less at
+$10^{-3}$ and as much elsewhere; a kernel change to recover the gap's cost is pending.
 
 ## 4. Touching pairs against DIRECTFN and DEMCEM
 
@@ -251,17 +257,17 @@ marginal cost between $m$ and $4m$ copies (2.4.7); —: no order qualifies. Meas
 | ST | 11.4 / 84.4 (4) | 11.3 / 154 (5) | 11.4 / 652 (7) | 11.5 / 2880 (10) | 14.0 / 5590 (12) | 14.0 / 25300 (15) |
 | EA | 33.9 / 59.7 (4) | 71.3 / 139 (5) | 110 / 584 (7) | 207 / 1170 (9) | 269 / 6180 (12) | 344 / 15100 (14) |
 | VA | 27.3 / 9.85 (3) | 40.1 / 9.85 (3) | 89.9 / 57.5 (5) | 122 / 118 (6) | 313 / 118 (6) | 470 / 604 (9) |
-| gap 0.5 d | 8.03 / 1.47 (4) | 11.6 / 1.47 (4) | 27.9 / 21.6 (10) | 55.8 / 136 (17) | 117 / — | 193 / — |
+| gap 0.5 d | 7.41 / 1.47 (4) | 12.4 / 1.47 (4) | 34.5 / 21.6 (10) | 111 / 136 (17) | 137 / — | 373 / — |
 | gap 0.1 d | 258 / 63.8 (14) | 366 / — | 746 / — | 1050 / — | 2090 / — | 3200 / — |
 | gap 0.01 d | 871 / — | 1380 / — | 3010 / — | 4330 / — | 8700 / — | 13400 / — |
 | gap 0.001 d | 1600 / — | 2510 / — | 5610 / — | 8220 / — | 16200 / — | 24800 / — |
-| far | 3.27 / 0.488 (2) | 3.34 / 0.488 (2) | 3.93 / 1.43 (4) | 6.20 / 5.28 (6) | 10.5 / 9.25 (8) | 16.5 / 22.2 (10) |
+| far | 2.47 / 0.488 (2) | 3.20 / 0.488 (2) | 3.98 / 1.43 (4) | 6.19 / 5.28 (6) | 10.8 / 9.25 (8) | 16.6 / 22.2 (10) |
 
 PEAKMOM leads on ST (7.4 to 1,800 times) and EA (1.8 to 44) at every target. Bempp-cl leads on VA at $10^{-3}$,
-$10^{-4}$, $10^{-6}$ and $10^{-10}$ (2.8, 4.1, 1.6, 2.7; a tie at $10^{-8}$), on the gap $0.5d$ to $10^{-6}$ (5.5,
-7.9, 1.3), on the gap $0.1d$ at $10^{-3}$ (4.0) and on the far pair to $10^{-10}$ (6.7, 6.8, 2.7, 1.2, 1.1); PEAKMOM
+$10^{-4}$, $10^{-6}$ and $10^{-10}$ (2.8, 4.1, 1.6, 2.7; a tie at $10^{-8}$), on the gap $0.5d$ to $10^{-6}$ (5.0,
+8.4, 1.6), on the gap $0.1d$ at $10^{-3}$ (4.0) and on the far pair to $10^{-10}$ (5.1, 6.6, 2.8, 1.2, 1.2); PEAKMOM
 leads at the other targets or alone meets them. Repeat runs of five entries spread by up to 16 % (50 % on ST at order
-12), so the far pair's leads of 1.2 and 1.1 lie within it. Bempp-cl's one regular rule does not converge on near
+12), so the far pair's leads of 1.2 lie within it. Bempp-cl's one regular rule does not converge on near
 pairs, and its error there is erratic in the order: order 16 alone meets $10^{-4}$ at $0.1d$; orders 7 and 19 meet
 $10^{-3}$ at $0.01d$, order 20 errs by $6.5\times10^{-3}$; orders 16 and 20 meet it at $0.001d$, orders 17 to 19 miss
 it tenfold. At its default orders (4 and 4) Bempp-cl's error is $1.6\times10^{-4}$ (ST), $1.7\times10^{-4}$ (EA),
@@ -276,16 +282,16 @@ Table 5.2: SCUFF-EM at its one accuracy, and PEAKMOM at the loosest tol of table
 | ST | 5.6e-16 | 371 | 371 | 14.0 ($10^{-12}$) |
 | EA | 1.2e-7 | 11400 | 30.5 | 110 ($10^{-6}$) |
 | VA | 4.4e-7 | 103 | 32.9 | 40.1 ($10^{-4}$) |
-| gap 0.5 d | 7.8e-8 | 41600 | 31.2 | 11.6 ($10^{-4}$) |
+| gap 0.5 d | 7.8e-8 | 41600 | 31.2 | 12.4 ($10^{-4}$) |
 | gap 0.1 d | 3.9e-8 | 97100 | 30.2 | 746 ($10^{-6}$) |
 | gap 0.01 d | 7.6e-8 | 93800 | 30.2 | 3010 ($10^{-6}$) |
 | gap 0.001 d | 6.4e-8 | 92800 | 30.2 | 5610 ($10^{-6}$) |
-| far | 8.1e-7 | 21.0 | 21.0 | 3.27 ($10^{-3}$) |
+| far | 8.1e-7 | 21.0 | 21.0 | 2.47 ($10^{-3}$) |
 
-At one frequency PEAKMOM is faster on every pair: 26 times on ST, 104 on EA, 2.6 on VA, 17 to 3,600 on the gap
-pairs and 6.4 on the far pair; SCUFF-EM's adaptive cubature of the static integrals costs 42 to 97 ms per gap
-pair. With the cache filled SCUFF-EM's cost no longer depends on the gap: about 30 µs at $\varepsilon_B$ of
-$4\times10^{-8}$ to $4\times10^{-7}$, 3.6 times below PEAKMOM on EA, 1.2 on VA and 25, 100 and 186 times at the
-gaps $0.1d$, $0.01d$ and $0.001d$, while PEAKMOM's cost grows as the gap closes (27.9 µs at $0.5d$ to 5.6 ms at
-$0.001d$, tol $10^{-6}$); PEAKMOM still leads on ST, the gap $0.5d$ and the far pair. Singularity subtraction with
-cheap static integrals is the method to beat on close pairs.
+At one frequency PEAKMOM is faster on every pair: 26 times on ST, 104 on EA, 2.6 on VA, 17 to 3,400 on the gap pairs
+and 8.5 on the far pair, where at tol $10^{-3}$ its block and SCUFF-EM's agree to $8\times10^{-13}$; SCUFF-EM's
+adaptive cubature of the static integrals costs 42 to 97 ms per gap pair. With the cache filled SCUFF-EM's cost no
+longer depends on the gap: about 30 µs at $\varepsilon_B$ of $4\times10^{-8}$ to $4\times10^{-7}$, 3.6 times below
+PEAKMOM on EA, 1.2 on VA and 25, 100 and 186 times at the gaps $0.1d$, $0.01d$ and $0.001d$, while PEAKMOM's cost
+grows as the gap closes (34.5 µs at $0.5d$ to 5.6 ms at $0.001d$, tol $10^{-6}$); PEAKMOM still leads on ST, the gap
+$0.5d$ and the far pair. Singularity subtraction with cheap static integrals is the method to beat on close pairs.

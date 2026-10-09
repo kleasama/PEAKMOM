@@ -31,7 +31,7 @@ def pairs():
     out = [('ST', 'self', T, T),
            ('EA', 'edge', np.array([r2, r3, r1], float), np.array([r3, r2, [D, 0, D]], float)),
            ('VA', 'vertex', T, np.array([r3, [D, 2*D, D], [D, 2*D, 0]], float))]
-    out += [(f'gap {g:g} d', 'near', T, T + [0.3*D, 0.2*D, g*D]) for g in (0.5, 0.1, 0.01, 0.001)]
+    out += [(f'gap {g:g} d', 'far' if g > 0.3 else 'near', T, T + [0.3*D, 0.2*D, g*D]) for g in (0.5, 0.1, 0.01, 0.001)]
     return out + [('3 d', 'far', T, T + [3*D, 0.4*D, 0.7*D])]
 
 
