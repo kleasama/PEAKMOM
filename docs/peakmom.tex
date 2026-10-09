@@ -523,7 +523,7 @@ path & contents\\
 \code{lib/} & built libraries with the platform suffix (\code{\_debug} from the debug preset); \code{peakmom.mex} where Octave 8.4+ is found\\
 \code{Makefile}, \code{pyproject.toml} & the pipeline; the Python package build\\
 \code{reports/} & tables written by the pipeline (not tracked)\\
-\code{.github/workflows/ci.yml} & every push to master and every pull request (a new push to a pull request cancels its run in progress; a master run is never cancelled, a queued one is replaced by the newer push): build and test on Ubuntu 24.04 (with Octave, quick stress, the sphere at level 1 and $ka$ 1, the package config and the package from a venv; memcheck and the instruction-count gate in jobs of their own), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64)\\
+\code{.github/workflows/ci.yml} & every push to master and every pull request (a new push to a pull request cancels its run in progress; a master run is never cancelled, a queued one is replaced by the newer push): build and test on Ubuntu 24.04 (with Octave, quick stress, the sphere at level 1 and $ka$ 1, the package config and the package from a venv; memcheck, the instruction-count gate and line coverage in jobs of their own; the job \code{coverage} fails below 95\,\% and uploads \code{reports/coverage.md} as the artifact \code{coverage}), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64)\\
 \code{.github/workflows/manual.yml} & pushes to master and pull requests that touch \code{docs/peakmom.tex}, \code{kernel/examples/plate.*} or the workflow, releases, manual dispatch: compiles the manual; Actions artifact \code{peakmom-pdf} (14 days), asset of each release; a dispatch with input \code{tag} builds that release's manual and attaches it\\
 \code{.github/workflows/nightly.yml} & daily at 02:00 UTC and manual dispatch: full \code{stress.py}, \code{stress.py -{}-ref -{}-only reference} and \code{make coverage} on Ubuntu 24.04, each a job failing on its script's exit; Actions artifacts \code{stress}, \code{stress-ref}, \code{coverage} (14 days)\\
 \bottomrule
@@ -2051,8 +2051,8 @@ suite & checks\\
 Output buffers whose check expects zeros (an identity term, $C$ of a coplanar pair, $S'$ on the
 surface) are filled with ones first, and the two sides of an agreement check (scale, tables,
 paths, threads) with different values, so an entry that does not write them fails.
-\code{make coverage} reports the line coverage of \code{kernel/src} (gate 95\,\%); the uncovered
-lines are error paths and the Miller rescale (unreachable in double for these rules). 1.0.0 measured 94.7\,\%, 1.1.0 97.5\,\%, 1.2.0 98.0\,\%.
+\code{make coverage} reports the line coverage of \code{kernel/src} (gate 95\,\%, the CI job \code{coverage}; the Makefile runs its recipes under \code{bash -o pipefail}, so the gate fails through \code{tee}); the uncovered
+lines are error paths and the Miller rescale (unreachable in double for these rules). 1.0.0 measured 94.7\,\%, 1.1.0 97.5\,\%, 1.2.0 98.0\,\%, master 7fed425 98.3\,\% (\code{make coverage} 12.6~min on 4 CPUs at load 23).
 
 Outside the suite, on master: two triangles piercing each other at 0.1~rad or less report status 5
 even at tol $10^{-4}$ (0.5--4~s per pair), and a coplanar copy moved in-plane by
@@ -2268,7 +2268,7 @@ item & rule\\
 count & \code{make bench-instr} (\code{validation/instr.py}, driver \code{validation/instr.c}), callgrind on the SSE2 library: per class the difference between 40 and 20 identical \code{L|nK} pairs over 20 (4 and 2 for the piercing and overlap classes), so the fixed cost of a call drops out; per point for the potentials at $0.1\,d$ above the centroid; per direction for the plane-wave moments; a 320-triangle sphere fill minus a one-pair call; the runs in parallel, one per CPU, the longest first\\
 gate & \code{instr.py -{}-compare validation/data/instr.json} takes the pairs and level of the tracked baseline, refuses another library, prints baseline, now and change per case and the cases with status 5; exit 1 when a count rises by more than \code{-{}-tol} (0.5\,\%) or a case is added or removed, 2 when a count falls by more than \code{-{}-tol} (stale baseline)\\
 baseline & saved again with \code{-{}-save} in the commit whose change moves a count; it belongs to the SSE2 library and the gfortran 13.3, glibc 2.39 toolchain of Ubuntu 24.04, and a new toolchain saves it again\\
-CI & the \code{gate} job (Ubuntu 24.04) runs \code{python3 kernel/validation/instr.py -{}-compare kernel/validation/data/instr.json} directly, since \code{make bench-instr} pipes through \code{tee} without \code{pipefail}; it needs valgrind, a C compiler, NumPy and SciPy (\code{sphere.py} imports it)\\
+CI & the \code{gate} job (Ubuntu 24.04) runs \code{python3 kernel/validation/instr.py -{}-compare kernel/validation/data/instr.json} (\code{make bench-instr} prints the counts without comparing); it needs valgrind, a C compiler, NumPy and SciPy (\code{sphere.py} imports it)\\
 mutants & \code{touch\_c} $4.6\to4.0$: exit 1; at tol $10^{-8}$ ten touching, split and near cases rise by 5.3\,\% (piercing, $kd$ 2.4) to 73.5\,\% (vertex, $kd$ 2.4), near at $kd$ 24, contact at 2.4, piercing at 24 and overlap at 2.4 fall by 32, 24, 13.5 and 0.9\,\%. \code{max\_sinh\_step} $2.5\to1.5$ in \code{pm\_point}: fails on the point class alone ($+87\,\%$ at $kd$ 2.4, tol $10^{-8}$), which no pair class sees\\
 profile by routine & the SSE2 library with \code{-g} in a scratch directory; \code{valgrind -{}-tool=callgrind -{}-dump-instr=yes} on the same driver; \code{callgrind\_annotate -{}-inclusive=yes}\\
 \bottomrule

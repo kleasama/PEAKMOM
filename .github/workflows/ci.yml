@@ -40,6 +40,20 @@ jobs:
       - run: make build
       # exit 1: a count rose > 0.5 % or a case changed; 2: one fell: the PR moving a count re-saves it (--save, §6.4)
       - run: python3 kernel/validation/instr.py --compare kernel/validation/data/instr.json
+  coverage:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build python3-numpy
+      # line coverage of kernel/src (debug build of the SSE2 library, gcov); below 95 % fails the job
+      - run: make coverage
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: coverage
+          path: reports/coverage.md
+          retention-days: 14
   macos:
     timeout-minutes: 30
     runs-on: macos-latest
