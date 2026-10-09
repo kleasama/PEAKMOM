@@ -68,7 +68,7 @@ Open bugs (kernel):
 | B20 | touching ladders at tol 1e-3 end at status 0 above tol (44 of 150 random edge and vertex pairs, up to 21 tol); fix: rung 4's middle order 3 after rung 3 where n₁ = 3 | queued |
 | B21 | a piercing pair within a few snap of coplanar returns C off by 0.9–2.5 times its size at status 0 (`validation/snap-band.patch`) | queued |
 | B22b | the five pairs of B22a end at status 5; they need a lifted kind: A and C against the lifted limits A0 − H/2 and −J/2 (`coplanar-lifted.patch`) | queued |
-| B23 | NULL outputs of the point entry crash the caller (`null-arguments.patch`) | queued |
+| B23 | NULL outputs of the point and plane-wave entries crash the caller | fixed: status 1 `null requested output`; four `contract` checks |
 | B24 | last-error messages: plane-wave counts in chunks of 64 directions, the single tested pair reports as the stacked entry; 14 of 71 checks fail (`messages.patch`) | queued |
 | B27 | contact calls at tol 1e-8 end at status 5 on about two thirds of the vertex kinds (deposit validation/, near-coplanar-corpora.json), `est` up to 122 times below the error; fix: X3 (RESEARCH Note 10) | queued |
 | B29 | a common edge folded by 1.5e-5 rad ends at status 0 with C at 3.87 tol at tol 1e-12 (`est` 0.92 tol): C stalls at the top rung (deposit research/note10/, b29.py, b29r.py); fix: X3 (RESEARCH Note 10) | queued |

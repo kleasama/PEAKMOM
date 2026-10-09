@@ -1780,8 +1780,8 @@ status & meaning & values\\
 \midrule
 \endhead
 0 & $\mathrm{est}\le\mathrm{tol}$ & returned\\
-1 & null pointer for a requested output (the point entry crashes on a NULL
-output instead, B23) & --\\
+1 & null pointer for a requested output (every output of the point and plane-wave entries
+is requested) & --\\
 2 & invalid argument: order, parts or operator mask, family or \code{nbf}, a count below 1,
 options (\code{fixed\_order} outside $-1..64$), a non-unit direction, caller tables not
 tangential, $L$ or $nL$ at $k=0$, \code{sym} with unequal lists or families or with $nL$, $nK$;
@@ -4046,6 +4046,11 @@ $10^{-12}$ go from status 0 to 5 with \code{est} 1.0 to 140~tol above the error,
 tol before (9 at a threshold of 10, which cost the gate's overlap and piercing pairs 13\,\% and
 3\,\%) & \code{near pair, thin triangle by an edge, Note 8 case 0: A, B, C and D within tol of tol
 1e-12} and its three siblings in the \code{contract} suite\\
+\bugid{B23} & crash & the point and plane-wave entries took their outputs as arrays and never
+tested them against NULL & a NULL $S$, $S'$, $\nabla S$ or $P$ crashed the caller (segmentation
+fault) instead of status 1 (found by the validation thread) & the outputs optional (NULL is an
+absent argument), status 1 \code{null requested output} & \code{points, S null} and its two
+siblings, \code{plane waves, P null} (\code{contract})\\
 \bugid{B25} & high (status 5) & \code{pm\_sinh\_rule} stopped at its 432-point arrays without a
 sign, dropping the rest of a level (up to 16 pieces of 288 points) & overlaps lifted by $10^{-6}$
 to $10^{-9}$: status 5, $A$ 30 to 46\,\% off against \code{est} $1.6\cdot10^{-4}$ to 0.37; a near
