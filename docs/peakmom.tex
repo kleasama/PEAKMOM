@@ -523,8 +523,9 @@ path & contents\\
 \code{lib/} & built libraries with the platform suffix (\code{\_debug} from the debug preset); \code{peakmom.mex} where Octave 8.4+ is found\\
 \code{Makefile}, \code{pyproject.toml} & the pipeline; the Python package build\\
 \code{reports/} & tables written by the pipeline (not tracked)\\
-\code{.github/workflows/ci.yml} & every push to master and every pull request (a new push to a pull request cancels its run in progress; a master run is never cancelled, a queued one is replaced by the newer push): build and test on Ubuntu 24.04 (with Octave, quick stress, the package config and the package from a venv; memcheck and the instruction-count gate in jobs of their own), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64)\\
+\code{.github/workflows/ci.yml} & every push to master and every pull request (a new push to a pull request cancels its run in progress; a master run is never cancelled, a queued one is replaced by the newer push): build and test on Ubuntu 24.04 (with Octave, quick stress, the sphere at level 1 and $ka$ 1, the package config and the package from a venv; memcheck and the instruction-count gate in jobs of their own), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64)\\
 \code{.github/workflows/manual.yml} & pushes to master and pull requests that touch \code{docs/peakmom.tex}, \code{kernel/examples/plate.*} or the workflow, releases, manual dispatch: compiles the manual; Actions artifact \code{peakmom-pdf} (14 days), asset of each release; a dispatch with input \code{tag} builds that release's manual and attaches it\\
+\code{.github/workflows/nightly.yml} & daily at 02:00 UTC and manual dispatch: full \code{stress.py}, \code{stress.py -{}-ref -{}-only reference} and \code{make coverage} on Ubuntu 24.04, each a job failing on its script's exit; Actions artifacts \code{stress}, \code{stress-ref}, \code{coverage} (14 days)\\
 \bottomrule
 \end{longtable}}
 
@@ -3937,6 +3938,11 @@ stop two deep (\code{piece\_depth}), a deeper piece pair returns \code{est} 2 at
 left out; the five end at status 5 within \code{est} (0.24 to 2.2) in under 4~s on at most
 658~KB, the calls of \code{stress.py} and of both near-coplanar corpora bitwise unchanged &
 \code{coplanar\_crash} (\code{contract})\\
+\bugid{B31} & low & the ctest \code{build\_mex} loaded \code{lib/peakmom.so}, absent from a tree
+that holds only a Debug or coverage build (\code{peakmom\_debug.so}) & with Octave present,
+\code{make coverage} and the \code{debug} preset failed at \code{build\_mex} (found by the build
+thread) & PR \#72: \code{PEAKMOM\_DLL}, the library of the build & \code{build\_mex} in the nightly
+\code{coverage} job\\
 \bugid{R1} & harness & \code{reference.py} split the inner triangle about the projection of the
 field point into three signed sub-triangles, which cancel by the aspect ratio of a thin inner
 triangle; its outer tanh-sinh rule about the shared vertex missed an edge grazing the face
