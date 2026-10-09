@@ -36,7 +36,7 @@ What 1.2 changed, in one table (the ABI is unchanged; results differ from 1.1.0 
 | `reports/` | tables written by the pipeline (not tracked) |
 | `docs/peakmom.tex` (`.pdf`) | textbook |
 | `README.md`, `CHANGELOG.md`, `LICENSE`, `docs/HANDBOOK.md`, `PROGRESS.md` | the entry page, the release notes and the BSD 3-Clause license; this handbook; the progress tracker of the 1.1 and 1.2 series |
-| `.github/workflows/ci.yml` | for every push and pull request: build and test on Ubuntu 24.04 (with Octave, memcheck, quick stress, the package config and the package from a venv), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64) |
+| `.github/workflows/ci.yml` | for every push and pull request: build and test on Ubuntu 24.04 (with Octave, memcheck, the instruction-count gate of §6.4, quick stress, the package config and the package from a venv), macOS (Homebrew GCC, arm64: the portable library alone) and Windows (MSYS2 UCRT64) |
 
 ### 1.2 Pipeline
 
@@ -655,8 +655,8 @@ again with `--save` in the same commit. A kernel with the touching cut-off `touc
 it with exit 1: at tol $10^{-8}$ ten touching, split and near cases rise by 5.3 % (piercing, $k\,d$ 2.4) to 73.5 %
 (vertex, $k\,d$ 2.4), and near at $k\,d$ 24, contact at 2.4, piercing at 24 and overlap at 2.4 fall by 32, 24,
 13.5 and 0.9 %; one with `max_sinh_step` lowered from 2.5 to 1.5 in `pm_point` fails it on the point class alone
-(+87 % at $k\,d$ 2.4, tol $10^{-8}$), which no pair class sees. CI is to call the gate directly once the build
-thread wires it (I8), `python3 kernel/validation/instr.py --compare kernel/validation/data/instr.json`, since
+(+87 % at $k\,d$ 2.4, tol $10^{-8}$), which no pair class sees. CI (the Ubuntu 24.04 job) calls the gate
+directly, `python3 kernel/validation/instr.py --compare kernel/validation/data/instr.json`, since
 `make bench-instr` pipes through `tee` without `pipefail`; it needs valgrind, a C compiler, numpy and scipy
 (`sphere.py` imports scipy). The counts belong to the gfortran 13.3 and glibc 2.39 toolchain of ubuntu-24.04 and
 to the SSE2 library; a new toolchain saves the baseline again. For a profile by routine build the SSE2 library
