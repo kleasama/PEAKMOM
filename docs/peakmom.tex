@@ -473,7 +473,7 @@ target & does & leaves\\
 \endhead
 \code{make clean} & removes \code{kernel/build}, \code{lib/peakmom*}, \code{reports/}, \code{\_\_pycache\_\_} & ---\\
 \code{make build} & \code{cmake -{}-preset release \&\& cmake -{}-build -{}-preset release} & three libraries in \code{lib/} (one off x86-64); \code{peakmom.mex} with Octave 8.4+\\
-\code{make test} & \code{ctest -{}-preset release}: 430 tests on a host that runs the three libraries, 432 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst} and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
+\code{make test} & \code{ctest -{}-preset release}: 433 tests on a host that runs the three libraries, 435 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst} and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
 \code{make bench} & \code{bench.py}: $\mu$s per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, at 1 and all threads & \code{reports/bench.md}\\
 \code{make bench-instr} & \code{instr.py}: callgrind instruction counts of the SSE2 library for the cases of \code{bench.py} and a 320-triangle sphere fill; \code{-{}-compare data/instr.json} exits 1 on a rise and 2 on a fall above 0.5\,\% (Section~\ref{hb-sec-6.4}) & \code{reports/instr.md}\\
 \code{make memcheck} & the \code{ctest} label \code{memcheck}, left out by the test presets: valgrind over the SSE2 accuracy suite, every themed check in a process of its own and the C caller, in parallel; exit 1 on any error & ---\\
@@ -1919,10 +1919,9 @@ to 1 and $z-1=x+x^2/(1+\sqrt{1+x^2})$ goes into the same $\operatorname{atanh}$ 
 used only outside the reduction ranges ($|k|R>10^8$, $|\mathrm{Im}\,k|R>440$, $|x|>700$,
 $x>10^8$, a subnormal or non-positive logarithm, a zero arc-tangent argument) and for the $\exp$
 and $\asinh$ of the far ladder's start and credits, once per pair or rung.
-\item \code{pm\_fpenv\_enter} loads the x87 control word 0x037F (64-bit precision; 53-bit
-intended, B28 open) and sets the MXCSR to round-to-nearest without FTZ/DAZ for the duration of a
-call, also on pool threads, then restores the caller's state, so results do not depend on the
-host's floating-point mode.
+\item \code{pm\_fpenv\_enter} sets the x87 control word to 53-bit precision (0x027F) and the MXCSR
+to round-to-nearest without FTZ/DAZ for the duration of a call, also on pool threads, then
+restores the caller's state, so results do not depend on the host's floating-point mode.
 \item The far strips (\code{pm\_far\_tri}) start at a 32-byte boundary of one workspace and the
 shape count reaches their loops as a constant per order (\code{far\_core3/6/10}, one
 \code{include} of \code{pm\_far\_core.inc} each, since GCC stopped cloning the routine by itself
@@ -2009,7 +2008,8 @@ above $10\,$\code{tol}. A suite program \code{test\_<theme>.f90} hands its check
 default options, so that no check sees the options or the outputs of another. CMake registers
 every \code{case} label of the \code{select}, so a new check is a new case; a case line holds
 labels of \code{[a-z0-9\_]} on one line, \code{case ('a', 'b\_2')}, and configure fails on any
-other. 373 checks in 140 tests:
+other. A check that does not apply to the host exits with 77, reported as skipped. 374 checks
+in 141 tests:
 {\small
 \begin{longtable}{@{}>{\raggedright}p{20mm}>{\raggedright\arraybackslash}p{138mm}@{}}
 \caption{Themed suites.}\label{hb-tab-6.1-suites}\\
@@ -2021,7 +2021,7 @@ suite & checks\\
 suite & checks\\
 \midrule
 \endhead
-\code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, \code{est} of \code{fixed\_order} 8 and $-1$, a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17)\\
+\code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, the floating-point environment of a call under upward rounding and flush to zero (x87 53-bit precision, SSE round-to-nearest without flush to zero, the caller's modes after; x86, B28), \code{est} of \code{fixed\_order} 8 and $-1$, a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17)\\
 \code{operators} & the four blocks of a far pair against direct integration, caller tables of order 1--3 against RWG, the near and far paths of one pair, $nL$ and $nK$ against order 32, the composed $K$ of a cap source and of a T-junction, identity terms under permutation\\
 \code{batch} & bitwise: 1 and 4 threads, batched and single, blocks and stacked pairs, a far ladder shared by pairs on both sides of distance ratio 1 (the guard rung of Algorithm~\ref{hb-alg-3.2} alone, then the other pair joining), threaded points and plane waves; the symmetric fill within 10 tol of the full one\\
 \code{geometry} & snapping, a vertex on an edge or on the face, coplanar and nearly coincident overlaps, crossing faces, piercings, a sub-snap needle, slivers and caps at their rounding floor, tip fans, folded caps\\
@@ -2231,7 +2231,7 @@ bounds, uninitialised & \code{cmake -{}-preset debug} (\code{-fcheck=all}) with 
 ASan, UBSan & a copy of \code{kernel/} built with \code{-O1 -g -fsanitize=address,undefined} on Fortran and C; \code{LD\_PRELOAD} of libasan for the Python driver & tests and quick stress clean\\
 valgrind & \code{make memcheck} (the SSE2 library: valgrind does not decode the VEX \code{vmovq} of the AVX2 build); \code{-{}-track-origins=yes} by hand when it reports & 0 errors (1.2: caught the unset ladder count of \code{pm\_edge\_ladder} that the Fortran tests and \code{-finit-real=snan} could not, an integer)\\
 TSan & \code{-fsanitize=thread} on \code{pm\_runtime.c} and the Fortran; the themed suites and a driver with 3 caller threads $\times$ pools of 4 on 240 mixed pairs & no races; results bitwise equal to one thread\\
-FPE trapping & in a copy, \code{pm\_fpenv\_enter} unmasks invalid and divide-by-zero (MXCSR \code{0x1D00}, x87 control word \code{0x037A}); a \code{SIGFPE} handler prints the backtrace; tests and quick stress & found B8 and the masked \code{merge} branches of \code{pm\_static}; the rest are deliberate overflow tests\\
+FPE trapping & in a copy, \code{pm\_fpenv\_enter} unmasks invalid and divide-by-zero (MXCSR \code{0x1D00}, x87 control word \code{0x027A}); a \code{SIGFPE} handler prints the backtrace; tests and quick stress & found B8 and the masked \code{merge} branches of \code{pm\_static}; the rest are deliberate overflow tests\\
 determinism & \code{stress.py -{}-only api}: single, stacked, grid, \code{sym}, 1 and 2 threads bitwise & identical\\
 \bottomrule
 \end{longtable}}
@@ -3860,6 +3860,11 @@ to $10^{-9}$: status 5, $A$ 30 to 46\,\% off against \code{est} $1.6\cdot10^{-4}
 pair lifted $1.9\cdot10^{-5}$: $D$ 36\,\% off & b119ef7: near levels in chunks of whole pieces
 (\code{line\_rule}), thin rays and touching levels in arrays of their bound (1152, 2880 points) &
 \code{lifted\_part}, \code{lifted\_tilt}, \code{lifted\_copy}, \code{near\_cap} (\code{extremes})\\
+\bugid{B28} & low & \code{pm\_fpenv\_enter} loaded the x87 control word 0x037F (64-bit
+precision) against its comment and Section~\ref{sec:numerics} (53-bit) & none: the kernel's only
+x87 instructions load and store the control word; the suite and \code{stress.py} run without a
+fault under 0x025F (53-bit, precision exception unmasked) on Linux and Windows (found by the
+documentation thread) & PR \#52: 0x027F & \code{fpenv} (\code{contract})\\
 \bugid{R1} & harness & \code{reference.py} split the inner triangle about the projection of the
 field point into three signed sub-triangles, which cancel by the aspect ratio of a thin inner
 triangle; its outer tanh-sinh rule about the shared vertex missed an edge grazing the face

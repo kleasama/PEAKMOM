@@ -614,7 +614,7 @@ contains
 ! (unused lanes: rz of lane ns, ww = 0): the Legendre moments l(d) = int_0^1 P_d(2t-1)
 ! e^(i kap t) dt, kap = k rz, in real and imaginary strips.  Lanes with |kap| below kap_fwd take
 ! Miller's backward recurrence l(d-1) = l(d+1) - (2d+1) (2i/kap) l(d) from the degree
-! nd + 8 + |kap|/2 of the largest such lane, rescaled when it grows past 1e150, normalized
+! nd + 8 + |kap|/2 of the largest such lane, rescaled when it grows past 1e100, normalised
 ! by l(0) or l(1) (Taylor series for |kap| < 1/2); the lanes at or above kap_fwd take the
 ! forward recurrence from l(0) and l(1), stable while d < |kap|/2 and nd steps long.
 
@@ -683,8 +683,7 @@ contains
       l1i = merge(y1i, l1i, sel)
       end associate
     end if
-    ! The start degree from the active lanes below kap_fwd; the padding lanes carry
-    ! |kap| = |k| of no bearing.
+    ! The start degree from the active lanes below kap_fwd; padding lanes repeat lane ns.
     kap_fwd = 2*c%nd + 40
     fwd = .false.
     fwd(1:ns) = ak(1:ns).ge.kap_fwd
