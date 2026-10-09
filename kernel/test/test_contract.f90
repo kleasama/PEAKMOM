@@ -1,20 +1,40 @@
-! C ABI contract: version, default options, the status of every entry on invalid and
-! non-finite input, est of the fixed-order modes and the error of status 0 on far pairs
-! at small gap ratios and on near pairs of a thin triangle.  Runs the checks named on the
-! command line, each from the default options.
+! C ABI contract: version, default options, the status and the last error of every entry
+! on each input error and of the batches over items, est of the fixed-order modes and the
+! error of status 0 on far pairs at small gap ratios and on near pairs of a thin triangle.
+! Runs the checks named on the command line, each from the default options.
 
 program test_contract
 ! Constants
   use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_int, c_int64_t, &
-       c_loc, c_null_ptr
+       c_char, c_null_char, c_ptr, c_loc, c_null_ptr
   use pm_kinds, only: dp
 ! Interfaces
   use pm_api, only: peakmom_opts, peakmom_version, peakmom_opts_default, &
-       peakmom_basis_builtin, peakmom_eval_moments_pair, peakmom_eval_pw_moments, &
-       peakmom_eval_tested_pair, peakmom_eval_tested_blocks
+       peakmom_get_last_error, peakmom_basis_builtin, peakmom_eval_moments_pair, &
+       peakmom_eval_point_moments, peakmom_eval_pw_moments, peakmom_eval_tested_pair, &
+       peakmom_eval_tested_pairs, peakmom_eval_tested_blocks
   use test_common, only: vt, vs, unit, cap, k, check, run_checks
 
   implicit none
+
+! Constant definitions
+  real(c_double), parameter :: nan = transfer(-1_c_int64_t, 1.0_c_double)
+  real(c_double), parameter :: inf = transfer(9218868437227405312_c_int64_t, 1.0_c_double)
+! Built-in RWG functions, or caller tables from the 45 entries of tab (fk, df, dnxf).
+  integer, parameter :: rwg = 1, tables = 0
+! The text of each status 1 to 6.
+  character(len=25), parameter :: txt(6) = [character(len=25) :: 'null argument', &
+       'invalid argument', 'nonfinite input or result', 'degenerate triangle', &
+       'tolerance not met', 'overlapping triangles']
+
+! The runtime's setter of the thread's last error.
+  interface
+    subroutine lasterr_set(msg, n) bind(c, name='pm_lasterr_set')
+      import :: c_char, c_int
+      character(kind=c_char), intent(in) :: msg(*)
+      integer(c_int), value :: n
+    end subroutine lasterr_set
+  end interface
 
   call run_checks(one)
 
@@ -31,17 +51,14 @@ contains
     type(peakmom_opts), intent(inout) :: o
 
 ! Local variables
-    real(c_double), parameter :: nan = transfer(-1_c_int64_t, 1.0_c_double)
-    real(c_double), target :: fk(3, 3, 3), df(3, 3), dn(3, 3), r4(3, 3)
     real(c_double), parameter :: needle(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
          0.0_dp, 1.0_dp, 1.0e-3_dp, 0.0_dp]
     real(c_double), parameter :: equi(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
          0.0_dp, 0.5_dp, 0.8660254037844386_dp, 0.0_dp]
-    real(c_double) :: vbs(9, 4), dirs(3, 1), eg(16), x(3), y(2), est, eb
-    complex(c_double_complex), target :: zl(3, 3), zk(3, 3), a(3, 3), zd(3, 3, 4)
+    real(c_double) :: eg(16), x(3), y(2), est, eb
+    complex(c_double_complex), target :: zl(3, 3), a(3, 3), zd(3, 3, 4)
     complex(c_double_complex), target :: zg(3, 3, 4, 4)
-    complex(c_double_complex) :: pm(3, 1)
-    integer(c_int) :: v(3), p, nbf, stg(16)
+    integer(c_int) :: v(3), p, stg(16)
     integer :: st, st2, i
 
     select case (name)
@@ -58,60 +75,20 @@ contains
       st = peakmom_eval_moments_pair(vt, vt, 0.0_dp, 0.0_dp, 2, 1, o, c_loc(zd), &
            c_null_ptr, c_null_ptr, c_null_ptr, est)
       call check(st.eq.0, 'static moments accepted')
-    case ('p4_rejected')
-      st = peakmom_eval_moments_pair(vt, vt, 1.0_dp, 0.0_dp, 4, 1, o, c_loc(zd), &
-           c_null_ptr, c_null_ptr, c_null_ptr, est)
-      call check(st.eq.2, 'p = 4 rejected')
-    case ('null_b_rejected')
-      st = peakmom_eval_moments_pair(vt, vt, 1.0_dp, 0.0_dp, 1, 2, o, c_loc(zd), &
-           c_null_ptr, c_null_ptr, c_null_ptr, est)
-      call check(st.eq.1, 'null B rejected')
-    case ('nan_vertex_rejected')
-      st = peakmom_eval_moments_pair([vt(1:8), nan], vs, 1.0_dp, 0.0_dp, 1, 1, o, &
-           c_loc(zd), c_null_ptr, c_null_ptr, c_null_ptr, est)
-      call check(st.eq.3, 'NaN vertex rejected')
-    case ('degenerate_rejected')
-      st = peakmom_eval_moments_pair([vt(1:3), vt(1:3), vt(4:6)], vs, 1.0_dp, 0.0_dp, 1, &
-           1, o, c_loc(zd), c_null_ptr, c_null_ptr, c_null_ptr, est)
-      call check(st.eq.4, 'degenerate triangle rejected')
-    case ('sym_nl_rejected')
-      do i = 1, 4
-        vbs(:, i) = vt + reshape(spread([1.2_dp + 0.05_dp*i, 0.3_dp, -0.2_dp], 2, 3), [9])
-      end do
-      st = peakmom_eval_tested_blocks(4, vbs, 4, vbs, k, -0.2_dp, 1, 1, 1, 3, 3, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 2, 1, &
-           o, c_null_ptr, c_loc(zg), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, eg, &
-           stg)
-      call check(st.eq.2, 'symmetric fill rejected for nL')
-    case ('pw_overflow_nonfinite')
-      dirs(:, 1) = [0.0_dp, 0.6_dp, 0.8_dp]
-      st = peakmom_eval_pw_moments(vs - 3000.0_dp, 2.0_dp, 0.5_dp, 1, 1, dirs, o, pm, est)
-      call check(st.eq.3, 'overflowing plane-wave moments reported as non-finite')
-    case ('tables_degenerate_rejected')
-      st = peakmom_basis_builtin(1, vs, p, nbf, fk, df, dn)
-      st = peakmom_eval_tested_pair([vt(1:6), 2*vt(4:6) - vt(1:3)], vs, k, 0.0_dp, 0, 1, &
-           1, 3, 3, c_loc(fk), c_loc(df), c_loc(dn), c_null_ptr, c_null_ptr, c_null_ptr, &
-           1, o, c_loc(a), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, &
-           est)
-      call check(st.eq.4, 'degenerate triangle with caller tables rejected')
-    case ('nan_k_rejected')
-      st = peakmom_eval_tested_pair(vt, vt, nan, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 4, o, c_null_ptr, &
-           c_null_ptr, c_loc(zk), c_null_ptr, c_loc(r4), c_null_ptr, est)
-      call check(st.eq.3, 'NaN k of a K-only self pair rejected')
-    case ('nan_direction_rejected')
-      dirs(:, 1) = [nan, 0.6_dp, 0.8_dp]
-      st = peakmom_eval_pw_moments(vs, 2.0_dp, 0.0_dp, 1, 1, dirs, o, pm, est)
-      call check(st.eq.3, 'NaN direction rejected as non-finite')
-    case ('kd_above_1e8_rejected')
-      st = peakmom_eval_moments_pair(vt, vs, 2.0e8_dp, 0.0_dp, 1, 1, o, c_loc(zd), &
-           c_null_ptr, c_null_ptr, c_null_ptr, est)
-      call check(st.eq.2, '|k| diam above 1e8 rejected')
-    case ('fixed_order_below_m1_rejected')
-      o%fixed_order = -2
-      st = peakmom_eval_moments_pair(vt, vs, 1.0_dp, 0.0_dp, 1, 1, o, c_loc(zd), &
-           c_null_ptr, c_null_ptr, c_null_ptr, est)
-      call check(st.eq.2, 'fixed_order below -1 rejected')
+    case ('status_moments_pair')
+      call status_pair(o)
+    case ('status_points')
+      call status_points(o)
+    case ('status_plane_waves')
+      call status_pw(o)
+    case ('status_tested_pair')
+      call status_tested(o)
+    case ('status_batches')
+      call status_batches(o)
+    case ('status_basis')
+      call status_basis()
+    case ('last_error')
+      call last_error(o)
     case ('fixed_order_no_estimate')
       o%tol = 1.0e-10_dp
       o%fixed_order = 8
@@ -293,5 +270,499 @@ contains
 ! Finished
     return
   end subroutine near_edge
+
+
+!=========================================================================================
+! peakmom_eval_moments_pair: p and parts out of range, each requested output null (an
+! unrequested one may be), each option out of range (a snap of 0 or below is the
+! default), a non-finite or degenerate triangle on either side, a non-finite k and
+! |k| diam above 1e8.
+
+  subroutine status_pair(o)
+    implicit none
+
+! Parameters
+    type(peakmom_opts), intent(in) :: o
+
+! Local variables
+    character(len=*), parameter :: e = 'peakmom_eval_moments_pair: '
+    character(len=14), parameter :: opt(11) = [character(len=14) :: 'tol 0', 'tol 1', &
+         'tol NaN', 'far_ratio 0', 'far_ratio inf', 'far_ratio NaN', 'snap 1', &
+         'fixed_order -2', 'fixed_order 65', 'snap 0', 'snap -1']
+    character(len=4), parameter :: pl(4) = ['0 1 ', '4 1 ', '1 0 ', '1 16']
+    integer, parameter :: pp(4) = [0, 4, 1, 1], parts(4) = [1, 1, 0, 16]
+    type(peakmom_opts) :: ob(11)
+    integer :: i
+
+    do i = 1, 4
+      call expect(pair(vt, vs, k, 0.0_dp, pp(i), parts(i), o, 0), 2, e, &
+           'bad p or parts', 'moments, p and parts '//trim(pl(i)))
+      call expect(pair(vt, vs, k, 0.0_dp, 1, 15, o, 2**(i - 1)), 1, e, &
+           'null requested output', 'moments, null family '//achar(64 + i))
+    end do
+    call expect(pair(vt, vs, k, 0.0_dp, 1, 1, o, 14), 0, '', '', &
+         'moments, the unrequested families null')
+    ob = o
+    ob(1)%tol = 0
+    ob(2)%tol = 1
+    ob(3)%tol = nan
+    ob(4)%far_ratio = 0
+    ob(5)%far_ratio = inf
+    ob(6)%far_ratio = nan
+    ob(7)%snap = 1
+    ob(8)%fixed_order = -2
+    ob(9)%fixed_order = 65
+    ob(10)%snap = 0
+    ob(11)%snap = -1
+    do i = 1, 11
+      call expect(pair(vt, vs, k, 0.0_dp, 1, 15, ob(i), 0), merge(2, 0, i.le.9), e, &
+           txt(2), 'moments, '//trim(opt(i)))
+    end do
+    call expect(pair([vt(1:8), nan], vs, k, 0.0_dp, 1, 15, o, 0), 3, e, txt(3), &
+         'moments, a NaN vertex of T')
+    call expect(pair(vt, [vs(1:4), inf, vs(6:9)], k, 0.0_dp, 1, 15, o, 0), 3, e, txt(3), &
+         'moments, an infinite vertex of S')
+    call expect(pair(vt, vs, nan, 0.0_dp, 1, 15, o, 0), 3, e, txt(3), 'moments, NaN k')
+    call expect(pair(vt, vs, k, -inf, 1, 15, o, 0), 3, e, txt(3), 'moments, Im k -inf')
+    call expect(pair([vt(1:3), vt(1:3), vt(4:6)], vs, k, 0.0_dp, 1, 15, o, 0), 4, e, &
+         txt(4), 'moments, a repeated vertex of T')
+    call expect(pair(vt, [vs(1:6), 2*vs(4:6) - vs(1:3)], k, 0.0_dp, 1, 15, o, 0), 4, e, &
+         txt(4), 'moments, S collinear')
+    call expect(pair(vt, vs, 2.0e8_dp, 0.0_dp, 1, 15, o, 0), 2, e, txt(2), &
+         'moments, |k| diam above 1e8')
+
+! Finished
+    return
+  end subroutine status_pair
+
+
+!=========================================================================================
+! peakmom_eval_point_moments: p and the point count out of range, then over the points
+! (the message counts those in error): a NaN point, a degenerate or non-finite triangle,
+! a non-finite k, |k| diam above 1e8 and an option out of range.
+
+  subroutine status_points(o)
+    implicit none
+
+! Parameters
+    type(peakmom_opts), intent(in) :: o
+
+! Local variables
+    character(len=*), parameter :: e = 'peakmom_eval_point_moments: '
+    real(c_double), parameter :: x(3, 3) = reshape([0.5_dp, 0.3_dp, 0.4_dp, nan, &
+         0.0_dp, 0.0_dp, 0.1_dp, 0.2_dp, 2.0_dp], [3, 3])
+    type(peakmom_opts) :: ob
+
+    ob = o
+    ob%tol = 0
+    call expect(points(vs, k, 0.0_dp, 0, 3, x, o), 2, e, 'bad p or npts', 'points, p 0')
+    call expect(points(vs, k, 0.0_dp, 1, 0, x, o), 2, e, 'bad p or npts', &
+         'points, no point')
+    call expect(points(vs, k, 0.0_dp, 1, 3, x, o), 3, e//'1 of 3 points: ', txt(3), &
+         'points, a NaN point')
+    call expect(points([vs(1:3), vs(1:3), vs(4:6)], k, 0.0_dp, 1, 2, x(:, [1, 3]), o), &
+         4, e//'2 of 2 points: ', txt(4), 'points, a degenerate triangle')
+    call expect(points([vs(1:8), nan], k, 0.0_dp, 1, 2, x(:, [1, 3]), o), 3, &
+         e//'2 of 2 points: ', txt(3), 'points, a NaN vertex')
+    call expect(points(vs, inf, 0.0_dp, 1, 2, x(:, [1, 3]), o), 3, e//'2 of 2 points: ', &
+         txt(3), 'points, k inf')
+    call expect(points(vs, 2.0e8_dp, 0.0_dp, 1, 2, x(:, [1, 3]), o), 2, &
+         e//'2 of 2 points: ', txt(2), 'points, |k| diam above 1e8')
+    call expect(points(vs, k, 0.0_dp, 1, 2, x(:, [1, 3]), ob), 2, e//'2 of 2 points: ', &
+         txt(2), 'points, tol 0')
+
+! Finished
+    return
+  end subroutine status_points
+
+
+!=========================================================================================
+! peakmom_eval_pw_moments: p and the direction count out of range, then a NaN or non-unit
+! direction, a degenerate triangle, a non-finite k and moments that overflow.
+
+  subroutine status_pw(o)
+    implicit none
+
+! Parameters
+    type(peakmom_opts), intent(in) :: o
+
+! Local variables
+    character(len=*), parameter :: e = 'peakmom_eval_pw_moments: '
+    real(c_double), parameter :: d(3, 3) = reshape([0.0_dp, 0.6_dp, 0.8_dp, nan, 0.0_dp, &
+         0.0_dp, 0.0_dp, 0.0_dp, 2.0_dp], [3, 3])
+
+    call expect(waves(vs, k, 0.0_dp, 4, 1, d, o), 2, e, 'bad p or ndir', &
+         'plane waves, p 4')
+    call expect(waves(vs, k, 0.0_dp, 1, 0, d, o), 2, e, 'bad p or ndir', &
+         'plane waves, no direction')
+    call expect(waves(vs, k, 0.0_dp, 1, 2, d, o), 3, e, ' directions: '//txt(3), &
+         'plane waves, a NaN direction')
+    call expect(waves(vs, k, 0.0_dp, 1, 2, d(:, [1, 3]), o), 2, e, &
+         ' directions: '//txt(2), 'plane waves, a direction of length 2')
+    call expect(waves([vs(1:6), 2*vs(4:6) - vs(1:3)], k, 0.0_dp, 1, 1, d, o), 4, e, &
+         ' directions: '//txt(4), 'plane waves, a degenerate triangle')
+    call expect(waves(vs, nan, 0.0_dp, 1, 1, d, o), 3, e, ' directions: '//txt(3), &
+         'plane waves, NaN k')
+    call expect(waves(vs - 3000.0_dp, 2.0_dp, 0.5_dp, 1, 1, d, o), 3, e, &
+         ' directions: '//txt(3), 'plane waves, overflow at k = 2 + 0.5i 3000 away')
+
+! Finished
+    return
+  end subroutine status_pw
+
+
+!=========================================================================================
+! peakmom_eval_tested_pair: p, ops, the family and nbf out of range, a requested block,
+! identity term or table null, then over the pair: L at k = 0, tables not tangential to
+! their triangle, a non-finite k, a degenerate triangle with tables and |k| diam above
+! 1e8.
+
+  subroutine status_tested(o)
+    implicit none
+
+! Parameters
+    type(peakmom_opts), intent(in) :: o
+
+! Local variables
+    character(len=*), parameter :: e = 'peakmom_eval_tested_pair'
+    character(len=*), parameter :: bad = ': bad counts, p, ops or family'
+    real(c_double), target :: tab(45), ones(45)
+    integer(c_int) :: p, nbf
+    integer :: st
+
+    st = peakmom_basis_builtin(1, vs, p, nbf, tab(1:27), tab(28:36), tab(37:45))
+    ones = 1
+    call expect(tested(vt, vs, k, rwg, 2, 3, 1, o, 0), 2, e, bad, 'blocks, RWG at p 2')
+    call expect(tested(vt, vs, k, rwg, 1, 3, 1, o, 1), 1, e, ': null block or table', &
+         'blocks, L null')
+    call expect(tested(vt, vs, k, rwg, 1, 3, 0, o, 0), 2, e, bad, 'blocks, ops 0')
+    call expect(tested(vt, vs, k, rwg, 1, 3, 4, o, 16), 1, e, ': null block or table', &
+         'blocks, i4K null')
+    call expect(tested(vt, vs, k, rwg, 1, 3, 16, o, 0), 2, e, bad, 'blocks, ops 16')
+    call expect(tested(vt, vs, k, tables, 1, 3, 1, o, 0), 1, e, ': null block or table', &
+         'blocks, tables null')
+    call expect(tested(vt, vs, k, rwg, 1, 4, 1, o, 0), 2, e, bad, &
+         'blocks, RWG with nbf 4')
+    call expect(tested(vt, vs, k, 3, 1, 3, 1, o, 0), 2, e, bad, 'blocks, family 3')
+    call expect(tested(vt, vs, 0.0_dp, rwg, 1, 3, 1, o, 0), 2, e, ': '//txt(2), &
+         'blocks, L at k = 0')
+    call expect(tested(vs, vs, k, tables, 1, 3, 1, o, 0, ones), 2, e, ': '//txt(2), &
+         'blocks, tables not tangential')
+    call expect(tested(vt, vs, nan, rwg, 1, 3, 4, o, 0), 3, e, ': '//txt(3), &
+         'blocks, NaN k')
+    call expect(tested([vt(1:6), 2*vt(4:6) - vt(1:3)], vs, k, tables, 1, 3, 1, o, 0, &
+         tab), 4, e, ': '//txt(4), 'blocks, a degenerate triangle with tables')
+    call expect(tested(vt, vs, 2.0e8_dp, rwg, 1, 3, 1, o, 0), 2, e, ': '//txt(2), &
+         'blocks, |k| diam above 1e8')
+
+! Finished
+    return
+  end subroutine status_tested
+
+
+!=========================================================================================
+! The batched entries return the first status of their pairs other than 0 and 5, else 5
+! when a pair missed tol, with every pair's status and the count of those not met: the
+! pairs (far, near at k d 70 at tol 1e-4, degenerate, non-finite), a near pair beside a
+! far one, a grid of three test by three source triangles with one degenerate on four
+! threads; counts out of range, and sym on lists, families or ops that do not allow it.
+
+  subroutine status_batches(o)
+    implicit none
+
+! Parameters
+    type(peakmom_opts), intent(inout) :: o
+
+! Local variables
+    character(len=*), parameter :: e = 'peakmom_eval_tested_'
+    character(len=*), parameter :: sym = &
+         'blocks: sym needs equal lists and families, ops in L, K'
+    character(len=14), parameter :: what(4) = [character(len=14) :: 'nL', 'nK', &
+         'families apart', 'lists apart']
+    integer, parameter :: ns(4) = [3, 3, 3, 2], fs(4) = [1, 1, 2, 1]
+    integer, parameter :: ops(4) = [2, 8, 1, 1]
+    real(c_double) :: x(9, 4), y(9, 4), est(9)
+    complex(c_double_complex), target :: z(3, 3, 9)
+    integer(c_int) :: st(9)
+    integer :: i
+
+    o%tol = 1.0e-4_dp
+    x = spread(unit, 2, 4)
+    y = spread(unit + 0.02_dp*[0, 0, 1, 0, 0, 1, 0, 0, 1], 2, 4)
+    x(:, 1) = 0.01_dp*unit
+    y(:, 1) = 0.01_dp*unit + 0.1_dp
+    x(4:6, 3) = x(1:3, 3)
+    y(9, 4) = nan
+    st = -1
+    call expect(peakmom_eval_tested_pairs(4, x, y, 70.0_dp, 0.0_dp, rwg, rwg, 1, 3, 3, &
+         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, o, &
+         c_loc(z), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, est, st), &
+         4, e//'pairs: 3 of 4 pairs: ', txt(4), 'pairs (far, near, degenerate, NaN)')
+    call check(all(st(1:4).eq.[0, 5, 4, 3]) .and. est(2).gt.o%tol, &
+         'pairs (far, near, degenerate, NaN): statuses 0, 5, 4, 3, est of the near '// &
+         'above tol')
+    call expect(peakmom_eval_tested_pairs(2, x, y, 70.0_dp, 0.0_dp, rwg, rwg, 1, 3, 3, &
+         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, o, &
+         c_loc(z), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, est, st), &
+         5, e//'pairs: 1 of 2 pairs: ', txt(5), 'pairs (far, near)')
+    call expect(peakmom_eval_tested_pairs(0, x, y, k, 0.0_dp, rwg, rwg, 1, 3, 3, &
+         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, o, &
+         c_loc(z), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, est, st), &
+         2, e//'pairs: ', 'bad counts, p, ops or family', 'pairs, none')
+    o%tol = 1.0e-8_dp
+    o%threads = 4
+    x(:, 1:3) = reshape([(vt + 2*i, i = 1, 3)], [9, 3])
+    y(:, 1:3) = x(:, 1:3) + 0.5_dp
+    x(4:6, 2) = x(1:3, 2)
+    st = -1
+    call expect(blocks(x, 3, y, rwg, 1, 0, o, est, st), 4, &
+         e//'blocks: 3 of 9 pairs: ', txt(4), 'grid 3 x 3, test 2 degenerate')
+    call check(all(reshape(st, [3, 3]).eq.spread([0, 4, 0], 2, 3)), &
+         'grid 3 x 3, test 2 degenerate: status 4 on its row, 0 elsewhere')
+    do i = 1, 4
+      call expect(blocks(x, ns(i), x, fs(i), ops(i), 1, o, est, st), 2, e, sym, &
+           'sym, '//trim(what(i)))
+    end do
+
+! Finished
+    return
+  end subroutine status_batches
+
+
+!=========================================================================================
+! peakmom_basis_builtin: a family other than RWG and n x RWG, a NaN vertex, a degenerate
+! triangle.
+
+  subroutine status_basis()
+    implicit none
+
+! Local variables
+    character(len=*), parameter :: e = 'peakmom_basis_builtin: '
+    real(c_double) :: fk(3, 3, 3), df(3, 3), dn(3, 3)
+    integer(c_int) :: p, nbf
+
+    call expect(peakmom_basis_builtin(0, vt, p, nbf, fk, df, dn), 2, e, &
+         'family must be RWG or nxRWG', 'basis, family 0')
+    call expect(peakmom_basis_builtin(1, [nan, vt(2:9)], p, nbf, fk, df, dn), 3, e, &
+         txt(3), 'basis, a NaN vertex')
+    call expect(peakmom_basis_builtin(3, vt, p, nbf, fk, df, dn), 2, e, &
+         'family must be RWG or nxRWG', 'basis, family 3')
+    call expect(peakmom_basis_builtin(2, [vt(1:6), vt(4:6)], p, nbf, fk, df, dn), 4, e, &
+         txt(4), 'basis, a repeated vertex')
+
+! Finished
+    return
+  end subroutine status_basis
+
+
+!=========================================================================================
+! peakmom_get_last_error: the length of the message whatever buflen, at most buflen - 1
+! characters and a NUL written, nothing at buflen 0.
+
+  subroutine last_error(o)
+    implicit none
+
+! Parameters
+    type(peakmom_opts), intent(in) :: o
+
+! Local variables
+    character(len=*), parameter :: m = 'peakmom_eval_moments_pair: degenerate triangle'
+    character(kind=c_char) :: buf(64, 4)
+    integer :: n(4), i
+
+    i = pair([vt(1:3), vt(1:3), vt(4:6)], vs, k, 0.0_dp, 1, 1, o, 0)
+    buf = 'x'
+    n = [peakmom_get_last_error(buf(:, 1), 64), peakmom_get_last_error(buf(:, 2), 10), &
+         peakmom_get_last_error(buf(:, 3), 1), peakmom_get_last_error(buf(:, 4), 0)]
+    call check(all(n.eq.len(m)) .and. all([(buf(i, 1).eq.m(i:i), i = 1, len(m))]) .and. &
+         buf(len(m) + 1, 1).eq.c_null_char .and. all([(buf(i, 2).eq.m(i:i), i = 1, 9)]) &
+         .and. buf(10, 2).eq.c_null_char .and. buf(11, 2).eq.'x' .and. &
+         buf(1, 3).eq.c_null_char .and. buf(2, 3).eq.'x' .and. buf(1, 4).eq.'x', &
+         'last error: its length, truncated to buflen - 1 and a NUL, nothing at buflen 0')
+
+! Finished
+    return
+  end subroutine last_error
+
+
+!=========================================================================================
+! The status st of the call what against want and, when want is not 0, the last error of
+! the thread against the message that starts with head and ends with tail; then the last
+! error cleared, so that the next check reads the message of its own call.
+
+  subroutine expect(st, want, head, tail, what)
+    implicit none
+
+! Parameters
+    integer, value :: st, want
+    character(len=*), intent(in) :: head, tail, what
+
+! Local variables
+    character(kind=c_char) :: buf(256)
+    character(len=256) :: s
+    integer :: n, i, l
+    logical :: ok
+
+    n = peakmom_get_last_error(buf, size(buf))
+    s = ''
+    do i = 1, min(n, len(s))
+      s(i:i) = buf(i)
+    end do
+    l = len_trim(tail)
+    ok = st.eq.want
+    if (want.ne.0) ok = ok .and. n.ge.len(head) + l .and. n.le.len(s)
+    if (ok .and. want.ne.0) ok = s(1:len(head)).eq.head .and. s(n - l + 1:n).eq.tail
+    call check(ok, what//': status '//achar(48 + want))
+    call lasterr_set('', 0)
+
+! Finished
+    return
+  end subroutine expect
+
+
+!=========================================================================================
+! Status of peakmom_eval_moments_pair of the pair (xt, xs) at kr + i ki, order p, the
+! families parts, the outputs of the bits of nul (A 1, B 2, C 4, D 8) null.
+
+  integer function pair(xt, xs, kr, ki, p, parts, o, nul)
+    implicit none
+
+! Parameters
+    real(c_double), intent(in) :: xt(9), xs(9)
+    real(c_double), value :: kr, ki
+    integer, value :: p, parts, nul
+    type(peakmom_opts), intent(in) :: o
+
+! Local variables
+    complex(c_double_complex), target :: z(10, 10, 8)
+    type(c_ptr) :: q(4)
+    real(c_double) :: est
+    integer :: l
+
+    q = [c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), c_loc(z(1, 1, 5)), c_loc(z(1, 1, 6))]
+    do l = 1, 4
+      if (btest(nul, l - 1)) q(l) = c_null_ptr
+    end do
+    pair = peakmom_eval_moments_pair(xt, xs, kr, ki, p, parts, o, q(1), q(2), q(3), &
+         q(4), est)
+
+! Finished
+    return
+  end function pair
+
+
+!=========================================================================================
+! Status of peakmom_eval_point_moments of the triangle x at kr + i ki, order p, at the n
+! points y.
+
+  integer function points(x, kr, ki, p, n, y, o)
+    implicit none
+
+! Parameters
+    real(c_double), intent(in) :: x(9), y(3, *)
+    real(c_double), value :: kr, ki
+    integer, value :: p, n
+    type(peakmom_opts), intent(in) :: o
+
+! Local variables
+    complex(c_double_complex) :: s(10, 3), sp(10, 3), gs(3, 10, 3)
+    real(c_double) :: est
+
+    points = peakmom_eval_point_moments(x, kr, ki, p, n, y, o, s, sp, gs, est)
+
+! Finished
+    return
+  end function points
+
+
+!=========================================================================================
+! Status of peakmom_eval_pw_moments of the triangle x at kr + i ki, order p, in the n
+! directions d.
+
+  integer function waves(x, kr, ki, p, n, d, o)
+    implicit none
+
+! Parameters
+    real(c_double), intent(in) :: x(9), d(3, *)
+    real(c_double), value :: kr, ki
+    integer, value :: p, n
+    type(peakmom_opts), intent(in) :: o
+
+! Local variables
+    complex(c_double_complex) :: w(10, 3)
+    real(c_double) :: est
+
+    waves = peakmom_eval_pw_moments(x, kr, ki, p, n, d, o, w, est)
+
+! Finished
+    return
+  end function waves
+
+
+!=========================================================================================
+! Status of peakmom_eval_tested_pair of the pair (xt, xs) at kr, family fam (the tables
+! tab on both sides, or none) of order p and nbf functions, the operators ops, the
+! outputs of the bits of nul (L 1, nL 2, K 4, nK 8, i4K 16, i4nK 32) null.
+
+  integer function tested(xt, xs, kr, fam, p, nbf, ops, o, nul, tab)
+    implicit none
+
+! Parameters
+    real(c_double), intent(in) :: xt(9), xs(9)
+    real(c_double), value :: kr
+    integer, value :: fam, p, nbf, ops, nul
+    type(peakmom_opts), intent(in) :: o
+    real(c_double), intent(in), target, optional :: tab(45)
+
+! Local variables
+    complex(c_double_complex), target :: z(4, 4, 4)
+    real(c_double), target :: r(4, 4, 2)
+    type(c_ptr) :: q(6), t(3)
+    real(c_double) :: est
+    integer :: l
+
+    q = [c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), &
+         c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2))]
+    do l = 1, 6
+      if (btest(nul, l - 1)) q(l) = c_null_ptr
+    end do
+    t = c_null_ptr
+    if (present(tab)) t = [c_loc(tab(1)), c_loc(tab(28)), c_loc(tab(37))]
+    tested = peakmom_eval_tested_pair(xt, xs, kr, 0.0_dp, fam, fam, p, nbf, nbf, t(1), &
+         t(2), t(3), t(1), t(2), t(3), ops, o, q(1), q(2), q(3), q(4), q(5), q(6), est)
+
+! Finished
+    return
+  end function tested
+
+
+!=========================================================================================
+! Status of peakmom_eval_tested_blocks of the three test triangles x and the ns source
+! triangles y at k, RWG tested and family fam_s, the operators ops, sym, with est and
+! the statuses st of the pairs.
+
+  integer function blocks(x, ns, y, fam_s, ops, sym, o, est, st)
+    implicit none
+
+! Parameters
+    real(c_double), intent(in) :: x(9, 3), y(9, *)
+    integer, value :: ns, fam_s, ops, sym
+    type(peakmom_opts), intent(in) :: o
+    real(c_double), intent(out) :: est(*)
+    integer(c_int), intent(out) :: st(*)
+
+! Local variables
+    complex(c_double_complex), target :: z(3, 3, 9, 4)
+    real(c_double), target :: r(3, 3, 9, 2)
+
+    st(1:9) = -1
+    blocks = peakmom_eval_tested_blocks(3, x, ns, y, k, 0.0_dp, rwg, fam_s, 1, 3, 3, &
+         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, ops, &
+         sym, o, c_loc(z(1, 1, 1, 1)), c_loc(z(1, 1, 1, 2)), c_loc(z(1, 1, 1, 3)), &
+         c_loc(z(1, 1, 1, 4)), c_loc(r(1, 1, 1, 1)), c_loc(r(1, 1, 1, 2)), est, st)
+
+! Finished
+    return
+  end function blocks
 
 end program test_contract

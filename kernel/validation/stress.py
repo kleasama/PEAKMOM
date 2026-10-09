@@ -772,7 +772,7 @@ def check_identity(rng):
 
 def check_api(rng):
     """Batched entries: bitwise identity between single, stacked, grid, sym and thread counts; status isolation;
-    argument rejection; concurrent callers; large batches."""
+    argument rejection; status 5 returned and the message of an error raised; concurrent callers; large batches."""
     n = 40
     T = np.array([random_tri(rng) + 4.0*np.array([i % 4, i//4 % 4, i//16]) for i in range(n)])
     T[1::4] = T[0::4] + np.array([1.5, 0.2, 0.1])                   # far copies
@@ -864,6 +864,18 @@ def check_api(rng):
             got = e.status
         rej.append((name, got, want))
         record('api/reject', f'{name}: status {got} (want {want})', 0 if got == want else 1, 1e-300, 0, 0 if got == want else 3)
+    # status 5 of a single call is returned with its est; an input error raises with the entry's message
+    u = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0]])
+    r = pm.moments_pair(u, u + [0, 0, 0.02], 70.0, tol=1e-4)
+    ok = r['status'] == 5 and r['est'] > 1e-4
+    record('api/not-met-returned', 'near pair at k d 99, tol 1e-4', 0 if ok else 1, 1e-300, 0, 0 if ok else 3)
+    try:
+        pm.moments_pair(np.array([[0, 0, 0], [1, 0, 0], [2, 0, 0.0]]), u, 1.0)
+        msg = ''
+    except pm.PeakmomError as e:
+        msg = f'{e.status} {e}'
+    ok = msg == '4 peakmom_eval_moments_pair: degenerate triangle'
+    record('api/error-message', 'collinear T', 0 if ok else 1, 1e-300, 0, 0 if ok else 3)
     # determinism of repeated calls and of est
     a = pm.tested_blocks(T[:8], T[:8], k, ops=15, tol=1e-9)
     b = pm.tested_blocks(T[:8], T[:8], k, ops=15, tol=1e-9)
