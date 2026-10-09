@@ -208,5 +208,5 @@ which `validation/profile.py` reports by routine and by line.
 the target `peakmom::peakmom` with its include directory (the CPU-specific libraries sit beside it for a
 loader of the caller's own). `make memcheck` runs the SSE2 test binaries under valgrind and `make bench-instr`
 counts their instructions per pair class under callgrind, the load-independent gate of a performance
-change; `.github/workflows/ci.yml` builds and tests on Ubuntu (with Octave, memcheck, the quick stress suite and
-the package from a venv), macOS and Windows.
+change; `.github/workflows/ci.yml` builds and tests on Ubuntu (with Octave, the quick stress suite and the package
+from a venv; memcheck and the instruction-count gate in jobs of their own), macOS and Windows.
