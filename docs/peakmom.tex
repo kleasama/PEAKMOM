@@ -473,7 +473,7 @@ target & does & leaves\\
 \endhead
 \code{make clean} & removes \code{kernel/build}, \code{lib/peakmom*}, \code{reports/}, \code{\_\_pycache\_\_} & ---\\
 \code{make build} & \code{cmake -{}-preset release \&\& cmake -{}-build -{}-preset release} & three libraries in \code{lib/} (one off x86-64); \code{peakmom.mex} with Octave 8.4+\\
-\code{make test} & \code{ctest -{}-preset release}: 437 tests on a host that runs the three libraries, 439 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
+\code{make test} & \code{ctest -{}-preset release}: 440 tests on a host that runs the three libraries, 442 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
 \code{make bench} & \code{bench.py}: $\mu$s per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, at 1 and all threads & \code{reports/bench.md}\\
 \code{make bench-instr} & \code{instr.py}: callgrind instruction counts of the SSE2 library for the cases of \code{bench.py} and a 320-triangle sphere fill; \code{-{}-compare data/instr.json} exits 1 on a rise and 2 on a fall above 0.5\,\% (Section~\ref{hb-sec-6.4}) & \code{reports/instr.md}\\
 \code{make memcheck} & the \code{ctest} label \code{memcheck}, left out by the test presets: valgrind over the SSE2 accuracy suite, every themed check in a process of its own and the C caller, in parallel; exit 1 on any error & ---\\
@@ -841,7 +841,7 @@ field & default & meaning\\
 \code{tol} & $10^{-8}$ & target relative accuracy of every block, $0<\code{tol}<1$; \code{est} reports the achieved estimate\\
 \code{far\_ratio} & 0.25 & distance/diameter below which a non-touching pair takes the near path (as does an adaptive one whose far rule would exceed degree 40)\\
 \code{snap} & $10^{-10}$ & vertices of the two triangles within \code{snap}$\cdot\max\diam$ are one shared vertex (${\le}0$: default; below 1)\\
-\code{fixed\_order} & 0 & $>0$: one fixed quadrature order on every adaptive path, capped at its top rule, no estimate (\code{est} $=-1$); $-1$: the a-priori order of every path, \code{est} the tolerance it was chosen for; $-1\le\code{fixed\_order}\le64$\\
+\code{fixed\_order} & 0 & $>0$: one fixed quadrature order on every adaptive path, capped at its top rule, no estimate (\code{est} $=-1$); $-1$: the a-priori order of every path, \code{est} the tolerance it was chosen for, or above it at status 5; $-1\le\code{fixed\_order}\le64$\\
 \code{threads} & 0 & threads of the batched, point and plane-wave entries (0: \code{OMP\_NUM\_THREADS} if set, else the CPUs of the process)\\
 \bottomrule
 \end{tabular}
@@ -944,8 +944,8 @@ Status 0 means $\code{est}\le\code{tol}$, status 5 returns the best values with 
 0 (default) & ladders until $\code{est}\le\code{tol}$ (Section~\ref{sec:control}) & the pair's
 estimate; the accuracy contract\\
 $n>0$ & order $n$ on every adaptive path, capped at its top rule & $-1$; no claim\\
-$-1$ & the a-priori order of every path, evaluated once & \code{tol}, or a rounding floor or near
-remainder above it (status 5); outside the contract\\
+$-1$ & the a-priori order of every path, evaluated once & \code{tol}, or a rounding floor, a near
+remainder or the reach of a piece pair left out above it (status 5); outside the contract\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1252,7 +1252,7 @@ area dropped.
 The moments of a split or overlapping pair are the sums over its piece pairs, every one of them
 evaluated by the machinery above (\code{pieces\_pair}, recursive to two splits: a piece pair that
 needs a third returns \code{est} 2 at status 5 and is left out as below; under \code{fixed\_order}
-$\ne0$, as every piece left out, at status 0 with \code{est} $-1$). A piece moment reaches the
+$>0$, as every piece left out, at status 0 with \code{est} $-1$). A piece moment reaches the
 parent nodes through
 \begin{equation}
 N_i\big|_{\text{piece}}=\sum_kN_i(q_k)\,N'_k,
@@ -1267,7 +1267,9 @@ The estimate is the sum of the absolute changes of the piece pairs over the size
 family. A piece pair that returns nothing usable (a relative change above 1, or a non-finite
 entry) is left out and its reach $|T_a||T_b|/d$ at the distance $d$, at least the larger
 diameter, counted as its change, so that the slivers of a nearly coincident arrangement cannot
-poison the sum. A degenerate overlap polygon, or more than 12 contact points, is status 6.
+poison the sum. Under \code{fixed\_order} $=-1$ the estimate is the larger of the largest
+\code{est} of the piece pairs and the reaches over the size of the sum (B30). A degenerate overlap
+polygon, or more than 12 contact points, is status 6.
 
 \section{Near pairs}
 \label{sec:near}
@@ -1631,8 +1633,9 @@ n_i=\min(32,\,n_1+2^{i-1}-1)
 \end{algo}
 \code{fixed\_order} $>0$ evaluates that order once with \code{est} $=-1$ on every adaptive path,
 capped at the top rule of the path (degree 40 far, order 32 touching and near).
-\code{fixed\_order} $=-1$ evaluates $n_1$ once with \code{est} $=$ \code{tol}, the remainder and the
-floors still applied (Section~\ref{sec:tol}). Point potentials run through the orders
+\code{fixed\_order} $=-1$ evaluates $n_1$ once with \code{est} $=$ \code{tol}, the remainder, the
+floors and the reach of a piece pair left out still applied (Section~\ref{sec:tol}). Point
+potentials run through the orders
 $4,6,8,10,12,16,20,24,32$ from index
 $1+\#\{10^{-4},10^{-6},10^{-8},10^{-10},10^{-12}>\mathrm{tol}\}$ (\code{gauss\_orders}).
 
@@ -2023,8 +2026,8 @@ above $10\,$\code{tol}. A suite program \code{test\_<theme>.f90} hands its check
 default options, so that no check sees the options or the outputs of another. CMake registers
 every \code{case} label of the \code{select}, so a new check is a new case; a case line holds
 labels of \code{[a-z0-9\_]} on one line, \code{case ('a', 'b\_2')}, and configure fails on any
-other. A check that does not apply to the host exits with 77, reported as skipped. 375 checks
-in 142 tests:
+other. A check that does not apply to the host exits with 77, reported as skipped. 376 checks
+in 143 tests:
 {\small
 \begin{longtable}{@{}>{\raggedright}p{20mm}>{\raggedright\arraybackslash}p{138mm}@{}}
 \caption{Themed suites.}\label{hb-tab-6.1-suites}\\
@@ -2036,7 +2039,7 @@ suite & checks\\
 suite & checks\\
 \midrule
 \endhead
-\code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, the floating-point environment of a call under upward rounding and flush to zero (x87 53-bit precision by \code{test/x87.c}, SSE round-to-nearest without flush to zero, the caller's modes after; x86, B28), \code{est} of \code{fixed\_order} 8 and $-1$, a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17), five triangles within $5.3\cdot10^{-10}$ of the plane of their partner, four crossing it, by $A$ against their projections at tol $10^{-6}$, within 10 tol at status 0 or 10 est at status 5 (B22a)\\
+\code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, the floating-point environment of a call under upward rounding and flush to zero (x87 53-bit precision by \code{test/x87.c}, SSE round-to-nearest without flush to zero, the caller's modes after; x86, B28), \code{est} of \code{fixed\_order} 8 and $-1$ (of $-1$ also on pairs cut into pieces: status 5, \code{est} within a factor 2 of the adaptive one, when a piece pair is left out, B30), a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17), five triangles within $5.3\cdot10^{-10}$ of the plane of their partner, four crossing it, by $A$ against their projections at tol $10^{-6}$, within 10 tol at status 0 or 10 est at status 5 (B22a)\\
 \code{operators} & the four blocks of a far pair against direct integration, caller tables of order 1--3 against RWG, the near and far paths of one pair, $nL$ and $nK$ against order 32, the composed $K$ of a cap source and of a T-junction, identity terms under permutation\\
 \code{batch} & bitwise: 1 and 4 threads, batched and single, blocks and stacked pairs, a far ladder shared by pairs on both sides of distance ratio 1 (the guard rung of Algorithm~\ref{hb-alg-3.2} alone, then the other pair joining), threaded points and plane waves; the symmetric fill within 10 tol of the full one\\
 \code{geometry} & snapping, a vertex on an edge or on the face, coplanar and nearly coincident overlaps, crossing faces, piercings, a sub-snap needle, slivers and caps at their rounding floor, tip fans, folded caps\\
@@ -3933,7 +3936,7 @@ fault under 0x025F (53-bit, precision exception unmasked) on Linux and Windows (
 documentation thread) & 2d37d06: 0x027F & \code{fpenv} (\code{contract})\\
 \bugid{B22a} & crash & \code{pieces\_pair} split a piece pair in contact again, without bound &
 five triangles within $5.3\cdot10^{-10}$ of their partner's plane, tol $10^{-6}$: four overflowed an
-8~MB stack, the fifth ran 86~s, 79 splits deep (found by the validation thread) & PR \#65: splits
+8~MB stack, the fifth ran 86~s, 79 splits deep (found by the validation thread) & 3dc0342: splits
 stop two deep (\code{piece\_depth}), a deeper piece pair returns \code{est} 2 at status 5 and is
 left out; the five end at status 5 within \code{est} (0.24 to 2.2) in under 4~s on at most
 658~KB, the calls of \code{stress.py} and of both near-coplanar corpora bitwise unchanged &
@@ -3941,8 +3944,17 @@ left out; the five end at status 5 within \code{est} (0.24 to 2.2) in under 4~s 
 \bugid{B31} & low & the ctest \code{build\_mex} loaded \code{lib/peakmom.so}, absent from a tree
 that holds only a Debug or coverage build (\code{peakmom\_debug.so}) & with Octave present,
 \code{make coverage} and the \code{debug} preset failed at \code{build\_mex} (found by the build
-thread) & PR \#72: \code{PEAKMOM\_DLL}, the library of the build & \code{build\_mex} in the nightly
+thread) & 9cd4a24: \code{PEAKMOM\_DLL}, the library of the build & \code{build\_mex} in the nightly
 \code{coverage} job\\
+\bugid{B30} & medium, silent & under \code{fixed\_order} $\ne0$ \code{pieces\_pair} formed no
+\code{est}: a pair cut into pieces ended at status 0 with \code{est} $-1$, a piece pair left out
+unreported (found with B22a) & \code{fixed\_order} $-1$, 2063 corpus calls: 318 with \code{est}
+above tol unreported, among them the five triangles of B22a (tol $10^{-6}$), $A$ 0.12 to 0.61 off &
+PR \#73: under $-1$ \code{est} is the larger of the largest \code{est} of the piece pairs and the
+reaches over the size of the sum; the 318 at status 5 with \code{est} 1.05~tol to 21 (83 on AVX2,
+AVX-512; the five 0.24 to 2.1, four of them leaving out nested piece pairs above 1 as at order 0,
+$A$ 0.16 to 0.61 off), 439 at status 0 with \code{est} \code{tol}, the rest as before; orders 0 and
+4 bitwise unchanged (deposit kernel/b30-trusted/) & \code{trusted\_pieces} (\code{contract})\\
 \bugid{R1} & harness & \code{reference.py} split the inner triangle about the projection of the
 field point into three signed sub-triangles, which cancel by the aspect ratio of a thin inner
 triangle; its outer tanh-sinh rule about the shared vertex missed an edge grazing the face

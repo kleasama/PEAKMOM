@@ -658,9 +658,10 @@ contains
 ! through the parent shapes (N_i = sum_k N_i(node k) N'_k on a piece) and summed, B and D
 ! from the sub-edges on the parent edges; est is the sum of the absolute changes of the
 ! pieces over the size of the sum (a family below 1e-3 of all judged at that scale), the
-! largest over the families A, B, C, D.  A piece pair without a result (change above 1,
-! or not finite) is left out, its reach |T_a| |T_b|/d at the distance d, at least the
-! larger diameter (or an edge length for |T_a|; a bound with margin), counted as its change.
+! largest over the families A, B, C, D; under fixed_order -1 the largest est of the
+! pieces replaces their changes.  A piece pair without a result (change above 1, or not
+! finite) is left out, its reach |T_a| |T_b|/d at the distance d, at least the larger
+! diameter (or an edge length for |T_a|; a bound with margin), counted as its change.
 ! With lad present, lad(1:3)%b0 and lad(4:6)%b0 receive B and D summed from the rungs
 ! before of the piece ladders, for the estimate of a composed block.  A pair piece_depth
 ! splits deep is not split: status 5, est 2.
@@ -684,6 +685,7 @@ contains
     real(dp) :: mt(pm_max_shapes, pm_max_shapes, pm_max_pieces)
     real(dp) :: ms(pm_max_shapes, pm_max_shapes, pm_max_pieces)
     real(dp) :: ta(3, 3), tb(3, 3), qa(3, 3), qb(3, 3), e, ea(4), sz(4), dist, ab(2), cnd
+    real(dp) :: emax
     complex(dp), dimension(pm_max_shapes, pm_max_shapes) :: wa, wc, w
     complex(dp), dimension(pm_max_shapes, pm_max_shapes, 3) :: wb, wd, b0, d0
     type(pm_edge_ladder) :: el
@@ -708,6 +710,7 @@ contains
     b0 = 0
     d0 = 0
     ea = 0
+    emax = 0
     status = pm_status_ok
     do ia = 1, nt
       ta = xt(:, st(:, ia))
@@ -726,6 +729,8 @@ contains
             ea(1) = ea(1) + ab(1)*ab(2)/dist
             ea(3) = ea(3) + ab(1)*ab(2)/(dist*dist)
           else
+            emax = max(emax, e)
+            if (opts%fixed_order.lt.0) e = 0
             if (iand(parts, pm_mom_a).ne.0) then
               call add_mapped(m, mt(:, :, ia), wa, ms(:, :, ib), a)
               ea(1) = ea(1) + e*sum(abs(wa(1:m, 1:m)))
@@ -756,6 +761,8 @@ contains
                 ea(2) = ea(2) + ab(2)/dist* &
                      norm2(qa(:, mod(ll, 3) + 1) - qa(:, mod(ll + 1, 3) + 1))
               else
+                emax = max(emax, e)
+                if (opts%fixed_order.lt.0) e = 0
                 ea(2) = ea(2) + e*sum(abs(w(1:m, 1:m)))
                 call add_mapped(m, mt(:, :, ia), w, ms(:, :, ib), b(:, :, l))
                 if (present(lad)) call add_mapped(m, mt(:, :, ia), el%b0, ms(:, :, ib), &
@@ -776,6 +783,8 @@ contains
                 ea(4) = ea(4) + ab(1)/dist* &
                      norm2(qb(:, mod(ll, 3) + 1) - qb(:, mod(ll + 1, 3) + 1))
               else
+                emax = max(emax, e)
+                if (opts%fixed_order.lt.0) e = 0
                 ea(4) = ea(4) + e*sum(abs(w(1:m, 1:m)))
                 w(1:m, 1:m) = transpose(w(1:m, 1:m))
                 call add_mapped(m, mt(:, :, ia), w, ms(:, :, ib), d(:, :, l))
@@ -790,7 +799,7 @@ contains
       end do
     end do
     est = -1.0_dp
-    if (opts%fixed_order.eq.0) then
+    if (opts%fixed_order.le.0) then
       ! Only the wanted families: the others were never written; C, null for a coplanar
       ! pair, at least at the pair scale.
       sz = tiny(1.0_dp)
@@ -800,6 +809,7 @@ contains
            1.0e-3_dp*sz(1)/max(tri_diam(xt(:, 1:3)), tri_diam(xs(:, 1:3))))
       if (iand(parts, pm_mom_d).ne.0) sz(4) = sum(mag(d(1:m, 1:m, :)))
       est = maxval(ea/sz, mask=[(iand(parts, 2**l).ne.0, l = 0, 3)])
+      if (opts%fixed_order.lt.0) est = max(est, emax)
     end if
     status = finish(est, opts%tol)
     do l = 1, 3
