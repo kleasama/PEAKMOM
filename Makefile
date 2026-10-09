@@ -2,6 +2,8 @@
 # PRESET selects the CMake preset (release, debug; release-tdm, debug-tdm on Windows).
 PRESET ?= release
 PY ?= python3
+SHELL := bash
+.SHELLFLAGS := -o pipefail -c
 K := kernel
 R := reports
 

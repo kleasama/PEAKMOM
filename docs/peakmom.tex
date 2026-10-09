@@ -648,8 +648,8 @@ g++ -std=c++11 -O2 -Ikernel kernel/examples/plate.cpp \
 \begin{enumerate}
 \item \code{use peakmom}. \code{kernel/peakmom.f90} holds only constants, the options type and
 \code{bind(c)} interfaces, so any Fortran 2018 compiler compiles it with the program; an install
-tree also holds it compiled by the gfortran of the build (\code{include/peakmom.mod}, for that
-gfortran only).
+tree also holds it compiled by the Fortran compiler of the build (\code{include/peakmom.mod}, for
+that compiler only).
 \begin{lstlisting}
 gfortran -O2 kernel/peakmom.f90 kernel/examples/plate.f90 \
     kernel/build/release/peakmom.so -Wl,-rpath,kernel/build/release -o plate
@@ -4133,6 +4133,7 @@ tool & for\\
 \midrule
 \endhead
 gfortran $\ge13$, gcc (C11), CMake $\ge3.22$, Ninja & the build, on Linux, macOS or Windows\\
+ifx, icx (oneAPI 2026.1) & the build on Linux with \code{FC=ifx CC=icx}: IEEE arithmetic as with gfortran (\code{-fp-model=precise}, no flush to zero), the Intel runtime linked statically into the libraries; checked by hand, not yet in CI\\
 Python 3 with NumPy & the binding, the validation and the benchmarks\\
 mpmath & \code{stress.py} (the \code{static} closed forms)\\
 SciPy & \code{sphere.py}, \code{dielectric\_sphere.py}, \code{emcc.py} (Mie and EMCC)\\
