@@ -45,6 +45,7 @@ function w = tested_wave(verts, T, K, u, d)
   for t = 1:size(verts, 3)
     b = peakmom('basis', 1, verts(:, :, t));                           % b.fk(c, j, a) = f_a(p_j).c
     m = peakmom('pw', verts(:, :, t), K, d, 1, struct('tol', 1e-10));
+    assert(m.status == 0, 'est %g', m.est);
     for a = 1:3
       half(a + 3*(t - 1), :) = sum((b.fk(:, :, a).'*u).*m.P, 1);
     end
