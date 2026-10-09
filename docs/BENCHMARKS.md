@@ -16,7 +16,7 @@ g++ 13.3.0, Python 3.13, NumPy 2.5; PEAKMOM `master`, the library the loader pic
 | code | kind | touching and near pairs | accuracy control | publishes | enters |
 |---|---|---|---|---|---|
 | PEAKMOM 1.2 (BSD-3) | pair-integral library; RWG, $\hat n\times$RWG, nodal shapes to order 3; $\mathcal L$, $\mathcal K$ blocks and their moments | touching: Duffy coordinates about the shared simplex with sinh-mapped panelled levels; contacts and overlaps: conforming splits; near: collapsed sinh rules over exact potentials | `tol` per pair, every block with `est` and a status | µs per pair, fill per pair, sphere against Mie (`kernel/PEAKMOM_KERNEL.md`) | measured |
-| EMK (P. I. Cilliers, PhD, Stellenbosch University, March 2023, supervisor M. M. Botha [1]; not public) | C/C++ RWG EFIE MoM, symmetric fill (upper blocks), MKL Bunch–Kaufman, shared-memory threads, AVX2 with four source triangles per vector | $1/R$ and $R$ extracted, inner integrals analytic, outer Gauss for every pair including self; 7-point rule within about three edge lengths, 3-point beyond | fixed rules; four significant digits judged sufficient | fill and solve times against FEKO on eight models, parallel speed-ups (i7-8700K; [1] Table 6.1, Fig. 6.4) | published |
+| EMK (P. I. Cilliers, PhD, Stellenbosch University, March 2023, supervisor M. M. Botha [1]; not public) | C/C++ RWG EFIE MoM, symmetric fill (upper blocks), MKL Bunch–Kaufman, shared-memory threads, AVX2 with four source triangles per vector | $1/R$ and $R$ extracted, inner integrals analytic, outer Gauss for every pair including self; 7-point rule within about three edge lengths, 3-point beyond | fixed rules; four significant digits judged sufficient | fill and solve times against Feko on eight models, parallel speed-ups (i7-8700K; [1] Table 6.1, Fig. 6.4) | published |
 | Feko (Altair, now Siemens) | RWG MoM, MLFMM, ACA, higher-order bases, GPU LU | not published | not published | total time and memory; no fill time | published |
 | WIPL-D Pro | higher-order bases on quadrilaterals; CPU fill, GPU LU | not published | not published | CPU fill and GPU inversion times with hardware | published |
 | HFSS-IE (Ansys) | integral-equation region, ACA, MLFMM | not published | adaptive mesh | total time | published |
@@ -295,3 +295,65 @@ longer depends on the gap: about 30 µs at $\varepsilon_B$ of $4\times10^{-8}$ t
 PEAKMOM on EA, 1.2 on VA and 25, 100 and 186 times at the gaps $0.1d$, $0.01d$ and $0.001d$, while PEAKMOM's cost
 grows as the gap closes (34.5 µs at $0.5d$ to 5.6 ms at $0.001d$, tol $10^{-6}$); PEAKMOM still leads on ST, the gap
 $0.5d$ and the far pair. Singularity subtraction with cheap static integrals is the method to beat on close pairs.
+
+## 6. Fill throughput on the PEC sphere
+
+`fill.py`, on the icosphere of `kernel/validation/sphere.py` ($a = 1$ m): 1280 and 5120 triangles, 1920 and 7680 RWG
+unknowns, $ka = 4.8$ and $9.6$, mean edge $\lambda/8.7$. Matrices: the EFIE $\eta\langle f, \mathcal L f\rangle$, and
+it with $\langle f, \mathcal K f\rangle$ (Bempp-cl's magnetic-field operator with its SNC dual is
+$-\langle f, \mathcal K f\rangle$; the MFIE's identity term is left out). PEAKMOM: chunks of 256 triangles, the EFIE
+from the pairs on and above the diagonal (`sym`), blocks assembled by NumPy. Bempp-cl 0.4.2: every pair, on OpenCL
+through PoCL 3.0 in double precision, singular and regular orders equal (its Numba backend is 27 times slower). Error
+(2.1) against PEAKMOM at tol $10^{-10}$, which Bempp-cl's order 10 meets to $9.0\times10^{-10}$ (EFIE) and
+$8.2\times10^{-8}$ ($\mathcal K$) on the smaller sphere, so the fills are graded to $10^{-6}$ and $10^{-4}$ (the
+larger sphere's orders stop at 6). Cost (2.3): whole fill per entry, best of three fills (two at 5120 triangles on
+one thread, five on four), each after the previous matrix is freed, Bempp-cl's kernels compiled.
+
+Table 6.1: EFIE fill, ns per entry at matched error: PEAKMOM at tol = target (in its calls) / Bempp-cl (order).
+2026-10-09, `peakmom_v4.so` from `master` at 661dfac (kernel of 82c372c).
+
+| triangles, threads | $10^{-3}$ | $10^{-4}$ | $10^{-6}$ |
+|---|---|---|---|
+| 1280, 1 | 488 (396) / 350 (3) | 613 (549) / 745 (4) | 703 (640) / 2931 (6) |
+| 1280, 4 | 199 (117) / 134 (3) | 239 (160) / 218 (4) | 259 (189) / 795 (6) |
+| 5120, 1 | 380 (313) / 412 (3) | 409 (347) / 626 (4) | 553 (487) / 1767 (6) |
+| 5120, 4 | 154 (90) / 86 (3) | 161 (99) / 189 (4) | 192 (130) / 585 (6) |
+
+Table 6.2: EFIE and $\langle f, \mathcal K f\rangle$, as table 6.1.
+
+| triangles, threads | $10^{-3}$ | $10^{-4}$ |
+|---|---|---|
+| 1280, 1 | 1739 (1483) / 1807 (4) | 2405 (2138) / 7142 (6) |
+| 1280, 4 | 618 (426) / 537 (4) | 786 (580) / 1970 (6) |
+| 5120, 1 | 1494 (1133) / 1394 (4) | 1659 (1304) / 4024 (6) |
+| 5120, 4 | 642 (331) / 515 (4) | 674 (370) / 1284 (6) |
+
+Errors: PEAKMOM's EFIE about $10^{-4}$, $3\times10^{-6}$ and $3\times10^{-8}$ at tol $10^{-3}$, $10^{-4}$ and
+$10^{-6}$ ($8\times10^{-4}$ and $1\times10^{-5}$ with $\mathcal K$); Bempp-cl's $3\times10^{-4}$, $3\times10^{-5}$
+and $3\times10^{-7}$ at orders 3, 4 and 6 ($6\times10^{-4}$ and $1.2\times10^{-5}$ at 4 and 6). Leads below 1.34, the
+largest difference between repeat runs (34 % for Bempp-cl, 14 % for PEAKMOM), are ties.
+
+- EFIE: Bempp-cl leads by 1.4 to 1.8 at $10^{-3}$ (a tie at 5120 triangles on one thread); PEAKMOM by 1.5 at
+  $10^{-4}$ (5120, one thread; ties elsewhere) and by 3.0 to 4.2 at $10^{-6}$. From $10^{-3}$ to $10^{-6}$ PEAKMOM's
+  fill grows 1.25 to 1.46 times, Bempp-cl's 4.3 to 8.4.
+- With $\mathcal K$: a tie at $10^{-3}$; PEAKMOM leads by 1.9 to 3.0 at $10^{-4}$.
+- PEAKMOM's EFIE computes half the pairs; per pair Bempp-cl's order 3 costs about half as much at 5120 triangles on
+  four threads. The serial NumPy assembly is 9 to 24 % of PEAKMOM's fill on one thread and 26 to 48 % on four; its
+  calls run 3.4 to 3.8 times faster on four threads than on one.
+
+Table 6.3: PEAKMOM's whole fill at tol $10^{-3}$ on one thread (in its calls) against the published serial fills of
+EMK and Feko ([1] Table 6.1, i7-8700K; indicative, 2.4.4).
+
+| EMK model, unknowns | EMK ns | Feko ns | PEAKMOM / EMK | PEAKMOM / Feko |
+|---|---|---|---|---|
+| all eight, 750 to 43,692 | 18.7 to 67.6 | 597 to 695 | 5.6 to 26 (4.6 to 21) | 0.55 to 0.82 (0.45 to 0.66) |
+| bowtie, 1545 (1280 triangles) | 36.4 | 661 | 13 (11) | 0.74 (0.60) |
+| cow, 8555 (5120 triangles) | 20.6 | 617 | 18 (15) | 0.62 (0.51) |
+
+EMK targets four digits; its rules reproduced on the smaller sphere (3 points per triangle beyond three edge lengths,
+7 within, touching pairs exact) err by $2.8\times10^{-5}$, between PEAKMOM's $1.0\times10^{-4}$ at tol $10^{-3}$ and
+$2.9\times10^{-6}$ at $10^{-4}$, so the $10^{-3}$ column favours PEAKMOM. One call over all the smaller sphere's
+pairs, the form of this project's first estimates (443 and 1063 ns at $10^{-3}$ and $10^{-6}$), costs a tenth to a
+fifth more than chunked calls. On one thread B14 leaves the fill unchanged at $10^{-3}$ (calls 390 and 400 ns at
+5b12935 and 82c372c) and takes 23 % off at $10^{-6}$ (901 and 691). WIPL-D's fills, of higher-order entries, have no
+RWG counterpart.
