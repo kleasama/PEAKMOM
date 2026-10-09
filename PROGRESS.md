@@ -223,6 +223,7 @@ to the old build; "numerics" steps also run `stress.py --ref`. No class count ma
 | K15 | next in the profile: far strips, near potentials, `pieces_pair`; the research proposals the coordinator forwards | perf | ☐ | |
 | K16 | B15: a fixed order above 40 keeps a far pair and its far edges on the far rules, capped at degree 40 (orders 41–64 went to the near route: A 1.8e-10, B 1.1e-9 off against 1.7e-12 at 40, found by the validation thread) | fix | ☑ | `fixed_order_far_top` fails on 1.2.0 in the three libraries; default options bitwise equal, counts equal |
 | K17 | P7: `compose_l` compiles on gfortran 16 (Homebrew, MSYS2 UCRT64), which took `bd` as maybe used uninitialised under `-Werror` | build | ☑ | `bd` zeroed per source function; bitwise equal, counts within 0.01 % |
+| K18 | B14: far ladders below distance ratio 1 decide on two changes (guard rung), credit at the rate of a side-on pair, no credit onto the plateau of a thin pair, far edges there on two changes; ladders from ratio 1 on as in 1.2 (Note 1, A1–A4; found by the research thread) | fix | ☑ | `stress.py far`: 21 silent → 0, 311 above tol → 21, each at or below its error in 1.2.0 (14 near pairs below `far_ratio`, untouched, ≤ 2.9 tol; 7 far ≤ 1.8 tol); the six contract checks of V14; `far_guard_mixed` (batch): a far ladder shared across ratio 1 equals the single calls, and fails when the joining pair skips its rule; ladders from ratio 1 on bitwise equal to 1.2.0 |
 
 ### 1.3.2 Build and infrastructure
 

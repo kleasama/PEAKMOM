@@ -10,7 +10,7 @@ program test_batch
   use pm_api, only: peakmom_opts, peakmom_eval_point_moments, &
        peakmom_eval_pw_moments, peakmom_eval_tested_pair, peakmom_eval_tested_pairs, &
        peakmom_eval_tested_blocks
-  use test_common, only: vt, k, check, run_checks
+  use test_common, only: vt, cap, k, check, run_checks
 
   implicit none
 
@@ -39,6 +39,7 @@ contains
     complex(c_double_complex) :: sp4(3, 16), gs4(3, 3, 16), pw1(3, 130), pw2(3, 130)
     integer(c_int) :: stb(64), stg(16)
     integer :: st, st2, i
+    logical :: ok
 
     ! 64 shifted copies of vt, every ninth replaced by vt with rotated vertices; 16 points
     ! and 130 directions.
@@ -124,6 +125,28 @@ contains
            maxval(abs(reshape(zh, [3, 3, 4, 4]) - zg)).le.10*o%tol*maxval(abs(zg)) .and. &
            maxval(abs(reshape(zb(:, :, 1:16), [3, 3, 4, 4]) - zg2)).le. &
            10*o%tol*maxval(abs(zg2)), 'symmetric fill equals the full fill')
+    case ('far_guard_mixed')
+      ! Copies of the cap at gap/d 0.97 and 1.03 share its far ladder of degree 13: the
+      ! guard rung of the pair below distance ratio 1 runs alone, the other pair joins.
+      o%threads = 1
+      do i = 1, 2
+        vbt(:, i) = cap + [0.0_dp, 0.91_dp + 0.06_dp*i, 0.0_dp, 0.0_dp, &
+             0.91_dp + 0.06_dp*i, 0.0_dp, 0.0_dp, 0.91_dp + 0.06_dp*i, 0.0_dp]
+      end do
+      st = peakmom_eval_tested_blocks(2, vbt(:, 1:2), 1, cap, k, -0.2_dp, 1, 1, 1, 3, 3, &
+           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, 0, &
+           o, c_loc(zb), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, eg, &
+           stg)
+      ok = st.eq.0
+      do i = 1, 2
+        st2 = peakmom_eval_tested_pair(vbt(:, i), cap, k, -0.2_dp, 1, 1, 1, 3, 3, &
+             c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, &
+             o, c_loc(a), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, &
+             est)
+        ok = ok .and. st2.eq.0 .and. all(abs(a - zb(:, :, i)).le.0)
+      end do
+      call check(ok, 'far pairs on both sides of distance ratio 1 in one block equal &
+           &single calls')
     case ('threaded_points_pw')
       ! Threaded point potentials and plane-wave moments equal the serial ones.
       o%threads = 1
