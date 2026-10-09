@@ -2,8 +2,10 @@
 ! to 1e-9 over a unit base) in far, near, common-vertex and common-edge pairs against the
 ! point potentials integrated over them, the degeneracy limit 2A = 1e-12 d^2, coplanar
 ! overlaps by split additivity, a copy 1e-9 diam off against the self pair and the jump of
-! the double layer, and the self pair at |k| diam 1e6 and 9.9e7 against its high-frequency
-! expansion.  Runs the checks named on the command line, each from the default options.
+! the double layer, the self pair at |k| diam 1e6 and 9.9e7 against its high-frequency
+! expansion, overlaps lifted by 1e-6 to 1e-9 and a near pair 1.9e-5 diam apart against
+! graded references, and a copy 0.3 the size lifted by 1e-9 against the coplanar copy.
+! Runs the checks named on the command line, each from the default options.
 
 program test_extremes
 ! Constants
@@ -43,6 +45,12 @@ contains
       call parallel(o)
     case ('self_hf_1e6', 'self_hf_1e8')
       call self_hf(merge(1.0e6_dp, 9.9e7_dp, name.eq.'self_hf_1e6'), o)
+    case ('lifted_part', 'lifted_tilt')
+      call lifted(name(8:), o)
+    case ('lifted_copy')
+      call lifted_copy(o)
+    case ('near_cap')
+      call near_cap(o)
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -371,5 +379,198 @@ contains
 ! Finished
     return
   end subroutine self_hf
+
+
+!=========================================================================================
+! The unit equilateral triangle e under a triangle whose projection overlaps it, at height
+! h (part) or at h, 0.3h and 0.6h above its vertices (tilt), h = 1e-6 to 1e-9, at k = 2.4
+! and tol 1e-12: A within 10 tol at status 0 and 10 est at status 5 of references by the
+! point potentials of the upper triangle integrated on rules over e graded towards its
+! projected edges.
+
+  subroutine lifted(kind, o)
+    implicit none
+
+! Parameters
+    character(len=*), intent(in) :: kind
+    type(peakmom_opts), intent(inout) :: o
+
+! Local variables
+    real(dp), parameter :: xy(2, 3) = reshape([ &
+         1.6236176840070926e-1_dp, 8.52017790727547e-1_dp, 4.7307090659503165e-1_dp, &
+         2.7301300198018347e-1_dp, 6.652002301608091e-1_dp, &
+         7.24171926240764e-1_dp], [2, 3])
+    real(dp), parameter :: ref(2, 3, 3, 4, 2) = reshape([ &
+         7.026893038787863e-4_dp, 8.656730108571479e-4_dp, 4.665716169514434e-4_dp, &
+         8.089583880938451e-4_dp, 1.7262483061441815e-3_dp, 9.92917807041655e-4_dp, &
+         1.3435672348423276e-3_dp, 9.657839069096951e-4_dp, 1.1243865029947227e-3_dp, &
+         9.3988986438765e-4_dp, 2.4659020169744634e-3_dp, 1.0553527589476283e-3_dp, &
+         7.801071588876855e-4_dp, 8.810805356773938e-4_dp, 7.90834222221409e-4_dp, &
+         8.778605117004129e-4_dp, 2.320382201655459e-3_dp, 1.0264914302013236e-3_dp, &
+         7.026910161315942e-4_dp, 8.656730108580753e-4_dp, 4.665724598597899e-4_dp, &
+         8.089583880947367e-4_dp, 1.7262539185874345e-3_dp, 9.92917807042658e-4_dp, &
+         1.3435711393658123e-3_dp, 9.657839069106824e-4_dp, 1.1243892922698096e-3_dp, &
+         9.398898643886215e-4_dp, 2.465911242621218e-3_dp, 1.0553527589486679e-3_dp, &
+         7.801090834999459e-4_dp, 8.810805356783305e-4_dp, 7.908363655355277e-4_dp, &
+         8.778605117013476e-4_dp, 2.320392077057362e-3_dp, 1.0264914302023462e-3_dp, &
+         7.026911873569575e-4_dp, 8.656730108580846e-4_dp, 4.665725441504186e-4_dp, &
+         8.089583880947454e-4_dp, 1.7262544798327345e-3_dp, 9.929178070426682e-4_dp, &
+         1.3435715298187045e-3_dp, 9.657839069106925e-4_dp, 1.1243895711974502e-3_dp, &
+         9.398898643886308e-4_dp, 2.4659121651879647e-3_dp, 1.0553527589486791e-3_dp, &
+         7.801092759612572e-4_dp, 8.810805356783398e-4_dp, 7.908365798672179e-4_dp, &
+         8.778605117013564e-4_dp, 2.320393064600663e-3_dp, 1.0264914302023573e-3_dp, &
+         7.026912044794942e-4_dp, 8.656730108580841e-4_dp, 4.6657255257947914e-4_dp, &
+         8.089583880947456e-4_dp, 1.7262545359572723e-3_dp, 9.929178070426667e-4_dp, &
+         1.343571568863999e-3_dp, 9.657839069106925e-4_dp, 1.1243895990902134e-3_dp, &
+         9.398898643886315e-4_dp, 2.4659122574446617e-3_dp, 1.0553527589486776e-3_dp, &
+         7.801092952073886e-4_dp, 8.810805356783396e-4_dp, 7.908366013003887e-4_dp, &
+         8.778605117013566e-4_dp, 2.320393163355024e-3_dp, 1.0264914302023553e-3_dp, &
+         7.026900897598401e-4_dp, 8.656730108580783e-4_dp, 4.665720298007929e-4_dp, &
+         8.0895838809473e-4_dp, 1.7262506779389519e-3_dp, 9.92917807042691e-4_dp, &
+         1.3435694153734025e-3_dp, 9.657839069109306e-4_dp, 1.1243881392285927e-3_dp, &
+         9.398898643888621e-4_dp, 2.465906834687476e-3_dp, 1.0553527589489476e-3_dp, &
+         7.801080847101628e-4_dp, 8.810805356784655e-4_dp, 7.908352951591511e-4_dp, &
+         8.778605117014838e-4_dp, 2.3203865767077534e-3_dp, 1.0264914302025284e-3_dp, &
+         7.026910947198021e-4_dp, 8.656730108580843e-4_dp, 4.665725011446265e-4_dp, &
+         8.089583880947459e-4_dp, 1.7262541557676262e-3_dp, 9.929178070426682e-4_dp, &
+         1.3435713574192648e-3_dp, 9.657839069106946e-4_dp, 1.1243894558932745e-3_dp, &
+         9.398898643886335e-4_dp, 2.465911724393885e-3_dp, 1.0553527589486813e-3_dp, &
+         7.801091760822262e-4_dp, 8.810805356783407e-4_dp, 7.908364728294818e-4_dp, &
+         8.778605117013582e-4_dp, 2.3203925145644467e-3_dp, 1.0264914302023573e-3_dp, &
+         7.026911952157795e-4_dp, 8.656730108580848e-4_dp, 4.6657254827890145e-4_dp, &
+         8.089583880947466e-4_dp, 1.7262545035507616e-3_dp, 9.92917807042668e-4_dp, &
+         1.3435715516240533e-3_dp, 9.657839069106925e-4_dp, 1.1243895875597955e-3_dp, &
+         9.398898643886317e-4_dp, 2.4659122133652463e-3_dp, 1.0553527589486791e-3_dp, &
+         7.801092852194855e-4_dp, 8.810805356783401e-4_dp, 7.908365905966153e-4_dp, &
+         8.778605117013574e-4_dp, 2.3203931083513912e-3_dp, 1.0264914302023562e-3_dp, &
+         7.026912052653762e-4_dp, 8.656730108580837e-4_dp, 4.6657255299232744e-4_dp, &
+         8.089583880947455e-4_dp, 1.7262545383290749e-3_dp, 9.92917807042666e-4_dp, &
+         1.3435715710445328e-3_dp, 9.657839069106921e-4_dp, 1.1243896007264505e-3_dp, &
+         9.398898643886314e-4_dp, 2.465912262262386e-3_dp, 1.055352758948678e-3_dp, &
+         7.801092961332111e-4_dp, 8.810805356783394e-4_dp, 7.908366023733284e-4_dp, &
+         8.778605117013569e-4_dp, 2.3203931677300933e-3_dp, &
+         1.0264914302023547e-3_dp], [2, 3, 3, 4, 2])
+    complex(c_double_complex), target :: a(3, 3)
+    complex(dp) :: r(3, 3)
+    real(dp) :: s(3, 3), est, e
+    integer :: i, l, st
+    logical :: ok
+
+    i = merge(1, 2, kind.eq.'part')
+    s(1:2, :) = xy
+    o%tol = 1.0e-12_dp
+    ok = .true.
+    do l = 1, 4
+      s(3, :) = 10.0_dp**(-5 - l)*merge([1.0_dp, 1.0_dp, 1.0_dp], [1.0_dp, 0.3_dp, &
+           0.6_dp], i.eq.1)
+      a = 1
+      st = peakmom_eval_moments_pair([0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, &
+           0.5_dp, sqrt(0.75_dp), 0.0_dp], s, 2.4_dp, 0.0_dp, 1, 1, o, c_loc(a), &
+           c_null_ptr, c_null_ptr, c_null_ptr, est)
+      r = cmplx(ref(1, :, :, l, i), ref(2, :, :, l, i), dp)
+      e = maxval(abs(a - r))/maxval(abs(r))
+      ok = ok .and. (st.eq.0 .and. e.le.10*o%tol .or. st.eq.5 .and. e.le.10*est)
+    end do
+    call check(ok, kind//' overlap lifted by 1e-6 to 1e-9: A met or reported against '// &
+         'the reference')
+
+! Finished
+    return
+  end subroutine lifted
+
+
+!=========================================================================================
+! A copy of e at 0.3 its size, turned by 0.7 rad about the centroid c of e and lifted by
+! 1e-9, at k = 16 and tol 1e-6 and 1e-8: A within 10 tol, at status 0 or 5, of A of the
+! coplanar copy at tol 1e-12, from which it differs by O(1e-9).
+
+  subroutine lifted_copy(o)
+    implicit none
+
+! Parameters
+    type(peakmom_opts), intent(inout) :: o
+
+! Local variables
+    real(dp), parameter :: e(3, 3) = reshape([0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
+         0.0_dp, 0.5_dp, sqrt(0.75_dp), 0.0_dp], [3, 3])
+    complex(c_double_complex), target :: a(3, 3), a0(3, 3)
+    real(dp) :: c(3, 3), s(3, 3), est
+    integer :: i, st
+    logical :: ok
+
+    c = spread(sum(e, dim=2)/3, 2, 3)
+    s = c + 0.3_dp*matmul(reshape([cos(0.7_dp), sin(0.7_dp), 0.0_dp, -sin(0.7_dp), &
+         cos(0.7_dp), 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp], [3, 3]), e - c)
+    o%tol = 1.0e-12_dp
+    st = peakmom_eval_moments_pair(e, s, 16.0_dp, 0.0_dp, 1, 1, o, c_loc(a0), &
+         c_null_ptr, c_null_ptr, c_null_ptr, est)
+    ok = st.eq.0
+    s(3, :) = 1.0e-9_dp
+    do i = 3, 4
+      o%tol = 10.0_dp**(-2*i)
+      a = 1
+      st = peakmom_eval_moments_pair(e, s, 16.0_dp, 0.0_dp, 1, 1, o, c_loc(a), &
+           c_null_ptr, c_null_ptr, c_null_ptr, est)
+      ok = ok .and. any(st.eq.[0, 5]) .and. &
+           maxval(abs(a - a0))/maxval(abs(a0)).le.10*o%tol
+    end do
+    call check(ok, 'copy 0.3 the size, turned and lifted by 1e-9: A met against the '// &
+         'coplanar copy')
+
+! Finished
+    return
+  end subroutine lifted_copy
+
+
+!=========================================================================================
+! A near pair at a gap of 1.9e-5 diam whose projections cross, at k = 0.897 and tol 1e-6:
+! D met within 10 tol of a reference by the point potentials of the source on a rule over
+! the test triangle graded towards the projected edges of the source.
+
+  subroutine near_cap(o)
+    implicit none
+
+! Parameters
+    type(peakmom_opts), intent(inout) :: o
+
+! Local variables
+    real(dp), parameter :: t(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, &
+         -1.2499333128806689e-1_dp, -1.2516574643691417e-1_dp, 0.0_dp]
+    real(dp), parameter :: s(9) = [ &
+         8.115874027467508e-1_dp, 6.321043264469034e-2_dp, 1.884757582988162e-5_dp, &
+         -1.0227205163201751e0_dp, -3.8810934915912443e-1_dp, 1.8839115539749362e-5_dp, &
+         1.6535851532441277e0_dp, 2.6106318852744953e-1_dp, 1.885128471166727e-5_dp]
+    real(dp), parameter :: ref(2, 3, 3, 3) = reshape([ &
+         0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 6.397930004320539e-3_dp, &
+         1.891362791540502e-3_dp, 6.409550080635641e-3_dp, 1.8292905490879413e-3_dp, &
+         7.3478219952640015e-3_dp, 1.8977868372367934e-3_dp, 5.971887891583438e-3_dp, &
+         1.8518371937409981e-3_dp, 7.790789839449921e-3_dp, 1.900245764693262e-3_dp, &
+         6.410219852209957e-3_dp, 1.8411059152422858e-3_dp, 7.093937185304004e-4_dp, &
+         5.720093942431869e-4_dp, 1.4140932251346923e-3_dp, 6.010287199287812e-4_dp, &
+         6.573274611305714e-4_dp, 5.664906154490618e-4_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+         0.0_dp, 0.0_dp, 0.0_dp, 3.596087125329732e-4_dp, 5.258096374408244e-4_dp, &
+         6.650554286721264e-4_dp, 5.645765913395598e-4_dp, 3.308489171494889e-4_dp, &
+         5.18950809038739e-4_dp, 7.588625917738209e-3_dp, 1.3613396053962401e-3_dp, &
+         8.843504889585052e-3_dp, 1.3462205775031633e-3_dp, 8.296556057174609e-3_dp, &
+         1.3611504989069299e-3_dp, 3.8995353655844143e-3_dp, 1.2842544775966097e-3_dp, &
+         3.166134446481886e-3_dp, 1.2177313600911764e-3_dp, 4.652444697024983e-3_dp, &
+         1.2924376511245358e-3_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+         0.0_dp], [2, 3, 3, 3])
+    complex(c_double_complex), target :: x(3, 3, 3)
+    complex(dp) :: r(3, 3, 3)
+    real(dp) :: est
+    integer :: st
+
+    o%tol = 1.0e-6_dp
+    x = 1
+    st = peakmom_eval_moments_pair(t, s, 8.967585531404247e-1_dp, 0.0_dp, 1, 8, o, &
+         c_null_ptr, c_null_ptr, c_null_ptr, c_loc(x), est)
+    r = cmplx(ref(1, :, :, :), ref(2, :, :, :), dp)
+    call check(st.eq.0 .and. maxval(abs(x - r))/maxval(abs(r)).le.10*o%tol, &
+         'near pair 1.9e-5 diam apart: D met against the reference')
+
+! Finished
+    return
+  end subroutine near_cap
 
 end program test_extremes

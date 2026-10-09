@@ -48,7 +48,7 @@ or Octave 8.4 or later (interleaved complex API, no separate-complex path). The 
 |---|---|
 | `kernel/PEAKMOM_KERNEL.md` | conventions, API, integration methods, measured accuracy and cost, build |
 | `kernel/src` | the library |
-| `kernel/test`, `kernel/validation` | accuracy suite (27 reference pairs) and ten themed suites (369 checks in 136 `ctest` tests), stress suite (18 adversarial checks), the independent integrator, benchmarks |
+| `kernel/test`, `kernel/validation` | accuracy suite (27 reference pairs) and ten themed suites (373 checks in 140 `ctest` tests), stress suite (18 adversarial checks), the independent integrator, benchmarks |
 | `docs/peakmom.pdf` (`.tex`) | textbook: theory, algorithms, implementation notes, limits |
 | `docs/HANDBOOK.md` | developer handbook: pipeline, control flow, data structures, accuracy contract, bug record, verification kit, measurements |
 | `PROGRESS.md`, `CHANGELOG.md` | project tracker; release notes |
