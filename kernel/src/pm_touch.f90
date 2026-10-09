@@ -39,8 +39,16 @@ module pm_touch
   real(dp), parameter :: min_width = 1.0e-15_dp
   real(dp), parameter :: brk_eps = 1.0e-6_dp
   real(dp), parameter :: par_eps = 1.0e-8_dp
-  ! Miller's recurrence: a lane past big is scaled by 1/big.
+  ! Miller's recurrence: a lane past big is scaled by 1/big.  Start degree for the largest
+  ! |kap| = a of the strip's Miller lanes and the top degree nd: ds = min(max(ds_a(1) +
+  ! ds_a(2) a, nd + ds_a(3) + a), max(ds_b(1), nd + ds_b(2)) + ds_b(3) a); lanes with
+  ! a >= kap_fwd(1) nd + kap_fwd(2) take the forward recurrence.  Either leaves l(0..nd)
+  ! within 2e-15 of the larger of l(0), l(1) at any arg kap (measured against the exact
+  ! moments for nd 2..8; nd + 8 + a/2 left up to 4e-8 for a from 8 to 2 nd + 40).
   real(dp), parameter :: big = 1.0e100_dp
+  real(dp), parameter :: ds_a(3) = [6.0_dp, 1.5_dp, 1.5_dp]
+  real(dp), parameter :: ds_b(3) = [10.0_dp, 3.0_dp, 0.75_dp]
+  real(dp), parameter :: kap_fwd(2) = [3.0_dp, 4.0_dp]
   real(dp), parameter :: bary1(3) = [1.0_dp, 0.0_dp, 0.0_dp]
   real(dp), parameter :: bary2(3) = [0.0_dp, 1.0_dp, 0.0_dp]
   real(dp), parameter :: bary3(3) = [0.0_dp, 0.0_dp, 1.0_dp]
@@ -629,7 +637,7 @@ contains
 ! lane ns, ww = 0, vv = 0; strip_moments): the Legendre moments l(d) = int_0^1 P_d(2t-1)
 ! e^(i kap t) dt, kap = k rz, in real and imaginary strips.  Lanes with |kap| below kap_fwd take
 ! Miller's backward recurrence l(d-1) = l(d+1) - (2d+1) (2i/kap) l(d) from the degree
-! nd + 8 + |kap|/2 of the largest such lane, rescaled when it grows past big, normalised
+! ds of the largest such lane (ds_a, ds_b), rescaled when it grows past big, normalised
 ! by l(0) or l(1) (Taylor series for |kap| < 1/2), for real k as one real recurrence
 ! (miller_real); the lanes at or above kap_fwd take the
 ! forward recurrence from l(0) and l(1), stable while d < |kap|/2 and nd steps long.
@@ -647,7 +655,7 @@ contains
 ! Local variables
     real(dp), dimension(strip) :: g, ak, kr, ki, er, ei, rr, ri, l0r, l0i, l1r, l1i, gz
     real(dp), dimension(strip) :: far, fai, fbr, fbi, fcr, fci, wr, wi, tr, ti
-    real(dp) :: lr(strip, 0:max_legendre), li(strip, 0:max_legendre), akm, kap_fwd
+    real(dp) :: lr(strip, 0:max_legendre), li(strip, 0:max_legendre), akm, kfwd
     integer :: d, ds, kk
     logical :: sel(strip), fwd(strip), grd
 
@@ -699,14 +707,15 @@ contains
       end associate
     end if
     ! The start degree from the active lanes below kap_fwd; padding lanes repeat lane ns.
-    kap_fwd = 2*c%nd + 40
+    kfwd = kap_fwd(1)*c%nd + kap_fwd(2)
     fwd = .false.
-    fwd(1:ns) = ak(1:ns).ge.kap_fwd
+    fwd(1:ns) = ak(1:ns).ge.kfwd
     akm = 0
     do kk = 1, ns
       if (.not.fwd(kk)) akm = max(akm, ak(kk))
     end do
-    ds = c%nd + 8 + ceiling(0.5_dp*akm)
+    ds = ceiling(min(max(ds_a(1) + ds_a(2)*akm, c%nd + ds_a(3) + akm), &
+         max(ds_b(1), c%nd + ds_b(2)) + ds_b(3)*akm))
     ! Complex k: f(d-1) = f(d+1) - (2d+1) r f(d) from f(ds+1) = 0, f(ds) = 1, three
     ! steps per turn rotating the roles of fa, fb, fc; a lane past big is scaled down with
     ! what it stored (only lanes with |kap| < 0.02 can get there within the steps of ds).

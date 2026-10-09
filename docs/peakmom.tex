@@ -1131,12 +1131,16 @@ $v$-moments of its result.
   cancel for a small argument, so when a lane has $|\kappa|<\tfrac12$ the whole strip also takes
   $l_0=\sum_{d}\frac{(\ii\kappa)^d}{(d+1)!}$ and $l_1=\sum_d\frac{d\,(\ii\kappa)^d}{(d+2)!}$ by
   Horner against a table of 17 coefficients (tail below $10^{-20}$), merged by lane.
-\item Mark the lanes with $|\kappa|\ge2n_d+40$ forward: they take
+\item Mark the lanes with $|\kappa|\ge3n_d+4$ forward: they take
   $l_{d+1}=l_{d-1}+(2d+1)\frac{2\ii}{\kappa}l_d$ from $l_0,l_1$, stable while $d<|\kappa|/2$.
 \item The other lanes take Miller's backward recurrence
   $l_{d-1}=l_{d+1}-(2d+1)\frac{2\ii}{\kappa}l_d$ (\code{miller}, three steps per turn of the
-  roles) from the degree $d_s=n_d+8+\lceil\tfrac12\max|\kappa|\rceil$, the maximum over the
-  active lanes that are not forward. After each turn, and only when an active lane has
+  roles) from the degree $d_s=\lceil\min(\max(6+1.5a,\,n_d+1.5+a),\,\max(10,n_d+3)+0.75a)\rceil$,
+  $a=\max|\kappa|$ over the active lanes that are not forward. With the forward threshold it
+  leaves $l_0,\dots,l_{n_d}$ within $2\cdot10^{-15}$ of the larger of $|l_0|,|l_1|$ for
+  $n_d\le8$ at any $\arg\kappa$ (measured against the exact moments
+  $e^{\ii\kappa/2}\ii^dj_d(\kappa/2)$); the earlier $n_d+8+\lceil a/2\rceil$ fell short for
+  $8\le a<2n_d+40$, by up to $4\cdot10^{-8}$ (B36). After each turn, and only when an active lane has
   $10^{-10}\le|\kappa|<0.02$ (the only lanes whose unnormalised recurrence can grow that far
   within $d_s$ steps), a lane past $10^{100}$ is scaled by $10^{-100}$ together with what it has
   stored. For real $k$ the factor $2\ii/\kappa$ is imaginary, so $l_d$ is real for even $d_s-d$
@@ -2026,9 +2030,10 @@ For every library the host runs, \code{ctest} runs \code{accuracy\_<library>} an
 suites, one test per case named \code{<theme>.<check>.<library>} with the labels \code{<theme>}
 and \code{<library>}; then \code{c} (\code{test/test\_c.c}) and the tutorial programs of
 Chapter~\ref{ch:tutorial} (C and Fortran; C++, Python and Octave where found) against the printed
-RCS. \code{test/test\_accuracy.f90} reads \code{reference.txt} (27 pairs: self, common edge with
+RCS. \code{test/test\_accuracy.f90} reads \code{reference.txt} (28 pairs: self, common edge with
 dihedral angles $20^\circ$--$180^\circ$, common vertex, stacked and hovering near pairs, a far
-pair; $k\in\{0,2-0.4\ii,10\}$; $p\in\{2,3\}$ lowered from the order-3 reference) and
+pair; $k\in\{0,2-0.4\ii,10\}$; $p\in\{2,3\}$ lowered from the order-3 reference; a common vertex
+at $k\diam=24$, $p=1$, B36) and
 \code{reference\_point.txt} (two triangles, ten points each, $k\in\{2-0.4\ii,10\}$) and requires,
 at \code{tol} $=10^{-11}$, every relative error below $10^{-9}$ and no status 0 with an error
 above $10\,$\code{tol}. A suite program \code{test\_<theme>.f90} hands its checks to the driver of
@@ -2317,17 +2322,17 @@ case & 1.1.0 & 1.2.0 & master (\code{data/instr.json})\\
 case & 1.1.0 & 1.2.0 & master (\code{data/instr.json})\\
 \midrule
 \endhead
-self & 119.2 / 125.7 / 197.9 & 118.5 / 125.0 / 197.1 & 99.0 / 102.5 / 139.7\\
-common edge & 1492.1 / 1700.9 / 6705.8 & 1487.8 / 1697.5 / 6707.2 & 1158.1 / 1312.7 / 4263.6\\
-common vertex & 2393.0 / 3113.2 / 31328.8 & 2393.3 / 3117.2 / 31364.5 & 1804.4 / 2338.8 / 19051.7\\
+self & 119.2 / 125.7 / 197.9 & 118.5 / 125.0 / 197.1 & 97.9 / 101.2 / 142.2\\
+common edge & 1492.1 / 1700.9 / 6705.8 & 1487.8 / 1697.5 / 6707.2 & 1145.7 / 1298.6 / 4225.2\\
+common vertex & 2393.0 / 3113.2 / 31328.8 & 2393.3 / 3117.2 / 31364.5 & 1791.3 / 2321.3 / 18593.8\\
 near & 10849.8 / 17005.9 / 414437.2 & 10840.9 / 16997.0 / 414429.2 & 10207.9 / 15990.2 / 387571.2\\
 far & 214.3 / 382.9 / 9530.6 & 214.3 / 382.9 / 9530.6 & 140.5 / 212.0 / 9334.0\\
-contact, vertex on an edge & --- & 10266.3 / 13752.9 / 46892.8 & 7115.8 / 9588.8 / 29736.0\\
-piercing & --- & 373041.6 / 558700.1 / 614258.7 & 258634.0 / 387223.1 / 413107.6\\
-overlapping coplanar & --- & 582628.7 / 666162.0 / 1622880.6 & 414066.6 / 475488.7 / 1130472.1\\
+contact, vertex on an edge & --- & 10266.3 / 13752.9 / 46892.8 & 6992.5 / 9421.3 / 30585.1\\
+piercing & --- & 373041.6 / 558700.1 / 614258.7 & 250572.3 / 375176.3 / 423754.9\\
+overlapping coplanar & --- & 582628.7 / 666162.0 / 1622880.6 & 396267.2 / 455772.9 / 1148957.2\\
 point potentials, per point & --- & 663.0 / 523.8 / 10361.2 & 658.3 / 519.8 / 10253.5\\
 plane-wave moments, per direction & --- & 8.6 / 10.3 / 37.7 & 8.2 / 9.9 / 36.1\\
-sphere fill, per pair & 182.9 & 182.8 & 155.7\\
+sphere fill, per pair & 182.9 & 182.8 & 154.8\\
 \bottomrule
 \end{longtable}}
 {\small
@@ -2422,6 +2427,7 @@ near: the remainder rule of \code{remainder\_check} beside the pair context inst
 touching: Miller's recurrence for real $k$ as one real recurrence (Algorithm~\ref{hb-alg-4.1}, \code{miller\_real}) & self $-7.9$ to $-17.9\,\%$, common edge $-10.7$ to $-21.3\,\%$, common vertex $-12.3$ to $-22.7\,\%$, contact $-13.4$ to $-20.0\,\%$, piercing $-11.0$ to $-15.4\,\%$, overlap $-13.9$ to $-16.6\,\%$, sphere fill $-4.6\,\%$ instructions; touching pairs $-3$ to $-15\,\%$ time; bitwise equal in \code{peakmom} and \code{peakmom\_v3}, the last bit of \code{peakmom\_v4} on 6\,\% of the results & K4\\
 touching: the $\beta$-side shape polynomials from factors fixed once per outer node (\code{v\_base}), the trivial factors skipped; the lane set-up hoisted & self $-3.2$ to $-4.3\,\%$, common edge $-2.6$ to $-3.8\,\%$, common vertex $-2.1$ to $-3.4\,\%$, contact $-2.2$ to $-2.7\,\%$, piercing $-1.8$ to $-2.0\,\%$, overlap $-1.6$ to $-2.4\,\%$, sphere fill $-1.2\,\%$ instructions; results bitwise equal & K5\\
 touching: the $v$-moments of the Legendre moments by lane, the Lagrange contraction once per inner line (Section~\ref{sec:touch}, Algorithm~\ref{hb-alg-4.1}) & self $-5.0$ to $-10.6\,\%$, common edge $-9.3$ to $-16.9\,\%$, common vertex $-11.5$ to $-20.1\,\%$, contact $-17.6$ to $-19.8\,\%$, piercing $-19.4$ to $-20.6\,\%$, overlap $-12.6$ to $-15.0\,\%$, sphere fill $-4.0\,\%$ instructions; results within $1.9\cdot10^{-15}$ & K6\\
+touching: Miller's start degree from the measured error of the recurrence, the forward branch from $|\kappa|\ge3n_d+4$ (Algorithm~\ref{hb-alg-4.1}, B36) & at $k\diam$ 2.4 self $-1.1$ to $-1.3\,\%$, common edge $-1.1\,\%$, common vertex $-0.7\,\%$, contact $-1.7\,\%$, piercing $-3.1\,\%$, overlap $-4.2$ to $-4.3\,\%$; at 24 common edge $-0.9\,\%$, common vertex $-2.4\,\%$, self $+1.8\,\%$, contact $+2.9\,\%$, piercing $+2.6\,\%$, overlap $+1.6\,\%$ (the steps B36 lacked); sphere fill $-0.6\,\%$ instructions & K7\\
 \bottomrule
 \end{longtable}}
 {\small
@@ -3970,6 +3976,14 @@ reaches over the size of the sum; the 318 at status 5 with \code{est} 1.05~tol t
 AVX-512; the five 0.24 to 2.1, four of them leaving out nested piece pairs above 1 as at order 0,
 $A$ 0.16 to 0.61 off), 439 at status 0 with \code{est} \code{tol}, the rest as before; orders 0 and
 4 bitwise unchanged (deposit kernel/b30-trusted/) & \code{trusted\_pieces} (\code{contract})\\
+\bugid{B36} & medium (status 5) & Miller's start degree $n_d+8+\lceil|\kappa|/2\rceil$ fell
+short of the convergence of the recurrence for $8\le|\kappa|<2n_d+40$, the same at every order &
+touching pairs above $k\diam\approx10$: $l_d$ up to $4\cdot10^{-8}$ off, $A$ to $D$ $10^{-10}$ to
+$6\cdot10^{-9}$ off at fixed order; a common-vertex pair at $k\diam=24$, tol $10^{-11}$: status 5,
+\code{est} $2.1\cdot10^{-9}$, errors $1.2$ to $5.8\cdot10^{-9}$ (found by the kernel thread, K7) &
+K7: the start degree of Algorithm~\ref{hb-alg-4.1}, forward from $3n_d+4$; the pair at status 0,
+\code{est} $9.9\cdot10^{-12}$, errors $4\cdot10^{-14}$ to $8\cdot10^{-13}$ &
+\code{vertex/k24} (\code{test\_accuracy})\\
 \bugid{R1} & harness & \code{reference.py} split the inner triangle about the projection of the
 field point into three signed sub-triangles, which cancel by the aspect ratio of a thin inner
 triangle; its outer tanh-sinh rule about the shared vertex missed an edge grazing the face
