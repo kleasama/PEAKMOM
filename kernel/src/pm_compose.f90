@@ -145,7 +145,9 @@ contains
 ! the triangles are those of the families, which carry their normals and diameters, and b
 ! is the tolerance term of the degree model (pm_far_b).
 ! With far present, a pair that pm_classify finds far is checked and returned in far for
-! pm_mom_far and pm_tested_far (far%deg > 0) instead of being evaluated.
+! pm_mom_far and pm_tested_far (far%deg > 0) instead of being evaluated, unless it runs at
+! another fixed order than the call (-1 outside the calibrated routes and angles), in
+! place.
 
   pure subroutine pm_tested_pair(pt, ps, k, ft, fs, ops, opts, b, zl, znl, zk, znk, i4k, &
        i4nk, est, status, far)
@@ -166,6 +168,7 @@ contains
 
 ! Local variables
     type(pm_pair) :: pc
+    type(pm_opts) :: o
     real(dp) :: ka
 
     est = -1.0_dp
@@ -180,12 +183,14 @@ contains
     call pm_classify(pt, ps, max(ft%dm, fs%dm), max(ft%cond, fs%cond), ft%p, ka, b, &
          opts, ft%csum, fs%csum, ft%rad, fs%rad, pc, status)
     if (status.ne.pm_status_ok) return
-    if (present(far) .and. pc%kind.eq.pm_kind_far) then
+    if (present(far) .and. pc%kind.eq.pm_kind_far .and. &
+         pc%fixed_order.eq.opts%fixed_order) then
       far = pm_far_pair(pc%deg, pc%rate, pc%r, pc%cond, pc%pt, pc%ps)
       return
     end if
-    call tested_direct(pc, k, ft, fs, ops, opts, zl, znl, zk, znk, i4k, i4nk, est, &
-         status)
+    o = opts
+    o%fixed_order = pc%fixed_order
+    call tested_direct(pc, k, ft, fs, ops, o, zl, znl, zk, znk, i4k, i4nk, est, status)
 
 ! Finished
     return

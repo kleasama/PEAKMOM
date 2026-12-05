@@ -475,7 +475,7 @@ target & does & leaves\\
 \endhead
 \code{make clean} & removes \code{kernel/build}, \code{lib/peakmom*}, \code{reports/}, \code{\_\_pycache\_\_} & ---\\
 \code{make build} & \code{cmake -{}-preset release \&\& cmake -{}-build -{}-preset release} & three libraries in \code{lib/} (one off x86-64); \code{peakmom.mex} with Octave 8.4+\\
-\code{make test} & \code{ctest -{}-preset release}: 452 tests on a host that runs the three libraries, 454 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
+\code{make test} & \code{ctest -{}-preset release}: 455 tests on a host that runs the three libraries, 457 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
 \code{make bench} & \code{bench.py}: $\mu$s per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, at 1 and all threads & \code{reports/bench.md}\\
 \code{make bench-instr} & \code{instr.py}: callgrind instruction counts of the SSE2 library for the cases of \code{bench.py} and a 320-triangle sphere fill; \code{-{}-compare data/instr.json} exits 1 on a rise and 2 on a fall above 0.5\,\% (Section~\ref{hb-sec-6.4}) & \code{reports/instr.md}\\
 \code{make memcheck} & the \code{ctest} label \code{memcheck}, left out by the test presets: valgrind over the SSE2 accuracy suite, every themed check in a process of its own and the C caller, in parallel; exit 1 on any error & ---\\
@@ -844,7 +844,7 @@ field & default & meaning\\
 \code{tol} & $10^{-8}$ & target relative accuracy of every block, $0<\code{tol}<1$; \code{est} reports the achieved estimate\\
 \code{far\_ratio} & 0.25 & distance/diameter below which a non-touching pair takes the near path (as does an adaptive one whose far rule would exceed degree 40)\\
 \code{snap} & $10^{-10}$ & vertices of the two triangles within \code{snap}$\cdot\max\diam$ are one shared vertex (${\le}0$: default; below 1)\\
-\code{fixed\_order} & 0 & $>0$: one fixed quadrature order on every adaptive path, capped at its top rule, no estimate (\code{est} $=-1$); $-1$: the a-priori order of every path, \code{est} the tolerance it was chosen for, or above it at status 5; $-1\le\code{fixed\_order}\le64$\\
+\code{fixed\_order} & 0 & $>0$: one fixed quadrature order on every adaptive path, capped at its top rule, no estimate (\code{est} $=-1$); $-1$: the a-priori order of every path, \code{est} the tolerance it was chosen for, or above it at status 5, as at 0 outside the calibrated routes and angles (no shared vertex below $r_s=0.25$, touching below $5^\circ$, in contact beyond the shared vertices; Table~\ref{cal-tab-2.2}); $-1\le\code{fixed\_order}\le64$\\
 \code{threads} & 0 & threads of the batched, point and plane-wave entries (0: \code{OMP\_NUM\_THREADS} if set, else the CPUs of the process)\\
 \bottomrule
 \end{tabular}
@@ -947,12 +947,14 @@ Status 0 means $\code{est}\le\code{tol}$, status 5 returns the best values with 
 0 (default) & ladders until $\code{est}\le\code{tol}$ (Section~\ref{sec:control}) & the pair's
 estimate; the accuracy contract\\
 $n>0$ & order $n$ on every adaptive path, capped at its top rule & $-1$; no claim\\
-$-1$ & the a-priori order of every path, evaluated once & \code{tol}, or a rounding floor, a near
-remainder or the reach of a piece pair left out above it (status 5); outside the contract\\
+$-1$ & the a-priori order of every path, evaluated once; as at 0 outside the calibrated routes and
+angles (no shared vertex below $r_s=0.25$, touching below $5^\circ$, in contact beyond the shared
+vertices; Table~\ref{cal-tab-2.2}, B37) & \code{tol}, or a rounding floor or a near remainder above
+it (status 5); outside the contract\\
 \bottomrule
 \end{tabular}
 \end{center}
-Over 400 random far pairs the worst error of \code{fixed\_order} $=-1$ is 11 to 18 times
+Over 400 random far pairs (837eaca) the worst error of \code{fixed\_order} $=-1$ is 11 to 18 times
 \code{tol} between $10^{-3}$ and $10^{-6}$ and 690 times at $10^{-8}$, against $0.18\,$\code{tol}
 for the ladder; its cost is in Section~\ref{sec:perf}.
 
@@ -1276,9 +1278,7 @@ The estimate is the sum of the absolute changes of the piece pairs over the size
 family. A piece pair that returns nothing usable (a relative change above 1, or a non-finite
 entry) is left out and its reach $|T_a||T_b|/d$ at the distance $d$, at least the larger
 diameter, counted as its change, so that the slivers of a nearly coincident arrangement cannot
-poison the sum. Under \code{fixed\_order} $=-1$ the estimate is the larger of the largest
-\code{est} of the piece pairs and the reaches over the size of the sum (B30). A degenerate overlap
-polygon, or more than 12 contact points, is status 6.
+poison the sum. A degenerate overlap polygon, or more than 12 contact points, is status 6.
 
 A pair in contact without a shared vertex at the top of a call, whose source lies within
 $\eta\,d_m/q$ of the plane of $T$ ($\eta=5\cdot10^{-6}$, $q=4$: \code{lift\_eta},
@@ -1302,9 +1302,7 @@ point cost up to 39 times the contact route on a touching lift, or a route that 
 pair to the contact route; at \code{fixed\_order} 0 a result above tol gives way to that of the
 contact route one split deep (a piece pair that needs another is left out) when its \code{est} is
 smaller, as on a sliver projection where the overlap route misses tol. Under
-\code{fixed\_order} $-1$ the routes run as at 0, the contact route that takes a pair too: on
-trust, pairs at the lifted heights end at status 0 up to 45\,\% off (B37), and such pairs
-through the contact route up to $1.6\cdot10^{10}$ tol off.
+\code{fixed\_order} $-1$ the pair, outside the calibrated routes, runs as at 0 (B37).
 
 \section{Near pairs}
 \label{sec:near}
@@ -1681,8 +1679,8 @@ n_i=\min(32,\,n_1+2^{i-1}-1)
 \end{algo}
 \code{fixed\_order} $>0$ evaluates that order once with \code{est} $=-1$ on every adaptive path,
 capped at the top rule of the path (degree 40 far, order 32 touching and near).
-\code{fixed\_order} $=-1$ evaluates $n_1$ once with \code{est} $=$ \code{tol}, the remainder, the
-floors and the reach of a piece pair left out still applied (Section~\ref{sec:tol}). Point
+\code{fixed\_order} $=-1$ evaluates $n_1$ once with \code{est} $=$ \code{tol}, the remainder and the
+floors still applied (Section~\ref{sec:tol}). Point
 potentials run through the orders
 $4,6,8,10,12,16,20,24,32$ from index
 $1+\#\{10^{-4},10^{-6},10^{-8},10^{-10},10^{-12}>\mathrm{tol}\}$ (\code{gauss\_orders}).
@@ -2090,8 +2088,8 @@ above $10\,$\code{tol}. A suite program \code{test\_<theme>.f90} hands its check
 default options, so that no check sees the options or the outputs of another. CMake registers
 every \code{case} label of the \code{select}, so a new check is a new case; a case line holds
 labels of \code{[a-z0-9\_]} on one line, \code{case ('a', 'b\_2')}, and configure fails on any
-other. A check that does not apply to the host exits with 77, reported as skipped. 388 checks
-in 147 tests:
+other. A check that does not apply to the host exits with 77, reported as skipped. 389 checks
+in 148 tests:
 {\small
 \begin{longtable}{@{}>{\raggedright}p{20mm}>{\raggedright\arraybackslash}p{138mm}@{}}
 \caption{Themed suites.}\label{hb-tab-6.1-suites}\\
@@ -2103,7 +2101,7 @@ suite & checks\\
 suite & checks\\
 \midrule
 \endhead
-\code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, the floating-point environment of a call under upward rounding and flush to zero (x87 53-bit precision by \code{test/x87.c}, SSE round-to-nearest without flush to zero, the caller's modes after; x86, B28), \code{est} of \code{fixed\_order} 8 and $-1$ (of $-1$ also on pairs cut into pieces: status 5, \code{est} within a factor 2 of the adaptive one, when a piece pair is left out, B30), a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17), five triangles within $5.3\cdot10^{-10}$ of the plane of their partner, four crossing it, against $A_0-H/2$ and $-J/2$ ($A_0$ of the projection at tol $10^{-12}$; $J=\int\mathrm{sign}(h)N_iN'_j$ and $H=\int|h|N_iN'_j$ over the overlap, $h$ the exact height of the rounded source): $A$ and $C$ at tol $10^{-6}$ and $10^{-8}$, of the pairs turned 1.1~rad about $(3,-1,2)$ at $10^{-8}$, within 10 tol at status 0, or 10 est at status 5 where the projection is at status 5; $A$ at tol $10^{-12}$ where the projection meets it (at least three) within 10 tol at status 0 or 10 est at status 5 (B22b), the small triangle facing an edge at gap$/d$ $0.24+j$~ulp, $j=-6,-2,2,6$ (the far pair of \code{stress.py} at $j=2$), $kd$ 0.3, order 2, by $A$ at tol $10^{-10}$ and $10^{-12}$ against \code{reference.py}, within tol at status 0 or 10 est at status 5 (B32), the needle above its copy at gap$/d$ 0.20, 0.23 and 0.25, $kd$ 0.3, by $Z^{nL}$ at tol $10^{-8}$ against the far route at \code{fixed\_order} 40 (no edge sums), within tol at status 0 or 10 est at status 5 (B35)\\
+\code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, the floating-point environment of a call under upward rounding and flush to zero (x87 53-bit precision by \code{test/x87.c}, SSE round-to-nearest without flush to zero, the caller's modes after; x86, B28), \code{est} of \code{fixed\_order} 8 and $-1$ (of $-1$ also on pairs cut into pieces, which run as at 0: status 5 with the \code{est} of order 0 when a piece pair is left out, B30, B37), a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17), five triangles within $5.3\cdot10^{-10}$ of the plane of their partner, four crossing it, against $A_0-H/2$ and $-J/2$ ($A_0$ of the projection at tol $10^{-12}$; $J=\int\mathrm{sign}(h)N_iN'_j$ and $H=\int|h|N_iN'_j$ over the overlap, $h$ the exact height of the rounded source): $A$ and $C$ at tol $10^{-6}$ and $10^{-8}$, of the pairs turned 1.1~rad about $(3,-1,2)$ at $10^{-8}$, within 10 tol at status 0, or 10 est at status 5 where the projection is at status 5; $A$ at tol $10^{-12}$ where the projection meets it (at least three) within 10 tol at status 0 or 10 est at status 5 (B22b), the small triangle facing an edge at gap$/d$ $0.24+j$~ulp, $j=-6,-2,2,6$ (the far pair of \code{stress.py} at $j=2$), $kd$ 0.3, order 2, by $A$ at tol $10^{-10}$ and $10^{-12}$ against \code{reference.py}, within tol at status 0 or 10 est at status 5 (B32), the needle above its copy at gap$/d$ 0.20, 0.23 and 0.25, $kd$ 0.3, by $Z^{nL}$ at tol $10^{-8}$ against the far route at \code{fixed\_order} 40 (no edge sums), within tol at status 0 or 10 est at status 5 (B35), \code{fixed\_order} $-1$ outside the calibrated routes and angles: an overlap, lifts to $5\cdot10^{-6}\,d$, contacts tilted 0.1 and 1~rad, lifts at a shared vertex by $10^{-6}$ to 0.05~rad, a fold at an edge to 0.05~rad and a contact $3\cdot10^{-10}$ from a shared vertex at $19.5^\circ$, $A$, $B$, $D$ at tol $10^{-4}$ within 10 tol of order 0 at status 0, or status 5 (B37)\\
 \code{operators} & the four blocks of a far pair against direct integration, caller tables of order 1--3 against RWG, the near and far paths of one pair, $nL$ and $nK$ against order 32, the composed $K$ of a cap source and of a T-junction, identity terms under permutation\\
 \code{batch} & bitwise: 1 and 4 threads, batched and single, blocks and stacked pairs, a far ladder shared by pairs on both sides of distance ratio 1 (the guard rung of Algorithm~\ref{hb-alg-3.2} alone, then the other pair joining), threaded points and plane waves; the symmetric fill within 10 tol of the full one\\
 \code{geometry} & snapping, a vertex on an edge or on the face, coplanar overlaps (also $C$ alone) and nearly coincident ones, crossing faces, piercings, a sub-snap needle, slivers and caps at their rounding floor, tip fans, folded caps\\
@@ -2223,7 +2221,7 @@ pw & plane-wave moments against a dense product rule and the exact $k=0$ integra
 identity & $i_4$ against the exact RWG Gram matrix; $\mathcal K$ self blocks vanish\\
 api & bitwise identity single, stacked, grid, \code{sym} and threads; status isolation; argument rejection; status 5 of a single call returned and the message of an error raised; four concurrent callers through each batched entry at a $k$ of their own (bitwise against one at a time) and through an input error of their own (each its own message); large batches\\
 far & the first rung of the far ladder at gap$/d$ 0.20--1.00: a needle above and beside its copy, an equilateral triangle facing its mirror image, a small triangle facing an edge; $kd$ 0.3 and 2.4, tol $10^{-8}$ and $10^{-10}$; $A$, $B$, $C$, $D$ at $p$ 1 and 2 and the RWG blocks against order 40, the first family at its own scale and the others at least at $10^{-3}$ of it per diameter. Order 40 is within $4\cdot10^{-11}$ of the independent integrator except $B$ of the small triangle at gap$/d\le0.3$ ($1.6\cdot10^{-10}$), where an over at tol $10^{-10}$ may be the reference's\\
-fixed\_order & $-1$ and positive orders against the ladder; \code{est} $=$ tol (or a floor above it) on trust, $-1$ at an order\\
+fixed\_order & $-1$ and positive orders against the ladder; \code{est} $=$ tol (or a floor above it) on trust, as at 0 outside the calibrated routes and angles, $-1$ at an order\\
 complex-k & $\mathrm{Im}\,k$ of both signs to the overflow edge; status 3 beyond\\
 reference (\code{-{}-ref}) & random pairs of every class including caps, needles and slivers, $p=1$--3, $k\in\{0,2-0.4\ii,10\}$, tol $10^{-6}$, $10^{-10}$ against the independent integrator, run at two resolutions; a case whose two references differ by more than tol$/10$ is set aside and counted. Since 1.2 the integrator takes a tensor scheme for an inner triangle seen from more than a height and a half outside (Duffy about the sharpest vertex, sinh maps in both directions, the $t$ pieces split where the far edge passes closest; within $6\cdot10^{-13}$ of the library's point potentials on caps, needles and slivers, within $10^{-15}$ of the signed scheme where both apply), cuts its outer rule along the projection of the nearest edge of the other triangle (or fans it about the closest point) and splits its edge rules at the closest approaches of the other triangle's edges: grazing pairs agree between the two resolutions to $10^{-10}$ and with the library to $3\cdot10^{-11}$, the moments of thin pairs to $10^{-11}$ at the scale of each family. Where the two disagreed on a common-edge cap pair, a quad rule over the library's point potentials arbitrated for the integrator (Section~\ref{hb-sec-4.5})\\
 \bottomrule
@@ -4190,9 +4188,23 @@ the calls of \code{stress.py} bitwise unchanged (deposit kernel/b22b-lifted/) &
 whose \code{est}, the largest over the wanted families, was that of none, $-1.8\cdot10^{308}$;
 negative, it skipped the floor $\varepsilon_\kappa$ \eqref{hb-eq-3.8} & B22a's five projections,
 $C$ alone, tol $10^{-6}$: status 0 with \code{est} $-1.8\cdot10^{308}$ (found with B22b) &
-PR \#97: \code{est} 0 for no family, so $\varepsilon_\kappa$ ($7.6\cdot10^{-16}$ to
+8d68293: \code{est} 0 for no family, so $\varepsilon_\kappa$ ($7.6\cdot10^{-16}$ to
 $1.3\cdot10^{-14}$ there), $C$ being null; the calls of \code{stress.py} and the corpus bitwise
 unchanged (deposit kernel/b38-est/) & \code{coplanar\_overlap} (\code{geometry})\\
+\bugid{B37} & medium, silent & under \code{fixed\_order} $-1$ a pair outside the calibrated routes
+and angles (no shared vertex below $r_s=0.25$, touching below $5^\circ$, in contact beyond the
+shared vertices; Table~\ref{cal-tab-2.2}) took the a-priori order on trust, \code{est} $=$ tol & at
+tol $10^{-4}$, $10^{-6}$ and $10^{-8}$ status 0 up to $3.7\cdot10^3$, $1.95\cdot10^4$ and
+$2.6\cdot10^5$~tol off: overlaps and lifts, tilted contacts, lifts at a shared vertex, near pairs at
+gap$/d$ 0.05--0.2 (found by the calibration thread), a contact beyond a shared vertex at
+$19.5^\circ$ (31.6~tol) & PR \#99: such a pair is classified and run as at 0, a far pair of a batch
+in place, B30's $-1$ estimate of piece pairs, no longer reached, removed; on the calibration
+thread's 287 pairs at these tols $-1$ outside equals order 0 bitwise, a far pair of a batch within
+0.13~tol of tol $10^{-12}$, $-1$ inside and order 0 master's; of 2042 corpus calls under $-1$ 1766
+move to order 0 bitwise (master beyond tol $+\,10$~\code{est} of it on 994; 421 from status 0 to 5,
+each 8.3 to $2.6\cdot10^{11}$~tol from it; 21 from 5 to 0), in 1841~s (master 415~s); the calls of
+\code{stress.py} bitwise unchanged but four $-1$ calls outside, at the \code{est} of order 0
+(deposits calibration/b37/, kernel/b37-outside/) & \code{trusted\_outside} (\code{contract})\\
 \bugid{R1} & harness & \code{reference.py} split the inner triangle about the projection of the
 field point into three signed sub-triangles, which cancel by the aspect ratio of a thin inner
 triangle; its outer tanh-sinh rule about the shared vertex missed an edge grazing the face
@@ -4311,9 +4323,7 @@ common segment ($p=1$, $kd_{\max}\le7.5$) and a floor where snapping moves a con
 Triangles within a few \code{snap}$\cdot\diam$ of the partner's plane & in contact without a
 shared vertex they are lifted (B22b); sharing one, a piece pair that would split a third time is
 left out and the call ends at status 5 (B22a), $A$ up to $3.7\,$\code{est} off at tol $10^{-6}$
-(B22c, open). Under \code{fixed\_order} $-1$ such pairs sharing a vertex, contacts rising more
-than $\eta\,d_m/q$ and coplanar overlaps end at status 0, up to 45\,\% off (B37). Such a contact
-can end at status 4 (B39).\\
+(B22c, open). A contact rising more than $\eta\,d_m/q$ can end at status 4 (B39).\\
 Contacts near overlap & contacts at a vertex folded by at most 0.03 rad end at status 5 on 146
 of 188 calls at $kd$ 2.4, tol $10^{-8}$, where \code{est} lies up to 122 times below the error
 (B27); a common edge folded by $1.5\cdot10^{-5}$ ends at status 0 at 3.87~tol at tol $10^{-12}$

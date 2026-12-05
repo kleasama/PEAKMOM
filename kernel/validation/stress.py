@@ -919,18 +919,21 @@ def check_api(rng):
 
 def check_fixed(rng):
     """fixed_order modes: -1 and the orders from 32 agree with the ladder to 1e-6, the lower orders run; est is
-    tol (or a floor above it) on trust and -1 at a positive order."""
+    tol (or a floor above it) on trust and -1 at a positive order; -1 outside the calibrated routes and angles is the ladder's
+    call (B37)."""
     for cls in ('self', 'edge', 'vertex', 'near', 'far'):
         for trial in range(3 if not QUICK else 1):
             T = random_tri(rng)
             S = place(rng, T, cls)
             kd = 2.4
             ref, er, sr = moments(T, S, kd, p=1, tol=1e-12)
+            m0, e0, s0 = moments(T, S, kd, p=1, tol=1e-8)
             for fo in (-1, 1, 2, 4, 8, 16, 32, 40, 64):
                 m, e, st = moments(T, S, kd, p=1, tol=1e-8, fixed_order=fo)
                 err = max(rel(m[x], ref[x], np.abs(ref['A']).max()) for x in m)
                 want = 1e-6 if fo == -1 or fo >= 32 else 10.0
-                ok = (st == 0 and e == 1e-8) or (st == 5 and e > 1e-8 and cls == 'near') if fo == -1 else st == 0 and e == -1
+                ok = ((st == 0 and e == 1e-8) or (st, e) == (s0, e0) and all((m[x] == m0[x]).all() for x in m)
+                      if fo == -1 else st == 0 and e == -1)
                 record('fixed_order', f'{cls} fixed_order={fo} (est tol on trust, -1 at an order)', err, want, e,
                        0 if ok else 3, repro(T, S, kd, 1, 1e-8, f'fixed_order={fo}'))
 
