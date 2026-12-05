@@ -98,6 +98,13 @@ module pm_moments
 ! less (pm_kind_lifted, lifted_pair).
   real(dp), parameter :: lift_eta = 5.0e-6_dp
   real(dp), parameter :: lift_q = 4.0_dp
+! Calibrated routes and angles (manual, Table cal-tab-2.2): a pair with no shared vertex
+! from the bounding-sphere gap ratio rs_min on, a touching one from the angle angle_min
+! (degrees) on; planes whose normals are parallel within line_guard (squared sine) meet in
+! no line.
+  real(dp), parameter :: rs_min = 0.25_dp
+  real(dp), parameter :: angle_min = 5.0_dp
+  real(dp), parameter :: line_guard = 1.0e-24_dp
 
 ! Largest |k| diam accepted: the phase reductions work in default integers.
   real(dp), parameter :: max_kdiam = 1.0e8_dp
@@ -120,7 +127,8 @@ module pm_moments
 ! ratio r, the degree (the start of an adaptive ladder) and rate of the far rule, the
 ! kind of the pair and, for a pair in contact beyond its shared vertices, the nc contact
 ! points cp; for a lifted pair the heights h of ps over the plane of pt as given, before
-! the translation rounds them.
+! the translation rounds them; the fixed order it runs at (fixed_order -1 outside the
+! calibrated routes and angles runs as at 0).
   integer, parameter :: pm_kind_far = 1
   integer, parameter :: pm_kind_near = 2
   integer, parameter :: pm_kind_touch = 3
@@ -129,7 +137,7 @@ module pm_moments
   integer, parameter :: pm_kind_lifted = 6
   type pm_pair
     real(dp) :: pt(3, 3), ps(3, 3), dm, cond, r, rate, cp(3, pm_max_contacts), h(3)
-    integer :: nsh, deg, kind, nc
+    integer :: nsh, deg, kind, nc, fixed_order
   end type pm_pair
 
 ! The state of the ladder of one edge block B^(l) (edge l of pt against ps; transposed
@@ -150,8 +158,9 @@ contains
 !=========================================================================================
 ! True when 0 < tol < 1, far_ratio is finite and positive, 0 < snap < 1 and
 ! -1 <= fixed_order <= 64: -1 takes the a-priori order of every path on trust, one
-! evaluation, est the tolerance the order was chosen for (at least the floors), a lifted
-! pair aside; a positive fixed_order takes an order of its own with no estimate.
+! evaluation, est the tolerance the order was chosen for (at least the floors), a pair
+! outside the calibrated routes and angles aside (pm_classify); a positive fixed_order
+! takes an order of its own with no estimate.
 
   pure logical function opts_ok(o)
     implicit none
@@ -225,7 +234,9 @@ contains
 ! thin_cond lowered to its start (far_start); a pair with shared vertices or closer than
 ! snap is in contact (overlapping, or at contact points beyond the shared vertices) or
 ! touching, a pair in contact at the top of a call lifted as lift_eta says; else near.
-! An electrical size kabs dm above max_kdiam is the one input left to reject.
+! Under fixed_order -1 a pair outside the calibrated routes and angles (outside, or in
+! contact beyond its shared vertices) is classified and run as at 0 (B37).  An electrical
+! size kabs dm above max_kdiam is the one input left to reject.
 
   pure subroutine pm_classify(pt0, ps0, dm, cond, p, kabs, b, opts, tsum, ssum, trad, &
        srad, pc, status)
@@ -240,7 +251,7 @@ contains
     integer, intent(out) :: status
 
 ! Local variables
-    real(dp) :: o(3), kd, n(3), q(3, 3)
+    real(dp) :: o(3), kd, n(3), q(3, 3), rs
     integer :: i
 
     pc%dm = dm
@@ -252,6 +263,7 @@ contains
     pc%nc = 0
     pc%h = 0
     pc%kind = pm_kind_near
+    pc%fixed_order = opts%fixed_order
     kd = kabs*dm
     status = pm_err_invalid_argument
     if (kd.gt.max_kdiam) return
@@ -262,6 +274,7 @@ contains
       pc%ps(:, i) = ps0(:, i) - o
     end do
     pc%r = (sqrt(dist2(tsum, ssum))/3 - trad - srad)/dm
+    rs = pc%r
     if (pc%r.lt.far_sphere) then
       call snap_pair(pc%pt, pc%ps, opts%snap*dm, pc%nsh)
       ! A triangle whose vertices are not distinct at the snapping distance has collapsed.
@@ -270,12 +283,15 @@ contains
       if (status.ne.pm_status_ok) return
       if (pc%nsh.eq.0) pc%r = tri_dist(pc%pt, pc%ps)/dm
     end if
+    if (opts%fixed_order.lt.0) then
+      if (outside(pc, rs)) pc%fixed_order = 0
+    end if
     if (pc%nsh.eq.0) then
       call pm_far_model(pc%r, kd, b, p, pc%deg, pc%rate)
       pc%deg = fixed_or(opts, pc%deg)
       if (pc%r.ge.opts%far_ratio .and. (pc%deg.le.pm_far_maxdeg .or. &
            opts%fixed_order.gt.0)) pc%kind = pm_kind_far
-      if (pc%kind.eq.pm_kind_far .and. opts%fixed_order.eq.0 .and. pc%r.ge.far_guard &
+      if (pc%kind.eq.pm_kind_far .and. pc%fixed_order.eq.0 .and. pc%r.ge.far_guard &
            .and. cond.lt.thin_cond) pc%deg = far_start(pc%deg, p, pc%r, pc%rate, &
            kabs*phase_spread(pc%pt, pc%ps, trad + srad), opts%tol)
     else
@@ -297,11 +313,98 @@ contains
         if (maxval(abs(pc%h)).le.lift_eta/lift_q*dm .and. &
              pm_overlap(pc%pt, q, opts%snap)) pc%kind = pm_kind_lifted
       end if
+      if (pc%kind.ge.pm_kind_overlap .and. opts%fixed_order.lt.0) pc%fixed_order = 0
     end if
 
 ! Finished
     return
   end subroutine pm_classify
+
+
+!=========================================================================================
+! True when the classified pair pc of bounding-sphere gap ratio rs has no shared vertex
+! and rs below rs_min, or one or two at an angle below angle_min.  At a common edge the
+! angle between the faces (180 flat); at a common vertex the least between a point of
+! each: between their edge rays, between a ray and its projection onto the other plane
+! where that lies in the other cone, and 0 where the line of the two planes enters both
+! cones.
+
+  pure logical function outside(pc, rs)
+    implicit none
+
+! Parameters
+    type(pm_pair), intent(in) :: pc
+    real(dp), value :: rs
+
+! Local variables
+    real(dp) :: r(3, 2, 2), nrm(3, 2), e(3), x(3), y(3), t(3), a
+    integer :: i, j, l, m, s, ij(2, 2)
+
+    outside = pc%nsh.eq.0 .and. rs.lt.rs_min
+    if (pc%nsh.eq.0 .or. pc%nsh.eq.3) return
+    l = 0
+    do i = 1, 3
+      do j = 1, 3
+        if (l.lt.2 .and. dist2(pc%pt(:, i), pc%ps(:, j)).le.0.0_dp) then
+          l = l + 1
+          ij(:, l) = [i, j]
+        end if
+      end do
+    end do
+    a = huge(a)
+    if (l.eq.2) then
+      e = pc%pt(:, ij(1, 2)) - pc%pt(:, ij(1, 1))
+      x = pc%pt(:, 6 - ij(1, 1) - ij(1, 2)) - pc%pt(:, ij(1, 1))
+      y = pc%ps(:, 6 - ij(2, 1) - ij(2, 2)) - pc%pt(:, ij(1, 1))
+      a = ang(x - dot_product(x, e)/dot_product(e, e)*e, &
+           y - dot_product(y, e)/dot_product(e, e)*e)
+    else if (l.eq.1) then
+      do m = 1, 2
+        r(:, m, 1) = pc%pt(:, mod(ij(1, 1) + m - 1, 3) + 1) - pc%pt(:, ij(1, 1))
+        r(:, m, 2) = pc%ps(:, mod(ij(2, 1) + m - 1, 3) + 1) - pc%ps(:, ij(2, 1))
+      end do
+      nrm(:, 1) = cross3(r(:, 1, 1), r(:, 2, 1))
+      nrm(:, 2) = cross3(r(:, 1, 2), r(:, 2, 2))
+      do s = 1, 2
+        do i = 1, 2
+          a = min(a, ang(r(:, i, 1), r(:, s, 2)))
+          x = nrm(:, 3 - s)
+          t = r(:, i, s) - dot_product(r(:, i, s), x)/dot_product(x, x)*x
+          if (cone(t, r(:, :, 3 - s))) a = min(a, ang(r(:, i, s), t))
+        end do
+      end do
+      t = cross3(nrm(:, 1), nrm(:, 2))
+      if (dot_product(t, t).gt.line_guard*dot_product(nrm(:, 1), nrm(:, 1))* &
+           dot_product(nrm(:, 2), nrm(:, 2))) then
+        if (cone(t, r(:, :, 1)) .and. cone(t, r(:, :, 2)) .or. &
+             cone(-t, r(:, :, 1)) .and. cone(-t, r(:, :, 2))) a = 0
+      end if
+    end if
+    outside = a.lt.angle_min
+
+! Finished
+    return
+
+  contains
+
+    ! Degrees between u and v.
+    pure real(dp) function ang(u, v)
+      real(dp), intent(in) :: u(3), v(3)
+
+      ang = acos(max(-1.0_dp, min(1.0_dp, dot_product(u, v)/norm2(u)/norm2(v))))* &
+           (45.0_dp/atan(1.0_dp))
+    end function ang
+
+    ! True when v lies in the cone of the rays w: both its coefficients on them >= 0.
+    pure logical function cone(v, w)
+      real(dp), intent(in) :: v(3), w(3, 2)
+
+      cone = dot_product(w(:, 2), w(:, 2))*dot_product(w(:, 1), v) - &
+           dot_product(w(:, 1), w(:, 2))*dot_product(w(:, 2), v).ge.0.0_dp .and. &
+           dot_product(w(:, 1), w(:, 1))*dot_product(w(:, 2), v) - &
+           dot_product(w(:, 1), w(:, 2))*dot_product(w(:, 1), v).ge.0.0_dp
+    end function cone
+  end function outside
 
 
 !=========================================================================================
@@ -368,6 +471,7 @@ contains
 
 ! Local variables
     type(pm_pair) :: pc
+    type(pm_opts) :: o
     real(dp) :: dm, cond, ct0(3), cs0(3)
     integer :: l
 
@@ -382,7 +486,9 @@ contains
     call pm_classify(pt0, ps0, dm, cond, p, abs(k), pm_far_b(opts%tol), opts, ct0, cs0, &
          tri_radius(pt0), tri_radius(ps0), pc, status)
     if (status.ne.pm_status_ok) return
-    call pm_pair_moments(pc, p, k, parts, opts, a, b, c, d, est, status, g, with_g)
+    o = opts
+    o%fixed_order = pc%fixed_order
+    call pm_pair_moments(pc, p, k, parts, o, a, b, c, d, est, status, g, with_g)
 
 ! Finished
     return
@@ -416,7 +522,6 @@ contains
 
 ! Local variables
     type(pm_edge_ladder) :: el
-    type(pm_opts) :: o
     complex(dp), dimension(pm_max_shapes, pm_max_shapes, 1) :: a1, c1
     complex(dp) :: g1(3, pm_max_shapes, pm_max_shapes, 1)
     real(dp) :: pt(3, 3, 1), e1(1)
@@ -439,9 +544,7 @@ contains
       done = .true.
     else if ((pc%kind.eq.pm_kind_contact .or. pc%kind.eq.pm_kind_lifted) .and. &
          .not.done) then
-      o = opts
-      if (pc%kind.eq.pm_kind_lifted) o%fixed_order = max(opts%fixed_order, 0)
-      call contact_pair(pc%pt, pc%ps, p, k, parts, pc%nc, pc%cp, o, a, b, c, d, est, &
+      call contact_pair(pc%pt, pc%ps, p, k, parts, pc%nc, pc%cp, opts, a, b, c, d, est, &
            status, done, lad)
     end if
     if (done) then
@@ -646,9 +749,8 @@ contains
 ! C from -J/2 (jump_moments): X = X0 + (X(L) - X0)/L with X0 of the overlap route (C0 =
 ! -J/2) and X(L) of the near route at a quarter of L max(tol, est0); est the largest of
 ! est0, est(L)/L and the change of the slope (X(L) - X0)/L from L/lift_q to L times
-! max(lift_q/(lift_q - 1), log L/log lift_q), as for an h log h slope.  Under fixed_order
-! -1 as at 0, as is the contact route that takes a pair not done (pm_pair_moments).  With
-! lad, the b0 of the overlap route moved by the slope at L/lift_q.  Not done when a route
+! max(lift_q/(lift_q - 1), log L/log lift_q), as for an h log h slope.  With lad, the b0
+! of the overlap route moved by the slope at L/lift_q.  Not done when a route
 ! fails or ps at h L/lift_q is thin for the near route (pm_near_thin), whose ray moments
 ! then cost more than the contact route; at fixed_order 0 a result above tol gives way to
 ! that of the contact route one split deep when its est is smaller.  Out of line, so that
@@ -698,7 +800,6 @@ contains
     xp = iand(parts, not(pm_mom_c))
     e0 = 0
     o = opts
-    o%fixed_order = max(opts%fixed_order, 0)
     pl%ps = q
     pl%kind = pm_kind_overlap
     if (xp.ne.0) call pm_pair_moments(pl, p, k, xp, o, a, b, c, d, e0, status, lad=lad)
@@ -905,10 +1006,10 @@ contains
 ! through the parent shapes (N_i = sum_k N_i(node k) N'_k on a piece) and summed, B and D
 ! from the sub-edges on the parent edges; est is the sum of the absolute changes of the
 ! pieces over the size of the sum (a family below 1e-3 of all judged at that scale), the
-! largest over the families A, B, C, D; under fixed_order -1 the largest est of the
-! pieces replaces their changes.  A piece pair without a result (change above 1, or not
-! finite) is left out, its reach |T_a| |T_b|/d at the distance d, at least the larger
-! diameter (or an edge length for |T_a|; a bound with margin), counted as its change.
+! largest over the families A, B, C, D.  A piece pair without a result (change above 1,
+! or not finite) is left out, its reach |T_a| |T_b|/d at the distance d, at least the
+! larger diameter (or an edge length for |T_a|; a bound with margin), counted as its
+! change.
 ! With lad present, lad(1:3)%b0 and lad(4:6)%b0 receive B and D summed from the rungs
 ! before of the piece ladders, for the estimate of a composed block.  A pair piece_depth
 ! splits deep is not split: status 5, est 2.
@@ -932,7 +1033,6 @@ contains
     real(dp) :: mt(pm_max_shapes, pm_max_shapes, pm_max_pieces)
     real(dp) :: ms(pm_max_shapes, pm_max_shapes, pm_max_pieces)
     real(dp) :: ta(3, 3), tb(3, 3), qa(3, 3), qb(3, 3), e, ea(4), sz(4), dist, ab(2), cnd
-    real(dp) :: emax
     complex(dp), dimension(pm_max_shapes, pm_max_shapes) :: wa, wc, w
     complex(dp), dimension(pm_max_shapes, pm_max_shapes, 3) :: wb, wd, b0, d0
     type(pm_edge_ladder) :: el
@@ -957,7 +1057,6 @@ contains
     b0 = 0
     d0 = 0
     ea = 0
-    emax = 0
     est = -1.0_dp
     status = pm_status_ok
     do ia = 1, nt
@@ -977,8 +1076,6 @@ contains
             ea(1) = ea(1) + ab(1)*ab(2)/dist
             ea(3) = ea(3) + ab(1)*ab(2)/(dist*dist)
           else
-            emax = max(emax, e)
-            if (opts%fixed_order.lt.0) e = 0
             if (iand(parts, pm_mom_a).ne.0) then
               call add_mapped(m, mt(:, :, ia), wa, ms(:, :, ib), a)
               ea(1) = ea(1) + e*sum(abs(wa(1:m, 1:m)))
@@ -1009,8 +1106,6 @@ contains
                 ea(2) = ea(2) + ab(2)/dist* &
                      norm2(qa(:, mod(ll, 3) + 1) - qa(:, mod(ll + 1, 3) + 1))
               else
-                emax = max(emax, e)
-                if (opts%fixed_order.lt.0) e = 0
                 ea(2) = ea(2) + e*sum(abs(w(1:m, 1:m)))
                 call add_mapped(m, mt(:, :, ia), w, ms(:, :, ib), b(:, :, l))
                 if (present(lad)) call add_mapped(m, mt(:, :, ia), el%b0, ms(:, :, ib), &
@@ -1031,8 +1126,6 @@ contains
                 ea(4) = ea(4) + ab(1)/dist* &
                      norm2(qb(:, mod(ll, 3) + 1) - qb(:, mod(ll + 1, 3) + 1))
               else
-                emax = max(emax, e)
-                if (opts%fixed_order.lt.0) e = 0
                 ea(4) = ea(4) + e*sum(abs(w(1:m, 1:m)))
                 w(1:m, 1:m) = transpose(w(1:m, 1:m))
                 call add_mapped(m, mt(:, :, ia), w, ms(:, :, ib), d(:, :, l))
@@ -1046,7 +1139,7 @@ contains
         end do
       end do
     end do
-    if (opts%fixed_order.le.0) then
+    if (opts%fixed_order.eq.0) then
       ! Only the wanted families, none for C alone of an overlap (C null): the others were
       ! never written; C, null for a coplanar pair, at least at the pair scale.
       sz = tiny(1.0_dp)
@@ -1056,7 +1149,6 @@ contains
            1.0e-3_dp*sz(1)/max(tri_diam(xt(:, 1:3)), tri_diam(xs(:, 1:3))))
       if (iand(parts, pm_mom_d).ne.0) sz(4) = sum(mag(d(1:m, 1:m, :)))
       est = max(0.0_dp, maxval(ea/sz, mask=[(iand(parts, 2**l).ne.0, l = 0, 3)]))
-      if (opts%fixed_order.lt.0) est = max(est, emax)
     end if
     status = finish(est, opts%tol)
     do l = 1, 3

@@ -3,7 +3,8 @@
 ! call, est of the fixed-order modes, the error of status 0 on far pairs at small gap
 ! ratios and on near pairs of a thin triangle, A and C of triangles within 5.3e-10 of the
 ! plane of their partner, also turned, A of a near pair within six ulps of the stress.py
-! far pair, and nL of a needle above its copy on its own norm.
+! far pair, nL of a needle above its copy on its own norm, and fixed_order -1 outside
+! the calibrated routes and angles as honest as order 0.
 ! Runs the checks named on the command line, each from the default options.
 
 program test_contract
@@ -190,9 +191,9 @@ contains
       call check(st.eq.5 .and. est.gt.1.0e-13_dp, &
            'trusted orders: the rounding floor stays')
     case ('trusted_pieces')
-      ! At tol 1e-6, est is the tolerance when every piece pair is met; when one is left
-      ! out (the fold at k 24) the call ends at status 5, est within a factor 2 of the
-      ! adaptive one (B30).
+      ! At tol 1e-6, pairs cut into pieces, outside the calibrated routes, run as at 0
+      ! under -1 (B37): the piercing pair and the fold at k 24, a piece pair left out
+      ! (B30), at status 5, the fold with the est of order 0; the coplanar pair at 0.
       o%tol = 1.0e-6_dp
       do i = 1, 4
         o%fixed_order = merge(0, -1, i.eq.4)
@@ -200,9 +201,10 @@ contains
              merge(24.0_dp, 2.4_dp, i.ge.3), 0.0_dp, 1, 15, o, c_loc(zg(1, 1, 4, 1)), &
              c_loc(zg(1, 1, 1, 1)), c_loc(zg(1, 1, 4, 2)), c_loc(zg(1, 1, 1, 2)), eg(i))
       end do
-      call check(all(stg(1:4).eq.[0, 0, 5, 5]) .and. all(eg(1:2).eq.o%tol) .and. &
-           eg(3).ge.eg(4)/2 .and. eg(3).le.2*eg(4), &
+      call check(all(stg(1:4).eq.[5, 0, 5, 5]) .and. abs(eg(3) - eg(4)).le.0, &
            'trusted orders: a piece pair left out is reported')
+    case ('trusted_outside')
+      call trusted_outside(o)
     case ('far_needle_260', 'far_needle_297', 'far_needle_260_blocks')
       ! A needle above its copy at k d 2.4: gap/d 0.26 at tol 1e-10, 0.297 at tol 1e-8.
       o%tol = merge(1.0e-8_dp, 1.0e-10_dp, name.eq.'far_needle_297')
@@ -1028,6 +1030,98 @@ contains
 ! Finished
     return
   end subroutine coplanar_lifted
+
+
+!=========================================================================================
+! B37: fixed_order -1 on pairs outside the calibrated routes and angles (manual,
+! Calibrated mode) as honest as order 0.  T the unit right triangle at k 2.4; partners: u
+! overlapping T in its plane, u lifted by 1.25e-6 and 5e-6, u turned by 0.1 and 1 rad
+! about its vertex on T's face, w at T's vertex over T turned out of T's plane by 1e-6 to
+! 0.05 rad, a partner on T's edge along x at 0.05 rad from T, and a partner at T's vertex
+! whose second vertex, 3e-10 from it, is 1e-10 above T (in contact, at 19.5 degrees).
+! At tol 1e-4: status 5, or status 0 where order 0 is, A, B and D within 10 tol of it.
+
+  subroutine trusted_outside(o)
+    implicit none
+
+! Parameters
+    type(peakmom_opts), intent(inout) :: o
+
+! Local variables
+    real(c_double), parameter :: t(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, &
+         0.0_dp, 1.0_dp, 0.0_dp]
+    real(c_double), parameter :: u(3, 3) = reshape([0.2_dp, 0.1_dp, 0.0_dp, 0.9_dp, &
+         0.3_dp, 0.0_dp, 0.4_dp, 0.7_dp, 0.0_dp], [3, 3])
+    real(c_double), parameter :: w(3, 3) = reshape([0.0_dp, 0.0_dp, 0.0_dp, 0.8_dp, &
+         0.2_dp, 0.0_dp, 0.3_dp, 0.5_dp, 0.0_dp], [3, 3])
+    real(c_double), parameter :: h(9) = [0.0_dp, 1.25e-6_dp, 5.0e-6_dp, 0.1_dp, 1.0_dp, &
+         1.0e-6_dp, 1.0e-3_dp, 0.05_dp, 0.05_dp]
+    complex(c_double_complex), target :: x(3, 3, 7, 0:1)
+    real(c_double) :: s(3, 3), est(0:1), e
+    integer(c_int) :: st(0:1)
+    integer :: i, j
+    logical :: good
+
+    good = .true.
+    o%tol = 1.0e-4_dp
+    do i = 1, 10
+      if (i.le.3) then
+        s = u
+        s(3, :) = h(i)
+      else if (i.le.5) then
+        s = u(:, [1, 1, 1]) + turn(u - u(:, [1, 1, 1]), [0.0_dp, 1.0_dp, 0.0_dp], h(i))
+      else if (i.le.8) then
+        s = turn(w, [cos(1.75_dp), sin(1.75_dp), 0.0_dp], h(i))
+      else if (i.le.9) then
+        s = reshape([0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.3_dp, &
+             0.9_dp*cos(h(i)), 0.9_dp*sin(h(i))], [3, 3])
+      else
+        s = reshape([0.0_dp, 0.0_dp, 0.0_dp, 2.0e-10_dp, 2.0e-10_dp, 1.0e-10_dp, &
+             0.3_dp, 0.6_dp, 0.9_dp], [3, 3])
+      end if
+      do j = 0, 1
+        o%fixed_order = -j
+        st(j) = peakmom_eval_moments_pair(t, reshape(s, [9]), 2.4_dp, 0.0_dp, 1, 11, o, &
+             c_loc(x(1, 1, 1, j)), c_loc(x(1, 1, 2, j)), c_null_ptr, &
+             c_loc(x(1, 1, 5, j)), est(j))
+      end do
+      e = max(maxval(abs(x(:, :, 1, 1) - x(:, :, 1, 0)))/maxval(abs(x(:, :, 1, 0))), &
+           maxval(abs(x(:, :, 2:4, 1) - x(:, :, 2:4, 0)))/maxval(abs(x(:, :, 2:4, 0))), &
+           maxval(abs(x(:, :, 5:7, 1) - x(:, :, 5:7, 0)))/maxval(abs(x(:, :, 5:7, 0))))
+      good = good .and. (st(1).eq.5 .or. st(1).eq.0 .and. st(0).eq.0 .and. &
+           e.le.10*o%tol)
+    end do
+    call check(good, 'fixed_order -1 outside the calibrated routes and angles: overlap, &
+         &lifts, contacts, lifts and a contact at a shared vertex, a fold at an edge as &
+         &honest as order 0')
+
+! Finished
+    return
+  end subroutine trusted_outside
+
+
+!=========================================================================================
+! The points v turned by th about the unit axis a through the origin.
+
+  pure function turn(v, a, th)
+    implicit none
+
+! Parameters
+    real(c_double), intent(in) :: v(3, 3), a(3), th
+    real(c_double) :: turn(3, 3)
+
+! Local variables
+    integer :: j
+
+    do j = 1, 3
+      turn(:, j) = v(:, j)*cos(th) + [a(2)*v(3, j) - a(3)*v(2, j), a(3)*v(1, j) - &
+           a(1)*v(3, j), a(1)*v(2, j) - a(2)*v(1, j)]*sin(th) + &
+           a*dot_product(a, v(:, j))*(1.0_dp - cos(th))
+    end do
+
+! Finished
+    return
+  end function turn
 
 !=========================================================================================
 ! The small triangle facing an edge of t at gap/d 0.24 + j ulp, j = -6, -2, 2, 6 (2: the

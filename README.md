@@ -95,7 +95,7 @@ estimates); threads and pool: Implementation notes (Threading).
 | `kernel/exports.def` | the Windows export list of the C ABI |
 | `kernel/CMakeLists.txt`, `CMakePresets.json` | build; presets `release`, `debug`, `coverage`, `release-tdm`, `debug-tdm` |
 | `kernel/examples` | the PEC plate tutorial in Python, C, C++, Fortran and MATLAB/Octave (each run by `ctest`) |
-| `kernel/test`, `kernel/validation` | accuracy suite (27 reference pairs) and ten themed suites (388 checks in 147 `ctest` tests per library), stress suite (18 adversarial checks), the independent integrator, the calibration harness, benchmarks |
+| `kernel/test`, `kernel/validation` | accuracy suite (27 reference pairs) and ten themed suites (389 checks in 148 `ctest` tests per library), stress suite (18 adversarial checks), the independent integrator, the calibration harness, benchmarks |
 | `kernel/run_pec_plate_demo.py` | the PEC plate with its surface current and bistatic RCS, written to CSV, NPY and PNG files |
 | `kernel/run_pec_sphere_demo.py`, `run_dielectric_sphere_demo.py` | the runs of `validation/sphere.py` (EFIE, MFIE, CFIE) and `dielectric_sphere.py` (PMCHWT) plotted against Mie |
 | `kernel/peakmom_farfield.py` | far field and bistatic RCS of an RWG current, for the plate demo |
