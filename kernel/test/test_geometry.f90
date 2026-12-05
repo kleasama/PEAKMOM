@@ -78,7 +78,8 @@ contains
            c_loc(b), c_loc(c), c_loc(d), est)
       call check(st.eq.0 .and. est.le.o%tol, 'vertex on the face: all four moments met')
     case ('coplanar_overlap')
-      ! Coplanar overlap: all moments met, C = 0 written, A symmetric under the swap.
+      ! Coplanar overlap: all moments met, C = 0 written, A symmetric under the swap; C
+      ! alone with est in (0, tol], the rounding floor (B38).
       vj1 = vj + [0.5_dp, 0.2_dp, 0.0_dp, 0.5_dp, 0.2_dp, 0.0_dp, 0.5_dp, 0.2_dp, 0.0_dp]
       cq = 1
       st = peakmom_eval_moments_pair(vj, vj1, 2.0_dp, 0.0_dp, 3, 15, o, c_loc(aq), &
@@ -88,6 +89,11 @@ contains
       call check(st.eq.0 .and. st2.eq.0 .and. est.le.o%tol .and. maxval(abs(cq)).le.0 &
            .and. maxval(abs(aq - transpose(aq2))).le.10*o%tol*maxval(abs(aq)), &
            'coplanar overlap: moments met, C = 0, A symmetric')
+      cq = 1
+      st = peakmom_eval_moments_pair(vj, vj1, 2.0_dp, 0.0_dp, 3, 4, o, c_null_ptr, &
+           c_null_ptr, c_loc(cq), c_null_ptr, est)
+      call check(st.eq.0 .and. est.gt.0 .and. est.le.o%tol .and. maxval(abs(cq)).le.0, &
+           'coplanar overlap, C alone: C = 0, est in (0, tol]')
     case ('coincident_overlap')
       ! A nearly coincident pair has the identity term of the self pair.
       znk = 1
