@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build
       # numba is not packaged for Ubuntu 24.04
-      - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install numpy mpmath numba
+      - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install numpy scipy mpmath numba
       - run: make build && mkdir -p reports
       - run: /tmp/venv/bin/python kernel/validation/stress.py --ref --only reference | tee reports/stress-ref.md
       - uses: actions/upload-artifact@v5
