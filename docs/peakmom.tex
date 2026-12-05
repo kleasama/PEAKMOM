@@ -282,12 +282,12 @@ module & contents & public routines\\
 \code{pm\_kinds} & \code{dp}, $4\pi$, status codes & ---\\
 \code{pm\_shapes} & node multi-indices, shape values, \code{pm\_max\_shapes} & \code{pm\_shape\_nodes}, \code{pm\_shape\_eval}\\
 \code{pm\_quadrature} & Gauss--Legendre on $[0,1]$ ($\le512$, tabulated to 48), panelled sinh rules, Dunavant rules (degree $\le17$), node-elimination rules (even degrees 18--40), collapsed product rules (degree $\le40$), $e^x$, $\log x$, $\arctan(y/x)$ & \code{pm\_gauss\_1d}, \code{pm\_gauss\_tables}, \code{pm\_sinh\_rule}, \code{pm\_tri\_dunavant}, \code{pm\_tri\_orbits}, \code{pm\_tri\_product}, \code{pm\_fexp}, \code{pm\_flog}, \code{pm\_fatan2}\\
-\code{pm\_geom} & checks, diameter, normal, exact point/segment/triangle distances with the closest points & \code{tri\_check}, \code{tri\_diam}, \code{tri\_normal}, \code{tri\_radius}, \code{tri\_dist}, \code{seg\_tri\_dist}, \code{pt\_tri}, \code{*\_at}, \code{cross3}, \code{dist2}\\
+\code{pm\_geom} & checks, diameter, normal, heights over a plane in double-double, exact point/segment/triangle distances with the closest points & \code{tri\_check}, \code{tri\_diam}, \code{tri\_normal}, \code{tri\_heights}, \code{tri\_radius}, \code{tri\_dist}, \code{seg\_tri\_dist}, \code{pt\_tri}, \code{*\_at}, \code{cross3}, \code{dist2}\\
 \code{pm\_contact} & contact points of a pair without shared vertices, conforming split at them, coplanar overlap test and the pieces of the arrangement of overlapping triangles & \code{pm\_contact\_points}, \code{pm\_split}, \code{pm\_overlap}, \code{pm\_overlap\_pieces}\\
 \code{pm\_touch} & $A,C$ of self, common-edge and common-vertex pairs; $B$ of a touching edge & \code{pm\_touch\_tri}, \code{pm\_touch\_edge}\\
 \code{pm\_static} & closed-form $\int N_jR^q$, $\int N_j w/R^3$ over a triangle & \code{pm\_static\_eval}\\
 \code{pm\_point} & $S_j,S'_j,\nabla S_j$ at a point & \code{pm\_point\_eval}\\
-\code{pm\_near} & $A,C$ and $B$ of non-touching near pairs by collapsed sinh rules & \code{pm\_near\_tri}, \code{pm\_near\_edge}, \code{pm\_near\_floor}\\
+\code{pm\_near} & $A,C$ and $B$ of non-touching near pairs by collapsed sinh rules & \code{pm\_near\_tri}, \code{pm\_near\_edge}, \code{pm\_near\_floor}, \code{pm\_near\_thin}\\
 \code{pm\_far} & $A,C,G$ and $B$ of far pairs (several pairs against one source triangle in one pass; the strip core in \code{pm\_far\_core.inc}, compiled per order), degree model, tabulated rules, vectorised $e^{\ii kR}$ (shared by the strips of every path) & \code{pm\_far\_tri}, \code{pm\_far\_edge}, \code{pm\_far\_model}, \code{pm\_far\_b}, \code{pm\_far\_tables}, \code{pm\_eik}\\
 \code{pm\_pw} & plane-wave moments & \code{pm\_pw\_eval}, \code{pm\_pw\_order}\\
 \code{pm\_moments} & classification, snapping, order policy, estimates, statuses & \code{pm\_mom\_pair/point/pw}, \code{pm\_classify}, \code{pm\_pair\_moments}, \code{pm\_edge\_more}, \code{pm\_mom\_far}\\
@@ -1014,6 +1014,8 @@ Every distance the library uses is exact and computed in \code{pm\_geom} without
 $2A\le10^{-12}\diam^2$ (status 4) and returns $\diam$, its longest edge; \code{tri\_radius} is
 the radius about the centroid, with which the classifier separates two triangles by one
 subtraction of bounding spheres; \code{tri\_normal} is $(p_2-p_1)\times(p_3-p_1)$ normalised.
+\code{tri\_heights} gives the heights of three points over the plane of a triangle in
+double-double (error-free differences, products by C's \code{fma}), each to ulps of itself.
 \code{pt\_seg\_at} clamps the projection parameter to $[0,1]$. \code{pt\_tri\_at} projects onto
 the plane and, when the barycentrics of the projection leave the triangle, minimises over the
 three edges. \code{seg\_seg\_at} solves the $2\times2$ Gram system of the two directions and
@@ -1276,6 +1278,32 @@ diameter, counted as its change, so that the slivers of a nearly coincident arra
 poison the sum. Under \code{fixed\_order} $=-1$ the estimate is the larger of the largest
 \code{est} of the piece pairs and the reaches over the size of the sum (B30). A degenerate overlap
 polygon, or more than 12 contact points, is status 6.
+
+A pair in contact without a shared vertex at the top of a call, whose source lies within
+$\eta\,d_m/q$ of the plane of $T$ ($\eta=5\cdot10^{-6}$, $q=4$: \code{lift\_eta},
+\code{lift\_q}) and whose projection $T'_0$ onto it overlaps $T$, is lifted (\code{lifted\_pair},
+B22b). The heights $h_i$ of the source come from the inputs as given (\code{tri\_heights}): the
+translation of Algorithm~\ref{hb-alg-2.2} rounds them by $u\,d_m$, which moves $J$ by
+$O(u/\hat h)$, $\hat h=\max|h_i|/d_m$. With $X(\lambda)$ a moment of $T$ and the source at
+heights $\lambda h_i$ and $L=\eta/\hat h$,
+\[
+X(1)=X_0+\frac{X(L)-X_0}{L}+O(\eta\,\hat h\log\eta),
+\]
+$A$, $B$, $D$ of $X_0$ from the overlap route on $T'_0$ and $C_0=-J/2$,
+$J=\mathrm{sign}(\nrm\cdot\nrmp)\int_P\mathrm{sign}(h)\,N_iN'_j$ over the overlap $P$, by fan
+pieces split where $h$ vanishes with the rule of degree $2p$ (\code{jump\_moments}). $X(\lambda)$,
+$\lambda=L,L/q$, comes from the near route at tol $\min(\lambda\max(\mathrm{tol},
+\mathrm{est}_0)/4,10^{-4})$; \code{est} is the largest of $\mathrm{est}_0$,
+$\mathrm{est}(\lambda)/\lambda$ and the relative change of the slope $(X(\lambda)-X_0)/\lambda$
+from $L/q$ to $L$ times $\max(q/(q-1),\log L/\log q)$, as for an $h\log h$ slope. A source
+thin for the near route at $\lambda=L/q$ (\code{pm\_near\_thin}), whose ray moments at every outer
+point cost up to 39 times the contact route on a touching lift, or a route that fails, hands the
+pair to the contact route; at \code{fixed\_order} 0 a result above tol gives way to that of the
+contact route one split deep (a piece pair that needs another is left out) when its \code{est} is
+smaller, as on a sliver projection where the overlap route misses tol. Under
+\code{fixed\_order} $-1$ the routes run as at 0, the contact route that takes a pair too: on
+trust, pairs at the lifted heights end at status 0 up to 45\,\% off (B37), and such pairs
+through the contact route up to $1.6\cdot10^{10}$ tol off.
 
 \section{Near pairs}
 \label{sec:near}
@@ -1893,6 +1921,8 @@ touching.
 \item $n_{sh}<3$ and ($n_{sh}>0$ or $r\le$ \code{snap}): overlap when the interiors are coplanar
 and overlap, else contact when \code{pm\_contact\_points} finds contact points beyond the shared
 vertices.
+\item A contact with $n_{sh}=0$ at the top of a call whose source lies within $\eta\,d_m/q$ of
+the plane of $T$ and whose projection overlaps $T$: lifted (Section~\ref{sec:contact}, B22b).
 \end{algo}
 \code{pm\_pair\_moments} dispatches on the kind:
 {\small
@@ -1910,6 +1940,7 @@ touching, $n_{sh}=3$ & self & \code{pair\_block}, \code{pm\_touch\_tri} & ladder
 touching, $n_{sh}=1,2$ & common vertex, edge & \code{pair\_block}, \code{pm\_touch\_tri} & ladder\\
 overlap & overlap & \code{overlap\_pair}, \code{pm\_overlap\_pieces}, \code{pieces\_pair} & sum of piece changes\\
 contact (vertex on edge or face, crossing, piercing) & contact & \code{contact\_pair}, \code{pm\_split}, \code{pieces\_pair} & sum of piece changes\\
+lifted (contact within $\eta\,d_m/q$ of the plane) & lifted & \code{lifted\_pair}, \code{overlap\_pair}, \code{jump\_moments}, the near route; \code{contact\_pair} when thin or a route fails, one split deep above tol & the routes, the change of the slope; the contact route's; the smaller\\
 far & far & \code{far\_block}, \code{pm\_far\_tri} ($A$, $C$ or $G$) & ladder (Section~\ref{hb-sec-3.4})\\
 near & near & \code{pair\_block}, \code{pm\_near\_tri} & ladder, remainder check, floor\\
 each $B^{(l)}$, $D^{(l)}$ & edge ladders & \code{edge\_start}, \code{edge\_run}; \code{pm\_touch\_edge}, \code{pm\_near\_edge} or \code{pm\_far\_edge} & as the pair\\
@@ -1999,9 +2030,10 @@ heap use of the library is one array of estimates and one of statuses per point 
 of it the 16 families), the tested front 42~KB, a pair 11~KB, the far group and its ladder
 18~KB and the far strip core 64~KB, the touching faces 201~KB, the near path 105~KB and the
 pieces of a contact or an overlap 63~KB. On a painted thread stack a fill touches 275~KB where
-every pair is far and 490~KB where pairs touch or lie in the near band, a pair split once 573~KB
-and a pair split twice, the deepest (B22a), 658~KB. The pool gives its workers 8~MB; the caller's
-own thread needs 700~KB free (macOS gives a secondary thread 512~KB, Windows 1~MB).
+every pair is far and 490~KB where pairs touch or lie in the near band, a pair split once 573~KB,
+a lifted pair 595~KB and a pair split twice, the deepest, 658~KB (B22a's at 9cf668e). The pool
+gives its workers 8~MB; the caller's own thread needs 700~KB free (macOS gives a secondary thread
+512~KB, Windows 1~MB).
 \begin{center}
 \begin{tabular}{@{}p{40mm}p{72mm}p{46mm}@{}}
 \toprule
@@ -2057,7 +2089,7 @@ above $10\,$\code{tol}. A suite program \code{test\_<theme>.f90} hands its check
 default options, so that no check sees the options or the outputs of another. CMake registers
 every \code{case} label of the \code{select}, so a new check is a new case; a case line holds
 labels of \code{[a-z0-9\_]} on one line, \code{case ('a', 'b\_2')}, and configure fails on any
-other. A check that does not apply to the host exits with 77, reported as skipped. 385 checks
+other. A check that does not apply to the host exits with 77, reported as skipped. 387 checks
 in 147 tests:
 {\small
 \begin{longtable}{@{}>{\raggedright}p{20mm}>{\raggedright\arraybackslash}p{138mm}@{}}
@@ -2070,7 +2102,7 @@ suite & checks\\
 suite & checks\\
 \midrule
 \endhead
-\code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, the floating-point environment of a call under upward rounding and flush to zero (x87 53-bit precision by \code{test/x87.c}, SSE round-to-nearest without flush to zero, the caller's modes after; x86, B28), \code{est} of \code{fixed\_order} 8 and $-1$ (of $-1$ also on pairs cut into pieces: status 5, \code{est} within a factor 2 of the adaptive one, when a piece pair is left out, B30), a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17), five triangles within $5.3\cdot10^{-10}$ of the plane of their partner, four crossing it, by $A$ against their projections at tol $10^{-6}$, within 10 tol at status 0 or 10 est at status 5 (B22a), the small triangle facing an edge at gap$/d$ $0.24+j$~ulp, $j=-6,-2,2,6$ (the far pair of \code{stress.py} at $j=2$), $kd$ 0.3, order 2, by $A$ at tol $10^{-10}$ and $10^{-12}$ against \code{reference.py}, within tol at status 0 or 10 est at status 5 (B32), the needle above its copy at gap$/d$ 0.20, 0.23 and 0.25, $kd$ 0.3, by $Z^{nL}$ at tol $10^{-8}$ against the far route at \code{fixed\_order} 40 (no edge sums), within tol at status 0 or 10 est at status 5 (B35)\\
+\code{contract} & version, default options, the status and last error of every entry on each input error of Section~\ref{hb-sec-3.8} (the ranges, null outputs, non-finite and degenerate inputs, $|k|\,d$ above $10^8$), the batches over points, directions and pairs (counts, worst status, status 5 with its \code{est}, the \code{sym} rules), the truncation of the last error, the floating-point environment of a call under upward rounding and flush to zero (x87 53-bit precision by \code{test/x87.c}, SSE round-to-nearest without flush to zero, the caller's modes after; x86, B28), \code{est} of \code{fixed\_order} 8 and $-1$ (of $-1$ also on pairs cut into pieces: status 5, \code{est} within a factor 2 of the adaptive one, when a piece pair is left out, B30), a far pair at \code{fixed\_order} 64 equal to 40 (B15), the rounding floor on trust, an under-resolved near pair (status 5), far pairs at gap$/d$ 0.26--0.30 at their first rung, five by $A$, $B$, $C$, $D$ and one by the RWG blocks, within 10 tol of order 40 (B14), four near pairs of a thin triangle by an edge of its partner (research Note 8) within tol of tol $10^{-12}$ at status 0 (B17), five triangles within $5.3\cdot10^{-10}$ of the plane of their partner, four crossing it, against $A_0-H/2$ and $-J/2$ ($A_0$ of the projection at tol $10^{-12}$; $J=\int\mathrm{sign}(h)N_iN'_j$ and $H=\int|h|N_iN'_j$ over the overlap, $h$ the exact height of the rounded source): $A$ and $C$ at tol $10^{-6}$ and $10^{-8}$, of the pairs turned 1.1~rad about $(3,-1,2)$ at $10^{-8}$, within 10 tol at status 0, or 10 est at status 5 where the projection is at status 5; $A$ at tol $10^{-12}$ where the projection meets it (at least three) within 10 tol at status 0 or 10 est at status 5 (B22b), the small triangle facing an edge at gap$/d$ $0.24+j$~ulp, $j=-6,-2,2,6$ (the far pair of \code{stress.py} at $j=2$), $kd$ 0.3, order 2, by $A$ at tol $10^{-10}$ and $10^{-12}$ against \code{reference.py}, within tol at status 0 or 10 est at status 5 (B32), the needle above its copy at gap$/d$ 0.20, 0.23 and 0.25, $kd$ 0.3, by $Z^{nL}$ at tol $10^{-8}$ against the far route at \code{fixed\_order} 40 (no edge sums), within tol at status 0 or 10 est at status 5 (B35)\\
 \code{operators} & the four blocks of a far pair against direct integration, caller tables of order 1--3 against RWG, the near and far paths of one pair, $nL$ and $nK$ against order 32, the composed $K$ of a cap source and of a T-junction, identity terms under permutation\\
 \code{batch} & bitwise: 1 and 4 threads, batched and single, blocks and stacked pairs, a far ladder shared by pairs on both sides of distance ratio 1 (the guard rung of Algorithm~\ref{hb-alg-3.2} alone, then the other pair joining), threaded points and plane waves; the symmetric fill within 10 tol of the full one\\
 \code{geometry} & snapping, a vertex on an edge or on the face, coplanar and nearly coincident overlaps, crossing faces, piercings, a sub-snap needle, slivers and caps at their rounding floor, tip fans, folded caps\\
@@ -2438,7 +2470,7 @@ node table, plain \code{sqrt}, Miller guard & near $-7\,\%$, strips $-2\,\%$, to
 \code{-mprefer-vector-width=256} for \code{peakmom\_v4} & far 16.5 $\to$ 13.3~$\mu$s on the 2-vCPU AVX-512 host of 1.1, at or below \code{peakmom\_v3} & 862f22b\\
 \code{pm\_eik}: the largest distance by a vectorised loop instead of \code{maxval(abs(r))} & far $-1.5$ to $-2.1\,\%$, near $-0.8$ to $-2.0\,\%$, sphere fill $-1.0\,\%$ instructions; far $-4$ to $-8\,\%$, fills $-3$ to $-6\,\%$ time; results bitwise equal & 6477f31\\
 far ladder (Algorithm~\ref{hb-alg-3.2}, B14): from ratio 1 the start of an a-priori bound and the span credit, thin pairs aside; below it the guard rung & far pairs $-33/-44/0\,\%$ instructions, $-26/-39/+1\,\%$ time; sphere fill $-4.8\,\%$ instructions (320 triangles), $-26$ to $-28\,\%$ and $-21$ to $-25\,\%$ time (1280 triangles, one thread and all threads of a host with 3 or more CPUs); the guard rungs of far edges: vertex $+0.6$--$0.8\,\%$, contact $+0.3$--$1.3\,\%$, piercing $+0.3$--$1.6\,\%$ instructions & 53242e1, 956f20b\\
-near tests of the touching faces within $10^{-12}$ of half the size: the sinh map on the inner level and a three-level face's outer level (T2) & right isosceles self pair ($d=0.1$, $k=2\pi$) one rule at every turn, $-31$ to $-55\,\%$ instructions from tol $10^{-3}$ to $10^{-10}$ (RT turned by $90^\circ$ took that rule before); fills of structured plates and a box $-28$ to $+0.4\,\%$; gate $-0.17$ to $+0.01\,\%$ & PR \#94\\
+near tests of the touching faces within $10^{-12}$ of half the size: the sinh map on the inner level and a three-level face's outer level (T2) & right isosceles self pair ($d=0.1$, $k=2\pi$) one rule at every turn, $-31$ to $-55\,\%$ instructions from tol $10^{-3}$ to $10^{-10}$ (RT turned by $90^\circ$ took that rule before); fills of structured plates and a box $-28$ to $+0.4\,\%$; gate $-0.17$ to $+0.01\,\%$ & 9cf668e\\
 \bottomrule
 \end{longtable}}
 {\small
@@ -4087,7 +4119,7 @@ five triangles within $5.3\cdot10^{-10}$ of their partner's plane, tol $10^{-6}$
 stop two deep (\code{piece\_depth}), a deeper piece pair returns \code{est} 2 at status 5 and is
 left out; the five end at status 5 within \code{est} (0.24 to 2.2) in under 4~s on at most
 658~KB, the calls of \code{stress.py} and of both near-coplanar corpora bitwise unchanged &
-\code{coplanar\_crash} (\code{contract})\\
+\code{coplanar\_lifted} (\code{contract})\\
 \bugid{B31} & low & the ctest \code{build\_mex} loaded \code{lib/peakmom.so}, absent from a tree
 that holds only a Debug or coverage build (\code{peakmom\_debug.so}) & with Octave present,
 \code{make coverage} and the \code{debug} preset failed at \code{build\_mex} (found by the build
@@ -4138,9 +4170,21 @@ needle above its copy ($3.5\cdot10^{-6}$ of $L$, $\alpha\approx10^8$; gap$/\diam
 $k\diam$ 0.3, tol $10^{-8}$ and $10^{-10}$) against a long-double quadrature: at status 0 1.17
 \code{tol} off (gap$/\diam$ 0.25, tol $10^{-8}$; AVX2, AVX-512), at status 5 up to
 $3.97\,$\code{est} off; $\mathcal K$ of two needles on their short edge (\code{stress.py swap})
-at status 0 1.02 \code{tol} off (SSE2) & PR \#90: $\mathrm{est}\ge4.4\cdot10^{-16}\alpha$,
+at status 0 1.02 \code{tol} off (SSE2) & 6b7a1af: $\mathrm{est}\ge4.4\cdot10^{-16}\alpha$,
 $\alpha$ one edge at a time (Algorithm~\ref{hb-alg-3.3}): every such call at status 5 within
 $1.55\,$\code{est} (deposit kernel/b35-floor/) & \code{composed\_floor} (\code{contract})\\
+\bugid{B22b} & high (status 5) & a triangle in contact within a few \code{snap}$\cdot\diam$ of its
+partner's plane took the contact route, whose piece pairs at that height need more splits than
+\code{piece\_depth} allows & the five triangles of B22a ($kd$ 2.4, $p$ 1, tol $10^{-6}$, $10^{-8}$,
+$10^{-12}$): status 5, \code{est} 0.24 to 2.2, $A$ 0.16 to 0.61 and $C$ 0.21 to 0.70 off (found
+with B22a) & PR \#96: lifted (Section~\ref{sec:contact}); at tol $10^{-6}$ and $10^{-8}$ status 0
+with $A$ and $C$ within 0.08~tol of $A_0-H/2$ and $-J/2$, but pair 4 at $10^{-8}$, at status 5
+with its projection (B36); at $10^{-12}$ $A$ within $3.5\cdot10^{-13}$; of 2042 corpus calls 48
+from status 5 to 0 (46 on AVX2, AVX-512) within 0.08~tol of the first-order expansion, none from
+0 to 5, every changed \code{est} lower, in 1759~s (master 1718~s); under \code{fixed\_order} $-1$
+31 from status 0, up to $1.6\cdot10^{10}$~tol off, to 5 within 3.4~\code{est}, in 374~s (35~s);
+the calls of \code{stress.py} bitwise unchanged (deposit kernel/b22b-lifted/) &
+\code{coplanar\_lifted} (\code{contract})\\
 \bugid{R1} & harness & \code{reference.py} split the inner triangle about the projection of the
 field point into three signed sub-triangles, which cancel by the aspect ratio of a thin inner
 triangle; its outer tanh-sinh rule about the shared vertex missed an edge grazing the face
@@ -4256,9 +4300,13 @@ it, $C$ is off by 0.88--2.5\,$|C|$ at status 0; below a crossing angle of about 
 5, with \code{est} up to $10^8$ below the error. Specified: a route by homogeneity about the
 common segment ($p=1$, $kd_{\max}\le7.5$) and a floor where snapping moves a contact point
 (\code{docs/RESEARCH.md} §9.6).\\
-Triangles within a few \code{snap}$\cdot\diam$ of the partner's plane & a piece pair that would
-split a third time is left out, and the call ends at status 5 within \code{est} (B22a: five pairs
-within $5.3\cdot10^{-10}$, tol $10^{-6}$, \code{est} 0.24 to 2.2). Open: a lifted kind (B22b).\\
+Triangles within a few \code{snap}$\cdot\diam$ of the partner's plane & in contact without a
+shared vertex they are lifted (B22b); sharing one, a piece pair that would split a third time is
+left out and the call ends at status 5 (B22a), $A$ up to $3.7\,$\code{est} off at tol $10^{-6}$
+(B22c, open). Under \code{fixed\_order} $-1$ such pairs sharing a vertex, contacts rising more
+than $\eta\,d_m/q$ and coplanar overlaps end at status 0, up to 45\,\% off (B37). Such a contact
+can end at status 4 (B39), and $C$ alone of a coplanar overlap at order 0 reports \code{est}
+$-1.8\cdot10^{308}$ (B38).\\
 Contacts near overlap & contacts at a vertex folded by at most 0.03 rad end at status 5 on 146
 of 188 calls at $kd$ 2.4, tol $10^{-8}$, where \code{est} lies up to 122 times below the error
 (B27); a common edge folded by $1.5\cdot10^{-5}$ ends at status 0 at 3.87~tol at tol $10^{-12}$
@@ -4354,7 +4402,7 @@ tool & for\\
 \midrule
 \endhead
 gfortran $\ge13$, gcc (C11), CMake $\ge3.22$, Ninja & the build, on Linux, macOS or Windows (MSYS2 UCRT64 on the \code{PATH}, or a TDM-GCC tree named by \code{PEAKMOM\_TDM} for the \code{*-tdm} presets)\\
-ifx, icx (oneAPI 2026.1) & the build on Linux with \code{FC=ifx CC=icx}: IEEE arithmetic as with gfortran (\code{-fp-model=precise}, no flush to zero), the Intel runtime linked statically into the libraries; CI job \code{intel}\\
+ifx, icx (oneAPI 2026.1) & the build on Linux with \code{FC=ifx CC=icx}: IEEE arithmetic as with gfortran (\code{-fp-model=precise}, no flush to zero), the Intel runtime linked statically into the libraries; CI job \code{intel}. Its \code{ieee\_fma} rounds the product first and its \code{findloc} with a variable logical value can return 0, so the kernel takes C's \code{fma} and a constant value\\
 Python 3 with NumPy & the binding, the validation and the benchmarks\\
 mpmath & \code{stress.py} (the \code{static} closed forms)\\
 SciPy & \code{sphere.py}, \code{dielectric\_sphere.py}, \code{emcc.py} (Mie and EMCC)\\

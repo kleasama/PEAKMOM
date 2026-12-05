@@ -13,8 +13,8 @@ module pm_compose
   use pm_geom, only: cross3
   use pm_contact, only: pm_max_contacts, pm_max_pieces, pm_overlap, pm_overlap_pieces
   use pm_moments, only: pm_opts, pm_pair, pm_edge_ladder, pm_classify, pm_pair_moments, &
-       pm_edge_more, pm_kind_far, pm_kind_overlap, pm_kind_contact, opts_ok, pm_mom_a, &
-       pm_mom_b, pm_mom_c, pm_mom_d, cond_eps
+       pm_edge_more, pm_kind_far, pm_kind_overlap, pm_kind_contact, pm_kind_lifted, &
+       opts_ok, pm_mom_a, pm_mom_b, pm_mom_c, pm_mom_d, cond_eps
 
   implicit none
 
@@ -235,7 +235,8 @@ contains
     coin = pc%nsh.eq.3 .and. iand(ops, pm_op_k + pm_op_nk).ne.0
     over = .not.coin .and. iand(ops, pm_op_k + pm_op_nk).ne.0 .and. &
          pc%kind.eq.pm_kind_overlap
-    pieces = pc%kind.eq.pm_kind_overlap .or. pc%kind.eq.pm_kind_contact
+    pieces = pc%kind.eq.pm_kind_overlap .or. pc%kind.eq.pm_kind_contact .or. &
+         pc%kind.eq.pm_kind_lifted
 
     ! Tested side: gn = n x g, mg_l = gn.mhat_l (unit edge normals mhat_l), n'.g, n'.gn.
     do l = 1, 3
