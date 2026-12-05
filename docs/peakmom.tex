@@ -475,7 +475,7 @@ target & does & leaves\\
 \endhead
 \code{make clean} & removes \code{kernel/build}, \code{lib/peakmom*}, \code{reports/}, \code{\_\_pycache\_\_} & ---\\
 \code{make build} & \code{cmake -{}-preset release \&\& cmake -{}-build -{}-preset release} & three libraries in \code{lib/} (one off x86-64); \code{peakmom.mex} with Octave 8.4+\\
-\code{make test} & \code{ctest -{}-preset release}: 449 tests on a host that runs the three libraries, 451 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
+\code{make test} & \code{ctest -{}-preset release}: 452 tests on a host that runs the three libraries, 454 with Octave. Per library the accuracy suite and one test per themed case; then the C caller, the tutorial in C and Fortran and, where found, in C++, Python and Octave (the example and \code{build\_mex.m}), the install into \code{build/release/inst}, the C and Fortran tutorials built against it through \code{find\_package} and \code{pkg-config} (\code{consumer}) and the import of its Python package. \code{ctest -L <theme>} or \code{-R <check>} selects & ---\\
 \code{make bench} & \code{bench.py}: $\mu$s per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, at 1 and all threads & \code{reports/bench.md}\\
 \code{make bench-instr} & \code{instr.py}: callgrind instruction counts of the SSE2 library for the cases of \code{bench.py} and a 320-triangle sphere fill; \code{-{}-compare data/instr.json} exits 1 on a rise and 2 on a fall above 0.5\,\% (Section~\ref{hb-sec-6.4}) & \code{reports/instr.md}\\
 \code{make memcheck} & the \code{ctest} label \code{memcheck}, left out by the test presets: valgrind over the SSE2 accuracy suite, every themed check in a process of its own and the C caller, in parallel; exit 1 on any error & ---\\
@@ -1159,7 +1159,9 @@ $\max(2,n-2)$ on a middle level, so that every level changes with $n$ and the co
 $n+1$ sees every level) or, when the closest approach of the face image
 to the origin is within half the face size, the sinh map $v=c+h\sinh\sigma$ centred at the
 closest-approach parameter $c$ with width $h=$ distance/growth rate, cut into panels of at most
-2.3 in $\sigma$ (up to 6). A panel gets $n$ points plus $\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$
+2.3 in $\sigma$ (up to 6). Within $10^{-12}$ of half the size the sinh map takes the inner level
+and a three-level face's outer level, Gauss--Legendre the others (T2), so that a right isosceles
+self pair takes one rule at every turn in its plane. A panel gets $n$ points plus $\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$
 for its phase change $|k|\Delta v$, $n_j=\min(16,\lceil\tfrac12|k|d_{max}\rceil)$
 (\code{face\_rule}, \code{pm\_sinh\_rule}, \code{closest\_patch}, \code{closest\_sweep}); the
 width is capped at the interval, beyond which the map is a stretch. When the closest approach
@@ -2055,8 +2057,8 @@ above $10\,$\code{tol}. A suite program \code{test\_<theme>.f90} hands its check
 default options, so that no check sees the options or the outputs of another. CMake registers
 every \code{case} label of the \code{select}, so a new check is a new case; a case line holds
 labels of \code{[a-z0-9\_]} on one line, \code{case ('a', 'b\_2')}, and configure fails on any
-other. A check that does not apply to the host exits with 77, reported as skipped. 383 checks
-in 146 tests:
+other. A check that does not apply to the host exits with 77, reported as skipped. 385 checks
+in 147 tests:
 {\small
 \begin{longtable}{@{}>{\raggedright}p{20mm}>{\raggedright\arraybackslash}p{138mm}@{}}
 \caption{Themed suites.}\label{hb-tab-6.1-suites}\\
@@ -2072,7 +2074,7 @@ suite & checks\\
 \code{operators} & the four blocks of a far pair against direct integration, caller tables of order 1--3 against RWG, the near and far paths of one pair, $nL$ and $nK$ against order 32, the composed $K$ of a cap source and of a T-junction, identity terms under permutation\\
 \code{batch} & bitwise: 1 and 4 threads, batched and single, blocks and stacked pairs, a far ladder shared by pairs on both sides of distance ratio 1 (the guard rung of Algorithm~\ref{hb-alg-3.2} alone, then the other pair joining), threaded points and plane waves; the symmetric fill within 10 tol of the full one\\
 \code{geometry} & snapping, a vertex on an edge or on the face, coplanar and nearly coincident overlaps, crossing faces, piercings, a sub-snap needle, slivers and caps at their rounding floor, tip fans, folded caps\\
-\code{scale} & the self pair (vertices rotated), a common-edge and a common-vertex pair at $|k|=2.4\cdot10^6$ and $\mathrm{Im}\,k=-4\cdot10^5$ against the unit-size pair, a near pair at $10^{-3}$ of its size, the forward recurrence at $kd=97$; under $\vc x\to s(R\vc x+\vc t)$, $k\to k/s$ ($s=10^{-6},10^6$, $R$ a quarter turn about $(1,2,2)/3$, $k$ 2 and $2-0.4\ii$, tol $10^{-10}$) the moments at order 2 and the RWG blocks with $i_4$ of every pair class of \code{symmetry} ($A\sim s^3$, the rest $\sim s^2$), the point potentials ($S\sim s$, $S'$ invariant, $\nabla S$ turned by $R$) and the plane-wave moments ($s^2e^{\ii k(R\vc u)\cdot\vc t}$)\\
+\code{scale} & the self pair (vertices rotated), a common-edge and a common-vertex pair at $|k|=2.4\cdot10^6$ and $\mathrm{Im}\,k=-4\cdot10^5$ against the unit-size pair, a near pair at $10^{-3}$ of its size, the forward recurrence at $kd=97$; under $\vc x\to s(R\vc x+\vc t)$, $k\to k/s$ ($s=10^{-6},10^6$, $R$ a quarter turn about $(1,2,2)/3$, $k$ 2 and $2-0.4\ii$, tol $10^{-10}$) the moments at order 2 and the RWG blocks with $i_4$ of every pair class of \code{symmetry} ($A\sim s^3$, the rest $\sim s^2$), the point potentials ($S\sim s$, $S'$ invariant, $\nabla S$ turned by $R$) and the plane-wave moments ($s^2e^{\ii k(R\vc u)\cdot\vc t}$); the right isosceles self pair turned in its plane by 30--180$^\circ$ ($k=2$, tol $10^{-6}$ and $10^{-8}$): its blocks within $10^{-13}$ of the unturned ones (T2)\\
 \code{points} & lossy decay far away, the principal value on the surface, status 0 within 10 tol\\
 \code{symmetry} & per pair class against \code{vt} (self with rotated vertices, common edge, common vertex, a vertex on an edge or on the face, piercing, coplanar overlap, near, far) at $k$ 2 and $2-0.4\ii$, tol $10^{-10}$ ($10^{-8}$ for the piercing pair): $A$, $B$ and $D$ at orders 1--3 under the swap, $C(T,T')=-C(T',T)^\mathsf T$ for near and far; for the four family pairs $(a,b)$ of RWG and $\nrm\times$RWG, with $\bar a=\nrm\times a$ and $s=\pm1$ for $a$ RWG or $\nrm\times$RWG, $Z^L$, $Z^K$ and $i_4^K$ against the transposes of the swapped pair with $(b,a)$ ($i_4^K$ negated), $Z^{nK}=s\,Z^K(T',T;b,\bar a)^\mathsf T$, $i_4^{nK}=-s\,i_4^K(T',T;b,\bar a)^\mathsf T$ and, for $b=\nrm\times$RWG, $Z^{nL}=s\,Z^L(T',T;b,\bar a)^\mathsf T$ (an RWG source keeps in $Z^{nL}$ the edge line charges that $Z^L$ of an $\nrm\times$RWG source omits); within 10 times the larger of tol and the estimates, every block on a scale of at least $10^{-3}$ of $Z^L$\\
 \code{identity} & at $k=0$ on the octahedron $\|\vc x\|_1=1$, orders 1--3: $\sum S'=-1$ inside and 0 outside, and Green's representation $\sum(\vc n\cdot\nabla u)S-uS'=u$ of a harmonic polynomial of the order at points inside, outside, $10^{-3}$ from a face and near an edge; per face and node $\sum_{T'}C_{ij}=-\tfrac12\int N_i$, and at order 1 the representation of $\vc c\cdot\vc x$ through $A$ and $C$; the static self pair of four shapes and \code{vt} against the closed forms of Arcioni, Bressan and Perregrini; the identity terms of the self pair and of its mirror against the RWG Gram matrix, $K$ and $nK$ zero; the plane-wave moments at $k=0$ against the integrals of the shapes\\
@@ -2436,6 +2438,7 @@ node table, plain \code{sqrt}, Miller guard & near $-7\,\%$, strips $-2\,\%$, to
 \code{-mprefer-vector-width=256} for \code{peakmom\_v4} & far 16.5 $\to$ 13.3~$\mu$s on the 2-vCPU AVX-512 host of 1.1, at or below \code{peakmom\_v3} & 862f22b\\
 \code{pm\_eik}: the largest distance by a vectorised loop instead of \code{maxval(abs(r))} & far $-1.5$ to $-2.1\,\%$, near $-0.8$ to $-2.0\,\%$, sphere fill $-1.0\,\%$ instructions; far $-4$ to $-8\,\%$, fills $-3$ to $-6\,\%$ time; results bitwise equal & 6477f31\\
 far ladder (Algorithm~\ref{hb-alg-3.2}, B14): from ratio 1 the start of an a-priori bound and the span credit, thin pairs aside; below it the guard rung & far pairs $-33/-44/0\,\%$ instructions, $-26/-39/+1\,\%$ time; sphere fill $-4.8\,\%$ instructions (320 triangles), $-26$ to $-28\,\%$ and $-21$ to $-25\,\%$ time (1280 triangles, one thread and all threads of a host with 3 or more CPUs); the guard rungs of far edges: vertex $+0.6$--$0.8\,\%$, contact $+0.3$--$1.3\,\%$, piercing $+0.3$--$1.6\,\%$ instructions & 53242e1, 956f20b\\
+near tests of the touching faces within $10^{-12}$ of half the size: the sinh map on the inner level and a three-level face's outer level (T2) & right isosceles self pair ($d=0.1$, $k=2\pi$) one rule at every turn, $-31$ to $-55\,\%$ instructions from tol $10^{-3}$ to $10^{-10}$ (RT turned by $90^\circ$ took that rule before); fills of structured plates and a box $-28$ to $+0.4\,\%$; gate $-0.17$ to $+0.01\,\%$ & PR \#94\\
 \bottomrule
 \end{longtable}}
 {\small
@@ -3078,10 +3081,11 @@ far & $3\times10^{-16}$$^\dagger$ & $\mu$s & 2.47 & 3.20 & 3.98 & 6.19 & 10.8 & 
 Every block meets its tol, by a factor of 8 (EA) to over 4000 (gap $0.5d$) at $10^{-3}$: each
 ladder's first rung is finer than that tol asks (ST costs 11.3 to 11.5~$\mu$s from $10^{-3}$ to
 $10^{-8}$). Near pairs cost most: the gap $0.1d$ 23 times ST at $10^{-3}$, the gap $0.001d$ 1.6 to
-25~ms. The self pair's cost depends on how rounding breaks the tie between its two equal legs: the
-congruent $(0,0,0),(d,0,0),(0,d,0)$, ST turned by $90^\circ$ in its plane, costs 16~$\mu$s at
-$10^{-3}$ (error $4.1\times10^{-6}$) and 24~$\mu$s at $10^{-8}$, against 11.4 and 11.5~$\mu$s for
-ST; a scalene triangle turned in its plane keeps one cost and one error.
+25~ms. At 5b12935 the self pair's cost depended on how rounding broke the tie between its two equal
+legs: the congruent $(0,0,0),(d,0,0),(0,d,0)$, ST turned by $90^\circ$ in its plane, cost 16~$\mu$s
+at $10^{-3}$ (error $4.1\times10^{-6}$) and 24~$\mu$s at $10^{-8}$, against 11.4 and 11.5~$\mu$s for
+ST; since T2 it takes one rule at every turn (Table~\ref{hb-tab-8-changes}), as a scalene triangle
+turned in its plane keeps one cost and one error.
 
 B14 (Algorithm~\ref{hb-alg-3.2}) gives the far ladders a guard rung below distance ratio 1 and
 starts them at an a-priori bound from ratio 1. Against 5b12935 (6.2, 10.9, 28.0, 54.4, 106 and

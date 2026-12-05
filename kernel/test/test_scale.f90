@@ -2,7 +2,8 @@
 ! the self pair with its vertices rotated and the common-edge and common-vertex pairs;
 ! under x -> s (R x + t), k -> k/s, s = 1e-6 and 1e6, of every pair class, the point
 ! potentials and the plane-wave moments; the forward recurrence of the strips at
-! k diam = 97.  Runs the checks named on the command line, each from the default options.
+! k diam = 97; the right isosceles self pair turned in its plane.  Runs the checks named
+! on the command line, each from the default options.
 
 program test_scale
 ! Constants
@@ -125,6 +126,8 @@ contains
       call similar_point(o)
     case ('similar_pw')
       call similar_pw(o)
+    case ('turned_right_self')
+      call turned_right_self(o)
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -132,6 +135,47 @@ contains
 ! Finished
     return
   end subroutine one
+
+
+!=========================================================================================
+! The right isosceles self pair, whose near tests meet their threshold, turned in its
+! plane by 30, 45, 90 and 180 degrees: its blocks L, nL, K and nK within 1e-13 of the
+! unturned ones, one rule at every turn, at k = 2 and tol 1e-6 and 1e-8.
+
+  subroutine turned_right_self(o)
+    implicit none
+
+! Parameters
+    type(peakmom_opts), intent(inout) :: o
+
+! Local variables
+    real(dp), parameter :: deg(0:4) = [0.0_dp, 30.0_dp, 45.0_dp, 90.0_dp, 180.0_dp]
+    complex(c_double_complex), target :: z(3, 3, 4, 0:4)
+    real(c_double), target :: r(3, 3, 2)
+    real(c_double) :: x(9), est
+    real(dp) :: t
+    integer :: st(0:4), it, j
+
+    do it = 1, 2
+      o%tol = merge(1.0e-6_dp, 1.0e-8_dp, it.eq.1)
+      do j = 0, 4
+        t = deg(j)*acos(-1.0_dp)/180
+        x = [0.0_dp, 0.0_dp, 0.0_dp, cos(t), sin(t), 0.0_dp, -sin(t), cos(t), 0.0_dp]
+        z(:, :, :, j) = j
+        st(j) = peakmom_eval_tested_pair(x, x, 2.0_dp, 0.0_dp, 1, 1, 1, 3, 3, &
+             c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 15, &
+             o, c_loc(z(1, 1, 1, j)), c_loc(z(1, 1, 2, j)), c_loc(z(1, 1, 3, j)), &
+             c_loc(z(1, 1, 4, j)), c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)), est)
+      end do
+      call check(all(st.eq.0) .and. maxval(abs(z(:, :, :, 1:4) - &
+           spread(z(:, :, :, 0), 4, 4))).le.1.0e-13_dp*maxval(abs(z(:, :, :, 0))), &
+           'right isosceles self pair turned in its plane, tol '// &
+           trim(merge('1e-6', '1e-8', it.eq.1))//': the blocks of the unturned pair')
+    end do
+
+! Finished
+    return
+  end subroutine turned_right_self
 
 
 !=========================================================================================
