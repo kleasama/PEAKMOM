@@ -24,7 +24,7 @@ jobs:
       - run: python3 kernel/validation/sphere.py --levels 1 --ka 1
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/kernel/examples/plate.py" | grep -F '0 deg) =  10.229'
   memcheck:
-    timeout-minutes: 30
+    timeout-minutes: 45
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
