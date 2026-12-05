@@ -29,6 +29,7 @@ module pm_near
   public :: pm_near_tri
   public :: pm_near_edge
   public :: pm_near_floor
+  public :: pm_near_thin
 
 ! Constant definitions
 ! Centres per level, oscillation points per panel, points per remainder strip, the width
@@ -323,6 +324,28 @@ contains
 ! Finished
     return
   end function pm_near_floor
+
+
+!=========================================================================================
+! True when T' = ps is thin at tol (shape_cond).
+
+  pure logical function pm_near_thin(pt, ps, p, k, tol)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: pt(3, 3), ps(3, 3)
+    integer, value :: p
+    complex(dp), value :: k
+    real(dp), value :: tol
+
+! Local variables
+    real(dp) :: cf
+
+    call shape_cond(pt, ps, p, k, tol, cf, pm_near_thin)
+
+! Finished
+    return
+  end function pm_near_thin
 
 
 !=========================================================================================

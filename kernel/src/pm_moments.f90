@@ -10,12 +10,13 @@ module pm_moments
        pm_err_degenerate_triangle, pm_err_tolerance_not_met, pm_err_overlapping
 ! Interfaces
   use pm_shapes, only: pm_max_shapes, pm_shape_nodes, pm_shape_eval
-  use pm_geom, only: cross3, dist2, tri_check, tri_diam, tri_radius, tri_dist, &
-       seg_tri_dist
+  use pm_geom, only: cross3, dist2, tri_check, tri_diam, tri_radius, tri_normal, &
+       tri_heights, tri_dist, seg_tri_dist
   use pm_contact, only: pm_max_contacts, pm_max_pieces, pm_contact_points, pm_overlap, &
        pm_split, pm_overlap_pieces
+  use pm_quadrature, only: pm_tri_dunavant
   use pm_touch, only: pm_touch_tri, pm_touch_edge
-  use pm_near, only: pm_near_tri, pm_near_edge, pm_near_floor
+  use pm_near, only: pm_near_tri, pm_near_edge, pm_near_floor, pm_near_thin
   use pm_far, only: pm_far_tri, pm_far_edge, pm_far_model, pm_far_b, pm_far_rule_degree, &
        pm_far_degrees, pm_far_maxdeg
   use pm_point, only: pm_point_eval
@@ -40,6 +41,7 @@ module pm_moments
   public :: pm_kind_touch
   public :: pm_kind_overlap
   public :: pm_kind_contact
+  public :: pm_kind_lifted
   public :: pm_mom_pair
   public :: pm_classify
   public :: pm_pair_moments
@@ -90,6 +92,12 @@ module pm_moments
 ! Piece splits stop two deep, the deepest a result at status 0 reaches; a deeper split
 ! (triangles within snap of each other's plane) is left out by its parent.
   integer, parameter :: piece_depth = 2
+! A pair in contact with no shared vertex, its second triangle within lift_eta/lift_q of
+! the diameter of the plane of the first and projected onto it overlapping it, is lifted:
+! the near route takes its heights scaled to lift_eta of the diameter and to lift_q times
+! less (pm_kind_lifted, lifted_pair).
+  real(dp), parameter :: lift_eta = 5.0e-6_dp
+  real(dp), parameter :: lift_q = 4.0_dp
 
 ! Largest |k| diam accepted: the phase reductions work in default integers.
   real(dp), parameter :: max_kdiam = 1.0e8_dp
@@ -111,14 +119,16 @@ module pm_moments
 ! the larger diameter dm and conditioning cond, the shared vertices nsh, the distance
 ! ratio r, the degree (the start of an adaptive ladder) and rate of the far rule, the
 ! kind of the pair and, for a pair in contact beyond its shared vertices, the nc contact
-! points cp.
+! points cp; for a lifted pair the heights h of ps over the plane of pt as given, before
+! the translation rounds them.
   integer, parameter :: pm_kind_far = 1
   integer, parameter :: pm_kind_near = 2
   integer, parameter :: pm_kind_touch = 3
   integer, parameter :: pm_kind_overlap = 4
   integer, parameter :: pm_kind_contact = 5
+  integer, parameter :: pm_kind_lifted = 6
   type pm_pair
-    real(dp) :: pt(3, 3), ps(3, 3), dm, cond, r, rate, cp(3, pm_max_contacts)
+    real(dp) :: pt(3, 3), ps(3, 3), dm, cond, r, rate, cp(3, pm_max_contacts), h(3)
     integer :: nsh, deg, kind, nc
   end type pm_pair
 
@@ -140,8 +150,8 @@ contains
 !=========================================================================================
 ! True when 0 < tol < 1, far_ratio is finite and positive, 0 < snap < 1 and
 ! -1 <= fixed_order <= 64: -1 takes the a-priori order of every path on trust, one
-! evaluation, est the tolerance the order was chosen for (at least the floors); a
-! positive fixed_order takes an order of its own with no estimate.
+! evaluation, est the tolerance the order was chosen for (at least the floors), a lifted
+! pair aside; a positive fixed_order takes an order of its own with no estimate.
 
   pure logical function opts_ok(o)
     implicit none
@@ -214,8 +224,8 @@ contains
 ! pm_far_rule_degree), the degree of an adaptive far pair from far_guard on and below
 ! thin_cond lowered to its start (far_start); a pair with shared vertices or closer than
 ! snap is in contact (overlapping, or at contact points beyond the shared vertices) or
-! touching; else near.  An electrical size kabs dm above max_kdiam is the one input left
-! to reject.
+! touching, a pair in contact at the top of a call lifted as lift_eta says; else near.
+! An electrical size kabs dm above max_kdiam is the one input left to reject.
 
   pure subroutine pm_classify(pt0, ps0, dm, cond, p, kabs, b, opts, tsum, ssum, trad, &
        srad, pc, status)
@@ -230,7 +240,7 @@ contains
     integer, intent(out) :: status
 
 ! Local variables
-    real(dp) :: o(3), kd
+    real(dp) :: o(3), kd, n(3), q(3, 3)
     integer :: i
 
     pc%dm = dm
@@ -240,6 +250,7 @@ contains
     pc%r = 0
     pc%nsh = 0
     pc%nc = 0
+    pc%h = 0
     pc%kind = pm_kind_near
     kd = kabs*dm
     status = pm_err_invalid_argument
@@ -277,6 +288,14 @@ contains
       else
         call pm_contact_points(pc%pt, pc%ps, opts%snap*dm, pc%nc, pc%cp)
         if (pc%nc.ne.0) pc%kind = pm_kind_contact
+      end if
+      if (pc%kind.eq.pm_kind_contact .and. pc%nsh.eq.0 .and. opts%depth.eq.0) then
+        call tri_heights(pt0, ps0, n, pc%h)
+        do i = 1, 3
+          q(:, i) = pc%ps(:, i) - pc%h(i)*n
+        end do
+        if (maxval(abs(pc%h)).le.lift_eta/lift_q*dm .and. &
+             pm_overlap(pc%pt, q, opts%snap)) pc%kind = pm_kind_lifted
       end if
     end if
 
@@ -397,6 +416,7 @@ contains
 
 ! Local variables
     type(pm_edge_ladder) :: el
+    type(pm_opts) :: o
     complex(dp), dimension(pm_max_shapes, pm_max_shapes, 1) :: a1, c1
     complex(dp) :: g1(3, pm_max_shapes, pm_max_shapes, 1)
     real(dp) :: pt(3, 3, 1), e1(1)
@@ -412,11 +432,16 @@ contains
     m = (p + 1)*(p + 2)/2
     pt(:, :, 1) = pc%pt
     done = .false.
+    if (pc%kind.eq.pm_kind_lifted) call lifted_pair(pc, p, k, parts, opts, a, b, c, d, &
+         est, status, done, lad)
     if (pc%kind.eq.pm_kind_overlap) then
       call overlap_pair(pc%pt, pc%ps, p, k, parts, opts, a, b, c, d, est, status, lad)
       done = .true.
-    else if (pc%kind.eq.pm_kind_contact) then
-      call contact_pair(pc%pt, pc%ps, p, k, parts, pc%nc, pc%cp, opts, a, b, c, d, est, &
+    else if ((pc%kind.eq.pm_kind_contact .or. pc%kind.eq.pm_kind_lifted) .and. &
+         .not.done) then
+      o = opts
+      if (pc%kind.eq.pm_kind_lifted) o%fixed_order = max(opts%fixed_order, 0)
+      call contact_pair(pc%pt, pc%ps, p, k, parts, pc%nc, pc%cp, o, a, b, c, d, est, &
            status, done, lad)
     end if
     if (done) then
@@ -611,6 +636,226 @@ contains
 ! Finished
     return
   end subroutine contact_pair
+
+
+!=========================================================================================
+! Moments of a lifted pair: ps at heights h, at most lift_eta/lift_q of dm, over the plane
+! of pt (normal n), moved onto it (q) and lifted to h L, L = lift_eta dm/max|h|, and to
+! h L/lift_q.
+! A, B and D are linear in the lift to O(eta^2 log eta) from those of the coplanar pair,
+! C from -J/2 (jump_moments): X = X0 + (X(L) - X0)/L with X0 of the overlap route (C0 =
+! -J/2) and X(L) of the near route at a quarter of L max(tol, est0); est the largest of
+! est0, est(L)/L and the change of the slope (X(L) - X0)/L from L/lift_q to L times
+! max(lift_q/(lift_q - 1), log L/log lift_q), as for an h log h slope.  Under fixed_order
+! -1 as at 0, as is the contact route that takes a pair not done (pm_pair_moments).  With
+! lad, the b0 of the overlap route moved by the slope at L/lift_q.  Not done when a route
+! fails or ps at h L/lift_q is thin for the near route (pm_near_thin), whose ray moments
+! then cost more than the contact route; at fixed_order 0 a result above tol gives way to
+! that of the contact route one split deep when its est is smaller.  Out of line, so that
+! pm_pair_moments keeps its frame.
+
+  pure recursive subroutine lifted_pair(pc, p, k, parts, opts, a, b, c, d, est, status, &
+       done, lad)
+    implicit none
+!GCC$ ATTRIBUTES noinline :: lifted_pair
+
+! Parameters
+    type(pm_pair), intent(in) :: pc
+    integer, value :: p, parts
+    complex(dp), value :: k
+    type(pm_opts), intent(in) :: opts
+    complex(dp), intent(inout) :: a(:, :), b(:, :, :), c(:, :), d(:, :, :)
+    real(dp), intent(out) :: est
+    integer, intent(out) :: status
+    logical, intent(out) :: done
+    type(pm_edge_ladder), intent(inout), optional :: lad(6)
+
+! Local variables
+    complex(dp), dimension((p + 1)*(p + 2)/2, (p + 1)*(p + 2)/2, 2) :: al, cl
+    complex(dp), dimension((p + 1)*(p + 2)/2, (p + 1)*(p + 2)/2, 3, 2) :: bl, dl
+    real(dp) :: n(3), q(3, 3), lam(2), e(2), e0, ch(4), sz(4)
+    type(pm_pair) :: pl
+    type(pm_opts) :: o
+    integer :: i, l, m, s, xp
+    logical :: w(4)
+
+    done = .false.
+    est = -1.0_dp
+    m = (p + 1)*(p + 2)/2
+    w = [(iand(parts, 2**l).ne.0, l = 0, 3)]
+    n = tri_normal(pc%pt)
+    do i = 1, 3
+      q(:, i) = pc%ps(:, i) - pc%h(i)*n
+    end do
+    lam(1) = lift_eta*pc%dm/maxval(abs(pc%h))
+    lam(2) = lam(1)/lift_q
+    status = pm_status_ok
+    pl = pc
+    do l = 1, 3
+      pl%ps(:, l) = q(:, l) + (lam(2)*pc%h(l))*n
+    end do
+    if (pm_near_thin(pc%pt, pl%ps, p, k, min(0.25_dp*lam(2)*opts%tol, 1.0e-4_dp))) return
+    xp = iand(parts, not(pm_mom_c))
+    e0 = 0
+    o = opts
+    o%fixed_order = max(opts%fixed_order, 0)
+    pl%ps = q
+    pl%kind = pm_kind_overlap
+    if (xp.ne.0) call pm_pair_moments(pl, p, k, xp, o, a, b, c, d, e0, status, lad=lad)
+    if (status.ne.pm_status_ok .and. status.ne.pm_err_tolerance_not_met) return
+    if (w(3)) then
+      call jump_moments(pc%pt, q, pc%ps, n, pc%h, p, opts%snap, c)
+      c(1:m, 1:m) = -0.5_dp*c(1:m, 1:m)
+    end if
+    pl%kind = pm_kind_near
+    do i = 1, 2
+      o%tol = min(0.25_dp*lam(i)*max(opts%tol, e0), 1.0e-4_dp)
+      do l = 1, 3
+        pl%ps(:, l) = q(:, l) + (lam(i)*pc%h(l))*n
+      end do
+      call pm_pair_moments(pl, p, k, parts, o, al(:, :, i), bl(:, :, :, i), cl(:, :, i), &
+           dl(:, :, :, i), e(i), status)
+      if (status.ne.pm_status_ok .and. status.ne.pm_err_tolerance_not_met) return
+      if (w(1)) al(1:m, 1:m, i) = (al(1:m, 1:m, i) - a(1:m, 1:m))/lam(i)
+      if (w(2)) bl(1:m, 1:m, :, i) = (bl(1:m, 1:m, :, i) - b(1:m, 1:m, :))/lam(i)
+      if (w(3)) cl(1:m, 1:m, i) = (cl(1:m, 1:m, i) - c(1:m, 1:m))/lam(i)
+      if (w(4)) dl(1:m, 1:m, :, i) = (dl(1:m, 1:m, :, i) - d(1:m, 1:m, :))/lam(i)
+    end do
+    ch = 0
+    sz = tiny(1.0_dp)
+    if (w(1)) then
+      a(1:m, 1:m) = a(1:m, 1:m) + al(1:m, 1:m, 1)
+      ch(1) = sum(mag(al(1:m, 1:m, 1) - al(1:m, 1:m, 2)))
+      sz(1) = sum(mag(a(1:m, 1:m)))
+    end if
+    if (w(2)) then
+      b(1:m, 1:m, :) = b(1:m, 1:m, :) + bl(1:m, 1:m, :, 1)
+      ch(2) = sum(mag(bl(1:m, 1:m, :, 1) - bl(1:m, 1:m, :, 2)))
+      sz(2) = sum(mag(b(1:m, 1:m, :)))
+    end if
+    if (w(3)) then
+      c(1:m, 1:m) = c(1:m, 1:m) + cl(1:m, 1:m, 1)
+      ch(3) = sum(mag(cl(1:m, 1:m, 1) - cl(1:m, 1:m, 2)))
+      sz(3) = max(sum(mag(c(1:m, 1:m))), 1.0e-3_dp*sz(1)/pc%dm)
+    end if
+    if (w(4)) then
+      d(1:m, 1:m, :) = d(1:m, 1:m, :) + dl(1:m, 1:m, :, 1)
+      ch(4) = sum(mag(dl(1:m, 1:m, :, 1) - dl(1:m, 1:m, :, 2)))
+      sz(4) = sum(mag(d(1:m, 1:m, :)))
+    end if
+    if (present(lad)) then
+      do l = 1, 3
+        if (w(2)) lad(l)%b0(1:m, 1:m) = lad(l)%b0(1:m, 1:m) + bl(1:m, 1:m, l, 2)
+        if (w(4)) lad(l + 3)%b0(1:m, 1:m) = lad(l + 3)%b0(1:m, 1:m) + &
+             transpose(dl(1:m, 1:m, l, 2))
+      end do
+    end if
+    if (opts%fixed_order.le.0) est = max(e0, e(1)/lam(1), e(2)/lam(2), &
+         max(lift_q/(lift_q - 1), log(lam(1))/log(lift_q))*maxval(ch/sz, mask=w))
+    status = finish(est, opts%tol)
+    done = .true.
+    if (status.eq.pm_status_ok .or. opts%fixed_order.ne.0) return
+    if (w(1)) al(1:m, 1:m, 1) = a(1:m, 1:m)
+    if (w(2)) bl(1:m, 1:m, :, 1) = b(1:m, 1:m, :)
+    if (w(3)) cl(1:m, 1:m, 1) = c(1:m, 1:m)
+    if (w(4)) dl(1:m, 1:m, :, 1) = d(1:m, 1:m, :)
+    if (present(lad)) then
+      do l = 1, 3
+        if (w(2)) bl(1:m, 1:m, l, 2) = lad(l)%b0(1:m, 1:m)
+        if (w(4)) dl(1:m, 1:m, l, 2) = lad(l + 3)%b0(1:m, 1:m)
+      end do
+    end if
+    o = opts
+    o%depth = piece_depth - 1
+    pl = pc
+    pl%kind = pm_kind_contact
+    call pm_pair_moments(pl, p, k, parts, o, a, b, c, d, e(1), s, lad=lad)
+    if ((s.eq.pm_status_ok .or. s.eq.pm_err_tolerance_not_met) .and. e(1).lt.est) then
+      est = e(1)
+      status = s
+      return
+    end if
+    if (w(1)) a(1:m, 1:m) = al(1:m, 1:m, 1)
+    if (w(2)) b(1:m, 1:m, :) = bl(1:m, 1:m, :, 1)
+    if (w(3)) c(1:m, 1:m) = cl(1:m, 1:m, 1)
+    if (w(4)) d(1:m, 1:m, :) = dl(1:m, 1:m, :, 1)
+    if (present(lad)) then
+      do l = 1, 3
+        if (w(2)) lad(l)%b0(1:m, 1:m) = bl(1:m, 1:m, l, 2)
+        if (w(4)) lad(l + 3)%b0(1:m, 1:m) = dl(1:m, 1:m, l, 2)
+      end do
+    end if
+
+! Finished
+    return
+  end subroutine lifted_pair
+
+
+!=========================================================================================
+! j = sign(n.n') int_P sign(h) N_i N'_j over the overlap P of pt and the projection q of
+! ps onto the plane of pt (unit normal n, heights h), a piece of P at a time: the piece
+! with the sign of two of its vertices, the corner cut off where h vanishes at the third,
+! the lone vertex, twice with its sign; by the rule of degree 2p.  0 when P is degenerate.
+
+  pure subroutine jump_moments(pt, q, ps, n, h, p, tol, j)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: pt(3, 3), q(3, 3), ps(3, 3), n(3), h(3)
+    integer, value :: p
+    real(dp), value :: tol
+    complex(dp), intent(out) :: j(:, :)
+
+! Local variables
+    real(dp) :: x(3, 6), lt(3, 3 + pm_max_contacts), ls(3, 3 + pm_max_contacts)
+    real(dp) :: bq(3, 16), wq(16), vt(pm_max_shapes), vs(pm_max_shapes), g(3, 3), hv(3)
+    real(dp) :: mu(3), a2, w, f(2)
+    integer :: st(3, pm_max_pieces), ss(3, pm_max_pieces), nq, ntp, nsp, rd, nr, ist
+    integer :: i, i0, l, r, r1, r2, t, part, m, v(3)
+
+    m = (p + 1)*(p + 2)/2
+    j(1:m, 1:m) = 0
+    call pm_overlap_pieces(pt, q, tol, nq, x, ntp, st, lt, nsp, ss, ls)
+    if (nq.lt.3) return
+    call pm_tri_dunavant(2*p, rd, nr, bq, wq, ist)
+    do i = 1, nq - 2
+      v = st(:, i)
+      a2 = norm2(cross3(x(:, v(2) - 3) - x(:, v(1) - 3), x(:, v(3) - 3) - x(:, v(1) - 3)))
+      hv = matmul(h, ls(:, v))
+      t = count(hv.lt.0)
+      do part = 1, merge(2, 1, t.eq.1 .or. t.eq.2)
+        g = 0
+        do r = 1, 3
+          g(r, r) = 1
+        end do
+        w = merge(1.0_dp, -1.0_dp, t.le.1)
+        if (part.eq.2) then
+          ! A constant value: ifx 2026.1 errs on findloc with a variable logical one.
+          i0 = findloc((hv.lt.0) .eqv. (t.eq.1), .true., dim=1)
+          r1 = mod(i0, 3) + 1
+          r2 = mod(r1, 3) + 1
+          f = hv(i0)/(hv(i0) - hv([r1, r2]))
+          g = 0
+          g(i0, :) = [1.0_dp, 1 - f(1), 1 - f(2)]
+          g(r1, 2) = f(1)
+          g(r2, 3) = f(2)
+          w = merge(-2.0_dp, 2.0_dp, t.eq.1)*f(1)*f(2)
+        end if
+        do r = 1, nr
+          mu = matmul(g, bq(:, r))
+          call pm_shape_eval(p, matmul(lt(:, v), mu), vt, ist)
+          call pm_shape_eval(p, matmul(ls(:, v), mu), vs, ist)
+          do l = 1, m
+            j(1:m, l) = j(1:m, l) + (0.5_dp*a2*w*wq(r)*vs(l))*vt(1:m)
+          end do
+        end do
+      end do
+    end do
+    j(1:m, 1:m) = sign(1.0_dp, dot_product(n, tri_normal(ps)))*j(1:m, 1:m)
+
+! Finished
+    return
+  end subroutine jump_moments
 
 
 !=========================================================================================

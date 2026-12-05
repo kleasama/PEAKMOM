@@ -1,9 +1,9 @@
 ! C ABI contract: version, default options, the status and the last error of every entry
 ! on each input error and of the batches over items, the floating-point environment of a
 ! call, est of the fixed-order modes, the error of status 0 on far pairs at small gap
-! ratios and on near pairs of a thin triangle and A of triangles within 5.3e-10 of the
-! plane of their partner and of a near pair within six ulps of the stress.py far pair, and
-! nL of a needle above its copy on its own norm.
+! ratios and on near pairs of a thin triangle, A and C of triangles within 5.3e-10 of the
+! plane of their partner, also turned, A of a near pair within six ulps of the stress.py
+! far pair, and nL of a needle above its copy on its own norm.
 ! Runs the checks named on the command line, each from the default options.
 
 program test_contract
@@ -75,14 +75,15 @@ contains
          0.0_dp, 1.0_dp, 1.0e-3_dp, 0.0_dp]
     real(c_double), parameter :: equi(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
          0.0_dp, 0.5_dp, 0.8660254037844386_dp, 0.0_dp]
-    ! Partners of equi cut into pieces: piercing, overlapping in its plane, and the fifth
-    ! triangle of coplanar_crash.
+    ! Partners cut into pieces: of equi, piercing it and overlapping in its plane; of
+    ! fold, in contact at the common vertex, folded by 0.047 rad (near-coplanar corpora).
     real(c_double), parameter :: cut(9, 3) = reshape([0.3_dp, 0.3_dp, -0.4_dp, 0.7_dp, &
          0.2_dp, 0.5_dp, 0.4_dp, 0.6_dp, 0.3_dp, 0.2_dp, 0.1_dp, 0.0_dp, 1.1_dp, 0.3_dp, &
-         0.0_dp, 0.4_dp, 0.9_dp, 0.0_dp, 6.691120439364857e-1_dp, &
-         2.9645978191712125e-1_dp, 3.6172988042741324e-12_dp, 9.012158557940146e-1_dp, &
-         1.268970031791079e0_dp, -5.219981946530154e-10_dp, 3.885157064900718e-1_dp, &
-         3.285905421628997e-1_dp, -1.0055699115236048e-12_dp], [9, 3])
+         0.0_dp, 0.4_dp, 0.9_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.17821791477506088_dp, &
+         -0.03221521267061497_dp, 0.003807867172714976_dp, 0.9209444917257056_dp, &
+         0.24206387207999153_dp, 0.03502568518055166_dp], [9, 3])
+    real(c_double), parameter :: fold(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
+         0.0_dp, 0.8806768100638049_dp, 0.8510530749448306_dp, 0.0_dp]
     ! Gaps of composed_floor, as stress.py steps them.
     real(c_double), parameter :: gaps(3) = [0.2_dp, 0.23000000000000004_dp, &
          0.25000000000000006_dp]
@@ -190,13 +191,14 @@ contains
            'trusted orders: the rounding floor stays')
     case ('trusted_pieces')
       ! At tol 1e-6, est is the tolerance when every piece pair is met; when one is left
-      ! out the call ends at status 5, est within a factor 2 of the adaptive one (B30).
+      ! out (the fold at k 24) the call ends at status 5, est within a factor 2 of the
+      ! adaptive one (B30).
       o%tol = 1.0e-6_dp
       do i = 1, 4
         o%fixed_order = merge(0, -1, i.eq.4)
-        stg(i) = peakmom_eval_moments_pair(equi, cut(:, min(i, 3)), 2.4_dp, 0.0_dp, 1, &
-             15, o, c_loc(zg(1, 1, 4, 1)), c_loc(zg(1, 1, 1, 1)), c_loc(zg(1, 1, 4, 2)), &
-             c_loc(zg(1, 1, 1, 2)), eg(i))
+        stg(i) = peakmom_eval_moments_pair(merge(fold, equi, i.ge.3), cut(:, min(i, 3)), &
+             merge(24.0_dp, 2.4_dp, i.ge.3), 0.0_dp, 1, 15, o, c_loc(zg(1, 1, 4, 1)), &
+             c_loc(zg(1, 1, 1, 1)), c_loc(zg(1, 1, 4, 2)), c_loc(zg(1, 1, 1, 2)), eg(i))
       end do
       call check(all(stg(1:4).eq.[0, 0, 5, 5]) .and. all(eg(1:2).eq.o%tol) .and. &
            eg(3).ge.eg(4)/2 .and. eg(3).le.2*eg(4), &
@@ -221,8 +223,8 @@ contains
            'small triangle facing an edge at gap/d 0.'//name(10:12))
     case ('near_edge_0', 'near_edge_1', 'near_edge_3', 'near_edge_4')
       call near_edge(name, o)
-    case ('coplanar_crash')
-      call coplanar_crash(equi, o)
+    case ('coplanar_lifted')
+      call coplanar_lifted(equi, o)
     case ('near_plateau')
       call near_plateau(equi, o)
     case ('composed_floor')
@@ -877,11 +879,18 @@ contains
 
 !=========================================================================================
 ! Five triangles within 5.3e-10 of the plane of t whose projections overlap it, four of
-! them crossing the plane, at k = 2.4 and tol 1e-6 (1.2.0: the first four overflow the
-! stack in their piece pairs, the fifth runs 87 s): A within 10 tol at status 0 or 10 est
-! at status 5 of A of the projections at tol 1e-12, from which it differs by O(5e-10).
+! them crossing the plane, at k = 2.4 (1.2.0: the first four overflow the stack in their
+! piece pairs, the fifth runs 87 s), against A0 of the projections at tol 1e-12 and, over
+! the overlap with y above or below x, J = int sign(n'.(y - x)) N_i N'_j and H = int
+! |y - x| N_i N'_j: at tol 1e-6 and 1e-8, A within 10 tol of A0 - H/2 and C of -J/2 at
+! status 0, or within 10 est at status 5 where the projection is at status 5 at that tol;
+! at tol 1e-12, where H/2 is 250 to 1000 tol, A within 10 tol at status 0 or 10 est at
+! status 5 of A0 - H/2 on the pairs whose A0 is status 0.  Turned, at tol 1e-8: the pairs
+! turned by 1.1 rad about (3, -1, 2), rounded, with J of the exact heights of the rounded
+! vertices (J of their double heights is up to 1.2e-6 off it, J of the unturned pairs
+! 3.6e-7).
 
-  subroutine coplanar_crash(t, o)
+  subroutine coplanar_lifted(t, o)
     implicit none
 
 ! Parameters
@@ -906,32 +915,119 @@ contains
          9.012158557940146e-1_dp, 1.268970031791079e0_dp, -5.219981946530154e-10_dp, &
          3.885157064900718e-1_dp, 3.285905421628997e-1_dp, &
          -1.0055699115236048e-12_dp], [9, 5])
-    complex(c_double_complex), target :: x(3, 3, 8), a0(3, 3)
-    real(c_double) :: p(9), est, e
-    integer :: i, st
-    logical :: ok
+    real(c_double), parameter :: jh(3, 3, 2, 5) = reshape([ &
+         3.8050082822992624e-3_dp, 1.8731245720370444e-3_dp, 1.2472120177000412e-2_dp, &
+         8.676732284886766e-3_dp, 6.19839228968615e-3_dp, 2.050148838431902e-2_dp, &
+         4.276918234265857e-3_dp, 4.7629271203739505e-3_dp, 2.194541439131533e-2_dp, &
+         3.300640269579338e-13_dp, 1.2405515348797427e-13_dp, 1.051518274787004e-12_dp, &
+         5.415544831554281e-13_dp, 2.858840212849065e-13_dp, 1.2880836027569958e-12_dp, &
+         2.769482079954574e-13_dp, 2.1578331839010405e-13_dp, 1.3469011876290756e-12_dp, &
+         -1.8023823443799703e-2_dp, -1.7171748477177486e-2_dp, &
+         -4.3933082785005684e-2_dp, -4.266964199883155e-3_dp, -8.153173002774728e-3_dp, &
+         -1.6053598790918486e-2_dp, -1.2804425434464157e-2_dp, &
+         -1.2672326702963276e-2_dp, -2.3346259088695066e-2_dp, &
+         1.8666893797777666e-12_dp, 1.4486774986565012e-12_dp, 5.211401830102224e-12_dp, &
+         4.0952397425589836e-13_dp, 6.812058914507801e-13_dp, 1.5232572289029575e-12_dp, &
+         1.1778476240831964e-12_dp, 1.1485999064176876e-12_dp, &
+         1.9387208485109155e-12_dp, 3.114843140337122e-4_dp, 4.9096288827247874e-3_dp, &
+         2.0831000299007074e-3_dp, 2.0490646721916885e-4_dp, 2.7862377116464263e-3_dp, &
+         1.8138506817368543e-3_dp, 1.0341816175151617e-3_dp, 7.710608771477832e-3_dp, &
+         6.416342870890478e-3_dp, 3.5911530087941233e-14_dp, 4.2614437107505277e-13_dp, &
+         2.2482918144283213e-13_dp, 2.578138385696626e-14_dp, 2.805602458055212e-13_dp, &
+         2.0875559276400555e-13_dp, 1.458458970956069e-13_dp, 8.445078521897742e-13_dp, &
+         8.53638536122243e-13_dp, 1.3738491746269432e-3_dp, 2.975801902336418e-4_dp, &
+         1.5390838273988399e-3_dp, 2.235502463031599e-3_dp, 4.6273357947152697e-4_dp, &
+         2.2573307725837336e-3_dp, 3.0527502727177355e-3_dp, 9.307001529844426e-4_dp, &
+         2.0425706675146434e-3_dp, 2.945791357445136e-13_dp, 7.652188746931897e-14_dp, &
+         2.7547763936211357e-13_dp, 3.8007729180961335e-13_dp, &
+         1.0169372604204325e-13_dp, 2.95051013742707e-13_dp, 8.212549548519692e-13_dp, &
+         2.7821639703979755e-13_dp, 4.2912664067554353e-13_dp, -3.852285245471516e-3_dp, &
+         -9.990000928846051e-3_dp, -1.3870441658765439e-2_dp, -1.2190757384979223e-3_dp, &
+         -3.1689084740874596e-3_dp, -6.460034731791661e-3_dp, -6.34453998816796e-3_dp, &
+         -9.004939013521377e-3_dp, -1.752492342577904e-2_dp, 1.8175466767456724e-13_dp, &
+         6.280603217116011e-13_dp, 1.0302507972422487e-12_dp, 1.0303434671062782e-13_dp, &
+         3.2721119643070214e-13_dp, 7.529630939951032e-13_dp, 3.44011331958405e-13_dp, &
+         6.718112616644835e-13_dp, 1.5563615798253855e-12_dp], [3, 3, 2, 5])
+    real(c_double), parameter :: tr(9) = [0.0_dp, 0.0_dp, 0.0_dp, &
+         0.8048557576519919_dp, 0.35928382629421995_dp, 0.47235827666912217_dp, &
+         -0.11152088744444444_dp, 0.6062676516148793_dp, 0.787402455081887_dp]
+    real(c_double), parameter :: sr(9, 5) = reshape([-0.37495804729072985_dp, &
+         0.47805919570508665_dp, 0.6190004262746386_dp, 0.21873238846397766_dp, &
+         0.30445974729646835_dp, 0.39723114987358565_dp, 0.10562539643054215_dp, &
+         0.5957408573001153_dp, 0.775146716134092_dp, -0.15984140756203125_dp, &
+         0.4519339788562162_dp, 0.5864536819775368_dp, 0.5504464175510504_dp, &
+         0.7951717066596443_dp, 1.0373300516072348_dp, 0.3740799593200771_dp, &
+         0.1182111834103358_dp, 0.15613383169942016_dp, 1.0000504914681767_dp, &
+         0.33070638789890294_dp, 0.43649259908490257_dp, 0.8918109247552255_dp, &
+         0.4235018759565301_dp, 0.5564126998618714_dp, -0.022418257319186105_dp, &
+         0.48396378170398074_dp, 0.6289960981034226_dp, -0.2839235844656381_dp, &
+         0.6278032916881836_dp, 0.8142639089837205_dp, -0.0586491840760921_dp, &
+         0.3679134115811837_dp, 0.4778944354987499_dp, 0.3172962403235592_dp, &
+         0.051236394283779504_dp, 0.06869423872080864_dp, 0.36260257285237846_dp, &
+         0.3864446265042329_dp, 0.504756628923334_dp, -0.027730272548859975_dp, &
+         0.9489186051094008_dp, 1.2333934786514746_dp, 0.11769477316267056_dp, &
+         0.3014593155447911_dp, 0.392665786681042_dp], [9, 5])
+    real(c_double), parameter :: jr(3, 3, 5) = reshape([0.0038050082822992663_dp, &
+         0.0018731245720370463_dp, 0.012472120177000416_dp, 0.00867673228488678_dp, &
+         0.006198392289686158_dp, 0.020501488384319026_dp, 0.004276918234265859_dp, &
+         0.0047629271203739505_dp, 0.021945414391315317_dp, -0.018023822702690383_dp, &
+         -0.01717174852801318_dp, -0.04393308312536367_dp, -0.004266964374648212_dp, &
+         -0.008153176664546409_dp, -0.016053601342014827_dp, -0.012804420452408967_dp, &
+         -0.012672327122995963_dp, -0.023346261432805562_dp, 0.0003114843140337118_dp, &
+         0.0049096288827247874_dp, 0.0020831000299007052_dp, 0.00020490646721916956_dp, &
+         0.002786237711646435_dp, 0.0018138506817368591_dp, 0.0010341816175151607_dp, &
+         0.007710608771477827_dp, 0.00641634287089047_dp, 0.0013738491794714088_dp, &
+         0.0002975801902836237_dp, 0.0015390838353513967_dp, 0.0022355026287611316_dp, &
+         0.000462733582038498_dp, 0.0022573310398715137_dp, 0.003052750273322397_dp, &
+         0.0009307001529938119_dp, 0.0020425706684898_dp, -0.0038522884282638763_dp, &
+         -0.009990007316716124_dp, -0.013870446951888998_dp, -0.0012190757576847058_dp, &
+         -0.00316890851429132_dp, -0.0064600347645523285_dp, -0.006344541477449986_dp, &
+         -0.0090049411221301_dp, -0.017524925460135045_dp], [3, 3, 5])
+    real(c_double), parameter :: tols(4) = [1.0e-6_dp, 1.0e-8_dp, 1.0e-12_dp, 1.0e-8_dp]
+    complex(c_double_complex), target :: x(3, 3, 8), a0(3, 3), y(3, 3)
+    real(c_double) :: p(9), j(3, 3), est, ep, e(2)
+    integer :: i, l, r, st, st0, sp, n0
+    logical :: ok(3)
 
     ok = .true.
+    n0 = 0
     do i = 1, 5
       p = s(:, i)
       p(3:9:3) = 0
       o%tol = 1.0e-12_dp
-      st = peakmom_eval_moments_pair(t, p, 2.4_dp, 0.0_dp, 1, 1, o, c_loc(a0), &
+      st0 = peakmom_eval_moments_pair(t, p, 2.4_dp, 0.0_dp, 1, 1, o, c_loc(a0), &
            c_null_ptr, c_null_ptr, c_null_ptr, est)
-      ok = ok .and. any(st.eq.[0, 5]) .and. est.le.1.0e-8_dp
-      o%tol = 1.0e-6_dp
-      x = 1
-      st = peakmom_eval_moments_pair(t, s(:, i), 2.4_dp, 0.0_dp, 1, 15, o, &
-           c_loc(x(:, :, 1)), c_loc(x(:, :, 2)), c_loc(x(:, :, 5)), c_loc(x(:, :, 6)), &
-           est)
-      e = maxval(abs(x(:, :, 1) - a0))/maxval(abs(a0))
-      ok = ok .and. (st.eq.0 .and. e.le.10*o%tol .or. st.eq.5 .and. e.le.10*est)
+      ok(1) = ok(1) .and. any(st0.eq.[0, 5]) .and. est.le.1.0e-8_dp
+      n0 = n0 + merge(1, 0, st0.eq.0)
+      a0 = a0 - jh(:, :, 2, i)/2
+      do l = 1, 4
+        if (l.eq.3 .and. st0.ne.0) cycle
+        o%tol = tols(l)
+        x = 1
+        st = peakmom_eval_moments_pair(merge(tr, t, l.eq.4), merge(sr(:, i), s(:, i), &
+             l.eq.4), 2.4_dp, 0.0_dp, 1, 15, o, c_loc(x(:, :, 1)), c_loc(x(:, :, 2)), &
+             c_loc(x(:, :, 5)), c_loc(x(:, :, 6)), est)
+        j = merge(jr(:, :, i), jh(:, :, 1, i), l.eq.4)
+        e(1) = maxval(abs(x(:, :, 1) - a0))/maxval(abs(a0))
+        e(2) = merge(0.0_dp, maxval(abs(x(:, :, 5) + j/2))/maxval(abs(j/2)), l.eq.3)
+        sp = 5
+        if (st.eq.5 .and. l.ne.3) sp = peakmom_eval_moments_pair(t, p, 2.4_dp, 0.0_dp, &
+             1, 1, o, c_loc(y), c_null_ptr, c_null_ptr, c_null_ptr, ep)
+        r = merge(1, l - 1, l.lt.3)
+        ok(r) = ok(r) .and. (st.eq.0 .and. maxval(e).le.10*o%tol .or. st.eq.5 .and. &
+             sp.eq.5 .and. maxval(e).le.10*est)
+      end do
     end do
-    call check(ok, 'five triangles within 5.3e-10 of the plane: A met or reported')
+    call check(ok(1), 'five triangles within 5.3e-10 of the plane, tol 1e-6 and 1e-8: A &
+         &of A0 - H/2, C of -J/2')
+    call check(ok(2) .and. n0.ge.3, 'five triangles within 5.3e-10 of the plane, tol &
+         &1e-12: A of A0 - H/2')
+    call check(ok(3), 'five triangles within 5.3e-10 of the plane, turned, tol 1e-8: A &
+         &of A0 - H/2, C of -J/2')
 
 ! Finished
     return
-  end subroutine coplanar_crash
+  end subroutine coplanar_lifted
 
 !=========================================================================================
 ! The small triangle facing an edge of t at gap/d 0.24 + j ulp, j = -6, -2, 2, 6 (2: the

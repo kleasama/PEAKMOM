@@ -18,6 +18,7 @@ module pm_geom
   public :: tri_diam
   public :: tri_radius
   public :: tri_normal
+  public :: tri_heights
   public :: tri_dist
   public :: seg_tri_dist
   public :: seg_tri_at
@@ -26,6 +27,16 @@ module pm_geom
   public :: pt_seg_at
   public :: seg_seg_at
   public :: seg_hits_at
+
+! Interface definitions
+! x y + z rounded once (C99); ieee_fma of ifx 2026.1 rounds x y first.
+  interface
+    pure real(dp) function fma(x, y, z) bind(c, name='fma')
+      import :: dp
+      implicit none
+      real(dp), value :: x, y, z
+    end function fma
+  end interface
 
 contains
 
@@ -120,6 +131,100 @@ contains
 ! Finished
     return
   end function tri_normal
+
+
+!=========================================================================================
+! Unit normal n of triangle t and the heights h of the points y(:, 1:3) over its plane
+! along n, in double-double (error-free differences, products by fma): a height of eta d
+! is off by ulps of itself, not of d, which would move a line where heights vanish by
+! u d/eta.
+
+  pure subroutine tri_heights(t, y, n, h)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: t(3, 3), y(3, 3)
+    real(dp), intent(out) :: n(3), h(3)
+
+! Local variables
+    real(dp) :: u(2, 3), v(2, 3), c(2, 3), s(2)
+    integer :: i, j, k
+
+    do i = 1, 3
+      u(:, i) = two_sum(t(i, 2), -t(i, 1))
+      v(:, i) = two_sum(t(i, 3), -t(i, 1))
+    end do
+    do i = 1, 3
+      j = mod(i, 3) + 1
+      k = mod(j, 3) + 1
+      c(:, i) = dd_add(dd_mul(u(:, j), v(:, k)), -dd_mul(u(:, k), v(:, j)))
+    end do
+    n = c(1, :)/norm2(c(1, :))
+    do j = 1, 3
+      s = 0
+      do i = 1, 3
+        s = dd_add(s, dd_mul(c(:, i), two_sum(y(i, j), -t(i, 1))))
+      end do
+      h(j) = (s(1) + s(2))/norm2(c(1, :))
+    end do
+
+! Finished
+    return
+  end subroutine tri_heights
+
+
+!=========================================================================================
+! s(1) + s(2) = a + b exactly.
+
+  pure function two_sum(a, b) result(s)
+    implicit none
+
+! Parameters
+    real(dp), value :: a, b
+    real(dp) :: s(2)
+
+! Local variables
+    real(dp) :: z
+
+    s(1) = a + b
+    z = s(1) - a
+    s(2) = (a - (s(1) - z)) + (b - z)
+
+! Finished
+    return
+  end function two_sum
+
+
+!=========================================================================================
+! Product and sum of the double-doubles x(1) + x(2) and y(1) + y(2), to a few u^2.
+
+  pure function dd_mul(x, y) result(p)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: x(2), y(2)
+    real(dp) :: p(2)
+
+    p(1) = x(1)*y(1)
+    p(2) = fma(x(1), y(1), -p(1)) + (x(1)*y(2) + x(2)*y(1))
+
+! Finished
+    return
+  end function dd_mul
+
+  pure function dd_add(x, y) result(s)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: x(2), y(2)
+    real(dp) :: s(2)
+
+    s = two_sum(x(1), y(1))
+    s(2) = s(2) + (x(2) + y(2))
+
+! Finished
+    return
+  end function dd_add
 
 
 !=========================================================================================
