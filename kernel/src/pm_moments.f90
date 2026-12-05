@@ -1047,15 +1047,15 @@ contains
       end do
     end do
     if (opts%fixed_order.le.0) then
-      ! Only the wanted families: the others were never written; C, null for a coplanar
-      ! pair, at least at the pair scale.
+      ! Only the wanted families, none for C alone of an overlap (C null): the others were
+      ! never written; C, null for a coplanar pair, at least at the pair scale.
       sz = tiny(1.0_dp)
       if (iand(parts, pm_mom_a).ne.0) sz(1) = sum(mag(a(1:m, 1:m)))
       if (iand(parts, pm_mom_b).ne.0) sz(2) = sum(mag(b(1:m, 1:m, :)))
       if (iand(parts, pm_mom_c).ne.0) sz(3) = max(sum(mag(c(1:m, 1:m))), &
            1.0e-3_dp*sz(1)/max(tri_diam(xt(:, 1:3)), tri_diam(xs(:, 1:3))))
       if (iand(parts, pm_mom_d).ne.0) sz(4) = sum(mag(d(1:m, 1:m, :)))
-      est = maxval(ea/sz, mask=[(iand(parts, 2**l).ne.0, l = 0, 3)])
+      est = max(0.0_dp, maxval(ea/sz, mask=[(iand(parts, 2**l).ne.0, l = 0, 3)]))
       if (opts%fixed_order.lt.0) est = max(est, emax)
     end if
     status = finish(est, opts%tol)
