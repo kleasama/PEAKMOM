@@ -35,7 +35,9 @@ module pm_touch
   integer, parameter :: max_simplex = 12
   integer, parameter :: max_points = max_lagrange*max_simplex
   integer, parameter :: max_legendre = 8
-  real(dp), parameter :: near_ratio = 0.5_dp
+  ! The near tests d < size/2 break a tie towards the graded rule in the sweep and on the
+  ! segment, towards the plain rule on the patches.
+  real(dp), parameter :: near_on = 0.5_dp + 1.0e-12_dp, near_off = 0.5_dp - 1.0e-12_dp
   real(dp), parameter :: min_width = 1.0e-15_dp
   real(dp), parameter :: brk_eps = 1.0e-6_dp
   real(dp), parameter :: par_eps = 1.0e-8_dp
@@ -470,7 +472,7 @@ contains
       else
         rate = norm2(f%z1 - dot_product(f%z1, f%z3)/z33*f%z3)
       end if
-      on = d.lt.near_ratio*max(norm2(f%z1), norm2(f%z3))
+      on = d.lt.near_off*max(norm2(f%z1), norm2(f%z3))
       ! Kinks: the closest point of the inner ray leaves v = 0 or v = 1 - lcol o.
       if (on) then
         call add_breaks(0.0_dp, dot_product(f%z1, f%z3), dot_product(f%z0, f%z3), nb, brk)
@@ -493,7 +495,7 @@ contains
     case (3)
       call closest_sweep(f%z0, f%z1, f%z3, f%z3 + f%z4, s0, d)
       call face_rule(c, 1.0_dp, s0, max(d/norm2(f%z1), min_width), &
-           d.lt.near_ratio*max(norm2(f%z1), norm2(f%z3), norm2(f%z3 + f%z4)), .false., &
+           d.lt.near_on*max(norm2(f%z1), norm2(f%z3), norm2(f%z3 + f%z4)), .false., &
            norm2(f%z1), 0, brk, so, wo, no)
     end select
 
@@ -519,7 +521,7 @@ contains
       if (f%kmid.eq.1) then
         call closest_patch(pz, f%z3, f%z3 + f%z4, .true., s0, v0, d, e)
         rate = max(s0 + v0, 1.0e-3_dp)*norm2(f%z4)
-        on = d.lt.near_ratio*max(norm2(f%z3), norm2(f%z3 + f%z4))
+        on = d.lt.near_off*max(norm2(f%z3), norm2(f%z3 + f%z4))
         ! Kinks: the closest point of the inner ray z3 + th z4 leaves v = 0 or v = ln.
         nb = 0
         if (on) then
@@ -547,7 +549,7 @@ contains
         vs = -dot_product(pz, dz)/(dzn*dzn)
         d = norm2(pz + vs*dz)
         call face_rule(c, ln, vs, max(d/dzn, min_width), &
-             norm2(pz + min(max(vs, 0.0_dp), ln)*dz).lt.near_ratio*dzn*ln, .false., dzn, &
+             norm2(pz + min(max(vs, 0.0_dp), ln)*dz).lt.near_on*dzn*ln, .false., dzn, &
              0, brk, sv, wv, nk)
 
         ! v-moments mv(e, ml) = sum_v v^e ma(v, ml) of the kernel moments over the rule.
