@@ -1,5 +1,5 @@
-! Far-pair moments A, C (triangle x triangle) and B (edge x triangle) by the symmetric
-! triangle rules, the a-priori degree model, and exp(ikr) over a strip without libm calls.
+! Far-pair moments A, C (triangle x triangle), B (edge x triangle): symmetric triangle
+! rules, a-priori degree model, libm-free exp(ikr) over strips.
 
 module pm_far
 ! Constants
@@ -16,10 +16,10 @@ module pm_far
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: pm_far_tri
   public :: pm_far_edge
   public :: pm_far_model
@@ -31,25 +31,24 @@ module pm_far
   public :: pm_far_degrees
 
 ! Constant definitions
-! Most Gauss-Legendre points per direction of an edge rule, highest rule degree, most
-! points of a triangle rule, and observation points per exp(ikR) strip.
+! Max Gauss points per edge direction, max rule degree, max triangle-rule points,
+! observation points per exp(ikR) strip.
   integer, parameter :: max_gauss = 21
   integer, parameter :: pm_far_maxdeg = pm_tri_orbit_max_degree
   integer, parameter :: max_points = pm_tri_orbit_max_points
   integer, parameter :: strip_len = 32
-! Most observation points of the pairs evaluated together (at least max_points).
+! Max observation points of pairs done together (>= max_points).
   integer, parameter :: max_obs = 512
-! Calibration of the degree model (pm_far_model, pm_far_b).
+! Degree model calibration (pm_far_model, pm_far_b).
   real(dp), parameter :: c0 = 0.0_dp
   real(dp), parameter :: c1 = 1.5_dp
   real(dp), parameter :: kap = 0.4_dp
   real(dp), parameter :: alpha = 4.0_dp
-! The Dunavant rules with their weighted shapes per order, filled once by pm_far_tables.
+! Dunavant rules with weighted shapes per order; filled once by pm_far_tables.
   integer, parameter :: table_rules = 12
   integer, parameter :: table_degrees(table_rules) = [1, 2, 4, 5, 6, 8, 9, 10, 12, 13, &
        14, 17]
-! The degrees pm_far_rule_degree returns, ascending: the Dunavant rules, then the orbit
-! rules of even degree.
+! Degrees of pm_far_rule_degree, ascending: Dunavant, then even-degree orbit rules.
   integer, parameter :: pm_far_degrees(24) = [table_degrees, 18, 20, 22, 24, 26, 28, 30, &
        32, 34, 36, 38, 40]
   logical, save :: table_ready = .false.
@@ -61,14 +60,13 @@ module pm_far
 contains
 
 !=========================================================================================
-! A_ij = int_T N_i int_T' g N_j, C_ij = int_T N_i int_T' dg/dn' N_j and, with want_g,
-! G_ij = int_T N_i int_T' grad g N_j of the n pairs T = pt(:, :, i), T' = ps given in
-! one frame, by the degree-deg rule on both: a, c (m, m, n) and g (3, m, m, n);
-! grad g = (x - y) F, dg/dn' = (y - x).n' F, F = (ikR - 1) exp(ikR)/(4 pi R^3).  The
-! pairs share the source points and fill the strips together; a pair gets the same values
-! in any company.  The core is compiled per order (far_core3, 6, 10), and its strips
-! start at a 32-byte boundary of w: a stack aligned to 16 bytes only (Win64) would split
-! every other vector access of the accumulators over two cache lines.
+! A_ij = int_T N_i int_T' g N_j, C_ij = int_T N_i int_T' dg/dn' N_j, with want_g
+! G_ij = int_T N_i int_T' grad g N_j; n pairs T = pt(:, :, i), T' = ps, one frame,
+! degree-deg rule on both; a, c (m, m, n), g (3, m, m, n).  grad g = (x - y) F,
+! dg/dn' = (y - x).n' F, F = (ikR - 1) exp(ikR)/(4 pi R^3).  Pairs share source points
+! and strips; values independent of company.  Core per order (far_core3, 6, 10).  Strips
+! start 32-byte aligned in w: 16-byte stack (Win64) would split vector accesses over
+! cache lines.
 
   pure subroutine pm_far_tri(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     implicit none
@@ -105,8 +103,7 @@ contains
 
 
 !=========================================================================================
-! pm_far_tri for the 3 shapes of order 1, with the strip workspaces r, er, ei, gr, gi
-! and ha, hc, hy.
+! pm_far_tri, order 1 (3 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
 
   pure subroutine far_core3(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
        er, ei, gr, gi, ha, hc, hy)
@@ -120,8 +117,7 @@ contains
 
 
 !=========================================================================================
-! pm_far_tri for the 6 shapes of order 2, with the strip workspaces r, er, ei, gr, gi
-! and ha, hc, hy.
+! pm_far_tri, order 2 (6 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
 
   pure subroutine far_core6(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
        er, ei, gr, gi, ha, hc, hy)
@@ -135,8 +131,7 @@ contains
 
 
 !=========================================================================================
-! pm_far_tri for the 10 shapes of order 3, with the strip workspaces r, er, ei, gr, gi
-! and ha, hc, hy.
+! pm_far_tri, order 3 (10 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
 
   pure subroutine far_core10(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
        er, ei, gr, gi, ha, hc, hy)
@@ -150,9 +145,9 @@ contains
 
 
 !=========================================================================================
-! B_ij = int_{edge l of T} N_i int_T' g N_j (arc length, T = pt, T' = ps, edge l from
-! vertex l + 1 to l + 2) by the degree-deg rule on T' and min((deg + 2)/2, max_gauss)
-! Gauss-Legendre points on the edge.
+! B_ij = int_{edge l of T} N_i int_T' g N_j (arc length; T = pt, T' = ps; edge l from
+! vertex l + 1 to l + 2): degree-deg rule on T', min((deg + 2)/2, max_gauss) Gauss
+! points on the edge.
 
   pure subroutine pm_far_edge(pt, l, ps, p, k, deg, b)
     implicit none
@@ -183,7 +178,7 @@ contains
     be(i2, 1:ng) = tg(1:ng)
     call weighted_shapes(p, ng, be, wg, ne)
 
-    ! Nodes are relative to pt(:, i1) with x = t e on the edge; s = |e| |T'|/(4 pi).
+    ! Nodes relative to pt(:, i1), x = t e on edge; s = |e| |T'|/(4 pi).
     e = pt(:, i2) - pt(:, i1)
     f1 = ps(:, 1) - pt(:, i1)
     f2 = ps(:, 2) - ps(:, 1)
@@ -221,12 +216,11 @@ contains
 
 
 !=========================================================================================
-! Rule degree deg for relative error tol/10 at ratio = distance/diam and its convergence
-! rate s (e-folds per degree), from the ellipse bound: s = min(asinh(sh), (1.5 b/(kap
-! kdiam))^(1/3)) with sh = alpha max(ratio, 1e-3), deg = max(2p + 2, c0 + (b + kap kdiam
-! sinh s)/s), b the tolerance term of pm_far_b and kdiam = |k| diam; calibrated against
-! degree 40 on random far pairs of three shapes and on sphere fills (k diam 0.7 to 3) so
-! that the ladder of pm_moments, which starts at this rule, rarely climbs.
+! Degree deg for relative error tol/10 at ratio = distance/diam, rate s (e-folds per
+! degree), ellipse bound: s = min(asinh(sh), (1.5 b/(kap kdiam))^(1/3)),
+! sh = alpha max(ratio, 1e-3), deg = max(2p + 2, c0 + (b + kap kdiam sinh s)/s),
+! b from pm_far_b, kdiam = |k| diam.  Calibrated against degree 40 so the pm_moments
+! ladder rarely climbs.
 
   pure subroutine pm_far_model(ratio, kdiam, b, p, deg, rate)
     implicit none
@@ -255,12 +249,10 @@ contains
 
 
 !=========================================================================================
-! asinh x for x > 0 within four units in the last place and without libm calls:
-! asinh x = log(x + sqrt(x^2 + 1)) by pm_flog, except below x = 1/(2 sqrt 2), where the
-! argument is within sqrt(2) of 1 and pm_flog would lose the difference: there
-! z - 1 = x + x^2/(1 + sqrt(1 + x^2)) is free of cancellation and
-! asinh x = 2 atanh((z - 1)/(z + 1)) by the series of atanh to t^21 (|t| < 0.1716, its
-! tail below 1e-18).  The library asinh above x = 1e8, where z = 2x to rounding anyway.
+! asinh x, x > 0, <= 4 ulp, no libm: log(x + sqrt(x^2 + 1)) by pm_flog.  Below
+! x = 1/(2 sqrt 2) avoid cancellation: z - 1 = x + x^2/(1 + sqrt(1 + x^2)),
+! asinh x = 2 atanh((z - 1)/(z + 1)), atanh series to t^21 (|t| < 0.1716, tail < 1e-18).
+! Library asinh above x = 1e8.
 
   pure real(dp) function fasinh(x)
     implicit none
@@ -290,8 +282,8 @@ contains
 
 
 !=========================================================================================
-! The tolerance term b = (max(0, log10(1/tol)) + c1) ln 10 of the degree model: a caller
-! that classifies many pairs takes it once instead of a logarithm per pair.
+! Degree-model tolerance term b = (max(0, log10(1/tol)) + c1) ln 10; once per caller,
+! not per pair.
 
   pure real(dp) function pm_far_b(tol)
     implicit none
@@ -307,9 +299,9 @@ contains
 
 
 !=========================================================================================
-! Rule of degree d = max(1, min(deg, pm_far_maxdeg)) on the triangle: barycentric nodes
-! bq(:, 1:nq), weights wq summing to 1; Dunavant for d <= 17, else the node-elimination
-! rule of the next even degree (a third fewer points than the Gauss product of d).
+! Triangle rule, degree d = max(1, min(deg, pm_far_maxdeg)): nodes bq(:, 1:nq), weights
+! wq (sum 1); Dunavant for d <= 17, else node-elimination rule of next even degree
+! (a third fewer points than Gauss product).
 
   pure subroutine far_rule(deg, nq, bq, wq)
     implicit none
@@ -336,7 +328,7 @@ contains
 
 
 !=========================================================================================
-! Rule of degree deg with its weighted shapes of order p, from the tables when filled.
+! Rule of degree deg with order-p weighted shapes; from tables when filled.
 
   pure subroutine far_setup(deg, p, nq, bq, wq, nw)
     implicit none
@@ -368,7 +360,7 @@ contains
 
 
 !=========================================================================================
-! Fills the rule tables (once, before the first evaluation on any thread).
+! Fills rule tables (once, before first evaluation on any thread).
 
   subroutine pm_far_tables() bind(c, name='pm_far_tables')
     implicit none
@@ -391,7 +383,7 @@ contains
 
 
 !=========================================================================================
-! Degree of the rule far_rule uses for deg; equal degrees mean the same rule.
+! Degree far_rule uses for deg; equal degree = same rule.
 
   pure integer function pm_far_rule_degree(deg)
     implicit none
@@ -412,7 +404,7 @@ contains
 
 
 !=========================================================================================
-! nw(j, i) = wq(i) N_j(bq(:, i)) for i <= n, the shapes in pm_shapes node order.
+! nw(j, i) = wq(i) N_j(bq(:, i)), i <= n, pm_shapes node order.
 
   pure subroutine weighted_shapes(p, n, bq, wq, nw)
     implicit none
@@ -444,9 +436,8 @@ contains
 
 
 !=========================================================================================
-! er + i ei = exp(ikr) for r(1:n) by Taylor series after reducing Re(k) r modulo pi/2 and
-! -Im(k) r modulo ln 2, free of libm calls so the loops vectorize; exp when |k| r > 1e8 or
-! |Im k| r > 440.
+! er + i ei = exp(ikr), r(1:n): Taylor after reducing Re(k) r mod pi/2, -Im(k) r mod
+! ln 2; libm-free so loops vectorise.  exp if |k| r > 1e8 or |Im k| r > 440.
 
   pure subroutine pm_eik(k, r, n, er, ei)
     implicit none
@@ -484,7 +475,7 @@ contains
       return
     end if
 
-    ! cos t + i sin t for t = Re(k) r follows from u = t - q pi/2 and the quadrant q.
+    ! cos t + i sin t, t = Re(k) r, from u = t - q pi/2 and quadrant q.
     if (abs(kr).gt.0) then
       do i = 1, n
         t = kr*r(i)
@@ -507,7 +498,7 @@ contains
       ei = 0
     end if
 
-    ! Scale by exp(t) = exp(u) 2^q with t = -Im(k) r and u = t - q ln 2 (2^q set bitwise).
+    ! Scale by exp(t) = exp(u) 2^q, t = -Im(k) r, u = t - q ln 2 (2^q bitwise).
     if (abs(ki).gt.0) then
       do i = 1, n
         t = -ki*r(i)

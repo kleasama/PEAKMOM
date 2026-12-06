@@ -1,6 +1,6 @@
-! Lagrange nodal shapes of order p <= 3 on a triangle, N_j = prod_i R(abc(i, j), lambda_i)
-! with R(a, t) = prod_(k=0..a-1) (p t - k)/(k + 1).  Node order: vertices, the interior
-! nodes of edge l from vertex l + 1 to vertex l + 2, interior nodes.
+! Lagrange shapes, order p <= 3, on a triangle: N_j = prod_i R(abc(i, j), lambda_i),
+! R(a, t) = prod_(k=0..a-1) (p t - k)/(k + 1).  Node order: vertices, edge l nodes from
+! vertex l + 1 to l + 2, interior.
 
 module pm_shapes
 ! Constants
@@ -8,10 +8,10 @@ module pm_shapes
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: pm_max_shapes
   public :: pm_shape_nodes
   public :: pm_shape_eval
@@ -19,7 +19,7 @@ module pm_shapes
 ! Constant definitions
   integer, parameter :: pm_max_order = 3
   integer, parameter :: pm_max_shapes = 10
-! The multi-indices of the nodes, node_abc(:, j, p), in the node order above.
+! Node multi-indices node_abc(:, j, p).
   integer, parameter :: node_abc(3, pm_max_shapes, pm_max_order) = reshape([ &
        1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, &
        0, 0, 0, &
@@ -31,7 +31,7 @@ module pm_shapes
 contains
 
 !=========================================================================================
-! Number m = (p + 1)(p + 2)/2 of the shapes of order p.
+! Shape count m = (p + 1)(p + 2)/2.
 
   pure subroutine pm_shape_count(p, m, status)
     implicit none
@@ -52,8 +52,7 @@ contains
 
 
 !=========================================================================================
-! Multi-indices abc(:, j) of the nodes of order p, node j at sum_i abc(i, j) v_i/p for the
-! vertices v_i.
+! Node multi-indices abc(:, j) for order p; node j at sum_i abc(i, j) v_i/p.
 
   pure subroutine pm_shape_nodes(p, abc, status)
     implicit none
@@ -75,7 +74,7 @@ contains
 
 
 !=========================================================================================
-! Values vals(j) = N_j(bary) of the shapes of order p at barycentric coordinates bary.
+! vals(j) = N_j(bary), order p.
 
   pure subroutine pm_shape_eval(p, bary, vals, status)
     implicit none

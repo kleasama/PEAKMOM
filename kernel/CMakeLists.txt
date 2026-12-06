@@ -16,8 +16,8 @@ option(PM_COVERAGE "Instrument the baseline library and its tests for gcov" OFF)
 set(PM_WIN $<PLATFORM_ID:Windows>)
 set(PM_ARCH $<$<BOOL:${PM_MARCH}>:-march=${PM_MARCH}>)
 set(PM_COV $<$<BOOL:${PM_COVERAGE}>:--coverage>)
-# Flags by compiler, GNU or IntelLLVM (ifx, icx): PM_FSTD for every Fortran target, PM_FFLAGS
-# for the libraries, PM_FTEST for the test programs.  Intel: IEEE arithmetic as with GNU.
+# Flags, GNU or IntelLLVM (ifx, icx): PM_FSTD all Fortran, PM_FFLAGS libraries, PM_FTEST
+# tests.  Intel: IEEE arithmetic as GNU.
 set(PM_IFP -fp-model=precise -fimf-arch-consistency=true -no-ftz)
 if(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
   set(PM_FSTD -stand f18 -warn all,errors,stderrors ${PM_IFP})
@@ -25,7 +25,7 @@ if(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
     $<$<CONFIG:Debug>:-O0 -g -check all,noarg_temp_created,nouninit -traceback>)
   set(PM_FTEST ${PM_FSTD} -O2)
   set(PM_FLINK -static-intel)
-  set(CMAKE_C_IMPLICIT_LINK_LIBRARIES "")  # ifx adds the Intel runtime itself, statically
+  set(CMAKE_C_IMPLICIT_LINK_LIBRARIES "")  # ifx links its runtime statically
 else()
   set(PM_FSTD -std=f2018 -ffree-line-length-90 -Wall -Wextra -Wpedantic -Werror)
   set(PM_FFLAGS ${PM_FSTD} -frecursive -fstack-arrays
@@ -51,8 +51,8 @@ if(NOT SKBUILD)
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../lib)
 endif()
 
-# 1 in <out> when the compiler takes -march=<level> and the CPU has the features <ARGN>, those
-# peakmom_cpu_v3 or v4 asks, so that the suites of a library are registered only where it runs.
+# <out> = 1 if compiler takes -march=<level> and CPU has features <ARGN> (as
+# peakmom_cpu_v3/v4 ask); suites registered only where the library runs.
 function(pm_host_runs level out)
   include(CheckCSourceRuns)
   set(CMAKE_REQUIRED_FLAGS -march=${level})
@@ -63,9 +63,8 @@ function(pm_host_runs level out)
   set(${out} ${${out}} PARENT_SCOPE)
 endfunction()
 
-# The library <name> from the sources compiled with the extra flags <arch>; its suites run
-# when <runnable> is true.  The baseline library (cov true) carries the coverage flags.  A
-# wheel build (SKBUILD) makes the library alone.
+# Library <name> with extra flags <arch>; suites run if <runnable>.  cov: coverage flags
+# (baseline).  SKBUILD: library only.
 function(pm_library name arch runnable cov)
   set(flags ${arch} $<$<BOOL:${cov}>:${PM_COV}>)
   add_library(${name}_core OBJECT ${PM_SOURCES})
@@ -83,8 +82,8 @@ function(pm_library name arch runnable cov)
   if(SKBUILD)
     return()
   endif()
-  # Copied under a temporary name and renamed: a process that has the old library loaded
-  # keeps it instead of reading a half-written file.
+  # Copy to temp name, then rename: a process with the old library never reads a partial
+  # file.
   add_custom_command(TARGET ${name} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${name}>
       ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>.tmp
@@ -113,9 +112,8 @@ function(pm_library name arch runnable cov)
   endif()
 endfunction()
 
-# The themed suites test/test_<theme>.f90 run the checks named on their command line; each
-# check is a test of its own, named by its case label.  Every case line of a suite must be
-# a list of labels of [a-z0-9_] on one line, or a check would never run.
+# Suites test/test_<theme>.f90 run checks named on the command line; one test per case
+# label.  Case lines must list [a-z0-9_] labels on one line, else a check never runs.
 set(PM_THEMES contract operators batch geometry scale points symmetry identity convergence extremes)
 foreach(t ${PM_THEMES})
   file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 lines REGEX "^ *case *\\(")
@@ -147,8 +145,8 @@ if(PM_X86)
     endif()
   endif()
 endif()
-# pip install, python -m build (scikit-build-core): the libraries and the binding as the
-# package peakmom of the wheel.
+# pip install, python -m build (scikit-build-core): libraries and binding as wheel package
+# peakmom.
 if(SKBUILD)
   install(TARGETS ${PM_INSTALL} LIBRARY DESTINATION peakmom RUNTIME DESTINATION peakmom
     ARCHIVE EXCLUDE_FROM_ALL)
@@ -156,9 +154,8 @@ if(SKBUILD)
   return()
 endif()
 
-# -DPM_PROFILE=ON adds profile_peakmom: one single-threaded fill (test/profile.f90) of the
-# release library plus -g, sampled by test/profile_sampler.c.  validation/profile.py runs it
-# and turns the samples into lines.
+# -DPM_PROFILE=ON: profile_peakmom, one single-thread fill (test/profile.f90), release
+# + -g, sampled by test/profile_sampler.c; validation/profile.py maps samples to lines.
 if(PM_PROFILE)
   set(PM_PROFILE_MARCH "x86-64-v3" CACHE STRING "-march of the profile build")
   add_library(peakmom_pg OBJECT ${PM_SOURCES})
@@ -184,8 +181,8 @@ set_target_properties(test_c PROPERTIES LINKER_LANGUAGE Fortran)
 target_link_options(test_c PRIVATE ${PM_COV} $<${PM_WIN}:-static> $<$<Fortran_COMPILER_ID:IntelLLVM>:-nofor-main>)
 add_test(NAME c COMMAND test_c)
 
-# make memcheck: the baseline test programs under valgrind, one process per check so that
-# ctest -j spreads a suite over the cores; label memcheck, which the test presets leave out.
+# make memcheck: baseline tests under valgrind, one process per check (ctest -j spreads);
+# label memcheck, excluded by test presets.
 find_program(PM_VALGRIND valgrind)
 if(PM_VALGRIND)
   set(PM_VG ${PM_VALGRIND} -q --error-exitcode=1)
@@ -202,8 +199,8 @@ if(PM_VALGRIND)
   set_tests_properties(${PM_MEMCHECK} PROPERTIES LABELS memcheck SKIP_RETURN_CODE 77)
 endif()
 
-# The tutorial of ../docs/peakmom.tex in C, C++, Fortran, Python and Octave (MATLAB: mex
-# -output peakmom peakmom_mex.c): the same plate, the same RCS.
+# ../docs/peakmom.tex tutorial in C, C++, Fortran, Python, Octave (MATLAB: mex -output
+# peakmom peakmom_mex.c): same plate, same RCS.
 add_executable(example_c examples/plate.c)
 target_compile_options(example_c PRIVATE ${PM_CFLAGS})
 target_include_directories(example_c PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -242,7 +239,7 @@ if(PM_MKOCTFILE AND PM_OCTAVE)
 endif()
 if(PM_MKOCTFILE AND PM_OCTAVE AND PM_OCTAVE_VERSION VERSION_GREATER_EQUAL 8.4)
   set(PM_MEX ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/peakmom.mex)
-  # mkoctfile keeps the distribution's CFLAGS and appends these; -Werror in CI only
+  # mkoctfile appends these to distribution CFLAGS; -Werror in CI only
   add_custom_command(OUTPUT ${PM_MEX} DEPENDS peakmom_mex.c
     COMMAND ${PM_MKOCTFILE} --mex -R2018a -Wall -Wextra $<$<BOOL:$ENV{CI}>:-Werror>
       -o ${PM_MEX} ${CMAKE_CURRENT_SOURCE_DIR}/peakmom_mex.c
@@ -262,10 +259,9 @@ if(Python3_FOUND)
   set_property(TEST example_py APPEND PROPERTY ENVIRONMENT PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
-# Install: the libraries the host can build, the C header, the Fortran interface as source
-# and as the compiled module peakmom.mod, the Python package peakmom in the directory of the
-# libraries, which its loader searches, the package config (find_package(peakmom) gives the
-# target peakmom::peakmom) and peakmom.pc for pkg-config.
+# Install: buildable libraries, C header, Fortran interface (source, peakmom.mod), Python
+# package in library directory (loader searches it), package config (peakmom::peakmom),
+# peakmom.pc.
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 add_library(peakmom_mod OBJECT peakmom.f90)
@@ -296,15 +292,14 @@ Cflags: -I\${includedir}
 Libs: -L\${libdir} -l$<TARGET_LINKER_FILE_BASE_NAME:peakmom>
 ")
 install(FILES ${CMAKE_BINARY_DIR}/peakmom.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
-# -lpeakmom finds peakmom.dll.a on Windows and lib<name>.so (.dylib) elsewhere: a link to it.
+# -lpeakmom: peakmom.dll.a on Windows, else link lib<name>.so (.dylib) to it.
 if(NOT WIN32)
   install(CODE "file(CREATE_LINK $<TARGET_FILE_NAME:peakmom> \$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/\
 ${CMAKE_INSTALL_LIBDIR}/lib$<TARGET_LINKER_FILE_BASE_NAME:peakmom>${CMAKE_SHARED_LIBRARY_SUFFIX} SYMBOLIC)")
 endif()
 
-# The install tree in build/<preset>/inst: the tutorial programs built against it with
-# find_package and with pkg-config (examples/CMakeLists.txt), its Python package imported
-# from there alone.
+# Install tree build/<preset>/inst: tutorials built via find_package and pkg-config
+# (examples/CMakeLists.txt); Python package imported from there only.
 add_test(NAME install COMMAND ${CMAKE_COMMAND} --install ${CMAKE_BINARY_DIR}
   --prefix ${CMAKE_BINARY_DIR}/inst --config $<CONFIG>)
 add_test(NAME consumer COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test

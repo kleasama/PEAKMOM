@@ -1,11 +1,9 @@
-! Non-touching near pairs: A, C over T = pt and B over an edge of T against the
-! potentials of T' = ps, exact up to a smooth remainder (the even powers of ikR through
-! the eighth in closed form, the rest by a rule on T').  The outer rules are collapsed
-! from the vertex of T farthest from T' and panelled with sinh maps about the parameters
-! where the rays pass closest to the edges of T', with breakpoints where they cross its
-! face.  A thin T', whose shapes cancel in the closed forms (see shape_cond), is
-! collapsed from its sharpest vertex instead: exact moments along each ray, a panelled
-! rule across.
+! Non-touching near pairs: A, C over T = pt, B over an edge of T, against T' = ps
+! potentials; even powers of ikR to the eighth in closed form, smooth remainder by a rule
+! on T'.  Outer rules collapsed from the vertex of T farthest from T', sinh-panelled about
+! closest approaches to edges of T', breakpoints at face crossings.  Thin T' (shapes
+! cancel in closed forms, shape_cond): collapsed from its sharpest vertex, exact ray
+! moments, panelled rule across.
 
 module pm_near
 ! Constants
@@ -22,53 +20,50 @@ module pm_near
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: pm_near_tri
   public :: pm_near_edge
   public :: pm_near_floor
   public :: pm_near_thin
 
 ! Constant definitions
-! Centres per level, oscillation points per panel, points per remainder strip, the width
-! below which a centre is active and the smallest width.
+! Centres per level, oscillation points per panel, points per remainder strip, centre
+! activation width, minimum width.
   integer, parameter :: max_centers = 12
   integer, parameter :: max_extra = 16
   integer, parameter :: rstrip = 32
   real(dp), parameter :: active_ratio = 0.5_dp
   real(dp), parameter :: min_width = 1.0e-15_dp
-! Remainder degree p + (lg + 1)(1 + rem_tol kd) + rem_kd kd - rem_shift, lg = log10(1/tol),
-! kd = |k| dmax over the pair (calibrated: a decade per degree at kd = 2.5, per 0.6 degree
-! at 12); the
-! floors of the arithmetic and of the cancellation cancel_eps (|k| diam)^6/720 of the
-! static series.
+! Remainder degree p + (lg + 1)(1 + rem_tol kd) + rem_kd kd - rem_shift; lg = log10(1/tol)
+! and kd = |k| dmax (calibrated).  Floors: arithmetic; static-series cancellation
+! cancel_eps (|k| diam)^6/720.
   real(dp), parameter :: rem_tol = 0.07_dp
   real(dp), parameter :: rem_kd = 0.46_dp
   real(dp), parameter :: rem_shift = 3.0_dp
-! Check of the remainder rule against the rule six degrees away; when it misses tol/10 the
-! degree grows by the worst observed rate rem_rate (decades per degree), at most to 40.
+! Remainder rule checked against rule six degrees away; if it misses tol/10, degree grows
+! by worst rate rem_rate (decades per degree), max 40.
   integer, parameter :: rem_step = 6
   real(dp), parameter :: rem_rate = 0.25_dp
   real(dp), parameter :: arith_eps = 3.0e-14_dp
   real(dp), parameter :: cancel_eps = 1.0e-15_dp
-! A ray dl >= ray_far of its length from x: Gauss-Legendre of ceiling(mmax/2 + ray_exp/
-! asinh(2 dl)) points, at most ray_gauss (R has no branch point inside the ellipse of foci
-! 0, 1 and semi-minor axis dl).
+! Ray dl >= ray_far of its length from x: Gauss-Legendre, ceiling(mmax/2 + ray_exp/
+! asinh(2 dl)) points, max ray_gauss (no branch point in ellipse: foci 0, 1, semi-minor
+! dl).
   real(dp), parameter :: ray_far = 0.5_dp
   real(dp), parameter :: ray_exp = 20.0_dp
   integer, parameter :: ray_gauss = 25
-! Growth of the shapes of T' from which the static series alone makes it thin
-! (shape_cond), measured: below it the collapsed route gains under two decades.
+! T' shape growth above which T' is thin (shape_cond); measured: below it collapsed route
+! gains < 2 decades.
   real(dp), parameter :: thin_gamma = 100.0_dp
 
 ! Type definitions
   type pair_ctx
-    ! T, T', their unit normals, twice the area of T and |k|; remainder rule on T': nrem
-    ! points yr and nr(i, j) = w_i N_j(yr(:, i)) |T'|/(4 pi); base order n and at most nj
-    ! oscillation points per panel; thin: T' collapsed from its vertex ia_s (node
-    ! exponents abc, twice its area a2s).
+    ! T, T', unit normals, 2 area of T, |k|; remainder rule on T': nrem points yr,
+    ! nr(i, j) = w_i N_j(yr(:, i)) |T'|/(4 pi); base order n, max nj oscillation points
+    ! per panel; thin: T' collapsed from vertex ia_s (exponents abc, 2 area a2s).
     real(dp) :: pt(3, 3), ps(3, 3), nt(3), ns(3), a2, ak, a2s
     real(dp) :: yr(3, pm_tri_product_max_points), nr(pm_tri_product_max_points, 10)
     complex(dp) :: k
@@ -77,7 +72,7 @@ module pm_near
   end type pair_ctx
 
   type level
-    ! Active sinh centres cen with widths wid, and breakpoints brk, on [0, 1].
+    ! Active sinh centres cen, widths wid, breakpoints brk on [0, 1].
     integer :: nc = 0, nb = 0
     real(dp) :: cen(max_centers), wid(max_centers), brk(4)
   end type level
@@ -85,9 +80,9 @@ module pm_near
 contains
 
 !=========================================================================================
-! A_ij = int_T N_i int_T' g N_j in a and, with want_c, C_ij = int_T N_i int_T' dg/dn' N_j
-! in c, i, j <= m = (p + 1)(p + 2)/2, by the collapsed rule of base order n; est_rem
-! is the measured error of the remainder rule (Section remainder_check).
+! A_ij = int_T N_i int_T' g N_j in a; with want_c C_ij = int_T N_i int_T' dg/dn' N_j in
+! c; i, j <= m = (p + 1)(p + 2)/2; collapsed rule, base order n; est_rem = measured
+! remainder-rule error.
 
   pure subroutine pm_near_tri(pt, ps, p, k, tol, n, want_c, a, c, est_rem)
     implicit none
@@ -122,7 +117,7 @@ contains
     a(1:cx%m, 1:cx%m) = 0
     if (want_c) c(1:cx%m, 1:cx%m) = 0
 
-    ! Apex a0: the vertex of T farthest from T'; rays from it to the edge (b, c).
+    ! Apex a0: vertex of T farthest from T'; rays to edge (b, c).
     do l = 1, 3
       dv(l) = pt_tri(pt(:, l), ps)
     end do
@@ -134,10 +129,9 @@ contains
     ec = pt(:, ic) - a0
     el = norm2(ec - eb)
 
-    ! v-level: for each edge of T', the rays through the point of T closest to it, through
-    ! its point closest to the apex and through its closest point to the edge (b, c); the
-    ! rays through the projected vertices of T' and along the edges from b and c; at their
-    ! widths in v.  A breakpoint where (b, c) crosses the face of T'.
+    ! v-level, per edge of T': rays through its closest point to T, to the apex, to edge
+    ! (b, c); rays through projected vertices of T' and along edges from b, c; with widths
+    ! in v.  Breakpoint where (b, c) crosses the face of T'.
     lv%nc = 0
     lv%nb = 0
     call add_center(lv, 0.0_dp, pt_tri(pt(:, ib), ps)/el)
@@ -159,7 +153,7 @@ contains
     end do
     call seg_hits_at(pt(:, ib), pt(:, ic), ps, xc, hit)
     if (hit) call add_break(lv, norm2(xc - pt(:, ib))/el)
-    ! Each rule in chunks of whole sub-intervals that fit its arrays (iv1, iu1: the next).
+    ! Each rule in chunks of whole sub-intervals that fit (iv1, iu1: next).
     iv1 = 1
     do while (iv1.gt.0)
       call line_rule(cx, lv, cx%ak*el, sv, wv, nvp, iv1)
@@ -167,8 +161,7 @@ contains
         v = sv(iv)
         e = (1 - v)*eb + v*ec
         en = norm2(e)
-        ! u-level: the closest approach of the ray to T' and to each of its edges, and its
-        ! face crossing.
+        ! u-level: ray closest approach to T' and its edges; face crossing.
         lu%nc = 0
         lu%nb = 0
         call seg_tri_at(a0, a0 + e, ps, xc, d)
@@ -217,8 +210,8 @@ contains
 
 !=========================================================================================
 ! B_ij = int_(edge l of T) N_i int_T' g N_j in b (arc length; edge l from pt(:, l + 1) to
-! pt(:, l + 2), cyclic), i, j <= (p + 1)(p + 2)/2, by the panelled rule of base order n;
-! est_rem is the measured error of the remainder rule.
+! pt(:, l + 2), cyclic), i, j <= (p + 1)(p + 2)/2; panelled rule, base order n;
+! est_rem = measured remainder-rule error.
 
   pure subroutine pm_near_edge(pt, l, ps, p, k, tol, n, b, est_rem)
     implicit none
@@ -297,9 +290,8 @@ contains
 
 
 !=========================================================================================
-! Accuracy floor of the potentials: tol/10 for the remainder rule, the arithmetic, the
-! cancellation of the static series, or that of the shapes of T' in the closed forms
-! through it unless T' takes the collapsed route.
+! Potential accuracy floor: max of tol/10 (remainder rule), arithmetic, static-series
+! cancellation, T' shape cancellation (unless collapsed route).
 
   pure real(dp) function pm_near_floor(pt, ps, p, k, tol)
     implicit none
@@ -327,7 +319,7 @@ contains
 
 
 !=========================================================================================
-! True when T' = ps is thin at tol (shape_cond).
+! True if T' = ps thin at tol (shape_cond).
 
   pure logical function pm_near_thin(pt, ps, p, k, tol)
     implicit none
@@ -349,11 +341,10 @@ contains
 
 
 !=========================================================================================
-! Cancellation of the shapes of T' in the closed forms, cancel_eps c, c = (diam' diam/
-! 2|T'|)^(p + 1) the growth of their affine factors (diam the larger diameter of the pair,
-! diam' that of T'), grown by the static series to cf = cancel_eps c sum_(q <= 3)
-! (|k| dmax)^(2q)/(2q)!.  T' is thin when cancel_eps c passes tol/10, or cf does with c
-! above thin_gamma.
+! T' shape cancellation in closed forms: cancel_eps c, c = (diam' diam/2|T'|)^(p + 1)
+! (diam: larger of pair, diam': T'); with static series cf = cancel_eps c
+! sum_(q <= 3) (|k| dmax)^(2q)/(2q)!.  Thin if cancel_eps c > tol/10, or cf > tol/10 with
+! c > thin_gamma.
 
   pure subroutine shape_cond(pt, ps, p, k, tol, cf, thin)
     implicit none
@@ -389,10 +380,9 @@ contains
 
 
 !=========================================================================================
-! Pair context: geometry, orders (n and the oscillation points of the pair diameter) and
-! the remainder rule of T' at the model degree for the phase range |k| dmax, dmax the
-! largest distance between vertices of the pair, capped at the largest rule so that the
-! check compares two different rules there.
+! Pair context: geometry, orders (n, oscillation points for pair diameter), remainder
+! rule on T' at model degree for |k| dmax (dmax max vertex distance), capped below the
+! largest rule so the check compares two rules.
 
   pure subroutine setup(pt, ps, p, k, tol, n, want_c, cx)
     implicit none
@@ -416,7 +406,7 @@ contains
     cx%ns = tri_normal(ps)
     cx%a2 = norm2(cross3(pt(:, 2) - pt(:, 1), pt(:, 3) - pt(:, 1)))
     cx%a2s = norm2(cross3(ps(:, 2) - ps(:, 1), ps(:, 3) - ps(:, 1)))
-    ! A thin T' is collapsed from its sharpest vertex.
+    ! Thin T' collapsed from sharpest vertex.
     call shape_cond(pt, ps, p, k, tol, cf, cx%thin)
     do i = 1, 3
       d1 = ps(:, mod(i, 3) + 1) - ps(:, i)
@@ -448,8 +438,7 @@ contains
 
 
 !=========================================================================================
-! Collapsed coordinates (u, v) of the point r = u ((1 - v) eb + v ec) of the triangle
-! (0, eb, ec) with unit normal nt.
+! Collapsed (u, v) of r = u ((1 - v) eb + v ec) in triangle (0, eb, ec), unit normal nt.
 
   pure subroutine collapsed(r, eb, ec, nt, u, v)
     implicit none
@@ -474,8 +463,8 @@ contains
 
 
 !=========================================================================================
-! Adds the sinh centre cen of width wid to lv when active and not within the width of a
-! centre already there (the narrower one stays).
+! Adds sinh centre cen, width wid, to lv if active and not within the width of an
+! existing centre (narrower stays).
 
   pure subroutine add_center(lv, cen, wid)
     implicit none
@@ -507,7 +496,7 @@ contains
 
 
 !=========================================================================================
-! Adds the breakpoint b to lv when inside (0, 1).
+! Adds breakpoint b to lv if in (0, 1).
 
   pure subroutine add_break(lv, b)
     implicit none
@@ -527,11 +516,10 @@ contains
 
 
 !=========================================================================================
-! Rule s, ws on [0, 1] for the level lv: sub-intervals bounded by the breakpoints and the
-! midpoints between the centres that fall inside (a centre may lie outside [0, 1]), each
-! sinh-mapped about its nearest centre (plain Gauss-Legendre without centres) with panels
-! and oscillation points for the phase ak; the sub-intervals from i1 on that fit s, i1
-! then the next (0 after the last).
+! Rule s, ws on [0, 1] for level lv: sub-intervals bounded by breakpoints and centre
+! midpoints (centres may lie outside [0, 1]), each sinh-mapped about nearest centre (plain
+! Gauss-Legendre if none), panels and oscillation points for phase ak.  Sub-intervals
+! from i1 that fit s; i1 then next (0 after last).
 
   pure subroutine line_rule(cx, lv, ak, s, ws, nk, i1)
     implicit none
@@ -548,7 +536,7 @@ contains
     real(dp) :: cen(max_centers), wid(max_centers), bd(max_centers + 6), c, h, t, best, d
     integer :: nb, i, j, np, jn
 
-    ! Centres sorted; bounds 0, 1, the breakpoints and the midpoints, sorted.
+    ! Sort centres; bounds 0, 1, breakpoints, midpoints, sorted.
     cen(1:lv%nc) = lv%cen(1:lv%nc)
     wid(1:lv%nc) = lv%wid(1:lv%nc)
     do i = 2, lv%nc
@@ -591,7 +579,7 @@ contains
     nk = 0
     do i = i1, nb - 1
       if (bd(i + 1) - bd(i).le.1.0e-12_dp) cycle
-      ! The nearest centre to the sub-interval.
+      ! Nearest centre to sub-interval.
       jn = 0
       best = huge(1.0_dp)
       do j = 1, lv%nc
@@ -623,10 +611,10 @@ contains
 
 
 !=========================================================================================
-! Potentials S_j = int_T' g N_j and, with want_c, S'_j = int_T' dg/dn' N_j at x: the terms
-! 1/R .. R^5 and w/R^3 .. w R^5 (w = (x - y).n') of the even powers of ikR in closed form,
-! the remainders (e^z - 1 - z^2/2 - z^4/24 - z^6/720)/R and
-! w ((1 - z) e^z - 1 + z^2/2 + z^4/8 + z^6/144 + z^8/5760)/R^3, z = ikR, by the rule on T'
+! S_j = int_T' g N_j, with want_c S'_j = int_T' dg/dn' N_j at x: terms 1/R .. R^5 and
+! w/R^3 .. w R^5 (w = (x - y).n') of even powers of ikR closed form; remainders
+! (e^z - 1 - z^2/2 - z^4/24 - z^6/720)/R and
+! w ((1 - z) e^z - 1 + z^2/2 + z^4/8 + z^6/144 + z^8/5760)/R^3, z = ikR, by rule on T'
 ! in strips.
 
   pure subroutine potentials(cx, np, xl, s, sp)
@@ -669,9 +657,9 @@ contains
            kk2*sr(ip, 3, 1:m)/5760))))/pi4
       if (cx%ak.le.0) cycle
 
-    ! The strips in real and imaginary parts, as in pm_far: u = z^2 = -k^2 R^2 and, of the
-    ! remainders, a = (e^z - 1 - u/2 - u^2/24 - u^3/720)/R and
-    ! c = w ((1 - z) e^z - 1 + u/2 + u^2/8 + u^3/144 + u^4/5760)/R^3 with z = ikR.
+    ! Strips, real and imaginary parts as pm_far: u = z^2 = -k^2 R^2; remainders
+    ! a = (e^z - 1 - u/2 - u^2/24 - u^3/720)/R,
+    ! c = w ((1 - z) e^z - 1 + u/2 + u^2/8 + u^3/144 + u^4/5760)/R^3, z = ikR.
     kr = real(cx%k, dp)
     ki = aimag(cx%k)
     k2 = real(kk2, dp)
@@ -723,11 +711,10 @@ contains
 
 
 !=========================================================================================
-! The static potentials of a thin T' (as pm_static_eval): T' collapsed from its vertex
-! c = ps(:, ia_s), y = c + u ((1 - v) e_b + v e_c), Jacobian 2|T'| u; along each ray the
-! moments int u^m R^q du (q = -3, -1, 1, 3, 5) are exact (ray_moments) against the shapes
-! as polynomials in u (ray_shapes); across, a rule of the level about the far edge's
-! closest point to x, the rays through the projection of x and along the sides.
+! Static potentials of thin T' (as pm_static_eval): collapsed from c = ps(:, ia_s),
+! y = c + u ((1 - v) e_b + v e_c), Jacobian 2|T'| u.  Exact ray moments int u^m R^q du
+! (q = -3, -1, 1, 3, 5; ray_moments) against shapes as polynomials in u (ray_shapes);
+! across, rule about far-edge closest point, rays through projection of x and sides.
 
   pure subroutine thin_static(cx, x, s0, sr, sd)
     implicit none
@@ -753,7 +740,7 @@ contains
     e = ec - eb
     el = norm2(e)
     w = dot_product(x - c, cx%ns)
-    ! Centres: the far edge's closest point, the sides, the ray through the projection.
+    ! Centres: far-edge closest point, sides, ray through projection.
     lv%nc = 0
     lv%nb = 0
     call pt_seg_at(x, cx%ps(:, ib), cx%ps(:, ic), xc, dd)
@@ -770,7 +757,7 @@ contains
       rate = norm2(cross3(e, pv - c))/norm2(pv - c)*min(ux, 1.0_dp)
       call add_center(lv, vx, dd/max(rate, min_width))
     end if
-    ! Four centres, no breakpoints: at most four sub-intervals, all in sv, wv.
+    ! Four centres, no breakpoints: max four sub-intervals, all in sv, wv.
     iv1 = 1
     call line_rule(cx, lv, cx%ak*el, sv, wv, nv, iv1)
     s0(1:cx%m) = 0
@@ -801,13 +788,11 @@ contains
 
 
 !=========================================================================================
-! Moments mo(m, iq) = int_0^1 u^m R^q du, R^2 = a u^2 + b u + cc = a (u - u*)^2 + rho2
-! with the end values r0, r1 and the least squared distance rho2 (from the vectors: the
-! sums cancel near the line), for q = -3 (iq = 1, with want3), -1, 1, 3, 5 and m <= mmax,
-! by (m + q + 2) a I(m+1) = [u^m R^(q+2)]_0^1 - (m + q/2 + 1) b I(m) - m cc I(m-1) from
-! stable bases.  The recurrence loses a factor of the distance over the length of the ray
-! per step, so a ray at least ray_far of its length from x (the branch points of R as far
-! from [0, 1]) takes Gauss-Legendre (B32).
+! mo(m, iq) = int_0^1 u^m R^q du, R^2 = a u^2 + b u + cc = a (u - u*)^2 + rho2; end values
+! r0, r1, min squared distance rho2 from vectors (sums cancel near line); q = -3 (iq = 1,
+! want3), -1, 1, 3, 5, m <= mmax.  Recurrence (m + q + 2) a I(m+1) = [u^m R^(q+2)]_0^1 -
+! (m + q/2 + 1) b I(m) - m cc I(m-1) from stable bases; loses distance/length per step,
+! so rays >= ray_far of length from x use Gauss-Legendre.
 
   pure subroutine ray_moments(a, b, cc, rho2, r0, r1, mmax, want3, mo)
     implicit none
@@ -846,7 +831,7 @@ contains
     end if
     s0 = -us*sa
     s1 = (1 - us)*sa
-    ! q = -1: the log of the end distances in the form that does not cancel.
+    ! q = -1: log of end distances, non-cancelling form.
     if (us.gt.0 .and. us.lt.1) then
       mo(0, 2) = pm_flog((r1 + s1)*(r0 - s0)/max(rho2, tiny(rho2)))/sa
     else if (s0 + s1.ge.0) then
@@ -864,7 +849,7 @@ contains
       end do
     end do
     if (.not.want3) return
-    ! q = -3: base without cancellation, m = 1 from the m = 0 identity, m = 2 from R^2.
+    ! q = -3: cancellation-free base; m = 1 from m = 0 identity, m = 2 from R^2.
     if (us.gt.0 .and. us.lt.1) then
       mo(0, 1) = ((2*a + b)/r1 - b/r0)/(2*a*max(rho2, tiny(rho2)))
     else
@@ -882,8 +867,8 @@ contains
 
 
 !=========================================================================================
-! Shapes of order p along the ray at v as polynomials cf(a, j) u^a: the local barycentrics
-! 1 - u, (1 - v) u, v u at the vertices ia, ib, ic and the nodal products of pm_shapes.
+! Order-p shapes along ray v as polynomials cf(a, j) u^a: local barycentrics 1 - u,
+! (1 - v) u, v u at ia, ib, ic, nodal products of pm_shapes.
 
   pure subroutine ray_shapes(p, m, abc, ia, ib, ic, v, cf)
     implicit none
@@ -927,8 +912,8 @@ contains
 
 
 !=========================================================================================
-! Rule on T' for the remainders of degree cx%deg (at most 40): points yr(:, i) and
-! weights times shapes nr(i, j) = w_i N_j(yr(:, i)) |T'|/(4 pi).
+! Remainder rule on T', degree cx%deg (<= 40): points yr(:, i), weighted shapes
+! nr(i, j) = w_i N_j(yr(:, i)) |T'|/(4 pi).
 
   pure subroutine remainder_rule(cx)
     implicit none
@@ -959,10 +944,9 @@ contains
 
 
 !=========================================================================================
-! Error est of the remainder rule at the nx sample points xs: the change to the rule
-! rem_step degrees away (above, or below at the cap) relative to the potentials.  When it
-! misses tol/10 the degree grows by the rate rem_rate, at most to the cap, and est is
-! remeasured.
+! Remainder-rule error est at nx samples xs: change versus rule rem_step degrees away
+! (above; below at cap), relative to potentials.  If > tol/10, degree grows by rem_rate up
+! to cap; est remeasured.
 
   pure subroutine remainder_check(cx, tol, nx, xs, est)
     implicit none

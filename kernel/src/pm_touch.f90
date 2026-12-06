@@ -1,10 +1,8 @@
-! Galerkin moments of touching triangle pairs (self, common edge, common vertex) for the
-! kernel g = e^(ikR)/(4 pi R).  Pyramid maps x - y = t zp, zp on a face of the pair,
-! cancel 1/R and (x - y).n'/R^3 in the radial t, whose moments are exact.  The face levels
-! use panelled Gauss-Legendre rules, sinh-mapped about the closest approach of each face
-! to 0 and split where the closest point of the level below changes regime (a kink of
-! the integrand), and the inner level integrates the shapes exactly through the moments
-! of the kernel in its variable.
+! Galerkin moments of touching pairs (self, common edge, common vertex), kernel
+! g = e^(ikR)/(4 pi R).  Pyramid maps x - y = t zp (zp on a pair face) cancel 1/R and
+! (x - y).n'/R^3 in radial t; t moments exact.  Face levels: panelled Gauss-Legendre,
+! sinh-mapped about each face's closest approach to 0, split at kinks (regime change of
+! closest point one level below).  Inner level: shapes exact via kernel moments.
 
 module pm_touch
 ! Constants
@@ -17,16 +15,16 @@ module pm_touch
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: pm_touch_tri
   public :: pm_touch_edge
 
 ! Constant definitions
-! Largest base order, oscillation points per panel, points of a level (five pieces, each
-! halved), points of an inner strip.
+! Max base order, oscillation points per panel, level points (five pieces, halved), inner
+! strip points.
   integer, parameter :: max_order = 32
   integer, parameter :: max_extra = 16
   integer, parameter :: max_gauss = 10*pm_sinh_interval
@@ -35,8 +33,7 @@ module pm_touch
   integer, parameter :: max_simplex = 12
   integer, parameter :: max_points = max_lagrange*max_simplex
   integer, parameter :: max_legendre = 8
-  ! The near tests d < size/2 break a tie towards the graded rule in the sweep and on the
-  ! segment, towards the plain rule on the patches.
+  ! Near tests d < size/2: ties go to graded rule (sweep, segment), plain rule (patches).
   real(dp), parameter :: near_on = 0.5_dp + 1.0e-12_dp, near_off = 0.5_dp - 1.0e-12_dp
   real(dp), parameter :: min_width = 1.0e-15_dp
   real(dp), parameter :: brk_eps = 1.0e-6_dp
@@ -46,7 +43,7 @@ module pm_touch
   real(dp), parameter :: bary3(3) = [0.0_dp, 0.0_dp, 1.0_dp]
   real(dp), parameter :: zero3(3) = 0.0_dp
   real(dp), parameter :: one_over(3) = [1.0_dp, 0.5_dp, 1.0_dp/3]
-  ! Series of l0 = sum z^d/(d + 1)! and of l1 = sum d z^d/(d + 2)!, z = i kap.
+  ! Series l0 = sum z^d/(d + 1)!, l1 = sum d z^d/(d + 2)!, z = i kap.
   real(dp), parameter :: sc0(0:16) = [ &
        1.0000000000000000e+00_dp, 5.0000000000000000e-01_dp, 1.6666666666666666e-01_dp, &
        4.1666666666666664e-02_dp, 8.3333333333333332e-03_dp, 1.3888888888888889e-03_dp, &
@@ -64,31 +61,29 @@ module pm_touch
 
 ! Type definitions
   type pair_tables
-    ! Shape order p with m shapes, nl Lagrange nodes in t, np tensor points, Legendre
-    ! degree nd, base Gauss-Legendre orders n and nmid (middle levels), up to nj
-    ! oscillation points more.
+    ! Order p, m shapes, nl Lagrange nodes in t, np tensor points, Legendre degree nd,
+    ! base orders n, nmid (middle levels), max nj extra oscillation points.
     integer :: p, m, nl, np, nd, n, nmid, nj
-    ! Shape exponents at the local vertices of x and y; Lagrange node of each point.
+    ! Shape exponents at local vertices of x, y; Lagrange node per point.
     integer :: lx(3, pm_max_shapes), ly(3, pm_max_shapes), mp(max_points)
-    ! Tensor points with local barycentrics bq = (1 - t) mu, tp = t and the weight wq of
-    ! mu.
+    ! Tensor points: local barycentrics bq = (1 - t) mu, tp = t, weight wq of mu.
     real(dp) :: bq(3, max_points), tp(max_points), wq(max_points)
-    ! t-weights of the A and C kernels per Legendre degree and Lagrange node.
+    ! A, C kernel t-weights per Legendre degree and Lagrange node.
     real(dp) :: ga(0:max_legendre, max_lagrange), gc(0:max_legendre, max_lagrange)
-    ! Unit normal n' of ps, k = kr + i ki and |k|.
+    ! Unit normal n' of ps; k = kr + i ki; |k|.
     real(dp) :: nrm(3), kr, ki, ak
     complex(dp) :: k
-    ! stat: k = 0; wantc: C moments wanted.
+    ! stat: k = 0; wantc: C wanted.
     logical :: stat, wantc
   end type pair_tables
 
   type face
-    ! Face zp = z0 + o z1 + v (z3 + th z4) in the outer o, middle th and inner v; local
-    ! barycentrics (1 - t) mu + t c, mu on the shared simplex, with c = ca0 + o ca1 on the
-    ! alpha side (x when ax) and c = cb0 + o cb1 + v (cb3 + th cb4) on the beta side.
+    ! Face zp = z0 + o z1 + v (z3 + th z4), outer o, middle th, inner v.  Local
+    ! barycentrics (1 - t) mu + t c, mu on shared simplex; alpha side (x if ax)
+    ! c = ca0 + o ca1, beta side c = cb0 + o cb1 + v (cb3 + th cb4).
     logical :: ax
-    ! Outer level kout: 0 none (o = 0), 2 for zp = z0 + o z1 + v z3, 3 with middle level;
-    ! kmid = 1 with a middle level, jp = 1 with the Jacobian v, lcol = 1 for v <= 1 - o.
+    ! kout: 0 none (o = 0), 2 zp = z0 + o z1 + v z3, 3 with middle level; kmid = 1 middle
+    ! level; jp = 1 Jacobian v; lcol = 1 for v <= 1 - o.
     integer :: kout, kmid, jp, lcol
     real(dp), dimension(3) :: ca0, ca1, cb0, cb1, cb3, cb4, z0, z1, z3, z4
   end type face
@@ -96,9 +91,8 @@ module pm_touch
 contains
 
 !=========================================================================================
-! A_ij = int_T N_i int_T' g N_j and C_ij = int_T N_i int_T' dg/dn' N_j for T = pt and
-! T' = ps sharing at least one vertex by exact coordinate equality; n is the base
-! Gauss-Legendre order.  C is zero unless want_c, and for T = T'.
+! A_ij = int_T N_i int_T' g N_j, C_ij = int_T N_i int_T' dg/dn' N_j; T = pt, T' = ps share
+! >= 1 vertex (exact equality); base order n.  C = 0 unless want_c, and for T = T'.
 
   pure subroutine pm_touch_tri(pt, ps, p, k, n, want_c, a, c)
     implicit none
@@ -141,7 +135,7 @@ contains
     a2s = norm2(nv)
     select case (nsh)
     case (3)
-      ! Self: edges e1, e2 from vertex 1, both sides in the vertex order of pt.
+      ! Self: e1, e2 from vertex 1, pt vertex order both sides.
       ix = [1, 2, 3]
       e(:, 1) = pt(:, 2) - pt(:, 1)
       e(:, 2) = pt(:, 3) - pt(:, 1)
@@ -157,8 +151,8 @@ contains
            e(:, 2) - e(:, 1), zero3, -e(:, 2), zero3)
       nf = 3
     case (2)
-      ! Common edge: local vertices 1, 2 shared; from vertex 1, e1 along the edge and e2,
-      ! e3 to the opposite vertices of pt and ps.
+      ! Common edge: local vertices 1, 2 shared; from vertex 1, e1 along edge, e2, e3 to
+      ! opposite vertices of pt, ps.
       ix = [it(1), it(2), 6 - it(1) - it(2)]
       iy = [js(1), js(2), 6 - js(1) - js(2)]
       e(:, 1) = pt(:, ix(2)) - pt(:, ix(1))
@@ -179,7 +173,7 @@ contains
            -e(:, 3), e(:, 3) - e(:, 1), e(:, 2), zero3)
       nf = 4
     case default
-      ! Common vertex: local vertex 1 shared, edges e1, e2 of pt and e3, e4 of ps.
+      ! Common vertex: local vertex 1 shared; edges e1, e2 of pt, e3, e4 of ps.
       ix = [it(1), mod(it(1), 3) + 1, mod(it(1) + 1, 3) + 1]
       iy = [js(1), mod(js(1), 3) + 1, mod(js(1) + 1, 3) + 1]
       e(:, 1) = pt(:, ix(2)) - pt(:, ix(1))
@@ -202,7 +196,7 @@ contains
       call add_face(cx, f(i), acc, ccc)
     end do
     if (nsh.eq.3) then
-      ! Shape j of ps is shape jj of pt; the faces cover half of T x T, A = acc + acc^T.
+      ! Shape j of ps = shape jj of pt; faces cover half of T x T, A = acc + acc^T.
       call pm_shape_nodes(p, abc, st)
       do j = 1, m
         bet(it) = abc(js, j)
@@ -221,8 +215,8 @@ contains
 
 
 !=========================================================================================
-! B_ij = int_(edge l of pt) N_i int_ps g N_j, arc length on the edge opposite vertex l,
-! for an edge sharing at least one endpoint with a vertex of ps; n is the base order.
+! B_ij = int_(edge l of pt) N_i int_ps g N_j, arc length, edge opposite vertex l; edge
+! shares >= 1 endpoint with ps; base order n.
 
   pure subroutine pm_touch_edge(pt, l, ps, p, k, n, b)
     implicit none
@@ -258,8 +252,7 @@ contains
     b(1:m, 1:m) = 0
     if (ja.eq.0 .and. jb.eq.0) return
     if (ja.gt.0 .and. jb.gt.0) then
-      ! Both endpoints shared: from the first, e1 along the edge and e3 to the third
-      ! vertex of ps.
+      ! Both ends shared: from first, e1 along edge, e3 to third vertex of ps.
       ix = [ia, ib, l]
       iy = [ja, jb, 6 - ja - jb]
       e(:, 1) = pt(:, ib) - pt(:, ia)
@@ -276,7 +269,7 @@ contains
            -e(:, 3), zero3, e(:, 3) - e(:, 1), zero3)
       nf = 3
     else
-      ! One shared endpoint: e1 the edge from it, e3, e4 the edges of ps from it.
+      ! One end shared: e1 edge from it; e3, e4 edges of ps from it.
       i0 = merge(ia, ib, ja.gt.0)
       i1 = merge(ib, ia, ja.gt.0)
       j0 = max(ja, jb)
@@ -309,11 +302,10 @@ contains
 
 
 !=========================================================================================
-! Tables of one pair: the orders (base n, middle levels nmid, up to nj oscillation points
-! for the pair diameter dmax), Lagrange nodes in t, Legendre coefficients of
-! t^ka (1-t)^kb L_m(t) (C kernel t^(ka-1); k = 0: p+2 Gauss nodes and weights), the
-! shared-simplex rule of dimension sdim and the shape exponents at the local vertices
-! ix, iy.
+! Pair tables: orders (base n, middle nmid, max nj oscillation points for diameter dmax),
+! Lagrange nodes in t, Legendre coefficients of t^ka (1-t)^kb L_m(t) (C kernel t^(ka-1);
+! k = 0: p+2 Gauss nodes, weights), shared-simplex rule of dimension sdim, shape
+! exponents at local vertices ix, iy.
 
   pure subroutine setup(p, k, n, ka, kb, sdim, dmax, ix, iy, wantc, c)
     implicit none
@@ -358,7 +350,7 @@ contains
       c%ga(0, 1:c%nl) = wl(1:c%nl)*tl(1:c%nl)**ka*(1 - tl(1:c%nl))**kb
       if (ka.gt.0) c%gc(0, 1:c%nl) = wl(1:c%nl)*tl(1:c%nl)**(ka - 1)*(1 - tl(1:c%nl))**kb
     else
-      ! ga(j, ml) = (2j+1) int_0^1 t^ka (1-t)^kb L_ml(t) P_j(2t-1) dt with nd + 1 nodes.
+      ! ga(j, ml) = (2j+1) int_0^1 t^ka (1-t)^kb L_ml(t) P_j(2t-1) dt, nd + 1 nodes.
       c%nd = ka + kb + c%nl - 1
       call pm_gauss_1d(c%nd + 1, xg, wg, st)
       do it = 1, c%nd + 1
@@ -411,15 +403,13 @@ contains
 
 
 !=========================================================================================
-! Adds face f to acc (A) and ccc (C): alpha-side shapes (outer o only) times the inner
-! sums against the beta-side shapes.  The rules in o and th are panelled Gauss-Legendre,
-! sinh-mapped about the closest approach of the face image to 0 and, when that approach
-! is near, split where the closest point of the inner ray leaves an end (a kink), each
-! piece about the nearest of that approach, the kinks and the least distance of the far
-! end v = ln of the inner rays (the feature of the integrated level when the two
-! triangles run side by side and the near ridge crosses the far end; the widths are the
-! distances over the end's speed); in the inner v the beta-side shapes are polynomials,
-! integrated exactly against the v-moments of the kernel over the same rule.
+! Adds face f to acc (A), ccc (C): alpha-side shapes (outer o only) times inner sums
+! against beta-side shapes.  o, th rules: panelled Gauss-Legendre, sinh-mapped about
+! closest approach of face image to 0; if near, split at kinks (inner-ray closest point
+! leaves an end).  Each piece about nearest of: that approach, kinks, min distance of
+! far end v = ln (near ridge crossing far end when triangles run side by side; width =
+! distance over end speed).  Inner v: beta-side shapes polynomial, exact against kernel
+! v-moments on the same rule.
 
   pure subroutine add_face(c, f, acc, ccc)
     implicit none
@@ -455,7 +445,7 @@ contains
       lb = c%lx
     end if
 
-    ! Outer rule; the sinh width is the closest distance over its growth rate in o.
+    ! Outer rule; sinh width = closest distance over its growth rate in o.
     no = 1
     so(1) = 0
     wo(1) = 1
@@ -473,7 +463,7 @@ contains
         rate = norm2(f%z1 - dot_product(f%z1, f%z3)/z33*f%z3)
       end if
       on = d.lt.near_off*max(norm2(f%z1), norm2(f%z3))
-      ! Kinks: the closest point of the inner ray leaves v = 0 or v = 1 - lcol o.
+      ! Kinks: inner-ray closest point leaves v = 0 or v = 1 - lcol o.
       if (on) then
         call add_breaks(0.0_dp, dot_product(f%z1, f%z3), dot_product(f%z0, f%z3), nb, brk)
         call add_breaks(0.0_dp, f%lcol*z33 - dot_product(f%z1, f%z3), &
@@ -499,7 +489,7 @@ contains
            norm2(f%z1), 0, brk, so, wo, no)
     end select
 
-    ! With ca1 = 0 the alpha-side shapes are fixed and va, vc sum over all outer nodes.
+    ! ca1 = 0: alpha-side shapes fixed; va, vc sum all outer nodes.
     fixa = sum(abs(f%ca1)).le.0
     do i = 1, no
       o = so(i)
@@ -522,7 +512,7 @@ contains
         call closest_patch(pz, f%z3, f%z3 + f%z4, .true., s0, v0, d, e)
         rate = max(s0 + v0, 1.0e-3_dp)*norm2(f%z4)
         on = d.lt.near_off*max(norm2(f%z3), norm2(f%z3 + f%z4))
-        ! Kinks: the closest point of the inner ray z3 + th z4 leaves v = 0 or v = ln.
+        ! Kinks: closest point of inner ray z3 + th z4 leaves v = 0 or v = ln.
         nb = 0
         if (on) then
           call add_breaks(0.0_dp, dot_product(pz, f%z4), dot_product(pz, f%z3), nb, brk)
@@ -552,7 +542,7 @@ contains
              norm2(pz + min(max(vs, 0.0_dp), ln)*dz).lt.near_on*dzn*ln, .false., dzn, &
              0, brk, sv, wv, nk)
 
-        ! v-moments mv(e, ml) = sum_v v^e ma(v, ml) of the kernel moments over the rule.
+        ! mv(e, ml) = sum_v v^e ma(v, ml) over the rule.
         mv(0:c%p, 1:c%nl) = 0
         mcv(0:c%p, 1:c%nl) = 0
         do k0 = 1, nk, strip
@@ -611,14 +601,13 @@ contains
 
 
 !=========================================================================================
-! t-moments ma (A) and mc (C) of the kernels against the Lagrange basis at a strip of
-! face points, the first ns lanes active, with rz = |zp|, zn = zp.n' and the face weights ww
-! (unused lanes: rz of lane ns, ww = 0): the Legendre moments l(d) = int_0^1 P_d(2t-1)
-! e^(i kap t) dt, kap = k rz, in real and imaginary strips.  Lanes with |kap| below kap_fwd take
-! Miller's backward recurrence l(d-1) = l(d+1) - (2d+1) (2i/kap) l(d) from the degree
-! nd + 8 + |kap|/2 of the largest such lane, rescaled when it grows past 1e100, normalised
-! by l(0) or l(1) (Taylor series for |kap| < 1/2); the lanes at or above kap_fwd take the
-! forward recurrence from l(0) and l(1), stable while d < |kap|/2 and nd steps long.
+! t-moments ma (A), mc (C) of kernels against Lagrange basis at a strip of face points;
+! first ns lanes active; rz = |zp|, zn = zp.n', face weights ww (unused lanes: rz of lane
+! ns, ww = 0).  Legendre moments l(d) = int_0^1 P_d(2t-1) e^(i kap t) dt, kap = k rz,
+! real and imaginary strips.  |kap| < kap_fwd: Miller backward recurrence
+! l(d-1) = l(d+1) - (2d+1) (2i/kap) l(d) from degree nd + 8 + |kap|/2 (largest such
+! lane), rescaled past 1e100, normalised by l(0) or l(1) (Taylor for |kap| < 1/2).
+! |kap| >= kap_fwd: forward recurrence from l(0), l(1), stable for d < |kap|/2.
 
   pure subroutine kernel_strip(c, ns, rz, zn, ww, ma, mc)
     implicit none
@@ -650,8 +639,8 @@ contains
     ki = c%ki*rz
     ak = c%ak*rz
     call pm_eik(c%k, rz, strip, er, ei)
-    ! r = 2i q, l0 = -i q (e - 1), l1 = -i q (e + 1 - 2 l0) with q = 1/kap; lanes with
-    ! |kap| < 1/2 take the Taylor series of l0, l1, lanes below 1e-10 r = 0.
+    ! r = 2i q, l0 = -i q (e - 1), l1 = -i q (e + 1 - 2 l0), q = 1/kap; |kap| < 1/2:
+    ! Taylor for l0, l1; below 1e-10: r = 0.
     tr = merge(1/max(ak*ak, tiny(1.0_dp)), 0.0_dp, ak.ge.1.0e-10_dp)
     rr = 2*ki*tr
     ri = 2*kr*tr
@@ -662,9 +651,8 @@ contains
     l1r = 0.5_dp*(ri*wi - rr*wr)
     l1i = -0.5_dp*(rr*wi + ri*wr)
     if (any(ak.lt.0.5_dp)) then
-      ! Horner over the whole strip at once: 17 terms leave the tail of a lane with
-      ! |kap| < 1/2 below 1e-20, and the lanes at or above 1/2 keep the closed form; the
-      ! recurrence triple below is free until then.
+      ! Horner over whole strip: 17 terms give tail < 1e-20 for |kap| < 1/2; other lanes
+      ! keep closed form.
       associate (y0r => far, y0i => fai, y1r => fbr, y1i => fbi, ymt => fcr)
       y0r = sc0(16)
       y0i = 0
@@ -685,7 +673,7 @@ contains
       l1i = merge(y1i, l1i, sel)
       end associate
     end if
-    ! The start degree from the active lanes below kap_fwd; padding lanes repeat lane ns.
+    ! Start degree from active lanes below kap_fwd; padding lanes repeat lane ns.
     kap_fwd = 2*c%nd + 40
     fwd = .false.
     fwd(1:ns) = ak(1:ns).ge.kap_fwd
@@ -694,9 +682,9 @@ contains
       if (.not.fwd(kk)) akm = max(akm, ak(kk))
     end do
     ds = c%nd + 8 + ceiling(0.5_dp*akm)
-    ! f(d-1) = f(d+1) - (2d+1) r f(d) from f(ds+1) = 0, f(ds) = 1, three steps per turn
-    ! rotating the roles of fa, fb, fc; a lane past big is scaled down with what it stored
-    ! (only lanes with |kap| < 0.02 can get there within the steps of ds).
+    ! f(d-1) = f(d+1) - (2d+1) r f(d) from f(ds+1) = 0, f(ds) = 1; three steps per turn,
+    ! rotating fa, fb, fc.  Lane past big scaled down with its stored values (only
+    ! |kap| < 0.02 can get there).
     grd = any(ak(1:ns).ge.1.0e-10_dp .and. ak(1:ns).lt.0.02_dp)
     far = 0
     fai = 0
@@ -728,8 +716,7 @@ contains
     else if (d.eq.1) then
       call miller(1, c%nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
     end if
-    ! Scale every lane by w/l(d) at the degree d = 0 or 1 of the larger |l|; er, ei are
-    ! spent.
+    ! Scale each lane by w/l(d), d = 0 or 1 (larger |l|); er, ei spent.
     associate (qr => er, qi => ei)
     sel = l0r**2 + l0i**2.ge.l1r**2 + l1i**2
     wr = merge(l0r, l1r, sel)
@@ -746,7 +733,7 @@ contains
     end do
     end associate
     if (any(fwd)) then
-      ! l(d+1) = l(d-1) + (2d+1) r l(d) from l(0), l(1), for the lanes at or above kap_fwd.
+      ! l(d+1) = l(d-1) + (2d+1) r l(d) from l(0), l(1); lanes >= kap_fwd.
       far = l0r
       fai = l0i
       fbr = l1r
@@ -777,7 +764,7 @@ contains
         li(kk, 1) = kr(kk)/6
       end do
     end if
-    ! ma = s0 g and, wanted, mc = (s1 - i kap s0) g zn/rz^2, one Lagrange node at a time.
+    ! ma = s0 g; if wanted mc = (s1 - i kap s0) g zn/rz^2; per Lagrange node.
     if (c%wantc) gz = g*zn/rz**2
     do ml = 1, c%nl
       s0r = 0
@@ -803,8 +790,8 @@ contains
 
 
 !=========================================================================================
-! One step of Miller's recurrence over the lanes, fc = fa - (2d+1) r fb (r = rr + i ri),
-! stored as the moment of degree d - 1 when that is at most nd.
+! One Miller step over lanes, fc = fa - (2d+1) r fb (r = rr + i ri); stored as degree
+! d - 1 moment if <= nd.
 
   pure subroutine miller(d, nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
     implicit none
@@ -828,8 +815,8 @@ contains
 
 
 !=========================================================================================
-! Appends the roots of a x^2 + b x + cc (a = 0: linear) inside (brk_eps, 1 - brk_eps) to
-! the nb breakpoints brk.
+! Appends roots of a x^2 + b x + cc (a = 0: linear) in (brk_eps, 1 - brk_eps) to nb
+! breakpoints brk.
 
   pure subroutine add_breaks(a, b, cc, nb, brk)
     implicit none
@@ -871,14 +858,12 @@ contains
 
 
 !=========================================================================================
-! Rule s, ws on [0, ln] of base order n (nmid on a middle level) with the oscillation
-! points of the phase |k| dzn per unit v; when on, sinh-mapped in the pieces between the
-! nb breakpoints brk (fractions of ln), each about the feature nearest to it: cen with
-! width h, cen2 with h2 and the breakpoints with hb (a feature's reach is its width plus
-! its distance from the piece; the later candidates win ties).  A piece whose nearest
-! feature sits at one end and that has a feature reaching it from the other end is halved,
-! each half about its own end (a near ridge that enters at one end and leaves at the
-! other).
+! Rule s, ws on [0, ln], base order n (nmid on middle level), oscillation points for
+! phase |k| dzn per unit v.  If on: sinh-mapped per piece between nb breakpoints brk
+! (fractions of ln) about nearest feature: cen (width h), cen2 (h2), breakpoints (hb);
+! reach = width + distance to piece; later candidates win ties.  Piece with nearest
+! feature at one end and another reaching from the other end: halved, each half about
+! its own end (near ridge entering and leaving).
 
   pure subroutine face_rule(c, ln, cen, h, on, mid, dzn, nb, brk, s, ws, nk, cen2, h2, hb)
     implicit none
@@ -919,7 +904,7 @@ contains
       b(j + 1) = t
       hc(j + 1) = u
     end do
-    ! The candidates, the breakpoints first so that they win ties.
+    ! Candidates, breakpoints first so they win ties.
     cc(1:nb) = b(1:nb)
     nc = nb + 1
     cc(nc) = cen
@@ -938,8 +923,8 @@ contains
         reach(k) = hc(k) + max(lo - cc(k), cc(k) - hi, 0.0_dp)
         if (reach(k).lt.reach(ib)) ib = k
       end do
-      ! The best feature at an end (within its width of it): the best one at the other
-      ! end, if it reaches the piece within a tenth of its length, takes the other half.
+      ! Best feature at an end (within its width): best at other end takes other half if
+      ! it reaches the piece within a tenth of its length.
       io = 0
       if (cc(ib).le.lo + hc(ib) .or. cc(ib).ge.hi - hc(ib)) then
         ro = 0.1_dp*(hi - lo)
@@ -979,8 +964,8 @@ contains
 
 
 !=========================================================================================
-! Nodal shapes v(j, q) of order p at the local barycentric points bl(:, q); lab(:, j)
-! holds the exponents of node j at the local vertices.
+! Order-p shapes v(j, q) at local barycentric points bl(:, q); lab(:, j) = node j
+! exponents at local vertices.
 
   pure subroutine local_shapes(p, m, lab, npt, bl, v)
     implicit none
@@ -1012,8 +997,8 @@ contains
 
 
 !=========================================================================================
-! cf(e, j) = coefficient of v^e in the shape N_j of order p at the local barycentrics
-! b0 + v b1; lab(:, j) holds the exponents of node j at the local vertices.
+! cf(e, j) = coefficient of v^e in order-p N_j at local barycentrics b0 + v b1;
+! lab(:, j) = node j exponents at local vertices.
 
   pure subroutine v_shapes(p, m, lab, b0, b1, cf)
     implicit none
@@ -1062,9 +1047,9 @@ contains
 
 
 !=========================================================================================
-! Closest point to 0 of p0 + s a + v b over the unit square (tri false) or the triangle
-! s, v >= 0, s + v <= 1, at distance d; e = 0 interior, else the active edge (1: s = 0,
-! 2: v = 0, 3: s = 1 or s + v = 1, 4: v = 1).
+! Closest point to 0 of p0 + s a + v b on unit square (tri false) or triangle s, v >= 0,
+! s + v <= 1; distance d; e = 0 interior, else active edge (1: s = 0, 2: v = 0,
+! 3: s = 1 or s + v = 1, 4: v = 1).
 
   pure subroutine closest_patch(p0, a, b, tri, s, v, d, e)
     implicit none
@@ -1088,8 +1073,7 @@ contains
     v = 0
     e = 1
     d = huge(1.0_dp)
-    ! The interior only when the directions are clear of parallel (else its solution is
-    ! noise and the least distance lies on an edge anyway).
+    ! Interior only if directions clear of parallel (else noise; minimum on an edge).
     if (det.gt.par_eps*aa*bb) then
       s1 = (ab*dot_product(p0, b) - bb*dot_product(p0, a))/det
       v1 = (ab*dot_product(p0, a) - aa*dot_product(p0, b))/det
@@ -1101,8 +1085,8 @@ contains
         return
       end if
     end if
-    ! The edges along b (s = 0, 1) first, so that the edges along a win ties: a ridge
-    ! along s has its feature where it crosses an edge along a.
+    ! Edges along b (s = 0, 1) first so edges along a win ties: a ridge along s has its
+    ! feature where it crosses an edge along a.
     do je = 1, merge(3, 4, tri)
       ie = order(je)
       select case (ie)
@@ -1147,9 +1131,8 @@ contains
 
 
 !=========================================================================================
-! Distance d from 0 to the prism z0 + s z1 + a u + b w (s in [0, 1], a, b >= 0, a + b <= 1)
-! and the parameter s of its closest point: the least distance to its five faces, the
-! sides winning ties with the ends (a ridge along s ends where the sides say).
+! Distance d from 0 to prism z0 + s z1 + a u + b w (s in [0, 1], a, b >= 0, a + b <= 1),
+! parameter s of closest point: min over five faces; sides win ties with ends.
 
   pure subroutine closest_sweep(z0, z1, u, w, s, d)
     implicit none

@@ -1,5 +1,5 @@
-! Plane-wave moments P_j(d) = int_T' N_j(y) e^(ik d.y) dS of the nodal shapes N_j by a
-! collapsed Gauss-Legendre rule of a-priori order, over blocks of directions.
+! Plane-wave moments P_j(d) = int_T' N_j(y) e^(ik d.y) dS, collapsed Gauss-Legendre rule,
+! blocks of directions.
 
 module pm_pw
 ! Constants
@@ -12,10 +12,10 @@ module pm_pw
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: pm_pw_eval
   public :: pm_pw_order
 
@@ -25,8 +25,7 @@ module pm_pw
 contains
 
 !=========================================================================================
-! pm(j, i) = P_j(dirs(:, i)) for unit directions on T' = ps, by the n x n collapsed rule
-! (n <= pm_gauss_max_n).
+! pm(j, i) = P_j(dirs(:, i)), unit directions, T' = ps, n x n collapsed rule.
 
   pure subroutine pm_pw_eval(ps, p, k, dirs, n, pm)
     implicit none
@@ -60,8 +59,8 @@ contains
         a3(i) = dot_product(dirs(:, i0 + i), e3)
       end do
 
-      ! Nodes b = ((1 - u)(1 - v), u, (1 - u) v) with 1 - x(i) taken as x(n + 1 - i) and
-      ! weights s (1 - u) w_u w_v, s twice the area; t = p b and
+      ! b = ((1 - u)(1 - v), u, (1 - u) v), 1 - x(i) = x(n + 1 - i); weight
+      ! s (1 - u) w_u w_v, s = 2 area; t = p b;
       ! f(i, c) = prod_{l=1..i} (t(c) - l + 1)/l.
       hr(1:m, 1:nc) = 0
       hi(1:m, 1:nc) = 0
@@ -88,7 +87,7 @@ contains
         hi(1:m, 1:nc) = hi(1:m, 1:nc) + gi(1:m, 1:nc)
       end do
 
-      ! Phase of vertex 1: P_j(d) = e^(ik d.ps(:, 1)) (hr + i hi).
+      ! Vertex 1 phase: P_j(d) = e^(ik d.ps(:, 1)) (hr + i hi).
       do i = 1, nc
         r(1) = dot_product(dirs(:, i0 + i), ps(:, 1))
         call pm_eik(k, r, 1, er, ei)
@@ -103,7 +102,7 @@ contains
 
 
 !=========================================================================================
-! Collapsed rule order for relative error tol, at most pm_gauss_max_n: the ceiling of
+! Collapsed rule order for relative error tol (<= pm_gauss_max_n): ceiling of
 ! 4.75 + 0.26 kdiam + 0.7 (kdiam L^2)^(1/3), kdiam = |k| diam, L = max(0, log10(1/tol)).
 
   pure integer function pm_pw_order(kdiam, tol)

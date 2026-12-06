@@ -1,6 +1,5 @@
-! Contact of two triangles beyond their shared vertices: the points where the closed
-! triangles touch, the conforming split of a triangle at such points, the test for
-! coplanar triangles with overlapping interiors and the pieces of their arrangement.
+! Contact of two triangles beyond shared vertices: touch points, conforming split at
+! them, coplanar-overlap test, pieces of the overlap arrangement.
 
 module pm_contact
 ! Constants
@@ -10,10 +9,10 @@ module pm_contact
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: pm_max_contacts
   public :: pm_max_pieces
   public :: pm_contact_points
@@ -22,7 +21,7 @@ module pm_contact
   public :: pm_overlap_pieces
 
 ! Constant definitions
-! Most contact points of a pair and most pieces of a split triangle (two per point).
+! Max contact points per pair; max pieces per split triangle (two per point).
   integer, parameter :: pm_max_contacts = 12
   integer, parameter :: pm_max_pieces = 1 + 2*pm_max_contacts
   real(dp), parameter :: pi = 3.14159265358979324_dp
@@ -30,9 +29,9 @@ module pm_contact
 contains
 
 !=========================================================================================
-! The n points q within eps of both triangles other than shared vertices: vertices of one
-! on the other, proper crossings of edges (crossing) and edges piercing the other face;
-! n = -1 when there are more than pm_max_contacts.
+! n points q within eps of both triangles, shared vertices excluded: vertices on the
+! other, proper edge crossings, edges piercing the other face; n = -1 if more than
+! pm_max_contacts.
 
   pure subroutine pm_contact_points(pt, ps, eps, n, q)
     implicit none
@@ -66,7 +65,7 @@ contains
           call add_point(pt(:, i) + s*(pt(:, i2) - pt(:, i)), pt, ps, eps, n, q)
         end if
       end do
-      ! Piercing needs both ends clear of the other plane (an edge in it is no crossing).
+      ! Piercing needs both ends clear of the other plane.
       if (min(abs(dot_product(pt(:, i) - ps(:, 1), ns)), &
            abs(dot_product(pt(:, i2) - ps(:, 1), ns))).gt.eps) then
         call seg_hits_at(pt(:, i), pt(:, i2), ps, xc, hit)
@@ -85,9 +84,8 @@ contains
 
 
 !=========================================================================================
-! True when the segments p q and a b cross properly: their lines within eps along the
-! common normal and the ends of each on opposite sides of the other's line, clear of it
-! by eps (robust to nearly parallel edges meeting at an end).
+! True if segments p q and a b cross properly: lines within eps along common normal, ends
+! of each on opposite sides of the other line by eps (robust for near-parallel edges).
 
   pure logical function crossing(p, q, a, b, eps)
     implicit none
@@ -111,7 +109,7 @@ contains
 
   contains
 
-    ! The ends a, b on opposite sides of the line of p q, both clear of it by eps.
+    ! a, b on opposite sides of line p q, both clear by eps.
     pure logical function across(p, q, a, b)
       real(dp), intent(in) :: p(3), q(3), a(3), b(3)
       real(dp) :: nl(3), ha, hb
@@ -124,8 +122,8 @@ contains
 
 
 !=========================================================================================
-! Appends x to q(:, 1:n) unless within eps of a listed point or of a vertex of both
-! triangles (a shared vertex); n = -1 once the list is full.
+! Appends x to q(:, 1:n) unless within eps of a listed point or a shared vertex; n = -1
+! when full.
 
   pure subroutine add_point(x, pt, ps, eps, n, q)
     implicit none
@@ -158,8 +156,8 @@ contains
 
 
 !=========================================================================================
-! True when the triangles are coplanar (within tol of the diameter) and their interiors
-! intersect: a vertex of one inside the other, or edges crossing properly (crossing).
+! True if coplanar (within tol of diameter) with intersecting interiors: a vertex inside
+! the other, or proper edge crossing.
 
   pure logical function pm_overlap(pt, ps, tol)
     implicit none
@@ -200,10 +198,9 @@ contains
 
 
 !=========================================================================================
-! Barycentrics lam of x in the plane of t, coordinates within tol of 0 set to 0; on when
-! x lies on the closed triangle within tol of its diameter.  Through the normal and the
-! cross products of the edges, which a thin triangle conditions as 1/area; the Gram system
-! of the edges would square that.
+! Barycentrics lam of x in plane of t, values within tol of 0 set to 0; on if x on closed
+! t within tol diam.  Uses normal and edge cross products (conditioning 1/area); Gram
+! system would square it.
 
   pure subroutine bary_in(t, x, tol, lam, on)
     implicit none
@@ -234,10 +231,9 @@ contains
 
 
 !=========================================================================================
-! Splits triangle t at the points q(:, 1:np) lying on it (the others are ignored) into ns
-! pieces sub(:, 1:ns) of vertex indices: 1..3 the vertices of t, 3 + i the point q(:, i),
-! with barycentrics lam(:, j) in t.  A point inside a piece cuts it in three, on an edge
-! cuts every piece along that edge in two, at a vertex is skipped.
+! Splits t at points q(:, 1:np) on it (others ignored) into ns pieces sub(:, 1:ns):
+! indices 1..3 vertices of t, 3 + i point q(:, i); barycentrics lam(:, j) in t.  Point
+! inside a piece: 3 pieces; on an edge: every piece on it in two; at a vertex: skipped.
 
   pure subroutine pm_split(t, np, q, tol, ns, sub, lam)
     implicit none
@@ -285,7 +281,7 @@ contains
           sub(:, ns + 2) = [v(3), v(1), j]
           ns = ns + 2
         else
-          ! On the edge opposite vertex k: pieces (v(k), v(k+1), j) and (v(k), j, v(k+2)).
+          ! On edge opposite vertex k: pieces (v(k), v(k+1), j), (v(k), j, v(k+2)).
           k = findloc(mu.le.0, .true., 1)
           sub(:, ip) = [v(k), v(mod(k, 3) + 1), j]
           sub(:, ns + 1) = [v(k), j, v(mod(k + 1, 3) + 1)]
@@ -299,13 +295,11 @@ contains
   end subroutine pm_split
 
 !=========================================================================================
-! Pieces of the coplanar overlapping triangles t and t': the overlap polygon P = t and t'
-! (nq vertices q, at most 6) fanned from its first vertex, and the rest of each triangle
-! swept into triangles between P and the boundary about the centroid of P, so that every
-! piece of t against every piece of t' is one triangle, touching or apart.  Pieces are
-! vertex index triples into the point lists [vertices of t, q] and [vertices of t', q]
-! with barycentrics lt, ls in the parents, the pieces of P first; nq = 0 when P is
-! degenerate.
+! Pieces of coplanar overlapping t, t': overlap polygon P (nq vertices q, <= 6) fanned
+! from first vertex; rest of each triangle swept between P and boundary about centroid of
+! P, so each piece pair is one triangle pair, touching or apart.  Pieces: vertex index
+! triples into [vertices of t, q] and [vertices of t', q], barycentrics lt, ls, P pieces
+! first; nq = 0 if P degenerate.
 
   pure subroutine pm_overlap_pieces(t, ts, tol, nq, q, nt, st, lt, ns, ss, ls)
     implicit none
@@ -323,7 +317,7 @@ contains
     integer :: i, j, n
     logical :: on
 
-    ! P in the barycentrics of t: t' clipped by lam_i >= 0, i = 1, 2, 3.
+    ! P in barycentrics of t: t' clipped by lam_i >= 0, i = 1, 2, 3.
     n = 3
     do j = 1, 3
       call bary_in(t, ts(:, j), tol, poly(:, j), on)
@@ -333,7 +327,7 @@ contains
     end do
     nq = 0
     if (n.lt.3) return
-    ! The vertices of P in space, snapped onto vertices of t and t' within tol diam.
+    ! P vertices in space, snapped to vertices of t, t' within tol diam.
     do j = 1, n
       q(:, j) = matmul(t, poly(:, j))
       do i = 1, 3
@@ -352,8 +346,8 @@ contains
 
 
 !=========================================================================================
-! Clips the polygon poly(:, 1:n) of barycentric points by lam_i >= 0 (Sutherland-Hodgman),
-! dropping points within tol of their predecessor.
+! Clips poly(:, 1:n) (barycentric) by lam_i >= 0 (Sutherland-Hodgman); drops points within
+! tol of predecessor.
 
   pure subroutine clip_half(i, tol, n, poly)
     implicit none
@@ -391,7 +385,7 @@ contains
 
 
 !=========================================================================================
-! Appends x to out(:, 1:m) unless within tol of the last point.
+! Appends x to out(:, 1:m) unless within tol of last point.
 
   pure subroutine push_point(x, tol, m, out)
     implicit none
@@ -414,9 +408,8 @@ contains
 
 
 !=========================================================================================
-! Pieces of triangle t around the overlap polygon q(:, 1:nq): the fan of the polygon,
-! then the sweep between the polygon and the vertices of t (with the polygon vertices on
-! its boundary) about the polygon's centroid, in the barycentrics lam of t.
+! Pieces of t around overlap polygon q(:, 1:nq): polygon fan, then sweep between polygon
+! and vertices of t about polygon centroid; barycentrics lam of t.
 
   pure subroutine pieces_of(t, nq, q, tol, n, sub, lam)
     implicit none
@@ -445,7 +438,7 @@ contains
       n = n + 1
       sub(:, n) = [4, 3 + i, 4 + i]
     end do
-    ! The rings by angle about the centroid of the polygon.
+    ! Rings by angle about polygon centroid.
     ao = 0
     ai = 0
     c = sum(lam(2:3, 4:3 + nq), 2)/nq
@@ -467,13 +460,13 @@ contains
       ai(j) = atan2(lam(3, 3 + j) - c(2), lam(2, 3 + j) - c(1))
     end do
     call sort_by(ni, ai, inner)
-    ! The inner point last before the first outer one, its angle taken below.
+    ! Last inner point before first outer one; angle taken below.
     j0 = ni
     do j = 1, ni
       if (ai(j).le.ao(1)) j0 = j
     end do
     if (ai(j0).gt.ao(1)) ai = ai - 2*pi
-    ! Merge by angle: the next outer point or the next inner point, whichever comes first.
+    ! Merge by angle: next outer or inner point, whichever first.
     i = 1
     j = 1
     do while (i.le.no .or. j.le.ni)
@@ -487,7 +480,7 @@ contains
         v = [outer(mod(i - 1, no) + 1), inner(jj), inner(mod(j0 + j - 2, ni) + 1)]
         j = j + 1
       end if
-      ! Keep the piece when it has area, oriented like t.
+      ! Keep piece if it has area, oriented like t.
       x1 = lam(2:3, v(1))
       x2 = lam(2:3, v(2))
       x3 = lam(2:3, v(3))
@@ -502,7 +495,7 @@ contains
 
   contains
 
-    ! Angle of the point at position pos of a ring of m points, continued past the end.
+    ! Angle at ring position pos (m points), continued past end.
     pure real(dp) function unwrapped(ang, m, start, pos)
       real(dp), intent(in) :: ang(:)
       integer, value :: m, start
@@ -521,7 +514,7 @@ contains
 
 
 !=========================================================================================
-! Sorts the n angles a ascending together with the indices idx (insertion).
+! Insertion sort of angles a ascending, with indices idx.
 
   pure subroutine sort_by(n, a, idx)
     implicit none

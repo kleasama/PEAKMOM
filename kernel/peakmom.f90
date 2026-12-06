@@ -1,7 +1,5 @@
-! Fortran interface of the C ABI of peakmom.dll (peakmom.h): compile it with the caller
-! and link the DLL.  Arrays are passed whole in any rank (vertices (3, 3, n), blocks
-! (nbf_t, nbf_s, nt, ns), ...); outputs that are not requested and the tables of the
-! built-in families are left out by keyword.
+! Fortran interface to the peakmom C ABI (peakmom.h); compile with caller, link the DLL.
+! Arrays whole, any rank; omit unused outputs and built-in family tables by keyword.
 
 module peakmom
 ! Constants
@@ -9,10 +7,10 @@ module peakmom
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: peakmom_opts
   public :: peakmom_version, peakmom_cpu_v3, peakmom_cpu_v4, peakmom_get_last_error
   public :: peakmom_opts_default
@@ -21,7 +19,7 @@ module peakmom
   public :: peakmom_eval_tested_blocks
 
 ! Constant definitions
-! Status codes, basis families, moment parts and operator bits.
+! Status codes, basis families, moment parts, operator bits.
   integer(c_int), parameter, public :: peakmom_ok = 0, peakmom_null_argument = 1, &
        peakmom_invalid_argument = 2, peakmom_nonfinite = 3, peakmom_degenerate = 4, &
        peakmom_not_met = 5, peakmom_overlapping = 6

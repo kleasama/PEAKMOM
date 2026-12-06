@@ -1,5 +1,5 @@
-! Triangle checks, diameter and unit normal, and exact distances between points, segments
-! and triangles with the closest points.  Triangles are vertex columns p(:, 1:3).
+! Triangle checks, diameter, unit normal; exact distances and closest points between
+! points, segments, triangles.  Triangle = vertex columns p(:, 1:3).
 
 module pm_geom
 ! Constants
@@ -8,10 +8,10 @@ module pm_geom
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: cross3
   public :: dist2
   public :: tri_check
@@ -29,7 +29,7 @@ module pm_geom
   public :: seg_hits_at
 
 ! Interface definitions
-! x y + z rounded once (C99); ieee_fma of ifx 2026.1 rounds x y first.
+! x y + z, one rounding (C99); ifx 2026.1 ieee_fma rounds x y first.
   interface
     pure real(dp) function fma(x, y, z) bind(c, name='fma')
       import :: dp
@@ -41,7 +41,7 @@ module pm_geom
 contains
 
 !=========================================================================================
-! Cross product a x b.
+! a x b.
 
   pure function cross3(a, b) result(c)
     implicit none
@@ -60,8 +60,8 @@ contains
 
 
 !=========================================================================================
-! Squared distance between the points a and b, which is what the scaling of norm2 costs
-! here: the pair is translated to a vertex of T' and its coordinates are of its own size.
+! |a - b|^2; no norm2 scaling needed: pair is translated to a vertex of T', coordinates
+! of own size.
 
   pure real(dp) function dist2(a, b)
     implicit none
@@ -77,7 +77,7 @@ contains
 
 
 !=========================================================================================
-! Longest edge of triangle p.
+! Longest edge.
 
   pure real(dp) function tri_diam(p)
     implicit none
@@ -94,7 +94,7 @@ contains
 
 
 !=========================================================================================
-! Radius of triangle p about its centroid.
+! Radius about centroid.
 
   pure real(dp) function tri_radius(p)
     implicit none
@@ -116,7 +116,7 @@ contains
 
 
 !=========================================================================================
-! Unit normal of triangle p, along (p2 - p1) x (p3 - p1).
+! Unit normal along (p2 - p1) x (p3 - p1).
 
   pure function tri_normal(p) result(n)
     implicit none
@@ -134,10 +134,8 @@ contains
 
 
 !=========================================================================================
-! Unit normal n of triangle t and the heights h of the points y(:, 1:3) over its plane
-! along n, in double-double (error-free differences, products by fma): a height of eta d
-! is off by ulps of itself, not of d, which would move a line where heights vanish by
-! u d/eta.
+! Unit normal n of t and heights h of y(:, 1:3) over its plane, in double-double (fma
+! products): height eta d is then off by ulps of itself, not of d.
 
   pure subroutine tri_heights(t, y, n, h)
     implicit none
@@ -196,7 +194,7 @@ contains
 
 
 !=========================================================================================
-! Product and sum of the double-doubles x(1) + x(2) and y(1) + y(2), to a few u^2.
+! Double-double product and sum of x and y, to a few u^2.
 
   pure function dd_mul(x, y) result(p)
     implicit none
@@ -228,9 +226,8 @@ contains
 
 
 !=========================================================================================
-! Status of triangle p, its diameter d and its conditioning cond = d^2/2A, the factor by
-! which rounding in the vertices reaches the area and the normal: non-finite vertices,
-! or twice the area not above 1e-12 d^2.
+! Status, diameter d, conditioning cond = d^2/2A.  Bad: non-finite vertices or
+! 2A <= 1e-12 d^2.
 
   pure subroutine tri_check(p, d, cond, status)
     implicit none
@@ -261,10 +258,9 @@ contains
 
 
 !=========================================================================================
-! Distance between two closed triangles, 0 when they touch or intersect: the least of the
-! heights of the vertices whose projections fall inside the other triangle and of the
-! nine edge distances (which cover the vertices against the edges), 0 when an edge
-! pierces the other face.
+! Distance between closed triangles, 0 if they touch: min of vertex heights with
+! projection inside the other triangle and nine edge distances; 0 if an edge pierces
+! the other face.
 
   pure function tri_dist(a, b) result(d)
     implicit none
@@ -307,7 +303,7 @@ contains
 
 
 !=========================================================================================
-! Distance between segment ab and the closed triangle t.
+! Distance, segment ab to closed triangle t.
 
   pure function seg_tri_dist(a, b, t) result(d)
     implicit none
@@ -327,7 +323,7 @@ contains
 
 
 !=========================================================================================
-! Distance d between segment ab and the closed triangle t, and the closest point xc of t.
+! Distance d, segment ab to closed triangle t; closest point xc of t.
 
   pure subroutine seg_tri_at(a, b, t, xc, d)
     implicit none
@@ -366,7 +362,7 @@ contains
 
 
 !=========================================================================================
-! Distance between point x and the closed triangle t.
+! Distance, point x to closed triangle t.
 
   pure function pt_tri(x, t) result(d)
     implicit none
@@ -386,7 +382,7 @@ contains
 
 
 !=========================================================================================
-! Distance d between point x and the closed triangle t, and the closest point xc of t.
+! Distance d, point x to closed triangle t; closest point xc of t.
 
   pure subroutine pt_tri_at(x, t, xc, d)
     implicit none
@@ -421,7 +417,7 @@ contains
 
 
 !=========================================================================================
-! Distance d between point x and segment ab, and the closest point xc of ab.
+! Distance d, point x to segment ab; closest point xc of ab.
 
   pure subroutine pt_seg_at(x, a, b, xc, d)
     implicit none
@@ -444,8 +440,7 @@ contains
 
 
 !=========================================================================================
-! Distance d between segments p1 q1 and p2 q2 at the parameters s, t of their closest
-! points.
+! Distance d between segments p1 q1, p2 q2; closest-point parameters s, t.
 
   pure subroutine seg_seg_at(p1, q1, p2, q2, s, t, d)
     implicit none
@@ -485,7 +480,7 @@ contains
 
 
 !=========================================================================================
-! hit when segment ab crosses the plane of t strictly and pierces t, at the point xc.
+! hit: segment ab strictly crosses the plane of t and pierces t at xc.
 
   pure subroutine seg_hits_at(a, b, t, xc, hit)
     implicit none
@@ -513,7 +508,7 @@ contains
 
 
 !=========================================================================================
-! True when point y of the plane of t (unit normal n) lies in the closed triangle t.
+! True if y (in plane of t, unit normal n) is in closed triangle t.
 
   pure logical function inside(t, n, y)
     implicit none

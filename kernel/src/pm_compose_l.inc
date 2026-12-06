@@ -1,6 +1,5 @@
-! Declarations and body of compose_l3, compose_l6 and compose_l10 of pm_compose, which set
-! the shape count m: the contractions over the shapes are compiled for m = 3, 6 and 10, so
-! that they unroll and the accumulators of a source function stay in registers.
+! Body of compose_l3/6/10 (pm_compose); m set by includer, fixed so loops unroll and
+! accumulators stay in registers.
 
 ! Parameters
     integer, value :: nbt, nbs
@@ -20,7 +19,7 @@
     do ib = 1, nbs
       af = 0
       ad = 0
-      bd = 0                                        ! unguarded, else gfortran 16 warns
+      bd = 0                                        ! unguarded: avoids gfortran 16 warning
       do j = 1, m
         do i = 1, m
           af(:, i) = af(:, i) + a(i, j)*fs%fk(:, j, ib)

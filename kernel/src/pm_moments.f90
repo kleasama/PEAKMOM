@@ -1,7 +1,7 @@
-! Moment matrices A, B, C, D of triangle pairs, point potentials and plane-wave moments
-! with error control.  Touching pairs by regularized quadrature, near pairs by collapsed
-! sinh rules over exact potentials, far pairs by symmetric triangle rules on both; pairs in
-! contact without shared vertices are split into pieces that touch.
+! Moments A, B, C, D of triangle pairs, point potentials, plane-wave moments, with error
+! control.  Touching: regularised quadrature; near: collapsed sinh rules over exact
+! potentials; far: symmetric triangle rules.  Contact without shared vertex: split into
+! touching pieces.
 
 module pm_moments
 ! Constants
@@ -24,10 +24,10 @@ module pm_moments
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: pm_mom_a
   public :: pm_mom_b
   public :: pm_mom_c
@@ -52,68 +52,60 @@ module pm_moments
   public :: opts_ok
 
 ! Constant definitions
-! Bits of parts: A_ij = int_T N_i int_T' g N_j, C_ij = int_T N_i int_T' dg/dn' N_j,
-! B^(l)_ij = int_e_l N_i int_T' g N_j, D^(l)_ij = int_e'_l N_j int_T g N_i, with e_l and
-! e'_l the edges l of T and T' from vertex l + 1 to l + 2 (arc length).
+! parts bits: A_ij = int_T N_i int_T' g N_j, C_ij = int_T N_i int_T' dg/dn' N_j,
+! B^(l)_ij = int_e_l N_i int_T' g N_j, D^(l)_ij = int_e'_l N_j int_T g N_i; e_l, e'_l edge
+! l of T, T' from vertex l + 1 to l + 2 (arc length).
   integer, parameter :: pm_mom_a = 1
   integer, parameter :: pm_mom_b = 2
   integer, parameter :: pm_mom_c = 4
   integer, parameter :: pm_mom_d = 8
 
-! Gauss orders of the point-potential sequence.
+! Point-potential Gauss order sequence.
   integer, parameter :: gauss_orders(9) = [4, 6, 8, 10, 12, 16, 20, 24, 32]
-! Touching and near pairs: the base order n1 = 4 + (log10(1/tol) - touch_c)/touch_slope of
-! the calibrated model log10 err = -touch_c - touch_slope (n - 4), confirmed at n1 + 1 and
-! escalated to n1 + 3, n1 + 7, n1 + 15 (at most touch_max) when the change misses tol.
+! Touching, near: base order n1 = 4 + (log10(1/tol) - touch_c)/touch_slope (model
+! log10 err = -touch_c - touch_slope (n - 4)); confirmed at n1 + 1, escalated to n1 + 3,
+! n1 + 7, n1 + 15 (max touch_max) while change > tol.
   real(dp), parameter :: touch_c = 4.6_dp
   real(dp), parameter :: touch_slope = 1.15_dp
   integer, parameter :: touch_max = 32
-! Far pairs: the change between two rules gap degrees apart, credited with
-! e^(-far_credit rate (gap - 1)) of the model rate, estimates the finer rule, at least
-! far_floor.  A ladder below the distance ratio far_guard credits at credit_rate, starts
-! with a guard rung, the rule below its first, so that it never ends on a single change,
-! and for a pair of conditioning from thin_cond takes no credit on its rung to the rule
-! of degree plateau_rule (the rules 14 to 20 of a needle share one plateau).  From
-! far_guard on an adaptive ladder of a pair below thin_cond starts at the rule whose rule
-! below start_err predicts within tol (far_start) and credits its previous change over
-! that change's own span.
+! Far: change between rules gap degrees apart, credited by e^(-far_credit rate (gap - 1)),
+! estimates finer rule, at least far_floor.  Ratio < far_guard: credit_rate, starts with
+! a guard rung (rule below first) so never one change only; conditioning >= thin_cond: no
+! credit on rung to plateau_rule (needle rules 14 to 20 plateau).  Ratio >= far_guard,
+! below thin_cond, adaptive: start at rule whose lower rule start_err predicts within
+! tol (far_start); credit previous change over its own span.
   real(dp), parameter :: far_credit = 0.75_dp
   real(dp), parameter :: far_floor = 3.0e-14_dp
   real(dp), parameter :: far_guard = 1.0_dp
   real(dp), parameter :: thin_cond = 10.0_dp
   integer, parameter :: plateau_rule = 20
   real(dp), parameter :: start_err = 0.1_dp
-! Distance ratio from which the bounding-sphere gap replaces the exact distance.
+! Ratio from which bounding-sphere gap replaces exact distance.
   real(dp), parameter :: far_sphere = 4.0_dp
-! Rounding floor of the moments of a pair: machine epsilon times the conditioning d^2/2A
-! of its thinner triangle, the relative error of an area or a normal computed from the
-! vertices (a self pair of a cap of height 1e-6 d is off by 2e-11).
+! Rounding floor: eps times conditioning d^2/2A of thinner triangle (relative error of
+! area, normal from vertices; cap of height 1e-6 d self pair: 2e-11).
   real(dp), parameter :: cond_eps = 4.4e-16_dp
-! Piece splits stop two deep, the deepest a result at status 0 reaches; a deeper split
-! (triangles within snap of each other's plane) is left out by its parent.
+! Piece splits stop two deep (deepest with status 0); deeper split (triangles within snap
+! of the other plane) left out by parent.
   integer, parameter :: piece_depth = 2
-! A pair in contact with no shared vertex, its second triangle within lift_eta/lift_q of
-! the diameter of the plane of the first and projected onto it overlapping it, is lifted:
-! the near route takes its heights scaled to lift_eta of the diameter and to lift_q times
-! less (pm_kind_lifted, lifted_pair).
+! Contact, no shared vertex, second triangle within lift_eta/lift_q of diameter of first
+! plane and overlapping in projection: lifted.  Near route uses heights scaled to
+! lift_eta diam and lift_q times less (pm_kind_lifted, lifted_pair).
   real(dp), parameter :: lift_eta = 5.0e-6_dp
   real(dp), parameter :: lift_q = 4.0_dp
-! Calibrated routes and angles (manual, Table cal-tab-2.2): a pair with no shared vertex
-! from the bounding-sphere gap ratio rs_min on, a touching one from the angle angle_min
-! (degrees) on; planes whose normals are parallel within line_guard (squared sine) meet in
-! no line.
+! Calibrated routes and angles: no shared vertex from sphere-gap ratio rs_min; touching
+! from angle angle_min (degrees).  Planes with normals parallel within line_guard
+! (squared sine) meet in no line.
   real(dp), parameter :: rs_min = 0.25_dp
   real(dp), parameter :: angle_min = 5.0_dp
   real(dp), parameter :: line_guard = 1.0e-24_dp
 
-! Largest |k| diam accepted: the phase reductions work in default integers.
+! Max |k| diam: phase reductions use default integers.
   real(dp), parameter :: max_kdiam = 1.0e8_dp
 
 ! Type definitions
-! Relative tolerance, distance/diameter ratio from which a non-touching pair is far, the
-! ratio of the diameter within which vertices of the two triangles are the same vertex,
-! a fixed quadrature order (0: adaptive orders with error estimates) and the depth of
-! piece splits above the pair.
+! Relative tolerance, far distance/diameter ratio, vertex snap ratio, fixed order (0:
+! adaptive with estimates), piece-split depth above pair.
   type pm_opts
     real(dp) :: tol = 1.0e-8_dp
     real(dp) :: far_ratio = 0.25_dp
@@ -122,13 +114,11 @@ module pm_moments
     integer :: depth = 0
   end type pm_opts
 
-! A classified pair in the frame of T' (pm_classify): the local triangles after snapping,
-! the larger diameter dm and conditioning cond, the shared vertices nsh, the distance
-! ratio r, the degree (the start of an adaptive ladder) and rate of the far rule, the
-! kind of the pair and, for a pair in contact beyond its shared vertices, the nc contact
-! points cp; for a lifted pair the heights h of ps over the plane of pt as given, before
-! the translation rounds them; the fixed order it runs at (fixed_order -1 outside the
-! calibrated routes and angles runs as at 0).
+! Classified pair in frame of T' (pm_classify): snapped local triangles, larger diameter
+! dm, conditioning cond, shared vertices nsh, distance ratio r, far-rule degree (adaptive
+! start) and rate, kind; contact beyond shared vertices: nc points cp; lifted: heights h
+! of ps over pt plane before translation rounding; fixed order used (fixed_order -1
+! outside calibrated routes and angles runs as 0).
   integer, parameter :: pm_kind_far = 1
   integer, parameter :: pm_kind_near = 2
   integer, parameter :: pm_kind_touch = 3
@@ -140,12 +130,10 @@ module pm_moments
     integer :: nsh, deg, kind, nc, fixed_order
   end type pm_pair
 
-! The state of the ladder of one edge block B^(l) (edge l of pt against ps; transposed
-! into D by the caller): the block b of its last rung and the block b0 whose difference
-! from b is the estimated error (the rung before, the credited rule below of a far edge,
-! b itself without a ladder), the raw change chg of the last rung, the estimate est, the
-! remainder er of a near edge, the credit rate, the rules d0, d1, the guard rung and the
-! thin pair of a far edge, and the count i of rungs.
+! Ladder state of edge block B^(l) (edge l of pt against ps; caller transposes into D):
+! last-rung block b, reference b0 (b - b0 = error estimate: previous rung, credited lower
+! rule for far edge, b if no ladder), raw change chg, estimate est, near-edge remainder
+! er, credit rate, rules d0, d1, guard rung, far thin flag, rung count i.
   type pm_edge_ladder
     complex(dp) :: b(pm_max_shapes, pm_max_shapes), b0(pm_max_shapes, pm_max_shapes)
     real(dp) :: chg, est, er, rate
@@ -156,11 +144,9 @@ module pm_moments
 contains
 
 !=========================================================================================
-! True when 0 < tol < 1, far_ratio is finite and positive, 0 < snap < 1 and
-! -1 <= fixed_order <= 64: -1 takes the a-priori order of every path on trust, one
-! evaluation, est the tolerance the order was chosen for (at least the floors), a pair
-! outside the calibrated routes and angles aside (pm_classify); a positive fixed_order
-! takes an order of its own with no estimate.
+! True if 0 < tol < 1, far_ratio finite > 0, 0 < snap < 1, -1 <= fixed_order <= 64.
+! -1: a-priori orders trusted, one evaluation, est = target tolerance (at least floors);
+! uncalibrated routes, angles excepted (pm_classify).  Positive: own order, no estimate.
 
   pure logical function opts_ok(o)
     implicit none
@@ -178,10 +164,8 @@ contains
 
 
 !=========================================================================================
-! Each vertex of pt within eps of a not yet matched vertex of ps snapped onto it, the exact
-! coincidences matched first (a vertex of pt within eps of two vertices of ps must take the
-! one it equals, or two vertices of pt could end on one point); nshared counts the distinct
-! shared vertices.
+! Snap each pt vertex within eps onto an unmatched ps vertex, exact matches first (else
+! two pt vertices could end on one point); nshared = distinct shared vertices.
 
   pure subroutine snap_pair(pt, ps, eps, nshared)
     implicit none
@@ -223,20 +207,16 @@ contains
 
 
 !=========================================================================================
-! The classified pair pc of two checked triangles with the larger diameter dm and
-! conditioning cond, their vertex sums tsum, ssum and radii trad, srad: translated by
-! -ps0(:, 1); nsh shared vertices, which only a bounding-sphere gap below far_sphere can
-! have (snap_pair); r the distance ratio over dm, the sphere gap from far_sphere on and
-! the exact distance below it when no vertex is shared; the degree and rate of the far
-! rule from the model (b the tolerance term, pm_far_b), far when r >= far_ratio and the
-! degree is within pm_far_maxdeg or fixed (a fixed order above it takes the top rule,
-! pm_far_rule_degree), the degree of an adaptive far pair from far_guard on and below
-! thin_cond lowered to its start (far_start); a pair with shared vertices or closer than
-! snap is in contact (overlapping, or at contact points beyond the shared vertices) or
-! touching, a pair in contact at the top of a call lifted as lift_eta says; else near.
-! Under fixed_order -1 a pair outside the calibrated routes and angles (outside, or in
-! contact beyond its shared vertices) is classified and run as at 0 (B37).  An electrical
-! size kabs dm above max_kdiam is the one input left to reject.
+! Classified pair pc of checked triangles (larger diameter dm, conditioning cond, vertex
+! sums tsum, ssum, radii trad, srad), translated by -ps0(:, 1).  nsh shared vertices
+! (only if sphere gap < far_sphere; snap_pair).  r = distance/dm: sphere gap from
+! far_sphere, else exact distance if no shared vertex.  Far-rule degree, rate from model
+! (b from pm_far_b); far if r >= far_ratio and degree <= pm_far_maxdeg or fixed (fixed
+! above it: top rule, pm_far_rule_degree); adaptive far from far_guard below thin_cond:
+! degree lowered to start (far_start).  Shared vertices or closer than snap: contact
+! (overlap or contact points beyond shared vertices) or touching; top-level contact
+! lifted per lift_eta; else near.  fixed_order -1 outside calibrated routes and angles
+! (or contact beyond shared vertices): run as 0.  kabs dm > max_kdiam: rejected.
 
   pure subroutine pm_classify(pt0, ps0, dm, cond, p, kabs, b, opts, tsum, ssum, trad, &
        srad, pc, status)
@@ -277,7 +257,7 @@ contains
     rs = pc%r
     if (pc%r.lt.far_sphere) then
       call snap_pair(pc%pt, pc%ps, opts%snap*dm, pc%nsh)
-      ! A triangle whose vertices are not distinct at the snapping distance has collapsed.
+      ! Vertices not distinct at snap distance: collapsed.
       if (min(dist2(pc%pt(:, 1), pc%pt(:, 2)), dist2(pc%pt(:, 2), pc%pt(:, 3)), &
            dist2(pc%pt(:, 3), pc%pt(:, 1))).le.0.0_dp) status = pm_err_degenerate_triangle
       if (status.ne.pm_status_ok) return
@@ -297,7 +277,7 @@ contains
     else
       pc%kind = pm_kind_touch
     end if
-    ! In contact beyond the shared vertices: overlapping, or touching at contact points.
+    ! Contact beyond shared vertices: overlap or contact points.
     if (pc%nsh.lt.3 .and. (pc%nsh.gt.0 .or. pc%r.le.opts%snap)) then
       if (pm_overlap(pc%pt, pc%ps, opts%snap)) then
         pc%kind = pm_kind_overlap
@@ -322,12 +302,10 @@ contains
 
 
 !=========================================================================================
-! True when the classified pair pc of bounding-sphere gap ratio rs has no shared vertex
-! and rs below rs_min, or one or two at an angle below angle_min.  At a common edge the
-! angle between the faces (180 flat); at a common vertex the least between a point of
-! each: between their edge rays, between a ray and its projection onto the other plane
-! where that lies in the other cone, and 0 where the line of the two planes enters both
-! cones.
+! True if pc (sphere-gap ratio rs) has no shared vertex and rs < rs_min, or one or two at
+! angle < angle_min.  Common edge: face angle (180 flat).  Common vertex: least angle
+! between edge rays, between ray and its projection on the other plane (if inside other
+! cone), 0 if the planes' line enters both cones.
 
   pure logical function outside(pc, rs)
     implicit none
@@ -387,7 +365,7 @@ contains
 
   contains
 
-    ! Degrees between u and v.
+    ! Degrees between u, v.
     pure real(dp) function ang(u, v)
       real(dp), intent(in) :: u(3), v(3)
 
@@ -395,7 +373,7 @@ contains
            (45.0_dp/atan(1.0_dp))
     end function ang
 
-    ! True when v lies in the cone of the rays w: both its coefficients on them >= 0.
+    ! True if v in cone of rays w (both coefficients >= 0).
     pure logical function cone(v, w)
       real(dp), intent(in) :: v(3), w(3, 2)
 
@@ -408,9 +386,8 @@ contains
 
 
 !=========================================================================================
-! The far moments A and, with wg, G (m, m, n and 3, m, m, n) of the n pairs pt(:, :, i),
-! ps that pm_classify found far with the same deg, their estimates (at least the floor
-! of their conditionings cnd) and statuses as from pm_mom_pair.
+! Far moments A, with wg G (m, m, n; 3, m, m, n), of n pairs pt(:, :, i), ps far with
+! equal deg; estimates (>= conditioning floor cnd), statuses as pm_mom_pair.
 
   pure subroutine pm_mom_far(n, pt, ps, p, k, deg, rate, r, cnd, wg, opts, a, g, est, &
        status)
@@ -452,7 +429,7 @@ contains
 
 
 !=========================================================================================
-! Parts of T = pt0, T' = ps0 at order p (pm_pair_moments of the classified pair).
+! Parts of T = pt0, T' = ps0, order p (pm_pair_moments of classified pair).
 
   pure recursive subroutine pm_mom_pair(pt0, ps0, p, k, parts, opts, a, b, c, d, est, &
        status, g, with_g)
@@ -496,13 +473,11 @@ contains
 
 
 !=========================================================================================
-! Parts of the classified pair pc at order p, est the largest estimate, at least the
-! rounding floor cond_eps cond; at a fixed order est is -1 unless a near block, always
-! adaptive, reports its own.  With g present, a far pair wanting B, C or D returns
-! G_ij = int_T N_i int_T' grad g N_j in place of B, C and D, and with_g = .true.  With
-! lad present the edge ladders of B (1:3) and D (4:6) are returned for pm_edge_more and
-! for the estimate of a composed block (a pair in contact returns the sums of its pieces'
-! rungs before as b0 and no ladder; a ladder not requested or not run has i = 0).
+! Parts of pc, order p; est = largest estimate, >= cond_eps cond; fixed order: est = -1
+! unless an (always adaptive) near block reports one.  With g: far pair wanting B, C, D
+! returns G_ij = int_T N_i int_T' grad g N_j instead, with_g = .true.  With lad: edge
+! ladders B (1:3), D (4:6) for pm_edge_more and composed-block estimate (contact: piece
+! rung sums as b0, no ladder; not run: i = 0).
 
   pure recursive subroutine pm_pair_moments(pc, p, k, parts, opts, a, b, c, d, est, &
        status, g, with_g, lad)
@@ -597,7 +572,7 @@ contains
     if (est.ge.0.0_dp) est = max(est, cond_eps*pc%cond)
     status = finish(est, opts%tol)
 
-    ! Values that overflowed (a lossy k far from the pair) are an error, not a result.
+    ! Overflow (lossy k far from pair) is an error.
     ok = .true.
     if (wa) ok = finite_block(a(1:m, 1:m))
     if (wc .and. .not.wg) ok = ok .and. finite_block(c(1:m, 1:m))
@@ -617,9 +592,8 @@ contains
 
 
 !=========================================================================================
-! The edge ladders lad of pm_pair_moments taken at least one rung further and then until
-! their change is within opts%tol: lad(1:3) are the edges of pt against ps (B), lad(4:6)
-! those of ps against pt (D); a ladder without rungs (a pair in contact) is left alone.
+! Takes edge ladders lad at least one rung further, then until change <= opts%tol;
+! lad(1:3) pt edges vs ps (B), lad(4:6) ps edges vs pt (D); no rungs (contact): unchanged.
 
   pure subroutine pm_edge_more(pc, p, k, opts, lad)
     implicit none
@@ -645,8 +619,8 @@ contains
 
 
 !=========================================================================================
-! Status of the inputs: order 1 <= p <= 3, valid options, finite k, triangles pt, ps and
-! |k| dm <= max_kdiam, dm the larger diameter and cond the larger conditioning.
+! Input status: 1 <= p <= 3, valid options, finite k, triangles pt, ps,
+! |k| dm <= max_kdiam; dm larger diameter, cond larger conditioning.
 
   pure subroutine pair_check(pt, ps, p, k, opts, dm, cond, status)
     implicit none
@@ -681,7 +655,7 @@ contains
 
 
 !=========================================================================================
-! True when every entry of z is finite.
+! True if all z finite.
 
   pure logical function finite_block(z)
     implicit none
@@ -697,10 +671,9 @@ contains
 
 
 !=========================================================================================
-! Moments of a pair in contact at the nc points cp beyond its shared vertices: both
-! triangles are split at the points into pieces sharing them (pieces_pair does the rest).
-! More points than pm_max_contacts (nc < 0) are reported as overlapping; done is false
-! when no point split either triangle.
+! Contact at nc points cp beyond shared vertices: both triangles split there into pieces
+! (pieces_pair does the rest).  nc < 0 (> pm_max_contacts) reported as overlapping;
+! done false if no split.
 
   pure recursive subroutine contact_pair(pt, ps, p, k, parts, nc, cp, opts, a, b, c, d, &
        est, status, done, lad)
@@ -742,19 +715,16 @@ contains
 
 
 !=========================================================================================
-! Moments of a lifted pair: ps at heights h, at most lift_eta/lift_q of dm, over the plane
-! of pt (normal n), moved onto it (q) and lifted to h L, L = lift_eta dm/max|h|, and to
-! h L/lift_q.
-! A, B and D are linear in the lift to O(eta^2 log eta) from those of the coplanar pair,
-! C from -J/2 (jump_moments): X = X0 + (X(L) - X0)/L with X0 of the overlap route (C0 =
-! -J/2) and X(L) of the near route at a quarter of L max(tol, est0); est the largest of
-! est0, est(L)/L and the change of the slope (X(L) - X0)/L from L/lift_q to L times
-! max(lift_q/(lift_q - 1), log L/log lift_q), as for an h log h slope.  With lad, the b0
-! of the overlap route moved by the slope at L/lift_q.  Not done when a route
-! fails or ps at h L/lift_q is thin for the near route (pm_near_thin), whose ray moments
-! then cost more than the contact route; at fixed_order 0 a result above tol gives way to
-! that of the contact route one split deep when its est is smaller.  Out of line, so that
-! pm_pair_moments keeps its frame.
+! Lifted pair: ps at heights h (<= lift_eta/lift_q of dm) over pt plane (normal n), moved
+! onto it (q), lifted to h L, L = lift_eta dm/max|h|, and to h L/lift_q.
+! A, B, D linear in the lift to O(eta^2 log eta), C from -J/2 (jump_moments):
+! X = X0 + (X(L) - X0)/L, X0 overlap route (C0 = -J/2), X(L) near route at a quarter of
+! L max(tol, est0).  est = max of est0, est(L)/L, slope change (X(L) - X0)/L from L/lift_q
+! to L times max(lift_q/(lift_q - 1), log L/log lift_q) (h log h slope).  With lad: b0 of
+! overlap route moved by slope at L/lift_q.  Not done if a route fails or ps at h L/lift_q
+! is thin (pm_near_thin; ray moments cost more than contact route).  fixed_order 0: result
+! above tol yields to one-split contact route if its est is smaller.  Out of line to keep
+! pm_pair_moments frame.
 
   pure recursive subroutine lifted_pair(pc, p, k, parts, opts, a, b, c, d, est, status, &
        done, lad)
@@ -893,10 +863,9 @@ contains
 
 
 !=========================================================================================
-! j = sign(n.n') int_P sign(h) N_i N'_j over the overlap P of pt and the projection q of
-! ps onto the plane of pt (unit normal n, heights h), a piece of P at a time: the piece
-! with the sign of two of its vertices, the corner cut off where h vanishes at the third,
-! the lone vertex, twice with its sign; by the rule of degree 2p.  0 when P is degenerate.
+! j = sign(n.n') int_P sign(h) N_i N'_j, P = overlap of pt and projection q of ps onto pt
+! plane (unit normal n, heights h); per piece: two-vertex-sign part, corner cut where h
+! = 0 at the third, lone vertex twice with its sign; degree-2p rule.  0 if P degenerate.
 
   pure subroutine jump_moments(pt, q, ps, n, h, p, tol, j)
     implicit none
@@ -931,7 +900,7 @@ contains
         end do
         w = merge(1.0_dp, -1.0_dp, t.le.1)
         if (part.eq.2) then
-          ! A constant value: ifx 2026.1 errs on findloc with a variable logical one.
+          ! Constant value: ifx 2026.1 errs on findloc with a variable logical.
           i0 = findloc((hv.lt.0) .eqv. (t.eq.1), .true., dim=1)
           r1 = mod(i0, 3) + 1
           r2 = mod(r1, 3) + 1
@@ -960,9 +929,8 @@ contains
 
 
 !=========================================================================================
-! Moments of coplanar triangles with overlapping interiors through the pieces of their
-! arrangement (pm_overlap_pieces), C = 0 as for any coplanar pair; pm_err_overlapping
-! when the overlap is degenerate.
+! Coplanar overlapping pair via arrangement pieces (pm_overlap_pieces); C = 0;
+! pm_err_overlapping if overlap degenerate.
 
   pure recursive subroutine overlap_pair(pt, ps, p, k, parts, opts, a, b, c, d, est, &
        status, lad)
@@ -1001,18 +969,14 @@ contains
 
 
 !=========================================================================================
-! Moments of a pair from its pieces (vertex index triples st, ss into the point lists xt,
-! xs with barycentrics lt, ls in the parents): the moments of every pair of pieces mapped
-! through the parent shapes (N_i = sum_k N_i(node k) N'_k on a piece) and summed, B and D
-! from the sub-edges on the parent edges; est is the sum of the absolute changes of the
-! pieces over the size of the sum (a family below 1e-3 of all judged at that scale), the
-! largest over the families A, B, C, D.  A piece pair without a result (change above 1,
-! or not finite) is left out, its reach |T_a| |T_b|/d at the distance d, at least the
-! larger diameter (or an edge length for |T_a|; a bound with margin), counted as its
-! change.
-! With lad present, lad(1:3)%b0 and lad(4:6)%b0 receive B and D summed from the rungs
-! before of the piece ladders, for the estimate of a composed block.  A pair piece_depth
-! splits deep is not split: status 5, est 2.
+! Pair moments from pieces (index triples st, ss into xt, xs; barycentrics lt, ls):
+! piece-pair moments mapped by parent shapes (N_i = sum_k N_i(node k) N'_k) and summed;
+! B, D from sub-edges on parent edges.  est = max over A, B, C, D of summed absolute piece
+! changes over size of sum (family below 1e-3 of all judged at that scale).  Piece pair
+! without result (change > 1 or non-finite) left out; its reach |T_a| |T_b|/d (d >=
+! larger diameter; edge length for |T_a|) counted as change.  With lad: lad(1:3)%b0,
+! lad(4:6)%b0 get B, D summed from previous piece rungs.  At piece_depth: no split,
+! status 5, est 2.
 
   pure recursive subroutine pieces_pair(p, k, parts, nt, st, lt, xt, ns, ss, ls, xs, &
        opts, a, b, c, d, est, status, lad)
@@ -1091,7 +1055,7 @@ contains
           qb(:, ll) = tb(:, ll) - tb(:, 1)
         end do
         call snap_pair(qa, qb, opts%snap*max(tri_diam(ta), tri_diam(tb)), nsh)
-        ! Edge ll of a piece lies on the parent edge l when both its ends have lam(l) = 0.
+        ! Piece edge ll on parent edge l if both ends have lam(l) = 0.
         do ll = 1, 3
           if (iand(parts, pm_mom_b).ne.0) then
             l = parent_edge(lt(:, st(mod(ll, 3) + 1, ia)), &
@@ -1140,8 +1104,8 @@ contains
       end do
     end do
     if (opts%fixed_order.eq.0) then
-      ! Only the wanted families, none for C alone of an overlap (C null): the others were
-      ! never written; C, null for a coplanar pair, at least at the pair scale.
+      ! Wanted families only, none for C alone of an overlap (C null; others unwritten);
+      ! C at least at pair scale.
       sz = tiny(1.0_dp)
       if (iand(parts, pm_mom_a).ne.0) sz(1) = sum(mag(a(1:m, 1:m)))
       if (iand(parts, pm_mom_b).ne.0) sz(2) = sum(mag(b(1:m, 1:m, :)))
@@ -1170,8 +1134,7 @@ contains
 
 
 !=========================================================================================
-! mat(i, j, ia) = N_i at node j of piece ia, the parent shapes at the nodes of the pieces
-! sub with vertex barycentrics lam.
+! mat(i, j, ia) = parent N_i at node j of piece ia; pieces sub, vertex barycentrics lam.
 
   pure subroutine shape_matrix(p, m, n, sub, lam, mat)
     implicit none
@@ -1201,7 +1164,7 @@ contains
 
 
 !=========================================================================================
-! z = z + mt w ms^T over the first m shapes.
+! z = z + mt w ms^T, first m shapes.
 
   pure subroutine add_mapped(m, mt, w, ms, z)
     implicit none
@@ -1233,7 +1196,7 @@ contains
 
 
 !=========================================================================================
-! The parent edge l (opposite vertex l) holding both points of barycentrics l1, l2, else 0.
+! Parent edge l (opposite vertex l) holding both points l1, l2, else 0.
 
   pure integer function parent_edge(l1, l2)
     implicit none
@@ -1249,7 +1212,7 @@ contains
 
 
 !=========================================================================================
-! pm_status_ok when est <= tol, else pm_err_tolerance_not_met.
+! pm_status_ok if est <= tol, else pm_err_tolerance_not_met.
 
   pure integer function finish(est, tol)
     implicit none
@@ -1266,7 +1229,7 @@ contains
 
 
 !=========================================================================================
-! opts%fixed_order when positive, else n.
+! opts%fixed_order if positive, else n.
 
   pure integer function fixed_or(opts, n)
     implicit none
@@ -1283,7 +1246,7 @@ contains
 
 
 !=========================================================================================
-! Starting index into gauss_orders: 1 plus the number of 1e-4, 1e-6, ..., 1e-12 above tol.
+! Start index in gauss_orders: 1 + count of 1e-4, 1e-6, ..., 1e-12 above tol.
 
   pure integer function first_order(tol)
     implicit none
@@ -1300,8 +1263,7 @@ contains
 
 
 !=========================================================================================
-! Order i of the touching sequence for tol: the model order n1 for i = 1, then
-! n1 + 2**(i-1) - 1, at most touch_max.
+! Touching order i for tol: model n1 for i = 1, then n1 + 2**(i-1) - 1, max touch_max.
 
   pure integer function touch_order(tol, i)
     implicit none
@@ -1319,7 +1281,7 @@ contains
 
 
 !=========================================================================================
-! |z| as sqrt(re^2 + im^2): within an ulp of the library's hypot, without the call.
+! |z| = sqrt(re^2 + im^2); within an ulp of hypot, no call.
 
   elemental real(dp) function mag(z)
     implicit none
@@ -1335,10 +1297,9 @@ contains
 
 
 !=========================================================================================
-! Largest relative change of the wanted families on the leading m x m block: x (A) at
-! its own scale sum|x1|, y (C, null for a coplanar pair) at least at the pair scale
-! 1e-3 sum|x1|/dm, dm the diameter (C carries one power of length less than A); huge when
-! the change is not finite.
+! Max relative change of wanted families, leading m x m block: x (A) at scale sum|x1|,
+! y (C, null if coplanar) at least 1e-3 sum|x1|/dm (C has one length power less); huge
+! if non-finite.
 
   pure real(dp) function rel_change(x1, x0, y1, y0, m, wx, wy, dm)
     implicit none
@@ -1365,10 +1326,9 @@ contains
 
 
 !=========================================================================================
-! A and C (wa, wc) of a near (pm_near_tri) or touching (pm_touch_tri) pair at the
-! touch_order sequence until the relative change est <= tol (est = -1 at a fixed order,
-! tol on trust); A, always integrated, is always judged; a near pair reports at least the
-! floor of its potentials.
+! A, C (wa, wc) of near (pm_near_tri) or touching (pm_touch_tri) pair over touch_order
+! until est <= tol (fixed order: est = -1, tol trusted).  A always judged; near pair
+! reports at least its potential floor.
 
   pure subroutine pair_block(near, pt, ps, p, k, wa, wc, opts, a, c, est)
     implicit none
@@ -1416,7 +1376,7 @@ contains
 
 
 !=========================================================================================
-! A and C of the pair at the base order n by the near or the touching rules.
+! A, C at base order n, near or touching rules.
 
   pure subroutine tri_eval(near, pt, ps, p, k, tol, n, wc, a, c, er)
     implicit none
@@ -1445,15 +1405,12 @@ contains
 
 
 !=========================================================================================
-! A, C (wc) and G (wg) of the n far pairs pt(:, :, i), ps with the degree deg (the start
-! of an adaptive ladder), the rates rate(i), distance ratios r(i) and conditionings
-! cnd(i): a, c (m, m, n), g (3, m, m, n).  The ladder starts at the rule of deg (at least
-! the rule of degree 2p + 2) against the rule two degrees below it, below far_guard after
-! a guard rung from the rule below that, and goes two degrees up at a time; a pair leaves
-! it when its estimate (far_est) is within tol or the degree reaches pm_far_maxdeg; est
-! is -1 at a fixed order.  The change of the last two steps is taken, so that two rules
-! that happen to agree cannot end the ladder.  A is always integrated and judged, G as
-! one family.
+! A, C (wc), G (wg) of n far pairs pt(:, :, i), ps; degree deg (adaptive start), rate(i),
+! ratio r(i), conditioning cnd(i); a, c (m, m, n), g (3, m, m, n).  Ladder: rule of deg
+! (>= 2p + 2) against rule two below (below far_guard: after guard rung from rule below
+! that), then up two degrees per step.  Pair exits when far_est <= tol or at
+! pm_far_maxdeg; fixed order: est = -1.  Last two changes used, so chance agreement
+! cannot end the ladder.  A always judged; G as one family.
 
   pure subroutine far_block(n, pt, ps, deg, rate, r, cnd, p, k, wc, wg, opts, a, c, g, &
        est)
@@ -1489,8 +1446,8 @@ contains
     end if
     d1 = max(dmod, pm_far_rule_degree(2*p + 2))
     d0 = far_below(d1)
-    ! The pairs below far_guard first: their guard rung, from the rule below d0 to d0,
-    ! runs alone and ends none of them; the other pairs join at d0.
+    ! Pairs below far_guard first: guard rung (rule below d0 to d0) runs alone, ends none;
+    ! others join at d0.
     ng = count(r.lt.far_guard)
     na = 0
     nk = ng
@@ -1555,7 +1512,7 @@ contains
       na = nk
       dl = d0
       d0 = d1
-      d1 = max(ds, pm_far_rule_degree(d1 + 2))       ! the guard rung is followed by ds
+      d1 = max(ds, pm_far_rule_degree(d1 + 2))       ! guard rung then ds
     end do
 
 ! Finished
@@ -1564,7 +1521,7 @@ contains
 
 
 !=========================================================================================
-! Largest rule degree at least two below the rule degree d1.
+! Max rule degree at least two below d1.
 
   pure integer function far_below(d1)
     implicit none
@@ -1583,9 +1540,9 @@ contains
 
 
 !=========================================================================================
-! Credit rate of a far ladder at distance ratio r with the model rate s: s, and below
-! far_guard the rate asinh(2 max(r, 1e-3)) of a triangle side-on to an edge (s is that
-! of twice the distance) under the same cap.
+! Far-ladder credit rate at ratio r, model rate s: s; below far_guard,
+! asinh(2 max(r, 1e-3)) (triangle side-on to an edge; s is for twice the distance), same
+! cap.
 
   pure real(dp) function credit_rate(r, s)
     implicit none
@@ -1602,8 +1559,8 @@ contains
 
 
 !=========================================================================================
-! Credit e^(-far_credit rate (d1 - d0 - 1)) of the far rung from the rule of degree d0
-! to d1, none on the rung to plateau_rule of a thin pair.
+! Credit e^(-far_credit rate (d1 - d0 - 1)) of far rung d0 to d1; none on rung to
+! plateau_rule of thin pair.
 
   pure real(dp) function rung_credit(rate, d0, d1, thin)
     implicit none
@@ -1623,9 +1580,8 @@ contains
 
 
 !=========================================================================================
-! Estimate of a far rung of change u and credit w after the rung of change ch: ch with
-! the same credit, or (span > 0) over its own span of span degrees at the rate rate; at
-! least far_floor.
+! Far-rung estimate, change u, credit w, after rung of change ch: ch with same credit, or
+! (span > 0) over span degrees at rate; at least far_floor.
 
   pure real(dp) function far_est(u, ch, w, rate, span)
     implicit none
@@ -1646,11 +1602,10 @@ contains
 
 
 !=========================================================================================
-! Start of the far ladder of a pair of distance ratio r, rate rate, phase spread phi and
-! model degree deg: the least rule degree d from that of 2p + 2 whose rule below,
-! of degree d0, is predicted within tol after the credit of the rung,
-! start_err (q^n + (phi/4)^n/n!) e^(-far_credit rate (d - d0 - 1)) <= tol with
-! n = d0 + 1 - p and q = e^(-asinh(2 max(r, 1e-3))), else the rule of max(deg, 2p + 2).
+! Far-ladder start, ratio r, rate, phase spread phi, model degree deg: least degree d
+! from 2p + 2 whose lower rule d0 meets
+! start_err (q^n + (phi/4)^n/n!) e^(-far_credit rate (d - d0 - 1)) <= tol,
+! n = d0 + 1 - p, q = e^(-asinh(2 max(r, 1e-3))); else rule of max(deg, 2p + 2).
 
   pure integer function far_start(deg, p, r, rate, phi, tol) result(d)
     implicit none
@@ -1677,7 +1632,7 @@ contains
     do while (pm_far_degrees(i).lt.2*p + 2)
       i = i + 1
     end do
-    ! The rules from 4 lie 2 to 4 degrees above their rule below.
+    ! Rules from 4: 2 to 4 degrees above lower rule.
     do
       d = pm_far_degrees(i)
       if (d.ge.dmod) return
@@ -1700,10 +1655,9 @@ contains
 
 
 !=========================================================================================
-! Phase spread over |k| of a far pair: the larger over T = pt and T' = ps of the extent
-! along the line of the centroids plus (rho_T + rho_T')^2/(2 R0), at most the diameter
-! of the triangle; R0 the distance of the centroids, rad = rho_T + rho_T' the sum of the
-! radii about them.
+! Far-pair phase spread over |k|: max over T = pt, T' = ps of extent along centroid line
+! plus (rho_T + rho_T')^2/(2 R0), at most triangle diameter; R0 centroid distance,
+! rad = rho_T + rho_T'.
 
   pure real(dp) function phase_spread(pt, ps, rad)
     implicit none
@@ -1729,13 +1683,10 @@ contains
 
 
 !=========================================================================================
-! The ladder of B^(l)_ij = int_{edge l of T} N_i int_T' g N_j (T = pt, T' = ps) before
-! its first rung: the edge touches T' when an end point equals a vertex of T' (snapped by
-! snap_pair), is near when its distance ratio is below far_ratio or the model's far rule
-! would exceed pm_far_maxdeg, and far otherwise (rule degree deg and rate from the model;
-! below far_guard a guard rung, the rate of credit_rate and thin from the larger
-! conditioning cond of the pair and thin_cond; a fixed order above pm_far_maxdeg takes
-! the top rule).
+! Initial ladder of B^(l)_ij = int_{edge l of T} N_i int_T' g N_j (T = pt, T' = ps):
+! touch if an end equals a T' vertex (snap_pair); near if ratio < far_ratio or far rule
+! > pm_far_maxdeg; else far (deg, rate from model; below far_guard: guard rung,
+! credit_rate, thin from cond vs thin_cond; fixed order > pm_far_maxdeg: top rule).
 
   pure subroutine edge_start(pt, l, ps, p, k, cond, opts, lad)
     implicit none
@@ -1789,13 +1740,11 @@ contains
 
 
 !=========================================================================================
-! The ladder lad of edge l of pt against ps run from its state: the first rung if none
-! was taken, then at least more further rungs, then rungs until the change is within
-! opts%tol or the top (touch_max, pm_far_maxdeg); a fixed order takes one rung (tol on
-! trust).  Touching and near edges climb the touch_order sequence (a near edge reports at
-! least its remainder and floor), far edges the rules two degrees apart with the credited
-! change, of the last two rungs on a guarded edge (the guard rung's the first), b0 moved
-! to where the credit of the last puts it.
+! Runs ladder lad of edge l of pt vs ps: first rung if none, at least more further rungs,
+! then until change <= opts%tol or top (touch_max, pm_far_maxdeg); fixed order: one rung.
+! Touching, near: touch_order sequence (near reports at least remainder and floor).  Far:
+! rules two apart, credited change of last two rungs if guarded (guard rung first); b0
+! moved per last credit.
 
   pure subroutine edge_run(pt, ps, p, k, opts, more, lad)
     implicit none
@@ -1880,7 +1829,7 @@ contains
 
 
 !=========================================================================================
-! B of edge l of pt against ps at the base order n by the near or the touching rules.
+! B of edge l of pt vs ps at base order n, near or touching rules.
 
   pure subroutine edge_eval(near, pt, l, ps, p, k, tol, n, b, er)
     implicit none
@@ -1910,10 +1859,9 @@ contains
 
 
 !=========================================================================================
-! S_j = int_T' g N_j, S'_j = int_T' dg/dn' N_j and grad S_j (T' = ps0) at the points
-! pts(:, i) over successive gauss_orders, est the largest relative change of the last two
-! orders (-1 at a positive fixed order, tol on trust).  An unchanged result (the same
-! direct rule twice) verifies nothing, so the orders go on.
+! S_j = int_T' g N_j, S'_j = int_T' dg/dn' N_j, grad S_j (T' = ps0) at pts(:, i) over
+! gauss_orders; est = max relative change of last two (-1 at positive fixed order).
+! Unchanged result (same direct rule twice) verifies nothing: continue.
 
   pure subroutine pm_mom_point(ps0, p, k, pts, opts, s, sp, gs, est, status)
     implicit none
@@ -1983,8 +1931,8 @@ contains
 
 
 !=========================================================================================
-! P_j(d) = int_T' N_j exp(ik d.y) (T' = ps) for the unit directions d = dirs(:, i) at the
-! a-priori collapsed Gauss order; est = tol (-1 at a positive fixed order).
+! P_j(d) = int_T' N_j exp(ik d.y) (T' = ps), unit d = dirs(:, i), a-priori collapsed
+! order; est = tol (-1 at positive fixed order).
 
   pure subroutine pm_mom_pw(ps, p, k, dirs, opts, pmom, est, status)
     implicit none

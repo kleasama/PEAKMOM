@@ -1,4 +1,4 @@
-/* C ABI of the peakmom library: conventions, layouts and status codes in ../docs/peakmom.tex. */
+/* peakmom C ABI; conventions, layouts, status codes: ../docs/peakmom.tex. */
 #ifndef PEAKMOM_H
 #define PEAKMOM_H
 #ifdef __cplusplus
@@ -17,16 +17,16 @@ enum { PEAKMOM_TABLES = 0, PEAKMOM_RWG = 1, PEAKMOM_NXRWG = 2 };
 enum { PEAKMOM_PART_A = 1, PEAKMOM_PART_B = 2, PEAKMOM_PART_C = 4, PEAKMOM_PART_D = 8 };
 enum { PEAKMOM_OP_L = 1, PEAKMOM_OP_NL = 2, PEAKMOM_OP_K = 4, PEAKMOM_OP_NK = 8 };
 
-/* fixed_order: 0 adaptive; > 0 that order once, capped at the top rule of the path (far degree
-   40, touching and near order 32), est = -1; -1 the a-priori order once, est = tol (a rounding
-   floor or a near remainder above tol is still reported, with status 5), as 0 outside the
-   calibrated routes and angles (no shared vertex below r_s 0.25, touching below 5 degrees, in
-   contact beyond the shared vertices). */
+/* fixed_order: 0 adaptive.  > 0: that order once, capped at path top rule (far degree 40,
+   touching, near order 32), est = -1.  -1: a-priori order once, est = tol (rounding floor or
+   near remainder above tol still reported, status 5); as 0 outside calibrated routes and
+   angles (no shared vertex below r_s 0.25, touching below 5 degrees, contact beyond shared
+   vertices). */
 typedef struct { double tol, far_ratio, snap; int fixed_order, threads; } peakmom_opts;
 
 int peakmom_version(int *major, int *minor, int *patch);
-int peakmom_cpu_v3(void);   /* 1: this library needs at most AVX2/FMA and the CPU has them */
-int peakmom_cpu_v4(void);   /* 1: this library needs AVX-512 (x86-64-v4) and the CPU has it */
+int peakmom_cpu_v3(void);   /* 1: library ISA <= AVX2/FMA and CPU has it */
+int peakmom_cpu_v4(void);   /* 1: library ISA AVX-512 (x86-64-v4) and CPU has it */
 int peakmom_get_last_error(char *buf, int buflen);
 int peakmom_opts_default(peakmom_opts *o);
 int peakmom_basis_builtin(int family, const double *v9, int *p, int *nbf, double *fk /*3,3,3*/,

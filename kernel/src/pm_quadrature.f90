@@ -1,10 +1,8 @@
-! Gauss-Legendre rules on [0, 1], symmetric Dunavant rules of degree up to 17 on the
-! triangle (positive weights, interior nodes), collapsed Gauss product rules on the
-! triangle, panelled sinh-mapped Gauss-Legendre rules on an interval, and a fast
-! exponential.  Triangle nodes are barycentric; the weights of every rule sum to 1.  The
-! Gauss-Legendre rules up to pm_gauss_table_n points come from a table filled once by
-! pm_gauss_tables (the C runtime calls it before the first evaluation).  pm_fexp, pm_flog
-! and pm_fatan2 are the libm-free exponential, logarithm and arc tangent of the hot paths.
+! Rules: Gauss-Legendre on [0, 1]; symmetric Dunavant on the triangle (degree <= 17,
+! positive weights, interior nodes); collapsed Gauss on the triangle; panelled sinh-mapped
+! Gauss-Legendre on an interval.  Libm-free pm_fexp, pm_flog, pm_fatan2 for hot paths.
+! Triangle nodes barycentric; weights sum to 1.  Gauss table up to pm_gauss_table_n,
+! filled once by pm_gauss_tables (C runtime calls it first).
 
 module pm_quadrature
 ! Constants
@@ -13,10 +11,10 @@ module pm_quadrature
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: pm_gauss_max_n
   public :: pm_tri_table_max_degree
   public :: pm_tri_table_max_points
@@ -42,7 +40,7 @@ module pm_quadrature
   integer, parameter :: pm_gauss_max_n = 512
   integer, parameter :: pm_gauss_table_n = 48
 
-! Rule n of the table starts at n (n - 1)/2 + 1.
+! Rule n starts at n (n - 1)/2 + 1.
   real(dp), save :: table_x(pm_gauss_table_n*(pm_gauss_table_n + 1)/2)
   real(dp), save :: table_w(pm_gauss_table_n*(pm_gauss_table_n + 1)/2)
   logical, save :: table_ready = .false.
@@ -54,12 +52,10 @@ module pm_quadrature
   integer, parameter :: pm_tri_orbit_max_degree = 40
   integer, parameter :: pm_tri_orbit_max_points = 294
 
-! Fully symmetric interior rules of the even degrees 18 to 40 by node elimination
-! (validation/tri_rules.py): the orbits of degree 18 + 2(i - 1) are orbit_first(i) to
-! orbit_first(i + 1) - 1 and their points, orbit_npts(i) weighing 1 in all.  Orbit j has
-! orbit_mult(j) points and the weight orbit_tab(1, j): the centroid, the 3 permutations
-! of (a, (1 - a)/2, (1 - a)/2) or the 6 of (1 - a - b, a, b), a = orbit_tab(2, j) and
-! b = orbit_tab(3, j).
+! Symmetric interior rules, even degrees 18 to 40 (validation/tri_rules.py).  Degree
+! 18 + 2(i - 1): orbits orbit_first(i) to orbit_first(i + 1) - 1, orbit_npts(i) points.
+! Orbit j: orbit_mult(j) points, weight orbit_tab(1, j); centroid, 3 permutations of
+! (a, (1 - a)/2, (1 - a)/2) or 6 of (1 - a - b, a, b); a, b = orbit_tab(2:3, j).
   integer, parameter :: orbit_first(13) = [ &
        1, 16, 34, 55, 78, 106, 137, &
        171, 209, 251, 298, 350, 407]
@@ -498,15 +494,15 @@ module pm_quadrature
   real(dp), parameter :: orbit_tab(3, 406) = &
        reshape([orbit_t1, orbit_t2, orbit_t3], [3, 406])
 
-! Sinh rules: points per panel, panels, points of an interval at most, points of a rule
-! array, panel length in the sinh variable.
+! Sinh rules: points per panel, panels, max points per interval, rule array size,
+! panel length in sinh variable.
   integer, parameter :: sinh_order = 48
   integer, parameter :: sinh_panels = 6
   integer, parameter :: pm_sinh_interval = sinh_panels*sinh_order
   integer, parameter :: pm_sinh_max = (sinh_panels + 3)*sinh_order
   real(dp), parameter :: sinh_step = 2.3_dp
 
-! Orbit abscissae (a, b) and weights (w) of the rules of degree 4, 5 and 6.
+! Orbit (a, b) and weights w, degrees 4, 5, 6.
   real(dp), parameter :: d4_a1 = 0.10810301816807022736_dp
   real(dp), parameter :: d4_w1 = 0.22338158967801146570_dp
   real(dp), parameter :: d4_a2 = 0.81684757298045851308_dp
@@ -528,7 +524,7 @@ module pm_quadrature
 contains
 
 !=========================================================================================
-! n-point Gauss-Legendre rule on [0, 1], nodes x ascending, from the table when it has n.
+! n-point Gauss-Legendre on [0, 1], x ascending; from table when it has n.
 
   pure subroutine pm_gauss_1d(n, x, w, status)
     implicit none
@@ -558,7 +554,7 @@ contains
 
 
 !=========================================================================================
-! Fills the table of the rules with 1 to pm_gauss_table_n points.
+! Fills table, 1 to pm_gauss_table_n points.
 
   subroutine pm_gauss_tables() bind(c, name='pm_gauss_tables')
     implicit none
@@ -578,9 +574,9 @@ contains
 
 
 !=========================================================================================
-! n-point Gauss-Legendre rule on [0, 1], nodes x ascending: Newton on the monic Legendre
-! recurrence from Tricomi zero estimates, weights (g/p_n')^2/(1 - t^2) at the last iterate
-! with g = prod_(j=2..n) j/(2j - 1), renormalized by a compensated sum.
+! n-point Gauss-Legendre on [0, 1], x ascending: Newton on monic recurrence from Tricomi
+! estimates; weights (g/p_n')^2/(1 - t^2), g = prod_(j=2..n) j/(2j - 1); compensated
+! renormalisation.
 
   pure subroutine gauss_compute(n, x, w, status)
     implicit none
@@ -594,7 +590,7 @@ contains
     real(dp) :: c(pm_gauss_max_n), t, q0, q1, q2, d, g, s, e
     integer :: i, j, it
 
-    ! Monic recurrence p_j = t p_(j-1) - c(j) p_(j-2).
+    ! p_j = t p_(j-1) - c(j) p_(j-2).
     g = 1
     do j = 2, n
       c(j) = (j - 1)**2/((2*j - 1.0_dp)*(2*j - 3))
@@ -602,7 +598,7 @@ contains
     end do
     do i = 1, (n + 1)/2
       t = (1 - (n - 1)/(8.0_dp*n**3))*cos(acos(-1.0_dp)*(4*i - 1)/(4*n + 2))
-      ! q1 = p_n(t), q0 = p_(n-1)(t), d = p_n'(t); the last pass only re-evaluates them.
+      ! q1 = p_n(t), q0 = p_(n-1)(t), d = p_n'(t); last pass only re-evaluates.
       do it = 0, 3
         q0 = 1
         q1 = t
@@ -619,7 +615,7 @@ contains
       w(i) = (g/d)**2/((1 - t)*(1 + t))
       w(n + 1 - i) = w(i)
     end do
-    ! Compensated sum s + e of the weights.
+    ! Compensated sum s + e.
     s = 0
     e = 0
     do i = 1, n
@@ -637,8 +633,8 @@ contains
 
 
 !=========================================================================================
-! Symmetric triangle rule of degree rule_degree >= degree for 1 <= degree <= 17: npts
-! barycentric nodes bary_out(1:3, 1:npts) and weights w_out(1:npts).
+! Symmetric triangle rule, rule_degree >= degree, 1 <= degree <= 17: nodes
+! bary_out(1:3, 1:npts), weights w_out(1:npts).
 
   pure subroutine pm_tri_dunavant(degree, rule_degree, npts, bary_out, w_out, status)
     implicit none
@@ -781,8 +777,8 @@ contains
 
 
 !=========================================================================================
-! Symmetric triangle rule of degree rule_degree >= degree for 18 <= degree <= 40: npts
-! barycentric nodes bary_out(1:3, 1:npts) and weights w_out(1:npts).
+! Symmetric triangle rule, rule_degree >= degree, 18 <= degree <= 40: nodes
+! bary_out(1:3, 1:npts), weights w_out(1:npts).
 
   pure subroutine pm_tri_orbits(degree, rule_degree, npts, bary_out, w_out, status)
     implicit none
@@ -825,7 +821,7 @@ contains
 
 
 !=========================================================================================
-! Rule degree of the orbit tables for a degree: the next even degree, 18 to 40.
+! Orbit-table degree: next even degree, 18 to 40.
 
   pure integer function pm_tri_orbits_degree(degree)
     implicit none
@@ -845,7 +841,7 @@ contains
 
 
 !=========================================================================================
-! Degree of the rule of pm_tri_dunavant for 1 <= degree <= 17.
+! Rule degree of pm_tri_dunavant, 1 <= degree <= 17.
 
   pure integer function pm_tri_dunavant_degree(degree)
     implicit none
@@ -865,9 +861,8 @@ contains
 
 
 !=========================================================================================
-! Collapsed Gauss product rule of degree 1 <= degree <= 40 on the triangle: nodes
-! (x, y) = (u, v(1 - u)) and weights 2 wu wv (1 - u) from Gauss rules with (degree + 3)/2
-! points in u and (degree + 2)/2 points in v.
+! Collapsed Gauss rule on the triangle, 1 <= degree <= 40: (x, y) = (u, v(1 - u)),
+! weights 2 wu wv (1 - u); (degree + 3)/2 points in u, (degree + 2)/2 in v.
 
   pure subroutine pm_tri_product(degree, rule_degree, npts, bary, w, status)
     implicit none
@@ -919,13 +914,11 @@ contains
 
 
 !=========================================================================================
-! Rule s, ws on [lo, hi]: Gauss-Legendre with n points per panel plus one oscillation
-! point per phase 2 of ak (the phase per unit length) over the panel beyond a phase of 2,
-! at most nj more; when on, the sinh map v = cen + h sinh(sigma) (h at most the length of
-! the interval, beyond which the map is a stretch) in panels of at most sinh_step in
-! sigma, with sinh and cosh from one exponential per point.  nk points in all, none on an
-! empty interval; a panel beyond size(s) is counted, not written (nk > size(s): the rule
-! did not fit).
+! Rule s, ws on [lo, hi]: n Gauss points per panel, plus one per phase 2 of ak (phase per
+! unit length) beyond phase 2, max nj more.  If on: sinh map v = cen + h sinh(sigma),
+! h <= interval length, panels <= sinh_step in sigma, one exponential per point.  nk
+! points total, none on an empty interval; points beyond size(s) counted, not written
+! (nk > size(s): no fit).
 
   pure subroutine pm_sinh_rule(n, nj, ak, lo, hi, cen, h, on, s, ws, nk)
     implicit none
@@ -962,7 +955,7 @@ contains
       va = vb
       vb = lo + sb
       if (on) then
-        ! ea = e^sa, en = e^sb; the last panel ends at hi exactly.
+        ! ea = e^sa, en = e^sb; last panel ends exactly at hi.
         if (ip.gt.1) ea = en
         en = ea*pm_fexp(sb - sa)
         vb = merge(hi, cen + 0.5_dp*h*(en - 1/en), ip.eq.npan)
@@ -994,9 +987,8 @@ contains
 
 
 !=========================================================================================
-! exp(x) = 2**n exp(r) with x = n ln2 + r (two-part ln2), exp(r) by its degree-13 Taylor
-! polynomial and 2**n built from its bit pattern; the library exp beyond |x| = 700, where
-! 2**n leaves the normal range.
+! exp(x) = 2**n exp(r), x = n ln2 + r (two-part ln2), degree-13 Taylor for exp(r), 2**n
+! from bits; library exp for |x| > 700 (2**n not normal).
 
   elemental real(dp) function pm_fexp(x)
     implicit none
@@ -1028,10 +1020,9 @@ contains
 
 
 !=========================================================================================
-! log x for x > 0 without libm, within two units in the last place: x = 2^n m with m in
-! [sqrt(1/2), sqrt(2)) from the bit pattern, and log m = 2 atanh t, t = (m - 1)/(m + 1)
-! with |t| < 0.1716, by the series of atanh to t^21 (its tail below 1e-18); the library
-! log outside the normal range.
+! log x, x > 0, no libm, <= 2 ulp: x = 2^n m, m in [sqrt(1/2), sqrt(2)) from bits;
+! log m = 2 atanh t, t = (m - 1)/(m + 1), |t| < 0.1716, series to t^21 (tail < 1e-18).
+! Library log outside normal range.
 
   elemental real(dp) function pm_flog(x)
     implicit none
@@ -1070,11 +1061,9 @@ contains
 
 
 !=========================================================================================
-! atan2(y, x) without libm, within two units in the last place: the octant of (y, x) and
-! then atan of the ratio a = min(|y|, |x|)/max(|y|, |x|) reduced by
-! atan a = c + atan((a - tan c)/(1 + a tan c)) to |u| <= tan(pi/16) = 0.1989, by the
-! series of atan to u^23 (its tail below 1e-17); the library atan2 for a zero or a
-! non-finite argument.
+! atan2(y, x), no libm, <= 2 ulp: octant, then a = min/max of |y|, |x| reduced by
+! atan a = c + atan((a - tan c)/(1 + a tan c)) to |u| <= tan(pi/16) = 0.1989, series to
+! u^23 (tail < 1e-17).  Library atan2 for zero or non-finite argument.
 
   elemental real(dp) function pm_fatan2(y, x)
     implicit none
@@ -1122,7 +1111,7 @@ contains
 
 
 !=========================================================================================
-! Append the centroid with weight wt to (bary, w); pos is the node count.
+! Append centroid, weight wt, to (bary, w); pos = node count.
 
   pure subroutine orbit1(wt, bary, w, pos)
     implicit none
@@ -1142,7 +1131,7 @@ contains
 
 
 !=========================================================================================
-! Append the 3 permutations of (alpha, beta, beta), beta = (1 - alpha)/2, with weight wt.
+! Append 3 permutations of (alpha, beta, beta), beta = (1 - alpha)/2, weight wt.
 
   pure subroutine orbit3(alpha, wt, bary, w, pos)
     implicit none
@@ -1170,7 +1159,7 @@ contains
 
 
 !=========================================================================================
-! Append the 6 permutations of (a, b, c) with weight wt.
+! Append 6 permutations of (a, b, c), weight wt.
 
   pure subroutine orbit6(a, b, c, wt, bary, w, pos)
     implicit none

@@ -1,6 +1,6 @@
-! C ABI of the peakmom library.  Arrays are column-major, k is passed as (kre, kim), and
-! every entry returns a status code (0 ok, 5 tolerance not met with the best values
-! returned); the message of a failure is kept for peakmom_get_last_error.
+! peakmom C ABI.  Column-major arrays; k as (kre, kim).  Every entry returns a status
+! (0 ok; 5 tolerance not met, best values returned); failure message kept for
+! peakmom_get_last_error.
 
 module pm_api
 ! Constants
@@ -18,10 +18,10 @@ module pm_api
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: peakmom_opts
   public :: peakmom_version
   public :: peakmom_get_last_error
@@ -40,8 +40,8 @@ module pm_api
   integer, parameter :: basis_rwg = 1
   integer, parameter :: basis_nxrwg = 2
   integer, parameter :: pw_chunk = 64
-! Test and source triangles of the tile a loop item of the grid job covers; far pairs
-! integrated together: far_size over the square of their shape count.
+! Test, source triangles of one grid-job tile; far pairs done together: far_size over
+! square of shape count.
   integer, parameter :: tile_t = 16
   integer, parameter :: tile_s = 4
   integer, parameter :: far_size = 144
@@ -50,17 +50,16 @@ module pm_api
        'degenerate triangle', 'tolerance not met', 'overlapping triangles']
 
 ! Type definitions
-! C options: tolerance, far ratio, snapping ratio of shared vertices (0: the default),
-! fixed quadrature order (0: adaptive) and threads of the batched entries (0: automatic).
+! C options: tolerance, far ratio, shared-vertex snap ratio (0: default), fixed order
+! (0: adaptive), batch threads (0: automatic).
   type, bind(c) :: peakmom_opts
     real(c_double) :: tol, far_ratio, snap
     integer(c_int) :: fixed_order, threads
   end type peakmom_opts
 
-! Batched tested-pair job over nt test and ns source triangles: pair i is (i, i) of the
-! stacked lists (grid false) or (it, is) = (mod(i - 1, nt) + 1, (i - 1)/nt + 1) of the
-! two lists (grid true); with sym only is >= it is computed.  The last index of every
-! array view is the triangle (vt, vs as 3 x 3 vertex columns, tables) or the pair
+! Batched pair job, nt test and ns source triangles: pair i = (i, i) of stacked lists
+! (grid false) or (it, is) = (mod(i - 1, nt) + 1, (i - 1)/nt + 1) (grid true); sym: only
+! is >= it.  Last index of each view: triangle (vt, vs as 3 x 3 columns, tables) or pair
 ! (blocks, est, status).
   type pairs_job
     integer :: fam_t, fam_s, p, nbf_t, nbf_s, ops, nt, ns
@@ -68,7 +67,7 @@ module pm_api
     complex(dp) :: k
     real(dp) :: b
     type(pm_opts) :: o
-    ! Caller arrays, all contiguous.
+    ! Caller arrays, contiguous.
     real(dp), pointer, contiguous :: vt(:, :, :), vs(:, :, :), est(:)
     integer, pointer, contiguous :: status(:)
     real(dp), pointer, contiguous :: fkt(:, :, :, :), dft(:, :, :), dnxt(:, :, :)
@@ -78,8 +77,8 @@ module pm_api
     real(dp), pointer, contiguous :: i4k(:, :, :), i4nk(:, :, :)
   end type pairs_job
 
-! Point-potential and plane-wave jobs of one triangle; item i is a point or a chunk of
-! pw_chunk directions.
+! Point and plane-wave jobs on one triangle; item i = point or chunk of pw_chunk
+! directions.
   type points_job
     integer :: p, n
     complex(dp) :: k
@@ -91,10 +90,9 @@ module pm_api
   end type points_job
 
 ! Interface definitions
-! pm_init fills the quadrature tables once; pm_parallel_for runs body(ctx, i), i = 1..n,
-! on the calling thread and up to nt - 1 pool threads (nt <= 0: OMP_NUM_THREADS or the
-! available CPUs); pm_fpenv_enter sets the floating-point environment of the library and
-! returns the previous one.
+! pm_init: fills quadrature tables once.  pm_parallel_for: body(ctx, i), i = 1..n, on
+! caller and up to nt - 1 pool threads (nt <= 0: OMP_NUM_THREADS or CPU count).
+! pm_fpenv_enter: sets library FP environment, returns previous.
   interface
     subroutine init() bind(c, name='pm_init')
       implicit none
@@ -137,7 +135,7 @@ module pm_api
 contains
 
 !=========================================================================================
-! Library version major.minor.patch.
+! Version major.minor.patch.
 
   integer(c_int) function peakmom_version(major, minor, patch) &
        bind(c, name='peakmom_version')
@@ -157,8 +155,7 @@ contains
 
 
 !=========================================================================================
-! Last error message of the calling thread into buf, at most buflen - 1 characters and a
-! NUL; returns the length of the message.
+! Calling-thread last error into buf (<= buflen - 1 chars + NUL); returns length.
 
   integer(c_int) function peakmom_get_last_error(buf, buflen) &
        bind(c, name='peakmom_get_last_error')
@@ -176,7 +173,7 @@ contains
 
 
 !=========================================================================================
-! Default options: tol, far_ratio and snap of pm_opts, every integer field 0.
+! Default options: tol, far_ratio, snap of pm_opts; integers 0.
 
   integer(c_int) function peakmom_opts_default(o) bind(c, name='peakmom_opts_default')
     implicit none
@@ -196,8 +193,8 @@ contains
 
 
 !=========================================================================================
-! Half-RWG (family 1) or n x RWG (family 2) functions of the triangle vertices: p = 1,
-! nbf = 3 and the nodal tables fk(3, 3, 3), df(3, 3) = div f, dnxf(3, 3) = div(n x f).
+! Half-RWG (family 1) or n x RWG (family 2) on triangle vertices: p = 1, nbf = 3,
+! tables fk(3, 3, 3), df(3, 3) = div f, dnxf(3, 3) = div(n x f).
 
   integer(c_int) function peakmom_basis_builtin(family, vertices, p, nbf, fk, df, dnxf) &
        bind(c, name='peakmom_basis_builtin')
@@ -238,8 +235,8 @@ contains
 
 
 !=========================================================================================
-! Moment matrices A, C (m, m) and B, D (m, m, 3), m = (p + 1)(p + 2)/2, of the triangles
-! vt and vs; parts selects A 1, B 2, C 4, D 8, each written through its pointer.
+! Moments A, C (m, m), B, D (m, m, 3), m = (p + 1)(p + 2)/2, of vt, vs; parts bits
+! A 1, B 2, C 4, D 8, each via its pointer.
 
   integer(c_int) function peakmom_eval_moments_pair(vt, vs, kre, kim, p, parts, opts, a, &
        b, c, d, est) bind(c, name='peakmom_eval_moments_pair')
@@ -302,8 +299,8 @@ contains
 
 
 !=========================================================================================
-! Point potentials S, S' (m, npts) and grad S (3, m, npts) of the triangle vs at the
-! points pts(3, npts), on opts%threads threads; each output is requested (none null).
+! Point potentials S, S' (m, npts), grad S (3, m, npts) of vs at pts(3, npts), on
+! opts%threads threads; all outputs non-null.
 
   integer(c_int) function peakmom_eval_point_moments(vs, kre, kim, p, npts, pts, opts, &
        s, sp, gs, est) bind(c, name='peakmom_eval_point_moments')
@@ -352,8 +349,8 @@ contains
 
 
 !=========================================================================================
-! Plane-wave moments P_j(d) = int N_j exp(ik d.y) (m, ndir) of the triangle vs for the
-! unit directions dirs(3, ndir), on opts%threads threads; pmom is requested (not null).
+! Plane-wave moments P_j(d) = int N_j exp(ik d.y) (m, ndir) of vs, unit dirs(3, ndir),
+! on opts%threads threads; pmom non-null.
 
   integer(c_int) function peakmom_eval_pw_moments(vs, kre, kim, p, ndir, dirs, opts, &
        pmom, est) bind(c, name='peakmom_eval_pw_moments')
@@ -400,7 +397,7 @@ contains
 
 
 !=========================================================================================
-! Tested blocks of a single pair: peakmom_eval_tested_pairs with npairs = 1.
+! Single pair: peakmom_eval_tested_pairs with npairs = 1.
 
   integer(c_int) function peakmom_eval_tested_pair(vt, vs, kre, kim, fam_t, fam_s, p, &
        nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, opts, zl, znl, zk, znk, i4k, &
@@ -430,9 +427,9 @@ contains
 
 
 !=========================================================================================
-! Tested blocks L, nL, K, nK (ops 1, 2, 4, 8) and identity terms i4k, i4nk of npairs pairs
-! on opts%threads threads, stacked per pair: vt, vs (9, npairs), tables (..., npairs),
-! blocks (nbf_t, nbf_s, npairs), est and status (npairs).
+! Tested blocks L, nL, K, nK (ops 1, 2, 4, 8), identity terms i4k, i4nk, npairs pairs,
+! opts%threads threads, stacked per pair: vt, vs (9, npairs), tables (..., npairs),
+! blocks (nbf_t, nbf_s, npairs), est, status (npairs).
 
   integer(c_int) function peakmom_eval_tested_pairs(npairs, vt, vs, kre, kim, fam_t, &
        fam_s, p, nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, opts, zl, znl, zk, &
@@ -459,11 +456,10 @@ contains
 
 
 !=========================================================================================
-! Tested blocks of every pair (it, is) of nt test and ns source triangles on
-! opts%threads threads: vt (9, nt), vs (9, ns), tables (..., nt) and (..., ns), blocks
-! (nbf_t, nbf_s, nt, ns), est and status (nt, ns).  With sym = 1 (nt = ns, the same
-! family on both sides, ops within L and K) only is >= it is computed and the rest is
-! the transpose of its mirror pair.
+! Tested blocks of all pairs (it, is), nt test x ns source, opts%threads threads:
+! vt (9, nt), vs (9, ns), tables (..., nt), (..., ns), blocks (nbf_t, nbf_s, nt, ns),
+! est, status (nt, ns).  sym = 1 (nt = ns, same family, ops within L and K): only
+! is >= it computed, rest transposed from mirror.
 
   integer(c_int) function peakmom_eval_tested_blocks(nt, vt, ns, vs, kre, kim, fam_t, &
        fam_s, p, nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, sym, opts, zl, znl, &
@@ -497,8 +493,8 @@ contains
 
 
 !=========================================================================================
-! The batched job of peakmom_eval_tested_pairs (grid false: nt = ns = npairs) and
-! peakmom_eval_tested_blocks (grid true); name labels the messages.
+! Batched job of peakmom_eval_tested_pairs (grid false, nt = ns = npairs) and
+! peakmom_eval_tested_blocks (grid true); name labels messages.
 
   integer(c_int) function tested_batch(grid, sym, nt, ns, vt, vs, kre, kim, fam_t, &
        fam_s, p, nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, opts, zl, znl, zk, &
@@ -576,8 +572,8 @@ contains
     call parallel_for(merge((nt + tile_t - 1)/tile_t*((ns + tile_s - 1)/tile_s), npairs, &
          grid), opts%threads, c_funloc(tested_tile_i), c_loc(job))
 
-    ! Returned: the first pair error other than tolerance not met, else tolerance not met
-    ! when any pair missed it.
+    ! Returns first pair error other than tolerance not met, else tolerance not met if
+    ! any pair missed it.
     tested_batch = worst_of(status(1:npairs))
     if (tested_batch.ne.pm_status_ok) then
       write (msg, '(a,i0,a,i0,2a)') name//': ', count(status(1:npairs).ne.pm_status_ok), &
@@ -591,12 +587,10 @@ contains
 
 
 !=========================================================================================
-! Item c of the tested_batch job ctx, the loop body of pm_parallel_for: one pair of the
-! stacked lists, or a tile of up to tile_t test by tile_s source triangles of the
-! grid.  A triangle of a tile is checked and its family built once (side), and the far
-! pairs of one source triangle that share a rule degree are integrated together
-! (pm_mom_far), with the same values as alone.  With sym the pair (it, is >= it) also
-! writes its mirror (is, it), the transposes (- for i4k).
+! pm_parallel_for body, item c: one stacked pair or grid tile (<= tile_t x tile_s).
+! Triangle check and family built once per tile side; far pairs of one source triangle
+! with equal rule degree done together (pm_mom_far), same values as alone.  sym: pair
+! (it, is >= it) also writes mirror (is, it), transposed (negated for i4k).
 
   subroutine tested_tile_i(ctx, c) bind(c, name='pm_tested_tile_i')
     implicit none
@@ -631,8 +625,7 @@ contains
     stt = -1
     m = (job%p + 1)*(job%p + 2)/2
 
-    ! Per source triangle every pair but the far ones, which are left in far with the
-    ! index fdx of their family in ft.
+    ! Per source triangle all non-far pairs; far ones to far, family index fdx in ft.
     do is = s0, s1
       if (job%sym .and. is.lt.t0) cycle
       ts = job%vs(:, :, is)
@@ -662,8 +655,7 @@ contains
         end if
       end do
 
-      ! The far pairs of this source triangle, those of one degree at a time; deg = 0
-      ! marks the ones done.
+      ! Far pairs of this source triangle, one degree at a time; deg = 0 marks done.
       do j0 = 1, nf
         if (far(j0)%deg.eq.0) cycle
         block
@@ -703,8 +695,8 @@ contains
   contains
 
 !=========================================================================================
-! Status st of triangle v and its family fam, built in or tables j of the caller, with the
-! normal and the diameter of v; tables must be tangential to the normal.
+! Status st of triangle v, family fam (built-in or caller tables j), normal, diameter;
+! tables must be tangential.
 
     subroutine side(family, nbf, v, fk, df, dnx, j, fam, st)
       implicit none
@@ -743,7 +735,7 @@ contains
 
 
 !=========================================================================================
-! Blocks, estimate and status st of pair i into the job, with its mirror under sym.
+! Blocks, estimate, status st of pair i into the job; mirror under sym.
 
     subroutine store(i, st)
       implicit none
@@ -781,8 +773,8 @@ contains
 
 
 !=========================================================================================
-! The common part of the point and plane-wave jobs: triangle, k, order, options and the
-! per-item estimates e and statuses st.
+! Common part of point and plane-wave jobs: triangle, k, order, options, per-item
+! estimates e, statuses st.
 
   subroutine setup_points(job, vs, kre, kim, p, n, opts, e, st)
     implicit none
@@ -811,7 +803,7 @@ contains
 
 
 !=========================================================================================
-! Point i of the point-potential job ctx.
+! Point i of point job ctx.
 
   subroutine point_i(ctx, i) bind(c, name='pm_point_i')
     implicit none
@@ -836,7 +828,7 @@ contains
 
 
 !=========================================================================================
-! Chunk i of pw_chunk directions of the plane-wave job ctx.
+! Chunk i (pw_chunk directions) of plane-wave job ctx.
 
   subroutine pw_i(ctx, i) bind(c, name='pm_pw_i')
     implicit none
@@ -863,9 +855,8 @@ contains
 
 
 !=========================================================================================
-! Status of a job over items: the largest estimate and the worst status (the first error
-! other than tolerance not met, else tolerance not met when any item missed it), with
-! the message name: nbad of n items: text.
+! Job status: largest estimate, worst status (first error other than tolerance not met,
+! else tolerance not met if any item missed it); message name: nbad of n items: text.
 
   integer function finish(e, st, est, name, items)
     implicit none
@@ -893,8 +884,8 @@ contains
 
 
 !=========================================================================================
-! The first status other than ok and tolerance not met, else tolerance not met when
-! present, else ok.
+! First status other than ok and tolerance not met, else tolerance not met if present,
+! else ok.
 
   pure integer function worst_of(st)
     implicit none
@@ -917,8 +908,7 @@ contains
 
 
 !=========================================================================================
-! Solver options of the C options struct; a snap ratio that is not positive is the
-! default.
+! Solver options from C options; non-positive snap ratio = default.
 
   pure function to_opts(c) result(o)
     implicit none
@@ -938,7 +928,7 @@ contains
 
 
 !=========================================================================================
-! False when bit is set in mask and ptr is null.
+! False if bit set in mask and ptr null.
 
   pure logical function want(mask, bit, ptr)
     implicit none
@@ -955,8 +945,8 @@ contains
 
 
 !=========================================================================================
-! True for caller tables with 1 <= nbf <= pm_max_bf and for the built-in families with
-! p = 1 and nbf = 3.
+! True for caller tables with 1 <= nbf <= pm_max_bf, or built-in families with p = 1,
+! nbf = 3.
 
   pure logical function fam_ok(fam, p, nbf)
     implicit none
@@ -973,8 +963,7 @@ contains
 
 
 !=========================================================================================
-! Status st; a status other than ok stores ctx as the last error of the thread, followed
-! by the text of st when ctx holds no colon.
+! Status st; non-ok stores ctx as thread last error, plus text of st if ctx has no colon.
 
   integer function report(st, ctx)
     implicit none
