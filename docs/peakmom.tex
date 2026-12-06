@@ -3456,7 +3456,9 @@ one thread. F2: the library of 837eaca, deposit \code{calibration/f2/}. F3: the 
 \caption{Instructions on the level-3 icosphere of \code{sphere.py} (1280 triangles, 1920 RWG functions,
 $ka = 4.8$, $\kappa_d \le 0.79$; 810,910 far and 8,930 touching pairs), $\mathcal L$ by
 \code{peakmom\_eval\_tested\_blocks}, symmetric. The far pair is the fill less its touching pairs (run alone at
-the same options) over 810,910 pairs.}\label{cal-tab-1.1}\\
+the same options) over 810,910 pairs. The $-1$ rows predate B37's fix, which certifies the 960 far pairs below
+$r_s = 0.25$; certified, these cost 0.9, 0.8 and 1.7\,\% of the $-1$ fill (deposit calibration/f1-pilot/,
+\code{instr\_rs025.txt}).}\label{cal-tab-1.1}\\
 \toprule
 tol & mode & fill, $10^9$ & far pair, $10^3$ & touching pair, $10^3$\\
 \midrule
@@ -3491,7 +3493,7 @@ The far pairs at \code{fixed\_order} 2, 4 and 5 give (\code{fit\_far.py}, residu
   and~\ref{cal-sec-7}).
 \item The $-1$ mode of 1.2 (the model degree $D$ of \eqref{hb-eq-3.4}, the touching order $n_1$ of
   \eqref{hb-eq-3.2}, \code{est} = tol) is not fast at every tol: at $10^{-6}$ its far pairs cost more than
-  certified ones, and its touching orders miss tol 10--200 times (Section~\ref{hb-sec-3.4}).
+  certified ones, and its touching orders miss tol 10--200 times (Section~\ref{hb-sec-3.4}, B41).
 \end{enumerate}
 
 \subsection{A-priori rules elsewhere}
@@ -3854,8 +3856,10 @@ corpora & \code{stress.py} far and touching sweeps inside the domain, the classe
   icosphere fills of levels 2--4 at $ka$ 1.2--19 & acceptance, cost\\
 known worst & B14's far-silent reproducers (\code{far-silent-pairs.json}, \code{contract}'s \code{far\_needle\_*}
   and \code{far\_side\_*}), B16's pairs at strong loss and at $\kappa_d = 60$ (\code{strong-loss.patch}), the
-  gate's \code{gap} class (\code{gate-far-below.patch}) & acceptance: inside the domain a failure raises its cell
-  by \eqref{cal-eq-3.3}, never excused; outside, the certified route\\
+  gate's \code{gap} class (\code{gate-far-below.patch}), B37's overlap, lifts to $5\cdot10^{-6}\,d$, contacts and
+  lifts at a shared vertex to 1.9\textdegree{} (\code{check.py}, deposit calibration/b37/), B41's common edges at
+  5.73\textdegree{} and 11.46\textdegree{} (\code{edge.py}, deposit kernel/b37-outside/) & acceptance: inside the
+  domain a failure raises its cell by \eqref{cal-eq-3.3}, never excused; outside, the certified route\\
 \bottomrule
 \end{longtable}}
 

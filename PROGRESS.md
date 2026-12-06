@@ -80,6 +80,7 @@ Open bugs (kernel):
 | B37 | `fixed_order` −1 ends at status 0 with est = tol on pairs at or near coplanar overlap and on contacts tilted beyond the lifted band: B22a's projections 3.4–17 tol off at tol 1e-4, 3.1–66 at 1e-6, 46–3000 at 1e-8; overlaps 1.25e-6–5e-6 d apart up to 45 % off (tol 1e-4) and 20 % (1e-6); shared-vertex lifted overlaps 2.2–3.1 % (B22c); tilted contacts where order 0 ends at status 5 with est 3.3e-3–0.12 (deposit kernel/b22b-lifted/) | Calibrated mode (F4, F5) |
 | B39 | valid contact pairs tilted beyond the lifted band end with status 4, "degenerate triangle": B22a's pairs 2–4 with one vertex raised 2e-6 to 1e-3 (deposit kernel/b22b-lifted/, leftout.log) | queued |
 | B40 | the near route returns a non-finite A at fixed orders 17, 25 and 30 on a thin source with a vertex exactly on T's face (corpus call 1282 lifted, tol 1.2e-11); B22b's lifts no longer hand it a thin source, the D ladders of a lift with a thin T still could (no corpus call, nor its swap, reaches it) (deposit kernel/b22b-lifted/, nearfo.log) | queued |
+| B41 | under `fixed_order` −1 a touching pair inside the calibrated domain takes 1.2's touching order on trust: common edges at 5.73° and 11.46° end at status 0 with est = tol, A, B, D 60–140 tol off order 0 at tol 1e-4 and 1e-6 (deposit kernel/b37-outside/, edge.log) | Calibrated mode (F4) |
 
 ### 1.3.2 Build and infrastructure
 

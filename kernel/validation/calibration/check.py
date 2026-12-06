@@ -28,6 +28,11 @@ def refused(key, vt, vs, k):
     return False
 
 
+def turn(V, a, t):
+    """Points V turned by t about the unit axis a through the origin."""
+    return V*np.cos(t) + np.cross(a, V)*np.sin(t) + np.outer(V @ a, a)*(1 - np.cos(t))
+
+
 vt, vs = c.far_pop(1, 200, 0.25)
 g = c.geom(vt, vs)
 ok(np.abs(g['rs'] - 0.25).max() < 1e-12 and np.abs(g['dm'] - 1).max() < 1e-12 and not g['nsh'].any(),
@@ -51,6 +56,15 @@ S = np.array([[[1, 0, 0], [0, 0, 0], [0.5, -1, 0]], [[1, 0, 0], [0, 0, 0], [0.5,
 ok(np.abs(np.subtract([c.angle(T, x) for x in S], [180, 90, 30, np.degrees(np.arctan(np.sqrt(0.5))), 0])).max() < 1e-12
    and c.geom(np.tile(T, (5, 1, 1)), S)['nsh'].tolist() == [2, 2, 1, 1, 1],
    'angles and shared vertices: flat, folded, apart, above, crossing')
+U, S = np.array([[0.2, 0.1, 0], [0.9, 0.3, 0], [0.4, 0.7, 0]]), np.array([[0, 0, 0], [0.8, 0.2, 0], [0.3, 0.5, 0]])
+x = np.array([U + [0, 0, h] for h in (0, 1e-10, 1.25e-6, 5e-6)] +
+             [U[0] + turn(U - U[0], (0, 1, 0), f) for f in (1e-6, 0.1, 1)] +
+             [turn(S, (np.cos(1.75), np.sin(1.75), 0), t) for t in (1e-9, 1e-6, 1e-3, 0.05, 0.2)] + [U + [0, 0, 2]])
+full = dict(order=np.ones(c.SHAPE, int), est=np.ones(c.SHAPE))
+ok(all((c.lookup(full, np.tile(T, (13, 1, 1)), x, 2.4, tol, ops)[0] > 0).tolist() == 11*[False] + 2*[True]
+       for tol in (1e-3, 1e-4, 1e-6, 1e-8) for ops in (pm.L, c.ALL)),
+   'B37: overlaps, lifts to 5e-6 d, contacts and lifts at a shared vertex to 1.9 deg outside the domain at every row; '
+   'the far and 7.5 deg controls inside')
 
 ref = {x: np.full((1, 3, 3), v) for x, v in (('L', 1.0), ('nL', 1e-4), ('K', 1e-2))}
 e = c.err({x: ref[x] + d for x, d in (('L', 1e-9), ('nL', 1e-6), ('K', 2e-6))}, ref)
