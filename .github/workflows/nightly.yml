@@ -14,9 +14,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build python3-numpy python3-mpmath
+      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y gfortran cmake ninja-build python3-numpy python3-mpmath
       - run: make build && mkdir -p reports
-      # exit 1 on a silent case or a status >= 2
+      # exit 1: silent case or status >= 2
       - run: python3 kernel/validation/stress.py | tee reports/stress.md
       - uses: actions/upload-artifact@v5
         if: always()
@@ -29,8 +29,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build
-      # numba is not packaged for Ubuntu 24.04
+      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y gfortran cmake ninja-build
+      # numba: pip only
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install numpy scipy mpmath numba
       - run: make build && mkdir -p reports
       - run: /tmp/venv/bin/python kernel/validation/stress.py --ref --only reference | tee reports/stress-ref.md
@@ -45,8 +45,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build python3-numpy octave octave-dev
-      # linecov.py exits 1 below 95 %
+      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y gfortran cmake ninja-build python3-numpy octave octave-dev
+      # gate 95 %
       - run: make coverage
       - uses: actions/upload-artifact@v5
         if: always()
