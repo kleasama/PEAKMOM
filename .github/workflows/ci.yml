@@ -6,8 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-# a new push to a pull request cancels its run; a master run is never cancelled, but a master run
-# still queued behind it is replaced by the newer push
+# cancel superseded PR runs only
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -17,7 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build python3-numpy python3-mpmath python3-scipy octave octave-dev
+      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y gfortran cmake ninja-build python3-numpy python3-mpmath python3-scipy octave octave-dev
       - run: make build
       - run: make test && test -f kernel/build/release/inst/lib/cmake/peakmom/peakmomConfig.cmake
       - run: python3 kernel/validation/stress.py --quick
@@ -28,7 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build valgrind
+      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y gfortran cmake ninja-build valgrind
       - run: make build
       - run: make memcheck
   gate:
@@ -36,17 +35,17 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build valgrind python3-numpy python3-scipy
+      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y gfortran cmake ninja-build valgrind python3-numpy python3-scipy
       - run: make build
-      # exit 1: a count rose > 0.5 % or a case changed; 2: one fell: the PR moving a count re-saves it (--save, §6.4)
+      # exit 1: count rose > 0.5 % or case changed; 2: count fell (re-save with --save)
       - run: python3 kernel/validation/instr.py --compare kernel/validation/data/instr.json
   coverage:
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update && sudo apt-get install -y gfortran cmake ninja-build python3-numpy
-      # line coverage of kernel/src (debug build of the SSE2 library, gcov); below 95 % fails the job
+      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y gfortran cmake ninja-build python3-numpy
+      # gate 95 %
       - run: make coverage
       - uses: actions/upload-artifact@v5
         if: always()
@@ -62,11 +61,11 @@ jobs:
       - run: |
           wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB | sudo gpg --dearmor -o /usr/share/keyrings/oneapi.gpg
           echo "deb [signed-by=/usr/share/keyrings/oneapi.gpg] https://apt.repos.intel.com/oneapi all main" | sudo tee /etc/apt/sources.list.d/oneapi.list
-          sudo apt-get update && sudo apt-get install -y intel-oneapi-compiler-fortran intel-oneapi-compiler-dpcpp-cpp cmake ninja-build python3-numpy python3-mpmath
+          sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y intel-oneapi-compiler-fortran intel-oneapi-compiler-dpcpp-cpp cmake ninja-build python3-numpy python3-mpmath
       - run: source /opt/intel/oneapi/setvars.sh && env | grep -E '^(PATH|LD_LIBRARY_PATH|LIBRARY_PATH|CPATH)=' >> "$GITHUB_ENV"
       - run: FC=ifx CC=icx CXX=icpx make build
       - run: make test
-      # the libraries carry the Intel runtime: none of its shared libraries is needed
+      # Intel runtime linked statically
       - run: "! ldd lib/peakmom*.so | grep -E 'lib(imf|ifcore|ifport|intlc|irng|svml)'"
       - run: python3 kernel/validation/stress.py --quick
   macos:
@@ -102,6 +101,6 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-python-numpy
       - uses: actions/checkout@v5
-      # FindPython takes the runner's registered Python, without numpy, before MSYS2's
+      # use MSYS2 Python, not the runner Python
       - run: Python3_ROOT_DIR=$(cygpath -m /ucrt64) make build
       - run: make test
