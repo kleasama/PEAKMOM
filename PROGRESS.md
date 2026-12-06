@@ -1,207 +1,184 @@
 # PEAKMOM progress tracker
 
-Step checklist of the 1.3 series. Releases 1.0.0–1.2.0: `README.md`, Releases; their bugs (1.1.0 B1–B12, P1–P4;
-1.2.0 B13): manual, Bug record.
+Steps of the 1.3 series. Releases 1.0.0–1.2.0: `README.md`. Fixed bugs: manual, Bug record.
 
-Legend: ☐ pending · ◐ in progress · ☑ done · ☒ declined or closed by measurement · ⟂ checkpoint (commit, review, fresh session)
+Legend: ☐ open · ◐ in progress · ☑ done · ☒ declined · ⟂ checkpoint
 
-## 1.3 series (opened 2026-10-08)
-
-| thread | owns | ids |
-|---|---|---|
-| Kernel | `kernel/src`, `peakmom.h`, `exports.def` | K |
-| Build and infrastructure | CMake, presets, `.github`, bindings, examples | I |
-| Benchmark and validation | `kernel/test`, `kernel/validation` | V |
-| Research | `docs/RESEARCH.md` | N |
-| Competitive benchmarking | `kernel/validation/external` | C |
-| Calibration | `kernel/validation/calibration` | F |
-| Documentation | `README.md`, `PROGRESS.md`, `docs/peakmom.tex` | — |
-| Curation | `README.md` presentation, `CONTRIBUTING.md`, `CITATION.cff`, `pyproject.toml` metadata | — |
+## 1.3 series
 
 ### 1.3.1 Kernel
 
-Baseline: master 06d174f, 4-vCPU AVX-512 host, gfortran 13.3; instruction counts in the manual, Table 4.13.
+Profile (master 06d174f, AVX-512, gfortran 13.3, k·d 2.4, tol 1e-6):
 
-| case | where the instructions go (k·d 2.4, tol 1e-6) |
+| case | instructions |
 |---|---|
-| self | `add_face` 31 %, Gauss tables 21 % (once per process), strip 16 % |
+| self | `add_face` 31 %, Gauss tables 21 %, strip 16 % |
 | common edge | `add_face` 43 %, `kernel_strip` 28 %, Miller 11 % |
-| common vertex | Lagrange contractions 21 %, Miller 14 %, v-moments 11 %, `v_shapes` and q contraction 10 %, normalisation 5 %, `pm_eik` 5 % |
-| near | remainder rule 32 %, static closed forms 32 %, `pm_eik` 12 %, copy of the 46 KB pair context 3 %, `dist2` calls 3 % |
+| common vertex | Lagrange 21 %, Miller 14 %, v-moments 11 %, `v_shapes` 10 %, normalisation 5 %, `pm_eik` 5 % |
+| near | remainder 32 %, static closed forms 32 %, `pm_eik` 12 %, context copy 3 %, `dist2` 3 % |
 | far | far core 50 %, `pm_eik` 17 % |
-| fill, 320 triangles, ka 4.5 | far core 41 % (C and G strips 17 %), `pm_eik` 15 % (`maxval(abs(r))` 2 %), touching 32 %, compose 4 % |
+| fill, 320 triangles | far core 41 %, `pm_eik` 15 %, touching 32 %, compose 4 % |
 
-| # | step | kind | status | notes |
-|---|---|---|---|---|
-| K1 | this checklist; `pm_runtime.c` builds off x86 (the CPU probes answer 0) and off Linux (CPU count from `sysconf`); stale wording (`peakmom.dll`, `pm_far_class`, the `fixed_order` comment of `peakmom.h`) | build, docs | ☑ | x86 libraries byte-identical; arm64 suites pass under qemu |
-| K2 | `pm_eik`: the largest distance by a plain loop instead of `maxval(abs(r))`, which gfortran does not vectorise | perf, bitwise | ☑ | instructions: fill −1.0 %, far −1.5 to −2.1 %, near −0.8 to −2.0 %; time (v4, median of 3): far −4 to −8 %, fills −3 to −6 % |
-| K3 | near: no copy of the pair context in `remainder_check`, the distance inlined in `potentials` | perf, bitwise | ☐ | 6 % of a near pair |
-| K4 | touching: Miller's recurrence for real k as one real recurrence (the unnormalised moments alternate between real and imaginary) | perf, bitwise | ☐ | Miller 14 % of a vertex pair |
-| K5 | touching: `v_shapes`, `local_shapes` and the per-lane set-up of `add_face` trimmed and hoisted | perf, bitwise | ☐ | |
-| K6 | touching: v-moments of the Legendre moments before the Lagrange contraction (the lane work 2.1–2.5× smaller) | perf, numerics | ☐ | 31 % of a vertex pair |
-| K7 | touching: Miller's start degree from an error bound instead of nd + 8 + κ/2 | perf, numerics | ☐ | |
-| K8 | far: C and G strips accumulated over the order-(p + 1) nodal basis (p = 1: 12 accumulations per point pair become 6) | perf, numerics | ☐ | 17 % of the fill |
-| K9 | near at large k·d: the remainder rule from the symmetric rules (294 points at degree 40 against 441), checked against the model | perf, numerics | ☐ | near at k·d 24 |
-| K10 | sym fills: only the upper-triangular tiles dispatched | perf, bitwise | ☐ | measured first; declined if below 0.1 % |
-| K11 | one set of reduction constants (π/2, ln 2) and shared `strip`, `min_width`, `max_extra`; `feik` and `eikr` of `pm_point` replaced by `pm_eik` (their cosine stops at degree 14: 1.0e-15 at π/4, against 2e-18) | refactor, numerics (points) | ☐ | the Windows sampler stays (owner's tool) |
-| K12 | hardening: `stat=` on the point and plane-wave allocations (status 2, no abort), `OMP_NUM_THREADS` by `strtol` with range checks and a thread cap, `pm_fpenv` on AArch64 (FPCR: round-to-nearest, no flush-to-zero), one macro for the x86 guard of `pm_runtime.c`, pool spawn failure and the `table_ready` ordering documented, regression tests | fix | ☐ | two pull requests if the diff runs past a screen |
-| K13 | the 20 "over" cases of the ladder check (status 0 at up to 8.1 tol, 1.2.0 report): reproduce, root-cause, fix; sharpen the thin-source floor (B17) | fix | ☐ | the near pairs of `stress.py far` (≤ 2.9 tol) and case 7 of Note 8 (C 1.31 tol, the outer rule over a needle) are near-ladder estimate misses of this family; the floor 1e-15 γσ of a source kept on its closed forms is two decades above its loss in the median on the 29 sweep runs B17 turned to status 5, and its threshold γ > 100 is measured on the gate's overlap and piercing pairs, not derived; the lossy piercing pair of the convergence suite (k = 2 + 4i, tol 1e-12) reports est 1.8e-12 since B14 for an error near 1e-13 (order 40 within 1.7e-14, orders 32 and 36 2e-11 and 1.8e-12 from it) |
-| K14 | 512-bit vectors and 16-lane strips re-measured on this host after K6 | perf | ☐ | declined in 1.2 on a 2-vCPU host |
-| K15 | next in the profile: far strips, near potentials, `pieces_pair`; the research proposals the coordinator forwards | perf | ☐ | |
-| K16 | B15: a fixed order above 40 keeps a far pair and its far edges on the far rules, capped at degree 40 (orders 41–64 went to the near route: A 1.8e-10, B 1.1e-9 off against 1.7e-12 at 40, found by the validation thread) | fix | ☑ | `fixed_order_far_top` fails on 1.2.0 in the three libraries; default options bitwise equal, counts equal |
-| K17 | P7: `compose_l` compiles on gfortran 16 (Homebrew, MSYS2 UCRT64), which took `bd` as maybe used uninitialised under `-Werror` | build | ☑ | `bd` zeroed per source function; bitwise equal, counts within 0.01 % |
-| K18 | B14: far ladders below distance ratio 1 decide on two changes (guard rung), credit at the rate of a side-on pair, no credit onto the plateau of a thin pair, far edges there on two changes (Note 1, A1–A4; found by the research thread); from ratio 1 a far pair that is not thin starts at the least rule whose rule below an a-priori bound puts within tol and credits its previous change over its own span (B1–B3) | fix, perf, numerics | ☑ | `stress.py far`: 21 silent → 0, 311 above tol → 21 (14 near pairs below `far_ratio`, untouched, ≤ 2.9 tol; 7 far ≤ 1.8 tol); 20 000 random far pairs: 87 above tol → 9 (≤ 1.6 tol); each at or below its error in 1.2.0; the six contract checks of V14; `far_guard_mixed` (batch): a far ladder shared across ratio 1 equals the single calls, and fails when the joining pair skips its rule; instructions far −33 / −44 / 0 %, fill −4.8 %, the guard rungs of far edges vertex +0.6–0.8 %, contact +0.3–1.3 %, piercing +0.3–1.6 % |
-| K19 | B17: a near source whose closed forms lose tol/10 through the static series with a shape growth γ = (d′d/2\|T′\|)^(p+1) above 100 takes exact ray moments, any other carries that loss in its floor (Note 8, found by the research thread) | fix, numerics | ☑ | Note 8: ten pairs at 1.0–13.6 tol within 0.14 tol, case 7 to K13; sweep of 2160 runs (60 random near pairs, k·d 2.4–24, p 1–3, tol 1e-6–1e-12): status 0 above tol 16 → 0 (2 to status 5), status 0 → 5 on 31 at tol 1e-9 and 1e-12, 29 of them within tol before (9 at γ > 10, which cost overlap and piercing at k·d 24 13 % and 3 %); the four `contract` checks of V15; instructions within 0.5 % (near +0.03 %) |
-| K20 | B25: near levels' sinh rules in chunks of whole pieces within their 432-point arrays; thin rays and touching levels in arrays of their bound | fix, numerics | ☑ | lifted overlaps (h 1e-6–1e-9): status 5 with A 30–46 % off → status 0 within tol; bitwise equal to 4608-point arrays on SSE2, to ≤ 3.9e-16 on v3/v4 (kernel/b25/); instructions: none rises (≤ −0.08 %); an overlapping pair touches 510 → 573 KB of a painted stack |
-| K21 | B28: `pm_fpenv_enter` sets the x87 control word 0x027F (53-bit), as documented, not 0x037F (64-bit); two stale comments of `pm_touch` | fix | ☑ | the kernel's only x87 instructions load and store the control word; the suite and `stress.py` without a fault under 0x025F (precision exception unmasked) on Linux and Windows, bitwise equal on Linux (kernel/b28-x87/); regression `fpenv` (contract) |
-| K22 | B22a: piece splits stop two deep (`piece_depth` = 2); a piece pair that needs a third returns est 2 at status 5 and its parent leaves it out | fix | ☑ | the five pairs of `validation/near-coplanar-crash.json` (tol 1e-6): four segfaults and one 86 s run → status 5 within est (0.24–2.2) in ≤ 3.9 s; a pair split twice touches up to 658 KB of stack, the caller's need 600 → 700 KB; `stress.py`, the 712 corpus and the 1325 near-coplanar calls bitwise unchanged; gate within 0.01 % (deposit kernel/b22a-depth/, README.md) |
-| K23 | B30: under `fixed_order` −1 a pair cut into pieces reports est = max(largest est of its piece pairs, reach of those left out over the size of the sum), not est −1 | fix | ☑ | `fixed_order` −1, 2063 corpus calls (717 of kernel/b22a-depth/, validation's 1325 near-coplanar, 21 probe calls): 318 at status 0 with est −1 → status 5 with est 1.05 tol to 21, 83 on AVX2 and AVX-512 (283 of their 303 corpus calls at status 5 at order 0 too; the five pairs of B22a at tol 1e-6 0.24–2.1), 439 at status 0 with est −1 → tol, the rest as before; blocks bitwise but on four of B22a's pairs, whose nested piece pairs above 1 are left out as at order 0 (A 0.16–0.61 off, within est); default mode (`stress.py` full, the corpora) and order 4 bitwise on three libraries; gate within 0.01 % (deposit kernel/b30-trusted/, README.md) |
-| K24 | B32: the static moments of a ray at least half its length from the field point by Gauss–Legendre of ⌈m_max/2 + 20/asinh 2δ⌉ points, at most 25, not by the upward recurrence, which loses a factor δ per step | fix, numerics | ☑ | ray moments for δ 0.5–1e4 within 8e-16 of 40 digits (the recurrence 7e-14 off at δ 1, 6e-10 at 10, every digit by 1e3); `stress.py` far "small facing an edge" at gap/d 0.24 + j ulp, j = −6..6, k d 0.3, p 2, tol 1e-10 and 1e-12: A 1.0–1.2e-9 off at status 0 up to 11 tol or status 5 up to 25 est → status 0 within 4.5e-13 and 1.3e-14 on three libraries; gate within 0.05 % (deposit kernel/b26-rays/) |
-| K25 | B26: the least squared distance ρ² of a thin source's ray from the vectors, ‖d × (x − c)‖²/‖d‖², and for 0 < u* < 1 the bases ∫du/R = ln((r₁ + s₁)(r₀ − s₀)/ρ²)/√a and ∫du/R³ = ((2a + b)/r₁ − b/r₀)/(2aρ²) from it, not from c − b²/4a, which loses every digit at ρ ≈ 1e-8 ‖x − c‖ | fix, numerics | ☑ | common-vertex pair whose source rises 3.1e-9 and 2.7e-8 (k 0–60, p 1 and 3, tol 1e-6–1e-12): status 3 on 26 of 32 calls → all at status 5, B 1.3e-14 off at tol 1e-12; near pair 1.9e-5 diam apart at tol 1e-10: C 2.2e-7 off against est 7.3e-9 after 14 s → 1.0e-11 in 1.1 s; corpora statuses unchanged, est of near-coplanar status-5 calls down up to 2875×; `stress.py` full exit 0, over unchanged; the composed nL of the needle above its copy moves at its floor both ways (B35); gate within 0.08 % (deposit kernel/b26-rays/) |
-| K26 | B35: the est of a composed nL, K or nK at least 4.4e-16 α, the rounding of the edge blocks amplified by their cancellation; α one edge at a time, for K and nK from their own change | fix, numerics | ☑ | the needle above its copy (`stress.py` far, gap/d 0.20–0.25, k d 0.3 and 2.4, tol 1e-8 and 1e-10; 24 calls) against a long-double quadrature: status 0 above tol 1 → 0 (AVX2, AVX-512: nL 1.17 tol off at est 0.93 tol), status 5 within 3.97 → 1.55 est; 24,220 calls of `stress.py`'s checks and the corpora: 553–554 not bitwise equal, statuses equal but two 0 → 5, both above tol at status 0 against a long-double integration (that nL; K of two needles of aspect 1.5e5 on their short edge, `stress.py` swap, 1.02 tol off on SSE2), est 0.39–19×; `stress.py` full exit 0, equal but far not met 152 → 156 (AVX2, AVX-512); gate within 0.09 % (deposit kernel/b35-floor/) |
-| K27 | T2: the near tests of the touching faces within 1e-12 of half the size take the sinh map on the inner level and a three-level face's outer level, Gauss–Legendre on the others; a right isosceles self pair took its rules by rounding (research Note 2) | perf, numerics | ☑ | the manual's ST and its congruent RT (d 0.1, k 2π): one rule at every turn, −31 to −55 % instructions at tol 1e-3–1e-10 (RT at 90° took it before), est 6–840× lower; turned 0–270° (120 cases, three libraries): blocks within 1.6e-14 (before 7.5e-5); fills of structured plates and a box −28 to +0.4 %, research's diff +6.7 to −31 %; statuses of 24,220 calls unchanged, every fill pair within tol; `turned_right_self` (scale) fails before on three libraries; gate −0.17 to +0.01 % (deposit kernel/t2-tie/) |
-| K28 | B22b: a contact without a shared vertex at the top of a call, its source within η d_m/q of the plane (η 5e-6, q 4) and its projection overlapping T, is lifted: X(1) = X0 + (X(L) − X0)/L, X0 of the overlap route on the projection (C0 = −J/2), X(L) and X(L/q) of the near route, heights in double-double (`tri_heights`); a source thin for the near route at L/q (`pm_near_thin`) goes to the contact route; under −1 the routes run as at 0, that contact route too; at order 0 a result above tol gives way to the contact route one split deep when its est is smaller | fix, numerics | ☑ | the five pairs of B22a (k d 2.4, three libraries): status 5 with est 0.24–2.2 (A 0.16–0.61, C 0.21–0.70 off) → status 0 within 0.08 tol at tol 1e-6 and 1e-8 but pair 4 at 1e-8 (B36), A within 3.5e-13 at 1e-12, 0.05–3.5 s; turned four ways within 0.08 tol of the unturned at 1e-6 and 1e-8; 48 random lifted pairs (k d 0.3–24, tol 1e-4–1e-12): status 0 within 0.37 tol, status 5 within 0.38 est; of 2042 corpus calls 48 status 5 → 0 (46 on AVX2, AVX-512) within 0.08 tol of the first-order expansion, none 0 → 5, every changed est lower, 1759 s (master 1718 s); under −1 31 status 0 → 5 (master up to 1.6e10 tol off), 374 s (35 s); `stress.py` full exit 0, its calls bitwise; stacks of the five 652–658 → 592–595 KB, classes unchanged; instructions within 0.05 % of 9cf668e; memcheck of `coplanar_lifted` 1000 s (deposit kernel/b22b-lifted/) |
-| K29 | B38: `pieces_pair` reports est 0 when no family is asked (C alone of an overlap, C null there), so the floor ε_κ applies, not −1.8e308, the largest over an empty mask | fix | ☑ | B22a's five projections, C alone, tol 1e-6: status 0 with est −1.8e308 → 7.6e-16–1.3e-14 on three libraries, all parts unchanged; `stress.py`'s calls and the 2042 corpus calls bitwise unchanged; check `coplanar_overlap` (`geometry`) fails on master (deposit kernel/b38-est/) |
-| K33 | B37: under `fixed_order` −1 a pair outside the calibrated routes and angles (no shared vertex below r_s 0.25, touching below 5°, in contact beyond the shared vertices; `pm_classify`, `outside` in `pm_moments`) is classified and run as at 0, a far pair of a batch in place; B22b's lifted −1 case falls under it, B30's −1 estimate of piece pairs, no longer reached, removed | fix | ☑ | Calibration's 287 pairs at tol 1e-4–1e-8 (master −1 at status 0 up to 2.6e5 tol off): outside −1 = order 0 bitwise, a far pair of a batch within 0.13 tol of tol 1e-12, inside −1 and order 0 bitwise master's; of 2042 corpus calls under −1 1766 move to order 0 bitwise (master beyond tol + 10 est of it on 994; 421 status 0 → 5, each 8.3–2.6e11 tol from it; 21 5 → 0), 1841 s (master 415 s), order 0 bitwise; `stress.py`'s calls bitwise but four −1 calls outside (order 0's est), full exit 0; gate −0.16 to +0.01 %; a contact beyond a shared vertex at 19.5° (master −1 at status 0 31.6 tol off at tol 1e-4) = order 0 bitwise; `trusted_outside` (`contract`) fails on master (deposits calibration/b37/, kernel/b37-outside/) |
+| # | step | status | notes |
+|---|---|---|---|
+| K1 | portable `pm_runtime.c`; stale wording | ☑ | |
+| K2 | `pm_eik`: largest distance by plain loop | ☑ | fill −1.0 %, far −1.5 to −2.1 % |
+| K3 | near: no pair-context copy in `remainder_check` | ☐ | 6 % of a near pair |
+| K4 | touching: Miller's recurrence real for real k | ☐ | 14 % of a vertex pair |
+| K5 | touching: trim and hoist `v_shapes`, `local_shapes`, `add_face` set-up | ☐ | |
+| K6 | touching: v-moments before Lagrange contraction | ☐ | 31 % of a vertex pair |
+| K7 | touching: Miller start degree from error bound | ☐ | |
+| K8 | far: C and G strips on order-(p + 1) nodal basis | ☐ | 17 % of fill |
+| K9 | near at large k·d: remainder from symmetric rules | ☐ | |
+| K10 | sym fills: upper tiles only | ☐ | decline if below 0.1 % |
+| K11 | one set of reduction constants; `pm_point` uses `pm_eik` | ☐ | |
+| K12 | hardening: `stat=`, `OMP_NUM_THREADS` checks, AArch64 `pm_fpenv` | ☐ | |
+| K13 | 20 "over" ladder cases; thin-source floor (B17) | ☐ | |
+| K14 | 512-bit and 16-lane strips, after K6 | ☐ | |
+| K15 | next profile items; research proposals | ☐ | |
+| K16 | B15: fixed order above 40 stays far, capped at 40 | ☑ | |
+| K17 | P7: `compose_l` builds on gfortran 16 | ☑ | |
+| K18 | B14: far guard rung, edge-rate credit, start, span credit | ☑ | far −33 / −44 %, fill −4.8 % |
+| K19 | B17: thin near source on exact ray moments when γ > 100 | ☑ | |
+| K20 | B25: near sinh rules in whole-piece chunks | ☑ | |
+| K21 | B28: x87 control word 0x027F | ☑ | |
+| K22 | B22a: piece splits two deep | ☑ | |
+| K23 | B30: est of piece pairs at `fixed_order` −1 | ☑ | |
+| K24 | B32: static ray moments by Gauss–Legendre | ☑ | |
+| K25 | B26: ray distance ρ² from ‖d × (x − c)‖²/‖d‖² | ☑ | |
+| K26 | B35: composed block est at least 4.4e-16 α | ☑ | |
+| K27 | T2: touching tie broken by level | ☑ | −31 to −55 % on self pair |
+| K28 | B22b: lifted contacts | ☑ | |
+| K29 | B38: `pieces_pair` est 0 with no family | ☑ | |
+| K33 | B37: `fixed_order` −1 outside calibrated routes runs as 0 | ☑ | |
 
-Open bugs (kernel):
+Open bugs:
 
-| id | symptom | status |
-|---|---|---|
-| B16 | a far pair whose degree model exceeds 40 (strong loss, Im k·d ≫ 1, or k diam 60) goes to the near route: moments up to 1e25 times too large under status 5 with est 0.1–1.9 | queued |
-| B18 | plane-wave moments at status 0 are wrong above \|k\| diam 3.7e3 | queued |
-| B19 | point potentials at \|k\| diam 1e4 take 58 s for one point | queued |
-| B20 | touching ladders at tol 1e-3 end at status 0 above tol (44 of 150 random edge and vertex pairs, up to 21 tol); fix: rung 4's middle order 3 after rung 3 where n₁ = 3 | queued |
-| B21 | a piercing pair within a few snap of coplanar returns C off by 0.9–2.5 times its size at status 0 (`validation/snap-band.patch`) | queued |
-| B22c | lifted overlaps sharing a vertex end at status 5, A up to 3.7 est off (8.0e-4 at est 2.2e-4, tol 1e-6; under −1 as at 0 since B37); fix after X3 by the lifted kind's method (deposit kernel/b22b-lifted/, tp.log) | queued |
-| B24 | last-error messages: plane-wave counts in chunks of 64 directions, the single tested pair reports as the stacked entry; 14 of 71 checks fail (`messages.patch`) | queued |
-| B27 | contact calls at tol 1e-8 end at status 5 on about two thirds of the vertex kinds (deposit validation/, near-coplanar-corpora.json), `est` up to 122 times below the error; fix: X3 (RESEARCH Note 10) | queued |
-| B29 | a common edge folded by 1.5e-5 rad ends at status 0 with C at 3.87 tol at tol 1e-12 (`est` 0.92 tol): C stalls at the top rung (deposit research/note10/, b29.py, b29r.py); fix: X3 (RESEARCH Note 10) | queued |
-| B36 | the sliver overlap of B22a's pair 4 misses a piece pair: its projection ends at status 5 from tol 1e-8 (est 2.9e-8; 4.4e-9 at tol 1e-12), the lifted pair with it (deposit kernel/b22b-lifted/, five.log) | queued |
-| B39 | valid contact pairs tilted beyond the lifted band end with status 4, "degenerate triangle": B22a's pairs 2–4 with one vertex raised 2e-6 to 1e-3 (deposit kernel/b22b-lifted/, leftout.log) | queued |
-| B40 | the near route returns a non-finite A at fixed orders 17, 25 and 30 on a thin source with a vertex exactly on T's face (corpus call 1282 lifted, tol 1.2e-11); B22b's lifts no longer hand it a thin source, the D ladders of a lift with a thin T still could (no corpus call, nor its swap, reaches it) (deposit kernel/b22b-lifted/, nearfo.log) | queued |
+| id | cause |
+|---|---|
+| B16 | far pair with model degree above 40 goes near; moments up to 1e25 off at status 5 |
+| B18 | plane-wave moments wrong above \|k\| diam 3.7e3 at status 0 |
+| B19 | point potentials at \|k\| diam 1e4: 58 s per point |
+| B20 | touching ladders at tol 1e-3 end at status 0 above tol (44 of 150, up to 21 tol) |
+| B21 | piercing pair near coplanar: C off 0.9–2.5× at status 0 |
+| B22c | lifted overlaps with shared vertex: status 5, A up to 3.7 est off; fix by X3 |
+| B24 | last-error messages: plane-wave chunk count, tested-pair name |
+| B27 | contacts at tol 1e-8: status 5 on two thirds, est up to 122× below error; fix X3 |
+| B29 | common edge folded 1.5e-5 rad: C 3.87 tol at status 0, tol 1e-12; fix X3 |
+| B36 | B22a pair 4 sliver overlap misses a piece pair |
+| B39 | contacts tilted beyond lifted band: status 4 |
+| B40 | near route: non-finite A at fixed orders 17, 25, 30 on thin source |
 
 ### 1.3.2 Build and infrastructure
 
-Baseline `master` 06d174f: with Octave 8 installed `make build` fails (the gateway does not compile on glibc:
-`Dl_info` needs `_GNU_SOURCE`); without Octave 10/10 tests pass.
-
-| # | step | status | notes |
-|---|---|---|---|
-| I1 | this checklist | ☑ | ids I1–I20, checkpoints ⟂I1–⟂I5 |
-| I2 | gateway compiles on glibc (`_GNU_SOURCE`); `make build` green with Octave present | ☑ | `example_octave` is the regression test (it fails to build on the old source) |
-| I3 | stale docs: manual title 1.2; `pm_far_class` → `pm_classify` (tex :288, 1290, 1346); single classification in `pm_mom_pair` (tex :1352–1355); `pm_shape_count` private (tex :278); install/wheel limit (tex :1732); platform-neutral library wording (kernel reference, `peakmom.py`) | ☑ | source comments (`pm_compose.f90:54`, `pm_api.f90:1`, `peakmom.h:1`) fixed by the kernel thread in 3cfb1cb |
-| ⟂I1 | review | ☑ | I1–I3 merged |
-| I4 | installed Python module finds its libraries (`<prefix>/lib`, `bin` on Windows); ctest installs to a temporary prefix and imports from there | ☑ | `install` and `install_py`; the import fails on the old install rule |
-| I5 | Python package: `pyproject.toml` (scikit-build-core over the CMake build, the three libraries inside the package), `pip install .`, wheel; examples import without `sys.path.insert`; ctest sets `PYTHONPATH` | ☑ | wheel `py3-none-linux_x86_64` with the three libraries; `plate.py` from a fresh venv: 10.2295 dB at 0°; the `sys.path.insert` of the validation scripts stays with the validation thread |
-| ⟂I2 | review | ☑ | I4–I5 merged |
-| I6 | CI matrix: Ubuntu, macOS, Windows (MSYS2 UCRT64), build and test; Octave on Ubuntu; caching only where it pays | ☑ | Ubuntu 24.04 with Octave (gateway, I2), memcheck label, quick stress, venv package; macOS arm64 builds the portable library alone (`PM_V3`/`PM_V4` default to x86-64 hosts), `-z nodelete` off macOS; Windows MSYS2 UCRT64; no caching (builds take a few minutes); ctest Ubuntu 131/131, macOS 68/68, Windows 130/130 |
-| I7 | coverage job with the 95 % gate (`make coverage`) | ☑ | job `coverage` (Ubuntu 24.04, gcov of the runner's gfortran, no lcov), `reports/coverage.md` as artifact `coverage`; the gate never failed before: `make` ran `linecov.py … 95 \| tee` under `sh` without `pipefail` (exit 0 at any coverage), now `SHELL := bash`, `-o pipefail`; master 7fed425 98.3 %, 148/148 tests, 12.6 min here (4 CPUs, load 23; ctest serial 665 s); also run by the nightly `coverage` job (I9) |
-| I8 | instruction-count gate: `instr.py` compare mode against a tracked baseline | ☑ | `instr.py --compare` called directly in CI (a job of its own since I19) (exit 1 or 2 fails the job); every count within 0.01 % of the baseline on this host (74 s on 4 CPUs) and on the runner (3 m 12 s); Ubuntu job 6 m 23 s → 9 m 47 s, 12 s of it `python3-scipy` |
-| I9 | nightly workflow: full `stress.py`, `stress.py --ref`, coverage; reports as artifacts; v4 suites on an AVX-512 runner or under Intel SDE | ☑ | `nightly.yml`: jobs `stress`, `reference`, `coverage`; the v4 suites run in `ci.yml` (`make test`) wherever the runner has AVX-512, no SDE |
-| ⟂I3 | review | ☐ | |
-| I10 | C++ example `examples/plate.cpp` (`std::complex` through `peakmom.h`), run by ctest | ☑ | `example_cpp` where CMake finds a C++ compiler, `-std=c++11 -Wpedantic -Werror`, every status an exception; prints the 10.2295 dB of the other tutorials; 287/287 with Octave on this host |
-| I11 | gateway: interleaved complex (`mxGetComplexDoubles`, `-R2018a`), `snprintf` with truncation checks; MATLAB build script | ☑ | outputs created first and written in place by the library (no `mxCalloc` buffers or element copies); `build_mex.m` run by ctest under Octave; floor MATLAB R2018a, Octave 8.4 (CMake skips the gateway below 8.4, `build_mex.m` errors); `-Wall -Wextra` over mkoctfile's CFLAGS, `-Werror` in CI; every command bitwise equal to the old gateway on master f9efdb2 (Octave 8.4); 420/420 with Octave on this host |
-| I12 | Fortran interface installed as a compiled module and as source; `peakmom.pc` for pkg-config; consumer builds of both checked by ctest | ☑ | `consumer`: `plate.c`, `plate.f90` through `find_package` and `pkg-config` against `build/release/inst`; 436/436 with Octave |
-| I13 | examples check every return code (`plate.c`, `plate.f90`) | ☑ | `check` in `plate.c` and `plate.f90` (as `plate.cpp`): any status other than 0 stops with `status n: <peakmom_get_last_error>`, exit 1; tol −1 stops at the blocks (status 2), pw tol 1e-16 at the first plane-wave call (status 5), both programs; the Fortran message was cut to the returned length, which may exceed the buffer (now min(n, len − 1)); `plate.py` and `plate.m` raised on errors 1–4, 6 already and now assert status 0 of the plane-wave calls too; the tutorial listings include the files whole |
-| I14 | Windows presets from the `PATH` or `PEAKMOM_TDM`, no hard-coded `../thrdpt` | ☑ | `release`, `debug` take the `PATH` (MSYS2 UCRT64 in CI); `release-tdm`, `debug-tdm` exist where `PEAKMOM_TDM` is set (preset condition) and put `$PEAKMOM_TDM/bin` ahead of the `PATH` (`gfortran`, `gcc`, `g++` by name, Ninja from either); no `cmakeExecutable`; checked on Linux with the condition on Linux and `:` as separator: not listed without the variable, listed with it, wrapper compilers in `$PEAKMOM_TDM/bin` taken before `/usr/bin`, build and 4 tests pass; no Windows host here |
-| ⟂I4 | review | ☐ | |
-| I15 | release tag `v1.2.0` (9345cfa) | ☑ | pushed by the owner with the GitHub release; 1.1.0 stays untagged (owner); git pushes of tags are refused to the sessions, so the owner tags `v1.3.0` at release |
-| I16 | British spelling sweep (comments, messages, docs; never identifiers, files, ABI); `CONTRIBUTING.md` from the manual, A.2 Conventions | ☐ | after the coordinator's word |
-| I17 | manual PDF built by CI (`manual.yml`, #47), not tracked | ☑ | |
-| I18 | layout proposal for integrators (not applied unasked) | ☐ | |
-| I19 | CI time: memcheck and the instruction-count gate in jobs of their own; memcheck one process per check | ☑ | runner: `linux` 3 m 16 s, `gate` 3 m 39 s, `memcheck` 11 m 57 s (1257 s of valgrind over 629 s, both runner cores busy; longest check `scale.similar_piercing` 227 s), so CI 17 m → 12 m; here memcheck 5 m 41 s on 4 CPUs against at least 7 m 23 s for the symmetry suite in one process |
-| I20 | CI `concurrency` per ref: a new push to a pull request cancels its run in progress; a master run is never cancelled, a master run still queued behind it is replaced by the newer push, so the tip is always checked | ☑ | a superseded pull-request run bills only up to its cancellation, against 36 billed minutes for a full run (Ubuntu 1×, Windows 2×, macOS 10×) |
-| I21 | Intel LLVM toolchain (ifx, icx) on Linux: flags by compiler id (PR A); CI job, accuracy and timing against gfortran (PR B) | ☑ | PR A: gfortran compile and link lines unchanged; ifx, icx 2026.1.1 at 64be472, three libraries: 435 tests Release and Debug (`-check all` but `uninit`, `arg_temp_created`), all passed but the three `contract.fpenv`, skipped; deposit build/i21/, ctest-release.log, ctest-debug.log. PR B: CI job `intel` (suites, quick stress, no Intel shared library loaded). Time ifx/gfortran at 9cd4a24, medians of three rounds (deposit build/i21/, ratios.md): ifx ahead beyond 1.34 in 15 of 30 touching cells and 1 other (point, k diam 2.4, tol 1e-6), gfortran in 6 of 42 others (up to 2.04, v4 plane wave), ties elsewhere; gfortran stays the reference and the gate. B33, B34 fixed |
-| I22 | Intel toolchain on Windows, after I21 | ☐ | `contract.fpenv` must read the x87 control word directly there (`_controlfp_s` or `fnstcw`): under the MSVC ABI long double is double, so a long-double probe passes whatever the word |
-| I23 | sphere smoke in CI: `sphere.py --levels 1 --ka 1` in the `linux` job, the first automated run of the Mie path | ☑ | exits non-zero on an exception or a mesh assertion |
-| I24 | B31: `build_mex` loads the library of its build (`PEAKMOM_DLL`), not `lib/peakmom.so` | ☑ | regression: the nightly `coverage` job with Octave |
-| ⟂I5 | review | ☐ | |
+| # | step | status |
+|---|---|---|
+| I1 | this checklist | ☑ |
+| I2 | gateway compiles on glibc (`_GNU_SOURCE`) | ☑ |
+| I3 | stale docs | ☑ |
+| ⟂I1 | review | ☑ |
+| I4 | installed Python module finds its libraries | ☑ |
+| I5 | Python package (scikit-build-core), wheel | ☑ |
+| ⟂I2 | review | ☑ |
+| I6 | CI: Ubuntu, macOS, Windows | ☑ |
+| I7 | coverage job, 95 % gate | ☑ |
+| I8 | instruction-count gate | ☑ |
+| I9 | nightly: stress, reference, coverage | ☑ |
+| ⟂I3 | review | ☐ |
+| I10 | C++ example | ☑ |
+| I11 | gateway: interleaved complex, MATLAB build script | ☑ |
+| I12 | Fortran module, `peakmom.pc`, consumer tests | ☑ |
+| I13 | examples check every return code | ☑ |
+| I14 | Windows presets from `PATH` or `PEAKMOM_TDM` | ☑ |
+| ⟂I4 | review | ☐ |
+| I15 | tag `v1.2.0`; owner tags `v1.3.0` | ☑ |
+| I16 | British spelling sweep; `CONTRIBUTING.md` | ☐ |
+| I17 | manual PDF built by CI | ☑ |
+| I18 | layout proposal for integrators | ☐ |
+| I19 | CI: memcheck and gate in own jobs | ☑ |
+| I20 | CI `concurrency` per ref | ☑ |
+| I21 | Intel LLVM toolchain on Linux | ☑ |
+| I22 | Intel toolchain on Windows | ☐ |
+| I23 | sphere smoke in CI | ☑ |
+| I24 | B31: `build_mex` loads its build's library | ☑ |
+| ⟂I5 | review | ☐ |
 
 ### 1.3.3 Benchmark and validation
 
-| # | step | status | notes |
-|---|---|---|---|
-| V1 | split `test_api.f90` into themed suites, one `ctest` test per check from the default options; `make memcheck` through `ctest` | ☑ | six suites on one driver module `test_common.f90`, 68 checks in 60 tests (187 with three libraries): the 66 assertions of `test_api.f90` and the common-edge pair of the B1 and B8 regressions, each shown to fail on its bug (the B1 start degree from the padding lanes without the rescale, the B8 padding lanes at distance 1); three descriptions corrected (the old B1/B8 and forward-recurrence checks run the self pair with rotated vertices); expected-zero outputs filled with ones and the two sides of agreement checks filled apart; the stacked and symmetric fills on four threads; configure fails on a case line outside the label grammar (shown on four malformed lines); the trusted-floor check takes the cap its comment names; coverage 97.9 %, equal to master on this host; memcheck clean |
-| V2 | `instr.py --compare`: tracked baseline of counts per class and column and of the fill; exit 1 when a count rises above its tolerance | ☑ | `--save`, `--compare`, `--tol` (0.5 %); `validation/data/instr.json` (20 pairs, level 2) saved on master after K2 (5b132c2), which fails the 1.2.0 counts with exit 2 (near −0.8 to −2.0 %, far −1.5 to −2.1 %, fill −1.0 %); the 1.2.0 counts were reproduced within 0.01 %; exit 2 when a count falls by more than tol (baseline stale); checks the baseline's library; runs in parallel, longest first, 2 m 9 s → 46 s; `touch_c` 4.6 → 4.0 fails it with exit 1 (tol 1e-8 columns +7.9 % self 24 to +73.5 % vertex 2.4, near 24 −32 %), the unchanged library passes; build thread wires it into CI |
-| V3 | contact, overlap and piercing pairs, point potentials and plane-wave moments in `bench.py` and `instr.py` | ☑ | baseline saved again with the five new classes (manual, Validation and benchmarks); `max_sinh_step` 2.5 → 1.5 in `pm_point` fails the gate on the point class alone (+87 % at tol 1e-8), which no class of V2 sees; `pieces_pair` is the dearest path: a piercing pair costs 34 near pairs and an overlapping one 54 (k diam 2.4, tol 1e-6; 0.37 G and 0.58 G instructions); each class meets its estimate against tol 1e-12 or fixed order 40; for the kernel thread (reproducers in the PR): the piercing pair at k diam 24 reports status 5 with errors 40–64× below its estimate, and the point potentials cost 27 % more at tol 1e-6 than at 1e-8 for the same result (ladder 6, 8, 10 against 8, 10 Gauss points) |
-| V4 | reciprocity and swap symmetry of every block family and pair class, contact included | ☑ | suite `symmetry`: 18 tests, 90 checks (9 classes; moments at orders 1–3, C of near and far; L, nL, K, nK, i4K and i4nK of the four family pairs of RWG and n × RWG; k 2 and 2 − 0.4i; tol 1e-10, 1e-8 for the piercing pair), 5.8 s CPU; on SSE2 they fail on the D transposes dropped (moments, 9 of 9 classes), on L with 1e-6 of a cross-component term (blocks, 72 of 72), on one K term scaled by 1 + 1e-6 (edge, vertex, both vertex contacts, piercing), on row 1 of K, nK or nL (far) or of i4nK (self) scaled by 1 + 1e-6, on one far A term scaled by 1 + 1e-7 at order 1 or at order 3 alone, on far C column 1 scaled by 1 + 1e-6 (the C check) and on row 1 of a contact piece's A scaled by 1 + 1e-6 (both vertex contacts, piercing, overlap); nL of an RWG source has no swap partner (it keeps the edge line charges that L of an n × RWG source omits, 0.9–1.8 of its scale), so nL is checked for an n × RWG source; `memcheck.symmetry` clean in 359 s, the longest memcheck test (508 s with the piercing pair at 1e-10) |
-| V5 | invariance under scale, rotation and translation per class; the B1 and B8 regressions on a common-vertex pair | ☑ | suite `scale`: 13 more tests, 46 more checks: `similar_<class>` for the nine pair classes of `symmetry` (moments at order 2, RWG blocks with $i_4$), `similar_point` and `similar_pw` under $x \to s(Rx + t)$, $k \to k/s$ (s 1e-6 and 1e6, k 2 and 2 − 0.4i, tol 1e-10), and `vertex_k2e6`, `vertex_lossy_k2e6` (B1 and B8 on a common-vertex pair); the partner of `vt` per class is `partner` in `test_common`, shared with `symmetry`; fails on B1 or B8 reverted (the three k2e6 pairs, similar self and vertex_on_face), on the relative change of `rel_change` taken absolutely (all nine classes at s 1e6, the contacts and split pairs at 1e-6 too), on the classifier's distance ratio taken absolutely (near at 1e6), on the point rule picked at the absolute distance (point at 1e6) and on the plane-wave order from $\|k\|$ instead of $\|k\|$ diam (pw at 1e6); `memcheck.scale` clean in 225 s |
-| V6 | closed forms and identities: $k = 0$ closed forms, Green identities, the RWG Gram matrix, $\mathcal K$ self blocks, $k = 0$ plane-wave moments | ☑ | suite `identity`: 9 tests, 9 checks at tol 1e-12: Gauss and Green identities of the point potentials (orders 1–3) and of the pair moments (sum of C per face and node, orders 1–3; the order-1 representation through A and C) on the closed octahedron at k = 0, over its self, common-edge, common-vertex and far pairs; Arcioni closed forms of the static self pair (four shapes and `vt`); the RWG Gram matrix as the identity terms of the self pair and its mirror, K and nK zero; k = 0 plane-wave moments; agree to 1e-14 of the summed magnitudes; fail on `coplanar_tol` 1e-2 in `pm_point` (points), on the test normal in place of the source normal of the touching double layer (pairs), on the static radial rule one node short (Arcioni), on the identity-term rule of degree 2p − 1 (Gram) and on the plane-wave order three points short (pw); `memcheck.identity` clean in 7 s |
-| V7 | convergence in $p$ and tol; $k \to 0$ continuity; lossy $k$ with Im $k \gg 0$; caller tables of order 2 and 3 with `nbf` to 20 | ☑ | suite `convergence`: 19 tests, 67 checks: orders 1 and 2 contracted from orders 2 and 3 for the nine pair classes, the point potentials and the plane-wave moments (k 2.4, tol 1e-10, within 10 tol); tol 1e-4 to 1e-10 met or reported against 1e-12 per class at k 2.4 and 2 ± 4i; the static limits of A (k 0.01, nine classes) and of C (k 0.1, the seven off the plane of `vt`) within closed-form bounds; $M(-\bar k) = \overline{M(k)}$ at k 2 ± 20i (moments and RWG blocks at tol 1e-4, potentials, plane waves; to 1e-13); caller tables of orders 2 and 3 with 20 and 13 functions (L and K reciprocal, the RWG columns equal to the built-in blocks); `nodes` moves to `test_common`; every check fails on one of ten broken kernels (an order-3 shape scaled by 1 + 1e-7 on the touching, static, near, far, point or plane-wave route; the ladder estimates divided by 1e3; the sign of Im g or of the ik term of the far gradient; Re k < 0 taken as 0 in $e^{ikR}$; caller divergences scaled by 1 + 1e-6), and the two sides of every comparison are pre-filled apart, so the moments or point entry writing nothing and the plane-wave moments zeroed fail the ladders and the conjugate checks; the strong-loss checks of B16 (open; far pair at k = 2 + 30i and 2 + 40i, tol 1e-8 to 1e-12, fails on master) ship with its fix; `memcheck.convergence` clean in 236 s |
-| V8 | geometry extremes: aspect ratios to $10^{-12}$, needles, caps, 12 contact points, coplanar and near-degenerate overlaps, $\|k\|\,d$ to $10^8$ | ☑ | suite `extremes`: 9 tests, 18 checks: caps, needles and slivers of height 1e-3 to 1e-9 in far, near, common-vertex and common-edge pairs, both roles, against a graded point-route truth (status 5 at the rounding floor from 1e-9); the degeneracy limit 2A = 1e-12 d² (status 5 above, 4 below); the hexagram and a nested copy by split additivity; the copy 1e-9 diam above and below against the self pair and the jump $C = \mp M/2$; the self pair at k diam 1e6 and 9.9e7 against $iM/(2k) + E/(2\pi k^2)$; every check fails on one of eight broken kernels (the thin-source route off, touching A scaled by 1 + 1e-6, the degeneracy at 1e-13, the rounding floor 1e4 lower, one overlap piece's shapes scaled by 1 + 1e-6, the piece map transposed, the solid angle scaled by 1 + 1e-6 or zero below height 1e-8); 12 contact points cannot occur (six, the hexagram, is the most); for the kernel and research: piercings at 0.1 rad or less are status 5 even at tol 1e-4 (0.5–4 s), in-plane copies within 1e-2 diam cost 0.4–4.5 s; at k diam 1e4 and 1e6 every pair class is status 5 (B16, B18, B19 open); `memcheck.extremes` clean in 141 s |
-| V9 | status contract of every entry; status handling of `peakmom.py` (status 5 of a single call passes through) | ☑ | suite `contract`: seven tests, 70 checks, in place of eleven single rejections: every entry on each input error of manual, Mathematics (status semantics) (p, parts, ops, family, nbf and counts out of range, null requested outputs, each option out of range, snap 0 and −1 taken as the default, NaN and infinite vertices, k and directions, a non-unit direction, repeated and collinear vertices, tables not tangential, L at k = 0, overflow of the plane-wave moments, k diam 2e8) with its last error; the batches over points, directions and pairs ("n of m items", the first status other than 0 and 5, status 5 with its est, a degenerate test row of a 3 × 3 grid on four threads, the sym rules); `peakmom_get_last_error` at buflen 64, 10, 1 and 0; `stress.py` api: status 5 of a single call returned, the message of an error raised; every check fails on one of 36 broken kernels (each range, finiteness and area test, the colon rule of the message and a message left unwritten, the count, worst-status and grid-index rules, NaN-unsafe option tests, the unit-direction tolerance, the truncation; listed with the checks each fails in `/mnt/project-files/validation/v9-mutants.md`) and the two binding checks on a binding raising at status 5 or cutting the message; for the kernel (frozen patches): the plane-wave message counts chunks of 64 directions, the errors of `peakmom_eval_tested_pair` carry the name `peakmom_eval_tested_pairs`, NULL outputs of the point and plane-wave entries crash the caller (B23); status 6 (a degenerate overlap polygon) reached by no test; `memcheck` of the seven clean in 4 s |
-| V10 | concurrent batched callers from several threads, bitwise against serial | ☑ | `stress.py` api: four threads on a pool of four through the tested blocks, tested pairs, point and plane-wave entries at a $k$ each, bitwise against one caller at a time, then 500 input errors each, each its own message; fails on a shared last error, a static pair, point or plane-wave job and a bypassed pool lock, 1.2's check on the pair job alone (`/mnt/project-files/validation/v10-mutants.md`); api 7.1 → 10.2 s in the quick run |
-| V11 | manual, Validation and benchmarks: PEC and PMCHWT sphere tables measured; `stress.py` report lists every "over" case | ☑ | PEC sphere (EFIE, MFIE, CFIE; levels 2–3; ka 1, 2.744, 4.493) and PMCHWT sphere ($\epsilon_r$ 4; ka 1, 2) measured: far-field error second order in $h$ except the MFIE at its resonance 2.744, no status 5; the stress findings list every status-0 case above tol with err/tol and reproducer, those above 10 tol tagged silent: 24 in the full run on master (similarity 1, ladder 20, points 1, fixed_order 2); the 25th of 1.2.0, the B15 far pair at gap 76 $d$ at order 64 (error 13), is judged at $10^{-6}$ with the orders from 32 and flagged silent on the pre-fix library |
-| V12 | EMCC almond and ogive measurements (Woo 1993): tabulated data if obtainable, `validation/data/<target>_<pol>.csv` and RMS in `emcc.py` | ☒ | no open file at 1.19 and 1.18 GHz: Woo 1993 and the EMCC pages give figures only, the Austin RCS suite sits behind IEEE DataPort; `emcc.py` overlays one when added |
-| V13 | nightly reports: full `stress.py`, `--ref` and coverage as Markdown for a CI upload | ☑ | stress.py (full, --ref) and linecov.py print Markdown and exit 1 on a silent case, a status ≥ 2 or coverage below 95 %; uploaded by I9 |
-| V14 | far pairs at small gap ratios (research, kernel thread): six `contract` checks against order 40, five by A, B, C, D (needle above its copy at gap/d 0.26 and 0.297, small triangle facing an edge at 0.276, 0.28, 0.295) and one by the RWG blocks (needle, 0.26); `stress.py far`, the first rung at gap/d 0.20–1.00 on needle, edge-facing and side-on pairs, moments and blocks | ☑ | fail on 1.2.0: the six checks (11–40 tol), and the sweep: moments 14 silent and 244 over of 2592, nL 1 and 26, K 1 and 11, nK 5 and 30 of 1296 each, L none (quick: 5 and 84 of 2016); order 40 within 4e-11 of `reference.py`, B of the small triangle at gap/d ≤ 0.3 within 1.6e-10; shipped with B14 (K18) |
-| V15 | near pairs of a thin triangle by an edge (research Note 8, kernel thread): four `contract` checks, cases 0, 1, 3, 4 (diam²/2A 150–2.7e5, r < 0.25, $k\,d$ 7.2, tol $10^{-3}$, $10^{-6}$, $10^{-9}$, $10^{-9}$) against tol $10^{-12}$, within tol at status 0 or 10 est at status 5 | ☑ | fail on master: all four on SSE2 ($D$ 13.6, 4.1, 2.7 tol, $B$ 2.05 tol), cases 1 and 4 on v3 and v4 (case 0 there status 5 within 4.4 est, case 3 0.71–0.82 tol); tol $10^{-12}$ within 2.3e-11 of `reference.py` (1.5e-12 for the cases at $10^{-9}$); pass on all three with thin sources on the ray route; ship with B17 |
-| V16 | lifted overlaps and a near pair (kernel thread): four `extremes` checks against the graded references of `lifted-overlap-reference.json`, `lifted_part` and `lifted_tilt` (h 1e-6–1e-9, tol 1e-12), `lifted_copy` (tol 1e-6, 1e-8), `near_cap` (D, tol 1e-6); A within 10 tol at status 0 or 10 est at status 5 | ☑ | fail on master: status 5 with A 30–46 % off (the copy 39 %), the near pair D 36 % off; the silent cap restored on the rays, the u-levels or the edges of `pm_near_edge` is caught; ship with B25 |
-| V17 | `contract` `fpenv` on every x86 compiler: x86 and the x87 sum $1+2^{-60}$ in a call by `test/x87.c` in place of `c_long_double` = 10 | ☑ | skipped under ifx before (exit 77, no kind 10); fails on the x87 control words 0x037F and 0x0A7F; exit 77 off x86 or where long double is not x87; counts unchanged; memcheck clean |
+| # | step | status |
+|---|---|---|
+| V1 | `test_api.f90` split into themed suites; one ctest per check | ☑ |
+| V2 | `instr.py --compare` with tracked baseline | ☑ |
+| V3 | contact, overlap, piercing, point, plane-wave classes in `bench.py`, `instr.py` | ☑ |
+| V4 | reciprocity and swap symmetry (`symmetry`) | ☑ |
+| V5 | scale, rotation, translation invariance (`scale`) | ☑ |
+| V6 | closed forms and identities (`identity`) | ☑ |
+| V7 | convergence in p, tol; k → 0; lossy k (`convergence`) | ☑ |
+| V8 | geometry extremes (`extremes`) | ☑ |
+| V9 | status contract of every entry (`contract`) | ☑ |
+| V10 | concurrent batched callers, bitwise against serial | ☑ |
+| V11 | PEC and PMCHWT sphere tables; stress "over" list | ☑ |
+| V12 | EMCC almond and ogive | ☒ no open data |
+| V13 | nightly reports as Markdown | ☑ |
+| V14 | far pairs at small gap ratios | ☑ |
+| V15 | near pairs of a thin triangle | ☑ |
+| V16 | lifted overlaps | ☑ |
+| V17 | `fpenv` check on every x86 compiler | ☑ |
 
 ### 1.3.4 Research
 
-| # | step | status | notes |
-|---|---|---|---|
-| N0 | this checklist | ☑ | state of the art surveyed first (singular and near-singular Galerkin integrals on triangles, error control, fast Helmholtz kernels) |
-| N1 | Note 1: far ladder, the rate of a triangle | ☑ | every triangle converges at asinh(2r) side-on to an edge middle; shipped as B14 (K18); deposit research/note1/ |
-| N8 | Note 8: low tolerance: the far pair's fixed cost, the start, near pairs to the far route | ☑ | L1–L6: sphere fill −22 % / −11 % at tol 1e-3 / 1e-6; C1: −3.1 % more; C2: the near set at tol 1e-3 in 0.80 of its time; deposit research/note8/ |
-| N2 | Note 2: near pairs by homogeneity, the near remainder once per pair, touching ladders at loose tol, the self pair's tie | ☑ | H1–H4, T2: parallel pairs 3.0–18.2 times fewer instructions (medians), tilted 1.3–8.9 (priced); B20 supersedes T1; deposit research/note2/ |
-| N9 | Note 9: piercing pairs by homogeneity about their common segment, a snapping floor | ☑ | X1: 22–10,650 times fewer instructions on 51 pairs at tol 1e-6; X2: the 27 silent runs end at status 5; H1 judged by (9.5); deposit research/piercing/ |
-| N10 | Note 10: contacts at a vertex and folded common edges by homogeneity about the touching point | ☑ | X3: every judged contact of validation's corpus at k·d 2.4 within tol, or at status 5 by the floor; 35–1849 times fewer instructions on folded contacts; B27 and B29 in its scope; deposit research/note10/ |
-| N3 | Note 3: far pairs on one rule, an a-priori estimate in place of the lower rung | ☑ | (3.16) misses pairs whose line of centroids runs along a normal (quadratic phase: up to 6,227 times its bound, 31 runs above tol at a safety of 20); with a third term (N3.1) error/bound ≤ 14.7 on 64,259 rules, and one rule at est = 20 times it leaves none of 57,672 runs (fills, random, adversarial; tol 1e-3–1e-12) at status 0 above tol, every error within 10 est; prototype from far_guard: instr.py far −20.3 / −24.0 / −29.7 %, fill −13.2 %, other classes ≤ 0.08 % lower (from r = 0.25 the fill −17.9 % but piercing +1.2 %); stress far, ladder, electrical unchanged; hand-off O1–O3 (proposal 13) |
-| N4 | Note 4: e^{ikR} in the far strips: range reduction, recurrences over rule points, 16 lanes at 512 bit; triangle tables once per distinct triangle within a call | ☐ | per-triangle geometry, nodes and tables 1.2 % and classification 1.9 % of a far pair (callgrind); strips 45 % of a far pair; 512-bit vectors and 16-lane strips measured slower on this host and declined in 1.2 (manual, Implementation notes): the note argues against the recorded penalty |
-| N5 | Note 5: near pairs above k·d ≈ 30: the subtraction and the remainder once per pair | ☑ | master on the near pair of instr.py ends at status 5 at every tol at k·d_m 48 (est 6.4e-5, errors ≤ 2.1e-8) and below 1e-9 at 24; the floor of the subtracted lanes (1e-15 σ_Q: 2.8e-10 and 1.7e-8 at Q = 3) and a remainder check of degree 40 against 34 set it; the remainder of A once per pair on 4^L pieces with the shortest subtraction the floor allows certifies k·d_m 48 at 1e-6 and 1e-8 (334 M, 1.6 G against master's 275 M, 571 M at status 5) and 24 and 48 to 1e-10 (3.0 G); at 24, 1e-8 190 M against 405 M; priced from point pairs (numba prototype against a deep subdivision); hand-off H5 (proposal 14) |
-| N6 | Note 6: shape order above 3 inside the black-box contract | ☐ | |
-| N7 | Note 7: far pairs past the model's degree (B16): strong loss and large k·d | ☑ | cause: on the near route the static lanes and the remainder rule cancel to e^(−Im k R), their error kept (7.1), est saturating near 1 (1e25 and 1e35 off at k = 2 + 30i, 2 + 40i); hand-off F1–F3: far at any degree from far_ratio, edges alike, fixed order −1 reports tol·e^(s(D − 40)); prototype on 324 changed cases (13 random far pairs, k·d 2 + 30i to 60): status 5 with the error above 10 est 148 → 0, status 0 53 → 168, none above tol; instr.py classes and fill bit for bit; a decay credit in (3.14) declined (rules saved only where Im k·R_min ≳ 20) |
+| # | step | status |
+|---|---|---|
+| N0 | this checklist | ☑ |
+| N1 | Note 1: far ladder rate | ☑ |
+| N2 | Note 2: near pairs by homogeneity; touching ladders | ☑ |
+| N3 | Note 3: far pairs on one rule | ☑ |
+| N4 | Note 4: e^{ikR} in far strips; triangle tables | ☐ |
+| N5 | Note 5: near pairs above k·d ≈ 30 | ☑ |
+| N6 | Note 6: shape order above 3 | ☐ |
+| N7 | Note 7: far pairs past model degree (B16) | ☑ |
+| N8 | Note 8: low tolerance | ☑ |
+| N9 | Note 9: piercing pairs | ☑ |
+| N10 | Note 10: contacts by homogeneity | ☑ |
 
 ### 1.3.5 Competitive benchmarking
 
-Settings (manual, Validation and benchmarks): host Intel Xeon Processor @ 2.80 GHz, 4 vCPU under KVM, AVX-512, 15 GB,
-gfortran 13.3.0; PEAKMOM `master`, the library the loader picks; block error $\max\lvert Z - Z_\text{ref}\rvert/\max\lvert Z_\text{ref}\rvert$
-against a high-precision reference; far-field error RMS dB over angle and relative $L^2$ against Mie or measurement;
-cost µs per pair on one thread, fill wall time per entry $t/N^2$ on 1 and 4 threads; per core and clock only where
-defensible, labelled indicative.
+| # | step | status |
+|---|---|---|
+| C1 | this checklist | ☑ |
+| C2 | field survey and comparability rules | ☑ |
+| C3 | `external/pairs.py`: standard test pairs | ☑ |
+| C4 | DIRECTFN, DEMCEM | ☑ |
+| C5 | Bempp-cl, SCUFF-EM | ☑ |
+| C6 | fill throughput | ☑ |
+| C7 | full-solve accuracy against Mie | ☑ |
+| C8 | EMCC, Austin RCS | ☒ no open data |
+| C9 | grade table (manual Table 5.1) | ☑ |
+| C10 | ranked gaps | ☑ |
 
-| # | step | status | notes |
+Gaps (manual Table 5.1, §4.7; levers: `docs/RESEARCH.md` proposal ranks, step ids):
+
+| rank | gap | fill share | levers |
 |---|---|---|---|
-| C1 | this checklist | ☑ | ids C1–C10, checkpoints ⟂C1–⟂C10 |
-| C2 | benchmark report (now manual, Validation and benchmarks) opened: the field (EMK, Feko, WIPL-D, HFSS IE, CST, Bempp, DIRECTFN, DEMCEM, SCUFF-EM, the singular-integration literature), what each publishes, the measures and the comparability rules | ☑ | EMK = Cilliers' electromagnetic kernel library (Stellenbosch, PhD 2023) |
-| C3 | `external/pairs.py`: the standard singular and near-singular test pairs (the DIRECTFN triangles, the `bench.py` classes, near gaps 0.5 to 0.001 d) with references agreed by two independent routes; PEAKMOM's error against cost per class, tol $10^{-3}$ to $10^{-12}$ | ☑ | self, edge, vertex, four near gaps and a far pair (`bench.py`'s contact, piercing and overlap classes have no competitor counterpart); routes agree to $6\times10^{-15}$ or better (PEAKMOM's reference at its floor on near and far pairs); every block meets its tol |
-| C4 | DIRECTFN and DEMCEM built from pinned commits; a driver computing the same RWG EFIE and MFIE entries; error against cost per order on the touching C3 pairs | ☑ | ST, EA and VA only; the near gaps fall to C5. PEAKMOM leads on $\mathcal L$ at every target; DEMCEM leads on EA $\mathcal K$ up to $10^{-8}$, DIRECTFN on VA $\mathcal K$ and $\hat n\times\mathcal K$ at $10^{-3}$ |
-| C5 | Bempp-cl (numba): its singular and regular rules at each order on the C3 pairs | ☑ | and SCUFF-EM (it builds) on all eight pairs. PEAKMOM leads Bempp-cl on ST and EA at every target (1.8 to 1,800 times); Bempp-cl leads on VA, the gaps $0.5d$ and $0.1d$ and the far pair at loose targets (up to 8.4 times, 5.1 on the far pair at $10^{-3}$ after B14) and does not converge on nearer pairs (defaults off by 3.5 to 14 %). SCUFF-EM: PEAKMOM 2.6 to 3,400 times faster at one frequency; with SCUFF-EM's static-integral cache filled it costs a flat 30 µs per gap pair, 25 to 186 times below PEAKMOM at gaps $0.1d$ to $0.001d$ |
-| C6 | fill throughput: PEC sphere 1280 and 5120 triangles, RWG EFIE and EFIE + MFIE, PEAKMOM against Bempp-cl on 1 and 4 threads; published fill figures of EMK, Feko, WIPL-D and the papers beside them | ☑ | `fill.py`; EFIE + MFIE as the EFIE with $\langle f, \mathcal K f\rangle$, identity left out; leads below 1.34 are ties. EFIE: Bempp-cl 1.4 to 1.8 at $10^{-3}$, PEAKMOM 1.5 at $10^{-4}$ (three ties) and 3.0 to 4.2 at $10^{-6}$; with $\mathcal K$: tie, then PEAKMOM 1.9 to 3.0. Whole fill at $10^{-3}$: 5.6 to 26 times EMK's published models (13 and 18 against the nearest in size), 0.55 to 0.82 times Feko's (indicative). its fill table re-timed after B14 |
-| C7 | full-solve accuracy: PEC sphere against Mie on the same meshes, PEAKMOM against Bempp-cl, tol swept until the discretisation error dominates; published solver accuracies on the same targets | ☑ | `fill.py --rcs` (manual, Solutions on the PEC sphere): discretisation dominates on every mesh, $\lambda/4.3$ to $\lambda/17.3$, at PEAKMOM's loosest tol and from Bempp-cl's order 3 (2 at $\lambda/17.3$); there the fills tie on one thread except on 320 triangles (PEAKMOM 1.58), and Bempp-cl leads by 1.48 and 1.66 on four threads at $ka = 4.8$; CFIE stays `sphere.py`'s: Bempp-cl's MFIE takes only the SNC dual (on RWG cond $10^5$ to $10^6$, 5 to 10.5 dB off Mie); no published solution on these spheres |
-| C8 | EMCC almond and ogive, and the Austin RCS suite where its data are public: PEAKMOM against published solver and measured curves | ☒ | no open data, V12 |
-| C9 | grade table at the top of manual, Validation and benchmarks: accuracy and cost per class of comparison, with its caveats | ☑ | Table 5.1: eight classes, cells copied from 5.7 to 5.10, ties below 1.34 |
-| C10 | ranked gaps posted here for the kernel and research threads | ☑ | the table below, sent to both threads through the coordinator |
-
-Gaps, ranked by lead and share of a fill: leads at matched accuracy from manual Table 5.1, shares from manual §4.7
-(1280-triangle sphere, tol 1e-6, a5d60ca), levers as `docs/RESEARCH.md` proposal ranks and step ids.
-
-| rank | gap | share of a fill | levers |
-|---|---|---|---|
-| 1 | far pair: Bempp-cl 5.1, 6.6 and 2.8 at tol 1e-3, 1e-4 and 1e-6, below ratio 1 (gap 0.5d) 5.0, 8.4 and 1.6 (§5.8); whole fills at 1e-3: Bempp-cl 1.4–1.8 (one tie), EMK 13 and 18 at the nearest sizes (§5.9) | 99.0 % of pairs, 70.5 % of time | proposals 3, 4, 13, 15, 16; K8; calibrated mode (1.3.6); below ratio 1 the pending kernel change for B14's 1.14–2.07 times the cost (§5.6) |
-| 2 | common-vertex $\mathcal L$: Bempp-cl 1.6–4.1 to 1e-10, a tie at 1e-8 (§5.8) | 0.69 % of pairs, 24.8 % of time | proposal 12; K4–K7 |
-| 3 | near pairs: Bempp-cl 4.0 at the gap 0.1d at 1e-3 (§5.8) | none on the sphere | proposals 5, 8, 9; K3, K9 |
-| 4 | common-edge $\mathcal K$: DEMCEM 1.6 and 1.5 at 1e-3 and 1e-4 (§5.7) | MFIE and CFIE fills only | none: $\mathcal K$ costs 3.3 times $\mathcal L$ at 1e-3 (110 against 33.4 µs, §5.7) |
-| 5 | frequency sweeps: SCUFF-EM's filled cache 3.6 on EA, 25–186 at the gaps 0.1d–0.001d (§5.8) | later frequencies of a sweep | none: the k-independent near integrals reused across calls |
+| 1 | far pair: Bempp-cl 5.1, 6.6, 2.8 at tol 1e-3, 1e-4, 1e-6 | 99.0 % pairs, 70.5 % time | proposals 3, 4, 13, 15, 16; K8; 1.3.6 |
+| 2 | common-vertex $\mathcal L$: Bempp-cl 1.6–4.1 | 0.69 % pairs, 24.8 % time | proposal 12; K4–K7 |
+| 3 | near pairs: Bempp-cl 4.0 at gap 0.1d, 1e-3 | none on sphere | proposals 5, 8, 9; K3, K9 |
+| 4 | common-edge $\mathcal K$: DEMCEM 1.6, 1.5 | MFIE, CFIE only | none |
+| 5 | frequency sweeps: SCUFF-EM cache | later frequencies | none |
 
 ### 1.3.6 Calibrated mode
 
-Design, tables and evidence: manual, Calibrated mode; harness `kernel/validation/calibration/`; data
-`/mnt/project-files/calibration/`.
+Design: manual, Calibrated mode. Harness: `kernel/validation/calibration/`.
 
 | # | step | status | notes |
 |---|---|---|---|
-| F1 | design (manual, Calibrated mode): parameters, error and acceptance, populations, the option, cost model, hand-off; this checklist | ☑ | pilot: 2,592 far pairs at 14 degrees and 5 $k\,d$, sphere fill by mode (callgrind); certificate 26 % of the $10^{-3}$ fill, fixed work 6.6 k of a 7.5 k far pair; the owner chose the calibrated default at ⟂F1 |
-| F2 | harness: populations by seed, references, error, cell maxima, table and margin (manual, Calibrated mode, Error and acceptance), the mode emulated through `peakmom.py` by per-order groups of pairs | ☑ | `calib.py`, `check.py`: 21 checks, 3–4 s, 51 of 51 mutants, 100 % lines; manual, Calibrated mode, its references table |
-| F3 | far tables: $\bar L$ = 3, 4, 6, 8, both block families, $\kappa_d$ to 60, $r_s$ from 0.25, two $\kappa$ classes, lossy cells; cell size from the margin; $r_s$ against exact $r$ decided on cost; the cost rule (manual, Calibrated mode, Error and acceptance) with $\mathcal W_\text{far}$, $\mathcal W_\text{t}$ (Cost) | ◐ | a held-out failure adds optimiser starts over orientation and shape at its cell's corner; F3a: `calib.py` saves a table with its curves and library commit, applies the cost rule, finds held-out failures; `check.py` 26 checks, 77 of 77 mutants, 100 % lines (deposit calibration/f3/, check.log, mutate.log, coverage.txt); far tables (`far.py`, `far.npz`, library 837eaca): 378 cells at 500 pairs (20 in the bin to $\kappa_d$ 60: certified, reference $2.5\cdot10^{-1}$), 2,450 of 3,024 cell rows with a degree, 1,625 after the cost rule (rules by callgrind: one rule a median 0.76 of the certified ones); $\zeta$ 45.4 (99th percentile of halves; 77.9 at 125 pairs, 48.0 at 500), set by the adversarial families of the regular cells at $r_s$ 0.25–0.5 (3.6–8.1 elsewhere); thin cells at most 2 rules above regular, lossy 1; $r_s$ kept against exact $r$ (sphere far rules 0.9–13 % cheaper at $\bar L$ = 3–6, 1.1 % dearer at 8); $\mathcal W_1$ 88.9 ($\mathcal L$), 177.1 (all); held-out seed: 1,512 pairs, no failure. Open: populations of thousands (500: shared host at load 20–30), the bin to 60 at full population (lossy references), $\zeta$ from halves of the random pairs alone (owner), $\mathcal W_\text{t}$ with F4 |
-| F4 | touching tables: self, common edge, common vertex, angle from 5° | ☐ | Note 2's random edge and vertex pairs above tol (§2.5; deposit research/note2/, touch-over-1e-3.json) need orders up to 5, 9, 13 at $\bar L$ = 3, 6, 8, the sphere's own 3, 6, 8 (deposit calibration/f1-pilot/, touch_need.py): cells by what sets the order, else the coarse column of its cost table; references against `reference.py` (F2 takes their `est`); from F3: `far.py`'s `instr` (callgrind per call; the touching routines in place of `pm_far_tri`) for $\mathcal W_\text{t}$ and `calib.price`, $\zeta$ by (6.7) over its own cells, `calib.save` for its table |
-| F5 | acceptance by emulation: held-out populations, the corpora and the known worst cases of its populations table; the tables into the manual, Calibrated mode | ☐ | no pair above $10^{-\bar L}$ or its `est` |
-| F6 | icosphere fills against Mie (levels 2–4, $ka$ 1.2–19) by emulation: calibrated, certified and EMK's rules | ☐ | far-field RMS dB and relative $L^2$ error by mode |
-| F7 | hand-off specification H1–H5 to the kernel thread through the coordinator | ☐ | |
-| F8 | the kernel's items verified here: blocks bitwise against the emulation, the contract on the corpora | ☐ | kernel PRs, ids from the kernel thread; the PR that lands the mode adds its status 0 to manual, Mathematics (status semantics) |
-| F9 | cost by mode: instructions and ns per entry on the 1280- and 5120-triangle spheres, 1 and 4 threads; a held-out subset per row as a `ctest` case (registered by the build thread) | ☐ | target about 118–146 ns per entry at $10^{-3}$ (projection, manual, Calibrated mode, Cost) |
-| F10 | manual, Calibrated mode, as measured; figures to the competitive thread for manual, Validation and benchmarks, its trusted rows relabelled; the default switch to calibrated | ☐ | the changes of −1 and of the default in the 1.3.0 release notes |
+| F1 | design; this checklist | ☑ | |
+| F2 | harness: populations, references, error, tables | ☑ | |
+| F3 | far tables | ◐ | open: larger populations, κ_d 60 bin, ζ from random pairs, $\mathcal W_\text{t}$ with F4 |
+| F4 | touching tables | ☐ | |
+| F5 | acceptance by emulation | ☐ | |
+| F6 | icosphere fills against Mie by mode | ☐ | |
+| F7 | hand-off specification H1–H5 | ☐ | |
+| F8 | kernel items verified against emulation | ☐ | |
+| F9 | cost by mode | ☐ | |
+| F10 | manual as measured; default to calibrated | ☐ | |
