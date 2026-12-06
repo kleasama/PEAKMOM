@@ -1007,9 +1007,9 @@ contains
 ! from the sub-edges on the parent edges; est is the sum of the absolute changes of the
 ! pieces over the size of the sum (a family below 1e-3 of all judged at that scale), the
 ! largest over the families A, B, C, D.  A piece pair without a result (change above 1,
-! or not finite) is left out, its reach |T_a| |T_b|/d at the distance d, at least the
-! larger diameter (or an edge length for |T_a|; a bound with margin), counted as its
-! change.
+! not finite, or a piece too thin for tri_check) is left out, its reach |T_a| |T_b|/d at
+! the distance d, at least the larger diameter (or an edge length for |T_a|; a bound with
+! margin), counted as its change.
 ! With lad present, lad(1:3)%b0 and lad(4:6)%b0 receive B and D summed from the rungs
 ! before of the piece ladders, for the estimate of a composed block.  A pair piece_depth
 ! splits deep is not split: status 5, est 2.
@@ -1069,9 +1069,10 @@ contains
         cnd = max(tri_diam(ta)**2/(2*ab(1)), tri_diam(tb)**2/(2*ab(2)))
         if (sub.ne.0) then
           call pm_mom_pair(ta, tb, p, k, sub, o, wa, wb, wc, wd, e, status)
-          if (status.eq.pm_err_nonfinite_input) e = 2
+          if (status.eq.pm_err_nonfinite_input .or. &
+               status.eq.pm_err_degenerate_triangle) e = 2
           if (status.ne.pm_status_ok .and. status.ne.pm_err_tolerance_not_met .and. &
-               status.ne.pm_err_nonfinite_input) return
+               e.le.1) return
           if (e.gt.1) then
             ea(1) = ea(1) + ab(1)*ab(2)/dist
             ea(3) = ea(3) + ab(1)*ab(2)/(dist*dist)

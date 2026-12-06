@@ -4,9 +4,11 @@
 ! overlaps by split additivity, a copy 1e-9 diam off against the self pair and the jump of
 ! the double layer, the self pair at |k| diam 1e6 and 9.9e7 against its high-frequency
 ! expansion, overlaps lifted by 1e-6 to 1e-9 and a near pair 1.9e-5 diam apart against
-! graded references, a copy 0.3 the size lifted by 1e-9 against the coplanar copy, and a
-! common-vertex pair lifted by 3.1e-9 against a graded reference.  Runs the checks named
-! on the command line, each from the default options.
+! graded references, a copy 0.3 the size lifted by 1e-9 against the coplanar copy, a
+! common-vertex pair lifted by 3.1e-9 against a graded reference, a source touching a
+! thin triangle 1e-13 and 1e-12 inside its base against the touch at the base, and a
+! source with an edge across a triangle in its plane by reciprocity.  Runs the checks
+! named on the command line, each from the default options.
 
 program test_extremes
 ! Constants
@@ -54,6 +56,10 @@ contains
       call near_cap(o)
     case ('lifted_vertex')
       call lifted_vertex(o)
+    case ('thin_touch')
+      call thin_touch(o)
+    case ('flat_piece')
+      call flat_piece(o)
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -653,5 +659,118 @@ contains
 ! Finished
     return
   end subroutine lifted_vertex
+
+
+!=========================================================================================
+! A source touching the base of t (height 1e-4 over the unit base) from above with a
+! vertex 1e-13 and 1e-12 inside t, k = 2.4: the split there leaves a piece of no area to
+! rounding (B39: status 4).  Both orders of the pair, A, B, C and D against the touch at
+! the base (tol 1e-12): at tol 1e-6 status 0 within 10 tol, at 1e-10 that or status 5
+! within 10 est.
+
+  subroutine thin_touch(o)
+    implicit none
+
+! Parameters
+    type(peakmom_opts), intent(inout) :: o
+
+! Local variables
+    real(dp), parameter :: t(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, &
+         0.5_dp, 1.0e-4_dp, 0.0_dp]
+    real(dp), parameter :: dl(0:4) = [0.0_dp, 1.0e-13_dp, 1.0e-12_dp, 1.0e-13_dp, &
+         1.0e-12_dp]
+    real(dp), parameter :: tl(0:4) = [1.0e-12_dp, 1.0e-6_dp, 1.0e-6_dp, 1.0e-10_dp, &
+         1.0e-10_dp]
+    integer, parameter :: lo(4) = [1, 2, 5, 6], hi(4) = [1, 4, 5, 8]
+    complex(c_double_complex), target :: x(3, 3, 8, 0:4)
+    real(dp) :: s(9), est(0:4), e(4)
+    integer :: st(0:4), l, m, f
+    logical :: ok
+
+    s = [0.3_dp, 0.0_dp, 0.0_dp, 0.2_dp, 0.4_dp, 0.6_dp, 0.7_dp, -0.3_dp, 0.5_dp]
+    ok = .true.
+    do l = 1, 2
+      do m = 0, 4
+        s(2) = dl(m)
+        o%tol = tl(m)
+        st(m) = peakmom_eval_moments_pair(merge(t, s, l.eq.1), merge(s, t, l.eq.1), &
+             2.4_dp, 0.0_dp, 1, 15, o, c_loc(x(1, 1, 1, m)), c_loc(x(1, 1, 2, m)), &
+             c_loc(x(1, 1, 5, m)), c_loc(x(1, 1, 6, m)), est(m))
+      end do
+      ok = ok .and. est(0).le.1.0e-11_dp
+      do m = 1, 4
+        e = [(maxval(abs(x(:, :, lo(f):hi(f), m) - x(:, :, lo(f):hi(f), 0)))/ &
+             maxval(abs(x(:, :, lo(f):hi(f), 0))), f = 1, 4)]
+        ok = ok .and. (st(m).eq.0 .and. maxval(e).le.10*tl(m) .or. m.ge.3 .and. &
+             st(m).eq.5 .and. maxval(e).le.10*est(m))
+      end do
+    end do
+    call check(ok, 'source touching a thin triangle 1e-13 and 1e-12 inside its base: '// &
+         'met at 1e-6, met or reported at 1e-10, against the touch at the base')
+
+! Finished
+    return
+  end subroutine thin_touch
+
+
+!=========================================================================================
+! B22a's second pair with x and y swapped, s across t within 3.2e-11 of its plane, the
+! first vertex of s raised 1e-4 and 1e-3; s with a vertex 2.2e-8 inside the edge of the
+! unit triangle t opposite its first vertex, an edge across it, a vertex above; k = 2.4,
+! tol 1e-6: the split of one triangle leaves pieces with all three vertices on its edge
+! in the plane (B39: B or D alone counted that edge again, 2 to 3.8 off at status 0).  B
+! and D of either role alone against D and B of the other transposed, within 10 tol at
+! status 0 or 10 est at status 5 of each.
+
+  subroutine flat_piece(o)
+    implicit none
+
+! Parameters
+    type(peakmom_opts), intent(inout) :: o
+
+! Local variables
+    real(dp), parameter :: dz(2) = [1.0000021408542371e-4_dp, 1.0000002140854237e-3_dp]
+    real(dp), parameter :: u(9) = [0.5_dp, sqrt(0.75_dp), 0.0_dp, 0.0_dp, 0.0_dp, &
+         0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp]
+    real(dp), parameter :: v(9) = [0.7491849611691852_dp, 2.2466386898556785e-8_dp, &
+         0.0_dp, 0.8649023005703191_dp, -0.12368374450392557_dp, 0.0_dp, &
+         0.023888813978811707_dp, -0.4344368475815801_dp, 0.7751229381122502_dp]
+    complex(c_double_complex), target :: x(3, 3, 3, 4)
+    real(dp) :: t(9), s(9), est(4), e(4)
+    integer :: st(4), m, i
+    logical :: ok
+
+    t = [0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, sqrt(0.75_dp), 0.5_dp, 0.0_dp]
+    s = [6.90769465615918e-1_dp, 3.107395425335036e-1_dp, 0.0_dp, &
+         7.253135626596068e-1_dp, 1.2187137372887422_dp, 6.78146590826614e-13_dp, &
+         -6.438770889626591e-2_dp, 4.1730288303870505e-1_dp, -3.182263272753136e-11_dp]
+    o%tol = 1.0e-6_dp
+    ok = .true.
+    do m = 1, 3
+      if (m.le.2) then
+        s(3) = dz(m)
+      else
+        t = u
+        s = v
+      end if
+      do i = 1, 4
+        st(i) = peakmom_eval_moments_pair(merge(s, t, i.le.2), merge(t, s, i.le.2), &
+             2.4_dp, 0.0_dp, 1, merge(2, 8, mod(i, 2).eq.1), o, c_null_ptr, &
+             merge(c_loc(x(1, 1, 1, i)), c_null_ptr, mod(i, 2).eq.1), c_null_ptr, &
+             merge(c_null_ptr, c_loc(x(1, 1, 1, i)), mod(i, 2).eq.1), est(i))
+        e(i) = merge(o%tol, est(i), st(i).eq.0)
+        ok = ok .and. (st(i).eq.0 .or. st(i).eq.5)
+      end do
+      do i = 1, 2
+        ok = ok .and. maxval(abs(x(:, :, :, i) - reshape(x(:, :, :, 5 - i), [3, 3, 3], &
+             order=[2, 1, 3])))/maxval(abs(x(:, :, :, 5 - i))).le.10*(e(i) + e(5 - i))
+      end do
+    end do
+    call check(ok, 'pairs whose splits leave pieces flat on an edge: B and D of '// &
+         'either role against D and B of the other')
+
+! Finished
+    return
+  end subroutine flat_piece
 
 end program test_extremes

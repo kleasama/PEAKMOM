@@ -237,7 +237,9 @@ contains
 ! Splits triangle t at the points q(:, 1:np) lying on it (the others are ignored) into ns
 ! pieces sub(:, 1:ns) of vertex indices: 1..3 the vertices of t, 3 + i the point q(:, i),
 ! with barycentrics lam(:, j) in t.  A point inside a piece cuts it in three, on an edge
-! cuts every piece along that edge in two, at a vertex is skipped.
+! cuts every piece along that edge in two, at a vertex is skipped.  A point on an edge of
+! t is on the edge of a piece with two vertices there (the third's barycentric, rounded in
+! (lam_2, lam_3), taken as 0): no piece has its three vertices on an edge of t.
 
   pure subroutine pm_split(t, np, q, tol, ns, sub, lam)
     implicit none
@@ -251,7 +253,7 @@ contains
 
 ! Local variables
     real(dp) :: mu(3), x1(2), x2(2), x3(2), xq(2), det
-    integer :: i, j, ip, np0, v(3), nz, k
+    integer :: i, j, ip, np0, v(3), nz, k, l
     logical :: on
 
     lam(:, 1:3) = 0
@@ -276,6 +278,10 @@ contains
         mu(3) = ((x2(1) - x1(1))*(xq(2) - x1(2)) - (x2(2) - x1(2))*(xq(1) - x1(1)))/det
         mu(1) = 1 - mu(2) - mu(3)
         where (abs(mu).le.tol) mu = 0
+        do l = 1, 3
+          if (lam(l, j).gt.0 .or. count(lam(l, v).le.0).ne.2) cycle
+          where (lam(l, v).gt.0) mu = 0
+        end do
         if (any(mu.lt.0)) cycle
         nz = count(mu.le.0)
         if (nz.ge.2) cycle
