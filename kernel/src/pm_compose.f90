@@ -1,6 +1,6 @@
-! Tested operator blocks L, nL, K, nK as contractions of the moment matrices with nodal
-! basis tables fk = f(p_j), df = div f(p_j), dnxf = div(n x f)(p_j).
-! K^(+/-) = zk -/+ i4/2 with i4 = int_T g_a.(n' x f_b), nonzero only for T = T'.
+! Tested blocks L, nL, K, nK: moment matrices contracted with nodal tables fk = f(p_j),
+! df = div f(p_j), dnxf = div(n x f)(p_j).
+! K^(+/-) = zk -/+ i4/2, i4 = int_T g_a.(n' x f_b), nonzero only for T = T'.
 
 module pm_compose
 ! Constants
@@ -18,10 +18,10 @@ module pm_compose
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: pm_max_bf
   public :: pm_family
   public :: pm_family_rwg
@@ -40,19 +40,17 @@ module pm_compose
   integer, parameter :: ms = pm_max_shapes
 
 ! Type definitions
-! Family of order p: nbf functions by their nodal tables, with the unit normal n, the
-! diameter dm, the vertex sum csum and the radius rad of its triangle, which the classifier
-! takes instead of recomputing them for every pair of a tile; a caller that builds its own
-! tables sets n and checks them against it (pm_tangential).
+! Order-p family: nbf functions by nodal tables; triangle normal n, diameter dm, vertex
+! sum csum, radius rad, cached for the classifier.  Caller-built tables set n and are
+! checked against it (pm_tangential).
   type pm_family
     integer :: p = 0, nbf = 0
     real(dp) :: n(3), dm, cond, csum(3), rad
     real(dp) :: fk(3, ms, pm_max_bf), df(ms, pm_max_bf), dnxf(ms, pm_max_bf)
   end type pm_family
 
-! A far pair that pm_tested_pair leaves to pm_mom_far (deg > 0): the rule degree, rate,
-! distance ratio and conditioning of pm_classify and the triangles in the frame of the
-! source.
+! Far pair deferred by pm_tested_pair to pm_mom_far (deg > 0): pm_classify degree, rate,
+! distance ratio, conditioning; triangles in source frame.
   type pm_far_pair
     integer :: deg = 0
     real(dp) :: rate, r, cond, pt(3, 3), ps(3, 3)
@@ -61,9 +59,9 @@ module pm_compose
 contains
 
 !=========================================================================================
-! Half-RWG functions f_i = l_i/(2A) (r - p_i) of triangle pv, l_i the length of the edge
-! opposite p_i, div f_i = l_i/A; rotated: g_i = n x f_i, div g_i = 0,
-! div(n x g_i) = -l_i/A.  Tangential to pv by construction, whose normal it returns.
+! Half-RWG f_i = l_i/(2A) (r - p_i) on pv, l_i edge opposite p_i, div f_i = l_i/A;
+! rotated g_i = n x f_i, div g_i = 0, div(n x g_i) = -l_i/A.  Tangential by
+! construction; returns normal.
 
   pure subroutine pm_family_rwg(pv, rotated, fam)
     implicit none
@@ -105,8 +103,8 @@ contains
 
 
 !=========================================================================================
-! Family of nbf functions of order p from the caller tables fk(3, m, nbf), df(m, nbf) and
-! dnxf(m, nbf) at the m = (p + 1)(p + 2)/2 nodes.
+! Family of nbf order-p functions from caller tables fk(3, m, nbf), df(m, nbf),
+! dnxf(m, nbf), m = (p + 1)(p + 2)/2 nodes.
 
   pure subroutine pm_family_tables(p, nbf, fk, df, dnxf, fam, status)
     implicit none
@@ -140,14 +138,12 @@ contains
 
 
 !=========================================================================================
-! Blocks zl, znl, zk, znk and identity terms i4k, i4nk (ft%nbf, fs%nbf) of the family ft
-! on pt tested against the family fs on ps, for the operators in ops (a sum of pm_op_*);
-! the triangles are those of the families, which carry their normals and diameters, and b
-! is the tolerance term of the degree model (pm_far_b).
-! With far present, a pair that pm_classify finds far is checked and returned in far for
-! pm_mom_far and pm_tested_far (far%deg > 0) instead of being evaluated, unless it runs at
-! another fixed order than the call (-1 outside the calibrated routes and angles), in
-! place.
+! Blocks zl, znl, zk, znk, identity terms i4k, i4nk (ft%nbf, fs%nbf): ft on pt tested
+! against fs on ps, operators ops (sum of pm_op_*); families carry normals, diameters;
+! b = degree-model tolerance term (pm_far_b).
+! With far present: a far pair is checked and returned in far (far%deg > 0) for
+! pm_mom_far, pm_tested_far, not evaluated; unless its fixed order differs from the call
+! (-1 outside calibrated routes and angles): then in place.
 
   pure subroutine pm_tested_pair(pt, ps, k, ft, fs, ops, opts, b, zl, znl, zk, znk, i4k, &
        i4nk, est, status, far)
@@ -198,9 +194,8 @@ contains
 
 
 !=========================================================================================
-! The blocks of pm_tested_pair for the classified pair pc evaluated in place.  Its work
-! arrays are why the pairs deferred to the far batch leave pm_tested_pair before this
-! call.
+! pm_tested_pair blocks for classified pair pc, in place.  Its large work arrays are why
+! far pairs leave pm_tested_pair first.
 
   pure subroutine tested_direct(pc, k, ft, fs, ops, opts, zl, znl, zk, znk, i4k, i4nk, &
        est, status)
@@ -243,7 +238,7 @@ contains
     pieces = pc%kind.eq.pm_kind_overlap .or. pc%kind.eq.pm_kind_contact .or. &
          pc%kind.eq.pm_kind_lifted
 
-    ! Tested side: gn = n x g, mg_l = gn.mhat_l (unit edge normals mhat_l), n'.g, n'.gn.
+    ! Tested side: gn = n x g, mg_l = gn.mhat_l (unit edge normals), n'.g, n'.gn.
     do l = 1, 3
       mhat(:, l) = cross3(qt(:, mod(l + 1, 3) + 1) - qt(:, mod(l, 3) + 1), nt)
       mhat(:, l) = mhat(:, l)/norm2(mhat(:, l))
@@ -258,7 +253,7 @@ contains
       end do
     end do
 
-    ! Source side: w = n' x f and mw_l = w.mhat'_l.
+    ! Source side: w = n' x f, mw_l = w.mhat'_l.
     anydw = any(abs(fs%dnxf(1:m, 1:nbs)).gt.0.0_dp)
     do l = 1, 3
       mhat(:, l) = cross3(qs(:, mod(l + 1, 3) + 1) - qs(:, mod(l, 3) + 1), ns)
@@ -272,10 +267,9 @@ contains
       end do
     end do
 
-    ! A for L and nL, B for nL; K and nK need C, D and A (for the scale of the block, and
-    ! for its own term when div w is nonzero), except for T = T' where only the identity
-    ! term remains, and for coplanar overlapping triangles, whose C, D vanish and whose
-    ! identity term runs over the overlap.
+    ! A for L, nL; B for nL.  K, nK need C, D, A (A for block scale and if div w /= 0);
+    ! not for T = T' (identity term only) or coplanar overlap (C, D vanish; identity term
+    ! over overlap).
     wk = iand(ops, pm_op_k + pm_op_nk).ne.0 .and. .not.coin
     parts = 0
     if (iand(ops, pm_op_l + pm_op_nl).ne.0 .or. (wk .and. (anydw .or. .not.over))) &
@@ -305,13 +299,11 @@ contains
     status = pm_status_ok
     if (parts.eq.0) return
 
-    ! The composed nL, K and nK sum edge terms that cancel by the aspect ratio of a thin
-    ! triangle, so the change of a block between the two rungs of the edge ladders is its
-    ! estimate, at least the rounding of the edge blocks amplified by that cancellation,
-    ! cond_eps amp; when the change exceeds tol the edge ladders are taken further, to tol
-    ! over the largest amplification amp of the change of an edge, so that every ladder
-    ! climbs enough (the pieces of a pair in contact are taken again at that tolerance).
-    ! A null K (a coplanar pair) is judged at the scale of A, as C.
+    ! nL, K, nK sum edge terms that cancel on thin triangles: block change between edge
+    ! ladder rungs is the estimate, at least cond_eps amp (edge rounding times
+    ! cancellation).  If change > tol, edge ladders continue to tol over max edge
+    ! amplification amp (contact pieces redone at that tolerance).  Null K (coplanar)
+    ! judged at scale of A, as C.
     o2 = opts
     sk = 0
     e1 = 0
@@ -363,8 +355,8 @@ contains
         call compose_k(m, nbt, nbs, gn, ngr, fs, anydw, w, mwl, a, c, d, znk)
       end if
       if (opts%fixed_order.ne.0 .or. iand(parts, pm_mom_b + pm_mom_d).eq.0) exit
-      ! The change of a block from the blocks b0, d0 of all edges at once (l = 0) and of
-      ! edge l alone, whose ratio to the change of the edge is its amplification.
+      ! Block change from all-edge blocks b0, d0 (l = 0) and from edge l alone; ratio to
+      ! edge change = amplification.
       e2 = 0
       do l = 0, 3
         l0 = max(l, 1)
@@ -407,8 +399,7 @@ contains
   contains
 
 !=========================================================================================
-! Relative change of the block z against z0 on its leading nbt x nbs entries, at least
-! at the scale s.
+! Relative change of z against z0, leading nbt x nbs entries, at least at scale s.
 
     pure real(dp) function change(z, z0, s)
       implicit none
@@ -427,7 +418,7 @@ contains
 
 
 !=========================================================================================
-! Relative change of edge l of the moments x against x0.
+! Relative change of edge l of moments x against x0.
 
     pure real(dp) function layer(x, x0, l)
       implicit none
@@ -446,8 +437,8 @@ contains
 
 
 !=========================================================================================
-! The blocks of pm_tested_pair for a far pair from its moments a and g (pm_mom_pair with
-! g, pm_mom_far); the identity terms vanish.
+! pm_tested_pair blocks for a far pair from moments a, g (pm_mom_pair with g,
+! pm_mom_far); identity terms vanish.
 
   pure subroutine pm_tested_far(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
     implicit none
@@ -492,8 +483,7 @@ contains
 
 !=========================================================================================
 ! z = -ik [sum_c [g_c] A [f_c]^T + (-[dg] A [df]^T + line: sum_l [mg_l] B_l [df]^T)/k^2]
-! for the tested tables gk, dg, mgl and the source family fs, through the core compiled for
-! the shape count of the order.
+! for tested tables gk, dg, mgl and source family fs; core per shape count.
 
   pure subroutine compose_l(m, nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
     implicit none
@@ -522,7 +512,7 @@ contains
 
 
 !=========================================================================================
-! compose_l for the 3 shapes of order 1.
+! compose_l, order 1 (3 shapes).
 
   pure subroutine compose_l3(nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
     implicit none
@@ -535,7 +525,7 @@ contains
 
 
 !=========================================================================================
-! compose_l for the 6 shapes of order 2.
+! compose_l, order 2 (6 shapes).
 
   pure subroutine compose_l6(nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
     implicit none
@@ -548,7 +538,7 @@ contains
 
 
 !=========================================================================================
-! compose_l for the 10 shapes of order 3.
+! compose_l, order 3 (10 shapes).
 
   pure subroutine compose_l10(nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
     implicit none
@@ -561,8 +551,8 @@ contains
 
 
 !=========================================================================================
-! z = -sum_c [g_c] C [w_c]^T + sum_l [ng] D_l [mw_l]^T - [ng] A [dw]^T with w = n' x f and
-! dw = div w; the last term only when anydw, through the core compiled for the shape count.
+! z = -sum_c [g_c] C [w_c]^T + sum_l [ng] D_l [mw_l]^T - [ng] A [dw]^T, w = n' x f,
+! dw = div w; last term only if anydw; core per shape count.
 
   pure subroutine compose_k(m, nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
     implicit none
@@ -590,7 +580,7 @@ contains
 
 
 !=========================================================================================
-! compose_k for the 3 shapes of order 1.
+! compose_k, order 1 (3 shapes).
 
   pure subroutine compose_k3(nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
     implicit none
@@ -603,7 +593,7 @@ contains
 
 
 !=========================================================================================
-! compose_k for the 6 shapes of order 2.
+! compose_k, order 2 (6 shapes).
 
   pure subroutine compose_k6(nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
     implicit none
@@ -616,7 +606,7 @@ contains
 
 
 !=========================================================================================
-! compose_k for the 10 shapes of order 3.
+! compose_k, order 3 (10 shapes).
 
   pure subroutine compose_k10(nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
     implicit none
@@ -629,8 +619,8 @@ contains
 
 
 !=========================================================================================
-! Far pairs: z = -ik sum_ij [A_ij g_i.f_j + (g_i.G_ij) div f_j/k^2] = -ik sum_i g_i.v_i
-! with v_i = sum_j [A_ij f_j + G_ij div f_j/k^2], over the source functions.
+! Far: z = -ik sum_ij [A_ij g_i.f_j + (g_i.G_ij) div f_j/k^2] = -ik sum_i g_i.v_i,
+! v_i = sum_j [A_ij f_j + G_ij div f_j/k^2].
 
   pure subroutine compose_lg(m, nbt, nbs, k, gk, fs, a, g, z)
     implicit none
@@ -658,7 +648,7 @@ contains
 
 
 !=========================================================================================
-! compose_lg for the 3 shapes of order 1.
+! compose_lg, order 1 (3 shapes).
 
   pure subroutine compose_lg3(nbt, nbs, k, gk, fs, a, g, z)
     implicit none
@@ -671,7 +661,7 @@ contains
 
 
 !=========================================================================================
-! compose_lg for the 6 shapes of order 2.
+! compose_lg, order 2 (6 shapes).
 
   pure subroutine compose_lg6(nbt, nbs, k, gk, fs, a, g, z)
     implicit none
@@ -684,7 +674,7 @@ contains
 
 
 !=========================================================================================
-! compose_lg for the 10 shapes of order 3.
+! compose_lg, order 3 (10 shapes).
 
   pure subroutine compose_lg10(nbt, nbs, k, gk, fs, a, g, z)
     implicit none
@@ -697,7 +687,7 @@ contains
 
 
 !=========================================================================================
-! Far pairs: z = sum_ij G_ij.(f_j x g_i) = sum_i g_i.h_i with h_i = sum_j G_ij x f_j.
+! Far: z = sum_ij G_ij.(f_j x g_i) = sum_i g_i.h_i, h_i = sum_j G_ij x f_j.
 
   pure subroutine compose_kg(m, nbt, nbs, gk, fs, g, z)
     implicit none
@@ -724,7 +714,7 @@ contains
 
 
 !=========================================================================================
-! compose_kg for the 3 shapes of order 1.
+! compose_kg, order 1 (3 shapes).
 
   pure subroutine compose_kg3(nbt, nbs, gk, fs, g, z)
     implicit none
@@ -737,7 +727,7 @@ contains
 
 
 !=========================================================================================
-! compose_kg for the 6 shapes of order 2.
+! compose_kg, order 2 (6 shapes).
 
   pure subroutine compose_kg6(nbt, nbs, gk, fs, g, z)
     implicit none
@@ -750,7 +740,7 @@ contains
 
 
 !=========================================================================================
-! compose_kg for the 10 shapes of order 3.
+! compose_kg, order 3 (10 shapes).
 
   pure subroutine compose_kg10(nbt, nbs, gk, fs, g, z)
     implicit none
@@ -763,8 +753,8 @@ contains
 
 
 !=========================================================================================
-! out(a, b) = int_T g_a.(n' x f_b) for T = T' with any vertex permutation, from the exact
-! Gram matrix of the order-p nodal shapes.
+! out(a, b) = int_T g_a.(n' x f_b), T = T', any vertex permutation; exact order-p Gram
+! matrix.
 
   pure subroutine identity(qt, qs, p, m, nbt, nbs, gk, fs, ns, out)
     implicit none
@@ -814,9 +804,8 @@ contains
 
 
 !=========================================================================================
-! out(a, b) = int_P g_a.(n' x f_b) over the overlap P of the coplanar T, T' with the
-! tested tables gk and the source family fs: a piece of the arrangement at a time, by
-! the rule of degree 2p (exact for the polynomial bases).
+! out(a, b) = int_P g_a.(n' x f_b) over overlap P of coplanar T, T'; tested tables gk,
+! source family fs; per piece, degree-2p rule (exact).
 
   pure subroutine overlap_identity(qt, qs, p, m, nbt, nbs, gk, fs, ns, tol, out)
     implicit none
@@ -837,7 +826,7 @@ contains
     call pm_overlap_pieces(qt, qs, tol, nq, q, np, st, lt, nsp, ss, ls)
     if (nq.lt.3) return
     call pm_tri_dunavant(2*p, rd, nr, bq, wq, stt)
-    ! The pieces of P come first in both lists, fanned from q(:, 1).
+    ! P pieces first in both lists, fanned from q(:, 1).
     do i = 1, nq - 2
       v = st(:, i)
       a2 = norm2(cross3(q(:, v(2) - 3) - q(:, v(1) - 3), q(:, v(3) - 3) - q(:, v(1) - 3)))
@@ -861,8 +850,7 @@ contains
 
 
 !=========================================================================================
-! True when every nodal value of fam is orthogonal to fam%n within 1e-9 of the largest
-! entry.
+! True if every nodal value of fam is orthogonal to fam%n within 1e-9 of largest entry.
 
   pure logical function pm_tangential(fam)
     implicit none

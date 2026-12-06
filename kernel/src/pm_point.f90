@@ -1,6 +1,6 @@
-! Potentials of an order-p nodal density on the triangle T' at a point x: S_j = int g N_j,
-! S'_j = int dg/dn' N_j and grad S_j = int grad_x g N_j, g = e^(ikR)/(4 pi R), by direct
-! rules under an error model or by a polar split of T' with sinh maps.
+! Potentials of order-p density on T' at x: S_j = int g N_j, S'_j = int dg/dn' N_j,
+! grad S_j = int grad_x g N_j, g = e^(ikR)/(4 pi R); direct rules under error model or
+! polar split with sinh maps.
 
 module pm_point
 ! Constants
@@ -14,31 +14,30 @@ module pm_point
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: pm_point_eval
 
 ! Constant definitions
   integer, parameter :: max_gauss = 64
   integer, parameter :: strip = 8
-! Series of v0 = (z - 1) e^z + 1 = z^2/2 + z^3/3 + ... in ascending powers of z.
+! v0 = (z - 1) e^z + 1 = z^2/2 + z^3/3 + ..., ascending.
   real(dp), parameter :: v0c(0:11) = [0.0_dp, 0.0_dp, 0.5_dp, 1.0_dp/3, 1.0_dp/8, &
        1.0_dp/30, 1.0_dp/144, 1.0_dp/840, 1.0_dp/5760, 1.0_dp/45360, 1.0_dp/403200, &
        1.0_dp/3991680]
 
-! Panel limits: length in the sinh variables, and |k| times the physical length.
+! Panel limits: sinh-variable length; |k| times physical length.
   real(dp), parameter :: max_sinh_step = 2.5_dp
   real(dp), parameter :: max_phase_step = 3.0_dp
 
-! Heights and distances up to coplanar_tol*diam, or to the rounding of the coordinates the
-! point and the triangle came with (coord_ulps units in the last place of their largest
-! magnitude), count as zero.
+! Heights, distances below coplanar_tol*diam or coordinate rounding (coord_ulps ulps of
+! largest magnitude) count as zero.
   real(dp), parameter :: coplanar_tol = 1.0e-13_dp
   real(dp), parameter :: coord_ulps = 64.0_dp
 
-! Direct rules: degree and error model log10 e = err_offset - err_slope*log10(dist/diam).
+! Direct rules: degree; error model log10 e = err_offset - err_slope*log10(dist/diam).
   integer, parameter :: nrules = 10
   integer, parameter :: rule_degree(nrules) = [8, 10, 12, 14, 17, 20, 25, 30, 35, 40]
   real(dp), parameter :: err_offset(nrules) = [-3.98_dp, -5.42_dp, -6.45_dp, -7.73_dp, &
@@ -49,10 +48,9 @@ module pm_point
 contains
 
 !=========================================================================================
-! s(j) = S_j, sp(j) = S'_j and gs(:, j) = grad S_j at x for T' = ps, n Gauss points per
-! panel; sp or gs may be zero-sized to skip them.  For x inside T', sp = 0 and gs is the
-! tangential principal value; cmag is the largest magnitude of the coordinates x and ps
-! were given in, whose rounding bounds the heights that can be told from zero.
+! s(j) = S_j, sp(j) = S'_j, gs(:, j) = grad S_j at x, T' = ps, n Gauss points per panel;
+! sp, gs zero-sized to skip.  x inside T': sp = 0, gs tangential principal value.  cmag:
+! largest input coordinate magnitude; bounds heights distinguishable from zero.
 
   pure subroutine pm_point_eval(x, ps, p, k, n, cmag, s, sp, gs)
     implicit none
@@ -79,8 +77,8 @@ contains
     if (wg) gs(1:3, 1:m) = (0.0_dp, 0.0_dp)
     call pm_shape_nodes(p, abc, status)
 
-    ! Origin at the vertex nearest to x: vertices q and xr = x - origin.  nrm is the unit
-    ! normal, a2 twice the area, w0 the height of x and rho its projection.
+    ! Origin at vertex nearest x: vertices q, xr = x - origin, unit normal nrm,
+    ! a2 = 2 area, w0 height of x, rho its projection.
     iv = minloc([norm2(x - ps(:, 1)), norm2(x - ps(:, 2)), norm2(x - ps(:, 3))], 1)
     do l = 1, 3
       q(:, l) = ps(:, l) - ps(:, iv)
@@ -95,7 +93,7 @@ contains
     if (abs(w0).le.ztol) w0 = 0.0_dp
     rho = xr - w0*nrm
 
-    ! Barycentric coordinates lam of rho, each from the nearer endpoint of its edge.
+    ! Barycentric lam of rho, each from the nearer edge endpoint.
     do l = 1, 3
       ia = 1 + mod(l, 3)
       ib = 1 + mod(ia, 3)
@@ -107,7 +105,7 @@ contains
       end if
     end do
 
-    ! Apex cpt: the point of T' closest to rho, with barycentric coordinates lamc.
+    ! Apex cpt: point of T' closest to rho; barycentric lamc.
     cpt = rho
     lamc = lam
     if (minval(lam).lt.0.0_dp) then
@@ -144,7 +142,7 @@ contains
       lamc = lam
     end if
 
-    ! Target log10 relative error leps of the Gauss order nn.
+    ! Target log10 relative error leps for Gauss order nn.
     nn = min(max(n, 2), max_gauss)
     leps = max(-14.5_dp, 5.0_dp - 1.2_dp*real(nn, dp))
     irule = pick_rule(r0/diam, abs(k)*diam, leps)
@@ -160,9 +158,8 @@ contains
 
 
 !=========================================================================================
-! Index of the cheapest direct rule whose singular error model at ratio = dist/diam and
-! oscillation error 10**1.4 (e kd/(4 q))**q (kd = |k| diam, q = degree + 1) are at most
-! 10**leps; 0 when there is none.
+! Cheapest direct rule with singular error model (ratio = dist/diam) and oscillation
+! error 10**1.4 (e kd/(4 q))**q (kd = |k| diam, q = degree + 1) <= 10**leps; 0 if none.
 
   pure integer function pick_rule(ratio, kd, leps)
     implicit none
@@ -195,8 +192,8 @@ contains
 
 
 !=========================================================================================
-! Adds the degree-deg rule values of S_j, S'_j (wc) and grad S_j (wg) to s, sp and gs, for
-! T' with vertices q, twice area a2 and unit normal nrm, and x = xr at height w0.
+! Adds degree-deg rule S_j, S'_j (wc), grad S_j (wg) to s, sp, gs; T' vertices q, a2 =
+! 2 area, unit normal nrm; x = xr, height w0.
 
   pure subroutine direct(deg, q, nrm, a2, xr, w0, k, p, m, abc, wc, wg, s, sp, gs)
     implicit none
@@ -247,9 +244,9 @@ contains
 
 
 !=========================================================================================
-! Adds S_j, S'_j (wc) and grad S_j (wg) over the sub-triangles (cpt, q_a, q_b) of T' to s,
-! sp and gs, with rc = rho - cpt, r0 = |x - cpt|, lamc the barycentric coordinates of cpt,
-! and sinh maps along each edge (scale dist(x, edge)) and each ray (scale r0).
+! Adds S_j, S'_j (wc), grad S_j (wg) over sub-triangles (cpt, q_a, q_b) to s, sp, gs;
+! rc = rho - cpt, r0 = |x - cpt|, lamc barycentric of cpt; sinh maps along each edge
+! (scale dist(x, edge)) and ray (scale r0).
 
   pure subroutine polar(q, nrm, w0, cpt, rc, r0, lamc, k, p, m, abc, n, wc, wg, s, sp, gs)
     implicit none
@@ -284,8 +281,7 @@ contains
       fac = dot_product(cross3(v(:, ia), v(:, ib)), nrm)
       if (fac.le.0.0_dp) cycle
 
-      ! Edge point cpt + ec at parameter tau from q_a, tau = tau0 + (hh/ell) sinh(s), with
-      ! hh the distance of x from the edge.
+      ! Edge point cpt + ec, tau = tau0 + (hh/ell) sinh(s) from q_a, hh = dist(x, edge).
       ex = v(:, ib) - v(:, ia)
       ell2 = dot_product(ex, ex)
       ell = sqrt(ell2)
@@ -343,8 +339,8 @@ contains
                 if (r0.gt.0.0_dp) then
                   gs(1:3, j) = gs(1:3, j) + wt*(rc*z1 - ec*z2 + w0*z1*nrm)
                 else
-                  ! Principal value: the ray integral of -N_j(cpt)/(u d^3) is replaced
-                  ! by its finite part -N_j(cpt) log(d)/d^3.
+                  ! Principal value: ray integral of -N_j(cpt)/(u d^3) replaced by finite
+                  ! part -N_j(cpt) log(d)/d^3.
                   gs(1:3, j) = gs(1:3, j) - wt*(z2 - cf(j, 0)*pm_flog(d)/d**3)*ec
                 end if
               end if
@@ -362,8 +358,8 @@ contains
 
 !=========================================================================================
 ! ms(e), m1(e), m2(e) = int_0^1 u^(e+1) e^(ikR)/R, u^(e+1) F, u^(e+2) F du (m1 if need1,
-! m2 if need2), F = (ikR - 1) e^(ikR)/R^3, R^2 = u^2 d^2 + 2 u beta + r0^2.  For r0 = 0,
-! m1 = 0 and the integrand of m2(0) is u^2 F + 1/(u d^3).
+! m2 if need2), F = (ikR - 1) e^(ikR)/R^3, R^2 = u^2 d^2 + 2 u beta + r0^2.  r0 = 0:
+! m1 = 0, m2(0) integrand u^2 F + 1/(u d^3).
 
   pure subroutine ray_moments(r0, d, beta, k, p, n, xg, wg1, need1, need2, ms, m1, m2)
     implicit none
@@ -399,7 +395,7 @@ contains
       s2i = 0
       v1r = 0
       v1i = 0
-      ! u = (r0/d) sinh(s) on panels of at most max_phase_step in |k| R.
+      ! u = (r0/d) sinh(s), panels <= max_phase_step in |k| R.
       smax = asinh(d/r0)
       npan = max(1, ceiling(smax/max_sinh_step - 1.0e-9_dp))
       plen = smax/real(npan, dp)
@@ -417,8 +413,8 @@ contains
             sb = min(s2, asinh(uu*d/r0))
           end if
           ds = sb - sa
-          ! Strips of nodes: u and R of the lanes, e^(ikR) over the strip, and the powers
-          ! of u accumulated per lane.  A padded lane has weight zero and R = r0.
+          ! Node strips: u, R per lane, e^(ikR) per strip, powers of u per lane.  Padded
+          ! lane: weight 0, R = r0.
           do k0 = 1, n, strip
             ns = min(strip, n - k0 + 1)
             ve = 1.0_dp
@@ -434,7 +430,7 @@ contains
             vsr = vw*ver
             vsi = vw*vei
             if (need1) then
-              ! (i k R - 1)/R^2 times the kernel, in real and imaginary lanes.
+              ! (i k R - 1)/R^2 times kernel, real and imaginary lanes.
               vw = 1.0_dp/(vr*vr)
               v1r = ((-1.0_dp - ki*vr)*vsr - (kr*vr)*vsi)*vw
               v1i = ((-1.0_dp - ki*vr)*vsi + (kr*vr)*vsr)*vw
@@ -463,7 +459,7 @@ contains
         if (need2) m2(e) = cmplx(sum(s2r(:, e)), sum(s2i(:, e)), dp)
       end do
     else
-      ! R = u d and z = i k R, in strips of nodes as above.
+      ! R = u d, z = i k R; node strips as above.
       kr = real(k, dp)
       ki = aimag(k)
       sr = 0
@@ -491,8 +487,8 @@ contains
             vn = vn*vu
           end do
           if (.not.need2) cycle
-          ! v1 = w (z - 1) e^z/(u d^3) carries m2(e); m2(0) takes w v0/(u d^3) with
-          ! v0 = (z - 1) e^z + 1 = v1 u d^3/w + 1, by its series where the two cancel.
+          ! v1 = w (z - 1) e^z/(u d^3) gives m2(e); m2(0) takes w v0/(u d^3),
+          ! v0 = v1 u d^3/w + 1, by series where the terms cancel.
           ve = -ki*vr
           vsr = kr*vr
           vsi = vw/(vu*d**3)
@@ -528,7 +524,7 @@ contains
 
 
 !=========================================================================================
-! nv(j) = N_j(b) = R_i1(b(1)) R_i2(b(2)) R_i3(b(3)) with (i1, i2, i3) = abc(:, j) and
+! nv(j) = N_j(b) = R_i1(b(1)) R_i2(b(2)) R_i3(b(3)), (i1, i2, i3) = abc(:, j),
 ! R_i(t) = prod_{l=1..i} (p t - l + 1)/l.
 
   pure subroutine shape_vals(p, m, abc, b, nv)
@@ -609,9 +605,8 @@ contains
 
 
 !=========================================================================================
-! exp(i th) for th = kr*r, with th = iq pi/2 + t (33-bit two-part pi/2) and the degree-15
-! and degree-14 Taylor polynomials of sin t and cos t; cos and sin beyond |th| = 1e8,
-! where iq leaves the integer range.
+! exp(i th), th = kr*r = iq pi/2 + t (33-bit two-part pi/2); Taylor degree 15 (sin),
+! 14 (cos).  Library cos, sin for |th| > 1e8 (iq overflows).
 
   elemental complex(dp) function feik(kr, r)
     implicit none
@@ -652,7 +647,7 @@ contains
 
 
 !=========================================================================================
-! exp(ikr) for complex k.
+! exp(ikr), complex k.
 
   elemental complex(dp) function eikr(k, r)
     implicit none

@@ -1,6 +1,5 @@
-/* Runtime of the Fortran kernel: the one-time table initialization, the per-thread last
-   error message, the per-thread floating-point environment and the thread pool of the
-   batched entry. */
+/* Kernel runtime: one-time table set-up, per-thread last error and FP environment,
+   thread pool for batched entries. */
 #define _GNU_SOURCE
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -30,13 +29,12 @@ static pthread_cond_t wake = PTHREAD_COND_INITIALIZER, done = PTHREAD_COND_INITI
 
 #define LASTERR_LEN 256
 
-/* Fills the quadrature tables once, before the first evaluation on any thread. */
+/* Quadrature tables; filled once before first evaluation. */
 void pm_gauss_tables(void);
 void pm_far_tables(void);
 
-/* 1 when this library needs at most that instruction set and the CPU has it, so that a
-   caller loads the widest library whose own question answers yes; baseline code, so that a
-   baseline CPU can ask.  0 off x86. */
+/* 1 if this library's ISA is at most that level and the CPU has it; caller loads the
+   widest library that answers 1.  Baseline code so any CPU can ask.  0 off x86. */
 #if (defined(__i386__) || defined(__x86_64__)) && defined(__GNUC__)
 __attribute__((target("arch=x86-64"))) int peakmom_cpu_v3(void) {
 #if defined(__AVX2__) && defined(__FMA__) && !defined(__AVX512F__)
@@ -93,7 +91,7 @@ int pm_lasterr_get(char *buf, int buflen) {
   return len;
 }
 
-/* 53-bit x87 precision and SSE round-to-nearest without FTZ/DAZ; returns the old state. */
+/* 53-bit x87, SSE round-to-nearest, no FTZ/DAZ; returns old state. */
 #if (defined(__i386__) || defined(__x86_64__)) && defined(__GNUC__)
 int pm_fpenv_enter(void) {
   unsigned short cw, ncw = 0x027F;
@@ -116,10 +114,9 @@ int pm_fpenv_enter(void) { return 0; }
 void pm_fpenv_leave(int saved) { (void)saved; }
 #endif
 
-/* body(ctx, i) runs once for every i = 1..n on the caller and up to nt - 1 pool threads.
-   Pool threads start on demand, park holding no lock and need no cleanup, so process exit
-   cannot deadlock; the module is pinned against unloading.  A call that finds the pool busy
-   runs on its own thread.  nt <= 0: OMP_NUM_THREADS if set, else the available CPUs. */
+/* body(ctx, i), i = 1..n, on caller and up to nt - 1 pool threads.  Threads start on
+   demand, park without a lock, need no clean-up (no exit deadlock); module pinned against
+   unload.  Busy pool: run on caller thread.  nt <= 0: OMP_NUM_THREADS, else CPU count. */
 typedef void (*pm_body)(void *ctx, int i);
 struct loop { pm_body body; void *ctx; int n; atomic_llong next; };
 

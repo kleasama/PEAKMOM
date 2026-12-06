@@ -1,6 +1,6 @@
-"""NumPy binding of the PEAKMOM shared library; definitions and array layouts in peakmom.h.
+"""NumPy binding of the peakmom library; definitions, layouts: peakmom.h.
 
-Outputs are views in the C API index order, except that batched blocks put the pair first.
+Outputs are views in C API index order; batched blocks put the pair first.
 """
 import ctypes as ct
 import os
@@ -26,9 +26,9 @@ class PeakmomError(RuntimeError):
 
 
 def _load():
-    """PEAKMOM_DLL, else the widest of peakmom_v4 (AVX-512) and peakmom_v3 (AVX2/FMA) the CPU
-    supports, else peakmom, else peakmom_debug, from the first of the package's directory (wheel),
-    its parent (install tree) and ../lib (source tree) that holds peakmom or peakmom_debug."""
+    """PEAKMOM_DLL, else widest CPU-supported peakmom_v4 (AVX-512), peakmom_v3 (AVX2/FMA), else
+    peakmom, else peakmom_debug; from the first of package dir (wheel), parent (install tree),
+    ../lib (source tree) holding peakmom or peakmom_debug."""
     if os.environ.get('PEAKMOM_DLL'):
         return ct.CDLL(os.environ['PEAKMOM_DLL'])
     here = os.path.dirname(os.path.realpath(__file__))
@@ -79,7 +79,7 @@ def _ptr(a):
 
 
 def _buf(*shape, dtype=complex):
-    """C-order buffer with the memory layout of the Fortran array of this shape (use .T)."""
+    """C-order buffer with Fortran layout of this shape (use .T)."""
     return np.zeros(shape[::-1], dtype)
 
 
@@ -95,8 +95,7 @@ def _one(v):
 
 
 def _check(status, per_pair=None):
-    """Raises on an input error; a batch whose per-pair statuses were filled (some pairs rejected, the rest
-    evaluated) is returned with them instead."""
+    """Raises on input error; batch with filled per-pair statuses returns them instead."""
     if status not in (OK, NOT_MET) and (per_pair is None or (per_pair < 0).any()):
         msg = ct.create_string_buffer(512)
         _last_error(msg, len(msg))
@@ -168,11 +167,10 @@ def _tables(tables, counts, nbf, m):
 
 
 def tested_pairs(vt, vs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None, None), **kw):
-    """vt, vs (n, 3, 3). Blocks L, nL, K, nK and real i4K, i4nK: (n, nbf_t, nbf_s).
+    """vt, vs (n, 3, 3). Blocks L, nL, K, nK, real i4K, i4nK: (n, nbf_t, nbf_s).
 
-    Caller tables (fam TABLES) per side: (fk (n, nbf, M, 3), df (n, nbf, M), dnxf (n, nbf, M)).  An input error of
-    the whole call raises PeakmomError; pairs rejected one by one keep their status in status[i] (their blocks are
-    left untouched).
+    Caller tables (fam TABLES) per side: fk (n, nbf, M, 3), df, dnxf (n, nbf, M).  Call-level
+    input error raises PeakmomError; rejected pair i: status[i] set, blocks untouched.
     """
     vt, vs, k = _rows(vt, 9), _rows(vs, 9), complex(k)
     n, m = len(vt), (p + 1)*(p + 2)//2
@@ -187,10 +185,10 @@ def tested_pairs(vt, vs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None
 
 
 def tested_blocks(vt, vs, k, ops=L, sym=False, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None, None), **kw):
-    """All pairs of vt (nt, 3, 3) and vs (ns, 3, 3): blocks (nt, ns, nbf_t, nbf_s), est and status (nt, ns).
+    """All pairs of vt (nt, 3, 3), vs (ns, 3, 3): blocks (nt, ns, nbf_t, nbf_s), est, status (nt, ns).
 
-    Caller tables per side as in tested_pairs with n = nt or ns.  sym (vt is vs, ops within L | K) computes
-    the pairs is >= it and mirrors the rest.
+    Caller tables as tested_pairs, n = nt or ns.  sym (vt is vs, ops within L | K): computes
+    is >= it, mirrors the rest.
     """
     vt, vs, k = _rows(vt, 9), _rows(vs, 9), complex(k)
     nt, ns, m = len(vt), len(vs), (p + 1)*(p + 2)//2

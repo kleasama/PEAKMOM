@@ -1,4 +1,4 @@
-! Kinds, status codes and constants shared by the PEAKMOM modules.
+! Kinds, status codes and constants.
 
 module pm_kinds
 ! Constants
@@ -6,10 +6,10 @@ module pm_kinds
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: dp
   public :: pi4
   public :: pm_status_ok
@@ -24,7 +24,7 @@ module pm_kinds
   integer, parameter :: dp = c_double
   real(dp), parameter :: pi4 = 16*atan(1.0_dp)
 
-! Status codes; with pm_err_tolerance_not_met the best values are still returned.
+! Status codes; pm_err_tolerance_not_met still returns best values.
   integer, parameter :: pm_status_ok = 0
   integer, parameter :: pm_err_null_argument = 1
   integer, parameter :: pm_err_invalid_argument = 2

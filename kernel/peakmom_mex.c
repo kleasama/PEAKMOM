@@ -1,12 +1,11 @@
-/* MATLAB/Octave gateway of PEAKMOM, r = peakmom(cmd, ...): commands and layouts in
-   ../docs/peakmom.tex.  Build with build_mex.m, or mex -R2018a -output peakmom peakmom_mex.c
-   (MATLAB R2018a or later), mkoctfile --mex -R2018a -o peakmom peakmom_mex.c (Octave 8.4 or
-   later); interleaved complex API only, no separate-complex path.  The library next to
-   the gateway (PEAKMOM_DLL overrides) is loaded at the first call: the widest of peakmom_v4
-   and peakmom_v3 the CPU runs, else peakmom.  Arrays are column-major as in the C API; the
-   library writes the interleaved complex outputs in place. */
+/* MATLAB/Octave gateway, r = peakmom(cmd, ...); commands, layouts: ../docs/peakmom.tex.
+   Build: build_mex.m, or mex -R2018a -output peakmom peakmom_mex.c (MATLAB >= R2018a),
+   mkoctfile --mex -R2018a -o peakmom peakmom_mex.c (Octave >= 8.4); interleaved complex
+   only.  First call loads the library next to the gateway (PEAKMOM_DLL overrides): widest
+   of peakmom_v4, peakmom_v3 the CPU runs, else peakmom.  Column-major; library writes
+   complex outputs in place. */
 #ifndef _GNU_SOURCE
-#define _GNU_SOURCE /* dladdr and Dl_info on glibc */
+#define _GNU_SOURCE /* glibc dladdr, Dl_info */
 #endif
 #include <stdio.h>
 #include <stdlib.h>
@@ -50,8 +49,8 @@ static int (*f_blocks)(int, in_t, int, in_t, double, double, int, int, int, int,
                        in_t, in_t, in_t, in_t, int, int, o_t, out_t, out_t, out_t, out_t, out_t,
                        out_t, out_t, int *);
 
-/* Loads the library once: PEAKMOM_DLL, else next to the gateway peakmom_v4, then peakmom_v3,
-   when it runs on this CPU, else peakmom. */
+/* Loads library once: PEAKMOM_DLL, else peakmom_v4, peakmom_v3 (if CPU runs it), peakmom
+   next to the gateway. */
 static void load(void) {
   static const char *names[] = {"peakmom_version", "peakmom_get_last_error",
                                 "peakmom_opts_default", "peakmom_basis_builtin",
@@ -81,7 +80,7 @@ static void load(void) {
 #endif
   for (i = strlen(dir); i > 0 && dir[i - 1] != '/' && dir[i - 1] != '\\'; i--) dir[i - 1] = '\0';
   if (getenv("PEAKMOM_DLL")) lib = LIB_OPEN(getenv("PEAKMOM_DLL"));
-  for (w = 0; !lib && w < 3; w++) {  /* the widest instruction set of the CPU, else baseline */
+  for (w = 0; !lib && w < 3; w++) {  /* widest CPU ISA, else baseline */
     snprintf(path, sizeof path, "%s%s" LIB_EXT, dir, libs[w]);
     lib = LIB_OPEN(path);
     wide = lib && w < 2 ? (int (*)(void))LIB_SYM(lib, w ? "peakmom_cpu_v3" : "peakmom_cpu_v4")
@@ -94,7 +93,7 @@ static void load(void) {
       mexErrMsgIdAndTxt("peakmom:load", "%s is missing", names[i]);
 }
 
-/* Status 0 or 5 (tolerance not met, values returned) as a scalar; any other is an error. */
+/* Status 0 or 5 (tolerance not met, values returned) as scalar; others raise an error. */
 static mxArray *checked(int status) {
   char msg[256];
   if (status != 0 && status != 5) {
@@ -104,8 +103,8 @@ static mxArray *checked(int status) {
   return mxCreateDoubleScalar(status);
 }
 
-/* Options from a struct with any of tol, far_ratio, snap, fixed_order, threads; absent or []:
-   the defaults. */
+/* Options from struct (tol, far_ratio, snap, fixed_order, threads); absent or []:
+   defaults. */
 static opts_t options(int nrhs, const mxArray **prhs, int at) {
   opts_t o;
   const mxArray *s = at < nrhs ? prhs[at] : NULL, *f;
@@ -120,7 +119,7 @@ static opts_t options(int nrhs, const mxArray **prhs, int at) {
   return o;
 }
 
-/* Real array of at least n elements at argument at. */
+/* Real array, >= n elements, at argument at. */
 static in_t reals(int nrhs, const mxArray **prhs, int at, size_t n) {
   if (at >= nrhs || !mxIsDouble(prhs[at]) || mxIsComplex(prhs[at]) ||
       mxGetNumberOfElements(prhs[at]) < n)
@@ -128,12 +127,12 @@ static in_t reals(int nrhs, const mxArray **prhs, int at, size_t n) {
   return mxGetDoubles(prhs[at]);
 }
 
-/* Scalar at argument at (the real part), else the default. */
+/* Scalar (real part) at argument at, else default. */
 static double scalar(int nrhs, const mxArray **prhs, int at, double value) {
   return at < nrhs && !mxIsEmpty(prhs[at]) ? mxGetScalar(prhs[at]) : value;
 }
 
-/* Real part of the wavenumber at argument at, the imaginary part in kim. */
+/* Wavenumber at argument at: real part returned, imaginary in kim. */
 static double wavenumber(int nrhs, const mxArray **prhs, int at, double *kim) {
   if (at < nrhs && mxIsComplex(prhs[at]) && !mxIsDouble(prhs[at]))
     mexErrMsgIdAndTxt("peakmom:argument", "argument %d: complex wavenumber must be double", at + 1);
@@ -142,8 +141,8 @@ static double wavenumber(int nrhs, const mxArray **prhs, int at, double *kim) {
   return scalar(nrhs, prhs, at, 0);
 }
 
-/* Zeroed output array of the dimensions, complex or real, and in *x its data, which the
-   library writes in place; not wanted: [] and *x = NULL. */
+/* Zeroed output array (complex or real), data in *x for the library; unwanted: [],
+   *x = NULL. */
 static mxArray *output(int wanted, mxComplexity c, int ndim, const mwSize *dims, out_t *x) {
   static double none[2];
   mxArray *a;
@@ -151,7 +150,7 @@ static mxArray *output(int wanted, mxComplexity c, int ndim, const mwSize *dims,
   if (!wanted) return mxCreateDoubleMatrix(0, 0, mxREAL);
   a = mxCreateNumericArray(ndim, dims, mxDOUBLE_CLASS, c);
   *x = c == mxCOMPLEX ? (out_t)mxGetComplexDoubles(a) : mxGetDoubles(a);
-  if (!*x) *x = none;  /* no elements: a valid address the library never writes */
+  if (!*x) *x = none;  /* empty: valid address, never written */
   return a;
 }
 
@@ -170,7 +169,7 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     plhs[0] = mxCreateDoubleMatrix(1, 3, mxREAL);
     for (i = 0; i < 3; i++) mxGetDoubles(plhs[0])[i] = v[i];
   } else if (!strcmp(cmd, "basis")) {
-    /* ('basis', family, v): fk (3, 3, 3), df and dnxf (3, 3) of family 1 RWG or 2 n x RWG */
+    /* ('basis', family, v): fk (3, 3, 3), df, dnxf (3, 3); family 1 RWG, 2 n x RWG */
     const char *fields[] = {"fk", "df", "dnxf"};
     const mwSize d3[] = {3, 3, 3};
     out_t x[3];
@@ -182,7 +181,7 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
                  x[2]);
     mxDestroyArray(checked(st));
   } else if (!strcmp(cmd, "moments")) {
-    /* ('moments', vt, vs, k, p, parts, opts): A, C (M, M) and B, D (M, M, 3) */
+    /* ('moments', vt, vs, k, p, parts, opts): A, C (M, M), B, D (M, M, 3) */
     const char *fields[] = {"A", "B", "C", "D", "est", "status"};
     int parts = (int)scalar(nrhs, prhs, 5, 15);
     out_t z[4];
@@ -201,8 +200,8 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     mxSetField(plhs[0], 0, "status", checked(st));
     mxSetField(plhs[0], 0, "est", mxCreateDoubleScalar(est));
   } else if (!strcmp(cmd, "points") || !strcmp(cmd, "pw")) {
-    /* ('points', vs, k, x, p, opts): S, Sp (M, n) and gradS (3, M, n) at the points x (3, n);
-       ('pw', vs, k, d, p, opts): P (M, n) for the unit directions d (3, n) */
+    /* ('points', vs, k, x, p, opts): S, Sp (M, n), gradS (3, M, n) at x (3, n);
+       ('pw', vs, k, d, p, opts): P (M, n), unit directions d (3, n) */
     const char *fields[] = {"S", "Sp", "gradS", "P", "est", "status"};
     int n = nrhs > 3 ? (int)(mxGetNumberOfElements(prhs[3]) / 3) : 0, pw = cmd[1] == 'w';
     out_t s, sp, gs;
@@ -221,10 +220,10 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     mxSetField(plhs[0], 0, "status", checked(st));
     mxSetField(plhs[0], 0, "est", mxCreateDoubleScalar(est));
   } else if (!strcmp(cmd, "blocks") || !strcmp(cmd, "pairs")) {
-    /* ('blocks', vt, vs, k, ops, sym, opts, fam, p, nbf, tabt, tabs): every pair of the two
-       lists, blocks (nbf_t, nbf_s, nt, ns); ('pairs', ...): the same arguments for the stacked
-       pairs (i, i), blocks (nbf_t, nbf_s, n).  fam [fam_t fam_s] (default RWG), nbf [nbf_t
-       nbf_s], tabt and tabs {fk, df, dnxf}: the caller tables of family 0. */
+    /* ('blocks', vt, vs, k, ops, sym, opts, fam, p, nbf, tabt, tabs): all pairs, blocks
+       (nbf_t, nbf_s, nt, ns); ('pairs', ...): stacked pairs (i, i), blocks (nbf_t, nbf_s, n).
+       fam [fam_t fam_s] (default RWG), nbf [nbf_t nbf_s], tabt, tabs {fk, df, dnxf}: family 0
+       caller tables. */
     const char *fields[] = {"L", "nL", "K", "nK", "i4K", "i4nK", "est", "status"};
     int grid = cmd[0] == 'b', nt = nrhs > 1 ? (int)(mxGetNumberOfElements(prhs[1]) / 9) : 0;
     int ns = nrhs > 2 ? (int)(mxGetNumberOfElements(prhs[2]) / 9) : 0;

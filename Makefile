@@ -1,8 +1,8 @@
-# PEAKMOM pipeline: make [all | clean | build | test | memcheck | bench | bench-instr | validate | coverage]
-# PRESET selects the CMake preset (release, debug; release-tdm, debug-tdm on Windows with PEAKMOM_TDM).
+# make [all | clean | build | test | memcheck | bench | bench-instr | validate | coverage]
+# PRESET: release, debug; release-tdm, debug-tdm (Windows, PEAKMOM_TDM).
 PRESET ?= release
 PY ?= python3
-# a recipe piped into tee fails when its command does (the coverage gate)
+# piped recipe fails when its command fails (coverage gate)
 SHELL := bash
 .SHELLFLAGS := -o pipefail -c
 K := kernel

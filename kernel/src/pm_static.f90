@@ -1,8 +1,6 @@
-! Closed-form static potentials of the nodal shapes of order p <= 3 on a flat triangle:
-! the monomial moments int u^a v^b R^q about the projection of the field point are reduced
-! to closed-form edge integrals.  Every step runs over a strip of field points, lane by
-! lane in the first dimension, so that the frame of the triangle and the shape nodes are
-! built once for the strip.
+! Closed-form static potentials of order p <= 3 shapes on a flat triangle: monomial
+! moments int u^a v^b R^q about the field point projection reduced to edge integrals.
+! Strip of field points, one lane each; triangle frame and nodes built once per strip.
 
 module pm_static
 ! Constants
@@ -13,10 +11,10 @@ module pm_static
 
   implicit none
 
-! Declare all entities private by default.
+! Private by default.
   private
 
-! Declare the public entities.
+! Public entities.
   public :: pm_static_eval
   public :: pm_static_lanes
 
@@ -26,10 +24,10 @@ module pm_static
 contains
 
 !=========================================================================================
-! s0(i, j) = int N_j/R, sr(i, q, j) = int N_j R^(2q-1) (q = 1..3) and sd(i, j) =
-! int N_j w/R^3 over triangle ps for the shapes N_j of order p with node exponents abc, at
-! the field points xs(i, :) of a strip; R = |x - y|, w = (x - y).n with n the unit normal
-! of ps (sd = 0 for a point in the plane of ps).  Every lane must hold a point.
+! Over triangle ps, order p shapes, node exponents abc, strip points xs(i, :):
+! s0(i, j) = int N_j/R, sr(i, q, j) = int N_j R^(2q-1) (q = 1..3), sd(i, j) =
+! int N_j w/R^3; R = |x - y|, w = (x - y).n, n unit normal (sd = 0 in plane).  All lanes
+! must hold a point.
 
   pure subroutine pm_static_eval(xs, ps, p, abc, s0, sr, sd)
     implicit none
@@ -54,8 +52,7 @@ contains
     real(dp) :: mp5(nx, 0:3, 0:3), mp7(nx, 0:1, 0:1), cf(nx, 0:3, 0:3, 10)
     integer :: l, lb, a, b, d, i, j, mj, nq
 
-    ! Vertices q(i, :, l) in the frame (e1, e2) about the projection of point i, and a2 =
-    ! 2 area of ps.
+    ! Vertices q(i, :, l) in frame (e1, e2) about projection of point i; a2 = 2 area.
     nrm = tri_normal(ps)
     e1 = ps(:, 2) - ps(:, 1)
     e1 = e1/norm2(e1)
@@ -72,9 +69,9 @@ contains
     a2 = (q(:, 1, 2) - q(:, 1, 1))*(q(:, 2, 3) - q(:, 2, 1)) &
          - (q(:, 2, 2) - q(:, 2, 1))*(q(:, 1, 3) - q(:, 1, 1))
 
-    ! Edge l from q(i, :, l) to q(i, :, lb): points f + s t, s in [sm, sq], outward normal
-    ! mo, R^2 = r02 + s^2; jm1(i, a, l), j1, ..., j9 = int s^a R^d ds (d = -1, 1, ..., 9)
-    ! and em1(i, a, b, l), ep1, ..., ep7 = int u^a v^b R^d ds with (u, v) = f + s t, for
+    ! Edge l, q(i, :, l) to q(i, :, lb): f + s t, s in [sm, sq], outward normal mo,
+    ! R^2 = r02 + s^2; jm1(i, a, l), j1, ..., j9 = int s^a R^d ds (d = -1, 1, ..., 9);
+    ! em1(i, a, b, l), ep1, ..., ep7 = int u^a v^b R^d ds, (u, v) = f + s t;
     ! a, a + b <= nq = p - 1.
     nq = p - 1
     j9 = 0
@@ -95,9 +92,8 @@ contains
       r02 = p0*p0 + w*w
       rm = sqrt(r02 + sm*sm)
       rp = sqrt(r02 + sq*sq)
-      ! The argument of the logarithm by the signs of the edge parameters: the form that
-      ! does not cancel for an edge ahead of, behind, or across the projection (the
-      ! unselected forms may divide by zero, hence the guards).
+      ! Log argument chosen by edge-parameter signs to avoid cancellation (edge ahead,
+      ! behind, across).  Unselected forms may divide by zero: guarded.
       lg = pm_flog(merge((sq + rp)/max(sm + rm, tiny(1.0_dp)), &
            merge((rm - sm)/max(rp - sq, tiny(1.0_dp)), &
            (sq + rp)*(rm - sm)/max(r02, tiny(1.0_dp)), sq.le.0.0_dp), sm.ge.0.0_dp))
@@ -136,9 +132,9 @@ contains
       end do
     end do
 
-    ! Moments M^d_ab = int u^a v^b R^d (mm1 = M^-1, mp1 = M^1, ..., wm3 = w M^-3) from
-    ! div(rho R^d) = (2 + d) R^d - d w^2 R^(d-2) and d/du R^(d+2) = (d + 2) u R^d,
-    ! starting from the solid angle om = w M^-3_00 of the triangle at the point.
+    ! M^d_ab = int u^a v^b R^d (mm1 = M^-1, mp1 = M^1, ..., wm3 = w M^-3) by
+    ! div(rho R^d) = (2 + d) R^d - d w^2 R^(d-2), d/du R^(d+2) = (d + 2) u R^d, from
+    ! solid angle om = w M^-3_00.
     rm = sqrt(r(:, 1, 1)**2 + r(:, 2, 1)**2 + r(:, 3, 1)**2)
     rp = sqrt(r(:, 1, 2)**2 + r(:, 2, 2)**2 + r(:, 3, 2)**2)
     r02 = sqrt(r(:, 1, 3)**2 + r(:, 2, 3)**2 + r(:, 3, 3)**2)
@@ -207,7 +203,7 @@ contains
 
 
 !=========================================================================================
-! Lane sum over the three edges, sum_l a(i, l) b(i, l).
+! sum_l a(i, l) b(i, l).
 
   pure function suml(a, b) result(s)
     implicit none
@@ -224,7 +220,7 @@ contains
 
 
 !=========================================================================================
-! Moment mo(i, a, b) of the lanes, 0 when a or b is negative (mo may be narrower than b).
+! mo(i, a, b); 0 if a or b < 0 (mo may be narrower than b).
 
   pure function get(mo, a, b) result(g)
     implicit none
@@ -243,7 +239,7 @@ contains
 
 
 !=========================================================================================
-! e(i) = sum_a c(i, a) j(i, a) up to a = nab.
+! e(i) = sum_a c(i, a) j(i, a), a <= nab.
 
   pure subroutine contract(c, j, nab, e)
     implicit none
@@ -267,7 +263,7 @@ contains
 
 
 !=========================================================================================
-! Coefficients c(i, a) of (f1 + s t1)^a (f2 + s t2)^b = sum_a c(i, a) s^a, a + b <= 2.
+! c(i, a): (f1 + s t1)^a (f2 + s t2)^b = sum_a c(i, a) s^a, a + b <= 2.
 
   pure subroutine binom(f1, f2, t1, t2, a, b, c)
     implicit none
@@ -313,9 +309,8 @@ contains
 
 
 !=========================================================================================
-! Coefficients cf(i, a, b, j) of u^a v^b in the m shapes N_j of order p with node
-! exponents abc, in the coordinates (u, v) where the vertices are q(i, :, 1:3); a2 is
-! twice the triangle area.
+! cf(i, a, b, j): coefficients of u^a v^b in N_j (order p, exponents abc), vertices
+! q(i, :, 1:3); a2 = 2 area.
 
   pure subroutine shape_polys(p, q, a2, abc, cf, m)
     implicit none
@@ -341,7 +336,7 @@ contains
       lam(:, 3, l) = (q(:, 1, lc) - q(:, 1, lb))/a2
     end do
     m = (p + 1)*(p + 2)/2
-    ! N_j = product of the affine factors g = (p lambda_i - k)/(k + 1), k < abc(i, j).
+    ! N_j = prod of g = (p lambda_i - k)/(k + 1), k < abc(i, j).
     do j = 1, m
       cf(:, :, :, j) = 0
       cf(:, 0, 0, j) = 1
@@ -368,8 +363,8 @@ contains
 
 
 !=========================================================================================
-! Product of sum c(i, a, b) u^a v^b and g(i, 1) + g(i, 2) u + g(i, 3) v on 0 <= a, b <= 2,
-! exact in the terms of degree up to 2.
+! sum c(i, a, b) u^a v^b times g(i, 1) + g(i, 2) u + g(i, 3) v, 0 <= a, b <= 2; exact to
+! degree 2.
 
   pure subroutine mulaff(c, g, o)
     implicit none

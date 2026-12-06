@@ -1,5 +1,4 @@
-! Declarations and body of compose_k3, compose_k6 and compose_k10 of pm_compose, which set
-! the shape count m: the contractions over the shapes are compiled for m = 3, 6 and 10.
+! Body of compose_k3/6/10 (pm_compose); m set by includer, fixed for unrolling.
 
 ! Parameters
     integer, value :: nbt, nbs

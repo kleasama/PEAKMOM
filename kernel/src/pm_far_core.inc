@@ -1,6 +1,5 @@
-! Declarations and body of far_core3, far_core6, far_core10 of pm_far, which set the shape
-! count m: the loops over the shapes are compiled for m = 3, 6 and 10, and the strips and the
-! weighted shapes are only as wide as m, not as the largest order.
+! Body of far_core3/6/10 (pm_far); m set by includer, fixed so loops and strips are only
+! m wide.
 
 ! Parameters
     integer, value :: n, p, deg
@@ -22,7 +21,7 @@
 
     call far_setup(deg, p, nq, bq, wq, nw)
 
-    ! Source points y and normal; sa = |T'|/(8 pi).
+    ! Source points y, normal; sa = |T'|/(8 pi).
     f2 = ps(:, 2) - ps(:, 1)
     f3 = ps(:, 3) - ps(:, 1)
     nrm = cross3(f2, f3)
@@ -35,8 +34,8 @@
     ki = aimag(k)
     wf = want_c .or. want_g
 
-    ! nb pairs at a time: their points x side by side (point b0 + iq of the strips is
-    ! point iq of pair i0 + ip), s = |T| |T'|/(4 pi) per pair and w0 = s (y - x).n'.
+    ! nb pairs per pass, points x side by side (strip point b0 + iq = pair i0 + ip point
+    ! iq); s = |T| |T'|/(4 pi) per pair, w0 = s (y - x).n'.
     ng = max(1, max_obs/nq)
     do i0 = 0, n - 1, ng
       nb = min(ng, n - i0)
@@ -60,8 +59,8 @@
       if (want_c) c(1:m, 1:m, i0 + 1:i0 + nb) = 0
       if (want_g) g(:, 1:m, 1:m, i0 + 1:i0 + nb) = 0
 
-      ! Per strip of observation points x, ha, hc and hy(:, :, q, :) sum wq N_j(y) times
-      ! exp(ikR)/R, 4 pi F and 4 pi y_q F over the source points y; r is 1/R after pm_eik.
+      ! Per strip of x: ha, hc, hy(:, :, q, :) = sum_y wq N_j(y) times exp(ikR)/R, 4 pi F,
+      ! 4 pi y_q F; r = 1/R after pm_eik.
       do a0 = 0, nb*nq - 1, strip_len
         na = min(strip_len, nb*nq - a0)
         if (want_a) ha(1:na, 1:m, :) = 0
@@ -111,7 +110,7 @@
           end if
         end do
 
-        ! Point by point into its pair: the weighted test shapes once per point.
+        ! Per point into its pair; weighted test shapes once per point.
         do ia = 1, na
           pr = i0 + ip(a0 + ia)
           cs = s(ip(a0 + ia))*nw(1:m, iq(a0 + ia))
