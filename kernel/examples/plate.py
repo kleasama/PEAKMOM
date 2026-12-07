@@ -35,7 +35,7 @@ Z = ETA*T @ L.transpose(0, 2, 1, 3).reshape(3*nt, 3*nt) @ T.T
 def tested_wave(u, d):
     half = np.empty((3*nt, len(d)), complex)
     for t, v in enumerate(verts):
-        P = np.array([pm.pw_moment(v, K, di) for di in d])                # P[i, j]
+        P = pm.pw_moments(v, K, d)                                        # P[i, j]
         half[3*t:3*t + 3] = np.einsum('ic,cja,ij->ai', u, pm.rwg(v), P)
     return T @ half
 

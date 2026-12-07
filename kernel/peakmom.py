@@ -50,7 +50,7 @@ _version = _fn('peakmom_version', _P, _P, _P)
 _pair = _fn('peakmom_eval_tested_pair', _P, _P, _D, _D, _I, _I, _I, _I, _I,
             _P, _P, _P, _P, _P, _P, _I, _I, _P, _P, _P, _P, _P, _P)
 _point = _fn('peakmom_eval_point_moments', _P, _D, _D, _I, _I, _P, _I, _P, _P, _P)
-_pw = _fn('peakmom_eval_pw_moment', _P, _D, _D, _I, _P, _I, _P)
+_pw = _fn('peakmom_eval_pw_moments', _P, _D, _D, _I, _I, _P, _I, _P)
 _BLOCKS = (('L', L, complex), ('nL', NL, complex), ('K', K, complex), ('nK', NK, complex),
            ('i4K', K, float), ('i4nK', NK, float))
 _TEXT = {1: 'null argument', 2: 'invalid argument', 3: 'nonfinite input or result', 4: 'degenerate triangle'}
@@ -112,12 +112,12 @@ def point_moments(vs, k, pts, p=1, order=0):
     return dict(S=s.T, Sp=sp.T, gradS=gs.T)
 
 
-def pw_moment(vs, k, d, p=1, order=0):
-    """P (M,) = int_T N_j exp(ik d.y) of test triangle vs, unit direction d."""
+def pw_moments(vs, k, dirs, p=1, order=0):
+    """P (n, M) = int_T N_j exp(ik d.y) of test triangle vs, unit directions dirs (n, 3)."""
     k, m = complex(k), (p + 1)*(p + 2)//2
-    d = np.ascontiguousarray(np.asarray(d, np.float64).reshape(3))
-    out = np.zeros(m, complex)
-    _check(_pw(_ptr(_tri(vs)), k.real, k.imag, p, _ptr(d), order, _ptr(out)), 'pw_moment')
+    d = np.ascontiguousarray(np.asarray(dirs, np.float64).reshape(-1, 3))
+    out = _buf(m, len(d))
+    _check(_pw(_ptr(_tri(vs)), k.real, k.imag, p, len(d), _ptr(d), order, _ptr(out)), 'pw_moments')
     return out
 
 

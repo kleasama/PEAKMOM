@@ -9,7 +9,7 @@ program test_api
   use pm_kinds, only: dp
 ! Interfaces
   use pm_api, only: peakmom_version, peakmom_eval_tested_pair, &
-       peakmom_eval_point_moments, peakmom_eval_pw_moment
+       peakmom_eval_point_moments, peakmom_eval_pw_moments
   use pm_geom, only: tri_diam, tri_radius
   use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw
   use pm_compose, only: pm_family, pm_family_rwg, pm_tested_pair
@@ -203,31 +203,43 @@ contains
 
 
 !=========================================================================================
-! Plane-wave moment: each bad input gives its status; value against the kernel.
+! Plane-wave moments: each bad input gives its status; value against the kernel; 70
+! directions in one call (two lane blocks) equal 70 calls of one direction.
 
   subroutine status_pw()
     implicit none
 
 ! Local variables
-    complex(c_double_complex) :: q(10), q0(10, 1)
-    real(c_double) :: d(3)
-    integer :: st
+    integer, parameter :: nd = 70
+    complex(c_double_complex) :: q(10), q0(10, 1), qb(10, nd), qs(10, nd)
+    real(c_double) :: d(3), db(3, nd)
+    integer :: st, i
 
     d = [0.6_dp, 0.0_dp, 0.8_dp]
     q = 1
-    call check(peakmom_eval_pw_moment(vt, 3.0_dp, 0.0_dp, 3, d, 0, q).eq.0, 'ok')
+    call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 3, 1, d, 0, q).eq.0, 'ok')
     q0 = 2
     call pm_mom_pw(reshape(vt, [3, 3]), 3, (3.0_dp, 0.0_dp), reshape(d, [3, 1]), &
          pm_opts(), q0, st)
     call check(st.eq.0 .and. all(q.eq.q0(:, 1)), 'pw equals kernel')
-    call check(peakmom_eval_pw_moment(vt, 3.0_dp, 0.0_dp, 4, d, 0, q).eq.2, 'p = 4')
-    call check(peakmom_eval_pw_moment(vt, 3.0_dp, 0.0_dp, 1, d, -1, q).eq.2, 'order -1')
-    call check(peakmom_eval_pw_moment(vt, 3.0_dp, 0.0_dp, 1, d, 0).eq.1, 'null pmom')
-    call check(peakmom_eval_pw_moment(vt, 3.0_dp, 0.0_dp, 1, 2*d, 0, q).eq.2, &
+    do i = 1, nd
+      db(:, i) = [cos(0.3_dp*i)*sin(0.7_dp*i), sin(0.3_dp*i)*sin(0.7_dp*i), cos(0.7_dp*i)]
+      call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.5_dp, 3, 1, db(:, i), 0, &
+           qs(:, i)).eq.0, 'one direction')
+    end do
+    st = peakmom_eval_pw_moments(vt, 3.0_dp, 0.5_dp, 3, nd, db, 0, qb)
+    call check(st.eq.0 .and. all(qb.eq.qs), 'batch equals single directions')
+    call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 0, d, 0, q).eq.2, 'ndir 0')
+    call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 4, 1, d, 0, q).eq.2, 'p = 4')
+    call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, d, -1, q).eq.2, &
+         'order -1')
+    call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, d, 0).eq.1, 'null pmom')
+    call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, 2*d, 0, q).eq.2, &
          'not unit')
-    call check(peakmom_eval_pw_moment(vt, 3.0_dp, inf(), 1, d, 0, q).eq.3, 'nonfinite k')
-    call check(peakmom_eval_pw_moment([vt(1:3), vt(1:3), vt(7:9)], 3.0_dp, 0.0_dp, 1, d, &
-         0, q).eq.4, 'degenerate')
+    call check(peakmom_eval_pw_moments(vt, 3.0_dp, inf(), 1, 1, d, 0, q).eq.3, &
+         'nonfinite k')
+    call check(peakmom_eval_pw_moments([vt(1:3), vt(1:3), vt(7:9)], 3.0_dp, 0.0_dp, 1, &
+         1, d, 0, q).eq.4, 'degenerate')
 
 ! Finished
     return

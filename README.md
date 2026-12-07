@@ -16,7 +16,7 @@ Declarations: `kernel/peakmom.h`. Complex k, $e^{-\mathrm{i}\omega t}$. Status 0
 |---|---|
 | `peakmom_eval_tested_pair` | tested EFIE, MFIE blocks of one triangle pair |
 | `peakmom_eval_point_moments` | potentials of one triangle at points |
-| `peakmom_eval_pw_moment` | plane-wave moment of one triangle |
+| `peakmom_eval_pw_moments` | plane-wave moments of one triangle, many directions |
 
 ## Handbook
 

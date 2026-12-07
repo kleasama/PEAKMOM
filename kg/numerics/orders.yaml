@@ -24,14 +24,20 @@
   uses: [orders.kd_band]
   val: {outer: 12, remainder: [6, 8, 10, 14, 22, 40]}
 - id: orders.far
-  is: far degree by kd band and r row; far edges use the r < 0.5 row
+  is: far degree by kd band and r row (edges 0.35, 0.5, 0.75, 1, 1.5, 3); far edges own row
   doc: [tab:band]
-  src: [kernel/src/pm_moments.f90#frz_far, kernel/src/pm_moments.f90#far_degree]
+  src: [kernel/src/pm_moments.f90#frz_far, kernel/src/pm_moments.f90#frz_fedge,
+    kernel/src/pm_moments.f90#far_degree]
   uses: [orders.kd_band]
   val:
-    r_lt_0.5: [24, 24, 24, 24, 28, 32]
-    r_0.5_1: [12, 12, 14, 16, 26, 32]
-    r_ge_1: [8, 10, 12, 16, 26, 32]
+    r_lt_0.35: [24, 24, 24, 26, 28, 28]
+    r_0.35_0.5: [17, 17, 18, 18, 24, 28]
+    r_0.5_0.75: [13, 13, 14, 17, 24, 28]
+    r_0.75_1: [10, 12, 12, 17, 24, 28]
+    r_1_1.5: [9, 9, 10, 17, 24, 28]
+    r_1.5_3: [8, 8, 10, 17, 24, 28]
+    r_ge_3: [6, 8, 10, 17, 24, 28]
+    edge: [24, 24, 24, 24, 28, 32]
 - id: orders.kd_band
   is: six kd bands with upper edges 1, 2, 4, 8, 16
   doc: [tab:band]

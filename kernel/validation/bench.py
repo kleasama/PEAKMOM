@@ -66,12 +66,8 @@ def classes(kd, order, repeat, d=1.2):
         out[name] = 1e6/n*best(repeat, run)
     x = np.tile(T.mean(0) + [0, 0, 0.1*d], (400, 1))
     out['point'] = 1e6/400*best(repeat, lambda: pm.point_moments(T, kd/d, x, order=order))
-    u = np.array([0.36, 0.48, 0.8])
-
-    def pw():
-        for _ in range(400):
-            pm.pw_moment(T, kd/d, u, order=order)
-    out['pw'] = 1e6/400*best(repeat, pw)
+    u = np.tile([0.36, 0.48, 0.8], (400, 1))
+    out['pw'] = 1e6/400*best(repeat, lambda: pm.pw_moments(T, kd/d, u, order=order))
     return out
 
 

@@ -45,7 +45,7 @@ static std::vector<cplx> tested_wave(const double *u, const double *d, double k)
   cplx P[3];
   for (int t = 0; t < NT; t++) {
     rwg(verts[t], fk);
-    check(peakmom_eval_pw_moment(verts[t], k, 0, 1, d, 0, P));
+    check(peakmom_eval_pw_moments(verts[t], k, 0, 1, 1, d, 0, P));
     for (int a = 0; a < 3; a++)
       for (int j = 0; dof[t][a] && j < 3; j++)
         for (int c = 0; c < 3; c++)

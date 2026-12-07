@@ -12,9 +12,9 @@
   uses: [route.point]
   tests: [test.api, test.points]
 - id: api.pw
-  is: P_j(d) of one triangle, one unit direction
+  is: P_j(d) of one triangle, ndir unit directions in one call
   doc: [tab:entries]
-  src: [kernel/src/pm_api.f90#peakmom_eval_pw_moment]
+  src: [kernel/src/pm_api.f90#peakmom_eval_pw_moments]
   uses: [route.pw]
   tests: [test.api]
 - id: api.version
