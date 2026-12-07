@@ -3,7 +3,7 @@ on:
   push:
     branches: [claude/project-thread-oxk9ap]
 jobs:
-  ifx:
+  intel:
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
@@ -11,20 +11,10 @@ jobs:
       - run: |
           wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB | sudo gpg --dearmor -o /usr/share/keyrings/oneapi.gpg
           echo "deb [signed-by=/usr/share/keyrings/oneapi.gpg] https://apt.repos.intel.com/oneapi all main" | sudo tee /etc/apt/sources.list.d/oneapi.list
-          sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y intel-oneapi-compiler-fortran
-      - run: |
-          source /opt/intel/oneapi/setvars.sh >/dev/null
-          cd kernel/src && free -m && ulimit -v 4000000
-          python3 - <<'PY'
-          s = open('pm_quadrature.f90').read()
-          a = s.index('! Collapsed Gauss rules: (x, y)'); b = s.index('! Sinh rules: points per panel')
-          noprod = s[:a] + '  real(dp), parameter :: prod_b(3, prod_npt) = 0, prod_w(prod_npt) = 0\n' + s[b:]
-          open('q_noprod.f90', 'w').write(noprod)
-          a = noprod.index('  real(dp), parameter :: pt_a(tri_npt)'); b = noprod.index('  real(dp), parameter :: prod_b(3, prod_npt) = 0')
-          open('q_none.f90', 'w').write(noprod[:a] + '  real(dp), parameter :: pm_tri_b(3, tri_npt) = 0, pm_tri_w(tri_npt) = 0\n' + noprod[b:])
-          a = s.index('  real(dp), parameter :: pt_a(tri_npt)'); b = s.index('! Collapsed Gauss rules')
-          open('q_notri.f90', 'w').write(s[:a] + '  real(dp), parameter :: pm_tri_b(3, tri_npt) = 0, pm_tri_w(tri_npt) = 0\n' + s[b:])
-          PY
-          for f in pm_kinds pm_shapes pm_tables q_none q_noprod q_notri; do
-            echo "== $f"; /usr/bin/time -f "%e s %M KB" timeout 90 ifx -c -O2 -stand f18 -fp-model=precise $f.f90 -o /tmp/$f.o || echo "FAIL $f $?"
-          done
+          sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y intel-oneapi-compiler-fortran intel-oneapi-compiler-dpcpp-cpp cmake ninja-build python3-numpy python3-mpmath
+      - run: source /opt/intel/oneapi/setvars.sh && env | grep -E '^(PATH|LD_LIBRARY_PATH|LIBRARY_PATH|CPATH)=' >> "$GITHUB_ENV"
+      - run: FC=ifx CC=icx CXX=icpx /usr/bin/time -v make build 2>&1 | tail -40
+      - run: make test
+      # Intel runtime linked statically
+      - run: "! ldd lib/peakmom*.so | grep -E 'lib(imf|ifcore|ifport|intlc|irng|svml)'"
+      - run: python3 kernel/validation/accuracy.py --n 3
