@@ -364,7 +364,7 @@ assembly, threads, excitation, solver, post-processing & status: done or input e
 \end{tikzpicture}
 \caption{Pair classes, from coordinates only (vertices within \code{snap}$\cdot\diam$ are one).
 Touching: regularised quadrature. Contact, overlap: conforming splits. Near: collapsed sinh rules
-over exact potentials. Far: symmetric rules of calibrated degree.}
+over exact potentials. Far: symmetric rules.}
 \label{fig:classes}
 \end{figure}
 
@@ -1165,8 +1165,7 @@ $(X(\lambda)-X_0)/\lambda$ from $L/q$ to $L$ times $\max(q/(q-1),\log L/\log q)$
 slope). The pair goes to the contact route if the source is thin for the near route at
 $\lambda=L/q$ (\code{pm\_near\_thin}; ray moments cost up to 39 times the contact route) or a
 route fails. At \code{fixed\_order} 0 a result above tol yields to the contact route one split
-deep (deeper piece pairs left out) if its \code{est} is smaller (e.g.\ sliver projections). At
-\code{fixed\_order} $-1$ the pair is uncalibrated and runs as at 0 (B37).
+deep (deeper piece pairs left out) if its \code{est} is smaller (e.g.\ sliver projections).
 
 \section{Near pairs}
 \label{sec:near}
@@ -2990,273 +2989,6 @@ rest is the driver's serial NumPy assembly.
 
 
 %======================================================================================
-\chapter{Bug record}
-\label{ch:bugs}\label{hb-sec-5}
-Fixed bugs only; the fixing thread adds the row. Open ids: \code{PROGRESS.md}. Found by the stress suite or the
-trapping build unless stated. Each fix: one commit, regression test in a themed suite (Section~\ref{hb-sec-6.1}),
-named by its message. B11 and B12 share a commit (both change estimate plumbing of \code{pm\_mom\_pair}). The
-stress report prints a one-line Python reproducer per finding (1.x stress suite, removed in 2.0.0). \emph{Silent}: wrong
-value at status 0.
-\begingroup
-\footnotesize\setlength{\tabcolsep}{2pt}
-\begin{longtable}{@{}>{\raggedright\arraybackslash}p{8mm}>{\raggedright\arraybackslash}p{14mm}%
->{\raggedright\arraybackslash}p{34mm}>{\raggedright\arraybackslash}p{38mm}%
->{\raggedright\arraybackslash}p{30mm}>{\raggedright\arraybackslash}p{32mm}@{}}
-\caption{Bugs (B), harness defects (R), build, performance and hygiene defects (P).}
-\label{hb-tab-5}\\
-\toprule
-id & severity & mechanism & symptom & fix & regression test\\
-\midrule
-\endfirsthead
-\toprule
-id & severity & mechanism & symptom & fix & regression test\\
-\midrule
-\endhead
-\bottomrule
-\endfoot
-\bugid{B1} & critical, silent & Miller start degree from the padding lanes ($|\kappa|=|k|$); no
-overflow guard & touching pairs not scale invariant for $|k|\gtrsim100$ (status 0 with \code{est}
-0; \code{est} $10^{308}$; NaN) & a189ae4: Algorithm~\ref{hb-alg-4.1}; edge swap at
-$k\,d=100$ from $2.5\cdot10^{-9}$ to $4\cdot10^{-12}$; independent reference within
-$7.5\cdot10^{-11}$ at $k\,d=60$ & \code{self pair, vertices
-rotated, at |k| = 2.4e6 \dots}, \code{common-edge pair at |k| = 2.4e6 \dots}, \code{common-vertex
-pair at |k| = 2.4e6 \dots}, \code{self pair at |k| = 2.4e6 \dots}\\
-\bugid{B2} & high, silent & \code{pieces\_pair} read unrequested families into \code{est}
-(uninitialised stack) & \code{est} and status of split and overlapping pairs depended on thread
-count and batching & be69c51 & \code{piercing contact, A alone: estimate independent of the
-stack and within tol}\\
-\bugid{B3} & crash & \code{snap\_pair} could map two vertices of a triangle to one vertex of the
-other (needle with a sub-snap edge) & degenerate pair; out-of-bounds access in \code{pm\_touch\_tri}
-(segfault in release) & b7fef5b: two-pass snap, degeneracy status & \code{needle with a
-sub-snap tip edge touching at the tip: evaluated, swap-symmetric}\\
-\bugid{B4} & high, silent & contact test with Gram-determinant barycentrics; these cancel as
-thinness$^2$ on slivers & base piercing missed, split skipped, value 1700 times wrong &
-8ee3f3a: cross-product barycentrics (condition $1/\text{area}$) & \code{sliver base piercing a
-face at the shared apex: both roles agree}\\
-\bugid{B5} & medium, silent & point entry on-plane test $|w_0|\le10^{-13}d$ blind to coordinate
-rounding & $S'$ at the centroid of a $10^{-6}$ triangle at offset 3: the $\pm\tfrac12\nrm$
-limit, not the principal value & 4e513fe: tolerance includes 64 ulp of the largest
-coordinate & \code{centroid of a 1e-6 triangle at a 3 m offset: principal value}\\
-\bugid{B6} & high, silent & remainder check compared the capped rule (40) with the rule six
-degrees from the uncapped model degree (also 40) & near pairs at $k\,d\gtrsim30$: \code{est\_rem} 0,
-value 10\,\% off at $k\,d=100$, status 0 & 558ae10: cap in \code{setup},
-\eqref{hb-eq-3.6}; lifted copy at $k\,d=99$, tol $10^{-4}$: \code{est}
-$8.5\cdot10^{-5}$ at status 0 to 1.7 at status 5; capped check gives $2.9\cdot10^{-5}$ for a
-true $8.6\cdot10^{-9}$ ($k\,d=45$) & \code{under-resolved near pair not met}\\
-\bugid{B7} & note, see B12 & composed $\mathcal K$ of two needles sharing their short edge
-cancels at $O(h)$ & $\mathcal K$ carries the moment error times $1/h$;
-$\|\mathcal K\|\approx10^{-7}\|\mathcal L\|$ ($h=10^{-6}$) & special case of B12: since 9d3179a
-status 5 (\code{est} $\approx1$); harness measures $\mathcal K$ against
-$\max(\|\mathcal K\|,\|\mathcal L\|)$ & --\\
-\bugid{B8} & medium, silent & padding lanes at distance 1 evaluated $e^{\ii k}$ of a growing kernel
-($\operatorname{Im}k=-4\cdot10^{5}$) & overflow in zero-weight lanes gave NaN estimate: self
-\code{est} 0 (status 0), common edge \code{est} $10^{308}$ & 6443cf7 & \code{self pair, vertices
-rotated, at k = (2 - 0.4i) 1e6 \dots}, \code{common-edge pair at k = (2 - 0.4i) 1e6 \dots},
-\code{common-vertex pair at k = (2 - 0.4i) 1e6: A, C and the estimate of the unit-size pair}\\
-\bugid{B9} & medium (status 3) & sinh rule divided by the length of an empty piece & slivers of
-$h=10^{-9}$ in touching arrangements returned NaN & 45ea558 & \code{sliver of height 1e-9 sharing a
-vertex: evaluated in both roles, at its floor}\\
-\bugid{B10} & high, silent & relative change of $A$ judged at the scale of $C$ when $C$ is larger
-($C/A\sim1/d$) & not scale invariant; two nearly coincident caps: \code{est}
-$4\cdot10^{-6}$ at tol $3\cdot10^{-5}$, $A$ $10^{-4}$ off & 2fe4112: \eqref{hb-eq-3.1};
-test 5840f5c &
-\code{near pair at 1e-3 of its size: A, C and the estimate of the unit-size pair}\\
-\bugid{B11} & medium, silent & moments scale with areas known only to $\epsilon\kappa$ from the
-vertices & self pair, cap of height $10^{-6}d$: $2\cdot10^{-11}$ off, \code{est} $10^{-16}$ at
-tol $10^{-13}$ & 9d3179a: \eqref{hb-eq-3.8} & \code{self pair of a cap of height 1e-6: estimate at
-the rounding floor of its area}, \code{sliver of height 1e-9 sharing a vertex: evaluated in both
-roles, at its floor}\\
-\bugid{B12} & high, silent & edge terms of composed $\mathcal K$, $n\mathcal K$, $n\mathcal L$
-cancel by thin-triangle aspect ratio, with independent outer errors & cap source,
-$\kappa=3\cdot10^{4}$: $\mathcal K$ block $6\cdot10^{-7}$ of $\mathcal L$ off at tol
-$10^{-8}$, \code{est} $8\cdot10^{-9}$ & 9d3179a: Algorithm~\ref{hb-alg-3.3} & \code{K of a near pair
-with a cap source: the composed block within 10 tol of L}\\
-\bugid{B13} & critical, silent & composed blocks of a contact pair sum the edge terms of its
-pieces, which cancel by thin-piece aspect ratio; \code{pieces\_pair} returned no earlier rung,
-so Algorithm~\ref{hb-alg-3.3} never judged them & needle ($\kappa=4\cdot10^{5}$), vertex on the
-edge of a thin triangle: $\mathcal K$ 120\,\% off at tol $10^{-6}$, \code{est}
-$1.7\cdot10^{-7}$, status 0; 99 of 240 random thin contact pairs above tol at status 0
-& 1.2: earlier rungs summed through the pieces; second pass takes pieces again at
-$0.3\,\text{tol}/\alpha$ & \code{K of a T-junction with a needle source: the composed block within
-tol}; stress \code{contact/blocks}\\
-\bugid{B14} & high, silent & far ladder took the change between its first two rules, credited
-at model rate $s$, as the error of the finer one; a far edge its last change alone. Below
-distance ratio 1, degree 28 to 32 rules of a needle, or of a pair side-on to an edge, agree
-far closer than their error & far pairs at gap$/d$ 0.26 to 0.4: status 0, errors 11
-to 40~tol (needle above its copy: $C$ 35~tol at tol $10^{-10}$; small triangle facing an edge: $D$
-24~tol; \code{stress.py far}: 21 silent, 311 above tol of 7776; research thread) &
-53242e1, 956f20b: below ratio 1 a guard rung, credit at side-on rate, no credit onto
-the plateau of a thin pair, far edges on two changes (Algorithm~\ref{hb-alg-3.2}) & \code{far pair,
-needle above its copy at gap/d 0.260: A, B, C and D within 10 tol of order 40} and its five siblings
-in the \code{contract} suite; \code{stress.py far}; \code{far pairs on both sides of distance ratio
-1 in one block equal single calls} (\code{batch})\\
-\bugid{B15} & low, silent & \code{pm\_classify} and \code{edge\_start} tested the far degree against
-40 after a fixed order replaced it & fixed order 41 to 64 (accepted) sent far pairs and far
-edges to the near route (order stops at 32, remainder rule follows tol): small
-triangle facing an edge at gap$/d$ 0.26, $k\,d=2.4$, $p=2$: $A$ $1.8\cdot10^{-10}$, $B$
-$1.1\cdot10^{-9}$ off at orders 41 to 64, against $1.7\cdot10^{-12}$ at 40 (validation
-thread) & 4b3b8c3: fixed order keeps the far class, rule capped at 40 (touching and
-near at 32) & \code{far pair at fixed order 64: A, B, C, D of the rule of degree 40}\\
-\bugid{B17} & high, silent & switch of a near source to exact ray moments, and the floor, judged
-the cancellation $10^{-15}\gamma$ of its shapes in the closed forms alone; the subtracted
-series grows it by $\sigma$ \eqref{hb-eq-3.7}, shared by every rung & near pairs at status 0
-above tol: ten of research Note~8's random near set at $|k|d=7.2$ at 1.0 to 13.6~tol ($D$ or
-$B$, sources of $\gamma$ 107 to $7\cdot10^{10}$; research thread); 16 of 2160
-sweep runs (60 random pairs, $|k|d$ 2.4 to 24, $p$ 1 to 3, tol $10^{-6}$ to $10^{-12}$) at 1.1
-to 15~tol & 7da0323: $10^{-15}\gamma\sigma$ in the floor; thin route also from
-$10^{-15}\gamma\sigma>\text{tol}/10$ at $\gamma>100$ (Section~\ref{hb-sec-3.5}). The ten: within
-0.14~tol; sweep's 16: 14 within 0.22~tol, 2 at status 5. 31 runs at tol $10^{-9}$,
-$10^{-12}$: status 0 to 5, \code{est} 1.0 to 140~tol above error; 29 of them within
-tol before (9 at threshold 10, which cost the gate's overlap and piercing pairs 13\,\% and
-3\,\%) & \code{near pair, thin triangle by an edge, Note 8 case 0: A, B, C and D within tol of tol
-1e-12} and its three siblings in the \code{contract} suite\\
-\bugid{B23} & crash & point and plane-wave entries never tested output arrays against NULL
-& NULL $S$, $S'$, $\nabla S$ or $P$: segfault, not status 1 (validation thread) & ffd28cc:
-outputs optional (NULL = absent), status 1 \code{null requested output} & \code{points, S null}
-and its two siblings, \code{plane waves, P null} (\code{contract})\\
-\bugid{B25} & high (status 5) & \code{pm\_sinh\_rule} stopped silently at its 432-point arrays,
-dropping the rest of a level (up to 16 pieces of 288 points) & overlaps lifted $10^{-6}$
-to $10^{-9}$: status 5, $A$ 30 to 46\,\% off against \code{est} $1.6\cdot10^{-4}$ to 0.37; near
-pair lifted $1.9\cdot10^{-5}$: $D$ 36\,\% off & b119ef7: near levels in chunks of whole pieces
-(\code{line\_rule}); thin rays and touching levels in arrays of their bound (1152, 2880 points) &
-\code{lifted\_part}, \code{lifted\_tilt}, \code{lifted\_copy}, \code{near\_cap} (\code{extremes})\\
-\bugid{B28} & low & \code{pm\_fpenv\_enter} loaded x87 control word 0x037F (64-bit
-precision), against its comment and Section~\ref{sec:numerics} (53-bit) & none: the kernel's only
-x87 instructions load and store the control word; suite and \code{stress.py} run without
-fault under 0x025F (53-bit, precision exception unmasked) on Linux and Windows (documentation
-thread) & 2d37d06: 0x027F & \code{fpenv} (\code{contract})\\
-\bugid{B22a} & crash & \code{pieces\_pair} re-split a contact piece pair without bound &
-five triangles within $5.3\cdot10^{-10}$ of partner's plane, tol $10^{-6}$: four overflowed an
-8~MB stack; fifth ran 86~s, 79 splits deep (validation thread) & 3dc0342: splits
-stop two deep (\code{piece\_depth}); deeper piece pair returns \code{est} 2 at status 5, left
-out. The five: status 5 within \code{est} (0.24 to 2.2), under 4~s, at most
-658~KB; \code{stress.py} and both near-coplanar corpora bitwise unchanged &
-\code{coplanar\_lifted} (\code{contract})\\
-\bugid{B31} & low & ctest \code{build\_mex} loaded \code{lib/peakmom.so}, absent in a tree
-with only a Debug or coverage build (\code{peakmom\_debug.so}) & with Octave,
-\code{make coverage} and the \code{debug} preset failed at \code{build\_mex} (build
-thread) & 9cd4a24: \code{PEAKMOM\_DLL}, the build's library & \code{build\_mex} in the nightly
-\code{coverage} job\\
-\bugid{B30} & medium, silent & under \code{fixed\_order} $\ne0$ \code{pieces\_pair} formed no
-\code{est}: pair cut into pieces ended at status 0, \code{est} $-1$; piece pair left out
-unreported (found with B22a) & \code{fixed\_order} $-1$, 2063 corpus calls: 318 with \code{est}
-above tol unreported, incl.\ the five triangles of B22a (tol $10^{-6}$), $A$ 0.12 to 0.61 off &
-1701f98: under $-1$, \code{est} is the larger of the largest piece-pair \code{est} and the
-reaches over the sum's size. The 318: status 5, \code{est} 1.05~tol to 21 (83 on AVX2,
-AVX-512; the five 0.24 to 2.1, four leaving out nested piece pairs above 1 as at order 0,
-$A$ 0.16 to 0.61 off); 439 at status 0 with \code{est} \code{tol}; rest unchanged; orders 0 and
-4 bitwise unchanged (deposit kernel/b30-trusted/) & \code{trusted\_pieces} (\code{contract})\\
-\bugid{B32} & medium, silent & upward recurrence of \code{ray\_moments} lost a factor $\delta$ per
-step ($\delta$: distance of $\vc x$ from the ray over its length) & small triangle facing an edge
-at gap$/d$ $0.24+j$~ulp, $kd$ 0.3, order 2 (\code{stress.py} far pair at $j=2$): $A$ 1.0 to
-$1.2\cdot10^{-9}$ off at tol $10^{-10}$, $10^{-12}$; status 0 up to 11 tol or status 5 up
-to 25 \code{est} (found with B26) & f9f2f9d: Gauss--Legendre from $\delta=0.5$
-(Section~\ref{sec:near}); 13 gaps $j=-6$ to 6 at status 0 within $4.5\cdot10^{-13}$ (tol
-$10^{-10}$) and $1.3\cdot10^{-14}$ (tol $10^{-12}$) on the three libraries; ray moments within
-$8\cdot10^{-16}$ of 40 digits for $\delta$ 0.5 to $10^4$ (deposit kernel/b26-rays/) &
-\code{near\_plateau} (\code{contract})\\
-\bugid{B26} & high (status 3, 5) & \code{ray\_moments} took $\rho^2$, least squared distance of
-a thin source's ray, as $c-b^2/4a$, and $\int_0^1du/R$ as the log of $(r_1+s_1)/(r_0+s_0)$ or its
-mirror; both lose every digit at $\rho\approx10^{-8}|\vc x-c|$ & common-vertex pair, source
-rising $3.1\cdot10^{-9}$ and $2.7\cdot10^{-8}$ ($k$ 0 to 60, $p$ 1 and 3, tol $10^{-6}$ to
-$10^{-12}$): status 3 on 26 of 32 calls; near pair $1.9\cdot10^{-5}$ diam apart, tol
-$10^{-10}$: $C$ $2.2\cdot10^{-7}$ off against \code{est} $7.3\cdot10^{-9}$ after 14~s & 0db2c4b:
-$\rho^2$ from the vectors and bases of Section~\ref{sec:near}; the 32 calls at status 5 ($B$
-$1.3\cdot10^{-14}$ off at tol $10^{-12}$); near pair $C$ $1.0\cdot10^{-11}$ off in 1.1~s
-(deposit kernel/b26-rays/); composed $n\mathcal L$ estimate of a needle above its
-copy misses its floor (B35) & \code{lifted\_vertex}, \code{near\_cap} (\code{extremes})\\
-\bugid{B33} & high & \code{ctest} host check ran a loop that icx folds to \code{return 0};
-it passed on any CPU & icx build on a CPU without AVX-512: every \code{peakmom\_v4} suite
-failed with illegal instruction (build thread) & 0f87a06: check asks the CPU
-for the features \code{peakmom\_cpu\_v3} or \code{v4} asks & job \code{intel} on an AVX2
-runner\\
-\bugid{B34} & low & \code{fpenv} case compared the in-call quotient with 0 after the call,
-under the caller's modes & under ifx, flush to zero also sets DAZ, reading the correct
-subnormal as 0: failed on all three libraries (build thread) & 0f87a06:
-\code{ieee\_class} of the quotient, positive subnormal & \code{fpenv} (\code{contract}) in
-job \code{intel}\\
-\bugid{B35} & low, silent & composed-block estimate took $e_2$, the change between edge rungs;
-it misses edge-block rounding amplified by their cancellation. $\alpha$ took
-edges $l$ to 3 at once and, for $\mathcal K$, the change of $n\mathcal L$ & $n\mathcal L$ of the
-needle above its copy ($3.5\cdot10^{-6}$ of $L$, $\alpha\approx10^8$; gap$/\diam$ 0.20--0.25,
-$k\diam$ 0.3, tol $10^{-8}$, $10^{-10}$) against a long-double quadrature: status 0 1.17
-\code{tol} off (gap$/\diam$ 0.25, tol $10^{-8}$; AVX2, AVX-512); status 5 up to
-$3.97\,$\code{est} off; $\mathcal K$ of two needles on their short edge (\code{stress.py swap})
-status 0 1.02 \code{tol} off (SSE2) & 6b7a1af: $\mathrm{est}\ge4.4\cdot10^{-16}\alpha$,
-$\alpha$ one edge at a time (Algorithm~\ref{hb-alg-3.3}): every such call status 5 within
-$1.55\,$\code{est} (deposit kernel/b35-floor/) & \code{composed\_floor} (\code{contract})\\
-\bugid{B22b} & high (status 5) & contact triangle within a few \code{snap}$\cdot\diam$ of its
-partner's plane took the contact route; its piece pairs at that height need more splits than
-\code{piece\_depth} allows & five triangles of B22a ($kd$ 2.4, $p$ 1, tol $10^{-6}$, $10^{-8}$,
-$10^{-12}$): status 5, \code{est} 0.24 to 2.2, $A$ 0.16 to 0.61 and $C$ 0.21 to 0.70 off (found
-with B22a) & 5153fb6: lifted (Section~\ref{sec:contact}). Tol $10^{-6}$, $10^{-8}$: status 0,
-$A$, $C$ within 0.08~tol of $A_0-H/2$, $-J/2$; except pair 4 at $10^{-8}$: status 5
-with its projection (B36). $10^{-12}$: $A$ within $3.5\cdot10^{-13}$. 2042 corpus calls: 48
-status 5 to 0 (46 on AVX2, AVX-512) within 0.08~tol of the first-order expansion; none
-0 to 5; every changed \code{est} lower; 1759~s (master 1718~s). \code{fixed\_order} $-1$:
-31 status 0 (up to $1.6\cdot10^{10}$~tol off) to 5 within 3.4~\code{est}, 374~s (35~s).
-\code{stress.py} bitwise unchanged (deposit kernel/b22b-lifted/) &
-\code{coplanar\_lifted} (\code{contract})\\
-\bugid{B38} & low & with $C$ alone of an overlap, no family left for \code{pieces\_pair}; its
-\code{est} (largest over wanted families) was that of none, $-1.8\cdot10^{308}$;
-negative, it skipped floor $\varepsilon_\kappa$ \eqref{hb-eq-3.8} & B22a's five projections,
-$C$ alone, tol $10^{-6}$: status 0, \code{est} $-1.8\cdot10^{308}$ (found with B22b) &
-8d68293: \code{est} 0 for no family, so $\varepsilon_\kappa$ ($7.6\cdot10^{-16}$ to
-$1.3\cdot10^{-14}$ there), $C$ null; \code{stress.py} and corpus bitwise
-unchanged (deposit kernel/b38-est/) & \code{coplanar\_overlap} (\code{geometry})\\
-\bugid{B37} & medium, silent & under \code{fixed\_order} $-1$ a pair outside the calibrated routes
-and angles (no shared vertex below $r_s=0.25$, touching below $5^\circ$, contact beyond the
-shared vertices; 1.3 calibrated mode) took the a-priori order on trust, \code{est} $=$ tol & tol
-$10^{-4}$, $10^{-6}$, $10^{-8}$: status 0 up to $3.7\cdot10^3$, $1.95\cdot10^4$,
-$2.6\cdot10^5$~tol off: overlaps and lifts, tilted contacts, lifts at a shared vertex, near pairs at
-gap$/d$ 0.05--0.2 (calibration thread), contact beyond a shared vertex at
-$19.5^\circ$ (31.6~tol) & PR \#99: such a pair classified and run as at 0, a batch far pair
-in place; B30's $-1$ piece-pair estimate (no longer reached) removed. Calibration
-thread's 287 pairs at these tols: $-1$ outside equals order 0 bitwise; batch far pair within
-0.13~tol of tol $10^{-12}$; $-1$ inside and order 0 as master. 2042 corpus calls under $-1$: 1766
-move to order 0 bitwise (master beyond tol $+\,10$~\code{est} of it on 994; 421 status 0 to 5,
-each 8.3 to $2.6\cdot10^{11}$~tol from it; 21 from 5 to 0); 1841~s (master 415~s).
-\code{stress.py} bitwise unchanged except four $-1$ calls outside, at order 0's \code{est}
-(deposits calibration/b37/, kernel/b37-outside/) & \code{trusted\_outside} (\code{contract})\\
-\bugid{R1} & harness & \code{reference.py} split the inner triangle about the field-point
-projection into three signed sub-triangles, which cancel by thin-inner aspect ratio; its outer
-tanh-sinh rule about the shared vertex missed an edge grazing the face
-$9^\circ$ away & first full \code{-{}-ref} run: 81 ``silent'' cases, all caps of
-$d^2/2A\ge2\cdot10^{4}$ ($D$ of a cap of $3\cdot10^{4}$ 19 times off; library within
-$5\cdot10^{-9}$ of its point-potential route); grazing pair $A$ $8\cdot10^{-5}$, $C$ 20\,\%
-off, varying with resolution (library within $6\cdot10^{-8}$ of a graded composite rule over
-its point potentials) & d71f0f2: well-shaped triangles, integrator at two resolutions, cases
-whose references differ beyond tol$/10$ set aside; 1.2 (c730d86): thin and grazing pairs
-(1.x stress suite, removed in 2.0.0) & \code{stress.py -{}-ref}\\
-\bugid{P1} & build & presets hard-coded Windows paths; non-PIC objects; \code{-static-}\allowbreak\code{libgfortran}
-into a \code{.so}; two \code{-Werror} false positives & no Linux build & d7dabd9 & \code{ctest}\\
-\bugid{P2} & build & loaders looked for \code{*.dll} only & Python and MEX failed on Linux & d7dabd9
-& \code{example\_py}\\
-\bugid{P3} & perfor\-mance & AVX-512 library slower than AVX2 on far pairs; loader prefers it
-& far pairs 20.9 against 16.4~$\mu$s (1240 against 754 at $k\,d=24$) & 862f22b:
-\code{-mprefer-}\allowbreak\code{vector-width=256} & \code{bench.py}\\
-\bugid{P4} & hygiene & stray artefacts in the tree & -- & d7dabd9 & --\\
-\bugid{P5} & build & glibc hides \code{Dl\_info} and \code{dladdr} unless \code{\_GNU\_SOURCE}
-precedes the first system header & gateway did not compile on Linux with Octave; \code{make
-build} stopped & PR \#5: guarded define at gateway top & \code{example\_octave}\\
-\bugid{P6} & build & \code{peakmom.py} installed under \code{share/peakmom}, so its \code{../lib}
-was \code{share/lib} & \code{import peakmom} from an install tree failed & PR \#9: package
-\code{peakmom} beside the libraries; loader searches its own directory, its parent and
-\code{../lib} & \code{install\_py}\\
-\bugid{P7} & build & gfortran 16 (Homebrew macOS, MSYS2 UCRT64 Windows) flags \code{bd} of
-\code{compose\_l3} as maybe uninitialised: zeroed and read only under \code{if (line)},
-a guard the compiler does not follow & \code{pm\_compose.f90} failed under \code{-Werror}
-& PR \#14: \code{bd} zeroed per source function, results bitwise equal & \code{make build}
-with gfortran 16 (CI)\\
-\bugid{P8} & build & \code{profile\_sampler.c} (Windows-only body) and \code{-Wl,-z,nodelete}
-(ELF-only) applied on every non-Windows host & \code{-DPM\_PROFILE=ON} stopped on an empty
-translation unit under \code{-Wpedantic -Werror}; macOS linker rejects \code{-z nodelete}
-& sampler on Windows only (profiling stays x86-64, \code{PM\_PROFILE\_MARCH});
-\code{nodelete} off Windows and macOS & \code{-DPM\_PROFILE=ON} links \code{profile\_peakmom} on
-Linux; CI \code{macos}\\
-\end{longtable}
-\endgroup
-
 \chapter{Limits}
 \label{ch:limits}\label{hb-sec-9}
 \begin{longtable}{@{}p{38mm}p{120mm}@{}}
@@ -3336,20 +3068,6 @@ involved in the method of moments'', IEEE Trans.\ Antennas Propag.\ 66(4), 2018;
 \bibitem{bm-ref-woo} A.~C. Woo, H.~T.~G. Wang, M.~J. Schuh, M.~L. Sanders, ``Benchmark radar targets
 for the validation of computational electromagnetics programs'', IEEE Antennas Propag.\ Mag.\
 35(1), 84--89, 1993.
-\bibitem{cal-ref-2} BEM++ 3.x source: \code{global\_parameters.cpp}, \code{context.cpp};
-github.com/bempp/bempp-legacy.
-\bibitem{cal-ref-3} T. Betcke, M.~W. Scroggs, ``Designing a high-performance boundary element
-library with OpenCL and Numba'', Comput.\ Sci.\ Eng.\ 23(4), 18--28, 2021; \code{parameters.py},
-github.com/bempp/bempp-cl.
-\bibitem{cal-ref-4} SCUFF-EM source: \code{PanelPanelInteractions.cc}, \code{AssessPanelPair.cc};
-github.com/HomerReid/scuff-em.
-\bibitem{cal-ref-5} BEAST.jl source: \code{doublenumwiltonsauterqstrat.jl}; github.com/krcools/BEAST.jl.
-\bibitem{cal-ref-6} J. D\"olz et al., ``Bembel: the fast isogeometric boundary element C++
-library'', SoftwareX 11, 2020.
-\bibitem{cal-ref-7} H. Harbrecht, R. Schneider, ``Wavelet Galerkin schemes for boundary integral
-equations: implementation and quadrature'', SIAM J.\ Sci.\ Comput.\ 27(4), 1347--1370, 2006.
-\bibitem{cal-ref-8} M.~A. Khayat, D.~R. Wilton, ``Numerical evaluation of singular and
-near-singular potential integrals'', IEEE Trans.\ Antennas Propag.\ 53(10), 3180--3190, 2005.
 \end{thebibliography}
 \endgroup
 
@@ -3417,8 +3135,7 @@ result (\code{pm\_moments}, \code{pm\_compose}, \code{pm\_touch}, \code{pm\_near
 \code{bench.py}. Results stay bitwise identical unless the arithmetic changes; then \code{test\_accuracy} and the
 stress similarity and swap checks are the gate. \code{make memcheck} after any change that adds state (record,
 work array).
-\item Fix: regression test that fails on the old source, one commit, a row in Chapter~\ref{hb-sec-5}.
-\item Candidates with measured headroom: ranked proposal table in \code{docs/RESEARCH.md}.
+\item Fix: regression test that fails on the old source, one commit.
 \end{enumerate}
 
 \end{document}
