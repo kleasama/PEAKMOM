@@ -364,7 +364,7 @@ assembly, excitation, solver, post-processing & status of every pair: met, not m
 \end{tikzpicture}
 \caption{Pair classes, from coordinates only (vertices within \code{snap}$\cdot\diam$ are one).
 Touching: regularised quadrature. Contact, overlap: conforming splits. Near: collapsed sinh rules
-over exact potentials. Far: symmetric rules of calibrated degree.}
+over exact potentials. Far: symmetric rules.}
 \label{fig:classes}
 \end{figure}
 
@@ -466,7 +466,6 @@ target & does & leaves\\
 \code{pip install .}, \code{python -m build} & scikit-build-core (\code{pyproject.toml}) runs CMake with \code{SKBUILD}: libraries only, no suites, nothing to \code{lib/}, installed with the binding as package \code{peakmom} & package; \code{py3-none-<platform>} wheel\\
 \code{cmake -DPM\_PROFILE=ON} & adds \code{profile\_peakmom}: one single-thread fill, PC-sampled (Section~\ref{sec:cost}); \code{profile.py} reports by routine and line & profile on stdout\\
 \code{stress.py [-{}-quick] [-{}-seed N] [-{}-ref] [-{}-only a,b]} & the adversarial suite (Section~\ref{hb-sec-6.2}); exit 1 on a silent failure & report on stdout\\
-\code{calibration/check.py} & the checks of the calibration harness \code{calib.py} (Chapter~\ref{ch:calibration}); exit 1 on a failure & a line per check on stdout\\
 \code{external/pairs.py [-{}-repeat N]} & PEAKMOM's error against $\mu$s per pair on the common test pairs, tol $10^{-3}$ to $10^{-12}$ (Section~\ref{bm-sec-3}) & table on stdout\\
 \code{external/build.sh}, then \code{external/touching.py [-{}-repeat N]} & builds DIRECTFN, DEMCEM, SCUFF-EM (pinned commits) and drivers in \code{\$PEAKMOM\_EXTERNAL} (default \code{\textasciitilde/.cache/peakmom-external}); times touching pairs against PEAKMOM at matched accuracy (Section~\ref{bm-sec-4}) & drivers; table on stdout\\
 \code{external/bempp\_pairs.py}; \code{build.sh}, then \code{external/scuff\_pairs.py} & Bempp-cl error and $\mu$s per pair per rule order; SCUFF-EM with fresh and filled cache; common test pairs (Section~\ref{bm-sec-5}) & tables on stdout\\
@@ -808,7 +807,7 @@ field & default & meaning\\
 \code{tol} & $10^{-8}$ & target relative accuracy per block, $0<\code{tol}<1$; \code{est}: achieved estimate\\
 \code{far\_ratio} & 0.25 & distance/diameter below which a non-touching pair goes near (also an adaptive pair whose far rule would exceed degree 40)\\
 \code{snap} & $10^{-10}$ & vertices within \code{snap}$\cdot\max\diam$ are one shared vertex (${\le}0$: default; below 1)\\
-\code{fixed\_order} & 0 & $>0$: fixed order on every adaptive path, capped at its top rule, \code{est} $=-1$; $-1$: a-priori order per path, \code{est} the tolerance it was chosen for (or above it, status 5); as 0 outside calibrated routes and angles (no shared vertex below $r_s=0.25$, touching below $5^\circ$, contact beyond shared vertices; Table~\ref{cal-tab-2.2}); $-1\le\code{fixed\_order}\le64$\\
+\code{fixed\_order} & 0 & $>0$: fixed order on every adaptive path, capped at its top rule, \code{est} $=-1$; $0\le\code{fixed\_order}\le64$\\
 \code{threads} & 0 & threads of batched, point and plane-wave entries (0: \code{OMP\_NUM\_THREADS}, else process CPUs)\\
 \bottomrule
 \end{tabular}
@@ -894,8 +893,7 @@ returns the built-in tables, so built-in and caller bases mix.
 \code{tol}: relative error asked per block, 1-norm over the $M\times M$ entries of each wanted
 family. \code{est}: estimated error delivered. Status 0: $\code{est}\le\code{tol}$; 5: best values
 with \code{est}; non-finite: status 3. Per-class \code{est}, thin-triangle rounding floor and the
-check of composed \code{nL}, \code{K}, \code{nK}: Section~\ref{hb-sec-3}. Modes
-(\code{fixed\_order}):
+check of composed \code{nL}, \code{K}, \code{nK}: Section~\ref{hb-sec-3}. Modes (\code{fixed\_order}):
 \begin{center}
 \begin{tabular}{@{}lp{62mm}p{70mm}@{}}
 \toprule
@@ -904,10 +902,6 @@ check of composed \code{nL}, \code{K}, \code{nK}: Section~\ref{hb-sec-3}. Modes
 0 (default) & ladders until $\code{est}\le\code{tol}$ (Section~\ref{sec:control}) & pair
 estimate; accuracy contract\\
 $n>0$ & order $n$ on every adaptive path, capped at top rule & $-1$; no claim\\
-$-1$ & a-priori order per path, once; as 0 outside calibrated routes and angles (no shared
-vertex below $r_s=0.25$, touching below $5^\circ$, contact beyond shared vertices;
-Table~\ref{cal-tab-2.2}, B37) & \code{tol}, or a rounding floor or near remainder above it
-(status 5); outside the contract\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -926,11 +920,7 @@ and penetrable sphere (far field, surface current, optical theorem, Rayleigh lim
 \code{validation/sphere.py} (EFIE, MFIE, CFIE) and \code{validation/dielectric\_sphere.py}
 (PMCHWT; $\epsilon_r$, $\mu_r$ with loss tangents; full fill by default, \code{-{}-sym 1} for
 sPMCHWT) solve on icospheres; report RMS dB, $L^2$ far-field (and current) errors, condition
-numbers against Mie. \code{validation/calibration/calib.py}: populations, references, tables of
-Chapter~\ref{ch:calibration}; cost rule; held-out failures; saves tables with curves; emulates
-calibrated mode via \code{peakmom.py}. \code{calibration/far.py}: far tables \code{far.npz}
-(Section~\ref{cal-sec-3}; about 1.5~hours on 2 processes of a busy host).
-
+numbers against Mie. 
 %======================================================================================
 \chapter{Mathematics}
 \label{ch:math}\label{hb-sec-4}
@@ -1220,8 +1210,7 @@ $(X(\lambda)-X_0)/\lambda$ from $L/q$ to $L$ times $\max(q/(q-1),\log L/\log q)$
 slope). The pair goes to the contact route if the source is thin for the near route at
 $\lambda=L/q$ (\code{pm\_near\_thin}; ray moments cost up to 39 times the contact route) or a
 route fails. At \code{fixed\_order} 0 a result above tol yields to the contact route one split
-deep (deeper piece pairs left out) if its \code{est} is smaller (e.g.\ sliver projections). At
-\code{fixed\_order} $-1$ the pair is uncalibrated and runs as at 0 (B37).
+deep (deeper piece pairs left out) if its \code{est} is smaller (e.g.\ sliver projections). 
 
 \section{Near pairs}
 \label{sec:near}
@@ -2069,7 +2058,7 @@ pw & plane-wave moments against a dense product rule and exact $k=0$ integrals\\
 identity & $i_4$ against the exact RWG Gram matrix; $\mathcal K$ self blocks vanish\\
 api & bitwise identity single, stacked, grid, \code{sym}, threads; status isolation; argument rejection; status 5 of a single call returned, error message raised; four concurrent callers per batched entry, each at its own $k$ (bitwise against sequential) and with its own input error (own message); large batches\\
 far & first far-ladder rung at gap$/d$ 0.20--1.00: needle above and beside its copy, equilateral triangle facing its mirror, small triangle facing an edge; $kd$ 0.3, 2.4, tol $10^{-8}$, $10^{-10}$; $A$, $B$, $C$, $D$ at $p$ 1, 2 and RWG blocks against order 40, first family at own scale, others at least $10^{-3}$ of it per diameter. Order 40 within $4\cdot10^{-11}$ of the independent integrator except $B$ of the small triangle at gap$/d\le0.3$ ($1.6\cdot10^{-10}$), where an over at tol $10^{-10}$ may be the reference's\\
-fixed\_order & $-1$ and positive orders against the ladder; \code{est} $=$ tol (or a floor above) on trust, as at 0 outside calibrated routes and angles, $-1$ at an order\\
+fixed\_order & positive orders against the ladder; \code{est} $-1$\\
 complex-k & $\mathrm{Im}\,k$ of both signs to the overflow edge; status 3 beyond\\
 reference (\code{-{}-ref}) & random pairs of every class incl.\ caps, needles, slivers, $p=1$--3, $k\in\{0,2-0.4\ii,10\}$, tol $10^{-6}$, $10^{-10}$ against the independent integrator at two resolutions; a case whose references differ by more than tol$/10$ is set aside and counted. Since 1.2 the integrator: tensor scheme for an inner triangle seen from beyond 1.5 heights outside (Duffy about the sharpest vertex, sinh maps both directions, $t$ pieces split where the far edge is closest; within $6\cdot10^{-13}$ of library point potentials on caps, needles, slivers, within $10^{-15}$ of the signed scheme where both apply); outer rule cut along the projection of the other triangle's nearest edge (or fanned about the closest point); edge rules split at closest approaches of the other triangle's edges. Grazing pairs: resolutions agree to $10^{-10}$, library to $3\cdot10^{-11}$; thin-pair moments to $10^{-11}$ at each family's scale. Where they disagreed on a common-edge cap pair, a quad rule over library point potentials arbitrated for the integrator (Section~\ref{hb-sec-4.5})\\
 \bottomrule
@@ -2135,7 +2124,7 @@ against 1.1.0 & status 5 of \code{swap} $83\to41$, of \code{geometry} $92\to70$ 
 1.1.0, 1.2 suite & 4 silent failures of \code{contact/blocks}, quick mode (B13)\\
 \bottomrule
 \end{longtable}}
-Bugs found and fixes: Chapter~\ref{hb-sec-5}; each has a regression test in the themed suites.
+Each fix has a regression test in the themed suites.
 \code{validation/emcc.py} (Section~\ref{hb-sec-7.3}) fills the EMCC almond and ogive, with tip
 needles no sphere has.
 
@@ -3258,808 +3247,6 @@ rest is the driver's serial NumPy assembly.
 
 
 %======================================================================================
-\chapter{Calibrated mode}
-\label{ch:calibration}
-Design of 1.3, not released: quadrature orders from measured tables, not the per-pair certificate. Steps F1--F10:
-\code{PROGRESS.md}, \S1.3.6. Note~$n$, rank~$n$: \code{RESEARCH.md}. Symbols: Table~\ref{cal-tab-2.1}.
-
-Host: Intel Xeon Processor @ 2.10~GHz, 4 vCPU, AVX-512; gfortran 13.3.0, NumPy 2.5.3. F1 pilot: library
-e69f8d7; instructions from its SSE2 build (callgrind), times (Section~\ref{cal-sec-6}) from its AVX-512 build, one
-thread. F2: library 837eaca, deposit \code{calibration/f2/}. F3: same library, \code{far.py} (\code{far.npz});
-errors from AVX-512, instructions from SSE2 (callgrind).
-
-\section{Premise}
-\label{cal-sec-1}
-
-\subsection{Where the fill goes}
-\label{cal-sec-1.1}
-
-{\small
-\begin{longtable}{@{}llrrr@{}}
-\caption{Instructions, level-3 icosphere of \code{sphere.py} (1280 triangles, 1920 RWG functions,
-$ka = 4.8$, $\kappa_d \le 0.79$; 810,910 far, 8,930 touching pairs), $\mathcal L$ by
-\code{peakmom\_eval\_tested\_blocks}, symmetric. Far pair: fill less touching pairs (run alone, same options),
-over 810,910.}\label{cal-tab-1.1}\\
-\toprule
-tol & mode & fill, $10^9$ & far pair, $10^3$ & touching pair, $10^3$\\
-\midrule
-\endfirsthead
-$10^{-3}$ & certified (\code{fixed\_order} 0) & 14.02 & 13.6 & 337\\
- & \code{fixed\_order} $-1$ & 11.47 & 12.2 & 179\\
- & \code{fixed\_order} 4 & 10.35 & 10.4 & 213\\
- & \code{fixed\_order} 2 & 7.37 & 7.5 & 143\\
-$10^{-6}$ & certified & 29.68 & 26.4 & 923\\
- & $-1$ & 29.93 & 32.3 & 419\\
-$10^{-8}$ & certified & 54.34 & 53.5 & 1223\\
- & $-1$ & 33.04 & 34.6 & 559\\
-\bottomrule
-\end{longtable}}
-
-Fit of the far pairs at \code{fixed\_order} 2, 4, 5 (\code{fit\_far.py}, residuals below 2 instructions):
-\begin{equation}
-\mathcal W_\text{far}(d) = \mathcal W_0 + \mathcal W_1\,|\mathcal Q_d|^2,\qquad \mathcal W_0 = 6555,\quad
-\mathcal W_1 = 107.2 \text{ instructions}.
-\label{cal-eq-1.1}
-\end{equation}
-\begin{enumerate}
-\item At $10^{-3}$, far pairs from $r_s = 1$ (98\,\%) pass at degree 4; nearer ones need more. Largest error:
-  far $6.7\cdot10^{-6}$, 150 times below tol (Table~\ref{cal-tab-3.2}); touching $2.0\cdot10^{-4}$, 5 times below
-  (common vertex; self $2.0\cdot10^{-5}$, common edge $5.2\cdot10^{-6}$; \code{pilot\_touch.py}). Certificate:
-  26\,\% of the fill; lower rung and ladder 3.2\,k of a far pair's 13.6\,k, lower touching order 124\,k of a
-  touching pair's 337\,k.
-\item One degree-2 rule (enough from $r_s = 2$) costs 7.5\,k; of this, $\mathcal W_0$ = 6.6\,k is fixed work no
-  table removes: classification, family tables, node mapping, reduction, compose, store (Note~8, Table~8.1).
-  Note~8's leaner pair and per-triangle tables give about 3.0\,k (Sections~\ref{cal-sec-6}
-  and~\ref{cal-sec-7}).
-\item The $-1$ mode of 1.2 (model degree $D$ \eqref{hb-eq-3.4}, touching order $n_1$ \eqref{hb-eq-3.2},
-  \code{est} = tol) is not fast at every tol: at $10^{-6}$ its far pairs cost more than certified, and its
-  touching orders miss tol 10--200 times (Section~\ref{hb-sec-3.4}).
-\end{enumerate}
-
-\subsection{A-priori rules elsewhere}
-\label{cal-sec-1.2}
-
-{\small
-\begin{longtable}{@{}p{20mm}p{52mm}p{28mm}p{20mm}p{24mm}@{}}
-\caption{Rule of a non-touching pair (public codes read).}\label{cal-tab-1.2}\\
-\toprule
-code & rule & parameters & digits & evidence\\
-\midrule
-\endfirsthead
-\toprule
-code & rule & parameters & digits & evidence\\
-\midrule
-\endhead
-EMK \cite{bm-ref-1} & singular in contact; 7 points within about three edge lengths, 3 beyond &
-  distance over edge & 4 & against FEKO on its models\\
-BEM++ 3 \cite{cal-ref-2} & order 4 to 2 sizes, 3 to 4, 2 beyond; singular order 6 & centroid distance over
-  larger size & --- & none\\
-bempp-cl \cite{cal-ref-3} & order 4 (6 points) for every pair with no shared vertex & --- & --- & none\\
-SCUFF-EM \cite{cal-ref-4} & 6 points (degree 4) beyond 4 radii; 78 (degree 20) where $|k|\rho > \pi$;
-  Taylor--Duffy at common vertices & centroid distance over radius, $|k|\rho$ & --- & none\\
-BEAST.jl \cite{cal-ref-5} & Sauter--Schwab when touching; singularity extraction, 12--13 points, at distance
-  below $0.8\sqrt{\text{area}}$ and $0.2/|k|$; 3--4 points beyond & distance, area, $|k|$ & --- & none\\
-Bembel \cite{cal-ref-6} & Gauss degree per pair from an analytic-kernel bound \cite{cal-ref-7}; quadrature
-  error below discretisation error & level, gap, operator order & set by discretisation error &
-  proof\\
-FEKO, WIPL-D, CST & not published & --- & --- & ---\\
-\bottomrule
-\end{longtable}}
-
-None publishes a per-cell measured error or a margin; ``three to four digits'' is an assertion
-\cite{cal-ref-8}. This mode measures its table.
-
-\section{Parameters}
-\label{cal-sec-2}
-
-{\small
-\begin{longtable}{@{}p{28mm}p{98mm}p{28mm}@{}}
-\caption{Symbols.}\label{cal-tab-2.1}\\
-\toprule
-symbol & meaning & from\\
-\midrule
-\endfirsthead
-\toprule
-symbol & meaning & from\\
-\midrule
-\endhead
-$c_T$, $\rho_T$ & triangle centroid, radius & \eqref{hb-eq-2.1}\\
-$d_m$, $r_s$ & larger pair diameter; bounding-sphere gap ratio, a lower bound of $r$ from per-triangle data
-  (no \code{tri\_dist}) & \eqref{hb-eq-2.1}\\
-$r$ & gap ratio, exact distance & Algorithm~\ref{hb-alg-2.2}\\
-$\kappa_d$ & $|k|\,d_m$ & Section~\ref{hb-sec-3.3}\\
-$d$, $n$ & far degree, touching order & Section~\ref{hb-sec-3.4}, \eqref{hb-eq-3.2}\\
-$L$ & $\log_{10}(1/\text{tol})$ & \eqref{hb-eq-3.6}\\
-$\kappa$, $\varepsilon_\kappa$ & conditioning $\max(\kappa_T, \kappa_{T'})$, rounding floor &
-  \eqref{hb-eq-3.8}\\
-$\bar L$ & digit row of a tol & \eqref{cal-eq-2.1}\\
-$\mathcal C$ & cell: route, $\bar L$, block family, one bin of each axis of Table~\ref{cal-tab-2.2} &
-  Table~\ref{cal-tab-2.2}\\
-$\text{err}$ & block error; $\text{err}_d$ of a pair at degree $d$; $\text{err}_{\mathcal C}$ of a cell &
-  \eqref{cal-eq-3.1}, \eqref{cal-eq-3.2}\\
-$d_{\mathcal C}$, $n_{\mathcal C}$ & cell degree, touching order & \eqref{cal-eq-3.3}\\
-$\zeta$ & table margin & \eqref{cal-eq-3.5}\\
-$\mathcal Q_d$ & far rule of degree $d$; $|\mathcal Q_d|$ points: 3, 6, 7, 12, 16 at $d$ = 2, 4, 5, 6, 8 &
-  Section~\ref{hb-sec-3.4}\\
-$\mathcal W$ & instructions: $\mathcal W_\text{far}$ far pair, $\mathcal W_0$ and $\mathcal W_1$ its fixed
-  and per-point-pair parts, $\mathcal W_\text{t}$ touching pair, $\mathcal W_\text{cert}$ pairs on the
-  certified route, $\mathcal W$ fill & \eqref{cal-eq-1.1}, \eqref{cal-eq-6.1}\\
-\bottomrule
-\end{longtable}}
-
-Digit row of a tolerance (the stricter of two rows; none below $10^{-8}$):
-\begin{equation}
-\bar L = \min\big(\{3, 4, 6, 8\} \cap [L, \infty)\big).
-\label{cal-eq-2.1}
-\end{equation}
-
-{\small
-\begin{longtable}{@{}p{18mm}p{60mm}p{76mm}@{}}
-\caption{Table axes.}\label{cal-tab-2.2}\\
-\toprule
-axis & values & reason\\
-\midrule
-\endfirsthead
-\toprule
-axis & values & reason\\
-\midrule
-\endhead
-route & far ($r_s \ge 0.25$); touching: self, common edge, common vertex & the two routes of a conforming mesh
-  (sphere has no near pair, Note~8)\\
-digits $\bar L$ & 3, 4, 6, 8 & 3 engineering default, 4 EMK, 6 ill-conditioned systems, 8 default tol, where the
-  certificate costs most (Table~\ref{cal-tab-1.1}); none above 8: references lie two digits below a row and
-  $\varepsilon_\kappa$ is $4.4\cdot10^{-13}$ at $\kappa = 10^3$\\
-blocks & $\mathcal L$; $n\times\mathcal L$, $\mathcal K$, $n\times\mathcal K$ & second family needs up to two
-  rules more (Table~\ref{cal-tab-3.1}); a request takes the larger\\
-$p$ & 1 & RWG and $n\times$RWG; $p = 2, 3$ certified until calibrated\\
-$\kappa_d$ & $[0, 0.35)$, then doubling bins to 60 & sets degree at large $r_s$ (phase)\\
-$r_s$ & 0.25, 0.5, 1, 2, 4, 8, 16, $\infty$ & sets degree at small $r_s$\\
-$\kappa$ & below \code{thin\_cond} = 10; 10 to $10^3$ & thin pairs need at most two rules more, one from $r = 1$
-  in 192 of 200 cells (pilot); merged where equal\\
-angle & touching; bins from 5\textdegree, 15\textdegree, 45\textdegree, 90\textdegree: common edge, angle
-  between half-planes (180\textdegree{} flat); common vertex, least angle there between a point of $T$ and
-  one of $T'$ & nearly folded pair stays certified\\
-orientation & none & face-on (normal within 60\textdegree{} of centroid line) against side-on moves a regular
-  cell by at most one rule from $r = 1$, two below (pilot)\\
-loss & $\operatorname{Im} k \le 0.3\,|k|$ & cells sampled at $\operatorname{Im} k/|k|$ = 0, 0.1, 0.3\\
-\bottomrule
-\end{longtable}}
-
-Outside the domain, the certified route: far pairs below $r_s = 0.25$ (960 of the sphere's 810,910), touching
-pairs below 5\textdegree, near, contact, piercing and overlap pairs, $\kappa > 10^3$, $\kappa_d > 60$,
-$\operatorname{Im} k > 0.3\,|k|$, $p > 1$, tol below $10^{-8}$, and cells whose degree would exceed 40 or order
-32. Contact, piercing and overlap pairs lie at $r_s \le 0$ or, with a shared vertex, at angle 0 (they share a
-direction from it).
-
-\section{Error and acceptance}
-\label{cal-sec-3}
-
-Block error: max-norm measure of \code{check\_far} (\code{stress.py}), not the sum-norm change $\delta$ of
-\eqref{hb-eq-3.1}. $\text{err}_d$ of a pair at degree $d$: largest over its requested blocks.
-\begin{equation}
-\text{err}(Z) = \frac{\max_{ij} |Z_{ij} - Z^\text{ref}_{ij}|}{\max\big(\max_{ij} |Z^\text{ref}_{ij}|,\;
-10^{-3} \max_{ij} |\mathcal L^\text{ref}_{ij}|\big)},
-\label{cal-eq-3.1}
-\end{equation}
-no second term for $Z = \mathcal L$. References: far, degree 40 (degree 38 within $10^{-\bar L - 2}$,
-Table~\ref{cal-tab-3.3}); touching, certified $10^{-12}$ (its \code{est} (F2) and \code{reference.py} (F4) within
-$10^{-\bar L - 2}$). Degrees and orders start at 1, below certified starts. Cell $\mathcal C$, far degree $d$
-(touching: order $n$):
-\begin{gather}
-\text{err}_{\mathcal C}(d) = \max_{(T, T') \in \mathcal C} \text{err}_d(T, T'), \label{cal-eq-3.2}\\
-d_{\mathcal C} = \min\{d : \zeta\, \text{err}_{\mathcal C}(d) \le 10^{-\bar L}\}, \label{cal-eq-3.3}
-\end{gather}
-then $d_{\mathcal C}$ made non-increasing in $r_s$, non-decreasing in $\kappa_d$, $\bar L$ and block family;
-certified route where a reference or an easier cell fails;
-\begin{gather}
-\text{est} = \max\big(\zeta\, \text{err}_{\mathcal C}(d_{\mathcal C}),\; \varepsilon_\kappa\big),
-\label{cal-eq-3.4}\\
-\zeta = \max\Big(3,\ \text{99th percentile over the cells and degrees of }
-\frac{\max(\text{err}_{\mathcal C'}, \text{err}_{\mathcal C''})}
-{\min(\text{err}_{\mathcal C'}, \text{err}_{\mathcal C''})}\Big),
-\label{cal-eq-3.5}
-\end{gather}
-$\mathcal C'$, $\mathcal C''$ random halves of $\mathcal C$, at degrees where both exceed $10^{-10}$. Maximum, not
-mean: the contract is per pair. Sample each cell at its worst corner ($r_s$ lower edge, $\kappa_d$ upper edge);
-interior pairs check. Accept a table when the held-out population, corpora and known worst cases
-(Table~\ref{cal-tab-4.1}) have no rejected pair (status not 0 or 5) and no error above $10^{-\bar L}$ or its
-\code{est}. A failure raises the cell's rule by \eqref{cal-eq-3.3}, never drops the case, and adds optimiser
-starts over orientation and shape at that corner (F3). A cell whose population costs more at $d_{\mathcal C}$ or
-$n_{\mathcal C}$ than certified at the same tol takes the certified route.
-
-{\small
-\begin{longtable}{@{}rlrrrrrrrr@{}}
-\caption{Pilot: least far degree by gap ratio $r$ (exact distance), $\zeta = 3$, monotone in $r$; 1,200
-regular pairs of 2,592 random, thin and adversarial pairs, against degree 40 (rules to degree 24).}
-\label{cal-tab-3.1}\\
-\toprule
-$\kappa_d$ & blocks & $\bar L$ & 0.25 & 0.5 & 1 & 2 & 4 & 8 & 16\\
-\midrule
-\endfirsthead
-0.72 & $\mathcal L$ & 3 & 6 & 4 & 4 & 2 & 2 & 2 & 2\\
- & & 4 & 8 & 6 & 4 & 4 & 4 & 4 & 4\\
- & & 6 & 14 & 9 & 6 & 5 & 5 & 5 & 5\\
- & & 8 & 20 & 12 & 9 & 8 & 6 & 6 & 6\\
- & all four & 3 & 10 & 6 & 4 & 4 & 4 & 4 & 4\\
- & & 8 & $>24$ & 17 & 12 & 8 & 8 & 6 & 6\\
-2.4 & $\mathcal L$ & 3 & 6 & 5 & 4 & 4 & 4 & 4 & 4\\
- & & 8 & 20 & 14 & 10 & 9 & 9 & 9 & 9\\
- & all four & 3 & 10 & 6 & 5 & 5 & 5 & 5 & 5\\
-7.2 & all four & 3 & 10 & 10 & 10 & 10 & 10 & 10 & 10\\
- & & 8 & $>24$ & 17 & 17 & 17 & 17 & 17 & 17\\
-\bottomrule
-\end{longtable}}
-
-The $\mathcal L$ row at $\bar L = 3$ is EMK's rule; the certified ladder accepts degree 4 or 5 over a lower rung
-(Note~8). At $\kappa_d = 7.2$ the phase sets the degree at every $r$. Lossy pairs ($k\,d_m = 2.4(1 + 0.3\ii)$)
-need at most one rule more than $\kappa_d = 2.4$. Pilot cell halves (about 46 pairs each): ratio
-\eqref{cal-eq-3.5} median 1.55, 99th percentile 12.4. Hence corners and cells of thousands of pairs.
-
-{\small
-\begin{longtable}{@{}lrrrrrrr@{}}
-\caption{Largest error \eqref{cal-eq-3.1} of the sphere's far blocks by $r_s$, against certified $10^{-11}$.}
-\label{cal-tab-3.2}\\
-\toprule
-$r_s$ & $<0.25$ & 0.25 & 0.5 & 1 & 2 & 4 & 8--16\\
-\midrule
-\endfirsthead
-pairs & 960 & 4,500 & 10,440 & 27,870 & 91,230 & 308,250 & 367,660\\
-degree 2 & $1.7\cdot10^{-3}$ & $1.7\cdot10^{-3}$ & $9.5\cdot10^{-4}$ & $8.5\cdot10^{-4}$ & $3.4\cdot10^{-4}$ &
-  $1.9\cdot10^{-4}$ & $6.2\cdot10^{-5}$\\
-degree 4 & $4.2\cdot10^{-5}$ & $4.1\cdot10^{-5}$ & $2.5\cdot10^{-5}$ & $4.8\cdot10^{-6}$ & $9.6\cdot10^{-7}$ &
-  $6.2\cdot10^{-7}$ & $1.3\cdot10^{-7}$\\
-degree 6 & $5.9\cdot10^{-7}$ & $5.1\cdot10^{-7}$ & $1.5\cdot10^{-7}$ & $1.6\cdot10^{-8}$ & $7.3\cdot10^{-10}$ &
-  $1.3\cdot10^{-10}$ & $3.5\cdot10^{-11}$\\
-certified $10^{-3}$ & $2.3\cdot10^{-7}$ & $1.9\cdot10^{-7}$ & $6.7\cdot10^{-6}$ & $4.8\cdot10^{-6}$ &
-  $9.6\cdot10^{-7}$ & $6.2\cdot10^{-7}$ & $1.3\cdot10^{-7}$\\
-\bottomrule
-\end{longtable}}
-
-The $\bar L = 3$ row of Table~\ref{cal-tab-3.1} meets $10^{-3}$ on the sphere, margin 2.9 at $r_s = 2$ against
-3 \eqref{cal-eq-3.5}: bin cells by $r_s$, as the kernel looks them up.
-
-{\small
-\begin{longtable}{@{}p{56mm}p{46mm}p{52mm}@{}}
-\caption{References and lowest steps (F2).}\label{cal-tab-3.3}\\
-\toprule
-quantity & value & consequence\\
-\midrule
-\endfirsthead
-far degree 38 against 40: 50 regular pairs, seed 5, $r_s$ 0.25 and 1, family all, real $k$ & $4\cdot10^{-14}$
-  to $\kappa_d$ 22.4; $9\cdot10^{-7}$ at 44.8; $7\cdot10^{-3}$ at 60 & no reference: rows 6, 8 in bins from
-  22.4; any row in the bin from 44.8\\
-touching orders 1, 2 against certified $10^{-12}$: level-3 sphere, random pairs & largest per class, order 1:
-  $5.3\cdot10^{-2}$ to $1.6\cdot10^{-1}$; order 2: $1.9\cdot10^{-3}$ to $1.5\cdot10^{-2}$ & above row 3: start
-  $n_1 = 3$ binds no row\\
-\bottomrule
-\end{longtable}}
-
-Far tables (F3, \code{far.py}, \code{far.npz}): 378 cells (two $\kappa$ classes, three losses, nine $\kappa_d$
-and seven $r_s$ bins) at their corners; 24 degrees from 1 to 40, both families, against degree 40; degrees after
-the first with largest error below $10^{-13}$ take its error. References hold to $2.3\cdot10^{-13}$ up to
-$\kappa_d$ 11.2, $6.6\cdot10^{-12}$ at 22.4, $8.7\cdot10^{-5}$ at 44.8 (rows 3 only); the bin to 60 (20 pairs a
-cell, $2.5\cdot10^{-1}$) is certified. 2,450 of 3,024 cell rows (row, family, cell) have a degree by
-\eqref{cal-eq-3.3}; the cost rule leaves 1,625.
-
-{\small
-\begin{longtable}{@{}lrrrr@{}}
-\caption{Ratio of maxima of random halves \eqref{cal-eq-3.5}, over the 329 cells with a reference, by pairs a
-cell (first $m$ of each, adversarial ones included).}\label{cal-tab-3.4}\\
-\toprule
-pairs a cell & 125 & 250 & 500 & 502 (all)\\
-\midrule
-\endfirsthead
-median & 1.46 & 1.39 & 1.33 & 1.32\\
-90th percentile & 3.76 & 3.38 & 3.06 & 2.87\\
-99th percentile, $\zeta$ & 77.9 & 63.7 & 48.0 & 45.4\\
-\bottomrule
-\end{longtable}}
-
-$\zeta = 45.4$ comes from regular cells at $r_s$ 0.25 and 0.5 (99th percentiles 246 and 44; 3.6--8.1 from
-$r_s = 1$; 5.1--10.7 over thin cells): there an adversarial family lies in one half of every population and sets
-its maximum. It falls slowly with population; no cell size brings it near 3. Open (F3): \eqref{cal-eq-3.5} as
-written, or halves of random pairs only.
-
-{\small
-\begin{longtable}{@{}rr*{7}{c}@{}}
-\caption{Far degree $d_{\mathcal C}$ \eqref{cal-eq-3.3}, regular real-$k$ cells, $\zeta = 45.4$, family
-$\mathcal L$/all, by $\kappa_d$ (bin upper edge) and $r_s$ (lower edge). Parentheses: cost rule takes the
-certified route; --: no reference. Thin cells: at most two rules more than regular; lossy: at most
-one.}\label{cal-tab-3.5}\\
-\toprule
-$\kappa_d$ & $\bar L$ & 0.25 & 0.5 & 1 & 2 & 4 & 8 & 16\\
-\midrule
-\endfirsthead
-\toprule
-$\kappa_d$ & $\bar L$ & 0.25 & 0.5 & 1 & 2 & 4 & 8 & 16\\
-\midrule
-\endhead
-0.35 & 3 & (8)/(10) & (6)/(8) & 4/(6) & 4/5 & 4/4 & 4/4 & 2/4\\
- & 4 & (10)/(12) & (8)/(9) & (6)/(8) & 4/(6) & 4/5 & 4/4 & 4/4\\
- & 6 & (17)/(17) & (12)/(13) & 9/(10) & 6/8 & 5/6 & 4/(6) & 4/5\\
- & 8 & (20)/(22) & (17)/(17) & (12)/(12) & 9/(10) & 6/8 & 6/6 & 6/6\\
-0.7 & 3 & 8/(10) & (6)/(8) & 4/(6) & 4/5 & 4/4 & 4/4 & 4/4\\
- & 4 & (10)/(12) & (8)/(9) & (6)/(8) & 4/(6) & 4/5 & 4/5 & 4/5\\
- & 6 & (17)/(17) & (12)/(13) & 9/(10) & 6/8 & 6/6 & 6/6 & (6)/(6)\\
- & 8 & (20)/(22) & (17)/(17) & (12)/(12) & 9/(10) & 6/8 & 6/8 & 6/8\\
-1.4 & 3 & 8/(10) & 6/(8) & 4/(6) & 4/5 & 4/5 & 4/5 & 4/5\\
- & 4 & (10)/(12) & 8/(9) & 6/(8) & (6)/(6) & (6)/(6) & (6)/(6) & 5/(6)\\
- & 6 & (17)/(17) & (12)/(13) & 9/(10) & 6/8 & 6/8 & 6/8 & 6/8\\
- & 8 & (20)/(22) & (17)/(17) & (12)/(12) & 9/(10) & 8/9 & 8/9 & 8/9\\
-2.8 & 3 & 9/(10) & 6/(8) & (6)/(6) & (6)/(6) & (6)/(6) & (6)/(6) & (6)/(6)\\
- & 4 & 10/(12) & 9/9 & 8/8 & 8/8 & 8/8 & 8/8 & 8/8\\
- & 6 & (17)/(17) & (12)/(13) & 9/(10) & 9/(10) & 9/(10) & 9/(10) & 9/(10)\\
- & 8 & (20)/(22) & (17)/(17) & 12/12 & 12/12 & 12/12 & (12)/(12) & (12)/(12)\\
-5.6 & 3 & 10/10 & (10)/(10) & (10)/(10) & (10)/(10) & (10)/(10) & (9)/(10) & (9)/(10)\\
- & 4 & 12/12 & (12)/(12) & (12)/(12) & (12)/(12) & (12)/(12) & (10)/(12) & (10)/(12)\\
- & 6 & (17)/(17) & 13/13 & 13/13 & 13/13 & 13/13 & 13/13 & (13)/(13)\\
- & 8 & (20)/(22) & (17)/(17) & 14/14 & 14/14 & 14/14 & 14/14 & (14)/14\\
-11.2 & 3 & 14/14 & 14/14 & (14)/(14) & (14)/(14) & (14)/(14) & (14)/(14) & (14)/(14)\\
- & 4 & 17/17 & (17)/(17) & (17)/(17) & (17)/(17) & (17)/(17) & (17)/(17) & (17)/(17)\\
- & 6 & 18/18 & 18/18 & 18/18 & 18/18 & (18)/(18) & (18)/(18) & 18/18\\
- & 8 & 22/22 & 22/22 & (22)/(22) & (22)/(22) & (22)/(22) & (22)/(22) & (22)/(22)\\
-22.4 & 3 & 22/22 & 22/22 & 22/22 & (22)/(22) & (22)/(22) & (22)/(22) & (22)/(22)\\
- & 4 & 24/24 & 24/24 & 24/24 & (24)/(24) & (24)/(24) & (24)/(24) & (24)/(24)\\
- & 6 & 26/26 & 26/26 & 26/26 & 26/26 & 26/26 & (26)/(26) & 26/26\\
- & 8 & 30/30 & 30/30 & 30/30 & 30/30 & 30/30 & (30)/(30) & (30)/(30)\\
-44.8 & 3 & 36/36 & 36/36 & 36/36 & (36)/(36) & (36)/(36) & (36)/(36) & (36)/(36)\\
- & 4 & --/-- & --/-- & --/-- & --/-- & --/-- & --/-- & --/--\\
- & 6 & --/-- & --/-- & --/-- & --/-- & --/-- & --/-- & --/--\\
- & 8 & --/-- & --/-- & --/-- & --/-- & --/-- & --/-- & --/--\\
-\bottomrule
-\end{longtable}}
-
-Cost rule (\code{calib.price}): per cell row, far-rule instructions (\code{pm\_far\_tri}, callgrind, SSE2) of 20
-cell pairs at $10^{-\bar L}$, one rule at $d_{\mathcal C}$ against certified. The rest of a pair counts as equal;
-this favours the certified route (it keeps its ladder and exact distance). One rule costs a median 0.76 of the
-certified rules (5th--95th percentile 0.38--1.85). 825 of 2,450 cell rows take the certified route, where $\zeta$
-lifts $d_{\mathcal C}$ above the rules the certificate accepts: mostly $r_s \le 1$, family all, $\kappa_d$ from
-5.6. Degrees 1--40 at $\kappa_d$ 1.4, $r_s = 1$, tol $10^{-6}$ give $\mathcal W_1$ = 88.9 ($\mathcal L$) and
-177.1 (all) instructions a point pair in \eqref{cal-eq-1.1}.
-
-{\small
-\begin{longtable}{@{}lrrrr@{}}
-\caption{$r_s$ against exact $r$: far rules of the sphere of Table~\ref{cal-tab-1.1} (809,950 pairs from
-$r_s = 0.25$; 805,450 at $\bar L = 8$, where a cell is certified), $\mathcal L$ rows, instructions a pair at
-$\mathcal W_1 = 88.9$. By $r$: table of regular real-$k$ cells to $\kappa_d$ 1.4 at exact $r$ (500 pairs a
-cell); exact distance (3.1\,k, Note~8) only where $r_c$ of (8.3) gives another degree than
-$r_s$.}\label{cal-tab-3.6}\\
-\toprule
-$\bar L$ & by $r_s$ & by $r$ & pairs with the distance & choice\\
-\midrule
-\endfirsthead
-3 & 3,434 & 3,948 & 5.3\,\% & $r_s$\\
-4 & 13,172 & 13,537 & 1.8\,\% & $r_s$\\
-6 & 16,320 & 16,462 & 5.3\,\% & $r_s$\\
-8 & 30,381 & 30,044 & 11.9\,\% & $r_s$\\
-\bottomrule
-\end{longtable}}
-
-Cells binned by $r$ need higher degrees at the same edge (12 against 8 at $r = 0.25$, $\bar L = 3$): a pair at
-$r_s = 0.25$ lies at a larger $r$. Keep $r_s$ bins: 0.9--13\,\% cheaper at $\bar L$ = 3--6, 1.1\,\% dearer at
-8, no exact distance (H2). \code{check.py} rebuilds the table from its maxima and prices; a held-out seed (two
-pairs at each corner, two inside each cell, 1,512 pairs, every row and family) has no failure, so no optimiser
-starts are added.
-
-\section{Populations}
-\label{cal-sec-4}
-
-{\small
-\begin{longtable}{@{}p{20mm}p{100mm}p{34mm}@{}}
-\caption{Each set is a deterministic function of its seed; \code{kernel/validation/calibration/calib.py} builds
-the first four.}\label{cal-tab-4.1}\\
-\toprule
-set & content & use\\
-\midrule
-\endfirsthead
-\toprule
-set & content & use\\
-\midrule
-\endhead
-far cells & per cell, at its corner: random triangles below \code{thin\_cond} and thin ones (cap, needle, sliver,
-  height $10^{-2.99}$--$10^{-1.05}$ of base, $\kappa$ 11--977), random rotation, placed along a random direction
-  at the cell's $r_s$; real $k$ and $\operatorname{Im} k/|k|$ = 0.1, 0.3; F3: 500 pairs a cell (20 in the bin
-  from $\kappa_d$ 44.8), seed 1000 plus cell index, and the adversarial families of its class &
-  \eqref{cal-eq-3.2}, \eqref{cal-eq-3.5}\\
-adversarial far & the four families of \code{check\_far} (needle of $\kappa$ 999 above and beside its copy, edge
-  facing its mirror, small triangle facing an edge) at every $r_s$ bin & worst orientation\\
-touching & self, common edge, common vertex; angle 5\textdegree{} to 180\textdegree{}
-  (Section~\ref{cal-sec-2}); shapes and $\kappa$ as above & touching order per cell\\
-held-out & fresh seeds, ten times each cell & acceptance\\
-corpora & \code{stress.py} far and touching sweeps inside the domain, classes of \code{instr.json},
-  icosphere fills of levels 2--4 at $ka$ 1.2--19 & acceptance, cost\\
-known worst & B14's far-silent reproducers (\code{far-silent-pairs.json}, \code{contract}'s \code{far\_needle\_*}
-  and \code{far\_side\_*}), B16's pairs at strong loss and at $\kappa_d = 60$ (\code{strong-loss.patch}), the
-  gate's \code{gap} class (\code{gate-far-below.patch}) & acceptance: inside the domain a failure raises its cell
-  by \eqref{cal-eq-3.3}, never excused; outside, certified route\\
-\bottomrule
-\end{longtable}}
-
-\section{The option}
-\label{cal-sec-5}
-
-\code{fixed\_order} $= -1$ becomes the calibrated mode; \code{peakmom\_opts} fields and \code{opts\_ok} do not
-change.
-
-{\small
-\begin{longtable}{@{}p{20mm}p{40mm}p{26mm}p{66mm}@{}}
-\caption{Modes.}\label{cal-tab-5.1}\\
-\toprule
-\code{fixed\_order} & orders & \code{est} & status 0 asserts\\
-\midrule
-\endfirsthead
-0, certified & ladders (Chapter~\ref{ch:math}) & \eqref{hb-eq-3.5} and floors & \code{est} $\le$ tol by the
-  pair's own ladder (else 5)\\
-$-1$, calibrated & $d_{\mathcal C}$, $n_{\mathcal C}$ of the cell; certified route outside the domain &
-  \eqref{cal-eq-3.4}; certified outside & table acceptance: no held-out or corpus pair above $10^{-\bar L}$ or
-  its \code{est}; not a per-pair certificate (5 when $\varepsilon_\kappa$ exceeds tol); certified outside\\
-$>0$, fixed & that order & $-1$ & nothing\\
-\bottomrule
-\end{longtable}}
-
-Section~\ref{hb-sec-3.8} gets the calibrated meaning of status 0 in the PR that adds the mode. The change of
-$-1$ from 1.2's trusted mode (model orders, \code{est} = tol) is visible to callers: the 1.3.0 release notes
-state it; chapter Validation and benchmarks relabels its trusted rows at F10. Calibrated default (owner,
-$\perp$F1): \code{peakmom\_opts\_default} (certified in 1.2.0) switches at F10, after the accepted table is in the
-kernel and F9 has measured it; the release notes state it.
-
-\section{Cost}
-\label{cal-sec-6}
-
-\begin{equation}
-\mathcal W = \sum_\text{far} \mathcal W_\text{far}(d_{\mathcal C}) + \sum_\text{touching}
-\mathcal W_\text{t}(n_{\mathcal C}) + \mathcal W_\text{cert}.
-\label{cal-eq-6.1}
-\end{equation}
-
-{\small
-\begin{longtable}{@{}cp{40mm}p{34mm}p{30mm}p{36mm}@{}}
-\caption{Sphere of Table~\ref{cal-tab-1.1} projected by \eqref{cal-eq-6.1} (\code{project.py}); instructions as
-a fraction of certified at the same tol. Far degrees: $\mathcal L$ rows of Table~\ref{cal-tab-3.1} at
-$\kappa_d = 0.72$ by $r_s$; 960 pairs below $r_s = 0.25$ certified; $\mathcal W_1 = 107.2$. Touching orders at
-$\zeta = 3$ by class: own (least the sphere's pairs need, \code{pilot\_touch.py}) or coarse (most that Note~2's
-random pairs at $|k| = 6$, $\kappa_d$ 0.8--2.1 need: \code{touch\_need.py} on the 44 of its 150 edge and vertex
-pairs above $10^{-3}$ at status 0, Note~2 \S2.5, and their 88 self pairs); a class takes the certified route
-where cheaper (Section~\ref{cal-sec-3}: coarse vertex pairs at $\bar L = 6$, edge and vertex at 8).
-$\mathcal W_0$ = 3.0\,k: Note~8's far pair after L1--L6 (Table~8.1, scratch, 9.96\,k) less its strip products,
-reduction and ladder line, node mapping (H3) and exact distance.}\label{cal-tab-6.1}\\
-\toprule
-$\bar L$ & touching orders self, edge, vertex: own; coarse & $\mathcal W_0$ = 6.6\,k of e69f8d7: own, coarse &
-  $\mathcal W_0$ = 3.0\,k: own, coarse & touching share at 3.0\,k: own, coarse\\
-\midrule
-\endfirsthead
-3 & 3, 3, 3; 4, 4, 5 & 0.56, 0.64 & 0.36, 0.43 & 32\,\%, 43\,\%\\
-6 & 6, 6, 6; 8, 8, 9 & 0.50, 0.64 & 0.41, 0.54 & 31\,\%, 48\,\%\\
-8 & 8, 7, 7; 10, 11, 13 & 0.54, 0.65 & 0.49, 0.59 & 19\,\%, 34\,\%\\
-\bottomrule
-\end{longtable}}
-
-F4's touching cells choose the column: own where they separate what sets the order, coarse where nothing does.
-Target (measured at F9, not promised): $10^{-3}$ fill of the level-3 sphere at about 118--146~ns per entry on
-this host (0.36--0.43 of the certified fill's 329--339~ns in \code{pilot\_fill.json} and
-\code{probe\_fill2.log}; instructions taken as time; ns per entry $t/N^2$, $N = 1920$, as in chapter Validation
-and benchmarks), against EMK's 18.7--36 on a 3.7~GHz i7-8700K \cite{bm-ref-1}. Touching pairs are then
-38--63~ns; parity with EMK needs them several times cheaper (rank~12), outside this mode.
-
-\section{Kernel hand-off}
-\label{cal-sec-7}
-
-Requirements for the F7 specification; the kernel thread designs and implements.
-
-{\small
-\begin{longtable}{@{}lp{122mm}p{26mm}@{}}
-\caption{Kernel requirements.}\label{cal-tab-7.1}\\
-\toprule
-\# & requirement & from\\
-\midrule
-\endfirsthead
-H1 & tables as named module parameters: bin edges, $d_{\mathcal C}$, $n_{\mathcal C}$,
-  $\zeta\,\text{err}_{\mathcal C}$, domain bounds & Sections~\ref{cal-sec-2}, \ref{cal-sec-3}\\
-H2 & calibrated far pair: $r_s$ and table lookup, one rule; no lower rung, ladder or start; \code{est} by
-  \eqref{cal-eq-3.4} & Sections~\ref{cal-sec-2}, \ref{cal-sec-3}\\
-H3 & per-triangle tables once per call or tile (points and weights per used degree, centred vertices of Note~8's
-  (8.1), diameter, $\kappa$, centroid, radius), written before the parallel loop or by their work item, then
-  read-only & rank 16\\
-H4 & recommended, kernel's choice: group a tile's far pairs by rule across source triangles, several sources per
-  vector (EMK: four) & \cite[\S4.4]{bm-ref-1}\\
-H5 & touching route at the calibrated order, no lower order; domain by the angle of Section~\ref{cal-sec-2} &
-  Sections~\ref{cal-sec-2}, \ref{cal-sec-3}\\
-\bottomrule
-\end{longtable}}
-
-A pair's blocks are bitwise equal alone and inside any block or tile, for any call composition and thread count.
-Certified mode keeps its results and cost (H3 may lower its cost). No ABI change.
-
-\section{Risks}
-\label{cal-sec-8}
-
-{\small
-\begin{longtable}{@{}p{62mm}p{98mm}@{}}
-\caption{Risks and guards.}\label{cal-tab-8.1}\\
-\toprule
-risk & guard\\
-\midrule
-\endfirsthead
-pair inside the domain unlike every calibrated pair & corners, adversarial families, known worst cases,
-  $\zeta$, held-out acceptance; certified mode one field away\\
-kernel change moves errors under a fixed table & held-out subset replayed by \code{ctest} per row (F9)\\
-overlap with research & rank 13 stays the certified one-rule estimate, this mode its calibrated counterpart; rank
-  16's triangle tables are H3\\
-$-1$ slower below $10^{-8}$ & intended: model orders miss tol there\\
-no parameter separates touching orders (F4) & coarse cells under the cost rule (Section~\ref{cal-sec-3}); coarse
-  column of Table~\ref{cal-tab-6.1}\\
-\bottomrule
-\end{longtable}}
-
-
-%======================================================================================
-\chapter{Bug record}
-\label{ch:bugs}\label{hb-sec-5}
-Fixed bugs only; the fixing thread adds the row. Open ids: \code{PROGRESS.md}. Found by the stress suite or the
-trapping build unless stated. Each fix: one commit, regression test in a themed suite (Section~\ref{hb-sec-6.1}),
-named by its message. B11 and B12 share a commit (both change estimate plumbing of \code{pm\_mom\_pair}). The
-stress report prints a one-line Python reproducer per finding (Section~\ref{hb-sec-6.2}). \emph{Silent}: wrong
-value at status 0.
-\begingroup
-\footnotesize\setlength{\tabcolsep}{2pt}
-\begin{longtable}{@{}>{\raggedright\arraybackslash}p{8mm}>{\raggedright\arraybackslash}p{14mm}%
->{\raggedright\arraybackslash}p{34mm}>{\raggedright\arraybackslash}p{38mm}%
->{\raggedright\arraybackslash}p{30mm}>{\raggedright\arraybackslash}p{32mm}@{}}
-\caption{Bugs (B), harness defects (R), build, performance and hygiene defects (P).}
-\label{hb-tab-5}\\
-\toprule
-id & severity & mechanism & symptom & fix & regression test\\
-\midrule
-\endfirsthead
-\toprule
-id & severity & mechanism & symptom & fix & regression test\\
-\midrule
-\endhead
-\bottomrule
-\endfoot
-\bugid{B1} & critical, silent & Miller start degree from the padding lanes ($|\kappa|=|k|$); no
-overflow guard & touching pairs not scale invariant for $|k|\gtrsim100$ (status 0 with \code{est}
-0; \code{est} $10^{308}$; NaN) & a189ae4: Algorithm~\ref{hb-alg-4.1}; edge swap at
-$k\,d=100$ from $2.5\cdot10^{-9}$ to $4\cdot10^{-12}$; independent reference within
-$7.5\cdot10^{-11}$ at $k\,d=60$ & \code{self pair, vertices
-rotated, at |k| = 2.4e6 \dots}, \code{common-edge pair at |k| = 2.4e6 \dots}, \code{common-vertex
-pair at |k| = 2.4e6 \dots}, \code{self pair at |k| = 2.4e6 \dots}\\
-\bugid{B2} & high, silent & \code{pieces\_pair} read unrequested families into \code{est}
-(uninitialised stack) & \code{est} and status of split and overlapping pairs depended on thread
-count and batching & be69c51 & \code{piercing contact, A alone: estimate independent of the
-stack and within tol}\\
-\bugid{B3} & crash & \code{snap\_pair} could map two vertices of a triangle to one vertex of the
-other (needle with a sub-snap edge) & degenerate pair; out-of-bounds access in \code{pm\_touch\_tri}
-(segfault in release) & b7fef5b: two-pass snap, degeneracy status & \code{needle with a
-sub-snap tip edge touching at the tip: evaluated, swap-symmetric}\\
-\bugid{B4} & high, silent & contact test with Gram-determinant barycentrics; these cancel as
-thinness$^2$ on slivers & base piercing missed, split skipped, value 1700 times wrong &
-8ee3f3a: cross-product barycentrics (condition $1/\text{area}$) & \code{sliver base piercing a
-face at the shared apex: both roles agree}\\
-\bugid{B5} & medium, silent & point entry on-plane test $|w_0|\le10^{-13}d$ blind to coordinate
-rounding & $S'$ at the centroid of a $10^{-6}$ triangle at offset 3: the $\pm\tfrac12\nrm$
-limit, not the principal value & 4e513fe: tolerance includes 64 ulp of the largest
-coordinate & \code{centroid of a 1e-6 triangle at a 3 m offset: principal value}\\
-\bugid{B6} & high, silent & remainder check compared the capped rule (40) with the rule six
-degrees from the uncapped model degree (also 40) & near pairs at $k\,d\gtrsim30$: \code{est\_rem} 0,
-value 10\,\% off at $k\,d=100$, status 0 & 558ae10: cap in \code{setup},
-\eqref{hb-eq-3.6}; lifted copy at $k\,d=99$, tol $10^{-4}$: \code{est}
-$8.5\cdot10^{-5}$ at status 0 to 1.7 at status 5; capped check gives $2.9\cdot10^{-5}$ for a
-true $8.6\cdot10^{-9}$ ($k\,d=45$) & \code{under-resolved near pair not met}\\
-\bugid{B7} & note, see B12 & composed $\mathcal K$ of two needles sharing their short edge
-cancels at $O(h)$ & $\mathcal K$ carries the moment error times $1/h$;
-$\|\mathcal K\|\approx10^{-7}\|\mathcal L\|$ ($h=10^{-6}$) & special case of B12: since 9d3179a
-status 5 (\code{est} $\approx1$); harness measures $\mathcal K$ against
-$\max(\|\mathcal K\|,\|\mathcal L\|)$ & --\\
-\bugid{B8} & medium, silent & padding lanes at distance 1 evaluated $e^{\ii k}$ of a growing kernel
-($\operatorname{Im}k=-4\cdot10^{5}$) & overflow in zero-weight lanes gave NaN estimate: self
-\code{est} 0 (status 0), common edge \code{est} $10^{308}$ & 6443cf7 & \code{self pair, vertices
-rotated, at k = (2 - 0.4i) 1e6 \dots}, \code{common-edge pair at k = (2 - 0.4i) 1e6 \dots},
-\code{common-vertex pair at k = (2 - 0.4i) 1e6: A, C and the estimate of the unit-size pair}\\
-\bugid{B9} & medium (status 3) & sinh rule divided by the length of an empty piece & slivers of
-$h=10^{-9}$ in touching arrangements returned NaN & 45ea558 & \code{sliver of height 1e-9 sharing a
-vertex: evaluated in both roles, at its floor}\\
-\bugid{B10} & high, silent & relative change of $A$ judged at the scale of $C$ when $C$ is larger
-($C/A\sim1/d$) & not scale invariant; two nearly coincident caps: \code{est}
-$4\cdot10^{-6}$ at tol $3\cdot10^{-5}$, $A$ $10^{-4}$ off & 2fe4112: \eqref{hb-eq-3.1};
-test 5840f5c &
-\code{near pair at 1e-3 of its size: A, C and the estimate of the unit-size pair}\\
-\bugid{B11} & medium, silent & moments scale with areas known only to $\epsilon\kappa$ from the
-vertices & self pair, cap of height $10^{-6}d$: $2\cdot10^{-11}$ off, \code{est} $10^{-16}$ at
-tol $10^{-13}$ & 9d3179a: \eqref{hb-eq-3.8} & \code{self pair of a cap of height 1e-6: estimate at
-the rounding floor of its area}, \code{sliver of height 1e-9 sharing a vertex: evaluated in both
-roles, at its floor}\\
-\bugid{B12} & high, silent & edge terms of composed $\mathcal K$, $n\mathcal K$, $n\mathcal L$
-cancel by thin-triangle aspect ratio, with independent outer errors & cap source,
-$\kappa=3\cdot10^{4}$: $\mathcal K$ block $6\cdot10^{-7}$ of $\mathcal L$ off at tol
-$10^{-8}$, \code{est} $8\cdot10^{-9}$ & 9d3179a: Algorithm~\ref{hb-alg-3.3} & \code{K of a near pair
-with a cap source: the composed block within 10 tol of L}\\
-\bugid{B13} & critical, silent & composed blocks of a contact pair sum the edge terms of its
-pieces, which cancel by thin-piece aspect ratio; \code{pieces\_pair} returned no earlier rung,
-so Algorithm~\ref{hb-alg-3.3} never judged them & needle ($\kappa=4\cdot10^{5}$), vertex on the
-edge of a thin triangle: $\mathcal K$ 120\,\% off at tol $10^{-6}$, \code{est}
-$1.7\cdot10^{-7}$, status 0; 99 of 240 random thin contact pairs above tol at status 0
-& 1.2: earlier rungs summed through the pieces; second pass takes pieces again at
-$0.3\,\text{tol}/\alpha$ & \code{K of a T-junction with a needle source: the composed block within
-tol}; stress \code{contact/blocks}\\
-\bugid{B14} & high, silent & far ladder took the change between its first two rules, credited
-at model rate $s$, as the error of the finer one; a far edge its last change alone. Below
-distance ratio 1, degree 28 to 32 rules of a needle, or of a pair side-on to an edge, agree
-far closer than their error & far pairs at gap$/d$ 0.26 to 0.4: status 0, errors 11
-to 40~tol (needle above its copy: $C$ 35~tol at tol $10^{-10}$; small triangle facing an edge: $D$
-24~tol; \code{stress.py far}: 21 silent, 311 above tol of 7776; research thread) &
-53242e1, 956f20b: below ratio 1 a guard rung, credit at side-on rate, no credit onto
-the plateau of a thin pair, far edges on two changes (Algorithm~\ref{hb-alg-3.2}) & \code{far pair,
-needle above its copy at gap/d 0.260: A, B, C and D within 10 tol of order 40} and its five siblings
-in the \code{contract} suite; \code{stress.py far}; \code{far pairs on both sides of distance ratio
-1 in one block equal single calls} (\code{batch})\\
-\bugid{B15} & low, silent & \code{pm\_classify} and \code{edge\_start} tested the far degree against
-40 after a fixed order replaced it & fixed order 41 to 64 (accepted) sent far pairs and far
-edges to the near route (order stops at 32, remainder rule follows tol): small
-triangle facing an edge at gap$/d$ 0.26, $k\,d=2.4$, $p=2$: $A$ $1.8\cdot10^{-10}$, $B$
-$1.1\cdot10^{-9}$ off at orders 41 to 64, against $1.7\cdot10^{-12}$ at 40 (validation
-thread) & 4b3b8c3: fixed order keeps the far class, rule capped at 40 (touching and
-near at 32) & \code{far pair at fixed order 64: A, B, C, D of the rule of degree 40}\\
-\bugid{B17} & high, silent & switch of a near source to exact ray moments, and the floor, judged
-the cancellation $10^{-15}\gamma$ of its shapes in the closed forms alone; the subtracted
-series grows it by $\sigma$ \eqref{hb-eq-3.7}, shared by every rung & near pairs at status 0
-above tol: ten of research Note~8's random near set at $|k|d=7.2$ at 1.0 to 13.6~tol ($D$ or
-$B$, sources of $\gamma$ 107 to $7\cdot10^{10}$; research thread); 16 of 2160
-sweep runs (60 random pairs, $|k|d$ 2.4 to 24, $p$ 1 to 3, tol $10^{-6}$ to $10^{-12}$) at 1.1
-to 15~tol & 7da0323: $10^{-15}\gamma\sigma$ in the floor; thin route also from
-$10^{-15}\gamma\sigma>\text{tol}/10$ at $\gamma>100$ (Section~\ref{hb-sec-3.5}). The ten: within
-0.14~tol; sweep's 16: 14 within 0.22~tol, 2 at status 5. 31 runs at tol $10^{-9}$,
-$10^{-12}$: status 0 to 5, \code{est} 1.0 to 140~tol above error; 29 of them within
-tol before (9 at threshold 10, which cost the gate's overlap and piercing pairs 13\,\% and
-3\,\%) & \code{near pair, thin triangle by an edge, Note 8 case 0: A, B, C and D within tol of tol
-1e-12} and its three siblings in the \code{contract} suite\\
-\bugid{B23} & crash & point and plane-wave entries never tested output arrays against NULL
-& NULL $S$, $S'$, $\nabla S$ or $P$: segfault, not status 1 (validation thread) & ffd28cc:
-outputs optional (NULL = absent), status 1 \code{null requested output} & \code{points, S null}
-and its two siblings, \code{plane waves, P null} (\code{contract})\\
-\bugid{B25} & high (status 5) & \code{pm\_sinh\_rule} stopped silently at its 432-point arrays,
-dropping the rest of a level (up to 16 pieces of 288 points) & overlaps lifted $10^{-6}$
-to $10^{-9}$: status 5, $A$ 30 to 46\,\% off against \code{est} $1.6\cdot10^{-4}$ to 0.37; near
-pair lifted $1.9\cdot10^{-5}$: $D$ 36\,\% off & b119ef7: near levels in chunks of whole pieces
-(\code{line\_rule}); thin rays and touching levels in arrays of their bound (1152, 2880 points) &
-\code{lifted\_part}, \code{lifted\_tilt}, \code{lifted\_copy}, \code{near\_cap} (\code{extremes})\\
-\bugid{B28} & low & \code{pm\_fpenv\_enter} loaded x87 control word 0x037F (64-bit
-precision), against its comment and Section~\ref{sec:numerics} (53-bit) & none: the kernel's only
-x87 instructions load and store the control word; suite and \code{stress.py} run without
-fault under 0x025F (53-bit, precision exception unmasked) on Linux and Windows (documentation
-thread) & 2d37d06: 0x027F & \code{fpenv} (\code{contract})\\
-\bugid{B22a} & crash & \code{pieces\_pair} re-split a contact piece pair without bound &
-five triangles within $5.3\cdot10^{-10}$ of partner's plane, tol $10^{-6}$: four overflowed an
-8~MB stack; fifth ran 86~s, 79 splits deep (validation thread) & 3dc0342: splits
-stop two deep (\code{piece\_depth}); deeper piece pair returns \code{est} 2 at status 5, left
-out. The five: status 5 within \code{est} (0.24 to 2.2), under 4~s, at most
-658~KB; \code{stress.py} and both near-coplanar corpora bitwise unchanged &
-\code{coplanar\_lifted} (\code{contract})\\
-\bugid{B31} & low & ctest \code{build\_mex} loaded \code{lib/peakmom.so}, absent in a tree
-with only a Debug or coverage build (\code{peakmom\_debug.so}) & with Octave,
-\code{make coverage} and the \code{debug} preset failed at \code{build\_mex} (build
-thread) & 9cd4a24: \code{PEAKMOM\_DLL}, the build's library & \code{build\_mex} in the nightly
-\code{coverage} job\\
-\bugid{B30} & medium, silent & under \code{fixed\_order} $\ne0$ \code{pieces\_pair} formed no
-\code{est}: pair cut into pieces ended at status 0, \code{est} $-1$; piece pair left out
-unreported (found with B22a) & \code{fixed\_order} $-1$, 2063 corpus calls: 318 with \code{est}
-above tol unreported, incl.\ the five triangles of B22a (tol $10^{-6}$), $A$ 0.12 to 0.61 off &
-1701f98: under $-1$, \code{est} is the larger of the largest piece-pair \code{est} and the
-reaches over the sum's size. The 318: status 5, \code{est} 1.05~tol to 21 (83 on AVX2,
-AVX-512; the five 0.24 to 2.1, four leaving out nested piece pairs above 1 as at order 0,
-$A$ 0.16 to 0.61 off); 439 at status 0 with \code{est} \code{tol}; rest unchanged; orders 0 and
-4 bitwise unchanged (deposit kernel/b30-trusted/) & \code{trusted\_pieces} (\code{contract})\\
-\bugid{B32} & medium, silent & upward recurrence of \code{ray\_moments} lost a factor $\delta$ per
-step ($\delta$: distance of $\vc x$ from the ray over its length) & small triangle facing an edge
-at gap$/d$ $0.24+j$~ulp, $kd$ 0.3, order 2 (\code{stress.py} far pair at $j=2$): $A$ 1.0 to
-$1.2\cdot10^{-9}$ off at tol $10^{-10}$, $10^{-12}$; status 0 up to 11 tol or status 5 up
-to 25 \code{est} (found with B26) & f9f2f9d: Gauss--Legendre from $\delta=0.5$
-(Section~\ref{sec:near}); 13 gaps $j=-6$ to 6 at status 0 within $4.5\cdot10^{-13}$ (tol
-$10^{-10}$) and $1.3\cdot10^{-14}$ (tol $10^{-12}$) on the three libraries; ray moments within
-$8\cdot10^{-16}$ of 40 digits for $\delta$ 0.5 to $10^4$ (deposit kernel/b26-rays/) &
-\code{near\_plateau} (\code{contract})\\
-\bugid{B26} & high (status 3, 5) & \code{ray\_moments} took $\rho^2$, least squared distance of
-a thin source's ray, as $c-b^2/4a$, and $\int_0^1du/R$ as the log of $(r_1+s_1)/(r_0+s_0)$ or its
-mirror; both lose every digit at $\rho\approx10^{-8}|\vc x-c|$ & common-vertex pair, source
-rising $3.1\cdot10^{-9}$ and $2.7\cdot10^{-8}$ ($k$ 0 to 60, $p$ 1 and 3, tol $10^{-6}$ to
-$10^{-12}$): status 3 on 26 of 32 calls; near pair $1.9\cdot10^{-5}$ diam apart, tol
-$10^{-10}$: $C$ $2.2\cdot10^{-7}$ off against \code{est} $7.3\cdot10^{-9}$ after 14~s & 0db2c4b:
-$\rho^2$ from the vectors and bases of Section~\ref{sec:near}; the 32 calls at status 5 ($B$
-$1.3\cdot10^{-14}$ off at tol $10^{-12}$); near pair $C$ $1.0\cdot10^{-11}$ off in 1.1~s
-(deposit kernel/b26-rays/); composed $n\mathcal L$ estimate of a needle above its
-copy misses its floor (B35) & \code{lifted\_vertex}, \code{near\_cap} (\code{extremes})\\
-\bugid{B33} & high & \code{ctest} host check ran a loop that icx folds to \code{return 0};
-it passed on any CPU & icx build on a CPU without AVX-512: every \code{peakmom\_v4} suite
-failed with illegal instruction (build thread) & 0f87a06: check asks the CPU
-for the features \code{peakmom\_cpu\_v3} or \code{v4} asks & job \code{intel} on an AVX2
-runner\\
-\bugid{B34} & low & \code{fpenv} case compared the in-call quotient with 0 after the call,
-under the caller's modes & under ifx, flush to zero also sets DAZ, reading the correct
-subnormal as 0: failed on all three libraries (build thread) & 0f87a06:
-\code{ieee\_class} of the quotient, positive subnormal & \code{fpenv} (\code{contract}) in
-job \code{intel}\\
-\bugid{B35} & low, silent & composed-block estimate took $e_2$, the change between edge rungs;
-it misses edge-block rounding amplified by their cancellation. $\alpha$ took
-edges $l$ to 3 at once and, for $\mathcal K$, the change of $n\mathcal L$ & $n\mathcal L$ of the
-needle above its copy ($3.5\cdot10^{-6}$ of $L$, $\alpha\approx10^8$; gap$/\diam$ 0.20--0.25,
-$k\diam$ 0.3, tol $10^{-8}$, $10^{-10}$) against a long-double quadrature: status 0 1.17
-\code{tol} off (gap$/\diam$ 0.25, tol $10^{-8}$; AVX2, AVX-512); status 5 up to
-$3.97\,$\code{est} off; $\mathcal K$ of two needles on their short edge (\code{stress.py swap})
-status 0 1.02 \code{tol} off (SSE2) & 6b7a1af: $\mathrm{est}\ge4.4\cdot10^{-16}\alpha$,
-$\alpha$ one edge at a time (Algorithm~\ref{hb-alg-3.3}): every such call status 5 within
-$1.55\,$\code{est} (deposit kernel/b35-floor/) & \code{composed\_floor} (\code{contract})\\
-\bugid{B22b} & high (status 5) & contact triangle within a few \code{snap}$\cdot\diam$ of its
-partner's plane took the contact route; its piece pairs at that height need more splits than
-\code{piece\_depth} allows & five triangles of B22a ($kd$ 2.4, $p$ 1, tol $10^{-6}$, $10^{-8}$,
-$10^{-12}$): status 5, \code{est} 0.24 to 2.2, $A$ 0.16 to 0.61 and $C$ 0.21 to 0.70 off (found
-with B22a) & 5153fb6: lifted (Section~\ref{sec:contact}). Tol $10^{-6}$, $10^{-8}$: status 0,
-$A$, $C$ within 0.08~tol of $A_0-H/2$, $-J/2$; except pair 4 at $10^{-8}$: status 5
-with its projection (B36). $10^{-12}$: $A$ within $3.5\cdot10^{-13}$. 2042 corpus calls: 48
-status 5 to 0 (46 on AVX2, AVX-512) within 0.08~tol of the first-order expansion; none
-0 to 5; every changed \code{est} lower; 1759~s (master 1718~s). \code{fixed\_order} $-1$:
-31 status 0 (up to $1.6\cdot10^{10}$~tol off) to 5 within 3.4~\code{est}, 374~s (35~s).
-\code{stress.py} bitwise unchanged (deposit kernel/b22b-lifted/) &
-\code{coplanar\_lifted} (\code{contract})\\
-\bugid{B38} & low & with $C$ alone of an overlap, no family left for \code{pieces\_pair}; its
-\code{est} (largest over wanted families) was that of none, $-1.8\cdot10^{308}$;
-negative, it skipped floor $\varepsilon_\kappa$ \eqref{hb-eq-3.8} & B22a's five projections,
-$C$ alone, tol $10^{-6}$: status 0, \code{est} $-1.8\cdot10^{308}$ (found with B22b) &
-8d68293: \code{est} 0 for no family, so $\varepsilon_\kappa$ ($7.6\cdot10^{-16}$ to
-$1.3\cdot10^{-14}$ there), $C$ null; \code{stress.py} and corpus bitwise
-unchanged (deposit kernel/b38-est/) & \code{coplanar\_overlap} (\code{geometry})\\
-\bugid{B37} & medium, silent & under \code{fixed\_order} $-1$ a pair outside the calibrated routes
-and angles (no shared vertex below $r_s=0.25$, touching below $5^\circ$, contact beyond the
-shared vertices; Table~\ref{cal-tab-2.2}) took the a-priori order on trust, \code{est} $=$ tol & tol
-$10^{-4}$, $10^{-6}$, $10^{-8}$: status 0 up to $3.7\cdot10^3$, $1.95\cdot10^4$,
-$2.6\cdot10^5$~tol off: overlaps and lifts, tilted contacts, lifts at a shared vertex, near pairs at
-gap$/d$ 0.05--0.2 (calibration thread), contact beyond a shared vertex at
-$19.5^\circ$ (31.6~tol) & PR \#99: such a pair classified and run as at 0, a batch far pair
-in place; B30's $-1$ piece-pair estimate (no longer reached) removed. Calibration
-thread's 287 pairs at these tols: $-1$ outside equals order 0 bitwise; batch far pair within
-0.13~tol of tol $10^{-12}$; $-1$ inside and order 0 as master. 2042 corpus calls under $-1$: 1766
-move to order 0 bitwise (master beyond tol $+\,10$~\code{est} of it on 994; 421 status 0 to 5,
-each 8.3 to $2.6\cdot10^{11}$~tol from it; 21 from 5 to 0); 1841~s (master 415~s).
-\code{stress.py} bitwise unchanged except four $-1$ calls outside, at order 0's \code{est}
-(deposits calibration/b37/, kernel/b37-outside/) & \code{trusted\_outside} (\code{contract})\\
-\bugid{R1} & harness & \code{reference.py} split the inner triangle about the field-point
-projection into three signed sub-triangles, which cancel by thin-inner aspect ratio; its outer
-tanh-sinh rule about the shared vertex missed an edge grazing the face
-$9^\circ$ away & first full \code{-{}-ref} run: 81 ``silent'' cases, all caps of
-$d^2/2A\ge2\cdot10^{4}$ ($D$ of a cap of $3\cdot10^{4}$ 19 times off; library within
-$5\cdot10^{-9}$ of its point-potential route); grazing pair $A$ $8\cdot10^{-5}$, $C$ 20\,\%
-off, varying with resolution (library within $6\cdot10^{-8}$ of a graded composite rule over
-its point potentials) & d71f0f2: well-shaped triangles, integrator at two resolutions, cases
-whose references differ beyond tol$/10$ set aside; 1.2 (c730d86): thin and grazing pairs
-(Section~\ref{hb-sec-6.2}) & \code{stress.py -{}-ref}\\
-\bugid{P1} & build & presets hard-coded Windows paths; non-PIC objects; \code{-static-}\allowbreak\code{libgfortran}
-into a \code{.so}; two \code{-Werror} false positives & no Linux build & d7dabd9 & \code{ctest}\\
-\bugid{P2} & build & loaders looked for \code{*.dll} only & Python and MEX failed on Linux & d7dabd9
-& \code{example\_py}\\
-\bugid{P3} & perfor\-mance & AVX-512 library slower than AVX2 on far pairs; loader prefers it
-& far pairs 20.9 against 16.4~$\mu$s (1240 against 754 at $k\,d=24$) & 862f22b:
-\code{-mprefer-}\allowbreak\code{vector-width=256} & \code{bench.py}\\
-\bugid{P4} & hygiene & stray artefacts in the tree & -- & d7dabd9 & --\\
-\bugid{P5} & build & glibc hides \code{Dl\_info} and \code{dladdr} unless \code{\_GNU\_SOURCE}
-precedes the first system header & gateway did not compile on Linux with Octave; \code{make
-build} stopped & PR \#5: guarded define at gateway top & \code{example\_octave}\\
-\bugid{P6} & build & \code{peakmom.py} installed under \code{share/peakmom}, so its \code{../lib}
-was \code{share/lib} & \code{import peakmom} from an install tree failed & PR \#9: package
-\code{peakmom} beside the libraries; loader searches its own directory, its parent and
-\code{../lib} & \code{install\_py}\\
-\bugid{P7} & build & gfortran 16 (Homebrew macOS, MSYS2 UCRT64 Windows) flags \code{bd} of
-\code{compose\_l3} as maybe uninitialised: zeroed and read only under \code{if (line)},
-a guard the compiler does not follow & \code{pm\_compose.f90} failed under \code{-Werror}
-& PR \#14: \code{bd} zeroed per source function, results bitwise equal & \code{make build}
-with gfortran 16 (CI)\\
-\bugid{P8} & build & \code{profile\_sampler.c} (Windows-only body) and \code{-Wl,-z,nodelete}
-(ELF-only) applied on every non-Windows host & \code{-DPM\_PROFILE=ON} stopped on an empty
-translation unit under \code{-Wpedantic -Werror}; macOS linker rejects \code{-z nodelete}
-& sampler on Windows only (profiling stays x86-64, \code{PM\_PROFILE\_MARCH});
-\code{nodelete} off Windows and macOS & \code{-DPM\_PROFILE=ON} links \code{profile\_peakmom} on
-Linux; CI \code{macos}\\
-\end{longtable}
-\endgroup
-
 \chapter{Limits}
 \label{ch:limits}\label{hb-sec-9}
 \begin{longtable}{@{}p{38mm}p{120mm}@{}}
@@ -4105,38 +3292,31 @@ floor (error within $10\,$\code{est}, both below $10^{-12}$): arithmetic, not la
 Touching pairs at loose tol & ladders start at order 3 \eqref{hb-eq-3.2}; orders 3 and 4 agree by
 accident on a quarter of common-edge and a third of common-vertex pairs: at tol $10^{-3}$, 44 of 150
 random such pairs end at status 0 above tol, 2 above $10\,$tol (up to 21 tol), for tol
-$\ge3.55\cdot10^{-4}$. Open (B20): rung 4's middle order 3 after rung 3, only at $n_1=3$, removes
-them; order 4 first costs $+8.1\,\%$ of the sphere fill (\code{docs/RESEARCH.md} §2.5).\\
+$\ge3.55\cdot10^{-4}$. Open (B20).\\
 Bow-tie needles & two needles meeting at a short edge, a long edge of each on one line
 (\code{stress.py ladder} bow-tie): $B$, $D$ converge algebraically; no start or credit is honest.
 6 cases at status 0 above tol at tol $10^{-2}$ (up to 4.8 tol); 12 with order 4 first (up to 5.9
-tol). Open (\code{docs/RESEARCH.md} proposal 18).\\
+tol). Open.\\
 Ridges no level follows & Section~\ref{hb-sec-4.5} covers a near-set ridge through the far end and
 one entering and leaving a piece; a ridge diagonal to all three levels falls back to status 5 (none
 seen: nearly coincident triangles with no shared simplex are near, not touching).\\
 Near pairs as the gap closes & gap $0.1\,d$ to $0.001\,d$: outer points 6.8 times, instructions 3.9
-times at tol $10^{-3}$, 5.4 times at $10^{-6}$, all in the outer rule (each point also integrates
-the remainder; \code{docs/RESEARCH.md} §2.1, §2.4). Specified: remainder once per pair; static
-lanes by homogeneity on parallel and tilted planes (Notes 2 and 9).\\
+times at tol $10^{-3}$, 5.4 times at $10^{-6}$, all in the outer rule.\\
 Near edge against a thin triangle & $kd=7.2$: ten pairs at status 0 up to 13.6 tol in $D$
-(\code{docs/RESEARCH.md} §8.2), within 0.14 tol since B17. Eleventh: $C$ at 1.31 tol, outer rule
+within 0.14 tol since B17. Eleventh: $C$ at 1.31 tol, outer rule
 over a needle.\\
 Fills at loose tol & tol $\ge10^{-4}$: at $10^{-3}$ a far pair spends 62\,\% of instructions
-outside point evaluations (5b12935); near pairs stay near where the far model would accept them.
-Specified (\code{docs/RESEARCH.md} §8.3).\\
+outside point evaluations (5b12935); near pairs stay near where the far model would accept them.\\
 Shallow piercing pairs & where snapping moves a vertex within \code{snap} of the other plane into
 it, $C$ is 0.88--2.5\,$|C|$ off at status 0; below crossing angle about 0.1 mostly status 5,
-\code{est} up to $10^8$ below error. Specified: route by homogeneity about the common segment
-($p=1$, $kd_{\max}\le7.5$), and a floor where snapping moves a contact point
-(\code{docs/RESEARCH.md} §9.6).\\
+\code{est} up to $10^8$ below error.\\
 Triangles within a few \code{snap}$\cdot\diam$ of the partner's plane & in contact, no shared
 vertex: lifted (B22b). Shared vertex: a piece pair needing a third split is left out, status 5
 (B22a), $A$ up to $3.7\,$\code{est} off at tol $10^{-6}$ (B22c, open). A contact rising more than
 $\eta\,d_m/q$ can end at status 4 (B39).\\
 Contacts near overlap & vertex contacts folded by at most 0.03 rad: status 5 on 146 of 188 calls at
 $kd$ 2.4, tol $10^{-8}$, \code{est} up to 122 times below error (B27); common edge folded by
-$1.5\cdot10^{-5}$: status 0 at 3.87~tol, tol $10^{-12}$ (B29). Specified: route by homogeneity
-about the touching point ($p=1$, $kd_{\max}\le7.5$; \code{docs/RESEARCH.md} §10.4).\\
+$1.5\cdot10^{-5}$: status 0 at 3.87~tol, tol $10^{-12}$ (B29).\\
 Reference integrator & nearly coincident pairs: the two-resolution guard of \code{reference.py}
 still sets aside cases where its cuts miss a near set that is a whole face (stacked thin pairs at
 gaps below the tanh-sinh step); there the library's point-potential route and swap symmetry decide
@@ -4193,20 +3373,6 @@ involved in the method of moments'', IEEE Trans.\ Antennas Propag.\ 66(4), 2018;
 \bibitem{bm-ref-woo} A.~C. Woo, H.~T.~G. Wang, M.~J. Schuh, M.~L. Sanders, ``Benchmark radar targets
 for the validation of computational electromagnetics programs'', IEEE Antennas Propag.\ Mag.\
 35(1), 84--89, 1993.
-\bibitem{cal-ref-2} BEM++ 3.x source: \code{global\_parameters.cpp}, \code{context.cpp};
-github.com/bempp/bempp-legacy.
-\bibitem{cal-ref-3} T. Betcke, M.~W. Scroggs, ``Designing a high-performance boundary element
-library with OpenCL and Numba'', Comput.\ Sci.\ Eng.\ 23(4), 18--28, 2021; \code{parameters.py},
-github.com/bempp/bempp-cl.
-\bibitem{cal-ref-4} SCUFF-EM source: \code{PanelPanelInteractions.cc}, \code{AssessPanelPair.cc};
-github.com/HomerReid/scuff-em.
-\bibitem{cal-ref-5} BEAST.jl source: \code{doublenumwiltonsauterqstrat.jl}; github.com/krcools/BEAST.jl.
-\bibitem{cal-ref-6} J. D\"olz et al., ``Bembel: the fast isogeometric boundary element C++
-library'', SoftwareX 11, 2020.
-\bibitem{cal-ref-7} H. Harbrecht, R. Schneider, ``Wavelet Galerkin schemes for boundary integral
-equations: implementation and quadrature'', SIAM J.\ Sci.\ Comput.\ 27(4), 1347--1370, 2006.
-\bibitem{cal-ref-8} M.~A. Khayat, D.~R. Wilton, ``Numerical evaluation of singular and
-near-singular potential integrals'', IEEE Trans.\ Antennas Propag.\ 53(10), 3180--3190, 2005.
 \end{thebibliography}
 \endgroup
 
@@ -4274,8 +3440,7 @@ result (\code{pm\_moments}, \code{pm\_compose}, \code{pm\_touch}, \code{pm\_near
 \code{bench.py}. Results stay bitwise identical unless the arithmetic changes; then \code{test\_accuracy} and the
 stress similarity and swap checks are the gate. \code{make memcheck} after any change that adds state (record,
 work array).
-\item Fix: regression test that fails on the old source, one commit, a row in Chapter~\ref{hb-sec-5}.
-\item Candidates with measured headroom: ranked proposal table in \code{docs/RESEARCH.md}.
+\item Fix: regression test that fails on the old source, one commit.
 \end{enumerate}
 
 \end{document}

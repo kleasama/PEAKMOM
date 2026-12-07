@@ -75,9 +75,8 @@ Declarations: `kernel/peakmom.h`. Details: manual, Tutorial and Implementation n
 
 | for | read |
 |---|---|
-| method, API, validation, bugs, limits | manual: [PDF](https://github.com/kleasama/PEAKMOM/releases/latest/download/peakmom.pdf), [`manual` run](https://github.com/kleasama/PEAKMOM/actions/workflows/manual.yml) artifact, `docs/peakmom.tex` |
-| research, ranked proposals | [`docs/RESEARCH.md`](docs/RESEARCH.md) |
-| progress, open bugs | [`PROGRESS.md`](PROGRESS.md) |
+| method, API, validation, limits | manual: [PDF](https://github.com/kleasama/PEAKMOM/releases/latest/download/peakmom.pdf), [`manual` run](https://github.com/kleasama/PEAKMOM/actions/workflows/manual.yml) artifact, `docs/peakmom.tex` |
+| progress | [`PROGRESS.md`](PROGRESS.md) |
 | contributing | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | citation | [`CITATION.cff`](CITATION.cff) |
 
@@ -91,14 +90,13 @@ Declarations: `kernel/peakmom.h`. Details: manual, Tutorial and Implementation n
 | `kernel/exports.def` | Windows export list |
 | `kernel/CMakeLists.txt`, `CMakePresets.json` | build; presets `release`, `debug`, `coverage`, `release-tdm`, `debug-tdm` |
 | `kernel/examples` | PEC plate tutorial in five languages (run by `ctest`) |
-| `kernel/test`, `kernel/validation` | accuracy suite (27 reference pairs), ten themed suites (389 checks in 148 `ctest` tests per library), stress suite (18 checks), independent integrator, calibration harness, benchmarks |
+| `kernel/test`, `kernel/validation` | accuracy suite (27 reference pairs), ten themed suites (389 checks in 148 `ctest` tests per library), stress suite (18 checks), independent integrator, benchmarks |
 | `kernel/run_pec_plate_demo.py` | PEC plate current and RCS to CSV, NPY, PNG |
 | `kernel/run_pec_sphere_demo.py`, `run_dielectric_sphere_demo.py` | sphere runs plotted against Mie |
 | `kernel/peakmom_farfield.py` | far field and RCS of an RWG current |
 | `lib/` | built libraries (untracked) |
 | `Makefile`, `pyproject.toml` | pipeline; Python package |
 | `docs/peakmom.tex` | manual |
-| `docs/RESEARCH.md` | research notes, ranked proposals |
 | `docs/logo` | logo |
 | `PROGRESS.md` | project tracker |
 | `CONTRIBUTING.md`, `CITATION.cff`, `LICENSE` | contributing, citation, licence |
@@ -106,7 +104,7 @@ Declarations: `kernel/peakmom.h`. Details: manual, Tutorial and Implementation n
 
 ## Releases
 
-ABI unchanged across releases. Bugs and fixes: manual, Bug record.
+ABI unchanged across releases. Defects: manual, Limits.
 
 | version | date | tag |
 |---|---|---|
