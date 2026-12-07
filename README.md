@@ -91,7 +91,7 @@ Declarations: `kernel/peakmom.h`. Details: manual, Tutorial and Implementation n
 | `kernel/exports.def` | Windows export list |
 | `kernel/CMakeLists.txt`, `CMakePresets.json` | build; presets `release`, `debug`, `coverage`, `release-tdm`, `debug-tdm` |
 | `kernel/examples` | PEC plate tutorial in five languages (run by `ctest`) |
-| `kernel/test`, `kernel/validation` | accuracy suite (27 reference pairs), ten themed suites (389 checks in 148 `ctest` tests per library), stress suite (18 checks), independent integrator, calibration harness, benchmarks |
+| `kernel/test`, `kernel/validation` | accuracy suite (27 reference pairs), ten themed suites (389 checks in 148 `ctest` tests per library), stress suite (18 checks), independent integrator, benchmarks |
 | `kernel/run_pec_plate_demo.py` | PEC plate current and RCS to CSV, NPY, PNG |
 | `kernel/run_pec_sphere_demo.py`, `run_dielectric_sphere_demo.py` | sphere runs plotted against Mie |
 | `kernel/peakmom_farfield.py` | far field and RCS of an RWG current |
