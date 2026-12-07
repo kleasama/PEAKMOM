@@ -12,7 +12,6 @@ int main(void) {
   int v[3], i, ok;
 
   ok = peakmom_version(&v[0], &v[1], &v[2]) == PEAKMOM_OK && v[0] == 2;
-  ok = ok && peakmom_cpu_v3() == 0;                   /* baseline objects: never AVX2 */
   ok = ok && peakmom_eval_tested_pair(vt, vs, 3.0, 0.0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3, NULL, NULL,
                                       NULL, NULL, NULL, NULL, PEAKMOM_OP_L | PEAKMOM_OP_K, 0, zl, NULL,
                                       zk, NULL, i4, NULL) == PEAKMOM_OK;

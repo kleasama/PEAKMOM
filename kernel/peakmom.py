@@ -21,9 +21,8 @@ class PeakmomError(RuntimeError):
 
 
 def _load():
-    """PEAKMOM_DLL, else widest CPU-supported peakmom_v4 (AVX-512), peakmom_v3 (AVX2/FMA), else
-    peakmom, else peakmom_debug; from the first of package dir (wheel), parent (install tree),
-    ../lib (source tree) holding peakmom or peakmom_debug."""
+    """PEAKMOM_DLL, else peakmom or peakmom_debug from the first of package dir (wheel), parent
+    (install tree), ../lib (source tree) holding one."""
     if os.environ.get('PEAKMOM_DLL'):
         return ct.CDLL(os.environ['PEAKMOM_DLL'])
     here = os.path.dirname(os.path.realpath(__file__))
@@ -32,13 +31,6 @@ def _load():
                 if os.path.isfile(os.path.join(d, n + EXT))), None)
     if lib is None:
         raise PeakmomError(None, 'no peakmom' + EXT + ' in ' + ', '.join(dirs) + ' (make build, or set PEAKMOM_DLL)')
-    for name, ask in (('peakmom_v4', 'peakmom_cpu_v4'), ('peakmom_v3', 'peakmom_cpu_v3')):
-        try:
-            d = ct.CDLL(os.path.join(lib, name + EXT))
-            if getattr(d, ask)():
-                return d
-        except (OSError, AttributeError):
-            pass
     name = 'peakmom' if os.path.isfile(os.path.join(lib, 'peakmom' + EXT)) else 'peakmom_debug'
     return ct.CDLL(os.path.join(lib, name + EXT))
 

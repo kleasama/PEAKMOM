@@ -1,9 +1,8 @@
 /* MATLAB/Octave gateway, r = peakmom(cmd, ...): version, pair, points, pw; commands, layouts: ../docs/peakmom.tex.
    Build: build_mex.m, or mex -R2018a -output peakmom peakmom_mex.c (MATLAB >= R2018a),
    mkoctfile --mex -R2018a -o peakmom peakmom_mex.c (Octave >= 8.4); interleaved complex
-   only.  First call loads the library next to the gateway (PEAKMOM_DLL overrides): widest
-   of peakmom_v4, peakmom_v3 the CPU runs, else peakmom.  Column-major; library writes
-   complex outputs in place. */
+   only.  First call loads peakmom next to the gateway (PEAKMOM_DLL overrides).
+   Column-major; library writes complex outputs in place. */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE /* glibc dladdr, Dl_info */
 #endif
@@ -38,17 +37,14 @@ static int (*f_pair)(in_t, in_t, double, double, int, int, int, int, int, in_t, 
 static int (*f_points)(in_t, double, double, int, int, in_t, int, out_t, out_t, out_t);
 static int (*f_pw)(in_t, double, double, int, in_t, int, out_t);
 
-/* Loads library once: PEAKMOM_DLL, else peakmom_v4, peakmom_v3 (if CPU runs it), peakmom
-   next to the gateway. */
+/* Loads library once: PEAKMOM_DLL, else peakmom next to the gateway. */
 static void load(void) {
   static const char *names[] = {"peakmom_version", "peakmom_eval_tested_pair",
                                 "peakmom_eval_point_moments", "peakmom_eval_pw_moment"};
   void **slots[] = {(void **)&f_version, (void **)&f_pair, (void **)&f_points, (void **)&f_pw};
-  static const char *libs[] = {"peakmom_v4", "peakmom_v3", "peakmom"};
   char dir[4096] = "", path[4200] = "";
   void *lib = NULL;
-  int (*wide)(void);
-  size_t i, w;
+  size_t i;
 #ifdef _WIN32
   HMODULE self;
   if (f_pair) return;
@@ -64,12 +60,9 @@ static void load(void) {
 #endif
   for (i = strlen(dir); i > 0 && dir[i - 1] != '/' && dir[i - 1] != '\\'; i--) dir[i - 1] = '\0';
   if (getenv("PEAKMOM_DLL")) lib = LIB_OPEN(getenv("PEAKMOM_DLL"));
-  for (w = 0; !lib && w < 3; w++) {  /* widest CPU ISA, else baseline */
-    snprintf(path, sizeof path, "%s%s" LIB_EXT, dir, libs[w]);
+  if (!lib) {
+    snprintf(path, sizeof path, "%speakmom" LIB_EXT, dir);
     lib = LIB_OPEN(path);
-    wide = lib && w < 2 ? (int (*)(void))LIB_SYM(lib, w ? "peakmom_cpu_v3" : "peakmom_cpu_v4")
-                        : NULL;
-    if (w < 2 && (!wide || !wide())) lib = NULL;
   }
   if (!lib) mexErrMsgIdAndTxt("peakmom:load", "cannot load the PEAKMOM library %s", path);
   for (i = 0; i < sizeof names / sizeof *names; i++)

@@ -11,7 +11,7 @@ module peakmom
   private
 
 ! Public entities.
-  public :: peakmom_version, peakmom_cpu_v3, peakmom_cpu_v4
+  public :: peakmom_version
   public :: peakmom_eval_tested_pair, peakmom_eval_point_moments, peakmom_eval_pw_moment
 
 ! Constant definitions
@@ -31,16 +31,6 @@ module peakmom
       implicit none
       integer(c_int), intent(out) :: major, minor, patch
     end function peakmom_version
-
-    integer(c_int) function peakmom_cpu_v4() bind(c)
-      import :: c_int
-      implicit none
-    end function peakmom_cpu_v4
-
-    integer(c_int) function peakmom_cpu_v3() bind(c)
-      import :: c_int
-      implicit none
-    end function peakmom_cpu_v3
 
     integer(c_int) function peakmom_eval_tested_pair(vt, vs, kre, kim, fam_t, fam_s, p, &
          nbf_t, nbf_s, fkt, dft, dnxft, fks, dfs, dnxfs, ops, order, zl, znl, zk, znk, &
