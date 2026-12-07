@@ -4,13 +4,7 @@ project(peakmom VERSION 2.0.0 LANGUAGES Fortran C)
 find_package(Threads REQUIRED)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod)
-set(PM_MARCH "" CACHE STRING "-march target (e.g. x86-64-v3 for AVX2/FMA); empty: portable baseline")
-set(PM_X86 OFF)
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
-  set(PM_X86 ON)
-endif()
-option(PM_V3 "Also build peakmom_v3 for AVX2/FMA, chosen at load time when the CPU supports it" ${PM_X86})
-option(PM_V4 "Also build peakmom_v4 for AVX-512 (x86-64-v4), chosen at load time before v3" ${PM_X86})
+set(PM_MARCH "" CACHE STRING "-march target; empty: portable baseline")
 option(PM_COVERAGE "Instrument the baseline library and its tests for gcov" OFF)
 set(PM_WIN $<PLATFORM_ID:Windows>)
 set(PM_ARCH $<$<BOOL:${PM_MARCH}>:-march=${PM_MARCH}>)
@@ -20,7 +14,7 @@ set(PM_COV $<$<BOOL:${PM_COVERAGE}>:--coverage>)
 set(PM_IFP -fp-model=precise -fimf-arch-consistency=true -no-ftz)
 if(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
   set(PM_FSTD -stand f18 -warn all,errors,stderrors ${PM_IFP})
-  set(PM_FFLAGS ${PM_FSTD} -recursive $<$<CONFIG:Release>:-O3>
+  set(PM_FFLAGS ${PM_FSTD} -recursive $<$<CONFIG:Release>:-O2>
     $<$<CONFIG:Debug>:-O0 -g -check all,noarg_temp_created,nouninit -traceback>)
   set(PM_FTEST ${PM_FSTD} -O2)
   set(PM_FLINK -static-intel)
@@ -28,7 +22,7 @@ if(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
 else()
   set(PM_FSTD -std=f2018 -ffree-line-length-90 -Wall -Wextra -Wpedantic -Werror)
   set(PM_FFLAGS ${PM_FSTD} -frecursive -fstack-arrays
-    $<$<CONFIG:Release>:-O3 -fno-tree-loop-distribute-patterns>
+    $<$<CONFIG:Release>:-O2 -fno-tree-loop-distribute-patterns>
     $<$<CONFIG:Debug>:-O0 -g -fcheck=all -fbacktrace>)
   set(PM_FTEST -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror)
   set(PM_FLINK $<${PM_WIN}:-static-libgcc -static-libgfortran -static-libquadmath>)
@@ -50,22 +44,10 @@ if(NOT SKBUILD)
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../lib)
 endif()
 
-# <out> = 1 if compiler takes -march=<level> and CPU has features <ARGN> (as
-# peakmom_cpu_v3/v4 ask); suites registered only where the library runs.
-function(pm_host_runs level out)
-  include(CheckCSourceRuns)
-  set(CMAKE_REQUIRED_FLAGS -march=${level})
-  list(TRANSFORM ARGN REPLACE "(.+)" "__builtin_cpu_supports(\"\\1\")")
-  list(JOIN ARGN " && " ask)
-  check_c_source_runs("__attribute__((target(\"arch=x86-64\"))) int main(void) {
-    __builtin_cpu_init(); return !(${ask}); }" ${out})
-  set(${out} ${${out}} PARENT_SCOPE)
-endfunction()
-
-# Library <name> with extra flags <arch>; suites run if <runnable>.  cov: coverage flags
-# (baseline).  SKBUILD: library only.
-function(pm_library name arch runnable cov)
-  set(flags ${arch} $<$<BOOL:${cov}>:${PM_COV}>)
+# Library <name> with flags <arch> (-march) and coverage if enabled; suites run if <runnable>.
+# SKBUILD: library only.
+function(pm_library name arch runnable)
+  set(flags ${arch} ${PM_COV})
   add_library(${name}_core OBJECT ${PM_SOURCES})
   target_compile_options(${name}_core PRIVATE
     $<$<COMPILE_LANGUAGE:Fortran>:${PM_FFLAGS} ${flags}> $<$<COMPILE_LANGUAGE:C>:${PM_CFLAGS} ${flags}>)
@@ -126,27 +108,11 @@ foreach(t ${PM_THEMES})
 endforeach()
 
 enable_testing()
-pm_library(peakmom "${PM_ARCH}" ON ON)
-set(PM_INSTALL peakmom)
-if(PM_X86)
-  if(PM_V3)
-    pm_host_runs(x86-64-v3 PM_HOST_V3 avx2 fma)
-    pm_library(peakmom_v3 -march=x86-64-v3 "${PM_HOST_V3}" OFF)
-    list(APPEND PM_INSTALL peakmom_v3)
-  endif()
-  if(PM_V4)
-    pm_host_runs(x86-64-v4 PM_HOST_V4 avx512f avx512dq avx512bw avx512vl avx512cd)
-    pm_library(peakmom_v4 "-march=x86-64-v4;-mprefer-vector-width=256" "${PM_HOST_V4}" OFF)
-    list(APPEND PM_INSTALL peakmom_v4)
-    if(NOT PM_HOST_V4)
-      message(STATUS "peakmom_v4 built for AVX-512; this host cannot run it, so its suites are left out")
-    endif()
-  endif()
-endif()
-# pip install, python -m build (scikit-build-core): libraries and binding as wheel package
+pm_library(peakmom "${PM_ARCH}" ON)
+# pip install, python -m build (scikit-build-core): library and binding as wheel package
 # peakmom.
 if(SKBUILD)
-  install(TARGETS ${PM_INSTALL} LIBRARY DESTINATION peakmom RUNTIME DESTINATION peakmom
+  install(TARGETS peakmom LIBRARY DESTINATION peakmom RUNTIME DESTINATION peakmom
     ARCHIVE EXCLUDE_FROM_ALL)
   install(FILES peakmom.py DESTINATION peakmom RENAME __init__.py)
   return()
@@ -237,7 +203,7 @@ if(Python3_FOUND)
   set_property(TEST example_py APPEND PROPERTY ENVIRONMENT PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
-# Install: buildable libraries, C header, Fortran interface (source, peakmom.mod), Python
+# Install: library, C header, Fortran interface (source, peakmom.mod), Python
 # package in library directory (loader searches it), package config (peakmom::peakmom),
 # peakmom.pc.
 include(GNUInstallDirs)
@@ -245,7 +211,7 @@ include(CMakePackageConfigHelpers)
 add_library(peakmom_mod OBJECT peakmom.f90)
 target_compile_options(peakmom_mod PRIVATE ${PM_FSTD})
 set_target_properties(peakmom_mod PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_api)
-install(TARGETS ${PM_INSTALL} EXPORT peakmomTargets LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+install(TARGETS peakmom EXPORT peakmomTargets LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES peakmom.h ${CMAKE_BINARY_DIR}/mod_api/peakmom.mod DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES peakmom.f90 DESTINATION ${CMAKE_INSTALL_DATADIR}/peakmom)

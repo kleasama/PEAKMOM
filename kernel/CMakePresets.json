@@ -6,7 +6,7 @@
     { "name": "release", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
     { "name": "debug", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
     { "name": "coverage", "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "PM_COVERAGE": "ON", "PM_V3": "OFF", "PM_V4": "OFF" } },
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "PM_COVERAGE": "ON" } },
     {
       "name": "tdm",
       "hidden": true,

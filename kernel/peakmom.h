@@ -18,8 +18,6 @@ enum { PEAKMOM_OP_L = 1, PEAKMOM_OP_NL = 2, PEAKMOM_OP_K = 4, PEAKMOM_OP_NK = 8 
 
 /* order: 0 default orders; 1..64 that order on every route (capped per route). */
 int peakmom_version(int *major, int *minor, int *patch);
-int peakmom_cpu_v3(void);   /* 1: library ISA <= AVX2/FMA and CPU has it */
-int peakmom_cpu_v4(void);   /* 1: library ISA AVX-512 (x86-64-v4) and CPU has it */
 
 /* One tested pair: blocks (nbf_t, nbf_s); tables fk (3, m, nbf), df, dnxf (m, nbf),
    m = (p + 1)(p + 2)/2, NULL for RWG, NXRWG. */
