@@ -7,13 +7,13 @@
   tests: [test.api, test.operators, test.c]
 - id: api.point
   is: potentials S_j, S'_j, grad S_j of one triangle at npts points
-  doc: [tab:entries]
+  doc: [tab:entries, tab:args2]
   src: [kernel/src/pm_api.f90#peakmom_eval_point_moments]
   uses: [route.point]
   tests: [test.api, test.points]
 - id: api.pw
   is: plane-wave moments P_j(d) of one triangle for ndir unit directions in one call
-  doc: [tab:entries]
+  doc: [tab:entries, tab:args2]
   src: [kernel/src/pm_api.f90#peakmom_eval_pw_moments]
   uses: [route.pw]
   tests: [test.api]
