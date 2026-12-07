@@ -10,8 +10,7 @@ module pm_far
   use pm_shapes, only: pm_max_shapes, pm_shape_nodes
   use pm_quadrature, only: pm_tri_table_max_degree, pm_tri_table_max_points, &
        pm_tri_dunavant, pm_tri_dunavant_degree, pm_tri_orbit_max_degree, &
-       pm_tri_orbit_max_points, pm_tri_orbits, pm_tri_orbits_degree, pm_gauss_1d, &
-       pm_flog, pm_fexp
+       pm_tri_orbit_max_points, pm_tri_orbits, pm_tri_orbits_degree, pm_gauss_1d
   use pm_geom, only: cross3
 
   implicit none
@@ -22,13 +21,9 @@ module pm_far
 ! Public entities.
   public :: pm_far_tri
   public :: pm_far_edge
-  public :: pm_far_model
-  public :: pm_far_b
   public :: pm_far_rule_degree
   public :: pm_far_tables
   public :: pm_eik
-  public :: pm_far_maxdeg
-  public :: pm_far_degrees
 
 ! Constant definitions
 ! Max Gauss points per edge direction, max rule degree, max triangle-rule points,
@@ -39,18 +34,10 @@ module pm_far
   integer, parameter :: strip_len = 32
 ! Max observation points of pairs done together (>= max_points).
   integer, parameter :: max_obs = 512
-! Degree model calibration (pm_far_model, pm_far_b).
-  real(dp), parameter :: c0 = 0.0_dp
-  real(dp), parameter :: c1 = 1.5_dp
-  real(dp), parameter :: kap = 0.4_dp
-  real(dp), parameter :: alpha = 4.0_dp
 ! Dunavant rules with weighted shapes per order; filled once by pm_far_tables.
   integer, parameter :: table_rules = 12
   integer, parameter :: table_degrees(table_rules) = [1, 2, 4, 5, 6, 8, 9, 10, 12, 13, &
        14, 17]
-! Degrees of pm_far_rule_degree, ascending: Dunavant, then even-degree orbit rules.
-  integer, parameter :: pm_far_degrees(24) = [table_degrees, 18, 20, 22, 24, 26, 28, 30, &
-       32, 34, 36, 38, 40]
   logical, save :: table_ready = .false.
   integer, save :: table_nq(table_rules)
   real(dp), save :: table_bq(3, pm_tri_table_max_points, table_rules)
@@ -213,89 +200,6 @@ contains
 ! Finished
     return
   end subroutine pm_far_edge
-
-
-!=========================================================================================
-! Degree deg for relative error tol/10 at ratio = distance/diam, rate s (e-folds per
-! degree), ellipse bound: s = min(asinh(sh), (1.5 b/(kap kdiam))^(1/3)),
-! sh = alpha max(ratio, 1e-3), deg = max(2p + 2, c0 + (b + kap kdiam sinh s)/s),
-! b from pm_far_b, kdiam = |k| diam.  Calibrated against degree 40 so the pm_moments
-! ladder rarely climbs.
-
-  pure subroutine pm_far_model(ratio, kdiam, b, p, deg, rate)
-    implicit none
-
-! Parameters
-    real(dp), value :: ratio, kdiam, b
-    integer, value :: p
-    integer, intent(out) :: deg
-    real(dp), intent(out) :: rate
-
-! Local variables
-    real(dp) :: sh
-
-    sh = alpha*max(ratio, 1.0e-3_dp)
-    rate = fasinh(sh)
-    if (kap*kdiam*(rate*rate*rate).gt.1.5_dp*b) then
-      rate = pm_fexp(pm_flog(1.5_dp*b/(kap*kdiam))/3)
-      sh = pm_fexp(rate)
-      sh = 0.5_dp*(sh - 1/sh)
-    end if
-    deg = max(2*p + 2, ceiling(min(999.0_dp, c0 + (b + kap*kdiam*sh)/rate)))
-
-! Finished
-    return
-  end subroutine pm_far_model
-
-
-!=========================================================================================
-! asinh x, x > 0, <= 4 ulp, no libm: log(x + sqrt(x^2 + 1)) by pm_flog.  Below
-! x = 1/(2 sqrt 2) avoid cancellation: z - 1 = x + x^2/(1 + sqrt(1 + x^2)),
-! asinh x = 2 atanh((z - 1)/(z + 1)), atanh series to t^21 (|t| < 0.1716, tail < 1e-18).
-! Library asinh above x = 1e8.
-
-  pure real(dp) function fasinh(x)
-    implicit none
-
-! Parameters
-    real(dp), value :: x
-
-! Local variables
-    real(dp) :: t, t2
-
-    if (x.gt.1.0e8_dp) then
-      fasinh = asinh(x)
-    else if (x.ge.3.53553390593273762200e-01_dp) then
-      fasinh = pm_flog(x + sqrt(x*x + 1.0_dp))
-    else
-      t = x + x*x/(1.0_dp + sqrt(1.0_dp + x*x))
-      t = t/(t + 2.0_dp)
-      t2 = t*t
-      fasinh = 2.0_dp*t*(1.0_dp + t2*(1.0_dp/3 + t2*(1.0_dp/5 + t2*(1.0_dp/7 + &
-           t2*(1.0_dp/9 + t2*(1.0_dp/11 + t2*(1.0_dp/13 + t2*(1.0_dp/15 + t2*(1.0_dp/17 &
-           + t2*(1.0_dp/19 + t2*(1.0_dp/21)))))))))))
-    end if
-
-! Finished
-    return
-  end function fasinh
-
-
-!=========================================================================================
-! Degree-model tolerance term b = (max(0, log10(1/tol)) + c1) ln 10; once per caller,
-! not per pair.
-
-  pure real(dp) function pm_far_b(tol)
-    implicit none
-
-! Parameters
-    real(dp), value :: tol
-
-    pm_far_b = (max(0.0_dp, log10(1/tol)) + c1)*log(10.0_dp)
-
-! Finished
-    return
-  end function pm_far_b
 
 
 !=========================================================================================

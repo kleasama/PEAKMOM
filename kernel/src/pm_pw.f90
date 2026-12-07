@@ -102,21 +102,17 @@ contains
 
 
 !=========================================================================================
-! Collapsed rule order for relative error tol (<= pm_gauss_max_n): ceiling of
-! 4.75 + 0.26 kdiam + 0.7 (kdiam L^2)^(1/3), kdiam = |k| diam, L = max(0, log10(1/tol)).
+! Collapsed rule order for 8 digits (<= pm_gauss_max_n): ceiling of
+! 4.75 + 0.26 kdiam + 0.7 (64 kdiam)^(1/3), kdiam = |k| diam.
 
-  pure integer function pm_pw_order(kdiam, tol)
+  pure integer function pm_pw_order(kdiam)
     implicit none
 
 ! Parameters
-    real(dp), value :: kdiam, tol
+    real(dp), value :: kdiam
 
-! Local variables
-    real(dp) :: l
-
-    l = max(0.0_dp, log10(1/tol))
     pm_pw_order = ceiling(min(real(pm_gauss_max_n, dp), 4.75_dp + 0.26_dp*kdiam + &
-         0.7_dp*(kdiam*l*l)**(1/3.0_dp)))
+         0.7_dp*(64*kdiam)**(1/3.0_dp)))
 
 ! Finished
     return

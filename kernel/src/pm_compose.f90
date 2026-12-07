@@ -5,16 +5,14 @@
 module pm_compose
 ! Constants
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-  use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument, pm_err_nonfinite_input, &
-       pm_err_tolerance_not_met
+  use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument, pm_err_nonfinite_input
 ! Interfaces
   use pm_shapes, only: pm_shape_eval, pm_max_shapes
   use pm_quadrature, only: pm_tri_dunavant
   use pm_geom, only: cross3
   use pm_contact, only: pm_max_contacts, pm_max_pieces, pm_overlap, pm_overlap_pieces
-  use pm_moments, only: pm_opts, pm_pair, pm_edge_ladder, pm_classify, pm_pair_moments, &
-       pm_edge_more, pm_kind_far, pm_kind_overlap, pm_kind_contact, pm_kind_lifted, &
-       opts_ok, pm_mom_a, pm_mom_b, pm_mom_c, pm_mom_d, cond_eps
+  use pm_moments, only: pm_opts, pm_pair, pm_classify, pm_pair_moments, pm_kind_far, &
+       pm_kind_overlap, opts_ok, pm_mom_a, pm_mom_b, pm_mom_c, pm_mom_d, pm_snap
 
   implicit none
 
@@ -43,7 +41,7 @@ module pm_compose
 ! checked against it (pm_tangential).
   type pm_family
     integer :: p = 0, nbf = 0
-    real(dp) :: n(3), dm, cond, csum(3), rad
+    real(dp) :: n(3), dm, csum(3), rad
     real(dp) :: fk(3, ms, pm_max_bf), df(ms, pm_max_bf), dnxf(ms, pm_max_bf)
   end type pm_family
 
@@ -131,11 +129,11 @@ contains
 
 !=========================================================================================
 ! Blocks zl, znl, zk, znk, identity terms i4k, i4nk (ft%nbf, fs%nbf): ft on pt tested
-! against fs on ps, operators ops (sum of pm_op_*); families carry normals, diameters;
-! b = degree-model tolerance term (pm_far_b).  Far pair: A and G moments (tested_far).
+! against fs on ps, operators ops (sum of pm_op_*); families carry normals, diameters.
+! Far pair: A and G moments (tested_far).
 
-  pure subroutine pm_tested_pair(pt, ps, k, ft, fs, ops, opts, b, zl, znl, zk, znk, i4k, &
-       i4nk, est, status)
+  pure subroutine pm_tested_pair(pt, ps, k, ft, fs, ops, opts, zl, znl, zk, znk, i4k, &
+       i4nk, status)
     implicit none
 
 ! Parameters
@@ -144,21 +142,17 @@ contains
     type(pm_family), intent(in) :: ft, fs
     integer, value :: ops
     type(pm_opts), intent(in) :: opts
-    real(dp), value :: b
     complex(dp), intent(inout) :: zl(:, :), znl(:, :), zk(:, :), znk(:, :)
     real(dp), intent(inout) :: i4k(:, :), i4nk(:, :)
-    real(dp), intent(out) :: est
     integer, intent(out) :: status
 
 ! Local variables
     type(pm_pair) :: pc
-    type(pm_opts) :: o
     complex(dp) :: ma(ms, ms), mb(ms, ms, 3), mc(ms, ms), md(ms, ms, 3), mg(3, ms, ms)
     real(dp) :: ka
     integer :: parts
     logical :: wg
 
-    est = -1.0_dp
     status = pm_err_invalid_argument
     if (ft%p.lt.1 .or. ft%p.ne.fs%p .or. ops.lt.1 .or. ops.gt.15 .or. &
          .not.opts_ok(opts)) return
@@ -167,19 +161,17 @@ contains
     status = pm_err_invalid_argument
     ka = abs(k)
     if (iand(ops, pm_op_l + pm_op_nl).ne.0 .and. .not.(ka.gt.0.0_dp)) return
-    call pm_classify(pt, ps, max(ft%dm, fs%dm), max(ft%cond, fs%cond), ft%p, ka, b, &
-         opts, ft%csum, fs%csum, ft%rad, fs%rad, pc, status)
+    call pm_classify(pt, ps, max(ft%dm, fs%dm), ka, opts, ft%csum, fs%csum, ft%rad, &
+         fs%rad, pc, status)
     if (status.ne.pm_status_ok) return
-    o = opts
-    o%fixed_order = pc%fixed_order
     if (pc%kind.eq.pm_kind_far) then
       parts = merge(pm_mom_a + pm_mom_c, pm_mom_a, iand(ops, 14).ne.0)
-      call pm_pair_moments(pc, ft%p, k, parts, o, ma, mb, mc, md, est, status, mg, wg)
-      if (status.eq.pm_status_ok .or. status.eq.pm_err_tolerance_not_met) &
+      call pm_pair_moments(pc, ft%p, k, parts, opts, ma, mb, mc, md, status, mg, wg)
+      if (status.eq.pm_status_ok) &
            call tested_far(k, ft, fs, ops, ma, mg, zl, znl, zk, znk, i4k, i4nk)
       return
     end if
-    call tested_direct(pc, k, ft, fs, ops, o, zl, znl, zk, znk, i4k, i4nk, est, status)
+    call tested_direct(pc, k, ft, fs, ops, opts, zl, znl, zk, znk, i4k, i4nk, status)
 
 ! Finished
     return
@@ -191,7 +183,7 @@ contains
 ! far pairs leave pm_tested_pair first.
 
   pure subroutine tested_direct(pc, k, ft, fs, ops, opts, zl, znl, zk, znk, i4k, i4nk, &
-       est, status)
+       status)
     implicit none
 
 ! Parameters
@@ -202,21 +194,15 @@ contains
     type(pm_opts), intent(in) :: opts
     complex(dp), intent(inout) :: zl(:, :), znl(:, :), zk(:, :), znk(:, :)
     real(dp), intent(inout) :: i4k(:, :), i4nk(:, :)
-    real(dp), intent(out) :: est
     integer, intent(out) :: status
 
 ! Local variables
     complex(dp) :: a(ms, ms), b(ms, ms, 3), c(ms, ms), d(ms, ms, 3)
-    complex(dp) :: b0(ms, ms, 3), d0(ms, ms, 3), z0(pm_max_bf, pm_max_bf)
-    complex(dp) :: bl(ms, ms, 3), dl(ms, ms, 3)
     real(dp) :: gn(3, ms, pm_max_bf), w(3, ms, pm_max_bf), mgl(3, ms, pm_max_bf)
     real(dp) :: mwl(3, ms, pm_max_bf), ngp(ms, pm_max_bf), ngr(ms, pm_max_bf)
-    real(dp) :: nt(3), ns(3), mhat(3, 3), e, ed, e1, e2, sk, amp, fnt(ms), fns(ms)
-    real(dp) :: qt(3, 3), qs(3, 3)
-    type(pm_opts) :: o2
-    type(pm_edge_ladder) :: lad(6)
-    integer :: m, nbt, nbs, parts, i, j, l, l0, l1, pass
-    logical :: coin, over, anydw, wk, pieces
+    real(dp) :: nt(3), ns(3), mhat(3, 3), qt(3, 3), qs(3, 3)
+    integer :: m, nbt, nbs, parts, i, j, l
+    logical :: coin, over, anydw, wk
 
     m = (ft%p + 1)*(ft%p + 2)/2
     nbt = ft%nbf
@@ -228,8 +214,6 @@ contains
     coin = pc%nsh.eq.3 .and. iand(ops, pm_op_k + pm_op_nk).ne.0
     over = .not.coin .and. iand(ops, pm_op_k + pm_op_nk).ne.0 .and. &
          pc%kind.eq.pm_kind_overlap
-    pieces = pc%kind.eq.pm_kind_overlap .or. pc%kind.eq.pm_kind_contact .or. &
-         pc%kind.eq.pm_kind_lifted
 
     ! Tested side: gn = n x g, mg_l = gn.mhat_l (unit edge normals), n'.g, n'.gn.
     do l = 1, 3
@@ -260,172 +244,50 @@ contains
       end do
     end do
 
-    ! A for L, nL; B for nL.  K, nK need C, D, A (A for block scale and if div w /= 0);
-    ! not for T = T' (identity term only) or coplanar overlap (C, D vanish; identity term
-    ! over overlap).
+    ! A for L, nL; B for nL.  K, nK need C, D, and A if div w /= 0; not for T = T'
+    ! (identity term only) or coplanar overlap (C, D vanish; identity term over overlap).
     wk = iand(ops, pm_op_k + pm_op_nk).ne.0 .and. .not.coin
     parts = 0
-    if (iand(ops, pm_op_l + pm_op_nl).ne.0 .or. (wk .and. (anydw .or. .not.over))) &
-         parts = pm_mom_a
+    if (iand(ops, pm_op_l + pm_op_nl).ne.0 .or. (wk .and. anydw)) parts = pm_mom_a
     if (iand(ops, pm_op_nl).ne.0) parts = ior(parts, pm_mom_b)
     if (wk .and. .not.over) parts = ior(parts, pm_mom_c + pm_mom_d)
     if (over) then
       c(1:m, 1:m) = 0
       d(1:m, 1:m, :) = 0
-      d0(1:m, 1:m, :) = 0
     end if
     if (iand(ops, pm_op_k).ne.0) then
       zk(1:nbt, 1:nbs) = 0
       i4k(1:nbt, 1:nbs) = 0
       if (coin) call identity(qt, qs, ft%p, m, nbt, nbs, ft%fk, fs, ns, i4k)
       if (over) call overlap_identity(qt, qs, ft%p, m, nbt, nbs, ft%fk, fs, ns, &
-           opts%snap, i4k)
+           pm_snap, i4k)
     end if
     if (iand(ops, pm_op_nk).ne.0) then
       znk(1:nbt, 1:nbs) = 0
       i4nk(1:nbt, 1:nbs) = 0
       if (coin) call identity(qt, qs, ft%p, m, nbt, nbs, gn, fs, ns, i4nk)
       if (over) call overlap_identity(qt, qs, ft%p, m, nbt, nbs, gn, fs, ns, &
-           opts%snap, i4nk)
+           pm_snap, i4nk)
     end if
-    est = merge(-1.0_dp, 0.0_dp, opts%fixed_order.gt.0)
     status = pm_status_ok
     if (parts.eq.0) return
-
-    ! nL, K, nK sum edge terms that cancel on thin triangles: block change between edge
-    ! ladder rungs is the estimate, at least cond_eps amp (edge rounding times
-    ! cancellation).  If change > tol, edge ladders continue to tol over max edge
-    ! amplification amp (contact pieces redone at that tolerance).  Null K (coplanar)
-    ! judged at scale of A, as C.
-    o2 = opts
-    sk = 0
-    e1 = 0
-    e = 0
-    amp = 1
-    do pass = 1, 2
-      if (pass.eq.1) then
-        call pm_pair_moments(pc, ft%p, k, parts, opts, a, b, c, d, e1, status, lad=lad)
-      else if (pieces) then
-        call pm_pair_moments(pc, ft%p, k, iand(parts, pm_mom_b + pm_mom_d), o2, a, b, c, &
-             d, e, status, lad=lad)
-      else
-        call pm_edge_more(pc, ft%p, k, o2, lad)
-      end if
-      if (status.ne.pm_status_ok .and. status.ne.pm_err_tolerance_not_met) return
-      do l = 1, 3
-        if (iand(parts, pm_mom_b).ne.0) then
-          b(1:m, 1:m, l) = lad(l)%b(1:m, 1:m)
-          b0(1:m, 1:m, l) = lad(l)%b0(1:m, 1:m)
-        end if
-        if (iand(parts, pm_mom_d).ne.0) then
-          d(1:m, 1:m, l) = transpose(lad(l + 3)%b(1:m, 1:m))
-          d0(1:m, 1:m, l) = transpose(lad(l + 3)%b0(1:m, 1:m))
-        end if
-      end do
-      if (pass.eq.1) then
-        est = e1
-        if (iand(ops, pm_op_l).ne.0) then
-          call compose_l(m, nbt, nbs, k, ft%fk, ft%df, .false., mgl, fs, a, b, zl)
-        end if
-        if (wk .and. .not.over) then
-          do i = 1, m
-            fnt(i) = sum(norm2(ft%fk(:, i, 1:nbt), 1))
-            fns(i) = sum(norm2(fs%fk(:, i, 1:nbs), 1))
-          end do
-          do j = 1, m
-            sk = sk + sum(abs(a(1:m, j))*fnt(1:m))*fns(j)
-          end do
-          sk = 1.0e-3_dp*sk/max(ft%dm, fs%dm)
-        end if
-      end if
-      if (iand(ops, pm_op_nl).ne.0) then
-        call compose_l(m, nbt, nbs, k, gn, ft%dnxf, .true., mgl, fs, a, b, znl)
-      end if
-      if (iand(ops, pm_op_k).ne.0 .and. wk) then
-        call compose_k(m, nbt, nbs, ft%fk, ngp, fs, anydw, w, mwl, a, c, d, zk)
-      end if
-      if (iand(ops, pm_op_nk).ne.0 .and. wk) then
-        call compose_k(m, nbt, nbs, gn, ngr, fs, anydw, w, mwl, a, c, d, znk)
-      end if
-      if (opts%fixed_order.ne.0 .or. iand(parts, pm_mom_b + pm_mom_d).eq.0) exit
-      ! Block change from all-edge blocks b0, d0 (l = 0) and from edge l alone; ratio to
-      ! edge change = amplification.
-      e2 = 0
-      do l = 0, 3
-        l0 = max(l, 1)
-        l1 = merge(3, l, l.eq.0)
-        e = 0
-        if (iand(ops, pm_op_nl).ne.0) then
-          bl(1:m, 1:m, :) = b(1:m, 1:m, :)
-          bl(1:m, 1:m, l0:l1) = b0(1:m, 1:m, l0:l1)
-          call compose_l(m, nbt, nbs, k, gn, ft%dnxf, .true., mgl, fs, a, bl, z0)
-          e = change(znl, z0, 0.0_dp)
-          if (l.gt.0) amp = max(amp, e/max(layer(b, b0, l), tiny(1.0_dp)))
-        end if
-        if (wk) then
-          dl(1:m, 1:m, :) = d(1:m, 1:m, :)
-          dl(1:m, 1:m, l0:l1) = d0(1:m, 1:m, l0:l1)
-          ed = 0
-          if (iand(ops, pm_op_k).ne.0) then
-            call compose_k(m, nbt, nbs, ft%fk, ngp, fs, anydw, w, mwl, a, c, dl, z0)
-            ed = change(zk, z0, sk)
-          end if
-          if (iand(ops, pm_op_nk).ne.0) then
-            call compose_k(m, nbt, nbs, gn, ngr, fs, anydw, w, mwl, a, c, dl, z0)
-            ed = max(ed, change(znk, z0, sk))
-          end if
-          if (l.gt.0) amp = max(amp, ed/max(layer(d, d0, l), tiny(1.0_dp)))
-          e = max(e, ed)
-        end if
-        if (l.eq.0) e2 = e
-      end do
-      est = max(e1, e2, cond_eps*amp)
-      if (e2.le.opts%tol .or. e1.gt.opts%tol) exit
-      o2%tol = max(0.3_dp*opts%tol/amp, 1.0e-16_dp)
-    end do
-    status = pm_status_ok
-    if (est.gt.opts%tol) status = pm_err_tolerance_not_met
+    call pm_pair_moments(pc, ft%p, k, parts, opts, a, b, c, d, status)
+    if (status.ne.pm_status_ok) return
+    if (iand(ops, pm_op_l).ne.0) then
+      call compose_l(m, nbt, nbs, k, ft%fk, ft%df, .false., mgl, fs, a, b, zl)
+    end if
+    if (iand(ops, pm_op_nl).ne.0) then
+      call compose_l(m, nbt, nbs, k, gn, ft%dnxf, .true., mgl, fs, a, b, znl)
+    end if
+    if (iand(ops, pm_op_k).ne.0 .and. wk) then
+      call compose_k(m, nbt, nbs, ft%fk, ngp, fs, anydw, w, mwl, a, c, d, zk)
+    end if
+    if (iand(ops, pm_op_nk).ne.0 .and. wk) then
+      call compose_k(m, nbt, nbs, gn, ngr, fs, anydw, w, mwl, a, c, d, znk)
+    end if
 
 ! Finished
     return
-
-  contains
-
-!=========================================================================================
-! Relative change of z against z0, leading nbt x nbs entries, at least at scale s.
-
-    pure real(dp) function change(z, z0, s)
-      implicit none
-
-! Parameters
-      complex(dp), intent(in) :: z(:, :), z0(:, :)
-      real(dp), value :: s
-
-      change = sum(abs(z(1:nbt, 1:nbs) - z0(1:nbt, 1:nbs)))/ &
-           max(sum(abs(z(1:nbt, 1:nbs))), s, tiny(1.0_dp))
-      if (.not.ieee_is_finite(change)) change = huge(1.0_dp)
-
-! Finished
-      return
-    end function change
-
-
-!=========================================================================================
-! Relative change of edge l of moments x against x0.
-
-    pure real(dp) function layer(x, x0, l)
-      implicit none
-
-! Parameters
-      complex(dp), intent(in) :: x(:, :, :), x0(:, :, :)
-      integer, value :: l
-
-      layer = sum(abs(x(1:m, 1:m, l) - x0(1:m, 1:m, l)))/ &
-           max(sum(abs(x(1:m, 1:m, l))), tiny(1.0_dp))
-
-! Finished
-      return
-    end function layer
   end subroutine tested_direct
 
 
