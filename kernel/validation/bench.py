@@ -49,17 +49,15 @@ def pair_call(vt, vs, k, ops, order):
 
 
 def classes(kd, order, repeat, d=1.2):
-    """T with diameter d against itself, a common-edge, a common-vertex, a contact (vertex on an edge), an
-    overlapping coplanar, a near (0.1 d above) and a far (3 d) copy; the potentials of T at a point 0.1 d above its
-    centroid and its plane-wave moment for one direction."""
+    """T with diameter d against itself, a common-edge, a common-vertex, a near (0.1 d above) and a far (3 d) copy; the
+    potentials of T at a point 0.1 d above its centroid and its plane-wave moment for one direction."""
     T = np.array([[0, 0, 0], [d, 0, 0], [0.3*d, 0.8*d, 0]])
     S = dict(self=T, edge=np.array([T[1], T[0], [0.5*d, -0.7*d, 0.4*d]]),
              vertex=np.array([T[0], [-0.9*d, -0.2*d, 0.3*d], [-0.4*d, -0.9*d, -0.2*d]]),
-             contact=np.array([[0.5*d, 0, 0], [0.6*d, -0.7*d, 0.3*d], [0.2*d, -0.6*d, -0.4*d]]),
-             overlap=T + [0.3*d, 0.1*d, 0], near=T + [0.1*d, 0.05*d, 0.1*d], far=T + [3*d, 0.4*d, 0.7*d])
+             near=T + [0.1*d, 0.05*d, 0.1*d], far=T + [3*d, 0.4*d, 0.7*d])
     out = {}
     for name, s in S.items():
-        n = 4 if name == 'overlap' else 20 if name in ('contact', 'near') else 400
+        n = 20 if name == 'near' else 400
         f = pair_call(T, s, kd/d, pm.L | pm.NK, order)
 
         def run():

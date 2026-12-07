@@ -17,7 +17,6 @@ module pm_kinds
   public :: pm_err_invalid_argument
   public :: pm_err_nonfinite_input
   public :: pm_err_degenerate_triangle
-  public :: pm_err_overlapping
 
 ! Constant definitions
   integer, parameter :: dp = c_double
@@ -29,6 +28,5 @@ module pm_kinds
   integer, parameter :: pm_err_invalid_argument = 2
   integer, parameter :: pm_err_nonfinite_input = 3
   integer, parameter :: pm_err_degenerate_triangle = 4
-  integer, parameter :: pm_err_overlapping = 6
 
 end module pm_kinds

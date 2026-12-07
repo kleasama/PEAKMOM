@@ -43,7 +43,7 @@ program test_accuracy
     rc(1:m, 1:m) = reshape(read_c(u, m*m), [m, m])
     rd(1:m, 1:m, :) = reshape(read_c(u, 3*m*m), [m, m, 3])
     do io = 1, 2
-      call pm_mom_pair(pt, ps, p, cmplx(kr, ki, dp), 15, pm_opts(ords(io), 0), a, b, c, &
+      call pm_mom_pair(pt, ps, p, cmplx(kr, ki, dp), 15, pm_opts(ords(io)), a, b, c, &
            d, st(io))
       e(1, io) = relerr(a(1:m, 1:m), ra(1:m, 1:m), m*m, maxval(abs(ra(1:m, 1:m))))
       e(2, io) = relerr(b(1:m, 1:m, :), rb(1:m, 1:m, :), 3*m*m, maxval(abs(ra(1:m, 1:m))))
@@ -76,7 +76,7 @@ program test_accuracy
       deallocate (raw)
       do io = 1, 2
         call pm_mom_point(ps, p, cmplx(kr, ki, dp), reshape(x, [3, 1]), &
-             pm_opts(ords(io), 0), s, sp, gs, st(io))
+             pm_opts(ords(io)), s, sp, gs, st(io))
         e(1, io) = maxval(abs(s(1:m, 1) - rs(1:m)))/maxval(abs(rs(1:m)))
         e(2, io) = maxval(abs(sp(1:m, 1) - rsp(1:m)))/max(maxval(abs(rsp(1:m))), &
              maxval(abs(rs(1:m))))

@@ -10,9 +10,8 @@ module pm_compose
   use pm_shapes, only: pm_shape_eval, pm_max_shapes, node_abc
   use pm_quadrature, only: pm_tri_rule
   use pm_geom, only: cross3
-  use pm_contact, only: pm_max_contacts, pm_max_pieces, pm_overlap, pm_overlap_pieces
   use pm_moments, only: pm_opts, pm_pair, pm_classify, pm_pair_moments, pm_kind_far, &
-       pm_kind_overlap, opts_ok, pm_mom_a, pm_mom_b, pm_mom_c, pm_mom_d, pm_snap
+       opts_ok, pm_mom_a, pm_mom_b, pm_mom_c, pm_mom_d
 
   implicit none
 
@@ -215,7 +214,7 @@ contains
     real(dp) :: mwl(3, ms, pm_max_bf), ngp(ms, pm_max_bf), ngr(ms, pm_max_bf)
     real(dp) :: nt(3), ns(3), mhat(3, 3), qt(3, 3), qs(3, 3)
     integer :: m, nbt, nbs, parts, i, j, l
-    logical :: coin, over, anydw, wk
+    logical :: coin, anydw, wk
 
     m = (ft%p + 1)*(ft%p + 2)/2
     nbt = ft%nbf
@@ -225,8 +224,6 @@ contains
     qt = pc%pt
     qs = pc%ps
     coin = pc%nsh.eq.3 .and. iand(ops, pm_op_k + pm_op_nk).ne.0
-    over = .not.coin .and. iand(ops, pm_op_k + pm_op_nk).ne.0 .and. &
-         pc%kind.eq.pm_kind_overlap
 
     ! Tested side, only for the operators that use them: gn = n x g (nL, nK),
     ! mg_l = gn.mhat_l, unit edge normals (nL), n'.g (K), n'.gn (nK).
@@ -282,28 +279,20 @@ contains
     end if
 
     ! A for L, nL; B for nL.  K, nK need C, D, and A if div w /= 0; not for T = T'
-    ! (identity term only) or coplanar overlap (C, D vanish; identity term over overlap).
+    ! (identity term only).
     parts = 0
     if (iand(ops, pm_op_l + pm_op_nl).ne.0 .or. (wk .and. anydw)) parts = pm_mom_a
     if (iand(ops, pm_op_nl).ne.0) parts = ior(parts, pm_mom_b)
-    if (wk .and. .not.over) parts = ior(parts, pm_mom_c + pm_mom_d)
-    if (over) then
-      c(1:m, 1:m) = 0
-      d(1:m, 1:m, :) = 0
-    end if
+    if (wk) parts = ior(parts, pm_mom_c + pm_mom_d)
     if (iand(ops, pm_op_k).ne.0) then
       zk(1:nbt, 1:nbs) = 0
       i4k(1:nbt, 1:nbs) = 0
       if (coin) call identity(qt, qs, ft%p, m, nbt, nbs, ft%fk, fs, ns, i4k)
-      if (over) call overlap_identity(qt, qs, ft%p, m, nbt, nbs, ft%fk, fs, ns, &
-           pm_snap, i4k)
     end if
     if (iand(ops, pm_op_nk).ne.0) then
       znk(1:nbt, 1:nbs) = 0
       i4nk(1:nbt, 1:nbs) = 0
       if (coin) call identity(qt, qs, ft%p, m, nbt, nbs, gn, fs, ns, i4nk)
-      if (over) call overlap_identity(qt, qs, ft%p, m, nbt, nbs, gn, fs, ns, &
-           pm_snap, i4nk)
     end if
     status = pm_status_ok
     if (parts.eq.0) return
@@ -698,51 +687,6 @@ contains
     return
   end subroutine identity
 
-
-!=========================================================================================
-! out(a, b) = int_P g_a.(n' x f_b) over overlap P of coplanar T, T'; tested tables gk,
-! source family fs; per piece, degree-2p rule (exact).
-
-  pure subroutine overlap_identity(qt, qs, p, m, nbt, nbs, gk, fs, ns, tol, out)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: qt(3, 3), qs(3, 3), gk(:, :, :), ns(3)
-    integer, value :: p, m, nbt, nbs
-    type(pm_family), intent(in) :: fs
-    real(dp), value :: tol
-    real(dp), intent(inout) :: out(:, :)
-
-! Local variables
-    real(dp) :: q(3, 6), lt(3, 3 + pm_max_contacts), ls(3, 3 + pm_max_contacts)
-    real(dp) :: bq(3, 16), wq(16), nt(ms), nsv(ms), ga(3), fb(3), a2, w
-    integer :: st(3, pm_max_pieces), ss(3, pm_max_pieces), nq, np, nsp, rd, nr, i, r
-    integer :: ia, ib, stt, v(3)
-
-    call pm_overlap_pieces(qt, qs, tol, nq, q, np, st, lt, nsp, ss, ls)
-    if (nq.lt.3) return
-    call pm_tri_rule(2*p, rd, nr, bq, wq, stt)
-    ! P pieces first in both lists, fanned from q(:, 1).
-    do i = 1, nq - 2
-      v = st(:, i)
-      a2 = norm2(cross3(q(:, v(2) - 3) - q(:, v(1) - 3), q(:, v(3) - 3) - q(:, v(1) - 3)))
-      do r = 1, nr
-        call pm_shape_eval(p, matmul(lt(:, v), bq(:, r)), nt, stt)
-        call pm_shape_eval(p, matmul(ls(:, v), bq(:, r)), nsv, stt)
-        w = 0.5_dp*a2*wq(r)
-        do ib = 1, nbs
-          fb = cross3(ns, matmul(fs%fk(:, 1:m, ib), nsv(1:m)))
-          do ia = 1, nbt
-            ga = matmul(gk(:, 1:m, ia), nt(1:m))
-            out(ia, ib) = out(ia, ib) + w*dot_product(ga, fb)
-          end do
-        end do
-      end do
-    end do
-
-! Finished
-    return
-  end subroutine overlap_identity
 
 
 !=========================================================================================

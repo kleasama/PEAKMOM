@@ -1,19 +1,17 @@
 ! Moments A, B, C, D of triangle pairs, point potentials, plane-wave moments at a-priori
 ! orders.  Touching: regularised quadrature; near: collapsed sinh rules over exact
-! potentials; far: symmetric triangle rules.  Contact without shared vertex: split into
-! touching pieces.
+! potentials; far: symmetric triangle rules.  Healthy conforming mesh: pairs meet only
+! at shared vertices or edges.
 
 module pm_moments
 ! Constants
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument, pm_err_nonfinite_input, &
-       pm_err_degenerate_triangle, pm_err_overlapping
+       pm_err_degenerate_triangle
 ! Interfaces
   use pm_shapes, only: pm_max_shapes, pm_shape_nodes, pm_shape_eval
   use pm_geom, only: dist2, cross3, tri_check, tri_diam, tri_radius, tri_dist, &
        seg_tri_dist
-  use pm_contact, only: pm_max_contacts, pm_max_pieces, pm_contact_points, pm_overlap, &
-       pm_split, pm_overlap_pieces
   use pm_touch, only: pm_touch_tri, pm_touch_edge
   use pm_near, only: pm_near_tri, pm_near_edge
   use pm_far, only: pm_far_tri, pm_far_edge
@@ -37,8 +35,6 @@ module pm_moments
   public :: pm_kind_far
   public :: pm_kind_near
   public :: pm_kind_touch
-  public :: pm_kind_overlap
-  public :: pm_kind_contact
   public :: pm_mom_pair
   public :: pm_classify
   public :: pm_pair_moments
@@ -76,30 +72,23 @@ module pm_moments
   real(dp), parameter :: far_ratio = 0.25_dp
   real(dp), parameter :: far_sphere = 4.0_dp
   real(dp), parameter :: pm_snap = 1.0e-10_dp
-! Piece splits stop two deep; deeper piece pairs (skipped) are left out by the parent.
-  integer, parameter :: piece_depth = 2
-  integer, parameter :: skipped = -1
 ! Max |k| diam: phase reductions use default integers.
   real(dp), parameter :: max_kdiam = 1.0e8_dp
 
 ! Type definitions
-! order: -1 frozen table, > 0 that order on every route; piece-split depth above pair.
+! order: -1 frozen table, > 0 that order on every route.
   type pm_opts
     integer :: order = -1
-    integer :: depth = 0
   end type pm_opts
 
 ! Classified pair in frame of T' (pm_classify): snapped local triangles, larger diameter
-! dm, shared vertices nsh, distance ratio r, far-rule degree, kind; contact beyond shared
-! vertices: nc points cp.
+! dm, shared vertices nsh, distance ratio r, far-rule degree, kind.
   integer, parameter :: pm_kind_far = 1
   integer, parameter :: pm_kind_near = 2
   integer, parameter :: pm_kind_touch = 3
-  integer, parameter :: pm_kind_overlap = 4
-  integer, parameter :: pm_kind_contact = 5
   type pm_pair
-    real(dp) :: pt(3, 3), ps(3, 3), dm, r, cp(3, pm_max_contacts)
-    integer :: nsh, deg, kind, nc
+    real(dp) :: pt(3, 3), ps(3, 3), dm, r
+    integer :: nsh, deg, kind
   end type pm_pair
 
 contains
@@ -168,7 +157,7 @@ contains
 ! radii trad, srad), translated by -ps0(:, 1).  nsh shared vertices (only if sphere gap
 ! < far_sphere).  r = distance/dm: sphere gap from far_sphere, else exact distance if no
 ! shared vertex.  No shared vertex: far if r >= far_ratio, else near; shared: touching.
-! Contact beyond shared vertices: overlap or contact.  kabs dm > max_kdiam: rejected.
+! kabs dm > max_kdiam: rejected.
 
   pure subroutine pm_classify(pt0, ps0, dm, kabs, opts, tsum, ssum, trad, srad, pc, &
        status)
@@ -188,7 +177,6 @@ contains
     pc%dm = dm
     pc%deg = 0
     pc%nsh = 0
-    pc%nc = 0
     pc%kind = pm_kind_near
     status = pm_err_invalid_argument
     if (kabs*dm.gt.max_kdiam) return
@@ -213,14 +201,6 @@ contains
     else
       pc%kind = pm_kind_touch
     end if
-    if (pc%nsh.lt.3 .and. (pc%nsh.gt.0 .or. pc%r.le.pm_snap)) then
-      if (pm_overlap(pc%pt, pc%ps, pm_snap)) then
-        pc%kind = pm_kind_overlap
-      else
-        call pm_contact_points(pc%pt, pc%ps, pm_snap*dm, pc%nc, pc%cp)
-        if (pc%nc.ne.0) pc%kind = pm_kind_contact
-      end if
-    end if
 
 ! Finished
     return
@@ -230,7 +210,7 @@ contains
 !=========================================================================================
 ! Parts of T = pt0, T' = ps0, order p (pm_pair_moments of classified pair).
 
-  pure recursive subroutine pm_mom_pair(pt0, ps0, p, k, parts, opts, a, b, c, d, status, &
+  pure subroutine pm_mom_pair(pt0, ps0, p, k, parts, opts, a, b, c, d, status, &
        g, with_g)
     implicit none
 
@@ -275,7 +255,7 @@ contains
 ! Parts of pc, order p.  With g: far pair wanting B, C, D returns G_ij = int_T N_i
 ! int_T' grad g N_j instead, with_g = .true.
 
-  pure recursive subroutine pm_pair_moments(pc, p, k, parts, opts, a, b, c, d, status, &
+  pure subroutine pm_pair_moments(pc, p, k, parts, opts, a, b, c, d, status, &
        g, with_g)
     implicit none
 
@@ -294,21 +274,12 @@ contains
     complex(dp) :: g1(3, pm_max_shapes, pm_max_shapes, 1), w(pm_max_shapes, pm_max_shapes)
     real(dp) :: pt(3, 3, 1), kd
     integer :: l, m
-    logical :: wa, wc, wg, ok, done
+    logical :: wa, wc, wg, ok
 
     if (present(with_g)) with_g = .false.
     status = pm_err_invalid_argument
     if (parts.lt.1 .or. parts.gt.15) return
     m = (p + 1)*(p + 2)/2
-    if (pc%kind.eq.pm_kind_overlap) then
-      call overlap_pair(pc%pt, pc%ps, p, k, parts, opts, a, b, c, d, status)
-      return
-    end if
-    if (pc%kind.eq.pm_kind_contact) then
-      call contact_pair(pc%pt, pc%ps, p, k, parts, pc%nc, pc%cp, opts, a, b, c, d, &
-           status, done)
-      if (done) return
-    end if
     status = pm_status_ok
     wa = iand(parts, pm_mom_a).ne.0
     wc = iand(parts, pm_mom_c).ne.0
@@ -373,252 +344,6 @@ contains
     return
   end function finite_block
 
-
-!=========================================================================================
-! Contact at nc points cp beyond shared vertices: both triangles split there into pieces
-! (pieces_pair does the rest); done false if no split.
-
-  pure recursive subroutine contact_pair(pt, ps, p, k, parts, nc, cp, opts, a, b, c, d, &
-       status, done)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: pt(3, 3), ps(3, 3), cp(3, pm_max_contacts)
-    integer, value :: p, parts, nc
-    complex(dp), value :: k
-    type(pm_opts), intent(in) :: opts
-    complex(dp), intent(inout) :: a(:, :), b(:, :, :), c(:, :), d(:, :, :)
-    integer, intent(out) :: status
-    logical, intent(out) :: done
-
-! Local variables
-    real(dp), dimension(3, 3 + pm_max_contacts) :: xt, xs, lt, ls
-    integer :: st(3, pm_max_pieces), ss(3, pm_max_pieces), nt, ns
-
-    status = pm_err_overlapping
-    xt(:, 1:3) = pt
-    xt(:, 4:3 + nc) = cp(:, 1:nc)
-    xs(:, 1:3) = ps
-    xs(:, 4:3 + nc) = cp(:, 1:nc)
-    call pm_split(pt, nc, cp, pm_snap, nt, st, lt)
-    call pm_split(ps, nc, cp, pm_snap, ns, ss, ls)
-    done = nt.gt.1 .or. ns.gt.1
-    if (.not.done) return
-    call pieces_pair(p, k, parts, nt, st, lt, xt, ns, ss, ls, xs, opts, a, b, c, d, &
-         status)
-
-! Finished
-    return
-  end subroutine contact_pair
-
-
-!=========================================================================================
-! Coplanar overlapping pair via arrangement pieces (pm_overlap_pieces); C = 0;
-! pm_err_overlapping if overlap degenerate.
-
-  pure recursive subroutine overlap_pair(pt, ps, p, k, parts, opts, a, b, c, d, status)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: pt(3, 3), ps(3, 3)
-    integer, value :: p, parts
-    complex(dp), value :: k
-    type(pm_opts), intent(in) :: opts
-    complex(dp), intent(inout) :: a(:, :), b(:, :, :), c(:, :), d(:, :, :)
-    integer, intent(out) :: status
-
-! Local variables
-    real(dp), dimension(3, 3 + pm_max_contacts) :: xt, xs, lt, ls
-    real(dp) :: q(3, 6)
-    integer :: st(3, pm_max_pieces), ss(3, pm_max_pieces), nt, ns, nq
-
-    status = pm_err_overlapping
-    call pm_overlap_pieces(pt, ps, pm_snap, nq, q, nt, st, lt, ns, ss, ls)
-    if (nq.lt.3) return
-    xt(:, 1:3) = pt
-    xt(:, 4:3 + nq) = q(:, 1:nq)
-    xs(:, 1:3) = ps
-    xs(:, 4:3 + nq) = q(:, 1:nq)
-    if (iand(parts, pm_mom_c).ne.0) c(1:(p + 1)*(p + 2)/2, 1:(p + 1)*(p + 2)/2) = 0
-    status = pm_status_ok
-    if (iand(parts, not(pm_mom_c)).eq.0) return
-    call pieces_pair(p, k, iand(parts, not(pm_mom_c)), nt, st, lt, xt, ns, ss, ls, xs, &
-         opts, a, b, c, d, status)
-
-! Finished
-    return
-  end subroutine overlap_pair
-
-
-!=========================================================================================
-! Pair moments from pieces (index triples st, ss into xt, xs; barycentrics lt, ls):
-! piece-pair moments mapped by parent shapes (N_i = sum_k N_i(node k) N'_k) and summed;
-! B, D from sub-edges on parent edges.  Piece pair skipped (below piece_depth) or
-! non-finite: left out.  At piece_depth: status skipped.
-
-  pure recursive subroutine pieces_pair(p, k, parts, nt, st, lt, xt, ns, ss, ls, xs, &
-       opts, a, b, c, d, status)
-    implicit none
-
-! Parameters
-    integer, value :: p, parts, nt, ns
-    complex(dp), value :: k
-    integer, intent(in) :: st(3, pm_max_pieces), ss(3, pm_max_pieces)
-    real(dp), intent(in), dimension(3, 3 + pm_max_contacts) :: lt, xt, ls, xs
-    type(pm_opts), intent(in) :: opts
-    complex(dp), intent(inout) :: a(:, :), b(:, :, :), c(:, :), d(:, :, :)
-    integer, intent(out) :: status
-
-! Local variables
-    real(dp) :: mt(pm_max_shapes, pm_max_shapes, pm_max_pieces)
-    real(dp) :: ms(pm_max_shapes, pm_max_shapes, pm_max_pieces)
-    real(dp) :: ta(3, 3), tb(3, 3), qa(3, 3), qb(3, 3)
-    complex(dp), dimension(pm_max_shapes, pm_max_shapes) :: wa, wc, w
-    complex(dp), dimension(pm_max_shapes, pm_max_shapes, 3) :: wb, wd
-    type(pm_opts) :: o
-    integer :: ia, ib, l, ll, m, nsh, sub, s
-
-    status = skipped
-    if (opts%depth.ge.piece_depth) return
-    o = opts
-    o%depth = opts%depth + 1
-    m = (p + 1)*(p + 2)/2
-    call shape_matrix(p, m, nt, st, lt, mt)
-    call shape_matrix(p, m, ns, ss, ls, ms)
-    sub = iand(parts, pm_mom_a + pm_mom_c)
-    if (iand(parts, pm_mom_a).ne.0) a(1:m, 1:m) = 0
-    if (iand(parts, pm_mom_b).ne.0) b(1:m, 1:m, :) = 0
-    if (iand(parts, pm_mom_c).ne.0) c(1:m, 1:m) = 0
-    if (iand(parts, pm_mom_d).ne.0) d(1:m, 1:m, :) = 0
-    do ia = 1, nt
-      ta = xt(:, st(:, ia))
-      do ib = 1, ns
-        tb = xs(:, ss(:, ib))
-        if (sub.ne.0) then
-          call pm_mom_pair(ta, tb, p, k, sub, o, wa, wb, wc, wd, s)
-          if (s.eq.pm_status_ok) then
-            if (iand(parts, pm_mom_a).ne.0) call add_mapped(m, mt(:, :, ia), wa, &
-                 ms(:, :, ib), a)
-            if (iand(parts, pm_mom_c).ne.0) call add_mapped(m, mt(:, :, ia), wc, &
-                 ms(:, :, ib), c)
-          else if (s.ne.skipped .and. s.ne.pm_err_nonfinite_input) then
-            status = s
-            return
-          end if
-        end if
-        do ll = 1, 3
-          qa(:, ll) = ta(:, ll) - tb(:, 1)
-          qb(:, ll) = tb(:, ll) - tb(:, 1)
-        end do
-        call snap_pair(qa, qb, pm_snap*max(tri_diam(ta), tri_diam(tb)), nsh)
-        ! Piece edge ll on parent edge l if both ends have lam(l) = 0.
-        do ll = 1, 3
-          if (iand(parts, pm_mom_b).ne.0) then
-            l = parent_edge(lt(:, st(mod(ll, 3) + 1, ia)), &
-                 lt(:, st(mod(ll + 1, 3) + 1, ia)))
-            if (l.gt.0) then
-              call edge_block(qa, ll, qb, p, k, opts, w)
-              if (finite_block(w(1:m, 1:m))) &
-                   call add_mapped(m, mt(:, :, ia), w, ms(:, :, ib), b(:, :, l))
-            end if
-          end if
-          if (iand(parts, pm_mom_d).ne.0) then
-            l = parent_edge(ls(:, ss(mod(ll, 3) + 1, ib)), &
-                 ls(:, ss(mod(ll + 1, 3) + 1, ib)))
-            if (l.gt.0) then
-              call edge_block(qb, ll, qa, p, k, opts, w)
-              if (finite_block(w(1:m, 1:m))) then
-                w(1:m, 1:m) = transpose(w(1:m, 1:m))
-                call add_mapped(m, mt(:, :, ia), w, ms(:, :, ib), d(:, :, l))
-              end if
-            end if
-          end if
-        end do
-      end do
-    end do
-    status = pm_status_ok
-
-! Finished
-    return
-  end subroutine pieces_pair
-
-
-!=========================================================================================
-! mat(i, j, ia) = parent N_i at node j of piece ia; pieces sub, vertex barycentrics lam.
-
-  pure subroutine shape_matrix(p, m, n, sub, lam, mat)
-    implicit none
-
-! Parameters
-    integer, value :: p, m, n
-    integer, intent(in) :: sub(3, pm_max_pieces)
-    real(dp), intent(in) :: lam(3, 3 + pm_max_contacts)
-    real(dp), intent(out) :: mat(pm_max_shapes, pm_max_shapes, pm_max_pieces)
-
-! Local variables
-    real(dp) :: bary(3), vals(pm_max_shapes)
-    integer :: abc(3, pm_max_shapes), ia, j, st
-
-    call pm_shape_nodes(p, abc, st)
-    do ia = 1, n
-      do j = 1, m
-        bary = matmul(lam(:, sub(:, ia)), real(abc(:, j), dp)/p)
-        call pm_shape_eval(p, bary, vals, st)
-        mat(1:m, j, ia) = vals(1:m)
-      end do
-    end do
-
-! Finished
-    return
-  end subroutine shape_matrix
-
-
-!=========================================================================================
-! z = z + mt w ms^T, first m shapes.
-
-  pure subroutine add_mapped(m, mt, w, ms, z)
-    implicit none
-
-! Parameters
-    integer, value :: m
-    real(dp), intent(in) :: mt(:, :), ms(:, :)
-    complex(dp), intent(in) :: w(:, :)
-    complex(dp), intent(inout) :: z(:, :)
-
-! Local variables
-    complex(dp) :: t(pm_max_shapes, pm_max_shapes)
-    integer :: i, j
-
-    do j = 1, m
-      do i = 1, m
-        t(i, j) = sum(w(i, 1:m)*ms(j, 1:m))
-      end do
-    end do
-    do j = 1, m
-      do i = 1, m
-        z(i, j) = z(i, j) + sum(mt(i, 1:m)*t(1:m, j))
-      end do
-    end do
-
-! Finished
-    return
-  end subroutine add_mapped
-
-
-!=========================================================================================
-! Parent edge l (opposite vertex l) holding both points l1, l2, else 0.
-
-  pure integer function parent_edge(l1, l2)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: l1(3), l2(3)
-
-    parent_edge = findloc(l1.le.0 .and. l2.le.0, .true., 1)
-
-! Finished
-    return
-  end function parent_edge
 
 
 !=========================================================================================

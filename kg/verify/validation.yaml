@@ -7,7 +7,7 @@
   uses: [contract.mesh]
   reuse: true
 - id: contract.mesh
-  is: healthy mesh; pairs meet at shared vertices, edges or T-junctions; no piercing
+  is: healthy conforming mesh; pairs meet only at shared vertices or edges
   doc: [tab:limits]
   src: [kernel/validation/accuracy.py#crosses]
   reuse: true

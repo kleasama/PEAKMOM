@@ -1,7 +1,7 @@
 ! Geometric and electrical extremes: thin triangles (cap, needle and sliver of height 1e-3
 ! to 1e-9 over a unit base) in far, near, common-vertex and common-edge pairs against the
-! point potentials integrated over them, the degeneracy limit 2A = 1e-12 d^2, coplanar
-! overlaps by split additivity, a copy 1e-9 diam off against the self pair and the jump of
+! point potentials integrated over them, the degeneracy limit 2A = 1e-12 d^2, a copy
+! 1e-9 diam off against the self pair and the jump of
 ! the double layer, the self pair at |k| diam 1e6 and 9.9e7 against its high-frequency
 ! expansion and a near pair 1.9e-5 diam apart against a graded reference.  Runs the
 ! checks named on the command line.
@@ -19,7 +19,7 @@ program test_extremes
   implicit none
 
 ! Constant definitions
-! Target of the default orders; the limit of a thin source (aspect 600) in contact range:
+! Target of the default orders; the limit of a thin source (aspect 600) at close range:
 ! the edge block D of near_cap is 3e-5 off at the default orders (8e-9 at order 32).
   real(dp), parameter :: bound = 1.0e-6_dp
   real(dp), parameter :: cap_bound = 1.0e-4_dp
@@ -42,8 +42,6 @@ contains
       call thin(name(6:))
     case ('degenerate_limit')
       call degenerate()
-    case ('overlap_hexagram', 'overlap_nested')
-      call overlap(name(9:))
     case ('parallel_copy')
       call parallel()
     case ('self_hf_1e6', 'self_hf_1e8')
@@ -183,61 +181,6 @@ contains
 ! Finished
     return
   end subroutine degenerate
-
-
-!=========================================================================================
-! Coplanar overlaps of the unit equilateral triangle e: the hexagram (e and its point
-! reflection in the centroid, six edge crossings, the most two triangles have) and a copy
-! 0.1 its size turned by 90 degrees inside it.  A, B and C with the source split at its
-! centroid, mapped through its shapes and summed, against those of the whole, within 1e-6.
-
-  subroutine overlap(kind)
-    implicit none
-
-! Parameters
-    character(len=*), intent(in) :: kind
-
-! Local variables
-    real(dp), parameter :: e(3, 3) = reshape([0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
-         0.0_dp, 0.5_dp, sqrt(0.75_dp), 0.0_dp], [3, 3])
-    complex(dp) :: x(10, 10, 8), z(10, 10, 8), y(3, 3, 5)
-    real(dp) :: t(3, 3), s(3, 3), c(3), p(3, 3)
-    integer :: j, m, st, st2
-    logical :: ok
-
-    c = sum(e, dim=2)/3
-    t = e
-    s = 2*spread(c, 2, 3) - e
-    if (kind.eq.'nested') then
-      s = e
-      t = spread(c, 2, 3) + 0.1_dp*matmul(reshape([0.0_dp, 1.0_dp, 0.0_dp, -1.0_dp, &
-           0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp], [3, 3]), e - spread(c, 2, 3))
-    end if
-    c = sum(s, dim=2)/3
-    x = 1
-    call moments(reshape(t, [9]), reshape(s, [9]), 1, (2.4_dp, 0.0_dp), 7, 0, x, st)
-    ok = st.eq.0
-    y = 0
-    do m = 1, 3
-      p = 0
-      p(1, m) = 1
-      p(2, mod(m, 3) + 1) = 1
-      p(3, :) = 1/3.0_dp
-      z = 2
-      call moments(reshape(t, [9]), [s(:, m), s(:, mod(m, 3) + 1), c], 1, &
-           (2.4_dp, 0.0_dp), 7, 0, z, st2)
-      ok = ok .and. st2.eq.0
-      do j = 1, 5
-        y(:, :, j) = y(:, :, j) + matmul(z(1:3, 1:3, j), p)
-      end do
-    end do
-    call check(ok .and. maxval(abs(y - x(1:3, 1:3, 1:5)))/maxval(abs(x(1:3, 1:3, 1:4))) &
-         .le.bound, kind//' overlap: A, B and C of the source split at its centroid '// &
-         'against the whole')
-
-! Finished
-    return
-  end subroutine overlap
 
 
 !=========================================================================================

@@ -1,5 +1,5 @@
-! Touching, contact, overlapping and thin pairs: classification and snapping, the pieces
-! of a split pair, swap symmetry and fixed high orders, thin triangles.  Runs the checks
+! Touching and thin pairs: classification and snapping, swap symmetry and fixed high
+! orders, thin triangles.  Runs the checks
 ! named on the command line.
 
 program test_geometry
@@ -8,7 +8,7 @@ program test_geometry
 ! Interfaces
   use pm_geom, only: tri_diam, tri_radius
   use pm_moments, only: pm_opts, pm_pair, pm_classify, pm_snap, pm_kind_far, &
-       pm_kind_near, pm_kind_touch, pm_kind_overlap, pm_kind_contact
+       pm_kind_near, pm_kind_touch
   use test_common, only: vt, partner, tri, rel, check, blocks, moments, run_checks
 
   implicit none
@@ -32,26 +32,20 @@ contains
     character(len=*), intent(in) :: name
 
 ! Local variables
-    real(dp), parameter :: vj(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.2_dp, 0.0_dp, 0.0_dp, &
-         0.3_dp, 1.0_dp, 0.0_dp]
-    real(dp) :: vc(9), vj1(9), m1(3, 3), m2(3, 3), r4(3, 3, 2), r4b(3, 3, 2), d
-    complex(dp) :: x(10, 10, 8), y(10, 10, 8), x1(10, 10, 8), x2(10, 10, 8)
-    complex(dp) :: z(3, 3, 4), z2(3, 3, 4)
+    real(dp) :: vc(9), vj1(9), r4(3, 3, 2), d
+    complex(dp) :: x(10, 10, 8), y(10, 10, 8), x1(10, 10, 8)
+    complex(dp) :: z(3, 3, 4)
     integer :: st, st2, st3, i
 
     x = 1
     y = 2
     select case (name)
     case ('classify')
-      ! Each pair class of vt lands in its kind: shared vertices of the touching pairs,
-      ! the contact points of a vertex on an edge or a face.
+      ! Each pair class of vt lands in its kind; shared vertices of the touching pairs.
       call check(kind_of(vt, partner('self')).eq.pm_kind_touch .and. &
            nshared(vt, partner('self')).eq.3 .and. &
            nshared(vt, partner('edge')).eq.2 .and. &
            nshared(vt, partner('vertex')).eq.1 .and. &
-           kind_of(vt, partner('vertex_on_edge')).eq.pm_kind_contact .and. &
-           kind_of(vt, partner('vertex_on_face')).eq.pm_kind_contact .and. &
-           kind_of(vt, partner('overlap')).eq.pm_kind_overlap .and. &
            kind_of(vt, partner('near')).eq.pm_kind_near .and. &
            kind_of(vt, partner('far')).eq.pm_kind_far, &
            'pair classes: kind, shared vertices')
@@ -72,75 +66,6 @@ contains
            .and. i.eq.3 .and. nshared(vt, vc).eq.2 .and. adif(x1, x).le.1.0e-5_dp .and. &
            adif(x1, x).gt.1.0e-9_dp, &
            'snapped pair is the touching pair, a vertex 1e3 snaps off is a near pair')
-    case ('vertex_on_edge')
-      ! A vertex of T' at the midpoint of an edge of T gives the two pieces of T mapped by
-      ! their barycentrics.
-      vc = [0.6_dp, 0.0_dp, 0.0_dp, 0.8_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.9_dp]
-      call moments(vj, vc, 1, (2.0_dp, -0.4_dp), 1, 0, x, st)
-      vj1 = [vj(1:3), vc(1:3), vj(7:9)]
-      call moments(vj1, vc, 1, (2.0_dp, -0.4_dp), 1, 0, x1, st2)
-      vj1 = [vc(1:3), vj(4:6), vj(7:9)]
-      call moments(vj1, vc, 1, (2.0_dp, -0.4_dp), 1, 0, x2, st3)
-      m1 = reshape([1.0_dp, 0.0_dp, 0.0_dp, 0.5_dp, 0.5_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
-           1.0_dp], [3, 3])
-      m2 = reshape([0.5_dp, 0.5_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
-           1.0_dp], [3, 3])
-      call check(st.eq.0 .and. st2.eq.0 .and. st3.eq.0 .and. &
-           kind_of(vj, vc).eq.pm_kind_contact .and. rel([x(1:3, 1:3, 1)], &
-           [matmul(m1, x1(1:3, 1:3, 1)) + matmul(m2, x2(1:3, 1:3, 1))]).le.bound, &
-           'vertex on an edge: the pieces of T mapped by the shapes')
-    case ('vertex_on_face')
-      ! All four moments against order 32.
-      vc = [0.5_dp, 1.0_dp/3, 0.0_dp, 0.8_dp, 0.4_dp, 0.8_dp, 0.1_dp, 0.5_dp, 0.7_dp]
-      call moments(vj, vc, 1, (2.0_dp, -0.4_dp), 15, 0, x, st)
-      call moments(vj, vc, 1, (2.0_dp, -0.4_dp), 15, 32, y, st2)
-      call check(st.eq.0 .and. st2.eq.0 .and. &
-           rel([x(1:3, 1:3, :)], [y(1:3, 1:3, :)]).le.bound, &
-           'vertex on the face: all four moments within 1e-6 of order 32')
-    case ('coplanar_overlap')
-      ! Coplanar overlap: C = 0 written, A symmetric under the swap, A, B, D against
-      ! order 32; C alone is zero too.
-      vj1 = vj + [0.5_dp, 0.2_dp, 0.0_dp, 0.5_dp, 0.2_dp, 0.0_dp, 0.5_dp, 0.2_dp, 0.0_dp]
-      call moments(vj, vj1, 3, (2.0_dp, 0.0_dp), 15, 0, x, st)
-      call moments(vj1, vj, 3, (2.0_dp, 0.0_dp), 1, 0, y, st2)
-      call moments(vj, vj1, 3, (2.0_dp, 0.0_dp), 15, 32, x1, st3)
-      call check(st.eq.0 .and. st2.eq.0 .and. st3.eq.0 .and. &
-           maxval(abs(x(:, :, 5))).le.0 .and. &
-           rel([x(:, :, 1)], [transpose(y(:, :, 1))]).le.bound .and. &
-           rel([x(:, :, 1:4)], [x1(:, :, 1:4)]).le.bound, &
-           'coplanar overlap: C = 0, A symmetric, A and B against order 32')
-      x = 1
-      call moments(vj, vj1, 3, (2.0_dp, 0.0_dp), 4, 0, x, st)
-      call check(st.eq.0 .and. maxval(abs(x(:, :, 5))).le.0, &
-           'coplanar overlap, C alone: C = 0')
-    case ('coincident_overlap')
-      ! A nearly coincident pair has the identity term of the self pair and nK = 0.
-      vj1 = vj + 1.0e-7_dp*[1.0_dp, 0.5_dp, 0.0_dp, 1.0_dp, 0.5_dp, 0.0_dp, 1.0_dp, &
-           0.5_dp, 0.0_dp]
-      z = 1
-      z2 = 2
-      r4 = 3
-      r4b = 4
-      st = blocks(vj, vj1, kc, 1, 1, 8, 0, z, r4)
-      st2 = blocks(vj, vj, kc, 1, 1, 8, 0, z2, r4b)
-      d = maxval(abs(r4b(:, :, 2)))
-      call check(st.eq.0 .and. st2.eq.0 .and. kind_of(vj, vj1).eq.pm_kind_overlap .and. &
-           maxval(abs(r4(:, :, 2) - r4b(:, :, 2))).le.1.0e-5_dp*d .and. d.gt.0 .and. &
-           maxval(abs(z(:, :, 4))).le.1.0e-5_dp*d, &
-           'nearly coincident overlap: the identity term of the self pair, nK = 0')
-    case ('contact_stack')
-      ! A vertex on the face (split into pieces): the result does not depend on what an
-      ! earlier call left on the stack (here the moments of a 1e4 times larger pair).
-      vc = partner('vertex_on_face')
-      call moments(vt, vc, 1, (2.0_dp, 0.0_dp), 1, 0, x, st)
-      call moments(1.0e4_dp*vt, 1.0e4_dp*vc, 1, (2.0e-4_dp, 0.0_dp), 15, 0, y, st2)
-      call moments(vt, vc, 1, (2.0_dp, 0.0_dp), 15, 0, x1, st3)
-      call moments(vt, vc, 1, (2.0_dp, 0.0_dp), 1, 0, x2, i)
-      call check(st.eq.0 .and. st2.eq.0 .and. st3.eq.0 .and. i.eq.0 .and. &
-           kind_of(vt, vc).eq.pm_kind_contact .and. maxval(abs(x(1:3, 1:3, 1))).gt.0 &
-           .and. all(x(1:3, 1:3, 1).eq.x2(1:3, 1:3, 1)) .and. &
-           all(x(1:3, 1:3, 1).eq.x1(1:3, 1:3, 1)), &
-           'vertex-on-face contact: A independent of the stack')
     case ('needle_subsnap_tip')
       ! A needle whose tip edge is below the snapping distance, touching a triangle at the
       ! tip: no vertex may be snapped onto another vertex of its own triangle.
@@ -183,8 +108,7 @@ contains
            vj1(4:6), vj1(1:3)]
       call moments(vj1, vc, 1, (4.493_dp, 0.0_dp), 15, 0, x, st)
       call check(st.eq.0 .and. nshared(vj1, vc).eq.2 .and. &
-           ncontact(vj1, vc).eq.0 .and. kind_of(vj1, vc).eq.pm_kind_touch, &
-           'adjacent sphere facets: a common edge, no spurious contact')
+           kind_of(vj1, vc).eq.pm_kind_touch, 'adjacent sphere facets: a common edge')
     case ('sliver_edge_not_coincident')
       vj1 = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.3_dp, 0.4_dp, 0.5_dp]
       vc = [0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 1.0e-11_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp]
@@ -321,7 +245,7 @@ contains
 
 
 !=========================================================================================
-! The kind, shared vertices and extra contact points of the pair (u, v).
+! The kind and shared vertices of the pair (u, v).
 
   integer function kind_of(u, v)
     implicit none
@@ -356,22 +280,6 @@ contains
     return
   end function nshared
 
-
-  integer function ncontact(u, v)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: u(9), v(9)
-
-! Local variables
-    type(pm_pair) :: pc
-
-    pc = pair_of(u, v)
-    ncontact = pc%nc
-
-! Finished
-    return
-  end function ncontact
 
 
 !=========================================================================================
