@@ -17,8 +17,7 @@ module peakmom
 ! Constant definitions
 ! Status codes, basis families, operator bits.
   integer(c_int), parameter, public :: peakmom_ok = 0, peakmom_null_argument = 1, &
-       peakmom_invalid_argument = 2, peakmom_nonfinite = 3, peakmom_degenerate = 4, &
-       peakmom_overlapping = 6
+       peakmom_invalid_argument = 2, peakmom_nonfinite = 3, peakmom_degenerate = 4
   integer(c_int), parameter, public :: peakmom_tables = 0, peakmom_rwg = 1, &
        peakmom_nxrwg = 2
   integer(c_int), parameter, public :: peakmom_op_l = 1, peakmom_op_nl = 2, &
