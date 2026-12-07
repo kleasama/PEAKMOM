@@ -26,10 +26,6 @@
   doc: [tab:status]
   uses: [geom.kinds]
   tests: [test.api]
-- id: api.runtime
-  is: one-time table fill under a lock
-  src: [kernel/src/pm_runtime.c#pm_init, kernel/src/pm_api.f90#init]
-  uses: [quad.gauss, route.far.tables]
 - id: api.gateways
   is: C/C++, Fortran, Python, MATLAB bindings; exported symbols
   doc: [tab:gate]

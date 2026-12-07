@@ -8,4 +8,4 @@
   is: radial integral by Legendre moments l_d(kappa); series, forward or Miller recurrence
   doc: [sec:touch]
   src: [kernel/src/pm_touch.f90#kernel_strip, kernel/src/pm_touch.f90#miller]
-  uses: [quad.gauss]
+  uses: [quad.gauss, quad.tables]

@@ -53,6 +53,11 @@
   doc: [tab:suites]
   src: [kernel/test/test_extremes.f90]
   uses: [test.common]
+- id: test.rules
+  is: compile-time rules exact, interior; touching tables; plane-wave order limit
+  doc: [tab:suites]
+  src: [kernel/test/test_rules.f90]
+  uses: [test.common, quad.tables]
 - id: test.c
   is: C caller of peakmom.h
   doc: [tab:suites]

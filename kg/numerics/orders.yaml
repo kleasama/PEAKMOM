@@ -44,7 +44,9 @@
   src: [kernel/src/pm_moments.f90#frz_point]
   val: {n: 12}
 - id: orders.pw
-  is: n = ceil(min(512, 4.75 + 0.26 kd + 0.7 (64 kd)^(1/3))); 8 digits
+  is: n = ceil(min(65, 4.75 + 0.26 kd + 0.7 (64 kd)^(1/3))); 8 digits; n > 64 status 2
   doc: [eq:npw]
-  src: [kernel/src/pm_pw.f90#pm_pw_order]
+  src: [kernel/src/pm_pw.f90#pm_pw_order, kernel/src/pm_moments.f90#pm_mom_pw]
+  tests: [test.rules]
+  val: {max_n: 64, max_kd: 168}
   reuse: true
