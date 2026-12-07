@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(peakmom VERSION 1.2.0 LANGUAGES Fortran C)
+project(peakmom VERSION 2.0.0 LANGUAGES Fortran C)
 
 find_package(Threads REQUIRED)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
@@ -11,7 +11,6 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
 endif()
 option(PM_V3 "Also build peakmom_v3 for AVX2/FMA, chosen at load time when the CPU supports it" ${PM_X86})
 option(PM_V4 "Also build peakmom_v4 for AVX-512 (x86-64-v4), chosen at load time before v3" ${PM_X86})
-option(PM_PROFILE "Also build profile_peakmom, one sampled fill for validation/profile.py" OFF)
 option(PM_COVERAGE "Instrument the baseline library and its tests for gcov" OFF)
 set(PM_WIN $<PLATFORM_ID:Windows>)
 set(PM_ARCH $<$<BOOL:${PM_MARCH}>:-march=${PM_MARCH}>)
@@ -89,7 +88,7 @@ function(pm_library name arch runnable cov)
       ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>.tmp
     COMMAND ${CMAKE_COMMAND} -E rename ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>.tmp
       ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>)
-  add_library(test_common_${name} OBJECT test/test_common.f90)
+  add_library(test_common_${name} OBJECT test/test_shim.f90 test/test_common.f90)
   foreach(t common accuracy ${PM_THEMES})
     if(NOT t STREQUAL common)
       add_executable(test_${t}_${name} test/test_${t}.f90)
@@ -100,7 +99,6 @@ function(pm_library name arch runnable cov)
     set_target_properties(test_${t}_${name} PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_${name})
     target_link_libraries(test_${t}_${name} PRIVATE ${name}_core)
   endforeach()
-  target_link_libraries(test_contract_${name} PRIVATE test_x87)
   if(runnable)
     add_test(NAME accuracy_${name} COMMAND test_accuracy_${name} ${CMAKE_CURRENT_SOURCE_DIR}/test)
     foreach(t ${PM_THEMES})
@@ -114,7 +112,7 @@ endfunction()
 
 # Suites test/test_<theme>.f90 run checks named on the command line; one test per case
 # label.  Case lines must list [a-z0-9_] labels on one line, else a check never runs.
-set(PM_THEMES contract operators batch geometry scale points symmetry identity convergence extremes)
+set(PM_THEMES api contract operators geometry scale points symmetry identity convergence extremes)
 foreach(t ${PM_THEMES})
   file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 lines REGEX "^ *case *\\(")
   file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 cases
@@ -154,26 +152,6 @@ if(SKBUILD)
   return()
 endif()
 
-# -DPM_PROFILE=ON: profile_peakmom, one single-thread fill (test/profile.f90), release
-# + -g, sampled by test/profile_sampler.c; validation/profile.py maps samples to lines.
-if(PM_PROFILE)
-  set(PM_PROFILE_MARCH "x86-64-v3" CACHE STRING "-march of the profile build")
-  add_library(peakmom_pg OBJECT ${PM_SOURCES})
-  target_compile_options(peakmom_pg PRIVATE -g -march=${PM_PROFILE_MARCH}
-    $<$<COMPILE_LANGUAGE:Fortran>:${PM_FFLAGS}> $<$<COMPILE_LANGUAGE:C>:${PM_CFLAGS}>)
-  set_target_properties(peakmom_pg PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_pg)
-  target_link_libraries(peakmom_pg PUBLIC Threads::Threads)
-  add_executable(profile_peakmom test/profile.f90 $<${PM_WIN}:test/profile_sampler.c>)
-  target_compile_options(profile_peakmom PRIVATE -g
-    $<$<COMPILE_LANGUAGE:Fortran>:${PM_FSTD} -O2>
-    $<$<COMPILE_LANGUAGE:C>:${PM_CFLAGS}>)
-  set_target_properties(profile_peakmom PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_pg)
-  target_link_libraries(profile_peakmom PRIVATE peakmom_pg $<${PM_WIN}:winmm>)
-  target_link_options(profile_peakmom PRIVATE $<${PM_WIN}:-static>)
-endif()
-
-add_library(test_x87 OBJECT test/x87.c)
-target_compile_options(test_x87 PRIVATE ${PM_CFLAGS})
 add_executable(test_c test/test_c.c)
 target_compile_options(test_c PRIVATE ${PM_CFLAGS} ${PM_COV})
 target_link_libraries(test_c PRIVATE peakmom_core)

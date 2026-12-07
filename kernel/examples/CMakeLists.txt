@@ -3,7 +3,7 @@
 # -DCMAKE_PREFIX_PATH=<prefix>.
 cmake_minimum_required(VERSION 3.22)
 project(peakmom_examples LANGUAGES C Fortran)
-find_package(peakmom 1.2 REQUIRED)
+find_package(peakmom 2.0 REQUIRED)
 set(PM_VIA peakmom::peakmom)
 find_package(PkgConfig)
 if(PKG_CONFIG_FOUND)

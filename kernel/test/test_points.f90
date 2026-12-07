@@ -7,7 +7,7 @@ program test_points
   use, intrinsic :: iso_c_binding, only: c_double, c_double_complex
   use pm_kinds, only: dp
 ! Interfaces
-  use pm_api, only: peakmom_opts, peakmom_eval_point_moments
+  use test_shim, only: peakmom_opts, peakmom_eval_point_moments
   use test_common, only: vt, unit, check, run_checks
 
   implicit none
