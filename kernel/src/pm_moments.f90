@@ -272,9 +272,9 @@ contains
     logical, intent(out), optional :: with_g
 
 ! Local variables
-    complex(dp), dimension(pm_max_shapes, pm_max_shapes, 1) :: a1, c1
-    complex(dp) :: g1(3, pm_max_shapes, pm_max_shapes, 1), w(pm_max_shapes, pm_max_shapes)
-    real(dp) :: pt(3, 3, 1), kd
+    complex(dp), dimension(pm_max_shapes, pm_max_shapes) :: a1, c1
+    complex(dp) :: g1(3, pm_max_shapes, pm_max_shapes), w(pm_max_shapes, pm_max_shapes)
+    real(dp) :: kd
     integer :: l, m
     logical :: wa, wc, wg, ok
 
@@ -290,12 +290,11 @@ contains
     if (present(with_g)) with_g = wg
     kd = abs(k)*pc%dm
     if (pc%kind.eq.pm_kind_far .and. (wg .or. wa .or. wc)) then
-      pt(:, :, 1) = pc%pt
-      call pm_far_tri(1, pt, pc%ps, p, k, pc%deg, .true., wc .and. .not.wg, wg, a1, c1, &
+      call pm_far_tri(pc%pt, pc%ps, p, k, pc%deg, .true., wc .and. .not.wg, wg, a1, c1, &
            g1)
-      a(1:m, 1:m) = a1(1:m, 1:m, 1)
-      if (wc .and. .not.wg) c(1:m, 1:m) = c1(1:m, 1:m, 1)
-      if (wg) g(:, 1:m, 1:m) = g1(:, 1:m, 1:m, 1)
+      a(1:m, 1:m) = a1(1:m, 1:m)
+      if (wc .and. .not.wg) c(1:m, 1:m) = c1(1:m, 1:m)
+      if (wg) g(:, 1:m, 1:m) = g1(:, 1:m, 1:m)
     else if ((wa .or. wc) .and. pc%nsh.eq.0) then
       call pm_near_tri(pc%pt, pc%ps, p, k, route_order(opts, route_near, kd), &
            route_order(opts, route_rem, kd), wc, a, c)
