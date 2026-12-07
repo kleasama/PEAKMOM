@@ -1,6 +1,5 @@
 ! Touching and thin pairs: classification and snapping, swap symmetry and fixed high
-! orders, thin triangles.  Runs the checks
-! named on the command line.
+! orders, thin triangles.  Runs the checks named on the command line.
 
 program test_geometry
 ! Constants
@@ -101,6 +100,7 @@ contains
            swapdif(x, y).le.bound, &
            'near pair with a sliver source: both roles agree')
     case ('sphere_facets')
+      ! Two adjacent facets of a sphere mesh with rounded coordinates: they share an edge.
       vj1 = [0.16100639750493273_dp, 0.9048389750750361_dp, 0.39413623171137374_dp, &
            0.11975548783487416_dp, 0.8793445108320882_dp, 0.4608816056243803_dp, &
            0.19822722205588694_dp, 0.8685344953217569_dp, 0.4542618175371855_dp]
@@ -110,6 +110,8 @@ contains
       call check(st.eq.0 .and. nshared(vj1, vc).eq.2 .and. &
            kind_of(vj1, vc).eq.pm_kind_touch, 'adjacent sphere facets: a common edge')
     case ('sliver_edge_not_coincident')
+      ! A sliver (height 1e-11) on one edge of a triangle: an edge pair, so K is not zero
+      ! and no identity term.
       vj1 = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.3_dp, 0.4_dp, 0.5_dp]
       vc = [0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 1.0e-11_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp]
       r4 = 1
@@ -168,9 +170,9 @@ contains
   end subroutine one
 
 !=========================================================================================
-! The pair near_edge_<c> of research Note 8 (cases 0, 1, 3, 4): a thin triangle, diam^2/2A
-! 150 to 2.7e5, within r 0.25 of an edge of its partner at k d 7.2, order 1: A, B, C and D
-! of the default orders within 1e-6 of order 32.
+! The pair near_edge_<c> (cases 0, 1, 3, 4 of a random search for the worst near pairs):
+! a thin triangle, diam^2/2A 150 to 2.7e5, within 0.25 diam of an edge of its partner at
+! k d 7.2, order 1: A, B, C and D of the default orders within 1e-6 of order 32.
 
   subroutine near_edge(c, label)
     implicit none
@@ -212,7 +214,7 @@ contains
     call moments(g(1:9, c), g(10:18, c), 1, cmplx(g(19, c), 0.0_dp, dp), 15, 0, x, st)
     call moments(g(1:9, c), g(10:18, c), 1, cmplx(g(19, c), 0.0_dp, dp), 15, 32, y, st2)
     call check(st.eq.0 .and. st2.eq.0 .and. rel([x(1:3, 1:3, :)], [y(1:3, 1:3, :)]).le. &
-         bound, 'thin triangle by an edge, Note 8 case '//label//': default orders '// &
+         bound, 'thin triangle by an edge, case '//label//': default orders '// &
          'within 1e-6 of order 32')
 
 ! Finished
@@ -263,6 +265,9 @@ contains
     return
   end function kind_of
 
+
+!=========================================================================================
+! The number of vertices the pair (u, v) shares.
 
   integer function nshared(u, v)
     implicit none

@@ -1,6 +1,6 @@
 ! The tested operator blocks against direct integration, the fixed order 32, the two sides
-! of the near/far threshold, and caller tables of order 1 to 3.  Runs the checks named on
-! the command line.
+! of the near/far threshold, and RWG caller tables of order 1 (orders 2 and 3:
+! test_convergence tables_*).  Runs the checks named on the command line.
 
 program test_operators
 ! Constants
@@ -9,7 +9,6 @@ program test_operators
 ! Interfaces
   use pm_quadrature, only: pm_gauss_1d
   use pm_geom, only: cross3, tri_diam, tri_dist, tri_normal
-  use pm_shapes, only: pm_shape_nodes
   use pm_api, only: peakmom_eval_tested_pair
   use pm_compose, only: pm_family, pm_family_rwg
   use test_common, only: vt, vs, k, check, blocks, tri, run_checks
@@ -115,14 +114,6 @@ contains
            maxval(abs(r4b(:, :, 2) - r4(:, [2, 3, 1], 2))).le. &
            1.0e-14_dp*maxval(abs(r4(:, :, 2))), &
            'permuted self pair: identity term consistent')
-    case ('tables_order2', 'tables_order3')
-      ! The RWG functions carried as order 2 and 3 tables give the blocks of order 1: the
-      ! m = 6 and 10 compose kernels of every operator on a touching, a near and a far
-      ! pair.
-      i = merge(2, 3, name.eq.'tables_order2')
-      call prefine(vt, [vt(4:6), vt(1:3), 2*vt(7:9) - vt(1:3)], i, 'common edge')
-      call prefine(vt, vt + 0.1_dp, i, 'near')
-      call prefine(vt, vt + 3.0_dp, i, 'far')
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -130,64 +121,6 @@ contains
 ! Finished
     return
   end subroutine one
-
-
-!=========================================================================================
-! The four blocks of the RWG pair (vt, vs) at order 1 against the same functions carried
-! as caller tables of order p (their values at the order-p nodes, constant divergences),
-! within 1e-6.
-
-  subroutine prefine(vt, vs, p, what)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: vt(9), vs(9)
-    integer, value :: p
-    character(*), intent(in) :: what
-
-! Local variables
-    real(dp), allocatable, target :: ft(:, :, :), dt(:, :), nt(:, :), fs(:, :, :)
-    real(dp), allocatable, target :: ds(:, :), ns(:, :)
-    real(dp), target :: i4a(3, 3, 2), i4b(3, 3, 2)
-    complex(c_double_complex), target :: z1(3, 3, 4), z2(3, 3, 4)
-    type(pm_family) :: fam
-    integer :: abc(3, 10), m, j, i, st, st1, st2
-
-    z1 = 1
-    z2 = 2
-    m = (p + 1)*(p + 2)/2
-    allocate (ft(3, m, 3), dt(m, 3), nt(m, 3), fs(3, m, 3), ds(m, 3), ns(m, 3))
-    call pm_shape_nodes(p, abc, st)
-    call pm_family_rwg(tri(vt), .false., fam)
-    do i = 1, 3
-      do j = 1, m
-        ft(:, j, i) = matmul(fam%fk(:, 1:3, i), abc(:, j))/p
-      end do
-      dt(:, i) = fam%df(1, i)
-      nt(:, i) = fam%dnxf(1, i)
-    end do
-    call pm_family_rwg(tri(vs), .false., fam)
-    do i = 1, 3
-      do j = 1, m
-        fs(:, j, i) = matmul(fam%fk(:, 1:3, i), abc(:, j))/p
-      end do
-      ds(:, i) = fam%df(1, i)
-      ns(:, i) = fam%dnxf(1, i)
-    end do
-    st1 = blocks(vt, vs, (3.0_dp, 0.0_dp), 1, 1, 15, 0, z1, i4a)
-    st2 = peakmom_eval_tested_pair(vt, vs, k, 0.0_dp, 0, 0, p, 3, 3, c_loc(ft), &
-         c_loc(dt), c_loc(nt), c_loc(fs), c_loc(ds), c_loc(ns), 15, 0, &
-         c_loc(z2(:, :, 1)), c_loc(z2(:, :, 2)), c_loc(z2(:, :, 3)), c_loc(z2(:, :, 4)), &
-         c_loc(i4b(:, :, 1)), c_loc(i4b(:, :, 2)))
-    call check(st1.eq.0 .and. st2.eq.0 .and. &
-         maxval(abs(z2 - z1)).le.bound*maxval(abs(z1(:, :, 1))) .and. &
-         maxval(abs(i4a - i4b)).le.1.0e-14_dp*maxval(abs(z1)), &
-         'order-'//achar(48 + p)//' tables of the RWG functions reproduce the '//what// &
-         ' blocks')
-
-! Finished
-    return
-  end subroutine prefine
 
 
 !=========================================================================================

@@ -1,9 +1,7 @@
-! Invariance under a change of scale at fixed k diam, to |k| = 2.4e6 and Im k = -4e5, of
-! the self pair with its vertices rotated and the common-edge and common-vertex pairs;
-! under x -> s (R x + t), k -> k/s, s = 1e-6 and 1e6, of every pair class, the point
-! potentials and the plane-wave moments; the strips at k diam = 97 against order 32; the
-! right isosceles self pair turned in its plane.  Runs the checks named on the command
-! line.
+! Invariance under x -> s (R x + t), k -> k/s, s = 1e-6 and 1e6 (|k| to 2e6, Im k to
+! -4e5), of every pair class, the point potentials and the plane-wave moments; the strips
+! at k diam = 97 against order 32; the right isosceles self pair turned in its plane.
+! Runs the checks named on the command line.
 
 program test_scale
 ! Constants
@@ -38,63 +36,14 @@ contains
     character(len=*), intent(in) :: name
 
 ! Local variables
-    character(len=28) :: pair
-    real(dp) :: vj1(9), vc(9)
+    real(dp) :: vc(9)
     complex(dp) :: x(10, 10, 8), y(10, 10, 8)
-    complex(c_double_complex) :: z(3, 3, 4), z2(3, 3, 4)
-    real(dp) :: r(3, 3, 2)
     integer :: st, st2
 
     ! The outputs a check compares are filled apart, so that one never written fails it.
     x = 1
     y = 2
-    z = 3
-    z2 = 4
-    pair = merge('self pair, vertices rotated,', 'common-vertex pair          ', &
-         name(1:4).eq.'self')
-    if (name(1:4).eq.'edge') pair = 'common-edge pair'
     select case (name)
-    case ('self_rotated_k2e6', 'edge_k2e6', 'vertex_k2e6')
-      ! Triangles of 1e-6 at k diam 2.4: L scales as diam^2.
-      vc = partner(name(1:index(name, '_') - 1))
-      st = blocks(vt, vc, (2.4_dp, 0.0_dp), 1, 1, 1, 0, z, r)
-      st2 = blocks(1.0e-6_dp*vt, 1.0e-6_dp*vc, (2.4e6_dp, 0.0_dp), 1, 1, 1, 0, z2, r)
-      call check(st.eq.0 .and. st2.eq.0 .and. maxval(abs(z(:, :, 1) - &
-           1.0e12_dp*z2(:, :, 1))).le.ulp*maxval(abs(z(:, :, 1))), &
-           trim(pair)//' at |k| = 2.4e6: the block of the unit-size pair scaled by '// &
-           'diam^2')
-    case ('self_k2e6')
-      ! The moments scale as diam^3.
-      call moments(1.0e-6_dp*vt, 1.0e-6_dp*vt, 1, (2.4e6_dp, 0.0_dp), 1, 0, y, st2)
-      call moments(vt, vt, 1, (2.4_dp, 0.0_dp), 1, 0, x, st)
-      call check(st.eq.0 .and. st2.eq.0 .and. &
-           maxval(abs(x(1:3, 1:3, 1) - 1.0e18_dp*y(1:3, 1:3, 1))).le. &
-           ulp*maxval(abs(x(1:3, 1:3, 1))), &
-           'self pair at |k| = 2.4e6: the moments of the pair of unit size scaled by '// &
-           'diam^3')
-    case ('self_rotated_lossy_k2e6', 'edge_lossy_k2e6', 'vertex_lossy_k2e6')
-      ! With Im k = -4e5 the padding lanes of the strips must not overflow.
-      vc = partner(name(1:index(name, '_') - 1))
-      call moments(vt, vc, 1, (2.0_dp, -0.4_dp), 5, 0, x, st)
-      call moments(1.0e-6_dp*vt, 1.0e-6_dp*vc, 1, (2.0e6_dp, -4.0e5_dp), 5, 0, y, st2)
-      call check(st.eq.0 .and. st2.eq.0 .and. &
-           maxval(abs(x(1:3, 1:3, 1) - 1.0e18_dp*y(1:3, 1:3, 1))).le. &
-           ulp*maxval(abs(x(1:3, 1:3, 1))) .and. &
-           maxval(abs(x(1:3, 1:3, 5) - 1.0e12_dp*y(1:3, 1:3, 5))).le. &
-           ulp*maxval(abs(x(1:3, 1:3, 1))), &
-           trim(pair)//' at k = (2 - 0.4i) 1e6: A and C of the unit-size pair')
-    case ('near_1e3_smaller')
-      ! A near pair at 1e-3 of its size (k diam fixed): C grows as 1/diam against A.
-      vj1 = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.3_dp, 0.8_dp, 0.0_dp]
-      vc = vj1 + [0.0_dp, 0.0_dp, 0.1_dp, 0.0_dp, 0.0_dp, 0.1_dp, 0.0_dp, 0.0_dp, 0.1_dp]
-      call moments(vj1, vc, 1, (2.4_dp, 0.0_dp), 5, 0, x, st)
-      call moments(1.0e-3_dp*vj1, 1.0e-3_dp*vc, 1, (2.4e3_dp, 0.0_dp), 5, 0, y, st2)
-      call check(st.eq.0 .and. st2.eq.0 .and. &
-           maxval(abs(x(1:3, 1:3, 1) - 1.0e9_dp*y(1:3, 1:3, 1))).le. &
-           ulp*maxval(abs(x(1:3, 1:3, 1))) .and. &
-           maxval(abs(x(1:3, 1:3, 5) - 1.0e6_dp*y(1:3, 1:3, 5))).le. &
-           ulp*maxval(abs(x(1:3, 1:3, 5))), &
-           'near pair at 1e-3 of its size: A and C of the unit-size pair')
     case ('self_rotated_kd97')
       ! At k diam = 97 the strips take the forward recurrence: the default orders against
       ! order 32.
@@ -105,9 +54,7 @@ contains
            rel([x(1:3, 1:3, 1)], [y(1:3, 1:3, 1)]).le.bound, &
            'self pair, vertices rotated, at k diam = 97: the default orders agree '// &
            'with order 32')
-    case ('similar_self', 'similar_edge', 'similar_vertex', 'similar_far')
-      call similar_pair(partner(name(9:)), name(9:))
-    case ('similar_near')
+    case ('similar_self', 'similar_edge', 'similar_vertex', 'similar_near', 'similar_far')
       call similar_pair(partner(name(9:)), name(9:))
     case ('similar_point')
       call similar_point()

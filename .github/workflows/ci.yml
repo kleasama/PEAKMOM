@@ -6,25 +6,31 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-# cancel superseded PR runs only; intel, macos, windows run on master and manual runs
+# A new push cancels the old PR run.  ifx, macos, windows: master and manual runs only.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  APT: sudo apt-get -o Acquire::Retries=3
+  GNU: gfortran cmake ninja-build
 jobs:
+
+  # graph nodes name files, symbols and handbook labels that exist
   kg:
     timeout-minutes: 5
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      # graph nodes name existing files, symbols and handbook labels
-      - run: python3 -c "import yaml" || (sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y python3-yaml)
+      - run: python3 -c "import yaml" || ($APT update && $APT install -y python3-yaml)
       - run: python3 kg/check.py && cd kg && python3 -m unittest -q
+
+  # build, all suites, accuracy, Mie sphere, pip wheel, Octave gateway
   linux:
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y gfortran cmake ninja-build python3-numpy python3-mpmath python3-scipy octave octave-dev
+      - run: $APT update && $APT install -y $GNU python3-numpy python3-mpmath python3-scipy octave octave-dev
       # compile-time tables equal their generator
       - run: python3 kernel/validation/gen_tables.py /tmp/pm_tables.f90 && cmp /tmp/pm_tables.f90 kernel/src/pm_tables.f90
       # Fortran lines <= 90 chars, comments too (ifx rejects > 132; gfortran skips comments)
@@ -34,43 +40,47 @@ jobs:
       - run: python3 kernel/validation/accuracy.py --n 3
       - run: python3 kernel/validation/sphere.py --levels 1 --ka 1
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/kernel/examples/plate.py" | grep -F '0 deg) =  10.229'
+
+  # valgrind over all suites; valgrind 3.22 lacks some AVX2 forms, so SSE2 build
   memcheck:
     timeout-minutes: 45
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y gfortran cmake ninja-build valgrind
-      # valgrind 3.22 lacks some AVX2 forms: SSE2 build
+      - run: $APT update && $APT install -y $GNU valgrind
       - run: make build MARCH=
       - run: make memcheck
+
+  # callgrind instruction counts against data/instr.json
   gate:
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y gfortran cmake ninja-build valgrind python3-numpy python3-scipy
+      - run: $APT update && $APT install -y $GNU valgrind python3-numpy python3-scipy
       - run: make build MARCH=
       # exit 1: count rose > 0.5 % or case changed; 2: count fell (re-save with --save)
       - run: python3 kernel/validation/instr.py --compare kernel/validation/data/instr.json
+
+  # hot loops vectorise; SSE2 and AVX2 + FMA builds agree to 1e-7 per block
   simd:
     timeout-minutes: 20
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y gfortran cmake ninja-build python3-numpy python3-scipy
-      # tagged hot loops vectorise
+      - run: $APT update && $APT install -y $GNU python3-numpy python3-scipy
       - run: python3 kernel/validation/vec.py
-      # SSE2 build within 1e-7 (per block) of the AVX2 + FMA build
       - run: make build MARCH=x86-64-v3
       - run: cmake -S kernel -B kernel/build/sse2 -G Ninja -DCMAKE_BUILD_TYPE=Release -DPM_MARCH= && cmake --build kernel/build/sse2 --target peakmom
       - run: python3 kernel/validation/bits.py kernel/build/sse2/peakmom.so kernel/build/release/peakmom.so
+
+  # line coverage of kernel/src >= 95 %
   coverage:
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y gfortran cmake ninja-build python3-numpy
-      # gate 95 %
+      - run: $APT update && $APT install -y $GNU python3-numpy
       - run: make coverage
       - uses: actions/upload-artifact@v5
         if: always()
@@ -78,7 +88,9 @@ jobs:
           name: coverage
           path: reports/coverage.md
           retention-days: 14
-  intel:
+
+  # Intel ifx and icx; Intel runtime linked statically
+  ifx:
     if: github.event_name != 'pull_request'
     timeout-minutes: 30
     runs-on: ubuntu-24.04
@@ -87,13 +99,14 @@ jobs:
       - run: |
           wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB | sudo gpg --dearmor -o /usr/share/keyrings/oneapi.gpg
           echo "deb [signed-by=/usr/share/keyrings/oneapi.gpg] https://apt.repos.intel.com/oneapi all main" | sudo tee /etc/apt/sources.list.d/oneapi.list
-          sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y intel-oneapi-compiler-fortran intel-oneapi-compiler-dpcpp-cpp cmake ninja-build python3-numpy python3-mpmath
+          $APT update && $APT install -y intel-oneapi-compiler-fortran intel-oneapi-compiler-dpcpp-cpp cmake ninja-build python3-numpy python3-mpmath
       - run: source /opt/intel/oneapi/setvars.sh && env | grep -E '^(PATH|LD_LIBRARY_PATH|LIBRARY_PATH|CPATH)=' >> "$GITHUB_ENV"
       - run: FC=ifx CC=icx CXX=icpx make build
       - run: make test
-      # Intel runtime linked statically
       - run: "! ldd lib/peakmom*.so | grep -E 'lib(imf|ifcore|ifport|intlc|irng|svml)'"
       - run: python3 kernel/validation/accuracy.py --n 3
+
+  # Homebrew gcc
   macos:
     if: github.event_name != 'pull_request'
     timeout-minutes: 30
@@ -112,6 +125,8 @@ jobs:
           pip install numpy
       - run: make build
       - run: make test
+
+  # MSYS2 UCRT64 gcc; MSYS2 Python, not the runner Python
   windows:
     if: github.event_name != 'pull_request'
     timeout-minutes: 30
@@ -129,6 +144,5 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-python-numpy
       - uses: actions/checkout@v5
-      # use MSYS2 Python, not the runner Python
       - run: Python3_ROOT_DIR=$(cygpath -m /ucrt64) make build
       - run: make test

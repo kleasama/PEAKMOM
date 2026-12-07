@@ -8,13 +8,16 @@ permissions:
 defaults:
   run:
     shell: bash
+env:
+  APT: sudo apt-get -o Acquire::Retries=3
 jobs:
+  # wide accuracy sweep: 45 pairs per class at kd 0.5, 3, 12, 24
   accuracy:
     timeout-minutes: 120
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y gfortran cmake ninja-build python3-numpy
+      - run: $APT update && $APT install -y gfortran cmake ninja-build python3-numpy
       - run: make build && mkdir -p reports
       # exit 1: a good or fair pair above target
       - run: python3 kernel/validation/accuracy.py --n 45 --kd 0.5,3,12,24 | tee reports/accuracy.md

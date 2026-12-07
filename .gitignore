@@ -1,16 +1,18 @@
+# build trees and outputs
 kernel/build*/
 docs/build/
 lib/
 reports/
-__pycache__/
-*.pyc
-*.mod
+dist/
+# compiler and coverage files
 *.o
+*.mod
 *.so
 *.dylib
 *.dll
 *.mex
 *.gcda
 *.gcno
-dist/
-.coverage
+# Python
+__pycache__/
+*.pyc

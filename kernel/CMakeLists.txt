@@ -3,7 +3,10 @@ project(peakmom VERSION 1.0.0 LANGUAGES Fortran C)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod)
-# auto: x86-64-v3 if the host has AVX2 and FMA (gfortran); empty: baseline
+set(PM_WIN $<PLATFORM_ID:Windows>)
+
+# ---- Options
+# PM_MARCH auto: x86-64-v3 if the host has AVX2 and FMA (gfortran); empty: baseline (SSE2)
 set(PM_MARCH auto CACHE STRING "-march target, auto or empty")
 if(PM_MARCH STREQUAL auto)
   set(PM_MARCH "")
@@ -18,12 +21,13 @@ __builtin_cpu_supports(\"avx2\") && __builtin_cpu_supports(\"fma\")); }\n")
   endif()
   message(STATUS "PM_MARCH auto: '${PM_MARCH}'")
 endif()
-option(PM_COVERAGE "Instrument the baseline library and its tests for gcov" OFF)
-set(PM_WIN $<PLATFORM_ID:Windows>)
-set(PM_ARCH $<$<BOOL:${PM_MARCH}>:-march=${PM_MARCH}>)
+option(PM_COVERAGE "Instrument the library and its tests for gcov" OFF)
 set(PM_COV $<$<BOOL:${PM_COVERAGE}>:--coverage>)
-# Flags, GNU or IntelLLVM (ifx, icx): PM_FSTD all Fortran, PM_FFLAGS libraries, PM_FTEST
-# tests.  Intel: IEEE arithmetic as GNU.
+# -march and coverage: every compile and link of the library and the Fortran suites
+set(PM_FLAGS $<$<BOOL:${PM_MARCH}>:-march=${PM_MARCH}> ${PM_COV})
+
+# ---- Compiler flags: GNU or IntelLLVM (ifx, icx)
+# PM_FSTD all Fortran, PM_FFLAGS library, PM_FTEST tests.  Intel: IEEE arithmetic as GNU.
 set(PM_IFP -fp-model=precise -fimf-arch-consistency=true -no-ftz)
 if(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
   set(PM_FSTD -stand f18 -warn all,errors,stderrors ${PM_IFP})
@@ -44,6 +48,8 @@ else()
 endif()
 set(PM_CFLAGS -std=gnu11 -O2 -Wall -Wextra -Wpedantic -Werror
   $<$<C_COMPILER_ID:IntelLLVM>:${PM_IFP}>)
+
+# ---- Library: peakmom_core (objects), peakmom (shared, no lib prefix)
 set(PM_SOURCES
   src/pm_kinds.f90 src/pm_shapes.f90 src/pm_tables.f90 src/pm_quadrature.f90 src/pm_geom.f90
   src/pm_touch.f90 src/pm_static.f90 src/pm_point.f90 src/pm_near.f90 src/pm_far.f90 src/pm_pw.f90
@@ -54,58 +60,38 @@ set(PM_COMPOSE_INC src/pm_compose_l.inc src/pm_compose_lg.inc src/pm_compose_k.i
   src/pm_compose_kg.inc)
 list(TRANSFORM PM_COMPOSE_INC PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 set_source_files_properties(src/pm_compose.f90 PROPERTIES OBJECT_DEPENDS "${PM_COMPOSE_INC}")
-if(NOT SKBUILD)
-  file(MAKE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../lib)
+
+add_library(peakmom_core OBJECT ${PM_SOURCES})
+target_compile_options(peakmom_core PRIVATE
+  $<$<COMPILE_LANGUAGE:Fortran>:${PM_FFLAGS} ${PM_FLAGS}>
+  $<$<COMPILE_LANGUAGE:C>:${PM_CFLAGS} ${PM_FLAGS}>)
+set_target_properties(peakmom_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+add_library(peakmom SHARED $<TARGET_OBJECTS:peakmom_core> exports.def)
+set_target_properties(peakmom PROPERTIES PREFIX "" IMPORT_PREFIX "" OUTPUT_NAME_DEBUG peakmom_debug
+  LINKER_LANGUAGE Fortran)
+target_link_options(peakmom PRIVATE ${PM_FLAGS}
+  ${PM_FLINK} $<$<NOT:$<PLATFORM_ID:Windows,Darwin>>:-Wl,-z,nodelete>)
+
+# pip install, python -m build (scikit-build-core): library and binding as wheel package
+# peakmom; no tests.
+if(SKBUILD)
+  install(TARGETS peakmom LIBRARY DESTINATION peakmom RUNTIME DESTINATION peakmom
+    ARCHIVE EXCLUDE_FROM_ALL)
+  install(FILES peakmom.py DESTINATION peakmom RENAME __init__.py)
+  return()
 endif()
 
-# Library <name> with flags <arch> (-march) and coverage if enabled; suites run if <runnable>.
-# SKBUILD: library only.
-function(pm_library name arch runnable)
-  set(flags ${arch} ${PM_COV})
-  add_library(${name}_core OBJECT ${PM_SOURCES})
-  target_compile_options(${name}_core PRIVATE
-    $<$<COMPILE_LANGUAGE:Fortran>:${PM_FFLAGS} ${flags}> $<$<COMPILE_LANGUAGE:C>:${PM_CFLAGS} ${flags}>)
-  set_target_properties(${name}_core PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_${name}
-    POSITION_INDEPENDENT_CODE ON)
-  add_library(${name} SHARED $<TARGET_OBJECTS:${name}_core> exports.def)
-  set_target_properties(${name} PROPERTIES PREFIX "" IMPORT_PREFIX "" OUTPUT_NAME_DEBUG ${name}_debug
-    LINKER_LANGUAGE Fortran)
-  target_link_options(${name} PRIVATE ${flags}
-    ${PM_FLINK} $<$<NOT:$<PLATFORM_ID:Windows,Darwin>>:-Wl,-z,nodelete>)
-  if(SKBUILD)
-    return()
-  endif()
-  # Copy to temp name, then rename: a process with the old library never reads a partial
-  # file.
-  add_custom_command(TARGET ${name} POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${name}>
-      ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>.tmp
-    COMMAND ${CMAKE_COMMAND} -E rename ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>.tmp
-      ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>)
-  add_library(test_common_${name} OBJECT test/test_common.f90)
-  foreach(t common accuracy ${PM_THEMES})
-    if(NOT t STREQUAL common)
-      add_executable(test_${t}_${name} test/test_${t}.f90)
-      target_link_libraries(test_${t}_${name} PRIVATE test_common_${name})
-      target_link_options(test_${t}_${name} PRIVATE ${flags} $<${PM_WIN}:-static>)
-    endif()
-    target_compile_options(test_${t}_${name} PRIVATE ${PM_FTEST} ${flags})
-    set_target_properties(test_${t}_${name} PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_${name})
-    target_link_libraries(test_${t}_${name} PRIVATE ${name}_core)
-  endforeach()
-  if(runnable)
-    add_test(NAME accuracy_${name} COMMAND test_accuracy_${name} ${CMAKE_CURRENT_SOURCE_DIR}/test)
-    foreach(t ${PM_THEMES})
-      foreach(c ${PM_CHECKS_${t}})
-        add_test(NAME ${t}.${c}.${name} COMMAND test_${t}_${name} ${c})
-        set_tests_properties(${t}.${c}.${name} PROPERTIES LABELS "${t};${name}" SKIP_RETURN_CODE 77)
-      endforeach()
-    endforeach()
-  endif()
-endfunction()
+# Copy to ../lib under a temp name, then rename: a process with the old library never
+# reads a partial file.
+set(PM_LIB ${CMAKE_CURRENT_SOURCE_DIR}/../lib)
+file(MAKE_DIRECTORY ${PM_LIB})
+add_custom_command(TARGET peakmom POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:peakmom> ${PM_LIB}/$<TARGET_FILE_NAME:peakmom>.tmp
+  COMMAND ${CMAKE_COMMAND} -E rename ${PM_LIB}/$<TARGET_FILE_NAME:peakmom>.tmp
+    ${PM_LIB}/$<TARGET_FILE_NAME:peakmom>)
 
-# Suites test/test_<theme>.f90 run checks named on the command line; one test per case
-# label.  Case lines must list [a-z0-9_] labels on one line, else a check never runs.
+# ---- Fortran suites: test/test_<theme>.f90, one ctest <theme>.<case> per case label
+# Case lines must list [a-z0-9_] labels on one line, else a check never runs.
 set(PM_THEMES api operators geometry scale points symmetry identity convergence extremes
   rules)
 foreach(t ${PM_THEMES})
@@ -121,16 +107,27 @@ foreach(t ${PM_THEMES})
 endforeach()
 
 enable_testing()
-pm_library(peakmom "${PM_ARCH}" ON)
-# pip install, python -m build (scikit-build-core): library and binding as wheel package
-# peakmom.
-if(SKBUILD)
-  install(TARGETS peakmom LIBRARY DESTINATION peakmom RUNTIME DESTINATION peakmom
-    ARCHIVE EXCLUDE_FROM_ALL)
-  install(FILES peakmom.py DESTINATION peakmom RENAME __init__.py)
-  return()
-endif()
+add_library(test_common OBJECT test/test_common.f90)
+set(PM_SUITES test_common)
+foreach(t accuracy ${PM_THEMES})
+  add_executable(test_${t} test/test_${t}.f90)
+  target_link_libraries(test_${t} PRIVATE test_common)
+  target_link_options(test_${t} PRIVATE ${PM_FLAGS} $<${PM_WIN}:-static>)
+  list(APPEND PM_SUITES test_${t})
+endforeach()
+foreach(s ${PM_SUITES})
+  target_compile_options(${s} PRIVATE ${PM_FTEST} ${PM_FLAGS})
+  target_link_libraries(${s} PRIVATE peakmom_core)
+endforeach()
+add_test(NAME accuracy COMMAND test_accuracy ${CMAKE_CURRENT_SOURCE_DIR}/test)
+foreach(t ${PM_THEMES})
+  foreach(c ${PM_CHECKS_${t}})
+    add_test(NAME ${t}.${c} COMMAND test_${t} ${c})
+    set_tests_properties(${t}.${c} PROPERTIES LABELS ${t} SKIP_RETURN_CODE 77)
+  endforeach()
+endforeach()
 
+# ---- C suites: ABI, OpenMP threads
 add_executable(test_c test/test_c.c)
 target_compile_options(test_c PRIVATE ${PM_CFLAGS} ${PM_COV})
 target_link_libraries(test_c PRIVATE peakmom_core)
@@ -148,26 +145,26 @@ if(OpenMP_C_FOUND)
   add_test(NAME threads COMMAND test_threads)
 endif()
 
-# make memcheck: baseline tests under valgrind, one process per check (ctest -j spreads);
-# label memcheck, excluded by test presets.
+# ---- memcheck: every suite under valgrind, one process per check
+# label memcheck, excluded by test presets; make memcheck runs them.
 find_program(PM_VALGRIND valgrind)
 if(PM_VALGRIND)
   set(PM_VG ${PM_VALGRIND} -q --error-exitcode=1)
-  add_test(NAME memcheck.accuracy COMMAND ${PM_VG} $<TARGET_FILE:test_accuracy_peakmom>
+  add_test(NAME memcheck.accuracy COMMAND ${PM_VG} $<TARGET_FILE:test_accuracy>
     ${CMAKE_CURRENT_SOURCE_DIR}/test)
   add_test(NAME memcheck.c COMMAND ${PM_VG} $<TARGET_FILE:test_c>)
   set(PM_MEMCHECK memcheck.accuracy memcheck.c)
   foreach(t ${PM_THEMES})
     foreach(c ${PM_CHECKS_${t}})
-      add_test(NAME memcheck.${t}.${c} COMMAND ${PM_VG} $<TARGET_FILE:test_${t}_peakmom> ${c})
+      add_test(NAME memcheck.${t}.${c} COMMAND ${PM_VG} $<TARGET_FILE:test_${t}> ${c})
       list(APPEND PM_MEMCHECK memcheck.${t}.${c})
     endforeach()
   endforeach()
   set_tests_properties(${PM_MEMCHECK} PROPERTIES LABELS memcheck SKIP_RETURN_CODE 77)
 endif()
 
-# ../docs/peakmom.tex tutorial in C, C++, Fortran, Python, Octave (MATLAB: mex -output
-# peakmom peakmom_mex.c): same plate, same RCS.
+# ---- Examples: handbook tutorial in C, C++, Fortran, Python, Octave
+# Same plate, same RCS.  MATLAB: build_mex.m.
 add_executable(example_c examples/plate.c)
 target_compile_options(example_c PRIVATE ${PM_CFLAGS})
 target_include_directories(example_c PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -227,9 +224,9 @@ if(Python3_FOUND)
   set_property(TEST example_py APPEND PROPERTY ENVIRONMENT PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
-# Install: library, C header, Fortran interface (source, peakmom.mod), Python
-# package in library directory (loader searches it), package config (peakmom::peakmom),
-# peakmom.pc.
+# ---- Install: library, C header, Fortran interface (source, .mod), Python package
+# Python package sits in the library directory (the loader searches it); package config
+# (peakmom::peakmom) and peakmom.pc.
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 add_library(peakmom_mod OBJECT peakmom.f90)
@@ -266,8 +263,8 @@ if(NOT WIN32)
 ${CMAKE_INSTALL_LIBDIR}/lib$<TARGET_LINKER_FILE_BASE_NAME:peakmom>${CMAKE_SHARED_LIBRARY_SUFFIX} SYMBOLIC)")
 endif()
 
-# Install tree build/<preset>/inst: tutorials built via find_package and pkg-config
-# (examples/CMakeLists.txt); Python package imported from there only.
+# ---- Install tests: install into build/<preset>/inst, then build the tutorials there via
+# find_package and pkg-config (examples/CMakeLists.txt) and import the Python package.
 add_test(NAME install COMMAND ${CMAKE_COMMAND} --install ${CMAKE_BINARY_DIR}
   --prefix ${CMAKE_BINARY_DIR}/inst --config $<CONFIG>)
 add_test(NAME consumer COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
