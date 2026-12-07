@@ -54,8 +54,8 @@ module pm_moments
 ! Frozen orders (1e-6 on good and fair triangles): near and point orders; touching
 ! orders for T = T', common edge, common vertex, and either below frz_angle degrees;
 ! near-remainder degrees by |k| diam band (upper edges frz_kd, last band above); far
-! degrees by band and distance ratio (upper edges frz_r, last row above; edges: first
-! row, as nL sums edge terms that cancel).
+! degrees by band and distance ratio (upper edges frz_r, last row above); far edge
+! degrees by band (frz_fedge: nL sums edge terms that cancel).
   integer, parameter :: frz_near = 12, frz_point = 12
   integer, parameter :: frz_self = 10, frz_edge = 14, frz_vertex = 12, frz_narrow = 22
   real(dp), parameter :: frz_angle = 20.0_dp
@@ -63,9 +63,11 @@ module pm_moments
   real(dp), parameter :: deg_rad = 57.295779513082320877_dp
   real(dp), parameter :: frz_kd(5) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 16.0_dp]
   integer, parameter :: frz_rem(6) = [6, 8, 10, 14, 22, 40]
-  real(dp), parameter :: frz_r(2) = [0.5_dp, 1.0_dp]
-  integer, parameter :: frz_far(6, 3) = reshape([24, 24, 24, 24, 28, 32, &
-       12, 12, 14, 16, 26, 32, 8, 10, 12, 16, 26, 32], [6, 3])
+  real(dp), parameter :: frz_r(6) = [0.35_dp, 0.5_dp, 0.75_dp, 1.0_dp, 1.5_dp, 3.0_dp]
+  integer, parameter :: frz_far(6, 7) = reshape([24, 24, 24, 26, 28, 28, &
+       17, 17, 18, 18, 24, 28, 13, 13, 14, 17, 24, 28, 10, 12, 12, 17, 24, 28, &
+       9, 9, 10, 17, 24, 28, 8, 8, 10, 17, 24, 28, 6, 8, 10, 17, 24, 28], [6, 7])
+  integer, parameter :: frz_fedge(6) = [24, 24, 24, 24, 28, 32]
   integer, parameter :: route_near = 2, route_rem = 4, route_point = 5
 ! Far from distance/diameter far_ratio; bounding-sphere gap from far_sphere; vertices
 ! within pm_snap diameters are one.
@@ -379,7 +381,8 @@ contains
 
 
 !=========================================================================================
-! Far degree at |k| diam kd, distance ratio r: opts%order if positive, else frz_far.
+! Far degree at |k| diam kd, distance ratio r: opts%order if positive, else frz_far;
+! r < 0: far edge, frz_fedge.
 
   pure integer function far_degree(opts, kd, r)
     implicit none
@@ -390,7 +393,11 @@ contains
 
     far_degree = opts%order
     if (opts%order.gt.0) return
-    far_degree = frz_far(count(kd.gt.frz_kd) + 1, count(r.ge.frz_r) + 1)
+    if (r.lt.0) then
+      far_degree = frz_fedge(count(kd.gt.frz_kd) + 1)
+    else
+      far_degree = frz_far(count(kd.gt.frz_kd) + 1, count(r.ge.frz_r) + 1)
+    end if
 
 ! Finished
     return
@@ -522,7 +529,7 @@ contains
       call pm_near_edge(pt, l, ps, p, k, route_order(opts, route_near, kd), &
            route_order(opts, route_rem, kd), b)
     else
-      call pm_far_edge(pt, l, ps, p, k, far_degree(opts, kd, 0.0_dp), b)
+      call pm_far_edge(pt, l, ps, p, k, far_degree(opts, kd, -1.0_dp), b)
     end if
 
 ! Finished
