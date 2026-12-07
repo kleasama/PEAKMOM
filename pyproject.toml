@@ -1,0 +1,37 @@
+[build-system]
+requires = ["scikit-build-core>=0.10"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "peakmom"
+dynamic = ["version"]
+description = "Galerkin Method-of-Moments integrals for flat triangles"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.8"
+dependencies = ["numpy"]
+authors = [{ name = "Klearchos Samaras" }]
+keywords = ["method of moments", "Galerkin", "singular integrals", "electromagnetics", "RWG", "Fortran"]
+classifiers = [
+    "Programming Language :: Fortran",
+    "Programming Language :: C",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Physics",
+    "License :: OSI Approved :: BSD License",
+    "Operating System :: OS Independent",
+]
+
+[project.urls]
+Source = "https://github.com/kleasama/PEAKMOM"
+Documentation = "https://github.com/kleasama/PEAKMOM/blob/master/docs/peakmom.pdf"
+Issues = "https://github.com/kleasama/PEAKMOM/issues"
+
+[tool.scikit-build]
+cmake.source-dir = "kernel"
+cmake.build-type = "Release"
+wheel.packages = []
+wheel.py-api = "py3"
+metadata.version.provider = "scikit_build_core.metadata.regex"
+metadata.version.input = "kernel/CMakeLists.txt"
+metadata.version.regex = 'project\(peakmom VERSION (?P<value>[0-9.]+)'

@@ -1,0 +1,15 @@
+kernel/build*/
+docs/build/
+lib/
+reports/
+__pycache__/
+*.pyc
+*.mod
+*.o
+*.so
+*.dylib
+*.dll
+*.mex
+*.gcda
+*.gcno
+dist/
