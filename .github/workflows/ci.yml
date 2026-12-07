@@ -19,7 +19,7 @@ jobs:
       - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y gfortran cmake ninja-build python3-numpy python3-mpmath python3-scipy octave octave-dev
       - run: make build
       - run: make test && test -f kernel/build/release/inst/lib/cmake/peakmom/peakmomConfig.cmake
-      - run: python3 kernel/validation/stress.py --quick
+      - run: python3 kernel/validation/accuracy.py --n 3
       - run: python3 kernel/validation/sphere.py --levels 1 --ka 1
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/kernel/examples/plate.py" | grep -F '0 deg) =  10.229'
   memcheck:
@@ -67,7 +67,7 @@ jobs:
       - run: make test
       # Intel runtime linked statically
       - run: "! ldd lib/peakmom*.so | grep -E 'lib(imf|ifcore|ifport|intlc|irng|svml)'"
-      - run: python3 kernel/validation/stress.py --quick
+      - run: python3 kernel/validation/accuracy.py --n 3
   macos:
     timeout-minutes: 30
     runs-on: macos-latest

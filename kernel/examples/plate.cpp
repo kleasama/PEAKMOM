@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 #include "peakmom.h"
@@ -15,25 +16,36 @@ constexpr double PI = 3.14159265358979323846, ETA = 376.730313668;
 static double verts[NT][9];  // 1. triangles: 3 vertices x 3 coordinates
 static int tri[NT][3], dof[NT][3], n;  // 2. signed unknown +-(1..n) per half function, 0: rim
 
-// The library's message as an exception unless st is PEAKMOM_OK.
+// An exception unless st is PEAKMOM_OK.
 static void check(int st) {
-  if (st == PEAKMOM_OK) return;
-  char msg[256];
-  peakmom_get_last_error(msg, sizeof msg);
-  throw std::runtime_error(msg);
+  if (st != PEAKMOM_OK) throw std::runtime_error("status " + std::to_string(st));
+}
+
+// RWG half function f_a = l_a/(2A) (r - p_a) at vertex j: fk[c + 3*(j + 3*a)].
+static void rwg(const double *v, double *fk) {
+  double e1[3], e2[3];
+  for (int c = 0; c < 3; c++) e1[c] = v[3 + c] - v[c], e2[c] = v[6 + c] - v[c];
+  double n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2],
+                 e1[0] * e2[1] - e1[1] * e2[0]};
+  double a2 = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+  for (int a = 0; a < 3; a++) {
+    const double *p = v + 3 * ((a + 1) % 3), *q = v + 3 * ((a + 2) % 3);
+    double l = std::sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) +
+                         (p[2] - q[2]) * (p[2] - q[2]));
+    for (int j = 0; j < 3; j++)
+      for (int c = 0; c < 3; c++) fk[c + 3 * (j + 3 * a)] = l / a2 * (v[3 * j + c] - v[3 * a + c]);
+  }
 }
 
 // 5. <f, u exp(ik d.r)> over the unknowns, from the plane-wave moments P_j and the nodal values
 //    fk[c + 3*(j + 3*a)] of the half functions f_a.
-static std::vector<cplx> tested_wave(const double *u, const double *d, double k,
-                                     const peakmom_opts &o) {
+static std::vector<cplx> tested_wave(const double *u, const double *d, double k) {
   std::vector<cplx> out(n);
-  double fk[27], df[9], dnxf[9], est;
+  double fk[27];
   cplx P[3];
-  int p, nbf;
   for (int t = 0; t < NT; t++) {
-    check(peakmom_basis_builtin(PEAKMOM_RWG, verts[t], &p, &nbf, fk, df, dnxf));
-    check(peakmom_eval_pw_moments(verts[t], k, 0, 1, 1, d, &o, P, &est));
+    rwg(verts[t], fk);
+    check(peakmom_eval_pw_moment(verts[t], k, 0, 1, d, 0, P));
     for (int a = 0; a < 3; a++)
       for (int j = 0; dof[t][a] && j < 3; j++)
         for (int c = 0; c < 3; c++)
@@ -88,35 +100,28 @@ int main() try {
               tri[s][(b + 2) % 3] == tri[t][(a + 1) % 3])
             dof[s][b] = ++n, dof[t][a] = -n;
 
-  // 3. Every pair of triangles in one call, on all threads:
-  //    zl[a + 3*b + 9*(t + NT*s)] = <f_a, L f_b>.
-  std::vector<cplx> zl(9 * NT * NT), Z(n * n);
-  std::vector<double> est(NT * NT);
-  std::vector<int> status(NT * NT);
-  peakmom_opts o;
-  check(peakmom_opts_default(&o));
-  o.tol = 1e-6;
-  check(peakmom_eval_tested_blocks(NT, verts[0], NT, verts[0], k, 0, PEAKMOM_RWG, PEAKMOM_RWG, 1,
-                                   3, 3, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-                                   PEAKMOM_OP_L, 1, &o, zl.data(), nullptr, nullptr, nullptr,
-                                   nullptr, nullptr, est.data(), status.data()));
-
-  // 4. eta Z I = V over the unknowns.
+  // 3-4. Each pair of triangles, zl[a + 3*b] = <f_a, L f_b>, into eta Z I = V.
+  std::vector<cplx> Z(n * n);
+  cplx zl[9];
   for (int s = 0; s < NT; s++)
-    for (int t = 0; t < NT; t++)
+    for (int t = 0; t < NT; t++) {
+      check(peakmom_eval_tested_pair(verts[t], verts[s], k, 0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3,
+                                     nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                     PEAKMOM_OP_L, 0, zl, nullptr, nullptr, nullptr, nullptr,
+                                     nullptr));
       for (int b = 0; b < 3; b++)
         for (int a = 0; a < 3; a++)
           if (dof[t][a] && dof[s][b])
             Z[(std::abs(dof[t][a]) - 1) * n + std::abs(dof[s][b]) - 1] +=
-                ((dof[t][a] > 0) == (dof[s][b] > 0) ? ETA : -ETA) * zl[a + 3 * b + 9 * (t + NT * s)];
-  o.tol = 1e-10;
-  std::vector<cplx> cur = solve(std::move(Z), tested_wave(xhat, down, k, o));
+                ((dof[t][a] > 0) == (dof[s][b] > 0) ? ETA : -ETA) * zl[a + 3 * b];
+    }
+  std::vector<cplx> cur = solve(std::move(Z), tested_wave(xhat, down, k));
 
   // 6. sigma/lambda^2 of the theta component in the plane phi = 0: far field at d = -r.
   for (int deg = 0; deg <= 60; deg += 30) {
     double th = deg * PI / 180, that[3] = {std::cos(th), 0, -std::sin(th)},
            mr[3] = {-std::sin(th), 0, -std::cos(th)};
-    std::vector<cplx> w = tested_wave(that, mr, k, o);
+    std::vector<cplx> w = tested_wave(that, mr, k);
     cplx far = 0;
     for (int i = 0; i < n; i++) far += cur[i] * w[i];
     std::printf("sigma(%2d deg) = %8.4f dB\n", deg,

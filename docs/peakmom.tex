@@ -283,10 +283,10 @@ module & contents & public routines\\
 \code{pm\_near} & $A,C$ and $B$ of non-touching near pairs by collapsed sinh rules & \code{pm\_near\_tri}, \code{pm\_near\_edge}, \code{pm\_near\_floor}, \code{pm\_near\_thin}\\
 \code{pm\_far} & $A,C,G$ and $B$ of far pairs (several pairs per source triangle in one pass; strip core \code{pm\_far\_core.inc}, compiled per order), degree model, tabulated rules, vectorised $e^{\ii kR}$ (shared by all strips) & \code{pm\_far\_tri}, \code{pm\_far\_edge}, \code{pm\_far\_model}, \code{pm\_far\_b}, \code{pm\_far\_tables}, \code{pm\_eik}\\
 \code{pm\_pw} & plane-wave moments & \code{pm\_pw\_eval}, \code{pm\_pw\_order}\\
-\code{pm\_moments} & classification, snapping, order policy, estimates, statuses & \code{pm\_mom\_pair/point/pw}, \code{pm\_classify}, \code{pm\_pair\_moments}, \code{pm\_edge\_more}, \code{pm\_mom\_far}\\
-\code{pm\_compose} & families, tested blocks (four contractions compiled per shape count, \code{pm\_compose\_*.inc}), identity term & \code{pm\_tested\_pair}, \code{pm\_tested\_far}, \code{pm\_family\_*}, \code{pm\_tangential}\\
-\code{pm\_api} & C ABI, argument checks, batched, grid and point jobs & \code{peakmom\_*}\\
-\code{pm\_runtime.c} & thread pool, floating-point environment, per-thread last error & \code{pm\_parallel\_for}, \code{pm\_fpenv\_*}\\
+\code{pm\_moments} & classification, snapping, order policy, estimates, statuses & \code{pm\_mom\_pair/point/pw}, \code{pm\_classify}, \code{pm\_pair\_moments}, \code{pm\_edge\_more}\\
+\code{pm\_compose} & families, tested blocks (four contractions compiled per shape count, \code{pm\_compose\_*.inc}), identity term & \code{pm\_tested\_pair}, \code{pm\_family\_*}, \code{pm\_tangential}\\
+\code{pm\_api} & C ABI, argument checks & \code{peakmom\_*}\\
+\code{pm\_runtime.c} & CPU queries, one-time initialisation lock & \code{pm\_init}, \code{peakmom\_cpu\_*}\\
 \code{peakmom.*} & bindings in \code{kernel/}: C header, Fortran interface module, NumPy binding, MATLAB/Octave gateway & Chapter~\ref{ch:tutorial}\\
 \bottomrule
 \end{longtable}
@@ -298,18 +298,18 @@ module & contents & public routines\\
 \section{The black box}
 \label{sec:blackbox}
 The caller keeps the problem; the library takes triangle pairs and returns tested blocks
-(Figure~\ref{fig:flow}). No state between calls; only \code{tol} steers integration. The pair is
-classified from its 18 coordinates (Figure~\ref{fig:classes}); each class has its own method,
-order control and error estimate (Chapter~\ref{ch:math}).
+(Figure~\ref{fig:flow}). No state between calls. The pair is classified from its 18 coordinates
+(Figure~\ref{fig:classes}); each class has its own method and default orders
+(Chapter~\ref{ch:math}); \code{order} $>0$ forces one order on every route.
 \begin{center}
 \begin{tabular}{@{}p{76mm}p{82mm}@{}}
 \toprule
 the caller decides & the library decides\\
 \midrule
 mesh, materials, formulation, unknowns and their signs & pair class: self, common edge or vertex, contact, overlap, near, far\\
-basis per triangle: RWG, $\nrm\times$RWG, or nodal tables of a tangential basis, $p\le3$ & rules, orders, singularity treatment, escalation until \code{est} $\le$ \code{tol}\\
-operators \code{L}, \code{nL}, \code{K}, \code{nK}, wavenumber, \code{tol} & threads, vector instructions, scheduling\\
-assembly, excitation, solver, post-processing & status of every pair: met, not met (5), invalid input\\
+basis per triangle: RWG, $\nrm\times$RWG, or nodal tables of a tangential basis, $p\le3$ & rules, default orders, singularity treatment\\
+operators \code{L}, \code{nL}, \code{K}, \code{nK}, wavenumber, \code{order} & vector instructions\\
+assembly, threads, excitation, solver, post-processing & status: done or input error\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -318,12 +318,12 @@ assembly, excitation, solver, post-processing & status of every pair: met, not m
 \centering
 \begin{tikzpicture}[>=Stealth,font=\small,box/.style={draw,rounded corners=2pt,align=left,inner sep=5pt}]
 \node[box,text width=38mm] (call) {\textbf{caller}\\ mesh and materials\\ unknowns: signed map $T$\\ excitation, solver\\ C, Fortran, Python,\\ MATLAB, Octave};
-\node[box,text width=60mm,right=46mm of call] (lib) {\textbf{PEAKMOM} (per pair, all threads)\\
+\node[box,text width=60mm,right=46mm of call] (lib) {\textbf{PEAKMOM} (one pair per call)\\
 1. classify from the coordinates\\
-2. moments $A,B,C,D$ or $A,G$ to \code{tol}\\
+2. moments $A,B,C,D$ or $A,G$ at the route's order\\
 3. contract with the basis tables};
-\draw[->] ([yshift=5mm]call.east) -- node[above,align=center] {triangles $9+9$ doubles,\\ $k$, basis, \code{ops}, \code{tol}} ([yshift=5mm]lib.west);
-\draw[->] ([yshift=-7mm]lib.west) -- node[below,align=center] {blocks \code{L}, \code{nL}, \code{K}, \code{nK}, $i_4$,\\ \code{est}, \code{status}} ([yshift=-7mm]call.east);
+\draw[->] ([yshift=5mm]call.east) -- node[above,align=center] {triangles $9+9$ doubles,\\ $k$, basis, \code{ops}, \code{order}} ([yshift=5mm]lib.west);
+\draw[->] ([yshift=-7mm]lib.west) -- node[below,align=center] {blocks \code{L}, \code{nL}, \code{K}, \code{nK}, $i_4$,\\ \code{status}} ([yshift=-7mm]call.east);
 \end{tikzpicture}
 \caption{Division of work. A triangle is nine doubles; connectivity is never passed.}
 \label{fig:flow}
@@ -373,15 +373,15 @@ over exact potentials. Far: symmetric rules.}
 Two triangles 2~m apart, block of their half-RWG functions, in Python:
 \begin{lstlisting}[language=Python]
 import numpy as np, peakmom as pm
-T = np.array([[[0, 0, 0], [1, 0, 0], [0, 1, 0.0]]])   # one triangle: (n, 3, 3) coordinates
+T = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0.0]])     # one triangle: (3, 3) coordinates
 S = T + [2.0, 0, 0]                                   # a second one, two metres along x
-r = pm.tested_pairs(T, S, 1.0, ops=pm.L, tol=1e-8)    # one pair, T tested against S, k = 1
-print(r['L'][0], r['est'][0], r['status'][0])
+r = pm.tested_pair(T, S, 1.0, ops=pm.L)               # T tested against S, k = 1
+print(r['L'])
 \end{lstlisting}
-\code{r['L'][0]} is the $3\times3$ matrix $\langle\vc f_a,\mathcal L\vc f_b\rangle$ of \code{T}
-against \code{S}; \code{est} is the estimated relative error ($2\cdot10^{-10}$, tol $10^{-8}$);
-\code{status} $=0$: tolerance met. No set-up, no state. Coincident, edge-sharing or crossing
-triangles use the same call. C, Fortran, MATLAB and Octave: Sections~\ref{sec:tutc}
+\code{r['L']} is the $3\times3$ matrix $\langle\vc f_a,\mathcal L\vc f_b\rangle$ of \code{T}
+against \code{S} at the default orders; \code{order=n} forces order $n$. Input errors raise
+\code{PeakmomError}. No set-up, no state. Coincident, edge-sharing or crossing triangles use the
+same call. C, Fortran, MATLAB and Octave: Sections~\ref{sec:tutc}
 to~\ref{sec:tutm}.
 
 Terms:
@@ -394,10 +394,8 @@ slot & a half-RWG function of a triangle, number $3t+a$ (free vertex $a$, triang
 library knows slots, not unknowns\\
 tested block & matrix of one triangle's slots against another's; returned per operator\\
 \code{ops} & sum of wanted operators: \code{L}, \code{nL}, \code{K}, \code{nK}\\
-\code{tol}, \code{est} & relative error asked and delivered (per pair, per operator family)\\
-\code{status} & 0 met, 5 not met (values returned); 1--4 and 6 errors
-(Section~\ref{sec:trouble})\\
-\code{sym} & same two lists: integrate $s\ge t$, mirror the rest; half the work\\
+\code{order} & 0: default orders (Section~\ref{sec:tol}); $1$--$64$: that order on every route\\
+\code{status} & 0 done; 1--4 and 6 input errors (Section~\ref{sec:trouble})\\
 $T$ & caller's signed map from slots to unknowns; the only connectivity\\
 \bottomrule
 \end{tabular}
@@ -457,7 +455,7 @@ target & does & leaves\\
 \code{make build} & \code{cmake -{}-preset release \&\& cmake -{}-build -{}-preset release} & three libraries in \code{lib/} (one off x86-64); \code{peakmom.mex} with Octave 8.4+\\
 \code{make test} & \code{ctest -{}-preset release}: 455 tests with three libraries, 457 with Octave. Per library: accuracy suite, one test per themed case. Then C caller; tutorial in C, Fortran and, if found, C++, Python, Octave (example and \code{build\_mex.m}); install into \code{build/release/inst}; C and Fortran tutorials against it via \code{find\_package}, \code{pkg-config} (\code{consumer}); import of its Python package. Select: \code{ctest -L <theme>}, \code{-R <check>} & ---\\
 \code{make bench} & \code{bench.py}: $\mu$s per pair by class (eight, contact and overlap included), per point potential and per plane-wave direction, and a sphere fill, at 1 and all threads & \code{reports/bench.md}\\
-\code{make bench-instr} & \code{instr.py}: callgrind instruction counts of the SSE2 library for the cases of \code{bench.py} and a 320-triangle sphere fill; \code{-{}-compare data/instr.json} exits 1 on a rise and 2 on a fall above 0.5\,\% (Section~\ref{hb-sec-6.4}) & \code{reports/instr.md}\\
+\code{make bench-instr} & \code{instr.py}: callgrind instruction counts of the SSE2 library for the cases of \code{bench.py} and a 320-triangle sphere fill; \code{-{}-compare data/instr.json} exits 1 on a rise and 2 on a fall above 0.5\,\% & \code{reports/instr.md}\\
 \code{make memcheck} & \code{ctest} label \code{memcheck} (not in test presets): valgrind over SSE2 accuracy suite, each themed check in its own process, C caller, in parallel; exit 1 on error & ---\\
 \code{make validate} & \code{sphere.py} (Mie: EFIE, MFIE, CFIE, levels 2--3, $ka$ 1, 2.744, 4.493), \code{dielectric\_sphere.py} (PMCHWT), \code{emcc.py} (almond, ogive) & \code{reports/sphere.md}, \code{dielectric\_sphere.md}, \code{emcc.md}, RCS curves \code{*.csv}\\
 \code{make all} & \code{clean build test bench validate} & the above\\
@@ -465,7 +463,7 @@ target & does & leaves\\
 \code{cmake -{}-install kernel/build/release -{}-prefix <dir>} & built libraries (plus \code{libpeakmom.so}, \code{.dylib} link for \code{-lpeakmom}; import library \code{peakmom.dll.a} on Windows), \code{peakmom.h}, \code{peakmom.mod} in \code{include/}, \code{peakmom.f90} in \code{share/peakmom/}, \code{lib/pkgconfig/peakmom.pc}, Python package \code{peakmom} beside the libraries (\code{PYTHONPATH=<dir>/lib}; \code{bin} on Windows), package config: \code{find\_package(peakmom 1.2)} gives \code{peakmom::peakmom} & install tree, tested by \code{ctest} (\code{install}, \code{consumer})\\
 \code{pip install .}, \code{python -m build} & scikit-build-core (\code{pyproject.toml}) runs CMake with \code{SKBUILD}: libraries only, no suites, nothing to \code{lib/}, installed with the binding as package \code{peakmom} & package; \code{py3-none-<platform>} wheel\\
 \code{cmake -DPM\_PROFILE=ON} & adds \code{profile\_peakmom}: one single-thread fill, PC-sampled (Section~\ref{sec:cost}); \code{profile.py} reports by routine and line & profile on stdout\\
-\code{stress.py [-{}-quick] [-{}-seed N] [-{}-ref] [-{}-only a,b]} & the adversarial suite (Section~\ref{hb-sec-6.2}); exit 1 on a silent failure & report on stdout\\
+\code{accuracy.py [-{}-n N] [-{}-target T] [-{}-order n]} & corpus accuracy of the default orders (Section~\ref{hb-sec-3.13}); exit 1 above target & table on stdout\\
 \code{external/pairs.py [-{}-repeat N]} & PEAKMOM's error against $\mu$s per pair on the common test pairs, tol $10^{-3}$ to $10^{-12}$ (Section~\ref{bm-sec-3}) & table on stdout\\
 \code{external/build.sh}, then \code{external/touching.py [-{}-repeat N]} & builds DIRECTFN, DEMCEM, SCUFF-EM (pinned commits) and drivers in \code{\$PEAKMOM\_EXTERNAL} (default \code{\textasciitilde/.cache/peakmom-external}); times touching pairs against PEAKMOM at matched accuracy (Section~\ref{bm-sec-4}) & drivers; table on stdout\\
 \code{external/bempp\_pairs.py}; \code{build.sh}, then \code{external/scuff\_pairs.py} & Bempp-cl error and $\mu$s per pair per rule order; SCUFF-EM with fresh and filled cache; common test pairs (Section~\ref{bm-sec-5}) & tables on stdout\\
@@ -524,14 +522,13 @@ $t$ the half-RWG function with free vertex $a$ is $\vc f_a=\frac{\ell_a}{2A}(\vc
 (family 1), flowing out through edge $a$. Interior edge $n$ has $\vc f_n=\vc f^+-\vc f^-$;
 boundary edges have none. $T$ ($n_{dof}\times3n_t$, sparse) has $+1$ and $-1$ in row $n$ at the
 two slots $3t+a$. Connectivity lives only here, with the caller.
-\item \textbf{Fill.} One call, all pairs, all threads:
-$L_{ab}^{ts}=\langle\vc f_a^t,\mathcal L\vc f_b^s\rangle$ by \code{tested\_blocks}, equal lists,
-\code{ops} $=$ \code{L}, \code{sym} $=1$ ($s\ge t$ integrated, rest transposed), \code{tol}
-$=10^{-6}$. Self, touching and near pairs need no special care. \code{status}: 0 everywhere.
+\item \textbf{Fill.} One call per pair $(t,s)$:
+$L_{ab}^{ts}=\langle\vc f_a^t,\mathcal L\vc f_b^s\rangle$ by \code{tested\_pair}, \code{ops} $=$
+\code{L}, \code{order} $=0$. Self, touching and near pairs need no special care.
 \item \textbf{Assembly.} With $L$ the $3n_t\times3n_t$ matrix of half functions,
 $Z=\eta\,T\,L\,T^{T}$ (Section~\ref{sec:ops}: $\eta Z^LI=V$).
-\item \textbf{Excitation.} From the nodal values of the family (\code{basis\_builtin}) and the
-plane-wave moments (\code{pw\_moments}),
+\item \textbf{Excitation.} From the RWG nodal values (caller code) and the plane-wave moment
+of each triangle and direction (\code{pw\_moment}),
 $h_{3t+a}=\langle\vc f_a,\hat{\vc u}\,e^{\ii k\hat{\vc d}\cdot\vc r}\rangle=
 \sum_j\big(\hat{\vc u}\cdot\vc f_a(p_j)\big)P_j(\hat{\vc d})$, and $V=T\,h$ with
 $\hat{\vc u}=\hat{\vc x}$, $\hat{\vc d}=-\hat{\vc z}$. Solve $ZI=V$.
@@ -578,7 +575,7 @@ flows from $T^+$ into $T^-$.}
 from an install tree (\code{cmake -{}-install kernel/build/release -{}-prefix <dir>}), a CMake
 subdirectory, or the build tree:
 \begin{lstlisting}
-find_package(peakmom 1.2 REQUIRED)                  # CMAKE_PREFIX_PATH=<dir>
+find_package(peakmom 2.0 REQUIRED)                  # CMAKE_PREFIX_PATH=<dir>
 target_link_libraries(app PRIVATE peakmom::peakmom)
 
 cc plate.c $(pkg-config --cflags --libs peakmom) -Wl,-rpath,<dir>/lib -lm -o plate
@@ -590,13 +587,11 @@ target_link_libraries(app PRIVATE peakmom)
 gcc -std=gnu11 -O2 -Ikernel kernel/examples/plate.c \
     kernel/build/release/peakmom.so -Wl,-rpath,kernel/build/release -lm -o plate
 \end{lstlisting}
-\item Set \code{peakmom\_opts} with \code{peakmom\_opts\_default}; change \code{tol},
-\code{threads} as needed.
-\item Column-major, 0-based: entry $(a,b)$ of pair $(t,s)$ is
-\code{zl[a + 3*b + 9*(t + NT*s)]}. Unrequested blocks and built-in family tables are \code{NULL}.
-\item Statuses 0 and 5 (\code{PEAKMOM\_NOT\_MET}: values returned, \code{est} above \code{tol})
-are results; 1--4 and 6 are errors, text from \code{peakmom\_get\_last\_error}. The program
-(\code{check}) stops on any nonzero status; to accept \code{est} above \code{tol}, let 5 pass.
+\item \code{order} $=0$: default orders; $n>0$: order $n$ on every route.
+\item Column-major, 0-based: entry $(a,b)$ of a pair block is \code{zl[a + 3*b]}. Unrequested
+blocks and built-in family tables are \code{NULL}.
+\item Status 0 is a result; 1--4 and 6 are input errors. The program (\code{check}) stops on
+any nonzero status.
 \end{enumerate}
 \lstinputlisting[style=tut,language=C]{../kernel/examples/plate.c}
 
@@ -618,17 +613,17 @@ g++ -std=c++11 -O2 -Ikernel kernel/examples/plate.cpp \
 \section{Fortran}
 \label{sec:tutf}
 \begin{enumerate}
-\item \code{use peakmom}. \code{kernel/peakmom.f90} has only constants, the options type and
-\code{bind(c)} interfaces; compile it with the program (any Fortran 2018 compiler). An install
+\item \code{use peakmom}. \code{kernel/peakmom.f90} has only constants and \code{bind(c)}
+interfaces; compile it with the program (any Fortran 2018 compiler). An install
 tree also has \code{include/peakmom.mod}, valid for the build's compiler only.
 \begin{lstlisting}
 gfortran -O2 kernel/peakmom.f90 kernel/examples/plate.f90 \
     kernel/build/release/peakmom.so -Wl,-rpath,kernel/build/release -o plate
 gfortran -O2 plate.f90 $(pkg-config --cflags --libs peakmom) -Wl,-rpath,<dir>/lib -o plate
 \end{lstlisting}
-\item Arrays in natural shapes, \code{verts(3, 3, nt)}, \code{zl(3, 3, nt, nt)}. Omit
-unrequested outputs and built-in family tables; pass the rest by keyword (\code{ops=},
-\code{sym=}, \code{o=}, \code{zl=}, \code{est=}, \code{status=}).
+\item Arrays in natural shapes, \code{verts(3, 3, nt)}, \code{zl(3, 3)}. Omit unrequested
+outputs and built-in family tables; pass the rest by keyword (\code{ops=}, \code{order=},
+\code{zl=}).
 \item $k$ as real and imaginary parts; statuses as in C.
 \end{enumerate}
 \lstinputlisting[style=tut,language={[95]Fortran}]{../kernel/examples/plate.f90}
@@ -639,10 +634,9 @@ unrequested outputs and built-in family tables; pass the rest by keyword (\code{
 \item \code{pip install .} at the root builds package \code{peakmom} (NumPy only); or put
 \code{kernel/} on \code{PYTHONPATH} to use \code{lib/}. Loads the widest of \code{peakmom\_v4},
 \code{peakmom\_v3}, \code{peakmom} the CPU runs.
-\item Triangles: \code{(n, 3, 3)} arrays; options: keywords (\code{tol=}, \code{threads=});
-results: dictionaries, pair indices first, \code{r['L'][t, s, a, b]}, plus \code{est},
-\code{status}. Call-level errors raise \code{PeakmomError}; per-pair errors stay in
-\code{status}. The program asserts status 0.
+\item Triangles: \code{(3, 3)} arrays; keyword \code{order=}; results: dictionaries of blocks,
+\code{r['L'][a, b]}; \code{pm.rwg(v)}: RWG nodal values. Input errors raise
+\code{PeakmomError}.
 \item Steps 4 and 5 are matrix products with $T$.
 \end{enumerate}
 \lstinputlisting[style=tut,language=Python]{../kernel/examples/plate.py}
@@ -659,9 +653,8 @@ run kernel/build_mex                % mex -R2018a peakmom_mex.c into lib/
 addpath('lib')
 \end{lstlisting}
 \item One function, \code{r = peakmom(cmd, ...)}; C API shapes (column-major), complex scalar
-$k$, options struct (\code{tol}, \code{far\_ratio}, \code{snap}, \code{fixed\_order},
-\code{threads}). \code{r}: struct with \code{est}, \code{status} (\code{version}: a row;
-\code{basis}: tables only). Statuses other than 0, 5 are errors; the program asserts 0.
+$k$, \code{order} (0: default). \code{r}: struct with \code{status} (\code{version}: a row).
+Nonzero statuses are errors; the program asserts 0.
 \end{enumerate}
 \begin{center}
 \begin{tabular}{@{}p{88mm}p{70mm}@{}}
@@ -669,12 +662,9 @@ $k$, options struct (\code{tol}, \code{far\_ratio}, \code{snap}, \code{fixed\_or
 call & fields of \code{r}\\
 \midrule
 \code{peakmom('version')} & \code{[major minor patch]}\\
-\code{peakmom('basis', family, v)} & \code{fk} $(3,3,3)$, \code{df}, \code{dnxf} $(3,3)$\\
-\code{peakmom('moments', vt, vs, k, p, parts, opts)} & \code{A}, \code{C} $(M,M)$, \code{B}, \code{D} $(M,M,3)$\\
-\code{peakmom('points', vs, k, x, p, opts)} & \code{S}, \code{Sp} $(M,n)$, \code{gradS} $(3,M,n)$\\
-\code{peakmom('pw', vs, k, d, p, opts)} & \code{P} $(M,n)$\\
-\code{peakmom('blocks', vt, vs, k, ops, sym, opts, fam, p, nbf, tabt, tabs)} & \code{L}, \code{nL}, \code{K}, \code{nK}, \code{i4K}, \code{i4nK} $(n_{bf,t},n_{bf,s},n_t,n_s)$\\
-\code{peakmom('pairs', vt, vs, k, ops, [], opts, fam, p, nbf, tabt, tabs)} & the same for the stacked pairs $(i,i)$: $(n_{bf,t},n_{bf,s},n)$\\
+\code{peakmom('pair', vt, vs, k, ops, order, fam, p, nbf, tabt, tabs)} & \code{L}, \code{nL}, \code{K}, \code{nK}, \code{i4K}, \code{i4nK} $(n_{bf,t},n_{bf,s})$\\
+\code{peakmom('points', vs, k, x, p, order)} & \code{S}, \code{Sp} $(M,n)$, \code{gradS} $(3,M,n)$\\
+\code{peakmom('pw', vs, k, d, p, order)} & \code{P} $(M)$ for one direction \code{d}\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -692,8 +682,7 @@ sigma(60 deg) =  -1.7723 dB
 \end{lstlisting}
 ($\sigma_\theta/\lambda^2$; physical optics $10\log_{10}4\pi=10.99$~dB at $\theta=0$;
 $16\times16$ mesh 10.41~dB). \code{python examples/plate.py cut.dat} writes the cut of
-Figure~\ref{fig:rcs}. Fill of 16384 pairs: 68~ms on 1 thread, 10~ms on 24
-(\code{peakmom\_v3.dll}; 91 and 12 on \code{peakmom.dll}).
+Figure~\ref{fig:rcs}. The fill is 16384 calls, one per pair.
 \begin{figure}[h]
 \centering
 \begin{tikzpicture}
@@ -752,131 +741,99 @@ Figure~\ref{fig:rcs}. Fill of 16384 pairs: 68~ms on 1 thread, 10~ms on 24
 task & how\\
 \midrule
 MFIE, CFIE & \code{ops = L | nK}; add $\tfrac12 i_4^{nK}$ to \code{nK} blocks ($t=s$ only); $\tfrac12(\eta Z^L+\eta(Z^{nK}+\tfrac12i_4))$; outward normals (\code{validation/sphere.py})\\
-Penetrable bodies & \code{L} and \code{K} at $k_1$ and $k_2$, no $i_4$; \code{sym} holds for both (\code{validation/dielectric\_sphere.py}, Section~\ref{sec:ops})\\
+Penetrable bodies & \code{L} and \code{K} at $k_1$ and $k_2$, no $i_4$; both symmetric: pairs $s\ge t$ and transposes (\code{validation/dielectric\_sphere.py}, Section~\ref{sec:ops})\\
 Higher-order bases & family 0, nodal tables (Section~\ref{sec:tables}) at the $M$ nodes of Figure~\ref{fig:conv}, $p\le3$, $n_{bf}\le20$ per triangle; equal test and source orders\\
-Large meshes & row blocks of 64--256 test triangles, \code{tested\_blocks(verts[rows], verts)}, bound memory ($144\,n_{rows}n_s$ bytes per block); with symmetry pass \code{verts[t0:]} as sources and mirror (\code{run\_pec\_plate\_demo.py}: single-precision factorisation plus one double refinement, 1.8 against 3.8~s at 7400 unknowns, same answer to $3\cdot10^{-11}$; frees each figure after writing, $|Z|$ image is $n_{dof}^2$ pixels)\\
+Large meshes & the caller loops over pairs, in parallel if it wants; every entry is reentrant\\
 Near fields & \code{point\_moments}: $S_j$, $S'_j$, $\nabla S_j$ at any points, on or off the surface\\
 Lossy media & any complex $k$ with $e^{-\ii\omega t}$; overflow is status 3\\
 Non-conforming meshes & nothing to do: contacts, T-junctions, coplanar overlaps split internally (Section~\ref{sec:control})\\
-Speed & Section~\ref{sec:perf}: batched entries, \code{sym}, AVX2 library, \code{tol} no tighter than the discretisation\\
+Speed & Section~\ref{sec:perf}: caller threads over pairs, symmetric operators from $s\ge t$, widest library\\
 \bottomrule
 \end{tabular}
 \end{center}
 
 \section{Troubleshooting}
 \label{sec:trouble}
-Statuses: Table~\ref{hb-tab-3.8}. \code{peakmom\_get\_last\_error} (\code{PeakmomError} in
-Python) gives the cause.
+Statuses: Table~\ref{hb-tab-3.8}. \code{PeakmomError} in Python names the status.
 \begin{center}
 \begin{tabular}{@{}p{44mm}p{114mm}@{}}
 \toprule
 status or symptom & remedy\\
 \midrule
 \code{status} 1 & pass a buffer for every requested output\\
-\code{status} 2 & correct the argument the last error names\\
+\code{status} 2 & correct the argument out of range (Table~\ref{hb-tab-3.8})\\
 \code{status} 3 & remove NaN or Inf from input; for lossy $k$ far from the pair, scale the
 problem or split the mesh\\
 \code{status} 4 & repair the degenerate triangle (mesh fault, not tolerance)\\
-\code{status} 5 & loosen \code{tol} or accept values with \code{est}; expected at tol below
-$10^{-12}$, large $|k|\diam$ on near pairs, slivers\\
+
 \code{status} 6 & repair mesh: coplanar overlap thinner than \code{snap}, or over 12 contact
 points in a pair\\
 blocks of wrong sign & orient triangles: normal is $(p_2-p_1)\times(p_3-p_1)$ normalised;
 $\mathcal K$ follows it. Add $i_4$ once, with the trace sign the formulation needs
 (Section~\ref{sec:ops})\\
-matrix not symmetric & \code{sym} mirrors \code{L}, \code{K} only; with \code{nL} or \code{nK}
-fill the whole matrix, mirror the diagonal block once\\
-slow fill & \code{tol} no tighter than the discretisation (each decade costs 1--2 rules),
-\code{threads} $=0$, widest library, pairs in blocks; very mixed triangle sizes make most pairs
-near\\
+matrix not symmetric & only \code{L}, \code{K} are symmetric; with \code{nL} or \code{nK} fill
+every pair\\
+slow fill & caller threads over pairs, widest library; very mixed triangle sizes make most
+pairs near\\
 \bottomrule
 \end{tabular}
 \end{center}
 
 \section{C API}
 \label{sec:capi}
-The prototypes are in \code{kernel/peakmom.h}. Options:
-\begin{lstlisting}[language=C]
-typedef struct { double tol, far_ratio, snap; int fixed_order, threads; } peakmom_opts;
-\end{lstlisting}
-\begin{center}
-\begin{tabular}{@{}llp{96mm}@{}}
-\toprule
-field & default & meaning\\
-\midrule
-\code{tol} & $10^{-8}$ & target relative accuracy per block, $0<\code{tol}<1$; \code{est}: achieved estimate\\
-\code{far\_ratio} & 0.25 & distance/diameter below which a non-touching pair goes near (also an adaptive pair whose far rule would exceed degree 40)\\
-\code{snap} & $10^{-10}$ & vertices within \code{snap}$\cdot\max\diam$ are one shared vertex (${\le}0$: default; below 1)\\
-\code{fixed\_order} & 0 & $>0$: fixed order on every adaptive path, capped at its top rule, \code{est} $=-1$; $0\le\code{fixed\_order}\le64$\\
-\code{threads} & 0 & threads of batched, point and plane-wave entries (0: \code{OMP\_NUM\_THREADS}, else process CPUs)\\
-\bottomrule
-\end{tabular}
-\end{center}
-Entries (all but \code{peakmom\_cpu\_*} and \code{peakmom\_get\_last\_error} return a status):
+The prototypes are in \code{kernel/peakmom.h}. No options, no state, no threads: every entry is
+reentrant. \code{order}: 0 default orders (Section~\ref{sec:tol}), $1$--$64$ that order on every
+route (capped at each route's top rule). Entries (all but \code{peakmom\_cpu\_*} return a status):
 \begin{center}
 \begin{tabular}{@{}lp{106mm}@{}}
 \toprule
 \code{peakmom\_version} & major, minor, patch\\
 \code{peakmom\_cpu\_v3} & 1 if built for AVX2/FMA and the CPU has it\\
 \code{peakmom\_cpu\_v4} & 1 if built for AVX-512 (x86-64-v4) and the CPU has it\\
-\code{peakmom\_get\_last\_error} & calling thread's last message into \code{buf}; returns length\\
-\code{peakmom\_opts\_default} & fills the defaults\\
-\code{peakmom\_basis\_builtin} & family 1 or 2 of a triangle: $p=1$, $n_{bf}=3$, tables \code{fk(3,3,3)}, \code{df(3,3)}, \code{dnxf(3,3)}\\
-\code{peakmom\_eval\_moments\_pair} & $A,C$ $(M,M)$, $B,D$ $(M,M,3)$ of a pair; \code{parts} bits 1 $A$, 2 $B$, 4 $C$, 8 $D$; unrequested pointers may be NULL\\
-\code{peakmom\_eval\_point\_moments} & $S,S'$ $(M,n_{pts})$, $\nabla S$ $(3,M,n_{pts})$ at points $(3,n_{pts})$, points over \code{threads}\\
-\code{peakmom\_eval\_pw\_moments} & $P$ $(M,n_{dir})$ for unit directions $(3,n_{dir})$, 64 per chunk over \code{threads}\\
-\code{peakmom\_eval\_tested\_pair} & blocks \code{zl,znl,zk,znk} $(n_{bf,t},n_{bf,s})$ and real \code{i4k,i4nk}; \code{ops} bits 1 L, 2 nL, 4 K, 8 nK; families 0 tables, 1 RWG, 2 $\nrm\times$RWG\\
-\code{peakmom\_eval\_tested\_pairs} & same for $n$ pairs stacked on the last index: vertices $(9,n)$, tables $(\ldots,n)$, blocks $(n_{bf,t},n_{bf,s},n)$, \code{est}$(n)$, \code{status}$(n)$, on \code{threads}\\
-\code{peakmom\_eval\_tested\_blocks} & all $n_t\times n_s$ pairs of two lists: vertices $(9,n_t)$, $(9,n_s)$, per-triangle tables, blocks $(n_{bf,t},n_{bf,s},n_t,n_s)$, \code{est}, \code{status} $(n_t,n_s)$; \code{sym}$=1$ (one list, one family, \code{ops} in L, K) computes $s\ge t$, mirrors transposes ($-$ for \code{i4k})\\
+\code{peakmom\_eval\_tested\_pair} & one pair: blocks \code{zl,znl,zk,znk} $(n_{bf,t},n_{bf,s})$ and real \code{i4k,i4nk}; \code{ops} bits 1 L, 2 nL, 4 K, 8 nK; families 0 tables, 1 RWG, 2 $\nrm\times$RWG; unrequested pointers may be NULL\\
+\code{peakmom\_eval\_point\_moments} & one source triangle: $S,S'$ $(M,n_{pts})$, $\nabla S$ $(3,M,n_{pts})$ at points $(3,n_{pts})$\\
+\code{peakmom\_eval\_pw\_moment} & one test triangle, one unit direction $(3)$: $P$ $(M)$\\
 \bottomrule
 \end{tabular}
 \end{center}
 EFIE block of a pair, half-RWG on both triangles:
 \begin{lstlisting}[language=C]
 #include "peakmom.h"
-peakmom_opts o; peakmom_opts_default(&o); o.tol = 1e-8;
-double _Complex zl[9]; double est;                       /* zl[a + 3*b] = <f_a, L f_b> */
+double _Complex zl[9];                                   /* zl[a + 3*b] = <f_a, L f_b> */
 int st = peakmom_eval_tested_pair(vt, vs, k_re, k_im, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3,
-             NULL, NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, &o,
-             zl, NULL, NULL, NULL, NULL, NULL, &est);
-if (st != PEAKMOM_OK && st != PEAKMOM_NOT_MET) { char msg[256]; peakmom_get_last_error(msg, 256); }
+             NULL, NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 0,
+             zl, NULL, NULL, NULL, NULL, NULL);
 \end{lstlisting}
-Batched entries return the first pair status other than 5, else 5 if any pair missed, plus
-per-pair \code{status}. Results are bitwise identical for any thread count.
 
 \section{Python binding}
 \code{kernel/peakmom.py} binds the same entries with NumPy (\code{PEAKMOM\_DLL} overrides the
-path). Outputs: dictionaries, C index order, batched blocks pair first. \code{tested\_pairs}:
-\code{L, nL, K, nK} $(n,n_{bf,t},n_{bf,s})$, \code{i4K, i4nK}, \code{est}, \code{status};
-\code{tested\_blocks} (two lists, \code{sym}): $(n_t,n_s,n_{bf,t},n_{bf,s})$ and $(n_t,n_s)$.
-\code{moments\_pair}, \code{point\_moments}, \code{pw\_moments}, \code{basis\_builtin}: as
-Section~\ref{sec:capi}. Call-level errors raise \code{PeakmomError}; per-pair errors stay in
-\code{status}.
+path). Outputs: dictionaries of arrays in C index order. \code{tested\_pair}: \code{L, nL, K, nK}
+$(n_{bf,t},n_{bf,s})$, \code{i4K, i4nK}; \code{point\_moments}: \code{S}, \code{Sp} $(n,M)$,
+\code{gradS} $(n,M,3)$; \code{pw\_moment}: $P$ $(M)$; \code{rwg(v)}: RWG nodal values
+\code{fk[c, j, a]}. Errors raise \code{PeakmomError}.
 \begin{lstlisting}[language=Python]
 import numpy as np, peakmom as pm
-r = pm.tested_blocks(verts[rows], verts, k, ops=pm.L | pm.NK, fam=(pm.RWG, pm.RWG), p=1,
-                     nbf=(3, 3), tables=(None, None), tol=1e-8, threads=0)
-Z_L, Z_M = r['L'], r['nK'] + 0.5*r['i4nK']          # (nrows, ntri, 3, 3), pair (rows[i], j)
-P = pm.pw_moments(verts[t], k, dirs)['P']            # (3, ndir)
+r = pm.tested_pair(verts[t], verts[s], k, ops=pm.L | pm.NK, order=0)
+Z_L, Z_M = r['L'], r['nK'] + 0.5*r['i4nK']          # (3, 3)
+P = pm.pw_moment(verts[t], k, d)                     # (3,), one direction
 \end{lstlisting}
 
 \section{Assembling an integral equation}
 \label{sec:assembly}
 The caller owns the vertex array, a signed map (triangle, local function) $\to$ DoF, and the
 excitation. Complete examples: \code{validation/sphere.py} (PEC sphere, EFIE, MFIE, CFIE),
-\code{validation/dielectric\_sphere.py} (PMCHWT), \code{run\_pec\_plate\_demo.py} (plate, EFIE).
+\code{validation/dielectric\_sphere.py} (PMCHWT), \code{examples/plate.py} (plate, EFIE).
 Steps:
 \begin{enumerate}
 \item Orient triangles with outward normals; vertex order sets $\nrm\times$ and the sign of $i_4$.
-\item Per row block of test triangles (64 rows in the demos) call \code{tested\_blocks} against
-all sources; scatter the $3\times3$ blocks with the signed DoF map. With \code{sym}, one call
-over the whole list.
+\item Per pair $(t,s)$ call \code{tested\_pair}; scatter the $3\times3$ block with the signed DoF
+map.
 \item MFIE: add $\tfrac12 i_4$ to the $\nrm\times\mathcal K$ diagonal blocks; PMCHWT: none.
 $\eta$ multiplies $Z^L$.
-\item Right-hand sides: \code{pw\_moments} and node tables (Section~\ref{sec:ops}); far fields:
-same moments, $\hat{\vc d}=-\hat{\vc r}$ (\code{peakmom\_farfield.py}).
+\item Right-hand sides: \code{pw\_moment} per direction and RWG nodal values
+(Section~\ref{sec:ops}); far fields: same moments, $\hat{\vc d}=-\hat{\vc r}$.
 \end{enumerate}
-$Z^L$, $Z^K$ are symmetric for equal test and source families (\code{sym} uses this; the
+$Z^L$, $Z^K$ are symmetric for equal test and source families (pairs $s\ge t$ suffice; the
 $\nrm\times$ blocks are not). Check \code{status} (Section~\ref{sec:trouble}).
 
 \section{Caller basis tables}
@@ -885,29 +842,24 @@ Family 0: any tangential polynomial basis, $p\le3$, $n_{bf}\le20$ functions. Per
 the $M$ nodes of Figure~\ref{fig:conv}: values $\vc f_a(p_j)$ (tangential to $10^{-9}$), surface
 divergence, surface divergence of $\nrm\times\vc f_a$. Test and source orders must agree. The
 $\mathcal L$ block omits the edge term of \eqref{eq:L}: use it with div-conforming bases (RWG,
-GWP, rotated N\'ed\'elec); use \code{nL} for the rotated form. \code{peakmom\_basis\_builtin}
-returns the built-in tables, so built-in and caller bases mix.
+GWP, rotated N\'ed\'elec); use \code{nL} for the rotated form. Built-in and caller bases mix.
 
-\section{Tolerance and estimates}
+\section{Orders}
 \label{sec:tol}
-\code{tol}: relative error asked per block, 1-norm over the $M\times M$ entries of each wanted
-family. \code{est}: estimated error delivered. Status 0: $\code{est}\le\code{tol}$; 5: best values
-with \code{est}; non-finite: status 3. Per-class \code{est}, thin-triangle rounding floor and the
-check of composed \code{nL}, \code{K}, \code{nK}: Section~\ref{hb-sec-3}. Modes (\code{fixed\_order}):
 \begin{center}
-\begin{tabular}{@{}lp{62mm}p{70mm}@{}}
+\begin{tabular}{@{}lp{120mm}@{}}
 \toprule
-\code{fixed\_order} & orders & \code{est}\\
+\code{order} & orders used\\
 \midrule
-0 (default) & ladders until $\code{est}\le\code{tol}$ (Section~\ref{sec:control}) & pair
-estimate; accuracy contract\\
-$n>0$ & order $n$ on every adaptive path, capped at top rule & $-1$; no claim\\
+0 (default) & 2.0.0: the internal ladders at relative tolerance $10^{-8}$
+(Section~\ref{sec:control}); the frozen table per route and $|k|\diam$ band replaces them
+(PROGRESS S2)\\
+$n>0$ & order $n$ on every route, capped at each route's top rule\\
 \bottomrule
 \end{tabular}
 \end{center}
-400 random far pairs (837eaca): worst error of \code{fixed\_order} $=-1$ is 11--18 times
-\code{tol} for $10^{-3}$ to $10^{-6}$, 690 times at $10^{-8}$; ladder $0.18\,$\code{tol}. Cost:
-Section~\ref{sec:perf}.
+No estimate and no not-met status are returned. Accuracy: Section~\ref{hb-sec-3.13}; measured
+by \code{validation/accuracy.py}. Cost: Section~\ref{sec:perf}.
 
 \section{Validation tools}
 \code{validation/tri\_rules.py}: makes, refines, checks the even-degree 18--40 triangle rules
@@ -920,7 +872,10 @@ and penetrable sphere (far field, surface current, optical theorem, Rayleigh lim
 \code{validation/sphere.py} (EFIE, MFIE, CFIE) and \code{validation/dielectric\_sphere.py}
 (PMCHWT; $\epsilon_r$, $\mu_r$ with loss tangents; full fill by default, \code{-{}-sym 1} for
 sPMCHWT) solve on icospheres; report RMS dB, $L^2$ far-field (and current) errors, condition
-numbers against Mie. 
+numbers against Mie. \code{validation/accuracy.py}: seeded corpus of tested RWG pairs (nine
+classes, three shapes), error of \code{order} against order 32 (checked by 28); exit 1 above
+\code{-{}-target} on good or fair triangles.
+
 %======================================================================================
 \chapter{Mathematics}
 \label{ch:math}\label{hb-sec-4}
@@ -1141,7 +1096,7 @@ stress suite meet \code{tol}\\
 \addlinespace
 enters a two-level outer-rule piece at a kink, leaves at $v=1$: cap folded onto itself about
 half its base (common edge, conditioning 860), found by the independent integrator
-(Section~\ref{hb-sec-6.2}) &
+(1.x stress suite, removed in 2.0.0) &
 map about either end: level stalls at $3\cdot10^{-6}$ of the block up to order 32 (status 5,
 \code{est} $5\cdot10^{-6}$; independent value $3.3\cdot10^{-6}$ away) &
 halving about both ends: block converges to $10^{-13}$ at order 12; pair meets \code{tol}
@@ -1210,7 +1165,7 @@ $(X(\lambda)-X_0)/\lambda$ from $L/q$ to $L$ times $\max(q/(q-1),\log L/\log q)$
 slope). The pair goes to the contact route if the source is thin for the near route at
 $\lambda=L/q$ (\code{pm\_near\_thin}; ray moments cost up to 39 times the contact route) or a
 route fails. At \code{fixed\_order} 0 a result above tol yields to the contact route one split
-deep (deeper piece pairs left out) if its \code{est} is smaller (e.g.\ sliver projections). 
+deep (deeper piece pairs left out) if its \code{est} is smaller (e.g.\ sliver projections).
 
 \section{Near pairs}
 \label{sec:near}
@@ -1403,7 +1358,7 @@ accept at $\mathrm{tol}/8$ below it): 3--4 evaluations, 2--3 rules too high, $38
 rung\\
 20\,000 random far pairs, $A$ and $G$, tol $10^{-4}$--$10^{-12}$ (1.0.0) & \code{est} within
 $3.1\times$ of the error above the arithmetic floor\\
-\code{stress.py far} (Section~\ref{hb-sec-6.2}; at 53242e1, before B17): 7776 first rungs at gap/$\diam$ 0.20--1.00
+\code{stress.py far} (1.x stress suite; at 53242e1, before B17): 7776 first rungs at gap/$\diam$ 0.20--1.00
 against order 40 (B14) & 1.2.0: 21 silent (up to $40\,$\code{tol}), 311 status 0 above
 \code{tol}, 128 status 5. 1.3: none silent; 21 above \code{tol}, each $\le$ its 1.2.0 error: 14 at
 gap/$\diam$ 0.20--0.24, near route, unchanged (at most $2.9\,$\code{tol}, $7.8\,$\code{est}); 7
@@ -1579,14 +1534,18 @@ Table~\ref{hb-tab-3.8}.
 
 \section{Accuracy contract}
 \label{hb-sec-3}
-Each block has \code{est} (estimated relative error) and status 0 if
-$\mathrm{est}\le\mathrm{tol}$, else 5 (values and estimate returned). The stress suite enforces:
-no status 0 with error above $10\,$\code{tol} (silent failure); status-0 errors above \code{tol}
-are counted, rare and small; \code{est} within an order of magnitude of the error above the
-arithmetic floor. Path estimates: \eqref{hb-eq-3.1} with Algorithm~\ref{hb-alg-3.1} (touching,
-near), \eqref{hb-eq-3.5} with Algorithm~\ref{hb-alg-3.2} (far), floor \eqref{hb-eq-3.7} (near);
-contact and overlap pairs sum piece changes (Section~\ref{sec:contact}); plane-wave moments
-report \code{tol}. Two more terms apply to every pair.
+\label{hb-sec-3.13}
+2.0.0 returns values only: no estimate, no not-met status. The contract is a measured one: on
+the corpus of \code{validation/accuracy.py} (nine pair classes, good and fair triangles, $k\diam$
+0.5--12) the default orders keep
+\begin{equation}\label{hb-eq-3.13}
+\frac{\max|Z-Z^\ast|}{\max\big(\max|Z^\ast|,\;10^{-3}\max|L^\ast|\big)}\le\tau
+\end{equation}
+over the blocks $L$, $nL$, $K$, $nK$ of every pair, with $Z^\ast$ at order 32 (kept when order
+28 agrees within $\tau/10$) and $\tau=10^{-6}$. CI runs 3 pairs a class, the nightly run 45.
+Thin triangles (aspect above 100) are outside it (Chapter~\ref{ch:limits}). The internal
+estimates below still choose the ladder orders of \code{order} $=0$ until the frozen table
+(PROGRESS S2) replaces them.
 
 \paragraph{Rounding floor of a thin triangle.}\label{hb-sec-3.6}
 Moments scale with the areas; a cross product of near-parallel edges gives area and normal only
@@ -1661,13 +1620,7 @@ $0.33\,$\code{est} (before: one at status 0, 1.02 \code{tol} off, SSE2)\\
 \end{longtable}
 
 \paragraph{Status.}\label{hb-sec-3.8}
-A nonzero status sets the thread's last error: \code{entry: text} (text of
-Table~\ref{hb-tab-3.8}) or \code{entry: reason} (\code{bad p or parts}, \code{null requested
-output}). \code{peakmom\_get\_last\_error(buf,~buflen)} returns the length and copies at most
-\code{buflen}${}-1$ characters plus NUL. Entries over points, directions or pairs return the
-first status other than 0 and 5, else 5, as \code{entry: n of m items: text} ($n$: items not at
-status 0; the plane-wave entry counts chunks of 64 directions until B24 is fixed); stacked and
-grid entries also return per-pair status.
+Every entry returns a status; no other error state is kept.
 \begin{longtable}{@{}c>{\raggedright\arraybackslash}p{118mm}>{\raggedright\arraybackslash}p{28mm}@{}}
 \caption{Status codes.}\label{hb-tab-3.8}\\
 \toprule
@@ -1678,15 +1631,14 @@ status & meaning & values\\
 status & meaning & values\\
 \midrule
 \endhead
-0 & $\mathrm{est}\le\mathrm{tol}$ & returned\\
+0 & done & returned\\
 1 & null pointer for a requested output (point and plane-wave entries request all) & --\\
-2 & invalid argument: order, parts or operator mask, family or \code{nbf}, count below 1,
-options (\code{fixed\_order} outside $-1..64$), non-unit direction, non-tangential caller
-tables, $L$ or $nL$ at $k=0$, \code{sym} with unequal lists or families or with $nL$, $nK$;
-$|k|\diam>10^8$ & --\\
+2 & invalid argument: $p$, operator mask, family or \code{nbf}, point count below 1,
+\code{order} outside $0..64$, non-unit direction, non-tangential caller tables, $L$ or $nL$ at
+$k=0$; $|k|\diam>10^8$ & --\\
 3 & non-finite input or result (lossy kernel overflow far away) & --\\
 4 & degenerate triangle ($2A\le10^{-12}\diam^2$, or vertices not distinct after snapping) & --\\
-5 & $\mathrm{est}>\mathrm{tol}$ & best values and \code{est}\\
+
 6 & degenerate overlap polygon of coplanar triangles, or more contact points than
 \code{pm\_max\_contacts} (12; two triangles have six at most) & --\\
 \bottomrule
@@ -1708,41 +1660,23 @@ C entry & work & parallel item\\
 C entry & work & parallel item\\
 \midrule
 \endhead
-\code{peakmom\_eval\_moments\_pair} & \code{pm\_mom\_pair}: $A$, $B$, $C$, $D$ of one pair & ---\\
-\code{peakmom\_eval\_tested\_pair} & \code{tested\_batch} with one pair: the path of a list & ---\\
-\code{peakmom\_eval\_tested\_pairs} & \code{tested\_batch(grid = false)}: pair $i$ of two stacked lists & one pair\\
-\code{peakmom\_eval\_tested\_blocks} & \code{tested\_batch(grid = true)}: every pair of two lists, \code{sym} for one list & a tile of $16\times4$ triangles\\
-\code{peakmom\_eval\_point\_moments} & \code{pm\_mom\_point} per point & one point\\
-\code{peakmom\_eval\_pw\_moments} & \code{pm\_mom\_pw} per chunk of 64 directions & one chunk\\
+\code{peakmom\_eval\_tested\_pair} & \code{side} per triangle (checks, family), then \code{pm\_tested\_pair} & ---\\
+\code{peakmom\_eval\_point\_moments} & \code{pm\_mom\_point} per point & ---\\
+\code{peakmom\_eval\_pw\_moment} & \code{pm\_mom\_pw} for one direction & ---\\
 \bottomrule
 \end{longtable}}
-Tested entries build a \code{pairs\_job} of pointer views and run \code{tested\_tile\_i} over
-its items through \code{pm\_parallel\_for} (Section~\ref{sec:threads}).
-\begin{algo}{(\code{tested\_tile\_i}: one tile of a grid job or one pair of a stacked job;
-\code{tile\_t} $=16$, \code{tile\_s} $=4$, \code{far\_size} $=144$.)}
-\label{hb-alg-2.1}
-\item Per source triangle: copy into \code{ts}, build its family once (\code{side}: checks,
-normal, diameter, node tables).
-\item Per test triangle (copied into \code{tt}, family built at first visit):
-\code{pm\_tested\_pair} classifies (Algorithm~\ref{hb-alg-2.2}). Queue a far pair as a
-\code{pm\_far\_pair}; evaluate and store any other pair at once (\code{tested\_direct}).
-\item Group the queued far pairs by rule degree, at most $\lfloor144/M^2\rfloor$ per group;
-integrate each group in one call (\code{pm\_mom\_far}, \code{far\_block}, \code{pm\_far\_tri}: one
-source rule, one set of strips, own ladder and estimate per pair); \code{pm\_tested\_far} composes
-the blocks from $A$ and $G$ (no identity terms when far) and stores them.
-\item With \code{sym}, pair $(i_t,\,i_s\ge i_t)$ also writes its mirror: the transposes, $i_4$
-negated.
-\end{algo}
+\code{peakmom\_eval\_tested\_pair} builds the two families (\code{side}: checks, normal,
+diameter, node tables) and calls \code{pm\_tested\_pair}, which classifies the pair
+(Algorithm~\ref{hb-alg-2.2}). A far pair gets $A$ and $G$ from \code{pm\_pair\_moments} and its
+blocks from \code{tested\_far} (no identity terms when far); any other pair goes through
+\code{tested\_direct}.
 The family keeps normal and diameter: one \code{max} per pair, not two checks. Only caller-table
 families are tested for tangentiality. \code{tested\_direct} holds the 46~KB of work arrays that
-deferred pairs must not pay for (Section~\ref{sec:numerics}): node tables of $\nrm\times\vc a$,
+far pairs must not pay for (Section~\ref{sec:numerics}): node tables of $\nrm\times\vc a$,
 $\vc a\cdot\mh_l$, $\vc a\cdot\nrmp$, $\vc w$, $\vc w\cdot\mh'_l$; the \code{parts} mask from
 \code{ops} ($A$ for L, nL, and for K, nK except $T=T'$ and overlapping pairs with
 $\nabla'\!\cdot\!\vc w=0$; $B$ for nL; $C,D$ for K, nK except $T=T'$ and overlapping pairs); one
-\code{pm\_pair\_moments} call (may return $G$ when far); the compositions. Tile copies
-(\code{tt}, \code{ts}) and \code{contiguous} job views remove per-pair copy-in temporaries; with
-step~3 on every far pair, the fixed cost of a fill pair fell from 19\,000 to 11\,000
-instructions. All computation is in pair-local coordinates.
+\code{pm\_pair\_moments} call (may return $G$ when far); the compositions. All computation is in pair-local coordinates.
 
 \subsection{Classification}
 \label{hb-sec-2.3}
@@ -1814,10 +1748,7 @@ structure & module & fields & decision\\
 structure & module & fields & decision\\
 \midrule
 \endhead
-\code{peakmom\_opts} & \code{pm\_api} (C ABI) & \code{tol}, \code{far\_ratio}, \code{snap}, \code{fixed\_order}, \code{threads} & one per call, defaults from \code{peakmom\_opts\_default}; fixed by the ABI\\
-\code{pairs\_job} & \code{pm\_api} & \code{contiguous} pointer views of vertex lists, tables, blocks, \code{est}, \code{status}; \code{grid}, \code{sym}, \code{k}, \code{b} $=$ \code{pm\_far\_b(tol)}, \code{o}, \code{p}, \code{ops}, \code{nt}, \code{ns}, family codes \code{fam\_t}, \code{fam\_s}, counts \code{nbf\_t}, \code{nbf\_s} & one per batched call, read-only for threads; \code{b} once, no logarithm per pair\\
 \code{pm\_family} & \code{pm\_compose} & \code{p}, \code{nbf}, node tables \code{fk}, \code{df}, \code{dnxf}, normal, diameter, conditioning $\kappa$, centroid sum, radius & once per tile triangle; holds what the classifier and the floor \eqref{hb-eq-3.8} need: one \code{max} of diameters per pair\\
-\code{pm\_far\_pair} & \code{pm\_compose} & \code{deg}, \code{rate}, \code{r}, \code{cond}, \code{pt}, \code{ps} (pair-local) & deferred far pair of Algorithm~\ref{hb-alg-2.1}; \code{deg} $=0$: done\\
 \code{pm\_pair} & \code{pm\_moments} & local triangles \code{pt}, \code{ps}, \code{dm}, \code{cond}, \code{nsh}, \code{r}, \code{deg} (adaptive far ladder start), \code{rate}, \code{kind}, contact points \code{cp}, count \code{nc} & classified pair of Algorithm~\ref{hb-alg-2.2}, computed once, passed down: no second classification\\
 \code{pm\_edge\_ladder} & \code{pm\_moments} & \code{b}, \code{b0} (last rung; rung before or credited rule below), \code{chg} (raw change of last rung), \code{est}, \code{er}, \code{rate}, \code{l}, \code{i} (rungs taken, 0 none), \code{deg}, \code{d0}, \code{d1}, \code{touch}, \code{near}, \code{guard}, \code{thin} & state of one edge ladder, so a second pass continues; \code{pm\_pair\_moments} sets \code{i} of all six (a garbage \code{i} once looped \code{pm\_edge\_more}; \code{make memcheck} guards it)\\
 \code{pair\_tables} & \code{pm\_touch} & per pair: weights $g_a$, $g_c$ (Section~\ref{sec:touch}), Lagrange nodes, $k$, $n_d$, \code{stat} & once per pair and order, shared by faces and strips\\
@@ -1842,9 +1773,8 @@ $z-1=x+x^2/(1+\sqrt{1+x^2})$ goes into the same $\operatorname{atanh}$ series. l
 the reduction ranges ($|k|R>10^8$, $|\mathrm{Im}\,k|R>440$, $|x|>700$, $x>10^8$, subnormal or
 non-positive logarithm, zero arc-tangent argument) and for $\exp$ and $\asinh$ of the far
 ladder's start and credits, once per pair or rung.
-\item \code{pm\_fpenv\_enter} sets the x87 control word to 53-bit precision (0x027F) and MXCSR to
-round-to-nearest without FTZ/DAZ during a call, also on pool threads, then restores the caller's
-state. Results do not depend on the host's floating-point mode.
+\item The floating-point environment is the caller's: x87 extended precision, flush to zero or
+directed rounding change the results (2.0.0 no longer saves and sets it).
 \item Far strips (\code{pm\_far\_tri}) start at a 32-byte boundary of one workspace; the shape
 count is a constant per order (\code{far\_core3/6/10}, one \code{include} of
 \code{pm\_far\_core.inc} each; GCC no longer clones the grown routine). Win64 GCC aligns the stack
@@ -1898,14 +1828,9 @@ last error & 256 characters per thread & \code{pm\_runtime.c}\\
 
 \section{Threading}
 \label{sec:threads}
-\code{pm\_parallel\_for(n, nt, body, ctx)} (\code{pm\_runtime.c}) runs \code{body(ctx, i)} for
-$i=1..n$: the caller and up to $nt-1$ parked pool threads take indices from one atomic counter
-($nt\le0$: \code{OMP\_NUM\_THREADS}, else affinity-mask CPUs on Linux and Windows, online CPUs
-elsewhere; read once per process). Work items: Table~\ref{hb-tab-2.1-entries}; determinism:
-Section~\ref{sec:numerics}. Workers start on demand, park on a condition variable without a lock,
-have 8~MB stacks, are detached. On Windows the module is pinned against unload: no deadlock at
-exit. A call that finds the pool busy runs alone on its thread. Last error is thread-local
-(\code{pm\_lasterr\_set/get}).
+No threads inside. \code{pm\_init} (\code{pm\_runtime.c}) builds the rule tables once under a
+lock; after that an entry reads only its arguments and writes only its outputs, so the caller may
+run pairs on any number of threads.
 
 \section{Tests and validation}
 \label{sec:tests}\label{hb-sec-6}
@@ -2024,110 +1949,6 @@ of the arithmetic, not the implementation. Needle piece pairs: checked against p
 along their edges and a degree-40 product rule to $10^{-10}$. \code{validation/tri\_rules.py}
 verifies the tabled triangle rules in 50 digits.
 
-\subsection{Stress suite}
-\label{hb-sec-6.2}
-\code{validation/stress.py} runs 17 checks (\code{contact} includes \code{contact/blocks} since
-1.2); \code{-{}-ref} adds the 18th, \code{reference}. Truth is never the library at the same
-orders: the pair in another frame (scale with $k/s$, rotation, translation, vertex order), the
-swapped pair, fixed order 40, closed forms (Arcioni--Bressan--Perregrini, 40 digits), potential
-jump relations, dense product rules, \code{reference.py} (numba integrator, no singularity
-subtraction, independent of all library algorithms).
-{\small
-\begin{longtable}{@{}>{\raggedright}p{22mm}>{\raggedright\arraybackslash}p{136mm}@{}}
-\caption{Stress checks.}\label{hb-tab-6.2-checks}\\
-\toprule
-check & what\\
-\midrule
-\endfirsthead
-\toprule
-check & what\\
-\midrule
-\endhead
-similarity & blocks and moments scaled by $s\in[10^{-9},10^6]$ ($[10^{-6},10^3]$ quick; $k/s$), rotated, translated, $|k|$ absolute to $10^6$\\
-permutation & vertex permutations of $T$, $T'$: rows and columns, signs of the $\nrm\times$ blocks and $i_4$\\
-swap & $A(T,T')=A(T',T)^\mathsf T$, $B(T,T')=D(T',T)^\mathsf T$ per edge, $Z^L$, $Z^K$ symmetric\\
-tables & caller tables reproduce built-in families; cubic tangential basis composed in Python from the moments\\
-static & $k=0$ self pairs against closed forms, slivers included\\
-ladder & tol sweep $10^{-2}$--$10^{-14}$: errors against the tightest answer; honesty of \code{est}\\
-electrical & $kd$ $10^{-4}$ to 200, real and lossy ($\mathrm{Im}\,k=0.05\,\mathrm{Re}\,k$), every class, against swap and scaled frame\\
-geometry & slivers, caps, needles to $h=10^{-11}$, size ratios $10^3$\\
-contact & T-junctions, vertices on faces, crossings, piercings, coplanar overlaps, near-coincident copies; composed blocks against fixed order 32 at tol $10^{-15}$\\
-snap & shared vertex moved across the snap threshold: continuity\\
-points & jump relations across the surface, limit onto it, scale, far field\\
-pw & plane-wave moments against a dense product rule and exact $k=0$ integrals\\
-identity & $i_4$ against the exact RWG Gram matrix; $\mathcal K$ self blocks vanish\\
-api & bitwise identity single, stacked, grid, \code{sym}, threads; status isolation; argument rejection; status 5 of a single call returned, error message raised; four concurrent callers per batched entry, each at its own $k$ (bitwise against sequential) and with its own input error (own message); large batches\\
-far & first far-ladder rung at gap$/d$ 0.20--1.00: needle above and beside its copy, equilateral triangle facing its mirror, small triangle facing an edge; $kd$ 0.3, 2.4, tol $10^{-8}$, $10^{-10}$; $A$, $B$, $C$, $D$ at $p$ 1, 2 and RWG blocks against order 40, first family at own scale, others at least $10^{-3}$ of it per diameter. Order 40 within $4\cdot10^{-11}$ of the independent integrator except $B$ of the small triangle at gap$/d\le0.3$ ($1.6\cdot10^{-10}$), where an over at tol $10^{-10}$ may be the reference's\\
-fixed\_order & positive orders against the ladder; \code{est} $-1$\\
-complex-k & $\mathrm{Im}\,k$ of both signs to the overflow edge; status 3 beyond\\
-reference (\code{-{}-ref}) & random pairs of every class incl.\ caps, needles, slivers, $p=1$--3, $k\in\{0,2-0.4\ii,10\}$, tol $10^{-6}$, $10^{-10}$ against the independent integrator at two resolutions; a case whose references differ by more than tol$/10$ is set aside and counted. Since 1.2 the integrator: tensor scheme for an inner triangle seen from beyond 1.5 heights outside (Duffy about the sharpest vertex, sinh maps both directions, $t$ pieces split where the far edge is closest; within $6\cdot10^{-13}$ of library point potentials on caps, needles, slivers, within $10^{-15}$ of the signed scheme where both apply); outer rule cut along the projection of the other triangle's nearest edge (or fanned about the closest point); edge rules split at closest approaches of the other triangle's edges. Grazing pairs: resolutions agree to $10^{-10}$, library to $3\cdot10^{-11}$; thin-pair moments to $10^{-11}$ at each family's scale. Where they disagreed on a common-edge cap pair, a quad rule over library point potentials arbitrated for the integrator (Section~\ref{hb-sec-4.5})\\
-\bottomrule
-\end{longtable}}
-Columns: cases; silent (status 0, error above 10 tol); over (status 0, error above tol); not met
-(status 5); errors (status $\ge2$ except expected rejections); worst error$/$tol; worst
-error$/$\code{est}. Findings below the table: every status-0 case above tol and every error
-status, worst first per check, with reproducer; then the 20 worst status-5 cases with error above
-$10\max(\code{est},\mathrm{tol})$. Check tolerances follow input conditioning where that limits (a
-sliver height known to $\epsilon|x|/h$, cap-triangle conditioning of a scaled point check).
-\begin{longtable}{@{}lrrrrrrr@{}}
-\caption{Final stress report of 1.2.0.}\label{hb-tab-6.2-report}\\
-\toprule
-check & cases & silent & over & not met & errors & err$/$tol & err$/$\code{est}\\
-\midrule
-\endfirsthead
-\toprule
-check & cases & silent & over & not met & errors & err$/$tol & err$/$\code{est}\\
-\midrule
-\endhead
-similarity & 2760 & 0 & 1 & 84 & 0 & 1.3 & $1.6\cdot10^{2}$\\
-permutation & 4320 & 0 & 0 & 0 & 0 & 0.014 & 0.098\\
-swap & 480 & 0 & 0 & 41 & 0 & 0.66 & 3.2\\
-tables & 24 & 0 & 0 & 0 & 0 & 0.0068 & 0.18\\
-static & 42 & 0 & 0 & 9 & 0 & 0.017 & 0.21\\
-ladder & 1680 & 0 & 20 & 449 & 0 & 8.1 & 8.3\\
-electrical & 540 & 0 & 0 & 161 & 0 & 0.23 & 2.6\\
-geometry & 252 & 0 & 0 & 70 & 0 & 0.15 & 3.4\\
-contact & 666 & 0 & 0 & 82 & 0 & 0.25 & $2.6\cdot10^{6}$\\
-snap & 104 & 0 & 0 & 0 & 0 & 0.021 & $2.6\cdot10^{5}$\\
-points & 1152 & 0 & 1 & 96 & 0 & 1.3 & $6.7\cdot10^{10}$\\
-pw & 124 & 0 & 0 & 16 & 0 & 0.012 & 0.012\\
-identity & 45 & 0 & 0 & 0 & 0 & 0.12 & 0\\
-api & 48 & 0 & 0 & 0 & 0 & 0.0035 & 0.037\\
-fixed\_order & 135 & 0 & 3 & 0 & 0 & 6.5 & $6.5\cdot10^{2}$\\
-complex-k & 99 & 0 & 0 & 36 & 0 & 0.045 & 0.98\\
-reference & 321 & 0 & 0 & 32 & 0 & 0.7 & 3.4\\
-\bottomrule
-\end{longtable}
-\code{make all} library, seed 0, 1.2.0: 16 checks in 7~min; reference check 99~min on a loaded
-host, 39 of 360 cases set aside (integrator resolutions differ beyond tol$/10$, e.g.\ a
-common-edge pair at $k=0$, references $4.7\cdot10^{-11}$ apart at tol $10^{-10}$); 1.1.0: 270
-cases without thin shapes, 45 set aside. No silent failure, no error status.
-{\small
-\begin{longtable}{@{}>{\raggedright}p{38mm}>{\raggedright\arraybackslash}p{120mm}@{}}
-\caption{Reading of the stress report.}\label{hb-tab-6.2-reading}\\
-\toprule
-check & reading\\
-\midrule
-\endfirsthead
-\toprule
-check & reading\\
-\midrule
-\endhead
-\code{ladder}, 20 over & 14 common-edge and common-vertex pairs at tol $10^{-2}$ (1.0--4.8 tol); one common-vertex pair at $kd$ 12, tol $10^{-10}$ (2.1 tol); worst, 8.1 tol in $C$: near pair at gap $0.116\,d$, $kd$ 12, $p=2$, tol $10^{-8}$, references (tol-$10^{-14}$ ladder, order 40) 8.2 tol apart (against order 40: $B$ 3.2 tol, $C$ 0.65), its $p=1$ companion 1.02 tol; three of one far pair at gap $0.58\,d$ against order 40 ($D$ 3.2 tol at $kd$ 0.3, tol $10^{-10}$; $C$ 1.7 and 1.1 tol at $kd$ 2.4 and $1-0.5\ii$, $p=2$, tol $10^{-8}$), B14 family\\
-\code{fixed\_order}, 3 over & a-priori mode, outside the contract, 6.5 and 1.7 tol; far pair at gap $76\,d$, order 64, error 13 (B15, fixed after 1.2.0 in 4b3b8c3; orders from 32 now judged at $10^{-6}$, which reports it as silent)\\
-\code{similarity}, \code{points} & one case each at 1.3 tol\\
-not met & honest status 5: tol sweep at $10^{-13}$--$10^{-14}$, thin shapes below their floor \eqref{hb-eq-3.8}, needle pairs of Section~\ref{hb-sec-3.7}; in \code{reference} 32 cases whose status-0 companions err at most 0.7 tol\\
-worst err$/$\code{est} of \code{snap}, \code{contact} & continuity checks (vertex moved across the snap threshold, copy shifted by $\epsilon$): the ``error'' is the expected $\delta\log\delta$ change, not integration error\\
-worst err$/$\code{est} of \code{geometry}, \code{points} & status-0 cases at the rounding floor (both below $10^{-12}$): estimate measures rounding\\
-against 1.1.0 & status 5 of \code{swap} $83\to41$, of \code{geometry} $92\to70$ (Section~\ref{hb-sec-4.5}); \code{snap}, \code{api} emptied; no new case above tol\\
-1.0.0, same suite & 12 silent failures in \code{swap}, 2 in \code{static} (B11, B12); overflow and scale failures of B1, B8 (status 3, \code{est} $10^{308}$); crash of B3\\
-1.1.0, 1.2 suite & 4 silent failures of \code{contact/blocks}, quick mode (B13)\\
-\bottomrule
-\end{longtable}}
-Each fix has a regression test in the themed suites.
-\code{validation/emcc.py} (Section~\ref{hb-sec-7.3}) fills the EMCC almond and ogive, with tip
-needles no sphere has.
-
 \subsection{Memory, threads, floating point}
 \label{hb-sec-6.3}
 Builds outside the tree.
@@ -2142,99 +1963,20 @@ check & recipe & result (1.1.0)\\
 check & recipe & result (1.1.0)\\
 \midrule
 \endhead
-bounds, uninitialised & \code{cmake -{}-preset debug} (\code{-fcheck=all}), \code{-finit-real=snan} added to \code{PM\_FFLAGS} by hand; \code{ctest}, \code{stress.py -{}-quick} & clean; \code{-fcheck=all} reports array temporaries at \code{thin\_static} argument \code{x} (\code{pm\_near.f90}) and the fixed-order \code{far\_block} call (\code{pm\_moments.f90}), off hot paths\\
-ASan, UBSan & copy of \code{kernel/} with \code{-O1 -g -fsanitize=address,undefined} on Fortran and C; libasan \code{LD\_PRELOAD} for the Python driver & tests, quick stress clean\\
+bounds, uninitialised & \code{cmake -{}-preset debug} (\code{-fcheck=all}), \code{-finit-real=snan} added to \code{PM\_FFLAGS} by hand; \code{ctest} & clean; \code{-fcheck=all} reports array temporaries at \code{thin\_static} argument \code{x} (\code{pm\_near.f90}) and the fixed-order \code{far\_block} call (\code{pm\_moments.f90}), off hot paths\\
+ASan, UBSan & copy of \code{kernel/} with \code{-O1 -g -fsanitize=address,undefined} on Fortran and C; libasan \code{LD\_PRELOAD} for the Python driver & tests clean\\
 valgrind & \code{make memcheck} (SSE2 library: valgrind does not decode the AVX2 VEX \code{vmovq}); \code{-{}-track-origins=yes} by hand on reports & 0 errors (1.2: caught the unset integer ladder count of \code{pm\_edge\_ladder}, missed by Fortran tests and \code{-finit-real=snan})\\
-TSan & \code{-fsanitize=thread} on \code{pm\_runtime.c} and Fortran; themed suites and a driver with 3 caller threads $\times$ pools of 4 on 240 mixed pairs & no races; bitwise equal to one thread\\
-FPE trapping & in a copy, \code{pm\_fpenv\_enter} unmasks invalid and divide-by-zero (MXCSR \code{0x1D00}, x87 control word \code{0x027A}); \code{SIGFPE} handler prints backtrace; tests, quick stress & found B8 and masked \code{merge} branches of \code{pm\_static}; rest are deliberate overflow tests\\
-determinism & \code{stress.py -{}-only api}: single, stacked, grid, \code{sym}, 1 and 2 threads bitwise & identical\\
-\bottomrule
-\end{longtable}}
-
-\subsection{Profiling}
-\label{hb-sec-6.4}
-Instruction counts do not depend on host load.
-{\small
-\begin{longtable}{@{}>{\raggedright}p{24mm}>{\raggedright\arraybackslash}p{134mm}@{}}
-\caption{Instruction counts and the performance gate.}\label{hb-tab-6.4-rules}\\
-\toprule
-item & rule\\
-\midrule
-\endfirsthead
-\toprule
-item & rule\\
-\midrule
-\endhead
-count & \code{make bench-instr} (\code{validation/instr.py}, driver \code{validation/instr.c}), callgrind on the SSE2 library: per class, (40 minus 20 identical \code{L|nK} pairs)$/$20 (4 and 2 for piercing and overlap), so call fixed cost drops out; per point for potentials $0.1\,d$ above the centroid; per direction for plane-wave moments; 320-triangle sphere fill minus a one-pair call; runs in parallel, one per CPU, longest first\\
-gate & \code{instr.py -{}-compare validation/data/instr.json} takes pairs and level of the tracked baseline, refuses another library, prints baseline, now, change per case and status-5 cases; exit 1 when a count rises more than \code{-{}-tol} (0.5\,\%) or a case is added or removed, 2 when a count falls more than \code{-{}-tol} (stale baseline)\\
-baseline & re-saved with \code{-{}-save} in the commit that moves a count; tied to the SSE2 library and the Ubuntu 24.04 toolchain (gfortran 13.3, glibc 2.39); a new toolchain re-saves it\\
-CI & \code{gate} job (Ubuntu 24.04) runs \code{python3 kernel/validation/instr.py -{}-compare kernel/validation/data/instr.json} (\code{make bench-instr} prints counts, no compare); needs valgrind, a C compiler, NumPy, SciPy (imported by \code{sphere.py})\\
-mutants & \code{touch\_c} $4.6\to4.0$: exit 1; at tol $10^{-8}$ ten touching, split and near cases rise 5.3\,\% (piercing, $kd$ 2.4) to 73.5\,\% (vertex, $kd$ 2.4); near at $kd$ 24, contact at 2.4, piercing at 24, overlap at 2.4 fall 32, 24, 13.5, 0.9\,\%. \code{max\_sinh\_step} $2.5\to1.5$ in \code{pm\_point}: fails on the point class only ($+87\,\%$ at $kd$ 2.4, tol $10^{-8}$), invisible to pair classes\\
-profile by routine & SSE2 library with \code{-g} in a scratch directory; \code{valgrind -{}-tool=callgrind -{}-dump-instr=yes} on the same driver; \code{callgrind\_annotate -{}-inclusive=yes}\\
-\bottomrule
-\end{longtable}}
-\begin{longtable}{@{}>{\raggedright}p{44mm}>{\raggedright\arraybackslash}p{114mm}@{}}
-\caption{Profile of 1.1.0 (one thread, $A$ and $G$, tol $10^{-6}$).}\label{hb-tab-6.4-profile}\\
-\toprule
-case & where the instructions go\\
-\midrule
-\endfirsthead
-\toprule
-case & where the instructions go\\
-\midrule
-\endhead
-far pair, $kd$ 2.4 & \code{far\_core3}: \code{pm\_eik} 18\,\%, strips 45\,\%, scatter 20\,\% (a few \% since Section~\ref{hb-sec-4.3})\\
-common vertex & \code{kernel\_strip} 75\,\%\\
-near pair & potentials 37\,\%, static closed forms 30\,\%\\
-sphere fill, 320 triangles & far 45\,\%, touching 37\,\%, classification and families below 10\,\%; 8.36~G $\to$ 4.82~G instructions over the series\\
-\bottomrule
-\end{longtable}
-\code{reports/instr.md} of two releases and the tracked baseline, thousand instructions per pair
-($kd$ 2.4 at tol $10^{-6}$ / 2.4 at $10^{-8}$ / 24 at $10^{-8}$; fill \code{L|nK} at tol
-$10^{-6}$):
-{\small
-\begin{longtable}{@{}>{\raggedright}p{32mm}>{\raggedright}p{40mm}>{\raggedright}p{40mm}>{\raggedright\arraybackslash}p{40mm}@{}}
-\caption{Instruction counts by release.}\label{hb-tab-6.4-instr}\\
-\toprule
-case & 1.1.0 & 1.2.0 & master (\code{data/instr.json})\\
-\midrule
-\endfirsthead
-\toprule
-case & 1.1.0 & 1.2.0 & master (\code{data/instr.json})\\
-\midrule
-\endhead
-self & 119.2 / 125.7 / 197.9 & 118.5 / 125.0 / 197.1 & 118.3 / 124.8 / 196.7\\
-common edge & 1492.1 / 1700.9 / 6705.8 & 1487.8 / 1697.5 / 6707.2 & 1484.9 / 1694.1 / 6691.5\\
-common vertex & 2393.0 / 3113.2 / 31328.8 & 2393.3 / 3117.2 / 31364.5 & 2402.3 / 3133.1 / 31494.7\\
-near & 10849.8 / 17005.9 / 414437.2 & 10840.9 / 16997.0 / 414429.2 & 10757.3 / 16819.6 / 406116.7\\
-far & 214.3 / 382.9 / 9530.6 & 214.3 / 382.9 / 9530.6 & 140.5 / 212.0 / 9334.0\\
-contact, vertex on an edge & --- & 10266.3 / 13752.9 / 46892.8 & 10270.2 / 13845.9 / 47375.1\\
-piercing & --- & 373041.6 / 558700.1 / 614258.7 & 373185.5 / 561556.6 / 620816.5\\
-overlapping coplanar & --- & 582628.7 / 666162.0 / 1622880.6 & 580623.3 / 663665.3 / 1605318.1\\
-point potentials, per point & --- & 663.0 / 523.8 / 10361.2 & 658.3 / 519.8 / 10253.5\\
-plane-wave moments, per direction & --- & 8.6 / 10.3 / 37.7 & 8.2 / 9.9 / 36.1\\
-sphere fill, per pair & 182.9 & 182.8 & 172.3\\
-\bottomrule
-\end{longtable}}
-{\small
-\begin{longtable}{@{}>{\raggedright}p{38mm}>{\raggedright\arraybackslash}p{120mm}@{}}
-\caption{Reading of the instruction counts.}\label{hb-tab-6.4-reading}\\
-\toprule
-case & reading\\
-\midrule
-\endfirsthead
-\toprule
-case & reading\\
-\midrule
-\endhead
-1.2 against 1.1.0 & within 0.1\,\% except where 1.2 does more: per-piece features of Section~\ref{hb-sec-4.5} $+0.1\,\%$ on common vertex at $kd$ 24 (\code{face\_rule} fast path keeps single-feature levels at the 1.1.0 count); continued ladders $-0.3$ to $-0.6\,\%$ on touching classes at $kd$ 2.4\\
-pairs split into pieces (\code{pieces\_pair}) & dearest: piercing pair costs 34 near pairs, overlapping 54, at $kd$ 2.4, tol $10^{-6}$; each new class meets its estimate against tol $10^{-12}$ (piercing against fixed order 40, within $7\cdot10^{-11}$ of order 32); piercing at $kd$ 24 reports status 5 at tol $10^{-6}$, $10^{-8}$ with errors 40 and 64 times below estimate\\
-point potentials, $kd$ 2.4 & 27\,\% dearer at tol $10^{-6}$ than at $10^{-8}$, same result: ladder starts at 6 Gauss points against 8, change 6 to 8 is $1.9\cdot10^{-6}$, both stop at 10\\
+FPE trapping & in a copy, \code{pm\_fpenv\_enter} unmasks invalid and divide-by-zero (MXCSR \code{0x1D00}, x87 control word \code{0x027A}); \code{SIGFPE} handler prints backtrace; tests & found B8 and masked \code{merge} branches of \code{pm\_static}; rest are deliberate overflow tests\\
 \bottomrule
 \end{longtable}}
 
 \section{Measured cost}
 \label{sec:cost}\label{hb-sec-8}
+2.0.0, one call per pair at the default orders (\code{instr.py}, SSE2 library, callgrind): the
+320-triangle sphere fill (ka 4.5, L$\mid$nK) costs 338\,k instructions per pair, against 172\,k for
+1.3 \code{tested\_blocks} at tol $10^{-6}$ (far grouping, batched calls). The tables below are
+1.3 measurements.
+
 One thread, L$\mid$nK blocks of half-RWG pairs, $\diam=1.2$, $\mu$s per pair
 (\code{validation/bench.py}: \code{tested\_pairs} over 400 identical pairs, best of \code{-{}-repeat}
 calls in two runs, icosphere levels 3, 4; \code{peakmom\_v4} at 52ec4f7, 4-vCPU Intel Xeon
@@ -2280,7 +2022,7 @@ fill & 1 thread & 4 threads & 1 thread & 4 threads\\
 Sphere EFIE, MFIE, CFIE agree with Mie to the facet discretisation error; so does PMCHWT at
 $ka=2$: $\epsilon_r=4$ 0.15~dB RMS at 1280 facets, 0.04~dB at 5120; $\epsilon_r=2.5(1+0.3\ii)$,
 $\mu_r=1.5(1+0.1\ii)$ 0.13 and 0.03~dB; $L^2$ far-field errors fall fourfold per level. Instruction
-counts per class (Table~\ref{hb-tab-6.4-instr}) are the load-independent record. Effect per
+counts per class (\code{instr.py}) are the load-independent record. Effect per
 change:
 {\small
 \begin{longtable}{@{}>{\raggedright}p{50mm}>{\raggedright}p{82mm}>{\raggedright\arraybackslash}p{24mm}@{}}
@@ -2550,7 +2292,7 @@ Woo et al.~\cite{bm-ref-woo} (\code{almond\_section}, \code{ogive\_section}): ri
 \code{npsi} points at axial stations spaced by ring segment length between \code{hmin} and
 \code{h}, fans at both ends; tips carry slivers with minimum angles of a few degrees.
 \code{-{}-uniform} spaces stations uniformly; tip triangles become needles. One fill per mesh for
-$Z^{L}$ and $Z^{nK}$ (RWG, \code{tested\_blocks}, \code{L|nK}, 64-row blocks, no \code{sym});
+$Z^{L}$ and $Z^{nK}$ (RWG, \code{L|nK}, 1.3 \code{tested\_blocks} in 64-row blocks; 2.0.0 one call per pair);
 EFIE, MFIE, CFIE $=\tfrac12(Z^{L}+\eta Z^{nK\pm})$ solved for monostatic RCS at 181 azimuths in
 $z=0$, HH and VV. Results at a5d60ca, tol $10^{-6}$; \code{make validate} defaults $h=\lambda/8$,
 $\lambda/16$, $h_{\min}=0.02\lambda$ (Tables~\ref{hb-tab-7.3}, \ref{hb-tab-7.4}).
@@ -3253,75 +2995,28 @@ rest is the driver's serial NumPy assembly.
 \toprule
 limit & detail\\
 \midrule
-Shape order & $p\le3$: \code{pm\_shapes}, \code{pm\_static} and table sizes fixed to it. Recurrences are
-general; $p\le5$ needs moment arrays sized by $p$ and $E^q_{ab}$ for $a+b\le p-1$.\\
-Near pairs at large $k\diam$ & subtracted series (Section~\ref{sec:near}) cancels as
-$(k\diam)^6/720$: floor $3\cdot10^{-10}$ at $k\diam=24$. It grows the shape cancellation of a source
-in the closed forms by $\sigma$ (up to $10^6$ there; a source of $\gamma\le100$ keeps \code{tol}
-$\ge10^{-12}$ and reports that bound, usually two decades above its loss). Tolerances below it:
-status 5, never met.\\
-Arithmetic floor & \code{tol} below $10^{-12}$ honoured where arithmetic allows, else not met;
-near-pair floors: Section~\ref{sec:near}.\\
+No estimate & 2.0.0 returns values only. A pair outside the measured contract
+(Section~\ref{hb-sec-3.13}) is not flagged; force a higher \code{order} to check it.\\
+Thin triangles & aspect above 100 is outside the contract. Area and normal are known only to
+$\epsilon\kappa$, $\kappa=\diam^2/2A$; composed $\mathcal K$, $n\mathcal L$ amplify edge-moment
+error by the aspect ratio or more ($10^8$ for $n\mathcal L$ of a needle of aspect $10^3$ above its
+copy).\\
+Small dihedral and wedge angles & common edges folded below about $5^\circ$, contacts within
+0.03~rad of overlap and shallow piercings need high touching orders; errors above $10^{-6}$ seen at
+the 1.3 defaults (B27, B29, B41).\\
+Near pairs at large $k\diam$ & the subtracted series cancels as $(k\diam)^6/720$: floor
+$3\cdot10^{-10}$ at $k\diam=24$.\\
+Shape order & $p\le3$: \code{pm\_shapes}, \code{pm\_static} and table sizes fixed to it.\\
 Input range & $|k|\diam\le10^8$ (phase reductions use default integers); a triangle with
 $2A\le10^{-12}\diam^2$ is degenerate.\\
-Pairs at small gaps & gap 0.20 to 0.30 diameters (needle, small triangle facing an edge), tol
-$10^{-8}$ to $10^{-10}$: can miss \code{tol} at status 0. Of 7776 \code{stress.py far} cases
-(53242e1, before B17): 14 near pairs at 0.20--0.24 (below \code{far\_ratio}) by up to $2.9\times$,
-7 far pairs at 0.26--0.30 by up to $1.8\times$; at most $7.8\,$\code{est} near, $2.2\,$\code{est}
-far; none by $10\times$ since B14 (1.2.0: 21, up to $40\times$; Sections~\ref{sec:near}
-and~\ref{sec:far}). Further out (720 far cases: random, cap and needle shapes, $kd$ 0.3, 2.4, 12,
-$p$ 1, 2, tol $10^{-8}$ to $10^{-12}$, against degree 40): no needle above tol at status 0; two
-random shapes at 2.1 and 1.3 tol ($kd$ 0.3, tol $10^{-10}$).\\
-Thin triangles & pair estimate $\ge4.4\cdot10^{-16}\diam^2/2A$ (area rounding): a sliver of height
-$h$ cannot meet tol below $4.4\cdot10^{-16}\diam/h$ (status 5). Composed $\mathcal K$, $n\mathcal L$
-of a thin triangle amplify edge-moment error by aspect ratio or more, $\alpha$ of
-Algorithm~\ref{hb-alg-3.3} ($10^8$ for $n\mathcal L$ of a needle of aspect $10^3$ above its copy);
-estimate $\ge4.4\cdot10^{-16}\alpha$ (Section~\ref{sec:tol}). The library refines them; status 5
-where the ladders reach their top first, usual for aspect above $\sim10^4$ at \code{tol} $10^{-8}$.
-Two needles of aspect $10^5$ sharing their short edge: $\mathcal K$ zero to rounding, reported
-unknown. A height is known only to $\epsilon|\vc x|/h$; harness tolerances follow this
-conditioning.\\
 Platforms & built and tested in CI on Linux, macOS (arm64, portable library only) and Windows
-(gfortran~$\ge13$, GCC); on Linux also ifx and icx. Standard Fortran~2018 and C11, no dependencies;
-runtime and gateway have POSIX branches (pthreads, \code{dlopen}). \code{cmake -{}-install}
-installs libraries, header, Fortran interface (source and compiled module), Python module, CMake
-package config (\code{find\_package(peakmom)}) and \code{peakmom.pc}; \code{pip install .} builds
-the Python package (verified on Linux; wheel: \code{python -m build}).\\
-Estimate at the noise floor & \code{est} optimistic in about 1\,\% of far cases at the noise
-floor (error within $10\,$\code{est}, both below $10^{-12}$): arithmetic, not ladder.\\
-Touching pairs at loose tol & ladders start at order 3 \eqref{hb-eq-3.2}; orders 3 and 4 agree by
-accident on a quarter of common-edge and a third of common-vertex pairs: at tol $10^{-3}$, 44 of 150
-random such pairs end at status 0 above tol, 2 above $10\,$tol (up to 21 tol), for tol
-$\ge3.55\cdot10^{-4}$. Open (B20).\\
-Bow-tie needles & two needles meeting at a short edge, a long edge of each on one line
-(\code{stress.py ladder} bow-tie): $B$, $D$ converge algebraically; no start or credit is honest.
-6 cases at status 0 above tol at tol $10^{-2}$ (up to 4.8 tol); 12 with order 4 first (up to 5.9
-tol). Open.\\
-Ridges no level follows & Section~\ref{hb-sec-4.5} covers a near-set ridge through the far end and
-one entering and leaving a piece; a ridge diagonal to all three levels falls back to status 5 (none
-seen: nearly coincident triangles with no shared simplex are near, not touching).\\
-Near pairs as the gap closes & gap $0.1\,d$ to $0.001\,d$: outer points 6.8 times, instructions 3.9
-times at tol $10^{-3}$, 5.4 times at $10^{-6}$, all in the outer rule.\\
-Near edge against a thin triangle & $kd=7.2$: ten pairs at status 0 up to 13.6 tol in $D$
-within 0.14 tol since B17. Eleventh: $C$ at 1.31 tol, outer rule
-over a needle.\\
-Fills at loose tol & tol $\ge10^{-4}$: at $10^{-3}$ a far pair spends 62\,\% of instructions
-outside point evaluations (5b12935); near pairs stay near where the far model would accept them.\\
-Shallow piercing pairs & where snapping moves a vertex within \code{snap} of the other plane into
-it, $C$ is 0.88--2.5\,$|C|$ off at status 0; below crossing angle about 0.1 mostly status 5,
-\code{est} up to $10^8$ below error.\\
-Triangles within a few \code{snap}$\cdot\diam$ of the partner's plane & in contact, no shared
-vertex: lifted (B22b). Shared vertex: a piece pair needing a third split is left out, status 5
-(B22a), $A$ up to $3.7\,$\code{est} off at tol $10^{-6}$ (B22c, open). A contact rising more than
-$\eta\,d_m/q$ can end at status 4 (B39).\\
-Contacts near overlap & vertex contacts folded by at most 0.03 rad: status 5 on 146 of 188 calls at
-$kd$ 2.4, tol $10^{-8}$, \code{est} up to 122 times below error (B27); common edge folded by
-$1.5\cdot10^{-5}$: status 0 at 3.87~tol, tol $10^{-12}$ (B29).\\
-Reference integrator & nearly coincident pairs: the two-resolution guard of \code{reference.py}
-still sets aside cases where its cuts miss a near set that is a whole face (stacked thin pairs at
-gaps below the tanh-sinh step); there the library's point-potential route and swap symmetry decide
-(Section~\ref{hb-sec-6.2}).\\
-Out of scope by design & curved elements, mesh data structures, assembly and solvers.\\
+(gfortran~$\ge13$, GCC); on Linux also ifx and icx. Standard Fortran~2018 and C11, no
+dependencies. \code{cmake -{}-install} installs libraries, header, Fortran interface, Python
+module, CMake package config and \code{peakmom.pc}; \code{pip install .} builds the Python
+package.\\
+Reference integrator & nearly coincident pairs: \code{reference.py} sets aside cases where its
+cuts miss a near set that is a whole face.\\
+Out of scope by design & curved elements, mesh data structures, assembly, threads and solvers.\\
 \bottomrule
 \end{longtable}
 
@@ -3436,7 +3131,7 @@ differ by up to 15\,\%; compare relative changes) and \code{reports/*.md} with C
 result (\code{pm\_moments}, \code{pm\_compose}, \code{pm\_touch}, \code{pm\_near},
 \code{pm\_far}, \code{pm\_contact}, \code{pm\_geom}, \code{pm\_quadrature}, \code{pm\_static},
 \code{pm\_point}); \code{-{}-ref} after integrator changes.
-\item Performance change: instruction-count gate (\code{instr.py -{}-compare}, Section~\ref{hb-sec-6.4}), then
+\item Performance change: instruction-count gate (\code{instr.py -{}-compare data/instr.json}), then
 \code{bench.py}. Results stay bitwise identical unless the arithmetic changes; then \code{test\_accuracy} and the
 stress similarity and swap checks are the gate. \code{make memcheck} after any change that adds state (record,
 work array).

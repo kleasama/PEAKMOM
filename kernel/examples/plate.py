@@ -24,22 +24,19 @@ for t, a in np.ndindex(nt, 3):
     first.setdefault(edge, 3*t + a)
 T = np.array(T)
 
-# 3. Every pair of triangles in one call, on all threads: L[t, s, a, b] = <f_a, L f_b>.
-r = pm.tested_blocks(verts, verts, K, ops=pm.L, sym=True, tol=1e-6)
-assert not r['status'].any(), f"max est {r['est'].max():.1e}"
+# 3. Each pair of triangles: L[t, s, a, b] = <f_a, L f_b>.
+L = np.array([[pm.tested_pair(vt, vs, K)['L'] for vs in verts] for vt in verts])
 
 # 4. eta Z I = V over the unknowns.
-Z = ETA*T @ r['L'].transpose(0, 2, 1, 3).reshape(3*nt, 3*nt) @ T.T
+Z = ETA*T @ L.transpose(0, 2, 1, 3).reshape(3*nt, 3*nt) @ T.T
 
 
 # 5. <f, u exp(ik d.r)> for the unit vectors u[i] and directions d[i], from the plane-wave moments.
 def tested_wave(u, d):
     half = np.empty((3*nt, len(d)), complex)
     for t, v in enumerate(verts):
-        fk = pm.basis_builtin(pm.RWG, v)['fk']                            # fk[c, j, a] = f_a(p_j).c
-        m = pm.pw_moments(v, K, d, tol=1e-10)
-        assert not m['status'], f"est {m['est']:.1e}"
-        half[3*t:3*t + 3] = np.einsum('ic,cja,ji->ai', u, fk, m['P'])
+        P = np.array([pm.pw_moment(v, K, di) for di in d])                # P[i, j]
+        half[3*t:3*t + 3] = np.einsum('ic,cja,ij->ai', u, pm.rwg(v), P)
     return T @ half
 
 

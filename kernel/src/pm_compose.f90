@@ -27,9 +27,7 @@ module pm_compose
   public :: pm_family_rwg
   public :: pm_family_tables
   public :: pm_tangential
-  public :: pm_far_pair
   public :: pm_tested_pair
-  public :: pm_tested_far
 
 ! Constant definitions
   integer, parameter :: pm_op_l = 1
@@ -49,12 +47,6 @@ module pm_compose
     real(dp) :: fk(3, ms, pm_max_bf), df(ms, pm_max_bf), dnxf(ms, pm_max_bf)
   end type pm_family
 
-! Far pair deferred by pm_tested_pair to pm_mom_far (deg > 0): pm_classify degree, rate,
-! distance ratio, conditioning; triangles in source frame.
-  type pm_far_pair
-    integer :: deg = 0
-    real(dp) :: rate, r, cond, pt(3, 3), ps(3, 3)
-  end type pm_far_pair
 
 contains
 
@@ -140,13 +132,10 @@ contains
 !=========================================================================================
 ! Blocks zl, znl, zk, znk, identity terms i4k, i4nk (ft%nbf, fs%nbf): ft on pt tested
 ! against fs on ps, operators ops (sum of pm_op_*); families carry normals, diameters;
-! b = degree-model tolerance term (pm_far_b).
-! With far present: a far pair is checked and returned in far (far%deg > 0) for
-! pm_mom_far, pm_tested_far, not evaluated; unless its fixed order differs from the call
-! (-1 outside calibrated routes and angles): then in place.
+! b = degree-model tolerance term (pm_far_b).  Far pair: A and G moments (tested_far).
 
   pure subroutine pm_tested_pair(pt, ps, k, ft, fs, ops, opts, b, zl, znl, zk, znk, i4k, &
-       i4nk, est, status, far)
+       i4nk, est, status)
     implicit none
 
 ! Parameters
@@ -160,12 +149,14 @@ contains
     real(dp), intent(inout) :: i4k(:, :), i4nk(:, :)
     real(dp), intent(out) :: est
     integer, intent(out) :: status
-    type(pm_far_pair), intent(out), optional :: far
 
 ! Local variables
     type(pm_pair) :: pc
     type(pm_opts) :: o
+    complex(dp) :: ma(ms, ms), mb(ms, ms, 3), mc(ms, ms), md(ms, ms, 3), mg(3, ms, ms)
     real(dp) :: ka
+    integer :: parts
+    logical :: wg
 
     est = -1.0_dp
     status = pm_err_invalid_argument
@@ -179,13 +170,15 @@ contains
     call pm_classify(pt, ps, max(ft%dm, fs%dm), max(ft%cond, fs%cond), ft%p, ka, b, &
          opts, ft%csum, fs%csum, ft%rad, fs%rad, pc, status)
     if (status.ne.pm_status_ok) return
-    if (present(far) .and. pc%kind.eq.pm_kind_far .and. &
-         pc%fixed_order.eq.opts%fixed_order) then
-      far = pm_far_pair(pc%deg, pc%rate, pc%r, pc%cond, pc%pt, pc%ps)
-      return
-    end if
     o = opts
     o%fixed_order = pc%fixed_order
+    if (pc%kind.eq.pm_kind_far) then
+      parts = merge(pm_mom_a + pm_mom_c, pm_mom_a, iand(ops, 14).ne.0)
+      call pm_pair_moments(pc, ft%p, k, parts, o, ma, mb, mc, md, est, status, mg, wg)
+      if (status.eq.pm_status_ok .or. status.eq.pm_err_tolerance_not_met) &
+           call tested_far(k, ft, fs, ops, ma, mg, zl, znl, zk, znk, i4k, i4nk)
+      return
+    end if
     call tested_direct(pc, k, ft, fs, ops, o, zl, znl, zk, znk, i4k, i4nk, est, status)
 
 ! Finished
@@ -437,10 +430,9 @@ contains
 
 
 !=========================================================================================
-! pm_tested_pair blocks for a far pair from moments a, g (pm_mom_pair with g,
-! pm_mom_far); identity terms vanish.
+! pm_tested_pair blocks for a far pair from moments a, g; identity terms vanish.
 
-  pure subroutine pm_tested_far(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
+  pure subroutine tested_far(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
     implicit none
 
 ! Parameters
@@ -478,7 +470,7 @@ contains
 
 ! Finished
     return
-  end subroutine pm_tested_far
+  end subroutine tested_far
 
 
 !=========================================================================================
