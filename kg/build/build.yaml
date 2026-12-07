@@ -4,7 +4,7 @@
   src: [Makefile]
   uses: [build.cmake]
 - id: build.cmake
-  is: presets release, debug, coverage; F2018, -Werror; unroll; PM_MARCH auto = AVX2+FMA host
+  is: presets release, debug, coverage; F2018, -Werror; no unroll; PM_MARCH auto = AVX2+FMA host
   doc: [ch:build]
   src: [kernel/CMakeLists.txt, kernel/CMakePresets.json, pyproject.toml]
 - id: ci.main
