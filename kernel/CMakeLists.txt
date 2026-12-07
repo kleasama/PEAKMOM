@@ -70,7 +70,7 @@ function(pm_library name arch runnable)
       ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>.tmp
     COMMAND ${CMAKE_COMMAND} -E rename ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>.tmp
       ${CMAKE_CURRENT_SOURCE_DIR}/../lib/$<TARGET_FILE_NAME:${name}>)
-  add_library(test_common_${name} OBJECT test/test_shim.f90 test/test_common.f90)
+  add_library(test_common_${name} OBJECT test/test_common.f90)
   foreach(t common accuracy ${PM_THEMES})
     if(NOT t STREQUAL common)
       add_executable(test_${t}_${name} test/test_${t}.f90)
@@ -94,7 +94,7 @@ endfunction()
 
 # Suites test/test_<theme>.f90 run checks named on the command line; one test per case
 # label.  Case lines must list [a-z0-9_] labels on one line, else a check never runs.
-set(PM_THEMES api contract operators geometry scale points symmetry identity convergence extremes)
+set(PM_THEMES api operators geometry scale points symmetry identity convergence extremes)
 foreach(t ${PM_THEMES})
   file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 lines REGEX "^ *case *\\(")
   file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 cases

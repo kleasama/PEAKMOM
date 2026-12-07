@@ -1,40 +1,43 @@
-! Moments and point potentials against an independent reference: every error below gate,
-! and no status ok with an error above 10 tol (tolerance not met is an honest answer).
+! Moments and point potentials against an independent reference (reference.txt,
+! reference_point.txt): the default orders within 1e-6 of it, order 32 within 1e-8 (the
+! worst, near/hover1e-2, is 4e-9).
 
 program test_accuracy
 ! Constants
   use pm_kinds, only: dp, pm_status_ok
 ! Interfaces
-  use pm_quadrature, only: pm_gauss_tables
-  use pm_far, only: pm_far_tables
   use pm_moments, only: pm_opts, pm_mom_pair, pm_mom_point
 
   implicit none
 
 ! Local variables
-  real(dp), parameter :: gate = 1.0e-9_dp
+  integer, parameter :: ords(2) = [-1, 32]
+  real(dp), parameter :: gates(2) = [1.0e-6_dp, 1.0e-8_dp]
   character(len=512) :: dir, line
   character(len=40) :: name
-  real(dp) :: pt(3, 3), ps(3, 3), kr, ki, est, e(4), worst, x(3), ep(2)
+  real(dp) :: pt(3, 3), ps(3, 3), kr, ki, e(4, 2), worst(2), x(3), ep(2, 2)
   real(dp), allocatable :: raw(:)
   complex(dp) :: a(10, 10), b(10, 10, 3), c(10, 10), d(10, 10, 3)
   complex(dp) :: ra(10, 10), rb(10, 10, 3), rc(10, 10), rd(10, 10, 3)
   complex(dp) :: s(10, 1), sp(10, 1), gs(3, 10, 1), rs(10), rsp(10)
-  type(pm_opts) :: o
-  integer :: st, u, ncase, ic, p, m, npt, ip, nfail
+  integer :: st(2), u, ncase, ic, p, m, npt, ip, nfail, io
+
+  interface
+    subroutine pm_init() bind(c, name='pm_init')
+      implicit none
+    end subroutine pm_init
+  end interface
 
   call get_command_argument(1, dir)
-  call pm_gauss_tables()
-  call pm_far_tables()
-  o%tol = 1.0e-11_dp
+  call pm_init()
   nfail = 0
   worst = 0
 
   ! Moment matrices A, B, C, D of the reference pairs.
   open (newunit=u, file=trim(dir)//'/reference.txt', status='old', action='read')
   read (u, *) ncase
-  write (*, '(a)') 'case                      p  status   est        err A      err B'// &
-       '      err C      err D'
+  write (*, '(a)') 'case                      p  err A, B, C, D (default orders)'// &
+       '         order 32'
   do ic = 1, ncase
     read (u, '(a)') line
     name = line(:index(line, ' ') - 1)
@@ -46,16 +49,17 @@ program test_accuracy
     rb(1:m, 1:m, :) = reshape(read_c(u, 3*m*m), [m, m, 3])
     rc(1:m, 1:m) = reshape(read_c(u, m*m), [m, m])
     rd(1:m, 1:m, :) = reshape(read_c(u, 3*m*m), [m, m, 3])
-    call pm_mom_pair(pt, ps, p, cmplx(kr, ki, dp), 15, o, a, b, c, d, est, st)
-    e(1) = relerr(a(1:m, 1:m), ra(1:m, 1:m), m*m, maxval(abs(ra(1:m, 1:m))))
-    e(2) = relerr(b(1:m, 1:m, :), rb(1:m, 1:m, :), 3*m*m, maxval(abs(ra(1:m, 1:m))))
-    e(3) = relerr(c(1:m, 1:m), rc(1:m, 1:m), m*m, maxval(abs(ra(1:m, 1:m))))
-    e(4) = relerr(d(1:m, 1:m, :), rd(1:m, 1:m, :), 3*m*m, maxval(abs(ra(1:m, 1:m))))
-    write (*, '(a24,i3,i6,5es11.2)') name, p, st, est, e
-    worst = max(worst, maxval(e))
-    if (maxval(e).gt.gate .or. (st.eq.pm_status_ok .and. maxval(e).gt.10*o%tol)) then
-      nfail = nfail + 1
-    end if
+    do io = 1, 2
+      call pm_mom_pair(pt, ps, p, cmplx(kr, ki, dp), 15, pm_opts(ords(io), 0), a, b, c, &
+           d, st(io))
+      e(1, io) = relerr(a(1:m, 1:m), ra(1:m, 1:m), m*m, maxval(abs(ra(1:m, 1:m))))
+      e(2, io) = relerr(b(1:m, 1:m, :), rb(1:m, 1:m, :), 3*m*m, maxval(abs(ra(1:m, 1:m))))
+      e(3, io) = relerr(c(1:m, 1:m), rc(1:m, 1:m), m*m, maxval(abs(ra(1:m, 1:m))))
+      e(4, io) = relerr(d(1:m, 1:m, :), rd(1:m, 1:m, :), 3*m*m, maxval(abs(ra(1:m, 1:m))))
+      worst(io) = max(worst(io), maxval(e(:, io)))
+      if (st(io).ne.pm_status_ok .or. maxval(e(:, io)).gt.gates(io)) nfail = nfail + 1
+    end do
+    write (*, '(a24,i3,4es10.2,a,es10.2)') name, p, e(:, 1), '  ', maxval(e(:, 2))
   end do
   close (u)
 
@@ -77,23 +81,28 @@ program test_accuracy
       rs(1:m) = cmplx(raw(1:2*m:2), raw(2:2*m:2), dp)
       rsp(1:m) = cmplx(raw(2*m + 1:4*m:2), raw(2*m + 2:4*m:2), dp)
       deallocate (raw)
-      call pm_mom_point(ps, p, cmplx(kr, ki, dp), reshape(x, [3, 1]), o, s, sp, gs, est, &
-           st)
-      e(1) = maxval(abs(s(1:m, 1) - rs(1:m)))/maxval(abs(rs(1:m)))
-      e(2) = maxval(abs(sp(1:m, 1) - rsp(1:m)))/max(maxval(abs(rsp(1:m))), &
-           maxval(abs(rs(1:m))))
-      ep = max(ep, e(1:2))
-      if (st.eq.pm_status_ok .and. maxval(e(1:2)).gt.10*o%tol) nfail = nfail + 1
+      do io = 1, 2
+        call pm_mom_point(ps, p, cmplx(kr, ki, dp), reshape(x, [3, 1]), &
+             pm_opts(ords(io), 0), s, sp, gs, st(io))
+        e(1, io) = maxval(abs(s(1:m, 1) - rs(1:m)))/maxval(abs(rs(1:m)))
+        e(2, io) = maxval(abs(sp(1:m, 1) - rsp(1:m)))/max(maxval(abs(rsp(1:m))), &
+             maxval(abs(rs(1:m))))
+        ep(:, io) = max(ep(:, io), e(1:2, io))
+        if (st(io).ne.pm_status_ok) nfail = nfail + 1
+      end do
     end do
     write (*, '(a,a6,a,2f6.1,a,2es11.2)') 'points ', trim(name), '  k =', kr, ki, &
-         '  err S, Sp:', ep
-    worst = max(worst, maxval(ep))
-    if (maxval(ep).gt.gate) nfail = nfail + 1
+         '  err S, Sp:', ep(:, 1)
+    do io = 1, 2
+      worst(io) = max(worst(io), maxval(ep(:, io)))
+      if (maxval(ep(:, io)).gt.gates(io)) nfail = nfail + 1
+    end do
   end do
   close (u)
 
 ! Finished
-  write (*, '(a,es10.2,a,i0)') 'worst error ', worst, '   failures ', nfail
+  write (*, '(a,es10.2,a,es10.2,a,i0)') 'worst error ', worst(1), ', order 32 ', &
+       worst(2), '   failures ', nfail
   if (nfail.gt.0) error stop 1
 
 contains

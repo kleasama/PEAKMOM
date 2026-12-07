@@ -1,6 +1,6 @@
 ! C ABI: version, statuses of the three entries on each input error, order range, and
-! entry results equal to the kernel at the default order.  Runs the checks named on the
-! command line.
+! entry results equal to the kernel at the default order and at a forced one.  Runs the
+! checks named on the command line.
 
 program test_api
 ! Constants
@@ -10,11 +10,10 @@ program test_api
 ! Interfaces
   use pm_api, only: peakmom_version, peakmom_eval_tested_pair, &
        peakmom_eval_point_moments, peakmom_eval_pw_moment
-  use test_shim, only: peakmom_opts, &
-       peakmom_eval_tested_pair_shim => peakmom_eval_tested_pair, &
-       peakmom_eval_point_moments_shim => peakmom_eval_point_moments, &
-       peakmom_eval_pw_moments
-  use test_common, only: vt, vs, partner, check, run_checks
+  use pm_geom, only: tri_diam, tri_radius
+  use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw
+  use pm_compose, only: pm_family, pm_family_rwg, pm_tested_pair
+  use test_common, only: vt, vs, partner, check, blocks, run_checks
 
   implicit none
 
@@ -25,12 +24,11 @@ contains
 !=========================================================================================
 ! The check called name.
 
-  subroutine one(name, o)
+  subroutine one(name)
     implicit none
 
 ! Parameters
     character(len=*), intent(in) :: name
-    type(peakmom_opts), intent(inout) :: o
 
     select case (name)
     case ('version')
@@ -42,9 +40,9 @@ contains
     case ('status_plane_wave')
       call status_pw()
     case ('kernel_far', 'kernel_near', 'kernel_edge', 'kernel_piercing')
-      call same_as_kernel(partner(name(8:)), o)
+      call same_as_kernel(partner(name(8:)))
     case ('kernel_points')
-      call same_points(o)
+      call same_points()
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -132,6 +130,13 @@ contains
          c_null_ptr, c_null_ptr, c_loc(z), c_null_ptr, c_loc(r), c_null_ptr).eq.0, &
          'K at k = 0')
     call check(pair(vt, partner('overlap'), 1, 1, 1, 3, 15, 0).eq.0, 'overlap')
+    call check(pair(vt, partner('overlap'), 1, 1, 1, 3, 15, 64).eq.0, 'overlap, order 64')
+    fk = 0
+    fk(1, 1, 1) = inf()
+    call check(peakmom_eval_tested_pair(vt, vs, 3.0_dp, 0.0_dp, 0, 1, 1, 3, 3, &
+         c_loc(fk), c_loc(df), c_loc(df), c_null_ptr, c_null_ptr, c_null_ptr, 1, 0, &
+         c_loc(z), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr).eq.3, &
+         'nonfinite tables')
 
 ! Finished
     return
@@ -198,27 +203,31 @@ contains
 
 
 !=========================================================================================
-! Plane-wave moment: each bad input gives its status; value against the shim.
+! Plane-wave moment: each bad input gives its status; value against the kernel.
 
   subroutine status_pw()
     implicit none
 
 ! Local variables
     complex(c_double_complex) :: q(10), q0(10, 1)
-    type(peakmom_opts) :: o
-    real(c_double) :: d(3), e
+    real(c_double) :: d(3)
     integer :: st
 
     d = [0.6_dp, 0.0_dp, 0.8_dp]
+    q = 1
     call check(peakmom_eval_pw_moment(vt, 3.0_dp, 0.0_dp, 3, d, 0, q).eq.0, 'ok')
-    o = peakmom_opts(1.0e-8_dp, 0.25_dp, 0.0_dp, 0, 0)
-    st = peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 3, 1, d, o, q0, e)
-    call check(maxval(abs(q - q0(:, 1))).eq.0, 'pw equals kernel')
+    q0 = 2
+    call pm_mom_pw(reshape(vt, [3, 3]), 3, (3.0_dp, 0.0_dp), reshape(d, [3, 1]), &
+         pm_opts(), q0, st)
+    call check(st.eq.0 .and. all(q.eq.q0(:, 1)), 'pw equals kernel')
     call check(peakmom_eval_pw_moment(vt, 3.0_dp, 0.0_dp, 4, d, 0, q).eq.2, 'p = 4')
     call check(peakmom_eval_pw_moment(vt, 3.0_dp, 0.0_dp, 1, d, -1, q).eq.2, 'order -1')
     call check(peakmom_eval_pw_moment(vt, 3.0_dp, 0.0_dp, 1, d, 0).eq.1, 'null pmom')
     call check(peakmom_eval_pw_moment(vt, 3.0_dp, 0.0_dp, 1, 2*d, 0, q).eq.2, &
          'not unit')
+    call check(peakmom_eval_pw_moment(vt, 3.0_dp, inf(), 1, d, 0, q).eq.3, 'nonfinite k')
+    call check(peakmom_eval_pw_moment([vt(1:3), vt(1:3), vt(7:9)], 3.0_dp, 0.0_dp, 1, d, &
+         0, q).eq.4, 'degenerate')
 
 ! Finished
     return
@@ -226,34 +235,35 @@ contains
 
 
 !=========================================================================================
-! C entry equals the kernel (shim, frozen orders) on pair vt, w: all ops, k = 2 - 0.4i.
+! The C entry equals the kernel at the default order on the pair vt, w, all ops, k = 2 -
+! 0.4i, and at order 7 against the kernel at order 7.
 
-  subroutine same_as_kernel(w, o0)
+  subroutine same_as_kernel(w)
     implicit none
 
 ! Parameters
     real(c_double), intent(in) :: w(9)
-    type(peakmom_opts), intent(in) :: o0
 
 ! Local variables
-    type(peakmom_opts) :: o
     complex(c_double_complex), target :: z(3, 3, 4), z0(3, 3, 4)
     real(c_double), target :: r(3, 3, 2), r0(3, 3, 2)
-    real(c_double) :: e
-    integer :: st, st0
+    type(pm_family) :: ft, fs
+    integer :: st, st0, order
 
-    o = o0
-    o%fixed_order = -1
-    st = peakmom_eval_tested_pair(vt, w, 2.0_dp, -0.4_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 15, 0, &
-         c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), &
-         c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
-    st0 = peakmom_eval_tested_pair_shim(vt, w, 2.0_dp, -0.4_dp, 1, 1, 1, 3, 3, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 15, o, &
-         c_loc(z0(1, 1, 1)), c_loc(z0(1, 1, 2)), c_loc(z0(1, 1, 3)), c_loc(z0(1, 1, 4)), &
-         c_loc(r0(1, 1, 1)), c_loc(r0(1, 1, 2)), e)
-    call check(st.eq.0 .and. (st0.eq.0 .or. st0.eq.5), 'statuses')
-    call check(all(z.eq.z0) .and. all(r.eq.r0), 'blocks equal')
+    call family(vt, ft)
+    call family(w, fs)
+    do order = 0, 7, 7
+      z = 1
+      r = 1
+      z0 = 2
+      r0 = 2
+      st = blocks(vt, w, (2.0_dp, -0.4_dp), 1, 1, 15, order, z, r)
+      call pm_tested_pair(reshape(vt, [3, 3]), reshape(w, [3, 3]), (2.0_dp, -0.4_dp), &
+           ft, fs, 15, pm_opts(merge(order, -1, order.gt.0), 0), z0(:, :, 1), &
+           z0(:, :, 2), z0(:, :, 3), z0(:, :, 4), r0(:, :, 1), r0(:, :, 2), st0)
+      call check(st.eq.0 .and. st0.eq.0, 'statuses')
+      call check(all(z.eq.z0) .and. all(r.eq.r0), 'blocks equal')
+    end do
 
 ! Finished
     return
@@ -261,30 +271,50 @@ contains
 
 
 !=========================================================================================
-! Point entry equals the kernel at default options.
+! The RWG family of triangle v with the cached geometry of the entry.
 
-  subroutine same_points(o0)
+  subroutine family(v, fam)
     implicit none
 
 ! Parameters
-    type(peakmom_opts), intent(in) :: o0
+    real(c_double), intent(in) :: v(9)
+    type(pm_family), intent(out) :: fam
 
 ! Local variables
-    type(peakmom_opts) :: o
+    real(dp) :: q(3, 3)
+
+    q = reshape(v, [3, 3])
+    call pm_family_rwg(q, .false., fam)
+    fam%dm = tri_diam(q)
+    fam%csum = sum(q, 2)
+    fam%rad = tri_radius(q)
+
+! Finished
+    return
+  end subroutine family
+
+
+!=========================================================================================
+! The point entry equals the kernel at the default order and at order 9.
+
+  subroutine same_points()
+    implicit none
+
+! Local variables
     complex(c_double_complex) :: s(3, 2), sp(3, 2), gs(3, 3, 2)
     complex(c_double_complex) :: s0(3, 2), sp0(3, 2), gs0(3, 3, 2)
-    real(c_double) :: x(3, 2), e
-    integer :: st, st0
+    real(c_double) :: x(3, 2)
+    integer :: st, st0, order
 
-    o = o0
-    o%fixed_order = -1
     x(:, 1) = [0.5_dp, 0.3_dp, 0.4_dp]
     x(:, 2) = [3.0_dp, -1.0_dp, 2.0_dp]
-    st = peakmom_eval_point_moments(vt, 2.0_dp, -0.4_dp, 1, 2, x, 0, s, sp, gs)
-    st0 = peakmom_eval_point_moments_shim(vt, 2.0_dp, -0.4_dp, 1, 2, x, o, s0, sp0, gs0, &
-         e)
-    call check(st.eq.0 .and. (st0.eq.0 .or. st0.eq.5), 'statuses')
-    call check(all(s.eq.s0) .and. all(sp.eq.sp0) .and. all(gs.eq.gs0), 'equal')
+    do order = 0, 9, 9
+      st = peakmom_eval_point_moments(vt, 2.0_dp, -0.4_dp, 1, 2, x, order, s, sp, gs)
+      call pm_mom_point(reshape(vt, [3, 3]), 1, (2.0_dp, -0.4_dp), x, &
+           pm_opts(merge(order, -1, order.gt.0), 0), s0, sp0, gs0, st0)
+      call check(st.eq.0 .and. st0.eq.0, 'statuses')
+      call check(all(s.eq.s0) .and. all(sp.eq.sp0) .and. all(gs.eq.gs0), 'equal')
+    end do
 
 ! Finished
     return
