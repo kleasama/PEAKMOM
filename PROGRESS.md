@@ -1,10 +1,20 @@
 # PEAKMOM progress tracker
 
-Steps of the 1.3 series. Releases 1.0.0–1.2.0: `README.md`. Fixed bugs: manual, Bug record.
+Steps of the 2.0 series. Releases 1.0.0–1.2.0: `README.md`. Fixed bugs: manual, Bug record.
 
 Legend: ☐ open · ◐ in progress · ☑ done · ☒ declined · ⟂ checkpoint
 
-## 1.3 series
+## 2.0 series
+
+Owner 2026-12-06: no defensive costs, no ladders; one frozen order table per route and |k|d band; a caller
+order forces one order on every route. The open steps of the 1.3 series are void.
+
+| # | step | status | notes |
+|---|---|---|---|
+| S1 | API: single pair, points of one source, one plane-wave direction; no options, batches, pool, last error | ◐ | |
+| S2 | frozen order table; remove tol, `est`, status 5, ladders and checks | ☐ | accuracy target: owner |
+
+## 1.3 series (void)
 
 ### 1.3.1 Kernel
 
@@ -168,7 +178,7 @@ Gaps (manual Table 5.1, §4.7; levers: `docs/RESEARCH.md` proposal ranks, step i
 
 ### 1.3.6 Calibrated mode
 
-Design: manual, Calibrated mode. Harness: `kernel/validation/calibration/`.
+Void (2.0 series). Harness removed in S1.
 
 | # | step | status | notes |
 |---|---|---|---|
