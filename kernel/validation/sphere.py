@@ -107,7 +107,7 @@ def moments(mesh, k, dirs):
     """Slot-level vector moments int f e^{ik d.r} dS, (3 ntri, ndir, 3)."""
     H = np.empty((3*len(mesh.V), len(dirs), 3), complex)
     for t, v in enumerate(mesh.V):
-        H[3*t:3*t + 3] = np.einsum('cja,jd->adc', pm.rwg(v), np.array([pm.pw_moment(v, k, d) for d in dirs]).T)
+        H[3*t:3*t + 3] = np.einsum('cja,jd->adc', pm.rwg(v), pm.pw_moments(v, k, dirs).T)
     return H
 
 

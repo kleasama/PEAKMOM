@@ -22,7 +22,7 @@ module pm_api
   public :: peakmom_version
   public :: peakmom_eval_tested_pair
   public :: peakmom_eval_point_moments
-  public :: peakmom_eval_pw_moment
+  public :: peakmom_eval_pw_moments
 
 ! Constant definitions
   integer, parameter :: version(3) = [1, 0, 0]
@@ -202,37 +202,34 @@ contains
 
 
 !=========================================================================================
-! Plane-wave moment P_j = int_T N_j exp(ik d.y) (m) of test triangle vs, unit
-! direction d.
+! Plane-wave moments P_j(d) = int_T N_j exp(ik d.y) of test triangle vs, pmom (m, ndir),
+! unit directions dirs(3, ndir).
 
-  integer(c_int) function peakmom_eval_pw_moment(vs, kre, kim, p, dir, order, pmom) &
-       bind(c, name='peakmom_eval_pw_moment')
+  integer(c_int) function peakmom_eval_pw_moments(vs, kre, kim, p, ndir, dirs, order, &
+       pmom) bind(c, name='peakmom_eval_pw_moments')
     implicit none
 
 ! Parameters
-    real(c_double), intent(in) :: vs(3, 3), dir(3, 1)
+    real(c_double), intent(in) :: vs(3, 3), dirs(3, *)
     real(c_double), value :: kre, kim
-    integer(c_int), value :: p, order
-    complex(c_double_complex), intent(out), optional :: pmom((p + 1)*(p + 2)/2)
+    integer(c_int), value :: p, ndir, order
+    complex(c_double_complex), intent(out), optional :: pmom((p + 1)*(p + 2)/2, *)
 
 ! Local variables
-    complex(dp) :: w((p + 1)*(p + 2)/2, 1)
     type(pm_opts) :: o
     integer :: st
 
-    peakmom_eval_pw_moment = pm_err_invalid_argument
-    if (p.lt.1 .or. p.gt.3 .or. order.lt.0 .or. order.gt.max_order) return
-    peakmom_eval_pw_moment = pm_err_null_argument
+    peakmom_eval_pw_moments = pm_err_invalid_argument
+    if (p.lt.1 .or. p.gt.3 .or. ndir.lt.1 .or. order.lt.0 .or. order.gt.max_order) return
+    peakmom_eval_pw_moments = pm_err_null_argument
     if (.not.present(pmom)) return
     o%order = merge(order, -1, order.gt.0)
-    call pm_mom_pw(vs, p, cmplx(kre, kim, dp), dir, o, &
-         w, st)
-    if (st.eq.pm_status_ok) pmom = w(:, 1)
-    peakmom_eval_pw_moment = st
+    call pm_mom_pw(vs, p, cmplx(kre, kim, dp), dirs(:, 1:ndir), o, pmom(:, 1:ndir), st)
+    peakmom_eval_pw_moments = st
 
 ! Finished
     return
-  end function peakmom_eval_pw_moment
+  end function peakmom_eval_pw_moments
 
 
 !=========================================================================================

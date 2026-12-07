@@ -96,9 +96,11 @@ contains
 
       ! Vertex 1 phase: P_j(d) = e^(ik d.ps(:, 1)) (hr + i hi).
       do i = 1, nc
-        r(1) = dot_product(dirs(:, i0 + i), ps(:, 1))
-        call pm_eik(k, r, 1, er, ei)
-        z = cmplx(er(1), ei(1), dp)
+        r(i) = dot_product(dirs(:, i0 + i), ps(:, 1))
+      end do
+      call pm_eik(k, r, nc, er, ei)
+      do i = 1, nc
+        z = cmplx(er(i), ei(i), dp)
         pm(1:m, i0 + i) = z*cmplx(hr(1:m, i), hi(1:m, i), dp)
       end do
     end do

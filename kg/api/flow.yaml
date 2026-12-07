@@ -20,7 +20,7 @@
   src: [kernel/src/pm_moments.f90#pm_mom_point, kernel/src/pm_point.f90#pm_point_eval]
   uses: [flow.modes, api.point, route.point]
 - id: flow.pw
-  is: plane-wave pipeline; u, v reductions; one direction fills one lane
+  is: plane-wave pipeline; u, v reductions; ndir directions fill n min(64, ndir) lanes
   doc: [sec:flow-pw, fig:flow-pw]
   src: [kernel/src/pm_moments.f90#pm_mom_pw, kernel/src/pm_pw.f90#pm_pw_eval]
   uses: [flow.modes, api.pw, route.pw]
@@ -29,8 +29,8 @@
   doc: [sec:flow-cost, tab:reuse]
   uses: [flow.tested, flow.point, flow.pw]
 - id: flow.share
-  is: callgrind cost share per call; black box <= 3 % except self 10-13 %, plane wave 1-5 %
+  is: callgrind cost share per call; black box <= 3 % except self 10-13 %
   doc: [tab:share]
   src: [kernel/validation/instr.c]
   uses: [val.instr]
-  val: {self: "13.1 % (kd 2.4)", far: "2.3 % (kd 2.4)", pw: "5.0 % (kd 2.4)", near: "0.05 %"}
+  val: {self: "13.1 % (kd 2.4)", far: "2.3 % (kd 2.4)", pw: "1.6 % (kd 2.4)", near: "0.05 %"}

@@ -119,7 +119,7 @@ contains
     out = 0
     do t = 1, nt
       v = verts(:, :, t)
-      call check(peakmom_eval_pw_moment(v, k, 0.0_dp, 1, d, 0, pw))
+      call check(peakmom_eval_pw_moments(v, k, 0.0_dp, 1, 1, d, 0, pw))
       e1 = v(:, 2) - v(:, 1)
       e2 = v(:, 3) - v(:, 1)
       a2 = norm2([e1(2)*e2(3) - e1(3)*e2(2), e1(3)*e2(1) - e1(1)*e2(3), &

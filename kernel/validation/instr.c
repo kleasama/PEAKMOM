@@ -51,9 +51,10 @@ int main(int argc, char **argv) {
     for (i = 0; i < 3 * n; i++) x[i] = (T[i % 3] + T[i % 3 + 3] + T[i % 3 + 6]) / 3 + (i % 3 == 2 ? 0.1 * d : 0);
     rc = peakmom_eval_point_moments(T, kd / d, 0.0, 1, n, x, order, s, s + 3 * n, s + 6 * n);
   } else if (!strcmp(cls, "pw")) {
-    const double u[3] = {0.36, 0.48, 0.8};
-    peakmom_complex m[3];
-    for (i = 0; i < n && !rc; i++) rc = peakmom_eval_pw_moment(T, kd / d, 0.0, 1, u, order, m);
+    double *u = malloc(3 * n * sizeof *u);
+    peakmom_complex *m = malloc(3 * n * sizeof *m);
+    for (i = 0; i < 3 * n; i++) u[i] = i % 3 == 0 ? 0.36 : i % 3 == 1 ? 0.48 : 0.8;
+    rc = peakmom_eval_pw_moments(T, kd / d, 0.0, 1, n, u, order, m);
   } else
     for (i = 0; i < n && !rc; i++) rc = tested(T, S, kd / d, order);
   printf("%s x %d: rc %d\n", cls, n, rc);
