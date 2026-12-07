@@ -1,6 +1,31 @@
 # PEAKMOM
 
-Galerkin MoM integrals over flat triangles: C-ABI library, Fortran 2018, no dependencies. Mesh, assembly and solver stay with the caller.
+PEAKMOM computes the Galerkin method-of-moments integrals of electromagnetic surface integral
+equations over flat triangles. It is a Fortran 2018 library with a C ABI and no dependencies.
+The caller keeps the mesh, the matrix assembly and the solver.
+
+## What you get
+
+| callback | returns |
+|---|---|
+| `peakmom_eval_tested_pair` | tested EFIE and MFIE blocks (L, n x L, K, n x K) of one triangle pair |
+| `peakmom_eval_point_moments` | potentials of one triangle at many points |
+| `peakmom_eval_pw_moments` | plane-wave moments of one triangle for many directions |
+
+Declarations: `kernel/peakmom.h`. Wavenumber k is complex; time convention $e^{-\mathrm{i}\omega t}$.
+Status 0 is success.
+
+## Design
+
+| item | rule |
+|---|---|
+| accuracy | error <= 1e-6 against order-32 results, every pair class, kd 0.5 to 24 |
+| pair classes | self, edge, vertex (touching), near, far; one route each |
+| orders | frozen at compile time per route and kd band; no run-time adaptivity |
+| tables | all quadrature rules and series coefficients are compile-time constants |
+| threads | the library is serial and reentrant; the caller threads the fill, one writer per pair block |
+| CPU | AVX2 + FMA by default if the host has it; SSE2 fallback (`make build MARCH=`) |
+| mesh | healthy and conforming: triangles meet only at shared vertices or edges |
 
 ## Build
 
@@ -8,19 +33,10 @@ Galerkin MoM integrals over flat triangles: C-ABI library, Fortran 2018, no depe
 make build test     # gfortran >= 13, gcc, CMake >= 3.22, Ninja; libraries in lib/
 ```
 
-## API
-
-Declarations: `kernel/peakmom.h`. Complex k, $e^{-\mathrm{i}\omega t}$. Status 0 is success.
-
-| callback | returns |
-|---|---|
-| `peakmom_eval_tested_pair` | tested EFIE, MFIE blocks of one triangle pair |
-| `peakmom_eval_point_moments` | potentials of one triangle at points |
-| `peakmom_eval_pw_moments` | plane-wave moments of one triangle, many directions |
-
 ## Handbook
 
-`docs/peakmom.pdf` (source `docs/peakmom.tex`).
+`docs/peakmom.pdf` (source `docs/peakmom.tex`): mathematics, API, routes, orders, accuracy, cost.
+Contributors: `CONTRIBUTING.md`.
 
 ## Licence
 

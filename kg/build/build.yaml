@@ -8,7 +8,7 @@
   doc: [ch:build]
   src: [kernel/CMakeLists.txt, kernel/CMakePresets.json, pyproject.toml]
 - id: ci.main
-  is: build, test, accuracy, memcheck, instr (SSE2), SIMD, SSE2 vs FMA, coverage, kg; intel, macos
+  is: "build, test, accuracy, memcheck, instr, SIMD, SSE2 vs FMA, coverage, kg; master: ifx, macos, windows"
   src: [.github/workflows/ci.yml]
   uses: [build.make, val.instr, val.linecov, val.vec, val.bits, kg.check]
 - id: ci.manual

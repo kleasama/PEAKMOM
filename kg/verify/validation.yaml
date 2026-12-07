@@ -1,6 +1,6 @@
 # kernel/validation scripts (Python, NumPy, SciPy).
 - id: contract.accuracy
-  is: eps <= 1e-6 vs order 32, good/fair triangles, kd 0.5-24, every class
+  is: error <= 1e-6 against order 32; good and fair triangles; kd 0.5-24; every class
   doc: [ch:accuracy, tab:limits]
   src: [kernel/validation/accuracy.py]
   val: {target: 1e-6, truth_order: 32, seeds: [1, 2, 4, 5], kd: [0.5, 3, 12, 24]}
@@ -39,7 +39,7 @@
   doc: [tab:scripts, ch:build]
   src: [kernel/validation/vec.py]
 - id: val.bits
-  is: two libraries (SSE2, AVX2 + FMA) within 1e-7 of each 3 x 3 block
+  is: SSE2 and AVX2 + FMA libraries agree within 1e-7 on each 3 x 3 block
   doc: [tab:scripts, ch:build]
   src: [kernel/validation/bits.py]
 - id: val.bench

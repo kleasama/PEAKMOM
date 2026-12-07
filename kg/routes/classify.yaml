@@ -1,6 +1,6 @@
 # Pair classes; each class has one route.
 - id: route.classify
-  is: sort a pair into self/edge/vertex/near/far
+  is: "sort a pair into one of five classes: self, edge, vertex, near, far"
   doc: [alg:classify, tab:classes, fig:classes]
   src: [kernel/src/pm_moments.f90#pm_classify, kernel/src/pm_moments.f90#pm_mom_pair,
         kernel/src/pm_moments.f90#pm_pair_moments, kernel/src/pm_moments.f90#snap_pair]
@@ -19,14 +19,14 @@
   val: {bands: "<=1, <=2, <=4, <=8, <=16, >16"}
   reuse: true
 - id: struct.pair
-  is: "pm_pair: snapped pt, ps, dm, r, deg, nsh, kind"
+  is: "pm_pair: snapped vertices pt, ps; diameter dm; ratio r; degree; shared count; class"
   doc: [ch:source, fig:types]
   src: [kernel/src/pm_moments.f90#pm_pair]
 - id: struct.opts
-  is: "pm_opts: order (-1 frozen, >0 forced), depth (piece split)"
+  is: "pm_opts: order (-1 frozen, > 0 forced) and depth of the piece split"
   doc: [ch:source, fig:types]
   src: [kernel/src/pm_moments.f90#pm_opts, kernel/src/pm_moments.f90#opts_ok]
 - id: struct.family
-  is: "pm_family: p, nbf, fk, df, dnxf, normal, diameter, vertex sum, radius"
+  is: "pm_family: basis node tables (p, nbf, fk, df, dnxf) and geometry of one triangle"
   doc: [ch:source, fig:types]
   src: [kernel/src/pm_compose.f90#pm_family]
