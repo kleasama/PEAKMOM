@@ -16,7 +16,7 @@ int main(void) {
                                       NULL, NULL, NULL, NULL, PEAKMOM_OP_L | PEAKMOM_OP_K, 0, zl, NULL,
                                       zk, NULL, i4, NULL) == PEAKMOM_OK;
   for (i = 0; i < 9; i++) ok = ok && isfinite(creal(zl[i])) && isfinite(cimag(zk[i])) && i4[i] == 0.0;
-  ok = ok && peakmom_eval_pw_moment(vt, 3.0, 0.0, 1, d, 0, q) == PEAKMOM_OK && isfinite(creal(q[0]));
+  ok = ok && peakmom_eval_pw_moments(vt, 3.0, 0.0, 1, 1, d, 0, q) == PEAKMOM_OK && isfinite(creal(q[0]));
   ok = ok && peakmom_eval_tested_pair(vt, vs, 3.0, 0.0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3, NULL, NULL,
                                       NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 0, NULL, NULL, NULL, NULL,
                                       NULL, NULL) == PEAKMOM_NULL_ARGUMENT;

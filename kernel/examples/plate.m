@@ -49,11 +49,8 @@ function w = tested_wave(verts, T, K, u, d)
   half = zeros(size(T, 2), size(d, 2));
   for t = 1:size(verts, 3)
     v = verts(:, :, t);
-    P = zeros(3, size(d, 2));
-    for i = 1:size(d, 2)
-      m = peakmom('pw', v, K, d(:, i), 1);
-      P(:, i) = m.P;
-    end
+    m = peakmom('pw', v, K, d, 1);
+    P = m.P;
     a2 = norm(cross(v(:, 2) - v(:, 1), v(:, 3) - v(:, 1)));
     for a = 1:3
       l = norm(v(:, mod(a, 3) + 1) - v(:, mod(a + 1, 3) + 1));

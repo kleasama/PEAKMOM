@@ -47,7 +47,7 @@ static void tested_wave(const double *u, const double *d, double k, peakmom_comp
   for (a = 0; a < n; a++) out[a] = 0;
   for (t = 0; t < NT; t++) {
     rwg(verts[t], fk);
-    check(peakmom_eval_pw_moment(verts[t], k, 0, 1, d, 0, P));
+    check(peakmom_eval_pw_moments(verts[t], k, 0, 1, 1, d, 0, P));
     for (a = 0; a < 3; a++)
       for (j = 0; dof[t][a] && j < 3; j++)
         for (c = 0; c < 3; c++)

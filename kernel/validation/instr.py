@@ -5,7 +5,7 @@
 
 The SSE2 library is the one valgrind can execute; per-class pairs are L|nK RWG at k diam 2.4 and 24, default
 orders, one call per pair, point the potentials at a point 0.1 diam
-above the centroid, pw the plane-wave moment for one direction, and the fill is an icosphere (level 2: 320
+above the centroid, pw the plane-wave moments, n directions in one call, and the fill is an icosphere (level 2: 320
 triangles) at ka 4.5, L|nK, one call per pair.  The runs go in parallel, one per CPU, the longest first.  --save writes
 the counts per pair as a baseline (data/instr.json is the tracked one); --compare runs at the baseline's library,
 pairs and level and exits 1 when a count rises by more than --tol percent or the cases differ, 2 when one falls by
