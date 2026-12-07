@@ -596,7 +596,15 @@ $2p+1$ Gauss--Legendre nodes (Lagrange basis $\ell_m$). With Legendre polynomial
 \int_0^1t^{k_a}(1-t)^{k_b}\ell_m(t)\,e^{\ii\kappa t}\dd t=\sum_{d}g_{a}(m,d)\,l_d(\kappa),\qquad
 l_d(\kappa)=\int_0^1P_d(2t-1)e^{\ii\kappa t}\dd t,\quad \kappa=k\,r_z,
 \end{equation}
-$g_a(m,d)=(2d+1)\int t^{k_a}(1-t)^{k_b}\ell_mP_d$ once per pair. The moments $l_d$, in strips of 8
+$g_a(m,d)=(2d+1)\int t^{k_a}(1-t)^{k_b}\ell_mP_d$ once per pair. Real $k$, $\kappa\le3$ on all 8
+face points of a strip (all strips of the icosphere fill, $ka=4.5$): Taylor series, compile-time
+coefficients \code{tch\_ta}, \code{tch\_tu} (28 terms, tail $<10^{-16}$),
+\begin{equation}
+\sum_dg_a(m,d)\,l_d(\kappa)=\sum_{j=0}^{27}(\ii\kappa)^j\sum_{d\le j}g_a(m,d)\frac{j!}{(j-d)!\,(j+d+1)!}.
+\label{eq:tay}
+\end{equation}
+$C$ likewise from $g_c$, with $-\ii\kappa$ times the $A$ series folded in (\code{tch\_tu}).
+Else the moments $l_d$, in strips of 8
 face points: series for small $|\kappa|$; forward recurrence
 $l_{d+1}=l_{d-1}+(2d+1)\frac{2\ii}{\kappa}l_d$ for $|\kappa|$ large; Miller backward recurrence
 between. For $k=0$ a $(p+2)$-point Gauss rule in $t$ is exact.
@@ -876,7 +884,7 @@ near & base order of the outer rule & 12\\
 point & Gauss points of \code{pm\_point\_eval} & 12\\
 touching, $T=T'$ & base order $n$ & 10\\
 touching, common edge & $n$ & 14\\
-touching, common vertex & $n$ & 12\\
+touching, common vertex & $n$ & 10\\
 touching, wedge below $20^\circ$ & $n$ & 22\\
 plane wave & $n(\kappa_d)$, Eq.~\eqref{eq:npw} & 8 digits\\
 \bottomrule
@@ -1149,15 +1157,15 @@ plane wave & nodes, $\vc e_2$, $\vc e_3$, $2A$ (3), $N_j$, weights (6) & $\ast$ 
   symbolic y coords={self,edge,vertex,near,far,point,plane wave},ytick=data,y dir=reverse,enlarge y limits=0.07,
   xlabel={$10^3$ instructions per call},tick label style={font=\scriptsize},label style={font=\scriptsize},
   legend style={font=\scriptsize,draw=none,at={(0.98,0.03)},anchor=south east}]
-\addplot[fill=blue!35,draw=blue!60!black] coordinates {(92.089,self) (2539.47,edge) (6821.96,vertex) (19772.4,near) (158.564,far) (401.115,point) (9.702,plane wave)};
-\addplot[fill=orange!45,draw=orange!70!black] coordinates {(127.509,self) (6325.81,edge) (35218.5,vertex) (245227,near) (4177.56,far) (4434.49,point) (35.837,plane wave)};
+\addplot[fill=blue!35,draw=blue!60!black] coordinates {(68.814,self) (1965.5,edge) (4860.65,vertex) (19772.4,near) (158.564,far) (401.115,point) (9.702,plane wave)};
+\addplot[fill=orange!45,draw=orange!70!black] coordinates {(128.337,self) (6391.0,edge) (29267.7,vertex) (245227,near) (4177.56,far) (4434.49,point) (35.837,plane wave)};
 \legend{$|k|\diam=2.4$,$|k|\diam=24$}
 \end{axis}
 \end{tikzpicture}
 \caption{Cost per call: callgrind instructions of \code{validation/instr.py} (SSE2 library, frozen
 orders, \code{L} and \code{nK} of RWG pairs; baseline \code{data/instr.json}). Point: potentials at
 one point $0.1\diam$ above the centroid. Plane wave: per direction, $n$ directions in one call. Icosphere fill (320 triangles,
-$ka=4.5$): 283\,965 instructions per pair.}
+$ka=4.5$): 189\,246 instructions per pair.}
 \label{fig:cost}
 \end{figure}
 
@@ -1170,12 +1178,12 @@ inside \code{pm\_pair\_moments}, \code{pm\_point\_eval} or \code{pm\_pw\_eval}. 
 \toprule
 class & $|k|\diam$ & $10^3$ instr. & quadrature & compose & black box\\
 \midrule
-self & 2.4 & 92 & 87.97\% & 4.32\% & 7.71\%\\
-self & 24 & 128 & 91.31\% & 3.12\% & 5.56\%\\
-edge & 2.4 & 2\,539 & 99.45\% & 0.33\% & 0.22\%\\
-edge & 24 & 6\,326 & 99.78\% & 0.13\% & 0.09\%\\
-vertex & 2.4 & 6\,822 & 99.79\% & 0.12\% & 0.09\%\\
-vertex & 24 & 35\,219 & 99.96\% & 0.02\% & 0.02\%\\
+self & 2.4 & 69 & 83.84\% & 5.78\% & 10.38\%\\
+self & 24 & 128 & 91.34\% & 3.10\% & 5.56\%\\
+edge & 2.4 & 1\,966 & 99.29\% & 0.42\% & 0.29\%\\
+edge & 24 & 6\,391 & 99.78\% & 0.13\% & 0.09\%\\
+vertex & 2.4 & 4\,861 & 99.71\% & 0.17\% & 0.12\%\\
+vertex & 24 & 29\,268 & 99.95\% & 0.03\% & 0.02\%\\
 near & 2.4 & 19\,772 & 99.91\% & 0.04\% & 0.05\%\\
 near & 24 & 245\,227 & 99.99\% & 0.00\% & 0.00\%\\
 far & 2.4 & 159 & 90.86\% & 4.42\% & 4.73\%\\

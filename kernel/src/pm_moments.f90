@@ -57,7 +57,7 @@ module pm_moments
 ! degrees by band and distance ratio (upper edges frz_r, last row above); far edge
 ! degrees by band (frz_fedge: nL sums edge terms that cancel).
   integer, parameter :: frz_near = 12, frz_point = 12
-  integer, parameter :: frz_self = 10, frz_edge = 14, frz_vertex = 12, frz_narrow = 22
+  integer, parameter :: frz_self = 10, frz_edge = 14, frz_vertex = 10, frz_narrow = 22
   real(dp), parameter :: frz_angle = 20.0_dp
 ! Degrees per radian.
   real(dp), parameter :: deg_rad = 57.295779513082320877_dp
