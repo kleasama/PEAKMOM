@@ -518,6 +518,7 @@ contains
           ve = 1
           do e = 0, c%p
             do ml = 1, c%nl
+              ! vec
               mv(e, ml) = mv(e, ml) + sum(ve*ma(:, ml))
               if (c%wantc) mcv(e, ml) = mcv(e, ml) + sum(ve*mc(:, ml))
             end do
@@ -725,6 +726,7 @@ contains
       s0r = 0
       s0i = 0
       do d = 0, c%nd
+        ! vec
         s0r = s0r + lr(:, d)*c%ga(d, ml)
         s0i = s0i + li(:, d)*c%ga(d, ml)
       end do
@@ -733,6 +735,7 @@ contains
       s1r = 0
       s1i = 0
       do d = 0, c%nd
+        ! vec
         s1r = s1r + lr(:, d)*c%gc(d, ml)
         s1i = s1i + li(:, d)*c%gc(d, ml)
       end do
@@ -757,6 +760,7 @@ contains
     real(dp), intent(out), dimension(strip) :: fcr, fci
     real(dp), intent(inout) :: lr(strip, 0:max_legendre), li(strip, 0:max_legendre)
 
+    ! vec
     fcr = far - (2*d + 1)*(rr*fbr - ri*fbi)
     fci = fai - (2*d + 1)*(rr*fbi + ri*fbr)
     if (d - 1.le.nd) then

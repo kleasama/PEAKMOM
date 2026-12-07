@@ -34,6 +34,14 @@
   is: callgrind instruction counts; 0.5 % gate vs data/instr.json
   doc: [tab:scripts, fig:cost]
   src: [kernel/validation/instr.py, kernel/validation/instr.c, kernel/validation/data/instr.json]
+- id: val.vec
+  is: SIMD gate; a loop after '! vec' must vectorise (gfortran opt-info)
+  doc: [tab:scripts, ch:build]
+  src: [kernel/validation/vec.py]
+- id: val.bits
+  is: two libraries (SSE2, AVX2) equal in every bit; needs -ffp-contract=off
+  doc: [tab:scripts, ch:build]
+  src: [kernel/validation/bits.py]
 - id: val.bench
   is: microseconds per pair by class
   doc: [tab:scripts]
