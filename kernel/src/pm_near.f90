@@ -10,9 +10,9 @@ module pm_near
   use pm_kinds, only: dp, pi4
 ! Interfaces
   use pm_shapes, only: pm_shape_eval, pm_shape_nodes
-  use pm_quadrature, only: pm_tri_product_max_points, pm_tri_dunavant, pm_tri_product, &
+  use pm_quadrature, only: pm_tri_max_points, pm_tri_rule, pm_tri_product, &
        pm_sinh_rule, pm_sinh_max, pm_sinh_interval, pm_tri_table_max_degree, &
-       pm_tri_product_max_degree, pm_flog, pm_gauss_1d
+       pm_tri_max_degree, pm_flog, pm_gauss_1d
   use pm_static, only: pm_static_eval, pm_static_lanes
   use pm_geom, only: cross3, dist2, tri_normal, pt_tri, pt_tri_at, pt_seg_at, &
        seg_seg_at, seg_tri_at, seg_hits_at
@@ -54,7 +54,7 @@ module pm_near
     ! nr(i, j) = w_i N_j(yr(:, i)) |T'|/(4 pi); base order n, max nj oscillation points
     ! per panel; thin: T' collapsed from vertex ia_s (exponents abc, 2 area a2s).
     real(dp) :: pt(3, 3), ps(3, 3), nt(3), ns(3), a2, ak, a2s
-    real(dp) :: yr(3, pm_tri_product_max_points), nr(pm_tri_product_max_points, 10)
+    real(dp) :: yr(3, pm_tri_max_points), nr(pm_tri_max_points, 10)
     complex(dp) :: k
     integer :: p, m, nrem, deg, n, nj, ia_s, abc(3, 10)
     logical :: want_c, thin
@@ -353,7 +353,7 @@ contains
       end do
     end do
     cx%nj = min(max_extra, ceiling(0.5_dp*cx%ak*dmax))
-    cx%deg = min(pm_tri_product_max_degree, rdeg)
+    cx%deg = min(pm_tri_max_degree, rdeg)
     call remainder_rule(cx)
 
 ! Finished
@@ -846,12 +846,12 @@ contains
     type(pair_ctx), intent(inout) :: cx
 
 ! Local variables
-    real(dp) :: bq(3, pm_tri_product_max_points), wq(pm_tri_product_max_points), sc
+    real(dp) :: bq(3, pm_tri_max_points), wq(pm_tri_max_points), sc
     real(dp) :: nv(10)
     integer :: rd, i, st
 
     if (cx%deg.le.pm_tri_table_max_degree) then
-      call pm_tri_dunavant(cx%deg, rd, cx%nrem, bq, wq, st)
+      call pm_tri_rule(cx%deg, rd, cx%nrem, bq, wq, st)
     else
       call pm_tri_product(cx%deg, rd, cx%nrem, bq, wq, st)
     end if

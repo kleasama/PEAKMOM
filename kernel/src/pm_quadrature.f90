@@ -1,13 +1,15 @@
-! Rules: Gauss-Legendre on [0, 1]; symmetric Dunavant on the triangle (degree <= 17,
-! positive weights, interior nodes); collapsed Gauss on the triangle; panelled sinh-mapped
-! Gauss-Legendre on an interval.  Libm-free pm_fexp, pm_flog, pm_fatan2 for hot paths.
-! Triangle nodes barycentric; weights sum to 1.  Gauss table up to pm_gauss_table_n,
-! filled once by pm_gauss_tables (C runtime calls it first).
+! Rules, all fixed at compile time: Gauss-Legendre on [0, 1] (pm_tables); symmetric
+! triangle rules of degree 1 to 40 (Dunavant to 17, orbit rules 18 to 40), collapsed Gauss
+! rules of degree 18 to 40, both expanded by constant expressions; panelled
+! sinh-mapped Gauss-Legendre on an interval.  Libm-free pm_fexp, pm_flog, pm_fatan2.
+! Triangle nodes barycentric; weights sum to 1.
 
 module pm_quadrature
 ! Constants
   use, intrinsic :: iso_fortran_env, only: int64
   use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument
+  use pm_tables, only: gl_max, gl_x, gl_w, tri_npt, tri_start, tri_orb, tri_q, &
+       prod_start, prod_npt, prod_iu, prod_iv
 
   implicit none
 
@@ -16,18 +18,17 @@ module pm_quadrature
 
 ! Public entities.
   public :: pm_gauss_max_n
+  public :: pm_tri_max_degree
   public :: pm_tri_table_max_degree
-  public :: pm_tri_table_max_points
-  public :: pm_tri_product_max_degree
-  public :: pm_tri_product_max_points
+  public :: pm_tri_max_points
+  public :: pm_tri_b
+  public :: pm_tri_w
+  public :: dun_first
+  public :: orbit_first
+  public :: orbit_npts
   public :: pm_gauss_1d
-  public :: pm_gauss_tables
-  public :: pm_tri_dunavant
-  public :: pm_tri_dunavant_degree
-  public :: pm_tri_orbits
-  public :: pm_tri_orbits_degree
-  public :: pm_tri_orbit_max_degree
-  public :: pm_tri_orbit_max_points
+  public :: pm_tri_index
+  public :: pm_tri_rule
   public :: pm_tri_product
   public :: pm_sinh_rule
   public :: pm_sinh_max
@@ -37,21 +38,17 @@ module pm_quadrature
   public :: pm_fatan2
 
 ! Constant definitions
-  integer, parameter :: pm_gauss_max_n = 512
-  integer, parameter :: pm_gauss_table_n = 48
-
-! Rule n starts at n (n - 1)/2 + 1.
-  real(dp), save :: table_x(pm_gauss_table_n*(pm_gauss_table_n + 1)/2)
-  real(dp), save :: table_w(pm_gauss_table_n*(pm_gauss_table_n + 1)/2)
-  logical, save :: table_ready = .false.
+! Max Gauss points; symmetric rules: max degree, Dunavant max degree, max points of any
+! triangle rule (product degree 40).
+  integer, parameter :: pm_gauss_max_n = gl_max
+  integer, parameter :: pm_tri_max_degree = 40
   integer, parameter :: pm_tri_table_max_degree = 17
-  integer, parameter :: pm_tri_table_max_points = 61
-  integer, parameter :: pm_tri_product_max_degree = 40
-  integer, parameter :: pm_tri_product_max_points = 441
-  integer, parameter :: orbit_min_degree = 18
-  integer, parameter :: pm_tri_orbit_max_degree = 40
-  integer, parameter :: pm_tri_orbit_max_points = 294
-
+  integer, parameter :: pm_tri_max_points = 441
+! Rule index and rule degree per degree 1-17 (Dunavant); 18-40: next even degree.
+  integer, parameter :: dun_rule(pm_tri_table_max_degree) = [1, 2, 3, 3, 4, 5, 6, 6, &
+       7, 8, 9, 9, 10, 11, 12, 12, 12]
+  integer, parameter :: dun_degree(pm_tri_table_max_degree) = [1, 2, 4, 4, 5, 6, 8, 8, &
+       9, 10, 12, 12, 13, 14, 17, 17, 17]
 ! Symmetric interior rules, even degrees 18 to 40 (validation/tri_rules.py).  Degree
 ! 18 + 2(i - 1): orbits orbit_first(i) to orbit_first(i + 1) - 1, orbit_npts(i) points.
 ! Orbit j: orbit_mult(j) points, weight orbit_tab(1, j); centroid, 3 permutations of
@@ -494,14 +491,6 @@ module pm_quadrature
   real(dp), parameter :: orbit_tab(3, 406) = &
        reshape([orbit_t1, orbit_t2, orbit_t3], [3, 406])
 
-! Sinh rules: points per panel, panels, max points per interval, rule array size,
-! panel length in sinh variable.
-  integer, parameter :: sinh_order = 48
-  integer, parameter :: sinh_panels = 6
-  integer, parameter :: pm_sinh_interval = sinh_panels*sinh_order
-  integer, parameter :: pm_sinh_max = (sinh_panels + 3)*sinh_order
-  real(dp), parameter :: sinh_step = 2.3_dp
-
 ! Orbit (a, b) and weights w, degrees 4, 5, 6.
   real(dp), parameter :: d4_a1 = 0.10810301816807022736_dp
   real(dp), parameter :: d4_w1 = 0.22338158967801146570_dp
@@ -521,10 +510,155 @@ module pm_quadrature
   real(dp), parameter :: d6_b3 = 0.053145049844816947353_dp
   real(dp), parameter :: d6_w3 = 0.082851075618373575194_dp
 
+! Dunavant rules, degrees 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 17: orbits dun_first(r) to
+! dun_first(r + 1) - 1; orbit j: dun_mult(j) points, (weight, a, b, c) = dun_tab(:, j);
+! centroid, 3 permutations of (a, (1 - a)/2, (1 - a)/2) or 6 of (a, b, c).
+  integer, parameter :: dun_first(13) = [ &
+       1, 2, 3, 5, 8, 11, 16, 22, 28, 36, 46, 56, 71]
+  integer, parameter :: dun_mult(70) = [ &
+       1, 3, 3, 3, 1, 3, 3, 3, 3, 6, 1, 3, 3, 3, 6, 1, 3, 3, 3, 3, 6, 1, 3, 3, 6, 6, &
+       6, 3, 3, 3, 3, 3, 6, 6, 6, 1, 3, 3, 3, 3, 3, 3, 6, 6, 6, 3, 3, 3, 3, 3, 3, 6, &
+       6, 6, 6, 1, 3, 3, 3, 3, 3, 3, 3, 3, 6, 6, 6, 6, 6, 6]
+  real(dp), parameter :: dun_tab(4, 70) = reshape([ &
+       1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       1.0_dp/3.0_dp, 2.0_dp/3.0_dp, 0.0_dp, 0.0_dp, &
+       d4_w1, d4_a1, 0.0_dp, 0.0_dp, &
+       d4_w2, d4_a2, 0.0_dp, 0.0_dp, &
+       d5_w0, 0.0_dp, 0.0_dp, 0.0_dp, &
+       d5_w1, d5_a1, 0.0_dp, 0.0_dp, &
+       d5_w2, d5_a2, 0.0_dp, 0.0_dp, &
+       d6_w1, d6_a1, 0.0_dp, 0.0_dp, &
+       d6_w2, d6_a2, 0.0_dp, 0.0_dp, &
+       d6_w3, d6_b1, &
+       d6_b2, d6_b3, &
+       1.44315607677775903e-1_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       9.50916342672917386e-2_dp, 8.14148234145684185e-2_dp, 0.0_dp, 0.0_dp, &
+       1.03217370534721700e-1_dp, 6.58861384496496894e-1_dp, 0.0_dp, 0.0_dp, &
+       3.24584976231991756e-2_dp, 8.98905543365937421e-1_dp, 0.0_dp, 0.0_dp, &
+       2.72303141744310445e-2_dp, 8.39477740994436748e-3_dp, &
+       2.63112829634664702e-1_dp, 7.28492392955391033e-1_dp, &
+       9.71357962823156257e-2_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       3.13347002275040643e-2_dp, 2.06349616029184377e-2_dp, 0.0_dp, 0.0_dp, &
+       7.78275410046453120e-2_dp, 1.25820817014782343e-1_dp, 0.0_dp, 0.0_dp, &
+       7.96477389272017139e-2_dp, 6.23592928762149667e-1_dp, 0.0_dp, 0.0_dp, &
+       2.55776756587091647e-2_dp, 9.10540973211075189e-1_dp, 0.0_dp, 0.0_dp, &
+       4.32835393772505947e-2_dp, 3.68384120546930705e-2_dp, &
+       2.21962989160821245e-1_dp, 7.41198598784485685e-1_dp, &
+       9.08179903826835111e-2_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       3.67259577565088313e-2_dp, 2.88447332327419204e-2_dp, 0.0_dp, 0.0_dp, &
+       4.53210594355349522e-2_dp, 7.81036849029909774e-1_dp, 0.0_dp, 0.0_dp, &
+       7.27579168453927894e-2_dp, 1.41707219414947322e-1_dp, &
+       3.07939838764092588e-1_dp, 5.50352941820960062e-1_dp, &
+       2.83272425310700585e-2_dp, 2.50035347626942003e-2_dp, &
+       2.46672560639940086e-1_dp, 7.28323904597365734e-1_dp, &
+       9.42166696373467928e-3_dp, 9.54081540029997309e-3_dp, &
+       6.68032510122071738e-2_dp, 9.23655933587492872e-1_dp, &
+       2.57310665137030353e-2_dp, 2.35652205579398172e-2_dp, 0.0_dp, 0.0_dp, &
+       4.36925445943480151e-2_dp, 1.20551215605581227e-1_dp, 0.0_dp, 0.0_dp, &
+       6.28582239926243069e-2_dp, 4.57579229693240719e-1_dp, 0.0_dp, 0.0_dp, &
+       3.47961127528302189e-2_dp, 7.44847709706594530e-1_dp, 0.0_dp, 0.0_dp, &
+       6.16626108773868711e-3_dp, 9.57365298925896946e-1_dp, 0.0_dp, 0.0_dp, &
+       4.03715579089753279e-2_dp, 1.15343494821901732e-1_dp, &
+       2.75713269238728576e-1_dp, 6.08943235939369609e-1_dp, &
+       2.23567732266103346e-2_dp, 2.28383322525942088e-2_dp, &
+       2.81325581130004221e-1_dp, 6.95836086617401595e-1_dp, &
+       1.73162310604588719e-2_dp, 2.57340504747402138e-2_dp, &
+       1.16251916064539759e-1_dp, 8.58014033460720027e-1_dp, &
+       5.25209233228903088e-2_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       1.12801452690672373e-2_dp, 9.90363018157419325e-3_dp, 0.0_dp, 0.0_dp, &
+       3.14235183159622955e-2_dp, 6.25667298510361736e-2_dp, 0.0_dp, 0.0_dp, &
+       4.70725024127766276e-2_dp, 1.70957326435584422e-1_dp, 0.0_dp, 0.0_dp, &
+       4.73635864580560992e-2_dp, 5.41200855579033746e-1_dp, 0.0_dp, 0.0_dp, &
+       3.11675290899126323e-2_dp, 7.71151009194717463e-1_dp, 0.0_dp, 0.0_dp, &
+       7.97577144193288221e-3_dp, 9.50377217348266745e-1_dp, 0.0_dp, 0.0_dp, &
+       3.68484027212507004e-2_dp, 9.48538285512213336e-2_dp, &
+       2.68794997225023591e-1_dp, 6.36351174223755089e-1_dp, &
+       1.74014633609155533e-2_dp, 1.81007733377997054e-2_dp, &
+       2.91730066506480534e-1_dp, 6.90169160155719830e-1_dp, &
+       1.55217868701648023e-2_dp, 2.22330767458428780e-2_dp, &
+       1.26357385322192400e-1_dp, 8.51409537931964722e-1_dp, &
+       2.18835814123005644e-2_dp, 2.20721793625512329e-2_dp, 0.0_dp, 0.0_dp, &
+       3.27883533321527351e-2_dp, 1.64710561876470374e-1_dp, 0.0_dp, 0.0_dp, &
+       5.17741043210881852e-2_dp, 4.53044943219589824e-1_dp, 0.0_dp, 0.0_dp, &
+       4.21625886633381908e-2_dp, 6.45588934912464385e-1_dp, 0.0_dp, 0.0_dp, &
+       1.44336997030727835e-2_dp, 8.76400233783452776e-1_dp, 0.0_dp, 0.0_dp, &
+       4.92340360368930842e-3_dp, 9.61218077511248992e-1_dp, 0.0_dp, 0.0_dp, &
+       2.46657532604174883e-2_dp, 5.71247575650315267e-2_dp, &
+       1.72266688008631985e-1_dp, 7.70608554426336467e-1_dp, &
+       3.85715108423697953e-2_dp, 9.29162497195770015e-2_dp, &
+       3.36861459977570443e-1_dp, 5.70222290302852541e-1_dp, &
+       1.44363081821001007e-2_dp, 1.46469501505228049e-2_dp, &
+       2.98372882342072487e-1_dp, 6.86980167507404760e-1_dp, &
+       5.01022886395839032e-3_dp, 1.26833096508636176e-3_dp, &
+       1.18974497915497912e-1_dp, 8.79757171119415649e-1_dp, &
+       3.34371993202000339e-2_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       5.09341549769210412e-3_dp, 5.65891895169301929e-3_dp, 0.0_dp, 0.0_dp, &
+       1.46708641230451405e-2_dp, 3.56473548864241138e-2_dp, 0.0_dp, 0.0_dp, &
+       2.43508785045503245e-2_dp, 9.95200614934483169e-2_dp, 0.0_dp, 0.0_dp, &
+       3.11075512986431560e-2_dp, 1.99467520767388690e-1_dp, 0.0_dp, 0.0_dp, &
+       3.12571114562415139e-2_dp, 4.95717464569769506e-1_dp, 0.0_dp, 0.0_dp, &
+       2.48156537399291249e-2_dp, 6.75905991677837714e-1_dp, 0.0_dp, 0.0_dp, &
+       1.40560730987107294e-2_dp, 8.48248234770244247e-1_dp, 0.0_dp, 0.0_dp, &
+       3.19467625335155114e-3_dp, 9.68690545683223325e-1_dp, 0.0_dp, 0.0_dp, &
+       8.11965536503474888e-3_dp, 1.01869291540531981e-2_dp, &
+       3.34319868613587368e-1_dp, 6.55493202232359407e-1_dp, &
+       2.68057424644361809e-2_dp, 1.35440870951856890e-1_dp, &
+       2.92221536383167502e-1_dp, 5.72337592664975636e-1_dp, &
+       1.84599927887365116e-2_dp, 5.44239239410731074e-2_dp, &
+       3.19574886886424325e-1_dp, 6.26001189172502581e-1_dp, &
+       8.47686854736534254e-3_dp, 1.28685607942639075e-2_dp, &
+       1.90704226115729569e-1_dp, 7.96427213090006525e-1_dp, &
+       1.82927968304660848e-2_dp, 6.71657824450145602e-2_dp, &
+       1.80483212253407937e-1_dp, 7.52351005301577502e-1_dp, &
+       6.66563213117926656e-3_dp, 1.46631823538479807e-2_dp, &
+       8.07113146907154216e-2_dp, 9.04625502955436533e-1_dp], &
+       [4, 70])
+! All orbits: Dunavant, then degrees 18-40; (weight, a, b, c), orbit6 a = 1 - b - c.
+  integer, parameter :: n_orb = size(dun_mult) + size(orbit_mult)
+  integer, parameter :: tri_mult(n_orb) = [dun_mult, orbit_mult]
+  real(dp), parameter :: tri_tab(4, n_orb) = reshape([dun_tab, transpose(reshape([ &
+       orbit_tab(1, :), merge(1 - orbit_tab(2, :) - orbit_tab(3, :), orbit_tab(2, :), &
+       orbit_mult.eq.6), orbit_tab(2, :), orbit_tab(3, :)], [size(orbit_mult), 4]))], &
+       [4, n_orb])
+! Point i: orbit tri_orb(i), permutation tri_q(i) (pm_tables); centroid, orbit3 alpha at
+! coordinate q, orbit6 coordinate c from (a, b, c)(perm6(c, q)).
+  integer, parameter :: perm6(3, 6) = reshape([1, 2, 3, 1, 3, 2, 2, 1, 3, 2, 3, 1, 3, 1, &
+       2, 3, 2, 1], [3, 6])
+  real(dp), parameter :: pt_a(tri_npt) = tri_tab(2, tri_orb), pt_b(tri_npt) = &
+       tri_tab(3, tri_orb), pt_c(tri_npt) = tri_tab(4, tri_orb)
+  integer, parameter :: pt_m(tri_npt) = tri_mult(tri_orb)
+  real(dp), parameter :: pm_tri_b(3, tri_npt) = transpose(reshape([ &
+       merge(1.0_dp/3.0_dp, merge(merge(pt_a, 0.5_dp*(1.0_dp - pt_a), tri_q.eq.1), &
+       merge(pt_a, merge(pt_b, pt_c, perm6(1, tri_q).eq.2), perm6(1, tri_q).eq.1), &
+       pt_m.eq.3), pt_m.eq.1), &
+       merge(1.0_dp/3.0_dp, merge(merge(pt_a, 0.5_dp*(1.0_dp - pt_a), tri_q.eq.2), &
+       merge(pt_a, merge(pt_b, pt_c, perm6(2, tri_q).eq.2), perm6(2, tri_q).eq.1), &
+       pt_m.eq.3), pt_m.eq.1), &
+       merge(1.0_dp/3.0_dp, merge(merge(pt_a, 0.5_dp*(1.0_dp - pt_a), tri_q.eq.3), &
+       merge(pt_a, merge(pt_b, pt_c, perm6(3, tri_q).eq.2), perm6(3, tri_q).eq.1), &
+       pt_m.eq.3), pt_m.eq.1)], [tri_npt, 3]))
+  real(dp), parameter :: pm_tri_w(tri_npt) = tri_tab(1, tri_orb)
+! Collapsed Gauss rules: (x, y) = (u, v(1 - u)), weights 2 wu wv (1 - u), u outer; u, v
+! at gl_x(prod_iu), gl_x(prod_iv).
+  real(dp), parameter :: prod_u(prod_npt) = gl_x(prod_iu)
+  real(dp), parameter :: prod_y(prod_npt) = gl_x(prod_iv)*(1.0_dp - prod_u)
+  real(dp), parameter :: prod_b(3, prod_npt) = transpose(reshape([1.0_dp - prod_u - &
+       prod_y, prod_u, prod_y], [prod_npt, 3]))
+  real(dp), parameter :: prod_w(prod_npt) = 2.0_dp*gl_w(prod_iu)*gl_w(prod_iv)* &
+       (1.0_dp - prod_u)
+
+! Sinh rules: points per panel, panels, max points per interval, rule array size,
+! panel length in sinh variable.
+  integer, parameter :: sinh_order = 48
+  integer, parameter :: sinh_panels = 6
+  integer, parameter :: pm_sinh_interval = sinh_panels*sinh_order
+  integer, parameter :: pm_sinh_max = (sinh_panels + 3)*sinh_order
+  real(dp), parameter :: sinh_step = 2.3_dp
+
 contains
 
 !=========================================================================================
-! n-point Gauss-Legendre on [0, 1], x ascending; from table when it has n.
+! n-point Gauss-Legendre on [0, 1], x ascending, 1 <= n <= pm_gauss_max_n.
 
   pure subroutine pm_gauss_1d(n, x, w, status)
     implicit none
@@ -538,15 +672,11 @@ contains
     integer :: i0
 
     status = pm_err_invalid_argument
-    if (n.lt.1 .or. n.gt.pm_gauss_max_n .or. size(x).lt.n .or. size(w).lt.n) return
-    if (table_ready .and. n.le.pm_gauss_table_n) then
-      i0 = n*(n - 1)/2
-      x(1:n) = table_x(i0 + 1:i0 + n)
-      w(1:n) = table_w(i0 + 1:i0 + n)
-      status = pm_status_ok
-    else
-      call gauss_compute(n, x, w, status)
-    end if
+    if (n.lt.1 .or. n.gt.pm_gauss_max_n) return
+    i0 = n*(n - 1)/2
+    x(1:n) = gl_x(i0 + 1:i0 + n)
+    w(1:n) = gl_w(i0 + 1:i0 + n)
+    status = pm_status_ok
 
 ! Finished
     return
@@ -554,314 +684,63 @@ contains
 
 
 !=========================================================================================
-! Fills table, 1 to pm_gauss_table_n points.
+! Symmetric rule for degree 1 <= degree <= 40: index r (points tri_start(r) to
+! tri_start(r + 1) - 1 of pm_tri_b, pm_tri_w), rule degree rd >= degree.
 
-  subroutine pm_gauss_tables() bind(c, name='pm_gauss_tables')
-    implicit none
-
-! Local variables
-    integer :: n, i0, st
-
-    do n = 1, pm_gauss_table_n
-      i0 = n*(n - 1)/2
-      call gauss_compute(n, table_x(i0 + 1:i0 + n), table_w(i0 + 1:i0 + n), st)
-    end do
-    table_ready = .true.
-
-! Finished
-    return
-  end subroutine pm_gauss_tables
-
-
-!=========================================================================================
-! n-point Gauss-Legendre on [0, 1], x ascending: Newton on monic recurrence from Tricomi
-! estimates; weights (g/p_n')^2/(1 - t^2), g = prod_(j=2..n) j/(2j - 1); compensated
-! renormalisation.
-
-  pure subroutine gauss_compute(n, x, w, status)
+  pure subroutine pm_tri_index(degree, r, rd)
     implicit none
 
 ! Parameters
-    integer, value :: n
-    real(dp), intent(out) :: x(:), w(:)
-    integer, intent(out) :: status
+    integer, value :: degree
+    integer, intent(out) :: r, rd
 
-! Local variables
-    real(dp) :: c(pm_gauss_max_n), t, q0, q1, q2, d, g, s, e
-    integer :: i, j, it
-
-    ! p_j = t p_(j-1) - c(j) p_(j-2).
-    g = 1
-    do j = 2, n
-      c(j) = (j - 1)**2/((2*j - 1.0_dp)*(2*j - 3))
-      g = g*j/(2*j - 1)
-    end do
-    do i = 1, (n + 1)/2
-      t = (1 - (n - 1)/(8.0_dp*n**3))*cos(acos(-1.0_dp)*(4*i - 1)/(4*n + 2))
-      ! q1 = p_n(t), q0 = p_(n-1)(t), d = p_n'(t); last pass only re-evaluates.
-      do it = 0, 3
-        q0 = 1
-        q1 = t
-        do j = 2, n
-          q2 = t*q1 - c(j)*q0
-          q0 = q1
-          q1 = q2
-        end do
-        d = n*(t*q1 - n*q0/(2*n - 1))/(t*t - 1)
-        if (it.lt.3) t = t - q1/d
-      end do
-      x(i) = (1 - t)/2
-      x(n + 1 - i) = (1 + t)/2
-      w(i) = (g/d)**2/((1 - t)*(1 + t))
-      w(n + 1 - i) = w(i)
-    end do
-    ! Compensated sum s + e.
-    s = 0
-    e = 0
-    do i = 1, n
-      t = s + w(i)
-      d = t - s
-      e = e + ((s - (t - d)) + (w(i) - d))
-      s = t
-    end do
-    w(1:n) = w(1:n)/(s + e)
-    status = pm_status_ok
+    if (degree.le.pm_tri_table_max_degree) then
+      r = dun_rule(degree)
+      rd = dun_degree(degree)
+    else
+      rd = degree + mod(degree, 2)
+      r = 13 + (rd - 18)/2
+    end if
 
 ! Finished
     return
-  end subroutine gauss_compute
+  end subroutine pm_tri_index
 
 
 !=========================================================================================
-! Symmetric triangle rule, rule_degree >= degree, 1 <= degree <= 17: nodes
-! bary_out(1:3, 1:npts), weights w_out(1:npts).
+! Symmetric triangle rule, rule_degree >= degree, 1 <= degree <= 40: nodes
+! bary(1:3, 1:npts), weights w(1:npts).
 
-  pure subroutine pm_tri_dunavant(degree, rule_degree, npts, bary_out, w_out, status)
+  pure subroutine pm_tri_rule(degree, rule_degree, npts, bary, w, status)
     implicit none
 
 ! Parameters
     integer, value :: degree
     integer, intent(out) :: rule_degree, npts
-    real(dp), intent(out) :: bary_out(:, :), w_out(:)
+    real(dp), intent(out) :: bary(:, :), w(:)
     integer, intent(out) :: status
 
 ! Local variables
-    real(dp) :: bary(3, pm_tri_table_max_points), w(pm_tri_table_max_points)
-    integer :: pos
-
-    npts = 0
-    rule_degree = 0
-    if (degree.lt.1 .or. degree.gt.pm_tri_table_max_degree) then
-      status = pm_err_invalid_argument
-      return
-    end if
-    pos = 0
-    select case (degree)
-    case (1)
-      call orbit1(1.0_dp, bary, w, pos)
-    case (2)
-      call orbit3(2.0_dp/3.0_dp, 1.0_dp/3.0_dp, bary, w, pos)
-    case (3, 4)
-      call orbit3(d4_a1, d4_w1, bary, w, pos)
-      call orbit3(d4_a2, d4_w2, bary, w, pos)
-    case (5)
-      call orbit1(d5_w0, bary, w, pos)
-      call orbit3(d5_a1, d5_w1, bary, w, pos)
-      call orbit3(d5_a2, d5_w2, bary, w, pos)
-    case (6)
-      call orbit3(d6_a1, d6_w1, bary, w, pos)
-      call orbit3(d6_a2, d6_w2, bary, w, pos)
-      call orbit6(d6_b1, d6_b2, d6_b3, d6_w3, bary, w, pos)
-    case (7, 8)
-      call orbit1(1.44315607677775903e-1_dp, bary, w, pos)
-      call orbit3(8.14148234145684185e-2_dp, 9.50916342672917386e-2_dp, bary, w, pos)
-      call orbit3(6.58861384496496894e-1_dp, 1.03217370534721700e-1_dp, bary, w, pos)
-      call orbit3(8.98905543365937421e-1_dp, 3.24584976231991756e-2_dp, bary, w, pos)
-      call orbit6(8.39477740994436748e-3_dp, 2.63112829634664702e-1_dp, &
-           7.28492392955391033e-1_dp, 2.72303141744310445e-2_dp, bary, w, pos)
-    case (9)
-      call orbit1(9.71357962823156257e-2_dp, bary, w, pos)
-      call orbit3(2.06349616029184377e-2_dp, 3.13347002275040643e-2_dp, bary, w, pos)
-      call orbit3(1.25820817014782343e-1_dp, 7.78275410046453120e-2_dp, bary, w, pos)
-      call orbit3(6.23592928762149667e-1_dp, 7.96477389272017139e-2_dp, bary, w, pos)
-      call orbit3(9.10540973211075189e-1_dp, 2.55776756587091647e-2_dp, bary, w, pos)
-      call orbit6(3.68384120546930705e-2_dp, 2.21962989160821245e-1_dp, &
-           7.41198598784485685e-1_dp, 4.32835393772505947e-2_dp, bary, w, pos)
-    case (10)
-      call orbit1(9.08179903826835111e-2_dp, bary, w, pos)
-      call orbit3(2.88447332327419204e-2_dp, 3.67259577565088313e-2_dp, bary, w, pos)
-      call orbit3(7.81036849029909774e-1_dp, 4.53210594355349522e-2_dp, bary, w, pos)
-      call orbit6(1.41707219414947322e-1_dp, 3.07939838764092588e-1_dp, &
-           5.50352941820960062e-1_dp, 7.27579168453927894e-2_dp, bary, w, pos)
-      call orbit6(2.50035347626942003e-2_dp, 2.46672560639940086e-1_dp, &
-           7.28323904597365734e-1_dp, 2.83272425310700585e-2_dp, bary, w, pos)
-      call orbit6(9.54081540029997309e-3_dp, 6.68032510122071738e-2_dp, &
-           9.23655933587492872e-1_dp, 9.42166696373467928e-3_dp, bary, w, pos)
-    case (11, 12)
-      call orbit3(2.35652205579398172e-2_dp, 2.57310665137030353e-2_dp, bary, w, pos)
-      call orbit3(1.20551215605581227e-1_dp, 4.36925445943480151e-2_dp, bary, w, pos)
-      call orbit3(4.57579229693240719e-1_dp, 6.28582239926243069e-2_dp, bary, w, pos)
-      call orbit3(7.44847709706594530e-1_dp, 3.47961127528302189e-2_dp, bary, w, pos)
-      call orbit3(9.57365298925896946e-1_dp, 6.16626108773868711e-3_dp, bary, w, pos)
-      call orbit6(1.15343494821901732e-1_dp, 2.75713269238728576e-1_dp, &
-           6.08943235939369609e-1_dp, 4.03715579089753279e-2_dp, bary, w, pos)
-      call orbit6(2.28383322525942088e-2_dp, 2.81325581130004221e-1_dp, &
-           6.95836086617401595e-1_dp, 2.23567732266103346e-2_dp, bary, w, pos)
-      call orbit6(2.57340504747402138e-2_dp, 1.16251916064539759e-1_dp, &
-           8.58014033460720027e-1_dp, 1.73162310604588719e-2_dp, bary, w, pos)
-    case (13)
-      call orbit1(5.25209233228903088e-2_dp, bary, w, pos)
-      call orbit3(9.90363018157419325e-3_dp, 1.12801452690672373e-2_dp, bary, w, pos)
-      call orbit3(6.25667298510361736e-2_dp, 3.14235183159622955e-2_dp, bary, w, pos)
-      call orbit3(1.70957326435584422e-1_dp, 4.70725024127766276e-2_dp, bary, w, pos)
-      call orbit3(5.41200855579033746e-1_dp, 4.73635864580560992e-2_dp, bary, w, pos)
-      call orbit3(7.71151009194717463e-1_dp, 3.11675290899126323e-2_dp, bary, w, pos)
-      call orbit3(9.50377217348266745e-1_dp, 7.97577144193288221e-3_dp, bary, w, pos)
-      call orbit6(9.48538285512213336e-2_dp, 2.68794997225023591e-1_dp, &
-           6.36351174223755089e-1_dp, 3.68484027212507004e-2_dp, bary, w, pos)
-      call orbit6(1.81007733377997054e-2_dp, 2.91730066506480534e-1_dp, &
-           6.90169160155719830e-1_dp, 1.74014633609155533e-2_dp, bary, w, pos)
-      call orbit6(2.22330767458428780e-2_dp, 1.26357385322192400e-1_dp, &
-           8.51409537931964722e-1_dp, 1.55217868701648023e-2_dp, bary, w, pos)
-    case (14)
-      call orbit3(2.20721793625512329e-2_dp, 2.18835814123005644e-2_dp, bary, w, pos)
-      call orbit3(1.64710561876470374e-1_dp, 3.27883533321527351e-2_dp, bary, w, pos)
-      call orbit3(4.53044943219589824e-1_dp, 5.17741043210881852e-2_dp, bary, w, pos)
-      call orbit3(6.45588934912464385e-1_dp, 4.21625886633381908e-2_dp, bary, w, pos)
-      call orbit3(8.76400233783452776e-1_dp, 1.44336997030727835e-2_dp, bary, w, pos)
-      call orbit3(9.61218077511248992e-1_dp, 4.92340360368930842e-3_dp, bary, w, pos)
-      call orbit6(5.71247575650315267e-2_dp, 1.72266688008631985e-1_dp, &
-           7.70608554426336467e-1_dp, 2.46657532604174883e-2_dp, bary, w, pos)
-      call orbit6(9.29162497195770015e-2_dp, 3.36861459977570443e-1_dp, &
-           5.70222290302852541e-1_dp, 3.85715108423697953e-2_dp, bary, w, pos)
-      call orbit6(1.46469501505228049e-2_dp, 2.98372882342072487e-1_dp, &
-           6.86980167507404760e-1_dp, 1.44363081821001007e-2_dp, bary, w, pos)
-      call orbit6(1.26833096508636176e-3_dp, 1.18974497915497912e-1_dp, &
-           8.79757171119415649e-1_dp, 5.01022886395839032e-3_dp, bary, w, pos)
-    case (15, 16, 17)
-      call orbit1(3.34371993202000339e-2_dp, bary, w, pos)
-      call orbit3(5.65891895169301929e-3_dp, 5.09341549769210412e-3_dp, bary, w, pos)
-      call orbit3(3.56473548864241138e-2_dp, 1.46708641230451405e-2_dp, bary, w, pos)
-      call orbit3(9.95200614934483169e-2_dp, 2.43508785045503245e-2_dp, bary, w, pos)
-      call orbit3(1.99467520767388690e-1_dp, 3.11075512986431560e-2_dp, bary, w, pos)
-      call orbit3(4.95717464569769506e-1_dp, 3.12571114562415139e-2_dp, bary, w, pos)
-      call orbit3(6.75905991677837714e-1_dp, 2.48156537399291249e-2_dp, bary, w, pos)
-      call orbit3(8.48248234770244247e-1_dp, 1.40560730987107294e-2_dp, bary, w, pos)
-      call orbit3(9.68690545683223325e-1_dp, 3.19467625335155114e-3_dp, bary, w, pos)
-      call orbit6(1.01869291540531981e-2_dp, 3.34319868613587368e-1_dp, &
-           6.55493202232359407e-1_dp, 8.11965536503474888e-3_dp, bary, w, pos)
-      call orbit6(1.35440870951856890e-1_dp, 2.92221536383167502e-1_dp, &
-           5.72337592664975636e-1_dp, 2.68057424644361809e-2_dp, bary, w, pos)
-      call orbit6(5.44239239410731074e-2_dp, 3.19574886886424325e-1_dp, &
-           6.26001189172502581e-1_dp, 1.84599927887365116e-2_dp, bary, w, pos)
-      call orbit6(1.28685607942639075e-2_dp, 1.90704226115729569e-1_dp, &
-           7.96427213090006525e-1_dp, 8.47686854736534254e-3_dp, bary, w, pos)
-      call orbit6(6.71657824450145602e-2_dp, 1.80483212253407937e-1_dp, &
-           7.52351005301577502e-1_dp, 1.82927968304660848e-2_dp, bary, w, pos)
-      call orbit6(1.46631823538479807e-2_dp, 8.07113146907154216e-2_dp, &
-           9.04625502955436533e-1_dp, 6.66563213117926656e-3_dp, bary, w, pos)
-    end select
-    if (size(bary_out, 1).lt.3 .or. size(bary_out, 2).lt.pos .or. size(w_out).lt.pos) then
-      status = pm_err_invalid_argument
-      return
-    end if
-    npts = pos
-    rule_degree = pm_tri_dunavant_degree(degree)
-    bary_out(1:3, 1:pos) = bary(:, 1:pos)
-    w_out(1:pos) = w(1:pos)
-    status = pm_status_ok
-
-! Finished
-    return
-  end subroutine pm_tri_dunavant
-
-
-!=========================================================================================
-! Symmetric triangle rule, rule_degree >= degree, 18 <= degree <= 40: nodes
-! bary_out(1:3, 1:npts), weights w_out(1:npts).
-
-  pure subroutine pm_tri_orbits(degree, rule_degree, npts, bary_out, w_out, status)
-    implicit none
-
-! Parameters
-    integer, value :: degree
-    integer, intent(out) :: rule_degree, npts
-    real(dp), intent(out) :: bary_out(:, :), w_out(:)
-    integer, intent(out) :: status
-
-! Local variables
-    integer :: i, j, pos
+    integer :: r, i0
 
     npts = 0
     rule_degree = 0
     status = pm_err_invalid_argument
-    if (degree.lt.orbit_min_degree .or. degree.gt.pm_tri_orbit_max_degree) return
-    rule_degree = pm_tri_orbits_degree(degree)
-    i = (rule_degree - orbit_min_degree)/2 + 1
-    if (size(bary_out, 1).lt.3 .or. size(bary_out, 2).lt.orbit_npts(i) .or. &
-         size(w_out).lt.orbit_npts(i)) return
-    pos = 0
-    do j = orbit_first(i), orbit_first(i + 1) - 1
-      select case (orbit_mult(j))
-      case (1)
-        call orbit1(orbit_tab(1, j), bary_out, w_out, pos)
-      case (3)
-        call orbit3(orbit_tab(2, j), orbit_tab(1, j), bary_out, w_out, pos)
-      case default
-        call orbit6(1.0_dp - orbit_tab(2, j) - orbit_tab(3, j), orbit_tab(2, j), &
-             orbit_tab(3, j), orbit_tab(1, j), bary_out, w_out, pos)
-      end select
-    end do
-    npts = pos
+    if (degree.lt.1 .or. degree.gt.pm_tri_max_degree) return
+    call pm_tri_index(degree, r, rule_degree)
+    i0 = tri_start(r) - 1
+    npts = tri_start(r + 1) - tri_start(r)
+    bary(:, 1:npts) = pm_tri_b(:, i0 + 1:i0 + npts)
+    w(1:npts) = pm_tri_w(i0 + 1:i0 + npts)
     status = pm_status_ok
 
 ! Finished
     return
-  end subroutine pm_tri_orbits
+  end subroutine pm_tri_rule
 
 
 !=========================================================================================
-! Orbit-table degree: next even degree, 18 to 40.
-
-  pure integer function pm_tri_orbits_degree(degree)
-    implicit none
-
-! Parameters
-    integer, value :: degree
-
-! Local variables
-    integer :: d
-
-    d = min(max(degree, orbit_min_degree), pm_tri_orbit_max_degree)
-    pm_tri_orbits_degree = d + mod(d, 2)
-
-! Finished
-    return
-  end function pm_tri_orbits_degree
-
-
-!=========================================================================================
-! Rule degree of pm_tri_dunavant, 1 <= degree <= 17.
-
-  pure integer function pm_tri_dunavant_degree(degree)
-    implicit none
-
-! Parameters
-    integer, value :: degree
-
-! Local variables
-    integer, parameter :: table(pm_tri_table_max_degree) = [1, 2, 4, 4, 5, 6, 8, 8, 9, &
-         10, 12, 12, 13, 14, 17, 17, 17]
-
-    pm_tri_dunavant_degree = table(degree)
-
-! Finished
-    return
-  end function pm_tri_dunavant_degree
-
-
-!=========================================================================================
-! Collapsed Gauss rule on the triangle, 1 <= degree <= 40: (x, y) = (u, v(1 - u)),
+! Collapsed Gauss rule on the triangle, 18 <= degree <= 40: (x, y) = (u, v(1 - u)),
 ! weights 2 wu wv (1 - u); (degree + 3)/2 points in u, (degree + 2)/2 in v.
 
   pure subroutine pm_tri_product(degree, rule_degree, npts, bary, w, status)
@@ -874,37 +753,16 @@ contains
     integer, intent(out) :: status
 
 ! Local variables
-    real(dp) :: xu(32), wu(32), xv(32), wv(32), y
-    integer :: nu, nv, i, j, pos
+    integer :: i0
 
     npts = 0
     rule_degree = 0
-    if (degree.lt.1 .or. degree.gt.pm_tri_product_max_degree) then
-      status = pm_err_invalid_argument
-      return
-    end if
-    nu = (degree + 3)/2
-    nv = (degree + 2)/2
-    if (size(bary, 1).lt.3 .or. size(bary, 2).lt.nu*nv .or. size(w).lt.nu*nv) then
-      status = pm_err_invalid_argument
-      return
-    end if
-    call pm_gauss_1d(nu, xu, wu, status)
-    if (status.ne.pm_status_ok) return
-    call pm_gauss_1d(nv, xv, wv, status)
-    if (status.ne.pm_status_ok) return
-    pos = 0
-    do i = 1, nu
-      do j = 1, nv
-        pos = pos + 1
-        y = xv(j)*(1.0_dp - xu(i))
-        bary(1, pos) = 1.0_dp - xu(i) - y
-        bary(2, pos) = xu(i)
-        bary(3, pos) = y
-        w(pos) = 2.0_dp*wu(i)*wv(j)*(1.0_dp - xu(i))
-      end do
-    end do
-    npts = pos
+    status = pm_err_invalid_argument
+    if (degree.lt.18 .or. degree.gt.pm_tri_max_degree) return
+    i0 = prod_start(degree) - 1
+    npts = prod_start(degree + 1) - prod_start(degree)
+    bary(:, 1:npts) = prod_b(:, i0 + 1:i0 + npts)
+    w(1:npts) = prod_w(i0 + 1:i0 + npts)
     rule_degree = degree
     status = pm_status_ok
 
@@ -1109,84 +967,5 @@ contains
     return
   end function pm_fatan2
 
-
-!=========================================================================================
-! Append centroid, weight wt, to (bary, w); pos = node count.
-
-  pure subroutine orbit1(wt, bary, w, pos)
-    implicit none
-
-! Parameters
-    real(dp), value :: wt
-    real(dp), intent(inout) :: bary(:, :), w(:)
-    integer, intent(inout) :: pos
-
-    pos = pos + 1
-    bary(:, pos) = 1.0_dp/3.0_dp
-    w(pos) = wt
-
-! Finished
-    return
-  end subroutine orbit1
-
-
-!=========================================================================================
-! Append 3 permutations of (alpha, beta, beta), beta = (1 - alpha)/2, weight wt.
-
-  pure subroutine orbit3(alpha, wt, bary, w, pos)
-    implicit none
-
-! Parameters
-    real(dp), value :: alpha, wt
-    real(dp), intent(inout) :: bary(:, :), w(:)
-    integer, intent(inout) :: pos
-
-! Local variables
-    real(dp) :: beta
-    integer :: c
-
-    beta = 0.5_dp*(1.0_dp - alpha)
-    do c = 1, 3
-      pos = pos + 1
-      bary(:, pos) = beta
-      bary(c, pos) = alpha
-      w(pos) = wt
-    end do
-
-! Finished
-    return
-  end subroutine orbit3
-
-
-!=========================================================================================
-! Append 6 permutations of (a, b, c), weight wt.
-
-  pure subroutine orbit6(a, b, c, wt, bary, w, pos)
-    implicit none
-
-! Parameters
-    real(dp), value :: a, b, c, wt
-    real(dp), intent(inout) :: bary(:, :), w(:)
-    integer, intent(inout) :: pos
-
-! Local variables
-    real(dp) :: perm(3, 6)
-    integer :: q
-
-    perm(:, 1) = [a, b, c]
-    perm(:, 2) = [a, c, b]
-    perm(:, 3) = [b, a, c]
-    perm(:, 4) = [b, c, a]
-    perm(:, 5) = [c, a, b]
-    perm(:, 6) = [c, b, a]
-    do q = 1, 6
-      pos = pos + 1
-      bary(:, pos) = perm(:, q)
-      w(pos) = wt
-    end do
-
-! Finished
-    return
-  end subroutine orbit6
 
 end module pm_quadrature

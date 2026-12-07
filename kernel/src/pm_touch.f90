@@ -8,7 +8,9 @@ module pm_touch
 ! Constants
   use pm_kinds, only: dp, pi4
 ! Interfaces
-  use pm_quadrature, only: pm_gauss_1d, pm_tri_dunavant, pm_sinh_rule, pm_sinh_interval
+  use pm_quadrature, only: pm_gauss_1d, pm_sinh_rule, pm_sinh_interval
+  use pm_tables, only: tch_nl, tch_nd, tch_ga, tch_gc, tch_start, tch_bq, tch_tp, &
+       tch_wq, tch_mp
   use pm_shapes, only: pm_shape_nodes, pm_max_shapes
   use pm_geom, only: cross3
   use pm_far, only: pm_eik
@@ -139,7 +141,7 @@ contains
       ix = [1, 2, 3]
       e(:, 1) = pt(:, 2) - pt(:, 1)
       e(:, 2) = pt(:, 3) - pt(:, 1)
-      call setup(p, k, n, 0, 2, 2, dmax, ix, ix, .false., cx)
+      call setup(p, k, n, 0, 2, dmax, ix, ix, .false., cx)
       f(1) = face(.true., 0, 0, 0, 0, bary1, zero3, &
            bary2, zero3, bary3 - bary2, zero3, &
            e(:, 1), zero3, e(:, 2) - e(:, 1), zero3)
@@ -158,7 +160,7 @@ contains
       e(:, 1) = pt(:, ix(2)) - pt(:, ix(1))
       e(:, 2) = pt(:, ix(3)) - pt(:, ix(1))
       e(:, 3) = ps(:, iy(3)) - pt(:, ix(1))
-      call setup(p, k, n, 1, 1, 1, dmax, ix, iy, want_c, cx)
+      call setup(p, k, n, 1, 1, dmax, ix, iy, want_c, cx)
       f(1) = face(.true., 2, 0, 0, 0, bary3, bary2 - bary3, &
            bary1, zero3, bary3 - bary1, zero3, &
            e(:, 2), e(:, 1) - e(:, 2), -e(:, 3), zero3)
@@ -180,7 +182,7 @@ contains
       e(:, 2) = pt(:, ix(3)) - pt(:, ix(1))
       e(:, 3) = ps(:, iy(2)) - pt(:, ix(1))
       e(:, 4) = ps(:, iy(3)) - pt(:, ix(1))
-      call setup(p, k, n, 2, 0, 0, dmax, ix, iy, want_c, cx)
+      call setup(p, k, n, 2, 0, dmax, ix, iy, want_c, cx)
       f(1) = face(.true., 3, 1, 1, 0, bary3, bary2 - bary3, &
            bary1, zero3, bary2 - bary1, bary3 - bary2, &
            e(:, 2), e(:, 1) - e(:, 2), -e(:, 3), e(:, 3) - e(:, 4))
@@ -257,7 +259,7 @@ contains
       iy = [ja, jb, 6 - ja - jb]
       e(:, 1) = pt(:, ib) - pt(:, ia)
       e(:, 3) = ps(:, iy(3)) - pt(:, ia)
-      call setup(p, k, n, 0, 1, 1, dmax, ix, iy, .false., cx)
+      call setup(p, k, n, 0, 1, dmax, ix, iy, .false., cx)
       f(1) = face(.true., 0, 0, 0, 0, bary2, zero3, &
            bary1, zero3, bary3 - bary1, zero3, &
            e(:, 1), zero3, -e(:, 3), zero3)
@@ -278,7 +280,7 @@ contains
       e(:, 1) = pt(:, i1) - pt(:, i0)
       e(:, 3) = ps(:, iy(2)) - pt(:, i0)
       e(:, 4) = ps(:, iy(3)) - pt(:, i0)
-      call setup(p, k, n, 1, 0, 0, dmax, ix, iy, .false., cx)
+      call setup(p, k, n, 1, 0, dmax, ix, iy, .false., cx)
       f(1) = face(.true., 0, 1, 1, 0, bary2, zero3, &
            bary1, zero3, bary2 - bary1, bary3 - bary2, &
            e(:, 1), zero3, -e(:, 3), e(:, 3) - e(:, 4))
@@ -303,27 +305,24 @@ contains
 
 !=========================================================================================
 ! Pair tables: orders (base n, middle nmid, max nj oscillation points for diameter dmax),
-! Lagrange nodes in t, Legendre coefficients of t^ka (1-t)^kb L_m(t) (C kernel t^(ka-1);
-! k = 0: p+2 Gauss nodes, weights), shared-simplex rule of dimension sdim, shape
-! exponents at local vertices ix, iy.
+! shape exponents at local vertices ix, iy; from pm_tables: Lagrange nodes in t, Legendre
+! coefficients of t^ka (1-t)^kb L_m(t) (C kernel t^(ka-1); k = 0: p+2 Gauss nodes,
+! weights), tensor points on the shared simplex of dimension kb.
 
-  pure subroutine setup(p, k, n, ka, kb, sdim, dmax, ix, iy, wantc, c)
+  pure subroutine setup(p, k, n, ka, kb, dmax, ix, iy, wantc, c)
     implicit none
 
 ! Parameters
     integer, value :: p
     complex(dp), value :: k
-    integer, value :: n, ka, kb, sdim
+    integer, value :: n, ka, kb
     real(dp), value :: dmax
     integer, intent(in) :: ix(3), iy(3)
     logical, value :: wantc
     type(pair_tables), intent(out) :: c
 
 ! Local variables
-    real(dp) :: tl(max_lagrange), wl(max_lagrange), xg(max_legendre + 1)
-    real(dp) :: wg(max_legendre + 1), leg(0:max_legendre), mu(3, max_simplex)
-    real(dp) :: wmu(max_simplex), xq(4), wxq(4), lag
-    integer :: abc(3, pm_max_shapes), st, rd, nqt, it, ml, j, q
+    integer :: abc(3, pm_max_shapes), st, j, t, i0
 
     c%p = p
     c%m = (p + 1)*(p + 2)/2
@@ -341,62 +340,18 @@ contains
     end do
     c%nmid = max(2, c%n - 2)
     c%nj = min(max_extra, ceiling(0.5_dp*c%ak*dmax))
-    c%ga = 0
-    c%gc = 0
-    c%nl = merge(p + 2, 2*p + 1, c%stat)
-    call pm_gauss_1d(c%nl, tl, wl, st)
-    if (c%stat) then
-      c%nd = 0
-      c%ga(0, 1:c%nl) = wl(1:c%nl)*tl(1:c%nl)**ka*(1 - tl(1:c%nl))**kb
-      if (ka.gt.0) c%gc(0, 1:c%nl) = wl(1:c%nl)*tl(1:c%nl)**(ka - 1)*(1 - tl(1:c%nl))**kb
-    else
-      ! ga(j, ml) = (2j+1) int_0^1 t^ka (1-t)^kb L_ml(t) P_j(2t-1) dt, nd + 1 nodes.
-      c%nd = ka + kb + c%nl - 1
-      call pm_gauss_1d(c%nd + 1, xg, wg, st)
-      do it = 1, c%nd + 1
-        leg(0) = 1
-        leg(1) = 2*xg(it) - 1
-        do j = 1, c%nd - 1
-          leg(j + 1) = ((2*j + 1)*leg(1)*leg(j) - j*leg(j - 1))/(j + 1)
-        end do
-        do ml = 1, c%nl
-          lag = wg(it)*(1 - xg(it))**kb
-          do j = 1, c%nl
-            if (j.ne.ml) lag = lag*(xg(it) - tl(j))/(tl(ml) - tl(j))
-          end do
-          do j = 0, c%nd
-            c%ga(j, ml) = c%ga(j, ml) + (2*j + 1)*lag*xg(it)**ka*leg(j)
-            if (ka.gt.0) c%gc(j, ml) = c%gc(j, ml) + (2*j + 1)*lag*xg(it)**(ka - 1)*leg(j)
-          end do
-        end do
-      end do
-    end if
-    select case (sdim)
-    case (0)
-      nqt = 1
-      mu(:, 1) = bary1
-      wmu(1) = 1
-    case (1)
-      nqt = p + 1
-      call pm_gauss_1d(nqt, xq, wxq, st)
-      mu(1, 1:nqt) = 1 - xq(1:nqt)
-      mu(2, 1:nqt) = xq(1:nqt)
-      mu(3, 1:nqt) = 0
-      wmu(1:nqt) = wxq(1:nqt)
-    case default
-      call pm_tri_dunavant(2*p, rd, nqt, mu, wmu, st)
-      wmu(1:nqt) = 0.5_dp*wmu(1:nqt)
-    end select
-    c%np = 0
-    do q = 1, nqt
-      do ml = 1, c%nl
-        c%np = c%np + 1
-        c%bq(:, c%np) = (1 - tl(ml))*mu(:, q)
-        c%tp(c%np) = tl(ml)
-        c%wq(c%np) = wmu(q)
-        c%mp(c%np) = ml
-      end do
-    end do
+    ! Table t: case (ka, kb) (pm_tables order), order p, k = 0.
+    t = 3*(2 - ka - kb) + kb + 1 + 5*(p - 1) + merge(15, 0, c%stat)
+    c%nl = tch_nl(t)
+    c%nd = tch_nd(t)
+    c%ga = tch_ga(:, :, t)
+    c%gc = tch_gc(:, :, t)
+    i0 = tch_start(t) - 1
+    c%np = tch_start(t + 1) - tch_start(t)
+    c%bq(:, 1:c%np) = tch_bq(:, i0 + 1:i0 + c%np)
+    c%tp(1:c%np) = tch_tp(i0 + 1:i0 + c%np)
+    c%wq(1:c%np) = tch_wq(i0 + 1:i0 + c%np)
+    c%mp(1:c%np) = tch_mp(i0 + 1:i0 + c%np)
 ! Finished
     return
   end subroutine setup

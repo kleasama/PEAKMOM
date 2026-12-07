@@ -3,7 +3,7 @@
   doc: [sec:far]
   src: [kernel/src/pm_far.f90#pm_far_tri, kernel/src/pm_far.f90#pm_far_edge,
         kernel/src/pm_far_core.inc, kernel/src/pm_far.f90#pm_far_rule_degree]
-  uses: [orders.far, quad.dunavant, quad.orbits, route.far.eik, theory.mom.G]
+  uses: [orders.far, quad.dunavant, quad.orbits, route.far.tables, route.far.eik, theory.mom.G]
   tests: [test.operators, test.accuracy]
   reuse: true
 - id: route.far.eik
@@ -11,6 +11,7 @@
   doc: [sec:far]
   src: [kernel/src/pm_far.f90#pm_eik]
 - id: route.far.tables
-  is: far rule tables filled once at init
-  src: [kernel/src/pm_far.f90#pm_far_tables]
-  uses: [api.runtime]
+  is: weighted shapes of all triangle and edge rules, p = 1-3, as constant expressions
+  doc: [tab:rules]
+  src: [kernel/src/pm_far.f90#far_setup]
+  uses: [quad.tables]

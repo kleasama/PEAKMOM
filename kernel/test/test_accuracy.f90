@@ -22,14 +22,7 @@ program test_accuracy
   complex(dp) :: s(10, 1), sp(10, 1), gs(3, 10, 1), rs(10), rsp(10)
   integer :: st(2), u, ncase, ic, p, m, npt, ip, nfail, io
 
-  interface
-    subroutine pm_init() bind(c, name='pm_init')
-      implicit none
-    end subroutine pm_init
-  end interface
-
   call get_command_argument(1, dir)
-  call pm_init()
   nfail = 0
   worst = 0
 

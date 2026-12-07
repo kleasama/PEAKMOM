@@ -19,6 +19,7 @@ module pm_moments
   use pm_far, only: pm_far_tri, pm_far_edge
   use pm_point, only: pm_point_eval
   use pm_pw, only: pm_pw_eval, pm_pw_order
+  use pm_quadrature, only: pm_gauss_max_n
 
   implicit none
 
@@ -62,6 +63,8 @@ module pm_moments
   integer, parameter :: frz_near = 12, frz_point = 12
   integer, parameter :: frz_self = 10, frz_edge = 14, frz_vertex = 12, frz_narrow = 22
   real(dp), parameter :: frz_angle = 20.0_dp
+! Degrees per radian.
+  real(dp), parameter :: deg_rad = 57.295779513082320877_dp
   real(dp), parameter :: frz_kd(5) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 16.0_dp]
   integer, parameter :: frz_rem(6) = [6, 8, 10, 14, 22, 40]
   real(dp), parameter :: frz_r(2) = [0.5_dp, 1.0_dp]
@@ -745,8 +748,7 @@ contains
     pure real(dp) function ang(u, v)
       real(dp), intent(in) :: u(3), v(3)
 
-      ang = acos(max(-1.0_dp, min(1.0_dp, dot_product(u, v)/norm2(u)/norm2(v))))* &
-           (45.0_dp/atan(1.0_dp))
+      ang = acos(max(-1.0_dp, min(1.0_dp, dot_product(u, v)/norm2(u)/norm2(v))))*deg_rad
     end function ang
 
     ! True if v in cone of rays w (both coefficients >= 0).
@@ -866,7 +868,7 @@ contains
 
 ! Local variables
     real(dp) :: dm
-    integer :: m
+    integer :: m, n
 
     call source_check(ps, p, k, opts, dm, status)
     if (status.ne.pm_status_ok) return
@@ -874,9 +876,10 @@ contains
     if (.not.all(ieee_is_finite(dirs))) return
     status = pm_err_invalid_argument
     if (.not.all(abs(norm2(dirs, dim=1) - 1.0_dp).le.1.0e-9_dp)) return
+    n = merge(opts%order, pm_pw_order(abs(k)*dm), opts%order.gt.0)
+    if (n.gt.pm_gauss_max_n) return
     m = (p + 1)*(p + 2)/2
-    call pm_pw_eval(ps, p, k, dirs, merge(opts%order, pm_pw_order(abs(k)*dm), &
-         opts%order.gt.0), pmom)
+    call pm_pw_eval(ps, p, k, dirs, n, pmom)
     status = pm_status_ok
     if (.not.finite_block(pmom(1:m, 1:size(dirs, 2)))) status = pm_err_nonfinite_input
 

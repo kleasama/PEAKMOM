@@ -39,13 +39,6 @@ module test_common
     end subroutine one_check
   end interface
 
-! pm_init: fills the quadrature tables once.
-  interface
-    subroutine init() bind(c, name='pm_init')
-      implicit none
-    end subroutine init
-  end interface
-
 contains
 
 !=========================================================================================
@@ -243,8 +236,8 @@ contains
 
 
 !=========================================================================================
-! Calls init, then one for every check named on the command line; stops with code 1 when
-! a check failed.
+! Calls one for every check named on the command line; stops with code 1 when a check
+! failed.
 
   subroutine run_checks(one)
     implicit none
@@ -257,7 +250,6 @@ contains
     integer :: ic
 
     if (command_argument_count().eq.0) error stop 'name the checks to run'
-    call init()
     do ic = 1, command_argument_count()
       call get_command_argument(ic, name)
       call one(trim(name))

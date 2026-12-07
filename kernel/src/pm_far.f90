@@ -7,10 +7,10 @@ module pm_far
   use, intrinsic :: iso_fortran_env, only: int64
   use pm_kinds, only: dp, pi4
 ! Interfaces
-  use pm_shapes, only: pm_max_shapes, pm_shape_nodes
-  use pm_quadrature, only: pm_tri_table_max_degree, pm_tri_table_max_points, &
-       pm_tri_dunavant, pm_tri_dunavant_degree, pm_tri_orbit_max_degree, &
-       pm_tri_orbit_max_points, pm_tri_orbits, pm_tri_orbits_degree, pm_gauss_1d
+  use pm_shapes, only: pm_max_shapes, node_abc
+  use pm_quadrature, only: pm_tri_max_degree, pm_tri_b, pm_tri_w, pm_tri_index, &
+       pm_gauss_1d
+  use pm_tables, only: tri_npt, tri_start, gl_x, gl_w
   use pm_geom, only: cross3
 
   implicit none
@@ -22,27 +22,103 @@ module pm_far
   public :: pm_far_tri
   public :: pm_far_edge
   public :: pm_far_rule_degree
-  public :: pm_far_tables
   public :: pm_eik
 
 ! Constant definitions
 ! Max Gauss points per edge direction, max rule degree, max triangle-rule points,
 ! observation points per exp(ikR) strip.
   integer, parameter :: max_gauss = 21
-  integer, parameter :: pm_far_maxdeg = pm_tri_orbit_max_degree
-  integer, parameter :: max_points = pm_tri_orbit_max_points
+  integer, parameter :: pm_far_maxdeg = pm_tri_max_degree
+  integer, parameter :: max_points = 294
   integer, parameter :: strip_len = 32
 ! Max observation points of pairs done together (>= max_points).
   integer, parameter :: max_obs = 512
-! Dunavant rules with weighted shapes per order; filled once by pm_far_tables.
-  integer, parameter :: table_rules = 12
-  integer, parameter :: table_degrees(table_rules) = [1, 2, 4, 5, 6, 8, 9, 10, 12, 13, &
-       14, 17]
-  logical, save :: table_ready = .false.
-  integer, save :: table_nq(table_rules)
-  real(dp), save :: table_bq(3, pm_tri_table_max_points, table_rules)
-  real(dp), save :: table_wq(pm_tri_table_max_points, table_rules)
-  real(dp), save :: table_nw(pm_max_shapes, pm_tri_table_max_points, 3, table_rules)
+! Weighted shapes, order p, rows f(4 (c - 1) + a + 1) = R(a, lambda_c) of pm_shapes at
+! t = p lambda_c.  Triangle: nw_p(j, i) = pm_tri_w(i) N_j at pm_tri_b(:, i), all rules.
+! Edge l (vertex l + 1 to l + 2), Gauss rules 1 to max_gauss: ne_p(j + m (l - 1), k) =
+! gl_w(k) N_j; fe rows: lambda = x, 1 - x, 0 (x = gl_x(k)); ebase: first row of (c, l).
+  integer, private :: j, l
+  integer, parameter :: ne_n = max_gauss*(max_gauss + 1)/2
+  integer, parameter :: ebase(3, 3) = reshape([8, 4, 0, 0, 8, 4, 4, 0, 8], [3, 3])
+  real(dp), parameter :: one_q(tri_npt) = spread(1.0_dp, 1, tri_npt)
+  real(dp), parameter :: one_e(ne_n) = spread(1.0_dp, 1, ne_n)
+  real(dp), parameter :: ex(3, ne_n) = transpose(reshape([gl_x(1:ne_n), &
+       1 - gl_x(1:ne_n), 0*gl_x(1:ne_n)], [ne_n, 3]))
+  real(dp), parameter :: tq1(3, tri_npt) = 1*pm_tri_b
+  real(dp), parameter :: sq1(3, tri_npt) = tq1*(tq1 - 1)/2
+  real(dp), parameter :: cq1(3, tri_npt) = sq1*(tq1 - 2)/3
+  real(dp), parameter :: fq1(12, tri_npt) = transpose(reshape([ &
+       one_q, tq1(1, :), sq1(1, :), cq1(1, :), &
+       one_q, tq1(2, :), sq1(2, :), cq1(2, :), &
+       one_q, tq1(3, :), sq1(3, :), cq1(3, :)], [tri_npt, 12]))
+  real(dp), parameter :: nw1(3, tri_npt) = spread(pm_tri_w, 1, 3)* &
+       fq1(node_abc(1, 1:3, 1) + 1, :)*fq1(node_abc(2, 1:3, 1) + 5, :)* &
+       fq1(node_abc(3, 1:3, 1) + 9, :)
+  real(dp), parameter :: te1(3, ne_n) = 1*ex
+  real(dp), parameter :: se1(3, ne_n) = te1*(te1 - 1)/2
+  real(dp), parameter :: ce1(3, ne_n) = se1*(te1 - 2)/3
+  real(dp), parameter :: fe1(12, ne_n) = transpose(reshape([ &
+       one_e, te1(1, :), se1(1, :), ce1(1, :), &
+       one_e, te1(2, :), se1(2, :), ce1(2, :), &
+       one_e, te1(3, :), se1(3, :), ce1(3, :)], [ne_n, 12]))
+  integer, parameter :: ie1_1(9) = [((ebase(1, l) + node_abc(1, j, 1) + 1, &
+       j = 1, 3), l = 1, 3)]
+  integer, parameter :: ie1_2(9) = [((ebase(2, l) + node_abc(2, j, 1) + 1, &
+       j = 1, 3), l = 1, 3)]
+  integer, parameter :: ie1_3(9) = [((ebase(3, l) + node_abc(3, j, 1) + 1, &
+       j = 1, 3), l = 1, 3)]
+  real(dp), parameter :: ne1(9, ne_n) = spread(gl_w(1:ne_n), 1, 9)* &
+       fe1(ie1_1, :)*fe1(ie1_2, :)*fe1(ie1_3, :)
+  real(dp), parameter :: tq2(3, tri_npt) = 2*pm_tri_b
+  real(dp), parameter :: sq2(3, tri_npt) = tq2*(tq2 - 1)/2
+  real(dp), parameter :: cq2(3, tri_npt) = sq2*(tq2 - 2)/3
+  real(dp), parameter :: fq2(12, tri_npt) = transpose(reshape([ &
+       one_q, tq2(1, :), sq2(1, :), cq2(1, :), &
+       one_q, tq2(2, :), sq2(2, :), cq2(2, :), &
+       one_q, tq2(3, :), sq2(3, :), cq2(3, :)], [tri_npt, 12]))
+  real(dp), parameter :: nw2(6, tri_npt) = spread(pm_tri_w, 1, 6)* &
+       fq2(node_abc(1, 1:6, 2) + 1, :)*fq2(node_abc(2, 1:6, 2) + 5, :)* &
+       fq2(node_abc(3, 1:6, 2) + 9, :)
+  real(dp), parameter :: te2(3, ne_n) = 2*ex
+  real(dp), parameter :: se2(3, ne_n) = te2*(te2 - 1)/2
+  real(dp), parameter :: ce2(3, ne_n) = se2*(te2 - 2)/3
+  real(dp), parameter :: fe2(12, ne_n) = transpose(reshape([ &
+       one_e, te2(1, :), se2(1, :), ce2(1, :), &
+       one_e, te2(2, :), se2(2, :), ce2(2, :), &
+       one_e, te2(3, :), se2(3, :), ce2(3, :)], [ne_n, 12]))
+  integer, parameter :: ie2_1(18) = [((ebase(1, l) + node_abc(1, j, 2) + 1, &
+       j = 1, 6), l = 1, 3)]
+  integer, parameter :: ie2_2(18) = [((ebase(2, l) + node_abc(2, j, 2) + 1, &
+       j = 1, 6), l = 1, 3)]
+  integer, parameter :: ie2_3(18) = [((ebase(3, l) + node_abc(3, j, 2) + 1, &
+       j = 1, 6), l = 1, 3)]
+  real(dp), parameter :: ne2(18, ne_n) = spread(gl_w(1:ne_n), 1, 18)* &
+       fe2(ie2_1, :)*fe2(ie2_2, :)*fe2(ie2_3, :)
+  real(dp), parameter :: tq3(3, tri_npt) = 3*pm_tri_b
+  real(dp), parameter :: sq3(3, tri_npt) = tq3*(tq3 - 1)/2
+  real(dp), parameter :: cq3(3, tri_npt) = sq3*(tq3 - 2)/3
+  real(dp), parameter :: fq3(12, tri_npt) = transpose(reshape([ &
+       one_q, tq3(1, :), sq3(1, :), cq3(1, :), &
+       one_q, tq3(2, :), sq3(2, :), cq3(2, :), &
+       one_q, tq3(3, :), sq3(3, :), cq3(3, :)], [tri_npt, 12]))
+  real(dp), parameter :: nw3(10, tri_npt) = spread(pm_tri_w, 1, 10)* &
+       fq3(node_abc(1, 1:10, 3) + 1, :)*fq3(node_abc(2, 1:10, 3) + 5, :)* &
+       fq3(node_abc(3, 1:10, 3) + 9, :)
+  real(dp), parameter :: te3(3, ne_n) = 3*ex
+  real(dp), parameter :: se3(3, ne_n) = te3*(te3 - 1)/2
+  real(dp), parameter :: ce3(3, ne_n) = se3*(te3 - 2)/3
+  real(dp), parameter :: fe3(12, ne_n) = transpose(reshape([ &
+       one_e, te3(1, :), se3(1, :), ce3(1, :), &
+       one_e, te3(2, :), se3(2, :), ce3(2, :), &
+       one_e, te3(3, :), se3(3, :), ce3(3, :)], [ne_n, 12]))
+  integer, parameter :: ie3_1(30) = [((ebase(1, l) + node_abc(1, j, 3) + 1, &
+       j = 1, 10), l = 1, 3)]
+  integer, parameter :: ie3_2(30) = [((ebase(2, l) + node_abc(2, j, 3) + 1, &
+       j = 1, 10), l = 1, 3)]
+  integer, parameter :: ie3_3(30) = [((ebase(3, l) + node_abc(3, j, 3) + 1, &
+       j = 1, 10), l = 1, 3)]
+  real(dp), parameter :: ne3(30, ne_n) = spread(gl_w(1:ne_n), 1, 30)* &
+       fe3(ie3_1, :)*fe3(ie3_2, :)*fe3(ie3_3, :)
 
 contains
 
@@ -146,24 +222,29 @@ contains
     complex(dp), intent(inout) :: b(:, :)
 
 ! Local variables
-    real(dp) :: bq(3, max_points), wq(max_points), nw(pm_max_shapes, max_points)
+    real(dp) :: bq(3, max_points), nw(pm_max_shapes, max_points)
     real(dp) :: y(max_points, 3)
-    real(dp) :: tg(max_gauss), wg(max_gauss), be(3, max_gauss)
+    real(dp) :: tg(max_gauss), wg(max_gauss)
     real(dp) :: ne(pm_max_shapes, max_gauss), h(max_gauss, pm_max_shapes, 2)
     real(dp) :: x(max_gauss, 3), r(max_gauss), er(max_gauss), ei(max_gauss)
     real(dp) :: e(3), f1(3), f2(3), f3(3), s
-    integer :: m, nq, ng, ia, ib, j, i1, i2, st
+    integer :: m, nq, ng, ia, ib, j, i1, i2, st, k0
 
     m = (p + 1)*(p + 2)/2
-    call far_setup(deg, p, nq, bq, wq, nw)
+    call far_setup(deg, p, nq, bq, nw)
     ng = max(1, min(max_gauss, (deg + 2)/2))
     call pm_gauss_1d(ng, tg, wg, st)
     i1 = 1 + mod(l, 3)
     i2 = 1 + mod(i1, 3)
-    be(:, 1:ng) = 0
-    be(i1, 1:ng) = 1 - tg(1:ng)
-    be(i2, 1:ng) = tg(1:ng)
-    call weighted_shapes(p, ng, be, wg, ne)
+    k0 = ng*(ng - 1)/2
+    select case (p)
+    case (1)
+      ne(1:3, 1:ng) = ne1(3*l - 2:3*l, k0 + 1:k0 + ng)
+    case (2)
+      ne(1:6, 1:ng) = ne2(6*l - 5:6*l, k0 + 1:k0 + ng)
+    case default
+      ne(1:10, 1:ng) = ne3(10*l - 9:10*l, k0 + 1:k0 + ng)
+    end select
 
     ! Nodes relative to pt(:, i1), x = t e on edge; s = |e| |T'|/(4 pi).
     e = pt(:, i2) - pt(:, i1)
@@ -203,60 +284,32 @@ contains
 
 
 !=========================================================================================
-! Triangle rule, degree d = max(1, min(deg, pm_far_maxdeg)): nodes bq(:, 1:nq), weights
-! wq (sum 1); Dunavant for d <= 17, else node-elimination rule of next even degree
-! (a third fewer points than Gauss product).
+! Symmetric rule of degree pm_far_rule_degree(deg): nodes bq(:, 1:nq), order-p weighted
+! shapes nw(1:m, 1:nq).
 
-  pure subroutine far_rule(deg, nq, bq, wq)
-    implicit none
-
-! Parameters
-    integer, value :: deg
-    integer, intent(out) :: nq
-    real(dp), intent(out) :: bq(:, :), wq(:)
-
-! Local variables
-    integer :: d, rd, st
-
-    d = max(1, min(deg, pm_far_maxdeg))
-    if (d.le.pm_tri_table_max_degree) then
-      call pm_tri_dunavant(d, rd, nq, bq, wq, st)
-      wq(1:nq) = wq(1:nq)/sum(wq(1:nq))
-    else
-      call pm_tri_orbits(d, rd, nq, bq, wq, st)
-    end if
-
-! Finished
-    return
-  end subroutine far_rule
-
-
-!=========================================================================================
-! Rule of degree deg with order-p weighted shapes; from tables when filled.
-
-  pure subroutine far_setup(deg, p, nq, bq, wq, nw)
+  pure subroutine far_setup(deg, p, nq, bq, nw)
     implicit none
 
 ! Parameters
     integer, value :: deg, p
     integer, intent(out) :: nq
-    real(dp), intent(out) :: bq(:, :), wq(:), nw(:, :)
+    real(dp), intent(out) :: bq(:, :), nw(:, :)
 
 ! Local variables
-    integer :: d, i, m
+    integer :: r, rd, i0
 
-    d = pm_far_rule_degree(deg)
-    if (table_ready .and. d.le.pm_tri_table_max_degree) then
-      i = findloc(table_degrees, d, 1)
-      m = (p + 1)*(p + 2)/2
-      nq = table_nq(i)
-      bq(:, 1:nq) = table_bq(:, 1:nq, i)
-      wq(1:nq) = table_wq(1:nq, i)
-      nw(1:m, 1:nq) = table_nw(1:m, 1:nq, p, i)
-    else
-      call far_rule(deg, nq, bq, wq)
-      call weighted_shapes(p, nq, bq, wq, nw)
-    end if
+    call pm_tri_index(max(1, min(deg, pm_far_maxdeg)), r, rd)
+    i0 = tri_start(r) - 1
+    nq = tri_start(r + 1) - tri_start(r)
+    bq(:, 1:nq) = pm_tri_b(:, i0 + 1:i0 + nq)
+    select case (p)
+    case (1)
+      nw(1:3, 1:nq) = nw1(:, i0 + 1:i0 + nq)
+    case (2)
+      nw(1:6, 1:nq) = nw2(:, i0 + 1:i0 + nq)
+    case default
+      nw(1:10, 1:nq) = nw3(:, i0 + 1:i0 + nq)
+    end select
 
 ! Finished
     return
@@ -264,30 +317,7 @@ contains
 
 
 !=========================================================================================
-! Fills rule tables (once, before first evaluation on any thread).
-
-  subroutine pm_far_tables() bind(c, name='pm_far_tables')
-    implicit none
-
-! Local variables
-    integer :: i, p
-
-    do i = 1, table_rules
-      call far_rule(table_degrees(i), table_nq(i), table_bq(:, :, i), table_wq(:, i))
-      do p = 1, 3
-        call weighted_shapes(p, table_nq(i), table_bq(:, :, i), table_wq(:, i), &
-             table_nw(:, :, p, i))
-      end do
-    end do
-    table_ready = .true.
-
-! Finished
-    return
-  end subroutine pm_far_tables
-
-
-!=========================================================================================
-! Degree far_rule uses for deg; equal degree = same rule.
+! Rule degree far_setup uses for deg; equal degree = same rule.
 
   pure integer function pm_far_rule_degree(deg)
     implicit none
@@ -295,48 +325,14 @@ contains
 ! Parameters
     integer, value :: deg
 
-    pm_far_rule_degree = max(1, min(deg, pm_far_maxdeg))
-    if (pm_far_rule_degree.le.pm_tri_table_max_degree) then
-      pm_far_rule_degree = pm_tri_dunavant_degree(pm_far_rule_degree)
-    else
-      pm_far_rule_degree = pm_tri_orbits_degree(pm_far_rule_degree)
-    end if
+! Local variables
+    integer :: r
+
+    call pm_tri_index(max(1, min(deg, pm_far_maxdeg)), r, pm_far_rule_degree)
 
 ! Finished
     return
   end function pm_far_rule_degree
-
-
-!=========================================================================================
-! nw(j, i) = wq(i) N_j(bq(:, i)), i <= n, pm_shapes node order.
-
-  pure subroutine weighted_shapes(p, n, bq, wq, nw)
-    implicit none
-
-! Parameters
-    integer, value :: p, n
-    real(dp), intent(in) :: bq(:, :), wq(:)
-    real(dp), intent(out) :: nw(:, :)
-
-! Local variables
-    real(dp) :: t(3), f(0:3, 3)
-    integer :: abc(3, pm_max_shapes), i, j, st
-
-    call pm_shape_nodes(p, abc, st)
-    f(0, :) = 1
-    do i = 1, n
-      t = p*bq(:, i)
-      f(1, :) = t
-      f(2, :) = t*(t - 1)/2
-      f(3, :) = f(2, :)*(t - 2)/3
-      do j = 1, (p + 1)*(p + 2)/2
-        nw(j, i) = wq(i)*f(abc(1, j), 1)*f(abc(2, j), 2)*f(abc(3, j), 3)
-      end do
-    end do
-
-! Finished
-    return
-  end subroutine weighted_shapes
 
 
 !=========================================================================================
