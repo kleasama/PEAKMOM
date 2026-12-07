@@ -15,7 +15,7 @@ program test_extremes
 ! Interfaces
   use pm_geom, only: cross3, tri_normal
   use pm_quadrature, only: pm_gauss_1d
-  use pm_api, only: peakmom_opts, peakmom_opts_default, peakmom_eval_moments_pair, &
+  use test_shim, only: peakmom_opts, peakmom_opts_default, peakmom_eval_moments_pair, &
        peakmom_eval_point_moments
   use test_common, only: vt, check, run_checks
 

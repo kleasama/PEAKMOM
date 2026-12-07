@@ -22,12 +22,17 @@ function plate
   T = sparse([1:numel(n), 1:numel(n)], [half(n); half(n + 1)], [ones(size(n)); -ones(size(n))], ...
              numel(n), 3*nt);
 
-  % 3. Every pair of triangles in one call, on all threads: L(a, b, t, s) = <f_a, L f_b>.
-  res = peakmom('blocks', verts, verts, K, 1, 1, struct('tol', 1e-6));
-  assert(~any(res.status(:)), 'max est %g', max(res.est(:)));
+  % 3. Each pair of triangles: L(a, b, t, s) = <f_a, L f_b>.
+  L = zeros(3, 3, nt, nt);
+  for s = 1:nt
+    for t = 1:nt
+      r = peakmom('pair', verts(:, :, t), verts(:, :, s), K, 1);
+      L(:, :, t, s) = r.L;
+    end
+  end
 
   % 4. eta Z I = V over the unknowns.
-  Z = ETA*T*reshape(permute(res.L, [1 3 2 4]), 3*nt, 3*nt)*T.';
+  Z = ETA*T*reshape(permute(L, [1 3 2 4]), 3*nt, 3*nt)*T.';
   current = Z\tested_wave(verts, T, K, [1; 0; 0], [0; 0; -1]);
 
   % 6. sigma/lambda^2 of the theta component in the plane phi = 0: far field at d = -r.
@@ -43,11 +48,17 @@ end
 function w = tested_wave(verts, T, K, u, d)
   half = zeros(size(T, 2), size(d, 2));
   for t = 1:size(verts, 3)
-    b = peakmom('basis', 1, verts(:, :, t));                           % b.fk(c, j, a) = f_a(p_j).c
-    m = peakmom('pw', verts(:, :, t), K, d, 1, struct('tol', 1e-10));
-    assert(m.status == 0, 'est %g', m.est);
+    v = verts(:, :, t);
+    P = zeros(3, size(d, 2));
+    for i = 1:size(d, 2)
+      m = peakmom('pw', v, K, d(:, i), 1);
+      P(:, i) = m.P;
+    end
+    a2 = norm(cross(v(:, 2) - v(:, 1), v(:, 3) - v(:, 1)));
     for a = 1:3
-      half(a + 3*(t - 1), :) = sum((b.fk(:, :, a).'*u).*m.P, 1);
+      l = norm(v(:, mod(a, 3) + 1) - v(:, mod(a + 1, 3) + 1));
+      fk = l/a2*(v - v(:, a));                                         % f_a(p_j), RWG half function
+      half(a + 3*(t - 1), :) = sum((fk.'*u).*P, 1);
     end
   end
   w = T*half;

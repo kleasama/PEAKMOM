@@ -3,7 +3,7 @@ and of the ogive at 1.18 GHz by RWG Galerkin CFIE through PEAKMOM, on parametric
 
 Azimuth phi sweeps the plane z = 0 of the body axis x; phi = 0 looks at the +x end (the almond's point); HH has
 E in that plane, VV along z.  Reference curves (dBsm vs phi) are overlaid when validation/data/<target>_<pol>.csv
-exist; the tables report the fill, the pairs not meeting tol and the RCS at a few angles per mesh.
+exist; the tables report the fill and the RCS at a few angles per mesh.
 """
 import argparse
 import os
@@ -85,10 +85,10 @@ def body_mesh(target, h, hmin, npsi=None, uniform=False):
     return np.array(P), np.array(T)
 
 
-def monostatic(mesh, k, phis, tol, threads=0):
+def monostatic(mesh, k, phis, order=0):
     """Monostatic RCS (m^2) by EFIE, MFIE and CFIE for HH and VV at the azimuths phis (radians) in the plane
-    z = 0: out[form][pol], the pairs not meeting tol and the condition estimates per form."""
-    ZL, ZM, not_met = fill(mesh, k, tol, threads)
+    z = 0: out[form][pol] and the condition estimates per form."""
+    ZL, ZM = fill(mesh, k, order)
     kh = -np.stack([np.cos(phis), np.sin(phis), np.zeros_like(phis)], 1)
     H = moments(mesh, k, kh)                                             # (slots, angles, 3)
     Nd = mesh.todof(H)                                                   # (dofs, angles, 3)
@@ -108,7 +108,7 @@ def monostatic(mesh, k, phis, tol, threads=0):
             coef = I[:, i*len(phis):(i + 1)*len(phis)]                   # (dofs, angles)
             F = 1j*k*ETA/(4*np.pi)*np.einsum('dc,dc->d', p, np.einsum('nd,ndc->dc', coef, Nd))
             out[form][pol] = 4*np.pi*np.abs(F)**2
-    return out, not_met, cond
+    return out, cond
 
 
 def reference(target, pol):
@@ -122,15 +122,14 @@ if __name__ == '__main__':
     ap.add_argument('--h', default='0.125,0.0625', help='edge targets in wavelengths, one mesh each')
     ap.add_argument('--hmin', type=float, default=0.02, help='smallest axial step in wavelengths')
     ap.add_argument('--uniform', action='store_true', help='stations uniformly spaced: needles at the tips')
-    ap.add_argument('--tol', type=float, default=1e-6)
-    ap.add_argument('--threads', type=int, default=0)
+    ap.add_argument('--order', type=int, default=0, help='0: default orders; > 0: that order on every route')
     ap.add_argument('--csv', default='', help='directory for the RCS curves')
     a = ap.parse_args()
     phis = np.radians(np.arange(0.0, 180.5, 1.0))
-    print(f"PEAKMOM {'.'.join(map(str, pm.version()))} ({os.path.basename(pm.dll_path)}), CFIE, tol {a.tol:g}\n")
-    print('| target | mesh (h/lambda, hmin/lambda or uniform) | triangles | N | min angle deg | NOT_MET | fill+solve s | '
+    print(f"PEAKMOM {'.'.join(map(str, pm.version()))} ({os.path.basename(pm.dll_path)}), CFIE, order {a.order}\n")
+    print('| target | mesh (h/lambda, hmin/lambda or uniform) | triangles | N | min angle deg | fill+solve s | '
           'form | cond1 | pol | RCS dBsm at 0, 30, 60, 90, 120, 150, 180 deg | RMS dB vs CFIE | RMS dB vs ref |')
-    print('|---|---|---|---|---|---|---|---|---|---|---|---|---|')
+    print('|---|---|---|---|---|---|---|---|---|---|---|---|')
     for target in a.targets.split(','):
         f = TARGETS[target]['f']
         lam = C0/f
@@ -143,7 +142,7 @@ if __name__ == '__main__':
                                                    / np.linalg.norm(e[i], axis=1)/np.linalg.norm(e[(i + 2) % 3], axis=1),
                                                    -1, 1))).min() for i in range(3))
             t0 = time.perf_counter()
-            rcs, not_met, cond = monostatic(mesh, k, phis, a.tol, a.threads)
+            rcs, cond = monostatic(mesh, k, phis, a.order)
             dt = time.perf_counter() - t0
             for form in ('CFIE', 'EFIE', 'MFIE'):
                 for pol in ('HH', 'VV'):
@@ -153,7 +152,7 @@ if __name__ == '__main__':
                     rms = f'{np.sqrt(np.mean((np.interp(np.degrees(phis), ref[:, 0], ref[:, 1]) - db)**2)):.2f}' \
                         if ref is not None else 'n/a'
                     at = ', '.join(f'{db[i]:.1f}' for i in range(0, 181, 30))
-                    print(f'| {target} | {hl:g}, {"uniform" if a.uniform else a.hmin} | {len(T)} | {len(mesh.plus)} | {ang:.1f} | {not_met} | '
+                    print(f'| {target} | {hl:g}, {"uniform" if a.uniform else a.hmin} | {len(T)} | {len(mesh.plus)} | {ang:.1f} | '
                           f'{dt:.1f} | {form} | {cond[form]:.1e} | {pol} | {at} | '
                           f'{np.sqrt(np.mean((db - dbc)**2)):.2f} | {rms} |', flush=True)
                     if a.csv:

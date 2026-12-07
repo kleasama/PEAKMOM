@@ -7,7 +7,7 @@ module test_common
   use, intrinsic :: iso_c_binding, only: c_double
   use pm_kinds, only: dp
 ! Interfaces
-  use pm_api, only: peakmom_opts, peakmom_opts_default
+  use test_shim, only: peakmom_opts, peakmom_opts_default
 
   implicit none
 

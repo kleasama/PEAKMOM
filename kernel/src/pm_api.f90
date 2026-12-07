@@ -1,20 +1,19 @@
-! peakmom C ABI.  Column-major arrays; k as (kre, kim).  Every entry returns a status
-! (0 ok; 5 tolerance not met, best values returned); failure message kept for
-! peakmom_get_last_error.
+! peakmom C ABI: three callbacks.  Column-major arrays; k as (kre, kim).  Each entry
+! returns a status: 0 ok, else invalid input (peakmom.h).  order: 0 default orders, > 0
+! that order on every route.
 
 module pm_api
 ! Constants
-  use, intrinsic :: iso_c_binding, only: c_associated, c_char, c_double, &
-       c_double_complex, c_f_pointer, c_funloc, c_funptr, c_int, c_loc, c_ptr
+  use, intrinsic :: iso_c_binding, only: c_associated, c_double, c_double_complex, &
+       c_f_pointer, c_int, c_ptr
   use pm_kinds, only: dp, pm_status_ok, pm_err_null_argument, pm_err_invalid_argument, &
        pm_err_tolerance_not_met
 ! Interfaces
-  use pm_shapes, only: pm_max_shapes
   use pm_geom, only: tri_check, tri_normal, tri_radius
   use pm_far, only: pm_far_b
-  use pm_moments, only: pm_opts, pm_mom_pair, pm_mom_far, pm_mom_point, pm_mom_pw
+  use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw
   use pm_compose, only: pm_max_bf, pm_family, pm_family_rwg, pm_family_tables, &
-       pm_tangential, pm_far_pair, pm_tested_pair, pm_tested_far
+       pm_tangential, pm_tested_pair
 
   implicit none
 
@@ -22,114 +21,24 @@ module pm_api
   private
 
 ! Public entities.
-  public :: peakmom_opts
   public :: peakmom_version
-  public :: peakmom_get_last_error
-  public :: peakmom_opts_default
-  public :: peakmom_basis_builtin
-  public :: peakmom_eval_moments_pair
-  public :: peakmom_eval_point_moments
-  public :: peakmom_eval_pw_moments
   public :: peakmom_eval_tested_pair
-  public :: peakmom_eval_tested_pairs
-  public :: peakmom_eval_tested_blocks
+  public :: peakmom_eval_point_moments
+  public :: peakmom_eval_pw_moment
 
 ! Constant definitions
-  integer, parameter :: version(3) = [1, 2, 0]
+  integer, parameter :: version(3) = [2, 0, 0]
   integer, parameter :: basis_tables = 0
   integer, parameter :: basis_rwg = 1
   integer, parameter :: basis_nxrwg = 2
-  integer, parameter :: pw_chunk = 64
-! Test, source triangles of one grid-job tile; far pairs done together: far_size over
-! square of shape count.
-  integer, parameter :: tile_t = 16
-  integer, parameter :: tile_s = 4
-  integer, parameter :: far_size = 144
-  character(len=25), parameter :: status_text(0:6) = [character(len=25) :: '', &
-       'null argument', 'invalid argument', 'nonfinite input or result', &
-       'degenerate triangle', 'tolerance not met', 'overlapping triangles']
-
-! Type definitions
-! C options: tolerance, far ratio, shared-vertex snap ratio (0: default), fixed order
-! (0: adaptive), batch threads (0: automatic).
-  type, bind(c) :: peakmom_opts
-    real(c_double) :: tol, far_ratio, snap
-    integer(c_int) :: fixed_order, threads
-  end type peakmom_opts
-
-! Batched pair job, nt test and ns source triangles: pair i = (i, i) of stacked lists
-! (grid false) or (it, is) = (mod(i - 1, nt) + 1, (i - 1)/nt + 1) (grid true); sym: only
-! is >= it.  Last index of each view: triangle (vt, vs as 3 x 3 columns, tables) or pair
-! (blocks, est, status).
-  type pairs_job
-    integer :: fam_t, fam_s, p, nbf_t, nbf_s, ops, nt, ns
-    logical :: grid, sym
-    complex(dp) :: k
-    real(dp) :: b
-    type(pm_opts) :: o
-    ! Caller arrays, contiguous.
-    real(dp), pointer, contiguous :: vt(:, :, :), vs(:, :, :), est(:)
-    integer, pointer, contiguous :: status(:)
-    real(dp), pointer, contiguous :: fkt(:, :, :, :), dft(:, :, :), dnxt(:, :, :)
-    real(dp), pointer, contiguous :: fks(:, :, :, :), dfs(:, :, :), dnxs(:, :, :)
-    complex(dp), pointer, contiguous :: zl(:, :, :), znl(:, :, :), zk(:, :, :)
-    complex(dp), pointer, contiguous :: znk(:, :, :)
-    real(dp), pointer, contiguous :: i4k(:, :, :), i4nk(:, :, :)
-  end type pairs_job
-
-! Point and plane-wave jobs on one triangle; item i = point or chunk of pw_chunk
-! directions.
-  type points_job
-    integer :: p, n
-    complex(dp) :: k
-    type(pm_opts) :: o
-    real(dp) :: ps(3, 3)
-    real(dp), pointer :: pts(:, :), est(:)
-    integer, pointer :: status(:)
-    complex(dp), pointer :: s(:, :), sp(:, :), gs(:, :, :), pmom(:, :)
-  end type points_job
+  integer, parameter :: max_order = 64
 
 ! Interface definitions
-! pm_init: fills quadrature tables once.  pm_parallel_for: body(ctx, i), i = 1..n, on
-! caller and up to nt - 1 pool threads (nt <= 0: OMP_NUM_THREADS or CPU count).
-! pm_fpenv_enter: sets library FP environment, returns previous.
+! pm_init: fills quadrature tables once.
   interface
     subroutine init() bind(c, name='pm_init')
       implicit none
     end subroutine init
-
-    subroutine parallel_for(n, nt, body, ctx) bind(c, name='pm_parallel_for')
-      import :: c_int, c_funptr, c_ptr
-      implicit none
-      integer(c_int), value :: n, nt
-      type(c_funptr), value :: body
-      type(c_ptr), value :: ctx
-    end subroutine parallel_for
-
-    integer(c_int) function fpenv_enter() bind(c, name='pm_fpenv_enter')
-      import :: c_int
-      implicit none
-    end function fpenv_enter
-
-    subroutine fpenv_leave(saved) bind(c, name='pm_fpenv_leave')
-      import :: c_int
-      implicit none
-      integer(c_int), value :: saved
-    end subroutine fpenv_leave
-
-    subroutine lasterr_set(msg, n) bind(c, name='pm_lasterr_set')
-      import :: c_char, c_int
-      implicit none
-      character(kind=c_char), intent(in) :: msg(*)
-      integer(c_int), value :: n
-    end subroutine lasterr_set
-
-    integer(c_int) function lasterr_get(buf, n) bind(c, name='pm_lasterr_get')
-      import :: c_char, c_int
-      implicit none
-      character(kind=c_char), intent(inout) :: buf(*)
-      integer(c_int), value :: n
-    end function lasterr_get
   end interface
 
 contains
@@ -155,539 +64,74 @@ contains
 
 
 !=========================================================================================
-! Calling-thread last error into buf (<= buflen - 1 chars + NUL); returns length.
-
-  integer(c_int) function peakmom_get_last_error(buf, buflen) &
-       bind(c, name='peakmom_get_last_error')
-    implicit none
-
-! Parameters
-    character(kind=c_char), intent(inout) :: buf(*)
-    integer(c_int), value :: buflen
-
-    peakmom_get_last_error = lasterr_get(buf, buflen)
-
-! Finished
-    return
-  end function peakmom_get_last_error
-
-
-!=========================================================================================
-! Default options: tol, far_ratio, snap of pm_opts; integers 0.
-
-  integer(c_int) function peakmom_opts_default(o) bind(c, name='peakmom_opts_default')
-    implicit none
-
-! Parameters
-    type(peakmom_opts), intent(out) :: o
-
-! Local variables
-    type(pm_opts) :: d
-
-    o = peakmom_opts(d%tol, d%far_ratio, d%snap, 0, 0)
-    peakmom_opts_default = pm_status_ok
-
-! Finished
-    return
-  end function peakmom_opts_default
-
-
-!=========================================================================================
-! Half-RWG (family 1) or n x RWG (family 2) on triangle vertices: p = 1, nbf = 3,
-! tables fk(3, 3, 3), df(3, 3) = div f, dnxf(3, 3) = div(n x f).
-
-  integer(c_int) function peakmom_basis_builtin(family, vertices, p, nbf, fk, df, dnxf) &
-       bind(c, name='peakmom_basis_builtin')
-    implicit none
-
-! Parameters
-    integer(c_int), value :: family
-    real(c_double), intent(in) :: vertices(9)
-    integer(c_int), intent(out) :: p, nbf
-    real(c_double), intent(out) :: fk(3, 3, 3), df(3, 3), dnxf(3, 3)
-
-! Local variables
-    type(pm_family) :: fam
-    real(dp) :: d, c
-    integer :: fp, st
-
-    if (family.ne.basis_rwg .and. family.ne.basis_nxrwg) then
-      peakmom_basis_builtin = report(pm_err_invalid_argument, &
-           'peakmom_basis_builtin: family must be RWG or nxRWG')
-      return
-    end if
-    fp = fpenv_enter()
-    call tri_check(reshape(vertices, [3, 3]), d, c, st)
-    if (st.eq.pm_status_ok) then
-      call pm_family_rwg(reshape(vertices, [3, 3]), family.eq.basis_nxrwg, fam)
-      p = fam%p
-      nbf = fam%nbf
-      fk = fam%fk(:, 1:3, 1:3)
-      df = fam%df(1:3, 1:3)
-      dnxf = fam%dnxf(1:3, 1:3)
-    end if
-    call fpenv_leave(fp)
-    peakmom_basis_builtin = report(st, 'peakmom_basis_builtin')
-
-! Finished
-    return
-  end function peakmom_basis_builtin
-
-
-!=========================================================================================
-! Moments A, C (m, m), B, D (m, m, 3), m = (p + 1)(p + 2)/2, of vt, vs; parts bits
-! A 1, B 2, C 4, D 8, each via its pointer.
-
-  integer(c_int) function peakmom_eval_moments_pair(vt, vs, kre, kim, p, parts, opts, a, &
-       b, c, d, est) bind(c, name='peakmom_eval_moments_pair')
-    implicit none
-
-! Parameters
-    real(c_double), intent(in) :: vt(9), vs(9)
-    real(c_double), value :: kre, kim
-    integer(c_int), value :: p, parts
-    type(peakmom_opts), intent(in) :: opts
-    type(c_ptr), value :: a, b, c, d
-    real(c_double), intent(out) :: est
-
-! Local variables
-    complex(dp) :: wa(pm_max_shapes, pm_max_shapes), wb(pm_max_shapes, pm_max_shapes, 3)
-    complex(dp) :: wc(pm_max_shapes, pm_max_shapes), wd(pm_max_shapes, pm_max_shapes, 3)
-    complex(dp), pointer :: q2(:, :), q3(:, :, :)
-    integer :: fp, st, m
-
-    if (p.lt.1 .or. p.gt.3 .or. parts.lt.1 .or. parts.gt.15) then
-      peakmom_eval_moments_pair = report(pm_err_invalid_argument, &
-           'peakmom_eval_moments_pair: bad p or parts')
-      return
-    end if
-    if (.not.(want(parts, 1, a) .and. want(parts, 2, b) .and. want(parts, 4, c) .and. &
-         want(parts, 8, d))) then
-      peakmom_eval_moments_pair = report(pm_err_null_argument, &
-           'peakmom_eval_moments_pair: null requested output')
-      return
-    end if
-    m = (p + 1)*(p + 2)/2
-    call init()
-    fp = fpenv_enter()
-    call pm_mom_pair(reshape(vt, [3, 3]), reshape(vs, [3, 3]), p, cmplx(kre, kim, dp), &
-         parts, to_opts(opts), wa, wb, wc, wd, est, st)
-    call fpenv_leave(fp)
-    if (st.eq.pm_status_ok .or. st.eq.pm_err_tolerance_not_met) then
-      if (iand(parts, 1).ne.0) then
-        call c_f_pointer(a, q2, [m, m])
-        q2 = wa(1:m, 1:m)
-      end if
-      if (iand(parts, 2).ne.0) then
-        call c_f_pointer(b, q3, [m, m, 3])
-        q3 = wb(1:m, 1:m, :)
-      end if
-      if (iand(parts, 4).ne.0) then
-        call c_f_pointer(c, q2, [m, m])
-        q2 = wc(1:m, 1:m)
-      end if
-      if (iand(parts, 8).ne.0) then
-        call c_f_pointer(d, q3, [m, m, 3])
-        q3 = wd(1:m, 1:m, :)
-      end if
-    end if
-    peakmom_eval_moments_pair = report(st, 'peakmom_eval_moments_pair')
-
-! Finished
-    return
-  end function peakmom_eval_moments_pair
-
-
-!=========================================================================================
-! Point potentials S, S' (m, npts), grad S (3, m, npts) of vs at pts(3, npts), on
-! opts%threads threads; all outputs non-null.
-
-  integer(c_int) function peakmom_eval_point_moments(vs, kre, kim, p, npts, pts, opts, &
-       s, sp, gs, est) bind(c, name='peakmom_eval_point_moments')
-    implicit none
-
-! Parameters
-    real(c_double), intent(in) :: vs(9)
-    real(c_double), value :: kre, kim
-    integer(c_int), value :: p, npts
-    real(c_double), intent(in), target :: pts(3, *)
-    type(peakmom_opts), intent(in) :: opts
-    complex(c_double_complex), intent(out), target, optional :: s((p + 1)*(p + 2)/2, *)
-    complex(c_double_complex), intent(out), target, optional :: sp((p + 1)*(p + 2)/2, *)
-    complex(c_double_complex), intent(out), target, optional :: &
-         gs(3, (p + 1)*(p + 2)/2, *)
-    real(c_double), intent(out) :: est
-
-! Local variables
-    type(points_job), target :: job
-    real(dp), allocatable, target :: e(:)
-    integer, allocatable, target :: st(:)
-
-    if (p.lt.1 .or. p.gt.3 .or. npts.lt.1) then
-      peakmom_eval_point_moments = report(pm_err_invalid_argument, &
-           'peakmom_eval_point_moments: bad p or npts')
-      return
-    end if
-    if (.not.(present(s) .and. present(sp) .and. present(gs))) then
-      peakmom_eval_point_moments = report(pm_err_null_argument, &
-           'peakmom_eval_point_moments: null requested output')
-      return
-    end if
-    allocate (e(npts), st(npts))
-    call setup_points(job, vs, kre, kim, p, npts, opts, e, st)
-    job%pts => pts(:, 1:npts)
-    job%s => s(:, 1:npts)
-    job%sp => sp(:, 1:npts)
-    job%gs => gs(:, :, 1:npts)
-    call parallel_for(npts, opts%threads, c_funloc(point_i), c_loc(job))
-    peakmom_eval_point_moments = finish(e, st, est, 'peakmom_eval_point_moments', &
-         'points')
-
-! Finished
-    return
-  end function peakmom_eval_point_moments
-
-
-!=========================================================================================
-! Plane-wave moments P_j(d) = int N_j exp(ik d.y) (m, ndir) of vs, unit dirs(3, ndir),
-! on opts%threads threads; pmom non-null.
-
-  integer(c_int) function peakmom_eval_pw_moments(vs, kre, kim, p, ndir, dirs, opts, &
-       pmom, est) bind(c, name='peakmom_eval_pw_moments')
-    implicit none
-
-! Parameters
-    real(c_double), intent(in) :: vs(9)
-    real(c_double), value :: kre, kim
-    integer(c_int), value :: p, ndir
-    real(c_double), intent(in), target :: dirs(3, *)
-    type(peakmom_opts), intent(in) :: opts
-    complex(c_double_complex), intent(out), target, optional :: &
-         pmom((p + 1)*(p + 2)/2, *)
-    real(c_double), intent(out) :: est
-
-! Local variables
-    type(points_job), target :: job
-    real(dp), allocatable, target :: e(:)
-    integer, allocatable, target :: st(:)
-    integer :: nchunk
-
-    if (p.lt.1 .or. p.gt.3 .or. ndir.lt.1) then
-      peakmom_eval_pw_moments = report(pm_err_invalid_argument, &
-           'peakmom_eval_pw_moments: bad p or ndir')
-      return
-    end if
-    if (.not.present(pmom)) then
-      peakmom_eval_pw_moments = report(pm_err_null_argument, &
-           'peakmom_eval_pw_moments: null requested output')
-      return
-    end if
-    nchunk = (ndir + pw_chunk - 1)/pw_chunk
-    allocate (e(nchunk), st(nchunk))
-    call setup_points(job, vs, kre, kim, p, ndir, opts, e, st)
-    job%pts => dirs(:, 1:ndir)
-    job%pmom => pmom(:, 1:ndir)
-    call parallel_for(nchunk, opts%threads, c_funloc(pw_i), c_loc(job))
-    peakmom_eval_pw_moments = finish(e, st, est, 'peakmom_eval_pw_moments', &
-         'directions')
-
-! Finished
-    return
-  end function peakmom_eval_pw_moments
-
-
-!=========================================================================================
-! Single pair: peakmom_eval_tested_pairs with npairs = 1.
+! Tested blocks L, nL, K, nK (ops 1, 2, 4, 8), identity terms i4k, i4nk (nbf_t, nbf_s)
+! of one pair; families RWG, n x RWG (p = 1, nbf = 3) or caller tables fk (3, m, nbf),
+! df, dnxf (m, nbf), m = (p + 1)(p + 2)/2.
 
   integer(c_int) function peakmom_eval_tested_pair(vt, vs, kre, kim, fam_t, fam_s, p, &
-       nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, opts, zl, znl, zk, znk, i4k, &
-       i4nk, est) bind(c, name='peakmom_eval_tested_pair')
+       nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, order, zl, znl, zk, znk, i4k, &
+       i4nk) bind(c, name='peakmom_eval_tested_pair')
     implicit none
 
 ! Parameters
     real(c_double), intent(in) :: vt(9), vs(9)
     real(c_double), value :: kre, kim
-    integer(c_int), value :: fam_t, fam_s, p, nbf_t, nbf_s, ops
+    integer(c_int), value :: fam_t, fam_s, p, nbf_t, nbf_s, ops, order
     type(c_ptr), value :: fkt, dft, dnxt, fks, dfs, dnxs, zl, znl, zk, znk, i4k, i4nk
-    type(peakmom_opts), intent(in) :: opts
-    real(c_double), intent(out) :: est
 
 ! Local variables
-    real(dp) :: e(1)
-    integer :: st(1)
-
-    peakmom_eval_tested_pair = peakmom_eval_tested_pairs(1, vt, vs, kre, kim, fam_t, &
-         fam_s, p, nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, opts, zl, znl, zk, &
-         znk, i4k, i4nk, e, st)
-    est = e(1)
-
-! Finished
-    return
-  end function peakmom_eval_tested_pair
-
-
-!=========================================================================================
-! Tested blocks L, nL, K, nK (ops 1, 2, 4, 8), identity terms i4k, i4nk, npairs pairs,
-! opts%threads threads, stacked per pair: vt, vs (9, npairs), tables (..., npairs),
-! blocks (nbf_t, nbf_s, npairs), est, status (npairs).
-
-  integer(c_int) function peakmom_eval_tested_pairs(npairs, vt, vs, kre, kim, fam_t, &
-       fam_s, p, nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, opts, zl, znl, zk, &
-       znk, i4k, i4nk, est, status) bind(c, name='peakmom_eval_tested_pairs')
-    implicit none
-
-! Parameters
-    integer(c_int), value :: npairs
-    real(c_double), intent(in), target :: vt(9, *), vs(9, *)
-    real(c_double), value :: kre, kim
-    integer(c_int), value :: fam_t, fam_s, p, nbf_t, nbf_s, ops
-    type(c_ptr), value :: fkt, dft, dnxt, fks, dfs, dnxs, zl, znl, zk, znk, i4k, i4nk
-    type(peakmom_opts), intent(in) :: opts
-    real(c_double), intent(out), target :: est(*)
-    integer(c_int), intent(out), target :: status(*)
-
-    peakmom_eval_tested_pairs = tested_batch(.false., 0, npairs, npairs, vt, vs, kre, &
-         kim, fam_t, fam_s, p, nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, opts, &
-         zl, znl, zk, znk, i4k, i4nk, est, status, 'peakmom_eval_tested_pairs')
-
-! Finished
-    return
-  end function peakmom_eval_tested_pairs
-
-
-!=========================================================================================
-! Tested blocks of all pairs (it, is), nt test x ns source, opts%threads threads:
-! vt (9, nt), vs (9, ns), tables (..., nt), (..., ns), blocks (nbf_t, nbf_s, nt, ns),
-! est, status (nt, ns).  sym = 1 (nt = ns, same family, ops within L and K): only
-! is >= it computed, rest transposed from mirror.
-
-  integer(c_int) function peakmom_eval_tested_blocks(nt, vt, ns, vs, kre, kim, fam_t, &
-       fam_s, p, nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, sym, opts, zl, znl, &
-       zk, znk, i4k, i4nk, est, status) bind(c, name='peakmom_eval_tested_blocks')
-    implicit none
-
-! Parameters
-    integer(c_int), value :: nt, ns
-    real(c_double), intent(in), target :: vt(9, *), vs(9, *)
-    real(c_double), value :: kre, kim
-    integer(c_int), value :: fam_t, fam_s, p, nbf_t, nbf_s, ops, sym
-    type(c_ptr), value :: fkt, dft, dnxt, fks, dfs, dnxs, zl, znl, zk, znk, i4k, i4nk
-    type(peakmom_opts), intent(in) :: opts
-    real(c_double), intent(out), target :: est(*)
-    integer(c_int), intent(out), target :: status(*)
-
-    if (sym.ne.0 .and. (nt.ne.ns .or. fam_t.ne.fam_s .or. nbf_t.ne.nbf_s .or. &
-         iand(ops, 10).ne.0 .or. (fam_t.eq.basis_tables .and. .not.(c_associated(fkt, &
-         fks) .and. c_associated(dft, dfs) .and. c_associated(dnxt, dnxs))))) then
-      peakmom_eval_tested_blocks = report(pm_err_invalid_argument, &
-           'peakmom_eval_tested_blocks: sym needs equal lists and families, ops in L, K')
-      return
-    end if
-    peakmom_eval_tested_blocks = tested_batch(.true., sym, nt, ns, vt, vs, kre, kim, &
-         fam_t, fam_s, p, nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, opts, zl, &
-         znl, zk, znk, i4k, i4nk, est, status, 'peakmom_eval_tested_blocks')
-
-! Finished
-    return
-  end function peakmom_eval_tested_blocks
-
-
-!=========================================================================================
-! Batched job of peakmom_eval_tested_pairs (grid false, nt = ns = npairs) and
-! peakmom_eval_tested_blocks (grid true); name labels messages.
-
-  integer(c_int) function tested_batch(grid, sym, nt, ns, vt, vs, kre, kim, fam_t, &
-       fam_s, p, nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, opts, zl, znl, zk, &
-       znk, i4k, i4nk, est, status, name)
-    implicit none
-
-! Parameters
-    logical, value :: grid
-    integer(c_int), value :: sym, nt, ns
-    real(c_double), intent(in), target :: vt(9, *), vs(9, *)
-    real(c_double), value :: kre, kim
-    integer(c_int), value :: fam_t, fam_s, p, nbf_t, nbf_s, ops
-    type(c_ptr), value :: fkt, dft, dnxt, fks, dfs, dnxs, zl, znl, zk, znk, i4k, i4nk
-    type(peakmom_opts), intent(in) :: opts
-    real(c_double), intent(out), target :: est(*)
-    integer(c_int), intent(out), target :: status(*)
-    character(len=*), intent(in) :: name
-
-! Local variables
-    type(pairs_job), target :: job
-    integer :: npairs, m
-    character(len=160) :: msg
-
-    npairs = merge(nt*ns, nt, grid)
-    if (nt.lt.1 .or. ns.lt.1 .or. p.lt.1 .or. p.gt.3 .or. ops.lt.1 .or. ops.gt.15 .or. &
-         .not.(fam_ok(fam_t, p, nbf_t) .and. fam_ok(fam_s, p, nbf_s))) then
-      tested_batch = report(pm_err_invalid_argument, &
-           name//': bad counts, p, ops or family')
-      return
-    end if
-    if (.not.(want(ops, 1, zl) .and. want(ops, 2, znl) .and. want(ops, 4, zk) .and. &
-         want(ops, 8, znk) .and. want(ops, 4, i4k) .and. want(ops, 8, i4nk)) .or. &
-         (fam_t.eq.basis_tables .and. &
-         .not.(c_associated(fkt) .and. c_associated(dft) .and. c_associated(dnxt))) .or. &
-         (fam_s.eq.basis_tables .and. &
-         .not.(c_associated(fks) .and. c_associated(dfs) .and. c_associated(dnxs)))) then
-      tested_batch = report(pm_err_null_argument, name//': null block or table')
-      return
-    end if
-    call init()
-    m = (p + 1)*(p + 2)/2
-    if (fam_t.eq.basis_tables) then
-      call c_f_pointer(fkt, job%fkt, [3, m, nbf_t, nt])
-      call c_f_pointer(dft, job%dft, [m, nbf_t, nt])
-      call c_f_pointer(dnxt, job%dnxt, [m, nbf_t, nt])
-    end if
-    if (fam_s.eq.basis_tables) then
-      call c_f_pointer(fks, job%fks, [3, m, nbf_s, ns])
-      call c_f_pointer(dfs, job%dfs, [m, nbf_s, ns])
-      call c_f_pointer(dnxs, job%dnxs, [m, nbf_s, ns])
-    end if
-    if (iand(ops, 1).ne.0) call c_f_pointer(zl, job%zl, [nbf_t, nbf_s, npairs])
-    if (iand(ops, 2).ne.0) call c_f_pointer(znl, job%znl, [nbf_t, nbf_s, npairs])
-    if (iand(ops, 4).ne.0) call c_f_pointer(zk, job%zk, [nbf_t, nbf_s, npairs])
-    if (iand(ops, 4).ne.0) call c_f_pointer(i4k, job%i4k, [nbf_t, nbf_s, npairs])
-    if (iand(ops, 8).ne.0) call c_f_pointer(znk, job%znk, [nbf_t, nbf_s, npairs])
-    if (iand(ops, 8).ne.0) call c_f_pointer(i4nk, job%i4nk, [nbf_t, nbf_s, npairs])
-    job%vt(1:3, 1:3, 1:nt) => vt(:, 1:nt)
-    job%vs(1:3, 1:3, 1:ns) => vs(:, 1:ns)
-    job%est => est(1:npairs)
-    job%status => status(1:npairs)
-    job%grid = grid
-    job%sym = sym.ne.0
-    job%nt = nt
-    job%ns = ns
-    job%fam_t = fam_t
-    job%fam_s = fam_s
-    job%p = p
-    job%nbf_t = nbf_t
-    job%nbf_s = nbf_s
-    job%ops = ops
-    job%k = cmplx(kre, kim, dp)
-    job%o = to_opts(opts)
-    job%b = pm_far_b(job%o%tol)
-    call parallel_for(merge((nt + tile_t - 1)/tile_t*((ns + tile_s - 1)/tile_s), npairs, &
-         grid), opts%threads, c_funloc(tested_tile_i), c_loc(job))
-
-    ! Returns first pair error other than tolerance not met, else tolerance not met if
-    ! any pair missed it.
-    tested_batch = worst_of(status(1:npairs))
-    if (tested_batch.ne.pm_status_ok) then
-      write (msg, '(a,i0,a,i0,2a)') name//': ', count(status(1:npairs).ne.pm_status_ok), &
-           ' of ', npairs, ' pairs: ', trim(status_text(tested_batch))
-      tested_batch = report(tested_batch, trim(msg))
-    end if
-
-! Finished
-    return
-  end function tested_batch
-
-
-!=========================================================================================
-! pm_parallel_for body, item c: one stacked pair or grid tile (<= tile_t x tile_s).
-! Triangle check and family built once per tile side; far pairs of one source triangle
-! with equal rule degree done together (pm_mom_far), same values as alone.  sym: pair
-! (it, is >= it) also writes mirror (is, it), transposed (negated for i4k).
-
-  subroutine tested_tile_i(ctx, c) bind(c, name='pm_tested_tile_i')
-    implicit none
-
-! Parameters
-    type(c_ptr), value :: ctx
-    integer(c_int), value :: c
-
-! Local variables
-    type(pairs_job), pointer :: job
     complex(dp) :: wl(pm_max_bf, pm_max_bf), wnl(pm_max_bf, pm_max_bf)
     complex(dp) :: wk(pm_max_bf, pm_max_bf), wnk(pm_max_bf, pm_max_bf)
     real(dp) :: w4k(pm_max_bf, pm_max_bf), w4nk(pm_max_bf, pm_max_bf)
-    type(pm_family) :: ft(tile_t), fs
-    type(pm_far_pair) :: far(tile_t)
-    real(dp) :: tt(3, 3, tile_t), ts(3, 3)
-    integer :: idx(tile_t), fdx(tile_t), stt(tile_t), sts, st, nf, nc, m, n
-    integer :: i, it, is, j, j0, t0, t1, s0, s1, jt
+    complex(dp), pointer :: z(:, :)
+    real(dp), pointer :: r(:, :)
+    type(pm_family) :: ft, fs
+    type(pm_opts) :: o
+    real(dp) :: tt(3, 3), ts(3, 3), est
+    integer :: st
 
-    call c_f_pointer(ctx, job)
-    t0 = c
-    t1 = c
-    s0 = c
-    s1 = c
-    if (job%grid) then
-      nc = (job%nt + tile_t - 1)/tile_t
-      t0 = tile_t*mod(c - 1, nc) + 1
-      t1 = min(t0 + tile_t - 1, job%nt)
-      s0 = tile_s*((c - 1)/nc) + 1
-      s1 = min(s0 + tile_s - 1, job%ns)
+    peakmom_eval_tested_pair = pm_err_invalid_argument
+    if (p.lt.1 .or. p.gt.3 .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.0 .or. &
+         order.gt.max_order .or. .not.(fam_ok(fam_t, p, nbf_t) .and. &
+         fam_ok(fam_s, p, nbf_s))) return
+    peakmom_eval_tested_pair = pm_err_null_argument
+    if (.not.(want(ops, 1, zl) .and. want(ops, 2, znl) .and. want(ops, 4, zk) .and. &
+         want(ops, 8, znk) .and. want(ops, 4, i4k) .and. want(ops, 8, i4nk))) return
+    if (fam_t.eq.basis_tables .and. &
+         .not.(c_associated(fkt) .and. c_associated(dft) .and. c_associated(dnxt))) return
+    if (fam_s.eq.basis_tables .and. &
+         .not.(c_associated(fks) .and. c_associated(dfs) .and. c_associated(dnxs))) return
+    call init()
+    tt = reshape(vt, [3, 3])
+    ts = reshape(vs, [3, 3])
+    call side(fam_t, nbf_t, tt, fkt, dft, dnxt, ft, st)
+    if (st.eq.pm_status_ok) call side(fam_s, nbf_s, ts, fks, dfs, dnxs, fs, st)
+    o%fixed_order = order
+    if (st.eq.pm_status_ok) call pm_tested_pair(tt, ts, cmplx(kre, kim, dp), ft, fs, &
+         ops, o, pm_far_b(o%tol), wl, wnl, wk, wnk, w4k, w4nk, est, st)
+    if (st.eq.pm_err_tolerance_not_met) st = pm_status_ok
+    peakmom_eval_tested_pair = st
+    if (st.ne.pm_status_ok) return
+    if (iand(ops, 1).ne.0) then
+      call c_f_pointer(zl, z, [nbf_t, nbf_s])
+      z = wl(1:nbf_t, 1:nbf_s)
     end if
-    stt = -1
-    m = (job%p + 1)*(job%p + 2)/2
-
-    ! Per source triangle all non-far pairs; far ones to far, family index fdx in ft.
-    do is = s0, s1
-      if (job%sym .and. is.lt.t0) cycle
-      ts = job%vs(:, :, is)
-      call side(job%fam_s, job%nbf_s, ts, job%fks, job%dfs, job%dnxs, is, fs, sts)
-      nf = 0
-      do it = t0, t1
-        if (job%sym .and. is.lt.it) cycle
-        jt = it - t0 + 1
-        i = merge(job%nt*(is - 1) + it, it, job%grid)
-        job%est(i) = -1
-        st = sts
-        if (stt(jt).eq.-1) then
-          tt(:, :, jt) = job%vt(:, :, it)
-          if (st.eq.pm_status_ok) call side(job%fam_t, job%nbf_t, tt(:, :, jt), job%fkt, &
-               job%dft, job%dnxt, it, ft(jt), stt(jt))
-        end if
-        if (st.eq.pm_status_ok) st = stt(jt)
-        if (st.eq.pm_status_ok) call pm_tested_pair(tt(:, :, jt), ts, &
-             job%k, ft(jt), fs, job%ops, job%o, job%b, wl, wnl, wk, wnk, w4k, w4nk, &
-             job%est(i), st, far(nf + 1))
-        if (st.eq.pm_status_ok .and. far(nf + 1)%deg.gt.0) then
-          nf = nf + 1
-          idx(nf) = i
-          fdx(nf) = jt
-        else
-          call store(i, st)
-        end if
-      end do
-
-      ! Far pairs of this source triangle, one degree at a time; deg = 0 marks done.
-      do j0 = 1, nf
-        if (far(j0)%deg.eq.0) cycle
-        block
-          complex(dp) :: a(m, m, max(1, far_size/m**2)), g(3, m, m, max(1, far_size/m**2))
-          real(dp) :: qt(3, 3, size(a, 3)), rate(size(a, 3)), est(size(a, 3))
-          real(dp) :: rd(size(a, 3)), cnd(size(a, 3))
-          integer :: member(size(a, 3)), status(size(a, 3))
-
-          n = 0
-          do j = j0, nf
-            if (far(j)%deg.eq.far(j0)%deg .and. n.lt.size(a, 3)) then
-              n = n + 1
-              member(n) = j
-              qt(:, :, n) = far(j)%pt
-              rate(n) = far(j)%rate
-              rd(n) = far(j)%r
-              cnd(n) = far(j)%cond
-            end if
-          end do
-          call pm_mom_far(n, qt, far(j0)%ps, job%p, job%k, far(j0)%deg, rate, rd, cnd, &
-               iand(job%ops, 14).ne.0, job%o, a, g, est, status)
-          do j = 1, n
-            i = idx(member(j))
-            call pm_tested_far(job%k, ft(fdx(member(j))), fs, job%ops, a(:, :, j), &
-                 g(:, :, :, j), wl, wnl, wk, wnk, w4k, w4nk)
-            job%est(i) = est(j)
-            call store(i, status(j))
-            far(member(j))%deg = 0
-          end do
-        end block
-      end do
-    end do
+    if (iand(ops, 2).ne.0) then
+      call c_f_pointer(znl, z, [nbf_t, nbf_s])
+      z = wnl(1:nbf_t, 1:nbf_s)
+    end if
+    if (iand(ops, 4).ne.0) then
+      call c_f_pointer(zk, z, [nbf_t, nbf_s])
+      z = wk(1:nbf_t, 1:nbf_s)
+      call c_f_pointer(i4k, r, [nbf_t, nbf_s])
+      r = w4k(1:nbf_t, 1:nbf_s)
+    end if
+    if (iand(ops, 8).ne.0) then
+      call c_f_pointer(znk, z, [nbf_t, nbf_s])
+      z = wnk(1:nbf_t, 1:nbf_s)
+      call c_f_pointer(i4nk, r, [nbf_t, nbf_s])
+      r = w4nk(1:nbf_t, 1:nbf_s)
+    end if
 
 ! Finished
     return
@@ -695,28 +139,31 @@ contains
   contains
 
 !=========================================================================================
-! Status st of triangle v, family fam (built-in or caller tables j), normal, diameter;
-! tables must be tangential.
+! Family fam of triangle v (built-in or caller tables), status st; tables tangential.
 
-    subroutine side(family, nbf, v, fk, df, dnx, j, fam, st)
+    subroutine side(family, nbf, v, fk, df, dnx, fam, st)
       implicit none
 
 ! Parameters
-      integer, value :: family, nbf, j
+      integer, value :: family, nbf
       real(dp), intent(in) :: v(3, 3)
-      real(dp), pointer, intent(in) :: fk(:, :, :, :), df(:, :, :), dnx(:, :, :)
+      type(c_ptr), value :: fk, df, dnx
       type(pm_family), intent(out) :: fam
       integer, intent(out) :: st
 
 ! Local variables
+      real(dp), pointer :: f3(:, :, :), f2(:, :), g2(:, :)
       real(dp) :: d, c
-      integer :: i
+      integer :: i, m
 
       call tri_check(v, d, c, st)
       if (st.ne.pm_status_ok) return
       if (family.eq.basis_tables) then
-        call pm_family_tables(job%p, nbf, fk(:, :, :, j), df(:, :, j), dnx(:, :, j), &
-             fam, st)
+        m = (p + 1)*(p + 2)/2
+        call c_f_pointer(fk, f3, [3, m, nbf])
+        call c_f_pointer(df, f2, [m, nbf])
+        call c_f_pointer(dnx, g2, [m, nbf])
+        call pm_family_tables(p, nbf, f3, f2, g2, fam, st)
         fam%n = tri_normal(v)
         if (st.eq.pm_status_ok .and. .not.pm_tangential(fam)) st = pm_err_invalid_argument
       else
@@ -732,199 +179,82 @@ contains
 ! Finished
       return
     end subroutine side
+  end function peakmom_eval_tested_pair
 
 
 !=========================================================================================
-! Blocks, estimate, status st of pair i into the job; mirror under sym.
+! Point potentials S, S' (m, npts), grad S (3, m, npts) of source vs at field points
+! pts(3, npts).
 
-    subroutine store(i, st)
-      implicit none
-
-! Parameters
-      integer, value :: i, st
-
-! Local variables
-      integer :: nt, ns, q
-
-      q = merge(is + job%nt*(i - job%nt*(is - 1) - 1), i, job%sym)
-      if (st.eq.pm_status_ok .or. st.eq.pm_err_tolerance_not_met) then
-        nt = job%nbf_t
-        ns = job%nbf_s
-        if (iand(job%ops, 1).ne.0) job%zl(:, :, i) = wl(1:nt, 1:ns)
-        if (iand(job%ops, 2).ne.0) job%znl(:, :, i) = wnl(1:nt, 1:ns)
-        if (iand(job%ops, 4).ne.0) job%zk(:, :, i) = wk(1:nt, 1:ns)
-        if (iand(job%ops, 4).ne.0) job%i4k(:, :, i) = w4k(1:nt, 1:ns)
-        if (iand(job%ops, 8).ne.0) job%znk(:, :, i) = wnk(1:nt, 1:ns)
-        if (iand(job%ops, 8).ne.0) job%i4nk(:, :, i) = w4nk(1:nt, 1:ns)
-        if (q.ne.i) then
-          if (iand(job%ops, 1).ne.0) job%zl(:, :, q) = transpose(wl(1:nt, 1:ns))
-          if (iand(job%ops, 4).ne.0) job%zk(:, :, q) = transpose(wk(1:nt, 1:ns))
-          if (iand(job%ops, 4).ne.0) job%i4k(:, :, q) = -transpose(w4k(1:nt, 1:ns))
-        end if
-      end if
-      job%est(q) = job%est(i)
-      job%status(i) = st
-      job%status(q) = st
-
-! Finished
-      return
-    end subroutine store
-  end subroutine tested_tile_i
-
-
-!=========================================================================================
-! Common part of point and plane-wave jobs: triangle, k, order, options, per-item
-! estimates e, statuses st.
-
-  subroutine setup_points(job, vs, kre, kim, p, n, opts, e, st)
+  integer(c_int) function peakmom_eval_point_moments(vs, kre, kim, p, npts, pts, order, &
+       s, sp, gs) bind(c, name='peakmom_eval_point_moments')
     implicit none
 
 ! Parameters
-    type(points_job), intent(out) :: job
     real(c_double), intent(in) :: vs(9)
     real(c_double), value :: kre, kim
-    integer(c_int), value :: p, n
-    type(peakmom_opts), intent(in) :: opts
-    real(dp), intent(in), target :: e(:)
-    integer, intent(in), target :: st(:)
-
-    call init()
-    job%ps = reshape(vs, [3, 3])
-    job%k = cmplx(kre, kim, dp)
-    job%p = p
-    job%n = n
-    job%o = to_opts(opts)
-    job%est => e
-    job%status => st
-
-! Finished
-    return
-  end subroutine setup_points
-
-
-!=========================================================================================
-! Point i of point job ctx.
-
-  subroutine point_i(ctx, i) bind(c, name='pm_point_i')
-    implicit none
-
-! Parameters
-    type(c_ptr), value :: ctx
-    integer(c_int), value :: i
+    integer(c_int), value :: p, npts, order
+    real(c_double), intent(in) :: pts(3, *)
+    complex(c_double_complex), intent(out), optional :: s((p + 1)*(p + 2)/2, *)
+    complex(c_double_complex), intent(out), optional :: sp((p + 1)*(p + 2)/2, *)
+    complex(c_double_complex), intent(out), optional :: gs(3, (p + 1)*(p + 2)/2, *)
 
 ! Local variables
-    type(points_job), pointer :: job
-    integer :: fp
-
-    call c_f_pointer(ctx, job)
-    fp = fpenv_enter()
-    call pm_mom_point(job%ps, job%p, job%k, job%pts(:, i:i), job%o, job%s(:, i:i), &
-         job%sp(:, i:i), job%gs(:, :, i:i), job%est(i), job%status(i))
-    call fpenv_leave(fp)
-
-! Finished
-    return
-  end subroutine point_i
-
-
-!=========================================================================================
-! Chunk i (pw_chunk directions) of plane-wave job ctx.
-
-  subroutine pw_i(ctx, i) bind(c, name='pm_pw_i')
-    implicit none
-
-! Parameters
-    type(c_ptr), value :: ctx
-    integer(c_int), value :: i
-
-! Local variables
-    type(points_job), pointer :: job
-    integer :: fp, j0, j1
-
-    call c_f_pointer(ctx, job)
-    j0 = pw_chunk*(i - 1) + 1
-    j1 = min(pw_chunk*i, job%n)
-    fp = fpenv_enter()
-    call pm_mom_pw(job%ps, job%p, job%k, job%pts(:, j0:j1), job%o, job%pmom(:, j0:j1), &
-         job%est(i), job%status(i))
-    call fpenv_leave(fp)
-
-! Finished
-    return
-  end subroutine pw_i
-
-
-!=========================================================================================
-! Job status: largest estimate, worst status (first error other than tolerance not met,
-! else tolerance not met if any item missed it); message name: nbad of n items: text.
-
-  integer function finish(e, st, est, name, items)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: e(:)
-    integer, intent(in) :: st(:)
-    real(dp), intent(out) :: est
-    character(len=*), intent(in) :: name, items
-
-! Local variables
-    character(len=160) :: msg
-
-    est = maxval(e)
-    finish = worst_of(st)
-    if (finish.ne.pm_status_ok) then
-      write (msg, '(a,i0,a,i0,4a)') name//': ', count(st.ne.pm_status_ok), ' of ', &
-           size(st), ' ', items, ': ', trim(status_text(finish))
-      finish = report(finish, trim(msg))
-    end if
-
-! Finished
-    return
-  end function finish
-
-
-!=========================================================================================
-! First status other than ok and tolerance not met, else tolerance not met if present,
-! else ok.
-
-  pure integer function worst_of(st)
-    implicit none
-
-! Parameters
-    integer, intent(in) :: st(:)
-
-! Local variables
-    integer :: i
-
-    worst_of = pm_status_ok
-    do i = 1, size(st)
-      if (st(i).ne.pm_status_ok .and. (worst_of.eq.pm_status_ok .or. &
-           worst_of.eq.pm_err_tolerance_not_met)) worst_of = st(i)
-    end do
-
-! Finished
-    return
-  end function worst_of
-
-
-!=========================================================================================
-! Solver options from C options; non-positive snap ratio = default.
-
-  pure function to_opts(c) result(o)
-    implicit none
-
-! Parameters
-    type(peakmom_opts), intent(in) :: c
     type(pm_opts) :: o
+    real(dp) :: est
+    integer :: st
 
-    o%tol = c%tol
-    o%far_ratio = c%far_ratio
-    if (c%snap.gt.0.0_dp) o%snap = c%snap
-    o%fixed_order = c%fixed_order
+    peakmom_eval_point_moments = pm_err_invalid_argument
+    if (p.lt.1 .or. p.gt.3 .or. npts.lt.1 .or. order.lt.0 .or. order.gt.max_order) return
+    peakmom_eval_point_moments = pm_err_null_argument
+    if (.not.(present(s) .and. present(sp) .and. present(gs))) return
+    call init()
+    o%fixed_order = order
+    call pm_mom_point(reshape(vs, [3, 3]), p, cmplx(kre, kim, dp), pts(:, 1:npts), o, &
+         s(:, 1:npts), sp(:, 1:npts), gs(:, :, 1:npts), est, st)
+    if (st.eq.pm_err_tolerance_not_met) st = pm_status_ok
+    peakmom_eval_point_moments = st
 
 ! Finished
     return
-  end function to_opts
+  end function peakmom_eval_point_moments
+
+
+!=========================================================================================
+! Plane-wave moment P_j = int_T N_j exp(ik d.y) (m) of test triangle vs, unit
+! direction d.
+
+  integer(c_int) function peakmom_eval_pw_moment(vs, kre, kim, p, dir, order, pmom) &
+       bind(c, name='peakmom_eval_pw_moment')
+    implicit none
+
+! Parameters
+    real(c_double), intent(in) :: vs(9), dir(3)
+    real(c_double), value :: kre, kim
+    integer(c_int), value :: p, order
+    complex(c_double_complex), intent(out), optional :: pmom((p + 1)*(p + 2)/2)
+
+! Local variables
+    complex(dp) :: w((p + 1)*(p + 2)/2, 1)
+    type(pm_opts) :: o
+    real(dp) :: est
+    integer :: st
+
+    peakmom_eval_pw_moment = pm_err_invalid_argument
+    if (p.lt.1 .or. p.gt.3 .or. order.lt.0 .or. order.gt.max_order) return
+    peakmom_eval_pw_moment = pm_err_null_argument
+    if (.not.present(pmom)) return
+    call init()
+    o%fixed_order = order
+    call pm_mom_pw(reshape(vs, [3, 3]), p, cmplx(kre, kim, dp), reshape(dir, [3, 1]), o, &
+         w, est, st)
+    if (st.eq.pm_err_tolerance_not_met) st = pm_status_ok
+    if (st.eq.pm_status_ok) pmom = w(:, 1)
+    peakmom_eval_pw_moment = st
+
+! Finished
+    return
+  end function peakmom_eval_pw_moment
 
 
 !=========================================================================================
@@ -960,31 +290,5 @@ contains
 ! Finished
     return
   end function fam_ok
-
-
-!=========================================================================================
-! Status st; non-ok stores ctx as thread last error, plus text of st if ctx has no colon.
-
-  integer function report(st, ctx)
-    implicit none
-
-! Parameters
-    integer, value :: st
-    character(len=*), intent(in) :: ctx
-
-! Local variables
-    character(len=256) :: s
-
-    report = st
-    if (st.eq.pm_status_ok) return
-    s = ctx
-    if (st.ge.1 .and. st.le.6 .and. index(ctx, ':').eq.0) then
-      s = ctx//': '//trim(status_text(st))
-    end if
-    call lasterr_set(s, len_trim(s))
-
-! Finished
-    return
-  end function report
 
 end module pm_api

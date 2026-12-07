@@ -17,11 +17,9 @@ program plate
 
 ! Local variables
   real(dp) :: verts(3, 3, nt), th
-  real(dp), allocatable :: est(:, :)
-  complex(c_double_complex), allocatable :: zl(:, :, :, :), z(:, :), cur(:), w(:)
-  integer(c_int), allocatable :: status(:, :)
+  complex(c_double_complex) :: zl(3, 3)
+  complex(c_double_complex), allocatable :: z(:, :), cur(:), w(:)
   integer :: tri(3, nt), dof(3, nt), nu, t, s, a, b, c, i0, m, q, deg
-  type(peakmom_opts) :: opts
 
   ! 1. Mesh (the caller's): lower triangles of the cells, then the upper ones.  PEAKMOM
   !    only ever sees triangles as 3 x 3 vertex coordinates.
@@ -53,29 +51,23 @@ program plate
     end do
   end do
 
-  ! 3. Every pair of triangles in one call, on all threads: zl(a, b, t, s) = <f_a, L f_b>.
-  allocate (zl(3, 3, nt, nt), est(nt, nt), status(nt, nt), z(nu, nu), cur(nu), w(nu))
-  call check(peakmom_opts_default(opts))
-  opts%tol = 1.0e-6_dp
-  call check(peakmom_eval_tested_blocks(nt, verts, nt, verts, k, 0.0_dp, peakmom_rwg, &
-       peakmom_rwg, 1, 3, 3, ops=peakmom_op_l, sym=1, o=opts, zl=zl, est=est, &
-       status=status))
-
-  ! 4. eta Z I = V over the unknowns.
+  ! 3-4. Each pair of triangles, zl(a, b) = <f_a, L f_b>, into eta Z I = V.
+  allocate (z(nu, nu), cur(nu), w(nu))
   z = 0
   do s = 1, nt
     do t = 1, nt
+      call check(peakmom_eval_tested_pair(verts(:, :, t), verts(:, :, s), k, 0.0_dp, &
+           peakmom_rwg, peakmom_rwg, 1, 3, 3, ops=peakmom_op_l, order=0, zl=zl))
       do b = 1, 3
         do a = 1, 3
           m = abs(dof(a, t))
           q = abs(dof(b, s))
           if (m*q.gt.0) z(m, q) = z(m, q) + sign(eta, real(dof(a, t)*dof(b, s), dp))* &
-               zl(a, b, t, s)
+               zl(a, b)
         end do
       end do
     end do
   end do
-  opts%tol = 1.0e-10_dp
   call tested_wave([1.0_dp, 0.0_dp, 0.0_dp], [0.0_dp, 0.0_dp, -1.0_dp], cur)
   call solve(z, cur)
 
@@ -91,7 +83,7 @@ program plate
 contains
 
 !=========================================================================================
-! The library's message on the error unit and stop unless st is peakmom_ok.
+! Stop unless st is peakmom_ok.
 
   subroutine check(st)
     implicit none
@@ -99,13 +91,8 @@ contains
 ! Parameters
     integer(c_int), intent(in) :: st
 
-! Local variables
-    character(len=256) :: msg
-    integer(c_int) :: n
-
     if (st.eq.peakmom_ok) return
-    n = peakmom_get_last_error(msg, len(msg))
-    write (error_unit, '(a,i0,2a)') 'status ', st, ': ', msg(1:min(n, len(msg) - 1))
+    write (error_unit, '(a,i0)') 'status ', st
     error stop 1
 
 ! Finished
@@ -125,18 +112,26 @@ contains
     complex(c_double_complex), intent(out) :: out(:)
 
 ! Local variables
-    real(dp) :: fk(3, 3, 3), df(3, 3), dnxf(3, 3), e
+    real(dp) :: v(3, 3), fk(3, 3), e1(3), e2(3), a2, l
     complex(c_double_complex) :: pw(3)
-    integer(c_int) :: p, nbf
-    integer :: t, a
+    integer :: t, a, j
 
     out = 0
     do t = 1, nt
-      call check(peakmom_basis_builtin(peakmom_rwg, verts(:, :, t), p, nbf, fk, df, dnxf))
-      call check(peakmom_eval_pw_moments(verts(:, :, t), k, 0.0_dp, 1, 1, d, opts, pw, e))
+      v = verts(:, :, t)
+      call check(peakmom_eval_pw_moment(v, k, 0.0_dp, 1, d, 0, pw))
+      e1 = v(:, 2) - v(:, 1)
+      e2 = v(:, 3) - v(:, 1)
+      a2 = norm2([e1(2)*e2(3) - e1(3)*e2(2), e1(3)*e2(1) - e1(1)*e2(3), &
+           e1(1)*e2(2) - e1(2)*e2(1)])
       do a = 1, 3
+        ! RWG half function f_a = l_a/(2A) (r - p_a) at the vertices.
+        l = norm2(v(:, mod(a, 3) + 1) - v(:, mod(a + 1, 3) + 1))
+        do j = 1, 3
+          fk(:, j) = l/a2*(v(:, j) - v(:, a))
+        end do
         if (dof(a, t).ne.0) out(abs(dof(a, t))) = out(abs(dof(a, t))) + &
-             sign(1, dof(a, t))*sum(matmul(u, fk(:, :, a))*pw)
+             sign(1, dof(a, t))*sum(matmul(u, fk)*pw)
       end do
     end do
 

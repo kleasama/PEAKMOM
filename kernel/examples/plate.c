@@ -10,27 +10,44 @@
 static const double PI = 3.14159265358979323846, ETA = 376.730313668;
 static double verts[NT][9];           /* 1. triangles: 3 vertices x 3 coordinates */
 static int tri[NT][3], dof[NT][3], n; /* 2. signed unknown +-(1..n) per half function, 0: rim */
-static peakmom_opts opts;
 
-/* The library's message on stderr and exit unless st is PEAKMOM_OK. */
+/* Exit unless st is PEAKMOM_OK. */
 static void check(int st) {
-  char msg[256];
   if (st == PEAKMOM_OK) return;
-  peakmom_get_last_error(msg, sizeof msg);
-  fprintf(stderr, "status %d: %s\n", st, msg);
+  fprintf(stderr, "status %d\n", st);
   exit(1);
+}
+
+/* RWG half function f_a = l_a/(2A) (r - p_a) at vertex j: fk[c + 3*(j + 3*a)]. */
+static void rwg(const double *v, double *fk) {
+  double e1[3], e2[3], n[3], a2, l;
+  int a, j, c;
+  for (c = 0; c < 3; c++) {
+    e1[c] = v[3 + c] - v[c];
+    e2[c] = v[6 + c] - v[c];
+  }
+  n[0] = e1[1] * e2[2] - e1[2] * e2[1];
+  n[1] = e1[2] * e2[0] - e1[0] * e2[2];
+  n[2] = e1[0] * e2[1] - e1[1] * e2[0];
+  a2 = sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+  for (a = 0; a < 3; a++) {
+    const double *p = v + 3 * ((a + 1) % 3), *q = v + 3 * ((a + 2) % 3);
+    l = sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2]));
+    for (j = 0; j < 3; j++)
+      for (c = 0; c < 3; c++) fk[c + 3 * (j + 3 * a)] = l / a2 * (v[3 * j + c] - v[3 * a + c]);
+  }
 }
 
 /* 5. out[0..n) = <f, u exp(ik d.r)> over the unknowns, from the plane-wave moments P_j and
       the nodal values fk[c + 3*(j + 3*a)] of the half functions f_a. */
 static void tested_wave(const double *u, const double *d, double k, peakmom_complex *out) {
-  double fk[27], df[9], dnxf[9], est;
+  double fk[27];
   peakmom_complex P[3];
-  int t, a, j, c, p, nbf;
+  int t, a, j, c;
   for (a = 0; a < n; a++) out[a] = 0;
   for (t = 0; t < NT; t++) {
-    check(peakmom_basis_builtin(PEAKMOM_RWG, verts[t], &p, &nbf, fk, df, dnxf));
-    check(peakmom_eval_pw_moments(verts[t], k, 0, 1, 1, d, &opts, P, &est));
+    rwg(verts[t], fk);
+    check(peakmom_eval_pw_moment(verts[t], k, 0, 1, d, 0, P));
     for (a = 0; a < 3; a++)
       for (j = 0; dof[t][a] && j < 3; j++)
         for (c = 0; c < 3; c++)
@@ -67,9 +84,8 @@ static void solve(peakmom_complex *Z, peakmom_complex *b) {
 
 int main(void) {
   const double k = 2 * PI, xhat[3] = {1, 0, 0}, down[3] = {0, 0, -1};
-  peakmom_complex *zl, *Z, *cur, *w;
-  double *est;
-  int *status, t, s, a, b, c, i, deg;
+  peakmom_complex zl[9], *Z, *cur, *w;
+  int t, s, a, b, c, i, deg;
 
   /* 1. Mesh (the caller's): lower triangles of the cells, then the upper ones.  PEAKMOM only
         ever sees triangles as 3 x 3 vertex coordinates. */
@@ -99,29 +115,21 @@ int main(void) {
             dof[t][a] = -n;
           }
 
-  /* 3. Every pair of triangles in one call, on all threads:
-        zl[a + 3*b + 9*(t + NT*s)] = <f_a, L f_b>. */
-  zl = malloc(sizeof *zl * 9 * NT * NT);
-  est = malloc(sizeof *est * NT * NT);
-  status = malloc(sizeof *status * NT * NT);
+  /* 3-4. Each pair of triangles, zl[a + 3*b] = <f_a, L f_b>, into eta Z I = V. */
   Z = calloc((size_t)n * n, sizeof *Z);
   cur = malloc(sizeof *cur * n);
   w = malloc(sizeof *w * n);
-  check(peakmom_opts_default(&opts));
-  opts.tol = 1e-6;
-  check(peakmom_eval_tested_blocks(NT, verts[0], NT, verts[0], k, 0, PEAKMOM_RWG, PEAKMOM_RWG, 1,
-                                   3, 3, NULL, NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 1,
-                                   &opts, zl, NULL, NULL, NULL, NULL, NULL, est, status));
-
-  /* 4. eta Z I = V over the unknowns. */
   for (s = 0; s < NT; s++)
-    for (t = 0; t < NT; t++)
+    for (t = 0; t < NT; t++) {
+      check(peakmom_eval_tested_pair(verts[t], verts[s], k, 0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3, NULL,
+                                     NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 0, zl, NULL, NULL, NULL,
+                                     NULL, NULL));
       for (b = 0; b < 3; b++)
         for (a = 0; a < 3; a++)
           if (dof[t][a] && dof[s][b])
             Z[(abs(dof[t][a]) - 1) * n + abs(dof[s][b]) - 1] +=
-                ((dof[t][a] > 0) == (dof[s][b] > 0) ? ETA : -ETA) * zl[a + 3 * b + 9 * (t + NT * s)];
-  opts.tol = 1e-10;
+                ((dof[t][a] > 0) == (dof[s][b] > 0) ? ETA : -ETA) * zl[a + 3 * b];
+    }
   tested_wave(xhat, down, k, cur);
   solve(Z, cur);
 

@@ -12,8 +12,8 @@ program test_identity
   use pm_kinds, only: dp, pi4
 ! Interfaces
   use pm_geom, only: cross3, tri_normal
-  use pm_api, only: peakmom_opts, peakmom_eval_moments_pair, peakmom_eval_tested_pair, &
-       peakmom_eval_point_moments, peakmom_eval_pw_moments
+  use test_shim, only: peakmom_opts, peakmom_eval_moments_pair, &
+       peakmom_eval_tested_pair, peakmom_eval_point_moments, peakmom_eval_pw_moments
   use test_common, only: vt, nodes, check, run_checks
 
   implicit none
