@@ -391,8 +391,24 @@ blocks as \code{(nbf\_t, nbf\_s)} arrays and caller tables as \code{fk} $(nbf,M,
 \code{dnxf} $(nbf,M)$.
 
 \section{Threading}
+\label{sec:threads}
 The entries are pure: no state, no initialisation call, no thread. Call them from any number of
-threads.
+threads. Parallel fill: one writer per pair block, then a serial assembly
+(\code{examples/plate.c}); the matrix is then bitwise the same for any thread count. Do not add
+blocks into $Z$ from many threads: the sum order, and so the bits, change.
+\begin{table}[H]
+\centering
+\caption{Parallel fill, OpenMP over rows (\code{schedule(dynamic)}), $L|nK$, RWG, $ka=4.5$,
+icosphere, 4 cores, gfortran 13.3.}\label{tab:threads}
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+level & pairs & serial & 2 threads & 4 threads & bits\\
+\midrule
+2 & 102\,400 & 1.79\,s & 2.01$\times$ & 3.81$\times$ & equal\\
+3 & 1\,638\,400 & 11.46\,s & 1.97$\times$ & 3.84$\times$ & equal\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 %======================================================================================
 \chapter{Use}
@@ -939,7 +955,7 @@ S & serial: branch, set-up or order-dependent & \tikz\fill[mS](0,0)rectangle(3mm
 \bottomrule
 \end{tabular}
 \end{table}
-The library starts no thread; P and R loops are candidates.
+The library starts no thread. Pairs are P: the caller threads the fill (Section~\ref{sec:threads}).
 
 %--------------------------------------------------------------------------------------
 \section{Tested pair}
@@ -1380,6 +1396,8 @@ caller tables.\\
 \code{rules} & Compile-time rules: exactness, interior nodes, touching tables against their
 Legendre expansion, plane-wave order limit.\\
 \code{c} & C caller of \code{peakmom.h}.\\
+\code{threads} & All pairs of 54 triangles (self to far), all operators, OpenMP over rows: blocks
+bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 examples, \code{install}, \code{consumer} & The plate program in each language; installed tree built
 with CMake and pkg-config; Python import from the install tree.\\
 \bottomrule

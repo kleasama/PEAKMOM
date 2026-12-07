@@ -84,7 +84,7 @@ static void solve(peakmom_complex *Z, peakmom_complex *b) {
 
 int main(void) {
   const double k = 2 * PI, xhat[3] = {1, 0, 0}, down[3] = {0, 0, -1};
-  peakmom_complex zl[9], *Z, *cur, *w;
+  peakmom_complex(*zt)[NT][9], *Z, *cur, *w;
   int t, s, a, b, c, i, deg;
 
   /* 1. Mesh (the caller's): lower triangles of the cells, then the upper ones.  PEAKMOM only
@@ -115,21 +115,28 @@ int main(void) {
             dof[t][a] = -n;
           }
 
-  /* 3-4. Each pair of triangles, zl[a + 3*b] = <f_a, L f_b>, into eta Z I = V. */
+  /* 3-4. Each pair of triangles, zt[t][s][a + 3*b] = <f_a, L f_b>, threads over t (OpenMP,
+        if built with it): each block has one writer, so Z is bitwise the same for any thread
+        count.  Then serial assembly into eta Z I = V. */
+  zt = malloc(sizeof *zt * NT * NT);
   Z = calloc((size_t)n * n, sizeof *Z);
   cur = malloc(sizeof *cur * n);
   w = malloc(sizeof *w * n);
-  for (s = 0; s < NT; s++)
-    for (t = 0; t < NT; t++) {
+#ifdef _OPENMP
+#pragma omp parallel for private(s) schedule(dynamic)
+#endif
+  for (t = 0; t < NT; t++)
+    for (s = 0; s < NT; s++)
       check(peakmom_eval_tested_pair(verts[t], verts[s], k, 0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3, NULL,
-                                     NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 0, zl, NULL, NULL, NULL,
-                                     NULL, NULL));
+                                     NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 0, zt[t][s], NULL, NULL,
+                                     NULL, NULL, NULL));
+  for (t = 0; t < NT; t++)
+    for (s = 0; s < NT; s++)
       for (b = 0; b < 3; b++)
         for (a = 0; a < 3; a++)
           if (dof[t][a] && dof[s][b])
             Z[(abs(dof[t][a]) - 1) * n + abs(dof[s][b]) - 1] +=
-                ((dof[t][a] > 0) == (dof[s][b] > 0) ? ETA : -ETA) * zl[a + 3 * b];
-    }
+                ((dof[t][a] > 0) == (dof[s][b] > 0) ? ETA : -ETA) * zt[t][s][a + 3 * b];
   tested_wave(xhat, down, k, cur);
   solve(Z, cur);
 

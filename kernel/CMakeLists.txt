@@ -122,6 +122,16 @@ target_link_libraries(test_c PRIVATE peakmom_core)
 set_target_properties(test_c PROPERTIES LINKER_LANGUAGE Fortran)
 target_link_options(test_c PRIVATE ${PM_COV} $<${PM_WIN}:-static> $<$<Fortran_COMPILER_ID:IntelLLVM>:-nofor-main>)
 add_test(NAME c COMMAND test_c)
+find_package(OpenMP COMPONENTS C)
+if(OpenMP_C_FOUND)
+  add_executable(test_threads test/test_threads.c)
+  target_compile_options(test_threads PRIVATE ${PM_CFLAGS} ${PM_COV})
+  target_link_libraries(test_threads PRIVATE peakmom_core OpenMP::OpenMP_C)
+  set_target_properties(test_threads PROPERTIES LINKER_LANGUAGE Fortran)
+  target_link_options(test_threads PRIVATE ${PM_COV} $<${PM_WIN}:-static>
+    $<$<Fortran_COMPILER_ID:IntelLLVM>:-nofor-main>)
+  add_test(NAME threads COMMAND test_threads)
+endif()
 
 # make memcheck: baseline tests under valgrind, one process per check (ctest -j spreads);
 # label memcheck, excluded by test presets.
@@ -146,7 +156,8 @@ endif()
 add_executable(example_c examples/plate.c)
 target_compile_options(example_c PRIVATE ${PM_CFLAGS})
 target_include_directories(example_c PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(example_c PRIVATE peakmom $<$<NOT:${PM_WIN}>:m>)
+target_link_libraries(example_c PRIVATE peakmom $<$<NOT:${PM_WIN}>:m>
+  $<$<TARGET_EXISTS:OpenMP::OpenMP_C>:OpenMP::OpenMP_C>)
 add_executable(example_f peakmom.f90 examples/plate.f90)
 target_compile_options(example_f PRIVATE ${PM_FSTD})
 target_link_libraries(example_f PRIVATE peakmom)
