@@ -11,6 +11,7 @@ ETA = 376.730313668
 
 
 def n_terms(x):
+    x = abs(x)  # complex x: lossy medium
     return int(np.ceil(x + 4.05 * x ** (1.0 / 3.0) + 10.0))
 
 
