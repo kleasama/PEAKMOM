@@ -12,7 +12,7 @@ module peakmom
 
 ! Public entities.
   public :: peakmom_version
-  public :: peakmom_eval_tested_pair, peakmom_eval_point_moments, peakmom_eval_pw_moment
+  public :: peakmom_eval_tested_pair, peakmom_eval_point_moments, peakmom_eval_pw_moments
 
 ! Constant definitions
 ! Status codes, basis families, operator bits.
@@ -55,15 +55,15 @@ module peakmom
       complex(c_double_complex), intent(out) :: s(*), sp(*), gs(*)
     end function peakmom_eval_point_moments
 
-    integer(c_int) function peakmom_eval_pw_moment(vs, kre, kim, p, dir, order, pmom) &
-         bind(c)
+    integer(c_int) function peakmom_eval_pw_moments(vs, kre, kim, p, ndir, dirs, order, &
+         pmom) bind(c)
       import :: c_double, c_double_complex, c_int
       implicit none
-      real(c_double), intent(in) :: vs(*), dir(*)
+      real(c_double), intent(in) :: vs(*), dirs(*)
       real(c_double), value :: kre, kim
-      integer(c_int), value :: p, order
+      integer(c_int), value :: p, ndir, order
       complex(c_double_complex), intent(out) :: pmom(*)
-    end function peakmom_eval_pw_moment
+    end function peakmom_eval_pw_moments
   end interface
 
 end module peakmom

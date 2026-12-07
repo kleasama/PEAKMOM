@@ -35,12 +35,12 @@ static int (*f_version)(int *, int *, int *);
 static int (*f_pair)(in_t, in_t, double, double, int, int, int, int, int, in_t, in_t, in_t, in_t,
                      in_t, in_t, int, int, out_t, out_t, out_t, out_t, out_t, out_t);
 static int (*f_points)(in_t, double, double, int, int, in_t, int, out_t, out_t, out_t);
-static int (*f_pw)(in_t, double, double, int, in_t, int, out_t);
+static int (*f_pw)(in_t, double, double, int, int, in_t, int, out_t);
 
 /* Loads library once: PEAKMOM_DLL, else peakmom next to the gateway. */
 static void load(void) {
   static const char *names[] = {"peakmom_version", "peakmom_eval_tested_pair",
-                                "peakmom_eval_point_moments", "peakmom_eval_pw_moment"};
+                                "peakmom_eval_point_moments", "peakmom_eval_pw_moments"};
   void **slots[] = {(void **)&f_version, (void **)&f_pair, (void **)&f_points, (void **)&f_pw};
   char dir[4096] = "", path[4200] = "";
   void *lib = NULL;
@@ -126,7 +126,7 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     for (i = 0; i < 3; i++) mxGetDoubles(plhs[0])[i] = v[i];
   } else if (!strcmp(cmd, "points") || !strcmp(cmd, "pw")) {
     /* ('points', vs, k, x, p, order): S, Sp (M, n), gradS (3, M, n) at x (3, n);
-       ('pw', vs, k, d, p, order): P (M), unit direction d (3) */
+       ('pw', vs, k, d, p, order): P (M, n), unit directions d (3, n) */
     const char *fields[] = {"S", "Sp", "gradS", "P"};
     int n = nrhs > 3 ? (int)(mxGetNumberOfElements(prhs[3]) / 3) : 0, pw = cmd[1] == 'w';
     int order = (int)scalar(nrhs, prhs, 5, 0);
@@ -134,13 +134,12 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     p = (int)scalar(nrhs, prhs, 4, 1);
     m = (p + 1) * (p + 2) / 2;
     kre = wavenumber(nrhs, prhs, 2, &kim);
-    if (pw) n = 1;
     const mwSize d2[] = {(mwSize)m, (mwSize)n}, d3[] = {3, (mwSize)m, (mwSize)n};
     plhs[0] = mxCreateStructMatrix(1, 1, 4, fields);
     mxSetField(plhs[0], 0, pw ? "P" : "S", output(1, mxCOMPLEX, 2, d2, &s));
     mxSetField(plhs[0], 0, "Sp", output(!pw, mxCOMPLEX, 2, d2, &sp));
     mxSetField(plhs[0], 0, "gradS", output(!pw, mxCOMPLEX, 3, d3, &gs));
-    st = pw ? f_pw(reals(nrhs, prhs, 1, 9), kre, kim, p, reals(nrhs, prhs, 3, 3), order, s)
+    st = pw ? f_pw(reals(nrhs, prhs, 1, 9), kre, kim, p, n, reals(nrhs, prhs, 3, 3), order, s)
             : f_points(reals(nrhs, prhs, 1, 9), kre, kim, p, n, reals(nrhs, prhs, 3, 3), order, s,
                        sp, gs);
     mxDestroyArray(checked(st));

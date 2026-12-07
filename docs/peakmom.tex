@@ -70,7 +70,7 @@ mesh, vertex arrays\\[2pt] unknowns: RWG $=$ two half-RWG\\[2pt] assembly $Z=\ma
 right-hand side\\[2pt] solver, far field};
 \node[box,text width=40mm,fill=blue!6] (e1) at (6.6,1.8) {\textbf{tested pair}\\ \code{peakmom\_eval\_tested\_pair}};
 \node[box,text width=40mm,fill=blue!6] (e2) at (6.6,0) {\textbf{point potentials}\\ \code{peakmom\_eval\_point\_moments}};
-\node[box,text width=40mm,fill=blue!6] (e3) at (6.6,-1.8) {\textbf{plane-wave moment}\\ \code{peakmom\_eval\_pw\_moment}};
+\node[box,text width=40mm,fill=blue!6] (e3) at (6.6,-1.8) {\textbf{plane-wave moments}\\ \code{peakmom\_eval\_pw\_moments}};
 \node[box,text width=29mm,fill=orange!10] (k) at (12.2,0) {\textbf{inside}\\[2pt] checks\\ classify (Ch.~\ref{ch:routes})\\
 route: touching, near, far\\ frozen orders (Ch.~\ref{ch:orders})\\ moments $A,B,C,D,G$\\ compose blocks};
 \node[fit=(e1)(e3)(k),draw,dashed,rounded corners=3pt,inner sep=5pt,label={[font=\footnotesize\bfseries]above:PEAKMOM}] (lib) {};
@@ -314,7 +314,7 @@ identity terms \code{i4k}, \code{i4nk} of one pair: $T$ (\code{vt}) tested again
 (\code{vs}).\\
 \code{peakmom\_eval\_point\_moments} & $S_j$, $S'_j$, $\nabla S_j$ of one triangle at \code{npts}
 points.\\
-\code{peakmom\_eval\_pw\_moment} & $P_j(\hat{\vc d})$ of one triangle, unit direction \code{dir}.\\
+\code{peakmom\_eval\_pw\_moments} & $P_j(\hat{\vc d})$ of one triangle for \code{ndir} unit directions \code{dirs}.\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -359,8 +359,8 @@ code & name & meaning & cases\\
 1 & \code{NULL\_ARGUMENT} & required pointer is \code{NULL} & output of a wanted operator; table of a
 tables basis\\
 2 & \code{INVALID\_ARGUMENT} & input out of range & $p$, \code{ops}, \code{order}, \code{fam},
-\code{nbf}, \code{npts}; $|k|\,\diam>10^8$; \code{L} or \code{nL} with $k=0$; tables not
-tangential; \code{dir} not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}\\
+\code{nbf}, \code{npts}, \code{ndir}; $|k|\,\diam>10^8$; \code{L} or \code{nL} with $k=0$; tables not
+tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}\\
 3 & \code{NONFINITE} & non-finite value & vertex, $k$ or point not finite; result overflows (lossy
 $k$ far from the pair)\\
 4 & \code{DEGENERATE} & degenerate triangle & $2A\le10^{-12}\diam^2$; two vertices closer than
@@ -379,7 +379,7 @@ language & file & call\\
 \midrule
 C, C++ & \code{peakmom.h} & the three entries; \code{peakmom\_complex}\\
 Fortran & \code{peakmom.f90} & module with the interfaces; link the library\\
-Python & \code{peakmom.py} & \code{tested\_pair}, \code{point\_moments}, \code{pw\_moment},
+Python & \code{peakmom.py} & \code{tested\_pair}, \code{point\_moments}, \code{pw\_moments},
 \code{rwg}, \code{version}; NumPy; \code{PeakmomError} carries the status\\
 MATLAB, Octave & \code{peakmom\_mex.c} & \code{peakmom('pair'|'points'|'pw'|'version', ...)};
 interleaved complex (MATLAB R2018a, Octave 8.4)\\
@@ -1111,8 +1111,8 @@ step & needs & gives & mode\\
 \draw[dep] (w4)--(wl2.north-|w4); \draw[dep] (w6)--(w5); \draw[dep] (w5)--(w7);
 \draw[dep] (wl2.south-|w8)--(w8); \draw[dep] (wb)--(w9);
 \end{tikzpicture}
-\caption{\code{peakmom\_eval\_pw\_moment}. One direction per call: step 6 fills $n$ lanes, one
-per inner node; step 5 does not depend on $\hat{\vc d}$.}
+\caption{\code{peakmom\_eval\_pw\_moments}. Step 6 fills $n\min(64,\code{ndir})$ lanes; step 5
+does not depend on $\hat{\vc d}$.}
 \label{fig:flow-pw}
 \end{figure}
 
@@ -1149,21 +1149,21 @@ plane wave & nodes, $\vc e_2$, $\vc e_3$, $2A$ (3), $N_j$, weights (6) & $\ast$ 
   symbolic y coords={self,edge,vertex,near,far,point,plane wave},ytick=data,y dir=reverse,enlarge y limits=0.07,
   xlabel={$10^3$ instructions per call},tick label style={font=\scriptsize},label style={font=\scriptsize},
   legend style={font=\scriptsize,draw=none,at={(0.98,0.03)},anchor=south east}]
-\addplot[fill=blue!35,draw=blue!60!black] coordinates {(92.089,self) (2539.47,edge) (6821.96,vertex) (19772.4,near) (158.564,far) (401.115,point) (30.508,plane wave)};
-\addplot[fill=orange!45,draw=orange!70!black] coordinates {(127.509,self) (6325.81,edge) (35218.5,vertex) (245227,near) (4177.56,far) (4434.49,point) (105.698,plane wave)};
+\addplot[fill=blue!35,draw=blue!60!black] coordinates {(92.089,self) (2539.47,edge) (6821.96,vertex) (19772.4,near) (158.564,far) (401.115,point) (9.702,plane wave)};
+\addplot[fill=orange!45,draw=orange!70!black] coordinates {(127.509,self) (6325.81,edge) (35218.5,vertex) (245227,near) (4177.56,far) (4434.49,point) (35.837,plane wave)};
 \legend{$|k|\diam=2.4$,$|k|\diam=24$}
 \end{axis}
 \end{tikzpicture}
 \caption{Cost per call: callgrind instructions of \code{validation/instr.py} (SSE2 library, frozen
 orders, \code{L} and \code{nK} of RWG pairs; baseline \code{data/instr.json}). Point: potentials at
-one point $0.1\diam$ above the centroid. Plane wave: one direction. Icosphere fill (320 triangles,
+one point $0.1\diam$ above the centroid. Plane wave: per direction, $n$ directions in one call. Icosphere fill (320 triangles,
 $ka=4.5$): 283\,965 instructions per pair.}
 \label{fig:cost}
 \end{figure}
 
 \begin{table}[H]
 \centering
-\caption{Cost share per call (callgrind inclusive counts, $2n$ less $n$ calls). Quadrature:
+\caption{Cost share per call (plane wave: per direction; callgrind inclusive counts, $2n$ less $n$). Quadrature:
 inside \code{pm\_pair\_moments}, \code{pm\_point\_eval} or \code{pm\_pw\_eval}. Compose:
 \code{compose\_*}. Black box: the rest (checks, \code{side}, classification, steps 8--11, 15).}\label{tab:share}
 \begin{tabular}{@{}lrrrrr@{}}
@@ -1182,8 +1182,8 @@ far & 2.4 & 159 & 90.86\% & 4.42\% & 4.73\%\\
 far & 24 & 4\,178 & 99.65\% & 0.17\% & 0.18\%\\
 point & 2.4 & 401 & 99.85\% & 0.00\% & 0.15\%\\
 point & 24 & 4\,434 & 99.99\% & 0.00\% & 0.01\%\\
-plane wave & 2.4 & 31 & 95.34\% & 0.00\% & 4.66\%\\
-plane wave & 24 & 106 & 98.65\% & 0.00\% & 1.35\%\\
+plane wave & 2.4 & 10 & 98.25\% & 0.00\% & 1.75\%\\
+plane wave & 24 & 36 & 99.53\% & 0.00\% & 0.47\%\\
 \bottomrule
 \end{tabular}
 \end{table}

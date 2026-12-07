@@ -12,7 +12,7 @@ program test_rules
        pm_tri_max_degree, pm_tri_max_points, orbit_npts
   use pm_tables, only: tri_start, tch_nl, tch_nd, tch_ga, tch_gc, tch_start, tch_bq, &
        tch_tp, tch_wq
-  use pm_api, only: peakmom_eval_pw_moment
+  use pm_api, only: peakmom_eval_pw_moments
   use pm_geom, only: tri_diam
   use test_common, only: vt, tri, check, run_checks
 
@@ -211,8 +211,8 @@ contains
     integer :: st1, st2
 
     dm = tri_diam(tri(vt))
-    st1 = peakmom_eval_pw_moment(vt, 160/dm, 0.0_dp, 1, dir, 0, q)
-    st2 = peakmom_eval_pw_moment(vt, 170/dm, 0.0_dp, 1, dir, 0, q)
+    st1 = peakmom_eval_pw_moments(vt, 160/dm, 0.0_dp, 1, 1, dir, 0, q)
+    st2 = peakmom_eval_pw_moments(vt, 170/dm, 0.0_dp, 1, 1, dir, 0, q)
     call check(st1.eq.pm_status_ok .and. all(abs(q).lt.1) .and. &
          st2.eq.pm_err_invalid_argument, 'plane wave order limit 64')
 

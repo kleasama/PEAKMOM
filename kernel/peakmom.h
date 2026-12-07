@@ -32,9 +32,9 @@ int peakmom_eval_tested_pair(const double *vt, const double *vs, double kre, dou
 int peakmom_eval_point_moments(const double *vs, double kre, double kim, int p, int npts,
                                const double *pts /*3,npts*/, int order, peakmom_complex *s,
                                peakmom_complex *sp, peakmom_complex *gs);
-/* Plane-wave moment of one test triangle, unit direction dir: pmom (m). */
-int peakmom_eval_pw_moment(const double *vs, double kre, double kim, int p,
-                           const double *dir /*3*/, int order, peakmom_complex *pmom);
+/* Plane-wave moments of one test triangle, unit directions dirs: pmom (m, ndir). */
+int peakmom_eval_pw_moments(const double *vs, double kre, double kim, int p, int ndir,
+                            const double *dirs /*3,ndir*/, int order, peakmom_complex *pmom);
 
 #ifdef __cplusplus
 }
