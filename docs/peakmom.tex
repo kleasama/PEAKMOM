@@ -264,7 +264,8 @@ overlap in a plane. For $T=T'$, $z_K=0$ and
 \begin{equation}
 i_4=\sum_{iq}G_{iq}\,\vc a_i\cdot(\nrmp\times\vc b_q),\qquad G_{iq}=\int_TN_i\,N'_q\dd S,
 \end{equation}
-where $N'_q$ is the shape of the permuted copy. $G$ uses the exact Dunavant rule of degree $2p$.
+where $N'_q$ is the shape of the permuted copy. $G=2A\,\hat G$, $\hat G$ the exact Gram table of
+$p$ (\code{gram1}--\code{gram3}: integers over 24, 360, 13\,440), columns permuted.
 For a coplanar overlap, $G$ is integrated over the overlap polygon (Section~\ref{sec:contact}).
 For every other pair, $i_4=0$.
 
@@ -720,8 +721,8 @@ principal value) and $S'_j=0$.
 \section{Plane-wave moments}
 \label{sec:pw}
 \code{pm\_pw\_eval}: $N_je^{\ii k\hat{\vc d}\cdot\vc y}$ by the $n\times n$ collapsed rule, nodes
-$((1-u)(1-v),u,(1-u)v)$, weights $2A(1-u)w_uw_v$. Blocks of 64 directions share the rule; the
-phase of vertex 1 is factored out. $n$: Chapter~\ref{ch:orders}.
+$((1-u)(1-v),u,(1-u)v)$, weights $2A(1-u)w_uw_v$. Blocks of 64 directions share the rule; one
+\code{pm\_eik} call per $u$ takes all $n$ inner nodes of the block. The phase of vertex 1 is factored out. $n$: Chapter~\ref{ch:orders}.
 
 \section{Quadrature}
 \label{sec:quad}
@@ -1015,7 +1016,7 @@ step & needs & gives & mode\\
 \node[st=70mm,mS,below=of w2] (w3) {3 $n=n(\kappa_d)$ (Eq.~\eqref{eq:npw}), $n\le64$; Gauss $n$; shape exponents; $\vc e_2$, $\vc e_3$, $2A$ \tg{S}\rx};
 \node[st=62mm,mv,below=10mm of w3] (w4) {4 $\hat{\vc d}\cdot\vc e_2$, $\hat{\vc d}\cdot\vc e_3$ per direction \tg{v}};
 \node[st=40mm,mS,below=13mm of w4,xshift=-11mm] (w6) {5 node $((1-u)(1-v),u,(1-u)v)$; shapes $N_j$; weight $2A(1-u)w_uw_v$ \tg{S}\rx};
-\node[st=40mm,mV,below=3mm of w6] (w5) {6 phase $u\,\hat{\vc d}\cdot\vc e_2+(1-u)v\,\hat{\vc d}\cdot\vc e_3$; \code{pm\_eik} over directions \tg{V64}};
+\node[st=40mm,mV,below=3mm of w6] (w5) {6 phase $u\,\hat{\vc d}\cdot\vc e_2+(1-u)v\,\hat{\vc d}\cdot\vc e_3$; one \code{pm\_eik} per $u$ over $n$ nodes $\times$ directions \tg{V}};
 \node[st=40mm,mR,below=3mm of w5] (w7) {7 $h_j$ $+{=}$ $w\,N_j\,e^{\ii k\hat{\vc d}\cdot\vc y}$ \tg{R}};
 \node[lab,anchor=south west] (wl1l) at ($(w6.north west)+(0,0.12)$) {each $v$ \tg{R}};
 \node[fit=(wl1l)(w6)(w7),lp] (wl1) {};
@@ -1029,8 +1030,8 @@ step & needs & gives & mode\\
 \draw[dep] (w4)--(wl2.north-|w4); \draw[dep] (w6)--(w5); \draw[dep] (w5)--(w7);
 \draw[dep] (wl2.south-|w8)--(w8); \draw[dep] (wb)--(w9);
 \end{tikzpicture}
-\caption{\code{peakmom\_eval\_pw\_moment}. One direction per call fills one of 64 lanes; step 5 does not
-depend on $\hat{\vc d}$.}
+\caption{\code{peakmom\_eval\_pw\_moment}. One direction per call: step 6 fills $n$ lanes, one
+per inner node; step 5 does not depend on $\hat{\vc d}$.}
 \label{fig:flow-pw}
 \end{figure}
 
@@ -1067,15 +1068,15 @@ plane wave & nodes, $\vc e_2$, $\vc e_3$, $2A$ (3), $N_j$, weights (6) & $\ast$ 
   symbolic y coords={self,edge,vertex,contact,overlap,near,far,point,plane wave},ytick=data,y dir=reverse,enlarge y limits=0.07,
   xlabel={$10^3$ instructions per call},tick label style={font=\scriptsize},label style={font=\scriptsize},
   legend style={font=\scriptsize,draw=none,at={(0.98,0.03)},anchor=south east}]
-\addplot[fill=blue!35,draw=blue!60!black] coordinates {(98.816,self) (2592.28,edge) (7034.47,vertex) (13675.9,contact) (330961,overlap) (24545,near) (384.416,far) (414.164,point) (43.012,plane wave)};
-\addplot[fill=orange!45,draw=orange!70!black] coordinates {(134.874,self) (6435.48,edge) (35944.3,vertex) (54024.8,contact) (787100,overlap) (366144,near) (11072.1,far) (4726.94,point) (160.424,plane wave)};
+\addplot[fill=blue!35,draw=blue!60!black] coordinates {(94.094,self) (2579.94,edge) (7007.98,vertex) (13618.4,contact) (329910,overlap) (24461,near) (382.041,far) (410.94,point) (31.587,plane wave)};
+\addplot[fill=orange!45,draw=orange!70!black] coordinates {(130.074,self) (6415.19,edge) (35860,vertex) (53880.8,contact) (784410,overlap) (365072,near) (11041.5,far) (4679.1,point) (114.299,plane wave)};
 \legend{$|k|\diam=2.4$,$|k|\diam=24$}
 \end{axis}
 \end{tikzpicture}
 \caption{Cost per call: callgrind instructions of \code{validation/instr.py} (SSE2 library, frozen
 orders, \code{L} and \code{nK} of RWG pairs; baseline \code{data/instr.json}). Point: potentials at
 one point $0.1\diam$ above the centroid. Plane wave: one direction. Icosphere fill (320 triangles,
-$ka=4.5$): 432\,221 instructions per pair.}
+$ka=4.5$): 430\,104 instructions per pair.}
 \label{fig:cost}
 \end{figure}
 
@@ -1088,24 +1089,24 @@ inside \code{pm\_pair\_moments}, \code{pm\_point\_eval} or \code{pm\_pw\_eval}. 
 \toprule
 class & $|k|\diam$ & $10^3$ instr. & quadrature & compose & black box\\
 \midrule
-self & 2.4 & 99 & 82.55\% & 4.38\% & 13.07\%\\
-self & 24 & 135 & 87.21\% & 3.21\% & 9.57\%\\
-edge & 2.4 & 2\,592 & 98.83\% & 0.36\% & 0.81\%\\
-edge & 24 & 6\,435 & 99.53\% & 0.15\% & 0.33\%\\
-vertex & 2.4 & 7\,034 & 99.58\% & 0.13\% & 0.29\%\\
-vertex & 24 & 35\,944 & 99.92\% & 0.03\% & 0.06\%\\
-contact & 2.4 & 13\,676 & --- & --- & ---\\
-contact & 24 & 54\,025 & --- & --- & ---\\
-overlap & 2.4 & 330\,961 & --- & --- & ---\\
-overlap & 24 & 787\,100 & --- & --- & ---\\
-near & 2.4 & 24\,545 & 99.91\% & 0.04\% & 0.05\%\\
-near & 24 & 366\,144 & 99.99\% & 0.00\% & 0.00\%\\
-far & 2.4 & 384 & 95.72\% & 2.02\% & 2.26\%\\
-far & 24 & 11\,072 & 99.85\% & 0.07\% & 0.08\%\\
-point & 2.4 & 414 & 99.83\% & 0.00\% & 0.17\%\\
-point & 24 & 4\,727 & 99.99\% & 0.00\% & 0.01\%\\
-plane wave & 2.4 & 43 & 95.03\% & 0.00\% & 4.97\%\\
-plane wave & 24 & 160 & 98.67\% & 0.00\% & 1.33\%\\
+self & 2.4 & 94 & 86.57\% & 4.61\% & 8.83\%\\
+self & 24 & 130 & 90.28\% & 3.33\% & 6.38\%\\
+edge & 2.4 & 2\,580 & 99.07\% & 0.36\% & 0.57\%\\
+edge & 24 & 6\,415 & 99.63\% & 0.15\% & 0.23\%\\
+vertex & 2.4 & 7\,008 & 99.68\% & 0.13\% & 0.19\%\\
+vertex & 24 & 35\,860 & 99.94\% & 0.03\% & 0.04\%\\
+contact & 2.4 & 13\,618 & --- & --- & ---\\
+contact & 24 & 53\,881 & --- & --- & ---\\
+overlap & 2.4 & 329\,910 & --- & --- & ---\\
+overlap & 24 & 784\,410 & --- & --- & ---\\
+near & 2.4 & 24\,461 & 99.92\% & 0.04\% & 0.04\%\\
+near & 24 & 365\,072 & 99.99\% & 0.00\% & 0.00\%\\
+far & 2.4 & 382 & 95.87\% & 2.03\% & 2.10\%\\
+far & 24 & 11\,041 & 99.86\% & 0.07\% & 0.07\%\\
+point & 2.4 & 411 & 99.85\% & 0.00\% & 0.15\%\\
+point & 24 & 4\,679 & 99.99\% & 0.00\% & 0.01\%\\
+plane wave & 2.4 & 32 & 95.49\% & 0.00\% & 4.51\%\\
+plane wave & 24 & 114 & 98.75\% & 0.00\% & 1.25\%\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1339,7 +1340,5 @@ script & purpose\\
 \bottomrule
 \end{tabular}
 \end{table}
-
-
 
 \end{document}

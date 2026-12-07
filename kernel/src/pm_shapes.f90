@@ -13,6 +13,7 @@ module pm_shapes
 
 ! Public entities.
   public :: pm_max_shapes
+  public :: node_abc
   public :: pm_shape_nodes
   public :: pm_shape_eval
 

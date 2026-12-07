@@ -64,7 +64,7 @@ contains
     implicit none
 
 ! Parameters
-    real(c_double), intent(in) :: vt(9), vs(9)
+    real(c_double), intent(in) :: vt(3, 3), vs(3, 3)
     real(c_double), value :: kre, kim
     integer(c_int), value :: fam_t, fam_s, p, nbf_t, nbf_s, ops, order
     type(c_ptr), value :: fkt, dft, dnxt, fks, dfs, dnxs, zl, znl, zk, znk, i4k, i4nk
@@ -77,7 +77,6 @@ contains
     real(dp), pointer :: r(:, :)
     type(pm_family) :: ft, fs
     type(pm_opts) :: o
-    real(dp) :: tt(3, 3), ts(3, 3)
     integer :: st
 
     peakmom_eval_tested_pair = pm_err_invalid_argument
@@ -91,12 +90,10 @@ contains
          .not.(c_associated(fkt) .and. c_associated(dft) .and. c_associated(dnxt))) return
     if (fam_s.eq.basis_tables .and. &
          .not.(c_associated(fks) .and. c_associated(dfs) .and. c_associated(dnxs))) return
-    tt = reshape(vt, [3, 3])
-    ts = reshape(vs, [3, 3])
-    call side(fam_t, nbf_t, tt, fkt, dft, dnxt, ft, st)
-    if (st.eq.pm_status_ok) call side(fam_s, nbf_s, ts, fks, dfs, dnxs, fs, st)
+    call side(fam_t, nbf_t, vt, fkt, dft, dnxt, ft, st)
+    if (st.eq.pm_status_ok) call side(fam_s, nbf_s, vs, fks, dfs, dnxs, fs, st)
     o%order = merge(order, -1, order.gt.0)
-    if (st.eq.pm_status_ok) call pm_tested_pair(tt, ts, cmplx(kre, kim, dp), ft, fs, &
+    if (st.eq.pm_status_ok) call pm_tested_pair(vt, vs, cmplx(kre, kim, dp), ft, fs, &
          ops, o, wl, wnl, wk, wnk, w4k, w4nk, st)
     peakmom_eval_tested_pair = st
     if (st.ne.pm_status_ok) return
@@ -178,7 +175,7 @@ contains
     implicit none
 
 ! Parameters
-    real(c_double), intent(in) :: vs(9)
+    real(c_double), intent(in) :: vs(3, 3)
     real(c_double), value :: kre, kim
     integer(c_int), value :: p, npts, order
     real(c_double), intent(in) :: pts(3, *)
@@ -195,7 +192,7 @@ contains
     peakmom_eval_point_moments = pm_err_null_argument
     if (.not.(present(s) .and. present(sp) .and. present(gs))) return
     o%order = merge(order, -1, order.gt.0)
-    call pm_mom_point(reshape(vs, [3, 3]), p, cmplx(kre, kim, dp), pts(:, 1:npts), o, &
+    call pm_mom_point(vs, p, cmplx(kre, kim, dp), pts(:, 1:npts), o, &
          s(:, 1:npts), sp(:, 1:npts), gs(:, :, 1:npts), st)
     peakmom_eval_point_moments = st
 
@@ -213,7 +210,7 @@ contains
     implicit none
 
 ! Parameters
-    real(c_double), intent(in) :: vs(9), dir(3)
+    real(c_double), intent(in) :: vs(3, 3), dir(3, 1)
     real(c_double), value :: kre, kim
     integer(c_int), value :: p, order
     complex(c_double_complex), intent(out), optional :: pmom((p + 1)*(p + 2)/2)
@@ -228,7 +225,7 @@ contains
     peakmom_eval_pw_moment = pm_err_null_argument
     if (.not.present(pmom)) return
     o%order = merge(order, -1, order.gt.0)
-    call pm_mom_pw(reshape(vs, [3, 3]), p, cmplx(kre, kim, dp), reshape(dir, [3, 1]), o, &
+    call pm_mom_pw(vs, p, cmplx(kre, kim, dp), dir, o, &
          w, st)
     if (st.eq.pm_status_ok) pmom = w(:, 1)
     peakmom_eval_pw_moment = st
