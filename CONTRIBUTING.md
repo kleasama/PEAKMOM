@@ -5,7 +5,10 @@ Handbook: `docs/peakmom.pdf` (source `docs/peakmom.tex`).
 ## Toolchain
 
 gfortran ≥ 13, gcc (C11), CMake ≥ 3.22, Ninja; Linux, macOS or Windows (MSYS2 UCRT64). Python 3 with NumPy for
-binding, validation and benchmarks; valgrind for `make memcheck` and `make bench-instr` (SSE2 build: `make build MARCH=`).
+binding, validation and benchmarks; valgrind for `make memcheck` and `make bench-instr`.
+
+The default build uses AVX2 + FMA if the host has it. `make build MARCH=` gives the SSE2 build
+(valgrind needs it).
 
 | make target | does |
 |---|---|

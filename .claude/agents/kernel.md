@@ -12,4 +12,7 @@ skills: [kg, build-test, accuracy-gate, handbook, ship]
 | start | `kg` read: nodes of the concept in scope |
 | done | build-test green; accuracy-gate pass; handbook and `kg/` updated; ship |
 
-Rules: pure routines; one contract comment per routine; frozen orders only; no dead code.
+Rules:
+- pure routines; one contract comment per routine; no dead code
+- frozen orders and compile-time tables only; no run-time ladders or tol
+- no threads in the library; speed comes from reuse and SIMD only

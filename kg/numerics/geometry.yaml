@@ -17,6 +17,6 @@
         kernel/src/pm_geom.f90#seg_seg_at]
   reuse: true
 - id: geom.kinds
-  is: dp, 4 pi, status codes
+  is: real kind dp, constant 4 pi, status codes
   doc: [tab:status]
   src: [kernel/src/pm_kinds.f90#pm_status_ok]

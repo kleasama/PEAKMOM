@@ -1,8 +1,8 @@
 - id: route.far
-  is: r >= 0.25; one symmetric rule of degree D on both triangles; A, C, G in one pass per pair
+  is: "r >= 0.25: one symmetric rule of degree D on both triangles; A, C, G in one pass"
   doc: [sec:far]
   src: [kernel/src/pm_far.f90#pm_far_tri, kernel/src/pm_far.f90#pm_far_edge,
-        kernel/src/pm_far_core.inc, kernel/src/pm_far.f90#pm_far_rule_degree]
+        kernel/src/pm_far_core.inc, kernel/src/pm_far.f90#far_setup]
   uses: [orders.far, quad.dunavant, quad.orbits, route.far.tables, route.far.eik, theory.mom.G]
   tests: [test.operators, test.accuracy]
   reuse: true

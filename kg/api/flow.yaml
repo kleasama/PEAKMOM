@@ -1,6 +1,6 @@
 # Data flow, modes, reuse and cost share of the three callbacks (handbook ch:flow).
 - id: flow.modes
-  is: "mode tags: V strip SIMD, v SIMD possible, P parallel, R reduction, S serial"
+  is: "loop mode tags: V strip SIMD, v SIMD possible, P parallel, R reduction, S serial"
   doc: [ch:flow, tab:modes]
 - id: flow.tested
   is: tested-pair pipeline, steps 1-15, with modes and dependencies
@@ -29,8 +29,7 @@
   doc: [sec:flow-cost, tab:reuse]
   uses: [flow.tested, flow.point, flow.pw]
 - id: flow.share
-  is: callgrind cost share per call; black box <= 3 % except self 10-13 %
+  is: callgrind cost share per call, split into quadrature, compose and black box
   doc: [tab:share]
   src: [kernel/validation/instr.c]
   uses: [val.instr]
-  val: {self: "13.1 % (kd 2.4)", far: "2.3 % (kd 2.4)", pw: "1.6 % (kd 2.4)", near: "0.05 %"}

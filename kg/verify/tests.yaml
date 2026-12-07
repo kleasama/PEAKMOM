@@ -1,4 +1,4 @@
-# ctest suites (kernel/test); one ctest per case label theme.case.peakmom.
+# ctest suites (kernel/test); one ctest per case label theme.case.
 - id: test.common
   is: shared reference triangles, pair partners, RWG blocks via C ABI, driver
   doc: [tab:suites]
@@ -24,7 +24,7 @@
   src: [kernel/test/test_geometry.f90]
   uses: [test.common]
 - id: test.scale
-  is: invariance under scale, rotation, shift; |k| to 2.4e6
+  is: invariance under scale, rotation, shift; |k| to 2e6
   doc: [tab:suites]
   src: [kernel/test/test_scale.f90]
   uses: [test.common]

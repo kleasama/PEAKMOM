@@ -1384,7 +1384,7 @@ target & action\\
 \end{table}
 
 \section{Tests}
-Suites in \code{kernel/test}; one ctest per case label (\code{theme.case.peakmom}).
+Suites in \code{kernel/test}; one ctest per case label (\code{theme.case}).
 \begin{table}[H]
 \centering
 \caption{Suites.}\label{tab:suites}
@@ -1395,9 +1395,9 @@ suite & content\\
 \code{accuracy} & Moments and point potentials against the independent reference.\\
 \code{api} & Version, status of every input error, order range, entries equal to the kernel.\\
 \code{operators} & Tested blocks against direct integration, order 32, both sides of the near/far
-threshold, caller tables $p=1$ to 3.\\
+threshold, RWG caller tables $p=1$.\\
 \code{geometry} & Classification, snapping, swap symmetry, thin triangles.\\
-\code{scale} & Invariance under scale, rotation and shift, to $|k|=2.4\cdot10^6$.\\
+\code{scale} & Invariance under scale, rotation and shift, to $|k|=2\cdot10^6$.\\
 \code{points} & Lossy decay, principal value on the surface, default against order 32.\\
 \code{symmetry} & Swap symmetry and reciprocity of every class, RWG and $\nrm\times$RWG.\\
 \code{identity} & $k=0$ closed forms (Gauss law, Green representation), identity terms against
