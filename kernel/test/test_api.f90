@@ -53,7 +53,7 @@ contains
 
 
 !=========================================================================================
-! Version 2.x.
+! Version 1.0.0.
 
   subroutine version()
     implicit none

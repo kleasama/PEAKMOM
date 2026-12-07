@@ -164,8 +164,8 @@ contains
 
 !=========================================================================================
 ! The small triangle facing an edge of the equilateral triangle at gap/d 0.24 + j ulp,
-! j = -6, -2, 2, 6 (2: the stress.py far pair), k d 0.3, order 2: A within 1e-6 of the
-! reference of reference.py at gap/d 0.24, converged to 1e-14.
+! j = -6, -2, 2, 6 (j = 2: a pair a past stress run found), k d 0.3, order 2: A within
+! 1e-6 of the reference of reference.py at gap/d 0.24, converged to 1e-14.
 
   subroutine near_plateau()
     implicit none
