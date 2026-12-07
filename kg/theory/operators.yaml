@@ -29,11 +29,11 @@
   src: [kernel/src/pm_compose.f90#identity]
   uses: [quad.dunavant]
   tests: [test.identity]
-  val: {self: exact Gram table gram1-3 over 24, 360, 13440; overlap: Dunavant degree 2p}
+  val: {self: exact Gram table gram1-3 over 24, 360, 13440}
   reuse: true
 - id: theory.formulations
-  is: PEC EFIE, MFIE, CFIE and PMCHWT from the four blocks and i4
-  doc: [sec:jump]
+  is: PEC EFIE, MFIE, CFIE (alpha) and PMCHWT from the four blocks and i4
+  doc: [sec:form, tab:pec, eq:efie, eq:mfie, eq:cfie, sec:jump]
   uses: [theory.op.L, theory.op.nL, theory.op.K, theory.op.nK, theory.identity]
   tests: [val.sphere, val.dielectric, val.emcc]
   reuse: true

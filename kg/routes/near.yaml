@@ -10,7 +10,7 @@
   src: [kernel/src/pm_near.f90#shape_cond, kernel/src/pm_near.f90#thin_static]
   tests: [test.extremes]
 - id: route.static
-  is: closed-form int N_j R^q and int N_j w/R^3 by surface divergence recurrences
-  doc: [sec:static]
+  is: even powers of ikR to z^6 (S), z^8 (S') in closed form; C^6 remainder by rule
+  doc: [sec:static, eq:exta, eq:extc, eq:sj, eq:spj, eq:m00, eq:mab, fig:static, tab:static]
   src: [kernel/src/pm_static.f90#pm_static_eval]
   reuse: true
