@@ -248,8 +248,12 @@ def solve(Z, V, solver, tol, restart, threads):
             return lapack.zgetrs(lu, piv, V)[0], 0
         from scipy.sparse.linalg import gmres
         it = [0]
-        x, info = gmres(Z, V, rtol=tol, restart=restart, maxiter=max(1, 2000//restart),
-                        callback=lambda r: it.__setitem__(0, it[0] + 1), callback_type='pr_norm')
+        kw = dict(restart=restart, maxiter=max(1, 2000//restart), callback_type='pr_norm',
+                  callback=lambda r: it.__setitem__(0, it[0] + 1))
+        try:
+            x, info = gmres(Z, V, rtol=tol, **kw)
+        except TypeError:                              # SciPy < 1.12 names it tol
+            x, info = gmres(Z, V, tol=tol, atol=0, **kw)
         if info:
             raise np.linalg.LinAlgError(f'gmres no convergence after {it[0]} iterations')
         return x, it[0]
