@@ -2,8 +2,7 @@
 ! modes, the error of status 0 on far pairs at small gap
 ! ratios and on near pairs of a thin triangle, A and C of triangles within 5.3e-10 of the
 ! plane of their partner, also turned, A of a near pair within six ulps of the stress.py
-! far pair, nL of a needle above its copy on its own norm, and fixed_order -1 outside
-! the calibrated routes and angles as honest as order 0.
+! far pair and nL of a needle above its copy on its own norm.
 ! Runs the checks named on the command line, each from the default options.
 
 program test_contract
@@ -36,23 +35,14 @@ contains
          0.0_dp, 1.0_dp, 1.0e-3_dp, 0.0_dp]
     real(c_double), parameter :: equi(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
          0.0_dp, 0.5_dp, 0.8660254037844386_dp, 0.0_dp]
-    ! Partners cut into pieces: of equi, piercing it and overlapping in its plane; of
-    ! fold, in contact at the common vertex, folded by 0.047 rad (near-coplanar corpora).
-    real(c_double), parameter :: cut(9, 3) = reshape([0.3_dp, 0.3_dp, -0.4_dp, 0.7_dp, &
-         0.2_dp, 0.5_dp, 0.4_dp, 0.6_dp, 0.3_dp, 0.2_dp, 0.1_dp, 0.0_dp, 1.1_dp, 0.3_dp, &
-         0.0_dp, 0.4_dp, 0.9_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.17821791477506088_dp, &
-         -0.03221521267061497_dp, 0.003807867172714976_dp, 0.9209444917257056_dp, &
-         0.24206387207999153_dp, 0.03502568518055166_dp], [9, 3])
-    real(c_double), parameter :: fold(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
-         0.0_dp, 0.8806768100638049_dp, 0.8510530749448306_dp, 0.0_dp]
     ! Gaps of composed_floor, as stress.py steps them.
     real(c_double), parameter :: gaps(3) = [0.2_dp, 0.23000000000000004_dp, &
          0.25000000000000006_dp]
     real(c_double) :: eg(16), x(3), y(2), est, eb
-    complex(c_double_complex), target :: zl(3, 3), a(3, 3), zd(3, 3, 4)
+    complex(c_double_complex), target :: zd(3, 3, 4)
     complex(c_double_complex), target :: zg(3, 3, 4, 4)
     integer(c_int) :: p, stg(16)
-    integer :: st, st2, i
+    integer :: st, i
 
     select case (name)
     case ('static_accepted')
@@ -86,40 +76,6 @@ contains
            0.0_dp, 0.02_dp, 0.0_dp, 0.0_dp, 0.02_dp], 70.0_dp, 0.0_dp, 1, 1, o, &
            c_loc(zd), c_null_ptr, c_null_ptr, c_null_ptr, est)
       call check(st.eq.5 .and. est.ge.1.0e-2_dp, 'under-resolved near pair not met')
-    case ('trusted_est_is_tol')
-      st = peakmom_eval_tested_pair(vt, vs, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, o, c_loc(zl), &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, est)
-      o%fixed_order = -1
-      st2 = peakmom_eval_tested_pair(vt, vs, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, o, c_loc(a), &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, eb)
-      call check(st.eq.0 .and. st2.eq.0 .and. eb.eq.o%tol .and. &
-           maxval(abs(a - zl)).le.1.0e-5_dp*maxval(abs(zl)), &
-           'trusted orders: est is the tolerance, and within 1e-5 of the ladder')
-    case ('trusted_floor')
-      ! The self pair of a cap of height 1e-6: its rounding floor 4e-10 stays above tol.
-      o%tol = 1.0e-13_dp
-      o%fixed_order = -1
-      st = peakmom_eval_moments_pair(cap, cap, 0.0_dp, 0.0_dp, 1, 1, o, c_loc(zl), &
-           c_null_ptr, c_null_ptr, c_null_ptr, est)
-      call check(st.eq.5 .and. est.gt.1.0e-13_dp, &
-           'trusted orders: the rounding floor stays')
-    case ('trusted_pieces')
-      ! At tol 1e-6, pairs cut into pieces, outside the calibrated routes, run as at 0
-      ! under -1 (B37): the piercing pair and the fold at k 24, a piece pair left out
-      ! (B30), at status 5, the fold with the est of order 0; the coplanar pair at 0.
-      o%tol = 1.0e-6_dp
-      do i = 1, 4
-        o%fixed_order = merge(0, -1, i.eq.4)
-        stg(i) = peakmom_eval_moments_pair(merge(fold, equi, i.ge.3), cut(:, min(i, 3)), &
-             merge(24.0_dp, 2.4_dp, i.ge.3), 0.0_dp, 1, 15, o, c_loc(zg(1, 1, 4, 1)), &
-             c_loc(zg(1, 1, 1, 1)), c_loc(zg(1, 1, 4, 2)), c_loc(zg(1, 1, 1, 2)), eg(i))
-      end do
-      call check(all(stg(1:4).eq.[5, 0, 5, 5]) .and. abs(eg(3) - eg(4)).le.0, &
-           'trusted orders: a piece pair left out is reported')
-    case ('trusted_outside')
-      call trusted_outside(o)
     case ('far_needle_260', 'far_needle_297', 'far_needle_260_blocks')
       ! A needle above its copy at k d 2.4: gap/d 0.26 at tol 1e-10, 0.297 at tol 1e-8.
       o%tol = merge(1.0e-8_dp, 1.0e-10_dp, name.eq.'far_needle_297')
@@ -432,97 +388,6 @@ contains
     return
   end subroutine coplanar_lifted
 
-
-!=========================================================================================
-! B37: fixed_order -1 on pairs outside the calibrated routes and angles (manual,
-! Calibrated mode) as honest as order 0.  T the unit right triangle at k 2.4; partners: u
-! overlapping T in its plane, u lifted by 1.25e-6 and 5e-6, u turned by 0.1 and 1 rad
-! about its vertex on T's face, w at T's vertex over T turned out of T's plane by 1e-6 to
-! 0.05 rad, a partner on T's edge along x at 0.05 rad from T, and a partner at T's vertex
-! whose second vertex, 3e-10 from it, is 1e-10 above T (in contact, at 19.5 degrees).
-! At tol 1e-4: status 5, or status 0 where order 0 is, A, B and D within 10 tol of it.
-
-  subroutine trusted_outside(o)
-    implicit none
-
-! Parameters
-    type(peakmom_opts), intent(inout) :: o
-
-! Local variables
-    real(c_double), parameter :: t(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, &
-         0.0_dp, 1.0_dp, 0.0_dp]
-    real(c_double), parameter :: u(3, 3) = reshape([0.2_dp, 0.1_dp, 0.0_dp, 0.9_dp, &
-         0.3_dp, 0.0_dp, 0.4_dp, 0.7_dp, 0.0_dp], [3, 3])
-    real(c_double), parameter :: w(3, 3) = reshape([0.0_dp, 0.0_dp, 0.0_dp, 0.8_dp, &
-         0.2_dp, 0.0_dp, 0.3_dp, 0.5_dp, 0.0_dp], [3, 3])
-    real(c_double), parameter :: h(9) = [0.0_dp, 1.25e-6_dp, 5.0e-6_dp, 0.1_dp, 1.0_dp, &
-         1.0e-6_dp, 1.0e-3_dp, 0.05_dp, 0.05_dp]
-    complex(c_double_complex), target :: x(3, 3, 7, 0:1)
-    real(c_double) :: s(3, 3), est(0:1), e
-    integer(c_int) :: st(0:1)
-    integer :: i, j
-    logical :: good
-
-    good = .true.
-    o%tol = 1.0e-4_dp
-    do i = 1, 10
-      if (i.le.3) then
-        s = u
-        s(3, :) = h(i)
-      else if (i.le.5) then
-        s = u(:, [1, 1, 1]) + turn(u - u(:, [1, 1, 1]), [0.0_dp, 1.0_dp, 0.0_dp], h(i))
-      else if (i.le.8) then
-        s = turn(w, [cos(1.75_dp), sin(1.75_dp), 0.0_dp], h(i))
-      else if (i.le.9) then
-        s = reshape([0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.3_dp, &
-             0.9_dp*cos(h(i)), 0.9_dp*sin(h(i))], [3, 3])
-      else
-        s = reshape([0.0_dp, 0.0_dp, 0.0_dp, 2.0e-10_dp, 2.0e-10_dp, 1.0e-10_dp, &
-             0.3_dp, 0.6_dp, 0.9_dp], [3, 3])
-      end if
-      do j = 0, 1
-        o%fixed_order = -j
-        st(j) = peakmom_eval_moments_pair(t, reshape(s, [9]), 2.4_dp, 0.0_dp, 1, 11, o, &
-             c_loc(x(1, 1, 1, j)), c_loc(x(1, 1, 2, j)), c_null_ptr, &
-             c_loc(x(1, 1, 5, j)), est(j))
-      end do
-      e = max(maxval(abs(x(:, :, 1, 1) - x(:, :, 1, 0)))/maxval(abs(x(:, :, 1, 0))), &
-           maxval(abs(x(:, :, 2:4, 1) - x(:, :, 2:4, 0)))/maxval(abs(x(:, :, 2:4, 0))), &
-           maxval(abs(x(:, :, 5:7, 1) - x(:, :, 5:7, 0)))/maxval(abs(x(:, :, 5:7, 0))))
-      good = good .and. (st(1).eq.5 .or. st(1).eq.0 .and. st(0).eq.0 .and. &
-           e.le.10*o%tol)
-    end do
-    call check(good, 'fixed_order -1 outside the calibrated routes and angles: overlap, &
-         &lifts, contacts, lifts and a contact at a shared vertex, a fold at an edge as &
-         &honest as order 0')
-
-! Finished
-    return
-  end subroutine trusted_outside
-
-
-!=========================================================================================
-! The points v turned by th about the unit axis a through the origin.
-
-  pure function turn(v, a, th)
-    implicit none
-
-! Parameters
-    real(c_double), intent(in) :: v(3, 3), a(3), th
-    real(c_double) :: turn(3, 3)
-
-! Local variables
-    integer :: j
-
-    do j = 1, 3
-      turn(:, j) = v(:, j)*cos(th) + [a(2)*v(3, j) - a(3)*v(2, j), a(3)*v(1, j) - &
-           a(1)*v(3, j), a(1)*v(2, j) - a(2)*v(1, j)]*sin(th) + &
-           a*dot_product(a, v(:, j))*(1.0_dp - cos(th))
-    end do
-
-! Finished
-    return
-  end function turn
 
 !=========================================================================================
 ! The small triangle facing an edge of t at gap/d 0.24 + j ulp, j = -6, -2, 2, 6 (2: the

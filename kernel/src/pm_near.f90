@@ -82,9 +82,9 @@ contains
 !=========================================================================================
 ! A_ij = int_T N_i int_T' g N_j in a; with want_c C_ij = int_T N_i int_T' dg/dn' N_j in
 ! c; i, j <= m = (p + 1)(p + 2)/2; collapsed rule, base order n; est_rem = measured
-! remainder-rule error.
+! remainder-rule error; rdeg > 0: remainder degree rdeg, est_rem = 0.
 
-  pure subroutine pm_near_tri(pt, ps, p, k, tol, n, want_c, a, c, est_rem)
+  pure subroutine pm_near_tri(pt, ps, p, k, tol, n, rdeg, want_c, a, c, est_rem)
     implicit none
 
 ! Parameters
@@ -92,7 +92,7 @@ contains
     integer, value :: p
     complex(dp), value :: k
     real(dp), value :: tol
-    integer, value :: n
+    integer, value :: n, rdeg
     logical, value :: want_c
     complex(dp), intent(out) :: a(:, :), c(:, :)
     real(dp), intent(out) :: est_rem
@@ -108,12 +108,13 @@ contains
     integer :: ia, ib, ic, l, j, iv, i0, ip, np, nvp, nup, st, iv1, iu1
     logical :: hit
 
-    call setup(pt, ps, p, k, tol, n, want_c, cx)
+    call setup(pt, ps, p, k, tol, n, rdeg, want_c, cx)
     xs(:, 1:3) = pt
     do l = 1, 3
       call pt_tri_at(ps(:, l), pt, xs(:, 3 + l), d)
     end do
-    call remainder_check(cx, tol, 6, xs, est_rem)
+    est_rem = 0
+    if (rdeg.le.0) call remainder_check(cx, tol, 6, xs, est_rem)
     a(1:cx%m, 1:cx%m) = 0
     if (want_c) c(1:cx%m, 1:cx%m) = 0
 
@@ -211,9 +212,9 @@ contains
 !=========================================================================================
 ! B_ij = int_(edge l of T) N_i int_T' g N_j in b (arc length; edge l from pt(:, l + 1) to
 ! pt(:, l + 2), cyclic), i, j <= (p + 1)(p + 2)/2; panelled rule, base order n;
-! est_rem = measured remainder-rule error.
+! est_rem = measured remainder-rule error; rdeg > 0: remainder degree rdeg, est_rem = 0.
 
-  pure subroutine pm_near_edge(pt, l, ps, p, k, tol, n, b, est_rem)
+  pure subroutine pm_near_edge(pt, l, ps, p, k, tol, n, rdeg, b, est_rem)
     implicit none
 
 ! Parameters
@@ -223,7 +224,7 @@ contains
     integer, value :: p
     complex(dp), value :: k
     real(dp), value :: tol
-    integer, value :: n
+    integer, value :: n, rdeg
     complex(dp), intent(out) :: b(:, :)
     real(dp), intent(out) :: est_rem
 
@@ -237,7 +238,7 @@ contains
     integer :: ia, ib, j, i0, ip, np, nup, st, iu1
     logical :: hit
 
-    call setup(pt, ps, p, k, tol, n, .false., cx)
+    call setup(pt, ps, p, k, tol, n, rdeg, .false., cx)
     b(1:cx%m, 1:cx%m) = 0
     ia = 1 + mod(l, 3)
     ib = 1 + mod(ia, 3)
@@ -251,7 +252,8 @@ contains
     xs(:, 1) = e0
     xs(:, 2) = e0 + e
     xs(:, 3) = e0 + min(max(dot_product(xc - e0, e)/(el*el), 0.0_dp), 1.0_dp)*e
-    call remainder_check(cx, tol, 3, xs, est_rem)
+    est_rem = 0
+    if (rdeg.le.0) call remainder_check(cx, tol, 3, xs, est_rem)
     do j = 1, 3
       call seg_seg_at(e0, e0 + e, ps(:, j), ps(:, mod(j, 3) + 1), u, t, d)
       call add_center(lv, u, d/el)
@@ -384,7 +386,7 @@ contains
 ! rule on T' at model degree for |k| dmax (dmax max vertex distance), capped below the
 ! largest rule so the check compares two rules.
 
-  pure subroutine setup(pt, ps, p, k, tol, n, want_c, cx)
+  pure subroutine setup(pt, ps, p, k, tol, n, rdeg, want_c, cx)
     implicit none
 
 ! Parameters
@@ -392,7 +394,7 @@ contains
     integer, value :: p
     complex(dp), value :: k
     real(dp), value :: tol
-    integer, value :: n
+    integer, value :: n, rdeg
     logical, value :: want_c
     type(pair_ctx), intent(out) :: cx
 
@@ -430,6 +432,7 @@ contains
     cx%nj = min(max_extra, ceiling(0.5_dp*cx%ak*dmax))
     cx%deg = min(pm_tri_product_max_degree, cx%p + ceiling((log10(1/tol) + 1)* &
          (1 + rem_tol*cx%ak*dmax) + rem_kd*cx%ak*dmax - rem_shift))
+    if (rdeg.gt.0) cx%deg = min(pm_tri_product_max_degree, rdeg)
     call remainder_rule(cx)
 
 ! Finished

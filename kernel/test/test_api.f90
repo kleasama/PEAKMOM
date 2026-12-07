@@ -226,21 +226,24 @@ contains
 
 
 !=========================================================================================
-! C entry equals the kernel (shim at default options) on pair vt, w: all ops, k = 2 - 0.4i.
+! C entry equals the kernel (shim, frozen orders) on pair vt, w: all ops, k = 2 - 0.4i.
 
-  subroutine same_as_kernel(w, o)
+  subroutine same_as_kernel(w, o0)
     implicit none
 
 ! Parameters
     real(c_double), intent(in) :: w(9)
-    type(peakmom_opts), intent(in) :: o
+    type(peakmom_opts), intent(in) :: o0
 
 ! Local variables
+    type(peakmom_opts) :: o
     complex(c_double_complex), target :: z(3, 3, 4), z0(3, 3, 4)
     real(c_double), target :: r(3, 3, 2), r0(3, 3, 2)
     real(c_double) :: e
     integer :: st, st0
 
+    o = o0
+    o%fixed_order = -1
     st = peakmom_eval_tested_pair(vt, w, 2.0_dp, -0.4_dp, 1, 1, 1, 3, 3, c_null_ptr, &
          c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 15, 0, &
          c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), &
@@ -260,18 +263,21 @@ contains
 !=========================================================================================
 ! Point entry equals the kernel at default options.
 
-  subroutine same_points(o)
+  subroutine same_points(o0)
     implicit none
 
 ! Parameters
-    type(peakmom_opts), intent(in) :: o
+    type(peakmom_opts), intent(in) :: o0
 
 ! Local variables
+    type(peakmom_opts) :: o
     complex(c_double_complex) :: s(3, 2), sp(3, 2), gs(3, 3, 2)
     complex(c_double_complex) :: s0(3, 2), sp0(3, 2), gs0(3, 3, 2)
     real(c_double) :: x(3, 2), e
     integer :: st, st0
 
+    o = o0
+    o%fixed_order = -1
     x(:, 1) = [0.5_dp, 0.3_dp, 0.4_dp]
     x(:, 2) = [3.0_dp, -1.0_dp, 2.0_dp]
     st = peakmom_eval_point_moments(vt, 2.0_dp, -0.4_dp, 1, 2, x, 0, s, sp, gs)

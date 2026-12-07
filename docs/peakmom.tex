@@ -851,13 +851,28 @@ GWP, rotated N\'ed\'elec); use \code{nL} for the rotated form. Built-in and call
 \toprule
 \code{order} & orders used\\
 \midrule
-0 (default) & 2.0.0: the internal ladders at relative tolerance $10^{-8}$
-(Section~\ref{sec:control}); the frozen table per route and $|k|\diam$ band replaces them
-(PROGRESS S2)\\
+0 (default) & the frozen table below, once per pair: no ladder, no estimate, no re-check\\
 $n>0$ & order $n$ on every route, capped at each route's top rule\\
 \bottomrule
 \end{tabular}
 \end{center}
+Frozen table (\code{pm\_moments}: \code{frz\_*}), $\kappa_d=|k|\max(\diam_T,\diam_{T'})$:
+\begin{center}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+route & $\kappa_d\le1$ & $\le2$ & $\le4$ & $\le8$ & $\le16$ & $>16$\\
+\midrule
+touching order & 20 & 20 & 20 & 20 & 20 & 20\\
+near order & 12 & 12 & 12 & 12 & 12 & 12\\
+near remainder degree & 6 & 8 & 10 & 14 & 22 & 40\\
+far degree & 20 & 20 & 20 & 20 & 24 & 32\\
+point potentials order & 12 & 12 & 12 & 12 & 12 & 12\\
+\bottomrule
+\end{tabular}
+\end{center}
+Plane-wave moments keep their order formula (\code{pm\_pw\_order}). Each entry is the least
+order that met $10^{-6}$ on the worst good or fair pair of the corpus, one step up where the
+margin was below 2.
 No estimate and no not-met status are returned. Accuracy: Section~\ref{hb-sec-3.13}; measured
 by \code{validation/accuracy.py}. Cost: Section~\ref{sec:perf}.
 
@@ -1537,15 +1552,16 @@ Table~\ref{hb-tab-3.8}.
 \label{hb-sec-3.13}
 2.0.0 returns values only: no estimate, no not-met status. The contract is a measured one: on
 the corpus of \code{validation/accuracy.py} (nine pair classes, good and fair triangles, $k\diam$
-0.5--12) the default orders keep
+0.5--24) the frozen orders (Section~\ref{sec:tol}) keep
 \begin{equation}\label{hb-eq-3.13}
 \frac{\max|Z-Z^\ast|}{\max\big(\max|Z^\ast|,\;10^{-3}\max|L^\ast|\big)}\le\tau
 \end{equation}
 over the blocks $L$, $nL$, $K$, $nK$ of every pair, with $Z^\ast$ at order 32 (kept when order
 28 agrees within $\tau/10$) and $\tau=10^{-6}$. CI runs 3 pairs a class, the nightly run 45.
-Thin triangles (aspect above 100) are outside it (Chapter~\ref{ch:limits}). The internal
-estimates below still choose the ladder orders of \code{order} $=0$ until the frozen table
-(PROGRESS S2) replaces them.
+Seeds 1 and 2, $k\diam$ 0.5, 3, 12, 24: worst good or fair pair $6.9\cdot10^{-7}$. Thin
+triangles (aspect above 100) and vertex wedges below $3^\circ$ are outside it
+(Chapter~\ref{ch:limits}). The estimates below belong to the internal ladder mode, which no
+entry reaches.
 
 \paragraph{Rounding floor of a thin triangle.}\label{hb-sec-3.6}
 Moments scale with the areas; a cross product of near-parallel edges gives area and normal only
@@ -3001,9 +3017,11 @@ Thin triangles & aspect above 100 is outside the contract. Area and normal are k
 $\epsilon\kappa$, $\kappa=\diam^2/2A$; composed $\mathcal K$, $n\mathcal L$ amplify edge-moment
 error by the aspect ratio or more ($10^8$ for $n\mathcal L$ of a needle of aspect $10^3$ above its
 copy).\\
-Small dihedral and wedge angles & common edges folded below about $5^\circ$, contacts within
-0.03~rad of overlap and shallow piercings need high touching orders; errors above $10^{-6}$ seen at
-the 1.3 defaults (B27, B29, B41).\\
+Small dihedral and wedge angles & vertex wedges below $3^\circ$ converge slowly in the touching
+order: $2.4\cdot10^{-6}$ at order 20 and $1.2\cdot10^{-7}$ only at 24 on a $1^\circ$ wedge.
+Contacts within 0.03~rad of overlap and shallow piercings also need high orders (B27, B29, B41).\\
+Large $|k|\diam$ & the frozen table is measured to $k\diam=24$; above it the far degree 32 and
+remainder degree 40 are not validated.\\
 Near pairs at large $k\diam$ & the subtracted series cancels as $(k\diam)^6/720$: floor
 $3\cdot10^{-10}$ at $k\diam=24$.\\
 Shape order & $p\le3$: \code{pm\_shapes}, \code{pm\_static} and table sizes fixed to it.\\
