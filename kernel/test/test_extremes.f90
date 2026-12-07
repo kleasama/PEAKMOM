@@ -3,7 +3,8 @@
 ! point potentials integrated over them, the degeneracy limit 2A = 1e-12 d^2, a copy
 ! 1e-9 diam off against the self pair and the jump of
 ! the double layer, the self pair at |k| diam 1e6 and 9.9e7 against its high-frequency
-! expansion and a near pair 1.9e-5 diam apart against a graded reference.  Runs the
+! expansion, a near pair 1.9e-5 diam apart against a graded reference and the Taylor
+! t-moments of touching pairs (real k) against the recurrence (k + 1e-13 i k).  Runs the
 ! checks named on the command line.
 
 program test_extremes
@@ -14,7 +15,7 @@ program test_extremes
   use pm_geom, only: cross3, tri_normal
   use pm_quadrature, only: pm_gauss_1d
   use pm_moments, only: pm_mom_point
-  use test_common, only: vt, check, rel, tri, moments, opts, run_checks
+  use test_common, only: vt, check, rel, tri, moments, opts, run_checks, partner
 
   implicit none
 
@@ -48,6 +49,8 @@ contains
       call self_hf(merge(1.0e6_dp, 9.9e7_dp, name.eq.'self_hf_1e6'))
     case ('near_cap')
       call near_cap()
+    case ('taylor_paths')
+      call taylor_paths()
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -259,6 +262,44 @@ contains
 ! Finished
     return
   end subroutine self_hf
+
+
+!=========================================================================================
+! Touching pairs of vt (self, edge, vertex), orders 1-3, |k| = 1e-11, 1e-3, 1: A, B, C, D
+! at real k (Taylor series) within 1e-10 of those at k (1 + 1e-13 i) (recurrence).
+
+  subroutine taylor_paths()
+    implicit none
+
+! Local variables
+    character(len=6), parameter :: cls(3) = ['self  ', 'edge  ', 'vertex']
+    real(dp), parameter :: ks(3) = [1.0e-11_dp, 1.0e-3_dp, 1.0_dp]
+    complex(dp) :: x(10, 10, 8), y(10, 10, 8)
+    real(dp) :: v(9), e
+    integer :: i, j, p, st, s2
+    logical :: ok
+
+    ok = .true.
+    e = 0
+    do i = 1, 3
+      do p = 1, 3
+        do j = 1, 3
+          x = 0
+          y = 0
+          v = partner(trim(cls(i)))
+          call moments(vt, v, p, cmplx(ks(j), 0.0_dp, dp), 15, 0, x, st)
+          call moments(vt, v, p, cmplx(ks(j), 1.0e-13_dp*ks(j), dp), 15, 0, y, s2)
+          e = max(e, rel([x], [y]))
+          ok = ok .and. st.eq.0 .and. s2.eq.0
+        end do
+      end do
+    end do
+    call check(ok .and. e.le.1.0e-10_dp, 'touching pairs, orders 1-3: Taylor '// &
+         't-moments within 1e-10 of the recurrence')
+
+! Finished
+    return
+  end subroutine taylor_paths
 
 
 !=========================================================================================
