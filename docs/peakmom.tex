@@ -364,7 +364,7 @@ peakmom_complex zl[9];
 int st = peakmom_eval_tested_pair(vt, vs, 1.0, 0.0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3,
     NULL, NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 0, zl, NULL, NULL, NULL, NULL, NULL);
 \end{lstlisting}
-Coincident, edge-sharing and crossing triangles use the same call.
+Coincident, edge-sharing and touching triangles use the same call.
 
 \section{Example: PEC plate}
 \label{sec:example}
@@ -401,7 +401,7 @@ the two diameters; $\rho$ is the radius about the centroid $c$; distances are di
 \item $n_{sh}>0$: touching. $n_{sh}=0$: far if $r\ge$ \code{far\_ratio} $=0.25$, else near.
 \item If $n_{sh}<3$ and ($n_{sh}>0$ or $r\le$ \code{pm\_snap}): if the triangles are coplanar
   and their interiors intersect, the class is overlap. Else, if they meet at points other than
-  shared vertices, the class is contact (more than 12 points: status 6).
+  shared vertices, the class is contact.
 \end{algo}
 \begin{table}[h]
 \centering
@@ -480,7 +480,7 @@ shapes as polynomials in $v$ with the strip moments; the result is scaled by $(2
 \label{sec:contact}
 Non-conforming triangles can meet without a shared vertex. \code{pm\_contact\_points} lists the
 contact points beyond shared vertices, within \code{pm\_snap}$\cdot\diam_m$: a vertex on the other
-triangle; a proper edge crossing; an edge piercing the other face. \code{pm\_split} inserts the
+triangle (at most six). \code{pm\_split} inserts the
 points into each triangle as a conforming fan: a point inside a piece cuts it in three, a point on
 a piece edge cuts it in two, a point at a vertex does nothing. Piece pairs then coincide, touch
 or are apart, as the other routes need.
@@ -533,7 +533,7 @@ $T$ is parametrised from its vertex $a$ farthest from $T'$: $\vc x=a+u[(1-v)\vc 
 Jacobian $2Au$. The potentials are singular only where a ray from $a$ passes close to $T'$. Each
 level is a product of panelled Gauss rules of the near order, plus phase points as in
 Section~\ref{sec:touch}. Sinh centres: the closest approaches of the ray to $T'$ and to each edge
-of $T'$; breakpoints: where the ray crosses $T'$. The interval is cut at breakpoints and midway
+of $T'$. The interval is cut midway
 between centres, and each piece is sinh-mapped about its nearest centre. An edge block is one
 level along the edge.
 
@@ -943,7 +943,8 @@ Wedges below $3^\circ$ & Not gated.\\
 $|k|\diam>24$ & Not gated. The suites run to $|k|\diam=9.9\cdot10^{7}$ (scale and extreme checks).\\
 $|k|\diam>10^8$; plane wave $|k|\diam>168$ & Status 2.\\
 $2A\le10^{-12}\diam^2$ & Status 4.\\
-More than 12 contact points, degenerate overlap polygon & Status 6.\\
+Degenerate overlap polygon & Status 6.\\
+Piercing or crossing triangles (not a healthy mesh) & Not supported. Classified by distance only; result wrong, status 0.\\
 Third piece split & The piece pair adds nothing (Section~\ref{sec:contact}).\\
 $p>3$, more than 20 functions & Status 2.\\
 \bottomrule
@@ -1092,7 +1093,7 @@ script & purpose\\
 \section{Measured cost}
 Callgrind instruction counts per call of \code{validation/instr.py} (SSE2 library, frozen orders,
 $L$ and $nK$ of RWG pairs, one call per pair, thousands of instructions; baseline
-\code{data/instr.json}). Piercing: a triangle that crosses the other. Overlap: a shifted coplanar copy. Point: the
+\code{data/instr.json}). Overlap: a shifted coplanar copy. Point: the
 potentials at one point 0.1\,$\diam$ above the centroid. Plane wave: one direction.
 \begin{table}[h]
 \centering
@@ -1105,7 +1106,7 @@ self & 99 & 135 & near & 24\,545 & 366\,144\\
 edge & 2\,592 & 6\,436 & far & 384 & 11\,072\\
 vertex & 7\,035 & 35\,944 & point & 414 & 4\,727\\
 contact & 13\,676 & 54\,025 & plane wave & 43 & 160\\
-piercing & 123\,241 & 321\,367 & overlap & 330\,961 & 787\,100\\
+overlap & 330\,961 & 787\,100 & & & \\
 \bottomrule
 \end{tabular}
 \end{table}

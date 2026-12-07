@@ -12,9 +12,9 @@
         kernel/src/pm_geom.f90#pt_tri]
   reuse: true
 - id: geom.closest
-  is: closest points and crossings of point, segment, triangle
+  is: closest points of point, segment, triangle; healthy mesh, no crossings
   src: [kernel/src/pm_geom.f90#pt_tri_at, kernel/src/pm_geom.f90#seg_tri_at,
-        kernel/src/pm_geom.f90#seg_seg_at, kernel/src/pm_geom.f90#seg_hits_at]
+        kernel/src/pm_geom.f90#seg_seg_at]
   reuse: true
 - id: geom.kinds
   is: dp, 4 pi, status codes
