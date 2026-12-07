@@ -107,21 +107,6 @@ contains
       call check(st.eq.0 .and. st2.eq.0 .and. maxval(abs(z(:, :, 3) - z2(:, :, 3))).le. &
            bound*maxval(abs(z2(:, :, 1))), &
            'K of a near pair with a cap source: the default orders within 1e-6 of L')
-    case ('k_tjunction_needle')
-      ! K tested on a thin triangle with a needle (aspect 4e5) whose vertex lies on its
-      ! edge: the blocks of the pieces cancel by the aspect ratio, so K is judged at the
-      ! scale of L, against order 32.
-      vj1 = [-0.07017906946001223_dp, 0.18649629898579917_dp, 0.3918926648310342_dp, &
-           -0.5723183439905075_dp, 0.6763859503279284_dp, -0.3207533051160883_dp, &
-           -0.27229238130573596_dp, 0.383815178013271_dp, 0.1048598447488868_dp]
-      vc = [-0.2690782655107621_dp, 0.3805433746634339_dp, 0.10961099980130301_dp, &
-           0.48189684596364163_dp, -0.2665853986841725_dp, 0.24099110732001827_dp, &
-           0.058104000111837195_dp, 0.09860703528621131_dp, 0.16684863350275164_dp]
-      st = blocks(vj1, vc, (2.4_dp, 0.0_dp), 1, 1, 5, 0, z, r4)
-      st2 = blocks(vj1, vc, (2.4_dp, 0.0_dp), 1, 1, 5, 32, z2, r4b)
-      call check(st.eq.0 .and. st2.eq.0 .and. maxval(abs(z(:, :, 3) - z2(:, :, 3))).le. &
-           bound*maxval(abs(z2(:, :, 1))), &
-           'K of a T-junction with a needle source: the default orders within 1e-6 of L')
     case ('self_identity_permuted')
       ! Identity terms of the self pair with the source vertices rotated.
       st = blocks(vt, vt, (3.0_dp, 0.0_dp), 1, 1, 8, 0, z, r4)

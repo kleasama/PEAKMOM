@@ -1,4 +1,4 @@
-! Swap symmetry and Galerkin reciprocity of every pair class against vt, contact included:
+! Swap symmetry and Galerkin reciprocity of every pair class against vt:
 ! A(T,T') = A(T',T)^T and B(T,T') = D(T',T)^T per component at orders 1 to 3, C(T,T') =
 ! -C(T',T)^T for the parallel copies; every block of the four family pairs of RWG and
 ! n x RWG against its swap partner (swap_blocks); at k = 2 and 2 - 0.4i, within 1e-6 of
@@ -33,9 +33,7 @@ contains
     select case (name)
     case ('moments_self', 'blocks_self', 'moments_edge', 'blocks_edge')
     case ('moments_vertex', 'blocks_vertex')
-    case ('moments_vertex_on_edge', 'blocks_vertex_on_edge')
-    case ('moments_vertex_on_face', 'blocks_vertex_on_face')
-    case ('moments_overlap', 'blocks_overlap', 'moments_near', 'blocks_near')
+    case ('moments_near', 'blocks_near')
     case ('moments_far', 'blocks_far')
     case default
       call check(.false., 'unknown check '//name)

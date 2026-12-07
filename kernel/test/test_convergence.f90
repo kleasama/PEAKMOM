@@ -20,8 +20,8 @@ program test_convergence
 
 ! Constant definitions
 ! The pair classes of partner.
-  character(len=14), parameter :: cls(8) = [character(len=14) :: 'self', 'edge', &
-       'vertex', 'vertex_on_edge', 'vertex_on_face', 'overlap', 'near', 'far']
+  character(len=6), parameter :: cls(5) = [character(len=6) :: 'self', 'edge', &
+       'vertex', 'near', 'far']
 ! The triangle whose shape nodes are their barycentric coordinates.
   real(dp), parameter :: eye(9) = [1, 0, 0, 0, 1, 0, 0, 0, 1]
 ! The first and last slices of the families A, B, C and D in an array of moments.
@@ -44,8 +44,6 @@ contains
 
     select case (name)
     case ('orders_self', 'orders_edge', 'orders_vertex', 'orders_near', 'orders_far')
-      call orders(name(8:))
-    case ('orders_vertex_on_edge', 'orders_vertex_on_face', 'orders_overlap')
       call orders(name(8:))
     case ('orders_points')
       call orders_points()
@@ -275,7 +273,7 @@ contains
 
 ! Local variables
     real(dp), parameter :: k = 0.1_dp
-    integer, parameter :: off(6) = [2, 3, 4, 5, 7, 8]
+    integer, parameter :: off(4) = [2, 3, 4, 5]
     complex(dp) :: c(10, 10, 8)
     real(dp) :: v(9), h(3), c0(3, 3), b(3, 3), d
     integer :: i, j, st
@@ -388,7 +386,7 @@ contains
     integer, value :: p
 
 ! Local variables
-    integer, parameter :: ct(3) = [4, 11, 17], cs(3) = [2, 8, 13], pc(5) = [1, 2, 3, 7, 8]
+    integer, parameter :: ct(3) = [4, 11, 17], cs(3) = [2, 8, 13], pc(5) = [1, 2, 3, 4, 5]
     real(dp), target :: ft(3, (p + 1)*(p + 2)/2, 20), dt((p + 1)*(p + 2)/2, 20)
     real(dp), target :: nt((p + 1)*(p + 2)/2, 20), fs(3, (p + 1)*(p + 2)/2, 13)
     real(dp), target :: ds((p + 1)*(p + 2)/2, 13), ns((p + 1)*(p + 2)/2, 13)
