@@ -11,7 +11,7 @@
   doc: [sec:far]
   src: [kernel/src/pm_far.f90#pm_eik]
 - id: route.far.tables
-  is: weighted shapes of all triangle and edge rules, p = 1-3, as constant expressions
+  is: weighted shapes of all triangle and edge rules, p = 1-3, generated literals
   doc: [tab:rules]
-  src: [kernel/src/pm_far.f90#far_setup]
+  src: [kernel/src/pm_far.f90#far_setup, kernel/src/pm_tables.f90#far_nw1]
   uses: [quad.tables]
