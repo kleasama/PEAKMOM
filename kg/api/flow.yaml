@@ -33,3 +33,7 @@
   doc: [tab:share]
   src: [kernel/validation/instr.c]
   uses: [val.instr]
+- id: flow.rejected
+  is: "far-route changes measured and not kept: reduced F, yF basis (fill +6 %); tri_dist skip (fill -1 %)"
+  doc: [tab:rejected]
+  uses: [flow.share, route.far]

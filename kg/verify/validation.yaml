@@ -32,7 +32,7 @@
   src: [kernel/validation/emcc.py]
 - id: val.instr
   is: callgrind instruction counts; 0.5 % gate vs data/instr.json
-  doc: [tab:scripts, fig:cost]
+  doc: [tab:scripts, fig:cost, tab:bench]
   src: [kernel/validation/instr.py, kernel/validation/instr.c, kernel/validation/data/instr.json]
 - id: val.vec
   is: SIMD gate; a loop after '! vec' must vectorise (gfortran opt-info)
@@ -50,3 +50,7 @@
   is: line coverage from gcov; gate 95 %
   doc: [tab:scripts]
   src: [kernel/validation/linecov.py]
+- id: val.icosphere
+  is: reference benchmark; unit icosphere, RWG, ka 4.5, L|nK, frozen orders, all pairs
+  doc: [ch:bench, tab:bench]
+  src: [kernel/validation/instr.py, kernel/validation/sphere.py#icosphere]
