@@ -304,7 +304,7 @@ code & name & meaning & cases\\
 tables basis\\
 2 & \code{INVALID\_ARGUMENT} & input out of range & $p$, \code{ops}, \code{order}, \code{fam},
 \code{nbf}, \code{npts}; $|k|\,\diam>10^8$; \code{L} or \code{nL} with $k=0$; tables not
-tangential; \code{dir} not a unit vector\\
+tangential; \code{dir} not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}\\
 3 & \code{NONFINITE} & non-finite value & vertex, $k$ or point not finite; result overflows (lossy
 $k$ far from the pair)\\
 4 & \code{DEGENERATE} & degenerate triangle & $2A\le10^{-12}\diam^2$; two vertices closer than
@@ -569,12 +569,33 @@ phase of vertex 1 is factored out. $n$: Chapter~\ref{ch:orders}.
 
 \section{Quadrature}
 \label{sec:quad}
-\code{pm\_quadrature}:
-Gauss--Legendre on $[0,1]$ (tabulated to 48 points, else Newton on the three-term recurrence);
-Dunavant rules (degree $\le17$, positive weights, interior nodes); node-elimination rules (even
-degrees 18 to 40, \code{validation/tri\_rules.py}); collapsed product rules (degree $\le40$);
-panelled sinh-mapped Gauss--Legendre; libm-free \code{pm\_fexp}, \code{pm\_flog},
-\code{pm\_fatan2}. Triangle weights sum to 1.
+Every rule and constant is a Fortran \code{parameter}: no table is built at run time, no
+initialisation call. \code{validation/gen\_tables.py} writes \code{pm\_tables.f90}; CI compares
+the file with a fresh run. Triangle weights sum to 1.
+\begin{table}[h]
+\centering
+\caption{Compile-time rules.}\label{tab:rules}
+\begin{tabular}{@{}lp{50mm}p{62mm}@{}}
+\toprule
+rule & range & source of the values\\
+\midrule
+Gauss--Legendre on $[0,1]$ & $n=1$ to 64 & \code{gen\_tables.py}: Newton in 40 digits, rounded to
+nearest (\code{pm\_tables})\\
+Dunavant & degree 1 to 17 & orbit literals (\code{pm\_quadrature}); points by constant
+expressions\\
+Node elimination & even degree 18 to 40, 67 to 294 points & orbit literals of
+\code{validation/tri\_rules.py}; points by constant expressions\\
+Collapsed Gauss & degree 18 to 40 & constant expressions on the Gauss table\\
+Far weighted shapes & $p=1$ to 3; all triangle rules; edge rules $n\le21$ & constant expressions
+(\code{pm\_far})\\
+Touching tables & 5 cases, $p=1$ to 3, $k=0$ or not & \code{gen\_tables.py}: loops of
+\code{setup} in IEEE double (\code{pm\_tables})\\
+Sinh-mapped Gauss & per pair & geometry; Gauss table only\\
+\bottomrule
+\end{tabular}
+\end{table}
+Libm-free \code{pm\_fexp}, \code{pm\_flog}, \code{pm\_fatan2}, \code{pm\_eik}: coefficients are
+constant expressions of literals.
 
 %======================================================================================
 \chapter{Frozen orders}
@@ -600,8 +621,9 @@ plane wave & $n(\kappa_d)$, Eq.~\eqref{eq:npw} & 8 digits\\
 \end{tabular}
 \end{table}
 \begin{equation}\label{eq:npw}
-n=\lceil\min(512,\,4.75+0.26\kappa_d+0.7(64\kappa_d)^{1/3})\rceil,\qquad\kappa_d=|k|\diam T.
+n=\lceil\min(65,\,4.75+0.26\kappa_d+0.7(64\kappa_d)^{1/3})\rceil,\qquad\kappa_d=|k|\diam T.
 \end{equation}
+$n>64$ ($\kappa_d>168$): status 2.
 The wedge angle (\code{touch\_order}): for a common edge, the face angle ($180^\circ$ if flat); for a
 common vertex, the least of the angles between the edge rays of the two triangles and between an
 edge ray and its projection on the plane of the other triangle (if the projection lies in the
@@ -665,7 +687,7 @@ Thin triangles, aspect $>100$ & Not gated. A near pair of a cap of aspect 600 at
 $1.9\cdot10^{-5}\diam$: $D$ is off by $3.4\cdot10^{-5}$.\\
 Wedges below $3^\circ$ & Not gated.\\
 $|k|\diam>24$ & Not gated. The suites run to $|k|\diam=9.9\cdot10^{7}$ (scale and extreme checks).\\
-$|k|\diam>10^8$ & Status 2.\\
+$|k|\diam>10^8$; plane wave $|k|\diam>168$ & Status 2.\\
 $2A\le10^{-12}\diam^2$ & Status 4.\\
 More than 12 contact points, degenerate overlap polygon & Status 6.\\
 Third piece split & The piece pair adds nothing (Section~\ref{sec:contact}).\\
@@ -701,8 +723,9 @@ module & role & public routines\\
 \endhead
 \code{pm\_kinds} & \code{dp}, $4\pi$, status codes & ---\\
 \code{pm\_shapes} & Lagrange shapes $p\le3$ & \code{pm\_shape\_nodes}, \code{pm\_shape\_eval}\\
-\code{pm\_quadrature} & Rules of Section~\ref{sec:quad} & \code{pm\_gauss\_1d}, \code{pm\_gauss\_tables},
-\code{pm\_sinh\_rule}, \code{pm\_tri\_dunavant}, \code{pm\_tri\_orbits}, \code{pm\_tri\_product},
+\code{pm\_tables} & Generated tables (Table~\ref{tab:rules}) & ---\\
+\code{pm\_quadrature} & Rules of Section~\ref{sec:quad} & \code{pm\_gauss\_1d},
+\code{pm\_tri\_index}, \code{pm\_tri\_rule}, \code{pm\_tri\_product}, \code{pm\_sinh\_rule},
 \code{pm\_fexp}, \code{pm\_flog}, \code{pm\_fatan2}\\
 \code{pm\_geom} & Triangle check, diameter, radius, normal; exact distances and closest points &
 \code{tri\_check}, \code{tri\_diam}, \code{tri\_radius}, \code{tri\_normal}, \code{tri\_dist},
@@ -714,8 +737,8 @@ module & role & public routines\\
 \code{pm\_static} & Closed-form $\int N_jR^q$, $\int N_jw/R^3$ & \code{pm\_static\_eval}\\
 \code{pm\_point} & $S_j$, $S'_j$, $\nabla S_j$ at a point & \code{pm\_point\_eval}\\
 \code{pm\_near} & $A$, $C$, $B$ of near pairs & \code{pm\_near\_tri}, \code{pm\_near\_edge}\\
-\code{pm\_far} & $A$, $C$, $G$, $B$ of far pairs; $e^{\ii kR}$; rule tables & \code{pm\_far\_tri},
-\code{pm\_far\_edge}, \code{pm\_far\_rule\_degree}, \code{pm\_far\_tables}, \code{pm\_eik}\\
+\code{pm\_far} & $A$, $C$, $G$, $B$ of far pairs; $e^{\ii kR}$; weighted shapes & \code{pm\_far\_tri},
+\code{pm\_far\_edge}, \code{pm\_far\_rule\_degree}, \code{pm\_eik}\\
 \code{pm\_pw} & Plane-wave moments & \code{pm\_pw\_eval}, \code{pm\_pw\_order}\\
 \code{pm\_moments} & Classification, frozen orders, snapping, pieces & \code{pm\_mom\_pair},
 \code{pm\_mom\_point}, \code{pm\_mom\_pw}, \code{pm\_classify}, \code{pm\_pair\_moments},
@@ -724,7 +747,6 @@ module & role & public routines\\
 identity terms & \code{pm\_tested\_pair}, \code{pm\_family\_rwg}, \code{pm\_family\_tables},
 \code{pm\_tangential}\\
 \code{pm\_api} & C ABI, argument checks & \code{peakmom\_*}\\
-\code{pm\_runtime.c} & One-time table fill under a lock & \code{pm\_init}\\
 \bottomrule
 \end{longtable}
 Outside \code{src}: \code{peakmom.h}, \code{peakmom.f90}, \code{peakmom.py}, \code{peakmom\_mex.c}
@@ -778,6 +800,8 @@ the RWG Gram matrix.\\
 \code{convergence} & Order $p-1$ from order $p$, static limit, loss and gain, default against order 32,
 caller tables.\\
 \code{extremes} & Thin triangles, degeneracy limit, coplanar overlap, $|k|\diam$ to $9.9\cdot10^7$.\\
+\code{rules} & Compile-time rules: exactness, interior nodes, touching tables against their
+Legendre expansion, plane-wave order limit.\\
 \code{c} & C caller of \code{peakmom.h}.\\
 examples, \code{install}, \code{consumer} & The plate program in each language; installed tree built
 with CMake and pkg-config; Python import from the install tree.\\
@@ -806,6 +830,7 @@ script & purpose\\
 \code{bench.py} & Microseconds per pair by class.\\
 \code{linecov.py} & Line coverage from gcov.\\
 \code{tri\_rules.py} & Makes and checks the node-elimination triangle rules.\\
+\code{gen\_tables.py} & Writes \code{src/pm\_tables.f90} (Table~\ref{tab:rules}).\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -822,14 +847,14 @@ potentials at one point 0.1\,$\diam$ above the centroid. Plane wave: one directi
 \toprule
 class & $|k|\diam=2.4$ & 24 & class & $|k|\diam=2.4$ & 24\\
 \midrule
-self & 153 & 234 & near & 22\,406 & 628\,883\\
-edge & 1\,931 & 7\,466 & far & 333 & 15\,671\\
-vertex & 3\,504 & 34\,527 & point & 545 & 10\,576\\
-contact & 15\,117 & 51\,986 & plane wave & 44 & 161\\
-piercing & 613\,594 & 702\,383 & overlap & 783\,436 & 1\,978\,422\\
+self & 99 & 135 & near & 24\,545 & 366\,144\\
+edge & 2\,592 & 6\,436 & far & 384 & 11\,072\\
+vertex & 7\,035 & 35\,944 & point & 414 & 4\,727\\
+contact & 13\,676 & 54\,025 & plane wave & 43 & 160\\
+piercing & 123\,241 & 321\,367 & overlap & 330\,961 & 787\,100\\
 \bottomrule
 \end{tabular}
 \end{table}
-The icosphere fill (320 triangles, $ka=4.5$, one call per pair) costs 467\,196 instructions per pair.
+The icosphere fill (320 triangles, $ka=4.5$, one call per pair) costs 432\,200 instructions per pair.
 
 \end{document}
