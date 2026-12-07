@@ -1,7 +1,7 @@
 # kernel/benchmark: icosphere benchmark, the reference against other codes.
 - id: bench.solve
   is: PEC icosphere solved by L (EFIE), nK (MFIE) or L|nK (CFIE) against Mie; every control an option
-  doc: [sec:bench, tab:benchmode, tab:benchctl, eq:benchErr]
+  doc: [sec:bench, tab:benchmode, tab:benchctl, eq:benchErr, tab:benchbase]
   src: [kernel/benchmark/icosphere.py#run, kernel/validation/mie.py]
   uses: [theory.formulations, bench.rt, bench.fill, bench.result]
   tests: [bench.check]

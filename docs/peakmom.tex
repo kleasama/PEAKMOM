@@ -1262,6 +1262,121 @@ level & triangles & pairs & $10^3$ instr.\ per pair & 1 thread & 4 threads\\
 \end{tabular}
 \end{table}
 
+\section{Solve modes}
+\label{sec:bench}
+\code{kernel/benchmark/icosphere.py} solves the PEC sphere with the formulations of
+Table~\ref{tab:pec} and compares the result with the Mie series. The fill is
+\code{benchmark/fill.c}: the caller-side OpenMP fill of Section~\ref{sec:threads} (one writer per
+pair block, serial assembly). The library stays serial.
+\begin{table}[H]
+\centering
+\caption{Modes (\code{-{}-form}).}\label{tab:benchmode}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+mode & equation & \code{ops} & $Z$ & $V$\\
+\midrule
+\code{L} & EFIE & 1 & $\eta Z^L$ & $V^E$\\
+\code{nK} & MFIE & 8 & $Z^{nK}+\frac12 i_4^{nK}$ & $V^H$\\
+\code{L|nK} & CFIE & 9 & $\alpha\eta Z^L+(1-\alpha)\eta(Z^{nK}+\frac12 i_4^{nK})$ & $\alpha V^E+(1-\alpha)\eta V^H$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Basis.} Raviart--Thomas functions of degree $p$ on each flat triangle, by the Piola map
+of the reference triangle. Edge $l$ carries $p$ functions: unit outward normal component at Gauss
+point $q$ of the edge, zero at the other points and on the other edges. Two triangles share these
+points, so the normal component is continuous. Each triangle also has $p(p-1)$ interior functions
+(zero normal component). Unknowns: $N=\tfrac32 T p+T p(p-1)$ for $T$ triangles. $p=1$ is RWG
+(\code{fam} 1); $p=2,3$ are caller tables (\code{fam} 0).
+\begin{table}[H]
+\centering
+\caption{Controls.}\label{tab:benchctl}
+\begin{tabular}{@{}lll@{}}
+\toprule
+option & control & default\\
+\midrule
+\code{-{}-level} & icosphere level; $T=20\cdot4^{level}$ & 2\\
+\code{-{}-p} & basis degree 1 to 3 & 1\\
+\code{-{}-form} & \code{L}, \code{nK}, \code{L|nK} & \code{L|nK}\\
+\code{-{}-alpha} & CFIE $\alpha$ & 0.5\\
+\code{-{}-ka}, \code{-{}-freq}, \code{-{}-radius} & $k_0a$, or frequency [Hz] and radius $a$ [m] & 4.5, ---, 1\\
+\code{-{}-eps} & relative permittivity of the medium; $\mathrm{Im}>0$: loss & 1\\
+\code{-{}-dir}, \code{-{}-pol} & $\theta$, $\phi$ of $\hat{\vc d}$; angle of $\hat{\vc e}$ from $\hat{\boldsymbol\theta}$ [deg] & 0 0, 0\\
+\code{-{}-order} & 0: frozen orders; $>0$: that order (Chapter~\ref{ch:orders}) & 0\\
+\code{-{}-solver}, \code{-{}-tol}, \code{-{}-restart} & LU or GMRES; GMRES residual and restart & LU, $10^{-6}$, 100\\
+\code{-{}-threads} & fill (OpenMP) and BLAS threads & 1\\
+\code{-{}-lib} & library under test, e.g.\ SSE2 or AVX2 + FMA build & \code{lib/}\\
+\code{-{}-out}, \code{-{}-compare} & write a result file; compare result files & ---\\
+\code{-{}-check} & self check (ctest \code{benchmark}) & ---\\
+\bottomrule
+\end{tabular}
+\end{table}
+Medium: $k=k_0\sqrt{\varepsilon_r}$, $\eta=\eta_0/\sqrt{\varepsilon_r}$. Mie frame: $x'=\hat{\vc e}$,
+$z'=\hat{\vc d}$. Cuts: E plane ($x'z'$, co-polar $\hat{\boldsymbol\theta}'$) and H plane ($y'z'$,
+co-polar $-\hat{\vc x}'$), $\theta'=0^\circ$ to $180^\circ$ in steps of $1^\circ$.
+
+\paragraph{Measures.} $F$: co-polar far-field amplitude, $\vc E^s\simeq F\,e^{\ii kr}/r$, $E_0=1$;
+$\sigma=4\pi|F|^2$. Over the 362 cut points and over the mesh:
+\begin{equation}
+e_{dB}=\Big[\overline{\big(10\log_{10}\sigma/\sigma_{Mie}\big)^2}\Big]^{1/2},\quad
+e_F=\frac{\|F-F_{Mie}\|_2}{\|F_{Mie}\|_2},\quad
+e_J=\frac{\|\vc J-\vc J_{Mie}\|_{L^2(S_h)}}{\|\vc J_{Mie}\|_{L^2(S_h)}}.
+\label{eq:benchErr}
+\end{equation}
+$\vc J_{Mie}$: the Mie current at $\vc x/|\vc x|$, tangential part on the facet; $36$-point rule
+per triangle. Timing: fill (pairs, assembly), excitation, solve; $\mu$s per pair = pair seconds
+over $T^2$.
+
+\paragraph{Other codes.} PEAKMOM uses $e^{-\ii\omega t}$. A code with $e^{+j\omega t}$ solves the
+same physical problem with conjugate values: $X_{+j}=\overline{X_{-i}}$ for $k$, $\varepsilon_r$,
+$V$, $I$ and $F$; $\sigma$, $e_{dB}$, $e_F$, $e_J$ do not change. It writes
+\code{time = exp(+jwt)}; \code{-{}-compare} conjugates its columns.
+\begin{table}[H]
+\centering
+\caption{Result file (text).}\label{tab:benchfile}
+\begin{tabular}{@{}lp{110mm}@{}}
+\toprule
+part & content\\
+\midrule
+header & one line per key: \code{\# key = value}; complex values as two numbers. Keys: format, code,
+version, library, time, cpu, level, triangles, radius, p, unknowns, form, alpha, ka, eps\_r, k,
+dir\_deg, pol\_deg, order, solver, tol, iterations, threads, fill\_s, pairs\_s, assembly\_s,
+excitation\_s, solve\_s, us\_per\_pair, rcs\_rms\_db, far\_l2, current\_l2\\
+rows & \code{plane theta\_deg re\_F im\_F re\_F\_mie im\_F\_mie}; plane 0: E, 1: H\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Baseline.} \code{icosphere.py -{}-level 1,2,3 -{}-p 1,2,3 -{}-form 'L,nK,L|nK' -{}-ka 4.5}:
+\begin{table}[H]
+\centering
+\caption{Baseline: $ka=4.5$, LU, 1 thread, frozen orders, AVX2 + FMA, gfortran 13.3, Xeon 2.3\,GHz,
+library of commit 576d633. Fill and solve in seconds; $\mu$s per pair of \code{L|nK}; $e_{dB}$, $e_J$ of
+\eqref{eq:benchErr} ($e_J$: \code{L|nK}).}\label{tab:benchbase}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rrrrrrrrrrrr@{}}
+\toprule
+& & & \multicolumn{3}{c}{fill} & & & \multicolumn{3}{c}{$e_{dB}$} & \\
+\cmidrule(lr){4-6}\cmidrule(lr){9-11}
+level & $p$ & $N$ & \code{L} & \code{nK} & \code{L|nK} & $\mu$s & solve & \code{L} & \code{nK} & \code{L|nK} & $e_J$\\
+\midrule
+1 & 1 & 120 & 0.11 & 0.18 & 0.18 & 27.9 & 0.00 & 1.318 & 2.483 & 1.852 & 0.515\\
+1 & 2 & 400 & 0.22 & 0.40 & 0.42 & 65.3 & 0.01 & 1.413 & 1.413 & 1.399 & 0.199\\
+1 & 3 & 840 & 0.58 & 0.92 & 0.96 & 147.0 & 0.03 & 1.395 & 1.397 & 1.393 & 0.178\\
+2 & 1 & 480 & 0.42 & 0.76 & 0.81 & 7.8 & 0.01 & 0.375 & 0.719 & 0.542 & 0.263\\
+2 & 2 & 1\,600 & 1.12 & 1.85 & 2.07 & 19.4 & 0.16 & 0.349 & 0.335 & 0.349 & 0.052\\
+2 & 3 & 3\,360 & 3.34 & 4.98 & 6.15 & 57.0 & 1.33 & 0.348 & 0.348 & 0.348 & 0.064\\
+3 & 1 & 1\,920 & 3.20 & 5.37 & 6.19 & 3.6 & 0.27 & 0.091 & 0.190 & 0.138 & 0.131\\
+3 & 2 & 6\,400 & 12.17 & 17.04 & 21.86 & 12.3 & 8.84 & 0.088 & 0.077 & 0.088 & 0.013\\
+3 & 3 & 13\,440 & 37.74 & 45.65 & 66.90 & 36.3 & 82.79 & 0.087 & 0.087 & 0.087 & 0.029\\
+\bottomrule
+\end{tabular}
+\end{table}
+At $p\ge2$ the flat facets, not the basis, set the error: on the same facets refined
+four times, the far field of $p=1,2,3$ converges (\code{-{}-check}), but $e_{dB}$ against Mie
+stays the same at each level.
+
+
 %======================================================================================
 \chapter{Accuracy contract}
 \label{ch:accuracy}
@@ -1439,7 +1554,7 @@ target & action\\
 \code{make build test} & Build the \code{release} preset and run ctest.\\
 \code{make memcheck} & The suites under valgrind (label \code{memcheck}).\\
 \code{make coverage} & Instrumented build, ctest, line coverage; fails below 95\,\%.\\
-\code{make validate} & \code{sphere.py}, \code{dielectric\_sphere.py}, \code{emcc.py}.\\
+\code{make validate} & \code{sphere.py}, \code{dielectric\_sphere.py}, \code{emcc.py}, \code{icosphere.py} level 2.\\
 \code{make bench}, \code{bench-instr} & \code{bench.py}, \code{instr.py}.\\
 \code{make all} & \code{clean build test bench validate}.\\
 \code{make clean} & Remove \code{kernel/build}, \code{reports}, \code{lib} files.\\
@@ -1474,6 +1589,7 @@ Legendre expansion, plane-wave order limit.\\
 \code{c} & C caller of \code{peakmom.h}.\\
 \code{threads} & All pairs of 54 triangles (self to far), all operators, OpenMP over rows: blocks
 bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
+\code{benchmark} & \code{icosphere.py -{}-check} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, fill bits for 1 and 2 threads, rotated wave, lossy medium, GMRES, result file. Skipped without SciPy.\\
 examples, \code{install}, \code{consumer} & The plate program in each language; installed tree built
 with CMake and pkg-config; Python import from the install tree.\\
 \bottomrule

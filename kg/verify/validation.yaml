@@ -54,3 +54,4 @@
   is: reference benchmark; unit icosphere, RWG, ka 4.5, L|nK, frozen orders, all pairs
   doc: [ch:bench, tab:bench]
   src: [kernel/validation/instr.py, kernel/validation/sphere.py#icosphere]
+  uses: [bench.solve]
