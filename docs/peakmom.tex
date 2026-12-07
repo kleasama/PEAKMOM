@@ -4,7 +4,14 @@
 \usepackage{lmodern,microtype}
 \usepackage{amsmath,amssymb,booktabs,array,longtable}
 \usepackage{listings,xcolor,tikz}
-\usetikzlibrary{calc,arrows.meta,positioning}
+\usetikzlibrary{calc,arrows.meta,positioning,fit}
+\tikzset{st/.style={draw,rounded corners=2pt,align=center,font=\scriptsize,inner sep=2pt,text width=#1},
+  st/.default=40mm,hd/.style={font=\footnotesize\bfseries},lab/.style={font=\scriptsize\itshape,inner sep=1pt},
+  mV/.style={fill=blue!22},mv/.style={fill=blue!7},mP/.style={fill=green!20},mR/.style={fill=orange!22},
+  mS/.style={fill=gray!14},lp/.style={draw,dashed,rounded corners=3pt,inner sep=2pt},dep/.style={-{Latex[length=1.6mm]},semithick}}
+\newcommand{\tg}[1]{\,\textbf{[#1]}}
+\newcommand{\ru}{\,$\circlearrowleft_1$}
+\newcommand{\rx}{\,$\circlearrowleft_\ast$}
 \usepackage[hidelinks]{hyperref}
 \lstset{basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,frame=single,
   framerule=0.2pt,breaklines=true,xleftmargin=4pt,aboveskip=4pt,belowskip=4pt}
@@ -649,6 +656,253 @@ The far edge blocks $B$, $D$ use the row $r<0.5$.
 \code{order} $>0$ replaces every order of this chapter by that value, capped per route, except the
 near remainder degree, which keeps Table~\ref{tab:band}. Pieces of a contact or overlap pair take
 the forced order too.
+
+%======================================================================================
+\chapter{Pipelines}
+\label{ch:flow}
+Data flow of the three callbacks. Arrows: data dependencies. Fill and tag: mode
+(Table~\ref{tab:modes}). Marks $\circlearrowleft_1$, $\circlearrowleft_\ast$: quantity built again
+that one call, or many calls, could share (Table~\ref{tab:reuse}). Cost shares: Table~\ref{tab:share}.
+
+\begin{table}[h]
+\centering
+\caption{Modes.}\label{tab:modes}
+\begin{tabular}{@{}cll@{}}
+\toprule
+tag & mode & fill\\
+\midrule
+V$w$ & SIMD in code: strip of $w$ lanes, one loop per lane & \tikz\fill[mV](0,0)rectangle(3mm,2mm);\\
+v & SIMD possible: independent scalar iterations, no strip in code & \tikz\fill[mv](0,0)rectangle(3mm,2mm);\\
+P & parallel: independent iterations, separate outputs & \tikz\fill[mP](0,0)rectangle(3mm,2mm);\\
+R & parallel by reduction: independent iterations, one sum & \tikz\fill[mR](0,0)rectangle(3mm,2mm);\\
+S & serial: branch, set-up or order-dependent & \tikz\fill[mS](0,0)rectangle(3mm,2mm);\\
+\bottomrule
+\end{tabular}
+\end{table}
+The library starts no thread; P and R loops are candidates.
+
+%--------------------------------------------------------------------------------------
+\section{Tested pair}
+\label{sec:flow-tested}
+\begin{figure}[p]
+\centering
+\begin{tikzpicture}
+\node[st=70mm,mS] (t1) at (0,0) {1 argument checks: $p$, \code{ops}, \code{order}, families, pointers \tg{S}};
+\node[st=70mm,mS] (t2) at (0,-1.0) {2 rule tables: compile-time (Table~\ref{tab:rules}); no work \tg{S}};
+\node[st=56mm,mP] (t3a) at (-3.3,-2.0) {3 \code{side}$(T)$: \code{tri\_check}, family, $\nrm$, $\diam$, $\sum p$, $\rho$ \tg{P}\rx};
+\node[st=56mm,mP] (t3b) at (3.3,-2.0) {3 \code{side}$(T')$: same \tg{P}\rx};
+\node[st=70mm,mS] (t4) at (0,-3.2) {4 \code{pm\_classify}: sphere gap $r$; snap, $n_{sh}$, distance; class (Alg.~\ref{alg:classify}) \tg{S}};
+\node[st=44mm,mS] (f1) at (-5.4,-4.6) {5 $D=$ \code{frz\_far}$(\kappa_d,r)$ \tg{S}};
+\node[st=44mm,mR] (f2) at (-5.4,-5.6) {6 \code{pm\_far\_tri}: $A$; $G$ if \code{ops} $\ni$ nL, K, nK (Fig.~\ref{fig:flow-routes}) \tg{R}};
+\node[st=44mm,mv] (f3) at (-5.4,-6.8) {7 \code{tested\_far}: $\nrm\times\vc f$; \code{compose\_l}, \code{\_lg}, \code{\_kg}; $i_4=0$ \tg{v}\rx};
+\node[st=56mm,mv] (d1) at (2.9,-4.6) {8 test side: $\nrm\times\vc f$, $\mh_l\cdot(\nrm\times\vc f)$, $\nrmp\cdot\vc f$ \tg{v}\rx};
+\node[st=56mm,mv] (d2) at (2.9,-5.6) {9 source side: $\nrmp\times\vc f'$, $\mh'_l\cdot(\nrmp\times\vc f')$ \tg{v}\rx};
+\node[st=56mm,mv] (d3) at (2.9,-6.5) {10 identity $i_4$: self, overlap \tg{v}};
+\node[st=56mm,mS] (d4) at (2.9,-7.3) {11 parts $A,B,C,D$ from \code{ops} \tg{S}};
+\node[st=25mm,mR] (r1) at (-3.2,-8.9) {12a contact, overlap: pieces, each pair to 4; depth $\le2$ \tg{R}};
+\node[st=25mm,mR] (r2) at (-0.4,-8.9) {12b near: \code{pm\_near\_tri} \tg{R}};
+\node[st=25mm,mR] (r3) at (2.4,-8.9) {12c touching: \code{pm\_touch\_tri} \tg{R}};
+\node[st=25mm,mP] (r4) at (5.2,-8.9) {12d edges $l=1..3$: $B$, $D$ \tg{P}\rx};
+\node[lab,anchor=south west] (rl) at ($(r1.north west)+(0,0.12)$) {12 \code{pm\_pair\_moments}, by class};
+\node[fit=(rl)(r1)(r4),draw,dashed,rounded corners=3pt,inner sep=2pt] (r) {};
+\node[st=56mm,mv] (d6) at (2.9,-10.4) {13 finite check \tg{v}};
+\node[st=56mm,mv] (d7) at (2.9,-11.2) {14 \code{compose\_l} (L, nL), \code{compose\_k} (K, nK) \tg{v}};
+\node[st=70mm,mS] (t5) at (0,-12.3) {15 copy blocks to caller \tg{S}};
+\draw[dep] (t1)--(t2);
+\draw[dep] (t2)--(t3a); \draw[dep] (t2)--(t3b);
+\draw[dep] (t3a)--(t4); \draw[dep] (t3b)--(t4);
+\draw[dep] (t4.west)-|node[lab,pos=0.75,left]{far}(f1);
+\draw[dep] (t4.east)-|node[lab,pos=0.75,right]{other}(d1);
+\draw[dep] (f1)--(f2); \draw[dep] (f2)--(f3);
+\draw[dep] (d1)--(d2); \draw[dep] (d2)--(d3); \draw[dep] (d3)--(d4);
+\draw[dep] (d4)--(r.north-|d4);
+\draw[dep] (r.south-|d6)--(d6); \draw[dep] (d6)--(d7);
+\draw[dep] (d7)--(t5);
+\draw[dep] (f3.west)--++(-0.25,0)|-(t5.west);
+\end{tikzpicture}
+\caption{\code{peakmom\_eval\_tested\_pair}. Steps 8, 9, 10 depend on step 4 only and are
+independent of each other and of step 12.}
+\label{fig:flow-tested}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\begin{tikzpicture}[node distance=2.5mm]
+% far
+\node[hd] (fh) at (0,0) {far: \code{pm\_far\_tri}, degree $D$};
+\node[st=46mm,mS,below=of fh] (fa) {rule $D$: table if $D\le17$, else built \tg{S}\rx};
+\node[st=46mm,mv,below=of fa] (fb) {points $\vc y_q$ on $T'$, $\vc x_p$ on $T$; $|T||T'|$ \tg{v}\rx};
+\node[st=36mm,mV,below=15mm of fb] (fc) {$R$, $e^{\ii kR}$ (\code{pm\_eik}), $g$, $F$ \tg{V32}};
+\node[st=36mm,mV,below=of fc] (fd) {$h_a$, $h_c$, $h_y$ $+{=}$ $w_qN_j(\vc y_q)\cdot$ \tg{V32}};
+\node[lab,anchor=south west] (fl1l) at ($(fc.north west)+(0,0.12)$) {each $\vc y_q$ \tg{R}};
+\node[fit=(fl1l)(fc)(fd),lp] (fl1) {};
+\node[st=36mm,mR,below=of fl1] (fe) {per $\vc x_p$: $A$, $C$, $G$ $+{=}$ $w_pN_i\,h$ \tg{R}};
+\node[lab,anchor=south west] (fl2l) at ($(fl1.north west)+(0,0.12)$) {each strip of 32 $\vc x_p$ \tg{R}};
+\node[fit=(fl2l)(fl1)(fe),lp] (fl2) {};
+\draw[dep] (fa)--(fb); \draw[dep] (fb)--(fl2.north-|fb); \draw[dep] (fc)--(fd); \draw[dep] (fl1)--(fe);
+% near
+\node[hd] (nh) at (5.6,0) {near: \code{pm\_near\_tri}, $n=12$};
+\node[st=46mm,mS,below=of nh] (na) {\code{setup}: thin test; remainder rule on $T'$, degree \code{frz\_rem}$(\kappa_d)$, $w_qN_j(\vc y_q)$ \tg{S}\rx};
+\node[st=46mm,mS,below=of na] (nb) {apex $a$; $v$-level centres, breaks \tg{S}};
+\node[st=36mm,mS,below=10mm of nb] (nc) {$u$-level centres, breaks \tg{S}};
+\node[st=32mm,mV,below=9mm of nc] (nd) {static $s_0,s_r,s_d$: \code{pm\_static\_eval} (thin: per lane) \tg{V8}};
+\node[st=32mm,mV,below=of nd] (ne) {series; remainder $r_a$, $r_c$ over $\vc y_q$ \tg{V32}};
+\node[st=32mm,mR,below=of ne] (nf) {$A$, $C$ $+{=}$ $wN_iS_j$, $wN_iS'_j$ \tg{R}};
+\node[lab,anchor=south west] (nl1l) at ($(nd.north west)+(0,0.12)$) {each 8 $u$-points \tg{R}};
+\node[fit=(nl1l)(nd)(nf),lp] (nl1) {};
+\node[lab,anchor=south west] (nl2l) at ($(nc.north west)+(-0.2,0.12)$) {each $v$-ray \tg{R}};
+\node[fit=(nl2l)(nc)(nl1),lp] (nl2) {};
+\draw[dep] (na)--(nb); \draw[dep] (nb)--(nl2.north-|nb); \draw[dep] (nc)--(nl1.north-|nc); \draw[dep] (nd)--(ne); \draw[dep] (ne)--(nf);
+% touch
+\node[hd] (th) at (11.2,0) {touching: \code{pm\_touch\_tri}, $n$};
+\node[st=46mm,mS,below=of th] (ta) {shared vertices; 3, 4 or 2 faces; \code{setup}: Gauss, shape tables \tg{S}\rx};
+\node[st=36mm,mS,below=16mm of ta] (tb) {outer $o$: sinh about closest approach, kinks \tg{S}};
+\node[st=30mm,mV,below=16mm of tb] (tc) {$R$, $e^{\ii kR}$, radial $t$-moments (Miller) \tg{V8}};
+\node[st=30mm,mv,below=of tc] (td) {$v$-moments; $\beta$-side shapes in $v$ \tg{v}};
+\node[lab,anchor=south west] (tl1l) at ($(tc.north west)+(0,0.12)$) {each 8 $v$ \tg{R}};
+\node[fit=(tl1l)(tc)(td),lp] (tl1) {};
+\node[lab,anchor=south west] (tl2l) at ($(tl1.north west)+(0,0.12)$) {each $\theta$ \tg{R}};
+\node[fit=(tl2l)(tl1),lp] (tl2) {};
+\node[st=30mm,mR,below=of tl2] (te) {acc $+{=}$ $w\,N_i\,v_a$ \tg{R}};
+\node[lab,anchor=south west] (tl3l) at ($(tb.north west)+(-0.25,0.12)$) {each $o$ \tg{R}};
+\node[fit=(tl3l)(tb)(tl2)(te),lp] (tl3) {};
+\node[lab,anchor=south west] (tl4l) at ($(tl3.north west)+(0,0.12)$) {each face \tg{R}};
+\node[fit=(tl4l)(tl3),lp] (tl4) {};
+\node[st=46mm,mS,below=of tl4] (tf) {self: $A=\mathrm{acc}+\mathrm{acc}^T$; else scale \tg{S}};
+\draw[dep] (ta)--(tl4.north-|ta); \draw[dep] (tb)--(tl2.north-|tb); \draw[dep] (tc)--(td); \draw[dep] (tl2)--(te); \draw[dep] (tl4)--(tf);
+\end{tikzpicture}
+\caption{Route kernels of step 12 (Fig.~\ref{fig:flow-tested}). Dashed box: loop. Edge
+blocks (\code{*\_edge}): the same kernels with one level less.}
+\label{fig:flow-routes}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\caption{Tested pair: dependencies.}\label{tab:flow-tested}
+\begin{tabular}{@{}llll@{}}
+\toprule
+step & needs & gives & mode\\
+\midrule
+3 & $T$ or $T'$, family & $\vc f$ tables, $\nrm$, $\diam$, $\sum p$, $\rho$ & P (2)\\
+4 & 3 & class, $n_{sh}$, $r$, $D$ & S\\
+6, 12 & 4, 11 & $A$, $B$, $C$, $D$ or $A$, $G$ & R\\
+8, 9, 10 & 3, 4 & tables of $\vc f$, $\vc f'$; $i_4$ & v, independent\\
+7, 14 & 3, 6 or 8, 9, 12 & $L$, $nL$, $K$, $nK$ & v, $m=3,6,10$ unrolled\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%--------------------------------------------------------------------------------------
+\section{Point potentials}
+\label{sec:flow-point}
+\begin{figure}[p]
+\centering
+\begin{tikzpicture}[node distance=3.5mm]
+\node[st=70mm,mS] (p1) at (0,0) {1 argument checks \tg{S}};
+\node[st=70mm,mS,below=of p1] (p2) {2 \code{source\_check}: \code{tri\_check}, $\kappa_d\le10^8$; points finite \tg{S}\rx};
+\node[st=70mm,mS,below=of p2] (p3) {3 $n=$ \code{frz\_point} $=12$; translate $T'$ by $-p'_1$ \tg{S}};
+\node[st=64mm,mS,below=12mm of p3] (p4) {4 origin at nearest vertex; $\nrmp$, $2A$, $\diam$; height $w$, projection, apex $c$, $r_0$ \tg{S}\ru};
+\node[st=64mm,mS,below=of p4] (p5) {5 \code{pick\_rule}$(r_0/\diam,\kappa_d,\epsilon(n))$ \tg{S}};
+\node[st=28mm,mv,below=6mm of p5,xshift=-18mm] (p6) {6 direct: rule degree 8..40; $R$, $e^{\ii kR}$, $N_j$; $S$, $S'$, $\nabla S$ $+{=}$ \tg{v, R}\ru};
+\node[st=26mm,mS,below=14mm of p5,xshift=17mm] (p7) {7 sub-triangle $(c,q_a,q_b)$ \tg{R}};
+\node[st=26mm,mS,below=of p7] (p8) {8 edge: sinh panels, $n$ Gauss \tg{R}};
+\node[st=26mm,mV,below=of p8] (p9) {9 \code{ray\_moments}: sinh panels, $e^{\ii kR}$ \tg{V8}\ru};
+\node[st=26mm,mR,below=of p9] (p10) {10 shape polynomial; $S$, $S'$, $\nabla S$ $+{=}$ \tg{R}};
+\node[lab,anchor=south west] (pll) at ($(p7.north west)+(0,0.12)$) {polar};
+\node[fit=(pll)(p7)(p10),lp] (pl) {};
+\node[lab,anchor=south west] (ppl) at ($(p4.north west)+(0,0.12)$) {each point \tg{P}};
+\node[fit=(ppl)(p4)(p6)(pl),lp,inner sep=4pt] (pp) {};
+\node[st=70mm,mv,below=5mm of pp] (p11) {11 finite check \tg{v}};
+\draw[dep] (p1)--(p2); \draw[dep] (p2)--(p3); \draw[dep] (p3)--(pp.north-|p3);
+\draw[dep] (p4)--(p5); \draw[dep] (p5.south-|p6)--(p6); \draw[dep] (p5.south-|pl)--(pl.north);
+\draw[dep] (p7)--(p8); \draw[dep] (p8)--(p9); \draw[dep] (p9)--(p10);
+\draw[dep] (pp.south-|p11)--(p11);
+\end{tikzpicture}
+\caption{\code{peakmom\_eval\_point\_moments}. Points are independent.}
+\label{fig:flow-point}
+\end{figure}
+
+%--------------------------------------------------------------------------------------
+\section{Plane-wave moment}
+\label{sec:flow-pw}
+\begin{figure}[p]
+\centering
+\begin{tikzpicture}[node distance=3.5mm]
+\node[st=70mm,mS] (w1) at (0,0) {1 argument checks \tg{S}};
+\node[st=70mm,mS,below=of w1] (w2) {2 \code{source\_check}; $|\hat{\vc d}|=1\pm10^{-9}$ \tg{S}\rx};
+\node[st=70mm,mS,below=of w2] (w3) {3 $n=n(\kappa_d)$ (Eq.~\eqref{eq:npw}); Gauss $n$; nodes; $\vc e_2$, $\vc e_3$, $2A$ \tg{S}\rx};
+\node[st=70mm,mS,below=of w3] (w4) {4 $\hat{\vc d}\cdot\vc e_2$, $\hat{\vc d}\cdot\vc e_3$ \tg{S}};
+\node[st=40mm,mv,below=16mm of w4,xshift=-21mm] (w5) {5 phase $u\,\hat{\vc d}\cdot\vc e_2+y\,\hat{\vc d}\cdot\vc e_3$; \code{pm\_eik}, 1 lane \tg{v}};
+\node[st=40mm,mv,below=16mm of w4,xshift=21mm] (w6) {6 shapes $N_j(u,v)$, weight $2A(1-u)w_uw_v$ \tg{v}\rx};
+\node[st=54mm,mR,below=5mm of w5,xshift=21mm] (w7) {7 $h_j$ $+{=}$ $w\,N_j\,e^{\ii k\hat{\vc d}\cdot\vc y}$ \tg{R}};
+\node[lab,anchor=south west] (wl1l) at ($(w5.north west)+(0,0.12)$) {each $v$ \tg{R}};
+\node[fit=(wl1l)(w5)(w6)(w7),lp] (wl1) {};
+\node[lab,anchor=south west] (wl2l) at ($(wl1.north west)+(0,0.12)$) {each $u$ \tg{R}};
+\node[fit=(wl2l)(wl1),lp] (wl2) {};
+\node[st=70mm,mS,below=4mm of wl2] (w8) {8 $P_j=e^{\ii k\hat{\vc d}\cdot p'_1}h_j$; finite check \tg{S}};
+\draw[dep] (w1)--(w2); \draw[dep] (w2)--(w3); \draw[dep] (w3)--(w4); \draw[dep] (w4)--(wl2.north-|w4);
+\draw[dep] (w5)--(w7.north-|w5); \draw[dep] (w6)--(w7.north-|w6); \draw[dep] (wl2)--(w8);
+\end{tikzpicture}
+\caption{\code{peakmom\_eval\_pw\_moment}. \code{pm\_pw\_eval} runs blocks of 64 directions; one
+direction per call fills one lane.}
+\label{fig:flow-pw}
+\end{figure}
+
+%--------------------------------------------------------------------------------------
+\section{Reuse and cost}
+\label{sec:flow-cost}
+\begin{table}[h]
+\centering
+\caption{Built again, could be shared. $\circlearrowleft_1$: within one call;
+$\circlearrowleft_\ast$: across calls.}\label{tab:reuse}
+\begin{tabular}{@{}lllp{48mm}@{}}
+\toprule
+callback & quantity & mark & depends on\\
+\midrule
+tested pair & \code{side}: check, family, $\nrm$, $\diam$, $\rho$ & $\ast$ & one triangle; built $2N$ times in a fill\\
+ & test, source tables (8, 9) & $\ast$ & one triangle\\
+ & points $\vc y_q$ on $T'$ & $\ast$ & $T'$, $D$\\
+ & near remainder rule on $T'$ & $\ast$ & $T'$, $\kappa_d$ band\\
+ & pair $(T',T)$ & $\ast$ & $A(T',T)=A(T,T')^T$; $B$, $D$ swap\\
+point, per point & frame of $T'$ (4) & 1 & $T'$; built per point\\
+ & shape nodes & 1, $\ast$ & $p$ only\\
+plane wave & nodes, $\vc e_2$, $\vc e_3$, $2A$ (3), $N_j$, weights (6) & $\ast$ & $T'$, $n$; not $\hat{\vc d}$\\
+ & \code{source\_check} (2) & $\ast$ & $T'$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{Cost share per call (callgrind instructions, portable build, L\,$|$\,nK RWG pairs of
+\code{validation/instr.c}; difference of 40 and 20 calls; measured before the compile-time tables). Rule
+build: Gauss, triangle rules, shape tables, remainder rule, inside quadrature. Black box: checks,
+\code{side}, classification, steps 8--11, 13, 15.}\label{tab:share}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+class & $|k|d$ & $10^3$ instr. & quadrature & of it rule build & compose & black box\\
+\midrule
+self & 2.4 & 102 & 82.2\% & 5.92\% & 4.24\% & 13.52\%\\
+self & 24 & 138 & 86.9\% & 4.60\% & 3.13\% & 9.99\%\\
+edge & 2.4 & 2\,608 & 98.6\% & 1.82\% & 0.36\% & 1.04\%\\
+edge & 24 & 6\,453 & 99.4\% & 1.25\% & 0.15\% & 0.42\%\\
+vertex & 2.4 & 7\,067 & 99.4\% & 1.52\% & 0.13\% & 0.46\%\\
+vertex & 24 & 36\,000 & 99.9\% & 0.96\% & 0.03\% & 0.09\%\\
+contact & 2.4 & 13\,740 & 99.2\% & 1.54\% & 0.07\% & 0.71\%\\
+contact & 24 & 54\,130 & 99.8\% & 1.05\% & 0.02\% & 0.18\%\\
+overlap & 2.4 & 331\,321 & 99.9\% & 1.23\% & 0.00\% & 0.11\%\\
+overlap & 24 & 787\,566 & 100.0\% & 0.97\% & 0.00\% & 0.05\%\\
+near & 2.4 & 24\,554 & 99.9\% & 0.57\% & 0.04\% & 0.09\%\\
+near & 24 & 366\,132 & 100.0\% & 0.38\% & 0.00\% & 0.01\%\\
+far & 2.4 & 385 & 95.3\% & 0.00\% & 2.02\% & 2.70\%\\
+far & 24 & 11\,093 & 99.8\% & 0.33\% & 0.07\% & 0.09\%\\
+point, per point & 2.4 & 414 & 99.8\% & 0.07\% & 0.00\% & 0.15\%\\
+point, per point & 24 & 4\,727 & 100.0\% & 0.01\% & 0.00\% & 0.01\%\\
+plane wave & 2.4 & 43 & 95.0\% & 0.66\% & 0.00\% & 4.97\%\\
+plane wave & 24 & 160 & 98.7\% & 0.25\% & 0.00\% & 1.33\%\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 %======================================================================================
 \chapter{Accuracy contract}
