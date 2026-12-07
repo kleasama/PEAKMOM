@@ -7,7 +7,7 @@ module pm_compose
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument, pm_err_nonfinite_input
 ! Interfaces
-  use pm_shapes, only: pm_shape_eval, pm_max_shapes
+  use pm_shapes, only: pm_shape_eval, pm_max_shapes, node_abc
   use pm_quadrature, only: pm_tri_rule
   use pm_geom, only: cross3
   use pm_contact, only: pm_max_contacts, pm_max_pieces, pm_overlap, pm_overlap_pieces
@@ -34,6 +34,19 @@ module pm_compose
   integer, parameter :: pm_op_nk = 8
   integer, parameter :: pm_max_bf = 20
   integer, parameter :: ms = pm_max_shapes
+! Gram matrices int N_i N_j / (2 area), exact: integers over 24, 360, 13440 (p = 1, 2, 3).
+  real(dp), parameter :: gram1(3, 3) = reshape(real([2, 1, 1, 1, 2, 1, 1, 1, 2], dp)/24, &
+       [3, 3])
+  real(dp), parameter :: gram2(6, 6) = reshape(real([ &
+       6, -1, -1, -4, 0, 0, -1, 6, -1, 0, -4, 0, -1, -1, 6, 0, 0, -4, &
+       -4, 0, 0, 32, 16, 16, 0, -4, 0, 16, 32, 16, 0, 0, -4, 16, 16, 32], dp)/360, [6, 6])
+  real(dp), parameter :: gram3(10, 10) = reshape(real([ &
+       76, 11, 11, 27, 27, 0, 18, 18, 0, 36, 11, 76, 11, 18, 0, 27, 27, 0, 18, 36, &
+       11, 11, 76, 0, 18, 18, 0, 27, 27, 36, 27, 18, 0, 540, -189, -135, -54, -135, 270, &
+       162, 27, 0, 18, -189, 540, 270, -135, -54, -135, 162, 0, 27, 18, -135, 270, 540, &
+       -189, -135, -54, 162, 18, 27, 0, -54, -135, -189, 540, 270, -135, 162, 18, 0, 27, &
+       -135, -54, -135, 270, 540, -189, 162, 0, 18, 27, 270, -135, -54, -135, -189, 540, &
+       162, 36, 36, 36, 162, 162, 162, 162, 162, 162, 1944], dp)/13440, [10, 10])
 
 ! Type definitions
 ! Order-p family: nbf functions by nodal tables; triangle normal n, diameter dm, vertex
@@ -215,38 +228,61 @@ contains
     over = .not.coin .and. iand(ops, pm_op_k + pm_op_nk).ne.0 .and. &
          pc%kind.eq.pm_kind_overlap
 
-    ! Tested side: gn = n x g, mg_l = gn.mhat_l (unit edge normals), n'.g, n'.gn.
-    do l = 1, 3
-      mhat(:, l) = cross3(qt(:, mod(l + 1, 3) + 1) - qt(:, mod(l, 3) + 1), nt)
-      mhat(:, l) = mhat(:, l)/norm2(mhat(:, l))
-    end do
-    do i = 1, nbt
-      do j = 1, m
-        gn(:, j, i) = cross3(nt, ft%fk(:, j, i))
-        mgl(:, j, i) = mhat(1, :)*gn(1, j, i) + mhat(2, :)*gn(2, j, i) + &
-             mhat(3, :)*gn(3, j, i)
-        ngp(j, i) = dot_product(ns, ft%fk(:, j, i))
-        ngr(j, i) = dot_product(ns, gn(:, j, i))
+    ! Tested side, only for the operators that use them: gn = n x g (nL, nK),
+    ! mg_l = gn.mhat_l, unit edge normals (nL), n'.g (K), n'.gn (nK).
+    wk = iand(ops, pm_op_k + pm_op_nk).ne.0 .and. .not.coin
+    if (iand(ops, pm_op_nl + pm_op_nk).ne.0) then
+      do i = 1, nbt
+        do j = 1, m
+          gn(:, j, i) = cross3(nt, ft%fk(:, j, i))
+        end do
       end do
-    end do
+    end if
+    if (iand(ops, pm_op_nl).ne.0) then
+      do l = 1, 3
+        mhat(:, l) = cross3(qt(:, mod(l + 1, 3) + 1) - qt(:, mod(l, 3) + 1), nt)
+        mhat(:, l) = mhat(:, l)/norm2(mhat(:, l))
+      end do
+      do i = 1, nbt
+        do j = 1, m
+          mgl(:, j, i) = mhat(1, :)*gn(1, j, i) + mhat(2, :)*gn(2, j, i) + &
+               mhat(3, :)*gn(3, j, i)
+        end do
+      end do
+    end if
+    if (wk .and. iand(ops, pm_op_k).ne.0) then
+      do i = 1, nbt
+        do j = 1, m
+          ngp(j, i) = dot_product(ns, ft%fk(:, j, i))
+        end do
+      end do
+    end if
+    if (wk .and. iand(ops, pm_op_nk).ne.0) then
+      do i = 1, nbt
+        do j = 1, m
+          ngr(j, i) = dot_product(ns, gn(:, j, i))
+        end do
+      end do
+    end if
 
-    ! Source side: w = n' x f, mw_l = w.mhat'_l.
+    ! Source side (K, nK): w = n' x f, mw_l = w.mhat'_l.
     anydw = any(abs(fs%dnxf(1:m, 1:nbs)).gt.0.0_dp)
-    do l = 1, 3
-      mhat(:, l) = cross3(qs(:, mod(l + 1, 3) + 1) - qs(:, mod(l, 3) + 1), ns)
-      mhat(:, l) = mhat(:, l)/norm2(mhat(:, l))
-    end do
-    do i = 1, nbs
-      do j = 1, m
-        w(:, j, i) = cross3(ns, fs%fk(:, j, i))
-        mwl(:, j, i) = mhat(1, :)*w(1, j, i) + mhat(2, :)*w(2, j, i) + &
-             mhat(3, :)*w(3, j, i)
+    if (wk) then
+      do l = 1, 3
+        mhat(:, l) = cross3(qs(:, mod(l + 1, 3) + 1) - qs(:, mod(l, 3) + 1), ns)
+        mhat(:, l) = mhat(:, l)/norm2(mhat(:, l))
       end do
-    end do
+      do i = 1, nbs
+        do j = 1, m
+          w(:, j, i) = cross3(ns, fs%fk(:, j, i))
+          mwl(:, j, i) = mhat(1, :)*w(1, j, i) + mhat(2, :)*w(2, j, i) + &
+               mhat(3, :)*w(3, j, i)
+        end do
+      end do
+    end if
 
     ! A for L, nL; B for nL.  K, nK need C, D, and A if div w /= 0; not for T = T'
     ! (identity term only) or coplanar overlap (C, D vanish; identity term over overlap).
-    wk = iand(ops, pm_op_k + pm_op_nk).ne.0 .and. .not.coin
     parts = 0
     if (iand(ops, pm_op_l + pm_op_nl).ne.0 .or. (wk .and. anydw)) parts = pm_mom_a
     if (iand(ops, pm_op_nl).ne.0) parts = ior(parts, pm_mom_b)
@@ -607,8 +643,8 @@ contains
 
 
 !=========================================================================================
-! out(a, b) = int_T g_a.(n' x f_b), T = T', any vertex permutation; exact order-p Gram
-! matrix.
+! out(a, b) = int_T g_a.(n' x f_b), T = T', any vertex permutation; exact Gram matrix
+! (gram1-3) with source shape j at tested node sg(j).
 
   pure subroutine identity(qt, qs, p, m, nbt, nbs, gk, fs, ns, out)
     implicit none
@@ -620,23 +656,29 @@ contains
     real(dp), intent(inout) :: out(:, :)
 
 ! Local variables
-    real(dp) :: bq(3, 16), wq(16), lt(ms), ls(ms), g(ms, ms), nxf(3, ms), a2, mu(3)
-    integer :: rd, nq, st, q, i, j, ia, perm(3)
+    real(dp) :: g(ms, ms), nxf(3, ms), a2
+    integer :: q, i, j, ia, perm(3), sg(ms)
 
+    ! qs(:, j) = qt(:, perm(j)); source node j = tested node sg(j).
     do j = 1, 3
       perm(j) = findloc([(sum(abs(qs(:, j) - qt(:, i))).le.0.0_dp, i = 1, 3)], .true., &
            dim=1)
     end do
-    a2 = norm2(cross3(qt(:, 2) - qt(:, 1), qt(:, 3) - qt(:, 1)))
-    call pm_tri_rule(2*p, rd, nq, bq, wq, st)
-    g = 0
-    do q = 1, nq
-      mu = bq(perm, q)
-      call pm_shape_eval(p, bq(:, q), lt, st)
-      call pm_shape_eval(p, mu, ls, st)
-      do j = 1, m
-        g(1:m, j) = g(1:m, j) + (0.5_dp*a2*wq(q)*ls(j))*lt(1:m)
+    do j = 1, m
+      do i = 1, m
+        if (all(node_abc(perm, i, p).eq.node_abc(:, j, p))) sg(j) = i
       end do
+    end do
+    a2 = norm2(cross3(qt(:, 2) - qt(:, 1), qt(:, 3) - qt(:, 1)))
+    do j = 1, m
+      select case (p)
+      case (1)
+        g(1:m, j) = a2*gram1(:, sg(j))
+      case (2)
+        g(1:m, j) = a2*gram2(:, sg(j))
+      case default
+        g(1:m, j) = a2*gram3(:, sg(j))
+      end select
     end do
     do j = 1, nbs
       do i = 1, m
