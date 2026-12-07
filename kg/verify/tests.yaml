@@ -49,7 +49,7 @@
   src: [kernel/test/test_convergence.f90]
   uses: [test.common]
 - id: test.extremes
-  is: thin triangles, degeneracy limit, coplanar overlap, kd to 9.9e7
+  is: thin triangles, degeneracy limit, parallel copy, kd to 9.9e7
   doc: [tab:suites]
   src: [kernel/test/test_extremes.f90]
   uses: [test.common]
