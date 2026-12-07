@@ -2,7 +2,7 @@
 
 Gauss-Legendre on [0, 1], n = 1..gl_max: Newton in 40 digits (mpmath), rounded to nearest.  Point
 starts, nodes and weights of the triangle and product rules of pm_quadrature.f90; weighted shapes
-of pm_far.f90.  Touching-pair tables of pm_touch.f90 (setup).  Derived values: IEEE double
+of pm_far.f90.  Touching-pair tables of pm_touch.f90 (setup); Taylor coefficients of the t-moments.  Derived values: IEEE double
 arithmetic in the order of the former Fortran expressions (bitwise equal).
 """
 import os
@@ -23,6 +23,21 @@ EBASE = [(8, 4, 0), (0, 8, 4), (4, 0, 8)]
 # Touching cases (ka, kb); shared simplex dimension sdim = kb.
 CASES = [(2, 0), (1, 1), (0, 2), (1, 0), (0, 1)]
 MAX_LEG, MAX_LAG = 8, 7
+N_TAY = 27
+
+
+def taylor(nd, ga, gc):
+    """ta(j, m) = sum_d ga(d, m) j!/((j-d)! (j+d+1)!) (series of l_d in (i kap)^j); tu = tc(j) - ta(j-1)."""
+    mp.mp.dps = 40
+    c = [[mp.factorial(j)/(mp.factorial(j - d)*mp.factorial(j + d + 1)) if d <= j else mp.mpf(0)
+          for d in range(nd + 1)] for j in range(N_TAY + 1)]
+    ta = [[float(sum(c[j][d]*mp.mpf(ga[d][m]) for d in range(nd + 1))) for m in range(MAX_LAG)]
+          for j in range(N_TAY + 1)]
+    tc = [[sum(c[j][d]*mp.mpf(gc[d][m]) for d in range(nd + 1)) for m in range(MAX_LAG)]
+          for j in range(N_TAY + 1)]
+    tu = [[float(tc[j][m] - (sum(c[j - 1][d]*mp.mpf(ga[d][m]) for d in range(nd + 1)) if j else 0))
+           for m in range(MAX_LAG)] for j in range(N_TAY + 1)]
+    return ta, tu
 
 
 def gauss(n):
@@ -259,7 +274,9 @@ def main(path):
          '! far_ne<p>(j + m (l - 1), k) = gl_w(k) N_j on the edge at gl_x(k).',
          '! Touching tables t = c + 5 (p - 1) + 15 stat, case c of (ka, kb) = (2, 0), (1, 1),',
          '! (0, 2), (1, 0), (0, 1): tch_nl, tch_nd (t); tch_ga, tch_gc (1 + Legendre degree,',
-         '! node, t); points tch_start(t) to tch_start(t + 1) - 1.',
+         '! node, t); points tch_start(t) to tch_start(t + 1) - 1.  Real k, t <= 15:',
+         '! l_d(kap) = sum_j (i kap)^j int P_d(2x-1) x^j dx/j!; A, C series coefficients',
+         '! tch_ta, tch_tu (1 + j, node, t), C with -i kap A folded in.',
          '',
          'module pm_tables',
          '! Constants',
@@ -290,6 +307,11 @@ def main(path):
     for k, nm in ((2, 'tch_ga'), (3, 'tch_gc')):
         vals = [t[k][j][m] for t in tabs for m in range(MAX_LAG) for j in range(MAX_LEG + 1)]
         o += emit_real(nm, vals, f'{MAX_LEG + 1}, {MAX_LAG}, {nt}')
+    o += [f'  integer, parameter :: tch_ntay = {N_TAY}']
+    tay = [taylor(t[1], t[2], t[3]) for t in tabs[:nt//2]]
+    for k, nm in ((0, 'tch_ta'), (1, 'tch_tu')):
+        vals = [c[k][j][m] for c in tay for m in range(MAX_LAG) for j in range(N_TAY + 1)]
+        o += emit_real(nm, vals, f'{N_TAY + 1}, {MAX_LAG}, {nt//2}')
     pts = [q for t in tabs for q in t[4]]
     o += emit_real('tch_bq', [v for q in pts for v in q[:3]], f'3, {npt}')
     o += emit_real('tch_tp', [q[3] for q in pts], None)

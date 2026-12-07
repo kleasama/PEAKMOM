@@ -10,7 +10,7 @@ module pm_touch
 ! Interfaces
   use pm_quadrature, only: pm_gauss_1d, pm_sinh_rule, pm_sinh_interval
   use pm_tables, only: tch_nl, tch_nd, tch_ga, tch_gc, tch_start, tch_bq, tch_tp, &
-       tch_wq, tch_mp
+       tch_wq, tch_mp, tch_ntay, tch_ta, tch_tu
   use pm_shapes, only: pm_shape_nodes, pm_max_shapes
   use pm_geom, only: cross3
   use pm_far, only: pm_eik
@@ -35,6 +35,8 @@ module pm_touch
   integer, parameter :: max_simplex = 12
   integer, parameter :: max_points = max_lagrange*max_simplex
   integer, parameter :: max_legendre = 8
+  ! Taylor t-moments for real k up to kap_tay (tch_ntay terms: tail < 1e-16).
+  real(dp), parameter :: kap_tay = 3.0_dp
   ! Near tests d < size/2: ties go to graded rule (sweep, segment), plain rule (patches).
   real(dp), parameter :: near_on = 0.5_dp + 1.0e-12_dp, near_off = 0.5_dp - 1.0e-12_dp
   real(dp), parameter :: min_width = 1.0e-15_dp
@@ -64,8 +66,8 @@ module pm_touch
 ! Type definitions
   type pair_tables
     ! Order p, m shapes, nl Lagrange nodes in t, np tensor points, Legendre degree nd,
-    ! base orders n, nmid (middle levels), max nj extra oscillation points.
-    integer :: p, m, nl, np, nd, n, nmid, nj
+    ! base orders n, nmid (middle levels), max nj extra oscillation points; table t.
+    integer :: p, m, nl, np, nd, n, nmid, nj, t
     ! Shape exponents at local vertices of x, y; Lagrange node per point.
     integer :: lx(3, pm_max_shapes), ly(3, pm_max_shapes), mp(max_points)
     ! Tensor points: local barycentrics bq = (1 - t) mu, tp = t, weight wq of mu.
@@ -342,6 +344,7 @@ contains
     c%nj = min(max_extra, ceiling(0.5_dp*c%ak*dmax))
     ! Table t: case (ka, kb) (pm_tables order), order p, k = 0.
     t = 3*(2 - ka - kb) + kb + 1 + 5*(p - 1) + merge(15, 0, c%stat)
+    c%t = t
     c%nl = tch_nl(t)
     c%nd = tch_nd(t)
     c%ga = tch_ga(:, :, t)
@@ -559,9 +562,11 @@ contains
 ! t-moments ma (A), mc (C) of kernels against Lagrange basis at a strip of face points;
 ! first ns lanes active; rz = |zp|, zn = zp.n', face weights ww (unused lanes: rz of lane
 ! ns, ww = 0).  Legendre moments l(d) = int_0^1 P_d(2t-1) e^(i kap t) dt, kap = k rz,
-! real and imaginary strips.  |kap| < kap_fwd: Miller backward recurrence
-! l(d-1) = l(d+1) - (2d+1) (2i/kap) l(d) from degree nd + 8 + |kap|/2 (largest such
-! lane), rescaled past 1e100, normalised by l(0) or l(1) (Taylor for |kap| < 1/2).
+! real and imaginary strips.  Real k, kap <= kap_tay (all lanes): Taylor series in i kap,
+! compile-time coefficients; even and odd terms in -kap^2 per lane.  Else |kap| < kap_fwd:
+! Miller backward recurrence l(d-1) = l(d+1) - (2d+1) (2i/kap) l(d) from degree
+! nd + 8 + |kap|/2 (largest such lane), rescaled past 1e100, normalised by l(0) or l(1)
+! (Taylor for |kap| < 1/2).
 ! |kap| >= kap_fwd: forward recurrence from l(0), l(1), stable for d < |kap|/2.
 
   pure subroutine kernel_strip(c, ns, rz, zn, ww, ma, mc)
@@ -579,6 +584,7 @@ contains
     real(dp), dimension(strip) :: far, fai, fbr, fbi, fcr, fci, wr, wi, tr, ti
     real(dp) :: lr(strip, 0:max_legendre), li(strip, 0:max_legendre), akm, kap_fwd
     real(dp), dimension(strip) :: s0r, s0i, s1r, s1i
+    real(dp) :: xr, xi
     integer :: ml, d, ds, kk
     logical :: sel(strip), fwd(strip), grd
 
@@ -593,6 +599,34 @@ contains
     kr = c%kr*rz
     ki = c%ki*rz
     ak = c%ak*rz
+    if (c%ki.le.0.0_dp .and. c%ki.ge.0.0_dp .and. maxval(ak(1:ns)).le.kap_tay) then
+      tr = -ak*ak
+      do ml = 1, c%nl
+        do kk = 1, strip
+          xr = tch_ta(tch_ntay, ml, c%t)
+          xi = tch_ta(tch_ntay + 1, ml, c%t)
+          do d = tch_ntay - 2, 1, -2
+            xr = xr*tr(kk) + tch_ta(d, ml, c%t)
+            xi = xi*tr(kk) + tch_ta(d + 1, ml, c%t)
+          end do
+          ma(kk, ml) = cmplx(xr*g(kk), xi*kr(kk)*g(kk), dp)
+        end do
+      end do
+      if (.not.c%wantc) return
+      gz = g*zn/rz**2
+      do ml = 1, c%nl
+        do kk = 1, strip
+          xr = tch_tu(tch_ntay, ml, c%t)
+          xi = tch_tu(tch_ntay + 1, ml, c%t)
+          do d = tch_ntay - 2, 1, -2
+            xr = xr*tr(kk) + tch_tu(d, ml, c%t)
+            xi = xi*tr(kk) + tch_tu(d + 1, ml, c%t)
+          end do
+          mc(kk, ml) = cmplx(xr*gz(kk), xi*kr(kk)*gz(kk), dp)
+        end do
+      end do
+      return
+    end if
     call pm_eik(c%k, rz, strip, er, ei)
     ! r = 2i q, l0 = -i q (e - 1), l1 = -i q (e + 1 - 2 l0), q = 1/kap; |kap| < 1/2:
     ! Taylor for l0, l1; below 1e-10: r = 0.
