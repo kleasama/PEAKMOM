@@ -38,10 +38,11 @@ contains
 
 ! Local variables
     real(dp) :: x(pm_gauss_max_n), w(pm_gauss_max_n), e2(3), e3(3), t(3), f(0:3, 3)
-    real(dp) :: a2(block_size), a3(block_size), r(block_size), er(block_size)
-    real(dp) :: ei(block_size), hr(10, block_size), hi(10, block_size)
+    real(dp) :: a2(block_size), a3(block_size), r(block_size*pm_gauss_max_n)
+    real(dp) :: er(block_size*pm_gauss_max_n), ei(block_size*pm_gauss_max_n)
+    real(dp) :: hr(10, block_size), hi(10, block_size)
     real(dp) :: gr(10, block_size), gi(10, block_size), u, y, wn, c, s
-    integer :: abc(3, 10), m, ndir, i0, nc, iu, iv, i, j, status
+    integer :: abc(3, 10), m, ndir, i0, nc, iu, iv, i, j, l, status
     complex(dp) :: z
 
     m = (p + 1)*(p + 2)/2
@@ -68,10 +69,16 @@ contains
         u = x(iu)
         gr(1:m, 1:nc) = 0
         gi(1:m, 1:nc) = 0
+        ! Phases of all n inner nodes in one pm_eik call; lanes l + 1 .. l + nc per node.
         do iv = 1, n
           y = x(n + 1 - iu)*x(iv)
-          r(1:nc) = u*a2(1:nc) + y*a3(1:nc)
-          call pm_eik(k, r, nc, er, ei)
+          l = nc*(iv - 1)
+          r(l + 1:l + nc) = u*a2(1:nc) + y*a3(1:nc)
+        end do
+        call pm_eik(k, r, nc*n, er, ei)
+        do iv = 1, n
+          y = x(n + 1 - iu)*x(iv)
+          l = nc*(iv - 1)
           t = p*[x(n + 1 - iu)*x(n + 1 - iv), u, y]
           f(1, :) = t
           f(2, :) = t*(t - 1)/2
@@ -79,8 +86,8 @@ contains
           wn = s*w(iu)*w(iv)*x(n + 1 - iu)
           do j = 1, m
             c = wn*f(abc(1, j), 1)*f(abc(2, j), 2)*f(abc(3, j), 3)
-            gr(j, 1:nc) = gr(j, 1:nc) + c*er(1:nc)
-            gi(j, 1:nc) = gi(j, 1:nc) + c*ei(1:nc)
+            gr(j, 1:nc) = gr(j, 1:nc) + c*er(l + 1:l + nc)
+            gi(j, 1:nc) = gi(j, 1:nc) + c*ei(l + 1:l + nc)
           end do
         end do
         hr(1:m, 1:nc) = hr(1:m, 1:nc) + gr(1:m, 1:nc)
