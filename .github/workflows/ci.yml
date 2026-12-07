@@ -11,6 +11,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  kg:
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      # graph nodes name existing files, symbols and handbook labels
+      - run: python3 -c "import yaml" || (sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y python3-yaml)
+      - run: python3 kg/check.py && cd kg && python3 -m unittest -q
   linux:
     timeout-minutes: 30
     runs-on: ubuntu-24.04

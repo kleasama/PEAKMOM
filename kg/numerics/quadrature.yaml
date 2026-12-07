@@ -1,0 +1,32 @@
+- id: quad.gauss
+  is: Gauss-Legendre on [0,1]; tabulated to 48 points, else Newton
+  doc: [sec:quad]
+  src: [kernel/src/pm_quadrature.f90#pm_gauss_1d, kernel/src/pm_quadrature.f90#pm_gauss_tables]
+  reuse: true
+- id: quad.dunavant
+  is: Dunavant triangle rules, degree <= 17, positive weights, interior nodes
+  doc: [sec:quad]
+  src: [kernel/src/pm_quadrature.f90#pm_tri_dunavant]
+  reuse: true
+- id: quad.orbits
+  is: node-elimination triangle rules, even degree 18-40
+  doc: [sec:quad]
+  src: [kernel/src/pm_quadrature.f90#pm_tri_orbits, kernel/validation/tri_rules.py]
+  reuse: true
+- id: quad.product
+  is: collapsed product triangle rules, degree <= 40
+  doc: [sec:quad]
+  src: [kernel/src/pm_quadrature.f90#pm_tri_product]
+  uses: [quad.gauss]
+  reuse: true
+- id: quad.sinh
+  is: panelled sinh-mapped Gauss-Legendre about a near-singular centre
+  doc: [sec:quad]
+  src: [kernel/src/pm_quadrature.f90#pm_sinh_rule]
+  uses: [quad.gauss]
+  reuse: true
+- id: quad.fastmath
+  is: libm-free exp, log, atan2
+  doc: [sec:quad]
+  src: [kernel/src/pm_quadrature.f90#pm_fexp, kernel/src/pm_quadrature.f90#pm_flog,
+        kernel/src/pm_quadrature.f90#pm_fatan2]

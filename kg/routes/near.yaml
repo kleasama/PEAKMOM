@@ -1,0 +1,16 @@
+- id: route.near
+  is: r < 0.25, no shared vertex; outer rule over T of static closed form + smooth remainder
+  doc: [sec:near]
+  src: [kernel/src/pm_near.f90#pm_near_tri, kernel/src/pm_near.f90#pm_near_edge]
+  uses: [route.static, orders.near, orders.kd_band, quad.sinh]
+  tests: [test.accuracy, test.operators]
+- id: route.near.thin
+  is: thin T' (shape_cond); collapse from sharpest vertex, exact static moments per ray
+  doc: [sec:near]
+  src: [kernel/src/pm_near.f90#shape_cond, kernel/src/pm_near.f90#thin_static]
+  tests: [test.extremes]
+- id: route.static
+  is: closed-form int N_j R^q and int N_j w/R^3 by surface divergence recurrences
+  doc: [sec:static]
+  src: [kernel/src/pm_static.f90#pm_static_eval]
+  reuse: true

@@ -1,0 +1,11 @@
+- id: route.touch
+  is: shared vertex (self, edge, vertex); radial t-map cancels 1/R exactly
+  doc: [sec:touch, tab:touch]
+  src: [kernel/src/pm_touch.f90#pm_touch_tri, kernel/src/pm_touch.f90#pm_touch_edge]
+  uses: [orders.touch, route.touch.radial, quad.sinh, geom.closest]
+  tests: [test.accuracy, test.symmetry, test.extremes]
+- id: route.touch.radial
+  is: radial integral by Legendre moments l_d(kappa); series, forward or Miller recurrence
+  doc: [sec:touch]
+  src: [kernel/src/pm_touch.f90#kernel_strip, kernel/src/pm_touch.f90#miller]
+  uses: [quad.gauss]

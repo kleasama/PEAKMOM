@@ -1,0 +1,49 @@
+# Agents (.claude/agents) and their skills (.claude/skills).
+- id: ai.index
+  is: repo entry for AI sessions; load order, commands, rules
+  src: [CLAUDE.md]
+  uses: [kg.check]
+- id: skill.kg
+  is: read or sharpen kg/ nodes; node keys and edges
+  src: [.claude/skills/kg/SKILL.md]
+  uses: [kg.check]
+- id: skill.build-test
+  is: build, one suite, memcheck, coverage
+  src: [.claude/skills/build-test/SKILL.md]
+  uses: [build.make]
+- id: skill.accuracy-gate
+  is: 1e-6 contract and instruction-count gates; order change protocol
+  src: [.claude/skills/accuracy-gate/SKILL.md]
+  uses: [contract.accuracy, val.instr, orders.frozen]
+- id: skill.handbook
+  is: docs/peakmom.tex rules and PDF build
+  src: [.claude/skills/handbook/SKILL.md]
+  uses: [ci.manual]
+- id: skill.ship
+  is: commit format, PR, merge on green CI
+  src: [.claude/skills/ship/SKILL.md]
+  uses: [ci.main]
+- id: agent.kernel
+  is: kernel engineer, Opus; kernel/src
+  src: [.claude/agents/kernel.md]
+  uses: [skill.kg, skill.build-test, skill.accuracy-gate, skill.handbook, skill.ship]
+- id: agent.tests
+  is: test author, Sonnet; kernel/test, kernel/validation
+  src: [.claude/agents/tests.md]
+  uses: [skill.kg, skill.build-test, skill.ship]
+- id: agent.docs
+  is: handbook curator, Sonnet; docs/, README, CONTRIBUTING
+  src: [.claude/agents/docs.md]
+  uses: [skill.kg, skill.handbook, skill.ship]
+- id: agent.build
+  is: build and CI engineer, Sonnet; Makefile, CMake, workflows
+  src: [.claude/agents/build.md]
+  uses: [skill.kg, skill.build-test, skill.ship]
+- id: agent.graph
+  is: graph curator, Sonnet; kg/, CLAUDE.md
+  src: [.claude/agents/graph.md]
+  uses: [skill.kg, skill.ship]
+- id: agent.reviewer
+  is: reviewer and release manager, Opus; any PR
+  src: [.claude/agents/reviewer.md]
+  uses: [skill.kg, skill.build-test, skill.accuracy-gate, skill.handbook, skill.ship]

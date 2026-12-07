@@ -1,0 +1,13 @@
+- id: route.point
+  is: S_j, S'_j, grad S_j at points; direct rule or polar split about closest point
+  doc: [sec:point]
+  src: [kernel/src/pm_point.f90#pm_point_eval, kernel/src/pm_moments.f90#pm_mom_point]
+  uses: [theory.mom.S, orders.point, quad.sinh]
+  tests: [test.points, test.accuracy]
+- id: route.pw
+  is: plane-wave moments by n x n collapsed rule; blocks of 64 directions
+  doc: [sec:pw]
+  src: [kernel/src/pm_pw.f90#pm_pw_eval, kernel/src/pm_moments.f90#pm_mom_pw]
+  uses: [theory.mom.P, orders.pw]
+  tests: [test.api]
+  reuse: true
