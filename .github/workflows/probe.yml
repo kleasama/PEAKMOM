@@ -20,7 +20,7 @@ jobs:
           a = s.index('! Collapsed Gauss rules: (x, y)'); b = s.index('! Sinh rules: points per panel')
           noprod = s[:a] + '  real(dp), parameter :: prod_b(3, prod_npt) = 0, prod_w(prod_npt) = 0\n' + s[b:]
           open('q_noprod.f90', 'w').write(noprod)
-          a = noprod.index('  real(dp), parameter :: pt_a(tri_npt)'); b = noprod.index('! Collapsed Gauss rules')
+          a = noprod.index('  real(dp), parameter :: pt_a(tri_npt)'); b = noprod.index('  real(dp), parameter :: prod_b(3, prod_npt) = 0')
           open('q_none.f90', 'w').write(noprod[:a] + '  real(dp), parameter :: pm_tri_b(3, tri_npt) = 0, pm_tri_w(tri_npt) = 0\n' + noprod[b:])
           a = s.index('  real(dp), parameter :: pt_a(tri_npt)'); b = s.index('! Collapsed Gauss rules')
           open('q_notri.f90', 'w').write(s[:a] + '  real(dp), parameter :: pm_tri_b(3, tri_npt) = 0, pm_tri_w(tri_npt) = 0\n' + s[b:])
