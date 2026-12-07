@@ -1,10 +1,20 @@
-# make [all | clean | build | test | memcheck | bench | bench-instr | validate | coverage]
-# PRESET: release, debug; release-tdm, debug-tdm (Windows, PEAKMOM_TDM).
-# MARCH: auto (AVX2 + FMA if the host has it), empty (SSE2: memcheck, bench-instr), or -march.
+# PEAKMOM top-level targets.
+#
+#   make build test       configure, build, run all suites (libraries in lib/)
+#   make memcheck         suites under valgrind (build with MARCH= first)
+#   make coverage         line coverage of kernel/src, gate 95 %
+#   make bench            timings            -> reports/bench.md
+#   make bench-instr      callgrind counts   -> reports/instr.md (build with MARCH= first)
+#   make validate         Mie and EMCC cases -> reports/
+#   make all              clean build test bench validate
+#   make clean            remove kernel/build, reports, lib files
+#
+# PRESET  release (default), debug; release-tdm, debug-tdm (Windows TDM-GCC, PEAKMOM_TDM)
+# MARCH   auto (default: AVX2 + FMA if the host has them), empty (SSE2), or a -march value
 PRESET ?= release
 MARCH ?= auto
 PY ?= python3
-# piped recipe fails when its command fails (coverage gate)
+# a piped recipe fails when its first command fails (coverage gate)
 SHELL := bash
 .SHELLFLAGS := -o pipefail -c
 K := kernel
@@ -27,6 +37,10 @@ test:
 memcheck:
 	ctest --test-dir $(K)/build/$(PRESET) -L memcheck --no-tests=error --output-on-failure -j $$(nproc)
 
+coverage: | $(R)
+	cd $(K) && cmake --preset coverage && cmake --build --preset coverage && ctest --preset coverage
+	$(PY) $(K)/validation/linecov.py $(K)/build/coverage/CMakeFiles/peakmom_core.dir/src 95 | tee $(R)/coverage.md
+
 bench: | $(R)
 	$(PY) $(K)/validation/bench.py | tee $(R)/bench.md
 
@@ -37,10 +51,6 @@ validate: | $(R)
 	$(PY) $(K)/validation/sphere.py | tee $(R)/sphere.md
 	$(PY) $(K)/validation/dielectric_sphere.py | tee $(R)/dielectric_sphere.md
 	$(PY) $(K)/validation/emcc.py --csv $(R) | tee $(R)/emcc.md
-
-coverage: | $(R)
-	cd $(K) && cmake --preset coverage && cmake --build --preset coverage && ctest --preset coverage
-	$(PY) $(K)/validation/linecov.py $(K)/build/coverage/CMakeFiles/peakmom_core.dir/src 95 | tee $(R)/coverage.md
 
 $(R):
 	mkdir -p $(R)
