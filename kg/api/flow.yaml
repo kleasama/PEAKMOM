@@ -29,8 +29,8 @@
   doc: [sec:flow-cost, tab:reuse]
   uses: [flow.tested, flow.point, flow.pw]
 - id: flow.share
-  is: callgrind cost share per call; black box <= 3 % except self 10-14 %, plane wave 1-5 %
+  is: callgrind cost share per call; black box <= 3 % except self 10-13 %, plane wave 1-5 %
   doc: [tab:share]
   src: [kernel/validation/instr.c]
   uses: [val.instr]
-  val: {self: "13.5 % (kd 2.4)", far: "2.7 % (kd 2.4)", pw: "5.0 % (kd 2.4)", near: "0.09 %"}
+  val: {self: "13.1 % (kd 2.4)", far: "2.3 % (kd 2.4)", pw: "5.0 % (kd 2.4)", near: "0.05 %"}
