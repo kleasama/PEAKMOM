@@ -1,36 +1,35 @@
 ! Swap symmetry and Galerkin reciprocity of every pair class against vt, contact included:
 ! A(T,T') = A(T',T)^T and B(T,T') = D(T',T)^T per component at orders 1 to 3, C(T,T') =
 ! -C(T',T)^T for the parallel copies; every block of the four family pairs of RWG and
-! n x RWG against its swap partner (swap_blocks); at k = 2 and 2 - 0.4i, tol 1e-10 (1e-8
-! for the piercing pair, whose ladder dominates the run under memcheck).  Runs the checks
-! named on the command line, each from the default options.
+! n x RWG against its swap partner (swap_blocks); at k = 2 and 2 - 0.4i, within 1e-6 of
+! the scale of the pair, the target of the default orders.  Runs the checks named on the
+! command line.
 
 program test_symmetry
 ! Constants
-  use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_loc, c_null_ptr
+  use, intrinsic :: iso_c_binding, only: c_double_complex
   use pm_kinds, only: dp
 ! Interfaces
-  use test_shim, only: peakmom_opts, peakmom_eval_moments_pair, &
-       peakmom_eval_tested_pair
-  use test_common, only: vt, partner, check, run_checks
+  use test_common, only: vt, partner, check, blocks, moments, run_checks
 
   implicit none
+
+! Constant definitions
+  real(dp), parameter :: bound = 1.0e-6_dp
 
   call run_checks(one)
 
 contains
 
 !=========================================================================================
-! The check called name, from the options o.
+! The check called name.
 
-  subroutine one(name, o)
+  subroutine one(name)
     implicit none
 
 ! Parameters
     character(len=*), intent(in) :: name
-    type(peakmom_opts), intent(inout) :: o
 
-    o%tol = merge(1.0e-8_dp, 1.0e-10_dp, index(name, 'piercing').gt.0)
     select case (name)
     case ('moments_self', 'blocks_self', 'moments_edge', 'blocks_edge')
     case ('moments_vertex', 'blocks_vertex', 'moments_piercing', 'blocks_piercing')
@@ -43,9 +42,9 @@ contains
       return
     end select
     if (name(1:7).eq.'moments') then
-      call swap_moments(partner(name(9:)), o, name(9:))
+      call swap_moments(partner(name(9:)), name(9:))
     else
-      call swap_blocks(partner(name(8:)), o, name(8:))
+      call swap_blocks(partner(name(8:)), name(8:))
     end if
 
 ! Finished
@@ -55,45 +54,42 @@ contains
 
 !=========================================================================================
 ! A, B and D of the pair (vt, vs) at orders 1 to 3 against those of (vs, vt), and C
-! against minus its transpose for the parallel copies near and far, within 10 times the
-! larger of tol and the two estimates of A, at k = 2 and 2 - 0.4i.
+! against minus its transpose for the parallel copies near and far, within bound of the
+! scale of A, at k = 2 and 2 - 0.4i.
 
-  subroutine swap_moments(vs, o, what)
+  subroutine swap_moments(vs, what)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: vs(9)
-    type(peakmom_opts), intent(in) :: o
     character(len=*), intent(in) :: what
 
 ! Local variables
-    complex(c_double_complex), allocatable, target :: x(:, :, :), y(:, :, :)
-    real(dp) :: ki, est, eb, e
+    complex(c_double_complex) :: x(10, 10, 8), y(10, 10, 8)
+    complex(dp) :: k
+    real(dp) :: e
     integer :: st, st2, l, ik, p, m
     logical :: ok
 
     do ik = 1, 2
-      ki = merge(0.0_dp, -0.4_dp, ik.eq.1)
+      k = cmplx(2.0_dp, merge(0.0_dp, -0.4_dp, ik.eq.1), dp)
       ok = .true.
       do p = 1, 3
         m = (p + 1)*(p + 2)/2
         ! The two sides filled apart, so that an unwritten output cannot agree.
-        allocate(x(m, m, 8), source=(1.0_dp, 0.0_dp))
-        allocate(y(m, m, 8), source=(2.0_dp, 0.0_dp))
-        st = peakmom_eval_moments_pair(vt, vs, 2.0_dp, ki, p, 15, o, c_loc(x(:, :, 1)), &
-             c_loc(x(:, :, 2)), c_loc(x(:, :, 5)), c_loc(x(:, :, 6)), est)
-        st2 = peakmom_eval_moments_pair(vs, vt, 2.0_dp, ki, p, 15, o, c_loc(y(:, :, 1)), &
-             c_loc(y(:, :, 2)), c_loc(y(:, :, 5)), c_loc(y(:, :, 6)), eb)
-        e = maxval(abs(x(:, :, 1) - transpose(y(:, :, 1))))
+        x = 1
+        y = 2
+        call moments(vt, vs, p, k, 15, 0, x, st)
+        call moments(vs, vt, p, k, 15, 0, y, st2)
+        e = maxval(abs(x(1:m, 1:m, 1) - transpose(y(1:m, 1:m, 1))))
         do l = 1, 3
-          e = max(e, maxval(abs(x(:, :, 1 + l) - transpose(y(:, :, 5 + l)))), &
-               maxval(abs(x(:, :, 5 + l) - transpose(y(:, :, 1 + l)))))
+          e = max(e, maxval(abs(x(1:m, 1:m, 1 + l) - transpose(y(1:m, 1:m, 5 + l)))), &
+               maxval(abs(x(1:m, 1:m, 5 + l) - transpose(y(1:m, 1:m, 1 + l)))))
         end do
         if (what.eq.'near' .or. what.eq.'far') &
-             e = max(e, maxval(abs(x(:, :, 5) + transpose(y(:, :, 5)))))
-        ok = ok .and. any(st.eq.[0, 5]) .and. any(st2.eq.[0, 5]) .and. &
-             e.le.10*max(o%tol, est, eb)*maxval(abs(x(:, :, 1)))
-        deallocate(x, y)
+             e = max(e, maxval(abs(x(1:m, 1:m, 5) + transpose(y(1:m, 1:m, 5)))))
+        ok = ok .and. st.eq.0 .and. st2.eq.0 .and. &
+             e.le.bound*maxval(abs(x(1:m, 1:m, 1)))
       end do
       call check(ok, 'moments of the '//what//' pair at orders 1 to 3 under the '// &
            'swap, k = '//trim(merge('2         ', '2 - 0.4i  ', ik.eq.1)))
@@ -109,26 +105,26 @@ contains
 ! transposes of those of (vs, vt): L, K and i4K with the families swapped, i4K negated;
 ! nK, i4nK and, for b = n x RWG, nL as s K, -s i4K and s L with the families b and n x a,
 ! s = 1 for a RWG and -1 for n x RWG (an RWG source keeps in nL the edge line charges
-! that L of the n x RWG source omits).  Within 10 times the larger of tol and the
-! estimates of the scale of each block, at least 1e-3 of L, at k = 2 and 2 - 0.4i.
+! that L of the n x RWG source omits).  Within bound of the scale of each block, at least
+! 1e-3 of L, at k = 2 and 2 - 0.4i.
 
-  subroutine swap_blocks(vs, o, what)
+  subroutine swap_blocks(vs, what)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: vs(9)
-    type(peakmom_opts), intent(in) :: o
     character(len=*), intent(in) :: what
 
 ! Local variables
     character(len=*), parameter :: fams(2) = ['RWG  ', 'NXRWG']
-    complex(c_double_complex), target :: z(3, 3, 4, 2, 2), w(3, 3, 4, 2, 2)
-    real(c_double), target :: r(3, 3, 2, 2, 2), q(3, 3, 2, 2, 2)
-    real(dp) :: ki, est(2, 2, 2), e, s
+    complex(c_double_complex) :: z(3, 3, 4, 2, 2), w(3, 3, 4, 2, 2)
+    real(dp) :: r(3, 3, 2, 2, 2), q(3, 3, 2, 2, 2)
+    complex(dp) :: k
+    real(dp) :: e, s
     integer :: st(2, 2, 2), ik, a, b, c
 
     do ik = 1, 2
-      ki = merge(0.0_dp, -0.4_dp, ik.eq.1)
+      k = cmplx(2.0_dp, merge(0.0_dp, -0.4_dp, ik.eq.1), dp)
       ! The two sides filled apart, so that an unwritten output cannot agree.
       z = 1
       w = 2
@@ -136,10 +132,8 @@ contains
       q = 4
       do b = 1, 2
         do a = 1, 2
-          st(a, b, 1) = blocks(vt, vs, ki, a, b, o, z(:, :, :, a, b), r(:, :, :, a, b), &
-               est(a, b, 1))
-          st(a, b, 2) = blocks(vs, vt, ki, a, b, o, w(:, :, :, a, b), q(:, :, :, a, b), &
-               est(a, b, 2))
+          st(a, b, 1) = blocks(vt, vs, k, a, b, 15, 0, z(:, :, :, a, b), r(:, :, :, a, b))
+          st(a, b, 2) = blocks(vs, vt, k, a, b, 15, 0, w(:, :, :, a, b), q(:, :, :, a, b))
         end do
       end do
       do b = 1, 2
@@ -151,10 +145,10 @@ contains
                dif(z(:, :, 4, a, b), w(:, :, 3, b, c), s, z(:, :, 1, a, b)))
           if (b.eq.2) e = max(e, dif(z(:, :, 2, a, b), w(:, :, 1, b, c), s, &
                z(:, :, 1, a, b)))
-          call check(all(st.eq.0 .or. st.eq.5) .and. e.le.10*max(o%tol, maxval(est)) &
-               .and. maxval(abs(r(:, :, 1, a, b) + transpose(q(:, :, 1, b, a))) + &
+          call check(all(st.eq.0) .and. e.le.bound .and. &
+               maxval(abs(r(:, :, 1, a, b) + transpose(q(:, :, 1, b, a))) + &
                abs(r(:, :, 2, a, b) + s*transpose(q(:, :, 1, b, c)))).le. &
-               10*o%tol*maxval(abs(r(:, :, :, a, b))), 'blocks of the '//what// &
+               bound*maxval(abs(r(:, :, :, a, b))), 'blocks of the '//what// &
                ' pair, '//trim(fams(a))//' x '//trim(fams(b))//', under the swap, '// &
                'k = '//trim(merge('2         ', '2 - 0.4i  ', ik.eq.1)))
         end do
@@ -165,32 +159,6 @@ contains
     return
 
   end subroutine swap_blocks
-
-
-!=========================================================================================
-! The blocks L, nL, K, nK of the triangles u and v at k = 2 + i ki with the families a and
-! b as the slices of z, i4K and i4nK those of r, with est.
-
-  integer function blocks(u, v, ki, a, b, o, z, r, est)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: u(9), v(9)
-    real(dp), value :: ki
-    integer, value :: a, b
-    type(peakmom_opts), intent(in) :: o
-    complex(c_double_complex), intent(inout), target :: z(3, 3, 4)
-    real(c_double), intent(inout), target :: r(3, 3, 2)
-    real(dp), intent(out) :: est
-
-    blocks = peakmom_eval_tested_pair(u, v, 2.0_dp, ki, a, b, 1, 3, 3, c_null_ptr, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 15, o, &
-         c_loc(z(:, :, 1)), c_loc(z(:, :, 2)), c_loc(z(:, :, 3)), c_loc(z(:, :, 4)), &
-         c_loc(r(:, :, 1)), c_loc(r(:, :, 2)), est)
-
-! Finished
-    return
-  end function blocks
 
 
 !=========================================================================================

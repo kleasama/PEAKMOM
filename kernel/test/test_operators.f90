@@ -1,165 +1,143 @@
-! The tested operator blocks against direct integration, the fixed order 32, the near and
-! far paths of one pair, and caller tables of order 1 to 3.  Runs the checks named on the
-! command line, each from the default options.
+! The tested operator blocks against direct integration, the fixed order 32, the two sides
+! of the near/far threshold, and caller tables of order 1 to 3.  Runs the checks named on
+! the command line.
 
 program test_operators
 ! Constants
-  use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_int, c_loc, &
-       c_null_ptr
+  use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_loc, c_null_ptr
   use pm_kinds, only: dp, pi4
 ! Interfaces
   use pm_quadrature, only: pm_gauss_1d
-  use pm_geom, only: cross3
+  use pm_geom, only: cross3, tri_diam, tri_dist, tri_normal
   use pm_shapes, only: pm_shape_nodes
-  use test_shim, only: peakmom_opts, peakmom_basis_builtin, peakmom_eval_tested_pair
-  use test_common, only: vt, vs, k, check, run_checks
+  use pm_api, only: peakmom_eval_tested_pair
+  use pm_compose, only: pm_family, pm_family_rwg
+  use test_common, only: vt, vs, k, check, blocks, tri, run_checks
 
   implicit none
+
+! Constant definitions
+! Target of the default orders.
+  real(dp), parameter :: bound = 1.0e-6_dp
 
   call run_checks(one)
 
 contains
 
 !=========================================================================================
-! The check called name, from the options o.
+! The check called name.
 
-  subroutine one(name, o)
+  subroutine one(name)
     implicit none
 
 ! Parameters
     character(len=*), intent(in) :: name
-    type(peakmom_opts), intent(inout) :: o
 
 ! Local variables
-    real(c_double), target :: fk(3, 3, 3), df(3, 3), dn(3, 3), r4(3, 3), r4b(3, 3)
-    real(c_double) :: vc(9), vj1(9), est, eb
-    complex(c_double_complex), target :: zl(3, 3), znl(3, 3), zk(3, 3), znk(3, 3), a(3, 3)
-    integer(c_int) :: p, nbf
+    real(c_double), target :: r4(3, 3, 2), r4b(3, 3, 2), fk(3, 3, 3), df(3, 3), dn(3, 3)
+    real(dp) :: vc(9), vj1(9), t, d
+    complex(c_double_complex), target :: z(3, 3, 4), z2(3, 3, 4), a(3, 3)
+    type(pm_family) :: fam
     integer :: st, st2, i
 
     ! The outputs a check compares are filled apart, so that one never written fails it.
-    zl = 1
-    znl = 2
-    zk = 3
-    znk = 4
+    z = 1
+    z2 = 2
     a = 5
     select case (name)
-    case ('far_direct', 'tables_rwg')
-      ! All four blocks of a far RWG pair; the RWG functions of vs as caller tables.
-      o%tol = 1.0e-12_dp
-      st = peakmom_eval_tested_pair(vt, vs, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 15, o, c_loc(zl), &
-           c_loc(znl), c_loc(zk), c_loc(znk), c_loc(r4), c_loc(r4b), est)
-      if (name.eq.'far_direct') then
+    case ('far_direct', 'far_direct32', 'tables_rwg')
+      ! All four blocks of a far RWG pair at the default orders (1e-6) and at order 32
+      ! (1e-9); the RWG functions of vs as caller tables.
+      i = merge(32, 0, name.eq.'far_direct32')
+      st = blocks(vt, vs, (3.0_dp, 0.0_dp), 1, 1, 15, i, z, r4)
+      if (name(1:3).eq.'far') then
         call check(st.eq.0, 'far tested pair ok')
-        call direct(vt, vs, k, zl, znl, zk, znk)
+        call direct(vt, vs, k, z(:, :, 1), z(:, :, 2), z(:, :, 3), z(:, :, 4), &
+             merge(1.0e-9_dp, bound, i.eq.32))
       else
-        st = peakmom_basis_builtin(1, vs, p, nbf, fk, df, dn)
+        call pm_family_rwg(tri(vs), .false., fam)
+        fk = fam%fk(:, 1:3, 1:3)
+        df = fam%df(1:3, 1:3)
+        dn = fam%dnxf(1:3, 1:3)
         st = peakmom_eval_tested_pair(vt, vs, k, 0.0_dp, 1, 0, 1, 3, 3, c_null_ptr, &
-             c_null_ptr, c_null_ptr, c_loc(fk), c_loc(df), c_loc(dn), 1, o, c_loc(a), &
-             c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, est)
-        call check(st.eq.0 .and. maxval(abs(a - zl)).le.1.0e-15_dp*maxval(abs(zl)), &
-             'tables path equals built-in RWG')
+             c_null_ptr, c_null_ptr, c_loc(fk), c_loc(df), c_loc(dn), 1, 0, c_loc(a), &
+             c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr)
+        call check(st.eq.0 .and. maxval(abs(a - z(:, :, 1))).le. &
+             1.0e-15_dp*maxval(abs(z(:, :, 1))), 'tables path equals built-in RWG')
       end if
-    case ('far_ratio_paths')
-      ! far_ratio carries the same pair down the far and the near path.
-      vc = vt + reshape(spread([2.0_dp, 0.3_dp, -0.2_dp], 2, 3), [9])
-      o%tol = 1.0e-11_dp
-      o%far_ratio = 1.0e-3_dp
-      st = peakmom_eval_tested_pair(vt, vc, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, o, c_loc(a), &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, est)
-      o%far_ratio = 100.0_dp
-      st2 = peakmom_eval_tested_pair(vt, vc, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, o, c_loc(znl), &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, eb)
-      call check(st.eq.0 .and. st2.eq.0 .and. est.le.o%tol .and. eb.le.o%tol .and. &
-           maxval(abs(a - znl)).le.1.0e-10_dp*maxval(abs(znl)), &
-           'far_ratio switches the path and both agree')
+    case ('threshold_below', 'threshold_above')
+      ! A copy of vt at a normal offset 1e-4 below or above the far ratio (the distance is
+      ! the offset): the near and the far route each within 1e-6 of order 32, all blocks.
+      t = merge(1.0_dp + 1.0e-4_dp, 1.0_dp - 1.0e-4_dp, name.eq.'threshold_above')
+      d = 0.25_dp*t*tri_diam(tri(vt))
+      vc = vt + reshape(spread(d*tri_normal(tri(vt)), 2, 3), [9])
+      t = tri_dist(tri(vt), tri(vc))
+      st = blocks(vt, vc, (3.0_dp, 0.0_dp), 1, 1, 15, 0, z, r4)
+      st2 = blocks(vt, vc, (3.0_dp, 0.0_dp), 1, 1, 15, 32, z2, r4b)
+      call check(st.eq.0 .and. st2.eq.0 .and. abs(t - d).le.1.0e-12_dp .and. &
+           maxval(abs(z - z2)).le.bound*maxval(abs(z2(:, :, 1))), &
+           'pair at the far ratio '//name(11:)//': both routes agree with order 32')
     case ('edge_nl_nk_order32', 'near_nl_nk_order32')
       ! nL and nK of a common-edge pair and of a near pair, composed from the edge moments
-      ! of their ladders, against order 32.
+      ! of the default orders, against order 32.
       vc = merge([vt(4:6), vt(1:3), 0.9_dp, -0.6_dp, -0.4_dp], &
            vt + [([0.1_dp, 0.05_dp, 0.12_dp], i = 1, 3)], name.eq.'edge_nl_nk_order32')
       r4 = 1
       r4b = 1
-      st = peakmom_eval_tested_pair(vt, vc, 2.4_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 10, o, &
-           c_null_ptr, c_loc(znl), c_null_ptr, c_loc(znk), c_null_ptr, c_loc(r4b), est)
-      o%fixed_order = 32
-      st2 = peakmom_eval_tested_pair(vt, vc, 2.4_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 10, o, &
-           c_null_ptr, c_loc(zl), c_null_ptr, c_loc(zk), c_null_ptr, c_loc(r4), eb)
-      call check(st.eq.0 .and. st2.eq.0 .and. est.le.o%tol .and. &
-           maxval(abs(znl - zl)).le.10*o%tol*maxval(abs(zl)) .and. &
-           maxval(abs(znk - zk)).le.10*o%tol*maxval(abs(zk)) .and. all(r4b.eq.0) .and. &
-           all(r4.eq.0), trim(merge('common edge', 'near pair  ', &
-           name(1:4).eq.'edge'))//': nL and nK of the ladder agree with order 32')
+      st = blocks(vt, vc, (2.4_dp, 0.0_dp), 1, 1, 10, 0, z, r4)
+      st2 = blocks(vt, vc, (2.4_dp, 0.0_dp), 1, 1, 10, 32, z2, r4b)
+      call check(st.eq.0 .and. st2.eq.0 .and. &
+           maxval(abs(z(:, :, 2) - z2(:, :, 2))).le.bound*maxval(abs(z2(:, :, 2))) .and. &
+           maxval(abs(z(:, :, 4) - z2(:, :, 4))).le.bound*maxval(abs(z2(:, :, 4))) .and. &
+           all(r4(:, :, 2).eq.0) .and. all(r4b(:, :, 2).eq.0), &
+           trim(merge('common edge', 'near pair  ', name(1:4).eq.'edge'))// &
+           ': nL and nK of the default orders agree with order 32')
     case ('k_cap_source')
       ! K tested on a well-shaped triangle with a cap of height 3e-5 as the source: the
-      ! edge terms of the composed block cancel by the aspect ratio, so the block must be
-      ! judged and refined as a whole (against the evaluation at tol 1e-10, at the scale
-      ! of L).
+      ! edge terms of the composed block cancel by the aspect ratio, so the block is
+      ! judged at the scale of L, against order 32.
       vj1 = [-0.11605569908313484_dp, -0.16060956986004546_dp, 0.06723305025837302_dp, &
            -0.73990639514798984_dp, 0.54637138824012887_dp, 0.40038201679309804_dp, &
            -0.41230051260906381_dp, 0.17515981870050432_dp, 0.22543367220350644_dp]
       vc = [-0.55864608880044186_dp, -0.15974053446548975_dp, -0.42519592065180378_dp, &
            -0.85266460954874346_dp, 0.22632861705636426_dp, -0.52906002915663908_dp, &
            -0.20595924310860561_dp, 0.43378889876909971_dp, 0.20492389473352335_dp]
-      st = peakmom_eval_tested_pair(vc, vj1, 6.0_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 5, o, c_loc(zl), &
-           c_null_ptr, c_loc(zk), c_null_ptr, c_loc(r4), c_null_ptr, est)
-      o%tol = 1.0e-10_dp
-      st2 = peakmom_eval_tested_pair(vc, vj1, 6.0_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 4, o, c_null_ptr, &
-           c_null_ptr, c_loc(znk), c_null_ptr, c_loc(r4b), c_null_ptr, eb)
-      call check(st.eq.0 .and. st2.eq.0 .and. &
-           maxval(abs(zk - znk)).le.1.0e-7_dp*maxval(abs(zl)), &
-           'K of a near pair with a cap source: the composed block within 10 tol of L')
+      st = blocks(vc, vj1, (6.0_dp, 0.0_dp), 1, 1, 5, 0, z, r4)
+      st2 = blocks(vc, vj1, (6.0_dp, 0.0_dp), 1, 1, 5, 32, z2, r4b)
+      call check(st.eq.0 .and. st2.eq.0 .and. maxval(abs(z(:, :, 3) - z2(:, :, 3))).le. &
+           bound*maxval(abs(z2(:, :, 1))), &
+           'K of a near pair with a cap source: the default orders within 1e-6 of L')
     case ('k_tjunction_needle')
       ! K tested on a thin triangle with a needle (aspect 4e5) whose vertex lies on its
-      ! edge: the blocks of the pieces cancel by the aspect ratio, so the composed block
-      ! must be judged and refined as a whole also for a pair in contact (against order
-      ! 32 at tol 1e-15, at the scale of L as a K that nearly vanishes is judged; 1.1.0
-      ! returned it 120 % off with status 0).
+      ! edge: the blocks of the pieces cancel by the aspect ratio, so K is judged at the
+      ! scale of L, against order 32.
       vj1 = [-0.07017906946001223_dp, 0.18649629898579917_dp, 0.3918926648310342_dp, &
            -0.5723183439905075_dp, 0.6763859503279284_dp, -0.3207533051160883_dp, &
            -0.27229238130573596_dp, 0.383815178013271_dp, 0.1048598447488868_dp]
       vc = [-0.2690782655107621_dp, 0.3805433746634339_dp, 0.10961099980130301_dp, &
            0.48189684596364163_dp, -0.2665853986841725_dp, 0.24099110732001827_dp, &
            0.058104000111837195_dp, 0.09860703528621131_dp, 0.16684863350275164_dp]
-      o%tol = 1.0e-6_dp
-      st = peakmom_eval_tested_pair(vj1, vc, 2.4_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 5, o, c_loc(zl), &
-           c_null_ptr, c_loc(zk), c_null_ptr, c_loc(r4), c_null_ptr, est)
-      o%tol = 1.0e-15_dp
-      o%fixed_order = 32
-      st2 = peakmom_eval_tested_pair(vj1, vc, 2.4_dp, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 4, o, c_null_ptr, &
-           c_null_ptr, c_loc(znk), c_null_ptr, c_loc(r4b), c_null_ptr, eb)
-      call check(st.eq.0 .and. st2.eq.0 .and. &
-           maxval(abs(zk - znk)).le.1.0e-6_dp*maxval(abs(zl)), &
-           'K of a T-junction with a needle source: the composed block within tol of L')
+      st = blocks(vj1, vc, (2.4_dp, 0.0_dp), 1, 1, 5, 0, z, r4)
+      st2 = blocks(vj1, vc, (2.4_dp, 0.0_dp), 1, 1, 5, 32, z2, r4b)
+      call check(st.eq.0 .and. st2.eq.0 .and. maxval(abs(z(:, :, 3) - z2(:, :, 3))).le. &
+           bound*maxval(abs(z2(:, :, 1))), &
+           'K of a T-junction with a needle source: the default orders within 1e-6 of L')
     case ('self_identity_permuted')
       ! Identity terms of the self pair with the source vertices rotated.
-      st = peakmom_eval_tested_pair(vt, vt, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 8, o, c_null_ptr, &
-           c_null_ptr, c_null_ptr, c_loc(znk), c_null_ptr, c_loc(r4), est)
-      st2 = peakmom_eval_tested_pair(vt, [vt(4:9), vt(1:3)], k, 0.0_dp, 1, 1, 1, 3, 3, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 8, o, &
-           c_null_ptr, c_null_ptr, c_null_ptr, c_loc(znk), c_null_ptr, c_loc(r4b), est)
-      call check(st.eq.0 .and. st2.eq.0 .and. &
-           maxval(abs(r4b - r4(:, [2, 3, 1]))).le.1.0e-14_dp*maxval(abs(r4)), &
+      st = blocks(vt, vt, (3.0_dp, 0.0_dp), 1, 1, 8, 0, z, r4)
+      st2 = blocks(vt, [vt(4:9), vt(1:3)], (3.0_dp, 0.0_dp), 1, 1, 8, 0, z2, r4b)
+      call check(st.eq.0 .and. st2.eq.0 .and. all(r4(:, :, 2).ne.0) .and. &
+           maxval(abs(r4b(:, :, 2) - r4(:, [2, 3, 1], 2))).le. &
+           1.0e-14_dp*maxval(abs(r4(:, :, 2))), &
            'permuted self pair: identity term consistent')
     case ('tables_order2', 'tables_order3')
       ! The RWG functions carried as order 2 and 3 tables give the blocks of order 1: the
       ! m = 6 and 10 compose kernels of every operator on a touching, a near and a far
       ! pair.
-      p = merge(2, 3, name.eq.'tables_order2')
-      call prefine(vt, [vt(4:6), vt(1:3), 2*vt(7:9) - vt(1:3)], 2.4_dp, p, &
-           'common edge', o)
-      call prefine(vt, vt + 0.1_dp, 2.4_dp, p, 'near', o)
-      call prefine(vt, vt + 3.0_dp, 2.4_dp, p, 'far', o)
+      i = merge(2, 3, name.eq.'tables_order2')
+      call prefine(vt, [vt(4:6), vt(1:3), 2*vt(7:9) - vt(1:3)], i, 'common edge')
+      call prefine(vt, vt + 0.1_dp, i, 'near')
+      call prefine(vt, vt + 3.0_dp, i, 'far')
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -171,58 +149,54 @@ contains
 
 !=========================================================================================
 ! The four blocks of the RWG pair (vt, vs) at order 1 against the same functions carried
-! as caller tables of order p (their values at the order-p nodes, constant divergences).
+! as caller tables of order p (their values at the order-p nodes, constant divergences),
+! within 1e-6.
 
-  subroutine prefine(vt, vs, k, p, what, o)
+  subroutine prefine(vt, vs, p, what)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: vt(9), vs(9)
-    real(dp), value :: k
     integer, value :: p
     character(*), intent(in) :: what
-    type(peakmom_opts), intent(in) :: o
 
 ! Local variables
     real(dp), allocatable, target :: ft(:, :, :), dt(:, :), nt(:, :), fs(:, :, :)
     real(dp), allocatable, target :: ds(:, :), ns(:, :)
-    real(dp), target :: i4a(3, 3), i4b(3, 3), i4c(3, 3), i4d(3, 3)
-    complex(dp), target :: z1(3, 3, 4), z2(3, 3, 4)
-    real(dp) :: fk(3, 3, 3), df(3, 3), dn(3, 3), e1, e2
-    integer :: abc(3, 10), m, j, i, st, st1, st2, p1, nb
+    real(dp), target :: i4a(3, 3, 2), i4b(3, 3, 2)
+    complex(c_double_complex), target :: z1(3, 3, 4), z2(3, 3, 4)
+    type(pm_family) :: fam
+    integer :: abc(3, 10), m, j, i, st, st1, st2
 
     z1 = 1
     z2 = 2
     m = (p + 1)*(p + 2)/2
     allocate (ft(3, m, 3), dt(m, 3), nt(m, 3), fs(3, m, 3), ds(m, 3), ns(m, 3))
     call pm_shape_nodes(p, abc, st)
-    st = peakmom_basis_builtin(1, vt, p1, nb, fk, df, dn)
+    call pm_family_rwg(tri(vt), .false., fam)
     do i = 1, 3
       do j = 1, m
-        ft(:, j, i) = matmul(fk(:, :, i), abc(:, j))/p
+        ft(:, j, i) = matmul(fam%fk(:, 1:3, i), abc(:, j))/p
       end do
-      dt(:, i) = df(1, i)
-      nt(:, i) = dn(1, i)
+      dt(:, i) = fam%df(1, i)
+      nt(:, i) = fam%dnxf(1, i)
     end do
-    st = peakmom_basis_builtin(1, vs, p1, nb, fk, df, dn)
+    call pm_family_rwg(tri(vs), .false., fam)
     do i = 1, 3
       do j = 1, m
-        fs(:, j, i) = matmul(fk(:, :, i), abc(:, j))/p
+        fs(:, j, i) = matmul(fam%fk(:, 1:3, i), abc(:, j))/p
       end do
-      ds(:, i) = df(1, i)
-      ns(:, i) = dn(1, i)
+      ds(:, i) = fam%df(1, i)
+      ns(:, i) = fam%dnxf(1, i)
     end do
-    st1 = peakmom_eval_tested_pair(vt, vs, k, 0.0_dp, 1, 1, 1, 3, 3, c_null_ptr, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 15, o, &
-         c_loc(z1(:, :, 1)), c_loc(z1(:, :, 2)), c_loc(z1(:, :, 3)), c_loc(z1(:, :, 4)), &
-         c_loc(i4a), c_loc(i4b), e1)
+    st1 = blocks(vt, vs, (3.0_dp, 0.0_dp), 1, 1, 15, 0, z1, i4a)
     st2 = peakmom_eval_tested_pair(vt, vs, k, 0.0_dp, 0, 0, p, 3, 3, c_loc(ft), &
-         c_loc(dt), c_loc(nt), c_loc(fs), c_loc(ds), c_loc(ns), 15, o, &
+         c_loc(dt), c_loc(nt), c_loc(fs), c_loc(ds), c_loc(ns), 15, 0, &
          c_loc(z2(:, :, 1)), c_loc(z2(:, :, 2)), c_loc(z2(:, :, 3)), c_loc(z2(:, :, 4)), &
-         c_loc(i4c), c_loc(i4d), e2)
+         c_loc(i4b(:, :, 1)), c_loc(i4b(:, :, 2)))
     call check(st1.eq.0 .and. st2.eq.0 .and. &
-         maxval(abs(z2 - z1)).le.10*o%tol*maxval(abs(z1(:, :, 1))) .and. &
-         maxval(abs(i4c - i4a)) + maxval(abs(i4d - i4b)).le.1.0e-14_dp*maxval(abs(z1)), &
+         maxval(abs(z2 - z1)).le.bound*maxval(abs(z1(:, :, 1))) .and. &
+         maxval(abs(i4a - i4b)).le.1.0e-14_dp*maxval(abs(z1)), &
          'order-'//achar(48 + p)//' tables of the RWG functions reproduce the '//what// &
          ' blocks')
 
@@ -233,15 +207,17 @@ contains
 
 !=========================================================================================
 ! Checks zl, znl, zk, znk of the RWG pair (vt, vs) against the operator definitions,
-! integrated by a 24 x 24 collapsed Gauss rule on each triangle of the smooth far pair.
+! integrated by a 24 x 24 collapsed Gauss rule on each triangle of the smooth far pair,
+! within tol.
 
-  subroutine direct(vt, vs, k, zl, znl, zk, znk)
+  subroutine direct(vt, vs, k, zl, znl, zk, znk, tol)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: vt(9), vs(9)
     real(dp), value :: k
     complex(dp), intent(in) :: zl(3, 3), znl(3, 3), zk(3, 3), znk(3, 3)
+    real(dp), value :: tol
 
 ! Local variables
     integer, parameter :: ng = 24
@@ -296,13 +272,13 @@ contains
         end do
       end do
     end do
-    call check(maxval(abs(zl - dl)).le.1.0e-11_dp*maxval(abs(dl)), &
+    call check(maxval(abs(zl - dl)).le.tol*maxval(abs(dl)), &
          'L  vs direct integration')
-    call check(maxval(abs(znl - dnl)).le.1.0e-11_dp*maxval(abs(dnl)), &
+    call check(maxval(abs(znl - dnl)).le.tol*maxval(abs(dnl)), &
          'nL vs direct integration')
-    call check(maxval(abs(zk - dk)).le.1.0e-11_dp*maxval(abs(dk)), &
+    call check(maxval(abs(zk - dk)).le.tol*maxval(abs(dk)), &
          'K  vs direct integration')
-    call check(maxval(abs(znk - dnk)).le.1.0e-11_dp*maxval(abs(dnk)), &
+    call check(maxval(abs(znk - dnk)).le.tol*maxval(abs(dnk)), &
          'nK vs direct integration')
 
 ! Finished
