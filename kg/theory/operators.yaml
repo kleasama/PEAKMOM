@@ -24,9 +24,9 @@
   val: {bit: 8}
   reuse: true
 - id: theory.identity
-  is: i4 = int_T a.(n' x b); jump of K; nonzero only for T = T' or coplanar overlap
+  is: i4 = int_T a.(n' x b); jump of K; nonzero only for T = T'
   doc: [sec:jump]
-  src: [kernel/src/pm_compose.f90#identity, kernel/src/pm_compose.f90#overlap_identity]
+  src: [kernel/src/pm_compose.f90#identity]
   uses: [quad.dunavant]
   tests: [test.identity]
   val: {self: exact Gram table gram1-3 over 24, 360, 13440; overlap: Dunavant degree 2p}

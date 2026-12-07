@@ -107,9 +107,7 @@ contains
            'with order 32')
     case ('similar_self', 'similar_edge', 'similar_vertex', 'similar_far')
       call similar_pair(partner(name(9:)), name(9:))
-    case ('similar_vertex_on_edge', 'similar_vertex_on_face', 'similar_near')
-      call similar_pair(partner(name(9:)), name(9:))
-    case ('similar_overlap')
+    case ('similar_near')
       call similar_pair(partner(name(9:)), name(9:))
     case ('similar_point')
       call similar_point()
@@ -158,8 +156,7 @@ contains
 !=========================================================================================
 ! The moments of the pair (vt, vs) at order 2 and its RWG blocks L, nL, K, nK, i4K and
 ! i4nK under x -> s (R x + t), k -> k/s, at s = 1e-6 and 1e6: A scales as s^3 and the rest
-! as s^2, within ulp of the scale (moments of the clipped overlap: 10 ulp, 3.2e-11 with
-! FMA at s = 1e6), at k = 2 and 2 - 0.4i.
+! as s^2, within ulp of the scale, at k = 2 and 2 - 0.4i.
 
   subroutine similar_pair(vs, what)
     implicit none
@@ -175,7 +172,7 @@ contains
     integer :: st(2), sb(2), ik, is, j, l, sc(8)
 
     sc = [3, 2, 2, 2, 2, 2, 2, 2]
-    tm = merge(10*ulp, ulp, what.eq.'overlap')
+    tm = ulp
     do ik = 1, 2
       do is = 1, 2
         s = merge(1.0e-6_dp, 1.0e6_dp, is.eq.1)

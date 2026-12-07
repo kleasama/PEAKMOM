@@ -130,8 +130,7 @@ contains
          c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 4, 0, &
          c_null_ptr, c_null_ptr, c_loc(z), c_null_ptr, c_loc(r), c_null_ptr).eq.0, &
          'K at k = 0')
-    call check(pair(vt, partner('overlap'), 1, 1, 1, 3, 15, 0).eq.0, 'overlap')
-    call check(pair(vt, partner('overlap'), 1, 1, 1, 3, 15, 64).eq.0, 'overlap, order 64')
+    call check(pair(vt, partner('near'), 1, 1, 1, 3, 15, 64).eq.0, 'near, order 64')
     fk = 0
     fk(1, 1, 1) = inf()
     call check(peakmom_eval_tested_pair(vt, vs, 3.0_dp, 0.0_dp, 0, 1, 1, 3, 3, &
@@ -260,7 +259,7 @@ contains
       r0 = 2
       st = blocks(vt, w, (2.0_dp, -0.4_dp), 1, 1, 15, order, z, r)
       call pm_tested_pair(reshape(vt, [3, 3]), reshape(w, [3, 3]), (2.0_dp, -0.4_dp), &
-           ft, fs, 15, pm_opts(merge(order, -1, order.gt.0), 0), z0(:, :, 1), &
+           ft, fs, 15, pm_opts(merge(order, -1, order.gt.0)), z0(:, :, 1), &
            z0(:, :, 2), z0(:, :, 3), z0(:, :, 4), r0(:, :, 1), r0(:, :, 2), st0)
       call check(st.eq.0 .and. st0.eq.0, 'statuses')
       call check(all(z.eq.z0) .and. all(r.eq.r0), 'blocks equal')
@@ -312,7 +311,7 @@ contains
     do order = 0, 9, 9
       st = peakmom_eval_point_moments(vt, 2.0_dp, -0.4_dp, 1, 2, x, order, s, sp, gs)
       call pm_mom_point(reshape(vt, [3, 3]), 1, (2.0_dp, -0.4_dp), x, &
-           pm_opts(merge(order, -1, order.gt.0), 0), s0, sp0, gs0, st0)
+           pm_opts(merge(order, -1, order.gt.0)), s0, sp0, gs0, st0)
       call check(st.eq.0 .and. st0.eq.0, 'statuses')
       call check(all(s.eq.s0) .and. all(sp.eq.sp0) .and. all(gs.eq.gs0), 'equal')
     end do

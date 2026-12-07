@@ -72,7 +72,7 @@ right-hand side\\[2pt] solver, far field};
 \node[box,text width=40mm,fill=blue!6] (e2) at (6.6,0) {\textbf{point potentials}\\ \code{peakmom\_eval\_point\_moments}};
 \node[box,text width=40mm,fill=blue!6] (e3) at (6.6,-1.8) {\textbf{plane-wave moment}\\ \code{peakmom\_eval\_pw\_moment}};
 \node[box,text width=29mm,fill=orange!10] (k) at (12.2,0) {\textbf{inside}\\[2pt] checks\\ classify (Ch.~\ref{ch:routes})\\
-route: touching, near, far, pieces\\ frozen orders (Ch.~\ref{ch:orders})\\ moments $A,B,C,D,G$\\ compose blocks};
+route: touching, near, far\\ frozen orders (Ch.~\ref{ch:orders})\\ moments $A,B,C,D,G$\\ compose blocks};
 \node[fit=(e1)(e3)(k),draw,dashed,rounded corners=3pt,inner sep=5pt,label={[font=\footnotesize\bfseries]above:PEAKMOM}] (lib) {};
 \draw[dep] ($(c.east)+(0,1.95)$) -- node[above,font=\tiny]{$T,T',k$, basis, \code{ops}} (e1.west|-0,1.95);
 \draw[dep] (e1.west|-0,1.65) -- node[below,font=\tiny]{$L,nL,K,nK$; $i_4$} ($(c.east)+(0,1.65)$);
@@ -84,8 +84,8 @@ route: touching, near, far, pieces\\ frozen orders (Ch.~\ref{ch:orders})\\ momen
 \draw[dep,dashed] (e2.east) -- (k.west);
 \draw[dep,dashed] (e3.east) -- (k.west|-e3.east);
 \end{tikzpicture}
-\caption{Caller and library. A triangle is nine doubles. Shared vertices, contacts and overlaps
-are found from the coordinates.}
+\caption{Caller and library. A triangle is nine doubles. Shared vertices are found from the
+coordinates. The mesh is healthy and conforming: triangles meet only at shared vertices or edges.}
 \label{fig:overview}
 \end{figure}
 
@@ -203,8 +203,13 @@ $G_{ij}=\int_T N_i\int_{T'}\nabla g\,N_j$ in place of $B,C,D$ (Section~\ref{sec:
 
 \section{Operators and tested blocks}
 \label{sec:ops}
-With $\eta=\omega\mu/k$, a surface current $\vc b$ on $T'$ radiates $\vc E^s=-\eta\,\mathcal L\vc b$
-and $\vc H^s=\mathcal K\vc b$,
+With $\eta=\omega\mu/k$, electric and magnetic surface currents $\vc J$, $\vc M$ on $T'$ radiate
+\begin{equation}
+\vc E^s=-\eta\,\mathcal L\vc J-\mathcal K\vc M,\qquad
+\vc H^s=\mathcal K\vc J-\eta^{-1}\mathcal L\vc M,
+\label{eq:fields}
+\end{equation}
+with, for a current $\vc b$,
 \begin{equation}
 \mathcal L\vc b=-\ii k\Big[\int_{T'}g\,\vc b\dd S'+\frac1{k^2}\nabla\!\int_{T'}g\,\nabla'\!\cdot\vc b\dd S'\Big],
 \qquad
@@ -259,14 +264,12 @@ and $Z^{K}_{ab}=\sum_{ij}G_{ij}\cdot(\vc b_j\times\vc a_i)$.
 Across $T'$ the field $\mathcal K\vc b$ jumps by $\nrmp\times\vc b$. With $z_K$ the principal
 value, $\langle\vc a,\mathcal K^{\pm}\vc b\rangle=z_K\mp\tfrac12 i_4$,
 $i_4=\int_T\vc a\cdot(\nrmp\times\vc b)$. The library returns $z_K$ and $i_4$ separately
-(\code{i4k}, \code{i4nk}). $i_4\ne0$ only if $T=T'$ (any vertex permutation) or $T$ and $T'$
-overlap in a plane. For $T=T'$, $z_K=0$ and
+(\code{i4k}, \code{i4nk}). $i_4\ne0$ only if $T=T'$ (any vertex permutation). Then $z_K=0$ and
 \begin{equation}
 i_4=\sum_{iq}G_{iq}\,\vc a_i\cdot(\nrmp\times\vc b_q),\qquad G_{iq}=\int_TN_i\,N'_q\dd S,
 \end{equation}
 where $N'_q$ is the shape of the permuted copy. $G=2A\,\hat G$, $\hat G$ the exact Gram table of
 $p$ (\code{gram1}--\code{gram3}: integers over 24, 360, 13\,440), columns permuted.
-For a coplanar overlap, $G$ is integrated over the overlap polygon (Section~\ref{sec:contact}).
 For every other pair, $i_4=0$.
 
 \section{Built-in bases}
@@ -360,7 +363,6 @@ tangential; \code{dir} not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:
 $k$ far from the pair)\\
 4 & \code{DEGENERATE} & degenerate triangle & $2A\le10^{-12}\diam^2$; two vertices closer than
 \code{pm\_snap}\\
-6 & \code{OVERLAPPING} & unusable contact & coplanar overlap polygon degenerate\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -467,9 +469,6 @@ $\rho$ is the radius about the centroid $c$; distances are divided by $\diam_m$.
   vertices. Two vertices of $T$ that become equal: status 4. If $n_{sh}=0$: $r$ is the exact
   distance of the triangles over $\diam_m$.
 \item $n_{sh}>0$: touching. $n_{sh}=0$: far if $r\ge$ \code{far\_ratio} $=0.25$, else near.
-\item If $n_{sh}<3$ and ($n_{sh}>0$ or $r\le$ \code{pm\_snap}): if the triangles are coplanar
-  and their interiors intersect, the class is overlap. Else, if they meet at points other than
-  shared vertices, the class is contact.
 \end{algo}
 \begin{table}[H]
 \centering
@@ -479,8 +478,6 @@ $\rho$ is the radius about the centroid $c$; distances are divided by $\diam_m$.
 class & condition & route\\
 \midrule
 self, edge, vertex & 3, 2, 1 shared vertices & touching (\ref{sec:touch})\\
-contact & contact points beyond shared vertices & split into pieces (\ref{sec:contact})\\
-overlap & coplanar, interiors intersect & overlap pieces (\ref{sec:contact})\\
 near & $r<0.25$, no shared vertex & near (\ref{sec:near})\\
 far & $r\ge0.25$ & far (\ref{sec:far})\\
 \bottomrule
@@ -498,49 +495,36 @@ far & $r\ge0.25$ & far (\ref{sec:far})\\
 \cap{1.1,-1.5}{\textbf{self}\\ $n_{sh}=3$, $T=T'$}
 \end{scope}
 % edge
-\begin{scope}[xshift=4.2cm]
+\begin{scope}[xshift=3.6cm]
 \filldraw[tT] (0,0)--(2.2,0)--(0.8,1.4)--cycle;
 \filldraw[tS] (0,0)--(2.2,0)--(1.4,-1.2)--cycle;
 \draw[sg] (0,0)--(2.2,0);
 \cap{1.1,-1.5}{\textbf{edge}\\ $n_{sh}=2$}
 \end{scope}
 % vertex
-\begin{scope}[xshift=9.2cm]
+\begin{scope}[xshift=8.0cm]
 \filldraw[tT] (0,0)--(1.7,0.5)--(0.5,1.5)--cycle;
 \filldraw[tS] (0,0)--(-1.4,-0.2)--(-0.4,-1.3)--cycle;
 \fill[red!80!black] (0,0) circle (3pt);
 \cap{0.2,-1.5}{\textbf{vertex}\\ $n_{sh}=1$}
 \end{scope}
 % near
-\begin{scope}[xshift=13.2cm]
+\begin{scope}[xshift=11.0cm]
 \filldraw[tT] (0,0)--(1.8,0)--(0.7,1.3)--cycle;
 \filldraw[tS] (0.3,-0.3)--(2.0,-0.4)--(1.1,-1.4)--cycle;
 
 \cap{1.0,-1.5}{\textbf{near}\\ $n_{sh}=0$, $r<0.25$}
 \end{scope}
 % far
-\begin{scope}[yshift=-4.9cm]
+\begin{scope}[xshift=14.2cm]
 \filldraw[tT] (0,0)--(1.2,0)--(0.4,0.9)--cycle;
 \filldraw[tS] (2.0,-0.9)--(3.1,-0.7)--(2.5,0.1)--cycle;
 \draw[<->] (1.0,0.2)--(2.45,-0.35);
 \cap{1.5,-1.5}{\textbf{far}\\ $r\ge0.25$}
 \end{scope}
-% contact
-\begin{scope}[xshift=5.2cm,yshift=-4.9cm]
-\filldraw[tT] (0,0)--(2.2,0)--(1.0,1.4)--cycle;
-\filldraw[tS] (1.1,0)--(1.9,-1.0)--(0.4,-0.9)--cycle;
-\fill[red!80!black] (1.1,0) circle (3pt);
-\cap{1.2,-1.5}{\textbf{contact}\\ a vertex of one\\ on the other}
-\end{scope}
-% overlap
-\begin{scope}[xshift=10.6cm,yshift=-4.9cm]
-\filldraw[tT] (0,0)--(2.2,0)--(0.8,1.4)--cycle;
-\filldraw[tS,fill opacity=0.6] (0.7,0.3)--(2.6,0.5)--(1.6,1.5)--cycle;
-\cap{1.3,-1.5}{\textbf{overlap}\\ coplanar, interiors meet}
-\end{scope}
 \end{tikzpicture}
 \caption{Pair classes (Algorithm~\ref{alg:classify}). Grey: $T$. Blue: $T'$. Red: shared simplex
-$\sigma$ of a touching pair, or a contact point.}
+$\sigma$ of a touching pair. Healthy mesh: no other class.}
 \label{fig:classes}
 \end{figure}
 
@@ -601,30 +585,6 @@ $\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$ points for the phase, $n_j=\min(16,\lce
 A level is cut at the kinks of the closest point of the level below. The inner level contracts
 shapes as polynomials in $v$ with the strip moments; the result is scaled by $(2A)(2A')$
 ($|e|\,2A'$ for $B$).
-
-\section{Contact and overlapping pairs}
-\label{sec:contact}
-Non-conforming triangles can meet without a shared vertex. \code{pm\_contact\_points} lists the
-contact points beyond shared vertices, within \code{pm\_snap}$\cdot\diam_m$: a vertex on the other
-triangle (at most six). \code{pm\_split} inserts the
-points into each triangle as a conforming fan: a point inside a piece cuts it in three, a point on
-a piece edge cuts it in two, a point at a vertex does nothing. Piece pairs then coincide, touch
-or are apart, as the other routes need.
-
-Coplanar triangles with intersecting interiors (\code{pm\_overlap}) go to
-\code{pm\_overlap\_pieces}: the overlap polygon $P=T\cap T'$ (Sutherland--Hodgman, at most six
-vertices) is fanned from its first vertex; the rest of each parent is swept into triangles between
-the ring of $P$ and the vertex ring of the parent. A degenerate $P$: status 6.
-
-The moments of the pair are the sum over piece pairs, each classified again by Algorithm
-\ref{alg:classify} at its own $|k|\diam_m$. A piece moment reaches the parent nodes through
-\begin{equation}
-N_i\big|_{\text{piece}}=\sum_kN_i(q_k)\,N'_k,
-\end{equation}
-exact: a shape of order $p$ on a piece is its own nodal interpolant on the piece nodes $q_k$.
-$B$ and $D$ take only the sub-edges that lie on a parent edge. Overlap: $C=0$, and $i_4$ is the
-Gram integral over the fan of $P$ (degree $2p$). Pieces split to depth 2; a piece pair that needs
-a third split, and a piece pair with a non-finite result, add nothing.
 
 \section{Static closed forms}
 \label{sec:static}
@@ -832,8 +792,7 @@ The far edge blocks $B$, $D$ use the row $r<0.5$.
 
 \paragraph{Forced order.}
 \code{order} $>0$ replaces every order of this chapter by that value, capped per route, except the
-near remainder degree, which keeps Table~\ref{tab:band}. Pieces of a contact or overlap pair take
-the forced order too.
+near remainder degree, which keeps Table~\ref{tab:band}.
 
 %======================================================================================
 \chapter{Pipelines}
@@ -870,20 +829,19 @@ The library starts no thread; P and R loops are candidates.
 \node[st=56mm,mP] (t2b) at (3.3,-1.1) {2 \code{side}$(T')$: same \tg{P}\rx};
 \node[st=76mm,mS] (t3) at (0,-2.2) {3 $k$ finite; \code{L}, \code{nL} need $k\ne0$ \tg{S}};
 \node[st=76mm,mS] (t4) at (0,-3.2) {4 \code{pm\_classify}: $\kappa_d\le10^8$; sphere gap; snap, $n_{sh}$;
-distance $r$; far degree $D(\kappa_d,r)$; overlap, contact test; class (Alg.~\ref{alg:classify}) \tg{S}};
+distance $r$; far degree $D(\kappa_d,r)$; class (Alg.~\ref{alg:classify}) \tg{S}};
 \node[st=34mm,mR] (f1) at (-6.2,-4.9) {5 \code{pm\_far\_tri}: $A$; $G$ if \code{ops} $\ni$ \code{nL}, \code{K}, \code{nK} (Fig.~\ref{fig:flow-routes}) \tg{R}};
 \node[st=34mm,mv] (f2) at (-6.2,-6.0) {6 finite check \tg{v}};
 \node[st=34mm,mv] (f3) at (-6.2,-7.1) {7 \code{tested\_far}: $\nrm\times\vc f$; \code{compose\_l}, \code{\_lg}, \code{\_kg}; $i_4=0$ \tg{v}\rx};
 \node[st=27mm,mv] (d1) at (0.3,-4.9) {8 test side: $\nrm\times\vc f$, $\mh_l\cdot(\nrm\times\vc f)$, $\nrmp\cdot\vc f$, $\nrmp\cdot(\nrm\times\vc f)$ \tg{v}\rx};
 \node[st=27mm,mv] (d2) at (3.5,-4.9) {9 source side: $\nrmp\times\vc f'$, $\mh'_l\cdot(\nrmp\times\vc f')$ \tg{v}\rx};
-\node[st=27mm,mv] (d3) at (0.3,-6.4) {10 identity $i_4$: self, overlap \tg{v}};
+\node[st=27mm,mv] (d3) at (0.3,-6.4) {10 identity $i_4$: self \tg{v}};
 \node[st=27mm,mS] (d4) at (3.5,-6.4) {11 parts $A,B,C,D$ from \code{ops} \tg{S}};
-\node[st=25mm,mR] (r1) at (-2.4,-8.9) {12a contact, overlap: pieces; each piece pair to step 4; depth $\le2$ \tg{R}};
-\node[st=25mm,mR] (r2) at (0.4,-8.9) {12b near: \code{pm\_near\_tri} \tg{R}};
-\node[st=25mm,mR] (r3) at (3.2,-8.9) {12c touching: \code{pm\_touch\_tri} \tg{R}};
-\node[st=25mm,mP] (r4) at (6.0,-8.9) {12d edges $l=1..3$: $B$, $D$, each by its own route \tg{P}\rx};
-\node[lab,anchor=south west] (rl) at ($(r1.north west)+(0,0.12)$) {12 \code{pm\_pair\_moments}, by class};
-\node[fit=(rl)(r1)(r4),draw,dashed,rounded corners=3pt,inner sep=2pt] (r) {};
+\node[st=25mm,mR] (r2) at (-0.6,-8.9) {12a near: \code{pm\_near\_tri} \tg{R}};
+\node[st=25mm,mR] (r3) at (2.2,-8.9) {12b touching: \code{pm\_touch\_tri} \tg{R}};
+\node[st=25mm,mP] (r4) at (5.0,-8.9) {12c edges $l=1..3$: $B$, $D$, each by its own route \tg{P}\rx};
+\node[lab,anchor=south west] (rl) at ($(r2.north west)+(0,0.12)$) {12 \code{pm\_pair\_moments}, by class};
+\node[fit=(rl)(r2)(r4),draw,dashed,rounded corners=3pt,inner sep=2pt] (r) {};
 \node[st=56mm,mv] (d6) at (2.0,-10.5) {13 finite check \tg{v}};
 \node[st=56mm,mv] (d7) at (2.0,-11.4) {14 \code{compose\_l} (\code{L}, \code{nL}), \code{compose\_k} (\code{K}, \code{nK}) \tg{v}};
 \node[st=76mm,mS] (t5) at (0,-12.5) {15 copy blocks to caller \tg{S}};
@@ -1064,12 +1022,12 @@ plane wave & nodes, $\vc e_2$, $\vc e_3$, $2A$ (3), $N_j$, weights (6) & $\ast$ 
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}
-\begin{axis}[xbar,width=150mm,height=78mm,xmode=log,xmin=10,xmax=3e6,bar width=4pt,
-  symbolic y coords={self,edge,vertex,contact,overlap,near,far,point,plane wave},ytick=data,y dir=reverse,enlarge y limits=0.07,
+\begin{axis}[xbar,width=150mm,height=64mm,xmode=log,xmin=10,xmax=1e6,bar width=4pt,
+  symbolic y coords={self,edge,vertex,near,far,point,plane wave},ytick=data,y dir=reverse,enlarge y limits=0.07,
   xlabel={$10^3$ instructions per call},tick label style={font=\scriptsize},label style={font=\scriptsize},
   legend style={font=\scriptsize,draw=none,at={(0.98,0.03)},anchor=south east}]
-\addplot[fill=blue!35,draw=blue!60!black] coordinates {(94.094,self) (2579.94,edge) (7007.98,vertex) (13618.4,contact) (329910,overlap) (24461,near) (382.041,far) (410.94,point) (31.587,plane wave)};
-\addplot[fill=orange!45,draw=orange!70!black] coordinates {(130.074,self) (6415.19,edge) (35860,vertex) (53880.8,contact) (784410,overlap) (365072,near) (11041.5,far) (4679.1,point) (114.299,plane wave)};
+\addplot[fill=blue!35,draw=blue!60!black] coordinates {(94.094,self) (2579.94,edge) (7007.98,vertex) (24461,near) (382.041,far) (410.94,point) (31.587,plane wave)};
+\addplot[fill=orange!45,draw=orange!70!black] coordinates {(130.074,self) (6415.19,edge) (35860,vertex) (365072,near) (11041.5,far) (4679.1,point) (114.299,plane wave)};
 \legend{$|k|\diam=2.4$,$|k|\diam=24$}
 \end{axis}
 \end{tikzpicture}
@@ -1095,10 +1053,6 @@ edge & 2.4 & 2\,580 & 99.07\% & 0.36\% & 0.57\%\\
 edge & 24 & 6\,415 & 99.63\% & 0.15\% & 0.23\%\\
 vertex & 2.4 & 7\,008 & 99.68\% & 0.13\% & 0.19\%\\
 vertex & 24 & 35\,860 & 99.94\% & 0.03\% & 0.04\%\\
-contact & 2.4 & 13\,618 & --- & --- & ---\\
-contact & 24 & 53\,881 & --- & --- & ---\\
-overlap & 2.4 & 329\,910 & --- & --- & ---\\
-overlap & 24 & 784\,410 & --- & --- & ---\\
 near & 2.4 & 24\,461 & 99.92\% & 0.04\% & 0.04\%\\
 near & 24 & 365\,072 & 99.99\% & 0.00\% & 0.00\%\\
 far & 2.4 & 382 & 95.87\% & 2.03\% & 2.10\%\\
@@ -1126,7 +1080,7 @@ order 32 (\code{order=32}); a pair is kept only if order 28 agrees with it withi
 \section{Contract}
 At the frozen orders, $\varepsilon\le10^{-6}$ for good and fair triangles, $|k|\diam$ from 0.5 to 24, in
 every class of \code{kernel/validation/accuracy.py}: self, edge, small-angle edge, vertex,
-small-angle vertex, near, close, far and contact. Good: all angles above $15^\circ$. Fair: aspect
+small-angle vertex, near, close and far; vertex pairs meet only at the shared vertex. Good: all angles above $15^\circ$. Fair: aspect
 ratio 3 to 20. The script passes on seeds 1, 2, 4 and 5, with 24 pairs per class and
 $|k|\diam=0.5$, 3, 12, 24:
 \begin{lstlisting}
@@ -1150,9 +1104,7 @@ Wedges below $3^\circ$ & Not gated.\\
 $|k|\diam>24$ & Not gated. The suites run to $|k|\diam=9.9\cdot10^{7}$ (scale and extreme checks).\\
 $|k|\diam>10^8$; plane wave $|k|\diam>168$ & Status 2.\\
 $2A\le10^{-12}\diam^2$ & Status 4.\\
-Degenerate overlap polygon & Status 6.\\
-Piercing or crossing triangles (not a healthy mesh) & Not supported. Classified by distance only; result wrong, status 0.\\
-Third piece split & The piece pair adds nothing (Section~\ref{sec:contact}).\\
+T-junction, coplanar overlap, piercing (not a healthy conforming mesh) & Not supported: classified by shared vertices and distance; result wrong, status 0 or 3.\\
 $p>3$, more than 20 functions & Status 2.\\
 \bottomrule
 \end{tabular}
@@ -1182,13 +1134,11 @@ modules below it.
 \code{pt}, \code{ps(3,3)} & $T$, $T'$ snapped, minus $p'_1$\\
 \code{dm}, \code{r} & $\diam_m$, $r$\\
 \code{nsh}, \code{kind} & $n_{sh}$, class\\
-\code{deg} & far degree $D$\\
-\code{nc}, \code{cp(3,12)} & contact points ($\le6$)
+\code{deg} & far degree $D$
 \end{tabular}};
 \node[box,text width=60mm,below=3mm of pair] (opt) {\textbf{\code{pm\_opts}} (\code{pm\_moments})\\[2pt]
 \begin{tabular}{@{}ll@{}}
-\code{order} & $-1$ frozen, 1 to 64 forced\\
-\code{depth} & piece split depth
+\code{order} & $-1$ frozen, 1 to 64 forced
 \end{tabular}};
 % module layers
 \begin{scope}[xshift=86mm,yshift=8mm,every node/.style={draw,rounded corners=2pt,font=\scriptsize\ttfamily,inner sep=2pt,fill=gray!8}]
@@ -1196,18 +1146,18 @@ modules below it.
 \node (cmp) at (0,-1) {pm\_compose};
 \node (mom) at (0,-2) {pm\_moments};
 \node (tch) at (-2.6,-3.2) {pm\_touch}; \node (ner) at (-1.0,-3.2) {pm\_near};
-\node (cnt) at (0.6,-3.2) {pm\_contact}; \node (pnt) at (2.2,-3.2) {pm\_point};
+\node (pnt) at (1.0,-3.2) {pm\_point};
 \node (pw) at (-0.4,-4.2) {pm\_pw}; \node (far) at (1.2,-4.2) {pm\_far}; \node (sta) at (-2.0,-4.2) {pm\_static};
 \node (qua) at (-1.6,-5.3) {pm\_quadrature}; \node (shp) at (0.4,-5.3) {pm\_shapes}; \node (geo) at (2.0,-5.3) {pm\_geom};
 \node (tab) at (-1.0,-6.3) {pm\_tables}; \node (knd) at (1.0,-6.3) {pm\_kinds};
 \end{scope}
 \begin{scope}[dep,black!60]
 \draw (api)--(cmp); \draw (cmp)--(mom);
-\foreach \m in {tch,ner,cnt,pnt} \draw (mom)--(\m);
+\foreach \m in {tch,ner,pnt} \draw (mom)--(\m);
 \draw (mom.south)--(pw.north); \draw (mom.south east)--(far.north);
 \draw (ner)--(sta); \draw (ner)--(far); \draw (tch.south)--(qua.north west);
 \draw (pnt)--(far); \draw (far)--(qua); \draw (far)--(shp); \draw (sta)--(qua);
-\draw (qua)--(tab); \draw (cnt)--(geo); \draw (shp)--(knd); \draw (geo)--(knd); \draw (tab)--(knd);
+\draw (qua)--(tab); \draw (shp)--(knd); \draw (geo)--(knd); \draw (tab)--(knd);
 \end{scope}
 \end{tikzpicture}
 \caption{Left: derived types (sizes for $p\le3$, 20 functions). Right: module layers; arrows
@@ -1234,8 +1184,6 @@ module & role & public routines\\
 \code{pm\_geom} & Triangle check, diameter, radius, normal; exact distances and closest points &
 \code{tri\_check}, \code{tri\_diam}, \code{tri\_radius}, \code{tri\_normal}, \code{tri\_dist},
 \code{seg\_tri\_dist}, \code{pt\_tri}, \code{*\_at}, \code{cross3}, \code{dist2}\\
-\code{pm\_contact} & Contact points, split, overlap test, overlap pieces & \code{pm\_contact\_points},
-\code{pm\_split}, \code{pm\_overlap}, \code{pm\_overlap\_pieces}\\
 \code{pm\_touch} & $A$, $C$ of touching pairs; $B$ of a touching edge & \code{pm\_touch\_tri},
 \code{pm\_touch\_edge}\\
 \code{pm\_static} & Closed-form $\int N_jR^q$, $\int N_jw/R^3$ & \code{pm\_static\_eval}\\
@@ -1244,7 +1192,7 @@ module & role & public routines\\
 \code{pm\_far} & $A$, $C$, $G$, $B$ of far pairs; $e^{\ii kR}$; weighted shapes & \code{pm\_far\_tri},
 \code{pm\_far\_edge}, \code{pm\_far\_rule\_degree}, \code{pm\_eik}\\
 \code{pm\_pw} & Plane-wave moments & \code{pm\_pw\_eval}, \code{pm\_pw\_order}\\
-\code{pm\_moments} & Classification, frozen orders, snapping, pieces & \code{pm\_mom\_pair},
+\code{pm\_moments} & Classification, frozen orders, snapping & \code{pm\_mom\_pair},
 \code{pm\_mom\_point}, \code{pm\_mom\_pw}, \code{pm\_classify}, \code{pm\_pair\_moments},
 \code{opts\_ok}\\
 \code{pm\_compose} & Bases; tested blocks (four contractions per shape count, \code{pm\_compose\_*.inc});
@@ -1297,7 +1245,7 @@ suite & content\\
 \code{api} & Version, status of every input error, order range, entries equal to the kernel.\\
 \code{operators} & Tested blocks against direct integration, order 32, both sides of the near/far
 threshold, caller tables $p=1$ to 3.\\
-\code{geometry} & Classification, snapping, pieces of split pairs, swap symmetry, thin triangles.\\
+\code{geometry} & Classification, snapping, swap symmetry, thin triangles.\\
 \code{scale} & Invariance under scale, rotation and shift, to $|k|=2.4\cdot10^6$.\\
 \code{points} & Lossy decay, principal value on the surface, default against order 32.\\
 \code{symmetry} & Swap symmetry and reciprocity of every class, RWG and $\nrm\times$RWG.\\
@@ -1305,7 +1253,7 @@ threshold, caller tables $p=1$ to 3.\\
 the RWG Gram matrix.\\
 \code{convergence} & Order $p-1$ from order $p$, static limit, loss and gain, default against order 32,
 caller tables.\\
-\code{extremes} & Thin triangles, degeneracy limit, coplanar overlap, $|k|\diam$ to $9.9\cdot10^7$.\\
+\code{extremes} & Thin triangles, degeneracy limit, parallel copy, $|k|\diam$ to $9.9\cdot10^7$.\\
 \code{rules} & Compile-time rules: exactness, interior nodes, touching tables against their
 Legendre expansion, plane-wave order limit.\\
 \code{c} & C caller of \code{peakmom.h}.\\

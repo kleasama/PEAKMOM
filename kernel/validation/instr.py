@@ -4,7 +4,7 @@
                     [--save FILE] [--compare FILE] [--tol 0.5]
 
 The SSE2 library is the one valgrind can execute; per-class pairs are L|nK RWG at k diam 2.4 and 24, default
-orders, one call per pair (overlap pairs a tenth as many), point the potentials at a point 0.1 diam
+orders, one call per pair, point the potentials at a point 0.1 diam
 above the centroid, pw the plane-wave moment for one direction, and the fill is an icosphere (level 2: 320
 triangles) at ka 4.5, L|nK, one call per pair.  The runs go in parallel, one per CPU, the longest first.  --save writes
 the counts per pair as a baseline (data/instr.json is the tracked one); --compare runs at the baseline's library,
@@ -26,8 +26,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-CLASSES = ('self', 'edge', 'vertex', 'contact', 'overlap', 'near', 'far', 'point', 'pw')
-FEW = ('overlap',)
+CLASSES = ('self', 'edge', 'vertex', 'near', 'far', 'point', 'pw')
 COLS = ('2.4', '24')
 
 
@@ -42,17 +41,16 @@ def run(exe, args):
 
 def measure(exe, mesh, nt, pairs):
     """Instructions per pair, rounded, keyed 'class k-diam' (the difference of 2n and n identical pairs over n,
-    so that the fixed cost of a run drops out; n = pairs, a tenth for FEW) and 'fill' (the fill less a one-pair
+    so that the fixed cost of a run drops out; n = pairs) and 'fill' (the fill less a one-pair
     run over nt^2); and the driver's line of the fill."""
     cases = list(itertools.product(CLASSES, COLS))
-    m = {cls: max(1, pairs//10) if cls in FEW else pairs for cls in CLASSES}
-    jobs = {(cls, kd, n): [cls, n, kd] for cls, kd in cases for n in (m[cls], 2*m[cls])}
+    jobs = {(cls, kd, n): [cls, n, kd] for cls, kd in cases for n in (pairs, 2*pairs)}
     jobs.update(one=['self', 1], fill=['fill', mesh, 4.5])
-    keys = sorted(jobs, key=lambda j: (jobs[j][0] != 'fill', jobs[j][0] not in ('near',) + FEW))
+    keys = sorted(jobs, key=lambda j: (jobs[j][0] != 'fill', jobs[j][0] != 'near'))
     cpus = len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else os.cpu_count()
     with concurrent.futures.ThreadPoolExecutor(cpus) as ex:
         r = dict(zip(keys, ex.map(lambda j: run(exe, jobs[j]), keys)))
-    out = {f'{cls} {kd}': round((r[cls, kd, 2*m[cls]][0] - r[cls, kd, m[cls]][0])/m[cls]) for cls, kd in cases}
+    out = {f'{cls} {kd}': round((r[cls, kd, 2*pairs][0] - r[cls, kd, pairs][0])/pairs) for cls, kd in cases}
     out['fill'] = round((r['fill'][0] - r['one'][0])/nt**2)
     return out, r['fill'][1]
 
@@ -86,8 +84,7 @@ if __name__ == '__main__':
             np.savetxt(f, mesh.V.reshape(nt, 9), fmt='%.17g')
         c, out = measure(exe, fn, nt, a.pairs)
     print(f'PEAKMOM instruction counts ({os.path.basename(a.lib)}, callgrind): per pair, point or direction, the '
-          f'difference between 2n and n identical ones over n, n = {a.pairs} ({max(1, a.pairs//10)} for '
-          f'{" and ".join(FEW)})\n')
+          f'difference between 2n and n identical ones over n, n = {a.pairs}\n')
     print('| case | ' + ' | '.join(f'k diam {kd}' for kd in COLS) + ' |\n' + '|---'*(len(COLS) + 1) + '|')
     for cls in CLASSES:
         print(f'| {cls} | ' + ' | '.join(f'{c[f"{cls} {kd}"]/1e3:.1f} k' for kd in COLS) + ' |')

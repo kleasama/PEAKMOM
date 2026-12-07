@@ -12,7 +12,7 @@ typedef double _Complex peakmom_complex;
 
 /* Status: 0 ok, else invalid input; no result written. */
 enum { PEAKMOM_OK = 0, PEAKMOM_NULL_ARGUMENT = 1, PEAKMOM_INVALID_ARGUMENT = 2,
-       PEAKMOM_NONFINITE = 3, PEAKMOM_DEGENERATE = 4, PEAKMOM_OVERLAPPING = 6 };
+       PEAKMOM_NONFINITE = 3, PEAKMOM_DEGENERATE = 4 };
 enum { PEAKMOM_TABLES = 0, PEAKMOM_RWG = 1, PEAKMOM_NXRWG = 2 };
 enum { PEAKMOM_OP_L = 1, PEAKMOM_OP_NL = 2, PEAKMOM_OP_K = 4, PEAKMOM_OP_NK = 8 };
 

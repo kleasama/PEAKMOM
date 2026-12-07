@@ -42,8 +42,8 @@ module test_common
 contains
 
 !=========================================================================================
-! The partner of vt in the pair class cls: self (vertices rotated), edge, vertex,
-! vertex_on_edge, vertex_on_face, overlap, near or far.
+! The partner of vt in the pair class cls: self (vertices rotated), edge, vertex, near
+! or far.
 
   function partner(cls) result(vc)
     implicit none
@@ -53,7 +53,6 @@ contains
     real(c_double) :: vc(9)
 
 ! Local variables
-    real(dp) :: x(3)
     integer :: i
 
     select case (cls)
@@ -64,14 +63,6 @@ contains
     case ('vertex')
       vc = [vt(1:3), vt(1:3) + [-0.9_dp, -0.2_dp, 0.3_dp], &
            vt(1:3) + [-0.4_dp, -0.9_dp, -0.2_dp]]
-    case ('vertex_on_edge')
-      x = 0.6_dp*vt(1:3) + 0.4_dp*vt(4:6)
-      vc = [x, x + [0.2_dp, -0.6_dp, 0.4_dp], x + [-0.3_dp, -0.5_dp, 0.5_dp]]
-    case ('vertex_on_face')
-      x = 0.3_dp*vt(1:3) + 0.3_dp*vt(4:6) + 0.4_dp*vt(7:9)
-      vc = [x, x + [0.5_dp, 0.1_dp, 0.6_dp], x + [-0.2_dp, 0.4_dp, 0.5_dp]]
-    case ('overlap')
-      vc = vt + 0.3_dp*[(vt(4:6) - vt(1:3), i = 1, 3)]
     case ('near')
       vc = vt + [([0.1_dp, 0.05_dp, 0.1_dp], i = 1, 3)]
     case ('far')

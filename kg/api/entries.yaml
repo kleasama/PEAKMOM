@@ -22,7 +22,7 @@
   src: [kernel/src/pm_api.f90#peakmom_version]
   tests: [test.api]
 - id: api.status
-  is: 0 ok, 1 null, 2 invalid, 3 nonfinite, 4 degenerate, 6 overlapping
+  is: 0 ok, 1 null, 2 invalid, 3 nonfinite, 4 degenerate
   doc: [tab:status]
   uses: [geom.kinds]
   tests: [test.api]
