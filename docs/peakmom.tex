@@ -1534,8 +1534,8 @@ needs & gfortran 13 or newer (or ifx), gcc, CMake 3.22 or newer, Ninja\\
 presets & \code{release} (default), \code{debug}, \code{coverage}; Windows TDM-GCC: \code{release-tdm},
 \code{debug-tdm}\\
 output & \code{lib/}: \code{peakmom.so}, \code{.dylib}, \code{.dll}\\
-flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cost-model=dynamic
--funroll-loops}\\
+flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cost-model=dynamic};
+no \code{-funroll-loops} (wrong results with GCC 16.2 on arm64)\\
 CPU & \code{PM\_MARCH=auto} (default): \code{-march=x86-64-v3} (AVX2, FMA) if the host has both, else
 the SSE2 baseline. \code{make build MARCH=} gives SSE2.\\
 FMA & Changes a block by at most $10^{-7}$ of the block (\code{bits.py}, CI).\\

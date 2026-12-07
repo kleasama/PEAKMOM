@@ -38,10 +38,10 @@ if(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
   set(CMAKE_C_IMPLICIT_LINK_LIBRARIES "")  # ifx links its runtime statically
 else()
   set(PM_FSTD -std=f2018 -ffree-line-length-90 -Wall -Wextra -Wpedantic -Werror)
-  # dynamic: -O2's very-cheap model leaves loops of variable trip count scalar
+  # dynamic: -O2's very-cheap model leaves loops of variable trip count scalar.  No
+  # -funroll-loops: wrong results with GCC 16.2 on arm64 (self pairs, high k)
   set(PM_FFLAGS ${PM_FSTD} -frecursive -fstack-arrays
-    $<$<CONFIG:Release>:-O2 -fvect-cost-model=dynamic -funroll-loops
-    -fno-tree-loop-distribute-patterns>
+    $<$<CONFIG:Release>:-O2 -fvect-cost-model=dynamic -fno-tree-loop-distribute-patterns>
     $<$<CONFIG:Debug>:-O0 -g -fcheck=all -fbacktrace>)
   set(PM_FTEST -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror)
   set(PM_FLINK $<${PM_WIN}:-static-libgcc -static-libgfortran -static-libquadmath>)
