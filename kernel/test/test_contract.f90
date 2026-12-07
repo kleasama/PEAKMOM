@@ -1,4 +1,5 @@
-! Internal contract (old option interface through test_shim): est of the fixed-order modes, the error of status 0 on far pairs at small gap
+! Internal contract (old option interface through test_shim): est of the fixed-order
+! modes, the error of status 0 on far pairs at small gap
 ! ratios and on near pairs of a thin triangle, A and C of triangles within 5.3e-10 of the
 ! plane of their partner, also turned, A of a near pair within six ulps of the stress.py
 ! far pair, nL of a needle above its copy on its own norm, and fixed_order -1 outside
