@@ -15,7 +15,7 @@ Galerkin MoM moments and tested blocks over flat triangles; C ABI; Fortran 2018.
 | task | command |
 |---|---|
 | build, test | `make build test` |
-| one suite | `ctest --test-dir kernel/build/release -R '^<theme>\.'` |
+| one suite | `ctest --test-dir kernel/build/release -R '^<theme>\.' --output-on-failure` |
 | accuracy | `python3 kernel/validation/accuracy.py --n 3` |
 | graph | `python3 kg/check.py && (cd kg && python3 -m unittest -q)` |
 
@@ -27,6 +27,11 @@ Galerkin MoM moments and tested blocks over flat triangles; C ABI; Fortran 2018.
 | commit | `<area>: <summary>`, author Klearchos Samaras; no co-author lines |
 | change | code, `docs/peakmom.tex`, `kg/` in the same PR; CI green |
 | orders | frozen table only (`orders.frozen`); no run-time ladders or tol |
+| constants | quadrature rules and series terms are compile-time literals (`quad.tables`) |
+| classes | self, edge, vertex, near, far only (`route.classify`) |
+| threads | none in the library; the caller threads (`api.threads`) |
+| speed | reuse and SIMD only; AVX2 + FMA default, SSE2 fallback (`build.cmake`) |
 | target | 1e-6 (`contract.accuracy`); coverage >= 95 % |
+| readability | human first: short clear statements, not cryptic fragments |
 
 Agents: `.claude/agents/`. Skills: `.claude/skills/`.

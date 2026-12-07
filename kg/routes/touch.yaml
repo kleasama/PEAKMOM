@@ -10,7 +10,7 @@
   src: [kernel/src/pm_touch.f90#kernel_strip, kernel/src/pm_touch.f90#miller]
   uses: [quad.gauss, quad.tables]
 - id: route.touch.taylor
-  is: real k, kappa <= 3 per strip; Taylor series in i kappa, 28 compile-time terms
+  is: "real k, kappa <= 3 per strip: Taylor series in i kappa, 28 compile-time coefficients"
   val: {terms: 28, kappa_max: 3, agrees_with_recurrence: 1e-15}
   doc: [sec:touch, eq:tay]
   src: [kernel/src/pm_touch.f90#kernel_strip, kernel/src/pm_tables.f90#tch_ta,
