@@ -1,0 +1,31 @@
+# kernel/benchmark: icosphere benchmark, the reference against other codes.
+- id: bench.solve
+  is: PEC icosphere solved by L (EFIE), nK (MFIE) or L|nK (CFIE) against Mie; every control an option
+  doc: [sec:bench, tab:benchmode, tab:benchctl, eq:benchErr]
+  src: [kernel/benchmark/icosphere.py#run, kernel/validation/mie.py]
+  uses: [theory.formulations, bench.rt, bench.fill, bench.result]
+  tests: [bench.check]
+  reuse: true
+- id: bench.rt
+  is: Raviart-Thomas degree p 1-3 by Piola map; edge functions unit normal at Gauss points; p 1 = RWG
+  doc: [sec:bench]
+  src: [kernel/benchmark/icosphere.py#RT, kernel/benchmark/icosphere.py#physical]
+  uses: [basis.tables, basis.rwg]
+  tests: [bench.check]
+  reuse: true
+- id: bench.fill
+  is: caller fill; OpenMP, one writer per pair block, serial assembly in fixed order; library passed in
+  doc: [sec:bench, sec:threads]
+  src: [kernel/benchmark/fill.c, kernel/CMakeLists.txt#peakmom_bench]
+  uses: [api.tested_pair, api.threads]
+  tests: [bench.check]
+- id: bench.result
+  is: result file; '# key = value' header, far-field rows; e^{-iwt}; exp(+jwt) files conjugated on read
+  doc: [tab:benchfile]
+  src: [kernel/benchmark/icosphere.py#write_result, kernel/benchmark/icosphere.py#read_result]
+  tests: [bench.check]
+  reuse: true
+- id: bench.check
+  is: ctest benchmark; RWG tables, flux, p convergence, thread bits, rotation, loss, GMRES, file
+  doc: [sec:bench, tab:suites]
+  src: [kernel/benchmark/icosphere.py#check]

@@ -5,7 +5,7 @@
 #   make coverage         line coverage of kernel/src, gate 95 %
 #   make bench            timings            -> reports/bench.md
 #   make bench-instr      callgrind counts   -> reports/instr.md (build with MARCH= first)
-#   make validate         Mie and EMCC cases -> reports/
+#   make validate         Mie and EMCC cases, icosphere benchmark level 2 -> reports/
 #   make all              clean build test bench validate
 #   make clean            remove kernel/build, reports, lib files
 #
@@ -51,6 +51,7 @@ validate: | $(R)
 	$(PY) $(K)/validation/sphere.py | tee $(R)/sphere.md
 	$(PY) $(K)/validation/dielectric_sphere.py | tee $(R)/dielectric_sphere.md
 	$(PY) $(K)/validation/emcc.py --csv $(R) | tee $(R)/emcc.md
+	$(PY) $(K)/benchmark/icosphere.py --level 2 --p 1,2,3 --form 'L,nK,L|nK' | tee $(R)/icosphere.md
 
 $(R):
 	mkdir -p $(R)

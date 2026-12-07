@@ -145,6 +145,14 @@ if(OpenMP_C_FOUND)
   add_test(NAME threads COMMAND test_threads)
 endif()
 
+# ---- Icosphere benchmark fill (benchmark/icosphere.py): ../lib/peakmom_bench, OpenMP if found
+add_library(peakmom_bench MODULE benchmark/fill.c)
+set_target_properties(peakmom_bench PROPERTIES PREFIX "")
+target_compile_options(peakmom_bench PRIVATE ${PM_CFLAGS})
+target_link_libraries(peakmom_bench PRIVATE $<$<TARGET_EXISTS:OpenMP::OpenMP_C>:OpenMP::OpenMP_C>)
+add_custom_command(TARGET peakmom_bench POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:peakmom_bench> ${PM_LIB}/$<TARGET_FILE_NAME:peakmom_bench>)
+
 # ---- memcheck: every suite under valgrind, one process per check
 # label memcheck, excluded by test presets; make memcheck runs them.
 find_program(PM_VALGRIND valgrind)
@@ -222,6 +230,9 @@ set_tests_properties(${PM_EXAMPLES} PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET
   PASS_REGULAR_EXPRESSION "0 deg[)] = +10[.]229")
 if(Python3_FOUND)
   set_property(TEST example_py APPEND PROPERTY ENVIRONMENT PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR})
+  # icosphere benchmark self check; 77 (skip) without SciPy
+  add_test(NAME benchmark COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/benchmark/icosphere.py --check)
+  set_tests_properties(benchmark PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>" SKIP_RETURN_CODE 77)
 endif()
 
 # ---- Install: library, C header, Fortran interface (source, .mod), Python package
