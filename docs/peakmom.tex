@@ -26,7 +26,7 @@
 \renewcommand{\arraystretch}{1.15}
 
 \title{PEAKMOM 1.0\\[6pt]\large Method-of-Moments Integrals for Flat Triangles}
-\author{}
+\author{Klearchos Samaras}
 \date{}
 
 \begin{document}
@@ -295,7 +295,7 @@ $(3,npts)$; outputs \code{s}, \code{sp} $(M,npts)$ and \code{gs} $(3,M,npts)$, a
 \begin{table}[h]
 \centering
 \caption{Status codes.}\label{tab:status}
-\begin{tabular}{@{}cllp{82mm}@{}}
+\begin{tabular}{@{}cllp{72mm}@{}}
 \toprule
 code & name & meaning & cases\\
 \midrule
@@ -399,7 +399,7 @@ the two diameters; $\rho$ is the radius about the centroid $c$; distances are di
 \begin{table}[h]
 \centering
 \caption{Classes and routes.}\label{tab:classes}
-\begin{tabular}{@{}llp{82mm}@{}}
+\begin{tabular}{@{}llp{60mm}@{}}
 \toprule
 class & condition & route\\
 \midrule
@@ -595,10 +595,13 @@ touching, $T=T'$ & base order $n$ & 10\\
 touching, common edge & $n$ & 14\\
 touching, common vertex & $n$ & 12\\
 touching, wedge below $20^\circ$ & $n$ & 22\\
-plane wave & $n=\lceil\min(512,\,4.75+0.26\kappa_d+0.7(64\kappa_d)^{1/3})\rceil$, $\kappa_d=|k|\diam$ of the triangle & 8 digits\\
+plane wave & $n(\kappa_d)$, Eq.~\eqref{eq:npw} & 8 digits\\
 \bottomrule
 \end{tabular}
 \end{table}
+\begin{equation}\label{eq:npw}
+n=\lceil\min(512,\,4.75+0.26\kappa_d+0.7(64\kappa_d)^{1/3})\rceil,\qquad\kappa_d=|k|\diam T.
+\end{equation}
 The wedge angle (\code{touch\_order}): for a common edge, the face angle ($180^\circ$ if flat); for a
 common vertex, the least of the angles between the edge rays of the two triangles and between an
 edge ray and its projection on the plane of the other triangle (if the projection lies in the
@@ -758,7 +761,7 @@ Suites in \code{kernel/test}; one ctest per case label (\code{theme.case.peakmom
 \begin{table}[h]
 \centering
 \caption{Suites.}\label{tab:suites}
-\begin{tabular}{@{}lp{120mm}@{}}
+\begin{tabular}{@{}lp{110mm}@{}}
 \toprule
 suite & content\\
 \midrule

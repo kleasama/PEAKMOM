@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(peakmom VERSION 2.0.0 LANGUAGES Fortran C)
+project(peakmom VERSION 1.0.0 LANGUAGES Fortran C)
 
 find_package(Threads REQUIRED)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)

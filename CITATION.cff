@@ -3,14 +3,14 @@ message: "If you use PEAKMOM, please cite it as below."
 type: software
 title: PEAKMOM
 abstract: >-
-  Galerkin Method-of-Moments integrals for flat triangles: the singular, near-singular and regular integrals of
-  the EFIE, MFIE, CFIE and PMCHWT operators for any complex wavenumber, with an error estimate checked against
-  the requested tolerance, in a self-contained C-ABI shared library (Fortran 2018).
+  Galerkin Method-of-Moments integrals for flat triangles: singular, near-singular and regular
+  EFIE and MFIE tested blocks, point potentials and plane-wave moments, frozen quadrature orders,
+  in a self-contained C-ABI library (Fortran 2018).
 authors:
   - given-names: Klearchos
     family-names: Samaras
-version: 2.0.0
-date-released: 2026-10-08
+version: 1.0.0
+date-released: 2026-12-07
 repository-code: "https://github.com/kleasama/PEAKMOM"
 license: BSD-3-Clause
 keywords:

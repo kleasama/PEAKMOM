@@ -1,6 +1,6 @@
 # Contributing to PEAKMOM
 
-Full rules: manual, appendix Development.
+Handbook: `docs/peakmom.pdf` (source `docs/peakmom.tex`).
 
 ## Toolchain
 
@@ -18,12 +18,12 @@ binding, validation and benchmarks; valgrind for `make memcheck` and `make bench
 
 | item | rule |
 |---|---|
-| commit | `<area>: <summary>`, lower case (`fix`, `perf`, `test`, `build`, `ci`, `validation`, `benchmarks`, `research`, `docs`, `release`, `progress`); body: mechanism and measured effect; no co-author lines |
+| commit | `<area>: <summary>`, lower case (`kernel`, `fix`, `perf`, `test`, `build`, `ci`, `validation`, `docs`, `release`); body: mechanism and measured effect; no co-author lines |
 | Fortran | modules private by default; routines `pure` except the API layer; scalars by `value`; one contract comment per routine |
 | format | 90 columns; warnings are errors |
 | tests | each fix adds a regression test in `kernel/test/test_<theme>.f90` that fails on the old source; coverage of `kernel/src` ≥ 95 % |
 | results | no accuracy or performance regression; `instr.py --compare kernel/validation/data/instr.json` (0.5 % gate), then `bench.py` |
-| docs | manual and `README.md` in the same commit |
+| docs | `peakmom.tex`, rebuilt `peakmom.pdf` and `README.md` in the same commit |
 
 ## Pull requests
 

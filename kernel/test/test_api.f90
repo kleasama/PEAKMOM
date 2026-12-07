@@ -59,9 +59,10 @@ contains
     implicit none
 
 ! Local variables
-    integer(c_int) :: v(3)
+    integer(c_int) :: v(3), st
 
-    call check(peakmom_version(v(1), v(2), v(3)).eq.0 .and. v(1).eq.2, 'version 2')
+    st = peakmom_version(v(1), v(2), v(3))
+    call check(st.eq.0 .and. all(v.eq.[1, 0, 0]), 'version 1.0.0')
 
 ! Finished
     return

@@ -18,6 +18,10 @@ Declarations: `kernel/peakmom.h`. Complex k, $e^{-\mathrm{i}\omega t}$. Status 0
 | `peakmom_eval_point_moments` | potentials of one triangle at points |
 | `peakmom_eval_pw_moment` | plane-wave moment of one triangle |
 
+## Handbook
+
+`docs/peakmom.pdf` (source `docs/peakmom.tex`).
+
 ## Licence
 
 BSD 3-Clause (`LICENSE`).
