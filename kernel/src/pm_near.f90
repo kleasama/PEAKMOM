@@ -1,8 +1,8 @@
 ! Non-touching near pairs: A, C over T = pt, B over an edge of T, against T' = ps
 ! potentials; even powers of ikR to the eighth in closed form, smooth remainder by a rule
 ! on T'.  Outer rules collapsed from the vertex of T farthest from T', sinh-panelled about
-! closest approaches to edges of T'.  Thin T' (shapes cancel in closed forms, shape_cond): collapsed from its sharpest vertex, exact ray
-! moments, panelled rule across.
+! closest approaches to edges of T'.  Thin T' (shapes cancel in closed forms, shape_cond):
+! collapsed from its sharpest vertex, exact ray moments, panelled rule across.
 
 module pm_near
 ! Constants
