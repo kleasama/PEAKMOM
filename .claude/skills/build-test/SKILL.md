@@ -13,7 +13,7 @@ description: Build PEAKMOM and run tests, one suite, memcheck or coverage. Use a
 | memcheck | `make build memcheck` | state or array-bound change |
 | coverage | `make coverage` (gate 95 %) | new or removed code |
 
-Themes: `api operators geometry scale points symmetry identity convergence extremes`; plus `accuracy_*`, `c`.
+Themes: `api operators geometry scale points symmetry identity convergence extremes`; plus `accuracy_*`, `c`, `threads` (OpenMP).
 
 Rules:
 - After a failure, re-run only the failed suite until it passes.

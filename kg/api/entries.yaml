@@ -32,6 +32,11 @@
   src: [kernel/peakmom.h, kernel/peakmom.f90, kernel/peakmom.py, kernel/peakmom_mex.c,
         kernel/exports.def, kernel/build_mex.m]
   tests: [test.c, test.examples]
+- id: api.threads
+  is: entries pure, reentrant; caller threads pairs, one writer per block, serial assembly
+  doc: [sec:threads, tab:threads]
+  src: [kernel/examples/plate.c]
+  tests: [test.threads]
 - id: api.example
   is: PEC plate in C, C++, Fortran, Python, MATLAB
   doc: [sec:example]
