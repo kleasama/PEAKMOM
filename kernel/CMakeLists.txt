@@ -1,7 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(peakmom VERSION 1.0.0 LANGUAGES Fortran C)
 
-find_package(Threads REQUIRED)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod)
 set(PM_MARCH "" CACHE STRING "-march target; empty: portable baseline")
@@ -30,10 +29,10 @@ endif()
 set(PM_CFLAGS -std=gnu11 -O2 -Wall -Wextra -Wpedantic -Werror
   $<$<C_COMPILER_ID:IntelLLVM>:${PM_IFP}>)
 set(PM_SOURCES
-  src/pm_kinds.f90 src/pm_shapes.f90 src/pm_quadrature.f90 src/pm_geom.f90 src/pm_contact.f90
-  src/pm_touch.f90
+  src/pm_kinds.f90 src/pm_shapes.f90 src/pm_tables.f90 src/pm_quadrature.f90 src/pm_geom.f90
+  src/pm_contact.f90 src/pm_touch.f90
   src/pm_static.f90 src/pm_point.f90 src/pm_near.f90 src/pm_far.f90 src/pm_pw.f90
-  src/pm_moments.f90 src/pm_compose.f90 src/pm_api.f90 src/pm_runtime.c)
+  src/pm_moments.f90 src/pm_compose.f90 src/pm_api.f90)
 set_source_files_properties(src/pm_far.f90 PROPERTIES OBJECT_DEPENDS
   ${CMAKE_CURRENT_SOURCE_DIR}/src/pm_far_core.inc)
 set(PM_COMPOSE_INC src/pm_compose_l.inc src/pm_compose_lg.inc src/pm_compose_k.inc
@@ -53,11 +52,9 @@ function(pm_library name arch runnable)
     $<$<COMPILE_LANGUAGE:Fortran>:${PM_FFLAGS} ${flags}> $<$<COMPILE_LANGUAGE:C>:${PM_CFLAGS} ${flags}>)
   set_target_properties(${name}_core PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_${name}
     POSITION_INDEPENDENT_CODE ON)
-  target_link_libraries(${name}_core PUBLIC Threads::Threads)
   add_library(${name} SHARED $<TARGET_OBJECTS:${name}_core> exports.def)
   set_target_properties(${name} PROPERTIES PREFIX "" IMPORT_PREFIX "" OUTPUT_NAME_DEBUG ${name}_debug
     LINKER_LANGUAGE Fortran)
-  target_link_libraries(${name} PRIVATE Threads::Threads)
   target_link_options(${name} PRIVATE ${flags}
     ${PM_FLINK} $<$<NOT:$<PLATFORM_ID:Windows,Darwin>>:-Wl,-z,nodelete>)
   if(SKBUILD)
@@ -94,7 +91,8 @@ endfunction()
 
 # Suites test/test_<theme>.f90 run checks named on the command line; one test per case
 # label.  Case lines must list [a-z0-9_] labels on one line, else a check never runs.
-set(PM_THEMES api operators geometry scale points symmetry identity convergence extremes)
+set(PM_THEMES api operators geometry scale points symmetry identity convergence extremes
+  rules)
 foreach(t ${PM_THEMES})
   file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 lines REGEX "^ *case *\\(")
   file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 cases

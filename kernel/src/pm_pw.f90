@@ -102,8 +102,8 @@ contains
 
 
 !=========================================================================================
-! Collapsed rule order for 8 digits (<= pm_gauss_max_n): ceiling of
-! 4.75 + 0.26 kdiam + 0.7 (64 kdiam)^(1/3), kdiam = |k| diam.
+! Collapsed rule order for 8 digits (<= pm_gauss_max_n + 1; above max: kdiam > 168):
+! ceiling of 4.75 + 0.26 kdiam + 0.7 (64 kdiam)^(1/3), kdiam = |k| diam.
 
   pure integer function pm_pw_order(kdiam)
     implicit none
@@ -111,7 +111,7 @@ contains
 ! Parameters
     real(dp), value :: kdiam
 
-    pm_pw_order = ceiling(min(real(pm_gauss_max_n, dp), 4.75_dp + 0.26_dp*kdiam + &
+    pm_pw_order = ceiling(min(real(pm_gauss_max_n + 1, dp), 4.75_dp + 0.26_dp*kdiam + &
          0.7_dp*(64*kdiam)**(1/3.0_dp)))
 
 ! Finished

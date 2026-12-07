@@ -31,14 +31,6 @@ module pm_api
   integer, parameter :: basis_nxrwg = 2
   integer, parameter :: max_order = 64
 
-! Interface definitions
-! pm_init: fills quadrature tables once.
-  interface
-    subroutine init() bind(c, name='pm_init')
-      implicit none
-    end subroutine init
-  end interface
-
 contains
 
 !=========================================================================================
@@ -99,7 +91,6 @@ contains
          .not.(c_associated(fkt) .and. c_associated(dft) .and. c_associated(dnxt))) return
     if (fam_s.eq.basis_tables .and. &
          .not.(c_associated(fks) .and. c_associated(dfs) .and. c_associated(dnxs))) return
-    call init()
     tt = reshape(vt, [3, 3])
     ts = reshape(vs, [3, 3])
     call side(fam_t, nbf_t, tt, fkt, dft, dnxt, ft, st)
@@ -203,7 +194,6 @@ contains
     if (p.lt.1 .or. p.gt.3 .or. npts.lt.1 .or. order.lt.0 .or. order.gt.max_order) return
     peakmom_eval_point_moments = pm_err_null_argument
     if (.not.(present(s) .and. present(sp) .and. present(gs))) return
-    call init()
     o%order = merge(order, -1, order.gt.0)
     call pm_mom_point(reshape(vs, [3, 3]), p, cmplx(kre, kim, dp), pts(:, 1:npts), o, &
          s(:, 1:npts), sp(:, 1:npts), gs(:, :, 1:npts), st)
@@ -237,7 +227,6 @@ contains
     if (p.lt.1 .or. p.gt.3 .or. order.lt.0 .or. order.gt.max_order) return
     peakmom_eval_pw_moment = pm_err_null_argument
     if (.not.present(pmom)) return
-    call init()
     o%order = merge(order, -1, order.gt.0)
     call pm_mom_pw(reshape(vs, [3, 3]), p, cmplx(kre, kim, dp), reshape(dir, [3, 1]), o, &
          w, st)

@@ -7,8 +7,8 @@ module pm_point
   use pm_kinds, only: dp, pi4
 ! Interfaces
   use pm_shapes, only: pm_shape_nodes
-  use pm_quadrature, only: pm_gauss_1d, pm_tri_dunavant, pm_tri_product, &
-       pm_tri_table_max_degree, pm_tri_product_max_points, pm_fexp, pm_flog
+  use pm_quadrature, only: pm_gauss_1d, pm_tri_rule, pm_tri_product, &
+       pm_tri_table_max_degree, pm_tri_max_points, pm_fexp, pm_flog
   use pm_geom, only: cross3, tri_diam
   use pm_far, only: pm_eik
 
@@ -27,6 +27,9 @@ module pm_point
   real(dp), parameter :: v0c(0:11) = [0.0_dp, 0.0_dp, 0.5_dp, 1.0_dp/3, 1.0_dp/8, &
        1.0_dp/30, 1.0_dp/144, 1.0_dp/840, 1.0_dp/5760, 1.0_dp/45360, 1.0_dp/403200, &
        1.0_dp/3991680]
+
+! Euler's number.
+  real(dp), parameter :: euler_e = 2.7182818284590452354_dp
 
 ! Panel limits: sinh-variable length; |k| times physical length.
   real(dp), parameter :: max_sinh_step = 2.5_dp
@@ -176,7 +179,7 @@ contains
     if (ratio.le.0.0_dp) return
     lr = log10(ratio)
     lk = -huge(1.0_dp)
-    if (kd.gt.0.0_dp) lk = log10(exp(1.0_dp)*kd/4.0_dp)
+    if (kd.gt.0.0_dp) lk = log10(euler_e*kd/4.0_dp)
     do i = 1, nrules
       eo = -huge(1.0_dp)
       if (kd.gt.0.0_dp) eo = 1.4_dp + real(rule_degree(i) + 1, dp)*(lk - log_q(i))
@@ -208,13 +211,13 @@ contains
     complex(dp), intent(inout) :: s(:), sp(:), gs(:, :)
 
 ! Local variables
-    real(dp) :: bary(3, pm_tri_product_max_points), w(pm_tri_product_max_points)
+    real(dp) :: bary(3, pm_tri_max_points), w(pm_tri_max_points)
     real(dp) :: nv(10), dx(3), r, wq
     complex(dp) :: ex, g, f
     integer :: rd, np, status, iq
 
     if (deg.le.pm_tri_table_max_degree) then
-      call pm_tri_dunavant(deg, rd, np, bary, w, status)
+      call pm_tri_rule(deg, rd, np, bary, w, status)
     else
       call pm_tri_product(deg, rd, np, bary, w, status)
     end if

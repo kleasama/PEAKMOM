@@ -8,7 +8,7 @@ module pm_compose
   use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument, pm_err_nonfinite_input
 ! Interfaces
   use pm_shapes, only: pm_shape_eval, pm_max_shapes
-  use pm_quadrature, only: pm_tri_dunavant
+  use pm_quadrature, only: pm_tri_rule
   use pm_geom, only: cross3
   use pm_contact, only: pm_max_contacts, pm_max_pieces, pm_overlap, pm_overlap_pieces
   use pm_moments, only: pm_opts, pm_pair, pm_classify, pm_pair_moments, pm_kind_far, &
@@ -628,7 +628,7 @@ contains
            dim=1)
     end do
     a2 = norm2(cross3(qt(:, 2) - qt(:, 1), qt(:, 3) - qt(:, 1)))
-    call pm_tri_dunavant(2*p, rd, nq, bq, wq, st)
+    call pm_tri_rule(2*p, rd, nq, bq, wq, st)
     g = 0
     do q = 1, nq
       mu = bq(perm, q)
@@ -679,7 +679,7 @@ contains
 
     call pm_overlap_pieces(qt, qs, tol, nq, q, np, st, lt, nsp, ss, ls)
     if (nq.lt.3) return
-    call pm_tri_dunavant(2*p, rd, nr, bq, wq, stt)
+    call pm_tri_rule(2*p, rd, nr, bq, wq, stt)
     ! P pieces first in both lists, fanned from q(:, 1).
     do i = 1, nq - 2
       v = st(:, i)

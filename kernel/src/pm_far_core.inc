@@ -12,14 +12,14 @@
     real(dp), intent(out) :: hy(strip_len, m, 3, 2)
 
 ! Local variables
-    real(dp) :: bq(3, max_points), wq(max_points), nw(m, max_points)
+    real(dp) :: bq(3, max_points), nw(m, max_points)
     real(dp) :: x(max_obs, 3), y(max_points, 3), w0(max_obs), s(max_obs)
     real(dp) :: e2(3), e3(3), f2(3), f3(3), nrm(3), wy(3), cs(m), cw(m), sa, kr, ki
     complex(dp) :: t(3)
     integer :: ip(max_obs), iq(max_obs), nq, ng, nb, i0, b0, a0, na, i, ia, ib, j, pr
     logical :: wf
 
-    call far_setup(deg, p, nq, bq, wq, nw)
+    call far_setup(deg, p, nq, bq, nw)
 
     ! Source points y, normal; sa = |T'|/(8 pi).
     f2 = ps(:, 2) - ps(:, 1)
