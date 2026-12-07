@@ -32,7 +32,7 @@ contains
 
     select case (name)
     case ('moments_self', 'blocks_self', 'moments_edge', 'blocks_edge')
-    case ('moments_vertex', 'blocks_vertex', 'moments_piercing', 'blocks_piercing')
+    case ('moments_vertex', 'blocks_vertex')
     case ('moments_vertex_on_edge', 'blocks_vertex_on_edge')
     case ('moments_vertex_on_face', 'blocks_vertex_on_face')
     case ('moments_overlap', 'blocks_overlap', 'moments_near', 'blocks_near')

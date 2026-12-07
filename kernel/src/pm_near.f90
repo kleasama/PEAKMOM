@@ -1,8 +1,7 @@
 ! Non-touching near pairs: A, C over T = pt, B over an edge of T, against T' = ps
 ! potentials; even powers of ikR to the eighth in closed form, smooth remainder by a rule
 ! on T'.  Outer rules collapsed from the vertex of T farthest from T', sinh-panelled about
-! closest approaches to edges of T', breakpoints at face crossings.  Thin T' (shapes
-! cancel in closed forms, shape_cond): collapsed from its sharpest vertex, exact ray
+! closest approaches to edges of T'.  Thin T' (shapes cancel in closed forms, shape_cond): collapsed from its sharpest vertex, exact ray
 ! moments, panelled rule across.
 
 module pm_near
@@ -15,7 +14,7 @@ module pm_near
        pm_tri_max_degree, pm_flog, pm_gauss_1d
   use pm_static, only: pm_static_eval, pm_static_lanes
   use pm_geom, only: cross3, dist2, tri_normal, pt_tri, pt_tri_at, pt_seg_at, &
-       seg_seg_at, seg_tri_at, seg_hits_at
+       seg_seg_at, seg_tri_at
   use pm_far, only: pm_eik
 
   implicit none
@@ -61,9 +60,9 @@ module pm_near
   end type pair_ctx
 
   type level
-    ! Active sinh centres cen, widths wid, breakpoints brk on [0, 1].
-    integer :: nc = 0, nb = 0
-    real(dp) :: cen(max_centers), wid(max_centers), brk(4)
+    ! Active sinh centres cen, widths wid on [0, 1].
+    integer :: nc = 0
+    real(dp) :: cen(max_centers), wid(max_centers)
   end type level
 
 contains
@@ -92,7 +91,6 @@ contains
     real(dp) :: u, v, d, el, en, t
     complex(dp) :: s(pm_static_lanes, 10), sp(pm_static_lanes, 10)
     integer :: ia, ib, ic, l, j, iv, i0, ip, np, nvp, nup, st, iv1, iu1
-    logical :: hit
 
     call setup(pt, ps, p, k, n, rdeg, want_c, cx)
     a(1:cx%m, 1:cx%m) = 0
@@ -114,7 +112,6 @@ contains
     ! (b, c); rays through projected vertices of T' and along edges from b, c; with widths
     ! in v.  Breakpoint where (b, c) crosses the face of T'.
     lv%nc = 0
-    lv%nb = 0
     call add_center(lv, 0.0_dp, pt_tri(pt(:, ib), ps)/el)
     call add_center(lv, 1.0_dp, pt_tri(pt(:, ic), ps)/el)
     do l = 1, 3
@@ -132,8 +129,6 @@ contains
         call add_center(lv, v, abs(d)/(max(u, 0.1_dp)*el))
       end if
     end do
-    call seg_hits_at(pt(:, ib), pt(:, ic), ps, xc, hit)
-    if (hit) call add_break(lv, norm2(xc - pt(:, ib))/el)
     ! Each rule in chunks of whole sub-intervals that fit (iv1, iu1: next).
     iv1 = 1
     do while (iv1.gt.0)
@@ -144,7 +139,6 @@ contains
         en = norm2(e)
         ! u-level: ray closest approach to T' and its edges; face crossing.
         lu%nc = 0
-        lu%nb = 0
         call seg_tri_at(a0, a0 + e, ps, xc, d)
         call add_center(lu, min(max(dot_product(xc - a0, e)/(en*en), 0.0_dp), 1.0_dp), &
              d/en)
@@ -152,8 +146,6 @@ contains
           call seg_seg_at(a0, a0 + e, ps(:, l), ps(:, mod(l, 3) + 1), u, t, d)
           call add_center(lu, u, d/en)
         end do
-        call seg_hits_at(a0, a0 + e, ps, xc, hit)
-        if (hit) call add_break(lu, norm2(xc - a0)/en)
         iu1 = 1
         do while (iu1.gt.0)
           call line_rule(cx, lu, cx%ak*en, su, wu, nup, iu1)
@@ -214,7 +206,6 @@ contains
     real(dp) :: u, t, d, el
     complex(dp) :: s(pm_static_lanes, 10), sp(pm_static_lanes, 10)
     integer :: ia, ib, j, i0, ip, np, nup, st, iu1
-    logical :: hit
 
     call setup(pt, ps, p, k, n, rdeg, .false., cx)
     b(1:cx%m, 1:cx%m) = 0
@@ -224,15 +215,12 @@ contains
     e = pt(:, ib) - e0
     el = norm2(e)
     lv%nc = 0
-    lv%nb = 0
     call seg_tri_at(e0, e0 + e, ps, xc, d)
     call add_center(lv, min(max(dot_product(xc - e0, e)/(el*el), 0.0_dp), 1.0_dp), d/el)
     do j = 1, 3
       call seg_seg_at(e0, e0 + e, ps(:, j), ps(:, mod(j, 3) + 1), u, t, d)
       call add_center(lv, u, d/el)
     end do
-    call seg_hits_at(e0, e0 + e, ps, xc, hit)
-    if (hit) call add_break(lv, norm2(xc - e0)/el)
     iu1 = 1
     do while (iu1.gt.0)
       call line_rule(cx, lv, cx%ak*el, su, wu, nup, iu1)
@@ -419,29 +407,10 @@ contains
   end subroutine add_center
 
 
-!=========================================================================================
-! Adds breakpoint b to lv if in (0, 1).
-
-  pure subroutine add_break(lv, b)
-    implicit none
-
-! Parameters
-    type(level), intent(inout) :: lv
-    real(dp), value :: b
-
-    if (b.gt.0 .and. b.lt.1 .and. lv%nb.lt.size(lv%brk)) then
-      lv%nb = lv%nb + 1
-      lv%brk(lv%nb) = b
-    end if
-
-! Finished
-    return
-  end subroutine add_break
-
 
 !=========================================================================================
-! Rule s, ws on [0, 1] for level lv: sub-intervals bounded by breakpoints and centre
-! midpoints (centres may lie outside [0, 1]), each sinh-mapped about nearest centre (plain
+! Rule s, ws on [0, 1] for level lv: sub-intervals bounded by centre midpoints
+! (centres may lie outside [0, 1]), each sinh-mapped about nearest centre (plain
 ! Gauss-Legendre if none), panels and oscillation points for phase ak.  Sub-intervals
 ! from i1 that fit s; i1 then next (0 after last).
 
@@ -457,10 +426,10 @@ contains
     integer, intent(inout) :: i1
 
 ! Local variables
-    real(dp) :: cen(max_centers), wid(max_centers), bd(max_centers + 6), c, h, t, best, d
+    real(dp) :: cen(max_centers), wid(max_centers), bd(max_centers + 1), c, h, t, best, d
     integer :: nb, i, j, np, jn
 
-    ! Sort centres; bounds 0, 1, breakpoints, midpoints, sorted.
+    ! Sort centres; bounds 0, 1, midpoints, sorted.
     cen(1:lv%nc) = lv%cen(1:lv%nc)
     wid(1:lv%nc) = lv%wid(1:lv%nc)
     do i = 2, lv%nc
@@ -479,10 +448,6 @@ contains
     bd(1) = 0
     bd(2) = 1
     nb = 2
-    do i = 1, lv%nb
-      nb = nb + 1
-      bd(nb) = lv%brk(i)
-    end do
     do i = 1, lv%nc - 1
       t = 0.5_dp*(cen(i) + cen(i + 1))
       if (t.gt.0 .and. t.lt.1) then
@@ -666,7 +631,6 @@ contains
     w = dot_product(x - c, cx%ns)
     ! Centres: far-edge closest point, sides, ray through projection.
     lv%nc = 0
-    lv%nb = 0
     call pt_seg_at(x, cx%ps(:, ib), cx%ps(:, ic), xc, dd)
     call add_center(lv, dot_product(xc - cx%ps(:, ib), e)/(el*el), dd/el)
     call pt_seg_at(x, c, cx%ps(:, ib), xc, dd)
@@ -681,7 +645,7 @@ contains
       rate = norm2(cross3(e, pv - c))/norm2(pv - c)*min(ux, 1.0_dp)
       call add_center(lv, vx, dd/max(rate, min_width))
     end if
-    ! Four centres, no breakpoints: max four sub-intervals, all in sv, wv.
+    ! Four centres: max four sub-intervals, all in sv, wv.
     iv1 = 1
     call line_rule(cx, lv, cx%ak*el, sv, wv, nv, iv1)
     s0(1:cx%m) = 0
