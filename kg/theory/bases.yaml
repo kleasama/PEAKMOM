@@ -1,0 +1,28 @@
+# Bases enter only through node tables fk, df, dnxf.
+- id: basis.rwg
+  is: half-RWG f_i = l_i/(2A)(r - p_i); div = l_i/A; fam 1
+  doc: [tab:fam]
+  src: [kernel/src/pm_compose.f90#pm_family_rwg]
+  tests: [test.symmetry, test.identity]
+  reuse: true
+- id: basis.nxrwg
+  is: n x RWG; div = 0, div(n x .) = -l_i/A; fam 2
+  doc: [tab:fam]
+  src: [kernel/src/pm_compose.f90#pm_family_rwg]
+  uses: [basis.rwg]
+  tests: [test.symmetry]
+  reuse: true
+- id: basis.tables
+  is: caller node tables; p <= 3, 1-20 functions, tangential to 1e-9; fam 0
+  doc: [tab:fam]
+  src: [kernel/src/pm_compose.f90#pm_family_tables, kernel/src/pm_compose.f90#pm_tangential]
+  uses: [theory.shapes]
+  tests: [test.operators, test.convergence]
+- id: compose.tested
+  is: blocks Z^L, Z^nL, Z^K, Z^nK by contraction of moments with node tables
+  doc: [sec:ops]
+  src: [kernel/src/pm_compose.f90#pm_tested_pair, kernel/src/pm_compose_l.inc,
+        kernel/src/pm_compose_k.inc, kernel/src/pm_compose_lg.inc, kernel/src/pm_compose_kg.inc]
+  uses: [theory.op.L, theory.op.nL, theory.op.K, theory.op.nK, route.classify,
+         basis.rwg, basis.nxrwg, basis.tables]
+  tests: [test.operators]

@@ -1,0 +1,47 @@
+- id: quad.tables
+  is: all rules are generated compile-time literals (ifx fails on large constant expressions); CI cmp
+  doc: [tab:rules]
+  src: [kernel/src/pm_tables.f90, kernel/validation/gen_tables.py]
+  tests: [test.rules]
+  val: {gauss_max_n: 64}
+  reuse: true
+- id: quad.gauss
+  is: Gauss-Legendre on [0,1], n = 1-64, rounded from 40 digits
+  doc: [tab:rules]
+  src: [kernel/src/pm_quadrature.f90#pm_gauss_1d]
+  uses: [quad.tables]
+  tests: [test.rules]
+  reuse: true
+- id: quad.dunavant
+  is: Dunavant triangle rules, degree <= 17, positive weights, interior nodes
+  doc: [tab:rules]
+  src: [kernel/src/pm_quadrature.f90#dun_tab, kernel/src/pm_quadrature.f90#pm_tri_rule]
+  uses: [quad.tables]
+  tests: [test.rules]
+  reuse: true
+- id: quad.orbits
+  is: node-elimination triangle rules, even degree 18-40
+  doc: [tab:rules]
+  src: [kernel/src/pm_quadrature.f90#orbit_tab, kernel/src/pm_quadrature.f90#pm_tri_rule,
+        kernel/validation/tri_rules.py]
+  uses: [quad.tables]
+  tests: [test.rules]
+  reuse: true
+- id: quad.product
+  is: collapsed Gauss triangle rules, degree 18-40
+  doc: [tab:rules]
+  src: [kernel/src/pm_quadrature.f90#pm_tri_product]
+  uses: [quad.gauss]
+  tests: [test.rules]
+  reuse: true
+- id: quad.sinh
+  is: panelled sinh-mapped Gauss-Legendre about a near-singular centre
+  doc: [sec:quad]
+  src: [kernel/src/pm_quadrature.f90#pm_sinh_rule]
+  uses: [quad.gauss]
+  reuse: true
+- id: quad.fastmath
+  is: libm-free exp, log, atan2
+  doc: [sec:quad]
+  src: [kernel/src/pm_quadrature.f90#pm_fexp, kernel/src/pm_quadrature.f90#pm_flog,
+        kernel/src/pm_quadrature.f90#pm_fatan2]

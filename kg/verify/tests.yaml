@@ -1,0 +1,69 @@
+# ctest suites (kernel/test); one ctest per case label theme.case.peakmom.
+- id: test.common
+  is: shared reference triangles, pair partners, RWG blocks via C ABI, driver
+  doc: [tab:suites]
+  src: [kernel/test/test_common.f90]
+- id: test.accuracy
+  is: moments and point potentials against independent reference; frozen 1e-6, order 32 1e-8
+  doc: [tab:suites]
+  src: [kernel/test/test_accuracy.f90, kernel/test/reference.txt, kernel/test/reference_point.txt]
+  uses: [test.common, val.reference, contract.accuracy]
+- id: test.api
+  is: version, every input error status, order range, entries equal kernel
+  doc: [tab:suites]
+  src: [kernel/test/test_api.f90]
+  uses: [test.common]
+- id: test.operators
+  is: tested blocks against direct integration, order 32, both sides of near/far
+  doc: [tab:suites]
+  src: [kernel/test/test_operators.f90]
+  uses: [test.common]
+- id: test.geometry
+  is: classification, snapping, split pieces, swap symmetry, thin triangles
+  doc: [tab:suites]
+  src: [kernel/test/test_geometry.f90]
+  uses: [test.common]
+- id: test.scale
+  is: invariance under scale, rotation, shift; |k| to 2.4e6
+  doc: [tab:suites]
+  src: [kernel/test/test_scale.f90]
+  uses: [test.common]
+- id: test.points
+  is: lossy decay, principal value on surface, frozen vs order 32
+  doc: [tab:suites]
+  src: [kernel/test/test_points.f90]
+  uses: [test.common]
+- id: test.symmetry
+  is: swap symmetry and reciprocity of every class, RWG and n x RWG
+  doc: [tab:suites]
+  src: [kernel/test/test_symmetry.f90]
+  uses: [test.common]
+- id: test.identity
+  is: k = 0 closed forms; identity terms against RWG Gram matrix
+  doc: [tab:suites]
+  src: [kernel/test/test_identity.f90]
+  uses: [test.common]
+- id: test.convergence
+  is: order p-1 from p, static limit, loss and gain, frozen vs order 32, caller tables
+  doc: [tab:suites]
+  src: [kernel/test/test_convergence.f90]
+  uses: [test.common]
+- id: test.extremes
+  is: thin triangles, degeneracy limit, parallel copy, kd to 9.9e7
+  doc: [tab:suites]
+  src: [kernel/test/test_extremes.f90]
+  uses: [test.common]
+- id: test.rules
+  is: compile-time rules exact, interior; touching tables; plane-wave order limit
+  doc: [tab:suites]
+  src: [kernel/test/test_rules.f90]
+  uses: [test.common, quad.tables]
+- id: test.c
+  is: C caller of peakmom.h
+  doc: [tab:suites]
+  src: [kernel/test/test_c.c]
+- id: test.examples
+  is: plate program per language; install tree via CMake and pkg-config; Python import
+  doc: [tab:suites]
+  src: [kernel/examples/CMakeLists.txt]
+  uses: [api.example]

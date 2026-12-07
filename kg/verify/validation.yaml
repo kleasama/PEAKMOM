@@ -1,0 +1,44 @@
+# kernel/validation scripts (Python, NumPy, SciPy).
+- id: contract.accuracy
+  is: eps <= 1e-6 vs order 32, good/fair triangles, kd 0.5-24, every class
+  doc: [ch:accuracy, tab:limits]
+  src: [kernel/validation/accuracy.py]
+  val: {target: 1e-6, truth_order: 32, seeds: [1, 2, 4, 5], kd: [0.5, 3, 12, 24]}
+  uses: [contract.mesh]
+  reuse: true
+- id: contract.mesh
+  is: healthy conforming mesh; pairs meet only at shared vertices or edges
+  doc: [tab:limits]
+  src: [kernel/validation/accuracy.py#crosses]
+  reuse: true
+- id: val.reference
+  is: independent integrator, coordinate maps only; writes test/reference*.txt
+  doc: [tab:scripts]
+  src: [kernel/validation/reference.py]
+  reuse: true
+- id: val.sphere
+  is: PEC sphere EFIE, MFIE, CFIE vs Mie
+  doc: [tab:scripts]
+  src: [kernel/validation/sphere.py, kernel/validation/mie.py]
+  reuse: true
+- id: val.dielectric
+  is: penetrable sphere PMCHWT vs Mie
+  doc: [tab:scripts]
+  src: [kernel/validation/dielectric_sphere.py, kernel/validation/mie.py]
+  reuse: true
+- id: val.emcc
+  is: EMCC almond and ogive, monostatic RCS by CFIE
+  doc: [tab:scripts]
+  src: [kernel/validation/emcc.py]
+- id: val.instr
+  is: callgrind instruction counts; 0.5 % gate vs data/instr.json
+  doc: [tab:scripts, fig:cost]
+  src: [kernel/validation/instr.py, kernel/validation/instr.c, kernel/validation/data/instr.json]
+- id: val.bench
+  is: microseconds per pair by class
+  doc: [tab:scripts]
+  src: [kernel/validation/bench.py]
+- id: val.linecov
+  is: line coverage from gcov; gate 95 %
+  doc: [tab:scripts]
+  src: [kernel/validation/linecov.py]
