@@ -1,0 +1,36 @@
+# Data flow, modes, reuse and cost share of the three callbacks (handbook ch:flow).
+- id: flow.modes
+  is: "mode tags: V strip SIMD, v SIMD possible, P parallel, R reduction, S serial"
+  doc: [ch:flow, tab:modes]
+- id: flow.tested
+  is: tested-pair pipeline, steps 1-15, with modes and dependencies
+  doc: [sec:flow-tested, fig:flow-tested, tab:flow-tested]
+  src: [kernel/src/pm_api.f90#peakmom_eval_tested_pair, kernel/src/pm_compose.f90#pm_tested_pair,
+        kernel/src/pm_compose.f90#tested_direct, kernel/src/pm_compose.f90#tested_far]
+  uses: [flow.modes, flow.routes, api.tested_pair, route.classify, compose.tested]
+- id: flow.routes
+  is: loop nests of far, near and touching kernels, with SIMD strips
+  doc: [fig:flow-routes]
+  src: [kernel/src/pm_far_core.inc, kernel/src/pm_near.f90#pm_near_tri,
+        kernel/src/pm_touch.f90#add_face]
+  uses: [flow.modes, route.far, route.near, route.touch]
+- id: flow.point
+  is: point-potential pipeline; points independent; direct or polar per point
+  doc: [sec:flow-point, fig:flow-point]
+  src: [kernel/src/pm_moments.f90#pm_mom_point, kernel/src/pm_point.f90#pm_point_eval]
+  uses: [flow.modes, api.point, route.point]
+- id: flow.pw
+  is: plane-wave pipeline; u, v reductions; one direction fills one lane
+  doc: [sec:flow-pw, fig:flow-pw]
+  src: [kernel/src/pm_moments.f90#pm_mom_pw, kernel/src/pm_pw.f90#pm_pw_eval]
+  uses: [flow.modes, api.pw, route.pw]
+- id: flow.reuse
+  is: quantities built again per call or per point that calls could share
+  doc: [sec:flow-cost, tab:reuse]
+  uses: [flow.tested, flow.point, flow.pw]
+- id: flow.share
+  is: callgrind cost share per call; black box <= 3 % except self 10-13 %, plane wave 1-5 %
+  doc: [tab:share]
+  src: [kernel/validation/instr.c]
+  uses: [val.instr]
+  val: {self: "13.1 % (kd 2.4)", far: "2.3 % (kd 2.4)", pw: "5.0 % (kd 2.4)", near: "0.05 %"}

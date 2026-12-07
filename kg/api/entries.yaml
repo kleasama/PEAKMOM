@@ -1,0 +1,40 @@
+# C ABI; status 0 = success; no result written on fault.
+- id: api.tested_pair
+  is: blocks zl, znl, zk, znk and i4k, i4nk of one pair
+  doc: [tab:entries, tab:args]
+  src: [kernel/src/pm_api.f90#peakmom_eval_tested_pair, kernel/peakmom.h#peakmom_eval_tested_pair]
+  uses: [compose.tested, theory.identity, struct.opts]
+  tests: [test.api, test.operators, test.c]
+- id: api.point
+  is: S_j, S'_j, grad S_j of one triangle at npts points
+  doc: [tab:entries]
+  src: [kernel/src/pm_api.f90#peakmom_eval_point_moments]
+  uses: [route.point]
+  tests: [test.api, test.points]
+- id: api.pw
+  is: P_j(d) of one triangle, one unit direction
+  doc: [tab:entries]
+  src: [kernel/src/pm_api.f90#peakmom_eval_pw_moment]
+  uses: [route.pw]
+  tests: [test.api]
+- id: api.version
+  is: major, minor, patch
+  src: [kernel/src/pm_api.f90#peakmom_version]
+  tests: [test.api]
+- id: api.status
+  is: 0 ok, 1 null, 2 invalid, 3 nonfinite, 4 degenerate
+  doc: [tab:status]
+  uses: [geom.kinds]
+  tests: [test.api]
+- id: api.gateways
+  is: C/C++, Fortran, Python, MATLAB bindings; exported symbols
+  doc: [tab:gate]
+  src: [kernel/peakmom.h, kernel/peakmom.f90, kernel/peakmom.py, kernel/peakmom_mex.c,
+        kernel/exports.def, kernel/build_mex.m]
+  tests: [test.c, test.examples]
+- id: api.example
+  is: PEC plate in C, C++, Fortran, Python, MATLAB
+  doc: [sec:example]
+  src: [kernel/examples/plate.c, kernel/examples/plate.cpp, kernel/examples/plate.f90,
+        kernel/examples/plate.py, kernel/examples/plate.m]
+  uses: [basis.rwg, api.tested_pair, api.pw]

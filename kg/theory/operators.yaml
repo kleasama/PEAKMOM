@@ -1,0 +1,39 @@
+# Tested blocks as contractions of moments.
+- id: theory.op.L
+  is: EFIE block <t, L b>; line term dropped (cancels for div-conforming bases)
+  doc: [eq:L, tab:ops]
+  uses: [theory.mom.A]
+  val: {bit: 1, needs: k != 0}
+  reuse: true
+- id: theory.op.nL
+  is: <n x t, L b>; line term kept through B
+  doc: [eq:L, tab:ops]
+  uses: [theory.mom.A, theory.mom.B, theory.mom.G]
+  val: {bit: 2, needs: k != 0}
+  reuse: true
+- id: theory.op.K
+  is: MFIE principal value <t, K b>; line term through D
+  doc: [eq:K, tab:ops]
+  uses: [theory.mom.A, theory.mom.C, theory.mom.D, theory.mom.G]
+  val: {bit: 4}
+  reuse: true
+- id: theory.op.nK
+  is: <n x t, K b>; line term through D
+  doc: [eq:K, tab:ops]
+  uses: [theory.mom.A, theory.mom.C, theory.mom.D, theory.mom.G]
+  val: {bit: 8}
+  reuse: true
+- id: theory.identity
+  is: i4 = int_T a.(n' x b); jump of K; nonzero only for T = T'
+  doc: [sec:jump]
+  src: [kernel/src/pm_compose.f90#identity]
+  uses: [quad.dunavant]
+  tests: [test.identity]
+  val: {self: exact Gram table gram1-3 over 24, 360, 13440}
+  reuse: true
+- id: theory.formulations
+  is: PEC EFIE, MFIE, CFIE (alpha) and PMCHWT from the four blocks and i4
+  doc: [sec:form, tab:pec, eq:efie, eq:mfie, eq:cfie, sec:jump]
+  uses: [theory.op.L, theory.op.nL, theory.op.K, theory.op.nK, theory.identity]
+  tests: [val.sphere, val.dielectric, val.emcc]
+  reuse: true

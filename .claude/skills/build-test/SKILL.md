@@ -1,0 +1,22 @@
+---
+name: build-test
+description: Build PEAKMOM and run tests, one suite, memcheck or coverage. Use after any change to kernel/, CMake or tests.
+---
+
+# Build and test
+
+| step | command | when |
+|---|---|---|
+| build | `make build` | always |
+| all suites | `make test` | before push |
+| one suite | `ctest --test-dir kernel/build/release -R '^<theme>\.' --output-on-failure` | while fixing |
+| memcheck | `make build memcheck` | state or array-bound change |
+| coverage | `make coverage` (gate 95 %) | new or removed code |
+
+Themes: `api operators geometry scale points symmetry identity convergence extremes`; plus `accuracy_*`, `c`.
+
+Rules:
+- After a failure, re-run only the failed suite until it passes.
+- A fix adds a regression case in `kernel/test/test_<theme>.f90` that fails on the old source.
+- A case is a `case ('label')` line in the suite's select; CMake registers it as a ctest.
+- Toolchain: gfortran >= 13, gcc, CMake >= 3.22, Ninja.

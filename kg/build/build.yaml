@@ -1,0 +1,23 @@
+- id: build.make
+  is: make targets build, test, memcheck, coverage, validate, bench, bench-instr, clean
+  doc: [tab:make]
+  src: [Makefile]
+  uses: [build.cmake]
+- id: build.cmake
+  is: CMake presets release, debug, coverage; Fortran 2018, warnings as errors; lib/
+  doc: [ch:build]
+  src: [kernel/CMakeLists.txt, kernel/CMakePresets.json, pyproject.toml]
+- id: ci.main
+  is: build, test, accuracy, memcheck, instr gate, coverage, kg; intel, macos, windows on master
+  src: [.github/workflows/ci.yml]
+  uses: [build.make, val.instr, val.linecov, kg.check]
+- id: ci.manual
+  is: handbook PDF; fails on bad references
+  src: [.github/workflows/manual.yml, docs/peakmom.tex]
+- id: ci.nightly
+  is: nightly accuracy.py, 45 pairs per class
+  src: [.github/workflows/nightly.yml]
+  uses: [contract.accuracy]
+- id: kg.check
+  is: fails on dangling edge, missing file, symbol or label, or an unnamed source file
+  src: [kg/check.py, kg/test_check.py]
