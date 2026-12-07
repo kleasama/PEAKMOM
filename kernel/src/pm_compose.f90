@@ -7,8 +7,7 @@ module pm_compose
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument, pm_err_nonfinite_input
 ! Interfaces
-  use pm_shapes, only: pm_shape_eval, pm_max_shapes, node_abc
-  use pm_quadrature, only: pm_tri_rule
+  use pm_shapes, only: pm_max_shapes, node_abc
   use pm_geom, only: cross3
   use pm_moments, only: pm_opts, pm_pair, pm_classify, pm_pair_moments, pm_kind_far, &
        opts_ok, pm_mom_a, pm_mom_b, pm_mom_c, pm_mom_d
@@ -342,6 +341,7 @@ contains
         gn(:, j, i) = cross3(ft%n, ft%fk(:, j, i))
       end do
     end do
+    ! L: no edge term (line false), so the mgl, b slots (gn, g) are not read.
     if (iand(ops, pm_op_l).ne.0) then
       call compose_l(m, nbt, nbs, k, ft%fk, ft%df, .false., gn, fs, a, g, zl)
     end if
@@ -686,7 +686,6 @@ contains
 ! Finished
     return
   end subroutine identity
-
 
 
 !=========================================================================================

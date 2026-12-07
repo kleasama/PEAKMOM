@@ -1,7 +1,7 @@
-! Moments A, B, C, D of triangle pairs, point potentials, plane-wave moments at a-priori
-! orders.  Touching: regularised quadrature; near: collapsed sinh rules over exact
-! potentials; far: symmetric triangle rules.  Healthy conforming mesh: pairs meet only
-! at shared vertices or edges.
+! Moments A, B, C, D of triangle pairs, point potentials, plane-wave moments; orders
+! from the frozen tables below (or one caller order).
+!   Pair routes: touching (pm_touch), near (pm_near), far (pm_far); pm_classify picks.
+!   Healthy conforming mesh: pairs meet only at shared vertices or edges.
 
 module pm_moments
 ! Constants
@@ -9,7 +9,7 @@ module pm_moments
   use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument, pm_err_nonfinite_input, &
        pm_err_degenerate_triangle
 ! Interfaces
-  use pm_shapes, only: pm_max_shapes, pm_shape_nodes, pm_shape_eval
+  use pm_shapes, only: pm_max_shapes
   use pm_geom, only: dist2, cross3, tri_check, tri_diam, tri_radius, tri_dist, &
        seg_tri_dist
   use pm_touch, only: pm_touch_tri, pm_touch_edge
@@ -51,11 +51,14 @@ module pm_moments
   integer, parameter :: pm_mom_c = 4
   integer, parameter :: pm_mom_d = 8
 
-! Frozen orders (1e-6 on good and fair triangles): near and point orders; touching
-! orders for T = T', common edge, common vertex, and either below frz_angle degrees;
-! near-remainder degrees by |k| diam band (upper edges frz_kd, last band above); far
-! degrees by band and distance ratio (upper edges frz_r, last row above); far edge
-! degrees by band (frz_fedge: nL sums edge terms that cancel).
+! Frozen orders: 1e-6 on good and fair triangles (handbook tab:fixed, tab:band).
+!   frz_near, frz_point      Gauss order of the near and point routes
+!   frz_self, _edge, _vertex touching order by shared vertices 3, 2, 1; frz_narrow if
+!                            the wedge angle is below frz_angle degrees
+!   frz_rem(band)            near remainder rule degree
+!   frz_far(band, col)       far rule degree
+!   frz_fedge(band)          far edge rule degree (nL sums edge terms that cancel)
+! band = 1 + count(|k| diam > frz_kd); col = 1 + count(distance/diam >= frz_r).
   integer, parameter :: frz_near = 12, frz_point = 12
   integer, parameter :: frz_self = 10, frz_edge = 14, frz_vertex = 10, frz_narrow = 22
   real(dp), parameter :: frz_angle = 20.0_dp
@@ -68,7 +71,8 @@ module pm_moments
        17, 17, 18, 18, 24, 28, 13, 13, 14, 17, 24, 28, 10, 12, 12, 17, 24, 28, &
        9, 9, 10, 17, 24, 28, 8, 8, 10, 17, 24, 28, 6, 8, 10, 17, 24, 28], [6, 7])
   integer, parameter :: frz_fedge(6) = [24, 24, 24, 24, 28, 32]
-  integer, parameter :: route_near = 2, route_rem = 4, route_point = 5
+! Routes of route_order.
+  integer, parameter :: route_near = 1, route_rem = 2, route_point = 3
 ! Far from distance/diameter far_ratio; bounding-sphere gap from far_sphere; vertices
 ! within pm_snap diameters are one.
   real(dp), parameter :: far_ratio = 0.25_dp
@@ -155,11 +159,12 @@ contains
 
 
 !=========================================================================================
-! Classified pair pc of checked triangles (larger diameter dm, vertex sums tsum, ssum,
-! radii trad, srad), translated by -ps0(:, 1).  nsh shared vertices (only if sphere gap
-! < far_sphere).  r = distance/dm: sphere gap from far_sphere, else exact distance if no
-! shared vertex.  No shared vertex: far if r >= far_ratio, else near; shared: touching.
-! kabs dm > max_kdiam: rejected.
+! Classify T = pt0, T' = ps0 (checked; dm larger diameter, tsum, ssum vertex sums,
+! trad, srad radii about centroids); pc holds both translated by -ps0(:, 1).
+!   r = bounding-sphere gap/dm.  If r < far_sphere: snap vertices, count shared nsh,
+!   and if nsh = 0 set r = exact distance/dm.
+!   Kind: touching if nsh > 0, else far if r >= far_ratio, else near.
+! Status: invalid if kabs dm > max_kdiam; degenerate if snapping merges two vertices.
 
   pure subroutine pm_classify(pt0, ps0, dm, kabs, opts, tsum, ssum, trad, srad, pc, &
        status)
@@ -344,7 +349,6 @@ contains
 ! Finished
     return
   end function finite_block
-
 
 
 !=========================================================================================

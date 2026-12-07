@@ -8,10 +8,9 @@ module pm_far
   use pm_kinds, only: dp, pi4
 ! Interfaces
   use pm_shapes, only: pm_max_shapes
-  use pm_quadrature, only: pm_tri_max_degree, pm_tri_b, pm_tri_w, pm_tri_index, &
-       pm_gauss_1d
-  use pm_tables, only: tri_start, far_ng, far_nw1, far_nw2, far_nw3, far_ne1, far_ne2, &
-       far_ne3
+  use pm_quadrature, only: pm_tri_max_degree, pm_tri_index, pm_gauss_1d
+  use pm_tables, only: tri_start, pm_tri_b, far_ng, far_nw1, far_nw2, far_nw3, far_ne1, &
+       far_ne2, far_ne3
   use pm_geom, only: cross3
 
   implicit none
@@ -22,7 +21,6 @@ module pm_far
 ! Public entities.
   public :: pm_far_tri
   public :: pm_far_edge
-  public :: pm_far_rule_degree
   public :: pm_eik
 
 ! Constant definitions
@@ -197,8 +195,8 @@ contains
 
 
 !=========================================================================================
-! Symmetric rule of degree pm_far_rule_degree(deg): nodes bq(:, 1:nq), order-p weighted
-! shapes nw(1:m, 1:nq).
+! Symmetric triangle rule of degree >= deg (capped at 40): nodes bq(:, 1:nq), order-p
+! weighted shapes nw(1:m, 1:nq).
 
   pure subroutine far_setup(deg, p, nq, bq, nw)
     implicit none
@@ -227,25 +225,6 @@ contains
 ! Finished
     return
   end subroutine far_setup
-
-
-!=========================================================================================
-! Rule degree far_setup uses for deg; equal degree = same rule.
-
-  pure integer function pm_far_rule_degree(deg)
-    implicit none
-
-! Parameters
-    integer, value :: deg
-
-! Local variables
-    integer :: r
-
-    call pm_tri_index(max(1, min(deg, pm_far_maxdeg)), r, pm_far_rule_degree)
-
-! Finished
-    return
-  end function pm_far_rule_degree
 
 
 !=========================================================================================

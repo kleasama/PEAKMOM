@@ -1,14 +1,16 @@
 ! Galerkin moments of touching pairs (self, common edge, common vertex), kernel
-! g = e^(ikR)/(4 pi R).  Pyramid maps x - y = t zp (zp on a pair face) cancel 1/R and
-! (x - y).n'/R^3 in radial t; t moments exact.  Face levels: panelled Gauss-Legendre,
-! sinh-mapped about each face's closest approach to 0, split at kinks (regime change of
-! closest point one level below).  Inner level: shapes exact via kernel moments.
+! g = e^(ikR)/(4 pi R).
+!   Pyramid maps x - y = t zp, zp on a face of the pair: the Jacobian cancels 1/R and
+!     (x - y).n'/R^3; radial t integrals exact via Legendre moments of e^(i kap t).
+!   Face levels: panelled Gauss-Legendre, sinh-mapped about the closest approach of the
+!     face to 0, split at kinks (where the closest point one level below changes edge).
+!   Inner level: shapes exact against kernel moments.
 
 module pm_touch
 ! Constants
   use pm_kinds, only: dp, pi4
 ! Interfaces
-  use pm_quadrature, only: pm_gauss_1d, pm_sinh_rule, pm_sinh_interval
+  use pm_quadrature, only: pm_sinh_rule, pm_sinh_interval
   use pm_tables, only: tch_nl, tch_nd, tch_ga, tch_gc, tch_start, tch_bq, tch_tp, &
        tch_wq, tch_mp, tch_ntay, tch_ta, tch_tu
   use pm_shapes, only: pm_shape_nodes, pm_max_shapes
