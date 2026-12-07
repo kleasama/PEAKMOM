@@ -578,7 +578,9 @@ phase of vertex 1 is factored out. $n$: Chapter~\ref{ch:orders}.
 \label{sec:quad}
 Every rule and constant is a Fortran \code{parameter}: no table is built at run time, no
 initialisation call. \code{validation/gen\_tables.py} writes \code{pm\_tables.f90}; CI compares
-the file with a fresh run. Triangle weights sum to 1.
+the file with a fresh run. Derived values (points, weights, weighted shapes) are literals,
+bitwise equal to IEEE double arithmetic on the source literals: large constant expressions
+exhaust the memory of ifx. Triangle weights sum to 1.
 \begin{table}[h]
 \centering
 \caption{Compile-time rules.}\label{tab:rules}
@@ -588,13 +590,13 @@ rule & range & source of the values\\
 \midrule
 Gauss--Legendre on $[0,1]$ & $n=1$ to 64 & \code{gen\_tables.py}: Newton in 40 digits, rounded to
 nearest (\code{pm\_tables})\\
-Dunavant & degree 1 to 17 & orbit literals (\code{pm\_quadrature}); points by constant
-expressions\\
+Dunavant & degree 1 to 17 & orbit literals (\code{pm\_quadrature}); points by
+\code{gen\_tables.py}\\
 Node elimination & even degree 18 to 40, 67 to 294 points & orbit literals of
-\code{validation/tri\_rules.py}; points by constant expressions\\
-Collapsed Gauss & degree 18 to 40 & constant expressions on the Gauss table\\
-Far weighted shapes & $p=1$ to 3; all triangle rules; edge rules $n\le21$ & constant expressions
-(\code{pm\_far})\\
+\code{validation/tri\_rules.py}; points by \code{gen\_tables.py}\\
+Collapsed Gauss & degree 18 to 40 & \code{gen\_tables.py} on the Gauss table\\
+Far weighted shapes & $p=1$ to 3; all triangle rules; edge rules $n\le21$ &
+\code{gen\_tables.py} (\code{pm\_tables})\\
 Touching tables & 5 cases, $p=1$ to 3, $k=0$ or not & \code{gen\_tables.py}: loops of
 \code{setup} in IEEE double (\code{pm\_tables})\\
 Sinh-mapped Gauss & per pair & geometry; Gauss table only\\
