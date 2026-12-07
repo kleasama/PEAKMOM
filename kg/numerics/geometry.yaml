@@ -1,0 +1,22 @@
+- id: geom.check
+  is: triangle check; status 4 if 2A <= 1e-12 diam^2
+  doc: [tab:status]
+  src: [kernel/src/pm_geom.f90#tri_check, kernel/src/pm_geom.f90#tri_diam,
+        kernel/src/pm_geom.f90#tri_radius, kernel/src/pm_geom.f90#tri_normal]
+  tests: [test.api, test.extremes]
+  reuse: true
+- id: geom.dist
+  is: exact triangle-triangle and segment-triangle distance
+  doc: [alg:classify]
+  src: [kernel/src/pm_geom.f90#tri_dist, kernel/src/pm_geom.f90#seg_tri_dist,
+        kernel/src/pm_geom.f90#pt_tri]
+  reuse: true
+- id: geom.closest
+  is: closest points and crossings of point, segment, triangle
+  src: [kernel/src/pm_geom.f90#pt_tri_at, kernel/src/pm_geom.f90#seg_tri_at,
+        kernel/src/pm_geom.f90#seg_seg_at, kernel/src/pm_geom.f90#seg_hits_at]
+  reuse: true
+- id: geom.kinds
+  is: dp, 4 pi, status codes
+  doc: [tab:status]
+  src: [kernel/src/pm_kinds.f90#pm_status_ok]

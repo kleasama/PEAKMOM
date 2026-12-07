@@ -1,0 +1,48 @@
+# Integrals per triangle pair or source triangle. e^{-iwt}.
+- id: theory.green
+  is: g = e^{ikR}/(4 pi R), complex k, e^{-iwt}
+  doc: [tab:conv]
+  reuse: true
+- id: theory.shapes
+  is: Lagrange shapes N_i of order p <= 3 on a flat triangle
+  src: [kernel/src/pm_shapes.f90#pm_shape_eval, kernel/src/pm_shapes.f90#pm_shape_nodes]
+  reuse: true
+- id: theory.mom.A
+  is: A_ij = int_T N_i int_T' g N_j
+  doc: [sec:moments]
+  src: [kernel/src/pm_moments.f90#pm_mom_a]
+  uses: [theory.green, theory.shapes]
+  reuse: true
+- id: theory.mom.C
+  is: C_ij = int_T N_i int_T' d_n' g N_j
+  doc: [sec:moments]
+  src: [kernel/src/pm_moments.f90#pm_mom_c]
+  uses: [theory.green, theory.shapes]
+  reuse: true
+- id: theory.mom.B
+  is: B^l_ij = int_{e_l} N_i int_T' g N_j; edge l of T
+  doc: [sec:moments]
+  src: [kernel/src/pm_moments.f90#pm_mom_b]
+  uses: [theory.green, theory.shapes]
+  reuse: true
+- id: theory.mom.D
+  is: D^l_ij = int_{e'_l} N_j int_T g N_i; edge l of T'
+  doc: [sec:moments]
+  src: [kernel/src/pm_moments.f90#pm_mom_d]
+  uses: [theory.green, theory.shapes]
+  reuse: true
+- id: theory.mom.G
+  is: G_ij = int_T N_i int_T' grad g N_j; far pairs only, replaces B, C, D
+  doc: [sec:moments, sec:far]
+  uses: [theory.green, theory.shapes]
+  reuse: true
+- id: theory.mom.S
+  is: S_j, S'_j, grad S_j at a point; on T' S'_j = 0 and grad S_j is the principal value
+  doc: [sec:moments, sec:point]
+  uses: [theory.green, theory.shapes]
+  reuse: true
+- id: theory.mom.P
+  is: P_j(d) = int_T' N_j e^{ik d.y}; plane-wave moment
+  doc: [sec:moments, sec:pw]
+  uses: [theory.shapes]
+  reuse: true

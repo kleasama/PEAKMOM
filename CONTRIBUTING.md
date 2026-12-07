@@ -24,6 +24,7 @@ binding, validation and benchmarks; valgrind for `make memcheck` and `make bench
 | tests | each fix adds a regression test in `kernel/test/test_<theme>.f90` that fails on the old source; coverage of `kernel/src` ≥ 95 % |
 | results | no accuracy or performance regression; `instr.py --compare kernel/validation/data/instr.json` (0.5 % gate), then `bench.py` |
 | docs | `peakmom.tex`, rebuilt `peakmom.pdf` and `README.md` in the same commit |
+| graph | `kg/` nodes match code and handbook; `python3 kg/check.py` (CI job `kg`) |
 
 ## Pull requests
 
