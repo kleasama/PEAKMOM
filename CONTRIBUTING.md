@@ -29,6 +29,6 @@ binding, validation and benchmarks; valgrind for `make memcheck` and `make bench
 
 1. Branch from `master`, one commit per step.
 2. `make build test` before each push; `make memcheck` after changes to state or array bounds;
-   `stress.py --quick` after a kernel change.
+   `accuracy.py --n 3` after a kernel change.
 3. CI (`ci.yml`, `manual.yml`) must pass.
 4. The owner reviews and merges.

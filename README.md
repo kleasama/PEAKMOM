@@ -6,16 +6,17 @@
 [![release](https://img.shields.io/github/v/release/kleasama/PEAKMOM?label=release)](https://github.com/kleasama/PEAKMOM/releases/latest)
 
 Galerkin MoM integrals over flat triangles. C-ABI shared library, Fortran 2018, no dependencies beyond the
-compiler runtime. In: triangle pair, complex k, basis, operator mask. Out: EFIE, MFIE, CFIE and PMCHWT integrals
-with an error estimate checked against the tolerance. Mesh, assembly and solver stay with the caller.
+compiler runtime. In: one triangle pair, complex k, basis, operator mask, order. Out: EFIE, MFIE, CFIE and PMCHWT
+integrals at default orders or one caller order. Mesh, assembly and solver stay with the caller.
 
 | feature | scope |
 |---|---|
-| operators | $\mathcal{L}$, $\hat{n}\times\mathcal{L}$, $\mathcal{K}$, $\hat{n}\times\mathcal{K}$ tested blocks; the moments $A$, $B^{(l)}$, $C$, $D^{(l)}$ behind them; point potentials; plane-wave moments |
+| operators | $\mathcal{L}$, $\hat{n}\times\mathcal{L}$, $\mathcal{K}$, $\hat{n}\times\mathcal{K}$ tested blocks of one pair; point potentials of one triangle; plane-wave moment of one triangle |
 | bases | RWG, $\hat{n}\times\mathrm{RWG}$ and caller tables of nodal shapes to order 3 |
-| pairs | self, common edge, common vertex, contact (T-junctions, piercings, crossings), coplanar overlap, near, far: each class has its own method; estimate on every result except at a positive fixed order |
+| pairs | self, common edge, common vertex, contact (T-junctions, piercings, crossings), coplanar overlap, near, far: each class has its own method |
+| orders | `order` 0: default orders; 1 to 64: that order on every route. No error estimate |
 | wavenumber | any complex k; checked for $k\,d$ from $10^{-4}$ to 200, $\lvert k\rvert$ to $10^6$, $\operatorname{Im} k$ of both signs to overflow |
-| threads | built-in pool (8 MB worker stacks; caller needs 700 KB); bitwise identical for any thread count and batching |
+| threads | none inside; every entry is reentrant, the caller runs pairs in parallel |
 | gateways | C (`peakmom.h`), Fortran (`peakmom.f90`), Python/NumPy (`peakmom.py`), MATLAB/Octave (`peakmom_mex.c`) |
 
 ## Quick start
@@ -37,8 +38,8 @@ import numpy as np, peakmom as pm                       # pip install ., or kern
 V = np.array([[[0, 0, 0], [0, 1, 0], [1, 0, 0]], [[0, 0, 0], [1, 0, 0], [0, 0, 1]],   # (nt, 3, 3) vertices of a closed mesh
               [[0, 0, 0], [0, 0, 1], [0, 1, 0]], [[1, 0, 0], [0, 1, 0], [0, 0, 1]]], float)
 k = 2.0                                                 # any complex k
-r = pm.tested_blocks(V, V, k, ops=pm.L | pm.NK, sym=False, tol=1e-6)
-Z_L, Z_nK, est, status = r['L'], r['nK'], r['est'], r['status']     # blocks (nt, ns, 3, 3) over the half-RWG functions
+r = pm.tested_pair(V[0], V[1], k, ops=pm.L | pm.NK)     # one pair; order=n forces order n
+Z_L, Z_nK = r['L'], r['nK']                             # (3, 3) over the half-RWG functions
 ```
 
 `kernel/examples/plate.{py,c,cpp,f90,m}`: PEC plate EFIE end to end. `kernel/validation/sphere.py`,
@@ -50,15 +51,9 @@ Z_L, Z_nK, est, status = r['L'], r['nK'], r['est'], r['status']     # blocks (nt
 |---|---|
 | `peakmom_version` | the library version |
 | `peakmom_cpu_v3`, `peakmom_cpu_v4` | 1 if the CPU runs this ISA |
-| `peakmom_get_last_error` | last error of the calling thread |
-| `peakmom_opts_default` | the default `peakmom_opts` (`tol`, `far_ratio`, `snap`, `fixed_order`, `threads`) |
-| `peakmom_basis_builtin` | RWG or $\hat{n}\times\mathrm{RWG}$ node tables |
-| `peakmom_eval_moments_pair` | the moments $A$, $B^{(l)}$, $C$, $D^{(l)}$ of one pair |
-| `peakmom_eval_point_moments` | the potentials $S$, $S'$, $\nabla S$ of one triangle at points |
-| `peakmom_eval_pw_moments` | the plane-wave moments of one triangle in given directions |
 | `peakmom_eval_tested_pair` | the $\mathcal{L}$, $\hat{n}\times\mathcal{L}$, $\mathcal{K}$, $\hat{n}\times\mathcal{K}$ blocks of one pair |
-| `peakmom_eval_tested_pairs` | same, pair i of two lists, threaded |
-| `peakmom_eval_tested_blocks` | same, all pairs of two lists; `sym` for one list |
+| `peakmom_eval_point_moments` | the potentials $S$, $S'$, $\nabla S$ of one source triangle at many points |
+| `peakmom_eval_pw_moment` | the plane-wave moment of one test triangle in one direction |
 
 | convention | rule |
 |---|---|
@@ -67,7 +62,7 @@ Z_L, Z_nK, est, status = r['L'], r['nK'], r['est'], r['status']     # blocks (nt
 | loss | $\operatorname{Im} k > 0$ is lossy; $\operatorname{Im} k < 0$ grows |
 | units | any length unit, k in its inverse |
 | arrays | column-major, dimensions as in the header's comments; a triangle is 9 doubles, vertex by vertex; complex outputs `peakmom_complex` (`double _Complex`, `std::complex<double>` in C++); the pair entries take NULL for parts and operators not asked; a NULL requested output (any block of the point and plane-wave entries) is status 1 |
-| status | 0 met, 1 null argument, 2 invalid argument, 3 non-finite, 4 degenerate triangle, 5 tol not met (values and `est` returned), 6 overlap not resolved |
+| status | 0 done, 1 null argument, 2 invalid argument, 3 non-finite, 4 degenerate triangle, 6 overlap not resolved |
 
 Declarations: `kernel/peakmom.h`. Details: manual, Tutorial and Implementation notes.
 
@@ -91,10 +86,7 @@ Declarations: `kernel/peakmom.h`. Details: manual, Tutorial and Implementation n
 | `kernel/exports.def` | Windows export list |
 | `kernel/CMakeLists.txt`, `CMakePresets.json` | build; presets `release`, `debug`, `coverage`, `release-tdm`, `debug-tdm` |
 | `kernel/examples` | PEC plate tutorial in five languages (run by `ctest`) |
-| `kernel/test`, `kernel/validation` | accuracy suite (27 reference pairs), ten themed suites (389 checks in 148 `ctest` tests per library), stress suite (18 checks), independent integrator, calibration harness, benchmarks |
-| `kernel/run_pec_plate_demo.py` | PEC plate current and RCS to CSV, NPY, PNG |
-| `kernel/run_pec_sphere_demo.py`, `run_dielectric_sphere_demo.py` | sphere runs plotted against Mie |
-| `kernel/peakmom_farfield.py` | far field and RCS of an RWG current |
+| `kernel/test`, `kernel/validation` | accuracy suite (27 reference pairs), themed `ctest` suites, corpus accuracy check (`accuracy.py`), independent integrator, benchmarks |
 | `lib/` | built libraries (untracked) |
 | `Makefile`, `pyproject.toml` | pipeline; Python package |
 | `docs/peakmom.tex` | manual |
@@ -102,15 +94,16 @@ Declarations: `kernel/peakmom.h`. Details: manual, Tutorial and Implementation n
 | `docs/logo` | logo |
 | `PROGRESS.md` | project tracker |
 | `CONTRIBUTING.md`, `CITATION.cff`, `LICENSE` | contributing, citation, licence |
-| `.github/workflows` | `ci.yml` (test), `manual.yml` (PDF), `nightly.yml` (stress, reference, coverage) |
+| `.github/workflows` | `ci.yml` (test), `manual.yml` (PDF), `nightly.yml` (accuracy corpus, coverage) |
 
 ## Releases
 
-ABI unchanged across releases. Bugs and fixes: manual, Bug record.
+2.0.0 breaks the ABI: three evaluation entries, no options, no batches. Bugs and fixes: manual, Bug record.
 
 | version | date | tag |
 |---|---|---|
-| 1.3 series | unreleased | — |
+| 2.0.0 | unreleased | — |
+| 1.3 series | not released | — |
 | 1.2.0 | 2026-10-08 | `v1.2.0` (9345cfa) |
 | 1.1.0 | 2026-10-08 | — |
 | 1.0.0 | — | — |
