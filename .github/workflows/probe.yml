@@ -1,0 +1,31 @@
+name: probe
+on:
+  push:
+    branches: [claude/project-thread-oxk9ap]
+jobs:
+  ifx:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB | sudo gpg --dearmor -o /usr/share/keyrings/oneapi.gpg
+          echo "deb [signed-by=/usr/share/keyrings/oneapi.gpg] https://apt.repos.intel.com/oneapi all main" | sudo tee /etc/apt/sources.list.d/oneapi.list
+          sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y intel-oneapi-compiler-fortran
+      - run: |
+          source /opt/intel/oneapi/setvars.sh >/dev/null
+          cd kernel/src && free -m
+          for f in pm_kinds pm_shapes pm_tables pm_quadrature; do
+            echo "== $f"; /usr/bin/time -f "%e s %M KB" timeout 300 ifx -c -O2 -stand f18 -fp-model=precise $f.f90 || echo "FAIL $f $?"
+          done
+          # quadrature parts: product off
+          python3 - <<'PY'
+          s = open('pm_quadrature.f90').read()
+          a = s.index('! Collapsed Gauss rules: (x, y)'); b = s.index('! Sinh rules: points per panel')
+          open('q_noprod.f90', 'w').write(s[:a] + '  real(dp), parameter :: prod_b(3, prod_npt) = 0, prod_w(prod_npt) = 0\n' + s[b:])
+          a = s.index('  real(dp), parameter :: pm_tri_b(3, tri_npt)'); b = s.index('  real(dp), parameter :: pm_tri_w(tri_npt)')
+          open('q_notri.f90', 'w').write(s[:a] + '  real(dp), parameter :: pm_tri_b(3, tri_npt) = 0\n' + s[b:])
+          PY
+          for f in q_noprod q_notri; do
+            echo "== $f"; /usr/bin/time -f "%e s %M KB" timeout 300 ifx -c -O2 -stand f18 -fp-model=precise $f.f90 -o /tmp/$f.o || echo "FAIL $f $?"
+          done
