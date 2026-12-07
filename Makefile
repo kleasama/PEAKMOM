@@ -1,6 +1,8 @@
 # make [all | clean | build | test | memcheck | bench | bench-instr | validate | coverage]
 # PRESET: release, debug; release-tdm, debug-tdm (Windows, PEAKMOM_TDM).
+# MARCH: auto (AVX2 + FMA if the host has it), empty (SSE2: memcheck, bench-instr), or -march.
 PRESET ?= release
+MARCH ?= auto
 PY ?= python3
 # piped recipe fails when its command fails (coverage gate)
 SHELL := bash
@@ -17,7 +19,7 @@ clean:
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +
 
 build:
-	cd $(K) && cmake --preset $(PRESET) && cmake --build --preset $(PRESET)
+	cd $(K) && cmake --preset $(PRESET) -DPM_MARCH=$(MARCH) && cmake --build --preset $(PRESET)
 
 test:
 	cd $(K) && ctest --preset $(PRESET)

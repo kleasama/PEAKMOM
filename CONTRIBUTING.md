@@ -5,7 +5,7 @@ Handbook: `docs/peakmom.pdf` (source `docs/peakmom.tex`).
 ## Toolchain
 
 gfortran ≥ 13, gcc (C11), CMake ≥ 3.22, Ninja; Linux, macOS or Windows (MSYS2 UCRT64). Python 3 with NumPy for
-binding, validation and benchmarks; valgrind for `make memcheck` and `make bench-instr`.
+binding, validation and benchmarks; valgrind for `make memcheck` and `make bench-instr` (SSE2 build: `make build MARCH=`).
 
 | make target | does |
 |---|---|
