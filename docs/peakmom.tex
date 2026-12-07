@@ -201,7 +201,8 @@ overlap in a plane. For $T=T'$, $z_K=0$ and
 \begin{equation}
 i_4=\sum_{iq}G_{iq}\,\vc a_i\cdot(\nrmp\times\vc b_q),\qquad G_{iq}=\int_TN_i\,N'_q\dd S,
 \end{equation}
-where $N'_q$ is the shape of the permuted copy. $G$ uses the exact Dunavant rule of degree $2p$.
+where $N'_q$ is the shape of the permuted copy. $G=2A\,\hat G$, $\hat G$ the exact Gram table of
+$p$ (\code{gram1}--\code{gram3}: integers over 24, 360, 13\,440), columns permuted.
 For a coplanar overlap, $G$ is integrated over the overlap polygon (Section~\ref{sec:contact}).
 For every other pair, $i_4=0$.
 
@@ -571,8 +572,8 @@ principal value) and $S'_j=0$.
 \section{Plane-wave moments}
 \label{sec:pw}
 \code{pm\_pw\_eval}: $N_je^{\ii k\hat{\vc d}\cdot\vc y}$ by the $n\times n$ collapsed rule, nodes
-$((1-u)(1-v),u,(1-u)v)$, weights $2A(1-u)w_uw_v$. Blocks of 64 directions share the rule; the
-phase of vertex 1 is factored out. $n$: Chapter~\ref{ch:orders}.
+$((1-u)(1-v),u,(1-u)v)$, weights $2A(1-u)w_uw_v$. Blocks of 64 directions share the rule; one
+\code{pm\_eik} call per $u$ takes all $n$ inner nodes of the block. The phase of vertex 1 is factored out. $n$: Chapter~\ref{ch:orders}.
 
 \section{Quadrature}
 \label{sec:quad}
@@ -844,7 +845,7 @@ step & needs & gives & mode\\
 \draw[dep] (w5)--(w7.north-|w5); \draw[dep] (w6)--(w7.north-|w6); \draw[dep] (wl2)--(w8);
 \end{tikzpicture}
 \caption{\code{peakmom\_eval\_pw\_moment}. \code{pm\_pw\_eval} runs blocks of 64 directions; one
-direction per call fills one lane.}
+direction per call: $n$ lanes per \code{pm\_eik} call.}
 \label{fig:flow-pw}
 \end{figure}
 
@@ -1102,14 +1103,14 @@ potentials at one point 0.1\,$\diam$ above the centroid. Plane wave: one directi
 \toprule
 class & $|k|\diam=2.4$ & 24 & class & $|k|\diam=2.4$ & 24\\
 \midrule
-self & 99 & 135 & near & 24\,545 & 366\,144\\
-edge & 2\,592 & 6\,436 & far & 384 & 11\,072\\
-vertex & 7\,035 & 35\,944 & point & 414 & 4\,727\\
-contact & 13\,676 & 54\,025 & plane wave & 43 & 160\\
-overlap & 330\,961 & 787\,100 & & & \\
+self & 94 & 130 & near & 24\,461 & 365\,072\\
+edge & 2\,580 & 6\,415 & far & 382 & 11\,042\\
+vertex & 7\,008 & 35\,860 & point & 411 & 4\,679\\
+contact & 13\,618 & 53\,881 & plane wave & 32 & 114\\
+overlap & 329\,910 & 784\,410 & & & \\
 \bottomrule
 \end{tabular}
 \end{table}
-The icosphere fill (320 triangles, $ka=4.5$, one call per pair) costs 432\,200 instructions per pair.
+The icosphere fill (320 triangles, $ka=4.5$, one call per pair) costs 430\,100 instructions per pair.
 
 \end{document}
