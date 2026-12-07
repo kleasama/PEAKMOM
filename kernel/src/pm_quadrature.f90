@@ -21,8 +21,6 @@ module pm_quadrature
   public :: pm_tri_max_degree
   public :: pm_tri_table_max_degree
   public :: pm_tri_max_points
-  public :: pm_tri_b
-  public :: pm_tri_w
   public :: dun_first
   public :: dun_mult
   public :: dun_tab
@@ -53,6 +51,8 @@ module pm_quadrature
        7, 8, 9, 9, 10, 11, 12, 12, 12]
   integer, parameter :: dun_degree(pm_tri_table_max_degree) = [1, 2, 4, 4, 5, 6, 8, 8, &
        9, 10, 12, 12, 13, 14, 17, 17, 17]
+! Rule source tables (dun_*, orbit_*): gen_tables.py expands them into pm_tables; the
+! kernel reads only pm_tables at run time.
 ! Symmetric interior rules, even degrees 18 to 40 (validation/tri_rules.py).  Degree
 ! 18 + 2(i - 1): orbits orbit_first(i) to orbit_first(i + 1) - 1, orbit_npts(i) points.
 ! Orbit j: orbit_mult(j) points, weight orbit_tab(1, j); centroid, 3 permutations of
@@ -937,6 +937,5 @@ contains
 ! Finished
     return
   end function pm_fatan2
-
 
 end module pm_quadrature

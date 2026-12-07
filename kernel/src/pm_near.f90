@@ -1,8 +1,11 @@
-! Non-touching near pairs: A, C over T = pt, B over an edge of T, against T' = ps
-! potentials; even powers of ikR to the eighth in closed form, smooth remainder by a rule
-! on T'.  Outer rules collapsed from the vertex of T farthest from T', sinh-panelled about
-! closest approaches to edges of T'.  Thin T' (shapes cancel in closed forms, shape_cond):
-! collapsed from its sharpest vertex, exact ray moments, panelled rule across.
+! Near pairs (no shared vertex, distance < far_ratio diam): A, C over T = pt and B over
+! an edge of T, against potentials of T' = ps.
+!   Potential at x: e^(ikR)/R expanded in even powers of ikR to the eighth; those
+!     terms in closed form (pm_static), the smooth remainder by a rule on T'.
+!   Outer rule on T: collapsed from the vertex farthest from T', sinh panels about the
+!     closest approaches to T'.
+!   Thin T' (closed forms cancel, shape_cond): collapsed from its sharpest vertex, exact
+!     ray moments along, panelled rule across.
 
 module pm_near
 ! Constants
@@ -13,8 +16,8 @@ module pm_near
        pm_sinh_rule, pm_sinh_max, pm_sinh_interval, pm_tri_table_max_degree, &
        pm_tri_max_degree, pm_flog, pm_gauss_1d
   use pm_static, only: pm_static_eval, pm_static_lanes
-  use pm_geom, only: cross3, dist2, tri_normal, pt_tri, pt_tri_at, pt_seg_at, &
-       seg_seg_at, seg_tri_at
+  use pm_geom, only: cross3, dist2, tri_normal, pt_tri, pt_seg_at, seg_seg_at, &
+       seg_tri_at
   use pm_far, only: pm_eik
 
   implicit none
@@ -108,9 +111,9 @@ contains
     ec = pt(:, ic) - a0
     el = norm2(ec - eb)
 
-    ! v-level, per edge of T': rays through its closest point to T, to the apex, to edge
-    ! (b, c); rays through projected vertices of T' and along edges from b, c; with widths
-    ! in v.  Breakpoint where (b, c) crosses the face of T'.
+    ! v-level sinh centres (width in v): edges (a0, b), (a0, c) at v = 0, 1; per edge of
+    ! T', rays through its closest points to T and to a0, closest approach of (b, c) to
+    ! it, and the projection of its first vertex.
     lv%nc = 0
     call add_center(lv, 0.0_dp, pt_tri(pt(:, ib), ps)/el)
     call add_center(lv, 1.0_dp, pt_tri(pt(:, ic), ps)/el)
@@ -137,7 +140,7 @@ contains
         v = sv(iv)
         e = (1 - v)*eb + v*ec
         en = norm2(e)
-        ! u-level: ray closest approach to T' and its edges; face crossing.
+        ! u-level centres: closest approach of the ray to T' and to its edges.
         lu%nc = 0
         call seg_tri_at(a0, a0 + e, ps, xc, d)
         call add_center(lu, min(max(dot_product(xc - a0, e)/(en*en), 0.0_dp), 1.0_dp), &
@@ -250,10 +253,6 @@ contains
 ! Finished
     return
   end subroutine pm_near_edge
-
-
-
-
 
 
 !=========================================================================================
@@ -407,7 +406,6 @@ contains
   end subroutine add_center
 
 
-
 !=========================================================================================
 ! Rule s, ws on [0, 1] for level lv: sub-intervals bounded by centre midpoints
 ! (centres may lie outside [0, 1]), each sinh-mapped about nearest centre (plain
@@ -546,51 +544,51 @@ contains
            kk2*sr(ip, 3, 1:m)/5760))))/pi4
       if (cx%ak.le.0) cycle
 
-    ! Strips, real and imaginary parts as pm_far: u = z^2 = -k^2 R^2; remainders
-    ! a = (e^z - 1 - u/2 - u^2/24 - u^3/720)/R,
-    ! c = w ((1 - z) e^z - 1 + u/2 + u^2/8 + u^3/144 + u^4/5760)/R^3, z = ikR.
-    kr = real(cx%k, dp)
-    ki = aimag(cx%k)
-    k2 = real(kk2, dp)
-    k2i = aimag(kk2)
-    do i0 = 1, cx%nrem, rstrip
-      ns = min(rstrip, cx%nrem - i0 + 1)
-      do i = 1, ns
-        r(i) = sqrt(dist2(x, cx%yr(:, i0 + i - 1)))
-      end do
-      call pm_eik(cx%k, r, ns, er, ei)
-      do i = 1, ns
-        ur(i) = -k2*r(i)*r(i)
-        ui(i) = -k2i*r(i)*r(i)
-        br(i) = 1.0_dp/24 + ur(i)/720
-        bi(i) = ui(i)/720
-        cr(i) = 0.5_dp + ur(i)*br(i) - ui(i)*bi(i)
-        ci(i) = ur(i)*bi(i) + ui(i)*br(i)
-        ar(i) = (er(i) - 1.0_dp - (ur(i)*cr(i) - ui(i)*ci(i)))/r(i)
-        ai(i) = (ei(i) - (ur(i)*ci(i) + ui(i)*cr(i)))/r(i)
-      end do
-      do j = 1, m
-        s(ip, j) = s(ip, j) + cmplx(dot_product(ar(1:ns), cx%nr(i0:i0 + ns - 1, j)), &
-             dot_product(ai(1:ns), cx%nr(i0:i0 + ns - 1, j)), dp)
-      end do
-      if (.not.cx%want_c) cycle
-      do i = 1, ns
-        br(i) = 1.0_dp/144 + ur(i)/5760
-        bi(i) = ui(i)/5760
-        cr(i) = 0.125_dp + ur(i)*br(i) - ui(i)*bi(i)
-        ci(i) = ur(i)*bi(i) + ui(i)*br(i)
-        br(i) = 0.5_dp + ur(i)*cr(i) - ui(i)*ci(i)
-        bi(i) = ur(i)*ci(i) + ui(i)*cr(i)
-        cr(i) = 1.0_dp + ki*r(i)                      ! 1 - z = 1 + ki R - i kr R
-        ci(i) = -kr*r(i)
-        wr3 = w/(r(i)*r(i)*r(i))
-        ar(i) = wr3*(cr(i)*er(i) - ci(i)*ei(i) - 1.0_dp + ur(i)*br(i) - ui(i)*bi(i))
-        ai(i) = wr3*(cr(i)*ei(i) + ci(i)*er(i) + ur(i)*bi(i) + ui(i)*br(i))
-      end do
-      do j = 1, m
-        sp(ip, j) = sp(ip, j) + cmplx(dot_product(ar(1:ns), cx%nr(i0:i0 + ns - 1, j)), &
-             dot_product(ai(1:ns), cx%nr(i0:i0 + ns - 1, j)), dp)
-      end do
+      ! Strips, real and imaginary parts as pm_far: u = z^2 = -k^2 R^2; remainders
+      ! a = (e^z - 1 - u/2 - u^2/24 - u^3/720)/R,
+      ! c = w ((1 - z) e^z - 1 + u/2 + u^2/8 + u^3/144 + u^4/5760)/R^3, z = ikR.
+      kr = real(cx%k, dp)
+      ki = aimag(cx%k)
+      k2 = real(kk2, dp)
+      k2i = aimag(kk2)
+      do i0 = 1, cx%nrem, rstrip
+        ns = min(rstrip, cx%nrem - i0 + 1)
+        do i = 1, ns
+          r(i) = sqrt(dist2(x, cx%yr(:, i0 + i - 1)))
+        end do
+        call pm_eik(cx%k, r, ns, er, ei)
+        do i = 1, ns
+          ur(i) = -k2*r(i)*r(i)
+          ui(i) = -k2i*r(i)*r(i)
+          br(i) = 1.0_dp/24 + ur(i)/720
+          bi(i) = ui(i)/720
+          cr(i) = 0.5_dp + ur(i)*br(i) - ui(i)*bi(i)
+          ci(i) = ur(i)*bi(i) + ui(i)*br(i)
+          ar(i) = (er(i) - 1.0_dp - (ur(i)*cr(i) - ui(i)*ci(i)))/r(i)
+          ai(i) = (ei(i) - (ur(i)*ci(i) + ui(i)*cr(i)))/r(i)
+        end do
+        do j = 1, m
+          s(ip, j) = s(ip, j) + cmplx(dot_product(ar(1:ns), cx%nr(i0:i0 + ns - 1, j)), &
+               dot_product(ai(1:ns), cx%nr(i0:i0 + ns - 1, j)), dp)
+        end do
+        if (.not.cx%want_c) cycle
+        do i = 1, ns
+          br(i) = 1.0_dp/144 + ur(i)/5760
+          bi(i) = ui(i)/5760
+          cr(i) = 0.125_dp + ur(i)*br(i) - ui(i)*bi(i)
+          ci(i) = ur(i)*bi(i) + ui(i)*br(i)
+          br(i) = 0.5_dp + ur(i)*cr(i) - ui(i)*ci(i)
+          bi(i) = ur(i)*ci(i) + ui(i)*cr(i)
+          cr(i) = 1.0_dp + ki*r(i)                      ! 1 - z = 1 + ki R - i kr R
+          ci(i) = -kr*r(i)
+          wr3 = w/(r(i)*r(i)*r(i))
+          ar(i) = wr3*(cr(i)*er(i) - ci(i)*ei(i) - 1.0_dp + ur(i)*br(i) - ui(i)*bi(i))
+          ai(i) = wr3*(cr(i)*ei(i) + ci(i)*er(i) + ur(i)*bi(i) + ui(i)*br(i))
+        end do
+        do j = 1, m
+          sp(ip, j) = sp(ip, j) + cmplx(dot_product(ar(1:ns), cx%nr(i0:i0 + ns - 1, j)), &
+               dot_product(ai(1:ns), cx%nr(i0:i0 + ns - 1, j)), dp)
+        end do
       end do
     end do
 
@@ -829,7 +827,5 @@ contains
 ! Finished
     return
   end subroutine remainder_rule
-
-
 
 end module pm_near

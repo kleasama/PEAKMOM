@@ -121,7 +121,6 @@ contains
   end function tri_normal
 
 
-
 !=========================================================================================
 ! Status, diameter d, conditioning cond = d^2/2A.  Bad: non-finite vertices or
 ! 2A <= 1e-12 d^2.
@@ -362,7 +361,6 @@ contains
 ! Finished
     return
   end subroutine seg_seg_at
-
 
 
 !=========================================================================================

@@ -18,7 +18,8 @@ module pm_static
   public :: pm_static_eval
   public :: pm_static_lanes
 
-! Parameters
+! Constant definitions
+! Field points per strip (one SIMD lane each).
   integer, parameter :: pm_static_lanes = 8
 
 contains

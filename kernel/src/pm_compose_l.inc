@@ -19,7 +19,7 @@
     do ib = 1, nbs
       af = 0
       ad = 0
-      bd = 0                                       ! unguarded: avoids gfortran 16 warning
+      bd = 0                ! also when not line: avoids a gfortran 16 warning
       do j = 1, m
         do i = 1, m
           af(:, i) = af(:, i) + a(i, j)*fs%fk(:, j, ib)

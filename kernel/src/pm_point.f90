@@ -1,6 +1,7 @@
 ! Potentials of order-p density on T' at x: S_j = int g N_j, S'_j = int dg/dn' N_j,
-! grad S_j = int grad_x g N_j, g = e^(ikR)/(4 pi R); direct rules under error model or
-! polar split with sinh maps.
+! grad S_j = int grad_x g N_j, g = e^(ikR)/(4 pi R).
+!   x far enough (error model, pick_rule): one triangle rule on T'.
+!   Else polar split about the closest point of T' to x, sinh maps along edges and rays.
 
 module pm_point
 ! Constants
