@@ -39,7 +39,7 @@ contains
       call status_points()
     case ('status_plane_wave')
       call status_pw()
-    case ('kernel_far', 'kernel_near', 'kernel_edge', 'kernel_piercing')
+    case ('kernel_far', 'kernel_near', 'kernel_edge')
       call same_as_kernel(partner(name(8:)))
     case ('kernel_points')
       call same_points()

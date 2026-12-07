@@ -109,7 +109,7 @@ contains
       call similar_pair(partner(name(9:)), name(9:))
     case ('similar_vertex_on_edge', 'similar_vertex_on_face', 'similar_near')
       call similar_pair(partner(name(9:)), name(9:))
-    case ('similar_piercing', 'similar_overlap')
+    case ('similar_overlap')
       call similar_pair(partner(name(9:)), name(9:))
     case ('similar_point')
       call similar_point()

@@ -43,7 +43,7 @@ contains
 
 !=========================================================================================
 ! The partner of vt in the pair class cls: self (vertices rotated), edge, vertex,
-! vertex_on_edge, vertex_on_face, piercing, overlap, near or far.
+! vertex_on_edge, vertex_on_face, overlap, near or far.
 
   function partner(cls) result(vc)
     implicit none
@@ -70,10 +70,6 @@ contains
     case ('vertex_on_face')
       x = 0.3_dp*vt(1:3) + 0.3_dp*vt(4:6) + 0.4_dp*vt(7:9)
       vc = [x, x + [0.5_dp, 0.1_dp, 0.6_dp], x + [-0.2_dp, 0.4_dp, 0.5_dp]]
-    case ('piercing')
-      x = (vt(1:3) + vt(4:6) + vt(7:9))/3
-      vc = [x + [0.3_dp, 0.2_dp, -0.5_dp], x + [-0.4_dp, 0.1_dp, 0.6_dp], &
-           x + [0.1_dp, -0.4_dp, 0.3_dp]]
     case ('overlap')
       vc = vt + 0.3_dp*[(vt(4:6) - vt(1:3), i = 1, 3)]
     case ('near')

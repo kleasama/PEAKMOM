@@ -44,14 +44,13 @@ contains
     select case (name)
     case ('classify')
       ! Each pair class of vt lands in its kind: shared vertices of the touching pairs,
-      ! the contact points of a vertex on an edge or a face and of an edge piercing it.
+      ! the contact points of a vertex on an edge or a face.
       call check(kind_of(vt, partner('self')).eq.pm_kind_touch .and. &
            nshared(vt, partner('self')).eq.3 .and. &
            nshared(vt, partner('edge')).eq.2 .and. &
            nshared(vt, partner('vertex')).eq.1 .and. &
            kind_of(vt, partner('vertex_on_edge')).eq.pm_kind_contact .and. &
            kind_of(vt, partner('vertex_on_face')).eq.pm_kind_contact .and. &
-           kind_of(vt, partner('piercing')).eq.pm_kind_contact .and. &
            kind_of(vt, partner('overlap')).eq.pm_kind_overlap .and. &
            kind_of(vt, partner('near')).eq.pm_kind_near .and. &
            kind_of(vt, partner('far')).eq.pm_kind_far, &
@@ -129,27 +128,19 @@ contains
            maxval(abs(r4(:, :, 2) - r4b(:, :, 2))).le.1.0e-5_dp*d .and. d.gt.0 .and. &
            maxval(abs(z(:, :, 4))).le.1.0e-5_dp*d, &
            'nearly coincident overlap: the identity term of the self pair, nK = 0')
-    case ('crossing_faces')
-      vc = [0.0_dp, 0.0_dp, 0.0_dp, 0.9_dp, 0.6_dp, -0.5_dp, 0.9_dp, 0.6_dp, 0.5_dp]
-      vj1 = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp]
-      call moments(vj1, vc, 1, (2.0_dp, -0.4_dp), 15, 0, x, st)
-      call moments(vj1, vc, 1, (2.0_dp, -0.4_dp), 15, 40, y, st2)
-      call check(st.eq.0 .and. st2.eq.0 .and. rel([x(1:3, 1:3, 1:4)], &
-           [y(1:3, 1:3, 1:4)]).le.bound, &
-           'shared vertex with crossing faces: split pieces agree with order 40')
-    case ('piercing_stack')
-      ! An edge piercing the face (split into pieces): the result does not depend on what
-      ! an earlier call left on the stack (here the moments of a 1e4 times larger pair).
-      vc = [0.3_dp, 0.3_dp, -0.5_dp, 0.4_dp, 0.2_dp, 0.5_dp, 0.2_dp, 0.4_dp, 0.6_dp]
-      call moments(vj, vc, 1, (2.0_dp, 0.0_dp), 1, 0, x, st)
-      call moments(1.0e4_dp*vj, 1.0e4_dp*vc, 1, (2.0e-4_dp, 0.0_dp), 15, 0, y, st2)
-      call moments(vj, vc, 1, (2.0_dp, 0.0_dp), 15, 0, x1, st3)
-      call moments(vj, vc, 1, (2.0_dp, 0.0_dp), 1, 0, x2, i)
+    case ('contact_stack')
+      ! A vertex on the face (split into pieces): the result does not depend on what an
+      ! earlier call left on the stack (here the moments of a 1e4 times larger pair).
+      vc = partner('vertex_on_face')
+      call moments(vt, vc, 1, (2.0_dp, 0.0_dp), 1, 0, x, st)
+      call moments(1.0e4_dp*vt, 1.0e4_dp*vc, 1, (2.0e-4_dp, 0.0_dp), 15, 0, y, st2)
+      call moments(vt, vc, 1, (2.0_dp, 0.0_dp), 15, 0, x1, st3)
+      call moments(vt, vc, 1, (2.0_dp, 0.0_dp), 1, 0, x2, i)
       call check(st.eq.0 .and. st2.eq.0 .and. st3.eq.0 .and. i.eq.0 .and. &
-           kind_of(vj, vc).eq.pm_kind_contact .and. maxval(abs(x(1:3, 1:3, 1))).gt.0 &
+           kind_of(vt, vc).eq.pm_kind_contact .and. maxval(abs(x(1:3, 1:3, 1))).gt.0 &
            .and. all(x(1:3, 1:3, 1).eq.x2(1:3, 1:3, 1)) .and. &
            all(x(1:3, 1:3, 1).eq.x1(1:3, 1:3, 1)), &
-           'piercing contact: A independent of the stack')
+           'vertex-on-face contact: A independent of the stack')
     case ('needle_subsnap_tip')
       ! A needle whose tip edge is below the snapping distance, touching a triangle at the
       ! tip: no vertex may be snapped onto another vertex of its own triangle.
@@ -161,19 +152,6 @@ contains
            .and. swapdif(x, y).le.bound, &
            'needle with a sub-snap tip edge touching at the tip: evaluated, '// &
            'swap-symmetric')
-    case ('sliver_base_piercing')
-      ! The base edge of a sliver (height 1e-4) pierces the face of a triangle that shares
-      ! its apex: the contact point must be found on the sliver too, in either role.
-      vc = [0.48700258936898466_dp, 0.39606913349082196_dp, 2.3655598481633211_dp, &
-           -0.12085327682170521_dp, -0.39792269889464116_dp, 2.3561675085857221_dp, &
-           0.30466388010130124_dp, 0.15785661485333333_dp, 2.3628393579539324_dp]
-      vj1 = [0.30466388010130124_dp, 0.15785661485333333_dp, 2.3628393579539324_dp, &
-           0.35019904441515237_dp, 0.53785739276371525_dp, 1.4388824413843802_dp, &
-           0.3632704015869479_dp, 0.51526528731118848_dp, 1.9826857895497769_dp]
-      call moments(vj1, vc, 1, (2.4_dp, 0.0_dp), 1, 0, x, st)
-      call moments(vc, vj1, 1, (2.4_dp, 0.0_dp), 1, 0, y, st2)
-      call check(st.eq.0 .and. st2.eq.0 .and. swapdif(x, y).le.bound, &
-           'sliver base piercing a face at the shared apex: both roles agree')
     case ('sliver_1e9')
       ! A sliver of height 1e-9 sharing a vertex at k = 0: two kinks of a middle rule
       ! coincide and leave an empty piece, which must not divide by its length.  The area

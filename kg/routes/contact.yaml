@@ -1,5 +1,5 @@
 - id: route.contact
-  is: non-conforming meet; split into conforming fan, sum piece pairs, map to parent nodes
+  is: T-junction (vertex on edge or face); conforming fan, sum piece pairs, map to parents
   doc: [sec:contact]
   src: [kernel/src/pm_contact.f90#pm_contact_points, kernel/src/pm_contact.f90#pm_split,
         kernel/src/pm_moments.f90#contact_pair, kernel/src/pm_moments.f90#pieces_pair]

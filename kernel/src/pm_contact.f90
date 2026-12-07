@@ -5,7 +5,7 @@ module pm_contact
 ! Constants
   use pm_kinds, only: dp
 ! Interfaces
-  use pm_geom, only: cross3, tri_normal, tri_diam, pt_tri_at, seg_seg_at, seg_hits_at
+  use pm_geom, only: cross3, tri_normal, tri_diam, pt_tri_at
 
   implicit none
 
@@ -30,8 +30,7 @@ contains
 
 !=========================================================================================
 ! n points q within eps of both triangles, shared vertices excluded: vertices on the
-! other, proper edge crossings, edges piercing the other face; n = -1 if more than
-! pm_max_contacts.
+! other (T-junctions), n <= 6.  Healthy mesh: no edge crossings, no piercing.
 
   pure subroutine pm_contact_points(pt, ps, eps, n, q)
     implicit none
@@ -43,39 +42,15 @@ contains
     real(dp), intent(out) :: q(3, pm_max_contacts)
 
 ! Local variables
-    real(dp) :: xc(3), nt(3), ns(3), d, s, t
-    integer :: i, j, i2, j2
-    logical :: hit
+    real(dp) :: xc(3), d
+    integer :: j
 
     n = 0
-    nt = tri_normal(pt)
-    ns = tri_normal(ps)
     do j = 1, 3
       call pt_tri_at(ps(:, j), pt, xc, d)
       if (d.le.eps) call add_point(ps(:, j), pt, ps, eps, n, q)
       call pt_tri_at(pt(:, j), ps, xc, d)
       if (d.le.eps) call add_point(pt(:, j), pt, ps, eps, n, q)
-    end do
-    do i = 1, 3
-      i2 = mod(i, 3) + 1
-      do j = 1, 3
-        j2 = mod(j, 3) + 1
-        if (crossing(pt(:, i), pt(:, i2), ps(:, j), ps(:, j2), eps)) then
-          call seg_seg_at(pt(:, i), pt(:, i2), ps(:, j), ps(:, j2), s, t, d)
-          call add_point(pt(:, i) + s*(pt(:, i2) - pt(:, i)), pt, ps, eps, n, q)
-        end if
-      end do
-      ! Piercing needs both ends clear of the other plane.
-      if (min(abs(dot_product(pt(:, i) - ps(:, 1), ns)), &
-           abs(dot_product(pt(:, i2) - ps(:, 1), ns))).gt.eps) then
-        call seg_hits_at(pt(:, i), pt(:, i2), ps, xc, hit)
-        if (hit) call add_point(xc, pt, ps, eps, n, q)
-      end if
-      if (min(abs(dot_product(ps(:, i) - pt(:, 1), nt)), &
-           abs(dot_product(ps(:, i2) - pt(:, 1), nt))).gt.eps) then
-        call seg_hits_at(ps(:, i), ps(:, i2), pt, xc, hit)
-        if (hit) call add_point(xc, pt, ps, eps, n, q)
-      end if
     end do
 
 ! Finished
@@ -122,8 +97,7 @@ contains
 
 
 !=========================================================================================
-! Appends x to q(:, 1:n) unless within eps of a listed point or a shared vertex; n = -1
-! when full.
+! Appends x to q(:, 1:n) unless within eps of a listed point or a shared vertex.
 
   pure subroutine add_point(x, pt, ps, eps, n, q)
     implicit none
@@ -137,16 +111,11 @@ contains
 ! Local variables
     integer :: i
 
-    if (n.lt.0) return
     do i = 1, n
       if (norm2(x - q(:, i)).le.eps) return
     end do
     if (any(norm2(pt - spread(x, 2, 3), dim=1).le.eps) .and. &
          any(norm2(ps - spread(x, 2, 3), dim=1).le.eps)) return
-    if (n.eq.pm_max_contacts) then
-      n = -1
-      return
-    end if
     n = n + 1
     q(:, n) = x
 

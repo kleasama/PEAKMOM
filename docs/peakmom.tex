@@ -359,8 +359,7 @@ tangential; \code{dir} not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:
 $k$ far from the pair)\\
 4 & \code{DEGENERATE} & degenerate triangle & $2A\le10^{-12}\diam^2$; two vertices closer than
 \code{pm\_snap}\\
-6 & \code{OVERLAPPING} & unusable contact & coplanar overlap polygon degenerate; more than 12
-contact points\\
+6 & \code{OVERLAPPING} & unusable contact & coplanar overlap polygon degenerate\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -410,7 +409,7 @@ peakmom_complex zl[9];
 int st = peakmom_eval_tested_pair(vt, vs, 1.0, 0.0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3,
     NULL, NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 0, zl, NULL, NULL, NULL, NULL, NULL);
 \end{lstlisting}
-Coincident, edge-sharing and crossing triangles use the same call.
+Coincident, edge-sharing and touching triangles use the same call.
 
 \section{Formulations}
 \label{sec:form}
@@ -469,7 +468,7 @@ $\rho$ is the radius about the centroid $c$; distances are divided by $\diam_m$.
 \item $n_{sh}>0$: touching. $n_{sh}=0$: far if $r\ge$ \code{far\_ratio} $=0.25$, else near.
 \item If $n_{sh}<3$ and ($n_{sh}>0$ or $r\le$ \code{pm\_snap}): if the triangles are coplanar
   and their interiors intersect, the class is overlap. Else, if they meet at points other than
-  shared vertices, the class is contact (more than 12 points: status 6).
+  shared vertices, the class is contact.
 \end{algo}
 \begin{table}[H]
 \centering
@@ -530,7 +529,7 @@ far & $r\ge0.25$ & far (\ref{sec:far})\\
 \filldraw[tT] (0,0)--(2.2,0)--(1.0,1.4)--cycle;
 \filldraw[tS] (1.1,0)--(1.9,-1.0)--(0.4,-0.9)--cycle;
 \fill[red!80!black] (1.1,0) circle (3pt);
-\cap{1.2,-1.5}{\textbf{contact}\\ a vertex on an edge, an edge\\ crossing or piercing}
+\cap{1.2,-1.5}{\textbf{contact}\\ a vertex of one\\ on the other}
 \end{scope}
 % overlap
 \begin{scope}[xshift=10.6cm,yshift=-4.9cm]
@@ -606,7 +605,7 @@ shapes as polynomials in $v$ with the strip moments; the result is scaled by $(2
 \label{sec:contact}
 Non-conforming triangles can meet without a shared vertex. \code{pm\_contact\_points} lists the
 contact points beyond shared vertices, within \code{pm\_snap}$\cdot\diam_m$: a vertex on the other
-triangle; a proper edge crossing; an edge piercing the other face. \code{pm\_split} inserts the
+triangle (at most six). \code{pm\_split} inserts the
 points into each triangle as a conforming fan: a point inside a piece cuts it in three, a point on
 a piece edge cuts it in two, a point at a vertex does nothing. Piece pairs then coincide, touch
 or are apart, as the other routes need.
@@ -659,7 +658,7 @@ $T$ is parametrised from its vertex $a$ farthest from $T'$: $\vc x=a+u[(1-v)\vc 
 Jacobian $2Au$. The potentials are singular only where a ray from $a$ passes close to $T'$. Each
 level is a product of panelled Gauss rules of the near order, plus phase points as in
 Section~\ref{sec:touch}. Sinh centres: the closest approaches of the ray to $T'$ and to each edge
-of $T'$; breakpoints: where the ray crosses $T'$. The interval is cut at breakpoints and midway
+of $T'$. The interval is cut midway
 between centres, and each piece is sinh-mapped about its nearest centre. An edge block is one
 level along the edge.
 
@@ -922,8 +921,8 @@ and 13 are one check at the end of \code{pm\_pair\_moments}.}
 % near
 \node[hd] (nh) at (5.6,0) {near: \code{pm\_near\_tri}, $n=12$};
 \node[st=46mm,mS,below=of nh] (na) {\code{setup}: thin test; remainder rule on $T'$ of degree \code{frz\_rem}$(\kappa_d)$ (table slice; Gauss product above 17); $w_qN_j(\vc y_q)$ \tg{S}\rx};
-\node[st=46mm,mS,below=of na] (nb) {apex $a$; $v$-level centres, breaks \tg{S}};
-\node[st=36mm,mS,below=10mm of nb] (nc) {$u$-level centres, breaks \tg{S}};
+\node[st=46mm,mS,below=of na] (nb) {apex $a$; $v$-level centres \tg{S}};
+\node[st=36mm,mS,below=10mm of nb] (nc) {$u$-level centres \tg{S}};
 \node[st=32mm,mV,below=9mm of nc] (nd) {static $s_0,s_r,s_d$: \code{pm\_static\_eval} (thin: per lane) \tg{V8}};
 \node[st=32mm,mV,below=of nd] (ne) {series; remainder $r_a$, $r_c$ over $\vc y_q$ \tg{V32}};
 \node[st=32mm,mR,below=of ne] (nf) {$A$, $C$ $+{=}$ $wN_iS_j$, $wN_iS'_j$ \tg{R}};
@@ -1148,7 +1147,8 @@ Wedges below $3^\circ$ & Not gated.\\
 $|k|\diam>24$ & Not gated. The suites run to $|k|\diam=9.9\cdot10^{7}$ (scale and extreme checks).\\
 $|k|\diam>10^8$; plane wave $|k|\diam>168$ & Status 2.\\
 $2A\le10^{-12}\diam^2$ & Status 4.\\
-More than 12 contact points, degenerate overlap polygon & Status 6.\\
+Degenerate overlap polygon & Status 6.\\
+Piercing or crossing triangles (not a healthy mesh) & Not supported. Classified by distance only; result wrong, status 0.\\
 Third piece split & The piece pair adds nothing (Section~\ref{sec:contact}).\\
 $p>3$, more than 20 functions & Status 2.\\
 \bottomrule
@@ -1180,7 +1180,7 @@ modules below it.
 \code{dm}, \code{r} & $\diam_m$, $r$\\
 \code{nsh}, \code{kind} & $n_{sh}$, class\\
 \code{deg} & far degree $D$\\
-\code{nc}, \code{cp(3,12)} & contact points
+\code{nc}, \code{cp(3,12)} & contact points ($\le6$)
 \end{tabular}};
 \node[box,text width=60mm,below=3mm of pair] (opt) {\textbf{\code{pm\_opts}} (\code{pm\_moments})\\[2pt]
 \begin{tabular}{@{}ll@{}}

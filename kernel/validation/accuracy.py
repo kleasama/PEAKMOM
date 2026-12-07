@@ -3,7 +3,8 @@
     python accuracy.py [--n 12] [--kd 0.5,3,12] [--target 1e-6] [--order 0] [--seed 1]
 
 Classes: self, edge (dihedral 20-180 deg), small-angle edge (1-20 deg), vertex, small-angle vertex (3-16 deg), near
-(gap 0.01-0.25 diam), close (gap 1e-5-1e-2), far (gap 0.26-10), contact (vertex on an edge or a face).  Shapes:
+(gap 0.01-0.25 diam), close (gap 1e-5-1e-2), far (gap 0.26-10), contact (vertex on an edge or a face).  Healthy
+mesh: vertex, contact pairs meet only at one point (redrawn else).  Shapes:
 good (angles > 15 deg), fair (aspect 3-20), thin (aspect 1e2-1e6, reported, not gated).  Error of a pair:
 max|Z - Z*| / max(max|Z*|, 1e-3 max|L*|) over the four blocks; truth Z* at order 32, kept only when order 28
 agrees within target/10.  Exit 1 when a good or fair pair exceeds --target.
@@ -77,15 +78,46 @@ def offset(rng, T, Q, gap):
     return Q2
 
 
+def inside(T, p, tol=1e-9):
+    n = np.cross(T[1] - T[0], T[2] - T[0])
+    return all(np.cross(T[(i + 1) % 3] - T[i], p - T[i]) @ n >= -tol*(n @ n) for i in range(3))
+
+
+def crosses(T, Q, x, tol=1e-9):
+    """True if an edge of Q meets T away from x: T and Q pierce or overlap."""
+    n = normal(T)
+    for i in range(3):
+        a, b = Q[i], Q[(i + 1) % 3]
+        ha, hb = (a - T[0]) @ n, (b - T[0]) @ n
+        if abs(ha) <= tol and abs(hb) <= tol:
+            pts = [a + t*(b - a) for t in np.linspace(0, 1, 33)]
+        elif ha*hb < 0:
+            pts = [a + ha/(ha - hb)*(b - a)]
+        else:
+            pts = []
+        if any(np.linalg.norm(p - x) > 1e-6 and inside(T, p) for p in pts):
+            return True
+    return False
+
+
 def partner(rng, cls, T, shape):
+    while True:
+        Q, x = draw(rng, cls, T, shape)
+        if x is None or not (crosses(T, Q, x) or crosses(Q, T, x)):
+            return Q
+
+
+def draw(rng, cls, T, shape):
+    """Partner and the one point it may share with T (None: no check)."""
     if cls == 'self':
+        return T.copy(), None
         return T.copy()
     if cls in ('edge', 'edge-small'):
-        return fold(T, np.radians(rng.uniform(20, 180) if cls == 'edge' else 10**rng.uniform(0, np.log10(20))))
+        return fold(T, np.radians(rng.uniform(20, 180) if cls == 'edge' else 10**rng.uniform(0, np.log10(20)))), None
     v = rng.integers(3)
     if cls == 'vertex':
         Q = tri(rng, shape)
-        return Q - Q[0] + T[v]
+        return Q - Q[0] + T[v], T[v]
     if cls == 'vertex-small':
         a, n = T[(v + 1) % 3] - T[v], normal(T)
         u, ang = a/np.linalg.norm(a), np.radians(10**rng.uniform(0.5, 1.2))
@@ -93,14 +125,14 @@ def partner(rng, cls, T, shape):
         w = rng.normal(size=3)
         w -= w @ r1*r1
         r2 = np.cos(0.8)*r1 + np.sin(0.8)*w/np.linalg.norm(w)
-        return np.array([T[v], T[v] + r1*rng.uniform(0.5, 1), T[v] + r2*rng.uniform(0.5, 1)])
+        return np.array([T[v], T[v] + r1*rng.uniform(0.5, 1), T[v] + r2*rng.uniform(0.5, 1)]), T[v]
     if cls == 'contact':
         Q = tri(rng, shape)
         x = T[v] + rng.uniform(0.2, 0.8)*(T[(v + 1) % 3] - T[v]) if rng.random() < 0.5 else rng.dirichlet([2] * 3) @ T
-        return Q - Q[0] + x
+        return Q - Q[0] + x, x
     lo, hi = dict(near=(-2, np.log10(0.25)), close=(-5, -2), far=(np.log10(0.26), 1))[cls]
     Q = tri(rng, shape) @ rot(rng.normal(size=3), rng.uniform(0, 0.4 if cls != 'far' else np.pi)).T
-    return offset(rng, T, Q, 10**rng.uniform(lo, hi))
+    return offset(rng, T, Q, 10**rng.uniform(lo, hi)), None
 
 
 def blocks(T, S, k, order):

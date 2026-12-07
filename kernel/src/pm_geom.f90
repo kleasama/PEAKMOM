@@ -25,7 +25,6 @@ module pm_geom
   public :: pt_tri_at
   public :: pt_seg_at
   public :: seg_seg_at
-  public :: seg_hits_at
 
 contains
 
@@ -157,8 +156,8 @@ contains
 
 !=========================================================================================
 ! Distance between closed triangles, 0 if they touch: min of vertex heights with
-! projection inside the other triangle and nine edge distances; 0 if an edge pierces
-! the other face.
+! projection inside the other triangle and nine edge distances.  Healthy mesh: no
+! edge pierces the other face.
 
   pure function tri_dist(a, b) result(d)
     implicit none
@@ -186,13 +185,6 @@ contains
              s, t, e)
         d = min(d, e)
       end do
-      j = mod(i, 3) + 1
-      if (ha(i)*ha(j).lt.0.0_dp) then
-        if (inside(b, nb, a(:, i) + ha(i)/(ha(i) - ha(j))*(a(:, j) - a(:, i)))) d = 0
-      end if
-      if (hb(i)*hb(j).lt.0.0_dp) then
-        if (inside(a, na, b(:, i) + hb(i)/(hb(i) - hb(j))*(b(:, j) - b(:, i)))) d = 0
-      end if
     end do
 
 ! Finished
@@ -221,7 +213,8 @@ contains
 
 
 !=========================================================================================
-! Distance d, segment ab to closed triangle t; closest point xc of t.
+! Distance d, segment ab to closed triangle t; closest point xc of t.  Segment does not
+! cross t (healthy mesh).
 
   pure subroutine seg_tri_at(a, b, t, xc, d)
     implicit none
@@ -233,7 +226,6 @@ contains
 ! Local variables
     real(dp) :: y(3), dj, s, u
     integer :: j
-    logical :: hit
 
     call pt_tri_at(a, t, xc, d)
     call pt_tri_at(b, t, y, dj)
@@ -248,11 +240,6 @@ contains
         xc = t(:, j) + u*(t(:, mod(j, 3) + 1) - t(:, j))
       end if
     end do
-    call seg_hits_at(a, b, t, y, hit)
-    if (hit) then
-      d = 0.0_dp
-      xc = y
-    end if
 
 ! Finished
     return
@@ -376,33 +363,6 @@ contains
     return
   end subroutine seg_seg_at
 
-
-!=========================================================================================
-! hit: segment ab strictly crosses the plane of t and pierces t at xc.
-
-  pure subroutine seg_hits_at(a, b, t, xc, hit)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: a(3), b(3), t(3, 3)
-    real(dp), intent(out) :: xc(3)
-    logical, intent(out) :: hit
-
-! Local variables
-    real(dp) :: n(3), da, db
-
-    n = tri_normal(t)
-    da = dot_product(a - t(:, 1), n)
-    db = dot_product(b - t(:, 1), n)
-    hit = .false.
-    xc = a
-    if (da*db.ge.0.0_dp) return
-    xc = a + da/(da - db)*(b - a)
-    hit = inside(t, n, xc)
-
-! Finished
-    return
-  end subroutine seg_hits_at
 
 
 !=========================================================================================
