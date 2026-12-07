@@ -1,6 +1,6 @@
 - id: route.near
   is: r < 0.25, no shared vertex; outer rule over T of static closed form + smooth remainder
-  doc: [sec:near]
+  doc: [sec:near, fig:near]
   src: [kernel/src/pm_near.f90#pm_near_tri, kernel/src/pm_near.f90#pm_near_edge]
   uses: [route.static, orders.near, orders.kd_band, quad.sinh]
   tests: [test.accuracy, test.operators]

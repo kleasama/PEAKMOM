@@ -15,7 +15,6 @@ static void pair(const char *cls, double *T, double *S) {
   else if (!strcmp(cls, "edge")) { double s[9] = {d, 0, 0, 0, 0, 0, 0.5 * d, -0.7 * d, 0.4 * d}; memcpy(S, s, sizeof s); }
   else if (!strcmp(cls, "vertex")) { double s[9] = {0, 0, 0, -0.9 * d, -0.2 * d, 0.3 * d, -0.4 * d, -0.9 * d, -0.2 * d}; memcpy(S, s, sizeof s); }
   else if (!strcmp(cls, "contact")) { double s[9] = {0.5 * d, 0, 0, 0.6 * d, -0.7 * d, 0.3 * d, 0.2 * d, -0.6 * d, -0.4 * d}; memcpy(S, s, sizeof s); }
-  else if (!strcmp(cls, "piercing")) { double s[9] = {0.4 * d, 0.3 * d, -0.5 * d, 0.2 * d, 0.2 * d, 0.6 * d, 0.9 * d, -0.4 * d, 0.3 * d}; memcpy(S, s, sizeof s); }
   else if (!strcmp(cls, "overlap")) for (j = 0; j < 9; j++) S[j] = t[j] + d * (j % 3 == 0 ? 0.3 : j % 3 == 1 ? 0.1 : 0);
   else if (!strcmp(cls, "near")) for (j = 0; j < 9; j++) S[j] = t[j] + d * (j % 3 == 1 ? 0.05 : 0.1);
   else for (j = 0; j < 9; j++) S[j] = t[j] + d * (j % 3 == 0 ? 3 : j % 3 == 1 ? 0.4 : 0.7);

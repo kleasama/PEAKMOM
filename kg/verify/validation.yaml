@@ -4,6 +4,12 @@
   doc: [ch:accuracy, tab:limits]
   src: [kernel/validation/accuracy.py]
   val: {target: 1e-6, truth_order: 32, seeds: [1, 2, 4, 5], kd: [0.5, 3, 12, 24]}
+  uses: [contract.mesh]
+  reuse: true
+- id: contract.mesh
+  is: healthy mesh; pairs meet at shared vertices, edges or T-junctions; no piercing
+  doc: [tab:limits]
+  src: [kernel/validation/accuracy.py#crosses]
   reuse: true
 - id: val.reference
   is: independent integrator, coordinate maps only; writes test/reference*.txt
@@ -26,7 +32,7 @@
   src: [kernel/validation/emcc.py]
 - id: val.instr
   is: callgrind instruction counts; 0.5 % gate vs data/instr.json
-  doc: [tab:scripts, tab:cost]
+  doc: [tab:scripts, fig:cost]
   src: [kernel/validation/instr.py, kernel/validation/instr.c, kernel/validation/data/instr.json]
 - id: val.bench
   is: microseconds per pair by class

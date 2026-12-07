@@ -376,8 +376,7 @@ contains
 
 !=========================================================================================
 ! Contact at nc points cp beyond shared vertices: both triangles split there into pieces
-! (pieces_pair does the rest).  nc < 0 (> pm_max_contacts) reported as overlapping;
-! done false if no split.
+! (pieces_pair does the rest); done false if no split.
 
   pure recursive subroutine contact_pair(pt, ps, p, k, parts, nc, cp, opts, a, b, c, d, &
        status, done)
@@ -397,8 +396,6 @@ contains
     integer :: st(3, pm_max_pieces), ss(3, pm_max_pieces), nt, ns
 
     status = pm_err_overlapping
-    done = .true.
-    if (nc.lt.0) return
     xt(:, 1:3) = pt
     xt(:, 4:3 + nc) = cp(:, 1:nc)
     xs(:, 1:3) = ps

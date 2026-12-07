@@ -4,7 +4,7 @@
                     [--save FILE] [--compare FILE] [--tol 0.5]
 
 The SSE2 library is the one valgrind can execute; per-class pairs are L|nK RWG at k diam 2.4 and 24, default
-orders, one call per pair (piercing and overlap pairs a tenth as many), point the potentials at a point 0.1 diam
+orders, one call per pair (overlap pairs a tenth as many), point the potentials at a point 0.1 diam
 above the centroid, pw the plane-wave moment for one direction, and the fill is an icosphere (level 2: 320
 triangles) at ka 4.5, L|nK, one call per pair.  The runs go in parallel, one per CPU, the longest first.  --save writes
 the counts per pair as a baseline (data/instr.json is the tracked one); --compare runs at the baseline's library,
@@ -26,8 +26,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-CLASSES = ('self', 'edge', 'vertex', 'contact', 'piercing', 'overlap', 'near', 'far', 'point', 'pw')
-FEW = ('piercing', 'overlap')
+CLASSES = ('self', 'edge', 'vertex', 'contact', 'overlap', 'near', 'far', 'point', 'pw')
+FEW = ('overlap',)
 COLS = ('2.4', '24')
 
 

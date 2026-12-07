@@ -3,12 +3,15 @@
 \usepackage[T1]{fontenc}
 \usepackage{lmodern,microtype}
 \usepackage{amsmath,amssymb,booktabs,array,longtable}
-\usepackage{listings,xcolor,tikz}
-\usetikzlibrary{calc,arrows.meta,positioning,fit}
+\usepackage{listings,xcolor,tikz,pgfplots,float}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{calc,arrows.meta,positioning,fit,patterns}
 \tikzset{st/.style={draw,rounded corners=2pt,align=center,font=\scriptsize,inner sep=2pt,text width=#1},
   st/.default=40mm,hd/.style={font=\footnotesize\bfseries},lab/.style={font=\scriptsize\itshape,inner sep=1pt},
   mV/.style={fill=blue!22},mv/.style={fill=blue!7},mP/.style={fill=green!20},mR/.style={fill=orange!22},
-  mS/.style={fill=gray!14},lp/.style={draw,dashed,rounded corners=3pt,inner sep=2pt},dep/.style={-{Latex[length=1.6mm]},semithick}}
+  mS/.style={fill=gray!14},lp/.style={draw,dashed,rounded corners=3pt,inner sep=2pt},dep/.style={-{Latex[length=1.6mm]},semithick},
+  tT/.style={fill=black!10,draw,thick},tS/.style={fill=blue!12,draw=blue!70!black,thick},
+  sg/.style={red!80!black,line width=1.6pt},box/.style={draw,rounded corners=2pt,align=left,font=\scriptsize,inner sep=3pt}}
 \newcommand{\tg}[1]{\,\textbf{[#1]}}
 \newcommand{\ru}{\,$\circlearrowleft_1$}
 \newcommand{\rx}{\,$\circlearrowleft_\ast$}
@@ -31,26 +34,82 @@
 \setlength{\parskip}{3pt}
 \setlength{\parindent}{0pt}
 \renewcommand{\arraystretch}{1.15}
-
-\title{PEAKMOM 1.0\\[6pt]\large Method-of-Moments Integrals for Flat Triangles}
-\author{Klearchos Samaras}
-\date{}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.8}
+\makeatletter
+\def\@makechapterhead#1{{\raggedright\normalfont\huge\bfseries\thechapter\quad#1\par}\nobreak\vskip 14pt}
+\makeatother
 
 \begin{document}
-\hypersetup{pageanchor=false}
-\maketitle
-\hypersetup{pageanchor=true}
-\tableofcontents
+\begin{center}
+{\LARGE\bfseries PEAKMOM 1.0}\\[4pt]
+{\large Method-of-Moments integrals for flat triangles}\\[4pt]
+Klearchos Samaras
+\end{center}
+\makeatletter
+\section*{Contents}
+{\small\setlength{\parskip}{0pt}\@starttoc{toc}}
+\makeatother
 
 %======================================================================================
-\chapter{What PEAKMOM computes}
+\chapter{Overview}
 \label{ch:what}
 
-PEAKMOM is a C-ABI shared library (Fortran 2018 and one C file, no dependencies). It gives the
+PEAKMOM is a C-ABI library (Fortran 2018 and one C file, no dependencies). It gives the
 Galerkin Method-of-Moments integrals over flat triangles: the singular, near-singular and
 regular Helmholtz double integrals of a pair, the potentials of a triangle at points, and
-plane-wave moments. The caller keeps mesh, unknowns, assembly and solver. A triangle is nine
-doubles; shared vertices, contacts and overlaps are found from the coordinates.
+plane-wave moments. The caller keeps mesh, unknowns, assembly and solver
+(Figure~\ref{fig:overview}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+\node[box,text width=27mm,minimum height=58mm,fill=gray!8] (c) at (-0.6,0) {\textbf{Caller}\\[3pt]
+mesh, vertex arrays\\[2pt] unknowns: RWG $=$ two half-RWG\\[2pt] assembly $Z=\mathsf T L\mathsf T^T$\\[2pt]
+right-hand side\\[2pt] solver, far field};
+\node[box,text width=40mm,fill=blue!6] (e1) at (6.6,1.8) {\textbf{tested pair}\\ \code{peakmom\_eval\_tested\_pair}};
+\node[box,text width=40mm,fill=blue!6] (e2) at (6.6,0) {\textbf{point potentials}\\ \code{peakmom\_eval\_point\_moments}};
+\node[box,text width=40mm,fill=blue!6] (e3) at (6.6,-1.8) {\textbf{plane-wave moment}\\ \code{peakmom\_eval\_pw\_moment}};
+\node[box,text width=29mm,fill=orange!10] (k) at (12.2,0) {\textbf{inside}\\[2pt] checks\\ classify (Ch.~\ref{ch:routes})\\
+route: touching, near, far, pieces\\ frozen orders (Ch.~\ref{ch:orders})\\ moments $A,B,C,D,G$\\ compose blocks};
+\node[fit=(e1)(e3)(k),draw,dashed,rounded corners=3pt,inner sep=5pt,label={[font=\footnotesize\bfseries]above:PEAKMOM}] (lib) {};
+\draw[dep] ($(c.east)+(0,1.95)$) -- node[above,font=\tiny]{$T,T',k$, basis, \code{ops}} (e1.west|-0,1.95);
+\draw[dep] (e1.west|-0,1.65) -- node[below,font=\tiny]{$L,nL,K,nK$; $i_4$} ($(c.east)+(0,1.65)$);
+\draw[dep] ($(c.east)+(0,0.15)$) -- node[above,font=\tiny]{$T'$, $k$, points} (e2.west|-0,0.15);
+\draw[dep] (e2.west|-0,-0.15) -- node[below,font=\tiny]{$S_j,S'_j,\nabla S_j$} ($(c.east)+(0,-0.15)$);
+\draw[dep] ($(c.east)+(0,-1.65)$) -- node[above,font=\tiny]{$T'$, $k$, $\hat{\vc d}$} (e3.west|-0,-1.65);
+\draw[dep] (e3.west|-0,-1.95) -- node[below,font=\tiny]{$P_j(\hat{\vc d})$} ($(c.east)+(0,-1.95)$);
+\draw[dep,dashed] (e1.east) -- (k.west|-e1.east);
+\draw[dep,dashed] (e2.east) -- (k.west);
+\draw[dep,dashed] (e3.east) -- (k.west|-e3.east);
+\end{tikzpicture}
+\caption{Caller and library. A triangle is nine doubles. Shared vertices, contacts and overlaps
+are found from the coordinates.}
+\label{fig:overview}
+\end{figure}
+
+\section{Notation}
+\label{sec:notation}
+\begin{table}[H]
+\centering
+\caption{Symbols.}\label{tab:notation}
+\begin{tabular}{@{}lp{124mm}@{}}
+\toprule
+symbol & meaning\\
+\midrule
+$T$, $T'$ & test triangle (points $\vc x$), source triangle (points $\vc y$)\\
+$\diam$, $\diam_m$ & longest edge; larger $\diam$ of a pair\\
+$\kappa_d$ & $|k|\diam_m$ (pair); $|k|\diam T'$ (point, plane wave)\\
+$r$ & distance of the pair over $\diam_m$ (Algorithm~\ref{alg:classify})\\
+$n_{sh}$ & shared vertices, 0 to 3\\
+$p$, $M$ & shape order 1 to 3; $M=(p+1)(p+2)/2$ shapes $N_j$\\
+$A,B,C,D,G$ & moments of a pair (Section~\ref{sec:moments})\\
+$L,nL,K,nK$ & tested blocks (Table~\ref{tab:ops}); $i_4$: identity term (Section~\ref{sec:jump})\\
+$n$, $D$ & base order (Gauss points per panel); far rule degree (Chapter~\ref{ch:orders})\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Conventions}
 \begin{longtable}{@{}p{30mm}p{128mm}@{}}
@@ -72,7 +131,7 @@ Arrays & Column-major. Complex values: \code{double \_Complex}. A block $X(i,j)$
 \code{x[i + nbf\_t*j]}.\\
 \bottomrule
 \end{longtable}
-\begin{figure}[h]
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}[>=Stealth,font=\small,line join=round]
 % triangle, edges opposite the vertices, in-plane normals, half RWG of vertex 1
@@ -121,6 +180,10 @@ vertex $l$, outward in-plane normal $\mh_l$, half-RWG $\vc f_1$ (family 1). Righ
 where a caller basis is tabulated.}
 \label{fig:conv}
 \end{figure}
+
+%======================================================================================
+\chapter{Mathematics}
+\label{ch:math}
 
 \section{Moments}
 \label{sec:moments}
@@ -173,7 +236,7 @@ Z^{K}_{ab}&=-\sum_{ij}C_{ij}\,\vc a_i\!\cdot\!\vc w_j
 -\sum_{ij}A_{ij}(\vc a\!\cdot\!\nrmp)_i(\nabla'\!\cdot\!\vc w)_j.
 \end{align}
 The four operator bits select $\vc a$ and the terms kept:
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Operators.}\label{tab:ops}
 \begin{tabular}{@{}lllp{90mm}@{}}
@@ -205,28 +268,9 @@ where $N'_q$ is the shape of the permuted copy. $G$ uses the exact Dunavant rule
 For a coplanar overlap, $G$ is integrated over the overlap polygon (Section~\ref{sec:contact}).
 For every other pair, $i_4=0$.
 
-\paragraph{PEC.}
-EFIE: $\eta\,Z^{L}I=\langle\vc f,\vc E^{inc}\rangle$. MFIE (exterior side, outward $\nrm$):
-\begin{equation}
-\big(Z^{nK}+\tfrac12 i_4^{nK}\big)I=\langle\vc f,\nrm\times\vc H^{inc}\rangle,\qquad
-i_4^{nK}=\langle\vc f_a,\vc f_b\rangle .
-\end{equation}
-CFIE: $\tfrac12(\text{EFIE}+\eta\,\text{MFIE})$. For $\vc E^{inc}=E_0\hat{\vc e}\,e^{\ii k\hat{\vc d}\cdot\vc r}$
-the right-hand side of the EFIE is $E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$.
-
-\paragraph{Penetrable body (PMCHWT).}
-Body ($k_2$, $\eta_2$) in medium 1 ($k_1$, $\eta_1$). With the principal-value blocks of both media:
-\begin{equation}
-\begin{bmatrix}\eta_1Z^{L}_1+\eta_2Z^{L}_2 & Z^{K}_1+Z^{K}_2\\
--(Z^{K}_1+Z^{K}_2) & Z^{L}_1/\eta_1+Z^{L}_2/\eta_2\end{bmatrix}
-\begin{bmatrix}I_J\\ I_M\end{bmatrix}=
-\begin{bmatrix}\langle\vc f,\vc E^{inc}\rangle\\ \langle\vc f,\vc H^{inc}\rangle\end{bmatrix}.
-\end{equation}
-No $i_4$: the exterior and interior traces cancel.
-
 \section{Built-in bases}
 \label{sec:bases}
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Bases (\code{fam}).}\label{tab:fam}
 \begin{tabular}{@{}llp{100mm}@{}}
@@ -244,7 +288,6 @@ largest entry\\
 A half-RWG belongs to one triangle. The caller joins two halves into an RWG unknown
 (Section~\ref{sec:example}).
 
-
 %======================================================================================
 \chapter{API}
 \label{ch:api}
@@ -252,7 +295,7 @@ A half-RWG belongs to one triangle. The caller joins two halves into an RWG unkn
 \section{Entries}
 Declarations: \code{kernel/peakmom.h}. Each entry returns a status (Table~\ref{tab:status}) and
 writes no result if the status is not 0. Complex $k$ is passed as \code{kre}, \code{kim}.
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Entries.}\label{tab:entries}
 \begin{tabular}{@{}lp{112mm}@{}}
@@ -270,7 +313,7 @@ points.\\
 \end{tabular}
 \end{table}
 
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Arguments of \code{peakmom\_eval\_tested\_pair}.}\label{tab:args}
 \begin{tabular}{@{}lp{118mm}@{}}
@@ -299,7 +342,7 @@ $(3,npts)$; outputs \code{s}, \code{sp} $(M,npts)$ and \code{gs} $(3,M,npts)$, a
 \code{peakmom\_eval\_pw\_moment(vs, kre, kim, p, dir, order, pmom)}: \code{pmom} $(M)$;
 \code{dir} has unit length to $10^{-9}$.
 
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Status codes.}\label{tab:status}
 \begin{tabular}{@{}cllp{72mm}@{}}
@@ -316,14 +359,13 @@ tangential; \code{dir} not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:
 $k$ far from the pair)\\
 4 & \code{DEGENERATE} & degenerate triangle & $2A\le10^{-12}\diam^2$; two vertices closer than
 \code{pm\_snap}\\
-6 & \code{OVERLAPPING} & unusable contact & coplanar overlap polygon degenerate; more than 12
-contact points\\
+6 & \code{OVERLAPPING} & unusable contact & coplanar overlap polygon degenerate\\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \section{Gateways}
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Gateways.}\label{tab:gate}
 \begin{tabular}{@{}lp{40mm}p{78mm}@{}}
@@ -344,9 +386,12 @@ blocks as \code{(nbf\_t, nbf\_s)} arrays and caller tables as \code{fk} $(nbf,M,
 \code{dnxf} $(nbf,M)$.
 
 \section{Threading}
-The entries are reentrant: no global state after the first call, which fills the quadrature
-tables once under a lock. The library starts no thread. The caller may call from any number of
+The entries are pure: no state, no initialisation call, no thread. Call them from any number of
 threads.
+
+%======================================================================================
+\chapter{Use}
+\label{ch:use}
 
 \section{First call}
 Two triangles 2~m apart, $3\times3$ block of their half-RWG functions, in Python:
@@ -364,7 +409,29 @@ peakmom_complex zl[9];
 int st = peakmom_eval_tested_pair(vt, vs, 1.0, 0.0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3,
     NULL, NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 0, zl, NULL, NULL, NULL, NULL, NULL);
 \end{lstlisting}
-Coincident, edge-sharing and crossing triangles use the same call.
+Coincident, edge-sharing and touching triangles use the same call.
+
+\section{Formulations}
+\label{sec:form}
+\paragraph{PEC.}
+EFIE: $\eta\,Z^{L}I=\langle\vc f,\vc E^{inc}\rangle$. MFIE (exterior side, outward $\nrm$):
+\begin{equation}
+\big(Z^{nK}+\tfrac12 i_4^{nK}\big)I=\langle\vc f,\nrm\times\vc H^{inc}\rangle,\qquad
+i_4^{nK}=\langle\vc f_a,\vc f_b\rangle .
+\end{equation}
+CFIE: $\tfrac12(\text{EFIE}+\eta\,\text{MFIE})$. For $\vc E^{inc}=E_0\hat{\vc e}\,e^{\ii k\hat{\vc d}\cdot\vc r}$
+the right-hand side of the EFIE is $E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$.
+
+\paragraph{Penetrable body (PMCHWT).}
+Body ($k_2$, $\eta_2$) in medium 1 ($k_1$, $\eta_1$). With the principal-value blocks of both media:
+\begin{equation}
+\begin{bmatrix}\eta_1Z^{L}_1+\eta_2Z^{L}_2 & Z^{K}_1+Z^{K}_2\\
+-(Z^{K}_1+Z^{K}_2) & Z^{L}_1/\eta_1+Z^{L}_2/\eta_2\end{bmatrix}
+\begin{bmatrix}I_J\\ I_M\end{bmatrix}=
+\begin{bmatrix}\langle\vc f,\vc E^{inc}\rangle\\ \langle\vc f,\vc H^{inc}\rangle\end{bmatrix}.
+\end{equation}
+No $i_4$: the exterior and interior traces cancel.
+
 
 \section{Example: PEC plate}
 \label{sec:example}
@@ -387,8 +454,8 @@ RCS of a $1\lambda\times1\lambda$ PEC plate by RWG Galerkin EFIE. \code{ctest} r
 
 \section{Classification}
 \label{sec:classify}
-\code{pm\_classify} sorts a pair of checked triangles into one class. $\diam_m$ is the larger of
-the two diameters; $\rho$ is the radius about the centroid $c$; distances are divided by $\diam_m$.
+\code{pm\_classify} sorts a pair of checked triangles into one class (Figure~\ref{fig:classes}).
+$\rho$ is the radius about the centroid $c$; distances are divided by $\diam_m$.
 \begin{algo}{(\code{pm\_classify})}\label{alg:classify}
 \item If $|k|\diam_m>10^8$: status 2.
 \item Translate both triangles by $-p'_1$. Sphere gap
@@ -401,9 +468,9 @@ the two diameters; $\rho$ is the radius about the centroid $c$; distances are di
 \item $n_{sh}>0$: touching. $n_{sh}=0$: far if $r\ge$ \code{far\_ratio} $=0.25$, else near.
 \item If $n_{sh}<3$ and ($n_{sh}>0$ or $r\le$ \code{pm\_snap}): if the triangles are coplanar
   and their interiors intersect, the class is overlap. Else, if they meet at points other than
-  shared vertices, the class is contact (more than 12 points: status 6).
+  shared vertices, the class is contact.
 \end{algo}
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Classes and routes.}\label{tab:classes}
 \begin{tabular}{@{}llp{60mm}@{}}
@@ -418,6 +485,64 @@ far & $r\ge0.25$ & far (\ref{sec:far})\\
 \bottomrule
 \end{tabular}
 \end{table}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.72,font=\scriptsize,line join=round]
+\def\cap#1#2{\node[align=center,text width=30mm,anchor=north] at (#1) {#2};}
+% self
+\begin{scope}
+\filldraw[tT] (0,0)--(2.2,0)--(0.8,1.5)--cycle;
+\draw[blue!70!black,thick,dashed,pattern=north east lines,pattern color=blue!50] (0,0)--(2.2,0)--(0.8,1.5)--cycle;
+\draw[sg] (0,0)--(2.2,0)--(0.8,1.5)--cycle;
+\cap{1.1,-1.5}{\textbf{self}\\ $n_{sh}=3$, $T=T'$}
+\end{scope}
+% edge
+\begin{scope}[xshift=4.2cm]
+\filldraw[tT] (0,0)--(2.2,0)--(0.8,1.4)--cycle;
+\filldraw[tS] (0,0)--(2.2,0)--(1.4,-1.2)--cycle;
+\draw[sg] (0,0)--(2.2,0);
+\cap{1.1,-1.5}{\textbf{edge}\\ $n_{sh}=2$}
+\end{scope}
+% vertex
+\begin{scope}[xshift=9.2cm]
+\filldraw[tT] (0,0)--(1.7,0.5)--(0.5,1.5)--cycle;
+\filldraw[tS] (0,0)--(-1.4,-0.2)--(-0.4,-1.3)--cycle;
+\fill[red!80!black] (0,0) circle (3pt);
+\cap{0.2,-1.5}{\textbf{vertex}\\ $n_{sh}=1$}
+\end{scope}
+% near
+\begin{scope}[xshift=13.2cm]
+\filldraw[tT] (0,0)--(1.8,0)--(0.7,1.3)--cycle;
+\filldraw[tS] (0.3,-0.3)--(2.0,-0.4)--(1.1,-1.4)--cycle;
+
+\cap{1.0,-1.5}{\textbf{near}\\ $n_{sh}=0$, $r<0.25$}
+\end{scope}
+% far
+\begin{scope}[yshift=-4.9cm]
+\filldraw[tT] (0,0)--(1.2,0)--(0.4,0.9)--cycle;
+\filldraw[tS] (2.0,-0.9)--(3.1,-0.7)--(2.5,0.1)--cycle;
+\draw[<->] (1.0,0.2)--(2.45,-0.35);
+\cap{1.5,-1.5}{\textbf{far}\\ $r\ge0.25$}
+\end{scope}
+% contact
+\begin{scope}[xshift=5.2cm,yshift=-4.9cm]
+\filldraw[tT] (0,0)--(2.2,0)--(1.0,1.4)--cycle;
+\filldraw[tS] (1.1,0)--(1.9,-1.0)--(0.4,-0.9)--cycle;
+\fill[red!80!black] (1.1,0) circle (3pt);
+\cap{1.2,-1.5}{\textbf{contact}\\ a vertex of one\\ on the other}
+\end{scope}
+% overlap
+\begin{scope}[xshift=10.6cm,yshift=-4.9cm]
+\filldraw[tT] (0,0)--(2.2,0)--(0.8,1.4)--cycle;
+\filldraw[tS,fill opacity=0.6] (0.7,0.3)--(2.6,0.5)--(1.6,1.5)--cycle;
+\cap{1.3,-1.5}{\textbf{overlap}\\ coplanar, interiors meet}
+\end{scope}
+\end{tikzpicture}
+\caption{Pair classes (Algorithm~\ref{alg:classify}). Grey: $T$. Blue: $T'$. Red: shared simplex
+$\sigma$ of a touching pair, or a contact point.}
+\label{fig:classes}
+\end{figure}
+
 The edge blocks $B$ and $D$ are classified by their own edge: touching if an end of the edge is a
 vertex of the other triangle; near if the distance of the edge to the other triangle is below
 $0.25\diam_m$; else far.
@@ -436,7 +561,7 @@ depends on up to three face levels: outer $o$, middle $\vartheta$, inner $v$. Th
 $e^{\ii kt r_z}/(4\pi t r_z)$, $r_z=|\vc z_p|$. The radial Jacobian leaves the weight
 $t^{k_a}(1-t)^{k_b}$, $k_b=d_\sigma$, $k_a=2-d_\sigma$ (triangle pairs) or $1-d_\sigma$
 (edge and triangle): $1/R$ cancels exactly. The same holds for $\partial_{n'}g$.
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Touching cases.}\label{tab:touch}
 \begin{tabular}{@{}lccp{36mm}p{30mm}@{}}
@@ -480,7 +605,7 @@ shapes as polynomials in $v$ with the strip moments; the result is scaled by $(2
 \label{sec:contact}
 Non-conforming triangles can meet without a shared vertex. \code{pm\_contact\_points} lists the
 contact points beyond shared vertices, within \code{pm\_snap}$\cdot\diam_m$: a vertex on the other
-triangle; a proper edge crossing; an edge piercing the other face. \code{pm\_split} inserts the
+triangle (at most six). \code{pm\_split} inserts the
 points into each triangle as a conforming fan: a point inside a piece cuts it in three, a point on
 a piece edge cuts it in two, a point at a vertex does nothing. Piece pairs then coincide, touch
 or are apart, as the other routes need.
@@ -533,7 +658,7 @@ $T$ is parametrised from its vertex $a$ farthest from $T'$: $\vc x=a+u[(1-v)\vc 
 Jacobian $2Au$. The potentials are singular only where a ray from $a$ passes close to $T'$. Each
 level is a product of panelled Gauss rules of the near order, plus phase points as in
 Section~\ref{sec:touch}. Sinh centres: the closest approaches of the ray to $T'$ and to each edge
-of $T'$; breakpoints: where the ray crosses $T'$. The interval is cut at breakpoints and midway
+of $T'$. The interval is cut midway
 between centres, and each piece is sinh-mapped about its nearest centre. An edge block is one
 level along the edge.
 
@@ -543,6 +668,30 @@ $\gamma=(\diam'\diam_m/2|T'|)^{p+1}$ (\code{shape\_cond}). If $10^{-15}\gamma>10
 $10^{-15}\gamma\sum_{q\le3}(|k|d_{max})^{2q}/(2q)!>10^{-9}$ and $\gamma>100$, $T'$ is collapsed from
 its sharpest vertex $c$, $\vc y=c+u\vc d$, and the static moments $\int N_jR^q$ are exact per ray
 (recurrence in $u$ from stable bases; Gauss--Legendre if the field point is far from the ray).
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=1.0,font=\scriptsize,line join=round]
+\coordinate (a) at (0,0); \coordinate (b) at (5,-1.0); \coordinate (c) at (5,1.6);
+\filldraw[tT] (a)--(b)--(c)--cycle;
+\filldraw[tS] (5.35,-0.6)--(7.0,-0.2)--(5.6,1.2)--cycle;
+\foreach \v in {0.08,0.22,0.38,0.5,0.62,0.78,0.92}
+  \draw[black!45] (a)--($(b)!\v!(c)$);
+\node[left] at (a) {$a$}; \node[below] at (b) {$b$}; \node[above] at (c) {$c$};
+\node at (6.05,0.15) {$T'$}; \node at (2.0,0.25) {$T$};
+% sinh-clustered points on one ray towards T'
+\coordinate (e) at ($(b)!0.5!(c)$);
+\foreach \u in {0.12,0.35,0.58,0.76,0.87,0.93,0.965,0.985,0.995}
+  \fill[red!80!black] ($(a)!\u!(e)$) circle (1.4pt);
+\draw[->,red!80!black] (3.6,-1.5) node[below,align=center]{nodes cluster at the closest\\ approach of the ray to $T'$} -- ($(a)!0.95!(e)+(0,-0.1)$);
+\draw[->] (a) -- ++(0.9,-0.18) node[below] {$u$};
+\draw[->] ($(b)!0.15!(c)+(0.25,0)$) -- ($(b)!0.45!(c)+(0.25,0)$) node[right,pos=0.5] {$v$};
+\end{tikzpicture}
+\caption{Collapsed outer rule of a near pair. Rays run from the apex $a$ of $T$ (farthest from $T'$)
+to edge $(b,c)$; $v$ selects the ray, $u$ runs along it. Each level is sinh-mapped about its closest
+approaches to $T'$ and its edges.}
+\label{fig:near}
+\end{figure}
+
 
 \section{Far pairs}
 \label{sec:far}
@@ -581,7 +730,7 @@ initialisation call. \code{validation/gen\_tables.py} writes \code{pm\_tables.f9
 the file with a fresh run. Derived values (points, weights, weighted shapes) are literals,
 bitwise equal to IEEE double arithmetic on the source literals: large constant expressions
 exhaust the memory of ifx. Triangle weights sum to 1.
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Compile-time rules.}\label{tab:rules}
 \begin{tabular}{@{}lp{50mm}p{62mm}@{}}
@@ -610,9 +759,35 @@ constant expressions of literals.
 \chapter{Frozen orders}
 \label{ch:orders}
 The orders are constants (\code{pm\_moments}). They are set so that every pair class meets
-$10^{-6}$ (Chapter~\ref{ch:accuracy}). The code never changes an order at run time. $\kappa_d=|k|\diam_m$
-($\diam_m$: larger diameter of the pair); $r$: distance over $\diam_m$ (Algorithm~\ref{alg:classify}).
-\begin{table}[h]
+$10^{-6}$ (Chapter~\ref{ch:accuracy}). No order changes at run time. Figure~\ref{fig:orders}
+plots Tables~\ref{tab:fixed} and~\ref{tab:band}.
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[name=a1,width=78mm,height=58mm,xmode=log,xmin=0.1,xmax=100,ymin=0,ymax=44,
+  xlabel={$\kappa_d$},ylabel={degree},title={\small (a) near remainder and far degree},
+  legend style={font=\tiny,at={(0.5,-0.32)},anchor=north,legend columns=2,draw=none},tick label style={font=\scriptsize},
+  label style={font=\scriptsize},const plot,thick]
+\addplot[black] coordinates {(0.1,6)(1,8)(2,10)(4,14)(8,22)(16,40)(100,40)};
+\addplot[blue!80!black] coordinates {(0.1,24)(1,24)(2,24)(4,24)(8,28)(16,32)(100,32)};
+\addplot[orange!90!black] coordinates {(0.1,12)(1,12)(2,14)(4,16)(8,26)(16,32)(100,32)};
+\addplot[green!50!black,dashed] coordinates {(0.1,8)(1,10)(2,12)(4,16)(8,26)(16,32)(100,32)};
+\legend{near remainder,far $r<0.5$,far $0.5\le r<1$,far $r\ge1$}
+\end{axis}
+\begin{axis}[at={(a1.east)},anchor=west,xshift=14mm,width=78mm,height=58mm,xmin=0,xmax=170,ymin=0,ymax=68,
+  xlabel={$\kappa_d=|k|\diam T'$},ylabel={$n$},title={\small (b) plane-wave Gauss points, Eq.~\eqref{eq:npw}},
+  tick label style={font=\scriptsize},label style={font=\scriptsize},thick]
+\addplot[black,domain=0.01:168,samples=200] {ceil(min(65,4.75+0.26*x+0.7*(64*x)^(1/3)))};
+\addplot[red!80!black,dashed,thin] coordinates {(168,0)(168,68)};
+\node[font=\tiny,anchor=east] at (axis cs:166,10) {status 2 beyond};
+\end{axis}
+\end{tikzpicture}
+\caption{Frozen orders against $\kappa_d$. Fixed orders (Table~\ref{tab:fixed}) do not depend on
+$\kappa_d$.}
+\label{fig:orders}
+\end{figure}
+
+\begin{table}[H]
 \centering
 \caption{Fixed orders.}\label{tab:fixed}
 \begin{tabular}{@{}llc@{}}
@@ -638,7 +813,7 @@ common vertex, the least of the angles between the edge rays of the two triangle
 edge ray and its projection on the plane of the other triangle (if the projection lies in the
 other cone), and $0^\circ$ if the line of intersection of the two planes enters both cones.
 
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Orders by $\kappa_d$ band: near remainder degree and far degree.}\label{tab:band}
 \begin{tabular}{@{}lcccccc@{}}
@@ -666,7 +841,7 @@ Data flow of the three callbacks. Arrows: data dependencies. Fill and tag: mode
 (Table~\ref{tab:modes}). Marks $\circlearrowleft_1$, $\circlearrowleft_\ast$: quantity built again
 that one call, or many calls, could share (Table~\ref{tab:reuse}). Cost shares: Table~\ref{tab:share}.
 
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Modes.}\label{tab:modes}
 \begin{tabular}{@{}cll@{}}
@@ -686,53 +861,56 @@ The library starts no thread; P and R loops are candidates.
 %--------------------------------------------------------------------------------------
 \section{Tested pair}
 \label{sec:flow-tested}
-\begin{figure}[p]
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}
-\node[st=70mm,mS] (t1) at (0,0) {1 argument checks: $p$, \code{ops}, \code{order}, families, pointers \tg{S}};
-\node[st=70mm,mS] (t2) at (0,-1.0) {2 rule tables: compile-time (Table~\ref{tab:rules}); no work \tg{S}};
-\node[st=56mm,mP] (t3a) at (-3.3,-2.0) {3 \code{side}$(T)$: \code{tri\_check}, family, $\nrm$, $\diam$, $\sum p$, $\rho$ \tg{P}\rx};
-\node[st=56mm,mP] (t3b) at (3.3,-2.0) {3 \code{side}$(T')$: same \tg{P}\rx};
-\node[st=70mm,mS] (t4) at (0,-3.2) {4 \code{pm\_classify}: sphere gap $r$; snap, $n_{sh}$, distance; class (Alg.~\ref{alg:classify}) \tg{S}};
-\node[st=44mm,mS] (f1) at (-5.4,-4.6) {5 $D=$ \code{frz\_far}$(\kappa_d,r)$ \tg{S}};
-\node[st=44mm,mR] (f2) at (-5.4,-5.6) {6 \code{pm\_far\_tri}: $A$; $G$ if \code{ops} $\ni$ nL, K, nK (Fig.~\ref{fig:flow-routes}) \tg{R}};
-\node[st=44mm,mv] (f3) at (-5.4,-6.8) {7 \code{tested\_far}: $\nrm\times\vc f$; \code{compose\_l}, \code{\_lg}, \code{\_kg}; $i_4=0$ \tg{v}\rx};
-\node[st=56mm,mv] (d1) at (2.9,-4.6) {8 test side: $\nrm\times\vc f$, $\mh_l\cdot(\nrm\times\vc f)$, $\nrmp\cdot\vc f$ \tg{v}\rx};
-\node[st=56mm,mv] (d2) at (2.9,-5.6) {9 source side: $\nrmp\times\vc f'$, $\mh'_l\cdot(\nrmp\times\vc f')$ \tg{v}\rx};
-\node[st=56mm,mv] (d3) at (2.9,-6.5) {10 identity $i_4$: self, overlap \tg{v}};
-\node[st=56mm,mS] (d4) at (2.9,-7.3) {11 parts $A,B,C,D$ from \code{ops} \tg{S}};
-\node[st=25mm,mR] (r1) at (-3.2,-8.9) {12a contact, overlap: pieces, each pair to 4; depth $\le2$ \tg{R}};
-\node[st=25mm,mR] (r2) at (-0.4,-8.9) {12b near: \code{pm\_near\_tri} \tg{R}};
-\node[st=25mm,mR] (r3) at (2.4,-8.9) {12c touching: \code{pm\_touch\_tri} \tg{R}};
-\node[st=25mm,mP] (r4) at (5.2,-8.9) {12d edges $l=1..3$: $B$, $D$ \tg{P}\rx};
+\node[st=76mm,mS] (t1) at (0,0) {1 argument checks: $p$, \code{ops}, \code{order}, families, pointers \tg{S}};
+\node[st=56mm,mP] (t2a) at (-3.3,-1.1) {2 \code{side}$(T)$: \code{tri\_check}, family tables, $\nrm$, $\diam$, $\sum p$, $\rho$ \tg{P}\rx};
+\node[st=56mm,mP] (t2b) at (3.3,-1.1) {2 \code{side}$(T')$: same \tg{P}\rx};
+\node[st=76mm,mS] (t3) at (0,-2.2) {3 $k$ finite; \code{L}, \code{nL} need $k\ne0$ \tg{S}};
+\node[st=76mm,mS] (t4) at (0,-3.2) {4 \code{pm\_classify}: $\kappa_d\le10^8$; sphere gap; snap, $n_{sh}$;
+distance $r$; far degree $D(\kappa_d,r)$; overlap, contact test; class (Alg.~\ref{alg:classify}) \tg{S}};
+\node[st=34mm,mR] (f1) at (-6.2,-4.9) {5 \code{pm\_far\_tri}: $A$; $G$ if \code{ops} $\ni$ \code{nL}, \code{K}, \code{nK} (Fig.~\ref{fig:flow-routes}) \tg{R}};
+\node[st=34mm,mv] (f2) at (-6.2,-6.0) {6 finite check \tg{v}};
+\node[st=34mm,mv] (f3) at (-6.2,-7.1) {7 \code{tested\_far}: $\nrm\times\vc f$; \code{compose\_l}, \code{\_lg}, \code{\_kg}; $i_4=0$ \tg{v}\rx};
+\node[st=27mm,mv] (d1) at (0.3,-4.9) {8 test side: $\nrm\times\vc f$, $\mh_l\cdot(\nrm\times\vc f)$, $\nrmp\cdot\vc f$, $\nrmp\cdot(\nrm\times\vc f)$ \tg{v}\rx};
+\node[st=27mm,mv] (d2) at (3.5,-4.9) {9 source side: $\nrmp\times\vc f'$, $\mh'_l\cdot(\nrmp\times\vc f')$ \tg{v}\rx};
+\node[st=27mm,mv] (d3) at (0.3,-6.4) {10 identity $i_4$: self, overlap \tg{v}};
+\node[st=27mm,mS] (d4) at (3.5,-6.4) {11 parts $A,B,C,D$ from \code{ops} \tg{S}};
+\node[st=25mm,mR] (r1) at (-2.4,-8.9) {12a contact, overlap: pieces; each piece pair to step 4; depth $\le2$ \tg{R}};
+\node[st=25mm,mR] (r2) at (0.4,-8.9) {12b near: \code{pm\_near\_tri} \tg{R}};
+\node[st=25mm,mR] (r3) at (3.2,-8.9) {12c touching: \code{pm\_touch\_tri} \tg{R}};
+\node[st=25mm,mP] (r4) at (6.0,-8.9) {12d edges $l=1..3$: $B$, $D$, each by its own route \tg{P}\rx};
 \node[lab,anchor=south west] (rl) at ($(r1.north west)+(0,0.12)$) {12 \code{pm\_pair\_moments}, by class};
 \node[fit=(rl)(r1)(r4),draw,dashed,rounded corners=3pt,inner sep=2pt] (r) {};
-\node[st=56mm,mv] (d6) at (2.9,-10.4) {13 finite check \tg{v}};
-\node[st=56mm,mv] (d7) at (2.9,-11.2) {14 \code{compose\_l} (L, nL), \code{compose\_k} (K, nK) \tg{v}};
-\node[st=70mm,mS] (t5) at (0,-12.3) {15 copy blocks to caller \tg{S}};
-\draw[dep] (t1)--(t2);
-\draw[dep] (t2)--(t3a); \draw[dep] (t2)--(t3b);
-\draw[dep] (t3a)--(t4); \draw[dep] (t3b)--(t4);
+\node[st=56mm,mv] (d6) at (2.0,-10.5) {13 finite check \tg{v}};
+\node[st=56mm,mv] (d7) at (2.0,-11.4) {14 \code{compose\_l} (\code{L}, \code{nL}), \code{compose\_k} (\code{K}, \code{nK}) \tg{v}};
+\node[st=76mm,mS] (t5) at (0,-12.5) {15 copy blocks to caller \tg{S}};
+\draw[dep] (t1)--(t2a); \draw[dep] (t1)--(t2b);
+\draw[dep] (t2a)--(t3); \draw[dep] (t2b)--(t3);
+\draw[dep] (t3)--(t4);
 \draw[dep] (t4.west)-|node[lab,pos=0.75,left]{far}(f1);
-\draw[dep] (t4.east)-|node[lab,pos=0.75,right]{other}(d1);
+\draw[dep] (t4.south-|d1)--node[lab,pos=0.5,right]{other}(d1);
+\draw[dep] (t4.south-|d2)--(d2);
 \draw[dep] (f1)--(f2); \draw[dep] (f2)--(f3);
-\draw[dep] (d1)--(d2); \draw[dep] (d2)--(d3); \draw[dep] (d3)--(d4);
-\draw[dep] (d4)--(r.north-|d4);
+\draw[dep] (d1)--(d3); \draw[dep] (d2)--(d4); \draw[dep] (d3)--(d4);
+\draw[dep] (d4.south)--(r.north-|d4.south);
 \draw[dep] (r.south-|d6)--(d6); \draw[dep] (d6)--(d7);
-\draw[dep] (d7)--(t5);
-\draw[dep] (f3.west)--++(-0.25,0)|-(t5.west);
+\draw[dep] (d7)--(t5.north-|d7);
+\draw[dep] (f3.south)|-(t5.west);
 \end{tikzpicture}
-\caption{\code{peakmom\_eval\_tested\_pair}. Steps 8, 9, 10 depend on step 4 only and are
-independent of each other and of step 12.}
+\caption{\code{peakmom\_eval\_tested\_pair}. Steps 8 and 9 are independent; 10 needs 8. Steps 6
+and 13 are one check at the end of \code{pm\_pair\_moments}.}
 \label{fig:flow-tested}
 \end{figure}
 
-\begin{figure}[p]
+
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}[node distance=2.5mm]
 % far
 \node[hd] (fh) at (0,0) {far: \code{pm\_far\_tri}, degree $D$};
-\node[st=46mm,mS,below=of fh] (fa) {rule $D$: table if $D\le17$, else built \tg{S}\rx};
+\node[st=46mm,mS,below=of fh] (fa) {rule $D$: slice of the compile-time table; weights $w_qN_j$ \tg{S}\rx};
 \node[st=46mm,mv,below=of fa] (fb) {points $\vc y_q$ on $T'$, $\vc x_p$ on $T$; $|T||T'|$ \tg{v}\rx};
 \node[st=36mm,mV,below=15mm of fb] (fc) {$R$, $e^{\ii kR}$ (\code{pm\_eik}), $g$, $F$ \tg{V32}};
 \node[st=36mm,mV,below=of fc] (fd) {$h_a$, $h_c$, $h_y$ $+{=}$ $w_qN_j(\vc y_q)\cdot$ \tg{V32}};
@@ -744,9 +922,9 @@ independent of each other and of step 12.}
 \draw[dep] (fa)--(fb); \draw[dep] (fb)--(fl2.north-|fb); \draw[dep] (fc)--(fd); \draw[dep] (fl1)--(fe);
 % near
 \node[hd] (nh) at (5.6,0) {near: \code{pm\_near\_tri}, $n=12$};
-\node[st=46mm,mS,below=of nh] (na) {\code{setup}: thin test; remainder rule on $T'$, degree \code{frz\_rem}$(\kappa_d)$, $w_qN_j(\vc y_q)$ \tg{S}\rx};
-\node[st=46mm,mS,below=of na] (nb) {apex $a$; $v$-level centres, breaks \tg{S}};
-\node[st=36mm,mS,below=10mm of nb] (nc) {$u$-level centres, breaks \tg{S}};
+\node[st=46mm,mS,below=of nh] (na) {\code{setup}: thin test; remainder rule on $T'$ of degree \code{frz\_rem}$(\kappa_d)$ (table slice; Gauss product above 17); $w_qN_j(\vc y_q)$ \tg{S}\rx};
+\node[st=46mm,mS,below=of na] (nb) {apex $a$; $v$-level centres \tg{S}};
+\node[st=36mm,mS,below=10mm of nb] (nc) {$u$-level centres \tg{S}};
 \node[st=32mm,mV,below=9mm of nc] (nd) {static $s_0,s_r,s_d$: \code{pm\_static\_eval} (thin: per lane) \tg{V8}};
 \node[st=32mm,mV,below=of nd] (ne) {series; remainder $r_a$, $r_c$ over $\vc y_q$ \tg{V32}};
 \node[st=32mm,mR,below=of ne] (nf) {$A$, $C$ $+{=}$ $wN_iS_j$, $wN_iS'_j$ \tg{R}};
@@ -757,7 +935,7 @@ independent of each other and of step 12.}
 \draw[dep] (na)--(nb); \draw[dep] (nb)--(nl2.north-|nb); \draw[dep] (nc)--(nl1.north-|nc); \draw[dep] (nd)--(ne); \draw[dep] (ne)--(nf);
 % touch
 \node[hd] (th) at (11.2,0) {touching: \code{pm\_touch\_tri}, $n$};
-\node[st=46mm,mS,below=of th] (ta) {shared vertices; 3, 4 or 2 faces; \code{setup}: Gauss, shape tables \tg{S}\rx};
+\node[st=46mm,mS,below=of th] (ta) {shared vertices; 3, 4 or 2 faces; \code{setup}: slices of \code{pm\_tables} ($t$-nodes, Legendre coefficients) \tg{S}\rx};
 \node[st=36mm,mS,below=16mm of ta] (tb) {outer $o$: sinh about closest approach, kinks \tg{S}};
 \node[st=30mm,mV,below=16mm of tb] (tc) {$R$, $e^{\ii kR}$, radial $t$-moments (Miller) \tg{V8}};
 \node[st=30mm,mv,below=of tc] (td) {$v$-moments; $\beta$-side shapes in $v$ \tg{v}};
@@ -778,26 +956,28 @@ blocks (\code{*\_edge}): the same kernels with one level less.}
 \label{fig:flow-routes}
 \end{figure}
 
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Tested pair: dependencies.}\label{tab:flow-tested}
 \begin{tabular}{@{}llll@{}}
 \toprule
 step & needs & gives & mode\\
 \midrule
-3 & $T$ or $T'$, family & $\vc f$ tables, $\nrm$, $\diam$, $\sum p$, $\rho$ & P (2)\\
-4 & 3 & class, $n_{sh}$, $r$, $D$ & S\\
-6, 12 & 4, 11 & $A$, $B$, $C$, $D$ or $A$, $G$ & R\\
-8, 9, 10 & 3, 4 & tables of $\vc f$, $\vc f'$; $i_4$ & v, independent\\
-7, 14 & 3, 6 or 8, 9, 12 & $L$, $nL$, $K$, $nK$ & v, $m=3,6,10$ unrolled\\
+2 & $T$ or $T'$, family & $\vc f$ tables, $\nrm$, $\diam$, $\sum p$, $\rho$ & P (2)\\
+4 & 2, 3 & class, $n_{sh}$, $r$, $D$ & S\\
+5 or 12 & 4; 11 & $A$, $G$ or $A$, $B$, $C$, $D$ & R\\
+8, 9 & 2, 4 & tables of $\vc f$, $\vc f'$ & v, independent\\
+10 & 8 & $i_4$ & v\\
+7, 14 & 5 or 8, 9, 12 & $L$, $nL$, $K$, $nK$ & v, $M=3,6,10$ unrolled\\
 \bottomrule
 \end{tabular}
 \end{table}
 
+
 %--------------------------------------------------------------------------------------
 \section{Point potentials}
 \label{sec:flow-point}
-\begin{figure}[p]
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}[node distance=3.5mm]
 \node[st=70mm,mS] (p1) at (0,0) {1 argument checks \tg{S}};
@@ -827,33 +1007,38 @@ step & needs & gives & mode\\
 %--------------------------------------------------------------------------------------
 \section{Plane-wave moment}
 \label{sec:flow-pw}
-\begin{figure}[p]
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}[node distance=3.5mm]
 \node[st=70mm,mS] (w1) at (0,0) {1 argument checks \tg{S}};
 \node[st=70mm,mS,below=of w1] (w2) {2 \code{source\_check}; $|\hat{\vc d}|=1\pm10^{-9}$ \tg{S}\rx};
-\node[st=70mm,mS,below=of w2] (w3) {3 $n=n(\kappa_d)$ (Eq.~\eqref{eq:npw}); Gauss $n$; nodes; $\vc e_2$, $\vc e_3$, $2A$ \tg{S}\rx};
-\node[st=70mm,mS,below=of w3] (w4) {4 $\hat{\vc d}\cdot\vc e_2$, $\hat{\vc d}\cdot\vc e_3$ \tg{S}};
-\node[st=40mm,mv,below=16mm of w4,xshift=-21mm] (w5) {5 phase $u\,\hat{\vc d}\cdot\vc e_2+y\,\hat{\vc d}\cdot\vc e_3$; \code{pm\_eik}, 1 lane \tg{v}};
-\node[st=40mm,mv,below=16mm of w4,xshift=21mm] (w6) {6 shapes $N_j(u,v)$, weight $2A(1-u)w_uw_v$ \tg{v}\rx};
-\node[st=54mm,mR,below=5mm of w5,xshift=21mm] (w7) {7 $h_j$ $+{=}$ $w\,N_j\,e^{\ii k\hat{\vc d}\cdot\vc y}$ \tg{R}};
-\node[lab,anchor=south west] (wl1l) at ($(w5.north west)+(0,0.12)$) {each $v$ \tg{R}};
-\node[fit=(wl1l)(w5)(w6)(w7),lp] (wl1) {};
+\node[st=70mm,mS,below=of w2] (w3) {3 $n=n(\kappa_d)$ (Eq.~\eqref{eq:npw}), $n\le64$; Gauss $n$; shape exponents; $\vc e_2$, $\vc e_3$, $2A$ \tg{S}\rx};
+\node[st=62mm,mv,below=10mm of w3] (w4) {4 $\hat{\vc d}\cdot\vc e_2$, $\hat{\vc d}\cdot\vc e_3$ per direction \tg{v}};
+\node[st=40mm,mS,below=13mm of w4,xshift=-11mm] (w6) {5 node $((1-u)(1-v),u,(1-u)v)$; shapes $N_j$; weight $2A(1-u)w_uw_v$ \tg{S}\rx};
+\node[st=40mm,mV,below=3mm of w6] (w5) {6 phase $u\,\hat{\vc d}\cdot\vc e_2+(1-u)v\,\hat{\vc d}\cdot\vc e_3$; \code{pm\_eik} over directions \tg{V64}};
+\node[st=40mm,mR,below=3mm of w5] (w7) {7 $h_j$ $+{=}$ $w\,N_j\,e^{\ii k\hat{\vc d}\cdot\vc y}$ \tg{R}};
+\node[lab,anchor=south west] (wl1l) at ($(w6.north west)+(0,0.12)$) {each $v$ \tg{R}};
+\node[fit=(wl1l)(w6)(w7),lp] (wl1) {};
 \node[lab,anchor=south west] (wl2l) at ($(wl1.north west)+(0,0.12)$) {each $u$ \tg{R}};
 \node[fit=(wl2l)(wl1),lp] (wl2) {};
-\node[st=70mm,mS,below=4mm of wl2] (w8) {8 $P_j=e^{\ii k\hat{\vc d}\cdot p'_1}h_j$; finite check \tg{S}};
-\draw[dep] (w1)--(w2); \draw[dep] (w2)--(w3); \draw[dep] (w3)--(w4); \draw[dep] (w4)--(wl2.north-|w4);
-\draw[dep] (w5)--(w7.north-|w5); \draw[dep] (w6)--(w7.north-|w6); \draw[dep] (wl2)--(w8);
+\node[st=62mm,mv,below=3mm of wl2.south-|w4] (w8) {8 $P_j=e^{\ii k\hat{\vc d}\cdot p'_1}h_j$ per direction \tg{v}};
+\node[lab,anchor=south west] (wbl) at ($(w4.north west)+(-0.3,0.12)$) {each block of 64 directions \tg{P}};
+\node[fit=(wbl)(w4)(wl2)(w8),lp,inner sep=4pt] (wb) {};
+\node[st=70mm,mv,below=4mm of wb] (w9) {9 finite check \tg{v}};
+\draw[dep] (w1)--(w2); \draw[dep] (w2)--(w3); \draw[dep] (w3)--(wb.north-|w3);
+\draw[dep] (w4)--(wl2.north-|w4); \draw[dep] (w6)--(w5); \draw[dep] (w5)--(w7);
+\draw[dep] (wl2.south-|w8)--(w8); \draw[dep] (wb)--(w9);
 \end{tikzpicture}
-\caption{\code{peakmom\_eval\_pw\_moment}. \code{pm\_pw\_eval} runs blocks of 64 directions; one
-direction per call fills one lane.}
+\caption{\code{peakmom\_eval\_pw\_moment}. One direction per call fills one of 64 lanes; step 5 does not
+depend on $\hat{\vc d}$.}
 \label{fig:flow-pw}
 \end{figure}
+
 
 %--------------------------------------------------------------------------------------
 \section{Reuse and cost}
 \label{sec:flow-cost}
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Built again, could be shared. $\circlearrowleft_1$: within one call;
 $\circlearrowleft_\ast$: across calls.}\label{tab:reuse}
@@ -874,39 +1059,58 @@ plane wave & nodes, $\vc e_2$, $\vc e_3$, $2A$ (3), $N_j$, weights (6) & $\ast$ 
 \end{tabular}
 \end{table}
 
-\begin{table}[h]
+
+\begin{figure}[H]
 \centering
-\caption{Cost share per call (callgrind instructions, portable build, L\,$|$\,nK RWG pairs of
-\code{validation/instr.c}; difference of 40 and 20 calls; measured before the compile-time tables). Rule
-build: Gauss, triangle rules, shape tables, remainder rule, inside quadrature. Black box: checks,
-\code{side}, classification, steps 8--11, 13, 15.}\label{tab:share}
-\begin{tabular}{@{}lrrrrrr@{}}
+\begin{tikzpicture}
+\begin{axis}[xbar,width=150mm,height=78mm,xmode=log,xmin=10,xmax=3e6,bar width=4pt,
+  symbolic y coords={self,edge,vertex,contact,overlap,near,far,point,plane wave},ytick=data,y dir=reverse,enlarge y limits=0.07,
+  xlabel={$10^3$ instructions per call},tick label style={font=\scriptsize},label style={font=\scriptsize},
+  legend style={font=\scriptsize,draw=none,at={(0.98,0.03)},anchor=south east}]
+\addplot[fill=blue!35,draw=blue!60!black] coordinates {(98.816,self) (2592.28,edge) (7034.47,vertex) (13675.9,contact) (330961,overlap) (24545,near) (384.416,far) (414.164,point) (43.012,plane wave)};
+\addplot[fill=orange!45,draw=orange!70!black] coordinates {(134.874,self) (6435.48,edge) (35944.3,vertex) (54024.8,contact) (787100,overlap) (366144,near) (11072.1,far) (4726.94,point) (160.424,plane wave)};
+\legend{$|k|\diam=2.4$,$|k|\diam=24$}
+\end{axis}
+\end{tikzpicture}
+\caption{Cost per call: callgrind instructions of \code{validation/instr.py} (SSE2 library, frozen
+orders, \code{L} and \code{nK} of RWG pairs; baseline \code{data/instr.json}). Point: potentials at
+one point $0.1\diam$ above the centroid. Plane wave: one direction. Icosphere fill (320 triangles,
+$ka=4.5$): 432\,221 instructions per pair.}
+\label{fig:cost}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Cost share per call (callgrind inclusive counts, $2n$ less $n$ calls). Quadrature:
+inside \code{pm\_pair\_moments}, \code{pm\_point\_eval} or \code{pm\_pw\_eval}. Compose:
+\code{compose\_*}. Black box: the rest (checks, \code{side}, classification, steps 8--11, 15).}\label{tab:share}
+\begin{tabular}{@{}lrrrrr@{}}
 \toprule
-class & $|k|d$ & $10^3$ instr. & quadrature & of it rule build & compose & black box\\
+class & $|k|\diam$ & $10^3$ instr. & quadrature & compose & black box\\
 \midrule
-self & 2.4 & 102 & 82.2\% & 5.92\% & 4.24\% & 13.52\%\\
-self & 24 & 138 & 86.9\% & 4.60\% & 3.13\% & 9.99\%\\
-edge & 2.4 & 2\,608 & 98.6\% & 1.82\% & 0.36\% & 1.04\%\\
-edge & 24 & 6\,453 & 99.4\% & 1.25\% & 0.15\% & 0.42\%\\
-vertex & 2.4 & 7\,067 & 99.4\% & 1.52\% & 0.13\% & 0.46\%\\
-vertex & 24 & 36\,000 & 99.9\% & 0.96\% & 0.03\% & 0.09\%\\
-contact & 2.4 & 13\,740 & 99.2\% & 1.54\% & 0.07\% & 0.71\%\\
-contact & 24 & 54\,130 & 99.8\% & 1.05\% & 0.02\% & 0.18\%\\
-overlap & 2.4 & 331\,321 & 99.9\% & 1.23\% & 0.00\% & 0.11\%\\
-overlap & 24 & 787\,566 & 100.0\% & 0.97\% & 0.00\% & 0.05\%\\
-near & 2.4 & 24\,554 & 99.9\% & 0.57\% & 0.04\% & 0.09\%\\
-near & 24 & 366\,132 & 100.0\% & 0.38\% & 0.00\% & 0.01\%\\
-far & 2.4 & 385 & 95.3\% & 0.00\% & 2.02\% & 2.70\%\\
-far & 24 & 11\,093 & 99.8\% & 0.33\% & 0.07\% & 0.09\%\\
-point, per point & 2.4 & 414 & 99.8\% & 0.07\% & 0.00\% & 0.15\%\\
-point, per point & 24 & 4\,727 & 100.0\% & 0.01\% & 0.00\% & 0.01\%\\
-plane wave & 2.4 & 43 & 95.0\% & 0.66\% & 0.00\% & 4.97\%\\
-plane wave & 24 & 160 & 98.7\% & 0.25\% & 0.00\% & 1.33\%\\
+self & 2.4 & 99 & 82.55\% & 4.38\% & 13.07\%\\
+self & 24 & 135 & 87.21\% & 3.21\% & 9.57\%\\
+edge & 2.4 & 2\,592 & 98.83\% & 0.36\% & 0.81\%\\
+edge & 24 & 6\,435 & 99.53\% & 0.15\% & 0.33\%\\
+vertex & 2.4 & 7\,034 & 99.58\% & 0.13\% & 0.29\%\\
+vertex & 24 & 35\,944 & 99.92\% & 0.03\% & 0.06\%\\
+contact & 2.4 & 13\,676 & --- & --- & ---\\
+contact & 24 & 54\,025 & --- & --- & ---\\
+overlap & 2.4 & 330\,961 & --- & --- & ---\\
+overlap & 24 & 787\,100 & --- & --- & ---\\
+near & 2.4 & 24\,545 & 99.91\% & 0.04\% & 0.05\%\\
+near & 24 & 366\,144 & 99.99\% & 0.00\% & 0.00\%\\
+far & 2.4 & 384 & 95.72\% & 2.02\% & 2.26\%\\
+far & 24 & 11\,072 & 99.85\% & 0.07\% & 0.08\%\\
+point & 2.4 & 414 & 99.83\% & 0.00\% & 0.17\%\\
+point & 24 & 4\,727 & 99.99\% & 0.00\% & 0.01\%\\
+plane wave & 2.4 & 43 & 95.03\% & 0.00\% & 4.97\%\\
+plane wave & 24 & 160 & 98.67\% & 0.00\% & 1.33\%\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-%======================================================================================
+
 \chapter{Accuracy contract}
 \label{ch:accuracy}
 
@@ -932,7 +1136,7 @@ orders within $10^{-6}$ of the independent reference of \code{kernel/test/refere
 \code{reference\_point.txt}, and order 32 within $10^{-8}$.
 
 \section{Limits}
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Limits.}\label{tab:limits}
 \begin{tabular}{@{}p{50mm}p{104mm}@{}}
@@ -945,7 +1149,8 @@ Wedges below $3^\circ$ & Not gated.\\
 $|k|\diam>24$ & Not gated. The suites run to $|k|\diam=9.9\cdot10^{7}$ (scale and extreme checks).\\
 $|k|\diam>10^8$; plane wave $|k|\diam>168$ & Status 2.\\
 $2A\le10^{-12}\diam^2$ & Status 4.\\
-More than 12 contact points, degenerate overlap polygon & Status 6.\\
+Degenerate overlap polygon & Status 6.\\
+Piercing or crossing triangles (not a healthy mesh) & Not supported. Classified by distance only; result wrong, status 0.\\
 Third piece split & The piece pair adds nothing (Section~\ref{sec:contact}).\\
 $p>3$, more than 20 functions & Status 2.\\
 \bottomrule
@@ -957,16 +1162,58 @@ gated range, forces \code{order} and compares two orders.
 %======================================================================================
 \chapter{Data structures and source map}
 \label{ch:source}
-Types (\code{pm\_moments}, \code{pm\_compose}):
-\begin{itemize}
-\item \code{pm\_opts}: \code{order} ($-1$: frozen table, $>0$: forced) and \code{depth} (piece split
-  depth).
-\item \code{pm\_pair}: classified pair in the frame of $T'$: snapped triangles \code{pt}, \code{ps},
-  larger diameter \code{dm}, distance ratio \code{r}, far degree \code{deg}, shared vertices
-  \code{nsh}, class \code{kind}, contact points \code{cp}.
-\item \code{pm\_family}: $p$, number of functions, node tables \code{fk}, \code{df}, \code{dnxf},
-  normal, diameter, vertex sum and radius (cached for the classifier).
-\end{itemize}
+Figure~\ref{fig:types}: the three derived types and the module layers. A module uses only
+modules below it.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+\node[box,text width=60mm] (fam) at (0,0) {\textbf{\code{pm\_family}} (\code{pm\_compose}): one side\\[2pt]
+\begin{tabular}{@{}ll@{}}
+\code{p}, \code{nbf} & order, functions\\
+\code{fk(3,10,20)} & $\vc f_a(p_j)$\\
+\code{df}, \code{dnxf(10,20)} & $\nabla\cdot\vc f_a$, $\nabla\cdot(\nrm\times\vc f_a)$\\
+\code{n}, \code{dm} & normal, $\diam$\\
+\code{csum}, \code{rad} & vertex sum, radius
+\end{tabular}};
+\node[box,text width=60mm,below=3mm of fam] (pair) {\textbf{\code{pm\_pair}} (\code{pm\_moments}): classified pair\\[2pt]
+\begin{tabular}{@{}ll@{}}
+\code{pt}, \code{ps(3,3)} & $T$, $T'$ snapped, minus $p'_1$\\
+\code{dm}, \code{r} & $\diam_m$, $r$\\
+\code{nsh}, \code{kind} & $n_{sh}$, class\\
+\code{deg} & far degree $D$\\
+\code{nc}, \code{cp(3,12)} & contact points ($\le6$)
+\end{tabular}};
+\node[box,text width=60mm,below=3mm of pair] (opt) {\textbf{\code{pm\_opts}} (\code{pm\_moments})\\[2pt]
+\begin{tabular}{@{}ll@{}}
+\code{order} & $-1$ frozen, 1 to 64 forced\\
+\code{depth} & piece split depth
+\end{tabular}};
+% module layers
+\begin{scope}[xshift=86mm,yshift=8mm,every node/.style={draw,rounded corners=2pt,font=\scriptsize\ttfamily,inner sep=2pt,fill=gray!8}]
+\node (api) at (0,0) {pm\_api};
+\node (cmp) at (0,-1) {pm\_compose};
+\node (mom) at (0,-2) {pm\_moments};
+\node (tch) at (-2.6,-3.2) {pm\_touch}; \node (ner) at (-1.0,-3.2) {pm\_near};
+\node (cnt) at (0.6,-3.2) {pm\_contact}; \node (pnt) at (2.2,-3.2) {pm\_point};
+\node (pw) at (-0.4,-4.2) {pm\_pw}; \node (far) at (1.2,-4.2) {pm\_far}; \node (sta) at (-2.0,-4.2) {pm\_static};
+\node (qua) at (-1.6,-5.3) {pm\_quadrature}; \node (shp) at (0.4,-5.3) {pm\_shapes}; \node (geo) at (2.0,-5.3) {pm\_geom};
+\node (tab) at (-1.0,-6.3) {pm\_tables}; \node (knd) at (1.0,-6.3) {pm\_kinds};
+\end{scope}
+\begin{scope}[dep,black!60]
+\draw (api)--(cmp); \draw (cmp)--(mom);
+\foreach \m in {tch,ner,cnt,pnt} \draw (mom)--(\m);
+\draw (mom.south)--(pw.north); \draw (mom.south east)--(far.north);
+\draw (ner)--(sta); \draw (ner)--(far); \draw (tch.south)--(qua.north west);
+\draw (pnt)--(far); \draw (far)--(qua); \draw (far)--(shp); \draw (sta)--(qua);
+\draw (qua)--(tab); \draw (cnt)--(geo); \draw (shp)--(knd); \draw (geo)--(knd); \draw (tab)--(knd);
+\end{scope}
+\end{tikzpicture}
+\caption{Left: derived types (sizes for $p\le3$, 20 functions). Right: module layers; arrows
+point to a used module; \code{pm\_geom}, \code{pm\_kinds} and some edges are left out where every
+upper module uses them (\code{kernel/src}).}
+\label{fig:types}
+\end{figure}
 \begin{longtable}{@{}p{24mm}p{70mm}>{\raggedright\arraybackslash}p{60mm}@{}}
 \caption{Source map (\code{kernel/src}).}\label{tab:src}\\
 \toprule
@@ -1009,6 +1256,8 @@ Outside \code{src}: \code{peakmom.h}, \code{peakmom.f90}, \code{peakmom.py}, \co
 (Table~\ref{tab:gate}), \code{exports.def} (exported symbols).
 
 %======================================================================================
+
+
 \chapter{Build, test, validation}
 \label{ch:build}
 
@@ -1017,7 +1266,7 @@ Needs gfortran 13 or newer (or ifx), gcc, CMake 3.22 or newer, Ninja. Presets: \
 (default), \code{debug}, \code{coverage}. The library goes to \code{lib/} (\code{peakmom.so},
 \code{.dylib}, \code{.dll}). Flags: Fortran 2018, warnings as errors, no \code{-march} unless
 \code{PM\_MARCH} is set.
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Make targets.}\label{tab:make}
 \begin{tabular}{@{}lp{110mm}@{}}
@@ -1036,7 +1285,7 @@ target & action\\
 
 \section{Tests}
 Suites in \code{kernel/test}; one ctest per case label (\code{theme.case.peakmom}).
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Suites.}\label{tab:suites}
 \begin{tabular}{@{}lp{110mm}@{}}
@@ -1069,7 +1318,7 @@ Line coverage of the library by \code{make coverage}: at least 95\,\% (98.1\,\% 
 
 \section{Validation scripts}
 \code{kernel/validation} (Python with NumPy, SciPy; \code{reference.py} needs numba).
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Scripts.}\label{tab:scripts}
 \begin{tabular}{@{}lp{116mm}@{}}
@@ -1082,7 +1331,7 @@ script & purpose\\
 \code{dielectric\_sphere.py} & Penetrable sphere by PMCHWT against the Mie series.\\
 \code{mie.py} & Mie series (module).\\
 \code{emcc.py} & EMCC almond and ogive, monostatic RCS by CFIE.\\
-\code{instr.py}, \code{instr.c} & Instruction counts under callgrind; baseline \code{data/instr.json}.\\
+\code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{data/instr.json}.\\
 \code{bench.py} & Microseconds per pair by class.\\
 \code{linecov.py} & Line coverage from gcov.\\
 \code{tri\_rules.py} & Makes and checks the node-elimination triangle rules.\\
@@ -1091,26 +1340,6 @@ script & purpose\\
 \end{tabular}
 \end{table}
 
-\section{Measured cost}
-Callgrind instruction counts per call of \code{validation/instr.py} (SSE2 library, frozen orders,
-$L$ and $nK$ of RWG pairs, one call per pair, thousands of instructions; baseline
-\code{data/instr.json}). Piercing: a triangle that crosses the other. Overlap: a shifted coplanar copy. Point: the
-potentials at one point 0.1\,$\diam$ above the centroid. Plane wave: one direction.
-\begin{table}[h]
-\centering
-\caption{Instructions per call ($10^3$).}\label{tab:cost}
-\begin{tabular}{@{}lrr@{\qquad}lrr@{}}
-\toprule
-class & $|k|\diam=2.4$ & 24 & class & $|k|\diam=2.4$ & 24\\
-\midrule
-self & 99 & 135 & near & 24\,545 & 366\,144\\
-edge & 2\,592 & 6\,436 & far & 384 & 11\,072\\
-vertex & 7\,035 & 35\,944 & point & 414 & 4\,727\\
-contact & 13\,676 & 54\,025 & plane wave & 43 & 160\\
-piercing & 123\,241 & 321\,367 & overlap & 330\,961 & 787\,100\\
-\bottomrule
-\end{tabular}
-\end{table}
-The icosphere fill (320 triangles, $ka=4.5$, one call per pair) costs 432\,200 instructions per pair.
+
 
 \end{document}

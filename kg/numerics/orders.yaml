@@ -1,7 +1,7 @@
 # Frozen a-priori orders; target 1e-6 (ch:accuracy). Never changed at run time.
 - id: orders.frozen
   is: one constant table per route and kd band; no ladder, no estimate, no tol
-  doc: [ch:orders, tab:fixed, tab:band]
+  doc: [ch:orders, tab:fixed, tab:band, fig:orders]
   src: [kernel/src/pm_moments.f90#frz_near]
   uses: [route.kd, contract.accuracy]
   reuse: true
