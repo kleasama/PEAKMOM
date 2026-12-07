@@ -61,6 +61,15 @@ module pm_moments
 
 ! Point-potential Gauss order sequence.
   integer, parameter :: gauss_orders(9) = [4, 6, 8, 10, 12, 16, 20, 24, 32]
+! Frozen orders (fixed_order -1, the API default; 1e-6 on good and fair triangles, 2.0):
+! touch, near and point orders; far and near-remainder degrees by |k| diam band
+! (upper edges frz_kd, last band above).
+  integer, parameter :: frz_touch = 20, frz_near = 12, frz_point = 12
+  real(dp), parameter :: frz_kd(5) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 16.0_dp]
+  integer, parameter :: frz_far(6) = [20, 20, 20, 20, 24, 32]
+  integer, parameter :: frz_rem(6) = [6, 8, 10, 14, 22, 40]
+  integer, parameter :: route_touch = 1, route_near = 2, route_far = 3, route_rem = 4, &
+       route_point = 5
 ! Touching, near: base order n1 = 4 + (log10(1/tol) - touch_c)/touch_slope (model
 ! log10 err = -touch_c - touch_slope (n - 4)); confirmed at n1 + 1, escalated to n1 + 3,
 ! n1 + 7, n1 + 15 (max touch_max) while change > tol.
@@ -262,14 +271,11 @@ contains
       if (status.ne.pm_status_ok) return
       if (pc%nsh.eq.0) pc%r = tri_dist(pc%pt, pc%ps)/dm
     end if
-    if (opts%fixed_order.lt.0) then
-      if (outside(pc, rs)) pc%fixed_order = 0
-    end if
     if (pc%nsh.eq.0) then
       call pm_far_model(pc%r, kd, b, p, pc%deg, pc%rate)
-      pc%deg = fixed_or(opts, pc%deg)
+      pc%deg = route_order(opts, route_far, kd, pc%deg)
       if (pc%r.ge.opts%far_ratio .and. (pc%deg.le.pm_far_maxdeg .or. &
-           opts%fixed_order.gt.0)) pc%kind = pm_kind_far
+           opts%fixed_order.ne.0)) pc%kind = pm_kind_far
       if (pc%kind.eq.pm_kind_far .and. pc%fixed_order.eq.0 .and. pc%r.ge.far_guard &
            .and. cond.lt.thin_cond) pc%deg = far_start(pc%deg, p, pc%r, pc%rate, &
            kabs*phase_spread(pc%pt, pc%ps, trad + srad), opts%tol)
@@ -284,7 +290,8 @@ contains
         call pm_contact_points(pc%pt, pc%ps, opts%snap*dm, pc%nc, pc%cp)
         if (pc%nc.ne.0) pc%kind = pm_kind_contact
       end if
-      if (pc%kind.eq.pm_kind_contact .and. pc%nsh.eq.0 .and. opts%depth.eq.0) then
+      if (pc%kind.eq.pm_kind_contact .and. pc%nsh.eq.0 .and. opts%depth.eq.0 .and. &
+           opts%fixed_order.eq.0) then
         call tri_heights(pt0, ps0, n, pc%h)
         do i = 1, 3
           q(:, i) = pc%ps(:, i) - pc%h(i)*n
@@ -292,7 +299,6 @@ contains
         if (maxval(abs(pc%h)).le.lift_eta/lift_q*dm .and. &
              pm_overlap(pc%pt, q, opts%snap)) pc%kind = pm_kind_lifted
       end if
-      if (pc%kind.ge.pm_kind_overlap .and. opts%fixed_order.lt.0) pc%fixed_order = 0
     end if
 
 ! Finished
@@ -1202,6 +1208,44 @@ contains
 
 
 !=========================================================================================
+! Order of route at |k| diam kd: fixed_order if positive (remainder: n), the frozen table
+! at -1, else n.
+
+  pure integer function route_order(opts, route, kd, n)
+    implicit none
+
+! Parameters
+    type(pm_opts), intent(in) :: opts
+    integer, value :: route
+    real(dp), value :: kd
+    integer, value :: n
+
+! Local variables
+    integer :: band
+
+    route_order = n
+    if (opts%fixed_order.gt.0 .and. route.ne.route_rem) route_order = opts%fixed_order
+    if (opts%fixed_order.ge.0) return
+    band = count(kd.gt.frz_kd) + 1
+    select case (route)
+    case (route_touch)
+      route_order = frz_touch
+    case (route_near)
+      route_order = frz_near
+    case (route_far)
+      route_order = frz_far(band)
+    case (route_rem)
+      route_order = frz_rem(band)
+    case default
+      route_order = frz_point
+    end select
+
+! Finished
+    return
+  end function route_order
+
+
+!=========================================================================================
 ! Start index in gauss_orders: 1 + count of 1e-4, 1e-6, ..., 1e-12 above tol.
 
   pure integer function first_order(tol)
@@ -1302,25 +1346,26 @@ contains
 ! Local variables
     complex(dp) :: a0(pm_max_shapes, pm_max_shapes), c0(pm_max_shapes, pm_max_shapes)
     complex(dp) :: a1(pm_max_shapes, pm_max_shapes), c1(pm_max_shapes, pm_max_shapes)
-    real(dp) :: er
+    real(dp) :: er, kd
     integer :: i, m
 
     m = (p + 1)*(p + 2)/2
     est = -1.0_dp
     i = 1
-    call tri_eval(near, pt, ps, p, k, opts%tol, &
-         fixed_or(opts, touch_order(opts%tol, 1)), wc, a1, c1, er)
+    kd = abs(k)*max(tri_diam(pt), tri_diam(ps))
+    call tri_eval(near, pt, ps, p, k, opts%tol, route_order(opts, merge(route_near, &
+         route_touch, near), kd, touch_order(opts%tol, 1)), route_order(opts, route_rem, &
+         kd, 0), wc, a1, c1, er)
     do while (opts%fixed_order.eq.0 .and. touch_order(opts%tol, i).lt.touch_max)
       a0 = a1
       c0 = c1
       i = i + 1
-      call tri_eval(near, pt, ps, p, k, opts%tol, touch_order(opts%tol, i), wc, a1, c1, &
-           er)
+      call tri_eval(near, pt, ps, p, k, opts%tol, touch_order(opts%tol, i), 0, wc, a1, &
+           c1, er)
       est = rel_change(a1, a0, c1, c0, m, .true., wc, max(tri_diam(pt), tri_diam(ps)))
       if (est.le.opts%tol) exit
     end do
-    if (opts%fixed_order.lt.0) est = opts%tol
-    if (near .and. opts%fixed_order.le.0) then
+    if (near .and. opts%fixed_order.eq.0) then
       est = max(est, er, pm_near_floor(pt, ps, p, k, opts%tol))
     end if
     if (wa) a(1:m, 1:m) = a1(1:m, 1:m)
@@ -1334,7 +1379,7 @@ contains
 !=========================================================================================
 ! A, C at base order n, near or touching rules.
 
-  pure subroutine tri_eval(near, pt, ps, p, k, tol, n, wc, a, c, er)
+  pure subroutine tri_eval(near, pt, ps, p, k, tol, n, rdeg, wc, a, c, er)
     implicit none
 
 ! Parameters
@@ -1343,14 +1388,14 @@ contains
     integer, value :: p
     complex(dp), value :: k
     real(dp), value :: tol
-    integer, value :: n
+    integer, value :: n, rdeg
     logical, value :: wc
     complex(dp), intent(inout) :: a(:, :), c(:, :)
     real(dp), intent(out) :: er
 
     er = 0
     if (near) then
-      call pm_near_tri(pt, ps, p, k, tol, n, wc, a, c, er)
+      call pm_near_tri(pt, ps, p, k, tol, n, rdeg, wc, a, c, er)
     else
       call pm_touch_tri(pt, ps, p, k, n, wc, a, c)
     end if
@@ -1390,16 +1435,11 @@ contains
 
     m = (p + 1)*(p + 2)/2
     est = -1.0_dp
-    if (opts%fixed_order.gt.0) then
+    if (opts%fixed_order.ne.0) then
       call pm_far_tri(n, pt, ps, p, k, deg, .true., wc, wg, a, c, g)
       return
     end if
     dmod = pm_far_rule_degree(deg)
-    if (opts%fixed_order.lt.0) then
-      call pm_far_tri(n, pt, ps, p, k, dmod, .true., wc, wg, a, c, g)
-      est = opts%tol
-      return
-    end if
     d1 = max(dmod, pm_far_rule_degree(2*p + 2))
     d0 = far_below(d1)
     ! Pairs below far_guard first: guard rung (rule below d0 to d0) runs alone, ends none;
@@ -1685,9 +1725,9 @@ contains
       lad%rate = credit_rate(r, lad%rate)
       lad%guard = r.lt.far_guard
       lad%thin = lad%guard .and. cond.ge.thin_cond
-      lad%deg = fixed_or(opts, lad%deg)
+      lad%deg = route_order(opts, route_far, abs(k)*dm, lad%deg)
       lad%near = r.lt.opts%far_ratio .or. (lad%deg.gt.pm_far_maxdeg .and. &
-           opts%fixed_order.le.0)
+           opts%fixed_order.eq.0)
     end if
 
 ! Finished
@@ -1713,15 +1753,17 @@ contains
     type(pm_edge_ladder), intent(inout) :: lad
 
 ! Local variables
-    real(dp) :: cr, u
+    real(dp) :: cr, u, kd
     integer :: m, steps
 
     m = (p + 1)*(p + 2)/2
     steps = 0
     if (lad%touch .or. lad%near) then
       if (lad%i.eq.0) then
-        call edge_eval(lad%near, pt, lad%l, ps, p, k, opts%tol, &
-             fixed_or(opts, touch_order(opts%tol, 1)), lad%b, lad%er)
+        kd = abs(k)*max(tri_diam(pt), tri_diam(ps))
+        call edge_eval(lad%near, pt, lad%l, ps, p, k, opts%tol, route_order(opts, &
+             merge(route_near, route_touch, lad%near), kd, touch_order(opts%tol, 1)), &
+             route_order(opts, route_rem, kd, 0), lad%b, lad%er)
         lad%b0(1:m, 1:m) = lad%b(1:m, 1:m)
         lad%i = 1
       end if
@@ -1731,19 +1773,17 @@ contains
         lad%i = lad%i + 1
         steps = steps + 1
         call edge_eval(lad%near, pt, lad%l, ps, p, k, opts%tol, &
-             touch_order(opts%tol, lad%i), lad%b, lad%er)
+             touch_order(opts%tol, lad%i), 0, lad%b, lad%er)
         lad%chg = rel_change(lad%b, lad%b0, lad%b, lad%b0, m, .true., .false., 1.0_dp)
         lad%est = lad%chg
       end do
-      if (opts%fixed_order.lt.0) lad%est = opts%tol
-      if (lad%near .and. opts%fixed_order.le.0) then
+      if (lad%near .and. opts%fixed_order.eq.0) then
         lad%est = max(lad%est, lad%er, pm_near_floor(pt, ps, p, k, opts%tol))
       end if
     else if (opts%fixed_order.ne.0) then
       if (lad%i.eq.0) call pm_far_edge(pt, lad%l, ps, p, k, lad%deg, lad%b)
       lad%b0(1:m, 1:m) = lad%b(1:m, 1:m)
       lad%i = 1
-      if (opts%fixed_order.lt.0) lad%est = opts%tol
     else
       if (lad%i.eq.0) then
         lad%d1 = pm_far_rule_degree(lad%deg)
@@ -1787,7 +1827,7 @@ contains
 !=========================================================================================
 ! B of edge l of pt vs ps at base order n, near or touching rules.
 
-  pure subroutine edge_eval(near, pt, l, ps, p, k, tol, n, b, er)
+  pure subroutine edge_eval(near, pt, l, ps, p, k, tol, n, rdeg, b, er)
     implicit none
 
 ! Parameters
@@ -1798,13 +1838,13 @@ contains
     integer, value :: p
     complex(dp), value :: k
     real(dp), value :: tol
-    integer, value :: n
+    integer, value :: n, rdeg
     complex(dp), intent(out) :: b(:, :)
     real(dp), intent(out) :: er
 
     er = 0
     if (near) then
-      call pm_near_edge(pt, l, ps, p, k, tol, n, b, er)
+      call pm_near_edge(pt, l, ps, p, k, tol, n, rdeg, b, er)
     else
       call pm_touch_edge(pt, l, ps, p, k, n, b)
     end if
@@ -1854,7 +1894,8 @@ contains
       cmag = max(maxval(abs(ps0)), maxval(abs(pts(:, ip))))
       e = huge(1.0_dp)
       i = first_order(opts%tol)
-      call pm_point_eval(x, ps, p, k, fixed_or(opts, gauss_orders(i)), cmag, s1, sp1, gs1)
+      call pm_point_eval(x, ps, p, k, route_order(opts, route_point, 0.0_dp, &
+           gauss_orders(i)), cmag, s1, sp1, gs1)
       do while (opts%fixed_order.eq.0 .and. i.lt.size(gauss_orders))
         s0 = s1
         sp0 = sp1
@@ -1872,8 +1913,7 @@ contains
       sp(1:m, ip) = sp1(1:m)
       gs(:, 1:m, ip) = gs1(:, 1:m)
     end do
-    if (opts%fixed_order.lt.0) est = opts%tol
-    est = merge(-1.0_dp, max(est, cond_eps*cond), opts%fixed_order.gt.0)
+    est = merge(-1.0_dp, max(est, cond_eps*cond), opts%fixed_order.ne.0)
     status = finish(est, opts%tol)
     ok = finite_block(s(1:m, 1:size(pts, 2))) .and. finite_block(sp(1:m, 1:size(pts, 2)))
     do q = 1, 3

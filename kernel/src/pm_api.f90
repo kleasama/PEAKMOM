@@ -106,7 +106,7 @@ contains
     ts = reshape(vs, [3, 3])
     call side(fam_t, nbf_t, tt, fkt, dft, dnxt, ft, st)
     if (st.eq.pm_status_ok) call side(fam_s, nbf_s, ts, fks, dfs, dnxs, fs, st)
-    o%fixed_order = order
+    o%fixed_order = merge(order, -1, order.gt.0)
     if (st.eq.pm_status_ok) call pm_tested_pair(tt, ts, cmplx(kre, kim, dp), ft, fs, &
          ops, o, pm_far_b(o%tol), wl, wnl, wk, wnk, w4k, w4nk, est, st)
     if (st.eq.pm_err_tolerance_not_met) st = pm_status_ok
@@ -209,7 +209,7 @@ contains
     peakmom_eval_point_moments = pm_err_null_argument
     if (.not.(present(s) .and. present(sp) .and. present(gs))) return
     call init()
-    o%fixed_order = order
+    o%fixed_order = merge(order, -1, order.gt.0)
     call pm_mom_point(reshape(vs, [3, 3]), p, cmplx(kre, kim, dp), pts(:, 1:npts), o, &
          s(:, 1:npts), sp(:, 1:npts), gs(:, :, 1:npts), est, st)
     if (st.eq.pm_err_tolerance_not_met) st = pm_status_ok
@@ -245,7 +245,7 @@ contains
     peakmom_eval_pw_moment = pm_err_null_argument
     if (.not.present(pmom)) return
     call init()
-    o%fixed_order = order
+    o%fixed_order = merge(order, -1, order.gt.0)
     call pm_mom_pw(reshape(vs, [3, 3]), p, cmplx(kre, kim, dp), reshape(dir, [3, 1]), o, &
          w, est, st)
     if (st.eq.pm_err_tolerance_not_met) st = pm_status_ok

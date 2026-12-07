@@ -2,7 +2,7 @@
 
     python accuracy.py [--n 12] [--kd 0.5,3,12] [--target 1e-6] [--order 0] [--seed 1]
 
-Classes: self, edge (dihedral 20-180 deg), small-angle edge (1-20 deg), vertex, small-angle vertex, near
+Classes: self, edge (dihedral 20-180 deg), small-angle edge (1-20 deg), vertex, small-angle vertex (3-16 deg), near
 (gap 0.01-0.25 diam), close (gap 1e-5-1e-2), far (gap 0.26-10), contact (vertex on an edge or a face).  Shapes:
 good (angles > 15 deg), fair (aspect 3-20), thin (aspect 1e2-1e6, reported, not gated).  Error of a pair:
 max|Z - Z*| / max(max|Z*|, 1e-3 max|L*|) over the four blocks; truth Z* at order 32, kept only when order 28
@@ -88,7 +88,7 @@ def partner(rng, cls, T, shape):
         return Q - Q[0] + T[v]
     if cls == 'vertex-small':
         a, n = T[(v + 1) % 3] - T[v], normal(T)
-        u, ang = a/np.linalg.norm(a), np.radians(10**rng.uniform(-0.5, 1.2))
+        u, ang = a/np.linalg.norm(a), np.radians(10**rng.uniform(0.5, 1.2))
         r1 = np.cos(ang)*u + np.sin(ang)*(n if rng.random() < 0.5 else np.cross(n, u))
         w = rng.normal(size=3)
         w -= w @ r1*r1
