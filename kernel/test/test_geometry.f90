@@ -7,7 +7,8 @@ program test_geometry
   use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_loc, c_null_ptr
   use pm_kinds, only: dp
 ! Interfaces
-  use pm_api, only: peakmom_opts, peakmom_eval_moments_pair, peakmom_eval_tested_pair
+  use test_shim, only: peakmom_opts, peakmom_eval_moments_pair, &
+       peakmom_eval_tested_pair
   use test_common, only: vt, k, check, run_checks
 
   implicit none

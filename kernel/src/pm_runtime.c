@@ -1,33 +1,16 @@
-/* Kernel runtime: one-time table set-up, per-thread last error and FP environment,
-   thread pool for batched entries. */
-#define _GNU_SOURCE
+/* Kernel runtime: one-time table set-up, CPU level queries. */
 #include <stdatomic.h>
-#include <stdlib.h>
 #ifdef _WIN32
-#include <process.h>
 #include <windows.h>
 #define LOCK AcquireSRWLockExclusive
 #define UNLOCK ReleaseSRWLockExclusive
-#define TRYLOCK TryAcquireSRWLockExclusive
-#define WAIT(c, m) SleepConditionVariableSRW(c, m, INFINITE, 0)
-#define SIGNAL WakeConditionVariable
-static SRWLOCK lock = SRWLOCK_INIT, pool_lock = SRWLOCK_INIT;
-static CONDITION_VARIABLE wake = CONDITION_VARIABLE_INIT, done = CONDITION_VARIABLE_INIT;
+static SRWLOCK lock = SRWLOCK_INIT;
 #else
 #include <pthread.h>
-#include <sched.h>
-#include <unistd.h>
 #define LOCK pthread_mutex_lock
 #define UNLOCK pthread_mutex_unlock
-#define TRYLOCK(m) (pthread_mutex_trylock(m) == 0)
-#define WAIT pthread_cond_wait
-#define SIGNAL pthread_cond_signal
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_mutex_t pool_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t wake = PTHREAD_COND_INITIALIZER, done = PTHREAD_COND_INITIALIZER;
 #endif
-
-#define LASTERR_LEN 256
 
 /* Quadrature tables; filled once before first evaluation. */
 void pm_gauss_tables(void);
@@ -70,153 +53,4 @@ void pm_init(void) {
     atomic_store_explicit(&ready, 1, memory_order_release);
   }
   UNLOCK(&lock);
-}
-
-static _Thread_local char last_error[LASTERR_LEN + 1];
-
-void pm_lasterr_set(const char *msg, int n) {
-  int i;
-  if (n > LASTERR_LEN) n = LASTERR_LEN;
-  for (i = 0; i < n; i++) last_error[i] = msg[i];
-  last_error[n < 0 ? 0 : n] = '\0';
-}
-
-int pm_lasterr_get(char *buf, int buflen) {
-  int len = 0, i;
-  while (len < LASTERR_LEN && last_error[len]) len++;
-  if (buf && buflen > 0) {
-    for (i = 0; i < len && i < buflen - 1; i++) buf[i] = last_error[i];
-    buf[i] = '\0';
-  }
-  return len;
-}
-
-/* 53-bit x87, SSE round-to-nearest, no FTZ/DAZ; returns old state. */
-#if (defined(__i386__) || defined(__x86_64__)) && defined(__GNUC__)
-int pm_fpenv_enter(void) {
-  unsigned short cw, ncw = 0x027F;
-  unsigned int mx, nmx = 0x1F80;
-  __asm__ __volatile__("fnstcw %0" : "=m"(cw));
-  __asm__ __volatile__("stmxcsr %0" : "=m"(mx));
-  __asm__ __volatile__("fldcw %0" : : "m"(ncw));
-  __asm__ __volatile__("ldmxcsr %0" : : "m"(nmx));
-  return (int)(((unsigned)cw << 16) | (mx & 0xFFFF));
-}
-
-void pm_fpenv_leave(int saved) {
-  unsigned short cw = (unsigned short)((unsigned)saved >> 16);
-  unsigned int mx = (unsigned)saved & 0xFFFF;
-  __asm__ __volatile__("fldcw %0" : : "m"(cw));
-  __asm__ __volatile__("ldmxcsr %0" : : "m"(mx));
-}
-#else
-int pm_fpenv_enter(void) { return 0; }
-void pm_fpenv_leave(int saved) { (void)saved; }
-#endif
-
-/* body(ctx, i), i = 1..n, on caller and up to nt - 1 pool threads.  Threads start on
-   demand, park without a lock, need no clean-up (no exit deadlock); module pinned against
-   unload.  Busy pool: run on caller thread.  nt <= 0: OMP_NUM_THREADS, else CPU count. */
-typedef void (*pm_body)(void *ctx, int i);
-struct loop { pm_body body; void *ctx; int n; atomic_llong next; };
-
-static struct loop *job;
-static int seats, busy, pool;
-
-static void run(struct loop *l) {
-  int fp = pm_fpenv_enter();
-  long long i;
-  while ((i = atomic_fetch_add(&l->next, 1) + 1) <= l->n) l->body(l->ctx, (int)i);
-  pm_fpenv_leave(fp);
-}
-
-#ifdef _WIN32
-static unsigned __stdcall worker(void *unused)
-#else
-static void *worker(void *unused)
-#endif
-{
-  struct loop *l;
-  (void)unused;
-  LOCK(&lock);
-  for (;;) {
-    while (seats == 0) WAIT(&wake, &lock);
-    seats--;
-    busy++;
-    l = job;
-    UNLOCK(&lock);
-    run(l);
-    LOCK(&lock);
-    if (--busy == 0) SIGNAL(&done);
-  }
-  return 0;
-}
-
-static int spawn(void) {
-#ifdef _WIN32
-  HMODULE self;
-  HANDLE h;
-  if (pool == 0)
-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-                       (LPCWSTR)&job, &self);
-  h = (HANDLE)_beginthreadex(NULL, 8 << 20, worker, NULL, STACK_SIZE_PARAM_IS_A_RESERVATION,
-                             NULL);
-  if (h) CloseHandle(h);
-  return h != NULL;
-#else
-  pthread_t t;
-  pthread_attr_t a;
-  int ok;
-  pthread_attr_init(&a);
-  pthread_attr_setstacksize(&a, 8 << 20);
-  pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
-  ok = pthread_create(&t, &a, worker, NULL) == 0;
-  pthread_attr_destroy(&a);
-  return ok;
-#endif
-}
-
-static int cpus(void) {
-  const char *s = getenv("OMP_NUM_THREADS");
-  int n = 0;
-  if (s && atoi(s) > 0) return atoi(s);
-#ifdef _WIN32
-  DWORD_PTR proc, sys;
-  if (GetProcessAffinityMask(GetCurrentProcess(), &proc, &sys))
-    for (; proc; proc &= proc - 1) n++;
-  return n > 0 ? n : (int)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
-#else
-#ifdef __linux__
-  cpu_set_t set;
-  if (sched_getaffinity(0, sizeof set, &set) == 0) n = CPU_COUNT(&set);
-#endif
-  return n > 0 ? n : (int)sysconf(_SC_NPROCESSORS_ONLN);
-#endif
-}
-
-void pm_parallel_for(int n, int nt, pm_body body, void *ctx) {
-  static atomic_int ncpu;
-  struct loop l = {body, ctx, n, 0};
-  int t;
-  if (nt <= 0 && n > 1) {
-    if (!ncpu) ncpu = cpus();
-    nt = ncpu;
-  }
-  if (nt > n) nt = n;
-  if (nt < 2 || !TRYLOCK(&pool_lock)) {
-    run(&l);
-    return;
-  }
-  LOCK(&lock);
-  while (pool < nt - 1 && spawn()) pool++;
-  job = &l;
-  seats = nt - 1 < pool ? nt - 1 : pool;
-  for (t = 0; t < seats; t++) SIGNAL(&wake);
-  UNLOCK(&lock);
-  run(&l);
-  LOCK(&lock);
-  seats = 0;
-  while (busy) WAIT(&done, &lock);
-  UNLOCK(&lock);
-  UNLOCK(&pool_lock);
 }

@@ -2,12 +2,6 @@ EXPORTS
   peakmom_version
   peakmom_cpu_v3
   peakmom_cpu_v4
-  peakmom_get_last_error
-  peakmom_opts_default
-  peakmom_basis_builtin
-  peakmom_eval_moments_pair
-  peakmom_eval_point_moments
-  peakmom_eval_pw_moments
   peakmom_eval_tested_pair
-  peakmom_eval_tested_pairs
-  peakmom_eval_tested_blocks
+  peakmom_eval_point_moments
+  peakmom_eval_pw_moment

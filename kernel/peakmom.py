@@ -1,6 +1,6 @@
 """NumPy binding of the peakmom library; definitions, layouts: peakmom.h.
 
-Outputs are views in C API index order; batched blocks put the pair first.
+Outputs are views in C API index order.  order: 0 default orders, > 0 that order everywhere.
 """
 import ctypes as ct
 import os
@@ -8,15 +8,10 @@ import sys
 
 import numpy as np
 
-OK, NOT_MET = 0, 5
+OK = 0
 L, NL, K, NK = 1, 2, 4, 8
 TABLES, RWG, NXRWG = 0, 1, 2
 EXT = '.dll' if sys.platform == 'win32' else '.dylib' if sys.platform == 'darwin' else '.so'
-
-
-class Opts(ct.Structure):
-    _fields_ = [('tol', ct.c_double), ('far_ratio', ct.c_double), ('snap', ct.c_double),
-                ('fixed_order', ct.c_int), ('threads', ct.c_int)]
 
 
 class PeakmomError(RuntimeError):
@@ -60,18 +55,14 @@ def _fn(name, *argtypes):
 
 
 _version = _fn('peakmom_version', _P, _P, _P)
-_last_error = _fn('peakmom_get_last_error', ct.c_char_p, _I)
-_opts_default = _fn('peakmom_opts_default', _P)
-_basis = _fn('peakmom_basis_builtin', _I, _P, _P, _P, _P, _P, _P)
-_pair = _fn('peakmom_eval_moments_pair', _P, _P, _D, _D, _I, _I, _P, _P, _P, _P, _P, _P)
-_point = _fn('peakmom_eval_point_moments', _P, _D, _D, _I, _I, _P, _P, _P, _P, _P, _P)
-_pw = _fn('peakmom_eval_pw_moments', _P, _D, _D, _I, _I, _P, _P, _P, _P)
-_pairs = _fn('peakmom_eval_tested_pairs', _I, _P, _P, _D, _D, _I, _I, _I, _I, _I,
-             _P, _P, _P, _P, _P, _P, _I, _P, _P, _P, _P, _P, _P, _P, _P, _P)
-_blocks = _fn('peakmom_eval_tested_blocks', _I, _P, _I, _P, _D, _D, _I, _I, _I, _I, _I,
-              _P, _P, _P, _P, _P, _P, _I, _I, _P, _P, _P, _P, _P, _P, _P, _P, _P)
+_pair = _fn('peakmom_eval_tested_pair', _P, _P, _D, _D, _I, _I, _I, _I, _I,
+            _P, _P, _P, _P, _P, _P, _I, _I, _P, _P, _P, _P, _P, _P)
+_point = _fn('peakmom_eval_point_moments', _P, _D, _D, _I, _I, _P, _I, _P, _P, _P)
+_pw = _fn('peakmom_eval_pw_moment', _P, _D, _D, _I, _P, _I, _P)
 _BLOCKS = (('L', L, complex), ('nL', NL, complex), ('K', K, complex), ('nK', NK, complex),
            ('i4K', K, float), ('i4nK', NK, float))
+_TEXT = {1: 'null argument', 2: 'invalid argument', 3: 'nonfinite input or result', 4: 'degenerate triangle',
+         6: 'overlapping triangles'}
 
 
 def _ptr(a):
@@ -83,24 +74,16 @@ def _buf(*shape, dtype=complex):
     return np.zeros(shape[::-1], dtype)
 
 
-def _rows(a, width):
-    return np.ascontiguousarray(np.asarray(a, np.float64).reshape(-1, width))
-
-
-def _one(v):
-    v = _rows(v, 9)
-    if len(v) != 1:
-        raise ValueError(f'one triangle expected, got {len(v)}')
+def _tri(v):
+    v = np.ascontiguousarray(np.asarray(v, np.float64).reshape(-1))
+    if v.size != 9:
+        raise ValueError(f'one triangle (3, 3) expected, got {v.size} values')
     return v
 
 
-def _check(status, per_pair=None):
-    """Raises on input error; batch with filled per-pair statuses returns them instead."""
-    if status not in (OK, NOT_MET) and (per_pair is None or (per_pair < 0).any()):
-        msg = ct.create_string_buffer(512)
-        _last_error(msg, len(msg))
-        raise PeakmomError(status, msg.value.decode())
-    return status
+def _check(status, name):
+    if status != OK:
+        raise PeakmomError(status, f'{name}: {_TEXT.get(status, status)}')
 
 
 def version():
@@ -109,93 +92,47 @@ def version():
     return tuple(x.value for x in v)
 
 
-def opts(**kw):
-    o = Opts()
-    _opts_default(ct.byref(o))
-    for name, value in kw.items():
-        if name not in dict(Opts._fields_):
-            raise TypeError(f'unknown option {name}')
-        setattr(o, name, value)
-    return o
+def tested_pair(vt, vs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None, None), order=0):
+    """vt, vs (3, 3).  Blocks L, nL, K, nK, real i4K, i4nK: (nbf_t, nbf_s).
 
-
-def basis_builtin(family, v):
-    """fk[c, j, a]: component c of f_a at vertex j; df[j, a], dnxf[j, a]: div f_a, div(n x f_a)."""
-    p, nbf = ct.c_int(), ct.c_int()
-    fk, df, dnxf = _buf(3, 3, 3, dtype=float), _buf(3, 3, dtype=float), _buf(3, 3, dtype=float)
-    _check(_basis(family, _ptr(_one(v)), ct.byref(p), ct.byref(nbf), _ptr(fk), _ptr(df), _ptr(dnxf)))
-    return dict(fk=fk.T, df=df.T, dnxf=dnxf.T)
-
-
-def moments_pair(vt, vs, k, p=1, parts=15, **kw):
-    """A, C (M, M); B, D (M, M, 3); parts: 1 A, 2 B, 4 C, 8 D."""
-    m, k = (p + 1)*(p + 2)//2, complex(k)
-    shapes = dict(A=(m, m), B=(m, m, 3), C=(m, m), D=(m, m, 3))
-    out = {x: _buf(*shapes[x]) if parts & bit else None for x, bit in zip('ABCD', (1, 2, 4, 8))}
-    est = np.zeros(1)
-    st = _check(_pair(_ptr(_one(vt)), _ptr(_one(vs)), k.real, k.imag, p, parts, ct.byref(opts(**kw)),
-                      *(_ptr(out[x]) for x in 'ABCD'), _ptr(est)))
-    return dict({x: None if a is None else a.T for x, a in out.items()}, est=est[0], status=st)
-
-
-def point_moments(vs, k, pts, p=1, **kw):
-    """S, Sp (M, npts); gradS (3, M, npts)."""
-    pts = _rows(pts, 3)
-    m, n, k = (p + 1)*(p + 2)//2, len(pts), complex(k)
-    s, sp, gs, est = _buf(m, n), _buf(m, n), _buf(3, m, n), np.zeros(1)
-    st = _check(_point(_ptr(_one(vs)), k.real, k.imag, p, n, _ptr(pts), ct.byref(opts(**kw)),
-                       _ptr(s), _ptr(sp), _ptr(gs), _ptr(est)))
-    return dict(S=s.T, Sp=sp.T, gradS=gs.T, est=est[0], status=st)
-
-
-def pw_moments(vs, k, dirs, p=1, **kw):
-    """P (M, ndir) = int N_j exp(ik d.r')."""
-    dirs = _rows(dirs, 3)
-    m, n, k = (p + 1)*(p + 2)//2, len(dirs), complex(k)
-    pm, est = _buf(m, n), np.zeros(1)
-    st = _check(_pw(_ptr(_one(vs)), k.real, k.imag, p, n, _ptr(dirs), ct.byref(opts(**kw)), _ptr(pm), _ptr(est)))
-    return dict(P=pm.T, est=est[0], status=st)
-
-
-def _tables(tables, counts, nbf, m):
+    Caller tables (fam TABLES) per side: fk (nbf, M, 3), df, dnxf (nbf, M).
+    """
+    k, m = complex(k), (p + 1)*(p + 2)//2
+    tab = []
     for side, t in enumerate(tables):
-        n = counts[side]
-        if t is not None and [np.shape(a) for a in t] != [(n, nbf[side], m, 3), (n, nbf[side], m), (n, nbf[side], m)]:
-            raise ValueError(f'tables[{side}] must be fk (n, nbf, M, 3), df and dnxf (n, nbf, M)')
-    return [None if a is None else np.ascontiguousarray(a, np.float64)
-            for t in tables for a in (t if t is not None else (None,) * 3)]
+        if t is not None and [np.shape(a) for a in t] != [(nbf[side], m, 3), (nbf[side], m), (nbf[side], m)]:
+            raise ValueError(f'tables[{side}] must be fk (nbf, M, 3), df and dnxf (nbf, M)')
+        t = t if t is not None else (None,) * 3
+        tab += [None if a is None else np.ascontiguousarray(a, np.float64) for a in t]
+    blk = {x: _buf(nbf[0], nbf[1], dtype=t) for x, bit, t in _BLOCKS if ops & bit}
+    _check(_pair(_ptr(_tri(vt)), _ptr(_tri(vs)), k.real, k.imag, fam[0], fam[1], p, nbf[0], nbf[1],
+                 *map(_ptr, tab), ops, order, *(_ptr(blk.get(x)) for x, _, _ in _BLOCKS)), 'tested_pair')
+    return {x: b.T for x, b in blk.items()}
 
 
-def tested_pairs(vt, vs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None, None), **kw):
-    """vt, vs (n, 3, 3). Blocks L, nL, K, nK, real i4K, i4nK: (n, nbf_t, nbf_s).
-
-    Caller tables (fam TABLES) per side: fk (n, nbf, M, 3), df, dnxf (n, nbf, M).  Call-level
-    input error raises PeakmomError; rejected pair i: status[i] set, blocks untouched.
-    """
-    vt, vs, k = _rows(vt, 9), _rows(vs, 9), complex(k)
-    n, m = len(vt), (p + 1)*(p + 2)//2
-    if len(vs) != n:
-        raise ValueError(f'vt holds {n} triangles, vs {len(vs)}')
-    tab = _tables(tables, (n, n), nbf, m)
-    blk = {x: _buf(nbf[0], nbf[1], n, dtype=t) for x, bit, t in _BLOCKS if ops & bit}
-    est, status = np.zeros(n), np.full(n, -1, np.int32)
-    _check(_pairs(n, _ptr(vt), _ptr(vs), k.real, k.imag, fam[0], fam[1], p, nbf[0], nbf[1], *map(_ptr, tab), ops,
-                  ct.byref(opts(**kw)), *(_ptr(blk.get(x)) for x, _, _ in _BLOCKS), _ptr(est), _ptr(status)), status)
-    return dict({x: b.transpose(0, 2, 1) for x, b in blk.items()}, est=est, status=status)
+def point_moments(vs, k, pts, p=1, order=0):
+    """S, Sp (n, M), gradS (n, M, 3) of source vs at field points pts (n, 3)."""
+    k, m = complex(k), (p + 1)*(p + 2)//2
+    pts = np.ascontiguousarray(np.asarray(pts, np.float64).reshape(-1, 3))
+    n = len(pts)
+    s, sp, gs = _buf(m, n), _buf(m, n), _buf(3, m, n)
+    _check(_point(_ptr(_tri(vs)), k.real, k.imag, p, n, _ptr(pts), order, _ptr(s), _ptr(sp), _ptr(gs)),
+           'point_moments')
+    return dict(S=s.T, Sp=sp.T, gradS=gs.T)
 
 
-def tested_blocks(vt, vs, k, ops=L, sym=False, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None, None), **kw):
-    """All pairs of vt (nt, 3, 3), vs (ns, 3, 3): blocks (nt, ns, nbf_t, nbf_s), est, status (nt, ns).
+def pw_moment(vs, k, d, p=1, order=0):
+    """P (M,) = int_T N_j exp(ik d.y) of test triangle vs, unit direction d."""
+    k, m = complex(k), (p + 1)*(p + 2)//2
+    d = np.ascontiguousarray(np.asarray(d, np.float64).reshape(3))
+    out = np.zeros(m, complex)
+    _check(_pw(_ptr(_tri(vs)), k.real, k.imag, p, _ptr(d), order, _ptr(out)), 'pw_moment')
+    return out
 
-    Caller tables as tested_pairs, n = nt or ns.  sym (vt is vs, ops within L | K): computes
-    is >= it, mirrors the rest.
-    """
-    vt, vs, k = _rows(vt, 9), _rows(vs, 9), complex(k)
-    nt, ns, m = len(vt), len(vs), (p + 1)*(p + 2)//2
-    tab = _tables(tables, (nt, ns), nbf, m)
-    blk = {x: _buf(nbf[0], nbf[1], nt, ns, dtype=t) for x, bit, t in _BLOCKS if ops & bit}
-    est, status = _buf(nt, ns, dtype=float), np.full((ns, nt), -1, np.int32)
-    _check(_blocks(nt, _ptr(vt), ns, _ptr(vs), k.real, k.imag, fam[0], fam[1], p, nbf[0], nbf[1], *map(_ptr, tab),
-                   ops, int(bool(sym)), ct.byref(opts(**kw)), *(_ptr(blk.get(x)) for x, _, _ in _BLOCKS),
-                   _ptr(est), _ptr(status)), status)
-    return dict({x: b.transpose(1, 0, 3, 2) for x, b in blk.items()}, est=est.T, status=status.T)
+
+def rwg(v):
+    """RWG nodal values fk[c, j, a] = f_a(p_j).c of triangle v (3, 3), f_a = l_a/(2A) (r - p_a)."""
+    v = np.asarray(v, np.float64)
+    a2 = np.linalg.norm(np.cross(v[1] - v[0], v[2] - v[0]))
+    ell = np.linalg.norm(v[[1, 2, 0]] - v[[2, 0, 1]], axis=1)
+    return np.einsum('a,jac->cja', ell/a2, v[:, None, :] - v[None, :, :])

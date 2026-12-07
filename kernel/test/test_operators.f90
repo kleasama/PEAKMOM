@@ -11,7 +11,7 @@ program test_operators
   use pm_quadrature, only: pm_gauss_1d
   use pm_geom, only: cross3
   use pm_shapes, only: pm_shape_nodes
-  use pm_api, only: peakmom_opts, peakmom_basis_builtin, peakmom_eval_tested_pair
+  use test_shim, only: peakmom_opts, peakmom_basis_builtin, peakmom_eval_tested_pair
   use test_common, only: vt, vs, k, check, run_checks
 
   implicit none

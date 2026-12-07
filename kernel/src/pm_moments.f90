@@ -46,7 +46,6 @@ module pm_moments
   public :: pm_classify
   public :: pm_pair_moments
   public :: pm_edge_more
-  public :: pm_mom_far
   public :: pm_mom_point
   public :: pm_mom_pw
   public :: opts_ok
@@ -383,49 +382,6 @@ contains
            dot_product(w(:, 1), w(:, 2))*dot_product(w(:, 1), v).ge.0.0_dp
     end function cone
   end function outside
-
-
-!=========================================================================================
-! Far moments A, with wg G (m, m, n; 3, m, m, n), of n pairs pt(:, :, i), ps far with
-! equal deg; estimates (>= conditioning floor cnd), statuses as pm_mom_pair.
-
-  pure subroutine pm_mom_far(n, pt, ps, p, k, deg, rate, r, cnd, wg, opts, a, g, est, &
-       status)
-    implicit none
-
-! Parameters
-    integer, value :: n, p, deg
-    real(dp), intent(in) :: pt(3, 3, n), ps(3, 3), rate(n), r(n), cnd(n)
-    complex(dp), value :: k
-    logical, value :: wg
-    type(pm_opts), intent(in) :: opts
-    complex(dp), intent(inout) :: a(:, :, :), g(:, :, :, :)
-    real(dp), intent(out) :: est(n)
-    integer, intent(out) :: status(n)
-
-! Local variables
-    complex(dp) :: c(1, 1, 1)
-    integer :: i, l, m
-    logical :: ok
-
-    m = (p + 1)*(p + 2)/2
-    c = 0
-    call far_block(n, pt, ps, deg, rate, r, cnd, p, k, .false., wg, opts, a, c, g, est)
-    ok = finite_block(reshape(a(1:m, 1:m, 1:n), [m*m, n]))
-    if (ok .and. wg) ok = finite_block(reshape(g(:, 1:m, 1:m, 1:n), [3*m*m, n]))
-    do i = 1, n
-      if (est(i).ge.0.0_dp) est(i) = max(est(i), cond_eps*cnd(i))
-      status(i) = finish(est(i), opts%tol)
-      if (ok) cycle
-      if (.not.finite_block(a(1:m, 1:m, i))) status(i) = pm_err_nonfinite_input
-      do l = 1, merge(3, 0, wg)
-        if (.not.finite_block(g(l, 1:m, 1:m, i))) status(i) = pm_err_nonfinite_input
-      end do
-    end do
-
-! Finished
-    return
-  end subroutine pm_mom_far
 
 
 !=========================================================================================
