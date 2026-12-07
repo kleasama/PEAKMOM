@@ -3,7 +3,21 @@ project(peakmom VERSION 1.0.0 LANGUAGES Fortran C)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod)
-set(PM_MARCH "" CACHE STRING "-march target; empty: portable baseline")
+# auto: x86-64-v3 if the host has AVX2 and FMA (gfortran); empty: baseline
+set(PM_MARCH auto CACHE STRING "-march target, auto or empty")
+if(PM_MARCH STREQUAL auto)
+  set(PM_MARCH "")
+  if(CMAKE_Fortran_COMPILER_ID STREQUAL GNU AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$"
+     AND NOT CMAKE_CROSSCOMPILING)
+    file(WRITE ${CMAKE_BINARY_DIR}/avx2.c "int main(void) { __builtin_cpu_init(); return !(\
+__builtin_cpu_supports(\"avx2\") && __builtin_cpu_supports(\"fma\")); }\n")
+    try_run(PM_AVX2_RUN PM_AVX2_COMPILE ${CMAKE_BINARY_DIR} ${CMAKE_BINARY_DIR}/avx2.c)
+    if(PM_AVX2_COMPILE AND PM_AVX2_RUN EQUAL 0)
+      set(PM_MARCH x86-64-v3)
+    endif()
+  endif()
+  message(STATUS "PM_MARCH auto: '${PM_MARCH}'")
+endif()
 option(PM_COVERAGE "Instrument the baseline library and its tests for gcov" OFF)
 set(PM_WIN $<PLATFORM_ID:Windows>)
 set(PM_ARCH $<$<BOOL:${PM_MARCH}>:-march=${PM_MARCH}>)
@@ -20,9 +34,8 @@ if(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
   set(CMAKE_C_IMPLICIT_LINK_LIBRARIES "")  # ifx links its runtime statically
 else()
   set(PM_FSTD -std=f2018 -ffree-line-length-90 -Wall -Wextra -Wpedantic -Werror)
-  # dynamic: -O2's very-cheap model leaves loops of variable trip count scalar; no FMA
-  # contraction: bits equal for any PM_MARCH
-  set(PM_FFLAGS ${PM_FSTD} -frecursive -fstack-arrays -ffp-contract=off
+  # dynamic: -O2's very-cheap model leaves loops of variable trip count scalar
+  set(PM_FFLAGS ${PM_FSTD} -frecursive -fstack-arrays
     $<$<CONFIG:Release>:-O2 -fvect-cost-model=dynamic -funroll-loops
     -fno-tree-loop-distribute-patterns>
     $<$<CONFIG:Debug>:-O0 -g -fcheck=all -fbacktrace>)

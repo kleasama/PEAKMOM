@@ -1360,11 +1360,12 @@ Outside \code{src}: \code{peakmom.h}, \code{peakmom.f90}, \code{peakmom.py}, \co
 \section{Build}
 Needs gfortran 13 or newer (or ifx), gcc, CMake 3.22 or newer, Ninja. Presets: \code{release}
 (default), \code{debug}, \code{coverage}. The library goes to \code{lib/} (\code{peakmom.so},
-\code{.dylib}, \code{.dll}). Flags: Fortran 2018, warnings as errors, no \code{-march} unless
-\code{PM\_MARCH} is set. gfortran release: \code{-O2 -fvect-cost-model=dynamic -funroll-loops};
-all builds \code{-ffp-contract=off}, so a \code{PM\_MARCH} build (AVX2: \code{x86-64-v3}, fill
-$-20\,\%$ wall) gives the same bits (\code{bits.py}). A loop after a \code{! vec} line must
-vectorise (\code{vec.py}, CI).
+\code{.dylib}, \code{.dll}). Flags: Fortran 2018, warnings as errors. gfortran release:
+\code{-O2 -fvect-cost-model=dynamic -funroll-loops}. \code{PM\_MARCH=auto} (default; \code{make
+MARCH=}): \code{-march=x86-64-v3} (AVX2, FMA) if the host has both, else the SSE2 baseline. FMA
+changes blocks by $\le10^{-7}$ of the block (\code{bits.py}, CI). Valgrind (\code{memcheck},
+\code{instr.py}) needs the SSE2 build: \code{make build MARCH=}. A loop after a \code{! vec} line
+must vectorise (\code{vec.py}, CI).
 \begin{table}[H]
 \centering
 \caption{Make targets.}\label{tab:make}
@@ -1436,7 +1437,7 @@ script & purpose\\
 \code{bench.py} & Microseconds per pair by class.\\
 \code{linecov.py} & Line coverage from gcov.\\
 \code{vec.py} & Fails when a loop after \code{! vec} does not vectorise (gfortran opt-info).\\
-\code{bits.py} & Fails when two libraries (e.g.\ SSE2, AVX2) differ in any bit.\\
+\code{bits.py} & Fails when two libraries (e.g.\ SSE2, AVX2 + FMA) differ by $>10^{-7}$ of a block.\\
 \code{tri\_rules.py} & Makes and checks the node-elimination triangle rules.\\
 \code{gen\_tables.py} & Writes \code{src/pm\_tables.f90} (Table~\ref{tab:rules}).\\
 \bottomrule

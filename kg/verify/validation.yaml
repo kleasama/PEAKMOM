@@ -39,7 +39,7 @@
   doc: [tab:scripts, ch:build]
   src: [kernel/validation/vec.py]
 - id: val.bits
-  is: two libraries (SSE2, AVX2) equal in every bit; needs -ffp-contract=off
+  is: two libraries (SSE2, AVX2 + FMA) within 1e-7 of each 3 x 3 block
   doc: [tab:scripts, ch:build]
   src: [kernel/validation/bits.py]
 - id: val.bench
