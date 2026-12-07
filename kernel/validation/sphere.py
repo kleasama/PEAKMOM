@@ -76,31 +76,38 @@ class Mesh:
         return x[self.plus] - x[self.minus]
 
 
-def fill(mesh, k, tol, threads=0, rows=64):
-    """eta <f, L f> and <n x f, K f> + i4/2 over the RWG DOFs, and the number of pairs not meeting tol."""
-    n, N = len(mesh.V), len(mesh.plus)
-    ZL, ZM = np.zeros((N, N), complex), np.zeros((N, N), complex)
-    not_met = 0
-    (tp, sp), (tm, sm) = mesh.tsp
-    for i0 in range(0, n, rows):
-        i1 = min(i0 + rows, n)
-        r = pm.tested_blocks(mesh.V[i0:i1], mesh.V, k, ops=pm.L | pm.NK, tol=tol, threads=threads)
-        not_met += np.count_nonzero(r['status'])
-        s = np.arange(3*i0, 3*i1)
-        p = mesh.isplus[s]
-        for Z, blk in ((ZL, r['L']), (ZM, r['nK'] + 0.5*r['i4nK'])):
-            C = (blk[:, tp, :, sp] - blk[:, tm, :, sm]).transpose(1, 2, 0).reshape(3*(i1 - i0), -1)
-            Z[mesh.dof[s[p]]] += C[p]
-            Z[mesh.dof[s[~p]]] -= C[~p]
-    return ETA*ZL, ZM, not_met
+def slots(mesh, k, ops, order=0, sym=False):
+    """Slot-level blocks {op: (3n, 3n)} from one PEAKMOM call per triangle pair; sym: pairs s >= t only, the
+    rest by transposition (complex symmetric operators only)."""
+    n = len(mesh.V)
+    out = {}
+    for t in range(n):
+        for s in range(t if sym else 0, n):
+            for op, b in pm.tested_pair(mesh.V[t], mesh.V[s], k, ops=ops, order=order).items():
+                S = out.setdefault(op, np.zeros((3*n, 3*n), b.dtype))
+                S[3*t:3*t + 3, 3*s:3*s + 3] = b
+                if sym:
+                    S[3*s:3*s + 3, 3*t:3*t + 3] = b.T
+    return out
+
+
+def dof_matrix(mesh, S):
+    """RWG DOF matrix of a slot-level matrix: rows and columns slot(plus) - slot(minus)."""
+    p, m = mesh.plus, mesh.minus
+    return S[np.ix_(p, p)] - S[np.ix_(p, m)] - S[np.ix_(m, p)] + S[np.ix_(m, m)]
+
+
+def fill(mesh, k, order=0):
+    """eta <f, L f> and <n x f, K f> + i4/2 over the RWG DOFs."""
+    r = slots(mesh, k, pm.L | pm.NK, order)
+    return ETA*dof_matrix(mesh, r['L']), dof_matrix(mesh, r['nK'] + 0.5*r['i4nK'])
 
 
 def moments(mesh, k, dirs):
     """Slot-level vector moments int f e^{ik d.r} dS, (3 ntri, ndir, 3)."""
     H = np.empty((3*len(mesh.V), len(dirs), 3), complex)
     for t, v in enumerate(mesh.V):
-        H[3*t:3*t + 3] = np.einsum('cja,jd->adc', pm.basis_builtin(pm.RWG, v)['fk'],
-                                   pm.pw_moments(v, k, dirs, tol=1e-12)['P'])
+        H[3*t:3*t + 3] = np.einsum('cja,jd->adc', pm.rwg(v), np.array([pm.pw_moment(v, k, d) for d in dirs]).T)
     return H
 
 
@@ -158,10 +165,10 @@ def solve(Z, V, sym=False):
     return x, 1/rcond
 
 
-def run(level, ka, tol, threads=0):
+def run(level, ka, order=0):
     mesh = Mesh(*icosphere(level))
     t0 = time.perf_counter()
-    ZL, ZM, not_met = fill(mesh, ka, tol, threads)
+    ZL, ZM = fill(mesh, ka, order)
     t_fill = time.perf_counter() - t0
     VE, VH, M, Fref = excitation(mesh, ka)
     Jref = mie.surface_current(ka, mesh.cen/np.linalg.norm(mesh.cen, axis=1)[:, None], ETA)
@@ -179,7 +186,7 @@ def run(level, ka, tol, threads=0):
         rows.append((name, np.sqrt(np.mean(db**2)), np.linalg.norm(F - Fref)/np.linalg.norm(Fref),
                      np.sqrt(np.sum(mesh.area[:, None]*np.abs(J - Jref)**2)/np.sum(mesh.area[:, None]*np.abs(Jref)**2)),
                      cond))
-    return dict(level=level, N=len(mesh.plus), ka=ka, tol=tol, fill=t_fill, not_met=not_met, sym=sym, rows=rows,
+    return dict(level=level, N=len(mesh.plus), ka=ka, order=order, fill=t_fill, sym=sym, rows=rows,
                 theta=TH, far_mie=Fref, far=far)
 
 
@@ -187,18 +194,17 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--levels', default='2,3')
     ap.add_argument('--ka', default='1,2.744,4.493')
-    ap.add_argument('--tol', type=float, default=1e-6)
-    ap.add_argument('--threads', type=int, default=0, help='PEAKMOM threads (0: all logical CPUs)')
+    ap.add_argument('--order', type=int, default=0, help='0: default orders; > 0: that order on every route')
     a = ap.parse_args()
-    print(f"PEAKMOM {'.'.join(map(str, pm.version()))} ({os.path.basename(pm.dll_path)}), tol {a.tol:g}, "
-          f"threads {a.threads or os.cpu_count()}, " + (f"{BLAS[0]}: LDL^T on {min(LDL_THREADS, CPUS, BLAS[1]())} of "
+    print(f"PEAKMOM {'.'.join(map(str, pm.version()))} ({os.path.basename(pm.dll_path)}), order {a.order}, "
+          + (f"{BLAS[0]}: LDL^T on {min(LDL_THREADS, CPUS, BLAS[1]())} of "
           f"{LDL_THREADS} threads ({CPUS} CPUs)\n" if BLAS else "OpenBLAS of scipy not found\n"))
     print('| level | N | ka | form | RMS dB | L2 far field | L2 current | cond1 | '
-          '\\|Z-Z^T\\|/\\|Z\\| | NOT_MET | fill s |')
-    print('|---|---|---|---|---|---|---|---|---|---|---|')
+          '\\|Z-Z^T\\|/\\|Z\\| | fill s |')
+    print('|---|---|---|---|---|---|---|---|---|---|')
     for level in map(int, a.levels.split(',')):
         for ka in map(float, a.ka.split(',')):
-            r = run(level, ka, a.tol, a.threads)
+            r = run(level, ka, a.order)
             for name, db, l2f, l2j, cond in r['rows']:
                 print(f"| {level} | {r['N']} | {ka:g} | {name} | {db:.3f} | {l2f:.2e} | {l2j:.2e} | {cond:.1e} | "
-                      f"{r['sym']:.1e} | {r['not_met']} | {r['fill']:.1f} |", flush=True)
+                      f"{r['sym']:.1e} | {r['fill']:.1f} |", flush=True)

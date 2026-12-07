@@ -25,46 +25,17 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
 import peakmom as pm  # noqa: E402
 import mie  # noqa: E402
-from sphere import ETA, RHAT, TH, UHAT, Mesh, icosphere, moments, solve  # noqa: E402
+from sphere import ETA, RHAT, TH, UHAT, Mesh, dof_matrix, icosphere, moments, slots, solve  # noqa: E402
 
 
-def fill(mesh, k, tol, threads, targets, sym=False, rows=64):
+def fill(mesh, k, order, targets, sym=False):
     """Adds <f, L f> and the principal value <f, K f> at the wavenumber k over the RWG DOFs into the (block, weight)
-    targets of 'L' and 'K'; sym evaluates the pairs s >= t only, the self pairs halved, so that T + T^T completes
-    a block.  Returns the number of pairs not meeting tol."""
-    n, N = len(mesh.V), len(mesh.plus)
-    base = [9*(s//3) + s % 3 for s in (mesh.plus, mesh.minus)]  # flat (s, i = 0, j) index of the slots of a DOF
-    not_met = 0
-    for i0 in range(0, n, rows):
-        i1, j0 = min(i0 + rows, n), i0 if sym else 0
-        nt = i1 - i0
-        r = pm.tested_blocks(mesh.V[i0:i1], mesh.V[j0:], k, ops=pm.L | pm.K, tol=tol, threads=threads)
-        not_met += np.count_nonzero(r['status'])
-        wtri = np.ones((nt, n - j0))
-        if sym:
-            wtri[:, :nt] = np.triu(wtri[:, :nt], 1) + 0.5*np.eye(nt)
-        idx = [np.add.outer(3*np.arange(3), np.maximum(b - 9*j0, 0)).ravel() for b in base]
-        wr = [np.tile(b >= 9*j0, 3) for b in base]
-        tri = [np.tile(np.maximum(b//9 - j0, 0), 3) for b in base]
-        dof = mesh.dof[3*i0:3*i1].reshape(nt, 3)
-        sgn = np.where(mesh.isplus[3*i0:3*i1], 1.0, -1.0).reshape(nt, 3)
-        for op, tg in targets.items():
-            G = r[op].reshape(nt, -1)
-            for kk in range(nt):
-                c = (G[kk, idx[0]]*(wr[0]*wtri[kk, tri[0]]) - G[kk, idx[1]]*(wr[1]*wtri[kk, tri[1]])).reshape(3, N)
-                for T, wt in tg:
-                    T[dof[kk]] += (wt*sgn[kk])[:, None]*c
-    return not_met
-
-
-def symmetrize(T, b=256):
-    """T += T^T in cache-sized tiles."""
-    for i in range(0, len(T), b):
-        for j in range(i, len(T), b):
-            X, Y = T[i:i + b, j:j + b], T[j:j + b, i:i + b]
-            X += Y.T if j > i else X.T
-            if j > i:
-                Y[:] = X.T
+    targets of 'L' and 'K'; sym evaluates the pairs s >= t only and the rest by transposition."""
+    r = slots(mesh, k, pm.L | pm.K, order, sym)
+    for op, tg in targets.items():
+        Z = dof_matrix(mesh, r[op])
+        for T, wt in tg:
+            T += wt*Z
 
 
 def media(ka, eps_r, mu_r, tande, tandm):
@@ -76,7 +47,7 @@ def media(ka, eps_r, mu_r, tande, tandm):
     return ka + 0j, ETA, ka*m, ETA*np.sqrt(mu/eps), eps, mu
 
 
-def run(level, ka, eps_r, mu_r, tande=0.0, tandm=0.0, tol=1e-6, threads=0, sym=False):
+def run(level, ka, eps_r, mu_r, tande=0.0, tandm=0.0, order=0, sym=False):
     mesh = Mesh(*icosphere(level))
     N = len(mesh.plus)
     k1, eta1, k2, eta2, eps, mu = media(ka, eps_r, mu_r, tande, tandm)
@@ -87,11 +58,8 @@ def run(level, ka, eps_r, mu_r, tande=0.0, tandm=0.0, tol=1e-6, threads=0, sym=F
     A, D, KK, KL = Z[:N, :N], Z[N:, N:], Z[:N, N:], Z[N:, :N]
     wl = eta2/eta1
     t0 = time.perf_counter()
-    not_met = (fill(mesh, k1, tol, threads, {'L': [(A, 1.0)], 'K': [(KK, 1.0)]}, sym)
-               + fill(mesh, k2, tol, threads, {'L': [(A, wl), (D, 1.0)], 'K': [(KK, 1.0)]}, sym))
-    if sym:
-        for T in (A, D, KK):
-            symmetrize(T)
+    fill(mesh, k1, order, {'L': [(A, 1.0)], 'K': [(KK, 1.0)]}, sym)
+    fill(mesh, k2, order, {'L': [(A, wl), (D, 1.0)], 'K': [(KK, 1.0)]}, sym)
     D *= 1/wl - wl
     D += A
     KL[:] = KK
@@ -110,8 +78,8 @@ def run(level, ka, eps_r, mu_r, tande=0.0, tandm=0.0, tol=1e-6, threads=0, sym=F
     Fref = np.concatenate(mie.far_field(ka, TH, eps_r=eps, mu_r=mu))
     with np.errstate(divide='ignore', invalid='ignore'):
         db = 10*np.log10(np.abs(F)**2/np.abs(Fref)**2)
-    return dict(level=level, N=N, ka=ka, eps=eps, mu=mu, k2=k2, tol=tol, sym=sym, fill=t_fill, solve=t_solve,
-                not_met=not_met, asym=asym, rms_db=np.sqrt(np.mean(db**2)),
+    return dict(level=level, N=N, ka=ka, eps=eps, mu=mu, k2=k2, order=order, sym=sym, fill=t_fill, solve=t_solve,
+                asym=asym, rms_db=np.sqrt(np.mean(db**2)),
                 l2=np.linalg.norm(F - Fref)/np.linalg.norm(Fref), cond=cond, theta=TH, far_mie=Fref, far=F)
 
 
@@ -123,22 +91,21 @@ if __name__ == '__main__':
     ap.add_argument('--mu-r', type=float, default=1.0, help='relative permeability')
     ap.add_argument('--tande', type=float, default=0.0, help='electric loss tangent')
     ap.add_argument('--tandm', type=float, default=0.0, help='magnetic loss tangent')
-    ap.add_argument('--tol', type=float, default=1e-6)
-    ap.add_argument('--threads', type=int, default=0, help='PEAKMOM threads (0: all logical CPUs)')
+    ap.add_argument('--order', type=int, default=0, help='0: default orders; > 0: that order on every route')
     ap.add_argument('--sym', type=int, choices=(0, 1), default=0,
                     help='1: symmetric PMCHWT, the pairs s >= t only and an LDL^T solve')
     a = ap.parse_args()
     mode = 'sPMCHWT' if a.sym else 'PMCHWT'
     print(f"PEAKMOM {'.'.join(map(str, pm.version()))} ({os.path.basename(pm.dll_path)}), {mode}, "
-          f"tol {a.tol:g}, threads {a.threads or os.cpu_count()}, eps_r {a.eps_r:g} (tande {a.tande:g}), "
+          f"order {a.order}, eps_r {a.eps_r:g} (tande {a.tande:g}), "
           f"mu_r {a.mu_r:g} (tandm {a.tandm:g})\n")
-    print('| level | N | ka | k2 a | RMS dB | L2 far field | cond1 | \\|Z-Z^T\\|/\\|Z\\| | NOT_MET | '
+    print('| level | N | ka | k2 a | RMS dB | L2 far field | cond1 | \\|Z-Z^T\\|/\\|Z\\| | '
           'fill s | solve s |')
-    print('|---|---|---|---|---|---|---|---|---|---|---|')
+    print('|---|---|---|---|---|---|---|---|---|---|')
     for level in map(int, a.levels.split(',')):
         for ka in map(float, a.ka.split(',')):
-            r = run(level, ka, a.eps_r, a.mu_r, a.tande, a.tandm, a.tol, a.threads, bool(a.sym))
+            r = run(level, ka, a.eps_r, a.mu_r, a.tande, a.tandm, a.order, bool(a.sym))
             print(f"| {level} | {r['N']} | {ka:g} | {np.real_if_close(r['k2']):.3g} | {r['rms_db']:.3f} | "
-                  f"{r['l2']:.2e} | {r['cond']:.1e} | {r['asym']:.1e} | {r['not_met']} | {r['fill']:.1f} | "
+                  f"{r['l2']:.2e} | {r['cond']:.1e} | {r['asym']:.1e} | {r['fill']:.1f} | "
                   f"{r['solve']:.1f} |",
                   flush=True)
