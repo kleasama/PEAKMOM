@@ -26,8 +26,6 @@ module pm_near
 ! Public entities.
   public :: pm_near_tri
   public :: pm_near_edge
-  public :: pm_near_floor
-  public :: pm_near_thin
 
 ! Constant definitions
 ! Centres per level, oscillation points per panel, points per remainder strip, centre
@@ -37,18 +35,9 @@ module pm_near
   integer, parameter :: rstrip = 32
   real(dp), parameter :: active_ratio = 0.5_dp
   real(dp), parameter :: min_width = 1.0e-15_dp
-! Remainder degree p + (lg + 1)(1 + rem_tol kd) + rem_kd kd - rem_shift; lg = log10(1/tol)
-! and kd = |k| dmax (calibrated).  Floors: arithmetic; static-series cancellation
-! cancel_eps (|k| diam)^6/720.
-  real(dp), parameter :: rem_tol = 0.07_dp
-  real(dp), parameter :: rem_kd = 0.46_dp
-  real(dp), parameter :: rem_shift = 3.0_dp
-! Remainder rule checked against rule six degrees away; if it misses tol/10, degree grows
-! by worst rate rem_rate (decades per degree), max 40.
-  integer, parameter :: rem_step = 6
-  real(dp), parameter :: rem_rate = 0.25_dp
-  real(dp), parameter :: arith_eps = 3.0e-14_dp
+! Static-series cancellation cancel_eps; thin T' judged at thin_tol.
   real(dp), parameter :: cancel_eps = 1.0e-15_dp
+  real(dp), parameter :: thin_tol = 1.0e-8_dp
 ! Ray dl >= ray_far of its length from x: Gauss-Legendre, ceiling(mmax/2 + ray_exp/
 ! asinh(2 dl)) points, max ray_gauss (no branch point in ellipse: foci 0, 1, semi-minor
 ! dl).
@@ -81,40 +70,31 @@ contains
 
 !=========================================================================================
 ! A_ij = int_T N_i int_T' g N_j in a; with want_c C_ij = int_T N_i int_T' dg/dn' N_j in
-! c; i, j <= m = (p + 1)(p + 2)/2; collapsed rule, base order n; est_rem = measured
-! remainder-rule error; rdeg > 0: remainder degree rdeg, est_rem = 0.
+! c; i, j <= m = (p + 1)(p + 2)/2; collapsed rule, base order n, remainder degree rdeg.
 
-  pure subroutine pm_near_tri(pt, ps, p, k, tol, n, rdeg, want_c, a, c, est_rem)
+  pure subroutine pm_near_tri(pt, ps, p, k, n, rdeg, want_c, a, c)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
     integer, value :: p
     complex(dp), value :: k
-    real(dp), value :: tol
     integer, value :: n, rdeg
     logical, value :: want_c
     complex(dp), intent(out) :: a(:, :), c(:, :)
-    real(dp), intent(out) :: est_rem
 
 ! Local variables
     type(pair_ctx) :: cx
     type(level) :: lv, lu
     real(dp) :: sv(pm_sinh_max), wv(pm_sinh_max), su(pm_sinh_max), wu(pm_sinh_max)
-    real(dp) :: a0(3), eb(3), ec(3), e(3), xc(3), bary(3), dv(3), xs(3, 6)
+    real(dp) :: a0(3), eb(3), ec(3), e(3), xc(3), bary(3), dv(3)
     real(dp) :: xl(pm_static_lanes, 3), wl(pm_static_lanes), nvl(10, pm_static_lanes)
     real(dp) :: u, v, d, el, en, t
     complex(dp) :: s(pm_static_lanes, 10), sp(pm_static_lanes, 10)
     integer :: ia, ib, ic, l, j, iv, i0, ip, np, nvp, nup, st, iv1, iu1
     logical :: hit
 
-    call setup(pt, ps, p, k, tol, n, rdeg, want_c, cx)
-    xs(:, 1:3) = pt
-    do l = 1, 3
-      call pt_tri_at(ps(:, l), pt, xs(:, 3 + l), d)
-    end do
-    est_rem = 0
-    if (rdeg.le.0) call remainder_check(cx, tol, 6, xs, est_rem)
+    call setup(pt, ps, p, k, n, rdeg, want_c, cx)
     a(1:cx%m, 1:cx%m) = 0
     if (want_c) c(1:cx%m, 1:cx%m) = 0
 
@@ -211,10 +191,10 @@ contains
 
 !=========================================================================================
 ! B_ij = int_(edge l of T) N_i int_T' g N_j in b (arc length; edge l from pt(:, l + 1) to
-! pt(:, l + 2), cyclic), i, j <= (p + 1)(p + 2)/2; panelled rule, base order n;
-! est_rem = measured remainder-rule error; rdeg > 0: remainder degree rdeg, est_rem = 0.
+! pt(:, l + 2), cyclic), i, j <= (p + 1)(p + 2)/2; panelled rule, base order n,
+! remainder degree rdeg.
 
-  pure subroutine pm_near_edge(pt, l, ps, p, k, tol, n, rdeg, b, est_rem)
+  pure subroutine pm_near_edge(pt, l, ps, p, k, n, rdeg, b)
     implicit none
 
 ! Parameters
@@ -223,22 +203,20 @@ contains
     real(dp), intent(in) :: ps(3, 3)
     integer, value :: p
     complex(dp), value :: k
-    real(dp), value :: tol
     integer, value :: n, rdeg
     complex(dp), intent(out) :: b(:, :)
-    real(dp), intent(out) :: est_rem
 
 ! Local variables
     type(pair_ctx) :: cx
     type(level) :: lv
     real(dp) :: su(pm_sinh_max), wu(pm_sinh_max), e0(3), e(3), xc(3), bary(3)
     real(dp) :: xl(pm_static_lanes, 3), wl(pm_static_lanes), nvl(10, pm_static_lanes)
-    real(dp) :: u, t, d, el, xs(3, 3)
+    real(dp) :: u, t, d, el
     complex(dp) :: s(pm_static_lanes, 10), sp(pm_static_lanes, 10)
     integer :: ia, ib, j, i0, ip, np, nup, st, iu1
     logical :: hit
 
-    call setup(pt, ps, p, k, tol, n, rdeg, .false., cx)
+    call setup(pt, ps, p, k, n, rdeg, .false., cx)
     b(1:cx%m, 1:cx%m) = 0
     ia = 1 + mod(l, 3)
     ib = 1 + mod(ia, 3)
@@ -249,11 +227,6 @@ contains
     lv%nb = 0
     call seg_tri_at(e0, e0 + e, ps, xc, d)
     call add_center(lv, min(max(dot_product(xc - e0, e)/(el*el), 0.0_dp), 1.0_dp), d/el)
-    xs(:, 1) = e0
-    xs(:, 2) = e0 + e
-    xs(:, 3) = e0 + min(max(dot_product(xc - e0, e)/(el*el), 0.0_dp), 1.0_dp)*e
-    est_rem = 0
-    if (rdeg.le.0) call remainder_check(cx, tol, 3, xs, est_rem)
     do j = 1, 3
       call seg_seg_at(e0, e0 + e, ps(:, j), ps(:, mod(j, 3) + 1), u, t, d)
       call add_center(lv, u, d/el)
@@ -291,76 +264,27 @@ contains
   end subroutine pm_near_edge
 
 
-!=========================================================================================
-! Potential accuracy floor: max of tol/10 (remainder rule), arithmetic, static-series
-! cancellation, T' shape cancellation (unless collapsed route).
-
-  pure real(dp) function pm_near_floor(pt, ps, p, k, tol)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: pt(3, 3), ps(3, 3)
-    integer, value :: p
-    complex(dp), value :: k
-    real(dp), value :: tol
-
-! Local variables
-    real(dp) :: dm, sh
-    logical :: thin
-
-    dm = max(maxval(norm2(pt - pt(:, [2, 3, 1]), dim=1)), &
-         maxval(norm2(ps - ps(:, [2, 3, 1]), dim=1)))
-    call shape_cond(pt, ps, p, k, tol, sh, thin)
-    if (thin) sh = 0
-    pm_near_floor = max(0.1_dp*tol, arith_eps, sh, &
-         cancel_eps*max(1.0_dp, (abs(k)*dm)**6/720))
-
-! Finished
-    return
-  end function pm_near_floor
 
 
-!=========================================================================================
-! True if T' = ps thin at tol (shape_cond).
-
-  pure logical function pm_near_thin(pt, ps, p, k, tol)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: pt(3, 3), ps(3, 3)
-    integer, value :: p
-    complex(dp), value :: k
-    real(dp), value :: tol
-
-! Local variables
-    real(dp) :: cf
-
-    call shape_cond(pt, ps, p, k, tol, cf, pm_near_thin)
-
-! Finished
-    return
-  end function pm_near_thin
 
 
 !=========================================================================================
 ! T' shape cancellation in closed forms: cancel_eps c, c = (diam' diam/2|T'|)^(p + 1)
 ! (diam: larger of pair, diam': T'); with static series cf = cancel_eps c
-! sum_(q <= 3) (|k| dmax)^(2q)/(2q)!.  Thin if cancel_eps c > tol/10, or cf > tol/10 with
-! c > thin_gamma.
+! sum_(q <= 3) (|k| dmax)^(2q)/(2q)!.  Thin if cancel_eps c > thin_tol/10, or cf >
+! thin_tol/10 with c > thin_gamma.
 
-  pure subroutine shape_cond(pt, ps, p, k, tol, cf, thin)
+  pure subroutine shape_cond(pt, ps, p, k, thin)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
     integer, value :: p
     complex(dp), value :: k
-    real(dp), value :: tol
-    real(dp), intent(out) :: cf
     logical, intent(out) :: thin
 
 ! Local variables
-    real(dp) :: dm, ds, c, x2
+    real(dp) :: dm, ds, c, x2, cf
     integer :: i, j
 
     ds = maxval(norm2(ps - ps(:, [2, 3, 1]), dim=1))
@@ -374,7 +298,8 @@ contains
     end do
     x2 = x2*abs(k)**2
     cf = cancel_eps*c*(1 + x2*(0.5_dp + x2*(1.0_dp/24 + x2/720)))
-    thin = cancel_eps*c.gt.0.1_dp*tol .or. (cf.gt.0.1_dp*tol .and. c.gt.thin_gamma)
+    thin = cancel_eps*c.gt.0.1_dp*thin_tol .or. (cf.gt.0.1_dp*thin_tol .and. &
+         c.gt.thin_gamma)
 
 ! Finished
     return
@@ -383,23 +308,21 @@ contains
 
 !=========================================================================================
 ! Pair context: geometry, orders (n, oscillation points for pair diameter), remainder
-! rule on T' at model degree for |k| dmax (dmax max vertex distance), capped below the
-! largest rule so the check compares two rules.
+! rule on T' of degree rdeg (at most the largest rule).
 
-  pure subroutine setup(pt, ps, p, k, tol, n, rdeg, want_c, cx)
+  pure subroutine setup(pt, ps, p, k, n, rdeg, want_c, cx)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
     integer, value :: p
     complex(dp), value :: k
-    real(dp), value :: tol
     integer, value :: n, rdeg
     logical, value :: want_c
     type(pair_ctx), intent(out) :: cx
 
 ! Local variables
-    real(dp) :: dmax, cf, ang(3), d1(3), d2(3)
+    real(dp) :: dmax, ang(3), d1(3), d2(3)
     integer :: i, j, st
 
     cx%pt = pt
@@ -409,7 +332,7 @@ contains
     cx%a2 = norm2(cross3(pt(:, 2) - pt(:, 1), pt(:, 3) - pt(:, 1)))
     cx%a2s = norm2(cross3(ps(:, 2) - ps(:, 1), ps(:, 3) - ps(:, 1)))
     ! Thin T' collapsed from sharpest vertex.
-    call shape_cond(pt, ps, p, k, tol, cf, cx%thin)
+    call shape_cond(pt, ps, p, k, cx%thin)
     do i = 1, 3
       d1 = ps(:, mod(i, 3) + 1) - ps(:, i)
       d2 = ps(:, mod(i + 1, 3) + 1) - ps(:, i)
@@ -430,9 +353,7 @@ contains
       end do
     end do
     cx%nj = min(max_extra, ceiling(0.5_dp*cx%ak*dmax))
-    cx%deg = min(pm_tri_product_max_degree, cx%p + ceiling((log10(1/tol) + 1)* &
-         (1 + rem_tol*cx%ak*dmax) + rem_kd*cx%ak*dmax - rem_shift))
-    if (rdeg.gt.0) cx%deg = min(pm_tri_product_max_degree, rdeg)
+    cx%deg = min(pm_tri_product_max_degree, rdeg)
     call remainder_rule(cx)
 
 ! Finished
@@ -946,58 +867,5 @@ contains
   end subroutine remainder_rule
 
 
-!=========================================================================================
-! Remainder-rule error est at nx samples xs: change versus rule rem_step degrees away
-! (above; below at cap), relative to potentials.  If > tol/10, degree grows by rem_rate up
-! to cap; est remeasured.
-
-  pure subroutine remainder_check(cx, tol, nx, xs, est)
-    implicit none
-
-! Parameters
-    type(pair_ctx), intent(inout) :: cx
-    real(dp), value :: tol
-    integer, value :: nx
-    real(dp), intent(in) :: xs(3, nx)
-    real(dp), intent(out) :: est
-
-! Local variables
-    type(pair_ctx) :: cx2
-    complex(dp) :: s(pm_static_lanes, 10), sp(pm_static_lanes, 10)
-    complex(dp) :: s2(pm_static_lanes, 10), sp2(pm_static_lanes, 10)
-    real(dp) :: xl(pm_static_lanes, 3)
-    integer :: i, pass
-
-    est = 0
-    if (cx%ak.le.0) return
-    do pass = 1, 2
-      cx2 = cx
-      cx2%deg = merge(cx%deg + rem_step, cx%deg - rem_step, &
-           cx%deg + rem_step.le.pm_tri_product_max_degree)
-      call remainder_rule(cx2)
-      est = 0
-      do i = 1, min(nx, pm_static_lanes)
-        xl(i, :) = xs(:, i)
-      end do
-      do i = nx + 1, pm_static_lanes
-        xl(i, :) = xs(:, nx)
-      end do
-      call potentials(cx, min(nx, pm_static_lanes), xl, s, sp)
-      call potentials(cx2, min(nx, pm_static_lanes), xl, s2, sp2)
-      do i = 1, min(nx, pm_static_lanes)
-        est = max(est, maxval(abs(s2(i, 1:cx%m) - s(i, 1:cx%m)))/ &
-             max(maxval(abs(s(i, 1:cx%m))), tiny(1.0_dp)))
-        if (cx%want_c) est = max(est, maxval(abs(sp2(i, 1:cx%m) - sp(i, 1:cx%m)))/ &
-             max(maxval(abs(sp(i, 1:cx%m))), tiny(1.0_dp)))
-      end do
-      if (est.le.0.1_dp*tol .or. cx%deg.ge.pm_tri_product_max_degree) exit
-      cx%deg = min(pm_tri_product_max_degree, &
-           cx%deg + ceiling(log10(est/(0.1_dp*tol))/rem_rate))
-      call remainder_rule(cx)
-    end do
-
-! Finished
-    return
-  end subroutine remainder_check
 
 end module pm_near

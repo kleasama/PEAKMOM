@@ -6,11 +6,9 @@ module pm_api
 ! Constants
   use, intrinsic :: iso_c_binding, only: c_associated, c_double, c_double_complex, &
        c_f_pointer, c_int, c_ptr
-  use pm_kinds, only: dp, pm_status_ok, pm_err_null_argument, pm_err_invalid_argument, &
-       pm_err_tolerance_not_met
+  use pm_kinds, only: dp, pm_status_ok, pm_err_null_argument, pm_err_invalid_argument
 ! Interfaces
   use pm_geom, only: tri_check, tri_normal, tri_radius
-  use pm_far, only: pm_far_b
   use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw
   use pm_compose, only: pm_max_bf, pm_family, pm_family_rwg, pm_family_tables, &
        pm_tangential, pm_tested_pair
@@ -87,7 +85,7 @@ contains
     real(dp), pointer :: r(:, :)
     type(pm_family) :: ft, fs
     type(pm_opts) :: o
-    real(dp) :: tt(3, 3), ts(3, 3), est
+    real(dp) :: tt(3, 3), ts(3, 3)
     integer :: st
 
     peakmom_eval_tested_pair = pm_err_invalid_argument
@@ -106,10 +104,9 @@ contains
     ts = reshape(vs, [3, 3])
     call side(fam_t, nbf_t, tt, fkt, dft, dnxt, ft, st)
     if (st.eq.pm_status_ok) call side(fam_s, nbf_s, ts, fks, dfs, dnxs, fs, st)
-    o%fixed_order = merge(order, -1, order.gt.0)
+    o%order = merge(order, -1, order.gt.0)
     if (st.eq.pm_status_ok) call pm_tested_pair(tt, ts, cmplx(kre, kim, dp), ft, fs, &
-         ops, o, pm_far_b(o%tol), wl, wnl, wk, wnk, w4k, w4nk, est, st)
-    if (st.eq.pm_err_tolerance_not_met) st = pm_status_ok
+         ops, o, wl, wnl, wk, wnk, w4k, w4nk, st)
     peakmom_eval_tested_pair = st
     if (st.ne.pm_status_ok) return
     if (iand(ops, 1).ne.0) then
@@ -170,7 +167,6 @@ contains
         call pm_family_rwg(v, family.eq.basis_nxrwg, fam)
       end if
       fam%dm = d
-      fam%cond = c
       do i = 1, 3
         fam%csum(i) = v(i, 1) + v(i, 2) + v(i, 3)
       end do
@@ -201,7 +197,6 @@ contains
 
 ! Local variables
     type(pm_opts) :: o
-    real(dp) :: est
     integer :: st
 
     peakmom_eval_point_moments = pm_err_invalid_argument
@@ -209,10 +204,9 @@ contains
     peakmom_eval_point_moments = pm_err_null_argument
     if (.not.(present(s) .and. present(sp) .and. present(gs))) return
     call init()
-    o%fixed_order = merge(order, -1, order.gt.0)
+    o%order = merge(order, -1, order.gt.0)
     call pm_mom_point(reshape(vs, [3, 3]), p, cmplx(kre, kim, dp), pts(:, 1:npts), o, &
-         s(:, 1:npts), sp(:, 1:npts), gs(:, :, 1:npts), est, st)
-    if (st.eq.pm_err_tolerance_not_met) st = pm_status_ok
+         s(:, 1:npts), sp(:, 1:npts), gs(:, :, 1:npts), st)
     peakmom_eval_point_moments = st
 
 ! Finished
@@ -237,7 +231,6 @@ contains
 ! Local variables
     complex(dp) :: w((p + 1)*(p + 2)/2, 1)
     type(pm_opts) :: o
-    real(dp) :: est
     integer :: st
 
     peakmom_eval_pw_moment = pm_err_invalid_argument
@@ -245,10 +238,9 @@ contains
     peakmom_eval_pw_moment = pm_err_null_argument
     if (.not.present(pmom)) return
     call init()
-    o%fixed_order = merge(order, -1, order.gt.0)
+    o%order = merge(order, -1, order.gt.0)
     call pm_mom_pw(reshape(vs, [3, 3]), p, cmplx(kre, kim, dp), reshape(dir, [3, 1]), o, &
-         w, est, st)
-    if (st.eq.pm_err_tolerance_not_met) st = pm_status_ok
+         w, st)
     if (st.eq.pm_status_ok) pmom = w(:, 1)
     peakmom_eval_pw_moment = st
 
