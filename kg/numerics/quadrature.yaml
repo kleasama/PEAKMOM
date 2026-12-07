@@ -1,5 +1,5 @@
 - id: quad.tables
-  is: all rules are compile-time parameters; generated file checked in CI
+  is: all rules are generated compile-time literals (ifx fails on large constant expressions); CI cmp
   doc: [tab:rules]
   src: [kernel/src/pm_tables.f90, kernel/validation/gen_tables.py]
   tests: [test.rules]

@@ -7,10 +7,11 @@ module pm_far
   use, intrinsic :: iso_fortran_env, only: int64
   use pm_kinds, only: dp, pi4
 ! Interfaces
-  use pm_shapes, only: pm_max_shapes, node_abc
+  use pm_shapes, only: pm_max_shapes
   use pm_quadrature, only: pm_tri_max_degree, pm_tri_b, pm_tri_w, pm_tri_index, &
        pm_gauss_1d
-  use pm_tables, only: tri_npt, tri_start, gl_x, gl_w
+  use pm_tables, only: tri_start, far_ng, far_nw1, far_nw2, far_nw3, far_ne1, far_ne2, &
+       far_ne3
   use pm_geom, only: cross3
 
   implicit none
@@ -27,98 +28,13 @@ module pm_far
 ! Constant definitions
 ! Max Gauss points per edge direction, max rule degree, max triangle-rule points,
 ! observation points per exp(ikR) strip.
-  integer, parameter :: max_gauss = 21
+  integer, parameter :: max_gauss = far_ng
   integer, parameter :: pm_far_maxdeg = pm_tri_max_degree
   integer, parameter :: max_points = 294
   integer, parameter :: strip_len = 32
 ! Max observation points of pairs done together (>= max_points).
   integer, parameter :: max_obs = 512
-! Weighted shapes, order p, rows f(4 (c - 1) + a + 1) = R(a, lambda_c) of pm_shapes at
-! t = p lambda_c.  Triangle: nw_p(j, i) = pm_tri_w(i) N_j at pm_tri_b(:, i), all rules.
-! Edge l (vertex l + 1 to l + 2), Gauss rules 1 to max_gauss: ne_p(j + m (l - 1), k) =
-! gl_w(k) N_j; fe rows: lambda = x, 1 - x, 0 (x = gl_x(k)); ebase: first row of (c, l).
-  integer, private :: j, l
-  integer, parameter :: ne_n = max_gauss*(max_gauss + 1)/2
-  integer, parameter :: ebase(3, 3) = reshape([8, 4, 0, 0, 8, 4, 4, 0, 8], [3, 3])
-  real(dp), parameter :: one_q(tri_npt) = spread(1.0_dp, 1, tri_npt)
-  real(dp), parameter :: one_e(ne_n) = spread(1.0_dp, 1, ne_n)
-  real(dp), parameter :: ex(3, ne_n) = transpose(reshape([gl_x(1:ne_n), &
-       1 - gl_x(1:ne_n), 0*gl_x(1:ne_n)], [ne_n, 3]))
-  real(dp), parameter :: tq1(3, tri_npt) = 1*pm_tri_b
-  real(dp), parameter :: sq1(3, tri_npt) = tq1*(tq1 - 1)/2
-  real(dp), parameter :: cq1(3, tri_npt) = sq1*(tq1 - 2)/3
-  real(dp), parameter :: fq1(12, tri_npt) = transpose(reshape([ &
-       one_q, tq1(1, :), sq1(1, :), cq1(1, :), &
-       one_q, tq1(2, :), sq1(2, :), cq1(2, :), &
-       one_q, tq1(3, :), sq1(3, :), cq1(3, :)], [tri_npt, 12]))
-  real(dp), parameter :: nw1(3, tri_npt) = spread(pm_tri_w, 1, 3)* &
-       fq1(node_abc(1, 1:3, 1) + 1, :)*fq1(node_abc(2, 1:3, 1) + 5, :)* &
-       fq1(node_abc(3, 1:3, 1) + 9, :)
-  real(dp), parameter :: te1(3, ne_n) = 1*ex
-  real(dp), parameter :: se1(3, ne_n) = te1*(te1 - 1)/2
-  real(dp), parameter :: ce1(3, ne_n) = se1*(te1 - 2)/3
-  real(dp), parameter :: fe1(12, ne_n) = transpose(reshape([ &
-       one_e, te1(1, :), se1(1, :), ce1(1, :), &
-       one_e, te1(2, :), se1(2, :), ce1(2, :), &
-       one_e, te1(3, :), se1(3, :), ce1(3, :)], [ne_n, 12]))
-  integer, parameter :: ie1_1(9) = [((ebase(1, l) + node_abc(1, j, 1) + 1, &
-       j = 1, 3), l = 1, 3)]
-  integer, parameter :: ie1_2(9) = [((ebase(2, l) + node_abc(2, j, 1) + 1, &
-       j = 1, 3), l = 1, 3)]
-  integer, parameter :: ie1_3(9) = [((ebase(3, l) + node_abc(3, j, 1) + 1, &
-       j = 1, 3), l = 1, 3)]
-  real(dp), parameter :: ne1(9, ne_n) = spread(gl_w(1:ne_n), 1, 9)* &
-       fe1(ie1_1, :)*fe1(ie1_2, :)*fe1(ie1_3, :)
-  real(dp), parameter :: tq2(3, tri_npt) = 2*pm_tri_b
-  real(dp), parameter :: sq2(3, tri_npt) = tq2*(tq2 - 1)/2
-  real(dp), parameter :: cq2(3, tri_npt) = sq2*(tq2 - 2)/3
-  real(dp), parameter :: fq2(12, tri_npt) = transpose(reshape([ &
-       one_q, tq2(1, :), sq2(1, :), cq2(1, :), &
-       one_q, tq2(2, :), sq2(2, :), cq2(2, :), &
-       one_q, tq2(3, :), sq2(3, :), cq2(3, :)], [tri_npt, 12]))
-  real(dp), parameter :: nw2(6, tri_npt) = spread(pm_tri_w, 1, 6)* &
-       fq2(node_abc(1, 1:6, 2) + 1, :)*fq2(node_abc(2, 1:6, 2) + 5, :)* &
-       fq2(node_abc(3, 1:6, 2) + 9, :)
-  real(dp), parameter :: te2(3, ne_n) = 2*ex
-  real(dp), parameter :: se2(3, ne_n) = te2*(te2 - 1)/2
-  real(dp), parameter :: ce2(3, ne_n) = se2*(te2 - 2)/3
-  real(dp), parameter :: fe2(12, ne_n) = transpose(reshape([ &
-       one_e, te2(1, :), se2(1, :), ce2(1, :), &
-       one_e, te2(2, :), se2(2, :), ce2(2, :), &
-       one_e, te2(3, :), se2(3, :), ce2(3, :)], [ne_n, 12]))
-  integer, parameter :: ie2_1(18) = [((ebase(1, l) + node_abc(1, j, 2) + 1, &
-       j = 1, 6), l = 1, 3)]
-  integer, parameter :: ie2_2(18) = [((ebase(2, l) + node_abc(2, j, 2) + 1, &
-       j = 1, 6), l = 1, 3)]
-  integer, parameter :: ie2_3(18) = [((ebase(3, l) + node_abc(3, j, 2) + 1, &
-       j = 1, 6), l = 1, 3)]
-  real(dp), parameter :: ne2(18, ne_n) = spread(gl_w(1:ne_n), 1, 18)* &
-       fe2(ie2_1, :)*fe2(ie2_2, :)*fe2(ie2_3, :)
-  real(dp), parameter :: tq3(3, tri_npt) = 3*pm_tri_b
-  real(dp), parameter :: sq3(3, tri_npt) = tq3*(tq3 - 1)/2
-  real(dp), parameter :: cq3(3, tri_npt) = sq3*(tq3 - 2)/3
-  real(dp), parameter :: fq3(12, tri_npt) = transpose(reshape([ &
-       one_q, tq3(1, :), sq3(1, :), cq3(1, :), &
-       one_q, tq3(2, :), sq3(2, :), cq3(2, :), &
-       one_q, tq3(3, :), sq3(3, :), cq3(3, :)], [tri_npt, 12]))
-  real(dp), parameter :: nw3(10, tri_npt) = spread(pm_tri_w, 1, 10)* &
-       fq3(node_abc(1, 1:10, 3) + 1, :)*fq3(node_abc(2, 1:10, 3) + 5, :)* &
-       fq3(node_abc(3, 1:10, 3) + 9, :)
-  real(dp), parameter :: te3(3, ne_n) = 3*ex
-  real(dp), parameter :: se3(3, ne_n) = te3*(te3 - 1)/2
-  real(dp), parameter :: ce3(3, ne_n) = se3*(te3 - 2)/3
-  real(dp), parameter :: fe3(12, ne_n) = transpose(reshape([ &
-       one_e, te3(1, :), se3(1, :), ce3(1, :), &
-       one_e, te3(2, :), se3(2, :), ce3(2, :), &
-       one_e, te3(3, :), se3(3, :), ce3(3, :)], [ne_n, 12]))
-  integer, parameter :: ie3_1(30) = [((ebase(1, l) + node_abc(1, j, 3) + 1, &
-       j = 1, 10), l = 1, 3)]
-  integer, parameter :: ie3_2(30) = [((ebase(2, l) + node_abc(2, j, 3) + 1, &
-       j = 1, 10), l = 1, 3)]
-  integer, parameter :: ie3_3(30) = [((ebase(3, l) + node_abc(3, j, 3) + 1, &
-       j = 1, 10), l = 1, 3)]
-  real(dp), parameter :: ne3(30, ne_n) = spread(gl_w(1:ne_n), 1, 30)* &
-       fe3(ie3_1, :)*fe3(ie3_2, :)*fe3(ie3_3, :)
+! Weighted shapes of triangle and edge rules: far_nw<p>, far_ne<p> (pm_tables).
 
 contains
 
@@ -239,11 +155,11 @@ contains
     k0 = ng*(ng - 1)/2
     select case (p)
     case (1)
-      ne(1:3, 1:ng) = ne1(3*l - 2:3*l, k0 + 1:k0 + ng)
+      ne(1:3, 1:ng) = far_ne1(3*l - 2:3*l, k0 + 1:k0 + ng)
     case (2)
-      ne(1:6, 1:ng) = ne2(6*l - 5:6*l, k0 + 1:k0 + ng)
+      ne(1:6, 1:ng) = far_ne2(6*l - 5:6*l, k0 + 1:k0 + ng)
     case default
-      ne(1:10, 1:ng) = ne3(10*l - 9:10*l, k0 + 1:k0 + ng)
+      ne(1:10, 1:ng) = far_ne3(10*l - 9:10*l, k0 + 1:k0 + ng)
     end select
 
     ! Nodes relative to pt(:, i1), x = t e on edge; s = |e| |T'|/(4 pi).
@@ -304,11 +220,11 @@ contains
     bq(:, 1:nq) = pm_tri_b(:, i0 + 1:i0 + nq)
     select case (p)
     case (1)
-      nw(1:3, 1:nq) = nw1(:, i0 + 1:i0 + nq)
+      nw(1:3, 1:nq) = far_nw1(:, i0 + 1:i0 + nq)
     case (2)
-      nw(1:6, 1:nq) = nw2(:, i0 + 1:i0 + nq)
+      nw(1:6, 1:nq) = far_nw2(:, i0 + 1:i0 + nq)
     case default
-      nw(1:10, 1:nq) = nw3(:, i0 + 1:i0 + nq)
+      nw(1:10, 1:nq) = far_nw3(:, i0 + 1:i0 + nq)
     end select
 
 ! Finished

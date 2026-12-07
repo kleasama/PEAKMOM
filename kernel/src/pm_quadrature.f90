@@ -1,6 +1,6 @@
 ! Rules, all fixed at compile time: Gauss-Legendre on [0, 1] (pm_tables); symmetric
 ! triangle rules of degree 1 to 40 (Dunavant to 17, orbit rules 18 to 40), collapsed Gauss
-! rules of degree 18 to 40, both expanded by constant expressions; panelled
+! rules of degree 18 to 40, expanded by validation/gen_tables.py into pm_tables; panelled
 ! sinh-mapped Gauss-Legendre on an interval.  Libm-free pm_fexp, pm_flog, pm_fatan2.
 ! Triangle nodes barycentric; weights sum to 1.
 
@@ -8,8 +8,8 @@ module pm_quadrature
 ! Constants
   use, intrinsic :: iso_fortran_env, only: int64
   use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument
-  use pm_tables, only: gl_max, gl_x, gl_w, tri_npt, tri_start, tri_orb, tri_q, &
-       prod_start, prod_npt, prod_iu, prod_iv
+  use pm_tables, only: gl_max, gl_x, gl_w, tri_start, pm_tri_b, pm_tri_w, prod_start, &
+       prod_b, prod_w
 
   implicit none
 
@@ -24,8 +24,12 @@ module pm_quadrature
   public :: pm_tri_b
   public :: pm_tri_w
   public :: dun_first
+  public :: dun_mult
+  public :: dun_tab
   public :: orbit_first
   public :: orbit_npts
+  public :: orbit_mult
+  public :: orbit_tab
   public :: pm_gauss_1d
   public :: pm_tri_index
   public :: pm_tri_rule
@@ -613,39 +617,6 @@ module pm_quadrature
        6.66563213117926656e-3_dp, 1.46631823538479807e-2_dp, &
        8.07113146907154216e-2_dp, 9.04625502955436533e-1_dp], &
        [4, 70])
-! All orbits: Dunavant, then degrees 18-40; (weight, a, b, c), orbit6 a = 1 - b - c.
-  integer, parameter :: n_orb = size(dun_mult) + size(orbit_mult)
-  integer, parameter :: tri_mult(n_orb) = [dun_mult, orbit_mult]
-  real(dp), parameter :: tri_tab(4, n_orb) = reshape([dun_tab, transpose(reshape([ &
-       orbit_tab(1, :), merge(1 - orbit_tab(2, :) - orbit_tab(3, :), orbit_tab(2, :), &
-       orbit_mult.eq.6), orbit_tab(2, :), orbit_tab(3, :)], [size(orbit_mult), 4]))], &
-       [4, n_orb])
-! Point i: orbit tri_orb(i), permutation tri_q(i) (pm_tables); centroid, orbit3 alpha at
-! coordinate q, orbit6 coordinate c from (a, b, c)(perm6(c, q)).
-  integer, parameter :: perm6(3, 6) = reshape([1, 2, 3, 1, 3, 2, 2, 1, 3, 2, 3, 1, 3, 1, &
-       2, 3, 2, 1], [3, 6])
-  real(dp), parameter :: pt_a(tri_npt) = tri_tab(2, tri_orb), pt_b(tri_npt) = &
-       tri_tab(3, tri_orb), pt_c(tri_npt) = tri_tab(4, tri_orb)
-  integer, parameter :: pt_m(tri_npt) = tri_mult(tri_orb)
-  real(dp), parameter :: pm_tri_b(3, tri_npt) = transpose(reshape([ &
-       merge(1.0_dp/3.0_dp, merge(merge(pt_a, 0.5_dp*(1.0_dp - pt_a), tri_q.eq.1), &
-       merge(pt_a, merge(pt_b, pt_c, perm6(1, tri_q).eq.2), perm6(1, tri_q).eq.1), &
-       pt_m.eq.3), pt_m.eq.1), &
-       merge(1.0_dp/3.0_dp, merge(merge(pt_a, 0.5_dp*(1.0_dp - pt_a), tri_q.eq.2), &
-       merge(pt_a, merge(pt_b, pt_c, perm6(2, tri_q).eq.2), perm6(2, tri_q).eq.1), &
-       pt_m.eq.3), pt_m.eq.1), &
-       merge(1.0_dp/3.0_dp, merge(merge(pt_a, 0.5_dp*(1.0_dp - pt_a), tri_q.eq.3), &
-       merge(pt_a, merge(pt_b, pt_c, perm6(3, tri_q).eq.2), perm6(3, tri_q).eq.1), &
-       pt_m.eq.3), pt_m.eq.1)], [tri_npt, 3]))
-  real(dp), parameter :: pm_tri_w(tri_npt) = tri_tab(1, tri_orb)
-! Collapsed Gauss rules: (x, y) = (u, v(1 - u)), weights 2 wu wv (1 - u), u outer; u, v
-! at gl_x(prod_iu), gl_x(prod_iv).
-  real(dp), parameter :: prod_u(prod_npt) = gl_x(prod_iu)
-  real(dp), parameter :: prod_y(prod_npt) = gl_x(prod_iv)*(1.0_dp - prod_u)
-  real(dp), parameter :: prod_b(3, prod_npt) = transpose(reshape([1.0_dp - prod_u - &
-       prod_y, prod_u, prod_y], [prod_npt, 3]))
-  real(dp), parameter :: prod_w(prod_npt) = 2.0_dp*gl_w(prod_iu)*gl_w(prod_iv)* &
-       (1.0_dp - prod_u)
 
 ! Sinh rules: points per panel, panels, max points per interval, rule array size,
 ! panel length in sinh variable.
