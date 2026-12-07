@@ -33,6 +33,7 @@
   \begin{enumerate}\setlength{\itemsep}{0pt}}{\end{enumerate}\smallskip}
 \setlength{\parskip}{3pt}
 \setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
 \renewcommand{\arraystretch}{1.15}
 \renewcommand{\topfraction}{0.9}
 \renewcommand{\textfraction}{0.08}
@@ -304,7 +305,7 @@ writes no result if the status is not 0. Complex $k$ is passed as \code{kre}, \c
 \begin{table}[H]
 \centering
 \caption{Entries.}\label{tab:entries}
-\begin{tabular}{@{}lp{112mm}@{}}
+\begin{tabular}{@{}lp{104mm}@{}}
 \toprule
 entry & result\\
 \midrule
@@ -343,10 +344,22 @@ the bit is not in \code{ops}.\\
 \bottomrule
 \end{tabular}
 \end{table}
-\code{peakmom\_eval\_point\_moments(vs, kre, kim, p, npts, pts, order, s, sp, gs)}: \code{pts}
-$(3,npts)$; outputs \code{s}, \code{sp} $(M,npts)$ and \code{gs} $(3,M,npts)$, all required.
-\code{peakmom\_eval\_pw\_moment(vs, kre, kim, p, dir, order, pmom)}: \code{pmom} $(M)$;
-\code{dir} has unit length to $10^{-9}$.
+\begin{table}[H]
+\centering
+\caption{Arrays of \code{peakmom\_eval\_point\_moments} and \code{peakmom\_eval\_pw\_moments};
+other arguments as in Table~\ref{tab:args}.}\label{tab:args2}
+\begin{tabular}{@{}llp{100mm}@{}}
+\toprule
+entry & array & meaning\\
+\midrule
+point & \code{pts} $(3,npts)$ & field points\\
+ & \code{s}, \code{sp} $(M,npts)$ & $S_j$, $S'_j$; required\\
+ & \code{gs} $(3,M,npts)$ & $\nabla S_j$; required\\
+plane wave & \code{dirs} $(3,ndir)$ & directions $\hat{\vc d}$, unit length to $10^{-9}$\\
+ & \code{pmom} $(M,ndir)$ & $P_j(\hat{\vc d})$\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{table}[H]
 \centering
@@ -399,13 +412,13 @@ blocks into $Z$ from many threads: the sum order, and so the bits, change.
 \begin{table}[H]
 \centering
 \caption{Parallel fill, OpenMP over rows (\code{schedule(dynamic)}), $L|nK$, RWG, $ka=4.5$,
-icosphere, 4 cores, gfortran 13.3.}\label{tab:threads}
+icosphere, 4 cores, gfortran 13.3, AVX2 + FMA build.}\label{tab:threads}
 \begin{tabular}{@{}lrrrrl@{}}
 \toprule
 level & pairs & serial & 2 threads & 4 threads & bits\\
 \midrule
-2 & 102\,400 & 1.79\,s & 2.01$\times$ & 3.81$\times$ & equal\\
-3 & 1\,638\,400 & 11.46\,s & 1.97$\times$ & 3.84$\times$ & equal\\
+2 & 102\,400 & 1.14\,s & 2.13$\times$ & 3.56$\times$ & equal\\
+3 & 1\,638\,400 & 8.06\,s & 2.19$\times$ & 3.88$\times$ & equal\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -486,8 +499,9 @@ RCS of a $1\lambda\times1\lambda$ PEC plate by RWG Galerkin EFIE. \code{ctest} r
 \item RWG unknown $n$ is a row of a sparse matrix $\mathsf T$ with $+1$ and $-1$ at the two
   half-RWG slots $3t+a$ of interior edge $n$.
 \item For every ordered pair of triangles: $L[t,s]$ = \code{tested\_pair(vt, vs, k)}, $3\times3$.
+  The C program fills the pair blocks with OpenMP (Section~\ref{sec:threads}).
 \item $Z=\eta\,\mathsf T\,L\,\mathsf T^T$; solve $ZI=V$.
-\item $V$ from \code{pw\_moment}: $E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$ per
+\item $V$ from \code{pw\_moments}: $E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$ per
   triangle, summed by $\mathsf T$.
 \item Far field from the same moments at $\hat{\vc d}=-\hat{\vc r}$.
 \end{enumerate}
@@ -1043,7 +1057,7 @@ and 13 are one check at the end of \code{pm\_pair\_moments}.}
 \node[hd] (th) at (11.2,0) {touching: \code{pm\_touch\_tri}, $n$};
 \node[st=46mm,mS,below=of th] (ta) {shared vertices; 3, 4 or 2 faces; \code{setup}: slices of \code{pm\_tables} ($t$-nodes, Legendre coefficients) \tg{S}\rx};
 \node[st=36mm,mS,below=16mm of ta] (tb) {outer $o$: sinh about closest approach, kinks \tg{S}};
-\node[st=30mm,mV,below=16mm of tb] (tc) {$R$, $e^{\ii kR}$, radial $t$-moments (Miller) \tg{V8}};
+\node[st=30mm,mV,below=16mm of tb] (tc) {$R$, $e^{\ii kR}$, radial $t$-moments: Taylor \eqref{eq:tay} or Miller \tg{V8}};
 \node[st=30mm,mv,below=of tc] (td) {$v$-moments; $\beta$-side shapes in $v$ \tg{v}};
 \node[lab,anchor=south west] (tl1l) at ($(tc.north west)+(0,0.12)$) {each 8 $v$ \tg{R}};
 \node[fit=(tl1l)(tc)(td),lp] (tl1) {};
@@ -1173,15 +1187,15 @@ plane wave & nodes, $\vc e_2$, $\vc e_3$, $2A$ (3), $N_j$, weights (6) & $\ast$ 
   symbolic y coords={self,edge,vertex,near,far,point,plane wave},ytick=data,y dir=reverse,enlarge y limits=0.07,
   xlabel={$10^3$ instructions per call},tick label style={font=\scriptsize},label style={font=\scriptsize},
   legend style={font=\scriptsize,draw=none,at={(0.98,0.03)},anchor=south east}]
-\addplot[fill=blue!35,draw=blue!60!black] coordinates {(68.814,self) (1965.5,edge) (4860.65,vertex) (19772.4,near) (158.564,far) (401.115,point) (9.702,plane wave)};
-\addplot[fill=orange!45,draw=orange!70!black] coordinates {(128.337,self) (6391.0,edge) (29267.7,vertex) (245227,near) (4177.56,far) (4434.49,point) (35.837,plane wave)};
+\addplot[fill=blue!35,draw=blue!60!black] coordinates {(60.523,self) (1621.7,edge) (3677.8,vertex) (17587.6,near) (140.263,far) (335.619,point) (8.580,plane wave)};
+\addplot[fill=orange!45,draw=orange!70!black] coordinates {(104.364,self) (4984.0,edge) (22168.8,vertex) (232265,near) (3901.91,far) (3638.67,point) (30.879,plane wave)};
 \legend{$|k|\diam=2.4$,$|k|\diam=24$}
 \end{axis}
 \end{tikzpicture}
 \caption{Cost per call: callgrind instructions of \code{validation/instr.py} (SSE2 library, frozen
 orders, \code{L} and \code{nK} of RWG pairs; baseline \code{data/instr.json}). Point: potentials at
 one point $0.1\diam$ above the centroid. Plane wave: per direction, $n$ directions in one call. Icosphere fill (320 triangles,
-$ka=4.5$): 189\,246 instructions per pair.}
+$ka=4.5$): 160\,116 instructions per pair.}
 \label{fig:cost}
 \end{figure}
 
@@ -1194,25 +1208,61 @@ inside \code{pm\_pair\_moments}, \code{pm\_point\_eval} or \code{pm\_pw\_eval}. 
 \toprule
 class & $|k|\diam$ & $10^3$ instr. & quadrature & compose & black box\\
 \midrule
-self & 2.4 & 69 & 83.84\% & 5.78\% & 10.38\%\\
-self & 24 & 128 & 91.34\% & 3.10\% & 5.56\%\\
-edge & 2.4 & 1\,966 & 99.29\% & 0.42\% & 0.29\%\\
-edge & 24 & 6\,391 & 99.78\% & 0.13\% & 0.09\%\\
-vertex & 2.4 & 4\,861 & 99.71\% & 0.17\% & 0.12\%\\
-vertex & 24 & 29\,268 & 99.95\% & 0.03\% & 0.02\%\\
-near & 2.4 & 19\,772 & 99.91\% & 0.04\% & 0.05\%\\
-near & 24 & 245\,227 & 99.99\% & 0.00\% & 0.00\%\\
-far & 2.4 & 159 & 90.86\% & 4.42\% & 4.73\%\\
-far & 24 & 4\,178 & 99.65\% & 0.17\% & 0.18\%\\
-point & 2.4 & 401 & 99.85\% & 0.00\% & 0.15\%\\
-point & 24 & 4\,434 & 99.99\% & 0.00\% & 0.01\%\\
-plane wave & 2.4 & 10 & 98.25\% & 0.00\% & 1.75\%\\
-plane wave & 24 & 36 & 99.53\% & 0.00\% & 0.47\%\\
+self & 2.4 & 61 & 84.0\% & 6.0\% & 10.1\%\\
+self & 24 & 104 & 90.7\% & 3.5\% & 5.8\%\\
+edge & 2.4 & 1\,622 & 99.2\% & 0.5\% & 0.3\%\\
+edge & 24 & 4\,984 & 99.8\% & 0.1\% & 0.1\%\\
+vertex & 2.4 & 3\,678 & 99.7\% & 0.2\% & 0.1\%\\
+vertex & 24 & 22\,169 & 99.9\% & 0.0\% & 0.0\%\\
+near & 2.4 & 17\,588 & 99.9\% & 0.0\% & 0.1\%\\
+near & 24 & 232\,265 & 100.0\% & 0.0\% & 0.0\%\\
+far & 2.4 & 140 & 90.5\% & 4.6\% & 4.9\%\\
+far & 24 & 3\,902 & 99.7\% & 0.2\% & 0.2\%\\
+point & 2.4 & 336 & 99.8\% & 0.0\% & 0.2\%\\
+point & 24 & 3\,639 & 100.0\% & 0.0\% & 0.0\%\\
+plane wave & 2.4 & 9 & 97.9\% & 0.0\% & 2.1\%\\
+plane wave & 24 & 31 & 99.4\% & 0.0\% & 0.6\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two far-route changes were measured and not kept:
+\begin{table}[H]
+\centering
+\caption{Measured and rejected (icosphere fill, $ka=4.5$).}\label{tab:rejected}
+\begin{tabular}{@{}p{66mm}p{86mm}@{}}
+\toprule
+change & result\\
+\midrule
+Far sums of $F$ and $\vc yF$ on a reduced basis (18 accumulators, not 30) & Far $|k|\diam=24$: $-13$\,\%
+instructions; $|k|\diam\le2.4$: $+4$ to $+10$\,\%. Fill: $+6$\,\% wall time.\\
+Skip \code{tri\_dist} when the sphere gap gives the same far degree & Bitwise equal. Fill:
+$-1.0$\,\% (level 2), $-0.3$\,\% (level 1).\\
 \bottomrule
 \end{tabular}
 \end{table}
 
 
+%======================================================================================
+\chapter{Icosphere benchmark}
+\label{ch:bench}
+Reference problem for speed and accuracy against other kernels: unit icosphere, RWG, $ka=4.5$,
+$L|nK$, frozen orders, one call per ordered pair.
+\begin{table}[H]
+\centering
+\caption{Icosphere fill: instructions (SSE2, \code{instr.py}) and wall time
+(AVX2 + FMA, 4 cores, Table~\ref{tab:threads}).}\label{tab:bench}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+level & triangles & pairs & $10^3$ instr.\ per pair & 1 thread & 4 threads\\
+\midrule
+2 & 320 & 102\,400 & 160 & 1.14\,s & 0.32\,s\\
+3 & 1\,280 & 1\,638\,400 & --- & 8.06\,s & 2.08\,s\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%======================================================================================
 \chapter{Accuracy contract}
 \label{ch:accuracy}
 
@@ -1294,16 +1344,16 @@ modules below it.
 \node (mom) at (0,-2) {pm\_moments};
 \node (tch) at (-2.6,-3.2) {pm\_touch}; \node (ner) at (-1.0,-3.2) {pm\_near};
 \node (pnt) at (1.0,-3.2) {pm\_point};
-\node (pw) at (-0.4,-4.2) {pm\_pw}; \node (far) at (1.2,-4.2) {pm\_far}; \node (sta) at (-2.0,-4.2) {pm\_static};
+\node (pw) at (-0.4,-4.2) {pm\_pw}; \node (far) at (1.9,-4.2) {pm\_far}; \node (sta) at (-1.6,-4.2) {pm\_static};
 \node (qua) at (-1.6,-5.3) {pm\_quadrature}; \node (shp) at (0.4,-5.3) {pm\_shapes}; \node (geo) at (2.0,-5.3) {pm\_geom};
 \node (tab) at (-1.0,-6.3) {pm\_tables}; \node (knd) at (1.0,-6.3) {pm\_kinds};
 \end{scope}
 \begin{scope}[dep,black!60]
 \draw (api)--(cmp); \draw (cmp)--(mom);
 \foreach \m in {tch,ner,pnt} \draw (mom)--(\m);
-\draw (mom.south)--(pw.north); \draw (mom.south east)--(far.north);
+\draw (mom.south)--(pw.north); \draw (mom.east)-|(far.north east);
 \draw (ner)--(sta); \draw (ner)--(far); \draw (tch.south)--(qua.north west);
-\draw (pnt)--(far); \draw (far)--(qua); \draw (far)--(shp); \draw (sta)--(qua);
+\draw (pnt)--(far); \draw (pw)--(far); \draw (far)--(qua); \draw (far)--(shp); \draw (sta)--(qua);
 \draw (qua)--(tab); \draw (shp)--(knd); \draw (geo)--(knd); \draw (tab)--(knd);
 \end{scope}
 \end{tikzpicture}
@@ -1312,7 +1362,7 @@ point to a used module; \code{pm\_geom}, \code{pm\_kinds} and some edges are lef
 upper module uses them (\code{kernel/src}).}
 \label{fig:types}
 \end{figure}
-\begin{longtable}{@{}p{24mm}p{70mm}>{\raggedright\arraybackslash}p{60mm}@{}}
+\begin{longtable}{@{}p{26mm}p{66mm}>{\raggedright\arraybackslash}p{62mm}@{}}
 \caption{Source map (\code{kernel/src}).}\label{tab:src}\\
 \toprule
 module & role & public routines\\
@@ -1333,11 +1383,11 @@ module & role & public routines\\
 \code{seg\_tri\_dist}, \code{pt\_tri}, \code{*\_at}, \code{cross3}, \code{dist2}\\
 \code{pm\_touch} & $A$, $C$ of touching pairs; $B$ of a touching edge & \code{pm\_touch\_tri},
 \code{pm\_touch\_edge}\\
-\code{pm\_static} & Closed-form $\int N_jR^q$, $\int N_jw/R^3$ & \code{pm\_static\_eval}\\
+\code{pm\_static} & Closed-form $\int N_jR^q$, $\int N_jw/R^3$ & \code{pm\_static\_eval}, \code{pm\_static\_lanes}\\
 \code{pm\_point} & $S_j$, $S'_j$, $\nabla S_j$ at a point & \code{pm\_point\_eval}\\
 \code{pm\_near} & $A$, $C$, $B$ of near pairs & \code{pm\_near\_tri}, \code{pm\_near\_edge}\\
 \code{pm\_far} & $A$, $C$, $G$, $B$ of far pairs; $e^{\ii kR}$; weighted shapes & \code{pm\_far\_tri},
-\code{pm\_far\_edge}, \code{pm\_far\_rule\_degree}, \code{pm\_eik}\\
+\code{pm\_far\_edge}, \code{pm\_eik}\\
 \code{pm\_pw} & Plane-wave moments & \code{pm\_pw\_eval}, \code{pm\_pw\_order}\\
 \code{pm\_moments} & Classification, frozen orders, snapping & \code{pm\_mom\_pair},
 \code{pm\_mom\_point}, \code{pm\_mom\_pw}, \code{pm\_classify}, \code{pm\_pair\_moments},
@@ -1358,14 +1408,27 @@ Outside \code{src}: \code{peakmom.h}, \code{peakmom.f90}, \code{peakmom.py}, \co
 \label{ch:build}
 
 \section{Build}
-Needs gfortran 13 or newer (or ifx), gcc, CMake 3.22 or newer, Ninja. Presets: \code{release}
-(default), \code{debug}, \code{coverage}. The library goes to \code{lib/} (\code{peakmom.so},
-\code{.dylib}, \code{.dll}). Flags: Fortran 2018, warnings as errors. gfortran release:
-\code{-O2 -fvect-cost-model=dynamic}; no \code{-funroll-loops} (wrong results with GCC 16.2
-on arm64). \code{PM\_MARCH=auto} (default): \code{-march=x86-64-v3} (AVX2, FMA) if the host has both, else the SSE2 baseline. FMA
-changes blocks by $\le10^{-7}$ of the block (\code{bits.py}, CI). Valgrind (\code{memcheck},
-\code{instr.py}) needs the SSE2 build: \code{make build MARCH=}. A loop after a \code{! vec} line
-must vectorise (\code{vec.py}, CI).
+\begin{table}[H]
+\centering
+\caption{Build facts.}\label{tab:build}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{124mm}@{}}
+\toprule
+item & value\\
+\midrule
+needs & gfortran 13 or newer (or ifx), gcc, CMake 3.22 or newer, Ninja\\
+presets & \code{release} (default), \code{debug}, \code{coverage}; Windows TDM-GCC: \code{release-tdm},
+\code{debug-tdm}\\
+output & \code{lib/}: \code{peakmom.so}, \code{.dylib}, \code{.dll}\\
+flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cost-model=dynamic};
+no \code{-funroll-loops} (wrong results with GCC 16.2 on arm64)\\
+CPU & \code{PM\_MARCH=auto} (default): \code{-march=x86-64-v3} (AVX2, FMA) if the host has both, else
+the SSE2 baseline. \code{make build MARCH=} gives SSE2.\\
+FMA & Changes a block by at most $10^{-7}$ of the block (\code{bits.py}, CI).\\
+valgrind & Needs the SSE2 build (\code{memcheck}, \code{instr.py}).\\
+SIMD gate & A loop after a \code{!\ vec} line must vectorise (\code{vec.py}, CI).\\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{table}[H]
 \centering
 \caption{Make targets.}\label{tab:make}
@@ -1378,6 +1441,7 @@ target & action\\
 \code{make coverage} & Instrumented build, ctest, line coverage; fails below 95\,\%.\\
 \code{make validate} & \code{sphere.py}, \code{dielectric\_sphere.py}, \code{emcc.py}.\\
 \code{make bench}, \code{bench-instr} & \code{bench.py}, \code{instr.py}.\\
+\code{make all} & \code{clean build test bench validate}.\\
 \code{make clean} & Remove \code{kernel/build}, \code{reports}, \code{lib} files.\\
 \bottomrule
 \end{tabular}
@@ -1415,8 +1479,8 @@ with CMake and pkg-config; Python import from the install tree.\\
 \bottomrule
 \end{tabular}
 \end{table}
-Line coverage of the library by \code{make coverage}: at least 95\,\% (98.1\,\% measured;
-\code{validation/linecov.py}).
+Line coverage of the library (\code{make coverage}, \code{linecov.py}): gate 95\,\%; 98.6\,\%
+measured.
 
 \section{Validation scripts}
 \code{kernel/validation} (Python with NumPy, SciPy; \code{reference.py} needs numba).
@@ -1436,7 +1500,7 @@ script & purpose\\
 \code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{data/instr.json}.\\
 \code{bench.py} & Microseconds per pair by class.\\
 \code{linecov.py} & Line coverage from gcov.\\
-\code{vec.py} & Fails when a loop after \code{! vec} does not vectorise (gfortran opt-info).\\
+\code{vec.py} & Fails when a loop after \code{!\ vec} does not vectorise (gfortran opt-info).\\
 \code{bits.py} & Fails when two libraries (e.g.\ SSE2, AVX2 + FMA) differ by $>10^{-7}$ of a block.\\
 \code{tri\_rules.py} & Makes and checks the node-elimination triangle rules.\\
 \code{gen\_tables.py} & Writes \code{src/pm\_tables.f90} (Table~\ref{tab:rules}).\\
