@@ -802,7 +802,7 @@ $D\le17$, else the node-elimination rule of the next even degree (up to 40; 67 t
 $B$ uses $\lfloor(D+2)/2\rfloor$ Gauss points on the edge (\code{pm\_far\_edge}). Observation
 points go in strips of 32, so $R$, $e^{\ii kR}$ (\code{pm\_eik}: Taylor series after reducing
 $\mathrm{Re}(k)R$ modulo $\pi/2$ and $-\mathrm{Im}(k)R$ modulo $\ln2$; no libm call) and the source
-sums vectorise. One pass gives $A$, $C$ and $G$ from $g$, $F=(z-1)e^z/(4\pi R^3)$ and $\vc yF$. The
+sums vectorise. The test side sums each strip against the weighted test shapes. One pass gives $A$, $C$ and $G$ from $g$, $F=(z-1)e^z/(4\pi R^3)$ and $\vc yF$. The
 tested blocks of a far pair use $A$ and $G$ only (Section~\ref{sec:ops}); $i_4=0$.
 
 \section{Point potentials}
@@ -1361,7 +1361,10 @@ Outside \code{src}: \code{peakmom.h}, \code{peakmom.f90}, \code{peakmom.py}, \co
 Needs gfortran 13 or newer (or ifx), gcc, CMake 3.22 or newer, Ninja. Presets: \code{release}
 (default), \code{debug}, \code{coverage}. The library goes to \code{lib/} (\code{peakmom.so},
 \code{.dylib}, \code{.dll}). Flags: Fortran 2018, warnings as errors, no \code{-march} unless
-\code{PM\_MARCH} is set.
+\code{PM\_MARCH} is set. gfortran release: \code{-O2 -fvect-cost-model=dynamic -funroll-loops};
+all builds \code{-ffp-contract=off}, so a \code{PM\_MARCH} build (AVX2: \code{x86-64-v3}, fill
+$-20\,\%$ wall) gives the same bits (\code{bits.py}). A loop after a \code{! vec} line must
+vectorise (\code{vec.py}, CI).
 \begin{table}[H]
 \centering
 \caption{Make targets.}\label{tab:make}
@@ -1432,6 +1435,8 @@ script & purpose\\
 \code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{data/instr.json}.\\
 \code{bench.py} & Microseconds per pair by class.\\
 \code{linecov.py} & Line coverage from gcov.\\
+\code{vec.py} & Fails when a loop after \code{! vec} does not vectorise (gfortran opt-info).\\
+\code{bits.py} & Fails when two libraries (e.g.\ SSE2, AVX2) differ in any bit.\\
 \code{tri\_rules.py} & Makes and checks the node-elimination triangle rules.\\
 \code{gen\_tables.py} & Writes \code{src/pm\_tables.f90} (Table~\ref{tab:rules}).\\
 \bottomrule

@@ -32,30 +32,27 @@ module pm_far
   integer, parameter :: pm_far_maxdeg = pm_tri_max_degree
   integer, parameter :: max_points = 294
   integer, parameter :: strip_len = 32
-! Max observation points of pairs done together (>= max_points).
-  integer, parameter :: max_obs = 512
 ! Weighted shapes of triangle and edge rules: far_nw<p>, far_ne<p> (pm_tables).
 
 contains
 
 !=========================================================================================
 ! A_ij = int_T N_i int_T' g N_j, C_ij = int_T N_i int_T' dg/dn' N_j, with want_g
-! G_ij = int_T N_i int_T' grad g N_j; n pairs T = pt(:, :, i), T' = ps, one frame,
-! degree-deg rule on both; a, c (m, m, n), g (3, m, m, n).  grad g = (x - y) F,
-! dg/dn' = (y - x).n' F, F = (ikR - 1) exp(ikR)/(4 pi R^3).  Pairs share source points
-! and strips; values independent of company.  Core per order (far_core3, 6, 10).  Strips
+! G_ij = int_T N_i int_T' grad g N_j; T = pt, T' = ps, degree-deg rule on both; a, c
+! (m, m), g (3, m, m).  grad g = (x - y) F, dg/dn' = (y - x).n' F,
+! F = (ikR - 1) exp(ikR)/(4 pi R^3).  Core per order (far_core3, 6, 10).  Strips
 ! start 32-byte aligned in w: 16-byte stack (Win64) would split vector accesses over
 ! cache lines.
 
-  pure subroutine pm_far_tri(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
+  pure subroutine pm_far_tri(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     implicit none
 
 ! Parameters
-    integer, value :: n, p, deg
-    real(dp), intent(in) :: pt(3, 3, n), ps(3, 3)
+    integer, value :: p, deg
+    real(dp), intent(in) :: pt(3, 3), ps(3, 3)
     complex(dp), value :: k
     logical, value :: want_a, want_c, want_g
-    complex(dp), intent(inout), contiguous :: a(:, :, :), c(:, :, :), g(:, :, :, :)
+    complex(dp), intent(inout), contiguous :: a(:, :), c(:, :), g(:, :, :)
 
 ! Local variables
     real(dp), target :: w(strip_len*(5 + 10*((p + 1)*(p + 2)/2)) + 3)
@@ -66,13 +63,13 @@ contains
     o(7:8) = o(6) + strip_len*((p + 1)*(p + 2))*[1, 2]
     select case (p)
     case (1)
-      call far_core3(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
+      call far_core3(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
            w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
     case (2)
-      call far_core6(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
+      call far_core6(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
            w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
     case default
-      call far_core10(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
+      call far_core10(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
            w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
     end select
 
@@ -84,7 +81,7 @@ contains
 !=========================================================================================
 ! pm_far_tri, order 1 (3 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
 
-  pure subroutine far_core3(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
+  pure subroutine far_core3(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
        er, ei, gr, gi, ha, hc, hy)
     implicit none
 
@@ -98,7 +95,7 @@ contains
 !=========================================================================================
 ! pm_far_tri, order 2 (6 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
 
-  pure subroutine far_core6(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
+  pure subroutine far_core6(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
        er, ei, gr, gi, ha, hc, hy)
     implicit none
 
@@ -112,7 +109,7 @@ contains
 !=========================================================================================
 ! pm_far_tri, order 3 (10 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
 
-  pure subroutine far_core10(n, pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
+  pure subroutine far_core10(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
        er, ei, gr, gi, ha, hc, hy)
     implicit none
 
@@ -279,6 +276,7 @@ contains
     ki = aimag(k)
     if (n.lt.1) return
     rmax = 0
+    ! vec
     do i = 1, n
       rmax = max(rmax, abs(r(i)))
     end do
@@ -293,6 +291,7 @@ contains
 
     ! cos t + i sin t, t = Re(k) r, from u = t - q pi/2 and quadrant q.
     if (abs(kr).gt.0) then
+      ! vec
       do i = 1, n
         t = kr*r(i)
         q = int(t*two_over_pi + sign(0.5_dp, t))
@@ -316,6 +315,7 @@ contains
 
     ! Scale by exp(t) = exp(u) 2^q, t = -Im(k) r, u = t - q ln 2 (2^q bitwise).
     if (abs(ki).gt.0) then
+      ! vec
       do i = 1, n
         t = -ki*r(i)
         q = int(t*inv_ln2 + sign(0.5_dp, t))

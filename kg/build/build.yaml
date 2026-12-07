@@ -4,13 +4,13 @@
   src: [Makefile]
   uses: [build.cmake]
 - id: build.cmake
-  is: CMake presets release, debug, coverage; Fortran 2018, warnings as errors; lib/
+  is: presets release, debug, coverage; F2018, -Werror; no FMA contraction; unroll; PM_MARCH
   doc: [ch:build]
   src: [kernel/CMakeLists.txt, kernel/CMakePresets.json, pyproject.toml]
 - id: ci.main
-  is: build, test, accuracy, memcheck, instr gate, coverage, kg; intel, macos, windows on master
+  is: build, test, accuracy, memcheck, instr, SIMD, AVX2 bits, coverage, kg; intel, macos, windows
   src: [.github/workflows/ci.yml]
-  uses: [build.make, val.instr, val.linecov, kg.check]
+  uses: [build.make, val.instr, val.linecov, val.vec, val.bits, kg.check]
 - id: ci.manual
   is: handbook PDF; fails on bad references
   src: [.github/workflows/manual.yml, docs/peakmom.tex]
