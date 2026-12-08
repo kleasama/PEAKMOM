@@ -4,6 +4,10 @@ project(peakmom VERSION 1.1.0 LANGUAGES Fortran C)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod)
 set(PM_WIN $<PLATFORM_ID:Windows>)
+# Default install prefix in the build tree: no write outside the checkout (--prefix to change)
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+  set(CMAKE_INSTALL_PREFIX ${CMAKE_BINARY_DIR}/inst CACHE PATH "Install prefix" FORCE)
+endif()
 
 # ---- Options
 # PM_MARCH auto: x86-64-v3 if the host has AVX2 and FMA (gfortran); empty: baseline (SSE2)
@@ -265,11 +269,6 @@ endif()
 # ---- Install: library, C header, Fortran interface (source, .mod), Python package
 # Python package sits in the library directory (the loader searches it); package config
 # (peakmom::peakmom) and peakmom.pc.
-# Windows: default prefix per user (Program Files needs administrator rights)
-if(WIN32 AND CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT AND DEFINED ENV{LOCALAPPDATA})
-  file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}/Programs/peakmom" PM_PREFIX)
-  set(CMAKE_INSTALL_PREFIX ${PM_PREFIX} CACHE PATH "Install prefix" FORCE)
-endif()
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 add_library(peakmom_mod OBJECT peakmom.f90)
