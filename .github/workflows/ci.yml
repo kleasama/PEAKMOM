@@ -30,16 +30,23 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      # .deb cache: a slow mirror stalls the Octave download
-      - uses: actions/cache@v4
+      # .deb cache, saved even after a timeout: a slow mirror stalls the Octave download
+      - uses: actions/cache/restore@v4
         with:
           path: ~/apt
           key: apt-linux-${{ github.run_id }}
           restore-keys: apt-linux-
-      - run: |
+      - timeout-minutes: 20
+        run: |
           mkdir -p ~/apt/partial
           $APT update && $APT -o Dir::Cache::Archives=$HOME/apt install -y --no-install-recommends $GNU g++ python3-numpy python3-mpmath python3-scipy octave octave-dev
-          sudo rm -rf ~/apt/partial ~/apt/lock && sudo chown -R "$USER" ~/apt
+      - if: always()
+        run: sudo rm -rf ~/apt/partial ~/apt/lock && sudo chown -R "$USER" ~/apt
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/apt
+          key: apt-linux-${{ github.run_id }}
       # compile-time tables equal their generator
       - run: python3 kernel/validation/gen_tables.py /tmp/pm_tables.f90 && cmp /tmp/pm_tables.f90 kernel/src/pm_tables.f90
       # Fortran lines <= 90 chars, comments too (ifx rejects > 132; gfortran skips comments)
