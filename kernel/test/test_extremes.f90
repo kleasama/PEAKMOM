@@ -9,13 +9,13 @@
 
 program test_extremes
 ! Constants
-  use, intrinsic :: iso_c_binding, only: c_double_complex
   use pm_kinds, only: dp, pi4
 ! Interfaces
-  use pm_geom, only: cross3, tri_normal
+  use pm_geom, only: tri_normal
   use pm_quadrature, only: pm_gauss_1d
   use pm_moments, only: pm_mom_point
-  use test_common, only: vt, check, rel, tri, moments, opts, run_checks, partner
+  use test_common, only: vt, check, rel, tri, moments, opts, run_checks, partner, &
+       area, mass
 
   implicit none
 
@@ -132,7 +132,7 @@ contains
     call graded(6, .false., v, wv)
     n = size(u)*size(v)
     allocate (x(3, n), l(3, n), w(n), sj(3, n), sp(3, n), gs(3, 3, n))
-    a2 = norm2(cross3(t(4:6) - t(1:3), t(7:9) - t(1:3)))
+    a2 = 2*area(t)
     n = 0
     do iv = 1, size(v)
       do iu = 1, size(u)
@@ -203,8 +203,7 @@ contains
 
     v = tri(vt)
     n = 1.0e-9_dp*maxval(norm2(v - cshift(v, 1, 2), dim=1))*tri_normal(v)
-    m = norm2(cross3(v(:, 2) - v(:, 1), v(:, 3) - v(:, 1)))/24* &
-         reshape([2, 1, 1, 1, 2, 1, 1, 1, 2], [3, 3])
+    m = mass(vt)
     do j = -1, 1
       x(:, :, :, j) = j + 2
       call moments(vt, vt + j*[n, n, n], 1, (2.4_dp, 0.0_dp), 15, 0, x(:, :, :, j), st(j))
@@ -243,8 +242,7 @@ contains
 
     v = tri(vt)
     k = kd/maxval(norm2(v - cshift(v, 1, 2), dim=1))
-    m = norm2(cross3(v(:, 2) - v(:, 1), v(:, 3) - v(:, 1)))/24* &
-         reshape([2, 1, 1, 1, 2, 1, 1, 1, 2], [3, 3])
+    m = mass(vt)
     b = 0
     do i = 1, 3
       j = mod(i, 3) + 1

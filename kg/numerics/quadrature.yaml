@@ -15,14 +15,14 @@
 - id: quad.dunavant
   is: Dunavant triangle rules, degree <= 17, positive weights, interior nodes
   doc: [tab:rules]
-  src: [kernel/src/pm_quadrature.f90#dun_tab, kernel/src/pm_quadrature.f90#pm_tri_rule]
+  src: [kernel/validation/data/tri_rules.f90#dun_tab, kernel/src/pm_quadrature.f90#pm_tri_rule]
   uses: [quad.tables]
   tests: [test.rules]
   reuse: true
 - id: quad.orbits
   is: node-elimination triangle rules, even degree 18-40
   doc: [tab:rules]
-  src: [kernel/src/pm_quadrature.f90#orbit_tab, kernel/src/pm_quadrature.f90#pm_tri_rule,
+  src: [kernel/validation/data/tri_rules.f90#orbit_tab, kernel/src/pm_quadrature.f90#pm_tri_rule,
         kernel/validation/tri_rules.py]
   uses: [quad.tables]
   tests: [test.rules]

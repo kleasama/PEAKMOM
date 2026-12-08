@@ -1,18 +1,7 @@
-# build trees and outputs
+# build trees and outputs; objects, modules and coverage files stay inside them
 kernel/build*/
 docs/build/
 lib/
 reports/
 dist/
-# compiler and coverage files
-*.o
-*.mod
-*.so
-*.dylib
-*.dll
-*.mex
-*.gcda
-*.gcno
-# Python
 __pycache__/
-*.pyc

@@ -11,7 +11,7 @@ program test_accuracy
   implicit none
 
 ! Local variables
-  integer, parameter :: ords(2) = [-1, 32]
+  integer, parameter :: ords(2) = [0, 32]
   real(dp), parameter :: gates(2) = [1.0e-6_dp, 1.0e-8_dp]
   character(len=512) :: dir, line
   character(len=40) :: name

@@ -4,9 +4,9 @@
 
 module test_common
 ! Constants
-  use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_int, c_loc, &
-       c_null_ptr
+  use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_loc, c_null_ptr
   use pm_kinds, only: dp
+  use pm_geom, only: cross3
 ! Interfaces
   use pm_api, only: peakmom_eval_tested_pair
   use pm_moments, only: pm_opts, pm_mom_pair
@@ -18,7 +18,7 @@ module test_common
 
 ! Declare the public entities.
   public :: vt, vs, unit, k
-  public :: partner, nodes, check, rel, blocks, moments, opts, tri
+  public :: partner, nodes, check, rel, blocks, moments, opts, tri, area, mass
   public :: run_checks
 
 ! Constant definitions
@@ -144,6 +144,39 @@ contains
 
 
 !=========================================================================================
+! The area of the triangle v.
+
+  pure real(dp) function area(v)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: v(9)
+
+    area = norm2(cross3(v(4:6) - v(1:3), v(7:9) - v(1:3)))/2
+
+! Finished
+    return
+  end function area
+
+
+!=========================================================================================
+! The mass matrix M_ij = int N_i N_j of the order-1 shapes on the triangle v.
+
+  pure function mass(v) result(m)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: v(9)
+    real(dp) :: m(3, 3)
+
+    m = area(v)/12*reshape([2, 1, 1, 1, 2, 1, 1, 1, 2], [3, 3])
+
+! Finished
+    return
+  end function mass
+
+
+!=========================================================================================
 ! Largest |x - y| over the largest |y| (pass arrays as [x], [y]).
 
   pure real(dp) function rel(x, y)
@@ -193,7 +226,7 @@ contains
     integer, value :: order
     type(pm_opts) :: o
 
-    o%order = merge(order, -1, order.gt.0)
+    o%order = max(order, 0)
 
 ! Finished
     return

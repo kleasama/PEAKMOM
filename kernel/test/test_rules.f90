@@ -9,7 +9,7 @@ program test_rules
   use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument
 ! Interfaces
   use pm_quadrature, only: pm_gauss_1d, pm_gauss_max_n, pm_tri_rule, pm_tri_product, &
-       pm_tri_max_degree, pm_tri_max_points, orbit_npts
+       pm_tri_max_degree, pm_tri_max_points
   use pm_tables, only: tri_start, tch_nl, tch_nd, tch_ga, tch_gc, tch_start, tch_bq, &
        tch_tp, tch_wq
   use pm_api, only: peakmom_eval_pw_moments
@@ -96,6 +96,9 @@ contains
     logical, value :: prod
 
 ! Local variables
+! Points of the orbit rules, degrees 18, 20, ..., 40 (validation/data/tri_rules.f90).
+    integer, parameter :: orbit_npts(12) = [67, 81, 99, 114, 132, 150, 171, 192, 216, &
+         243, 267, 294]
     real(dp) :: b(3, pm_tri_max_points), w(pm_tri_max_points), e, s
     integer :: d, rd, np, st, a, c, d0
     logical :: ok
