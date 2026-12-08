@@ -40,7 +40,7 @@ Contributors: `CONTRIBUTING.md`.
 
 ## Curved triangles (prototype)
 
-`curved/`: Python prototype of the pair classes, operators and callbacks on quadratic triangles, with the Fortran port design (handbook chapter 12). `make curved` runs its tests. Fortran port in progress: entry `peakmom_eval_tested_pair_curved` (far and touching pairs; handbook section 12.8). `curved/tutorial.html`: interactive steps of the five pair classes (open in a browser).
+`curved/`: Python prototype of the pair classes, operators and callbacks on quadratic triangles, with the Fortran port design (handbook chapter 12). `make curved` runs its tests. Fortran port in progress: entry `peakmom_eval_tested_pair_curved` (far and touching pairs; handbook section 12.8). `curved/pifa.py`: conformal PIFA benchmark with near pairs; `curved/view.py`: mesh view of sphere and PIFA (SVG, TikZ). `curved/tutorial.html`: interactive steps of the five pair classes (open in a browser).
 
 ## Licence
 

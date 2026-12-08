@@ -2063,6 +2063,14 @@ level & $p$ & $N$ & flat EFIE (library) & curved EFIE & MFIE & CFIE\\
 \bottomrule
 \end{tabular}
 \end{table}
+\begin{figure}[H]
+\centering
+\input{fig/cv_rcs}
+
+\input{fig/cv_rcs_err}
+\caption{Unit sphere, $ka=4.5$, level 1, EFIE, cut $\phi=0$: RCS and its error against Mie. The curved
+blocks come from the library entry (Section~\ref{sec:cv-port}). Mesh: Figure~\ref{fig:cv-mesh}.}\label{fig:cv-rcs}
+\end{figure}
 
 \section{Cost and design of a Fortran port}
 \label{sec:cv-design}
@@ -2202,6 +2210,79 @@ CFIE & 2 & 0.1065\\
 \end{tabular}
 \end{table}
 
+\section{Conformal PIFA benchmark}
+\label{sec:cv-pifa}
+A planar inverted-F antenna on a cylinder (\code{pifa.py}). The plate is 0.02 above the ground, thus the
+plate and the ground give near pairs; the sphere has none. The short wall and the feed strip join the
+sheets at edges of three triangles.
+\begin{table}[H]
+\centering
+\caption{PIFA model. Lengths in wavelengths ($k=2\pi$).}\label{tab:cv-pifa}
+\begin{tabular}{@{}lp{120mm}@{}}
+\toprule
+item & value\\
+\midrule
+platform & cylinder, radius 0.4, axis $y$\\
+ground & arc 0.50, width 0.36\\
+plate & arc 0.23, width 0.16, height 0.02\\
+short wall & full plate width, 0.10 from the ground edge\\
+feed strip & width 0.04, 0.04 from the wall\\
+feed & delta gap, 1 V, at the ground end of the strip\\
+equation & EFIE: $ik\eta L\,\vc I=-\vc v$; $Z_{in}=1/(\vc v\cdot\vc I)$\\
+unknowns & $p$ per pair of triangles at an edge; none at a boundary edge; $(m-1)p$ at an edge of $m$ triangles\\
+check & radiated power $=\tfrac12\operatorname{Re}(1/Z_{in})$\\
+\bottomrule
+\end{tabular}
+\end{table}
+$v_n$ is the flux of unknown $n$ through the feed edge (\code{feed\_vector}): the unknowns that pair a
+ground triangle with a strip triangle.
+\begin{figure}[H]
+\centering
+\resizebox{52mm}{!}{\input{fig/cv_mesh_sphere}}\hfill
+\resizebox{92mm}{!}{\input{fig/cv_mesh_pifa}}
+\caption{Meshes of quadratic triangles (\code{view.py}): icosphere level 1; PIFA, size 0.1 (orange:
+plate, short wall, feed strip).}\label{fig:cv-mesh}
+\end{figure}
+\begin{table}[H]
+\centering
+\caption{PIFA, frozen orders: $Z_{in}$ ($\Omega$). Power check: $1\pm10^{-9}$ in all runs.}\label{tab:cv-zin}
+\begin{tabular}{@{}rrrrlll@{}}
+\toprule
+size & triangles & $N$ ($p=1$) & near pairs & flat, $p=1$ & curved, $p=1$ & curved, $p=2$\\
+\midrule
+0.1 & 86 & 114 & 462 & $11.04+10.12i$ & $10.22+8.83i$ & ---\\
+0.07 & 158 & 216 & 450 & $10.02+8.55i$ & $9.62+7.95i$ & $9.05+9.32i$\\
+0.05 & 260 & 364 & 2 & $9.60+8.31i$ & $9.36+7.97i$ & $8.69+8.67i$\\
+0.035 & 496 & 708 & 0 & $8.74+8.62i$ & $8.63+8.45i$ & ---\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[H]
+\centering
+\input{fig/cv_pifa_xz}
+
+\input{fig/cv_pifa_yz}
+\caption{PIFA gain, cuts $\phi=0$ (top) and $\phi=90^\circ$ (bottom); $\theta$ from the outward normal
+at the ground centre. Legend: geometry, $p$, size.}\label{fig:cv-pifa}
+\end{figure}
+\begin{table}[H]
+\centering
+\caption{PIFA findings.}\label{tab:cv-pifafind}
+\begin{tabular}{@{}lp{120mm}@{}}
+\toprule
+item & result\\
+\midrule
+near route & 450 near pairs with $r\ge0.14$ in a solve; the power check holds to $10^{-9}$.\\
+flat against curved & $Z_{in}$ differs by 11\,\% at size 0.1, 6\,\% at 0.07 and 2\,\% at 0.035. Peak gain
+differs by 0.01 dB. The delta gap and the edge currents set the error, not the geometry.\\
+coplanar near pair & size 0.25: a test point in the plane of the image triangle ($w=0$) breaks the
+recurrence \eqref{eq:cv-jdown} (division by $w^2$). Open; see Table~\ref{tab:cv-limits}.\\
+\bottomrule
+\end{tabular}
+\end{table}
+Commands: \code{python3 curved/pifa.py [size] [p] [flat]};
+\code{python3 curved/view.py sphere|pifa <level|size> <out.svg|out.tex> [flat]}.
+
 \section{Equations and functions}
 \begin{table}[H]
 \centering
@@ -2227,6 +2308,8 @@ callbacks & \code{point\_moments}, \code{pw\_moments} & \code{callbacks.py}\\
 classes, equations & \code{classify}, \code{operators}, \code{gram}, \code{solve} & \code{solver.py}\\
 Table~\ref{tab:cv-acc} & \code{draw}, \code{run} & \code{accuracy.py}\\
 Mie check & \code{sphere\_error} & \code{run.py}\\
+PIFA, Table~\ref{tab:cv-pifa} & \code{build}, \code{feed\_vector}, \code{solve}, \code{pattern}, \code{radiated\_power} & \code{pifa.py}\\
+mesh view, curves & \code{outlines}, \code{svg}, \code{tikz}, \code{plot} & \code{view.py}\\
 interactive tutorial, five classes & JavaScript copy of the rules, scalar kernel & \code{tutorial.html}\\
 \bottomrule
 \end{tabular}
@@ -2244,6 +2327,7 @@ item & state\\
 \midrule
 touching rule & no sinh maps: least angle below $30^\circ$ and wedges below $20^\circ$ miss $10^{-6}$ (Table~\ref{tab:cv-acc}).\\
 close pairs & gap below 0.02 diameter: not tested.\\
+coplanar near pairs & $w\to0$ with the projection outside $T'$: \eqref{eq:cv-jdown} divides by $w^2$; NaN at $w=0$, digits lost as $(\rho/w)^2$ per step. Needs the edge form of the moments.\\
 thin triangles & not tested; the closed forms lose digits as in Section~\ref{sec:near}.\\
 points on the surface & \code{point\_moments}: not supported (finite part of $M^{-3}_{00}$ at $w=0$).\\
 $\kappa_d$ & orders validated to 16; real $k$ in the solver; one complex-$k$ check of \eqref{eq:cv-pot}.\\

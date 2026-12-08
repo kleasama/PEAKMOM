@@ -71,19 +71,29 @@ class Space:
         fit = np.linalg.pinv(monomials(x, p + 3))
         self.YxF = np.einsum('mn,tnac->tmac', fit, np.cross(y[:, :, None], F[..., :3]))
         self.Ydiv = np.einsum('mn,tnc,tna->tmac', fit, y, F[..., 3])
-        # one unknown per edge point (shared by two triangles, opposite sign), then the interior functions
-        edges, dof = {}, np.zeros((nt, nbf), np.int64)
+        # p unknowns per pair of triangles at an edge: first triangle +, the other -.  A boundary edge has
+        # none; an edge of m > 2 triangles (junction) has (m - 1) p.  Then the interior functions.
+        edges = {}
         for t, tri in enumerate(mesh.T):
             for l in range(3):
                 u, v = tri[(l + 1) % 3], tri[(l + 2) % 3]
-                e = edges.setdefault((min(u, v), max(u, v)), len(edges))
+                edges.setdefault((min(u, v), max(u, v)), []).append((t, l, u < v))
+        cols, self.pairs, self.flux = [], [], []                # pairs[n] = (edge, triangle +, triangle -)
+        weight = np.polynomial.legendre.leggauss(p)[1]/2        # flux of edge function q through its edge
+        for key, sides in edges.items():
+            for other in sides[1:]:
                 for q in range(p):
-                    dof[t, l*p + q] = 1 + p*e + q if u < v else -(1 + p*e + p - 1 - q)
-        ne, ni = p*len(edges), p*(p - 1)
-        dof[:, 3*p:] = 1 + ne + ni*np.arange(nt)[:, None] + np.arange(ni)
-        self.N = ne + ni*nt
+                    cols.append([(t*nbf + l*p + (q if fwd else p - 1 - q), sign)
+                                 for (t, l, fwd), sign in ((sides[0], 1.0), (other, -1.0))])
+                    self.pairs.append((key, sides[0][0], other[0]))
+                    self.flux.append(weight[q])
+        ni = p*(p - 1)
+        cols += [[(t*nbf + 3*p + i, 1.0)] for t in range(nt) for i in range(ni)]
+        self.N = len(cols)
         self.P = np.zeros((nt*nbf, self.N))                     # local function -> signed unknown
-        self.P[np.arange(nt*nbf), np.abs(dof).ravel() - 1] = np.sign(dof).ravel()
+        for n, col in enumerate(cols):
+            for row, sign in col:
+                self.P[row, n] = sign
 
     def weights(self, u, w, rotated=False):
         """f dS and div f dS at rule points (u, w): (nt, n, nbf, 4).  rotated: n x f dS, (nt, n, nbf, 3)."""

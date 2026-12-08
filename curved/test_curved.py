@@ -9,10 +9,12 @@ import callbacks
 import near
 import orders
 import outer
+import pifa
 import poly
 import quad
 import solver
 import touch
+import view
 from basis import RT, Space
 from geometry import CORNERS, NODES6, Mesh, from_local, monomials, sphere_mesh
 from static import StaticMoments
@@ -526,6 +528,127 @@ class TestSolver(unittest.TestCase):
         import run
         for equation, bound in (('MFIE', 0.08), ('CFIE', 0.06)):          # measured 0.064, 0.047; EFIE 0.011
             self.assertLess(run.sphere_error(1, 1, True, 2.0, equation, cheap)['far_l2'], bound, equation)
+
+
+class TestPifa(unittest.TestCase):
+    def test_grid_lines_keep_the_marks_and_the_size(self):
+        x = pifa.lines([0.0, 0.31, 0.1, 1.0], 0.12)
+        self.assertLess(np.diff(x).max(), 0.12 + 1e-12)
+        self.assertGreater(np.diff(x).min(), 0)
+        for mark in (0.0, 0.1, 0.31, 1.0):
+            self.assertLess(np.abs(x - mark).min(), 1e-12)
+
+    def test_mesh_is_on_the_cylinder(self):
+        radius = lambda q: np.hypot(q[..., 0], q[..., 2] + pifa.RC)
+        mesh, on, tri = pifa.build(0.13)
+        level = np.ptp(tri[:, :, 2], axis=1) == 0               # ground and plate triangles
+        h = tri[:, 0, 2]
+        for t in np.flatnonzero(level):
+            np.testing.assert_allclose(radius(mesh.V[t]), pifa.RC + h[t], atol=1e-12)
+            np.testing.assert_allclose(radius(mesh.y(np.array([t]), NODES6[3:])[0]), pifa.RC + h[t], atol=1e-12)
+        self.assertEqual(sorted(set(h[level])), [0.0, pifa.HEIGHT])
+        flat = pifa.build(0.13, curved=False)[0]
+        np.testing.assert_allclose(flat.V, mesh.V, atol=0)
+        sag = radius(flat.y(np.flatnonzero(level), NODES6[3:])) - (pifa.RC + h[level, None])
+        self.assertLess(sag.min(), -1e-3)                       # chords cut inside the cylinder
+        np.testing.assert_allclose(mesh.V[0][0][1], -pifa.GROUND[1]/2)
+        self.assertEqual(len(on), 2)                            # one feed edge at this size
+
+    def test_unknowns_on_open_sheets_and_junctions(self):
+        mesh, on, tri = pifa.build(0.13)
+        count = {}
+        for t in mesh.T:
+            for l in range(3):
+                key = tuple(sorted((t[l], t[(l + 1) % 3])))
+                count[key] = count.get(key, 0) + 1
+        self.assertEqual(sorted(set(count.values())), [1, 2, 3])                # boundary, inner, junction
+        u, w = quad.tri_rule(5)
+        for p in (1, 2):
+            sp = Space(mesh, p)
+            self.assertEqual(sp.N, p*sum(m - 1 for m in count.values()) + p*(p - 1)*mesh.nt)
+            charge = sp.P.T @ sp.weights(u, w)[..., 3].sum(1).ravel()
+            np.testing.assert_allclose(charge, 0, atol=1e-12)                   # each unknown: flux out = flux in
+            self.assertAlmostEqual(sum(sp.flux), sp.N/p - (p - 1)*mesh.nt)      # edge fluxes add to 1 per pair
+            v = pifa.feed_vector(sp, on, tri)
+            self.assertEqual(np.count_nonzero(v), p)
+            self.assertAlmostEqual(v.sum(), 1.0)                # unit current through the gap
+            strip = np.ptp(tri[:, :, 2], axis=1) > 0
+            for n in np.flatnonzero(v):
+                edge, plus, minus = sp.pairs[n]
+                self.assertEqual(set(edge), set(on))
+                self.assertNotEqual(strip[plus], strip[minus])  # ground triangle and feed-strip triangle
+
+    def test_input_power_equals_radiated_power(self):
+        space, I, zin = pifa.solve(0.13, 1, True, cheap)
+        self.assertEqual(pifa.classes(space.mesh)['near'], 462)                 # plate over ground
+        self.assertAlmostEqual(zin, 10.221 + 8.830j, delta=0.02)                # frozen orders: 10.2209 + 8.8300j
+        self.assertAlmostEqual(pifa.radiated_power(space, I, 8)/(0.5*np.real(1/zin)), 1.0, delta=1e-5)
+        F = pifa.pattern(space, I, np.array([0.3, 2*np.pi - 0.3]), 0.0)
+        G = pifa.pattern(space, I, np.array([0.3]), np.pi)
+        np.testing.assert_allclose(F[:, 1], -G[:, 0], atol=1e-12)               # same direction, unit vectors flip
+
+    def test_flat_mesh_moves_the_impedance(self):
+        out = pifa.run(0.13, 1, False, cheap)
+        self.assertAlmostEqual(complex(*out['zin']), 11.041 + 10.124j, delta=0.02)
+        self.assertAlmostEqual(out['power_ratio'], 1.0, delta=1e-4)
+        self.assertEqual((out['triangles'], out['N'], out['curved']), (86, 114, False))
+
+
+class TestView(unittest.TestCase):
+    def test_projection_is_orthographic(self):
+        rng = np.random.default_rng(4)
+        x = rng.normal(size=(5, 3))
+        xy, depth = view.project(x, 20.0, 35.0)
+        np.testing.assert_allclose((xy**2).sum(1) + depth**2, (x**2).sum(1), atol=1e-12)
+        e = np.radians(35.0)
+        eye = np.array([np.cos(e)*np.cos(np.radians(20)), np.cos(e)*np.sin(np.radians(20)), np.sin(e)])
+        xy, depth = view.project(np.stack([eye, [0, 0, 1.0]]), 20.0, 35.0)
+        np.testing.assert_allclose(xy[0], 0, atol=1e-12)
+        self.assertAlmostEqual(depth[0], 1.0)
+        self.assertGreater(xy[1, 1], 0)                         # z is up on the screen
+        self.assertAlmostEqual(xy[1, 0], 0.0)
+
+    def test_outlines_follow_the_curved_edges(self):
+        mesh = sphere_mesh(1)
+        xy, mid, order = view.outlines(mesh)
+        self.assertEqual(sorted(order), list(range(mesh.nt)))
+        depth = view.project(mesh.V.mean(1))[1][order]
+        self.assertTrue((np.diff(depth) > -0.05).all())         # far triangles first
+        front, _, facing = view.outlines(mesh, cull=True)
+        self.assertEqual(len(facing), 40)                       # half of the sphere
+        rim = np.linalg.norm(front.reshape(-1, 2), axis=1)
+        self.assertLess(rim.max(), 1.001)
+        cross = lambda a, b: a[0]*b[1] - a[1]*b[0]
+        bend = lambda poly: abs(cross(poly[4] - poly[0], poly[8] - poly[0]))        # mid of edge 0 off its chord
+        self.assertGreater(max(bend(q) for q in xy), 1e-2)
+        flat = view.outlines(sphere_mesh(1, False))[0]
+        self.assertLess(max(bend(q) for q in flat), 1e-12)
+
+    def test_files_and_command_line(self):
+        import os
+        import pathlib
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(view.main(['sphere', '1', os.path.join(d, 's.svg')]), 80)
+            text = pathlib.Path(d, 's.svg').read_text()
+            self.assertEqual(text.count('<polygon'), 40)
+            self.assertEqual(text.count('<circle'), 120)
+            self.assertNotIn('#f6dcc6', text)
+            self.assertEqual(view.main(['pifa', '0.13', os.path.join(d, 'p.tex'), 'flat']), 86)
+            text = pathlib.Path(d, 'p.tex').read_text()
+            self.assertEqual(text.count('\\filldraw'), 86)
+            self.assertEqual(text.count('orange!25'), 26)       # plate, short wall, feed strip
+            self.assertTrue(text.startswith('\\begin{tikzpicture}') and text.rstrip().endswith('\\end{tikzpicture}'))
+            x = np.arange(5.0)
+            view.plot(os.path.join(d, 'c.tex'), x, [('a', x**2, 'black'), ('b', -x, 'blue,dashed')], 'x', 'y', every=2)
+            text = pathlib.Path(d, 'c.tex').read_text()
+            self.assertIn('\\addplot[black] coordinates {(0,0.000)(2,4.000)(4,16.000)};', text)
+            self.assertIn('\\addplot[blue,dashed] coordinates {(0,-0.000)(2,-2.000)(4,-4.000)};', text)
+            self.assertEqual(text.count('\\addlegendentry'), 2)
+            self.assertIn('xmin=0,xmax=4,xlabel={x},ylabel={y}', text)
+            view.main(['pifa', '0.13', os.path.join(d, 'p.svg')])
+            text = pathlib.Path(d, 'p.svg').read_text()
+            self.assertEqual((text.count('#f6dcc6'), text.count('#dfe8f5')), (26, 60))
 
 
 if __name__ == '__main__':

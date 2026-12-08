@@ -83,6 +83,18 @@
   doc: [tab:cv-src]
   src: [curved/tutorial.html#touchRule]
   uses: [curved.touch, curved.near, curved.outer, curved.orders]
+- id: curved.pifa
+  is: conformal PIFA on a cylinder; delta gap; junction unknowns; near pairs plate-ground; power check
+  doc: [sec:cv-pifa, tab:cv-pifa, tab:cv-zin, fig:cv-pifa, tab:cv-pifafind]
+  src: [curved/pifa.py#solve, curved/pifa.py#build, curved/pifa.py#feed_vector, curved/basis.py#Space]
+  uses: [curved.solve, curved.basis, curved.near]
+  tests: [curved.tests]
+- id: curved.view
+  is: mesh drawing (SVG, TikZ) of sphere and PIFA; pgfplots curve writer; no plot library
+  doc: [fig:cv-mesh, fig:cv-rcs]
+  src: [curved/view.py#svg, curved/view.py#tikz, curved/view.py#plot]
+  uses: [curved.geom, curved.pifa]
+  tests: [curved.tests]
 - id: curved.port
   is: Fortran curved entry; 6-node geometry, Piola weights, classes, far and touching routes; near open
   doc: [sec:cv-port, tab:cv-entry, tab:cv-port, tab:cv-fmie, tab:status]
