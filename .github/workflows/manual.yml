@@ -18,11 +18,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
-  APT: sudo apt-get -o Acquire::Retries=3
+  APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20
 jobs:
   # handbook PDF; fails on undefined or duplicate references
   pdf:
-    timeout-minutes: 15
+    timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
