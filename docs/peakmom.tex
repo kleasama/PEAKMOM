@@ -2176,8 +2176,7 @@ tables & $\hat{\vc f}_a$ $(2,m,\mathtt{nbf})$ and $\hat\nabla\!\cdot\hat{\vc f}_
 Lagrange nodes of degree $p$, Eq.~\eqref{eq:cv-piola}. Flat triangle: $\vc f=\vc J\hat{\vc f}/2A$,
 $\nabla\!\cdot\vc f=\hat\nabla\!\cdot\hat{\vc f}/2A$\\
 \code{order} & 0: Table~\ref{tab:cv-orders}; $>0$: points per dimension, at most 64 (near: outer base
-order, at most 32, and remainder points, at most 32; $Q$ fixed); $-1$: as 0 until the curved fast table
-exists (same accuracy rule as planar)\\
+order, at most 32, and remainder points, at most 32; $Q$ fixed); $-1$: fast preset, Table~\ref{tab:cv-fast}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2199,8 +2198,8 @@ flat input equals the planar entry ($10^{-11}$ at high order); prototype & done\
 ($10^{-11}$); flat input; Mie and extinction through the entries, Table~\ref{tab:cv-fcall} & done\\
 5 & skew shapes, thin triangles, gaps below 0.02 & sinh maps in the direction variables & shape
 corpus, $10^{-6}$: Section~\ref{sec:cv-shape} & done\\
-6 & fewer flops, SIMD, fast preset, orders frozen again & \code{pm\_static\_lanes}, instruction counts &
-counts per class against planar & open\\
+6 & fewer flops, SIMD, fast preset, orders frozen again & lanes of 4 functions, \code{pm\_eik} &
+times per class, Table~\ref{tab:cv-time}; near core: open & part\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2337,13 +2336,15 @@ diameter: $q<0.12$ adds 6, $q<0.06$ adds 14 points to the marked variables.}\lab
 \toprule
 class & $\kappa_d$ & $n_1,n_2,n_3,n_4$ & thin: added to\\
 \midrule
-vertex & $\le4$ & 10, 12, 10, 12 & $n_2,n_3,n_4$\\
+vertex & $\le4$ & 9, 12, 9, 12 & $n_2,n_3,n_4$\\
  & $\le12$ & 14, 14, 10, 14 & \\
  & $\le16$ & 20, 14, 12, 14 & \\
-edge & $\le8$ & 10, 10, 10, 10 & $n_3,n_4$\\
+edge & $\le4$ & 8, 8, 10, 10 & $n_3,n_4$\\
+ & $\le6$ & 10, 10, 10, 10 & \\
  & $\le12$ & 12, 12, 12, 12 & \\
  & $\le16$ & 14, 14, 14, 14 & \\
-self & $\le12$ & 10, 10, 10, 12 & $n_4$\\
+self & $\le4$ & 7, 7, 7, 12 & $n_4$\\
+ & $\le12$ & 10, 10, 10, 12 & \\
  & $\le16$ & 12, 12, 12, 14 & \\
 \bottomrule
 \end{tabular}
@@ -2374,8 +2375,70 @@ Findings. The orders of Table~\ref{tab:cv-orders} (touching, prototype) miss $10
 (vertex $7\cdot10^{-5}$, edge $2\cdot10^{-5}$, self $3\cdot10^{-6}$): the $\kappa_d$ bands of
 Table~\ref{tab:cv-ftouch} repair this. Stacked sheets below gap 0.005: the outer rule limits (centres
 from the chords; the sampled gap does not resolve this band); a forced order 24 to 32 gives $10^{-6}$ to
-gap 0.002. Time of one touching pair, $p=1$, \code{L} / four blocks: self 11 / 22\,ms, edge 20 /
-26\,ms, vertex 4.5 / 6\,ms; $p=3$: 0.1 to 0.6\,s (step 6).
+gap 0.002. Times: Table~\ref{tab:cv-time}.
+
+\section{Speed and fast preset}
+\label{sec:cv-speed}
+Step 6. No threads; fewer operations and lanes of 4 functions (AVX2) only.
+\begin{table}[H]
+\centering
+\caption{Changes of step 6 (\code{pm\_curved.f90}).}\label{tab:cv-speed}
+\begin{tabular}{@{}lp{120mm}@{}}
+\toprule
+route & change\\
+\midrule
+touching & test side in shape space: per point and term one rank-1 update $N_m(\vc x)\,t_b$,
+$t_b=\vc v\cdot\vc J\vc f_b$ with a point vector $\vc v$ ($\vc j_c$, $\nrm\times\vc j_c$,
+$\vc j_c\times\vc d$, $(\nrm\times\vc j_c)\times\vc d$); real and imaginary parts apart; the table
+of the test functions is applied once at the end (\code{rank1}, \code{contract}). Source functions in
+lanes of 4. Points and Jacobians of a strip are computed once\\
+touching orders & least points per variable for $\kappa_d\le4$ (Table~\ref{tab:cv-ftouch}): self
+0.29, edge 0.64, vertex 0.68 of the points\\
+far & potentials of all source functions in lanes of 4 per source point; no complex products in the
+inner loop\\
+near & not changed (open: lanes in the static moments, fewer moments)\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Time of one pair [ms], frozen orders, $\kappa_d=2$, \code{L} / four blocks, one core (AVX2):
+before and after step 6 (Python call included: 0.03\,ms). Far: gap 2.5 diameters. Near: stacked sheets, gap 0.1.}\label{tab:cv-time}
+\begin{tabular}{@{}llll@{}}
+\toprule
+class & $p=1$ & $p=2$ & $p=3$\\
+\midrule
+self, before & 16 / 22 & 54 / 101 & 197 / 400\\
+self, after & 2.0 / 5.6 & 5.3 / 16 & 17 / 54\\
+edge, before & 21 / 26 & 99 / 158 & 402 / 563\\
+edge, after & 6.3 / 13 & 17 / 38 & 52 / 128\\
+vertex, before & 4.7 / 5.9 & 22 / 30 & 74 / 128\\
+vertex, after & 2.3 / 3.9 & 4.6 / 9.7 & 13 / 33\\
+far, before & -- / 0.10 & -- / 0.46 & -- / 1.4\\
+far, after & 0.04 / 0.08 & 0.08 / 0.20 & 0.23 / 0.57\\
+near & 22 / 53 & 27 / 67 & 36 / 93\\
+\bottomrule
+\end{tabular}
+\end{table}
+Level-1 sphere, $p=1$, EFIE (Table~\ref{tab:cv-fmie}): 7.1\,s before, 3.0\,s after; RMS error equal.
+\begin{table}[H]
+\centering
+\caption{Curved fast preset, \code{order} $=-1$, for $\kappa_d<4$ (else frozen); plus $p-1$; thin band
+as Table~\ref{tab:cv-ftouch}. Error against frozen, four blocks, $p=1$ to 3, $\kappa_d$ 0.5 to 3.5
+(regular shapes, least angle $\ge20^\circ$). Planar fast preset: Table~\ref{tab:ladderres}. The point
+and plane-wave entries keep the frozen orders.}\label{tab:cv-fast}
+\begin{tabular}{@{}llll@{}}
+\toprule
+class & order & error & frozen time / fast time\\
+\midrule
+self & 5, 5, 5, 6 & $8\cdot10^{-5}$ & 3.5 to 5\\
+edge & 5, 5, 5, 5 & $6\cdot10^{-5}$ & 6 to 10\\
+vertex & 6, 5, 5, 6 & $6\cdot10^{-5}$ & 7 to 11\\
+near & outer base 6, remainder $6\times6$ & $3\cdot10^{-4}$ & 5\\
+far & $n=3$ ($\kappa_d<1$), 4; one more for $r<1$ & $8\cdot10^{-4}$ & 3.4 to 4\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Conformal PIFA benchmark}
 \label{sec:cv-pifa}

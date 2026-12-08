@@ -33,6 +33,8 @@ module pm_curved
   public :: pm_cfar_order
   public :: pm_ctouch_order
   public :: pm_cnear_order
+  public :: pm_cfast_far
+  public :: pm_cfast_touch
   public :: pm_ctested_pair
   public :: pm_cpotentials
   public :: pm_cpw
@@ -58,11 +60,20 @@ module pm_curved
        6, 6, 10, 5, 6, 10, 4, 6, 10], [3, 6])
 ! Frozen touching orders at p = 1 (Table 12.3): n (4) per kd band (limits touch_kd) of
 ! vertex, edge, self.
-  real(dp), parameter :: touch_kd(2, 3) = reshape([4.0_dp, 12.0_dp, 8.0_dp, 12.0_dp, &
-       12.0_dp, 12.0_dp], [2, 3])
-  integer, parameter :: touch_n(4, 3, 3) = reshape([10, 12, 10, 12, 14, 14, 10, 14, 20, &
-       14, 12, 14, 10, 10, 10, 10, 12, 12, 12, 12, 14, 14, 14, 14, 10, 10, 10, 12, 10, &
-       10, 10, 12, 12, 12, 12, 14], [4, 3, 3])
+  real(dp), parameter :: touch_kd(3, 3) = reshape([4.0_dp, 12.0_dp, 12.0_dp, 4.0_dp, &
+       6.0_dp, 12.0_dp, 4.0_dp, 12.0_dp, 12.0_dp], [3, 3])
+  integer, parameter :: touch_n(4, 4, 3) = reshape([ &
+       9, 12, 9, 12, 14, 14, 10, 14, 14, 14, 10, 14, 20, 14, 12, 14, &
+       8, 8, 10, 10, 10, 10, 10, 10, 12, 12, 12, 12, 14, 14, 14, 14, &
+       7, 7, 7, 12, 10, 10, 10, 12, 10, 10, 10, 12, 12, 12, 12, 14], [4, 4, 3])
+! Fast preset (order -1, kd < fast_kd; entry error 1e-4): touching n (4) of vertex, edge,
+! self; near outer base order and remainder points; far n by kd < 1, kd < fast_kd, one
+! more for r < 1.
+  real(dp), parameter :: fast_kd = 4.0_dp
+  integer, parameter :: fast_touch(4, 3) = reshape([6, 5, 5, 6, 5, 5, 5, 5, 5, 5, 5, 6], &
+       [4, 3])
+  integer, parameter :: fast_near = 6
+  integer, parameter :: fast_far(2) = [3, 4]
 ! Thin shapes: height / diameter q below touch_q (i) adds touch_add (i) points to the
 ! sinh variables of the class (touch_dim: vertex, edge, self).
   real(dp), parameter :: touch_q(2) = [0.12_dp, 0.06_dp]
@@ -259,7 +270,8 @@ contains
 
 !=========================================================================================
 ! Blocks zl, znl, zk, znk and identity terms i4k, i4nk (ft%nbf, fs%nbf) of one pair;
-! ops as pm_compose.  order 0 or -1: frozen; > 0: points per dimension.
+! ops as pm_compose.  order 0: frozen; -1: fast preset (kd < fast_kd, else frozen); > 0:
+! points per dimension.
 ! Near pairs, order > 0: outer base order and remainder points per dimension.
 ! pm_err_invalid_argument: near pair too far for the curvature of the source triangle.
 
@@ -278,6 +290,8 @@ contains
 ! Local variables
     real(dp) :: r, ka, kd
     integer :: kind, n, nrem, nt(4)
+    real(dp) :: qs
+    logical :: fast
 
     status = pm_err_invalid_argument
     if (ft%p.lt.1 .or. ft%p.ne.fs%p .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.-1 .or. &
@@ -290,19 +304,25 @@ contains
     call pm_cclassify(ft, fs, kind, r)
     kd = ka*max(ft%dm, fs%dm)
     n = order
+    fast = order.eq.-1 .and. kd.lt.fast_kd
     if (iand(ops, 4).ne.0) i4k(1:ft%nbf, 1:fs%nbf) = 0
     if (iand(ops, 8).ne.0) i4nk(1:ft%nbf, 1:fs%nbf) = 0
     if (kind.eq.pm_ckind_near) then
       nrem = n
       if (n.le.0) call pm_cnear_order(kd, n, nrem)
+      if (fast) n = fast_near
+      if (fast) nrem = fast_near
       call near_blocks(ft, fs, k, ops, n, nrem, zl, znl, zk, znk, status)
       return
     else if (kind.eq.pm_ckind_far) then
       if (n.le.0) n = pm_cfar_order(r, kd, ft%p)
+      if (fast) n = pm_cfast_far(r, kd, ft%p)
       call far_blocks(ft, fs, k, ops, n, zl, znl, zk, znk)
     else
       nt = n
-      if (n.le.0) call pm_ctouch_order(kind, kd, ft%p, min(shape_q(ft), shape_q(fs)), nt)
+      qs = min(shape_q(ft), shape_q(fs))
+      if (n.le.0) call pm_ctouch_order(kind, kd, ft%p, qs, nt)
+      if (fast) nt = pm_cfast_touch(kind, ft%p, qs)
       call touch_blocks(ft, fs, kind, k, ops, nt, zl, znl, zk, znk)
       if (kind.eq.pm_ckind_self .and. iand(ops, 12).ne.0) &
            call identity_terms(ft, fs, ops, i4k, i4nk)
@@ -333,6 +353,42 @@ contains
 ! Finished
     return
   end subroutine pm_ctouch_order
+
+
+!=========================================================================================
+! Fast preset: far points per dimension for distance r, kd < fast_kd, degree p.
+
+  pure integer function pm_cfast_far(r, kd, p)
+    implicit none
+
+! Parameters
+    real(dp), value :: r, kd
+    integer, value :: p
+
+    pm_cfast_far = fast_far(merge(1, 2, kd.lt.1)) + merge(1, 0, r.lt.1) + p - 1
+
+! Finished
+    return
+  end function pm_cfast_far
+
+
+!=========================================================================================
+! Fast preset: touching orders n (4) for class kind, degree p, height / diameter q.
+
+  pure function pm_cfast_touch(kind, p, q) result(n)
+    implicit none
+
+! Parameters
+    integer, value :: kind, p
+    real(dp), value :: q
+    integer :: n(4)
+
+    n = fast_touch(:, kind) + p - 1
+    n = n + merge(touch_add(count(q.lt.touch_q)), 0, touch_dim(:, kind))
+
+! Finished
+    return
+  end function pm_cfast_touch
 
 
 !=========================================================================================
@@ -738,21 +794,26 @@ contains
     complex(dp), intent(inout) :: zl(:, :), znl(:, :), zk(:, :), znk(:, :)
 
 ! Local variables
-    integer, parameter :: mb = pm_max_bf, mg = pm_gauss_max_n
+    integer, parameter :: mb = pm_max_bf, mg = pm_gauss_max_n, ncomp = 11
+    ! Lanes of 4 functions: pm_max_bf is a multiple of 4.
+    integer, parameter :: mv = mb
     real(dp), parameter :: pl(2, 3) = reshape([-1.0_dp, 1.0_dp, 1.0_dp, 0.0_dp, -1.0_dp, &
          1.0_dp], [2, 3])
     real(dp), parameter :: ql(2, 3) = reshape([1.0_dp, 0.0_dp, -1.0_dp, 1.0_dp, 0.0_dp, &
          -1.0_dp], [2, 3])
     real(dp) :: g(mg, 4), gw(mg, 4), g2(mg), gw2(mg), g4(mg), gw4(mg), xl(2), yl(2), jac
     real(dp) :: e2r(nn(4), 4*nn(3)), e3r(nn(4), 4*nn(3)), w23(nn(4), 4*nn(3))
-    real(dp) :: x(3), y(3), wt(4, mb), wnt(3, mb), ws(4, mb), wns(3, mb)
-    real(dp) :: wty(4, mb), wnty(3, mb), wsx(4, mb), wnsx(3, mb), d(3), dxf(3)
-    real(dp) :: r(nn(4)), er(nn(4)), ei(nn(4)), w(nn(4)), nd(mb), ndy(mb)
-    real(dp) :: tl(mb, mb, nn(4)), td(mb, mb, nn(4)), tnl(mb, mb, nn(4))
-    real(dp) :: tnd(mb, mb, nn(4)), tk(mb, mb, nn(4)), tnk(mb, mb, nn(4))
+    real(dp) :: xp(3, nn(4)), yp(3, nn(4)), ut(2, nn(4)), us(2, nn(4)), vt(2, nn(4))
+    real(dp) :: vs(2, nn(4)), r(nn(4)), er(nn(4)), ei(nn(4)), w(nn(4))
+    real(dp) :: jt(3, 2, nn(4)), js(3, 2, nn(4))
+    real(dp) :: x(3), j1(3), j2(3), k1(3), k2(3), d(3), nv(3), v(3, 2), e(2), cf
+    real(dp) :: dw(3)
+    real(dp) :: sht(ms), shs(ms), shy(ms), shx(ms), tfs(mv, ms, 3), f1(mv), f2(mv)
+    real(dp) :: wsx(mv), wsy(mv), wsz(mv), dv(mv), dx(mv), t(mv)
+    real(dp) :: ur(mv, ms, ncomp), ui(mv, ms, ncomp), gr, gi, kr, ki
     complex(dp) :: sl(mb, mb), sd(mb, mb), snl(mb, mb), snd(mb, mb), sk(mb, mb)
-    complex(dp) :: snk(mb, mb), gg, kap, ik
-    integer :: ot(3), os(3), ir, i1, i2, i3, i4, ia, ib, nbt, nbs, st, n, nrow
+    complex(dp) :: snk(mb, mb), kap, ik
+    integer :: ot(3), os(3), ir, i1, i2, i3, i4, nbt, nbs, st, n, nrow, m, c, b, nv4
     logical :: wl, wnl, wk, wnk, pv
 
     nbt = ft%nbf
@@ -768,12 +829,16 @@ contains
     end do
     n = nn(4)
     call local_orders(ft, fs, ot, os)
-    sl(1:nbt, 1:nbs) = 0
-    sd(1:nbt, 1:nbs) = 0
-    snl(1:nbt, 1:nbs) = 0
-    snd(1:nbt, 1:nbs) = 0
-    sk(1:nbt, 1:nbs) = 0
-    snk(1:nbt, 1:nbs) = 0
+    m = (ft%p + 1)*(ft%p + 2)/2
+    nv4 = 4*((nbs + 3)/4)
+    tfs(:, 1:m, :) = 0
+    do b = 1, nbs
+      tfs(b, 1:m, 1) = fs%fh(1, 1:m, b)
+      tfs(b, 1:m, 2) = fs%fh(2, 1:m, b)
+      tfs(b, 1:m, 3) = fs%dh(1:m, b)
+    end do
+    ur(:, 1:m, :) = 0
+    ui(:, 1:m, :) = 0
     do ir = 1, regions(kind)
       ! Direction variables by sinh rules.  Self: x - y = xi e1 e2 (p + e3 q).  Vertex:
       ! x = xi (1 - e, e), y = xi e2 (1 - e', e'); (e, e') = (e1, e3), region 2: (e3, e1).
@@ -805,62 +870,130 @@ contains
       do i1 = 1, nn(1)
         do i2 = 1, nn(2)
           do i3 = 1, nrow
+            ! Points of the strip, then g and kappa of the strip.
             do i4 = 1, n
               call touch_region(kind, ir, g(i1, 1), g2(i2), e2r(i4, i3), e3r(i4, i3), &
                    xl, yl, jac)
               w(i4) = jac*gw(i1, 1)*gw2(i2)*w23(i4, i3)
-              call point_weights(ft, own_point(ot, xl), x, wt, wnt)
-              call point_weights(fs, own_point(os, yl), y, ws, wns)
-              d = y - x
-              r(i4) = norm2(d)
-              if (pv) then
-                call point_weights(ft, own_point(ot, yl), y, wty, wnty)
-                call point_weights(fs, own_point(os, xl), x, wsx, wnsx)
-              end if
-              do ia = 1, nbt
-                nd(ia) = dot_product(wnt(:, ia), d)
-                if (pv) ndy(ia) = dot_product(wnty(:, ia), d)
-              end do
-              do ib = 1, nbs
-                dxf = cross3(d, ws(1:3, ib))
-                do ia = 1, nbt
-                  if (wl) then
-                    tl(ia, ib, i4) = dot_product(wt(1:3, ia), ws(1:3, ib))
-                    td(ia, ib, i4) = wt(4, ia)*ws(4, ib)
-                  end if
-                  if (wnl) then
-                    tnl(ia, ib, i4) = dot_product(wnt(:, ia), ws(1:3, ib))
-                    tnd(ia, ib, i4) = nd(ia)*ws(4, ib)
-                    if (pv) tnd(ia, ib, i4) = (tnd(ia, ib, i4) - ndy(ia)*wsx(4, ib))/2
-                  end if
-                  if (wk) tk(ia, ib, i4) = dot_product(wt(1:3, ia), dxf)
-                  if (wnk) tnk(ia, ib, i4) = dot_product(wnt(:, ia), dxf)
-                end do
-              end do
+              ut(:, i4) = own_point(ot, xl)
+              us(:, i4) = own_point(os, yl)
+              vt(:, i4) = own_point(ot, yl)
+              vs(:, i4) = own_point(os, xl)
+              call pm_cpoint(ft%c, ut(1, i4), ut(2, i4), xp(:, i4), jt(:, 1, i4), &
+                   jt(:, 2, i4))
+              call pm_cpoint(fs%c, us(1, i4), us(2, i4), yp(:, i4), js(:, 1, i4), &
+                   js(:, 2, i4))
+              r(i4) = norm2(yp(:, i4) - xp(:, i4))
             end do
             call pm_eik(k, r, n, er, ei)
             do i4 = 1, n
-              gg = w(i4)*cmplx(er(i4), ei(i4), dp)/(pi4*r(i4))
-              kap = (ik*r(i4) - 1)*gg/r(i4)**2
-              do ib = 1, nbs
-                do ia = 1, nbt
-                  if (wl) then
-                    sl(ia, ib) = sl(ia, ib) + gg*tl(ia, ib, i4)
-                    sd(ia, ib) = sd(ia, ib) + gg*td(ia, ib, i4)
-                  end if
-                  if (wnl) then
-                    snl(ia, ib) = snl(ia, ib) + gg*tnl(ia, ib, i4)
-                    snd(ia, ib) = snd(ia, ib) + kap*tnd(ia, ib, i4)
-                  end if
-                  if (wk) sk(ia, ib) = sk(ia, ib) + kap*tk(ia, ib, i4)
-                  if (wnk) snk(ia, ib) = snk(ia, ib) + kap*tnk(ia, ib, i4)
-                end do
+              gr = w(i4)*er(i4)/(pi4*r(i4))
+              gi = w(i4)*ei(i4)/(pi4*r(i4))
+              kap = (ik*r(i4) - 1)*cmplx(gr, gi, dp)/r(i4)**2
+              kr = real(kap)
+              ki = aimag(kap)
+              j1 = jt(:, 1, i4)
+              j2 = jt(:, 2, i4)
+              k1 = js(:, 1, i4)
+              k2 = js(:, 2, i4)
+              d = yp(:, i4) - xp(:, i4)
+              call pm_shape_eval(ft%p, bary3(ut(:, i4)), sht, st)
+              call pm_shape_eval(fs%p, bary3(us(:, i4)), shs, st)
+              ! Source weights J f, div f of all functions.
+              f1(1:nv4) = 0
+              f2(1:nv4) = 0
+              dv(1:nv4) = 0
+              do c = 1, m
+                f1(1:nv4) = f1(1:nv4) + shs(c)*tfs(1:nv4, c, 1)
+                f2(1:nv4) = f2(1:nv4) + shs(c)*tfs(1:nv4, c, 2)
+                dv(1:nv4) = dv(1:nv4) + shs(c)*tfs(1:nv4, c, 3)
               end do
+              wsx(1:nv4) = f1(1:nv4)*k1(1) + f2(1:nv4)*k2(1)
+              wsy(1:nv4) = f1(1:nv4)*k1(2) + f2(1:nv4)*k2(2)
+              wsz(1:nv4) = f1(1:nv4)*k1(3) + f2(1:nv4)*k2(3)
+              if (wl) then
+                dw = j1
+                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
+                call rank1(nv4, m, t, gr, gi, sht, ur(:, :, 1), &
+                     ui(:, :, 1))
+                dw = j2
+                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
+                call rank1(nv4, m, t, gr, gi, sht, ur(:, :, 2), &
+                     ui(:, :, 2))
+                call rank1(nv4, m, dv, gr, gi, sht, ur(:, :, 3), &
+                     ui(:, :, 3))
+              end if
+              if (wnl .or. wnk) then
+                nv = cross3(j1, j2)
+                nv = nv/norm2(nv)
+                v(:, 1) = cross3(nv, j1)
+                v(:, 2) = cross3(nv, j2)
+              end if
+              if (wnl) then
+                dw = v(:, 1)
+                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
+                call rank1(nv4, m, t, gr, gi, sht, ur(:, :, 4), &
+                     ui(:, :, 4))
+                dw = v(:, 2)
+                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
+                call rank1(nv4, m, t, gr, gi, sht, ur(:, :, 5), &
+                     ui(:, :, 5))
+                cf = merge(0.5_dp, 1.0_dp, pv)
+                e = cf*[dot_product(v(:, 1), d), dot_product(v(:, 2), d)]
+                call rank1(nv4, m, dv, kr*e(1), ki*e(1), sht, ur(:, :, 6), &
+                     ui(:, :, 6))
+                call rank1(nv4, m, dv, kr*e(2), ki*e(2), sht, ur(:, :, 7), &
+                     ui(:, :, 7))
+              end if
+              if (pv) then
+                ! Mirror term: test function at y, source divergence at x.
+                call pm_cpoint(ft%c, vt(1, i4), vt(2, i4), x, k1, k2)
+                nv = cross3(k1, k2)
+                nv = nv/norm2(nv)
+                e = -0.5_dp*[dot_product(cross3(nv, k1), d), &
+                     dot_product(cross3(nv, k2), d)]
+                call pm_shape_eval(ft%p, bary3(vt(:, i4)), shy, st)
+                call pm_shape_eval(fs%p, bary3(vs(:, i4)), shx, st)
+                dx(1:nv4) = 0
+                do c = 1, m
+                  dx(1:nv4) = dx(1:nv4) + shx(c)*tfs(1:nv4, c, 3)
+                end do
+                call rank1(nv4, m, dx, kr*e(1), ki*e(1), shy, ur(:, :, 6), ui(:, :, 6))
+                call rank1(nv4, m, dx, kr*e(2), ki*e(2), shy, ur(:, :, 7), ui(:, :, 7))
+              end if
+              if (wk) then
+                dw = cross3(j1, d)
+                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
+                call rank1(nv4, m, t, kr, ki, sht, ur(:, :, 8), &
+                     ui(:, :, 8))
+                dw = cross3(j2, d)
+                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
+                call rank1(nv4, m, t, kr, ki, sht, ur(:, :, 9), &
+                     ui(:, :, 9))
+              end if
+              if (wnk) then
+                dw = cross3(v(:, 1), d)
+                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
+                call rank1(nv4, m, t, kr, ki, sht, ur(:, :, 10), &
+                     ui(:, :, 10))
+                dw = cross3(v(:, 2), d)
+                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
+                call rank1(nv4, m, t, kr, ki, sht, ur(:, :, 11), &
+                     ui(:, :, 11))
+              end if
             end do
           end do
         end do
       end do
     end do
+
+    ! Test side: shape space to the functions of ft.
+    call contract(ft, nbs, 1, 2, ur, ui, sl)
+    call contract(ft, nbs, 3, 3, ur, ui, sd)
+    call contract(ft, nbs, 4, 5, ur, ui, snl)
+    call contract(ft, nbs, 6, 7, ur, ui, snd)
+    call contract(ft, nbs, 8, 9, ur, ui, sk)
+    call contract(ft, nbs, 10, 11, ur, ui, snk)
     if (wl) zl(1:nbt, 1:nbs) = -ik*(sl(1:nbt, 1:nbs) - sd(1:nbt, 1:nbs)/k**2)
     if (wnl) znl(1:nbt, 1:nbs) = -ik*(snl(1:nbt, 1:nbs) - snd(1:nbt, 1:nbs)/k**2)
     if (wk) zk(1:nbt, 1:nbs) = -sk(1:nbt, 1:nbs)
@@ -868,7 +1001,86 @@ contains
 
 ! Finished
     return
+
   end subroutine touch_blocks
+
+
+!=========================================================================================
+! Barycentric point of the own point u.
+
+  pure function bary3(u) result(b)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: u(2)
+    real(dp) :: b(3)
+
+    b = [1 - u(1) - u(2), u(1), u(2)]
+
+! Finished
+    return
+  end function bary3
+
+
+!=========================================================================================
+! ur, ui (1:nb, 1:m) += (cr, ci) sh (m) tb (nb): one point of a real term with a complex
+! kernel factor.  nb: multiple of 4 (lanes; padded entries are zero).
+
+  pure subroutine rank1(nb, m, tb, cr, ci, sh, ur, ui)
+    implicit none
+
+! Parameters
+    integer, value :: nb, m
+    real(dp), intent(in) :: tb(*), sh(ms)
+    real(dp), value :: cr, ci
+    real(dp), intent(inout) :: ur(pm_max_bf, ms), ui(pm_max_bf, ms)
+
+! Local variables
+    integer :: mm
+    real(dp) :: ar, ai
+
+    do mm = 1, m
+      ar = cr*sh(mm)
+      ai = ci*sh(mm)
+      ur(1:nb, mm) = ur(1:nb, mm) + ar*tb(1:nb)
+      ui(1:nb, mm) = ui(1:nb, mm) + ai*tb(1:nb)
+    end do
+
+! Finished
+    return
+  end subroutine rank1
+
+
+!=========================================================================================
+! s (a, b) = sum over components c0 to c1 and shapes m of the table of ft (fh; dh if
+! c0 = 3) times ur + i ui (b, m, c).
+
+  pure subroutine contract(ft, nbs, c0, c1, ur, ui, s)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: ft
+    integer, value :: nbs, c0, c1
+    real(dp), intent(in) :: ur(:, :, :), ui(:, :, :)
+    complex(dp), intent(out) :: s(:, :)
+
+! Local variables
+    integer :: c, mm, a
+    real(dp) :: tv
+
+    s(1:ft%nbf, 1:nbs) = 0
+    do c = c0, c1
+      do mm = 1, (ft%p + 1)*(ft%p + 2)/2
+        do a = 1, ft%nbf
+          tv = merge(ft%dh(mm, a), ft%fh(min(c - c0 + 1, 2), mm, a), c0.eq.3)
+          s(a, 1:nbs) = s(a, 1:nbs) + tv*cmplx(ur(1:nbs, mm, c), ui(1:nbs, mm, c), dp)
+        end do
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine contract
 
 
 !=========================================================================================
@@ -972,12 +1184,15 @@ contains
     complex(dp), intent(inout) :: zl(:, :), znl(:, :), zk(:, :), znk(:, :)
 
 ! Local variables
-    real(dp) :: yt(3, n*n), ys(3, n*n), wt(4, pm_max_bf, n*n), ws(4, pm_max_bf, n*n)
-    real(dp) :: wnt(3, pm_max_bf, n*n), wns(3, pm_max_bf, n*n)
-    real(dp) :: d(3, n*n), r(n*n), er(n*n), ei(n*n)
-    complex(dp) :: g(n*n), kap(n*n), a(3), phi, dphi(3), c(3), e, ik
-    complex(dp) :: al(pm_max_bf, pm_max_bf), anl(pm_max_bf, pm_max_bf)
-    integer :: nq, q, s, ia, ib, nbt, nbs
+    integer, parameter :: mb = pm_max_bf
+    real(dp) :: yt(3, n*n), ys(3, n*n), wt(4, mb, n*n), ws(4, mb, n*n)
+    real(dp) :: wnt(3, mb, n*n), wns(3, mb, n*n), wl(mb, 4, n*n)
+    real(dp) :: d(3, n*n), r(n*n), er(n*n), ei(n*n), gr, gi, kr(3), ki(3), ri
+    real(dp) :: ar(mb, 3), ai(mb, 3), pr(mb), pi(mb), dr(mb, 3), di(mb, 3)
+    real(dp) :: cr(mb, 3), ci(mb, 3)
+    complex(dp) :: a(3), phi, dphi(3), c(3), kap, ik
+    complex(dp) :: al(mb, mb), anl(mb, mb)
+    integer :: nq, q, s, ia, ib, nbt, nbs, nv, i, j, l
     logical :: grad
 
     nq = n*n
@@ -991,33 +1206,56 @@ contains
     anl(1:nbt, 1:nbs) = 0
     if (iand(ops, 4).ne.0) zk(1:nbt, 1:nbs) = 0
     if (iand(ops, 8).ne.0) znk(1:nbt, 1:nbs) = 0
+    ! Lanes of 4 source functions (pm_max_bf is a multiple of 4; padded entries zero).
+    nv = 4*((nbs + 3)/4)
+    wl(:, :, 1:nq) = 0
+    do s = 1, nq
+      wl(1:nbs, :, s) = transpose(ws(:, 1:nbs, s))
+    end do
     do q = 1, nq
       do s = 1, nq
         d(:, s) = ys(:, s) - yt(:, q)
         r(s) = sqrt(d(1, s)**2 + d(2, s)**2 + d(3, s)**2)
       end do
       call pm_eik(k, r, nq, er, ei)
+      ar(1:nv, :) = 0
+      ai(1:nv, :) = 0
+      pr(1:nv) = 0
+      pi(1:nv) = 0
+      dr(1:nv, :) = 0
+      di(1:nv, :) = 0
+      cr(1:nv, :) = 0
+      ci(1:nv, :) = 0
       do s = 1, nq
-        e = cmplx(er(s), ei(s), dp)/(pi4*r(s))
-        g(s) = e
-        kap(s) = (ik*r(s) - 1)*e/r(s)**2
-      end do
-      do ib = 1, nbs
-        a = 0
-        phi = 0
-        dphi = 0
-        c = 0
-        do s = 1, nq
-          a = a + g(s)*ws(1:3, ib, s)
-          phi = phi + g(s)*ws(4, ib, s)
+        ri = 1/r(s)
+        gr = er(s)*ri/pi4
+        gi = ei(s)*ri/pi4
+        do i = 1, 3
+          ar(1:nv, i) = ar(1:nv, i) + gr*wl(1:nv, i, s)
+          ai(1:nv, i) = ai(1:nv, i) + gi*wl(1:nv, i, s)
         end do
+        pr(1:nv) = pr(1:nv) + gr*wl(1:nv, 4, s)
+        pi(1:nv) = pi(1:nv) + gi*wl(1:nv, 4, s)
         if (grad) then
           ! grad g = -kappa D, D = y - x, eq. (12.18).
-          do s = 1, nq
-            dphi = dphi - kap(s)*ws(4, ib, s)*d(:, s)
-            c = c - kap(s)*cross3(d(:, s), ws(1:3, ib, s))
+          kap = -(ik*r(s) - 1)*cmplx(gr, gi, dp)*ri*ri
+          kr = real(kap)*d(:, s)
+          ki = aimag(kap)*d(:, s)
+          do i = 1, 3
+            j = 1 + mod(i, 3)
+            l = 1 + mod(j, 3)
+            dr(1:nv, i) = dr(1:nv, i) + kr(i)*wl(1:nv, 4, s)
+            di(1:nv, i) = di(1:nv, i) + ki(i)*wl(1:nv, 4, s)
+            cr(1:nv, i) = cr(1:nv, i) + kr(j)*wl(1:nv, l, s) - kr(l)*wl(1:nv, j, s)
+            ci(1:nv, i) = ci(1:nv, i) + ki(j)*wl(1:nv, l, s) - ki(l)*wl(1:nv, j, s)
           end do
         end if
+      end do
+      do ib = 1, nbs
+        a = cmplx(ar(ib, :), ai(ib, :), dp)
+        phi = cmplx(pr(ib), pi(ib), dp)
+        dphi = cmplx(dr(ib, :), di(ib, :), dp)
+        c = cmplx(cr(ib, :), ci(ib, :), dp)
         do ia = 1, nbt
           if (iand(ops, 1).ne.0) al(ia, ib) = al(ia, ib) + &
                sum(wt(1:3, ia, q)*a) - wt(4, ia, q)*phi/k**2

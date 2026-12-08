@@ -20,7 +20,7 @@ program test_curved
   use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_tested_pair_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cclassify, pm_cfar_order, &
        pm_ctouch_order, pm_ctested_pair, pm_ckind_far, pm_ckind_vertex, pm_ckind_edge, &
-       pm_ckind_self, pm_ckind_near, pm_cnear_order
+       pm_ckind_self, pm_ckind_near, pm_cnear_order, pm_cfast_far, pm_cfast_touch
   use test_common, only: vt, vs, unit, k, check, rel, blocks, run_checks
 
   implicit none
@@ -346,6 +346,8 @@ contains
       call reciprocity()
     case ('classes')
       call classes()
+    case ('fast_preset')
+      call fast_preset()
     case ('far_orders')
       call far_orders()
     case ('status')
@@ -768,30 +770,36 @@ contains
 ! Local variables
     integer :: n(4)
 
-    call pm_ctouch_order(pm_ckind_self, 1.0_dp, 1, 1.0_dp, n)
-    call check(all(n.eq.[10, 10, 10, 12]), 'self')
+    call pm_ctouch_order(pm_ckind_self, 4.0_dp, 1, 1.0_dp, n)
+    call check(all(n.eq.[7, 7, 7, 12]), 'self, kd 4')
+    call pm_ctouch_order(pm_ckind_self, 4.1_dp, 1, 1.0_dp, n)
+    call check(all(n.eq.[10, 10, 10, 12]), 'self, kd 4.1')
     call pm_ctouch_order(pm_ckind_self, 12.1_dp, 2, 1.0_dp, n)
     call check(all(n.eq.[13, 13, 13, 15]), 'self, kd 12.1, p 2')
-    call pm_ctouch_order(pm_ckind_edge, 8.0_dp, 1, 1.0_dp, n)
-    call check(all(n.eq.10), 'edge, kd 8')
+    call pm_ctouch_order(pm_ckind_edge, 4.0_dp, 1, 1.0_dp, n)
+    call check(all(n.eq.[8, 8, 10, 10]), 'edge, kd 4')
+    call pm_ctouch_order(pm_ckind_edge, 6.0_dp, 1, 1.0_dp, n)
+    call check(all(n.eq.10), 'edge, kd 6')
+    call pm_ctouch_order(pm_ckind_edge, 6.1_dp, 1, 1.0_dp, n)
+    call check(all(n.eq.12), 'edge, kd 6.1')
     call pm_ctouch_order(pm_ckind_edge, 9.0_dp, 2, 1.0_dp, n)
     call check(all(n.eq.13), 'edge, kd 9, p 2')
     call pm_ctouch_order(pm_ckind_edge, 16.0_dp, 1, 1.0_dp, n)
     call check(all(n.eq.14), 'edge, kd 16')
     call pm_ctouch_order(pm_ckind_vertex, 4.0_dp, 1, 1.0_dp, n)
-    call check(all(n.eq.[10, 12, 10, 12]), 'vertex, kd 4')
+    call check(all(n.eq.[9, 12, 9, 12]), 'vertex, kd 4')
     call pm_ctouch_order(pm_ckind_vertex, 4.1_dp, 3, 1.0_dp, n)
     call check(all(n.eq.[16, 16, 12, 16]), 'vertex, kd 4.1, p 3')
     call pm_ctouch_order(pm_ckind_vertex, 13.0_dp, 1, 1.0_dp, n)
     call check(all(n.eq.[20, 14, 12, 14]), 'vertex, kd 13')
     call pm_ctouch_order(pm_ckind_vertex, 1.0_dp, 1, 0.119_dp, n)
-    call check(all(n.eq.[10, 18, 16, 18]), 'vertex, thin')
+    call check(all(n.eq.[9, 18, 15, 18]), 'vertex, thin')
     call pm_ctouch_order(pm_ckind_edge, 1.0_dp, 1, 0.059_dp, n)
-    call check(all(n.eq.[10, 10, 24, 24]), 'edge, very thin')
+    call check(all(n.eq.[8, 8, 24, 24]), 'edge, very thin')
     call pm_ctouch_order(pm_ckind_self, 1.0_dp, 2, 0.12_dp, n)
-    call check(all(n.eq.[11, 11, 11, 13]), 'self, q at the limit')
+    call check(all(n.eq.[8, 8, 8, 13]), 'self, q at the limit')
     call pm_ctouch_order(pm_ckind_self, 1.0_dp, 1, 0.1_dp, n)
-    call check(all(n.eq.[10, 10, 10, 18]), 'self, thin')
+    call check(all(n.eq.[7, 7, 7, 18]), 'self, thin')
 
 ! Finished
     return
@@ -898,7 +906,7 @@ contains
 
 
 !=========================================================================================
-! Frozen near orders; frozen against order 16 within 1e-6; order -1 equals order 0; L
+! Frozen near orders; frozen against order 16 within 1e-6; order -1 within 1e-3; L
 ! alone (no gradient kernel) equals L of the full call.
 
   subroutine near_orders()
@@ -919,7 +927,7 @@ contains
     call check(st.eq.0 .and. rel([z], [zf]).lt.1.0e-6_dp, &
          'near: frozen order against order 16')
     st = cblocks(xt, xs, kc, 15, -1, zf, r)
-    call check(st.eq.0 .and. all(abs(z - zf).le.0.0_dp), 'near: order -1 equals order 0')
+    call check(st.eq.0 .and. rel([zf], [z]).lt.1.0e-3_dp, 'near: order -1 within 1e-3')
     st = cblocks(xt, xs, kc, 1, 0, zf, r)
     call check(st.eq.0 .and. rel([zf(:, :, 1)], [z(:, :, 1)]).lt.1.0e-12_dp, &
          'near: L alone equals L of the full call')
@@ -1021,7 +1029,7 @@ contains
 
 
 !=========================================================================================
-! Frozen order against order 16 within 1e-7; order -1 equals order 0; one operator alone
+! Frozen order against order 16 within 1e-7; order -1 within 1e-3; one operator alone
 ! equals the same operator of the full call.
 
   subroutine forced_order()
@@ -1038,7 +1046,7 @@ contains
     st = st + cblocks(xt, xs, kc, 15, 16, zf, r)
     call check(st.eq.0 .and. rel([z], [zf]).lt.1.0e-7_dp, 'frozen order against order 16')
     st = cblocks(xt, xs, kc, 15, -1, zf, r)
-    call check(st.eq.0 .and. all(abs(z - zf).le.0.0_dp), 'order -1 equals order 0')
+    call check(st.eq.0 .and. rel([zf], [z]).lt.1.0e-3_dp, 'order -1 within 1e-3')
     do op = 1, 4
       st = cblocks(xt, xs, kc, 2**(op - 1), 0, z1, r)
       call check(st.eq.0 .and. rel([z1(:, :, op)], [z(:, :, op)]).lt.1.0e-13_dp, &
@@ -1146,6 +1154,49 @@ contains
 ! Finished
     return
   end subroutine classes
+
+
+!=========================================================================================
+! Fast preset (order -1): orders of the table; blocks of a self, edge, vertex, far and
+! near pair within 1e-3 of the frozen blocks and not equal to them; kd >= 4: frozen.
+
+  subroutine fast_preset()
+    implicit none
+
+! Local variables
+    complex(dp) :: z(3, 3, 4), zr(3, 3, 4)
+    real(dp) :: r(3, 3, 2), rr(3, 3, 2), xt(3, 6), xs(3, 6), e
+    integer :: st, sr, ic, op
+
+    call check(pm_cfast_far(1.0_dp, 0.9_dp, 1).eq.3, 'far, kd 0.9')
+    call check(pm_cfast_far(0.9_dp, 0.9_dp, 1).eq.4, 'far, kd 0.9, r 0.9')
+    call check(pm_cfast_far(2.0_dp, 1.0_dp, 3).eq.6, 'far, kd 1, p 3')
+    call check(all(pm_cfast_touch(pm_ckind_vertex, 1, 1.0_dp).eq.[6, 5, 5, 6]), 'vertex')
+    call check(all(pm_cfast_touch(pm_ckind_edge, 2, 1.0_dp).eq.6), 'edge, p 2')
+    call check(all(pm_cfast_touch(pm_ckind_self, 1, 0.1_dp).eq.[5, 5, 5, 12]), &
+         'self, thin')
+    do ic = 1, 5
+      xt = xc(:, :, 1)
+      xs = xc(:, :, min(ic, 3))
+      if (ic.eq.4) xs = xs + spread([3.0_dp, 0.5_dp, 0.4_dp], 2, 6)
+      if (ic.eq.5) call near_pair(xt, xs)
+      st = cblocks(xt, xs, kc, 15, -1, z, r)
+      sr = cblocks(xt, xs, kc, 15, 0, zr, rr)
+      call check(st.eq.0 .and. sr.eq.0, 'fast preset: status')
+      do op = 1, 4
+        e = maxval(abs(z(:, :, op) - zr(:, :, op)))/ &
+             max(maxval(abs(zr(:, :, 1))), maxval(abs(zr(:, :, op))))
+        call check(e.lt.1.0e-3_dp .and. e.gt.1.0e-12_dp, &
+             'fast preset, pair '//achar(48 + ic)//': '//'L nLK nK'(2*op - 1:2*op))
+      end do
+    end do
+    st = cblocks(xc(:, :, 1), xc(:, :, 2), (4.0_dp, 0.0_dp), 15, -1, z, r)
+    sr = cblocks(xc(:, :, 1), xc(:, :, 2), (4.0_dp, 0.0_dp), 15, 0, zr, rr)
+    call check(st.eq.0 .and. sr.eq.0 .and. all(z.eq.zr), 'kd above 4: frozen orders')
+
+! Finished
+    return
+  end subroutine fast_preset
 
 
 !=========================================================================================

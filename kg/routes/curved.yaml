@@ -112,6 +112,14 @@
         kernel/src/pm_curved.f90#shape_q]
   uses: [curved.port, curved.touch, route.touch]
   tests: [curved.port.tests]
+- id: curved.port.speed
+  is: touching sums in shape space, lanes of 4 functions (touching, far); curved fast preset, order -1
+  doc: [sec:cv-speed, tab:cv-speed, tab:cv-time, tab:cv-fast]
+  src: [kernel/src/pm_curved.f90#rank1, kernel/src/pm_curved.f90#contract,
+        kernel/src/pm_curved.f90#far_blocks, kernel/src/pm_curved.f90#pm_cfast_far,
+        kernel/src/pm_curved.f90#pm_cfast_touch]
+  uses: [curved.port, curved.port.shape, orders.fast, build.cmake]
+  tests: [curved.port.tests]
 - id: curved.port.callbacks
   is: Fortran curved point potentials (A, Phi, grad Phi, C) and plane-wave moments of f, n x f; wrappers
   doc: [tab:cv-fcall, tab:cv-fmie, eq:cv-potl, eq:cv-grad]
