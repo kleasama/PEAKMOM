@@ -55,7 +55,7 @@ contains
 
 
 !=========================================================================================
-! Version 1.0.0.
+! Version 1.1.0.
 
   subroutine version()
     implicit none
@@ -64,7 +64,7 @@ contains
     integer(c_int) :: v(3), st
 
     st = peakmom_version(v(1), v(2), v(3))
-    call check(st.eq.0 .and. all(v.eq.[1, 0, 0]), 'version 1.0.0')
+    call check(st.eq.0 .and. all(v.eq.[1, 1, 0]), 'version 1.1.0')
 
 ! Finished
     return
