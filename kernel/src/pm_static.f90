@@ -135,7 +135,9 @@ contains
 
     ! M^d_ab = int u^a v^b R^d (mm1 = M^-1, mp1 = M^1, ..., wm3 = w M^-3) by
     ! div(rho R^d) = (2 + d) R^d - d w^2 R^(d-2), d/du R^(d+2) = (d + 2) u R^d, from
-    ! solid angle om = w M^-3_00.
+    ! solid angle om = w M^-3_00.  om by Van Oosterom-Strackee, edge work arrays reused:
+    ! rm, rp, r02 = |r_l|; (mo1, mo2, p0) = r_2 x r_3; sm = r_1.(r_2 x r_3); sq = its
+    ! denominator.
     rm = sqrt(r(:, 1, 1)**2 + r(:, 2, 1)**2 + r(:, 3, 1)**2)
     rp = sqrt(r(:, 1, 2)**2 + r(:, 2, 2)**2 + r(:, 3, 2)**2)
     r02 = sqrt(r(:, 1, 3)**2 + r(:, 2, 3)**2 + r(:, 3, 3)**2)

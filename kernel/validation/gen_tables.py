@@ -3,7 +3,7 @@
 | table | source |
 |---|---|
 | Gauss-Legendre on [0, 1], n = 1..64 | Newton in 40 digits (mpmath), rounded to nearest |
-| triangle rules (Dunavant, orbit 18-40) | dun_*, orbit_* tables of pm_quadrature.f90 |
+| triangle rules (Dunavant, orbit 18-40) | dun_*, orbit_* tables of data/tri_rules.f90 |
 | collapsed Gauss rules, degrees 18-40 | Gauss-Legendre above |
 | far weighted shapes (pm_far) | triangle rules, edge Gauss rules |
 | touching tables (pm_touch) | Gauss-Legendre, Dunavant; Taylor terms in 40 digits |
@@ -19,7 +19,7 @@ import mpmath as mp
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-QUAD = os.path.join(HERE, '..', 'src', 'pm_quadrature.f90')
+QUAD = os.path.join(HERE, 'data', 'tri_rules.f90')
 GL_MAX = 64
 SHAPES = os.path.join(HERE, '..', 'src', 'pm_shapes.f90')
 PROD = range(18, 41)
