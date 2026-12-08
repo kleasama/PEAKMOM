@@ -56,7 +56,7 @@ else()
   set(PM_FLINK $<${PM_WIN}:-static-libgcc -static-libgfortran -static-libquadmath>)
 endif()
 # PM_CL: C compiler with the MSVC (cl) front end (icx on Windows)
-if(CMAKE_C_SIMULATE_ID STREQUAL MSVC)
+if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")  # quoted: MSVC is also a variable
   set(PM_CL ON)
   set(PM_CFLAGS /std:c11 /O2 /W4 /WX -D_CRT_SECURE_NO_WARNINGS ${PM_IFP})
 else()
