@@ -1569,7 +1569,11 @@ item & value\\
 \midrule
 needs & gfortran 13 or newer (or ifx), gcc (C11), CMake 3.22 or newer, Ninja; Python 3 with
 NumPy for bindings, examples and scripts; valgrind for \code{memcheck}, \code{instr.py}\\
-systems & Linux, macOS, Windows MSYS2 UCRT64; all in CI\\
+systems & Linux, macOS, Windows MSYS2 UCRT64, Windows ifx and icx; all in CI\\
+Windows Intel & oneAPI prompt, \code{FC=ifx}, \code{CC=icx}: \code{cmake --preset release -S kernel
+-B kernel/build/release}, then in \code{kernel}: \code{cmake --build --preset release}.
+MSVC-style options; Intel runtime static; \code{libiomp5md.dll} copied to \code{lib/} for
+\code{peakmom\_bench}\\
 presets & \code{release} (default), \code{debug}, \code{coverage}\\
 output & \code{lib/}: \code{peakmom.so}, \code{.dylib}, \code{.dll}\\
 flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cost-model=dynamic};

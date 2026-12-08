@@ -4,11 +4,11 @@
   src: [Makefile]
   uses: [build.cmake]
 - id: build.cmake
-  is: presets release, debug, coverage; F2018, -Werror; no unroll; PM_MARCH auto = AVX2+FMA host
+  is: presets; F2018, -Werror; PM_MARCH auto = AVX2+FMA host; Intel on Windows = /-style options
   doc: [ch:build]
   src: [kernel/CMakeLists.txt, kernel/CMakePresets.json, pyproject.toml]
 - id: ci.main
-  is: "build, test, accuracy, memcheck, instr, SIMD, SSE2 vs FMA, coverage, kg; master: ifx, macos, windows"
+  is: "build, test, accuracy, memcheck, instr, SIMD, FMA, coverage, kg; master: ifx, macos, windows(-intel)"
   src: [.github/workflows/ci.yml]
   uses: [build.make, val.instr, val.linecov, val.vec, val.bits, kg.check]
 - id: ci.manual
