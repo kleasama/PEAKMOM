@@ -9,7 +9,7 @@
   src: [kernel/test/test_accuracy.f90, kernel/test/reference.txt, kernel/test/reference_point.txt]
   uses: [test.common, val.reference, contract.accuracy]
 - id: test.api
-  is: version, every input error status, order range, entries equal kernel
+  is: every input error status, order range, entries equal kernel, fast preset
   doc: [tab:suites]
   src: [kernel/test/test_api.f90]
   uses: [test.common]
@@ -59,7 +59,7 @@
   src: [kernel/test/test_rules.f90]
   uses: [test.common, quad.tables]
 - id: test.c
-  is: C caller of peakmom.h
+  is: C caller of peakmom.h; version
   doc: [tab:suites]
   src: [kernel/test/test_c.c]
 - id: test.threads

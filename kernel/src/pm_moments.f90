@@ -83,9 +83,9 @@ module pm_moments
   real(dp), parameter :: max_kdiam = 1.0e8_dp
 
 ! Type definitions
-! order: -1 frozen table, > 0 that order on every route.
+! order: 0 frozen table, > 0 that order on every route.
   type pm_opts
-    integer :: order = -1
+    integer :: order = 0
   end type pm_opts
 
 ! Classified pair in frame of T' (pm_classify): snapped local triangles, larger diameter
@@ -101,7 +101,7 @@ module pm_moments
 contains
 
 !=========================================================================================
-! True if order is -1 or 1 to 64.
+! True if order is 0 to 64.
 
   pure logical function opts_ok(o)
     implicit none
@@ -109,7 +109,7 @@ contains
 ! Parameters
     type(pm_opts), intent(in) :: o
 
-    opts_ok = o%order.eq.-1 .or. (o%order.ge.1 .and. o%order.le.64)
+    opts_ok = o%order.ge.0 .and. o%order.le.64
 
 ! Finished
     return
