@@ -9,7 +9,7 @@ defaults:
   run:
     shell: bash
 env:
-  APT: sudo apt-get -o Acquire::Retries=3
+  APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20
 jobs:
   # wide accuracy sweep: 45 pairs per class at kd 0.5, 3, 12, 24
   accuracy:

@@ -11,7 +11,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
-  APT: sudo apt-get -o Acquire::Retries=3
+  APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20
   GNU: gfortran cmake ninja-build
 jobs:
 
@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: $APT update && $APT install -y $GNU python3-numpy python3-mpmath python3-scipy octave octave-dev
+      - run: $APT update && $APT install -y --no-install-recommends $GNU g++ python3-numpy python3-mpmath python3-scipy octave octave-dev
       # compile-time tables equal their generator
       - run: python3 kernel/validation/gen_tables.py /tmp/pm_tables.f90 && cmp /tmp/pm_tables.f90 kernel/src/pm_tables.f90
       # Fortran lines <= 90 chars, comments too (ifx rejects > 132; gfortran skips comments)
