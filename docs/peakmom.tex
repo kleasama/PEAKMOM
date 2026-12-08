@@ -856,10 +856,10 @@ rule & range & source of the values\\
 \midrule
 Gauss--Legendre on $[0,1]$ & $n=1$ to 64 & \code{gen\_tables.py}: Newton in 40 digits, rounded to
 nearest (\code{pm\_tables})\\
-Dunavant & degree 1 to 17 & orbit literals (\code{pm\_quadrature}); points by
+Dunavant & degree 1 to 17 & orbit literals (\code{validation/data/tri\_rules.f90}); points by
 \code{gen\_tables.py}\\
-Node elimination & even degree 18 to 40, 67 to 294 points & orbit literals of
-\code{validation/tri\_rules.py}; points by \code{gen\_tables.py}\\
+Node elimination & even degree 18 to 40, 67 to 294 points & orbits of \code{validation/tri\_rules.py}
+in \code{data/tri\_rules.f90}; points by \code{gen\_tables.py}\\
 Collapsed Gauss & degree 18 to 40 & \code{gen\_tables.py} on the Gauss table\\
 Far weighted shapes & $p=1$ to 3; all triangle rules; edge rules $n\le21$ &
 \code{gen\_tables.py} (\code{pm\_tables})\\
@@ -1486,8 +1486,8 @@ modules below it.
 \end{tabular}};
 \node[box,text width=60mm,below=3mm of pair] (opt) {\textbf{\code{pm\_opts}} (\code{pm\_moments})\\[2pt]
 \begin{tabular}{@{}ll@{}}
-\code{order} & $-1$ frozen; 1 to 64 forced\\
-& API 0: $-1$; API $-1$: per pair
+\code{order} & 0 frozen; 1 to 64 forced\\
+& API $-1$: \code{pm\_fast\_order} per pair
 \end{tabular}};
 % module layers
 \begin{scope}[xshift=86mm,yshift=8mm,every node/.style={draw,rounded corners=2pt,font=\scriptsize\ttfamily,inner sep=2pt,fill=gray!8}]
@@ -1611,7 +1611,7 @@ Suites in \code{kernel/test}; one ctest per case label (\code{theme.case}).
 suite & content\\
 \midrule
 \code{accuracy} & Moments and point potentials against the independent reference.\\
-\code{api} & Version, status of every input error, order range, entries equal to the kernel.\\
+\code{api} & Status of every input error, order range, entries equal to the kernel.\\
 \code{operators} & Tested blocks against direct integration, order 32, both sides of the near/far
 threshold, RWG caller tables $p=1$.\\
 \code{geometry} & Classification, snapping, swap symmetry, thin triangles.\\
@@ -1625,7 +1625,7 @@ caller tables.\\
 \code{extremes} & Thin triangles, degeneracy limit, parallel copy, $|k|\diam$ to $9.9\cdot10^7$.\\
 \code{rules} & Compile-time rules: exactness, interior nodes, touching tables against their
 Legendre expansion, plane-wave order limit.\\
-\code{c} & C caller of \code{peakmom.h}.\\
+\code{c} & C caller of \code{peakmom.h}; version.\\
 \code{threads} & All pairs of 54 triangles (self to far), all operators, OpenMP over rows: blocks
 bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{benchmark} & \code{icosphere.py -{}-check} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, fill bits for 1 and 2 threads, rotated wave, lossy medium, GMRES, result file. Skipped without SciPy.\\
