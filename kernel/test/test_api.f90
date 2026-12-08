@@ -364,7 +364,7 @@ contains
       r0 = 2
       st = blocks(vt, w, (2.0_dp, -0.4_dp), 1, 1, 15, order, z, r)
       call pm_tested_pair(reshape(vt, [3, 3]), reshape(w, [3, 3]), (2.0_dp, -0.4_dp), &
-           ft, fs, 15, pm_opts(merge(order, -1, order.gt.0)), z0(:, :, 1), &
+           ft, fs, 15, pm_opts(order), z0(:, :, 1), &
            z0(:, :, 2), z0(:, :, 3), z0(:, :, 4), r0(:, :, 1), r0(:, :, 2), st0)
       call check(st.eq.0 .and. st0.eq.0, 'statuses')
       call check(all(z.eq.z0) .and. all(r.eq.r0), 'blocks equal')
@@ -416,7 +416,7 @@ contains
     do order = 0, 9, 9
       st = peakmom_eval_point_moments(vt, 2.0_dp, -0.4_dp, 1, 2, x, order, s, sp, gs)
       call pm_mom_point(reshape(vt, [3, 3]), 1, (2.0_dp, -0.4_dp), x, &
-           pm_opts(merge(order, -1, order.gt.0)), s0, sp0, gs0, st0)
+           pm_opts(order), s0, sp0, gs0, st0)
       call check(st.eq.0 .and. st0.eq.0, 'statuses')
       call check(all(s.eq.s0) .and. all(sp.eq.sp0) .and. all(gs.eq.gs0), 'equal')
     end do

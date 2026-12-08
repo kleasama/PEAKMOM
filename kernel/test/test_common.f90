@@ -193,7 +193,7 @@ contains
     integer, value :: order
     type(pm_opts) :: o
 
-    o%order = merge(order, -1, order.gt.0)
+    o%order = max(order, 0)
 
 ! Finished
     return
