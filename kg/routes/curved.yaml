@@ -1,0 +1,52 @@
+# curved/: Python prototype of the pair classes on quadratic triangles. Not in the library.
+- id: curved.geom
+  is: 6-node quadratic triangle y(u); tangents J, constant second derivative H; icosphere mesh
+  doc: [sec:cv-geom, eq:cv-map]
+  src: [curved/geometry.py#Mesh, curved/geometry.py#from_local]
+  tests: [curved.tests]
+- id: curved.basis
+  is: RT degree p by Piola; f dS and div f dS are polynomials of degree p + 1 in u (no metric root)
+  doc: [eq:cv-piola, eq:cv-block]
+  src: [curved/basis.py#Space, curved/basis.py#RT]
+  uses: [curved.geom, bench.rt]
+  tests: [curved.tests]
+- id: curved.near.frame
+  is: R^2 exact degree-4 polynomial about any u0; completed square; flat projection plus one Newton step
+  doc: [eq:cv-d, eq:cv-r2, eq:cv-sq, eq:cv-newton, tab:cv-newton]
+  src: [curved/near.py#frame]
+  uses: [curved.geom]
+  tests: [curved.tests]
+- id: curved.near.taylor
+  is: binomial series of R^n in (c3 + c4)/R0^2; level Q keeps joint degree <= Q
+  doc: [eq:cv-series, eq:cv-level, eq:cv-kern, eq:cv-tq]
+  src: [curved/near.py#taylor_terms, curved/poly.py#compose]
+  uses: [curved.near.frame]
+  tests: [curved.tests]
+- id: curved.near.addback
+  is: Cholesky map of the metric turns each Taylor term into a flat static moment M^d_ab, odd d down
+  doc: [eq:cv-chol, eq:cv-add, eq:cv-jdown, eq:cv-pot, fig:cv-map, tab:cv-pot]
+  src: [curved/near.py#potential_moments, curved/static.py#StaticMoments]
+  uses: [curved.near.taylor, route.static]
+  tests: [curved.tests]
+- id: curved.near
+  is: near block; outer rule of the extracted potential, contracted with Piola coefficients
+  doc: [sec:cv-near, alg:cv-near, tab:cv-classes]
+  src: [curved/near.py#near_blocks]
+  uses: [curved.near.addback, curved.basis]
+  tests: [curved.tests]
+- id: curved.touch
+  is: self, edge, vertex blocks by relative-coordinate rules (Sauter-Schwab regions); no extraction
+  doc: [sec:cv-touch, eq:cv-touch, alg:cv-touch, tab:cv-touch]
+  src: [curved/touch.py#touch_blocks, curved/quad.py#rule_edge]
+  uses: [curved.basis, route.touch]
+  tests: [curved.tests]
+- id: curved.solve
+  is: PEC EFIE fill with the pair classes, solve, far field; unit sphere against Mie
+  doc: [sec:cv-results, tab:cv-mie, tab:cv-src, tab:cv-limits]
+  src: [curved/solver.py#fill, curved/run.py#sphere_error]
+  uses: [curved.near, curved.touch, bench.solve]
+  tests: [curved.tests]
+- id: curved.tests
+  is: unittest; formulas against brute force, reciprocity, Mie; line coverage gate 95 % (make curved)
+  doc: [tab:cv-src]
+  src: [curved/test_curved.py, Makefile#curved]

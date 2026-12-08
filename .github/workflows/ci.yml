@@ -24,13 +24,13 @@ jobs:
       - run: python3 -c "import yaml" || ($APT update && $APT install -y python3-yaml)
       - run: python3 kg/check.py && cd kg && python3 -m unittest -q
 
-  # build, all suites, accuracy, Mie sphere, pip wheel, Octave gateway
+  # build, all suites, accuracy, Mie sphere, curved prototype, pip wheel, Octave gateway
   linux:
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: $APT update && $APT install -y $GNU python3-numpy python3-mpmath python3-scipy octave octave-dev
+      - run: $APT update && $APT install -y $GNU python3-numpy python3-mpmath python3-scipy python3-coverage octave octave-dev
       # compile-time tables equal their generator
       - run: python3 kernel/validation/gen_tables.py /tmp/pm_tables.f90 && cmp /tmp/pm_tables.f90 kernel/src/pm_tables.f90
       # Fortran lines <= 90 chars, comments too (ifx rejects > 132; gfortran skips comments)
@@ -39,6 +39,8 @@ jobs:
       - run: make test && test -f kernel/build/release/inst/lib/cmake/peakmom/peakmomConfig.cmake
       - run: python3 kernel/validation/accuracy.py --n 3
       - run: python3 kernel/validation/sphere.py --levels 1 --ka 1
+      # curved prototype: tests, line coverage >= 95 %
+      - run: make curved
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/kernel/examples/plate.py" | grep -F '0 deg) =  10.229'
 
   # valgrind over all suites; valgrind 3.22 lacks some AVX2 forms, so SSE2 build

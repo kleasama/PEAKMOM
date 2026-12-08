@@ -38,6 +38,10 @@ make build test     # gfortran >= 13, gcc, CMake >= 3.22, Ninja; libraries in li
 `docs/peakmom.pdf` (source `docs/peakmom.tex`): mathematics, API, routes, orders, accuracy, cost.
 Contributors: `CONTRIBUTING.md`.
 
+## Curved triangles (prototype)
+
+`curved/`: Python prototype of the pair classes on quadratic triangles (handbook chapter 12). `make curved` runs its tests.
+
 ## Licence
 
 BSD 3-Clause (`LICENSE`).

@@ -13,7 +13,7 @@ KEYS = {"id", "is", "src", "doc", "uses", "tests", "val", "reuse"}
 EDGES = ("uses", "tests")
 TEX = "docs/peakmom.tex"
 COVER = ("kernel/src/*", "kernel/peakmom*", "kernel/test/test_*",
-         "kernel/validation/*.py", "kernel/benchmark/*", ".github/workflows/*.yml",
+         "kernel/validation/*.py", "kernel/benchmark/*", "curved/*.py", ".github/workflows/*.yml",
          ".claude/agents/*.md", ".claude/skills/*/SKILL.md")
 
 

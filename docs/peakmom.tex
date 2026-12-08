@@ -1670,4 +1670,307 @@ script & purpose\\
 \end{tabular}
 \end{table}
 
+%======================================================================================
+\chapter{Curved triangles: Python prototype}
+\label{ch:curved}
+\code{curved/}: PEC EFIE on quadratic (6-node) triangles with the pair classes of
+Chapter~\ref{ch:routes}. Python with NumPy. It is not part of the library or of the C ABI. Purpose:
+show that the near extraction of Section~\ref{sec:static} carries over to curved triangles, and fix
+the mathematics before a kernel port.
+\begin{table}[H]
+\centering
+\caption{Classes on curved triangles.}\label{tab:cv-classes}
+\begin{tabular}{@{}lp{42mm}lp{44mm}@{}}
+\toprule
+class & method & function & default order\\
+\midrule
+self, edge, vertex & relative-coordinate rule, no extraction & \code{touch.touch\_blocks} & 8, 8, 10 points per variable\\
+near & extraction, closed-form add-back & \code{near.near\_blocks} & $Q=1$; outer $8\times8$; remainder $8\times8$\\
+far & product rule & \code{solver.fill} & $4\times4$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Geometry and bases}
+\label{sec:cv-geom}
+Reference triangle $\hat T$: $(0,0)$, $(1,0)$, $(0,1)$, coordinates $\vc u=(u_1,u_2)$. Six nodes: three
+vertices, three edge midpoints on the true surface.
+\begin{equation}
+\vc y(\vc u)=\sum_{i+j\le2}\vc c_{ij}\,u_1^iu_2^j,\qquad
+\vc J=[\partial_1\vc y,\ \partial_2\vc y],\qquad \vc H_{ij}=\partial_i\partial_j\vc y\ \text{(constant)}.
+\label{eq:cv-map}
+\end{equation}
+Raviart--Thomas functions $\hat{\vc f}_a$ of degree $p$ on $\hat T$ (Section~\ref{sec:bench}) map by Piola:
+\begin{equation}
+\vc f_a\dd S=\vc J\hat{\vc f}_a\dd\vc u,\qquad \nabla_s\!\cdot\vc f_a\dd S=\hat\nabla\!\cdot\hat{\vc f}_a\dd\vc u .
+\label{eq:cv-piola}
+\end{equation}
+Both are polynomials of degree $\le p+1$ in $\vc u$, with monomial coefficients $K_{t,m,a,c}$
+($c=1..3$: vector; $c=4$: divergence). No square root of the metric appears. The block of a pair
+$(t,s)$ is
+\begin{equation}
+Z_{ab}=\ii k\eta\int_{\hat T}\!\int_{\hat T}g\,\Big[(\vc J\hat{\vc f}_a)\cdot(\vc J'\hat{\vc f}'_b)
+-\frac{1}{k^2}\,\hat\nabla\!\cdot\hat{\vc f}_a\,\hat\nabla\!\cdot\hat{\vc f}'_b\Big]\dd\vc u\dd\vc u' .
+\label{eq:cv-block}
+\end{equation}
+All pair integrals are moments $\int\!\!\int u^{m}u'^{m'}g$ contracted with $K$.
+
+\section{Near pairs: extraction}
+\label{sec:cv-near}
+Field point $\vc x$, source triangle $\vc y(\vc u)$, expansion point $\vc u_0$, offset
+$\vc\rho=\vc u-\vc u_0$. The Taylor series of \eqref{eq:cv-map} stops at order 2:
+\begin{equation}
+\vc D(\vc\rho)=\vc y(\vc u)-\vc x=\vc d_0+\vc J\vc\rho+\tfrac12\vc H[\vc\rho,\vc\rho],\qquad
+\vc H[\vc\rho,\vc\rho]=\sum_{ij}\vc H_{ij}\rho_i\rho_j .
+\label{eq:cv-d}
+\end{equation}
+Then $R^2=|\vc D|^2$ is an exact polynomial of degree 4. With $\vc b=\vc J^T\vc d_0$:
+\begin{equation}
+\begin{aligned}
+R^2&=|\vc d_0|^2+2\,\vc b\cdot\vc\rho+\vc\rho^T\tilde{\vc G}\vc\rho+c_3(\vc\rho)+c_4(\vc\rho),\\
+\tilde G_{ij}&=\partial_i\vc y\cdot\partial_j\vc y+\vc d_0\cdot\vc H_{ij},\qquad
+c_3=(\vc J\vc\rho)\cdot\vc H[\vc\rho,\vc\rho],\qquad c_4=\tfrac14|\vc H[\vc\rho,\vc\rho]|^2 .
+\end{aligned}
+\label{eq:cv-r2}
+\end{equation}
+$\tilde{\vc G}$ is the metric tensor plus a curvature term. Completed square:
+\begin{equation}
+R^2=R_0^2+c_3+c_4,\qquad R_0^2=w^2+(\vc\rho-\vc\rho_0)^T\tilde{\vc G}(\vc\rho-\vc\rho_0),\qquad
+\vc\rho_0=-\tilde{\vc G}^{-1}\vc b,\qquad w^2=|\vc d_0|^2-\vc b^T\tilde{\vc G}^{-1}\vc b .
+\label{eq:cv-sq}
+\end{equation}
+$\vc u_0$ does not have to be the nearest point. It is the projection of $\vc x$ on the flat triangle of
+the vertices, plus one Newton step
+\begin{equation}
+\vc u_0\leftarrow\vc u_0-\tilde{\vc G}^{-1}\vc b .
+\label{eq:cv-newton}
+\end{equation}
+No iteration, no convergence test (Table~\ref{tab:cv-newton}).
+
+\paragraph{Taylor terms.} For odd $n$:
+\begin{equation}
+R^n=\sum_{i,l\ge0}\binom{n/2}{i+l}\binom{i+l}{i}\,c_3^{\,i}\,c_4^{\,l}\,R_0^{\,n-2(i+l)} .
+\label{eq:cv-series}
+\end{equation}
+Term $(i,l)$ has degree $n+i+2l$ in $(\vc\rho,w)$. Level $Q$ keeps
+\begin{equation}
+n+i+2l\le Q .
+\label{eq:cv-level}
+\end{equation}
+The first term left in the remainder has degree $Q+1$. Only odd powers of $R$ are not smooth:
+\begin{equation}
+4\pi g=\sum_{n\ \mathrm{odd}}a_nR^n+\text{polynomial in }\vc\rho,\qquad
+a_{-1}=1,\ a_1=-\frac{k^2}{2},\ a_3=\frac{k^4}{24},\ a_5=-\frac{k^6}{720}
+\label{eq:cv-kern}
+\end{equation}
+(coefficients of \eqref{eq:exta}). The subtracted function is
+\begin{equation}
+T_Q(\vc\rho)=\sum_dN_d(\vc\rho)\,R_0^{\,d},\qquad
+N_d=\sum_{n-2(i+l)=d}a_n\binom{n/2}{i+l}\binom{i+l}{i}c_3^{\,i}c_4^{\,l} .
+\label{eq:cv-tq}
+\end{equation}
+$Q=1$: $N_{-1}=1$, $N_{-3}=-\tfrac12(c_3+c_4)$, $N_{-5}=\tfrac38c_3^2$, $N_1=-\tfrac{k^2}{2}$.
+Flat triangle: $\vc H=0$, $c_3=c_4=0$, and $T_Q$ is \eqref{eq:exta}.
+
+\paragraph{Add-back.} Cholesky factor and linear map to a plane:
+\begin{equation}
+\tilde{\vc G}=\vc L\vc L^T,\qquad \vc s=\vc L^T(\vc\rho-\vc\rho_0),\qquad R_0^2=w^2+|\vc s|^2 .
+\label{eq:cv-chol}
+\end{equation}
+$R_0$ is the distance from a point at height $w$ to the flat triangle
+$T^*=\vc L^T(\hat T-\vc u_0-\vc\rho_0)$. Each term is a static moment of
+Section~\ref{sec:static} (J\"arvenp\"a\"a, Taskinen, Yl\"a-Oijala 2006):
+\begin{equation}
+\int_{\hat T}P(\vc\rho)\,R_0^{\,d}\dd\vc\rho=\frac{1}{\det\vc L}\sum_{ab}\tilde p_{ab}\,M^d_{ab}(T^*,w),\qquad
+P(\vc\rho_0+\vc L^{-T}\vc s)=\sum_{ab}\tilde p_{ab}\,s_1^as_2^b .
+\label{eq:cv-add}
+\end{equation}
+\eqref{eq:m00}, \eqref{eq:mab} hold for all odd $d$. \eqref{eq:j0} runs down for $d\le-3$:
+\begin{equation}
+J^d_{l,0}=\frac{(d+3)\,J^{d+2}_{l,0}-[sR^{d+2}]}{(d+2)\,r_l^2},\qquad
+J^{-3}_{l,0}=\frac{1}{r_l^2}\Big[\frac sR\Big].
+\label{eq:cv-jdown}
+\end{equation}
+\paragraph{Potential.} For a polynomial weight $W$ (a monomial $u^m$), with a fixed rule
+$(\vc u_q,w_q)$ on $\hat T$:
+\begin{equation}
+\int_{\hat T}W\,4\pi g\dd\vc u=\frac{1}{\det\vc L}\sum_d\sum_{ab}\widetilde{[WN_d]}_{ab}M^d_{ab}
++\sum_qw_q\,W(\vc u_q)\big[4\pi g(R_q)-T_Q(\vc\rho_q)\big].
+\label{eq:cv-pot}
+\end{equation}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=1.0,font=\scriptsize,line join=round,>=stealth]
+% reference triangle
+\filldraw[tT] (0,0)--(2,0)--(0,2)--cycle; \node at (0.55,0.5) {$\hat T$};
+\fill (0.9,0.7) circle (1.2pt) node[right] {$\vc u_0$};
+\draw[->] (0,0)--(2.4,0) node[below] {$u_1$}; \draw[->] (0,0)--(0,2.4) node[left] {$u_2$};
+\draw[->,red!70!black] (0.9,0.7)--(1.4,0.35) node[below] {$\vc\rho$};
+% curved triangle
+\begin{scope}[xshift=40mm]
+\filldraw[tS] (0,0.2) .. controls (1.2,0.75) .. (2.6,0.3) .. controls (2.2,1.5) .. (1.2,2.3) .. controls (0.8,1.3) .. cycle;
+\node at (0.75,0.75) {$T'$}; \fill (1.4,1.1) circle (1.2pt) node[below] {$\vc y(\vc u_0)$};
+\fill (1.75,2.2) circle (1.2pt) node[right] {$\vc x$};
+\draw[dashed] (1.4,1.1)--(1.75,2.2) node[midway,right] {$\vc d_0$};
+\end{scope}
+\draw[->,thick] (2.5,1.2)--(3.8,1.2) node[midway,above] {\eqref{eq:cv-map}};
+% planar image
+\begin{scope}[xshift=88mm]
+\filldraw[tT] (0,0)--(2.5,0.2)--(0.5,1.9)--cycle; \node at (0.7,0.45) {$T^*$};
+\fill (1.15,0.75) circle (1.2pt) node[below] {$\vc s=0$};
+\fill (1.15,2.1) circle (1.2pt) node[right] {height $w$};
+\draw[dashed] (1.15,0.75)--(1.15,2.1);
+\draw (1.15,2.1)--(2.0,0.5) node[midway,right] {$R_0$};
+\end{scope}
+\draw[->,thick] (2.5,0.5) .. controls (5,-0.7) and (7,-0.7) .. (8.7,0.3) node[midway,below] {\eqref{eq:cv-chol}};
+\end{tikzpicture}
+\caption{Extraction on a curved triangle. Left: reference triangle. Middle: source triangle and field
+point. Right: the Taylor terms are static moments of the flat triangle $T^*$ at height $w$.}
+\label{fig:cv-map}
+\end{figure}
+\begin{algo}{Near block (\code{near.near\_blocks}, \code{near.potential\_moments})}\label{alg:cv-near}
+\item Outer rule on $T$: points $\vc x_o$.
+\item \code{frame}: $\vc u_0$ by flat projection and \eqref{eq:cv-newton}; $\tilde{\vc G}$, $\vc\rho_0$, $w^2$, $c_3$, $c_4$ by \eqref{eq:cv-r2}, \eqref{eq:cv-sq}.
+\item \code{taylor\_terms}: $N_d$ by \eqref{eq:cv-tq}.
+\item Map \eqref{eq:cv-chol}; \code{StaticMoments} on $T^*$; add-back \eqref{eq:cv-add}.
+\item Remainder on the fixed rule; sum \eqref{eq:cv-pot} for all monomials of degree $\le p+1$.
+\item Contract with $K$ of $T'$, then with the outer weights of $T$: \eqref{eq:cv-block}.
+\end{algo}
+
+\section{Touching pairs}
+\label{sec:cv-touch}
+The closed-form potential is exact, but it behaves as $d\ln d$ at the edges and vertices of $T'$. An
+outer rule must resolve this. Touching pairs therefore keep the method of Section~\ref{sec:touch}:
+coordinates relative to the shared simplex, no extraction. Local frames: shared vertices first. With a
+radial coordinate $\xi$,
+\begin{equation}
+\hat{\vc x}-\hat{\vc y}=\xi\,\vc z,\qquad R=\xi\,r_z,\ r_z>0\ \text{smooth},\qquad
+\dd\hat{\vc x}\dd\hat{\vc y}\propto\xi^3\dd\xi .
+\label{eq:cv-touch}
+\end{equation}
+The integrand of \eqref{eq:cv-block} is analytic in the four variables on a curved pair also
+(\eqref{eq:cv-d}: $\vc x-\vc y=\xi[\vc J\vc z+\tfrac\xi2\vc H[\vc z,\vc z]]$ on a self pair). The
+regions are those of Sauter and Schwab: 6 (self), 5 (edge), 2 (vertex), Gauss rule with $n$ points
+per variable. The radial integral is by rule, not by the Legendre moments of \eqref{eq:tay}.
+\begin{algo}{Touching block (\code{touch.touch\_blocks}, \code{quad.rule\_self}, \code{rule\_edge}, \code{rule\_vertex})}\label{alg:cv-touch}
+\item \code{Mesh.shared}: number of shared vertices; local vertex orders of $T$ and $T'$.
+\item Rule points in the local frames; \code{from\_local} to the frames of the triangles.
+\item Sum $w\,g(R)$ times the weights \eqref{eq:cv-piola} of both triangles.
+\end{algo}
+
+\section{Results}
+\label{sec:cv-results}
+Unit sphere, $ka=4.5$, level 1 (edge 0.55, curvature times edge 0.55) unless stated.
+\begin{table}[H]
+\centering
+\caption{Potential \eqref{eq:cv-pot}, field point at height $0.02$ edge above an interior point. Error
+of the moments $u^m$, degree $\le3$, relative to the largest; reference: cancellation rule.}\label{tab:cv-pot}
+\begin{tabular}{@{}rrccc@{}}
+\toprule
+$Q$ & monomials of $N_d$ & remainder $4\times4$ & $8\times8$ & $12\times12$\\
+\midrule
+none & 0 & $4.2\cdot10^{-1}$ & $4.9\cdot10^{-2}$ & $7.5\cdot10^{-3}$\\
+$-1$ & 1 & $2.5\cdot10^{-3}$ & $3.9\cdot10^{-5}$ & $1.5\cdot10^{-4}$\\
+1 & 28 & $1.6\cdot10^{-5}$ & $5.6\cdot10^{-7}$ & $4.5\cdot10^{-7}$\\
+2 & 76 & $3.7\cdot10^{-5}$ & $5.9\cdot10^{-7}$ & $5.0\cdot10^{-8}$\\
+3 & 173 & $4.0\cdot10^{-6}$ & $5.9\cdot10^{-9}$ & $1.0\cdot10^{-9}$\\
+5 & 554 & $3.2\cdot10^{-6}$ & $8.2\cdot10^{-11}$ & $8.5\cdot10^{-13}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Expansion point: error of \eqref{eq:cv-pot}, $Q=1$, $8\times8$, worst of 11 field points
+(heights 0 to 0.3 edge).}\label{tab:cv-newton}
+\begin{tabular}{@{}lll@{}}
+\toprule
+$\vc u_0$ & distance to the nearest point & error\\
+\midrule
+flat projection & $2\cdot10^{-3}$ to $10^{-1}$ & $1.3\cdot10^{-6}$; fails for $\vc x$ on $T'$\\
+plus one step \eqref{eq:cv-newton} & $4\cdot10^{-7}$ to $2\cdot10^{-3}$ & $9.7\cdot10^{-7}$\\
+converged & 0 & $9.7\cdot10^{-7}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Touching blocks, error relative to the largest entry, 60 random pairs. Truth: 14 points per
+variable. Cancellation: Duffy split at the nearest point with sinh maps, outer rule graded to the
+edges.}\label{tab:cv-touch}
+\small\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& \multicolumn{3}{c}{$p=2$} & \multicolumn{3}{c}{$p=3$}\\
+rule & self & edge & vertex & self & edge & vertex\\
+\midrule
+relative, $n=6$ & $1.2\cdot10^{-7}$ & $1.3\cdot10^{-6}$ & $4.8\cdot10^{-5}$ & $3.0\cdot10^{-6}$ & $1.3\cdot10^{-4}$ & $3.1\cdot10^{-3}$\\
+relative, $n=8$ & $6.9\cdot10^{-10}$ & $5.8\cdot10^{-10}$ & $3.5\cdot10^{-8}$ & $8.0\cdot10^{-10}$ & $5.4\cdot10^{-8}$ & $3.4\cdot10^{-6}$\\
+relative, $n=10$ & $7.3\cdot10^{-12}$ & $2.0\cdot10^{-12}$ & $5.5\cdot10^{-12}$ & $6.6\cdot10^{-12}$ & $1.1\cdot10^{-11}$ & $1.4\cdot10^{-9}$\\
+cancellation, $1.9\cdot10^5$ points & $5.2\cdot10^{-6}$ & $2.8\cdot10^{-6}$ & $6.1\cdot10^{-6}$ & $2.1\cdot10^{-5}$ & $2.4\cdot10^{-5}$ & $9.7\cdot10^{-5}$\\
+cancellation, $1.2\cdot10^6$ points & $3.9\cdot10^{-7}$ & $1.6\cdot10^{-7}$ & $3.1\cdot10^{-7}$ & $8.7\cdot10^{-7}$ & $8.8\cdot10^{-7}$ & $5.0\cdot10^{-6}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{RCS against Mie, $e_{dB}$ of \eqref{eq:benchErr} (\code{run.py}). Flat, $p=1$, level 1:
+1.3181 here, 1.3182 by the library (Table~\ref{tab:benchbase}).}\label{tab:cv-mie}
+\begin{tabular}{@{}rrrll@{}}
+\toprule
+level & $p$ & $N$ & flat (library) & curved\\
+\midrule
+1 & 1 & 120 & 1.3182 & 0.6593\\
+1 & 2 & 400 & 1.4134 & 0.0797\\
+1 & 3 & 840 & 1.3945 & 0.0287\\
+2 & 1 & 480 & 0.3754 & 0.0404\\
+2 & 2 & 1600 & 0.3487 & 0.0031\\
+2 & 3 & 3360 & 0.3483 & 0.00165\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Equations and functions}
+\begin{table}[H]
+\centering
+\caption{Source map (\code{curved/}).}\label{tab:cv-src}
+\begin{tabular}{@{}lll@{}}
+\toprule
+equation & function & file\\
+\midrule
+\eqref{eq:cv-map} & \code{Mesh}, \code{Mesh.y}, \code{tangents}, \code{hessian} & \code{geometry.py}\\
+\eqref{eq:cv-piola} & \code{RT}, \code{Space}, \code{Space.weights} & \code{basis.py}\\
+\eqref{eq:cv-block} & \code{near\_blocks}, \code{touch\_blocks}, \code{fill} & \code{near.py}, \code{touch.py}, \code{solver.py}\\
+\eqref{eq:cv-d}--\eqref{eq:cv-newton} & \code{frame} & \code{near.py}\\
+\eqref{eq:cv-series}--\eqref{eq:cv-tq} & \code{taylor\_terms}, \code{binomial} & \code{near.py}\\
+\eqref{eq:cv-chol}, \eqref{eq:cv-add}, \eqref{eq:cv-pot} & \code{potential\_moments} & \code{near.py}\\
+\eqref{eq:j0}--\eqref{eq:omega}, \eqref{eq:cv-jdown} & \code{StaticMoments} & \code{static.py}\\
+\eqref{eq:cv-touch} & \code{rule\_self}, \code{rule\_edge}, \code{rule\_vertex} & \code{quad.py}\\
+polynomials in $\vc\rho$, $\vc s$ & \code{mul}, \code{compose}, \code{evaluate} & \code{poly.py}\\
+Mie check & \code{sphere\_error} & \code{run.py}\\
+\bottomrule
+\end{tabular}
+\end{table}
+Tests: \code{cd curved \&\& python3 -m unittest} (\code{make curved}: with line coverage, gate 95\,\%;
+100\,\% measured). Each test checks a formula against brute force, a symmetry, or Mie.
+
+\section{Limits}
+\begin{table}[H]
+\centering
+\caption{Limits of the prototype.}\label{tab:cv-limits}
+\begin{tabular}{@{}lp{110mm}@{}}
+\toprule
+item & state\\
+\midrule
+operators & $\mathcal L$ only. $\mathcal K$: the same series with $1/R^3$ and the vector \eqref{eq:cv-d}; checked at point level, not in the solver.\\
+hard near pairs & A closed smooth surface has none (closest pair: one element apart). Table~\ref{tab:cv-pot} is the hard case at point level.\\
+series \eqref{eq:cv-series} & needs $|c_3+c_4|<R_0^2$: curvature times diameter below about 1.\\
+$\tilde{\vc G}$ positive definite & needs height below the radius of curvature.\\
+thin triangles & not tested; the closed forms lose digits as in Section~\ref{sec:near}.\\
+orders & fixed defaults of Table~\ref{tab:cv-classes}; no frozen table by $\kappa_d$ band.\\
+cost & not measured; NumPy batch code.\\
+geometry order & quadratic. Cubic: $R^2$ has degree 6; \eqref{eq:cv-series} gains $c_5$, $c_6$.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \end{document}

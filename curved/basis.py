@@ -1,0 +1,83 @@
+"""Raviart-Thomas bases of degree p on quadratic triangles, by the Piola map, eq. (12.2)."""
+import numpy as np
+from geometry import monomial_list, monomials
+from quad import tri_rule
+
+
+def _poly(c, x, y, dx=0, dy=0):
+    """sum c[(i, j)] x^i y^j, or its dx, dy derivative."""
+    out = np.zeros_like(x)
+    for (i, j), a in c.items():
+        if i >= dx and j >= dy:
+            out = out + a*np.prod(range(i - dx + 1, i + 1))*np.prod(range(j - dy + 1, j + 1))*x**(i - dx)*y**(j - dy)
+    return out
+
+
+class RT:
+    """Reference basis of degree p: 3p edge functions (edge l opposite vertex l, Gauss point q: index l p + q;
+    unit outward flux density at its point, zero at the other points), then p (p - 1) interior functions."""
+
+    def __init__(self, p):
+        k = p - 1
+        self.p, self.nbf = p, p*(p + 2)
+        span = [({m: 1.0}, {}) for m in monomial_list(k)] + [({}, {m: 1.0}) for m in monomial_list(k)]
+        span += [({(i + 1, k - i): 1.0}, {(i, k - i + 1): 1.0}) for i in range(k + 1)]
+        gauss = (np.polynomial.legendre.leggauss(p)[0] + 1)/2
+        v = np.array([[0, 0], [1, 0], [0, 1.0]])
+        dof = []
+        for l in range(3):
+            a, b = v[(l + 1) % 3], v[(l + 2) % 3]
+            nl = np.array([(b - a)[1], -(b - a)[0]])
+            dof += [lambda f, x=a + t*(b - a), nl=nl: f(x[None])[0] @ nl for t in gauss]
+        x, w = tri_rule(p + 2)
+        for c in (0, 1):
+            dof += [lambda f, m=m, c=c: w @ (f(x)[:, c]*x[:, 0]**m[0]*x[:, 1]**m[1]) for m in monomial_list(k - 1)]
+        self.span = span
+        self.coef = np.linalg.inv(np.array([[d(lambda z, s=s: self._value(s, z)) for s in span] for d in dof]))
+
+    @staticmethod
+    def _value(s, x):
+        return np.stack([_poly(s[0], x[:, 0], x[:, 1]), _poly(s[1], x[:, 0], x[:, 1])], 1)
+
+    def eval(self, x):
+        """Values (nbf, n, 2) and reference divergence (nbf, n) at points x (n, 2)."""
+        val = np.stack([self._value(s, x) for s in self.span])
+        div = np.stack([_poly(s[0], x[:, 0], x[:, 1], 1, 0) + _poly(s[1], x[:, 0], x[:, 1], 0, 1) for s in self.span])
+        return np.einsum('sa,snc->anc', self.coef, val), np.einsum('sa,sn->an', self.coef, div)
+
+
+class Space:
+    """Unknowns on a mesh.  The Piola map gives f dS = J fh du and div f dS = divh fh du: polynomials of
+    degree p + 1 in u.  K[t, m, a, 0:3] and K[t, m, a, 3] are their monomial coefficients."""
+
+    def __init__(self, mesh, p):
+        self.mesh, self.p = mesh, p
+        rt = RT(p)
+        self.nbf = nbf = rt.nbf
+        nt = mesh.nt
+        x = tri_rule(p + 4)[0]
+        val, div = rt.eval(x)
+        t = np.repeat(np.arange(nt), len(x))
+        J1, J2 = mesh.tangents(t, np.tile(x, (nt, 1)))
+        J = np.stack([J1, J2], -1).reshape(nt, len(x), 3, 2)
+        fit = np.linalg.pinv(monomials(x, p + 1))
+        self.K = np.zeros((nt, fit.shape[0], nbf, 4))
+        self.K[..., :3] = np.einsum('mn,tnce,ane->tmac', fit, J, val)
+        self.K[..., 3] = np.einsum('mn,an->ma', fit, div)
+        # one unknown per edge point (shared by two triangles, opposite sign), then the interior functions
+        edges, dof = {}, np.zeros((nt, nbf), np.int64)
+        for t, tri in enumerate(mesh.T):
+            for l in range(3):
+                u, v = tri[(l + 1) % 3], tri[(l + 2) % 3]
+                e = edges.setdefault((min(u, v), max(u, v)), len(edges))
+                for q in range(p):
+                    dof[t, l*p + q] = 1 + p*e + q if u < v else -(1 + p*e + p - 1 - q)
+        ne, ni = p*len(edges), p*(p - 1)
+        dof[:, 3*p:] = 1 + ne + ni*np.arange(nt)[:, None] + np.arange(ni)
+        self.N = ne + ni*nt
+        self.P = np.zeros((nt*nbf, self.N))                     # local function -> signed unknown
+        self.P[np.arange(nt*nbf), np.abs(dof).ravel() - 1] = np.sign(dof).ravel()
+
+    def weights(self, u, w):
+        """f dS and div f dS at rule points (u, w): (nt, n, nbf, 4)."""
+        return np.einsum('n,nm,tmac->tnac', w, monomials(u, self.p + 1), self.K)

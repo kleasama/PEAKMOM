@@ -1,0 +1,6 @@
+[run]
+source = .
+omit = test_*.py
+[report]
+exclude_also =
+    if __name__ == .__main__.:
