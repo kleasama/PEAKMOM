@@ -210,7 +210,7 @@ if(PM_MKOCTFILE AND PM_OCTAVE)
     message(STATUS "Octave ${PM_OCTAVE_VERSION} below 8.4 (interleaved complex API): gateway not built")
   endif()
 endif()
-if(PM_MKOCTFILE AND PM_OCTAVE AND PM_OCTAVE_VERSION VERSION_GREATER_EQUAL 8.4)
+if(PM_OCTAVE_VERSION VERSION_GREATER_EQUAL 8.4)
   set(PM_MEX ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/peakmom.mex)
   # mkoctfile appends these to distribution CFLAGS; -Werror in CI only
   add_custom_command(OUTPUT ${PM_MEX} DEPENDS peakmom_mex.c

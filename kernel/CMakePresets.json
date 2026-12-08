@@ -6,38 +6,18 @@
     { "name": "release", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
     { "name": "debug", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
     { "name": "coverage", "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "PM_COVERAGE": "ON" } },
-    {
-      "name": "tdm",
-      "hidden": true,
-      "inherits": "base",
-      "condition": { "type": "allOf", "conditions": [
-        { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
-        { "type": "notEquals", "lhs": "$env{PEAKMOM_TDM}", "rhs": "" } ] },
-      "environment": { "PATH": "$env{PEAKMOM_TDM}/bin;$penv{PATH}" },
-      "cacheVariables": {
-        "CMAKE_Fortran_COMPILER": "gfortran",
-        "CMAKE_C_COMPILER": "gcc",
-        "CMAKE_CXX_COMPILER": "g++"
-      }
-    },
-    { "name": "release-tdm", "inherits": "tdm", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
-    { "name": "debug-tdm", "inherits": "tdm", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "PM_COVERAGE": "ON" } }
   ],
   "buildPresets": [
     { "name": "release", "configurePreset": "release" },
     { "name": "debug", "configurePreset": "debug" },
-    { "name": "coverage", "configurePreset": "coverage" },
-    { "name": "release-tdm", "configurePreset": "release-tdm" },
-    { "name": "debug-tdm", "configurePreset": "debug-tdm" }
+    { "name": "coverage", "configurePreset": "coverage" }
   ],
   "testPresets": [
     { "name": "base", "hidden": true, "output": { "outputOnFailure": true },
       "filter": { "exclude": { "label": "memcheck" } } },
     { "name": "release", "inherits": "base", "configurePreset": "release" },
     { "name": "debug", "inherits": "base", "configurePreset": "debug" },
-    { "name": "coverage", "inherits": "base", "configurePreset": "coverage" },
-    { "name": "release-tdm", "inherits": "base", "configurePreset": "release-tdm" },
-    { "name": "debug-tdm", "inherits": "base", "configurePreset": "debug-tdm" }
+    { "name": "coverage", "inherits": "base", "configurePreset": "coverage" }
   ]
 }
