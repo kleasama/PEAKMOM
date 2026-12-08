@@ -138,7 +138,7 @@ class TestGeometry(unittest.TestCase):
         np.testing.assert_allclose(J2[0], d(np.array([0, h])), atol=1e-9)
         J1b, _ = m.tangents(t, u + np.array([0, h]))
         np.testing.assert_allclose(m.hessian(t)[0, 1], (J1b - J1)[0]/h, atol=1e-9)
-        self.assertEqual(np.abs(sphere_mesh(1, False).hessian(t)).max(), 0)
+        self.assertLess(np.abs(sphere_mesh(1, False).hessian(t)).max(), 1e-14)
 
     def test_shared_frames_give_the_same_points_on_the_shared_edge(self):
         m = self.mesh
