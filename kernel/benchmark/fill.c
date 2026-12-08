@@ -3,22 +3,27 @@
    The caller passes the pair entry of the library under test, so one fill serves any build.
    Rows of test triangles go in chunks.  Threads (OpenMP) write one pair block each; one thread then
    adds the chunk into Z in a fixed order, so Z is bitwise the same for any thread count. */
-#include <complex.h>
 #include <stdlib.h>
 #include <time.h>
 #ifdef _OPENMP
 #include <omp.h>
 #endif
 
-typedef double _Complex cplx;
+#ifdef _WIN32
+#define BENCH __declspec(dllexport)
+#else
+#define BENCH
+#endif
+
+typedef double _Complex cplx; /* no complex.h: MSVC's lacks C99 complex */
 typedef int (*pair_fn)(const double *, const double *, double, double, int, int, int, int, int,
                        const double *, const double *, const double *, const double *,
                        const double *, const double *, int, int, cplx *, cplx *, cplx *, cplx *,
                        double *, double *);
 
-static double now(void) {
+static double now(void) { /* C11; clock_gettime is POSIX only */
   struct timespec t;
-  clock_gettime(CLOCK_MONOTONIC, &t);
+  timespec_get(&t, TIME_UTC);
   return t.tv_sec + 1e-9 * t.tv_nsec;
 }
 
@@ -26,11 +31,14 @@ static double now(void) {
    df (m nbf), dnxf (m nbf) in a row of tab.  dof (nt, nbf): signed unknown +-(1..n), 0 none.
    ops: 1 L, 8 nK, 9 both.  z (n, n) column-major, zeroed by the caller.  sec: pair and assembly
    seconds.  Returns the first nonzero status. */
-int bench_fill(pair_fn pair, int nt, const double *verts, double kre, double kim, int fam, int p,
-               int nbf, const double *tab, const int *dof, int ops, int order, double clre,
-               double clim, double ckre, double ckim, int threads, int n, cplx *z, double *sec) {
+BENCH int bench_fill(pair_fn pair, int nt, const double *verts, double kre, double kim, int fam,
+                     int p, int nbf, const double *tab, const int *dof, int ops, int order,
+                     double clre, double clim, double ckre, double ckim, int threads, int n,
+                     cplx *z, double *sec) {
   const int m = (p + 1) * (p + 2) / 2, ntab = 5 * m * nbf, nb = nbf * nbf;
-  const cplx cl = clre + I * clim, ck = ckre + I * ckim;
+  cplx cl = clre, ck = ckre;
+  ((double *)&cl)[1] = clim; /* C11 6.2.5: complex = double[2] */
+  ((double *)&ck)[1] = ckim;
   const size_t row = (size_t)nt * nb;
   int rows = (int)(((size_t)64 << 20) / (row * 40)), status = 0;
   if (rows < 1) rows = 1;
@@ -86,7 +94,7 @@ int bench_fill(pair_fn pair, int nt, const double *verts, double kre, double kim
 }
 
 /* Threads that a parallel region gets: 1 without OpenMP. */
-int bench_threads(int threads) {
+BENCH int bench_threads(int threads) {
 #ifdef _OPENMP
   if (threads > 0) omp_set_num_threads(threads);
   int n = 1;

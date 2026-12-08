@@ -26,10 +26,19 @@ set(PM_COV $<$<BOOL:${PM_COVERAGE}>:--coverage>)
 # -march and coverage: every compile and link of the library and the Fortran suites
 set(PM_FLAGS $<$<BOOL:${PM_MARCH}>:-march=${PM_MARCH}> ${PM_COV})
 
-# ---- Compiler flags: GNU or IntelLLVM (ifx, icx)
-# PM_FSTD all Fortran, PM_FFLAGS library, PM_FTEST tests.  Intel: IEEE arithmetic as GNU.
+# ---- Compiler flags: GNU or IntelLLVM (ifx, icx); Intel on Windows: MSVC-style spelling
+# PM_FSTD all Fortran, PM_FFLAGS library, PM_FTEST tests.  Intel: IEEE arithmetic as GNU and
+# the Intel runtime linked statically.
 set(PM_IFP -fp-model=precise -fimf-arch-consistency=true -no-ftz)
-if(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
+if(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM AND WIN32)
+  set(PM_IFP /fp:precise /Qimf-arch-consistency:true /Qftz-)
+  set(PM_FSTD /stand:f18 /warn:all,errors,stderrors ${PM_IFP})
+  set(PM_FFLAGS ${PM_FSTD} /recursive $<$<CONFIG:Release>:/O2>
+    $<$<CONFIG:Debug>:/Od /check:all,noarg_temp_created,nouninit /traceback>)
+  set(PM_FTEST ${PM_FSTD} /O2)
+  set(PM_FLINK "")
+  set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded$<$<CONFIG:Debug>:Debug>)
+elseif(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
   set(PM_FSTD -stand f18 -warn all,errors,stderrors ${PM_IFP})
   set(PM_FFLAGS ${PM_FSTD} -recursive $<$<CONFIG:Release>:-O2>
     $<$<CONFIG:Debug>:-O0 -g -check all,noarg_temp_created,nouninit -traceback>)
@@ -46,8 +55,16 @@ else()
   set(PM_FTEST -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror)
   set(PM_FLINK $<${PM_WIN}:-static-libgcc -static-libgfortran -static-libquadmath>)
 endif()
-set(PM_CFLAGS -std=gnu11 -O2 -Wall -Wextra -Wpedantic -Werror
-  $<$<C_COMPILER_ID:IntelLLVM>:${PM_IFP}>)
+# PM_CL: C compiler with the MSVC (cl) front end (icx on Windows)
+if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")  # quoted: MSVC is also a variable
+  set(PM_CL ON)
+  set(PM_CFLAGS /std:c11 /O2 /W4 /WX -D_CRT_SECURE_NO_WARNINGS ${PM_IFP})
+else()
+  set(PM_CFLAGS -std=gnu11 -O2 -Wall -Wextra -Wpedantic -Werror
+    $<$<C_COMPILER_ID:IntelLLVM>:${PM_IFP}>)
+endif()
+# MinGW: link the GCC runtime into test programs
+set(PM_STATIC $<$<BOOL:${MINGW}>:-static>)
 
 # ---- Library: peakmom_core (objects), peakmom (shared, no lib prefix)
 set(PM_SOURCES
@@ -112,7 +129,7 @@ set(PM_SUITES test_common)
 foreach(t accuracy ${PM_THEMES})
   add_executable(test_${t} test/test_${t}.f90)
   target_link_libraries(test_${t} PRIVATE test_common)
-  target_link_options(test_${t} PRIVATE ${PM_FLAGS} $<${PM_WIN}:-static>)
+  target_link_options(test_${t} PRIVATE ${PM_FLAGS} ${PM_STATIC})
   list(APPEND PM_SUITES test_${t})
 endforeach()
 foreach(s ${PM_SUITES})
@@ -132,7 +149,7 @@ add_executable(test_c test/test_c.c)
 target_compile_options(test_c PRIVATE ${PM_CFLAGS} ${PM_COV})
 target_link_libraries(test_c PRIVATE peakmom_core)
 set_target_properties(test_c PROPERTIES LINKER_LANGUAGE Fortran)
-target_link_options(test_c PRIVATE ${PM_COV} $<${PM_WIN}:-static> $<$<Fortran_COMPILER_ID:IntelLLVM>:-nofor-main>)
+target_link_options(test_c PRIVATE ${PM_COV} ${PM_STATIC} $<$<AND:$<Fortran_COMPILER_ID:IntelLLVM>,$<NOT:${PM_WIN}>>:-nofor-main>)
 add_test(NAME c COMMAND test_c)
 find_package(OpenMP COMPONENTS C)
 if(OpenMP_C_FOUND)
@@ -140,8 +157,8 @@ if(OpenMP_C_FOUND)
   target_compile_options(test_threads PRIVATE ${PM_CFLAGS} ${PM_COV})
   target_link_libraries(test_threads PRIVATE peakmom_core OpenMP::OpenMP_C)
   set_target_properties(test_threads PROPERTIES LINKER_LANGUAGE Fortran)
-  target_link_options(test_threads PRIVATE ${PM_COV} $<${PM_WIN}:-static>
-    $<$<Fortran_COMPILER_ID:IntelLLVM>:-nofor-main>)
+  target_link_options(test_threads PRIVATE ${PM_COV} ${PM_STATIC}
+    $<$<AND:$<Fortran_COMPILER_ID:IntelLLVM>,$<NOT:${PM_WIN}>>:-nofor-main>)
   add_test(NAME threads COMMAND test_threads)
 endif()
 
@@ -150,8 +167,14 @@ add_library(peakmom_bench MODULE benchmark/fill.c)
 set_target_properties(peakmom_bench PROPERTIES PREFIX "")
 target_compile_options(peakmom_bench PRIVATE ${PM_CFLAGS})
 target_link_libraries(peakmom_bench PRIVATE $<$<TARGET_EXISTS:OpenMP::OpenMP_C>:OpenMP::OpenMP_C>)
+# Intel on Windows: OpenMP runtime DLL next to it (Python does not search PATH)
+if(PM_CL AND OpenMP_C_FOUND)
+  get_filename_component(PM_CC_DIR ${CMAKE_C_COMPILER} DIRECTORY)
+  find_file(PM_OMP_DLL libiomp5md.dll HINTS ${PM_CC_DIR} ${PM_CC_DIR}/../redist/intel64_win/compiler
+    REQUIRED)
+endif()
 add_custom_command(TARGET peakmom_bench POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:peakmom_bench> ${PM_LIB}/$<TARGET_FILE_NAME:peakmom_bench>)
+  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:peakmom_bench> ${PM_OMP_DLL} ${PM_LIB})
 
 # ---- memcheck: every suite under valgrind, one process per check
 # label memcheck, excluded by test presets; make memcheck runs them.
@@ -190,7 +213,11 @@ check_language(CXX)
 if(CMAKE_CXX_COMPILER)
   enable_language(CXX)
   add_executable(example_cpp examples/plate.cpp)
-  target_compile_options(example_cpp PRIVATE -std=c++11 -O2 -Wall -Wextra -Wpedantic -Werror)
+  if(PM_CL)
+    target_compile_options(example_cpp PRIVATE /std:c++14 /O2 /W4 /WX)
+  else()
+    target_compile_options(example_cpp PRIVATE -std=c++11 -O2 -Wall -Wextra -Wpedantic -Werror)
+  endif()
   target_include_directories(example_cpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
   target_link_libraries(example_cpp PRIVATE peakmom)
   add_test(NAME example_cpp COMMAND example_cpp)
@@ -238,6 +265,11 @@ endif()
 # ---- Install: library, C header, Fortran interface (source, .mod), Python package
 # Python package sits in the library directory (the loader searches it); package config
 # (peakmom::peakmom) and peakmom.pc.
+# Windows: default prefix per user (Program Files needs administrator rights)
+if(WIN32 AND CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT AND DEFINED ENV{LOCALAPPDATA})
+  file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}/Programs/peakmom" PM_PREFIX)
+  set(CMAKE_INSTALL_PREFIX ${PM_PREFIX} CACHE PATH "Install prefix" FORCE)
+endif()
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 add_library(peakmom_mod OBJECT peakmom.f90)

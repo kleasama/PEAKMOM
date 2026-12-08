@@ -17,7 +17,7 @@ foreach(via ${PM_VIA})
   add_executable(plate_f_${id} plate.f90)
   set_target_properties(plate_f_${id} PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/${id})
   target_link_options(plate_f_${id} PRIVATE
-    $<$<PLATFORM_ID:Windows>:-static-libgcc -static-libgfortran -static-libquadmath>)
+    $<$<BOOL:${MINGW}>:-static-libgcc -static-libgfortran -static-libquadmath>)
   foreach(t plate_c_${id} plate_f_${id})
     target_link_libraries(${t} PRIVATE ${via} $<$<NOT:$<PLATFORM_ID:Windows>>:m>)
     add_test(NAME ${t} COMMAND ${t})
