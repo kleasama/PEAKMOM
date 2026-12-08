@@ -1,6 +1,6 @@
 ! peakmom C ABI: three callbacks.  Column-major arrays; k as (kre, kim).  Each entry
 ! returns a status: 0 ok, else invalid input (peakmom.h).  order: 0 default orders, > 0
-! that order on every route.
+! that order on every route, -1 fast preset (pm_fast_order; point and plane-wave: 0).
 
 module pm_api
 ! Constants
@@ -9,7 +9,7 @@ module pm_api
   use pm_kinds, only: dp, pm_status_ok, pm_err_null_argument, pm_err_invalid_argument
 ! Interfaces
   use pm_geom, only: tri_check, tri_normal, tri_radius
-  use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw
+  use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw, pm_fast_order
   use pm_compose, only: pm_max_bf, pm_family, pm_family_rwg, pm_family_tables, &
        pm_tangential, pm_tested_pair
 
@@ -80,7 +80,7 @@ contains
     integer :: st
 
     peakmom_eval_tested_pair = pm_err_invalid_argument
-    if (p.lt.1 .or. p.gt.3 .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.0 .or. &
+    if (p.lt.1 .or. p.gt.3 .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.-1 .or. &
          order.gt.max_order .or. .not.(fam_ok(fam_t, p, nbf_t) .and. &
          fam_ok(fam_s, p, nbf_s))) return
     peakmom_eval_tested_pair = pm_err_null_argument
@@ -93,6 +93,8 @@ contains
     call side(fam_t, nbf_t, vt, fkt, dft, dnxt, ft, st)
     if (st.eq.pm_status_ok) call side(fam_s, nbf_s, vs, fks, dfs, dnxs, fs, st)
     o%order = merge(order, -1, order.gt.0)
+    if (order.eq.-1) o%order = pm_fast_order(vt, vs, cmplx(kre, kim, dp), &
+         iand(ops, 12).ne.0)
     if (st.eq.pm_status_ok) call pm_tested_pair(vt, vs, cmplx(kre, kim, dp), ft, fs, &
          ops, o, wl, wnl, wk, wnk, w4k, w4nk, st)
     peakmom_eval_tested_pair = st
@@ -188,7 +190,7 @@ contains
     integer :: st
 
     peakmom_eval_point_moments = pm_err_invalid_argument
-    if (p.lt.1 .or. p.gt.3 .or. npts.lt.1 .or. order.lt.0 .or. order.gt.max_order) return
+    if (p.lt.1 .or. p.gt.3 .or. npts.lt.1 .or. order.lt.-1 .or. order.gt.max_order) return
     peakmom_eval_point_moments = pm_err_null_argument
     if (.not.(present(s) .and. present(sp) .and. present(gs))) return
     o%order = merge(order, -1, order.gt.0)
@@ -220,7 +222,7 @@ contains
     integer :: st
 
     peakmom_eval_pw_moments = pm_err_invalid_argument
-    if (p.lt.1 .or. p.gt.3 .or. ndir.lt.1 .or. order.lt.0 .or. order.gt.max_order) return
+    if (p.lt.1 .or. p.gt.3 .or. ndir.lt.1 .or. order.lt.-1 .or. order.gt.max_order) return
     peakmom_eval_pw_moments = pm_err_null_argument
     if (.not.present(pmom)) return
     o%order = merge(order, -1, order.gt.0)

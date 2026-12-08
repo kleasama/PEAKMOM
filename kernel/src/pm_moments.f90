@@ -6,8 +6,8 @@
 module pm_moments
 ! Constants
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-  use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument, pm_err_nonfinite_input, &
-       pm_err_degenerate_triangle
+  use pm_kinds, only: dp, pi4, pm_status_ok, pm_err_invalid_argument, &
+       pm_err_nonfinite_input, pm_err_degenerate_triangle
 ! Interfaces
   use pm_shapes, only: pm_max_shapes
   use pm_geom, only: dist2, cross3, tri_check, tri_diam, tri_radius, tri_dist, &
@@ -31,6 +31,7 @@ module pm_moments
   public :: pm_mom_d
   public :: pm_snap
   public :: pm_opts
+  public :: pm_fast_order
   public :: pm_pair
   public :: pm_kind_far
   public :: pm_kind_near
@@ -381,6 +382,46 @@ contains
 ! Finished
     return
   end function route_order
+
+
+!=========================================================================================
+! Fast preset (order -1): one order for the whole pair from the point-count ladder of a
+! reference solver.  D: centroid distance; L: largest centroid-to-vertex distance of
+! ps; lambda = 2 pi/|k| (k = 0: infinite).  D < 2L: base order 3, or 4 if K or nK
+! (curl); D < 4L: degree 5 (7 points); D < max(10L, 2 lambda): degree 3; else degree 2
+! (3 points).
+
+  pure integer function pm_fast_order(pt, ps, k, curl)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: pt(3, 3), ps(3, 3)
+    complex(dp), value :: k
+    logical, value :: curl
+
+! Local variables
+    real(dp) :: cs(3), d, l
+    integer :: i
+
+    cs = sum(ps, 2)/3
+    d = norm2(sum(pt, 2)/3 - cs)
+    l = 0
+    do i = 1, 3
+      l = max(l, norm2(ps(:, i) - cs))
+    end do
+    if (d.lt.2*l) then
+      pm_fast_order = merge(4, 3, curl)
+    else if (d.lt.4*l) then
+      pm_fast_order = 5
+    else if (d*abs(k).lt.max(10*l*abs(k), pi4)) then
+      pm_fast_order = 3
+    else
+      pm_fast_order = 2
+    end if
+
+! Finished
+    return
+  end function pm_fast_order
 
 
 !=========================================================================================

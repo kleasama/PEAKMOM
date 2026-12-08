@@ -29,8 +29,3 @@
   is: ctest benchmark; RWG tables, flux, p convergence, thread bits, rotation, loss, GMRES, file
   doc: [sec:bench, tab:suites]
   src: [kernel/benchmark/icosphere.py#check]
-- id: bench.ladder
-  is: reference solver point-count ladder mapped to per-pair orders; caller side, library unchanged
-  doc: [sec:ladder, tab:ladder, tab:ladderres]
-  src: [kernel/benchmark/icosphere.py#ladder, kernel/benchmark/fill.c#orders]
-  uses: [orders.forced, orders.far, bench.fill]
