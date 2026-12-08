@@ -92,7 +92,7 @@ contains
          .not.(c_associated(fks) .and. c_associated(dfs) .and. c_associated(dnxs))) return
     call side(fam_t, nbf_t, vt, fkt, dft, dnxt, ft, st)
     if (st.eq.pm_status_ok) call side(fam_s, nbf_s, vs, fks, dfs, dnxs, fs, st)
-    o%order = merge(order, -1, order.gt.0)
+    o%order = max(order, 0)
     if (order.eq.-1) o%order = pm_fast_order(vt, vs, cmplx(kre, kim, dp), &
          iand(ops, 12).ne.0)
     if (st.eq.pm_status_ok) call pm_tested_pair(vt, vs, cmplx(kre, kim, dp), ft, fs, &
@@ -193,7 +193,7 @@ contains
     if (p.lt.1 .or. p.gt.3 .or. npts.lt.1 .or. order.lt.-1 .or. order.gt.max_order) return
     peakmom_eval_point_moments = pm_err_null_argument
     if (.not.(present(s) .and. present(sp) .and. present(gs))) return
-    o%order = merge(order, -1, order.gt.0)
+    o%order = max(order, 0)
     call pm_mom_point(vs, p, cmplx(kre, kim, dp), pts(:, 1:npts), o, &
          s(:, 1:npts), sp(:, 1:npts), gs(:, :, 1:npts), st)
     peakmom_eval_point_moments = st
@@ -225,7 +225,7 @@ contains
     if (p.lt.1 .or. p.gt.3 .or. ndir.lt.1 .or. order.lt.-1 .or. order.gt.max_order) return
     peakmom_eval_pw_moments = pm_err_null_argument
     if (.not.present(pmom)) return
-    o%order = merge(order, -1, order.gt.0)
+    o%order = max(order, 0)
     call pm_mom_pw(vs, p, cmplx(kre, kim, dp), dirs(:, 1:ndir), o, pmom(:, 1:ndir), st)
     peakmom_eval_pw_moments = st
 
