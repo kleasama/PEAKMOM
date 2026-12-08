@@ -96,16 +96,24 @@
   uses: [curved.geom, curved.pifa]
   tests: [curved.tests]
 - id: curved.port
-  is: Fortran curved entry; 6-node geometry, Piola weights, classes, far and touching routes; near open
+  is: Fortran curved entry; 6-node geometry, Piola weights, classes; far, touching and near routes
   doc: [sec:cv-port, tab:cv-entry, tab:cv-port, tab:cv-fmie, tab:status]
   src: [kernel/src/pm_curved.f90#pm_ctested_pair, kernel/src/pm_curved.f90#pm_cclassify,
         kernel/src/pm_curved.f90#touch_blocks, kernel/src/pm_curved.f90#far_blocks,
+        kernel/src/pm_curved.f90#near_blocks,
         kernel/src/pm_api.f90#peakmom_eval_tested_pair_curved, kernel/peakmom.h#peakmom_eval_tested_pair_curved]
-  uses: [curved.design, curved.orders, curved.ops, api.tested_pair, route.far]
+  uses: [curved.design, curved.orders, curved.ops, api.tested_pair, route.far, curved.port.near]
+  tests: [curved.port.tests]
+- id: curved.port.near
+  is: Fortran near potentials of a quadratic triangle; centred frame, literal series, static moments
+  doc: [tab:cv-fnear, eq:cv-jdown, eq:cv-add, eq:cv-potl]
+  src: [kernel/src/pm_cnear.f90#pm_cnear_potentials, kernel/src/pm_cnear.f90#pm_cnear_static,
+        kernel/src/pm_cnear.f90#pm_cnear_setup, kernel/src/pm_near.f90#pm_near_line]
+  uses: [curved.near.addback, curved.near.frame, route.near, curved.pifa]
   tests: [curved.port.tests]
 - id: curved.port.tests
-  is: flat input equals planar entry; curved pairs equal prototype; reciprocity; classes; status; Mie
+  is: flat input equals planar entry; curved pairs equal prototype; reciprocity; status; Mie; PIFA
   doc: [tab:cv-port]
   src: [kernel/test/test_curved.f90, kernel/validation/curved_reference.py,
-        kernel/validation/curved_sphere.py]
+        kernel/validation/curved_sphere.py, kernel/validation/curved_pifa.py]
   uses: [test.common, curved.solve]

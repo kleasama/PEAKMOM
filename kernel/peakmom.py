@@ -57,8 +57,7 @@ _point = _fn('peakmom_eval_point_moments', _P, _D, _D, _I, _I, _P, _I, _P, _P, _
 _pw = _fn('peakmom_eval_pw_moments', _P, _D, _D, _I, _I, _P, _I, _P)
 _BLOCKS = (('L', L, complex), ('nL', NL, complex), ('K', K, complex), ('nK', NK, complex),
            ('i4K', K, float), ('i4nK', NK, float))
-_TEXT = {1: 'null argument', 2: 'invalid argument', 3: 'nonfinite input or result', 4: 'degenerate triangle',
-         5: 'class not implemented'}
+_TEXT = {1: 'null argument', 2: 'invalid argument', 3: 'nonfinite input or result', 4: 'degenerate triangle'}
 
 
 def _ptr(a):

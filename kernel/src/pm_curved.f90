@@ -1,5 +1,5 @@
-! Curved (6-node, quadratic) triangles: geometry, Piola weights, pair classes, far and
-! touching routes.
+! Curved (6-node, quadratic) triangles: geometry, Piola weights, pair classes, far,
+! touching and near routes.
 ! Handbook chapter 12.  y(u) = sum_m c_m u^m; f dS = J fh du, div f dS = dh du.
 ! Blocks as pm_compose: zl = -ik [<f, A> - <div f, Phi>/k^2],
 ! znl = -ik <n x f, A + grad Phi/k^2>, zk = <f, C>, znk = <n x f, C>, C = curl A.
@@ -8,13 +8,16 @@ module pm_curved
 ! Constants
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use pm_kinds, only: dp, pi4, pm_status_ok, pm_err_invalid_argument, &
-       pm_err_nonfinite_input, pm_err_not_implemented
+       pm_err_nonfinite_input
 ! Interfaces
   use pm_shapes, only: pm_max_shapes, pm_shape_eval
-  use pm_quadrature, only: pm_gauss_1d, pm_gauss_max_n
-  use pm_geom, only: cross3, tri_check
+  use pm_quadrature, only: pm_gauss_1d, pm_gauss_max_n, pm_sinh_max
+  use pm_geom, only: cross3, tri_check, tri_normal, pt_tri, pt_seg_at, seg_seg_at, &
+       seg_tri_at
   use pm_far, only: pm_eik
   use pm_compose, only: pm_max_bf
+  use pm_near, only: pm_near_level, pm_near_center, pm_near_collapsed, pm_near_line
+  use pm_cnear, only: pm_cnear_src, pm_cnear_setup, pm_cnear_potentials
 
   implicit none
 
@@ -28,6 +31,7 @@ module pm_curved
   public :: pm_cclassify
   public :: pm_cfar_order
   public :: pm_ctouch_order
+  public :: pm_cnear_order
   public :: pm_ctested_pair
   public :: pm_ckind_far, pm_ckind_vertex, pm_ckind_edge, pm_ckind_self, pm_ckind_near
 
@@ -53,6 +57,12 @@ module pm_curved
   integer, parameter :: touch_n(3) = [10, 12, 10]
   integer, parameter :: touch_phase = 14
   real(dp), parameter :: touch_kd = 4.0_dp
+! Frozen near orders: base order of the outer sinh rule; remainder points per dimension,
+! near_phase if kd > touch_kd.  Oscillation points per panel: at most near_extra.
+  integer, parameter :: near_outer = 12
+  integer, parameter :: near_rem = 12
+  integer, parameter :: near_phase = 14
+  integer, parameter :: near_extra = 16
 ! Points per dimension of the identity terms.
   integer, parameter :: gram_n = 12
 ! Regions of the relative rules: vertex, edge, self.
@@ -231,7 +241,8 @@ contains
 !=========================================================================================
 ! Blocks zl, znl, zk, znk and identity terms i4k, i4nk (ft%nbf, fs%nbf) of one pair;
 ! ops as pm_compose.  order 0 or -1: frozen; > 0: points per dimension.
-! Near pairs: pm_err_not_implemented.
+! Near pairs, order > 0: outer base order and remainder points per dimension.
+! pm_err_invalid_argument: near pair too far for the curvature of the source triangle.
 
   pure subroutine pm_ctested_pair(ft, fs, k, ops, order, zl, znl, zk, znk, i4k, i4nk, &
        status)
@@ -247,7 +258,7 @@ contains
 
 ! Local variables
     real(dp) :: r, ka, kd
-    integer :: kind, n
+    integer :: kind, n, nrem
 
     status = pm_err_invalid_argument
     if (ft%p.lt.1 .or. ft%p.ne.fs%p .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.-1 .or. &
@@ -258,13 +269,16 @@ contains
     ka = abs(k)
     if (iand(ops, 3).ne.0 .and. .not.(ka.gt.0.0_dp)) return
     call pm_cclassify(ft, fs, kind, r)
-    status = pm_err_not_implemented
-    if (kind.eq.pm_ckind_near) return
     kd = ka*max(ft%dm, fs%dm)
     n = order
     if (iand(ops, 4).ne.0) i4k(1:ft%nbf, 1:fs%nbf) = 0
     if (iand(ops, 8).ne.0) i4nk(1:ft%nbf, 1:fs%nbf) = 0
-    if (kind.eq.pm_ckind_far) then
+    if (kind.eq.pm_ckind_near) then
+      nrem = n
+      if (n.le.0) call pm_cnear_order(kd, n, nrem)
+      call near_blocks(ft, fs, k, ops, n, nrem, zl, znl, zk, znk, status)
+      return
+    else if (kind.eq.pm_ckind_far) then
       if (n.le.0) n = pm_cfar_order(r, kd, ft%p)
       call far_blocks(ft, fs, k, ops, n, zl, znl, zk, znk)
     else
@@ -297,6 +311,24 @@ contains
 ! Finished
     return
   end function pm_ctouch_order
+
+
+!=========================================================================================
+! Frozen near orders for kd: outer base order n, remainder points per dimension nrem.
+
+  pure subroutine pm_cnear_order(kd, n, nrem)
+    implicit none
+
+! Parameters
+    real(dp), value :: kd
+    integer, intent(out) :: n, nrem
+
+    n = near_outer
+    nrem = merge(near_phase, near_rem, kd.gt.touch_kd)
+
+! Finished
+    return
+  end subroutine pm_cnear_order
 
 
 !=========================================================================================
@@ -746,5 +778,138 @@ contains
 ! Finished
     return
   end subroutine far_blocks
+
+
+!=========================================================================================
+! Near blocks: outer sinh rule of pm_near_tri on the chord triangles (base order n), mapped
+! to the curved test triangle; potentials of the source functions by extraction with
+! add-back (pm_cnear, remainder nrem x nrem).
+
+  pure subroutine near_blocks(ft, fs, k, ops, n, nrem, zl, znl, zk, znk, status)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: ft, fs
+    complex(dp), value :: k
+    integer, value :: ops, n, nrem
+    complex(dp), intent(inout) :: zl(:, :), znl(:, :), zk(:, :), znk(:, :)
+    integer, intent(out) :: status
+
+! Local variables
+    integer, parameter :: mb = pm_max_bf
+    type(pm_cnear_src) :: src
+    type(pm_near_level) :: lv, lu
+    real(dp) :: sv(pm_sinh_max), wv(pm_sinh_max), su(pm_sinh_max), wu(pm_sinh_max)
+    real(dp) :: pt(3, 3), ps(3, 3), nt(3), a0(3), eb(3), ec(3), e(3), xc(3), dv(3)
+    real(dp) :: x(3), wt(4, mb), wnt(3, mb), bary(3), u, v, d, el, en, t, wq, ak, dmax
+    complex(dp) :: a(3, mb), phi(mb), dphi(3, mb), c(3, mb), ik
+    complex(dp) :: al(mb, mb), anl(mb, mb), ck(mb, mb), cnk(mb, mb)
+    integer :: ia, ib, ic, l, i, j, iv, iu, nvp, nup, iv1, iu1, nbt, nbs, nb, ne
+    logical :: grad, ok
+
+    status = pm_err_invalid_argument
+    nbt = ft%nbf
+    nbs = fs%nbf
+    ik = cmplx(0.0_dp, 1.0_dp, dp)*k
+    grad = iand(ops, 14).ne.0
+    call pm_cnear_setup(fs%c, fs%p, nbs, fs%fh, fs%dh, k, nrem, grad, src)
+    pt = ft%v
+    ps = fs%v
+    nt = tri_normal(pt)
+    ak = abs(k)
+    dmax = 0
+    do i = 1, 3
+      do j = 1, 3
+        dmax = max(dmax, norm2(pt(:, i) - ps(:, j)))
+      end do
+    end do
+    nb = min(max(n, 1), 32)
+    ne = min(near_extra, ceiling(0.5_dp*ak*dmax))
+    al(1:nbt, 1:nbs) = 0
+    anl(1:nbt, 1:nbs) = 0
+    ck(1:nbt, 1:nbs) = 0
+    cnk(1:nbt, 1:nbs) = 0
+
+    ! Apex a0: vertex of T farthest from T'; rays to edge (b, c).  Centres as pm_near_tri.
+    do l = 1, 3
+      dv(l) = pt_tri(pt(:, l), ps)
+    end do
+    ia = maxloc(dv, 1)
+    ib = mod(ia, 3) + 1
+    ic = mod(ib, 3) + 1
+    a0 = pt(:, ia)
+    eb = pt(:, ib) - a0
+    ec = pt(:, ic) - a0
+    el = norm2(ec - eb)
+    lv%nc = 0
+    call pm_near_center(lv, 0.0_dp, pt_tri(pt(:, ib), ps)/el)
+    call pm_near_center(lv, 1.0_dp, pt_tri(pt(:, ic), ps)/el)
+    do l = 1, 3
+      call seg_tri_at(ps(:, l), ps(:, mod(l, 3) + 1), pt, xc, d)
+      call pm_near_collapsed(xc - a0, eb, ec, nt, u, v)
+      if (u.gt.1.0e-6_dp) call pm_near_center(lv, v, d/(max(u, 0.1_dp)*el))
+      call pt_seg_at(a0, ps(:, l), ps(:, mod(l, 3) + 1), xc, d)
+      call pm_near_collapsed(xc - a0, eb, ec, nt, u, v)
+      if (u.gt.1.0e-6_dp) call pm_near_center(lv, v, d/(max(u, 0.1_dp)*el))
+      call seg_seg_at(pt(:, ib), pt(:, ic), ps(:, l), ps(:, mod(l, 3) + 1), v, t, d)
+      call pm_near_center(lv, v, d/el)
+      d = dot_product(ps(:, l) - a0, nt)
+      call pm_near_collapsed(ps(:, l) - d*nt - a0, eb, ec, nt, u, v)
+      if (u.gt.1.0e-6_dp .and. u.lt.1 .and. v.gt.0 .and. v.lt.1) then
+        call pm_near_center(lv, v, abs(d)/(max(u, 0.1_dp)*el))
+      end if
+    end do
+    iv1 = 1
+    do while (iv1.gt.0)
+      call pm_near_line(nb, ne, lv, ak*el, sv, wv, nvp, iv1)
+      do iv = 1, nvp
+        v = sv(iv)
+        e = (1 - v)*eb + v*ec
+        en = norm2(e)
+        lu%nc = 0
+        call seg_tri_at(a0, a0 + e, ps, xc, d)
+        call pm_near_center(lu, min(max(dot_product(xc - a0, e)/(en*en), 0.0_dp), &
+             1.0_dp), d/en)
+        do l = 1, 3
+          call seg_seg_at(a0, a0 + e, ps(:, l), ps(:, mod(l, 3) + 1), u, t, d)
+          call pm_near_center(lu, u, d/en)
+        end do
+        iu1 = 1
+        do while (iu1.gt.0)
+          call pm_near_line(nb, ne, lu, ak*en, su, wu, nup, iu1)
+          do iu = 1, nup
+            ! Point of the curved test triangle at the barycentric point of the rule.
+            u = su(iu)
+            bary(ia) = 1 - u
+            bary(ib) = u*(1 - v)
+            bary(ic) = u*v
+            wq = u*wu(iu)*wv(iv)
+            call point_weights(ft, bary(2:3), x, wt, wnt)
+            call pm_cnear_potentials(src, x, a, phi, dphi, c, ok)
+            if (.not.ok) return
+            do j = 1, nbs
+              do i = 1, nbt
+                if (iand(ops, 1).ne.0) al(i, j) = al(i, j) + wq* &
+                     (sum(wt(1:3, i)*a(:, j)) - wt(4, i)*phi(j)/k**2)
+                if (iand(ops, 2).ne.0) anl(i, j) = anl(i, j) + wq* &
+                     sum(wnt(:, i)*(a(:, j) + dphi(:, j)/k**2))
+                if (iand(ops, 4).ne.0) ck(i, j) = ck(i, j) + wq*sum(wt(1:3, i)*c(:, j))
+                if (iand(ops, 8).ne.0) cnk(i, j) = cnk(i, j) + &
+                     wq*sum(wnt(:, i)*c(:, j))
+              end do
+            end do
+          end do
+        end do
+      end do
+    end do
+    if (iand(ops, 1).ne.0) zl(1:nbt, 1:nbs) = -ik*al(1:nbt, 1:nbs)
+    if (iand(ops, 2).ne.0) znl(1:nbt, 1:nbs) = -ik*anl(1:nbt, 1:nbs)
+    if (iand(ops, 4).ne.0) zk(1:nbt, 1:nbs) = ck(1:nbt, 1:nbs)
+    if (iand(ops, 8).ne.0) znk(1:nbt, 1:nbs) = cnk(1:nbt, 1:nbs)
+    status = pm_status_ok
+
+! Finished
+    return
+  end subroutine near_blocks
 
 end module pm_curved

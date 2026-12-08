@@ -1,7 +1,9 @@
 ! Curved entry (handbook chapter 12): flat 6-node far and touching pairs against the
 ! planar entry (RWG; far also caller tables of order 1 to 3); curved far and touching
 ! pairs against the prototype curved/ (literals from validation/curved_reference.py);
-! forced order against the frozen order; reciprocity; classes; frozen orders; status codes.
+! forced order against the frozen order; reciprocity; classes; frozen orders; status.
+! Near pairs: prototype, flat input against the planar entry, reciprocity, orders, static
+! moments against a composite rule, curvature limit.
 ! Runs the checks named on the command line.
 
 program test_curved
@@ -12,12 +14,13 @@ program test_curved
   use pm_kinds, only: dp
 ! Interfaces
   use pm_geom, only: cross3
+  use pm_quadrature, only: pm_gauss_1d
+  use pm_cnear, only: pm_cnear_static, pm_cnear_nd, pm_cnear_gmax
   use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_tested_pair_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cclassify, pm_cfar_order, &
        pm_ctouch_order, pm_ctested_pair, pm_ckind_far, pm_ckind_vertex, pm_ckind_edge, &
-       pm_ckind_self, &
-       pm_ckind_near
-  use test_common, only: vt, vs, k, check, rel, blocks, run_checks
+       pm_ckind_self, pm_ckind_near, pm_cnear_order
+  use test_common, only: vt, vs, unit, k, check, rel, blocks, run_checks
 
   implicit none
 
@@ -233,6 +236,47 @@ program test_curved
        (-1.240159249024e-03_dp, -7.213222754284e-04_dp), &
        (5.812824273793e-03_dp, 2.308827209443e-03_dp), &
        (-5.074360512695e-03_dp, -2.690136661630e-03_dp)], [3, 3, 4, 3])
+! Near pair: source = test triangle moved by near_shift; mid-node shifts near_bulge.
+  real(dp), parameter :: near_shift(3) = [0.1_dp, 0.05_dp, 0.2_dp]
+  real(dp), parameter :: near_bulge(2) = [0.08_dp, 0.06_dp]
+! Prototype blocks L, nL, K, nK (3, 3) of the near pair at k = kc, frozen orders.
+  complex(dp), parameter :: refn(3, 3, 4) = reshape([ &
+       (-3.185202001987e-02_dp, 1.220055686464e-01_dp), &
+       (-7.077430581257e-02_dp, 1.561633776624e-01_dp), &
+       (-7.024999302614e-02_dp, 1.534295867636e-01_dp), &
+       (-7.236609321646e-02_dp, 1.604478207910e-01_dp), &
+       (-2.639380066814e-02_dp, 1.083116125117e-01_dp), &
+       (-7.039765929991e-02_dp, 1.510099423098e-01_dp), &
+       (-7.221538129200e-02_dp, 1.586532731051e-01_dp), &
+       (-7.078936576363e-02_dp, 1.520003153430e-01_dp), &
+       (-2.399937199606e-02_dp, 1.022624665064e-01_dp), &
+       (-2.151802901121e-04_dp, -2.404681922939e-03_dp), &
+       (-2.461046453132e-02_dp, 5.030043062308e-02_dp), &
+       (2.405734952251e-02_dp, -4.585926533867e-02_dp), &
+       (2.642560915335e-02_dp, -3.033883955188e-02_dp), &
+       (1.902063280726e-03_dp, 2.134025620769e-02_dp), &
+       (-2.506264139415e-02_dp, 4.234712693704e-03_dp), &
+       (-2.598912077200e-02_dp, 2.446603277502e-02_dp), &
+       (2.533508537255e-02_dp, -1.728413106709e-03_dp), &
+       (-1.570205893173e-03_dp, -1.794409610819e-02_dp), &
+       (1.314727860293e-03_dp, 4.148326193989e-05_dp), &
+       (5.058960115302e-02_dp, 3.433016061646e-03_dp), &
+       (-4.865036616401e-02_dp, -3.292010271235e-03_dp), &
+       (-5.825778503760e-02_dp, -3.640221124733e-03_dp), &
+       (-8.233852169160e-03_dp, -2.198942158433e-04_dp), &
+       (5.219625752795e-02_dp, 2.943112496528e-03_dp), &
+       (5.698181701701e-02_dp, 3.516722435429e-03_dp), &
+       (-5.316983123533e-02_dp, -2.963093070490e-03_dp), &
+       (6.599664302587e-03_dp, 1.723287675599e-04_dp), &
+       (6.790199704899e-02_dp, 3.970245350816e-03_dp), &
+       (-1.511749779302e-02_dp, -1.605357078792e-03_dp), &
+       (-1.622257830536e-02_dp, -1.727346033530e-03_dp), &
+       (-2.664017710351e-02_dp, -1.759896779808e-03_dp), &
+       (7.007196464610e-02_dp, 3.798178489880e-03_dp), &
+       (-2.528074853634e-02_dp, -2.151760840746e-03_dp), &
+       (-3.002961247182e-02_dp, -1.923685292994e-03_dp), &
+       (-2.770664209215e-02_dp, -2.194984973328e-03_dp), &
+       (6.892320614735e-02_dp, 3.728102205427e-03_dp)], [3, 3, 4])
 ! Flat touching triangles: fa, edge neighbour fb, vertex neighbour fc, fa permuted.
   real(dp), parameter :: fa(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.1_dp, &
        0.3_dp, 0.9_dp, 0.05_dp]
@@ -271,6 +315,18 @@ contains
       call flat_touch(p)
     case ('prototype_touch_1', 'prototype_touch_2', 'prototype_touch_3')
       call prototype_touch(p)
+    case ('near_prototype')
+      call near_prototype()
+    case ('near_flat')
+      call near_flat()
+    case ('near_reciprocity')
+      call near_reciprocity()
+    case ('near_orders')
+      call near_orders()
+    case ('near_static_1', 'near_static_2', 'near_static_3')
+      call near_static(p)
+    case ('near_curvature')
+      call near_curvature()
     case ('touch_orders')
       call touch_orders()
     case ('forced_order')
@@ -556,6 +612,228 @@ contains
 
 
 !=========================================================================================
+! Nodes of the curved near pair.
+
+  subroutine near_pair(xt, xs)
+    implicit none
+
+! Parameters
+    real(dp), intent(out) :: xt(3, 6), xs(3, 6)
+
+    xt = cnodes(vt, near_bulge(1))
+    xs = cnodes(vt + [near_shift, near_shift, near_shift], near_bulge(2))
+
+! Finished
+    return
+  end subroutine near_pair
+
+
+!=========================================================================================
+! Curved near pair at the frozen orders: the four blocks equal the prototype at the same
+! orders within 1e-9; identity terms 0.
+
+  subroutine near_prototype()
+    implicit none
+
+! Local variables
+    complex(dp) :: z(3, 3, 4)
+    real(dp) :: r(3, 3, 2), xt(3, 6), xs(3, 6)
+    integer :: st, op
+
+    call near_pair(xt, xs)
+    st = cblocks(xt, xs, kc, 15, 0, z, r)
+    call check(st.eq.0, 'curved near pair: status')
+    do op = 1, 4
+      call check(rel([z(:, :, op)], [refn(:, :, op)]).lt.1.0e-9_dp, &
+           'curved near pair equals the prototype: '//'L nLK nK'(2*op - 1:2*op))
+    end do
+    call check(all(abs(r).le.0.0_dp), 'near pair: identity terms are zero')
+
+! Finished
+    return
+  end subroutine near_prototype
+
+
+!=========================================================================================
+! Flat near pair: the four RWG blocks equal the planar entry within 1e-6 of the largest L
+! entry at the frozen orders and within 1e-9 at order 16 (curved), 32 (planar).
+
+  subroutine near_flat()
+    implicit none
+
+! Local variables
+    complex(dp) :: z(3, 3, 4), zp(3, 3, 4)
+    real(dp) :: r(3, 3, 2), rp(3, 3, 2), vn(9), big
+    integer :: st, op, io
+
+    vn = vt + [near_shift, near_shift, near_shift]
+    do io = 1, 2
+      st = blocks(vt, vn, kc, 1, 1, 15, merge(0, 32, io.eq.1), zp, rp)
+      st = st + cblocks(cnodes(vt, 0.0_dp), cnodes(vn, 0.0_dp), kc, 15, &
+           merge(0, 16, io.eq.1), z, r)
+      call check(st.eq.0, 'flat near pair: status')
+      big = maxval(abs(zp(:, :, 1)))
+      do op = 1, 4
+        call check(maxval(abs(z(:, :, op) - zp(:, :, op))).lt. &
+             merge(1.0e-6_dp, 1.0e-9_dp, io.eq.1)*big, &
+             'flat near pair equals the planar entry: '//'L nLK nK'(2*op - 1:2*op))
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine near_flat
+
+
+!=========================================================================================
+! Curved near pair: L and K of (T, S) equal the transposes of L and K of (S, T) within
+! 1e-6 (outer rule and extraction change sides).
+
+  subroutine near_reciprocity()
+    implicit none
+
+! Local variables
+    complex(dp) :: z(3, 3, 4), zr(3, 3, 4)
+    real(dp) :: r(3, 3, 2), xt(3, 6), xs(3, 6)
+    integer :: st
+
+    call near_pair(xt, xs)
+    st = cblocks(xt, xs, kc, 5, 0, z, r) + cblocks(xs, xt, kc, 5, 0, zr, r)
+    call check(st.eq.0, 'near reciprocity: status')
+    call check(rel([z(:, :, 1)], [transpose(zr(:, :, 1))]).lt.1.0e-6_dp, &
+         'near pair: L is symmetric')
+    call check(rel([z(:, :, 3)], [transpose(zr(:, :, 3))]).lt.1.0e-6_dp, &
+         'near pair: K is symmetric')
+
+! Finished
+    return
+  end subroutine near_reciprocity
+
+
+!=========================================================================================
+! Frozen near orders; frozen against order 16 within 1e-6; order -1 equals order 0; L
+! alone (no gradient kernel) equals L of the full call.
+
+  subroutine near_orders()
+    implicit none
+
+! Local variables
+    complex(dp) :: z(3, 3, 4), zf(3, 3, 4)
+    real(dp) :: r(3, 3, 2), xt(3, 6), xs(3, 6)
+    integer :: st, n, nrem
+
+    call pm_cnear_order(4.0_dp, n, nrem)
+    call check(n.eq.12 .and. nrem.eq.12, 'near, kd 4: outer 12, remainder 12')
+    call pm_cnear_order(4.1_dp, n, nrem)
+    call check(n.eq.12 .and. nrem.eq.14, 'near, kd 4.1: outer 12, remainder 14')
+    call near_pair(xt, xs)
+    st = cblocks(xt, xs, kc, 15, 0, z, r)
+    st = st + cblocks(xt, xs, kc, 15, 16, zf, r)
+    call check(st.eq.0 .and. rel([z], [zf]).lt.1.0e-6_dp, &
+         'near: frozen order against order 16')
+    st = cblocks(xt, xs, kc, 15, -1, zf, r)
+    call check(st.eq.0 .and. all(abs(z - zf).le.0.0_dp), 'near: order -1 equals order 0')
+    st = cblocks(xt, xs, kc, 1, 0, zf, r)
+    call check(st.eq.0 .and. rel([zf(:, :, 1)], [z(:, :, 1)]).lt.1.0e-12_dp, &
+         'near: L alone equals L of the full call')
+
+! Finished
+    return
+  end subroutine near_orders
+
+
+!=========================================================================================
+! Static moments M^d_ab, d = -9 to 1, against a composite Gauss rule within 1e-9 of the
+! largest moment of each d.  ic = 1: point in the plane (w = 0) on the line of an edge
+! (edge series); 2: point above the triangle; 3: point off the triangle, w = 1e-7.
+
+  subroutine near_static(ic)
+    implicit none
+
+! Parameters
+    integer, value :: ic
+
+! Local variables
+    integer, parameter :: np = 8, ng = 16
+    integer, parameter :: lo(0:pm_cnear_nd) = [19, 9, 6, 3, 0, 0, 0, 19, 19, 19, 19]
+    integer, parameter :: hi(0:pm_cnear_nd) = [-1, 11, 9, 7, 5, 3, 1, -1, -1, -1, -1]
+    real(dp), parameter :: tri(2, 3) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.2_dp, &
+         0.9_dp], [2, 3])
+    real(dp), parameter :: org(2, 3) = reshape([1.4_dp, 0.0_dp, 0.4_dp, 0.3_dp, -0.3_dp, &
+         0.2_dp], [2, 3])
+    real(dp), parameter :: hw(3) = [0.0_dp, 0.3_dp, 1.0e-7_dp]
+    real(dp) :: md(0:pm_cnear_gmax, 0:pm_cnear_gmax, 0:pm_cnear_nd)
+    real(dp) :: mq(0:pm_cnear_gmax, 0:pm_cnear_gmax, 0:pm_cnear_nd)
+    real(dp) :: g(ng), gw(ng), pv(2, 3), u, v, s(2), wq, rr, err, big
+    integer :: iu, iv, i, j, id, a, b, st
+
+    do i = 1, 3
+      pv(:, i) = tri(:, i) - org(:, ic)
+    end do
+    call pm_cnear_static(pv, hw(ic), lo, hi, md)
+    call pm_gauss_1d(ng, g, gw, st)
+    mq = 0
+    do iu = 1, np
+      do iv = 1, np
+        do i = 1, ng
+          do j = 1, ng
+            u = (iu - 1 + g(i))/np
+            v = (iv - 1 + g(j))/np
+            s = pv(:, 1) + u*(1 - v)*(pv(:, 2) - pv(:, 1)) + u*v*(pv(:, 3) - pv(:, 1))
+            wq = 0.9_dp*u*gw(i)*gw(j)/np**2
+            rr = sqrt(hw(ic)**2 + s(1)**2 + s(2)**2)
+            do id = 1, 6
+              do a = 0, hi(id)
+                do b = max(lo(id) - a, 0), hi(id) - a
+                  mq(a, b, id) = mq(a, b, id) + wq*s(1)**a*s(2)**b*rr**(2*id - 11)
+                end do
+              end do
+            end do
+          end do
+        end do
+      end do
+    end do
+    do id = 1, 6
+      err = 0
+      big = 0
+      do a = 0, hi(id)
+        do b = max(lo(id) - a, 0), hi(id) - a
+          err = max(err, abs(md(a, b, id) - mq(a, b, id)))
+          big = max(big, abs(mq(a, b, id)))
+        end do
+      end do
+      call check(err.lt.1.0e-9_dp*big, 'static moments against a composite rule: d = '// &
+           '-9-7-5-3-1 1'(2*id - 1:2*id))
+    end do
+
+! Finished
+    return
+  end subroutine near_static
+
+
+!=========================================================================================
+! Near pair with test points beyond the centre of curvature of the source triangle: the
+! metric with the curvature term is not positive definite; status 2.
+
+  subroutine near_curvature()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: vn(9) = [0.3_dp, 0.3_dp, -0.1_dp, 0.5_dp, 0.3_dp, 1.6_dp, &
+         0.3_dp, 0.5_dp, 1.6_dp]
+    complex(dp) :: z(3, 3, 4)
+    real(dp) :: r(3, 3, 2)
+    integer :: st
+
+    st = cblocks(cnodes(vn, 0.0_dp), cnodes(unit, -0.3_dp), kc, 1, 0, z, r)
+    call check(st.eq.2, 'near pair beyond the centre of curvature: status 2')
+
+! Finished
+    return
+  end subroutine near_curvature
+
+
+!=========================================================================================
 ! Frozen order against order 16 within 1e-7; order -1 equals order 0; one operator alone
 ! equals the same operator of the full call.
 
@@ -633,7 +911,7 @@ contains
 
 !=========================================================================================
 ! Classes of pairs with 3, 2, 1 shared vertices, at gap 0.1 and 0.4 diameter, and far by
-! the sphere test; r of the gap pairs; the blocks of a near pair: status 5.
+! the sphere test; r of the gap pairs; the blocks of a near pair: status 0.
 
   subroutine classes()
     implicit none
@@ -664,7 +942,7 @@ contains
     call tri_family(a + up, b + up, c + up, fs)
     call pm_cclassify(ft, fs, kind, r)
     call pm_ctested_pair(ft, fs, cmplx(k, 0.0_dp, dp), 1, 0, z, z, z, z, r4, r4, st)
-    call check(st.eq.5, 'near pair: status 5')
+    call check(st.eq.0, 'near pair: status 0')
     call check(kind.eq.pm_ckind_near .and. abs(r - 0.1_dp).lt.1.0e-12_dp, &
          'gap 0.1 diameter: near, r = 0.1')
     up = [0.0_dp, 0.0_dp, 0.4_dp*dm]

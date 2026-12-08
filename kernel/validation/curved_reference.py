@@ -4,15 +4,19 @@ kernel/test/test_curved.f90; RWG scaling and the factor -ik of the library.
 Far (default): pair of test_common (vt, vs), mid nodes moved along the chord normal by BULGE; rule 16.
 Touching (argument touch): nodes xc of three triangles on the surface SURF and blocks of the pairs
 (1, 1), (1, 2), (1, 3) = self, edge, vertex at k = KS[1]; rules 14, 16, 14.
-python3 curved_reference.py [touch]"""
+Near (argument near): VT against VT moved by NEAR, bulges NEAR_BULGE, k = KS[1]; frozen orders.
+python3 curved_reference.py [touch|near]"""
 import os
 import sys
 
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, 'curved'))
+import orders                    # noqa: E402
+import solver                    # noqa: E402
 from basis import Space          # noqa: E402
 from geometry import Mesh        # noqa: E402
+from near import near_blocks     # noqa: E402
 from solver import far_blocks    # noqa: E402
 from touch import touch_blocks   # noqa: E402
 
@@ -23,6 +27,8 @@ KS = (3.0, 1.5 + 0.3j)
 PT = np.array([[0, 0, 0], [1, 0, 0.1], [0.3, 0.9, 0.05], [1.2, 0.9, -0.2], [-0.7, 0.6, 0.2], [-0.5, -0.6, 0.1]])
 TT = np.array([[0, 1, 2], [1, 3, 2], [0, 4, 5]])
 OPS = (('L', -1j), ('nL', -1j), ('K', 0), ('nK', 0))
+NEAR = (0.1, 0.05, 0.2)
+NEAR_BULGE = (0.08, 0.06)
 
 
 def SURF(x):
@@ -75,5 +81,21 @@ def main():
             literal(((f*k if f else 1)*b[op][0]*scale).T)                # column-major
 
 
+def near():
+    vs = VT + np.array(NEAR)
+    mesh = Mesh(np.vstack([VT, vs]), np.array([[0, 1, 2], [3, 4, 5]]),
+                mid=np.array([mids(VT, NEAR_BULGE[0]), mids(vs, NEAR_BULGE[1])]))
+    code, r = solver.classify(mesh)
+    print(f'! class {solver.CLASSES[code[0, 1]]}, r = {r[0, 1]:.6f}')
+    space = Space(mesh, 1)
+    k = KS[1]
+    b = near_blocks(space, k, np.array([[0, 1]]), [o for o, _ in OPS], orders.NEAR_Q, orders.NEAR_OUTER,
+                    (12, 12), sinh=True)
+    scale = edges(VT)[:, None]*edges(vs)[None]
+    for op, f in OPS:
+        print(f'! {op}')
+        literal(((f*k if f else 1)*b[op][0]*scale).T)
+
+
 if __name__ == '__main__':
-    touch() if sys.argv[1:] == ['touch'] else main()
+    {'touch': touch, 'near': near}.get((sys.argv[1:] + [''])[0], main)()

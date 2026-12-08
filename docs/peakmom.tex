@@ -372,13 +372,12 @@ code & name & meaning & cases\\
 tables basis\\
 2 & \code{INVALID\_ARGUMENT} & input out of range & $p$, \code{ops}, \code{order}, \code{fam},
 \code{nbf}, \code{npts}, \code{ndir}; $|k|\,\diam>10^8$; \code{L} or \code{nL} with $k=0$; tables not
-tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}\\
+tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}; curved near
+pair beyond the curvature limit (Table~\ref{tab:cv-fnear})\\
 3 & \code{NONFINITE} & non-finite value & vertex, $k$ or point not finite; result overflows (lossy
 $k$ far from the pair)\\
 4 & \code{DEGENERATE} & degenerate triangle & $2A\le10^{-12}\diam^2$; two vertices closer than
 \code{pm\_snap}\\
-5 & \code{NOT\_IMPLEMENTED} & class not ported & curved entry: near pair
-(Table~\ref{tab:cv-port})\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2153,7 +2152,8 @@ of the outer rule move by the sagitta); thin triangles; a solver check with near
 
 \section{Fortran port}
 \label{sec:cv-port}
-Entry \code{peakmom\_eval\_tested\_pair\_curved} (\code{pm\_curved.f90}). Same operators, blocks,
+Entry \code{peakmom\_eval\_tested\_pair\_curved} (\code{pm\_curved.f90}; near potentials:
+\code{pm\_cnear.f90}). Same operators, blocks,
 identity terms and \code{order} as the planar entry (Table~\ref{tab:args}); differences:
 Table~\ref{tab:cv-entry}. Blocks have the planar scale: $\mathtt{zl}=-\ii k\,L$,
 $\mathtt{znl}=-\ii k\,nL$ of Table~\ref{tab:cv-ops}; \code{zk}, \code{znk} unchanged.
@@ -2172,8 +2172,9 @@ $\vc n\times\vc f$ tests\\
 tables & $\hat{\vc f}_a$ $(2,m,\mathtt{nbf})$ and $\hat\nabla\!\cdot\hat{\vc f}_a$ $(m,\mathtt{nbf})$ at the
 Lagrange nodes of degree $p$, Eq.~\eqref{eq:cv-piola}. Flat triangle: $\vc f=\vc J\hat{\vc f}/2A$,
 $\nabla\!\cdot\vc f=\hat\nabla\!\cdot\hat{\vc f}/2A$\\
-\code{order} & 0: Table~\ref{tab:cv-orders}; $>0$: points per dimension, at most 64; $-1$: as 0 until the
-curved fast table exists (same accuracy rule as planar)\\
+\code{order} & 0: Table~\ref{tab:cv-orders}; $>0$: points per dimension, at most 64 (near: outer base
+order, at most 32, and remainder points, at most 16; $Q$ fixed); $-1$: as 0 until the curved fast table
+exists (same accuracy rule as planar)\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2189,7 +2190,8 @@ step & content & reuse & check & state\\
 flat input equals the planar entry ($10^{-11}$ at high order); prototype & done\\
 2 & self, edge, vertex, identity terms & Gauss tables & flat input equals the planar entry
 ($10^{-8}$ at frozen orders); prototype; Mie, Table~\ref{tab:cv-fmie} & done\\
-3 & near & \code{pm\_static}, \code{pm\_near} outer rule & prototype, gaps 0.02 to 0.25 & open\\
+3 & near & outer rule of \code{pm\_near} (level, centres, line rule), \code{pm\_eik} & prototype
+($10^{-13}$); flat input equals the planar entry; PIFA, Table~\ref{tab:cv-fnear} & done\\
 4 & point and plane-wave entries, Python, MEX & planar callbacks, wrappers & prototype; Mie through
 the wrapper & open\\
 5 & skew shapes, thin triangles, gaps below 0.02 & face rules of \code{pm\_touch} & accuracy corpus,
@@ -2205,6 +2207,37 @@ test sums. Step 2 touching route: rules \eqref{eq:cv-touch} from the Gauss table
 Table~\ref{tab:cv-orders}; the real factors of the integrands of a strip of $n$ points are stored, then
 summed with the complex $g$, $\kappa$ (\code{pm\_eik} per strip); self pair: \eqref{eq:cv-pv} and
 identity terms by a $12\times12$ rule. One touching pair, $p=1$, four operators: 20\,ms (not optimised).
+\begin{table}[H]
+\centering
+\caption{Near route in the library (\code{pm\_cnear.f90}), frozen orders.}\label{tab:cv-fnear}
+\small
+\begin{tabular}{@{}lp{114mm}@{}}
+\toprule
+item & result\\
+\midrule
+flow per pair & \code{pm\_cnear\_setup}: monomial coefficients of $\vc J\hat{\vc f}$,
+$\hat\nabla\!\cdot\hat{\vc f}$, $\vc y\times\vc J\hat{\vc f}$, $\vc y\,\hat\nabla\!\cdot\hat{\vc f}$;
+remainder rule. Outer rule of Section~\ref{sec:near} on the chords, points mapped to the curved $T$\\
+flow per point & \code{pm\_cnear\_potentials}: frame \eqref{eq:cv-newton}; $T^*$; static moments
+(\code{pm\_cnear\_static}); forms $c_3^ic_4^l$ in $\vc s$; add-back \eqref{eq:cv-add}; remainder;
+potentials \eqref{eq:cv-potl}\\
+series terms & literals: 8 terms for $g$ ($Q=2$), 14 for $g'/R$ ($Q=1$), Eq.~\eqref{eq:cv-tq}\\
+static moments & real, no division by $w^2$ or $r_l^2$; $d=-11$ to 7, degree to $p+15$\\
+prototype & PIFA near pairs, $r=0.14$ to 0.25, $p=1,2,3$, four blocks: $3\cdot10^{-13}$, $3\cdot10^{-13}$,
+$9\cdot10^{-12}$\\
+flat input & near pair of the planar tests: $10^{-6}$ of the planar entry at frozen orders, $10^{-9}$
+at order 16 against planar order 32\\
+reciprocity & \code{L}, \code{K} of $(T,T')$ against $(T',T)$: $10^{-6}$\\
+PIFA, size 0.1 & $Z_{in}=10.2209389260+8.8300062040\,\ii$; prototype: $10.2209389260+8.8300062039\,\ii$.
+Fill and solve 9 s (prototype 106 s). Sizes 0.17, 0.25 and $p=2$: equal to 9 digits
+(\code{validation/curved\_pifa.py})\\
+time per near pair & \code{L}: 2.4, 2.9, 4.6 ms; four blocks: 7.4, 7.5, 9.9 ms ($p=1,2,3$). Not
+optimised: step 6\\
+curvature limit & $\tilde{\vc G}$ not positive definite at a test point (point beyond the centre of
+curvature of $T'$): \code{INVALID\_ARGUMENT}\\
+\bottomrule
+\end{tabular}
+\end{table}
 Tests: suite \code{curved} (\code{test\_curved.f90}); prototype literals from
 \code{validation/curved\_reference.py}.
 \begin{table}[H]

@@ -74,7 +74,8 @@ set(PM_STATIC $<$<BOOL:${MINGW}>:-static>)
 set(PM_SOURCES
   src/pm_kinds.f90 src/pm_shapes.f90 src/pm_tables.f90 src/pm_quadrature.f90 src/pm_geom.f90
   src/pm_touch.f90 src/pm_static.f90 src/pm_point.f90 src/pm_near.f90 src/pm_far.f90 src/pm_pw.f90
-  src/pm_moments.f90 src/pm_compose.f90 src/pm_curved.f90 src/pm_api.f90)
+  src/pm_moments.f90 src/pm_compose.f90 src/pm_cnear.f90
+  src/pm_curved.f90 src/pm_api.f90)
 set_source_files_properties(src/pm_far.f90 PROPERTIES OBJECT_DEPENDS
   ${CMAKE_CURRENT_SOURCE_DIR}/src/pm_far_core.inc)
 set(PM_COMPOSE_INC src/pm_compose_l.inc src/pm_compose_lg.inc src/pm_compose_k.inc
