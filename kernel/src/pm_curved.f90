@@ -781,9 +781,9 @@ contains
 
 
 !=========================================================================================
-! Near blocks: outer sinh rule of pm_near_tri on the chord triangles (base order n), mapped
-! to the curved test triangle; potentials of the source functions by extraction with
-! add-back (pm_cnear, remainder nrem x nrem).
+! Near blocks: outer sinh rule of pm_near_tri on the chord triangles (base order n),
+! mapped to the curved test triangle; potentials of the source functions by extraction
+! with add-back (pm_cnear, remainder nrem x nrem).
 
   pure subroutine near_blocks(ft, fs, k, ops, n, nrem, zl, znl, zk, znk, status)
     implicit none
