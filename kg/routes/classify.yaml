@@ -23,7 +23,7 @@
   doc: [ch:source, fig:types]
   src: [kernel/src/pm_moments.f90#pm_pair]
 - id: struct.opts
-  is: "pm_opts: order (-1 frozen, > 0 forced) and depth of the piece split"
+  is: "pm_opts: order; -1 frozen table, > 0 forced; API order 0 maps to -1"
   doc: [ch:source, fig:types]
   src: [kernel/src/pm_moments.f90#pm_opts, kernel/src/pm_moments.f90#opts_ok]
 - id: struct.family

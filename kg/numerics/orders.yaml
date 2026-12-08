@@ -6,7 +6,7 @@
   uses: [route.kd, contract.accuracy]
   reuse: true
 - id: orders.forced
-  is: order > 0 forces one order on every route except the near remainder
+  is: API order > 0 forces one order on every route except the near remainder
   doc: [ch:orders, tab:args]
   src: [kernel/src/pm_moments.f90#pm_opts]
   uses: [orders.frozen]
