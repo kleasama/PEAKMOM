@@ -4,7 +4,11 @@ import unittest
 
 import numpy as np
 
+import accuracy
+import callbacks
 import near
+import orders
+import outer
 import poly
 import quad
 import solver
@@ -282,8 +286,8 @@ class TestNear(unittest.TestCase):
     def test_blocks_against_fine_product_rule(self):
         sp = Space(self.mesh, 2)
         mesh, ops = self.mesh, ('L', 'nL', 'K', 'nK')
-        _, pairs, touching = solver.classify(mesh)
-        t, s = pairs[~touching][5]
+        t, s = 0, int(np.argsort(np.linalg.norm(mesh.V.mean(1) - mesh.V[0].mean(0), axis=1))[14])   # no shared vertex
+        self.assertEqual(mesh.shared(t, s)[0], 0)
         B = near.near_blocks(sp, K, np.array([[t, s], [s, t]]), ops)
         xo, wo = quad.tri_rule(8)
         xi, wi = quad.tri_rule(40)
@@ -373,27 +377,155 @@ class TestTouch(unittest.TestCase):
         self.assertLess(np.abs(B['nL'][0] - ref).max()/np.abs(ref).max(), 2e-4)
 
 
+def cheap(cls, kd, r, p):
+    """Low orders for the solver tests (seconds, not minutes)."""
+    return dict(touch=(5, 5, 6), far=6 if r < 1 else 4, Q=(1, 1), outer=6, rem=(6, 6))
+
+
+class TestOuter(unittest.TestCase):
+    def test_distances_against_sampling(self):
+        rng = np.random.default_rng(3)
+        g = np.linspace(0, 1, 201)
+        lam = np.array([(i/60, j/60, 1 - (i + j)/60) for i in range(61) for j in range(61 - i)])
+        for _ in range(20):
+            T, a, b, c, d = rng.normal(size=(3, 3)), *rng.normal(size=(4, 3))
+            seg = a + g[:, None]*(b - a)
+            s, t, dist = outer.seg_seg(a, b, c, d)
+            brute = np.linalg.norm(seg[:, None] - (c + g[:, None]*(d - c))[None], axis=2).min()
+            self.assertAlmostEqual(dist, brute, delta=2e-3)
+            self.assertAlmostEqual(np.linalg.norm(a + s*(b - a) - c - t*(d - c)), dist, 12)
+            y, dist = outer.pt_tri(a, T)
+            self.assertAlmostEqual(dist, np.linalg.norm(lam @ T - a, axis=1).min(), delta=2e-3)
+            self.assertAlmostEqual(np.linalg.norm(y - a), dist, 12)
+            n = np.cross(T[1] - T[0], T[2] - T[0])              # segment on one side of the plane: no piercing
+            lift = (1 + max(0, -min((a - T[0]) @ n, (b - T[0]) @ n)/(n @ n)))*n*rng.uniform(0.01, 0.5)
+            y, dist = outer.seg_tri(a + lift, b + lift, T)
+            brute = np.linalg.norm((lam @ T)[:, None] - (seg + lift)[None], axis=2).min()
+            self.assertAlmostEqual(dist, brute, delta=5e-3)
+
+    def test_centres(self):
+        level = []
+        outer.add_centre(level, 0.5, 0.7)                       # not active
+        outer.add_centre(level, 0.5, 0.1)
+        outer.add_centre(level, 0.55, 0.01)                     # inside the first width, narrower: replaces
+        outer.add_centre(level, 0.56, 0.2)                      # inside, wider: dropped
+        outer.add_centre(level, 0.9, 0.05)
+        self.assertEqual(level, [(0.55, 0.01), (0.9, 0.05)])
+
+    def test_sinh_rule_resolves_a_near_singularity(self):
+        c, h = 0.3, 1e-4
+        exact = np.arcsinh((1 - c)/h) - np.arcsinh(-c/h)        # int_0^1 dx / sqrt((x - c)^2 + h^2)
+        s, w = outer.line_rule([(c, h)], 8, 0, 0.0)
+        self.assertAlmostEqual((w/np.sqrt((s - c)**2 + h*h)).sum()/exact, 1, 10)
+        s, w = outer.line_rule([], 8, 0, 0.0)
+        self.assertGreater(abs((w/np.sqrt((s - c)**2 + h*h)).sum()/exact - 1), 0.1)      # plain Gauss fails
+        self.assertEqual(len(outer.line_rule([], 8, 16, 50.0)[0]), 24)                   # phase points
+
+    def test_outer_rule_is_exact_for_polynomials(self):
+        T = np.array([[0, 0, 0], [1, 0, 0], [0.3, 0.8, 0.0]])
+        for shift in ([0.4, 0.2, 0.03], [1.0, 0.1, 0.05], [0.2, 0.3, -0.2]):
+            p, w = outer.outer_rule(T, T + np.array(shift), 10, 3.0)
+            self.assertAlmostEqual(w.sum(), 0.5, 12)
+            self.assertAlmostEqual((w*p[:, 0]**2*p[:, 1]).sum(), 1/60, 12)
+
+    def test_near_blocks_with_the_frozen_orders(self):
+        rng = np.random.default_rng(5)
+        mesh, r = accuracy.draw(rng, 'near', 'regular')
+        self.assertLess(r, orders.FAR_RATIO)
+        ref = accuracy.blocks(mesh, 'near', 1, 3.0, dict(Q=(2, 2), outer=14, rem=(13, 13)))
+        got = accuracy.blocks(mesh, 'near', 1, 3.0, orders.frozen('near', 3.0, r, 1))
+        self.assertLess(accuracy.error(got, ref), 1e-6)
+        low = accuracy.blocks(mesh, 'near', 1, 3.0, dict(Q=(0, 0), outer=4, rem=(4, 4)))
+        self.assertGreater(accuracy.error(low, ref), 1e-6)
+
+
+class TestCallbacks(unittest.TestCase):
+    def setUp(self):
+        self.sp = Space(sphere_mesh(1), 2)
+
+    def test_point_moments_near_and_far(self):
+        sp = self.sp
+        s = np.array([0, 0, 0, 5, 7])
+        x = sp.mesh.V[s].mean(1)*np.array([1.01, 1.2, 2.5, 1.05, 4.0])[:, None] + 0.02
+        got = callbacks.point_moments(sp, s, x, K)
+        ref = near.potentials(sp, s, x, K, (4, 4), (16, 16))
+        for g, r in zip(got, ref):
+            for i in range(len(s)):
+                self.assertLess(np.abs(g[i] - r[i]).max()/np.abs(r[i]).max(), 1e-6)
+        far = callbacks.rule_potentials(sp, s[2:3], x[2:3], K, 12)
+        self.assertLess(np.abs(far[3] - ref[3][2:3]).max()/np.abs(ref[3][2]).max(), 1e-9)
+
+    def test_plane_wave_moments(self):
+        self.assertEqual([callbacks.pw_order(kd) for kd in (0.5, 3, 12, 400)], [8, 10, 15, 65])
+        d = np.array([[0, 0, 1.0], [0.6, 0, 0.8]])
+        P = callbacks.pw_moments(self.sp, K, d)
+        xq, wq = quad.tri_rule(24)
+        W = self.sp.weights(xq, wq)[..., :3]
+        ref = np.einsum('tqac,tqd->tadc', W, np.exp(1j*K*self.sp.mesh.y(np.arange(80), xq) @ d.T))
+        self.assertLess(np.abs(P - ref).max()/np.abs(ref).max(), 1e-8)
+        Pn = callbacks.pw_moments(self.sp, K, d, rotated=True)
+        self.assertLess(np.abs(np.einsum('tadc,tc->tad', Pn[:, :, :, :], self.sp.mesh.V.mean(1))).max(),
+                        0.2*np.abs(Pn).max())                   # n x f is tangential: small along the radius
+
+
+class TestOrders(unittest.TestCase):
+    def test_frozen_table(self):
+        f = orders.frozen
+        self.assertEqual(f('self', 3, 0, 2), dict(touch=(11, 11, 11)))
+        self.assertEqual(f('vertex', 3, 0, 1)['touch'][0], 10)
+        self.assertEqual(f('vertex', 12, 0, 1)['touch'][0], 14)
+        self.assertEqual(f('near', 3, 0.1, 1), dict(Q=(2, 1), outer=12, rem=(12, 12)))
+        self.assertEqual(f('near', 12, 0.1, 1)['rem'], (14, 14))
+        self.assertEqual([f('far', kd, r, 1)['far'] for kd, r in ((0.5, 0.3), (0.5, 0.4), (3, 0.7), (12, 2), (0.5, 5))],
+                         [12, 10, 8, 10, 4])
+        self.assertEqual(f('far', 0.5, 5, 3)['far'], 6)
+
+    def test_accuracy_of_the_frozen_orders(self):
+        truth = (dict(touch=(14, 14, 14), far=16), dict(touch=(13, 13, 13), far=14))
+        worst = accuracy.run(2, [3.0], 1, 1e-6, 1, classes=('self', 'edge', 'vertex', 'far'), truth=truth)
+        for (cls, shape), (err, kd, untrusted) in worst.items():
+            if shape == 'regular':
+                self.assertEqual(untrusted, 0, cls)
+                self.assertLess(err, 1e-6, cls)
+        text = accuracy.report(worst)
+        self.assertEqual(len(text.splitlines()), 6)
+        self.assertIn('| far |', text)
+
+    def test_accuracy_corpus(self):
+        rng = np.random.default_rng(2)
+        mesh, r = accuracy.draw(rng, 'edge-small', 'regular')
+        self.assertEqual(solver.classify(mesh)[0][0, 1], 2)
+        mesh, r = accuracy.draw(rng, 'far', 'skew')
+        self.assertAlmostEqual(accuracy.gap(mesh), r, delta=0.1*r)
+        self.assertGreaterEqual(r, 0.26)
+        self.assertEqual(solver.classify(mesh)[0][0, 1], 0)
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            accuracy.main(['--n', '1', '--kd', '3', '--p', '1', '--classes', 'far'])
+        self.assertIn('| far |', out.getvalue())
+
+
 class TestSolver(unittest.TestCase):
     def test_classes_of_the_icosphere(self):
-        far, pairs, touching = solver.classify(sphere_mesh(1))
-        self.assertEqual((touching.sum(), (~touching).sum()), (980, 840))
-        self.assertEqual(far.sum() + len(pairs), 80*80)
-        self.assertTrue((far == far.T).all())
+        code, r = solver.classify(sphere_mesh(1))
+        self.assertEqual(np.bincount(code.ravel()).tolist(), [5420, 660, 240, 80])      # far, vertex, edge, self
+        self.assertTrue((code == code.T).all())
+        self.assertGreater(r[code == 0].min(), 0.7)             # no near pair on the icosphere
 
     def test_sphere_against_mie(self):
         import run
-        orders = dict(n_touch=(5, 5, 6), n_outer=6, n_rem=(6, 6))
-        curved = run.sphere_error(1, 1, True, **orders)
-        flat = run.sphere_error(1, 1, False, **orders)
+        curved = run.sphere_error(1, 1, True, table=cheap)
+        flat = run.sphere_error(1, 1, False, table=cheap)
         self.assertAlmostEqual(curved['rms_db'], 0.659, delta=0.003)
         self.assertAlmostEqual(flat['rms_db'], 1.318, delta=0.003)   # PEAKMOM flat benchmark: 1.3182
         self.assertLess(curved['far_l2'], 0.08)
 
     def test_mfie_and_cfie_against_mie(self):
         import run
-        orders = dict(near_ratio=0.8, n_touch=(5, 5, 6), n_outer=5, n_rem=(6, 6))
         for equation, bound in (('MFIE', 0.08), ('CFIE', 0.06)):          # measured 0.064, 0.047; EFIE 0.011
-            self.assertLess(run.sphere_error(1, 1, True, 2.0, equation, **orders)['far_l2'], bound, equation)
+            self.assertLess(run.sphere_error(1, 1, True, 2.0, equation, cheap)['far_l2'], bound, equation)
 
 
 if __name__ == '__main__':

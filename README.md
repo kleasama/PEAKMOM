@@ -40,7 +40,7 @@ Contributors: `CONTRIBUTING.md`.
 
 ## Curved triangles (prototype)
 
-`curved/`: Python prototype of the pair classes on quadratic triangles (handbook chapter 12). `make curved` runs its tests.
+`curved/`: Python prototype of the pair classes, operators and callbacks on quadratic triangles, with the Fortran port design (handbook chapter 12). `make curved` runs its tests.
 
 ## Licence
 

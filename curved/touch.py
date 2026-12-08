@@ -57,7 +57,7 @@ def touch_blocks(space, k, pairs, ops=('L',), n=(8, 8, 10)):
                 nD = np.einsum('bqac,bqc->bqa', nFt, D)
                 if shared < 3:
                     z -= _test(nD[..., None], kappa, Fs[..., 3][..., None])/k**2
-                else:                                           # principal value: mean of (x, y) and (y, x), eq. (12.19)
+                else:                                           # principal value: mean of (x, y) and (y, x), eq. (12.20)
                     nFy = _rotated(mesh, t, yh, np.einsum('qm,bmac->bqac', My, space.K[t, ..., :3]))
                     nDy = np.einsum('bqac,bqc->bqa', nFy, D)
                     divx = np.einsum('qm,bma->bqa', Mx, space.K[s, ..., 3])

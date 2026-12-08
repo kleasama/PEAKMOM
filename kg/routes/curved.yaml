@@ -25,28 +25,56 @@
 - id: curved.near.addback
   is: Cholesky map of the metric turns each Taylor term into a flat static moment M^d_ab, odd d down
   doc: [eq:cv-chol, eq:cv-add, eq:cv-jdown, eq:cv-pot, fig:cv-map, tab:cv-pot]
-  src: [curved/near.py#potential_moments, curved/static.py#StaticMoments]
+  src: [curved/near.py#Expansion, curved/static.py#StaticMoments]
   uses: [curved.near.taylor, route.static]
   tests: [curved.tests]
+- id: curved.ops
+  is: potentials A, Phi, grad Phi, curl A from moments of g and g'/R; blocks L, nL, K, nK
+  doc: [sec:cv-ops, eq:cv-potl, eq:cv-grad, eq:cv-dg, eq:cv-pv, tab:cv-ops, tab:cv-point]
+  src: [curved/near.py#potentials, curved/near.py#_tested, curved/near.py#series]
+  uses: [curved.near.addback, curved.basis, compose.tested]
+  tests: [curved.tests]
+- id: curved.outer
+  is: planar sinh outer rule of a near pair on the chord triangles (port of pm_near_tri)
+  doc: [alg:cv-near, tab:cv-outer]
+  src: [curved/outer.py#outer_rule, curved/outer.py#line_rule]
+  uses: [route.near]
+  tests: [curved.tests]
 - id: curved.near
-  is: near block; outer rule of the extracted potential, contracted with Piola coefficients
+  is: near block; sinh outer rule of the extracted potentials, tested with Piola weights
   doc: [sec:cv-near, alg:cv-near, tab:cv-classes]
   src: [curved/near.py#near_blocks]
-  uses: [curved.near.addback, curved.basis]
+  uses: [curved.ops, curved.outer]
   tests: [curved.tests]
 - id: curved.touch
-  is: self, edge, vertex blocks by relative-coordinate rules (Sauter-Schwab regions); no extraction
-  doc: [sec:cv-touch, eq:cv-touch, alg:cv-touch, tab:cv-touch]
+  is: self, edge, vertex blocks by Sauter-Schwab relative rules; no extraction; regular shapes only
+  doc: [sec:cv-touch, eq:cv-touch, alg:cv-touch]
   src: [curved/touch.py#touch_blocks, curved/quad.py#rule_edge]
   uses: [curved.basis, route.touch]
   tests: [curved.tests]
-- id: curved.solve
-  is: PEC EFIE fill with the pair classes, solve, far field; unit sphere against Mie
-  doc: [sec:cv-results, tab:cv-mie, tab:cv-src, tab:cv-limits]
-  src: [curved/solver.py#fill, curved/run.py#sphere_error]
-  uses: [curved.near, curved.touch, bench.solve]
+- id: curved.orders
+  is: frozen curved orders by class, kd, r, p; accuracy corpus of random curved pairs per class
+  doc: [sec:cv-orders, tab:cv-orders, tab:cv-acc]
+  src: [curved/orders.py#frozen, curved/accuracy.py#run]
+  uses: [orders.frozen, contract.accuracy, curved.solve]
   tests: [curved.tests]
+- id: curved.callbacks
+  is: point potentials off the surface (extraction if r < 0.25) and plane-wave moments on curved triangles
+  doc: [sec:cv-ops]
+  src: [curved/callbacks.py#point_moments, curved/callbacks.py#pw_moments]
+  uses: [curved.ops]
+  tests: [curved.tests]
+- id: curved.solve
+  is: planar classification, operator matrices, EFIE, MFIE, CFIE on the unit sphere against Mie
+  doc: [sec:cv-results, tab:cv-mie, tab:cv-src, tab:cv-limits]
+  src: [curved/solver.py#operators, curved/solver.py#classify, curved/run.py#sphere_error]
+  uses: [curved.near, curved.touch, curved.callbacks, bench.solve]
+  tests: [curved.tests]
+- id: curved.design
+  is: Fortran port design; reuse per route, SIMD, compile-time tables, work per pair, open items
+  doc: [sec:cv-design, tab:cv-cost, tab:cv-design, tab:cv-rules]
+  uses: [curved.orders, build.cmake, api.threads, quad.tables]
 - id: curved.tests
-  is: unittest; formulas against brute force, reciprocity, Mie; line coverage gate 95 % (make curved)
+  is: unittest against brute force, reciprocity, finite differences, Mie; coverage gate 95 %
   doc: [tab:cv-src]
   src: [curved/test_curved.py, Makefile#curved]

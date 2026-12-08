@@ -5,6 +5,7 @@ import numpy as np
 
 import poly
 from geometry import CORNERS, monomial_list, monomials
+from outer import outer_rule
 from quad import tri_rule
 from static import StaticMoments
 
@@ -159,31 +160,49 @@ def potentials(space, s, x, k, Q=(1, 2), n_rem=(8, 8), grad=True):
     return A, Phi, dPhi, C
 
 
-def near_blocks(space, k, pairs, ops=('L',), Q=(1, 2), n_outer=8, n_rem=(8, 8)):
+def _tested(ops, k, W, Wn, pot):
+    """Blocks from test weights W (b, o, nbf, 4), Wn (b, o, nbf, 3) and potentials at the points (b, o, ...)."""
+    A, Phi = pot[0], pot[1]
+    out = {}
+    if 'L' in ops:
+        out['L'] = np.einsum('boac,bodc->bad', W[..., :3], A) - np.einsum('boa,bod->bad', W[..., 3], Phi)/k**2
+    if 'nL' in ops:
+        out['nL'] = np.einsum('boac,bodc->bad', Wn, A + pot[2]/k**2)
+    if 'K' in ops:
+        out['K'] = np.einsum('boac,bodc->bad', W[..., :3], pot[3])
+    if 'nK' in ops:
+        out['nK'] = np.einsum('boac,bodc->bad', Wn, pot[3])
+    return out
+
+
+def near_blocks(space, k, pairs, ops=('L',), Q=(1, 2), n_outer=8, n_rem=(8, 8), sinh=False):
     """Kernel blocks of the pairs (np, 2), Table 12.2: dict op -> (np, nbf, nbf).
-    L: <f, A> - <div f, Phi>/k^2.  nL: <n x f, A + grad Phi/k^2>.  K: <f, C>.  nK: <n x f, C>."""
+    L: <f, A> - <div f, Phi>/k^2.  nL: <n x f, A + grad Phi/k^2>.  K: <f, C>.  nK: <n x f, C>.
+    Outer rule: product rule n_outer x n_outer, or with sinh the rule of outer.py with base order n_outer."""
     mesh = space.mesh
+    grad = bool({'nL', 'K', 'nK'} & set(ops))
+    rotated = bool({'nL', 'nK'} & set(ops))
+    out = {op: np.zeros((len(pairs), space.nbf, space.nbf), complex) for op in ops}
+    if sinh:
+        for i, (t, s) in enumerate(pairs):
+            xo, wo = outer_rule(mesh.V[t], mesh.V[s], n_outer, k)
+            tt = np.full(len(wo), t)
+            W = np.einsum('n,nm,mac->nac', wo, monomials(xo, space.p + 1), space.K[t])[None]
+            Wn = np.cross(mesh.normal(tt, xo)[:, None], W[0, ..., :3])[None] if rotated else None
+            pot = potentials(space, np.full(len(wo), s), mesh.y(tt[:1], xo)[0], k, Q, n_rem, grad)
+            for op, z in _tested(ops, k, W, Wn, [v[None] for v in pot]).items():
+                out[op][i] = z[0]
+        return out
     xo, wo = tri_rule(n_outer)
     W = space.weights(xo, wo)
-    Wn = space.weights(xo, wo, rotated=True) if {'nL', 'nK'} & set(ops) else None
+    Wn = space.weights(xo, wo, rotated=True) if rotated else None
     X = mesh.y(np.arange(mesh.nt), xo)
-    grad = bool({'nL', 'K', 'nK'} & set(ops))
-    out = {op: np.zeros((len(pairs), space.nbf, space.nbf), complex) for op in ops}
     nq = len(wo)
     chunk = max(1, 20000//nq)
     for b0 in range(0, len(pairs), chunk):
         t, s = pairs[b0:b0 + chunk].T
         pot = potentials(space, np.repeat(s, nq), X[t].reshape(-1, 3), k, Q, n_rem, grad)
-        A, Phi = pot[0].reshape(len(t), nq, -1, 3), pot[1].reshape(len(t), nq, -1)
-        sl = slice(b0, b0 + chunk)
-        if 'L' in ops:
-            out['L'][sl] = np.einsum('boac,bodc->bad', W[t][..., :3], A) - np.einsum('boa,bod->bad', W[t][..., 3], Phi)/k**2
-        if grad:
-            dPhi, C = (v.reshape(len(t), nq, -1, 3) for v in pot[2:])
-            if 'nL' in ops:
-                out['nL'][sl] = np.einsum('boac,bodc->bad', Wn[t], A + dPhi/k**2)
-            if 'K' in ops:
-                out['K'][sl] = np.einsum('boac,bodc->bad', W[t][..., :3], C)
-            if 'nK' in ops:
-                out['nK'][sl] = np.einsum('boac,bodc->bad', Wn[t], C)
+        pot = [v.reshape((len(t), nq) + v.shape[1:]) for v in pot]
+        for op, z in _tested(ops, k, W[t], Wn[t] if rotated else None, pot).items():
+            out[op][b0:b0 + chunk] = z
     return out

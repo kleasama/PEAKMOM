@@ -40,12 +40,16 @@ def icosphere(level):
 
 class Mesh:
     """Triangles T (nt, 3) on points P.  surface(x) moves the edge midpoints to the true surface;
-    None keeps flat triangles (then the second derivative H is zero)."""
+    None keeps flat triangles (then the second derivative H is zero).  mid (nt, 3, 3) sets the mid-edge
+    nodes directly (edge l opposite vertex l)."""
 
-    def __init__(self, P, T, surface=None):
+    def __init__(self, P, T, surface=None, mid=None):
         self.T, self.V, self.nt = T, P[T], len(T)
         V = self.V
-        mid = [(V[:, (l + 1) % 3] + V[:, (l + 2) % 3])/2 for l in range(3)]
+        if mid is not None:
+            mid = [mid[:, l] for l in range(3)]
+        else:
+            mid = [(V[:, (l + 1) % 3] + V[:, (l + 2) % 3])/2 for l in range(3)]
         if surface is not None:
             mid = [surface(m) for m in mid]
         nodes = np.stack([V[:, 0], V[:, 1], V[:, 2]] + mid, 1)
