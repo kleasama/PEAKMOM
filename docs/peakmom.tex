@@ -1291,7 +1291,7 @@ points, so the normal component is continuous. Each triangle also has $p(p-1)$ i
 \begin{table}[H]
 \centering
 \caption{Controls.}\label{tab:benchctl}
-\begin{tabular}{@{}lll@{}}
+\begin{tabular}{@{}p{50mm}p{78mm}p{26mm}@{}}
 \toprule
 option & control & default\\
 \midrule
@@ -1303,6 +1303,7 @@ option & control & default\\
 \code{-{}-eps} & relative permittivity of the medium; $\mathrm{Im}>0$: loss & 1\\
 \code{-{}-dir}, \code{-{}-pol} & $\theta$, $\phi$ of $\hat{\vc d}$; angle of $\hat{\vc e}$ from $\hat{\boldsymbol\theta}$ [deg] & 0 0, 0\\
 \code{-{}-order} & 0: frozen orders; $>0$: that order (Chapter~\ref{ch:orders}) & 0\\
+\code{-{}-ladder}, \code{-{}-truth} & per-pair orders (Section~\ref{sec:ladder}); entry error against an order & none, ---\\
 \code{-{}-solver}, \code{-{}-tol}, \code{-{}-restart} & LU or GMRES; GMRES residual and restart & LU, $10^{-6}$, 100\\
 \code{-{}-threads} & fill (OpenMP) and BLAS threads & 1\\
 \code{-{}-lib} & library under test, e.g.\ SSE2 or AVX2 + FMA build & \code{lib/}\\
@@ -1375,6 +1376,46 @@ level & $p$ & $N$ & \code{L} & \code{nK} & \code{L|nK} & $\mu$s & solve & \code{
 At $p\ge2$ the flat facets, not the basis, set the error: on the same facets refined
 four times, the far field of $p=1,2,3$ converges (\code{-{}-check}), but $e_{dB}$ against Mie
 stays the same at each level.
+
+\section{Reference ladder}
+\label{sec:ladder}
+\code{-{}-ladder} sets the order of each pair from a reference solver's point-count ladder, through the
+\code{order} argument only. $D$: centroid distance; $L$: largest centroid-to-vertex distance of the source.
+\begin{table}[H]
+\centering
+\caption{Ladder bands and the orders used.}\label{tab:ladder}
+\begin{tabular}{@{}p{38mm}p{46mm}p{34mm}p{30mm}@{}}
+\toprule
+band & reference points & \code{ref} & \code{ref-all}\\
+\midrule
+$D<2L$ & 7, singularity extraction; $K$: 16; static terms 13, 16 & frozen & base order 3; 4 with \code{nK}\\
+$2L\le D<4L$ & 7 & degree 5 (7 points) & same\\
+$4L\le D<\max(10L,2\lambda)$ & 4 & degree 3 (6 points, positive weights) & same\\
+$D\ge\max(10L,2\lambda)$ & 3 & degree 2 (3 points) & same\\
+\bottomrule
+\end{tabular}
+\end{table}
+At $ka=4.5$, $2\lambda>2a$: no pair reaches the 3-point band.
+\begin{table}[H]
+\centering
+\caption{Level 3, $p=1$, $ka=4.5$, 1 thread. Entry error: $\max|Z-Z^*|/\max|Z^*|$, $Z^*$ frozen (order 32 at
+levels 1, 2 gives the same order of magnitude). $e_{dB}$, $e_F$ of \eqref{eq:benchErr}.}\label{tab:ladderres}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+mode & orders & $\mu$s per pair & entry error & $e_{dB}$ & $e_F$\\
+\midrule
+\code{L} & frozen & 1.93 & $<10^{-6}$ & 0.0910 & 0.0113\\
+ & \code{ref} & 1.48 & $6.5\cdot10^{-6}$ & 0.0910 & 0.0113\\
+ & \code{ref-all} & 1.07 & $3.6\cdot10^{-4}$ & 0.0913 & 0.0113\\
+\code{nK} & frozen & 3.48 & $<10^{-6}$ & 0.1895 & 0.0264\\
+ & \code{ref} & 2.43 & $1.1\cdot10^{-6}$ & 0.1895 & 0.0264\\
+ & \code{ref-all} & 1.48 & $7.6\cdot10^{-6}$ & 0.1898 & 0.0265\\
+\code{L|nK} & frozen & 3.95 & $<10^{-6}$ & 0.1380 & 0.0160\\
+ & \code{ref} & 2.54 & $6.1\cdot10^{-6}$ & 0.1380 & 0.0160\\
+ & \code{ref-all} & 1.70 & $9.2\cdot10^{-5}$ & 0.1380 & 0.0160\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 
 %======================================================================================
