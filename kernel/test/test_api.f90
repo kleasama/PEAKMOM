@@ -1,15 +1,14 @@
-! C ABI: version, statuses of the three entries on each input error, order range, entry
-! results equal to the kernel at the default order and at a forced one, fast preset.
-! Runs the checks named on the command line.
+! C ABI: statuses of the three entries on each input error, order range, entry results
+! equal to the kernel at the default order and at a forced one, fast preset (version:
+! test_c.c).  Runs the checks named on the command line.
 
 program test_api
 ! Constants
-  use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_int, c_loc, &
-       c_null_ptr
+  use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_loc, c_null_ptr
   use pm_kinds, only: dp
 ! Interfaces
-  use pm_api, only: peakmom_version, peakmom_eval_tested_pair, &
-       peakmom_eval_point_moments, peakmom_eval_pw_moments
+  use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_point_moments, &
+       peakmom_eval_pw_moments
   use pm_geom, only: tri_diam, tri_radius
   use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw
   use pm_compose, only: pm_family, pm_family_rwg, pm_tested_pair
@@ -31,8 +30,6 @@ contains
     character(len=*), intent(in) :: name
 
     select case (name)
-    case ('version')
-      call version()
     case ('status_tested_pair')
       call status_pair()
     case ('status_points')
@@ -52,23 +49,6 @@ contains
 ! Finished
     return
   end subroutine one
-
-
-!=========================================================================================
-! Version 1.1.0.
-
-  subroutine version()
-    implicit none
-
-! Local variables
-    integer(c_int) :: v(3), st
-
-    st = peakmom_version(v(1), v(2), v(3))
-    call check(st.eq.0 .and. all(v.eq.[1, 1, 0]), 'version 1.1.0')
-
-! Finished
-    return
-  end subroutine version
 
 
 !=========================================================================================
@@ -335,8 +315,6 @@ contains
 ! Finished
     return
   end subroutine fast_same
-
-
 
 
 !=========================================================================================
