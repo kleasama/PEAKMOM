@@ -53,28 +53,20 @@ jobs:
       - run: make build MARCH=
       - run: make memcheck
 
-  # callgrind instruction counts against data/instr.json
-  gate:
+  # SSE2 build: callgrind counts against data/instr.json.  Hot loops vectorise; SSE2 and
+  # AVX2 + FMA builds agree to 1e-7 per block.
+  simd:
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - run: $APT update && $APT install -y $GNU valgrind python3-numpy python3-scipy
+      - run: python3 kernel/validation/vec.py
       - run: make build MARCH=
       # exit 1: count rose > 0.5 % or case changed; 2: count fell (re-save with --save)
       - run: python3 kernel/validation/instr.py --compare kernel/validation/data/instr.json
-
-  # hot loops vectorise; SSE2 and AVX2 + FMA builds agree to 1e-7 per block
-  simd:
-    timeout-minutes: 20
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      - run: $APT update && $APT install -y $GNU python3-numpy python3-scipy
-      - run: python3 kernel/validation/vec.py
-      - run: make build MARCH=x86-64-v3
-      - run: cmake -S kernel -B kernel/build/sse2 -G Ninja -DCMAKE_BUILD_TYPE=Release -DPM_MARCH= && cmake --build kernel/build/sse2 --target peakmom
-      - run: python3 kernel/validation/bits.py kernel/build/sse2/peakmom.so kernel/build/release/peakmom.so
+      - run: cmake -S kernel -B kernel/build/avx2 -G Ninja -DCMAKE_BUILD_TYPE=Release -DPM_MARCH=x86-64-v3 && cmake --build kernel/build/avx2 --target peakmom
+      - run: python3 kernel/validation/bits.py kernel/build/release/peakmom.so kernel/build/avx2/peakmom.so
 
   # line coverage of kernel/src >= 95 %
   coverage:

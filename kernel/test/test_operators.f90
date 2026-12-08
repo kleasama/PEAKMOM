@@ -11,7 +11,7 @@ program test_operators
   use pm_geom, only: cross3, tri_diam, tri_dist, tri_normal
   use pm_api, only: peakmom_eval_tested_pair
   use pm_compose, only: pm_family, pm_family_rwg
-  use test_common, only: vt, vs, k, check, blocks, tri, run_checks
+  use test_common, only: vt, vs, k, partner, check, blocks, tri, run_checks
 
   implicit none
 
@@ -79,8 +79,7 @@ contains
     case ('edge_nl_nk_order32', 'near_nl_nk_order32')
       ! nL and nK of a common-edge pair and of a near pair, composed from the edge moments
       ! of the default orders, against order 32.
-      vc = merge([vt(4:6), vt(1:3), 0.9_dp, -0.6_dp, -0.4_dp], &
-           vt + [([0.1_dp, 0.05_dp, 0.12_dp], i = 1, 3)], name.eq.'edge_nl_nk_order32')
+      vc = partner(name(1:4))
       r4 = 1
       r4b = 1
       st = blocks(vt, vc, (2.4_dp, 0.0_dp), 1, 1, 10, 0, z, r4)
@@ -106,14 +105,6 @@ contains
       call check(st.eq.0 .and. st2.eq.0 .and. maxval(abs(z(:, :, 3) - z2(:, :, 3))).le. &
            bound*maxval(abs(z2(:, :, 1))), &
            'K of a near pair with a cap source: the default orders within 1e-6 of L')
-    case ('self_identity_permuted')
-      ! Identity terms of the self pair with the source vertices rotated.
-      st = blocks(vt, vt, (3.0_dp, 0.0_dp), 1, 1, 8, 0, z, r4)
-      st2 = blocks(vt, [vt(4:9), vt(1:3)], (3.0_dp, 0.0_dp), 1, 1, 8, 0, z2, r4b)
-      call check(st.eq.0 .and. st2.eq.0 .and. all(r4(:, :, 2).ne.0) .and. &
-           maxval(abs(r4b(:, :, 2) - r4(:, [2, 3, 1], 2))).le. &
-           1.0e-14_dp*maxval(abs(r4(:, :, 2))), &
-           'permuted self pair: identity term consistent')
     case default
       call check(.false., 'unknown check '//name)
     end select

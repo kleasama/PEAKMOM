@@ -1,15 +1,14 @@
-! C ABI: version, statuses of the three entries on each input error, order range, entry
-! results equal to the kernel at the default order and at a forced one, fast preset.
-! Runs the checks named on the command line.
+! C ABI: statuses of the three entries on each input error, order range, entry results
+! equal to the kernel at the default order and at a forced one, fast preset (version:
+! test_c.c).  Runs the checks named on the command line.
 
 program test_api
 ! Constants
-  use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_int, c_loc, &
-       c_null_ptr
+  use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_loc, c_null_ptr
   use pm_kinds, only: dp
 ! Interfaces
-  use pm_api, only: peakmom_version, peakmom_eval_tested_pair, &
-       peakmom_eval_point_moments, peakmom_eval_pw_moments
+  use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_point_moments, &
+       peakmom_eval_pw_moments
   use pm_geom, only: tri_diam, tri_radius
   use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw
   use pm_compose, only: pm_family, pm_family_rwg, pm_tested_pair
@@ -31,8 +30,6 @@ contains
     character(len=*), intent(in) :: name
 
     select case (name)
-    case ('version')
-      call version()
     case ('status_tested_pair')
       call status_pair()
     case ('status_points')
@@ -52,23 +49,6 @@ contains
 ! Finished
     return
   end subroutine one
-
-
-!=========================================================================================
-! Version 1.1.0.
-
-  subroutine version()
-    implicit none
-
-! Local variables
-    integer(c_int) :: v(3), st
-
-    st = peakmom_version(v(1), v(2), v(3))
-    call check(st.eq.0 .and. all(v.eq.[1, 1, 0]), 'version 1.1.0')
-
-! Finished
-    return
-  end subroutine version
 
 
 !=========================================================================================
@@ -337,8 +317,6 @@ contains
   end subroutine fast_same
 
 
-
-
 !=========================================================================================
 ! The C entry equals the kernel at the default order on the pair vt, w, all ops, k = 2 -
 ! 0.4i, and at order 7 against the kernel at order 7.
@@ -364,7 +342,7 @@ contains
       r0 = 2
       st = blocks(vt, w, (2.0_dp, -0.4_dp), 1, 1, 15, order, z, r)
       call pm_tested_pair(reshape(vt, [3, 3]), reshape(w, [3, 3]), (2.0_dp, -0.4_dp), &
-           ft, fs, 15, pm_opts(merge(order, -1, order.gt.0)), z0(:, :, 1), &
+           ft, fs, 15, pm_opts(order), z0(:, :, 1), &
            z0(:, :, 2), z0(:, :, 3), z0(:, :, 4), r0(:, :, 1), r0(:, :, 2), st0)
       call check(st.eq.0 .and. st0.eq.0, 'statuses')
       call check(all(z.eq.z0) .and. all(r.eq.r0), 'blocks equal')
@@ -416,7 +394,7 @@ contains
     do order = 0, 9, 9
       st = peakmom_eval_point_moments(vt, 2.0_dp, -0.4_dp, 1, 2, x, order, s, sp, gs)
       call pm_mom_point(reshape(vt, [3, 3]), 1, (2.0_dp, -0.4_dp), x, &
-           pm_opts(merge(order, -1, order.gt.0)), s0, sp0, gs0, st0)
+           pm_opts(order), s0, sp0, gs0, st0)
       call check(st.eq.0 .and. st0.eq.0, 'statuses')
       call check(all(s.eq.s0) .and. all(sp.eq.sp0) .and. all(gs.eq.gs0), 'equal')
     end do

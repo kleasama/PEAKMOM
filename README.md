@@ -19,7 +19,7 @@ Status 0 is success.
 
 | item | rule |
 |---|---|
-| accuracy | error <= 1e-6 against order-32 results, every pair class, kd 0.5 to 24 |
+| accuracy | error <= 1e-6 against order-32 results; every pair class; good and fair triangles; kd 0.5 to 24 |
 | pair classes | self, edge, vertex (touching), near, far; one route each |
 | orders | frozen at compile time per route and kd band; no run-time adaptivity |
 | tables | all quadrature rules and series coefficients are compile-time constants |

@@ -99,7 +99,8 @@ coordinates. The mesh is healthy and conforming: triangles meet only at shared v
 \toprule
 symbol & meaning\\
 \midrule
-$T$, $T'$ & test triangle (points $\vc x$), source triangle (points $\vc y$)\\
+$T$, $T'$ & test triangle (points $\vc x$, normal $\nrm$), source triangle (points $\vc y$, normal $\nrmp$)\\
+$\partial_{n'}g$, $\nabla g$ & $\nrmp\cdot\nabla_{\vc y}g$; $\nabla_{\vc x}g$\\
 $\diam$, $\diam_m$ & longest edge; larger $\diam$ of a pair\\
 $\kappa_d$ & $|k|\diam_m$ (pair); $|k|\diam T'$ (point, plane wave)\\
 $r$ & distance of the pair over $\diam_m$ (Algorithm~\ref{alg:classify})\\
@@ -123,10 +124,8 @@ Time, Green function & $e^{-\ii\omega t}$; $g(R)=e^{\ii kR}/(4\pi R)$, $R=|\vc x
 complex number. Length unit: the unit of the coordinates; $k$ in its inverse.\\
 Triangle & Nine doubles $p_1,p_2,p_3$ (vertex by vertex). $\nrm=(p_2-p_1)\times(p_3-p_1)/\|\cdot\|$.
 Edge $l$ runs from $p_{l+1}$ to $p_{l+2}$ (cyclic; opposite vertex $l$). $\mh_l$: outward in-plane
-unit normal of edge $l$. $\diam$: longest edge.\\
-Test and source & $T$ (points $\vc x$, normal $\nrm$) tests. $T'$ (points $\vc y$, normal $\nrmp$)
-radiates. $\partial_{n'}g=\nrmp\cdot\nabla_{\vc y}g$; $\nabla g=\nabla_{\vc x}g$.\\
-Shapes & Lagrange nodal shapes $N_j$ of order $p\le3$, $M=(p+1)(p+2)/2$. Node order: vertices;
+unit normal of edge $l$.\\
+Shape nodes & Vertices;
 then the interior nodes of edge $l=1,2,3$ from $p_{l+1}$ to $p_{l+2}$; then interior nodes.\\
 Arrays & Column-major. Complex values: \code{double \_Complex}. A block $X(i,j)$ is
 \code{x[i + nbf\_t*j]}.\\
@@ -335,9 +334,8 @@ argument & meaning\\
 \code{fkt}, \code{dft}, \code{dnxft} (and \code{s}) & Tables of a side: \code{fk} $(3,M,nbf)$,
 \code{df}, \code{dnxf} $(M,nbf)$. \code{NULL} for RWG and $\nrm\times$RWG.\\
 \code{ops} & Sum of wanted operators: 1 \code{L}, 2 \code{nL}, 4 \code{K}, 8 \code{nK}.\\
-\code{order} & 0: frozen orders (Chapter~\ref{ch:orders}). 1 to 64: that order on every
-route (capped per route; the near remainder keeps its table). $-1$ (\code{PEAKMOM\_FAST}): fast
-preset (Section~\ref{sec:fast}); point and plane-wave entries: frozen.\\
+\code{order} & 0: frozen (Chapter~\ref{ch:orders}). 1 to 64: forced order. $-1$: fast preset
+(Section~\ref{sec:fast}; point and plane wave: frozen).\\
 \code{zl}, \code{znl}, \code{zk}, \code{znk} & Complex blocks $(nbf_t,nbf_s)$; \code{NULL} if
 the bit is not in \code{ops}.\\
 \code{i4k}, \code{i4nk} & Real identity terms $(nbf_t,nbf_s)$ of \code{K} and \code{nK};
@@ -412,14 +410,15 @@ threads. Parallel fill: one writer per pair block, then a serial assembly
 blocks into $Z$ from many threads: the sum order, and so the bits, change.
 \begin{table}[H]
 \centering
-\caption{Parallel fill, OpenMP over rows (\code{schedule(dynamic)}), $L|nK$, RWG, $ka=4.5$,
-icosphere, 4 cores, gfortran 13.3, AVX2 + FMA build.}\label{tab:threads}
-\begin{tabular}{@{}lrrrrl@{}}
+\caption{Icosphere fill (Chapter~\ref{ch:bench}): OpenMP over rows (\code{schedule(dynamic)}), 4 cores,
+gfortran 13.3, AVX2 + FMA; instructions: SSE2, \code{instr.py}. Blocks bitwise equal for every
+thread count.}\label{tab:threads}\label{tab:bench}
+\begin{tabular}{@{}rrrrrrr@{}}
 \toprule
-level & pairs & serial & 2 threads & 4 threads & bits\\
+level & triangles & pairs & $10^3$ instr./pair & 1 thread & 2 threads & 4 threads\\
 \midrule
-2 & 102\,400 & 1.14\,s & 2.13$\times$ & 3.56$\times$ & equal\\
-3 & 1\,638\,400 & 8.06\,s & 2.19$\times$ & 3.88$\times$ & equal\\
+2 & 320 & 102\,400 & 160 & 1.14\,s & 2.13$\times$ & 3.56$\times$\\
+3 & 1\,280 & 1\,638\,400 & --- & 8.06\,s & 2.19$\times$ & 3.88$\times$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -463,14 +462,15 @@ Section~\ref{sec:jump}, $\langle\vc f_a,\vc f_b\rangle+\langle\nrm\times\vc f_a,
 \begin{table}[H]
 \centering
 \caption{PEC formulations; $V^E_a=\langle\vc f_a,\vc E^{inc}\rangle$,
-$V^H_a=\langle\vc f_a,\nrm\times\vc H^{inc}\rangle$.}\label{tab:pec}
-\begin{tabular}{@{}lll@{}}
+$V^H_a=\langle\vc f_a,\nrm\times\vc H^{inc}\rangle$. \code{ops}; \code{-{}-form} of the icosphere
+benchmark (Chapter~\ref{ch:bench}).}\label{tab:pec}\label{tab:benchmode}
+\begin{tabular}{@{}llll@{}}
 \toprule
-equation & $Z_{ab}$ & $V_a$\\
+equation & \code{ops}; mode & $Z_{ab}$ & $V_a$\\
 \midrule
-EFIE \eqref{eq:efie} & $\eta Z^{L}_{ab}$ & $V^E_a$\\
-MFIE \eqref{eq:mfie} & $Z^{nK}_{ab}+\tfrac12 i^{nK}_{4,ab}$ & $V^H_a$\\
-CFIE \eqref{eq:cfie} & $\alpha\eta Z^{L}_{ab}+(1-\alpha)\eta\big(Z^{nK}_{ab}+\tfrac12 i^{nK}_{4,ab}\big)$
+EFIE \eqref{eq:efie} & 1; \code{L} & $\eta Z^{L}_{ab}$ & $V^E_a$\\
+MFIE \eqref{eq:mfie} & 8; \code{nK} & $Z^{nK}_{ab}+\tfrac12 i^{nK}_{4,ab}$ & $V^H_a$\\
+CFIE \eqref{eq:cfie} & 9; \code{L|nK} & $\alpha\eta Z^{L}_{ab}+(1-\alpha)\eta\big(Z^{nK}_{ab}+\tfrac12 i^{nK}_{4,ab}\big)$
  & $\alpha V^E_a+(1-\alpha)\eta V^H_a$\\
 \bottomrule
 \end{tabular}
@@ -856,10 +856,10 @@ rule & range & source of the values\\
 \midrule
 Gauss--Legendre on $[0,1]$ & $n=1$ to 64 & \code{gen\_tables.py}: Newton in 40 digits, rounded to
 nearest (\code{pm\_tables})\\
-Dunavant & degree 1 to 17 & orbit literals (\code{pm\_quadrature}); points by
+Dunavant & degree 1 to 17 & orbit literals (\code{validation/data/tri\_rules.f90}); points by
 \code{gen\_tables.py}\\
-Node elimination & even degree 18 to 40, 67 to 294 points & orbit literals of
-\code{validation/tri\_rules.py}; points by \code{gen\_tables.py}\\
+Node elimination & even degree 18 to 40, 67 to 294 points & orbits of \code{validation/tri\_rules.py}
+in \code{data/tri\_rules.f90}; points by \code{gen\_tables.py}\\
 Collapsed Gauss & degree 18 to 40 & \code{gen\_tables.py} on the Gauss table\\
 Far weighted shapes & $p=1$ to 3; all triangle rules; edge rules $n\le21$ &
 \code{gen\_tables.py} (\code{pm\_tables})\\
@@ -952,13 +952,12 @@ far edge $B$, $D$ & 24 & 24 & 24 & 24 & 28 & 32\\
 Far edge blocks $B$, $D$ have their own row: $nL$ sums edge terms that cancel. Far rows: least
 degree for $10^{-6}$ over random, face-on and coplanar pairs, plus one rule step.
 
-\paragraph{Forced order.}
-\code{order} $>0$ replaces every order of this chapter by that value, capped per route, except the
-near remainder degree, which keeps Table~\ref{tab:band}.
+\paragraph{Forced order.} \code{order} $>0$ replaces every order of this chapter, capped per
+route. The near remainder keeps Table~\ref{tab:band}.
 
 \section{Fast preset}
 \label{sec:fast}
-\code{order} $=-1$ (\code{PEAKMOM\_FAST}) gives each pair one forced order from the point-count
+\code{order} $=-1$ (\code{PEAKMOM\_FAST}, \code{pm.FAST}, \code{peakmom\_fast}) gives each pair one forced order from the point-count
 ladder of a reference MoM solver (\code{pm\_fast\_order}). $D$: centroid distance; $L$: largest
 centroid-to-vertex distance of $T'$; $\lambda=2\pi/|k|$. Outside the contract of
 Chapter~\ref{ch:accuracy}: entry errors to $10^{-4}$ (Table~\ref{tab:ladderres}).
@@ -976,7 +975,6 @@ $D\ge\max(10L,2\lambda)$ & 3 & degree 2 (3 points)\\
 \bottomrule
 \end{tabular}
 \end{table}
-Use: \code{order = PEAKMOM\_FAST} (C), \code{order=pm.FAST} (Python), \code{peakmom\_fast} (Fortran).
 
 %======================================================================================
 \chapter{Pipelines}
@@ -1217,8 +1215,7 @@ plane wave & nodes, $\vc e_2$, $\vc e_3$, $2A$ (3), $N_j$, weights (6) & $\ast$ 
 \end{tikzpicture}
 \caption{Cost per call: callgrind instructions of \code{validation/instr.py} (SSE2 library, frozen
 orders, \code{L} and \code{nK} of RWG pairs; baseline \code{data/instr.json}). Point: potentials at
-one point $0.1\diam$ above the centroid. Plane wave: per direction, $n$ directions in one call. Icosphere fill (320 triangles,
-$ka=4.5$): 160\,116 instructions per pair.}
+one point $0.1\diam$ above the centroid. Plane wave: per direction, $n$ directions in one call.}
 \label{fig:cost}
 \end{figure}
 
@@ -1249,10 +1246,9 @@ plane wave & 24 & 31 & 99.4\% & 0.0\% & 0.6\%\\
 \end{tabular}
 \end{table}
 
-Two far-route changes were measured and not kept:
 \begin{table}[H]
 \centering
-\caption{Measured and rejected (icosphere fill, $ka=4.5$).}\label{tab:rejected}
+\caption{Far-route changes measured and not kept (icosphere fill, $ka=4.5$).}\label{tab:rejected}
 \begin{tabular}{@{}p{66mm}p{86mm}@{}}
 \toprule
 change & result\\
@@ -1270,40 +1266,14 @@ $-1.0$\,\% (level 2), $-0.3$\,\% (level 1).\\
 \chapter{Icosphere benchmark}
 \label{ch:bench}
 Reference problem for speed and accuracy against other kernels: unit icosphere, RWG, $ka=4.5$,
-$L|nK$, frozen orders, one call per ordered pair.
-\begin{table}[H]
-\centering
-\caption{Icosphere fill: instructions (SSE2, \code{instr.py}) and wall time
-(AVX2 + FMA, 4 cores, Table~\ref{tab:threads}).}\label{tab:bench}
-\begin{tabular}{@{}rrrrrr@{}}
-\toprule
-level & triangles & pairs & $10^3$ instr.\ per pair & 1 thread & 4 threads\\
-\midrule
-2 & 320 & 102\,400 & 160 & 1.14\,s & 0.32\,s\\
-3 & 1\,280 & 1\,638\,400 & --- & 8.06\,s & 2.08\,s\\
-\bottomrule
-\end{tabular}
-\end{table}
+$L|nK$, frozen orders, one call per ordered pair. Fill cost and thread scaling:
+Table~\ref{tab:bench}.
 
 \section{Solve modes}
 \label{sec:bench}
 \code{kernel/benchmark/icosphere.py} solves the PEC sphere with the formulations of
-Table~\ref{tab:pec} and compares the result with the Mie series. The fill is
-\code{benchmark/fill.c}: the caller-side OpenMP fill of Section~\ref{sec:threads} (one writer per
-pair block, serial assembly). The library stays serial.
-\begin{table}[H]
-\centering
-\caption{Modes (\code{-{}-form}).}\label{tab:benchmode}
-\begin{tabular}{@{}lllll@{}}
-\toprule
-mode & equation & \code{ops} & $Z$ & $V$\\
-\midrule
-\code{L} & EFIE & 1 & $\eta Z^L$ & $V^E$\\
-\code{nK} & MFIE & 8 & $Z^{nK}+\frac12 i_4^{nK}$ & $V^H$\\
-\code{L|nK} & CFIE & 9 & $\alpha\eta Z^L+(1-\alpha)\eta(Z^{nK}+\frac12 i_4^{nK})$ & $\alpha V^E+(1-\alpha)\eta V^H$\\
-\bottomrule
-\end{tabular}
-\end{table}
+Table~\ref{tab:benchmode} (\code{-{}-form}) and compares the result with the Mie series. Fill: \code{benchmark/fill.c}, the caller-side OpenMP
+fill of Section~\ref{sec:threads}.
 
 \paragraph{Basis.} Raviart--Thomas functions of degree $p$ on each flat triangle, by the Piola map
 of the reference triangle. Edge $l$ carries $p$ functions: unit outward normal component at Gauss
@@ -1516,7 +1486,8 @@ modules below it.
 \end{tabular}};
 \node[box,text width=60mm,below=3mm of pair] (opt) {\textbf{\code{pm\_opts}} (\code{pm\_moments})\\[2pt]
 \begin{tabular}{@{}ll@{}}
-\code{order} & $-1$ frozen, 1 to 64 forced
+\code{order} & 0 frozen; 1 to 64 forced\\
+& API $-1$: \code{pm\_fast\_order} per pair
 \end{tabular}};
 % module layers
 \begin{scope}[xshift=86mm,yshift=8mm,every node/.style={draw,rounded corners=2pt,font=\scriptsize\ttfamily,inner sep=2pt,fill=gray!8}]
@@ -1539,8 +1510,8 @@ modules below it.
 \end{scope}
 \end{tikzpicture}
 \caption{Left: derived types (sizes for $p\le3$, 20 functions). Right: module layers; arrows
-point to a used module; \code{pm\_geom}, \code{pm\_kinds} and some edges are left out where every
-upper module uses them (\code{kernel/src}).}
+point to a used module; main edges only (almost every module uses \code{pm\_geom} and
+\code{pm\_kinds}).}
 \label{fig:types}
 \end{figure}
 \begin{longtable}{@{}p{26mm}p{66mm}>{\raggedright\arraybackslash}p{62mm}@{}}
@@ -1596,9 +1567,10 @@ Outside \code{src}: \code{peakmom.h}, \code{peakmom.f90}, \code{peakmom.py}, \co
 \toprule
 item & value\\
 \midrule
-needs & gfortran 13 or newer (or ifx), gcc, CMake 3.22 or newer, Ninja\\
-presets & \code{release} (default), \code{debug}, \code{coverage}; Windows TDM-GCC: \code{release-tdm},
-\code{debug-tdm}\\
+needs & gfortran 13 or newer (or ifx), gcc (C11), CMake 3.22 or newer, Ninja; Python 3 with
+NumPy for bindings, examples and scripts; valgrind for \code{memcheck}, \code{instr.py}\\
+systems & Linux, macOS, Windows MSYS2 UCRT64; all in CI\\
+presets & \code{release} (default), \code{debug}, \code{coverage}\\
 output & \code{lib/}: \code{peakmom.so}, \code{.dylib}, \code{.dll}\\
 flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cost-model=dynamic};
 no \code{-funroll-loops} (wrong results with GCC 16.2 on arm64)\\
@@ -1638,7 +1610,7 @@ Suites in \code{kernel/test}; one ctest per case label (\code{theme.case}).
 suite & content\\
 \midrule
 \code{accuracy} & Moments and point potentials against the independent reference.\\
-\code{api} & Version, status of every input error, order range, entries equal to the kernel.\\
+\code{api} & Status of every input error, order range, entries equal to the kernel.\\
 \code{operators} & Tested blocks against direct integration, order 32, both sides of the near/far
 threshold, RWG caller tables $p=1$.\\
 \code{geometry} & Classification, snapping, swap symmetry, thin triangles.\\
@@ -1652,7 +1624,7 @@ caller tables.\\
 \code{extremes} & Thin triangles, degeneracy limit, parallel copy, $|k|\diam$ to $9.9\cdot10^7$.\\
 \code{rules} & Compile-time rules: exactness, interior nodes, touching tables against their
 Legendre expansion, plane-wave order limit.\\
-\code{c} & C caller of \code{peakmom.h}.\\
+\code{c} & C caller of \code{peakmom.h}; version.\\
 \code{threads} & All pairs of 54 triangles (self to far), all operators, OpenMP over rows: blocks
 bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{benchmark} & \code{icosphere.py -{}-check} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, fill bits for 1 and 2 threads, rotated wave, lossy medium, GMRES, result file. Skipped without SciPy.\\
@@ -1661,8 +1633,7 @@ with CMake and pkg-config; Python import from the install tree.\\
 \bottomrule
 \end{tabular}
 \end{table}
-Line coverage of the library (\code{make coverage}, \code{linecov.py}): gate 95\,\%; 98.6\,\%
-measured.
+Line coverage of the library (\code{make coverage}, \code{linecov.py}): gate 95\,\%.
 
 \section{Validation scripts}
 \code{kernel/validation} (Python with NumPy, SciPy; \code{reference.py} needs numba).

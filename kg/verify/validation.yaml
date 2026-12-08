@@ -51,7 +51,7 @@
   doc: [tab:scripts]
   src: [kernel/validation/linecov.py]
 - id: val.icosphere
-  is: reference benchmark; unit icosphere, RWG, ka 4.5, L|nK, frozen orders, all pairs
+  is: icosphere fill cost per level; unit sphere, RWG, ka 4.5, L|nK, frozen; instr and wall time
   doc: [ch:bench, tab:bench]
   src: [kernel/validation/instr.py, kernel/validation/sphere.py#icosphere]
   uses: [bench.solve]

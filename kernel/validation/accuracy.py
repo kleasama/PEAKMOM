@@ -111,7 +111,6 @@ def draw(rng, cls, T, shape):
     """Partner and the one point it may share with T (None: no check)."""
     if cls == 'self':
         return T.copy(), None
-        return T.copy()
     if cls in ('edge', 'edge-small'):
         return fold(T, np.radians(rng.uniform(20, 180) if cls == 'edge' else 10**rng.uniform(0, np.log10(20)))), None
     v = rng.integers(3)

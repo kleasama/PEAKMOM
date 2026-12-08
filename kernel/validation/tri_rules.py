@@ -1,8 +1,8 @@
-"""Fully symmetric positive interior triangle rules of even degree 18 to 40, as tabled in pm_quadrature.f90.
+"""Fully symmetric positive interior triangle rules of even degree 18 to 40, as tabled in data/tri_rules.f90.
 
     python tri_rules.py make D [seed ...]   node elimination from the product rule of degree D: rule_D.npz
     python tri_rules.py refine D [D ...]    Newton to machine precision and the Fortran table: orb_D.npz, orbits.inc
-    python tri_rules.py check [D ...]       the table of ../src/pm_quadrature.f90 in 50 digits (mpmath)
+    python tri_rules.py check [D ...]       the table of data/tri_rules.f90 in 50 digits (mpmath)
 
 make removes orbits from the symmetrized collapsed Gauss product rule one at a time, re-solving the S3-invariant
 moments by damped Gauss-Newton (minimum-norm steps in the orthonormal Koornwinder basis, scaled by the weight and
@@ -21,7 +21,7 @@ import numpy as np
 
 KEEP = 1e3
 DEGREES = list(range(18, 41, 2))
-SRC = '../src/pm_quadrature.f90'
+SRC = 'data/tri_rules.f90'
 
 
 def dubiner(D, x, y):

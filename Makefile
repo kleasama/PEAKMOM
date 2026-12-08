@@ -10,7 +10,7 @@
 #   make all              clean build test bench validate
 #   make clean            remove kernel/build, reports, lib files
 #
-# PRESET  release (default), debug; release-tdm, debug-tdm (Windows TDM-GCC, PEAKMOM_TDM)
+# PRESET  release (default), debug
 # MARCH   auto (default: AVX2 + FMA if the host has them), empty (SSE2), or a -march value
 PRESET ?= release
 MARCH ?= auto

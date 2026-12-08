@@ -6,7 +6,7 @@
 
 program test_convergence
 ! Constants
-  use, intrinsic :: iso_c_binding, only: c_double_complex, c_ptr, c_loc, c_null_ptr
+  use, intrinsic :: iso_c_binding, only: c_double_complex, c_ptr, c_loc
   use pm_kinds, only: dp, pi4
 ! Interfaces
   use pm_geom, only: cross3, tri_normal
@@ -14,7 +14,7 @@ program test_convergence
   use pm_api, only: peakmom_eval_tested_pair
   use pm_compose, only: pm_family, pm_family_rwg
   use test_common, only: vt, partner, nodes, check, blocks, moments, opts, tri, rel, &
-       run_checks
+       area, run_checks
 
   implicit none
 
@@ -386,17 +386,17 @@ contains
     integer, value :: p
 
 ! Local variables
-    integer, parameter :: ct(3) = [4, 11, 17], cs(3) = [2, 8, 13], pc(5) = [1, 2, 3, 4, 5]
+    integer, parameter :: ct(3) = [4, 11, 17], cs(3) = [2, 8, 13]
     real(dp), target :: ft(3, (p + 1)*(p + 2)/2, 20), dt((p + 1)*(p + 2)/2, 20)
     real(dp), target :: nt((p + 1)*(p + 2)/2, 20), fs(3, (p + 1)*(p + 2)/2, 13)
     real(dp), target :: ds((p + 1)*(p + 2)/2, 13), ns((p + 1)*(p + 2)/2, 13)
     complex(c_double_complex), target :: z(20, 13, 4), zr(13, 20, 4), zb(3, 3, 4)
     real(dp) :: v(9), e, r(3, 3, 2)
-    integer :: i, l, st(5)
+    integer :: i, l, st(3)
 
     call fields(vt, p, ct, ft, dt, nt)
-    do i = 1, size(pc)
-      v = partner(trim(cls(pc(i))))
+    do i = 1, size(cls)
+      v = partner(trim(cls(i)))
       call fields(v, p, cs, fs, ds, ns)
       z = 1
       zr = 2
@@ -406,7 +406,6 @@ contains
       st(2) = tblocks(v, vt, p, [c_loc(fs), c_loc(ds), c_loc(ns), c_loc(ft), c_loc(dt), &
            c_loc(nt)], zr)
       st(3) = blocks(vt, v, (2.4_dp, 0.0_dp), 1, 1, 15, 0, zb, r)
-      st(4:5) = 0
       e = 0
       do l = 1, 3, 2
         e = max(e, maxval(abs(z(:, :, l) - transpose(zr(:, :, l))))/ &
@@ -416,7 +415,7 @@ contains
         e = max(e, maxval(abs(z(ct, cs, l) - zb(:, :, l)))/ &
              max(maxval(abs(zb(:, :, l))), maxval(abs(zb(:, :, 1)))))
       end do
-      call check(all(st.eq.0) .and. e.le.bound, trim(cls(pc(i)))//' pair, order-'// &
+      call check(all(st.eq.0) .and. e.le.bound, trim(cls(i))//' pair, order-'// &
            achar(48 + p)//' tables of 20 and 13 functions: L and K reciprocal, the '// &
            'RWG columns equal the built-in blocks')
     end do
@@ -656,23 +655,6 @@ contains
 ! Finished
     return
   end function change
-
-
-!=========================================================================================
-! The area of the triangle v.
-
-  pure function area(v) result(s)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: v(9)
-    real(dp) :: s
-
-    s = norm2(cross3(v(4:6) - v(1:3), v(7:9) - v(1:3)))/2
-
-! Finished
-    return
-  end function area
 
 
 !=========================================================================================
