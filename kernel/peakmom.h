@@ -12,7 +12,7 @@ typedef double _Complex peakmom_complex;
 
 /* Status: 0 ok, else invalid input; no result written. */
 enum { PEAKMOM_OK = 0, PEAKMOM_NULL_ARGUMENT = 1, PEAKMOM_INVALID_ARGUMENT = 2,
-       PEAKMOM_NONFINITE = 3, PEAKMOM_DEGENERATE = 4 };
+       PEAKMOM_NONFINITE = 3, PEAKMOM_DEGENERATE = 4, PEAKMOM_NOT_IMPLEMENTED = 5 };
 enum { PEAKMOM_TABLES = 0, PEAKMOM_RWG = 1, PEAKMOM_NXRWG = 2 };
 enum { PEAKMOM_OP_L = 1, PEAKMOM_OP_NL = 2, PEAKMOM_OP_K = 4, PEAKMOM_OP_NK = 8 };
 
@@ -30,6 +30,16 @@ int peakmom_eval_tested_pair(const double *vt, const double *vs, double kre, dou
                              int ops, int order, peakmom_complex *zl, peakmom_complex *znl,
                              peakmom_complex *zk, peakmom_complex *znk, double *i4k,
                              double *i4nk);
+/* Curved pair: nodes xt, xs (3, 6) = vertices, then the mid node of the edge opposite
+   vertex l; reference tables fh (2, m, nbf), dh (m, nbf), NULL for RWG.  Far pairs; other
+   classes return PEAKMOM_NOT_IMPLEMENTED (port in progress). */
+int peakmom_eval_tested_pair_curved(const double *xt, const double *xs, double kre,
+                                    double kim, int fam_t, int fam_s, int p, int nbf_t,
+                                    int nbf_s, const double *fht, const double *dht,
+                                    const double *fhs, const double *dhs, int ops, int order,
+                                    peakmom_complex *zl, peakmom_complex *znl,
+                                    peakmom_complex *zk, peakmom_complex *znk, double *i4k,
+                                    double *i4nk);
 /* Field points of one source triangle: s, sp (m, npts), gs (3, m, npts). */
 int peakmom_eval_point_moments(const double *vs, double kre, double kim, int p, int npts,
                                const double *pts /*3,npts*/, int order, peakmom_complex *s,

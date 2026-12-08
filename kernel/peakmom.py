@@ -51,11 +51,14 @@ def _fn(name, *argtypes):
 _version = _fn('peakmom_version', _P, _P, _P)
 _pair = _fn('peakmom_eval_tested_pair', _P, _P, _D, _D, _I, _I, _I, _I, _I,
             _P, _P, _P, _P, _P, _P, _I, _I, _P, _P, _P, _P, _P, _P)
+_cpair = _fn('peakmom_eval_tested_pair_curved', _P, _P, _D, _D, _I, _I, _I, _I, _I,
+             _P, _P, _P, _P, _I, _I, _P, _P, _P, _P, _P, _P)
 _point = _fn('peakmom_eval_point_moments', _P, _D, _D, _I, _I, _P, _I, _P, _P, _P)
 _pw = _fn('peakmom_eval_pw_moments', _P, _D, _D, _I, _I, _P, _I, _P)
 _BLOCKS = (('L', L, complex), ('nL', NL, complex), ('K', K, complex), ('nK', NK, complex),
            ('i4K', K, float), ('i4nK', NK, float))
-_TEXT = {1: 'null argument', 2: 'invalid argument', 3: 'nonfinite input or result', 4: 'degenerate triangle'}
+_TEXT = {1: 'null argument', 2: 'invalid argument', 3: 'nonfinite input or result', 4: 'degenerate triangle',
+         5: 'class not implemented'}
 
 
 def _ptr(a):
@@ -102,6 +105,27 @@ def tested_pair(vt, vs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None,
                  *map(_ptr, tab), ops, order, *(_ptr(blk.get(x)) for x, _, _ in _BLOCKS)), 'tested_pair')
     return {x: b.T for x, b in blk.items()}
 
+
+
+def tested_pair_curved(xt, xs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None, None), order=0):
+    """xt, xs (6, 3): vertices, then the mid node of the edge opposite vertex l.  Blocks as tested_pair.
+
+    Caller reference tables (fam TABLES) per side: fh (nbf, M, 2), dh (nbf, M).
+    """
+    k, m = complex(k), (p + 1)*(p + 2)//2
+    tab = []
+    for side, t in enumerate(tables):
+        if t is not None and [np.shape(a) for a in t] != [(nbf[side], m, 2), (nbf[side], m)]:
+            raise ValueError(f'tables[{side}] must be fh (nbf, M, 2) and dh (nbf, M)')
+        t = t if t is not None else (None,) * 2
+        tab += [None if a is None else np.ascontiguousarray(a, np.float64) for a in t]
+    x = [np.ascontiguousarray(np.asarray(v, np.float64).reshape(-1)) for v in (xt, xs)]
+    if any(v.size != 18 for v in x):
+        raise ValueError('curved triangles (6, 3) expected')
+    blk = {b: _buf(nbf[0], nbf[1], dtype=t) for b, bit, t in _BLOCKS if ops & bit}
+    _check(_cpair(_ptr(x[0]), _ptr(x[1]), k.real, k.imag, fam[0], fam[1], p, nbf[0], nbf[1],
+                  *map(_ptr, tab), ops, order, *(_ptr(blk.get(b)) for b, _, _ in _BLOCKS)), 'tested_pair_curved')
+    return {b: v.T for b, v in blk.items()}
 
 def point_moments(vs, k, pts, p=1, order=0):
     """S, Sp (n, M), gradS (n, M, 3) of source vs at field points pts (n, 3)."""

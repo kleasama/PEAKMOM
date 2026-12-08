@@ -377,6 +377,8 @@ tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq
 $k$ far from the pair)\\
 4 & \code{DEGENERATE} & degenerate triangle & $2A\le10^{-12}\diam^2$; two vertices closer than
 \code{pm\_snap}\\
+5 & \code{NOT\_IMPLEMENTED} & class not ported & curved entry: self, edge, vertex, near pair
+(Table~\ref{tab:cv-port})\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2126,6 +2128,58 @@ and status codes. Flat input ($\vc H=0$) must return the planar result.\\
 Open before the port: the least level $Q$ per distance band (Table~\ref{tab:cv-point}: lower $Q$ with a
 larger remainder rule costs less add-back); gaps below 0.02 and curvature above the gap (chord centres
 of the outer rule move by the sagitta); thin triangles; a solver check with near pairs (thin shell).
+
+\section{Fortran port}
+\label{sec:cv-port}
+Entry \code{peakmom\_eval\_tested\_pair\_curved} (\code{pm\_curved.f90}). Same operators, blocks,
+identity terms and \code{order} as the planar entry (Table~\ref{tab:args}); differences:
+Table~\ref{tab:cv-entry}. Blocks have the planar scale: $\mathtt{zl}=-\ii k\,L$,
+$\mathtt{znl}=-\ii k\,nL$ of Table~\ref{tab:cv-ops}; \code{zk}, \code{znk} unchanged.
+\begin{table}[H]
+\centering
+\caption{Curved entry against the planar entry.}\label{tab:cv-entry}
+\small
+\begin{tabular}{@{}lp{120mm}@{}}
+\toprule
+argument & curved entry\\
+\midrule
+\code{xt}, \code{xs} & $(3,6)$ nodes: vertices 1 to 3, then the mid node of the edge opposite vertex $l$\\
+\code{fam} & \code{RWG}: $\hat{\vc f}_a=l_a(\hat{\vc u}-\hat{\vc u}_a)$, $l_a$ chord of edge $a$
+(half-RWG if flat); \code{TABLES}; \code{NXRWG}: invalid, use \code{nL}, \code{nK} for
+$\vc n\times\vc f$ tests\\
+tables & $\hat{\vc f}_a$ $(2,m,\mathtt{nbf})$ and $\hat\nabla\!\cdot\hat{\vc f}_a$ $(m,\mathtt{nbf})$ at the
+Lagrange nodes of degree $p$, Eq.~\eqref{eq:cv-piola}. Flat triangle: $\vc f=\vc J\hat{\vc f}/2A$,
+$\nabla\!\cdot\vc f=\hat\nabla\!\cdot\hat{\vc f}/2A$\\
+\code{order} & 0: Table~\ref{tab:cv-orders}; $>0$: points per dimension, at most 64; $-1$: as 0 until the
+curved fast table exists (same accuracy rule as planar)\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Port steps. Each step: tests, handbook and graph in the same change.}\label{tab:cv-port}
+\small
+\begin{tabular}{@{}cp{38mm}p{38mm}p{48mm}l@{}}
+\toprule
+step & content & reuse & check & state\\
+\midrule
+1 & geometry, weights, entry, classes, far & \code{pm\_eik}, Gauss tables, shapes, status codes &
+flat input equals the planar entry ($10^{-11}$ at high order); prototype & done\\
+2 & self, edge, vertex & Gauss tables & prototype; Mie from Fortran & open\\
+3 & near & \code{pm\_static}, \code{pm\_near} outer rule & prototype, gaps 0.02 to 0.25 & open\\
+4 & point and plane-wave entries, Python, MEX & planar callbacks, wrappers & prototype; Mie through
+the wrapper & open\\
+5 & skew shapes, thin triangles, gaps below 0.02 & face rules of \code{pm\_touch} & accuracy corpus,
+$10^{-6}$ & open\\
+6 & fewer flops, SIMD, fast preset, orders frozen again & \code{pm\_static\_lanes}, instruction counts &
+counts per class against planar & open\\
+\bottomrule
+\end{tabular}
+\end{table}
+Step 1 far route: collapsed Gauss rule $n\times n$ on both triangles, $n$ of Table~\ref{tab:cv-orders};
+per test point the potentials \eqref{eq:cv-potl}, \eqref{eq:cv-grad} of all source functions, then the
+test sums. Tests: suite \code{curved} (\code{test\_curved.f90}); prototype literals from
+\code{validation/curved\_reference.py}.
 
 \section{Equations and functions}
 \begin{table}[H]

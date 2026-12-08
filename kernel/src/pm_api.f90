@@ -7,6 +7,8 @@ module pm_api
   use, intrinsic :: iso_c_binding, only: c_associated, c_double, c_double_complex, &
        c_f_pointer, c_int, c_ptr
   use pm_kinds, only: dp, pm_status_ok, pm_err_null_argument, pm_err_invalid_argument
+  use pm_quadrature, only: pm_gauss_max_n
+  use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_ctested_pair
 ! Interfaces
   use pm_geom, only: tri_check, tri_normal, tri_radius
   use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw, pm_fast_order
@@ -21,6 +23,7 @@ module pm_api
 ! Public entities.
   public :: peakmom_version
   public :: peakmom_eval_tested_pair
+  public :: peakmom_eval_tested_pair_curved
   public :: peakmom_eval_point_moments
   public :: peakmom_eval_pw_moments
 
@@ -166,6 +169,109 @@ contains
       return
     end subroutine side
   end function peakmom_eval_tested_pair
+
+
+!=========================================================================================
+! peakmom_eval_tested_pair on curved triangles: nodes xt, xs (3, 6) = vertices, then the
+! mid node of the edge opposite vertex l.  Families RWG (p = 1, nbf = 3) or caller
+! reference tables fh (2, m, nbf), dh (m, nbf): f dS = J fh du, div f dS = dh du.
+! n x f test: ops nL, nK.  Far pairs; other classes return 5 (port in progress).
+
+  integer(c_int) function peakmom_eval_tested_pair_curved(xt, xs, kre, kim, fam_t, &
+       fam_s, p, nbf_t, nbf_s, fht, dht, fhs, dhs, ops, order, zl, znl, zk, znk, i4k, &
+       i4nk) bind(c, name='peakmom_eval_tested_pair_curved')
+    implicit none
+
+! Parameters
+    real(c_double), intent(in) :: xt(3, 6), xs(3, 6)
+    real(c_double), value :: kre, kim
+    integer(c_int), value :: fam_t, fam_s, p, nbf_t, nbf_s, ops, order
+    type(c_ptr), value :: fht, dht, fhs, dhs, zl, znl, zk, znk, i4k, i4nk
+
+! Local variables
+    complex(dp) :: wl(pm_max_bf, pm_max_bf), wnl(pm_max_bf, pm_max_bf)
+    complex(dp) :: wk(pm_max_bf, pm_max_bf), wnk(pm_max_bf, pm_max_bf)
+    real(dp) :: w4k(pm_max_bf, pm_max_bf), w4nk(pm_max_bf, pm_max_bf)
+    complex(dp), pointer :: z(:, :)
+    real(dp), pointer :: r(:, :)
+    type(pm_cfamily) :: ft, fs
+    integer :: st
+
+    peakmom_eval_tested_pair_curved = pm_err_invalid_argument
+    if (p.lt.1 .or. p.gt.3 .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.-1 .or. &
+         order.gt.pm_gauss_max_n .or. fam_t.eq.basis_nxrwg .or. &
+         fam_s.eq.basis_nxrwg .or. &
+         .not.(fam_ok(fam_t, p, nbf_t) .and. fam_ok(fam_s, p, nbf_s))) return
+    peakmom_eval_tested_pair_curved = pm_err_null_argument
+    if (.not.(want(ops, 1, zl) .and. want(ops, 2, znl) .and. want(ops, 4, zk) .and. &
+         want(ops, 8, znk) .and. want(ops, 4, i4k) .and. want(ops, 8, i4nk))) return
+    if (fam_t.eq.basis_tables .and. &
+         .not.(c_associated(fht) .and. c_associated(dht))) return
+    if (fam_s.eq.basis_tables .and. &
+         .not.(c_associated(fhs) .and. c_associated(dhs))) return
+    call cside(fam_t, nbf_t, xt, fht, dht, ft, st)
+    if (st.eq.pm_status_ok) call cside(fam_s, nbf_s, xs, fhs, dhs, fs, st)
+    if (st.eq.pm_status_ok) call pm_ctested_pair(ft, fs, cmplx(kre, kim, dp), ops, &
+         order, wl, wnl, wk, wnk, w4k, w4nk, st)
+    peakmom_eval_tested_pair_curved = st
+    if (st.ne.pm_status_ok) return
+    if (iand(ops, 1).ne.0) then
+      call c_f_pointer(zl, z, [nbf_t, nbf_s])
+      z = wl(1:nbf_t, 1:nbf_s)
+    end if
+    if (iand(ops, 2).ne.0) then
+      call c_f_pointer(znl, z, [nbf_t, nbf_s])
+      z = wnl(1:nbf_t, 1:nbf_s)
+    end if
+    if (iand(ops, 4).ne.0) then
+      call c_f_pointer(zk, z, [nbf_t, nbf_s])
+      z = wk(1:nbf_t, 1:nbf_s)
+      call c_f_pointer(i4k, r, [nbf_t, nbf_s])
+      r = w4k(1:nbf_t, 1:nbf_s)
+    end if
+    if (iand(ops, 8).ne.0) then
+      call c_f_pointer(znk, z, [nbf_t, nbf_s])
+      z = wnk(1:nbf_t, 1:nbf_s)
+      call c_f_pointer(i4nk, r, [nbf_t, nbf_s])
+      r = w4nk(1:nbf_t, 1:nbf_s)
+    end if
+
+! Finished
+    return
+
+  contains
+
+!=========================================================================================
+! Curved family fam of nodes x (built-in RWG or caller reference tables), status st.
+
+    subroutine cside(family, nbf, x, fh, dh, fam, st)
+      implicit none
+
+! Parameters
+      integer, value :: family, nbf
+      real(dp), intent(in) :: x(3, 6)
+      type(c_ptr), value :: fh, dh
+      type(pm_cfamily), intent(out) :: fam
+      integer, intent(out) :: st
+
+! Local variables
+      real(dp), pointer :: f3(:, :, :), f2(:, :)
+      real(dp), target :: e3(1, 1, 1), e2(1, 1)
+
+      e3 = 0
+      e2 = 0
+      f3 => e3
+      f2 => e2
+      if (family.eq.basis_tables) then
+        call c_f_pointer(fh, f3, [2, (p + 1)*(p + 2)/2, nbf])
+        call c_f_pointer(dh, f2, [(p + 1)*(p + 2)/2, nbf])
+      end if
+      call pm_cfamily_set(x, p, nbf, family.eq.basis_rwg, f3, f2, fam, st)
+
+! Finished
+      return
+    end subroutine cside
+  end function peakmom_eval_tested_pair_curved
 
 
 !=========================================================================================

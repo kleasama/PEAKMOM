@@ -1,0 +1,45 @@
+"""Reference blocks of the curved entry from the prototype curved/ (far rule, 16 points per dimension).
+
+Prints Fortran literals for kernel/test/test_curved.f90: pair of test_common (vt, vs), mid nodes moved along
+the chord normal by BULGE; RWG scaling and the factor -ik of the library.  python3 curved_reference.py"""
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, 'curved'))
+from basis import Space          # noqa: E402
+from geometry import Mesh        # noqa: E402
+from solver import far_blocks    # noqa: E402
+
+VT = np.array([0.1, -0.2, 0.3, 1.2, 0.1, 0.25, 0.35, 0.9, 0.6]).reshape(3, 3)
+VS = np.array([2.6, 1.1, -0.9, 3.4, 1.9, -1.0, 2.9, 1.2, -0.1]).reshape(3, 3)
+BULGE = (0.08, -0.06)
+KS = (3.0, 1.5 + 0.3j)
+
+
+def mids(v, b):
+    n = np.cross(v[1] - v[0], v[2] - v[0])
+    return np.array([(v[1] + v[2])/2, (v[2] + v[0])/2, (v[0] + v[1])/2]) + b*n/np.linalg.norm(n)
+
+
+def edges(v):
+    return np.array([np.linalg.norm(v[2] - v[1]), np.linalg.norm(v[0] - v[2]), np.linalg.norm(v[1] - v[0])])
+
+
+def main():
+    mesh = Mesh(np.vstack([VT, VS]), np.array([[0, 1, 2], [3, 4, 5]]),
+                mid=np.array([mids(VT, BULGE[0]), mids(VS, BULGE[1])]))
+    space = Space(mesh, 1)
+    scale = edges(VT)[:, None]*edges(VS)[None]
+    for k in KS:
+        b = far_blocks(space, k, np.array([[0, 1]]), ('L', 'nL', 'K', 'nK'), 16)
+        for op, f in (('L', -1j*k), ('nL', -1j*k), ('K', 1), ('nK', 1)):
+            z = (f*b[op][0]*scale).T.ravel()                    # column-major
+            print(f'! {op}, k = {k}')
+            for i in range(0, 9, 3):
+                print('       ' + ' '.join(f'({x.real:.12e}_dp, {x.imag:.12e}_dp),' for x in z[i:i + 3]) + ' &')
+
+
+if __name__ == '__main__':
+    main()

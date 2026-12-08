@@ -83,3 +83,15 @@
   doc: [tab:cv-src]
   src: [curved/tutorial.html#touchRule]
   uses: [curved.touch, curved.near, curved.outer, curved.orders]
+- id: curved.port
+  is: Fortran curved entry; 6-node geometry, Piola weights, classes, far route; steps 2 to 6 open
+  doc: [sec:cv-port, tab:cv-entry, tab:cv-port, tab:status]
+  src: [kernel/src/pm_curved.f90#pm_ctested_pair, kernel/src/pm_curved.f90#pm_cclassify,
+        kernel/src/pm_api.f90#peakmom_eval_tested_pair_curved, kernel/peakmom.h#peakmom_eval_tested_pair_curved]
+  uses: [curved.design, curved.orders, curved.ops, api.tested_pair, route.far]
+  tests: [curved.port.tests]
+- id: curved.port.tests
+  is: flat input equals planar entry; curved far pair equals prototype; reciprocity; classes; status
+  doc: [tab:cv-port]
+  src: [kernel/test/test_curved.f90, kernel/validation/curved_reference.py]
+  uses: [test.common, curved.solve]
