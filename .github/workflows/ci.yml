@@ -41,6 +41,8 @@ jobs:
       - run: python3 kernel/validation/sphere.py --levels 1 --ka 1
       # curved prototype: tests, line coverage >= 95 %
       - run: make curved
+      # curved entries through the Python wrapper: level-1 sphere against Mie
+      - run: python3 kernel/validation/curved_sphere.py 1 1 | grep -F '"rms_db": 0.659'
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/kernel/examples/plate.py" | grep -F '0 deg) =  10.229'
 
   # valgrind over all suites; valgrind 3.22 lacks some AVX2 forms, so SSE2 build

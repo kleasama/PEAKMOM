@@ -1,5 +1,5 @@
 ! Curved (6-node, quadratic) triangles: geometry, Piola weights, pair classes, far,
-! touching and near routes.
+! touching and near routes, point potentials, plane-wave moments.
 ! Handbook chapter 12.  y(u) = sum_m c_m u^m; f dS = J fh du, div f dS = dh du.
 ! Blocks as pm_compose: zl = -ik [<f, A> - <div f, Phi>/k^2],
 ! znl = -ik <n x f, A + grad Phi/k^2>, zk = <f, C>, znk = <n x f, C>, C = curl A.
@@ -15,6 +15,7 @@ module pm_curved
   use pm_geom, only: cross3, tri_check, tri_normal, pt_tri, pt_seg_at, seg_seg_at, &
        seg_tri_at
   use pm_far, only: pm_eik
+  use pm_pw, only: pm_pw_order
   use pm_compose, only: pm_max_bf
   use pm_near, only: pm_near_level, pm_near_center, pm_near_collapsed, pm_near_line
   use pm_cnear, only: pm_cnear_src, pm_cnear_setup, pm_cnear_potentials
@@ -33,6 +34,8 @@ module pm_curved
   public :: pm_ctouch_order
   public :: pm_cnear_order
   public :: pm_ctested_pair
+  public :: pm_cpotentials
+  public :: pm_cpw
   public :: pm_ckind_far, pm_ckind_vertex, pm_ckind_edge, pm_ckind_self, pm_ckind_near
 
 ! Constant definitions
@@ -63,6 +66,11 @@ module pm_curved
   integer, parameter :: near_rem = 12
   integer, parameter :: near_phase = 14
   integer, parameter :: near_extra = 16
+! Samples per edge of the point to triangle distance (point potentials).
+  integer, parameter :: sp = 6
+! Frozen remainder points per dimension of near point potentials, by kd band.
+  real(dp), parameter :: point_kd(4) = [2.0_dp, 4.0_dp, 6.0_dp, 8.0_dp]
+  integer, parameter :: point_rem(5) = [12, 16, 20, 28, 32]
 ! Points per dimension of the identity terms.
   integer, parameter :: gram_n = 12
 ! Regions of the relative rules: vertex, edge, self.
@@ -779,6 +787,162 @@ contains
     return
   end subroutine far_blocks
 
+
+!=========================================================================================
+! Potentials of the functions of fs at points x (3, npts) off the surface, eq. (12.17):
+! a = int g f dS, dphi = grad int g div f dS, c = curl a (3, nbf, npts);
+! phi = int g div f dS (nbf, npts).  Near points (r < far_ratio): extraction with
+! add-back, remainder points point_rem(kd band); else the product rule at the frozen far
+! order.  order > 0: points per dimension of both.
+! pm_err_invalid_argument: near point too far for the curvature of the triangle.
+
+  pure subroutine pm_cpotentials(fs, k, npts, x, order, a, phi, dphi, c, status)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: fs
+    complex(dp), value :: k
+    integer, value :: npts, order
+    real(dp), intent(in) :: x(3, npts)
+    complex(dp), intent(out) :: a(:, :, :), phi(:, :), dphi(:, :, :), c(:, :, :)
+    integer, intent(out) :: status
+
+! Local variables
+    integer, parameter :: np = (sp + 1)*(sp + 2)/2
+    type(pm_cnear_src) :: src
+    real(dp), allocatable :: ys(:, :), ws(:, :, :), wns(:, :, :)
+    real(dp), allocatable :: d(:, :), r(:), er(:), ei(:)
+    complex(dp), allocatable :: g(:), kap(:)
+    real(dp) :: pt(3, np), j1(3), j2(3), kd, d2, rr
+    complex(dp) :: e, ik
+    integer :: i, j, n, nrem, nq, nlast, nmax, q, s, ib, nb
+    logical :: ok, ready
+
+    status = pm_err_invalid_argument
+    if (fs%p.lt.1 .or. npts.lt.1 .or. order.lt.-1 .or. order.gt.pm_gauss_max_n) return
+    status = pm_err_nonfinite_input
+    if (.not.(ieee_is_finite(real(k)) .and. ieee_is_finite(aimag(k)) .and. &
+         all(ieee_is_finite(x)))) return
+    nb = fs%nbf
+    ik = cmplx(0.0_dp, 1.0_dp, dp)*k
+    kd = abs(k)*fs%dm
+    n = 0
+    do i = 0, sp
+      do j = 0, sp - i
+        n = n + 1
+        call pm_cpoint(fs%c, real(i, dp)/sp, real(j, dp)/sp, pt(:, n), j1, j2)
+      end do
+    end do
+    nmax = max(order, far_n(3, 1) + fs%p - 1)
+    allocate (ys(3, nmax*nmax), ws(4, pm_max_bf, nmax*nmax), wns(3, pm_max_bf, nmax*nmax))
+    allocate (d(3, nmax*nmax), r(nmax*nmax), er(nmax*nmax), ei(nmax*nmax))
+    allocate (g(nmax*nmax), kap(nmax*nmax))
+    ready = .false.
+    nlast = 0
+    do q = 1, npts
+      d2 = huge(d2)
+      do i = 1, np
+        d2 = min(d2, sum((pt(:, i) - x(:, q))**2))
+      end do
+      rr = sqrt(d2)/fs%dm
+      if (rr.lt.far_ratio) then
+        if (.not.ready) then
+          nrem = order
+          if (order.le.0) nrem = point_rem(1 + count(kd.gt.point_kd))
+          call pm_cnear_setup(fs%c, fs%p, nb, fs%fh, fs%dh, k, nrem, .true., src)
+          ready = .true.
+        end if
+        call pm_cnear_potentials(src, x(:, q), a(:, 1:nb, q), phi(1:nb, q), &
+             dphi(:, 1:nb, q), c(:, 1:nb, q), ok)
+        status = pm_err_invalid_argument
+        if (.not.ok) return
+        cycle
+      end if
+      n = order
+      if (n.le.0) n = pm_cfar_order(rr, kd, fs%p)
+      nq = n*n
+      if (n.ne.nlast) call rule_weights(fs, n, ys, ws, wns)
+      nlast = n
+      do s = 1, nq
+        d(:, s) = ys(:, s) - x(:, q)
+        r(s) = sqrt(d(1, s)**2 + d(2, s)**2 + d(3, s)**2)
+      end do
+      call pm_eik(k, r, nq, er, ei)
+      do s = 1, nq
+        e = cmplx(er(s), ei(s), dp)/(pi4*r(s))
+        g(s) = e
+        kap(s) = (ik*r(s) - 1)*e/r(s)**2
+      end do
+      do ib = 1, nb
+        a(:, ib, q) = 0
+        phi(ib, q) = 0
+        dphi(:, ib, q) = 0
+        c(:, ib, q) = 0
+        do s = 1, nq
+          a(:, ib, q) = a(:, ib, q) + g(s)*ws(1:3, ib, s)
+          phi(ib, q) = phi(ib, q) + g(s)*ws(4, ib, s)
+          dphi(:, ib, q) = dphi(:, ib, q) - kap(s)*ws(4, ib, s)*d(:, s)
+          c(:, ib, q) = c(:, ib, q) - kap(s)*cross3(d(:, s), ws(1:3, ib, s))
+        end do
+      end do
+    end do
+    status = pm_status_ok
+
+! Finished
+    return
+  end subroutine pm_cpotentials
+
+
+!=========================================================================================
+! Plane-wave moments pm (3, nbf, nd) = int f exp(ik d.y) dS of fam, unit directions
+! dirs (3, nd); rot: n x f.  order <= 0: pm_pw_order(kd) + (p + 1)/2 points per
+! dimension.
+
+  pure subroutine pm_cpw(fam, k, nd, dirs, order, rot, pm, status)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: fam
+    complex(dp), value :: k
+    integer, value :: nd, order
+    real(dp), intent(in) :: dirs(3, nd)
+    logical, value :: rot
+    complex(dp), intent(out) :: pm(:, :, :)
+    integer, intent(out) :: status
+
+! Local variables
+    real(dp), allocatable :: y(:, :), w(:, :, :), wn(:, :, :)
+    complex(dp) :: e, ik
+    integer :: n, q, id, ib
+
+    status = pm_err_invalid_argument
+    if (fam%p.lt.1 .or. nd.lt.1 .or. order.lt.-1 .or. order.gt.pm_gauss_max_n) return
+    status = pm_err_nonfinite_input
+    if (.not.(ieee_is_finite(real(k)) .and. ieee_is_finite(aimag(k)) .and. &
+         all(ieee_is_finite(dirs)))) return
+    ik = cmplx(0.0_dp, 1.0_dp, dp)*k
+    n = order
+    if (n.le.0) n = min(pm_pw_order(abs(k)*fam%dm) + (fam%p + 1)/2, pm_gauss_max_n)
+    allocate (y(3, n*n), w(4, pm_max_bf, n*n), wn(3, pm_max_bf, n*n))
+    call rule_weights(fam, n, y, w, wn)
+    pm(:, 1:fam%nbf, 1:nd) = 0
+    do id = 1, nd
+      do q = 1, n*n
+        e = exp(ik*dot_product(dirs(:, id), y(:, q)))
+        do ib = 1, fam%nbf
+          if (rot) then
+            pm(:, ib, id) = pm(:, ib, id) + e*wn(:, ib, q)
+          else
+            pm(:, ib, id) = pm(:, ib, id) + e*w(1:3, ib, q)
+          end if
+        end do
+      end do
+    end do
+    status = pm_status_ok
+
+! Finished
+    return
+  end subroutine pm_cpw
 
 !=========================================================================================
 ! Near blocks: outer sinh rule of pm_near_tri on the chord triangles (base order n),

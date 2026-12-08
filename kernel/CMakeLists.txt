@@ -115,7 +115,7 @@ add_custom_command(TARGET peakmom POST_BUILD
 # ---- Fortran suites: test/test_<theme>.f90, one ctest <theme>.<case> per case label
 # Case lines must list [a-z0-9_] labels on one line, else a check never runs.
 set(PM_THEMES api operators geometry scale points symmetry identity convergence extremes
-  rules curved)
+  rules curved curvedcb)
 foreach(t ${PM_THEMES})
   file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 lines REGEX "^ *case *\\(")
   file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 cases
@@ -253,6 +253,10 @@ if(PM_OCTAVE_VERSION VERSION_GREATER_EQUAL 8.4)
   add_test(NAME example_octave COMMAND ${PM_OCTAVE} --norc --quiet --eval
     "addpath('${CMAKE_RUNTIME_OUTPUT_DIRECTORY}'); addpath('${CMAKE_CURRENT_SOURCE_DIR}/examples'); plate")
   list(APPEND PM_EXAMPLES example_octave)
+  add_test(NAME gateway_curved COMMAND ${PM_OCTAVE} --norc --quiet --eval
+    "addpath('${CMAKE_RUNTIME_OUTPUT_DIRECTORY}'); addpath('${CMAKE_CURRENT_SOURCE_DIR}/examples'); curved")
+  set_tests_properties(gateway_curved PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
+    PASS_REGULAR_EXPRESSION "curved gateway: 1")
   add_test(NAME build_mex COMMAND ${PM_OCTAVE} --norc --quiet --eval "addpath('${CMAKE_CURRENT_SOURCE_DIR}'); \
 build_mex; addpath('${CMAKE_CURRENT_SOURCE_DIR}/../lib'); disp(peakmom('version'))")
   set_tests_properties(build_mex PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"

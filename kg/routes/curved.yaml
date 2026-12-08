@@ -104,6 +104,15 @@
         kernel/src/pm_api.f90#peakmom_eval_tested_pair_curved, kernel/peakmom.h#peakmom_eval_tested_pair_curved]
   uses: [curved.design, curved.orders, curved.ops, api.tested_pair, route.far, curved.port.near]
   tests: [curved.port.tests]
+- id: curved.port.callbacks
+  is: Fortran curved point potentials (A, Phi, grad Phi, C) and plane-wave moments of f, n x f; wrappers
+  doc: [tab:cv-fcall, tab:cv-fmie, eq:cv-potl, eq:cv-grad]
+  src: [kernel/src/pm_curved.f90#pm_cpotentials, kernel/src/pm_curved.f90#pm_cpw,
+        kernel/src/pm_api.f90#peakmom_eval_point_curved, kernel/src/pm_api.f90#peakmom_eval_pw_curved,
+        kernel/peakmom.h#peakmom_eval_point_curved, kernel/peakmom.py#point_curved,
+        kernel/peakmom.py#pw_curved, kernel/peakmom_mex.c#f_cpoints]
+  uses: [curved.port, curved.port.near, curved.callbacks, api.point, api.pw]
+  tests: [curved.port.tests]
 - id: curved.port.near
   is: Fortran near potentials of a quadratic triangle; centred frame, literal series, static moments
   doc: [tab:cv-fnear, eq:cv-jdown, eq:cv-add, eq:cv-potl]
@@ -114,6 +123,6 @@
 - id: curved.port.tests
   is: flat input equals planar entry; curved pairs equal prototype; reciprocity; status; Mie; PIFA
   doc: [tab:cv-port]
-  src: [kernel/test/test_curved.f90, kernel/validation/curved_reference.py,
+  src: [kernel/test/test_curved.f90, kernel/test/test_curvedcb.f90, kernel/validation/curved_reference.py,
         kernel/validation/curved_sphere.py, kernel/validation/curved_pifa.py]
   uses: [test.common, curved.solve]

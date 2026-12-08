@@ -30,7 +30,7 @@
   is: C/C++, Fortran, Python, MATLAB bindings; exported symbols
   doc: [tab:gate]
   src: [kernel/peakmom.h, kernel/peakmom.f90, kernel/peakmom.py, kernel/peakmom_mex.c,
-        kernel/exports.def, kernel/build_mex.m]
+        kernel/exports.def, kernel/build_mex.m, kernel/examples/curved.m]
   tests: [test.c, test.examples]
 - id: api.threads
   is: library is serial and reentrant; caller threads the pairs, one writer per block

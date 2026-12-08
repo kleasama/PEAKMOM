@@ -396,6 +396,7 @@ Python & \code{peakmom.py} & \code{tested\_pair}, \code{point\_moments}, \code{p
 \code{rwg}, \code{version}; NumPy; \code{PeakmomError} carries the status\\
 MATLAB, Octave & \code{peakmom\_mex.c} & \code{peakmom('pair'|'points'|'pw'|'version', ...)};
 interleaved complex (MATLAB R2018a, Octave 8.4)\\
+curved & all four & Section~\ref{sec:cv-port}, Tables~\ref{tab:cv-entry}, \ref{tab:cv-fcall}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2173,7 +2174,7 @@ tables & $\hat{\vc f}_a$ $(2,m,\mathtt{nbf})$ and $\hat\nabla\!\cdot\hat{\vc f}_
 Lagrange nodes of degree $p$, Eq.~\eqref{eq:cv-piola}. Flat triangle: $\vc f=\vc J\hat{\vc f}/2A$,
 $\nabla\!\cdot\vc f=\hat\nabla\!\cdot\hat{\vc f}/2A$\\
 \code{order} & 0: Table~\ref{tab:cv-orders}; $>0$: points per dimension, at most 64 (near: outer base
-order, at most 32, and remainder points, at most 16; $Q$ fixed); $-1$: as 0 until the curved fast table
+order, at most 32, and remainder points, at most 32; $Q$ fixed); $-1$: as 0 until the curved fast table
 exists (same accuracy rule as planar)\\
 \bottomrule
 \end{tabular}
@@ -2192,8 +2193,8 @@ flat input equals the planar entry ($10^{-11}$ at high order); prototype & done\
 ($10^{-8}$ at frozen orders); prototype; Mie, Table~\ref{tab:cv-fmie} & done\\
 3 & near & outer rule of \code{pm\_near} (level, centres, line rule), \code{pm\_eik} & prototype
 ($10^{-13}$); flat input equals the planar entry; PIFA, Table~\ref{tab:cv-fnear} & done\\
-4 & point and plane-wave entries, Python, MEX & planar callbacks, wrappers & prototype; Mie through
-the wrapper & open\\
+4 & point and plane-wave entries, Python, MEX & near potentials, far rule, wrappers & prototype
+($10^{-11}$); flat input; Mie and extinction through the entries, Table~\ref{tab:cv-fcall} & done\\
 5 & skew shapes, thin triangles, gaps below 0.02 & face rules of \code{pm\_touch} & accuracy corpus,
 $10^{-6}$ & open\\
 6 & fewer flops, SIMD, fast preset, orders frozen again & \code{pm\_static\_lanes}, instruction counts &
@@ -2238,21 +2239,60 @@ curvature of $T'$): \code{INVALID\_ARGUMENT}\\
 \bottomrule
 \end{tabular}
 \end{table}
-Tests: suite \code{curved} (\code{test\_curved.f90}); prototype literals from
-\code{validation/curved\_reference.py}.
+Tests: suites \code{curved} (\code{test\_curved.f90}) and \code{curvedcb}
+(\code{test\_curvedcb.f90}); prototype literals from \code{validation/curved\_reference.py}.
 \begin{table}[H]
 \centering
-\caption{Curved unit sphere, level 1, $ka=4.5$, blocks from the Fortran entry
-(\code{validation/curved\_sphere.py}): RMS error of the RCS against Mie. Equal to the prototype
-(Table~\ref{tab:cv-mie}).}\label{tab:cv-fmie}
-\begin{tabular}{@{}llr@{}}
+\caption{Curved unit sphere, level 1, $ka=4.5$, all moments from the Fortran entries
+(\code{validation/curved\_sphere.py}): RMS error of the RCS against Mie, equal to the prototype
+(Table~\ref{tab:cv-mie}); extinction $|\vc E_s+\vc E_i|/|\vc E_i|$, $|\vc H_s+\vc H_i|/|\vc H_i|$,
+largest of three points inside the sphere (zero for the exact current).}\label{tab:cv-fmie}
+\begin{tabular}{@{}llrrr@{}}
 \toprule
-equation & $p$ & error, dB\\
+equation & $p$ & error, dB & extinction $\vc E$ & extinction $\vc H$\\
 \midrule
-EFIE & 1 & 0.6593\\
-EFIE & 2 & 0.0797\\
-MFIE & 1 & 2.8614\\
-CFIE & 2 & 0.1065\\
+EFIE & 1 & 0.6593 & 0.23 & 0.36\\
+EFIE & 2 & 0.0797 & 0.016 & 0.012\\
+EFIE & 3 & 0.0287 & 0.0013 & 0.0014\\
+MFIE & 1 & 2.8614 & 0.33 & 0.25\\
+CFIE & 2 & 0.1065 & 0.013 & 0.022\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Curved point and plane-wave entries (\code{pm\_cpotentials}, \code{pm\_cpw} in
+\code{pm\_curved.f90}). Nodes, family, tables and status as Table~\ref{tab:cv-entry}.}\label{tab:cv-fcall}
+\small
+\begin{tabular}{@{}lp{114mm}@{}}
+\toprule
+item & content\\
+\midrule
+\code{peakmom\_eval\_point\_curved} & arguments \code{xs}, \code{kre}, \code{kim}, \code{fam}, \code{p},
+\code{nbf}, \code{fh}, \code{dh}, \code{npts}, \code{pts} $(3,\mathtt{npts})$, \code{order}. Output
+\eqref{eq:cv-potl}, \eqref{eq:cv-grad} per source function: \code{a} $=\vc A$, \code{gphi}
+$=\nabla\Phi$, \code{c} $=\vc C$ $(3,\mathtt{nbf},\mathtt{npts})$; \code{phi} $(\mathtt{nbf},\mathtt{npts})$.
+Points off the surface\\
+point class & $r$ = least distance to 28 samples of the triangle over the chord diameter. $r<0.25$:
+extraction with add-back (\code{pm\_cnear}); else the far rule of Table~\ref{tab:cv-orders}\\
+near remainder & points per dimension by $k d$: 12 ($\le2$), 16 ($\le4$), 20 ($\le6$), 28 ($\le8$), 32
+(above). \code{order} $>0$: that number, at most 32\\
+\code{peakmom\_eval\_pw\_curved} & arguments \code{x}, \code{kre}, \code{kim}, \code{fam}, \code{p},
+\code{nbf}, \code{fh}, \code{dh}, \code{rot}, \code{ndir}, \code{dirs}, \code{order}. Output
+\code{pmom} $(3,\mathtt{nbf},\mathtt{ndir})=\int\vc f\,e^{\ii k\hat{\vc d}\cdot\vc y}\dd S$;
+\code{rot} $=1$: $\vc n\times\vc f$. Rule: Eq.~\eqref{eq:npw} $+\lfloor(p+1)/2\rfloor$ points per
+dimension, at most 64\\
+wrappers & Python \code{point\_curved}, \code{pw\_curved}; MATLAB, Octave
+\code{peakmom('cpair'|'cpoints'|'cpw', ...)}; Fortran module \code{peakmom}\\
+prototype & \code{callbacks.py}, level-1 sphere triangles, $p=1,2,3$, real and complex $k$: plane wave
+$5\cdot10^{-14}$, potentials $7\cdot10^{-11}$\\
+flat input & potentials and moments equal the RWG sums of the planar point and plane-wave moments:
+$10^{-6}$, $10^{-7}$\\
+derivatives & $\nabla\Phi$, $\vc C$ against fourth-order differences of $\Phi$, $\vc A$: $10^{-6}$\\
+accuracy, near points & gap 0.02 to 0.25 of the diameter, curvature $\times$ diameter 0.75, $p=1,2,3$,
+against $Q=(5,4)$, remainder $44\times44$: below $10^{-6}$ for $kd\le10$; $9\cdot10^{-6}$ at $kd=16$.
+With the pair orders (12, 14) a point at gap 0.02 has $4\cdot10^{-4}$ at $kd=16$; the tested blocks
+hold $2\cdot10^{-7}$ (gap 0.04, $kd=15$)\\
 \bottomrule
 \end{tabular}
 \end{table}

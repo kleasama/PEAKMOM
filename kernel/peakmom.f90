@@ -13,7 +13,8 @@ module peakmom
 ! Public entities.
   public :: peakmom_version
   public :: peakmom_eval_tested_pair, peakmom_eval_point_moments, peakmom_eval_pw_moments
-  public :: peakmom_eval_tested_pair_curved
+  public :: peakmom_eval_tested_pair_curved, peakmom_eval_point_curved
+  public :: peakmom_eval_pw_curved
 
 ! Constant definitions
 ! Status codes, basis families, operator bits.
@@ -60,6 +61,28 @@ module peakmom
       complex(c_double_complex), intent(out), optional :: zl(*), znl(*), zk(*), znk(*)
       real(c_double), intent(out), optional :: i4k(*), i4nk(*)
     end function peakmom_eval_tested_pair_curved
+
+    integer(c_int) function peakmom_eval_point_curved(xs, kre, kim, fam, p, nbf, fh, dh, &
+         npts, pts, order, a, phi, gphi, c) bind(c)
+      import :: c_double, c_double_complex, c_int
+      implicit none
+      real(c_double), intent(in) :: xs(*), pts(*)
+      real(c_double), value :: kre, kim
+      integer(c_int), value :: fam, p, nbf, npts, order
+      real(c_double), intent(in), optional :: fh(*), dh(*)
+      complex(c_double_complex), intent(out) :: a(*), phi(*), gphi(*), c(*)
+    end function peakmom_eval_point_curved
+
+    integer(c_int) function peakmom_eval_pw_curved(x, kre, kim, fam, p, nbf, fh, dh, &
+         rot, ndir, dirs, order, pmom) bind(c)
+      import :: c_double, c_double_complex, c_int
+      implicit none
+      real(c_double), intent(in) :: x(*), dirs(*)
+      real(c_double), value :: kre, kim
+      integer(c_int), value :: fam, p, nbf, rot, ndir, order
+      real(c_double), intent(in), optional :: fh(*), dh(*)
+      complex(c_double_complex), intent(out) :: pmom(*)
+    end function peakmom_eval_pw_curved
 
     integer(c_int) function peakmom_eval_point_moments(vs, kre, kim, p, npts, pts, &
          order, s, sp, gs) bind(c)

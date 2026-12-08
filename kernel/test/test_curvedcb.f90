@@ -1,0 +1,561 @@
+! Curved point and plane-wave entries (handbook chapter 12): prototype curved/ (literals
+! from validation/curved_reference.py callbacks); flat nodes against the planar entries;
+! gradient and curl against central differences; frozen against forced orders; status.
+! Runs the checks named on the command line.
+
+program test_curvedcb
+! Constants
+  use, intrinsic :: iso_c_binding, only: c_null_ptr, c_ptr, c_loc
+  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+  use pm_kinds, only: dp
+! Interfaces
+  use pm_geom, only: cross3
+  use pm_api, only: peakmom_eval_point_moments, peakmom_eval_pw_moments, &
+       peakmom_eval_point_curved, peakmom_eval_pw_curved
+  use pm_curved, only: pm_cfamily, pm_cpotentials, pm_cpw
+  use test_common, only: vt, unit, k, check, rel, run_checks
+
+  implicit none
+
+! Constant definitions
+  complex(dp), parameter :: kc = (1.5_dp, 0.3_dp)
+! Mid-node shift, heights of the field points above the centroid, directions.
+  real(dp), parameter :: bulge = 0.08_dp
+  real(dp), parameter :: hs(2) = [0.15_dp, 1.5_dp]
+  real(dp), parameter :: dirs(3, 2) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.6_dp, 0.0_dp, &
+       -0.8_dp], [3, 2])
+! Prototype at k = kc: A, Phi, grad Phi, C at the two points; plane-wave moments of f and
+! n x f.
+  complex(dp), parameter :: refa(3, 3, 2) = reshape([ &
+       (7.364897629787e-02_dp, 2.806934066458e-02_dp), &
+       (7.831271175620e-02_dp, 3.039626817226e-02_dp), &
+       (8.964560287325e-03_dp, 2.248916696049e-03_dp), &
+       (-1.036152082859e-01_dp, -3.978414995381e-02_dp), &
+       (2.754748718090e-02_dp, 1.093784932419e-02_dp), &
+       (1.640514032720e-02_dp, 5.169014790270e-03_dp), &
+       (3.025950807948e-02_dp, 1.147051463938e-02_dp), &
+       (-9.688646861797e-02_dp, -3.671032459300e-02_dp), &
+       (-3.817996119377e-02_dp, -1.569383774394e-02_dp), &
+       (-5.477432780611e-03_dp, 7.768231384192e-03_dp), &
+       (-5.964934660823e-03_dp, 8.403431673243e-03_dp), &
+       (-3.786372566155e-04_dp, 6.416101257393e-04_dp), &
+       (7.769760809320e-03_dp, -1.100459130367e-02_dp), &
+       (-2.163269679479e-03_dp, 3.020244588121e-03_dp), &
+       (-9.555694898701e-04_dp, 1.448603309554e-03_dp), &
+       (-2.237611544419e-03_dp, 3.175738935215e-03_dp), &
+       (7.140877529365e-03_dp, -1.016220282272e-02_dp), &
+       (3.114558363444e-03_dp, -4.323907679135e-03_dp)], [3, 3, 2])
+  complex(dp), parameter :: refphi(3, 2) = reshape([ &
+       (3.305615730874e-01_dp, 1.265479831247e-01_dp), &
+       (3.166338890881e-01_dp, 1.212160859436e-01_dp), &
+       (3.095836424857e-01_dp, 1.185170593153e-01_dp), &
+       (-2.470749635133e-02_dp, 3.501144398586e-02_dp), &
+       (-2.366648544863e-02_dp, 3.353629270424e-02_dp), &
+       (-2.313952177110e-02_dp, 3.278956551602e-02_dp)], [3, 2])
+  complex(dp), parameter :: refg(3, 3, 2) = reshape([ &
+       (-1.240762555350e-01_dp, -2.073452953274e-03_dp), &
+       (2.783946627539e-01_dp, 4.355250355186e-03_dp), &
+       (-9.464711650784e-01_dp, -1.533859843871e-02_dp), &
+       (-1.188485006488e-01_dp, -1.986091324241e-03_dp), &
+       (2.666649482147e-01_dp, 4.171748836487e-03_dp), &
+       (-9.065931139831e-01_dp, -1.469233108812e-02_dp), &
+       (-1.162021912461e-01_dp, -1.941868535420e-03_dp), &
+       (2.607273221111e-01_dp, 4.078859669932e-03_dp), &
+       (-8.864066928770e-01_dp, -1.436518809773e-02_dp), &
+       (-3.357350058385e-03_dp, -8.485939105959e-03_dp), &
+       (7.874025278098e-03_dp, 2.000129587330e-02_dp), &
+       (-2.618951382018e-02_dp, -6.635547077216e-02_dp), &
+       (-3.215893475117e-03_dp, -8.128397613154e-03_dp), &
+       (7.542265797249e-03_dp, 1.915857321229e-02_dp), &
+       (-2.508606047811e-02_dp, -6.355968897601e-02_dp), &
+       (-3.144287614760e-03_dp, -7.947408749897e-03_dp), &
+       (7.374327886483e-03_dp, 1.873198379672e-02_dp), &
+       (-2.452748820032e-02_dp, -6.214445359947e-02_dp)], [3, 3, 2])
+  complex(dp), parameter :: refc(3, 3, 2) = reshape([ &
+       (2.120733211626e-01_dp, 2.571418891930e-03_dp), &
+       (-1.889328153017e-01_dp, -2.291724801398e-03_dp), &
+       (-8.329839769421e-02_dp, -9.880205065980e-04_dp), &
+       (8.678870340700e-02_dp, 1.050363123488e-03_dp), &
+       (2.769035764494e-01_dp, 3.373566757161e-03_dp), &
+       (6.985342104661e-02_dp, 7.852129741393e-04_dp), &
+       (-2.834331529047e-01_dp, -3.431500020811e-03_dp), &
+       (-9.381166122062e-02_dp, -1.153699398174e-03_dp), &
+       (9.704272026333e-03_dp, 1.566522185370e-04_dp), &
+       (6.320613006382e-03_dp, 1.601023737546e-02_dp), &
+       (-5.655340498238e-03_dp, -1.430940656479e-02_dp), &
+       (-2.510521944036e-03_dp, -6.360671078422e-03_dp), &
+       (2.537396415079e-03_dp, 6.444167110998e-03_dp), &
+       (8.245477368053e-03_dp, 2.082553882750e-02_dp), &
+       (2.153609705119e-03_dp, 5.453107249603e-03_dp), &
+       (-8.452042850036e-03_dp, -2.133453267858e-02_dp), &
+       (-2.744844787035e-03_dp, -6.944840574886e-03_dp), &
+       (2.583557482556e-04_dp, 6.351237445964e-04_dp)], [3, 3, 2])
+  complex(dp), parameter :: refpw(3, 3, 2, 2) = reshape([ &
+       (1.857846233447e-01_dp, 1.440339117926e-01_dp), &
+       (1.858866955481e-01_dp, 1.694659736434e-01_dp), &
+       (1.049682202269e-02_dp, 1.341307736316e-02_dp), &
+       (-2.517322336113e-01_dp, -2.140898058302e-01_dp), &
+       (6.062663947702e-02_dp, 6.654565104473e-02_dp), &
+       (3.030324916522e-02_dp, 2.814860567122e-02_dp), &
+       (7.791677257857e-02_dp, 5.713679934213e-02_dp), &
+       (-2.447617883884e-01_dp, -1.864914224152e-01_dp), &
+       (-1.092751380301e-01_dp, -7.773287418659e-02_dp), &
+       (2.555626586613e-01_dp, 1.712521028285e-02_dp), &
+       (2.879535840077e-01_dp, -2.986087189516e-02_dp), &
+       (2.303219386732e-02_dp, -1.421561240937e-02_dp), &
+       (-3.817568533049e-01_dp, 5.819619104144e-02_dp), &
+       (1.061819637464e-01_dp, -2.219498672292e-02_dp), &
+       (4.684031925266e-02_dp, -6.050441338163e-04_dp), &
+       (1.002240822884e-01_dp, 2.464419362486e-02_dp), &
+       (-3.424682302359e-01_dp, 1.165885493830e-02_dp), &
+       (-1.453550487109e-01_dp, -4.710852589513e-03_dp), &
+       (-1.791996754418e-01_dp, -1.655485121589e-01_dp), &
+       (1.749548866174e-01_dp, 1.359172138404e-01_dp), &
+       (7.879816870658e-02_dp, 5.961961258199e-02_dp), &
+       (-6.609993153571e-02_dp, -7.114400054172e-02_dp), &
+       (-2.422093413958e-01_dp, -2.074260364660e-01_dp), &
+       (-6.748693929020e-02_dp, -5.123817650980e-02_dp), &
+       (2.636941265039e-01_dp, 1.994498959687e-01_dp), &
+       (8.727103424400e-02_dp, 6.344524780112e-02_dp), &
+       (-7.731926851873e-03_dp, -5.966435967504e-03_dp), &
+       (-2.810081294354e-01_dp, 3.442993063216e-02_dp), &
+       (2.407659528656e-01_dp, 1.612557694778e-02_dp), &
+       (1.063929460764e-01_dp, 1.053559285590e-02_dp), &
+       (-1.140227268159e-01_dp, 2.129282758936e-02_dp), &
+       (-3.684116155953e-01_dp, 5.557917297855e-02_dp), &
+       (-9.664753821106e-02_dp, 1.325515861390e-02_dp), &
+       (3.673094822370e-01_dp, -1.114170148841e-02_dp), &
+       (1.116333874740e-01_dp, 2.759909791292e-02_dp), &
+       (-1.081574170532e-02_dp, 1.157516770105e-04_dp)], [3, 3, 2, 2])
+
+  call run_checks(one)
+
+contains
+
+!=========================================================================================
+! The check called name.
+
+  subroutine one(name)
+    implicit none
+
+! Parameters
+    character(len=*), intent(in) :: name
+
+    select case (name)
+    case ('point_prototype')
+      call point_prototype()
+    case ('point_flat')
+      call point_flat()
+    case ('point_derivatives')
+      call point_derivatives()
+    case ('point_orders')
+      call point_orders()
+    case ('point_curvature')
+      call point_curvature()
+    case ('pw_prototype')
+      call pw_prototype()
+    case ('pw_flat')
+      call pw_flat()
+    case ('pw_orders')
+      call pw_orders()
+    case ('status')
+      call status()
+    case default
+      call check(.false., 'unknown check '//name)
+    end select
+
+! Finished
+    return
+  end subroutine one
+
+
+!=========================================================================================
+! Nodes (3, 6) of the triangle v, mid nodes moved by b along the unit normal nn.
+
+  pure subroutine cnodes(v, b, x, nn)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: v(9)
+    real(dp), value :: b
+    real(dp), intent(out) :: x(3, 6), nn(3)
+
+! Local variables
+    integer :: l
+
+    x(:, 1:3) = reshape(v, [3, 3])
+    nn = cross3(x(:, 2) - x(:, 1), x(:, 3) - x(:, 1))
+    nn = nn/norm2(nn)
+    do l = 1, 3
+      x(:, 3 + l) = (x(:, mod(l, 3) + 1) + x(:, mod(l + 1, 3) + 1))/2 + b*nn
+    end do
+
+! Finished
+    return
+  end subroutine cnodes
+
+
+!=========================================================================================
+! Status of the RWG potentials of the curved source x at n points through the C entry.
+
+  integer function cpoint(x, kk, n, pts, order, a, phi, g, c)
+    implicit none
+
+! Parameters
+    integer, value :: n, order
+    real(dp), intent(in) :: x(3, 6), pts(3, n)
+    complex(dp), value :: kk
+    complex(dp), intent(out) :: a(3, 3, n), phi(3, n), g(3, 3, n), c(3, 3, n)
+
+    cpoint = peakmom_eval_point_curved(x, kk%re, kk%im, 1, 1, 3, c_null_ptr, c_null_ptr, &
+         n, pts, order, a, phi, g, c)
+
+! Finished
+    return
+  end function cpoint
+
+
+!=========================================================================================
+! Curved source, near and far point: the potentials equal the prototype within 1e-9.
+
+  subroutine point_prototype()
+    implicit none
+
+! Local variables
+    complex(dp) :: a(3, 3, 2), phi(3, 2), g(3, 3, 2), c(3, 3, 2)
+    real(dp) :: x(3, 6), nn(3), pts(3, 2)
+    integer :: st, i
+
+    call cnodes(vt, bulge, x, nn)
+    do i = 1, 2
+      pts(:, i) = sum(x(:, 1:3), 2)/3 + hs(i)*nn
+    end do
+    st = cpoint(x, kc, 2, pts, 0, a, phi, g, c)
+    call check(st.eq.0, 'curved point potentials: status')
+    call check(rel([a], [refa]).lt.1.0e-9_dp, 'A equals the prototype')
+    call check(rel([phi], [refphi]).lt.1.0e-9_dp, 'Phi equals the prototype')
+    call check(rel([g], [refg]).lt.1.0e-9_dp, 'grad Phi equals the prototype')
+    call check(rel([c], [refc]).lt.1.0e-9_dp, 'C equals the prototype')
+
+! Finished
+    return
+  end subroutine point_prototype
+
+
+!=========================================================================================
+! Flat nodes: the potentials equal the RWG sums of the planar point moments within 1e-6:
+! f_a = l_a/(2A) sum_j (p_j - p_a) N_j, div f_a = l_a/A.
+
+  subroutine point_flat()
+    implicit none
+
+! Local variables
+    integer, parameter :: n = 4
+    real(dp), parameter :: h(n) = [0.03_dp, 0.12_dp, 0.4_dp, 2.0_dp]
+    complex(dp) :: a(3, 3, n), phi(3, n), g(3, 3, n), c(3, 3, n)
+    complex(dp) :: pa(3, 3, n), pphi(3, n), pg(3, 3, n), pc(3, 3, n)
+    complex(dp) :: s(3, n), sp(3, n), gs(3, 3, n)
+    real(dp) :: x(3, 6), nn(3), pts(3, n), l, a2, e(3)
+    integer :: st, sq, i, ia, j
+
+    call cnodes(vt, 0.0_dp, x, nn)
+    do i = 1, n
+      pts(:, i) = 0.5_dp*x(:, 1) + 0.3_dp*x(:, 2) + 0.2_dp*x(:, 3) + h(i)*nn
+    end do
+    a2 = norm2(cross3(x(:, 2) - x(:, 1), x(:, 3) - x(:, 1)))
+    st = cpoint(x, kc, n, pts, 0, a, phi, g, c)
+    sq = peakmom_eval_point_moments(reshape(x(:, 1:3), [3, 3]), kc%re, kc%im, 1, n, pts, &
+         0, s, sp, gs)
+    call check(st.eq.0 .and. sq.eq.0, 'flat point potentials: status')
+    pa = 0
+    pc = 0
+    do i = 1, n
+      do ia = 1, 3
+        l = norm2(x(:, mod(ia, 3) + 1) - x(:, mod(ia + 1, 3) + 1))
+        do j = 1, 3
+          e = l/a2*(x(:, j) - x(:, ia))
+          pa(:, ia, i) = pa(:, ia, i) + e*s(j, i)
+          pc(1, ia, i) = pc(1, ia, i) + gs(2, j, i)*e(3) - gs(3, j, i)*e(2)
+          pc(2, ia, i) = pc(2, ia, i) + gs(3, j, i)*e(1) - gs(1, j, i)*e(3)
+          pc(3, ia, i) = pc(3, ia, i) + gs(1, j, i)*e(2) - gs(2, j, i)*e(1)
+        end do
+        pphi(ia, i) = 2*l/a2*sum(s(:, i))
+        pg(:, ia, i) = 2*l/a2*sum(gs(:, :, i), 2)
+      end do
+    end do
+    call check(rel([a], [pa]).lt.1.0e-6_dp, 'flat A equals the planar entry')
+    call check(rel([phi], [pphi]).lt.1.0e-6_dp, 'flat Phi equals the planar entry')
+    call check(rel([g], [pg]).lt.1.0e-6_dp, 'flat grad Phi equals the planar entry')
+    call check(rel([c], [pc]).lt.1.0e-6_dp, 'flat C equals the planar entry')
+
+! Finished
+    return
+  end subroutine point_flat
+
+
+!=========================================================================================
+! Curved source at order 16: grad Phi and C equal the fourth-order central differences of
+! Phi and A (step 1e-3) within 1e-6, near and far point.
+
+  subroutine point_derivatives()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: step = 1.0e-3_dp
+    real(dp), parameter :: cf(4) = [1.0_dp, -8.0_dp, 8.0_dp, -1.0_dp]/(12*step)
+    real(dp), parameter :: off(4) = [-2.0_dp, -1.0_dp, 1.0_dp, 2.0_dp]*step
+    complex(dp) :: a(3, 3, 13), phi(3, 13), g(3, 3, 13), c(3, 3, 13)
+    complex(dp) :: da(3, 3, 3), dg(3, 3), dc(3, 3)
+    real(dp) :: x(3, 6), nn(3), pts(3, 13)
+    integer :: st, ih, id, i, ia
+
+    call cnodes(vt, bulge, x, nn)
+    do ih = 1, 2
+      ! Point 1: centre; 2 + 4 (id - 1) + i: offset off(i) along axis id.
+      pts = spread(sum(x(:, 1:3), 2)/3 + hs(ih)*nn + [0.02_dp, -0.03_dp, 0.0_dp], 2, 13)
+      do id = 1, 3
+        do i = 1, 4
+          pts(id, 1 + 4*(id - 1) + i) = pts(id, 1) + off(i)
+        end do
+      end do
+      st = cpoint(x, kc, 13, pts, 16, a, phi, g, c)
+      call check(st.eq.0, 'curved point potentials at order 16: status')
+      ! da(:, ia, id) = d A_ia / d x_id.
+      do id = 1, 3
+        dg(id, :) = matmul(phi(:, 2 + 4*(id - 1):5 + 4*(id - 1)), cf)
+        do ia = 1, 3
+          da(:, ia, id) = matmul(a(:, ia, 2 + 4*(id - 1):5 + 4*(id - 1)), cf)
+        end do
+      end do
+      do ia = 1, 3
+        dc(1, ia) = da(3, ia, 2) - da(2, ia, 3)
+        dc(2, ia) = da(1, ia, 3) - da(3, ia, 1)
+        dc(3, ia) = da(2, ia, 1) - da(1, ia, 2)
+      end do
+      call check(rel([g(:, :, 1)], [dg]).lt.1.0e-6_dp, 'grad Phi equals the difference')
+      call check(rel([c(:, :, 1)], [dc]).lt.1.0e-6_dp, 'C equals the curl by differences')
+    end do
+
+! Finished
+    return
+  end subroutine point_derivatives
+
+
+!=========================================================================================
+! Curved source, |k| diameter 1.8 and 4.9, points from 0.03 to 3 above the surface (the
+! centre of the surface is 4/3 bulge above the chord plane): frozen orders against order
+! 16 (near) and 24 (far) within 1e-6.
+
+  subroutine point_orders()
+    implicit none
+
+! Local variables
+    integer, parameter :: n = 8
+    real(dp), parameter :: h(n) = [0.03_dp, 0.06_dp, 0.15_dp, 0.25_dp, 0.4_dp, 0.7_dp, &
+         1.4_dp, 3.0_dp]
+    complex(dp) :: a(3, 3, n, 2), phi(3, n, 2), g(3, 3, n, 2), c(3, 3, n, 2)
+    real(dp) :: x(3, 6), nn(3), pts(3, n)
+    integer :: st, i, io, ik
+    complex(dp) :: kk
+
+    call cnodes(vt, bulge, x, nn)
+    do i = 1, n
+      pts(:, i) = 0.2_dp*x(:, 1) + 0.3_dp*x(:, 2) + 0.5_dp*x(:, 3) + &
+           (h(i) + 4*bulge/3)*nn
+    end do
+    do ik = 1, 2
+      kk = merge(kc, cmplx(4.0_dp, 0.0_dp, dp), ik.eq.1)
+      do i = 1, n
+        do io = 1, 2
+          st = cpoint(x, kk, 1, pts(:, i:i), merge(0, merge(16, 24, h(i).lt.0.25_dp), &
+               io.eq.1), a(:, :, i:i, io), phi(:, i:i, io), g(:, :, i:i, io), &
+               c(:, :, i:i, io))
+          call check(st.eq.0, 'curved point potentials: status')
+        end do
+      end do
+      call check(rel([a(:, :, :, 1)], [a(:, :, :, 2)]).lt.1.0e-6_dp, 'frozen A')
+      call check(rel([phi(:, :, 1)], [phi(:, :, 2)]).lt.1.0e-6_dp, 'frozen Phi')
+      call check(rel([g(:, :, :, 1)], [g(:, :, :, 2)]).lt.1.0e-6_dp, 'frozen grad Phi')
+      call check(rel([c(:, :, :, 1)], [c(:, :, :, 2)]).lt.1.0e-6_dp, 'frozen C')
+    end do
+
+! Finished
+    return
+  end subroutine point_orders
+
+
+!=========================================================================================
+! Near point beyond the centre of curvature of the source triangle: status 2.
+
+  subroutine point_curvature()
+    implicit none
+
+! Local variables
+    complex(dp) :: a(3, 3, 1), phi(3, 1), g(3, 3, 1), c(3, 3, 1)
+    real(dp) :: x(3, 6), nn(3)
+    integer :: st
+
+    call cnodes(unit, -0.3_dp, x, nn)
+    st = cpoint(x, kc, 1, reshape([0.3_dp, 0.3_dp, -0.1_dp], [3, 1]), 0, a, phi, g, c)
+    call check(st.eq.2, 'near point beyond the centre of curvature: status 2')
+
+! Finished
+    return
+  end subroutine point_curvature
+
+
+!=========================================================================================
+! Curved triangle: plane-wave moments of f and n x f equal the prototype within 1e-9.
+
+  subroutine pw_prototype()
+    implicit none
+
+! Local variables
+    complex(dp) :: pm(3, 3, 2)
+    real(dp) :: x(3, 6), nn(3)
+    integer :: st, rot
+
+    call cnodes(vt, bulge, x, nn)
+    do rot = 0, 1
+      st = peakmom_eval_pw_curved(x, kc%re, kc%im, 1, 1, 3, c_null_ptr, c_null_ptr, rot, &
+           2, dirs, 0, pm)
+      call check(st.eq.0, 'curved plane-wave moments: status')
+      call check(rel([pm], [refpw(:, :, :, rot + 1)]).lt.1.0e-9_dp, &
+           'plane-wave moments equal the prototype: '//merge('n x f', 'f    ', rot.eq.1))
+    end do
+
+! Finished
+    return
+  end subroutine pw_prototype
+
+
+!=========================================================================================
+! Flat nodes: moments of f equal the RWG sums of the planar moments, moments of n x f
+! their cross product with the normal, within 1e-7.
+
+  subroutine pw_flat()
+    implicit none
+
+! Local variables
+    complex(dp) :: pm(3, 3, 2, 2), pp(3, 2), q(3, 3, 2), qn(3, 3, 2)
+    real(dp) :: x(3, 6), nn(3), l, a2, e(3)
+    integer :: st, sq, rot, ia, j, id
+
+    call cnodes(vt, 0.0_dp, x, nn)
+    a2 = norm2(cross3(x(:, 2) - x(:, 1), x(:, 3) - x(:, 1)))
+    do rot = 0, 1
+      st = peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, c_null_ptr, c_null_ptr, rot, 2, &
+           dirs, 0, pm(:, :, :, rot + 1))
+      call check(st.eq.0, 'flat plane-wave moments: status')
+    end do
+    sq = peakmom_eval_pw_moments(reshape(x(:, 1:3), [3, 3]), k, 0.0_dp, 1, 2, dirs, 0, pp)
+    call check(sq.eq.0, 'planar plane-wave moments: status')
+    q = 0
+    do id = 1, 2
+      do ia = 1, 3
+        l = norm2(x(:, mod(ia, 3) + 1) - x(:, mod(ia + 1, 3) + 1))
+        do j = 1, 3
+          e = l/a2*(x(:, j) - x(:, ia))
+          q(:, ia, id) = q(:, ia, id) + e*pp(j, id)
+        end do
+        qn(1, ia, id) = nn(2)*q(3, ia, id) - nn(3)*q(2, ia, id)
+        qn(2, ia, id) = nn(3)*q(1, ia, id) - nn(1)*q(3, ia, id)
+        qn(3, ia, id) = nn(1)*q(2, ia, id) - nn(2)*q(1, ia, id)
+      end do
+    end do
+    call check(rel([pm(:, :, :, 1)], [q]).lt.1.0e-7_dp, 'flat moments of f')
+    call check(rel([pm(:, :, :, 2)], [qn]).lt.1.0e-7_dp, 'flat moments of n x f')
+
+! Finished
+    return
+  end subroutine pw_flat
+
+
+!=========================================================================================
+! Curved triangle, |k| diameter 1.8 to 29: default order against order 48 within 1e-7.
+
+  subroutine pw_orders()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: ks(3) = [1.5_dp, 8.0_dp, 24.0_dp]
+    complex(dp) :: pm(3, 3, 2, 2)
+    real(dp) :: x(3, 6), nn(3)
+    integer :: st, ik, io, rot
+
+    call cnodes(vt, bulge, x, nn)
+    do ik = 1, 3
+      do rot = 0, 1
+        do io = 1, 2
+          st = peakmom_eval_pw_curved(x, ks(ik), 0.0_dp, 1, 1, 3, c_null_ptr, &
+               c_null_ptr, rot, 2, dirs, 48*(io - 1), pm(:, :, :, io))
+          call check(st.eq.0, 'curved plane-wave moments: status')
+        end do
+        call check(rel([pm(:, :, :, 1)], [pm(:, :, :, 2)]).lt.1.0e-7_dp, &
+             'default plane-wave order')
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine pw_orders
+
+
+!=========================================================================================
+! Status codes: bad arguments 2, null outputs or tables 1, non-finite input 3, degenerate
+! triangle 4.
+
+  subroutine status()
+    implicit none
+
+! Local variables
+    complex(dp) :: a(3, 3, 1), phi(3, 1), g(3, 3, 1), c(3, 3, 1), pm(3, 3, 1)
+    real(dp) :: x(3, 6), xd(3, 6), nn(3), pt(3, 1), bad(3, 1)
+    type(pm_cfamily) :: fam
+    type(c_ptr) :: nul
+    integer :: st
+
+    nul = c_null_ptr
+    call cnodes(vt, bulge, x, nn)
+    pt(:, 1) = x(:, 1) + nn
+    bad = pt
+    bad(2, 1) = ieee_value(1.0_dp, ieee_quiet_nan)
+    xd = x
+    xd(:, 2) = xd(:, 1)
+    call check(peakmom_eval_point_curved(x, k, 0.0_dp, 1, 4, 3, nul, nul, 1, pt, 0, a, &
+         phi, g, c).eq.2, 'point: p = 4')
+    call check(peakmom_eval_point_curved(x, k, 0.0_dp, 2, 1, 3, nul, nul, 1, pt, 0, a, &
+         phi, g, c).eq.2, 'point: n x RWG family')
+    call check(peakmom_eval_point_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 0, pt, 0, a, &
+         phi, g, c).eq.2, 'point: no points')
+    call check(peakmom_eval_point_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 1, pt, 0, a, &
+         phi, g).eq.1, 'point: null output')
+    call check(peakmom_eval_point_curved(x, k, 0.0_dp, 0, 1, 3, nul, nul, 1, pt, 0, a, &
+         phi, g, c).eq.1, 'point: null tables')
+    call check(cpoint(x, cmplx(k, 0.0_dp, dp), 1, bad, 0, a, phi, g, c).eq.3, &
+         'point: non-finite point')
+    call check(cpoint(xd, cmplx(k, 0.0_dp, dp), 1, pt, 0, a, phi, g, c).eq.4, &
+         'point: degenerate source')
+    call check(peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 4, 3, nul, nul, 0, 1, dirs, 0, &
+         pm).eq.2, 'plane wave: p = 4')
+    call check(peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 2, 1, dirs, 0, &
+         pm).eq.2, 'plane wave: rot = 2')
+    call check(peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 0, 1, dirs, &
+         0).eq.1, 'plane wave: null output')
+    call check(peakmom_eval_pw_curved(x, k, 0.0_dp, 0, 1, 3, nul, nul, 0, 1, dirs, 0, &
+         pm).eq.1, 'plane wave: null tables')
+    call check(peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 0, 1, bad, 0, &
+         pm).eq.3, 'plane wave: non-finite direction')
+    call check(peakmom_eval_pw_curved(xd, k, 0.0_dp, 1, 1, 3, nul, nul, 0, 1, dirs, 0, &
+         pm).eq.4, 'plane wave: degenerate triangle')
+    ! Family not set: p = 0.
+    call pm_cpotentials(fam, cmplx(k, 0.0_dp, dp), 1, pt, 0, a, phi, g, c, st)
+    call check(st.eq.2, 'potentials: family not set')
+    call pm_cpw(fam, cmplx(k, 0.0_dp, dp), 1, dirs(:, 1:1), 0, .false., pm, st)
+    call check(st.eq.2, 'plane wave: family not set')
+
+! Finished
+    return
+  end subroutine status
+
+end program test_curvedcb

@@ -5,13 +5,16 @@ Far (default): pair of test_common (vt, vs), mid nodes moved along the chord nor
 Touching (argument touch): nodes xc of three triangles on the surface SURF and blocks of the pairs
 (1, 1), (1, 2), (1, 3) = self, edge, vertex at k = KS[1]; rules 14, 16, 14.
 Near (argument near): VT against VT moved by NEAR, bulges NEAR_BULGE, k = KS[1]; frozen orders.
-python3 curved_reference.py [touch|near]"""
+Callbacks (argument callbacks): VT with bulge NEAR_BULGE[0], k = KS[1]; potentials A, Phi, grad Phi, C at
+the points centroid + CB_H x chord normal (near, far); plane-wave moments of f and n x f, directions CB_D.
+python3 curved_reference.py [touch|near|callbacks]"""
 import os
 import sys
 
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, 'curved'))
+import callbacks                 # noqa: E402
 import orders                    # noqa: E402
 import solver                    # noqa: E402
 from basis import Space          # noqa: E402
@@ -29,6 +32,8 @@ TT = np.array([[0, 1, 2], [1, 3, 2], [0, 4, 5]])
 OPS = (('L', -1j), ('nL', -1j), ('K', 0), ('nK', 0))
 NEAR = (0.1, 0.05, 0.2)
 NEAR_BULGE = (0.08, 0.06)
+CB_H = (0.15, 1.5)
+CB_D = np.array([[0, 0, 1], [0.6, 0, -0.8]])
 
 
 def SURF(x):
@@ -97,5 +102,20 @@ def near():
         literal(((f*k if f else 1)*b[op][0]*scale).T)
 
 
+def cb():
+    mesh = Mesh(VT, np.array([[0, 1, 2]]), mid=np.array([mids(VT, NEAR_BULGE[0])]))
+    space = Space(mesh, 1)
+    n = np.cross(VT[1] - VT[0], VT[2] - VT[0])
+    x = VT.mean(0) + np.outer(CB_H, n/np.linalg.norm(n))
+    k, s = KS[1], np.zeros(len(x), int)
+    for name, v in zip(('A', 'Phi', 'grad Phi', 'C'), callbacks.point_moments(space, s, x, k)):
+        print(f'! {name}')
+        literal(v*edges(VT).reshape((1, 3) + (1,)*(v.ndim - 2)))     # (3, nbf, npts) column-major
+    for rot in (False, True):
+        print(f'! plane wave, rotated = {rot}')
+        v = callbacks.pw_moments(space, k, CB_D, rot)[0]*edges(VT)[:, None, None]      # (nbf, nd, 3)
+        literal(np.einsum('adc->dac', v))
+
+
 if __name__ == '__main__':
-    {'touch': touch, 'near': near}.get((sys.argv[1:] + [''])[0], main)()
+    {'touch': touch, 'near': near, 'callbacks': cb}.get((sys.argv[1:] + [''])[0], main)()

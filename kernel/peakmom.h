@@ -40,6 +40,17 @@ int peakmom_eval_tested_pair_curved(const double *xt, const double *xs, double k
                                     peakmom_complex *zl, peakmom_complex *znl,
                                     peakmom_complex *zk, peakmom_complex *znk, double *i4k,
                                     double *i4nk);
+/* Curved source at field points off the surface: a = int g f dS, gphi = grad phi,
+   c = curl a (3, nbf, npts); phi = int g div f dS (nbf, npts).  Family as the curved pair. */
+int peakmom_eval_point_curved(const double *xs, double kre, double kim, int fam, int p,
+                              int nbf, const double *fh, const double *dh, int npts,
+                              const double *pts /*3,npts*/, int order, peakmom_complex *a,
+                              peakmom_complex *phi, peakmom_complex *gphi,
+                              peakmom_complex *c);
+/* Curved plane-wave moments pmom (3, nbf, ndir) = int f exp(ik d.y) dS; rot 1: n x f. */
+int peakmom_eval_pw_curved(const double *x, double kre, double kim, int fam, int p, int nbf,
+                           const double *fh, const double *dh, int rot, int ndir,
+                           const double *dirs /*3,ndir*/, int order, peakmom_complex *pmom);
 /* Field points of one source triangle: s, sp (m, npts), gs (3, m, npts). */
 int peakmom_eval_point_moments(const double *vs, double kre, double kim, int p, int npts,
                                const double *pts /*3,npts*/, int order, peakmom_complex *s,

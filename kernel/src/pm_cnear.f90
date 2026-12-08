@@ -34,7 +34,7 @@ module pm_cnear
   integer, parameter :: wmax = 6
   integer, parameter :: nm = (wmax + 1)*(wmax + 2)/2
 ! Remainder rule: at most pm_cnear_rem_max points per dimension.
-  integer, parameter :: pm_cnear_rem_max = 16
+  integer, parameter :: pm_cnear_rem_max = 32
   integer, parameter :: nrm = pm_cnear_rem_max**2
 ! Static moments M^d_ab: d = 2 id - 11, id = 0 .. nd; a + b <= gmax.
   integer, parameter :: pm_cnear_nd = 10

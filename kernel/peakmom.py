@@ -53,6 +53,8 @@ _pair = _fn('peakmom_eval_tested_pair', _P, _P, _D, _D, _I, _I, _I, _I, _I,
             _P, _P, _P, _P, _P, _P, _I, _I, _P, _P, _P, _P, _P, _P)
 _cpair = _fn('peakmom_eval_tested_pair_curved', _P, _P, _D, _D, _I, _I, _I, _I, _I,
              _P, _P, _P, _P, _I, _I, _P, _P, _P, _P, _P, _P)
+_cpoint = _fn('peakmom_eval_point_curved', _P, _D, _D, _I, _I, _I, _P, _P, _I, _P, _I, _P, _P, _P, _P)
+_cpw = _fn('peakmom_eval_pw_curved', _P, _D, _D, _I, _I, _I, _P, _P, _I, _I, _P, _I, _P)
 _point = _fn('peakmom_eval_point_moments', _P, _D, _D, _I, _I, _P, _I, _P, _P, _P)
 _pw = _fn('peakmom_eval_pw_moments', _P, _D, _D, _I, _I, _P, _I, _P)
 _BLOCKS = (('L', L, complex), ('nL', NL, complex), ('K', K, complex), ('nK', NK, complex),
@@ -105,7 +107,6 @@ def tested_pair(vt, vs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None,
     return {x: b.T for x, b in blk.items()}
 
 
-
 def tested_pair_curved(xt, xs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None, None), order=0):
     """xt, xs (6, 3): vertices, then the mid node of the edge opposite vertex l.  Blocks as tested_pair.
 
@@ -125,6 +126,41 @@ def tested_pair_curved(xt, xs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables
     _check(_cpair(_ptr(x[0]), _ptr(x[1]), k.real, k.imag, fam[0], fam[1], p, nbf[0], nbf[1],
                   *map(_ptr, tab), ops, order, *(_ptr(blk.get(b)) for b, _, _ in _BLOCKS)), 'tested_pair_curved')
     return {b: v.T for b, v in blk.items()}
+
+
+def _curved(x, fam, p, nbf, tables):
+    """Nodes (18,) and reference tables fh (nbf, M, 2), dh (nbf, M) of one curved side."""
+    m = (p + 1)*(p + 2)//2
+    x = np.ascontiguousarray(np.asarray(x, np.float64).reshape(-1))
+    if x.size != 18:
+        raise ValueError('curved triangle (6, 3) expected')
+    if tables is not None and [np.shape(a) for a in tables] != [(nbf, m, 2), (nbf, m)]:
+        raise ValueError('tables must be fh (nbf, M, 2) and dh (nbf, M)')
+    return x, [None if a is None else np.ascontiguousarray(a, np.float64) for a in tables or (None, None)]
+
+
+def point_curved(xs, k, pts, fam=RWG, p=1, nbf=3, tables=None, order=0):
+    """A, gradPhi, C (n, nbf, 3), Phi (n, nbf) of curved source xs (6, 3) at points pts (n, 3) off the surface."""
+    k = complex(k)
+    x, tab = _curved(xs, fam, p, nbf, tables)
+    pts = np.ascontiguousarray(np.asarray(pts, np.float64).reshape(-1, 3))
+    n = len(pts)
+    a, phi, g, c = _buf(3, nbf, n), _buf(nbf, n), _buf(3, nbf, n), _buf(3, nbf, n)
+    _check(_cpoint(_ptr(x), k.real, k.imag, fam, p, nbf, *map(_ptr, tab), n, _ptr(pts), order,
+                   *map(_ptr, (a, phi, g, c))), 'point_curved')
+    return dict(A=a, Phi=phi, gradPhi=g, C=c)
+
+
+def pw_curved(x, k, dirs, fam=RWG, p=1, nbf=3, tables=None, rot=False, order=0):
+    """P (n, nbf, 3) = int f exp(ik d.y) dS (rot: n x f) of curved triangle x (6, 3), unit directions dirs (n, 3)."""
+    k = complex(k)
+    x, tab = _curved(x, fam, p, nbf, tables)
+    d = np.ascontiguousarray(np.asarray(dirs, np.float64).reshape(-1, 3))
+    out = _buf(3, nbf, len(d))
+    _check(_cpw(_ptr(x), k.real, k.imag, fam, p, nbf, *map(_ptr, tab), int(rot), len(d), _ptr(d), order,
+                _ptr(out)), 'pw_curved')
+    return out
+
 
 def point_moments(vs, k, pts, p=1, order=0):
     """S, Sp (n, M), gradS (n, M, 3) of source vs at field points pts (n, 3)."""
