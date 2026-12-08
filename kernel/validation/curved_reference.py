@@ -1,7 +1,10 @@
-"""Reference blocks of the curved entry from the prototype curved/ (far rule, 16 points per dimension).
+"""Reference blocks of the curved entry from the prototype curved/, as Fortran literals for
+kernel/test/test_curved.f90; RWG scaling and the factor -ik of the library.
 
-Prints Fortran literals for kernel/test/test_curved.f90: pair of test_common (vt, vs), mid nodes moved along
-the chord normal by BULGE; RWG scaling and the factor -ik of the library.  python3 curved_reference.py"""
+Far (default): pair of test_common (vt, vs), mid nodes moved along the chord normal by BULGE; rule 16.
+Touching (argument touch): nodes xc of three triangles on the surface SURF and blocks of the pairs
+(1, 1), (1, 2), (1, 3) = self, edge, vertex at k = KS[1]; rules 14, 16, 14.
+python3 curved_reference.py [touch]"""
 import os
 import sys
 
@@ -11,11 +14,44 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.p
 from basis import Space          # noqa: E402
 from geometry import Mesh        # noqa: E402
 from solver import far_blocks    # noqa: E402
+from touch import touch_blocks   # noqa: E402
 
 VT = np.array([0.1, -0.2, 0.3, 1.2, 0.1, 0.25, 0.35, 0.9, 0.6]).reshape(3, 3)
 VS = np.array([2.6, 1.1, -0.9, 3.4, 1.9, -1.0, 2.9, 1.2, -0.1]).reshape(3, 3)
 BULGE = (0.08, -0.06)
 KS = (3.0, 1.5 + 0.3j)
+PT = np.array([[0, 0, 0], [1, 0, 0.1], [0.3, 0.9, 0.05], [1.2, 0.9, -0.2], [-0.7, 0.6, 0.2], [-0.5, -0.6, 0.1]])
+TT = np.array([[0, 1, 2], [1, 3, 2], [0, 4, 5]])
+OPS = (('L', -1j), ('nL', -1j), ('K', 0), ('nK', 0))
+
+
+def SURF(x):
+    y = np.array(x, float)
+    y[..., 2] += 0.25*(x[..., 0]**2 + 0.7*x[..., 1]**2)
+    return y
+
+
+def literal(z):
+    for x in np.ravel(z):
+        print(f'       ({x.real:.12e}_dp, {x.imag:.12e}_dp), &')
+
+
+def touch():
+    p = SURF(PT)
+    mesh = Mesh(p, TT, surface=SURF)
+    space = Space(mesh, 1)
+    for t in range(3):
+        v = p[TT[t]]
+        print(f'! nodes of triangle {t + 1}')
+        for x in np.vstack([v, SURF((v[1] + v[2])/2), SURF((v[2] + v[0])/2), SURF((v[0] + v[1])/2)]):
+            print('       ' + ', '.join(f'{c:.15e}_dp' for c in x) + ', &')
+    k = KS[1]
+    for s, n in ((0, 14), (1, 16), (2, 14)):
+        b = touch_blocks(space, k, np.array([[0, s]]), [o for o, _ in OPS], (n, n, n))
+        scale = edges(p[TT[0]])[:, None]*edges(p[TT[s]])[None]
+        for op, f in OPS:
+            print(f'! {op}, pair (1, {s + 1})')
+            literal(((f*k if f else 1)*b[op][0]*scale).T)
 
 
 def mids(v, b):
@@ -34,12 +70,10 @@ def main():
     scale = edges(VT)[:, None]*edges(VS)[None]
     for k in KS:
         b = far_blocks(space, k, np.array([[0, 1]]), ('L', 'nL', 'K', 'nK'), 16)
-        for op, f in (('L', -1j*k), ('nL', -1j*k), ('K', 1), ('nK', 1)):
-            z = (f*b[op][0]*scale).T.ravel()                    # column-major
+        for op, f in OPS:
             print(f'! {op}, k = {k}')
-            for i in range(0, 9, 3):
-                print('       ' + ' '.join(f'({x.real:.12e}_dp, {x.imag:.12e}_dp),' for x in z[i:i + 3]) + ' &')
+            literal(((f*k if f else 1)*b[op][0]*scale).T)                # column-major
 
 
 if __name__ == '__main__':
-    main()
+    touch() if sys.argv[1:] == ['touch'] else main()

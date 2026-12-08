@@ -377,7 +377,7 @@ tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq
 $k$ far from the pair)\\
 4 & \code{DEGENERATE} & degenerate triangle & $2A\le10^{-12}\diam^2$; two vertices closer than
 \code{pm\_snap}\\
-5 & \code{NOT\_IMPLEMENTED} & class not ported & curved entry: self, edge, vertex, near pair
+5 & \code{NOT\_IMPLEMENTED} & class not ported & curved entry: near pair
 (Table~\ref{tab:cv-port})\\
 \bottomrule
 \end{tabular}
@@ -2165,7 +2165,8 @@ step & content & reuse & check & state\\
 \midrule
 1 & geometry, weights, entry, classes, far & \code{pm\_eik}, Gauss tables, shapes, status codes &
 flat input equals the planar entry ($10^{-11}$ at high order); prototype & done\\
-2 & self, edge, vertex & Gauss tables & prototype; Mie from Fortran & open\\
+2 & self, edge, vertex, identity terms & Gauss tables & flat input equals the planar entry
+($10^{-8}$ at frozen orders); prototype; Mie, Table~\ref{tab:cv-fmie} & done\\
 3 & near & \code{pm\_static}, \code{pm\_near} outer rule & prototype, gaps 0.02 to 0.25 & open\\
 4 & point and plane-wave entries, Python, MEX & planar callbacks, wrappers & prototype; Mie through
 the wrapper & open\\
@@ -2178,8 +2179,28 @@ counts per class against planar & open\\
 \end{table}
 Step 1 far route: collapsed Gauss rule $n\times n$ on both triangles, $n$ of Table~\ref{tab:cv-orders};
 per test point the potentials \eqref{eq:cv-potl}, \eqref{eq:cv-grad} of all source functions, then the
-test sums. Tests: suite \code{curved} (\code{test\_curved.f90}); prototype literals from
+test sums. Step 2 touching route: rules \eqref{eq:cv-touch} from the Gauss tables, $n$ of
+Table~\ref{tab:cv-orders}; the real factors of the integrands of a strip of $n$ points are stored, then
+summed with the complex $g$, $\kappa$ (\code{pm\_eik} per strip); self pair: \eqref{eq:cv-pv} and
+identity terms by a $12\times12$ rule. One touching pair, $p=1$, four operators: 20\,ms (not optimised).
+Tests: suite \code{curved} (\code{test\_curved.f90}); prototype literals from
 \code{validation/curved\_reference.py}.
+\begin{table}[H]
+\centering
+\caption{Curved unit sphere, level 1, $ka=4.5$, blocks from the Fortran entry
+(\code{validation/curved\_sphere.py}): RMS error of the RCS against Mie. Equal to the prototype
+(Table~\ref{tab:cv-mie}).}\label{tab:cv-fmie}
+\begin{tabular}{@{}llr@{}}
+\toprule
+equation & $p$ & error, dB\\
+\midrule
+EFIE & 1 & 0.6593\\
+EFIE & 2 & 0.0797\\
+MFIE & 1 & 2.8614\\
+CFIE & 2 & 0.1065\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Equations and functions}
 \begin{table}[H]

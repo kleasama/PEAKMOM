@@ -31,8 +31,8 @@ int peakmom_eval_tested_pair(const double *vt, const double *vs, double kre, dou
                              peakmom_complex *zk, peakmom_complex *znk, double *i4k,
                              double *i4nk);
 /* Curved pair: nodes xt, xs (3, 6) = vertices, then the mid node of the edge opposite
-   vertex l; reference tables fh (2, m, nbf), dh (m, nbf), NULL for RWG.  Far pairs; other
-   classes return PEAKMOM_NOT_IMPLEMENTED (port in progress). */
+   vertex l; reference tables fh (2, m, nbf), dh (m, nbf), NULL for RWG.  Near pairs return
+   PEAKMOM_NOT_IMPLEMENTED (port in progress). */
 int peakmom_eval_tested_pair_curved(const double *xt, const double *xs, double kre,
                                     double kim, int fam_t, int fam_s, int p, int nbf_t,
                                     int nbf_s, const double *fht, const double *dht,

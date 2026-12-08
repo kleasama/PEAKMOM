@@ -1,8 +1,8 @@
-! Curved entry (handbook chapter 12): a flat 6-node pair against the planar entry, RWG and
-! caller tables of order 1 to 3; a curved far pair against the prototype curved/ (literals
-! from validation/curved_reference.py) at real and complex k; forced order against the
-! frozen order; reciprocity; classes; frozen far orders; status codes.  Runs the checks
-! named on the command line.
+! Curved entry (handbook chapter 12): flat 6-node far and touching pairs against the
+! planar entry (RWG; far also caller tables of order 1 to 3); curved far and touching
+! pairs against the prototype curved/ (literals from validation/curved_reference.py);
+! forced order against the frozen order; reciprocity; classes; frozen orders; status codes.
+! Runs the checks named on the command line.
 
 program test_curved
 ! Constants
@@ -14,7 +14,8 @@ program test_curved
   use pm_geom, only: cross3
   use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_tested_pair_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cclassify, pm_cfar_order, &
-       pm_ctested_pair, pm_ckind_far, pm_ckind_vertex, pm_ckind_edge, pm_ckind_self, &
+       pm_ctouch_order, pm_ctested_pair, pm_ckind_far, pm_ckind_vertex, pm_ckind_edge, &
+       pm_ckind_self, &
        pm_ckind_near
   use test_common, only: vt, vs, k, check, rel, blocks, run_checks
 
@@ -101,6 +102,146 @@ program test_curved
        (-1.645631008461e-03_dp, 2.529789261518e-04_dp), &
        (1.431176786442e-03_dp, 1.616316086089e-04_dp), &
        (1.381418918448e-04_dp, 1.757938978673e-04_dp)], [3, 3, 4, 2])
+! Touching checks: nodes of three triangles on a curved surface (1, 2 share an edge; 1, 3
+! a vertex) and the prototype blocks of the pairs (1, 1), (1, 2), (1, 3) at k = kc.
+  real(dp), parameter :: xc(3, 6, 3) = reshape([ &
+       0.000000000000000e+00_dp, 0.000000000000000e+00_dp, 0.000000000000000e+00_dp, &
+       1.000000000000000e+00_dp, 0.000000000000000e+00_dp, 3.500000000000000e-01_dp, &
+       3.000000000000000e-01_dp, 9.000000000000000e-01_dp, 2.142500000000000e-01_dp, &
+       6.500000000000000e-01_dp, 4.500000000000000e-01_dp, 4.231874999999999e-01_dp, &
+       1.500000000000000e-01_dp, 4.500000000000000e-01_dp, 1.481875000000000e-01_dp, &
+       5.000000000000000e-01_dp, 0.000000000000000e+00_dp, 2.375000000000000e-01_dp, &
+       1.000000000000000e+00_dp, 0.000000000000000e+00_dp, 3.500000000000000e-01_dp, &
+       1.200000000000000e+00_dp, 9.000000000000000e-01_dp, 3.017499999999999e-01_dp, &
+       3.000000000000000e-01_dp, 9.000000000000000e-01_dp, 2.142500000000000e-01_dp, &
+       7.500000000000000e-01_dp, 9.000000000000000e-01_dp, 5.403749999999999e-01_dp, &
+       6.500000000000000e-01_dp, 4.500000000000000e-01_dp, 4.231874999999999e-01_dp, &
+       1.100000000000000e+00_dp, 4.500000000000000e-01_dp, 6.638124999999999e-01_dp, &
+       0.000000000000000e+00_dp, 0.000000000000000e+00_dp, 0.000000000000000e+00_dp, &
+       -7.000000000000000e-01_dp, 6.000000000000000e-01_dp, 3.855000000000000e-01_dp, &
+       -5.000000000000000e-01_dp, -6.000000000000000e-01_dp, 2.255000000000000e-01_dp, &
+       -6.000000000000000e-01_dp, 0.000000000000000e+00_dp, 3.955000000000000e-01_dp, &
+       -2.500000000000000e-01_dp, -3.000000000000000e-01_dp, 1.441250000000000e-01_dp, &
+       -3.500000000000000e-01_dp, 3.000000000000000e-01_dp, 2.391250000000000e-01_dp &
+       ], [3, 6, 3])
+  complex(dp), parameter :: reft(3, 3, 4, 3) = reshape([ &
+       (-1.192181224523e-02_dp, 1.990248822899e-01_dp), &
+       (-4.451630021797e-02_dp, 2.249454058095e-01_dp), &
+       (-4.377486993586e-02_dp, 2.373796109033e-01_dp), &
+       (-4.451630021797e-02_dp, 2.249454058095e-01_dp), &
+       (4.668979886080e-04_dp, 1.275581110183e-01_dp), &
+       (-4.209673476813e-02_dp, 2.096747409564e-01_dp), &
+       (-4.377486993586e-02_dp, 2.373796109033e-01_dp), &
+       (-4.209673476813e-02_dp, 2.096747409564e-01_dp), &
+       (-5.856881444952e-03_dp, 1.622446369585e-01_dp), &
+       (1.155078892601e-04_dp, 4.751626663958e-04_dp), &
+       (-2.251779737477e-02_dp, 2.859932371285e-02_dp), &
+       (2.385796301723e-02_dp, -3.053982562138e-02_dp), &
+       (2.116710978888e-02_dp, -3.500774716071e-02_dp), &
+       (-5.565416939310e-04_dp, -6.250602449069e-03_dp), &
+       (-2.056585879497e-02_dp, 4.062022246788e-02_dp), &
+       (-2.245676797043e-02_dp, 3.829193406660e-02_dp), &
+       (2.055400952666e-02_dp, -4.086123465763e-02_dp), &
+       (6.295984704688e-04_dp, 7.157604835679e-03_dp), &
+       (1.571662183837e-03_dp, 1.330855282810e-04_dp), &
+       (-5.038756065216e-03_dp, -4.075103734231e-04_dp), &
+       (4.563571676059e-03_dp, 3.512088636392e-04_dp), &
+       (-5.038756065216e-03_dp, -4.075103734231e-04_dp), &
+       (5.248610130325e-03_dp, 3.808550676294e-04_dp), &
+       (4.459976655979e-04_dp, 7.157096790526e-05_dp), &
+       (4.563571676059e-03_dp, 3.512088636392e-04_dp), &
+       (4.459976655979e-04_dp, 7.157096790526e-05_dp), &
+       (-6.149458454862e-03_dp, -5.408865073686e-04_dp), &
+       (-5.928239824201e-03_dp, -5.705439814376e-04_dp), &
+       (1.165532649731e-03_dp, -4.606240229457e-05_dp), &
+       (2.727185322566e-03_dp, 1.029389368255e-04_dp), &
+       (1.652877101769e-03_dp, 2.195724895072e-05_dp), &
+       (2.822605288489e-03_dp, 1.689668853575e-04_dp), &
+       (-6.368477042363e-03_dp, -5.755783552762e-04_dp), &
+       (3.705447659032e-03_dp, 2.585390873216e-04_dp), &
+       (-6.830854241206e-03_dp, -6.683966843128e-04_dp), &
+       (2.467084459848e-03_dp, 7.683626348393e-05_dp), &
+       (-4.133445699170e-02_dp, 5.953193038715e-02_dp), &
+       (-2.634410407633e-02_dp, 4.418190757528e-02_dp), &
+       (-5.262924228550e-02_dp, 6.320829302690e-02_dp), &
+       (-7.305348780923e-02_dp, 9.208746586553e-02_dp), &
+       (-3.855775585107e-02_dp, 5.996548077612e-02_dp), &
+       (-4.432666824759e-02_dp, 6.756927682599e-02_dp), &
+       (-3.894324899547e-02_dp, 5.845276838390e-02_dp), &
+       (-5.011063985156e-02_dp, 5.924417147757e-02_dp), &
+       (-3.171983360128e-02_dp, 5.024840921258e-02_dp), &
+       (1.301033221031e-02_dp, -1.614134451162e-02_dp), &
+       (-6.678966108207e-03_dp, 5.704493124258e-02_dp), &
+       (-4.137210847879e-03_dp, -5.538741936560e-02_dp), &
+       (-1.713313688011e-03_dp, -7.192046464282e-03_dp), &
+       (1.671677308243e-02_dp, 5.745172502092e-02_dp), &
+       (-1.754800204258e-02_dp, -5.888844642985e-02_dp), &
+       (-1.319043554892e-02_dp, 3.057483578054e-03_dp), &
+       (2.890933008433e-03_dp, 5.483809571058e-02_dp), &
+       (7.166095086181e-03_dp, -6.073945264344e-02_dp), &
+       (-8.507301221782e-03_dp, -1.080746788234e-03_dp), &
+       (4.266736906308e-03_dp, 1.471683195400e-03_dp), &
+       (-3.847992565424e-03_dp, -1.661336536846e-03_dp), &
+       (-7.421451692128e-04_dp, 1.372815332275e-04_dp), &
+       (6.658778031333e-03_dp, 2.472997028325e-04_dp), &
+       (-8.039978637330e-03_dp, -3.867235646972e-04_dp), &
+       (8.160323105373e-03_dp, 8.751404543623e-04_dp), &
+       (2.290333889182e-03_dp, 1.268032301019e-03_dp), &
+       (-2.819213593778e-03_dp, -1.173097970316e-03_dp), &
+       (4.415996536198e-03_dp, 1.430021133345e-03_dp), &
+       (3.408319810805e-03_dp, -6.047813463184e-04_dp), &
+       (-6.828580202655e-03_dp, -1.665318094801e-03_dp), &
+       (9.593021243071e-03_dp, 1.051386989816e-04_dp), &
+       (-2.890116968901e-03_dp, -6.026593853903e-04_dp), &
+       (-2.068474707739e-03_dp, -3.088656859676e-04_dp), &
+       (4.254836941535e-03_dp, 1.194988343764e-03_dp), &
+       (-5.856588741704e-03_dp, -1.521201057566e-03_dp), &
+       (4.936875086830e-03_dp, -2.833788348014e-04_dp), &
+       (-5.603060456023e-02_dp, 2.725302711853e-02_dp), &
+       (-3.950384460837e-02_dp, 2.333528689145e-02_dp), &
+       (-5.048869287936e-02_dp, 2.551283424992e-02_dp), &
+       (-3.709035124833e-02_dp, 1.853906915536e-02_dp), &
+       (-3.521683944177e-02_dp, 1.646249798692e-02_dp), &
+       (-2.323551035996e-02_dp, 1.631551585475e-02_dp), &
+       (-3.700229036125e-02_dp, 2.252865548929e-02_dp), &
+       (-3.332679714360e-02_dp, 1.982141587637e-02_dp), &
+       (-4.880133044797e-02_dp, 2.250703739844e-02_dp), &
+       (5.582000283351e-03_dp, -6.446025993475e-03_dp), &
+       (7.417234451925e-03_dp, -2.243903764786e-02_dp), &
+       (-1.371151012903e-02_dp, 3.178511096245e-02_dp), &
+       (-5.996808863757e-03_dp, -4.685799442467e-03_dp), &
+       (1.205596744575e-02_dp, -1.683942772997e-02_dp), &
+       (-3.843191330343e-03_dp, 1.958846993501e-02_dp), &
+       (8.208984189718e-03_dp, -5.036268280549e-03_dp), &
+       (-4.814277357766e-03_dp, -1.661156360410e-02_dp), &
+       (-5.512971689405e-03_dp, 2.631748909541e-02_dp), &
+       (-4.533465227556e-05_dp, -2.487104197278e-05_dp), &
+       (5.133984585650e-03_dp, 2.813458073913e-03_dp), &
+       (-3.600863530411e-03_dp, -2.334726431857e-03_dp), &
+       (2.411434814165e-03_dp, 1.505668538636e-03_dp), &
+       (-1.032778071897e-02_dp, -4.084005445767e-03_dp), &
+       (1.918301692888e-03_dp, 1.044858870223e-03_dp), &
+       (-3.842012794459e-03_dp, -2.215546208805e-03_dp), &
+       (4.437594858429e-03_dp, 1.753425748836e-03_dp), &
+       (5.681754489886e-03_dp, 2.090802551842e-03_dp), &
+       (4.921149788249e-03_dp, 3.383261686248e-03_dp), &
+       (-1.918508471915e-03_dp, -7.824184685152e-04_dp), &
+       (-2.251317064932e-03_dp, -7.309512075441e-04_dp), &
+       (-5.398718164890e-03_dp, -2.839384100410e-03_dp), &
+       (5.271362952389e-04_dp, -5.026756861284e-04_dp), &
+       (7.713280806205e-03_dp, 2.774529065292e-03_dp), &
+       (-1.240159249024e-03_dp, -7.213222754284e-04_dp), &
+       (5.812824273793e-03_dp, 2.308827209443e-03_dp), &
+       (-5.074360512695e-03_dp, -2.690136661630e-03_dp)], [3, 3, 4, 3])
+! Flat touching triangles: fa, edge neighbour fb, vertex neighbour fc, fa permuted.
+  real(dp), parameter :: fa(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.1_dp, &
+       0.3_dp, 0.9_dp, 0.05_dp]
+  real(dp), parameter :: fb(9) = [1.0_dp, 0.0_dp, 0.1_dp, 1.2_dp, 0.9_dp, -0.2_dp, &
+       0.3_dp, 0.9_dp, 0.05_dp]
+  real(dp), parameter :: fc(9) = [0.0_dp, 0.0_dp, 0.0_dp, -0.7_dp, 0.6_dp, 0.2_dp, &
+       -0.5_dp, -0.6_dp, 0.1_dp]
+  real(dp), parameter :: fp(9) = [0.3_dp, 0.9_dp, 0.05_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       1.0_dp, 0.0_dp, 0.1_dp]
 
   call run_checks(one)
 
@@ -126,6 +267,12 @@ contains
       call flat_tables(p)
     case ('prototype_1', 'prototype_2')
       call prototype(p)
+    case ('flat_touch_1', 'flat_touch_2', 'flat_touch_3', 'flat_touch_4')
+      call flat_touch(p)
+    case ('prototype_touch_1', 'prototype_touch_2', 'prototype_touch_3')
+      call prototype_touch(p)
+    case ('touch_orders')
+      call touch_orders()
     case ('forced_order')
       call forced_order()
     case ('reciprocity')
@@ -315,6 +462,100 @@ contains
 
 
 !=========================================================================================
+! Flat touching pair ic = 1 self, 2 edge, 3 vertex, 4 self with permuted source vertices:
+! RWG blocks and identity terms equal the planar entry within 1e-8 of the largest L
+! entry; reciprocity of L.
+
+  subroutine flat_touch(ic)
+    implicit none
+
+! Parameters
+    integer, value :: ic
+
+! Local variables
+    complex(dp) :: z(3, 3, 4), zp(3, 3, 4), zr(3, 3, 4)
+    real(dp) :: r(3, 3, 2), rp(3, 3, 2), v(9), big
+    integer :: st, op
+
+    v = fa
+    if (ic.eq.2) v = fb
+    if (ic.eq.3) v = fc
+    if (ic.eq.4) v = fp
+    st = blocks(fa, v, kc, 1, 1, 15, 0, zp, rp)
+    st = st + cblocks(cnodes(fa, 0.0_dp), cnodes(v, 0.0_dp), kc, 15, 0, z, r)
+    call check(st.eq.0, 'flat touching pair: status')
+    big = maxval(abs(zp(:, :, 1)))
+    do op = 1, 4
+      call check(maxval(abs(z(:, :, op) - zp(:, :, op))).lt.1.0e-8_dp*big, &
+           'flat touching pair equals the planar entry: '//'L nLK nK'(2*op - 1:2*op))
+    end do
+    call check(maxval(abs(r - rp)).lt.1.0e-12_dp, 'identity terms equal the planar entry')
+    st = cblocks(cnodes(v, 0.0_dp), cnodes(fa, 0.0_dp), kc, 1, 0, zr, r)
+    call check(st.eq.0 .and. rel([z(:, :, 1)], [transpose(zr(:, :, 1))]).lt.1.0e-9_dp, &
+         'flat touching pair: L is symmetric')
+
+! Finished
+    return
+  end subroutine flat_touch
+
+
+!=========================================================================================
+! Curved touching pair (1, is): is = 1 self, 2 edge, 3 vertex, at the frozen orders
+! against the prototype at higher orders within 1e-7; the self pair has identity terms,
+! the
+! others zero; K of the curved self pair is not zero.
+
+  subroutine prototype_touch(is)
+    implicit none
+
+! Parameters
+    integer, value :: is
+
+! Local variables
+    complex(dp) :: z(3, 3, 4)
+    real(dp) :: r(3, 3, 2)
+    integer :: st, op
+
+    st = cblocks(xc(:, :, 1), xc(:, :, is), kc, 15, 0, z, r)
+    call check(st.eq.0, 'curved touching pair: status')
+    do op = 1, 4
+      call check(rel([z(:, :, op)], [reft(:, :, op, is)]).lt.1.0e-7_dp, &
+           'curved touching pair equals the prototype: '//'L nLK nK'(2*op - 1:2*op))
+    end do
+    if (is.eq.1) then
+      call check(maxval(abs(z(:, :, 3))).gt.1.0e-3_dp*maxval(abs(z(:, :, 1))), &
+           'curved self pair: K is not zero')
+      call check(maxval(abs(r(:, :, 2) - transpose(r(:, :, 2)))).lt.1.0e-13_dp .and. &
+           minval([(r(op, op, 2), op = 1, 3)]).gt.0.0_dp .and. &
+           maxval(abs(r(:, :, 1) + transpose(r(:, :, 1)))).lt.1.0e-13_dp, &
+           'self pair: i4nK is a Gram matrix, i4K is antisymmetric')
+    else
+      call check(all(abs(r).le.0.0_dp), 'edge, vertex pair: identity terms are zero')
+    end if
+
+! Finished
+    return
+  end subroutine prototype_touch
+
+
+!=========================================================================================
+! Frozen touching orders: self 10, edge 12, vertex 10 or 14 for kd > 4; + (p - 1).
+
+  subroutine touch_orders()
+    implicit none
+
+    call check(pm_ctouch_order(pm_ckind_self, 1.0_dp, 1).eq.10, 'self: 10')
+    call check(pm_ctouch_order(pm_ckind_edge, 9.0_dp, 2).eq.13, 'edge, p 2: 13')
+    call check(pm_ctouch_order(pm_ckind_vertex, 4.0_dp, 1).eq.10, 'vertex, kd 4: 10')
+    call check(pm_ctouch_order(pm_ckind_vertex, 4.1_dp, 3).eq.16, &
+         'vertex, kd 4.1, p 3: 16')
+
+! Finished
+    return
+  end subroutine touch_orders
+
+
+!=========================================================================================
 ! Frozen order against order 16 within 1e-7; order -1 equals order 0; one operator alone
 ! equals the same operator of the full call.
 
@@ -392,7 +633,7 @@ contains
 
 !=========================================================================================
 ! Classes of pairs with 3, 2, 1 shared vertices, at gap 0.1 and 0.4 diameter, and far by
-! the sphere test; r of the gap pairs; the blocks of a class that is not far: status 5.
+! the sphere test; r of the gap pairs; the blocks of a near pair: status 5.
 
   subroutine classes()
     implicit none
@@ -419,11 +660,11 @@ contains
     call tri_family(a, e, f, fs)
     call pm_cclassify(ft, fs, kind, r)
     call check(kind.eq.pm_ckind_vertex, 'one shared vertex: vertex')
-    call pm_ctested_pair(ft, fs, cmplx(k, 0.0_dp, dp), 1, 0, z, z, z, z, r4, r4, st)
-    call check(st.eq.5, 'vertex pair: status 5')
     up = [0.0_dp, 0.0_dp, 0.1_dp*dm]
     call tri_family(a + up, b + up, c + up, fs)
     call pm_cclassify(ft, fs, kind, r)
+    call pm_ctested_pair(ft, fs, cmplx(k, 0.0_dp, dp), 1, 0, z, z, z, z, r4, r4, st)
+    call check(st.eq.5, 'near pair: status 5')
     call check(kind.eq.pm_ckind_near .and. abs(r - 0.1_dp).lt.1.0e-12_dp, &
          'gap 0.1 diameter: near, r = 0.1')
     up = [0.0_dp, 0.0_dp, 0.4_dp*dm]

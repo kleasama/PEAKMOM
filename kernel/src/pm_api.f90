@@ -175,7 +175,7 @@ contains
 ! peakmom_eval_tested_pair on curved triangles: nodes xt, xs (3, 6) = vertices, then the
 ! mid node of the edge opposite vertex l.  Families RWG (p = 1, nbf = 3) or caller
 ! reference tables fh (2, m, nbf), dh (m, nbf): f dS = J fh du, div f dS = dh du.
-! n x f test: ops nL, nK.  Far pairs; other classes return 5 (port in progress).
+! n x f test: ops nL, nK.  Near pairs return 5 (port in progress).
 
   integer(c_int) function peakmom_eval_tested_pair_curved(xt, xs, kre, kim, fam_t, &
        fam_s, p, nbf_t, nbf_s, fht, dht, fhs, dhs, ops, order, zl, znl, zk, znk, i4k, &
