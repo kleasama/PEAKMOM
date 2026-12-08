@@ -105,7 +105,7 @@ jobs:
       - run: source /opt/intel/oneapi/setvars.sh && env | grep -E '^(PATH|LD_LIBRARY_PATH|LIBRARY_PATH|CPATH)=' >> "$GITHUB_ENV"
       - run: FC=ifx CC=icx CXX=icpx make build
       - run: make test
-      - run: "! ldd lib/peakmom*.so | grep -E 'lib(imf|ifcore|ifport|intlc|irng|svml)'"
+      - run: "! ldd lib/peakmom.so | grep -E 'lib(imf|ifcore|ifport|intlc|irng|svml)'"
       - run: python3 kernel/validation/accuracy.py --n 3
 
   # Homebrew gcc

@@ -44,7 +44,7 @@
 
 \begin{document}
 \begin{center}
-{\LARGE\bfseries PEAKMOM 1.0}\\[4pt]
+{\LARGE\bfseries PEAKMOM 1.1}\\[4pt]
 {\large Method-of-Moments integrals for flat triangles}\\[4pt]
 Klearchos Samaras
 \end{center}
@@ -1421,6 +1421,26 @@ mode & orders & $\mu$s per pair & entry error & $e_{dB}$ & $e_F$\\
 \bottomrule
 \end{tabular}
 \end{table}
+\begin{table}[H]
+\centering
+\caption{Fast preset under stress, 1 thread. Entry error against order 32 (plates) or frozen (sphere
+$ka=12$); RCS: RMS dB of the fast far field against frozen (sphere) or order 32 (plates).}\label{tab:faststress}
+\begin{tabular}{@{}p{70mm}rrrr@{}}
+\toprule
+case & \multicolumn{2}{c}{$\mu$s per pair} & entry & RCS\\
+ & frozen & fast & error & change [dB]\\
+\midrule
+sphere level 4, $ka=12$, \code{L|nK} (reaches 3-point band) & 2.54 & 1.39 & $9.9\cdot10^{-5}$ & 0.0001\\
+sphere level 3, $ka=2.744$ (resonance), \code{L} & 1.98 & 1.03 & $3.5\cdot10^{-4}$ & 0.0001\\
+\quad \code{nK} & 3.39 & 1.50 & $7.6\cdot10^{-6}$ & 0.0046\\
+\quad \code{L|nK} & 3.41 & 1.78 & $8.7\cdot10^{-5}$ & 0.0001\\
+plate $1\lambda$, $10\times100$ cells, aspect 10, \code{L} & 9.30 & 1.27 & $7.2\cdot10^{-3}$ & 0.0009\\
+plate $1\lambda$, $5\times200$ cells, aspect 40, \code{L} & 21.63 & 2.43 & $4.4\cdot10^{-2}$ & 0.0019\\
+\bottomrule
+\end{tabular}
+\end{table}
+Sphere rows: RCS change is the change of $e_{dB}$ against Mie. Thin triangles raise the entry error of
+the fast preset to $10^{-2}$; the RCS still moves by $<0.002$\,dB.
 
 
 %======================================================================================
