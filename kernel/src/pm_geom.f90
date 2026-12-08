@@ -22,7 +22,6 @@ module pm_geom
   public :: seg_tri_dist
   public :: seg_tri_at
   public :: pt_tri
-  public :: pt_tri_at
   public :: pt_seg_at
   public :: seg_seg_at
 

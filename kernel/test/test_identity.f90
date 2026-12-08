@@ -12,7 +12,7 @@ program test_identity
 ! Interfaces
   use pm_geom, only: cross3, tri_normal
   use pm_moments, only: pm_mom_point, pm_mom_pw
-  use test_common, only: vt, nodes, check, tri, blocks, moments, opts, run_checks
+  use test_common, only: vt, nodes, check, tri, blocks, moments, opts, area, run_checks
 
   implicit none
 
@@ -129,7 +129,7 @@ contains
 
 ! Local variables
     complex(dp) :: a(10, 10), c(10, 10), x(10, 10, 8), g(10, 2)
-    real(dp) :: f(9, 8), y(3, 3), sc(10, 2), area, e
+    real(dp) :: f(9, 8), y(3, 3), sc(10, 2), e
     integer :: l, u, m, st, io
     logical :: ok
 
@@ -139,7 +139,6 @@ contains
       ok = .true.
       e = 0
       do l = 1, 8
-        area = norm2(cross3(f(4:6, l) - f(1:3, l), f(7:9, l) - f(1:3, l)))/2
         g = 0
         sc = 0
         do u = 1, 8
@@ -158,9 +157,9 @@ contains
                sum(abs(a(1:3, 1:3)), 2) + matmul(abs(c(1:3, 1:3)), abs(matmul(cu, y)))
         end do
         y = tri(f(:, l))
-        e = max(e, maxval(abs(g(1:m, 1) + area/2*shape_integrals(p))/sc(1:m, 1)))
-        if (p.eq.1) e = max(e, maxval(abs(g(1:3, 2) - area/24*(sum(matmul(cu, y)) + &
-             matmul(cu, y)))/sc(1:3, 2)))
+        e = max(e, maxval(abs(g(1:m, 1) + area(f(:, l))/2*shape_integrals(p))/sc(1:m, 1)))
+        if (p.eq.1) e = max(e, maxval(abs(g(1:3, 2) - area(f(:, l))/24* &
+             (sum(matmul(cu, y)) + matmul(cu, y)))/sc(1:3, 2)))
       end do
       call check(ok .and. e.le.bounds(io), 'octahedron, order '//achar(48 + p)// &
            ': the double-layer moments of each face over the closed surface, order '// &
@@ -234,19 +233,18 @@ contains
 ! Local variables
     complex(dp), parameter :: kc(2) = [(2.4_dp, 0.0_dp), (1.0_dp, -1.0_dp)]
     complex(dp) :: z(3, 3, 4)
-    real(dp) :: r(3, 3, 2), q(3, 3), ce(3), n(3), l(3), gm(3, 3, 2), area, sg, e
+    real(dp) :: r(3, 3, 2), q(3, 3), ce(3), n(3), l(3), gm(3, 3, 2), ar, sg, e
     integer :: ia, ib, ik, is, perm(3), st
     logical :: ok
 
     q = tri(vt)
     ce = sum(q, 2)/3
-    n = cross3(q(:, 2) - q(:, 1), q(:, 3) - q(:, 1))
-    area = norm2(n)/2
-    n = n/(2*area)
+    n = tri_normal(q)
+    ar = area(vt)
     l = norm2(q(:, [3, 1, 2]) - q(:, [2, 3, 1]), dim=1)
     do ib = 1, 3
       do ia = 1, 3
-        gm(ia, ib, :) = l(ia)*l(ib)/(4*area)*[dot_product(ce - q(:, ia), &
+        gm(ia, ib, :) = l(ia)*l(ib)/(4*ar)*[dot_product(ce - q(:, ia), &
              ce - q(:, ib)) + sum((q - spread(ce, 2, 3))**2)/12, &
              dot_product(n, cross3(q(:, ib) - ce, q(:, ia) - ce))]
       end do
@@ -283,12 +281,11 @@ contains
 
 ! Local variables
     complex(dp) :: pw(10, 2)
-    real(dp) :: q(3, 3), u(3, 2), area, e
+    real(dp) :: q(3, 3), u(3, 2), e
     integer :: p, m, st, io
     logical :: ok
 
     q = tri(vt)
-    area = norm2(cross3(q(:, 2) - q(:, 1), q(:, 3) - q(:, 1)))/2
     u = reshape([0.36_dp, 0.48_dp, 0.8_dp, 0.6_dp, 0.0_dp, -0.8_dp], [3, 2])
     do io = 1, 2
       ok = .true.
@@ -298,10 +295,10 @@ contains
         pw = 1
         call pm_mom_pw(q, p, (0.0_dp, 0.0_dp), u, opts(ords(io)), pw, st)
         ok = ok .and. st.eq.0
-        e = max(e, maxval(abs(pw(1:m, :) - spread(area*shape_integrals(p), 2, 2))))
+        e = max(e, maxval(abs(pw(1:m, :) - spread(area(vt)*shape_integrals(p), 2, 2))))
       end do
-      call check(ok .and. e.le.bounds(io)*area, 'plane-wave moments at k = 0: the '// &
-           'integrals of the shapes of orders 1 to 3, order '// &
+      call check(ok .and. e.le.bounds(io)*area(vt), 'plane-wave moments at k = 0: '// &
+           'the integrals of the shapes of orders 1 to 3, order '// &
            trim(merge('default', '32     ', io.eq.1)))
     end do
 
@@ -397,7 +394,7 @@ contains
 
     q = reshape(v, [3, 3])
     l = norm2(q(:, [3, 1, 2]) - q(:, [2, 3, 1]), dim=1)
-    s2 = (norm2(cross3(q(:, 2) - q(:, 1), q(:, 3) - q(:, 1)))/2)**2
+    s2 = area(v)**2
     lg = log(1 - 2*l/sum(l))
     r(1) = -4*s2/3*sum(lg/l)
     do j = 1, 3

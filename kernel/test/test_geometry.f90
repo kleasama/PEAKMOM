@@ -288,7 +288,7 @@ contains
 
 
 !=========================================================================================
-! The relative difference of A (3 x 3) of x from that of y, from its transpose.
+! The relative difference of A (3 x 3) of x from that of y.
 
   pure real(dp) function adif(x, y)
     implicit none
@@ -302,6 +302,9 @@ contains
     return
   end function adif
 
+
+!=========================================================================================
+! The relative difference of A (3 x 3) of x from the transpose of that of y.
 
   pure real(dp) function swapdif(x, y)
     implicit none
