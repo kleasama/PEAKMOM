@@ -169,4 +169,4 @@ jobs:
       - run: |
           call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
           dumpbin /dependents lib\peakmom.dll | findstr /i "libif libmmd svml" && exit /b 1
-          cmake --install kernel/build/release && dir "%LOCALAPPDATA%\Programs\peakmom\bin\peakmom.dll"
+          cmake --build kernel/build/release --target install && dir kernel\build\release\inst\bin\peakmom.dll
