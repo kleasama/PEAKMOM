@@ -78,3 +78,8 @@
   is: unittest against brute force, reciprocity, finite differences, Mie; coverage gate 95 %
   doc: [tab:cv-src]
   src: [curved/test_curved.py, Makefile#curved]
+- id: curved.tutorial
+  is: interactive browser page; integration steps of the five classes with live points and error charts
+  doc: [tab:cv-src]
+  src: [curved/tutorial.html#touchRule]
+  uses: [curved.touch, curved.near, curved.outer, curved.orders]
