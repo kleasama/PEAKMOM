@@ -1575,7 +1575,7 @@ Windows Intel & oneAPI prompt, \code{FC=ifx}, \code{CC=icx}: \code{cmake --prese
 MSVC-style options; Intel runtime static; \code{libiomp5md.dll} copied to \code{lib/} for
 \code{peakmom\_bench}. No step needs administrator rights\\
 presets & \code{release} (default), \code{debug}, \code{coverage}; install prefix
-\code{kernel/build/<preset>/inst} (\code{--prefix} to change)\\
+\code{<build>/inst} (\code{--prefix} to change)\\
 output & \code{lib/}: \code{peakmom.so}, \code{.dylib}, \code{.dll}\\
 flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cost-model=dynamic};
 no \code{-funroll-loops} (wrong results with GCC 16.2 on arm64)\\
