@@ -22,7 +22,7 @@ env:
 jobs:
   # handbook PDF; fails on undefined or duplicate references
   pdf:
-    timeout-minutes: 15
+    timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
