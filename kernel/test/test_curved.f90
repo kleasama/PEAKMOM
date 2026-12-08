@@ -3,7 +3,8 @@
 ! pairs against the prototype curved/ (literals from validation/curved_reference.py);
 ! forced order against the frozen order; reciprocity; classes; frozen orders; status.
 ! Near pairs: prototype, flat input against the planar entry, reciprocity, orders, static
-! moments against a composite rule, curvature limit.
+! moments against a composite rule, curvature limit.  Skew triangles and narrow wedges;
+! touching pairs at |k| diameter 16.
 ! Runs the checks named on the command line.
 
 program test_curved
@@ -315,6 +316,16 @@ contains
       call flat_touch(p)
     case ('prototype_touch_1', 'prototype_touch_2', 'prototype_touch_3')
       call prototype_touch(p)
+    case ('skew_flat_1', 'skew_flat_2', 'skew_flat_3')
+      call skew(p, .false., 15.0_dp, 33.0_dp)
+    case ('skew_curved_1', 'skew_curved_2', 'skew_curved_3')
+      call skew(p, .true., 15.0_dp, 33.0_dp)
+    case ('thin_1', 'thin_2', 'thin_3')
+      call skew(p, .true., 8.2_dp, 8.2_dp)
+    case ('near_gap')
+      call near_gap()
+    case ('touch_kd16_1', 'touch_kd16_2', 'touch_kd16_3')
+      call touch_kd16(p)
     case ('near_prototype')
       call near_prototype()
     case ('near_flat')
@@ -595,16 +606,192 @@ contains
 
 
 !=========================================================================================
-! Frozen touching orders: self 10, edge 12, vertex 10 or 14 for kd > 4; + (p - 1).
+! Triangle with base angles al, be (degrees) against itself (ic = 1), its mirror image
+! folded to a wedge of 20 deg about the longest edge (2), its image through the vertex
+! of the widest angle, turned by 40 deg (3).  Mid nodes moved by b along the normals.
+
+  subroutine skew_pair(ic, b, al, be, vp, xt, xs)
+    implicit none
+
+! Parameters
+    integer, value :: ic
+    real(dp), value :: b, al, be
+    real(dp), intent(out) :: vp(9, 2), xt(3, 6), xs(3, 6)
+
+! Local variables
+    real(dp), parameter :: deg = acos(-1.0_dp)/180
+    real(dp) :: ta, tb, h, c(3), a(3), bb(3), cw, sw, d1(3), d2(3)
+
+    ta = tan(al*deg)
+    tb = tan(be*deg)
+    h = ta*tb/(ta + tb)
+    a = [0.0_dp, 0.0_dp, 0.0_dp]
+    bb = [1.0_dp, 0.0_dp, 0.0_dp]
+    c = [h/ta, h, 0.0_dp]
+    vp(:, 1) = [a, bb, c]
+    if (ic.eq.1) then
+      vp(:, 2) = vp(:, 1)
+    else if (ic.eq.2) then
+      cw = cos(20*deg)
+      sw = sin(20*deg)
+      vp(:, 2) = [bb, a, c(1), h*cw, h*sw]
+    else
+      cw = cos(40*deg)
+      sw = sin(40*deg)
+      vp(:, 1) = [c, a, bb]
+      d1 = a - c
+      d2 = bb - c
+      vp(:, 2) = [c, c - [d1(1), cw*d1(2) - sw*d1(3), sw*d1(2) + cw*d1(3)], &
+           c - [d2(1), cw*d2(2) - sw*d2(3), sw*d2(2) + cw*d2(3)]]
+    end if
+    xt = cnodes(vp(:, 1), b)
+    xs = cnodes(vp(:, 2), merge(-b, b, ic.eq.2))
+    if (ic.eq.2) xs(:, 6) = xt(:, 6)
+
+! Finished
+    return
+  end subroutine skew_pair
+
+
+!=========================================================================================
+! Pair ic of triangles with base angles al, be (degrees) at the frozen orders, four
+! blocks within 1e-6 of the largest L entry:
+! flat nodes against the planar entry at order 32; curved nodes against order 26.
+
+  subroutine skew(ic, curved, al, be)
+    implicit none
+
+! Parameters
+    integer, value :: ic
+    logical, value :: curved
+    real(dp), value :: al, be
+
+! Local variables
+    complex(dp) :: z(3, 3, 4), zr(3, 3, 4)
+    real(dp) :: r(3, 3, 2), rr(3, 3, 2), vp(9, 2), xt(3, 6), xs(3, 6)
+    integer :: st, sr, op
+
+    call skew_pair(ic, merge(al/1250, 0.0_dp, curved), al, be, vp, xt, xs)
+    st = cblocks(xt, xs, kc, 15, 0, z, r)
+    if (curved) then
+      sr = cblocks(xt, xs, kc, 15, 26, zr, rr)
+    else
+      sr = blocks(vp(:, 1), vp(:, 2), kc, 1, 1, 15, 32, zr, rr)
+    end if
+    call check(st.eq.0 .and. sr.eq.0, 'skew pair: status')
+    do op = 1, 4
+      call check(maxval(abs(z(:, :, op) - zr(:, :, op))).lt. &
+           1.0e-6_dp*max(maxval(abs(zr(:, :, 1))), maxval(abs(zr(:, :, op)))), &
+           'skew pair, frozen orders: '//'L nLK nK'(2*op - 1:2*op))
+    end do
+
+! Finished
+    return
+  end subroutine skew
+
+
+!=========================================================================================
+! Stacked sheets z = 0.15 (x^2 + y^2) and the same + 0.005 (gap 0.005 diameter): frozen
+! orders against order 32 within 1e-6.
+
+  subroutine near_gap()
+    implicit none
+
+! Local variables
+    complex(dp) :: z(3, 3, 4), zr(3, 3, 4)
+    real(dp) :: r(3, 3, 2), rr(3, 3, 2), xt(3, 6), xs(3, 6)
+    integer :: st, sr, op
+
+    xt = cnodes([0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.5_dp, 0.866_dp, &
+         0.0_dp], 0.0_dp)
+    xs = xt
+    xs(1, :) = xs(1, :) + 0.3_dp
+    xs(2, :) = xs(2, :) + 0.2_dp
+    xt(3, :) = 0.15_dp*(xt(1, :)**2 + xt(2, :)**2)
+    xs(3, :) = 0.15_dp*(xs(1, :)**2 + xs(2, :)**2) + 0.005_dp
+    st = cblocks(xt, xs, (4.0_dp, 0.0_dp), 15, 0, z, r)
+    sr = cblocks(xt, xs, (4.0_dp, 0.0_dp), 15, 32, zr, rr)
+    call check(st.eq.0 .and. sr.eq.0, 'stacked sheets: status')
+    do op = 1, 4
+      call check(maxval(abs(z(:, :, op) - zr(:, :, op))).lt. &
+           1.0e-6_dp*max(maxval(abs(zr(:, :, 1))), maxval(abs(zr(:, :, op)))), &
+           'stacked sheets, gap 0.005: '//'L nLK nK'(2*op - 1:2*op))
+    end do
+
+! Finished
+    return
+  end subroutine near_gap
+
+
+!=========================================================================================
+! Curved touching pair (1, is) at |k| diameter 16: frozen orders against order 26 within
+! 1e-6.
+
+  subroutine touch_kd16(is)
+    implicit none
+
+! Parameters
+    integer, value :: is
+
+! Local variables
+    complex(dp) :: z(3, 3, 4), zr(3, 3, 4), kk
+    real(dp) :: r(3, 3, 2), rr(3, 3, 2), dm
+    integer :: st, sr, op, i, j
+
+    dm = 0
+    do i = 1, 3
+      do j = 1, 3
+        dm = max(dm, norm2(xc(:, i, 1) - xc(:, j, 1)), norm2(xc(:, i, is) - xc(:, j, is)))
+      end do
+    end do
+    kk = cmplx(16/dm, 0.0_dp, dp)
+    st = cblocks(xc(:, :, 1), xc(:, :, is), kk, 15, 0, z, r)
+    sr = cblocks(xc(:, :, 1), xc(:, :, is), kk, 15, 26, zr, rr)
+    call check(st.eq.0 .and. sr.eq.0, 'touching pair, kd 16: status')
+    do op = 1, 4
+      call check(maxval(abs(z(:, :, op) - zr(:, :, op))).lt. &
+           1.0e-6_dp*max(maxval(abs(zr(:, :, 1))), maxval(abs(zr(:, :, op)))), &
+           'touching pair, kd 16, frozen orders: '//'L nLK nK'(2*op - 1:2*op))
+    end do
+
+! Finished
+    return
+  end subroutine touch_kd16
+
+
+!=========================================================================================
+! Frozen touching orders per class and kd band (Table 12.3); + (p - 1).
 
   subroutine touch_orders()
     implicit none
 
-    call check(pm_ctouch_order(pm_ckind_self, 1.0_dp, 1).eq.10, 'self: 10')
-    call check(pm_ctouch_order(pm_ckind_edge, 9.0_dp, 2).eq.13, 'edge, p 2: 13')
-    call check(pm_ctouch_order(pm_ckind_vertex, 4.0_dp, 1).eq.10, 'vertex, kd 4: 10')
-    call check(pm_ctouch_order(pm_ckind_vertex, 4.1_dp, 3).eq.16, &
-         'vertex, kd 4.1, p 3: 16')
+! Local variables
+    integer :: n(4)
+
+    call pm_ctouch_order(pm_ckind_self, 1.0_dp, 1, 1.0_dp, n)
+    call check(all(n.eq.[10, 10, 10, 12]), 'self')
+    call pm_ctouch_order(pm_ckind_self, 12.1_dp, 2, 1.0_dp, n)
+    call check(all(n.eq.[13, 13, 13, 15]), 'self, kd 12.1, p 2')
+    call pm_ctouch_order(pm_ckind_edge, 8.0_dp, 1, 1.0_dp, n)
+    call check(all(n.eq.10), 'edge, kd 8')
+    call pm_ctouch_order(pm_ckind_edge, 9.0_dp, 2, 1.0_dp, n)
+    call check(all(n.eq.13), 'edge, kd 9, p 2')
+    call pm_ctouch_order(pm_ckind_edge, 16.0_dp, 1, 1.0_dp, n)
+    call check(all(n.eq.14), 'edge, kd 16')
+    call pm_ctouch_order(pm_ckind_vertex, 4.0_dp, 1, 1.0_dp, n)
+    call check(all(n.eq.[10, 12, 10, 12]), 'vertex, kd 4')
+    call pm_ctouch_order(pm_ckind_vertex, 4.1_dp, 3, 1.0_dp, n)
+    call check(all(n.eq.[16, 16, 12, 16]), 'vertex, kd 4.1, p 3')
+    call pm_ctouch_order(pm_ckind_vertex, 13.0_dp, 1, 1.0_dp, n)
+    call check(all(n.eq.[20, 14, 12, 14]), 'vertex, kd 13')
+    call pm_ctouch_order(pm_ckind_vertex, 1.0_dp, 1, 0.119_dp, n)
+    call check(all(n.eq.[10, 18, 16, 18]), 'vertex, thin')
+    call pm_ctouch_order(pm_ckind_edge, 1.0_dp, 1, 0.059_dp, n)
+    call check(all(n.eq.[10, 10, 24, 24]), 'edge, very thin')
+    call pm_ctouch_order(pm_ckind_self, 1.0_dp, 2, 0.12_dp, n)
+    call check(all(n.eq.[11, 11, 11, 13]), 'self, q at the limit')
+    call pm_ctouch_order(pm_ckind_self, 1.0_dp, 1, 0.1_dp, n)
+    call check(all(n.eq.[10, 10, 10, 18]), 'self, thin')
 
 ! Finished
     return

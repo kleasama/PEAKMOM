@@ -1871,8 +1871,9 @@ The integrand is analytic in the four variables on a curved pair also
 (\eqref{eq:cv-d}: $\vc x-\vc y=\xi[\vc J\vc z+\tfrac\xi2\vc H[\vc z,\vc z]]$ on a self pair). The
 prototype uses the regions of Sauter and Schwab: 6 (self), 5 (edge), 2 (vertex), Gauss rule with $n$
 points per variable. The radial integral is by rule, not by the Legendre moments of \eqref{eq:tay}.
-This rule has no sinh maps: it converges slowly for a least angle below $30^\circ$ and for a wedge
-below $20^\circ$, on flat triangles as on curved ones (Table~\ref{tab:cv-acc}).
+The prototype rule has no sinh maps: it converges slowly for a least angle below $30^\circ$ and for a
+wedge below $20^\circ$, on flat triangles as on curved ones (Table~\ref{tab:cv-acc}). The library adds
+them: Section~\ref{sec:cv-shape}.
 \begin{algo}{Touching block (\code{touch.touch\_blocks}, \code{quad.rule\_self}, \code{rule\_edge}, \code{rule\_vertex})}\label{alg:cv-touch}
 \item \code{Mesh.shared}: number of shared vertices; local vertex orders of $T$ and $T'$.
 \item Rule points in the local frames; \code{from\_local} to the frames of the triangles.
@@ -1950,7 +1951,8 @@ $\kappa_d\le16$.}\label{tab:cv-orders}
 \toprule
 route & order & value\\
 \midrule
-touching & $n$ & self 10, edge 12, vertex 10 (14 if $\kappa_d>4$); plus $p-1$\\
+touching, prototype & $n$ & self 10, edge 12, vertex 10 (14 if $\kappa_d>4$); plus $p-1$\\
+touching, library & $n_1..n_4$ & Table~\ref{tab:cv-ftouch}\\
 near & outer base order & 12 (as planar)\\
 near & level $Q$ of $g$, of $\nabla g$ & 2, 1\\
 near & remainder rule & $12\times12$ ($\kappa_d\le4$), $14\times14$\\
@@ -2195,8 +2197,8 @@ flat input equals the planar entry ($10^{-11}$ at high order); prototype & done\
 ($10^{-13}$); flat input equals the planar entry; PIFA, Table~\ref{tab:cv-fnear} & done\\
 4 & point and plane-wave entries, Python, MEX & near potentials, far rule, wrappers & prototype
 ($10^{-11}$); flat input; Mie and extinction through the entries, Table~\ref{tab:cv-fcall} & done\\
-5 & skew shapes, thin triangles, gaps below 0.02 & face rules of \code{pm\_touch} & accuracy corpus,
-$10^{-6}$ & open\\
+5 & skew shapes, thin triangles, gaps below 0.02 & sinh maps in the direction variables & shape
+corpus, $10^{-6}$: Section~\ref{sec:cv-shape} & done\\
 6 & fewer flops, SIMD, fast preset, orders frozen again & \code{pm\_static\_lanes}, instruction counts &
 counts per class against planar & open\\
 \bottomrule
@@ -2296,6 +2298,84 @@ hold $2\cdot10^{-7}$ (gap 0.04, $kd=15$)\\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\section{Robust shapes}
+\label{sec:cv-shape}
+Step 5. Cause of the slow convergence: in the regions of \eqref{eq:cv-touch} the direction
+$\vc d=(\vc x-\vc y)/(\xi e_1)$ on the chords is linear in one or two variables, and $|\vc d|$ has a
+least value that is small for skew, thin or folded pairs. A Gauss rule does not resolve $|\vc d|^{-q}$
+there. Fix: a sinh map about the least point, one line at a time (\code{line\_rule}):
+\begin{equation}
+|\vc a+e\,\vc b|^2\propto(e-t_0)^2+h^2,\quad
+t_0=-\frac{\vc a\cdot\vc b}{|\vc b|^2}\ \text{clamped to }[0,1],\quad
+e=t_0+h\sinh s,\quad \dd e=h\cosh s\dd s ,
+\label{eq:cv-sinh}
+\end{equation}
+Gauss points in $s$; $h$: distance of the complex root from $t_0$, at least $10^{-6}$.
+\begin{table}[H]
+\centering
+\caption{Direction rules of the library (\code{pm\_curved.f90}). Variables: $\xi$, $e_1$ Gauss;
+the rest as listed.}\label{tab:cv-frule}
+\begin{tabular}{@{}lp{58mm}p{66mm}@{}}
+\toprule
+class & direction on the chords & rule\\
+\midrule
+self & $\vc p+e_3\vc q$ per region & $e_2$ Gauss; $e_3$ by \eqref{eq:cv-sinh} (\code{direction\_rule})\\
+vertex & $\vc x=\xi(1-e,e)$, $\vc y=\xi e_2(1-e',e')$ & $e$ and $e'$ by \eqref{eq:cv-sinh}; $e_2$ Gauss\\
+edge & $\vc c+u\vc a+v\vc b$ on a square or on the triangle $v\le u$ & apex: point of the domain
+nearest the foot of the origin on the plane of $\vc d$; sub-triangles from the apex to each side; angle
+and ray by \eqref{eq:cv-sinh} (\code{edge\_rule})\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Frozen touching orders of the library at $p=1$ (\code{pm\_ctouch\_order}): points in $\xi$,
+$e_1$ and the two last variables; plus $p-1$. Thin pair, $q$ = least height on the longest chord /
+diameter: $q<0.12$ adds 6, $q<0.06$ adds 14 points to the marked variables.}\label{tab:cv-ftouch}
+\begin{tabular}{@{}llll@{}}
+\toprule
+class & $\kappa_d$ & $n_1,n_2,n_3,n_4$ & thin: added to\\
+\midrule
+vertex & $\le4$ & 10, 12, 10, 12 & $n_2,n_3,n_4$\\
+ & $\le12$ & 14, 14, 10, 14 & \\
+ & $\le16$ & 20, 14, 12, 14 & \\
+edge & $\le8$ & 10, 10, 10, 10 & $n_3,n_4$\\
+ & $\le12$ & 12, 12, 12, 12 & \\
+ & $\le16$ & 14, 14, 14, 14 & \\
+self & $\le12$ & 10, 10, 10, 12 & $n_4$\\
+ & $\le16$ & 12, 12, 12, 14 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Shape corpus, frozen orders, four blocks, $\kappa_d$ 0.5 to 16, $p=1$; reference: 22 to 34
+points per variable. Largest error relative to the largest entry of the block (at least $10^{-3}$ of
+\code{L}).}\label{tab:cv-fshape}
+\begin{tabular}{@{}p{86mm}l@{}}
+\toprule
+case & error\\
+\midrule
+self, least angle $60^\circ$ to $10^\circ$ & $6\cdot10^{-7}$\\
+edge, least angle $60^\circ$ to $10^\circ$, wedge $180^\circ$ to $8^\circ$ & $9\cdot10^{-7}$\\
+edge, least angle $12^\circ$ and wedge $10^\circ$ & $2\cdot10^{-6}$\\
+vertex, least angle $60^\circ$ to $10^\circ$ & $7\cdot10^{-7}$\\
+thin (two angles equal), aspect 6 and 12, self, edge, vertex & $6\cdot10^{-7}$\\
+thin, aspect 25 & $2\cdot10^{-8}$ (reference: $10^{-7}$)\\
+vertex at the widest angle of a thin pair, image through the vertex: aspect 12; 25 & $7\cdot10^{-7}$; $2\cdot10^{-5}$\\
+near, stacked sheets, gap $\ge0.005$ diameter (aspect 1, 4); $\ge0.01$ (aspect 12) & $10^{-6}$\\
+near, stacked sheets, gap 0.002; 0.0005 & $2\cdot10^{-5}$; $8\cdot10^{-4}$\\
+near, slit in one surface, gap 0.02 to 0.0005, aspect 1 and 12 & $4\cdot10^{-7}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Findings. The orders of Table~\ref{tab:cv-orders} (touching, prototype) miss $10^{-6}$ at $\kappa_d=16$
+(vertex $7\cdot10^{-5}$, edge $2\cdot10^{-5}$, self $3\cdot10^{-6}$): the $\kappa_d$ bands of
+Table~\ref{tab:cv-ftouch} repair this. Stacked sheets below gap 0.005: the outer rule limits (centres
+from the chords; the sampled gap does not resolve this band); a forced order 24 to 32 gives $10^{-6}$ to
+gap 0.002. Time of one touching pair, $p=1$, \code{L} / four blocks: self 11 / 22\,ms, edge 20 /
+26\,ms, vertex 4.5 / 6\,ms; $p=3$: 0.1 to 0.6\,s (step 6).
 
 \section{Conformal PIFA benchmark}
 \label{sec:cv-pifa}
@@ -2413,10 +2493,10 @@ Tests: \code{cd curved \&\& python3 -m unittest} (\code{make curved}: with line 
 \toprule
 item & state\\
 \midrule
-touching rule & no sinh maps: least angle below $30^\circ$ and wedges below $20^\circ$ miss $10^{-6}$ (Table~\ref{tab:cv-acc}).\\
-close pairs & gap below 0.02 diameter: not tested.\\
+touching rule & prototype: no sinh maps (Table~\ref{tab:cv-acc}). Library: Table~\ref{tab:cv-fshape}.\\
+close pairs & library: stacked sheets hold $10^{-6}$ to gap 0.005 diameter (Table~\ref{tab:cv-fshape}).\\
 thin triangles in a solve & PIFA size 0.25 (wall triangles 12:1): power check $6\cdot10^{-7}$; $10^{-8}$ or better for 4:1 and below.\\
-thin triangles & not tested; the closed forms lose digits as in Section~\ref{sec:near}.\\
+thin triangles & library: $10^{-6}$ to aspect 12; above, vertex pairs at the widest angle miss it (Table~\ref{tab:cv-fshape}).\\
 points on the surface & \code{point\_moments}: not supported (finite part of $M^{-3}_{00}$ at $w=0$).\\
 $\kappa_d$ & orders validated to 16; real $k$ in the solver; one complex-$k$ check of \eqref{eq:cv-pot}.\\
 series \eqref{eq:cv-series} & needs $|c_3+c_4|<R_0^2$: curvature times diameter below about 1.\\

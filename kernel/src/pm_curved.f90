@@ -56,12 +56,23 @@ module pm_curved
   real(dp), parameter :: far_kd(2) = [1.0_dp, 4.0_dp]
   integer, parameter :: far_n(3, 6) = reshape([12, 12, 12, 10, 10, 12, 8, 8, 10, &
        6, 6, 10, 5, 6, 10, 4, 6, 10], [3, 6])
-! Frozen touching orders at p = 1 for vertex, edge, self; vertex if kd > touch_kd.
-  integer, parameter :: touch_n(3) = [10, 12, 10]
-  integer, parameter :: touch_phase = 14
-  real(dp), parameter :: touch_kd = 4.0_dp
+! Frozen touching orders at p = 1 (Table 12.3): n (4) per kd band (limits touch_kd) of
+! vertex, edge, self.
+  real(dp), parameter :: touch_kd(2, 3) = reshape([4.0_dp, 12.0_dp, 8.0_dp, 12.0_dp, &
+       12.0_dp, 12.0_dp], [2, 3])
+  integer, parameter :: touch_n(4, 3, 3) = reshape([10, 12, 10, 12, 14, 14, 10, 14, 20, &
+       14, 12, 14, 10, 10, 10, 10, 12, 12, 12, 12, 14, 14, 14, 14, 10, 10, 10, 12, 10, &
+       10, 10, 12, 12, 12, 12, 14], [4, 3, 3])
+! Thin shapes: height / diameter q below touch_q (i) adds touch_add (i) points to the
+! sinh variables of the class (touch_dim: vertex, edge, self).
+  real(dp), parameter :: touch_q(2) = [0.12_dp, 0.06_dp]
+  integer, parameter :: touch_add(0:2) = [0, 6, 14]
+  logical, parameter :: touch_dim(4, 3) = reshape([.false., .true., .true., .true., &
+       .false., .false., .true., .true., .false., .false., .false., .true.], [4, 3])
+! Remainder points of near pairs: near_phase if kd > near_kd.
+  real(dp), parameter :: near_kd = 4.0_dp
 ! Frozen near orders: base order of the outer sinh rule; remainder points per dimension,
-! near_phase if kd > touch_kd.  Oscillation points per panel: at most near_extra.
+! near_phase if kd > near_kd.  Oscillation points per panel: at most near_extra.
   integer, parameter :: near_outer = 12
   integer, parameter :: near_rem = 12
   integer, parameter :: near_phase = 14
@@ -266,7 +277,7 @@ contains
 
 ! Local variables
     real(dp) :: r, ka, kd
-    integer :: kind, n, nrem
+    integer :: kind, n, nrem, nt(4)
 
     status = pm_err_invalid_argument
     if (ft%p.lt.1 .or. ft%p.ne.fs%p .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.-1 .or. &
@@ -290,8 +301,9 @@ contains
       if (n.le.0) n = pm_cfar_order(r, kd, ft%p)
       call far_blocks(ft, fs, k, ops, n, zl, znl, zk, znk)
     else
-      if (n.le.0) n = pm_ctouch_order(kind, kd, ft%p)
-      call touch_blocks(ft, fs, kind, k, ops, n, zl, znl, zk, znk)
+      nt = n
+      if (n.le.0) call pm_ctouch_order(kind, kd, ft%p, min(shape_q(ft), shape_q(fs)), nt)
+      call touch_blocks(ft, fs, kind, k, ops, nt, zl, znl, zk, znk)
       if (kind.eq.pm_ckind_self .and. iand(ops, 12).ne.0) &
            call identity_terms(ft, fs, ops, i4k, i4nk)
     end if
@@ -303,22 +315,40 @@ contains
 
 
 !=========================================================================================
-! Frozen touching order: points per dimension for class kind, kd, degree p.
+! Frozen touching orders n (4) for class kind, kd, degree p, least height / diameter q of
+! the pair: points in xi, e1 and the two last variables of the rule (self, vertex: e2,
+! e3; edge: side, ray of edge_rule).
 
-  pure integer function pm_ctouch_order(kind, kd, p)
+  pure subroutine pm_ctouch_order(kind, kd, p, q, n)
     implicit none
 
 ! Parameters
     integer, value :: kind, p
-    real(dp), value :: kd
+    real(dp), value :: kd, q
+    integer, intent(out) :: n(4)
 
-    pm_ctouch_order = touch_n(kind) + p - 1
-    if (kind.eq.pm_ckind_vertex .and. kd.gt.touch_kd) &
-         pm_ctouch_order = touch_phase + p - 1
+    n = touch_n(:, 1 + count(kd.gt.touch_kd(:, kind)), kind) + p - 1
+    n = n + merge(touch_add(count(q.lt.touch_q)), 0, touch_dim(:, kind))
 
 ! Finished
     return
-  end function pm_ctouch_order
+  end subroutine pm_ctouch_order
+
+
+!=========================================================================================
+! Height on the longest chord / diameter of the chord triangle of f.
+
+  pure real(dp) function shape_q(f)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: f
+
+    shape_q = norm2(cross3(f%v(:, 2) - f%v(:, 1), f%v(:, 3) - f%v(:, 1)))/f%dm**2
+
+! Finished
+    return
+  end function shape_q
 
 
 !=========================================================================================
@@ -332,7 +362,7 @@ contains
     integer, intent(out) :: n, nrem
 
     n = near_outer
-    nrem = merge(near_phase, near_rem, kd.gt.touch_kd)
+    nrem = merge(near_phase, near_rem, kd.gt.near_kd)
 
 ! Finished
     return
@@ -511,31 +541,218 @@ contains
 
 
 !=========================================================================================
+! Sinh rule of a variable e in [0, 1] of a kernel nearly singular where |a + e b| is
+! least: Gauss points g and weights gw (n) on [0, 1] become e = t0 + h sinh(s), t0 the
+! least point clamped to [0, 1], h its distance to the complex root (at least h_min).
+
+  pure subroutine line_rule(a, b, n, g, gw)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: a(3), b(3)
+    integer, value :: n
+    real(dp), intent(inout) :: g(:), gw(:)
+
+! Local variables
+    real(dp), parameter :: h_min = 1.0e-6_dp
+    real(dp) :: bb, t0, tc, h, sa, sb, s
+    integer :: i
+
+    bb = dot_product(b, b)
+    if (.not.(bb.gt.0.0_dp)) return
+    t0 = -dot_product(a, b)/bb
+    h = max(dot_product(a, a)/bb - t0*t0, 0.0_dp)
+    ! Least point outside [0, 1]: centre at the nearer end, h the distance to the root.
+    tc = min(max(t0, 0.0_dp), 1.0_dp)
+    h = max(sqrt(h + (t0 - tc)**2), h_min)
+    t0 = tc
+    sa = asinh(-t0/h)
+    sb = asinh((1 - t0)/h)
+    do i = 1, n
+      s = sa + (sb - sa)*g(i)
+      g(i) = t0 + h*sinh(s)
+      gw(i) = gw(i)*(sb - sa)*h*cosh(s)
+    end do
+
+! Finished
+    return
+  end subroutine line_rule
+
+
+!=========================================================================================
+! line_rule of a direction variable e: the local point of fam (vertex order o) moves
+! along the line p + e q of the chord frame.
+
+  pure subroutine direction_rule(fam, o, p, q, n, g, gw)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: fam
+    integer, intent(in) :: o(3)
+    real(dp), intent(in) :: p(2), q(2)
+    integer, value :: n
+    real(dp), intent(inout) :: g(:), gw(:)
+
+! Local variables
+    real(dp) :: t(3, 2)
+
+    t(:, 1) = fam%v(:, o(2)) - fam%v(:, o(1))
+    t(:, 2) = fam%v(:, o(3)) - fam%v(:, o(1))
+    call line_rule(p(1)*t(:, 1) + p(2)*t(:, 2), q(1)*t(:, 1) + q(2)*t(:, 2), n, g, gw)
+
+! Finished
+    return
+  end subroutine direction_rule
+
+
+!=========================================================================================
+! Edge pair, region ir: x - y = xi e1 D, D = c + u a + v b on the chords, (u, v) =
+! (e2, e3) on the unit square (region 1) or (e2, e2 e3) on the triangle v <= u.  Rule in
+! (u, v): triangles from the apex (point of the domain nearest to the foot of 0 on the
+! plane of D) to each side; nth points along the side, nrh along the ray, both by
+! line_rule.  Rows of nrh points: e2, e3, weight w (nrh, nrow); nrow <= 4 nth.
+
+  pure subroutine edge_rule(ft, fs, ot, os, ir, nth, nrh, e2, e3, w, nrow)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: ft, fs
+    integer, intent(in) :: ot(3), os(3)
+    integer, value :: ir, nth, nrh
+    real(dp), intent(out) :: e2(:, :), e3(:, :), w(:, :)
+    integer, intent(out) :: nrow
+
+! Local variables
+    real(dp), parameter :: sq(2, 4) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 1.0_dp, &
+         1.0_dp, 0.0_dp, 1.0_dp], [2, 4])
+    real(dp) :: t1(3), t2(3), tp(3), c(3), a(3), b(3), poly(2, 4), f(2), apex(2), q(2)
+    real(dp) :: gaa, gab, gbb, det, d2, best, s, p1(2), p2(2), jd, da(3), dir(2), e(3)
+    real(dp) :: gt(pm_gauss_max_n), wt(pm_gauss_max_n), gr(pm_gauss_max_n)
+    real(dp) :: wr(pm_gauss_max_n), u, v
+    integer :: np, l, it, i, st
+    logical :: inside
+
+    t1 = ft%v(:, ot(2)) - ft%v(:, ot(1))
+    t2 = ft%v(:, ot(3)) - ft%v(:, ot(1))
+    tp = fs%v(:, os(3)) - fs%v(:, os(1))
+    select case (ir)
+    case (1)
+      c = t1 - tp
+      a = tp
+      b = t2 - t1
+    case (2)
+      c = t2 - t1
+      a = t1 - tp
+      b = tp
+    case (3)
+      c = t2 - t1
+      a = -t2
+      b = t1 - tp
+    case (4)
+      c = t1 - tp
+      a = t2 - t1
+      b = -t2
+    case default
+      c = t2 - t1
+      a = t1 - tp
+      b = -t2
+    end select
+    np = merge(4, 3, ir.eq.1)
+    poly = sq
+    if (ir.ne.1) poly(:, 3) = [1.0_dp, 1.0_dp]
+    ! Foot of 0 on the plane of D; parallel a, b: centroid.
+    gaa = dot_product(a, a)
+    gab = dot_product(a, b)
+    gbb = dot_product(b, b)
+    det = gaa*gbb - gab*gab
+    f = sum(poly(:, 1:np), 2)/np
+    if (det.gt.1.0e-12_dp*gaa*gbb) then
+      f(1) = (-dot_product(a, c)*gbb + dot_product(b, c)*gab)/det
+      f(2) = (-dot_product(b, c)*gaa + dot_product(a, c)*gab)/det
+    end if
+    ! Apex: f, or the nearest point of the sides.
+    inside = .true.
+    best = huge(best)
+    apex = f
+    do l = 1, np
+      p1 = poly(:, l)
+      p2 = poly(:, mod(l, np) + 1)
+      if ((p2(1) - p1(1))*(f(2) - p1(2)) - (p2(2) - p1(2))*(f(1) - p1(1)).lt.0) &
+           inside = .false.
+      s = min(max(dot_product(f - p1, p2 - p1)/dot_product(p2 - p1, p2 - p1), 0.0_dp), &
+           1.0_dp)
+      q = p1 + s*(p2 - p1)
+      d2 = sum((f - q)**2)
+      if (d2.lt.best) then
+        best = d2
+        apex = q
+      end if
+    end do
+    if (inside) apex = f
+    da = c + apex(1)*a + apex(2)*b
+    nrow = 0
+    do l = 1, np
+      p1 = poly(:, l)
+      p2 = poly(:, mod(l, np) + 1)
+      jd = abs((p1(1) - apex(1))*(p2(2) - apex(2)) - (p1(2) - apex(2))*(p2(1) - apex(1)))
+      if (jd.lt.1.0e-12_dp) cycle
+      call pm_gauss_1d(nth, gt, wt, st)
+      ! D along the side: c + p1 (a, b) + theta (p2 - p1) (a, b).
+      call line_rule(c + p1(1)*a + p1(2)*b, (p2(1) - p1(1))*a + (p2(2) - p1(2))*b, nth, &
+           gt, wt)
+      do it = 1, nth
+        nrow = nrow + 1
+        dir = p1 + gt(it)*(p2 - p1) - apex
+        e = dir(1)*a + dir(2)*b
+        call pm_gauss_1d(nrh, gr, wr, st)
+        call line_rule(da, e, nrh, gr, wr)
+        do i = 1, nrh
+          u = apex(1) + gr(i)*dir(1)
+          v = apex(2) + gr(i)*dir(2)
+          e2(i, nrow) = u
+          e3(i, nrow) = merge(v, v/u, ir.eq.1)
+          w(i, nrow) = wt(it)*wr(i)*gr(i)*jd/merge(1.0_dp, u, ir.eq.1)
+        end do
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine edge_rule
+
+
+!=========================================================================================
 ! Touching blocks (self, edge, vertex) by the relative rules with n points per cube
 ! dimension, eq. (12.16); no extraction.  Self pair, nL: mean of the integrand at (x, y)
 ! and (y, x), eq. (12.20).  Real integrand factors are summed with the complex kernels
 ! g, kappa in strips of n points.
 
-  pure subroutine touch_blocks(ft, fs, kind, k, ops, n, zl, znl, zk, znk)
+  pure subroutine touch_blocks(ft, fs, kind, k, ops, nn, zl, znl, zk, znk)
     implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
     complex(dp), value :: k
-    integer, value :: kind, ops, n
+    integer, value :: kind, ops
+    integer, intent(in) :: nn(4)
     complex(dp), intent(inout) :: zl(:, :), znl(:, :), zk(:, :), znk(:, :)
 
 ! Local variables
-    integer, parameter :: mb = pm_max_bf
-    real(dp) :: g(pm_gauss_max_n), gw(pm_gauss_max_n), xl(2), yl(2), jac
+    integer, parameter :: mb = pm_max_bf, mg = pm_gauss_max_n
+    real(dp), parameter :: pl(2, 3) = reshape([-1.0_dp, 1.0_dp, 1.0_dp, 0.0_dp, -1.0_dp, &
+         1.0_dp], [2, 3])
+    real(dp), parameter :: ql(2, 3) = reshape([1.0_dp, 0.0_dp, -1.0_dp, 1.0_dp, 0.0_dp, &
+         -1.0_dp], [2, 3])
+    real(dp) :: g(mg, 4), gw(mg, 4), g2(mg), gw2(mg), g4(mg), gw4(mg), xl(2), yl(2), jac
+    real(dp) :: e2r(nn(4), 4*nn(3)), e3r(nn(4), 4*nn(3)), w23(nn(4), 4*nn(3))
     real(dp) :: x(3), y(3), wt(4, mb), wnt(3, mb), ws(4, mb), wns(3, mb)
     real(dp) :: wty(4, mb), wnty(3, mb), wsx(4, mb), wnsx(3, mb), d(3), dxf(3)
-    real(dp) :: r(n), er(n), ei(n), w(n), nd(mb), ndy(mb)
-    real(dp) :: tl(mb, mb, n), td(mb, mb, n), tnl(mb, mb, n), tnd(mb, mb, n)
-    real(dp) :: tk(mb, mb, n), tnk(mb, mb, n)
+    real(dp) :: r(nn(4)), er(nn(4)), ei(nn(4)), w(nn(4)), nd(mb), ndy(mb)
+    real(dp) :: tl(mb, mb, nn(4)), td(mb, mb, nn(4)), tnl(mb, mb, nn(4))
+    real(dp) :: tnd(mb, mb, nn(4)), tk(mb, mb, nn(4)), tnk(mb, mb, nn(4))
     complex(dp) :: sl(mb, mb), sd(mb, mb), snl(mb, mb), snd(mb, mb), sk(mb, mb)
     complex(dp) :: snk(mb, mb), gg, kap, ik
-    integer :: ot(3), os(3), ir, i1, i2, i3, i4, ia, ib, nbt, nbs, st
+    integer :: ot(3), os(3), ir, i1, i2, i3, i4, ia, ib, nbt, nbs, st, n, nrow
     logical :: wl, wnl, wk, wnk, pv
 
     nbt = ft%nbf
@@ -546,7 +763,10 @@ contains
     wnk = iand(ops, 8).ne.0
     pv = wnl .and. kind.eq.pm_ckind_self
     ik = cmplx(0.0_dp, 1.0_dp, dp)*k
-    call pm_gauss_1d(n, g, gw, st)
+    do i1 = 1, 4
+      call pm_gauss_1d(nn(i1), g(:, i1), gw(:, i1), st)
+    end do
+    n = nn(4)
     call local_orders(ft, fs, ot, os)
     sl(1:nbt, 1:nbs) = 0
     sd(1:nbt, 1:nbs) = 0
@@ -555,12 +775,40 @@ contains
     sk(1:nbt, 1:nbs) = 0
     snk(1:nbt, 1:nbs) = 0
     do ir = 1, regions(kind)
-      do i1 = 1, n
-        do i2 = 1, n
-          do i3 = 1, n
+      ! Direction variables by sinh rules.  Self: x - y = xi e1 e2 (p + e3 q).  Vertex:
+      ! x = xi (1 - e, e), y = xi e2 (1 - e', e'); (e, e') = (e1, e3), region 2: (e3, e1).
+      g2 = g(:, 2)
+      gw2 = gw(:, 2)
+      g4 = g(:, 4)
+      gw4 = gw(:, 4)
+      if (kind.eq.pm_ckind_self) then
+        i1 = ir - merge(3, 0, ir.gt.3)
+        call direction_rule(ft, ot, pl(:, i1), ql(:, i1), n, g4, gw4)
+      else if (kind.eq.pm_ckind_vertex .and. ir.eq.1) then
+        call direction_rule(ft, ot, pl(:, 2), ql(:, 2), nn(2), g2, gw2)
+        call direction_rule(fs, os, pl(:, 2), ql(:, 2), n, g4, gw4)
+      else if (kind.eq.pm_ckind_vertex) then
+        call direction_rule(fs, os, pl(:, 2), ql(:, 2), nn(2), g2, gw2)
+        call direction_rule(ft, ot, pl(:, 2), ql(:, 2), n, g4, gw4)
+      end if
+      ! Rows of n points in (e2, e3): product rule, or the edge rule.
+      if (kind.eq.pm_ckind_edge) then
+        call edge_rule(ft, fs, ot, os, ir, nn(3), n, e2r, e3r, w23, nrow)
+      else
+        nrow = nn(3)
+        do i3 = 1, nrow
+          e2r(:, i3) = g(i3, 3)
+          e3r(:, i3) = g4(1:n)
+          w23(:, i3) = gw(i3, 3)*gw4(1:n)
+        end do
+      end if
+      do i1 = 1, nn(1)
+        do i2 = 1, nn(2)
+          do i3 = 1, nrow
             do i4 = 1, n
-              call touch_region(kind, ir, g(i1), g(i2), g(i3), g(i4), xl, yl, jac)
-              w(i4) = jac*gw(i1)*gw(i2)*gw(i3)*gw(i4)
+              call touch_region(kind, ir, g(i1, 1), g2(i2), e2r(i4, i3), e3r(i4, i3), &
+                   xl, yl, jac)
+              w(i4) = jac*gw(i1, 1)*gw2(i2)*w23(i4, i3)
               call point_weights(ft, own_point(ot, xl), x, wt, wnt)
               call point_weights(fs, own_point(os, yl), y, ws, wns)
               d = y - x

@@ -104,6 +104,14 @@
         kernel/src/pm_api.f90#peakmom_eval_tested_pair_curved, kernel/peakmom.h#peakmom_eval_tested_pair_curved]
   uses: [curved.design, curved.orders, curved.ops, api.tested_pair, route.far, curved.port.near]
   tests: [curved.port.tests]
+- id: curved.port.shape
+  is: sinh maps in the direction variables of touching rules; orders by kd and thin band; shape corpus
+  doc: [sec:cv-shape, eq:cv-sinh, tab:cv-frule, tab:cv-ftouch, tab:cv-fshape]
+  src: [kernel/src/pm_curved.f90#line_rule, kernel/src/pm_curved.f90#direction_rule,
+        kernel/src/pm_curved.f90#edge_rule, kernel/src/pm_curved.f90#pm_ctouch_order,
+        kernel/src/pm_curved.f90#shape_q]
+  uses: [curved.port, curved.touch, route.touch]
+  tests: [curved.port.tests]
 - id: curved.port.callbacks
   is: Fortran curved point potentials (A, Phi, grad Phi, C) and plane-wave moments of f, n x f; wrappers
   doc: [tab:cv-fcall, tab:cv-fmie, eq:cv-potl, eq:cv-grad]
