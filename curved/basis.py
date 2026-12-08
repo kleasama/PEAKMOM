@@ -64,6 +64,13 @@ class Space:
         self.K = np.zeros((nt, fit.shape[0], nbf, 4))
         self.K[..., :3] = np.einsum('mn,tnce,ane->tmac', fit, J, val)
         self.K[..., 3] = np.einsum('mn,an->ma', fit, div)
+        # y x (J fh) and y divh fh: polynomials of degree p + 3, for the gradient kernel, eq. (12.18)
+        x = tri_rule(p + 6)[0]
+        y = mesh.y(np.arange(nt), x)
+        F = np.einsum('nm,tmac->tnac', monomials(x, p + 1), self.K)
+        fit = np.linalg.pinv(monomials(x, p + 3))
+        self.YxF = np.einsum('mn,tnac->tmac', fit, np.cross(y[:, :, None], F[..., :3]))
+        self.Ydiv = np.einsum('mn,tnc,tna->tmac', fit, y, F[..., 3])
         # one unknown per edge point (shared by two triangles, opposite sign), then the interior functions
         edges, dof = {}, np.zeros((nt, nbf), np.int64)
         for t, tri in enumerate(mesh.T):
@@ -78,6 +85,11 @@ class Space:
         self.P = np.zeros((nt*nbf, self.N))                     # local function -> signed unknown
         self.P[np.arange(nt*nbf), np.abs(dof).ravel() - 1] = np.sign(dof).ravel()
 
-    def weights(self, u, w):
-        """f dS and div f dS at rule points (u, w): (nt, n, nbf, 4)."""
-        return np.einsum('n,nm,tmac->tnac', w, monomials(u, self.p + 1), self.K)
+    def weights(self, u, w, rotated=False):
+        """f dS and div f dS at rule points (u, w): (nt, n, nbf, 4).  rotated: n x f dS, (nt, n, nbf, 3)."""
+        W = np.einsum('n,nm,tmac->tnac', w, monomials(u, self.p + 1), self.K)
+        if not rotated:
+            return W
+        nt = self.mesh.nt
+        n = self.mesh.normal(np.repeat(np.arange(nt), len(u)), np.tile(u, (nt, 1))).reshape(nt, len(u), 1, 3)
+        return np.cross(n, W[..., :3])

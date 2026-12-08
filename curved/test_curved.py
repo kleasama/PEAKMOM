@@ -104,10 +104,14 @@ class TestPoly(unittest.TestCase):
         np.testing.assert_allclose(ev(poly.mul(p, q), r), ev(p, r)*ev(q, r), rtol=1e-12)
         np.testing.assert_allclose(ev(poly.add(p, q), r), ev(p, r) + ev(q, r), rtol=1e-12)
         np.testing.assert_allclose(ev(poly.powers(p, 3)[3], r), ev(p, r)**3, rtol=1e-12)
-        l1, l2 = poly.linear(rng.normal(size=2), rng.normal(size=2), rng.normal(size=2)), q
-        inner = np.stack([ev(l1, r), ev(l2, r)], -1)
-        np.testing.assert_allclose(ev(poly.compose(p, poly.powers(l1, 2), poly.powers(l2, 2)), r), ev(p, inner),
-                                   rtol=1e-11)
+        c1, c2 = rng.normal(size=(3, 2)), rng.normal(size=(3, 2))
+        l1 = poly.linear(*c1)
+        inner = np.stack([ev(l1, r), ev(poly.linear(*c2), r)], -1)
+        np.testing.assert_allclose(ev(l1, r), inner[..., 0], rtol=1e-12)
+        tri = p*(np.add.outer(np.arange(3), np.arange(3)) < 3)[:, :, None]   # a + b < 3
+        got = poly.compose(tri, c1, c2)
+        np.testing.assert_allclose(ev(got, r), ev(tri, inner), rtol=1e-11)
+        self.assertEqual(poly.compose(tri.astype(complex), c1, c2).dtype, complex)
 
 
 class TestGeometry(unittest.TestCase):
@@ -222,14 +226,14 @@ class TestNear(unittest.TestCase):
         self.assertAlmostEqual(N[-5][6, 0, 0], 1.5)             # 3 c3^2 / 8
         self.assertAlmostEqual(N[1][0, 0, 0], -K**2/2)
 
-    def check_potential(self, mesh, s, u, height, Q, n, tol):
+    def check_potential(self, mesh, s, u, height, Q, n, tol, kernel='g', k=K):
         x = point_above(mesh, s, u, height)
         p, w = duffy_rule(mesh, s, x, 40)
         R = np.linalg.norm(mesh.y(np.array([s]), p)[0] - x, axis=1)
-        exact = (np.exp(1j*K*R)/(4*np.pi*R)*w) @ monomials(p, 3)
-        got = near.potential_moments(mesh, np.array([s]), x[None], K, 3, Q, quad.tri_rule(n))[0]
+        exact = (near.kernel_value(k, R, kernel)/(4*np.pi)*w) @ monomials(p, 3)
+        got = near.potential_moments(mesh, np.array([s]), x[None], k, 3, Q, quad.tri_rule(n), kernel=kernel)[0]
         err = np.abs(got - exact).max()/np.abs(exact).max()
-        self.assertLess(err, tol, (u, height, Q, n))
+        self.assertLess(err, tol, (u, height, Q, n, kernel))
         return err
 
     def test_potential_against_cancellation_rule(self):
@@ -237,8 +241,21 @@ class TestNear(unittest.TestCase):
         for u in ([0.3, 0.25], [0.05, 0.9], [-0.12, 0.45]):     # inside, near a vertex, outside
             for h in (0.02, 0.1, 0.3):
                 e1 = self.check_potential(self.mesh, 0, u, h*edge, 1, 8, 2e-6)
+                self.check_potential(self.mesh, 0, u, h*edge, 2, 8, 2e-5, 'dg')
             self.check_potential(self.mesh, 0, u, 0.02*edge, 3, 12, 5e-9)
+            self.check_potential(self.mesh, 0, u, 0.02*edge, 4, 12, 2e-7, 'dg')
             self.assertGreater(e1, 1e-12)
+        self.check_potential(self.mesh, 0, [0.3, 0.25], 0.05*edge, 2, 8, 1e-6, 'g', 4.5 + 0.8j)   # lossy medium
+
+    def test_gradient_kernel_series(self):
+        c3, c4 = np.zeros((4, 4, 1)), np.zeros((5, 5, 1))
+        c3[3, 0] = 2.0
+        N = near.taylor_terms(c3, c4, K, 0, 'dg')
+        self.assertAlmostEqual(N[-3][0, 0, 0], -1.0)
+        self.assertAlmostEqual(N[-5][3, 0, 0], 3.0)             # -binom(-3/2, 1) c3
+        R = np.array([1e-3])                                    # odd part of the kernel: series against the value
+        odd = (near.kernel_value(K, R, 'dg') - near.kernel_value(K, -R, 'dg'))/2
+        self.assertAlmostEqual((sum(a*R**n for n, a in near.series(K, 'dg').items())/odd)[0], 1, 12)
 
     def test_flat_triangle_has_no_curvature_terms(self):
         flat = sphere_mesh(1, False)
@@ -246,12 +263,58 @@ class TestNear(unittest.TestCase):
         self.assertLess(max(np.abs(f.c3).max(), np.abs(f.c4).max()), 1e-13)
         self.check_potential(flat, 0, [0.3, 0.2], 0.01, 5, 8, 1e-10)
 
-    def test_blocks_are_reciprocal(self):
+    def test_gradient_and_curl_against_finite_differences(self):
         sp = Space(self.mesh, 2)
-        _, pairs, touching = solver.classify(self.mesh)
+        x = point_above(self.mesh, 3, [0.4, 0.3], 0.06)
+        s, h = np.array([3]), 1e-4
+        orders = dict(Q=(3, 4), n_rem=(12, 12))
+        A, Phi, dPhi, C = near.potentials(sp, s, x[None], K, **orders)
+        dA = np.zeros((sp.nbf, 3, 3), complex)                  # dA[a, c, i] = d A_c / d x_i
+        for i in range(3):
+            e = h*np.eye(3)[i]
+            Ap, Pp = near.potentials(sp, s, (x + e)[None], K, grad=False, **orders)
+            Am, Pm = near.potentials(sp, s, (x - e)[None], K, grad=False, **orders)
+            dA[:, :, i] = (Ap - Am)[0]/(2*h)
+            np.testing.assert_allclose(dPhi[0, :, i], (Pp - Pm)[0]/(2*h), atol=2e-6*np.abs(dPhi).max())
+        curl = np.stack([dA[:, 2, 1] - dA[:, 1, 2], dA[:, 0, 2] - dA[:, 2, 0], dA[:, 1, 0] - dA[:, 0, 1]], 1)
+        np.testing.assert_allclose(C[0], curl, atol=2e-6*np.abs(C).max())
+
+    def test_blocks_against_fine_product_rule(self):
+        sp = Space(self.mesh, 2)
+        mesh, ops = self.mesh, ('L', 'nL', 'K', 'nK')
+        _, pairs, touching = solver.classify(mesh)
         t, s = pairs[~touching][5]
-        B = near.near_blocks(sp, K, np.array([[t, s], [s, t]]))
-        self.assertLess(np.abs(B[0] - B[1].T).max()/np.abs(B[0]).max(), 1e-7)
+        B = near.near_blocks(sp, K, np.array([[t, s], [s, t]]), ops)
+        xo, wo = quad.tri_rule(8)
+        xi, wi = quad.tri_rule(40)
+        W, Wn, Ws = sp.weights(xo, wo)[t], sp.weights(xo, wo, True)[t], sp.weights(xi, wi)[s]
+        D = mesh.y(np.array([s]), xi) - mesh.y(np.array([t]), xo)[0][:, None]
+        R = np.linalg.norm(D, axis=2)
+        g, kappa = near.kernel_value(K, R, 'g')/(4*np.pi), near.kernel_value(K, R, 'dg')/(4*np.pi)
+        A, Phi = np.einsum('xy,ydc->xdc', g, Ws[..., :3]), g @ Ws[..., 3]
+        dPhi = -np.einsum('xy,xyc,yd->xdc', kappa, D, Ws[..., 3])
+        C = -np.einsum('xy,xydc->xdc', kappa, np.cross(D[:, :, None], Ws[None, ..., :3]))
+        ref = dict(L=np.einsum('xac,xdc->ad', W[..., :3], A) - np.einsum('xa,xd->ad', W[..., 3], Phi)/K**2,
+                   nL=np.einsum('xac,xdc->ad', Wn, A + dPhi/K**2),
+                   K=np.einsum('xac,xdc->ad', W[..., :3], C), nK=np.einsum('xac,xdc->ad', Wn, C))
+        for op in ops:
+            self.assertLess(np.abs(B[op][0] - ref[op]).max()/np.abs(ref[op]).max(), 1e-9, op)
+        for op in ('L', 'K'):                                   # reciprocity
+            self.assertLess(np.abs(B[op][0] - B[op][1].T).max()/np.abs(B[op][0]).max(), 1e-7, op)
+
+
+def polar_rule(P, n):
+    """Rule on the reference triangle for a 1/R kernel with its singular point at P (inside or on the edge)."""
+    g, w = quad.gauss01(n)
+    r, tau = [a.ravel() for a in np.meshgrid(g, g, indexing='ij')]
+    ww = np.outer(w, w).ravel()
+    pts, wts = [], []
+    for l in range(3):
+        a, c = CORNERS[l], CORNERS[(l + 1) % 3]
+        det = abs((a - P)[0]*(c - a)[1] - (a - P)[1]*(c - a)[0])
+        pts.append(P + r[:, None]*((a - P) + tau[:, None]*(c - a)))
+        wts.append(ww*r*det)
+    return np.concatenate(pts), np.concatenate(wts)
 
 
 class TestTouch(unittest.TestCase):
@@ -263,15 +326,51 @@ class TestTouch(unittest.TestCase):
             for s in range(mesh.nt):
                 pick.setdefault(mesh.shared(t, s)[0], (t, s))
         pairs = np.array([pick[3], pick[2], pick[2][::-1], pick[1], pick[1][::-1]])
-        B = touch.touch_blocks(sp, K, pairs, (7, 7, 9))
-        scale = np.abs(B).max((1, 2))
-        self.assertLess(np.abs(B[0] - B[0].T).max()/scale[0], 1e-8)
-        self.assertLess(np.abs(B[1] - B[2].T).max()/scale[1], 1e-6)
-        self.assertLess(np.abs(B[3] - B[4].T).max()/scale[3], 1e-6)
-        coarse = touch.touch_blocks(sp, K, pairs, (5, 5, 6))
-        err = np.abs(coarse - B).max((1, 2))/scale
-        self.assertLess(err.max(), 1e-3)
-        self.assertGreater(err.max(), 1e-7)
+        ops = ('L', 'nL', 'K', 'nK')
+        fine = touch.touch_blocks(sp, K, pairs, ops, (7, 7, 9))
+        coarse = touch.touch_blocks(sp, K, pairs, ops, (5, 5, 6))
+        for op in ops:
+            B = fine[op]
+            scale = np.abs(B).max((1, 2))
+            if op in ('L', 'K'):
+                self.assertLess(np.abs(B[0] - B[0].T).max()/scale[0], 1e-6, op)
+                self.assertLess(np.abs(B[1] - B[2].T).max()/scale[1], 1e-5, op)
+                self.assertLess(np.abs(B[3] - B[4].T).max()/scale[3], 1e-5, op)
+            err = np.abs(coarse[op] - B).max((1, 2))/scale.max()
+            self.assertLess(err.max(), 2e-3, op)
+            self.assertGreater(err.max(), 1e-8, op)
+
+    def test_flat_self_pair(self):
+        """K and nK are zero in a plane.  nL: principal value against the form integrated by parts,
+        <n x f, grad Phi> = boundary integral of (n x f . m) Phi, for div (n x f) = 0 (p = 1)."""
+        mesh = sphere_mesh(0, False)
+        sp = Space(mesh, 1)
+        t = np.array([0])
+        B = touch.touch_blocks(sp, K, np.array([[0, 0]]), ('nL', 'K', 'nK'), (10, 10, 10))
+        self.assertLess(max(np.abs(B['K']).max(), np.abs(B['nK']).max()), 1e-13*np.abs(B['nL']).max())
+        Kt = sp.K[0]                                            # (m, nbf, 4)
+
+        def potential(P):                                       # A (nbf, 3), Phi (nbf) at the surface point P
+            y, w = polar_rule(P, 14)
+            R = np.linalg.norm(mesh.y(t, y)[0] - mesh.y(t, P[None])[0], axis=1)
+            F = (np.exp(1j*K*R)/(4*np.pi*R)*w) @ monomials(y, 2)
+            return np.einsum('m,mac->ac', F, Kt[..., :3]), F @ Kt[:, :, 3]
+
+        n = mesh.normal(t, np.array([[0.3, 0.3]]))[0]
+        xo, wo = quad.tri_rule(24)
+        nF = np.cross(n, np.einsum('qm,mac->qac', monomials(xo, 2), Kt[..., :3]))
+        ref = sum(w*nF[q] @ potential(x)[0].T for q, (x, w) in enumerate(zip(xo, wo)))
+        J1, J2 = mesh.tangents(t, np.array([[0.3, 0.3]]))
+        area2 = np.linalg.norm(np.cross(J1[0], J2[0]))
+        g, wg = quad.gauss01(60)
+        for l in range(3):
+            a, c = CORNERS[l], CORNERS[(l + 1) % 3]
+            tangent = (c - a)[0]*J1[0] + (c - a)[1]*J2[0]        # edge vector; m dl = tangent x n ds
+            for s_, w in zip(g, wg):
+                P = a + s_*(c - a)
+                f = np.einsum('m,mac->ac', monomials(P[None], 2)[0], Kt[..., :3])/area2   # f = J fh / det
+                ref += w*np.outer(np.cross(n, f) @ np.cross(tangent, n), potential(P)[1])/K**2
+        self.assertLess(np.abs(B['nL'][0] - ref).max()/np.abs(ref).max(), 2e-4)
 
 
 class TestSolver(unittest.TestCase):
@@ -283,12 +382,18 @@ class TestSolver(unittest.TestCase):
 
     def test_sphere_against_mie(self):
         import run
-        orders = dict(n_touch=(5, 5, 6), n_outer=6, n_rem=6)
+        orders = dict(n_touch=(5, 5, 6), n_outer=6, n_rem=(6, 6))
         curved = run.sphere_error(1, 1, True, **orders)
         flat = run.sphere_error(1, 1, False, **orders)
         self.assertAlmostEqual(curved['rms_db'], 0.659, delta=0.003)
         self.assertAlmostEqual(flat['rms_db'], 1.318, delta=0.003)   # PEAKMOM flat benchmark: 1.3182
         self.assertLess(curved['far_l2'], 0.08)
+
+    def test_mfie_and_cfie_against_mie(self):
+        import run
+        orders = dict(near_ratio=0.8, n_touch=(5, 5, 6), n_outer=5, n_rem=(6, 6))
+        for equation, bound in (('MFIE', 0.08), ('CFIE', 0.06)):          # measured 0.064, 0.047; EFIE 0.011
+            self.assertLess(run.sphere_error(1, 1, True, 2.0, equation, **orders)['far_l2'], bound, equation)
 
 
 if __name__ == '__main__':

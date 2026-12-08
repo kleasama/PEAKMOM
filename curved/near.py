@@ -52,10 +52,23 @@ def binomial(alpha, j):
     return out
 
 
-def taylor_terms(c3, c4, k, Q):
-    """Numerators N_d of T_Q = sum_d N_d(rho) R0^d for 4 pi g = e^{ikR}/R, eqs. (12.8) to (12.11)."""
-    a = {-1: 1.0, 1: -k**2/2, 3: k**4/24, 5: -k**6/720}        # odd powers of R in e^{ikR}/R
-    P3, P4 = poly.powers(c3, Q + 1), poly.powers(c4, (Q + 1)//2)
+def series(k, kernel):
+    """Odd powers of R: 4 pi g = e^{ikR}/R ('g');  4 pi g'(R)/R = (ikR - 1) e^{ikR}/R^3 ('dg')."""
+    if kernel == 'g':
+        return {-1: 1.0, 1: -k**2/2, 3: k**4/24, 5: -k**6/720}
+    return {-3: -1.0, -1: -k**2/2, 1: k**4/8, 3: -k**6/144, 5: k**8/5760}
+
+
+def kernel_value(k, R, kernel):
+    e = np.exp(1j*k*R)
+    return e/R if kernel == 'g' else (1j*k*R - 1)*e/R**3
+
+
+def taylor_terms(c3, c4, k, Q, kernel='g'):
+    """Numerators N_d of T_Q = sum_d N_d(rho) R0^d, eqs. (12.8) to (12.11)."""
+    a = series(k, kernel)
+    top = Q - min(a)
+    P3, P4 = poly.powers(c3, top), poly.powers(c4, top//2)
     N = {}
     for n, an in a.items():
         for i in range(Q - n + 1):
@@ -66,68 +79,111 @@ def taylor_terms(c3, c4, k, Q):
     return N
 
 
-def potential_moments(mesh, s, x, k, degree, Q=1, rule=None, steps=1):
-    """int over triangle s of u^m e^{ikR}/(4 pi R) du, monomials m of degree <= `degree`, eq. (12.15).
+class Expansion:
+    """Frame, Cholesky map and static moments of the points x (B, 3) against the triangles s (B,).
+    One object serves both kernels."""
 
-    s (B,), x (B, 3): (B, number of monomials).  rule: fixed rule on the reference triangle for the remainder.
-    """
-    ps, ws = rule if rule is not None else tri_rule(8)
-    f = frame(mesh, s, x, steps)
-    N = taylor_terms(f.c3, f.c4, k, Q)
-    # Cholesky map s = L^T (rho - rho0), eq. (12.12): R0^2 = w2 + |s|^2
-    l11 = np.sqrt(f.G[:, 0])
-    l21 = f.G[:, 1]/l11
-    l22 = np.sqrt(f.G[:, 2] - l21**2)
-    rho1 = poly.linear(f.rho0[:, 0], 1/l11, -l21/(l11*l22))     # rho as polynomials in s
-    rho2 = poly.linear(f.rho0[:, 1], 0*l11, 1/l22)
-    r = CORNERS[None] - (f.u0 + f.rho0)[:, None]
-    image = np.stack([l11[:, None]*r[..., 0] + l21[:, None]*r[..., 1], l22[:, None]*r[..., 1]], 2)
-    moments = StaticMoments(image, np.sqrt(f.w2))
-    # add-back, eq. (12.13): A[a, b] = int s1^a s2^b T_Q ds / det L
-    top = max(P.shape[0] for P in N.values()) - 1
-    R1, R2 = poly.powers(rho1, top), poly.powers(rho2, top)
-    A = np.zeros((degree + 1, degree + 1, len(s)))
-    for d, P in N.items():
-        Ps = poly.compose(P, R1, R2)
-        for a in range(degree + 1):
-            for b in range(degree + 1 - a):
-                for a2 in range(Ps.shape[0]):
-                    for b2 in range(Ps.shape[1] - a2):
-                        A[a, b] += Ps[a2, b2]*moments.M(d, a + a2, b + b2)
-    A /= l11*l22
-    # weights u^m = (u0 + rho(s))^m as polynomials in s
-    u1, u2 = rho1.copy(), rho2.copy()
-    u1[0, 0] += f.u0[:, 0]
-    u2[0, 0] += f.u0[:, 1]
-    U1, U2 = poly.powers(u1, degree), poly.powers(u2, degree)
-    out = np.zeros((len(s), len(monomial_list(degree))), complex)
-    for m, (i, j) in enumerate(monomial_list(degree)):
-        C = poly.mul(U1[i], U2[j])
-        out[:, m] = np.einsum('abB,abB->B', C, A[:C.shape[0], :C.shape[1]])
-    # remainder (kernel - T_Q) on the fixed rule
-    rho = ps[None] - f.u0[:, None]
-    R = np.linalg.norm(mesh.y(s, ps) - x[:, None], axis=2)
-    q = rho - f.rho0[:, None]
-    R0 = np.sqrt(f.w2[:, None] + f.G[:, :1]*q[..., 0]**2 + 2*f.G[:, 1:2]*q[..., 0]*q[..., 1] + f.G[:, 2:]*q[..., 1]**2)
-    T = sum(poly.evaluate(P, rho)*R0**d for d, P in N.items())
-    out += ((np.exp(1j*k*R)/R - T)*ws) @ monomials(ps, degree)
-    return out/(4*np.pi)
+    def __init__(self, mesh, s, x, steps=1):
+        self.mesh, self.s, self.x = mesh, s, x
+        self.f = f = frame(mesh, s, x, steps)
+        # Cholesky map s = L^T (rho - rho0), eq. (12.12): R0^2 = w2 + |s|^2
+        l11 = np.sqrt(f.G[:, 0])
+        l21 = f.G[:, 1]/l11
+        l22 = np.sqrt(f.G[:, 2] - l21**2)
+        self.det = l11*l22
+        self.rho1 = (f.rho0[:, 0], 1/l11, -l21/(l11*l22))        # rho = c0 + c1 s1 + c2 s2
+        self.rho2 = (f.rho0[:, 1], 0*l11, 1/l22)
+        r = CORNERS[None] - (f.u0 + f.rho0)[:, None]
+        image = np.stack([l11[:, None]*r[..., 0] + l21[:, None]*r[..., 1], l22[:, None]*r[..., 1]], 2)
+        self.static = StaticMoments(image, np.sqrt(f.w2))
+
+    def moments(self, k, degree, Q, rule, kernel='g'):
+        """int over the triangle of u^m kappa(R) du / (4 pi), monomials m of degree <= `degree`, eq. (12.15)."""
+        f, B = self.f, len(self.s)
+        ps, ws = rule
+        N = taylor_terms(f.c3, f.c4, k, Q, kernel)
+        # add-back, eq. (12.13): A[a, b] = int s1^a s2^b T_Q ds / det L
+        A = np.zeros((degree + 1, degree + 1, B), complex)
+        for d, P in N.items():
+            Ps = poly.compose(P, self.rho1, self.rho2)
+            n = Ps.shape[0]
+            M = np.zeros((n + degree, n + degree, B))
+            for a in range(n + degree):
+                for b in range(n + degree - a):
+                    M[a, b] = self.static.M(d, a, b)
+            for a in range(degree + 1):
+                for b in range(degree + 1 - a):
+                    A[a, b] += np.einsum('xyB,xyB->B', Ps, M[a:a + n, b:b + n])
+        A /= self.det
+        # weights u^m = (u0 + rho(s))^m as polynomials in s
+        u1 = poly.linear(self.rho1[0] + f.u0[:, 0], *self.rho1[1:])
+        u2 = poly.linear(self.rho2[0] + f.u0[:, 1], *self.rho2[1:])
+        U1, U2 = poly.powers(u1, degree), poly.powers(u2, degree)
+        out = np.zeros((B, len(monomial_list(degree))), complex)
+        for m, (i, j) in enumerate(monomial_list(degree)):
+            C = poly.mul(U1[i], U2[j])
+            out[:, m] = np.einsum('abB,abB->B', C, A[:C.shape[0], :C.shape[1]])
+        # remainder (kernel - T_Q) on the fixed rule
+        rho = ps[None] - f.u0[:, None]
+        R = np.linalg.norm(self.mesh.y(self.s, ps) - self.x[:, None], axis=2)
+        q = rho - f.rho0[:, None]
+        R0 = np.sqrt(f.w2[:, None] + f.G[:, :1]*q[..., 0]**2 + 2*f.G[:, 1:2]*q[..., 0]*q[..., 1]
+                     + f.G[:, 2:]*q[..., 1]**2)
+        T = sum(poly.evaluate(P, rho)*R0**d for d, P in N.items())
+        out += ((kernel_value(k, R, kernel) - T)*ws) @ monomials(ps, degree)
+        return out/(4*np.pi)
 
 
-def near_blocks(space, k, pairs, Q=1, n_outer=8, n_rem=8):
-    """EFIE blocks <f_t, g f_s> - <div f_t, g div f_s>/k^2 for pairs (np, 2): (np, nbf, nbf), eq. (12.3)."""
+def potential_moments(mesh, s, x, k, degree, Q=1, rule=None, steps=1, kernel='g'):
+    """Moments of one kernel.  s (B,), x (B, 3): (B, number of monomials)."""
+    return Expansion(mesh, s, x, steps).moments(k, degree, Q, rule if rule is not None else tri_rule(8), kernel)
+
+
+def potentials(space, s, x, k, Q=(1, 2), n_rem=(8, 8), grad=True):
+    """Point potentials of the functions of triangles s (B,) at x (B, 3), eq. (12.17):
+    A = int g f dS (B, nbf, 3), Phi = int g div f dS (B, nbf), and with grad
+    grad Phi (B, nbf, 3), C = curl A = int grad g x f dS (B, nbf, 3)."""
+    p, K = space.p, space.K[s]
+    ex = Expansion(space.mesh, s, x)
+    P = ex.moments(k, p + 1, Q[0], tri_rule(n_rem[0]), 'g')
+    A, Phi = np.einsum('bm,bmac->bac', P, K[..., :3]), np.einsum('bm,bma->ba', P, K[..., 3])
+    if not grad:
+        return A, Phi
+    # grad g = -kappa D, D = y - x: polynomial weights y f and f, eq. (12.18)
+    Qm = ex.moments(k, p + 3, Q[1], tri_rule(n_rem[1]), 'dg')
+    Q1 = Qm[:, :K.shape[1]]
+    F = np.einsum('bm,bmac->bac', Q1, K[..., :3])
+    YxF = np.einsum('bm,bmac->bac', Qm, space.YxF[s])
+    dPhi = -(np.einsum('bm,bmac->bac', Qm, space.Ydiv[s]) - x[:, None]*np.einsum('bm,bma->ba', Q1, K[..., 3])[..., None])
+    C = -(YxF - np.cross(x[:, None], F))
+    return A, Phi, dPhi, C
+
+
+def near_blocks(space, k, pairs, ops=('L',), Q=(1, 2), n_outer=8, n_rem=(8, 8)):
+    """Kernel blocks of the pairs (np, 2), Table 12.2: dict op -> (np, nbf, nbf).
+    L: <f, A> - <div f, Phi>/k^2.  nL: <n x f, A + grad Phi/k^2>.  K: <f, C>.  nK: <n x f, C>."""
     mesh = space.mesh
     xo, wo = tri_rule(n_outer)
-    Wt = space.weights(xo, wo)
+    W = space.weights(xo, wo)
+    Wn = space.weights(xo, wo, rotated=True) if {'nL', 'nK'} & set(ops) else None
     X = mesh.y(np.arange(mesh.nt), xo)
-    rule = tri_rule(n_rem)
-    sign = np.array([1, 1, 1, -1/k**2])
-    out = np.zeros((len(pairs), space.nbf, space.nbf), complex)
+    grad = bool({'nL', 'K', 'nK'} & set(ops))
+    out = {op: np.zeros((len(pairs), space.nbf, space.nbf), complex) for op in ops}
     nq = len(wo)
     chunk = max(1, 20000//nq)
     for b0 in range(0, len(pairs), chunk):
         t, s = pairs[b0:b0 + chunk].T
-        pot = potential_moments(mesh, np.repeat(s, nq), X[t].reshape(-1, 3), k, space.p + 1, Q, rule)
-        Fs = np.einsum('bom,bmac->boac', pot.reshape(len(t), nq, -1), space.K[s])*sign
-        out[b0:b0 + chunk] = np.einsum('boac,bodc->bad', Wt[t], Fs)
+        pot = potentials(space, np.repeat(s, nq), X[t].reshape(-1, 3), k, Q, n_rem, grad)
+        A, Phi = pot[0].reshape(len(t), nq, -1, 3), pot[1].reshape(len(t), nq, -1)
+        sl = slice(b0, b0 + chunk)
+        if 'L' in ops:
+            out['L'][sl] = np.einsum('boac,bodc->bad', W[t][..., :3], A) - np.einsum('boa,bod->bad', W[t][..., 3], Phi)/k**2
+        if grad:
+            dPhi, C = (v.reshape(len(t), nq, -1, 3) for v in pot[2:])
+            if 'nL' in ops:
+                out['nL'][sl] = np.einsum('boac,bodc->bad', Wn[t], A + dPhi/k**2)
+            if 'K' in ops:
+                out['K'][sl] = np.einsum('boac,bodc->bad', W[t][..., :3], C)
+            if 'nK' in ops:
+                out['nK'][sl] = np.einsum('boac,bodc->bad', Wn[t], C)
     return out

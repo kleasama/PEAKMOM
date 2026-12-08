@@ -61,6 +61,11 @@ class Mesh:
         c = self.c[t]
         return (c[:, 1] + 2*c[:, 3]*u[:, :1] + c[:, 4]*u[:, 1:], c[:, 2] + c[:, 4]*u[:, :1] + 2*c[:, 5]*u[:, 1:])
 
+    def normal(self, t, u):
+        """Unit normal J1 x J2 / |J1 x J2| at one point per triangle.  u (B, 2): (B, 3)."""
+        n = np.cross(*self.tangents(t, u))
+        return n/np.linalg.norm(n, axis=1)[:, None]
+
     def hessian(self, t):
         """Constant second derivatives H11, H12, H22: (B, 3, 3)."""
         c = self.c[t]
