@@ -24,11 +24,10 @@ static double now(void) {
 
 /* nt triangles verts (nt, 9).  fam 1: RWG (tab NULL); 0: caller tables, per triangle fk (3m nbf),
    df (m nbf), dnxf (m nbf) in a row of tab.  dof (nt, nbf): signed unknown +-(1..n), 0 none.
-   ops: 1 L, 8 nK, 9 both.  orders (nt, nt): order of pair (t, s), or NULL: order for all.
-   z (n, n) column-major, zeroed by the caller.  sec: pair and assembly
+   ops: 1 L, 8 nK, 9 both.  z (n, n) column-major, zeroed by the caller.  sec: pair and assembly
    seconds.  Returns the first nonzero status. */
 int bench_fill(pair_fn pair, int nt, const double *verts, double kre, double kim, int fam, int p,
-               int nbf, const double *tab, const int *dof, int ops, int order, const int *orders, double clre,
+               int nbf, const double *tab, const int *dof, int ops, int order, double clre,
                double clim, double ckre, double ckim, int threads, int n, cplx *z, double *sec) {
   const int m = (p + 1) * (p + 2) / 2, ntab = 5 * m * nbf, nb = nbf * nbf;
   const cplx cl = clre + I * clim, ck = ckre + I * ckim;
@@ -57,8 +56,7 @@ int bench_fill(pair_fn pair, int nt, const double *verts, double kre, double kim
       size_t o = (size_t)q * nb;
       status |= pair(verts + 9 * t, verts + 9 * s, kre, kim, fam, fam, p, nbf, nbf, a,
                      a ? a + 3 * m * nbf : NULL, a ? a + 4 * m * nbf : NULL, b,
-                     b ? b + 3 * m * nbf : NULL, b ? b + 4 * m * nbf : NULL, ops,
-                     orders ? orders[(size_t)t * nt + s] : order,
+                     b ? b + 3 * m * nbf : NULL, b ? b + 4 * m * nbf : NULL, ops, order,
                      ops & 1 ? zl + o : NULL, NULL, NULL, ops & 8 ? zk + o : NULL, NULL,
                      ops & 8 ? ik + o : NULL);
     }

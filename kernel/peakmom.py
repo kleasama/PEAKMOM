@@ -1,6 +1,7 @@
 """NumPy binding of the peakmom library; definitions, layouts: peakmom.h.
 
-Outputs are views in C API index order.  order: 0 default orders, > 0 that order everywhere.
+Outputs are views in C API index order.  order: 0 default orders, > 0 that order everywhere,
+FAST (-1) fast preset (tested pair; point and plane wave: default).
 """
 import ctypes as ct
 import os
@@ -11,6 +12,7 @@ import numpy as np
 OK = 0
 L, NL, K, NK = 1, 2, 4, 8
 TABLES, RWG, NXRWG = 0, 1, 2
+FAST = -1
 EXT = '.dll' if sys.platform == 'win32' else '.dylib' if sys.platform == 'darwin' else '.so'
 
 

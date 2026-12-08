@@ -26,7 +26,7 @@ Galerkin MoM moments and tested blocks over flat triangles; C ABI; Fortran 2018.
 | prose | minimum words; tables; British English; ASD-STE100 |
 | commit | `<area>: <summary>`, author Klearchos Samaras; no co-author lines |
 | change | code, `docs/peakmom.tex`, `kg/` in the same PR; CI green |
-| orders | frozen table only (`orders.frozen`); no run-time ladders or tol |
+| orders | frozen table by default (`orders.frozen`); fast preset `order = -1` (`orders.fast`); no tol |
 | constants | quadrature rules and series terms are compile-time literals (`quad.tables`) |
 | classes | self, edge, vertex, near, far only (`route.classify`) |
 | threads | none in the library; the caller threads (`api.threads`) |

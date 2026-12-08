@@ -22,6 +22,8 @@ module peakmom
        peakmom_nxrwg = 2
   integer(c_int), parameter, public :: peakmom_op_l = 1, peakmom_op_nl = 2, &
        peakmom_op_k = 4, peakmom_op_nk = 8
+! order: fast preset (tested pair).
+  integer(c_int), parameter, public :: peakmom_fast = -1
 
 ! Interface definitions
   interface

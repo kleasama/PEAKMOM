@@ -195,20 +195,7 @@ def bench_lib(pm):
     raise FileNotFoundError('peakmom_bench' + ext + ' (make build)')
 
 
-def ladder(prob, k, ops, kind):
-    """Per-pair orders (nt, nt) of the reference ladder (sec:ladder): D centroid distance, L largest source
-    centroid-to-vertex distance.  Far bands: Dunavant degree 5 (7 points), 3 (6 points), 2 (3 points).
-    D < 2L: 0 (frozen) for 'ref'; for 'ref-all' base order 3 (L), 4 (with nK)."""
-    c = prob.V.mean(1)
-    D = np.linalg.norm(c[:, None] - c[None], axis=2)
-    L = np.linalg.norm(prob.V - c[:, None], axis=2).max(1)[None]
-    lam = 2*np.pi/abs(k)
-    o = np.where(D < 4*L, 5, np.where(D < np.maximum(10*L, 2*lam), 3, 2))
-    o[D < 2*L] = 0 if kind == 'ref' else 4 if ops & 8 else 3
-    return np.ascontiguousarray(o, np.int32)
-
-
-def fill(pm, lib, prob, k, ops, cl, ck, order=0, threads=1, orders=None):
+def fill(pm, lib, prob, k, ops, cl, ck, order=0, threads=1):
     """Z (N, N) Fortran order, and (pair seconds, assembly seconds)."""
     Z = np.zeros((prob.N, prob.N), complex, order='F')
     V = np.ascontiguousarray(prob.V.reshape(-1, 9))
@@ -218,7 +205,6 @@ def fill(pm, lib, prob, k, ops, cl, ck, order=0, threads=1, orders=None):
                         I(pm.RWG if prob.tab is None else pm.TABLES), I(prob.p), I(prob.rt.nbf),
                         None if prob.tab is None else prob.tab.ctypes.data_as(P),
                         np.ascontiguousarray(prob.dof).ctypes.data_as(P), I(ops), I(order),
-                        None if orders is None else orders.ctypes.data_as(P),
                         D(cl.real), D(cl.imag), D(ck.real), D(ck.imag), I(threads), I(prob.N),
                         Z.ctypes.data_as(P), sec)
     if st:
@@ -295,8 +281,7 @@ def run(a, pm=None):
     threads = lib.bench_threads(a.threads)
 
     t0 = time.perf_counter()
-    orders = None if getattr(a, 'ladder', 'none') == 'none' else ladder(prob, k, ops, a.ladder)
-    Z, (t_pair, t_asm) = fill(pm, lib, prob, complex(k), ops, complex(cl), complex(ck), a.order, a.threads, orders)
+    Z, (t_pair, t_asm) = fill(pm, lib, prob, complex(k), ops, complex(cl), complex(ck), a.order, a.threads)
     if getattr(a, 'truth', -1) >= 0:                    # entry error against order a.truth (0: frozen)
         Zt = fill(pm, lib, prob, complex(k), ops, complex(cl), complex(ck), a.truth, max(a.threads, 4))[0]
         entry = np.abs(Z - Zt).max()/np.abs(Zt).max()
@@ -337,7 +322,7 @@ def run(a, pm=None):
                 alpha=a.alpha if a.form == 'L|nK' else '', ka=ka0, eps_r=eps, k=k, dir_deg=tuple(a.dir),
                 pol_deg=a.pol, order=a.order, solver=a.solver, tol=a.tol if a.solver == 'gmres' else '',
                 iterations=its, threads=threads, fill_s=t_fill, pairs_s=t_pair, assembly_s=t_asm,
-                ladder=getattr(a, 'ladder', 'none'), entry_err=entry if getattr(a, 'truth', -1) >= 0 else '',
+                entry_err=entry if getattr(a, 'truth', -1) >= 0 else '',
                 excitation_s=t_exc, solve_s=t_solve, us_per_pair=1e6*t_pair/len(prob.V)**2,
                 rcs_rms_db=np.sqrt(np.mean(db**2)), far_l2=np.linalg.norm(F - Fm)/np.linalg.norm(Fm),
                 current_l2=cur)
@@ -488,9 +473,8 @@ def main(argv=None):
     ap.add_argument('--dir', type=float, nargs=2, default=(0.0, 0.0), metavar=('THETA', 'PHI'),
                     help='propagation direction [deg]')
     ap.add_argument('--pol', type=float, default=0.0, help='E angle from theta-hat of the direction [deg]')
-    ap.add_argument('--order', type=int, default=0, help='0: frozen orders; > 0: that order on every route')
-    ap.add_argument('--ladder', choices=('none', 'ref', 'ref-all'), default='none',
-                    help='per-pair orders of a reference solver (sec:ladder); none: --order')
+    ap.add_argument('--order', type=int, default=0,
+                    help='0: frozen orders; > 0: that order on every route; -1: fast preset')
     ap.add_argument('--truth', type=int, default=-1, help='>= 0: also report the entry error against that order')
     ap.add_argument('--solver', choices=('lu', 'gmres'), default='lu')
     ap.add_argument('--tol', type=float, default=1e-6, help='GMRES relative residual')

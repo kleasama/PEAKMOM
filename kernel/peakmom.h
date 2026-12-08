@@ -16,7 +16,9 @@ enum { PEAKMOM_OK = 0, PEAKMOM_NULL_ARGUMENT = 1, PEAKMOM_INVALID_ARGUMENT = 2,
 enum { PEAKMOM_TABLES = 0, PEAKMOM_RWG = 1, PEAKMOM_NXRWG = 2 };
 enum { PEAKMOM_OP_L = 1, PEAKMOM_OP_NL = 2, PEAKMOM_OP_K = 4, PEAKMOM_OP_NK = 8 };
 
-/* order: 0 default orders; 1..64 that order on every route (capped per route). */
+/* order: 0 default orders; 1..64 that order on every route (capped per route);
+   PEAKMOM_FAST fast preset (tested pair; point, plane wave: default). */
+enum { PEAKMOM_FAST = -1 };
 int peakmom_version(int *major, int *minor, int *patch);
 
 /* One tested pair: blocks (nbf_t, nbf_s); tables fk (3, m, nbf), df, dnxf (m, nbf),

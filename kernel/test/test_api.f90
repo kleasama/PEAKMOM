@@ -1,6 +1,6 @@
-! C ABI: version, statuses of the three entries on each input error, order range, and
-! entry results equal to the kernel at the default order and at a forced one.  Runs the
-! checks named on the command line.
+! C ABI: version, statuses of the three entries on each input error, order range, entry
+! results equal to the kernel at the default order and at a forced one, fast preset.
+! Runs the checks named on the command line.
 
 program test_api
 ! Constants
@@ -43,6 +43,8 @@ contains
       call same_as_kernel(partner(name(8:)))
     case ('kernel_points')
       call same_points()
+    case ('fast_preset')
+      call fast_preset()
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -87,7 +89,7 @@ contains
     call check(pair(vt, vs, 1, 1, 4, 3, 1, 0).eq.2, 'p = 4')
     call check(pair(vt, vs, 1, 1, 1, 3, 0, 0).eq.2, 'ops 0')
     call check(pair(vt, vs, 1, 1, 1, 3, 16, 0).eq.2, 'ops 16')
-    call check(pair(vt, vs, 1, 1, 1, 3, 1, -1).eq.2, 'order -1')
+    call check(pair(vt, vs, 1, 1, 1, 3, 1, -2).eq.2, 'order -2')
     call check(pair(vt, vs, 1, 1, 1, 3, 1, 65).eq.2, 'order 65')
     call check(pair(vt, vs, 3, 1, 1, 3, 1, 0).eq.2, 'family 3')
     call check(pair(vt, vs, 0, 1, 1, 21, 1, 0).eq.2, 'nbf 21')
@@ -231,8 +233,8 @@ contains
     call check(st.eq.0 .and. all(qb.eq.qs), 'batch equals single directions')
     call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 0, d, 0, q).eq.2, 'ndir 0')
     call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 4, 1, d, 0, q).eq.2, 'p = 4')
-    call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, d, -1, q).eq.2, &
-         'order -1')
+    call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, d, -2, q).eq.2, &
+         'order -2')
     call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, d, 0).eq.1, 'null pmom')
     call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, 2*d, 0, q).eq.2, &
          'not unit')
@@ -244,6 +246,97 @@ contains
 ! Finished
     return
   end subroutine status_pw
+
+
+!=========================================================================================
+! Fast preset (order -1): each band of pm_fast_order gives the blocks of its forced
+! order bitwise; point and plane-wave entries give those of order 0.
+
+  subroutine fast_preset()
+    implicit none
+
+! Local variables
+    real(c_double) :: l, x(3, 1), d(3)
+    complex(c_double_complex) :: s(3, 1), sp(3, 1), gs(3, 3, 1), s0(3, 1), sp0(3, 1)
+    complex(c_double_complex) :: gs0(3, 3, 1), q(3), q0(3)
+    integer :: i, st, st0
+
+    l = 0
+    do i = 1, 3
+      l = max(l, norm2(vt(3*i - 2:3*i) - (vt(1:3) + vt(4:6) + vt(7:9))/3))
+    end do
+    call fast_same(partner('self'), (2.0_dp, 0.0_dp), 1, 3, 'self, L: base order 3')
+    call fast_same(partner('self'), (2.0_dp, 0.0_dp), 15, 4, 'self, curl: base order 4')
+    call fast_same(partner('edge'), (2.0_dp, 0.0_dp), 9, 4, 'edge, L|nK: base order 4')
+    call fast_same(fast_away(3*l), (1.0_dp, 0.0_dp), 15, 5, 'D = 3L: degree 5')
+    call fast_same(fast_away(6*l), (1.0_dp, 0.0_dp), 15, 3, 'D = 6L < 2 lambda: degree 3')
+    call fast_same(fast_away(30*l), (10.0_dp, 0.0_dp), 15, 2, 'D = 30L, k = 10: degree 2')
+    call fast_same(fast_away(30*l), (0.0_dp, 0.0_dp), 4, 3, 'k = 0: degree 3')
+    x(:, 1) = [0.5_dp, 0.5_dp, 1.0_dp]
+    st = peakmom_eval_point_moments(vt, 2.0_dp, 0.0_dp, 1, 1, x, -1, s, sp, gs)
+    st0 = peakmom_eval_point_moments(vt, 2.0_dp, 0.0_dp, 1, 1, x, 0, s0, sp0, gs0)
+    call check(st.eq.0 .and. st0.eq.0 .and. all(s.eq.s0) .and. all(sp.eq.sp0) .and. &
+         all(gs.eq.gs0), 'point: frozen')
+    d = [0.6_dp, 0.0_dp, 0.8_dp]
+    st = peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, d, -1, q)
+    st0 = peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, d, 0, q0)
+    call check(st.eq.0 .and. st0.eq.0 .and. all(q.eq.q0), 'plane wave: frozen')
+
+! Finished
+    return
+  end subroutine fast_preset
+
+
+!=========================================================================================
+! vt moved by D along a fixed unit vector.
+
+  function fast_away(dist) result(w)
+    implicit none
+
+! Parameters
+    real(c_double), value :: dist
+    real(c_double) :: w(9)
+
+! Local variables
+    integer :: j
+
+    w = vt + [(dist*[0.6_dp, 0.0_dp, 0.8_dp], j = 1, 3)]
+
+! Finished
+    return
+  end function fast_away
+
+
+!=========================================================================================
+! Blocks of vt, w at order -1 equal those at order.
+
+  subroutine fast_same(w, k, ops, order, what)
+    implicit none
+
+! Parameters
+    real(c_double), intent(in) :: w(9)
+    complex(dp), value :: k
+    integer, value :: ops, order
+    character(len=*), intent(in) :: what
+
+! Local variables
+    complex(c_double_complex), target :: z(3, 3, 4), z0(3, 3, 4)
+    real(c_double), target :: r(3, 3, 2), r0(3, 3, 2)
+    integer :: st, st0
+
+    z = 0
+    z0 = 0
+    r = 0
+    r0 = 0
+    st = blocks(vt, w, k, 1, 1, ops, -1, z, r)
+    st0 = blocks(vt, w, k, 1, 1, ops, order, z0, r0)
+    call check(st.eq.0 .and. st0.eq.0 .and. all(z.eq.z0) .and. all(r.eq.r0), what)
+
+! Finished
+    return
+  end subroutine fast_same
+
+
 
 
 !=========================================================================================
