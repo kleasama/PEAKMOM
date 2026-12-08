@@ -1573,7 +1573,8 @@ systems & Linux, macOS, Windows MSYS2 UCRT64, Windows ifx and icx; all in CI\\
 Windows Intel & oneAPI prompt, \code{FC=ifx}, \code{CC=icx}: \code{cmake --preset release -S kernel
 -B kernel/build/release}, then in \code{kernel}: \code{cmake --build --preset release}.
 MSVC-style options; Intel runtime static; \code{libiomp5md.dll} copied to \code{lib/} for
-\code{peakmom\_bench}\\
+\code{peakmom\_bench}. No step needs administrator rights; default install prefix
+\code{\%LOCALAPPDATA\%/Programs/peakmom}\\
 presets & \code{release} (default), \code{debug}, \code{coverage}\\
 output & \code{lib/}: \code{peakmom.so}, \code{.dylib}, \code{.dll}\\
 flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cost-model=dynamic};

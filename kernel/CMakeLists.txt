@@ -265,6 +265,11 @@ endif()
 # ---- Install: library, C header, Fortran interface (source, .mod), Python package
 # Python package sits in the library directory (the loader searches it); package config
 # (peakmom::peakmom) and peakmom.pc.
+# Windows: default prefix per user (Program Files needs administrator rights)
+if(WIN32 AND CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT AND DEFINED ENV{LOCALAPPDATA})
+  file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}/Programs/peakmom" PM_PREFIX)
+  set(CMAKE_INSTALL_PREFIX ${PM_PREFIX} CACHE PATH "Install prefix" FORCE)
+endif()
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 add_library(peakmom_mod OBJECT peakmom.f90)
