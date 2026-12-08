@@ -16,11 +16,12 @@ def _dot(p, q):
     return np.einsum('bc,bc->b', p, q)
 
 
-def frame(mesh, s, x, steps=1):
+def frame(mesh, s, x, steps=1, centred=False):
     """Expansion of R^2 = |y(u) - x|^2 about u0, eqs. (12.4) to (12.7).  s (B,), x (B, 3).
 
     u0: flat projection, then `steps` Newton steps.  With rho = u - u0, exactly
     R^2 = w2 + (rho - rho0)^T G (rho - rho0) + c3(rho) + c4(rho);  G is stored as G11, G12, G22.
+    centred: rho0 = 0 and w2 = R^2(u0); the linear term (zero at the nearest point) is not in the expansion.
     """
     H = mesh.hessian(s)
     u = mesh.flat_projection(s, x)
@@ -35,6 +36,8 @@ def frame(mesh, s, x, steps=1):
         if it < steps:
             u = u - step                                        # Newton step, eq. (12.7)
     w2 = np.maximum(_dot(d0, d0) - _dot(b, step), 1e-300)       # completed square, eq. (12.6)
+    if centred:
+        w2, step = _dot(d0, d0), 0*step
     B = len(s)
     c3 = np.zeros((4, 4, B))
     c3[3, 0], c3[2, 1] = _dot(J1, H[:, 0]), 2*_dot(J1, H[:, 1]) + _dot(J2, H[:, 0])
@@ -84,10 +87,10 @@ class Expansion:
     """Frame, Cholesky map and static moments of the points x (B, 3) against the triangles s (B,).
     One object serves both kernels."""
 
-    def __init__(self, mesh, s, x, steps=1):
+    def __init__(self, mesh, s, x, steps=3):
         self.mesh, self.s, self.x = mesh, s, x
-        self.f = f = frame(mesh, s, x, steps)
-        # Cholesky map s = L^T (rho - rho0), eq. (12.12): R0^2 = w2 + |s|^2
+        self.f = f = frame(mesh, s, x, steps, centred=True)
+        # Cholesky map s = L^T rho (centred frame: rho0 = 0), eq. (12.12): R0^2 = w2 + |s|^2
         l11 = np.sqrt(f.G[:, 0])
         l21 = f.G[:, 1]/l11
         l22 = np.sqrt(f.G[:, 2] - l21**2)
@@ -108,9 +111,12 @@ class Expansion:
         for d, P in N.items():
             Ps = poly.compose(P, self.rho1, self.rho2)
             n = Ps.shape[0]
+            low = min((a + b for a in range(n) for b in range(n - a) if Ps[a, b].any()), default=None)   # 3 i + 4 l
+            if low is None:                                     # flat triangles: no curvature term
+                continue
             M = np.zeros((n + degree, n + degree, B))
             for a in range(n + degree):
-                for b in range(n + degree - a):
+                for b in range(max(low - a, 0), n + degree - a):
                     M[a, b] = self.static.M(d, a, b)
             for a in range(degree + 1):
                 for b in range(degree + 1 - a):
@@ -135,7 +141,7 @@ class Expansion:
         return out/(4*np.pi)
 
 
-def potential_moments(mesh, s, x, k, degree, Q=1, rule=None, steps=1, kernel='g'):
+def potential_moments(mesh, s, x, k, degree, Q=1, rule=None, steps=3, kernel='g'):
     """Moments of one kernel.  s (B,), x (B, 3): (B, number of monomials)."""
     return Expansion(mesh, s, x, steps).moments(k, degree, Q, rule if rule is not None else tri_rule(8), kernel)
 

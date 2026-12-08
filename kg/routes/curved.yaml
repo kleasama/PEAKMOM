@@ -11,7 +11,7 @@
   uses: [curved.geom, bench.rt]
   tests: [curved.tests]
 - id: curved.near.frame
-  is: R^2 exact degree-4 polynomial about any u0; completed square; flat projection plus one Newton step
+  is: R^2 exact degree-4 polynomial about u0; flat projection plus three Newton steps; centred, no shift
   doc: [eq:cv-d, eq:cv-r2, eq:cv-sq, eq:cv-newton, tab:cv-newton]
   src: [curved/near.py#frame]
   uses: [curved.geom]
@@ -23,7 +23,7 @@
   uses: [curved.near.frame]
   tests: [curved.tests]
 - id: curved.near.addback
-  is: Cholesky map of the metric turns each Taylor term into a flat static moment M^d_ab, odd d down
+  is: Cholesky map turns each Taylor term into a flat static moment; no division by w; edge series r -> 0
   doc: [eq:cv-chol, eq:cv-add, eq:cv-jdown, eq:cv-pot, fig:cv-map, tab:cv-pot]
   src: [curved/near.py#Expansion, curved/static.py#StaticMoments]
   uses: [curved.near.taylor, route.static]

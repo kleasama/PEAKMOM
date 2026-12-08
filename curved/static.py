@@ -1,14 +1,19 @@
 """Static moments of a flat triangle in closed form (handbook Section 5.3, Jarvenpaa et al. 2006).
 
 M^d_ab = int s1^a s2^b (w^2 + |s|^2)^(d/2) ds over the triangle P, d odd, origin at the projection of the
-field point, height w > 0.  Batch: P (B, 3, 2), w (B,).
+field point, height w >= 0.  Batch: P (B, 3, 2), w (B,).  No division by w^2: M^d_00 only for d >= -3.
+The point can be in the plane of P (w = 0) if it is not on P, and on the line of an edge.
 """
 import numpy as np
+
+SERIES_U = 0.2                                    # edge series, (12.14) second line if r^2 < SERIES_U R^2 at the near end
+SERIES_TERMS = 24                                 # 0.2^24 < 1e-16
 
 
 class StaticMoments:
     def __init__(self, P, w):
-        self.w, self._J, self._M, self._beta = w, {}, {}, {}
+        self.w = w = np.maximum(w, 1e-150)                      # omega / w stays finite off the triangle
+        self._J, self._M, self._beta = {}, {}, {}
         centre = P.mean(1)
         dot = lambda p, q: np.einsum('bi,bi->b', p, q)
         self.edges = []
@@ -44,7 +49,18 @@ class StaticMoments:
         elif c == 0 and d > 0:                                  # up, eq. (5.9)
             v = (self._bracket(e, lambda s, R: s*R**d) + d*r2*self.J(l, d - 2, 0))/(d + 1)
         elif c == 0:                                            # down, eq. (12.14)
-            v = ((d + 3)*self.J(l, d + 2, 0) - self._bracket(e, lambda s, R: s*R**(d + 2)))/((d + 2)*r2)
+            with np.errstate(all='ignore'):
+                v = ((d + 3)*self.J(l, d + 2, 0) - self._bracket(e, lambda s, R: s*R**(d + 2)))/((d + 2)*r2)
+            # foot of the point off the edge and r small: the bracket cancels; series in r^2/R^2
+            near, far = np.minimum(np.abs(sm), np.abs(sp)), np.maximum(np.abs(sm), np.abs(sp))
+            small = (sm*sp > 0) & (r2 < SERIES_U*(r2 + near**2))
+            if small.any():
+                Rn, Rf = np.where(small, np.sqrt(r2 + near**2), 1.0), np.where(small, np.sqrt(r2 + far**2), 1.0)
+                total, ck, n = 0.0, 1.0, -d - 1
+                for k in range(SERIES_TERMS):
+                    total = total + ck*(Rn**-(n + 2*k) - Rf**-(n + 2*k))/(n + 2*k)
+                    ck = ck*r2*(2*k + 1)/(2*k + 2)
+                v = np.where(small, total, v)
         elif c == 1:
             v = self._bracket(e, lambda s, R: R**(d + 2))/(d + 2)
         else:
@@ -86,8 +102,8 @@ class StaticMoments:
                 v = edge_sum(-1) - w*self.omega
             elif d > 0:
                 v = (edge_sum(d) + d*w*w*self.M(d - 2, 0, 0))/(d + 2)
-            else:                                               # (5.12) solved for the lower power
-                v = ((d + 4)*self.M(d + 2, 0, 0) - edge_sum(d + 2))/((d + 2)*w*w)
+            else:
+                raise ValueError('M^d_00 for d < -3 divides by w^2: not needed about the nearest point')
         elif a >= 1:
             v = sum(e['m'][:, 0]*self.E(l, d + 2, a - 1, b) for l, e in enumerate(self.edges))
             v = (v - ((a - 1)*self.M(d + 2, a - 2, b) if a >= 2 else 0))/(d + 2)

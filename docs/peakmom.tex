@@ -1742,13 +1742,15 @@ R^2=R_0^2+c_3+c_4,\qquad R_0^2=w^2+(\vc\rho-\vc\rho_0)^T\tilde{\vc G}(\vc\rho-\v
 \vc\rho_0=-\tilde{\vc G}^{-1}\vc b,\qquad w^2=|\vc d_0|^2-\vc b^T\tilde{\vc G}^{-1}\vc b .
 \label{eq:cv-sq}
 \end{equation}
-$\vc u_0$ does not have to be the nearest point. It is the projection of $\vc x$ on the flat triangle of
-the vertices, plus one Newton step
+$\vc u_0$ is the projection of $\vc x$ on the flat triangle of the vertices, plus three Newton steps
 \begin{equation}
 \vc u_0\leftarrow\vc u_0-\tilde{\vc G}^{-1}\vc b .
 \label{eq:cv-newton}
 \end{equation}
-No iteration, no convergence test (Table~\ref{tab:cv-newton}).
+A fixed count, no convergence test (Table~\ref{tab:cv-newton}). The expansion is centred: $\vc\rho_0=0$,
+$w^2=|\vc d_0|^2$. The linear term $2\vc b\cdot\vc\rho$ (zero at the nearest point, below $10^{-9}$ after
+three steps) is not in $T_Q$; the remainder rule takes it. Thus $c_3$, $c_4$ are homogeneous in $\vc s$,
+and \eqref{eq:cv-sq} with $\vc\rho_0\ne0$ is not used.
 
 \paragraph{Taylor terms.} For odd $n$:
 \begin{equation}
@@ -1788,12 +1790,23 @@ Section~\ref{sec:static} (J\"arvenp\"a\"a, Taskinen, Yl\"a-Oijala 2006):
 P(\vc\rho_0+\vc L^{-T}\vc s)=\sum_{ab}\tilde p_{ab}\,s_1^as_2^b .
 \label{eq:cv-add}
 \end{equation}
-\eqref{eq:m00}, \eqref{eq:mab} hold for all odd $d$. \eqref{eq:j0} runs down for $d\le-3$:
+\eqref{eq:mab} holds for all odd $d$. Term $(i,l)$ of $N_d$ has degree $3i+4l\ge3(i+l)$ in $\vc s$, and
+\eqref{eq:mab} adds 2 to $d$ for each 2 degrees. Thus the add-back needs $M^d_{00}$ only for $d\ge-3$:
+$M^{-3}_{00}=\Omega/w$, then \eqref{eq:m00} up. No division by $w^2$: a point in the plane of $T^*$ and
+off $T^*$ is regular ($\Omega/w$ stays finite). \eqref{eq:j0} runs down for $d\le-3$:
 \begin{equation}
-J^d_{l,0}=\frac{(d+3)\,J^{d+2}_{l,0}-[sR^{d+2}]}{(d+2)\,r_l^2},\qquad
-J^{-3}_{l,0}=\frac{1}{r_l^2}\Big[\frac sR\Big].
+\begin{aligned}
+J^d_{l,0}&=\frac{(d+3)\,J^{d+2}_{l,0}-[sR^{d+2}]}{(d+2)\,r_l^2},\qquad
+J^{-3}_{l,0}=\frac{1}{r_l^2}\Big[\frac sR\Big],\\
+J^{d}_{l,0}&=\sum_{k\ge0}\frac{1}{4^k}\binom{2k}{k}\,r_l^{2k}\,
+\frac{R_n^{\,d+1-2k}-R_f^{\,d+1-2k}}{-d-1+2k}\qquad(r_l^2<0.2\,R_n^2,\ \text{foot off the edge}).
+\end{aligned}
 \label{eq:cv-jdown}
 \end{equation}
+$R_n$, $R_f$: distances to the near and the far end of the edge. The first line loses a factor
+$R_n^2/r_l^2$ of accuracy per step when the foot of the point is off the edge (a point on the line of an
+edge: $r_l\to0$). The second line (24 terms) has no cancellation. Largest error of both against a
+composite rule, $d\ge-13$: $4\cdot10^{-12}$.
 \paragraph{Moment.} For a polynomial weight $W$ (a monomial $u^m$), with a fixed rule
 $(\vc u_q,w_q)$ on $\hat T$:
 \begin{equation}
@@ -1836,7 +1849,7 @@ point. Right: the Taylor terms are static moments of the flat triangle $T^*$ at 
 \begin{algo}{Near block (\code{near.near\_blocks}, \code{near.potentials}, \code{outer.outer\_rule})}\label{alg:cv-near}
 \item Outer rule on $T$: the rule of Section~\ref{sec:near} on the chord triangles (rays from the vertex
 farthest from $T'$, sinh centres at the closest approaches). Points $\vc x_o$ on the curved $T$.
-\item \code{frame}: $\vc u_0$ by flat projection and \eqref{eq:cv-newton}; $\tilde{\vc G}$, $\vc\rho_0$, $w^2$, $c_3$, $c_4$ by \eqref{eq:cv-r2}, \eqref{eq:cv-sq}.
+\item \code{frame}: $\vc u_0$ by flat projection and \eqref{eq:cv-newton}; $\tilde{\vc G}$, $w^2=|\vc d_0|^2$, $c_3$, $c_4$ by \eqref{eq:cv-r2}; $\vc\rho_0=0$.
 \item \code{taylor\_terms}: $N_d$ by \eqref{eq:cv-tq}, for $g$ and for $\nabla g$ \eqref{eq:cv-dg}.
 \item Map \eqref{eq:cv-chol}; \code{StaticMoments} on $T^*$ (one object for both kernels); add-back \eqref{eq:cv-add}.
 \item Remainder on the fixed rule; moments \eqref{eq:cv-pot}; potentials \eqref{eq:cv-potl}, \eqref{eq:cv-grad}.
@@ -2011,6 +2024,7 @@ $\vc u_0$ & distance to the nearest point & error\\
 \midrule
 flat projection & $2\cdot10^{-3}$ to $10^{-1}$ & $1.3\cdot10^{-6}$; fails for $\vc x$ on $T'$\\
 plus one step \eqref{eq:cv-newton} & $4\cdot10^{-7}$ to $2\cdot10^{-3}$ & $9.7\cdot10^{-7}$\\
+centred, three steps (used) & below $10^{-9}$ & as the row above\\
 converged & 0 & $9.7\cdot10^{-7}$\\
 \bottomrule
 \end{tabular}
@@ -2083,8 +2097,8 @@ class & work\\
 \midrule
 self, edge, vertex & $6n^4$, $5n^4$, $2n^4$ kernel values: 60\,000, 103\,680, 20\,000\\
 near & 300 to 4\,000 outer points (Table~\ref{tab:cv-outer}); per point 144 remainder values and the
-add-back: 40 monomials of $N_d$ for $g$ ($d=-7..1$), 86 for $\nabla g$ ($d=-11..1$); 250 to 370 static
-moments $M^d_{ab}$ for \code{L}, 615 to 825 for the four blocks ($p=1$ to 3)\\
+add-back: 40 monomials of $N_d$ for $g$ ($d=-7..1$), 86 for $\nabla g$ ($d=-11..1$); 180 to 300 static
+moments $M^d_{ab}$ for \code{L}, 465 to 675 for the four blocks ($p=1$ to 3)\\
 far & $n^4$ kernel values: 256 ($r\ge3$) to 20\,736 ($r<0.35$)\\
 \bottomrule
 \end{tabular}
@@ -2105,7 +2119,7 @@ far & rules, strips of 32, \code{pm\_eik} & weights $\vc J\hat{\vc f}$ at the ru
 touching & faces, levels, sinh maps, phase points of \code{pm\_touch} & $\vc z_p$ depends on $t$: radial
 integral by Gauss rule, not \eqref{eq:tay}; \eqref{eq:cv-pv} & 3 to 6\\
 near, outer & \code{pm\_near\_tri} rule on the chords & points mapped to the curved $T$; rotated weights & 1\\
-near, potentials & \code{pm\_static} recurrences, remainder tables & frame \eqref{eq:cv-sq}, one Newton
+near, potentials & \code{pm\_static} recurrences, remainder tables & frame \eqref{eq:cv-r2}, three Newton
 step; $N_d$ from compile-time index and binomial tables; Cholesky map; Horner composition;
 $J^d$ down to $d=-11$ \eqref{eq:cv-jdown} & 5 to 15\\
 point, plane wave & \code{pm\_point}, \code{pm\_pw} rules & potentials \eqref{eq:cv-potl}; $\vc y(\vc u)$ in the phase & as near, 1\\
@@ -2125,7 +2139,7 @@ SIMD & Lanes over outer points in the static moments (\code{pm\_static\_lanes});
 and far points; \code{pm\_eik} for $e^{\ii kR}$.\\
 constants & Series $a_n$, $b_n$, binomials, the $(i,l)$ lists of \eqref{eq:cv-tq} and all rules are
 compile-time literals.\\
-orders & Table~\ref{tab:cv-orders}; no tolerance, no iteration (one fixed Newton step).\\
+orders & Table~\ref{tab:cv-orders}; no tolerance, no iteration (three fixed Newton steps).\\
 threads & none.\\
 API & New entries with 18 doubles per triangle (6 nodes); bases as reference tables
 $\hat{\vc f}_a$, $\hat\nabla\!\cdot\hat{\vc f}_a$ at the nodes of degree $p$; same blocks, identity terms
@@ -2275,8 +2289,9 @@ item & result\\
 near route & 450 near pairs with $r\ge0.14$ in a solve; the power check holds to $10^{-9}$.\\
 flat against curved & $Z_{in}$ differs by 11\,\% at size 0.1, 6\,\% at 0.07 and 2\,\% at 0.035. Peak gain
 differs by 0.01 dB. The delta gap and the edge currents set the error, not the geometry.\\
-coplanar near pair & size 0.25: a test point in the plane of the image triangle ($w=0$) breaks the
-recurrence \eqref{eq:cv-jdown} (division by $w^2$). Open; see Table~\ref{tab:cv-limits}.\\
+coplanar near pair & sizes 0.17, 0.25: test points in the plane of $T^*$ ($w=0$) and on the line of an
+edge ($r_l=0$). The first static moments divided by $w^2$ and $r_l^2$: power check wrong by 21\,\%, then
+NaN. Centred expansion and \eqref{eq:cv-jdown}, second line: $10^{-8}$ and $6\cdot10^{-7}$.\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2310,7 +2325,7 @@ Table~\ref{tab:cv-acc} & \code{draw}, \code{run} & \code{accuracy.py}\\
 Mie check & \code{sphere\_error} & \code{run.py}\\
 PIFA, Table~\ref{tab:cv-pifa} & \code{build}, \code{feed\_vector}, \code{solve}, \code{pattern}, \code{radiated\_power} & \code{pifa.py}\\
 mesh view, curves & \code{outlines}, \code{svg}, \code{tikz}, \code{plot} & \code{view.py}\\
-interactive tutorial, five classes & JavaScript copy of the rules, scalar kernel & \code{tutorial.html}\\
+interactive tutorial, five classes & JavaScript copy of the rules, scalar kernel; frame: one step and \eqref{eq:cv-sq} & \code{tutorial.html}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2327,7 +2342,7 @@ item & state\\
 \midrule
 touching rule & no sinh maps: least angle below $30^\circ$ and wedges below $20^\circ$ miss $10^{-6}$ (Table~\ref{tab:cv-acc}).\\
 close pairs & gap below 0.02 diameter: not tested.\\
-coplanar near pairs & $w\to0$ with the projection outside $T'$: \eqref{eq:cv-jdown} divides by $w^2$; NaN at $w=0$, digits lost as $(\rho/w)^2$ per step. Needs the edge form of the moments.\\
+thin triangles in a solve & PIFA size 0.25 (wall triangles 12:1): power check $6\cdot10^{-7}$; $10^{-8}$ or better for 4:1 and below.\\
 thin triangles & not tested; the closed forms lose digits as in Section~\ref{sec:near}.\\
 points on the surface & \code{point\_moments}: not supported (finite part of $M^{-3}_{00}$ at $w=0$).\\
 $\kappa_d$ & orders validated to 16; real $k$ in the solver; one complex-$k$ check of \eqref{eq:cv-pot}.\\

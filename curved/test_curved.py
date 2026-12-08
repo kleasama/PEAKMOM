@@ -200,8 +200,43 @@ class TestStatic(unittest.TestCase):
             R = np.sqrt(ht**2 + (s**2).sum(1))
             for d in (-7, -5, -3, -1, 1, 3):
                 for a, b in ((0, 0), (1, 0), (0, 1), (2, 1), (0, 3), (4, 2)):
+                    if a + b + d < -3 and a % 2 == 0 and b % 2 == 0:
+                        self.assertRaises(ValueError, sm.M, d, a, b)        # would need M^d_00, d < -3
+                        continue
                     exact = area2*(w @ (s[:, 0]**a*s[:, 1]**b*R**d))
                     self.assertAlmostEqual(sm.M(d, a, b)[0], exact, delta=1e-10*max(1, abs(exact)), msg=(origin, d, a, b))
+
+    def test_point_in_the_plane_and_on_the_line_of_an_edge(self):
+        g, wg = quad.gauss01(30)
+        tri = np.array([[0.0, 0], [1.0, 0], [0.2, 0.9]])
+        u, wu = quad.tri_rule(30)
+        cells = [(np.array([i, j])/8, 1) for i in range(8) for j in range(8 - i)]
+        cells += [(np.array([i + 1, j + 1])/8, -1) for i in range(7) for j in range(7 - i)]
+        uu = np.concatenate([c + sg*u/8 for c, sg in cells])                    # 64 cells: fine reference rule
+        ww = np.tile(wu/64, len(cells))
+        for origin, ht in (([1.4, 0.0], 0.0), ([-0.3, 0.0], 0.0), ([1.4, 1e-9], 1e-7), ([0.9, 0.9], 0.0),
+                           ([1.4, 0.0], 0.05)):
+            P = tri - np.array(origin)
+            sm = StaticMoments(P[None], np.array([ht]))
+            s = P[0] + uu[:, :1]*(P[1] - P[0]) + uu[:, 1:]*(P[2] - P[0])
+            R = np.sqrt(ht**2 + (s**2).sum(1))
+            for d in (-9, -5, -3, -1, 1):
+                for a, b in ((0, 0), (1, 0), (2, 1), (4, 2), (6, 2)):
+                    if a + b + d < -3 and a % 2 == 0 and b % 2 == 0:
+                        continue
+                    exact = 0.9*(ww @ (s[:, 0]**a*s[:, 1]**b*R**d))
+                    self.assertAlmostEqual(sm.M(d, a, b)[0], exact, delta=1e-9*max(1, abs(exact)), msg=(origin, ht, d, a, b))
+        # edge integral: series and recurrence against a composite rule, r / (near end) from 0 to 1.5
+        for ratio in (0.0, 1e-6, 0.1, 0.45, 0.55, 1.5):
+            P = np.array([[[0.5, -0.6*ratio*0.5], [1.7, -0.6*ratio*0.5], [1.0, -1.0]]])
+            sm = StaticMoments(P, np.array([0.8*ratio*0.5]))
+            e = sm.edges[0]
+            self.assertEqual((e['sm'][0], e['sp'][0]), (0.5, 1.7))
+            cut = np.linspace(0.5, 1.7, 41)
+            x = (cut[:-1, None] + np.diff(cut)[:, None]*g).ravel()
+            for d in (-3, -7, -13):
+                exact = (np.tile(wg, 40)*0.03) @ (e['r2'][0] + x*x)**(d/2)
+                self.assertAlmostEqual(sm.J(0, d, 0)[0]/exact, 1.0, delta=2e-11, msg=(ratio, d))
 
 
 class TestNear(unittest.TestCase):
@@ -221,6 +256,15 @@ class TestNear(unittest.TestCase):
             np.testing.assert_allclose(R2, direct, rtol=1e-12)
         self.assertLess(np.abs(f.rho0).max(), 1e-12)            # converged: u0 is the nearest point
         np.testing.assert_allclose(np.sqrt(f.w2), [0.05, 0.3], rtol=1e-10)
+        # centred frame: no shift; the linear term left out is zero at the nearest point
+        for steps, bound in ((0, 1.0), (3, 1e-9)):
+            f = near.frame(m, s, x, steps, centred=True)
+            self.assertEqual(np.abs(f.rho0).max(), 0.0)
+            np.testing.assert_allclose(f.w2, ((m.y(s, f.u0[:, None])[:, 0] - x)**2).sum(1), rtol=1e-14)
+            R2 = (f.w2[:, None] + f.G[:, :1]*rho[..., 0]**2 + 2*f.G[:, 1:2]*rho[..., 0]*rho[..., 1]
+                  + f.G[:, 2:]*rho[..., 1]**2 + poly.evaluate(f.c3, rho) + poly.evaluate(f.c4, rho))
+            left = np.abs(R2 - ((m.y(s, f.u0[:, None] + rho) - x[:, None])**2).sum(2)).max()
+            self.assertLess(left, bound)
 
     def test_taylor_terms_of_level_1(self):
         c3, c4 = np.zeros((4, 4, 1)), np.zeros((5, 5, 1))
@@ -252,6 +296,13 @@ class TestNear(unittest.TestCase):
             self.check_potential(self.mesh, 0, u, 0.02*edge, 4, 12, 2e-7, 'dg')
             self.assertGreater(e1, 1e-12)
         self.check_potential(self.mesh, 0, [0.3, 0.25], 0.05*edge, 2, 8, 1e-6, 'g', 4.5 + 0.8j)   # lossy medium
+
+    def test_potential_of_a_point_on_the_extended_surface(self):
+        # height 0 off the triangle: w = 0 in the plane of the image triangle; [1.3, 0]: on the line of an edge
+        for u in ([-0.3, 0.4], [1.3, 0.0], [0.7, 0.6], [-0.2, -0.2]):
+            for h in (0.0, 1e-9, 1e-4):
+                self.check_potential(self.mesh, 0, u, h, 2, 12, 5e-9)
+                self.check_potential(self.mesh, 0, u, h, 1, 12, 5e-9, 'dg')
 
     def test_gradient_kernel_series(self):
         c3, c4 = np.zeros((4, 4, 1)), np.zeros((5, 5, 1))
