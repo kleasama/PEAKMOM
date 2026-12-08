@@ -58,7 +58,7 @@
   reuse: true
 - id: orders.fast
   is: fast preset, order -1; one forced order per pair from a reference point-count ladder
-  doc: [sec:fast, tab:fast, tab:ladderres]
+  doc: [sec:fast, tab:fast, tab:ladderres, tab:faststress]
   src: [kernel/src/pm_moments.f90#pm_fast_order, kernel/src/pm_api.f90#pm_fast_order]
   uses: [orders.forced, orders.far]
   tests: [test.api, bench.check]

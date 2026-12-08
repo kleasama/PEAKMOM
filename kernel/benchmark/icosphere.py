@@ -282,11 +282,11 @@ def run(a, pm=None):
 
     t0 = time.perf_counter()
     Z, (t_pair, t_asm) = fill(pm, lib, prob, complex(k), ops, complex(cl), complex(ck), a.order, a.threads)
-    if getattr(a, 'truth', -1) >= 0:                    # entry error against order a.truth (0: frozen)
+    t_fill = time.perf_counter() - t0
+    if getattr(a, 'truth', -1) >= 0:                    # entry error against order a.truth (0: frozen); not timed
         Zt = fill(pm, lib, prob, complex(k), ops, complex(cl), complex(ck), a.truth, max(a.threads, 4))[0]
         entry = np.abs(Z - Zt).max()/np.abs(Zt).max()
         del Zt
-    t_fill = time.perf_counter() - t0
 
     R = frame(a.dir, a.pol)
     d, e = R[2], R[0]
