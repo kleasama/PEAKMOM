@@ -2199,7 +2199,7 @@ flat input equals the planar entry ($10^{-11}$ at high order); prototype & done\
 5 & skew shapes, thin triangles, gaps below 0.02 & sinh maps in the direction variables & shape
 corpus, $10^{-6}$: Section~\ref{sec:cv-shape} & done\\
 6 & fewer flops, SIMD, fast preset, orders frozen again & lanes of 4 functions, \code{pm\_eik} &
-times per class, Table~\ref{tab:cv-time}; near core: open & part\\
+times per class, Table~\ref{tab:cv-time} & done\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2396,7 +2396,11 @@ touching orders & least points per variable for $\kappa_d\le4$ (Table~\ref{tab:c
 0.29, edge 0.64, vertex 0.68 of the points\\
 far & potentials of all source functions in lanes of 4 per source point; no complex products in the
 inner loop\\
-near & not changed (open: lanes in the static moments, fewer moments)\\
+near & edge sums $E^d_{ab}=\int s_1^as_2^bR^d$ of the static moments: on an edge $m_1s_1+m_2s_2=p$, so per
+degree one seed, then $E^d_{a+1,b}=(pE^d_{ab}-m_2E^d_{a,b+1})/m_1$ (division by the larger of $|m_1|$,
+$|m_2|$), all $d$ in lanes (\code{pm\_cnear\_static}); no zero fill of the moment tables per point;
+series terms of the remainder rule in lanes over the rule points, monomial sums in lanes of 4. Open:
+fewer outer points, fewer moments\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2416,11 +2420,14 @@ vertex, before & 4.7 / 5.9 & 22 / 30 & 74 / 128\\
 vertex, after & 2.3 / 3.9 & 4.6 / 9.7 & 13 / 33\\
 far, before & -- / 0.10 & -- / 0.46 & -- / 1.4\\
 far, after & 0.04 / 0.08 & 0.08 / 0.20 & 0.23 / 0.57\\
-near & 22 / 53 & 27 / 67 & 36 / 93\\
+near, before & 22 / 51 & 27 / 65 & 35 / 89\\
+near, after & 13 / 28 & 17 / 38 & 23 / 59\\
 \bottomrule
 \end{tabular}
 \end{table}
 Level-1 sphere, $p=1$, EFIE (Table~\ref{tab:cv-fmie}): 7.1\,s before, 3.0\,s after; RMS error equal.
+PIFA, size 0.1, $p=1$ (462 near pairs): 8.6\,s before, 5.4\,s after; $Z_{in}$ equal. A curved near pair
+costs 12 to 23 times the planar near pair of the same flat triangles (before: 20 to 30).
 \begin{table}[H]
 \centering
 \caption{Curved fast preset, \code{order} $=-1$, for $\kappa_d<4$ (else frozen); plus $p-1$; thin band
