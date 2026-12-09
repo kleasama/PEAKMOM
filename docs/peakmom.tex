@@ -1816,6 +1816,26 @@ $(\vc u_q,w_q)$ on $\hat T$:
 \end{equation}
 The composition $P(\vc\rho_0+\vc L^{-T}\vc s)$ uses Horner steps with the two linear forms
 (\code{poly.compose}).
+\paragraph{Mild band.} Library levels: $Q=2$ ($g$), $Q=1$ ($g'/R$), 22 terms. If the sagitta / chord $q$ of
+the source (largest of the three edges) is at most 0.015, five terms are out: the top degree of the
+leading power, $(i,l)=(3,0),(1,1)$ for $g$ ($n=-1$) and $(4,0),(2,1),(0,2)$ for $g'/R$ ($n=-3$). The
+remainder rule takes them. The limit is a literal (\code{mild\_q}); no tolerance.
+\begin{table}[H]
+\centering
+\caption{Mild band: largest relative difference of the reduced series to the full series, frozen
+orders, $p=1$ to 3, plain and rotated source, $\kappa_d$ 0.01 to 6 and $1.5+0.3\mathrm i$. Pairs: four
+blocks and \code{L}, paraboloid, saddle and cylinder sheets, gap 0.1 to $3\cdot10^{-5}$ diameter. Points:
+$\vc A$, $\Phi$, $\nabla\Phi$, $\vc C$ per point, height $10^{-4}$ to 0.3.}\label{tab:cv-mild}
+\begin{tabular}{@{}lll@{}}
+\toprule
+$q$ & pairs & points\\
+\midrule
+0.015 (limit) & $1\cdot10^{-9}$ & $1.5\cdot10^{-9}$\\
+0.03 & $2\cdot10^{-8}$ & $2\cdot10^{-8}$\\
+0.04 & $1\cdot10^{-8}$ & $6\cdot10^{-8}$\\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}[scale=1.0,font=\scriptsize,line join=round,>=stealth]
@@ -2410,8 +2430,11 @@ inner loop\\
 near & edge sums $E^d_{ab}=\int s_1^as_2^bR^d$ of the static moments: on an edge $m_1s_1+m_2s_2=p$, so per
 degree one seed, then $E^d_{a+1,b}=(pE^d_{ab}-m_2E^d_{a,b+1})/m_1$ (division by the larger of $|m_1|$,
 $|m_2|$), all $d$ in lanes (\code{pm\_cnear\_static}); no zero fill of the moment tables per point;
-series terms of the remainder rule in lanes over the rule points, monomial sums in lanes of 4. Open:
-fewer outer points, fewer moments\\
+series terms of the remainder rule in lanes over the rule points, monomial sums in lanes of 4. Then:
+edge sums on the lanes of the needed $d$ only; add-back by columns of $M^d$; sums over the rule points
+in registers, blocks of 4 monomials or functions; rotated source: monomials of $\vc\rho$ in lanes of
+32 rule points, products with $\vc P$ and $g/J_d$ in lanes of the polynomials, functions in lanes at the
+end; series of the mild band (Table~\ref{tab:cv-mild}). Open: fewer outer points\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2450,6 +2473,23 @@ class & $p=1$ \code{L} & $p=1$ four, rot & $p=3$ \code{L} & $p=3$ four, rot\\
 self & 48.5 / 12.0 & 185 / 72 & 529 / 63 & 2221 / 461\\
 edge & 164 / 114 & 409 / 320 & 1615 / 1109 & 4745 / 3423\\
 vertex & 45.5 / 17.9 & 114 / 41 & 409 / 66 & 1203 / 164\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Near pair (\code{gap.near\_pair(0.1)}, paraboloid sheets): instructions [M] of one pair, SSE2
+(callgrind), $\kappa_d=2$, frozen orders, before / after the lane and band changes of
+Table~\ref{tab:cv-speed}. $q=0.0375$: out of the mild band; $q=0.0125$: in the band. Blocks equal within
+$4\cdot10^{-15}$ ($q=0.0375$) and $5\cdot10^{-12}$ ($q=0.0125$).}\label{tab:cv-ninstr}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+source, $q$ & $p=1$ \code{L} & $p=1$ four & $p=3$ \code{L} & $p=3$ four\\
+\midrule
+plain, 0.0375 & 282 / 233 & 640 / 499 & 487 / 415 & 1256 / 1052\\
+plain, 0.0125 & 255 / 168 & 579 / 378 & 441 / 322 & 1137 / 862\\
+rotated, 0.0375 & 896 / 636 & 1810 / 1282 & 1459 / 1049 & 3197 / 2437\\
+rotated, 0.0125 & 811 / 506 & 1638 / 1042 & 1320 / 868 & 2894 / 2066\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2512,7 +2552,9 @@ gap / diameter & $t=2$ & $t=3$ & $t=4$, $Q=(2,2)$, $16\times16$\\
 \end{tabular}
 \end{table}
 A global polynomial fit of $1/J_d$ needs degree 6 to 8 for the same error. Library: $t=3$ (owner
-decision), $Q$ and remainder as the plain source.
+decision), $Q$ and remainder as the plain source. $t=2$ in a mild band is not used: difference to $t=3$
+$2\cdot10^{-8}$ at $q=0.004$ and $8\cdot10^{-7}$ at $q=0.01$ (stacked sheets, gap 0.001, $\kappa_d=0.01$,
+$p=1$).
 \begin{table}[H]
 \centering
 \caption{Rotated source in the library (\code{pm\_cnear.f90}, \code{pm\_curved.f90}).}\label{tab:cv-frot}
@@ -2537,7 +2579,7 @@ near, weights & $\vc b_t=\hat f_1\vc P_1+\hat f_2\vc P_2$, $\vc P=(g\,\vc j)/J_d
 from $g_{ab}/J_d$ to degree $t+1$; gradient kernel: $\vc D=\vc d_0+\vc J\vc\rho+\tfrac12\vc H\vc\rho\vc\rho$.
 The products go to the moments: sums over the monomials of $\hat{\vc f}$ only (\code{rot\_potentials})\\
 near, exact part & $\sum_q w_q\,\kappa(R_q)\,\vc w(\vc u_q)$ with the exact weights at the rule points
-(set per pair)\\
+(set per pair); sums in registers, blocks of 4 functions\\
 static moments & $d=-11$ to 13, degree to 23 (plain: $d\le7$, degree $p+15$); edge integrals $J^d$ to
 $d=15$\\
 \bottomrule

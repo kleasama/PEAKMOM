@@ -149,7 +149,8 @@
   tests: [curved.port.tests]
 - id: curved.port.near
   is: Fortran near potentials of a quadratic triangle; centred frame, literal series, static moments
-  doc: [tab:cv-fnear, eq:cv-jdown, eq:cv-add, eq:cv-potl]
+  doc: [tab:cv-fnear, eq:cv-jdown, eq:cv-add, eq:cv-potl, tab:cv-mild, tab:cv-ninstr]
+  val: {series_terms: 22, mild_q: 0.015, mild_terms: 17}
   src: [kernel/src/pm_cnear.f90#pm_cnear_potentials, kernel/src/pm_cnear.f90#pm_cnear_static,
         kernel/src/pm_cnear.f90#pm_cnear_setup, kernel/src/pm_near.f90#pm_near_line]
   uses: [curved.near.addback, curved.near.frame, route.near, curved.pifa]
