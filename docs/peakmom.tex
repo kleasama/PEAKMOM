@@ -2678,23 +2678,61 @@ level & $p$ & $N$ & flat & curved & fill s\\
 \end{figure}
 \begin{table}[H]
 \centering
+\caption{Film-crossing near blocks: largest error of $L$, $K$ at $k_f$ against the curved prototype at
+truth orders (flat and curved triangles, two nearest $S_a$ triangles of three $S_b$ triangles).}\label{tab:cv-coatnear}
+\begin{tabular}{@{}rrlllllll@{}}
+\toprule
+level & $p$ & \multicolumn{7}{l}{$d/a$: 0.08, 0.04, 0.02, 0.01, 0.005, 0.0025, 0.00125 (columns)}\\
+\midrule
+1 & 1 & $4.8\cdot10^{-12}$ & $5.1\cdot10^{-11}$ & $1.3\cdot10^{-9}$ & $2.8\cdot10^{-9}$ & $1.3\cdot10^{-9}$ & $1.6\cdot10^{-9}$ & $3.5\cdot10^{-9}$\\
+1 & 3 & $4.7\cdot10^{-11}$ & $3.5\cdot10^{-10}$ & $6.1\cdot10^{-9}$ & $3.4\cdot10^{-8}$ & $7.2\cdot10^{-9}$ & $8.4\cdot10^{-9}$ & $2.9\cdot10^{-8}$\\
+2 & 1 & $1.5\cdot10^{-13}$ & $1.9\cdot10^{-12}$ & $2.2\cdot10^{-12}$ & $7.5\cdot10^{-11}$ & $2.7\cdot10^{-10}$ & $2.7\cdot10^{-10}$ & $2.0\cdot10^{-10}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent Gap over triangle diameter: level 1, $d/0.618$ (0.13 to 0.002); level 2, $d/0.325$.
+\begin{table}[H]
+\centering
+\caption{Far-field error against film thickness ($d/2a$ = film thickness over sphere diameter).}\label{tab:cv-coatd}
+\begin{tabular}{@{}rrlllllll@{}}
+\toprule
+level & $p$ & mesh & 0.04 & 0.02 & 0.01 & 0.005 & 0.0025 & 0.00125\\
+\midrule
+1 & 1 & flat & $9.1\cdot10^{-2}$ & $9.3\cdot10^{-2}$ & $1.0\cdot10^{-1}$ & $1.2\cdot10^{-1}$ & $1.2\cdot10^{-1}$ & $1.3\cdot10^{-1}$\\
+1 & 1 & curved & $3.6\cdot10^{-2}$ & $3.2\cdot10^{-2}$ & $2.7\cdot10^{-2}$ & $2.5\cdot10^{-2}$ & $2.5\cdot10^{-2}$ & $2.5\cdot10^{-2}$\\
+2 & 1 & flat & $3.1\cdot10^{-2}$ & $2.6\cdot10^{-2}$ & $2.7\cdot10^{-2}$ & $3.0\cdot10^{-2}$ & $3.2\cdot10^{-2}$ & $3.3\cdot10^{-2}$\\
+2 & 1 & curved & $4.5\cdot10^{-3}$ & $4.7\cdot10^{-3}$ & $4.6\cdot10^{-3}$ & $4.8\cdot10^{-3}$ & $5.0\cdot10^{-3}$ & $5.2\cdot10^{-3}$\\
+3 & 1 & flat & -- & -- & $7.1\cdot10^{-3}$ & -- & $8.0\cdot10^{-3}$ & --\\
+3 & 1 & curved & -- & -- & $7.8\cdot10^{-4}$ & -- & $1.1\cdot10^{-3}$ & --\\
+1 & 2 & flat & $1.3\cdot10^{-1}$ & $1.1\cdot10^{-1}$ & $1.1\cdot10^{-1}$ & $1.2\cdot10^{-1}$ & $1.2\cdot10^{-1}$ & $1.3\cdot10^{-1}$\\
+1 & 2 & curved & $1.2\cdot10^{-2}$ & $1.6\cdot10^{-2}$ & $1.9\cdot10^{-2}$ & $2.1\cdot10^{-2}$ & $2.3\cdot10^{-2}$ & $2.4\cdot10^{-2}$\\
+2 & 2 & flat & $3.7\cdot10^{-2}$ & $2.9\cdot10^{-2}$ & $2.8\cdot10^{-2}$ & $3.0\cdot10^{-2}$ & $3.1\cdot10^{-2}$ & $3.1\cdot10^{-2}$\\
+2 & 2 & curved & $1.6\cdot10^{-3}$ & $3.0\cdot10^{-3}$ & $4.2\cdot10^{-3}$ & $5.1\cdot10^{-3}$ & $5.7\cdot10^{-3}$ & $6.1\cdot10^{-3}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
 \caption{Coated-sphere findings.}\label{tab:cv-coatfind}
 \begin{tabular}{@{}lp{120mm}@{}}
 \toprule
 item & result\\
 \midrule
 series & free-space limit and power balance (lossless) $1.8\cdot10^{-15}$ (\code{coated\_series.py}, CI).\\
-near blocks & film-crossing pairs at $k_f$ ($|k_f|d_T\le4$) against the prototype at truth orders: Table~\ref{tab:cv-coatnear}.\\
+near blocks & film-crossing pairs at $k_f$ ($|k_f|d_T\le4.2$) against the prototype at truth orders: Table~\ref{tab:cv-coatnear}.\\
 fast preset & same error to 3 digits; fill 1.1--3.8$\times$ faster (curved).\\
 flat & $p=2,3$ do not beat $p=1$: the facets set the error.\\
+thickness & $d/2a$ from 0.04 to 0.00125 changes the error by $<1.5\times$ at $p=1$ (Table~\ref{tab:cv-coatd}): the
+thin film does not limit the solve.\\
 curved & $p=3$ level 2: $1.3\cdot10^{-4}$, $300\times$ below flat at the same $N$.\\
 source place & over a vertex $p=2$ is weak (level 1: $1.9\cdot10^{-2}$); at $\varphi_0=0.3$: $6.0\cdot10^{-3}$, $p=1$ $8.1\cdot10^{-2}$.
 Mesh resolution of the source, not the kernel.\\
 \bottomrule
 \end{tabular}
 \end{table}
-Commands: \code{python3 kernel/validation/coated\_series.py} (self-test);
-\code{python3 kernel/validation/coated\_sphere.py --geo flat,curved --levels 1,2 --p 1 --d 0.02 [--order -1]}.
+Commands (\code{kernel/validation}):\\
+\code{python3 coated\_series.py} (self-test)\\
+\code{python3 coated\_sphere.py --geo flat,curved --levels 1,2 --p 1 --d 0.02 [--order -1] [--phi0 0.3]}
 
 \section{Equations and functions}
 \begin{table}[H]

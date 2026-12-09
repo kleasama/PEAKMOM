@@ -176,7 +176,7 @@ def radiation(S, k, rhat, n=8):
 
 def cut_dirs(n=361):
     """Directions on the xz plane (phi = 0, 180) and the equator plane, angle 0..360 deg."""
-    t = np.radians(np.linspace(0, 360, n))
+    t = np.radians(np.linspace(0, 360, n) + 1e-6)          # off the poles of the series
     return np.vstack([np.stack([np.sin(t), 0*t, np.cos(t)], 1), np.stack([np.cos(t), np.sin(t), 0*t], 1)])
 
 
