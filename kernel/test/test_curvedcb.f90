@@ -478,7 +478,8 @@ contains
 
 
 !=========================================================================================
-! Curved triangle, |k| diameter 1.8 to 29: default order against order 48 within 1e-7.
+! Curved triangle, |k| diameter 1.8 and 9.7: default order against order 48 within 1e-7;
+! |k| diameter 29 (above 16): order 0 status 2, order 48 status 0.
 
   subroutine pw_orders()
     implicit none
@@ -495,9 +496,10 @@ contains
         do io = 1, 2
           st = peakmom_eval_pw_curved(x, ks(ik), 0.0_dp, 1, 1, 3, c_null_ptr, &
                c_null_ptr, rot, 2, dirs, 48*(io - 1), pm(:, :, :, io))
-          call check(st.eq.0, 'curved plane-wave moments: status')
+          call check(st.eq.merge(2, 0, ik.eq.3 .and. io.eq.1), &
+               'curved plane-wave moments: status')
         end do
-        call check(rel([pm(:, :, :, 1)], [pm(:, :, :, 2)]).lt.1.0e-7_dp, &
+        if (ik.lt.3) call check(rel([pm(:, :, :, 1)], [pm(:, :, :, 2)]).lt.1.0e-7_dp, &
              'default plane-wave order')
       end do
     end do

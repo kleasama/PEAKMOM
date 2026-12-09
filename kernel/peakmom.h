@@ -34,7 +34,8 @@ int peakmom_eval_tested_pair(const double *vt, const double *vs, double kre, dou
    vertex l; reference tables fh (2, m, nbf), dh (m, nbf), NULL for RWG.  Source n x f:
    fam_s PEAKMOM_NXRWG, or PEAKMOM_NXTABLES (tables fhs of f; dhs not used).  Test n x f:
    ops nL, nK.  PEAKMOM_INVALID_ARGUMENT also for a near pair too far for the curvature
-   of the source triangle. */
+   of the source triangle, for a near pair in contact (gap <= 1e-6 diameter), and for
+   order 0 or -1 with |k| d > 16 (d: larger chord diameter; all curved entries). */
 int peakmom_eval_tested_pair_curved(const double *xt, const double *xs, double kre,
                                     double kim, int fam_t, int fam_s, int p, int nbf_t,
                                     int nbf_s, const double *fht, const double *dht,
@@ -50,7 +51,9 @@ int peakmom_eval_point_curved(const double *xs, double kre, double kim, int fam,
                               const double *pts /*3,npts*/, int order, peakmom_complex *a,
                               peakmom_complex *phi, peakmom_complex *gphi,
                               peakmom_complex *c);
-/* Curved plane-wave moments pmom (3, nbf, ndir) = int f exp(ik d.y) dS; rot 1: n x f. */
+/* Curved plane-wave moments pmom (3, nbf, ndir) = int f exp(ik d.y) dS; rot 1: n x f.
+   Curved entries, order 0 or -1: |k| d <= 16 (d: chord diameter), else
+   PEAKMOM_INVALID_ARGUMENT; handbook tab:cv-range. */
 int peakmom_eval_pw_curved(const double *x, double kre, double kim, int fam, int p, int nbf,
                            const double *fh, const double *dh, int rot, int ndir,
                            const double *dirs /*3,ndir*/, int order, peakmom_complex *pmom);

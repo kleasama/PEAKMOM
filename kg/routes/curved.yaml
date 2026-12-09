@@ -111,7 +111,8 @@
   tests: [curved.port.tests]
 - id: curved.port
   is: Fortran curved entry; 6-node geometry, Piola weights, classes; far, touching and near routes
-  doc: [sec:cv-port, tab:cv-entry, tab:cv-port, tab:cv-fmie, tab:status]
+  doc: [sec:cv-port, tab:cv-entry, tab:cv-port, tab:cv-fmie, tab:status, tab:cv-range]
+  val: {kd_max: 16, gap_min: 1e-6}
   src: [kernel/src/pm_curved.f90#pm_ctested_pair, kernel/src/pm_curved.f90#pm_cclassify,
         kernel/src/pm_curved.f90#touch_blocks, kernel/src/pm_curved.f90#far_blocks,
         kernel/src/pm_curved.f90#near_blocks,
@@ -125,8 +126,9 @@
         kernel/src/pm_curved.f90#edge_rule, kernel/src/pm_curved.f90#pm_ctouch_order,
         kernel/src/pm_curved.f90#shape_q, kernel/src/pm_curved.f90#pair_angle,
         kernel/src/pm_curved.f90#sector_cos]
-  val: {kd_bands: "2, 4, 8, 12, >12", q_bands: "0.65, 0.3", edge_wedge_bands: "90, 30 deg",
-        vertex_angle_row: "< 45 deg", target: 3e-7}
+  val: {kd_bands: "2, 4, 8, 12, 16", q_bands: "0.65, 0.3", edge_wedge_bands: "90, 30 deg",
+        vertex_angle_row: "< 45 deg (3e-7 from 30 deg)", edge_band2_kd4_8: "9, 9, 20, 15",
+        target: 3e-7}
   uses: [curved.port, curved.touch, route.touch]
   tests: [curved.port.tests]
 - id: curved.port.speed
@@ -154,8 +156,10 @@
 - id: curved.port.callbacks
   is: Fortran curved point potentials (A, Phi, grad Phi, C) and plane-wave moments of f, n x f; wrappers
   doc: [tab:cv-fcall, tab:cv-fmie, tab:cv-nord, eq:cv-potl, eq:cv-grad]
-  val: {point_ratio: 0.3, point_rem: "20 to 32", far_degree: "36 (r < 0.45), 32 (r < 0.6)"}
+  val: {point_ratio: 0.3, point_rem: "20 to 32", far_degree: "36 (r < 0.45), 32 (r < 0.6), 18",
+        far_degree_rotated: "20, 22, 24 (r >= 0.6; kd <= 8, 12, 16)", kd_max: 16}
   src: [kernel/src/pm_curved.f90#pm_cpotentials, kernel/src/pm_curved.f90#pm_cpw,
+        kernel/src/pm_curved.f90#pm_cpoint_order,
         kernel/src/pm_api.f90#peakmom_eval_point_curved, kernel/src/pm_api.f90#peakmom_eval_pw_curved,
         kernel/peakmom.h#peakmom_eval_point_curved, kernel/peakmom.py#point_curved,
         kernel/peakmom.py#pw_curved, kernel/peakmom_mex.c#f_cpoints]
@@ -165,7 +169,8 @@
   is: Fortran near pairs and points; centres from curved closest points, centred frame, literal series
   doc: [tab:cv-fnear, tab:cv-nord, eq:cv-jdown, eq:cv-add, eq:cv-potl, tab:cv-mild, tab:cv-ninstr]
   val: {series_terms: 24, mild_q: 0.015, mild_terms: 19, newton_steps: 4, r3_ratio: 0.1,
-        outer: "10 (p 1), 12 (p > 1); +2 curved test", remainder: "8 to 24", target: 3e-7}
+        outer: "10 (p 1), 12 (p > 1); +2 curved test", remainder: "8 to 24", target: 3e-7,
+        gap_min: 1e-6}
   src: [kernel/src/pm_cnear.f90#pm_cnear_potentials, kernel/src/pm_cnear.f90#pm_cnear_static,
         kernel/src/pm_cnear.f90#pm_cnear_setup, kernel/src/pm_cnear.f90#pm_cnear_closest,
         kernel/src/pm_cnear.f90#pm_cnear_tri_dist, kernel/src/pm_curved.f90#pm_cnear_order,

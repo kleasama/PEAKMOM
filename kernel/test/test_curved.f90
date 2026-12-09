@@ -21,7 +21,7 @@ program test_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cclassify, pm_cfar_degree, &
        pm_ctouch_order, pm_ctested_pair, pm_ckind_far, pm_ckind_vertex, pm_ckind_edge, &
        pm_ckind_self, pm_ckind_near, pm_cnear_order, pm_cfast_far, pm_cfast_touch, &
-       pm_cfamily_rotate
+       pm_cfamily_rotate, pm_cpoint_order, pm_cpotentials
   use test_common, only: vt, vs, unit, k, check, rel, blocks, run_checks
 
   implicit none
@@ -69,6 +69,80 @@ program test_curved
   complex(dp), parameter :: fk(4) = [ &
        (0.99_dp, 0.0_dp), (0.96761638_dp, 0.20932879_dp), (12.0_dp, 0.0_dp), &
        (2.8999036_dp, 0.76847828_dp)]
+! Binding far pairs (far_bind): nodes fbx (3, 6, 2, n) of T and T', k fbk, degree fbp,
+! rotated source fbr.
+  real(dp), parameter :: fbx(3, 6, 2, 8) = reshape([ &
+       1.453648653_dp, 2.45422381_dp, 0.0_dp, 2.222633684_dp, 1.822887316_dp, 0.0_dp, &
+       1.224584777_dp, 1.885324317_dp, 0.0_dp, 1.723542967_dp, 1.854109962_dp, &
+       -0.1909830056_dp, 1.343039842_dp, 2.179517482_dp, -0.06555074924_dp, &
+       1.818036513_dp, 2.15506148_dp, -0.1887344093_dp, 4.976084828_dp, -1.178215297_dp, &
+       -4.493369323_dp, 4.635511842_dp, -0.7185894257_dp, -5.245254772_dp, &
+       4.814159904_dp, -1.045301752_dp, -4.589627837_dp, 4.726572109_dp, &
+       -0.8851208248_dp, -4.911069429_dp, 4.893445249_dp, -1.110381889_dp, &
+       -4.542495565_dp, 4.800723623_dp, -0.9415536996_dp, -4.880515527_dp, &
+       1.257134383_dp, 1.024445211_dp, 0.0_dp, 0.4958275132_dp, 1.481875179_dp, 0.0_dp, &
+       0.3238377573_dp, 0.6653388082_dp, 0.0_dp, 0.4050315751_dp, 1.050813542_dp, &
+       0.1025528419_dp, 0.804614913_dp, 0.8503283924_dp, -0.1516685226_dp, &
+       0.8887347946_dp, 1.245797491_dp, 0.1171894108_dp, -4.001718331_dp, &
+       9.289659797_dp, 8.601674197_dp, -3.96532409_dp, 9.445660239_dp, 7.791344899_dp, &
+       -3.624384157_dp, 9.613952848_dp, 7.856526086_dp, -3.802127623_dp, 9.520489516_dp, &
+       7.821319943_dp, -3.801578271_dp, 9.425939572_dp, 8.227841861_dp, -3.972987352_dp, &
+       9.344798762_dp, 8.203166954_dp, 0.8756354211_dp, 1.081125229_dp, 0.0_dp, &
+       0.947369173_dp, 0.1704193022_dp, 0.0_dp, 0.04335848758_dp, 0.5267651418_dp, &
+       0.0_dp, 0.468996836_dp, 0.3589856487_dp, -0.1786458359_dp, 0.4625706987_dp, &
+       0.8059925341_dp, -0.1909830056_dp, 0.9131961484_dp, 0.6042677372_dp, &
+       -0.1551325811_dp, 7.077590421_dp, 2.821372374_dp, -0.6434548386_dp, &
+       6.547809684_dp, 2.93034273_dp, -0.6434548386_dp, 7.238833821_dp, 3.049852458_dp, &
+       -0.6434548386_dp, 6.910617205_dp, 2.99308877_dp, -0.7199849318_dp, &
+       7.154602105_dp, 2.930497064_dp, -0.6551521437_dp, 6.827296312_dp, 2.872855254_dp, &
+       -0.6880921317_dp, 1.859324341_dp, 1.419992082_dp, 0.0_dp, 1.250726259_dp, &
+       0.6265134279_dp, 0.0_dp, 1.402776211_dp, 1.403144666_dp, 0.0_dp, 1.324793579_dp, &
+       1.004829855_dp, -0.09164909674_dp, 1.618483776_dp, 1.411104649_dp, &
+       -0.0294714292_dp, 1.55601234_dp, 1.02453964_dp, -0.1516685226_dp, 5.815123349_dp, &
+       14.41676996_dp, 0.1347690241_dp, 6.011773554_dp, 14.80431797_dp, 0.1347690241_dp, &
+       6.565259002_dp, 14.62818188_dp, 0.1347690241_dp, 6.291409255_dp, 14.71532929_dp, &
+       0.1074749205_dp, 6.206127668_dp, 14.52696733_dp, 0.08527331759_dp, &
+       5.916704285_dp, 14.61696039_dp, 0.149989199_dp, 1.115875663_dp, 0.0623932764_dp, &
+       0.0_dp, 0.4136792209_dp, 0.2014389293_dp, 0.0_dp, 0.717545963_dp, &
+       0.9796355835_dp, 0.0_dp, 0.5568640927_dp, 0.5681325247_dp, -0.1028057059_dp, &
+       0.9092975694_dp, 0.5380850645_dp, -0.1516685226_dp, 0.7478014473_dp, &
+       0.1352776099_dp, -0.07422968343_dp, 3.148427352_dp, -2.817538201_dp, &
+       -0.02201932925_dp, 3.237338326_dp, -2.915889768_dp, -0.02201932925_dp, &
+       3.933313513_dp, -2.657074161_dp, -0.02201932925_dp, 3.601371082_dp, &
+       -2.780515174_dp, -0.02201932925_dp, 3.555468945_dp, -2.734321625_dp, &
+       -0.02201932925_dp, 3.195092362_dp, -2.869158115_dp, -0.02201932925_dp, &
+       7.522361702_dp, 1.524283937_dp, 0.0_dp, 6.570015687_dp, 1.689237916_dp, 0.0_dp, &
+       6.775130507_dp, 0.8597197621_dp, 0.0_dp, 6.675401508_dp, 1.263040281_dp, &
+       0.133593571_dp, 7.157441872_dp, 1.199735594_dp, 0.1909830056_dp, 7.045368673_dp, &
+       1.606902961_dp, 0.1764524315_dp, 13.94237011_dp, 3.213162626_dp, &
+       -0.9021099683_dp, 13.19142792_dp, 3.217506824_dp, -1.000941982_dp, &
+       13.20344477_dp, 3.741443581_dp, -1.118816043_dp, 13.19971889_dp, 3.468050102_dp, &
+       -1.077048026_dp, 13.59912572_dp, 3.450825495_dp, -1.062327808_dp, 13.57977505_dp, &
+       3.206733499_dp, -0.9880024996_dp, 0.1198152256_dp, 0.1920878878_dp, 0.0_dp, &
+       0.2192656235_dp, 0.8591390841_dp, 0.0_dp, 1.083653308_dp, 0.4585764462_dp, &
+       0.0_dp, 0.6578439794_dp, 0.6558991416_dp, -0.1706936249_dp, 0.6247293414_dp, &
+       0.3316900028_dp, -0.1909830056_dp, 0.170357322_dp, 0.5310927242_dp, &
+       -0.08008352763_dp, 7.432390343_dp, 1.479553598_dp, -0.8294661822_dp, &
+       6.804827921_dp, 2.070181051_dp, -0.8234634204_dp, 7.585243779_dp, 1.880145629_dp, &
+       -1.009784623_dp, 7.213292745_dp, 1.970717689_dp, -0.9209827833_dp, &
+       7.512927586_dp, 1.69062231_dp, -0.9244745153_dp, 7.119702384_dp, 1.773838415_dp, &
+       -0.8264752585_dp, 0.9685195233_dp, 0.07330588015_dp, 0.0_dp, 0.797723383_dp, &
+       1.058612268_dp, 0.0_dp, 0.5386813568_dp, 0.2292505449_dp, 0.0_dp, &
+       0.6728695996_dp, 0.6588742394_dp, 0.04775409076_dp, 0.750543948_dp, &
+       0.1523871035_dp, 0.01311044518_dp, 0.8789508619_dp, 0.5900188114_dp, &
+       0.0635083269_dp, 0.2106920988_dp, 1.755617793_dp, -3.807624066_dp, &
+       -0.132258445_dp, 1.052723526_dp, -3.276284467_dp, 0.4583301866_dp, &
+       1.379251901_dp, -2.963748062_dp, 0.0963150195_dp, 1.261913418_dp, &
+       -3.089006672_dp, 0.2396516154_dp, 1.672247877_dp, -3.342733736_dp, &
+       -0.04225532674_dp, 1.503711104_dp, -3.482209074_dp &
+       ], [3, 6, 2, 8])
+  complex(dp), parameter :: fbk(8) = [ &
+       (2.0_dp, 0.0_dp), (0.9974693355_dp, 0.07109799417_dp), (0.05_dp, 0.0_dp), &
+       (0.9704629649_dp, 0.2412501475_dp), (12.0_dp, 0.0_dp), (15.99_dp, 0.0_dp), &
+       (2.0_dp, 0.0_dp), (2.0_dp, 0.0_dp)]
+  integer, parameter :: fbp(8) = [2, 2, 3, 3, 2, 2, 1, 3]
+  logical, parameter :: fbr(8) = [.false., .false., .false., .false., .true., .true., &
+       .false., .false.]
 ! Prototype blocks L, nL, K, nK (3, 3) at k = 3 and k = kc.
   complex(dp), parameter :: ref(3, 3, 4, 2) = reshape([ &
        (-2.818497122458e-03_dp, -7.508133248407e-04_dp), &
@@ -532,6 +606,24 @@ contains
       call status()
     case ('entry_status')
       call entry_status()
+    case ('touch_rows')
+      call touch_rows()
+    case ('near_rows')
+      call near_rows()
+    case ('far_rows')
+      call far_rows()
+    case ('point_rows')
+      call point_rows()
+    case ('far_bind_1', 'far_bind_2', 'far_bind_3', 'far_bind_4')
+      call far_bind(p)
+    case ('far_bind_5', 'far_bind_6', 'far_bind_7', 'far_bind_8')
+      call far_bind(p)
+    case ('kd_limit')
+      call kd_limit()
+    case ('near_contact')
+      call near_contact()
+    case ('newton_point')
+      call newton_point()
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -1245,9 +1337,9 @@ contains
     call near_pair(xt, xs)
     call pm_cfamily_set(xt, 1, 3, .true., e3, e2, ft, st)
     call pm_cfamily_set(xs, 1, 3, .true., e3, e2, fs, st)
-    call pm_cnear_order(ft, fs, 4.0_dp, n, nrem)
+    call pm_cnear_order(ft, fs, 4.0_dp, .false., n, nrem)
     call check(n.eq.10 .and. nrem.eq.8, 'near, p 1, kd 4: outer 10, remainder 8')
-    call pm_cnear_order(ft, fs, 4.1_dp, n, nrem)
+    call pm_cnear_order(ft, fs, 4.1_dp, .false., n, nrem)
     call check(n.eq.10 .and. nrem.eq.10, 'near, p 1, kd 4.1: outer 10, remainder 10')
     st = cblocks(xt, xs, kc, 15, 0, z, r)
     st = st + cblocks(xt, xs, kc, 15, 16, zf, r)
@@ -1698,5 +1790,399 @@ contains
 ! Finished
     return
   end function ent
+
+!=========================================================================================
+! Frozen touching rows (tab:cv-ftouch, tab:cv-fast), each cell: the orders of
+! pm_ctouch_order (p 1, kd 1, 3, 6, 10, 14) and pm_cfast_touch for one pair per class
+! and shape band and for the vertex angle row equal tn, tna, ftc, fna (copies of the
+! tables).
+
+  subroutine touch_rows()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: o(3) = 0, ex(3) = [1.0_dp, 0.0_dp, 0.0_dp]
+    real(dp), parameter :: h = sqrt(3.0_dp)/2
+    real(dp), parameter :: ce(3) = [0.5_dp, h, 0.0_dp]
+    real(dp), parameter :: s1(3) = [0.65089522_dp, 0.65089522_dp, 0.39073113_dp]
+    real(dp), parameter :: s2(3) = [-0.2_dp, -0.2_dp, 0.96_dp]/0.99979998_dp
+    real(dp), parameter :: kds(5) = [1.0_dp, 3.0_dp, 6.0_dp, 10.0_dp, 14.0_dp]
+    real(dp), parameter :: qy(3) = [h, 0.4_dp, 0.2_dp], wd(3) = [180.0_dp, 60.0_dp, &
+         20.0_dp]
+    integer, parameter :: tn(4, 5, 3, 3) = reshape([ &
+         8, 7, 9, 7, 9, 7, 9, 7, 13, 9, 10, 9, 16, 11, 11, 10, 19, 12, 13, 12, &
+         8, 8, 15, 8, 9, 9, 14, 9, 13, 12, 15, 10, 17, 14, 16, 12, 20, 15, 16, 14, &
+         8, 16, 16, 11, 9, 16, 15, 11, 12, 17, 16, 12, 15, 17, 16, 15, 18, 18, 17, 17, &
+         8, 8, 8, 8, 8, 8, 8, 9, 12, 12, 12, 12, 12, 12, 12, 12, 16, 16, 12, 15, &
+         8, 8, 20, 15, 8, 8, 20, 15, 9, 9, 20, 15, 10, 10, 20, 15, 12, 12, 20, 15, &
+         12, 12, 20, 17, 12, 12, 20, 17, 12, 12, 20, 17, 12, 12, 20, 17, 14, 14, 20, 17, &
+         8, 7, 6, 10, 8, 7, 7, 10, 9, 9, 9, 10, 11, 11, 11, 11, 13, 13, 13, 13, &
+         8, 7, 6, 14, 8, 7, 6, 14, 9, 9, 9, 14, 11, 11, 11, 14, 13, 13, 13, 15, &
+         9, 8, 7, 21, 8, 7, 6, 21, 9, 9, 8, 21, 10, 10, 10, 21, 12, 12, 11, 21], &
+         [4, 5, 3, 3])
+    integer, parameter :: tna(4, 5) = reshape([7, 12, 24, 11, 10, 12, 22, 11, 11, 13, &
+         22, 12, 16, 16, 24, 16, 20, 20, 24, 20], [4, 5])
+    integer, parameter :: ftc(4, 2, 3) = reshape([5, 4, 5, 4, 5, 8, 9, 6, 5, 5, 5, 5, &
+         5, 5, 5, 5, 5, 4, 4, 6, 6, 5, 4, 11], [4, 2, 3])
+    integer, parameter :: fna(4) = [5, 10, 14, 9]
+    character(*), parameter :: cn(3) = ['vertex', 'edge  ', 'self  ']
+    type(pm_cfamily) :: ft, fs
+    real(dp) :: w
+    integer :: n(4), ic, ib, kb
+
+    do ic = 1, 3
+      do ib = 1, 3
+        if (ic.eq.pm_ckind_vertex) then
+          call tri_family(o, ex, [0.5_dp, qy(ib), 0.0_dp], ft)
+          call tri_family(o, [-0.5_dp, -qy(ib), 0.0_dp], -ex, fs)
+        else if (ic.eq.pm_ckind_edge) then
+          w = wd(ib)*acos(-1.0_dp)/180
+          call tri_family(o, ex, ce, ft)
+          call tri_family(ex, o, [0.5_dp, h*cos(w), h*sin(w)], fs)
+        else
+          call tri_family(o, ex, [0.5_dp, qy(ib), 0.0_dp], ft)
+          fs = ft
+        end if
+        do kb = 1, 5
+          call pm_ctouch_order(ft, fs, ic, kds(kb), n)
+          call check(all(n.eq.tn(:, kb, ib, ic)), 'touching row: '//trim(cn(ic))// &
+               ', band '//achar(48 + ib)//', kd band '//achar(48 + kb))
+        end do
+        if (ib.le.2) call check(all(pm_cfast_touch(ft, fs, ic).eq.ftc(:, ib, ic)), &
+             'fast touching row: '//trim(cn(ic))//', band '//achar(48 + ib))
+      end do
+    end do
+    call tri_family(o, ex, [0.0_dp, 1.0_dp, 0.0_dp], ft)
+    call tri_family(o, s1, s2, fs)
+    do kb = 1, 5
+      call pm_ctouch_order(ft, fs, pm_ckind_vertex, kds(kb), n)
+      call check(all(n.eq.tna(:, kb)), 'vertex angle row, kd band '//achar(48 + kb))
+    end do
+    call check(all(pm_cfast_touch(ft, fs, pm_ckind_vertex).eq.fna), &
+         'fast vertex angle row')
+
+! Finished
+    return
+  end subroutine touch_rows
+
+
+!=========================================================================================
+! Frozen near rows (tab:cv-nord, tab:cv-fast), each cell: outer order and remainder
+! points of pm_cnear_order for sagitta / chord 0.07 and 0.13 of T and T', p 1 and 2,
+! kd 1, 3, 6, 10, 14; fast preset.
+
+  subroutine near_rows()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: kds(5) = [1.0_dp, 3.0_dp, 6.0_dp, 10.0_dp, 14.0_dp]
+    real(dp), parameter :: bq(2) = [0.08_dp, 0.15_dp]
+    integer, parameter :: nrm(2, 2, 5) = reshape([8, 12, 10, 12, 8, 10, 10, 12, 10, 12, &
+         14, 16, 14, 16, 16, 20, 18, 18, 20, 24], [2, 2, 5])
+    integer, parameter :: nout(2) = [10, 12], fno(2) = [6, 8]
+    type(pm_cfamily) :: ft, fs
+    real(dp) :: e3(1, 1, 1), e2(1, 1)
+    integer :: st, n, nrem, iq, ip, kb, it
+
+    e3 = 0
+    e2 = 0
+    do it = 1, 2
+      call pm_cfamily_set(cnodes(vt, bq(it)), 1, 3, .true., e3, e2, ft, st)
+      do iq = 1, 2
+        call pm_cfamily_set(cnodes(vt, bq(iq)), 1, 3, .true., e3, e2, fs, st)
+        do ip = 1, 2
+          ft%p = ip
+          fs%p = ip
+          do kb = 1, 5
+            call pm_cnear_order(ft, fs, kds(kb), .false., n, nrem)
+            call check(n.eq.nout(ip) + 2*(it - 1) .and. nrem.eq.nrm(iq, ip, kb), &
+                 'near row: sagitta band '//achar(48 + iq)//', p '//achar(48 + ip)// &
+                 ', kd band '//achar(48 + kb))
+          end do
+          call pm_cnear_order(ft, fs, 1.0_dp, .true., n, nrem)
+          call check(n.eq.fno(ip) .and. nrem.eq.6, 'fast near row, p '//achar(48 + ip))
+        end do
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine near_rows
+
+
+!=========================================================================================
+! Frozen far rows (tab:cv-ffar, tab:cv-fast), each cell: pm_cfar_degree and
+! pm_cfast_far equal fd, fsd (copies of the tables).
+
+  subroutine far_rows()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: rs(7) = [0.27_dp, 0.32_dp, 0.4_dp, 0.7_dp, 1.2_dp, 2.0_dp, &
+         5.0_dp]
+    real(dp), parameter :: kds(6) = [0.5_dp, 1.5_dp, 3.0_dp, 6.0_dp, 10.0_dp, 14.0_dp]
+    integer, parameter :: fd(6, 7, 3, 0:1) = reshape([ &
+         26, 26, 26, 26, 26, 26, 24, 22, 22, 22, 22, 24, 22, 22, 20, 20, 20, 24, 17, 17, &
+         17, 17, 18, 22, 12, 12, 14, 17, 18, 22, 10, 12, 12, 14, 18, 22, 10, 10, 12, 14, &
+         18, 22, &
+         26, 26, 26, 26, 26, 26, 24, 24, 24, 24, 24, 24, 24, 24, 22, 22, 22, 24, 18, 17, &
+         17, 18, 20, 24, 14, 14, 14, 17, 20, 24, 12, 12, 13, 17, 20, 24, 12, 12, 13, 17, &
+         20, 24, &
+         32, 32, 32, 32, 32, 32, 28, 28, 28, 26, 26, 26, 28, 28, 28, 24, 24, 24, 22, 22, &
+         20, 20, 22, 24, 17, 17, 17, 18, 22, 24, 14, 14, 14, 18, 22, 24, 12, 14, 14, 18, &
+         22, 24, &
+         26, 24, 24, 24, 26, 26, 22, 22, 22, 20, 22, 24, 20, 20, 20, 18, 20, 22, 14, 14, &
+         14, 17, 20, 22, 14, 14, 13, 17, 20, 22, 14, 14, 13, 17, 20, 22, 14, 14, 12, 17, &
+         18, 22, &
+         26, 26, 24, 24, 24, 26, 22, 22, 22, 22, 24, 24, 20, 20, 20, 20, 20, 24, 17, 14, &
+         14, 17, 20, 24, 14, 14, 14, 17, 20, 24, 14, 14, 14, 17, 20, 24, 14, 14, 14, 17, &
+         18, 22, &
+         32, 32, 30, 28, 26, 26, 26, 26, 26, 26, 24, 26, 26, 26, 26, 24, 22, 24, 18, 18, &
+         18, 18, 22, 24, 14, 14, 17, 17, 22, 24, 14, 14, 17, 17, 22, 24, 14, 14, 14, 17, &
+         20, 22], [6, 7, 3, 2])
+    integer, parameter :: fsd(3, 7, 3) = reshape([ &
+         14, 14, 14, 14, 12, 12, 10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 6, 8, 8, 6, 6, &
+         17, 14, 14, 17, 14, 12, 17, 14, 12, 10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, &
+         20, 20, 20, 18, 18, 17, 18, 18, 17, 14, 14, 12, 10, 10, 10, 9, 10, 10, 8, 8, &
+         10], [3, 7, 3])
+    integer :: ik, ir, p, rot, bad
+
+    bad = 0
+    do rot = 0, 1
+      do p = 1, 3
+        do ir = 1, 7
+          do ik = 1, 6
+            if (pm_cfar_degree(rs(ir), kds(ik), p, rot.eq.1).ne.fd(ik, ir, p, rot)) &
+                 bad = bad + 1
+            if (rot.eq.0 .and. ik.le.3) then
+              if (pm_cfast_far(rs(ir), kds(ik), p).ne.fsd(ik, ir, p)) bad = bad + 1
+            end if
+          end do
+        end do
+      end do
+    end do
+    call check(bad.eq.0, 'far rows: 252 frozen and 63 fast cells equal the tables')
+
+! Finished
+    return
+  end subroutine far_rows
+
+
+!=========================================================================================
+! Point orders (pm_cpoint_order, tab:cv-nord, tab:cv-ffar) on the flat unit triangle
+! (diameter 1.41): near below sampled r 0.3, far from 0.3; remainder points per true
+! height 0.01, 0.05, 0.2) and kd band (3, 7, 10); far floors 36, 32, 18 and, for
+! a rotated source at r 0.7, 20, 22, 24 by kd; above the floor, the far rule.
+
+  subroutine point_rows()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: hs(3) = [0.01_dp, 0.05_dp, 0.2_dp]
+    real(dp), parameter :: kds(3) = [3.0_dp, 7.0_dp, 10.0_dp]
+    real(dp), parameter :: kr(3) = [0.5_dp, 10.0_dp, 14.0_dp]
+    integer, parameter :: prem(3, 3) = reshape([28, 24, 20, 32, 24, 20, 32, 32, 24], &
+         [3, 3])
+    type(pm_cfamily) :: fs
+    real(dp) :: e3(1, 1, 1), e2(1, 1)
+    integer :: st, ir, nrem, d, ih, kb
+
+    e3 = 0
+    e2 = 0
+    call pm_cfamily_set(cnodes(unit, 0.0_dp), 1, 3, .true., e3, e2, fs, st)
+    do ih = 1, 3
+      do kb = 1, 3
+        call pm_cpoint_order(fs, [0.3_dp, 0.3_dp, hs(ih)], kds(kb), 0.29_dp, ir, nrem, d)
+        call check(ir.eq.ih .and. nrem.eq.prem(ih, kb) .and. d.eq.0, &
+             'near point row: distance band '//achar(48 + ih)//', kd band '// &
+             achar(48 + kb))
+      end do
+    end do
+    call pm_cpoint_order(fs, [0.3_dp, 0.3_dp, 0.3_dp], 0.5_dp, 0.3_dp, ir, nrem, d)
+    call check(ir.eq.0 .and. d.eq.36, 'far point, r 0.3: floor 36')
+    call pm_cpoint_order(fs, [0.3_dp, 0.3_dp, 0.5_dp], 0.5_dp, 0.45_dp, ir, nrem, d)
+    call check(ir.eq.0 .and. d.eq.32, 'far point, r 0.45: floor 32')
+    call pm_cpoint_order(fs, [0.3_dp, 0.3_dp, 0.7_dp], 0.5_dp, 0.6_dp, ir, nrem, d)
+    call check(d.eq.18, 'far point, r 0.6: floor 18')
+    call pm_cpoint_order(fs, [0.3_dp, 0.3_dp, 5.0_dp], 14.0_dp, 5.0_dp, ir, nrem, d)
+    call check(d.eq.22, 'far point, r 5, kd 14: far rule 22')
+    call pm_cfamily_rotate(fs)
+    call pm_cpoint_order(fs, [0.3_dp, 0.3_dp, 0.5_dp], 0.5_dp, 0.5_dp, ir, nrem, d)
+    call check(d.eq.32, 'far point, rotated source, r 0.5: floor 32')
+    do kb = 1, 3
+      call pm_cpoint_order(fs, [0.3_dp, 0.3_dp, 0.8_dp], kr(kb), 0.7_dp, ir, nrem, d)
+      call check(d.eq.18 + 2*kb, 'far point, rotated source, r 0.7: floor by kd')
+    end do
+
+! Finished
+    return
+  end subroutine point_rows
+
+
+!=========================================================================================
+! Binding far pairs of the held-out corpus (fbx, fbk; degree p fbp, rotated source fbr;
+! r 3 to 11): 1 to 6 at the frozen rule (p 2, kd 1, 2; p 3, kd 0.05, 1; rotated p 2,
+! kd 12, 16) within 1e-6 of the collapsed rule 40 x 40, 7 and 8 at the fast rule (p 1, 3,
+! kd 2) within 1e-3.  One rule degree lower: 1 to 3 and 5 to 7 fail.  Tables as
+! touch_paths, four functions.
+
+  subroutine far_bind(ic)
+    implicit none
+
+! Parameters
+    integer, value :: ic
+
+! Local variables
+    integer, parameter :: nb = 4
+    type(pm_cfamily) :: ft, fs
+    real(dp), allocatable :: fh(:, :, :), dh(:, :)
+    complex(dp) :: z(nb, nb, 4, 2)
+    real(dp) :: r(nb, nb, 2), big, bound
+    integer :: p, m, a, j, st(4), io, op
+
+    p = fbp(ic)
+    m = (p + 1)*(p + 2)/2
+    allocate (fh(2, m, nb), dh(m, nb))
+    do a = 1, nb
+      do j = 1, m
+        fh(:, j, a) = [sin(1.3_dp*j + 0.7_dp*a + 1), cos(0.9_dp*j - 1.1_dp*a + 1)]
+        dh(j, a) = sin(0.4_dp*j*a + 1)
+      end do
+    end do
+    call pm_cfamily_set(fbx(:, :, 1, ic), p, nb, .false., fh, dh, ft, st(1))
+    call pm_cfamily_set(fbx(:, :, 2, ic), p, nb, .false., fh, dh, fs, st(2))
+    if (fbr(ic)) call pm_cfamily_rotate(fs)
+    do io = 1, 2
+      call pm_ctested_pair(ft, fs, fbk(ic), 15, merge(merge(0, -1, ic.le.6), 40, &
+           io.eq.1), z(:, :, 1, io), z(:, :, 2, io), z(:, :, 3, io), z(:, :, 4, io), &
+           r(:, :, 1), r(:, :, 2), st(2 + io))
+    end do
+    call check(all(st.eq.0), 'binding far pair: status')
+    bound = merge(1.0e-6_dp, 1.0e-3_dp, ic.le.6)
+    big = maxval(abs(z(:, :, 1, 2)))
+    do op = 1, 4
+      call check(maxval(abs(z(:, :, op, 1) - z(:, :, op, 2))).lt.bound* &
+           max(maxval(abs(z(:, :, op, 2))), 1.0e-3_dp*big), &
+           'binding far pair: '//'L nLK nK'(2*op - 1:2*op))
+    end do
+
+! Finished
+    return
+  end subroutine far_bind
+
+
+!=========================================================================================
+! Frozen range kd <= 16 (order 0, -1): pair and point potentials at kd 16.5 status 2;
+! at kd 16 and at order 12 status 0.
+
+  subroutine kd_limit()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: o(3) = 0, ex(3) = [1.0_dp, 0.0_dp, 0.0_dp]
+    real(dp), parameter :: ce(3) = [0.5_dp, sqrt(3.0_dp)/2, 0.0_dp]
+    real(dp), parameter :: up(3) = [0.0_dp, 0.0_dp, 2.0_dp]
+    type(pm_cfamily) :: ft, fs
+    complex(dp) :: z(3, 3), a(3, 3, 1), phi(3, 1), dphi(3, 3, 1), c(3, 3, 1)
+    real(dp) :: r4(3, 3)
+    integer :: st, io
+
+    call tri_family(o, ex, ce, ft)
+    call tri_family(o + up, ex + up, ce + up, fs)
+    do io = -1, 0
+      call pm_ctested_pair(ft, fs, (16.5_dp, 0.0_dp)/ft%dm, 1, io, z, z, z, z, r4, &
+           r4, st)
+      call check(st.eq.2, 'pair, kd 16.5, order 0 or -1: status 2')
+      call pm_cpotentials(fs, (16.5_dp, 0.0_dp)/fs%dm, 1, up, io, a, phi, dphi, c, st)
+      call check(st.eq.2, 'points, kd 16.5, order 0 or -1: status 2')
+    end do
+    call pm_ctested_pair(ft, fs, (16.0_dp, 0.0_dp)/ft%dm, 1, 0, z, z, z, z, r4, r4, st)
+    call check(st.eq.0, 'pair, kd 16: status 0')
+    call pm_ctested_pair(ft, fs, (16.5_dp, 0.0_dp)/ft%dm, 1, 12, z, z, z, z, r4, r4, st)
+    call check(st.eq.0, 'pair, kd 16.5, order 12: status 0')
+    call pm_cpotentials(fs, (16.5_dp, 0.0_dp)/fs%dm, 1, up, 12, a, phi, dphi, c, st)
+    call check(st.eq.0, 'points, kd 16.5, order 12: status 0')
+
+! Finished
+    return
+  end subroutine kd_limit
+
+
+!=========================================================================================
+! Near pairs in contact without shared nodes: a flat triangle and its copy at gap 1e-7
+! diameter, a triangle with an edge on the face: status 2.  Gap 2e-5: status 0, blocks
+! finite.
+
+  subroutine near_contact()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: fold(9) = [0.3_dp, 0.2_dp, 0.0_dp, 0.6_dp, 0.2_dp, 0.0_dp, &
+         0.45_dp, 0.2_dp, 0.5_dp]
+    complex(dp) :: z(3, 3, 4)
+    real(dp) :: r(3, 3, 2), up(9)
+    integer :: st
+
+    up = [0.0_dp, 0.0_dp, 1.0e-7_dp, 0.0_dp, 0.0_dp, 1.0e-7_dp, 0.0_dp, 0.0_dp, 1.0e-7_dp]
+    st = cblocks(cnodes(unit, 0.0_dp), cnodes(unit + up, 0.0_dp), kc, 15, 0, z, r)
+    call check(st.eq.2, 'flat copy at gap 1e-7: status 2')
+    st = cblocks(cnodes(unit, 0.0_dp), cnodes(fold, 0.0_dp), kc, 15, 0, z, r)
+    call check(st.eq.2, 'edge on the face: status 2')
+    st = cblocks(cnodes(unit, 0.0_dp), cnodes(unit + 200*up, 0.0_dp), kc, 15, 0, z, r)
+    call check(st.eq.0 .and. all(abs(z).lt.huge(1.0_dp)), &
+         'flat copy at gap 2e-5: status 0, finite')
+
+! Finished
+    return
+  end subroutine near_contact
+
+
+!=========================================================================================
+! Near point of a thin curved source (q 0.14; RWG, k 0.5) at height 0.03: A, Phi, grad
+! Phi, C at order 0 equal the literals nwq (checksums as touch_paths) within 2e-9 of
+! sum |q| w.  Three Newton steps of the foot change them by 1.4e-8 to 2.2e-8.
+
+  subroutine newton_point()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: xn(3, 6) = reshape([0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
+         0.0_dp, 0.55_dp, 0.14_dp, 0.0_dp, 0.775_dp, 0.07_dp, 0.06_dp, 0.275_dp, &
+         0.07_dp, 0.05_dp, 0.5_dp, 0.0_dp, -0.04_dp], [3, 6])
+    real(dp), parameter :: xp(3, 1) = reshape([0.25917255_dp, 0.029430355_dp, &
+         0.029569286_dp], [3, 1])
+    complex(dp), parameter :: nwq(4) = [ &
+         (-5.182555469931e-01_dp, -2.007920285859e-02_dp), &
+         (2.589476437493e+00_dp, 1.824424081420e-01_dp), &
+         (9.144606558650e+00_dp, 4.762215144715e-03_dp), &
+         (6.351583234617e+00_dp, 5.298790647250e-05_dp)]
+    type(pm_cfamily) :: fs
+    complex(dp) :: a(3, 3, 1), phi(3, 1), dphi(3, 3, 1), c(3, 3, 1), q(3, 3, 4)
+    real(dp) :: e3(1, 1, 1), e2(1, 1), w(3, 3)
+    integer :: st, i, b, iq
+
+    e3 = 0
+    e2 = 0
+    call pm_cfamily_set(xn, 1, 3, .true., e3, e2, fs, st)
+    call pm_cpotentials(fs, (0.5_dp, 0.0_dp), 1, xp, 0, a, phi, dphi, c, st)
+    call check(st.eq.0, 'Newton point: status')
+    do b = 1, 3
+      do i = 1, 3
+        w(i, b) = b + 0.37_dp*i
+      end do
+    end do
+    q(:, :, 1) = a(:, :, 1)
+    q(:, :, 2) = 0
+    q(1, :, 2) = phi(:, 1)*[1, 2, 3]/w(1, :)
+    q(:, :, 3) = dphi(:, :, 1)
+    q(:, :, 4) = c(:, :, 1)
+    do iq = 1, 4
+      call check(abs(sum(q(:, :, iq)*w) - nwq(iq)).lt.2.0e-9_dp*sum(abs(q(:, :, iq))*w), &
+           'Newton point: '//'A   Phi gPhiC   '(4*iq - 3:4*iq))
+    end do
+
+! Finished
+    return
+  end subroutine newton_point
 
 end program test_curved

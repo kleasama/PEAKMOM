@@ -49,6 +49,8 @@ module peakmom
       real(c_double), intent(out), optional :: i4k(*), i4nk(*)
     end function peakmom_eval_tested_pair
 
+    ! Curved entries, order 0 or -1: |k| d <= 16 (d: larger chord diameter), else
+    ! status 2; near pair in contact (gap <= 1e-6 d): status 2 (handbook tab:cv-range).
     integer(c_int) function peakmom_eval_tested_pair_curved(xt, xs, kre, kim, fam_t, &
          fam_s, p, nbf_t, nbf_s, fht, dht, fhs, dhs, ops, order, zl, znl, zk, znk, i4k, &
          i4nk) bind(c)

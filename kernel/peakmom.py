@@ -112,6 +112,8 @@ def tested_pair_curved(xt, xs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables
 
     Caller reference tables (fam TABLES) per side: fh (nbf, M, 2), dh (nbf, M).
     Source n x f: fam[1] NXRWG, or NXTABLES with the tables of f (dh not used).
+    Curved entries, order 0 or -1: |k| d <= 16 (d: larger chord diameter), else PeakmomError
+    (invalid argument); also a near pair in contact (gap <= 1e-6 d).  Handbook tab:cv-range.
     """
     k, m = complex(k), (p + 1)*(p + 2)//2
     tab = []
