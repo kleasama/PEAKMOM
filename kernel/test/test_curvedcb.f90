@@ -13,7 +13,7 @@ program test_curvedcb
   use pm_api, only: peakmom_eval_point_moments, peakmom_eval_pw_moments, &
        peakmom_eval_point_curved, peakmom_eval_pw_curved
   use pm_curved, only: pm_cfamily, pm_cpotentials, pm_cpw
-  use test_common, only: vt, unit, k, check, rel, run_checks
+  use test_common, only: vt, unit, k, check, rel, run_checks, cnodes
 
   implicit none
 
@@ -171,29 +171,21 @@ contains
 
 
 !=========================================================================================
-! Nodes (3, 6) of the triangle v, mid nodes moved by b along the unit normal nn.
+! Unit normal of the chord triangle of the nodes x.
 
-  pure subroutine cnodes(v, b, x, nn)
+  pure function normal(x) result(nn)
     implicit none
 
 ! Parameters
-    real(dp), intent(in) :: v(9)
-    real(dp), value :: b
-    real(dp), intent(out) :: x(3, 6), nn(3)
+    real(dp), intent(in) :: x(3, 6)
+    real(dp) :: nn(3)
 
-! Local variables
-    integer :: l
-
-    x(:, 1:3) = reshape(v, [3, 3])
     nn = cross3(x(:, 2) - x(:, 1), x(:, 3) - x(:, 1))
     nn = nn/norm2(nn)
-    do l = 1, 3
-      x(:, 3 + l) = (x(:, mod(l, 3) + 1) + x(:, mod(l + 1, 3) + 1))/2 + b*nn
-    end do
 
 ! Finished
     return
-  end subroutine cnodes
+  end function normal
 
 
 !=========================================================================================
@@ -228,7 +220,8 @@ contains
     real(dp) :: x(3, 6), nn(3), pts(3, 2)
     integer :: st, i
 
-    call cnodes(vt, bulge, x, nn)
+    x = cnodes(vt, bulge)
+    nn = normal(x)
     do i = 1, 2
       pts(:, i) = sum(x(:, 1:3), 2)/3 + hs(i)*nn
     end do
@@ -264,7 +257,8 @@ contains
     real(dp) :: x(3, 6), nn(3), pts(3, n), l, a2, e(3)
     integer :: st, sq, i, ia, j
 
-    call cnodes(vt, 0.0_dp, x, nn)
+    x = cnodes(vt, 0.0_dp)
+    nn = normal(x)
     do i = 1, n
       pts(:, i) = 0.5_dp*x(:, 1) + 0.3_dp*x(:, 2) + 0.2_dp*x(:, 3) + h(i)*nn
     end do
@@ -315,7 +309,8 @@ contains
     real(dp) :: x(3, 6), nn(3), pts(3, 13)
     integer :: st, ih, id, i, ia
 
-    call cnodes(vt, bulge, x, nn)
+    x = cnodes(vt, bulge)
+    nn = normal(x)
     do ih = 1, 2
       ! Point 1: centre; 2 + 4 (id - 1) + i: offset off(i) along axis id.
       pts = spread(sum(x(:, 1:3), 2)/3 + hs(ih)*nn + [0.02_dp, -0.03_dp, 0.0_dp], 2, 13)
@@ -364,7 +359,8 @@ contains
     integer :: st, i, io, ik
     complex(dp) :: kk
 
-    call cnodes(vt, bulge, x, nn)
+    x = cnodes(vt, bulge)
+    nn = normal(x)
     do i = 1, n
       pts(:, i) = 0.2_dp*x(:, 1) + 0.3_dp*x(:, 2) + 0.5_dp*x(:, 3) + &
            (h(i) + 4*bulge/3)*nn
@@ -398,10 +394,10 @@ contains
 
 ! Local variables
     complex(dp) :: a(3, 3, 1), phi(3, 1), g(3, 3, 1), c(3, 3, 1)
-    real(dp) :: x(3, 6), nn(3)
+    real(dp) :: x(3, 6)
     integer :: st
 
-    call cnodes(unit, -0.3_dp, x, nn)
+    x = cnodes(unit, -0.3_dp)
     st = cpoint(x, kc, 1, reshape([0.3_dp, 0.3_dp, -0.1_dp], [3, 1]), 0, a, phi, g, c)
     call check(st.eq.2, 'near point beyond the centre of curvature: status 2')
 
@@ -418,10 +414,10 @@ contains
 
 ! Local variables
     complex(dp) :: pm(3, 3, 2)
-    real(dp) :: x(3, 6), nn(3)
+    real(dp) :: x(3, 6)
     integer :: st, rot
 
-    call cnodes(vt, bulge, x, nn)
+    x = cnodes(vt, bulge)
     do rot = 0, 1
       st = peakmom_eval_pw_curved(x, kc%re, kc%im, 1, 1, 3, c_null_ptr, c_null_ptr, rot, &
            2, dirs, 0, pm)
@@ -447,7 +443,8 @@ contains
     real(dp) :: x(3, 6), nn(3), l, a2, e(3)
     integer :: st, sq, rot, ia, j, id
 
-    call cnodes(vt, 0.0_dp, x, nn)
+    x = cnodes(vt, 0.0_dp)
+    nn = normal(x)
     a2 = norm2(cross3(x(:, 2) - x(:, 1), x(:, 3) - x(:, 1)))
     do rot = 0, 1
       st = peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, c_null_ptr, c_null_ptr, rot, 2, &
@@ -487,10 +484,10 @@ contains
 ! Local variables
     real(dp), parameter :: ks(3) = [1.5_dp, 8.0_dp, 24.0_dp]
     complex(dp) :: pm(3, 3, 2, 2)
-    real(dp) :: x(3, 6), nn(3)
+    real(dp) :: x(3, 6)
     integer :: st, ik, io, rot
 
-    call cnodes(vt, bulge, x, nn)
+    x = cnodes(vt, bulge)
     do ik = 1, 3
       do rot = 0, 1
         do io = 1, 2
@@ -524,7 +521,8 @@ contains
     integer :: st
 
     nul = c_null_ptr
-    call cnodes(vt, bulge, x, nn)
+    x = cnodes(vt, bulge)
+    nn = normal(x)
     pt(:, 1) = x(:, 1) + nn
     bad = pt
     bad(2, 1) = ieee_value(1.0_dp, ieee_quiet_nan)

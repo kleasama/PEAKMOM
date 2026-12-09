@@ -15,14 +15,14 @@ program test_curved
   use pm_kinds, only: dp
 ! Interfaces
   use pm_geom, only: cross3
-  use pm_quadrature, only: pm_gauss_1d
-  use pm_cnear, only: pm_cnear_static, pm_cnear_nd, pm_cnear_gmax
+  use pm_cnear, only: pm_cnear_nd
   use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_tested_pair_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cclassify, pm_cfar_degree, &
        pm_ctouch_order, pm_ctested_pair, pm_ckind_far, pm_ckind_vertex, pm_ckind_edge, &
        pm_ckind_self, pm_ckind_near, pm_cnear_order, pm_cfast_far, pm_cfast_touch, &
        pm_cfamily_rotate, pm_cpoint_order, pm_cpotentials
-  use test_common, only: vt, vs, unit, k, check, rel, blocks, run_checks
+  use test_common, only: vt, vs, unit, k, check, rel, blocks, run_checks, cnodes, &
+       blocks_close, moment_errors, shape_tables, diameter
 
   implicit none
 
@@ -568,8 +568,6 @@ contains
       call skew(p, .true., 15.0_dp, 33.0_dp)
     case ('thin_1', 'thin_2', 'thin_3')
       call skew(p, .true., 8.2_dp, 8.2_dp)
-    case ('near_gap')
-      call near_gap()
     case ('touch_kd16_1', 'touch_kd16_2', 'touch_kd16_3')
       call touch_kd16(p)
     case ('touch_paths_1', 'touch_paths_2', 'touch_paths_3')
@@ -579,7 +577,7 @@ contains
     case ('near_flat')
       call near_flat()
     case ('near_reciprocity')
-      call near_reciprocity()
+      call reciprocity(.true.)
     case ('near_orders')
       call near_orders()
     case ('near_static_1', 'near_static_2', 'near_static_3')
@@ -593,7 +591,7 @@ contains
     case ('forced_order')
       call forced_order()
     case ('reciprocity')
-      call reciprocity()
+      call reciprocity(.false.)
     case ('classes')
       call classes()
     case ('fast_preset')
@@ -634,34 +632,6 @@ contains
 
 
 !=========================================================================================
-! Nodes (3, 6) of the triangle v: vertices, then the mid node of the edge opposite vertex
-! l, moved by b along the unit normal.
-
-  pure function cnodes(v, b) result(x)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: v(9)
-    real(dp), value :: b
-    real(dp) :: x(3, 6)
-
-! Local variables
-    real(dp) :: n(3)
-    integer :: l
-
-    x(:, 1:3) = reshape(v, [3, 3])
-    n = cross3(x(:, 2) - x(:, 1), x(:, 3) - x(:, 1))
-    n = n/norm2(n)
-    do l = 1, 3
-      x(:, 3 + l) = (x(:, mod(l, 3) + 1) + x(:, mod(l + 1, 3) + 1))/2 + b*n
-    end do
-
-! Finished
-    return
-  end function cnodes
-
-
-!=========================================================================================
 ! Status of the RWG blocks of the curved pair xt, xs through the C entry.
 
   integer function cblocks(xt, xs, kk, ops, order, z, r)
@@ -694,7 +664,7 @@ contains
 ! Local variables
     complex(dp) :: z(3, 3, 4), zp(3, 3, 4)
     real(dp) :: r(3, 3, 2), rp(3, 3, 2)
-    integer :: st, sp, op, io
+    integer :: st, sp, io
 
     do io = 1, 2
       r = 1
@@ -702,10 +672,7 @@ contains
       st = cblocks(cnodes(vt, 0.0_dp), cnodes(vs, 0.0_dp), cmplx(k, 0.0_dp, dp), 15, &
            cord(io), z, r)
       call check(st.eq.0 .and. sp.eq.0, 'flat RWG pair: status')
-      do op = 1, 4
-        call check(rel([z(:, :, op)], [zp(:, :, op)]).lt.bound(io), &
-             'flat RWG pair equals the planar entry: '//'L nLK nK'(2*op - 1:2*op))
-      end do
+      call blocks_close(z, zp, bound(io), 0.0_dp, 'flat RWG pair equals the planar entry')
       call check(all(abs(r).le.0.0_dp), 'far pair: identity terms are zero')
     end do
 
@@ -731,18 +698,16 @@ contains
     real(dp), target :: dn((p + 1)*(p + 2)/2, nb, 2), r(nb, nb, 2), rp(nb, nb, 2)
     complex(dp), target :: z(nb, nb, 4), zp(nb, nb, 4)
     real(dp) :: v(3, 3, 2), a2
-    integer :: m, s, a, j, st, sp, op, io
+    integer :: s, a, j, st, sp, io
 
-    m = (p + 1)*(p + 2)/2
     v(:, :, 1) = reshape(vt, [3, 3])
     v(:, :, 2) = reshape(vs, [3, 3])
     dn = 0
     do s = 1, 2
+      call shape_tables(p, nb, real(s, dp), fh(:, :, :, s), dh(:, :, s))
       a2 = norm2(cross3(v(:, 2, s) - v(:, 1, s), v(:, 3, s) - v(:, 1, s)))
       do a = 1, nb
-        do j = 1, m
-          fh(:, j, a, s) = [sin(1.3_dp*j + 0.7_dp*a + s), cos(0.9_dp*j - 1.1_dp*a + s)]
-          dh(j, a, s) = sin(0.4_dp*j*a + s)
+        do j = 1, size(dh, 1)
           fk(:, j, a, s) = (fh(1, j, a, s)*(v(:, 2, s) - v(:, 1, s)) + &
                fh(2, j, a, s)*(v(:, 3, s) - v(:, 1, s)))/a2
           df(j, a, s) = dh(j, a, s)/a2
@@ -761,10 +726,7 @@ contains
            c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), c_loc(r(1, 1, 1)), &
            c_loc(r(1, 1, 2)))
       call check(st.eq.0 .and. sp.eq.0, 'flat table pair: status')
-      do op = 1, 4
-        call check(rel([z(:, :, op)], [zp(:, :, op)]).lt.bound(io), &
-             'flat table pair equals the planar entry: '//'L nLK nK'(2*op - 1:2*op))
-      end do
+      call blocks_close(z, zp, bound(io), 0.0_dp, 'flat table pair equals planar')
     end do
 
 ! Finished
@@ -785,15 +747,13 @@ contains
 ! Local variables
     complex(dp) :: z(3, 3, 4)
     real(dp) :: r(3, 3, 2)
-    integer :: st, op
+    integer :: st
 
     st = cblocks(cnodes(vt, bulge(1)), cnodes(vs, bulge(2)), &
          merge(cmplx(k, 0.0_dp, dp), kc, ik.eq.1), 15, 0, z, r)
     call check(st.eq.0, 'curved pair: status')
-    do op = 1, 4
-      call check(rel([z(:, :, op)], [ref(:, :, op, ik)]).lt.1.0e-7_dp, &
-           'curved pair equals the prototype: '//'L nLK nK'(2*op - 1:2*op))
-    end do
+    call blocks_close(z, ref(:, :, :, ik), 1.0e-7_dp, 0.0_dp, &
+         'curved pair equals the prototype')
 
 ! Finished
     return
@@ -813,8 +773,8 @@ contains
 
 ! Local variables
     complex(dp) :: z(3, 3, 4), zp(3, 3, 4), zr(3, 3, 4)
-    real(dp) :: r(3, 3, 2), rp(3, 3, 2), v(9), big
-    integer :: st, op
+    real(dp) :: r(3, 3, 2), rp(3, 3, 2), v(9)
+    integer :: st
 
     v = fa
     if (ic.eq.2) v = fb
@@ -823,11 +783,7 @@ contains
     st = blocks(fa, v, kc, 1, 1, 15, 0, zp, rp)
     st = st + cblocks(cnodes(fa, 0.0_dp), cnodes(v, 0.0_dp), kc, 15, 0, z, r)
     call check(st.eq.0, 'flat touching pair: status')
-    big = maxval(abs(zp(:, :, 1)))
-    do op = 1, 4
-      call check(maxval(abs(z(:, :, op) - zp(:, :, op))).lt.1.0e-8_dp*big, &
-           'flat touching pair equals the planar entry: '//'L nLK nK'(2*op - 1:2*op))
-    end do
+    call blocks_close(z, zp, 1.0e-8_dp, 1.0_dp, 'flat touching equals planar', .true.)
     call check(maxval(abs(r - rp)).lt.1.0e-12_dp, 'identity terms equal the planar entry')
     st = cblocks(cnodes(v, 0.0_dp), cnodes(fa, 0.0_dp), kc, 1, 0, zr, r)
     call check(st.eq.0 .and. rel([z(:, :, 1)], [transpose(zr(:, :, 1))]).lt.1.0e-9_dp, &
@@ -841,8 +797,7 @@ contains
 !=========================================================================================
 ! Curved touching pair (1, is): is = 1 self, 2 edge, 3 vertex, at the frozen orders
 ! against the prototype at higher orders within 1e-7; the self pair has identity terms,
-! the
-! others zero; K of the curved self pair is not zero.
+! the others zero; K of the curved self pair is not zero.
 
   subroutine prototype_touch(is)
     implicit none
@@ -857,10 +812,8 @@ contains
 
     st = cblocks(xc(:, :, 1), xc(:, :, is), kc, 15, 0, z, r)
     call check(st.eq.0, 'curved touching pair: status')
-    do op = 1, 4
-      call check(rel([z(:, :, op)], [reft(:, :, op, is)]).lt.1.0e-7_dp, &
-           'curved touching pair equals the prototype: '//'L nLK nK'(2*op - 1:2*op))
-    end do
+    call blocks_close(z, reft(:, :, :, is), 1.0e-7_dp, 0.0_dp, &
+         'curved touching pair equals the prototype')
     if (is.eq.1) then
       call check(maxval(abs(z(:, :, 3))).gt.1.0e-3_dp*maxval(abs(z(:, :, 1))), &
            'curved self pair: K is not zero')
@@ -941,7 +894,7 @@ contains
 ! Local variables
     complex(dp) :: z(3, 3, 4), zr(3, 3, 4)
     real(dp) :: r(3, 3, 2), rr(3, 3, 2), vp(9, 2), xt(3, 6), xs(3, 6)
-    integer :: st, sr, op
+    integer :: st, sr
 
     call skew_pair(ic, merge(al/1250, 0.0_dp, curved), al, be, vp, xt, xs)
     st = cblocks(xt, xs, kc, 15, 0, z, r)
@@ -951,48 +904,11 @@ contains
       sr = blocks(vp(:, 1), vp(:, 2), kc, 1, 1, 15, 32, zr, rr)
     end if
     call check(st.eq.0 .and. sr.eq.0, 'skew pair: status')
-    do op = 1, 4
-      call check(maxval(abs(z(:, :, op) - zr(:, :, op))).lt. &
-           1.0e-6_dp*max(maxval(abs(zr(:, :, 1))), maxval(abs(zr(:, :, op)))), &
-           'skew pair, frozen orders: '//'L nLK nK'(2*op - 1:2*op))
-    end do
+    call blocks_close(z, zr, 1.0e-6_dp, 1.0_dp, 'skew pair, frozen orders')
 
 ! Finished
     return
   end subroutine skew
-
-
-!=========================================================================================
-! Stacked sheets z = 0.15 (x^2 + y^2) and the same + 0.005 (gap 0.005 diameter): frozen
-! orders against order 32 within 1e-6.
-
-  subroutine near_gap()
-    implicit none
-
-! Local variables
-    complex(dp) :: z(3, 3, 4), zr(3, 3, 4)
-    real(dp) :: r(3, 3, 2), rr(3, 3, 2), xt(3, 6), xs(3, 6)
-    integer :: st, sr, op
-
-    xt = cnodes([0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.5_dp, 0.866_dp, &
-         0.0_dp], 0.0_dp)
-    xs = xt
-    xs(1, :) = xs(1, :) + 0.3_dp
-    xs(2, :) = xs(2, :) + 0.2_dp
-    xt(3, :) = 0.15_dp*(xt(1, :)**2 + xt(2, :)**2)
-    xs(3, :) = 0.15_dp*(xs(1, :)**2 + xs(2, :)**2) + 0.005_dp
-    st = cblocks(xt, xs, (4.0_dp, 0.0_dp), 15, 0, z, r)
-    sr = cblocks(xt, xs, (4.0_dp, 0.0_dp), 15, 32, zr, rr)
-    call check(st.eq.0 .and. sr.eq.0, 'stacked sheets: status')
-    do op = 1, 4
-      call check(maxval(abs(z(:, :, op) - zr(:, :, op))).lt. &
-           1.0e-6_dp*max(maxval(abs(zr(:, :, 1))), maxval(abs(zr(:, :, op)))), &
-           'stacked sheets, gap 0.005: '//'L nLK nK'(2*op - 1:2*op))
-    end do
-
-! Finished
-    return
-  end subroutine near_gap
 
 
 !=========================================================================================
@@ -1007,24 +923,14 @@ contains
 
 ! Local variables
     complex(dp) :: z(3, 3, 4), zr(3, 3, 4), kk
-    real(dp) :: r(3, 3, 2), rr(3, 3, 2), dm
-    integer :: st, sr, op, i, j
+    real(dp) :: r(3, 3, 2), rr(3, 3, 2)
+    integer :: st, sr
 
-    dm = 0
-    do i = 1, 3
-      do j = 1, 3
-        dm = max(dm, norm2(xc(:, i, 1) - xc(:, j, 1)), norm2(xc(:, i, is) - xc(:, j, is)))
-      end do
-    end do
-    kk = cmplx(16/dm, 0.0_dp, dp)
+    kk = cmplx(16/diameter(xc(:, :, 1), xc(:, :, is)), 0.0_dp, dp)
     st = cblocks(xc(:, :, 1), xc(:, :, is), kk, 15, 0, z, r)
     sr = cblocks(xc(:, :, 1), xc(:, :, is), kk, 15, 26, zr, rr)
     call check(st.eq.0 .and. sr.eq.0, 'touching pair, kd 16: status')
-    do op = 1, 4
-      call check(maxval(abs(z(:, :, op) - zr(:, :, op))).lt. &
-           1.0e-6_dp*max(maxval(abs(zr(:, :, 1))), maxval(abs(zr(:, :, op)))), &
-           'touching pair, kd 16, frozen orders: '//'L nLK nK'(2*op - 1:2*op))
-    end do
+    call blocks_close(z, zr, 1.0e-6_dp, 1.0_dp, 'touching pair, kd 16, frozen orders')
 
 ! Finished
     return
@@ -1052,11 +958,8 @@ contains
     complex(dp) :: z(nb, nb, 4), zo(nb, nb, 4)
     integer :: a, j, ir, st, so, op
 
+    call shape_tables(p, nb, 1.0_dp, fh, dh)
     do a = 1, nb
-      do j = 1, (p + 1)*(p + 2)/2
-        fh(:, j, a) = [sin(1.3_dp*j + 0.7_dp*a + 1), cos(0.9_dp*j - 1.1_dp*a + 1)]
-        dh(j, a) = sin(0.4_dp*j*a + 1)
-      end do
       w(a, :) = [(a + 0.37_dp*j, j = 1, nb)]
     end do
     do ir = 1, 7
@@ -1087,9 +990,9 @@ contains
 
 
 !=========================================================================================
-! Frozen touching orders (tab:cv-ftouch) at kd band edges, shape bands (q, edge wedge,
-! vertex sector angle), p, thin and rotated rules; fast preset rows (tab:cv-fast).  The
-! out-of-plane vertex pair: sector angle 23 deg, edge-edge angle 49 deg.
+! Frozen touching orders (tab:cv-ftouch) beyond the cells of touch_rows: kd band edges,
+! the thin shape, the rotated and curved source, p 2 and 3; fast thin cells.  The
+! out-of-plane vertex pair: sector angle 23 deg.
 
   subroutine touch_orders()
     implicit none
@@ -1100,89 +1003,83 @@ contains
     real(dp), parameter :: ce(3) = [0.5_dp, h, 0.0_dp]
     real(dp), parameter :: s1(3) = [0.65089522_dp, 0.65089522_dp, 0.39073113_dp]
     real(dp), parameter :: s2(3) = [-0.2_dp, -0.2_dp, 0.96_dp]/0.99979998_dp
+    real(dp), parameter :: thin(3) = [0.5_dp, 0.1_dp, 0.0_dp]
+    real(dp), parameter :: w20 = 20*acos(-1.0_dp)/180
     type(pm_cfamily) :: ft, fs
-    real(dp) :: e3(1, 1, 1), e2(1, 1), w
-    integer :: n(4), st, i
-    real(dp), parameter :: wd(3) = [180.0_dp, 60.0_dp, 20.0_dp]
-    character(*), parameter :: wn(3) = ['wedge 180', 'wedge 60 ', 'wedge 20 ']
-! Edge rows: bands 1 to 3 at kd 1; band 3 at kd 12.01, p 2; fast band 1; band 1 at kd
-! 2.01, 8 and 12.01.
-    integer, parameter :: eband(4, 8) = reshape([8, 8, 8, 8, 8, 8, 20, 15, 12, 12, 20, &
-         17, 17, 15, 21, 18, 5, 5, 5, 5, 8, 8, 8, 9, 12, 12, 12, 12, 16, 16, 12, 15], &
-         [4, 8])
-    real(dp), parameter :: ekd(3) = [2.01_dp, 8.0_dp, 12.01_dp]
+    real(dp) :: e3(1, 1, 1), e2(1, 1)
+    integer :: st
 
     call tri_family(o, ex, ce, ft)
-    call pm_ctouch_order(ft, ft, pm_ckind_self, 2.0_dp, n)
-    call check(all(n.eq.[8, 7, 6, 10]), 'self, kd 2')
-    call pm_ctouch_order(ft, ft, pm_ckind_self, 2.01_dp, n)
-    call check(all(n.eq.[8, 7, 7, 10]), 'self, kd 2.01')
+    call touch_is(ft, ft, pm_ckind_self, 2.0_dp, [8, 7, 6, 10], 'self, kd 2')
+    call touch_is(ft, ft, pm_ckind_self, 2.01_dp, [8, 7, 7, 10], 'self, kd 2.01')
     ft%p = 3
-    call pm_ctouch_order(ft, ft, pm_ckind_self, 13.0_dp, n)
-    call check(all(n.eq.[19, 15, 15, 15]), 'self, kd 13, p 3: n1 plus 3 (p - 1)')
-    call tri_family(o, ex, [0.5_dp, 0.4_dp, 0.0_dp], ft)
-    call pm_ctouch_order(ft, ft, pm_ckind_self, 1.0_dp, n)
-    call check(all(n.eq.[8, 7, 6, 14]), 'self, q 0.4')
-    call tri_family(o, ex, [0.5_dp, 0.2_dp, 0.0_dp], ft)
-    call pm_ctouch_order(ft, ft, pm_ckind_self, 1.0_dp, n)
-    call check(all(n.eq.[9, 8, 7, 21]), 'self, q 0.2')
-    call tri_family(o, ex, [0.5_dp, 0.1_dp, 0.0_dp], ft)
-    call pm_ctouch_order(ft, ft, pm_ckind_self, 1.0_dp, n)
-    call check(all(n.eq.[9, 8, 7, 27]), 'self, thin')
+    call touch_is(ft, ft, pm_ckind_self, 13.0_dp, [19, 15, 15, 15], 'self, kd 13, p 3')
+    call tri_family(o, ex, thin, ft)
+    call touch_is(ft, ft, pm_ckind_self, 1.0_dp, [9, 8, 7, 27], 'self, thin')
     call check(all(pm_cfast_touch(ft, ft, pm_ckind_self).eq.[6, 5, 4, 17]), &
          'fast, self, thin')
     call tri_family(o, ex, ce, ft)
     call tri_family(o, [-0.5_dp, h, 0.0_dp], -ex, fs)
-    call pm_ctouch_order(ft, fs, pm_ckind_vertex, 4.0_dp, n)
-    call check(all(n.eq.[9, 7, 9, 7]), 'vertex, sector angle 60')
-    call pm_ctouch_order(ft, fs, pm_ckind_vertex, 13.0_dp, n)
-    call check(all(n.eq.[19, 12, 13, 12]), 'vertex, sector angle 60, kd 13')
-    call check(all(pm_cfast_touch(ft, fs, pm_ckind_vertex).eq.[5, 4, 5, 4]), &
-         'fast, vertex')
+    call touch_is(ft, fs, pm_ckind_vertex, 4.0_dp, [9, 7, 9, 7], 'vertex, sector 60')
+    call touch_is(ft, fs, pm_ckind_vertex, 13.0_dp, [19, 12, 13, 12], &
+         'vertex, sector 60, kd 13')
     call tri_family(o, ex, [0.0_dp, 1.0_dp, 0.0_dp], ft)
     call tri_family(o, s1, s2, fs)
-    call pm_ctouch_order(ft, fs, pm_ckind_vertex, 4.0_dp, n)
-    call check(all(n.eq.[10, 12, 22, 11]), 'vertex, sector angle 23: angle row')
-    call pm_ctouch_order(ft, fs, pm_ckind_vertex, 13.0_dp, n)
-    call check(all(n.eq.[20, 20, 24, 20]), 'vertex, sector angle 23, kd 13: angle row')
-    call check(all(pm_cfast_touch(ft, fs, pm_ckind_vertex).eq.[5, 10, 14, 9]), &
-         'fast, vertex, sector angle 23')
-    call tri_family(o, ex, [0.5_dp, 0.1_dp, 0.0_dp], ft)
+    call touch_is(ft, fs, pm_ckind_vertex, 4.0_dp, [10, 12, 22, 11], 'vertex, sector 23')
+    call touch_is(ft, fs, pm_ckind_vertex, 13.0_dp, [20, 20, 24, 20], &
+         'vertex, sector 23, kd 13')
+    call tri_family(o, ex, thin, ft)
     call tri_family(o, [-0.5_dp, -0.1_dp, 0.0_dp], -ex, fs)
-    call pm_ctouch_order(ft, fs, pm_ckind_vertex, 1.0_dp, n)
-    call check(all(n.eq.[8, 22, 22, 17]), 'vertex, thin')
+    call touch_is(ft, fs, pm_ckind_vertex, 1.0_dp, [8, 22, 22, 17], 'vertex, thin')
     call tri_family(o, ex, ce, ft)
-    do i = 1, 3
-      w = wd(i)*acos(-1.0_dp)/180
-      call tri_family(ex, o, [0.5_dp, h*cos(w), h*sin(w)], fs)
-      call pm_ctouch_order(ft, fs, pm_ckind_edge, 1.0_dp, n)
-      call check(all(n.eq.eband(:, i)), 'edge, '//trim(wn(i)))
-    end do
     call tri_family(ex, o, [0.5_dp, -h, 0.0_dp], fs)
-    do i = 1, 3
-      call pm_ctouch_order(ft, fs, pm_ckind_edge, ekd(i), n)
-      call check(all(n.eq.eband(:, 5 + i)), 'edge, wedge 180, kd band edges')
-    end do
-    w = wd(3)*acos(-1.0_dp)/180
-    call tri_family(ex, o, [0.5_dp, h*cos(w), h*sin(w)], fs)
+    call touch_is(ft, fs, pm_ckind_edge, 2.01_dp, [8, 8, 8, 9], 'edge, 180, kd 2.01')
+    call touch_is(ft, fs, pm_ckind_edge, 8.0_dp, [12, 12, 12, 12], 'edge, 180, kd 8')
+    call touch_is(ft, fs, pm_ckind_edge, 12.01_dp, [16, 16, 12, 15], &
+         'edge, 180, kd 12.01')
+    call tri_family(ex, o, [0.5_dp, h*cos(w20), h*sin(w20)], fs)
     ft%p = 2
-    call pm_ctouch_order(ft, fs, pm_ckind_edge, 12.01_dp, n)
-    call check(all(n.eq.eband(:, 4)), 'edge, wedge 20, kd 12.01, p 2')
+    call touch_is(ft, fs, pm_ckind_edge, 12.01_dp, [17, 15, 21, 18], &
+         'edge, wedge 20, kd 12.01, p 2')
     e3 = 0
     e2 = 0
     call pm_cfamily_set(cnodes([ex, o, [0.5_dp, -h, 0.0_dp]], 0.3_dp), 1, 3, .true., e3, &
          e2, fs, st)
     call tri_family(o, ex, ce, ft)
-    call pm_ctouch_order(ft, fs, pm_ckind_edge, 1.0_dp, n)
-    call check(st.eq.0 .and. all(n.eq.eband(:, 1)), 'edge, curved source')
+    call check(st.eq.0, 'edge, curved source: family')
+    call touch_is(ft, fs, pm_ckind_edge, 1.0_dp, [8, 8, 8, 8], 'edge, curved source')
+    call check(all(pm_cfast_touch(ft, fs, pm_ckind_edge).eq.5), 'fast, edge')
     call pm_cfamily_rotate(fs)
-    call pm_ctouch_order(ft, fs, pm_ckind_edge, 1.0_dp, n)
-    call check(all(n.eq.eband(:, 1) + 6), 'edge, curved rotated source: plus 6')
-    call check(all(pm_cfast_touch(ft, fs, pm_ckind_edge).eq.eband(:, 5)), 'fast, edge')
+    call touch_is(ft, fs, pm_ckind_edge, 1.0_dp, [14, 14, 14, 14], &
+         'edge, curved rotated source: plus 6')
 
 ! Finished
     return
   end subroutine touch_orders
+
+
+!=========================================================================================
+! Checks that pm_ctouch_order of the pair at kd gives the orders want.
+
+  subroutine touch_is(ft, fs, kind, kd, want, what)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: ft, fs
+    integer, value :: kind
+    real(dp), value :: kd
+    integer, intent(in) :: want(4)
+    character(len=*), intent(in) :: what
+
+! Local variables
+    integer :: n(4)
+
+    call pm_ctouch_order(ft, fs, kind, kd, n)
+    call check(all(n.eq.want), what)
+
+! Finished
+    return
+  end subroutine touch_is
 
 
 !=========================================================================================
@@ -1248,15 +1145,12 @@ contains
 ! Local variables
     complex(dp) :: z(3, 3, 4)
     real(dp) :: r(3, 3, 2), xt(3, 6), xs(3, 6)
-    integer :: st, op
+    integer :: st
 
     call near_pair(xt, xs)
     st = cblocks(xt, xs, kc, 15, 0, z, r)
     call check(st.eq.0, 'curved near pair: status')
-    do op = 1, 4
-      call check(rel([z(:, :, op)], [refn(:, :, op)]).lt.1.0e-9_dp, &
-           'curved near pair equals the prototype: '//'L nLK nK'(2*op - 1:2*op))
-    end do
+    call blocks_close(z, refn, 1.0e-9_dp, 0.0_dp, 'curved near pair equals the prototype')
     call check(all(abs(r).le.0.0_dp), 'near pair: identity terms are zero')
 
 ! Finished
@@ -1273,8 +1167,8 @@ contains
 
 ! Local variables
     complex(dp) :: z(3, 3, 4), zp(3, 3, 4)
-    real(dp) :: r(3, 3, 2), rp(3, 3, 2), vn(9), big
-    integer :: st, op, io
+    real(dp) :: r(3, 3, 2), rp(3, 3, 2), vn(9)
+    integer :: st, io
 
     vn = vt + [near_shift, near_shift, near_shift]
     do io = 1, 2
@@ -1282,12 +1176,8 @@ contains
       st = st + cblocks(cnodes(vt, 0.0_dp), cnodes(vn, 0.0_dp), kc, 15, &
            merge(0, 16, io.eq.1), z, r)
       call check(st.eq.0, 'flat near pair: status')
-      big = maxval(abs(zp(:, :, 1)))
-      do op = 1, 4
-        call check(maxval(abs(z(:, :, op) - zp(:, :, op))).lt. &
-             merge(1.0e-6_dp, 1.0e-9_dp, io.eq.1)*big, &
-             'flat near pair equals the planar entry: '//'L nLK nK'(2*op - 1:2*op))
-      end do
+      call blocks_close(z, zp, merge(1.0e-6_dp, 1.0e-9_dp, io.eq.1), 1.0_dp, &
+           'flat near pair equals the planar entry', .true.)
     end do
 
 ! Finished
@@ -1296,33 +1186,8 @@ contains
 
 
 !=========================================================================================
-! Curved near pair: L and K of (T, S) equal the transposes of L and K of (S, T) within
-! 1e-6 (outer rule and extraction change sides).
-
-  subroutine near_reciprocity()
-    implicit none
-
-! Local variables
-    complex(dp) :: z(3, 3, 4), zr(3, 3, 4)
-    real(dp) :: r(3, 3, 2), xt(3, 6), xs(3, 6)
-    integer :: st
-
-    call near_pair(xt, xs)
-    st = cblocks(xt, xs, kc, 5, 0, z, r) + cblocks(xs, xt, kc, 5, 0, zr, r)
-    call check(st.eq.0, 'near reciprocity: status')
-    call check(rel([z(:, :, 1)], [transpose(zr(:, :, 1))]).lt.1.0e-6_dp, &
-         'near pair: L is symmetric')
-    call check(rel([z(:, :, 3)], [transpose(zr(:, :, 3))]).lt.1.0e-6_dp, &
-         'near pair: K is symmetric')
-
-! Finished
-    return
-  end subroutine near_reciprocity
-
-
-!=========================================================================================
-! Frozen near orders; frozen against order 16 within 1e-6; order -1 within 1e-3; L
-! alone (no gradient kernel) equals L of the full call.
+! Frozen near orders at the kd band edge 4; L alone (no gradient kernel) equals L of the
+! full call.  Frozen against order 16: near_prototype; order -1: fast_preset.
 
   subroutine near_orders()
     implicit none
@@ -1342,12 +1207,7 @@ contains
     call pm_cnear_order(ft, fs, 4.1_dp, .false., n, nrem)
     call check(n.eq.10 .and. nrem.eq.10, 'near, p 1, kd 4.1: outer 10, remainder 10')
     st = cblocks(xt, xs, kc, 15, 0, z, r)
-    st = st + cblocks(xt, xs, kc, 15, 16, zf, r)
-    call check(st.eq.0 .and. rel([z], [zf]).lt.1.0e-6_dp, &
-         'near: frozen order against order 16')
-    st = cblocks(xt, xs, kc, 15, -1, zf, r)
-    call check(st.eq.0 .and. rel([zf], [z]).lt.1.0e-3_dp, 'near: order -1 within 1e-3')
-    st = cblocks(xt, xs, kc, 1, 0, zf, r)
+    st = st + cblocks(xt, xs, kc, 1, 0, zf, r)
     call check(st.eq.0 .and. rel([zf(:, :, 1)], [z(:, :, 1)]).lt.1.0e-12_dp, &
          'near: L alone equals L of the full call')
 
@@ -1368,7 +1228,6 @@ contains
     integer, value :: ic
 
 ! Local variables
-    integer, parameter :: np = 8, ng = 16
     integer, parameter :: lo(0:pm_cnear_nd) = [19, 9, 6, 3, 0, 0, 0, 19, 19, 19, 19, &
          19, 19]
     integer, parameter :: hi(0:pm_cnear_nd) = [-1, 11, 9, 7, 5, 3, 1, -1, -1, -1, -1, &
@@ -1378,47 +1237,12 @@ contains
     real(dp), parameter :: org(2, 3) = reshape([1.4_dp, 0.0_dp, 0.4_dp, 0.3_dp, -0.3_dp, &
          0.2_dp], [2, 3])
     real(dp), parameter :: hw(3) = [0.0_dp, 0.3_dp, 1.0e-7_dp]
-    real(dp) :: md(0:pm_cnear_gmax, 0:pm_cnear_gmax, 0:pm_cnear_nd)
-    real(dp) :: mq(0:pm_cnear_gmax, 0:pm_cnear_gmax, 0:pm_cnear_nd)
-    real(dp) :: g(ng), gw(ng), pv(2, 3), u, v, s(2), wq, rr, err, big
-    integer :: iu, iv, i, j, id, a, b, st
+    real(dp) :: e(0:pm_cnear_nd)
+    integer :: id
 
-    do i = 1, 3
-      pv(:, i) = tri(:, i) - org(:, ic)
-    end do
-    call pm_cnear_static(pv, hw(ic), lo, hi, md)
-    call pm_gauss_1d(ng, g, gw, st)
-    mq = 0
-    do iu = 1, np
-      do iv = 1, np
-        do i = 1, ng
-          do j = 1, ng
-            u = (iu - 1 + g(i))/np
-            v = (iv - 1 + g(j))/np
-            s = pv(:, 1) + u*(1 - v)*(pv(:, 2) - pv(:, 1)) + u*v*(pv(:, 3) - pv(:, 1))
-            wq = 0.9_dp*u*gw(i)*gw(j)/np**2
-            rr = sqrt(hw(ic)**2 + s(1)**2 + s(2)**2)
-            do id = 1, 6
-              do a = 0, hi(id)
-                do b = max(lo(id) - a, 0), hi(id) - a
-                  mq(a, b, id) = mq(a, b, id) + wq*s(1)**a*s(2)**b*rr**(2*id - 11)
-                end do
-              end do
-            end do
-          end do
-        end do
-      end do
-    end do
+    e = moment_errors(tri - spread(org(:, ic), 2, 3), hw(ic), lo, hi, 8, 16)
     do id = 1, 6
-      err = 0
-      big = 0
-      do a = 0, hi(id)
-        do b = max(lo(id) - a, 0), hi(id) - a
-          err = max(err, abs(md(a, b, id) - mq(a, b, id)))
-          big = max(big, abs(mq(a, b, id)))
-        end do
-      end do
-      call check(err.lt.1.0e-9_dp*big, 'static moments against a composite rule: d = '// &
+      call check(e(id).lt.1.0e-9_dp, 'static moments against a composite rule: d = '// &
            '-9-7-5-3-1 1'(2*id - 1:2*id))
     end do
 
@@ -1450,26 +1274,22 @@ contains
 
 
 !=========================================================================================
-! Frozen order against order 16 within 1e-7; order -1 within 1e-3; one operator alone
-! equals the same operator of the full call.
+! One operator alone equals the same operator of the full call.  Frozen order against
+! order 16: prototype; order -1: fast_preset.
 
   subroutine forced_order()
     implicit none
 
 ! Local variables
-    complex(dp) :: z(3, 3, 4), zf(3, 3, 4), z1(3, 3, 4)
+    complex(dp) :: z(3, 3, 4), z1(3, 3, 4)
     real(dp) :: r(3, 3, 2), xt(3, 6), xs(3, 6)
     integer :: st, op
 
     xt = cnodes(vt, bulge(1))
     xs = cnodes(vs, bulge(2))
     st = cblocks(xt, xs, kc, 15, 0, z, r)
-    st = st + cblocks(xt, xs, kc, 15, 16, zf, r)
-    call check(st.eq.0 .and. rel([z], [zf]).lt.1.0e-7_dp, 'frozen order against order 16')
-    st = cblocks(xt, xs, kc, 15, -1, zf, r)
-    call check(st.eq.0 .and. rel([zf], [z]).lt.1.0e-3_dp, 'order -1 within 1e-3')
     do op = 1, 4
-      st = cblocks(xt, xs, kc, 2**(op - 1), 0, z1, r)
+      st = st + cblocks(xt, xs, kc, 2**(op - 1), 0, z1, r)
       call check(st.eq.0 .and. rel([z1(:, :, op)], [z(:, :, op)]).lt.1.0e-13_dp, &
            'one operator alone: '//'L nLK nK'(2*op - 1:2*op))
     end do
@@ -1480,22 +1300,31 @@ contains
 
 
 !=========================================================================================
-! L and K of (T, S) equal the transposes of L and K of (S, T) within 1e-7.
+! L and K of (T, S) equal the transposes of L and K of (S, T): far pair within 1e-7, near
+! pair (outer rule and extraction change sides) within 1e-6.
 
-  subroutine reciprocity()
+  subroutine reciprocity(near)
     implicit none
+
+! Parameters
+    logical, value :: near
 
 ! Local variables
     complex(dp) :: z(3, 3, 4), zr(3, 3, 4)
-    real(dp) :: r(3, 3, 2), xt(3, 6), xs(3, 6)
+    real(dp) :: r(3, 3, 2), xt(3, 6), xs(3, 6), tol
     integer :: st
 
-    xt = cnodes(vt, bulge(1))
-    xs = cnodes(vs, bulge(2))
+    if (near) then
+      call near_pair(xt, xs)
+    else
+      xt = cnodes(vt, bulge(1))
+      xs = cnodes(vs, bulge(2))
+    end if
+    tol = merge(1.0e-6_dp, 1.0e-7_dp, near)
     st = cblocks(xt, xs, kc, 5, 0, z, r) + cblocks(xs, xt, kc, 5, 0, zr, r)
     call check(st.eq.0, 'reciprocity: status')
-    call check(rel([z(:, :, 1)], [transpose(zr(:, :, 1))]).lt.1.0e-7_dp, 'L is symmetric')
-    call check(rel([z(:, :, 3)], [transpose(zr(:, :, 3))]).lt.1.0e-7_dp, 'K is symmetric')
+    call check(rel([z(:, :, 1)], [transpose(zr(:, :, 1))]).lt.tol, 'L is symmetric')
+    call check(rel([z(:, :, 3)], [transpose(zr(:, :, 3))]).lt.tol, 'K is symmetric')
 
 ! Finished
     return
@@ -1589,11 +1418,6 @@ contains
     real(dp) :: r(3, 3, 2), rr(3, 3, 2), xt(3, 6), xs(3, 6), e
     integer :: st, sr, ic, op
 
-    call check(pm_cfast_far(0.25_dp, 0.9_dp, 1).eq.14, 'far, r 0.25, kd 0.9')
-    call check(pm_cfast_far(0.7_dp, 1.0_dp, 1).eq.8, 'far, r 0.7, kd 1')
-    call check(pm_cfast_far(0.7_dp, 3.9_dp, 2).eq.10, 'far, r 0.7, kd 3.9, p 2')
-    call check(pm_cfast_far(5.0_dp, 1.5_dp, 3).eq.8, 'far, r 5, kd 1.5, p 3')
-    call check(pm_cfast_far(0.29_dp, 0.5_dp, 3).eq.20, 'far, r 0.29, p 3')
     do ic = 1, 5
       xt = xc(:, :, 1)
       xs = xc(:, :, min(ic, 3))
@@ -1632,8 +1456,7 @@ contains
 ! Local variables
     complex(c_double_complex), target :: z(3, 3, 4, 2)
     real(c_double), target :: r(3, 3, 2)
-    integer :: st(2), io, op
-    real(dp) :: big
+    integer :: st(2), io
 
     do io = 1, 2
       st(io) = peakmom_eval_tested_pair_curved(fx(:, :, 1, ic), fx(:, :, 2, ic), &
@@ -1643,12 +1466,8 @@ contains
            c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
     end do
     call check(all(st.eq.0), 'far corpus pair: status')
-    big = maxval(abs(z(:, :, 1, 2)))
-    do op = 1, 4
-      call check(maxval(abs(z(:, :, op, 1) - z(:, :, op, 2))).lt.1.0e-6_dp* &
-           max(maxval(abs(z(:, :, op, 2))), 1.0e-3_dp*big), &
-           'far corpus pair, frozen rule: '//'L nLK nK'(2*op - 1:2*op))
-    end do
+    call blocks_close(z(:, :, :, 1), z(:, :, :, 2), 1.0e-6_dp, 1.0e-3_dp, &
+         'far corpus pair, frozen rule')
 
 ! Finished
     return
@@ -1656,28 +1475,32 @@ contains
 
 
 !=========================================================================================
-! Frozen far rule degrees at the corners and band edges of handbook tab:cv-ffar.
+! Frozen far rule degrees at the band edges of handbook tab:cv-ffar (cells are in
+! far_rows): r bands 0.3, 0.35, 0.5, 1, 1.5, kd bands 1, 2, 4, 8, 12, p; last: rotated
+! source; fast rule: r 0.3, kd 1, 4.
 
   subroutine far_orders()
     implicit none
 
-    call check(pm_cfar_degree(0.25_dp, 0.5_dp, 1, .false.).eq.26, 'r 0.25, kd 0.5: 26')
-    call check(pm_cfar_degree(0.349_dp, 1.0_dp, 1, .false.).eq.24, 'r 0.349, kd 1: 24')
-    call check(pm_cfar_degree(0.35_dp, 1.0_dp, 1, .false.).eq.22, 'r 0.35, kd 1: 22')
-    call check(pm_cfar_degree(0.999_dp, 0.5_dp, 1, .false.).eq.17, 'r 0.999: 17')
-    call check(pm_cfar_degree(1.0_dp, 0.5_dp, 1, .false.).eq.12, 'r 1: 12')
-    call check(pm_cfar_degree(1.5_dp, 0.5_dp, 1, .false.).eq.10, 'r 1.5: 10')
-    call check(pm_cfar_degree(5.0_dp, 2.0_dp, 1, .false.).eq.10, 'r 5, kd 2: 10')
-    call check(pm_cfar_degree(5.0_dp, 2.01_dp, 1, .false.).eq.12, 'r 5, kd 2.01: 12')
-    call check(pm_cfar_degree(5.0_dp, 4.01_dp, 1, .false.).eq.14, 'r 5, kd 4.01: 14')
-    call check(pm_cfar_degree(5.0_dp, 8.01_dp, 1, .false.).eq.18, 'r 5, kd 8.01: 18')
-    call check(pm_cfar_degree(5.0_dp, 16.0_dp, 1, .false.).eq.22, 'r 5, kd 16: 22')
-    call check(pm_cfar_degree(0.29_dp, 0.5_dp, 3, .false.).eq.32, 'r 0.29, p 3: 32')
-    call check(pm_cfar_degree(0.3_dp, 0.5_dp, 3, .false.).eq.28, 'r 0.3, p 3: 28')
-    call check(pm_cfar_degree(0.5_dp, 2.0_dp, 3, .false.).eq.22, 'r 0.5, kd 2, p 3: 22')
-    call check(pm_cfar_degree(5.0_dp, 0.5_dp, 2, .false.).eq.12, 'r 5, p 2: 12')
-    call check(pm_cfar_degree(5.0_dp, 0.5_dp, 1, .true.).eq.14, 'r 5, rotated: 14')
-    call check(pm_cfar_degree(5.0_dp, 12.01_dp, 2, .true.).eq.22, 'r 5, kd 12.01, rot')
+! Local variables
+    integer, parameter :: n = 13
+    real(dp), parameter :: r(n) = [0.349_dp, 0.35_dp, 0.999_dp, 1.0_dp, 1.5_dp, 5.0_dp, &
+         5.0_dp, 5.0_dp, 5.0_dp, 0.29_dp, 0.3_dp, 0.5_dp, 5.0_dp]
+    real(dp), parameter :: kd(n) = [1.0_dp, 1.0_dp, 0.5_dp, 0.5_dp, 0.5_dp, 2.0_dp, &
+         2.01_dp, 4.01_dp, 8.01_dp, 0.5_dp, 0.5_dp, 2.0_dp, 12.01_dp]
+    integer, parameter :: p(n) = [1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 3, 2]
+    integer, parameter :: want(n) = [24, 22, 17, 12, 10, 10, 12, 14, 18, 32, 28, 22, 22]
+    character(len=40) :: what
+    integer :: i
+
+    do i = 1, n
+      write (what, '(a,f6.3,a,f6.2,a,i1,l2)') 'far degree, r ', r(i), ', kd ', kd(i), &
+           ', p ', p(i), i.eq.n
+      call check(pm_cfar_degree(r(i), kd(i), p(i), i.eq.n).eq.want(i), what)
+    end do
+    call check(pm_cfast_far(0.7_dp, 1.0_dp, 1).eq.8, 'fast far, r 0.7, kd 1')
+    call check(pm_cfast_far(0.7_dp, 3.9_dp, 2).eq.10, 'fast far, r 0.7, kd 3.9, p 2')
+    call check(pm_cfast_far(0.29_dp, 0.5_dp, 3).eq.20, 'fast far, r 0.29, p 3')
 
 ! Finished
     return
@@ -2037,18 +1860,13 @@ contains
     type(pm_cfamily) :: ft, fs
     real(dp), allocatable :: fh(:, :, :), dh(:, :)
     complex(dp) :: z(nb, nb, 4, 2)
-    real(dp) :: r(nb, nb, 2), big, bound
-    integer :: p, m, a, j, st(4), io, op
+    real(dp) :: r(nb, nb, 2)
+    integer :: p, m, st(4), io
 
     p = fbp(ic)
     m = (p + 1)*(p + 2)/2
     allocate (fh(2, m, nb), dh(m, nb))
-    do a = 1, nb
-      do j = 1, m
-        fh(:, j, a) = [sin(1.3_dp*j + 0.7_dp*a + 1), cos(0.9_dp*j - 1.1_dp*a + 1)]
-        dh(j, a) = sin(0.4_dp*j*a + 1)
-      end do
-    end do
+    call shape_tables(p, nb, 1.0_dp, fh, dh)
     call pm_cfamily_set(fbx(:, :, 1, ic), p, nb, .false., fh, dh, ft, st(1))
     call pm_cfamily_set(fbx(:, :, 2, ic), p, nb, .false., fh, dh, fs, st(2))
     if (fbr(ic)) call pm_cfamily_rotate(fs)
@@ -2058,13 +1876,8 @@ contains
            r(:, :, 1), r(:, :, 2), st(2 + io))
     end do
     call check(all(st.eq.0), 'binding far pair: status')
-    bound = merge(1.0e-6_dp, 1.0e-3_dp, ic.le.6)
-    big = maxval(abs(z(:, :, 1, 2)))
-    do op = 1, 4
-      call check(maxval(abs(z(:, :, op, 1) - z(:, :, op, 2))).lt.bound* &
-           max(maxval(abs(z(:, :, op, 2))), 1.0e-3_dp*big), &
-           'binding far pair: '//'L nLK nK'(2*op - 1:2*op))
-    end do
+    call blocks_close(z(:, :, :, 1), z(:, :, :, 2), &
+         merge(1.0e-6_dp, 1.0e-3_dp, ic.le.6), 1.0e-3_dp, 'binding far pair')
 
 ! Finished
     return

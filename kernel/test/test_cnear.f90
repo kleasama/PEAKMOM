@@ -1,4 +1,4 @@
-! Curved near class (handbook section 12.11): closest points of quadratic maps against
+! Curved near class (handbook section 12.2): closest points of quadratic maps against
 ! closed forms; thin gaps (stacked paraboloid sheets, sphere shells) at frozen and fixed
 ! orders; near points and pairs at the frozen orders against literals of remainder 44
 ! (curved/ prototype key, validation/near/ scripts).
@@ -12,7 +12,7 @@ program test_cnear
   use pm_cnear, only: pm_cnear_closest, pm_cnear_line, pm_cnear_tri_dist
   use pm_api, only: peakmom_eval_tested_pair_curved, peakmom_eval_point_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set
-  use test_common, only: check, run_checks
+  use test_common, only: check, run_checks, blocks_close, diameter
 
   implicit none
 
@@ -255,8 +255,8 @@ contains
     character(len=*), parameter :: what(5) = [character(len=12) :: 'paraboloid', &
          'shell 1.01', 'shell 1.002', 'turned 1.01', 'turned 1.002']
     complex(dp) :: z0(3, 3, 4), z12(3, 3, 4), zr(3, 3, 4), kk
-    real(dp) :: xt(3, 6), xs(3, 6), sc, dm
-    integer :: ig, st, s12, sr, op, i, j
+    real(dp) :: xt(3, 6), xs(3, 6)
+    integer :: ig, st, s12, sr
 
     do ig = 1, 5
       xt = snodes(1.0_dp, 0.0_dp)
@@ -266,24 +266,13 @@ contains
         xt = pnodes(vp, [0.0_dp, 0.0_dp], 0.15_dp, 0.0_dp)
         xs = pnodes(vp, [0.3_dp, 0.2_dp], 0.15_dp, 0.002_dp)
       end if
-      dm = 0
-      do i = 1, 3
-        do j = 1, 3
-          dm = max(dm, norm2(xt(:, i) - xt(:, j)), norm2(xs(:, i) - xs(:, j)))
-        end do
-      end do
-      kk = cmplx(2/dm, 0.0_dp, dp)
+      kk = cmplx(2/diameter(xt, xs), 0.0_dp, dp)
       st = cblocks(xt, xs, kk, 0, z0)
       s12 = cblocks(xt, xs, kk, 12, z12)
       sr = cblocks(xt, xs, kk, 24, zr)
       call check(st.eq.0 .and. s12.eq.0 .and. sr.eq.0, 'thin gap: status')
-      do op = 1, 4
-        sc = max(maxval(abs(zr(:, :, op))), 1.0e-3_dp*maxval(abs(zr(:, :, 1))))
-        call check(maxval(abs(z0(:, :, op) - zr(:, :, op))).lt.1.0e-6_dp*sc, &
-             'thin gap, frozen: '//trim(what(ig))//' '//'L nLK nK'(2*op - 1:2*op))
-        call check(maxval(abs(z12(:, :, op) - zr(:, :, op))).lt.1.0e-9_dp*sc, &
-             'thin gap, order 12: '//trim(what(ig))//' '//'L nLK nK'(2*op - 1:2*op))
-      end do
+      call blocks_close(z0, zr, 1.0e-6_dp, 1.0e-3_dp, 'thin gap, frozen: '//what(ig))
+      call blocks_close(z12, zr, 1.0e-9_dp, 1.0e-3_dp, 'thin gap, order 12: '//what(ig))
     end do
 
 ! Finished

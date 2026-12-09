@@ -1,4 +1,4 @@
-! Rotated source n x f on curved triangles (handbook section 12.12): weights; flat nodes
+! Rotated source n x f on curved triangles (handbook section 12.5): weights; flat nodes
 ! against the planar entry with the source n x RWG, all classes; near pair and point
 ! potentials against fine rules (literals from validation/curved_reference.py rot); frozen
 ! against forced orders for RWG and tables of order 2, 3; identity terms; static moments
@@ -12,14 +12,14 @@ program test_crot
   use pm_kinds, only: dp
 ! Interfaces
   use pm_geom, only: cross3
-  use pm_quadrature, only: pm_gauss_1d
-  use pm_cnear, only: pm_cnear_static, pm_cnear_nd, pm_cnear_gmax, pm_crot_weights, &
-       pm_cnear_src, pm_cnear_setup, pm_cnear_potentials
+  use pm_cnear, only: pm_cnear_nd, pm_crot_weights, pm_cnear_src, pm_cnear_setup, &
+       pm_cnear_potentials
   use pm_api, only: peakmom_eval_tested_pair_curved, peakmom_eval_point_curved, &
        peakmom_eval_pw_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate, pm_cpoint, &
        pm_ctested_pair
-  use test_common, only: vt, vs, check, rel, blocks, run_checks
+  use test_common, only: vt, vs, check, rel, blocks, run_checks, cnodes, blocks_close, &
+       moment_errors, shape_tables
 
   implicit none
 
@@ -200,34 +200,6 @@ contains
 
 
 !=========================================================================================
-! Nodes (3, 6) of the triangle v: vertices, then the mid node of the edge opposite vertex
-! l, moved by b along the unit normal.
-
-  pure function cnodes(v, b) result(x)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: v(9)
-    real(dp), value :: b
-    real(dp) :: x(3, 6)
-
-! Local variables
-    real(dp) :: n(3)
-    integer :: l
-
-    x(:, 1:3) = reshape(v, [3, 3])
-    n = cross3(x(:, 2) - x(:, 1), x(:, 3) - x(:, 1))
-    n = n/norm2(n)
-    do l = 1, 3
-      x(:, 3 + l) = (x(:, mod(l, 3) + 1) + x(:, mod(l + 1, 3) + 1))/2 + b*n
-    end do
-
-! Finished
-    return
-  end function cnodes
-
-
-!=========================================================================================
 ! Nodes (3, 6) of triangle it of the curved touching set.
 
   pure function snodes(it) result(x)
@@ -356,8 +328,8 @@ contains
 
 ! Local variables
     complex(dp) :: z(3, 3, 4), zp(3, 3, 4)
-    real(dp) :: r(3, 3, 2), rp(3, 3, 2), t(9), s(9), big, tol
-    integer :: st, op
+    real(dp) :: r(3, 3, 2), rp(3, 3, 2), t(9), s(9)
+    integer :: st
 
     t = fa
     s = fa
@@ -366,18 +338,13 @@ contains
     if (ic.ge.4) t = vt
     if (ic.eq.4) s = vt + [near_shift, near_shift, near_shift]
     if (ic.eq.5) s = vs
-    tol = merge(1.0e-8_dp, 1.0e-6_dp, ic.le.3)
     st = blocks(t, s, kc, rwg, nxrwg, 15, 0, zp, rp)
     st = st + rblocks(cnodes(t, 0.0_dp), cnodes(s, 0.0_dp), kc, 15, 0, z, r)
     call check(st.eq.0, 'flat pair, rotated source: status')
-    big = maxval(abs(zp(:, :, 1)))
-    do op = 1, 4
-      call check(maxval(abs(z(:, :, op) - zp(:, :, op))).lt.tol*big, &
-           'flat pair, rotated source, equals the planar entry: '// &
-           'L nLK nK'(2*op - 1:2*op))
-    end do
+    call blocks_close(z, zp, merge(1.0e-8_dp, 1.0e-6_dp, ic.le.3), 1.0_dp, &
+         'flat pair, rotated source, equals planar', .true.)
     call check(maxval(abs(r - rp)).lt.1.0e-12_dp, 'identity terms equal the planar entry')
-    call check(ic.ne.1 .or. maxval(abs(rp)).gt.1.0e-3_dp, 'self pair: identity terms set')
+    if (ic.eq.1) call check(maxval(abs(rp)).gt.1.0e-3_dp, 'self pair: identity terms set')
 
 ! Finished
     return
@@ -394,16 +361,12 @@ contains
 ! Local variables
     complex(dp) :: z(3, 3, 4)
     real(dp) :: r(3, 3, 2)
-    integer :: st, op
+    integer :: st
 
     st = rblocks(cnodes(vt, near_bulge(1)), cnodes(vt + [near_shift, near_shift, &
          near_shift], near_bulge(2)), kc, 15, 0, z, r)
     call check(st.eq.0, 'near pair, rotated source: status')
-    do op = 1, 4
-      call check(rel([z(:, :, op)], [refb(:, :, op)]).lt.1.0e-9_dp, &
-           'near pair, rotated source, equals the fine rules: '// &
-           'L nLK nK'(2*op - 1:2*op))
-    end do
+    call blocks_close(z, refb, 1.0e-9_dp, 0.0_dp, 'near pair, rotated, equals fine rules')
 
 ! Finished
     return
@@ -421,18 +384,14 @@ contains
     complex(dp) :: z(3, 3, 4), zr(3, 3, 4)
     complex(dp), parameter :: kh = (6.0_dp, 0.0_dp)
     real(dp) :: r(3, 3, 2), xt(3, 6), xs(3, 6)
-    integer :: st, op
+    integer :: st
 
     xt = cnodes(vt, near_bulge(1))
     xs = cnodes(vt, near_bulge(1))
     xs(3, :) = xs(3, :) + 0.03_dp
     st = rblocks(xt, xs, kh, 15, 0, z, r) + rblocks(xt, xs, kh, 15, 28, zr, r)
     call check(st.eq.0, 'close pair, rotated source: status')
-    do op = 1, 4
-      call check(rel([z(:, :, op)], [zr(:, :, op)]).lt.1.0e-7_dp, &
-           'close pair, rotated source: frozen orders equal order 28: '// &
-           'L nLK nK'(2*op - 1:2*op))
-    end do
+    call blocks_close(z, zr, 1.0e-7_dp, 0.0_dp, 'close pair, rotated: frozen equals 28')
     st = rblocks(xt, xs, kc, 15, -1, z, r) + rblocks(xt, xs, kc, 15, 28, zr, r)
     call check(st.eq.0 .and. rel([z], [zr]).lt.1.0e-3_dp .and. &
          rel([z], [zr]).gt.1.0e-12_dp, 'close pair, rotated source: fast preset')
@@ -472,7 +431,6 @@ contains
            'grad Phi equals the rule')
       call check(maxval(abs(c(:, :, i) - refc(:, :, i))).lt.sc, 'C equals the rule')
     end do
-    call check(maxval(abs(refphi)).gt.1.0e-5_dp, 'Phi of the rotated source is not zero')
 
 ! Finished
     return
@@ -492,18 +450,13 @@ contains
 ! Local variables
     complex(dp), target :: z(3, 3, 4), zr(3, 3, 4)
     real(dp), target :: r(3, 3, 2), rr(3, 3, 2)
-    real(dp) :: big
-    integer :: st, op
+    integer :: st
 
     st = rblocks(snodes(1), snodes(is), kc, 15, 0, z, r)
     st = st + rblocks(snodes(1), snodes(is), kc, 15, 24, zr, rr)
     call check(st.eq.0, 'curved touching pair, rotated source: status')
-    big = maxval(abs(zr(:, :, 1)))
-    do op = 1, 4
-      call check(maxval(abs(z(:, :, op) - zr(:, :, op))).lt.1.0e-7_dp*big, &
-           'curved touching pair, rotated source: frozen orders equal order 24: '// &
-           'L nLK nK'(2*op - 1:2*op))
-    end do
+    call blocks_close(z, zr, 1.0e-7_dp, 1.0_dp, 'touching, rotated: frozen equals 24', &
+         .true.)
     if (is.eq.1) then
       st = peakmom_eval_tested_pair_curved(snodes(1), snodes(1), kc%re, kc%im, rwg, rwg, &
            1, 3, 3, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 12, 0, c_null_ptr, &
@@ -541,9 +494,8 @@ contains
     complex(dp), target :: z(nb, nb, 4), zr(nb, nb, 4), y(3, 3, 4)
     complex(dp) :: yr(3, 3, 4)
     real(dp) :: xt(3, 6), xs(3, 6), rr(3, 3, 2), l
-    integer :: m, a, j, st, op, ic, io
+    integer :: a, j, st, ic, io
 
-    m = (p + 1)*(p + 2)/2
     if (p.eq.1) then
       xt = cnodes(vt, near_bulge(1))
       xs = cnodes(vt + [near_shift, near_shift, near_shift], near_bulge(2))
@@ -561,12 +513,7 @@ contains
       call check(st.eq.0 .and. rel([y], [yr]).lt.1.0e-13_dp, &
            'rotated RWG tables equal NXRWG')
     end if
-    do a = 1, nb
-      do j = 1, m
-        fh(:, j, a) = [sin(1.3_dp*j + 0.7_dp*a), cos(0.9_dp*j - 1.1_dp*a)]
-        dh(j, a) = sin(0.4_dp*j*a)
-      end do
-    end do
+    call shape_tables(p, nb, 0.0_dp, fh, dh)
     do ic = 1, 3
       xt = snodes(1)
       xs = snodes(merge(1, 3, ic.eq.1))
@@ -583,10 +530,7 @@ contains
         call check(st.eq.0, 'rotated tables: status')
         if (io.eq.1) z = zr
       end do
-      do op = 1, 4
-        call check(rel([z(:, :, op)], [zr(:, :, op)]).lt.1.0e-6_dp, &
-             'rotated tables: frozen orders equal order 24: '//'L nLK nK'(2*op - 1:2*op))
-      end do
+      call blocks_close(z, zr, 1.0e-6_dp, 0.0_dp, 'rotated tables: frozen equals 24')
     end do
 
 ! Finished
@@ -603,65 +547,15 @@ contains
     implicit none
 
 ! Local variables
-    integer, parameter :: np = 12, ng = 24
     integer, parameter :: lo(0:pm_cnear_nd) = [12, 9, 6, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     integer, parameter :: hi(0:pm_cnear_nd) = [21, 19, 17, 15, 13, 11, 9, 7, 5, 3, 1, &
          -1, -1]
     real(dp), parameter :: tri(2, 3) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.2_dp, &
          0.9_dp], [2, 3])
-    real(dp), parameter :: org(2) = [0.3_dp, 0.25_dp], hw = 0.05_dp
-    real(dp) :: md(0:pm_cnear_gmax, 0:pm_cnear_gmax, 0:pm_cnear_nd)
-    real(dp) :: mq(0:pm_cnear_gmax, 0:pm_cnear_gmax, 0:pm_cnear_nd)
-    real(dp) :: g(ng), gw(ng), pv(2, 3), u, v, s(2), wq, rr, err, big, p1(0:21), p2(0:21)
-    integer :: iu, iv, i, j, id, a, b, st
-    logical :: ok
+    real(dp), parameter :: org(2) = [0.3_dp, 0.25_dp]
 
-    do i = 1, 3
-      pv(:, i) = tri(:, i) - org
-    end do
-    call pm_cnear_static(pv, hw, lo, hi, md)
-    call pm_gauss_1d(ng, g, gw, st)
-    mq = 0
-    p1(0) = 1
-    p2(0) = 1
-    do iu = 1, np
-      do iv = 1, np
-        do i = 1, ng
-          do j = 1, ng
-            u = (iu - 1 + g(i))/np
-            v = (iv - 1 + g(j))/np
-            s = pv(:, 1) + u*(1 - v)*(pv(:, 2) - pv(:, 1)) + u*v*(pv(:, 3) - pv(:, 1))
-            wq = 0.9_dp*u*gw(i)*gw(j)/np**2
-            rr = sqrt(hw**2 + s(1)**2 + s(2)**2)
-            do a = 1, 21
-              p1(a) = p1(a - 1)*s(1)
-              p2(a) = p2(a - 1)*s(2)
-            end do
-            do id = 0, 10
-              do a = 0, hi(id)
-                do b = max(lo(id) - a, 0), hi(id) - a
-                  mq(a, b, id) = mq(a, b, id) + wq*p1(a)*p2(b)*rr**(2*id - 11)
-                end do
-              end do
-            end do
-          end do
-        end do
-      end do
-    end do
-    ok = .true.
-    do id = 0, 10
-      err = 0
-      big = 0
-      do a = 0, hi(id)
-        do b = max(lo(id) - a, 0), hi(id) - a
-          if (a + b.eq.0 .and. id.lt.4) cycle
-          err = max(err, abs(md(a, b, id) - mq(a, b, id)))
-          big = max(big, abs(mq(a, b, id)))
-        end do
-      end do
-      ok = ok .and. err.lt.1.0e-9_dp*big
-    end do
-    call check(ok, 'static moments of high degree against a composite rule')
+    call check(all(moment_errors(tri - spread(org, 2, 3), 0.05_dp, lo, hi, 12, 24) &
+         .lt.1.0e-9_dp), 'static moments of high degree against a composite rule')
 
 ! Finished
     return

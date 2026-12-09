@@ -1,0 +1,42 @@
+# Curved entry: ctest suites and validation scripts.
+- id: test.curved
+  is: curved pair entry; flat input equals planar; prototype literals; reciprocity; classes; status
+  doc: [sec:cv-port]
+  src: [kernel/test/test_curved.f90]
+  uses: [test.common, curved.entry, curved.far, curved.touch, curved.near.outer, curved.range,
+         val.curved.ref]
+- id: test.curvedcb
+  is: curved point and plane-wave entries; prototype literals; finite differences; frozen vs forced
+  doc: [sec:cv-port, tab:cv-fcall]
+  src: [kernel/test/test_curvedcb.f90]
+  uses: [test.common, curved.point, curved.pw, val.curved.ref]
+- id: test.crot
+  is: rotated source n x f; weights; flat input equals planar nxRWG; near pair and point; series level
+  doc: [sec:cv-rot]
+  src: [kernel/test/test_crot.f90]
+  uses: [test.common, curved.rotated, val.curved.ref]
+- id: test.cnear
+  is: curved closest points; thin gaps at frozen and fixed orders; near literals of remainder 44
+  doc: [sec:cv-near]
+  src: [kernel/test/test_cnear.f90]
+  uses: [test.common, curved.near.frame, curved.near.outer]
+- id: val.curved.ref
+  is: prototype blocks as Fortran literals for the curved suites; far, touching, callbacks, rotated
+  doc: [sec:cv-port]
+  src: [kernel/validation/curved_reference.py]
+  uses: [curved.proto.solve]
+- id: val.curved.sphere
+  is: curved unit sphere through the library entries against Mie; EFIE, MFIE, CFIE; field inside
+  doc: [tab:cv-fmie, tab:cv-fcall]
+  src: [kernel/validation/curved_sphere.py]
+  uses: [curved.entry, curved.point, curved.pw, curved.proto.solve, val.sphere]
+- id: val.curved.pifa
+  is: conformal PIFA with library blocks; power check against the prototype
+  doc: [sec:cv-pifa, tab:cv-pifa]
+  src: [kernel/validation/curved_pifa.py]
+  uses: [curved.entry, curved.proto.pifa]
+- id: val.coated
+  is: coated sphere, dipole in a thin lossy film; two-interface PMCHWT, flat and curved, vs series
+  doc: [sec:cv-coated, tab:cv-coated]
+  src: [kernel/validation/coated_sphere.py, kernel/validation/coated_series.py]
+  uses: [val.dielectric, curved.entry]

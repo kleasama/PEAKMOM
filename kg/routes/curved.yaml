@@ -1,187 +1,116 @@
-# curved/: Python prototype of the pair classes on quadratic triangles. Not in the library.
-- id: curved.geom
-  is: 6-node quadratic triangle y(u); tangents J, constant second derivative H; icosphere mesh
-  doc: [sec:cv-geom, eq:cv-map]
-  src: [curved/geometry.py#Mesh, curved/geometry.py#from_local]
-  tests: [curved.tests]
-- id: curved.basis
-  is: RT degree p by Piola; f dS and div f dS are polynomials of degree p + 1 in u (no metric root)
-  doc: [eq:cv-piola, eq:cv-block]
-  src: [curved/basis.py#Space, curved/basis.py#RT]
-  uses: [curved.geom, bench.rt]
-  tests: [curved.tests]
-- id: curved.near.frame
-  is: R^2 exact degree-4 polynomial about u0; flat projection plus three Newton steps; centred, no shift
-  doc: [eq:cv-d, eq:cv-r2, eq:cv-sq, eq:cv-newton, tab:cv-newton]
-  src: [curved/near.py#frame]
-  uses: [curved.geom]
-  tests: [curved.tests]
-- id: curved.near.taylor
-  is: binomial series of R^n in (c3 + c4)/R0^2; level Q keeps joint degree <= Q
-  doc: [eq:cv-series, eq:cv-level, eq:cv-kern, eq:cv-tq]
-  src: [curved/near.py#taylor_terms, curved/poly.py#compose]
-  uses: [curved.near.frame]
-  tests: [curved.tests]
-- id: curved.near.addback
-  is: Cholesky map turns each Taylor term into a flat static moment; no division by w; edge series r -> 0
-  doc: [eq:cv-chol, eq:cv-add, eq:cv-jdown, eq:cv-pot, fig:cv-map, tab:cv-pot]
-  src: [curved/near.py#Expansion, curved/static.py#StaticMoments]
-  uses: [curved.near.taylor, route.static]
-  tests: [curved.tests]
-- id: curved.ops
-  is: potentials A, Phi, grad Phi, curl A from moments of g and g'/R; blocks L, nL, K, nK
-  doc: [sec:cv-ops, eq:cv-potl, eq:cv-grad, eq:cv-dg, eq:cv-pv, tab:cv-ops, tab:cv-point]
-  src: [curved/near.py#potentials, curved/near.py#_tested, curved/near.py#series]
-  uses: [curved.near.addback, curved.basis, compose.tested]
-  tests: [curved.tests]
-- id: curved.outer
-  is: planar sinh outer rule of a near pair on the chord triangles (port of pm_near_tri)
-  doc: [alg:cv-near, tab:cv-outer]
-  src: [curved/outer.py#outer_rule, curved/outer.py#line_rule]
-  uses: [route.near]
-  tests: [curved.tests]
-- id: curved.near
-  is: near block; sinh outer rule of the extracted potentials, tested with Piola weights
-  doc: [sec:cv-near, alg:cv-near, tab:cv-classes]
-  src: [curved/near.py#near_blocks]
-  uses: [curved.ops, curved.outer]
-  tests: [curved.tests]
+# Curved (6-node) triangles in the library: kernel/src/pm_curved.f90, pm_cnear.f90. Chapter 12.
+# Prototype: kg/routes/curved_proto.yaml. Tests and validation: kg/verify/curved.yaml.
+- id: curved.family
+  is: 6-node triangle family; chord diameter, Piola weights of RWG or tables, nx source flag
+  doc: [sec:cv-geom, eq:cv-map, eq:cv-piola, tab:cv-entry]
+  src: [kernel/src/pm_curved.f90#pm_cfamily, kernel/src/pm_curved.f90#pm_cfamily_set,
+        kernel/src/pm_curved.f90#pm_cpoint]
+  uses: [curved.proto.geom]
+- id: curved.classify
+  is: class kind and gap ratio r of a curved pair, from chords and shared vertices
+  doc: [tab:cv-classes]
+  src: [kernel/src/pm_curved.f90#pm_cclassify, kernel/src/pm_curved.f90#pm_ckind_near]
+  uses: [route.classify, curved.family]
+- id: curved.entry
+  is: curved tested pair; blocks zl, znl, zk, znk and identity terms; route by class
+  doc: [sec:cv-port, tab:cv-entry]
+  src: [kernel/src/pm_curved.f90#pm_ctested_pair,
+        kernel/src/pm_api.f90#peakmom_eval_tested_pair_curved,
+        kernel/peakmom.h#peakmom_eval_tested_pair_curved]
+  uses: [curved.family, curved.classify, curved.range, curved.far, curved.touch,
+         curved.near.outer, api.tested_pair]
+- id: curved.range
+  is: supported range of the frozen orders; invalid-argument and non-finite statuses
+  doc: [tab:cv-range, tab:status]
+  val: {kd_max: 16, gap_min: 1e-6, target: 1e-6}
+  src: [kernel/src/pm_curved.f90#pm_ctested_pair, kernel/src/pm_curved.f90#kd_max,
+        kernel/src/pm_curved.f90#gap_min]
+  uses: [curved.entry, orders.frozen]
+- id: curved.far
+  is: far pairs; symmetric triangle rule of frozen degree by r, kd band and p
+  doc: [tab:cv-ffar, tab:cv-ffacc, tab:cv-orders]
+  val: {degree_p1: "10-26", degree_p3: "12-32", target: 3e-7}
+  src: [kernel/src/pm_curved.f90#pm_cfar_degree, kernel/src/pm_curved.f90#far_blocks]
+  uses: [curved.entry, quad.tables, orders.frozen, route.far]
 - id: curved.touch
-  is: self, edge, vertex blocks by Sauter-Schwab relative rules; no extraction; regular shapes only
-  doc: [sec:cv-touch, eq:cv-touch, alg:cv-touch]
-  src: [curved/touch.py#touch_blocks, curved/quad.py#rule_edge]
-  uses: [curved.basis, route.touch]
-  tests: [curved.tests]
-- id: curved.orders
-  is: frozen curved orders by class, kd, r, p; accuracy corpus of random curved pairs per class
-  doc: [sec:cv-orders, tab:cv-orders, tab:cv-acc]
-  src: [curved/orders.py#frozen, curved/accuracy.py#run]
-  uses: [orders.frozen, contract.accuracy, curved.solve]
-  tests: [curved.tests]
-- id: curved.callbacks
-  is: point potentials off the surface (extraction if r < 0.25) and plane-wave moments on curved triangles
-  doc: [sec:cv-ops]
-  src: [curved/callbacks.py#point_moments, curved/callbacks.py#pw_moments]
-  uses: [curved.ops]
-  tests: [curved.tests]
-- id: curved.solve
-  is: planar classification, operator matrices, EFIE, MFIE, CFIE on the unit sphere against Mie
-  doc: [sec:cv-results, tab:cv-mie, tab:cv-src, tab:cv-limits]
-  src: [curved/solver.py#operators, curved/solver.py#classify, curved/run.py#sphere_error]
-  uses: [curved.near, curved.touch, curved.callbacks, bench.solve]
-  tests: [curved.tests]
-- id: curved.design
-  is: Fortran port design; reuse per route, SIMD, compile-time tables, work per pair, open items
-  doc: [sec:cv-design, tab:cv-cost, tab:cv-design, tab:cv-rules]
-  uses: [curved.orders, build.cmake, api.threads, quad.tables]
-- id: curved.tests
-  is: unittest against brute force, reciprocity, finite differences, Mie; coverage gate 95 %
-  doc: [tab:cv-src]
-  src: [curved/test_curved.py, Makefile#curved]
-- id: curved.tutorial
-  is: interactive browser page; integration steps of the five classes with live points and error charts
-  doc: [tab:cv-src]
-  src: [curved/tutorial.html#touchRule]
-  uses: [curved.touch, curved.near, curved.outer, curved.orders]
-- id: curved.pifa
-  is: conformal PIFA on a cylinder; delta gap; junction unknowns; near pairs plate-ground; power check
-  doc: [sec:cv-pifa, tab:cv-pifa, tab:cv-zin, fig:cv-pifa, tab:cv-pifafind]
-  src: [curved/pifa.py#solve, curved/pifa.py#build, curved/pifa.py#feed_vector, curved/basis.py#Space]
-  uses: [curved.solve, curved.basis, curved.near]
-  tests: [curved.tests]
-- id: curved.view
-  is: mesh drawing (SVG, TikZ) of sphere and PIFA; pgfplots curve writer; no plot library
-  doc: [fig:cv-mesh, fig:cv-rcs]
-  src: [curved/view.py#svg, curved/view.py#tikz, curved/view.py#plot]
-  uses: [curved.geom, curved.pifa]
-  tests: [curved.tests]
-- id: curved.rotated
-  is: "n x f as source: exact weights by rule; near points by Taylor weights about u0, degree 3"
-  doc: [sec:cv-rot, eq:cv-rot, eq:cv-rott, tab:cv-rot]
-  src: [curved/rotated.py#Rotated]
-  uses: [curved.near, curved.basis]
-  tests: [curved.tests]
-- id: curved.port.rotated
-  is: "Fortran source n x f (NXRWG, NXTABLES): lane weights, near moments in rho, edge rule by sagitta"
-  doc: [tab:cv-frot, tab:cv-frotacc, eq:cv-rot, eq:cv-rott]
-  src: [kernel/src/pm_cnear.f90#pm_crot_weights, kernel/src/pm_cnear.f90#rot_potentials,
-        kernel/src/pm_cnear.f90#pm_cnear_monomials, kernel/src/pm_curved.f90#pm_cfamily_rotate,
-        kernel/src/pm_curved.f90#sagitta_q, kernel/src/pm_api.f90#cfam_ok]
-  uses: [curved.rotated, curved.port, curved.port.near, curved.port.callbacks]
-  tests: [curved.port.tests]
-- id: curved.port
-  is: Fortran curved entry; 6-node geometry, Piola weights, classes; far, touching and near routes
-  doc: [sec:cv-port, tab:cv-entry, tab:cv-port, tab:cv-fmie, tab:status, tab:cv-range]
-  val: {kd_max: 16, gap_min: 1e-6}
-  src: [kernel/src/pm_curved.f90#pm_ctested_pair, kernel/src/pm_curved.f90#pm_cclassify,
-        kernel/src/pm_curved.f90#touch_blocks, kernel/src/pm_curved.f90#far_blocks,
-        kernel/src/pm_curved.f90#near_blocks,
-        kernel/src/pm_api.f90#peakmom_eval_tested_pair_curved, kernel/peakmom.h#peakmom_eval_tested_pair_curved]
-  uses: [curved.design, curved.orders, curved.ops, api.tested_pair, route.far, curved.port.near]
-  tests: [curved.port.tests]
-- id: curved.port.shape
-  is: sinh maps of touching rules; orders by kd band, shape q and pair angle; random pair corpus
-  doc: [sec:cv-shape, eq:cv-sinh, tab:cv-frule, tab:cv-ftouch, tab:cv-fshape]
-  src: [kernel/src/pm_curved.f90#line_rule, kernel/src/pm_curved.f90#direction_rule,
-        kernel/src/pm_curved.f90#edge_rule, kernel/src/pm_curved.f90#pm_ctouch_order,
-        kernel/src/pm_curved.f90#shape_q, kernel/src/pm_curved.f90#pair_angle,
-        kernel/src/pm_curved.f90#sector_cos]
+  is: self, edge, vertex pairs by sinh-mapped touching rules; line, direction, edge rule
+  doc: [sec:cv-shape, eq:cv-sinh, tab:cv-frule, tab:cv-ftouch]
+  src: [kernel/src/pm_curved.f90#touch_blocks, kernel/src/pm_curved.f90#line_rule,
+        kernel/src/pm_curved.f90#direction_rule, kernel/src/pm_curved.f90#edge_rule]
+  uses: [curved.entry, curved.proto.touch, route.touch]
+- id: curved.touch.orders
+  is: touching orders by kd band, shape q, pair angle and p
+  doc: [tab:cv-fshape, tab:cv-orders]
   val: {kd_bands: "2, 4, 8, 12, 16", q_bands: "0.65, 0.3", edge_wedge_bands: "90, 30 deg",
-        vertex_angle_row: "< 45 deg (3e-7 from 30 deg)", edge_band2_kd4_8: "9, 9, 20, 15",
-        target: 3e-7}
-  uses: [curved.port, curved.touch, route.touch]
-  tests: [curved.port.tests]
-- id: curved.port.speed
-  is: touching sums with the constant side out; lanes (touching, far, near edge sums); fast preset
-  doc: [sec:cv-speed, tab:cv-speed, tab:cv-tfact, tab:cv-time, tab:cv-fast, tab:cv-finstr, eq:cv-pv]
-  src: [kernel/src/pm_curved.f90#fixed_block, kernel/src/pm_curved.f90#free_block,
-        kernel/src/pm_curved.f90#fix_side, kernel/src/pm_curved.f90#lane_source,
-        kernel/src/pm_curved.f90#lane_points, kernel/src/pm_curved.f90#strip_local,
-        kernel/src/pm_curved.f90#rank1,
-        kernel/src/pm_curved.f90#lane_potentials, kernel/src/pm_curved.f90#pm_cfast_far,
-        kernel/src/pm_cnear.f90#pm_cnear_static, kernel/src/pm_cnear.f90#pm_cnear_potentials,
-        kernel/src/pm_curved.f90#pm_cfast_touch]
-  uses: [curved.port, curved.port.shape, orders.fast, build.cmake]
-  tests: [curved.port.tests]
-- id: curved.port.far
-  is: far rule of curved pairs, far points, plane waves; symmetric triangle rule of frozen degree
-  doc: [tab:cv-ffar, tab:cv-ffacc, tab:cv-finstr, tab:cv-orders]
-  val: {degree_p1: "10-26", degree_p3: "12-32", rotated_source: own rows, target: 3e-7}
-  src: [kernel/src/pm_curved.f90#far_d, kernel/src/pm_curved.f90#pm_cfar_degree,
-        kernel/src/pm_curved.f90#fast_d, kernel/src/pm_curved.f90#rule_lanes,
-        kernel/src/pm_curved.f90#rule_weights, kernel/src/pm_curved.f90#lane_potentials,
-        kernel/src/pm_curved.f90#lane_dot, kernel/src/pm_curved.f90#far_blocks]
-  uses: [curved.port, quad.tables, orders.frozen, orders.fast]
-  tests: [curved.port.tests]
-- id: curved.port.callbacks
-  is: Fortran curved point potentials (A, Phi, grad Phi, C) and plane-wave moments of f, n x f; wrappers
-  doc: [tab:cv-fcall, tab:cv-fmie, tab:cv-nord, eq:cv-potl, eq:cv-grad]
-  val: {point_ratio: 0.3, point_rem: "20 to 32", far_degree: "36 (r < 0.45), 32 (r < 0.6), 18",
-        far_degree_rotated: "20, 22, 24 (r >= 0.6; kd <= 8, 12, 16)", kd_max: 16}
-  src: [kernel/src/pm_curved.f90#pm_cpotentials, kernel/src/pm_curved.f90#pm_cpw,
-        kernel/src/pm_curved.f90#pm_cpoint_order,
-        kernel/src/pm_api.f90#peakmom_eval_point_curved, kernel/src/pm_api.f90#peakmom_eval_pw_curved,
-        kernel/peakmom.h#peakmom_eval_point_curved, kernel/peakmom.py#point_curved,
-        kernel/peakmom.py#pw_curved, kernel/peakmom_mex.c#f_cpoints]
-  uses: [curved.port, curved.port.near, curved.port.far, curved.callbacks, api.point, api.pw]
-  tests: [curved.port.tests]
-- id: curved.port.near
-  is: Fortran near pairs and points; centres from curved closest points, centred frame, literal series
-  doc: [tab:cv-fnear, tab:cv-nord, eq:cv-jdown, eq:cv-add, eq:cv-potl, tab:cv-mild, tab:cv-ninstr]
-  val: {series_terms: 24, mild_q: 0.015, mild_terms: 19, newton_steps: 4, r3_ratio: 0.1,
-        outer: "10 (p 1), 12 (p > 1); +2 curved test", remainder: "8 to 24", target: 3e-7,
-        gap_min: 1e-6}
-  src: [kernel/src/pm_cnear.f90#pm_cnear_potentials, kernel/src/pm_cnear.f90#pm_cnear_static,
-        kernel/src/pm_cnear.f90#pm_cnear_setup, kernel/src/pm_cnear.f90#pm_cnear_closest,
-        kernel/src/pm_cnear.f90#pm_cnear_tri_dist, kernel/src/pm_curved.f90#pm_cnear_order,
+        vertex_angle_row: "< 45 deg", target: 3e-7}
+  src: [kernel/src/pm_curved.f90#pm_ctouch_order, kernel/src/pm_curved.f90#shape_q,
+        kernel/src/pm_curved.f90#pair_angle, kernel/src/pm_curved.f90#sector_cos]
+  uses: [curved.touch, orders.frozen]
+- id: curved.near.frame
+  is: nearest points of two quadratic maps; centres, centred frame, Newton steps
+  doc: [sec:cv-near, tab:cv-fnear]
+  val: {newton_steps: 4, gap_min: 1e-6}
+  src: [kernel/src/pm_cnear.f90#pm_cnear_closest, kernel/src/pm_cnear.f90#pm_cnear_tri_dist,
+        kernel/src/pm_cnear.f90#pm_cnear_setup]
+  uses: [curved.family, curved.proto.frame]
+- id: curved.near.moments
+  is: static moments M^d_ab of the image triangle in closed form; high degree
+  doc: [eq:cv-jdown, eq:cv-add]
+  src: [kernel/src/pm_cnear.f90#pm_cnear_static]
+  uses: [curved.near.frame, route.static, curved.proto.addback]
+- id: curved.near.series
+  is: literal binomial series of R^n; potentials A, Phi, grad Phi, C of a near point
+  doc: [eq:cv-potl, tab:cv-mild, tab:cv-instr]
+  val: {series_terms: 24, mild_q: 0.015, mild_terms: 19, r3_ratio: 0.1, remainder: "8 to 24"}
+  src: [kernel/src/pm_cnear.f90#pm_cnear_potentials, kernel/src/pm_cnear.f90#pm_cnear_monomials]
+  uses: [curved.near.moments, curved.proto.series]
+- id: curved.near.outer
+  is: near blocks; outer sinh rule on the chords, series potentials at each point; frozen orders
+  doc: [sec:cv-near, tab:cv-nord]
+  val: {outer: "10 (p 1), 12 (p > 1); +2 curved test", target: 3e-7}
+  src: [kernel/src/pm_curved.f90#near_blocks, kernel/src/pm_curved.f90#pm_cnear_order,
         kernel/src/pm_near.f90#pm_near_line]
-  uses: [curved.near.addback, curved.near.frame, route.near, curved.pifa]
-  tests: [curved.port.tests]
-- id: curved.port.tests
-  is: flat input equals planar entry; curved pairs equal prototype; reciprocity; status; Mie; PIFA
-  doc: [tab:cv-port]
-  src: [kernel/test/test_curved.f90, kernel/test/test_curvedcb.f90, kernel/test/test_crot.f90,
-        kernel/test/test_cnear.f90,
-        kernel/validation/curved_reference.py,
-        kernel/validation/curved_sphere.py, kernel/validation/curved_pifa.py]
-  uses: [test.common, curved.solve]
+  uses: [curved.near.series, curved.near.frame, route.near, curved.proto.near]
+- id: curved.rotated
+  is: "source n x f (NXRWG, NXTABLES): lane weights, near moments in rho, edge rule by sagitta"
+  doc: [sec:cv-rot, eq:cv-rot, eq:cv-rott, tab:cv-frot, tab:cv-frotacc]
+  src: [kernel/src/pm_cnear.f90#pm_crot_weights, kernel/src/pm_cnear.f90#rot_potentials,
+        kernel/src/pm_curved.f90#pm_cfamily_rotate, kernel/src/pm_curved.f90#sagitta_q,
+        kernel/src/pm_api.f90#cfam_ok]
+  uses: [curved.family, curved.near.series, curved.proto.rotated]
+- id: curved.point
+  is: "curved point entry: potentials A, Phi, grad Phi, C at points; near and far rules by r"
+  doc: [tab:cv-fcall, tab:cv-nord, eq:cv-grad]
+  val: {point_ratio: 0.3, point_rem: "20 to 32", far_degree: "36 (r < 0.45), 32 (r < 0.6), 18",
+        far_degree_rotated: "20, 22, 24 (kd <= 8, 12, 16)", kd_max: 16}
+  src: [kernel/src/pm_curved.f90#pm_cpotentials, kernel/src/pm_curved.f90#pm_cpoint_order,
+        kernel/src/pm_api.f90#peakmom_eval_point_curved, kernel/peakmom.h#peakmom_eval_point_curved,
+        kernel/peakmom.py#point_curved, kernel/peakmom_mex.c#f_cpoints]
+  uses: [curved.family, curved.near.series, curved.far, api.point, curved.proto.callbacks]
+- id: curved.pw
+  is: "curved plane-wave entry: moments of f and n x f for a set of directions"
+  doc: [tab:cv-fcall]
+  src: [kernel/src/pm_curved.f90#pm_cpw, kernel/src/pm_api.f90#peakmom_eval_pw_curved,
+        kernel/peakmom.h#peakmom_eval_pw_curved, kernel/peakmom.py#pw_curved]
+  uses: [curved.family, api.pw, curved.proto.callbacks]
+- id: curved.fast
+  is: "fast preset (order -1, kd < 4): coarser far, touching and near orders; entry error 3e-4"
+  doc: [tab:cv-fast]
+  val: {fast_kd: 4, entry_error: 3e-4}
+  src: [kernel/src/pm_curved.f90#pm_cfast_far, kernel/src/pm_curved.f90#pm_cfast_touch,
+        kernel/src/pm_curved.f90#fast_d]
+  uses: [curved.entry, orders.fast]
+- id: curved.speed
+  is: lanes of 4 functions; constant side of touching sums out; rank-1 sums; SIMD
+  doc: [sec:cv-speed, tab:cv-speed, tab:cv-instr, tab:cv-time]
+  src: [kernel/src/pm_curved.f90#fixed_block, kernel/src/pm_curved.f90#free_block,
+        kernel/src/pm_curved.f90#fix_side, kernel/src/pm_curved.f90#strip_local,
+        kernel/src/pm_curved.f90#lane_source, kernel/src/pm_curved.f90#lane_points,
+        kernel/src/pm_curved.f90#lane_potentials, kernel/src/pm_curved.f90#rank1,
+        kernel/src/pm_curved.f90#rule_lanes, kernel/src/pm_curved.f90#rule_weights,
+        kernel/src/pm_cnear.f90#pm_cnear_static]
+  uses: [curved.touch, curved.far, build.cmake]
+- id: curved.cost
+  is: work per pair and reuse per route of the curved entry
+  doc: [sec:cv-speed, tab:cv-time]
+  uses: [curved.entry, api.threads, build.cmake]

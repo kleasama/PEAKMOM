@@ -1,8 +1,8 @@
-! Curved (6-node, quadratic) triangles: geometry, Piola weights, pair classes, far,
-! touching and near routes, point potentials, plane-wave moments.
-! Handbook chapter 12.  y(u) = sum_m c_m u^m; f dS = J fh du, div f dS = dh du.
-! Blocks as pm_compose: zl = -ik [<f, A> - <div f, Phi>/k^2],
-! znl = -ik <n x f, A + grad Phi/k^2>, zk = <f, C>, znk = <n x f, C>, C = curl A.
+! Curved (6-node) triangles: pair classes, far, touching and near routes, point
+! potentials, plane-wave moments (handbook chapter 12).  y(u) = sum_m c_m u^m;
+! f dS = J fh du, div f dS = dh du.  Blocks as pm_compose, C = curl A:
+! zl = -ik [<f, A> - <div f, Phi>/k^2], znl = -ik <n x f, A + grad Phi/k^2>,
+! zk = <f, C>, znk = <n x f, C>.
 
 module pm_curved
 ! Constants
@@ -53,140 +53,159 @@ module pm_curved
   integer, parameter :: pm_ckind_edge = 2
   integer, parameter :: pm_ckind_self = 3
   integer, parameter :: pm_ckind_near = 4
-! Frozen range: kd = |k| (larger chord diameter) at most kd_max (order <= 0).
+! Frozen orders: kd = |k| (larger chord diameter) <= kd_max.
   real(dp), parameter :: kd_max = 16.0_dp
-! Near: no shared vertex and gap / larger diameter < far_ratio.  Gap: sg + 1 samples per
-! edge; sampled if the sphere gap ratio is below sphere_far.
+! Near: no shared vertex, gap / larger diameter < far_ratio; gap sampled (sg + 1 per
+! edge) if the bounding-sphere gap ratio is below sphere_far.
   real(dp), parameter :: far_ratio = 0.25_dp
   real(dp), parameter :: sphere_far = 4.0_dp
   integer, parameter :: sg = 4
-! Frozen far rules (handbook tab:cv-ffar): degree far_d (kd band, r band, p, rotated
-! source) of the symmetric triangle rule; kd bands kd <= far_kd, r bands r < far_r.
+! Far rule degree far_d (kd band, r band, p, rotated); bands kd <= far_kd, r < far_r.
+! Rows as tab:cv-ffar: one kd band, columns r bands; plain p = 1 .. 3, then rotated.
   real(dp), parameter :: far_r(6) = [0.3_dp, 0.35_dp, 0.5_dp, 1.0_dp, 1.5_dp, 3.0_dp]
   real(dp), parameter :: far_kd(5) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 12.0_dp]
   integer, parameter :: far_d(6, 7, 3, 0:1) = reshape([ &
-       26, 26, 26, 26, 26, 26, 24, 22, 22, 22, 22, 24, 22, 22, 20, 20, 20, 24, 17, 17, &
-       17, 17, 18, 22, 12, 12, 14, 17, 18, 22, 10, 12, 12, 14, 18, 22, 10, 10, 12, 14, &
-       18, 22, &
-       26, 26, 26, 26, 26, 26, 24, 24, 24, 24, 24, 24, 24, 24, 22, 22, 22, 24, 18, 17, &
-       17, 18, 20, 24, 14, 14, 14, 17, 20, 24, 12, 12, 13, 17, 20, 24, 12, 12, 13, 17, &
-       20, 24, &
-       32, 32, 32, 32, 32, 32, 28, 28, 28, 26, 26, 26, 28, 28, 28, 24, 24, 24, 22, 22, &
-       20, 20, 22, 24, 17, 17, 17, 18, 22, 24, 14, 14, 14, 18, 22, 24, 12, 14, 14, 18, &
-       22, 24, &
-       26, 24, 24, 24, 26, 26, 22, 22, 22, 20, 22, 24, 20, 20, 20, 18, 20, 22, 14, 14, &
-       14, 17, 20, 22, 14, 14, 13, 17, 20, 22, 14, 14, 13, 17, 20, 22, 14, 14, 12, 17, &
-       18, 22, &
-       26, 26, 24, 24, 24, 26, 22, 22, 22, 22, 24, 24, 20, 20, 20, 20, 20, 24, 17, 14, &
-       14, 17, 20, 24, 14, 14, 14, 17, 20, 24, 14, 14, 14, 17, 20, 24, 14, 14, 14, 17, &
-       18, 22, &
-       32, 32, 30, 28, 26, 26, 26, 26, 26, 26, 24, 26, 26, 26, 26, 24, 22, 24, 18, 18, &
-       18, 18, 22, 24, 14, 14, 17, 17, 22, 24, 14, 14, 17, 17, 22, 24, 14, 14, 14, 17, &
-       20, 22], [6, 7, 3, 2])
-! Frozen touching orders at p = 1 (tab:cv-ftouch): n (4) per kd band (limits touch_kd),
-! shape band and class (vertex, edge, self).  Shape band of q (least height / diameter)
-! and the pair angle a (pair_angle): 1 + count (q < touch_qb (i) or a < touch_ab (i)).
-! Vertex pair, a < touch_ab (1), q >= touch_q (1): row touch_na (3e-7 for a >= 30 deg;
-! to 3e-4 below).  kd > touch_kd (4): n (1) plus 2 (p - 1).
+       26, 24, 22, 17, 12, 10, 10, &
+       26, 22, 22, 17, 12, 12, 10, &
+       26, 22, 20, 17, 14, 12, 12, &
+       26, 22, 20, 17, 17, 14, 14, &
+       26, 22, 20, 18, 18, 18, 18, &
+       26, 24, 24, 22, 22, 22, 22, &
+       26, 24, 24, 18, 14, 12, 12, &
+       26, 24, 24, 17, 14, 12, 12, &
+       26, 24, 22, 17, 14, 13, 13, &
+       26, 24, 22, 18, 17, 17, 17, &
+       26, 24, 22, 20, 20, 20, 20, &
+       26, 24, 24, 24, 24, 24, 24, &
+       32, 28, 28, 22, 17, 14, 12, &
+       32, 28, 28, 22, 17, 14, 14, &
+       32, 28, 28, 20, 17, 14, 14, &
+       32, 26, 24, 20, 18, 18, 18, &
+       32, 26, 24, 22, 22, 22, 22, &
+       32, 26, 24, 24, 24, 24, 24, &
+       26, 22, 20, 14, 14, 14, 14, &
+       24, 22, 20, 14, 14, 14, 14, &
+       24, 22, 20, 14, 13, 13, 12, &
+       24, 20, 18, 17, 17, 17, 17, &
+       26, 22, 20, 20, 20, 20, 18, &
+       26, 24, 22, 22, 22, 22, 22, &
+       26, 22, 20, 17, 14, 14, 14, &
+       26, 22, 20, 14, 14, 14, 14, &
+       24, 22, 20, 14, 14, 14, 14, &
+       24, 22, 20, 17, 17, 17, 17, &
+       24, 24, 20, 20, 20, 20, 18, &
+       26, 24, 24, 24, 24, 24, 22, &
+       32, 26, 26, 18, 14, 14, 14, &
+       32, 26, 26, 18, 14, 14, 14, &
+       30, 26, 26, 18, 17, 17, 14, &
+       28, 26, 24, 18, 17, 17, 17, &
+       26, 24, 22, 22, 22, 22, 20, &
+       26, 26, 24, 24, 24, 24, 22], &
+       [6, 7, 3, 2], order=[2, 1, 3, 4])
+! Touching orders n (4) at p = 1 per kd band (touch_kd), shape band and class (vertex,
+! edge, self); rows as tab:cv-ftouch.  Shape band 1 + count (q < touch_qb or
+! a < touch_ab), q least height / diameter, a pair_angle.  Vertex pair, a < touch_ab (1),
+! q >= touch_q (1): angle row touch_na.  Last kd band: n (1) + 2 (p - 1).
   real(dp), parameter :: touch_kd(4) = [2.0_dp, 4.0_dp, 8.0_dp, 12.0_dp]
   real(dp), parameter :: touch_qb(2) = [0.65_dp, 0.3_dp]
   real(dp), parameter :: touch_ab(2, 3) = reshape([45.0_dp, 0.0_dp, 90.0_dp, 30.0_dp, &
        0.0_dp, 0.0_dp], [2, 3])
   integer, parameter :: touch_n(4, 5, 3, 3) = reshape([ &
-       8, 7, 9, 7, 9, 7, 9, 7, 13, 9, 10, 9, 16, 11, 11, 10, 19, 12, 13, 12, &
-       8, 8, 15, 8, 9, 9, 14, 9, 13, 12, 15, 10, 17, 14, 16, 12, 20, 15, 16, 14, &
-       8, 16, 16, 11, 9, 16, 15, 11, 12, 17, 16, 12, 15, 17, 16, 15, 18, 18, 17, 17, &
-       8, 8, 8, 8, 8, 8, 8, 9, 12, 12, 12, 12, 12, 12, 12, 12, 16, 16, 12, 15, &
-       8, 8, 20, 15, 8, 8, 20, 15, 9, 9, 20, 15, 10, 10, 20, 15, 12, 12, 20, 15, &
+        8,  7,  9,  7,  9,  7,  9,  7, 13,  9, 10,  9, 16, 11, 11, 10, 19, 12, 13, 12, &
+        8,  8, 15,  8,  9,  9, 14,  9, 13, 12, 15, 10, 17, 14, 16, 12, 20, 15, 16, 14, &
+        8, 16, 16, 11,  9, 16, 15, 11, 12, 17, 16, 12, 15, 17, 16, 15, 18, 18, 17, 17, &
+        8,  8,  8,  8,  8,  8,  8,  9, 12, 12, 12, 12, 12, 12, 12, 12, 16, 16, 12, 15, &
+        8,  8, 20, 15,  8,  8, 20, 15,  9,  9, 20, 15, 10, 10, 20, 15, 12, 12, 20, 15, &
        12, 12, 20, 17, 12, 12, 20, 17, 12, 12, 20, 17, 12, 12, 20, 17, 14, 14, 20, 17, &
-       8, 7, 6, 10, 8, 7, 7, 10, 9, 9, 9, 10, 11, 11, 11, 11, 13, 13, 13, 13, &
-       8, 7, 6, 14, 8, 7, 6, 14, 9, 9, 9, 14, 11, 11, 11, 14, 13, 13, 13, 15, &
-       9, 8, 7, 21, 8, 7, 6, 21, 9, 9, 8, 21, 10, 10, 10, 21, 12, 12, 11, 21], &
+        8,  7,  6, 10,  8,  7,  7, 10,  9,  9,  9, 10, 11, 11, 11, 11, 13, 13, 13, 13, &
+        8,  7,  6, 14,  8,  7,  6, 14,  9,  9,  9, 14, 11, 11, 11, 14, 13, 13, 13, 15, &
+        9,  8,  7, 21,  8,  7,  6, 21,  9,  9,  8, 21, 10, 10, 10, 21, 12, 12, 11, 21], &
        [4, 5, 3, 3])
   integer, parameter :: touch_na(4, 5) = reshape([ &
-       7, 12, 24, 11, 10, 12, 22, 11, 11, 13, 22, 12, 16, 16, 24, 16, 20, 20, 24, 20], &
+        7, 12, 24, 11, 10, 12, 22, 11, 11, 13, 22, 12, 16, 16, 24, 16, 20, 20, 24, 20], &
        [4, 5])
-! Fast preset (order -1, kd < fast_kd; entry error 3e-4): touching n (4) per band (1
-! regular, 2 other) of vertex, edge, self, vertex angle row fast_na; near outer base
-! order and remainder points; far rule degree fast_d (kd band of far_kd, r band, p).
+! Fast preset (order -1, kd < fast_kd, error 3e-4): touching n (4) per band (regular,
+! other) and class, vertex angle row fast_na; near outer order (p = 1, > 1), remainder;
+! far degree fast_d (kd band, r band, p), rows as tab:cv-fastd.
   real(dp), parameter :: fast_kd = 4.0_dp
   integer, parameter :: fast_touch(4, 2, 3) = reshape([ &
-       5, 4, 5, 4, 5, 8, 9, 6, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 4, 6, 6, 5, 4, 11], &
-       [4, 2, 3])
+        5,  4,  5,  4,  5,  8,  9,  6, &
+        5,  5,  5,  5,  5,  5,  5,  5, &
+        5,  4,  4,  6,  6,  5,  4, 11], [4, 2, 3])
   integer, parameter :: fast_na(4) = [5, 10, 14, 9]
   integer, parameter :: fast_near(2) = [6, 8], fast_rem = 6
   integer, parameter :: fast_d(3, 7, 3) = reshape([ &
-       14, 14, 14, 14, 12, 12, 10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 6, 8, 8, 6, 6, &
-       17, 14, 14, 17, 14, 12, 17, 14, 12, 10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, &
-       20, 20, 20, 18, 18, 17, 18, 18, 17, 14, 14, 12, 10, 10, 10, 9, 10, 10, 8, 8, &
-       10], [3, 7, 3])
-! Thin shapes: height / diameter q below touch_q (i) adds touch_add (i) points to the
-! sinh variables of the class (touch_dim: vertex, edge, self).
+       14, 14, 10,  8,  8,  8,  8, &
+       14, 12, 10,  8,  8,  6,  6, &
+       14, 12, 10,  8,  8,  8,  6, &
+       17, 17, 17, 10,  8,  8,  8, &
+       14, 14, 14, 10,  8,  8,  8, &
+       14, 12, 12, 10,  8,  8,  8, &
+       20, 18, 18, 14, 10,  9,  8, &
+       20, 18, 18, 14, 10, 10,  8, &
+       20, 17, 17, 12, 10, 10, 10], &
+       [3, 7, 3], order=[2, 1, 3])
+! Thin shapes: q < touch_q (i) adds touch_add (i) points to the sinh variables touch_dim
+! of the class (vertex, edge, self).
   real(dp), parameter :: touch_q(2) = [0.12_dp, 0.06_dp]
   integer, parameter :: touch_add(0:2) = [0, 6, 14]
   logical, parameter :: touch_dim(4, 3) = reshape([.false., .true., .true., .true., &
        .false., .false., .true., .true., .false., .false., .false., .true.], [4, 3])
-! Rotated source, edge pair: sagitta / chord of the source above rot_q adds rot_add
-! points per dimension (weights with 1 / |j1 x j2|).
+! Rotated source, edge pair: source sagitta / chord above rot_q adds rot_add points.
   real(dp), parameter :: rot_q = 0.2_dp
   integer, parameter :: rot_add = 6
-! Frozen near orders (handbook tab:cv-fnear): base order of the outer sinh rule
-! near_outer (p = 1, p > 1), plus near_outq if the sagitta / chord of the test triangle is
-! above near_q; remainder points per dimension near_rem (source sagitta / chord <= near_q
-! or above, p = 1 or p > 1, kd band kd <= near_kd).  Oscillation points per panel: at most
-! near_extra.
+! Near orders (tab:cv-fnear): outer order near_outer (p = 1, > 1), + near_outq if test
+! sagitta / chord > near_q; remainder near_rem (source sagitta / chord <= near_q or not,
+! p = 1 or > 1, kd band); oscillation points per panel <= near_extra.
   real(dp), parameter :: near_q = 0.08_dp
   real(dp), parameter :: near_kd(4) = [2.0_dp, 4.0_dp, 8.0_dp, 12.0_dp]
   integer, parameter :: near_outer(2) = [10, 12], near_outq = 2
-  integer, parameter :: near_rem(2, 2, 5) = reshape([8, 12, 10, 12, 8, 10, 10, 12, 10, &
-       12, 14, 16, 14, 16, 16, 20, 18, 18, 20, 24], [2, 2, 5])
+  integer, parameter :: near_rem(2, 2, 5) = reshape([ &
+        8, 12, 10, 12,  8, 10, 10, 12, 10, 12, 14, 16, 14, 16, 16, 20, 18, 18, 20, 24], &
+       [2, 2, 5])
   integer, parameter :: near_extra = 16
-! Least true gap / larger diameter of a near pair (contact without shared nodes).
+! Least gap / larger diameter of a near pair.
   real(dp), parameter :: gap_min = 1.0e-6_dp
-! Samples per edge of the point to triangle distance (point potentials).
+! Samples per edge of the point distance (point potentials).
   integer, parameter :: sp = 6
-! Near points: sampled distance / diameter below point_ratio.  Frozen remainder points
-! per dimension point_rem (distance band, kd band): true distance / diameter < point_r,
-! kd <= point_kd.  Far points: degree at least point_d (band sampled r < point_far);
-! rotated source, r >= point_far (2): at least point_dr (kd band kd <= point_dk).
+! Points: near if distance / diameter < point_ratio; remainder point_rem (distance band
+! point_r, kd band point_kd).  Far: degree >= point_d (r band point_far); rotated source
+! in the last r band: >= point_dr (kd band point_dk).
   real(dp), parameter :: point_ratio = 0.3_dp
   real(dp), parameter :: point_r(2) = [0.02_dp, 0.1_dp]
   real(dp), parameter :: point_kd(2) = [6.0_dp, 8.0_dp]
-  integer, parameter :: point_rem(3, 3) = reshape([28, 24, 20, 32, 24, 20, 32, 32, 24], &
-       [3, 3])
+  integer, parameter :: point_rem(3, 3) = reshape([ &
+       28, 24, 20, 32, 24, 20, 32, 32, 24], [3, 3])
   real(dp), parameter :: point_far(2) = [0.45_dp, 0.6_dp]
   integer, parameter :: point_d(3) = [36, 32, 18]
   real(dp), parameter :: point_dk(2) = [8.0_dp, 12.0_dp]
   integer, parameter :: point_dr(3) = [20, 22, 24]
 ! Points per dimension of the identity terms.
   integer, parameter :: gram_n = 12
-! Regions of the relative rules: vertex, edge, self.
+! Regions of the relative rules (vertex, edge, self).
   integer, parameter :: regions(3) = [2, 5, 6]
-! Side constant on the rows of region ir (0 none, 1 test, 2 source): vertex, edge, self.
-  integer, parameter :: fix_side(6, 3) = reshape([1, 2, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0, &
-       1, 2, 2, 2, 1, 1], [6, 3])
-! Touching sums W (mt, ms, c), c = 1 to nw: L, nL, K, nK by test table i (w_t: 1, 2 fh)
-! and source table j (w_s); then per divergence table q (w_q) L (test dh) and nL (fh).
-! Block w_b of c: 1 sl, 2 sd, 3 snl, 4 snd, 5 sk, 6 snk; needs ops bit b_op.  Free sums
-! (free_block): test table f_t, block f_b of comps 1 to 11.
+! Side constant on the rows of region ir (0 none, 1 test, 2 source), per class.
+  integer, parameter :: fix_side(6, 3) = reshape([ &
+       1, 2, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1, 2, 2, 2, 1, 1], [6, 3])
+! Touching sums W (mt, ms, c), c = 1 .. nw: test table w_t, source table w_s, divergence
+! table w_q, block w_b (1 sl, 2 sd, 3 snl, 4 snd, 5 sk, 6 snk; ops bit b_op).  Free sums:
+! test table f_t, block f_b.
   integer, parameter :: nw = 22
-  integer, parameter :: w_t(nw) = [1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, &
-       2, 3, 1, 2]
-  integer, parameter :: w_s(nw) = [1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 0, 0, &
-       0, 0, 0, 0]
-  integer, parameter :: w_q(nw) = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, &
-       1, 2, 2, 2]
-  integer, parameter :: w_b(nw) = [1, 1, 1, 1, 3, 3, 3, 3, 5, 5, 5, 5, 6, 6, 6, 6, 2, 4, &
-       4, 2, 4, 4]
+  integer, parameter :: w_t(nw) = [ &
+       1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, 2, 3, 1, 2]
+  integer, parameter :: w_s(nw) = [ &
+       1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 0, 0, 0, 0, 0, 0]
+  integer, parameter :: w_q(nw) = [ &
+       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2]
+  integer, parameter :: w_b(nw) = [ &
+       1, 1, 1, 1, 3, 3, 3, 3, 5, 5, 5, 5, 6, 6, 6, 6, 2, 4, 4, 2, 4, 4]
   integer, parameter :: f_t(11) = [1, 2, 3, 1, 2, 1, 2, 1, 2, 1, 2]
   integer, parameter :: f_b(11) = [1, 1, 2, 3, 3, 4, 4, 5, 5, 6, 6]
   integer, parameter :: b_op(6) = [1, 1, 2, 2, 4, 8]
 
 ! Type definitions
-! Degree-p family on one triangle: monomial coefficients c of 1, u, v, u^2, uv, v^2;
-! reference tables fh (2, m, nbf), dh (m, nbf) at the Lagrange nodes; chord diameter dm;
-! vertices v.  rot: the functions are n x f (source only); fm (lane, m, 1:2) = monomial
-! coefficients of fh.
+! Degree-p family on one triangle: map c (1, u, v, u^2, uv, v^2), nodal tables fh, dh,
+! chord diameter dm, vertices v; rot: functions n x f (source), fm monomials of fh.
   type pm_cfamily
     integer :: p = 0, nbf = 0
     logical :: rot = .false.
@@ -198,9 +217,8 @@ module pm_curved
 contains
 
 !=========================================================================================
-! Family on nodes x (3, 6): vertices 1 to 3, then the mid node of the edge opposite
-! vertex l.  rwg: fh_a = l_a (u - u_a), dh = 2 l_a, l_a chord of edge a (flat: half-RWG).
-! Else caller tables fh (2, m, nbf), dh (m, nbf).
+! Family on nodes x (vertices, then mid nodes opposite each vertex).  rwg: fh_a =
+! l_a (u - u_a), dh = 2 l_a (l_a chord of edge a); else caller tables fh, dh.
 
   pure subroutine pm_cfamily_set(x, p, nbf, rwg, fh, dh, fam, status)
     implicit none
@@ -259,7 +277,7 @@ contains
 
 
 !=========================================================================================
-! Family n x f of the functions f of fam (source side only), eq. (12.21).
+! Family n x f of the functions of fam (source side, eq. 12.21).
 
   pure subroutine pm_cfamily_rotate(fam)
     implicit none
@@ -276,7 +294,7 @@ contains
 
 
 !=========================================================================================
-! Point y and tangents j1, j2 at the reference point (u, v), eq. (12.1).
+! Point y and tangents j1, j2 at the reference point (u, v) (eq. 12.1).
 
   pure subroutine pm_cpoint(c, u, v, y, j1, j2)
     implicit none
@@ -296,8 +314,8 @@ contains
 
 
 !=========================================================================================
-! Class kind (pm_ckind_*) and r = gap / larger chord diameter of the pair (Table 12.1).
-! Shared vertices: equal coordinates.
+! Class kind and r = gap / larger chord diameter (Table 12.1); shared vertex: equal
+! coordinates.
 
   pure subroutine pm_cclassify(ft, fs, kind, r)
     implicit none
@@ -355,8 +373,7 @@ contains
 
 
 !=========================================================================================
-! Frozen far rule: degree of the symmetric triangle rule for distance r, kd = |k|
-! diameter, family degree p; rot: rotated source.
+! Frozen far rule degree at distance r, kd, degree p; rot: rotated source.
 
   pure integer function pm_cfar_degree(r, kd, p, rot)
     implicit none
@@ -375,12 +392,10 @@ contains
 
 
 !=========================================================================================
-! Blocks zl, znl, zk, znk and identity terms i4k, i4nk (ft%nbf, fs%nbf) of one pair;
-! ops as pm_compose.  order 0: frozen; -1: fast preset (kd < fast_kd, else frozen); > 0:
-! points per dimension (far pairs: collapsed rule order x order).
-! Near pairs, order > 0: outer base order and remainder points per dimension.
-! pm_err_invalid_argument: near pair too far for the curvature of the source triangle;
-! near pair in contact (gap at most gap_min); order <= 0 and kd above kd_max.
+! Blocks zl, znl, zk, znk and identity terms i4k, i4nk of one pair; ops as pm_compose.
+! order 0 frozen; -1 fast (kd < fast_kd); > 0 points per dimension (near: outer and
+! remainder).  Invalid argument: near pair too far for the curvature or in contact;
+! order <= 0 and kd > kd_max.
 
   pure subroutine pm_ctested_pair(ft, fs, k, ops, order, zl, znl, zk, znk, i4k, i4nk, &
        status)
@@ -440,9 +455,8 @@ contains
 
 
 !=========================================================================================
-! Frozen touching orders n (4) of the pair (ft, fs) of class kind at kd: points in xi, e1
-! and the two last variables of the rule (self, vertex: e2, e3; edge: side, ray of
-! edge_rule).  Band by kd, q and pair_angle; plus p - 1; thin and rotated source rules.
+! Frozen touching orders n (4) of class kind at kd: points in xi, e1 and the last two
+! variables (edge: side and ray of edge_rule).
 
   pure subroutine pm_ctouch_order(ft, fs, kind, kd, n)
     implicit none
@@ -478,7 +492,7 @@ contains
 
 
 !=========================================================================================
-! Fast preset: far rule degree for distance r, kd < fast_kd, family degree p.
+! Fast far rule degree at distance r, kd < fast_kd, degree p.
 
   pure integer function pm_cfast_far(r, kd, p)
     implicit none
@@ -495,9 +509,7 @@ contains
 
 
 !=========================================================================================
-! Fast preset: touching orders n (4) of the pair (ft, fs) of class kind; band 1 as
-! pm_ctouch_order (regular), else 2; vertex angle row as pm_ctouch_order; plus p - 1;
-! thin rule.
+! Fast touching orders n (4) of class kind; bands and rows as pm_ctouch_order.
 
   pure function pm_cfast_touch(ft, fs, kind) result(n)
     implicit none
@@ -541,9 +553,8 @@ contains
 
 
 !=========================================================================================
-! Angle [deg] of a touching pair of class kind on the chords: edge, wedge of the two
-! triangles at the common edge (180: flat); vertex, least angle between the two sectors at
-! the shared vertex; self, 180.
+! Chord angle [deg] of a touching pair: edge, wedge at the common edge (180 flat);
+! vertex, least angle between the two sectors; self, 180.
 
   pure real(dp) function pair_angle(ft, fs, kind)
     implicit none
@@ -586,8 +597,7 @@ contains
 
 
 !=========================================================================================
-! Largest cosine of the angle between the unit vector e and the unit vectors of the plane
-! sector spanned by the unit vectors a (3, 2) (angle below 180 deg).
+! Largest cosine between the unit vector e and the plane sector of the unit vectors a.
 
   pure real(dp) function sector_cos(e, a)
     implicit none
@@ -602,7 +612,7 @@ contains
     n = n/norm2(n)
     p = e - dot_product(e, n)*n
     sector_cos = max(dot_product(e, a(:, 1)), dot_product(e, a(:, 2)))
-    ! Projection of e inside the sector: cosine |p|.
+    ! Projection inside the sector: cosine |p|.
     if (dot_product(cross3(a(:, 1), p), n).ge.0 .and. &
          dot_product(cross3(p, a(:, 2)), n).ge.0) sector_cos = max(sector_cos, norm2(p))
 
@@ -630,8 +640,7 @@ contains
 
 
 !=========================================================================================
-! Frozen near orders of the pair (ft, fs) at kd: outer base order n, remainder points per
-! dimension nrem; fast: fast preset.
+! Frozen near orders at kd: outer order n, remainder nrem; fast: fast preset.
 
   pure subroutine pm_cnear_order(ft, fs, kd, fast, n, nrem)
     implicit none
@@ -657,7 +666,7 @@ contains
 
 
 !=========================================================================================
-! Local vertex orders ot, os of a touching pair: shared vertices first, same sequence.
+! Vertex orders ot, os of a touching pair: shared vertices first, in the same sequence.
 
   pure subroutine local_orders(ft, fs, ot, os)
     implicit none
@@ -702,7 +711,7 @@ contains
 
 
 !=========================================================================================
-! Own reference point (u, v) of the local point l in the frame with vertex order o.
+! Own reference point of the local point l in the frame of vertex order o.
 
   pure function own_point(o, l) result(u)
     implicit none
@@ -726,8 +735,8 @@ contains
 
 
 !=========================================================================================
-! Values at the own point u of fam: w (4, nbf) = J fh, dh; wn (3, nbf) = n x J fh;
-! point y.  Rotated family: w of n x f, eq. (12.21).
+! Point y and weights at the own point u: w (4, nbf) = J fh, dh (rotated: of n x f);
+! wn (3, nbf) = n x J fh.
 
   pure subroutine point_weights(fam, u, y, w, wn)
     implicit none
@@ -765,9 +774,8 @@ contains
 
 
 !=========================================================================================
-! Sinh rule of a variable e in [0, 1] of a kernel nearly singular where |a + e b| is
-! least: Gauss points g and weights gw (n) on [0, 1] become e = t0 + h sinh(s), t0 the
-! least point clamped to [0, 1], h its distance to the complex root (at least h_min).
+! Sinh map of the Gauss rule g, gw on [0, 1] for a kernel nearly singular where
+! |a + e b| is least: e = t0 + h sinh(s), t0 that point in [0, 1], h >= h_min to the root.
 
   pure subroutine line_rule(a, b, n, g, gw)
     implicit none
@@ -786,7 +794,6 @@ contains
     if (.not.(bb.gt.0.0_dp)) return
     t0 = -dot_product(a, b)/bb
     h = max(dot_product(a, a)/bb - t0*t0, 0.0_dp)
-    ! Least point outside [0, 1]: centre at the nearer end, h the distance to the root.
     tc = min(max(t0, 0.0_dp), 1.0_dp)
     h = max(sqrt(h + (t0 - tc)**2), h_min)
     t0 = tc
@@ -804,8 +811,7 @@ contains
 
 
 !=========================================================================================
-! line_rule of a direction variable e: the local point of fam (vertex order o) moves
-! along the line p + e q of the chord frame.
+! line_rule of a direction variable: local point p + e q of fam (vertex order o).
 
   pure subroutine direction_rule(fam, o, p, q, n, g, gw)
     implicit none
@@ -830,11 +836,9 @@ contains
 
 
 !=========================================================================================
-! Edge pair, region ir: x - y = xi e1 D, D = c + u a + v b on the chords, (u, v) =
-! (e2, e3) on the unit square (region 1) or (e2, e2 e3) on the triangle v <= u.  Rule in
-! (u, v): triangles from the apex (point of the domain nearest to the foot of 0 on the
-! plane of D) to each side; nth points along the side, nrh along the ray, both by
-! line_rule.  Rows of nrh points: e2, e3, weight w (nrh, nrow); nrow <= 4 nth.
+! Edge pair, region ir: x - y = xi e1 (c + u a + v b), (u, v) on the square (region 1) or
+! the triangle v <= u.  Triangles from the apex (nearest point to the foot of 0) to each
+! side, line_rule along side (nth) and ray (nrh).  Rows: e2, e3, w (nrh, nrow <= 4 nth).
 
   pure subroutine edge_rule(ft, fs, ot, os, ir, nth, nrh, e2, e3, w, nrow)
     implicit none
@@ -884,7 +888,7 @@ contains
     np = merge(4, 3, ir.eq.1)
     poly = sq
     if (ir.ne.1) poly(:, 3) = [1.0_dp, 1.0_dp]
-    ! Foot of 0 on the plane of D; parallel a, b: centroid.
+    ! Foot of 0 on the plane of D (parallel a, b: centroid).
     gaa = dot_product(a, a)
     gab = dot_product(a, b)
     gbb = dot_product(b, b)
@@ -894,7 +898,7 @@ contains
       f(1) = (-dot_product(a, c)*gbb + dot_product(b, c)*gab)/det
       f(2) = (-dot_product(b, c)*gaa + dot_product(a, c)*gab)/det
     end if
-    ! Apex: f, or the nearest point of the sides.
+    ! Apex: f, or the nearest point on the sides.
     inside = .true.
     best = huge(best)
     apex = f
@@ -921,7 +925,6 @@ contains
       jd = abs((p1(1) - apex(1))*(p2(2) - apex(2)) - (p1(2) - apex(2))*(p2(1) - apex(1)))
       if (jd.lt.1.0e-12_dp) cycle
       call pm_gauss_1d(nth, gt, wt, st)
-      ! D along the side: c + p1 (a, b) + theta (p2 - p1) (a, b).
       call line_rule(c + p1(1)*a + p1(2)*b, (p2(1) - p1(1))*a + (p2(2) - p1(2))*b, nth, &
            gt, wt)
       do it = 1, nth
@@ -946,12 +949,9 @@ contains
 
 
 !=========================================================================================
-! Touching blocks (self, edge, vertex) by the relative rules with n points per cube
-! dimension, eq. (12.16); no extraction.  Self pair, nL: mean of the integrand at (x, y)
-! and (y, x), eq. (12.20).  Regions with one side constant on the rows (fix_side):
-! fixed_block, sums W (mt, ms, c) in the shape spaces of both sides; other edge regions:
-! free_block, sums in source function lanes.  Self pair, same family on both sides: L, K
-! of regions 1 to 3 plus the transpose.
+! Touching blocks by the relative rules, nn points per cube dimension (eq. 12.16).  Self
+! nL: mean at (x, y) and (y, x) (eq. 12.20).  fixed_block where fix_side, else free_block.
+! Self pair with one family: L, K of regions 1 to 3 plus the transpose.
 
   pure subroutine touch_blocks(ft, fs, kind, k, ops, nn, zl, znl, zk, znk)
     implicit none
@@ -989,7 +989,7 @@ contains
     n = nn(4)
     call local_orders(ft, fs, ot, os)
     m = (ft%p + 1)*(ft%p + 2)/2
-    ! Shape tables, lanes of functions: test fh, dh; source fh, dh or, rotated, fm.
+    ! Shape tables in function lanes: test fh, dh; source fh, dh (rotated: fm).
     tt = 0
     ts = 0
     do b = 1, nbt
@@ -1016,8 +1016,8 @@ contains
       opr = ops
       if (tr .and. ir.gt.3) opr = iand(ops, 10)
       if (opr.eq.0) cycle
-      ! Direction variables by sinh rules.  Self: x - y = xi e1 e2 (p + e3 q).  Vertex:
-      ! x = xi (1 - e, e), y = xi e2 (1 - e', e'); (e, e') = (e1, e3), region 2: (e3, e1).
+      ! Sinh direction rules.  Self: x - y = xi e1 e2 (p + e3 q).  Vertex: x = xi (1 - e,
+      ! e), y = xi e2 (1 - e', e'), (e, e') = (e1, e3), region 2 (e3, e1).
       g2 = g(:, 2)
       gw2 = gw(:, 2)
       g4 = g(:, 4)
@@ -1032,7 +1032,7 @@ contains
         call direction_rule(fs, os, pl(:, 2), ql(:, 2), nn(2), g2, gw2)
         call direction_rule(ft, ot, pl(:, 2), ql(:, 2), n, g4, gw4)
       end if
-      ! Rows of n points in (e2, e3): product rule, or the edge rule.
+      ! Rows of n points in (e2, e3).
       if (kind.eq.pm_ckind_edge) then
         call edge_rule(ft, fs, ot, os, ir, nn(3), n, e2r, e3r, w23, nrow)
       else
@@ -1057,7 +1057,7 @@ contains
       end do
     end do
 
-    ! Test side: shape space to the functions of ft; free sums ur (b, mt, c).
+    ! Test functions from the free sums ur (b, mt, c).
     sr(1:nt4, 1:nbs, :) = 0
     si(1:nt4, 1:nbs, :) = 0
     do c = 1, merge(11, 0, kind.eq.pm_ckind_edge)
@@ -1070,7 +1070,7 @@ contains
         end do
       end do
     end do
-    ! Both sides of W (mt, ms, c).
+    ! Both sides from W (mt, ms, c).
     do c = 1, nw
       j = w_b(c)
       if (iand(ops, b_op(j)).eq.0 .or. (w_q(c).eq.2 .and. .not.fs%rot)) cycle
@@ -1111,12 +1111,10 @@ contains
 
 
 !=========================================================================================
-! Rows of region ir at xi and each e1 (ne values, weights wo), with the side fix (1 test,
-! 2 source) constant on the rows: one block per row (self) or for all rows.  Per point
-! the factors of the comps c of W (mt, ms, c) times g or kappa, summed in the shape space
-! of the other side; the fixed side once per block.  Vertex pair: the other side does not
-! depend on e1; kept per row from the first e1.  Self nL: mirror term at (y, x), eq.
-! (12.20), with the two sides exchanged.
+! W (mt, ms, c) of region ir at xi and each e1 (weights wo), side fix (1 test, 2 source)
+! constant on a row (self) or on all rows.  Kernel factors summed in the shapes of the
+! other side, the fixed side once.  Vertex: other side kept per row from the first e1.
+! Self nL: mirror term at (y, x) (eq. 12.20).
 
   pure subroutine fixed_block(ft, fs, ot, os, kind, ir, fix, k, ops, xi, ne, e1, wo, n, &
        nrow, e2r, e3r, w23, wr, wi)
@@ -1153,7 +1151,6 @@ contains
     n4 = 4*((n + 3)/4)
     nq = merge(2, 1, fs%rot)
     dq = merge([2, 3], [1, 1], fs%rot)
-    ! Kept rows of the other side: points, tangents or vectors, shapes, turned tangents.
     keep = kind.eq.pm_ckind_vertex .and. ne.gt.1
     nh = merge(3, 1, fix.eq.1 .and. fs%rot)
     wl = iand(ops, 1).ne.0
@@ -1161,7 +1158,7 @@ contains
     wv = iand(ops, 10).ne.0
     pv = wnl .and. kind.eq.pm_ckind_self
     cf = merge(0.5_dp, 1.0_dp, pv)
-    ! Lanes of the vector comps: 4 real, 4 imaginary per operator of ops.
+    ! Lanes: 4 real, 4 imaginary vector comps per operator; then divergence comps.
     na = 0
     do c = 1, 4
       if (btest(ops, c - 1)) then
@@ -1170,7 +1167,7 @@ contains
       end if
     end do
     nlv = 8*na
-    ! Lanes of the divergence comps after them; joint: same shapes as the vector comps.
+    ! joint: divergence comps on the shapes of the vector comps.
     nlt = nlv + merge(8, 0, iand(ops, 3).ne.0)
     joint = fix.eq.2 .or. .not.fs%rot
     nlj = merge(nlt, nlv, joint)
@@ -1181,7 +1178,7 @@ contains
       i3 = 1 + mod(it, nrow)
       first = kind.eq.pm_ckind_self .or. i3.eq.1
       last = kind.eq.pm_ckind_self .or. i3.eq.nrow
-      ! Points of the row; pad lanes repeat the last point with weight 0.
+      ! Row points; pad lanes repeat the last point with weight 0.
       e2(1:n) = e2r(1:n, i3)
       e3(1:n) = e3r(1:n, i3)
       e2(n + 1:n4) = e2(n)
@@ -1190,7 +1187,7 @@ contains
       wq(1:n) = wq(1:n)*wo(ie)*w23(1:n, i3)
       wq(n + 1:n4) = 0
       if (first) then
-        ! Fixed side at lane 1, spread to all lanes.
+        ! Fixed side at lane 1, copied to all lanes.
         if (fix.eq.1) then
           call lane_points(ft, ot, 1, xl, u, xp, tj)
           call lane_shapes(ft%p, 1, u, sht)
@@ -1224,7 +1221,7 @@ contains
         ad(:, 1:m, :) = 0
         am(:, 1:m, :) = 0
       end if
-      ! Other side, lanes (kept rows: from the first e1).
+      ! Other side (kept rows: from the first e1).
       if (keep .and. ie.gt.1 .and. fix.eq.1) then
         yp(1:n4, :) = cp(:, :, i3)
         sb(1:n4, :, :) = cj(:, :, :, i3)
@@ -1261,7 +1258,7 @@ contains
         ch(:, :, 1, i3) = sht(1:n4, 1:m)
         if (wv) cv(:, :, :, i3) = tv(1:n4, :, :)
       end if
-      ! g, kappa = (ik r - 1) g / r^2 with the weights.
+      ! Weighted g and kappa = (ik r - 1) g / r^2.
       do i = 1, n4
         dd(i, :) = yp(i, :) - xp(i, :)
         r(i) = sqrt(dd(i, 1)**2 + dd(i, 2)**2 + dd(i, 3)**2)
@@ -1275,10 +1272,8 @@ contains
         kr(i) = (a1*gr(i) - real(k)*r(i)*gi(i))*ri*ri
         ki(i) = (a1*gi(i) + real(k)*r(i)*gr(i))*ri*ri
       end do
-      ! Factors, lanes of points: vector comps i + 2 (j - 1) (test vectors j_i, v_i, j_i x
-      ! d, v_i x d of L, nL, K, nK against source vectors sb_j), real then imaginary;
-      ! divergence comps L 1, nL 2, 3 (real 1 to 4, imaginary 5 to 8); mirror 1, 2 (real),
-      ! 3, 4.  Then lanes of comps.
+      ! Factors: vector comp i + 2 (j - 1) = test j_i, v_i, j_i x d or v_i x d (L, nL, K,
+      ! nK) against source sb_j; divergence L 1, nL 2, 3; real 1:4, imaginary 5:8.
       if (btest(ops, 2)) call lane_cross(n4, tj, dd, tk)
       if (btest(ops, 3)) call lane_cross(n4, tv, dd, tn)
       do a = 1, na
@@ -1314,7 +1309,7 @@ contains
         fv(1:nlt, i) = fvt(i, 1:nlt)
         fm(:, i) = fmt(i, :)
       end do
-      ! Sums in the shape space of the side that varies.
+      ! Sums on the shapes of the varying side.
       if (fix.eq.1) then
         do l = 1, m
           do i = 1, n
@@ -1349,7 +1344,7 @@ contains
       end if
       if (.not.last) cycle
       if (joint .and. nlt.gt.nlv) ad(:, 1:m, 1) = av(nlv + 1:nlv + 8, 1:m)
-      ! Fixed side: W (mt, ms, c) += test shapes (mt) source shapes (ms) sums.
+      ! W (mt, ms, c) += fixed-side shapes times the sums.
       do a = 1, na
         do c = 1, 4
           cw = 4*(act(a) - 1) + c
@@ -1399,10 +1394,8 @@ contains
 
 
 !=========================================================================================
-! Rows of edge region ir at (xi, e1), weight wo, with no side constant: per point the
-! weights of the source functions (lanes; source tables ts or, rotated, eq. (12.21)) and
-! rank1 sums ur, ui (b, mt, c), comps 1 to 11: L 1, 2 (fh), 3 (dh); nL 4, 5 and 6, 7
-! (divergence); K 8, 9; nK 10, 11.
+! Edge region ir at (xi, e1), weight wo, no side constant: sums ur, ui (b, mt, c) of the
+! source weights; c: L 1, 2 (fh), 3 (dh); nL 4, 5, divergence 6, 7; K 8, 9; nK 10, 11.
 
   pure subroutine free_block(ft, fs, ot, os, ts, kind, ir, k, ops, xi, e1, wo, n, nrow, &
        e2r, e3r, w23, ur, ui)
@@ -1438,7 +1431,7 @@ contains
     nv4 = 4*((fs%nbf + 3)/4)
     n4 = 4*((n + 3)/4)
     do i3 = 1, nrow
-      ! Points of the row; pad lanes repeat the last point with weight 0.
+      ! Row points; pad lanes repeat the last point.
       e2(1:n) = e2r(1:n, i3)
       e3(1:n) = e3r(1:n, i3)
       e2(n + 1:n4) = e2(n)
@@ -1463,7 +1456,7 @@ contains
         ki = aimag(kap)
         d = yp(i, :) - xp(i, :)
         sh(1:m) = sht(i, 1:m)
-        ! Source weights J f, div f of all functions; rotated source, eq. (12.21).
+        ! Source weights J f, div f (rotated: eq. 12.21).
         if (fs%rot) then
           call pm_crot_weights(fs%c, fs%p, nv4, fs%fm, us(i, :), rw)
           wsx(1:nv4) = rw(1:nv4, 1)
@@ -1523,9 +1516,8 @@ contains
 
 
 !=========================================================================================
-! Local points x, y (lanes 1 to n, 2) of the two triangles and the Jacobian jac of region
-! ir of the relative rule of class kind (quad.py, Sauter and Schwab) at the cube points
-! (xi, e1, e2, e3).
+! Local points x, y (lane, 2) and Jacobian jac of region ir of the relative rule of class
+! kind (Sauter and Schwab) at the cube points (xi, e1, e2, e3).
 
   pure subroutine strip_local(kind, ir, xi, e1, n, e2, e3, x, y, jac)
     implicit none
@@ -1621,8 +1613,8 @@ contains
 
 
 !=========================================================================================
-! Own points u (as own_point), surface points y and tangents j (eq. (12.1)) of fam at the
-! local points l with vertex order o; lanes 1 to n.
+! Own points u, surface points y, tangents j (eq. 12.1) of fam at the local points l
+! (vertex order o); lanes 1 to n.
 
   pure subroutine lane_points(fam, o, n, l, u, y, j)
     implicit none
@@ -1659,7 +1651,7 @@ contains
 
 
 !=========================================================================================
-! Lagrange shapes sh (lanes 1 to n, m) of degree p at the own points u, as pm_shape_eval.
+! Lagrange shapes sh (lane, m) of degree p at the own points u, as pm_shape_eval.
 
   pure subroutine lane_shapes(p, n, u, sh)
     implicit none
@@ -1698,7 +1690,7 @@ contains
 
 
 !=========================================================================================
-! Turned tangents v (lanes 1 to n, 3, i) = n x j_i, n the unit normal j_1 x j_2 / |.|.
+! Turned tangents v (lane, 3, i) = n x j_i, n the unit normal.
 
   pure subroutine lane_turn(n, j, v)
     implicit none
@@ -1733,7 +1725,7 @@ contains
 
 
 !=========================================================================================
-! c (lanes 1 to n, 3, i) = a_i x d, i = 1, 2.
+! c (lane, 3, i) = a_i x d, i = 1, 2.
 
   pure subroutine lane_cross(n, a, d, c)
     implicit none
@@ -1760,7 +1752,7 @@ contains
 
 
 !=========================================================================================
-! f (lanes 1 to n, c) = kr a_i . b_j and f (:, 4 + c) = ki a_i . b_j, c = i + 2 (j - 1).
+! f (lane, c) = kr a_i . b_j, f (lane, 4 + c) = ki a_i . b_j, c = i + 2 (j - 1).
 
   pure subroutine lane_factors(n, a, b, kr, ki, f)
     implicit none
@@ -1790,10 +1782,9 @@ contains
 
 
 !=========================================================================================
-! Source side at the own points u, tangents j (lanes 1 to n): J f = sum_j sum_m ph (m, 1)
-! T_j (m) sb_j and div f dS = sum_q sum_m ph (m, q') D_q (m).  Plain: shapes; T_j = fh_j;
-! sb = j; D_1 = dh, q' = 1.  Rotated (n x f, eq. (12.21), as pm_crot_weights): monomials;
-! T_j = D_j = fm (:, :, j); q' = 1 + q.
+! Source side at the own points u, tangents j: J f = sum_j,m ph (m, 1) T_j (m) sb_j, div
+! f dS = sum_q,m ph (m, q') D_q (m).  Plain: shapes, T_j = fh_j, sb = j, D_1 = dh, q' = 1;
+! rotated (as pm_crot_weights): monomials, T_j = D_j = fm (:, :, j), q' = 1 + q.
 
   pure subroutine lane_source(fam, n, u, j, ph, sb)
     implicit none
@@ -1864,8 +1855,8 @@ contains
 
 
 !=========================================================================================
-! ur, ui (1:nb, 1:m) += (cr, ci) sh (m) tb (nb): one point of a real term with a complex
-! kernel factor.  nb: multiple of 4 (lanes; padded entries are zero).
+! ur, ui (1:nb, 1:m) += (cr, ci) sh (m) tb (nb); nb multiple of 4.
+
   pure subroutine rank1(nb, m, tb, cr, ci, sh, ur, ui)
     implicit none
 
@@ -1892,8 +1883,8 @@ contains
 
 
 !=========================================================================================
-! Identity terms of a self pair by the rule gram_n x gram_n: i4k (a, b) = int f_a.(n x
-! f_b) dS, i4nk (a, b) = int (n x f_a).(n x f_b) dS; any vertex order of the two sides.
+! Self-pair identity terms (rule gram_n x gram_n): i4k (a, b) = int f_a.(n x f_b) dS,
+! i4nk (a, b) = int (n x f_a).(n x f_b) dS.
 
   pure subroutine identity_terms(ft, fs, ops, i4k, i4nk)
     implicit none
@@ -1935,8 +1926,8 @@ contains
 
 
 !=========================================================================================
-! Lanes of the far rule: n > 0: collapsed Gauss rule n x n; else the symmetric triangle
-! rule of degree >= d (pm_tri_rule).  Points padded to a multiple of 4.
+! Points of the far rule padded to a multiple of 4: n > 0 collapsed Gauss n x n, else the
+! symmetric rule of degree >= d.
 
   pure integer function rule_lanes(n, d)
     implicit none
@@ -1961,10 +1952,8 @@ contains
 
 
 !=========================================================================================
-! Far rule (rule_lanes) of fam: nq points y (nl, 3); in function lanes, weights
-! w (lane, 1:4, point) = f dS, div f dS and, if present, wn (lane, 1:3, point) =
-! n x f dS.  Rotated family: w of n x f.  Padded points: point 1, zero weights; padded
-! lanes zero.
+! Far rule (rule_lanes) of fam: nq points y; weights w (lane, 1:4, point) = f dS, div f
+! dS (rotated: n x f), wn (lane, 1:3, point) = n x f dS; padding zero.
 
   pure subroutine rule_weights(fam, n, d, nl, nq, y, w, wn)
     implicit none
@@ -2036,9 +2025,8 @@ contains
 
 
 !=========================================================================================
-! Potentials at x of the source weights ws (nv lanes, nl points ys) of a far rule,
-! eq. (12.17): A (ar, ai) and Phi (pr, pi) if ops has L or nL; grad Phi (dr, di) and
-! C (cr, ci) if ops has nL, K or nK.
+! Far-rule potentials at x (eq. 12.17) of the weights ws at ys: A, Phi if ops has L or
+! nL; grad Phi, C if ops has nL, K or nK.
 
   pure subroutine lane_potentials(k, x, nl, ys, ws, nv, ops, ar, ai, pr, pi, dr, di, &
        cr, ci)
@@ -2069,7 +2057,7 @@ contains
       gi(s) = ei(s)*ri
     end do
     if (iand(ops, 14).ne.0) then
-      ! grad g = -kappa D, D = y - x, kappa = (1 - ik r) g / r^2, eq. (12.18).
+      ! grad g = -kappa D, D = y - x, kappa = (1 - ik r) g / r^2 (eq. 12.18).
       do s = 1, nl
         ri = 1/r(s)
         a = (1 + aimag(k)*r(s))*ri*ri
@@ -2131,8 +2119,7 @@ contains
 
 
 !=========================================================================================
-! Test sums in source lanes at one test point, test functions a = 1 to nbt:
-! t (lane, a, 1) += w (a, 1:3).xr (lane, 1:3); t (lane, a, 2) the same with xi.
+! t (lane, a, 1) += w (a, 1:3).xr (lane, 1:3), t (lane, a, 2) with xi; a = 1 .. nbt.
 
   pure subroutine lane_dot(nbt, nv, w, xr, xi, t)
     implicit none
@@ -2160,9 +2147,8 @@ contains
 
 
 !=========================================================================================
-! Far blocks by the far rule (n, d, nl = rule_lanes) on both triangles.  Per test point:
-! potentials of the source functions (lane_potentials), then the test sums in source
-! lanes t (lane, test function, part); 1 / k^2 applied once.
+! Far blocks by the far rule (n, d, nl) on both triangles: per test point the source
+! potentials, then test sums t (source lane, test function, part).
 
   pure subroutine far_blocks(ft, fs, k, ops, n, d, nl, zl, znl, zk, znk)
     implicit none
@@ -2226,13 +2212,10 @@ contains
 
 
 !=========================================================================================
-! Potentials of the functions of fs at points x (3, npts) off the surface, eq. (12.17):
-! a = int g f dS, dphi = grad int g div f dS, c = curl a (3, nbf, npts);
-! phi = int g div f dS (nbf, npts).  Near points: extraction with add-back; far points:
-! symmetric rule; order 0, -1: pm_cpoint_order.  order > 0: remainder points per
-! dimension and collapsed far rule order x order.
-! pm_err_invalid_argument: near point too far for the curvature of the triangle; order
-! <= 0 and kd above kd_max.
+! Potentials at points x off the surface (eq. 12.17): a = int g f dS, phi = int g div f
+! dS, dphi = grad phi, c = curl a.  Near: extraction; far: symmetric rule.  order <= 0:
+! pm_cpoint_order; > 0: remainder and far rule order x order.  Invalid argument: near
+! point too far for the curvature; order <= 0 and kd > kd_max.
 
   pure subroutine pm_cpotentials(fs, k, npts, x, order, a, phi, dphi, c, status)
     implicit none
@@ -2321,10 +2304,8 @@ contains
 
 
 !=========================================================================================
-! Frozen orders of the source fs at the point x, sampled distance / diameter rr, kd.
-! Near (rr < point_ratio): distance band ir (true distance / diameter < point_r) and
-! remainder points nrem = point_rem; far: ir 0, rule degree d = pm_cfar_degree, at least
-! point_d (rr band point_far) and, rotated source with rr >= point_far (2), point_dr.
+! Frozen orders of fs at x, sampled distance / diameter rr: near, distance band ir and
+! remainder nrem; far, ir 0 and rule degree d.
 
   pure subroutine pm_cpoint_order(fs, x, kd, rr, ir, nrem, d)
     implicit none
@@ -2358,11 +2339,10 @@ contains
 
 
 !=========================================================================================
-! Plane-wave moments pm (3, nbf, nd) = int f exp(ik d.y) dS of fam, unit directions
-! dirs (3, nd); rot: n x f.  order <= 0: symmetric rule of degree 2 n - 2, n =
-! pm_pw_order(kd) + (p + 1)/2 (collapsed n x n above degree 40); > 0: collapsed
-! order x order.  Sums in function lanes.
-! pm_err_invalid_argument: order <= 0 and kd above kd_max.
+! Plane-wave moments pm (3, nbf, nd) = int f exp(ik d.y) dS (rot: n x f).  order <= 0:
+! symmetric rule of degree 2 n - 2, n = pm_pw_order(kd) + (p + 1)/2 (collapsed n x n
+! above the largest degree); > 0: collapsed order x order.  Invalid argument: order <= 0
+! and kd > kd_max.
 
   pure subroutine pm_cpw(fam, k, nd, dirs, order, rot, pm, status)
     implicit none
@@ -2426,12 +2406,10 @@ contains
     return
   end subroutine pm_cpw
 
+
 !=========================================================================================
-! Near blocks: outer sinh rule of pm_near_tri (base order n) on the curved test triangle,
-! centres from the curved triangles; potentials of the source functions by extraction
-! with add-back (pm_cnear, remainder nrem x nrem).  pm_err_invalid_argument: least
-! distance of the centre searches with closest points on T, T' (gap) at most gap_min
-! (larger diameter).
+! Near blocks: outer sinh rule of pm_near_tri (order n) on the curved test triangle,
+! source potentials by pm_cnear (remainder nrem).  Invalid argument: gap <= gap_min dm.
 
   pure subroutine near_blocks(ft, fs, k, ops, n, nrem, zl, znl, zk, znk, status)
     implicit none
@@ -2481,9 +2459,8 @@ contains
     ck(1:nbt, 1:nbs) = 0
     cnk(1:nbt, 1:nbs) = 0
 
-    ! Apex a0: vertex of T farthest from T'; rays to edge (b, c).  Centres as pm_near_tri,
-    ! from the closest points of the curved triangles: reference point rt of T gives the
-    ! collapsed coordinates u, v; distances d on the surfaces, not on the chords.
+    ! Apex a0: vertex of T farthest from T', rays to edge (b, c).  Centres as pm_near_tri
+    ! from closest points on the curved surfaces.
     do l = 1, 3
       call pm_cnear_tri_dist(fs%c, pt(:, l), dv(l), rt)
     end do
@@ -2543,8 +2520,7 @@ contains
              v*corner(:, ic) - corner(:, ia), qr)
         lu%nc = 0
         call pm_cnear_closest(qr, 1, fs%c, 2, s, rs, d)
-        if (rs(1).ge.0 .and. rs(2).ge.0 .and. rs(1) + rs(2).le.1) &
-             call pm_near_center(lu, s(1), d/en)
+        if (inside(rs)) call pm_near_center(lu, s(1), d/en)
         do l = 1, 3
           call pm_cnear_closest(qr, 1, qs(:, :, l), 1, s, rs, d)
           call pm_near_center(lu, s(1), d/en)
@@ -2553,7 +2529,6 @@ contains
         do while (iu1.gt.0)
           call pm_near_line(nb, ne, lu, ak*en, su, wu, nup, iu1)
           do iu = 1, nup
-            ! Point of the curved test triangle at the barycentric point of the rule.
             u = su(iu)
             bary(ia) = 1 - u
             bary(ib) = u*(1 - v)
@@ -2588,7 +2563,7 @@ contains
 
   contains
 
-    ! Collapsed coordinates u, v (apex ia, v towards ic) of the reference point r of T.
+    ! Collapsed coordinates u, v (apex ia, v towards ic) of the reference point r.
     pure subroutine collapsed(r, u, v)
       real(dp), intent(in) :: r(2)
       real(dp), intent(out) :: u, v
