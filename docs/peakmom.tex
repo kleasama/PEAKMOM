@@ -2392,11 +2392,17 @@ Step 6. No threads; fewer operations and lanes of 4 functions (AVX2) only.
 \toprule
 route & change\\
 \midrule
-touching & test side in shape space: per point and term one rank-1 update $N_m(\vc x)\,t_b$,
-$t_b=\vc v\cdot\vc J\vc f_b$ with a point vector $\vc v$ ($\vc j_c$, $\nrm\times\vc j_c$,
-$\vc j_c\times\vc d$, $(\nrm\times\vc j_c)\times\vc d$); real and imaginary parts apart; the table
-of the test functions is applied once at the end (\code{rank1}, \code{contract}). Source functions in
-lanes of 4. Points and Jacobians of a strip are computed once\\
+touching & one side constant on the rows (\code{fix\_side}): vertex, both regions; self, all regions
+(one row); edge, regions 2 and 4 (all rows of $(\xi,e_1)$). Per point only the other side, in its shape
+space: factors $\vc t\cdot\vc s_j$ times $g$ or $\kappa$, $\vc t$ = $\vc j_i$, $\nrm\times\vc j_i$,
+$\vc j_i\times\vc d$, $(\nrm\times\vc j_i)\times\vc d$, $\vc s_j$ the source tangents (rotated source:
+the vectors and divergence shapes of \eqref{eq:cv-rot} at the point, no function lanes); sums
+$W_c(m_t,m_s)$, the constant side once per block, the tables of both sides once at the end
+(\code{fixed\_block}). Self \code{nL}: the mirror term of \eqref{eq:cv-pv} with the sides exchanged.
+Self pair, same family: \code{L}, \code{K} by regions 1 to 3 plus the transpose. Edge regions 1, 3, 5:
+test side in shape space, one rank-1 update per point and term, source functions in lanes of 4
+(\code{free\_block}, \code{rank1}). Points, tangents and shapes of a row in lanes of points (padded to
+4)\\
 touching orders & least points per variable for $\kappa_d\le4$ (Table~\ref{tab:cv-ftouch}): self
 0.29, edge 0.64, vertex 0.68 of the points\\
 far & potentials of all source functions in lanes of 4 per source point; no complex products in the
@@ -2427,6 +2433,23 @@ far, before & -- / 0.10 & -- / 0.46 & -- / 1.4\\
 far, after & 0.04 / 0.08 & 0.08 / 0.20 & 0.23 / 0.57\\
 near, before & 22 / 51 & 27 / 65 & 35 / 89\\
 near, after & 13 / 28 & 17 / 38 & 23 / 59\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Touching pair, constant side out of the sums: instructions [M] of one pair, SSE2
+(callgrind), $\kappa_d=2$, frozen orders, before / after; rot: rotated source. Pairs: corpus
+\code{self\_pair(60)}, \code{edge\_pair(60,0,90)}, \code{vertex\_pair(60,0)}. Blocks equal within
+$2\cdot10^{-13}$ of the block (self \code{K}, \code{nK} at $p=1$: $10^{-17}$ absolute, block
+$10^{-6}$ of \code{L}).}\label{tab:cv-tfact}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+class & $p=1$ \code{L} & $p=1$ four, rot & $p=3$ \code{L} & $p=3$ four, rot\\
+\midrule
+self & 48.5 / 12.0 & 185 / 72 & 529 / 63 & 2221 / 461\\
+edge & 164 / 114 & 409 / 320 & 1615 / 1109 & 4745 / 3423\\
+vertex & 45.5 / 17.9 & 114 / 41 & 409 / 66 & 1203 / 164\\
 \bottomrule
 \end{tabular}
 \end{table}

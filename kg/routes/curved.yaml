@@ -127,9 +127,12 @@
   uses: [curved.port, curved.touch, route.touch]
   tests: [curved.port.tests]
 - id: curved.port.speed
-  is: shape-space touching sums; lanes (touching, far, near edge sums, remainder); fast preset, order -1
-  doc: [sec:cv-speed, tab:cv-speed, tab:cv-time, tab:cv-fast]
-  src: [kernel/src/pm_curved.f90#rank1, kernel/src/pm_curved.f90#contract,
+  is: touching sums with the constant side out; lanes (touching, far, near edge sums); fast preset
+  doc: [sec:cv-speed, tab:cv-speed, tab:cv-tfact, tab:cv-time, tab:cv-fast, eq:cv-pv]
+  src: [kernel/src/pm_curved.f90#fixed_block, kernel/src/pm_curved.f90#free_block,
+        kernel/src/pm_curved.f90#fix_side, kernel/src/pm_curved.f90#lane_source,
+        kernel/src/pm_curved.f90#lane_points, kernel/src/pm_curved.f90#strip_local,
+        kernel/src/pm_curved.f90#rank1,
         kernel/src/pm_curved.f90#far_blocks, kernel/src/pm_curved.f90#pm_cfast_far,
         kernel/src/pm_cnear.f90#pm_cnear_static, kernel/src/pm_cnear.f90#pm_cnear_potentials,
         kernel/src/pm_curved.f90#pm_cfast_touch]
