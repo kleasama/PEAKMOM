@@ -95,6 +95,12 @@
   src: [curved/view.py#svg, curved/view.py#tikz, curved/view.py#plot]
   uses: [curved.geom, curved.pifa]
   tests: [curved.tests]
+- id: curved.rotated
+  is: "n x f as source: exact weights by rule; near points by Taylor weights about u0, degree 3"
+  doc: [sec:cv-rot, eq:cv-rot, eq:cv-rott, tab:cv-rot]
+  src: [curved/rotated.py#Rotated]
+  uses: [curved.near, curved.basis]
+  tests: [curved.tests]
 - id: curved.port
   is: Fortran curved entry; 6-node geometry, Piola weights, classes; far, touching and near routes
   doc: [sec:cv-port, tab:cv-entry, tab:cv-port, tab:cv-fmie, tab:status]

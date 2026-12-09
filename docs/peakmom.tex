@@ -2447,6 +2447,47 @@ far & $n=3$ ($\kappa_d<1$), 4; one more for $r<1$ & $8\cdot10^{-4}$ & 3.4 to 4\\
 \end{tabular}
 \end{table}
 
+\section{Rotated source family (prototype)}
+\label{sec:cv-rot}
+Source $\vc b=\nrm\times\vc f$ (planar: \code{NXRWG}). As the planar entry: $\vc b$ and its surface divergence
+enter; no line charge on the source edges. On a curved triangle the weights are not polynomials:
+\begin{equation}
+\vc b\,\dd S=\frac{\hat f_1\,(g_{11}\vc j_2-g_{12}\vc j_1)+\hat f_2\,(g_{12}\vc j_2-g_{22}\vc j_1)}{J_d}\dd\vc u,
+\qquad
+\nabla_s\!\cdot\vc b\,\dd S=-\big(\partial_1F_2-\partial_2F_1\big)\dd\vc u,\quad
+F_c=\frac{g_{c1}\hat f_1+g_{c2}\hat f_2}{J_d},
+\label{eq:cv-rot}
+\end{equation}
+$g_{ab}=\vc j_a\cdot\vc j_b$, $J_d=|\vc j_1\times\vc j_2|=\sqrt{\det g}$. Far and touching points: the
+weights \eqref{eq:cv-rot} on the rule; nothing else changes. Near points: the extraction needs polynomial
+weights. With $\delta(\vc\rho)=\det g(\vc u_0+\vc\rho)/\det g(\vc u_0)-1$ (degree 4, no constant term),
+\begin{equation}
+\frac1{J_d}=\frac1{J_d(\vc u_0)}\sum_{j\le t}\binom{-1/2}{j}\delta^j+O(\rho^{t+1}),
+\label{eq:cv-rott}
+\end{equation}
+truncated at degree $t$ ($t+1$ for the divergence: one derivative). The add-back uses the polynomial
+weight $\vc w_t$; the fixed rule takes $\kappa\,\vc w-T_Q\,\vc w_t$ with the exact weight $\vc w$.
+\begin{table}[H]
+\centering
+\caption{Rotated source, prototype (\code{rotated.py}): level-1 sphere triangles, $p=1$, $k=2$, $Q=(2,1)$,
+remainder $12\times12$. Largest relative error of $\vc A$, $\Phi$, $\nabla\Phi$, $\vc C$ against the rule
+$160\times160$.}\label{tab:cv-rot}
+\begin{tabular}{@{}llll@{}}
+\toprule
+gap / diameter & $t=2$ & $t=3$ & $t=4$, $Q=(2,2)$, $16\times16$\\
+\midrule
+0.10 & $1.2\cdot10^{-5}$ & $1.1\cdot10^{-6}$ & $6\cdot10^{-9}$\\
+0.04 & $6\cdot10^{-6}$ & $8\cdot10^{-7}$ & $6\cdot10^{-9}$\\
+0.02 & $2\cdot10^{-5}$ & $7\cdot10^{-7}$ & $5\cdot10^{-7}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Reading: $t=3$ gives about $10^{-6}$ with the frozen near orders; $t=4$ with $Q=(2,2)$ gives margin. A global polynomial fit of $1/J_d$ needs degree 6
+to 8 for the same error. Cost: weights of degree $p+3+t$ ($p+4+t$ with the gradient kernel) in place of
+$p+1$ ($p+3$); more static moments. Checks: weights equal $\nrm\times\vc J\hat{\vc f}$ ($10^{-12}$);
+divergence against differences of $F_c$ ($10^{-8}$); flat triangle: $\vc A_b=\nrm\times\vc A_f$, $\Phi=0$
+($10^{-10}$). Not in the library: port after the owner's word.
+
 \section{Conformal PIFA benchmark}
 \label{sec:cv-pifa}
 A planar inverted-F antenna on a cylinder (\code{pifa.py}). The plate is 0.02 above the ground, thus the

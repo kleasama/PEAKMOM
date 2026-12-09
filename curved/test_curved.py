@@ -12,6 +12,7 @@ import outer
 import pifa
 import poly
 import quad
+import rotated
 import solver
 import touch
 import view
@@ -701,6 +702,77 @@ class TestView(unittest.TestCase):
             text = pathlib.Path(d, 'p.svg').read_text()
             self.assertEqual((text.count('#f6dcc6'), text.count('#dfe8f5')), (26, 60))
 
+
+
+class RotatedSource(unittest.TestCase):
+    """n x f as source: exact weights, Taylor weights about the nearest point, potentials."""
+
+    def setUp(self):
+        self.mesh = sphere_mesh(1)
+        self.s = np.array([0, 3, 7])
+        self.u = np.random.default_rng(0).random((3, 5, 2))*0.4 + 0.05
+
+    def test_weights_equal_the_rotated_piola_weights(self):
+        for p in (1, 2):
+            space = Space(self.mesh, p)
+            b = rotated.Rotated(space).exact(self.s, self.u)[0]
+            W = np.einsum('bnm,bmac->bnac', monomials(self.u, p + 1), space.K[self.s])[..., :3]
+            n = np.stack([self.mesh.normal(self.s, self.u[:, i]) for i in range(5)], 1)
+            self.assertLess(abs(b - np.cross(n[:, :, None], W)).max(), 1e-12)
+
+    def test_divergence_equals_the_curl_of_the_covariant_components(self):
+        space, mesh, s, u = Space(self.mesh, 2), self.mesh, self.s, self.u
+
+        def covariant(v):
+            W = np.einsum('bnm,bmac->bnac', monomials(v, 3), space.K[s])[..., :3]
+            c = mesh.c[s][:, None]
+            j1 = c[:, :, 1] + 2*c[:, :, 3]*v[..., :1] + c[:, :, 4]*v[..., 1:]
+            j2 = c[:, :, 2] + c[:, :, 4]*v[..., :1] + 2*c[:, :, 5]*v[..., 1:]
+            jd = np.linalg.norm(np.cross(j1, j2), axis=-1)[..., None]
+            return np.einsum('bnac,bnc->bna', W, j1)/jd, np.einsum('bnac,bnc->bna', W, j2)/jd
+
+        h = 1e-5
+        e1, e2 = np.array([h, 0]), np.array([0, h])
+        fd = -((covariant(u + e1)[1] - covariant(u - e1)[1]) - (covariant(u + e2)[0] - covariant(u - e2)[0]))/(2*h)
+        div = rotated.Rotated(space).exact(s, u)[1]
+        self.assertLess(abs(div - fd).max(), 1e-8*abs(div).max())
+
+    def test_series_error_falls_with_the_degree_and_the_distance(self):
+        rot = rotated.Rotated(Space(self.mesh, 1))
+        u0 = self.u[:, 0]
+        err = {}
+        for t in (1, 3):
+            bs, ds = rot.series(self.s, u0, t)
+            for r in (0.1, 0.05):
+                rho = np.broadcast_to(np.array([[r, 0.6*r], [-0.5*r, r]]), (3, 2, 2))
+                be, de = rot.exact(self.s, u0[:, None] + rho)
+                err[t, r] = (abs(rotated._at(bs, rho) - be).max()/abs(be).max(),
+                             abs(rotated._at(ds, rho)[..., 0] - de).max()/abs(de).max())
+        self.assertLess(err[3, 0.1][0], 0.02*err[1, 0.1][0])
+        self.assertLess(err[3, 0.05][0], err[3, 0.1][0]/8)       # order rho^4
+        self.assertLess(err[3, 0.05][1], err[3, 0.1][1]/8)
+
+    def test_near_potentials_equal_a_fine_rule(self):
+        rot = rotated.Rotated(Space(self.mesh, 1))
+        x = self.mesh.y(self.s, self.u[:, :1])[:, 0]*1.06        # gap 0.1 diameter above the sphere
+        ref = rot.rule_potentials(self.s, x, 2.0, 96)
+        got = rot.near_potentials(self.s, x, 2.0, t=3)
+        for g, r in zip(got, ref):
+            self.assertLess(abs(g - r).max(), 2e-6*abs(r).max())
+        low = rot.near_potentials(self.s, x, 2.0, t=1)[2]
+        self.assertGreater(abs(low - ref[2]).max(), 10*abs(got[2] - ref[2]).max())
+
+    def test_flat_triangle_gives_the_rotated_potential(self):
+        mesh = sphere_mesh(1, curved=False)
+        space = Space(mesh, 1)
+        rot = rotated.Rotated(space)
+        s = self.s
+        n = mesh.normal(s, self.u[:, 0])
+        x = mesh.y(s, self.u[:, :1])[:, 0] + 0.06*n
+        A, Phi = rot.near_potentials(s, x, 2.0, t=2, grad=False)
+        A0 = near.potentials(space, s, x, 2.0, Q=(2, 1), n_rem=(12, 12), grad=False)[0]
+        self.assertLess(abs(A - np.cross(n[:, None], A0)).max(), 1e-10*abs(A0).max())
+        self.assertLess(abs(Phi).max(), 1e-10*abs(A0).max())     # div (n x RWG) = 0 on a flat triangle
 
 if __name__ == '__main__':
     unittest.main()
