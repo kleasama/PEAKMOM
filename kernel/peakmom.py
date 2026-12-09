@@ -11,7 +11,7 @@ import numpy as np
 
 OK = 0
 L, NL, K, NK = 1, 2, 4, 8
-TABLES, RWG, NXRWG = 0, 1, 2
+TABLES, RWG, NXRWG, NXTABLES = 0, 1, 2, 3
 FAST = -1
 EXT = '.dll' if sys.platform == 'win32' else '.dylib' if sys.platform == 'darwin' else '.so'
 
@@ -111,6 +111,7 @@ def tested_pair_curved(xt, xs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables
     """xt, xs (6, 3): vertices, then the mid node of the edge opposite vertex l.  Blocks as tested_pair.
 
     Caller reference tables (fam TABLES) per side: fh (nbf, M, 2), dh (nbf, M).
+    Source n x f: fam[1] NXRWG, or NXTABLES with the tables of f (dh not used).
     """
     k, m = complex(k), (p + 1)*(p + 2)//2
     tab = []
@@ -140,7 +141,8 @@ def _curved(x, fam, p, nbf, tables):
 
 
 def point_curved(xs, k, pts, fam=RWG, p=1, nbf=3, tables=None, order=0):
-    """A, gradPhi, C (n, nbf, 3), Phi (n, nbf) of curved source xs (6, 3) at points pts (n, 3) off the surface."""
+    """A, gradPhi, C (n, nbf, 3), Phi (n, nbf) of curved source xs (6, 3) at points pts (n, 3) off the surface.
+    fam NXRWG, NXTABLES: n x f in place of f."""
     k = complex(k)
     x, tab = _curved(xs, fam, p, nbf, tables)
     pts = np.ascontiguousarray(np.asarray(pts, np.float64).reshape(-1, 3))

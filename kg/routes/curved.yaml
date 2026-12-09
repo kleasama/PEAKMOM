@@ -101,6 +101,14 @@
   src: [curved/rotated.py#Rotated]
   uses: [curved.near, curved.basis]
   tests: [curved.tests]
+- id: curved.port.rotated
+  is: "Fortran source n x f (NXRWG, NXTABLES): lane weights, near moments in rho, edge rule by sagitta"
+  doc: [tab:cv-frot, tab:cv-frotacc, eq:cv-rot, eq:cv-rott]
+  src: [kernel/src/pm_cnear.f90#pm_crot_weights, kernel/src/pm_cnear.f90#rot_potentials,
+        kernel/src/pm_cnear.f90#pm_cnear_monomials, kernel/src/pm_curved.f90#pm_cfamily_rotate,
+        kernel/src/pm_curved.f90#sagitta_q, kernel/src/pm_api.f90#cfam_ok]
+  uses: [curved.rotated, curved.port, curved.port.near, curved.port.callbacks]
+  tests: [curved.port.tests]
 - id: curved.port
   is: Fortran curved entry; 6-node geometry, Piola weights, classes; far, touching and near routes
   doc: [sec:cv-port, tab:cv-entry, tab:cv-port, tab:cv-fmie, tab:status]
@@ -146,6 +154,7 @@
 - id: curved.port.tests
   is: flat input equals planar entry; curved pairs equal prototype; reciprocity; status; Mie; PIFA
   doc: [tab:cv-port]
-  src: [kernel/test/test_curved.f90, kernel/test/test_curvedcb.f90, kernel/validation/curved_reference.py,
+  src: [kernel/test/test_curved.f90, kernel/test/test_curvedcb.f90, kernel/test/test_crot.f90,
+        kernel/validation/curved_reference.py,
         kernel/validation/curved_sphere.py, kernel/validation/curved_pifa.py]
   uses: [test.common, curved.solve]

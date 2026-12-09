@@ -9,11 +9,13 @@ module pm_api
        c_f_pointer, c_int, c_ptr
   use pm_kinds, only: dp, pm_status_ok, pm_err_null_argument, pm_err_invalid_argument
   use pm_quadrature, only: pm_gauss_max_n
-  use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_ctested_pair, pm_cpotentials, &
+  use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate, &
+       pm_ctested_pair, pm_cpotentials, &
        pm_cpw
 ! Interfaces
   use pm_geom, only: tri_check, tri_normal, tri_radius
   use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw, pm_fast_order
+  use pm_shapes, only: pm_max_shapes
   use pm_compose, only: pm_max_bf, pm_family, pm_family_rwg, pm_family_tables, &
        pm_tangential, pm_tested_pair
 
@@ -36,6 +38,7 @@ module pm_api
   integer, parameter :: basis_tables = 0
   integer, parameter :: basis_rwg = 1
   integer, parameter :: basis_nxrwg = 2
+  integer, parameter :: basis_nxtables = 3
   integer, parameter :: max_order = 64
 
 contains
@@ -179,7 +182,8 @@ contains
 ! peakmom_eval_tested_pair on curved triangles: nodes xt, xs (3, 6) = vertices, then the
 ! mid node of the edge opposite vertex l.  Families RWG (p = 1, nbf = 3) or caller
 ! reference tables fh (2, m, nbf), dh (m, nbf): f dS = J fh du, div f dS = dh du.
-! n x f test: ops nL, nK.
+! n x f test: ops nL, nK.  n x f source: fam_s NXRWG, or NXTABLES (tables fhs of f; dhs
+! not used).
 
   integer(c_int) function peakmom_eval_tested_pair_curved(xt, xs, kre, kim, fam_t, &
        fam_s, p, nbf_t, nbf_s, fht, dht, fhs, dhs, ops, order, zl, znl, zk, znk, i4k, &
@@ -203,9 +207,8 @@ contains
 
     peakmom_eval_tested_pair_curved = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.-1 .or. &
-         order.gt.pm_gauss_max_n .or. fam_t.eq.basis_nxrwg .or. &
-         fam_s.eq.basis_nxrwg .or. &
-         .not.(fam_ok(fam_t, p, nbf_t) .and. fam_ok(fam_s, p, nbf_s))) return
+         order.gt.pm_gauss_max_n .or. fam_t.ge.basis_nxrwg .or. &
+         .not.(cfam_ok(fam_t, p, nbf_t) .and. cfam_ok(fam_s, p, nbf_s))) return
     peakmom_eval_tested_pair_curved = pm_err_null_argument
     if (.not.(want(ops, 1, zl) .and. want(ops, 2, znl) .and. want(ops, 4, zk) .and. &
          want(ops, 8, znk) .and. want(ops, 4, i4k) .and. want(ops, 8, i4nk))) return
@@ -213,6 +216,7 @@ contains
          .not.(c_associated(fht) .and. c_associated(dht))) return
     if (fam_s.eq.basis_tables .and. &
          .not.(c_associated(fhs) .and. c_associated(dhs))) return
+    if (fam_s.eq.basis_nxtables .and. .not.c_associated(fhs)) return
     call cside(fam_t, p, nbf_t, xt, fht, dht, ft, st)
     if (st.eq.pm_status_ok) call cside(fam_s, p, nbf_s, xs, fhs, dhs, fs, st)
     if (st.eq.pm_status_ok) call pm_ctested_pair(ft, fs, cmplx(kre, kim, dp), ops, &
@@ -312,8 +316,8 @@ contains
 
 
 !=========================================================================================
-! Curved family fam of degree p on nodes x (built-in RWG or caller reference tables),
-! status st.
+! Curved family fam of degree p on nodes x (built-in RWG or caller reference tables;
+! NXRWG, NXTABLES: n x f), status st.
 
   subroutine cside(family, p, nbf, x, fh, dh, fam, st)
     implicit none
@@ -328,16 +332,24 @@ contains
 ! Local variables
     real(dp), pointer :: f3(:, :, :), f2(:, :)
     real(dp), target :: e3(1, 1, 1), e2(1, 1)
+    real(dp), target :: z2(pm_max_shapes, pm_max_bf)
 
     e3 = 0
     e2 = 0
     f3 => e3
     f2 => e2
-    if (family.eq.basis_tables) then
+    if (family.eq.basis_tables .or. family.eq.basis_nxtables) then
       call c_f_pointer(fh, f3, [2, (p + 1)*(p + 2)/2, nbf])
-      call c_f_pointer(dh, f2, [(p + 1)*(p + 2)/2, nbf])
+      if (family.eq.basis_tables) then
+        call c_f_pointer(dh, f2, [(p + 1)*(p + 2)/2, nbf])
+      else
+        z2 = 0
+        f2 => z2
+      end if
     end if
-    call pm_cfamily_set(x, p, nbf, family.eq.basis_rwg, f3, f2, fam, st)
+    call pm_cfamily_set(x, p, nbf, family.eq.basis_rwg .or. family.eq.basis_nxrwg, f3, &
+         f2, fam, st)
+    if (st.eq.pm_status_ok .and. family.ge.basis_nxrwg) call pm_cfamily_rotate(fam)
 
 ! Finished
     return
@@ -347,7 +359,7 @@ contains
 !=========================================================================================
 ! Curved source xs (nodes, family as the curved pair) at field points pts (3, npts) off
 ! the surface: a = int g f dS, gphi = grad phi, c = curl a (3, nbf, npts);
-! phi = int g div f dS (nbf, npts).
+! phi = int g div f dS (nbf, npts).  fam NXRWG, NXTABLES: f replaced by n x f.
 
   integer(c_int) function peakmom_eval_point_curved(xs, kre, kim, fam, p, nbf, fh, dh, &
        npts, pts, order, a, phi, gphi, c) bind(c, name='peakmom_eval_point_curved')
@@ -368,11 +380,11 @@ contains
 
     peakmom_eval_point_curved = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. npts.lt.1 .or. order.lt.-1 .or. &
-         order.gt.pm_gauss_max_n .or. fam.eq.basis_nxrwg .or. &
-         .not.fam_ok(fam, p, nbf)) return
+         order.gt.pm_gauss_max_n .or. .not.cfam_ok(fam, p, nbf)) return
     peakmom_eval_point_curved = pm_err_null_argument
     if (.not.(present(a) .and. present(phi) .and. present(gphi) .and. present(c))) return
     if (fam.eq.basis_tables .and. .not.(c_associated(fh) .and. c_associated(dh))) return
+    if (fam.eq.basis_nxtables .and. .not.c_associated(fh)) return
     call cside(fam, p, nbf, xs, fh, dh, fs, st)
     if (st.eq.pm_status_ok) call pm_cpotentials(fs, cmplx(kre, kim, dp), npts, &
          pts(:, 1:npts), order, a(:, :, 1:npts), phi(:, 1:npts), gphi(:, :, 1:npts), &
@@ -406,7 +418,7 @@ contains
     peakmom_eval_pw_curved = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. ndir.lt.1 .or. order.lt.-1 .or. &
          order.gt.pm_gauss_max_n .or. rot.lt.0 .or. rot.gt.1 .or. &
-         fam.eq.basis_nxrwg .or. .not.fam_ok(fam, p, nbf)) return
+         fam.ge.basis_nxrwg .or. .not.cfam_ok(fam, p, nbf)) return
     peakmom_eval_pw_curved = pm_err_null_argument
     if (.not.present(pmom)) return
     if (fam.eq.basis_tables .and. .not.(c_associated(fh) .and. c_associated(dh))) return
@@ -453,5 +465,21 @@ contains
 ! Finished
     return
   end function fam_ok
+
+
+!=========================================================================================
+! Curved entries: fam_ok, or caller tables of f for n x f (NXTABLES).
+
+  pure logical function cfam_ok(fam, p, nbf)
+    implicit none
+
+! Parameters
+    integer, value :: fam, p, nbf
+
+    cfam_ok = fam_ok(merge(basis_tables, fam, fam.eq.basis_nxtables), p, nbf)
+
+! Finished
+    return
+  end function cfam_ok
 
 end module pm_api

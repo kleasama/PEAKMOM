@@ -950,8 +950,10 @@ contains
 
 ! Local variables
     integer, parameter :: np = 8, ng = 16
-    integer, parameter :: lo(0:pm_cnear_nd) = [19, 9, 6, 3, 0, 0, 0, 19, 19, 19, 19]
-    integer, parameter :: hi(0:pm_cnear_nd) = [-1, 11, 9, 7, 5, 3, 1, -1, -1, -1, -1]
+    integer, parameter :: lo(0:pm_cnear_nd) = [19, 9, 6, 3, 0, 0, 0, 19, 19, 19, 19, &
+         19, 19]
+    integer, parameter :: hi(0:pm_cnear_nd) = [-1, 11, 9, 7, 5, 3, 1, -1, -1, -1, -1, &
+         -1, -1]
     real(dp), parameter :: tri(2, 3) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.2_dp, &
          0.9_dp], [2, 3])
     real(dp), parameter :: org(2, 3) = reshape([1.4_dp, 0.0_dp, 0.4_dp, 0.3_dp, -0.3_dp, &

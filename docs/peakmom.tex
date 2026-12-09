@@ -2170,8 +2170,9 @@ argument & curved entry\\
 \midrule
 \code{xt}, \code{xs} & $(3,6)$ nodes: vertices 1 to 3, then the mid node of the edge opposite vertex $l$\\
 \code{fam} & \code{RWG}: $\hat{\vc f}_a=l_a(\hat{\vc u}-\hat{\vc u}_a)$, $l_a$ chord of edge $a$
-(half-RWG if flat); \code{TABLES}; \code{NXRWG}: invalid, use \code{nL}, \code{nK} for
-$\vc n\times\vc f$ tests\\
+(half-RWG if flat); \code{TABLES}. Test: \code{NXRWG} invalid, use \code{nL}, \code{nK} for
+$\vc n\times\vc f$ tests. Source: \code{NXRWG}, \code{NXTABLES} give $\vc n\times\vc f$,
+Section~\ref{sec:cv-rot}\\
 tables & $\hat{\vc f}_a$ $(2,m,\mathtt{nbf})$ and $\hat\nabla\!\cdot\hat{\vc f}_a$ $(m,\mathtt{nbf})$ at the
 Lagrange nodes of degree $p$, Eq.~\eqref{eq:cv-piola}. Flat triangle: $\vc f=\vc J\hat{\vc f}/2A$,
 $\nabla\!\cdot\vc f=\hat\nabla\!\cdot\hat{\vc f}/2A$\\
@@ -2200,6 +2201,8 @@ flat input equals the planar entry ($10^{-11}$ at high order); prototype & done\
 corpus, $10^{-6}$: Section~\ref{sec:cv-shape} & done\\
 6 & fewer flops, SIMD, fast preset, orders frozen again & lanes of 4 functions, \code{pm\_eik} &
 times per class, Table~\ref{tab:cv-time} & done\\
+7 & source $\vc n\times\vc f$ (\code{NXRWG}, \code{NXTABLES}) & near route, touching and far rules &
+prototype ($10^{-13}$); flat input equals the planar entry; fine rules, Table~\ref{tab:cv-frotacc} & done\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2224,7 +2227,8 @@ flow per point & \code{pm\_cnear\_potentials}: frame \eqref{eq:cv-newton}; $T^*$
 (\code{pm\_cnear\_static}); forms $c_3^ic_4^l$ in $\vc s$; add-back \eqref{eq:cv-add}; remainder;
 potentials \eqref{eq:cv-potl}\\
 series terms & literals: 8 terms for $g$ ($Q=2$), 14 for $g'/R$ ($Q=1$), Eq.~\eqref{eq:cv-tq}\\
-static moments & real, no division by $w^2$ or $r_l^2$; $d=-11$ to 7, degree to $p+15$\\
+static moments & real, no division by $w^2$ or $r_l^2$; $d=-11$ to 7, degree to $p+15$ (rotated
+source: Table~\ref{tab:cv-frot})\\
 prototype & PIFA near pairs, $r=0.14$ to 0.25, $p=1,2,3$, four blocks: $3\cdot10^{-13}$, $3\cdot10^{-13}$,
 $9\cdot10^{-12}$\\
 flat input & near pair of the planar tests: $10^{-6}$ of the planar entry at frozen orders, $10^{-9}$
@@ -2240,8 +2244,9 @@ curvature of $T'$): \code{INVALID\_ARGUMENT}\\
 \bottomrule
 \end{tabular}
 \end{table}
-Tests: suites \code{curved} (\code{test\_curved.f90}) and \code{curvedcb}
-(\code{test\_curvedcb.f90}); prototype literals from \code{validation/curved\_reference.py}.
+Tests: suites \code{curved} (\code{test\_curved.f90}), \code{curvedcb}
+(\code{test\_curvedcb.f90}) and \code{crot} (\code{test\_crot.f90}); prototype literals from
+\code{validation/curved\_reference.py}.
 \begin{table}[H]
 \centering
 \caption{Curved unit sphere, level 1, $ka=4.5$, all moments from the Fortran entries
@@ -2447,15 +2452,16 @@ far & $n=3$ ($\kappa_d<1$), 4; one more for $r<1$ & $8\cdot10^{-4}$ & 3.4 to 4\\
 \end{tabular}
 \end{table}
 
-\section{Rotated source family (prototype)}
+\section{Rotated source family}
 \label{sec:cv-rot}
 Source $\vc b=\nrm\times\vc f$ (planar: \code{NXRWG}). As the planar entry: $\vc b$ and its surface divergence
 enter; no line charge on the source edges. On a curved triangle the weights are not polynomials:
 \begin{equation}
-\vc b\,\dd S=\frac{\hat f_1\,(g_{11}\vc j_2-g_{12}\vc j_1)+\hat f_2\,(g_{12}\vc j_2-g_{22}\vc j_1)}{J_d}\dd\vc u,
-\qquad
-\nabla_s\!\cdot\vc b\,\dd S=-\big(\partial_1F_2-\partial_2F_1\big)\dd\vc u,\quad
+\begin{aligned}
+\vc b\,\dd S&=\frac{\hat f_1\,(g_{11}\vc j_2-g_{12}\vc j_1)+\hat f_2\,(g_{12}\vc j_2-g_{22}\vc j_1)}{J_d}\dd\vc u,\\
+\nabla_s\!\cdot\vc b\,\dd S&=-\big(\partial_1F_2-\partial_2F_1\big)\dd\vc u,\qquad
 F_c=\frac{g_{c1}\hat f_1+g_{c2}\hat f_2}{J_d},
+\end{aligned}
 \label{eq:cv-rot}
 \end{equation}
 $g_{ab}=\vc j_a\cdot\vc j_b$, $J_d=|\vc j_1\times\vc j_2|=\sqrt{\det g}$. Far and touching points: the
@@ -2482,11 +2488,59 @@ gap / diameter & $t=2$ & $t=3$ & $t=4$, $Q=(2,2)$, $16\times16$\\
 \bottomrule
 \end{tabular}
 \end{table}
-Reading: $t=3$ gives about $10^{-6}$ with the frozen near orders; $t=4$ with $Q=(2,2)$ gives margin. A global polynomial fit of $1/J_d$ needs degree 6
-to 8 for the same error. Cost: weights of degree $p+3+t$ ($p+4+t$ with the gradient kernel) in place of
-$p+1$ ($p+3$); more static moments. Checks: weights equal $\nrm\times\vc J\hat{\vc f}$ ($10^{-12}$);
-divergence against differences of $F_c$ ($10^{-8}$); flat triangle: $\vc A_b=\nrm\times\vc A_f$, $\Phi=0$
-($10^{-10}$). Not in the library: port after the owner's word.
+A global polynomial fit of $1/J_d$ needs degree 6 to 8 for the same error. Library: $t=3$ (owner
+decision), $Q$ and remainder as the plain source.
+\begin{table}[H]
+\centering
+\caption{Rotated source in the library (\code{pm\_cnear.f90}, \code{pm\_curved.f90}).}\label{tab:cv-frot}
+\small
+\begin{tabular}{@{}lp{125mm}@{}}
+\toprule
+item & content\\
+\midrule
+entry & pair: \code{fam\_s = NXRWG}, or \code{NXTABLES} (3): tables \code{fhs} of $\hat{\vc f}$,
+\code{dhs} not used. Point entry: the same codes. Test side: \code{nL}, \code{nK}; a rotated test family is
+\code{INVALID\_ARGUMENT}\\
+weights & \code{pm\_crot\_weights}: \eqref{eq:cv-rot} from the monomial coefficients of $\hat{\vc f}$
+(\code{pm\_cfamily\_rotate}), functions in lanes\\
+far, touching & rule weights replaced; identity terms $\int\vc f_a\!\cdot\!(\nrm\times\vc b)$,
+$\int(\nrm\times\vc f_a)\!\cdot\!(\nrm\times\vc b)$\\
+edge pair & sagitta / chord of the source above 0.2 (arc above $90^\circ$): 6 more points per
+dimension. Without: $2\cdot10^{-6}$ at $110^\circ$, $3\cdot10^{-5}$ at $145^\circ$; with: $2\cdot10^{-8}$.
+Self and vertex pairs: $4\cdot10^{-10}$ at $145^\circ$\\
+near, moments & monomials of $\vc\rho=\vc u-\vc u_0$: add-back minus the series on the rule; degree
+$p+3+t$ ($g$), $p+5+t$ ($g'/R$) in place of $p+1$, $p+3$\\
+near, weights & $\vc b_t=\hat f_1\vc P_1+\hat f_2\vc P_2$, $\vc P=(g\,\vc j)/J_d$ to degree $t$; divergence
+from $g_{ab}/J_d$ to degree $t+1$; gradient kernel: $\vc D=\vc d_0+\vc J\vc\rho+\tfrac12\vc H\vc\rho\vc\rho$.
+The products go to the moments: sums over the monomials of $\hat{\vc f}$ only (\code{rot\_potentials})\\
+near, exact part & $\sum_q w_q\,\kappa(R_q)\,\vc w(\vc u_q)$ with the exact weights at the rule points
+(set per pair)\\
+static moments & $d=-11$ to 13, degree to 23 (plain: $d\le7$, degree $p+15$); edge integrals $J^d$ to
+$d=15$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Rotated source, library, frozen orders. Largest relative error of the four blocks (touching:
+against order 28 to 32; near: against order 30, and brute-force rules $40^2\times96^2$ for the first row)
+and time against the plain source (\code{L} / four blocks).}\label{tab:cv-frotacc}
+\small
+\begin{tabular}{@{}p{64mm}p{50mm}ll@{}}
+\toprule
+case & error & time, $p=1$ & $p=3$\\
+\midrule
+point potentials against \code{rotated.py}, $p=1,2,3$ & $8\cdot10^{-14}$ & &\\
+flat input against the planar entry, five classes & $9\cdot10^{-12}$ touching, $9\cdot10^{-10}$ far & &\\
+sphere level 0, 1, $|k|d\le16$: self, edge, vertex & $3\cdot10^{-8}$, $1\cdot10^{-7}$ ($|k|d=16$) & 1.3 to 1.7 & 1.3 to 1.8\\
+far & $2\cdot10^{-7}$ ($|k|d=16$) & 1.0 & 1.0\\
+near, gap 0.19 diameter, $p=1,2,3$ & $2\cdot10^{-11}$ (brute force: equal) & 3.9 / 2.9 & 3.2 / 2.4\\
+near, gap 0.05 and 0.025, $|k|d=2$ and 7 & $8\cdot10^{-10}$, $3\cdot10^{-8}$ & &\\
+\bottomrule
+\end{tabular}
+\end{table}
+Tests: suite \code{crot} (\code{test\_crot.f90}); literals from \code{curved\_reference.py rot}. Open:
+cost of rotated near pairs (static moments to degree 23, exact weights at the rule points).
 
 \section{Conformal PIFA benchmark}
 \label{sec:cv-pifa}

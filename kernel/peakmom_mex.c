@@ -210,7 +210,8 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     /* ('cpoints', xs, k, x, order, fam, p, nbf, tab): A, gradPhi, C (3, nbf, n), Phi (nbf, n) of the
        curved source xs (3, 6) at x (3, n) off the surface;
        ('cpw', x6, k, d, order, fam, p, nbf, tab, rot): P (3, nbf, n) of f (rot 1: n x f), unit
-       directions d (3, n).  fam 1 RWG (default); 0: tab {fh, dh}. */
+       directions d (3, n).  fam 1 RWG (default); 0: tab {fh, dh}; cpoints: 2 n x RWG, 3 n x f of
+       tab. */
     const char *fields[] = {"A", "Phi", "gradPhi", "C", "P"};
     int n = nrhs > 3 ? (int)(mxGetNumberOfElements(prhs[3]) / 3) : 0, pw = cmd[1] == 'p' && cmd[2] == 'w';
     int order = (int)scalar(nrhs, prhs, 4, 0), fam = (int)scalar(nrhs, prhs, 5, 1);
@@ -221,7 +222,7 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     m = (p + 1) * (p + 2) / 2;
     kre = wavenumber(nrhs, prhs, 2, &kim);
     if (nbf < 1) mexErrMsgIdAndTxt("peakmom:argument", "argument 8: nbf >= 1 expected");
-    if (fam == 0) ctables(nrhs, prhs, 8, m, nbf, tab);
+    if (fam == 0 || fam == 3) ctables(nrhs, prhs, 8, m, nbf, tab);
     {
       const mwSize d2[] = {(mwSize)nbf, (mwSize)n}, d3[] = {3, (mwSize)nbf, (mwSize)n};
       plhs[0] = mxCreateStructMatrix(1, 1, 5, fields);
@@ -238,7 +239,7 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
   } else if (!strcmp(cmd, "cpair")) {
     /* ('cpair', xt, xs, k, ops, order, fam, p, nbf, tabt, tabs): blocks (nbf_t, nbf_s) of the curved
        pair xt, xs (3, 6).  fam [fam_t fam_s] (default RWG), nbf [nbf_t nbf_s], tabt, tabs {fh, dh}:
-       family 0 caller reference tables. */
+       family 0 caller reference tables.  fam_s 2: n x RWG; 3: n x f of tabs. */
     const char *fields[] = {"L", "nL", "K", "nK", "i4K", "i4nK"};
     int ops = (int)scalar(nrhs, prhs, 4, 1), order = (int)scalar(nrhs, prhs, 5, 0);
     int fam[2] = {1, 1}, nbf[2] = {3, 3};
@@ -253,7 +254,7 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     }
     for (i = 0; i < 2; i++) {
       if (nbf[i] < 1) mexErrMsgIdAndTxt("peakmom:argument", "argument 9: nbf >= 1 expected");
-      if (fam[i] == 0) ctables(nrhs, prhs, 9 + i, m, nbf[i], tab + 2 * i);
+      if (fam[i] == 0 || fam[i] == 3) ctables(nrhs, prhs, 9 + i, m, nbf[i], tab + 2 * i);
     }
     {
       const mwSize dims[] = {(mwSize)nbf[0], (mwSize)nbf[1]};

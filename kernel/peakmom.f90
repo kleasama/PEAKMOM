@@ -21,7 +21,7 @@ module peakmom
   integer(c_int), parameter, public :: peakmom_ok = 0, peakmom_null_argument = 1, &
        peakmom_invalid_argument = 2, peakmom_nonfinite = 3, peakmom_degenerate = 4
   integer(c_int), parameter, public :: peakmom_tables = 0, peakmom_rwg = 1, &
-       peakmom_nxrwg = 2
+       peakmom_nxrwg = 2, peakmom_nxtables = 3
   integer(c_int), parameter, public :: peakmom_op_l = 1, peakmom_op_nl = 2, &
        peakmom_op_k = 4, peakmom_op_nk = 8
 ! order: fast preset (tested pair).

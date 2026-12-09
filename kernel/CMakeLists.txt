@@ -115,7 +115,7 @@ add_custom_command(TARGET peakmom POST_BUILD
 # ---- Fortran suites: test/test_<theme>.f90, one ctest <theme>.<case> per case label
 # Case lines must list [a-z0-9_] labels on one line, else a check never runs.
 set(PM_THEMES api operators geometry scale points symmetry identity convergence extremes
-  rules curved curvedcb)
+  rules curved curvedcb crot)
 foreach(t ${PM_THEMES})
   file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 lines REGEX "^ *case *\\(")
   file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${t}.f90 cases

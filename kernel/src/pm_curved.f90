@@ -18,7 +18,8 @@ module pm_curved
   use pm_pw, only: pm_pw_order
   use pm_compose, only: pm_max_bf
   use pm_near, only: pm_near_level, pm_near_center, pm_near_collapsed, pm_near_line
-  use pm_cnear, only: pm_cnear_src, pm_cnear_setup, pm_cnear_potentials
+  use pm_cnear, only: pm_cnear_src, pm_cnear_setup, pm_cnear_potentials, &
+       pm_cnear_monomials, pm_crot_weights
 
   implicit none
 
@@ -28,6 +29,7 @@ module pm_curved
 ! Public entities.
   public :: pm_cfamily
   public :: pm_cfamily_set
+  public :: pm_cfamily_rotate
   public :: pm_cpoint
   public :: pm_cclassify
   public :: pm_cfar_order
@@ -80,6 +82,10 @@ module pm_curved
   integer, parameter :: touch_add(0:2) = [0, 6, 14]
   logical, parameter :: touch_dim(4, 3) = reshape([.false., .true., .true., .true., &
        .false., .false., .true., .true., .false., .false., .false., .true.], [4, 3])
+! Rotated source, edge pair: sagitta / chord of the source above rot_q adds rot_add
+! points per dimension (weights with 1 / |j1 x j2|).
+  real(dp), parameter :: rot_q = 0.2_dp
+  integer, parameter :: rot_add = 6
 ! Remainder points of near pairs: near_phase if kd > near_kd.
   real(dp), parameter :: near_kd = 4.0_dp
 ! Frozen near orders: base order of the outer sinh rule; remainder points per dimension,
@@ -101,11 +107,13 @@ module pm_curved
 ! Type definitions
 ! Degree-p family on one triangle: monomial coefficients c of 1, u, v, u^2, uv, v^2;
 ! reference tables fh (2, m, nbf), dh (m, nbf) at the Lagrange nodes; chord diameter dm;
-! vertices v.
+! vertices v.  rot: the functions are n x f (source only); fm (lane, m, 1:2) = monomial
+! coefficients of fh.
   type pm_cfamily
     integer :: p = 0, nbf = 0
+    logical :: rot = .false.
     real(dp) :: c(3, 6), dm, v(3, 3)
-    real(dp) :: fh(2, ms, pm_max_bf), dh(ms, pm_max_bf)
+    real(dp) :: fh(2, ms, pm_max_bf), dh(ms, pm_max_bf), fm(pm_max_bf, ms, 2)
   end type pm_cfamily
 
 
@@ -170,6 +178,23 @@ contains
 ! Finished
     return
   end subroutine pm_cfamily_set
+
+
+!=========================================================================================
+! Family n x f of the functions f of fam (source side only), eq. (12.21).
+
+  pure subroutine pm_cfamily_rotate(fam)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(inout) :: fam
+
+    fam%rot = .true.
+    call pm_cnear_monomials(fam%p, fam%nbf, fam%fh, fam%fm)
+
+! Finished
+    return
+  end subroutine pm_cfamily_rotate
 
 
 !=========================================================================================
@@ -295,7 +320,7 @@ contains
 
     status = pm_err_invalid_argument
     if (ft%p.lt.1 .or. ft%p.ne.fs%p .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.-1 .or. &
-         order.gt.pm_gauss_max_n) return
+         order.gt.pm_gauss_max_n .or. ft%rot) return
     status = pm_err_nonfinite_input
     if (.not.(ieee_is_finite(real(k)) .and. ieee_is_finite(aimag(k)))) return
     status = pm_err_invalid_argument
@@ -322,6 +347,9 @@ contains
       nt = n
       qs = min(shape_q(ft), shape_q(fs))
       if (n.le.0) call pm_ctouch_order(kind, kd, ft%p, qs, nt)
+      if (n.le.0 .and. fs%rot .and. kind.eq.pm_ckind_edge) then
+        if (sagitta_q(fs).gt.rot_q) nt = min(nt + rot_add, pm_gauss_max_n)
+      end if
       if (fast) nt = pm_cfast_touch(kind, ft%p, qs)
       call touch_blocks(ft, fs, kind, k, ops, nt, zl, znl, zk, znk)
       if (kind.eq.pm_ckind_self .and. iand(ops, 12).ne.0) &
@@ -405,6 +433,24 @@ contains
 ! Finished
     return
   end function shape_q
+
+
+!=========================================================================================
+! Largest sagitta / chord of the edges of f.
+
+  pure real(dp) function sagitta_q(f)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: f
+
+    sagitta_q = max(norm2(f%c(:, 4))/norm2(f%v(:, 2) - f%v(:, 1)), &
+         norm2(f%c(:, 6))/norm2(f%v(:, 3) - f%v(:, 1)), &
+         norm2(f%c(:, 4) - f%c(:, 5) + f%c(:, 6))/norm2(f%v(:, 3) - f%v(:, 2)))/4
+
+! Finished
+    return
+  end function sagitta_q
 
 
 !=========================================================================================
@@ -565,7 +611,7 @@ contains
 
 !=========================================================================================
 ! Values at the own point u of fam: w (4, nbf) = J fh, dh; wn (3, nbf) = n x J fh;
-! point y.
+! point y.  Rotated family: w of n x f, eq. (12.21).
 
   pure subroutine point_weights(fam, u, y, w, wn)
     implicit none
@@ -576,7 +622,7 @@ contains
     real(dp), intent(out) :: y(3), w(:, :), wn(:, :)
 
 ! Local variables
-    real(dp) :: sh(ms), j1(3), j2(3), nn(3), f(2)
+    real(dp) :: sh(ms), j1(3), j2(3), nn(3), f(2), rw(pm_max_bf, 4)
     integer :: a, m, st
 
     m = (fam%p + 1)*(fam%p + 2)/2
@@ -584,10 +630,16 @@ contains
     call pm_shape_eval(fam%p, [1 - u(1) - u(2), u(1), u(2)], sh, st)
     nn = cross3(j1, j2)
     nn = nn/norm2(nn)
+    if (fam%rot) then
+      call pm_crot_weights(fam%c, fam%p, fam%nbf, fam%fm, u, rw)
+      w(1:4, 1:fam%nbf) = transpose(rw(1:fam%nbf, :))
+    end if
     do a = 1, fam%nbf
-      f = matmul(fam%fh(:, 1:m, a), sh(1:m))
-      w(1:3, a) = f(1)*j1 + f(2)*j2
-      w(4, a) = dot_product(fam%dh(1:m, a), sh(1:m))
+      if (.not.fam%rot) then
+        f = matmul(fam%fh(:, 1:m, a), sh(1:m))
+        w(1:3, a) = f(1)*j1 + f(2)*j2
+        w(4, a) = dot_product(fam%dh(1:m, a), sh(1:m))
+      end if
       wn(:, a) = cross3(nn, w(1:3, a))
     end do
 
@@ -809,7 +861,7 @@ contains
     real(dp) :: x(3), j1(3), j2(3), k1(3), k2(3), d(3), nv(3), v(3, 2), e(2), cf
     real(dp) :: dw(3)
     real(dp) :: sht(ms), shs(ms), shy(ms), shx(ms), tfs(mv, ms, 3), f1(mv), f2(mv)
-    real(dp) :: wsx(mv), wsy(mv), wsz(mv), dv(mv), dx(mv), t(mv)
+    real(dp) :: wsx(mv), wsy(mv), wsz(mv), dv(mv), dx(mv), t(mv), rw(mb, 4)
     real(dp) :: ur(mv, ms, ncomp), ui(mv, ms, ncomp), gr, gi, kr, ki
     complex(dp) :: sl(mb, mb), sd(mb, mb), snl(mb, mb), snd(mb, mb), sk(mb, mb)
     complex(dp) :: snk(mb, mb), kap, ik
@@ -898,19 +950,27 @@ contains
               k2 = js(:, 2, i4)
               d = yp(:, i4) - xp(:, i4)
               call pm_shape_eval(ft%p, bary3(ut(:, i4)), sht, st)
-              call pm_shape_eval(fs%p, bary3(us(:, i4)), shs, st)
-              ! Source weights J f, div f of all functions.
-              f1(1:nv4) = 0
-              f2(1:nv4) = 0
-              dv(1:nv4) = 0
-              do c = 1, m
-                f1(1:nv4) = f1(1:nv4) + shs(c)*tfs(1:nv4, c, 1)
-                f2(1:nv4) = f2(1:nv4) + shs(c)*tfs(1:nv4, c, 2)
-                dv(1:nv4) = dv(1:nv4) + shs(c)*tfs(1:nv4, c, 3)
-              end do
-              wsx(1:nv4) = f1(1:nv4)*k1(1) + f2(1:nv4)*k2(1)
-              wsy(1:nv4) = f1(1:nv4)*k1(2) + f2(1:nv4)*k2(2)
-              wsz(1:nv4) = f1(1:nv4)*k1(3) + f2(1:nv4)*k2(3)
+              ! Source weights J f, div f of all functions; rotated source, eq. (12.21).
+              if (fs%rot) then
+                call pm_crot_weights(fs%c, fs%p, nv4, fs%fm, us(:, i4), rw)
+                wsx(1:nv4) = rw(1:nv4, 1)
+                wsy(1:nv4) = rw(1:nv4, 2)
+                wsz(1:nv4) = rw(1:nv4, 3)
+                dv(1:nv4) = rw(1:nv4, 4)
+              else
+                call pm_shape_eval(fs%p, bary3(us(:, i4)), shs, st)
+                f1(1:nv4) = 0
+                f2(1:nv4) = 0
+                dv(1:nv4) = 0
+                do c = 1, m
+                  f1(1:nv4) = f1(1:nv4) + shs(c)*tfs(1:nv4, c, 1)
+                  f2(1:nv4) = f2(1:nv4) + shs(c)*tfs(1:nv4, c, 2)
+                  dv(1:nv4) = dv(1:nv4) + shs(c)*tfs(1:nv4, c, 3)
+                end do
+                wsx(1:nv4) = f1(1:nv4)*k1(1) + f2(1:nv4)*k2(1)
+                wsy(1:nv4) = f1(1:nv4)*k1(2) + f2(1:nv4)*k2(2)
+                wsz(1:nv4) = f1(1:nv4)*k1(3) + f2(1:nv4)*k2(3)
+              end if
               if (wl) then
                 dw = j1
                 t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
@@ -954,10 +1014,15 @@ contains
                      dot_product(cross3(nv, k2), d)]
                 call pm_shape_eval(ft%p, bary3(vt(:, i4)), shy, st)
                 call pm_shape_eval(fs%p, bary3(vs(:, i4)), shx, st)
-                dx(1:nv4) = 0
-                do c = 1, m
-                  dx(1:nv4) = dx(1:nv4) + shx(c)*tfs(1:nv4, c, 3)
-                end do
+                if (fs%rot) then
+                  call pm_crot_weights(fs%c, fs%p, nv4, fs%fm, vs(:, i4), rw)
+                  dx(1:nv4) = rw(1:nv4, 4)
+                else
+                  dx(1:nv4) = 0
+                  do c = 1, m
+                    dx(1:nv4) = dx(1:nv4) + shx(c)*tfs(1:nv4, c, 3)
+                  end do
+                end if
                 call rank1(nv4, m, dx, kr*e(1), ki*e(1), shy, ur(:, :, 6), ui(:, :, 6))
                 call rank1(nv4, m, dx, kr*e(2), ki*e(2), shy, ur(:, :, 7), ui(:, :, 7))
               end if
@@ -1128,7 +1193,7 @@ contains
 
 !=========================================================================================
 ! Collapsed Gauss rule n x n of fam: points y (3, nq), weights w (4, nbf, nq) = f dS,
-! div f dS at the points, and wn (3, nbf, nq) = n x f dS.
+! div f dS at the points, and wn (3, nbf, nq) = n x f dS.  Rotated family: w of n x f.
 
   pure subroutine rule_weights(fam, n, y, w, wn)
     implicit none
@@ -1140,7 +1205,7 @@ contains
 
 ! Local variables
     real(dp) :: g(pm_gauss_max_n), gw(pm_gauss_max_n), sh(ms), j1(3), j2(3), nn(3)
-    real(dp) :: u, v, wq, f(2)
+    real(dp) :: u, v, wq, f(2), rw(pm_max_bf, 4)
     integer :: i, j, q, a, m, st
 
     call pm_gauss_1d(n, g, gw, st)
@@ -1156,10 +1221,16 @@ contains
         call pm_shape_eval(fam%p, [1 - u - v, u, v], sh, st)
         nn = cross3(j1, j2)
         nn = nn/norm2(nn)
+        if (fam%rot) then
+          call pm_crot_weights(fam%c, fam%p, fam%nbf, fam%fm, [u, v], rw)
+          w(:, 1:fam%nbf, q) = wq*transpose(rw(1:fam%nbf, :))
+        end if
         do a = 1, fam%nbf
-          f = matmul(fam%fh(:, 1:m, a), sh(1:m))
-          w(1:3, a, q) = wq*(f(1)*j1 + f(2)*j2)
-          w(4, a, q) = wq*dot_product(fam%dh(1:m, a), sh(1:m))
+          if (.not.fam%rot) then
+            f = matmul(fam%fh(:, 1:m, a), sh(1:m))
+            w(1:3, a, q) = wq*(f(1)*j1 + f(2)*j2)
+            w(4, a, q) = wq*dot_product(fam%dh(1:m, a), sh(1:m))
+          end if
           wn(:, a, q) = cross3(nn, w(1:3, a, q))
         end do
       end do
@@ -1335,7 +1406,8 @@ contains
         if (.not.ready) then
           nrem = order
           if (order.le.0) nrem = point_rem(1 + count(kd.gt.point_kd))
-          call pm_cnear_setup(fs%c, fs%p, nb, fs%fh, fs%dh, k, nrem, .true., src)
+          call pm_cnear_setup(fs%c, fs%p, nb, fs%fh, fs%dh, k, nrem, .true., &
+               fs%rot, src)
           ready = .true.
         end if
         call pm_cnear_potentials(src, x(:, q), a(:, 1:nb, q), phi(1:nb, q), &
@@ -1462,7 +1534,7 @@ contains
     nbs = fs%nbf
     ik = cmplx(0.0_dp, 1.0_dp, dp)*k
     grad = iand(ops, 14).ne.0
-    call pm_cnear_setup(fs%c, fs%p, nbs, fs%fh, fs%dh, k, nrem, grad, src)
+    call pm_cnear_setup(fs%c, fs%p, nbs, fs%fh, fs%dh, k, nrem, grad, fs%rot, src)
     pt = ft%v
     ps = fs%v
     nt = tri_normal(pt)

@@ -524,8 +524,8 @@ contains
     xd(:, 2) = xd(:, 1)
     call check(peakmom_eval_point_curved(x, k, 0.0_dp, 1, 4, 3, nul, nul, 1, pt, 0, a, &
          phi, g, c).eq.2, 'point: p = 4')
-    call check(peakmom_eval_point_curved(x, k, 0.0_dp, 2, 1, 3, nul, nul, 1, pt, 0, a, &
-         phi, g, c).eq.2, 'point: n x RWG family')
+    call check(peakmom_eval_point_curved(x, k, 0.0_dp, 4, 1, 3, nul, nul, 1, pt, 0, a, &
+         phi, g, c).eq.2, 'point: family 4')
     call check(peakmom_eval_point_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 0, pt, 0, a, &
          phi, g, c).eq.2, 'point: no points')
     call check(peakmom_eval_point_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 1, pt, 0, a, &
