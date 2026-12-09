@@ -1976,19 +1976,104 @@ touching, library & $n_1..n_4$ & Table~\ref{tab:cv-ftouch}\\
 near & outer base order & 12 (as planar)\\
 near & level $Q$ of $g$, of $\nabla g$ & 2, 1\\
 near & remainder rule & $12\times12$ ($\kappa_d\le4$), $14\times14$\\
-far & product rule $n$, by $r$ band & rows below; plus $p-1$\\
-plane wave & $n$ & \eqref{eq:npw} plus $\lfloor(p+1)/2\rfloor$\\
+far, prototype & product rule $n$ & 12 ($r<0.35$) to 4 ($r\ge3$, $\kappa_d\le1$); plus $p-1$\\
+far, library & degree $D$ & symmetric rule, Table~\ref{tab:cv-ffar}; \code{order} $>0$: product rule\\
+plane wave & $n$ & \eqref{eq:npw} plus $\lfloor(p+1)/2\rfloor$; library: symmetric rule of degree $2n-2$
+(product rule above degree 40)\\
 \bottomrule
 \end{tabular}
 
-\smallskip
-\begin{tabular}{@{}lcccccc@{}}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Frozen far rules of the library (\code{far\_d}, \code{pm\_cfar\_degree}): degree $D$ of the
+symmetric triangle rule (Table~\ref{tab:rules}) on both triangles, by family degree $p$, source (rotated:
+$\vc n\times\vc f$), $\kappa_d$ band and $r$ band. Points per rule: $D=10$: 25, 12: 33, 13: 37, 14: 42,
+17: 61, 18: 67, 20: 81, 22: 99, 24: 114, 26: 132, 28: 150, 30: 171, 32: 192. Freeze: least $D$ with error
+$\le3\cdot10^{-7}$ on the far corpus (Table~\ref{tab:cv-ffacc}), then each band at least the degree of the
+farther bands.}\label{tab:cv-ffar}
+\small
+\begin{tabular}{@{}llccccccc@{}}
 \toprule
-far $n$, $r$ & $<0.35$ & $<0.5$ & $<1$ & $<1.5$ & $<3$ & $\ge3$\\
+family & $\kappa_d$ & $r<0.3$ & $<0.35$ & $<0.5$ & $<1$ & $<1.5$ & $<3$ & $\ge3$\\
 \midrule
-$\kappa_d\le1$ & 12 & 10 & 8 & 6 & 5 & 4\\
-$\kappa_d\le4$ & 12 & 10 & 8 & 6 & 6 & 6\\
-$\kappa_d\le16$ & 12 & 12 & 10 & 10 & 10 & 10\\
+plain, $p=1$ & $\le1$ & 26 & 24 & 22 & 17 & 12 & 10 & 10\\
+ & $\le2$ & 26 & 22 & 22 & 17 & 12 & 12 & 10\\
+ & $\le4$ & 26 & 22 & 20 & 17 & 14 & 12 & 12\\
+ & $\le8$ & 26 & 22 & 20 & 17 & 17 & 14 & 14\\
+ & $\le12$ & 26 & 22 & 20 & 18 & 18 & 18 & 18\\
+ & $\le16$ & 26 & 24 & 24 & 22 & 22 & 22 & 22\\
+\addlinespace
+plain, $p=2$ & $\le1$ & 26 & 24 & 24 & 18 & 14 & 12 & 12\\
+ & $\le2$ & 26 & 24 & 24 & 17 & 14 & 12 & 12\\
+ & $\le4$ & 26 & 24 & 22 & 17 & 14 & 13 & 13\\
+ & $\le8$ & 26 & 24 & 22 & 18 & 17 & 17 & 17\\
+ & $\le12$ & 26 & 24 & 22 & 20 & 20 & 20 & 20\\
+ & $\le16$ & 26 & 24 & 24 & 24 & 24 & 24 & 24\\
+\addlinespace
+plain, $p=3$ & $\le1$ & 32 & 28 & 28 & 22 & 17 & 14 & 12\\
+ & $\le2$ & 32 & 28 & 28 & 22 & 17 & 14 & 14\\
+ & $\le4$ & 32 & 28 & 28 & 20 & 17 & 14 & 14\\
+ & $\le8$ & 32 & 26 & 24 & 20 & 18 & 18 & 18\\
+ & $\le12$ & 32 & 26 & 24 & 22 & 22 & 22 & 22\\
+ & $\le16$ & 32 & 26 & 24 & 24 & 24 & 24 & 24\\
+\addlinespace
+rotated, $p=1$ & $\le1$ & 26 & 22 & 20 & 14 & 14 & 14 & 14\\
+ & $\le2$ & 24 & 22 & 20 & 14 & 14 & 14 & 14\\
+ & $\le4$ & 24 & 22 & 20 & 14 & 13 & 13 & 12\\
+ & $\le8$ & 24 & 20 & 18 & 17 & 17 & 17 & 17\\
+ & $\le12$ & 26 & 22 & 20 & 20 & 20 & 20 & 18\\
+ & $\le16$ & 26 & 24 & 22 & 22 & 22 & 22 & 22\\
+\addlinespace
+rotated, $p=2$ & $\le1$ & 26 & 22 & 20 & 17 & 14 & 14 & 14\\
+ & $\le2$ & 26 & 22 & 20 & 14 & 14 & 14 & 14\\
+ & $\le4$ & 24 & 22 & 20 & 14 & 14 & 14 & 14\\
+ & $\le8$ & 24 & 22 & 20 & 17 & 17 & 17 & 17\\
+ & $\le12$ & 24 & 24 & 20 & 20 & 20 & 20 & 18\\
+ & $\le16$ & 26 & 24 & 24 & 24 & 24 & 24 & 22\\
+\addlinespace
+rotated, $p=3$ & $\le1$ & 32 & 26 & 26 & 18 & 14 & 14 & 14\\
+ & $\le2$ & 32 & 26 & 26 & 18 & 14 & 14 & 14\\
+ & $\le4$ & 30 & 26 & 26 & 18 & 17 & 17 & 14\\
+ & $\le8$ & 28 & 26 & 24 & 18 & 17 & 17 & 17\\
+ & $\le12$ & 26 & 24 & 22 & 22 & 22 & 22 & 20\\
+ & $\le16$ & 26 & 26 & 24 & 24 & 24 & 24 & 22\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Far corpus (scan scripts outside the repository): test triangle of chord diameter 1,
+source 0.6 to 1; least angle $10^\circ$ to $60^\circ$; mid nodes moved by the sagitta of a sphere of radius
+0.9 to 4 diameters (or flat), convex or saddle, plus a tangential shift up to 0.03 of the edge; Jacobian ratio
+$\min|\vc j_1\times\vc j_2|/\max|\vc j_1\times\vc j_2|\ge0.6$; random turn or near coplanar; 30\,\% of
+the pairs at the lower edge of the $r$ band; $\kappa_d$ 0.05 to 16, real and complex $k$; plain and
+rotated source; $p=1,2,3$; 59\,709 cases (pair, $\kappa_d$, $p$). Error: largest of \code{L}, \code{nL}, \code{K}, \code{nK} of
+the largest entry error over the largest entry of the block (at least $10^{-3}$ of \code{L}); reference:
+product rule $30\times30$ (equal to $36\times36$ within $10^{-14}$). Entries: Table~\ref{tab:cv-ffar} /
+product rule of the previous table (67 of 126 cells above $10^{-6}$).}\label{tab:cv-ffacc}
+\begin{tabular}{@{}llll@{}}
+\toprule
+$r$ band & $p=1$ & $p=2$ & $p=3$\\
+\midrule
+$<0.3$ & $3\cdot10^{-7}$ / $6\cdot10^{-6}$ & $3\cdot10^{-7}$ / $3\cdot10^{-6}$ & $3\cdot10^{-7}$ / $1\cdot10^{-5}$\\
+$<0.35$ & $3\cdot10^{-7}$ / $1\cdot10^{-6}$ & $3\cdot10^{-7}$ / $7\cdot10^{-7}$ & $3\cdot10^{-7}$ / $2\cdot10^{-6}$\\
+$<0.5$ & $3\cdot10^{-7}$ / $2\cdot10^{-6}$ & $3\cdot10^{-7}$ / $5\cdot10^{-6}$ & $3\cdot10^{-7}$ / $7\cdot10^{-6}$\\
+$<1$ & $2\cdot10^{-7}$ / $2\cdot10^{-5}$ & $3\cdot10^{-7}$ / $7\cdot10^{-6}$ & $2\cdot10^{-7}$ / $3\cdot10^{-6}$\\
+$<1.5$ & $3\cdot10^{-7}$ / $2\cdot10^{-5}$ & $2\cdot10^{-7}$ / $5\cdot10^{-6}$ & $2\cdot10^{-7}$ / $2\cdot10^{-6}$\\
+$<3$ & $2\cdot10^{-7}$ / $1\cdot10^{-4}$ & $3\cdot10^{-7}$ / $1\cdot10^{-5}$ & $3\cdot10^{-7}$ / $5\cdot10^{-6}$\\
+$\ge3$ & $3\cdot10^{-7}$ / $2\cdot10^{-3}$ & $3\cdot10^{-7}$ / $2\cdot10^{-5}$ & $3\cdot10^{-7}$ / $2\cdot10^{-5}$\\
+\midrule
+hold-out & \multicolumn{3}{p{110mm}@{}}{table frozen on 20 of 24 seeds; other 4 seeds (10\,335 cases): 3 of 126
+cells above $10^{-6}$ (largest $1.5\cdot10^{-6}$: rotated source, $r=0.25$, sagitta 0.15 on both triangles;
+previous table $2\cdot10^{-6}$ there); previous table: 34 cells, largest $6\cdot10^{-4}$. Then frozen on all
+24 seeds}\\
+fast preset & \multicolumn{3}{l@{}}{$\kappa_d<4$, all bands: $3\cdot10^{-4}$; previous $5\cdot10^{-2}$ ($r<0.35$, $\kappa_d<1$)}\\
+far points & \multicolumn{3}{p{110mm}@{}}{nodes and centroid of the second triangle, $r\ge0.25$, error per point
+against product rule $30\times30$: $\le1.3\cdot10^{-5}$; previous $\le3\cdot10^{-4}$ (no test side to
+average the error: open)}\\
+plane wave & \multicolumn{3}{l@{}}{6 directions, against product rule $30\times30$: $\le1.5\cdot10^{-7}$; previous
+$\le3.1\cdot10^{-7}$}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2226,9 +2311,9 @@ prototype ($10^{-13}$); flat input equals the planar entry; fine rules, Table~\r
 \bottomrule
 \end{tabular}
 \end{table}
-Step 1 far route: collapsed Gauss rule $n\times n$ on both triangles, $n$ of Table~\ref{tab:cv-orders};
-per test point the potentials \eqref{eq:cv-potl}, \eqref{eq:cv-grad} of all source functions, then the
-test sums. Step 2 touching route: rules \eqref{eq:cv-touch} from the Gauss tables, $n$ of
+Step 1 far route: one rule on both triangles (Table~\ref{tab:cv-ffar}; \code{order} $>0$: collapsed Gauss
+rule $n\times n$); per test point the potentials \eqref{eq:cv-potl}, \eqref{eq:cv-grad} of all source
+functions, then the test sums. Step 2 touching route: rules \eqref{eq:cv-touch} from the Gauss tables, $n$ of
 Table~\ref{tab:cv-orders}; the real factors of the integrands of a strip of $n$ points are stored, then
 summed with the complex $g$, $\kappa$ (\code{pm\_eik} per strip); self pair: \eqref{eq:cv-pv} and
 identity terms by a $12\times12$ rule. One touching pair, $p=1$, four operators: 20\,ms (not optimised).
@@ -2300,14 +2385,15 @@ item & content\\
 $=\nabla\Phi$, \code{c} $=\vc C$ $(3,\mathtt{nbf},\mathtt{npts})$; \code{phi} $(\mathtt{nbf},\mathtt{npts})$.
 Points off the surface\\
 point class & $r$ = least distance to 28 samples of the triangle over the chord diameter. $r<0.25$:
-extraction with add-back (\code{pm\_cnear}); else the far rule of Table~\ref{tab:cv-orders}\\
+extraction with add-back (\code{pm\_cnear}); else the far rule of Table~\ref{tab:cv-ffar}\\
 near remainder & points per dimension by $k d$: 12 ($\le2$), 16 ($\le4$), 20 ($\le6$), 28 ($\le8$), 32
 (above). \code{order} $>0$: that number, at most 32\\
 \code{peakmom\_eval\_pw\_curved} & arguments \code{x}, \code{kre}, \code{kim}, \code{fam}, \code{p},
 \code{nbf}, \code{fh}, \code{dh}, \code{rot}, \code{ndir}, \code{dirs}, \code{order}. Output
 \code{pmom} $(3,\mathtt{nbf},\mathtt{ndir})=\int\vc f\,e^{\ii k\hat{\vc d}\cdot\vc y}\dd S$;
-\code{rot} $=1$: $\vc n\times\vc f$. Rule: Eq.~\eqref{eq:npw} $+\lfloor(p+1)/2\rfloor$ points per
-dimension, at most 64\\
+\code{rot} $=1$: $\vc n\times\vc f$. Rule: symmetric, degree $2n-2$, $n=$ Eq.~\eqref{eq:npw}
+$+\lfloor(p+1)/2\rfloor$ (collapsed $n\times n$ above degree 40); \code{order} $>0$: collapsed
+\code{order} $\times$ \code{order}, at most 64\\
 wrappers & Python \code{point\_curved}, \code{pw\_curved}; MATLAB, Octave
 \code{peakmom('cpair'|'cpoints'|'cpw', ...)}; Fortran module \code{peakmom}\\
 prototype & \code{callbacks.py}, level-1 sphere triangles, $p=1,2,3$, real and complex $k$: plane wave
@@ -2425,8 +2511,12 @@ test side in shape space, one rank-1 update per point and term, source functions
 4)\\
 touching orders & least points per variable for $\kappa_d\le4$ (Table~\ref{tab:cv-ftouch}): self
 0.29, edge 0.64, vertex 0.68 of the points\\
-far & potentials of all source functions in lanes of 4 per source point; no complex products in the
-inner loop\\
+far & symmetric rules by degree (Table~\ref{tab:cv-ffar}); rule points padded to 4. Per test point:
+distances, $e^{\ii kR}$, $g$, $\kappa\vc D$ in lanes of points; then per block of 4 source functions one
+pass for $\vc A$, $\Phi$ and one for $\nabla\Phi$, $\vc C$ (\code{lane\_potentials}); test sums in source
+lanes, $1/k^2$ once per block (\code{lane\_dot}). Point entry: the same potentials per point. Plane wave:
+phase by \code{pm\_eik} in lanes of points, sums in lanes of 4 functions. Instructions:
+Table~\ref{tab:cv-finstr}\\
 near & edge sums $E^d_{ab}=\int s_1^as_2^bR^d$ of the static moments: on an edge $m_1s_1+m_2s_2=p$, so per
 degree one seed, then $E^d_{a+1,b}=(pE^d_{ab}-m_2E^d_{a,b+1})/m_1$ (division by the larger of $|m_1|$,
 $|m_2|$), all $d$ in lanes (\code{pm\_cnear\_static}); no zero fill of the moment tables per point;
@@ -2456,6 +2546,27 @@ far, before & -- / 0.10 & -- / 0.46 & -- / 1.4\\
 far, after & 0.04 / 0.08 & 0.08 / 0.20 & 0.23 / 0.57\\
 near, before & 22 / 51 & 27 / 65 & 35 / 89\\
 near, after & 13 / 28 & 17 / 38 & 23 / 59\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Far route, symmetric rules and lanes: instructions [M] (callgrind, SSE2), frozen rules,
+$\kappa_d=2$, before / after. Pair: $60^\circ$ triangle, mid nodes 0.08 of the height along the normal, source
+moved; four blocks. Points: 100 points at distance 1.6 and 4 (four potentials). Plane wave: 100 directions.
+Sphere (\code{curved\_sphere.py}, EFIE): RMS error equal to 7 digits; fill time level 1, $p=1$: 1.7\,s, 1.7 to
+2.0\,s (noise); level 2, $p=2$: 24.9\,s, 21.8\,s.}\label{tab:cv-finstr}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+case & $p=1$ \code{L} & $p=1$ four & $p=3$ \code{L} & $p=3$ four\\
+\midrule
+pair, $r=0.68$ & 1.30 / 0.80 & 3.22 / 1.97 & 9.38 / 5.80 & 24.5 / 17.2\\
+pair, $r=1.58$ & 0.48 / 0.29 & 1.11 / 0.67 & 4.62 / 1.47 & 11.9 / 4.05\\
+pair, $r=4.1$ & 0.48 / 0.19 & 1.11 / 0.42 & 4.62 / 1.47 & 11.9 / 4.05\\
+100 points, distance 1.6 & & 3.78 / 1.75 & & 29.4 / 9.46\\
+100 points, distance 4 & & 3.78 / 1.39 & & 29.4 / 6.61\\
+100 plane waves, $k=2$ & & 4.74 / 1.03 & & 15.9 / 3.70\\
+100 plane waves, $k=8$ & & 9.49 / 1.98 & & 29.8 / 6.64\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2500,7 +2611,9 @@ costs 12 to 23 times the planar near pair of the same flat triangles (before: 20
 \centering
 \caption{Curved fast preset, \code{order} $=-1$, for $\kappa_d<4$ (else frozen); plus $p-1$; thin band
 as Table~\ref{tab:cv-ftouch}. Error against frozen, four blocks, $p=1$ to 3, $\kappa_d$ 0.5 to 3.5
-(regular shapes, least angle $\ge20^\circ$). Planar fast preset: Table~\ref{tab:ladderres}. The point
+(regular shapes, least angle $\ge20^\circ$); far: against the reference on the far corpus
+(Table~\ref{tab:cv-ffacc}); far degrees by $p$, $\kappa_d\le1,2,4$ and the $r$ bands of
+Table~\ref{tab:cv-ffar}. Planar fast preset: Table~\ref{tab:ladderres}. The point
 and plane-wave entries keep the frozen orders.}\label{tab:cv-fast}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -2510,7 +2623,7 @@ self & 5, 5, 5, 6 & $8\cdot10^{-5}$ & 3.5 to 5\\
 edge & 5, 5, 5, 5 & $6\cdot10^{-5}$ & 6 to 10\\
 vertex & 6, 5, 5, 6 & $6\cdot10^{-5}$ & 7 to 11\\
 near & outer base 6, remainder $6\times6$ & $3\cdot10^{-4}$ & 5\\
-far & $n=3$ ($\kappa_d<1$), 4; one more for $r<1$ & $8\cdot10^{-4}$ & 3.4 to 4\\
+far & degree \code{fast\_d}: 6 to 20 & $3\cdot10^{-4}$ & 1.5 to 4\\
 \bottomrule
 \end{tabular}
 \end{table}

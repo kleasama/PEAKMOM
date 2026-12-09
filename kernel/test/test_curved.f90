@@ -18,7 +18,7 @@ program test_curved
   use pm_quadrature, only: pm_gauss_1d
   use pm_cnear, only: pm_cnear_static, pm_cnear_nd, pm_cnear_gmax
   use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_tested_pair_curved
-  use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cclassify, pm_cfar_order, &
+  use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cclassify, pm_cfar_degree, &
        pm_ctouch_order, pm_ctested_pair, pm_ckind_far, pm_ckind_vertex, pm_ckind_edge, &
        pm_ckind_self, pm_ckind_near, pm_cnear_order, pm_cfast_far, pm_cfast_touch, &
        pm_cfamily_rotate
@@ -33,6 +33,42 @@ program test_curved
 ! Flat checks: curved order, planar order, bound.
   integer, parameter :: cord(2) = [0, 14], pord(2) = [0, 32]
   real(dp), parameter :: bound(2) = [1.0e-6_dp, 1.0e-11_dp]
+! Far corpus pairs (test, source nodes) with k: r 2.7, kd 0.99; r 4.7, kd 0.99, complex k;
+! r 0.3, kd 12; r 4.8, kd 3, complex k, rotated source.  At the frozen rule each block is
+! within 3e-7 of the reference; one rule degree lower: above 1e-6.
+  real(dp), parameter :: fx(3, 6, 2, 4) = reshape([ &
+       1.0227979_dp, 0.69976092_dp, 0.0_dp, 0.702105_dp, 0.069000781_dp, 0.0_dp, &
+       0.02346421_dp, 0.66326155_dp, 0.0_dp, 0.34692667_dp, 0.38001737_dp, &
+       -0.12117062_dp, 0.54321668_dp, 0.68224483_dp, -0.15166852_dp, 0.86450414_dp, &
+       0.38841822_dp, -0.072458804_dp, 3.058585_dp, 2.472438_dp, -0.19479276_dp, &
+       2.4646545_dp, 3.1473063_dp, -0.19479276_dp, 3.1535525_dp, 3.4422758_dp, &
+       -0.19479276_dp, 2.8164996_dp, 3.2979578_dp, -0.19479276_dp, 3.1049546_dp, &
+       2.9459786_dp, -0.19479276_dp, 2.7463223_dp, 2.8272542_dp, -0.19479276_dp, &
+       0.48791679_dp, 0.39010866_dp, 0.0_dp, 0.92968989_dp, 1.2872355_dp, 0.0_dp, &
+       1.3239755_dp, 0.37009537_dp, 0.0_dp, 1.116504_dp, 0.85269079_dp, 0.10874007_dp, &
+       0.92857891_dp, 0.37956024_dp, 0.075210541_dp, 0.70782771_dp, 0.83669081_dp, &
+       -0.10912879_dp, 3.9650168_dp, 3.2683573_dp, -4.2184444_dp, 3.7852984_dp, &
+       3.2588044_dp, -4.5850179_dp, 3.3323884_dp, 3.4126956_dp, -4.1301192_dp, &
+       3.5738036_dp, 3.3742758_dp, -4.3692578_dp, 3.6696929_dp, 3.3777064_dp, &
+       -4.181207_dp, 3.879465_dp, 3.2790607_dp, -4.4015467_dp, 0.81189017_dp, &
+       1.4549121_dp, 0.0_dp, 1.4444818_dp, 2.0282117_dp, 0.0_dp, 0.44466767_dp, &
+       2.0474893_dp, 0.0_dp, 0.9513185_dp, 2.0377205_dp, 0.15166852_dp, 0.62199155_dp, &
+       1.7613465_dp, 0.070241026_dp, 1.1203337_dp, 1.7344456_dp, 0.10766874_dp, &
+       1.2885581_dp, 1.6901491_dp, 0.3581305_dp, 0.84481415_dp, 2.1930816_dp, &
+       0.64475994_dp, 1.1993455_dp, 2.0034102_dp, 0.57663595_dp, 1.0203787_dp, &
+       2.1089719_dp, 0.60023714_dp, 1.2436132_dp, 1.8636566_dp, 0.46325138_dp, &
+       1.0726554_dp, 1.97125_dp, 0.46622209_dp, 0.0031317994_dp, 0.35814752_dp, 0.0_dp, &
+       0.7917105_dp, 0.97308136_dp, 0.0_dp, 0.78781412_dp, 0.055824005_dp, 0.0_dp, &
+       0.78971449_dp, 0.50319404_dp, -0.026379995_dp, 0.40633341_dp, 0.20280143_dp, &
+       0.022159061_dp, 0.38944131_dp, 0.65939176_dp, -0.031373033_dp, -2.0479728_dp, &
+       5.4087954_dp, -0.11898635_dp, -2.5292746_dp, 5.5920398_dp, -0.11898635_dp, &
+       -1.7677558_dp, 5.9203102_dp, -0.11898635_dp, -2.1321295_dp, 5.7632384_dp, &
+       -0.20948251_dp, -1.912654_dp, 5.6558096_dp, -0.075297323_dp, -2.2861755_dp, &
+       5.4994855_dp, -0.085092552_dp &
+       ], [3, 6, 2, 4])
+  complex(dp), parameter :: fk(4) = [ &
+       (0.99_dp, 0.0_dp), (0.96761638_dp, 0.20932879_dp), (12.0_dp, 0.0_dp), &
+       (2.8999036_dp, 0.76847828_dp)]
 ! Prototype blocks L, nL, K, nK (3, 3) at k = 3 and k = kc.
   complex(dp), parameter :: ref(3, 3, 4, 2) = reshape([ &
        (-2.818497122458e-03_dp, -7.508133248407e-04_dp), &
@@ -441,6 +477,8 @@ contains
       call fast_preset()
     case ('far_orders')
       call far_orders()
+    case ('far_corpus_1', 'far_corpus_2', 'far_corpus_3', 'far_corpus_4')
+      call far_corpus(p)
     case ('status')
       call status()
     case ('entry_status')
@@ -1316,9 +1354,11 @@ contains
     real(dp) :: r(3, 3, 2), rr(3, 3, 2), xt(3, 6), xs(3, 6), e
     integer :: st, sr, ic, op
 
-    call check(pm_cfast_far(1.0_dp, 0.9_dp, 1).eq.3, 'far, kd 0.9')
-    call check(pm_cfast_far(0.9_dp, 0.9_dp, 1).eq.4, 'far, kd 0.9, r 0.9')
-    call check(pm_cfast_far(2.0_dp, 1.0_dp, 3).eq.6, 'far, kd 1, p 3')
+    call check(pm_cfast_far(0.25_dp, 0.9_dp, 1).eq.14, 'far, r 0.25, kd 0.9')
+    call check(pm_cfast_far(0.7_dp, 1.0_dp, 1).eq.8, 'far, r 0.7, kd 1')
+    call check(pm_cfast_far(0.7_dp, 3.9_dp, 2).eq.10, 'far, r 0.7, kd 3.9, p 2')
+    call check(pm_cfast_far(5.0_dp, 1.5_dp, 3).eq.8, 'far, r 5, kd 1.5, p 3')
+    call check(pm_cfast_far(0.29_dp, 0.5_dp, 3).eq.20, 'far, r 0.29, p 3')
     call check(all(pm_cfast_touch(pm_ckind_vertex, 1, 1.0_dp).eq.[6, 5, 5, 6]), 'vertex')
     call check(all(pm_cfast_touch(pm_ckind_edge, 2, 1.0_dp).eq.6), 'edge, p 2')
     call check(all(pm_cfast_touch(pm_ckind_self, 1, 0.1_dp).eq.[5, 5, 5, 12]), &
@@ -1348,18 +1388,65 @@ contains
 
 
 !=========================================================================================
-! Frozen far orders at the corners and band edges of Table 12.3.
+! Far corpus pair ic (RWG test; source RWG or, ic = 4, NXRWG): the four blocks at the
+! frozen rule within 1e-6 of the collapsed rule 30 x 30 (largest entry of the block, at
+! least 1e-3 of L).
+
+  subroutine far_corpus(ic)
+    implicit none
+
+! Parameters
+    integer, value :: ic
+
+! Local variables
+    complex(c_double_complex), target :: z(3, 3, 4, 2)
+    real(c_double), target :: r(3, 3, 2)
+    integer :: st(2), io, op
+    real(dp) :: big
+
+    do io = 1, 2
+      st(io) = peakmom_eval_tested_pair_curved(fx(:, :, 1, ic), fx(:, :, 2, ic), &
+           fk(ic)%re, fk(ic)%im, 1, merge(2, 1, ic.eq.4), 1, 3, 3, c_null_ptr, &
+           c_null_ptr, c_null_ptr, c_null_ptr, 15, 30*(io - 1), c_loc(z(1, 1, 1, io)), &
+           c_loc(z(1, 1, 2, io)), c_loc(z(1, 1, 3, io)), c_loc(z(1, 1, 4, io)), &
+           c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
+    end do
+    call check(all(st.eq.0), 'far corpus pair: status')
+    big = maxval(abs(z(:, :, 1, 2)))
+    do op = 1, 4
+      call check(maxval(abs(z(:, :, op, 1) - z(:, :, op, 2))).lt.1.0e-6_dp* &
+           max(maxval(abs(z(:, :, op, 2))), 1.0e-3_dp*big), &
+           'far corpus pair, frozen rule: '//'L nLK nK'(2*op - 1:2*op))
+    end do
+
+! Finished
+    return
+  end subroutine far_corpus
+
+
+!=========================================================================================
+! Frozen far rule degrees at the corners and band edges of handbook tab:cv-ffar.
 
   subroutine far_orders()
     implicit none
 
-    call check(pm_cfar_order(0.25_dp, 0.5_dp, 1).eq.12, 'r 0.25, kd 0.5: 12')
-    call check(pm_cfar_order(0.35_dp, 0.5_dp, 1).eq.10, 'r 0.35, kd 0.5: 10')
-    call check(pm_cfar_order(0.7_dp, 1.0_dp, 1).eq.8, 'r 0.7, kd 1: 8')
-    call check(pm_cfar_order(0.7_dp, 4.0_dp, 1).eq.10, 'r 0.7, kd 4: 10')
-    call check(pm_cfar_order(1.2_dp, 2.0_dp, 2).eq.7, 'r 1.2, kd 2, p 2: 7')
-    call check(pm_cfar_order(5.0_dp, 0.5_dp, 1).eq.4, 'r 5, kd 0.5: 4')
-    call check(pm_cfar_order(5.0_dp, 16.0_dp, 3).eq.12, 'r 5, kd 16, p 3: 12')
+    call check(pm_cfar_degree(0.25_dp, 0.5_dp, 1, .false.).eq.26, 'r 0.25, kd 0.5: 26')
+    call check(pm_cfar_degree(0.349_dp, 1.0_dp, 1, .false.).eq.24, 'r 0.349, kd 1: 24')
+    call check(pm_cfar_degree(0.35_dp, 1.0_dp, 1, .false.).eq.22, 'r 0.35, kd 1: 22')
+    call check(pm_cfar_degree(0.999_dp, 0.5_dp, 1, .false.).eq.17, 'r 0.999: 17')
+    call check(pm_cfar_degree(1.0_dp, 0.5_dp, 1, .false.).eq.12, 'r 1: 12')
+    call check(pm_cfar_degree(1.5_dp, 0.5_dp, 1, .false.).eq.10, 'r 1.5: 10')
+    call check(pm_cfar_degree(5.0_dp, 2.0_dp, 1, .false.).eq.10, 'r 5, kd 2: 10')
+    call check(pm_cfar_degree(5.0_dp, 2.01_dp, 1, .false.).eq.12, 'r 5, kd 2.01: 12')
+    call check(pm_cfar_degree(5.0_dp, 4.01_dp, 1, .false.).eq.14, 'r 5, kd 4.01: 14')
+    call check(pm_cfar_degree(5.0_dp, 8.01_dp, 1, .false.).eq.18, 'r 5, kd 8.01: 18')
+    call check(pm_cfar_degree(5.0_dp, 16.0_dp, 1, .false.).eq.22, 'r 5, kd 16: 22')
+    call check(pm_cfar_degree(0.29_dp, 0.5_dp, 3, .false.).eq.32, 'r 0.29, p 3: 32')
+    call check(pm_cfar_degree(0.3_dp, 0.5_dp, 3, .false.).eq.28, 'r 0.3, p 3: 28')
+    call check(pm_cfar_degree(0.5_dp, 2.0_dp, 3, .false.).eq.22, 'r 0.5, kd 2, p 3: 22')
+    call check(pm_cfar_degree(5.0_dp, 0.5_dp, 2, .false.).eq.12, 'r 5, p 2: 12')
+    call check(pm_cfar_degree(5.0_dp, 0.5_dp, 1, .true.).eq.14, 'r 5, rotated: 14')
+    call check(pm_cfar_degree(5.0_dp, 12.01_dp, 2, .true.).eq.22, 'r 5, kd 12.01, rot')
 
 ! Finished
     return
