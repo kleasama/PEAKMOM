@@ -316,93 +316,140 @@ program test_curved
        (-2.770664209215e-02_dp, -2.194984973328e-03_dp), &
        (6.892320614735e-02_dp, 3.728102205427e-03_dp)], [3, 3, 4])
 ! Touching routes (touch_paths): checksums sum_ab z (a, b) (a + 0.37 b) of the four
-! blocks at k = kc, frozen orders, before the constant side left the sums.  Runs: self,
-! self with permuted source nodes, edge, vertex; self, edge, vertex with rotated source.
+! blocks at k = kc, order 9, of the route before the constant side left the sums and
+! before vertex pairs kept the rows of the other side.  Runs: self, self with permuted
+! source nodes, edge, vertex; self, edge, vertex with rotated source.
   complex(dp), parameter :: tpath(4, 7, 3) = reshape([ &
-       (3.493950458468e-01_dp, -5.857495718994e-01_dp), &
-       (2.202792856767e-02_dp, -1.311758724001e-01_dp), &
-       (-4.472865496196e-02_dp, -9.033164806288e-03_dp), &
-       (8.211159813334e-02_dp, 8.232800440295e-03_dp), &
-       (-1.567554266011e-01_dp, 2.078902537993e-01_dp), &
-       (2.283476231410e-01_dp, 8.098766125682e-02_dp), &
-       (9.122945611834e-02_dp, 6.984344029556e-03_dp), &
-       (-6.998907173120e-03_dp, -1.538659897618e-04_dp), &
-       (6.332523243789e-02_dp, -2.500567756176e-02_dp), &
-       (1.723944681943e-01_dp, 1.114774047435e-01_dp), &
-       (-8.498754483807e-03_dp, -1.293234850225e-02_dp), &
-       (-2.214993541475e-02_dp, -4.768493120679e-03_dp), &
-       (-1.365750716776e-01_dp, 3.793250372943e-02_dp), &
-       (7.528751884017e-02_dp, -1.102023158731e-01_dp), &
-       (-1.043595741963e-01_dp, -1.063669826106e-02_dp), &
-       (-6.712122165408e-02_dp, -3.979432273629e-02_dp), &
-       (-6.964893565927e-02_dp, 2.431174158404e-01_dp), &
-       (4.285685765597e-01_dp, -7.832974717852e-02_dp), &
-       (7.842869473982e-02_dp, 7.656215593194e-03_dp), &
-       (1.424695749832e-02_dp, 3.950449706720e-03_dp), &
-       (-2.031366310488e-01_dp, 1.281787858412e-01_dp), &
-       (3.343655147354e-02_dp, 6.487718661762e-01_dp), &
-       (1.466730351141e-02_dp, -3.110652275280e-03_dp), &
-       (-2.531469329659e-02_dp, -1.456306996180e-03_dp), &
-       (-8.488613807643e-02_dp, 7.930017026395e-02_dp), &
-       (4.752775464256e-03_dp, -2.165179507979e-01_dp), &
-       (-6.864849538580e-02_dp, -3.729579795239e-02_dp), &
-       (5.360553618357e-02_dp, 4.214783201554e-04_dp), &
-       (3.017509800476e-01_dp, -8.667409586104e-01_dp), &
-       (5.371595279078e-02_dp, 4.578370509339e-02_dp), &
-       (2.533626391006e-02_dp, -1.600750803347e-03_dp), &
-       (-3.174394135515e-02_dp, 4.776859705736e-03_dp), &
-       (-8.433490422010e-02_dp, 7.990655467567e-02_dp), &
-       (3.113855184412e-02_dp, -3.292028307950e-03_dp), &
-       (6.346399485602e-02_dp, 2.518150560015e-03_dp), &
-       (5.288436355003e-02_dp, 2.153040911370e-03_dp), &
-       (4.976714993825e-02_dp, -8.034508032074e-02_dp), &
-       (9.111776255789e-02_dp, 9.242675397515e-03_dp), &
-       (2.948561768173e-02_dp, -6.202441121089e-03_dp), &
-       (4.286426188222e-02_dp, 8.186502262941e-03_dp), &
-       (-5.292564676767e-02_dp, 2.415805111969e-02_dp), &
-       (-5.014084468509e-03_dp, -1.348009402389e-02_dp), &
-       (1.027342534109e-01_dp, 4.326417979211e-02_dp), &
-       (6.934394868882e-02_dp, -2.929773364221e-03_dp), &
-       (-3.665468037284e-02_dp, 1.588279833207e-01_dp), &
-       (7.172805180968e-01_dp, 2.021601170275e+00_dp), &
-       (-3.667465183216e-02_dp, 4.101092756269e-03_dp), &
-       (-9.264667659757e-02_dp, -7.175474796384e-03_dp), &
-       (-7.074980383524e-02_dp, -1.985735586972e-02_dp), &
-       (9.468864543292e-02_dp, -3.893588541722e-02_dp), &
-       (-6.712218264075e-02_dp, -1.973511851250e-04_dp), &
-       (-6.636302903682e-02_dp, -1.727451600708e-02_dp), &
-       (-5.347020024612e-02_dp, 1.391036574206e-01_dp), &
-       (-2.533359968564e-01_dp, 6.845356880946e-01_dp), &
-       (1.004767355577e-01_dp, 4.899185166570e-03_dp), &
-       (-2.134699110738e-02_dp, -1.169296993917e-02_dp), &
-       (3.171642032496e-01_dp, -1.101792568396e+00_dp), &
-       (2.874461830012e-02_dp, 5.336005090174e-01_dp), &
-       (4.574893869227e-03_dp, -9.579548299292e-03_dp), &
-       (-6.139455771869e-02_dp, 1.018270143448e-02_dp), &
-       (7.165831846772e-02_dp, -2.488411176943e-01_dp), &
-       (1.837503663522e-02_dp, 8.715615432469e-01_dp), &
-       (7.997367328679e-03_dp, -1.171979015599e-02_dp), &
-       (1.488080964144e-01_dp, 1.576366423933e-02_dp), &
-       (2.581187455780e-04_dp, 6.188942746415e-02_dp), &
-       (6.438904009899e-02_dp, -3.579668378255e-02_dp), &
-       (-5.576939223725e-02_dp, -1.151179971358e-02_dp), &
-       (5.936791036008e-02_dp, 1.921431543729e-02_dp), &
-       (-1.416045434834e-02_dp, -6.351771317898e-03_dp), &
-       (-2.508855976069e-03_dp, 3.181562597884e-02_dp), &
-       (6.699682356645e-03_dp, 9.041763267639e-03_dp), &
-       (-3.247755976011e-02_dp, -8.458087188925e-03_dp), &
-       (2.015776183923e-02_dp, 5.031247792687e-01_dp), &
-       (1.874657433992e+00_dp, 8.043205416061e+00_dp), &
-       (-4.840154233638e-02_dp, 1.217395205710e-02_dp), &
-       (-1.373310553912e-02_dp, 1.068309662180e-02_dp), &
-       (-1.654892962767e-01_dp, 2.340647151717e-01_dp), &
-       (1.548681964493e-01_dp, 1.011699080612e+00_dp), &
-       (9.229861546436e-02_dp, 1.205625146992e-02_dp), &
-       (-9.337821410405e-02_dp, -1.200298219827e-02_dp), &
-       (-5.561200920397e-02_dp, 3.969775065203e-02_dp), &
-       (-2.678446423743e-02_dp, 3.324748893522e-01_dp), &
-       (-6.948768951686e-02_dp, -1.870468446318e-02_dp), &
-       (-1.101024262664e-02_dp, -8.137115191347e-03_dp)], [4, 7, 3])
+       (3.493950458479e-01_dp, -5.857495719068e-01_dp), &
+       (2.202792856546e-02_dp, -1.311758723948e-01_dp), &
+       (-4.472865494289e-02_dp, -9.033164806399e-03_dp), &
+       (8.211159820137e-02_dp, 8.232800439337e-03_dp), &
+       (-1.567554266005e-01_dp, 2.078902537967e-01_dp), &
+       (2.283476231385e-01_dp, 8.098766122204e-02_dp), &
+       (9.122945610073e-02_dp, 6.984344029615e-03_dp), &
+       (-6.998907224638e-03_dp, -1.538659903031e-04_dp), &
+       (6.332523244227e-02_dp, -2.500567756201e-02_dp), &
+       (1.723944681937e-01_dp, 1.114774047653e-01_dp), &
+       (-8.498754052926e-03_dp, -1.293234849810e-02_dp), &
+       (-2.214993542034e-02_dp, -4.768493134615e-03_dp), &
+       (-1.365750716775e-01_dp, 3.793250372917e-02_dp), &
+       (7.528751883992e-02_dp, -1.102023158746e-01_dp), &
+       (-1.043595741977e-01_dp, -1.063669826106e-02_dp), &
+       (-6.712122165079e-02_dp, -3.979432273613e-02_dp), &
+       (-6.964893564433e-02_dp, 2.431174158772e-01_dp), &
+       (4.285685764974e-01_dp, -7.832974742701e-02_dp), &
+       (7.842869478585e-02_dp, 7.656215592457e-03_dp), &
+       (1.424695735646e-02_dp, 3.950449712534e-03_dp), &
+       (-2.031366422394e-01_dp, 1.281786692043e-01_dp), &
+       (3.343650457398e-02_dp, 6.487707861105e-01_dp), &
+       (1.466733091878e-02_dp, -3.110644319356e-03_dp), &
+       (-2.531470691531e-02_dp, -1.456312372039e-03_dp), &
+       (-8.488613807643e-02_dp, 7.930017026438e-02_dp), &
+       (4.752775464268e-03_dp, -2.165179507982e-01_dp), &
+       (-6.864849538719e-02_dp, -3.729579795248e-02_dp), &
+       (5.360553618488e-02_dp, 4.214783201708e-04_dp), &
+       (3.017509800492e-01_dp, -8.667409586185e-01_dp), &
+       (5.371595279170e-02_dp, 4.578370509826e-02_dp), &
+       (2.533626394271e-02_dp, -1.600750803393e-03_dp), &
+       (-3.174394136721e-02_dp, 4.776859705091e-03_dp), &
+       (-8.433490421827e-02_dp, 7.990655466430e-02_dp), &
+       (3.113855184357e-02_dp, -3.292028319725e-03_dp), &
+       (6.346399487462e-02_dp, 2.518150559969e-03_dp), &
+       (5.288436354074e-02_dp, 2.153040912043e-03_dp), &
+       (4.976714993857e-02_dp, -8.034508032194e-02_dp), &
+       (9.111776255638e-02_dp, 9.242675385414e-03_dp), &
+       (2.948561771996e-02_dp, -6.202441119599e-03_dp), &
+       (4.286426188896e-02_dp, 8.186502263075e-03_dp), &
+       (-5.292564676807e-02_dp, 2.415805112155e-02_dp), &
+       (-5.014084469745e-03_dp, -1.348009401732e-02_dp), &
+       (1.027342534045e-01_dp, 4.326417979256e-02_dp), &
+       (6.934394865215e-02_dp, -2.929773365082e-03_dp), &
+       (-3.665468037361e-02_dp, 1.588279833280e-01_dp), &
+       (7.172805181162e-01_dp, 2.021601170434e+00_dp), &
+       (-3.667465185023e-02_dp, 4.101092755680e-03_dp), &
+       (-9.264667663418e-02_dp, -7.175474795234e-03_dp), &
+       (-7.074869091555e-02_dp, -1.985802214801e-02_dp), &
+       (9.468715202102e-02_dp, -3.893799383803e-02_dp), &
+       (-6.712204931923e-02_dp, -1.973534930840e-04_dp), &
+       (-6.636306383228e-02_dp, -1.727447203897e-02_dp), &
+       (-5.347020024583e-02_dp, 1.391036574142e-01_dp), &
+       (-2.533359968533e-01_dp, 6.845356881010e-01_dp), &
+       (1.004767355576e-01_dp, 4.899185166806e-03_dp), &
+       (-2.134699112653e-02_dp, -1.169296993914e-02_dp), &
+       (3.171642032497e-01_dp, -1.101792568396e+00_dp), &
+       (2.874461830022e-02_dp, 5.336005090179e-01_dp), &
+       (4.574893866669e-03_dp, -9.579548299287e-03_dp), &
+       (-6.139455771710e-02_dp, 1.018270143447e-02_dp), &
+       (7.165831846780e-02_dp, -2.488411176947e-01_dp), &
+       (1.837503663482e-02_dp, 8.715615432457e-01_dp), &
+       (7.997367326603e-03_dp, -1.171979015600e-02_dp), &
+       (1.488080964104e-01_dp, 1.576366423933e-02_dp), &
+       (2.581187437752e-04_dp, 6.188942738419e-02_dp), &
+       (6.438904000685e-02_dp, -3.579668365740e-02_dp), &
+       (-5.576939208863e-02_dp, -1.151179970558e-02_dp), &
+       (5.936790952605e-02_dp, 1.921431542356e-02_dp), &
+       (-1.416045434951e-02_dp, -6.351771311969e-03_dp), &
+       (-2.508855976220e-03_dp, 3.181562595579e-02_dp), &
+       (6.699682330974e-03_dp, 9.041763262508e-03_dp), &
+       (-3.247755972645e-02_dp, -8.458087185456e-03_dp), &
+       (2.015776183921e-02_dp, 5.031247792686e-01_dp), &
+       (1.874657434003e+00_dp, 8.043205416116e+00_dp), &
+       (-4.840154233509e-02_dp, 1.217395205710e-02_dp), &
+       (-1.373310553506e-02_dp, 1.068309662181e-02_dp), &
+       (-1.654884806347e-01_dp, 2.340650228669e-01_dp), &
+       (1.548687131709e-01_dp, 1.011694249800e+00_dp), &
+       (9.229883394282e-02_dp, 1.205630515721e-02_dp), &
+       (-9.337777310901e-02_dp, -1.200294984142e-02_dp), &
+       (-5.561200920781e-02_dp, 3.969775065242e-02_dp), &
+       (-2.678446423955e-02_dp, 3.324748893749e-01_dp), &
+       (-6.948768943392e-02_dp, -1.870468445852e-02_dp), &
+       (-1.101024262247e-02_dp, -8.137115192710e-03_dp)], [4, 7, 3])
+! Binding touching pairs of the held-out corpus (orders of the previous table: error
+! 1e-3, 1e-5, 4e-5): vertex, sector angle 34 deg, q 0.17, kd 12, rotated source (angle
+! row); vertex, q 0.17, kd 16; self, q 0.19, kd 12, rotated source.  Nodes bx (3, 6, 2,
+! n) of T and T', k bk, source n x f where brot.  bsum: checksums sum_ab z (a, b) (a +
+! 0.37 b) of L, nL, K, nK at order 44 (order 36 agrees to 2e-12).
+  real(dp), parameter :: bx(3, 6, 2, 3) = reshape([ &
+       0.0_dp, 0.0_dp, 0.025639436_dp, 0.24314364_dp, 0.76423013_dp, 0.49040838_dp, &
+       -0.19197081_dp, 0.0_dp, 0.014354049_dp, 0.013814146_dp, 0.36143839_dp, &
+       0.1481637_dp, -0.09548861_dp, 0.0_dp, 0.015660857_dp, 0.12709171_dp, &
+       0.39946476_dp, 0.19254926_dp, 0.0_dp, 0.0_dp, 0.025639436_dp, -0.40412118_dp, &
+       -0.78106232_dp, 0.20519754_dp, -0.72001348_dp, -0.43867097_dp, 0.18366076_dp, &
+       -0.55404947_dp, -0.61855709_dp, 0.16933607_dp, -0.37222303_dp, -0.2267783_dp, &
+       0.023227904_dp, -0.21234404_dp, -0.41040642_dp, 0.028619051_dp, 0.0_dp, &
+       0.0_dp, -0.002508928_dp, -0.065169568_dp, 0.99069304_dp, 0.082306041_dp, &
+       -0.17372513_dp, 0.0_dp, 0.00019034859_dp, -0.11854067_dp, 0.50362104_dp, &
+       0.019201876_dp, -0.082429013_dp, 0.0_dp, -0.00041573952_dp, -0.032399193_dp, &
+       0.49252521_dp, 0.011221989_dp, 0.0_dp, 0.0_dp, -0.002508928_dp, 0.35295452_dp, &
+       -0.53069204_dp, 0.042953775_dp, 0.78999192_dp, -0.60759343_dp, 0.023281389_dp, &
+       0.57581555_dp, -0.56990682_dp, 0.036843176_dp, 0.38496578_dp, -0.29608237_dp, &
+       0.0016220797_dp, 0.17565261_dp, -0.2641061_dp, 0.0098982268_dp, &
+       -0.46718065_dp, -0.053978044_dp, -0.030202394_dp, 0.51704207_dp, &
+       -0.053978044_dp, -0.20713641_dp, -0.04986142_dp, 0.10795609_dp, &
+       -0.0067382682_dp, 0.22254054_dp, 0.030145357_dp, -0.073477489_dp, &
+       -0.27023962_dp, 0.02244181_dp, -0.0024401481_dp, 0.0034880728_dp, &
+       -0.053978044_dp, -0.012808459_dp, -0.46718065_dp, -0.053978044_dp, &
+       -0.030202394_dp, 0.51704207_dp, -0.053978044_dp, -0.20713641_dp, &
+       -0.04986142_dp, 0.10795609_dp, -0.0067382682_dp, 0.22254054_dp, &
+       0.030145357_dp, -0.073477489_dp, -0.27023962_dp, 0.02244181_dp, &
+       -0.0024401481_dp, 0.0034880728_dp, -0.053978044_dp, -0.012808459_dp &
+       ], [3, 6, 2, 3])
+  complex(dp), parameter :: bk(3) = [ &
+       (11.64651_dp, 2.8911609_dp), (16.0_dp, 0.0_dp), (11.784983_dp, 2.2614558_dp)]
+  logical, parameter :: brot(3) = [.true., .false., .true.]
+  complex(dp), parameter :: bsum(4, 3) = reshape([ &
+       (2.112840295951e-03_dp, 4.877681721045e-04_dp), &
+       (4.041198802137e-03_dp, 7.412915855278e-04_dp), &
+       (-1.247767178204e-04_dp, -3.965123378302e-04_dp), &
+       (-2.517954376246e-04_dp, 9.410004618106e-05_dp), &
+       (1.925487168158e-03_dp, -2.544354349066e-03_dp), &
+       (1.707182295719e-03_dp, -3.014200514351e-04_dp), &
+       (-8.412039989021e-05_dp, -7.955647709695e-05_dp), &
+       (-7.335370664222e-05_dp, 7.221935778543e-06_dp), &
+       (-7.650631885586e-03_dp, 4.213201352335e-04_dp), &
+       (3.321846964645e-01_dp, -3.393647305351e-01_dp), &
+       (2.150653510086e-02_dp, 7.203582036520e-03_dp), &
+       (-7.032897746553e-04_dp, 1.773386472005e-04_dp)], [4, 3])
 ! Flat touching triangles: fa, edge neighbour fb, vertex neighbour fc, fa permuted.
   real(dp), parameter :: fa(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.1_dp, &
        0.3_dp, 0.9_dp, 0.05_dp]
@@ -467,6 +514,8 @@ contains
       call near_curvature()
     case ('touch_orders')
       call touch_orders()
+    case ('touch_bind')
+      call touch_bind()
     case ('forced_order')
       call forced_order()
     case ('reciprocity')
@@ -891,9 +940,9 @@ contains
 
 
 !=========================================================================================
-! Touching routes of degree p, tables as flat_tables on both sides: runs of tpath.  Four
-! block checksums equal tpath within 1e-10; each operator alone equals its block of ops
-! 15 within 1e-13.
+! Touching routes of degree p at order 9, tables as flat_tables on both sides: runs of
+! tpath.  Four block checksums equal tpath within 1e-12; each operator alone equals its
+! block of ops 15 within 1e-13.
 
   subroutine touch_paths(p)
     implicit none
@@ -925,14 +974,14 @@ contains
       call pm_cfamily_set(xs, p, nb, .false., fh, dh, fs, so)
       if (run_r(ir).eq.1) call pm_cfamily_rotate(fs)
       call check(st.eq.0 .and. so.eq.0, 'touching routes: families')
-      call pm_ctested_pair(ft, fs, kc, 15, 0, z(:, :, 1), z(:, :, 2), z(:, :, 3), &
+      call pm_ctested_pair(ft, fs, kc, 15, 9, z(:, :, 1), z(:, :, 2), z(:, :, 3), &
            z(:, :, 4), r(:, :, 1), r(:, :, 2), st)
       call check(st.eq.0, 'touching routes: status')
       do op = 1, 4
         call check(abs(sum(z(:, :, op)*w) - tpath(op, ir, p)).lt. &
-             1.0e-10_dp*sum(abs(z(:, :, op))*w), &
+             1.0e-12_dp*sum(abs(z(:, :, op))*w), &
              'touching routes equal the literals: '//'L nLK nK'(2*op - 1:2*op))
-        call pm_ctested_pair(ft, fs, kc, 2**(op - 1), 0, zo(:, :, 1), zo(:, :, 2), &
+        call pm_ctested_pair(ft, fs, kc, 2**(op - 1), 9, zo(:, :, 1), zo(:, :, 2), &
              zo(:, :, 3), zo(:, :, 4), r(:, :, 1), r(:, :, 2), st)
         call check(st.eq.0 .and. maxval(abs(zo(:, :, op) - z(:, :, op))).le. &
              1.0e-13_dp*maxval(abs(z(:, :, op))), &
@@ -946,48 +995,138 @@ contains
 
 
 !=========================================================================================
-! Frozen touching orders per class and kd band (Table 12.3); + (p - 1).
+! Frozen touching orders (tab:cv-ftouch) at kd band edges, shape bands (q, edge wedge,
+! vertex sector angle), p, thin and rotated rules; fast preset rows (tab:cv-fast).  The
+! out-of-plane vertex pair: sector angle 23 deg, edge-edge angle 49 deg.
 
   subroutine touch_orders()
     implicit none
 
 ! Local variables
-    integer :: n(4)
+    real(dp), parameter :: o(3) = 0, ex(3) = [1.0_dp, 0.0_dp, 0.0_dp]
+    real(dp), parameter :: h = sqrt(3.0_dp)/2
+    real(dp), parameter :: ce(3) = [0.5_dp, h, 0.0_dp]
+    real(dp), parameter :: s1(3) = [0.65089522_dp, 0.65089522_dp, 0.39073113_dp]
+    real(dp), parameter :: s2(3) = [-0.2_dp, -0.2_dp, 0.96_dp]/0.99979998_dp
+    type(pm_cfamily) :: ft, fs
+    real(dp) :: e3(1, 1, 1), e2(1, 1), w
+    integer :: n(4), st, i
+    real(dp), parameter :: wd(3) = [180.0_dp, 60.0_dp, 20.0_dp]
+    character(*), parameter :: wn(3) = ['wedge 180', 'wedge 60 ', 'wedge 20 ']
+! Edge rows: bands 1 to 3 at kd 1; band 3 at kd 12.01, p 2; fast band 1; band 1 at kd
+! 2.01, 8 and 12.01.
+    integer, parameter :: eband(4, 8) = reshape([8, 8, 8, 8, 8, 8, 20, 15, 12, 12, 20, &
+         17, 17, 15, 21, 18, 5, 5, 5, 5, 8, 8, 8, 9, 12, 12, 12, 12, 16, 16, 12, 15], &
+         [4, 8])
+    real(dp), parameter :: ekd(3) = [2.01_dp, 8.0_dp, 12.01_dp]
 
-    call pm_ctouch_order(pm_ckind_self, 4.0_dp, 1, 1.0_dp, n)
-    call check(all(n.eq.[7, 7, 7, 12]), 'self, kd 4')
-    call pm_ctouch_order(pm_ckind_self, 4.1_dp, 1, 1.0_dp, n)
-    call check(all(n.eq.[10, 10, 10, 12]), 'self, kd 4.1')
-    call pm_ctouch_order(pm_ckind_self, 12.1_dp, 2, 1.0_dp, n)
-    call check(all(n.eq.[13, 13, 13, 15]), 'self, kd 12.1, p 2')
-    call pm_ctouch_order(pm_ckind_edge, 4.0_dp, 1, 1.0_dp, n)
-    call check(all(n.eq.[8, 8, 10, 10]), 'edge, kd 4')
-    call pm_ctouch_order(pm_ckind_edge, 6.0_dp, 1, 1.0_dp, n)
-    call check(all(n.eq.10), 'edge, kd 6')
-    call pm_ctouch_order(pm_ckind_edge, 6.1_dp, 1, 1.0_dp, n)
-    call check(all(n.eq.12), 'edge, kd 6.1')
-    call pm_ctouch_order(pm_ckind_edge, 9.0_dp, 2, 1.0_dp, n)
-    call check(all(n.eq.13), 'edge, kd 9, p 2')
-    call pm_ctouch_order(pm_ckind_edge, 16.0_dp, 1, 1.0_dp, n)
-    call check(all(n.eq.14), 'edge, kd 16')
-    call pm_ctouch_order(pm_ckind_vertex, 4.0_dp, 1, 1.0_dp, n)
-    call check(all(n.eq.[9, 12, 9, 12]), 'vertex, kd 4')
-    call pm_ctouch_order(pm_ckind_vertex, 4.1_dp, 3, 1.0_dp, n)
-    call check(all(n.eq.[16, 16, 12, 16]), 'vertex, kd 4.1, p 3')
-    call pm_ctouch_order(pm_ckind_vertex, 13.0_dp, 1, 1.0_dp, n)
-    call check(all(n.eq.[20, 14, 12, 14]), 'vertex, kd 13')
-    call pm_ctouch_order(pm_ckind_vertex, 1.0_dp, 1, 0.119_dp, n)
-    call check(all(n.eq.[9, 18, 15, 18]), 'vertex, thin')
-    call pm_ctouch_order(pm_ckind_edge, 1.0_dp, 1, 0.059_dp, n)
-    call check(all(n.eq.[8, 8, 24, 24]), 'edge, very thin')
-    call pm_ctouch_order(pm_ckind_self, 1.0_dp, 2, 0.12_dp, n)
-    call check(all(n.eq.[8, 8, 8, 13]), 'self, q at the limit')
-    call pm_ctouch_order(pm_ckind_self, 1.0_dp, 1, 0.1_dp, n)
-    call check(all(n.eq.[7, 7, 7, 18]), 'self, thin')
+    call tri_family(o, ex, ce, ft)
+    call pm_ctouch_order(ft, ft, pm_ckind_self, 2.0_dp, n)
+    call check(all(n.eq.[8, 7, 6, 10]), 'self, kd 2')
+    call pm_ctouch_order(ft, ft, pm_ckind_self, 2.01_dp, n)
+    call check(all(n.eq.[8, 7, 7, 10]), 'self, kd 2.01')
+    ft%p = 3
+    call pm_ctouch_order(ft, ft, pm_ckind_self, 13.0_dp, n)
+    call check(all(n.eq.[19, 15, 15, 15]), 'self, kd 13, p 3: n1 plus 3 (p - 1)')
+    call tri_family(o, ex, [0.5_dp, 0.4_dp, 0.0_dp], ft)
+    call pm_ctouch_order(ft, ft, pm_ckind_self, 1.0_dp, n)
+    call check(all(n.eq.[8, 7, 6, 14]), 'self, q 0.4')
+    call tri_family(o, ex, [0.5_dp, 0.2_dp, 0.0_dp], ft)
+    call pm_ctouch_order(ft, ft, pm_ckind_self, 1.0_dp, n)
+    call check(all(n.eq.[9, 8, 7, 21]), 'self, q 0.2')
+    call tri_family(o, ex, [0.5_dp, 0.1_dp, 0.0_dp], ft)
+    call pm_ctouch_order(ft, ft, pm_ckind_self, 1.0_dp, n)
+    call check(all(n.eq.[9, 8, 7, 27]), 'self, thin')
+    call check(all(pm_cfast_touch(ft, ft, pm_ckind_self).eq.[6, 5, 4, 17]), &
+         'fast, self, thin')
+    call tri_family(o, ex, ce, ft)
+    call tri_family(o, [-0.5_dp, h, 0.0_dp], -ex, fs)
+    call pm_ctouch_order(ft, fs, pm_ckind_vertex, 4.0_dp, n)
+    call check(all(n.eq.[9, 7, 9, 7]), 'vertex, sector angle 60')
+    call pm_ctouch_order(ft, fs, pm_ckind_vertex, 13.0_dp, n)
+    call check(all(n.eq.[19, 12, 13, 12]), 'vertex, sector angle 60, kd 13')
+    call check(all(pm_cfast_touch(ft, fs, pm_ckind_vertex).eq.[5, 4, 5, 4]), &
+         'fast, vertex')
+    call tri_family(o, ex, [0.0_dp, 1.0_dp, 0.0_dp], ft)
+    call tri_family(o, s1, s2, fs)
+    call pm_ctouch_order(ft, fs, pm_ckind_vertex, 4.0_dp, n)
+    call check(all(n.eq.[10, 12, 22, 11]), 'vertex, sector angle 23: angle row')
+    call pm_ctouch_order(ft, fs, pm_ckind_vertex, 13.0_dp, n)
+    call check(all(n.eq.[20, 20, 24, 20]), 'vertex, sector angle 23, kd 13: angle row')
+    call check(all(pm_cfast_touch(ft, fs, pm_ckind_vertex).eq.[5, 10, 14, 9]), &
+         'fast, vertex, sector angle 23')
+    call tri_family(o, ex, [0.5_dp, 0.1_dp, 0.0_dp], ft)
+    call tri_family(o, [-0.5_dp, -0.1_dp, 0.0_dp], -ex, fs)
+    call pm_ctouch_order(ft, fs, pm_ckind_vertex, 1.0_dp, n)
+    call check(all(n.eq.[8, 22, 22, 17]), 'vertex, thin')
+    call tri_family(o, ex, ce, ft)
+    do i = 1, 3
+      w = wd(i)*acos(-1.0_dp)/180
+      call tri_family(ex, o, [0.5_dp, h*cos(w), h*sin(w)], fs)
+      call pm_ctouch_order(ft, fs, pm_ckind_edge, 1.0_dp, n)
+      call check(all(n.eq.eband(:, i)), 'edge, '//trim(wn(i)))
+    end do
+    call tri_family(ex, o, [0.5_dp, -h, 0.0_dp], fs)
+    do i = 1, 3
+      call pm_ctouch_order(ft, fs, pm_ckind_edge, ekd(i), n)
+      call check(all(n.eq.eband(:, 5 + i)), 'edge, wedge 180, kd band edges')
+    end do
+    w = wd(3)*acos(-1.0_dp)/180
+    call tri_family(ex, o, [0.5_dp, h*cos(w), h*sin(w)], fs)
+    ft%p = 2
+    call pm_ctouch_order(ft, fs, pm_ckind_edge, 12.01_dp, n)
+    call check(all(n.eq.eband(:, 4)), 'edge, wedge 20, kd 12.01, p 2')
+    e3 = 0
+    e2 = 0
+    call pm_cfamily_set(cnodes([ex, o, [0.5_dp, -h, 0.0_dp]], 0.3_dp), 1, 3, .true., e3, &
+         e2, fs, st)
+    call tri_family(o, ex, ce, ft)
+    call pm_ctouch_order(ft, fs, pm_ckind_edge, 1.0_dp, n)
+    call check(st.eq.0 .and. all(n.eq.eband(:, 1)), 'edge, curved source')
+    call pm_cfamily_rotate(fs)
+    call pm_ctouch_order(ft, fs, pm_ckind_edge, 1.0_dp, n)
+    call check(all(n.eq.eband(:, 1) + 6), 'edge, curved rotated source: plus 6')
+    call check(all(pm_cfast_touch(ft, fs, pm_ckind_edge).eq.eband(:, 5)), 'fast, edge')
 
 ! Finished
     return
   end subroutine touch_orders
+
+
+!=========================================================================================
+! Binding touching pairs (bx): frozen orders against the literals of order 44 within 1e-7
+! of sum_ab |z (a, b)| (a + 0.37 b) per block (previous orders: 2e-7 to 6e-5).
+
+  subroutine touch_bind()
+    implicit none
+
+! Local variables
+    complex(c_double_complex), target :: z(3, 3, 4)
+    real(c_double), target :: r(3, 3, 2)
+    real(dp) :: w(3, 3), sc
+    integer :: st, i, a, b, op
+
+    do b = 1, 3
+      do a = 1, 3
+        w(a, b) = a + 0.37_dp*b
+      end do
+    end do
+    do i = 1, size(bk)
+      st = peakmom_eval_tested_pair_curved(bx(:, :, 1, i), bx(:, :, 2, i), bk(i)%re, &
+           bk(i)%im, 1, merge(2, 1, brot(i)), 1, 3, 3, c_null_ptr, c_null_ptr, &
+           c_null_ptr, c_null_ptr, 15, 0, c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), &
+           c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
+      call check(st.eq.0, 'binding pair: status')
+      do op = 1, 4
+        sc = sum(abs(z(:, :, op))*w)
+        call check(abs(sum(z(:, :, op)*w) - bsum(op, i)).lt.1.0e-7_dp*sc, &
+             'binding pair, frozen orders: '//'L nLK nK'(2*op - 1:2*op))
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine touch_bind
 
 
 !=========================================================================================
@@ -1097,15 +1236,19 @@ contains
     implicit none
 
 ! Local variables
+    type(pm_cfamily) :: ft, fs
     complex(dp) :: z(3, 3, 4), zf(3, 3, 4)
-    real(dp) :: r(3, 3, 2), xt(3, 6), xs(3, 6)
+    real(dp) :: r(3, 3, 2), xt(3, 6), xs(3, 6), e3(1, 1, 1), e2(1, 1)
     integer :: st, n, nrem
 
-    call pm_cnear_order(4.0_dp, n, nrem)
-    call check(n.eq.12 .and. nrem.eq.12, 'near, kd 4: outer 12, remainder 12')
-    call pm_cnear_order(4.1_dp, n, nrem)
-    call check(n.eq.12 .and. nrem.eq.14, 'near, kd 4.1: outer 12, remainder 14')
+    ! Sagitta / chord 0.070 (T), 0.053 (T'): below 0.08.
     call near_pair(xt, xs)
+    call pm_cfamily_set(xt, 1, 3, .true., e3, e2, ft, st)
+    call pm_cfamily_set(xs, 1, 3, .true., e3, e2, fs, st)
+    call pm_cnear_order(ft, fs, 4.0_dp, n, nrem)
+    call check(n.eq.10 .and. nrem.eq.8, 'near, p 1, kd 4: outer 10, remainder 8')
+    call pm_cnear_order(ft, fs, 4.1_dp, n, nrem)
+    call check(n.eq.10 .and. nrem.eq.10, 'near, p 1, kd 4.1: outer 10, remainder 10')
     st = cblocks(xt, xs, kc, 15, 0, z, r)
     st = st + cblocks(xt, xs, kc, 15, 16, zf, r)
     call check(st.eq.0 .and. rel([z], [zf]).lt.1.0e-6_dp, &
@@ -1359,10 +1502,6 @@ contains
     call check(pm_cfast_far(0.7_dp, 3.9_dp, 2).eq.10, 'far, r 0.7, kd 3.9, p 2')
     call check(pm_cfast_far(5.0_dp, 1.5_dp, 3).eq.8, 'far, r 5, kd 1.5, p 3')
     call check(pm_cfast_far(0.29_dp, 0.5_dp, 3).eq.20, 'far, r 0.29, p 3')
-    call check(all(pm_cfast_touch(pm_ckind_vertex, 1, 1.0_dp).eq.[6, 5, 5, 6]), 'vertex')
-    call check(all(pm_cfast_touch(pm_ckind_edge, 2, 1.0_dp).eq.6), 'edge, p 2')
-    call check(all(pm_cfast_touch(pm_ckind_self, 1, 0.1_dp).eq.[5, 5, 5, 12]), &
-         'self, thin')
     do ic = 1, 5
       xt = xc(:, :, 1)
       xs = xc(:, :, min(ic, 3))

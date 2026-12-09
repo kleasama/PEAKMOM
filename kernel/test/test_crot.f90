@@ -2,7 +2,7 @@
 ! against the planar entry with the source n x RWG, all classes; near pair and point
 ! potentials against fine rules (literals from validation/curved_reference.py rot); frozen
 ! against forced orders for RWG and tables of order 2, 3; identity terms; static moments
-! of high degree; series level of the mild band; status.
+! of high degree; series level of the mild band and its path; status.
 ! Runs the checks named on the command line.
 
 program test_crot
@@ -14,7 +14,7 @@ program test_crot
   use pm_geom, only: cross3
   use pm_quadrature, only: pm_gauss_1d
   use pm_cnear, only: pm_cnear_static, pm_cnear_nd, pm_cnear_gmax, pm_crot_weights, &
-       pm_cnear_src, pm_cnear_setup
+       pm_cnear_src, pm_cnear_setup, pm_cnear_potentials
   use pm_api, only: peakmom_eval_tested_pair_curved, peakmom_eval_point_curved, &
        peakmom_eval_pw_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate, pm_cpoint, &
@@ -186,6 +186,8 @@ contains
       call static_high()
     case ('mild_1', 'mild_2')
       call mild(p)
+    case ('mild_path')
+      call mild_path()
     case ('status')
       call status()
     case default
@@ -717,6 +719,112 @@ contains
 ! Finished
     return
   end subroutine mild
+
+
+!=========================================================================================
+! Path of the mild series level (q = 0.012, 19 of 24 terms): checksums of A, Phi, grad
+! Phi, C at three points (remainder 8 x 8; RWG and n x RWG; gradient kernel on and off)
+! and of the blocks of a near pair (order 8; ops 1 and 15) equal the literals within
+! 1e-11.  Literals: this path; remainder 32 differs by <= 9e-10, the pair at order 24 by
+! <= 2e-8.  Forms c3^3, c3 c4 left out: 5e-8 to 1e-7 (review T1).
+
+  subroutine mild_path()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: hp(3) = [0.001_dp, 0.01_dp, 0.05_dp]
+    real(dp), parameter :: dx(3, 3) = reshape([0.0_dp, 0.0_dp, 0.0_dp, 0.2_dp, -0.1_dp, &
+         0.0_dp, -0.3_dp, 0.1_dp, 0.0_dp], [3, 3])
+    ! Checksums (A, Phi, grad Phi, C) of plain g on, off; rotated g on, off.
+    complex(dp), parameter :: refm(4, 4) = reshape([ &
+         (-2.212964113092e+00_dp, -8.676554429392e-01_dp), &
+         (1.060835632833e+01_dp, 4.202033752431e+00_dp), &
+         (1.783735168676e+01_dp, 1.290080000070e-02_dp), &
+         (-4.006425639243e+00_dp, -4.021441588975e-02_dp), &
+         (-2.212964113092e+00_dp, -8.676554429392e-01_dp), &
+         (1.060835632833e+01_dp, 4.202033752431e+00_dp), &
+         (0.000000000000e+00_dp, 0.000000000000e+00_dp), &
+         (0.000000000000e+00_dp, 0.000000000000e+00_dp), &
+         (8.845767847006e-01_dp, 3.620509927915e-01_dp), &
+         (5.148962210091e-05_dp, 1.303510052727e-05_dp), &
+         (1.374316498896e-03_dp, -3.456791415750e-04_dp), &
+         (8.237933024545e+00_dp, 3.721505537885e-01_dp), &
+         (8.845767847006e-01_dp, 3.620509927915e-01_dp), &
+         (5.148962210091e-05_dp, 1.303510052727e-05_dp), &
+         (0.000000000000e+00_dp, 0.000000000000e+00_dp), &
+         (0.000000000000e+00_dp, 0.000000000000e+00_dp)], [4, 4])
+    ! Checksums of L (ops 1), then L, nL, K, nK (ops 15).
+    complex(dp), parameter :: refp(5) = [ &
+         (-2.395951871998e+00_dp, 7.029153200259e+00_dp), &
+         (-2.395951871998e+00_dp, 7.029153200259e+00_dp), &
+         (-8.102154322112e-03_dp, -4.011801762352e-02_dp), &
+         (3.773698506807e-02_dp, 1.575518704085e-03_dp), &
+         (3.652624769307e-01_dp, 2.850422248201e-03_dp)]
+    type(pm_cnear_src), allocatable :: src
+    type(pm_cfamily) :: fam
+    complex(c_double_complex), target :: z(3, 3, 4)
+    real(c_double), target :: r(3, 3, 2)
+    complex(dp) :: a(3, 3), phi(3), g(3, 3), c(3, 3), s(4), sp(5)
+    real(dp) :: x(3, 6), xs(3, 6), nn(3), pt3(3), e3(1, 1, 1), e2(1, 1), e, sc, wv(3, 3)
+    integer :: st, i, j, ic, op
+    logical :: ok, grad
+
+    allocate (src)
+    do j = 1, 3
+      do i = 1, 3
+        wv(i, j) = i + 3*j - 3
+      end do
+    end do
+    e = minval([norm2(vt(4:6) - vt(1:3)), norm2(vt(7:9) - vt(4:6)), &
+         norm2(vt(1:3) - vt(7:9))])
+    x = cnodes(vt, 0.012_dp*e)
+    nn = cross3(x(:, 2) - x(:, 1), x(:, 3) - x(:, 1))
+    nn = nn/norm2(nn)
+    call pm_cfamily_set(x, 1, 3, .true., e3, e2, fam, st)
+    do ic = 1, 4
+      grad = mod(ic, 2).eq.1
+      call pm_cnear_setup(fam%c, 1, 3, fam%fh, fam%dh, kc, 8, grad, ic.gt.2, src)
+      call check(src%lv.eq.1, 'mild path: series level 1')
+      s = 0
+      do i = 1, 3
+        pt3 = sum(x(:, 4:6), 2)/3 + dx(:, i) + hp(i)*nn
+        call pm_cnear_potentials(src, pt3, a, phi, g, c, ok)
+        call check(ok, 'mild path: metric')
+        s(1) = s(1) + sum(wv*a)
+        s(2) = s(2) + sum(wv(1, :)*phi)
+        if (grad) s(3) = s(3) + sum(wv*g)
+        if (grad) s(4) = s(4) + sum(wv*c)
+      end do
+      ! Scale of a pair (A, Phi), (grad Phi, C): Phi of n x f is small against A.
+      do j = 1, merge(4, 2, grad)
+        sc = maxval(abs(refm(2*((j + 1)/2) - 1:2*((j + 1)/2), ic)))
+        call check(abs(s(j) - refm(j, ic)).lt.1.0e-11_dp*sc, &
+             'mild path: checksum '//'A   Phi gPhiC   '(4*j - 3:4*j))
+      end do
+    end do
+    xs = x
+    do i = 1, 6
+      xs(:, i) = x(:, i) + near_shift
+    end do
+    do i = 1, 2
+      op = merge(1, 15, i.eq.1)
+      st = peakmom_eval_tested_pair_curved(cnodes(vt, near_bulge(1)), xs, kc%re, kc%im, &
+           rwg, rwg, 1, 3, 3, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, op, 8, &
+           c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), &
+           c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
+      call check(st.eq.0, 'mild path: near pair status')
+      do j = 1, merge(1, 4, i.eq.1)
+        sp(j + i - 1) = sum(wv*z(:, :, j))
+      end do
+    end do
+    do j = 1, 5
+      call check(abs(sp(j) - refp(j)).lt.1.0e-11_dp*abs(refp(j)), &
+           'mild path: near pair checksum')
+    end do
+
+! Finished
+    return
+  end subroutine mild_path
 
 
 !=========================================================================================

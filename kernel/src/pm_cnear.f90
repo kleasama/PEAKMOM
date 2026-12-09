@@ -1,6 +1,6 @@
 ! Curved near route: potentials of the functions of a quadratic triangle T' at a point x.
 ! Handbook section 12.2.  Kernels 4 pi g = e^(ikR)/R and 4 pi g'/R; odd powers of R by the
-! series about the nearest point u0 (three Newton steps, centred):
+! series about the nearest point u0 (four Newton steps, centred):
 !   R^2 = R0^2 + c3 + c4,  R0^2 = w^2 + |s|^2,  s = L^T (u - u0),  G = L L^T.
 ! Terms c3^i c4^l R0^d in closed form (static moments M^d_ab of the image triangle T*, no
 ! division by w^2 or r_l^2), remainder by a fixed rule on T'.
@@ -29,6 +29,7 @@ module pm_cnear
   public :: pm_cnear_static
   public :: pm_cnear_rem_max
   public :: pm_cnear_gmax, pm_cnear_nd
+  public :: pm_cnear_closest, pm_cnear_line, pm_cnear_tri_dist
 
 ! Constant definitions
 ! Weight degrees p + 1 (g) and p + 3 (g'/R); monomials u^a v^b, index (a + b)(a + b + 1)/2
@@ -51,41 +52,53 @@ module pm_cnear
 ! Remainder rule: at most pm_cnear_rem_max points per dimension.
   integer, parameter :: pm_cnear_rem_max = 32
   integer, parameter :: nrm = pm_cnear_rem_max**2
-! Static moments M^d_ab: d = 2 id - 11, id = 0 .. nd; a + b <= gmax.
+! Static moments M^d_ab: d = 2 id - 11, id = 0 .. nd; a + b <= gmax; a + b <= 1 at nd.
   integer, parameter :: pm_cnear_nd = 12
   integer, parameter :: pm_cnear_gmax = 12 + wtop
   integer, parameter :: nd = pm_cnear_nd, gmax = pm_cnear_gmax
-! Edge integrals J^d_c: d = 2 jd - 9, jd = 0 .. njj; lanes of the edge sums: jd = 0 .. nj.
-  integer, parameter :: nj = 11
-  integer, parameter :: njj = 12
+! Edge integrals J^d_c: d = 2 jd - 9, jd = 0 .. njj; lanes of the edge sums: jd = 0 .. nj
+! (blocks of 4).
+  integer, parameter :: nj = 15
+  integer, parameter :: njj = 15
 ! Edge series, eq. (12.14) second line: if r^2 < series_u R^2 at the near end.
   real(dp), parameter :: series_u = 0.2_dp
   integer, parameter :: series_terms = 24
   real(dp), parameter :: w_min = 1.0e-150_dp
-! Newton steps of the nearest point.
-  integer, parameter :: newton = 3
+! Newton steps of the nearest point.  The centred frame drops the linear term: three
+! steps leave it at sagitta / chord 0.14 (grad phi 2e-6 at height 0.002).
+  integer, parameter :: newton = 4
+! Closest points of two quadratic maps: start grid step 1 / close_grid, then close_steps
+! Gauss-Newton steps.
+  integer, parameter :: close_grid = 4, close_steps = 6
 ! Series terms at the frozen levels Q = 2 (g), Q = 1 (g'/R), eq. (12.11): group, power d
 ! of R0, powers of c3 and c4, coefficient.  Groups: 1 g, a_-1 = 1; 2 g, a_1 = -k^2/2;
-! 3 g'/R, a_-3 = -1; 4 g'/R, a_-1 = -k^2/2; 5 g'/R, a_1 = k^4/8.
-  integer, parameter :: nterm = 22, nterm_g = 8, ngroup = 5
-  integer, parameter :: tg(nterm) = [1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, &
-       4, 4, 4, 4, 5]
-  integer, parameter :: td(nterm) = [-1, -3, -5, -7, -3, -5, 1, -1, -3, -5, -7, -9, -11, &
-       -5, -7, -9, -7, -1, -3, -5, -3, 1]
-  integer, parameter :: ti(nterm) = [0, 1, 2, 3, 0, 1, 0, 1, 0, 1, 2, 3, 4, 0, 1, 2, 0, &
-       0, 1, 2, 0, 0]
-  integer, parameter :: tl(nterm) = [0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, &
-       0, 0, 0, 1, 0]
+! 3 g, a_3 = k^4/24; 4 g'/R, a_-3 = -1; 5 g'/R, a_-1 = -k^2/2; 6 g'/R, a_1 = k^4/8;
+! 7 g'/R, a_3 = -k^6/144.  Groups 3, 7: term R0^3 only (its part w^5 at the foot is out
+! of reach of a fixed rule: 2e-6 at kd 16, height 0.005).
+  integer, parameter :: nterm = 24, nterm_g = 9, ngroup = 7, ngroup_g = 3
+  integer, parameter :: tg(nterm) = [1, 1, 1, 1, 1, 1, 2, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, &
+       4, 5, 5, 5, 5, 6, 7]
+  integer, parameter :: td(nterm) = [-1, -3, -5, -7, -3, -5, 1, -1, 3, -3, -5, -7, -9, &
+       -11, -5, -7, -9, -7, -1, -3, -5, -3, 1, 3]
+  integer, parameter :: ti(nterm) = [0, 1, 2, 3, 0, 1, 0, 1, 0, 0, 1, 2, 3, 4, 0, 1, 2, &
+       0, 0, 1, 2, 0, 0, 0]
+  integer, parameter :: tl(nterm) = [0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, &
+       2, 0, 0, 0, 1, 0, 0]
   real(dp), parameter :: tc(nterm) = [1.0_dp, -0.5_dp, 0.375_dp, -0.3125_dp, -0.5_dp, &
-       0.75_dp, 1.0_dp, 0.5_dp, 1.0_dp, -1.5_dp, 1.875_dp, -2.1875_dp, 2.4609375_dp, &
-       -1.5_dp, 3.75_dp, -6.5625_dp, 1.875_dp, 1.0_dp, -0.5_dp, 0.375_dp, -0.5_dp, 1.0_dp]
+       0.75_dp, 1.0_dp, 0.5_dp, 1.0_dp, 1.0_dp, -1.5_dp, 1.875_dp, -2.1875_dp, &
+       2.4609375_dp, -1.5_dp, 3.75_dp, -6.5625_dp, 1.875_dp, 1.0_dp, -0.5_dp, 0.375_dp, &
+       -0.5_dp, 1.0_dp, 1.0_dp]
 ! Series levels: 0 frozen; 1 mild band (sagitta / chord of the source <= mild_q): terms
-! 4, 6, 13, 16, 17 out.  Terms of level lv: tset(1:tnt(lv), lv), g terms first.
+! 4, 6, 14, 17, 18 out.  Terms of level lv: tset(1:tnt(lv), lv), g terms first.
   real(dp), parameter :: mild_q = 0.015_dp
-  integer, parameter :: tng(0:1) = [8, 6], tnt(0:1) = [22, 17]
+! Groups 3, 7 (R0^3) only for distance R0 / largest chord below r3_ratio: farther from
+! a curved source the forms in c3 / R0^2 do not converge on T' (k^6 R0^3 scales the
+! error).
+  real(dp), parameter :: r3_ratio = 0.1_dp
+  integer, parameter :: tng(0:1) = [9, 7], tnt(0:1) = [24, 19]
   integer, parameter :: tset(nterm, 0:1) = reshape([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, &
-       12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 1, 2, 3, 5, 7, 8, 9, 10, 11, 12, 14, &
-       15, 18, 19, 20, 21, 22, 0, 0, 0, 0, 0], [nterm, 2])
+       12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 1, 2, 3, 5, 7, 8, 9, 10, 11, &
+       12, 13, 15, 16, 19, 20, 21, 22, 23, 24, 0, 0, 0, 0, 0], [nterm, 2])
 ! Form c3^i c4^l: number fid(i, l), degree 3 i + 4 l <= fmax.
   integer, parameter :: nform = 9, fmax = 12
   integer, parameter :: fid(0:4, 0:2) = reshape([1, 2, 3, 4, 5, 6, 8, 9, 0, 0, 7, 0, 0, &
@@ -96,14 +109,14 @@ module pm_cnear
 ! derivatives h, quartic c4; monomial coefficients wf (J fh, dh; degree p + 1) and wy
 ! (y x J fh, y dh; degree p + 3) of the nbf functions; remainder rule ur, wr, yr = y(ur),
 ! mv = monomials at ur; degree range lo .. hi of M^d_ab per d; grad: g'/R wanted.
-! Weight degrees dg, dk with n1, n3 monomials; series level lv.  rot: source n x f;
-! fm (lane, m, 1:2) = monomial coefficients of fh; bx (lane, 4, nr) = n x J fh, div_s at
-! ur (lanes of functions).
+! Weight degrees dg, dk with n1, n3 monomials; series level lv; l2 = largest chord^2.
+! rot: source n x f; fm (lane, m, 1:2) = monomial coefficients of fh; bx (lane, 4, nr) =
+! n x J fh, div_s at ur (lanes of functions).
   type pm_cnear_src
     integer :: p = 0, nbf = 0, nr = 0, n1 = 0, n3 = 0, dg = 0, dk = 0, lv = 0
     logical :: grad = .false., rot = .false.
     complex(dp) :: k
-    real(dp) :: c(3, 6), e(3, 2), gi(3), h(3, 3), c4(0:4)
+    real(dp) :: c(3, 6), e(3, 2), gi(3), h(3, 3), c4(0:4), l2
     real(dp) :: wf(4, nmp, pm_max_bf), wy(6, nmp, pm_max_bf), fm(pm_max_bf, mf, 2)
     real(dp) :: ur(2, nrm), wr(nrm), yr(3, nrm), mv(nmp, nrm)
     real(dp), allocatable :: bx(:, :, :)
@@ -178,6 +191,8 @@ contains
          norm2(c(:, 3) + c(:, 6)), norm2(c(:, 4) - c(:, 5) + c(:, 6))/ &
          norm2(c(:, 3) + c(:, 6) - c(:, 2) - c(:, 4)))/4
     src%lv = merge(1, 0, sq.le.mild_q)
+    src%l2 = (max(norm2(c(:, 2) + c(:, 4)), norm2(c(:, 3) + c(:, 6)), &
+         norm2(c(:, 3) + c(:, 6) - c(:, 2) - c(:, 4))))**2
     src%dg = p + merge(rot_d, 1, rot)
     src%dk = src%dg + 2
     src%n1 = (src%dg + 1)*(src%dg + 2)/2
@@ -380,6 +395,204 @@ contains
 
 
 !=========================================================================================
+! Closest points of the quadratic maps a and b (3, 6), coefficients of 1, s1, s2, s1^2,
+! s1 s2, s2^2, with na and nb variables (0 point, 1 curve on [0, 1], 2 surface, free):
+! parameters s (na), t (nb) and distance d = |a(s) - b(t)|.  Start: least distance on the
+! grid of step 1 / close_grid (surfaces: s1 + s2 <= 1); then close_steps Gauss-Newton
+! steps, curve variables held at an end while the gradient points out.
+
+  pure subroutine pm_cnear_closest(a, na, b, nb, s, t, d)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: a(3, 6), b(3, 6)
+    integer, value :: na, nb
+    real(dp), intent(out) :: s(2), t(2), d
+
+! Local variables
+    integer, parameter :: ng = (close_grid + 1)*(close_grid + 2)/2
+    real(dp) :: ga(2, ng), gb(2, ng), ya(3, ng), yb(3, ng), z(4), r(3), jm(3, 4)
+    real(dp) :: g(4), h(4, 4), best, e
+    integer :: n, ma, mb, i, j, l, it, nf, f(4)
+    logical :: cut
+
+    ! Start grid of each map: a point, close_grid + 1 points or the triangle grid.
+    call grid(na, ga, ma)
+    call grid(nb, gb, mb)
+    do i = 1, ma
+      ya(:, i) = eval(a, ga(:, i))
+    end do
+    do j = 1, mb
+      yb(:, j) = eval(b, gb(:, j))
+    end do
+    best = huge(best)
+    do i = 1, ma
+      do j = 1, mb
+        e = sum((ya(:, i) - yb(:, j))**2)
+        if (e.lt.best) then
+          best = e
+          s = ga(:, i)
+          t = gb(:, j)
+        end if
+      end do
+    end do
+    n = na + nb
+    z(1:na) = s(1:na)
+    z(na + 1:n) = t(1:nb)
+    do it = 1, close_steps
+      s(1:na) = z(1:na)
+      t(1:nb) = z(na + 1:n)
+      r = eval(a, s) - eval(b, t)
+      call tangents(a, s, na, jm(:, 1:na))
+      call tangents(b, t, nb, jm(:, na + 1:n))
+      jm(:, na + 1:n) = -jm(:, na + 1:n)
+      ! Free variables: not a curve variable at an end with the gradient out.
+      nf = 0
+      do i = 1, n
+        g(i) = dot_product(jm(:, i), r)
+        cut = (i.le.na .and. na.eq.1) .or. (i.gt.na .and. nb.eq.1)
+        if (cut .and. ((z(i).le.0 .and. g(i).gt.0) .or. (z(i).ge.1 .and. &
+             g(i).lt.0))) cycle
+        nf = nf + 1
+        f(nf) = i
+      end do
+      if (nf.eq.0) exit
+      do i = 1, nf
+        do j = 1, nf
+          h(i, j) = dot_product(jm(:, f(i)), jm(:, f(j)))
+        end do
+        h(i, i) = h(i, i)*(1 + 1.0e-12_dp) + tiny(1.0_dp)
+        g(i) = -dot_product(jm(:, f(i)), r)
+      end do
+      ! Cholesky solve of h dz = g.
+      do j = 1, nf
+        h(j, j) = sqrt(h(j, j) - sum(h(j, 1:j - 1)**2))
+        do i = j + 1, nf
+          h(i, j) = (h(i, j) - sum(h(i, 1:j - 1)*h(j, 1:j - 1)))/h(j, j)
+        end do
+      end do
+      do i = 1, nf
+        g(i) = (g(i) - sum(h(i, 1:i - 1)*g(1:i - 1)))/h(i, i)
+      end do
+      do i = nf, 1, -1
+        g(i) = (g(i) - sum(h(i + 1:nf, i)*g(i + 1:nf)))/h(i, i)
+      end do
+      do l = 1, nf
+        i = f(l)
+        z(i) = z(i) + g(l)
+        cut = (i.le.na .and. na.eq.1) .or. (i.gt.na .and. nb.eq.1)
+        if (cut) z(i) = min(max(z(i), 0.0_dp), 1.0_dp)
+      end do
+    end do
+    s(1:na) = z(1:na)
+    t(1:nb) = z(na + 1:n)
+    d = norm2(eval(a, s) - eval(b, t))
+
+! Finished
+    return
+
+  contains
+
+    ! Start grid of a map with nv variables: points gg (2, m).
+    pure subroutine grid(nv, gg, m)
+      integer, intent(in) :: nv
+      real(dp), intent(out) :: gg(2, ng)
+      integer, intent(out) :: m
+      integer :: i1, i2
+
+      gg = 0
+      m = 1
+      if (nv.eq.0) return
+      m = 0
+      do i1 = 0, close_grid
+        do i2 = 0, merge(close_grid - i1, 0, nv.eq.2)
+          m = m + 1
+          gg(:, m) = [i1, i2]/real(close_grid, dp)
+        end do
+      end do
+    end subroutine grid
+
+    ! Point of the map c at parameters q.
+    pure function eval(c, q) result(y)
+      real(dp), intent(in) :: c(3, 6), q(2)
+      real(dp) :: y(3)
+
+      y = c(:, 1) + q(1)*(c(:, 2) + q(1)*c(:, 4) + q(2)*c(:, 5)) + &
+           q(2)*(c(:, 3) + q(2)*c(:, 6))
+    end function eval
+
+    ! Tangents jt (3, nv) of the map c at parameters q.
+    pure subroutine tangents(c, q, nv, jt)
+      real(dp), intent(in) :: c(3, 6), q(2)
+      integer, intent(in) :: nv
+      real(dp), intent(out) :: jt(:, :)
+
+      if (nv.ge.1) jt(:, 1) = c(:, 2) + 2*q(1)*c(:, 4) + q(2)*c(:, 5)
+      if (nv.eq.2) jt(:, 2) = c(:, 3) + q(1)*c(:, 5) + 2*q(2)*c(:, 6)
+    end subroutine tangents
+  end subroutine pm_cnear_closest
+
+
+!=========================================================================================
+! Curve q (3, 6) (coefficients of 1, t, t^2 in columns 1, 2, 4) of the map c (3, 6) on the
+! reference line r0 + t dr.
+
+  pure subroutine pm_cnear_line(c, r0, dr, q)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: c(3, 6), r0(2), dr(2)
+    real(dp), intent(out) :: q(3, 6)
+
+    q = 0
+    q(:, 1) = c(:, 1) + r0(1)*(c(:, 2) + r0(1)*c(:, 4) + r0(2)*c(:, 5)) + &
+         r0(2)*(c(:, 3) + r0(2)*c(:, 6))
+    q(:, 2) = dr(1)*(c(:, 2) + 2*r0(1)*c(:, 4) + r0(2)*c(:, 5)) + &
+         dr(2)*(c(:, 3) + r0(1)*c(:, 5) + 2*r0(2)*c(:, 6))
+    q(:, 4) = dr(1)*(dr(1)*c(:, 4) + dr(2)*c(:, 5)) + dr(2)*dr(2)*c(:, 6)
+
+! Finished
+    return
+  end subroutine pm_cnear_line
+
+
+!=========================================================================================
+! Distance d of the point x to the closed curved triangle c (3, 6); r: reference point of
+! the closest point.
+
+  pure subroutine pm_cnear_tri_dist(c, x, d, r)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: c(3, 6), x(3)
+    real(dp), intent(out) :: d, r(2)
+
+! Local variables
+    real(dp), parameter :: corner(2, 4) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
+         0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp], [2, 4])
+    real(dp) :: p(3, 6), q(3, 6), s(2), t(2), de
+    integer :: l
+
+    p = 0
+    p(:, 1) = x
+    call pm_cnear_closest(p, 0, c, 2, s, r, d)
+    if (r(1).ge.0 .and. r(2).ge.0 .and. r(1) + r(2).le.1) return
+    d = huge(d)
+    do l = 1, 3
+      call pm_cnear_line(c, corner(:, l), corner(:, l + 1) - corner(:, l), q)
+      call pm_cnear_closest(p, 0, q, 1, s, t, de)
+      if (de.lt.d) then
+        d = de
+        r = corner(:, l) + t(1)*(corner(:, l + 1) - corner(:, l))
+      end if
+    end do
+
+! Finished
+    return
+  end subroutine pm_cnear_tri_dist
+
+
+!=========================================================================================
 ! Rotated weights at the reference point u, eq. (12.21), of the functions in lanes 1 to
 ! nv: w (a, 1:3) = n x J fh_a |j1 x j2| and w (a, 4) = div_s (n x f_a) |j1 x j2|; map c,
 ! monomial coefficients fm (lane, m, 1:2).
@@ -562,7 +775,7 @@ contains
     integer :: jh4(0:gmax), jl4, j1, cur, prv
     real(dp) :: fs, ts, qa, qp
     logical :: xd
-    real(dp) :: jt(0:gmax, 0:njj), pp(-13:17), pq(-13:17), ba(0:gmax)
+    real(dp) :: jt(0:gmax, 0:njj), pp(-13:23), pq(-13:23), ba(0:gmax)
     real(dp) :: cen(2), a(2), b(2), t(2), mo(2), p, sm, sp, r2, rm, rp, f1, f2, e, len
     real(dp) :: near, far, an, af, in2, if2, ck, tot, r(3, 3), rn(3), num, den, om
     integer :: glo(0:nj), ghi(0:nj), gtop, l, lb, d, jd, c, k, ia, ib, g, id
@@ -617,7 +830,7 @@ contains
         pp(-d) = pp(2 - d)*pp(-1)*pp(-1)
         pq(-d) = pq(2 - d)*pq(-1)*pq(-1)
       end do
-      do d = 15, 17, 2
+      do d = 15, 23, 2
         pp(d) = pp(d - 2)*rp*rp
         pq(d) = pq(d - 2)*rm*rm
       end do
@@ -729,6 +942,11 @@ contains
       d = 2*id - 11
       md(0, 0, id) = (ps(id - 1) + d*w*w*md(0, 0, id - 1))/(d + 2)
     end do
+    ! Degree 1 at nd: edge sums only.
+    if (hi(nd).ge.1) then
+      md(1, 0, nd) = s1(nd, 0, 0)/(2*nd - 9)
+      md(0, 1, nd) = s2(nd, 0)/(2*nd - 9)
+    end if
     do id = nd - 1, 0, -1
       d = 2*id - 11
       do g = max(lo(id), 1), hi(id)
@@ -827,7 +1045,7 @@ contains
     real(dp) :: t(0:fmax), ab(nm, ngroup), ct(nm, nm), pmr(nm, ngroup), e
     real(dp) :: abt(0:wtop, 0:wtop, ngroup)
     real(dp) :: r(nrm), er(nrm), ei(nrm), s1, s2, r0, i1, i2, c3v, c4v, tv(nrm, ngroup)
-    real(dp) :: p3(nrm, 0:4), p4(nrm, 0:2), ip(nrm, 0:6), dv(3)
+    real(dp) :: p3(nrm, 0:4), p4(nrm, 0:2), ip(nrm, -1:6), dv(3)
     integer, parameter :: nch = 32
     real(dp) :: pr(nm + 2), pi(nm + 2), qr(nm + 2), qi(nm + 2), wq(nrm, 4)
     real(dp) :: mqv(nch, nm), ru(nch), rv(nch)
@@ -912,7 +1130,7 @@ contains
     end if
 
     ! Add-back, eq. (12.13): ab(m, group) = int s1^a s2^b T ds / det L.
-    ngr = merge(ngroup, 2, src%grad)
+    ngr = merge(ngroup, ngroup_g, src%grad)
     nt = merge(tnt(src%lv), tng(src%lv), src%grad)
     ! Columns ib of abt: contiguous in a, as md.
     abt = 0
@@ -922,7 +1140,7 @@ contains
       id = (td(i) + 11)/2
       deg = 3*ti(i) + 4*tl(i)
       t = tc(i)*hf(:, fid(ti(i), tl(i)))
-      dw = merge(src%dg, src%dk, grp.le.2)
+      dw = merge(src%dg, src%dk, grp.le.ngroup_g)
       do ib = 0, dw
         do j = 0, deg
           abt(0:dw - ib, ib, grp) = abt(0:dw - ib, ib, grp) + &
@@ -931,7 +1149,7 @@ contains
       end do
     end do
     do grp = 1, ngr
-      dw = merge(src%dg, src%dk, grp.le.2)
+      dw = merge(src%dg, src%dk, grp.le.ngroup_g)
       do ia = 0, dw
         do ib = 0, dw - ia
           ab(mi(ia, ib), grp) = abt(ia, ib, grp)
@@ -975,7 +1193,7 @@ contains
     end do
     det = l11*l22
     do grp = 1, ngr
-      do deg = 0, merge(src%dg, src%dk, grp.le.2)
+      do deg = 0, merge(src%dg, src%dk, grp.le.ngroup_g)
         i = merge(mi(deg, 0), 1, src%rot)
         j = mi(0, deg)
         do m = mi(deg, 0), j
@@ -984,11 +1202,15 @@ contains
       end do
     end do
     nt = merge(tnt(src%lv), tng(src%lv), src%grad)
-    fac = [cmplx(1.0_dp, 0.0_dp, dp), -src%k**2/2, cmplx(-1.0_dp, 0.0_dp, dp), &
-         -src%k**2/2, src%k**4/8]
-    pm(1:src%n1) = pmr(1:src%n1, 1) + fac(2)*pmr(1:src%n1, 2)
-    if (src%grad) qm(1:src%n3) = fac(3)*pmr(1:src%n3, 3) + fac(4)*pmr(1:src%n3, 4) + &
-         fac(5)*pmr(1:src%n3, 5)
+    fac = [cmplx(1.0_dp, 0.0_dp, dp), -src%k**2/2, src%k**4/24, &
+         cmplx(-1.0_dp, 0.0_dp, dp), -src%k**2/2, src%k**4/8, -src%k**6/144]
+    if (w2.gt.r3_ratio**2*src%l2) then
+      fac(3) = 0
+      fac(7) = 0
+    end if
+    pm(1:src%n1) = pmr(1:src%n1, 1) + fac(2)*pmr(1:src%n1, 2) + fac(3)*pmr(1:src%n1, 3)
+    if (src%grad) qm(1:src%n3) = fac(4)*pmr(1:src%n3, 4) + fac(5)*pmr(1:src%n3, 5) + &
+         fac(6)*pmr(1:src%n3, 6) + fac(7)*pmr(1:src%n3, 7)
 
     ! Remainder (kernel - T) on the fixed rule, eq. (12.15).
     do q = 1, src%nr
@@ -1013,6 +1235,7 @@ contains
       ip(q, 4) = ip(q, 3)*i2
       ip(q, 5) = ip(q, 4)*i2
       ip(q, 6) = ip(q, 5)*i2
+      ip(q, -1) = r0*ip(q, 0)
       p3(q, 0) = 1
       p3(q, 1) = c3v
       p3(q, 2) = c3v*c3v
@@ -1042,12 +1265,13 @@ contains
       if (src%rot) then
         ! Series weights wq (point, 1:4) for the monomials of rho; kernel weights gq
         ! (point, 1:2) and kappa D, kq (point, 1:6), for the exact weights.
-        wq(q, 1) = -src%wr(q)*(tv(q, 1) + real(fac(2))*tv(q, 2))
-        wq(q, 2) = -src%wr(q)*aimag(fac(2))*tv(q, 2)
+        wq(q, 1) = -src%wr(q)*(tv(q, 1) + real(fac(2))*tv(q, 2) + real(fac(3))*tv(q, 3))
+        wq(q, 2) = -src%wr(q)*(aimag(fac(2))*tv(q, 2) + aimag(fac(3))*tv(q, 3))
         gq(q, 1) = src%wr(q)*s1
         gq(q, 2) = src%wr(q)*s2
         if (src%grad) then
-          vd = -src%wr(q)*(fac(3)*tv(q, 3) + fac(4)*tv(q, 4) + fac(5)*tv(q, 5))
+          vd = -src%wr(q)*(fac(4)*tv(q, 4) + fac(5)*tv(q, 5) + fac(6)*tv(q, 6) + &
+               fac(7)*tv(q, 7))
           wq(q, 3) = real(vd)
           wq(q, 4) = aimag(vd)
           kap = -(ik*r(q) - 1)*cmplx(gq(q, 1), gq(q, 2), dp)*i1*i1
@@ -1057,11 +1281,11 @@ contains
         cycle
       end if
       ! Weights wq (point, 1:4) of (kernel - T) for the monomials of u.
-      wq(q, 1) = src%wr(q)*(s1 - tv(q, 1) - real(fac(2))*tv(q, 2))
-      wq(q, 2) = src%wr(q)*(s2 - aimag(fac(2))*tv(q, 2))
+      wq(q, 1) = src%wr(q)*(s1 - tv(q, 1) - real(fac(2))*tv(q, 2) - real(fac(3))*tv(q, 3))
+      wq(q, 2) = src%wr(q)*(s2 - aimag(fac(2))*tv(q, 2) - aimag(fac(3))*tv(q, 3))
       if (src%grad) then
-        vd = (ik*r(q) - 1)*cmplx(s1, s2, dp)*i1*i1 - fac(3)*tv(q, 3) - &
-             fac(4)*tv(q, 4) - fac(5)*tv(q, 5)
+        vd = (ik*r(q) - 1)*cmplx(s1, s2, dp)*i1*i1 - fac(4)*tv(q, 4) - &
+             fac(5)*tv(q, 5) - fac(6)*tv(q, 6) - fac(7)*tv(q, 7)
         wq(q, 3) = src%wr(q)*real(vd)
         wq(q, 4) = src%wr(q)*aimag(vd)
       end if

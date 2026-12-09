@@ -14,14 +14,14 @@ module pm_curved
   use pm_quadrature, only: pm_gauss_1d, pm_gauss_max_n, pm_sinh_max, pm_tri_rule, &
        pm_tri_index, pm_tri_max_degree, pm_tri_max_points
   use pm_tables, only: tri_start
-  use pm_geom, only: cross3, tri_check, tri_normal, pt_tri, pt_seg_at, seg_seg_at, &
-       seg_tri_at
+  use pm_geom, only: cross3, tri_check
   use pm_far, only: pm_eik
   use pm_pw, only: pm_pw_order
   use pm_compose, only: pm_max_bf
-  use pm_near, only: pm_near_level, pm_near_center, pm_near_collapsed, pm_near_line
+  use pm_near, only: pm_near_level, pm_near_center, pm_near_line
   use pm_cnear, only: pm_cnear_src, pm_cnear_setup, pm_cnear_potentials, &
-       pm_cnear_monomials, pm_crot_weights
+       pm_cnear_monomials, pm_crot_weights, pm_cnear_closest, pm_cnear_line, &
+       pm_cnear_tri_dist
 
   implicit none
 
@@ -80,21 +80,38 @@ module pm_curved
        32, 32, 30, 28, 26, 26, 26, 26, 26, 26, 24, 26, 26, 26, 26, 24, 22, 24, 18, 18, &
        18, 18, 22, 24, 14, 14, 17, 17, 22, 24, 14, 14, 17, 17, 22, 24, 14, 14, 14, 17, &
        20, 22], [6, 7, 3, 2])
-! Frozen touching orders at p = 1 (Table 12.3): n (4) per kd band (limits touch_kd) of
-! vertex, edge, self.
-  real(dp), parameter :: touch_kd(3, 3) = reshape([4.0_dp, 12.0_dp, 12.0_dp, 4.0_dp, &
-       6.0_dp, 12.0_dp, 4.0_dp, 12.0_dp, 12.0_dp], [3, 3])
-  integer, parameter :: touch_n(4, 4, 3) = reshape([ &
-       9, 12, 9, 12, 14, 14, 10, 14, 14, 14, 10, 14, 20, 14, 12, 14, &
-       8, 8, 10, 10, 10, 10, 10, 10, 12, 12, 12, 12, 14, 14, 14, 14, &
-       7, 7, 7, 12, 10, 10, 10, 12, 10, 10, 10, 12, 12, 12, 12, 14], [4, 4, 3])
-! Fast preset (order -1, kd < fast_kd; entry error 1e-4): touching n (4) of vertex, edge,
-! self; near outer base order and remainder points; far rule degree fast_d (kd band of
-! far_kd, r band, p).
+! Frozen touching orders at p = 1 (tab:cv-ftouch): n (4) per kd band (limits touch_kd),
+! shape band and class (vertex, edge, self).  Shape band of q (least height / diameter)
+! and the pair angle a (pair_angle): 1 + count (q < touch_qb (i) or a < touch_ab (i)).
+! Vertex pair, a < touch_ab (1), q >= touch_q (1): row touch_na (3e-7 for a >= 25 deg;
+! to 3e-4 below).  kd > touch_kd (4): n (1) plus 2 (p - 1).
+  real(dp), parameter :: touch_kd(4) = [2.0_dp, 4.0_dp, 8.0_dp, 12.0_dp]
+  real(dp), parameter :: touch_qb(2) = [0.65_dp, 0.3_dp]
+  real(dp), parameter :: touch_ab(2, 3) = reshape([45.0_dp, 0.0_dp, 90.0_dp, 30.0_dp, &
+       0.0_dp, 0.0_dp], [2, 3])
+  integer, parameter :: touch_n(4, 5, 3, 3) = reshape([ &
+       8, 7, 9, 7, 9, 7, 9, 7, 13, 9, 10, 9, 16, 11, 11, 10, 19, 12, 13, 12, &
+       8, 8, 15, 8, 9, 9, 14, 9, 13, 12, 15, 10, 17, 14, 16, 12, 20, 15, 16, 14, &
+       8, 16, 16, 11, 9, 16, 15, 11, 12, 17, 16, 12, 15, 17, 16, 15, 18, 18, 17, 17, &
+       8, 8, 8, 8, 8, 8, 8, 9, 12, 12, 12, 12, 12, 12, 12, 12, 16, 16, 12, 15, &
+       8, 8, 20, 15, 8, 8, 20, 15, 8, 8, 20, 15, 10, 10, 20, 15, 12, 12, 20, 15, &
+       12, 12, 20, 17, 12, 12, 20, 17, 12, 12, 20, 17, 12, 12, 20, 17, 14, 14, 20, 17, &
+       8, 7, 6, 10, 8, 7, 7, 10, 9, 9, 9, 10, 11, 11, 11, 11, 13, 13, 13, 13, &
+       8, 7, 6, 14, 8, 7, 6, 14, 9, 9, 9, 14, 11, 11, 11, 14, 13, 13, 13, 15, &
+       9, 8, 7, 21, 8, 7, 6, 21, 9, 9, 8, 21, 10, 10, 10, 21, 12, 12, 11, 21], &
+       [4, 5, 3, 3])
+  integer, parameter :: touch_na(4, 5) = reshape([ &
+       7, 12, 24, 11, 10, 12, 22, 11, 11, 13, 22, 12, 16, 16, 24, 16, 20, 20, 24, 20], &
+       [4, 5])
+! Fast preset (order -1, kd < fast_kd; entry error 3e-4): touching n (4) per band (1
+! regular, 2 other) of vertex, edge, self, vertex angle row fast_na; near outer base
+! order and remainder points; far rule degree fast_d (kd band of far_kd, r band, p).
   real(dp), parameter :: fast_kd = 4.0_dp
-  integer, parameter :: fast_touch(4, 3) = reshape([6, 5, 5, 6, 5, 5, 5, 5, 5, 5, 5, 6], &
-       [4, 3])
-  integer, parameter :: fast_near = 6
+  integer, parameter :: fast_touch(4, 2, 3) = reshape([ &
+       5, 4, 5, 4, 5, 8, 9, 6, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 4, 6, 6, 5, 4, 11], &
+       [4, 2, 3])
+  integer, parameter :: fast_na(4) = [5, 10, 14, 9]
+  integer, parameter :: fast_near(2) = [6, 8], fast_rem = 6
   integer, parameter :: fast_d(3, 7, 3) = reshape([ &
        14, 14, 14, 14, 12, 12, 10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 6, 8, 8, 6, 6, &
        17, 14, 14, 17, 14, 12, 17, 14, 12, 10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, &
@@ -110,19 +127,29 @@ module pm_curved
 ! points per dimension (weights with 1 / |j1 x j2|).
   real(dp), parameter :: rot_q = 0.2_dp
   integer, parameter :: rot_add = 6
-! Remainder points of near pairs: near_phase if kd > near_kd.
-  real(dp), parameter :: near_kd = 4.0_dp
-! Frozen near orders: base order of the outer sinh rule; remainder points per dimension,
-! near_phase if kd > near_kd.  Oscillation points per panel: at most near_extra.
-  integer, parameter :: near_outer = 12
-  integer, parameter :: near_rem = 12
-  integer, parameter :: near_phase = 14
+! Frozen near orders (handbook tab:cv-fnear): base order of the outer sinh rule
+! near_outer (p = 1, p > 1), plus near_outq if the sagitta / chord of the test triangle is
+! above near_q; remainder points per dimension near_rem (source sagitta / chord <= near_q
+! or above, p = 1 or p > 1, kd band kd <= near_kd).  Oscillation points per panel: at most
+! near_extra.
+  real(dp), parameter :: near_q = 0.08_dp
+  real(dp), parameter :: near_kd(4) = [2.0_dp, 4.0_dp, 8.0_dp, 12.0_dp]
+  integer, parameter :: near_outer(2) = [10, 12], near_outq = 2
+  integer, parameter :: near_rem(2, 2, 5) = reshape([8, 12, 10, 12, 8, 10, 10, 12, 10, &
+       12, 14, 16, 14, 16, 16, 20, 18, 18, 20, 24], [2, 2, 5])
   integer, parameter :: near_extra = 16
 ! Samples per edge of the point to triangle distance (point potentials).
   integer, parameter :: sp = 6
-! Frozen remainder points per dimension of near point potentials, by kd band.
-  real(dp), parameter :: point_kd(4) = [2.0_dp, 4.0_dp, 6.0_dp, 8.0_dp]
-  integer, parameter :: point_rem(5) = [12, 16, 20, 28, 32]
+! Near points: sampled distance / diameter below point_ratio.  Frozen remainder points
+! per dimension point_rem (distance band, kd band): true distance / diameter < point_r,
+! kd <= point_kd.  Far points: degree at least point_d (band sampled r < point_far).
+  real(dp), parameter :: point_ratio = 0.3_dp
+  real(dp), parameter :: point_r(2) = [0.02_dp, 0.1_dp]
+  real(dp), parameter :: point_kd(2) = [6.0_dp, 8.0_dp]
+  integer, parameter :: point_rem(3, 3) = reshape([28, 24, 20, 32, 24, 20, 32, 32, 24], &
+       [3, 3])
+  real(dp), parameter :: point_far(2) = [0.45_dp, 0.6_dp]
+  integer, parameter :: point_d(3) = [36, 32, 0]
 ! Points per dimension of the identity terms.
   integer, parameter :: gram_n = 12
 ! Regions of the relative rules: vertex, edge, self.
@@ -361,7 +388,6 @@ contains
 ! Local variables
     real(dp) :: r, ka, kd
     integer :: kind, n, nrem, nt(4), d
-    real(dp) :: qs
     logical :: fast
 
     status = pm_err_invalid_argument
@@ -380,9 +406,9 @@ contains
     if (iand(ops, 8).ne.0) i4nk(1:ft%nbf, 1:fs%nbf) = 0
     if (kind.eq.pm_ckind_near) then
       nrem = n
-      if (n.le.0) call pm_cnear_order(kd, n, nrem)
-      if (fast) n = fast_near
-      if (fast) nrem = fast_near
+      if (n.le.0) call pm_cnear_order(ft, fs, kd, n, nrem)
+      if (fast) n = fast_near(min(ft%p, 2))
+      if (fast) nrem = fast_rem
       call near_blocks(ft, fs, k, ops, n, nrem, zl, znl, zk, znk, status)
       return
     else if (kind.eq.pm_ckind_far) then
@@ -392,12 +418,8 @@ contains
       call far_blocks(ft, fs, k, ops, n, d, rule_lanes(n, d), zl, znl, zk, znk)
     else
       nt = n
-      qs = min(shape_q(ft), shape_q(fs))
-      if (n.le.0) call pm_ctouch_order(kind, kd, ft%p, qs, nt)
-      if (n.le.0 .and. fs%rot .and. kind.eq.pm_ckind_edge) then
-        if (sagitta_q(fs).gt.rot_q) nt = min(nt + rot_add, pm_gauss_max_n)
-      end if
-      if (fast) nt = pm_cfast_touch(kind, ft%p, qs)
+      if (n.le.0) call pm_ctouch_order(ft, fs, kind, kd, nt)
+      if (fast) nt = pm_cfast_touch(ft, fs, kind)
       call touch_blocks(ft, fs, kind, k, ops, nt, zl, znl, zk, znk)
       if (kind.eq.pm_ckind_self .and. iand(ops, 12).ne.0) &
            call identity_terms(ft, fs, ops, i4k, i4nk)
@@ -410,20 +432,37 @@ contains
 
 
 !=========================================================================================
-! Frozen touching orders n (4) for class kind, kd, degree p, least height / diameter q of
-! the pair: points in xi, e1 and the two last variables of the rule (self, vertex: e2,
-! e3; edge: side, ray of edge_rule).
+! Frozen touching orders n (4) of the pair (ft, fs) of class kind at kd: points in xi, e1
+! and the two last variables of the rule (self, vertex: e2, e3; edge: side, ray of
+! edge_rule).  Band by kd, q and pair_angle; plus p - 1; thin and rotated source rules.
 
-  pure subroutine pm_ctouch_order(kind, kd, p, q, n)
+  pure subroutine pm_ctouch_order(ft, fs, kind, kd, n)
     implicit none
 
 ! Parameters
-    integer, value :: kind, p
-    real(dp), value :: kd, q
+    type(pm_cfamily), intent(in) :: ft, fs
+    integer, value :: kind
+    real(dp), value :: kd
     integer, intent(out) :: n(4)
 
-    n = touch_n(:, 1 + count(kd.gt.touch_kd(:, kind)), kind) + p - 1
-    n = n + merge(touch_add(count(q.lt.touch_q)), 0, touch_dim(:, kind))
+! Local variables
+    real(dp) :: q, a
+    integer :: kb
+
+    q = min(shape_q(ft), shape_q(fs))
+    a = pair_angle(ft, fs, kind)
+    kb = 1 + count(kd.gt.touch_kd)
+    if (kind.eq.pm_ckind_vertex .and. a.lt.touch_ab(1, kind) .and. q.ge.touch_q(1)) then
+      n = touch_na(:, kb)
+    else
+      n = touch_n(:, kb, 1 + count(q.lt.touch_qb .or. a.lt.touch_ab(:, kind)), kind)
+    end if
+    n = n + ft%p - 1 + merge(touch_add(count(q.lt.touch_q)), 0, touch_dim(:, kind))
+    if (kb.gt.size(touch_kd)) n(1) = n(1) + 2*(ft%p - 1)
+    if (fs%rot .and. kind.eq.pm_ckind_edge) then
+      if (sagitta_q(fs).gt.rot_q) n = n + rot_add
+    end if
+    n = min(n, pm_gauss_max_n)
 
 ! Finished
     return
@@ -448,18 +487,29 @@ contains
 
 
 !=========================================================================================
-! Fast preset: touching orders n (4) for class kind, degree p, height / diameter q.
+! Fast preset: touching orders n (4) of the pair (ft, fs) of class kind; band 1 as
+! pm_ctouch_order (regular), else 2; vertex angle row as pm_ctouch_order; plus p - 1;
+! thin rule.
 
-  pure function pm_cfast_touch(kind, p, q) result(n)
+  pure function pm_cfast_touch(ft, fs, kind) result(n)
     implicit none
 
 ! Parameters
-    integer, value :: kind, p
-    real(dp), value :: q
+    type(pm_cfamily), intent(in) :: ft, fs
+    integer, value :: kind
     integer :: n(4)
 
-    n = fast_touch(:, kind) + p - 1
-    n = n + merge(touch_add(count(q.lt.touch_q)), 0, touch_dim(:, kind))
+! Local variables
+    real(dp) :: q, a
+
+    q = min(shape_q(ft), shape_q(fs))
+    a = pair_angle(ft, fs, kind)
+    if (kind.eq.pm_ckind_vertex .and. a.lt.touch_ab(1, kind) .and. q.ge.touch_q(1)) then
+      n = fast_na
+    else
+      n = fast_touch(:, merge(1, 2, q.ge.touch_qb(1) .and. a.ge.touch_ab(1, kind)), kind)
+    end if
+    n = n + ft%p - 1 + merge(touch_add(count(q.lt.touch_q)), 0, touch_dim(:, kind))
 
 ! Finished
     return
@@ -483,6 +533,77 @@ contains
 
 
 !=========================================================================================
+! Angle [deg] of a touching pair of class kind on the chords: edge, wedge of the two
+! triangles at the common edge (180: flat); vertex, least angle between the two sectors at
+! the shared vertex; self, 180.
+
+  pure real(dp) function pair_angle(ft, fs, kind)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: ft, fs
+    integer, value :: kind
+
+! Local variables
+    real(dp), parameter :: deg = 180/acos(-1.0_dp)
+    real(dp) :: t(3, 2), s(3, 2), e(3), c
+    integer :: ot(3), os(3), i
+
+    pair_angle = 180
+    if (kind.eq.pm_ckind_self) return
+    call local_orders(ft, fs, ot, os)
+    if (kind.eq.pm_ckind_edge) then
+      e = ft%v(:, ot(2)) - ft%v(:, ot(1))
+      e = e/norm2(e)
+      t(:, 1) = ft%v(:, ot(3)) - ft%v(:, ot(1))
+      s(:, 1) = fs%v(:, os(3)) - fs%v(:, os(1))
+      t(:, 1) = t(:, 1) - dot_product(t(:, 1), e)*e
+      s(:, 1) = s(:, 1) - dot_product(s(:, 1), e)*e
+      c = dot_product(t(:, 1), s(:, 1))/(norm2(t(:, 1))*norm2(s(:, 1)))
+    else
+      do i = 1, 2
+        t(:, i) = ft%v(:, ot(i + 1)) - ft%v(:, ot(1))
+        t(:, i) = t(:, i)/norm2(t(:, i))
+        s(:, i) = fs%v(:, os(i + 1)) - fs%v(:, os(1))
+        s(:, i) = s(:, i)/norm2(s(:, i))
+      end do
+      c = max(sector_cos(s(:, 1), t), sector_cos(s(:, 2), t), sector_cos(t(:, 1), s), &
+           sector_cos(t(:, 2), s))
+    end if
+    pair_angle = deg*acos(max(-1.0_dp, min(1.0_dp, c)))
+
+! Finished
+    return
+  end function pair_angle
+
+
+!=========================================================================================
+! Largest cosine of the angle between the unit vector e and the unit vectors of the plane
+! sector spanned by the unit vectors a (3, 2) (angle below 180 deg).
+
+  pure real(dp) function sector_cos(e, a)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: e(3), a(3, 2)
+
+! Local variables
+    real(dp) :: n(3), p(3)
+
+    n = cross3(a(:, 1), a(:, 2))
+    n = n/norm2(n)
+    p = e - dot_product(e, n)*n
+    sector_cos = max(dot_product(e, a(:, 1)), dot_product(e, a(:, 2)))
+    ! Projection of e inside the sector: cosine |p|.
+    if (dot_product(cross3(a(:, 1), p), n).ge.0 .and. &
+         dot_product(cross3(p, a(:, 2)), n).ge.0) sector_cos = max(sector_cos, norm2(p))
+
+! Finished
+    return
+  end function sector_cos
+
+
+!=========================================================================================
 ! Largest sagitta / chord of the edges of f.
 
   pure real(dp) function sagitta_q(f)
@@ -501,17 +622,23 @@ contains
 
 
 !=========================================================================================
-! Frozen near orders for kd: outer base order n, remainder points per dimension nrem.
+! Frozen near orders of the pair (ft, fs) at kd: outer base order n, remainder points per
+! dimension nrem.
 
-  pure subroutine pm_cnear_order(kd, n, nrem)
+  pure subroutine pm_cnear_order(ft, fs, kd, n, nrem)
     implicit none
 
 ! Parameters
+    type(pm_cfamily), intent(in) :: ft, fs
     real(dp), value :: kd
     integer, intent(out) :: n, nrem
 
-    n = near_outer
-    nrem = merge(near_phase, near_rem, kd.gt.near_kd)
+! Local variables
+    integer :: ip
+
+    ip = min(fs%p, 2)
+    n = near_outer(ip) + merge(near_outq, 0, sagitta_q(ft).gt.near_q)
+    nrem = near_rem(merge(1, 2, sagitta_q(fs).le.near_q), ip, 1 + count(kd.gt.near_kd))
 
 ! Finished
     return
@@ -906,14 +1033,15 @@ contains
         end do
       end if
       do i1 = 1, nn(1)
+        if (fix_side(ir, kind).ne.0) then
+          call fixed_block(ft, fs, ot, os, kind, ir, fix_side(ir, kind), k, opr, &
+               g(i1, 1), nn(2), g2, gw(i1, 1)*gw2(1:nn(2)), n, nrow, e2r, e3r, w23, wr, &
+               wi)
+          cycle
+        end if
         do i2 = 1, nn(2)
-          if (fix_side(ir, kind).eq.0) then
-            call free_block(ft, fs, ot, os, ts, kind, ir, k, opr, g(i1, 1), g2(i2), &
-                 gw(i1, 1)*gw2(i2), n, nrow, e2r, e3r, w23, ur, ui)
-          else
-            call fixed_block(ft, fs, ot, os, kind, ir, fix_side(ir, kind), k, opr, &
-                 g(i1, 1), g2(i2), gw(i1, 1)*gw2(i2), n, nrow, e2r, e3r, w23, wr, wi)
-          end if
+          call free_block(ft, fs, ot, os, ts, kind, ir, k, opr, g(i1, 1), g2(i2), &
+               gw(i1, 1)*gw2(i2), n, nrow, e2r, e3r, w23, ur, ui)
         end do
       end do
     end do
@@ -972,23 +1100,24 @@ contains
 
 
 !=========================================================================================
-! Rows of region ir at (xi, e1), weight wo, with the side fix (1 test, 2 source) constant
-! on the rows: one block per row (self) or for all rows.  Per point the factors of the
-! comps c of W (mt, ms, c) times g or kappa, summed in the shape space of the other side;
-! the fixed side once per block.  Self nL: mirror term at (y, x), eq. (12.20), with the
-! two sides exchanged.
+! Rows of region ir at xi and each e1 (ne values, weights wo), with the side fix (1 test,
+! 2 source) constant on the rows: one block per row (self) or for all rows.  Per point
+! the factors of the comps c of W (mt, ms, c) times g or kappa, summed in the shape space
+! of the other side; the fixed side once per block.  Vertex pair: the other side does not
+! depend on e1; kept per row from the first e1.  Self nL: mirror term at (y, x), eq.
+! (12.20), with the two sides exchanged.
 
-  pure subroutine fixed_block(ft, fs, ot, os, kind, ir, fix, k, ops, xi, e1, wo, n, &
+  pure subroutine fixed_block(ft, fs, ot, os, kind, ir, fix, k, ops, xi, ne, e1, wo, n, &
        nrow, e2r, e3r, w23, wr, wi)
     implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
     integer, intent(in) :: ot(3), os(3)
-    integer, value :: kind, ir, fix, ops, n, nrow
+    integer, value :: kind, ir, fix, ops, ne, n, nrow
     complex(dp), value :: k
-    real(dp), value :: xi, e1, wo
-    real(dp), intent(in) :: e2r(:, :), e3r(:, :), w23(:, :)
+    real(dp), value :: xi
+    real(dp), intent(in) :: e1(:), wo(:), e2r(:, :), e3r(:, :), w23(:, :)
     real(dp), intent(inout) :: wr(ms, ms, nw), wi(ms, ms, nw)
 
 ! Local variables
@@ -1000,13 +1129,22 @@ contains
     real(dp) :: phm(mg, ms, 3), tk(mg, 3, 2), tn(mg, 3, 2), fvt(mg, 40), fmt(mg, 4)
     real(dp) :: fv(40, mg), fm(4, mg), av(40, ms), ad(8, ms, 2)
     real(dp) :: am(4, ms, 2), f, cf, ri, a1
-    integer :: act(4), dq(2), na, nlv, nlt, nlj, n4, nq, m, i, i3, a, c, l, q, cw, lr
-    logical :: wl, wnl, wv, pv, first, last, joint
+    real(dp) :: cp(4*((n + 3)/4), 3, merge(nrow, 0, kind.eq.pm_ckind_vertex))
+    real(dp) :: cj(4*((n + 3)/4), 3, 2, merge(nrow, 0, kind.eq.pm_ckind_vertex))
+    real(dp) :: cv(4*((n + 3)/4), 3, 2, merge(nrow, 0, kind.eq.pm_ckind_vertex))
+    real(dp) :: ch(4*((n + 3)/4), (ft%p + 1)*(ft%p + 2)/2, merge(3, 1, fix.eq.1 .and. &
+         fs%rot), merge(nrow, 0, kind.eq.pm_ckind_vertex))
+    integer :: act(4), dq(2), na, nlv, nlt, nlj, n4, nq, nh, m, i, i3, a, c, l, q, cw, lr
+    integer :: ie, it
+    logical :: wl, wnl, wv, pv, first, last, joint, keep
 
     m = (ft%p + 1)*(ft%p + 2)/2
     n4 = 4*((n + 3)/4)
     nq = merge(2, 1, fs%rot)
     dq = merge([2, 3], [1, 1], fs%rot)
+    ! Kept rows of the other side: points, tangents or vectors, shapes, turned tangents.
+    keep = kind.eq.pm_ckind_vertex .and. ne.gt.1
+    nh = merge(3, 1, fix.eq.1 .and. fs%rot)
     wl = iand(ops, 1).ne.0
     wnl = iand(ops, 2).ne.0
     wv = iand(ops, 10).ne.0
@@ -1027,7 +1165,9 @@ contains
     nlj = merge(nlt, nlv, joint)
     fvt(:, nlv + 1:nlv + 8) = 0
     fmt = 0
-    do i3 = 1, nrow
+    do it = 0, ne*nrow - 1
+      ie = 1 + it/nrow
+      i3 = 1 + mod(it, nrow)
       first = kind.eq.pm_ckind_self .or. i3.eq.1
       last = kind.eq.pm_ckind_self .or. i3.eq.nrow
       ! Points of the row; pad lanes repeat the last point with weight 0.
@@ -1035,8 +1175,8 @@ contains
       e3(1:n) = e3r(1:n, i3)
       e2(n + 1:n4) = e2(n)
       e3(n + 1:n4) = e3(n)
-      call strip_local(kind, ir, xi, e1, n4, e2, e3, xl, yl, wq)
-      wq(1:n) = wq(1:n)*wo*w23(1:n, i3)
+      call strip_local(kind, ir, xi, e1(ie), n4, e2, e3, xl, yl, wq)
+      wq(1:n) = wq(1:n)*wo(ie)*w23(1:n, i3)
       wq(n + 1:n4) = 0
       if (first) then
         ! Fixed side at lane 1, spread to all lanes.
@@ -1073,8 +1213,17 @@ contains
         ad(:, 1:m, :) = 0
         am(:, 1:m, :) = 0
       end if
-      ! Other side, lanes.
-      if (fix.eq.1) then
+      ! Other side, lanes (kept rows: from the first e1).
+      if (keep .and. ie.gt.1 .and. fix.eq.1) then
+        yp(1:n4, :) = cp(:, :, i3)
+        sb(1:n4, :, :) = cj(:, :, :, i3)
+        ph(1:n4, 1:m, 1:nh) = ch(:, :, :, i3)
+      else if (keep .and. ie.gt.1) then
+        xp(1:n4, :) = cp(:, :, i3)
+        tj(1:n4, :, :) = cj(:, :, :, i3)
+        sht(1:n4, 1:m) = ch(:, :, 1, i3)
+        if (wv) tv(1:n4, :, :) = cv(:, :, :, i3)
+      else if (fix.eq.1) then
         call lane_points(fs, os, n4, yl, u, yp, jw)
         call lane_source(fs, n4, u, jw, ph, sb)
         if (pv) then
@@ -1090,6 +1239,16 @@ contains
           call lane_points(fs, os, n4, xl, u, pm, jw)
           call lane_source(fs, n4, u, jw, phm, sbm)
         end if
+      end if
+      if (keep .and. ie.eq.1 .and. fix.eq.1) then
+        cp(:, :, i3) = yp(1:n4, :)
+        cj(:, :, :, i3) = sb(1:n4, :, :)
+        ch(:, :, :, i3) = ph(1:n4, 1:m, 1:nh)
+      else if (keep .and. ie.eq.1) then
+        cp(:, :, i3) = xp(1:n4, :)
+        cj(:, :, :, i3) = tj(1:n4, :, :)
+        ch(:, :, 1, i3) = sht(1:n4, 1:m)
+        if (wv) cv(:, :, :, i3) = tv(1:n4, :, :)
       end if
       ! g, kappa = (ik r - 1) g / r^2 with the weights.
       do i = 1, n4
@@ -2058,10 +2217,10 @@ contains
 !=========================================================================================
 ! Potentials of the functions of fs at points x (3, npts) off the surface, eq. (12.17):
 ! a = int g f dS, dphi = grad int g div f dS, c = curl a (3, nbf, npts);
-! phi = int g div f dS (nbf, npts).  Near points (r < far_ratio): extraction with
-! add-back, remainder points point_rem(kd band); else the frozen far rule
-! (pm_cfar_degree).  order > 0: remainder points per dimension and collapsed far rule
-! order x order.
+! phi = int g div f dS (nbf, npts).  Near points (r < point_ratio): extraction with
+! add-back, remainder points point_rem (distance band, kd band); else the frozen far rule
+! (pm_cfar_degree, at least point_d).  order > 0: remainder points per dimension and
+! collapsed far rule order x order.
 ! pm_err_invalid_argument: near point too far for the curvature of the triangle.
 
   pure subroutine pm_cpotentials(fs, k, npts, x, order, a, phi, dphi, c, status)
@@ -2077,13 +2236,13 @@ contains
 
 ! Local variables
     integer, parameter :: np = (sp + 1)*(sp + 2)/2, mb = pm_max_bf
-    type(pm_cnear_src) :: src
+    type(pm_cnear_src) :: src(3)
     real(dp), allocatable :: ys(:, :), ws(:, :, :)
     real(dp) :: ar(mb, 3), ai(mb, 3), pr(mb), pi(mb), dr(mb, 3), di(mb, 3)
     real(dp) :: cr(mb, 3), ci(mb, 3)
-    real(dp) :: pt(3, np), j1(3), j2(3), kd, d2, rr
-    integer :: i, j, n, d, nrem, nq, nl, dlast, q, ib, nb, nv
-    logical :: ok, ready
+    real(dp) :: pt(3, np), j1(3), j2(3), kd, d2, rr, uf(2)
+    integer :: i, j, n, d, nrem, nq, nl, dlast, q, ib, nb, nv, ir
+    logical :: ok, ready(3)
 
     status = pm_err_invalid_argument
     if (fs%p.lt.1 .or. npts.lt.1 .or. order.lt.-1 .or. order.gt.pm_gauss_max_n) return
@@ -2111,22 +2270,28 @@ contains
         d2 = min(d2, sum((pt(:, i) - x(:, q))**2))
       end do
       rr = sqrt(d2)/fs%dm
-      if (rr.lt.far_ratio) then
-        if (.not.ready) then
-          nrem = order
-          if (order.le.0) nrem = point_rem(1 + count(kd.gt.point_kd))
-          call pm_cnear_setup(fs%c, fs%p, nb, fs%fh, fs%dh, k, nrem, .true., &
-               fs%rot, src)
-          ready = .true.
+      if (rr.lt.point_ratio) then
+        ir = 1
+        if (order.le.0) then
+          call pm_cnear_tri_dist(fs%c, x(:, q), d2, uf)
+          ir = 1 + count(d2.ge.point_r*fs%dm)
         end if
-        call pm_cnear_potentials(src, x(:, q), a(:, 1:nb, q), phi(1:nb, q), &
+        if (.not.ready(ir)) then
+          nrem = order
+          if (order.le.0) nrem = point_rem(ir, 1 + count(kd.gt.point_kd))
+          call pm_cnear_setup(fs%c, fs%p, nb, fs%fh, fs%dh, k, nrem, .true., &
+               fs%rot, src(ir))
+          ready(ir) = .true.
+        end if
+        call pm_cnear_potentials(src(ir), x(:, q), a(:, 1:nb, q), phi(1:nb, q), &
              dphi(:, 1:nb, q), c(:, 1:nb, q), ok)
         status = pm_err_invalid_argument
         if (.not.ok) return
         cycle
       end if
       d = 0
-      if (n.eq.0) d = pm_cfar_degree(rr, kd, fs%p, fs%rot)
+      if (n.eq.0) d = max(pm_cfar_degree(rr, kd, fs%p, fs%rot), &
+           point_d(1 + count(rr.ge.point_far)))
       if (d.ne.dlast) then
         nl = rule_lanes(n, d)
         call rule_weights(fs, n, d, nl, nq, ys, ws)
@@ -2215,8 +2380,8 @@ contains
   end subroutine pm_cpw
 
 !=========================================================================================
-! Near blocks: outer sinh rule of pm_near_tri on the chord triangles (base order n),
-! mapped to the curved test triangle; potentials of the source functions by extraction
+! Near blocks: outer sinh rule of pm_near_tri (base order n) on the curved test triangle,
+! centres from the curved triangles; potentials of the source functions by extraction
 ! with add-back (pm_cnear, remainder nrem x nrem).
 
   pure subroutine near_blocks(ft, fs, k, ops, n, nrem, zl, znl, zk, znk, status)
@@ -2234,7 +2399,10 @@ contains
     type(pm_cnear_src) :: src
     type(pm_near_level) :: lv, lu
     real(dp) :: sv(pm_sinh_max), wv(pm_sinh_max), su(pm_sinh_max), wu(pm_sinh_max)
-    real(dp) :: pt(3, 3), ps(3, 3), nt(3), a0(3), eb(3), ec(3), e(3), xc(3), dv(3)
+    real(dp), parameter :: corner(2, 3) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
+         0.0_dp, 1.0_dp], [2, 3])
+    real(dp) :: pt(3, 3), ps(3, 3), a0(3), eb(3), ec(3), e(3), dv(3), s(2), rs(2), rt(2)
+    real(dp) :: qt(3, 6), qs(3, 6, 3), qr(3, 6), pa(3, 6), pb(3, 6)
     real(dp) :: x(3), wt(4, mb), wnt(3, mb), bary(3), u, v, d, el, en, t, wq, ak, dmax
     complex(dp) :: a(3, mb), phi(mb), dphi(3, mb), c(3, mb), ik
     complex(dp) :: al(mb, mb), anl(mb, mb), ck(mb, mb), cnk(mb, mb)
@@ -2249,7 +2417,6 @@ contains
     call pm_cnear_setup(fs%c, fs%p, nbs, fs%fh, fs%dh, k, nrem, grad, fs%rot, src)
     pt = ft%v
     ps = fs%v
-    nt = tri_normal(pt)
     ak = abs(k)
     dmax = 0
     do i = 1, 3
@@ -2264,9 +2431,11 @@ contains
     ck(1:nbt, 1:nbs) = 0
     cnk(1:nbt, 1:nbs) = 0
 
-    ! Apex a0: vertex of T farthest from T'; rays to edge (b, c).  Centres as pm_near_tri.
+    ! Apex a0: vertex of T farthest from T'; rays to edge (b, c).  Centres as pm_near_tri,
+    ! from the closest points of the curved triangles: reference point rt of T gives the
+    ! collapsed coordinates u, v; distances d on the surfaces, not on the chords.
     do l = 1, 3
-      dv(l) = pt_tri(pt(:, l), ps)
+      call pm_cnear_tri_dist(fs%c, pt(:, l), dv(l), rt)
     end do
     ia = maxloc(dv, 1)
     ib = mod(ia, 3) + 1
@@ -2276,22 +2445,35 @@ contains
     ec = pt(:, ic) - a0
     el = norm2(ec - eb)
     lv%nc = 0
-    call pm_near_center(lv, 0.0_dp, pt_tri(pt(:, ib), ps)/el)
-    call pm_near_center(lv, 1.0_dp, pt_tri(pt(:, ic), ps)/el)
+    call pm_near_center(lv, 0.0_dp, dv(ib)/el)
+    call pm_near_center(lv, 1.0_dp, dv(ic)/el)
+    call pm_cnear_line(ft%c, corner(:, ib), corner(:, ic) - corner(:, ib), qt)
+    pa = 0
+    pa(:, 1) = a0
+    pb = 0
     do l = 1, 3
-      call seg_tri_at(ps(:, l), ps(:, mod(l, 3) + 1), pt, xc, d)
-      call pm_near_collapsed(xc - a0, eb, ec, nt, u, v)
+      call pm_cnear_line(fs%c, corner(:, l), corner(:, mod(l, 3) + 1) - corner(:, l), &
+           qs(:, :, l))
+      ! Edge l of T' to T.
+      call pm_cnear_closest(qs(:, :, l), 1, ft%c, 2, s, rt, d)
+      call collapsed(rt, u, v)
+      if (u.gt.1.0e-6_dp .and. u.le.1 .and. v.ge.0 .and. v.le.1) &
+           call pm_near_center(lv, v, d/(max(u, 0.1_dp)*el))
+      ! Apex to edge l: closest point of the edge, then its foot on T.
+      call pm_cnear_closest(pa, 0, qs(:, :, l), 1, s, rs, d)
+      pb(:, 1) = qs(:, 1, l) + rs(1)*(qs(:, 2, l) + rs(1)*qs(:, 4, l))
+      call pm_cnear_closest(pb, 0, ft%c, 2, s, rt, t)
+      call collapsed(rt, u, v)
       if (u.gt.1.0e-6_dp) call pm_near_center(lv, v, d/(max(u, 0.1_dp)*el))
-      call pt_seg_at(a0, ps(:, l), ps(:, mod(l, 3) + 1), xc, d)
-      call pm_near_collapsed(xc - a0, eb, ec, nt, u, v)
-      if (u.gt.1.0e-6_dp) call pm_near_center(lv, v, d/(max(u, 0.1_dp)*el))
-      call seg_seg_at(pt(:, ib), pt(:, ic), ps(:, l), ps(:, mod(l, 3) + 1), v, t, d)
-      call pm_near_center(lv, v, d/el)
-      d = dot_product(ps(:, l) - a0, nt)
-      call pm_near_collapsed(ps(:, l) - d*nt - a0, eb, ec, nt, u, v)
-      if (u.gt.1.0e-6_dp .and. u.lt.1 .and. v.gt.0 .and. v.lt.1) then
-        call pm_near_center(lv, v, abs(d)/(max(u, 0.1_dp)*el))
-      end if
+      ! Edge (b, c) to edge l.
+      call pm_cnear_closest(qt, 1, qs(:, :, l), 1, s, rs, d)
+      call pm_near_center(lv, s(1), d/el)
+      ! Vertex l of T': foot on T.
+      pb(:, 1) = ps(:, l)
+      call pm_cnear_closest(pb, 0, ft%c, 2, s, rt, d)
+      call collapsed(rt, u, v)
+      if (u.gt.1.0e-6_dp .and. u.lt.1 .and. v.gt.0 .and. v.lt.1) &
+           call pm_near_center(lv, v, d/(max(u, 0.1_dp)*el))
     end do
     iv1 = 1
     do while (iv1.gt.0)
@@ -2300,13 +2482,16 @@ contains
         v = sv(iv)
         e = (1 - v)*eb + v*ec
         en = norm2(e)
+        ! Curved ray: T on the reference line from corner ia.
+        call pm_cnear_line(ft%c, corner(:, ia), (1 - v)*corner(:, ib) + &
+             v*corner(:, ic) - corner(:, ia), qr)
         lu%nc = 0
-        call seg_tri_at(a0, a0 + e, ps, xc, d)
-        call pm_near_center(lu, min(max(dot_product(xc - a0, e)/(en*en), 0.0_dp), &
-             1.0_dp), d/en)
+        call pm_cnear_closest(qr, 1, fs%c, 2, s, rs, d)
+        if (rs(1).ge.0 .and. rs(2).ge.0 .and. rs(1) + rs(2).le.1) &
+             call pm_near_center(lu, s(1), d/en)
         do l = 1, 3
-          call seg_seg_at(a0, a0 + e, ps(:, l), ps(:, mod(l, 3) + 1), u, t, d)
-          call pm_near_center(lu, u, d/en)
+          call pm_cnear_closest(qr, 1, qs(:, :, l), 1, s, rs, d)
+          call pm_near_center(lu, s(1), d/en)
         end do
         iu1 = 1
         do while (iu1.gt.0)
@@ -2344,6 +2529,20 @@ contains
 
 ! Finished
     return
+
+  contains
+
+    ! Collapsed coordinates u, v (apex ia, v towards ic) of the reference point r of T.
+    pure subroutine collapsed(r, u, v)
+      real(dp), intent(in) :: r(2)
+      real(dp), intent(out) :: u, v
+      real(dp) :: b(3)
+
+      b = [1 - r(1) - r(2), r(1), r(2)]
+      u = 1 - b(ia)
+      v = 0
+      if (u.gt.tiny(1.0_dp)) v = b(ic)/u
+    end subroutine collapsed
   end subroutine near_blocks
 
 end module pm_curved
