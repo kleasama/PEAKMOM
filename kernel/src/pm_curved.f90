@@ -10,8 +10,10 @@ module pm_curved
   use pm_kinds, only: dp, pi4, pm_status_ok, pm_err_invalid_argument, &
        pm_err_nonfinite_input
 ! Interfaces
-  use pm_shapes, only: pm_max_shapes, pm_shape_eval
-  use pm_quadrature, only: pm_gauss_1d, pm_gauss_max_n, pm_sinh_max
+  use pm_shapes, only: pm_max_shapes, pm_shape_eval, node_abc
+  use pm_quadrature, only: pm_gauss_1d, pm_gauss_max_n, pm_sinh_max, pm_tri_rule, &
+       pm_tri_index, pm_tri_max_degree, pm_tri_max_points
+  use pm_tables, only: tri_start
   use pm_geom, only: cross3, tri_check, tri_normal, pt_tri, pt_seg_at, seg_seg_at, &
        seg_tri_at
   use pm_far, only: pm_eik
@@ -32,7 +34,7 @@ module pm_curved
   public :: pm_cfamily_rotate
   public :: pm_cpoint
   public :: pm_cclassify
-  public :: pm_cfar_order
+  public :: pm_cfar_degree
   public :: pm_ctouch_order
   public :: pm_cnear_order
   public :: pm_cfast_far
@@ -55,11 +57,29 @@ module pm_curved
   real(dp), parameter :: far_ratio = 0.25_dp
   real(dp), parameter :: sphere_far = 4.0_dp
   integer, parameter :: sg = 4
-! Frozen far orders (Table 12.3): n(kd band, r band) at p = 1; + (p - 1).
-  real(dp), parameter :: far_r(5) = [0.35_dp, 0.5_dp, 1.0_dp, 1.5_dp, 3.0_dp]
-  real(dp), parameter :: far_kd(2) = [1.0_dp, 4.0_dp]
-  integer, parameter :: far_n(3, 6) = reshape([12, 12, 12, 10, 10, 12, 8, 8, 10, &
-       6, 6, 10, 5, 6, 10, 4, 6, 10], [3, 6])
+! Frozen far rules (handbook tab:cv-ffar): degree far_d (kd band, r band, p, rotated
+! source) of the symmetric triangle rule; kd bands kd <= far_kd, r bands r < far_r.
+  real(dp), parameter :: far_r(6) = [0.3_dp, 0.35_dp, 0.5_dp, 1.0_dp, 1.5_dp, 3.0_dp]
+  real(dp), parameter :: far_kd(5) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 12.0_dp]
+  integer, parameter :: far_d(6, 7, 3, 0:1) = reshape([ &
+       26, 26, 26, 26, 26, 26, 24, 22, 22, 22, 22, 24, 22, 22, 20, 20, 20, 24, 17, 17, &
+       17, 17, 18, 22, 12, 12, 14, 17, 18, 22, 10, 12, 12, 14, 18, 22, 10, 10, 12, 14, &
+       18, 22, &
+       26, 26, 26, 26, 26, 26, 24, 24, 24, 24, 24, 24, 24, 24, 22, 22, 22, 24, 18, 17, &
+       17, 18, 20, 24, 14, 14, 14, 17, 20, 24, 12, 12, 13, 17, 20, 24, 12, 12, 13, 17, &
+       20, 24, &
+       32, 32, 32, 32, 32, 32, 28, 28, 28, 26, 26, 26, 28, 28, 28, 24, 24, 24, 22, 22, &
+       20, 20, 22, 24, 17, 17, 17, 18, 22, 24, 14, 14, 14, 18, 22, 24, 12, 14, 14, 18, &
+       22, 24, &
+       26, 24, 24, 24, 26, 26, 22, 22, 22, 20, 22, 24, 20, 20, 20, 18, 20, 22, 14, 14, &
+       14, 17, 20, 22, 14, 14, 13, 17, 20, 22, 14, 14, 13, 17, 20, 22, 14, 14, 12, 17, &
+       18, 22, &
+       26, 26, 24, 24, 24, 26, 22, 22, 22, 22, 24, 24, 20, 20, 20, 20, 20, 24, 17, 14, &
+       14, 17, 20, 24, 14, 14, 14, 17, 20, 24, 14, 14, 14, 17, 20, 24, 14, 14, 14, 17, &
+       18, 22, &
+       32, 32, 30, 28, 26, 26, 26, 26, 26, 26, 24, 26, 26, 26, 26, 24, 22, 24, 18, 18, &
+       18, 18, 22, 24, 14, 14, 17, 17, 22, 24, 14, 14, 17, 17, 22, 24, 14, 14, 14, 17, &
+       20, 22], [6, 7, 3, 2])
 ! Frozen touching orders at p = 1 (Table 12.3): n (4) per kd band (limits touch_kd) of
 ! vertex, edge, self.
   real(dp), parameter :: touch_kd(3, 3) = reshape([4.0_dp, 12.0_dp, 12.0_dp, 4.0_dp, &
@@ -69,13 +89,17 @@ module pm_curved
        8, 8, 10, 10, 10, 10, 10, 10, 12, 12, 12, 12, 14, 14, 14, 14, &
        7, 7, 7, 12, 10, 10, 10, 12, 10, 10, 10, 12, 12, 12, 12, 14], [4, 4, 3])
 ! Fast preset (order -1, kd < fast_kd; entry error 1e-4): touching n (4) of vertex, edge,
-! self; near outer base order and remainder points; far n by kd < 1, kd < fast_kd, one
-! more for r < 1.
+! self; near outer base order and remainder points; far rule degree fast_d (kd band of
+! far_kd, r band, p).
   real(dp), parameter :: fast_kd = 4.0_dp
   integer, parameter :: fast_touch(4, 3) = reshape([6, 5, 5, 6, 5, 5, 5, 5, 5, 5, 5, 6], &
        [4, 3])
   integer, parameter :: fast_near = 6
-  integer, parameter :: fast_far(2) = [3, 4]
+  integer, parameter :: fast_d(3, 7, 3) = reshape([ &
+       14, 14, 14, 14, 12, 12, 10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 6, 8, 8, 6, 6, &
+       17, 14, 14, 17, 14, 12, 17, 14, 12, 10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, &
+       20, 20, 20, 18, 18, 17, 18, 18, 17, 14, 14, 12, 10, 10, 10, 9, 10, 10, 8, 8, &
+       10], [3, 7, 3])
 ! Thin shapes: height / diameter q below touch_q (i) adds touch_add (i) points to the
 ! sinh variables of the class (touch_dim: vertex, edge, self).
   real(dp), parameter :: touch_q(2) = [0.12_dp, 0.06_dp]
@@ -103,6 +127,25 @@ module pm_curved
   integer, parameter :: gram_n = 12
 ! Regions of the relative rules: vertex, edge, self.
   integer, parameter :: regions(3) = [2, 5, 6]
+! Side constant on the rows of region ir (0 none, 1 test, 2 source): vertex, edge, self.
+  integer, parameter :: fix_side(6, 3) = reshape([1, 2, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0, &
+       1, 2, 2, 2, 1, 1], [6, 3])
+! Touching sums W (mt, ms, c), c = 1 to nw: L, nL, K, nK by test table i (w_t: 1, 2 fh)
+! and source table j (w_s); then per divergence table q (w_q) L (test dh) and nL (fh).
+! Block w_b of c: 1 sl, 2 sd, 3 snl, 4 snd, 5 sk, 6 snk; needs ops bit b_op.  Free sums
+! (free_block): test table f_t, block f_b of comps 1 to 11.
+  integer, parameter :: nw = 22
+  integer, parameter :: w_t(nw) = [1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, &
+       2, 3, 1, 2]
+  integer, parameter :: w_s(nw) = [1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 0, 0, &
+       0, 0, 0, 0]
+  integer, parameter :: w_q(nw) = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, &
+       1, 2, 2, 2]
+  integer, parameter :: w_b(nw) = [1, 1, 1, 1, 3, 3, 3, 3, 5, 5, 5, 5, 6, 6, 6, 6, 2, 4, &
+       4, 2, 4, 4]
+  integer, parameter :: f_t(11) = [1, 2, 3, 1, 2, 1, 2, 1, 2, 1, 2]
+  integer, parameter :: f_b(11) = [1, 1, 2, 3, 3, 4, 4, 5, 5, 6, 6]
+  integer, parameter :: b_op(6) = [1, 1, 2, 2, 4, 8]
 
 ! Type definitions
 ! Degree-p family on one triangle: monomial coefficients c of 1, u, v, u^2, uv, v^2;
@@ -277,26 +320,29 @@ contains
 
 
 !=========================================================================================
-! Frozen far order: points per dimension for distance r, kd = |k| diameter, degree p.
+! Frozen far rule: degree of the symmetric triangle rule for distance r, kd = |k|
+! diameter, family degree p; rot: rotated source.
 
-  pure integer function pm_cfar_order(r, kd, p)
+  pure integer function pm_cfar_degree(r, kd, p, rot)
     implicit none
 
 ! Parameters
     real(dp), value :: r, kd
     integer, value :: p
+    logical, value :: rot
 
-    pm_cfar_order = far_n(1 + count(kd.ge.far_kd), 1 + count(r.ge.far_r)) + p - 1
+    pm_cfar_degree = far_d(1 + count(kd.gt.far_kd), 1 + count(r.ge.far_r), p, &
+         merge(1, 0, rot))
 
 ! Finished
     return
-  end function pm_cfar_order
+  end function pm_cfar_degree
 
 
 !=========================================================================================
 ! Blocks zl, znl, zk, znk and identity terms i4k, i4nk (ft%nbf, fs%nbf) of one pair;
 ! ops as pm_compose.  order 0: frozen; -1: fast preset (kd < fast_kd, else frozen); > 0:
-! points per dimension.
+! points per dimension (far pairs: collapsed rule order x order).
 ! Near pairs, order > 0: outer base order and remainder points per dimension.
 ! pm_err_invalid_argument: near pair too far for the curvature of the source triangle.
 
@@ -314,7 +360,7 @@ contains
 
 ! Local variables
     real(dp) :: r, ka, kd
-    integer :: kind, n, nrem, nt(4)
+    integer :: kind, n, nrem, nt(4), d
     real(dp) :: qs
     logical :: fast
 
@@ -340,9 +386,10 @@ contains
       call near_blocks(ft, fs, k, ops, n, nrem, zl, znl, zk, znk, status)
       return
     else if (kind.eq.pm_ckind_far) then
-      if (n.le.0) n = pm_cfar_order(r, kd, ft%p)
-      if (fast) n = pm_cfast_far(r, kd, ft%p)
-      call far_blocks(ft, fs, k, ops, n, zl, znl, zk, znk)
+      d = pm_cfar_degree(r, kd, ft%p, fs%rot)
+      if (fast) d = pm_cfast_far(r, kd, ft%p)
+      n = max(n, 0)
+      call far_blocks(ft, fs, k, ops, n, d, rule_lanes(n, d), zl, znl, zk, znk)
     else
       nt = n
       qs = min(shape_q(ft), shape_q(fs))
@@ -384,7 +431,7 @@ contains
 
 
 !=========================================================================================
-! Fast preset: far points per dimension for distance r, kd < fast_kd, degree p.
+! Fast preset: far rule degree for distance r, kd < fast_kd, family degree p.
 
   pure integer function pm_cfast_far(r, kd, p)
     implicit none
@@ -393,7 +440,7 @@ contains
     real(dp), value :: r, kd
     integer, value :: p
 
-    pm_cfast_far = fast_far(merge(1, 2, kd.lt.1)) + merge(1, 0, r.lt.1) + p - 1
+    pm_cfast_far = fast_d(1 + count(kd.gt.far_kd(1:2)), 1 + count(r.ge.far_r), p)
 
 ! Finished
     return
@@ -514,75 +561,6 @@ contains
 ! Finished
     return
   end subroutine local_orders
-
-
-!=========================================================================================
-! Region ir of the relative rule of class kind (quad.py, Sauter and Schwab): local points
-! x, y of the two triangles and the Jacobian from the cube point (xi, e1, e2, e3).
-
-  pure subroutine touch_region(kind, ir, xi, e1, e2, e3, x, y, jac)
-    implicit none
-
-! Parameters
-    integer, value :: kind, ir
-    real(dp), value :: xi, e1, e2, e3
-    real(dp), intent(out) :: x(2), y(2), jac
-
-! Local variables
-    real(dp) :: a(2), b(2)
-    logical :: swap
-
-    swap = .false.
-    if (kind.eq.pm_ckind_self) then
-      jac = xi**3*e1**2*e2
-      swap = ir.gt.3
-      select case (ir - merge(3, 0, swap))
-      case (1)
-        a = [xi, xi*(1 - e1 + e1*e2)]
-        b = [xi*(1 - e1*e2*e3), xi*(1 - e1)]
-      case (2)
-        a = [xi, xi*e1*(1 - e2 + e2*e3)]
-        b = [xi*(1 - e1*e2), xi*e1*(1 - e2)]
-      case default
-        a = [xi*(1 - e1*e2*e3), xi*e1*(1 - e2*e3)]
-        b = [xi, xi*e1*(1 - e2)]
-      end select
-    else if (kind.eq.pm_ckind_edge) then
-      jac = xi**3*e1**2*merge(1.0_dp, e2, ir.eq.1)
-      select case (ir)
-      case (1)
-        a = [xi, xi*e1*e3]
-        b = [xi*(1 - e1*e2), xi*e1*(1 - e2)]
-      case (2)
-        a = [xi, xi*e1]
-        b = [xi*(1 - e1*e2*e3), xi*e1*e2*(1 - e3)]
-      case (3)
-        a = [xi*(1 - e1*e2), xi*e1*(1 - e2)]
-        b = [xi, xi*e1*e2*e3]
-      case (4)
-        a = [xi*(1 - e1*e2*e3), xi*e1*e2*(1 - e3)]
-        b = [xi, xi*e1]
-      case default
-        a = [xi*(1 - e1*e2*e3), xi*e1*(1 - e2*e3)]
-        b = [xi, xi*e1*e2]
-      end select
-    else
-      jac = xi**3*e2
-      swap = ir.eq.2
-      a = [xi, xi*e1]
-      b = [xi*e2, xi*e2*e3]
-    end if
-    if (swap) then
-      x = [b(1) - b(2), b(2)]
-      y = [a(1) - a(2), a(2)]
-    else
-      x = [a(1) - a(2), a(2)]
-      y = [b(1) - b(2), b(2)]
-    end if
-
-! Finished
-    return
-  end subroutine touch_region
 
 
 !=========================================================================================
@@ -832,8 +810,10 @@ contains
 !=========================================================================================
 ! Touching blocks (self, edge, vertex) by the relative rules with n points per cube
 ! dimension, eq. (12.16); no extraction.  Self pair, nL: mean of the integrand at (x, y)
-! and (y, x), eq. (12.20).  Real integrand factors are summed with the complex kernels
-! g, kappa in strips of n points.
+! and (y, x), eq. (12.20).  Regions with one side constant on the rows (fix_side):
+! fixed_block, sums W (mt, ms, c) in the shape spaces of both sides; other edge regions:
+! free_block, sums in source function lanes.  Self pair, same family on both sides: L, K
+! of regions 1 to 3 plus the transpose.
 
   pure subroutine touch_blocks(ft, fs, kind, k, ops, nn, zl, znl, zk, znk)
     implicit none
@@ -846,35 +826,24 @@ contains
     complex(dp), intent(inout) :: zl(:, :), znl(:, :), zk(:, :), znk(:, :)
 
 ! Local variables
-    integer, parameter :: mb = pm_max_bf, mg = pm_gauss_max_n, ncomp = 11
-    ! Lanes of 4 functions: pm_max_bf is a multiple of 4.
-    integer, parameter :: mv = mb
+    integer, parameter :: mb = pm_max_bf, mg = pm_gauss_max_n, tr_b(3) = [1, 2, 5]
     real(dp), parameter :: pl(2, 3) = reshape([-1.0_dp, 1.0_dp, 1.0_dp, 0.0_dp, -1.0_dp, &
          1.0_dp], [2, 3])
     real(dp), parameter :: ql(2, 3) = reshape([1.0_dp, 0.0_dp, -1.0_dp, 1.0_dp, 0.0_dp, &
          -1.0_dp], [2, 3])
-    real(dp) :: g(mg, 4), gw(mg, 4), g2(mg), gw2(mg), g4(mg), gw4(mg), xl(2), yl(2), jac
+    real(dp) :: g(mg, 4), gw(mg, 4), g2(mg), gw2(mg), g4(mg), gw4(mg)
     real(dp) :: e2r(nn(4), 4*nn(3)), e3r(nn(4), 4*nn(3)), w23(nn(4), 4*nn(3))
-    real(dp) :: xp(3, nn(4)), yp(3, nn(4)), ut(2, nn(4)), us(2, nn(4)), vt(2, nn(4))
-    real(dp) :: vs(2, nn(4)), r(nn(4)), er(nn(4)), ei(nn(4)), w(nn(4))
-    real(dp) :: jt(3, 2, nn(4)), js(3, 2, nn(4))
-    real(dp) :: x(3), j1(3), j2(3), k1(3), k2(3), d(3), nv(3), v(3, 2), e(2), cf
-    real(dp) :: dw(3)
-    real(dp) :: sht(ms), shs(ms), shy(ms), shx(ms), tfs(mv, ms, 3), f1(mv), f2(mv)
-    real(dp) :: wsx(mv), wsy(mv), wsz(mv), dv(mv), dx(mv), t(mv), rw(mb, 4)
-    real(dp) :: ur(mv, ms, ncomp), ui(mv, ms, ncomp), gr, gi, kr, ki
-    complex(dp) :: sl(mb, mb), sd(mb, mb), snl(mb, mb), snd(mb, mb), sk(mb, mb)
-    complex(dp) :: snk(mb, mb), kap, ik
-    integer :: ot(3), os(3), ir, i1, i2, i3, i4, nbt, nbs, st, n, nrow, m, c, b, nv4
-    logical :: wl, wnl, wk, wnk, pv
+    real(dp) :: wr(ms, ms, nw), wi(ms, ms, nw), ur(mb, ms, 11), ui(mb, ms, 11)
+    real(dp) :: tt(mb, ms, 3), ts(mb, ms, 3), sr(mb, mb, 6), si(mb, mb, 6)
+    real(dp) :: hr(mb, ms), hi(mb, ms)
+    complex(dp) :: s(mb, mb, 6), ik
+    integer :: ot(3), os(3), ir, i1, i2, i3, nbt, nbs, nt4, st, n, nrow, m, opr, c, b
+    integer :: l, mt, j, is
+    logical :: tr
 
     nbt = ft%nbf
     nbs = fs%nbf
-    wl = iand(ops, 1).ne.0
-    wnl = iand(ops, 2).ne.0
-    wk = iand(ops, 4).ne.0
-    wnk = iand(ops, 8).ne.0
-    pv = wnl .and. kind.eq.pm_ckind_self
+    nt4 = 4*((nbt + 3)/4)
     ik = cmplx(0.0_dp, 1.0_dp, dp)*k
     do i1 = 1, 4
       call pm_gauss_1d(nn(i1), g(:, i1), gw(:, i1), st)
@@ -882,16 +851,33 @@ contains
     n = nn(4)
     call local_orders(ft, fs, ot, os)
     m = (ft%p + 1)*(ft%p + 2)/2
-    nv4 = 4*((nbs + 3)/4)
-    tfs(:, 1:m, :) = 0
-    do b = 1, nbs
-      tfs(b, 1:m, 1) = fs%fh(1, 1:m, b)
-      tfs(b, 1:m, 2) = fs%fh(2, 1:m, b)
-      tfs(b, 1:m, 3) = fs%dh(1:m, b)
+    ! Shape tables, lanes of functions: test fh, dh; source fh, dh or, rotated, fm.
+    tt = 0
+    ts = 0
+    do b = 1, nbt
+      tt(b, 1:m, 1) = ft%fh(1, 1:m, b)
+      tt(b, 1:m, 2) = ft%fh(2, 1:m, b)
+      tt(b, 1:m, 3) = ft%dh(1:m, b)
     end do
+    do b = 1, nbs
+      if (fs%rot) then
+        ts(b, 1:m, 1:2) = fs%fm(b, 1:m, 1:2)
+      else
+        ts(b, 1:m, 1) = fs%fh(1, 1:m, b)
+        ts(b, 1:m, 2) = fs%fh(2, 1:m, b)
+        ts(b, 1:m, 3) = fs%dh(1:m, b)
+      end if
+    end do
+    tr = kind.eq.pm_ckind_self .and. .not.fs%rot .and. nbt.eq.nbs
+    if (tr) tr = all(abs(ft%c - fs%c).le.0.0_dp) .and. all(abs(tt - ts).le.0.0_dp)
+    wr(1:m, 1:m, :) = 0
+    wi(1:m, 1:m, :) = 0
     ur(:, 1:m, :) = 0
     ui(:, 1:m, :) = 0
     do ir = 1, regions(kind)
+      opr = ops
+      if (tr .and. ir.gt.3) opr = iand(ops, 10)
+      if (opr.eq.0) cycle
       ! Direction variables by sinh rules.  Self: x - y = xi e1 e2 (p + e3 q).  Vertex:
       ! x = xi (1 - e, e), y = xi e2 (1 - e', e'); (e, e') = (e1, e3), region 2: (e3, e1).
       g2 = g(:, 2)
@@ -921,176 +907,795 @@ contains
       end if
       do i1 = 1, nn(1)
         do i2 = 1, nn(2)
-          do i3 = 1, nrow
-            ! Points of the strip, then g and kappa of the strip.
-            do i4 = 1, n
-              call touch_region(kind, ir, g(i1, 1), g2(i2), e2r(i4, i3), e3r(i4, i3), &
-                   xl, yl, jac)
-              w(i4) = jac*gw(i1, 1)*gw2(i2)*w23(i4, i3)
-              ut(:, i4) = own_point(ot, xl)
-              us(:, i4) = own_point(os, yl)
-              vt(:, i4) = own_point(ot, yl)
-              vs(:, i4) = own_point(os, xl)
-              call pm_cpoint(ft%c, ut(1, i4), ut(2, i4), xp(:, i4), jt(:, 1, i4), &
-                   jt(:, 2, i4))
-              call pm_cpoint(fs%c, us(1, i4), us(2, i4), yp(:, i4), js(:, 1, i4), &
-                   js(:, 2, i4))
-              r(i4) = norm2(yp(:, i4) - xp(:, i4))
+          if (fix_side(ir, kind).eq.0) then
+            call free_block(ft, fs, ot, os, ts, kind, ir, k, opr, g(i1, 1), g2(i2), &
+                 gw(i1, 1)*gw2(i2), n, nrow, e2r, e3r, w23, ur, ui)
+          else
+            call fixed_block(ft, fs, ot, os, kind, ir, fix_side(ir, kind), k, opr, &
+                 g(i1, 1), g2(i2), gw(i1, 1)*gw2(i2), n, nrow, e2r, e3r, w23, wr, wi)
+          end if
+        end do
+      end do
+    end do
+
+    ! Test side: shape space to the functions of ft; free sums ur (b, mt, c).
+    sr(1:nt4, 1:nbs, :) = 0
+    si(1:nt4, 1:nbs, :) = 0
+    do c = 1, merge(11, 0, kind.eq.pm_ckind_edge)
+      j = f_b(c)
+      if (iand(ops, b_op(j)).eq.0) cycle
+      do b = 1, nbs
+        do mt = 1, m
+          sr(1:nt4, b, j) = sr(1:nt4, b, j) + tt(1:nt4, mt, f_t(c))*ur(b, mt, c)
+          si(1:nt4, b, j) = si(1:nt4, b, j) + tt(1:nt4, mt, f_t(c))*ui(b, mt, c)
+        end do
+      end do
+    end do
+    ! Both sides of W (mt, ms, c).
+    do c = 1, nw
+      j = w_b(c)
+      if (iand(ops, b_op(j)).eq.0 .or. (w_q(c).eq.2 .and. .not.fs%rot)) cycle
+      is = w_s(c)
+      if (is.eq.0) is = merge(w_q(c), 3, fs%rot)
+      hr(1:nt4, 1:m) = 0
+      hi(1:nt4, 1:m) = 0
+      do l = 1, m
+        do mt = 1, m
+          hr(1:nt4, l) = hr(1:nt4, l) + tt(1:nt4, mt, w_t(c))*wr(mt, l, c)
+          hi(1:nt4, l) = hi(1:nt4, l) + tt(1:nt4, mt, w_t(c))*wi(mt, l, c)
+        end do
+      end do
+      do b = 1, nbs
+        do l = 1, m
+          sr(1:nt4, b, j) = sr(1:nt4, b, j) + ts(b, l, is)*hr(1:nt4, l)
+          si(1:nt4, b, j) = si(1:nt4, b, j) + ts(b, l, is)*hi(1:nt4, l)
+        end do
+      end do
+    end do
+    s(1:nbt, 1:nbs, :) = cmplx(sr(1:nbt, 1:nbs, :), si(1:nbt, 1:nbs, :), dp)
+    if (tr) then
+      do l = 1, 3
+        j = tr_b(l)
+        s(1:nbt, 1:nbs, j) = s(1:nbt, 1:nbs, j) + transpose(s(1:nbt, 1:nbs, j))
+      end do
+    end if
+    if (iand(ops, 1).ne.0) zl(1:nbt, 1:nbs) = -ik*(s(1:nbt, 1:nbs, 1) - &
+         s(1:nbt, 1:nbs, 2)/k**2)
+    if (iand(ops, 2).ne.0) znl(1:nbt, 1:nbs) = -ik*(s(1:nbt, 1:nbs, 3) - &
+         s(1:nbt, 1:nbs, 4)/k**2)
+    if (iand(ops, 4).ne.0) zk(1:nbt, 1:nbs) = -s(1:nbt, 1:nbs, 5)
+    if (iand(ops, 8).ne.0) znk(1:nbt, 1:nbs) = -s(1:nbt, 1:nbs, 6)
+
+! Finished
+    return
+  end subroutine touch_blocks
+
+
+!=========================================================================================
+! Rows of region ir at (xi, e1), weight wo, with the side fix (1 test, 2 source) constant
+! on the rows: one block per row (self) or for all rows.  Per point the factors of the
+! comps c of W (mt, ms, c) times g or kappa, summed in the shape space of the other side;
+! the fixed side once per block.  Self nL: mirror term at (y, x), eq. (12.20), with the
+! two sides exchanged.
+
+  pure subroutine fixed_block(ft, fs, ot, os, kind, ir, fix, k, ops, xi, e1, wo, n, &
+       nrow, e2r, e3r, w23, wr, wi)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: ft, fs
+    integer, intent(in) :: ot(3), os(3)
+    integer, value :: kind, ir, fix, ops, n, nrow
+    complex(dp), value :: k
+    real(dp), value :: xi, e1, wo
+    real(dp), intent(in) :: e2r(:, :), e3r(:, :), w23(:, :)
+    real(dp), intent(inout) :: wr(ms, ms, nw), wi(ms, ms, nw)
+
+! Local variables
+    integer, parameter :: mg = pm_gauss_max_n
+    real(dp) :: e2(mg), e3(mg), xl(mg, 2), yl(mg, 2), wq(mg), u(mg, 2), r(mg), er(mg)
+    real(dp) :: ei(mg), gr(mg), gi(mg), kr(mg), ki(mg), dd(mg, 3), xp(mg, 3), yp(mg, 3)
+    real(dp) :: pm(mg, 3), tj(mg, 3, 2), tv(mg, 3, 2), sb(mg, 3, 2), jw(mg, 3, 2)
+    real(dp) :: vm(mg, 3, 2), sbm(mg, 3, 2), sht(mg, ms), shm(mg, ms), ph(mg, ms, 3)
+    real(dp) :: phm(mg, ms, 3), tk(mg, 3, 2), tn(mg, 3, 2), fvt(mg, 40), fmt(mg, 4)
+    real(dp) :: fv(40, mg), fm(4, mg), av(40, ms), ad(8, ms, 2)
+    real(dp) :: am(4, ms, 2), f, cf, ri, a1
+    integer :: act(4), dq(2), na, nlv, nlt, nlj, n4, nq, m, i, i3, a, c, l, q, cw, lr
+    logical :: wl, wnl, wv, pv, first, last, joint
+
+    m = (ft%p + 1)*(ft%p + 2)/2
+    n4 = 4*((n + 3)/4)
+    nq = merge(2, 1, fs%rot)
+    dq = merge([2, 3], [1, 1], fs%rot)
+    wl = iand(ops, 1).ne.0
+    wnl = iand(ops, 2).ne.0
+    wv = iand(ops, 10).ne.0
+    pv = wnl .and. kind.eq.pm_ckind_self
+    cf = merge(0.5_dp, 1.0_dp, pv)
+    ! Lanes of the vector comps: 4 real, 4 imaginary per operator of ops.
+    na = 0
+    do c = 1, 4
+      if (btest(ops, c - 1)) then
+        na = na + 1
+        act(na) = c
+      end if
+    end do
+    nlv = 8*na
+    ! Lanes of the divergence comps after them; joint: same shapes as the vector comps.
+    nlt = nlv + merge(8, 0, iand(ops, 3).ne.0)
+    joint = fix.eq.2 .or. .not.fs%rot
+    nlj = merge(nlt, nlv, joint)
+    fvt(:, nlv + 1:nlv + 8) = 0
+    fmt = 0
+    do i3 = 1, nrow
+      first = kind.eq.pm_ckind_self .or. i3.eq.1
+      last = kind.eq.pm_ckind_self .or. i3.eq.nrow
+      ! Points of the row; pad lanes repeat the last point with weight 0.
+      e2(1:n) = e2r(1:n, i3)
+      e3(1:n) = e3r(1:n, i3)
+      e2(n + 1:n4) = e2(n)
+      e3(n + 1:n4) = e3(n)
+      call strip_local(kind, ir, xi, e1, n4, e2, e3, xl, yl, wq)
+      wq(1:n) = wq(1:n)*wo*w23(1:n, i3)
+      wq(n + 1:n4) = 0
+      if (first) then
+        ! Fixed side at lane 1, spread to all lanes.
+        if (fix.eq.1) then
+          call lane_points(ft, ot, 1, xl, u, xp, tj)
+          call lane_shapes(ft%p, 1, u, sht)
+          if (wv) call lane_turn(1, tj, tv)
+          do i = 2, n4
+            xp(i, :) = xp(1, :)
+            tj(i, :, :) = tj(1, :, :)
+            if (wv) tv(i, :, :) = tv(1, :, :)
+          end do
+          if (pv) then
+            call lane_points(fs, os, 1, xl, u, pm, jw)
+            call lane_source(fs, 1, u, jw, phm, sbm)
+          end if
+        else
+          call lane_points(fs, os, 1, yl, u, yp, jw)
+          call lane_source(fs, 1, u, jw, ph, sb)
+          do i = 2, n4
+            yp(i, :) = yp(1, :)
+            sb(i, :, :) = sb(1, :, :)
+          end do
+          if (pv) then
+            call lane_points(ft, ot, 1, yl, u, pm, jw)
+            call lane_shapes(ft%p, 1, u, shm)
+            call lane_turn(1, jw, vm)
+            do i = 2, n4
+              vm(i, :, :) = vm(1, :, :)
             end do
-            call pm_eik(k, r, n, er, ei)
-            do i4 = 1, n
-              gr = w(i4)*er(i4)/(pi4*r(i4))
-              gi = w(i4)*ei(i4)/(pi4*r(i4))
-              kap = (ik*r(i4) - 1)*cmplx(gr, gi, dp)/r(i4)**2
-              kr = real(kap)
-              ki = aimag(kap)
-              j1 = jt(:, 1, i4)
-              j2 = jt(:, 2, i4)
-              k1 = js(:, 1, i4)
-              k2 = js(:, 2, i4)
-              d = yp(:, i4) - xp(:, i4)
-              call pm_shape_eval(ft%p, bary3(ut(:, i4)), sht, st)
-              ! Source weights J f, div f of all functions; rotated source, eq. (12.21).
-              if (fs%rot) then
-                call pm_crot_weights(fs%c, fs%p, nv4, fs%fm, us(:, i4), rw)
-                wsx(1:nv4) = rw(1:nv4, 1)
-                wsy(1:nv4) = rw(1:nv4, 2)
-                wsz(1:nv4) = rw(1:nv4, 3)
-                dv(1:nv4) = rw(1:nv4, 4)
-              else
-                call pm_shape_eval(fs%p, bary3(us(:, i4)), shs, st)
-                f1(1:nv4) = 0
-                f2(1:nv4) = 0
-                dv(1:nv4) = 0
-                do c = 1, m
-                  f1(1:nv4) = f1(1:nv4) + shs(c)*tfs(1:nv4, c, 1)
-                  f2(1:nv4) = f2(1:nv4) + shs(c)*tfs(1:nv4, c, 2)
-                  dv(1:nv4) = dv(1:nv4) + shs(c)*tfs(1:nv4, c, 3)
-                end do
-                wsx(1:nv4) = f1(1:nv4)*k1(1) + f2(1:nv4)*k2(1)
-                wsy(1:nv4) = f1(1:nv4)*k1(2) + f2(1:nv4)*k2(2)
-                wsz(1:nv4) = f1(1:nv4)*k1(3) + f2(1:nv4)*k2(3)
-              end if
-              if (wl) then
-                dw = j1
-                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
-                call rank1(nv4, m, t, gr, gi, sht, ur(:, :, 1), &
-                     ui(:, :, 1))
-                dw = j2
-                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
-                call rank1(nv4, m, t, gr, gi, sht, ur(:, :, 2), &
-                     ui(:, :, 2))
-                call rank1(nv4, m, dv, gr, gi, sht, ur(:, :, 3), &
-                     ui(:, :, 3))
-              end if
-              if (wnl .or. wnk) then
-                nv = cross3(j1, j2)
-                nv = nv/norm2(nv)
-                v(:, 1) = cross3(nv, j1)
-                v(:, 2) = cross3(nv, j2)
-              end if
-              if (wnl) then
-                dw = v(:, 1)
-                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
-                call rank1(nv4, m, t, gr, gi, sht, ur(:, :, 4), &
-                     ui(:, :, 4))
-                dw = v(:, 2)
-                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
-                call rank1(nv4, m, t, gr, gi, sht, ur(:, :, 5), &
-                     ui(:, :, 5))
-                cf = merge(0.5_dp, 1.0_dp, pv)
-                e = cf*[dot_product(v(:, 1), d), dot_product(v(:, 2), d)]
-                call rank1(nv4, m, dv, kr*e(1), ki*e(1), sht, ur(:, :, 6), &
-                     ui(:, :, 6))
-                call rank1(nv4, m, dv, kr*e(2), ki*e(2), sht, ur(:, :, 7), &
-                     ui(:, :, 7))
-              end if
-              if (pv) then
-                ! Mirror term: test function at y, source divergence at x.
-                call pm_cpoint(ft%c, vt(1, i4), vt(2, i4), x, k1, k2)
-                nv = cross3(k1, k2)
-                nv = nv/norm2(nv)
-                e = -0.5_dp*[dot_product(cross3(nv, k1), d), &
-                     dot_product(cross3(nv, k2), d)]
-                call pm_shape_eval(ft%p, bary3(vt(:, i4)), shy, st)
-                call pm_shape_eval(fs%p, bary3(vs(:, i4)), shx, st)
-                if (fs%rot) then
-                  call pm_crot_weights(fs%c, fs%p, nv4, fs%fm, vs(:, i4), rw)
-                  dx(1:nv4) = rw(1:nv4, 4)
-                else
-                  dx(1:nv4) = 0
-                  do c = 1, m
-                    dx(1:nv4) = dx(1:nv4) + shx(c)*tfs(1:nv4, c, 3)
-                  end do
-                end if
-                call rank1(nv4, m, dx, kr*e(1), ki*e(1), shy, ur(:, :, 6), ui(:, :, 6))
-                call rank1(nv4, m, dx, kr*e(2), ki*e(2), shy, ur(:, :, 7), ui(:, :, 7))
-              end if
-              if (wk) then
-                dw = cross3(j1, d)
-                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
-                call rank1(nv4, m, t, kr, ki, sht, ur(:, :, 8), &
-                     ui(:, :, 8))
-                dw = cross3(j2, d)
-                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
-                call rank1(nv4, m, t, kr, ki, sht, ur(:, :, 9), &
-                     ui(:, :, 9))
-              end if
-              if (wnk) then
-                dw = cross3(v(:, 1), d)
-                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
-                call rank1(nv4, m, t, kr, ki, sht, ur(:, :, 10), &
-                     ui(:, :, 10))
-                dw = cross3(v(:, 2), d)
-                t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
-                call rank1(nv4, m, t, kr, ki, sht, ur(:, :, 11), &
-                     ui(:, :, 11))
-              end if
+          end if
+        end if
+        av(1:nlt, 1:m) = 0
+        ad(:, 1:m, :) = 0
+        am(:, 1:m, :) = 0
+      end if
+      ! Other side, lanes.
+      if (fix.eq.1) then
+        call lane_points(fs, os, n4, yl, u, yp, jw)
+        call lane_source(fs, n4, u, jw, ph, sb)
+        if (pv) then
+          call lane_points(ft, ot, n4, yl, u, pm, jw)
+          call lane_shapes(ft%p, n4, u, shm)
+          call lane_turn(n4, jw, vm)
+        end if
+      else
+        call lane_points(ft, ot, n4, xl, u, xp, tj)
+        call lane_shapes(ft%p, n4, u, sht)
+        if (wv) call lane_turn(n4, tj, tv)
+        if (pv) then
+          call lane_points(fs, os, n4, xl, u, pm, jw)
+          call lane_source(fs, n4, u, jw, phm, sbm)
+        end if
+      end if
+      ! g, kappa = (ik r - 1) g / r^2 with the weights.
+      do i = 1, n4
+        dd(i, :) = yp(i, :) - xp(i, :)
+        r(i) = sqrt(dd(i, 1)**2 + dd(i, 2)**2 + dd(i, 3)**2)
+      end do
+      call pm_eik(k, r, n4, er, ei)
+      do i = 1, n4
+        ri = 1/r(i)
+        gr(i) = wq(i)*er(i)*ri/pi4
+        gi(i) = wq(i)*ei(i)*ri/pi4
+        a1 = -aimag(k)*r(i) - 1
+        kr(i) = (a1*gr(i) - real(k)*r(i)*gi(i))*ri*ri
+        ki(i) = (a1*gi(i) + real(k)*r(i)*gr(i))*ri*ri
+      end do
+      ! Factors, lanes of points: vector comps i + 2 (j - 1) (test vectors j_i, v_i, j_i x
+      ! d, v_i x d of L, nL, K, nK against source vectors sb_j), real then imaginary;
+      ! divergence comps L 1, nL 2, 3 (real 1 to 4, imaginary 5 to 8); mirror 1, 2 (real),
+      ! 3, 4.  Then lanes of comps.
+      if (btest(ops, 2)) call lane_cross(n4, tj, dd, tk)
+      if (btest(ops, 3)) call lane_cross(n4, tv, dd, tn)
+      do a = 1, na
+        lr = 8*(a - 1)
+        select case (act(a))
+        case (1)
+          call lane_factors(n4, tj, sb, gr, gi, fvt(:, lr + 1:lr + 8))
+        case (2)
+          call lane_factors(n4, tv, sb, gr, gi, fvt(:, lr + 1:lr + 8))
+        case (3)
+          call lane_factors(n4, tk, sb, kr, ki, fvt(:, lr + 1:lr + 8))
+        case default
+          call lane_factors(n4, tn, sb, kr, ki, fvt(:, lr + 1:lr + 8))
+        end select
+      end do
+      if (wl) then
+        fvt(1:n4, nlv + 1) = gr(1:n4)
+        fvt(1:n4, nlv + 5) = gi(1:n4)
+      end if
+      do c = 1, merge(2, 0, wnl)
+        do i = 1, n4
+          f = cf*(tv(i, 1, c)*dd(i, 1) + tv(i, 2, c)*dd(i, 2) + tv(i, 3, c)*dd(i, 3))
+          fvt(i, nlv + 1 + c) = kr(i)*f
+          fvt(i, nlv + 5 + c) = ki(i)*f
+        end do
+        do i = 1, merge(n4, 0, pv)
+          f = -0.5_dp*(vm(i, 1, c)*dd(i, 1) + vm(i, 2, c)*dd(i, 2) + vm(i, 3, c)*dd(i, 3))
+          fmt(i, c) = kr(i)*f
+          fmt(i, 2 + c) = ki(i)*f
+        end do
+      end do
+      do i = 1, n
+        fv(1:nlt, i) = fvt(i, 1:nlt)
+        fm(:, i) = fmt(i, :)
+      end do
+      ! Sums in the shape space of the side that varies.
+      if (fix.eq.1) then
+        do l = 1, m
+          do i = 1, n
+            av(1:nlj, l) = av(1:nlj, l) + ph(i, l, 1)*fv(1:nlj, i)
+          end do
+        end do
+        do q = 1, merge(nq, 0, nlj.lt.nlt)
+          do l = 1, m
+            do i = 1, n
+              ad(:, l, q) = ad(:, l, q) + ph(i, l, dq(q))*fv(nlv + 1:nlv + 8, i)
             end do
+          end do
+        end do
+        do l = 1, merge(m, 0, pv)
+          do i = 1, n
+            am(:, l, 1) = am(:, l, 1) + shm(i, l)*fm(:, i)
+          end do
+        end do
+      else
+        do l = 1, m
+          do i = 1, n
+            av(1:nlt, l) = av(1:nlt, l) + sht(i, l)*fv(1:nlt, i)
+          end do
+        end do
+        do q = 1, merge(nq, 0, pv)
+          do l = 1, m
+            do i = 1, n
+              am(:, l, q) = am(:, l, q) + phm(i, l, dq(q))*fm(:, i)
+            end do
+          end do
+        end do
+      end if
+      if (.not.last) cycle
+      if (joint .and. nlt.gt.nlv) ad(:, 1:m, 1) = av(nlv + 1:nlv + 8, 1:m)
+      ! Fixed side: W (mt, ms, c) += test shapes (mt) source shapes (ms) sums.
+      do a = 1, na
+        do c = 1, 4
+          cw = 4*(act(a) - 1) + c
+          lr = 8*(a - 1) + c
+          do l = 1, m
+            if (fix.eq.1) then
+              wr(1:m, l, cw) = wr(1:m, l, cw) + sht(1, 1:m)*av(lr, l)
+              wi(1:m, l, cw) = wi(1:m, l, cw) + sht(1, 1:m)*av(lr + 4, l)
+            else
+              wr(1:m, l, cw) = wr(1:m, l, cw) + av(lr, 1:m)*ph(1, l, 1)
+              wi(1:m, l, cw) = wi(1:m, l, cw) + av(lr + 4, 1:m)*ph(1, l, 1)
+            end if
+          end do
+        end do
+      end do
+      do q = 1, nq
+        do c = merge(1, 2, wl), merge(3, 1, wnl)
+          cw = 16 + 3*(q - 1) + c
+          do l = 1, m
+            if (fix.eq.1) then
+              wr(1:m, l, cw) = wr(1:m, l, cw) + sht(1, 1:m)*ad(c, l, q)
+              wi(1:m, l, cw) = wi(1:m, l, cw) + sht(1, 1:m)*ad(4 + c, l, q)
+            else
+              wr(1:m, l, cw) = wr(1:m, l, cw) + ad(c, 1:m, 1)*ph(1, l, dq(q))
+              wi(1:m, l, cw) = wi(1:m, l, cw) + ad(4 + c, 1:m, 1)*ph(1, l, dq(q))
+            end if
+          end do
+        end do
+        do c = 1, merge(2, 0, pv)
+          cw = 17 + 3*(q - 1) + c
+          do l = 1, m
+            if (fix.eq.1) then
+              wr(1:m, l, cw) = wr(1:m, l, cw) + am(c, 1:m, 1)*phm(1, l, dq(q))
+              wi(1:m, l, cw) = wi(1:m, l, cw) + am(2 + c, 1:m, 1)*phm(1, l, dq(q))
+            else
+              wr(1:m, l, cw) = wr(1:m, l, cw) + shm(1, 1:m)*am(c, l, q)
+              wi(1:m, l, cw) = wi(1:m, l, cw) + shm(1, 1:m)*am(2 + c, l, q)
+            end if
           end do
         end do
       end do
     end do
 
-    ! Test side: shape space to the functions of ft.
-    call contract(ft, nbs, 1, 2, ur, ui, sl)
-    call contract(ft, nbs, 3, 3, ur, ui, sd)
-    call contract(ft, nbs, 4, 5, ur, ui, snl)
-    call contract(ft, nbs, 6, 7, ur, ui, snd)
-    call contract(ft, nbs, 8, 9, ur, ui, sk)
-    call contract(ft, nbs, 10, 11, ur, ui, snk)
-    if (wl) zl(1:nbt, 1:nbs) = -ik*(sl(1:nbt, 1:nbs) - sd(1:nbt, 1:nbs)/k**2)
-    if (wnl) znl(1:nbt, 1:nbs) = -ik*(snl(1:nbt, 1:nbs) - snd(1:nbt, 1:nbs)/k**2)
-    if (wk) zk(1:nbt, 1:nbs) = -sk(1:nbt, 1:nbs)
-    if (wnk) znk(1:nbt, 1:nbs) = -snk(1:nbt, 1:nbs)
-
 ! Finished
     return
-
-  end subroutine touch_blocks
+  end subroutine fixed_block
 
 
 !=========================================================================================
-! Barycentric point of the own point u.
+! Rows of edge region ir at (xi, e1), weight wo, with no side constant: per point the
+! weights of the source functions (lanes; source tables ts or, rotated, eq. (12.21)) and
+! rank1 sums ur, ui (b, mt, c), comps 1 to 11: L 1, 2 (fh), 3 (dh); nL 4, 5 and 6, 7
+! (divergence); K 8, 9; nK 10, 11.
 
-  pure function bary3(u) result(b)
+  pure subroutine free_block(ft, fs, ot, os, ts, kind, ir, k, ops, xi, e1, wo, n, nrow, &
+       e2r, e3r, w23, ur, ui)
     implicit none
 
 ! Parameters
-    real(dp), intent(in) :: u(2)
-    real(dp) :: b(3)
+    type(pm_cfamily), intent(in) :: ft, fs
+    integer, intent(in) :: ot(3), os(3)
+    real(dp), intent(in) :: ts(:, :, :)
+    integer, value :: kind, ir, ops, n, nrow
+    complex(dp), value :: k
+    real(dp), value :: xi, e1, wo
+    real(dp), intent(in) :: e2r(:, :), e3r(:, :), w23(:, :)
+    real(dp), intent(inout) :: ur(pm_max_bf, ms, 11), ui(pm_max_bf, ms, 11)
 
-    b = [1 - u(1) - u(2), u(1), u(2)]
+! Local variables
+    integer, parameter :: mb = pm_max_bf, mg = pm_gauss_max_n
+    real(dp) :: e2(mg), e3(mg), xl(mg, 2), yl(mg, 2), wq(mg), ut(mg, 2), us(mg, 2)
+    real(dp) :: r(mg), er(mg), ei(mg), xp(mg, 3), yp(mg, 3), tj(mg, 3, 2), tv(mg, 3, 2)
+    real(dp) :: js(mg, 3, 2), sht(mg, ms), shs(mg, ms)
+    real(dp) :: d(3), dw(3), sh(ms), f1(mb), f2(mb), dv(mb), wsx(mb), wsy(mb), wsz(mb)
+    real(dp) :: t(mb), rw(mb, 4), gr, gi, kr, ki, e(2)
+    complex(dp) :: kap, ik
+    integer :: i, i3, c, m, nv4, n4
+    logical :: wl, wnl, wk, wnk
+
+    wl = iand(ops, 1).ne.0
+    wnl = iand(ops, 2).ne.0
+    wk = iand(ops, 4).ne.0
+    wnk = iand(ops, 8).ne.0
+    ik = cmplx(0.0_dp, 1.0_dp, dp)*k
+    m = (ft%p + 1)*(ft%p + 2)/2
+    nv4 = 4*((fs%nbf + 3)/4)
+    n4 = 4*((n + 3)/4)
+    do i3 = 1, nrow
+      ! Points of the row; pad lanes repeat the last point with weight 0.
+      e2(1:n) = e2r(1:n, i3)
+      e3(1:n) = e3r(1:n, i3)
+      e2(n + 1:n4) = e2(n)
+      e3(n + 1:n4) = e3(n)
+      call strip_local(kind, ir, xi, e1, n4, e2, e3, xl, yl, wq)
+      wq(1:n) = wq(1:n)*wo*w23(1:n, i3)
+      call lane_points(ft, ot, n4, xl, ut, xp, tj)
+      call lane_shapes(ft%p, n4, ut, sht)
+      if (wnl .or. wnk) call lane_turn(n4, tj, tv)
+      call lane_points(fs, os, n4, yl, us, yp, js)
+      if (.not.fs%rot) call lane_shapes(fs%p, n4, us, shs)
+      do i = 1, n4
+        r(i) = sqrt((yp(i, 1) - xp(i, 1))**2 + (yp(i, 2) - xp(i, 2))**2 + &
+             (yp(i, 3) - xp(i, 3))**2)
+      end do
+      call pm_eik(k, r, n4, er, ei)
+      do i = 1, n
+        gr = wq(i)*er(i)/(pi4*r(i))
+        gi = wq(i)*ei(i)/(pi4*r(i))
+        kap = (ik*r(i) - 1)*cmplx(gr, gi, dp)/r(i)**2
+        kr = real(kap)
+        ki = aimag(kap)
+        d = yp(i, :) - xp(i, :)
+        sh(1:m) = sht(i, 1:m)
+        ! Source weights J f, div f of all functions; rotated source, eq. (12.21).
+        if (fs%rot) then
+          call pm_crot_weights(fs%c, fs%p, nv4, fs%fm, us(i, :), rw)
+          wsx(1:nv4) = rw(1:nv4, 1)
+          wsy(1:nv4) = rw(1:nv4, 2)
+          wsz(1:nv4) = rw(1:nv4, 3)
+          dv(1:nv4) = rw(1:nv4, 4)
+        else
+          f1(1:nv4) = 0
+          f2(1:nv4) = 0
+          dv(1:nv4) = 0
+          do c = 1, m
+            f1(1:nv4) = f1(1:nv4) + shs(i, c)*ts(1:nv4, c, 1)
+            f2(1:nv4) = f2(1:nv4) + shs(i, c)*ts(1:nv4, c, 2)
+            dv(1:nv4) = dv(1:nv4) + shs(i, c)*ts(1:nv4, c, 3)
+          end do
+          wsx(1:nv4) = f1(1:nv4)*js(i, 1, 1) + f2(1:nv4)*js(i, 1, 2)
+          wsy(1:nv4) = f1(1:nv4)*js(i, 2, 1) + f2(1:nv4)*js(i, 2, 2)
+          wsz(1:nv4) = f1(1:nv4)*js(i, 3, 1) + f2(1:nv4)*js(i, 3, 2)
+        end if
+        if (wl) then
+          do c = 1, 2
+            dw = tj(i, :, c)
+            t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
+            call rank1(nv4, m, t, gr, gi, sh, ur(:, :, c), ui(:, :, c))
+          end do
+          call rank1(nv4, m, dv, gr, gi, sh, ur(:, :, 3), ui(:, :, 3))
+        end if
+        if (wnl) then
+          do c = 1, 2
+            dw = tv(i, :, c)
+            t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
+            call rank1(nv4, m, t, gr, gi, sh, ur(:, :, 3 + c), ui(:, :, 3 + c))
+            e(c) = dot_product(dw, d)
+            call rank1(nv4, m, dv, kr*e(c), ki*e(c), sh, ur(:, :, 5 + c), ui(:, :, 5 + c))
+          end do
+        end if
+        if (wk) then
+          do c = 1, 2
+            dw = cross3(tj(i, :, c), d)
+            t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
+            call rank1(nv4, m, t, kr, ki, sh, ur(:, :, 7 + c), ui(:, :, 7 + c))
+          end do
+        end if
+        if (wnk) then
+          do c = 1, 2
+            dw = cross3(tv(i, :, c), d)
+            t(1:nv4) = dw(1)*wsx(1:nv4) + dw(2)*wsy(1:nv4) + dw(3)*wsz(1:nv4)
+            call rank1(nv4, m, t, kr, ki, sh, ur(:, :, 9 + c), ui(:, :, 9 + c))
+          end do
+        end if
+      end do
+    end do
 
 ! Finished
     return
-  end function bary3
+  end subroutine free_block
+
+
+!=========================================================================================
+! Local points x, y (lanes 1 to n, 2) of the two triangles and the Jacobian jac of region
+! ir of the relative rule of class kind (quad.py, Sauter and Schwab) at the cube points
+! (xi, e1, e2, e3).
+
+  pure subroutine strip_local(kind, ir, xi, e1, n, e2, e3, x, y, jac)
+    implicit none
+
+! Parameters
+    integer, value :: kind, ir, n
+    real(dp), value :: xi, e1
+    real(dp), contiguous, intent(in) :: e2(:), e3(:)
+    real(dp), contiguous, intent(inout) :: x(:, :), y(:, :), jac(:)
+
+! Local variables
+    real(dp) :: a(pm_gauss_max_n, 2), b(pm_gauss_max_n, 2)
+    integer :: i
+    logical :: swap
+
+    swap = .false.
+    if (kind.eq.pm_ckind_self) then
+      swap = ir.gt.3
+      select case (ir - merge(3, 0, swap))
+      case (1)
+        do i = 1, n
+          a(i, :) = [xi, xi*(1 - e1 + e1*e2(i))]
+          b(i, :) = [xi*(1 - e1*e2(i)*e3(i)), xi*(1 - e1)]
+        end do
+      case (2)
+        do i = 1, n
+          a(i, :) = [xi, xi*e1*(1 - e2(i) + e2(i)*e3(i))]
+          b(i, :) = [xi*(1 - e1*e2(i)), xi*e1*(1 - e2(i))]
+        end do
+      case default
+        do i = 1, n
+          a(i, :) = [xi*(1 - e1*e2(i)*e3(i)), xi*e1*(1 - e2(i)*e3(i))]
+          b(i, :) = [xi, xi*e1*(1 - e2(i))]
+        end do
+      end select
+      jac(1:n) = xi**3*e1**2*e2(1:n)
+    else if (kind.eq.pm_ckind_edge) then
+      select case (ir)
+      case (1)
+        do i = 1, n
+          a(i, :) = [xi, xi*e1*e3(i)]
+          b(i, :) = [xi*(1 - e1*e2(i)), xi*e1*(1 - e2(i))]
+        end do
+      case (2)
+        do i = 1, n
+          a(i, :) = [xi, xi*e1]
+          b(i, :) = [xi*(1 - e1*e2(i)*e3(i)), xi*e1*e2(i)*(1 - e3(i))]
+        end do
+      case (3)
+        do i = 1, n
+          a(i, :) = [xi*(1 - e1*e2(i)), xi*e1*(1 - e2(i))]
+          b(i, :) = [xi, xi*e1*e2(i)*e3(i)]
+        end do
+      case (4)
+        do i = 1, n
+          a(i, :) = [xi*(1 - e1*e2(i)*e3(i)), xi*e1*e2(i)*(1 - e3(i))]
+          b(i, :) = [xi, xi*e1]
+        end do
+      case default
+        do i = 1, n
+          a(i, :) = [xi*(1 - e1*e2(i)*e3(i)), xi*e1*(1 - e2(i)*e3(i))]
+          b(i, :) = [xi, xi*e1*e2(i)]
+        end do
+      end select
+      if (ir.eq.1) then
+        jac(1:n) = xi**3*e1**2
+      else
+        jac(1:n) = xi**3*e1**2*e2(1:n)
+      end if
+    else
+      swap = ir.eq.2
+      do i = 1, n
+        a(i, :) = [xi, xi*e1]
+        b(i, :) = [xi*e2(i), xi*e2(i)*e3(i)]
+      end do
+      jac(1:n) = xi**3*e2(1:n)
+    end if
+    if (swap) then
+      x(1:n, 1) = b(1:n, 1) - b(1:n, 2)
+      x(1:n, 2) = b(1:n, 2)
+      y(1:n, 1) = a(1:n, 1) - a(1:n, 2)
+      y(1:n, 2) = a(1:n, 2)
+    else
+      x(1:n, 1) = a(1:n, 1) - a(1:n, 2)
+      x(1:n, 2) = a(1:n, 2)
+      y(1:n, 1) = b(1:n, 1) - b(1:n, 2)
+      y(1:n, 2) = b(1:n, 2)
+    end if
+
+! Finished
+    return
+  end subroutine strip_local
+
+
+!=========================================================================================
+! Own points u (as own_point), surface points y and tangents j (eq. (12.1)) of fam at the
+! local points l with vertex order o; lanes 1 to n.
+
+  pure subroutine lane_points(fam, o, n, l, u, y, j)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: fam
+    integer, intent(in) :: o(3)
+    integer, value :: n
+    real(dp), contiguous, intent(in) :: l(:, :)
+    real(dp), contiguous, intent(inout) :: u(:, :), y(:, :), j(:, :, :)
+
+! Local variables
+    real(dp) :: b(pm_gauss_max_n, 3)
+    integer :: i, c, i2, i3
+
+    i2 = findloc(o, 2, 1)
+    i3 = findloc(o, 3, 1)
+    b(1:n, 1) = 1 - l(1:n, 1) - l(1:n, 2)
+    b(1:n, 2:3) = l(1:n, 1:2)
+    u(1:n, 1) = b(1:n, i2)
+    u(1:n, 2) = b(1:n, i3)
+    do c = 1, 3
+      do i = 1, n
+        y(i, c) = fam%c(c, 1) + u(i, 1)*(fam%c(c, 2) + u(i, 1)*fam%c(c, 4) + &
+             u(i, 2)*fam%c(c, 5)) + u(i, 2)*(fam%c(c, 3) + u(i, 2)*fam%c(c, 6))
+        j(i, c, 1) = fam%c(c, 2) + 2*u(i, 1)*fam%c(c, 4) + u(i, 2)*fam%c(c, 5)
+        j(i, c, 2) = fam%c(c, 3) + u(i, 1)*fam%c(c, 5) + 2*u(i, 2)*fam%c(c, 6)
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine lane_points
+
+
+!=========================================================================================
+! Lagrange shapes sh (lanes 1 to n, m) of degree p at the own points u, as pm_shape_eval.
+
+  pure subroutine lane_shapes(p, n, u, sh)
+    implicit none
+
+! Parameters
+    integer, value :: p, n
+    real(dp), contiguous, intent(in) :: u(:, :)
+    real(dp), contiguous, intent(inout) :: sh(:, :)
+
+! Local variables
+    real(dp), parameter :: rfact(0:3) = [1.0_dp, 1.0_dp, 0.5_dp, 1.0_dp/6]
+    real(dp) :: r(pm_gauss_max_n, 0:3, 3), b(pm_gauss_max_n, 3)
+    integer :: i, c, kk, j
+
+    b(1:n, 1) = 1 - u(1:n, 1) - u(1:n, 2)
+    b(1:n, 2:3) = u(1:n, 1:2)
+    do c = 1, 3
+      r(1:n, 0, c) = 1
+      do kk = 1, p
+        r(1:n, kk, c) = r(1:n, kk - 1, c)*(p*b(1:n, c) - (kk - 1))
+      end do
+      do kk = 2, p
+        r(1:n, kk, c) = r(1:n, kk, c)*rfact(kk)
+      end do
+    end do
+    do j = 1, (p + 1)*(p + 2)/2
+      do i = 1, n
+        sh(i, j) = r(i, node_abc(1, j, p), 1)*r(i, node_abc(2, j, p), 2)* &
+             r(i, node_abc(3, j, p), 3)
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine lane_shapes
+
+
+!=========================================================================================
+! Turned tangents v (lanes 1 to n, 3, i) = n x j_i, n the unit normal j_1 x j_2 / |.|.
+
+  pure subroutine lane_turn(n, j, v)
+    implicit none
+
+! Parameters
+    integer, value :: n
+    real(dp), contiguous, intent(in) :: j(:, :, :)
+    real(dp), contiguous, intent(inout) :: v(:, :, :)
+
+! Local variables
+    real(dp) :: n1, n2, n3, h
+    integer :: i, c
+
+    do i = 1, n
+      n1 = j(i, 2, 1)*j(i, 3, 2) - j(i, 3, 1)*j(i, 2, 2)
+      n2 = j(i, 3, 1)*j(i, 1, 2) - j(i, 1, 1)*j(i, 3, 2)
+      n3 = j(i, 1, 1)*j(i, 2, 2) - j(i, 2, 1)*j(i, 1, 2)
+      h = 1/sqrt(n1*n1 + n2*n2 + n3*n3)
+      n1 = n1*h
+      n2 = n2*h
+      n3 = n3*h
+      do c = 1, 2
+        v(i, 1, c) = n2*j(i, 3, c) - n3*j(i, 2, c)
+        v(i, 2, c) = n3*j(i, 1, c) - n1*j(i, 3, c)
+        v(i, 3, c) = n1*j(i, 2, c) - n2*j(i, 1, c)
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine lane_turn
+
+
+!=========================================================================================
+! c (lanes 1 to n, 3, i) = a_i x d, i = 1, 2.
+
+  pure subroutine lane_cross(n, a, d, c)
+    implicit none
+
+! Parameters
+    integer, value :: n
+    real(dp), contiguous, intent(in) :: a(:, :, :), d(:, :)
+    real(dp), contiguous, intent(inout) :: c(:, :, :)
+
+! Local variables
+    integer :: i, l
+
+    do l = 1, 2
+      do i = 1, n
+        c(i, 1, l) = a(i, 2, l)*d(i, 3) - a(i, 3, l)*d(i, 2)
+        c(i, 2, l) = a(i, 3, l)*d(i, 1) - a(i, 1, l)*d(i, 3)
+        c(i, 3, l) = a(i, 1, l)*d(i, 2) - a(i, 2, l)*d(i, 1)
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine lane_cross
+
+
+!=========================================================================================
+! f (lanes 1 to n, c) = kr a_i . b_j and f (:, 4 + c) = ki a_i . b_j, c = i + 2 (j - 1).
+
+  pure subroutine lane_factors(n, a, b, kr, ki, f)
+    implicit none
+
+! Parameters
+    integer, value :: n
+    real(dp), contiguous, intent(in) :: a(:, :, :), b(:, :, :), kr(:), ki(:)
+    real(dp), contiguous, intent(inout) :: f(:, :)
+
+! Local variables
+    real(dp) :: s
+    integer :: i, c, ia, ib
+
+    do c = 1, 4
+      ia = 1 + mod(c - 1, 2)
+      ib = 1 + (c - 1)/2
+      do i = 1, n
+        s = a(i, 1, ia)*b(i, 1, ib) + a(i, 2, ia)*b(i, 2, ib) + a(i, 3, ia)*b(i, 3, ib)
+        f(i, c) = kr(i)*s
+        f(i, 4 + c) = ki(i)*s
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine lane_factors
+
+
+!=========================================================================================
+! Source side at the own points u, tangents j (lanes 1 to n): J f = sum_j sum_m ph (m, 1)
+! T_j (m) sb_j and div f dS = sum_q sum_m ph (m, q') D_q (m).  Plain: shapes; T_j = fh_j;
+! sb = j; D_1 = dh, q' = 1.  Rotated (n x f, eq. (12.21), as pm_crot_weights): monomials;
+! T_j = D_j = fm (:, :, j); q' = 1 + q.
+
+  pure subroutine lane_source(fam, n, u, j, ph, sb)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: fam
+    integer, value :: n
+    real(dp), contiguous, intent(in) :: u(:, :), j(:, :, :)
+    real(dp), contiguous, intent(inout) :: ph(:, :, :), sb(:, :, :)
+
+! Local variables
+    real(dp) :: pu(-1:3), pv(-1:3), j1(3), j2(3), h(3, 3), g11, g12, g22, det, jd
+    real(dp) :: d11(2), d12(2), d22(2), dd(2), c1, c2, e1, e2, e3, mo, m1, m2
+    integer :: i, a, b, q
+
+    if (.not.fam%rot) then
+      call lane_shapes(fam%p, n, u, ph(:, :, 1))
+      sb(1:n, :, :) = j(1:n, :, :)
+      return
+    end if
+    h(:, 1) = 2*fam%c(:, 4)
+    h(:, 2) = fam%c(:, 5)
+    h(:, 3) = 2*fam%c(:, 6)
+    pu(-1) = 0
+    pv(-1) = 0
+    pu(0) = 1
+    pv(0) = 1
+    do i = 1, n
+      j1 = j(i, :, 1)
+      j2 = j(i, :, 2)
+      g11 = dot_product(j1, j1)
+      g12 = dot_product(j1, j2)
+      g22 = dot_product(j2, j2)
+      det = g11*g22 - g12*g12
+      jd = sqrt(det)
+      sb(i, :, 1) = (g11*j2 - g12*j1)/jd
+      sb(i, :, 2) = (g12*j2 - g22*j1)/jd
+      d11 = 2*[dot_product(j1, h(:, 1)), dot_product(j1, h(:, 2))]
+      d12 = [dot_product(h(:, 1), j2) + dot_product(j1, h(:, 2)), &
+           dot_product(h(:, 2), j2) + dot_product(j1, h(:, 3))]
+      d22 = 2*[dot_product(j2, h(:, 2)), dot_product(j2, h(:, 3))]
+      dd = d11*g22 + g11*d22 - 2*g12*d12
+      c1 = (d11(2) - d12(1))/jd + (g12*dd(1) - g11*dd(2))/(2*jd*det)
+      c2 = (d12(2) - d22(1))/jd + (g22*dd(1) - g12*dd(2))/(2*jd*det)
+      e1 = g12/jd
+      e2 = g22/jd
+      e3 = g11/jd
+      do a = 1, fam%p
+        pu(a) = pu(a - 1)*u(i, 1)
+        pv(a) = pv(a - 1)*u(i, 2)
+      end do
+      do a = 0, fam%p
+        do b = 0, fam%p - a
+          q = (a + b)*(a + b + 1)/2 + b + 1
+          mo = pu(a)*pv(b)
+          m1 = a*pu(a - 1)*pv(b)
+          m2 = b*pu(a)*pv(b - 1)
+          ph(i, q, 1) = mo
+          ph(i, q, 2) = c1*mo - e1*m1 + e3*m2
+          ph(i, q, 3) = c2*mo - e2*m1 + e1*m2
+        end do
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine lane_source
 
 
 !=========================================================================================
 ! ur, ui (1:nb, 1:m) += (cr, ci) sh (m) tb (nb): one point of a real term with a complex
 ! kernel factor.  nb: multiple of 4 (lanes; padded entries are zero).
-
   pure subroutine rank1(nb, m, tb, cr, ci, sh, ur, ui)
     implicit none
 
@@ -1114,38 +1719,6 @@ contains
 ! Finished
     return
   end subroutine rank1
-
-
-!=========================================================================================
-! s (a, b) = sum over components c0 to c1 and shapes m of the table of ft (fh; dh if
-! c0 = 3) times ur + i ui (b, m, c).
-
-  pure subroutine contract(ft, nbs, c0, c1, ur, ui, s)
-    implicit none
-
-! Parameters
-    type(pm_cfamily), intent(in) :: ft
-    integer, value :: nbs, c0, c1
-    real(dp), intent(in) :: ur(:, :, :), ui(:, :, :)
-    complex(dp), intent(out) :: s(:, :)
-
-! Local variables
-    integer :: c, mm, a
-    real(dp) :: tv
-
-    s(1:ft%nbf, 1:nbs) = 0
-    do c = c0, c1
-      do mm = 1, (ft%p + 1)*(ft%p + 2)/2
-        do a = 1, ft%nbf
-          tv = merge(ft%dh(mm, a), ft%fh(min(c - c0 + 1, 2), mm, a), c0.eq.3)
-          s(a, 1:nbs) = s(a, 1:nbs) + tv*cmplx(ur(1:nbs, mm, c), ui(1:nbs, mm, c), dp)
-        end do
-      end do
-    end do
-
-! Finished
-    return
-  end subroutine contract
 
 
 !=========================================================================================
@@ -1192,48 +1765,99 @@ contains
 
 
 !=========================================================================================
-! Collapsed Gauss rule n x n of fam: points y (3, nq), weights w (4, nbf, nq) = f dS,
-! div f dS at the points, and wn (3, nbf, nq) = n x f dS.  Rotated family: w of n x f.
+! Lanes of the far rule: n > 0: collapsed Gauss rule n x n; else the symmetric triangle
+! rule of degree >= d (pm_tri_rule).  Points padded to a multiple of 4.
 
-  pure subroutine rule_weights(fam, n, y, w, wn)
+  pure integer function rule_lanes(n, d)
+    implicit none
+
+! Parameters
+    integer, value :: n, d
+
+! Local variables
+    integer :: r, rd
+
+    if (n.gt.0) then
+      rule_lanes = n*n
+    else
+      call pm_tri_index(d, r, rd)
+      rule_lanes = tri_start(r + 1) - tri_start(r)
+    end if
+    rule_lanes = 4*((rule_lanes + 3)/4)
+
+! Finished
+    return
+  end function rule_lanes
+
+
+!=========================================================================================
+! Far rule (rule_lanes) of fam: nq points y (nl, 3); in function lanes, weights
+! w (lane, 1:4, point) = f dS, div f dS and, if present, wn (lane, 1:3, point) =
+! n x f dS.  Rotated family: w of n x f.  Padded points: point 1, zero weights; padded
+! lanes zero.
+
+  pure subroutine rule_weights(fam, n, d, nl, nq, y, w, wn)
     implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: fam
-    integer, value :: n
-    real(dp), intent(out) :: y(:, :), w(:, :, :), wn(:, :, :)
+    integer, value :: n, d, nl
+    integer, intent(out) :: nq
+    real(dp), intent(out) :: y(nl, 3), w(:, :, :)
+    real(dp), intent(out), optional :: wn(:, :, :)
 
 ! Local variables
-    real(dp) :: g(pm_gauss_max_n), gw(pm_gauss_max_n), sh(ms), j1(3), j2(3), nn(3)
+    real(dp) :: g(pm_gauss_max_n), gw(pm_gauss_max_n), b(3, pm_tri_max_points)
+    real(dp) :: bw(pm_tri_max_points), sh(ms), j1(3), j2(3), nn(3), yq(3)
     real(dp) :: u, v, wq, f(2), rw(pm_max_bf, 4)
-    integer :: i, j, q, a, m, st
+    integer :: i, j, q, a, m, st, nv
 
-    call pm_gauss_1d(n, g, gw, st)
     m = (fam%p + 1)*(fam%p + 2)/2
-    q = 0
-    do i = 1, n
-      do j = 1, n
-        q = q + 1
+    nv = 4*((fam%nbf + 3)/4)
+    if (n.gt.0) then
+      call pm_gauss_1d(n, g, gw, st)
+      nq = n*n
+    else
+      call pm_tri_rule(d, i, nq, b, bw, st)
+    end if
+    do q = 1, nq
+      if (n.gt.0) then
+        i = 1 + (q - 1)/n
+        j = q - n*(i - 1)
         u = g(i)
         v = g(j)*(1 - u)
         wq = gw(i)*gw(j)*(1 - u)
-        call pm_cpoint(fam%c, u, v, y(:, q), j1, j2)
+      else
+        u = b(2, q)
+        v = b(3, q)
+        wq = bw(q)/2
+      end if
+      call pm_cpoint(fam%c, u, v, yq, j1, j2)
+      y(q, :) = yq
+      nn = cross3(j1, j2)
+      nn = nn/norm2(nn)
+      if (fam%rot) then
+        call pm_crot_weights(fam%c, fam%p, fam%nbf, fam%fm, [u, v], rw)
+        w(1:fam%nbf, :, q) = wq*rw(1:fam%nbf, :)
+      else
         call pm_shape_eval(fam%p, [1 - u - v, u, v], sh, st)
-        nn = cross3(j1, j2)
-        nn = nn/norm2(nn)
-        if (fam%rot) then
-          call pm_crot_weights(fam%c, fam%p, fam%nbf, fam%fm, [u, v], rw)
-          w(:, 1:fam%nbf, q) = wq*transpose(rw(1:fam%nbf, :))
-        end if
         do a = 1, fam%nbf
-          if (.not.fam%rot) then
-            f = matmul(fam%fh(:, 1:m, a), sh(1:m))
-            w(1:3, a, q) = wq*(f(1)*j1 + f(2)*j2)
-            w(4, a, q) = wq*dot_product(fam%dh(1:m, a), sh(1:m))
-          end if
-          wn(:, a, q) = cross3(nn, w(1:3, a, q))
+          f = matmul(fam%fh(:, 1:m, a), sh(1:m))
+          w(a, 1:3, q) = wq*(f(1)*j1 + f(2)*j2)
+          w(a, 4, q) = wq*dot_product(fam%dh(1:m, a), sh(1:m))
         end do
+      end if
+      w(fam%nbf + 1:nv, :, q) = 0
+      if (.not.present(wn)) cycle
+      do a = 1, fam%nbf
+        wn(a, :, q) = cross3(nn, w(a, 1:3, q))
       end do
+      wn(fam%nbf + 1:nv, :, q) = 0
+    end do
+    do q = nq + 1, nl
+      y(q, :) = y(1, :)
+      w(1:nv, :, q) = 0
+      if (present(wn)) wn(1:nv, :, q) = 0
     end do
 
 ! Finished
@@ -1242,103 +1866,189 @@ contains
 
 
 !=========================================================================================
-! Far blocks by the product rule n x n on both triangles.  Per test point: potentials
-! A, Phi, grad Phi, C of the source functions (eq. 12.17), then the test sums.
+! Potentials at x of the source weights ws (nv lanes, nl points ys) of a far rule,
+! eq. (12.17): A (ar, ai) and Phi (pr, pi) if ops has L or nL; grad Phi (dr, di) and
+! C (cr, ci) if ops has nL, K or nK.
 
-  pure subroutine far_blocks(ft, fs, k, ops, n, zl, znl, zk, znk)
+  pure subroutine lane_potentials(k, x, nl, ys, ws, nv, ops, ar, ai, pr, pi, dr, di, &
+       cr, ci)
+    implicit none
+
+! Parameters
+    complex(dp), value :: k
+    integer, value :: nl, nv, ops
+    real(dp), intent(in) :: x(3), ys(nl, 3), ws(:, :, :)
+    real(dp), intent(out) :: ar(:, :), ai(:, :), pr(:), pi(:), dr(:, :), di(:, :)
+    real(dp), intent(out) :: cr(:, :), ci(:, :)
+
+! Local variables
+    real(dp) :: dd(nl, 3), r(nl), er(nl), ei(nl), gr(nl), gi(nl), hr(nl, 3), hi(nl, 3)
+    real(dp) :: ri, a, b
+    integer :: s, i, l0
+
+    do s = 1, nl
+      dd(s, 1) = ys(s, 1) - x(1)
+      dd(s, 2) = ys(s, 2) - x(2)
+      dd(s, 3) = ys(s, 3) - x(3)
+      r(s) = sqrt(dd(s, 1)**2 + dd(s, 2)**2 + dd(s, 3)**2)
+    end do
+    call pm_eik(k, r, nl, er, ei)
+    do s = 1, nl
+      ri = 1/(pi4*r(s))
+      gr(s) = er(s)*ri
+      gi(s) = ei(s)*ri
+    end do
+    if (iand(ops, 14).ne.0) then
+      ! grad g = -kappa D, D = y - x, kappa = (1 - ik r) g / r^2, eq. (12.18).
+      do s = 1, nl
+        ri = 1/r(s)
+        a = (1 + aimag(k)*r(s))*ri*ri
+        b = -real(k)*ri
+        do i = 1, 3
+          hr(s, i) = (a*gr(s) - b*gi(s))*dd(s, i)
+          hi(s, i) = (a*gi(s) + b*gr(s))*dd(s, i)
+        end do
+      end do
+    end if
+    do l0 = 1, nv, 4
+      if (iand(ops, 3).ne.0) then
+        ar(l0:l0 + 3, :) = 0
+        ai(l0:l0 + 3, :) = 0
+        pr(l0:l0 + 3) = 0
+        pi(l0:l0 + 3) = 0
+        do s = 1, nl
+          ar(l0:l0 + 3, 1) = ar(l0:l0 + 3, 1) + gr(s)*ws(l0:l0 + 3, 1, s)
+          ai(l0:l0 + 3, 1) = ai(l0:l0 + 3, 1) + gi(s)*ws(l0:l0 + 3, 1, s)
+          ar(l0:l0 + 3, 2) = ar(l0:l0 + 3, 2) + gr(s)*ws(l0:l0 + 3, 2, s)
+          ai(l0:l0 + 3, 2) = ai(l0:l0 + 3, 2) + gi(s)*ws(l0:l0 + 3, 2, s)
+          ar(l0:l0 + 3, 3) = ar(l0:l0 + 3, 3) + gr(s)*ws(l0:l0 + 3, 3, s)
+          ai(l0:l0 + 3, 3) = ai(l0:l0 + 3, 3) + gi(s)*ws(l0:l0 + 3, 3, s)
+          pr(l0:l0 + 3) = pr(l0:l0 + 3) + gr(s)*ws(l0:l0 + 3, 4, s)
+          pi(l0:l0 + 3) = pi(l0:l0 + 3) + gi(s)*ws(l0:l0 + 3, 4, s)
+        end do
+      end if
+      if (iand(ops, 14).ne.0) then
+        dr(l0:l0 + 3, :) = 0
+        di(l0:l0 + 3, :) = 0
+        cr(l0:l0 + 3, :) = 0
+        ci(l0:l0 + 3, :) = 0
+        do s = 1, nl
+          dr(l0:l0 + 3, 1) = dr(l0:l0 + 3, 1) + hr(s, 1)*ws(l0:l0 + 3, 4, s)
+          di(l0:l0 + 3, 1) = di(l0:l0 + 3, 1) + hi(s, 1)*ws(l0:l0 + 3, 4, s)
+          dr(l0:l0 + 3, 2) = dr(l0:l0 + 3, 2) + hr(s, 2)*ws(l0:l0 + 3, 4, s)
+          di(l0:l0 + 3, 2) = di(l0:l0 + 3, 2) + hi(s, 2)*ws(l0:l0 + 3, 4, s)
+          dr(l0:l0 + 3, 3) = dr(l0:l0 + 3, 3) + hr(s, 3)*ws(l0:l0 + 3, 4, s)
+          di(l0:l0 + 3, 3) = di(l0:l0 + 3, 3) + hi(s, 3)*ws(l0:l0 + 3, 4, s)
+          cr(l0:l0 + 3, 1) = cr(l0:l0 + 3, 1) + hr(s, 2)*ws(l0:l0 + 3, 3, s) - &
+               hr(s, 3)*ws(l0:l0 + 3, 2, s)
+          ci(l0:l0 + 3, 1) = ci(l0:l0 + 3, 1) + hi(s, 2)*ws(l0:l0 + 3, 3, s) - &
+               hi(s, 3)*ws(l0:l0 + 3, 2, s)
+          cr(l0:l0 + 3, 2) = cr(l0:l0 + 3, 2) + hr(s, 3)*ws(l0:l0 + 3, 1, s) - &
+               hr(s, 1)*ws(l0:l0 + 3, 3, s)
+          ci(l0:l0 + 3, 2) = ci(l0:l0 + 3, 2) + hi(s, 3)*ws(l0:l0 + 3, 1, s) - &
+               hi(s, 1)*ws(l0:l0 + 3, 3, s)
+          cr(l0:l0 + 3, 3) = cr(l0:l0 + 3, 3) + hr(s, 1)*ws(l0:l0 + 3, 2, s) - &
+               hr(s, 2)*ws(l0:l0 + 3, 1, s)
+          ci(l0:l0 + 3, 3) = ci(l0:l0 + 3, 3) + hi(s, 1)*ws(l0:l0 + 3, 2, s) - &
+               hi(s, 2)*ws(l0:l0 + 3, 1, s)
+        end do
+      end if
+    end do
+
+! Finished
+    return
+  end subroutine lane_potentials
+
+
+!=========================================================================================
+! Test sums in source lanes at one test point, test functions a = 1 to nbt:
+! t (lane, a, 1) += w (a, 1:3).xr (lane, 1:3); t (lane, a, 2) the same with xi.
+
+  pure subroutine lane_dot(nbt, nv, w, xr, xi, t)
+    implicit none
+
+! Parameters
+    integer, value :: nbt, nv
+    real(dp), intent(in) :: w(:, :), xr(:, :), xi(:, :)
+    real(dp), intent(inout) :: t(:, :, :)
+
+! Local variables
+    integer :: a, l0
+
+    do a = 1, nbt
+      do l0 = 1, nv, 4
+        t(l0:l0 + 3, a, 1) = t(l0:l0 + 3, a, 1) + w(a, 1)*xr(l0:l0 + 3, 1) + &
+             w(a, 2)*xr(l0:l0 + 3, 2) + w(a, 3)*xr(l0:l0 + 3, 3)
+        t(l0:l0 + 3, a, 2) = t(l0:l0 + 3, a, 2) + w(a, 1)*xi(l0:l0 + 3, 1) + &
+             w(a, 2)*xi(l0:l0 + 3, 2) + w(a, 3)*xi(l0:l0 + 3, 3)
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine lane_dot
+
+
+!=========================================================================================
+! Far blocks by the far rule (n, d, nl = rule_lanes) on both triangles.  Per test point:
+! potentials of the source functions (lane_potentials), then the test sums in source
+! lanes t (lane, test function, part); 1 / k^2 applied once.
+
+  pure subroutine far_blocks(ft, fs, k, ops, n, d, nl, zl, znl, zk, znk)
     implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
     complex(dp), value :: k
-    integer, value :: ops, n
+    integer, value :: ops, n, d, nl
     complex(dp), intent(inout) :: zl(:, :), znl(:, :), zk(:, :), znk(:, :)
 
 ! Local variables
     integer, parameter :: mb = pm_max_bf
-    real(dp) :: yt(3, n*n), ys(3, n*n), wt(4, mb, n*n), ws(4, mb, n*n)
-    real(dp) :: wnt(3, mb, n*n), wns(3, mb, n*n), wl(mb, 4, n*n)
-    real(dp) :: d(3, n*n), r(n*n), er(n*n), ei(n*n), gr, gi, kr(3), ki(3), ri
+    real(dp) :: yt(nl, 3), ys(nl, 3), wt(mb, 4, nl), wnt(mb, 3, nl)
+    real(dp) :: ws(mb, 4, nl)
     real(dp) :: ar(mb, 3), ai(mb, 3), pr(mb), pi(mb), dr(mb, 3), di(mb, 3)
-    real(dp) :: cr(mb, 3), ci(mb, 3)
-    complex(dp) :: a(3), phi, dphi(3), c(3), kap, ik
-    complex(dp) :: al(mb, mb), anl(mb, mb)
-    integer :: nq, q, s, ia, ib, nbt, nbs, nv, i, j, l
-    logical :: grad
+    real(dp) :: cr(mb, 3), ci(mb, 3), t(mb, mb, 12)
+    complex(dp) :: ik, k2
+    integer :: nq, q, ia, ib, nbt, nbs, nv, l0
+    logical :: o(4)
 
-    nq = n*n
     nbt = ft%nbf
     nbs = fs%nbf
-    ik = cmplx(0.0_dp, 1.0_dp, dp)*k
-    grad = iand(ops, 14).ne.0
-    call rule_weights(ft, n, yt, wt, wnt)
-    call rule_weights(fs, n, ys, ws, wns)
-    al(1:nbt, 1:nbs) = 0
-    anl(1:nbt, 1:nbs) = 0
-    if (iand(ops, 4).ne.0) zk(1:nbt, 1:nbs) = 0
-    if (iand(ops, 8).ne.0) znk(1:nbt, 1:nbs) = 0
-    ! Lanes of 4 source functions (pm_max_bf is a multiple of 4; padded entries zero).
     nv = 4*((nbs + 3)/4)
-    wl(:, :, 1:nq) = 0
-    do s = 1, nq
-      wl(1:nbs, :, s) = transpose(ws(:, 1:nbs, s))
-    end do
+    o = [(iand(ops, 2**ia).ne.0, ia = 0, 3)]
+    call rule_weights(ft, n, d, nl, nq, yt, wt, wnt)
+    call rule_weights(fs, n, d, nl, nq, ys, ws)
+    t(1:nv, 1:nbt, :) = 0
     do q = 1, nq
-      do s = 1, nq
-        d(:, s) = ys(:, s) - yt(:, q)
-        r(s) = sqrt(d(1, s)**2 + d(2, s)**2 + d(3, s)**2)
-      end do
-      call pm_eik(k, r, nq, er, ei)
-      ar(1:nv, :) = 0
-      ai(1:nv, :) = 0
-      pr(1:nv) = 0
-      pi(1:nv) = 0
-      dr(1:nv, :) = 0
-      di(1:nv, :) = 0
-      cr(1:nv, :) = 0
-      ci(1:nv, :) = 0
-      do s = 1, nq
-        ri = 1/r(s)
-        gr = er(s)*ri/pi4
-        gi = ei(s)*ri/pi4
-        do i = 1, 3
-          ar(1:nv, i) = ar(1:nv, i) + gr*wl(1:nv, i, s)
-          ai(1:nv, i) = ai(1:nv, i) + gi*wl(1:nv, i, s)
-        end do
-        pr(1:nv) = pr(1:nv) + gr*wl(1:nv, 4, s)
-        pi(1:nv) = pi(1:nv) + gi*wl(1:nv, 4, s)
-        if (grad) then
-          ! grad g = -kappa D, D = y - x, eq. (12.18).
-          kap = -(ik*r(s) - 1)*cmplx(gr, gi, dp)*ri*ri
-          kr = real(kap)*d(:, s)
-          ki = aimag(kap)*d(:, s)
-          do i = 1, 3
-            j = 1 + mod(i, 3)
-            l = 1 + mod(j, 3)
-            dr(1:nv, i) = dr(1:nv, i) + kr(i)*wl(1:nv, 4, s)
-            di(1:nv, i) = di(1:nv, i) + ki(i)*wl(1:nv, 4, s)
-            cr(1:nv, i) = cr(1:nv, i) + kr(j)*wl(1:nv, l, s) - kr(l)*wl(1:nv, j, s)
-            ci(1:nv, i) = ci(1:nv, i) + ki(j)*wl(1:nv, l, s) - ki(l)*wl(1:nv, j, s)
-          end do
-        end if
-      end do
-      do ib = 1, nbs
-        a = cmplx(ar(ib, :), ai(ib, :), dp)
-        phi = cmplx(pr(ib), pi(ib), dp)
-        dphi = cmplx(dr(ib, :), di(ib, :), dp)
-        c = cmplx(cr(ib, :), ci(ib, :), dp)
+      call lane_potentials(k, yt(q, :), nl, ys, ws, nv, ops, ar, ai, pr, pi, dr, di, &
+           cr, ci)
+      if (o(1)) then
+        call lane_dot(nbt, nv, wt(:, :, q), ar, ai, t(:, :, 1:2))
         do ia = 1, nbt
-          if (iand(ops, 1).ne.0) al(ia, ib) = al(ia, ib) + &
-               sum(wt(1:3, ia, q)*a) - wt(4, ia, q)*phi/k**2
-          if (iand(ops, 2).ne.0) anl(ia, ib) = anl(ia, ib) + &
-               sum(wnt(:, ia, q)*(a + dphi/k**2))
-          if (iand(ops, 4).ne.0) zk(ia, ib) = zk(ia, ib) + sum(wt(1:3, ia, q)*c)
-          if (iand(ops, 8).ne.0) znk(ia, ib) = znk(ia, ib) + sum(wnt(:, ia, q)*c)
+          do l0 = 1, nv, 4
+            t(l0:l0 + 3, ia, 3) = t(l0:l0 + 3, ia, 3) + wt(ia, 4, q)*pr(l0:l0 + 3)
+            t(l0:l0 + 3, ia, 4) = t(l0:l0 + 3, ia, 4) + wt(ia, 4, q)*pi(l0:l0 + 3)
+          end do
         end do
+      end if
+      if (o(2)) call lane_dot(nbt, nv, wnt(:, :, q), ar, ai, t(:, :, 5:6))
+      if (o(2)) call lane_dot(nbt, nv, wnt(:, :, q), dr, di, t(:, :, 7:8))
+      if (o(3)) call lane_dot(nbt, nv, wt(:, :, q), cr, ci, t(:, :, 9:10))
+      if (o(4)) call lane_dot(nbt, nv, wnt(:, :, q), cr, ci, t(:, :, 11:12))
+    end do
+    ik = cmplx(0.0_dp, 1.0_dp, dp)*k
+    k2 = 1/k**2
+    do ib = 1, nbs
+      do ia = 1, nbt
+        if (o(1)) zl(ia, ib) = -ik*(cmplx(t(ib, ia, 1), t(ib, ia, 2), dp) - &
+             k2*cmplx(t(ib, ia, 3), t(ib, ia, 4), dp))
+        if (o(2)) znl(ia, ib) = -ik*(cmplx(t(ib, ia, 5), t(ib, ia, 6), dp) + &
+             k2*cmplx(t(ib, ia, 7), t(ib, ia, 8), dp))
+        if (o(3)) zk(ia, ib) = cmplx(t(ib, ia, 9), t(ib, ia, 10), dp)
+        if (o(4)) znk(ia, ib) = cmplx(t(ib, ia, 11), t(ib, ia, 12), dp)
       end do
     end do
-    if (iand(ops, 1).ne.0) zl(1:nbt, 1:nbs) = -ik*al(1:nbt, 1:nbs)
-    if (iand(ops, 2).ne.0) znl(1:nbt, 1:nbs) = -ik*anl(1:nbt, 1:nbs)
 
 ! Finished
     return
@@ -1349,8 +2059,9 @@ contains
 ! Potentials of the functions of fs at points x (3, npts) off the surface, eq. (12.17):
 ! a = int g f dS, dphi = grad int g div f dS, c = curl a (3, nbf, npts);
 ! phi = int g div f dS (nbf, npts).  Near points (r < far_ratio): extraction with
-! add-back, remainder points point_rem(kd band); else the product rule at the frozen far
-! order.  order > 0: points per dimension of both.
+! add-back, remainder points point_rem(kd band); else the frozen far rule
+! (pm_cfar_degree).  order > 0: remainder points per dimension and collapsed far rule
+! order x order.
 ! pm_err_invalid_argument: near point too far for the curvature of the triangle.
 
   pure subroutine pm_cpotentials(fs, k, npts, x, order, a, phi, dphi, c, status)
@@ -1365,14 +2076,13 @@ contains
     integer, intent(out) :: status
 
 ! Local variables
-    integer, parameter :: np = (sp + 1)*(sp + 2)/2
+    integer, parameter :: np = (sp + 1)*(sp + 2)/2, mb = pm_max_bf
     type(pm_cnear_src) :: src
-    real(dp), allocatable :: ys(:, :), ws(:, :, :), wns(:, :, :)
-    real(dp), allocatable :: d(:, :), r(:), er(:), ei(:)
-    complex(dp), allocatable :: g(:), kap(:)
+    real(dp), allocatable :: ys(:, :), ws(:, :, :)
+    real(dp) :: ar(mb, 3), ai(mb, 3), pr(mb), pi(mb), dr(mb, 3), di(mb, 3)
+    real(dp) :: cr(mb, 3), ci(mb, 3)
     real(dp) :: pt(3, np), j1(3), j2(3), kd, d2, rr
-    complex(dp) :: e, ik
-    integer :: i, j, n, nrem, nq, nlast, nmax, q, s, ib, nb
+    integer :: i, j, n, d, nrem, nq, nl, dlast, q, ib, nb, nv
     logical :: ok, ready
 
     status = pm_err_invalid_argument
@@ -1381,7 +2091,7 @@ contains
     if (.not.(ieee_is_finite(real(k)) .and. ieee_is_finite(aimag(k)) .and. &
          all(ieee_is_finite(x)))) return
     nb = fs%nbf
-    ik = cmplx(0.0_dp, 1.0_dp, dp)*k
+    nv = 4*((nb + 3)/4)
     kd = abs(k)*fs%dm
     n = 0
     do i = 0, sp
@@ -1390,12 +2100,11 @@ contains
         call pm_cpoint(fs%c, real(i, dp)/sp, real(j, dp)/sp, pt(:, n), j1, j2)
       end do
     end do
-    nmax = max(order, far_n(3, 1) + fs%p - 1)
-    allocate (ys(3, nmax*nmax), ws(4, pm_max_bf, nmax*nmax), wns(3, pm_max_bf, nmax*nmax))
-    allocate (d(3, nmax*nmax), r(nmax*nmax), er(nmax*nmax), ei(nmax*nmax))
-    allocate (g(nmax*nmax), kap(nmax*nmax))
+    n = max(order, 0)
+    nl = rule_lanes(n, pm_tri_max_degree)
+    allocate (ys(nl, 3), ws(mb, 4, nl))
     ready = .false.
-    nlast = 0
+    dlast = -1
     do q = 1, npts
       d2 = huge(d2)
       do i = 1, np
@@ -1416,32 +2125,20 @@ contains
         if (.not.ok) return
         cycle
       end if
-      n = order
-      if (n.le.0) n = pm_cfar_order(rr, kd, fs%p)
-      nq = n*n
-      if (n.ne.nlast) call rule_weights(fs, n, ys, ws, wns)
-      nlast = n
-      do s = 1, nq
-        d(:, s) = ys(:, s) - x(:, q)
-        r(s) = sqrt(d(1, s)**2 + d(2, s)**2 + d(3, s)**2)
-      end do
-      call pm_eik(k, r, nq, er, ei)
-      do s = 1, nq
-        e = cmplx(er(s), ei(s), dp)/(pi4*r(s))
-        g(s) = e
-        kap(s) = (ik*r(s) - 1)*e/r(s)**2
-      end do
+      d = 0
+      if (n.eq.0) d = pm_cfar_degree(rr, kd, fs%p, fs%rot)
+      if (d.ne.dlast) then
+        nl = rule_lanes(n, d)
+        call rule_weights(fs, n, d, nl, nq, ys, ws)
+      end if
+      dlast = d
+      call lane_potentials(k, x(:, q), nl, ys, ws, nv, 15, ar, ai, pr, pi, dr, di, &
+           cr, ci)
       do ib = 1, nb
-        a(:, ib, q) = 0
-        phi(ib, q) = 0
-        dphi(:, ib, q) = 0
-        c(:, ib, q) = 0
-        do s = 1, nq
-          a(:, ib, q) = a(:, ib, q) + g(s)*ws(1:3, ib, s)
-          phi(ib, q) = phi(ib, q) + g(s)*ws(4, ib, s)
-          dphi(:, ib, q) = dphi(:, ib, q) - kap(s)*ws(4, ib, s)*d(:, s)
-          c(:, ib, q) = c(:, ib, q) - kap(s)*cross3(d(:, s), ws(1:3, ib, s))
-        end do
+        a(:, ib, q) = cmplx(ar(ib, :), ai(ib, :), dp)
+        phi(ib, q) = cmplx(pr(ib), pi(ib), dp)
+        dphi(:, ib, q) = cmplx(dr(ib, :), di(ib, :), dp)
+        c(:, ib, q) = cmplx(cr(ib, :), ci(ib, :), dp)
       end do
     end do
     status = pm_status_ok
@@ -1453,8 +2150,9 @@ contains
 
 !=========================================================================================
 ! Plane-wave moments pm (3, nbf, nd) = int f exp(ik d.y) dS of fam, unit directions
-! dirs (3, nd); rot: n x f.  order <= 0: pm_pw_order(kd) + (p + 1)/2 points per
-! dimension.
+! dirs (3, nd); rot: n x f.  order <= 0: symmetric rule of degree 2 n - 2, n =
+! pm_pw_order(kd) + (p + 1)/2 (collapsed n x n above degree 40); > 0: collapsed
+! order x order.  Sums in function lanes.
 
   pure subroutine pm_cpw(fam, k, nd, dirs, order, rot, pm, status)
     implicit none
@@ -1469,31 +2167,45 @@ contains
     integer, intent(out) :: status
 
 ! Local variables
-    real(dp), allocatable :: y(:, :), w(:, :, :), wn(:, :, :)
-    complex(dp) :: e, ik
-    integer :: n, q, id, ib
+    integer, parameter :: mb = pm_max_bf
+    real(dp), allocatable :: y(:, :), w(:, :, :), wn(:, :, :), t(:), er(:), ei(:)
+    real(dp) :: sr(mb, 3), si(mb, 3)
+    integer :: n, d, nl, nq, nv, s, i, id, ib, l0
 
     status = pm_err_invalid_argument
     if (fam%p.lt.1 .or. nd.lt.1 .or. order.lt.-1 .or. order.gt.pm_gauss_max_n) return
     status = pm_err_nonfinite_input
     if (.not.(ieee_is_finite(real(k)) .and. ieee_is_finite(aimag(k)) .and. &
          all(ieee_is_finite(dirs)))) return
-    ik = cmplx(0.0_dp, 1.0_dp, dp)*k
     n = order
-    if (n.le.0) n = min(pm_pw_order(abs(k)*fam%dm) + (fam%p + 1)/2, pm_gauss_max_n)
-    allocate (y(3, n*n), w(4, pm_max_bf, n*n), wn(3, pm_max_bf, n*n))
-    call rule_weights(fam, n, y, w, wn)
-    pm(:, 1:fam%nbf, 1:nd) = 0
+    d = 0
+    if (n.le.0) then
+      n = min(pm_pw_order(abs(k)*fam%dm) + (fam%p + 1)/2, pm_gauss_max_n)
+      d = 2*n - 2
+      if (d.le.pm_tri_max_degree) n = 0
+    end if
+    nl = rule_lanes(n, d)
+    nv = 4*((fam%nbf + 3)/4)
+    allocate (y(nl, 3), w(mb, 4, nl), wn(mb, 3, nl), t(nl), er(nl), ei(nl))
+    call rule_weights(fam, n, d, nl, nq, y, w, wn)
+    if (rot) w(1:nv, 1:3, :) = wn(1:nv, :, :)
     do id = 1, nd
-      do q = 1, n*n
-        e = exp(ik*dot_product(dirs(:, id), y(:, q)))
-        do ib = 1, fam%nbf
-          if (rot) then
-            pm(:, ib, id) = pm(:, ib, id) + e*wn(:, ib, q)
-          else
-            pm(:, ib, id) = pm(:, ib, id) + e*w(1:3, ib, q)
-          end if
+      do s = 1, nl
+        t(s) = dirs(1, id)*y(s, 1) + dirs(2, id)*y(s, 2) + dirs(3, id)*y(s, 3)
+      end do
+      call pm_eik(k, t, nl, er, ei)
+      do l0 = 1, nv, 4
+        sr(l0:l0 + 3, :) = 0
+        si(l0:l0 + 3, :) = 0
+        do s = 1, nl
+          do i = 1, 3
+            sr(l0:l0 + 3, i) = sr(l0:l0 + 3, i) + er(s)*w(l0:l0 + 3, i, s)
+            si(l0:l0 + 3, i) = si(l0:l0 + 3, i) + ei(s)*w(l0:l0 + 3, i, s)
+          end do
         end do
+      end do
+      do ib = 1, fam%nbf
+        pm(:, ib, id) = cmplx(sr(ib, :), si(ib, :), dp)
       end do
     end do
     status = pm_status_ok

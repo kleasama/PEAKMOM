@@ -2,7 +2,7 @@
 ! against the planar entry with the source n x RWG, all classes; near pair and point
 ! potentials against fine rules (literals from validation/curved_reference.py rot); frozen
 ! against forced orders for RWG and tables of order 2, 3; identity terms; static moments
-! of high degree; status.
+! of high degree; series level of the mild band; status.
 ! Runs the checks named on the command line.
 
 program test_crot
@@ -13,7 +13,8 @@ program test_crot
 ! Interfaces
   use pm_geom, only: cross3
   use pm_quadrature, only: pm_gauss_1d
-  use pm_cnear, only: pm_cnear_static, pm_cnear_nd, pm_cnear_gmax, pm_crot_weights
+  use pm_cnear, only: pm_cnear_static, pm_cnear_nd, pm_cnear_gmax, pm_crot_weights, &
+       pm_cnear_src, pm_cnear_setup
   use pm_api, only: peakmom_eval_tested_pair_curved, peakmom_eval_point_curved, &
        peakmom_eval_pw_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate, pm_cpoint, &
@@ -183,6 +184,8 @@ contains
       call table_orders(p)
     case ('static_high')
       call static_high()
+    case ('mild_1', 'mild_2')
+      call mild(p)
     case ('status')
       call status()
     case default
@@ -661,6 +664,59 @@ contains
 ! Finished
     return
   end subroutine static_high
+
+
+!=========================================================================================
+! Series level by the sagitta / chord q of the source: 1 at q = 0.012, 0 at q = 0.018.
+! Mild source (q = 0.012), family RWG (ifam 1) or n x RWG (ifam 2): point potentials of
+! the frozen rule equal the remainder rule 32 x 32 within 1e-8, heights 1e-4 to 1e-2.
+
+  subroutine mild(ifam)
+    implicit none
+
+! Parameters
+    integer, value :: ifam
+
+! Local variables
+    real(dp), parameter :: hp(3) = [0.0001_dp, 0.001_dp, 0.01_dp]
+    type(pm_cnear_src), allocatable :: src
+    type(pm_cfamily) :: fam
+    complex(dp) :: a(3, 3, 3, 2), phi(3, 3, 2), g(3, 3, 3, 2), c(3, 3, 3, 2)
+    real(dp) :: x(3, 6), nn(3), pts(3, 3), e3(1, 1, 1), e2(1, 1), e, sc
+    integer :: st, i, j
+
+    allocate (src)
+    e = minval([norm2(vt(4:6) - vt(1:3)), norm2(vt(7:9) - vt(4:6)), &
+         norm2(vt(1:3) - vt(7:9))])
+    do i = 1, 2
+      x = cnodes(vt, 0.006_dp*(i + 1)*e)
+      call pm_cfamily_set(x, 1, 3, .true., e3, e2, fam, st)
+      call pm_cnear_setup(fam%c, 1, 3, fam%fh, fam%dh, kc, 12, .true., ifam.eq.2, src)
+      call check(src%lv.eq.2 - i, 'series level of the sagitta')
+    end do
+    x = cnodes(vt, 0.012_dp*e)
+    nn = cross3(x(:, 2) - x(:, 1), x(:, 3) - x(:, 1))
+    do i = 1, 3
+      pts(:, i) = sum(x(:, 4:6), 2)/3 + hp(i)*nn/norm2(nn)
+    end do
+    do j = 1, 2
+      st = peakmom_eval_point_curved(x, kc%re, kc%im, merge(rwg, nxrwg, ifam.eq.1), 1, &
+           3, c_null_ptr, c_null_ptr, 3, pts, merge(0, 32, j.eq.1), a(:, :, :, j), &
+           phi(:, :, j), g(:, :, :, j), c(:, :, :, j))
+      call check(st.eq.0, 'mild band: status')
+    end do
+    do i = 1, 3
+      sc = 1.0e-8_dp*maxval(abs(a(:, :, i, 2)))
+      call check(maxval(abs(a(:, :, i, 1) - a(:, :, i, 2))).lt.sc, 'mild band: A')
+      call check(maxval(abs(phi(:, i, 1) - phi(:, i, 2))).lt.sc, 'mild band: Phi')
+      sc = 1.0e-8_dp*maxval(abs(c(:, :, i, 2)))
+      call check(maxval(abs(g(:, :, i, 1) - g(:, :, i, 2))).lt.sc, 'mild band: grad Phi')
+      call check(maxval(abs(c(:, :, i, 1) - c(:, :, i, 2))).lt.sc, 'mild band: C')
+    end do
+
+! Finished
+    return
+  end subroutine mild
 
 
 !=========================================================================================

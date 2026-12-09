@@ -127,13 +127,26 @@
   uses: [curved.port, curved.touch, route.touch]
   tests: [curved.port.tests]
 - id: curved.port.speed
-  is: shape-space touching sums; lanes (touching, far, near edge sums, remainder); fast preset, order -1
-  doc: [sec:cv-speed, tab:cv-speed, tab:cv-time, tab:cv-fast]
-  src: [kernel/src/pm_curved.f90#rank1, kernel/src/pm_curved.f90#contract,
-        kernel/src/pm_curved.f90#far_blocks, kernel/src/pm_curved.f90#pm_cfast_far,
+  is: touching sums with the constant side out; lanes (touching, far, near edge sums); fast preset
+  doc: [sec:cv-speed, tab:cv-speed, tab:cv-tfact, tab:cv-time, tab:cv-fast, tab:cv-finstr, eq:cv-pv]
+  src: [kernel/src/pm_curved.f90#fixed_block, kernel/src/pm_curved.f90#free_block,
+        kernel/src/pm_curved.f90#fix_side, kernel/src/pm_curved.f90#lane_source,
+        kernel/src/pm_curved.f90#lane_points, kernel/src/pm_curved.f90#strip_local,
+        kernel/src/pm_curved.f90#rank1,
+        kernel/src/pm_curved.f90#lane_potentials, kernel/src/pm_curved.f90#pm_cfast_far,
         kernel/src/pm_cnear.f90#pm_cnear_static, kernel/src/pm_cnear.f90#pm_cnear_potentials,
         kernel/src/pm_curved.f90#pm_cfast_touch]
   uses: [curved.port, curved.port.shape, orders.fast, build.cmake]
+  tests: [curved.port.tests]
+- id: curved.port.far
+  is: far rule of curved pairs, far points, plane waves; symmetric triangle rule of frozen degree
+  doc: [tab:cv-ffar, tab:cv-ffacc, tab:cv-finstr, tab:cv-orders]
+  val: {degree_p1: "10-26", degree_p3: "12-32", rotated_source: own rows, target: 3e-7}
+  src: [kernel/src/pm_curved.f90#far_d, kernel/src/pm_curved.f90#pm_cfar_degree,
+        kernel/src/pm_curved.f90#fast_d, kernel/src/pm_curved.f90#rule_lanes,
+        kernel/src/pm_curved.f90#rule_weights, kernel/src/pm_curved.f90#lane_potentials,
+        kernel/src/pm_curved.f90#lane_dot, kernel/src/pm_curved.f90#far_blocks]
+  uses: [curved.port, quad.tables, orders.frozen, orders.fast]
   tests: [curved.port.tests]
 - id: curved.port.callbacks
   is: Fortran curved point potentials (A, Phi, grad Phi, C) and plane-wave moments of f, n x f; wrappers
@@ -142,11 +155,12 @@
         kernel/src/pm_api.f90#peakmom_eval_point_curved, kernel/src/pm_api.f90#peakmom_eval_pw_curved,
         kernel/peakmom.h#peakmom_eval_point_curved, kernel/peakmom.py#point_curved,
         kernel/peakmom.py#pw_curved, kernel/peakmom_mex.c#f_cpoints]
-  uses: [curved.port, curved.port.near, curved.callbacks, api.point, api.pw]
+  uses: [curved.port, curved.port.near, curved.port.far, curved.callbacks, api.point, api.pw]
   tests: [curved.port.tests]
 - id: curved.port.near
   is: Fortran near potentials of a quadratic triangle; centred frame, literal series, static moments
-  doc: [tab:cv-fnear, eq:cv-jdown, eq:cv-add, eq:cv-potl]
+  doc: [tab:cv-fnear, eq:cv-jdown, eq:cv-add, eq:cv-potl, tab:cv-mild, tab:cv-ninstr]
+  val: {series_terms: 22, mild_q: 0.015, mild_terms: 17}
   src: [kernel/src/pm_cnear.f90#pm_cnear_potentials, kernel/src/pm_cnear.f90#pm_cnear_static,
         kernel/src/pm_cnear.f90#pm_cnear_setup, kernel/src/pm_near.f90#pm_near_line]
   uses: [curved.near.addback, curved.near.frame, route.near, curved.pifa]
