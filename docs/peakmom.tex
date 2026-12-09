@@ -1655,6 +1655,8 @@ script & purpose\\
 \code{reference.py} & Independent integrator (coordinate maps only); writes \code{test/reference*.txt}.\\
 \code{sphere.py} & PEC sphere by EFIE, MFIE, CFIE against the Mie series.\\
 \code{dielectric\_sphere.py} & Penetrable sphere by PMCHWT against the Mie series.\\
+\code{coated\_sphere.py} & Coated sphere, dipole in the film, two-interface PMCHWT (Section~\ref{sec:cv-coated}).\\
+\code{coated\_series.py} & Exact series of the coated sphere with a current element (module, self-test).\\
 \code{mie.py} & Mie series (module).\\
 \code{emcc.py} & EMCC almond and ogive, monostatic RCS by CFIE.\\
 \code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{data/instr.json}.\\
@@ -2615,6 +2617,84 @@ NaN. Centred expansion and \eqref{eq:cv-jdown}, second line: $10^{-8}$ and $6\cd
 \end{table}
 Commands: \code{python3 curved/pifa.py [size] [p] [flat]};
 \code{python3 curved/view.py sphere|pifa <level|size> <out.svg|out.tex> [flat]}.
+
+\section{Coated sphere with a dipole}
+\label{sec:cv-coated}
+A thin lossy film on a lossy magnetic sphere; a current element in the film
+(\code{validation/coated\_sphere.py}). Each film triangle has a near partner across the film at gap $d$:
+the near route sets the error if it is weak.
+\begin{table}[H]
+\centering
+\caption{Coated-sphere model ($e^{-\ii\omega t}$; the owner's $e^{+j\omega t}$ values conjugated).}\label{tab:cv-coatspec}
+\begin{tabular}{@{}lp{116mm}@{}}
+\toprule
+item & value\\
+\midrule
+core & $r<a-d/2$, $\varepsilon_r=4+0.8\ii$, $\mu_r=2+0.4\ii$\\
+film & $a-d/2<r<a+d/2$, $\varepsilon_r=20+40\ii$, $\mu_r=1$, $d=0.02a$\\
+outside & vacuum, $k_1a=1$\\
+source & current element $I\ell\,\hat{\vc z}$ at $\vc r_0=a\hat{\vc x}$ (mid-film, equator, over a mesh vertex)\\
+mesh & icosphere level 1--3 on $S_a$ ($r=a-d/2$) and $S_b$ ($r=a+d/2$); flat or 6-node curved\\
+unknowns & RT$_p$, $p=1,2,3$: $\vc J$, $\vc M$ on both surfaces\\
+reference & vector spherical wave series, one $4\times4$ system per $n$ and wave type (\code{coated\_series.py})\\
+error & relative $L_2$ of the far field over the sphere of directions\\
+\bottomrule
+\end{tabular}
+\end{table}
+Region fields: $\vc E_1=\mathcal E_1(b)$, $\vc E_f=\vc E^{dip}-\mathcal E_f(b)+\mathcal E_f(a)$,
+$\vc E_c=-\mathcal E_c(a)$; $\mathcal E_i(s)$ is the field in medium $i$ of the currents on $S_s$
+($\vc J=\nrm\times\vc H$, $\vc M=\vc E\times\nrm$, $\nrm$ outward). With
+$T_i=\big[\begin{smallmatrix}\eta_iZ^L_i & Z^K_i\\ -Z^K_i & Z^L_i/\eta_i\end{smallmatrix}\big]$:
+\begin{equation}\label{eq:cv-coated}
+\begin{bmatrix}T_1^{bb}+T_f^{bb} & -T_f^{ba}\\ -T_f^{ab} & T_f^{aa}+T_c^{aa}\end{bmatrix}
+\begin{bmatrix}I_b\\ I_a\end{bmatrix}=
+\begin{bmatrix}-V_b\\ V_a\end{bmatrix},\qquad
+V_s=\begin{bmatrix}\langle\vc f,\vc E^{dip}\rangle\\ \langle\vc f,\vc H^{dip}\rangle\end{bmatrix}_{S_s}.
+\end{equation}
+No $i_4$: on each surface both sides add. $V_s$ and the far field by direct quadrature, adaptive near
+$\vc r_0$ ($10^{-14}$). Fill: one library call per pair and wavenumber; $T^{ab}=(T^{ba})^{\mathsf T}$; caller
+processes over test rows.
+\begin{table}[H]
+\centering
+\caption{Coated sphere, $d=0.02a$: far-field error; fill seconds (curved, 4 processes, frozen / fast).}\label{tab:cv-coated}
+\begin{tabular}{@{}rrrllr@{}}
+\toprule
+level & $p$ & $N$ & flat & curved & fill s\\
+\midrule
+1 & 1 & 480 & $1.0\cdot10^{-1}$ & $2.7\cdot10^{-2}$ & 12 / 10\\
+2 & 1 & 1920 & $2.7\cdot10^{-2}$ & $4.6\cdot10^{-3}$ & 38 / 11\\
+3 & 1 & 7680 & $7.1\cdot10^{-3}$ & $7.8\cdot10^{-4}$ & 249 / 126\\
+1 & 2 & 1600 & $1.1\cdot10^{-1}$ & $1.9\cdot10^{-2}$ & 22 / 20\\
+2 & 2 & 6400 & $2.8\cdot10^{-2}$ & $4.2\cdot10^{-3}$ & 122 / 32\\
+1 & 3 & 3360 & $1.6\cdot10^{-1}$ & $2.0\cdot10^{-3}$ & 54 / 44\\
+2 & 3 & 13440 & $3.9\cdot10^{-2}$ & $1.3\cdot10^{-4}$ & 284 / 135\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[H]
+\centering
+\input{fig/cv_coated}
+\caption{Coated sphere, $d=0.02a$: far-field error against unknowns (Table~\ref{tab:cv-coated}).}\label{fig:cv-coated}
+\end{figure}
+\begin{table}[H]
+\centering
+\caption{Coated-sphere findings.}\label{tab:cv-coatfind}
+\begin{tabular}{@{}lp{120mm}@{}}
+\toprule
+item & result\\
+\midrule
+series & free-space limit and power balance (lossless) $1.8\cdot10^{-15}$ (\code{coated\_series.py}, CI).\\
+near blocks & film-crossing pairs at $k_f$ ($|k_f|d_T\le4$) against the prototype at truth orders: Table~\ref{tab:cv-coatnear}.\\
+fast preset & same error to 3 digits; fill 1.1--3.8$\times$ faster (curved).\\
+flat & $p=2,3$ do not beat $p=1$: the facets set the error.\\
+curved & $p=3$ level 2: $1.3\cdot10^{-4}$, $300\times$ below flat at the same $N$.\\
+source place & over a vertex $p=2$ is weak (level 1: $1.9\cdot10^{-2}$); at $\varphi_0=0.3$: $6.0\cdot10^{-3}$, $p=1$ $8.1\cdot10^{-2}$.
+Mesh resolution of the source, not the kernel.\\
+\bottomrule
+\end{tabular}
+\end{table}
+Commands: \code{python3 kernel/validation/coated\_series.py} (self-test);
+\code{python3 kernel/validation/coated\_sphere.py --geo flat,curved --levels 1,2 --p 1 --d 0.02 [--order -1]}.
 
 \section{Equations and functions}
 \begin{table}[H]

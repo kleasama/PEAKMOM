@@ -26,6 +26,11 @@
   doc: [tab:scripts]
   src: [kernel/validation/dielectric_sphere.py, kernel/validation/mie.py]
   reuse: true
+- id: val.coated
+  is: coated sphere, dipole in a thin lossy film; two-interface PMCHWT, flat and curved, vs exact series
+  doc: [sec:cv-coated, tab:cv-coated]
+  src: [kernel/validation/coated_sphere.py, kernel/validation/coated_series.py]
+  uses: [val.dielectric, curved.port.tests]
 - id: val.emcc
   is: EMCC almond and ogive, monostatic RCS by CFIE
   doc: [tab:scripts]
