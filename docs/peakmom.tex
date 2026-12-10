@@ -1446,13 +1446,56 @@ pair of triangles of the region: one library call at $k_\nu$ with the operators 
 then the scatter of Eq.~\eqref{eq:rows} into $Z$. Threads and determinism as \code{pmb\_block}.
 Test \code{model} (\code{test\_model.py}): fill equal to the PMCHWT from \code{block} ($10^{-13}$), threads
 bitwise, flipped normals ($\tau=-1$) equal ($10^{-10}$), a 2-face PEC shell shields a dipole inside, every
-PEC and PMC form against the series.
+PEC and PMC form against the series; interfaces: all \code{D} equals a D face (bitwise), equal media with a
+PEC or PMC cap: conductor unknowns equal the sheet ($10^{-10}$).
 
 Unknowns (\code{rt.edge\_dof}): $p$ per pair of triangles at an edge (the triangle with the edge $u\to v$,
 $u<v$, is $+$ if only one has it, else the first); none at a boundary edge; $(m-1)p$ at an edge of $m$
 triangles (junction), each pair the first triangle and one other. A junction function in more than one
 unknown gives its triangle one more slot per unknown (\code{Surface.extra}); \code{pmb\_fill} is
 unchanged. \code{block}, \code{pw}, \code{far}, \code{near}, \code{point} refuse such surfaces.
+
+Interface with metal (\code{add(S, faces, label)}): one surface between regions $a$ ($+$) and $b$; each
+triangle is a \code{D}, \code{PEC} or \code{PMC} face of these two regions, EFIE form. The side currents
+cross the face rims, so the sets span faces (Table~\ref{tab:interface}). A set has unknowns on the inner
+edges of its triangles and none on its rim: $\vc J_s$ has no normal part at the metal rim, $\bar{\vc M}$
+is zero there. Rows: Eq.~\eqref{eq:rows} with D weights (system T: PMCHWT and the 2-face EFIE). Equal
+media: $\vc J_s$ decouples and equals the sheet current.
+\begin{table}[H]
+\centering
+\caption{Sets of an interface. Side currents (normal into the region): $\vc J_a=\bar{\vc J}+\tfrac12\vc J_s$,
+$\vc J_b=-\bar{\vc J}+\tfrac12\vc J_s$; the same for $\vc M$.}\label{tab:interface}
+\begin{tabular}{@{}llll@{}}
+\toprule
+set & triangles & $\sigma_a,\sigma_b$ & rows\\
+\midrule
+mean $\bar{\vc J}$ & not PMC & $1,-1$ & E, PMCHWT\\
+mean $\bar{\vc M}$ & not PEC & $1,-1$ & H, PMCHWT\\
+conductor $\vc J_s$ & PEC & $\tfrac12,\tfrac12$ & E: half the sum of the 2-face EFIE\\
+conductor $\vc M_s$ & PMC & $\tfrac12,\tfrac12$ & H (dual)\\
+\bottomrule
+\end{tabular}
+\end{table}
+Gap (\code{Gap(a, b, nu, V)}): on the PEC faces the tangential field is $\vc e_g=V\delta_c\hat{\boldsymbol\nu}$
+on the cut $c$, a straight mesh line from vertex $\vc a$ to vertex $\vc b$; $\hat{\boldsymbol\nu}$ crosses
+the cut in the surface. It is a known magnetic current of both sides ($\sigma=1,-1$):
+\begin{equation}
+\vc M^g=-\hat{\vc n}\times\vc e_g=V'\hat{\vc t}\,\delta_c,\qquad
+\nabla\cdot\vc M^g=V'(\delta_{\vc a}-\delta_{\vc b}),\qquad\hat{\vc t}=\frac{\vc b-\vc a}{|\vc b-\vc a|}.
+\label{eq:gapM}
+\end{equation}
+Right-hand side: minus its column. Per region, by reciprocity from \code{point} at 12 Gauss points per cut
+edge and at $\vc a$, $\vc b$ (on the surface):
+\begin{equation}
+\langle\vc f_m,K\vc M^g\rangle=\int_c\vc M^g\cdot\vc C_m\,dl,\qquad
+\langle\vc f_m,L\vc M^g\rangle=-ik\int_c\vc M^g\cdot\vc A_m\,dl+\tfrac{i}{k}V'\bigl[\Phi_m(\vc a)-\Phi_m(\vc b)\bigr],
+\label{eq:gapKL}
+\end{equation}
+times the coefficients of Eq.~\eqref{eq:rows} (over $\eta_0$). The jump gives each side
+$\tfrac12\tau\sigma\langle\vc f_m,\vc e_g\rangle=\pm\tfrac12Vw_m$ on the unknowns across the cut ($w_m$: flux);
+$\vc J_s$ keeps $\tfrac12(\tfrac12+\tfrac12)$, $\bar{\vc J}$ gets $\tfrac12(1-1)=0$. Port:
+$I=\int_c\hat{\boldsymbol\nu}\cdot\vc J_s\,dl$, $Z_{in}=-V/I$, $P_{in}=-\tfrac12\Re(VI^*)$. \code{far} and
+\code{fields} add the line current (\code{gaps=}).
 
 \section{Layered sphere}
 \label{sec:layered}
@@ -1542,12 +1585,61 @@ one library call per pair): curved $p=1,2$ $10^{-11}$ (measured $1.6\cdot10^{-14
 flat $10^{-7}$ (planar entries against curved entries with flat mid nodes, $2\cdot10^{-9}$); power check
 $10^{-8}$; threads bitwise; CLI.
 
+\section{Inset-fed patch}
+\label{sec:patch}
+\code{patch/inset.py}: the owner's PS-GIBC example 1, system T. Substrate box $18\times16\times1.2$\,mm,
+$\varepsilon_r=2.2(1+0.02\,\ii)$, air outside. Copper as PEC: ground (bottom face), patch $10\times12$ with
+two inset slots $3\times1$, feed line 2\,mm wide, strip on the wall $x=0$. One interface
+(Table~\ref{tab:interface}); gap across the wall strip at $z=0.6$, $V=1$ (Eqs.~\eqref{eq:gapM},
+\eqref{eq:gapKL}). Mesh: the closed box surface on mesh lines through every edge of the copper and the cut;
+each interval between these lines in equal cells of at most \code{-{}-cell} in $x,y$ and 0.6\,mm in $z$ (walls);
+cells 1 and 0.5\,mm give the owner's 2136 and 7728 edges, 2 and 4 cut edges. Outputs over $P_{in}$: radiated power (far field, $16\times32$ rule) and substrate
+loss $\tfrac12\omega\varepsilon_0\Im\varepsilon_r\int|\vc E|^2dV$ ($36\times32\times8$ Gauss points; near field of
+the substrate currents and the line current). \code{-{}-png}: mesh (Section~\ref{sec:view}) and $Y_{in}$ against
+$k_0$ with the owner's $G$; for 3 or more cells at one $k_0$: $Y_{in}$ against the cell with limits, and run times. Owner's values: $e^{+j\omega t}$, here conjugated.
+\begin{table}[H]
+\centering
+\caption{Patch at $k_0=0.195$/mm (9.30\,GHz), \code{-{}-cell 1,0.75,0.6,0.5,0.4}: frozen orders, 4 threads,
+LU in place (0.4\,mm: 9.9\,GB); cell in mm. Owner: system T, copper $\sigma=5.8\cdot10^7$\,S/m (copper loss 0.008 of
+$P_{in}$). Power over $P_{in}$. Limit: first-order line through the 3 finest meshes; all 5: $19.15-15.41\,\ii$.}\label{tab:patch}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrlllrrrr@{}}
+\toprule
+cell & $N$ & $Y_{in}$ [mS] & owner & $P_{rad}$, $P_{sub}$ & fill & solve & post & total [s]\\
+\midrule
+1 & 4138 & $13.82-13.02\,\ii$ & $13.68-13.01\,\ii$ & 0.656, 0.239 & 9 & 1 & 10 & 20\\
+0.75 & 8506 & $15.62-13.66\,\ii$ & & 0.672, 0.247 & 30 & 8 & 16 & 54\\
+0.6 & 12390 & $16.30-14.07\,\ii$ & & 0.673, 0.247 & 61 & 27 & 24 & 112\\
+0.5 & 15192 & $16.46-14.13\,\ii$ & $16.32-14.06\,\ii$ & 0.672, 0.247 & 96 & 38 & 26 & 160\\
+0.4 & 24894 & $16.95-14.48\,\ii$ & & 0.679, 0.254 & 258 & 160 & 39 & 457\\
+limit & & $18.19-15.26\,\ii$ & $18.97-15.11\,\ii$ & & & & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Sweep, cells 1\,mm (\code{-{}-k 0.185,...}): conductance $G=\Re Y_{in}$ [mS].}\label{tab:patchsweep}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+$k_0$ [1/mm] & 0.185 & 0.19 & 0.1925 & 0.195 & 0.1975 & 0.2 & 0.205\\
+\midrule
+$G$ & 7.06 & 13.65 & 15.24 & 13.82 & 11.29 & 9.21 & 7.14\\
+owner & 7.1 & 13.6 & 15.1 & 13.7 & 11.2 & 9.2 & 7.2\\
+\bottomrule
+\end{tabular}
+\end{table}
+Test \code{patch} (\code{test\_inset.py}): the owner's mesh counts; equal media: block $\bar{\vc J}$--$\vc J_s$
+zero, $\vc J_s$ equal to the PEC sheet with a delta gap ($10^{-10}$); the line current alone: near field at
+$10^6$\,mm equal to its far field ($\vc E$, $\vc H$; $10^{-4}$; the end charges keep $\vc H$ transverse);
+cells 2\,mm: frozen $Y_{in}$ and power split ($10^{-8}$); CLI. $G$ converges from below, about first order in
+the cell; the fill grows as the triangles squared, the LU as $N^3$.
+
 \section{Mesh view}
 \label{sec:view}
 \code{mom\_core/view.py}: Matplotlib 3D view of engine surfaces, one colour per face of a \code{Model} or
 per part (surface, label, triangle mask). Curved triangles: each quadratic edge at four points.
 \code{cut} drops the triangles on one side, so nested surfaces show. Callers: \code{layered.py -{}-mesh},
-wizard view \code{mesh}, \code{conformal.py -{}-png}. Test in \code{model}: outlines (vertices, mid nodes;
+wizard view \code{mesh}, \code{conformal.py -{}-png}, \code{inset.py -{}-png}. Test in \code{model}: outlines (vertices, mid nodes;
 level-1 curved edges within $2\cdot10^{-3}$ of the unit sphere), counts with masks and cut.
 
 \section{Fast preset against frozen}
@@ -1818,6 +1910,7 @@ bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{engine} & \code{mom\_core/test\_engine.py} (Section~\ref{sec:engine}). Skipped without SciPy.\\
 \code{model}, \code{layered}, \code{wizard} & \code{mom\_core/test\_model.py}, \code{sphere/test\_layered.py}, \code{test\_wizard.py} (Sections~\ref{sec:model}--\ref{sec:wizard}). Skipped without SciPy or mpmath.\\
 \code{pifa} & \code{pifa/test\_conformal.py} (Section~\ref{sec:pifa}).\\
+\code{patch} & \code{patch/test\_inset.py} (Section~\ref{sec:patch}).\\
 examples, \code{install}, \code{consumer} & The plate program in each language; installed tree built
 with CMake and pkg-config; Python import from the install tree.\\
 \bottomrule
@@ -1842,8 +1935,9 @@ folder & script & purpose\\
 & \code{sphere.py} & PEC sphere by EFIE, MFIE, CFIE against the Mie series.\\
 & \code{mie.py} & Mie series (module).\\
 \code{pifa} & \code{conformal.py} & Conformal PIFA, flat and curved, on the engine (Section~\ref{sec:pifa}).\\
+\code{patch} & \code{inset.py} & Inset-fed patch, system T, delta gap on the wall strip (Section~\ref{sec:patch}).\\
 \code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
-& \code{model.py} & Region model: faces, current sets, rows (Section~\ref{sec:model}); test \code{test\_model.py}.\\
+& \code{model.py} & Region model: faces, current sets, rows, interfaces, gap (Section~\ref{sec:model}); test \code{test\_model.py}.\\
 & \code{view.py} & Mesh view of surfaces and models (Section~\ref{sec:view}).\\
 & \code{rt.py}, \code{test\_engine.py} & RT($p$) basis and unknowns; test \code{engine}.\\
 \code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\

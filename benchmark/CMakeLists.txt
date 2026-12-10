@@ -55,13 +55,15 @@ if(Python3_FOUND)
   add_test(NAME layered COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/sphere/test_layered.py)
   add_test(NAME wizard COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/sphere/test_wizard.py)
   add_test(NAME pifa COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/pifa/test_conformal.py)
-  set_tests_properties(engine model layered wizard pifa PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
+  add_test(NAME patch COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/patch/test_inset.py)
+  set_tests_properties(engine model layered wizard pifa patch PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
     SKIP_RETURN_CODE 77)
 endif()
 
 # ---- C engine (mom_core/engine.c): lib/peakmom_bench, OpenMP if found
 add_library(peakmom_bench MODULE mom_core/engine.c)
-set_target_properties(peakmom_bench PROPERTIES PREFIX "")
+# suffix as the library (macOS MODULE default .so; engine.py looks for the .dylib suffix)
+set_target_properties(peakmom_bench PROPERTIES PREFIX "" SUFFIX ${CMAKE_SHARED_LIBRARY_SUFFIX})
 target_compile_options(peakmom_bench PRIVATE ${PM_CFLAGS})
 target_link_libraries(peakmom_bench PRIVATE $<$<NOT:${PM_WIN}>:m>
   $<$<TARGET_EXISTS:OpenMP::OpenMP_C>:OpenMP::OpenMP_C>)

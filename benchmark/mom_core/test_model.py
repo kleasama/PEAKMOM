@@ -1,5 +1,6 @@
 """Region model: fill against per-surface engine blocks, face orientation, thread bits, cavity shielding,
-cores against the series; mesh view.  ctest model; exit 77 (skip) without SciPy or mpmath."""
+cores against the series, interfaces with PEC or PMC faces; mesh view.  ctest model; exit 77 (skip) without
+SciPy or mpmath."""
 import os
 import sys
 import unittest
@@ -160,6 +161,41 @@ class View(unittest.TestCase):
         S = en.flat(P, T, 1)
         up = P[T].mean(1)[:, 2] > 0
         self.assertEqual(view.draw(ax, [(S, 'top', up), (S, 'rest', ~up)]), [up.sum(), (~up).sum()])
+        m = mo.Model(1.0, [(1, 1), (2, 1)])
+        m.add(S, [mo.Face('D', 0, 1), mo.Face('PEC', 0, 1)], up.astype(int))
+        self.assertEqual(view.draw(ax, m), [(~up).sum(), up.sum()])
+
+
+class Interface(unittest.TestCase):
+    """One surface, several faces between the same two regions (Model.add with labels)."""
+
+    def test_plain(self):
+        """All triangles dielectric: the same system as a plain D face."""
+        Z = []
+        for lab in (None, np.zeros(len(T), int)):
+            m = mo.Model(1.1, [(1, 1), (2.0 + 0.1j, 1.2)])
+            m.add(en.flat(P, T, 1), [mo.Face('D', 0, 1)] if lab is not None else mo.Face('D', 0, 1), lab)
+            Z.append(m.fill())
+        self.assertTrue(np.array_equal(*Z))
+
+    def test_sheet(self):
+        """Equal media: the box is transparent; the conductor current of a PEC (PMC) cap equals the current of
+        the same cap as a sheet in free space.  Its unknowns lie on the inner edges of the cap only."""
+        cap = P[T].mean(1)[:, 2] > 0.3
+        for kind in ('PEC', 'PMC'):
+            m = mo.Model(1.2, [(1, 1), (1, 1)])
+            m.add(en.flat(P, T, 1), [mo.Face('D', 0, 1), mo.Face(kind, 0, 1)], cap.astype(int))
+            x = np.linalg.solve(m.fill(), m.rhs([PW]))
+            ref = mo.Model(1.2, [(1, 1)])
+            ref.add(en.flat(P, T[cap], 1), mo.Face(kind, 0, 0))
+            xr = np.linalg.solve(ref.fill(), ref.rhs([PW]))
+            c = m.sets[-1]
+            self.assertEqual(([s.kind for s in m.sets], [s.N for s in m.sets], len(xr)),   # rim: 12 edges
+                             (['J', 'M', 'JM'[kind == 'PMC']], [120, 78, 30] if kind == 'PEC' else [78, 120, 30], 30))
+            self.assertLess(rel(x[c.off:c.off + c.N], xr), 1e-10, kind)
+        with self.assertRaises(AssertionError):
+            m.add(en.flat(P, T, 1), [mo.Face('PEC', 0, 0)], np.zeros(len(T), int))
+            m.build()
 
 
 if __name__ == '__main__':

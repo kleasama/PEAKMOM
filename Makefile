@@ -6,7 +6,7 @@
 #   make bench            timings            -> reports/bench.md
 #   make bench-instr      callgrind counts   -> reports/instr.md (build with MARCH= first)
 #   make curved           curved prototype: tests, line coverage, gate 95 %
-#   make validate         Mie, layered sphere, PIFA, icosphere level 2 -> reports/
+#   make validate         Mie, layered sphere, PIFA, patch, icosphere level 2 -> reports/
 #   make all              clean build test bench validate
 #   make clean            remove kernel/build, reports, lib files
 #
@@ -56,6 +56,7 @@ validate: | $(R)
 	$(PY) $(B)/sphere/sphere.py --levels 2,3 | tee $(R)/sphere.md
 	$(PY) $(B)/sphere/layered.py --levels 2,3 | tee $(R)/layered.md
 	$(PY) $(B)/pifa/conformal.py --p 1,2 | tee $(R)/pifa.md
+	$(PY) $(B)/patch/inset.py --cell 1,0.5 | tee $(R)/patch.md
 	$(PY) $(B)/sphere/icosphere.py --level 2 --p 1,2,3 --form 'L,nK,L|nK' | tee $(R)/icosphere.md
 
 $(R):

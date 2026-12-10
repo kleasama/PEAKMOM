@@ -1,0 +1,222 @@
+"""Inset-fed patch antenna (owner's PS-GIBC example 1, system T): substrate box with PEC ground, patch, feed
+line and wall strip; delta-gap port across the wall strip.  PMCHWT on the dielectric faces, 2-face EFIE on the
+metal (mom_core Model interface), C engine fill, NumPy solve.  Lengths in mm; e^{-iwt}.
+
+    python3 patch/inset.py                        cells 1 mm, k 0.195 /mm (9.30 GHz)
+    python3 patch/inset.py --cell 1,0.5 --k 0.185,0.195,0.205 --png patch.png
+    python3 patch/inset.py --cell 1,0.75,0.6,0.5,0.4 --png conv.png      mesh convergence (0.4 mm: 10 GB)
+"""
+import argparse
+import json
+import os
+import sys
+import time
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HERE, os.pardir, 'pifa')]
+import engine as en                # noqa: E402
+import model as mo                 # noqa: E402
+import view                        # noqa: E402
+from conformal import directions   # noqa: E402
+
+try:
+    from scipy.linalg import solve as lu
+except ImportError:                # pragma: no cover
+    lu = None
+
+BOX = (18.0, 16.0, 1.2)
+EPS = 2.2*(1 + 0.02j)              # tan d 0.02, e^{-iwt}
+LINES = ((0, 5, 8, 15, 18), (0, 2, 6, 7, 9, 10, 14, 16), (0, 0.6, 1.2))     # metal edges, slots, cut
+GAP = ((0, 7, 0.6), (0, 9, 0.6), (0, 0, 1))                               # a, b, nu
+REF = {1.0: 13.68 - 13.01j, 0.5: 16.32 - 14.06j}             # owner's Y_in [mS], system T, k 0.195, e^{-iwt}
+SWEEP = (0.185, 0.19, 0.1925, 0.195, 0.1975, 0.2, 0.205)    # owner's G [mS], system T, per cell size
+OWNER_G = {1.0: (7.1, 13.6, 15.1, 13.7, 11.2, 9.2, 7.2), 0.5: (6.1, 12.3, 15.6, 16.3, 14.1, 11.3, 7.7)}
+
+
+def grid(cell, wall=0.6):
+    """Mesh lines through every feature line; each interval between them in equal cells of at most cell in x,
+    y and wall in z (no slivers for any cell)."""
+    out = []
+    for step, need in zip((cell, cell, wall), LINES):
+        out.append(np.unique(np.round(np.concatenate([np.linspace(a, b, int(np.ceil((b - a)/step - 1e-9)) + 1)
+                                                      for a, b in zip(need[:-1], need[1:])]), 9)))
+    return out
+
+
+def metal(c):
+    """Copper at the triangle centroids c (n, 3): ground, patch with the inset slots, feed line, wall strip."""
+    x, y, z = c.T
+    top = np.isclose(z, BOX[2])
+    patch = (x > 5) & (x < 15) & (y > 2) & (y < 14) & ~((x < 8) & (((y > 6) & (y < 7)) | ((y > 9) & (y < 10))))
+    line = (x < 5) & (y > 7) & (y < 9)
+    return np.isclose(z, 0) | top & (patch | line) | np.isclose(x, 0) & (y > 7) & (y < 9)
+
+
+def mesh(xs, ys, zs):
+    """Closed box surface on the mesh lines: points P, triangles T (outward normals), copper mask.  Each cell
+    is cut along its diagonal from (u0, v0) to (u1, v1) in the face axes (x, y), (y, z), (x, z)."""
+    tri = []
+    for ax, (us, vs) in enumerate(((xs, ys), (ys, zs), (xs, zs))):
+        w = (2, 0, 1)[ax]                                         # normal axis
+        for side, val in ((-1, 0.0), (1, (xs, ys, zs)[w][-1])):
+            for i in range(len(us) - 1):
+                for j in range(len(vs) - 1):
+                    q = [(us[i], vs[j]), (us[i + 1], vs[j]), (us[i + 1], vs[j + 1]), (us[i], vs[j + 1])]
+                    q = [np.insert(np.array(p, float), w, val) for p in q]
+                    for t in ((q[0], q[1], q[2]), (q[0], q[2], q[3])):
+                        if np.cross(t[1] - t[0], t[2] - t[0])[w]*side < 0:
+                            t = (t[0], t[2], t[1])
+                        tri.append(t)
+    tri = np.array(tri)
+    key, P = {}, []
+    for q in tri.reshape(-1, 3):
+        k = tuple(np.round(q, 9))
+        if k not in key:
+            key[k] = len(P)
+            P.append(q)
+    T = np.array([key[tuple(np.round(q, 9))] for q in tri.reshape(-1, 3)]).reshape(-1, 3)
+    return np.array(P), T, metal(tri.mean(1))
+
+
+def build(cell=1.0, eps=EPS, k0=0.195, p=1, wall=0.6):
+    """Model (region 0 air, 1 substrate), gap, surface, copper mask (cells of cell mm, wall cells of wall mm)."""
+    P, T, cu = mesh(*grid(cell, wall))
+    S = en.flat(P, T, p)
+    m = mo.Model(k0, [(1, 1), (eps, 1)])
+    m.add(S, [mo.Face('D', 0, 1), mo.Face('PEC', 0, 1)], cu.astype(int))
+    return m, mo.Gap(*GAP), S, cu
+
+
+def substrate_loss(m, x, g, eps, n=(36, 32, 8), order=0, threads=0):
+    """1/2 w Im(eps) e0 int |E|^2 dV in the substrate: Gauss n points per axis, E of the region-1 currents."""
+    ax = [np.polynomial.legendre.leggauss(q) for q in n]
+    pts = np.stack(np.meshgrid(*[(u + 1)/2*L for (u, _), L in zip(ax, BOX)], indexing='ij'), -1).reshape(-1, 3)
+    w = np.einsum('i,j,k->ijk', *[v*L/2 for (_, v), L in zip(ax, BOX)]).ravel()
+    E, _ = m.fields(x, pts, 1, order=order, nthreads=threads, gaps=[g])
+    return 0.5*m.k0*np.imag(eps)/mo.ETA0*(w @ (np.abs(E)**2).sum(1))
+
+
+def solve(Z, b):
+    """Z x = b; LU in place of Z (SciPy), else a NumPy copy."""
+    if lu is None:
+        return np.linalg.solve(Z, b)
+    return lu(Z, b, overwrite_a=True, check_finite=False)
+
+
+def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0):
+    """Y_in [mS], Z_in, S11 [dB, 50 ohm], power over input power (far-field radiated, substrate volume loss)
+    per k; times."""
+    out = []
+    for k0 in ks:
+        t0 = time.time()
+        m, g, S, cu = build(cell, eps, k0, p, wall)
+        Z = m.fill(order, threads)
+        t1 = time.time()
+        b = m.rhs([g], order, threads)
+        x = solve(Z, b)
+        del Z
+        t2 = time.time()
+        I = m.current(x, g)
+        zin = -g.V/I
+        pin = -0.5*np.real(g.V*np.conj(I))
+        rhat, w = directions()
+        prad = w @ (np.abs(m.far(x, rhat, 0, order, threads, [g]))**2).sum(1)/(2*mo.ETA0)
+        psub = substrate_loss(m, x, g, eps, threads=threads)
+        t3 = time.time()
+        out.append(dict(cell=cell, k=k0, ghz=k0*299.792458/(2*np.pi), triangles=S.nt, N=m.N, yin=1e3/zin, zin=zin,
+                        s11=20*np.log10(abs((zin - 50)/(zin + 50))), rad=prad/pin, sub=psub/pin,
+                        fill_s=t1 - t0, solve_s=t2 - t1, post_s=t3 - t2, total_s=t3 - t0,
+                        threads=en.threads(threads), model=m, surface=S, metal=cu, x=x))
+    return out
+
+
+def plot(fig, res):
+    """Mesh of the last run (copper, dielectric) and Y_in against k per cell size, with the owner's G."""
+    r = res[-1]
+    ax = fig.add_subplot(1, 2, 1, projection='3d')
+    view.draw(ax, r['model'])
+    ax.set_title(f"mesh, cells {r['cell']:g} mm: face 0 dielectric, face 1 copper", fontsize=9)
+    ax.view_init(elev=35, azim=-125)
+    g = fig.add_subplot(1, 2, 2)
+    for i, c in enumerate(dict.fromkeys(q['cell'] for q in res)):
+        q = [x for x in res if x['cell'] == c]
+        k = [x['k'] for x in q]
+        g.plot(k, [x['yin'].real for x in q], 'o-', color=f'C{i}', label=f'G, cells {c:g} mm')
+        g.plot(k, [x['yin'].imag for x in q], 's--', color=f'C{i}', label=f'B, cells {c:g} mm')
+        if c in OWNER_G:
+            g.plot(SWEEP, OWNER_G[c], 'kx' if i == 0 else 'k+', label=f"owner's G (T), {c:g} mm")
+    g.set(xlabel='k [1/mm]', ylabel='Y_in [mS]', title='input admittance, e^{-iwt}')
+    g.grid(alpha=0.3)
+    g.legend(fontsize=8)
+
+
+def limit(h, y):
+    """First-order limit: least-squares line y = y0 + a h, value at h = 0."""
+    return np.polyfit(h, y, 1)[1]
+
+
+def convergence(fig, res):
+    """G and B against the cell size with the first-order limit of the 3 finest meshes and the owner's T; run
+    times against N."""
+    h = np.array([r['cell'] for r in res])
+    y = np.array([r['yin'] for r in res])
+    o = np.argsort(h)[:3]
+    a = fig.add_subplot(1, 2, 1)
+    for part, name, col in ((np.real, 'G', 'C0'), (np.imag, 'B', 'C1')):
+        a.plot(h, part(y), 'o-', color=col, label=f'{name}, ours')
+        y0 = limit(h[o], part(y[o]))
+        a.plot([0, h[o].max()], [y0, y0 + np.polyfit(h[o], part(y[o]), 1)[0]*h[o].max()], ':', color=col,
+               label=f'{name} limit {y0:.2f}')
+        a.plot(list(REF), [part(v) for v in REF.values()], 'x', color='k', label=f"owner's {name} (T)")
+    a.axhline(18.97, color='k', lw=0.6, ls='--')
+    a.axhline(-15.11, color='k', lw=0.6, ls='--', label="owner's limits")
+    a.set(xlabel='face cell [mm]', ylabel='Y_in [mS]', title='k 0.195 /mm (9.30 GHz), e^{-iwt}', xlim=(0, None))
+    a.grid(alpha=0.3)
+    a.legend(fontsize=7, ncol=2)
+    t = fig.add_subplot(1, 2, 2)
+    N = np.array([r['N'] for r in res])
+    for key, mk in (('fill_s', 'o-'), ('solve_s', 's-'), ('post_s', '^-'), ('total_s', 'k.--')):
+        t.loglog(N, [r[key] for r in res], mk, label=key[:-2])
+    t.set(xlabel='unknowns N', ylabel='seconds', title=f"run times, {res[0]['threads']} threads")
+    t.grid(alpha=0.3, which='both')
+    t.legend(fontsize=8)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('--cell', default='1', help='face cells [mm], comma list (default 1; owner: 1, 0.5)')
+    ap.add_argument('--k', default='0.195', help='wavenumbers [1/mm], comma list (default 0.195: 9.30 GHz)')
+    ap.add_argument('--eps', type=complex, default=EPS, help='substrate eps_r (default 2.2 + 0.044j)')
+    ap.add_argument('--p', type=int, default=1, help='basis degree (default 1)')
+    ap.add_argument('--order', type=int, default=0, help='0 frozen orders, -1 fast preset')
+    ap.add_argument('--threads', type=int, default=0, help='engine threads (0: all)')
+    ap.add_argument('--json', help='write results to this file')
+    ap.add_argument('--png', help='write mesh and Y_in to this file (needs matplotlib)')
+    a = ap.parse_args(argv)
+    res = [r for c in a.cell.split(',') for r in run(float(c), [float(k) for k in a.k.split(',')], a.eps, a.p,
+                                                         order=a.order, threads=a.threads)]
+    print("| cell [mm] | k [1/mm] | GHz | N | Y_in [mS] | owner's T | Z_in [ohm] | S11 [dB] | radiated | substrate "
+          "| sum | fill s | solve s |\n" + '|---'*13 + '|')
+    c = '{0.real:.2f}{0.imag:+.2f}j'.format
+    for r in res:
+        ref = REF.get(r['cell']) if np.isclose(r['k'], 0.195) and a.p == 1 and np.isclose(a.eps, EPS) else None
+        print(f"| {r['cell']:g} | {r['k']:.4f} | {r['ghz']:.3f} | {r['N']} | {c(r['yin'])} "
+              f"| {'' if ref is None else c(ref)} | {c(r['zin'])} | {r['s11']:.2f} | {r['rad']:.3f} | {r['sub']:.3f} "
+              f"| {r['rad'] + r['sub']:.3f} | {r['fill_s']:.1f} | {r['solve_s']:.1f} |", flush=True)
+    if a.json:
+        keep = ('cell', 'k', 'ghz', 'triangles', 'N', 's11', 'rad', 'sub', 'fill_s', 'solve_s', 'post_s', 'total_s',
+                'threads')
+        with open(a.json, 'w') as f:
+            json.dump([dict({k: r[k] for k in keep}, yin=[r['yin'].real, r['yin'].imag]) for r in res], f)
+    if a.png:
+        from matplotlib.figure import Figure
+        fig = Figure(figsize=(12, 4.6), layout='constrained')
+        (convergence if len({r['cell'] for r in res}) > 2 and len({r['k'] for r in res}) == 1 else plot)(fig, res)
+        fig.savefig(a.png, dpi=110)
+    return res
+
+
+if __name__ == '__main__':
+    main()

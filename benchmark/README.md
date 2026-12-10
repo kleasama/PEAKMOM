@@ -8,6 +8,7 @@ arguments in seconds; `--help` lists the options. Python needs NumPy and SciPy.
 | `examples/` | tutorial: plate RCS in C, C++, Fortran, Python, Octave | `python3 examples/plate.py` |
 | `sphere/` | layered sphere (any layers, lossy media, PEC/PMC core, dipoles) against its exact series; wizard window; coated-sphere spec `coated.json`; PEC icosphere reference | `python3 sphere/wizard.py` (needs tkinter, matplotlib) or `python3 sphere/layered.py` (`--mesh m.png`: mesh view) |
 | `pifa/` | conformal PIFA, flat and curved triangles: input impedance, gain cuts, mesh view | `python3 pifa/conformal.py` (`--png pifa.png`: plots, needs matplotlib) |
-| `mom_core/` | shared engine: region model (faces PEC, PMC, dielectric; open sheets, junctions), threaded C fill (flat, curved), plane-wave, far and near fields; mesh view `view.py` | `python3 mom_core/test_model.py` |
+| `patch/` | inset-fed patch (owner's PS-GIBC example 1), system T, delta gap on the wall strip: Y_in, S11, power split | `python3 patch/inset.py` (`--cell 1,0.5`: owner's meshes; `--png patch.png`: mesh, Y_in) |
+| `mom_core/` | shared engine: region model (faces PEC, PMC, dielectric; open sheets, junctions; interfaces with metal, gap port), threaded C fill (flat, curved), plane-wave, far and near fields; mesh view `view.py` | `python3 mom_core/test_model.py` |
 | `gates/` | CI gates: accuracy, instruction counts, SIMD, coverage, bits | `python3 gates/accuracy.py` |
 | `curved/` | Python prototype of the curved routes (handbook ch. 12) | `make curved` |
