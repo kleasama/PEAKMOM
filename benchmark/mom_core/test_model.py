@@ -1,6 +1,7 @@
 """Region model: fill against per-surface engine blocks, face orientation, thread bits, cavity shielding,
 cores against the series, interfaces with PEC or PMC faces; mesh view.  ctest model; exit 77 (skip) without
 SciPy or mpmath."""
+import itertools
 import os
 import sys
 import unittest
@@ -178,21 +179,45 @@ class Interface(unittest.TestCase):
             Z.append(m.fill())
         self.assertTrue(np.array_equal(*Z))
 
+    GEO = (('flat', 1), ('curved', 1), ('flat', 2), ('curved', 2), ('flat', 3), ('curved', 3))
+
+    def surf(self, geo, p, t=T):
+        return en.flat(P, t, p) if geo == 'flat' else en.curved(P, t, p, UNIT)
+
+    def test_all_metal(self):
+        """All triangles PEC or PMC, media differ: the side sets equal the 2-face sets of a plain face
+        (bitwise); no mean set.  Flat and curved, p = 1..3."""
+        for (geo, p), kind in itertools.product(self.GEO, ('PEC', 'PMC')):
+            Z = []
+            for lab in (None, np.zeros(len(T), int)):
+                m = mo.Model(1.1, [(1, 1), (2.0 + 0.1j, 1.2)])
+                m.add(self.surf(geo, p), [mo.Face(kind, 0, 1)] if lab is not None else mo.Face(kind, 0, 1), lab)
+                Z.append(m.fill())
+            self.assertEqual(len(m.sets), 2)
+            self.assertTrue(np.array_equal(*Z), (geo, p, kind))
+
     def test_sheet(self):
-        """Equal media: the box is transparent; the conductor current of a PEC (PMC) cap equals the current of
-        the same cap as a sheet in free space.  Its unknowns lie on the inner edges of the cap only."""
+        """Equal media: the box is transparent; the sum of the side currents of a PEC (PMC) cap equals the
+        current of the same cap as a sheet in free space.  Side unknowns lie on the inner edges of the cap; the
+        mean set keeps the edges with a D triangle (rim: 12 edges); the two sides do not couple.  Flat and
+        curved, p = 1..3."""
         cap = P[T].mean(1)[:, 2] > 0.3
-        for kind in ('PEC', 'PMC'):
+        count = {1: (90, 78, 30), 2: (292, 268, 108), 3: (606, 570, 234)}
+        for (geo, p), kind in itertools.product(self.GEO, ('PEC', 'PMC')):
             m = mo.Model(1.2, [(1, 1), (1, 1)])
-            m.add(en.flat(P, T, 1), [mo.Face('D', 0, 1), mo.Face(kind, 0, 1)], cap.astype(int))
-            x = np.linalg.solve(m.fill(), m.rhs([PW]))
+            m.add(self.surf(geo, p), [mo.Face('D', 0, 1), mo.Face(kind, 0, 1)], cap.astype(int))
+            Z = m.fill()
+            x = np.linalg.solve(Z, m.rhs([PW]))
             ref = mo.Model(1.2, [(1, 1)])
-            ref.add(en.flat(P, T[cap], 1), mo.Face(kind, 0, 0))
+            ref.add(self.surf(geo, p, T[cap]), mo.Face(kind, 0, 0))
             xr = np.linalg.solve(ref.fill(), ref.rhs([PW]))
-            c = m.sets[-1]
-            self.assertEqual(([s.kind for s in m.sets], [s.N for s in m.sets], len(xr)),   # rim: 12 edges
-                             (['J', 'M', 'JM'[kind == 'PMC']], [120, 78, 30] if kind == 'PEC' else [78, 120, 30], 30))
-            self.assertLess(rel(x[c.off:c.off + c.N], xr), 1e-10, kind)
+            s1, s2 = m.sets[2:]
+            k, (nm, nd, ns) = 'JM'[kind == 'PMC'], count[p]
+            self.assertEqual(([s.kind for s in m.sets], [s.N for s in m.sets], len(xr)),
+                             (['J', 'M', k, k], [nm, nd, ns, ns] if kind == 'PEC' else [nd, nm, ns, ns], ns))
+            self.assertFalse(Z[s1.off:s1.off + ns, s2.off:s2.off + ns].any())
+            x1, x2 = x[s1.off:s1.off + ns], x[s2.off:s2.off + ns]
+            self.assertLess(rel(x1 + x2, xr), 1e-10, (geo, p, kind))
         with self.assertRaises(AssertionError):
             m.add(en.flat(P, T, 1), [mo.Face('PEC', 0, 0)], np.zeros(len(T), int))
             m.build()

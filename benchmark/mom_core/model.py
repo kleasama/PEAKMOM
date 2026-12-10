@@ -99,24 +99,37 @@ class Model:
         self._built = False
 
     def _interface(self, S, faces, label, t0):
-        """Sets of one interface between regions a (plus) and b, partly covered by PEC or PMC sheets: mean J on
-        the non-PMC triangles and mean M on the non-PEC triangles (sigma 1, -1), conductor J on PEC and M on
-        PMC (sigma 1/2, 1/2).  A set has unknowns on the inner edges of its triangles, none on its rim.  Rows
-        PMCHWT style (system T: E or H rows of the sides times sigma)."""
+        """Sets of one interface between regions a (plus) and b, partly covered by PEC or PMC faces (system T,
+        classic composite form): mean J on the non-PMC triangles and mean M on the non-PEC triangles (sigma 1,
+        -1), with unknowns only on edges that touch a D triangle (rim functions are the junctions); side
+        currents J1, J2 on PEC and M1, M2 on PMC (sigma 1 in one region), unknowns on their inner edges.  Rows:
+        E1 + E2 and H1 + H2 on the mean sets, EFIE1, EFIE2 (dual: HFIE1, HFIE2) on the side sets."""
         a, b = faces[0].plus, faces[0].minus
         assert a != b and min(a, b) >= 0, 'an interface needs two regions'
         assert all((F.plus, F.minus, F.form) == (a, b, 'EFIE') for F in faces), 'same regions, EFIE rows'
         kind, row = np.array([F.kind for F in faces])[label], Face('D', a, b)
-        mean, half = [(a, 1, 1), (b, -1, -1)], [(a, .5, 1), (b, .5, -1)]
+        mean = [(a, 1, 1), (b, -1, -1)]
         out = []
-        for kd, sel, sides in (('J', kind != 'PMC', mean), ('M', kind != 'PEC', mean), ('J', kind == 'PEC', half),
-                               ('M', kind == 'PMC', half)):
+        for kd, sel, sides in (('J', kind != 'PMC', mean), ('M', kind != 'PEC', mean),
+                               ('J', kind == 'PEC', [(a, 1, 1)]), ('J', kind == 'PEC', [(b, 1, -1)]),
+                               ('M', kind == 'PMC', [(a, 1, 1)]), ('M', kind == 'PMC', [(b, 1, -1)])):
             idx = np.flatnonzero(sel)
-            if len(idx):
-                dof, N, (xt, xd), edge, flux = en.unknowns(S.T[idx], S.P, S.p, S.curved)
-                edge = np.concatenate([edge[:, :2], t0 + idx[edge[:, 2:]]], 1)
-                tri = t0 + idx[np.concatenate([np.arange(len(idx)), xt]).astype(int)]
-                out.append(_Set(kd, row, sides, tri, np.concatenate([dof, xd]), N, edge, flux))
+            if not len(idx):
+                continue
+            dof, N, (xt, xd), edge, flux = en.unknowns(S.T[idx], S.P, S.p, S.curved)
+            if len(sides) == 2:                                # keep edges with a D triangle
+                d = kind[idx] == 'D'
+                keep = np.concatenate([d[edge[:, 2]] | d[edge[:, 3]], np.repeat(d, S.p*(S.p - 1))])
+                if not keep.any():
+                    continue
+                new = np.concatenate([[0], np.where(keep, np.cumsum(keep), 0)])
+                dof, xd = (np.sign(v)*new[np.abs(v)] for v in (dof, xd))
+                N, edge, flux = int(keep.sum()), edge[keep[:len(edge)]], flux[keep[:len(edge)]]
+            edge = np.concatenate([edge[:, :2], t0 + idx[edge[:, 2:]]], 1)
+            tri = t0 + idx[np.concatenate([np.arange(len(idx)), xt]).astype(int)]
+            dof = np.concatenate([dof, xd]).astype(np.int32)
+            use = (dof != 0).any(1)                            # no slot without unknowns
+            out.append(_Set(kd, row, sides, tri[use], dof[use], N, edge, flux))
         return out
 
     def build(self):
