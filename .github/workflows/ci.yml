@@ -185,7 +185,7 @@ jobs:
       - run: |
           call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
           set FC=ifx& set CC=icx& set CXX=icx
-          cmake --preset release -DPM_MARCH=auto --fresh -S kernel -B kernel/build/release && cd kernel && cmake --build --preset release && ctest --preset release && python validation\accuracy.py --n 3
+          cmake --preset release -DPM_MARCH=auto --fresh -S kernel -B kernel/build/release && cd kernel && cmake --build --preset release && ctest --preset release && python ..\benchmark\gates\accuracy.py --n 3
       # no Intel runtime DLL beside peakmom.dll
       - run: |
           call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
