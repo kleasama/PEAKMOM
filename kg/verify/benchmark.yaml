@@ -3,22 +3,27 @@
   is: PEC icosphere solved by L (EFIE), nK (MFIE) or L|nK (CFIE) against Mie; every control an option
   doc: [sec:bench, tab:benchmode, tab:benchctl, eq:benchErr, tab:benchbase]
   src: [benchmark/sphere/icosphere.py#run, benchmark/sphere/mie.py]
-  uses: [theory.formulations, bench.rt, bench.fill, bench.result]
+  uses: [theory.formulations, bench.rt, bench.engine, bench.result]
   tests: [bench.check]
   reuse: true
 - id: bench.rt
   is: Raviart-Thomas degree p 1-3 by Piola map; edge functions unit normal at Gauss points; p 1 = RWG
   doc: [sec:bench]
-  src: [benchmark/sphere/icosphere.py#RT, benchmark/sphere/icosphere.py#physical]
+  src: [benchmark/mom_core/rt.py#RT, benchmark/mom_core/rt.py#physical, benchmark/mom_core/rt.py#edge_dof]
   uses: [basis.tables, basis.rwg]
   tests: [bench.check]
   reuse: true
-- id: bench.fill
-  is: caller fill; OpenMP, one writer per pair block, serial assembly in fixed order; library passed in
-  doc: [sec:bench, sec:threads]
-  src: [benchmark/fill/fill.c, benchmark/CMakeLists.txt#peakmom_bench]
-  uses: [api.tested_pair, api.threads]
-  tests: [bench.check]
+- id: bench.engine
+  is: shared engine mom_core; OpenMP fill, plane-wave, far and near fields; flat and curved; bitwise
+  doc: [sec:engine, tab:engine, eq:engineEH, eq:engineF, sec:threads]
+  src: [benchmark/mom_core/engine.c#pmb_block, benchmark/mom_core/engine.py#block, benchmark/CMakeLists.txt#peakmom_bench]
+  uses: [api.tested_pair, api.threads, bench.rt]
+  tests: [bench.engine_check]
+  reuse: true
+- id: bench.engine_check
+  is: ctest engine; each call against the entries one by one, thread bits, duality, PEC sphere vs Mie
+  doc: [sec:engine, tab:suites]
+  src: [benchmark/mom_core/test_engine.py]
 - id: bench.result
   is: result file; '# key = value' header, far-field rows; e^{-iwt}; exp(+jwt) files conjugated on read
   doc: [tab:benchfile]

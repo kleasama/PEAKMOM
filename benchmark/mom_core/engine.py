@@ -1,0 +1,197 @@
+"""Python side of the C engine (engine.c, lib/peakmom_bench): surfaces, fill, plane-wave moments, far and
+near fields.  The engine calls the library entries in threads; Python only orchestrates.  e^{-iwt}.
+
+    S = flat(P, T, p) or curved(P, T, p, project)
+    block(Z, T, S, k, L=c, K=c, ...)      Z[rows of T, columns of S] += sum c B
+    fields(S, k, eta, J, M, pts)           E, H of the currents J, M at points off S
+"""
+import ctypes as ct
+import os
+import sys
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, os.pardir, os.pardir, 'kernel'), HERE, os.path.join(HERE, os.pardir, 'curved')]
+import peakmom as pm                               # noqa: E402
+from rt import RT, edge_dof, nodes, physical       # noqa: E402
+
+_P, _I, _D, _L = ct.c_void_p, ct.c_int, ct.c_double, ct.c_long
+OPS = dict(L=1, nL=2, K=4, nK=8)
+# reference nodes of the curved tables (barycentric numerators over p): vertices, edges, interior
+ABC = {1: [(1, 0, 0), (0, 1, 0), (0, 0, 1)],
+       2: [(2, 0, 0), (0, 2, 0), (0, 0, 2), (0, 1, 1), (1, 0, 1), (1, 1, 0)],
+       3: [(3, 0, 0), (0, 3, 0), (0, 0, 3), (0, 2, 1), (0, 1, 2), (1, 0, 2), (2, 0, 1), (2, 1, 0), (1, 2, 0),
+           (1, 1, 1)]}
+
+
+class _Lib(ct.Structure):
+    _fields_ = [(n, _P) for n in ('pair', 'cpair', 'point', 'cpoint', 'pw', 'cpw')]
+
+
+class _Surf(ct.Structure):
+    _fields_ = [('nt', _I), ('curved', _I), ('fam', _I), ('p', _I), ('nbf', _I), ('x', _P), ('tab', _P),
+                ('dof', _P)]
+
+
+def _load():
+    ext = os.path.splitext(pm.dll_path)[1]
+    for d in (os.path.dirname(pm.dll_path), os.path.join(HERE, os.pardir, os.pardir, 'lib')):
+        f = os.path.join(d, 'peakmom_bench' + ext)
+        if os.path.isfile(f):
+            lib = ct.CDLL(f)
+            for name in ('pmb_block', 'pmb_pw', 'pmb_far', 'pmb_near', 'pmb_point', 'pmb_threads'):
+                getattr(lib, name).restype = _I
+            return lib
+    raise FileNotFoundError('peakmom_bench' + ext + ' (make build)')
+
+
+LIB = _load()
+_ENTRIES = _Lib(*(ct.cast(f, _P) for f in (pm._pair, pm._cpair, pm._point, pm._cpoint, pm._pw, pm._cpw)))
+
+
+def threads(n=0):
+    """Threads of a parallel region (n > 0 sets them)."""
+    return LIB.pmb_threads(_I(n))
+
+
+def _check(st, what):
+    if st:
+        raise RuntimeError(f'{what}: status {st}')
+
+
+def _ptr(a):
+    return None if a is None else a.ctypes.data_as(_P)
+
+
+class Surface:
+    """Triangles of one interface: nodes x, tables tab, signed unknowns dof (nt, nbf), N unknowns."""
+
+    def __init__(self, x, tab, dof, N, p, curved, fam=0):
+        self.x, self.tab = np.ascontiguousarray(x, np.float64), None if tab is None else np.ascontiguousarray(tab)
+        self.dof, self.N, self.p, self.curved, self.fam = np.ascontiguousarray(dof, np.int32), N, p, curved, fam
+        self.nt, self.nbf = self.dof.shape
+        self.c = _Surf(self.nt, int(curved), fam, p, self.nbf, _ptr(self.x), _ptr(self.tab), _ptr(self.dof))
+
+
+def flat(P, T, p=1):
+    """Flat triangles T (nt, 3) on points P; RT(p) by caller tables (p = 1: the pair entries use RWG)."""
+    V = np.asarray(P, np.float64)[np.asarray(T)]
+    rt = RT(p)
+    val, jac = rt.eval(nodes(p))
+    fk, df, dnx, n, D = physical(V, val, jac, rt.nbf, p)
+    nt = len(V)
+    tab = np.concatenate([fk.reshape(nt, -1), df.reshape(nt, -1), dnx.reshape(nt, -1)], 1)
+    dof, N = edge_dof(np.asarray(T), p)
+    S = Surface(V.reshape(nt, 9), tab, dof, N, p, False, pm.RWG if p == 1 else pm.TABLES)
+    S.V, S.n, S.area = V, n, D/2
+    return S
+
+
+def curved_tables(p):
+    """Reference tables of RT(p) for the curved entries: fh (nbf, M, 2), dh (nbf, M) as one array."""
+    from basis import RT as CRT
+    val, div = CRT(p).eval(np.array([(b, c) for _, b, c in ABC[p]])/p)
+    return np.ascontiguousarray(val), np.ascontiguousarray(div)
+
+
+def curved(P, T, p=1, project=None):
+    """6-node triangles: mid nodes project((a + b)/2) (None: flat mid nodes); RT(p) by Piola."""
+    from basis import Space
+    from geometry import NODES6, Mesh
+    mesh = Mesh(np.asarray(P, np.float64), np.asarray(T), project)
+    sp = Space(mesh, p)
+    x = np.concatenate([mesh.V, mesh.y(np.arange(mesh.nt), NODES6[3:])], 1)       # (nt, 6, 3)
+    rows, cols = np.nonzero(sp.P)
+    dof = np.zeros(mesh.nt*sp.nbf, np.int32)
+    dof[rows] = (cols + 1)*np.sign(sp.P[rows, cols]).astype(np.int32)
+    fh, dh = curved_tables(p)
+    S = Surface(x.reshape(mesh.nt, 18), np.concatenate([fh.ravel(), dh.ravel()]), dof.reshape(mesh.nt, sp.nbf),
+                sp.N, p, True, pm.TABLES)
+    S.mesh, S.space = mesh, sp
+    return S
+
+
+def block(Z, T, S, k, order=0, r0=0, c0=0, iK=0, inK=0, nthreads=0, **coef):
+    """Z[r0 + rows of T, c0 + columns of S] += sum coef[op] B_op + iK i4K + inK i4nK; ops L, nL, K, nK.
+    Z complex, Fortran order.  Returns (pair seconds, assembly seconds)."""
+    if not (Z.flags.f_contiguous and Z.dtype == complex):
+        raise ValueError('Z must be complex, Fortran order')
+    ops = sum(OPS[o] for o in coef)
+    if iK and not ops & 4 or inK and not ops & 8:
+        raise ValueError('identity term without its operator')
+    c = np.zeros(12)
+    for i, (o, v) in enumerate([(o, coef.get(o, 0)) for o in OPS] + [('iK', iK), ('inK', inK)]):
+        c[2*i], c[2*i + 1] = complex(v).real, complex(v).imag
+    sec, k = (_D*2)(), complex(k)
+    _check(LIB.pmb_block(ct.byref(_ENTRIES), ct.byref(T.c), ct.byref(S.c), _D(k.real), _D(k.imag), _I(ops),
+                         _I(order), _ptr(c), _ptr(Z), _L(Z.shape[0]), _L(r0), _L(c0), _I(nthreads), sec), 'block')
+    return tuple(sec)
+
+
+def pw(S, k, dirs, rot=False, order=0, nthreads=0):
+    """int f_i exp(ik d.y) dS (rot: n x f_i) of the unknowns: (N, 3, nd)."""
+    d = np.ascontiguousarray(np.asarray(dirs, np.float64).reshape(-1, 3))
+    out, k = np.zeros((S.N, 3, len(d)), complex, order='F'), complex(k)
+    _check(LIB.pmb_pw(ct.byref(_ENTRIES), ct.byref(S.c), _D(k.real), _D(k.imag), _I(int(rot)), _I(len(d)),
+                      _ptr(d), _I(order), _L(S.N), _ptr(out), _I(nthreads)), 'pw')
+    return out
+
+
+def _cur(S, cur):
+    c = np.asfortranarray(np.asarray(cur, complex).reshape(S.N, -1))
+    return c, c.shape[1]
+
+
+def far(S, k, cur, rhat, order=0, nthreads=0):
+    """Radiation vectors int J e^{-ik rhat.y} dS of currents cur (N,) or (N, ncur): (nd, ncur, 3)."""
+    c, nc = _cur(S, cur)
+    d = np.ascontiguousarray(-np.asarray(rhat, np.float64).reshape(-1, 3))
+    out, k = np.zeros((len(d), nc, 3), complex), complex(k)
+    _check(LIB.pmb_far(ct.byref(_ENTRIES), ct.byref(S.c), _D(k.real), _D(k.imag), _I(nc), _ptr(c), _L(S.N),
+                       _I(len(d)), _ptr(d), _I(order), _ptr(out), _I(nthreads)), 'far')
+    return out
+
+
+def near(S, k, cur, pts, order=0, nthreads=0):
+    """Potentials of currents cur (N,) or (N, ncur) at points off S: A, gradPhi, C (np, ncur, 3),
+    Phi (np, ncur); A = int g J, Phi = int g div J, C = curl A, g = e^{ikR}/(4 pi R)."""
+    c, nc = _cur(S, cur)
+    x = np.ascontiguousarray(np.asarray(pts, np.float64).reshape(-1, 3))
+    n, k = len(x), complex(k)
+    a, g, cc = (np.zeros((n, nc, 3), complex) for _ in range(3))
+    phi = np.zeros((n, nc), complex)
+    _check(LIB.pmb_near(ct.byref(_ENTRIES), ct.byref(S.c), _D(k.real), _D(k.imag), _I(nc), _ptr(c), _L(S.N),
+                        _I(n), _ptr(x), _I(order), *map(_ptr, (a, phi, g, cc)), _I(nthreads)), 'near')
+    return dict(A=a, Phi=phi, gradPhi=g, C=cc)
+
+
+def point(S, k, pts, order=0, nthreads=0):
+    """Potentials of each unknown at points off S: A, gradPhi, C (N, 3, np), Phi (N, np)."""
+    x = np.ascontiguousarray(np.asarray(pts, np.float64).reshape(-1, 3))
+    n, k = len(x), complex(k)
+    a, g, cc = (np.zeros((S.N, 3, n), complex, order='F') for _ in range(3))
+    phi = np.zeros((S.N, n), complex, order='F')
+    _check(LIB.pmb_point(ct.byref(_ENTRIES), ct.byref(S.c), _D(k.real), _D(k.imag), _I(n), _ptr(x), _I(order),
+                         _L(S.N), *map(_ptr, (a, phi, g, cc)), _I(nthreads)), 'point')
+    return dict(A=a, Phi=phi, gradPhi=g, C=cc)
+
+
+def fields(S, k, eta, J, M, pts, order=0, nthreads=0):
+    """E, H (np, 3) in a medium (k, eta) of electric J and magnetic M currents (N,) on S, at points off S:
+    E = ik eta A_J + (i eta/k) grad Phi_J - curl A_M,  H = curl A_J + (ik/eta) A_M + (i/(k eta)) grad Phi_M."""
+    cur = np.stack([np.zeros(S.N) if J is None else J, np.zeros(S.N) if M is None else M], 1)
+    q = near(S, k, cur, pts, order, nthreads)
+    A, G, C = q['A'], q['gradPhi'], q['C']
+    E = 1j*k*eta*A[:, 0] + 1j*eta/k*G[:, 0] - C[:, 1]
+    H = C[:, 0] + 1j*k/eta*A[:, 1] + 1j/(k*eta)*G[:, 1]
+    return E, H
+
+
+def far_field(S, k, eta, J, M, rhat, order=0, nthreads=0):
+    """Far field F (nd, 3), E = F e^{ikr}/r: ik/(4 pi) [eta (N - rhat (rhat.N)) - rhat x L], N, L of J, M."""
+    rhat = np.asarray(rhat, np.float64).reshape(-1, 3)
+    cur = np.stack([np.zeros(S.N) if J is None else J, np.zeros(S.N) if M is None else M], 1)
+    R = far(S, k, cur, rhat, order, nthreads)
+    N, L = R[:, 0], R[:, 1]
+    return 1j*k/(4*np.pi)*(eta*(N - rhat*np.einsum('dc,dc->d', rhat, N)[:, None]) - np.cross(rhat, L))
