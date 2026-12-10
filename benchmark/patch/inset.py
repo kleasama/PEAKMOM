@@ -105,7 +105,7 @@ def solve(Z, b):
     return lu(Z, b, overwrite_a=True, check_finite=False)
 
 
-def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0):
+def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power=True):
     """Y_in [mS], Z_in, S11 [dB, 50 ohm], power over input power (far-field radiated, substrate volume loss)
     per k; times."""
     out = []
@@ -121,9 +121,11 @@ def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0):
         I = m.current(x, g)
         zin = -g.V/I
         pin = -0.5*np.real(g.V*np.conj(I))
-        rhat, w = directions()
-        prad = w @ (np.abs(m.far(x, rhat, 0, order, threads, [g]))**2).sum(1)/(2*mo.ETA0)
-        psub = substrate_loss(m, x, g, eps, threads=threads)
+        prad = psub = np.nan
+        if power:
+            rhat, w = directions()
+            prad = w @ (np.abs(m.far(x, rhat, 0, order, threads, [g]))**2).sum(1)/(2*mo.ETA0)
+            psub = substrate_loss(m, x, g, eps, threads=threads)
         t3 = time.time()
         out.append(dict(cell=cell, k=k0, ghz=k0*299.792458/(2*np.pi), triangles=S.nt, N=m.N, yin=1e3/zin, zin=zin,
                         s11=20*np.log10(abs((zin - 50)/(zin + 50))), rad=prad/pin, sub=psub/pin,
@@ -184,6 +186,22 @@ def convergence(fig, res):
     t.legend(fontsize=8)
 
 
+def sweeps(fig, res):
+    """G and B against k, one curve per cell size, with the owner's G (system T)."""
+    cells = sorted({r['cell'] for r in res}, reverse=True)
+    for j, (part, name) in enumerate(((np.real, 'G'), (np.imag, 'B'))):
+        a = fig.add_subplot(1, 2, j + 1)
+        for i, c in enumerate(cells):
+            q = sorted((r for r in res if r['cell'] == c), key=lambda r: r['k'])
+            col = f'C{i}'
+            a.plot([r['k'] for r in q], [part(r['yin']) for r in q], 'o-', color=col, ms=4, label=f'{c:g} mm')
+            if name == 'G' and c in OWNER_G:
+                a.plot(SWEEP, OWNER_G[c], 'x--', color=col, lw=0.8, label=f"owner's T, {c:g} mm")
+        a.set(xlabel='k [1/mm]', ylabel=f'{name} [mS]', title=f'{name} = {"Re" if j == 0 else "Im"} Y_in, e^{{-iwt}}')
+        a.grid(alpha=0.3)
+        a.legend(fontsize=8)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--cell', default='1', help='face cells [mm], comma list (default 1; owner: 1, 0.5)')
@@ -193,10 +211,11 @@ def main(argv=None):
     ap.add_argument('--order', type=int, default=0, help='0 frozen orders, -1 fast preset')
     ap.add_argument('--threads', type=int, default=0, help='engine threads (0: all)')
     ap.add_argument('--json', help='write results to this file')
+    ap.add_argument('--no-power', action='store_true', help='skip the far-field and substrate power (faster)')
     ap.add_argument('--png', help='write mesh and Y_in to this file (needs matplotlib)')
     a = ap.parse_args(argv)
     res = [r for c in a.cell.split(',') for r in run(float(c), [float(k) for k in a.k.split(',')], a.eps, a.p,
-                                                         order=a.order, threads=a.threads)]
+                                                         order=a.order, threads=a.threads, power=not a.no_power)]
     print("| cell [mm] | k [1/mm] | GHz | N | Y_in [mS] | owner's T | Z_in [ohm] | S11 [dB] | radiated | substrate "
           "| sum | fill s | solve s |\n" + '|---'*13 + '|')
     c = '{0.real:.2f}{0.imag:+.2f}j'.format
@@ -213,7 +232,8 @@ def main(argv=None):
     if a.png:
         from matplotlib.figure import Figure
         fig = Figure(figsize=(12, 4.6), layout='constrained')
-        (convergence if len({r['cell'] for r in res}) > 2 and len({r['k'] for r in res}) == 1 else plot)(fig, res)
+        nc, nk = len({r['cell'] for r in res}), len({r['k'] for r in res})
+        (sweeps if nc > 1 and nk > 1 else convergence if nc > 2 else plot)(fig, res)
         fig.savefig(a.png, dpi=110)
     return res
 

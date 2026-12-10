@@ -1596,7 +1596,9 @@ each interval between these lines in equal cells of at most \code{-{}-cell} in $
 cells 1 and 0.5\,mm give the owner's 2136 and 7728 edges, 2 and 4 cut edges. Outputs over $P_{in}$: radiated power (far field, $16\times32$ rule) and substrate
 loss $\tfrac12\omega\varepsilon_0\Im\varepsilon_r\int|\vc E|^2dV$ ($36\times32\times8$ Gauss points; near field of
 the substrate currents and the line current). \code{-{}-png}: mesh (Section~\ref{sec:view}) and $Y_{in}$ against
-$k_0$ with the owner's $G$; for 3 or more cells at one $k_0$: $Y_{in}$ against the cell with limits, and run times. Owner's values: $e^{+j\omega t}$, here conjugated.
+$k_0$ with the owner's $G$; several cells and several $k_0$: $G$ and $B$ against $k_0$, one curve per cell; 3 or
+more cells at one $k_0$: $Y_{in}$ against the cell with limits, and run times. \code{-{}-no-power}: no far field and
+substrate loss. Owner's values: $e^{+j\omega t}$, here conjugated.
 \begin{table}[H]
 \centering
 \caption{Patch at $k_0=0.195$/mm (9.30\,GHz), \code{-{}-cell 1,0.75,0.6,0.5,0.4}: frozen orders, 4 threads,
@@ -1618,20 +1620,25 @@ limit & & $18.19-15.26\,\ii$ & $18.97-15.11\,\ii$ & & & & & \\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Sweep, cells 1\,mm (\code{-{}-k 0.185,...}): conductance $G=\Re Y_{in}$ [mS].}\label{tab:patchsweep}
+\caption{Sweep per mesh (\code{-{}-k 0.185,... -{}-no-power}): conductance $G=\Re Y_{in}$ [mS]; owner: system T.}\label{tab:patchsweep}
 \begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
 $k_0$ [1/mm] & 0.185 & 0.19 & 0.1925 & 0.195 & 0.1975 & 0.2 & 0.205\\
 \midrule
-$G$ & 7.06 & 13.65 & 15.24 & 13.82 & 11.29 & 9.21 & 7.14\\
-owner & 7.1 & 13.6 & 15.1 & 13.7 & 11.2 & 9.2 & 7.2\\
+1\,mm & 7.06 & 13.65 & 15.24 & 13.82 & 11.29 & 9.21 & 7.14\\
+owner, 1\,mm & 7.1 & 13.6 & 15.1 & 13.7 & 11.2 & 9.2 & 7.2\\
+0.75\,mm & 6.25 & 12.61 & 15.60 & 15.62 & 13.19 & 10.55 & 7.44\\
+0.6\,mm & 6.06 & 12.32 & 15.70 & 16.30 & 14.03 & 11.20 & 7.66\\
+0.5\,mm & 6.01 & 12.23 & 15.69 & 16.46 & 14.25 & 11.37 & 7.70\\
+owner, 0.5\,mm & 6.1 & 12.3 & 15.6 & 16.3 & 14.1 & 11.3 & 7.7\\
+0.4\,mm & & 12.04 & 15.73 & 16.95 & 14.92 & 11.91 & \\
 \bottomrule
 \end{tabular}
 \end{table}
 Test \code{patch} (\code{test\_inset.py}): the owner's mesh counts; equal media: block $\bar{\vc J}$--$\vc J_s$
 zero, $\vc J_s$ equal to the PEC sheet with a delta gap ($10^{-10}$); the line current alone: near field at
 $10^6$\,mm equal to its far field ($\vc E$, $\vc H$; $10^{-4}$; the end charges keep $\vc H$ transverse);
-cells 2\,mm: frozen $Y_{in}$ and power split ($10^{-8}$); CLI. $G$ converges from below, about first order in
+cells 2\,mm: frozen $Y_{in}$ and power split ($10^{-8}$); CLI; \code{-{}-no-power} gives the same $Y_{in}$; figures. $G$ converges from below, about first order in
 the cell; the fill grows as the triangles squared, the LU as $N^3$.
 
 \section{Mesh view}
