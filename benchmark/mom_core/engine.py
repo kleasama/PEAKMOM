@@ -1,7 +1,7 @@
 """Python side of the C engine (engine.c, lib/peakmom_bench): surfaces, fill, plane-wave moments, far and
 near fields.  The engine calls the library entries in threads; Python only orchestrates.  e^{-iwt}.
 
-    S = flat(P, T, p) or curved(P, T, p, project)
+    S = flat(P, T, p) or curved(P, T, p, project, mid)
     block(Z, T, S, k, L=c, K=c, ...)      Z[rows of T, columns of S] += sum c B
     fields(S, k, eta, J, M, pts)           E, H of the currents J, M at points off S
 """
@@ -68,13 +68,20 @@ def _ptr(a):
     return None if a is None else a.ctypes.data_as(_P)
 
 
-class Surface:
-    """Triangles of one interface: nodes x, tables tab, signed unknowns dof (nt, nbf), N unknowns."""
+def _plain(*surfs):
+    if any(len(S.extra[0]) for S in surfs):
+        raise ValueError('surface with junctions: use Model')
 
-    def __init__(self, x, tab, dof, N, p, curved, fam=0):
+
+class Surface:
+    """Triangles of one interface: nodes x, tables tab, signed unknowns dof (nt, nbf), N unknowns; extra
+    (tri, dof): further unknowns of junction functions (Model only; the other calls take dof)."""
+
+    def __init__(self, x, tab, dof, N, p, curved, fam=0, extra=None):
         self.x, self.tab = np.ascontiguousarray(x, np.float64), None if tab is None else np.ascontiguousarray(tab)
         self.dof, self.N, self.p, self.curved, self.fam = np.ascontiguousarray(dof, np.int32), N, p, curved, fam
         self.nt, self.nbf = self.dof.shape
+        self.extra = extra if extra is not None else (np.zeros(0, np.int32), np.zeros((0, self.nbf), np.int32))
         self.c = _Surf(self.nt, int(curved), fam, p, self.nbf, _ptr(self.x), _ptr(self.tab), _ptr(self.dof))
 
 
@@ -86,9 +93,10 @@ def flat(P, T, p=1):
     fk, df, dnx, n, D = physical(V, val, jac, rt.nbf, p)
     nt = len(V)
     tab = np.concatenate([fk.reshape(nt, -1), df.reshape(nt, -1), dnx.reshape(nt, -1)], 1)
-    dof, N = edge_dof(np.asarray(T), p)
-    S = Surface(V.reshape(nt, 9), tab, dof, N, p, False, pm.RWG if p == 1 else pm.TABLES)
-    S.V, S.n, S.area = V, n, D/2
+    dof, N, extra, edge, w = edge_dof(np.asarray(T), p)
+    S = Surface(V.reshape(nt, 9), tab, dof, N, p, False, pm.RWG if p == 1 else pm.TABLES, extra)
+    S.V, S.n, S.area, S.edge = V, n, D/2, edge
+    S.flux = w*np.linalg.norm(np.asarray(P)[edge[:, 0]] - np.asarray(P)[edge[:, 1]], axis=1)
     return S
 
 
@@ -99,20 +107,17 @@ def curved_tables(p):
     return np.ascontiguousarray(val), np.ascontiguousarray(div)
 
 
-def curved(P, T, p=1, project=None):
-    """6-node triangles: mid nodes project((a + b)/2) (None: flat mid nodes); RT(p) by Piola."""
-    from basis import Space
+def curved(P, T, p=1, project=None, mid=None):
+    """6-node triangles: mid nodes project((a + b)/2), or mid (nt, 3, 3) (edge l opposite vertex l), else
+    flat; RT(p) by Piola."""
     from geometry import NODES6, Mesh
-    mesh = Mesh(np.asarray(P, np.float64), np.asarray(T), project)
-    sp = Space(mesh, p)
+    mesh = Mesh(np.asarray(P, np.float64), np.asarray(T), project, mid)
     x = np.concatenate([mesh.V, mesh.y(np.arange(mesh.nt), NODES6[3:])], 1)       # (nt, 6, 3)
-    rows, cols = np.nonzero(sp.P)
-    dof = np.zeros(mesh.nt*sp.nbf, np.int32)
-    dof[rows] = (cols + 1)*np.sign(sp.P[rows, cols]).astype(np.int32)
+    dof, N, extra, edge, w = edge_dof(np.asarray(T), p)
     fh, dh = curved_tables(p)
-    S = Surface(x.reshape(mesh.nt, 18), np.concatenate([fh.ravel(), dh.ravel()]), dof.reshape(mesh.nt, sp.nbf),
-                sp.N, p, True, pm.TABLES)
-    S.mesh, S.space = mesh, sp
+    S = Surface(x.reshape(mesh.nt, 18), np.concatenate([fh.ravel(), dh.ravel()]), dof, N, p, True, pm.TABLES,
+                extra)
+    S.mesh, S.edge, S.flux = mesh, edge, w
     return S
 
 
@@ -121,6 +126,7 @@ def block(Z, T, S, k, order=0, r0=0, c0=0, iK=0, inK=0, nthreads=0, **coef):
     Z complex, Fortran order.  Returns (pair seconds, assembly seconds)."""
     if not (Z.flags.f_contiguous and Z.dtype == complex):
         raise ValueError('Z must be complex, Fortran order')
+    _plain(T, S)
     ops = sum(OPS[o] for o in coef)
     if iK and not ops & 4 or inK and not ops & 8:
         raise ValueError('identity term without its operator')
@@ -151,6 +157,7 @@ def fill(Z, S, k, slots, coef, order=0, nthreads=0):
 
 def pw(S, k, dirs, rot=False, order=0, nthreads=0):
     """int f_i exp(ik d.y) dS (rot: n x f_i) of the unknowns: (N, 3, nd)."""
+    _plain(S)
     d = np.ascontiguousarray(np.asarray(dirs, np.float64).reshape(-1, 3))
     out, k = np.zeros((S.N, 3, len(d)), complex, order='F'), complex(k)
     _check(LIB.pmb_pw(ct.byref(_ENTRIES), ct.byref(S.c), _D(k.real), _D(k.imag), _I(int(rot)), _I(len(d)),
@@ -159,6 +166,7 @@ def pw(S, k, dirs, rot=False, order=0, nthreads=0):
 
 
 def _cur(S, cur):
+    _plain(S)
     c = np.asfortranarray(np.asarray(cur, complex).reshape(S.N, -1))
     return c, c.shape[1]
 
@@ -188,6 +196,7 @@ def near(S, k, cur, pts, order=0, nthreads=0):
 
 def point(S, k, pts, order=0, nthreads=0, rot=False):
     """Potentials of each unknown (rot: n x f) at points off S: A, gradPhi, C (N, 3, np), Phi (N, np)."""
+    _plain(S)
     x = np.ascontiguousarray(np.asarray(pts, np.float64).reshape(-1, 3))
     n, k = len(x), complex(k)
     a, g, cc = (np.zeros((S.N, 3, n), complex, order='F') for _ in range(3))

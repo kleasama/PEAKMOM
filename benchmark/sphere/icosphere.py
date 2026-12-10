@@ -55,7 +55,7 @@ class Problem:
         assert np.all(np.einsum('tc,tc->t', self.n, self.V.mean(1)) > 0), 'inward triangle'
         self.tab = None if p == 1 else np.ascontiguousarray(np.concatenate(
             [self.fk.reshape(nt, -1), self.df.reshape(nt, -1), self.dnxf.reshape(nt, -1)], 1))
-        self.dof, self.N = edge_dof(T, p)
+        self.dof, self.N = edge_dof(T, p)[:2]
 
     def scatter(self, x):
         """Unknown vector from slot values x (nt, nbf, ...)."""

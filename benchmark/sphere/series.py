@@ -327,18 +327,24 @@ class Layered:
 
 
 def _inverse(A):
-    """inv(A) by rows and columns scaled to unit size: inv(A) = diag(c) inv(diag(r) A diag(c)) diag(r)."""
+    """inv(A): rows and columns scaled to unit size, then Gauss-Jordan with partial pivoting.  No absolute
+    pivot test (mp.inverse has one): thin layers give pivots far below 1 that still carry full relative
+    accuracy."""
     n = A.rows
     r = [1/max(abs(A[i, j]) for j in range(n)) for i in range(n)]
     c = [1/max(abs(A[i, j])*r[i] for i in range(n)) for j in range(n)]
-    S = mp.matrix(n, n)
+    M = [[A[i, j]*r[i]*c[j] for j in range(n)] + [mp.mpf(i == j) for j in range(n)] for i in range(n)]
+    for k in range(n):
+        p = max(range(k, n), key=lambda i: abs(M[i][k]))
+        M[k], M[p] = M[p], M[k]
+        M[k] = [v/M[k][k] for v in M[k]]
+        for i in range(n):
+            if i != k and M[i][k] != 0:
+                M[i] = [a - M[i][k]*b for a, b in zip(M[i], M[k])]
+    X = mp.matrix(n, n)
     for i in range(n):
         for j in range(n):
-            S[i, j] = A[i, j]*r[i]*c[j]
-    X = mp.inverse(S)
-    for i in range(n):
-        for j in range(n):
-            X[i, j] *= c[i]*r[j]
+            X[i, j] = M[i][n + j]*c[i]*r[j]
     return X
 
 

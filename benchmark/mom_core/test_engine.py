@@ -119,6 +119,38 @@ class Block(unittest.TestCase):
             en.block(np.zeros((C.N, C.N), complex, order='F'), C, C, 40.0, L=1.0)
 
 
+class Unknowns(unittest.TestCase):
+    """Open edges, junctions and orientation of the unknown map (rt.edge_dof)."""
+    P = 2*np.array([[0, 0, 0], [1, 0, 0], [0.5, 1, 0], [0.5, -1, 0], [0.5, 0, 1.0], [0.5, 0, -1.0]])
+
+    def entries(self, S):
+        """Signed (unknown, triangle) entries of dof and extra rows."""
+        out = [(int(d), t) for t in range(S.nt) for d in S.dof[t] if d]
+        return out + [(int(d), t) for t, row in zip(*S.extra) for d in row if d]
+
+    def test_junction(self):
+        T4 = np.array([[0, 1, 2], [1, 0, 3], [0, 1, 4], [1, 0, 5]])  # m triangles at edge 0-1
+        for m, S in [(m, f(self.P, T4[:m], 1)) for m in (3, 4) for f in (en.flat, en.curved)]:
+            self.assertEqual((S.N, len(S.extra[0])), (m - 1, m - 2))   # m - 1 unknowns; open edges none
+            e = self.entries(S)
+            for n in range(1, m):                                       # each unknown: one +, one - side
+                self.assertEqual(sorted(np.sign(d) for d, _ in e if abs(d) == n), [-1, 1])
+            self.assertTrue(np.all(S.extra[0] == 0))
+            np.testing.assert_allclose(S.flux, 1.0 if S.curved else 2.0)   # flat: edge length
+            with self.assertRaises(ValueError):
+                en.far(S, K, np.ones(S.N), [[0, 0, 1.0]])
+            with self.assertRaises(ValueError):
+                en.block(np.zeros((S.N, S.N), complex, order='F'), S, S, K, L=1.0)
+
+    def test_orientation(self):
+        for T in ([[0, 1, 2], [1, 0, 3]], [[0, 1, 2], [0, 1, 3]]):      # opposite and equal edge directions
+            S = en.flat(self.P, np.array(T), 2)
+            self.assertEqual(S.N, 2 + 2*2)                               # p = 2: 2 interior per triangle
+            self.assertEqual(sorted(d for d, _ in self.entries(S) if abs(d) <= 2), [-2, -1, 1, 2])
+            q = [S.dof[t, 4:6] for t in range(2)]                     # p = 2: q runs along the edge
+            self.assertTrue(np.array_equal(q[0], -q[1] if T[1][0] == 0 else -q[1][::-1]))
+
+
 DIRS = np.array([[0, 0, 1.0], [0.6, 0, 0.8], [0, -1.0, 0], [0.48, 0.6, 0.64]])
 
 

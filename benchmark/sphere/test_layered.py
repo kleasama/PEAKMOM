@@ -16,13 +16,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import layered as la                  # noqa: E402
 import mie                            # noqa: E402
 import series as se                   # noqa: E402
-from coated_series import Coated      # noqa: E402
 from model import Dipole, PlaneWave   # noqa: E402
 
 TH = np.radians(np.arange(1.0, 180, 7))
 RH = np.stack([np.sin(TH), 0*TH, np.cos(TH)], 1)
 THE = np.stack([np.cos(TH), 0*TH, -np.sin(TH)], 1)
 U = la.directions(4, 4)[0][::3]
+U3 = np.array([[0.8, 0, 0.6], [0, -0.6, 0.8], [0.48, 0.6, 0.64]])
+COATED = np.array([[-1.480487478676627e+01-1.260485883365372e+01j, 0, 1.973983304902169e+01+1.680647844487163e+01j],
+                   [-1.146647112491202e+01-1.710219321912704e+01j, 1.436649814681753e+00+7.443399735233767e+00j,
+                    1.077487361011316e+00+5.582549801425324e+00j],
+                   [-1.242924217976541e+01-1.445817491166558e+01j, -3.525400480363110e+00-4.987275647023749e+00j,
+                    1.262699458516447e+01+1.551920210283395e+01j]])
 
 
 def tang(E):
@@ -39,10 +44,11 @@ class Series(unittest.TestCase):
             self.assertLess(np.abs(F - ref).max(), 1e-11*np.abs(ref).max(), core)
 
     def test_coated_series(self):
+        """Lossy coated sphere, z dipole in the film: far field of the independent two-interface series
+        (retired coated_series.py, 4 x 4 system per n), directions U3."""
         m = [(1, 1), (3 + 0.2j, 1), (4 + 0.8j, 2 + 0.4j)]
-        c = Coated(1.0, 0.9, 1.0, *m, [0.95, 0, 0], [0, 0, 1.0])
         s = se.Layered(1.0, [1.0, 0.9], m, None, [Dipole([0.95, 0, 0], [0, 0, 1.0])])
-        self.assertLess(np.abs(s.far(U) - c.far(U)).max(), 1e-12*np.abs(c.far(U)).max())
+        self.assertLess(np.abs(s.far(U3) - COATED).max(), 1e-12*np.abs(COATED).max())
 
     def test_interfaces(self):
         """Tangential E, H continuous at each interface; tangential E (PEC) or H (PMC) zero on the core."""

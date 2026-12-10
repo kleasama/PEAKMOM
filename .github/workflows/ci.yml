@@ -57,11 +57,9 @@ jobs:
       - run: python3 benchmark/sphere/sphere.py --levels 1 --ka 1
       # curved prototype: tests, line coverage >= 95 %
       - run: make curved
-      # curved entries through the Python wrapper: level-1 sphere against Mie
-      - run: python3 benchmark/sphere/curved_sphere.py --level 1 --p 1 | grep -F 0.65925
-      # coated sphere, dipole in the film: series self-test; flat and curved level 1 against the series
-      - run: python3 benchmark/sphere/coated_series.py
-      - run: python3 benchmark/sphere/coated_sphere.py --levels 1 --max-err 0.11
+      # C engine benchmarks, default runs: layered sphere against its series; conformal PIFA
+      - run: python3 benchmark/sphere/layered.py
+      - run: python3 benchmark/pifa/conformal.py
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/benchmark/examples/plate.py" | grep -F '0 deg) =  10.229'
 
   # valgrind over all suites; valgrind 3.22 lacks some AVX2 forms, so SSE2 build
