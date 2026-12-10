@@ -283,6 +283,12 @@ contains
         pg(:, ia, i) = 2*l/a2*sum(gs(:, :, i), 2)
       end do
     end do
+    print '(a,2i4,4es12.3)', 'DIAG point_flat', st, sq, rel([a], [pa]), &
+         rel([phi], [pphi]), rel([g], [pg]), rel([c], [pc])
+    print '(a,6es14.6)', 'DIAG a1', a(:, 1, 1)
+    print '(a,6es14.6)', 'DIAG pa1', pa(:, 1, 1)
+    print '(a,6es14.6)', 'DIAG a4', a(:, 1, 4)
+    print '(a,6es14.6)', 'DIAG pa4', pa(:, 1, 4)
     call check(rel([a], [pa]).lt.1.0e-6_dp, 'flat A equals the planar entry')
     call check(rel([phi], [pphi]).lt.1.0e-6_dp, 'flat Phi equals the planar entry')
     call check(rel([g], [pg]).lt.1.0e-6_dp, 'flat grad Phi equals the planar entry')
@@ -422,6 +428,9 @@ contains
       st = peakmom_eval_pw_curved(x, kc%re, kc%im, 1, 1, 3, c_null_ptr, c_null_ptr, rot, &
            2, dirs, 0, pm)
       call check(st.eq.0, 'curved plane-wave moments: status')
+      print '(a,i3,i4,es12.3)', 'DIAG pw', rot, st, rel([pm], [refpw(:, :, :, rot + 1)])
+      print '(a,6es14.6)', 'DIAG pm', pm(:, 1, 1), pm(:, 2, 2)
+      print '(a,6es14.6)', 'DIAG rf', refpw(:, 1, 1, rot + 1), refpw(:, 2, 2, rot + 1)
       call check(rel([pm], [refpw(:, :, :, rot + 1)]).lt.1.0e-9_dp, &
            'plane-wave moments equal the prototype: '//merge('n x f', 'f    ', rot.eq.1))
     end do

@@ -301,10 +301,12 @@ contains
     end do
     st = peakmom_eval_point_curved(px, pk%re, pk%im, rwg, 1, 3, c_null_ptr, c_null_ptr, &
          5, pp, 0, a, phi, g, c)
+    print '(a,i4)', 'DIAG nearpoints', st
     call check(st.eq.0, 'near points: status')
     do q = 1, 5
       s = [sum(wv*a(:, :, q)), sum(wv(1, :)*phi(:, q)), sum(wv*g(:, :, q)), &
            sum(wv*c(:, :, q))]
+      print '(a,i3,8es13.5)', 'DIAG np', q, s(1:2), pref(1:2, q)
       do j = 1, 3, 2
         sc = max(abs(pref(j, q)), abs(pref(j + 1, q)))
         call check(max(abs(s(j) - pref(j, q)), abs(s(j + 1) - pref(j + 1, q))).lt. &

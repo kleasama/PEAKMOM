@@ -510,6 +510,7 @@ contains
            c_loc(y(1, 1, 1)), c_loc(y(1, 1, 2)), c_loc(y(1, 1, 3)), c_loc(y(1, 1, 4)), &
            c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
       st = st + rblocks(xt, xs, kc, 15, 0, yr, rr)
+      print '(a,i4,es12.3)', 'DIAG rwgtab', st, rel([y], [yr])
       call check(st.eq.0 .and. rel([y], [yr]).lt.1.0e-13_dp, &
            'rotated RWG tables equal NXRWG')
     end if
@@ -527,6 +528,7 @@ contains
              c_loc(dh(1, 1)), 15, merge(0, 24, io.eq.1), c_loc(zr(1, 1, 1)), &
              c_loc(zr(1, 1, 2)), c_loc(zr(1, 1, 3)), c_loc(zr(1, 1, 4)), &
              c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
+        print '(a,3i4)', 'DIAG tables', ic, io, st
         call check(st.eq.0, 'rotated tables: status')
         if (io.eq.1) z = zr
       end do
@@ -706,6 +708,7 @@ contains
            rwg, rwg, 1, 3, 3, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, op, 8, &
            c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), &
            c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
+      print '(a,2i4)', 'DIAG mildpair', i, st
       call check(st.eq.0, 'mild path: near pair status')
       do j = 1, merge(1, 4, i.eq.1)
         sp(j + i - 1) = sum(wv*z(:, :, j))
