@@ -89,5 +89,22 @@ class Patch(unittest.TestCase):
         self.assertLess(abs(complex(*r['yin'])/FROZEN[0] - 1), 1e-8)
         np.testing.assert_allclose([r['rad'], r['sub']], FROZEN[1:], rtol=1e-8)
 
+    def test_plots(self):
+        """Without power: same Y_in, no power; the sweep and convergence figures (needs matplotlib)."""
+        a, b = ip.run(3.0)[0], ip.run(3.0, power=False)[0]
+        self.assertEqual(a['yin'], b['yin'])
+        self.assertTrue(np.isnan(b['rad']) and np.isnan(b['sub']) and a['rad'] > 0)
+        try:
+            from matplotlib.figure import Figure
+        except ImportError:
+            return
+        res = [dict(cell=c, k=k, yin=complex(10 + c, -k), N=1000/c, fill_s=c, solve_s=c, post_s=c, total_s=3*c,
+                    threads=1) for c in (1.0, 0.75, 0.5) for k in (0.19, 0.2)]
+        for fn, rr in ((ip.sweeps, res), (ip.convergence, res[::2])):
+            fig = Figure()
+            fn(fig, rr)
+            self.assertEqual(len(fig.axes), 2)
+
+
 if __name__ == '__main__':
     unittest.main()
