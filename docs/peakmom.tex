@@ -1592,22 +1592,27 @@ $\varepsilon_r=2.2(1+0.02\,\ii)$, air outside. Copper as PEC: ground (bottom fac
 two inset slots $3\times1$, feed line 2\,mm wide, strip on the wall $x=0$. One interface
 (Table~\ref{tab:interface}); gap across the wall strip at $z=0.6$, $V=1$ (Eqs.~\eqref{eq:gapM},
 \eqref{eq:gapKL}). Mesh: the closed box surface on mesh lines through every edge of the copper and the cut;
-face cells \code{-{}-cell} in $x,y$, wall cells 0.6\,mm in $z$; cells 1 and 0.5\,mm give the owner's 2136 and
-7728 edges, 2 and 4 cut edges. Outputs over $P_{in}$: radiated power (far field, $16\times32$ rule) and substrate
+each interval between these lines in equal cells of at most \code{-{}-cell} in $x,y$ and 0.6\,mm in $z$ (walls);
+cells 1 and 0.5\,mm give the owner's 2136 and 7728 edges, 2 and 4 cut edges. Outputs over $P_{in}$: radiated power (far field, $16\times32$ rule) and substrate
 loss $\tfrac12\omega\varepsilon_0\Im\varepsilon_r\int|\vc E|^2dV$ ($36\times32\times8$ Gauss points; near field of
 the substrate currents and the line current). \code{-{}-png}: mesh (Section~\ref{sec:view}) and $Y_{in}$ against
-$k_0$ with the owner's $G$. Owner's values: $e^{+j\omega t}$, here conjugated.
+$k_0$ with the owner's $G$; for 3 or more cells at one $k_0$: $Y_{in}$ against the cell with limits, and run times. Owner's values: $e^{+j\omega t}$, here conjugated.
 \begin{table}[H]
 \centering
-\caption{Patch at $k_0=0.195$/mm (9.30\,GHz), frozen orders, 4 threads. Owner: system T with copper
-$\sigma=5.8\cdot10^7$\,S/m (copper loss 0.008 of $P_{in}$). Limit: first order from the 2 meshes.}\label{tab:patch}
-\begin{tabular}{@{}lrllllr@{}}
+\caption{Patch at $k_0=0.195$/mm (9.30\,GHz), \code{-{}-cell 1,0.75,0.6,0.5,0.4}: frozen orders, 4 threads,
+LU in place (0.4\,mm: 9.9\,GB); cell in mm. Owner: system T, copper $\sigma=5.8\cdot10^7$\,S/m (copper loss 0.008 of
+$P_{in}$). Power over $P_{in}$. Limit: first-order line through the 3 finest meshes; all 5: $19.15-15.41\,\ii$.}\label{tab:patch}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrlllrrrr@{}}
 \toprule
-cells & $N$ & $Y_{in}$ [mS] & owner & radiated, substrate & owner & fill, solve [s]\\
+cell & $N$ & $Y_{in}$ [mS] & owner & $P_{rad}$, $P_{sub}$ & fill & solve & post & total [s]\\
 \midrule
-1\,mm & 4138 & $13.82-13.02\,\ii$ & $13.68-13.01\,\ii$ & 0.656, 0.239 & 0.647, 0.232 & 9, 1\\
-0.5\,mm & 15192 & $16.46-14.13\,\ii$ & $16.32-14.06\,\ii$ & 0.672, 0.247 & 0.665, 0.233 & 101, 62\\
-limit & & $19.10-15.24\,\ii$ & $18.97-15.11\,\ii$ & & & \\
+1 & 4138 & $13.82-13.02\,\ii$ & $13.68-13.01\,\ii$ & 0.656, 0.239 & 9 & 1 & 10 & 20\\
+0.75 & 8506 & $15.62-13.66\,\ii$ & & 0.672, 0.247 & 30 & 8 & 16 & 54\\
+0.6 & 12390 & $16.30-14.07\,\ii$ & & 0.673, 0.247 & 61 & 27 & 24 & 112\\
+0.5 & 15192 & $16.46-14.13\,\ii$ & $16.32-14.06\,\ii$ & 0.672, 0.247 & 96 & 38 & 26 & 160\\
+0.4 & 24894 & $16.95-14.48\,\ii$ & & 0.679, 0.254 & 258 & 160 & 39 & 457\\
+limit & & $18.19-15.26\,\ii$ & $18.97-15.11\,\ii$ & & & & & \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1626,7 +1631,8 @@ owner & 7.1 & 13.6 & 15.1 & 13.7 & 11.2 & 9.2 & 7.2\\
 Test \code{patch} (\code{test\_inset.py}): the owner's mesh counts; equal media: block $\bar{\vc J}$--$\vc J_s$
 zero, $\vc J_s$ equal to the PEC sheet with a delta gap ($10^{-10}$); the line current alone: near field at
 $10^6$\,mm equal to its far field ($\vc E$, $\vc H$; $10^{-4}$; the end charges keep $\vc H$ transverse);
-cells 2\,mm: frozen $Y_{in}$ and power split ($10^{-8}$); CLI.
+cells 2\,mm: frozen $Y_{in}$ and power split ($10^{-8}$); CLI. $G$ converges from below, about first order in
+the cell; the fill grows as the triangles squared, the LU as $N^3$.
 
 \section{Mesh view}
 \label{sec:view}

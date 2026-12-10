@@ -4,6 +4,7 @@ metal (mom_core Model interface), C engine fill, NumPy solve.  Lengths in mm; e^
 
     python3 patch/inset.py                        cells 1 mm, k 0.195 /mm (9.30 GHz)
     python3 patch/inset.py --cell 1,0.5 --k 0.185,0.195,0.205 --png patch.png
+    python3 patch/inset.py --cell 1,0.75,0.6,0.5,0.4 --png conv.png      mesh convergence (0.4 mm: 10 GB)
 """
 import argparse
 import json
@@ -20,6 +21,11 @@ import model as mo                 # noqa: E402
 import view                        # noqa: E402
 from conformal import directions   # noqa: E402
 
+try:
+    from scipy.linalg import solve as lu
+except ImportError:                # pragma: no cover
+    lu = None
+
 BOX = (18.0, 16.0, 1.2)
 EPS = 2.2*(1 + 0.02j)              # tan d 0.02, e^{-iwt}
 LINES = ((0, 5, 8, 15, 18), (0, 2, 6, 7, 9, 10, 14, 16), (0, 0.6, 1.2))     # metal edges, slots, cut
@@ -30,11 +36,12 @@ OWNER_G = {1.0: (7.1, 13.6, 15.1, 13.7, 11.2, 9.2, 7.2), 0.5: (6.1, 12.3, 15.6, 
 
 
 def grid(cell, wall=0.6):
-    """Mesh lines: cells of size cell in x, y, wall in z, through every feature line."""
+    """Mesh lines through every feature line; each interval between them in equal cells of at most cell in x,
+    y and wall in z (no slivers for any cell)."""
     out = []
-    for L, step, need in zip(BOX, (cell, cell, wall), LINES):
-        g = set(np.round(np.linspace(0, L, int(round(L/step)) + 1), 9)) | set(need)
-        out.append(np.array(sorted(g)))
+    for step, need in zip((cell, cell, wall), LINES):
+        out.append(np.unique(np.round(np.concatenate([np.linspace(a, b, int(np.ceil((b - a)/step - 1e-9)) + 1)
+                                                      for a, b in zip(need[:-1], need[1:])]), 9)))
     return out
 
 
@@ -91,6 +98,13 @@ def substrate_loss(m, x, g, eps, n=(36, 32, 8), order=0, threads=0):
     return 0.5*m.k0*np.imag(eps)/mo.ETA0*(w @ (np.abs(E)**2).sum(1))
 
 
+def solve(Z, b):
+    """Z x = b; LU in place of Z (SciPy), else a NumPy copy."""
+    if lu is None:
+        return np.linalg.solve(Z, b)
+    return lu(Z, b, overwrite_a=True, check_finite=False)
+
+
 def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0):
     """Y_in [mS], Z_in, S11 [dB, 50 ohm], power over input power (far-field radiated, substrate volume loss)
     per k; times."""
@@ -101,7 +115,8 @@ def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0):
         Z = m.fill(order, threads)
         t1 = time.time()
         b = m.rhs([g], order, threads)
-        x = np.linalg.solve(Z, b)
+        x = solve(Z, b)
+        del Z
         t2 = time.time()
         I = m.current(x, g)
         zin = -g.V/I
@@ -109,9 +124,11 @@ def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0):
         rhat, w = directions()
         prad = w @ (np.abs(m.far(x, rhat, 0, order, threads, [g]))**2).sum(1)/(2*mo.ETA0)
         psub = substrate_loss(m, x, g, eps, threads=threads)
+        t3 = time.time()
         out.append(dict(cell=cell, k=k0, ghz=k0*299.792458/(2*np.pi), triangles=S.nt, N=m.N, yin=1e3/zin, zin=zin,
                         s11=20*np.log10(abs((zin - 50)/(zin + 50))), rad=prad/pin, sub=psub/pin,
-                        fill_s=t1 - t0, solve_s=t2 - t1, model=m, surface=S, metal=cu, x=x))
+                        fill_s=t1 - t0, solve_s=t2 - t1, post_s=t3 - t2, total_s=t3 - t0,
+                        threads=en.threads(threads), model=m, surface=S, metal=cu, x=x))
     return out
 
 
@@ -133,6 +150,38 @@ def plot(fig, res):
     g.set(xlabel='k [1/mm]', ylabel='Y_in [mS]', title='input admittance, e^{-iwt}')
     g.grid(alpha=0.3)
     g.legend(fontsize=8)
+
+
+def limit(h, y):
+    """First-order limit: least-squares line y = y0 + a h, value at h = 0."""
+    return np.polyfit(h, y, 1)[1]
+
+
+def convergence(fig, res):
+    """G and B against the cell size with the first-order limit of the 3 finest meshes and the owner's T; run
+    times against N."""
+    h = np.array([r['cell'] for r in res])
+    y = np.array([r['yin'] for r in res])
+    o = np.argsort(h)[:3]
+    a = fig.add_subplot(1, 2, 1)
+    for part, name, col in ((np.real, 'G', 'C0'), (np.imag, 'B', 'C1')):
+        a.plot(h, part(y), 'o-', color=col, label=f'{name}, ours')
+        y0 = limit(h[o], part(y[o]))
+        a.plot([0, h[o].max()], [y0, y0 + np.polyfit(h[o], part(y[o]), 1)[0]*h[o].max()], ':', color=col,
+               label=f'{name} limit {y0:.2f}')
+        a.plot(list(REF), [part(v) for v in REF.values()], 'x', color='k', label=f"owner's {name} (T)")
+    a.axhline(18.97, color='k', lw=0.6, ls='--')
+    a.axhline(-15.11, color='k', lw=0.6, ls='--', label="owner's limits")
+    a.set(xlabel='face cell [mm]', ylabel='Y_in [mS]', title='k 0.195 /mm (9.30 GHz), e^{-iwt}', xlim=(0, None))
+    a.grid(alpha=0.3)
+    a.legend(fontsize=7, ncol=2)
+    t = fig.add_subplot(1, 2, 2)
+    N = np.array([r['N'] for r in res])
+    for key, mk in (('fill_s', 'o-'), ('solve_s', 's-'), ('post_s', '^-'), ('total_s', 'k.--')):
+        t.loglog(N, [r[key] for r in res], mk, label=key[:-2])
+    t.set(xlabel='unknowns N', ylabel='seconds', title=f"run times, {res[0]['threads']} threads")
+    t.grid(alpha=0.3, which='both')
+    t.legend(fontsize=8)
 
 
 def main(argv=None):
@@ -157,13 +206,14 @@ def main(argv=None):
               f"| {'' if ref is None else c(ref)} | {c(r['zin'])} | {r['s11']:.2f} | {r['rad']:.3f} | {r['sub']:.3f} "
               f"| {r['rad'] + r['sub']:.3f} | {r['fill_s']:.1f} | {r['solve_s']:.1f} |", flush=True)
     if a.json:
-        keep = ('cell', 'k', 'ghz', 'triangles', 'N', 's11', 'rad', 'sub', 'fill_s', 'solve_s')
+        keep = ('cell', 'k', 'ghz', 'triangles', 'N', 's11', 'rad', 'sub', 'fill_s', 'solve_s', 'post_s', 'total_s',
+                'threads')
         with open(a.json, 'w') as f:
             json.dump([dict({k: r[k] for k in keep}, yin=[r['yin'].real, r['yin'].imag]) for r in res], f)
     if a.png:
         from matplotlib.figure import Figure
         fig = Figure(figsize=(12, 4.6), layout='constrained')
-        plot(fig, res)
+        (convergence if len({r['cell'] for r in res}) > 2 and len({r['k'] for r in res}) == 1 else plot)(fig, res)
         fig.savefig(a.png, dpi=110)
     return res
 

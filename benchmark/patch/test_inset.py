@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import inset as ip                    # noqa: E402
 
 en, mo = ip.en, ip.mo
-FROZEN = (12.23945418795386 - 15.99648848864975j, 0.617642546761902, 0.2317406230810333)   # cells 2 mm, k 0.195
+FROZEN = (9.631010377370536 - 15.269910260339019j, 0.5903165713543014, 0.2289574228765849)  # cells 2 mm, k 0.195
 
 
 class Patch(unittest.TestCase):
@@ -35,7 +35,7 @@ class Patch(unittest.TestCase):
     def test_equal_media(self):
         """eps_r 1: the conductor current decouples and equals the PEC sheet (metal triangles alone) with a
         delta gap; the mean currents feel the gap only through the line current."""
-        m, g, S, cu = ip.build(2.0, eps=1.0)
+        m, g, S, cu = ip.build(1.5, eps=1.0)                          # 2 cut edges
         Z = m.fill()
         x = np.linalg.solve(Z, m.rhs([g]))
         Jb, Mb, Js = m.sets
@@ -85,7 +85,7 @@ class Patch(unittest.TestCase):
                 r = json.load(h)[0]
             if png:
                 self.assertGreater(os.path.getsize(png[1]), 10000)
-        self.assertEqual((r['triangles'], r['N']), (608, 1740))
+        self.assertEqual((r['triangles'], r['N'], r['threads'] > 0), (556, 1586, True))
         self.assertLess(abs(complex(*r['yin'])/FROZEN[0] - 1), 1e-8)
         np.testing.assert_allclose([r['rad'], r['sub']], FROZEN[1:], rtol=1e-8)
 
