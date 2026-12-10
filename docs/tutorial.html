@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Curved Pair Integrals</title>
-<meta name="claude:search" content="Interactive tutorial on the numerical integration of the method-of-moments pair integrals over curved quadratic triangles. The reader steps through the five pair classes: self, edge, vertex, near and far. Each step has a short statement, an equation, a drawing of the quadrature points and live error charts with sliders for curvature, gap, order and wavenumber.">
+<meta name="claude:search" content="Interactive tutorial on the numerical integration of the method-of-moments pair integrals over curved quadratic triangles. The reader steps through the five pair classes: self, edge, vertex, near and far. Each step has a short statement, an equation, a drawing of the quadrature points and live error charts with sliders for curvature, gap, order and wavenumber. It follows the Fortran routines of the PEAKMOM library.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=STIX+Two+Text:ital@0;1&display=swap" rel="stylesheet">
 <style>
@@ -83,14 +83,14 @@ footer{font-size:.8rem;color:var(--muted)}
 <main>
 <header>
 <h1>Curved pair integrals, step by step</h1>
-<p class="lede">How the PEAKMOM prototype <code>curved/</code> integrates one pair of quadratic triangles. Select a class, then use Next. Blue: test triangle <i>T</i>, point <i>x</i>. Orange: source triangle <i>S</i>, point <i>y</i>.</p>
+<p class="lede">How the PEAKMOM library (<code>pm_curved.f90</code>, <code>pm_cnear.f90</code>) integrates one pair of quadratic triangles. Select a class, then use Next. Blue: test triangle <i>T</i>, point <i>x</i>. Orange: source triangle <i>S</i>, point <i>y</i>.</p>
 </header>
 <nav id="tabs" role="tablist" aria-label="Pair class"></nav>
 <section class="card" id="card" aria-live="polite"></section>
-<footer>All drawings and numbers on this page come from a JavaScript copy of <code>quad.py</code>, <code>near.py</code>, <code>outer.py</code> and <code>orders.py</code>, with the scalar kernel e<sup>ikR</sup>/R. Equation numbers: handbook chapter 12.</footer>
+<footer>The drawings and charts come from a small JavaScript model of the routes with the scalar kernel e<sup>ikR</sup>/R and plain Gauss rules. The library adds sinh maps for skew and thin pairs and orders per variable and band; the tables give its frozen values. Equation and table numbers: handbook chapter 12.</footer>
 </main>
 <script>
-// ---- core: geometry and rules, a JavaScript copy of curved/quad.py, near.py, outer.py (scalar kernel) ----
+// ---- core: geometry and rules, a JavaScript model of the library routes (scalar kernel) ----
 const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]], sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
 const mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s], dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], norm=a=>Math.sqrt(dot(a,a));
@@ -223,7 +223,7 @@ function polar(f,fun,n=40){
   return s;
 }
 
-// ---- outer.py: sinh outer rule of a near pair on the chord triangles ----
+// ---- sinh outer rule of a near pair (near_blocks) ----
 const ACTIVE=0.5,STEP=2.3,PANELS=6;
 function ptSeg(x,a,b){const e=sub(b,a),y=add(a,mul(e,clip(dot(sub(x,a),e)/dot(e,e),0,1)));return [y,norm(sub(x,y))];}
 function ptTri(x,T){
@@ -314,10 +314,13 @@ function outerRule(T,S,n,k){
   });
   out.ia=ia;return out;
 }
-// curved/orders.py
-const FAR_R=[0.35,0.5,1,1.5,3],FAR_N=[[12,12,12],[10,10,12],[8,8,10],[6,6,10],[5,6,10],[4,6,10]];
+// frozen far degree D, plain source, p = 1 (pm_cfar_degree, handbook Table 12.12)
+const FAR_R=[0.3,0.35,0.5,1,1.5,3],FAR_K=[1,2,4,8,12,16];
+const FAR_D=[[26,24,22,17,12,10,10],[26,24,22,17,12,12,10],[26,22,20,17,14,12,12],[26,22,20,17,17,14,14],[26,22,20,18,18,18,18],[26,24,24,22,22,22,22]];
 const band=(x,e)=>e.filter(t=>x>=t).length;
-const farOrder=(r,kd,p)=>FAR_N[band(r,FAR_R)][Math.min(band(kd,[1,4]),2)]+p-1;
+const farDeg=(r,kd)=>FAR_D[Math.min(FAR_K.filter(t=>kd>t).length,5)][band(r,FAR_R)];
+// Gauss product rule of the same degree: n = (D + 1)/2, rounded up
+const farOrder=(r,kd,p)=>Math.ceil((farDeg(r,kd)+1)/2)+p-1;
 // ---- page: parameters, drawings, steps ----
 const S3=Math.sqrt(3)/2,BASE=[[0,0],[1,0],[.5,S3]];
 const P={c:.35,n:3,reg:-1,h:.08,Q:2,kd:2,r:1,pt:1};
@@ -398,13 +401,14 @@ function touchFig(cls,S,flat){
   items.push({segs:xs.map((x,i)=>[x,ys[i]]),color:css('muted'),op:.35},{pts:ys,color:css('source'),r:2},{pts:xs,color:css('test'),r:2.6});
   return view(items,flat)+`<div class="key"><span style="--c:${css('test')}">x (${pts.length} points)</span><span style="--c:${css('source')}">y, joined to its x</span></div>`;
 }
-const REF={self:14,edge:14,vertex:14},FROZEN={self:10,edge:12,vertex:10};
+// frozen touching orders, band 1, p = 1: largest of n1..n4 per kd band (pm_ctouch_order, Table 12.13)
+const REF={self:14,edge:14,vertex:14},TOUCH_K=[2,4,8,12],TOUCH_N={self:[10,10,10,11,13],edge:[8,9,12,12,16],vertex:[9,9,13,16,19]};
 function touchChart(cls,S){
   const g=geo(),T=g.T,src=S(g),ref=pairSum(T,src,P.kd,touchRule(cls,REF[cls]));
   const pts=[2,4,6,8,10,12].map(n=>[n,relErr(pairSum(T,src,P.kd,touchRule(cls,n)),ref)]);
-  const fz=cls==='vertex'&&P.kd>4?14:FROZEN[cls];
+  const fz=TOUCH_N[cls][TOUCH_K.filter(t=>P.kd>t).length];
   return chart([{name:'error',color:css('test'),pts}],fz,'points per dimension n')+
-    `<p class="out">Curvature ${P.c.toFixed(2)}, kd ${P.kd.toFixed(1)}: error at n = 8 is <span class="big">${e1(pts[3][1])}</span>. Reference: n = ${REF[cls]}.${fz>12?' Frozen order for kd > 4: 14.':''}</p>`;
+    `<p class="out">Curvature ${P.c.toFixed(2)}, kd ${P.kd.toFixed(1)}: error at n = 8 is <span class="big">${e1(pts[3][1])}</span>. Reference: n = ${REF[cls]}. Library, regular shape: largest frozen n = ${fz}.</p>`;
 }
 const regionChips=cls=>({chips:'reg',count:REG[cls].length});
 
@@ -450,25 +454,25 @@ function nearChart(){
   const ref=polar(f,ker),tq=polar(f,(u,v)=>taylor(parts(f,u,v),k,P.Q)),ns=[4,6,8,10,12,14,16];
   const a=ns.map(n=>[n,Math.abs(innerPlain(S,x,k,n)-ref)/ref]),b=ns.map(n=>[n,Math.abs(tq+innerRemainder(S,x,k,n,P.Q,f)-ref)/ref]);
   return chart([{name:'rule on the kernel',color:css('source'),pts:a},{name:`rule on the remainder, Q = ${P.Q}`,color:css('test'),pts:b}],12,'remainder rule, points per dimension')+
-    `<p class="out">Gap ${P.h.toFixed(2)}: 12 × 12 points give <span class="big">${e1(a[4][1])}</span> on the kernel and <span class="big">${e1(b[4][1])}</span> with extraction. On this page a fine polar rule gives the add-back; the prototype uses the closed forms.</p>`;
+    `<p class="out">Gap ${P.h.toFixed(2)}: 12 × 12 points give <span class="big">${e1(a[4][1])}</span> on the kernel and <span class="big">${e1(b[4][1])}</span> with extraction. On this page a fine polar rule gives the add-back; the library uses the closed forms.</p>`;
 }
 function outerFig(){
   const g=geo(),o=outerRule(g.T.V,g.Sn.V,12,P.kd);
   return view([{tri:g.T,color:css('test'),fill:.06},{pts:o.map(q=>g.T.y(q[0],q[1])),color:css('test'),r:1.5},{tri:g.Sn,color:css('source'),label:'S',fill:.1}])+
-    `<p class="out"><span class="big">${o.length}</span> outer points on T at gap ${P.h.toFixed(2)} (base order 12). The points move to the region below S when the gap decreases.</p>`;
+    `<p class="out"><span class="big">${o.length}</span> outer points on T at gap ${P.h.toFixed(2)} (base order 10 for p = 1, 12 for p &gt; 1). The points move to the region below S when the gap decreases.</p>`;
 }
 function farFig(){
   const g=geo(),n=farOrder(P.r,P.kd,P.pt),q=triRule(n);
   return view([{tri:g.T,color:css('test'),label:''},{tri:g.Sf,color:css('source')},{pts:q.map(a=>g.T.y(a[0],a[1])),color:css('test'),r:2},{pts:q.map(a=>g.Sf.y(a[0],a[1])),color:css('source'),r:2}])+
-    `<p class="out">r = ${P.r.toFixed(2)}, kd = ${P.kd.toFixed(1)}, p = ${P.pt}: frozen <span class="big">n = ${n}</span>, ${n*n} points on each triangle, ${(n*n)**2} kernel values.</p>`;
+    `<p class="out">r = ${P.r.toFixed(2)}, kd = ${P.kd.toFixed(1)}, p = ${P.pt}: frozen degree <span class="big">D = ${farDeg(P.r,P.kd)}</span> (p = 1; symmetric rule on each triangle). The drawing: Gauss product rule of the same degree, n = ${n}.</p>`;
 }
 function farChart(){
   const g=geo(),ref=pairSum(g.T,g.Sf,P.kd,productPairs(20)),ns=[2,4,6,8,10,12];
   const pts=ns.map(n=>[n,relErr(pairSum(g.T,g.Sf,P.kd,productPairs(n)),ref)]),fz=farOrder(P.r,P.kd,1);
-  const rows=FAR_N.map((row,i)=>[i?`${FAR_R[i-1]} to ${FAR_R[i]??'∞'}`:`0.25 to ${FAR_R[0]}`,...row]);
+  const rows=FAR_D.map((row,i)=>[`kd ≤ ${FAR_K[i]}`,...row]),kb=Math.min(FAR_K.filter(t=>P.kd>t).length,5);
   return chart([{name:'error',color:css('test'),pts}],fz,'points per dimension n')+
-    `<p class="out">Error at the frozen order n = ${fz}: <span class="big">${e1(relErr(pairSum(g.T,g.Sf,P.kd,productPairs(fz)),ref))}</span> (p = 1).</p>`+
-    table(['r band','kd ≤ 1','kd ≤ 4','kd ≤ 16'],rows,band(P.r,FAR_R));
+    `<p class="out">Error at n = ${fz} (the degree of the frozen D): <span class="big">${e1(relErr(pairSum(g.T,g.Sf,P.kd,productPairs(fz)),ref))}</span> (p = 1).</p>`+
+    table(['D, p = 1','r &lt; 0.3','&lt; 0.35','&lt; 0.5','&lt; 1','&lt; 1.5','&lt; 3','≥ 3'],rows,kb);
 }
 function classFig(){
   const g=geo(),near=P.h<.25;
@@ -491,13 +495,13 @@ function productFig(){
 }
 
 const ROUTES=table(['Class','Rule','Singular part'],[
-  ['self, edge, vertex','one 4D rule in relative coordinates','removed by the Jacobian of the map'],
+  ['self, edge, vertex','one 4D rule in relative coordinates; sinh maps on the direction variables','removed by the Jacobian of the map'],
   ['near','outer: sinh rule on T; inner: fixed rule on S','extracted series, integrated in closed form'],
-  ['far','product rule n × n on T and on S','none']]);
-const ORDERS=table(['Class','Frozen order, p = 1','Kernel values'],[
-  ['self','10 per dimension','6 × 10⁴ = 60 000'],['edge','12 per dimension','5 × 12⁴ = 103 680'],
-  ['vertex','10; 14 if kd &gt; 4','2 × 10⁴ = 20 000'],['near','Q = (2, 1); outer base 12; remainder 12 × 12 (14 if kd &gt; 4)','outer points × 144'],
-  ['far','n = 4 to 12 by r and kd','n⁴']]);
+  ['far','symmetric triangle rule of degree D on T and on S','none']]);
+const ORDERS=table(['Class','Frozen order, p = 1, kd ≤ 2, regular shape','Bands'],[
+  ['self','n₁..n₄ = 8, 7, 6, 10','kd, shape'],['edge','8, 8, 8, 8','kd, shape, wedge'],
+  ['vertex','8, 7, 9, 7','kd, shape, angle'],['near','Q = (2, 1); outer base 10; remainder 8 × 8','kd, sagitta / chord'],
+  ['far','symmetric rule, degree D = 10 to 26','r, kd, source']]);
 const OPS=table(['Block','Integrand','Self pair'],[
   ['L','<i>g</i> (<i>f·f′</i> − div <i>f</i> div <i>f′</i>/k²)','weak, 1/R'],
   ['K','−κ <i>f</i> · (<i>D</i> × <i>f′</i>)','zero if flat; weak if curved'],
@@ -512,20 +516,20 @@ const TABS=[
  {t:'One block per pair of triangles',fig:pairFig,ctl:['c'],
   b:`<p>The test triangle <i>T</i> and the source triangle <i>S</i> give one block. The kernel depends only on the distance <i>R</i>.</p><p>Two kernels serve the four operators L, nL, K, nK: <i>g</i> and κ = <i>g′</i>/<i>R</i>. No integration by parts.</p>`,
   eq:`<span class="row"><i>Z<sub>ab</sub></i> = ∫<sub><i>T</i></sub> ∫<sub><i>S</i></sub> <i>w<sub>a</sub></i>(<i>x</i>) · <i>K</i>(<i>R</i>) <i>f<sub>b</sub></i>(<i>y</i>) d<i>S′</i> d<i>S</i>,  <i>R</i> = |<i>y</i> − <i>x</i>|</span><span class="row">4π<i>g</i> = e<sup>i<i>kR</i></sup>/<i>R</i>,  4πκ = (i<i>kR</i> − 1) e<sup>i<i>kR</i></sup>/<i>R</i>³</span>`,
-  ref:'handbook (12.3), (12.17) to (12.19) · near.py#_tested'},
+  ref:'handbook (12.3), (12.17) to (12.19) · pm_ctested_pair'},
  {t:'The curved triangle',fig:geomFig,ctl:['c'],
   b:`<p>Six nodes give a quadratic map from the reference triangle. The tangents <i>J</i> are linear in <i>u</i>. The second derivative <i>H</i> is constant.</p><p>The Piola basis makes <i>f</i> d<i>S</i> a polynomial of degree p + 1 in <i>u</i>. No square root of the metric occurs.</p>`,
   eq:`<span class="row"><i>y</i>(<i>u</i>) = Σ<sub><i>m</i></sub> <i>c<sub>m</sub> u<sup>m</sup></i>, |<i>m</i>| ≤ 2;  <i>f</i> d<i>S</i> = <i>J f̂</i>(<i>u</i>) d<i>u</i></span>`,
-  ref:'handbook (12.1), (12.2) · geometry.py#Mesh · basis.py#Space'},
+  ref:'handbook (12.1), (12.2) · pm_cpoint · pm_cfamily_set'},
  {t:'Five classes',fig:classFig,ctl:['h','c'],
-  b:`<p>Shared vertices set the class: 3 self, 2 edge, 1 vertex. With no shared vertex, <i>r</i> = gap / larger diameter decides: near if <i>r</i> &lt; 0.25, else far. This is the planar rule.</p><p>Move the gap slider across 0.25.</p>`,
-  ref:'handbook Table 12.1 · solver.py#classify'},
+  b:`<p>Shared vertices set the class: 3 self, 2 edge, 1 vertex. With no shared vertex, <i>r</i> = sampled gap / larger diameter decides: near if <i>r</i> &lt; 0.25, else far. This is the planar rule.</p><p>Move the gap slider across 0.25.</p>`,
+  ref:'handbook Table 12.1 · pm_cclassify'},
  {t:'One route per class',fig:()=>ROUTES,
   b:`<p>Touching pairs have <i>R</i> = 0 in the domain: a change of variables removes the singularity. Near pairs have a sharp peak: a series takes the peak, a closed form integrates it. Far pairs are smooth.</p>`,
-  ref:'touch.py · near.py · solver.py#far_blocks'},
+  ref:'touch_blocks · near_blocks · far_blocks'},
  {t:'Frozen orders',fig:()=>ORDERS,
-  b:`<p>Each class has one fixed order for the target 1e-6. No order changes at run time. Add p − 1 to the touching and far orders for basis degree p. Valid for kd ≤ 16 and regular shapes (least angle &gt; 30°).</p>`,
-  ref:'handbook Table 12.3 · orders.py#frozen'}]},
+  b:`<p>Each route has a frozen table for the target 1e-6: compile-time literals, no change at run time. Bands: kd and shape; add p − 1 for basis degree p. Valid for kd ≤ 16; above, the entry returns INVALID_ARGUMENT. order = −1 gives the fast preset.</p>`,
+  ref:'handbook Tables 12.10 to 12.14 · pm_ctouch_order · pm_cnear_order · pm_cfar_degree'}]},
 {id:'self',name:'Self',steps:[
  {t:'The difficulty',fig:productFig,ctl:['c'],
   b:`<p><i>x</i> and <i>y</i> are on the same triangle. The kernel is infinite where <i>x</i> = <i>y</i>. This set is a 2D surface in the 4D domain, thus a product rule fails.</p>`,
@@ -533,88 +537,88 @@ const TABS=[
  {t:'Six regions, four cube coordinates',fig:()=>touchFig('self',g=>g.T,1),ctl:['n'],chips:regionChips('self'),
   b:`<p>The 4D domain is cut into six regions. In each region, four coordinates ξ, η₁, η₂, η₃ in [0, 1] give the two points. The drawing shows the reference triangle. Select a region.</p><p>Pairs collect near <i>x</i> = <i>y</i>: the rule puts the points where the kernel changes fast.</p>`,
   eq:`<span class="row">region 1: <i>x̂</i> = ξ (1, 1 − η₁ + η₁η₂), <i>ŷ</i> = ξ (1 − η₁η₂η₃, 1 − η₁)</span>`,
-  ref:'handbook (12.16) · quad.py#rule_self (Sauter and Schwab)'},
+  ref:'handbook (12.16) · touch_blocks (regions of Sauter and Schwab)'},
  {t:'The separation is a product',fig:()=>touchFig('self',g=>g.T),ctl:['n','c'],chips:regionChips('self'),
   b:`<p>In each region the separation in <i>u</i> is ξη₁η₂ times a vector that is not zero. The map <i>y</i>(<i>u</i>) is a polynomial, thus <i>R</i> = ξη₁η₂ ρ with ρ &gt; 0 and smooth. This holds on the curved triangle also.</p><p>The Jacobian of the map has the factor ξ³η₁²η₂. It cancels 1/<i>R</i>.</p>`,
   eq:`<span class="row"><i>x̂</i> − <i>ŷ</i> = ξη₁η₂ (η₃, 1) ⇒ <i>R</i> = ξη₁η₂ ρ(ξ, η)</span><span class="row">weight / <i>R</i> = ξ²η₁ / ρ: smooth</span>`,
-  ref:'handbook (12.16) · quad.py#rule_self'},
+  ref:'handbook (12.16) · touch_blocks'},
  {t:'Gauss rule on the cube',fig:()=>touchChart('self',g=>g.T),ctl:['c','kd'],heavy:1,
-  b:`<p>The integrand is smooth on [0, 1]⁴. A Gauss rule with n points per coordinate converges fast: 6n⁴ kernel values. No extraction. Change the curvature: the convergence stays the same.</p>`,
-  ref:'touch.py#touch_blocks'},
+  b:`<p>The integrand is smooth on [0, 1]⁴. A Gauss rule with n points per coordinate converges fast. No extraction. Change the curvature: the convergence stays the same.</p><p>Skew or thin triangles: the library puts a sinh map about the least distance on the direction variables (<code>direction_rule</code>). The chart uses plain Gauss on a regular triangle.</p>`,
+  ref:'handbook (12.16), (12.23) · touch_blocks · direction_rule'},
  {t:'Four operators at the same points',fig:()=>OPS,
   b:`<p><i>D</i> = <i>y</i> − <i>x</i>. K and nK are zero on a flat self pair. On a curved triangle <i>D</i> has a normal part of order <i>R</i>², thus they are weakly singular and the same rule integrates them.</p><p>The div term of nL has 1/<i>R</i>². The mean of the integrand at (<i>x</i>, <i>y</i>) and (<i>y</i>, <i>x</i>) cancels the odd part. This gives the principal value.</p>`,
   eq:`<span class="row">nL: ½ [ <i>I</i>(<i>x</i>, <i>y</i>) + <i>I</i>(<i>y</i>, <i>x</i>) ]</span>`,
-  ref:'handbook Table 12.2, (12.20) · touch.py#touch_blocks'},
- {t:'Frozen order',fig:()=>table(['p','n per dimension','Kernel values'],[[1,10,'60 000'],[2,11,'87 846'],[3,12,'124 416']]),
-  b:`<p>n = 10 + (p − 1). Measured error below 3e-7 on regular shapes.</p><p>Open item: skew triangles (least angle 15° to 30°) fail with this rule, on flat triangles also. They need the planar face rules with sinh maps.</p>`,
-  ref:'handbook Tables 12.3, 12.4 · orders.py#TOUCH'}]},
+  ref:'handbook Table 12.4, (12.20) · touch_blocks'},
+ {t:'Frozen order',fig:()=>table(['shape band','kd ≤ 2','≤ 4','≤ 8','≤ 12','≤ 16'],[['1','8, 7, 6, 10','8, 7, 7, 10','9, 9, 9, 10','11, 11, 11, 11','13, 13, 13, 13'],['2','8, 7, 6, 14','8, 7, 6, 14','9, 9, 9, 14','11, 11, 11, 14','13, 13, 13, 15'],['3','9, 8, 7, 21','8, 7, 6, 21','9, 9, 8, 21','10, 10, 10, 21','12, 12, 11, 21']]),
+  b:`<p>Points n₁..n₄ per variable, plus p − 1. Band 1: regular; band 3: skew. Thin triangles add points to n₄. Error below 1e-6 for least angles down to 10° and aspect to 12.</p>`,
+  ref:'handbook Tables 12.9, 12.13 · pm_ctouch_order'}]},
 {id:'edge',name:'Edge',steps:[
  {t:'A shared edge',fig:()=>touchFig('edge',g=>g.Se),ctl:['n','c'],chips:regionChips('edge'),
   b:`<p><i>R</i> = 0 only where <i>x</i> and <i>y</i> meet on the shared edge: a line in the 4D domain. Local frames: the two triangles start at the same vertex and <i>u</i> runs along the shared edge.</p><p>Five regions. Select one.</p>`,
-  ref:'handbook (12.16) · quad.py#rule_edge · geometry.py#from_local'},
+  ref:'handbook (12.16) · touch_blocks · edge_rule'},
  {t:'The separation is a product',fig:()=>touchFig('edge',g=>g.Se),ctl:['n','c'],chips:regionChips('edge'),
   b:`<p>Here <i>R</i> = ξη₁ ρ. The Jacobian has ξ³η₁². It cancels 1/<i>R</i> and also the 1/<i>R</i>² of the gradient kernel. No principal value is necessary.</p>`,
   eq:`<span class="row">region 1: <i>x̂</i> − <i>ŷ</i> = ξη₁ (η₂, η₂ + η₃ − 1) ⇒ <i>R</i> = ξη₁ ρ</span><span class="row">weight / <i>R</i>² = ξ / ρ²: smooth</span>`,
-  ref:'quad.py#rule_edge'},
+  ref:'touch_blocks'},
  {t:'Gauss rule on the cube',fig:()=>touchChart('edge',g=>g.Se),ctl:['c','kd'],heavy:1,
-  b:`<p>5n⁴ kernel values. All four operators use these points.</p>`,ref:'touch.py#touch_blocks'},
- {t:'Frozen order',fig:()=>table(['p','n per dimension','Kernel values'],[[1,12,'103 680'],[2,13,'142 805'],[3,14,'192 080']]),
-  b:`<p>n = 12 + (p − 1). The edge pair is the most expensive touching pair. The Fortran design integrates ξ by a shorter rule (handbook Section 12.7).</p>`,
-  ref:'handbook Table 12.3 · orders.py#TOUCH'}]},
+  b:`<p>All four operators use these points. Small wedge between the two triangles: the library splits the last two variables at the nearest point and uses sinh maps (<code>edge_rule</code>).</p>`,ref:'touch_blocks · edge_rule'},
+ {t:'Frozen order',fig:()=>table(['shape band','kd ≤ 2','≤ 4','≤ 8','≤ 12','≤ 16'],[['1','8, 8, 8, 8','8, 8, 8, 9','12, 12, 12, 12','12, 12, 12, 12','16, 16, 12, 15'],['2','8, 8, 20, 15','8, 8, 20, 15','9, 9, 20, 15','10, 10, 20, 15','12, 12, 20, 15'],['3','12, 12, 20, 17','12, 12, 20, 17','12, 12, 20, 17','12, 12, 20, 17','14, 14, 20, 17']]),
+  b:`<p>Points n₁..n₄ per variable, plus p − 1. Band by shape and wedge. Regions with one side constant compute that side once for all rows (<code>fixed_block</code>).</p>`,
+  ref:'handbook Tables 12.13, 12.21 · pm_ctouch_order'}]},
 {id:'vertex',name:'Vertex',steps:[
  {t:'A shared vertex',fig:()=>touchFig('vertex',g=>g.Sv),ctl:['n','c'],chips:regionChips('vertex'),
   b:`<p><i>R</i> = 0 at one point. Local frames: the shared vertex is the origin of the two triangles. Two regions.</p><p>ξ is the scale of the two points from the vertex, thus <i>R</i> = ξ ρ. The Jacobian has ξ³.</p>`,
   eq:`<span class="row">region 1: <i>x̂</i> = ξ (1, η₁), <i>ŷ</i> = ξη₂ (1, η₃);  weight ∝ ξ³η₂</span>`,
-  ref:'handbook (12.16) · quad.py#rule_vertex'},
+  ref:'handbook (12.16) · touch_blocks'},
  {t:'Gauss rule on the cube',fig:()=>touchChart('vertex',g=>g.Sv),ctl:['c','kd'],heavy:1,
-  b:`<p>2n⁴ kernel values. The triangles extend to two diameters, thus the phase e<sup>i<i>kR</i></sup> needs more points when kd is large. Increase kd above 4.</p>`,
-  ref:'touch.py#touch_blocks'},
- {t:'Frozen order',fig:()=>table(['kd','n per dimension, p = 1','Kernel values'],[['≤ 4',10,'20 000'],['&gt; 4',14,'76 832']]),
-  b:`<p>n = 10, or 14 if kd &gt; 4, plus (p − 1). Open item: wedge angles below 20° fail and need the planar face rules.</p>`,
-  ref:'handbook Table 12.3 · orders.py#VERTEX_PHASE'}]},
+  b:`<p>The triangles extend to two diameters, thus the phase e<sup>i<i>kR</i></sup> needs more points when kd is large. Increase kd above 4.</p>`,
+  ref:'touch_blocks'},
+ {t:'Frozen order',fig:()=>table(['shape band','kd ≤ 2','≤ 4','≤ 8','≤ 12','≤ 16'],[['1','8, 7, 9, 7','9, 7, 9, 7','13, 9, 10, 9','16, 11, 11, 10','19, 12, 13, 12'],['2','8, 8, 15, 8','9, 9, 14, 9','13, 12, 15, 10','17, 14, 16, 12','20, 15, 16, 14'],['3','8, 16, 16, 11','9, 16, 15, 11','12, 17, 16, 12','15, 17, 16, 15','18, 18, 17, 17'],['angle','7, 12, 24, 11','10, 12, 22, 11','11, 13, 22, 12','16, 16, 24, 16','20, 20, 24, 20']]),
+  b:`<p>Points n₁..n₄ per variable, plus p − 1. The two direction variables have sinh maps. Angle row: least angle between the two sectors below 45°; 1e-6 holds to 30°.</p>`,
+  ref:'handbook Tables 12.9, 12.13 · pm_ctouch_order'}]},
 {id:'near',name:'Near',steps:[
  {t:'Outer and inner integral',fig:()=>{const {g,x}=nearSetup();return view([{tri:g.T,color:css('test'),label:'T',dy:26},{tri:g.Sn,color:css('source'),label:'S',dy:-10},{pts:[x],color:css('test'),r:4.5,ring:1},{text:'x',at:x,dy:16}]);},ctl:['h','c'],
   b:`<p>No shared vertex, and the gap is below 0.25 diameter. The kernel is finite but has a sharp peak.</p><p>Inner: for each point <i>x</i> on <i>T</i>, integrate over <i>S</i>. This gives the potentials at <i>x</i>. Outer: integrate the potentials over <i>T</i>.</p>`,
-  ref:'handbook Algorithm 12.1 · near.py#near_blocks'},
+  ref:'handbook Algorithm 12.1 · near_blocks'},
  {t:'Inner 1: where to expand',fig:nearFrameFig,ctl:['h','c'],
-  b:`<p>The series is written about a point <i>u</i>₀ of <i>S</i> near <i>x</i>. Project <i>x</i> on the flat triangle of the vertices, then do one Newton step. <i>u</i>₀ need not be the exact nearest point.</p>`,
+  b:`<p>The series is written about a point <i>u</i>₀ of <i>S</i> near <i>x</i>. Project <i>x</i> on the flat triangle of the vertices, then do Newton steps (library: 4; drawing: 1). <i>u</i>₀ need not be the exact nearest point.</p>`,
   eq:`<span class="row"><i>u</i>₀ ← <i>u</i> − <i>G</i>⁻¹ <i>J</i>ᵀ<i>d</i>,  <i>d</i> = <i>y</i>(<i>u</i>) − <i>x</i>,  <i>G</i> = <i>J</i>ᵀ<i>J</i> + <i>d</i>·<i>H</i></span>`,
-  ref:'handbook (12.4), (12.7), Table 12.6 · near.py#frame'},
+  ref:'handbook (12.4), (12.7) · pm_cnear_potentials'},
  {t:'Inner 2: R² is an exact polynomial',fig:nearCut,ctl:['h','Q','c'],
   b:`<p>The map is quadratic, thus <i>R</i>² is a polynomial of degree 4 in ρ = <i>u</i> − <i>u</i>₀. The first two terms are the distance to a flat triangle: <i>R</i>₀². The cubic and quartic terms <i>c</i>₃, <i>c</i>₄ are the curvature.</p>`,
   eq:`<span class="row"><i>R</i>² = <i>R</i>₀² + <i>c</i>₃(ρ) + <i>c</i>₄(ρ)</span><span class="row"><i>R</i>₀² = <i>w</i>² + (ρ − ρ₀)ᵀ <i>G</i> (ρ − ρ₀)</span>`,
-  ref:'handbook (12.5), (12.6) · near.py#frame'},
+  ref:'handbook (12.5), (12.6) · pm_cnear_potentials'},
  {t:'Inner 3: the series T_Q',fig:nearCut,ctl:['h','Q','c','kd'],
   b:`<p>The odd powers of <i>R</i> in the kernel are not smooth. Each one is a binomial series in (<i>c</i>₃ + <i>c</i>₄)/<i>R</i>₀². Level Q keeps the terms of joint degree ≤ Q. The result T_Q is a sum of polynomials times odd powers of <i>R</i>₀.</p><p>Set Q = 0, 1, 2 and decrease the gap: the remainder stays flat.</p>`,
   eq:`<span class="row"><i>R<sup>n</sup></i> = <i>R</i>₀<sup><i>n</i></sup> Σ<sub><i>j</i></sub> C(<i>n</i>/2, <i>j</i>) [(<i>c</i>₃ + <i>c</i>₄)/<i>R</i>₀²]<sup><i>j</i></sup></span><span class="row"><i>T<sub>Q</sub></i> = Σ<sub><i>d</i></sub> <i>N<sub>d</sub></i>(ρ) <i>R</i>₀<sup><i>d</i></sup>,  <i>d</i> odd</span>`,
-  ref:'handbook (12.8) to (12.11) · near.py#taylor_terms'},
+  ref:'handbook (12.8) to (12.11) · series literals tg, td, ti, tl, tc'},
  {t:'Inner 4: add-back in closed form',fig:nearMapFig,ctl:['h','c'],
   b:`<p>The Cholesky factor of <i>G</i> maps the reference triangle to a flat image triangle in which <i>R</i>₀ is a true distance. Each term of T_Q becomes a static moment of a flat triangle. The planar kernel has these in closed form (Järvenpää 2006), with the same recurrences.</p>`,
   eq:`<span class="row"><i>G</i> = <i>LL</i>ᵀ,  <i>s</i> = <i>L</i>ᵀ(ρ − ρ₀) ⇒ <i>R</i>₀² = <i>w</i>² + |<i>s</i>|²</span><span class="row">∫ <i>s</i>₁<sup><i>a</i></sup> <i>s</i>₂<sup><i>b</i></sup> <i>R</i>₀<sup><i>d</i></sup> d<i>s</i> = <i>M<sup>d</sup><sub>ab</sub></i></span>`,
-  ref:'handbook (12.12) to (12.14) · near.py#Expansion · static.py#StaticMoments'},
+  ref:'handbook (12.12) to (12.14) · pm_cnear_static'},
  {t:'Inner 5: remainder by a fixed rule',fig:nearChart,ctl:['h','Q','c','kd'],heavy:1,
-  b:`<p>Kernel − T_Q is smooth. A fixed 12 × 12 rule on <i>S</i> integrates it (14 × 14 if kd &gt; 4). Moment = add-back + remainder.</p><p>Compare with the same rule on the kernel itself.</p>`,
+  b:`<p>Kernel − T_Q is smooth. A fixed rule on <i>S</i> integrates it: 8 × 8 for p = 1 and kd ≤ 4; more for larger kd, p and curvature. Moment = add-back + remainder.</p><p>Compare with the same rule on the kernel itself.</p>`,
   eq:`<span class="row">∫ <i>u<sup>m</sup></i> <i>K</i> d<i>u</i> = ∫ <i>u<sup>m</sup></i> <i>T<sub>Q</sub></i> d<i>u</i> + Σ<sub><i>q</i></sub> <i>w<sub>q</sub> u<sub>q</sub><sup>m</sup></i> (<i>K</i> − <i>T<sub>Q</sub></i>)<sub><i>q</i></sub></span>`,
-  ref:'handbook (12.13), (12.15) · near.py#Expansion.moments'},
+  ref:'handbook (12.13), (12.15) · pm_cnear_potentials'},
  {t:'Inner 6: four potentials from two moment sets',fig:()=>POTS,
   b:`<p>The moments of <i>g</i> give <i>A</i> and Φ. The moments of κ give ∇Φ and curl <i>A</i>, because ∇<i>g</i> = −κ<i>D</i> and <i>D</i> = <i>y</i> − <i>x</i> is a polynomial in <i>u</i>. One frame and one set of static moments serve the two kernels.</p>`,
-  ref:'handbook (12.17) to (12.19) · near.py#potentials'},
+  ref:'handbook (12.17) to (12.19) · pm_cnear_potentials'},
  {t:'Outer: sinh rule on T',fig:outerFig,ctl:['h','c'],
-  b:`<p>The potentials change fast on the part of <i>T</i> that is near <i>S</i>. Rays start at the vertex of <i>T</i> that is farthest from <i>S</i>. A sinh map collects the points near the nearest approach, on each ray and across the rays. This is the planar rule on the flat triangles of the vertices.</p>`,
-  ref:'handbook Section 5.4, Table 12.8 · outer.py#outer_rule'},
- {t:'Test and frozen orders',fig:()=>table(['Item','Frozen value'],[['Level Q for g, κ','2, 1'],['Outer rule','sinh, base order 12'],['Remainder rule','12 × 12; 14 × 14 if kd &gt; 4'],['Newton steps','1']]),
-  b:`<p>The block is the sum over the outer points of the test weights times the potentials: L = ⟨<i>f</i>, <i>A</i>⟩ − ⟨div <i>f</i>, Φ⟩/k², K = ⟨<i>f</i>, <i>C</i>⟩, and with <i>n</i> × <i>f</i> for nL, nK.</p><p>Open items: gaps below 0.02 diameter, thin triangles.</p>`,
-  ref:'handbook Tables 12.2, 12.3 · near.py#_tested · orders.py'}]},
+  b:`<p>The potentials change fast on the part of <i>T</i> that is near <i>S</i>. Rays start at the vertex of <i>T</i> that is farthest from <i>S</i>. A sinh map collects the points near the nearest approach, on each ray and across the rays. This is the planar rule; the sinh centres come from the closest points of the curved triangles.</p>`,
+  ref:'handbook Section 5.4 · near_blocks · pm_cnear_closest'},
+ {t:'Test and frozen orders',fig:()=>table(['Item','Frozen value'],[['Level Q for g, κ','2, 1'],['Outer rule','sinh, base order 10 (p = 1), 12 (p &gt; 1); + 2 if T is strongly curved'],['Remainder rule, p = 1','8, 8, 10, 14, 18 by kd ≤ 2, 4, 8, 12, above'],['Newton steps','4']]),
+  b:`<p>The block is the sum over the outer points of the test weights times the potentials: L = ⟨<i>f</i>, <i>A</i>⟩ − ⟨div <i>f</i>, Φ⟩/k², K = ⟨<i>f</i>, <i>C</i>⟩, and with <i>n</i> × <i>f</i> for nL, nK.</p><p>Range: gap down to 1e-5 of the diameter; contact returns INVALID_ARGUMENT.</p>`,
+  ref:'handbook Tables 12.4, 12.11, 12.14 · near_blocks · pm_cnear_order'}]},
 {id:'far',name:'Far',steps:[
  {t:'Product rule on the two triangles',fig:farFig,ctl:['r','kd','pt','c'],
-  b:`<p><i>r</i> ≥ 0.25: the kernel is smooth on the pair. A collapsed Gauss rule with n × n points on each triangle is sufficient. The points are in the reference triangle; the map puts them on the curved surface.</p>`,
-  ref:'quad.py#tri_rule · solver.py#far_blocks'},
+  b:`<p><i>r</i> ≥ 0.25: the kernel is smooth on the pair. A symmetric triangle rule on each triangle is sufficient (drawing: collapsed Gauss rule of the same degree). The points are in the reference triangle; the map puts them on the curved surface.</p>`,
+  ref:'far_blocks · pm_cfar_degree'},
  {t:'Same potentials, same test',fig:()=>POTS,
   b:`<p>The source sums are the potentials <i>A</i>, Φ, ∇Φ, <i>C</i> at the test points, as for a near pair but by the rule only. The test step is the same code.</p>`,
-  ref:'solver.py#far_blocks · near.py#_tested'},
+  ref:'far_blocks · lane_potentials'},
  {t:'Order by distance and wavenumber',fig:farChart,ctl:['r','kd','c'],heavy:1,
-  b:`<p>The order n comes from a frozen table: r band and kd band. Add p − 1. Move r and kd: the marked row and the frozen order follow.</p>`,
-  ref:'handbook Table 12.3 · orders.py#FAR_N'}]}];
+  b:`<p>The degree D comes from a frozen table: r band and kd band, per p and source. Strongly curved pairs go three rules up. Move r and kd: the marked row and the order follow.</p>`,
+  ref:'handbook Table 12.12 · pm_cfar_degree'}]}];
 
 // ---- stepper ----
 let tab=0,step=0;

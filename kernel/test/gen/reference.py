@@ -682,6 +682,6 @@ if __name__ == '__main__':
             print(f'static self vs Arcioni: I1 {abs(I1 - I1cf)/abs(I1cf):.1e}, '
                   f'RWG {np.abs(Gm - J).max()/np.abs(J).max():.1e}')
     else:
-        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'test')
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir)
         write_points(os.path.join(here, 'reference_point.txt'))
         write_pairs(os.path.join(here, 'reference.txt'))

@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 
-SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'src')
+SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, 'kernel', 'src')
 
 
 def tagged():

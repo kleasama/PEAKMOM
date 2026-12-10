@@ -15,7 +15,7 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, 'kernel'), os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'sphere')]
 import peakmom as pm  # noqa: E402
 
 CLASSES = ('self', 'edge', 'edge-small', 'vertex', 'vertex-small', 'near', 'close', 'far')

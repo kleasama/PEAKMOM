@@ -1,6 +1,6 @@
 ! Curved entry (handbook chapter 12): flat 6-node far and touching pairs against the
 ! planar entry (RWG; far also caller tables of order 1 to 3); curved far and touching
-! pairs against the prototype curved/ (literals from validation/curved_reference.py);
+! pairs against the prototype curved/ (literals from test/gen/curved_reference.py);
 ! forced order against the frozen order; reciprocity; classes; frozen orders; status.
 ! Near pairs: prototype, flat input against the planar entry, reciprocity, orders, static
 ! moments against a composite rule, curvature limit.  Skew triangles and narrow wedges;

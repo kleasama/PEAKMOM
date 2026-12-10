@@ -14,6 +14,6 @@
   val: {terms: 28, kappa_max: 3, agrees_with_recurrence: 1e-15}
   doc: [sec:touch, eq:tay]
   src: [kernel/src/pm_touch.f90#kernel_strip, kernel/src/pm_tables.f90#tch_ta,
-        kernel/validation/gen_tables.py#taylor]
+        kernel/src/gen/gen_tables.py#taylor]
   uses: [quad.tables, route.touch.radial]
   tests: [test.extremes]

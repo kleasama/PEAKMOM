@@ -11,7 +11,7 @@ scripts: handbook chapter "Build, test, validation".
 | Fortran | modules private by default; routines `pure` except the API layer; scalars by `value`; one contract comment per routine |
 | format | 90 columns; warnings are errors |
 | tests | each fix adds a regression test in `kernel/test/test_<theme>.f90` that fails on the old source; coverage of `kernel/src` ≥ 95 % (`make coverage`) |
-| results | no accuracy or performance regression; `instr.py --compare kernel/validation/data/instr.json` (0.5 % gate), then `bench.py` |
+| results | no accuracy or performance regression; `instr.py --compare benchmark/gates/instr.json` (0.5 % gate), then `bench.py` |
 | docs | `peakmom.tex`, rebuilt `peakmom.pdf` and `README.md` in the same commit |
 | graph | `kg/` nodes match code and handbook; `python3 kg/check.py` (CI job `kg`) |
 

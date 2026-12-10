@@ -21,7 +21,7 @@ import numpy as np
 
 KEEP = 1e3
 DEGREES = list(range(18, 41, 2))
-SRC = 'data/tri_rules.f90'
+SRC = 'tri_rules.f90'
 
 
 def dubiner(D, x, y):
@@ -338,7 +338,7 @@ def emit(rules, path='orbits.inc'):
         first.append(len(rows) + 1)
         npts.append(int(m.sum()))
     out = ['! Fully symmetric interior rules of the even degrees 18 to 40 by node elimination',
-           '! (validation/tri_rules.py): the orbits of degree 18 + 2(i - 1) are orbit_first(i) to',
+           '! (kernel/src/gen/tri_rules.py): the orbits of degree 18 + 2(i - 1) are orbit_first(i) to',
            '! orbit_first(i + 1) - 1 and their points, orbit_npts(i) weighing 1 in all.  Orbit j has',
            '! orbit_mult(j) points and the weight orbit_tab(1, j): the centroid, the 3 permutations',
            '! of (a, (1 - a)/2, (1 - a)/2) or the 6 of (1 - a - b, a, b), a = orbit_tab(2, j) and',

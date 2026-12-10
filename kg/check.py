@@ -12,8 +12,9 @@ import yaml
 KEYS = {"id", "is", "src", "doc", "uses", "tests", "val", "reuse"}
 EDGES = ("uses", "tests")
 TEX = "docs/peakmom.tex"
-COVER = ("kernel/src/*", "kernel/peakmom*", "kernel/test/test_*",
-         "kernel/validation/*.py", "kernel/benchmark/*", "curved/*.py", ".github/workflows/*.yml",
+COVER = ("kernel/src/*", "kernel/src/gen/*", "kernel/peakmom*", "kernel/test/test_*", "kernel/test/gen/*",
+         "benchmark/gates/*", "benchmark/sphere/*", "benchmark/pifa/*", "benchmark/fill/*",
+         "benchmark/curved/*.py", ".github/workflows/*.yml",
          ".claude/agents/*.md", ".claude/skills/*/SKILL.md")
 
 

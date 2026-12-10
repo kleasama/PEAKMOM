@@ -1,9 +1,10 @@
 """Curved unit sphere against Mie with the library entries peakmom_eval_tested_pair_curved (L, nK),
 peakmom_eval_pw_curved (excitation, far field) and peakmom_eval_point_curved (field inside the sphere).
 
-The prototype curved/ gives mesh, unknowns and the solver.  Extinction: |E_s + E_i|/|E_i| and the same for
+The prototype benchmark/curved/ gives mesh, unknowns and the solver.  Extinction: |E_s + E_i|/|E_i| and the same for
 H at points inside the PEC sphere; zero for the exact current.
-python3 curved_sphere.py <level> <p> [EFIE|MFIE|CFIE]"""
+python3 curved_sphere.py [--level 1] [--p 1] [--ka 4.5] [--form EFIE|MFIE|CFIE]"""
+import argparse
 import json
 import os
 import sys
@@ -12,7 +13,7 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, os.pardir), os.path.join(HERE, os.pardir, os.pardir, 'curved'), HERE]
+sys.path[:0] = [os.path.join(HERE, os.pardir, os.pardir, 'kernel'), os.path.join(HERE, os.pardir, 'curved'), HERE]
 import mie                       # noqa: E402
 import peakmom as pm             # noqa: E402
 import solver                    # noqa: E402
@@ -90,4 +91,10 @@ def sphere_error(level, p, ka=4.5, equation='EFIE'):
 
 
 if __name__ == '__main__':
-    print(json.dumps(sphere_error(int(sys.argv[1]), int(sys.argv[2]), 4.5, (sys.argv[3:] + ['EFIE'])[0])))
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('--level', type=int, default=1, help='icosphere level')
+    ap.add_argument('--p', type=int, default=1, help='basis degree')
+    ap.add_argument('--ka', type=float, default=4.5)
+    ap.add_argument('--form', default='EFIE', choices=('EFIE', 'MFIE', 'CFIE'))
+    a = ap.parse_args()
+    print(json.dumps(sphere_error(a.level, a.p, a.ka, a.form)))

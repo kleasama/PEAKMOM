@@ -70,5 +70,5 @@
 - id: test.examples
   is: plate program per language; install tree via CMake and pkg-config; Python import
   doc: [tab:suites]
-  src: [kernel/examples/CMakeLists.txt]
+  src: [benchmark/examples/CMakeLists.txt]
   uses: [api.example]

@@ -14,7 +14,7 @@ import numpy as np
 import scipy
 from scipy.linalg import lapack
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, 'kernel'))
 import peakmom as pm  # noqa: E402
 import mie  # noqa: E402
 
@@ -192,7 +192,7 @@ def run(level, ka, order=0):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('--levels', default='2,3')
+    ap.add_argument('--levels', default='1')
     ap.add_argument('--ka', default='1,2.744,4.493')
     ap.add_argument('--order', type=int, default=0, help='0: default orders; > 0: that order on every route')
     a = ap.parse_args()

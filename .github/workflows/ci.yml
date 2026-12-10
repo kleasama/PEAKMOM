@@ -48,21 +48,21 @@ jobs:
           path: ~/apt
           key: apt-linux-${{ github.run_id }}
       # compile-time tables equal their generator
-      - run: python3 kernel/validation/gen_tables.py /tmp/pm_tables.f90 && cmp /tmp/pm_tables.f90 kernel/src/pm_tables.f90
+      - run: python3 kernel/src/gen/gen_tables.py /tmp/pm_tables.f90 && cmp /tmp/pm_tables.f90 kernel/src/pm_tables.f90
       # Fortran lines <= 90 chars, comments too (ifx rejects > 132; gfortran skips comments)
       - run: "! grep -nE '^.{91,}' kernel/src/*.f90 kernel/src/*.inc kernel/test/*.f90"
       - run: make build
       - run: make test && test -f kernel/build/release/inst/lib/cmake/peakmom/peakmomConfig.cmake
-      - run: python3 kernel/validation/accuracy.py --n 3
-      - run: python3 kernel/validation/sphere.py --levels 1 --ka 1
+      - run: python3 benchmark/gates/accuracy.py --n 3
+      - run: python3 benchmark/sphere/sphere.py --levels 1 --ka 1
       # curved prototype: tests, line coverage >= 95 %
       - run: make curved
       # curved entries through the Python wrapper: level-1 sphere against Mie
-      - run: python3 kernel/validation/curved_sphere.py 1 1 | grep -F 0.65925
+      - run: python3 benchmark/sphere/curved_sphere.py --level 1 --p 1 | grep -F 0.65925
       # coated sphere, dipole in the film: series self-test; flat and curved level 1 against the series
-      - run: python3 kernel/validation/coated_series.py
-      - run: python3 kernel/validation/coated_sphere.py --levels 1 --max-err 0.11
-      - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/kernel/examples/plate.py" | grep -F '0 deg) =  10.229'
+      - run: python3 benchmark/sphere/coated_series.py
+      - run: python3 benchmark/sphere/coated_sphere.py --levels 1 --max-err 0.11
+      - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/benchmark/examples/plate.py" | grep -F '0 deg) =  10.229'
 
   # valgrind over all suites; valgrind 3.22 lacks some AVX2 forms, so SSE2 build
   memcheck:
@@ -74,7 +74,7 @@ jobs:
       - run: make build MARCH=
       - run: make memcheck
 
-  # SSE2 build: callgrind counts against data/instr.json.  Hot loops vectorise; SSE2 and
+  # SSE2 build: callgrind counts against gates/instr.json.  Hot loops vectorise; SSE2 and
   # AVX2 + FMA builds agree to 1e-7 per block.
   simd:
     timeout-minutes: 30
@@ -82,12 +82,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: $APT update && $APT install -y $GNU valgrind python3-numpy python3-scipy
-      - run: python3 kernel/validation/vec.py
+      - run: python3 benchmark/gates/vec.py
       - run: make build MARCH=
       # exit 1: count rose > 0.5 % or case changed; 2: count fell (re-save with --save)
-      - run: python3 kernel/validation/instr.py --compare kernel/validation/data/instr.json
+      - run: python3 benchmark/gates/instr.py --compare benchmark/gates/instr.json
       - run: cmake -S kernel -B kernel/build/avx2 -G Ninja -DCMAKE_BUILD_TYPE=Release -DPM_MARCH=x86-64-v3 && cmake --build kernel/build/avx2 --target peakmom
-      - run: python3 kernel/validation/bits.py kernel/build/release/peakmom.so kernel/build/avx2/peakmom.so
+      - run: python3 benchmark/gates/bits.py kernel/build/release/peakmom.so kernel/build/avx2/peakmom.so
 
   # line coverage of kernel/src >= 95 %
   coverage:
@@ -119,7 +119,7 @@ jobs:
       - run: FC=ifx CC=icx CXX=icpx make build
       - run: make test
       - run: "! ldd lib/peakmom.so | grep -E 'lib(imf|ifcore|ifport|intlc|irng|svml)'"
-      - run: python3 kernel/validation/accuracy.py --n 3
+      - run: python3 benchmark/gates/accuracy.py --n 3
 
   # Homebrew gcc
   macos:
@@ -185,7 +185,7 @@ jobs:
       - run: |
           call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
           set FC=ifx& set CC=icx& set CXX=icx
-          cmake --preset release -DPM_MARCH=auto --fresh -S kernel -B kernel/build/release && cd kernel && cmake --build --preset release && ctest --preset release && python validation\accuracy.py --n 3
+          cmake --preset release -DPM_MARCH=auto --fresh -S kernel -B kernel/build/release && cd kernel && cmake --build --preset release && ctest --preset release && python ..\benchmark\gates\accuracy.py --n 3
       # no Intel runtime DLL beside peakmom.dll
       - run: |
           call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"

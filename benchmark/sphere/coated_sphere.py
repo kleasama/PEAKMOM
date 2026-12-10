@@ -7,7 +7,7 @@ of the currents of s).  With T = eta L J + K M (E row), -K J + L M/eta (H row), 
     S_b rows: T_1(b) + T_f(b) - T_f(a) = -<f, E_dip>, -<f, H_dip>
     S_a rows: T_f(a) + T_c(a) - T_f(b) = +<f, E_dip>, +<f, H_dip>
 Identity terms cancel on each interface (both sides add).  Unknowns [J_b, M_b/eta1, J_a, M_a/eta1].
-Mesh: icosphere, flat (planar entry, RT tables of kernel/benchmark/icosphere.py) or curved (6-node, curved
+Mesh: icosphere, flat (planar entry, RT tables of icosphere.py) or curved (6-node, curved
 entry, curved/ prototype space).  Element excitation and far field by direct quadrature, adaptive near r0.
 python3 coated_sphere.py --geo flat,curved --levels 1,2 --p 1 --d 0.02
 """
@@ -22,8 +22,7 @@ import numpy as np
 from scipy.linalg import lu_factor, lu_solve
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, os.pardir), os.path.join(HERE, os.pardir, 'benchmark'),
-                os.path.join(HERE, os.pardir, os.pardir, 'curved')]
+sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, os.pardir, 'kernel'), os.path.join(HERE, os.pardir, 'curved')]
 import peakmom as pm                                  # noqa: E402
 from coated_series import Coated, directions, medium  # noqa: E402
 
@@ -260,7 +259,7 @@ def _truth(X, p, k):
     from basis import Space
     from geometry import Mesh
     from solver import pair_blocks
-    spec = importlib.util.spec_from_file_location('cacc', os.path.join(HERE, os.pardir, os.pardir, 'curved',
+    spec = importlib.util.spec_from_file_location('cacc', os.path.join(HERE, os.pardir, 'curved',
                                                                        'accuracy.py'))
     acc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(acc)

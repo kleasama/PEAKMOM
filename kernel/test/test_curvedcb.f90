@@ -1,5 +1,5 @@
 ! Curved point and plane-wave entries (handbook chapter 12): prototype curved/ (literals
-! from validation/curved_reference.py callbacks); flat nodes against the planar entries;
+! from test/gen/curved_reference.py callbacks); flat nodes against the planar entries;
 ! gradient and curl against central differences; frozen against forced orders; status.
 ! Runs the checks named on the command line.
 
