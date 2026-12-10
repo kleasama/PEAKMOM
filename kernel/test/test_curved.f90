@@ -654,10 +654,10 @@ contains
     complex(c_double_complex), intent(inout), target :: z(3, 3, 4)
     real(c_double), intent(inout), target :: r(3, 3, 2)
 
-    cblocks = peakmom_eval_tested_pair_curved(xt, xs, kk%re, kk%im, 1, 1, 1, 3, 3, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, ops, order, c_loc(z(1, 1, 1)), &
-         c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), c_loc(r(1, 1, 1)), &
-         c_loc(r(1, 1, 2)))
+    cblocks = peakmom_eval_tested_pair_curved(xt, xs, real(kk), aimag(kk), 1, 1, 1, &
+         3, 3, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, ops, order, &
+         c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), &
+         c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
 
 ! Finished
     return
@@ -1111,8 +1111,8 @@ contains
       end do
     end do
     do i = 1, size(bk)
-      st = peakmom_eval_tested_pair_curved(bx(:, :, 1, i), bx(:, :, 2, i), bk(i)%re, &
-           bk(i)%im, 1, merge(2, 1, brot(i)), 1, 3, 3, c_null_ptr, c_null_ptr, &
+      st = peakmom_eval_tested_pair_curved(bx(:, :, 1, i), bx(:, :, 2, i), real(bk(i)), &
+           aimag(bk(i)), 1, merge(2, 1, brot(i)), 1, 3, 3, c_null_ptr, c_null_ptr, &
            c_null_ptr, c_null_ptr, 15, 0, c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), &
            c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
       call check(st.eq.0, 'binding pair: status')
@@ -1470,7 +1470,7 @@ contains
 
     do io = 1, 2
       st(io) = peakmom_eval_tested_pair_curved(fx(:, :, 1, ic), fx(:, :, 2, ic), &
-           fk(ic)%re, fk(ic)%im, 1, merge(2, 1, ic.eq.4), 1, 3, 3, c_null_ptr, &
+           real(fk(ic)), aimag(fk(ic)), 1, merge(2, 1, ic.eq.4), 1, 3, 3, c_null_ptr, &
            c_null_ptr, c_null_ptr, c_null_ptr, 15, 30*(io - 1), c_loc(z(1, 1, 1, io)), &
            c_loc(z(1, 1, 2, io)), c_loc(z(1, 1, 3, io)), c_loc(z(1, 1, 4, io)), &
            c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
