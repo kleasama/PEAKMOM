@@ -174,7 +174,7 @@ class Layered:
                 q = np.maximum(q, np.minimum(R, r0)/np.maximum(R, r0))
                 for rs in self.r:
                     v = R*r0/rs**2
-                    q = np.maximum(q, np.where(v < 1, v, 1/v))
+                    q = np.maximum(q, np.where(v < 1, v, 1/np.maximum(v, 1e-300)))
         need = int(np.ceil(np.log(self.tol)/np.log(min(q.max(), 0.999)))) if q.max() > 0 else 0
         for n in range(len(self.coef) + 1, min(need, self.cap) + 1):
             c = self._order(n)
