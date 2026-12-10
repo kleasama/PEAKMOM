@@ -13,8 +13,7 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, os.pardir))
-sys.path.insert(0, os.path.join(HERE, os.pardir, 'validation'))
+sys.path.insert(0, os.path.join(HERE, os.pardir, os.pardir, 'kernel'))
 
 ETA0, C0 = 376.730313668, 299792458.0
 FORMS = {'L': 1, 'nK': 8, 'L|nK': 9}

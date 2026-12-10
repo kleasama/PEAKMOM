@@ -167,20 +167,6 @@ if(OpenMP_C_FOUND)
   add_test(NAME threads COMMAND test_threads)
 endif()
 
-# ---- Icosphere benchmark fill (benchmark/icosphere.py): ../lib/peakmom_bench, OpenMP if found
-add_library(peakmom_bench MODULE benchmark/fill.c)
-set_target_properties(peakmom_bench PROPERTIES PREFIX "")
-target_compile_options(peakmom_bench PRIVATE ${PM_CFLAGS})
-target_link_libraries(peakmom_bench PRIVATE $<$<TARGET_EXISTS:OpenMP::OpenMP_C>:OpenMP::OpenMP_C>)
-# Intel on Windows: OpenMP runtime DLL next to it (Python does not search PATH)
-if(PM_CL AND OpenMP_C_FOUND)
-  get_filename_component(PM_CC_DIR ${CMAKE_C_COMPILER} DIRECTORY)
-  find_file(PM_OMP_DLL libiomp5md.dll HINTS ${PM_CC_DIR} ${PM_CC_DIR}/../redist/intel64_win/compiler
-    REQUIRED)
-endif()
-add_custom_command(TARGET peakmom_bench POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:peakmom_bench> ${PM_OMP_DLL} ${PM_LIB})
-
 # ---- memcheck: every suite under valgrind, one process per check
 # label memcheck, excluded by test presets; make memcheck runs them.
 find_program(PM_VALGRIND valgrind)
@@ -199,40 +185,8 @@ if(PM_VALGRIND)
   set_tests_properties(${PM_MEMCHECK} PROPERTIES LABELS memcheck SKIP_RETURN_CODE 77)
 endif()
 
-# ---- Examples: handbook tutorial in C, C++, Fortran, Python, Octave
-# Same plate, same RCS.  MATLAB: build_mex.m.
-add_executable(example_c examples/plate.c)
-target_compile_options(example_c PRIVATE ${PM_CFLAGS})
-target_include_directories(example_c PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(example_c PRIVATE peakmom $<$<NOT:${PM_WIN}>:m>
-  $<$<TARGET_EXISTS:OpenMP::OpenMP_C>:OpenMP::OpenMP_C>)
-add_executable(example_f peakmom.f90 examples/plate.f90)
-target_compile_options(example_f PRIVATE ${PM_FSTD})
-target_link_libraries(example_f PRIVATE peakmom)
-target_link_options(example_f PRIVATE ${PM_FLINK})
-add_test(NAME example_c COMMAND example_c)
-add_test(NAME example_f COMMAND example_f)
-set(PM_EXAMPLES example_c example_f)
-include(CheckLanguage)
-check_language(CXX)
-if(CMAKE_CXX_COMPILER)
-  enable_language(CXX)
-  add_executable(example_cpp examples/plate.cpp)
-  if(PM_CL)
-    target_compile_options(example_cpp PRIVATE /std:c++14 /O2 /W4 /WX)
-  else()
-    target_compile_options(example_cpp PRIVATE -std=c++11 -O2 -Wall -Wextra -Wpedantic -Werror)
-  endif()
-  target_include_directories(example_cpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-  target_link_libraries(example_cpp PRIVATE peakmom)
-  add_test(NAME example_cpp COMMAND example_cpp)
-  list(APPEND PM_EXAMPLES example_cpp)
-endif()
+# ---- Octave gateway (bridge): peakmom.mex; MATLAB: build_mex.m
 find_package(Python3 COMPONENTS Interpreter)
-if(Python3_FOUND)
-  add_test(NAME example_py COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/examples/plate.py)
-  list(APPEND PM_EXAMPLES example_py)
-endif()
 find_program(PM_MKOCTFILE mkoctfile)
 find_program(PM_OCTAVE octave-cli)
 if(PM_MKOCTFILE AND PM_OCTAVE)
@@ -248,29 +202,16 @@ if(PM_OCTAVE_VERSION VERSION_GREATER_EQUAL 8.4)
   add_custom_command(OUTPUT ${PM_MEX} DEPENDS peakmom_mex.c
     COMMAND ${PM_MKOCTFILE} --mex -R2018a -Wall -Wextra $<$<BOOL:$ENV{CI}>:-Werror>
       -o ${PM_MEX} ${CMAKE_CURRENT_SOURCE_DIR}/peakmom_mex.c
-    COMMAND ${CMAKE_COMMAND} -E copy ${PM_MEX} ${CMAKE_CURRENT_SOURCE_DIR}/../lib/peakmom.mex)
+    COMMAND ${CMAKE_COMMAND} -E copy ${PM_MEX} ${PM_LIB}/peakmom.mex)
   add_custom_target(peakmom_mex ALL DEPENDS ${PM_MEX})
-  add_test(NAME example_octave COMMAND ${PM_OCTAVE} --norc --quiet --eval
-    "addpath('${CMAKE_RUNTIME_OUTPUT_DIRECTORY}'); addpath('${CMAKE_CURRENT_SOURCE_DIR}/examples'); plate")
-  list(APPEND PM_EXAMPLES example_octave)
-  add_test(NAME gateway_curved COMMAND ${PM_OCTAVE} --norc --quiet --eval
-    "addpath('${CMAKE_RUNTIME_OUTPUT_DIRECTORY}'); addpath('${CMAKE_CURRENT_SOURCE_DIR}/examples'); curved")
-  set_tests_properties(gateway_curved PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
-    PASS_REGULAR_EXPRESSION "curved gateway: 1")
   add_test(NAME build_mex COMMAND ${PM_OCTAVE} --norc --quiet --eval "addpath('${CMAKE_CURRENT_SOURCE_DIR}'); \
-build_mex; addpath('${CMAKE_CURRENT_SOURCE_DIR}/../lib'); disp(peakmom('version'))")
+build_mex; addpath('${PM_LIB}'); disp(peakmom('version'))")
   set_tests_properties(build_mex PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
     PASS_REGULAR_EXPRESSION "${PROJECT_VERSION_MAJOR} +${PROJECT_VERSION_MINOR} +${PROJECT_VERSION_PATCH}")
 endif()
-set_tests_properties(${PM_EXAMPLES} PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
-  PASS_REGULAR_EXPRESSION "0 deg[)] = +10[.]229")
-if(Python3_FOUND)
-  set_property(TEST example_py APPEND PROPERTY ENVIRONMENT PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR})
-  # icosphere benchmark self check; 77 (skip) without SciPy
-  add_test(NAME benchmark COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/benchmark/icosphere.py --check)
-  set_tests_properties(benchmark PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>" SKIP_RETURN_CODE 77)
-endif()
 
+# ---- Examples and benchmarks: ../benchmark (same build, same ctest)
+add_subdirectory(${PROJECT_SOURCE_DIR}/../benchmark ${CMAKE_BINARY_DIR}/benchmark)
 # ---- Install: library, C header, Fortran interface (source, .mod), Python package
 # Python package sits in the library directory (the loader searches it); package config
 # (peakmom::peakmom) and peakmom.pc.
@@ -311,11 +252,11 @@ ${CMAKE_INSTALL_LIBDIR}/lib$<TARGET_LINKER_FILE_BASE_NAME:peakmom>${CMAKE_SHARED
 endif()
 
 # ---- Install tests: install into build/<preset>/inst, then build the tutorials there via
-# find_package and pkg-config (examples/CMakeLists.txt) and import the Python package.
+# find_package and pkg-config (benchmark/examples/CMakeLists.txt) and import the Python package.
 add_test(NAME install COMMAND ${CMAKE_COMMAND} --install ${CMAKE_BINARY_DIR}
   --prefix ${CMAKE_BINARY_DIR}/inst --config $<CONFIG>)
 add_test(NAME consumer COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
-  ${CMAKE_CURRENT_SOURCE_DIR}/examples ${CMAKE_BINARY_DIR}/consumer --build-generator ${CMAKE_GENERATOR}
+  ${PROJECT_SOURCE_DIR}/../benchmark/examples ${CMAKE_BINARY_DIR}/consumer --build-generator ${CMAKE_GENERATOR}
   --build-makeprogram ${CMAKE_MAKE_PROGRAM} --build-options -DCMAKE_PREFIX_PATH=${CMAKE_BINARY_DIR}/inst -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
   -DCMAKE_Fortran_COMPILER=${CMAKE_Fortran_COMPILER} --test-command ${CMAKE_CTEST_COMMAND}
   --output-on-failure)

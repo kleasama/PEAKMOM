@@ -1,7 +1,7 @@
 ! Curved near class (handbook section 12.2): closest points of quadratic maps against
 ! closed forms; thin gaps (stacked paraboloid sheets, sphere shells) at frozen and fixed
 ! orders; near points and pairs at the frozen orders against literals of remainder 44
-! (curved/ prototype key, validation/near/ scripts).
+! (benchmark/curved/ prototype key).
 ! Runs the checks named on the command line.
 
 program test_cnear

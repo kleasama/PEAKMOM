@@ -22,7 +22,7 @@ import time
 
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, 'kernel'))
 import peakmom as pm  # noqa: E402
 import mie  # noqa: E402
 from sphere import ETA, RHAT, TH, UHAT, Mesh, dof_matrix, icosphere, moments, slots, solve  # noqa: E402
@@ -85,7 +85,7 @@ def run(level, ka, eps_r, mu_r, tande=0.0, tandm=0.0, order=0, sym=False):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('--levels', default='2,3')
+    ap.add_argument('--levels', default='1')
     ap.add_argument('--ka', default='1,2')
     ap.add_argument('--eps-r', type=float, default=4.0, help='relative permittivity')
     ap.add_argument('--mu-r', type=float, default=1.0, help='relative permeability')

@@ -1,7 +1,7 @@
 - id: quad.tables
   is: all rules are generated literals in pm_tables.f90; CI checks them against the generator
   doc: [tab:rules]
-  src: [kernel/src/pm_tables.f90, kernel/validation/gen_tables.py]
+  src: [kernel/src/pm_tables.f90, kernel/src/gen/gen_tables.py]
   tests: [test.rules]
   val: {gauss_max_n: 64}
   reuse: true
@@ -15,15 +15,15 @@
 - id: quad.dunavant
   is: Dunavant triangle rules, degree <= 17, positive weights, interior nodes
   doc: [tab:rules]
-  src: [kernel/validation/data/tri_rules.f90#dun_tab, kernel/src/pm_quadrature.f90#pm_tri_rule]
+  src: [kernel/src/gen/tri_rules.f90#dun_tab, kernel/src/pm_quadrature.f90#pm_tri_rule]
   uses: [quad.tables]
   tests: [test.rules]
   reuse: true
 - id: quad.orbits
   is: node-elimination triangle rules, even degree 18-40
   doc: [tab:rules]
-  src: [kernel/validation/data/tri_rules.f90#orbit_tab, kernel/src/pm_quadrature.f90#pm_tri_rule,
-        kernel/validation/tri_rules.py]
+  src: [kernel/src/gen/tri_rules.f90#orbit_tab, kernel/src/pm_quadrature.f90#pm_tri_rule,
+        kernel/src/gen/tri_rules.py]
   uses: [quad.tables]
   tests: [test.rules]
   reuse: true

@@ -1,7 +1,7 @@
 ! Triangle rule source tables, input of gen_tables.py (expanded into src/pm_tables.f90).
 ! Not compiled; the kernel reads only pm_tables.
 
-! Symmetric interior rules, even degrees 18 to 40 (validation/tri_rules.py).  Degree
+! Symmetric interior rules, even degrees 18 to 40 (gen/tri_rules.py).  Degree
 ! 18 + 2(i - 1): orbits orbit_first(i) to orbit_first(i + 1) - 1, orbit_npts(i) points.
 ! Orbit j: orbit_mult(j) points, weight orbit_tab(1, j); centroid, 3 permutations of
 ! (a, (1 - a)/2, (1 - a)/2) or 6 of (1 - a - b, a, b); a, b = orbit_tab(2:3, j).

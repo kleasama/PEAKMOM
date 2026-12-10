@@ -12,7 +12,7 @@ import tempfile
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+PHYS = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'sphere')
 CHILD = ('import sys, numpy as np; sys.path.insert(0, sys.argv[1]); import sphere as s; '
          'm = s.Mesh(*s.icosphere(1)); '
          'np.save(sys.argv[2], np.stack([b for k in (4.5, 4.5 + 0.5j) '
@@ -21,7 +21,7 @@ CHILD = ('import sys, numpy as np; sys.path.insert(0, sys.argv[1]); import spher
 
 def blocks(lib, out):
     env = dict(os.environ, PEAKMOM_DLL=os.path.abspath(lib))
-    subprocess.run([sys.executable, '-c', CHILD, HERE, out], env=env, check=True)
+    subprocess.run([sys.executable, '-c', CHILD, PHYS, out], env=env, check=True)
     return np.load(out)
 
 

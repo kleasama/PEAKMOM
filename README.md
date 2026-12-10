@@ -45,9 +45,11 @@ make build test     # gfortran >= 13, gcc, CMake >= 3.22, Ninja; libraries in li
 `docs/peakmom.pdf` (source `docs/peakmom.tex`): mathematics, API, routes, orders, accuracy, cost.
 Contributors: `CONTRIBUTING.md`.
 
-## Curved triangles (prototype)
+## Benchmarks and examples
 
-`curved/`: Python prototype of the pair classes, operators and callbacks on quadratic triangles, with the Fortran port design (handbook chapter 12). `make curved` runs its tests. Fortran port in progress: entries `peakmom_eval_tested_pair_curved` (far, touching and near pairs), `peakmom_eval_point_curved`, `peakmom_eval_pw_curved` (handbook section 12.8). `curved/pifa.py`: conformal PIFA benchmark with near pairs; `curved/view.py`: mesh view of sphere and PIFA (SVG, TikZ). `curved/tutorial.html`: interactive steps of the five pair classes (open in a browser).
+`benchmark/` (see `benchmark/README.md`): tutorial examples in five languages, sphere and PIFA benchmarks
+against reference solutions, CI gates, and the Python prototype of the curved routes. `docs/tutorial.html`:
+interactive steps of the five pair classes (open in a browser).
 
 ## Licence
 

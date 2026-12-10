@@ -25,7 +25,8 @@ import tempfile
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+ROOT = os.path.join(HERE, os.pardir, os.pardir)
+sys.path.insert(0, os.path.join(ROOT, 'benchmark', 'sphere'))
 CLASSES = ('self', 'edge', 'vertex', 'near', 'far', 'point', 'pw')
 COLS = ('2.4', '24')
 
@@ -57,7 +58,7 @@ def measure(exe, mesh, nt, pairs):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('--lib', default=os.path.join(HERE, os.pardir, os.pardir, 'lib', 'peakmom' + ('.dylib' if sys.platform == 'darwin' else '.so')))
+    ap.add_argument('--lib', default=os.path.join(ROOT, 'lib', 'peakmom' + ('.dylib' if sys.platform == 'darwin' else '.so')))
     ap.add_argument('--pairs', type=int, default=20)
     ap.add_argument('--level', type=int, default=2)
     ap.add_argument('--save', help='write the counts per pair to this JSON baseline')
@@ -74,7 +75,7 @@ if __name__ == '__main__':
     from sphere import icosphere, Mesh
     with tempfile.TemporaryDirectory() as tmp:
         exe = os.path.join(tmp, 'instr')
-        subprocess.check_call(['cc', '-O1', '-o', exe, os.path.join(HERE, 'instr.c'), '-I' + os.path.join(HERE, os.pardir),
+        subprocess.check_call(['cc', '-O1', '-o', exe, os.path.join(HERE, 'instr.c'), '-I' + os.path.join(ROOT, 'kernel'),
                                os.path.abspath(a.lib), '-Wl,-rpath,' + os.path.dirname(os.path.abspath(a.lib)), '-lm'])
         mesh = Mesh(*icosphere(a.level))
         nt = len(mesh.V)

@@ -30,16 +30,16 @@
   is: C/C++, Fortran, Python, MATLAB bindings; exported symbols
   doc: [tab:gate]
   src: [kernel/peakmom.h, kernel/peakmom.f90, kernel/peakmom.py, kernel/peakmom_mex.c,
-        kernel/exports.def, kernel/build_mex.m, kernel/examples/curved.m]
+        kernel/exports.def, kernel/build_mex.m, benchmark/examples/curved.m]
   tests: [test.c, test.examples]
 - id: api.threads
   is: library is serial and reentrant; caller threads the pairs, one writer per block
   doc: [sec:threads, tab:threads]
-  src: [kernel/examples/plate.c]
+  src: [benchmark/examples/plate.c]
   tests: [test.threads]
 - id: api.example
   is: PEC plate in C, C++, Fortran, Python, MATLAB
   doc: [sec:example]
-  src: [kernel/examples/plate.c, kernel/examples/plate.cpp, kernel/examples/plate.f90,
-        kernel/examples/plate.py, kernel/examples/plate.m]
+  src: [benchmark/examples/plate.c, benchmark/examples/plate.cpp, benchmark/examples/plate.f90,
+        benchmark/examples/plate.py, benchmark/examples/plate.m]
   uses: [basis.rwg, api.tested_pair, api.pw]

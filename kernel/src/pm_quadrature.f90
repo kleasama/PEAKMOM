@@ -1,4 +1,4 @@
-! Rules, all fixed at compile time in pm_tables (validation/gen_tables.py): Gauss-Legendre
+! Rules, all fixed at compile time in pm_tables (src/gen/gen_tables.py): Gauss-Legendre
 ! on [0, 1]; symmetric triangle rules of degree 1 to 40 (Dunavant to 17, orbit rules 18 to
 ! 40); collapsed Gauss rules of degree 18 to 40.  Panelled sinh-mapped Gauss-Legendre on
 ! an interval.  Libm-free pm_fexp, pm_flog, pm_fatan2.

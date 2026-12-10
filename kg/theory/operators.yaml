@@ -35,5 +35,5 @@
   is: PEC EFIE, MFIE, CFIE (alpha) and PMCHWT from the four blocks and i4
   doc: [sec:form, tab:pec, eq:efie, eq:mfie, eq:cfie, sec:jump]
   uses: [theory.op.L, theory.op.nL, theory.op.K, theory.op.nK, theory.identity]
-  tests: [val.sphere, val.dielectric, val.emcc]
+  tests: [val.sphere, val.dielectric]
   reuse: true

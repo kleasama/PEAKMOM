@@ -1,6 +1,6 @@
 ! Rotated source n x f on curved triangles (handbook section 12.5): weights; flat nodes
 ! against the planar entry with the source n x RWG, all classes; near pair and point
-! potentials against fine rules (literals from validation/curved_reference.py rot); frozen
+! potentials against fine rules (literals from test/gen/curved_reference.py rot); frozen
 ! against forced orders for RWG and tables of order 2, 3; identity terms; static moments
 ! of high degree; series level of the mild band and its path; status.
 ! Runs the checks named on the command line.

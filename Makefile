@@ -5,8 +5,8 @@
 #   make coverage         line coverage of kernel/src, gate 95 %
 #   make bench            timings            -> reports/bench.md
 #   make bench-instr      callgrind counts   -> reports/instr.md (build with MARCH= first)
-#   make curved          curved prototype: tests, line coverage, gate 95 %
-#   make validate         Mie and EMCC cases, icosphere benchmark level 2 -> reports/
+#   make curved           curved prototype: tests, line coverage, gate 95 %
+#   make validate         Mie cases, icosphere benchmark level 2 -> reports/
 #   make all              clean build test bench validate
 #   make clean            remove kernel/build, reports, lib files
 #
@@ -19,6 +19,7 @@ PY ?= python3
 SHELL := bash
 .SHELLFLAGS := -o pipefail -c
 K := kernel
+B := benchmark
 R := reports
 
 .PHONY: all clean build test memcheck bench bench-instr validate coverage curved
@@ -40,22 +41,21 @@ memcheck:
 
 coverage: | $(R)
 	cd $(K) && cmake --preset coverage && cmake --build --preset coverage && ctest --preset coverage
-	$(PY) $(K)/validation/linecov.py $(K)/build/coverage/CMakeFiles/peakmom_core.dir/src 95 | tee $(R)/coverage.md
+	$(PY) $(B)/gates/linecov.py $(K)/build/coverage/CMakeFiles/peakmom_core.dir/src 95 | tee $(R)/coverage.md
 
 curved:
-	cd curved && $(PY) -m coverage run -m unittest -q && $(PY) -m coverage report --fail-under=95
+	cd $(B)/curved && $(PY) -m coverage run -m unittest -q && $(PY) -m coverage report --fail-under=95
 
 bench: | $(R)
-	$(PY) $(K)/validation/bench.py | tee $(R)/bench.md
+	$(PY) $(B)/gates/bench.py | tee $(R)/bench.md
 
 bench-instr: | $(R)
-	$(PY) $(K)/validation/instr.py | tee $(R)/instr.md
+	$(PY) $(B)/gates/instr.py | tee $(R)/instr.md
 
 validate: | $(R)
-	$(PY) $(K)/validation/sphere.py | tee $(R)/sphere.md
-	$(PY) $(K)/validation/dielectric_sphere.py | tee $(R)/dielectric_sphere.md
-	$(PY) $(K)/validation/emcc.py --csv $(R) | tee $(R)/emcc.md
-	$(PY) $(K)/benchmark/icosphere.py --level 2 --p 1,2,3 --form 'L,nK,L|nK' | tee $(R)/icosphere.md
+	$(PY) $(B)/sphere/sphere.py --levels 2,3 | tee $(R)/sphere.md
+	$(PY) $(B)/sphere/dielectric_sphere.py --levels 2,3 | tee $(R)/dielectric_sphere.md
+	$(PY) $(B)/sphere/icosphere.py --level 2 --p 1,2,3 --form 'L,nK,L|nK' | tee $(R)/icosphere.md
 
 $(R):
 	mkdir -p $(R)

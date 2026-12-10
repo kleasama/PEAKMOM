@@ -409,7 +409,7 @@ blocks as \code{(nbf\_t, nbf\_s)} arrays and caller tables as \code{fk} $(nbf,M,
 \label{sec:threads}
 The entries are pure: no state, no initialisation call, no thread. Call them from any number of
 threads. Parallel fill: one writer per pair block, then a serial assembly
-(\code{examples/plate.c}); the matrix is then bitwise the same for any thread count. Do not add
+(\code{benchmark/examples/plate.c}); the matrix is then bitwise the same for any thread count. Do not add
 blocks into $Z$ from many threads: the sum order, and so the bits, change.
 \begin{table}[H]
 \centering
@@ -481,7 +481,7 @@ CFIE \eqref{eq:cfie} & 9; \code{L|nK} & $\alpha\eta Z^{L}_{ab}+(1-\alpha)\eta\bi
 Plane wave $\vc E^{inc}=E_0\hat{\vc e}\,e^{\ii k\hat{\vc d}\cdot\vc r}$, $\vc H^{inc}=\eta^{-1}\hat{\vc d}\times\vc E^{inc}$:
 $V^E_a=E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$,
 $V^H_a=\frac{E_0}{\eta}\sum_j\big(\vc f_a(p_j)\cdot(\nrm\times(\hat{\vc d}\times\hat{\vc e}))\big)P_j(\hat{\vc d})$.
-\code{validation/sphere.py} checks all three ($\alpha=\tfrac12$) against the Mie series.
+\code{benchmark/sphere/sphere.py} checks all three ($\alpha=\tfrac12$) against the Mie series.
 
 \paragraph{Penetrable body (PMCHWT).}
 Body ($k_2$, $\eta_2$) in medium 1 ($k_1$, $\eta_1$). With the principal-value blocks of both media:
@@ -496,7 +496,7 @@ No $i_4$: the exterior and interior traces cancel.
 
 \section{Example: PEC plate}
 \label{sec:example}
-\code{kernel/examples} holds one program in C, C++, Fortran, Python and MATLAB/Octave: bistatic
+\code{benchmark/examples} holds one program in C, C++, Fortran, Python and MATLAB/Octave: bistatic
 RCS of a $1\lambda\times1\lambda$ PEC plate by RWG Galerkin EFIE. \code{ctest} runs each. Steps:
 \begin{enumerate}
 \item The caller meshes the plate; the library sees only $3\times3$ vertex arrays.
@@ -846,7 +846,7 @@ $((1-u)(1-v),u,(1-u)v)$, weights $2A(1-u)w_uw_v$. Blocks of 64 directions share 
 \section{Quadrature}
 \label{sec:quad}
 Every rule and constant is a Fortran \code{parameter}: no table is built at run time, no
-initialisation call. \code{validation/gen\_tables.py} writes \code{pm\_tables.f90}; CI compares
+initialisation call. \code{kernel/src/gen/gen\_tables.py} writes \code{pm\_tables.f90}; CI compares
 the file with a fresh run. Derived values (points, weights, weighted shapes) are literals,
 bitwise equal to IEEE double arithmetic on the source literals: large constant expressions
 exhaust the memory of ifx. Triangle weights sum to 1.
@@ -859,10 +859,10 @@ rule & range & source of the values\\
 \midrule
 Gauss--Legendre on $[0,1]$ & $n=1$ to 64 & \code{gen\_tables.py}: Newton in 40 digits, rounded to
 nearest (\code{pm\_tables})\\
-Dunavant & degree 1 to 17 & orbit literals (\code{validation/data/tri\_rules.f90}); points by
+Dunavant & degree 1 to 17 & orbit literals (\code{src/gen/tri\_rules.f90}); points by
 \code{gen\_tables.py}\\
-Node elimination & even degree 18 to 40, 67 to 294 points & orbits of \code{validation/tri\_rules.py}
-in \code{data/tri\_rules.f90}; points by \code{gen\_tables.py}\\
+Node elimination & even degree 18 to 40, 67 to 294 points & orbits of \code{src/gen/tri\_rules.py}
+in \code{tri\_rules.f90}; points by \code{gen\_tables.py}\\
 Collapsed Gauss & degree 18 to 40 & \code{gen\_tables.py} on the Gauss table\\
 Far weighted shapes & $p=1$ to 3; all triangle rules; edge rules $n\le21$ &
 \code{gen\_tables.py} (\code{pm\_tables})\\
@@ -1216,8 +1216,8 @@ plane wave & nodes, $\vc e_2$, $\vc e_3$, $2A$ (3), $N_j$, weights (6) & $\ast$ 
 \legend{$|k|\diam=2.4$,$|k|\diam=24$}
 \end{axis}
 \end{tikzpicture}
-\caption{Cost per call: callgrind instructions of \code{validation/instr.py} (SSE2 library, frozen
-orders, \code{L} and \code{nK} of RWG pairs; baseline \code{data/instr.json}). Point: potentials at
+\caption{Cost per call: callgrind instructions of \code{benchmark/gates/instr.py} (SSE2 library, frozen
+orders, \code{L} and \code{nK} of RWG pairs; baseline \code{gates/instr.json}). Point: potentials at
 one point $0.1\diam$ above the centroid. Plane wave: per direction, $n$ directions in one call.}
 \label{fig:cost}
 \end{figure}
@@ -1274,8 +1274,8 @@ Table~\ref{tab:bench}.
 
 \section{Solve modes}
 \label{sec:bench}
-\code{kernel/benchmark/icosphere.py} solves the PEC sphere with the formulations of
-Table~\ref{tab:benchmode} (\code{-{}-form}) and compares the result with the Mie series. Fill: \code{benchmark/fill.c}, the caller-side OpenMP
+\code{benchmark/sphere/icosphere.py} solves the PEC sphere with the formulations of
+Table~\ref{tab:benchmode} (\code{-{}-form}) and compares the result with the Mie series. Fill: \code{benchmark/fill/fill.c}, the caller-side OpenMP
 fill of Section~\ref{sec:threads}.
 
 \paragraph{Basis.} Raviart--Thomas functions of degree $p$ on each flat triangle, by the Piola map
@@ -1430,12 +1430,12 @@ order 32 (\code{order=32}); a pair is kept only if order 28 agrees with it withi
 
 \section{Contract}
 At the frozen orders, $\varepsilon\le10^{-6}$ for good and fair triangles, $|k|\diam$ from 0.5 to 24, in
-every class of \code{kernel/validation/accuracy.py}: self, edge, small-angle edge, vertex,
+every class of \code{benchmark/gates/accuracy.py}: self, edge, small-angle edge, vertex,
 small-angle vertex, near, close and far; vertex pairs meet only at the shared vertex. Good: all angles above $15^\circ$. Fair: aspect
 ratio 3 to 20. The script passes on seeds 1, 2, 4 and 5, with 24 pairs per class and
 $|k|\diam=0.5$, 3, 12, 24:
 \begin{lstlisting}
-python3 kernel/validation/accuracy.py --n 24 --kd 0.5,3,12,24 --seed 1
+python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --seed 1
 \end{lstlisting}
 It exits 1 if a good or fair pair exceeds the target. The ctest suite \code{accuracy} holds the default
 orders within $10^{-6}$ of the independent reference of \code{kernel/test/reference.txt} and
@@ -1600,7 +1600,7 @@ target & action\\
 \code{make build test} & Build the \code{release} preset and run ctest.\\
 \code{make memcheck} & The suites under valgrind (label \code{memcheck}).\\
 \code{make coverage} & Instrumented build, ctest, line coverage; fails below 95\,\%.\\
-\code{make validate} & \code{sphere.py}, \code{dielectric\_sphere.py}, \code{emcc.py}, \code{icosphere.py} level 2.\\
+\code{make validate} & \code{sphere.py}, \code{dielectric\_sphere.py} levels 2, 3; \code{icosphere.py} level 2.\\
 \code{make bench}, \code{bench-instr} & \code{bench.py}, \code{instr.py}.\\
 \code{make all} & \code{clean build test bench validate}.\\
 \code{make clean} & Remove \code{kernel/build}, \code{reports}, \code{lib} files.\\
@@ -1645,30 +1645,36 @@ with CMake and pkg-config; Python import from the install tree.\\
 \end{table}
 Line coverage of the library (\code{make coverage}, \code{linecov.py}): gate 95\,\%.
 
-\section{Validation scripts}
-\code{kernel/validation} (Python with NumPy, SciPy; \code{reference.py} needs numba).
+\section{Scripts}
+Folders under \code{benchmark} (Python with NumPy, SciPy; \code{reference.py} needs numba), except the
+generators in \code{kernel/src/gen} and \code{kernel/test/gen}. Each script runs with no arguments;
+\code{-{}-help} lists the options.
 \begin{table}[H]
 \centering
 \caption{Scripts.}\label{tab:scripts}
-\begin{tabular}{@{}lp{116mm}@{}}
+\begin{tabular}{@{}llp{100mm}@{}}
 \toprule
-script & purpose\\
+folder & script & purpose\\
 \midrule
-\code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
-\code{reference.py} & Independent integrator (coordinate maps only); writes \code{test/reference*.txt}.\\
-\code{sphere.py} & PEC sphere by EFIE, MFIE, CFIE against the Mie series.\\
-\code{dielectric\_sphere.py} & Penetrable sphere by PMCHWT against the Mie series.\\
-\code{coated\_sphere.py} & Coated sphere, dipole in the film, two-interface PMCHWT (Section~\ref{sec:cv-coated}).\\
-\code{coated\_series.py} & Exact series of the coated sphere with a current element (module, self-test).\\
-\code{mie.py} & Mie series (module).\\
-\code{emcc.py} & EMCC almond and ogive, monostatic RCS by CFIE.\\
-\code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{data/instr.json}.\\
-\code{bench.py} & Microseconds per pair by class.\\
-\code{linecov.py} & Line coverage from gcov.\\
-\code{vec.py} & Fails when a loop after \code{!\ vec} does not vectorise (gfortran opt-info).\\
-\code{bits.py} & Fails when two libraries (e.g.\ SSE2, AVX2 + FMA) differ by $>10^{-7}$ of a block.\\
-\code{tri\_rules.py} & Makes and checks the node-elimination triangle rules.\\
-\code{gen\_tables.py} & Writes \code{src/pm\_tables.f90} (Table~\ref{tab:rules}).\\
+\code{sphere} & \code{icosphere.py} & PEC sphere benchmark (Chapter~\ref{ch:bench}).\\
+& \code{sphere.py} & PEC sphere by EFIE, MFIE, CFIE against the Mie series.\\
+& \code{dielectric\_sphere.py} & Penetrable sphere by PMCHWT against the Mie series.\\
+& \code{coated\_sphere.py} & Coated sphere, dipole in the film, two-interface PMCHWT (Section~\ref{sec:cv-coated}).\\
+& \code{coated\_series.py} & Exact series of the coated sphere with a current element (module, self-test).\\
+& \code{curved\_sphere.py} & Curved sphere through the curved entries against Mie.\\
+& \code{mie.py} & Mie series (module).\\
+\code{pifa} & \code{curved\_pifa.py} & Conformal PIFA through the curved entries.\\
+\code{fill} & \code{fill.c} & Caller-side OpenMP fill (\code{lib/peakmom\_bench}).\\
+\code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
+& \code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{instr.json}.\\
+& \code{bench.py} & Microseconds per pair by class.\\
+& \code{linecov.py} & Line coverage from gcov.\\
+& \code{vec.py} & Fails when a loop after \code{!\ vec} does not vectorise (gfortran opt-info).\\
+& \code{bits.py} & Fails when two libraries (e.g.\ SSE2, AVX2 + FMA) differ by $>10^{-7}$ of a block.\\
+\code{src/gen} & \code{tri\_rules.py} & Makes and checks the node-elimination triangle rules.\\
+& \code{gen\_tables.py} & Writes \code{src/pm\_tables.f90} (Table~\ref{tab:rules}).\\
+\code{test/gen} & \code{reference.py} & Independent integrator (coordinate maps only); writes \code{test/reference*.txt}.\\
+& \code{curved\_reference.py} & Literals of the curved suites from the prototype.\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1905,7 +1911,7 @@ flat input & near pair of the planar tests: $10^{-6}$ of the planar entry at fro
 at order 16 against planar order 32\\
 reciprocity & \code{L}, \code{K} of $(T,T')$ against $(T',T)$: $10^{-6}$\\
 PIFA, size 0.1 & $Z_{in}=10.2209394298+8.8300063561\,\ii$; prototype $10.2209389260+8.8300062039\,\ii$.
-Sizes 0.17, 0.25 and $p=2$: equal to 9 digits (\code{validation/curved\_pifa.py})\\
+Sizes 0.17, 0.25 and $p=2$: equal to 9 digits (\code{benchmark/pifa/curved\_pifa.py})\\
 curvature limit & $\tilde{\vc G}$ not positive definite at a test point (point beyond the centre of
 curvature of $T'$): \code{INVALID\_ARGUMENT}\\
 \bottomrule
@@ -2273,8 +2279,7 @@ self & 1 & 8, 7, 6, 10 & 8, 7, 7, 10 & 9, 9, 9, 10 & 11, 11, 11, 11 & 13, 13, 13
 \begin{table}[H]
 \centering
 \caption{Frozen near orders of the library (\code{pm\_cnear\_order}, \code{point\_rem},
-\code{point\_d}) and worst errors on the near corpus
-(\code{benchmark/curved/opt/near/}): pairs stacked, shells, offset, folded (PIFA-like), gap 0.001 to
+\code{point\_d}) and worst errors on the near corpus: pairs stacked, shells, offset, folded (PIFA-like), gap 0.001 to
 0.23, sagitta / chord to 0.15, pairs that cross left out; points at 0.0001 to 0.8 of the diameter.
 Least orders with error $\le3\cdot10^{-7}$ on the training seeds; errors on held-out seeds against outer
 24 / remainder 36 (pairs, error of Section~\ref{sec:cv-orders}) and remainder 44 or the collapsed far
@@ -2520,9 +2525,9 @@ memory & stack per call at most 0.6\,MB (Windows default: 1\,MB). Heap: far rule
 \begin{table}[H]
 \centering
 \caption{Time of one pair [ms], frozen orders, $\kappa_d=2$, \code{L} / four blocks, one core (AVX2), best
-of 5 (\code{benchmark/curved/corpus/timing.py}; Python call included: 0.03\,ms). Far: gap 2.5 diameters.
+of 5 (Python call included: 0.03\,ms). Far: gap 2.5 diameters.
 Near: stacked sheets, gap 0.1. Solves, fill / wall seconds, best of 5: sphere level 1, $p=1$
-(\code{curved\_sphere.py 1 1}) 1.2 / 1.8; level 2, $p=2$ 15.5 / 15.9; PIFA size 0.1 (\code{curved\_pifa.py})
+(\code{curved\_sphere.py}) 1.2 / 1.8; level 2, $p=2$ 15.5 / 15.9; PIFA size 0.1 (\code{curved\_pifa.py})
 4.9 / 5.2. A curved near pair costs 12 to 23 times the planar near pair of the same flat
 triangles.}\label{tab:cv-time}
 \begin{tabular}{@{}llll@{}}
@@ -2544,8 +2549,7 @@ near & 11 / 21 & 18 / 43 & 25 / 64\\
 Far pair: $60^\circ$ triangle, mid nodes 0.08 of the height along the normal, source moved; four blocks plain;
 points: 100 points (four potentials); plane wave: 100 directions. Near: paraboloid sheets $z=c(x^2+y^2)$,
 source moved by $(0.3, 0.2)$ and the gap; $q=0.0375$ is out of the mild band, $q=0.0125$ in it; $p=3$: 10
-table functions; four blocks plain or rotated as listed; orders of Table~\ref{tab:cv-nord}
-(\code{benchmark/curved/opt/near/cg.sh}).}\label{tab:cv-instr}
+table functions; four blocks plain or rotated as listed; orders of Table~\ref{tab:cv-nord}.}\label{tab:cv-instr}
 \small
 \begin{tabular}{@{}lllll@{}}
 \toprule
@@ -2605,7 +2609,7 @@ blocks come from the library entry (Section~\ref{sec:cv-port}). Mesh: Figure~\re
 \begin{table}[H]
 \centering
 \caption{Curved unit sphere, level 1, $ka=4.5$, all moments from the library entries
-(\code{validation/curved\_sphere.py}): RMS error of the RCS as Table~\ref{tab:cv-mie};
+(\code{benchmark/sphere/curved\_sphere.py}): RMS error of the RCS as Table~\ref{tab:cv-mie};
 extinction $|\vc E_s+\vc E_i|/|\vc E_i|$, $|\vc H_s+\vc H_i|/|\vc H_i|$,
 largest of three points inside the sphere (zero for the exact current).}\label{tab:cv-fmie}
 \begin{tabular}{@{}llrrr@{}}
@@ -2692,14 +2696,14 @@ The centred expansion and \eqref{eq:cv-jdown}, second line, avoid both.\\
 \bottomrule
 \end{tabular}
 \end{table}
-Prototype commands: \code{python3 curved/pifa.py [size] [p] [flat]};\\
-\code{python3 curved/view.py sphere|pifa <level|size> <out.svg|out.tex> [flat]}.\\
-Library: \code{validation/curved\_pifa.py}.
+Prototype commands (in \code{benchmark/curved}): \code{python3 pifa.py [size] [p] [flat]};\\
+\code{python3 view.py sphere|pifa <level|size> <out.svg|out.tex> [flat]}.\\
+Library: \code{benchmark/pifa/curved\_pifa.py}.
 
 \section{Coated sphere with a dipole}
 \label{sec:cv-coated}
 A thin lossy film on a lossy magnetic sphere; a current element in the film
-(\code{coated\_sphere.py} in \code{kernel/validation}). Each film triangle has a near partner across the film at gap $d$:
+(\code{benchmark/sphere/coated\_sphere.py}). Each film triangle has a near partner across the film at gap $d$:
 the near route sets the error if it is weak.
 \begin{table}[H]
 \centering
@@ -2808,19 +2812,19 @@ Mesh resolution of the source, not the kernel.\\
 \bottomrule
 \end{tabular}
 \end{table}
-Commands (\code{kernel/validation}):\\
+Commands (\code{benchmark/sphere}):\\
 \code{python3 coated\_series.py} (self-test)\\
 \code{python3 coated\_sphere.py --geo flat,curved --levels 1,2 --p 1 --d 0.02 [--order -1] [--phi0 0.3]}
 
 
 \section{Source map, prototype and limits}
 \label{sec:cv-proto}
-\code{curved/} holds a Python (NumPy) prototype of the routes of this chapter on quadratic triangles. It is
+\code{benchmark/curved/} holds a Python (NumPy) prototype of the routes of this chapter on quadratic triangles. It is
 not part of the library or of the C ABI. It is the slow, high-order reference: the literals of the Fortran
-tests come from it (\code{validation/curved\_reference.py}); it also runs the Mie, PIFA and accuracy
+tests come from it (\code{kernel/test/gen/curved\_reference.py}); it also runs the Mie, PIFA and accuracy
 studies. Its touching rule has no sinh maps. Tests: \code{make curved} (line coverage gate 95\,\%). Commands:
-\code{python3 curved/run.py 1 2 [MFIE]} (Mie), \code{python3 curved/accuracy.py --p 1}; interactive steps of
-the five classes: \code{curved/tutorial.html}.
+\code{python3 benchmark/curved/run.py 1 2 [MFIE]} (Mie), \code{python3 benchmark/curved/accuracy.py --p 1}; interactive steps of
+the five classes: \code{docs/tutorial.html}.
 \begin{table}[H]
 \centering
 \caption{Source map: equation or route, Fortran routine (\code{pm\_curved.f90} unless marked \code{cn}:

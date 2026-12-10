@@ -31,7 +31,7 @@
 - id: flow.share
   is: callgrind cost share per call, split into quadrature, compose and black box
   doc: [tab:share]
-  src: [kernel/validation/instr.c]
+  src: [benchmark/gates/instr.c]
   uses: [val.instr]
 - id: flow.rejected
   is: "far-route changes measured and not kept: reduced F, yF basis (fill +6 %); tri_dist skip (fill -1 %)"

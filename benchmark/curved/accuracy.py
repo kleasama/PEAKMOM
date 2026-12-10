@@ -2,7 +2,7 @@
 
     python3 accuracy.py [--n 6] [--kd 0.5,3,12] [--p 2] [--target 1e-6] [--seed 1]
 
-Classes and shapes as kernel/validation/accuracy.py.  Each triangle of diameter 1 lies on a quadric with
+Classes and shapes as benchmark/gates/accuracy.py.  Each triangle of diameter 1 lies on a quadric with
 principal curvatures up to CURV (the 80-triangle icosphere has 0.6).  Error of a pair:
 max|Z - Z*| / max(max|Z*|, 1e-3 max|L*|) over the four blocks; truth Z* at high orders, kept only when a
 second high order agrees within target/10.
