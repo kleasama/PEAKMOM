@@ -16,6 +16,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import layered as la                    # noqa: E402
+import view as mv                      # noqa: E402
 
 C0 = 299792458.0
 FORMS, GEOS, MATERIALS = ('EFIE', 'MFIE', 'CFIE'), ('flat', 'curved'), ('dielectric', 'pec', 'pmc')
@@ -73,7 +74,7 @@ def compute(g, progress=print):
     progress('series')
     ref = ls.reference()
     th = np.radians(np.linspace(0.0, 180.0, 181))
-    out = dict(theta=np.degrees(th), times=times, N=m.N)
+    out = dict(theta=np.degrees(th), times=times, N=m.N, model=m)
     for name, ph in (('phi0', 0.0), ('phi90', np.pi/2)):
         rh = np.stack([np.sin(th)*np.cos(ph), np.sin(th)*np.sin(ph), np.cos(th)], 1)
         out[name] = (m.far(x, rh, 0, ls.spec['order'], int(g['threads'])), ref.far(rh))
@@ -113,9 +114,14 @@ def db(x, floor=1e-30):
 
 
 def plot(fig, res, view):
-    """Draws view 'far', 'line' or 'map' of res on a matplotlib figure."""
+    """Draws view 'far', 'line', 'map' or 'mesh' of res on a matplotlib figure."""
     fig.clear()
-    if view == 'far':
+    if view == 'mesh':
+        ax = fig.add_subplot(111, projection='3d')
+        mv.draw(ax, res['model'], cut=(0, -1, 0))
+        ax.view_init(elev=20, azim=-80)
+        ax.set_title(f"mesh, -y half cut away: {res['N']} unknowns")
+    elif view == 'far':
         ax = fig.add_subplot(111)
         for name, lab, col in (('phi0', r'$\phi=0$', 'C0'), ('phi90', r'$\phi=90°$', 'C1')):
             F, Fr = res[name]
@@ -282,7 +288,8 @@ def window(spec=None, loop=True):
             top = ttk.Frame(f)
             top.pack(fill='x')
             self.view = tk.StringVar(value='far')
-            for v, t in (('far', 'bistatic RCS / far field'), ('line', 'near field, line'), ('map', 'near field, map')):
+            for v, t in (('far', 'bistatic RCS / far field'), ('line', 'near field, line'), ('map', 'near field, map'),
+                         ('mesh', 'mesh')):
                 ttk.Radiobutton(top, text=t, value=v, variable=self.view, command=self.draw).pack(side='left', padx=4)
             self.info = tk.StringVar(value='')
             ttk.Label(f, textvariable=self.info).pack(fill='x', padx=4)

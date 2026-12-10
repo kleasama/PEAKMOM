@@ -76,3 +76,10 @@
   is: ctest pifa; Zin vs the old per-pair library path (1e-11 curved), power balance, thread bits, CLI
   doc: [sec:pifa, tab:suites]
   src: [benchmark/pifa/test_conformal.py]
+- id: bench.view
+  is: mesh view of engine surfaces; colour per face or masked part; curved edges; cut for nested shells
+  doc: [sec:view]
+  src: [benchmark/mom_core/view.py#draw, benchmark/mom_core/view.py#polygons]
+  uses: [bench.engine]
+  tests: [bench.model_check]
+  reuse: true

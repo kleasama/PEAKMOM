@@ -1,5 +1,6 @@
-// PEAKMOM tutorial in C++: bistatic RCS of a PEC plate of 1 x 1 wavelengths, RWG Galerkin
-// EFIE (e^{-iwt}); complex data cross peakmom.h as std::complex<double>.
+// PEAKMOM tutorial in C++: bistatic RCS of a 1 x 1 wavelength PEC plate, RWG Galerkin EFIE.
+// Build: c++ -std=c++11 plate.cpp $(pkg-config --cflags --libs peakmom).
+// Prints sigma( 0 deg) = 10.229 dB.  e^{-iwt}; complex data cross peakmom.h as std::complex<double>.
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -13,8 +14,8 @@
 using cplx = std::complex<double>;
 constexpr int N = 8, NT = 2 * N * N;
 constexpr double PI = 3.14159265358979323846, ETA = 376.730313668;
-static double verts[NT][9];  // 1. triangles: 3 vertices x 3 coordinates
-static int tri[NT][3], dof[NT][3], n;  // 2. signed unknown +-(1..n) per half function, 0: rim
+static double verts[NT][9];  // triangles: 3 vertices x 3 coordinates
+static int tri[NT][3], dof[NT][3], n;  // signed unknown +-(1..n) per half function, 0: rim
 
 // An exception unless st is PEAKMOM_OK.
 static void check(int st) {
@@ -37,8 +38,7 @@ static void rwg(const double *v, double *fk) {
   }
 }
 
-// 5. <f, u exp(ik d.r)> over the unknowns, from the plane-wave moments P_j and the nodal values
-//    fk[c + 3*(j + 3*a)] of the half functions f_a.
+// 5. Excitation: <f, u exp(ik d.r)> per unknown, from the plane-wave moments.
 static std::vector<cplx> tested_wave(const double *u, const double *d, double k) {
   std::vector<cplx> out(n);
   double fk[27];
@@ -79,7 +79,7 @@ static std::vector<cplx> solve(std::vector<cplx> Z, std::vector<cplx> b) {
 int main() try {
   const double k = 2 * PI, xhat[3] = {1, 0, 0}, down[3] = {0, 0, -1};
 
-  // 1. Mesh (the caller's): lower triangles of the cells, then the upper ones.
+  // 1. Mesh: the caller's; the library sees each triangle as 3 x 3 vertex coordinates.
   for (int c = 0; c < N * N; c++) {
     int i0 = c / N * (N + 1) + c % N, lo[3] = {i0, i0 + 1, i0 + N + 2},
         up[3] = {i0, i0 + N + 2, i0 + N + 1};
@@ -91,7 +91,7 @@ int main() try {
       verts[t][3 * a + 1] = double(tri[t][a] / (N + 1)) / N;
     }
 
-  // 2. RWG unknowns: the half functions of the two triangles of an interior edge, + and -.
+  // 2. RWG unknowns: the two half functions of an interior edge, signed + and -.
   for (int t = 0; t < NT; t++)
     for (int a = 0; a < 3; a++)
       for (int s = 0; s < t; s++)
@@ -100,7 +100,7 @@ int main() try {
               tri[s][(b + 2) % 3] == tri[t][(a + 1) % 3])
             dof[s][b] = ++n, dof[t][a] = -n;
 
-  // 3-4. Each pair of triangles, zl[a + 3*b] = <f_a, L f_b>, into eta Z I = V.
+  // 3-4. Pair blocks zl[a + 3*b] = <f_a, L f_b>, added into Z = eta T L T^T; solve Z I = V.
   std::vector<cplx> Z(n * n);
   cplx zl[9];
   for (int s = 0; s < NT; s++)
@@ -117,7 +117,7 @@ int main() try {
     }
   std::vector<cplx> cur = solve(std::move(Z), tested_wave(xhat, down, k));
 
-  // 6. sigma/lambda^2 of the theta component in the plane phi = 0: far field at d = -r.
+  // 6. RCS: far field from the step-5 moments at d = -r; sigma/lambda^2 of E_theta, phi = 0.
   for (int deg = 0; deg <= 60; deg += 30) {
     double th = deg * PI / 180, that[3] = {std::cos(th), 0, -std::sin(th)},
            mr[3] = {-std::sin(th), 0, -std::cos(th)};

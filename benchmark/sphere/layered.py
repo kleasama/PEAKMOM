@@ -11,6 +11,7 @@ Spec (JSON-like dict; the GUI writes the same):
                           z, p: [px, py, pz], amp}
 python3 layered.py                        default case, flat
 python3 layered.py --geo curved --p 2     options: --help
+python3 layered.py --mesh mesh.png        mesh view only (needs matplotlib)
 """
 import argparse
 import json
@@ -25,6 +26,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core')]
 import engine as en                                     # noqa: E402
 import model as mo                                      # noqa: E402
 import series as se                                     # noqa: E402
+import view                                             # noqa: E402
 from sphere import icosphere                            # noqa: E402
 
 DEFAULT = dict(k0=2.0, background=(1, 1),
@@ -140,6 +142,16 @@ class LayeredSphere:
                     N=m.N, far=float(far), near=float(near), **{k: round(v, 2) for k, v in t.items()})
 
 
+def mesh(spec, png):
+    """Mesh view of the spec's model, the -y half cut away, to png."""
+    from matplotlib.figure import Figure
+    fig = Figure(figsize=(6, 6), layout='constrained')
+    ax = fig.add_subplot(projection='3d')
+    view.draw(ax, LayeredSphere(spec).model(), cut=(0, -1, 0))
+    ax.view_init(elev=20, azim=-80)
+    fig.savefig(png, dpi=110)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--spec', help='JSON file with the spec (default: the built-in case)')
@@ -152,6 +164,7 @@ def main(argv=None):
     ap.add_argument('--threads', type=int, default=0, help='0: all')
     ap.add_argument('--max-far', type=float, help='exit 1 when a far-field error exceeds this')
     ap.add_argument('--json', action='store_true', help='one JSON line per run')
+    ap.add_argument('--mesh', help='write the mesh view of the first case to this PNG and stop')
     a = ap.parse_args(argv)
     spec = dict(DEFAULT)
     if a.spec:
@@ -164,6 +177,11 @@ def main(argv=None):
         spec['layers'] = spec['layers'][:-1] + [inner]
     if a.order is not None:
         spec['order'] = a.order
+    if a.mesh:
+        lv = a.levels.split(',')[0] if a.levels else None
+        mesh(dict(spec, geo=(a.geo or spec['geo']).split(',')[0], p=int((a.p or str(spec['p'])).split(',')[0]),
+                  layers=[dict(x, level=int(lv)) if lv else x for x in spec['layers']]), a.mesh)
+        return 0
     bad = False
     if not a.json:
         print('| geo | p | core | form | N | far err | near err | fill s | rhs s | solve s |\n'

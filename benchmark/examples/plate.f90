@@ -1,5 +1,6 @@
-! PEAKMOM tutorial: bistatic RCS of a PEC plate of 1 x 1 wavelengths, RWG Galerkin EFIE
-! (e^{-iwt}).
+! PEAKMOM tutorial: bistatic RCS of a 1 x 1 wavelength PEC plate, RWG Galerkin EFIE.
+! Build: gfortran -I<prefix>/include plate.f90 -L<prefix>/lib -lpeakmom (or CMakeLists.txt).
+! Prints sigma( 0 deg) = 10.229 dB.  e^{-iwt}.
 
 program plate
 ! Constants
@@ -21,8 +22,7 @@ program plate
   complex(c_double_complex), allocatable :: z(:, :), cur(:), w(:)
   integer :: tri(3, nt), dof(3, nt), nu, t, s, a, b, c, i0, m, q, deg
 
-  ! 1. Mesh (the caller's): lower triangles of the cells, then the upper ones.  PEAKMOM
-  !    only ever sees triangles as 3 x 3 vertex coordinates.
+  ! 1. Mesh: the caller's; the library sees each triangle as 3 x 3 vertex coordinates.
   do c = 0, n*n - 1
     i0 = c/n*(n + 1) + mod(c, n)
     tri(:, c + 1) = [i0, i0 + 1, i0 + n + 2]
@@ -32,8 +32,7 @@ program plate
   verts(2, :, :) = real(tri/(n + 1), dp)/n
   verts(3, :, :) = 0
 
-  ! 2. RWG unknowns: the half functions (free vertex a of triangle t) of the two triangles
-  !    of an interior edge, signed + and -; 0 on the rim.
+  ! 2. RWG unknowns: the two half functions of an interior edge, signed + and -.
   dof = 0
   nu = 0
   do t = 1, nt
@@ -51,7 +50,7 @@ program plate
     end do
   end do
 
-  ! 3-4. Each pair of triangles, zl(a, b) = <f_a, L f_b>, into eta Z I = V.
+  ! 3-4. Pair blocks zl(a, b) = <f_a, L f_b>, added into Z = eta T L T^T; solve Z I = V.
   allocate (z(nu, nu), cur(nu), w(nu))
   z = 0
   do s = 1, nt
@@ -71,8 +70,7 @@ program plate
   call tested_wave([1.0_dp, 0.0_dp, 0.0_dp], [0.0_dp, 0.0_dp, -1.0_dp], cur)
   call solve(z, cur)
 
-  ! 6. sigma/lambda^2 of the theta component in the plane phi = 0: far field from the
-  !    moments at d = -r.
+  ! 6. RCS: far field from the step-5 moments at d = -r; sigma/lambda^2 of E_theta.
   do deg = 0, 60, 30
     th = deg*pi/180
     call tested_wave([cos(th), 0.0_dp, -sin(th)], [-sin(th), 0.0_dp, -cos(th)], w)
@@ -101,8 +99,7 @@ contains
 
 
 !=========================================================================================
-! 5. out = <f, u exp(ik d.r)> over the unknowns, from the plane-wave moments P_j and the
-!    nodal values fk(c, j, a) of the half functions f_a.
+! 5. Excitation: out = <f, u exp(ik d.r)> per unknown, from the plane-wave moments.
 
   subroutine tested_wave(u, d, out)
     implicit none
