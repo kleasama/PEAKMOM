@@ -1,4 +1,22 @@
 cmake_minimum_required(VERSION 3.22)
+# Windows: ifx and icx when on PATH (oneAPI setvars) and FC, CC, CXX unset; Ninja from
+# Visual Studio when not on PATH
+if(CMAKE_HOST_WIN32)
+  find_program(PM_IFX ifx NO_CACHE)
+  find_program(PM_ICX icx NO_CACHE)
+  if(PM_IFX AND NOT DEFINED ENV{FC})
+    set(ENV{FC} ${PM_IFX})
+  endif()
+  if(PM_ICX AND NOT DEFINED ENV{CC})
+    set(ENV{CC} ${PM_ICX})
+  endif()
+  if(PM_ICX AND NOT DEFINED ENV{CXX})
+    set(ENV{CXX} ${PM_ICX})
+  endif()
+  file(GLOB PM_NINJA_DIRS "$ENV{ProgramFiles}/Microsoft Visual Studio/*/*/Common7/IDE/\
+CommonExtensions/Microsoft/CMake/Ninja")
+  find_program(CMAKE_MAKE_PROGRAM ninja PATHS ${PM_NINJA_DIRS})
+endif()
 project(peakmom VERSION 1.1.0 LANGUAGES Fortran C)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
