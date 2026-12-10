@@ -209,6 +209,16 @@ class Interface(unittest.TestCase):
             self.assertFalse(Z[s1.off:s1.off + 30, s2.off:s2.off + 30].any())
             x1, x2 = x[s1.off:s1.off + 30], x[s2.off:s2.off + 30]
             self.assertLess(rel(x1 + x2, xr), 1e-10, kind)
+        for S in (lambda t: en.flat(P, t, 2), lambda t: en.curved(P, t, 2, UNIT)):     # interior unknowns
+            m = mo.Model(1.2, [(1, 1), (1, 1)])
+            m.add(S(T), [mo.Face('D', 0, 1), mo.Face('PEC', 0, 1)], cap.astype(int))
+            x = np.linalg.solve(m.fill(), m.rhs([PW]))
+            ref = mo.Model(1.2, [(1, 1)])
+            ref.add(S(T[cap]), mo.Face('PEC', 0, 0))
+            xr = np.linalg.solve(ref.fill(), ref.rhs([PW]))
+            s1, s2 = m.sets[2:]
+            self.assertEqual([s.N for s in m.sets], [292, 268, 108, 108])
+            self.assertLess(rel(x[s1.off:s1.off + 108] + x[s2.off:s2.off + 108], xr), 1e-10)
         with self.assertRaises(AssertionError):
             m.add(en.flat(P, T, 1), [mo.Face('PEC', 0, 0)], np.zeros(len(T), int))
             m.build()
