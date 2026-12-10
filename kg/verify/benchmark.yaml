@@ -37,12 +37,13 @@
 - id: bench.model
   is: region model; faces (D, PEC, PMC) with side regions and IE control; one call per pair, J/M scatter
   doc: [sec:model, tab:faces, eq:rows]
-  src: [benchmark/mom_core/model.py#Model, benchmark/mom_core/engine.c#pmb_fill, benchmark/mom_core/engine.py#fill]
+  src: [benchmark/mom_core/model.py#Model, benchmark/mom_core/engine.c#pmb_fill, benchmark/mom_core/engine.py#fill,
+    benchmark/mom_core/model.py#Gap]
   uses: [bench.engine, theory.formulations]
   tests: [bench.model_check]
   reuse: true
 - id: bench.model_check
-  is: ctest model; fill vs block PMCHWT, thread bits, flipped normals, cavity shielding, cores vs series
+  is: ctest model; fill vs blocks, thread bits, normals, cavity, cores vs series, interfaces
   doc: [sec:model, tab:suites]
   src: [benchmark/mom_core/test_model.py]
 - id: bench.layered
@@ -83,3 +84,13 @@
   uses: [bench.engine]
   tests: [bench.model_check]
   reuse: true
+- id: bench.patch
+  is: inset-fed patch, system T; PEC faces on a dielectric box, gap as magnetic line current; Y_in, power
+  doc: [sec:patch, tab:patch]
+  src: [benchmark/patch/inset.py#run, benchmark/mom_core/model.py#Gap, benchmark/mom_core/model.py#_interface]
+  uses: [bench.model]
+  tests: [bench.patch_check]
+- id: bench.patch_check
+  is: ctest patch; mesh counts, equal media vs PEC sheet gap, gap near vs far, frozen Y_in and power, CLI
+  doc: [sec:patch, tab:suites]
+  src: [benchmark/patch/test_inset.py]

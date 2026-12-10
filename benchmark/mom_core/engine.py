@@ -93,11 +93,18 @@ def flat(P, T, p=1):
     fk, df, dnx, n, D = physical(V, val, jac, rt.nbf, p)
     nt = len(V)
     tab = np.concatenate([fk.reshape(nt, -1), df.reshape(nt, -1), dnx.reshape(nt, -1)], 1)
-    dof, N, extra, edge, w = edge_dof(np.asarray(T), p)
+    dof, N, extra, edge, flux = unknowns(T, P, p, False)
     S = Surface(V.reshape(nt, 9), tab, dof, N, p, False, pm.RWG if p == 1 else pm.TABLES, extra)
-    S.V, S.n, S.area, S.edge = V, n, D/2, edge
-    S.flux = w*np.linalg.norm(np.asarray(P)[edge[:, 0]] - np.asarray(P)[edge[:, 1]], axis=1)
+    S.V, S.n, S.area, S.edge, S.flux, S.P, S.T = V, n, D/2, edge, flux, np.asarray(P, np.float64), np.asarray(T)
     return S
+
+
+def unknowns(T, P, p, curved):
+    """rt.edge_dof of triangles T on points P, with the flux of each edge unknown (edge length times weight
+    on flat triangles; the weight on curved, Piola)."""
+    dof, N, extra, edge, w = edge_dof(np.asarray(T), p)
+    P = np.asarray(P, np.float64)
+    return dof, N, extra, edge, w if curved else w*np.linalg.norm(P[edge[:, 0]] - P[edge[:, 1]], axis=1)
 
 
 def curved_tables(p):
@@ -113,11 +120,11 @@ def curved(P, T, p=1, project=None, mid=None):
     from geometry import NODES6, Mesh
     mesh = Mesh(np.asarray(P, np.float64), np.asarray(T), project, mid)
     x = np.concatenate([mesh.V, mesh.y(np.arange(mesh.nt), NODES6[3:])], 1)       # (nt, 6, 3)
-    dof, N, extra, edge, w = edge_dof(np.asarray(T), p)
+    dof, N, extra, edge, flux = unknowns(T, P, p, True)
     fh, dh = curved_tables(p)
     S = Surface(x.reshape(mesh.nt, 18), np.concatenate([fh.ravel(), dh.ravel()]), dof, N, p, True, pm.TABLES,
                 extra)
-    S.mesh, S.edge, S.flux = mesh, edge, w
+    S.mesh, S.edge, S.flux, S.P, S.T = mesh, edge, flux, np.asarray(P, np.float64), np.asarray(T)
     return S
 
 

@@ -28,7 +28,9 @@ def draw(ax, parts, cut=None, alpha=0.7, legend=True):
     from matplotlib.patches import Patch
     from mpl_toolkits.mplot3d.art3d import Poly3DCollection
     if hasattr(parts, 'parts'):
-        parts = [(S, f'face {i}: {f.kind}') for i, (S, f) in enumerate(parts.parts)]
+        flat = [(S, F, lab == j if lab is not None else None) for S, faces, lab in parts.parts
+                for j, F in enumerate(faces)]
+        parts = [(S, f'face {i}: {F.kind}') + (() if m is None else (m,)) for i, (S, F, m) in enumerate(flat)]
     polys, cols, handles, count = [], [], [], []
     for i, part in enumerate(parts):
         S, label = part[:2]
