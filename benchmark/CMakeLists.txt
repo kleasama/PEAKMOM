@@ -62,7 +62,8 @@ endif()
 
 # ---- C engine (mom_core/engine.c): lib/peakmom_bench, OpenMP if found
 add_library(peakmom_bench MODULE mom_core/engine.c)
-set_target_properties(peakmom_bench PROPERTIES PREFIX "")
+# suffix as the library (macOS MODULE default .so; engine.py looks for the .dylib suffix)
+set_target_properties(peakmom_bench PROPERTIES PREFIX "" SUFFIX ${CMAKE_SHARED_LIBRARY_SUFFIX})
 target_compile_options(peakmom_bench PRIVATE ${PM_CFLAGS})
 target_link_libraries(peakmom_bench PRIVATE $<$<NOT:${PM_WIN}>:m>
   $<$<TARGET_EXISTS:OpenMP::OpenMP_C>:OpenMP::OpenMP_C>)
