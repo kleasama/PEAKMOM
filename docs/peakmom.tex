@@ -1745,7 +1745,7 @@ prototype literals, flat input, frozen rows cell by cell, binding pairs, range s
 bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{benchmark} & \code{icosphere.py -{}-check} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, fill bits for 1 and 2 threads, rotated wave, lossy medium, GMRES, result file. Skipped without SciPy.\\
 \code{engine} & \code{mom\_core/test\_engine.py} (Section~\ref{sec:engine}). Skipped without SciPy.\\
-\code{model}, \code{layered} & \code{mom\_core/test\_model.py}, \code{sphere/test\_layered.py} (Sections~\ref{sec:model}, \ref{sec:layered}). Skipped without SciPy.\\
+\code{model}, \code{layered} & \code{mom\_core/test\_model.py}, \code{sphere/test\_layered.py} (Sections~\ref{sec:model}, \ref{sec:layered}). Skipped without SciPy or mpmath.\\
 examples, \code{install}, \code{consumer} & The plate program in each language; installed tree built
 with CMake and pkg-config; Python import from the install tree.\\
 \bottomrule

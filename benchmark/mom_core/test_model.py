@@ -1,5 +1,5 @@
 """Region model: fill against per-surface engine blocks, face orientation, thread bits, cavity shielding,
-cores against the series.  ctest model; exit 77 (skip) without SciPy."""
+cores against the series.  ctest model; exit 77 (skip) without SciPy or mpmath."""
 import os
 import sys
 import unittest
@@ -7,6 +7,7 @@ import unittest
 import numpy as np
 
 try:
+    import mpmath  # noqa: F401
     import scipy  # noqa: F401
 except ImportError:
     sys.exit(77)
