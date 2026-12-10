@@ -2190,14 +2190,14 @@ symmetric triangle rule (Table~\ref{tab:rules}) on both triangles, by family deg
 $\vc n\times\vc f$), $\kappa_d$ band and $r$ band. Points per rule: $D=10$: 25, 12: 33, 13: 37, 14: 42,
 17: 61, 18: 67, 20: 81, 22: 99, 24: 114, 26: 132, 28: 150, 30: 171, 32: 192. Freeze: least $D$ with error
 $\le3\cdot10^{-7}$ on the far corpus (Table~\ref{tab:cv-ffacc}), then each band at least the degree of the
-farther bands.}\label{tab:cv-ffar}
+farther bands. Seven cells were raised one rule on a held-out corpus with face-on and coplanar pairs. Strongly curved pair (larger sagitta / chord of the two triangles $>0.1$, \code{far\_q}): three rules up the list 10, 12, 13, 14, 17, 18, 20, \dots, 36 (\code{far\_l}, \code{far\_up}); 36: 243 points. Worst error on three such corpora (73\,440 cases): $9.7\cdot10^{-7}$.}\label{tab:cv-ffar}
 \small
 \begin{tabular}{@{}llccccccc@{}}
 \toprule
 family & $\kappa_d$ & $r<0.3$ & $<0.35$ & $<0.5$ & $<1$ & $<1.5$ & $<3$ & $\ge3$\\
 \midrule
 plain, $p=1$ & $\le1$ & 26 & 24 & 22 & 17 & 12 & 10 & 10\\
- & $\le2$ & 26 & 22 & 22 & 17 & 12 & 12 & 10\\
+ & $\le2$ & 26 & 24 & 22 & 17 & 12 & 12 & 10\\
  & $\le4$ & 26 & 22 & 20 & 17 & 14 & 12 & 12\\
  & $\le8$ & 26 & 22 & 20 & 17 & 17 & 14 & 14\\
  & $\le12$ & 26 & 22 & 20 & 18 & 18 & 18 & 18\\
@@ -2217,25 +2217,25 @@ plain, $p=3$ & $\le1$ & 32 & 28 & 28 & 22 & 17 & 14 & 12\\
  & $\le12$ & 32 & 26 & 24 & 22 & 22 & 22 & 22\\
  & $\le16$ & 32 & 26 & 24 & 24 & 24 & 24 & 24\\
 \addlinespace
-rotated, $p=1$ & $\le1$ & 26 & 22 & 20 & 14 & 14 & 14 & 14\\
+rotated, $p=1$ & $\le1$ & 26 & 24 & 20 & 14 & 14 & 14 & 14\\
  & $\le2$ & 24 & 22 & 20 & 14 & 14 & 14 & 14\\
  & $\le4$ & 24 & 22 & 20 & 14 & 13 & 13 & 12\\
- & $\le8$ & 24 & 20 & 18 & 17 & 17 & 17 & 17\\
+ & $\le8$ & 24 & 22 & 18 & 17 & 17 & 17 & 17\\
  & $\le12$ & 26 & 22 & 20 & 20 & 20 & 20 & 18\\
  & $\le16$ & 26 & 24 & 22 & 22 & 22 & 22 & 22\\
 \addlinespace
-rotated, $p=2$ & $\le1$ & 26 & 22 & 20 & 17 & 14 & 14 & 14\\
- & $\le2$ & 26 & 22 & 20 & 14 & 14 & 14 & 14\\
+rotated, $p=2$ & $\le1$ & 26 & 24 & 20 & 17 & 14 & 14 & 14\\
+ & $\le2$ & 26 & 24 & 20 & 14 & 14 & 14 & 14\\
  & $\le4$ & 24 & 22 & 20 & 14 & 14 & 14 & 14\\
  & $\le8$ & 24 & 22 & 20 & 17 & 17 & 17 & 17\\
  & $\le12$ & 24 & 24 & 20 & 20 & 20 & 20 & 18\\
  & $\le16$ & 26 & 24 & 24 & 24 & 24 & 24 & 22\\
 \addlinespace
-rotated, $p=3$ & $\le1$ & 32 & 26 & 26 & 18 & 14 & 14 & 14\\
+rotated, $p=3$ & $\le1$ & 32 & 26 & 26 & 20 & 14 & 14 & 14\\
  & $\le2$ & 32 & 26 & 26 & 18 & 14 & 14 & 14\\
  & $\le4$ & 30 & 26 & 26 & 18 & 17 & 17 & 14\\
  & $\le8$ & 28 & 26 & 24 & 18 & 17 & 17 & 17\\
- & $\le12$ & 26 & 24 & 22 & 22 & 22 & 22 & 20\\
+ & $\le12$ & 26 & 26 & 22 & 22 & 22 & 22 & 20\\
  & $\le16$ & 26 & 26 & 24 & 24 & 24 & 24 & 22\\
 \bottomrule
 \end{tabular}

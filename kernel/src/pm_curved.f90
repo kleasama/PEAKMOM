@@ -66,7 +66,7 @@ module pm_curved
   real(dp), parameter :: far_kd(5) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 12.0_dp]
   integer, parameter :: far_d(6, 7, 3, 0:1) = reshape([ &
        26, 24, 22, 17, 12, 10, 10, &
-       26, 22, 22, 17, 12, 12, 10, &
+       26, 24, 22, 17, 12, 12, 10, &
        26, 22, 20, 17, 14, 12, 12, &
        26, 22, 20, 17, 17, 14, 14, &
        26, 22, 20, 18, 18, 18, 18, &
@@ -83,25 +83,30 @@ module pm_curved
        32, 26, 24, 20, 18, 18, 18, &
        32, 26, 24, 22, 22, 22, 22, &
        32, 26, 24, 24, 24, 24, 24, &
-       26, 22, 20, 14, 14, 14, 14, &
+       26, 24, 20, 14, 14, 14, 14, &
        24, 22, 20, 14, 14, 14, 14, &
        24, 22, 20, 14, 13, 13, 12, &
-       24, 20, 18, 17, 17, 17, 17, &
+       24, 22, 18, 17, 17, 17, 17, &
        26, 22, 20, 20, 20, 20, 18, &
        26, 24, 22, 22, 22, 22, 22, &
-       26, 22, 20, 17, 14, 14, 14, &
-       26, 22, 20, 14, 14, 14, 14, &
+       26, 24, 20, 17, 14, 14, 14, &
+       26, 24, 20, 14, 14, 14, 14, &
        24, 22, 20, 14, 14, 14, 14, &
        24, 22, 20, 17, 17, 17, 17, &
        24, 24, 20, 20, 20, 20, 18, &
        26, 24, 24, 24, 24, 24, 22, &
-       32, 26, 26, 18, 14, 14, 14, &
+       32, 26, 26, 20, 14, 14, 14, &
        32, 26, 26, 18, 14, 14, 14, &
        30, 26, 26, 18, 17, 17, 14, &
        28, 26, 24, 18, 17, 17, 17, &
-       26, 24, 22, 22, 22, 22, 20, &
+       26, 26, 22, 22, 22, 22, 20, &
        26, 26, 24, 24, 24, 24, 22], &
        [6, 7, 3, 2], order=[2, 1, 3, 4])
+! Strongly curved pair (larger sagitta_q > far_q): far_up steps up the degree list far_l.
+  real(dp), parameter :: far_q = 0.1_dp
+  integer, parameter :: far_up = 3
+  integer, parameter :: far_l(15) = [10, 12, 13, 14, 17, 18, 20, 22, 24, 26, 28, 30, 32, &
+       34, 36]
 ! Touching orders n (4) at p = 1 per kd band (touch_kd), shape band and class (vertex,
 ! edge, self); rows as tab:cv-ftouch.  Shape band 1 + count (q < touch_qb or
 ! a < touch_ab), q least height / diameter, a pair_angle.  Vertex pair, a < touch_ab (1),
@@ -436,6 +441,8 @@ contains
       return
     else if (kind.eq.pm_ckind_far) then
       d = pm_cfar_degree(r, kd, ft%p, fs%rot)
+      if (max(sagitta_q(ft), sagitta_q(fs)).gt.far_q) &
+           d = far_l(min(size(far_l), count(far_l.le.d) + far_up))
       if (fast) d = pm_cfast_far(r, kd, ft%p)
       n = max(n, 0)
       call far_blocks(ft, fs, k, ops, n, d, rule_lanes(n, d), zl, znl, zk, znk)
