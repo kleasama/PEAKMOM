@@ -34,3 +34,25 @@
   is: ctest benchmark; RWG tables, flux, p convergence, thread bits, rotation, loss, GMRES, file
   doc: [sec:bench, tab:suites]
   src: [benchmark/sphere/icosphere.py#check]
+- id: bench.model
+  is: region model; faces (D, PEC, PMC) with side regions and IE control; one call per pair, J/M scatter
+  doc: [sec:model, tab:faces, eq:rows]
+  src: [benchmark/mom_core/model.py#Model, benchmark/mom_core/engine.c#pmb_fill, benchmark/mom_core/engine.py#fill]
+  uses: [bench.engine, theory.formulations]
+  tests: [bench.model_check]
+  reuse: true
+- id: bench.model_check
+  is: ctest model; fill vs block PMCHWT, thread bits, flipped normals, cavity shielding, cores vs series
+  doc: [sec:model, tab:suites]
+  src: [benchmark/mom_core/test_model.py]
+- id: bench.layered
+  is: layered sphere; N layers, dielectric/PEC/PMC core, plane wave and dipoles; MoM vs exact series
+  doc: [sec:layered, tab:layered]
+  src: [benchmark/sphere/layered.py#LayeredSphere, benchmark/sphere/series.py#Layered]
+  uses: [bench.model]
+  tests: [bench.layered_check]
+  reuse: true
+- id: bench.layered_check
+  is: ctest layered; series vs Mie and coated series, interface conditions, free space, MoM vs series
+  doc: [sec:layered, tab:suites]
+  src: [benchmark/sphere/test_layered.py]

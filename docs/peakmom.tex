@@ -1405,6 +1405,80 @@ Test \code{engine} (\code{test\_engine.py}): every call against the entries call
 ($\le10^{-13}$), threads bitwise, duality of Eq.~\eqref{eq:engineEH}, PEC sphere far field against Mie
 and null field inside.
 
+\section{Region model}
+\label{sec:model}
+\code{mom\_core/model.py}. Each triangle points to a face. A face holds its boundary type, the regions
+on its two sides ($+$: normal side; $-1$: no field) and, for PEC or PMC, the equation. A region holds
+$(\varepsilon_r,\mu_r)$, so $k$ and $\eta$. Region fields come from the currents with the normal into the
+region: $\sigma=+1$ on the $+$ side, $-1$ on the other. Unknowns $\vc J$ and $\vc m=\vc M/\eta_0$.
+\begin{table}[H]
+\centering
+\caption{Faces and current sets.}\label{tab:faces}
+\begin{tabular}{@{}lp{62mm}p{70mm}@{}}
+\toprule
+face & current sets & rows\\
+\midrule
+\code{D} & $\vc J$, $\vc M$, shared by both sides & PMCHWT: E row ($\vc J$), H row ($\vc M$), summed over the sides\\
+\code{PEC} & one $\vc J=\hat{\vc n}_s\times\vc H$ per side $s$ that faces a region; one $\vc J$ if both sides face the same region (sheet) & EFIE, MFIE or CFIE in the region of the side; sheet: EFIE\\
+\code{PMC} & one $\vc M=\vc E\times\hat{\vc n}_s$ per side & dual: H-field IE, M-field IE or their mix\\
+\bottomrule
+\end{tabular}
+\end{table}
+Row set $a$ (side $\tau_a$) against column set $b$ in region $\nu$, $s=\sigma_a\sigma_b$, $e=\eta_\nu/\eta_0$:
+\begin{equation}
+\begin{aligned}
+\text{E row:}\;& w_1s\,(e\,L\,\vc J+K\vc m)+w_2\tau_as\,(nK\,\vc J-e^{-1}nL\,\vc m),\\
+\text{H row:}\;& w_1s\,(-K\vc J+e^{-1}L\,\vc m)+w_2\tau_as\,(e\,nL\,\vc J+nK\,\vc m),\\
+i_{4K}:&\;-\tfrac12\tau_a c_K,\qquad i_{4nK}:\;-\tfrac12\tau_a c_{nK}+w_2[a=b].
+\end{aligned}
+\label{eq:rows}
+\end{equation}
+D rows: $w_1=1$, $w_2=0$; the jump terms cancel over the two sides. PEC: $w_1=1,0,\alpha$ and
+$w_2=0,e,(1-\alpha)e$ for EFIE, MFIE, CFIE; PMC: the same with $e^{-1}$ (H rows). Right-hand side: $w_1$ on
+$\langle\vc t,\vc E\rangle/\eta_0$ (E row) or $\langle\vc t,\vc H\rangle$ (H row), $-w_2\tau_a$ on
+$\langle\hat{\vc n}\times\vc t,\vc H\rangle$ (PEC), $w_2\tau_a$ on $\langle\hat{\vc n}\times\vc t,\vc E\rangle/\eta_0$
+(PMC); D rows take $\sigma$. Dipoles by reciprocity from the potentials per unknown at $\vc r_0$
+(\code{point}, with $\hat{\vc n}\times\vc f$ for the $w_2$ terms).
+
+\code{pmb\_fill}: per region, the slots (triangle, set, signed unknowns) sorted by triangle. For each
+pair of triangles of the region: one library call at $k_\nu$ with the operators that its set pairs need,
+then the scatter of Eq.~\eqref{eq:rows} into $Z$. Threads and determinism as \code{pmb\_block}.
+Test \code{model} (\code{test\_model.py}): fill equal to the PMCHWT from \code{block} ($10^{-13}$), threads
+bitwise, flipped normals ($\tau=-1$) equal ($10^{-10}$), a 2-face PEC shell shields a dipole inside, every
+PEC and PMC form against the series.
+
+\section{Layered sphere}
+\label{sec:layered}
+\code{sphere/layered.py}: concentric layers (radius, $\varepsilon_r$, $\mu_r$, icosphere level each), the
+innermost dielectric, PEC or PMC; plane wave and electric or magnetic dipoles in any region. Each
+interface is a face of Table~\ref{tab:faces}. Reference \code{sphere/series.py}: per $n$ and wave type
+(TE, TM) one system for the region coefficients; tangential $\vc E$, $\vc H$ continuous; PEC: E rows only,
+PMC: H rows only; primary waves of the sources as known columns; solved in \code{mpmath}. Terms of order
+$n$ stop when $|h_n|>10^{250}$ at an interface or a source (fields within about one cell of a dipole
+near an interface lose digits).
+\begin{table}[H]
+\centering
+\caption{Layered sphere: default case (\code{python3 layered.py}): $k_0=2$, layer $r=1$, $\varepsilon_r=2.5$;
+PEC core $r=0.6$, CFIE $\alpha=0.5$; plane wave $\hat{\vc z}$ and electric dipole $\hat{\vc z}$ at
+$\rho=0.8$; far: relative L2 error; near: $\max|\Delta\vc E|/\max|\vc E|$ at probes in each region;
+frozen orders, 4 threads.}\label{tab:layered}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+mesh & level & $N$ & far & near & fill [s]\\
+\midrule
+flat, $p=1$ & 1 & 360 & $9.6\cdot10^{-2}$ & $1.6\cdot10^{-1}$ & 0.2\\
+flat, $p=1$ & 2 & 1\,440 & $2.4\cdot10^{-2}$ & $9.7\cdot10^{-3}$ & 1.2\\
+flat, $p=1$ & 3 & 5\,760 & $6.1\cdot10^{-3}$ & $3.6\cdot10^{-3}$ & 12.4\\
+curved, $p=1$ & 1 & 360 & $4.9\cdot10^{-2}$ & $1.1\cdot10^{-1}$ & 1.2\\
+curved, $p=1$ & 2 & 1\,440 & $8.6\cdot10^{-3}$ & $1.0\cdot10^{-2}$ & 6.9\\
+curved, $p=2$ & 1 & 1\,200 & $1.5\cdot10^{-3}$ & $1.6\cdot10^{-2}$ & 2.8\\
+curved, $p=2$ & 2 & 4\,800 & $6.6\cdot10^{-5}$ & $5.2\cdot10^{-4}$ & 19.2\\
+\bottomrule
+\end{tabular}
+\end{table}
+Test \code{layered} (\code{test\_layered.py}): series against Mie ($10^{-11}$) and the coated series
+($10^{-12}$); interface conditions; free-space limit; MoM against the series.
+
 \section{Fast preset against frozen}
 \label{sec:ladder}
 \code{-{}-order -1}: the fast preset of Section~\ref{sec:fast}. At $ka=4.5$, $2\lambda>2a$: no pair
@@ -1671,6 +1745,7 @@ prototype literals, flat input, frozen rows cell by cell, binding pairs, range s
 bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{benchmark} & \code{icosphere.py -{}-check} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, fill bits for 1 and 2 threads, rotated wave, lossy medium, GMRES, result file. Skipped without SciPy.\\
 \code{engine} & \code{mom\_core/test\_engine.py} (Section~\ref{sec:engine}). Skipped without SciPy.\\
+\code{model}, \code{layered} & \code{mom\_core/test\_model.py}, \code{sphere/test\_layered.py} (Sections~\ref{sec:model}, \ref{sec:layered}). Skipped without SciPy or mpmath.\\
 examples, \code{install}, \code{consumer} & The plate program in each language; installed tree built
 with CMake and pkg-config; Python import from the install tree.\\
 \bottomrule
@@ -1690,6 +1765,7 @@ generators in \code{kernel/src/gen} and \code{kernel/test/gen}. Each script runs
 folder & script & purpose\\
 \midrule
 \code{sphere} & \code{icosphere.py} & PEC sphere benchmark (Chapter~\ref{ch:bench}).\\
+& \code{layered.py} & Layered sphere against its exact series \code{series.py} (Section~\ref{sec:layered}).\\
 & \code{sphere.py} & PEC sphere by EFIE, MFIE, CFIE against the Mie series.\\
 & \code{dielectric\_sphere.py} & Penetrable sphere by PMCHWT against the Mie series.\\
 & \code{coated\_sphere.py} & Coated sphere, dipole in the film, two-interface PMCHWT (Section~\ref{sec:cv-coated}).\\
@@ -1698,6 +1774,7 @@ folder & script & purpose\\
 & \code{mie.py} & Mie series (module).\\
 \code{pifa} & \code{curved\_pifa.py} & Conformal PIFA through the curved entries.\\
 \code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
+& \code{model.py} & Region model: faces, current sets, rows (Section~\ref{sec:model}); test \code{test\_model.py}.\\
 & \code{rt.py}, \code{test\_engine.py} & RT($p$) basis and unknowns; test \code{engine}.\\
 \code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
 & \code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{instr.json}.\\
