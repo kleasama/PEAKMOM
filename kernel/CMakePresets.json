@@ -14,7 +14,7 @@
     { "name": "coverage", "configurePreset": "coverage" }
   ],
   "testPresets": [
-    { "name": "base", "hidden": true, "output": { "outputOnFailure": true },
+    { "name": "base", "hidden": true, "output": { "outputOnFailure": true }, "execution": { "jobs": 4 },
       "filter": { "exclude": { "label": "memcheck" } } },
     { "name": "release", "inherits": "base", "configurePreset": "release" },
     { "name": "debug", "inherits": "base", "configurePreset": "debug" },

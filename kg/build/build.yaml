@@ -8,7 +8,7 @@
   doc: [ch:build]
   src: [kernel/CMakeLists.txt, kernel/CMakePresets.json, kernel/.vscode/cmake-kits.json, pyproject.toml]
 - id: ci.main
-  is: "build, test, accuracy, memcheck, instr, SIMD, FMA, coverage, kg; master: ifx, macos, windows(-intel)"
+  is: "linux: kg, build, test, gates; valgrind: SIMD, instr, FMA, memcheck (not PR); coverage; +3 OS"
   src: [.github/workflows/ci.yml]
   uses: [build.make, val.instr, val.linecov, val.vec, val.bits, kg.check]
 - id: ci.manual

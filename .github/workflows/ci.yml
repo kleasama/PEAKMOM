@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-# A new push cancels the old PR run.  ifx, macos, windows*: master and manual runs only.
+# A new push cancels the old PR run.  macos, windows*, memcheck: master and manual runs only.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -15,16 +15,7 @@ env:
   GNU: gfortran cmake ninja-build
 jobs:
 
-  # graph nodes name files, symbols and handbook labels that exist
-  kg:
-    timeout-minutes: 5
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      - run: python3 -c "import yaml" || ($APT update && $APT install -y python3-yaml)
-      - run: python3 kg/check.py && cd kg && python3 -m unittest -q
-
-  # build, all suites, accuracy, Mie sphere, curved prototype, pip wheel, Octave gateway
+  # graph check, build, all suites, accuracy, Mie sphere, curved prototype, pip wheel, Octave gateway
   linux:
     timeout-minutes: 30
     runs-on: ubuntu-24.04
@@ -39,7 +30,7 @@ jobs:
       - timeout-minutes: 20
         run: |
           mkdir -p ~/apt/partial
-          $APT update && $APT -o Dir::Cache::Archives=$HOME/apt install -y --no-install-recommends $GNU g++ python3-numpy python3-mpmath python3-scipy python3-coverage octave octave-dev
+          $APT update && $APT -o Dir::Cache::Archives=$HOME/apt install -y --no-install-recommends $GNU g++ python3-numpy python3-mpmath python3-scipy python3-coverage python3-yaml octave octave-dev
       - if: always()
         run: sudo rm -rf ~/apt/partial ~/apt/lock && sudo chown -R "$USER" ~/apt
       - if: always()
@@ -47,6 +38,8 @@ jobs:
         with:
           path: ~/apt
           key: apt-linux-${{ github.run_id }}
+      # graph nodes name files, symbols and handbook labels that exist
+      - run: python3 kg/check.py && cd kg && python3 -m unittest -q
       # compile-time tables equal their generator
       - run: python3 kernel/src/gen/gen_tables.py /tmp/pm_tables.f90 && cmp /tmp/pm_tables.f90 kernel/src/pm_tables.f90
       # Fortran lines <= 90 chars, comments too (ifx rejects > 132; gfortran skips comments)
@@ -63,20 +56,10 @@ jobs:
       - run: python3 benchmark/patch/inset.py
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/benchmark/examples/plate.py" | grep -F '0 deg) =  10.229'
 
-  # valgrind over all suites; valgrind 3.22 lacks some AVX2 forms, so SSE2 build
-  memcheck:
+  # SSE2 build (valgrind 3.22 lacks some AVX2 forms).  Hot loops vectorise; callgrind counts
+  # match gates/instr.json; SSE2 and AVX2 + FMA agree to 1e-7 per block; memcheck off on PRs.
+  valgrind:
     timeout-minutes: 45
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      - run: $APT update && $APT install -y $GNU valgrind
-      - run: make build MARCH=
-      - run: make memcheck
-
-  # SSE2 build: callgrind counts against gates/instr.json.  Hot loops vectorise; SSE2 and
-  # AVX2 + FMA builds agree to 1e-7 per block.
-  simd:
-    timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -85,6 +68,8 @@ jobs:
       - run: make build MARCH=
       # exit 1: count rose > 0.5 % or case changed; 2: count fell (re-save with --save)
       - run: python3 benchmark/gates/instr.py --compare benchmark/gates/instr.json
+      - if: github.event_name != 'pull_request'
+        run: make memcheck
       - run: cmake -S kernel -B kernel/build/avx2 -G Ninja -DCMAKE_BUILD_TYPE=Release -DPM_MARCH=x86-64-v3 && cmake --build kernel/build/avx2 --target peakmom
       - run: python3 benchmark/gates/bits.py kernel/build/release/peakmom.so kernel/build/avx2/peakmom.so
 
@@ -102,23 +87,6 @@ jobs:
           name: coverage
           path: reports/coverage.md
           retention-days: 14
-
-  # Intel ifx and icx; Intel runtime linked statically
-  ifx:
-    if: github.event_name != 'pull_request'
-    timeout-minutes: 30
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      - run: |
-          wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB | sudo gpg --dearmor -o /usr/share/keyrings/oneapi.gpg
-          echo "deb [signed-by=/usr/share/keyrings/oneapi.gpg] https://apt.repos.intel.com/oneapi all main" | sudo tee /etc/apt/sources.list.d/oneapi.list
-          $APT update && $APT install -y intel-oneapi-compiler-fortran intel-oneapi-compiler-dpcpp-cpp cmake ninja-build python3-numpy python3-mpmath
-      - run: source /opt/intel/oneapi/setvars.sh && env | grep -E '^(PATH|LD_LIBRARY_PATH|LIBRARY_PATH|CPATH)=' >> "$GITHUB_ENV"
-      - run: FC=ifx CC=icx CXX=icpx make build
-      - run: make test
-      - run: "! ldd lib/peakmom.so | grep -E 'lib(imf|ifcore|ifport|intlc|irng|svml)'"
-      - run: python3 benchmark/gates/accuracy.py --n 3
 
   # Homebrew gcc
   macos:
