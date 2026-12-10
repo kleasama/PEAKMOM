@@ -19,6 +19,8 @@ program test_curvedcb
 
 ! Constant definitions
   complex(dp), parameter :: kc = (1.5_dp, 0.3_dp)
+! Parts of kc as named constants: ifx 2026 passes kc%re, kc%im of a named constant as 0.
+  real(dp), parameter :: kcr = real(kc), kci = aimag(kc)
 ! Mid-node shift, heights of the field points above the centroid, directions.
   real(dp), parameter :: bulge = 0.08_dp
   real(dp), parameter :: hs(2) = [0.15_dp, 1.5_dp]
@@ -264,7 +266,7 @@ contains
     end do
     a2 = norm2(cross3(x(:, 2) - x(:, 1), x(:, 3) - x(:, 1)))
     st = cpoint(x, kc, n, pts, 0, a, phi, g, c)
-    sq = peakmom_eval_point_moments(reshape(x(:, 1:3), [3, 3]), kc%re, kc%im, 1, n, pts, &
+    sq = peakmom_eval_point_moments(reshape(x(:, 1:3), [3, 3]), kcr, kci, 1, n, pts, &
          0, s, sp, gs)
     call check(st.eq.0 .and. sq.eq.0, 'flat point potentials: status')
     pa = 0
@@ -283,12 +285,6 @@ contains
         pg(:, ia, i) = 2*l/a2*sum(gs(:, :, i), 2)
       end do
     end do
-    print '(a,2i4,4es12.3)', 'DIAG point_flat', st, sq, rel([a], [pa]), &
-         rel([phi], [pphi]), rel([g], [pg]), rel([c], [pc])
-    print '(a,6es14.6)', 'DIAG a1', a(:, 1, 1)
-    print '(a,6es14.6)', 'DIAG pa1', pa(:, 1, 1)
-    print '(a,6es14.6)', 'DIAG a4', a(:, 1, 4)
-    print '(a,6es14.6)', 'DIAG pa4', pa(:, 1, 4)
     call check(rel([a], [pa]).lt.1.0e-6_dp, 'flat A equals the planar entry')
     call check(rel([phi], [pphi]).lt.1.0e-6_dp, 'flat Phi equals the planar entry')
     call check(rel([g], [pg]).lt.1.0e-6_dp, 'flat grad Phi equals the planar entry')
@@ -425,12 +421,9 @@ contains
 
     x = cnodes(vt, bulge)
     do rot = 0, 1
-      st = peakmom_eval_pw_curved(x, kc%re, kc%im, 1, 1, 3, c_null_ptr, c_null_ptr, rot, &
+      st = peakmom_eval_pw_curved(x, kcr, kci, 1, 1, 3, c_null_ptr, c_null_ptr, rot, &
            2, dirs, 0, pm)
       call check(st.eq.0, 'curved plane-wave moments: status')
-      print '(a,i3,i4,es12.3)', 'DIAG pw', rot, st, rel([pm], [refpw(:, :, :, rot + 1)])
-      print '(a,6es14.6)', 'DIAG pm', pm(:, 1, 1), pm(:, 2, 2)
-      print '(a,6es14.6)', 'DIAG rf', refpw(:, 1, 1, rot + 1), refpw(:, 2, 2, rot + 1)
       call check(rel([pm], [refpw(:, :, :, rot + 1)]).lt.1.0e-9_dp, &
            'plane-wave moments equal the prototype: '//merge('n x f', 'f    ', rot.eq.1))
     end do

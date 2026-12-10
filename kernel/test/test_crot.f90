@@ -25,6 +25,8 @@ program test_crot
 
 ! Constant definitions
   complex(dp), parameter :: kc = (1.5_dp, 0.3_dp)
+! Parts of kc as named constants: ifx 2026 passes kc%re, kc%im of a named constant as 0.
+  real(dp), parameter :: kcr = real(kc), kci = aimag(kc)
 ! Families of the entry.
   integer, parameter :: tables = 0, rwg = 1, nxrwg = 2, nxtables = 3
 ! Near pair: source = test triangle moved by near_shift; mid-node shifts near_bulge.
@@ -417,7 +419,7 @@ contains
     do i = 1, 2
       pts(:, i) = sum(x(:, 1:3), 2)/3 + hs(i)*nn/norm2(nn)
     end do
-    st = peakmom_eval_point_curved(x, kc%re, kc%im, nxrwg, 1, 3, c_null_ptr, c_null_ptr, &
+    st = peakmom_eval_point_curved(x, kcr, kci, nxrwg, 1, 3, c_null_ptr, c_null_ptr, &
          2, pts, 0, a, phi, g, c)
     call check(st.eq.0, 'rotated point potentials: status')
     ! Phi is small against A (zero on a flat triangle): bounds on the scale of A and C.
@@ -458,7 +460,7 @@ contains
     call blocks_close(z, zr, 1.0e-7_dp, 1.0_dp, 'touching, rotated: frozen equals 24', &
          .true.)
     if (is.eq.1) then
-      st = peakmom_eval_tested_pair_curved(snodes(1), snodes(1), kc%re, kc%im, rwg, rwg, &
+      st = peakmom_eval_tested_pair_curved(snodes(1), snodes(1), kcr, kci, rwg, rwg, &
            1, 3, 3, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 12, 0, c_null_ptr, &
            c_null_ptr, c_loc(zr(1, 1, 3)), c_loc(zr(1, 1, 4)), c_loc(rr(1, 1, 1)), &
            c_loc(rr(1, 1, 2)))
@@ -505,12 +507,11 @@ contains
           f1(:, j, a) = l*(ua(:, j) - ua(:, a))
         end do
       end do
-      st = peakmom_eval_tested_pair_curved(xt, xs, kc%re, kc%im, rwg, nxtables, 1, 3, 3, &
+      st = peakmom_eval_tested_pair_curved(xt, xs, kcr, kci, rwg, nxtables, 1, 3, 3, &
            c_null_ptr, c_null_ptr, c_loc(f1(1, 1, 1)), c_null_ptr, 15, 0, &
            c_loc(y(1, 1, 1)), c_loc(y(1, 1, 2)), c_loc(y(1, 1, 3)), c_loc(y(1, 1, 4)), &
            c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
       st = st + rblocks(xt, xs, kc, 15, 0, yr, rr)
-      print '(a,i4,es12.3)', 'DIAG rwgtab', st, rel([y], [yr])
       call check(st.eq.0 .and. rel([y], [yr]).lt.1.0e-13_dp, &
            'rotated RWG tables equal NXRWG')
     end if
@@ -523,12 +524,11 @@ contains
         xs = cnodes(vt + [near_shift, near_shift, near_shift], near_bulge(2))
       end if
       do io = 1, 2
-        st = peakmom_eval_tested_pair_curved(xt, xs, kc%re, kc%im, tables, nxtables, p, &
+        st = peakmom_eval_tested_pair_curved(xt, xs, kcr, kci, tables, nxtables, p, &
              nb, nb, c_loc(fh(1, 1, 1)), c_loc(dh(1, 1)), c_loc(fh(1, 1, 1)), &
              c_loc(dh(1, 1)), 15, merge(0, 24, io.eq.1), c_loc(zr(1, 1, 1)), &
              c_loc(zr(1, 1, 2)), c_loc(zr(1, 1, 3)), c_loc(zr(1, 1, 4)), &
              c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
-        print '(a,3i4)', 'DIAG tables', ic, io, st
         call check(st.eq.0, 'rotated tables: status')
         if (io.eq.1) z = zr
       end do
@@ -598,7 +598,7 @@ contains
       pts(:, i) = sum(x(:, 4:6), 2)/3 + hp(i)*nn/norm2(nn)
     end do
     do j = 1, 2
-      st = peakmom_eval_point_curved(x, kc%re, kc%im, merge(rwg, nxrwg, ifam.eq.1), 1, &
+      st = peakmom_eval_point_curved(x, kcr, kci, merge(rwg, nxrwg, ifam.eq.1), 1, &
            3, c_null_ptr, c_null_ptr, 3, pts, merge(0, 32, j.eq.1), a(:, :, :, j), &
            phi(:, :, j), g(:, :, :, j), c(:, :, :, j))
       call check(st.eq.0, 'mild band: status')
@@ -704,11 +704,10 @@ contains
     end do
     do i = 1, 2
       op = merge(1, 15, i.eq.1)
-      st = peakmom_eval_tested_pair_curved(cnodes(vt, near_bulge(1)), xs, kc%re, kc%im, &
+      st = peakmom_eval_tested_pair_curved(cnodes(vt, near_bulge(1)), xs, kcr, kci, &
            rwg, rwg, 1, 3, 3, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, op, 8, &
            c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), &
            c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
-      print '(a,2i4)', 'DIAG mildpair', i, st
       call check(st.eq.0, 'mild path: near pair status')
       do j = 1, merge(1, 4, i.eq.1)
         sp(j + i - 1) = sum(wv*z(:, :, j))
@@ -747,20 +746,20 @@ contains
     xt = cnodes(vt, 0.05_dp)
     xs = cnodes(vs, 0.05_dp)
     do fam = nxrwg, nxtables
-      st = peakmom_eval_tested_pair_curved(xt, xs, kc%re, kc%im, fam, rwg, 1, 3, 3, &
+      st = peakmom_eval_tested_pair_curved(xt, xs, kcr, kci, fam, rwg, 1, 3, 3, &
            c_loc(f1(1, 1, 1)), nul, nul, nul, 1, 0, zl, nul, nul, nul, nul, nul)
       call check(st.eq.2, 'rotated test family')
-      st = peakmom_eval_pw_curved(xt, kc%re, kc%im, fam, 1, 3, c_loc(f1(1, 1, 1)), nul, &
+      st = peakmom_eval_pw_curved(xt, kcr, kci, fam, 1, 3, c_loc(f1(1, 1, 1)), nul, &
            0, 1, dir, 0, pm)
       call check(st.eq.2, 'plane wave: rotated family')
     end do
-    st = peakmom_eval_tested_pair_curved(xt, xs, kc%re, kc%im, rwg, 4, 1, 3, 3, nul, &
+    st = peakmom_eval_tested_pair_curved(xt, xs, kcr, kci, rwg, 4, 1, 3, 3, nul, &
          nul, nul, nul, 1, 0, zl, nul, nul, nul, nul, nul)
     call check(st.eq.2, 'family 4')
-    st = peakmom_eval_tested_pair_curved(xt, xs, kc%re, kc%im, rwg, nxtables, 1, 3, 3, &
+    st = peakmom_eval_tested_pair_curved(xt, xs, kcr, kci, rwg, nxtables, 1, 3, 3, &
          nul, nul, nul, nul, 1, 0, zl, nul, nul, nul, nul, nul)
     call check(st.eq.1, 'rotated tables: null fh')
-    st = peakmom_eval_point_curved(xs, kc%re, kc%im, nxtables, 1, 3, nul, nul, 1, &
+    st = peakmom_eval_point_curved(xs, kcr, kci, nxtables, 1, 3, nul, nul, 1, &
          xt(:, 1:1), 0, z(:, :, 1:1), pm(:, 1, :), z(:, :, 2:2), z(:, :, 3:3))
     call check(st.eq.1, 'point: rotated tables, null fh')
     call pm_cfamily_set(xt, 1, 3, .true., e3, e2, ft, st)

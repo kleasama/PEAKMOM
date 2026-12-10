@@ -47,6 +47,8 @@ program test_cnear
        7.3805400223572765e-02_dp, -5.0229865705306076e-01_dp, &
        -2.4526172514355121e-01_dp], [3, 5])
   complex(dp), parameter :: pk = (11.731101615709608_dp, 2.510565829456438_dp)
+! Parts of pk as named constants: ifx 2026 passes pk%re, pk%im of a named constant as 0.
+  real(dp), parameter :: pkr = real(pk), pki = aimag(pk)
 ! Checksums sum w A, sum w Phi, sum w grad Phi, sum w C per point (w as mild_path of
 ! test_crot): near remainder 44 (r < 0.2) or collapsed far rule 40 x 40.
   complex(dp), parameter :: pref(4, 5) = reshape([ &
@@ -299,14 +301,12 @@ contains
         wv(i, j) = i + 3*j - 3
       end do
     end do
-    st = peakmom_eval_point_curved(px, pk%re, pk%im, rwg, 1, 3, c_null_ptr, c_null_ptr, &
+    st = peakmom_eval_point_curved(px, pkr, pki, rwg, 1, 3, c_null_ptr, c_null_ptr, &
          5, pp, 0, a, phi, g, c)
-    print '(a,i4)', 'DIAG nearpoints', st
     call check(st.eq.0, 'near points: status')
     do q = 1, 5
       s = [sum(wv*a(:, :, q)), sum(wv(1, :)*phi(:, q)), sum(wv*g(:, :, q)), &
            sum(wv*c(:, :, q))]
-      print '(a,i3,8es13.5)', 'DIAG np', q, s(1:2), pref(1:2, q)
       do j = 1, 3, 2
         sc = max(abs(pref(j, q)), abs(pref(j + 1, q)))
         call check(max(abs(s(j) - pref(j, q)), abs(s(j + 1) - pref(j + 1, q))).lt. &
