@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/peakmom-dark.svg">
+    <img src="docs/logo/peakmom-light.svg" alt="PEAKMOM" width="480">
+  </picture>
+</p>
+
 # PEAKMOM
 
 PEAKMOM computes the Galerkin method-of-moments integrals of electromagnetic surface integral
