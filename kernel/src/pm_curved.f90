@@ -2042,7 +2042,7 @@ contains
 ! Parameters
     complex(dp), value :: k
     integer, value :: nl, nv, ops
-    real(dp), intent(in) :: x(3), ys(nl, 3), ws(:, :, :)
+    real(dp), intent(in) :: x(3), ys(nl, 3), ws(pm_max_bf, 4, nl)
     real(dp), intent(out) :: ar(:, :), ai(:, :), pr(:), pi(:), dr(:, :), di(:, :)
     real(dp), intent(out) :: cr(:, :), ci(:, :)
 
@@ -2168,8 +2168,8 @@ contains
 
 ! Local variables
     integer, parameter :: mb = pm_max_bf
-    real(dp) :: yt(nl, 3), ys(nl, 3), wt(mb, 4, nl), wnt(mb, 3, nl)
-    real(dp) :: ws(mb, 4, nl)
+    ! Over the nl rule lanes; heap (forced order 40: 2.8 MB).
+    real(dp), allocatable :: yt(:, :), ys(:, :), wt(:, :, :), wnt(:, :, :), ws(:, :, :)
     real(dp) :: ar(mb, 3), ai(mb, 3), pr(mb), pi(mb), dr(mb, 3), di(mb, 3)
     real(dp) :: cr(mb, 3), ci(mb, 3), t(mb, mb, 12)
     complex(dp) :: ik, k2
@@ -2180,6 +2180,7 @@ contains
     nbs = fs%nbf
     nv = 4*((nbs + 3)/4)
     o = [(iand(ops, 2**ia).ne.0, ia = 0, 3)]
+    allocate (yt(nl, 3), ys(nl, 3), wt(mb, 4, nl), wnt(mb, 3, nl), ws(mb, 4, nl))
     call rule_weights(ft, n, d, nl, nq, yt, wt, wnt)
     call rule_weights(fs, n, d, nl, nq, ys, ws)
     t(1:nv, 1:nbt, :) = 0

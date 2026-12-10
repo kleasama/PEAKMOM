@@ -2511,6 +2511,9 @@ edge sums on the lanes of the needed $d$ only; add-back by columns of $M^d$; sum
 in registers, blocks of 4 monomials or functions; rotated source: monomials of $\vc\rho$ in lanes of
 32 rule points, products with $\vc P$ and $g/J_d$ in lanes of the polynomials, functions in lanes at the
 end; series of the mild band (Table~\ref{tab:cv-mild})\\
+memory & stack per call at most 0.6\,MB (Windows default: 1\,MB). Heap: far rule lanes (forced order 40:
+2.8\,MB), remainder rule of $T'$ (points, weights, monomials). Remainder sums in chunks of 256 rule points
+(\code{nrc}): fixed strides keep the SIMD lanes; the sums run in the same order\\
 \bottomrule
 \end{tabular}
 \end{table}

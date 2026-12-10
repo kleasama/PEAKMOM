@@ -47,9 +47,9 @@ module pm_cnear
 ! Binomial coefficients of (1 + x)^(-1/2).
   real(dp), parameter :: bin(0:4) = [1.0_dp, -0.5_dp, 0.375_dp, -0.3125_dp, &
        0.2734375_dp]
-! Remainder rule: most points per dimension.
-  integer, parameter :: pm_cnear_rem_max = 32
-  integer, parameter :: nrm = pm_cnear_rem_max**2
+! Remainder rule: most points per dimension; points per chunk (fixed strides keep the
+! loops in SIMD lanes; 80 kB of stack).
+  integer, parameter :: pm_cnear_rem_max = 32, nrc = 256
 ! Static moments M^d_ab: d = 2 id - 11, id = 0 .. nd; a + b <= gmax (<= 1 at nd).
   integer, parameter :: pm_cnear_nd = 12
   integer, parameter :: pm_cnear_gmax = 12 + wtop
@@ -110,14 +110,14 @@ module pm_cnear
 ! dg, n1 terms), wy (y x J fh, y dh; degree dk, n3 terms); fm of fh.  Remainder rule ur,
 ! wr, yr = y(ur), mv = monomials at ur; rotated: bx (lane, 4, nr) = n x J fh, div_s.
 ! Degrees lo .. hi of M^d_ab per d; series level lv; grad: g'/R wanted; rot: n x f.
+! Arrays over the nr rule points are on the heap: a small stack (1 MB) is enough.
   type pm_cnear_src
     integer :: p = 0, nbf = 0, nr = 0, n1 = 0, n3 = 0, dg = 0, dk = 0, lv = 0
     logical :: grad = .false., rot = .false.
     complex(dp) :: k
     real(dp) :: c(3, 6), e(3, 2), gi(3), h(3, 3), c4(0:4), l2
     real(dp) :: wf(4, nmp, pm_max_bf), wy(6, nmp, pm_max_bf), fm(pm_max_bf, mf, 2)
-    real(dp) :: ur(2, nrm), wr(nrm), yr(3, nrm), mv(nmp, nrm)
-    real(dp), allocatable :: bx(:, :, :)
+    real(dp), allocatable :: ur(:, :), wr(:), yr(:, :), mv(:, :), bx(:, :, :)
     integer :: lo(0:nd), hi(0:nd)
   end type pm_cnear_src
 
@@ -264,6 +264,7 @@ contains
     n = min(max(nrem, 1), pm_cnear_rem_max)
     call pm_gauss_1d(n, g, gw, st)
     src%nr = n*n
+    allocate (src%ur(2, n*n), src%wr(n*n), src%yr(3, n*n), src%mv(nmp, n*n))
     q = 0
     do i = 1, n
       do j = 1, n
@@ -969,6 +970,51 @@ contains
 
 
 !=========================================================================================
+! Lane sums p += sum_q w(q, 1:2) mv(lanes, q); grad: q += w(q, 3:4) mv; n lanes of 4.
+
+  pure subroutine lane_sums(nq, n, grad, wq, mv, pr, pi, qr, qi)
+    implicit none
+
+! Parameters
+    integer, value :: nq, n
+    logical, value :: grad
+    real(dp), intent(in) :: wq(nrc, 4), mv(nmp, nq)
+    real(dp), intent(inout) :: pr(n), pi(n), qr(n), qi(n)
+
+! Local variables
+    real(dp) :: ar(4), ai(4), br(4), bi(4)
+    integer :: lb, q
+
+    do lb = 1, n, 4
+      ar = pr(lb:lb + 3)
+      ai = pi(lb:lb + 3)
+      br = qr(lb:lb + 3)
+      bi = qi(lb:lb + 3)
+      if (grad) then
+        do q = 1, nq
+          ar = ar + wq(q, 1)*mv(lb:lb + 3, q)
+          ai = ai + wq(q, 2)*mv(lb:lb + 3, q)
+          br = br + wq(q, 3)*mv(lb:lb + 3, q)
+          bi = bi + wq(q, 4)*mv(lb:lb + 3, q)
+        end do
+      else
+        do q = 1, nq
+          ar = ar + wq(q, 1)*mv(lb:lb + 3, q)
+          ai = ai + wq(q, 2)*mv(lb:lb + 3, q)
+        end do
+      end if
+      pr(lb:lb + 3) = ar
+      pi(lb:lb + 3) = ai
+      qr(lb:lb + 3) = br
+      qi(lb:lb + 3) = bi
+    end do
+
+! Finished
+    return
+  end subroutine lane_sums
+
+
+!=========================================================================================
 ! c = a b for binary forms: a(j), b(j) multiply s1^(deg - j) s2^j.
 
   pure subroutine fmul(a, da, b, db, c)
@@ -1011,18 +1057,20 @@ contains
     real(dp) :: md(0:gmax, 0:gmax, 0:nd), hf(0:fmax, nform), r1(0:fmax, 0:4)
     real(dp) :: t(0:fmax), ab(nm, ngroup), ct(nm, nm), pmr(nm, ngroup), e
     real(dp) :: abt(0:wtop, 0:wtop, ngroup)
-    real(dp) :: r(nrm), er(nrm), ei(nrm), s1, s2, r0, i1, i2, c3v, c4v, tv(nrm, ngroup)
-    real(dp) :: p3(nrm, 0:4), p4(nrm, 0:2), ip(nrm, -1:6), dv(3)
+    real(dp) :: dv(3)
     integer, parameter :: nch = 32
-    real(dp) :: pr(nm + 2), pi(nm + 2), qr(nm + 2), qi(nm + 2), wq(nrm, 4)
+    real(dp) :: pr(nm + 2), pi(nm + 2), qr(nm + 2), qi(nm + 2)
     real(dp) :: mqv(nch, nm), ru(nch), rv(nch)
-    real(dp) :: xr(pm_max_bf, 10), xi(pm_max_bf, 10), gq(nrm, 2), kq(nrm, 6)
+    real(dp) :: xr(pm_max_bf, 10), xi(pm_max_bf, 10)
+    real(dp) :: r(nrc), er(nrc), ei(nrc), s1, s2, r0, i1, i2, c3v, c4v, tv(nrc, ngroup)
+    real(dp) :: p3(nrc, 0:4), p4(nrc, 0:2), ip(nrc, -1:6), wq(nrc, 4), gq(nrc, 2)
+    real(dp) :: kq(nrc, 6), wgt
     real(dp) :: ar(4), ai(4), br(4), bi(4)
     complex(dp) :: pm(nm), qm(nm), fac(ngroup), vd, ik, f(3), fd, yf(3), yd(3), kap
     real(dp), parameter :: corner(2, 3) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
          0.0_dp, 1.0_dp], [2, 3])
     integer :: it, i, j, l, q, ia, ib, id, deg, n, grp, m, ngr, nt, nw, dw, nq, nv4
-    integer :: nq4, q0, nb, lb
+    integer :: nq4, q0, nb, lb, q1, iq
     logical :: cx
 
     ok = .false.
@@ -1174,114 +1222,102 @@ contains
     if (src%grad) qm(1:src%n3) = fac(4)*pmr(1:src%n3, 4) + fac(5)*pmr(1:src%n3, 5) + &
          fac(6)*pmr(1:src%n3, 6) + fac(7)*pmr(1:src%n3, 7)
 
-    ! Remainder (kernel - T) on the fixed rule (eq. 12.15); series terms in point lanes.
-    do q = 1, src%nr
-      r(q) = sqrt((src%yr(1, q) - x(1))**2 + (src%yr(2, q) - x(2))**2 + &
-           (src%yr(3, q) - x(3))**2)
-    end do
-    call pm_eik(src%k, r, src%nr, er, ei)
-    nq = src%nr
-    do q = 1, nq
-      s1 = src%ur(1, q) - u(1)
-      s2 = src%ur(2, q) - u(2)
-      c3v = s1*(s1*(c3(0)*s1 + c3(1)*s2) + c3(2)*s2*s2) + c3(3)*s2**3
-      c4v = s1*(s1*(s1*(src%c4(0)*s1 + src%c4(1)*s2) + src%c4(2)*s2*s2) + &
-           src%c4(3)*s2**3) + src%c4(4)*s2**4
-      r0 = w2 + (l11*s1 + l21*s2)**2 + (l22*s2)**2
-      i2 = 1/r0
-      ip(q, 1) = sqrt(i2)
-      ip(q, 0) = r0*ip(q, 1)
-      ip(q, 2) = ip(q, 1)*i2
-      ip(q, 3) = ip(q, 2)*i2
-      ip(q, 4) = ip(q, 3)*i2
-      ip(q, 5) = ip(q, 4)*i2
-      ip(q, 6) = ip(q, 5)*i2
-      ip(q, -1) = r0*ip(q, 0)
-      p3(q, 0) = 1
-      p3(q, 1) = c3v
-      p3(q, 2) = c3v*c3v
-      p3(q, 3) = p3(q, 2)*c3v
-      p3(q, 4) = p3(q, 2)*p3(q, 2)
-      p4(q, 0) = 1
-      p4(q, 1) = c4v
-      p4(q, 2) = c4v*c4v
-    end do
-    tv(1:nq, 1:ngr) = 0
-    do it = 1, nt
-      i = tset(it, src%lv)
-      tv(1:nq, tg(i)) = tv(1:nq, tg(i)) + tc(i)*p3(1:nq, ti(i))*p4(1:nq, tl(i))* &
-           ip(1:nq, (1 - td(i))/2)
-    end do
+    ! Remainder (kernel - T) on the fixed rule (eq. 12.15) in chunks of nrc points: sums
+    ! run over q in the same order; series terms in point lanes.
     n = 4*((merge(src%n3, src%n1, src%grad) + 3)/4)
+    nv4 = 4*((src%nbf + 3)/4)
     cx = abs(aimag(src%k)).gt.0
     pr(1:n) = 0
     pi(1:n) = 0
     qr(1:n) = 0
     qi(1:n) = 0
-    do q = 1, nq
-      i1 = 1/r(q)
-      s1 = er(q)*i1
-      s2 = ei(q)*i1
-      if (src%rot) then
-        ! Series weights wq for the monomials of rho; kernel gq, kappa D kq for bx.
-        wq(q, 1) = -src%wr(q)*(tv(q, 1) + real(fac(2))*tv(q, 2) + real(fac(3))*tv(q, 3))
-        wq(q, 2) = -src%wr(q)*(aimag(fac(2))*tv(q, 2) + aimag(fac(3))*tv(q, 3))
-        gq(q, 1) = src%wr(q)*s1
-        gq(q, 2) = src%wr(q)*s2
-        if (src%grad) then
-          vd = -src%wr(q)*(fac(4)*tv(q, 4) + fac(5)*tv(q, 5) + fac(6)*tv(q, 6) + &
-               fac(7)*tv(q, 7))
-          wq(q, 3) = real(vd)
-          wq(q, 4) = aimag(vd)
-          kap = -(ik*r(q) - 1)*cmplx(gq(q, 1), gq(q, 2), dp)*i1*i1
-          kq(q, 1:3) = real(kap)*(src%yr(:, q) - x)
-          kq(q, 4:6) = aimag(kap)*(src%yr(:, q) - x)
+    if (src%rot) then
+      xr(1:nv4, :) = 0
+      xi(1:nv4, :) = 0
+    end if
+    do q1 = 1, src%nr, nrc
+      nq = min(nrc, src%nr - q1 + 1)
+      nq4 = 4*((nq + 3)/4)
+      do q = 1, nq
+        r(q) = sqrt((src%yr(1, q1 + q - 1) - x(1))**2 + &
+             (src%yr(2, q1 + q - 1) - x(2))**2 + (src%yr(3, q1 + q - 1) - x(3))**2)
+      end do
+      call pm_eik(src%k, r, nq, er, ei)
+      do q = 1, nq
+        s1 = src%ur(1, q1 + q - 1) - u(1)
+        s2 = src%ur(2, q1 + q - 1) - u(2)
+        c3v = s1*(s1*(c3(0)*s1 + c3(1)*s2) + c3(2)*s2*s2) + c3(3)*s2**3
+        c4v = s1*(s1*(s1*(src%c4(0)*s1 + src%c4(1)*s2) + src%c4(2)*s2*s2) + &
+             src%c4(3)*s2**3) + src%c4(4)*s2**4
+        r0 = w2 + (l11*s1 + l21*s2)**2 + (l22*s2)**2
+        i2 = 1/r0
+        ip(q, 1) = sqrt(i2)
+        ip(q, 0) = r0*ip(q, 1)
+        ip(q, 2) = ip(q, 1)*i2
+        ip(q, 3) = ip(q, 2)*i2
+        ip(q, 4) = ip(q, 3)*i2
+        ip(q, 5) = ip(q, 4)*i2
+        ip(q, 6) = ip(q, 5)*i2
+        ip(q, -1) = r0*ip(q, 0)
+        p3(q, 0) = 1
+        p3(q, 1) = c3v
+        p3(q, 2) = c3v*c3v
+        p3(q, 3) = p3(q, 2)*c3v
+        p3(q, 4) = p3(q, 2)*p3(q, 2)
+        p4(q, 0) = 1
+        p4(q, 1) = c4v
+        p4(q, 2) = c4v*c4v
+      end do
+      tv(1:nq, 1:ngr) = 0
+      do it = 1, nt
+        i = tset(it, src%lv)
+        tv(1:nq, tg(i)) = tv(1:nq, tg(i)) + tc(i)*p3(1:nq, ti(i))*p4(1:nq, tl(i))* &
+             ip(1:nq, (1 - td(i))/2)
+      end do
+      do q = 1, nq
+        wgt = src%wr(q1 + q - 1)
+        i1 = 1/r(q)
+        s1 = er(q)*i1
+        s2 = ei(q)*i1
+        if (src%rot) then
+          ! Series weights wq for the monomials of rho; kernel gq, kappa D kq for bx.
+          wq(q, 1) = -wgt*(tv(q, 1) + real(fac(2))*tv(q, 2) + real(fac(3))*tv(q, 3))
+          wq(q, 2) = -wgt*(aimag(fac(2))*tv(q, 2) + aimag(fac(3))*tv(q, 3))
+          gq(q, 1) = wgt*s1
+          gq(q, 2) = wgt*s2
+          if (src%grad) then
+            vd = -wgt*(fac(4)*tv(q, 4) + fac(5)*tv(q, 5) + fac(6)*tv(q, 6) + &
+                 fac(7)*tv(q, 7))
+            wq(q, 3) = real(vd)
+            wq(q, 4) = aimag(vd)
+            kap = -(ik*r(q) - 1)*cmplx(gq(q, 1), gq(q, 2), dp)*i1*i1
+            kq(q, 1:3) = real(kap)*(src%yr(:, q1 + q - 1) - x)
+            kq(q, 4:6) = aimag(kap)*(src%yr(:, q1 + q - 1) - x)
+          end if
+          cycle
         end if
+        ! Weights wq of (kernel - T) for the monomials of u.
+        wq(q, 1) = wgt*(s1 - tv(q, 1) - real(fac(2))*tv(q, 2) - real(fac(3))*tv(q, 3))
+        wq(q, 2) = wgt*(s2 - aimag(fac(2))*tv(q, 2) - aimag(fac(3))*tv(q, 3))
+        if (src%grad) then
+          vd = (ik*r(q) - 1)*cmplx(s1, s2, dp)*i1*i1 - fac(4)*tv(q, 4) - &
+               fac(5)*tv(q, 5) - fac(6)*tv(q, 6) - fac(7)*tv(q, 7)
+          wq(q, 3) = wgt*real(vd)
+          wq(q, 4) = wgt*aimag(vd)
+        end if
+      end do
+      if (.not.src%rot) then
+        call lane_sums(nq, n, src%grad, wq, src%mv(:, q1:q1 + nq - 1), pr, pi, qr, qi)
         cycle
       end if
-      ! Weights wq of (kernel - T) for the monomials of u.
-      wq(q, 1) = src%wr(q)*(s1 - tv(q, 1) - real(fac(2))*tv(q, 2) - real(fac(3))*tv(q, 3))
-      wq(q, 2) = src%wr(q)*(s2 - aimag(fac(2))*tv(q, 2) - aimag(fac(3))*tv(q, 3))
-      if (src%grad) then
-        vd = (ik*r(q) - 1)*cmplx(s1, s2, dp)*i1*i1 - fac(4)*tv(q, 4) - &
-             fac(5)*tv(q, 5) - fac(6)*tv(q, 6) - fac(7)*tv(q, 7)
-        wq(q, 3) = src%wr(q)*real(vd)
-        wq(q, 4) = src%wr(q)*aimag(vd)
-      end if
-    end do
-    do lb = 1, merge(0, n, src%rot), 4
-      ar = 0
-      ai = 0
-      br = 0
-      bi = 0
-      if (src%grad) then
-        do q = 1, nq
-          ar = ar + wq(q, 1)*src%mv(lb:lb + 3, q)
-          ai = ai + wq(q, 2)*src%mv(lb:lb + 3, q)
-          br = br + wq(q, 3)*src%mv(lb:lb + 3, q)
-          bi = bi + wq(q, 4)*src%mv(lb:lb + 3, q)
-        end do
-      else
-        do q = 1, nq
-          ar = ar + wq(q, 1)*src%mv(lb:lb + 3, q)
-          ai = ai + wq(q, 2)*src%mv(lb:lb + 3, q)
-        end do
-      end if
-      pr(lb:lb + 3) = ar
-      pi(lb:lb + 3) = ai
-      qr(lb:lb + 3) = br
-      qi(lb:lb + 3) = bi
-    end do
-    if (src%rot) then
       ! Exact sums xr + i xi (lane, comp).
-      nv4 = 4*((src%nbf + 3)/4)
       do lb = 1, nv4, 4
         do i = 1, 4
-          ar = 0
-          ai = 0
+          ar = xr(lb:lb + 3, i)
+          ai = xi(lb:lb + 3, i)
           do q = 1, nq
-            ar = ar + gq(q, 1)*src%bx(lb:lb + 3, i, q)
-            ai = ai + gq(q, 2)*src%bx(lb:lb + 3, i, q)
+            ar = ar + gq(q, 1)*src%bx(lb:lb + 3, i, q1 + q - 1)
+            ai = ai + gq(q, 2)*src%bx(lb:lb + 3, i, q1 + q - 1)
           end do
           xr(lb:lb + 3, i) = ar
           xi(lb:lb + 3, i) = ai
@@ -1290,16 +1326,18 @@ contains
         do i = 1, 3
           j = 1 + mod(i, 3)
           l = 1 + mod(j, 3)
-          ar = 0
-          ai = 0
-          br = 0
-          bi = 0
+          ar = xr(lb:lb + 3, 4 + i)
+          ai = xi(lb:lb + 3, 4 + i)
+          br = xr(lb:lb + 3, 7 + i)
+          bi = xi(lb:lb + 3, 7 + i)
           do q = 1, nq
-            ar = ar + kq(q, i)*src%bx(lb:lb + 3, 4, q)
-            ai = ai + kq(q, 3 + i)*src%bx(lb:lb + 3, 4, q)
-            br = br + kq(q, j)*src%bx(lb:lb + 3, l, q) - kq(q, l)*src%bx(lb:lb + 3, j, q)
-            bi = bi + kq(q, 3 + j)*src%bx(lb:lb + 3, l, q) - &
-                 kq(q, 3 + l)*src%bx(lb:lb + 3, j, q)
+            iq = q1 + q - 1
+            ar = ar + kq(q, i)*src%bx(lb:lb + 3, 4, iq)
+            ai = ai + kq(q, 3 + i)*src%bx(lb:lb + 3, 4, iq)
+            br = br + kq(q, j)*src%bx(lb:lb + 3, l, iq) - &
+                 kq(q, l)*src%bx(lb:lb + 3, j, iq)
+            bi = bi + kq(q, 3 + j)*src%bx(lb:lb + 3, l, iq) - &
+                 kq(q, 3 + l)*src%bx(lb:lb + 3, j, iq)
           end do
           xr(lb:lb + 3, 4 + i) = ar
           xi(lb:lb + 3, 4 + i) = ai
@@ -1308,12 +1346,11 @@ contains
         end do
       end do
       ! Monomials of rho in blocks of nch points; series imaginary parts zero for real k.
-      nq4 = 4*((nq + 3)/4)
       wq(nq + 1:nq4, :) = 0
       do q0 = 1, nq, nch
         nb = min(nch, nq4 - q0 + 1)
         do q = 1, nb
-          i = min(q0 + q - 1, nq)
+          i = q1 - 1 + min(q0 + q - 1, nq)
           ru(q) = src%ur(1, i) - u(1)
           rv(q) = src%ur(2, i) - u(2)
         end do
@@ -1333,7 +1370,7 @@ contains
           if (cx) call mdot(nb, src%n3, mqv, wq(q0:, 4), qi)
         end if
       end do
-    end if
+    end do
     pm(1:src%n1) = pm(1:src%n1) + cmplx(pr(1:src%n1), pi(1:src%n1), dp)
     if (src%grad) qm(1:src%n3) = qm(1:src%n3) + cmplx(qr(1:src%n3), qi(1:src%n3), dp)
     if (src%rot) then
