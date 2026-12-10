@@ -654,10 +654,10 @@ contains
     complex(c_double_complex), intent(inout), target :: z(3, 3, 4)
     real(c_double), intent(inout), target :: r(3, 3, 2)
 
-    cblocks = peakmom_eval_tested_pair_curved(xt, xs, real(kk), aimag(kk), 1, 1, 1, 3, 3, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, ops, order, c_loc(z(1, 1, 1)), &
-         c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), c_loc(r(1, 1, 1)), &
-         c_loc(r(1, 1, 2)))
+    cblocks = peakmom_eval_tested_pair_curved(xt, xs, real(kk), aimag(kk), 1, 1, 1, &
+         3, 3, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, ops, order, &
+         c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), &
+         c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
 
 ! Finished
     return
