@@ -18,6 +18,7 @@ sys.path[:0] = [os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HERE, os
 import engine as en                # noqa: E402
 import model as mo                 # noqa: E402
 import pifa as geo                 # noqa: E402
+import view                        # noqa: E402
 
 K = 2*np.pi
 
@@ -92,23 +93,15 @@ def run(size=0.06, p=1, curved=True, order=0, threads=0):
 
 
 def plot(fig, res):
-    """Mesh of the last run (raised parts orange), gain cuts and, for several runs, gain change against the
+    """Mesh of the last run (mom_core/view.py), gain cuts and, for several runs, gain change against the
     last run."""
-    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
     r = res[-1]
     S = r['surface']
-    V = S.x.reshape(S.nt, -1, 3)[:, :3]
     nc = 3 if len(res) > 1 else 2
     ax = fig.add_subplot(1, nc, 1, projection='3d')
-    col = np.where(r['raised'][:, None], [[0.95, 0.6, 0.2, 1.0]],
-                   [[0.6, 0.7, 0.9, 0.5]])
-    ax.add_collection3d(Poly3DCollection(V, facecolors=col, edgecolors='k', linewidths=0.2))
-    lo, hi = V.reshape(-1, 3).min(0), V.reshape(-1, 3).max(0)
-    c, h = (lo + hi)/2, (hi - lo).max()/2
-    ax.set(xlim=(c[0] - h, c[0] + h), ylim=(c[1] - h, c[1] + h), zlim=(c[2] - h, c[2] + h),
-           title=f"mesh, size {r['size']:g} wavelength")
+    view.draw(ax, [(S, 'ground', ~r['raised']), (S, 'plate, wall, strip', r['raised'])])
+    ax.set_title(f"mesh, size {r['size']:g} wavelength")
     ax.view_init(elev=40, azim=-70)
-    ax.set_axis_off()
     g = fig.add_subplot(1, nc, 2)
     d = fig.add_subplot(1, nc, 3) if nc == 3 else None
     for i, q in enumerate(res):

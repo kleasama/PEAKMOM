@@ -57,7 +57,7 @@ class Compute(unittest.TestCase):
         matplotlib.use('Agg')
         from matplotlib.figure import Figure
         fig = Figure()
-        for v in ('far', 'line', 'map'):
+        for v in ('far', 'line', 'map', 'mesh'):
             wz.plot(fig, dict(self.res, rcs=v == 'far'), v)
             self.assertTrue(fig.axes)
         with tempfile.TemporaryDirectory() as d:

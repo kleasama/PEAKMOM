@@ -497,7 +497,8 @@ No $i_4$: the exterior and interior traces cancel.
 \section{Example: PEC plate}
 \label{sec:example}
 \code{benchmark/examples} holds one program in C, C++, Fortran, Python and MATLAB/Octave: bistatic
-RCS of a $1\lambda\times1\lambda$ PEC plate by RWG Galerkin EFIE. \code{ctest} runs each. Steps:
+RCS of a $1\lambda\times1\lambda$ PEC plate by RWG Galerkin EFIE. \code{ctest} runs each. Each file starts
+with its build or run line and the expected output; its one-line comments 1--6 are these steps:
 \begin{enumerate}
 \item The caller meshes the plate; the library sees only $3\times3$ vertex arrays.
 \item RWG unknown $n$ is a row of a sparse matrix $\mathsf T$ with $+1$ and $-1$ at the two
@@ -1507,7 +1508,7 @@ tab & content\\
 Problem & frequency; background; layers outer to inner (radius, dielectric/PEC/PMC, $\varepsilon_r$, $\mu_r$, level); core equation; cross-section sketch\\
 Sources & plane wave ($\theta$, $\phi$, polarisation); electric or magnetic dipoles ($\rho$, $\phi$, $z$, complex $\vc p$, amplitude)\\
 Advanced & flat or curved, $p$, order (0 frozen, $-1$ fast), CFIE $\alpha$, threads, near-field grid and plane\\
-Results & bistatic RCS (plane wave only) or $|\vc F|^2$ cuts $\phi=0,90^\circ$; $|\vc E|$ on the $x$ axis; $|\vc E|$ maps and error map; errors and times\\
+Results & bistatic RCS (plane wave only) or $|\vc F|^2$ cuts $\phi=0,90^\circ$; $|\vc E|$ on the $x$ axis; $|\vc E|$ maps and error map; mesh (Section~\ref{sec:view}); errors and times\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1540,6 +1541,14 @@ Test \code{pifa} (\code{test\_conformal.py}): $Z_{in}$ at size 0.1 against the o
 one library call per pair): curved $p=1,2$ $10^{-11}$ (measured $1.6\cdot10^{-14}$, $5\cdot10^{-13}$),
 flat $10^{-7}$ (planar entries against curved entries with flat mid nodes, $2\cdot10^{-9}$); power check
 $10^{-8}$; threads bitwise; CLI.
+
+\section{Mesh view}
+\label{sec:view}
+\code{mom\_core/view.py}: Matplotlib 3D view of engine surfaces, one colour per face of a \code{Model} or
+per part (surface, label, triangle mask). Curved triangles: each quadratic edge at four points.
+\code{cut} drops the triangles on one side, so nested surfaces show. Callers: \code{layered.py -{}-mesh},
+wizard view \code{mesh}, \code{conformal.py -{}-png}. Test in \code{model}: outlines (vertices, mid nodes;
+level-1 curved edges within $2\cdot10^{-3}$ of the unit sphere), counts with masks and cut.
 
 \section{Fast preset against frozen}
 \label{sec:ladder}
@@ -1835,6 +1844,7 @@ folder & script & purpose\\
 \code{pifa} & \code{conformal.py} & Conformal PIFA, flat and curved, on the engine (Section~\ref{sec:pifa}).\\
 \code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
 & \code{model.py} & Region model: faces, current sets, rows (Section~\ref{sec:model}); test \code{test\_model.py}.\\
+& \code{view.py} & Mesh view of surfaces and models (Section~\ref{sec:view}).\\
 & \code{rt.py}, \code{test\_engine.py} & RT($p$) basis and unknowns; test \code{engine}.\\
 \code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
 & \code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{instr.json}.\\

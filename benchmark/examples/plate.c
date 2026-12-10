@@ -1,5 +1,6 @@
-/* PEAKMOM tutorial: bistatic RCS of a PEC plate of 1 x 1 wavelengths, RWG Galerkin EFIE
-   (e^{-iwt}). */
+/* PEAKMOM tutorial: bistatic RCS of a 1 x 1 wavelength PEC plate, RWG Galerkin EFIE (e^{-iwt}).
+   Build: cc plate.c $(pkg-config --cflags --libs peakmom) -lm [-fopenmp] (or CMakeLists.txt).
+   Prints sigma( 0 deg) = 10.229 dB. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,8 +9,8 @@
 #define N 8
 #define NT (2 * N * N)
 static const double PI = 3.14159265358979323846, ETA = 376.730313668;
-static double verts[NT][9];           /* 1. triangles: 3 vertices x 3 coordinates */
-static int tri[NT][3], dof[NT][3], n; /* 2. signed unknown +-(1..n) per half function, 0: rim */
+static double verts[NT][9];           /* triangles: 3 vertices x 3 coordinates */
+static int tri[NT][3], dof[NT][3], n; /* signed unknown +-(1..n) per half function, 0: rim */
 
 /* Exit unless st is PEAKMOM_OK. */
 static void check(int st) {
@@ -38,8 +39,7 @@ static void rwg(const double *v, double *fk) {
   }
 }
 
-/* 5. out[0..n) = <f, u exp(ik d.r)> over the unknowns, from the plane-wave moments P_j and
-      the nodal values fk[c + 3*(j + 3*a)] of the half functions f_a. */
+/* 5. Excitation: out = <f, u exp(ik d.r)> per unknown, from the plane-wave moments. */
 static void tested_wave(const double *u, const double *d, double k, peakmom_complex *out) {
   double fk[27];
   peakmom_complex P[3];
@@ -87,8 +87,7 @@ int main(void) {
   peakmom_complex(*zt)[NT][9], *Z, *cur, *w;
   int t, s, a, b, c, i, deg;
 
-  /* 1. Mesh (the caller's): lower triangles of the cells, then the upper ones.  PEAKMOM only
-        ever sees triangles as 3 x 3 vertex coordinates. */
+  /* 1. Mesh: the caller's; the library sees each triangle as 3 x 3 vertex coordinates. */
   for (c = 0; c < N * N; c++) {
     int i0 = c / N * (N + 1) + c % N, lo[3] = {i0, i0 + 1, i0 + N + 2};
     int up[3] = {i0, i0 + N + 2, i0 + N + 1};
@@ -103,8 +102,7 @@ int main(void) {
       verts[t][3 * a + 1] = (double)(tri[t][a] / (N + 1)) / N;
     }
 
-  /* 2. RWG unknowns: the half functions (free vertex a of triangle t) of the two triangles of
-        an interior edge, signed + and -. */
+  /* 2. RWG unknowns: the two half functions of an interior edge, signed + and -. */
   for (t = 0; t < NT; t++)
     for (a = 0; a < 3; a++)
       for (s = 0; s < t; s++)
@@ -115,9 +113,7 @@ int main(void) {
             dof[t][a] = -n;
           }
 
-  /* 3-4. Each pair of triangles, zt[t][s][a + 3*b] = <f_a, L f_b>, threads over t (OpenMP,
-        if built with it): each block has one writer, so Z is bitwise the same for any thread
-        count.  Then serial assembly into eta Z I = V. */
+  /* 3. Pair blocks: zt[t][s][a + 3*b] = <f_a, L f_b>; OpenMP over t, one writer per block. */
   zt = malloc(sizeof *zt * NT * NT);
   Z = calloc((size_t)n * n, sizeof *Z);
   cur = malloc(sizeof *cur * n);
@@ -130,6 +126,7 @@ int main(void) {
       check(peakmom_eval_tested_pair(verts[t], verts[s], k, 0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3, NULL,
                                      NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 0, zt[t][s], NULL, NULL,
                                      NULL, NULL, NULL));
+  /* 4. System: serial assembly of Z = eta T L T^T; solve Z I = V. */
   for (t = 0; t < NT; t++)
     for (s = 0; s < NT; s++)
       for (b = 0; b < 3; b++)
@@ -140,8 +137,7 @@ int main(void) {
   tested_wave(xhat, down, k, cur);
   solve(Z, cur);
 
-  /* 6. sigma/lambda^2 of the theta component in the plane phi = 0: far field from the moments
-        at d = -r. */
+  /* 6. RCS: far field from the step-5 moments at d = -r; sigma/lambda^2 of E_theta, phi = 0. */
   for (deg = 0; deg <= 60; deg += 30) {
     double th = deg * PI / 180, that[3] = {cos(th), 0, -sin(th)}, mr[3] = {-sin(th), 0, -cos(th)};
     peakmom_complex far = 0;

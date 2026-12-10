@@ -101,6 +101,14 @@ class Benchmark(unittest.TestCase):
         self.assertEqual(la.main(['--levels', '1', '--json', '--max-far', '1']), 0)
         self.assertEqual(la.main(['--levels', '1', '--json', '--core', 'pmc', '--max-far', '1e-9']), 1)
 
+    @unittest.skipUnless(__import__('importlib').util.find_spec('matplotlib'), 'no matplotlib')
+    def test_mesh(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            png = os.path.join(d, 'm.png')
+            self.assertEqual(la.main(['--mesh', png, '--geo', 'curved,flat', '--levels', '1,2', '--p', '2']), 0)
+            self.assertGreater(os.path.getsize(png), 10000)
+
     def test_spec_errors(self):
         with self.assertRaises(AssertionError):
             la.LayeredSphere(dict(layers=[dict(r=0.5, eps=2, level=1), dict(r=1.0, eps=3, level=1)]))
