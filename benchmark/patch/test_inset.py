@@ -26,21 +26,20 @@ class Patch(unittest.TestCase):
         m, g, S, cu = ip.build(1.0)
         m.build()
         m._bind(g)
-        self.assertEqual([len(i) for i, _ in g.cut.values()], [2, 2])
-        self.assertEqual([s.N for s in m.sets], [2136, 821, 1181])
+        self.assertEqual([len(i) for i, _ in g.cut.values()], [2, 2])   # J1, J2
+        self.assertEqual([s.N for s in m.sets], [955, 821, 1181, 1181])
         np.testing.assert_allclose(g.Mt, [0, -1, 0])                 # -V n x nu, n = -x, nu = z
         with self.assertRaises(ValueError):
             m._bind(mo.Gap((0, 7, 0.3), (0, 9, 0.3), (0, 0, 1)))
 
     def test_equal_media(self):
-        """eps_r 1: the conductor current decouples and equals the PEC sheet (metal triangles alone) with a
-        delta gap; the mean currents feel the gap only through the line current."""
+        """eps_r 1: J1 + J2 equals the PEC sheet (metal triangles alone) with a delta gap; the two
+        sides do not couple; the mean currents feel the gap only through the line current."""
         m, g, S, cu = ip.build(1.5, eps=1.0)                          # 2 cut edges
         Z = m.fill()
         x = np.linalg.solve(Z, m.rhs([g]))
-        Jb, Mb, Js = m.sets
-        cross = Z[Jb.off:Jb.off + Jb.N, Js.off:Js.off + Js.N]
-        self.assertLess(np.abs(cross).max(), 1e-14*np.abs(Z).max())
+        Jb, Mb, J1, J2 = m.sets
+        self.assertFalse(Z[J1.off:J1.off + J1.N, J2.off:J2.off + J2.N].any())
         sh = mo.Model(m.k0, [(1, 1)])
         Ss = en.flat(S.P, S.T[cu], 1)
         sh.add(Ss, mo.Face('PEC', 0, 0))
@@ -49,10 +48,11 @@ class Patch(unittest.TestCase):
         v = np.array([np.sign(cen[tm, 2] - cen[tp, 2])*f if on[a] and on[b] else 0
                       for (a, b, tp, tm), f in zip(Ss.edge, Ss.flux)])
         xs = np.linalg.solve(sh.fill(), -v/mo.ETA0)                   # E_gap = -e_g (law: E_tan = e_g)
+        x1, x2 = x[J1.off:J1.off + J1.N], x[J2.off:J2.off + J2.N]
         self.assertEqual(np.count_nonzero(v), 2)
         self.assertLess(abs(m.current(x, g)/(v @ xs) - 1), 1e-10)
-        self.assertLess(np.linalg.norm(x[Js.off:Js.off + Js.N] - xs)/np.linalg.norm(xs), 1e-10)
-        self.assertGreater(np.abs(x[:Js.off]).max(), 0.1*np.abs(xs).max())
+        self.assertLess(np.linalg.norm(x1 + x2 - xs)/np.linalg.norm(xs), 1e-10)
+        self.assertGreater(np.abs(x[:J1.off]).max(), 0.1*np.abs(xs).max())
 
     def test_gap_field(self):
         """Gap line current alone: its near field at a large distance tends to its far field (H too: the end

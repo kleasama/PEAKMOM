@@ -1446,8 +1446,9 @@ pair of triangles of the region: one library call at $k_\nu$ with the operators 
 then the scatter of Eq.~\eqref{eq:rows} into $Z$. Threads and determinism as \code{pmb\_block}.
 Test \code{model} (\code{test\_model.py}): fill equal to the PMCHWT from \code{block} ($10^{-13}$), threads
 bitwise, flipped normals ($\tau=-1$) equal ($10^{-10}$), a 2-face PEC shell shields a dipole inside, every
-PEC and PMC form against the series; interfaces: all \code{D} equals a D face (bitwise), equal media with a
-PEC or PMC cap: conductor unknowns equal the sheet ($10^{-10}$).
+PEC and PMC form against the series; interfaces: all \code{D} equals a D face (bitwise), all \code{PEC}
+(\code{PMC}) equals a 2-face PEC (PMC) face (bitwise), equal media with a PEC or PMC cap: block
+$\vc J_1$--$\vc J_2$ zero, $\vc J_1+\vc J_2$ equal to the sheet ($10^{-10}$).
 
 Unknowns (\code{rt.edge\_dof}): $p$ per pair of triangles at an edge (the triangle with the edge $u\to v$,
 $u<v$, is $+$ if only one has it, else the first); none at a boundary edge; $(m-1)p$ at an edge of $m$
@@ -1456,23 +1457,25 @@ unknown gives its triangle one more slot per unknown (\code{Surface.extra}); \co
 unchanged. \code{block}, \code{pw}, \code{far}, \code{near}, \code{point} refuse such surfaces.
 
 Interface with metal (\code{add(S, faces, label)}): one surface between regions $a$ ($+$) and $b$; each
-triangle is a \code{D}, \code{PEC} or \code{PMC} face of these two regions, EFIE form. The side currents
-cross the face rims, so the sets span faces (Table~\ref{tab:interface}). A set has unknowns on the inner
-edges of its triangles and none on its rim: $\vc J_s$ has no normal part at the metal rim, $\bar{\vc M}$
-is zero there. Rows: Eq.~\eqref{eq:rows} with D weights (system T: PMCHWT and the 2-face EFIE). Equal
-media: $\vc J_s$ decouples and equals the sheet current.
+triangle is a \code{D}, \code{PEC} or \code{PMC} face of these two regions, EFIE form. Classic composite
+form (system T, Table~\ref{tab:interface}): PMCHWT on the D triangles, EFIE per side on the PEC triangles.
+The mean sets keep only the unknowns of edges with a D triangle. An edge of a D and a PEC triangle (rim)
+is a junction function: on the PEC triangle it is $+\bar{\vc J}$ on side $a$ and $-\bar{\vc J}$ on side
+$b$, so each side current flows from the D face into the metal. $\bar{\vc M}$ has no rim unknown (zero on
+PEC). Rows: Eq.~\eqref{eq:rows} with D weights. $\vc J_1$ and $\vc J_2$ radiate in one region each, so
+their block is zero. Equal media: $\vc J_1+\vc J_2$ equals the sheet current.
 \begin{table}[H]
 \centering
-\caption{Sets of an interface. Side currents (normal into the region): $\vc J_a=\bar{\vc J}+\tfrac12\vc J_s$,
-$\vc J_b=-\bar{\vc J}+\tfrac12\vc J_s$; the same for $\vc M$.}\label{tab:interface}
+\caption{Sets of an interface. Side currents (normal into the region): on D $\vc J_a=-\vc J_b=\bar{\vc J}$; on
+PEC $\vc J_a=\vc J_1$, $\vc J_b=\vc J_2$, plus the rim functions of $\bar{\vc J}$; the dual for $\vc M$.}\label{tab:interface}
 \begin{tabular}{@{}llll@{}}
 \toprule
 set & triangles & $\sigma_a,\sigma_b$ & rows\\
 \midrule
-mean $\bar{\vc J}$ & not PMC & $1,-1$ & E, PMCHWT\\
-mean $\bar{\vc M}$ & not PEC & $1,-1$ & H, PMCHWT\\
-conductor $\vc J_s$ & PEC & $\tfrac12,\tfrac12$ & E: half the sum of the 2-face EFIE\\
-conductor $\vc M_s$ & PMC & $\tfrac12,\tfrac12$ & H (dual)\\
+mean $\bar{\vc J}$ & D, and rim on PEC & $1,-1$ & $E_a-E_b$ (PMCHWT)\\
+mean $\bar{\vc M}$ & D, and rim on PMC & $1,-1$ & $H_a-H_b$ (PMCHWT)\\
+side $\vc J_1$, $\vc J_2$ & PEC inner edges & $1,0$; $0,1$ & EFIE$_a$, EFIE$_b$\\
+side $\vc M_1$, $\vc M_2$ & PMC inner edges & $1,0$; $0,1$ & dual\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1493,8 +1496,8 @@ edge and at $\vc a$, $\vc b$ (on the surface):
 \end{equation}
 times the coefficients of Eq.~\eqref{eq:rows} (over $\eta_0$). The jump gives each side
 $\tfrac12\tau\sigma\langle\vc f_m,\vc e_g\rangle=\pm\tfrac12Vw_m$ on the unknowns across the cut ($w_m$: flux);
-$\vc J_s$ keeps $\tfrac12(\tfrac12+\tfrac12)$, $\bar{\vc J}$ gets $\tfrac12(1-1)=0$. Port:
-$I=\int_c\hat{\boldsymbol\nu}\cdot\vc J_s\,dl$, $Z_{in}=-V/I$, $P_{in}=-\tfrac12\Re(VI^*)$. \code{far} and
+$\vc J_1$ and $\vc J_2$ each keep $\tfrac12$ ($\bar{\vc J}$ has no unknown across the cut). Port:
+$I=\int_c\hat{\boldsymbol\nu}\cdot(\vc J_1+\vc J_2)\,dl$, $Z_{in}=-V/I$, $P_{in}=-\tfrac12\Re(VI^*)$. \code{far} and
 \code{fields} add the line current (\code{gaps=}).
 
 \section{Layered sphere}
@@ -1628,8 +1631,8 @@ owner & 7.1 & 13.6 & 15.1 & 13.7 & 11.2 & 9.2 & 7.2\\
 \bottomrule
 \end{tabular}
 \end{table}
-Test \code{patch} (\code{test\_inset.py}): the owner's mesh counts; equal media: block $\bar{\vc J}$--$\vc J_s$
-zero, $\vc J_s$ equal to the PEC sheet with a delta gap ($10^{-10}$); the line current alone: near field at
+Test \code{patch} (\code{test\_inset.py}): the owner's mesh counts; equal media: block $\vc J_1$--$\vc J_2$
+zero, $\vc J_1+\vc J_2$ equal to the PEC sheet with a delta gap ($10^{-10}$); the line current alone: near field at
 $10^6$\,mm equal to its far field ($\vc E$, $\vc H$; $10^{-4}$; the end charges keep $\vc H$ transverse);
 cells 2\,mm: frozen $Y_{in}$ and power split ($10^{-8}$); CLI. $G$ converges from below, about first order in
 the cell; the fill grows as the triangles squared, the LU as $N^3$.

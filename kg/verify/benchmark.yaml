@@ -85,7 +85,7 @@
   tests: [bench.model_check]
   reuse: true
 - id: bench.patch
-  is: inset-fed patch, system T; PEC faces on a dielectric box, gap as magnetic line current; Y_in, power
+  is: inset-fed patch, system T (PMCHWT, EFIE per side, rim junctions); gap line current; Y_in, power
   doc: [sec:patch, tab:patch]
   src: [benchmark/patch/inset.py#run, benchmark/mom_core/model.py#Gap, benchmark/mom_core/model.py#_interface]
   uses: [bench.model]
