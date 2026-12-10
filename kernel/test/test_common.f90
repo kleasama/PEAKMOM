@@ -10,6 +10,8 @@ module test_common
 ! Interfaces
   use pm_api, only: peakmom_eval_tested_pair
   use pm_moments, only: pm_opts, pm_mom_pair
+  use pm_cnear, only: pm_cnear_static, pm_cnear_nd, pm_cnear_gmax
+  use pm_quadrature, only: pm_gauss_1d
 
   implicit none
 
@@ -19,7 +21,7 @@ module test_common
 ! Declare the public entities.
   public :: vt, vs, unit, k
   public :: partner, nodes, check, rel, blocks, moments, opts, tri, area, mass
-  public :: run_checks
+  public :: run_checks, cnodes, blocks_close, moment_errors, shape_tables, diameter
 
 ! Constant definitions
   real(c_double), parameter :: vt(9) = [0.1_dp, -0.2_dp, 0.3_dp, 1.2_dp, 0.1_dp, &
@@ -253,6 +255,184 @@ contains
 ! Finished
     return
   end subroutine moments
+
+
+!=========================================================================================
+! Nodes (3, 6) of the triangle v: vertices, then the mid node of the edge opposite vertex
+! l, moved by b along the unit normal.
+
+  pure function cnodes(v, b) result(x)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: v(9)
+    real(dp), value :: b
+    real(dp) :: x(3, 6)
+
+! Local variables
+    real(dp) :: n(3)
+    integer :: l
+
+    x(:, 1:3) = reshape(v, [3, 3])
+    n = cross3(x(:, 2) - x(:, 1), x(:, 3) - x(:, 1))
+    n = n/norm2(n)
+    do l = 1, 3
+      x(:, 3 + l) = (x(:, mod(l, 3) + 1) + x(:, mod(l + 1, 3) + 1))/2 + b*n
+    end do
+
+! Finished
+    return
+  end function cnodes
+
+
+!=========================================================================================
+! Checks the blocks L, nL, K, nK of z against zr: for each, largest |z - zr| below tol
+! times the larger of the largest |zr| of the block (not when lonly is present) and floor
+! times the largest |L|.
+
+  subroutine blocks_close(z, zr, tol, floor, what, lonly)
+    implicit none
+
+! Parameters
+    complex(dp), intent(in) :: z(:, :, :), zr(:, :, :)
+    real(dp), value :: tol, floor
+    character(len=*), intent(in) :: what
+    logical, intent(in), optional :: lonly
+
+! Local variables
+    real(dp) :: sc
+    integer :: op
+
+    do op = 1, 4
+      sc = floor*maxval(abs(zr(:, :, 1)))
+      if (.not.present(lonly)) sc = max(sc, maxval(abs(zr(:, :, op))))
+      call check(maxval(abs(z(:, :, op) - zr(:, :, op))).lt.tol*sc, &
+           what//': '//'L nLK nK'(2*op - 1:2*op))
+    end do
+
+! Finished
+    return
+  end subroutine blocks_close
+
+
+!=========================================================================================
+! Largest error of the static moments M^d_ab of the triangle pv (2, 3) seen from a point
+! at height hw, degrees lo <= a + b <= hi of each d, against a composite Gauss rule (np x
+! np cells, ng points), relative to the largest moment of the d.
+
+  function moment_errors(pv, hw, lo, hi, np, ng) result(e)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: pv(2, 3)
+    real(dp), value :: hw
+    integer, intent(in) :: lo(0:pm_cnear_nd), hi(0:pm_cnear_nd)
+    integer, value :: np, ng
+    real(dp) :: e(0:pm_cnear_nd)
+
+! Local variables
+    real(dp) :: md(0:pm_cnear_gmax, 0:pm_cnear_gmax, 0:pm_cnear_nd)
+    real(dp) :: mq(0:pm_cnear_gmax, 0:pm_cnear_gmax, 0:pm_cnear_nd)
+    real(dp) :: g(ng), gw(ng), s(2), u, v, wq, rr, big, jac
+    real(dp) :: p1(0:pm_cnear_gmax), p2(0:pm_cnear_gmax)
+    integer :: iu, iv, i, j, id, a, b, st
+
+    call pm_cnear_static(pv, hw, lo, hi, md)
+    call pm_gauss_1d(ng, g, gw, st)
+    jac = abs((pv(1, 2) - pv(1, 1))*(pv(2, 3) - pv(2, 1)) - (pv(2, 2) - pv(2, 1))* &
+         (pv(1, 3) - pv(1, 1)))
+    mq = 0
+    p1(0) = 1
+    p2(0) = 1
+    do iu = 1, np
+      do iv = 1, np
+        do i = 1, ng
+          do j = 1, ng
+            u = (iu - 1 + g(i))/np
+            v = (iv - 1 + g(j))/np
+            s = pv(:, 1) + u*(1 - v)*(pv(:, 2) - pv(:, 1)) + u*v*(pv(:, 3) - pv(:, 1))
+            wq = jac*u*gw(i)*gw(j)/np**2
+            rr = sqrt(hw**2 + s(1)**2 + s(2)**2)
+            do a = 1, maxval(hi)
+              p1(a) = p1(a - 1)*s(1)
+              p2(a) = p2(a - 1)*s(2)
+            end do
+            do id = 0, pm_cnear_nd
+              do a = 0, hi(id)
+                do b = max(lo(id) - a, 0), hi(id) - a
+                  mq(a, b, id) = mq(a, b, id) + wq*p1(a)*p2(b)*rr**(2*id - 11)
+                end do
+              end do
+            end do
+          end do
+        end do
+      end do
+    end do
+    e = 0
+    do id = 0, pm_cnear_nd
+      big = 0
+      do a = 0, hi(id)
+        do b = max(lo(id) - a, 0), hi(id) - a
+          e(id) = max(e(id), abs(md(a, b, id) - mq(a, b, id)))
+          big = max(big, abs(mq(a, b, id)))
+        end do
+      end do
+      if (big.gt.0.0_dp) e(id) = e(id)/big
+    end do
+
+! Finished
+    return
+  end function moment_errors
+
+
+!=========================================================================================
+! Reference tables of order p for nbf functions: fh (2, m, nbf), dh (m, nbf), phase s.
+
+  pure subroutine shape_tables(p, nbf, s, fh, dh)
+    implicit none
+
+! Parameters
+    integer, value :: p, nbf
+    real(dp), value :: s
+    real(dp), intent(out) :: fh(:, :, :), dh(:, :)
+
+! Local variables
+    integer :: a, j
+
+    do a = 1, nbf
+      do j = 1, (p + 1)*(p + 2)/2
+        fh(:, j, a) = [sin(1.3_dp*j + 0.7_dp*a + s), cos(0.9_dp*j - 1.1_dp*a + s)]
+        dh(j, a) = sin(0.4_dp*j*a + s)
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine shape_tables
+
+
+!=========================================================================================
+! Larger chord diameter (largest vertex distance) of the curved triangles xt, xs.
+
+  pure real(dp) function diameter(xt, xs)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: xt(3, 6), xs(3, 6)
+
+! Local variables
+    integer :: i, j
+
+    diameter = 0
+    do i = 1, 3
+      do j = 1, 3
+        diameter = max(diameter, norm2(xt(:, i) - xt(:, j)), norm2(xs(:, i) - xs(:, j)))
+      end do
+    end do
+
+! Finished
+    return
+  end function diameter
 
 
 !=========================================================================================

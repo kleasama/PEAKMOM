@@ -5,6 +5,7 @@
 #   make coverage         line coverage of kernel/src, gate 95 %
 #   make bench            timings            -> reports/bench.md
 #   make bench-instr      callgrind counts   -> reports/instr.md (build with MARCH= first)
+#   make curved          curved prototype: tests, line coverage, gate 95 %
 #   make validate         Mie and EMCC cases, icosphere benchmark level 2 -> reports/
 #   make all              clean build test bench validate
 #   make clean            remove kernel/build, reports, lib files
@@ -20,7 +21,7 @@ SHELL := bash
 K := kernel
 R := reports
 
-.PHONY: all clean build test memcheck bench bench-instr validate coverage
+.PHONY: all clean build test memcheck bench bench-instr validate coverage curved
 all: clean build test bench validate
 
 clean:
@@ -40,6 +41,9 @@ memcheck:
 coverage: | $(R)
 	cd $(K) && cmake --preset coverage && cmake --build --preset coverage && ctest --preset coverage
 	$(PY) $(K)/validation/linecov.py $(K)/build/coverage/CMakeFiles/peakmom_core.dir/src 95 | tee $(R)/coverage.md
+
+curved:
+	cd curved && $(PY) -m coverage run -m unittest -q && $(PY) -m coverage report --fail-under=95
 
 bench: | $(R)
 	$(PY) $(K)/validation/bench.py | tee $(R)/bench.md

@@ -13,7 +13,7 @@ description: Build PEAKMOM and run tests, one suite, memcheck or coverage. Use a
 | memcheck | `make build MARCH= memcheck` (SSE2 for valgrind) | state or array-bound change |
 | coverage | `make coverage` (gate 95 %) | new or removed code |
 
-Themes: `api operators geometry scale points symmetry identity convergence extremes rules`.
+Themes: `api operators geometry scale points symmetry identity convergence extremes rules curved curvedcb crot cnear`.
 Other tests: `accuracy`, `c`, `threads` (an OpenMP caller; the library itself is serial).
 
 Rules:

@@ -1,5 +1,8 @@
 EXPORTS
   peakmom_version
   peakmom_eval_tested_pair
+  peakmom_eval_tested_pair_curved
   peakmom_eval_point_moments
   peakmom_eval_pw_moments
+  peakmom_eval_point_curved
+  peakmom_eval_pw_curved

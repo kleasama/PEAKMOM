@@ -18,6 +18,7 @@ Galerkin MoM moments and tested blocks over flat triangles; C ABI; Fortran 2018.
 | one suite | `ctest --test-dir kernel/build/release -R '^<theme>\.' --output-on-failure` |
 | accuracy | `python3 kernel/validation/accuracy.py --n 3` |
 | graph | `python3 kg/check.py && (cd kg && python3 -m unittest -q)` |
+| curved prototype | `make curved`; Mie: `python3 curved/run.py 1 2 [MFIE]`; orders: `python3 curved/accuracy.py --p 1` |
 
 ## Rules
 

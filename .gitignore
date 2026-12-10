@@ -5,3 +5,4 @@ lib/
 reports/
 dist/
 __pycache__/
+.coverage

@@ -28,6 +28,11 @@ module pm_near
 ! Public entities.
   public :: pm_near_tri
   public :: pm_near_edge
+! Outer-rule parts, also for curved pairs (pm_curved).
+  public :: pm_near_level
+  public :: pm_near_center
+  public :: pm_near_collapsed
+  public :: pm_near_line
 
 ! Constant definitions
 ! Centres per level, oscillation points per panel, points per remainder strip, centre
@@ -62,11 +67,11 @@ module pm_near
     logical :: want_c, thin
   end type pair_ctx
 
-  type level
+  type pm_near_level
     ! Active sinh centres cen, widths wid on [0, 1].
     integer :: nc = 0
     real(dp) :: cen(max_centers), wid(max_centers)
-  end type level
+  end type pm_near_level
 
 contains
 
@@ -87,7 +92,7 @@ contains
 
 ! Local variables
     type(pair_ctx) :: cx
-    type(level) :: lv, lu
+    type(pm_near_level) :: lv, lu
     real(dp) :: sv(pm_sinh_max), wv(pm_sinh_max), su(pm_sinh_max), wu(pm_sinh_max)
     real(dp) :: a0(3), eb(3), ec(3), e(3), xc(3), bary(3), dv(3)
     real(dp) :: xl(pm_static_lanes, 3), wl(pm_static_lanes), nvl(10, pm_static_lanes)
@@ -115,27 +120,27 @@ contains
     ! T', rays through its closest points to T and to a0, closest approach of (b, c) to
     ! it, and the projection of its first vertex.
     lv%nc = 0
-    call add_center(lv, 0.0_dp, pt_tri(pt(:, ib), ps)/el)
-    call add_center(lv, 1.0_dp, pt_tri(pt(:, ic), ps)/el)
+    call pm_near_center(lv, 0.0_dp, pt_tri(pt(:, ib), ps)/el)
+    call pm_near_center(lv, 1.0_dp, pt_tri(pt(:, ic), ps)/el)
     do l = 1, 3
       call seg_tri_at(ps(:, l), ps(:, mod(l, 3) + 1), pt, xc, d)
-      call collapsed(xc - a0, eb, ec, cx%nt, u, v)
-      if (u.gt.1.0e-6_dp) call add_center(lv, v, d/(max(u, 0.1_dp)*el))
+      call pm_near_collapsed(xc - a0, eb, ec, cx%nt, u, v)
+      if (u.gt.1.0e-6_dp) call pm_near_center(lv, v, d/(max(u, 0.1_dp)*el))
       call pt_seg_at(a0, ps(:, l), ps(:, mod(l, 3) + 1), xc, d)
-      call collapsed(xc - a0, eb, ec, cx%nt, u, v)
-      if (u.gt.1.0e-6_dp) call add_center(lv, v, d/(max(u, 0.1_dp)*el))
+      call pm_near_collapsed(xc - a0, eb, ec, cx%nt, u, v)
+      if (u.gt.1.0e-6_dp) call pm_near_center(lv, v, d/(max(u, 0.1_dp)*el))
       call seg_seg_at(pt(:, ib), pt(:, ic), ps(:, l), ps(:, mod(l, 3) + 1), v, t, d)
-      call add_center(lv, v, d/el)
+      call pm_near_center(lv, v, d/el)
       d = dot_product(ps(:, l) - a0, cx%nt)
-      call collapsed(ps(:, l) - d*cx%nt - a0, eb, ec, cx%nt, u, v)
+      call pm_near_collapsed(ps(:, l) - d*cx%nt - a0, eb, ec, cx%nt, u, v)
       if (u.gt.1.0e-6_dp .and. u.lt.1 .and. v.gt.0 .and. v.lt.1) then
-        call add_center(lv, v, abs(d)/(max(u, 0.1_dp)*el))
+        call pm_near_center(lv, v, abs(d)/(max(u, 0.1_dp)*el))
       end if
     end do
     ! Each rule in chunks of whole sub-intervals that fit (iv1, iu1: next).
     iv1 = 1
     do while (iv1.gt.0)
-      call line_rule(cx, lv, cx%ak*el, sv, wv, nvp, iv1)
+      call pm_near_line(cx%n, cx%nj, lv, cx%ak*el, sv, wv, nvp, iv1)
       do iv = 1, nvp
         v = sv(iv)
         e = (1 - v)*eb + v*ec
@@ -143,15 +148,15 @@ contains
         ! u-level centres: closest approach of the ray to T' and to its edges.
         lu%nc = 0
         call seg_tri_at(a0, a0 + e, ps, xc, d)
-        call add_center(lu, min(max(dot_product(xc - a0, e)/(en*en), 0.0_dp), 1.0_dp), &
-             d/en)
+        call pm_near_center(lu, min(max(dot_product(xc - a0, e)/(en*en), 0.0_dp), &
+             1.0_dp), d/en)
         do l = 1, 3
           call seg_seg_at(a0, a0 + e, ps(:, l), ps(:, mod(l, 3) + 1), u, t, d)
-          call add_center(lu, u, d/en)
+          call pm_near_center(lu, u, d/en)
         end do
         iu1 = 1
         do while (iu1.gt.0)
-          call line_rule(cx, lu, cx%ak*en, su, wu, nup, iu1)
+          call pm_near_line(cx%n, cx%nj, lu, cx%ak*en, su, wu, nup, iu1)
           do i0 = 1, nup, pm_static_lanes
             np = min(pm_static_lanes, nup - i0 + 1)
             do ip = 1, np
@@ -203,7 +208,7 @@ contains
 
 ! Local variables
     type(pair_ctx) :: cx
-    type(level) :: lv
+    type(pm_near_level) :: lv
     real(dp) :: su(pm_sinh_max), wu(pm_sinh_max), e0(3), e(3), xc(3), bary(3)
     real(dp) :: xl(pm_static_lanes, 3), wl(pm_static_lanes), nvl(10, pm_static_lanes)
     real(dp) :: u, t, d, el
@@ -219,14 +224,15 @@ contains
     el = norm2(e)
     lv%nc = 0
     call seg_tri_at(e0, e0 + e, ps, xc, d)
-    call add_center(lv, min(max(dot_product(xc - e0, e)/(el*el), 0.0_dp), 1.0_dp), d/el)
+    call pm_near_center(lv, min(max(dot_product(xc - e0, e)/(el*el), 0.0_dp), 1.0_dp), &
+         d/el)
     do j = 1, 3
       call seg_seg_at(e0, e0 + e, ps(:, j), ps(:, mod(j, 3) + 1), u, t, d)
-      call add_center(lv, u, d/el)
+      call pm_near_center(lv, u, d/el)
     end do
     iu1 = 1
     do while (iu1.gt.0)
-      call line_rule(cx, lv, cx%ak*el, su, wu, nup, iu1)
+      call pm_near_line(cx%n, cx%nj, lv, cx%ak*el, su, wu, nup, iu1)
       do i0 = 1, nup, pm_static_lanes
         np = min(pm_static_lanes, nup - i0 + 1)
         do ip = 1, np
@@ -351,7 +357,7 @@ contains
 !=========================================================================================
 ! Collapsed (u, v) of r = u ((1 - v) eb + v ec) in triangle (0, eb, ec), unit normal nt.
 
-  pure subroutine collapsed(r, eb, ec, nt, u, v)
+  pure subroutine pm_near_collapsed(r, eb, ec, nt, u, v)
     implicit none
 
 ! Parameters
@@ -370,18 +376,18 @@ contains
 
 ! Finished
     return
-  end subroutine collapsed
+  end subroutine pm_near_collapsed
 
 
 !=========================================================================================
 ! Adds sinh centre cen, width wid, to lv if active and not within the width of an
 ! existing centre (narrower stays).
 
-  pure subroutine add_center(lv, cen, wid)
+  pure subroutine pm_near_center(lv, cen, wid)
     implicit none
 
 ! Parameters
-    type(level), intent(inout) :: lv
+    type(pm_near_level), intent(inout) :: lv
     real(dp), value :: cen, wid
 
 ! Local variables
@@ -403,21 +409,21 @@ contains
 
 ! Finished
     return
-  end subroutine add_center
+  end subroutine pm_near_center
 
 
 !=========================================================================================
 ! Rule s, ws on [0, 1] for level lv: sub-intervals bounded by centre midpoints
 ! (centres may lie outside [0, 1]), each sinh-mapped about nearest centre (plain
-! Gauss-Legendre if none), panels and oscillation points for phase ak.  Sub-intervals
-! from i1 that fit s; i1 then next (0 after last).
+! Gauss-Legendre if none), base order n, at most nj oscillation points per panel for
+! phase ak.  Sub-intervals from i1 that fit s; i1 then next (0 after last).
 
-  pure subroutine line_rule(cx, lv, ak, s, ws, nk, i1)
+  pure subroutine pm_near_line(n, nj, lv, ak, s, ws, nk, i1)
     implicit none
 
 ! Parameters
-    type(pair_ctx), intent(in) :: cx
-    type(level), intent(in) :: lv
+    integer, value :: n, nj
+    type(pm_near_level), intent(in) :: lv
     real(dp), value :: ak
     real(dp), intent(out) :: s(:), ws(:)
     integer, intent(out) :: nk
@@ -482,7 +488,7 @@ contains
         c = cen(jn)
         h = max(wid(jn), min_width)
       end if
-      call pm_sinh_rule(cx%n, cx%nj, ak, bd(i), bd(i + 1), c, h, jn.gt.0, s(nk + 1:), &
+      call pm_sinh_rule(n, nj, ak, bd(i), bd(i + 1), c, h, jn.gt.0, s(nk + 1:), &
            ws(nk + 1:), np)
       if (nk + np.gt.size(s)) then
         i1 = i
@@ -494,7 +500,7 @@ contains
 
 ! Finished
     return
-  end subroutine line_rule
+  end subroutine pm_near_line
 
 
 !=========================================================================================
@@ -612,7 +618,7 @@ contains
     real(dp), intent(out) :: s0(10), sr(3, 10), sd(10)
 
 ! Local variables
-    type(level) :: lv
+    type(pm_near_level) :: lv
     real(dp) :: sv(4*pm_sinh_interval), wv(4*pm_sinh_interval)
     real(dp) :: c(3), e(3), eb(3), ec(3), xc(3), xp(3)
     real(dp) :: d(3), pv(3), cf(0:3, 10), mo(0:10, 5), w, el, dd, ux, vx, rate, v, sc
@@ -630,22 +636,22 @@ contains
     ! Centres: far-edge closest point, sides, ray through projection.
     lv%nc = 0
     call pt_seg_at(x, cx%ps(:, ib), cx%ps(:, ic), xc, dd)
-    call add_center(lv, dot_product(xc - cx%ps(:, ib), e)/(el*el), dd/el)
+    call pm_near_center(lv, dot_product(xc - cx%ps(:, ib), e)/(el*el), dd/el)
     call pt_seg_at(x, c, cx%ps(:, ib), xc, dd)
-    call add_center(lv, 0.0_dp, dd/el)
+    call pm_near_center(lv, 0.0_dp, dd/el)
     call pt_seg_at(x, c, cx%ps(:, ic), xc, dd)
-    call add_center(lv, 1.0_dp, dd/el)
+    call pm_near_center(lv, 1.0_dp, dd/el)
     xp = x - w*cx%ns
-    call collapsed(xp - c, eb, ec, cx%ns, ux, vx)
+    call pm_near_collapsed(xp - c, eb, ec, cx%ns, ux, vx)
     if (ux.gt.1.0e-6_dp .and. vx.gt.0 .and. vx.lt.1) then
       pv = c + (1 - vx)*eb + vx*ec
       call pt_seg_at(x, c, pv, xc, dd)
       rate = norm2(cross3(e, pv - c))/norm2(pv - c)*min(ux, 1.0_dp)
-      call add_center(lv, vx, dd/max(rate, min_width))
+      call pm_near_center(lv, vx, dd/max(rate, min_width))
     end if
     ! Four centres: max four sub-intervals, all in sv, wv.
     iv1 = 1
-    call line_rule(cx, lv, cx%ak*el, sv, wv, nv, iv1)
+    call pm_near_line(cx%n, cx%nj, lv, cx%ak*el, sv, wv, nv, iv1)
     s0(1:cx%m) = 0
     sr(:, 1:cx%m) = 0
     sd(1:cx%m) = 0
