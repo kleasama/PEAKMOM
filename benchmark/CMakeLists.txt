@@ -50,13 +50,16 @@ if(Python3_FOUND)
   # icosphere benchmark self check; 77 (skip) without SciPy
   add_test(NAME benchmark COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/sphere/icosphere.py --check)
   set_tests_properties(benchmark PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>" SKIP_RETURN_CODE 77)
+  add_test(NAME engine COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/mom_core/test_engine.py)
+  set_tests_properties(engine PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>" SKIP_RETURN_CODE 77)
 endif()
 
-# ---- Icosphere benchmark fill (sphere/icosphere.py): lib/peakmom_bench, OpenMP if found
-add_library(peakmom_bench MODULE fill/fill.c)
+# ---- C engine (mom_core/engine.c): lib/peakmom_bench, OpenMP if found
+add_library(peakmom_bench MODULE mom_core/engine.c)
 set_target_properties(peakmom_bench PROPERTIES PREFIX "")
 target_compile_options(peakmom_bench PRIVATE ${PM_CFLAGS})
-target_link_libraries(peakmom_bench PRIVATE $<$<TARGET_EXISTS:OpenMP::OpenMP_C>:OpenMP::OpenMP_C>)
+target_link_libraries(peakmom_bench PRIVATE $<$<NOT:${PM_WIN}>:m>
+  $<$<TARGET_EXISTS:OpenMP::OpenMP_C>:OpenMP::OpenMP_C>)
 # Intel on Windows: OpenMP runtime DLL next to it (Python does not search PATH)
 if(PM_CL AND OpenMP_C_FOUND)
   get_filename_component(PM_CC_DIR ${CMAKE_C_COMPILER} DIRECTORY)

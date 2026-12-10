@@ -1275,8 +1275,7 @@ Table~\ref{tab:bench}.
 \section{Solve modes}
 \label{sec:bench}
 \code{benchmark/sphere/icosphere.py} solves the PEC sphere with the formulations of
-Table~\ref{tab:benchmode} (\code{-{}-form}) and compares the result with the Mie series. Fill: \code{benchmark/fill/fill.c}, the caller-side OpenMP
-fill of Section~\ref{sec:threads}.
+Table~\ref{tab:benchmode} (\code{-{}-form}) and compares the result with the Mie series. Fill and fields: the shared engine of Section~\ref{sec:engine}.
 
 \paragraph{Basis.} Raviart--Thomas functions of degree $p$ on each flat triangle, by the Piola map
 of the reference triangle. Edge $l$ carries $p$ functions: unit outward normal component at Gauss
@@ -1372,6 +1371,39 @@ level & $p$ & $N$ & \code{L} & \code{nK} & \code{L|nK} & $\mu$s & solve & \code{
 At $p\ge2$ the flat facets, not the basis, set the error: on the same facets refined
 four times, the far field of $p=1,2,3$ converges (\code{-{}-check}), but $e_{dB}$ against Mie
 stays the same at each level.
+
+\section{Shared engine}
+\label{sec:engine}
+\code{benchmark/mom\_core} serves every benchmark. \code{engine.c} (\code{lib/peakmom\_bench}) calls
+the library entries in OpenMP threads; \code{engine.py} passes the entries as function pointers,
+builds the surfaces and solves. Each thread writes private buffers; one thread adds them into the
+result in a fixed order, so results are bitwise the same for any thread count. Convention
+$e^{-i\omega t}$, $g=e^{ikR}/(4\pi R)$.
+\begin{table}[H]
+\centering
+\caption{Engine calls (\code{engine.py}); flat or curved surface \code{S}, signed unknowns per triangle.}\label{tab:engine}
+\begin{tabular}{@{}p{38mm}p{40mm}p{78mm}@{}}
+\toprule
+call & entries & result\\
+\midrule
+\code{flat}, \code{curved} & --- & surface: nodes, RT($p$) tables, unknowns (\code{rt.py})\\
+\code{block(Z,T,S,k,..)} & \code{tested\_pair}, \code{\_curved} & $Z[r_0+i,c_0+j]\mathrel{+}=\sum_o c_oB_o+c_{K}I_{4K}+c_{nK}I_{4nK}$; chunks $\le 64$\,MB\\
+\code{pw(S,k,d,rot)} & \code{pw\_moments}, \code{pw\_curved} & $\int\vc f_i e^{ik\hat{\vc d}\cdot\vc y}$ ($\hat{\vc n}\times\vc f_i$), $(N,3,n_d)$\\
+\code{far(S,k,J,\^r)} & as \code{pw} & $\int\vc J e^{-ik\hat{\vc r}\cdot\vc y}$; 32 directions per task\\
+\code{near(S,k,J,x)} & \code{point\_moments}, \code{point\_curved} & $\vc A$, $\Phi$, $\nabla\Phi$, $\nabla\times\vc A$ of $\vc J$; 16 points per task\\
+\code{point(S,k,x)} & as \code{near} & the same per unknown (dipole right-hand sides)\\
+\code{fields}, \code{far\_field} & \code{near}, \code{far} & $\vc E$, $\vc H$ of $\vc J$, $\vc M$; far $\vc F$, $\vc E=\vc F e^{ikr}/r$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{align}
+\vc E&=ik\eta\vc A_J+\tfrac{i\eta}{k}\nabla\Phi_J-\nabla\times\vc A_M, &
+\vc H&=\nabla\times\vc A_J+\tfrac{ik}{\eta}\vc A_M+\tfrac{i}{k\eta}\nabla\Phi_M,\label{eq:engineEH}\\
+\vc F&=\tfrac{ik}{4\pi}\bigl[\eta(\vc N-\hat{\vc r}(\hat{\vc r}\cdot\vc N))-\hat{\vc r}\times\vc L\bigr]. &&\label{eq:engineF}
+\end{align}
+Test \code{engine} (\code{test\_engine.py}): every call against the entries called one by one
+($\le10^{-13}$), threads bitwise, duality of Eq.~\eqref{eq:engineEH}, PEC sphere far field against Mie
+and null field inside.
 
 \section{Fast preset against frozen}
 \label{sec:ladder}
@@ -1638,6 +1670,7 @@ prototype literals, flat input, frozen rows cell by cell, binding pairs, range s
 \code{threads} & All pairs of 54 triangles (self to far), all operators, OpenMP over rows: blocks
 bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{benchmark} & \code{icosphere.py -{}-check} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, fill bits for 1 and 2 threads, rotated wave, lossy medium, GMRES, result file. Skipped without SciPy.\\
+\code{engine} & \code{mom\_core/test\_engine.py} (Section~\ref{sec:engine}). Skipped without SciPy.\\
 examples, \code{install}, \code{consumer} & The plate program in each language; installed tree built
 with CMake and pkg-config; Python import from the install tree.\\
 \bottomrule
@@ -1664,7 +1697,8 @@ folder & script & purpose\\
 & \code{curved\_sphere.py} & Curved sphere through the curved entries against Mie.\\
 & \code{mie.py} & Mie series (module).\\
 \code{pifa} & \code{curved\_pifa.py} & Conformal PIFA through the curved entries.\\
-\code{fill} & \code{fill.c} & Caller-side OpenMP fill (\code{lib/peakmom\_bench}).\\
+\code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
+& \code{rt.py}, \code{test\_engine.py} & RT($p$) basis and unknowns; test \code{engine}.\\
 \code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
 & \code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{instr.json}.\\
 & \code{bench.py} & Microseconds per pair by class.\\
