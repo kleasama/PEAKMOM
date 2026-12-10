@@ -13,7 +13,7 @@ if(CMAKE_HOST_WIN32)
   if(PM_ICX AND NOT DEFINED ENV{CXX})
     set(ENV{CXX} ${PM_ICX})
   endif()
-  file(GLOB PM_NINJA_DIRS "$ENV{ProgramFiles}/Microsoft Visual Studio/*/*/Common7/IDE/\
+  file(GLOB PM_NINJA_DIRS "C:/Program Files*/Microsoft Visual Studio/*/*/Common7/IDE/\
 CommonExtensions/Microsoft/CMake/Ninja")
   find_program(CMAKE_MAKE_PROGRAM ninja PATHS ${PM_NINJA_DIRS})
 endif()
