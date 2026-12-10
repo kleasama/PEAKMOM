@@ -176,14 +176,14 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.x'
-      - run: pip install ninja numpy scipy mpmath
+      - run: pip install numpy scipy mpmath
       - run: |
           curl.exe -sL --retry 5 -o "%TEMP%\oneapi.exe" %ONEAPI%
           start /b /wait "" "%TEMP%\oneapi.exe" -s -x -f oneapi --log extract.log
           oneapi\bootstrapper.exe -s --action install --components=intel.oneapi.win.ifort-compiler:intel.oneapi.win.cpp-dpcpp-common --eula=accept -p=NEED_VS2022_INTEGRATION=0 --log-dir=.
       - run: |
           call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
-          set FC=ifx& set CC=icx& set CXX=icx
+          where ninja || echo no ninja on PATH
           cmake --preset release -DPM_MARCH=auto --fresh -S kernel -B kernel/build/release && cd kernel && cmake --build --preset release && ctest --preset release && python ..\benchmark\gates\accuracy.py --n 3
       # no Intel runtime DLL beside peakmom.dll
       - run: |
