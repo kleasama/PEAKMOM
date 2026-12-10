@@ -94,17 +94,42 @@ def physical(V, val, jac, nbf, p):
 
 
 def edge_dof(T, p):
-    """Signed unknowns dof (nt, nbf) of RT(p) on triangles T (nt, 3), and their number N.  Edge
-    functions: p per edge, the triangle with the edge u -> v (u < v) +; interior: p (p - 1) per
-    triangle."""
+    """Signed unknowns of RT(p) on triangles T (nt, 3).  Edge functions: p per pair of triangles at an
+    edge (an edge u -> v, u < v, in one triangle only: that triangle +; else the first +, the other -).
+    A boundary edge has none; an edge of m > 2 triangles (junction) has (m - 1) p.  Interior: p (p - 1)
+    per triangle.  Returns dof (nt, nbf); N; extra (tri (ne,), dof (ne, nbf)): further unknowns of
+    junction functions; edge (ned, 4): u, v, triangle +, triangle - of edge unknown n; w (ned,): its
+    flux per unit edge length."""
     nt, nbf = len(T), p*(p + 2)
-    edges, dof = {}, np.zeros((nt, nbf), np.int32)
+    edges = {}
     for t, tri in enumerate(T):
         for l in range(3):
-            u, v = tri[(l + 1) % 3], tri[(l + 2) % 3]
-            e = edges.setdefault((min(u, v), max(u, v)), len(edges))
+            u, v = int(tri[(l + 1) % 3]), int(tri[(l + 2) % 3])
+            edges.setdefault((min(u, v), max(u, v)), []).append((t, l, u < v))
+    weight = np.polynomial.legendre.leggauss(p)[1]/2
+    dof, more, edge, w = np.zeros((nt, nbf), np.int32), {}, [], []
+
+    def put(t, a, d):
+        if dof[t, a] == 0:
+            dof[t, a] = d
+            return
+        layer = 0
+        while more.setdefault((t, layer), np.zeros(nbf, np.int32))[a]:
+            layer += 1
+        more[(t, layer)][a] = d
+
+    for key, sides in edges.items():
+        if len(sides) == 2 and not sides[0][2] and sides[1][2]:
+            sides = sides[::-1]
+        for other in sides[1:]:
             for q in range(p):
-                dof[t, l*p + q] = 1 + p*e + q if u < v else -(1 + p*e + p - 1 - q)
-    ne, ni = p*len(edges), p*(p - 1)
+                n = len(edge) + 1
+                for (t, l, fwd), sign in ((sides[0], 1), (other, -1)):
+                    put(t, l*p + (q if fwd else p - 1 - q), sign*n)
+                edge.append((*key, sides[0][0], other[0]))
+                w.append(weight[q])
+    ne, ni = len(edge), p*(p - 1)
     dof[:, 3*p:] = 1 + ne + ni*np.arange(nt)[:, None] + np.arange(ni)
-    return dof, ne + ni*nt
+    keys = sorted(more)
+    extra = (np.array([t for t, _ in keys], np.int32), np.array([more[k] for k in keys], np.int32).reshape(-1, nbf))
+    return dof, ne + ni*nt, extra, np.array(edge, int).reshape(-1, 4), np.array(w)

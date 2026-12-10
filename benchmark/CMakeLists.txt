@@ -54,7 +54,8 @@ if(Python3_FOUND)
   add_test(NAME model COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/mom_core/test_model.py)
   add_test(NAME layered COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/sphere/test_layered.py)
   add_test(NAME wizard COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/sphere/test_wizard.py)
-  set_tests_properties(engine model layered wizard PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
+  add_test(NAME pifa COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/pifa/test_conformal.py)
+  set_tests_properties(engine model layered wizard pifa PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
     SKIP_RETURN_CODE 77)
 endif()
 

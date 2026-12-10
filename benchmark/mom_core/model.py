@@ -116,9 +116,10 @@ class Model:
                 if not any(rr == r for rr, _, _ in st.sides):
                     continue
                 S = self.parts[st.f][0]
-                d = S.dof.astype(np.int64)
-                tri.append(self.t0[st.f] + np.arange(S.nt))
-                cls.append(np.full(S.nt, c))
+                xt, xd = S.extra
+                d = np.concatenate([S.dof, xd]).astype(np.int64)
+                tri.append(self.t0[st.f] + np.concatenate([np.arange(S.nt), xt]))
+                cls.append(np.full(len(d), c))
                 dof.append(np.where(d != 0, np.sign(d)*(np.abs(d) + st.off), 0))
             if tri:
                 tri, cls, dof = np.concatenate(tri), np.concatenate(cls), np.concatenate(dof)

@@ -25,18 +25,3 @@
   doc: [sec:cv-port]
   src: [kernel/test/gen/curved_reference.py]
   uses: [curved.proto.solve]
-- id: val.curved.sphere
-  is: curved unit sphere through the library entries against Mie; EFIE, MFIE, CFIE; field inside
-  doc: [tab:cv-fmie, tab:cv-fcall]
-  src: [benchmark/sphere/curved_sphere.py]
-  uses: [curved.entry, curved.point, curved.pw, curved.proto.solve, val.sphere]
-- id: val.curved.pifa
-  is: conformal PIFA with library blocks; power check against the prototype
-  doc: [sec:cv-pifa, tab:cv-pifa]
-  src: [benchmark/pifa/curved_pifa.py]
-  uses: [curved.entry, curved.proto.pifa]
-- id: val.coated
-  is: coated sphere, dipole in a thin lossy film; two-interface PMCHWT, flat and curved, vs series
-  doc: [sec:cv-coated, tab:cv-coated]
-  src: [benchmark/sphere/coated_sphere.py, benchmark/sphere/coated_series.py]
-  uses: [val.dielectric, curved.entry]
