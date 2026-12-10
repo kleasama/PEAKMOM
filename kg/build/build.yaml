@@ -4,7 +4,7 @@
   src: [Makefile]
   uses: [build.cmake]
 - id: build.cmake
-  is: presets; F2018, -Werror; PM_MARCH auto = AVX2+FMA host; Intel on Windows = /-style options
+  is: presets; F2018, -Werror; PM_MARCH auto = AVX2+FMA host; Win Intel /-options, ifx+icx default
   doc: [ch:build]
   src: [kernel/CMakeLists.txt, kernel/CMakePresets.json, pyproject.toml]
 - id: ci.main
