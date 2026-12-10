@@ -29,6 +29,10 @@ class _Lib(ct.Structure):
     _fields_ = [(n, _P) for n in ('pair', 'cpair', 'point', 'cpoint', 'pw', 'cpw')]
 
 
+class _Slots(ct.Structure):
+    _fields_ = [('n', _I), ('tri', _P), ('cls', _P), ('dof', _P)]
+
+
 class _Surf(ct.Structure):
     _fields_ = [('nt', _I), ('curved', _I), ('fam', _I), ('p', _I), ('nbf', _I), ('x', _P), ('tab', _P),
                 ('dof', _P)]
@@ -40,7 +44,7 @@ def _load():
         f = os.path.join(d, 'peakmom_bench' + ext)
         if os.path.isfile(f):
             lib = ct.CDLL(f)
-            for name in ('pmb_block', 'pmb_pw', 'pmb_far', 'pmb_near', 'pmb_point', 'pmb_threads'):
+            for name in ('pmb_block', 'pmb_fill', 'pmb_pw', 'pmb_far', 'pmb_near', 'pmb_point', 'pmb_threads'):
                 getattr(lib, name).restype = _I
             return lib
     raise FileNotFoundError('peakmom_bench' + ext + ' (make build)')
@@ -129,6 +133,22 @@ def block(Z, T, S, k, order=0, r0=0, c0=0, iK=0, inK=0, nthreads=0, **coef):
     return tuple(sec)
 
 
+def fill(Z, S, k, slots, coef, order=0, nthreads=0):
+    """Region fill: Z += blocks of every region r at k[r] over its slots (tri, cls, dof (n, nbf)) sorted
+    by triangle, with coef (nreg, ncls, ncls, 6) for L, nL, K, nK, i4K, i4nK.  Returns (pair s, assembly s)."""
+    if not (Z.flags.f_contiguous and Z.dtype == complex):
+        raise ValueError('Z must be complex, Fortran order')
+    keep = [[np.ascontiguousarray(a, np.int32) for a in sl] for sl in slots]
+    arr = (_Slots*len(slots))(*[_Slots(len(t), *map(_ptr, (t, c, d))) for t, c, d in keep])
+    kk = np.ascontiguousarray(np.stack([np.real(k), np.imag(k)], 1), np.float64)
+    cf = np.asarray(coef, complex)
+    c = np.ascontiguousarray(np.stack([cf.real, cf.imag], -1), np.float64)
+    sec = (_D*2)()
+    _check(LIB.pmb_fill(ct.byref(_ENTRIES), ct.byref(S.c), _I(len(slots)), _ptr(kk), arr, _I(cf.shape[1]), _ptr(c),
+                        _I(order), _ptr(Z), _L(Z.shape[0]), _I(nthreads), sec), 'fill')
+    return tuple(sec)
+
+
 def pw(S, k, dirs, rot=False, order=0, nthreads=0):
     """int f_i exp(ik d.y) dS (rot: n x f_i) of the unknowns: (N, 3, nd)."""
     d = np.ascontiguousarray(np.asarray(dirs, np.float64).reshape(-1, 3))
@@ -166,14 +186,14 @@ def near(S, k, cur, pts, order=0, nthreads=0):
     return dict(A=a, Phi=phi, gradPhi=g, C=cc)
 
 
-def point(S, k, pts, order=0, nthreads=0):
-    """Potentials of each unknown at points off S: A, gradPhi, C (N, 3, np), Phi (N, np)."""
+def point(S, k, pts, order=0, nthreads=0, rot=False):
+    """Potentials of each unknown (rot: n x f) at points off S: A, gradPhi, C (N, 3, np), Phi (N, np)."""
     x = np.ascontiguousarray(np.asarray(pts, np.float64).reshape(-1, 3))
     n, k = len(x), complex(k)
     a, g, cc = (np.zeros((S.N, 3, n), complex, order='F') for _ in range(3))
     phi = np.zeros((S.N, n), complex, order='F')
-    _check(LIB.pmb_point(ct.byref(_ENTRIES), ct.byref(S.c), _D(k.real), _D(k.imag), _I(n), _ptr(x), _I(order),
-                         _L(S.N), *map(_ptr, (a, phi, g, cc)), _I(nthreads)), 'point')
+    _check(LIB.pmb_point(ct.byref(_ENTRIES), ct.byref(S.c), _D(k.real), _D(k.imag), _I(int(rot)), _I(n), _ptr(x),
+                         _I(order), _L(S.N), *map(_ptr, (a, phi, g, cc)), _I(nthreads)), 'point')
     return dict(A=a, Phi=phi, gradPhi=g, C=cc)
 
 

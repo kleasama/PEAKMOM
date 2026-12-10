@@ -1,0 +1,187 @@
+"""Layered sphere benchmark: concentric layers, dielectric or PEC/PMC core, plane wave and dipoles, MoM on
+the mom_core region model against the exact series.  e^{-iwt}; lengths in units of 1/k0.
+
+Spec (JSON-like dict; the GUI writes the same):
+    k0                    free-space wavenumber
+    background            (eps, mu) of the exterior
+    layers                outer to inner: {r, eps, mu, level}; the innermost may be {r, material: 'pec'|'pmc', level}
+    form, alpha           core equation: EFIE, MFIE or CFIE (alpha EFIE + eta (1 - alpha) MFIE; dual for PMC)
+    geo, p, order         'flat' | 'curved', RT degree, 0 frozen | -1 fast
+    sources               {type: 'plane', theta, phi, pol (deg)} | {type: 'dipole', kind: 'e'|'m', rho, phi (deg),
+                          z, p: [px, py, pz], amp}
+python3 layered.py                        default case, flat
+python3 layered.py --geo curved --p 2     options: --help
+"""
+import argparse
+import json
+import os
+import sys
+import time
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core')]
+import engine as en                                     # noqa: E402
+import model as mo                                      # noqa: E402
+import series as se                                     # noqa: E402
+from sphere import icosphere                            # noqa: E402
+
+DEFAULT = dict(k0=2.0, background=(1, 1),
+               layers=[dict(r=1.0, eps=2.5, mu=1.0, level=2), dict(r=0.6, material='pec', level=2)],
+               form='CFIE', alpha=0.5, geo='flat', p=1, order=0,
+               sources=[dict(type='plane', theta=0, phi=0, pol=0),
+                        dict(type='dipole', kind='e', rho=0.8, phi=90, z=0.0, p=[0, 0, 1], amp=1.0)])
+
+
+def frame(theta, phi, pol):
+    """Direction d and polarisation e (angle pol from theta-hat) of a plane wave."""
+    t, f, a = np.radians([theta, phi, pol])
+    d = np.array([np.sin(t)*np.cos(f), np.sin(t)*np.sin(f), np.cos(t)])
+    th = np.array([np.cos(t)*np.cos(f), np.cos(t)*np.sin(f), -np.sin(t)])
+    ph = np.array([-np.sin(f), np.cos(f), 0.0])
+    return d, np.cos(a)*th + np.sin(a)*ph
+
+
+def directions(nth=24, nph=48):
+    """Gauss-Legendre x uniform grid: unit vectors (P, 3), weights (P,) summing to 4 pi."""
+    x, w = np.polynomial.legendre.leggauss(nth)
+    T, P = np.meshgrid(np.arccos(x), 2*np.pi*np.arange(nph)/nph, indexing='ij')
+    W = np.repeat(w, nph)*2*np.pi/nph
+    T, P = T.ravel(), P.ravel()
+    return np.stack([np.sin(T)*np.cos(P), np.sin(T)*np.sin(P), np.cos(T)], 1), W
+
+
+class LayeredSphere:
+    def __init__(self, spec):
+        s = {**DEFAULT, **spec}
+        self.spec, self.k0 = s, s['k0']
+        L = s['layers']
+        assert all(a['r'] > b['r'] for a, b in zip(L, L[1:])), 'radii must decrease'
+        assert all('material' not in a for a in L[:-1]), 'only the innermost layer may be PEC or PMC'
+        self.core = L[-1].get('material')
+        self.radii = [a['r'] for a in L]
+        self.media = [tuple(s['background'])] + [(a['eps'], a.get('mu', 1.0)) for a in L if 'material' not in a]
+        self.sources = []
+        for q in s['sources']:
+            if q['type'] == 'plane':
+                self.sources.append(mo.PlaneWave(*frame(q['theta'], q['phi'], q['pol'])))
+            else:
+                f = np.radians(q['phi'])
+                r0 = np.array([q['rho']*np.cos(f), q['rho']*np.sin(f), q.get('z', 0.0)])
+                self.sources.append(mo.Dipole(r0, q['p'], q['kind'], q.get('amp', 1.0), self.region(r0)))
+        assert all(src.region < len(self.media) for src in self.sources), 'a dipole sits in the conducting core'
+
+    def region(self, x):
+        return int(np.sum(np.linalg.norm(x) < np.array(self.radii)))
+
+    def surface(self, r, level):
+        P, T = icosphere(level)
+        s = self.spec
+        if s['geo'] == 'flat':
+            return en.flat(r*P, T, s['p'])
+        return en.curved(r*P, T, s['p'], lambda m: r*m/np.linalg.norm(m, axis=1)[:, None])
+
+    def model(self):
+        s = self.spec
+        m = mo.Model(self.k0, self.media)
+        for i, a in enumerate(s['layers']):
+            S = self.surface(a['r'], a['level'])
+            if 'material' in a:
+                m.add(S, mo.Face(a['material'].upper(), i, -1, s['form'], s['alpha']))
+            else:
+                m.add(S, mo.Face('D', i, i + 1))
+        return m
+
+    def solve(self, threads=0):
+        """MoM solution; returns (model, x, times)."""
+        m = self.model()
+        t0 = time.perf_counter()
+        Z = m.fill(self.spec['order'], threads)
+        t1 = time.perf_counter()
+        b = m.rhs(self.sources, self.spec['order'], threads)
+        t2 = time.perf_counter()
+        x = np.linalg.solve(Z, b)
+        t3 = time.perf_counter()
+        return m, x, dict(fill=t1 - t0, rhs=t2 - t1, solve=t3 - t2)
+
+    def reference(self):
+        return se.Layered(self.k0, self.radii, self.media, self.core, self.sources)
+
+    def probes(self, n=6):
+        """Points mid-way in each region (exterior: 1.5 r_1), n directions, away from the dipoles."""
+        rng = np.random.default_rng(7)
+        u = rng.normal(size=(n, 3))
+        u /= np.linalg.norm(u, axis=1)[:, None]
+        r = [1.5*self.radii[0]] + [0.5*(a + b) for a, b in zip(self.radii, self.radii[1:])]
+        if not self.core:
+            r.append(0.5*self.radii[-1])
+        pts = np.concatenate([u*x for x in r])
+        far = [np.linalg.norm(pts - s.r0, axis=1) > 0.1*self.radii[-1] for s in self.sources if hasattr(s, 'r0')]
+        return pts[np.all(far, 0)] if far else pts
+
+    def run(self, threads=0):
+        """Errors of the far field (relative L2 over the sphere) and of E at the probes (max over max)."""
+        m, x, t = self.solve(threads)
+        ref = self.reference()
+        d, w = directions()
+        F, Fr = m.far(x, d, 0, self.spec['order'], threads), ref.far(d)
+        far = np.sqrt(w @ np.sum(abs(F - Fr)**2, 1)/(w @ np.sum(abs(Fr)**2, 1)))
+        pts = self.probes()
+        Er = ref.fields(pts)[0]
+        E = np.zeros_like(Er)
+        reg = np.array([self.region(p) for p in pts])
+        for r in np.unique(reg):
+            E[reg == r] = m.fields(x, pts[reg == r], r, self.sources, self.spec['order'], threads)[0]
+        near = np.abs(E - Er).max()/np.abs(Er).max()
+        return dict(geo=self.spec['geo'], p=self.spec['p'], core=self.core or '-', form=self.spec['form'],
+                    N=m.N, far=float(far), near=float(near), **{k: round(v, 2) for k, v in t.items()})
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('--spec', help='JSON file with the spec (default: the built-in case)')
+    ap.add_argument('--geo', help='flat, curved or both: flat,curved')
+    ap.add_argument('--p', help='RT degree(s), e.g. 1,2')
+    ap.add_argument('--levels', help='icosphere level of every layer, e.g. 1,2')
+    ap.add_argument('--form', help='core equation(s): EFIE,MFIE,CFIE')
+    ap.add_argument('--core', help='innermost layer: pec, pmc or a dielectric eps (e.g. 4)')
+    ap.add_argument('--order', type=int, help='0 frozen, -1 fast')
+    ap.add_argument('--threads', type=int, default=0, help='0: all')
+    ap.add_argument('--max-far', type=float, help='exit 1 when a far-field error exceeds this')
+    ap.add_argument('--json', action='store_true', help='one JSON line per run')
+    a = ap.parse_args(argv)
+    spec = dict(DEFAULT)
+    if a.spec:
+        with open(a.spec) as f:
+            spec.update(json.load(f))
+    if a.core:
+        inner = dict(spec['layers'][-1])
+        inner.pop('material', None)
+        inner.update(dict(material=a.core) if a.core in ('pec', 'pmc') else dict(eps=complex(a.core).real, mu=1.0))
+        spec['layers'] = spec['layers'][:-1] + [inner]
+    if a.order is not None:
+        spec['order'] = a.order
+    bad = False
+    if not a.json:
+        print('| geo | p | core | form | N | far err | near err | fill s | rhs s | solve s |\n'
+              '|---|---|---|---|---|---|---|---|---|---|')
+    for g in (a.geo or spec['geo']).split(','):
+        for p in map(int, (a.p or str(spec['p'])).split(',')):
+            for lv in (a.levels.split(',') if a.levels else [None]):
+                for form in (a.form or spec['form']).split(','):
+                    s = dict(spec, geo=g, p=p, form=form)
+                    if lv is not None:
+                        s['layers'] = [dict(x, level=int(lv)) for x in spec['layers']]
+                    r = LayeredSphere(s).run(a.threads)
+                    bad = bad or (a.max_far is not None and r['far'] > a.max_far)
+                    if a.json:
+                        print(json.dumps(r), flush=True)
+                    else:
+                        print(f"| {r['geo']} | {p} | {r['core']} | {form} | {r['N']} | {r['far']:.2e} | {r['near']:.2e}"
+                              f" | {r['fill']} | {r['rhs']} | {r['solve']} |", flush=True)
+    return int(bad)
+
+
+if __name__ == '__main__':
+    sys.exit(main())
