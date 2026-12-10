@@ -46,9 +46,9 @@ program test_cnear
        -3.4503920415512063e-01_dp, 7.8910628773710204e-02_dp, &
        7.3805400223572765e-02_dp, -5.0229865705306076e-01_dp, &
        -2.4526172514355121e-01_dp], [3, 5])
-  complex(dp), parameter :: pk = (11.731101615709608_dp, 2.510565829456438_dp)
 ! Parts of pk as named constants: ifx 2026 passes pk%re, pk%im of a named constant as 0.
-  real(dp), parameter :: pkr = real(pk), pki = aimag(pk)
+  real(dp), parameter :: pkr = 11.731101615709608_dp, pki = 2.510565829456438_dp
+  complex(dp), parameter :: pk = (pkr, pki)
 ! Checksums sum w A, sum w Phi, sum w grad Phi, sum w C per point (w as mild_path of
 ! test_crot): near remainder 44 (r < 0.2) or collapsed far rule 40 x 40.
   complex(dp), parameter :: pref(4, 5) = reshape([ &

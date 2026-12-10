@@ -18,9 +18,9 @@ program test_curvedcb
   implicit none
 
 ! Constant definitions
-  complex(dp), parameter :: kc = (1.5_dp, 0.3_dp)
 ! Parts of kc as named constants: ifx 2026 passes kc%re, kc%im of a named constant as 0.
-  real(dp), parameter :: kcr = real(kc), kci = aimag(kc)
+  real(dp), parameter :: kcr = 1.5_dp, kci = 0.3_dp
+  complex(dp), parameter :: kc = (kcr, kci)
 ! Mid-node shift, heights of the field points above the centroid, directions.
   real(dp), parameter :: bulge = 0.08_dp
   real(dp), parameter :: hs(2) = [0.15_dp, 1.5_dp]

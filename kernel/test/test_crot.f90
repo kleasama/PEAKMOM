@@ -24,9 +24,9 @@ program test_crot
   implicit none
 
 ! Constant definitions
-  complex(dp), parameter :: kc = (1.5_dp, 0.3_dp)
 ! Parts of kc as named constants: ifx 2026 passes kc%re, kc%im of a named constant as 0.
-  real(dp), parameter :: kcr = real(kc), kci = aimag(kc)
+  real(dp), parameter :: kcr = 1.5_dp, kci = 0.3_dp
+  complex(dp), parameter :: kc = (kcr, kci)
 ! Families of the entry.
   integer, parameter :: tables = 0, rwg = 1, nxrwg = 2, nxtables = 3
 ! Near pair: source = test triangle moved by near_shift; mid-node shifts near_bulge.
