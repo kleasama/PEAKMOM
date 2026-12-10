@@ -56,3 +56,13 @@
   is: ctest layered; series vs Mie and coated series, interface conditions, free space, MoM vs series
   doc: [sec:layered, tab:suites]
   src: [benchmark/sphere/test_layered.py]
+- id: bench.wizard
+  is: sphere wizard window; layered spec in GHz and mm; runs MoM and series; RCS and near-field plots
+  doc: [sec:wizard, tab:wizard]
+  src: [benchmark/sphere/wizard.py#window, benchmark/sphere/wizard.py#compute]
+  uses: [bench.layered]
+  tests: [bench.wizard_check]
+- id: bench.wizard_check
+  is: ctest wizard; spec conversion, results vs series, plots and window when matplotlib, tkinter, display
+  doc: [sec:wizard, tab:suites]
+  src: [benchmark/sphere/test_wizard.py]

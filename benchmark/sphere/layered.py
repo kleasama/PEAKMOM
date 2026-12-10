@@ -61,7 +61,8 @@ class LayeredSphere:
         assert all('material' not in a for a in L[:-1]), 'only the innermost layer may be PEC or PMC'
         self.core = L[-1].get('material')
         self.radii = [a['r'] for a in L]
-        self.media = [tuple(s['background'])] + [(a['eps'], a.get('mu', 1.0)) for a in L if 'material' not in a]
+        self.media = [tuple(complex(v) for v in s['background'])] + [
+            (complex(a['eps']), complex(a.get('mu', 1.0))) for a in L if 'material' not in a]
         self.sources = []
         for q in s['sources']:
             if q['type'] == 'plane':
@@ -69,7 +70,8 @@ class LayeredSphere:
             else:
                 f = np.radians(q['phi'])
                 r0 = np.array([q['rho']*np.cos(f), q['rho']*np.sin(f), q.get('z', 0.0)])
-                self.sources.append(mo.Dipole(r0, q['p'], q['kind'], q.get('amp', 1.0), self.region(r0)))
+                self.sources.append(mo.Dipole(r0, [complex(v) for v in q['p']], q['kind'], complex(q.get('amp', 1.0)),
+                                              self.region(r0)))
         assert all(src.region < len(self.media) for src in self.sources), 'a dipole sits in the conducting core'
 
     def region(self, x):

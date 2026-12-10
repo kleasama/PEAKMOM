@@ -1479,6 +1479,28 @@ curved, $p=2$ & 2 & 4\,800 & $6.6\cdot10^{-5}$ & $5.2\cdot10^{-4}$ & 19.2\\
 Test \code{layered} (\code{test\_layered.py}): series against Mie ($10^{-11}$) and the coated series
 ($10^{-12}$); interface conditions; free-space limit; MoM against the series.
 
+\section{Sphere wizard}
+\label{sec:wizard}
+\code{sphere/wizard.py}: a window (tkinter, matplotlib) that writes the spec of Section~\ref{sec:layered}
+in GHz and mm, runs MoM and the series in a worker thread and plots both. \code{-{}-png} runs a spec
+without a window.
+\begin{table}[H]
+\centering
+\caption{Wizard tabs.}\label{tab:wizard}
+\begin{tabular}{@{}lp{130mm}@{}}
+\toprule
+tab & content\\
+\midrule
+Problem & frequency; background; layers outer to inner (radius, dielectric/PEC/PMC, $\varepsilon_r$, $\mu_r$, level); core equation; cross-section sketch\\
+Sources & plane wave ($\theta$, $\phi$, polarisation); electric or magnetic dipoles ($\rho$, $\phi$, $z$, complex $\vc p$, amplitude)\\
+Advanced & flat or curved, $p$, order (0 frozen, $-1$ fast), CFIE $\alpha$, threads, near-field grid and plane\\
+Results & bistatic RCS (plane wave only) or $|\vc F|^2$ cuts $\phi=0,90^\circ$; $|\vc E|$ on the $x$ axis; $|\vc E|$ maps and error map; errors and times\\
+\bottomrule
+\end{tabular}
+\end{table}
+Test \code{wizard} (\code{test\_wizard.py}): spec conversion, results against the series; plots with
+matplotlib; the window with tkinter and a display.
+
 \section{Fast preset against frozen}
 \label{sec:ladder}
 \code{-{}-order -1}: the fast preset of Section~\ref{sec:fast}. At $ka=4.5$, $2\lambda>2a$: no pair
@@ -1745,7 +1767,7 @@ prototype literals, flat input, frozen rows cell by cell, binding pairs, range s
 bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{benchmark} & \code{icosphere.py -{}-check} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, fill bits for 1 and 2 threads, rotated wave, lossy medium, GMRES, result file. Skipped without SciPy.\\
 \code{engine} & \code{mom\_core/test\_engine.py} (Section~\ref{sec:engine}). Skipped without SciPy.\\
-\code{model}, \code{layered} & \code{mom\_core/test\_model.py}, \code{sphere/test\_layered.py} (Sections~\ref{sec:model}, \ref{sec:layered}). Skipped without SciPy or mpmath.\\
+\code{model}, \code{layered}, \code{wizard} & \code{mom\_core/test\_model.py}, \code{sphere/test\_layered.py}, \code{test\_wizard.py} (Sections~\ref{sec:model}--\ref{sec:wizard}). Skipped without SciPy or mpmath.\\
 examples, \code{install}, \code{consumer} & The plate program in each language; installed tree built
 with CMake and pkg-config; Python import from the install tree.\\
 \bottomrule
@@ -1766,6 +1788,7 @@ folder & script & purpose\\
 \midrule
 \code{sphere} & \code{icosphere.py} & PEC sphere benchmark (Chapter~\ref{ch:bench}).\\
 & \code{layered.py} & Layered sphere against its exact series \code{series.py} (Section~\ref{sec:layered}).\\
+& \code{wizard.py} & Window for the layered sphere: spec, run, plots (Section~\ref{sec:wizard}).\\
 & \code{sphere.py} & PEC sphere by EFIE, MFIE, CFIE against the Mie series.\\
 & \code{dielectric\_sphere.py} & Penetrable sphere by PMCHWT against the Mie series.\\
 & \code{coated\_sphere.py} & Coated sphere, dipole in the film, two-interface PMCHWT (Section~\ref{sec:cv-coated}).\\
