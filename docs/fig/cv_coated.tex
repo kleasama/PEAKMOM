@@ -1,0 +1,16 @@
+\begin{tikzpicture}
+\begin{loglogaxis}[width=120mm,height=60mm,xlabel={unknowns $N$},ylabel={far-field error},grid=major,grid style={gray!25},tick label style={font=\scriptsize},label style={font=\scriptsize},legend style={font=\tiny,draw=none,at={(0.5,-0.25)},anchor=north,legend columns=3},thick]
+\addplot[blue!80!black,dashed,mark=o] coordinates {(480,1.041e-01)(1920,2.732e-02)(7680,7.080e-03)};
+\addlegendentry{flat, $p=1$}
+\addplot[orange!90!black,dashed,mark=o] coordinates {(1600,1.100e-01)(6400,2.800e-02)};
+\addlegendentry{flat, $p=2$}
+\addplot[teal,dashed,mark=o] coordinates {(3360,1.558e-01)(13440,3.929e-02)};
+\addlegendentry{flat, $p=3$}
+\addplot[blue!80!black,solid,mark=square*] coordinates {(480,2.683e-02)(1920,4.632e-03)(7680,7.802e-04)};
+\addlegendentry{curved, $p=1$}
+\addplot[orange!90!black,solid,mark=square*] coordinates {(1600,1.909e-02)(6400,4.205e-03)};
+\addlegendentry{curved, $p=2$}
+\addplot[teal,solid,mark=square*] coordinates {(3360,2.047e-03)(13440,1.290e-04)};
+\addlegendentry{curved, $p=3$}
+\end{loglogaxis}
+\end{tikzpicture}

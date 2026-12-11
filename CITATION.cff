@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use PEAKMOM, please cite it as below."
+type: software
+title: PEAKMOM
+abstract: >-
+  Galerkin Method-of-Moments integrals for flat triangles: singular, near-singular and regular
+  EFIE and MFIE tested blocks, point potentials and plane-wave moments, frozen quadrature orders,
+  in a self-contained C-ABI library (Fortran 2018).
+authors:
+  - given-names: Klearchos
+    family-names: Samaras
+version: 1.0.0
+date-released: 2026-12-11
+repository-code: "https://github.com/kleasama/PEAKMOM"
+license: BSD-3-Clause
+keywords:
+  - method of moments
+  - Galerkin
+  - singular integrals
+  - electromagnetics
+  - RWG
+  - Fortran

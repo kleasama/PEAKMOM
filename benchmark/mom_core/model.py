@@ -1,0 +1,543 @@
+"""Region model on the C engine: triangles point to faces; a face holds its boundary type, its two side
+regions and its integral-equation control.  e^{-iwt}.
+
+    m = Model(k0, media)                          media: (eps_r, mu_r) per region
+    m.add(S, Face('D', plus=0, minus=1))          S: engine.flat or engine.curved surface; plus = normal side
+    m.add(S2, Face('PEC', plus=1, form='CFIE', alpha=0.5))
+    Z = m.fill(); b = m.rhs(sources); x = solve(Z, b); m.far(x, rhat); m.fields(x, pts, region)
+
+Faces: 'D' (dielectric or magnetic interface): J and M shared by the sides, PMCHWT rows.  'PEC': J per side
+that faces a region (one J if both sides face the same region: sheet, EFIE); rows EFIE, MFIE or CFIE.
+'PMC': the dual, M per side; rows H-field IE, M-field IE or their mix.  Region -1: no field.
+Unknowns J and m = M/ETA0.  Rows: E-type over ETA0, H-type as they are.
+"""
+import numpy as np
+
+import engine as en
+
+ETA0 = 376.730313668
+L, NL, K, NK, IK, INK = range(6)
+
+
+class Face:
+    def __init__(self, kind, plus=0, minus=-1, form='EFIE', alpha=0.5):
+        assert kind in ('D', 'PEC', 'PMC') and form in ('EFIE', 'MFIE', 'CFIE')
+        assert kind != 'D' or min(plus, minus) >= 0, 'a dielectric face needs regions on both sides'
+        self.kind, self.plus, self.minus, self.form, self.alpha = kind, plus, minus, form, alpha
+
+
+class PlaneWave:
+    """E = e exp(ik d.r) in region (default 0)."""
+
+    def __init__(self, d, e, region=0):
+        d = np.asarray(d, float)
+        self.d, self.e, self.region = d/np.linalg.norm(d), np.asarray(e, complex), region
+
+    def field(self, k, eta, r):
+        ph = np.exp(1j*k*(np.atleast_2d(r) @ self.d))[:, None]
+        return self.e*ph, np.cross(self.d, self.e)/eta*ph
+
+
+class Dipole:
+    """Electric (kind 'e', moment amp p, I l) or magnetic (kind 'm', K l) current element at r0 in region."""
+
+    def __init__(self, r0, p, kind='e', amp=1.0, region=None):
+        self.r0, self.p, self.kind, self.amp, self.region = (np.asarray(r0, float), np.asarray(p, complex), kind,
+                                                             amp, region)
+
+    def field(self, k, eta, r):
+        """E, H (P, 3) of the element alone in medium (k, eta)."""
+        d = np.atleast_2d(r) - self.r0
+        R = np.linalg.norm(d, axis=1)[:, None]
+        u = d/R
+        g = np.exp(1j*k*R)/(4*np.pi*R)
+        pu = u @ self.p
+
+        def ee(et):
+            return 1j*k*et*self.amp*g*((1 + 1j/(k*R) - 1/(k*R)**2)*self.p
+                                       - (1 + 3j/(k*R) - 3/(k*R)**2)*pu[:, None]*u)
+        he = self.amp*g*(1j*k - 1/R)*np.cross(u, self.p)
+        return (ee(eta), he) if self.kind == 'e' else (-he, ee(1/eta))   # duality, eta -> 1/eta
+
+
+class Gap:
+    """Delta-gap port on an interface (Model.add with labels): tangential E = V delta_c nu on the PEC faces at
+    the cut c, a chain of mesh edges from vertex a to vertex b: the vertices on the straight line a b, or the
+    vertices where on(P) is true (curved cut).  Flat or curved triangles, any p.  It enters as the known
+    magnetic line current M = -n x E = V' t delta_c (t: unit tangent of the cut) with end charges
+    V' (delta_a - delta_b), sides as a mean M; ng Gauss points per cut edge.  Input impedance -V/I,
+    I = Model.current."""
+
+    def __init__(self, a, b, nu, V=1.0, ng=12, on=None):
+        self.a, self.b, self.nu, self.V, self.ng, self.on = (np.asarray(a, float), np.asarray(b, float),
+                                                             np.asarray(nu, float), V, ng, on)
+
+
+class _Set:
+    """One current set: kind 'J' or 'M'; face: its row control; sides [(region, sigma, tau)]; slot rows on
+    triangles tri with signed local unknowns dof; N unknowns (off + 1 .. off + N); edge (u, v, t+, t-: global
+    triangles) and flux of its edge unknowns."""
+
+    def __init__(self, kind, face, sides, tri, dof, N, edge, flux):
+        self.kind, self.face, self.sides, self.tri, self.dof = kind, face, sides, tri, dof
+        self.N, self.edge, self.flux, self.off = N, edge, flux, 0
+
+
+class Model:
+    def __init__(self, k0, media):
+        self.k0 = k0
+        self.k, self.eta = [], []
+        for eps, mu in media:
+            m = np.sqrt(complex(eps)*complex(mu))
+            self.k.append(k0*(m if m.imag >= 0 else -m))
+            self.eta.append(ETA0*np.sqrt(complex(mu)/complex(eps)))
+        self.parts = []
+
+    def add(self, S, face, label=None):
+        """Surface S as face; its normal points to face.plus.  With label (nt,): face is a list and triangle t
+        is face[label[t]] (_interface)."""
+        assert not self.parts or (S.curved, S.p) == (self.parts[0][0].curved, self.parts[0][0].p)
+        self.parts.append((S, [face] if label is None else list(face), None if label is None else np.asarray(label)))
+        self._built = False
+
+    def _interface(self, S, faces, label, t0):
+        """Sets of one interface between regions a (plus) and b, partly covered by PEC or PMC faces (system T,
+        classic composite form): mean J on the non-PMC triangles and mean M on the non-PEC triangles (sigma 1,
+        -1), with unknowns only on edges that touch a D triangle (rim functions are the junctions); side
+        currents J1, J2 on PEC and M1, M2 on PMC (sigma 1 in one region), unknowns on their inner edges.  Rows:
+        E1 + E2 and H1 + H2 on the mean sets, EFIE1, EFIE2 (dual: HFIE1, HFIE2) on the side sets."""
+        a, b = faces[0].plus, faces[0].minus
+        assert a != b and min(a, b) >= 0, 'an interface needs two regions'
+        assert all((F.plus, F.minus, F.form) == (a, b, 'EFIE') for F in faces), 'same regions, EFIE rows'
+        kind, row = np.array([F.kind for F in faces])[label], Face('D', a, b)
+        mean = [(a, 1, 1), (b, -1, -1)]
+        out = []
+        for kd, sel, sides in (('J', kind != 'PMC', mean), ('M', kind != 'PEC', mean),
+                               ('J', kind == 'PEC', [(a, 1, 1)]), ('J', kind == 'PEC', [(b, 1, -1)]),
+                               ('M', kind == 'PMC', [(a, 1, 1)]), ('M', kind == 'PMC', [(b, 1, -1)])):
+            idx = np.flatnonzero(sel)
+            if not len(idx):
+                continue
+            dof, N, (xt, xd), edge, flux = en.unknowns(S.T[idx], S.P, S.p, S.curved)
+            if len(sides) == 2:                                # keep edges with a D triangle
+                d = kind[idx] == 'D'
+                keep = np.concatenate([d[edge[:, 2]] | d[edge[:, 3]], np.repeat(d, S.p*(S.p - 1))])
+                if not keep.any():
+                    continue
+                new = np.concatenate([[0], np.where(keep, np.cumsum(keep), 0)])
+                dof, xd = (np.sign(v)*new[np.abs(v)] for v in (dof, xd))
+                N, edge, flux = int(keep.sum()), edge[keep[:len(edge)]], flux[keep[:len(edge)]]
+            edge = np.concatenate([edge[:, :2], t0 + idx[edge[:, 2:]]], 1)
+            tri = t0 + idx[np.concatenate([np.arange(len(idx)), xt]).astype(int)]
+            dof = np.concatenate([dof, xd]).astype(np.int32)
+            use = (dof != 0).any(1)                            # no slot without unknowns
+            out.append(_Set(kd, row, sides, tri[use], dof[use], N, edge, flux))
+        return out
+
+    def build(self):
+        """All triangles in one surface; current sets, slots per region, coefficient tables."""
+        S0 = self.parts[0][0]
+        self.curved, self.p, self.nbf = S0.curved, S0.p, S0.nbf
+        x = np.concatenate([S.x for S, _, _ in self.parts])
+        tab = S0.tab if self.curved else np.concatenate([S.tab for S, _, _ in self.parts])
+        self.t0 = np.cumsum([0] + [S.nt for S, _, _ in self.parts])
+        nt = self.t0[-1]
+        ident = np.arange(1, nt*self.nbf + 1, dtype=np.int32).reshape(nt, self.nbf)
+        self.S = en.Surface(x, tab, ident, nt*self.nbf, self.p, self.curved, S0.fam)
+        self.sets = []
+        for f, (S, faces, label) in enumerate(self.parts):
+            t0 = self.t0[f]
+            if label is not None:
+                self.sets += self._interface(S, faces, label, t0)
+                continue
+            face = faces[0]
+            if face.kind == 'D':
+                sides = [(face.plus, 1, 1), (face.minus, -1, -1)]
+                kinds = [('J', sides), ('M', sides)]
+            else:
+                kd = 'J' if face.kind == 'PEC' else 'M'
+                if face.plus == face.minus:
+                    assert face.form == 'EFIE', 'a sheet (same region on both sides) takes EFIE only'
+                    kinds = [(kd, [(face.plus, 1, 1)])]
+                else:
+                    kinds = [(kd, [(r, 1, tau)]) for r, tau in ((face.plus, 1), (face.minus, -1)) if r >= 0]
+            xt, xd = S.extra
+            tri, dof = t0 + np.concatenate([np.arange(S.nt), xt]), np.concatenate([S.dof, xd])
+            edge = np.concatenate([S.edge[:, :2], t0 + S.edge[:, 2:]], 1)
+            self.sets += [_Set(kd, face, sides, tri, dof, S.N, edge, S.flux) for kd, sides in kinds]
+        off = 0
+        for st in self.sets:
+            st.off, off = off, off + st.N
+        self.N, ncls, nreg = off, len(self.sets), len(self.k)
+        self.slots = []
+        for r in range(nreg):
+            tri, cls, dof = [], [], []
+            for c, st in enumerate(self.sets):
+                if any(rr == r for rr, _, _ in st.sides):
+                    d = st.dof.astype(np.int64)
+                    tri.append(st.tri)
+                    cls.append(np.full(len(d), c))
+                    dof.append(np.where(d != 0, np.sign(d)*(np.abs(d) + st.off), 0))
+            if tri:
+                tri, cls, dof = np.concatenate(tri), np.concatenate(cls), np.concatenate(dof)
+                o = np.argsort(tri, kind='stable')
+                self.slots.append((tri[o], cls[o], dof[o]))
+            else:
+                self.slots.append((np.zeros(0, int), np.zeros(0, int), np.zeros((0, self.nbf), int)))
+        self.coef = np.zeros((nreg, ncls, ncls, 6), complex)
+        self.wrhs = np.zeros((nreg, ncls, 4), complex)          # weights of <t,E>/ETA0, <t,H>, <nxt,E>/ETA0, <nxt,H>
+        for r in range(nreg):
+            for a, A in enumerate(self.sets):
+                sa = [(s, t) for rr, s, t in A.sides if rr == r]
+                if not sa:
+                    continue
+                self.wrhs[r, a] = self._row(A, r, *sa[0])
+                for b, B in enumerate(self.sets):
+                    sb = [s for rr, s, _ in B.sides if rr == r]
+                    if sb:
+                        self.coef[r, a, b] = self._pair(A, B, r, sa[0][0]*sb[0], sa[0][1], a == b)
+        self._built = True
+
+    def _weights(self, A, r):
+        """(w1, w2): weights of the field IE and of the n x field IE of a PEC or PMC row in region r."""
+        face, rho = A.face, self.eta[r]/ETA0
+        rho = rho if face.kind == 'PEC' else 1/rho
+        al = dict(EFIE=1.0, MFIE=0.0, CFIE=face.alpha)[face.form]
+        return al, (1 - al)*rho
+
+    def _row(self, A, r, sig, tau):
+        face = A.face
+        if face.kind == 'D':
+            return [sig, 0, 0, 0] if A.kind == 'J' else [0, sig, 0, 0]
+        w1, w2 = self._weights(A, r)
+        return [w1, 0, 0, -tau*w2] if face.kind == 'PEC' else [0, w1, tau*w2, 0]
+
+    def _pair(self, A, B, r, s, tau, same):
+        """Coefficients (L, nL, K, nK, i4K, i4nK) of row set A against column set B in region r; s: sigma_A
+        sigma_B; tau: side of A (+1 normal side)."""
+        c = np.zeros(6, complex)
+        e = self.eta[r]/ETA0
+        kind = A.face.kind
+        if kind == 'D':
+            w1, w2, E = 1.0, 0.0, A.kind == 'J'
+        else:
+            (w1, w2), E = self._weights(A, r), kind == 'PEC'
+        if E:                                                  # E rows: eta L J + K M, over ETA0
+            c[L] += w1*s*(e if B.kind == 'J' else 0)
+            c[K] += w1*s*(0 if B.kind == 'J' else 1)
+            c[NK] += w2*tau*s*(1 if B.kind == 'J' else 0)      # <n x t, H>: K J - L M/eta
+            c[NL] += w2*tau*s*(0 if B.kind == 'J' else -1/e)
+        else:                                                  # H rows: -K J + L M/eta
+            c[K] += w1*s*(-1 if B.kind == 'J' else 0)
+            c[L] += w1*s*(0 if B.kind == 'J' else 1/e)
+            c[NL] += w2*tau*s*(e if B.kind == 'J' else 0)      # <n x t, E>: eta L J + K M
+            c[NK] += w2*tau*s*(0 if B.kind == 'J' else 1)
+        c[IK] = -0.5*tau*c[K]                                  # jump of K on the side of A
+        c[INK] = -0.5*tau*c[NK] + (w2 if same else 0)          # and <t, J> (<t, M>) of the n x IE
+        return c
+
+    def fill(self, order=0, nthreads=0):
+        """Z (N, N) complex, Fortran order; self.sec: pair and assembly seconds."""
+        if not self._built:
+            self.build()
+        Z = np.zeros((self.N, self.N), complex, order='F')
+        self.sec = en.fill(Z, self.S, self.k, self.slots, self.coef, order, nthreads)
+        return Z
+
+    def _sub(self, r):
+        """Identity surface of the triangles of region r (one unknown per triangle function) and its rows."""
+        tri = np.unique(self.slots[r][0])
+        x = self.S.x[tri]
+        tab = self.S.tab if self.curved else self.S.tab[tri]
+        ident = np.arange(1, len(tri)*self.nbf + 1, dtype=np.int32).reshape(-1, self.nbf)
+        return en.Surface(x, tab, ident, len(tri)*self.nbf, self.p, self.curved, self.S.fam), tri
+
+    def _tested(self, r, src, order, nthreads):
+        """<f, E>/ETA0, <f, H>, <n x f, E>/ETA0, <n x f, H> of source src in region r: (4, ntri, nbf)."""
+        Sr, tri = self._sub(r)
+        k, eta = self.k[r], self.eta[r]
+        out = np.zeros((4, Sr.N), complex)
+        for rot in (False, True):
+            if isinstance(src, PlaneWave):
+                P = en.pw(Sr, k, src.d, rot, order, nthreads)[:, :, 0]
+                E, H = P @ src.e, P @ (np.cross(src.d, src.e)/eta)
+            else:
+                q = en.point(Sr, k, src.r0, order, nthreads, rot)
+                A, Phi, G, C = (q[x][..., 0] for x in ('A', 'Phi', 'gradPhi', 'C'))
+                Ef = 1j*k*eta*A + 1j*eta/k*G               # field of f as an electric current
+                Hf = 1j*k/eta*A + 1j/(k*eta)*G             # field of f as a magnetic current, H part
+                if src.kind == 'e':                        # reciprocity
+                    E, H = src.amp*(Ef @ src.p), src.amp*(C @ src.p)
+                else:
+                    E, H = -src.amp*(C @ src.p), src.amp*(Hf @ src.p)
+            out[2*rot], out[2*rot + 1] = E/ETA0, H
+        return out.reshape(4, len(tri), self.nbf), tri
+
+    def rhs(self, sources, order=0, nthreads=0):
+        """Right-hand side (N,) of the sources (PlaneWave, Dipole with region set, Gap)."""
+        if not self._built:
+            self.build()
+        b = np.zeros(self.N, complex)
+        for src in sources:
+            if isinstance(src, Gap):
+                b += self._gap_rhs(src, order, nthreads)
+                continue
+            r = src.region
+            V, tri = self._tested(r, src, order, nthreads)
+            pos = {t: i for i, t in enumerate(tri)}
+            stri, scls, sdof = self.slots[r]
+            w = self.wrhs[r][scls]                                 # (nslot, 4)
+            rows = np.einsum('sq,qsa->sa', w, V[:, [pos[t] for t in stri]])
+            d, v = sdof.ravel(), rows.ravel()
+            m = d != 0
+            np.add.at(b, np.abs(d[m]) - 1, np.sign(d[m])*v[m])
+        return b
+
+    def currents(self, x, r):
+        """J, M per triangle function (n,) of the currents that radiate in region r, on its identity surface."""
+        Sr, tri = self._sub(r)
+        pos = {t: i for i, t in enumerate(tri)}
+        J, M = np.zeros(Sr.N, complex), np.zeros(Sr.N, complex)
+        stri, scls, sdof = self.slots[r]
+        for i, (t, c) in enumerate(zip(stri, scls)):
+            st = self.sets[c]
+            sig = [s for rr, s, _ in st.sides if rr == r][0]
+            d = sdof[i]
+            v = np.where(d != 0, np.sign(d)*x[np.abs(d) - 1], 0)*sig
+            o = pos[t]*self.nbf
+            if st.kind == 'J':
+                J[o:o + self.nbf] += v
+            else:
+                M[o:o + self.nbf] += ETA0*v
+        return Sr, J, M
+
+    def far(self, x, rhat, r=0, order=0, nthreads=0, gaps=()):
+        """Far field F (nd, 3) in region r of the surface currents and gap line currents: E = F e^{ik r}/r."""
+        Sr, J, M = self.currents(x, r)
+        F = en.far_field(Sr, self.k[r], self.eta[r], J, M, rhat, order, nthreads)
+        rhat, k = np.asarray(rhat, float).reshape(-1, 3), self.k[r]
+        for g in gaps:
+            self._bind(g)
+            for rr, sg, _ in g.sides:
+                if rr == r:
+                    Lm = sg*np.exp(-1j*k*rhat @ g.x.T) @ (g.w[:, None]*g.Mt)
+                    F = F - 1j*k/(4*np.pi)*np.cross(rhat, Lm)
+        return F
+
+    def _bind(self, g):
+        """Cut of gap g: Gauss points x, weights w, line current Mt (nq, 3) = V' t, V', sides; cut[set] =
+        (unknowns, flux along nu)."""
+        if getattr(g, 'model', None) is self:
+            return
+        if not self._built:
+            self.build()
+        t = g.b - g.a
+        ln = np.linalg.norm(t)
+        t = t/ln
+        for f, (S, faces, label) in enumerate(self.parts):
+            if g.on is None:
+                d = S.P - g.a
+                s = d @ t
+                on = (np.linalg.norm(d - s[:, None]*t, axis=1) < 1e-9*ln) & (s > -1e-9*ln) & (s < ln*(1 + 1e-9))
+            else:
+                on = np.asarray(g.on(S.P), bool)
+            hit = on[S.T].sum(1) == 2
+            if label is not None and hit.any():
+                break
+        else:
+            raise ValueError('gap: no interface mesh line from a to b')
+        assert all(faces[i].kind == 'PEC' for i in label[hit]), 'gap on PEC faces'
+        g.sides = [(faces[0].plus, 1, 1), (faces[0].minus, -1, -1)]
+        xg, wg = np.polynomial.legendre.leggauss(g.ng)
+        r = (1 + xg)/2                                         # edge parameter, u -> v
+        ref = np.array([[0., 0], [1, 0], [0, 1]])
+        cut, x, tan, nrm, g.own = {}, [], [], [], {}           # own: cut points per triangle (cols, u0)
+
+        def own(tt, cols, u0):
+            c0, v0 = g.own.get(self.t0[f] + tt, (np.zeros(0, int), np.zeros((0, 2))))
+            g.own[self.t0[f] + tt] = (np.concatenate([c0, cols]), np.concatenate([v0, u0]))
+        for ti in np.flatnonzero(hit):
+            tri = S.T[ti]
+            u, v = (int(q) for q in tri[on[tri]])
+            if (S.P[v] - S.P[u]) @ t < 0:
+                u, v = v, u
+            if (min(u, v), max(u, v)) in cut:
+                continue
+            e = cut[(min(u, v), max(u, v))] = len(cut)
+            for tt in np.flatnonzero((S.T == u).any(1) & (S.T == v).any(1)):
+                ru, rv = ref[list(S.T[tt]).index(u)], ref[list(S.T[tt]).index(v)]
+                own(tt, np.arange(e*g.ng, (e + 1)*g.ng), ru + np.outer(r, rv - ru))
+            if S.curved:
+                ru, rv = ref[list(tri).index(u)], ref[list(tri).index(v)]
+                uv = ru + np.outer(r, rv - ru)
+                ts = np.full(g.ng, ti)
+                x.append(S.mesh.y(np.array([ti]), uv)[0])
+                J1, J2 = S.mesh.tangents(ts, uv)
+                tan.append(J1*(rv - ru)[0] + J2*(rv - ru)[1])
+                nrm.append(S.mesh.normal(ts, uv))
+            else:
+                x.append(S.P[u] + np.outer(r, S.P[v] - S.P[u]))
+                tan.append(np.tile(S.P[v] - S.P[u], (g.ng, 1)))
+                nrm.append(np.tile(S.n[ti], (g.ng, 1)))
+        for j, end in enumerate((g.a, g.b) if S.curved else ()):
+            iv = int(np.argmin(np.linalg.norm(S.P - end, axis=1)))
+            for tt in np.flatnonzero((S.T == iv).any(1)):
+                own(tt, np.array([len(cut)*g.ng + j]), ref[[list(S.T[tt]).index(iv)]])
+        x, tan, nrm = np.concatenate(x), np.concatenate(tan), np.concatenate(nrm)
+        dl = np.linalg.norm(tan, axis=1)
+        tan = tan/dl[:, None]
+        g.x, g.w = x, dl*np.tile(wg/2, len(cut))
+        g.Vp = -g.V*np.sign(np.cross(nrm[0], g.nu) @ tan[0])
+        g.Mt = g.Vp*tan
+        cen = S.P[S.T].mean(1)
+        g.cut = {}
+        for c, st in enumerate(self.sets):
+            m = np.array([(u, v) in cut for u, v in st.edge[:, :2]], bool) if len(st.edge) else np.zeros(0, bool)
+            if m.any():
+                tp, tm = st.edge[m, 2] - self.t0[f], st.edge[m, 3] - self.t0[f]
+                g.cut[c] = (np.flatnonzero(m), np.sign((cen[tm] - cen[tp]) @ g.nu)*st.flux[m])
+        g.model = self
+
+    def _gap_rhs(self, g, order, nthreads):
+        """Minus the rows of the gap line current: operator part at the cut points and ends (reciprocity), and
+        half the gap field on each side (identity) on the unknowns that cross the cut."""
+        self._bind(g)
+        b = np.zeros(self.N, complex)
+        G = _Set('M', Face('D', g.sides[0][0], g.sides[1][0]), g.sides, None, None, 0, None, None)
+        ng = len(g.w)
+        Vp = g.Vp
+        for r, sg, _ in g.sides:
+            Sr, tri = self._sub(r)
+            k = self.k[r]
+            q = en.point(Sr, k, np.vstack([g.x, g.a, g.b]), order, nthreads)
+            loc = {int(t): i for i, t in enumerate(tri)}
+            for t, (cols, u0) in g.own.items():                # own points: principal values
+                if t not in loc:
+                    continue
+                rows = slice(loc[t]*self.nbf, (loc[t] + 1)*self.nbf)
+                if self.curved:                                # the curved entry is not finite there
+                    A, Phi, C = _self_pot(Sr.x[loc[t]], self.p, k, u0)
+                    q['A'][rows][:, :, cols], q['Phi'][rows][:, cols], q['C'][rows][:, :, cols] = A, Phi, C
+                else:                                          # flat: curl A is normal; no side limit
+                    X = Sr.x[loc[t]].reshape(3, 3)
+                    n = np.cross(X[1] - X[0], X[2] - X[0])
+                    n = n/np.linalg.norm(n)
+                    C = q['C'][rows][:, :, cols]
+                    q['C'][rows][:, :, cols] = np.einsum('fcq,c,d->fdq', C, n, n)
+            Kf = np.einsum('ncp,p,pc->n', q['C'][:, :, :ng], g.w, g.Mt)/ETA0
+            Lf = (-1j*k*np.einsum('ncp,p,pc->n', q['A'][:, :, :ng], g.w, g.Mt)
+                  + 1j/k*Vp*(q['Phi'][:, ng] - q['Phi'][:, ng + 1]))/ETA0
+            pos = np.full(self.S.nt, -1)
+            pos[tri] = np.arange(len(tri))
+            stri, scls, sdof = self.slots[r]
+            cf = np.array([self._pair(A, G, r, [s for rr, s, _ in A.sides if rr == r][0]*sg,
+                                      [t for rr, _, t in A.sides if rr == r][0], False)
+                           if any(rr == r for rr, _, _ in A.sides) else np.zeros(6) for A in self.sets])
+            assert not cf[:, [NL, NK]].any(), 'gap with n x rows'
+            fv = (pos[stri][:, None]*self.nbf + np.arange(self.nbf))
+            v = cf[scls, L][:, None]*Lf[fv] + cf[scls, K][:, None]*Kf[fv]
+            d = sdof.ravel()
+            m = d != 0
+            np.add.at(b, np.abs(d[m]) - 1, -np.sign(d[m])*v.ravel()[m])
+            for c, (idx, fl) in g.cut.items():
+                A = self.sets[c]
+                for rr, sa, ta in A.sides:
+                    if rr == r:
+                        b[A.off + idx] -= 0.5*ta*cf[c, K]*g.V*fl/ETA0
+        return b
+
+    def current(self, x, g, r=None):
+        """Current through the cut of gap g along nu: total (sum of the sides), or of the currents of region r."""
+        self._bind(g)
+        out = 0j
+        for c, (idx, fl) in g.cut.items():
+            st = self.sets[c]
+            if st.kind == 'J':
+                out += sum(s for rr, s, _ in st.sides if r is None or rr == r)*(fl @ x[st.off + idx])
+        return out
+
+    def fields(self, x, pts, r, sources=(), order=0, nthreads=0, gaps=()):
+        """E, H (np, 3) in region r at points off the surfaces: currents, gap line currents and the sources of
+        region r."""
+        Sr, J, M = self.currents(x, r)
+        E, H = en.fields(Sr, self.k[r], self.eta[r], J, M, pts, order, nthreads)
+        k, eta, pts = self.k[r], self.eta[r], np.atleast_2d(pts)
+        for g in gaps:
+            self._bind(g)
+            for rr, sg, _ in g.sides:
+                if rr == r:
+                    d, G, dG = _green(pts, g.x, k)
+                    de, _, dGe = _green(pts, np.stack([g.a, g.b]), k)
+                    q = sg*g.Vp*np.array([1, -1])                                   # end charges
+                    E = E - sg*np.einsum('pq,q,pqc->pc', dG, g.w, np.cross(d, g.Mt[None]))
+                    H = H + 1j*k/eta*sg*G @ (g.w[:, None]*g.Mt) + 1j/(k*eta)*np.einsum('pq,q,pqc->pc', dGe, q, de)
+        for s in sources:
+            if s.region == r:
+                e, h = s.field(self.k[r], self.eta[r], pts)
+                E, H = E + e, H + h
+        return E, H
+
+
+def directions(nth=24, nph=None):
+    """Gauss-Legendre x uniform grid: unit vectors (P, 3), weights (P,) summing to 4 pi."""
+    nph = nph or 2*nth
+    x, w = np.polynomial.legendre.leggauss(nth)
+    T, P = np.meshgrid(np.arccos(x), 2*np.pi*np.arange(nph)/nph, indexing='ij')
+    W = np.repeat(w, nph)*2*np.pi/nph
+    T, P = T.ravel(), P.ravel()
+    return np.stack([np.sin(T)*np.cos(P), np.sin(T)*np.sin(P), np.cos(T)], 1), W
+
+
+def _green(pts, y, k):
+    """d = pts - y (np, ny, 3), G, G'/R (grad G = d G'/R)."""
+    d = pts[:, None] - y[None]
+    R = np.linalg.norm(d, axis=2)
+    G = np.exp(1j*k*R)/(4*np.pi*R)
+    return d, G, G*(1j*k - 1/R)/R
+
+
+def _self_pot(x, p, k, u0, n=16):
+    """A (nbf, 3, m), Phi (nbf, m), C = curl A (nbf, 3, m) of the RT(p) functions of the curved triangle with
+    nodes x (18,) at its own points y(u0), u0 (m, 2) on the closure: Piola (f dS = J fh du, div f dS = divh
+    du), Duffy rules on the sub-triangles at u0 (sinh rule along the far edge).  The curved point entry is
+    not finite there."""
+    from basis import RT as CRT
+    from geometry import NODES6, monomials
+    c = np.linalg.solve(monomials(NODES6, 2), x.reshape(6, 3))
+    ref = np.array([[0., 0], [1, 0], [0, 1]])
+    s, w = np.polynomial.legendre.leggauss(n)
+    s, w = (s + 1)/2, w/2
+    rt = CRT(p)
+    A, Phi, C = (np.zeros((rt.nbf, 3, len(u0)), complex), np.zeros((rt.nbf, len(u0)), complex),
+                 np.zeros((rt.nbf, 3, len(u0)), complex))
+    for i, v in enumerate(u0):
+        xo = monomials(v, 2) @ c
+        for l in range(3):
+            r1, r2 = ref[l], ref[(l + 1) % 3]
+            e = r2 - r1
+            L2 = e @ e
+            h = abs((r1 - v)[0]*e[1] - (r1 - v)[1]*e[0])/np.sqrt(L2)      # distance to the far edge
+            if h < 1e-12:
+                continue
+            e0 = (v - r1) @ e/L2                                           # foot on the far edge
+            a0, a1 = np.arcsinh(-e0*np.sqrt(L2)/h), np.arcsinh((1 - e0)*np.sqrt(L2)/h)
+            mu = a0 + (a1 - a0)*s                                          # sinh rule along the edge
+            eta = e0 + h/np.sqrt(L2)*np.sinh(mu)
+            deta = (a1 - a0)*w*h/np.sqrt(L2)*np.cosh(mu)
+            q = r1 + np.outer(eta, e)
+            u = (v + s[None, :, None]*(q - v)[:, None]).reshape(-1, 2)         # Duffy at v
+            ww = (np.outer(deta, w*s)*h*np.sqrt(L2)).ravel()
+            y = monomials(u, 2) @ c
+            J1 = c[1] + 2*np.outer(u[:, 0], c[3]) + np.outer(u[:, 1], c[4])
+            J2 = c[2] + np.outer(u[:, 0], c[4]) + 2*np.outer(u[:, 1], c[5])
+            d = xo - y
+            R = np.linalg.norm(d, axis=1)
+            G = np.exp(1j*k*R)/(4*np.pi*R)*ww
+            dG = G*(1j*k - 1/R)/R                              # grad_x G = d dG
+            val, div = rt.eval(u)
+            f = val[..., :1]*J1 + val[..., 1:]*J2               # (nbf, nq, 3)
+            A[:, :, i] += np.einsum('q,aqc->ac', G, f)
+            Phi[:, i] += div @ G
+            C[:, :, i] += np.einsum('q,qc,aqc->ac', dG, d[:, [1, 2, 0]], f[..., [2, 0, 1]]) - \
+                np.einsum('q,qc,aqc->ac', dG, d[:, [2, 0, 1]], f[..., [1, 2, 0]])
+    return A, Phi, C

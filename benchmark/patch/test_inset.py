@@ -1,0 +1,110 @@
+"""Inset-fed patch: owner's mesh counts, equal media against the PEC sheet with a delta gap, gap line current
+near against far field, frozen Y_in and power split, CLI.  ctest patch."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import inset as ip                    # noqa: E402
+
+en, mo = ip.en, ip.mo
+FROZEN = (9.631010377370536 - 15.269910260339019j, 0.5903165713543014, 0.2289574228765849)  # cells 2 mm, k 0.195
+
+
+class Patch(unittest.TestCase):
+    def test_mesh(self):
+        """Owner's meshes: 2136 and 7728 edges, closed, outward normals; the cut has 2 and 4 edges."""
+        for cell, ned, ncut in ((1.0, 2136, 2), (0.5, 7728, 4)):
+            P, T, cu = ip.mesh(*ip.grid(cell))
+            S = en.flat(P, T, 1)
+            self.assertEqual((S.N, 2*S.N), (ned, 3*len(T)))
+            self.assertTrue(np.all(np.einsum('ij,ij->i', S.n, P[T].mean(1) - np.array([9, 8, 0.6])) > 0))
+        m, g, S, cu = ip.build(1.0)
+        m.build()
+        m._bind(g)
+        self.assertEqual([len(i) for i, _ in g.cut.values()], [2, 2])   # J1, J2
+        self.assertEqual([s.N for s in m.sets], [955, 821, 1181, 1181])
+        np.testing.assert_allclose(g.Mt, np.tile([0, -1, 0], (24, 1)))   # -V n x nu, n = -x, nu = z
+        with self.assertRaises(ValueError):
+            m._bind(mo.Gap((0, 7, 0.3), (0, 9, 0.3), (0, 0, 1)))
+
+    def test_equal_media(self):
+        """eps_r 1: J1 + J2 equals the PEC sheet (metal triangles alone) with a delta gap; the two
+        sides do not couple; the mean currents feel the gap only through the line current."""
+        m, g, S, cu = ip.build(1.5, eps=1.0)                          # 2 cut edges
+        Z = m.fill()
+        x = np.linalg.solve(Z, m.rhs([g]))
+        Jb, Mb, J1, J2 = m.sets
+        self.assertFalse(Z[J1.off:J1.off + J1.N, J2.off:J2.off + J2.N].any())
+        sh = mo.Model(m.k0, [(1, 1)])
+        Ss = en.flat(S.P, S.T[cu], 1)
+        sh.add(Ss, mo.Face('PEC', 0, 0))
+        on = np.isclose(Ss.P[:, 0], 0) & np.isclose(Ss.P[:, 2], 0.6)
+        cen = Ss.V.mean(1)
+        v = np.array([np.sign(cen[tm, 2] - cen[tp, 2])*f if on[a] and on[b] else 0
+                      for (a, b, tp, tm), f in zip(Ss.edge, Ss.flux)])
+        xs = np.linalg.solve(sh.fill(), -v/mo.ETA0)                   # E_gap = -e_g (law: E_tan = e_g)
+        x1, x2 = x[J1.off:J1.off + J1.N], x[J2.off:J2.off + J2.N]
+        self.assertEqual(np.count_nonzero(v), 2)
+        self.assertLess(abs(m.current(x, g)/(v @ xs) - 1), 1e-10)
+        self.assertLess(np.linalg.norm(x1 + x2 - xs)/np.linalg.norm(xs), 1e-10)
+        self.assertGreater(np.abs(x[:J1.off]).max(), 0.1*np.abs(xs).max())
+
+    def test_gap_field(self):
+        """Gap line current alone: its near field at a large distance tends to its far field (H too: the end
+        charges keep it transverse)."""
+        m, g, S, cu = ip.build(2.0, eps=2.2)
+        m.build()
+        x = np.zeros(m.N)
+        rh = np.array([[0.6, 0.0, 0.8], [-0.48, 0.6, 0.64], [0, -1, 0]])
+        for r in (0, 1):
+            F = m.far(x, rh, r, gaps=[g])
+            R = 1e6
+            E, H = m.fields(x, R*rh, r, gaps=[g])
+            ph = np.exp(1j*m.k[r]*R)/R
+            self.assertLess(np.abs(E/ph - F).max(), 1e-4*np.abs(F).max(), r)
+            Hf = np.cross(rh, F)/m.eta[r]
+            self.assertLess(np.abs(H/ph - Hf).max(), 1e-4*np.abs(Hf).max(), r)
+        self.assertLess(np.abs(m.far(x, rh, 0)).max(), 1e-300)
+
+    def test_frozen(self):
+        """Cells of 2 mm at 9.30 GHz through the CLI: Y_in, radiated and substrate power."""
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, 'r.json')
+            try:
+                import matplotlib  # noqa: F401
+                png = ['--png', os.path.join(d, 'r.png')]
+            except ImportError:
+                png = []
+            ip.main(['--cell', '2', '--json', f] + png)
+            with open(f) as h:
+                r = json.load(h)[0]
+            if png:
+                self.assertGreater(os.path.getsize(png[1]), 10000)
+        self.assertEqual((r['triangles'], r['N'], r['threads'] > 0), (556, 1586, True))
+        self.assertLess(abs(complex(*r['yin'])/FROZEN[0] - 1), 1e-8)
+        np.testing.assert_allclose([r['rad'], r['sub']], FROZEN[1:], rtol=1e-8)
+
+    def test_plots(self):
+        """Without power: same Y_in, no power; the sweep and convergence figures (needs matplotlib)."""
+        a, b = ip.run(3.0)[0], ip.run(3.0, power=False)[0]
+        self.assertEqual(a['yin'], b['yin'])
+        self.assertTrue(np.isnan(b['rad']) and np.isnan(b['sub']) and a['rad'] > 0)
+        try:
+            from matplotlib.figure import Figure
+        except ImportError:
+            return
+        res = [dict(cell=c, k=k, yin=complex(10 + c, -k), N=1000/c, fill_s=c, solve_s=c, post_s=c, total_s=3*c,
+                    threads=1) for c in (1.0, 0.75, 0.5) for k in (0.19, 0.2)]
+        for fn, rr in ((ip.sweeps, res), (ip.convergence, res[::2])):
+            fig = Figure()
+            fn(fig, rr)
+            self.assertEqual(len(fig.axes), 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

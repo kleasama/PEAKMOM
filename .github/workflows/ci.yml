@@ -1,0 +1,157 @@
+name: ci
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+# A new push cancels the old PR run.  macos, windows*, memcheck: master and manual runs only.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20
+  GNU: gfortran cmake ninja-build
+jobs:
+
+  # graph, build, suites, gates, benchmarks, curved prototype, wheel, Octave
+  linux:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      # .deb cache, saved even after a timeout: a slow mirror stalls the Octave download
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/apt
+          key: apt-linux-${{ github.run_id }}
+          restore-keys: apt-linux-
+      - timeout-minutes: 20
+        run: |
+          mkdir -p ~/apt/partial
+          $APT update && $APT -o Dir::Cache::Archives=$HOME/apt install -y --no-install-recommends $GNU g++ python3-numpy python3-mpmath python3-scipy python3-coverage python3-yaml octave octave-dev
+      - if: always()
+        run: sudo rm -rf ~/apt/partial ~/apt/lock && sudo chown -R "$USER" ~/apt
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/apt
+          key: apt-linux-${{ github.run_id }}
+      - run: python3 kg/check.py && cd kg && python3 -m unittest -q
+      # tables equal their generator
+      - run: python3 kernel/src/gen/gen_tables.py /tmp/pm_tables.f90 && cmp /tmp/pm_tables.f90 kernel/src/pm_tables.f90
+      # Fortran lines <= 90, comments too (gfortran does not check comments)
+      - run: "! grep -nE '^.{91,}' kernel/src/*.f90 kernel/src/*.inc kernel/test/*.f90"
+      - run: make build
+      - run: make test && test -f kernel/build/release/inst/lib/cmake/peakmom/peakmomConfig.cmake
+      - run: python3 benchmark/gates/accuracy.py --n 3
+      - run: python3 benchmark/sphere/icosphere.py --level 1 --ka 1 --form 'L,nK,L|nK'
+      - run: make curved
+      # C engine benchmarks, default runs
+      - run: python3 benchmark/sphere/layered.py
+      - run: python3 benchmark/pifa/conformal.py
+      - run: python3 benchmark/patch/inset.py
+      - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/benchmark/examples/plate.py" | grep -F '0 deg) =  10.229'
+
+  # SSE2 build (valgrind lacks some AVX2 forms): vectorised hot loops, callgrind counts,
+  # SSE2 = AVX2 + FMA to 1e-7; memcheck not on PRs
+  valgrind:
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: $APT update && $APT install -y $GNU valgrind python3-numpy python3-scipy
+      - run: python3 benchmark/gates/vec.py
+      - run: make build MARCH=
+      # exit 1: count rose > 0.5 % or case changed; 2: count fell (re-save with --save)
+      - run: python3 benchmark/gates/instr.py --compare benchmark/gates/instr.json
+      - if: github.event_name != 'pull_request'
+        run: make memcheck
+      - run: cmake -S kernel -B kernel/build/avx2 -G Ninja -DCMAKE_BUILD_TYPE=Release -DPM_MARCH=x86-64-v3 && cmake --build kernel/build/avx2 --target peakmom
+      - run: python3 benchmark/gates/bits.py kernel/build/release/peakmom.so kernel/build/avx2/peakmom.so
+
+  coverage:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: $APT update && $APT install -y $GNU python3-numpy
+      - run: make coverage
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: coverage
+          path: reports/coverage.md
+          retention-days: 14
+
+  # Homebrew gcc
+  macos:
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 30
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+      - run: |
+          brew install gcc ninja
+          v=$(brew list --versions gcc | awk '{print $2}' | cut -d. -f1)
+          echo "FC=gfortran-$v" >> "$GITHUB_ENV"
+          echo "CC=gcc-$v" >> "$GITHUB_ENV"
+          echo "CXX=g++-$v" >> "$GITHUB_ENV"
+          pip install numpy
+      - run: make build
+      - run: make test
+
+  # MSYS2 UCRT64 gcc; MSYS2 Python, not the runner Python
+  windows:
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 30
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            make mingw-w64-ucrt-x86_64-gcc-fortran mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-python-numpy
+      - uses: actions/checkout@v5
+      - run: Python3_ROOT_DIR=$(cygpath -m /ucrt64) make build
+      - run: make test
+
+  # Intel ifx and icx on Windows: MSVC-style driver, static Intel runtime
+  windows-intel:
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 60
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: cmd
+    env:
+      ONEAPI: https://registrationcenter-download.intel.com/akdlm/IRC_NAS/4144bec3-82ce-4672-bd71-5c93a79cd5e7/intel-oneapi-toolkit-2026.1.0.191_offline.exe
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+      - run: pip install numpy scipy mpmath
+      - run: |
+          curl.exe -sL --retry 5 -o "%TEMP%\oneapi.exe" %ONEAPI%
+          start /b /wait "" "%TEMP%\oneapi.exe" -s -x -f oneapi --log extract.log
+          oneapi\bootstrapper.exe -s --action install --components=intel.oneapi.win.ifort-compiler:intel.oneapi.win.cpp-dpcpp-common --eula=accept -p=NEED_VS2022_INTEGRATION=0 --log-dir=.
+      - run: |
+          call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
+          where ninja || echo no ninja on PATH
+          cmake --preset release -DPM_MARCH=auto --fresh -S kernel -B kernel/build/release && cd kernel && cmake --build --preset release && ctest --preset release && python ..\benchmark\gates\accuracy.py --n 3
+      # no Intel runtime DLL beside peakmom.dll
+      - run: |
+          call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
+          dumpbin /dependents lib\peakmom.dll | findstr /i "libif libmmd svml" && exit /b 1
+          cmake --build kernel/build/release --target install && dir kernel\build\release\inst\bin\peakmom.dll

@@ -1,0 +1,8 @@
+[
+  {
+    "name": "oneAPI ifx icx",
+    "environmentSetupScript": "C:/Program Files (x86)/Intel/oneAPI/setvars.bat",
+    "compilers": { "Fortran": "ifx", "C": "icx", "CXX": "icx" },
+    "preferredGenerator": { "name": "Ninja" }
+  }
+]

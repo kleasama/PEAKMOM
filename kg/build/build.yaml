@@ -1,0 +1,23 @@
+- id: build.make
+  is: make targets build, test, memcheck, coverage, validate, bench, bench-instr, clean
+  doc: [tab:make]
+  src: [Makefile]
+  uses: [build.cmake]
+- id: build.cmake
+  is: presets; F2018, -Werror; PM_MARCH auto = AVX2+FMA host; Win Intel /-options, ifx+icx default
+  doc: [ch:build]
+  src: [kernel/CMakeLists.txt, kernel/CMakePresets.json, kernel/.vscode/cmake-kits.json, pyproject.toml]
+- id: ci.main
+  is: "linux: kg, build, test, gates; valgrind: SIMD, instr, FMA, memcheck (not PR); coverage; +3 OS"
+  src: [.github/workflows/ci.yml]
+  uses: [build.make, val.instr, val.linecov, val.vec, val.bits, kg.check]
+- id: ci.manual
+  is: handbook PDF; fails on bad references
+  src: [.github/workflows/manual.yml, docs/peakmom.tex]
+- id: ci.nightly
+  is: nightly accuracy.py, 45 pairs per class
+  src: [.github/workflows/nightly.yml]
+  uses: [contract.accuracy]
+- id: kg.check
+  is: fails on dangling edge, missing file, symbol or label, or an unnamed source file
+  src: [kg/check.py, kg/test_check.py]

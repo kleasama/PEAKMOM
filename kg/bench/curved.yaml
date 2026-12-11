@@ -1,0 +1,83 @@
+# benchmark/curved: Python prototype of the curved pair classes (p = 1 to 3), not in the library.
+# The library is tested against it (kg/verify/curved.yaml).
+- id: curved.proto.geom
+  is: 6-node quadratic triangle y(u), tangents, Hessian; RT degree p by Piola; icosphere mesh
+  doc: [sec:cv-geom, eq:cv-map, eq:cv-piola, eq:cv-block]
+  src: [benchmark/curved/geometry.py#Mesh, benchmark/curved/geometry.py#from_local, benchmark/curved/basis.py#Space,
+        benchmark/curved/basis.py#RT]
+  uses: [bench.rt]
+- id: curved.proto.frame
+  is: R^2 exact degree-4 polynomial about u0; flat projection plus Newton steps; centred
+  doc: [eq:cv-d, eq:cv-r2, eq:cv-sq, eq:cv-newton]
+  src: [benchmark/curved/near.py#frame, benchmark/curved/poly.py#compose]
+  uses: [curved.proto.geom]
+- id: curved.proto.series
+  is: binomial series of R^n in (c3 + c4)/R0^2; level Q keeps joint degree <= Q
+  doc: [eq:cv-series, eq:cv-level, eq:cv-kern, eq:cv-tq]
+  src: [benchmark/curved/near.py#taylor_terms]
+  uses: [curved.proto.frame]
+- id: curved.proto.addback
+  is: Cholesky map turns each series term into a flat static moment; edge series r -> 0
+  doc: [eq:cv-chol, eq:cv-add, eq:cv-jdown, eq:cv-pot, fig:cv-map]
+  src: [benchmark/curved/near.py#Expansion, benchmark/curved/static.py#StaticMoments]
+  uses: [curved.proto.series, route.static]
+- id: curved.proto.ops
+  is: potentials A, Phi, grad Phi, curl A from moments of g and g'/R; blocks L, nL, K, nK
+  doc: [sec:cv-ops, eq:cv-potl, eq:cv-grad, eq:cv-dg, eq:cv-pv, tab:cv-ops]
+  src: [benchmark/curved/near.py#potentials, benchmark/curved/near.py#series]
+  uses: [curved.proto.addback, curved.proto.geom, compose.tested]
+- id: curved.proto.outer
+  is: planar sinh outer rule of a near pair on the chord triangles (port of pm_near_tri)
+  doc: [alg:cv-near]
+  src: [benchmark/curved/outer.py#outer_rule, benchmark/curved/outer.py#line_rule]
+  uses: [route.near]
+- id: curved.proto.near
+  is: near block; outer rule of the extracted potentials, tested with Piola weights
+  doc: [sec:cv-near, alg:cv-near, tab:cv-classes]
+  src: [benchmark/curved/near.py#near_blocks]
+  uses: [curved.proto.ops, curved.proto.outer]
+- id: curved.proto.touch
+  is: self, edge, vertex blocks by Sauter-Schwab relative rules; regular shapes only
+  doc: [sec:cv-touch, eq:cv-touch, alg:cv-touch]
+  src: [benchmark/curved/touch.py#touch_blocks, benchmark/curved/quad.py#rule_edge]
+  uses: [curved.proto.geom, route.touch]
+- id: curved.proto.orders
+  is: frozen prototype orders by class, kd, r, p; accuracy corpus of random pairs per class
+  doc: [sec:cv-orders, tab:cv-orders, tab:cv-acc]
+  src: [benchmark/curved/orders.py#frozen, benchmark/curved/accuracy.py#run]
+  uses: [orders.frozen, contract.accuracy, curved.proto.solve]
+- id: curved.proto.callbacks
+  is: point potentials (extraction if r < 0.25) and plane-wave moments on curved triangles
+  doc: [sec:cv-ops]
+  src: [benchmark/curved/callbacks.py#point_moments, benchmark/curved/callbacks.py#pw_moments]
+  uses: [curved.proto.ops]
+- id: curved.proto.rotated
+  is: n x f as source; weights by rule; near points by Taylor weights about u0, degree 3
+  doc: [sec:cv-rot, eq:cv-rot, eq:cv-rott, tab:cv-rot]
+  src: [benchmark/curved/rotated.py#Rotated]
+  uses: [curved.proto.near, curved.proto.geom]
+- id: curved.proto.solve
+  is: planar classification, operator matrices, EFIE, MFIE, CFIE on the unit sphere against Mie
+  doc: [sec:cv-results, tab:cv-mie, tab:cv-src, tab:cv-limits]
+  src: [benchmark/curved/solver.py#operators, benchmark/curved/solver.py#classify, benchmark/curved/run.py#sphere_error]
+  uses: [curved.proto.near, curved.proto.touch, curved.proto.callbacks, bench.solve]
+- id: curved.proto.pifa
+  is: conformal PIFA on a cylinder; delta gap; junction unknowns; power check
+  doc: [sec:cv-pifa, tab:cv-pifa, tab:cv-zin, fig:cv-pifa, tab:cv-pifafind]
+  src: [benchmark/curved/pifa.py#solve, benchmark/curved/pifa.py#build, benchmark/curved/pifa.py#feed_vector]
+  uses: [curved.proto.solve, curved.proto.near]
+- id: curved.proto.view
+  is: mesh drawing (SVG, TikZ) of sphere and PIFA; pgfplots curve writer
+  doc: [fig:cv-mesh, fig:cv-rcs]
+  src: [benchmark/curved/view.py#svg, benchmark/curved/view.py#tikz, benchmark/curved/view.py#plot]
+  uses: [curved.proto.geom]
+- id: curved.proto.tutorial
+  is: browser page; integration steps of the five classes with live points and error charts
+  doc: [tab:cv-src]
+  src: [docs/tutorial.html#touchRule]
+  uses: [curved.proto.touch, curved.proto.near, curved.proto.outer, curved.proto.orders]
+- id: curved.proto.tests
+  is: unittest against brute force, reciprocity, finite differences, Mie; coverage gate 95 %
+  doc: [tab:cv-src]
+  src: [benchmark/curved/test_curved.py, Makefile#curved]
+  uses: [curved.proto.solve]

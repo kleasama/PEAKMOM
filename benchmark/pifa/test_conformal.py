@@ -1,0 +1,62 @@
+"""Conformal PIFA on the C engine against the old library path (prototype solver with per-pair library
+blocks), power balance, threads, CLI.  ctest pifa."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import conformal as cf                # noqa: E402
+
+# Zin (ohm), size 0.1: prototype solver with library blocks per pair (curved entry; flat: flat mid nodes)
+OLD = {(1, True): 10.220939430101657 + 8.830006356826507j, (1, False): 11.040940133173725 + 10.12430513601754j,
+       (2, True): 9.88238074314581 + 10.019651309857018j}
+
+
+class Pifa(unittest.TestCase):
+    def test_old_path(self):
+        for (p, curved), ref in OLD.items():
+            r = cf.run(0.1, p, curved)
+            tol = 1e-11 if curved else 1e-7                         # flat: planar entries, not curved ones
+            self.assertLess(abs(r['zin']/ref - 1), tol, (p, curved))
+            self.assertLess(abs(r['power_ratio'] - 1), 1e-8, (p, curved))
+            self.assertEqual((r['N'], r['junction_rows']), ((114, 5) if p == 1 else (400, 5)))
+
+    def test_feed(self):
+        S, strip, up, on = cf.build(0.1, 1, False)
+        v = cf.feed(S, strip, on)
+        self.assertAlmostEqual(np.abs(v).sum(), cf.geo.FEED[1])     # unit flux density across the strip width
+        self.assertTrue(np.all(up[strip]) and up.sum() > strip.sum())
+
+    def test_threads_bitwise(self):
+        S = cf.build(0.1, 1, True)[0]
+        Z = []
+        for n in (1, 3):
+            m = cf.mo.Model(cf.K, [(1, 1)])
+            m.add(S, cf.mo.Face('PEC', 0, 0))
+            Z.append(m.fill(0, n))
+        self.assertTrue(np.array_equal(*Z))
+
+    def test_cli(self):
+        with tempfile.TemporaryDirectory() as d:
+            js = os.path.join(d, 'r.json')
+            res = cf.main(['--size', '0.12', '--geo', 'flat', '--p', '1,2', '--json', js, '--threads', '2'])
+            with open(js) as f:
+                out = json.load(f)
+            self.assertEqual([o['p'] for o in out], [1, 2])
+            self.assertEqual(len(out[0]['gain']['xz']), len(res[0]['theta']))
+            try:
+                import matplotlib  # noqa: F401
+            except ImportError:
+                return
+            png = os.path.join(d, 'r.png')
+            for geo in ('flat', 'flat,curved'):
+                cf.main(['--size', '0.15', '--geo', geo, '--png', png])
+                self.assertGreater(os.path.getsize(png), 10000)
+
+
+if __name__ == '__main__':
+    unittest.main()

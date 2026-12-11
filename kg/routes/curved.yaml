@@ -1,0 +1,112 @@
+# Curved (6-node) triangles in the library: kernel/src/pm_curved.f90, pm_cnear.f90. Chapter 12.
+# Prototype: kg/bench/curved.yaml. Tests and validation: kg/verify/curved.yaml.
+- id: curved.family
+  is: 6-node triangle family; chord diameter, Piola weights of RWG or tables, nx source flag
+  doc: [sec:cv-geom, eq:cv-map, eq:cv-piola, tab:cv-entry]
+  src: [kernel/src/pm_curved.f90#pm_cfamily, kernel/src/pm_curved.f90#pm_cfamily_set,
+        kernel/src/pm_curved.f90#pm_cpoint]
+  uses: [curved.proto.geom]
+- id: curved.classify
+  is: class kind and gap ratio r of a curved pair, from chords and shared vertices
+  doc: [tab:cv-classes]
+  src: [kernel/src/pm_curved.f90#pm_cclassify, kernel/src/pm_curved.f90#pm_ckind_near]
+  uses: [route.classify, curved.family]
+- id: curved.entry
+  is: curved tested pair; blocks zl, znl, zk, znk and identity terms; route by class
+  doc: [sec:cv-port, tab:cv-entry]
+  src: [kernel/src/pm_curved.f90#pm_ctested_pair,
+        kernel/src/pm_api.f90#peakmom_eval_tested_pair_curved,
+        kernel/peakmom.h#peakmom_eval_tested_pair_curved]
+  uses: [curved.family, curved.classify, curved.range, curved.far, curved.touch,
+         curved.near.outer, api.tested_pair]
+- id: curved.range
+  is: supported range of the frozen orders; invalid-argument and non-finite statuses
+  doc: [tab:cv-range, tab:status]
+  val: {kd_max: 16, gap_min: 1e-6, target: 1e-6}
+  src: [kernel/src/pm_curved.f90#pm_ctested_pair, kernel/src/pm_curved.f90#kd_max,
+        kernel/src/pm_curved.f90#gap_min]
+  uses: [curved.entry, orders.frozen]
+- id: curved.far
+  is: far pairs; symmetric triangle rule of frozen degree by r, kd band and p
+  doc: [tab:cv-ffar, tab:cv-ffacc, tab:cv-orders]
+  val: {degree_p1: "10-26", degree_p3: "12-32", curved_band: "sagitta/chord > 0.1: 3 rules up", target: 1e-6}
+  src: [kernel/src/pm_curved.f90#pm_cfar_degree, kernel/src/pm_curved.f90#far_blocks]
+  uses: [curved.entry, quad.tables, orders.frozen, route.far]
+- id: curved.touch
+  is: self, edge, vertex pairs by sinh-mapped touching rules; line, direction, edge rule
+  doc: [sec:cv-shape, eq:cv-sinh, tab:cv-frule, tab:cv-ftouch]
+  src: [kernel/src/pm_curved.f90#touch_blocks, kernel/src/pm_curved.f90#line_rule,
+        kernel/src/pm_curved.f90#direction_rule, kernel/src/pm_curved.f90#edge_rule]
+  uses: [curved.entry, curved.proto.touch, route.touch]
+- id: curved.touch.orders
+  is: touching orders by kd band, shape q, pair angle and p
+  doc: [tab:cv-fshape, tab:cv-orders]
+  val: {kd_bands: "2, 4, 8, 12, 16", q_bands: "0.65, 0.3", edge_wedge_bands: "90, 30 deg",
+        vertex_angle_row: "< 45 deg", target: 3e-7}
+  src: [kernel/src/pm_curved.f90#pm_ctouch_order, kernel/src/pm_curved.f90#shape_q,
+        kernel/src/pm_curved.f90#pair_angle, kernel/src/pm_curved.f90#sector_cos]
+  uses: [curved.touch, orders.frozen]
+- id: curved.near.frame
+  is: nearest points of two quadratic maps; centres, centred frame, Newton steps
+  doc: [sec:cv-near, tab:cv-fnear]
+  val: {newton_steps: 4, gap_min: 1e-6}
+  src: [kernel/src/pm_cnear.f90#pm_cnear_closest, kernel/src/pm_cnear.f90#pm_cnear_tri_dist,
+        kernel/src/pm_cnear.f90#pm_cnear_setup]
+  uses: [curved.family, curved.proto.frame]
+- id: curved.near.moments
+  is: static moments M^d_ab of the image triangle in closed form; high degree
+  doc: [eq:cv-jdown, eq:cv-add]
+  src: [kernel/src/pm_cnear.f90#pm_cnear_static]
+  uses: [curved.near.frame, route.static, curved.proto.addback]
+- id: curved.near.series
+  is: literal binomial series of R^n; potentials A, Phi, grad Phi, C of a near point
+  doc: [eq:cv-potl, tab:cv-mild, tab:cv-instr]
+  val: {series_terms: 24, mild_q: 0.015, mild_terms: 19, r3_ratio: 0.1, remainder: "8 to 24"}
+  src: [kernel/src/pm_cnear.f90#pm_cnear_potentials, kernel/src/pm_cnear.f90#pm_cnear_monomials]
+  uses: [curved.near.moments, curved.proto.series]
+- id: curved.near.outer
+  is: near blocks; outer sinh rule on the chords, series potentials at each point; frozen orders
+  doc: [sec:cv-near, tab:cv-nord]
+  val: {outer: "10 (p 1), 12 (p > 1); +2 curved test", target: 3e-7}
+  src: [kernel/src/pm_curved.f90#near_blocks, kernel/src/pm_curved.f90#pm_cnear_order,
+        kernel/src/pm_near.f90#pm_near_line]
+  uses: [curved.near.series, curved.near.frame, route.near, curved.proto.near]
+- id: curved.rotated
+  is: "source n x f (NXRWG, NXTABLES): lane weights, near moments in rho, edge rule by sagitta"
+  doc: [sec:cv-rot, eq:cv-rot, eq:cv-rott, tab:cv-frot, tab:cv-frotacc]
+  src: [kernel/src/pm_cnear.f90#pm_crot_weights, kernel/src/pm_cnear.f90#rot_potentials,
+        kernel/src/pm_curved.f90#pm_cfamily_rotate, kernel/src/pm_curved.f90#sagitta_q,
+        kernel/src/pm_api.f90#cfam_ok]
+  uses: [curved.family, curved.near.series, curved.proto.rotated]
+- id: curved.point
+  is: "curved point entry: potentials A, Phi, grad Phi, C at points; near and far rules by r"
+  doc: [tab:cv-fcall, tab:cv-nord, eq:cv-grad]
+  val: {point_ratio: 0.3, point_rem: "20 to 32", far_degree: "36 (r < 0.45), 32 (r < 0.6), 18",
+        far_degree_rotated: "20, 22, 24 (kd <= 8, 12, 16)", kd_max: 16}
+  src: [kernel/src/pm_curved.f90#pm_cpotentials, kernel/src/pm_curved.f90#pm_cpoint_order,
+        kernel/src/pm_api.f90#peakmom_eval_point_curved, kernel/peakmom.h#peakmom_eval_point_curved,
+        kernel/peakmom.py#point_curved, kernel/peakmom_mex.c#f_cpoints]
+  uses: [curved.family, curved.near.series, curved.far, api.point, curved.proto.callbacks]
+- id: curved.pw
+  is: "curved plane-wave entry: moments of f and n x f for a set of directions"
+  doc: [tab:cv-fcall]
+  src: [kernel/src/pm_curved.f90#pm_cpw, kernel/src/pm_api.f90#peakmom_eval_pw_curved,
+        kernel/peakmom.h#peakmom_eval_pw_curved, kernel/peakmom.py#pw_curved]
+  uses: [curved.family, api.pw, curved.proto.callbacks]
+- id: curved.fast
+  is: "fast preset (order -1, kd < 4): coarser far, touching and near orders; entry error 3e-4"
+  doc: [tab:cv-fast]
+  val: {fast_kd: 4, entry_error: 3e-4}
+  src: [kernel/src/pm_curved.f90#pm_cfast_far, kernel/src/pm_curved.f90#pm_cfast_touch,
+        kernel/src/pm_curved.f90#fast_d]
+  uses: [curved.entry, orders.fast]
+- id: curved.speed
+  is: lanes of 4; touching constant side out; rank-1 sums; SIMD; stack <= 0.6 MB; time per pair
+  doc: [sec:cv-speed, tab:cv-speed, tab:cv-instr, tab:cv-time]
+  src: [kernel/src/pm_curved.f90#fixed_block, kernel/src/pm_curved.f90#free_block,
+        kernel/src/pm_curved.f90#fix_side, kernel/src/pm_curved.f90#strip_local,
+        kernel/src/pm_curved.f90#lane_source, kernel/src/pm_curved.f90#lane_points,
+        kernel/src/pm_curved.f90#lane_potentials, kernel/src/pm_curved.f90#rank1,
+        kernel/src/pm_curved.f90#rule_lanes, kernel/src/pm_curved.f90#rule_weights,
+        kernel/src/pm_cnear.f90#pm_cnear_static, kernel/src/pm_cnear.f90#lane_sums]
+  uses: [curved.touch, curved.far, api.threads, build.cmake]

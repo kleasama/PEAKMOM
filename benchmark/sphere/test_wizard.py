@@ -1,0 +1,123 @@
+"""Sphere wizard: spec conversion, computation, plots (with matplotlib), window (with tkinter and a
+display).  ctest wizard; exit 77 (skip) without SciPy or mpmath."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+try:
+    import mpmath  # noqa: F401
+    import scipy  # noqa: F401
+except ImportError:
+    sys.exit(77)
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np                    # noqa: E402
+import wizard as wz                   # noqa: E402
+
+SMALL = dict(wz.DEFAULT, grid=9, layers=[dict(a, level=1) for a in wz.DEFAULT['layers']])
+
+
+def have(*mods):
+    try:
+        for m in mods:
+            __import__(m)
+        return True
+    except ImportError:
+        return False
+
+
+class Compute(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.res = wz.compute(SMALL, lambda m: None)
+
+    def test_spec(self):
+        s = wz.to_layered(dict(SMALL, plane_wave=dict(on=False, theta=0, phi=0, pol=0)))
+        self.assertAlmostEqual(s['k0'], 2*np.pi*9.5e9/wz.C0/1e3)
+        self.assertEqual([a['r'] for a in s['layers']], [10.0, 6.0])
+        self.assertEqual(s['layers'][1]['material'], 'pec')
+        self.assertEqual(s['sources'][0]['p'], [0j, 0j, 1 + 0j])
+        self.assertEqual(len(s['sources']), 1)
+
+    def test_results(self):
+        r = self.res
+        self.assertEqual(r['E'].shape, (9, 9))
+        self.assertEqual(r['phi0'][0].shape, (181, 3))
+        self.assertLess(r['far_err'], 0.2)
+        self.assertLess(r['near_err'], 0.3)
+        self.assertFalse(r['rcs'])
+        self.assertEqual(np.nanmax(np.abs(r['Er'][4, 4])), 0)          # centre: inside the PEC core
+
+    @unittest.skipUnless(have('matplotlib'), 'no matplotlib')
+    def test_plots_and_cli(self):
+        import matplotlib
+        matplotlib.use('Agg')
+        from matplotlib.figure import Figure
+        fig = Figure()
+        for v in ('far', 'line', 'map', 'mesh'):
+            wz.plot(fig, dict(self.res, rcs=v == 'far'), v)
+            self.assertTrue(fig.axes)
+        with tempfile.TemporaryDirectory() as d:
+            spec, png = os.path.join(d, 's.json'), os.path.join(d, 'r.png')
+            with open(spec, 'w') as f:
+                json.dump(dict(SMALL, dipoles=[], plane='xy'), f)
+            self.assertEqual(wz.main(['--spec', spec, '--png', png]), 0)
+            self.assertGreater(os.path.getsize(png), 10000)
+
+
+@unittest.skipUnless(have('tkinter', 'matplotlib') and os.environ.get('DISPLAY'), 'no tkinter, matplotlib or display')
+class Window(unittest.TestCase):
+    def test_window(self):
+        w = wz.window(SMALL, loop=False)
+        w.lv['r'].set('8.5')
+        w.lv['material'].set('dielectric')
+        w.lv['eps'].set('3+0.1j')
+        w.add_layer()
+        self.assertEqual([a['r'] for a in w.g['layers']], [10.0, 8.5, 6.0])
+        w.tree.selection_set(w.tree.get_children()[1])
+        w.pick_layer()
+        w.lv['level'].set('1')
+        w.update_layer()
+        w.tree.selection_set(w.tree.get_children()[1])
+        w.remove_layer()
+        self.assertEqual(len(w.g['layers']), 2)
+        w.dv['kind'].set('m')
+        w.add_dipole()
+        w.dtree.selection_set(w.dtree.get_children()[1])
+        w.pick_dipole()
+        w.dv['phi'].set('45')
+        w.update_dipole()
+        self.assertEqual(w.g['dipoles'][1]['phi'], 45.0)
+        w.dtree.selection_set(w.dtree.get_children()[1])
+        w.remove_dipole()
+        w.adv['grid'].set('7')
+        w.run()
+        for _ in range(6000):
+            w.update()
+            if w.res is not None or w.status.get().startswith('failed'):
+                break
+            w.after(10)
+        self.assertIsNotNone(w.res, w.status.get())
+        for v in ('line', 'map', 'far'):
+            w.view.set(v)
+            w.draw()
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 's.json')
+            with mock.patch('tkinter.filedialog.asksaveasfilename', return_value=p):
+                w.save()
+            with mock.patch('tkinter.filedialog.askopenfilename', return_value=p):
+                w2 = w.load()
+            self.assertEqual(w2.g['grid'], 7)
+        w2.lv['r'].set('x')
+        with mock.patch('tkinter.messagebox.showerror') as err:
+            w2.g['layers'][0]['eps'] = 'bad'
+            w2.run()
+            err.assert_called()
+        w2.destroy()
+
+
+if __name__ == '__main__':
+    unittest.main()
