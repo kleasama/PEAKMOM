@@ -34,25 +34,44 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
 endif()
 
 # ---- Options
-# PM_MARCH auto: x86-64-v3 if the host has AVX2 and FMA (gfortran); empty: baseline (SSE2)
-set(PM_MARCH auto CACHE STRING "-march target, auto or empty")
-if(PM_MARCH STREQUAL auto)
-  set(PM_MARCH "")
-  if(CMAKE_Fortran_COMPILER_ID STREQUAL GNU AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$"
-     AND NOT CMAKE_CROSSCOMPILING)
-    file(WRITE ${CMAKE_BINARY_DIR}/avx2.c "int main(void) { __builtin_cpu_init(); return !(\
-__builtin_cpu_supports(\"avx2\") && __builtin_cpu_supports(\"fma\")); }\n")
-    try_run(PM_AVX2_RUN PM_AVX2_COMPILE ${CMAKE_BINARY_DIR} ${CMAKE_BINARY_DIR}/avx2.c)
-    if(PM_AVX2_COMPILE AND PM_AVX2_RUN EQUAL 0)
-      set(PM_MARCH x86-64-v3)
-    endif()
-  endif()
-  message(STATUS "PM_MARCH auto: '${PM_MARCH}'")
+# PM_MARCH avx2 (default; AVX2 + FMA), sse2 (x86-64 baseline) or native (host).  arm64:
+# avx2 and sse2 give the baseline (NEON).
+set(PM_MARCH avx2 CACHE STRING "SIMD target: avx2, sse2 or native")
+set_property(CACHE PM_MARCH PROPERTY STRINGS avx2 sse2 native)
+if(PM_MARCH STREQUAL "")
+  set(PM_MARCH sse2)
+elseif(PM_MARCH STREQUAL auto)  # old caches
+  set(PM_MARCH avx2)
 endif()
+if(NOT PM_MARCH MATCHES "^(avx2|sse2|native)$")
+  message(FATAL_ERROR "PM_MARCH ${PM_MARCH}: avx2, sse2 or native")
+endif()
+string(TOUPPER "${CMAKE_SYSTEM_PROCESSOR}" PM_CPU)
+set(PM_SIMD "")
+if(PM_CPU MATCHES "^(X86_64|AMD64)$")
+  if(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM AND WIN32)
+    set(PM_SIMD_avx2 /arch:CORE-AVX2)
+    set(PM_SIMD_native /QxHost)
+  elseif(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
+    set(PM_SIMD_avx2 -march=core-avx2)
+    set(PM_SIMD_native -xHost)
+  else()
+    set(PM_SIMD_avx2 -march=x86-64-v3)
+    set(PM_SIMD_native -march=native)
+  endif()
+  set(PM_SIMD ${PM_SIMD_${PM_MARCH}})
+elseif(PM_MARCH STREQUAL native AND CMAKE_Fortran_COMPILER_ID STREQUAL GNU)
+  set(PM_SIMD -mcpu=native)
+endif()
+message(STATUS "PM_MARCH ${PM_MARCH}: '${PM_SIMD}'")
 option(PM_COVERAGE "Instrument the library and its tests for gcov" OFF)
 set(PM_COV $<$<BOOL:${PM_COVERAGE}>:--coverage>)
-# -march and coverage: every compile and link of the library and the Fortran suites
-set(PM_FLAGS $<$<BOOL:${PM_MARCH}>:-march=${PM_MARCH}> ${PM_COV})
+# PM_FLAGS: every compile of the library and the Fortran suites; PM_LFLAGS: their links
+set(PM_FLAGS ${PM_SIMD} ${PM_COV})
+set(PM_LFLAGS ${PM_FLAGS})
+if(WIN32 AND CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
+  set(PM_LFLAGS ${PM_COV})
+endif()
 
 # ---- Flags: GNU or IntelLLVM (Windows: MSVC spelling).  PM_FSTD all Fortran, PM_FFLAGS
 # library, PM_FTEST tests.  Intel: IEEE arithmetic as GNU, static runtime.
@@ -80,7 +99,10 @@ else()
     $<$<CONFIG:Release>:-O2 -fvect-cost-model=dynamic -fno-tree-loop-distribute-patterns>
     $<$<CONFIG:Debug>:-O0 -g -fcheck=all -fbacktrace>)
   set(PM_FTEST -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror)
-  set(PM_FLINK $<${PM_WIN}:-static-libgcc -static-libgfortran -static-libquadmath>)
+  # GCC runtime static in the library: Windows; macOS (arm64: no libquadmath).  Linux:
+  # libgfortran.a is not PIC, so the library needs libgfortran5.
+  set(PM_FLINK $<$<PLATFORM_ID:Windows,Darwin>:-static-libgcc -static-libgfortran>
+    $<${PM_WIN}:-static-libquadmath>)
 endif()
 # PM_CL: C compiler with the cl front end (icx on Windows)
 if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")  # quoted: MSVC is also a variable
@@ -115,7 +137,7 @@ set_target_properties(peakmom_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(peakmom SHARED $<TARGET_OBJECTS:peakmom_core> exports.def)
 set_target_properties(peakmom PROPERTIES PREFIX "" IMPORT_PREFIX "" OUTPUT_NAME_DEBUG peakmom_debug
   LINKER_LANGUAGE Fortran)
-target_link_options(peakmom PRIVATE ${PM_FLAGS}
+target_link_options(peakmom PRIVATE ${PM_LFLAGS}
   ${PM_FLINK} $<$<NOT:$<PLATFORM_ID:Windows,Darwin>>:-Wl,-z,nodelete>)
 
 # pip install (scikit-build-core): library and binding only
@@ -157,7 +179,7 @@ foreach(t accuracy ${PM_THEMES})
   add_executable(test_${t} test/test_${t}.f90)
   target_compile_options(test_${t} PRIVATE ${PM_FTEST} ${PM_FLAGS})
   target_link_libraries(test_${t} PRIVATE test_common peakmom_core)
-  target_link_options(test_${t} PRIVATE ${PM_FLAGS} ${PM_STATIC})
+  target_link_options(test_${t} PRIVATE ${PM_LFLAGS} ${PM_STATIC})
 endforeach()
 add_test(NAME accuracy COMMAND test_accuracy ${CMAKE_CURRENT_SOURCE_DIR}/test)
 foreach(t ${PM_THEMES})
@@ -236,7 +258,12 @@ set_target_properties(peakmom_mod PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BI
 install(TARGETS peakmom EXPORT peakmomTargets LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES peakmom.h ${CMAKE_BINARY_DIR}/mod_api/peakmom.mod DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(FILES peakmom.f90 DESTINATION ${CMAKE_INSTALL_DATADIR}/peakmom)
+# gateway sources and examples: share/peakmom
+install(FILES peakmom.f90 peakmom_mex.c build_mex.m ../LICENSE
+  DESTINATION ${CMAKE_INSTALL_DATADIR}/peakmom)
+set(PM_EX ${PROJECT_SOURCE_DIR}/../benchmark/examples)
+install(FILES ${PM_EX}/CMakeLists.txt ${PM_EX}/plate.c ${PM_EX}/plate.cpp ${PM_EX}/plate.f90
+  ${PM_EX}/plate.m ${PM_EX}/plate.py ${PM_EX}/curved.m DESTINATION ${CMAKE_INSTALL_DATADIR}/peakmom/examples)
 install(FILES peakmom.py DESTINATION ${PM_PYDEST}/peakmom RENAME __init__.py)
 install(EXPORT peakmomTargets NAMESPACE peakmom:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/peakmom)
 file(WRITE ${CMAKE_BINARY_DIR}/peakmomConfig.cmake

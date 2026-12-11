@@ -9,7 +9,7 @@ description: Prove a PEAKMOM kernel change keeps the 1e-6 contract and cost. Use
 |---|---|---|
 | quick | `python3 benchmark/gates/accuracy.py --n 3` | exit 0 |
 | contract | `python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --seed S`, S = 1, 2, 4, 5 | exit 0 each |
-| cost | `make build MARCH=`, then `python3 benchmark/gates/instr.py --compare benchmark/gates/instr.json` | exit 0 (rise <= 0.5 %) |
+| cost | `make build MARCH=sse2`, then `python3 benchmark/gates/instr.py --compare benchmark/gates/instr.json` | exit 0 (rise <= 0.5 %) |
 | cost fell | same, exit 2 | `--save benchmark/gates/instr.json`; commit it |
 | physics | `python3 benchmark/sphere/icosphere.py --level 1 --ka 1 --form 'L,nK,L|nK'` | matches Mie |
 

@@ -1,15 +1,17 @@
 # build test   configure, build, all suites; libraries in lib/
-# memcheck     suites under valgrind (build MARCH= first)
+# memcheck     suites under valgrind (build MARCH=sse2 first)
 # coverage     kernel/src line coverage >= 95 %
 # curved       curved prototype tests, coverage >= 95 %
 # bench        timings -> reports/bench.md
-# bench-instr  callgrind counts -> reports/instr.md (build MARCH= first)
+# bench-instr  callgrind counts -> reports/instr.md (build MARCH=sse2 first)
 # validate     layered, PIFA, patch, icosphere -> reports/
+# dist         install to dist/$(DIST), then every gateway against it (gateways.py)
 # all          clean build test bench validate
-# PRESET release | debug;  MARCH auto (AVX2 + FMA if host has them) | empty (SSE2) | -march value
+# PRESET release | debug;  MARCH avx2 (AVX2 + FMA) | sse2 | native
 PRESET ?= release
-MARCH ?= auto
+MARCH ?= avx2
 PY ?= python3
+DIST ?= peakmom
 # pipefail: tee keeps the exit code
 SHELL := bash
 .SHELLFLAGS := -o pipefail -c
@@ -17,11 +19,11 @@ K := kernel
 B := benchmark
 R := reports
 
-.PHONY: all clean build test memcheck bench bench-instr validate coverage curved
+.PHONY: all clean build test memcheck bench bench-instr validate coverage curved dist
 all: clean build test bench validate
 
 clean:
-	rm -rf $(K)/build $(R)
+	rm -rf $(K)/build $(R) dist
 	rm -f lib/peakmom*.so lib/peakmom*.dylib lib/peakmom*.dll lib/peakmom*.mex
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +
 
@@ -37,6 +39,11 @@ memcheck:
 coverage: | $(R)
 	cd $(K) && cmake --preset coverage && cmake --build --preset coverage && ctest --preset coverage
 	$(PY) $(B)/gates/linecov.py $(K)/build/coverage/CMakeFiles/peakmom_core.dir/src 95 | tee $(R)/coverage.md
+
+dist:
+	rm -rf dist/$(DIST)
+	cmake --install $(K)/build/$(PRESET) --prefix dist/$(DIST)
+	$(PY) $(B)/gates/gateways.py dist/$(DIST) --cache $(K)/build/$(PRESET)/CMakeCache.txt
 
 curved:
 	cd $(B)/curved && $(PY) -m coverage run -m unittest -q && $(PY) -m coverage report --fail-under=95

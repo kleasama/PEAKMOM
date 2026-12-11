@@ -4,11 +4,18 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+  # release (manual.yml): same jobs at the tag; library packages as artifacts peakmom-<os>-<cpu>
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
 permissions:
   contents: read
-# A new push cancels the old PR run.  macos, windows*, memcheck: master and manual runs only.
+# A new push cancels the old PR run.  macos, windows*, linux-intel, memcheck: not on PRs.
+# Literal prefix: a call from manual.yml must not share its group.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20
@@ -21,6 +28,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       # .deb cache, saved even after a timeout: a slow mirror stalls the Octave download
       - uses: actions/cache/restore@v4
         with:
@@ -45,6 +54,13 @@ jobs:
       - run: "! grep -nE '^.{91,}' kernel/src/*.f90 kernel/src/*.inc kernel/test/*.f90"
       - run: make build
       - run: make test && test -f kernel/build/release/inst/lib/cmake/peakmom/peakmomConfig.cmake
+      # package: install tree, every gateway against it (Octave included)
+      - run: make dist DIST=peakmom-linux-x64-avx2
+      - uses: actions/upload-artifact@v5
+        with:
+          name: peakmom-linux-x64-avx2
+          path: dist/peakmom-linux-x64-avx2
+          retention-days: 14
       - run: python3 benchmark/gates/accuracy.py --n 3
       - run: python3 benchmark/sphere/icosphere.py --level 1 --ka 1 --form 'L,nK,L|nK'
       - run: make curved
@@ -61,14 +77,22 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       - run: $APT update && $APT install -y $GNU valgrind python3-numpy python3-scipy
       - run: python3 benchmark/gates/vec.py
-      - run: make build MARCH=
+      - run: make build MARCH=sse2
+      - run: make dist DIST=peakmom-linux-x64-sse2
+      - uses: actions/upload-artifact@v5
+        with:
+          name: peakmom-linux-x64-sse2
+          path: dist/peakmom-linux-x64-sse2
+          retention-days: 14
       # exit 1: count rose > 0.5 % or case changed; 2: count fell (re-save with --save)
       - run: python3 benchmark/gates/instr.py --compare benchmark/gates/instr.json
       - if: github.event_name != 'pull_request'
         run: make memcheck
-      - run: cmake -S kernel -B kernel/build/avx2 -G Ninja -DCMAKE_BUILD_TYPE=Release -DPM_MARCH=x86-64-v3 && cmake --build kernel/build/avx2 --target peakmom
+      - run: cmake -S kernel -B kernel/build/avx2 -G Ninja -DCMAKE_BUILD_TYPE=Release -DPM_MARCH=avx2 && cmake --build kernel/build/avx2 --target peakmom
       - run: python3 benchmark/gates/bits.py kernel/build/release/peakmom.so kernel/build/avx2/peakmom.so
 
   coverage:
@@ -76,6 +100,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       - run: $APT update && $APT install -y $GNU python3-numpy
       - run: make coverage
       - uses: actions/upload-artifact@v5
@@ -92,6 +118,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-python@v6
         with:
           python-version: '3.x'
@@ -104,6 +132,14 @@ jobs:
           pip install numpy
       - run: make build
       - run: make test
+      # package: GCC runtime static (no Homebrew path), every gateway against it
+      - run: make dist DIST=peakmom-macos-arm64
+      - run: "! otool -L dist/peakmom-macos-arm64/lib/peakmom.dylib | grep -E 'gfortran|gcc_s|quadmath|homebrew'"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: peakmom-macos-arm64
+          path: dist/peakmom-macos-arm64
+          retention-days: 14
 
   # MSYS2 UCRT64 gcc; MSYS2 Python, not the runner Python
   windows:
@@ -123,8 +159,26 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-python-numpy
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       - run: Python3_ROOT_DIR=$(cygpath -m /ucrt64) make build
       - run: make test
+      # packages: AVX2 and SSE2; DLL without MinGW runtime DLLs
+      - run: |
+          for m in avx2 sse2; do
+            Python3_ROOT_DIR=$(cygpath -m /ucrt64) make build MARCH=$m && make dist DIST=peakmom-windows-x64-$m
+            if objdump -p dist/peakmom-windows-x64-$m/bin/peakmom.dll | grep -iE 'DLL Name: lib(gfortran|gcc_s|quadmath|winpthread)'; then exit 1; fi
+          done
+      - uses: actions/upload-artifact@v5
+        with:
+          name: peakmom-windows-x64-avx2
+          path: dist/peakmom-windows-x64-avx2
+          retention-days: 14
+      - uses: actions/upload-artifact@v5
+        with:
+          name: peakmom-windows-x64-sse2
+          path: dist/peakmom-windows-x64-sse2
+          retention-days: 14
 
   # Intel ifx and icx on Windows: MSVC-style driver, static Intel runtime
   windows-intel:
@@ -138,6 +192,8 @@ jobs:
       ONEAPI: https://registrationcenter-download.intel.com/akdlm/IRC_NAS/4144bec3-82ce-4672-bd71-5c93a79cd5e7/intel-oneapi-toolkit-2026.1.0.191_offline.exe
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-python@v6
         with:
           python-version: '3.x'
@@ -149,7 +205,9 @@ jobs:
       - run: |
           call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
           where ninja || echo no ninja on PATH
-          cmake --preset release -DPM_MARCH=auto --fresh -S kernel -B kernel/build/release && cd kernel && cmake --build --preset release && ctest --preset release && python ..\benchmark\gates\accuracy.py --n 3
+          cmake --preset release --fresh -S kernel -B kernel/build/release && cd kernel && cmake --build --preset release && ctest --preset release && python ..\benchmark\gates\accuracy.py --n 3
+      # VS Code kit, clean shell, default install folder only
+      - run: call kernel\.vscode\oneapi.bat check
       # VS Code kit in a clean shell: oneapi.bat finds oneAPI above ifx, Visual Studio via vswhere
       - run: |
           for /f "delims=" %%i in ('where /r "C:\Program Files (x86)\Intel\oneAPI" ifx.exe ^| findstr /v /c:".envs"') do set "PM_IFX=%%~dpi"
@@ -161,3 +219,24 @@ jobs:
           call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
           dumpbin /dependents lib\peakmom.dll | findstr /i "libif libmmd svml" && exit /b 1
           cmake --build kernel/build/release --target install && dir kernel\build\release\inst\bin\peakmom.dll
+          python benchmark\gates\gateways.py kernel\build\release\inst --cache kernel\build\release\CMakeCache.txt
+
+  # Intel ifx and icx on Linux: static Intel runtime
+  linux-intel:
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - run: |
+          wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB | sudo gpg --dearmor -o /usr/share/keyrings/oneapi.gpg
+          echo "deb [signed-by=/usr/share/keyrings/oneapi.gpg] https://apt.repos.intel.com/oneapi all main" | sudo tee /etc/apt/sources.list.d/oneapi.list
+          $APT update && $APT install -y intel-oneapi-compiler-fortran intel-oneapi-compiler-dpcpp-cpp $GNU python3-numpy python3-mpmath python3-scipy
+      - run: source /opt/intel/oneapi/setvars.sh && env | grep -E '^(PATH|LD_LIBRARY_PATH|LIBRARY_PATH|CPATH)=' >> "$GITHUB_ENV"
+      - run: FC=ifx CC=icx CXX=icpx make build
+      - run: make test
+      - run: "! ldd lib/peakmom.so | grep -E 'lib(imf|ifcore|ifport|intlc|irng|svml)'"
+      - run: python3 benchmark/gates/accuracy.py --n 3
+      - run: CXX=icpx make dist DIST=peakmom-linux-intel

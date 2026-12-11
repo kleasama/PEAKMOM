@@ -38,10 +38,16 @@ jobs:
           name: peakmom-pdf
           path: docs/build/peakmom.pdf
           retention-days: 14
-  # attach the PDF to a release
+  # all CI jobs at the tag; they leave the library packages as artifacts peakmom-<os>-<cpu>
+  ci:
+    if: github.event_name == 'release' || inputs.tag != ''
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ github.event.release.tag_name || inputs.tag }}
+  # attach the PDF and one zip per package to the release
   release:
     if: github.event_name == 'release' || inputs.tag != ''
-    needs: pdf
+    needs: [pdf, ci]
     timeout-minutes: 5
     runs-on: ubuntu-24.04
     permissions:
@@ -50,7 +56,13 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: peakmom-pdf
-      - run: gh release upload "$TAG" peakmom.pdf --clobber --repo "$GITHUB_REPOSITORY"
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: peakmom-*-*
+          path: pkg
+      - run: |
+          for d in pkg/*/; do n=$(basename "$d"); (cd "$d" && zip -qr "../../${n/peakmom/peakmom-$TAG}.zip" .); done
+          gh release upload "$TAG" peakmom.pdf peakmom-"$TAG"-*.zip --clobber --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}

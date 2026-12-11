@@ -1856,13 +1856,17 @@ item & value\\
 \midrule
 needs & gfortran 13 or newer (or ifx), gcc (C11), CMake 3.22 or newer, Ninja; Python 3 with
 NumPy for bindings, examples and scripts; valgrind for \code{memcheck}, \code{instr.py}\\
-systems & Linux, macOS, Windows MSYS2 UCRT64, Windows ifx and icx; all in CI\\
+systems & CI, release jobs: gfortran + gcc on Linux, Windows (MSYS2 UCRT64), macOS arm64; ifx + icx on
+Linux, Windows; one debug job with coverage\\
+flag sets & GNU or Intel, picked by compiler ID, each release or debug; SIMD by \code{PM\_MARCH} only.
+Presets name no compiler: the kit or \code{PATH} picks it\\
 Windows Intel & oneAPI prompt, in \code{kernel}: \code{cmake --preset release}, \code{cmake --build
 --preset release}, \code{ctest --preset release}. If \code{FC}, \code{CC}, \code{CXX} are unset, CMake
 takes \code{ifx}, \code{icx} from \code{PATH}; Ninja from \code{PATH}, else from Visual Studio.
-VS Code: open \code{kernel}, select kit \code{oneAPI ifx icx} (\code{kernel/.vscode}). Its
-\code{oneapi.bat} finds oneAPI from \code{ONEAPI\_ROOT} or above \code{ifx} on \code{PATH}, Visual Studio
-via \code{vswhere}, any drive; \code{oneapi.bat check}: OK or what is missing.
+VS Code: open \code{kernel}, select kit \code{oneAPI ifx icx} or \code{MSYS2 UCRT64 gfortran gcc}
+(\code{kernel/.vscode}; MSYS2 in \code{C:/msys64}). The oneAPI kit runs \code{oneapi.bat}: oneAPI from
+\code{ONEAPI\_ROOT}, above \code{ifx} on \code{PATH} or the default folder; Visual Studio via \code{vswhere};
+any drive; \code{oneapi.bat check}: OK or what is missing.
 MSVC-style options; Intel runtime static; \code{libiomp5md.dll} copied to \code{lib/} for
 \code{peakmom\_bench}. No step needs administrator rights\\
 presets & \code{release} (default), \code{debug}, \code{coverage}; install prefix
@@ -1870,8 +1874,14 @@ presets & \code{release} (default), \code{debug}, \code{coverage}; install prefi
 output & \code{lib/}: \code{peakmom.so}, \code{.dylib}, \code{.dll}\\
 flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cost-model=dynamic};
 no \code{-funroll-loops} (wrong results with GCC 16.2 on arm64)\\
-CPU & \code{PM\_MARCH=auto} (default): \code{-march=x86-64-v3} (AVX2, FMA) if the host has both, else
-the SSE2 baseline. \code{make build MARCH=} gives SSE2.\\
+CPU & \code{PM\_MARCH}: \code{avx2} (default; GNU \code{-march=x86-64-v3}, Intel \code{core-avx2}),
+\code{sse2} (x86-64 baseline), \code{native} (host). arm64: baseline NEON, or \code{native}.\\
+packages & \code{make dist DIST=<name>}: install tree in \code{dist/<name>}, then \code{gateways.py} builds
+and runs every gateway against it (C, C++, Fortran, Python, Octave). Release: one zip per
+platform beside \code{peakmom.pdf}: \code{linux-x64-avx2}, \code{-sse2}, \code{windows-x64-avx2},
+\code{-sse2}, \code{macos-arm64}. GCC runtime static on Windows and macOS; Linux needs
+\code{libgfortran5}. Fortran: \code{peakmom.mod} fits the same gfortran; else compile
+\code{share/peakmom/peakmom.f90}. MATLAB: \code{build\_mex} in \code{share/peakmom}\\
 FMA & Changes a block by at most $10^{-7}$ of the block (\code{bits.py}, CI).\\
 valgrind & Needs the SSE2 build (\code{memcheck}, \code{instr.py}).\\
 SIMD gate & A loop after a \code{!\ vec} line must vectorise (\code{vec.py}, CI).\\
@@ -1890,6 +1900,7 @@ target & action\\
 \code{make coverage} & Instrumented build, ctest without label \code{slow}, line coverage; fails below 95\,\%.\\
 \code{make validate} & \code{sphere.py}, \code{layered.py} levels 2, 3; \code{conformal.py} $p=1,2$; \code{icosphere.py} level 2.\\
 \code{make bench}, \code{bench-instr} & \code{bench.py}, \code{instr.py}.\\
+\code{make dist} & Install to \code{dist/\$(DIST)}; every gateway against it.\\
 \code{make all} & \code{clean build test bench validate}.\\
 \code{make clean} & Remove \code{kernel/build}, \code{reports}, \code{lib} files.\\
 \bottomrule

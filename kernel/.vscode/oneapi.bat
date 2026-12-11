@@ -1,6 +1,7 @@
 @if not defined PM_ECHO echo off
 rem Intel oneAPI + Visual Studio environment for ifx, icx, link and Ninja.
-rem Order: ONEAPI_ROOT; setvars.bat, oneapi-vars.bat or env\vars.bat above ifx on PATH;
+rem Order: ONEAPI_ROOT; setvars.bat, oneapi-vars.bat or env\vars.bat above ifx on PATH; the
+rem default install folder;
 rem vcvars64.bat via vswhere.  Any drive or mounted VHD: the walk is by path text and stops at
 rem the drive root.  "oneapi.bat check" reports OK or what is missing.
 rem Other batch files are called outside ( ) blocks: PATH holds "(x86)".
@@ -9,6 +10,8 @@ set "PM_IFXD="
 if defined ONEAPI_ROOT call :try "%ONEAPI_ROOT%\setvars.bat"
 for /f "delims=" %%i in ('where ifx 2^>nul') do if not defined PM_IFXD set "PM_IFXD=%%~dpi."
 if not defined PM_SV if defined PM_IFXD call :walk "%PM_IFXD%"
+call :try "%ProgramFiles(x86)%\Intel\oneAPI\setvars.bat"
+call :try "%ProgramFiles%\Intel\oneAPI\setvars.bat"
 where link >nul 2>&1 || call :vs
 if not defined PM_SV goto nosv
 if /i "%PM_SV:~-11%"=="setvars.bat" goto setvars
@@ -18,7 +21,7 @@ goto check
 call "%PM_SV%" intel64 --force >nul
 goto check
 :nosv
-if not defined PM_IFXD echo oneapi.bat: no ifx on PATH and no ONEAPI_ROOT: Intel oneAPI not found 1>&2
+if not defined PM_IFXD echo oneapi.bat: Intel oneAPI not found (no ONEAPI_ROOT, no ifx on PATH, not in Program Files) 1>&2
 if defined PM_IFXD echo oneapi.bat: no setvars.bat, oneapi-vars.bat or env\vars.bat above ifx; set ONEAPI_ROOT 1>&2
 :check
 set "PM_MISS="

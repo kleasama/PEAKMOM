@@ -33,6 +33,11 @@
   is: SSE2 and AVX2 + FMA libraries agree within 1e-7 on each 3 x 3 block
   doc: [tab:scripts, ch:build]
   src: [benchmark/gates/bits.py]
+- id: val.gateways
+  is: every gateway (C, C++, Fortran, Python, Octave) against an install tree or package
+  doc: [tab:build]
+  src: [benchmark/gates/gateways.py, benchmark/examples/CMakeLists.txt]
+  uses: [api.gateways]
 - id: val.bench
   is: microseconds per pair by class
   doc: [tab:scripts]

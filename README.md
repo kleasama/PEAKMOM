@@ -32,14 +32,30 @@ Status 0 is success.
 | orders | frozen at compile time per route and kd band; no run-time adaptivity |
 | tables | all quadrature rules and series coefficients are compile-time constants |
 | threads | the library is serial and reentrant; the caller threads the fill, one writer per pair block |
-| CPU | AVX2 + FMA by default if the host has it; SSE2 fallback (`make build MARCH=`) |
+| CPU | AVX2 + FMA by default (`MARCH=avx2`); SSE2 fallback (`MARCH=sse2`); host (`MARCH=native`) |
 | mesh | healthy and conforming: triangles meet only at shared vertices or edges |
+
+## Download
+
+Each GitHub release has `peakmom.pdf` and one zip per platform: `linux-x64-avx2`, `linux-x64-sse2`,
+`windows-x64-avx2`, `windows-x64-sse2`, `macos-arm64`. Use `sse2` if the CPU has no AVX2.
+
+| zip folder | content |
+|---|---|
+| `lib/` or `bin/` | library; Python package `peakmom/` beside it (Linux needs `libgfortran5`) |
+| `include/` | `peakmom.h`; `peakmom.mod` (same gfortran only) |
+| `lib/cmake`, `lib/pkgconfig` | `find_package(peakmom)`, `pkg-config peakmom` |
+| `share/peakmom/` | `peakmom.f90` (Fortran interface, any compiler), `build_mex.m` and `peakmom_mex.c` (MATLAB, Octave), `examples/` |
+
+MATLAB or Octave: `cd share/peakmom; addpath(build_mex()); addpath('examples'); plate`.
 
 ## Build
 
 ```sh
 make build test     # gfortran >= 13, gcc, CMake >= 3.22, Ninja; libraries in lib/
+make dist           # install to dist/peakmom, then every gateway against it
 ```
+Intel: ifx and icx on `PATH` (Windows, VS Code: kit `oneAPI ifx icx`). SIMD: `MARCH=avx2|sse2|native`.
 
 ## Handbook
 

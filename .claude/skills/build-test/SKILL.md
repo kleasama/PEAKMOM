@@ -10,7 +10,7 @@ description: Build PEAKMOM and run tests, one suite, memcheck or coverage. Use a
 | build | `make build` | always |
 | all suites | `make test` | before push |
 | one suite | `ctest --test-dir kernel/build/release -R '^<theme>\.' --output-on-failure` | while fixing |
-| memcheck | `make build MARCH= memcheck` (SSE2 for valgrind) | state or array-bound change |
+| memcheck | `make build MARCH=sse2 memcheck` (SSE2 for valgrind) | state or array-bound change |
 | coverage | `make coverage` (gate 95 %) | new or removed code |
 
 Themes: `api operators geometry scale points symmetry identity convergence extremes rules curved curvedcb crot cnear`.
