@@ -18,13 +18,15 @@ goto check
 call "%PM_SV%" intel64 --force >nul
 goto check
 :nosv
-echo oneapi.bat: no setvars.bat, oneapi-vars.bat or env\vars.bat above ifx; set ONEAPI_ROOT 1>&2
+if not defined PM_IFXD echo oneapi.bat: no ifx on PATH and no ONEAPI_ROOT: Intel oneAPI not found 1>&2
+if defined PM_IFXD echo oneapi.bat: no setvars.bat, oneapi-vars.bat or env\vars.bat above ifx; set ONEAPI_ROOT 1>&2
 :check
 set "PM_MISS="
 for %%t in (ifx icx link ninja) do where %%t >nul 2>&1 || call set "PM_MISS=%%PM_MISS%% %%t"
 if not defined PM_MISS goto ok
 echo oneapi.bat: missing:%PM_MISS% 1>&2
-if not "%PM_MISS: link=%"=="%PM_MISS%" echo oneapi.bat: link: install Visual Studio C++ build tools 1>&2
+if not "%PM_MISS: ifx=%%PM_MISS: icx=%"=="%PM_MISS%%PM_MISS%" echo oneapi.bat: ifx, icx: install Intel oneAPI HPC Toolkit (Fortran and C++ compilers) 1>&2
+if not "%PM_MISS: link=%"=="%PM_MISS%" echo oneapi.bat: link: winget install Microsoft.VisualStudio.2022.BuildTools --override "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --passive" 1>&2
 if not "%PM_MISS: ninja=%"=="%PM_MISS%" echo oneapi.bat: ninja: winget install Ninja-build.Ninja 1>&2
 exit /b 1
 :ok
