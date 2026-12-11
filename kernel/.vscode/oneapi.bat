@@ -1,4 +1,4 @@
-@echo off
+@if not defined PM_ECHO echo off
 rem Intel oneAPI + Visual Studio environment for ifx, icx, link and Ninja.
 rem Order: ONEAPI_ROOT; setvars.bat, oneapi-vars.bat or env\vars.bat above ifx on PATH;
 rem vcvars64.bat via vswhere.  Any drive or mounted VHD: the walk is by path text and stops at
