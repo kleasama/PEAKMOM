@@ -1881,7 +1881,7 @@ target & action\\
 \midrule
 \code{make build test} & Build the \code{release} preset and run ctest.\\
 \code{make memcheck} & The suites under valgrind (label \code{memcheck}).\\
-\code{make coverage} & Instrumented build, ctest, line coverage; fails below 95\,\%.\\
+\code{make coverage} & Instrumented build, ctest without label \code{slow}, line coverage; fails below 95\,\%.\\
 \code{make validate} & \code{sphere.py}, \code{layered.py} levels 2, 3; \code{conformal.py} $p=1,2$; \code{icosphere.py} level 2.\\
 \code{make bench}, \code{bench-instr} & \code{bench.py}, \code{instr.py}.\\
 \code{make all} & \code{clean build test bench validate}.\\
