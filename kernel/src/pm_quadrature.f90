@@ -58,7 +58,6 @@ contains
 ! n-point Gauss-Legendre on [0, 1], x ascending, 1 <= n <= pm_gauss_max_n.
 
   pure subroutine pm_gauss_1d(n, x, w, status)
-    implicit none
 
 ! Parameters
     integer, value :: n
@@ -74,18 +73,13 @@ contains
     x(1:n) = gl_x(i0 + 1:i0 + n)
     w(1:n) = gl_w(i0 + 1:i0 + n)
     status = pm_status_ok
-
-! Finished
-    return
   end subroutine pm_gauss_1d
-
 
 !=========================================================================================
 ! Symmetric rule for degree 1 <= degree <= 40: index r (points tri_start(r) to
 ! tri_start(r + 1) - 1 of pm_tri_b, pm_tri_w), rule degree rd >= degree.
 
   pure subroutine pm_tri_index(degree, r, rd)
-    implicit none
 
 ! Parameters
     integer, value :: degree
@@ -98,18 +92,13 @@ contains
       rd = degree + mod(degree, 2)
       r = 13 + (rd - 18)/2
     end if
-
-! Finished
-    return
   end subroutine pm_tri_index
-
 
 !=========================================================================================
 ! Symmetric triangle rule, rule_degree >= degree, 1 <= degree <= 40: nodes
 ! bary(1:3, 1:npts), weights w(1:npts).
 
   pure subroutine pm_tri_rule(degree, rule_degree, npts, bary, w, status)
-    implicit none
 
 ! Parameters
     integer, value :: degree
@@ -130,18 +119,13 @@ contains
     bary(:, 1:npts) = pm_tri_b(:, i0 + 1:i0 + npts)
     w(1:npts) = pm_tri_w(i0 + 1:i0 + npts)
     status = pm_status_ok
-
-! Finished
-    return
   end subroutine pm_tri_rule
-
 
 !=========================================================================================
 ! Collapsed Gauss rule on the triangle, 18 <= degree <= 40: (x, y) = (u, v(1 - u)),
 ! weights 2 wu wv (1 - u); (degree + 3)/2 points in u, (degree + 2)/2 in v.
 
   pure subroutine pm_tri_product(degree, rule_degree, npts, bary, w, status)
-    implicit none
 
 ! Parameters
     integer, value :: degree
@@ -162,11 +146,7 @@ contains
     w(1:npts) = prod_w(i0 + 1:i0 + npts)
     rule_degree = degree
     status = pm_status_ok
-
-! Finished
-    return
   end subroutine pm_tri_product
-
 
 !=========================================================================================
 ! Rule s, ws on [lo, hi]: n Gauss points per panel, plus one per phase 2 of ak (phase per
@@ -176,7 +156,6 @@ contains
 ! (nk > size(s): no fit).
 
   pure subroutine pm_sinh_rule(n, nj, ak, lo, hi, cen, h, on, s, ws, nk)
-    implicit none
 
 ! Parameters
     integer, value :: n, nj
@@ -235,18 +214,13 @@ contains
       end do
       nk = nk + np
     end do
-
-! Finished
-    return
   end subroutine pm_sinh_rule
-
 
 !=========================================================================================
 ! exp(x) = 2**n exp(r), x = n ln2 + r (two-part ln2), degree-13 Taylor for exp(r), 2**n
 ! from bits; library exp for |x| > 700 (2**n not normal).
 
   elemental real(dp) function pm_fexp(x)
-    implicit none
 
 ! Parameters
     real(dp), value :: x
@@ -268,11 +242,7 @@ contains
          r*(1.0_dp/362880 + r*(1.0_dp/3628800 + r*(1.0_dp/39916800 + &
          r*(1.0_dp/479001600 + r/6227020800.0_dp))))))))))))
     pm_fexp = pm_fexp*transfer(ishft(n + 1023_int64, 52), 1.0_dp)
-
-! Finished
-    return
   end function pm_fexp
-
 
 !=========================================================================================
 ! log x, x > 0, no libm, <= 2 ulp: x = 2^n m, m in [sqrt(1/2), sqrt(2)) from bits;
@@ -280,7 +250,6 @@ contains
 ! Library log outside normal range.
 
   elemental real(dp) function pm_flog(x)
-    implicit none
 
 ! Parameters
     real(dp), value :: x
@@ -309,11 +278,7 @@ contains
     pm_flog = real(n, dp)*ln2 + 2.0_dp*t*(1.0_dp + t2*(1.0_dp/3 + t2*(1.0_dp/5 + &
          t2*(1.0_dp/7 + t2*(1.0_dp/9 + t2*(1.0_dp/11 + t2*(1.0_dp/13 + t2*(1.0_dp/15 + &
          t2*(1.0_dp/17 + t2*(1.0_dp/19 + t2*(1.0_dp/21)))))))))))
-
-! Finished
-    return
   end function pm_flog
-
 
 !=========================================================================================
 ! atan2(y, x), no libm, <= 2 ulp: octant, then a = min/max of |y|, |x| reduced by
@@ -321,7 +286,6 @@ contains
 ! u^23 (tail < 1e-17).  Library atan2 for zero or non-finite argument.
 
   elemental real(dp) function pm_fatan2(y, x)
-    implicit none
 
 ! Parameters
     real(dp), value :: y, x
@@ -359,9 +323,6 @@ contains
     if (ay.gt.ax) s = pi_2 - s
     if (x.lt.0.0_dp) s = 2*pi_2 - s
     pm_fatan2 = sign(s, y)
-
-! Finished
-    return
   end function pm_fatan2
 
 end module pm_quadrature

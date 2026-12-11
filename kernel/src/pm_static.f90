@@ -31,7 +31,6 @@ contains
 ! must hold a point.
 
   pure subroutine pm_static_eval(xs, ps, p, abc, s0, sr, sd)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: xs(pm_static_lanes, 3), ps(3, 3)
@@ -199,34 +198,24 @@ contains
         end do
       end do
     end do
-
-! Finished
-    return
   end subroutine pm_static_eval
-
 
 !=========================================================================================
 ! sum_l a(i, l) b(i, l).
 
   pure function suml(a, b) result(s)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: a(:, :), b(:, :)
     real(dp) :: s(pm_static_lanes)
 
     s = a(:, 1)*b(:, 1) + a(:, 2)*b(:, 2) + a(:, 3)*b(:, 3)
-
-! Finished
-    return
   end function suml
-
 
 !=========================================================================================
 ! mo(i, a, b); 0 if a or b < 0 (mo may be narrower than b).
 
   pure function get(mo, a, b) result(g)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: mo(:, 0:, 0:)
@@ -235,17 +224,12 @@ contains
 
     g = 0
     if (a.ge.0 .and. b.ge.0) g = mo(:, a, b)
-
-! Finished
-    return
   end function get
-
 
 !=========================================================================================
 ! e(i) = sum_a c(i, a) j(i, a), a <= nab.
 
   pure subroutine contract(c, j, nab, e)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: c(pm_static_lanes, 0:2), j(pm_static_lanes, 0:2)
@@ -259,17 +243,12 @@ contains
     do a = 1, nab
       e = e + c(:, a)*j(:, a)
     end do
-
-! Finished
-    return
   end subroutine contract
-
 
 !=========================================================================================
 ! c(i, a): (f1 + s t1)^a (f2 + s t2)^b = sum_a c(i, a) s^a, a + b <= 2.
 
   pure subroutine binom(f1, f2, t1, t2, a, b, c)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: f1(pm_static_lanes), f2(pm_static_lanes)
@@ -305,18 +284,13 @@ contains
     c(:, 0) = u(:, 0)*v(:, 0)
     c(:, 1) = u(:, 0)*v(:, 1) + u(:, 1)*v(:, 0)
     c(:, 2) = u(:, 0)*v(:, 2) + u(:, 1)*v(:, 1) + u(:, 2)*v(:, 0)
-
-! Finished
-    return
   end subroutine binom
-
 
 !=========================================================================================
 ! cf(i, a, b, j): coefficients of u^a v^b in N_j (order p, exponents abc), vertices
 ! q(i, :, 1:3); a2 = 2 area.
 
   pure subroutine shape_polys(p, q, a2, abc, cf, m)
-    implicit none
 
 ! Parameters
     integer, value :: p
@@ -359,18 +333,13 @@ contains
         end do
       end do
     end do
-
-! Finished
-    return
   end subroutine shape_polys
-
 
 !=========================================================================================
 ! sum c(i, a, b) u^a v^b times g(i, 1) + g(i, 2) u + g(i, 3) v, 0 <= a, b <= 2; exact to
 ! degree 2.
 
   pure subroutine mulaff(c, g, o)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: c(pm_static_lanes, 0:3, 0:3), g(pm_static_lanes, 3)
@@ -391,9 +360,6 @@ contains
         o(:, a, b + 1) = o(:, a, b + 1) + c(:, a, b)*g(:, 3)
       end do
     end do
-
-! Finished
-    return
   end subroutine mulaff
 
 end module pm_static

@@ -101,7 +101,6 @@ contains
 ! >= 1 vertex (exact equality); base order n.  C = 0 unless want_c, and for T = T'.
 
   pure subroutine pm_touch_tri(pt, ps, p, k, n, want_c, a, c)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
@@ -214,18 +213,13 @@ contains
       a(1:m, 1:m) = acc(1:m, 1:m)*(a2t*a2s)
       c(1:m, 1:m) = ccc(1:m, 1:m)*(a2t*a2s)
     end if
-
-! Finished
-    return
   end subroutine pm_touch_tri
-
 
 !=========================================================================================
 ! B_ij = int_(edge l of pt) N_i int_ps g N_j, arc length, edge opposite vertex l; edge
 ! shares >= 1 endpoint with ps; base order n.
 
   pure subroutine pm_touch_edge(pt, l, ps, p, k, n, b)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3)
@@ -301,11 +295,7 @@ contains
     end do
     b(1:m, 1:m) = acc(1:m, 1:m)*(norm2(e(:, 1))*norm2(cross3(ps(:, 2) - ps(:, 1), &
          ps(:, 3) - ps(:, 1))))
-
-! Finished
-    return
   end subroutine pm_touch_edge
-
 
 !=========================================================================================
 ! Pair tables: orders (base n, middle nmid, max nj oscillation points for diameter dmax),
@@ -314,7 +304,6 @@ contains
 ! weights), tensor points on the shared simplex of dimension kb.
 
   pure subroutine setup(p, k, n, ka, kb, dmax, ix, iy, wantc, c)
-    implicit none
 
 ! Parameters
     integer, value :: p
@@ -357,10 +346,7 @@ contains
     c%tp(1:c%np) = tch_tp(i0 + 1:i0 + c%np)
     c%wq(1:c%np) = tch_wq(i0 + 1:i0 + c%np)
     c%mp(1:c%np) = tch_mp(i0 + 1:i0 + c%np)
-! Finished
-    return
   end subroutine setup
-
 
 !=========================================================================================
 ! Adds face f to acc (A), ccc (C): alpha-side shapes (outer o only) times inner sums
@@ -372,7 +358,6 @@ contains
 ! v-moments on the same rule.
 
   pure subroutine add_face(c, f, acc, ccc)
-    implicit none
 
 ! Parameters
     type(pair_tables), intent(in) :: c
@@ -555,11 +540,7 @@ contains
         end do
       end do
     end do
-
-! Finished
-    return
   end subroutine add_face
-
 
 !=========================================================================================
 ! t-moments ma (A), mc (C) of kernels against Lagrange basis at a strip of face points;
@@ -573,7 +554,6 @@ contains
 ! |kap| >= kap_fwd: forward recurrence from l(0), l(1), stable for d < |kap|/2.
 
   pure subroutine kernel_strip(c, ns, rz, zn, ww, ma, mc)
-    implicit none
 
 ! Parameters
     type(pair_tables), intent(in) :: c
@@ -777,18 +757,13 @@ contains
       end do
       mc(:, ml) = cmplx((s1r + kr*s0i + ki*s0r)*gz, (s1i - kr*s0r + ki*s0i)*gz, dp)
     end do
-
-! Finished
-    return
   end subroutine kernel_strip
-
 
 !=========================================================================================
 ! One Miller step over lanes, fc = fa - (2d+1) r fb (r = rr + i ri); stored as degree
 ! d - 1 moment if <= nd.
 
   pure subroutine miller(d, nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
-    implicit none
 
 ! Parameters
     integer, value :: d, nd
@@ -803,18 +778,13 @@ contains
       lr(:, d - 1) = fcr
       li(:, d - 1) = fci
     end if
-
-! Finished
-    return
   end subroutine miller
-
 
 !=========================================================================================
 ! Appends roots of a x^2 + b x + cc (a = 0: linear) in (brk_eps, 1 - brk_eps) to nb
 ! breakpoints brk.
 
   pure subroutine add_breaks(a, b, cc, nb, brk)
-    implicit none
 
 ! Parameters
     real(dp), value :: a, b, cc
@@ -846,11 +816,7 @@ contains
         brk(nb) = r(i)
       end if
     end do
-
-! Finished
-    return
   end subroutine add_breaks
-
 
 !=========================================================================================
 ! Rule s, ws on [0, ln], base order n (nmid on middle level), oscillation points for
@@ -861,7 +827,6 @@ contains
 ! its own end (near ridge entering and leaving).
 
   pure subroutine face_rule(c, ln, cen, h, on, mid, dzn, nb, brk, s, ws, nk, cen2, h2, hb)
-    implicit none
 
 ! Parameters
     type(pair_tables), intent(in) :: c
@@ -952,18 +917,13 @@ contains
       end if
       lo = hi
     end do
-
-! Finished
-    return
   end subroutine face_rule
-
 
 !=========================================================================================
 ! Order-p shapes v(j, q) at local barycentric points bl(:, q); lab(:, j) = node j
 ! exponents at local vertices.
 
   pure subroutine local_shapes(p, m, lab, npt, bl, v)
-    implicit none
 
 ! Parameters
     integer, value :: p, m
@@ -985,18 +945,13 @@ contains
         v(j, q) = r(lab(1, j), 1)*r(lab(2, j), 2)*r(lab(3, j), 3)
       end do
     end do
-
-! Finished
-    return
   end subroutine local_shapes
-
 
 !=========================================================================================
 ! cf(e, j) = coefficient of v^e in order-p N_j at local barycentrics b0 + v b1;
 ! lab(:, j) = node j exponents at local vertices.
 
   pure subroutine v_shapes(p, m, lab, b0, b1, cf)
-    implicit none
 
 ! Parameters
     integer, value :: p, m
@@ -1035,11 +990,7 @@ contains
         end do
       end do
     end do
-
-! Finished
-    return
   end subroutine v_shapes
-
 
 !=========================================================================================
 ! Closest point to 0 of p0 + s a + v b on unit square (tri false) or triangle s, v >= 0,
@@ -1047,7 +998,6 @@ contains
 ! 3: s = 1 or s + v = 1, 4: v = 1).
 
   pure subroutine closest_patch(p0, a, b, tri, s, v, d, e)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: p0(3), a(3), b(3)
@@ -1119,18 +1069,13 @@ contains
         end select
       end if
     end do
-
-! Finished
-    return
   end subroutine closest_patch
-
 
 !=========================================================================================
 ! Distance d from 0 to prism z0 + s z1 + a u + b w (s in [0, 1], a, b >= 0, a + b <= 1),
 ! parameter s of closest point: min over five faces; sides win ties with ends.
 
   pure subroutine closest_sweep(z0, z1, u, w, s, d)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: z0(3), z1(3), u(3), w(3)
@@ -1162,9 +1107,6 @@ contains
       d = dj
       s = r1
     end if
-
-! Finished
-    return
   end subroutine closest_sweep
 
 end module pm_touch

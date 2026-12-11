@@ -35,7 +35,6 @@ contains
 ! Shape count m = (p + 1)(p + 2)/2.
 
   pure subroutine pm_shape_count(p, m, status)
-    implicit none
 
 ! Parameters
     integer, value :: p
@@ -46,17 +45,12 @@ contains
     if (p.lt.1 .or. p.gt.pm_max_order) return
     m = (p + 1)*(p + 2)/2
     status = pm_status_ok
-
-! Finished
-    return
   end subroutine pm_shape_count
-
 
 !=========================================================================================
 ! Node multi-indices abc(:, j) for order p; node j at sum_i abc(i, j) v_i/p.
 
   pure subroutine pm_shape_nodes(p, abc, status)
-    implicit none
 
 ! Parameters
     integer, value :: p
@@ -68,17 +62,12 @@ contains
     call pm_shape_count(p, m, status)
     if (status.ne.pm_status_ok) return
     abc(:, 1:m) = node_abc(:, 1:m, p)
-
-! Finished
-    return
   end subroutine pm_shape_nodes
-
 
 !=========================================================================================
 ! vals(j) = N_j(bary), order p.
 
   pure subroutine pm_shape_eval(p, bary, vals, status)
-    implicit none
 
 ! Parameters
     integer, value :: p
@@ -104,9 +93,6 @@ contains
     do j = 1, m
       vals(j) = r(node_abc(1, j, p), 1)*r(node_abc(2, j, p), 2)*r(node_abc(3, j, p), 3)
     end do
-
-! Finished
-    return
   end subroutine pm_shape_eval
 
 end module pm_shapes

@@ -57,7 +57,6 @@ contains
 ! largest input coordinate magnitude; bounds heights distinguishable from zero.
 
   pure subroutine pm_point_eval(x, ps, p, k, n, cmag, s, sp, gs)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: x(3), ps(3, 3)
@@ -155,18 +154,13 @@ contains
     else
       call polar(q, nrm, w0, cpt, rc, r0, lamc, k, p, m, abc, nn, wc, wg, s, sp, gs)
     end if
-
-! Finished
-    return
   end subroutine pm_point_eval
-
 
 !=========================================================================================
 ! Cheapest direct rule with singular error model (ratio = dist/diam) and oscillation
 ! error 10**1.4 (e kd/(4 q))**q (kd = |k| diam, q = degree + 1) <= 10**leps; 0 if none.
 
   pure integer function pick_rule(ratio, kd, leps)
-    implicit none
 
 ! Parameters
     real(dp), value :: ratio, kd, leps
@@ -189,18 +183,13 @@ contains
         return
       end if
     end do
-
-! Finished
-    return
   end function pick_rule
-
 
 !=========================================================================================
 ! Adds degree-deg rule S_j, S'_j (wc), grad S_j (wg) to s, sp, gs; T' vertices q, a2 =
 ! 2 area, unit normal nrm; x = xr, height w0.
 
   pure subroutine direct(deg, q, nrm, a2, xr, w0, k, p, m, abc, wc, wg, s, sp, gs)
-    implicit none
 
 ! Parameters
     integer, value :: deg, p, m
@@ -241,11 +230,7 @@ contains
         end if
       end if
     end do
-
-! Finished
-    return
   end subroutine direct
-
 
 !=========================================================================================
 ! Adds S_j, S'_j (wc), grad S_j (wg) over sub-triangles (cpt, q_a, q_b) to s, sp, gs;
@@ -253,7 +238,6 @@ contains
 ! (scale dist(x, edge)) and ray (scale r0).
 
   pure subroutine polar(q, nrm, w0, cpt, rc, r0, lamc, k, p, m, abc, n, wc, wg, s, sp, gs)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: q(3, 3), nrm(3), cpt(3), rc(3), lamc(3)
@@ -354,11 +338,7 @@ contains
         end do
       end do
     end do
-
-! Finished
-    return
   end subroutine polar
-
 
 !=========================================================================================
 ! ms(e), m1(e), m2(e) = int_0^1 u^(e+1) e^(ikR)/R, u^(e+1) F, u^(e+2) F du (m1 if need1,
@@ -366,7 +346,6 @@ contains
 ! m1 = 0, m2(0) integrand u^2 F + 1/(u d^3).
 
   pure subroutine ray_moments(r0, d, beta, k, p, n, xg, wg1, need1, need2, ms, m1, m2)
-    implicit none
 
 ! Parameters
     real(dp), value :: r0, d, beta
@@ -521,18 +500,13 @@ contains
         if (need2) m2(e) = cmplx(sum(s2r(:, e)), sum(s2i(:, e)), dp)
       end do
     end if
-
-! Finished
-    return
   end subroutine ray_moments
-
 
 !=========================================================================================
 ! nv(j) = N_j(b) = R_i1(b(1)) R_i2(b(2)) R_i3(b(3)), (i1, i2, i3) = abc(:, j),
 ! R_i(t) = prod_{l=1..i} (p t - l + 1)/l.
 
   pure subroutine shape_vals(p, m, abc, b, nv)
-    implicit none
 
 ! Parameters
     integer, value :: p, m
@@ -553,17 +527,12 @@ contains
     do j = 1, m
       nv(j) = r(abc(1, j), 1)*r(abc(2, j), 2)*r(abc(3, j), 3)
     end do
-
-! Finished
-    return
   end subroutine shape_vals
-
 
 !=========================================================================================
 ! cf(j, e) = coefficient of u**e in N_j(b0 + u db).
 
   pure subroutine ray_coef(p, m, abc, b0, db, cf)
-    implicit none
 
 ! Parameters
     integer, value :: p, m
@@ -602,18 +571,13 @@ contains
         end do
       end do
     end do
-
-! Finished
-    return
   end subroutine ray_coef
-
 
 !=========================================================================================
 ! exp(i th), th = kr*r = iq pi/2 + t (33-bit two-part pi/2); Taylor degree 15 (sin),
 ! 14 (cos).  Library cos, sin for |th| > 1e8 (iq overflows).
 
   elemental complex(dp) function feik(kr, r)
-    implicit none
 
 ! Parameters
     real(dp), value :: kr, r
@@ -644,17 +608,12 @@ contains
       b = -b
     end if
     feik = cmplx(a, b, dp)
-
-! Finished
-    return
   end function feik
-
 
 !=========================================================================================
 ! exp(ikr), complex k.
 
   elemental complex(dp) function eikr(k, r)
-    implicit none
 
 ! Parameters
     complex(dp), value :: k
@@ -663,9 +622,6 @@ contains
     eikr = (1.0_dp, 0.0_dp)
     if (abs(real(k, dp)).gt.0.0_dp) eikr = feik(real(k, dp), r)
     if (abs(aimag(k)).gt.0.0_dp) eikr = eikr*pm_fexp(-aimag(k)*r)
-
-! Finished
-    return
   end function eikr
 
 end module pm_point

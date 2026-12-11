@@ -43,7 +43,6 @@ contains
 ! cache lines.
 
   pure subroutine pm_far_tri(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
-    implicit none
 
 ! Parameters
     integer, value :: p, deg
@@ -70,18 +69,13 @@ contains
       call far_core10(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
            w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
     end select
-
-! Finished
-    return
   end subroutine pm_far_tri
-
 
 !=========================================================================================
 ! pm_far_tri, order 1 (3 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
 
   pure subroutine far_core3(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
        er, ei, gr, gi, ha, hc, hy)
-    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 3
@@ -89,13 +83,11 @@ contains
     include 'pm_far_core.inc'
   end subroutine far_core3
 
-
 !=========================================================================================
 ! pm_far_tri, order 2 (6 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
 
   pure subroutine far_core6(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
        er, ei, gr, gi, ha, hc, hy)
-    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 6
@@ -103,13 +95,11 @@ contains
     include 'pm_far_core.inc'
   end subroutine far_core6
 
-
 !=========================================================================================
 ! pm_far_tri, order 3 (10 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
 
   pure subroutine far_core10(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
        er, ei, gr, gi, ha, hc, hy)
-    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 10
@@ -117,14 +107,12 @@ contains
     include 'pm_far_core.inc'
   end subroutine far_core10
 
-
 !=========================================================================================
 ! B_ij = int_{edge l of T} N_i int_T' g N_j (arc length; T = pt, T' = ps; edge l from
 ! vertex l + 1 to l + 2): degree-deg rule on T', min((deg + 2)/2, max_gauss) Gauss
 ! points on the edge.
 
   pure subroutine pm_far_edge(pt, l, ps, p, k, deg, b)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
@@ -188,18 +176,13 @@ contains
         b(1:m, j) = b(1:m, j) + (s*ne(1:m, ia))*cmplx(h(ia, j, 1), h(ia, j, 2), dp)
       end do
     end do
-
-! Finished
-    return
   end subroutine pm_far_edge
-
 
 !=========================================================================================
 ! Symmetric triangle rule of degree >= deg (capped at 40): nodes bq(:, 1:nq), order-p
 ! weighted shapes nw(1:m, 1:nq).
 
   pure subroutine far_setup(deg, p, nq, bq, nw)
-    implicit none
 
 ! Parameters
     integer, value :: deg, p
@@ -221,18 +204,13 @@ contains
     case default
       nw(1:10, 1:nq) = far_nw3(:, i0 + 1:i0 + nq)
     end select
-
-! Finished
-    return
   end subroutine far_setup
-
 
 !=========================================================================================
 ! er + i ei = exp(ikr), r(1:n): Taylor after reducing Re(k) r mod pi/2, -Im(k) r mod
 ! ln 2; libm-free so loops vectorise.  exp if |k| r > 1e8 or |Im k| r > 440.
 
   pure subroutine pm_eik(k, r, n, er, ei)
-    implicit none
 
 ! Parameters
     complex(dp), value :: k
@@ -308,9 +286,6 @@ contains
         ei(i) = e*ei(i)
       end do
     end if
-
-! Finished
-    return
   end subroutine pm_eik
 
 end module pm_far

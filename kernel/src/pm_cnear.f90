@@ -126,7 +126,6 @@ contains
 ! c = a b for polynomials in (u, v) as monomial vectors; degrees da, db.
 
   pure subroutine pmul(a, da, b, db, c)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: a(nm), b(nm)
@@ -147,18 +146,13 @@ contains
         end do
       end do
     end do
-
-! Finished
-    return
   end subroutine pmul
-
 
 !=========================================================================================
 ! Source data: map c, degree p, nbf functions with tables fh (2, m, nbf), dh (m, nbf) at
 ! the Lagrange nodes, remainder rule nrem x nrem; grad: g'/R wanted; rot: n x f.
 
   pure subroutine pm_cnear_setup(c, p, nbf, fh, dh, k, nrem, grad, rot, src)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: c(3, 6)
@@ -306,18 +300,13 @@ contains
       src%hi(d + 1) = max(src%hi(d + 1), src%hi(d) - 2)
       src%lo(d + 1) = min(src%lo(d + 1), max(src%lo(d) - 2, 0))
     end do
-
-! Finished
-    return
   end subroutine pm_cnear_setup
-
 
 !=========================================================================================
 ! vm (:, m + 1:2 m): inverse node matrix of degree p, monomial coefficients from nodal
 ! values (Gauss-Jordan with pivots).
 
   pure subroutine node_inverse(p, vm)
-    implicit none
 
 ! Parameters
     integer, value :: p
@@ -353,17 +342,12 @@ contains
         vm(j, 1:2*m) = vm(j, 1:2*m) - f*vm(i, 1:2*m)
       end do
     end do
-
-! Finished
-    return
   end subroutine node_inverse
-
 
 !=========================================================================================
 ! Monomial coefficients fm (lane, m, 1:2) of the tables fh (2, m, nbf); other lanes zero.
 
   pure subroutine pm_cnear_monomials(p, nbf, fh, fm)
-    implicit none
 
 ! Parameters
     integer, value :: p, nbf
@@ -383,11 +367,7 @@ contains
         fm(ib, i, 2) = dot_product(vm(i, m + 1:2*m), fh(2, 1:m, ib))
       end do
     end do
-
-! Finished
-    return
   end subroutine pm_cnear_monomials
-
 
 !=========================================================================================
 ! Closest parameters s, t and distance d = |a(s) - b(t)| of the quadratic maps a, b
@@ -395,7 +375,6 @@ contains
 ! then Gauss-Newton; a curve variable stays at an end while the gradient points out.
 
   pure subroutine pm_cnear_closest(a, na, b, nb, s, t, d)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: a(3, 6), b(3, 6)
@@ -480,9 +459,6 @@ contains
     t(1:nb) = z(na + 1:n)
     d = norm2(eval(a, s) - eval(b, t))
 
-! Finished
-    return
-
   contains
 
     ! Start grid of a map with nv variables: points gg (2, m).
@@ -524,12 +500,10 @@ contains
     end subroutine tangents
   end subroutine pm_cnear_closest
 
-
 !=========================================================================================
 ! Curve q (columns 1, 2, 4: 1, t, t^2) of the map c on the reference line r0 + t dr.
 
   pure subroutine pm_cnear_line(c, r0, dr, q)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: c(3, 6), r0(2), dr(2)
@@ -541,17 +515,12 @@ contains
     q(:, 2) = dr(1)*(c(:, 2) + 2*r0(1)*c(:, 4) + r0(2)*c(:, 5)) + &
          dr(2)*(c(:, 3) + r0(1)*c(:, 5) + 2*r0(2)*c(:, 6))
     q(:, 4) = dr(1)*(dr(1)*c(:, 4) + dr(2)*c(:, 5)) + dr(2)*dr(2)*c(:, 6)
-
-! Finished
-    return
   end subroutine pm_cnear_line
-
 
 !=========================================================================================
 ! Distance d of the point x to the closed curved triangle c; r: closest reference point.
 
   pure subroutine pm_cnear_tri_dist(c, x, d, r)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: c(3, 6), x(3)
@@ -576,18 +545,13 @@ contains
         r = corner(:, l) + t(1)*(corner(:, l + 1) - corner(:, l))
       end if
     end do
-
-! Finished
-    return
   end subroutine pm_cnear_tri_dist
-
 
 !=========================================================================================
 ! Rotated weights (eq. 12.21) at u, lanes 1 to nv: w (a, 1:3) = n x J fh_a |j1 x j2|,
 ! w (a, 4) = div_s (n x f_a) |j1 x j2|; map c, monomial coefficients fm (lane, m, 1:2).
 
   pure subroutine pm_crot_weights(c, p, nv, fm, u, w)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: c(3, 6), fm(:, :, :), u(2)
@@ -656,17 +620,12 @@ contains
     e2 = g22/jd
     w(1:nv, 4) = c1*f(1:nv, 1) + c2*f(1:nv, 2) - e1*fu(1:nv, 1) - e2*fu(1:nv, 2) + &
          (g11/jd)*fv(1:nv, 1) + e1*fv(1:nv, 2)
-
-! Finished
-    return
   end subroutine pm_crot_weights
-
 
 !=========================================================================================
 ! c = c + s a b for monomial vectors of degrees da, db; terms above degree cap dropped.
 
   pure subroutine pacc(a, da, b, db, cap, s, c)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: a(:), b(:)
@@ -688,18 +647,13 @@ contains
         end do
       end do
     end do
-
-! Finished
-    return
   end subroutine pacc
-
 
 !=========================================================================================
 ! tr + i ti (lane, f) = sum_m pl (lane, m) mo (f + m): moments of the polynomials pl
 ! (nl lanes, multiple of 4, degree dl) times each monomial f of degree <= df.
 
   pure subroutine adj(pl, nl, dl, mo, df, tr, ti)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pl(:, :)
@@ -732,18 +686,13 @@ contains
         end do
       end do
     end do
-
-! Finished
-    return
   end subroutine adj
-
 
 !=========================================================================================
 ! md(a, b, id) = M^d_ab = int_pv s1^a s2^b (w^2 + |s|^2)^(d/2) ds, d = 2 id - 11, for
 ! lo(id) <= a + b <= hi(id) (M^d_00 for d >= -3; eqs. 5.12, 5.13, 12.14); others not set.
 
   pure subroutine pm_cnear_static(pv, w, lo, hi, md)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pv(2, 3)
@@ -934,17 +883,12 @@ contains
         end do
       end do
     end do
-
-! Finished
-    return
   end subroutine pm_cnear_static
-
 
 !=========================================================================================
 ! s (i) += sum_q w (q) mq (q, i), i = 1 .. nw, q = 1 .. nb (multiple of 4).
 
   pure subroutine mdot(nb, nw, mq, w, s)
-    implicit none
 
 ! Parameters
     integer, value :: nb, nw
@@ -962,17 +906,12 @@ contains
       end do
       s(i) = s(i) + ((s4(1) + s4(2)) + (s4(3) + s4(4)))
     end do
-
-! Finished
-    return
   end subroutine mdot
-
 
 !=========================================================================================
 ! Lane sums p += sum_q w(q, 1:2) mv(lanes, q); grad: q += w(q, 3:4) mv; n lanes of 4.
 
   pure subroutine lane_sums(nq, n, grad, wq, mv, pr, pi, qr, qi)
-    implicit none
 
 ! Parameters
     integer, value :: nq, n
@@ -1007,17 +946,12 @@ contains
       qr(lb:lb + 3) = br
       qi(lb:lb + 3) = bi
     end do
-
-! Finished
-    return
   end subroutine lane_sums
-
 
 !=========================================================================================
 ! c = a b for binary forms: a(j), b(j) multiply s1^(deg - j) s2^j.
 
   pure subroutine fmul(a, da, b, db, c)
-    implicit none
 
 ! Parameters
     real(dp), intent(in) :: a(0:fmax), b(0:fmax)
@@ -1031,18 +965,13 @@ contains
     do i = 0, da
       c(i:i + db) = c(i:i + db) + a(i)*b(0:db)
     end do
-
-! Finished
-    return
   end subroutine fmul
-
 
 !=========================================================================================
 ! Potentials at x (eq. 12.17): a = int g f dS, phi = int g div f dS; grad: dphi = grad
 ! phi, cc = curl a.  ok false: metric not positive definite (x too far for the curvature).
 
   pure subroutine pm_cnear_potentials(src, x, a, phi, dphi, cc, ok)
-    implicit none
 
 ! Parameters
     type(pm_cnear_src), intent(in) :: src
@@ -1396,18 +1325,13 @@ contains
         cc(3, ib) = -(yf(3) - (x(1)*f(2) - x(2)*f(1)))/pi4
       end if
     end do
-
-! Finished
-    return
   end subroutine pm_cnear_potentials
-
 
 !=========================================================================================
 ! Rotated source (eq. 12.22): a, phi, dphi, cc from the moments pm (g) and qm (g'/R) of
 ! the monomials of rho = u - u0 and the exact sums xr + i xi; frame j1, j2, d0 = y0 - x.
 
   pure subroutine rot_potentials(src, u, j1, j2, d0, pm, qm, xr, xi, a, phi, dphi, cc)
-    implicit none
 
 ! Parameters
     type(pm_cnear_src), intent(in) :: src
@@ -1573,17 +1497,12 @@ contains
         cc(:, ib) = val(8:10)
       end if
     end do
-
-! Finished
-    return
   end subroutine rot_potentials
-
 
 !=========================================================================================
 ! Moments of derivatives (a + b <= d): p1 = a mo (a - 1, b), p2 = b mo (a, b - 1).
 
   pure subroutine shift(mo, d, p1, p2)
-    implicit none
 
 ! Parameters
     complex(dp), intent(in) :: mo(:)
@@ -1601,9 +1520,6 @@ contains
         if (b.ge.1) p2(mi(a, b)) = b*mo(mi(a, b - 1))
       end do
     end do
-
-! Finished
-    return
   end subroutine shift
 
 end module pm_cnear

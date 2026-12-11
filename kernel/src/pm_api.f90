@@ -48,7 +48,6 @@ contains
 
   integer(c_int) function peakmom_version(major, minor, patch) &
        bind(c, name='peakmom_version')
-    implicit none
 
 ! Parameters
     integer(c_int), intent(out) :: major, minor, patch
@@ -57,11 +56,7 @@ contains
     minor = version(2)
     patch = version(3)
     peakmom_version = pm_status_ok
-
-! Finished
-    return
   end function peakmom_version
-
 
 !=========================================================================================
 ! Tested blocks L, nL, K, nK (ops 1, 2, 4, 8), identity terms i4k, i4nk (nbf_t, nbf_s)
@@ -71,7 +66,6 @@ contains
   integer(c_int) function peakmom_eval_tested_pair(vt, vs, kre, kim, fam_t, fam_s, p, &
        nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, order, zl, znl, zk, znk, i4k, &
        i4nk) bind(c, name='peakmom_eval_tested_pair')
-    implicit none
 
 ! Parameters
     real(c_double), intent(in) :: vt(3, 3), vs(3, 3)
@@ -130,16 +124,12 @@ contains
       r = w4nk(1:nbf_t, 1:nbf_s)
     end if
 
-! Finished
-    return
-
   contains
 
 !=========================================================================================
 ! Family fam of triangle v (built-in or caller tables), status st; tables tangential.
 
     subroutine side(family, nbf, v, fk, df, dnx, fam, st)
-      implicit none
 
 ! Parameters
       integer, value :: family, nbf
@@ -171,12 +161,8 @@ contains
         fam%csum(i) = v(i, 1) + v(i, 2) + v(i, 3)
       end do
       fam%rad = tri_radius(v)
-
-! Finished
-      return
     end subroutine side
   end function peakmom_eval_tested_pair
-
 
 !=========================================================================================
 ! peakmom_eval_tested_pair on curved triangles: nodes xt, xs (3, 6) = vertices, then the
@@ -188,7 +174,6 @@ contains
   integer(c_int) function peakmom_eval_tested_pair_curved(xt, xs, kre, kim, fam_t, &
        fam_s, p, nbf_t, nbf_s, fht, dht, fhs, dhs, ops, order, zl, znl, zk, znk, i4k, &
        i4nk) bind(c, name='peakmom_eval_tested_pair_curved')
-    implicit none
 
 ! Parameters
     real(c_double), intent(in) :: xt(3, 6), xs(3, 6)
@@ -243,11 +228,7 @@ contains
       call c_f_pointer(i4nk, r, [nbf_t, nbf_s])
       r = w4nk(1:nbf_t, 1:nbf_s)
     end if
-
-! Finished
-    return
   end function peakmom_eval_tested_pair_curved
-
 
 !=========================================================================================
 ! Point potentials S, S' (m, npts), grad S (3, m, npts) of source vs at field points
@@ -255,7 +236,6 @@ contains
 
   integer(c_int) function peakmom_eval_point_moments(vs, kre, kim, p, npts, pts, order, &
        s, sp, gs) bind(c, name='peakmom_eval_point_moments')
-    implicit none
 
 ! Parameters
     real(c_double), intent(in) :: vs(3, 3)
@@ -278,11 +258,7 @@ contains
     call pm_mom_point(vs, p, cmplx(kre, kim, dp), pts(:, 1:npts), o, &
          s(:, 1:npts), sp(:, 1:npts), gs(:, :, 1:npts), st)
     peakmom_eval_point_moments = st
-
-! Finished
-    return
   end function peakmom_eval_point_moments
-
 
 !=========================================================================================
 ! Plane-wave moments P_j(d) = int_T N_j exp(ik d.y) of test triangle vs, pmom (m, ndir),
@@ -290,7 +266,6 @@ contains
 
   integer(c_int) function peakmom_eval_pw_moments(vs, kre, kim, p, ndir, dirs, order, &
        pmom) bind(c, name='peakmom_eval_pw_moments')
-    implicit none
 
 ! Parameters
     real(c_double), intent(in) :: vs(3, 3), dirs(3, *)
@@ -309,18 +284,13 @@ contains
     o%order = max(order, 0)
     call pm_mom_pw(vs, p, cmplx(kre, kim, dp), dirs(:, 1:ndir), o, pmom(:, 1:ndir), st)
     peakmom_eval_pw_moments = st
-
-! Finished
-    return
   end function peakmom_eval_pw_moments
-
 
 !=========================================================================================
 ! Curved family fam of degree p on nodes x (built-in RWG or caller reference tables;
 ! NXRWG, NXTABLES: n x f), status st.
 
   subroutine cside(family, p, nbf, x, fh, dh, fam, st)
-    implicit none
 
 ! Parameters
     integer, value :: family, p, nbf
@@ -350,11 +320,7 @@ contains
     call pm_cfamily_set(x, p, nbf, family.eq.basis_rwg .or. family.eq.basis_nxrwg, f3, &
          f2, fam, st)
     if (st.eq.pm_status_ok .and. family.ge.basis_nxrwg) call pm_cfamily_rotate(fam)
-
-! Finished
-    return
   end subroutine cside
-
 
 !=========================================================================================
 ! Curved source xs (nodes, family as the curved pair) at field points pts (3, npts) off
@@ -363,7 +329,6 @@ contains
 
   integer(c_int) function peakmom_eval_point_curved(xs, kre, kim, fam, p, nbf, fh, dh, &
        npts, pts, order, a, phi, gphi, c) bind(c, name='peakmom_eval_point_curved')
-    implicit none
 
 ! Parameters
     real(c_double), intent(in) :: xs(3, 6)
@@ -390,11 +355,7 @@ contains
          pts(:, 1:npts), order, a(:, :, 1:npts), phi(:, 1:npts), gphi(:, :, 1:npts), &
          c(:, :, 1:npts), st)
     peakmom_eval_point_curved = st
-
-! Finished
-    return
   end function peakmom_eval_point_curved
-
 
 !=========================================================================================
 ! Plane-wave moments pmom (3, nbf, ndir) = int f exp(ik d.y) dS of curved triangle x,
@@ -402,7 +363,6 @@ contains
 
   integer(c_int) function peakmom_eval_pw_curved(x, kre, kim, fam, p, nbf, fh, dh, rot, &
        ndir, dirs, order, pmom) bind(c, name='peakmom_eval_pw_curved')
-    implicit none
 
 ! Parameters
     real(c_double), intent(in) :: x(3, 6), dirs(3, *)
@@ -426,60 +386,42 @@ contains
     if (st.eq.pm_status_ok) call pm_cpw(ft, cmplx(kre, kim, dp), ndir, dirs(:, 1:ndir), &
          order, rot.eq.1, pmom(:, :, 1:ndir), st)
     peakmom_eval_pw_curved = st
-
-! Finished
-    return
   end function peakmom_eval_pw_curved
-
 
 !=========================================================================================
 ! False if bit set in mask and ptr null.
 
   pure logical function want(mask, bit, ptr)
-    implicit none
 
 ! Parameters
     integer, value :: mask, bit
     type(c_ptr), intent(in) :: ptr
 
     want = iand(mask, bit).eq.0 .or. c_associated(ptr)
-
-! Finished
-    return
   end function want
-
 
 !=========================================================================================
 ! True for caller tables with 1 <= nbf <= pm_max_bf, or built-in families with p = 1,
 ! nbf = 3.
 
   pure logical function fam_ok(fam, p, nbf)
-    implicit none
 
 ! Parameters
     integer, value :: fam, p, nbf
 
     fam_ok = (fam.eq.basis_tables .and. nbf.ge.1 .and. nbf.le.pm_max_bf) .or. &
          ((fam.eq.basis_rwg .or. fam.eq.basis_nxrwg) .and. p.eq.1 .and. nbf.eq.3)
-
-! Finished
-    return
   end function fam_ok
-
 
 !=========================================================================================
 ! Curved entries: fam_ok, or caller tables of f for n x f (NXTABLES).
 
   pure logical function cfam_ok(fam, p, nbf)
-    implicit none
 
 ! Parameters
     integer, value :: fam, p, nbf
 
     cfam_ok = fam_ok(merge(basis_tables, fam, fam.eq.basis_nxtables), p, nbf)
-
-! Finished
-    return
   end function cfam_ok
 
 end module pm_api
