@@ -99,10 +99,11 @@ else()
     $<$<CONFIG:Release>:-O2 -fvect-cost-model=dynamic -fno-tree-loop-distribute-patterns>
     $<$<CONFIG:Debug>:-O0 -g -fcheck=all -fbacktrace>)
   set(PM_FTEST -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror)
-  # GCC runtime static in the library: Windows; macOS (arm64: no libquadmath).  Linux:
-  # libgfortran.a is not PIC, so the library needs libgfortran5.
-  set(PM_FLINK $<$<PLATFORM_ID:Windows,Darwin>:-static-libgcc -static-libgfortran>
-    $<${PM_WIN}:-static-libquadmath>)
+  # GCC runtime static in the library on Windows and macOS.  Linux: libgfortran.a is not
+  # PIC, so the library needs libgfortran5.
+  set(PM_FLINK
+    $<$<PLATFORM_ID:Windows,Darwin>:-static-libgcc -static-libgfortran -static-libquadmath>
+    $<$<BOOL:${MINGW}>:-static>)  # MinGW: winpthread too
 endif()
 # PM_CL: C compiler with the cl front end (icx on Windows)
 if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")  # quoted: MSVC is also a variable
