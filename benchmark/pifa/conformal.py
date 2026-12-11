@@ -51,15 +51,6 @@ def feed(S, strip, on):
     return v
 
 
-def directions(n=16):
-    """Gauss in cos(theta) times uniform phi: rhat (2 n^2, 3), weights (sum 4 pi)."""
-    x, w = np.polynomial.legendre.leggauss(n)
-    ph = 2*np.pi*np.arange(2*n)/(2*n)
-    st = np.sqrt(1 - x**2)
-    rhat = np.stack([np.outer(st, np.cos(ph)), np.outer(st, np.sin(ph)), np.outer(x, np.ones(2*n))], -1)
-    return rhat.reshape(-1, 3), np.outer(w, np.full(2*n, np.pi/n)).ravel()
-
-
 def cut(phi, n=181):
     """Directions in the plane phi, theta from -180 to 180 deg."""
     th = np.radians(np.linspace(-180, 180, n))
@@ -80,7 +71,7 @@ def run(size=0.06, p=1, curved=True, order=0, threads=0):
     t3 = time.time()
     zin = 1/(v @ x)
     pin = 0.5*np.real(1/zin)
-    rhat, w = directions()
+    rhat, w = mo.directions(16)
     prad = w @ (np.abs(m.far(x, rhat, 0, order, threads))**2).sum(1)/(2*mo.ETA0)
     gain = {}
     for name, phi in (('xz', 0.0), ('yz', np.pi/2)):

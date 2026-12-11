@@ -1,28 +1,12 @@
 """Raviart-Thomas basis of degree p on flat triangles: reference functions, Piola map, unknown map."""
+import os
+import sys
+
 import numpy as np
 
-
-def _monomials(k):
-    return [(i, d - i) for d in range(k + 1) for i in range(d, -1, -1)]
-
-
-def _poly(c, x, y, dx=0, dy=0):
-    """sum c[(i, j)] x^i y^j, or its dx, dy derivative."""
-    out = np.zeros_like(x)
-    for (i, j), a in c.items():
-        if i >= dx and j >= dy:
-            f = a*np.prod(range(i - dx + 1, i + 1))*np.prod(range(j - dy + 1, j + 1))
-            out = out + f*x**(i - dx)*y**(j - dy)
-    return out
-
-
-def tri_rule(n):
-    """Collapsed Gauss rule on the reference triangle: points (q, 2), weights (q,), sum 1/2."""
-    g, w = np.polynomial.legendre.leggauss(n)
-    g, w = (g + 1)/2, w/2
-    u, v = np.meshgrid(g, g, indexing='ij')
-    wu, wv = np.meshgrid(w, w, indexing='ij')
-    return np.stack([u.ravel(), (v*(1 - u)).ravel()], 1), (wu*wv*(1 - u)).ravel()
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'curved'))
+import basis                                    # noqa: E402
+from basis import _poly                         # noqa: E402
 
 
 def nodes(p):
@@ -37,37 +21,12 @@ def nodes(p):
     return np.array(pts)
 
 
-class RT:
-    """Degree p (RT_{p-1}).  Functions: 3p edge functions (edge l, Gauss point q: index l p + q; unit
-    outward flux density at point q, zero at the others and on the other edges), then p (p - 1) interior
-    functions (zero normal on every edge)."""
-
-    def __init__(self, p):
-        k = p - 1
-        self.p, self.nbf = p, p*(p + 2)
-        span = [({m: 1.0}, {}) for m in _monomials(k)] + [({}, {m: 1.0}) for m in _monomials(k)]
-        span += [({(i + 1, k - i): 1.0}, {(i, k - i + 1): 1.0}) for i in range(k + 1)]
-        self.gauss = (np.polynomial.legendre.leggauss(p)[0] + 1)/2
-        v = np.array([[0, 0], [1, 0], [0, 1.0]])
-        dof = []
-        for l in range(3):
-            a, b = v[(l + 1) % 3], v[(l + 2) % 3]
-            nl = np.array([(b - a)[1], -(b - a)[0]])            # outward normal times edge length
-            dof += [lambda f, x=a + t*(b - a), nl=nl: f(x[None])[0] @ nl for t in self.gauss]
-        x, w = tri_rule(p + 2)
-        for c in (0, 1):
-            dof += [lambda f, m=m, c=c: w @ (f(x)[:, c]*x[:, 0]**m[0]*x[:, 1]**m[1]) for m in _monomials(k - 1)]
-        self.span = span
-        V = np.array([[d(lambda z, s=s: self._span_val(s, z)) for s in span] for d in dof])
-        self.coef = np.linalg.inv(V)                             # basis a = sum_s coef[s, a] span_s
-
-    @staticmethod
-    def _span_val(s, x):
-        return np.stack([_poly(s[0], x[:, 0], x[:, 1]), _poly(s[1], x[:, 0], x[:, 1])], 1)
+class RT(basis.RT):
+    """Reference RT(p) of the curved prototype; eval also gives Jacobians for the flat Piola map."""
 
     def eval(self, x):
         """Values (nbf, npts, 2) and Jacobians d f_c / d x_e (nbf, npts, 2, 2) at reference points x."""
-        val = np.stack([self._span_val(s, x) for s in self.span])
+        val = np.stack([self._value(s, x) for s in self.span])
         jac = np.stack([[[_poly(c, x[:, 0], x[:, 1], e == 0, e == 1) for e in (0, 1)] for c in s] for s in self.span])
         return np.einsum('sa,snc->anc', self.coef, val), np.einsum('sa,scen->ance', self.coef, jac)
 

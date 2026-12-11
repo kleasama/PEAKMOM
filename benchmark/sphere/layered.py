@@ -45,15 +45,6 @@ def frame(theta, phi, pol):
     return d, np.cos(a)*th + np.sin(a)*ph
 
 
-def directions(nth=24, nph=48):
-    """Gauss-Legendre x uniform grid: unit vectors (P, 3), weights (P,) summing to 4 pi."""
-    x, w = np.polynomial.legendre.leggauss(nth)
-    T, P = np.meshgrid(np.arccos(x), 2*np.pi*np.arange(nph)/nph, indexing='ij')
-    W = np.repeat(w, nph)*2*np.pi/nph
-    T, P = T.ravel(), P.ravel()
-    return np.stack([np.sin(T)*np.cos(P), np.sin(T)*np.sin(P), np.cos(T)], 1), W
-
-
 class LayeredSphere:
     def __init__(self, spec):
         s = {**DEFAULT, **spec}
@@ -128,7 +119,7 @@ class LayeredSphere:
         """Errors of the far field (relative L2 over the sphere) and of E at the probes (max over max)."""
         m, x, t = self.solve(threads)
         ref = self.reference()
-        d, w = directions()
+        d, w = mo.directions()
         F, Fr = m.far(x, d, 0, self.spec['order'], threads), ref.far(d)
         far = np.sqrt(w @ np.sum(abs(F - Fr)**2, 1)/(w @ np.sum(abs(Fr)**2, 1)))
         pts = self.probes()

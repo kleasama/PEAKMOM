@@ -12,8 +12,9 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, os.pardir, os.pardir, 'kernel'), os.path.join(HERE, os.pardir, 'mom_core')]
-from rt import RT, edge_dof, nodes, physical, tri_rule  # noqa: E402,F401
+sys.path[:0] = [os.path.join(HERE, os.pardir, d) for d in (os.path.join(os.pardir, 'kernel'), 'mom_core', 'curved')]
+from quad import tri_rule                               # noqa: E402
+from rt import RT, edge_dof, nodes, physical           # noqa: E402
 
 ETA0, C0 = 376.730313668, 299792458.0
 FORMS = {'L': 1, 'nK': 8, 'L|nK': 9}

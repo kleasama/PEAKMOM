@@ -21,7 +21,7 @@ from model import Dipole, PlaneWave   # noqa: E402
 TH = np.radians(np.arange(1.0, 180, 7))
 RH = np.stack([np.sin(TH), 0*TH, np.cos(TH)], 1)
 THE = np.stack([np.cos(TH), 0*TH, -np.sin(TH)], 1)
-U = la.directions(4, 4)[0][::3]
+U = la.mo.directions(4, 4)[0][::3]
 U3 = np.array([[0.8, 0, 0.6], [0, -0.6, 0.8], [0.48, 0.6, 0.64]])
 COATED = np.array([[-1.480487478676627e+01-1.260485883365372e+01j, 0, 1.973983304902169e+01+1.680647844487163e+01j],
                    [-1.146647112491202e+01-1.710219321912704e+01j, 1.436649814681753e+00+7.443399735233767e+00j,
