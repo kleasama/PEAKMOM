@@ -115,23 +115,15 @@ def tested_pair_curved(xt, xs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables
     Curved entries, order 0 or -1: |k| d <= 16 (d: larger chord diameter), else PeakmomError
     (invalid argument); also a near pair in contact (gap <= 1e-6 d).  Handbook tab:cv-range.
     """
-    k, m = complex(k), (p + 1)*(p + 2)//2
-    tab = []
-    for side, t in enumerate(tables):
-        if t is not None and [np.shape(a) for a in t] != [(nbf[side], m, 2), (nbf[side], m)]:
-            raise ValueError(f'tables[{side}] must be fh (nbf, M, 2) and dh (nbf, M)')
-        t = t if t is not None else (None,) * 2
-        tab += [None if a is None else np.ascontiguousarray(a, np.float64) for a in t]
-    x = [np.ascontiguousarray(np.asarray(v, np.float64).reshape(-1)) for v in (xt, xs)]
-    if any(v.size != 18 for v in x):
-        raise ValueError('curved triangles (6, 3) expected')
+    k = complex(k)
+    (xt, tt), (xs, ts) = (_curved(v, p, n, t) for v, n, t in zip((xt, xs), nbf, tables))
     blk = {b: _buf(nbf[0], nbf[1], dtype=t) for b, bit, t in _BLOCKS if ops & bit}
-    _check(_cpair(_ptr(x[0]), _ptr(x[1]), k.real, k.imag, fam[0], fam[1], p, nbf[0], nbf[1],
-                  *map(_ptr, tab), ops, order, *(_ptr(blk.get(b)) for b, _, _ in _BLOCKS)), 'tested_pair_curved')
+    _check(_cpair(_ptr(xt), _ptr(xs), k.real, k.imag, fam[0], fam[1], p, nbf[0], nbf[1],
+                  *map(_ptr, tt + ts), ops, order, *(_ptr(blk.get(b)) for b, _, _ in _BLOCKS)), 'tested_pair_curved')
     return {b: v.T for b, v in blk.items()}
 
 
-def _curved(x, fam, p, nbf, tables):
+def _curved(x, p, nbf, tables):
     """Nodes (18,) and reference tables fh (nbf, M, 2), dh (nbf, M) of one curved side."""
     m = (p + 1)*(p + 2)//2
     x = np.ascontiguousarray(np.asarray(x, np.float64).reshape(-1))
@@ -146,7 +138,7 @@ def point_curved(xs, k, pts, fam=RWG, p=1, nbf=3, tables=None, order=0):
     """A, gradPhi, C (n, nbf, 3), Phi (n, nbf) of curved source xs (6, 3) at points pts (n, 3) off the surface.
     fam NXRWG, NXTABLES: n x f in place of f."""
     k = complex(k)
-    x, tab = _curved(xs, fam, p, nbf, tables)
+    x, tab = _curved(xs, p, nbf, tables)
     pts = np.ascontiguousarray(np.asarray(pts, np.float64).reshape(-1, 3))
     n = len(pts)
     a, phi, g, c = _buf(3, nbf, n), _buf(nbf, n), _buf(3, nbf, n), _buf(3, nbf, n)
@@ -158,7 +150,7 @@ def point_curved(xs, k, pts, fam=RWG, p=1, nbf=3, tables=None, order=0):
 def pw_curved(x, k, dirs, fam=RWG, p=1, nbf=3, tables=None, rot=False, order=0):
     """P (n, nbf, 3) = int f exp(ik d.y) dS (rot: n x f) of curved triangle x (6, 3), unit directions dirs (n, 3)."""
     k = complex(k)
-    x, tab = _curved(x, fam, p, nbf, tables)
+    x, tab = _curved(x, p, nbf, tables)
     d = np.ascontiguousarray(np.asarray(dirs, np.float64).reshape(-1, 3))
     out = _buf(3, nbf, len(d))
     _check(_cpw(_ptr(x), k.real, k.imag, fam, p, nbf, *map(_ptr, tab), int(rot), len(d), _ptr(d), order,

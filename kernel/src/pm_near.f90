@@ -31,7 +31,6 @@ module pm_near
 ! Outer-rule parts, also for curved pairs (pm_curved).
   public :: pm_near_level
   public :: pm_near_center
-  public :: pm_near_collapsed
   public :: pm_near_line
 
 ! Constant definitions
