@@ -1,0 +1,40 @@
+# benchmark/sphere: icosphere reference benchmark against other codes; layered sphere; wizard.
+- id: bench.solve
+  is: PEC icosphere by L (EFIE), nK (MFIE) or L|nK (CFIE) against Mie; every control an option
+  doc: [sec:bench, tab:benchmode, tab:benchctl, eq:benchErr, tab:benchbase]
+  src: [benchmark/sphere/icosphere.py#run, benchmark/sphere/mie.py]
+  uses: [theory.formulations, bench.rt, bench.engine, bench.result]
+  tests: [bench.check]
+  reuse: true
+- id: bench.result
+  is: result file; '# key = value' header, far-field rows; e^{-iwt}; exp(+jwt) files conjugated on read
+  doc: [tab:benchfile]
+  src: [benchmark/sphere/icosphere.py#write_result, benchmark/sphere/icosphere.py#read_result]
+  tests: [bench.check]
+  reuse: true
+- id: bench.check
+  is: ctest benchmark; RWG tables, flux, p convergence, thread bits, rotation, loss, GMRES, file
+  doc: [sec:bench, tab:suites]
+  src: [benchmark/sphere/icosphere.py#check]
+- id: bench.layered
+  is: layered sphere; N layers, dielectric/PEC/PMC core, plane wave and dipoles; MoM vs exact series
+  doc: [sec:layered, tab:layered]
+  src: [benchmark/sphere/layered.py#LayeredSphere, benchmark/sphere/series.py#Layered,
+        benchmark/sphere/coated.json]
+  uses: [bench.model]
+  tests: [bench.layered_check]
+  reuse: true
+- id: bench.layered_check
+  is: ctest layered; series vs Mie and coated-series literals, interfaces, free space, MoM vs series
+  doc: [sec:layered, tab:suites]
+  src: [benchmark/sphere/test_layered.py]
+- id: bench.wizard
+  is: sphere wizard window; layered spec in GHz and mm; runs MoM and series; RCS and near-field plots
+  doc: [sec:wizard, tab:wizard]
+  src: [benchmark/sphere/wizard.py#window, benchmark/sphere/wizard.py#compute]
+  uses: [bench.layered]
+  tests: [bench.wizard_check]
+- id: bench.wizard_check
+  is: ctest wizard; spec conversion, results vs series; plots and window if matplotlib, tkinter, display
+  doc: [sec:wizard, tab:suites]
+  src: [benchmark/sphere/test_wizard.py]

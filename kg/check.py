@@ -13,7 +13,8 @@ KEYS = {"id", "is", "src", "doc", "uses", "tests", "val", "reuse"}
 EDGES = ("uses", "tests")
 TEX = "docs/peakmom.tex"
 COVER = ("kernel/src/*", "kernel/src/gen/*", "kernel/peakmom*", "kernel/test/test_*", "kernel/test/gen/*",
-         "benchmark/gates/*", "benchmark/sphere/*", "benchmark/pifa/*", "benchmark/mom_core/*",
+         "benchmark/gates/*", "benchmark/sphere/*", "benchmark/pifa/*", "benchmark/patch/*",
+         "benchmark/mom_core/*", "benchmark/examples/*",
          "benchmark/curved/*.py", ".github/workflows/*.yml",
          ".claude/agents/*.md", ".claude/skills/*/SKILL.md")
 

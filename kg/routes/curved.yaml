@@ -1,5 +1,5 @@
 # Curved (6-node) triangles in the library: kernel/src/pm_curved.f90, pm_cnear.f90. Chapter 12.
-# Prototype: kg/routes/curved_proto.yaml. Tests and validation: kg/verify/curved.yaml.
+# Prototype: kg/bench/curved.yaml. Tests and validation: kg/verify/curved.yaml.
 - id: curved.family
   is: 6-node triangle family; chord diameter, Piola weights of RWG or tables, nx source flag
   doc: [sec:cv-geom, eq:cv-map, eq:cv-piola, tab:cv-entry]
@@ -101,7 +101,7 @@
         kernel/src/pm_curved.f90#fast_d]
   uses: [curved.entry, orders.fast]
 - id: curved.speed
-  is: lanes of 4; touching constant side out; rank-1 sums; SIMD; stack <= 0.6 MB (rule arrays on heap)
+  is: lanes of 4; touching constant side out; rank-1 sums; SIMD; stack <= 0.6 MB; time per pair
   doc: [sec:cv-speed, tab:cv-speed, tab:cv-instr, tab:cv-time]
   src: [kernel/src/pm_curved.f90#fixed_block, kernel/src/pm_curved.f90#free_block,
         kernel/src/pm_curved.f90#fix_side, kernel/src/pm_curved.f90#strip_local,
@@ -109,8 +109,4 @@
         kernel/src/pm_curved.f90#lane_potentials, kernel/src/pm_curved.f90#rank1,
         kernel/src/pm_curved.f90#rule_lanes, kernel/src/pm_curved.f90#rule_weights,
         kernel/src/pm_cnear.f90#pm_cnear_static, kernel/src/pm_cnear.f90#lane_sums]
-  uses: [curved.touch, curved.far, build.cmake]
-- id: curved.cost
-  is: work per pair and reuse per route of the curved entry
-  doc: [sec:cv-speed, tab:cv-time]
-  uses: [curved.entry, api.threads, build.cmake]
+  uses: [curved.touch, curved.far, api.threads, build.cmake]

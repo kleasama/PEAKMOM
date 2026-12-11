@@ -1,6 +1,6 @@
 # PEAKMOM
 
-Galerkin MoM moments and tested blocks over flat triangles; C ABI; Fortran 2018.
+Galerkin MoM moments and tested blocks over flat and curved (6-node) triangles; C ABI; Fortran 2018.
 
 ## Load first
 
@@ -17,6 +17,7 @@ Galerkin MoM moments and tested blocks over flat triangles; C ABI; Fortran 2018.
 |---|---|
 | build, test | `make build test` |
 | one suite | `ctest --test-dir kernel/build/release -R '^<theme>\.' --output-on-failure` |
+| benchmark suites | same, `-R '^(benchmark|engine|model|layered|wizard|pifa|patch)$'` |
 | accuracy | `python3 benchmark/gates/accuracy.py --n 3` |
 | graph | `python3 kg/check.py && (cd kg && python3 -m unittest -q)` |
 | curved prototype | `make curved`; Mie: `python3 benchmark/curved/run.py 1 2 [MFIE]`; orders: `python3 benchmark/curved/accuracy.py --p 1` |

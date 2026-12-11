@@ -15,6 +15,7 @@ description: Build PEAKMOM and run tests, one suite, memcheck or coverage. Use a
 
 Themes: `api operators geometry scale points symmetry identity convergence extremes rules curved curvedcb crot cnear`.
 Other tests: `accuracy`, `c`, `threads` (an OpenMP caller; the library itself is serial).
+Benchmark tests (Python, `kg/bench`): `benchmark engine model layered wizard pifa patch`.
 
 Rules:
 - After a failure, re-run only the failed suite until it passes.
