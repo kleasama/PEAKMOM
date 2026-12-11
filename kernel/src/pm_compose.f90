@@ -56,6 +56,7 @@ module pm_compose
     real(dp) :: fk(3, ms, pm_max_bf), df(ms, pm_max_bf), dnxf(ms, pm_max_bf)
   end type pm_family
 
+
 contains
 
 !=========================================================================================
@@ -64,6 +65,7 @@ contains
 ! construction; returns normal.
 
   pure subroutine pm_family_rwg(pv, rotated, fam)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pv(3, 3)
@@ -95,13 +97,18 @@ contains
         fam%df(1:3, i) = 2*w(i)
       end if
     end do
+
+! Finished
+    return
   end subroutine pm_family_rwg
+
 
 !=========================================================================================
 ! Family of nbf order-p functions from caller tables fk(3, m, nbf), df(m, nbf),
 ! dnxf(m, nbf), m = (p + 1)(p + 2)/2 nodes.
 
   pure subroutine pm_family_tables(p, nbf, fk, df, dnxf, fam, status)
+    implicit none
 
 ! Parameters
     integer, value :: p, nbf
@@ -125,7 +132,11 @@ contains
     fam%df(1:m, 1:nbf) = df(1:m, 1:nbf)
     fam%dnxf(1:m, 1:nbf) = dnxf(1:m, 1:nbf)
     status = pm_status_ok
+
+! Finished
+    return
   end subroutine pm_family_tables
+
 
 !=========================================================================================
 ! Blocks zl, znl, zk, znk, identity terms i4k, i4nk (ft%nbf, fs%nbf): ft on pt tested
@@ -134,6 +145,7 @@ contains
 
   pure subroutine pm_tested_pair(pt, ps, k, ft, fs, ops, opts, zl, znl, zk, znk, i4k, &
        i4nk, status)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
@@ -171,7 +183,11 @@ contains
       return
     end if
     call tested_direct(pc, k, ft, fs, ops, opts, zl, znl, zk, znk, i4k, i4nk, status)
+
+! Finished
+    return
   end subroutine pm_tested_pair
+
 
 !=========================================================================================
 ! pm_tested_pair blocks for classified pair pc, in place.  Its large work arrays are why
@@ -179,6 +195,7 @@ contains
 
   pure subroutine tested_direct(pc, k, ft, fs, ops, opts, zl, znl, zk, znk, i4k, i4nk, &
        status)
+    implicit none
 
 ! Parameters
     type(pm_pair), intent(in) :: pc
@@ -292,12 +309,17 @@ contains
     if (iand(ops, pm_op_nk).ne.0 .and. wk) then
       call compose_k(m, nbt, nbs, gn, ngr, fs, anydw, w, mwl, a, c, d, znk)
     end if
+
+! Finished
+    return
   end subroutine tested_direct
+
 
 !=========================================================================================
 ! pm_tested_pair blocks for a far pair from moments a, g; identity terms vanish.
 
   pure subroutine tested_far(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
+    implicit none
 
 ! Parameters
     complex(dp), value :: k
@@ -332,13 +354,18 @@ contains
       i4nk(1:nbt, 1:nbs) = 0
       call compose_kg(m, nbt, nbs, gn, fs, g, znk)
     end if
+
+! Finished
+    return
   end subroutine tested_far
+
 
 !=========================================================================================
 ! z = -ik [sum_c [g_c] A [f_c]^T + (-[dg] A [df]^T + line: sum_l [mg_l] B_l [df]^T)/k^2]
 ! for tested tables gk, dg, mgl and source family fs; core per shape count.
 
   pure subroutine compose_l(m, nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
+    implicit none
 
 ! Parameters
     integer, value :: m, nbt, nbs
@@ -357,12 +384,17 @@ contains
     case default
       call compose_l10(nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
     end select
+
+! Finished
+    return
   end subroutine compose_l
+
 
 !=========================================================================================
 ! compose_l, order 1 (3 shapes).
 
   pure subroutine compose_l3(nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
+    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 3
@@ -370,10 +402,12 @@ contains
     include 'pm_compose_l.inc'
   end subroutine compose_l3
 
+
 !=========================================================================================
 ! compose_l, order 2 (6 shapes).
 
   pure subroutine compose_l6(nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
+    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 6
@@ -381,10 +415,12 @@ contains
     include 'pm_compose_l.inc'
   end subroutine compose_l6
 
+
 !=========================================================================================
 ! compose_l, order 3 (10 shapes).
 
   pure subroutine compose_l10(nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
+    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 10
@@ -392,11 +428,13 @@ contains
     include 'pm_compose_l.inc'
   end subroutine compose_l10
 
+
 !=========================================================================================
 ! z = -sum_c [g_c] C [w_c]^T + sum_l [ng] D_l [mw_l]^T - [ng] A [dw]^T, w = n' x f,
 ! dw = div w; last term only if anydw; core per shape count.
 
   pure subroutine compose_k(m, nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
+    implicit none
 
 ! Parameters
     integer, value :: m, nbt, nbs
@@ -414,12 +452,17 @@ contains
     case default
       call compose_k10(nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
     end select
+
+! Finished
+    return
   end subroutine compose_k
+
 
 !=========================================================================================
 ! compose_k, order 1 (3 shapes).
 
   pure subroutine compose_k3(nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
+    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 3
@@ -427,10 +470,12 @@ contains
     include 'pm_compose_k.inc'
   end subroutine compose_k3
 
+
 !=========================================================================================
 ! compose_k, order 2 (6 shapes).
 
   pure subroutine compose_k6(nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
+    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 6
@@ -438,10 +483,12 @@ contains
     include 'pm_compose_k.inc'
   end subroutine compose_k6
 
+
 !=========================================================================================
 ! compose_k, order 3 (10 shapes).
 
   pure subroutine compose_k10(nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
+    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 10
@@ -449,11 +496,13 @@ contains
     include 'pm_compose_k.inc'
   end subroutine compose_k10
 
+
 !=========================================================================================
 ! Far: z = -ik sum_ij [A_ij g_i.f_j + (g_i.G_ij) div f_j/k^2] = -ik sum_i g_i.v_i,
 ! v_i = sum_j [A_ij f_j + G_ij div f_j/k^2].
 
   pure subroutine compose_lg(m, nbt, nbs, k, gk, fs, a, g, z)
+    implicit none
 
 ! Parameters
     integer, value :: m, nbt, nbs
@@ -471,12 +520,17 @@ contains
     case default
       call compose_lg10(nbt, nbs, k, gk, fs, a, g, z)
     end select
+
+! Finished
+    return
   end subroutine compose_lg
+
 
 !=========================================================================================
 ! compose_lg, order 1 (3 shapes).
 
   pure subroutine compose_lg3(nbt, nbs, k, gk, fs, a, g, z)
+    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 3
@@ -484,10 +538,12 @@ contains
     include 'pm_compose_lg.inc'
   end subroutine compose_lg3
 
+
 !=========================================================================================
 ! compose_lg, order 2 (6 shapes).
 
   pure subroutine compose_lg6(nbt, nbs, k, gk, fs, a, g, z)
+    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 6
@@ -495,10 +551,12 @@ contains
     include 'pm_compose_lg.inc'
   end subroutine compose_lg6
 
+
 !=========================================================================================
 ! compose_lg, order 3 (10 shapes).
 
   pure subroutine compose_lg10(nbt, nbs, k, gk, fs, a, g, z)
+    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 10
@@ -506,10 +564,12 @@ contains
     include 'pm_compose_lg.inc'
   end subroutine compose_lg10
 
+
 !=========================================================================================
 ! Far: z = sum_ij G_ij.(f_j x g_i) = sum_i g_i.h_i, h_i = sum_j G_ij x f_j.
 
   pure subroutine compose_kg(m, nbt, nbs, gk, fs, g, z)
+    implicit none
 
 ! Parameters
     integer, value :: m, nbt, nbs
@@ -526,12 +586,17 @@ contains
     case default
       call compose_kg10(nbt, nbs, gk, fs, g, z)
     end select
+
+! Finished
+    return
   end subroutine compose_kg
+
 
 !=========================================================================================
 ! compose_kg, order 1 (3 shapes).
 
   pure subroutine compose_kg3(nbt, nbs, gk, fs, g, z)
+    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 3
@@ -539,10 +604,12 @@ contains
     include 'pm_compose_kg.inc'
   end subroutine compose_kg3
 
+
 !=========================================================================================
 ! compose_kg, order 2 (6 shapes).
 
   pure subroutine compose_kg6(nbt, nbs, gk, fs, g, z)
+    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 6
@@ -550,10 +617,12 @@ contains
     include 'pm_compose_kg.inc'
   end subroutine compose_kg6
 
+
 !=========================================================================================
 ! compose_kg, order 3 (10 shapes).
 
   pure subroutine compose_kg10(nbt, nbs, gk, fs, g, z)
+    implicit none
 
 ! Constant definitions
     integer, parameter :: m = 10
@@ -561,11 +630,13 @@ contains
     include 'pm_compose_kg.inc'
   end subroutine compose_kg10
 
+
 !=========================================================================================
 ! out(a, b) = int_T g_a.(n' x f_b), T = T', any vertex permutation; exact Gram matrix
 ! (gram1-3) with source shape j at tested node sg(j).
 
   pure subroutine identity(qt, qs, p, m, nbt, nbs, gk, fs, ns, out)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: qt(3, 3), qs(3, 3), gk(:, :, :), ns(3)
@@ -611,12 +682,17 @@ contains
         end do
       end do
     end do
+
+! Finished
+    return
   end subroutine identity
+
 
 !=========================================================================================
 ! True if every nodal value of fam is orthogonal to fam%n within 1e-9 of largest entry.
 
   pure logical function pm_tangential(fam)
+    implicit none
 
 ! Parameters
     type(pm_family), intent(in) :: fam
@@ -634,6 +710,9 @@ contains
       end do
     end do
     pm_tangential = off.le.1.0e-9_dp*big
+
+! Finished
+    return
   end function pm_tangential
 
 end module pm_compose

@@ -31,6 +31,7 @@ contains
 ! a x b.
 
   pure function cross3(a, b) result(c)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: a(3), b(3)
@@ -39,36 +40,51 @@ contains
     c(1) = a(2)*b(3) - a(3)*b(2)
     c(2) = a(3)*b(1) - a(1)*b(3)
     c(3) = a(1)*b(2) - a(2)*b(1)
+
+! Finished
+    return
   end function cross3
+
 
 !=========================================================================================
 ! |a - b|^2; no norm2 scaling needed: pair is translated to a vertex of T', coordinates
 ! of own size.
 
   pure real(dp) function dist2(a, b)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: a(3), b(3)
 
     dist2 = (a(1) - b(1))**2 + (a(2) - b(2))**2 + (a(3) - b(3))**2
+
+! Finished
+    return
   end function dist2
+
 
 !=========================================================================================
 ! Longest edge.
 
   pure real(dp) function tri_diam(p)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: p(3, 3)
 
     tri_diam = max(norm2(p(:, 2) - p(:, 1)), norm2(p(:, 3) - p(:, 2)), &
          norm2(p(:, 1) - p(:, 3)))
+
+! Finished
+    return
   end function tri_diam
+
 
 !=========================================================================================
 ! Radius about centroid.
 
   pure real(dp) function tri_radius(p)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: p(3, 3)
@@ -80,12 +96,17 @@ contains
     c(2) = (p(2, 1) + p(2, 2) + p(2, 3))/3
     c(3) = (p(3, 1) + p(3, 2) + p(3, 3))/3
     tri_radius = sqrt(max(dist2(p(:, 1), c), dist2(p(:, 2), c), dist2(p(:, 3), c)))
+
+! Finished
+    return
   end function tri_radius
+
 
 !=========================================================================================
 ! Unit normal along (p2 - p1) x (p3 - p1).
 
   pure function tri_normal(p) result(n)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: p(3, 3)
@@ -93,13 +114,18 @@ contains
 
     n = cross3(p(:, 2) - p(:, 1), p(:, 3) - p(:, 1))
     n = n/norm2(n)
+
+! Finished
+    return
   end function tri_normal
+
 
 !=========================================================================================
 ! Status, diameter d, conditioning cond = d^2/2A.  Bad: non-finite vertices or
 ! 2A <= 1e-12 d^2.
 
   pure subroutine tri_check(p, d, cond, status)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: p(3, 3)
@@ -120,7 +146,11 @@ contains
     if (a2.le.1.0e-12_dp*d*d) return
     cond = d*d/a2
     status = pm_status_ok
+
+! Finished
+    return
   end subroutine tri_check
+
 
 !=========================================================================================
 ! Distance between closed triangles, 0 if they touch: min of vertex heights with
@@ -128,6 +158,7 @@ contains
 ! edge pierces the other face.
 
   pure function tri_dist(a, b) result(d)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: a(3, 3), b(3, 3)
@@ -153,12 +184,17 @@ contains
         d = min(d, e)
       end do
     end do
+
+! Finished
+    return
   end function tri_dist
+
 
 !=========================================================================================
 ! Distance, segment ab to closed triangle t.
 
   pure function seg_tri_dist(a, b, t) result(d)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: a(3), b(3), t(3, 3)
@@ -168,13 +204,18 @@ contains
     real(dp) :: xc(3)
 
     call seg_tri_at(a, b, t, xc, d)
+
+! Finished
+    return
   end function seg_tri_dist
+
 
 !=========================================================================================
 ! Distance d, segment ab to closed triangle t; closest point xc of t.  Segment does not
 ! cross t (healthy mesh).
 
   pure subroutine seg_tri_at(a, b, t, xc, d)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: a(3), b(3), t(3, 3)
@@ -197,12 +238,17 @@ contains
         xc = t(:, j) + u*(t(:, mod(j, 3) + 1) - t(:, j))
       end if
     end do
+
+! Finished
+    return
   end subroutine seg_tri_at
+
 
 !=========================================================================================
 ! Distance, point x to closed triangle t.
 
   pure function pt_tri(x, t) result(d)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: x(3), t(3, 3)
@@ -212,12 +258,17 @@ contains
     real(dp) :: xc(3)
 
     call pt_tri_at(x, t, xc, d)
+
+! Finished
+    return
   end function pt_tri
+
 
 !=========================================================================================
 ! Distance d, point x to closed triangle t; closest point xc of t.
 
   pure subroutine pt_tri_at(x, t, xc, d)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: x(3), t(3, 3)
@@ -242,12 +293,17 @@ contains
         end if
       end do
     end if
+
+! Finished
+    return
   end subroutine pt_tri_at
+
 
 !=========================================================================================
 ! Distance d, point x to segment ab; closest point xc of ab.
 
   pure subroutine pt_seg_at(x, a, b, xc, d)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: x(3), a(3), b(3)
@@ -260,12 +316,17 @@ contains
     s = max(0.0_dp, min(1.0_dp, dot_product(x - a, u)/dot_product(u, u)))
     xc = a + s*u
     d = sqrt(dist2(x, xc))
+
+! Finished
+    return
   end subroutine pt_seg_at
+
 
 !=========================================================================================
 ! Distance d between segments p1 q1, p2 q2; closest-point parameters s, t.
 
   pure subroutine seg_seg_at(p1, q1, p2, q2, s, t, d)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: p1(3), q1(3), p2(3), q2(3)
@@ -295,12 +356,17 @@ contains
     end if
     d = sqrt((p1(1) + s*d1(1) - p2(1) - t*d2(1))**2 + (p1(2) + s*d1(2) - p2(2) - &
          t*d2(2))**2 + (p1(3) + s*d1(3) - p2(3) - t*d2(3))**2)
+
+! Finished
+    return
   end subroutine seg_seg_at
+
 
 !=========================================================================================
 ! True if y (in plane of t, unit normal n) is in closed triangle t.
 
   pure logical function inside(t, n, y)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: t(3, 3), n(3), y(3)
@@ -314,6 +380,9 @@ contains
            .lt.0.0_dp) return
     end do
     inside = .true.
+
+! Finished
+    return
   end function inside
 
 end module pm_geom

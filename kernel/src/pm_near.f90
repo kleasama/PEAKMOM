@@ -79,6 +79,7 @@ contains
 ! c; i, j <= m = (p + 1)(p + 2)/2; collapsed rule, base order n, remainder degree rdeg.
 
   pure subroutine pm_near_tri(pt, ps, p, k, n, rdeg, want_c, a, c)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
@@ -181,7 +182,11 @@ contains
         end do
       end do
     end do
+
+! Finished
+    return
   end subroutine pm_near_tri
+
 
 !=========================================================================================
 ! B_ij = int_(edge l of T) N_i int_T' g N_j in b (arc length; edge l from pt(:, l + 1) to
@@ -189,6 +194,7 @@ contains
 ! remainder degree rdeg.
 
   pure subroutine pm_near_edge(pt, l, ps, p, k, n, rdeg, b)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3)
@@ -248,7 +254,11 @@ contains
         end do
       end do
     end do
+
+! Finished
+    return
   end subroutine pm_near_edge
+
 
 !=========================================================================================
 ! T' shape cancellation in closed forms: cancel_eps c, c = (diam' diam/2|T'|)^(p + 1)
@@ -257,6 +267,7 @@ contains
 ! thin_tol/10 with c > thin_gamma.
 
   pure subroutine shape_cond(pt, ps, p, k, thin)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
@@ -281,13 +292,18 @@ contains
     cf = cancel_eps*c*(1 + x2*(0.5_dp + x2*(1.0_dp/24 + x2/720)))
     thin = cancel_eps*c.gt.0.1_dp*thin_tol .or. (cf.gt.0.1_dp*thin_tol .and. &
          c.gt.thin_gamma)
+
+! Finished
+    return
   end subroutine shape_cond
+
 
 !=========================================================================================
 ! Pair context: geometry, orders (n, oscillation points for pair diameter), remainder
 ! rule on T' of degree rdeg (at most the largest rule).
 
   pure subroutine setup(pt, ps, p, k, n, rdeg, want_c, cx)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
@@ -331,12 +347,17 @@ contains
     cx%nj = min(max_extra, ceiling(0.5_dp*cx%ak*dmax))
     cx%deg = min(pm_tri_max_degree, rdeg)
     call remainder_rule(cx)
+
+! Finished
+    return
   end subroutine setup
+
 
 !=========================================================================================
 ! Collapsed (u, v) of r = u ((1 - v) eb + v ec) in triangle (0, eb, ec), unit normal nt.
 
   pure subroutine pm_near_collapsed(r, eb, ec, nt, u, v)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: r(3), eb(3), ec(3), nt(3)
@@ -351,13 +372,18 @@ contains
     u = lb + lc
     v = 0
     if (u.gt.tiny(1.0_dp)) v = lc/u
+
+! Finished
+    return
   end subroutine pm_near_collapsed
+
 
 !=========================================================================================
 ! Adds sinh centre cen, width wid, to lv if active and not within the width of an
 ! existing centre (narrower stays).
 
   pure subroutine pm_near_center(lv, cen, wid)
+    implicit none
 
 ! Parameters
     type(pm_near_level), intent(inout) :: lv
@@ -379,7 +405,11 @@ contains
     lv%nc = lv%nc + 1
     lv%cen(lv%nc) = cen
     lv%wid(lv%nc) = wid
+
+! Finished
+    return
   end subroutine pm_near_center
+
 
 !=========================================================================================
 ! Rule s, ws on [0, 1] for level lv: sub-intervals bounded by centre midpoints
@@ -388,6 +418,7 @@ contains
 ! phase ak.  Sub-intervals from i1 that fit s; i1 then next (0 after last).
 
   pure subroutine pm_near_line(n, nj, lv, ak, s, ws, nk, i1)
+    implicit none
 
 ! Parameters
     integer, value :: n, nj
@@ -465,7 +496,11 @@ contains
       nk = nk + np
     end do
     i1 = 0
+
+! Finished
+    return
   end subroutine pm_near_line
+
 
 !=========================================================================================
 ! S_j = int_T' g N_j, with want_c S'_j = int_T' dg/dn' N_j at x: terms 1/R .. R^5 and
@@ -475,6 +510,7 @@ contains
 ! in strips.
 
   pure subroutine potentials(cx, np, xl, s, sp)
+    implicit none
 
 ! Parameters
     type(pair_ctx), intent(in) :: cx
@@ -560,7 +596,11 @@ contains
         end do
       end do
     end do
+
+! Finished
+    return
   end subroutine potentials
+
 
 !=========================================================================================
 ! Static potentials of thin T' (as pm_static_eval): collapsed from c = ps(:, ia_s),
@@ -569,6 +609,7 @@ contains
 ! across, rule about far-edge closest point, rays through projection of x and sides.
 
   pure subroutine thin_static(cx, x, s0, sr, sd)
+    implicit none
 
 ! Parameters
     type(pair_ctx), intent(in) :: cx
@@ -631,7 +672,11 @@ contains
         end do
       end do
     end do
+
+! Finished
+    return
   end subroutine thin_static
+
 
 !=========================================================================================
 ! mo(m, iq) = int_0^1 u^m R^q du, R^2 = a u^2 + b u + cc = a (u - u*)^2 + rho2; end values
@@ -641,6 +686,7 @@ contains
 ! so rays >= ray_far of length from x use Gauss-Legendre.
 
   pure subroutine ray_moments(a, b, cc, rho2, r0, r1, mmax, want3, mo)
+    implicit none
 
 ! Parameters
     real(dp), value :: a, b, cc, rho2, r0, r1
@@ -705,13 +751,18 @@ contains
     do m = 2, mmax - 1
       mo(m + 1, 1) = (1/r1 - (m - 0.5_dp)*b*mo(m, 1) - m*cc*mo(m - 1, 1))/((m - 1)*a)
     end do
+
+! Finished
+    return
   end subroutine ray_moments
+
 
 !=========================================================================================
 ! Order-p shapes along ray v as polynomials cf(a, j) u^a: local barycentrics 1 - u,
 ! (1 - v) u, v u at ia, ib, ic, nodal products of pm_shapes.
 
   pure subroutine ray_shapes(p, m, abc, ia, ib, ic, v, cf)
+    implicit none
 
 ! Parameters
     integer, value :: p, m, ia, ib, ic
@@ -745,13 +796,18 @@ contains
       end do
       cf(:, j) = c
     end do
+
+! Finished
+    return
   end subroutine ray_shapes
+
 
 !=========================================================================================
 ! Remainder rule on T', degree cx%deg (<= 40): points yr(:, i), weighted shapes
 ! nr(i, j) = w_i N_j(yr(:, i)) |T'|/(4 pi).
 
   pure subroutine remainder_rule(cx)
+    implicit none
 
 ! Parameters
     type(pair_ctx), intent(inout) :: cx
@@ -772,6 +828,9 @@ contains
       call pm_shape_eval(cx%p, bq(:, i), nv, st)
       cx%nr(i, 1:cx%m) = nv(1:cx%m)*(wq(i)*sc)
     end do
+
+! Finished
+    return
   end subroutine remainder_rule
 
 end module pm_near

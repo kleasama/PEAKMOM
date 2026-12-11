@@ -218,6 +218,7 @@ module pm_curved
     real(dp) :: fh(2, ms, pm_max_bf), dh(ms, pm_max_bf), fm(pm_max_bf, ms, 2)
   end type pm_cfamily
 
+
 contains
 
 !=========================================================================================
@@ -225,6 +226,7 @@ contains
 ! l_a (u - u_a), dh = 2 l_a (l_a chord of edge a); else caller tables fh, dh.
 
   pure subroutine pm_cfamily_set(x, p, nbf, rwg, fh, dh, fam, status)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: x(3, 6)
@@ -273,24 +275,34 @@ contains
       fam%dh(1:m, 1:nbf) = dh(1:m, 1:nbf)
       status = pm_status_ok
     end if
+
+! Finished
+    return
   end subroutine pm_cfamily_set
+
 
 !=========================================================================================
 ! Family n x f of the functions of fam (source side, eq. 12.21).
 
   pure subroutine pm_cfamily_rotate(fam)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(inout) :: fam
 
     fam%rot = .true.
     call pm_cnear_monomials(fam%p, fam%nbf, fam%fh, fam%fm)
+
+! Finished
+    return
   end subroutine pm_cfamily_rotate
+
 
 !=========================================================================================
 ! Point y and tangents j1, j2 at the reference point (u, v) (eq. 12.1).
 
   pure subroutine pm_cpoint(c, u, v, y, j1, j2)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: c(3, 6)
@@ -300,13 +312,18 @@ contains
     y = c(:, 1) + u*(c(:, 2) + u*c(:, 4) + v*c(:, 5)) + v*(c(:, 3) + v*c(:, 6))
     j1 = c(:, 2) + 2*u*c(:, 4) + v*c(:, 5)
     j2 = c(:, 3) + u*c(:, 5) + 2*v*c(:, 6)
+
+! Finished
+    return
   end subroutine pm_cpoint
+
 
 !=========================================================================================
 ! Class kind and r = gap / larger chord diameter (Table 12.1); shared vertex: equal
 ! coordinates.
 
   pure subroutine pm_cclassify(ft, fs, kind, r)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
@@ -354,12 +371,17 @@ contains
     end do
     r = sqrt(d2)/dm
     if (kind.eq.0 .and. r.lt.far_ratio) kind = pm_ckind_near
+
+! Finished
+    return
   end subroutine pm_cclassify
+
 
 !=========================================================================================
 ! Frozen far rule degree at distance r, kd, degree p; rot: rotated source.
 
   pure integer function pm_cfar_degree(r, kd, p, rot)
+    implicit none
 
 ! Parameters
     real(dp), value :: r, kd
@@ -368,7 +390,11 @@ contains
 
     pm_cfar_degree = far_d(1 + count(kd.gt.far_kd), 1 + count(r.ge.far_r), p, &
          merge(1, 0, rot))
+
+! Finished
+    return
   end function pm_cfar_degree
+
 
 !=========================================================================================
 ! Blocks zl, znl, zk, znk and identity terms i4k, i4nk of one pair; ops as pm_compose.
@@ -378,6 +404,7 @@ contains
 
   pure subroutine pm_ctested_pair(ft, fs, k, ops, order, zl, znl, zk, znk, i4k, i4nk, &
        status)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
@@ -428,13 +455,18 @@ contains
            call identity_terms(ft, fs, ops, i4k, i4nk)
     end if
     status = pm_status_ok
+
+! Finished
+    return
   end subroutine pm_ctested_pair
+
 
 !=========================================================================================
 ! Frozen touching orders n (4) of class kind at kd: points in xi, e1 and the last two
 ! variables (edge: side and ray of edge_rule).
 
   pure subroutine pm_ctouch_order(ft, fs, kind, kd, n)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
@@ -460,24 +492,34 @@ contains
       if (sagitta_q(fs).gt.rot_q) n = n + rot_add
     end if
     n = min(n, pm_gauss_max_n)
+
+! Finished
+    return
   end subroutine pm_ctouch_order
+
 
 !=========================================================================================
 ! Fast far rule degree at distance r, kd < fast_kd, degree p.
 
   pure integer function pm_cfast_far(r, kd, p)
+    implicit none
 
 ! Parameters
     real(dp), value :: r, kd
     integer, value :: p
 
     pm_cfast_far = fast_d(1 + count(kd.gt.far_kd(1:2)), 1 + count(r.ge.far_r), p)
+
+! Finished
+    return
   end function pm_cfast_far
+
 
 !=========================================================================================
 ! Fast touching orders n (4) of class kind; bands and rows as pm_ctouch_order.
 
   pure function pm_cfast_touch(ft, fs, kind) result(n)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
@@ -495,24 +537,34 @@ contains
       n = fast_touch(:, merge(1, 2, q.ge.touch_qb(1) .and. a.ge.touch_ab(1, kind)), kind)
     end if
     n = n + ft%p - 1 + merge(touch_add(count(q.lt.touch_q)), 0, touch_dim(:, kind))
+
+! Finished
+    return
   end function pm_cfast_touch
+
 
 !=========================================================================================
 ! Height on the longest chord / diameter of the chord triangle of f.
 
   pure real(dp) function shape_q(f)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: f
 
     shape_q = norm2(cross3(f%v(:, 2) - f%v(:, 1), f%v(:, 3) - f%v(:, 1)))/f%dm**2
+
+! Finished
+    return
   end function shape_q
+
 
 !=========================================================================================
 ! Chord angle [deg] of a touching pair: edge, wedge at the common edge (180 flat);
 ! vertex, least angle between the two sectors; self, 180.
 
   pure real(dp) function pair_angle(ft, fs, kind)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
@@ -545,12 +597,17 @@ contains
            sector_cos(t(:, 2), s))
     end if
     pair_angle = deg*acos(max(-1.0_dp, min(1.0_dp, c)))
+
+! Finished
+    return
   end function pair_angle
+
 
 !=========================================================================================
 ! Largest cosine between the unit vector e and the plane sector of the unit vectors a.
 
   pure real(dp) function sector_cos(e, a)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: e(3), a(3, 2)
@@ -565,12 +622,17 @@ contains
     ! Projection inside the sector: cosine |p|.
     if (dot_product(cross3(a(:, 1), p), n).ge.0 .and. &
          dot_product(cross3(p, a(:, 2)), n).ge.0) sector_cos = max(sector_cos, norm2(p))
+
+! Finished
+    return
   end function sector_cos
+
 
 !=========================================================================================
 ! Largest sagitta / chord of the edges of f.
 
   pure real(dp) function sagitta_q(f)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: f
@@ -578,12 +640,17 @@ contains
     sagitta_q = max(norm2(f%c(:, 4))/norm2(f%v(:, 2) - f%v(:, 1)), &
          norm2(f%c(:, 6))/norm2(f%v(:, 3) - f%v(:, 1)), &
          norm2(f%c(:, 4) - f%c(:, 5) + f%c(:, 6))/norm2(f%v(:, 3) - f%v(:, 2)))/4
+
+! Finished
+    return
   end function sagitta_q
+
 
 !=========================================================================================
 ! Frozen near orders at kd: outer order n, remainder nrem; fast: fast preset.
 
   pure subroutine pm_cnear_order(ft, fs, kd, fast, n, nrem)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
@@ -599,12 +666,17 @@ contains
     nrem = near_rem(merge(1, 2, sagitta_q(fs).le.near_q), ip, 1 + count(kd.gt.near_kd))
     if (fast) n = fast_near(ip)
     if (fast) nrem = fast_rem
+
+! Finished
+    return
   end subroutine pm_cnear_order
+
 
 !=========================================================================================
 ! Vertex orders ot, os of a touching pair: shared vertices first, in the same sequence.
 
   pure subroutine local_orders(ft, fs, ot, os)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
@@ -639,12 +711,17 @@ contains
         os(j) = i
       end if
     end do
+
+! Finished
+    return
   end subroutine local_orders
+
 
 !=========================================================================================
 ! Own reference point of the local point l in the frame of vertex order o.
 
   pure function own_point(o, l) result(u)
+    implicit none
 
 ! Parameters
     integer, intent(in) :: o(3)
@@ -658,13 +735,18 @@ contains
     b(o(2)) = l(1)
     b(o(3)) = l(2)
     u = b(2:3)
+
+! Finished
+    return
   end function own_point
+
 
 !=========================================================================================
 ! Point y and weights at the own point u: w (4, nbf) = J fh, dh (rotated: of n x f);
 ! wn (3, nbf) = n x J fh.
 
   pure subroutine point_weights(fam, u, y, w, wn)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: fam
@@ -692,13 +774,18 @@ contains
       end if
       wn(:, a) = cross3(nn, w(1:3, a))
     end do
+
+! Finished
+    return
   end subroutine point_weights
+
 
 !=========================================================================================
 ! Sinh map of the Gauss rule g, gw on [0, 1] for a kernel nearly singular where
 ! |a + e b| is least: e = t0 + h sinh(s), t0 that point in [0, 1], h >= h_min to the root.
 
   pure subroutine line_rule(a, b, n, g, gw)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: a(3), b(3)
@@ -724,12 +811,17 @@ contains
       g(i) = t0 + h*sinh(s)
       gw(i) = gw(i)*(sb - sa)*h*cosh(s)
     end do
+
+! Finished
+    return
   end subroutine line_rule
+
 
 !=========================================================================================
 ! line_rule of a direction variable: local point p + e q of fam (vertex order o).
 
   pure subroutine direction_rule(fam, o, p, q, n, g, gw)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: fam
@@ -744,7 +836,11 @@ contains
     t(:, 1) = fam%v(:, o(2)) - fam%v(:, o(1))
     t(:, 2) = fam%v(:, o(3)) - fam%v(:, o(1))
     call line_rule(p(1)*t(:, 1) + p(2)*t(:, 2), q(1)*t(:, 1) + q(2)*t(:, 2), n, g, gw)
+
+! Finished
+    return
   end subroutine direction_rule
+
 
 !=========================================================================================
 ! Edge pair, region ir: x - y = xi e1 (c + u a + v b), (u, v) on the square (region 1) or
@@ -752,6 +848,7 @@ contains
 ! side, line_rule along side (nth) and ray (nrh).  Rows: e2, e3, w (nrh, nrow <= 4 nth).
 
   pure subroutine edge_rule(ft, fs, ot, os, ir, nth, nrh, e2, e3, w, nrow)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
@@ -852,7 +949,11 @@ contains
         end do
       end do
     end do
+
+! Finished
+    return
   end subroutine edge_rule
+
 
 !=========================================================================================
 ! Touching blocks by the relative rules, nn points per cube dimension (eq. 12.16).  Self
@@ -860,6 +961,7 @@ contains
 ! Self pair with one family: L, K of regions 1 to 3 plus the transpose.
 
   pure subroutine touch_blocks(ft, fs, kind, k, ops, nn, zl, znl, zk, znk)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
@@ -1009,7 +1111,11 @@ contains
          s(1:nbt, 1:nbs, 4)/k**2)
     if (iand(ops, 4).ne.0) zk(1:nbt, 1:nbs) = -s(1:nbt, 1:nbs, 5)
     if (iand(ops, 8).ne.0) znk(1:nbt, 1:nbs) = -s(1:nbt, 1:nbs, 6)
+
+! Finished
+    return
   end subroutine touch_blocks
+
 
 !=========================================================================================
 ! W (mt, ms, c) of region ir at xi and each e1 (weights wo), side fix (1 test, 2 source)
@@ -1019,6 +1125,7 @@ contains
 
   pure subroutine fixed_block(ft, fs, ot, os, kind, ir, fix, k, ops, xi, ne, e1, wo, n, &
        nrow, e2r, e3r, w23, wr, wi)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
@@ -1287,7 +1394,11 @@ contains
         end do
       end do
     end do
+
+! Finished
+    return
   end subroutine fixed_block
+
 
 !=========================================================================================
 ! Edge region ir at (xi, e1), weight wo, no side constant: sums ur, ui (b, mt, c) of the
@@ -1295,6 +1406,7 @@ contains
 
   pure subroutine free_block(ft, fs, ot, os, ts, kind, ir, k, ops, xi, e1, wo, n, nrow, &
        e2r, e3r, w23, ur, ui)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
@@ -1404,13 +1516,18 @@ contains
         end if
       end do
     end do
+
+! Finished
+    return
   end subroutine free_block
+
 
 !=========================================================================================
 ! Local points x, y (lane, 2) and Jacobian jac of region ir of the relative rule of class
 ! kind (Sauter and Schwab) at the cube points (xi, e1, e2, e3).
 
   pure subroutine strip_local(kind, ir, xi, e1, n, e2, e3, x, y, jac)
+    implicit none
 
 ! Parameters
     integer, value :: kind, ir, n
@@ -1496,13 +1613,18 @@ contains
       y(1:n, 1) = b(1:n, 1) - b(1:n, 2)
       y(1:n, 2) = b(1:n, 2)
     end if
+
+! Finished
+    return
   end subroutine strip_local
+
 
 !=========================================================================================
 ! Own points u, surface points y, tangents j (eq. 12.1) of fam at the local points l
 ! (vertex order o); lanes 1 to n.
 
   pure subroutine lane_points(fam, o, n, l, u, y, j)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: fam
@@ -1529,12 +1651,17 @@ contains
         j(i, c, 2) = fam%c(c, 3) + u(i, 1)*fam%c(c, 5) + 2*u(i, 2)*fam%c(c, 6)
       end do
     end do
+
+! Finished
+    return
   end subroutine lane_points
+
 
 !=========================================================================================
 ! Lagrange shapes sh (lane, m) of degree p at the own points u, as pm_shape_eval.
 
   pure subroutine lane_shapes(p, n, u, sh)
+    implicit none
 
 ! Parameters
     integer, value :: p, n
@@ -1563,12 +1690,17 @@ contains
              r(i, node_abc(3, j, p), 3)
       end do
     end do
+
+! Finished
+    return
   end subroutine lane_shapes
+
 
 !=========================================================================================
 ! Turned tangents v (lane, 3, i) = n x j_i, n the unit normal.
 
   pure subroutine lane_turn(n, j, v)
+    implicit none
 
 ! Parameters
     integer, value :: n
@@ -1593,12 +1725,17 @@ contains
         v(i, 3, c) = n1*j(i, 2, c) - n2*j(i, 1, c)
       end do
     end do
+
+! Finished
+    return
   end subroutine lane_turn
+
 
 !=========================================================================================
 ! c (lane, 3, i) = a_i x d, i = 1, 2.
 
   pure subroutine lane_cross(n, a, d, c)
+    implicit none
 
 ! Parameters
     integer, value :: n
@@ -1615,12 +1752,17 @@ contains
         c(i, 3, l) = a(i, 1, l)*d(i, 2) - a(i, 2, l)*d(i, 1)
       end do
     end do
+
+! Finished
+    return
   end subroutine lane_cross
+
 
 !=========================================================================================
 ! f (lane, c) = kr a_i . b_j, f (lane, 4 + c) = ki a_i . b_j, c = i + 2 (j - 1).
 
   pure subroutine lane_factors(n, a, b, kr, ki, f)
+    implicit none
 
 ! Parameters
     integer, value :: n
@@ -1640,7 +1782,11 @@ contains
         f(i, 4 + c) = ki(i)*s
       end do
     end do
+
+! Finished
+    return
   end subroutine lane_factors
+
 
 !=========================================================================================
 ! Source side at the own points u, tangents j: J f = sum_j,m ph (m, 1) T_j (m) sb_j, div
@@ -1648,6 +1794,7 @@ contains
 ! rotated (as pm_crot_weights): monomials, T_j = D_j = fm (:, :, j), q' = 1 + q.
 
   pure subroutine lane_source(fam, n, u, j, ph, sb)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: fam
@@ -1708,12 +1855,17 @@ contains
         end do
       end do
     end do
+
+! Finished
+    return
   end subroutine lane_source
+
 
 !=========================================================================================
 ! ur, ui (1:nb, 1:m) += (cr, ci) sh (m) tb (nb); nb multiple of 4.
 
   pure subroutine rank1(nb, m, tb, cr, ci, sh, ur, ui)
+    implicit none
 
 ! Parameters
     integer, value :: nb, m
@@ -1731,13 +1883,18 @@ contains
       ur(1:nb, mm) = ur(1:nb, mm) + ar*tb(1:nb)
       ui(1:nb, mm) = ui(1:nb, mm) + ai*tb(1:nb)
     end do
+
+! Finished
+    return
   end subroutine rank1
+
 
 !=========================================================================================
 ! Self-pair identity terms (rule gram_n x gram_n): i4k (a, b) = int f_a.(n x f_b) dS,
 ! i4nk (a, b) = int (n x f_a).(n x f_b) dS.
 
   pure subroutine identity_terms(ft, fs, ops, i4k, i4nk)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
@@ -1769,13 +1926,18 @@ contains
         end do
       end do
     end do
+
+! Finished
+    return
   end subroutine identity_terms
+
 
 !=========================================================================================
 ! Points of the far rule padded to a multiple of 4: n > 0 collapsed Gauss n x n, else the
 ! symmetric rule of degree >= d.
 
   pure integer function rule_lanes(n, d)
+    implicit none
 
 ! Parameters
     integer, value :: n, d
@@ -1790,13 +1952,18 @@ contains
       rule_lanes = tri_start(r + 1) - tri_start(r)
     end if
     rule_lanes = 4*((rule_lanes + 3)/4)
+
+! Finished
+    return
   end function rule_lanes
+
 
 !=========================================================================================
 ! Far rule (rule_lanes) of fam: nq points y; weights w (lane, 1:4, point) = f dS, div f
 ! dS (rotated: n x f), wn (lane, 1:3, point) = n x f dS; padding zero.
 
   pure subroutine rule_weights(fam, n, d, nl, nq, y, w, wn)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: fam
@@ -1858,7 +2025,11 @@ contains
       w(1:nv, :, q) = 0
       if (present(wn)) wn(1:nv, :, q) = 0
     end do
+
+! Finished
+    return
   end subroutine rule_weights
+
 
 !=========================================================================================
 ! Far-rule potentials at x (eq. 12.17) of the weights ws at ys: A, Phi if ops has L or
@@ -1866,6 +2037,7 @@ contains
 
   pure subroutine lane_potentials(k, x, nl, ys, ws, nv, ops, ar, ai, pr, pi, dr, di, &
        cr, ci)
+    implicit none
 
 ! Parameters
     complex(dp), value :: k
@@ -1947,12 +2119,17 @@ contains
         end do
       end if
     end do
+
+! Finished
+    return
   end subroutine lane_potentials
+
 
 !=========================================================================================
 ! t (lane, a, 1) += w (a, 1:3).xr (lane, 1:3), t (lane, a, 2) with xi; a = 1 .. nbt.
 
   pure subroutine lane_dot(nbt, nv, w, xr, xi, t)
+    implicit none
 
 ! Parameters
     integer, value :: nbt, nv
@@ -1970,13 +2147,18 @@ contains
              w(a, 2)*xi(l0:l0 + 3, 2) + w(a, 3)*xi(l0:l0 + 3, 3)
       end do
     end do
+
+! Finished
+    return
   end subroutine lane_dot
+
 
 !=========================================================================================
 ! Far blocks by the far rule (n, d, nl) on both triangles: per test point the source
 ! potentials, then test sums t (source lane, test function, part).
 
   pure subroutine far_blocks(ft, fs, k, ops, n, d, nl, zl, znl, zk, znk)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
@@ -2031,7 +2213,11 @@ contains
         if (o(4)) znk(ia, ib) = cmplx(t(ib, ia, 11), t(ib, ia, 12), dp)
       end do
     end do
+
+! Finished
+    return
   end subroutine far_blocks
+
 
 !=========================================================================================
 ! Potentials at points x off the surface (eq. 12.17): a = int g f dS, phi = int g div f
@@ -2040,6 +2226,7 @@ contains
 ! point too far for the curvature; order <= 0 and kd > kd_max.
 
   pure subroutine pm_cpotentials(fs, k, npts, x, order, a, phi, dphi, c, status)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: fs
@@ -2118,13 +2305,18 @@ contains
       end do
     end do
     status = pm_status_ok
+
+! Finished
+    return
   end subroutine pm_cpotentials
+
 
 !=========================================================================================
 ! Frozen orders of fs at x, sampled distance / diameter rr: near, distance band ir and
 ! remainder nrem; far, ir 0 and rule degree d.
 
   pure subroutine pm_cpoint_order(fs, x, kd, rr, ir, nrem, d)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: fs
@@ -2148,7 +2340,11 @@ contains
     ib = 1 + count(rr.ge.point_far)
     d = max(pm_cfar_degree(rr, kd, fs%p, fs%rot), point_d(ib))
     if (fs%rot .and. ib.eq.3) d = max(d, point_dr(1 + count(kd.gt.point_dk)))
+
+! Finished
+    return
   end subroutine pm_cpoint_order
+
 
 !=========================================================================================
 ! Plane-wave moments pm (3, nbf, nd) = int f exp(ik d.y) dS (rot: n x f).  order <= 0:
@@ -2157,6 +2353,7 @@ contains
 ! and kd > kd_max.
 
   pure subroutine pm_cpw(fam, k, nd, dirs, order, rot, pm, status)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: fam
@@ -2212,13 +2409,18 @@ contains
       end do
     end do
     status = pm_status_ok
+
+! Finished
+    return
   end subroutine pm_cpw
+
 
 !=========================================================================================
 ! Near blocks: outer sinh rule of pm_near_tri (order n) on the curved test triangle,
 ! source potentials by pm_cnear (remainder nrem).  Invalid argument: gap <= gap_min dm.
 
   pure subroutine near_blocks(ft, fs, k, ops, n, nrem, zl, znl, zk, znk, status)
+    implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: ft, fs
@@ -2363,6 +2565,9 @@ contains
     if (iand(ops, 4).ne.0) zk(1:nbt, 1:nbs) = ck(1:nbt, 1:nbs)
     if (iand(ops, 8).ne.0) znk(1:nbt, 1:nbs) = cnk(1:nbt, 1:nbs)
     status = pm_status_ok
+
+! Finished
+    return
 
   contains
 

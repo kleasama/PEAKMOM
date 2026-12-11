@@ -104,18 +104,24 @@ contains
 ! True if order is 0 to 64.
 
   pure logical function opts_ok(o)
+    implicit none
 
 ! Parameters
     type(pm_opts), intent(in) :: o
 
     opts_ok = o%order.ge.0 .and. o%order.le.64
+
+! Finished
+    return
   end function opts_ok
+
 
 !=========================================================================================
 ! Snap each pt vertex within eps onto an unmatched ps vertex, exact matches first (else
 ! two pt vertices could end on one point); nshared = distinct shared vertices.
 
   pure subroutine snap_pair(pt, ps, eps, nshared)
+    implicit none
 
 ! Parameters
     real(dp), intent(inout) :: pt(3, 3)
@@ -147,7 +153,11 @@ contains
         end do
       end do
     end do
+
+! Finished
+    return
   end subroutine snap_pair
+
 
 !=========================================================================================
 ! Classify T = pt0, T' = ps0 (checked; dm larger diameter, tsum, ssum vertex sums,
@@ -159,6 +169,7 @@ contains
 
   pure subroutine pm_classify(pt0, ps0, dm, kabs, opts, tsum, ssum, trad, srad, pc, &
        status)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt0(3, 3), ps0(3, 3), tsum(3), ssum(3)
@@ -198,13 +209,18 @@ contains
     else
       pc%kind = pm_kind_touch
     end if
+
+! Finished
+    return
   end subroutine pm_classify
+
 
 !=========================================================================================
 ! Parts of T = pt0, T' = ps0, order p (pm_pair_moments of classified pair).
 
   pure subroutine pm_mom_pair(pt0, ps0, p, k, parts, opts, a, b, c, d, status, &
        g, with_g)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt0(3, 3), ps0(3, 3)
@@ -237,7 +253,11 @@ contains
          tri_radius(ps0), pc, status)
     if (status.ne.pm_status_ok) return
     call pm_pair_moments(pc, p, k, parts, opts, a, b, c, d, status, g, with_g)
+
+! Finished
+    return
   end subroutine pm_mom_pair
+
 
 !=========================================================================================
 ! Parts of pc, order p.  With g: far pair wanting B, C, D returns G_ij = int_T N_i
@@ -245,6 +265,7 @@ contains
 
   pure subroutine pm_pair_moments(pc, p, k, parts, opts, a, b, c, d, status, &
        g, with_g)
+    implicit none
 
 ! Parameters
     type(pm_pair), intent(in) :: pc
@@ -309,24 +330,34 @@ contains
       end if
     end do
     if (.not.ok) status = pm_err_nonfinite_input
+
+! Finished
+    return
   end subroutine pm_pair_moments
+
 
 !=========================================================================================
 ! True if all z finite.
 
   pure logical function finite_block(z)
+    implicit none
 
 ! Parameters
     complex(dp), intent(in) :: z(:, :)
 
     finite_block = all(ieee_is_finite(real(z))) .and. all(ieee_is_finite(aimag(z)))
+
+! Finished
+    return
   end function finite_block
+
 
 !=========================================================================================
 ! Near, remainder, point order at |k| diam kd: opts%order if positive (not the
 ! remainder), else the frozen table.
 
   pure integer function route_order(opts, route, kd)
+    implicit none
 
 ! Parameters
     type(pm_opts), intent(in) :: opts
@@ -347,7 +378,11 @@ contains
     case default
       route_order = frz_point
     end select
+
+! Finished
+    return
   end function route_order
+
 
 !=========================================================================================
 ! Fast preset (order -1): one order for the whole pair from the point-count ladder of a
@@ -357,6 +392,7 @@ contains
 ! (3 points).
 
   pure integer function pm_fast_order(pt, ps, k, curl)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
@@ -382,13 +418,18 @@ contains
     else
       pm_fast_order = 2
     end if
+
+! Finished
+    return
   end function pm_fast_order
+
 
 !=========================================================================================
 ! Far degree at |k| diam kd, distance ratio r: opts%order if positive, else frz_far;
 ! r < 0: far edge, frz_fedge.
 
   pure integer function far_degree(opts, kd, r)
+    implicit none
 
 ! Parameters
     type(pm_opts), intent(in) :: opts
@@ -401,7 +442,11 @@ contains
     else
       far_degree = frz_far(count(kd.gt.frz_kd) + 1, count(r.ge.frz_r) + 1)
     end if
+
+! Finished
+    return
   end function far_degree
+
 
 !=========================================================================================
 ! Touching order of pt, ps (shared vertices exactly equal): opts%order if positive; else
@@ -411,6 +456,7 @@ contains
 ! cone), 0 if the planes' line enters both cones.
 
   pure integer function touch_order(opts, pt, ps)
+    implicit none
 
 ! Parameters
     type(pm_opts), intent(in) :: opts
@@ -466,6 +512,9 @@ contains
     end if
     if (a.lt.frz_angle) touch_order = frz_narrow
 
+! Finished
+    return
+
   contains
 
     ! Degrees between u, v.
@@ -486,11 +535,13 @@ contains
     end function cone
   end function touch_order
 
+
 !=========================================================================================
 ! B_ij = int_{edge l of T} N_i int_T' g N_j (T = pt, T' = ps): touching if an end is a
 ! T' vertex; near if distance/diameter < far_ratio; else far.
 
   pure subroutine edge_block(pt, l, ps, p, k, opts, b)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
@@ -524,12 +575,17 @@ contains
     else
       call pm_far_edge(pt, l, ps, p, k, far_degree(opts, kd, -1.0_dp), b)
     end if
+
+! Finished
+    return
   end subroutine edge_block
+
 
 !=========================================================================================
 ! S_j = int_T' g N_j, S'_j = int_T' dg/dn' N_j, grad S_j (T' = ps0) at pts(:, i).
 
   pure subroutine pm_mom_point(ps0, p, k, pts, opts, s, sp, gs, status)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: ps0(3, 3), pts(:, :)
@@ -562,13 +618,18 @@ contains
     if (.not.(finite_block(s(1:m, 1:np)) .and. finite_block(sp(1:m, 1:np)) .and. &
          finite_block(gs(1, 1:m, 1:np)) .and. finite_block(gs(2, 1:m, 1:np)) .and. &
          finite_block(gs(3, 1:m, 1:np)))) status = pm_err_nonfinite_input
+
+! Finished
+    return
   end subroutine pm_mom_point
+
 
 !=========================================================================================
 ! P_j(d) = int_T' N_j exp(ik d.y) (T' = ps), unit d = dirs(:, i), collapsed rule of
 ! order pm_pw_order (or opts%order).
 
   pure subroutine pm_mom_pw(ps, p, k, dirs, opts, pmom, status)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: ps(3, 3), dirs(:, :)
@@ -594,13 +655,18 @@ contains
     call pm_pw_eval(ps, p, k, dirs, n, pmom)
     status = pm_status_ok
     if (.not.finite_block(pmom(1:m, 1:size(dirs, 2)))) status = pm_err_nonfinite_input
+
+! Finished
+    return
   end subroutine pm_mom_pw
+
 
 !=========================================================================================
 ! Input status of one triangle ps: 1 <= p <= 3, valid options, finite k, |k| dm <=
 ! max_kdiam; dm its diameter.
 
   pure subroutine source_check(ps, p, k, opts, dm, status)
+    implicit none
 
 ! Parameters
     real(dp), intent(in) :: ps(3, 3)
@@ -621,6 +687,9 @@ contains
     call tri_check(ps, dm, cond, status)
     if (status.ne.pm_status_ok) return
     if (abs(k)*dm.gt.max_kdiam) status = pm_err_invalid_argument
+
+! Finished
+    return
   end subroutine source_check
 
 end module pm_moments
