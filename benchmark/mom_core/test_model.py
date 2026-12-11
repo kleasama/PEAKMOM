@@ -20,7 +20,7 @@ import engine as en                 # noqa: E402
 import model as mo                  # noqa: E402
 import series as se                 # noqa: E402
 import view                         # noqa: E402
-from sphere import icosphere        # noqa: E402
+from geometry import icosphere      # noqa: E402
 
 P, T = icosphere(1)
 UNIT = (lambda m: m/np.linalg.norm(m, axis=1)[:, None])

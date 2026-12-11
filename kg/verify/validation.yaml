@@ -2,7 +2,7 @@
 - id: contract.accuracy
   is: error <= 1e-6 against order 32; good and fair triangles; kd 0.5-24; every class
   doc: [ch:accuracy, tab:limits]
-  src: [benchmark/gates/accuracy.py]
+  src: [benchmark/gates/accuracy.py, benchmark/curved/accuracy.py#tri]
   val: {target: 1e-6, truth_order: 32, seeds: [1, 2, 4, 5], kd: [0.5, 3, 12, 24]}
   uses: [contract.mesh]
   reuse: true
@@ -17,9 +17,9 @@
   src: [kernel/test/gen/reference.py]
   reuse: true
 - id: val.sphere
-  is: PEC sphere EFIE, MFIE, CFIE vs Mie
+  is: PEC sphere EFIE, MFIE, CFIE vs Mie; ctest benchmark gates
   doc: [tab:scripts]
-  src: [benchmark/sphere/sphere.py, benchmark/sphere/mie.py]
+  src: [benchmark/sphere/icosphere.py#check, benchmark/sphere/mie.py]
   reuse: true
 - id: val.instr
   is: callgrind instruction counts; 0.5 % gate vs gates/instr.json
@@ -44,5 +44,5 @@
 - id: val.icosphere
   is: icosphere fill cost per level; unit sphere, RWG, ka 4.5, L|nK, frozen; instr and wall time
   doc: [ch:bench, tab:bench]
-  src: [benchmark/gates/instr.py, benchmark/sphere/sphere.py#icosphere]
+  src: [benchmark/gates/instr.py, benchmark/curved/geometry.py#icosphere]
   uses: [bench.solve]

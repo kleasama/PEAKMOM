@@ -46,7 +46,7 @@ jobs:
       - run: make build
       - run: make test && test -f kernel/build/release/inst/lib/cmake/peakmom/peakmomConfig.cmake
       - run: python3 benchmark/gates/accuracy.py --n 3
-      - run: python3 benchmark/sphere/sphere.py --levels 1 --ka 1
+      - run: python3 benchmark/sphere/icosphere.py --level 1 --ka 1 --form 'L,nK,L|nK'
       - run: make curved
       # C engine benchmarks, default runs
       - run: python3 benchmark/sphere/layered.py

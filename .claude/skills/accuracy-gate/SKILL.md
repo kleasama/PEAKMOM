@@ -11,7 +11,7 @@ description: Prove a PEAKMOM kernel change keeps the 1e-6 contract and cost. Use
 | contract | `python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --seed S`, S = 1, 2, 4, 5 | exit 0 each |
 | cost | `make build MARCH=`, then `python3 benchmark/gates/instr.py --compare benchmark/gates/instr.json` | exit 0 (rise <= 0.5 %) |
 | cost fell | same, exit 2 | `--save benchmark/gates/instr.json`; commit it |
-| physics | `python3 benchmark/sphere/sphere.py --levels 1 --ka 1` | matches Mie |
+| physics | `python3 benchmark/sphere/icosphere.py --level 1 --ka 1 --form 'L,nK,L|nK'` | matches Mie |
 
 Order change:
 1. Edit `frz_*` in `kernel/src/pm_moments.f90` only. No run-time ladder, estimate or tol.

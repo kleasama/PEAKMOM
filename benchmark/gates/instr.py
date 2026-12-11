@@ -26,7 +26,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, os.pardir, os.pardir)
-sys.path.insert(0, os.path.join(ROOT, 'benchmark', 'sphere'))
+sys.path.insert(0, os.path.join(ROOT, 'benchmark', 'curved'))
 CLASSES = ('self', 'edge', 'vertex', 'near', 'far', 'point', 'pw')
 COLS = ('2.4', '24')
 
@@ -72,17 +72,17 @@ if __name__ == '__main__':
         if base.get('library') != os.path.basename(a.lib):
             sys.exit(f'baseline of {base.get("library")}, library {os.path.basename(a.lib)}')
         a.pairs, a.level = base['pairs'], base['level']
-    from sphere import icosphere, Mesh
+    from geometry import icosphere
     with tempfile.TemporaryDirectory() as tmp:
         exe = os.path.join(tmp, 'instr')
         subprocess.check_call(['cc', '-O1', '-o', exe, os.path.join(HERE, 'instr.c'), '-I' + os.path.join(ROOT, 'kernel'),
                                os.path.abspath(a.lib), '-Wl,-rpath,' + os.path.dirname(os.path.abspath(a.lib)), '-lm'])
-        mesh = Mesh(*icosphere(a.level))
-        nt = len(mesh.V)
+        P, T = icosphere(a.level)
+        V, nt = P[T], len(T)
         fn = os.path.join(tmp, 'mesh.txt')
         with open(fn, 'w') as f:
             f.write(f'{nt}\n')
-            np.savetxt(f, mesh.V.reshape(nt, 9), fmt='%.17g')
+            np.savetxt(f, V.reshape(nt, 9), fmt='%.17g')
         c, out = measure(exe, fn, nt, a.pairs)
     print(f'PEAKMOM instruction counts ({os.path.basename(a.lib)}, callgrind): per pair, point or direction, the '
           f'difference between 2n and n identical ones over n, n = {a.pairs}\n')

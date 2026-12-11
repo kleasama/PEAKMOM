@@ -4,7 +4,7 @@
 # curved       curved prototype tests, coverage >= 95 %
 # bench        timings -> reports/bench.md
 # bench-instr  callgrind counts -> reports/instr.md (build MARCH= first)
-# validate     sphere, layered, PIFA, patch, icosphere -> reports/
+# validate     layered, PIFA, patch, icosphere -> reports/
 # all          clean build test bench validate
 # PRESET release | debug;  MARCH auto (AVX2 + FMA if host has them) | empty (SSE2) | -march value
 PRESET ?= release
@@ -48,7 +48,6 @@ bench-instr: | $(R)
 	$(PY) $(B)/gates/instr.py | tee $(R)/instr.md
 
 validate: | $(R)
-	$(PY) $(B)/sphere/sphere.py --levels 2,3 | tee $(R)/sphere.md
 	$(PY) $(B)/sphere/layered.py --levels 2,3 | tee $(R)/layered.md
 	$(PY) $(B)/pifa/conformal.py --p 1,2 | tee $(R)/pifa.md
 	$(PY) $(B)/patch/inset.py --cell 1,0.5 | tee $(R)/patch.md

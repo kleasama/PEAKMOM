@@ -45,7 +45,7 @@ class Problem:
     """Icosphere of radius a at level `level`, RT degree p: triangles V, tables, signed unknown map."""
 
     def __init__(self, level, p, a=1.0, flat=0):
-        from sphere import icosphere
+        from geometry import icosphere
         P, T = icosphere(level)
         P, T = subdivide(P, T, flat)
         self.V, self.T, self.p, self.a = a*P[T], T, p, a
@@ -115,11 +115,27 @@ def cuts(R):
 
 # ---- Solve
 
+def openblas():
+    """(get, set) of the thread count of the OpenBLAS of SciPy, or None."""
+    import ctypes
+    import glob
+    import scipy
+    d = os.path.dirname(scipy.__file__)
+    for path in glob.glob(os.path.join(d, '.libs', '*openblas*')) + glob.glob(d + '.libs/*openblas*'):
+        lib = ctypes.CDLL(path)
+        for p in ('openblas_', 'scipy_openblas_'):
+            if hasattr(lib, p + 'set_num_threads'):
+                return getattr(lib, p + 'get_num_threads'), getattr(lib, p + 'set_num_threads')
+    return None
+
+
 def solve(Z, V, solver, tol, restart, threads):
-    """Solution, iterations (0: LU).  Z is overwritten by LU."""
+    """Solution, iterations (0: LU).  Z is overwritten by LU.  BLAS on at most `threads` threads."""
     from scipy.linalg import lapack
-    from sphere import blas_threads, BLAS
-    old = blas_threads(threads)
+    blas = openblas()
+    old = blas[0]() if blas else 0
+    if old:
+        blas[1](min(threads, old))
     try:
         if solver == 'lu':
             lu, piv, info = lapack.zgetrf(Z, overwrite_a=1)
@@ -138,8 +154,8 @@ def solve(Z, V, solver, tol, restart, threads):
             raise np.linalg.LinAlgError(f'gmres no convergence after {it[0]} iterations')
         return x, it[0]
     finally:
-        if old and BLAS:
-            BLAS[2](old)
+        if old:
+            blas[1](old)
 
 
 # ---- One run
@@ -325,6 +341,8 @@ def check():
     k1 = run(args(level=2, dir=(90.0, 30.0), pol=45.0))[0]
     gate('rotated wave vs z wave, far L2 ratio - 1', abs(k1['far_l2']/k0['far_l2'] - 1), 0.1)
     gate('level 2 CFIE far L2 vs Mie, ka 1', k0['far_l2'], 3e-2)
+    for fm in ('L', 'nK'):
+        gate(f'level 2 {fm} far L2 vs Mie, ka 1', run(args(level=2, form=fm))[0]['far_l2'], 3e-2)
     k2 = run(args(level=2, eps='1+0.2j'))[0]
     gate('lossy medium eps 1+0.2j, far L2 vs Mie', k2['far_l2'], 3e-2)
     k3 = run(args(level=2, solver='gmres', tol=1e-8))[0]

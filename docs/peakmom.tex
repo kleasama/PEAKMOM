@@ -482,7 +482,7 @@ CFIE \eqref{eq:cfie} & 9; \code{L|nK} & $\alpha\eta Z^{L}_{ab}+(1-\alpha)\eta\bi
 Plane wave $\vc E^{inc}=E_0\hat{\vc e}\,e^{\ii k\hat{\vc d}\cdot\vc r}$, $\vc H^{inc}=\eta^{-1}\hat{\vc d}\times\vc E^{inc}$:
 $V^E_a=E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$,
 $V^H_a=\frac{E_0}{\eta}\sum_j\big(\vc f_a(p_j)\cdot(\nrm\times(\hat{\vc d}\times\hat{\vc e}))\big)P_j(\hat{\vc d})$.
-\code{benchmark/sphere/sphere.py} checks all three ($\alpha=\tfrac12$) against the Mie series.
+\code{benchmark/sphere/icosphere.py} checks all three ($\alpha=\tfrac12$) against the Mie series.
 
 \paragraph{Penetrable body (PMCHWT).}
 Body ($k_2$, $\eta_2$) in medium 1 ($k_1$, $\eta_1$). With the principal-value blocks of both media:
@@ -1947,10 +1947,9 @@ generators in \code{kernel/src/gen} and \code{kernel/test/gen}. Each script runs
 \toprule
 folder & script & purpose\\
 \midrule
-\code{sphere} & \code{icosphere.py} & PEC sphere benchmark (Chapter~\ref{ch:bench}).\\
+\code{sphere} & \code{icosphere.py} & PEC sphere by EFIE, MFIE, CFIE against Mie (Chapter~\ref{ch:bench}).\\
 & \code{layered.py} & Layered sphere against its exact series \code{series.py} (Section~\ref{sec:layered}); \code{coated.json}: coated sphere.\\
 & \code{wizard.py} & Window for the layered sphere: spec, run, plots (Section~\ref{sec:wizard}).\\
-& \code{sphere.py} & PEC sphere by EFIE, MFIE, CFIE against the Mie series.\\
 & \code{mie.py} & Mie series (module).\\
 \code{pifa} & \code{conformal.py} & Conformal PIFA, flat and curved, on the engine (Section~\ref{sec:pifa}).\\
 \code{patch} & \code{inset.py} & Inset-fed patch, system T, delta gap on the wall strip (Section~\ref{sec:patch}).\\

@@ -27,7 +27,7 @@ import engine as en                                     # noqa: E402
 import model as mo                                      # noqa: E402
 import series as se                                     # noqa: E402
 import view                                             # noqa: E402
-from sphere import icosphere                            # noqa: E402
+from geometry import icosphere                          # noqa: E402
 
 DEFAULT = dict(k0=2.0, background=(1, 1),
                layers=[dict(r=1.0, eps=2.5, mu=1.0, level=2), dict(r=0.6, material='pec', level=2)],

@@ -12,16 +12,25 @@ import tempfile
 
 import numpy as np
 
-PHYS = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'sphere')
-CHILD = ('import sys, numpy as np; sys.path.insert(0, sys.argv[1]); import sphere as s; '
-         'm = s.Mesh(*s.icosphere(1)); '
-         'np.save(sys.argv[2], np.stack([b for k in (4.5, 4.5 + 0.5j) '
-         'for b in s.slots(m, k, s.pm.L | s.pm.NK).values()]))')
+B = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir)
+PATHS = [os.path.join(B, os.pardir, 'kernel'), os.path.join(B, 'curved')]
+CHILD = """import sys, numpy as np
+sys.path[:0] = sys.argv[1:3]
+import peakmom as pm
+from geometry import icosphere
+P, T = icosphere(1)
+V, n = P[T], len(T)
+out = []
+for k in (4.5, 4.5 + 0.5j):
+    r = [[pm.tested_pair(V[t], V[s], k, ops=pm.L | pm.NK) for s in range(n)] for t in range(n)]
+    out += [np.block([[c[op] for c in row] for row in r]) for op in r[0][0]]
+np.save(sys.argv[3], np.stack(out))
+"""
 
 
 def blocks(lib, out):
     env = dict(os.environ, PEAKMOM_DLL=os.path.abspath(lib))
-    subprocess.run([sys.executable, '-c', CHILD, PHYS, out], env=env, check=True)
+    subprocess.run([sys.executable, '-c', CHILD, *PATHS, out], env=env, check=True)
     return np.load(out)
 
 

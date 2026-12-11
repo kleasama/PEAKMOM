@@ -10,23 +10,23 @@ max|Z - Z*| / max(max|Z*|, 1e-3 max|L*|) over the four blocks; truth Z* at order
 agrees within target/10.  Exit 1 when a good or fair pair exceeds --target.
 """
 import argparse
+import importlib.util
 import os
 import sys
 
 import numpy as np
 
-sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, 'kernel'), os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'sphere')]
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, os.pardir, os.pardir, 'kernel'))
+sys.path.append(os.path.join(HERE, os.pardir, 'curved'))
 import peakmom as pm  # noqa: E402
+_spec = importlib.util.spec_from_file_location('curved_accuracy', os.path.join(HERE, os.pardir, 'curved', 'accuracy.py'))
+ca = importlib.util.module_from_spec(_spec)       # curved/accuracy.py: same name as this script
+_spec.loader.exec_module(ca)
+error, fold, rot = ca.error, ca.fold, ca.rot
 
 CLASSES = ('self', 'edge', 'edge-small', 'vertex', 'vertex-small', 'near', 'close', 'far')
 SHAPES = ('good', 'fair', 'thin')
-
-
-def rot(axis, ang):
-    x, y, z = np.asarray(axis, float)/np.linalg.norm(axis)
-    c, s, C = np.cos(ang), np.sin(ang), 1 - np.cos(ang)
-    return np.array([[c + x*x*C, x*y*C - z*s, x*z*C + y*s], [y*x*C + z*s, c + y*y*C, y*z*C - x*s],
-                     [z*x*C - y*s, z*y*C + x*s, c + z*z*C]])
 
 
 def normal(P):
@@ -36,27 +36,13 @@ def normal(P):
 
 def tri(rng, shape):
     """Diameter-1 triangle: good (angles > 15 deg), fair (height 0.05-0.3), thin (height 1e-6-1e-2)."""
-    while True:
-        P = rng.normal(size=(3, 3))
-        P /= max(np.linalg.norm(P[i] - P[j]) for i in range(3) for j in range(i))
-        e = [P[(i + 1) % 3] - P[i] for i in range(3)]
-        if min(np.degrees(np.arccos(-e[i] @ e[i - 1]/np.linalg.norm(e[i])/np.linalg.norm(e[i - 1])))
-               for i in range(3)) > 15:
-            break
+    P = ca.tri(rng, shape, 15)
     if shape == 'good':
         return P
     e1, n = (P[1] - P[0])/np.linalg.norm(P[1] - P[0]), normal(P)
     h = 10**rng.uniform(np.log10(0.05), np.log10(0.3)) if shape == 'fair' else 10**rng.uniform(-6, -2)
     apex = (rng.uniform(0.2, 0.8), 1.0, 0.5)[rng.integers(3)]
     return np.array([P[0], P[0] + e1, P[0] + apex*e1 + h*np.cross(n, e1)])
-
-
-def fold(T, ang):
-    """Partner on edge (T[1], T[2]) with dihedral opening angle ang (pi: coplanar)."""
-    a, b, c = T[1], T[2], T[0]
-    ax = b - a
-    m = a + ((c - a) @ ax)/(ax @ ax)*ax
-    return np.array([b, a, m + rot(ax, np.pi - ang) @ (m - c)])
 
 
 def dist(A, B):
@@ -133,10 +119,6 @@ def draw(rng, cls, T, shape):
 def blocks(T, S, k, order):
     r = pm.tested_pair(T, S, k, ops=pm.L | pm.NL | pm.K | pm.NK, order=order)
     return np.array([r[x] for x in ('L', 'nL', 'K', 'nK')])
-
-
-def error(Z, ref):
-    return np.abs(Z - ref).max()/max(np.abs(ref).max(), 1e-3*np.abs(ref[0]).max())
 
 
 if __name__ == '__main__':

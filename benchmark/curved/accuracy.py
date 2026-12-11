@@ -29,9 +29,18 @@ def rot(axis, ang):
                      [z*x*C - y*s, z*y*C + x*s, c + z*z*C]])
 
 
-def tri(rng, shape):
-    """Diameter-1 triangle: regular (least angle > 30 deg) or skew (15 to 30 deg)."""
-    lo, hi = (30, 61) if shape == 'regular' else (15, 30)
+def fold(T, ang):
+    """Partner on edge (T[1], T[2]) with dihedral opening angle ang (pi: coplanar)."""
+    a, b, c = T[1], T[2], T[0]
+    ax = b - a
+    m = a + ((c - a) @ ax)/(ax @ ax)*ax
+    return np.array([b, a, m + rot(ax, np.pi - ang) @ (m - c)])
+
+
+def tri(rng, shape, lo=None, hi=61):
+    """Diameter-1 triangle with least angle in (lo, hi) deg; shape regular: (30, 61), skew: (15, 30)."""
+    if lo is None:
+        lo, hi = (30, 61) if shape == 'regular' else (15, 30)
     while True:
         P = rng.normal(size=(3, 3))
         P /= max(np.linalg.norm(P[i] - P[j]) for i in range(3) for j in range(i))
@@ -89,11 +98,7 @@ def draw(rng, cls, shape):
         return curved(T, None, 1.0, rnd), 0.0
     if cls in ('edge', 'edge-small'):
         ang = np.radians(rng.uniform(20, 180) if cls == 'edge' else rng.uniform(5, 20))
-        a, b, c = T[1], T[2], T[0]
-        ax = b - a
-        m = a + ((c - a) @ ax)/(ax @ ax)*ax
-        Q = np.array([b, a, m + rot(ax, np.pi - ang) @ (m - c)])
-        return curved(T, Q, min(1.0, ang), rnd), 0.0            # a narrow wedge leaves less room
+        return curved(T, fold(T, ang), min(1.0, ang), rnd), 0.0            # a narrow wedge leaves less room
     if cls == 'vertex':
         while True:
             Q = tri(rng, shape)

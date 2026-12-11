@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'sphere')]
 import engine as en                 # noqa: E402
 from engine import pm               # noqa: E402
-from sphere import icosphere        # noqa: E402
+from geometry import icosphere      # noqa: E402
 
 K = 1.3 + 0.05j
 UNIT = (lambda m: m/np.linalg.norm(m, axis=1)[:, None])

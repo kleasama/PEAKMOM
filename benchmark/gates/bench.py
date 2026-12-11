@@ -12,9 +12,9 @@ import time
 
 import numpy as np
 
-sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, 'kernel'), os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'sphere')]
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, d) for d in (os.path.join(os.pardir, 'kernel'), 'curved')]
 import peakmom as pm  # noqa: E402
-from sphere import icosphere  # noqa: E402
+from geometry import icosphere  # noqa: E402
 
 
 def steady():
