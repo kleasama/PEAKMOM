@@ -33,8 +33,6 @@ def presets(new, old):
 
 if __name__ == '__main__':
     p = presets(env_after(os.path.join(HERE, 'oneapi.bat')), dict(os.environ))
-    if 'ONEAPI_ROOT' not in {**os.environ, **p['configurePresets'][0]['environment']}:
-        sys.exit('userpresets.py: oneapi.bat set no oneAPI environment')
     with open(OUT, 'w') as f:
         json.dump(p, f, indent=2)
     print('wrote', os.path.normpath(OUT))
