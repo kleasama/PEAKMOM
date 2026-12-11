@@ -8,7 +8,7 @@ module test_common
   use pm_kinds, only: dp
   use pm_geom, only: cross3
 ! Interfaces
-  use pm_api, only: peakmom_eval_tested_pair
+  use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_tested_pair_curved
   use pm_moments, only: pm_opts, pm_mom_pair
   use pm_cnear, only: pm_cnear_static, pm_cnear_nd, pm_cnear_gmax
   use pm_quadrature, only: pm_gauss_1d
@@ -19,9 +19,11 @@ module test_common
   private
 
 ! Declare the public entities.
-  public :: vt, vs, unit, k
+  public :: vt, vs, unit, k, cls, bound, kcr, kci, kc, fa, fb, fc, near_shift, &
+       near_bulge
   public :: partner, nodes, check, rel, blocks, moments, opts, tri, area, mass
-  public :: run_checks, cnodes, blocks_close, moment_errors, shape_tables, diameter
+  public :: run_checks, cnodes, cblocks, blocks_close, moment_errors, shape_tables, &
+       diameter
 
 ! Constant definitions
   real(c_double), parameter :: vt(9) = [0.1_dp, -0.2_dp, 0.3_dp, 1.2_dp, 0.1_dp, &
@@ -31,6 +33,24 @@ module test_common
   real(c_double), parameter :: unit(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
        0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp]
   real(c_double), parameter :: k = 3.0_dp
+! Target of the default orders.
+  real(dp), parameter :: bound = 1.0e-6_dp
+  character(len=6), parameter :: cls(5) = [character(len=6) :: 'self', 'edge', 'vertex', &
+       'near', 'far']
+! Curved suites.  Parts of kc as named constants: ifx 2026 reads %re, %im of a named
+! constant as 0.
+  real(dp), parameter :: kcr = 1.5_dp, kci = 0.3_dp
+  complex(dp), parameter :: kc = (kcr, kci)
+! Flat touching triangles: fa, edge neighbour fb, vertex neighbour fc.
+  real(dp), parameter :: fa(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.1_dp, &
+       0.3_dp, 0.9_dp, 0.05_dp]
+  real(dp), parameter :: fb(9) = [1.0_dp, 0.0_dp, 0.1_dp, 1.2_dp, 0.9_dp, -0.2_dp, &
+       0.3_dp, 0.9_dp, 0.05_dp]
+  real(dp), parameter :: fc(9) = [0.0_dp, 0.0_dp, 0.0_dp, -0.7_dp, 0.6_dp, 0.2_dp, &
+       -0.5_dp, -0.6_dp, 0.1_dp]
+! Near pair: source = test triangle moved by near_shift; mid-node shifts near_bulge.
+  real(dp), parameter :: near_shift(3) = [0.1_dp, 0.05_dp, 0.2_dp]
+  real(dp), parameter :: near_bulge(2) = [0.08_dp, 0.06_dp]
 
 ! Module variables
   integer :: nfail = 0
@@ -44,20 +64,20 @@ module test_common
 contains
 
 !=========================================================================================
-! The partner of vt in the pair class cls: self (vertices rotated), edge, vertex, near
-! or far.
+! The partner of vt in the pair class c: self (vertices rotated), edge, vertex, near or
+! far.
 
-  function partner(cls) result(vc)
+  function partner(c) result(vc)
     implicit none
 
 ! Parameters
-    character(len=*), intent(in) :: cls
+    character(len=*), intent(in) :: c
     real(c_double) :: vc(9)
 
 ! Local variables
     integer :: i
 
-    select case (cls)
+    select case (c)
     case ('self')
       vc = [vt(4:9), vt(1:3)]
     case ('edge')
@@ -70,7 +90,7 @@ contains
     case ('far')
       vc = vt + [([3.0_dp, 0.4_dp, 0.7_dp], i = 1, 3)]
     case default
-      error stop 'unknown pair class '//cls
+      error stop 'unknown pair class '//c
     end select
 
 ! Finished
@@ -195,20 +215,20 @@ contains
 
 
 !=========================================================================================
-! Status of the RWG blocks of u tested on v at k, families fa, fb (1 RWG, 2 n x RWG):
+! Status of the RWG blocks of u tested on v at k, families ft, fs (1 RWG, 2 n x RWG):
 ! z = L, nL, K, nK, r = identity terms of K, nK; ops sum of 1, 2, 4, 8; order 0 default.
 
-  integer function blocks(u, v, k, fa, fb, ops, order, z, r)
+  integer function blocks(u, v, k, ft, fs, ops, order, z, r)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: u(9), v(9)
     complex(dp), value :: k
-    integer, value :: fa, fb, ops, order
+    integer, value :: ft, fs, ops, order
     complex(c_double_complex), intent(inout), target :: z(3, 3, 4)
     real(c_double), intent(inout), target :: r(3, 3, 2)
 
-    blocks = peakmom_eval_tested_pair(u, v, k%re, k%im, fa, fb, 1, 3, 3, c_null_ptr, &
+    blocks = peakmom_eval_tested_pair(u, v, k%re, k%im, ft, fs, 1, 3, 3, c_null_ptr, &
          c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, ops, order, &
          c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), &
          c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
@@ -216,6 +236,36 @@ contains
 ! Finished
     return
   end function blocks
+
+
+!=========================================================================================
+! Status of the blocks of the curved pair xt, xs at kk through the C entry, as blocks;
+! test RWG, source family fs (1 RWG, the default; 2 n x RWG).
+
+  integer function cblocks(xt, xs, kk, ops, order, z, r, fs)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: xt(3, 6), xs(3, 6)
+    complex(dp), value :: kk
+    integer, value :: ops, order
+    complex(c_double_complex), intent(inout), target :: z(3, 3, 4)
+    real(c_double), intent(inout), target :: r(3, 3, 2)
+    integer, intent(in), optional :: fs
+
+! Local variables
+    integer :: f
+
+    f = 1
+    if (present(fs)) f = fs
+    cblocks = peakmom_eval_tested_pair_curved(xt, xs, kk%re, kk%im, 1, f, 1, 3, 3, &
+         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, ops, order, c_loc(z(1, 1, 1)), &
+         c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), c_loc(r(1, 1, 1)), &
+         c_loc(r(1, 1, 2)))
+
+! Finished
+    return
+  end function cblocks
 
 
 !=========================================================================================

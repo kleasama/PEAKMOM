@@ -18,29 +18,17 @@ program test_crot
        peakmom_eval_pw_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate, pm_cpoint, &
        pm_ctested_pair
-  use test_common, only: vt, vs, check, rel, blocks, run_checks, cnodes, blocks_close, &
-       moment_errors, shape_tables
+  use test_common, only: vt, vs, kcr, kci, kc, fa, fb, fc, near_shift, near_bulge, &
+       check, rel, blocks, cblocks, run_checks, cnodes, blocks_close, moment_errors, &
+       shape_tables
 
   implicit none
 
 ! Constant definitions
-! Parts of kc as named constants: ifx 2026 passes kc%re, kc%im of a named constant as 0.
-  real(dp), parameter :: kcr = 1.5_dp, kci = 0.3_dp
-  complex(dp), parameter :: kc = (kcr, kci)
 ! Families of the entry.
   integer, parameter :: tables = 0, rwg = 1, nxrwg = 2, nxtables = 3
-! Near pair: source = test triangle moved by near_shift; mid-node shifts near_bulge.
-  real(dp), parameter :: near_shift(3) = [0.1_dp, 0.05_dp, 0.2_dp]
-  real(dp), parameter :: near_bulge(2) = [0.08_dp, 0.06_dp]
 ! Field points: heights above the centroid of the source (near, far).
   real(dp), parameter :: hs(2) = [0.15_dp, 1.5_dp]
-! Flat touching triangles: fa, edge neighbour fb, vertex neighbour fc.
-  real(dp), parameter :: fa(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.1_dp, &
-       0.3_dp, 0.9_dp, 0.05_dp]
-  real(dp), parameter :: fb(9) = [1.0_dp, 0.0_dp, 0.1_dp, 1.2_dp, 0.9_dp, -0.2_dp, &
-       0.3_dp, 0.9_dp, 0.05_dp]
-  real(dp), parameter :: fc(9) = [0.0_dp, 0.0_dp, 0.0_dp, -0.7_dp, 0.6_dp, 0.2_dp, &
-       -0.5_dp, -0.6_dp, 0.1_dp]
 ! Curved touching triangles on z = z0 + (x^2 + 0.7 y^2) / 4: points, triangles (1, 2
 ! share an edge; 1, 3 a vertex).
   real(dp), parameter :: pt(3, 6) = reshape([0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
@@ -166,14 +154,16 @@ contains
     character(len=*), intent(in) :: name
 
 ! Local variables
-    integer :: p
+    integer :: p, i
 
     p = ichar(name(len(name):)) - ichar('0')
     select case (name)
     case ('weights')
       call weights()
-    case ('flat_1', 'flat_2', 'flat_3', 'flat_4', 'flat_5')
-      call flat(p)
+    case ('flat')
+      do i = 1, 5
+        call flat(i)
+      end do
     case ('near_reference')
       call near_reference()
     case ('near_orders')
@@ -186,8 +176,9 @@ contains
       call table_orders(p)
     case ('static_high')
       call static_high()
-    case ('mild_1', 'mild_2')
-      call mild(p)
+    case ('mild')
+      call mild(1)
+      call mild(2)
     case ('mild_path')
       call mild_path()
     case ('status')
@@ -241,29 +232,6 @@ contains
 ! Finished
     return
   end function surf
-
-
-!=========================================================================================
-! Status of the blocks of the curved pair xt, xs with the source n x RWG.
-
-  integer function rblocks(xt, xs, kk, ops, order, z, r)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: xt(3, 6), xs(3, 6)
-    complex(dp), value :: kk
-    integer, value :: ops, order
-    complex(c_double_complex), intent(inout), target :: z(3, 3, 4)
-    real(c_double), intent(inout), target :: r(3, 3, 2)
-
-    rblocks = peakmom_eval_tested_pair_curved(xt, xs, kk%re, kk%im, rwg, nxrwg, 1, 3, 3, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, ops, order, c_loc(z(1, 1, 1)), &
-         c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), c_loc(r(1, 1, 1)), &
-         c_loc(r(1, 1, 2)))
-
-! Finished
-    return
-  end function rblocks
 
 
 !=========================================================================================
@@ -341,7 +309,7 @@ contains
     if (ic.eq.4) s = vt + [near_shift, near_shift, near_shift]
     if (ic.eq.5) s = vs
     st = blocks(t, s, kc, rwg, nxrwg, 15, 0, zp, rp)
-    st = st + rblocks(cnodes(t, 0.0_dp), cnodes(s, 0.0_dp), kc, 15, 0, z, r)
+    st = st + cblocks(cnodes(t, 0.0_dp), cnodes(s, 0.0_dp), kc, 15, 0, z, r, nxrwg)
     call check(st.eq.0, 'flat pair, rotated source: status')
     call blocks_close(z, zp, merge(1.0e-8_dp, 1.0e-6_dp, ic.le.3), 1.0_dp, &
          'flat pair, rotated source, equals planar', .true.)
@@ -365,8 +333,8 @@ contains
     real(dp) :: r(3, 3, 2)
     integer :: st
 
-    st = rblocks(cnodes(vt, near_bulge(1)), cnodes(vt + [near_shift, near_shift, &
-         near_shift], near_bulge(2)), kc, 15, 0, z, r)
+    st = cblocks(cnodes(vt, near_bulge(1)), cnodes(vt + [near_shift, near_shift, &
+         near_shift], near_bulge(2)), kc, 15, 0, z, r, nxrwg)
     call check(st.eq.0, 'near pair, rotated source: status')
     call blocks_close(z, refb, 1.0e-9_dp, 0.0_dp, 'near pair, rotated, equals fine rules')
 
@@ -391,10 +359,12 @@ contains
     xt = cnodes(vt, near_bulge(1))
     xs = cnodes(vt, near_bulge(1))
     xs(3, :) = xs(3, :) + 0.03_dp
-    st = rblocks(xt, xs, kh, 15, 0, z, r) + rblocks(xt, xs, kh, 15, 28, zr, r)
+    st = cblocks(xt, xs, kh, 15, 0, z, r, nxrwg) + &
+         cblocks(xt, xs, kh, 15, 28, zr, r, nxrwg)
     call check(st.eq.0, 'close pair, rotated source: status')
     call blocks_close(z, zr, 1.0e-7_dp, 0.0_dp, 'close pair, rotated: frozen equals 28')
-    st = rblocks(xt, xs, kc, 15, -1, z, r) + rblocks(xt, xs, kc, 15, 28, zr, r)
+    st = cblocks(xt, xs, kc, 15, -1, z, r, nxrwg) + &
+         cblocks(xt, xs, kc, 15, 28, zr, r, nxrwg)
     call check(st.eq.0 .and. rel([z], [zr]).lt.1.0e-3_dp .and. &
          rel([z], [zr]).gt.1.0e-12_dp, 'close pair, rotated source: fast preset')
 
@@ -454,8 +424,8 @@ contains
     real(dp), target :: r(3, 3, 2), rr(3, 3, 2)
     integer :: st
 
-    st = rblocks(snodes(1), snodes(is), kc, 15, 0, z, r)
-    st = st + rblocks(snodes(1), snodes(is), kc, 15, 24, zr, rr)
+    st = cblocks(snodes(1), snodes(is), kc, 15, 0, z, r, nxrwg)
+    st = st + cblocks(snodes(1), snodes(is), kc, 15, 24, zr, rr, nxrwg)
     call check(st.eq.0, 'curved touching pair, rotated source: status')
     call blocks_close(z, zr, 1.0e-7_dp, 1.0_dp, 'touching, rotated: frozen equals 24', &
          .true.)
@@ -511,7 +481,7 @@ contains
            c_null_ptr, c_null_ptr, c_loc(f1(1, 1, 1)), c_null_ptr, 15, 0, &
            c_loc(y(1, 1, 1)), c_loc(y(1, 1, 2)), c_loc(y(1, 1, 3)), c_loc(y(1, 1, 4)), &
            c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
-      st = st + rblocks(xt, xs, kc, 15, 0, yr, rr)
+      st = st + cblocks(xt, xs, kc, 15, 0, yr, rr, nxrwg)
       call check(st.eq.0 .and. rel([y], [yr]).lt.1.0e-13_dp, &
            'rotated RWG tables equal NXRWG')
     end if
@@ -622,7 +592,7 @@ contains
 ! Phi, C at three points (remainder 8 x 8; RWG and n x RWG; gradient kernel on and off)
 ! and of the blocks of a near pair (order 8; ops 1 and 15) equal the literals within
 ! 1e-11.  Literals: this path; remainder 32 differs by <= 9e-10, the pair at order 24 by
-! <= 2e-8.  Forms c3^3, c3 c4 left out: 5e-8 to 1e-7 (review T1).
+! <= 2e-8.  Forms c3^3, c3 c4 left out: 5e-8 to 1e-7.
 
   subroutine mild_path()
     implicit none

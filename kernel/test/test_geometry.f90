@@ -8,13 +8,11 @@ program test_geometry
   use pm_geom, only: tri_diam, tri_radius
   use pm_moments, only: pm_opts, pm_pair, pm_classify, pm_snap, pm_kind_far, &
        pm_kind_near, pm_kind_touch
-  use test_common, only: vt, partner, tri, rel, check, blocks, moments, run_checks
+  use test_common, only: bound, vt, partner, tri, rel, check, blocks, moments, run_checks
 
   implicit none
 
 ! Constant definitions
-! Target of the default orders.
-  real(dp), parameter :: bound = 1.0e-6_dp
   complex(dp), parameter :: kc = (3.0_dp, 0.0_dp)
 
   call run_checks(one)
@@ -133,7 +131,7 @@ contains
       call moments(vj1, vc, 1, (24.94_dp, 0.0_dp), 1, 32, y, st2)
       call check(st.eq.0 .and. st2.eq.0 .and. adif(x, y).le.bound, &
            'slivers of a tip fan side by side: A within 1e-6 of order 32')
-    case ('folded_cap', 'folded_cap_swapped')
+    case ('folded_cap')
       ! A cap folded onto itself about half of its base (common edge, aspect 860): the
       ! edge from the apex runs beside the other triangle's edge.  B(3, 3) of edge 2
       ! against the independent integrator (quad over point potentials agrees to 1e-13).
@@ -145,22 +143,20 @@ contains
            -0.51623805308211_dp, -0.41139126811790666_dp, -0.410171333835878_dp, &
            0.3657189649345318_dp, -0.8621503950570155_dp, -0.272446870314377_dp]
       call moments(vj1, vc, 1, (10.0_dp, 0.0_dp), 2, 0, x, st)
-      if (name.eq.'folded_cap') then
-        call check(st.eq.0 .and. abs(x(3, 3, 3) - &
-             (6.161432142297085e-05_dp, 2.0973926490111275e-05_dp)).le. &
-             bound*1.02e-4_dp, 'folded cap sharing half its base: edge block within 1e-6')
-      else
-        call moments(vc, vj1, 1, (10.0_dp, 0.0_dp), 8, 0, y, st2)
-        d = 0
-        do i = 1, 3
-          d = max(d, rel([x(1:3, 1:3, 1 + i)], [transpose(y(1:3, 1:3, 5 + i))]))
-        end do
-        call check(st.eq.0 .and. st2.eq.0 .and. d.le.bound .and. &
-             maxval(abs(x(1:3, 1:3, 2:4))).gt.0, &
-             'folded cap swapped: D of the swap is B transposed')
-      end if
-    case ('near_edge_0', 'near_edge_1', 'near_edge_3', 'near_edge_4')
-      call near_edge(index('0134', name(11:11)), name(11:11))
+      call check(st.eq.0 .and. abs(x(3, 3, 3) - &
+           (6.161432142297085e-05_dp, 2.0973926490111275e-05_dp)).le. &
+           bound*1.02e-4_dp, 'folded cap sharing half its base: edge block within 1e-6')
+      call moments(vc, vj1, 1, (10.0_dp, 0.0_dp), 8, 0, y, st2)
+      d = 0
+      do i = 1, 3
+        d = max(d, rel([x(1:3, 1:3, 1 + i)], [transpose(y(1:3, 1:3, 5 + i))]))
+      end do
+      call check(st2.eq.0 .and. d.le.bound .and. maxval(abs(x(1:3, 1:3, 2:4))).gt.0, &
+           'folded cap swapped: D of the swap is B transposed')
+    case ('near_edge')
+      do i = 1, 4
+        call near_edge(i, '0134'(i:i))
+      end do
     case default
       call check(.false., 'unknown check '//name)
     end select

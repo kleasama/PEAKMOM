@@ -1,4 +1,4 @@
-"""Reference blocks of the curved entry from the prototype curved/, as Fortran literals for
+"""Reference blocks of the curved entry from the prototype benchmark/curved/, as Fortran literals for
 kernel/test/test_curved.f90; RWG scaling and the factor -ik of the library.
 
 Far (default): pair of test_common (vt, vs), mid nodes moved along the chord normal by BULGE; rule 16.

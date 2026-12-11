@@ -10,9 +10,9 @@ program test_cnear
   use pm_kinds, only: dp
 ! Interfaces
   use pm_cnear, only: pm_cnear_closest, pm_cnear_line, pm_cnear_tri_dist
-  use pm_api, only: peakmom_eval_tested_pair_curved, peakmom_eval_point_curved
+  use pm_api, only: peakmom_eval_point_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set
-  use test_common, only: check, run_checks, blocks_close, diameter
+  use test_common, only: check, run_checks, cblocks, blocks_close, diameter
 
   implicit none
 
@@ -157,31 +157,6 @@ contains
 
 
 !=========================================================================================
-! RWG blocks L, nL, K, nK of the curved pair (xt, xs) at k, order.
-
-  integer function cblocks(xt, xs, kk, order, z)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: xt(3, 6), xs(3, 6)
-    complex(dp), value :: kk
-    integer, value :: order
-    complex(c_double_complex), intent(inout), target :: z(3, 3, 4)
-
-! Local variables
-    real(c_double), target :: r(3, 3, 2)
-
-    cblocks = peakmom_eval_tested_pair_curved(xt, xs, kk%re, kk%im, rwg, rwg, 1, 3, 3, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 15, order, c_loc(z(1, 1, 1)), &
-         c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), c_loc(r(1, 1, 1)), &
-         c_loc(r(1, 1, 2)))
-
-! Finished
-    return
-  end function cblocks
-
-
-!=========================================================================================
 ! Closest points against closed forms within 1e-12: point on the axis of a paraboloid
 ! patch (foot at the apex); point beside a flat triangle (foot on edge 1); two skew
 ! segments.  Sphere patch: edge curve; points inside and beside it against samples.
@@ -257,7 +232,7 @@ contains
     character(len=*), parameter :: what(5) = [character(len=12) :: 'paraboloid', &
          'shell 1.01', 'shell 1.002', 'turned 1.01', 'turned 1.002']
     complex(dp) :: z0(3, 3, 4), z12(3, 3, 4), zr(3, 3, 4), kk
-    real(dp) :: xt(3, 6), xs(3, 6)
+    real(dp) :: xt(3, 6), xs(3, 6), r(3, 3, 2)
     integer :: ig, st, s12, sr
 
     do ig = 1, 5
@@ -269,9 +244,9 @@ contains
         xs = pnodes(vp, [0.3_dp, 0.2_dp], 0.15_dp, 0.002_dp)
       end if
       kk = cmplx(2/diameter(xt, xs), 0.0_dp, dp)
-      st = cblocks(xt, xs, kk, 0, z0)
-      s12 = cblocks(xt, xs, kk, 12, z12)
-      sr = cblocks(xt, xs, kk, 24, zr)
+      st = cblocks(xt, xs, kk, 15, 0, z0, r)
+      s12 = cblocks(xt, xs, kk, 15, 12, z12, r)
+      sr = cblocks(xt, xs, kk, 15, 24, zr, r)
       call check(st.eq.0 .and. s12.eq.0 .and. sr.eq.0, 'thin gap: status')
       call blocks_close(z0, zr, 1.0e-6_dp, 1.0e-3_dp, 'thin gap, frozen: '//what(ig))
       call blocks_close(z12, zr, 1.0e-9_dp, 1.0e-3_dp, 'thin gap, order 12: '//what(ig))
@@ -285,7 +260,6 @@ contains
 !=========================================================================================
 ! Frozen point potentials of RWG on a strongly curved source at |k| diameter 12: checksums
 ! within 3e-7 of the literals per point and pair of groups (A, Phi), (grad Phi, C).
-! Before the distance bands and far degrees: 1e-6 to 3e-6.
 
   subroutine near_points()
     implicit none

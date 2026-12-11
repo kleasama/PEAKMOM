@@ -1,6 +1,7 @@
-! Curved point and plane-wave entries (handbook chapter 12): prototype curved/ (literals
-! from test/gen/curved_reference.py callbacks); flat nodes against the planar entries;
-! gradient and curl against central differences; frozen against forced orders; status.
+! Curved point and plane-wave entries (handbook chapter 12): prototype benchmark/curved/
+! (literals: test/gen/curved_reference.py callbacks); flat nodes against the planar
+! entries; gradient and curl against central differences; frozen against forced orders;
+! status.
 ! Runs the checks named on the command line.
 
 program test_curvedcb
@@ -13,14 +14,11 @@ program test_curvedcb
   use pm_api, only: peakmom_eval_point_moments, peakmom_eval_pw_moments, &
        peakmom_eval_point_curved, peakmom_eval_pw_curved
   use pm_curved, only: pm_cfamily, pm_cpotentials, pm_cpw
-  use test_common, only: vt, unit, k, check, rel, run_checks, cnodes
+  use test_common, only: vt, unit, k, kcr, kci, kc, check, rel, run_checks, cnodes
 
   implicit none
 
 ! Constant definitions
-! Parts of kc as named constants: ifx 2026 passes kc%re, kc%im of a named constant as 0.
-  real(dp), parameter :: kcr = 1.5_dp, kci = 0.3_dp
-  complex(dp), parameter :: kc = (kcr, kci)
 ! Mid-node shift, heights of the field points above the centroid, directions.
   real(dp), parameter :: bulge = 0.08_dp
   real(dp), parameter :: hs(2) = [0.15_dp, 1.5_dp]

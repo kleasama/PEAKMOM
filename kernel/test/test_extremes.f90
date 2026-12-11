@@ -14,15 +14,14 @@ program test_extremes
   use pm_geom, only: tri_normal
   use pm_quadrature, only: pm_gauss_1d
   use pm_moments, only: pm_mom_point
-  use test_common, only: vt, check, rel, tri, moments, opts, run_checks, partner, &
+  use test_common, only: bound, vt, check, rel, tri, moments, opts, run_checks, partner, &
        area, mass
 
   implicit none
 
 ! Constant definitions
-! Target of the default orders; the limit of a thin source (aspect 600) at close range:
-! the edge block D of near_cap is 3e-5 off at the default orders (8e-9 at order 32).
-  real(dp), parameter :: bound = 1.0e-6_dp
+! Limit of a thin source (aspect 600) at close range: the edge block D of near_cap is
+! 3e-5 off at the default orders (8e-9 at order 32).
   real(dp), parameter :: cap_bound = 1.0e-4_dp
 
   call run_checks(one)
@@ -45,8 +44,9 @@ contains
       call degenerate()
     case ('parallel_copy')
       call parallel()
-    case ('self_hf_1e6', 'self_hf_1e8')
-      call self_hf(merge(1.0e6_dp, 9.9e7_dp, name.eq.'self_hf_1e6'))
+    case ('self_hf')
+      call self_hf(1.0e6_dp)
+      call self_hf(9.9e7_dp)
     case ('near_cap')
       call near_cap()
     case ('taylor_paths')

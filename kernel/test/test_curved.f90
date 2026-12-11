@@ -1,6 +1,6 @@
 ! Curved entry (handbook chapter 12): flat 6-node far and touching pairs against the
 ! planar entry (RWG; far also caller tables of order 1 to 3); curved far and touching
-! pairs against the prototype curved/ (literals from test/gen/curved_reference.py);
+! pairs against the prototype benchmark/curved/ (literals: test/gen/curved_reference.py);
 ! forced order against the frozen order; reciprocity; classes; frozen orders; status.
 ! Near pairs: prototype, flat input against the planar entry, reciprocity, orders, static
 ! moments against a composite rule, curvature limit.  Skew triangles and narrow wedges;
@@ -21,15 +21,15 @@ program test_curved
        pm_ctouch_order, pm_ctested_pair, pm_ckind_far, pm_ckind_vertex, pm_ckind_edge, &
        pm_ckind_self, pm_ckind_near, pm_cnear_order, pm_cfast_far, pm_cfast_touch, &
        pm_cfamily_rotate, pm_cpoint_order, pm_cpotentials
-  use test_common, only: vt, vs, unit, k, check, rel, blocks, run_checks, cnodes, &
-       blocks_close, moment_errors, shape_tables, diameter
+  use test_common, only: vt, vs, unit, k, kc, fa, fb, fc, near_shift, near_bulge, check, &
+       rel, blocks, cblocks, run_checks, cnodes, blocks_close, moment_errors, &
+       shape_tables, diameter
 
   implicit none
 
 ! Constant definitions
 ! Mid-node shift along the chord normal: test, source triangle.
   real(dp), parameter :: bulge(2) = [0.08_dp, -0.06_dp]
-  complex(dp), parameter :: kc = (1.5_dp, 0.3_dp)
 ! Flat checks: curved order, planar order, bound.
   integer, parameter :: cord(2) = [0, 14], pord(2) = [0, 32]
   real(dp), parameter :: bound(2) = [1.0e-6_dp, 1.0e-11_dp]
@@ -356,9 +356,6 @@ program test_curved
        (-1.240159249024e-03_dp, -7.213222754284e-04_dp), &
        (5.812824273793e-03_dp, 2.308827209443e-03_dp), &
        (-5.074360512695e-03_dp, -2.690136661630e-03_dp)], [3, 3, 4, 3])
-! Near pair: source = test triangle moved by near_shift; mid-node shifts near_bulge.
-  real(dp), parameter :: near_shift(3) = [0.1_dp, 0.05_dp, 0.2_dp]
-  real(dp), parameter :: near_bulge(2) = [0.08_dp, 0.06_dp]
 ! Prototype blocks L, nL, K, nK (3, 3) of the near pair at k = kc, frozen orders.
   complex(dp), parameter :: refn(3, 3, 4) = reshape([ &
        (-3.185202001987e-02_dp, 1.220055686464e-01_dp), &
@@ -398,8 +395,7 @@ program test_curved
        (-2.770664209215e-02_dp, -2.194984973328e-03_dp), &
        (6.892320614735e-02_dp, 3.728102205427e-03_dp)], [3, 3, 4])
 ! Touching routes (touch_paths): checksums sum_ab z (a, b) (a + 0.37 b) of the four
-! blocks at k = kc, order 9, of the route before the constant side left the sums and
-! before vertex pairs kept the rows of the other side.  Runs: self, self with permuted
+! blocks at k = kc, order 9.  Runs: self, self with permuted
 ! source nodes, edge, vertex; self, edge, vertex with rotated source.
   complex(dp), parameter :: tpath(4, 7, 3) = reshape([ &
        (3.493950458479e-01_dp, -5.857495719068e-01_dp), &
@@ -486,11 +482,11 @@ program test_curved
        (-2.678446423955e-02_dp, 3.324748893749e-01_dp), &
        (-6.948768943392e-02_dp, -1.870468445852e-02_dp), &
        (-1.101024262247e-02_dp, -8.137115192710e-03_dp)], [4, 7, 3])
-! Binding touching pairs of the held-out corpus (orders of the previous table: error
-! 1e-3, 1e-5, 4e-5): vertex, sector angle 34 deg, q 0.17, kd 12, rotated source (angle
-! row); vertex, q 0.17, kd 16; self, q 0.19, kd 12, rotated source.  Nodes bx (3, 6, 2,
-! n) of T and T', k bk, source n x f where brot.  bsum: checksums sum_ab z (a, b) (a +
-! 0.37 b) of L, nL, K, nK at order 44 (order 36 agrees to 2e-12).
+! Binding touching pairs of the held-out corpus: vertex, sector angle 34 deg, q 0.17,
+! kd 12, rotated source (angle row); vertex, q 0.17, kd 16; self, q 0.19, kd 12, rotated
+! source.  Nodes bx (3, 6, 2, n) of T and T', k bk, source n x f where brot.  bsum:
+! checksums sum_ab z (a, b) (a + 0.37 b) of L, nL, K, nK at order 44 (order 36 agrees to
+! 2e-12).
   real(dp), parameter :: bx(3, 6, 2, 3) = reshape([ &
        0.0_dp, 0.0_dp, 0.025639436_dp, 0.24314364_dp, 0.76423013_dp, 0.49040838_dp, &
        -0.19197081_dp, 0.0_dp, 0.014354049_dp, 0.013814146_dp, 0.36143839_dp, &
@@ -532,13 +528,13 @@ program test_curved
        (3.321846964645e-01_dp, -3.393647305351e-01_dp), &
        (2.150653510086e-02_dp, 7.203582036520e-03_dp), &
        (-7.032897746553e-04_dp, 1.773386472005e-04_dp)], [4, 3])
-! Flat touching triangles: fa, edge neighbour fb, vertex neighbour fc, fa permuted.
-  real(dp), parameter :: fa(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.1_dp, &
-       0.3_dp, 0.9_dp, 0.05_dp]
-  real(dp), parameter :: fb(9) = [1.0_dp, 0.0_dp, 0.1_dp, 1.2_dp, 0.9_dp, -0.2_dp, &
-       0.3_dp, 0.9_dp, 0.05_dp]
-  real(dp), parameter :: fc(9) = [0.0_dp, 0.0_dp, 0.0_dp, -0.7_dp, 0.6_dp, 0.2_dp, &
-       -0.5_dp, -0.6_dp, 0.1_dp]
+! Unit-size touching families (tri_family): origin o, ex, apex ce of the equilateral
+! triangle; s1, s2 span an out-of-plane sector of 23 deg at o.
+  real(dp), parameter :: o(3) = 0, ex(3) = [1.0_dp, 0.0_dp, 0.0_dp]
+  real(dp), parameter :: h = sqrt(3.0_dp)/2, ce(3) = [0.5_dp, h, 0.0_dp]
+  real(dp), parameter :: s1(3) = [0.65089522_dp, 0.65089522_dp, 0.39073113_dp]
+  real(dp), parameter :: s2(3) = [-0.2_dp, -0.2_dp, 0.96_dp]/0.99979998_dp
+! Flat touching triangle fa (test_common) with permuted vertices.
   real(dp), parameter :: fp(9) = [0.3_dp, 0.9_dp, 0.05_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
        1.0_dp, 0.0_dp, 0.1_dp]
 
@@ -556,30 +552,43 @@ contains
     character(len=*), intent(in) :: name
 
 ! Local variables
-    integer :: p
+    integer :: p, i
 
     p = ichar(name(len(name):)) - ichar('0')
     select case (name)
     case ('flat_rwg')
       call flat_rwg()
-    case ('flat_tables_1', 'flat_tables_2', 'flat_tables_3')
-      call flat_tables(p)
-    case ('prototype_1', 'prototype_2')
-      call prototype(p)
-    case ('flat_touch_1', 'flat_touch_2', 'flat_touch_3', 'flat_touch_4')
-      call flat_touch(p)
-    case ('prototype_touch_1', 'prototype_touch_2', 'prototype_touch_3')
-      call prototype_touch(p)
-    case ('skew_flat_1', 'skew_flat_2', 'skew_flat_3')
-      call skew(p, .false., 15.0_dp, 33.0_dp)
-    case ('skew_curved_1', 'skew_curved_2', 'skew_curved_3')
-      call skew(p, .true., 15.0_dp, 33.0_dp)
+    case ('flat_tables')
+      do i = 1, 3
+        call flat_tables(i)
+      end do
+    case ('prototype')
+      call prototype(1)
+      call prototype(2)
+    case ('flat_touch')
+      do i = 1, 4
+        call flat_touch(i)
+      end do
+    case ('prototype_touch')
+      do i = 1, 3
+        call prototype_touch(i)
+      end do
+    case ('skew_flat')
+      do i = 1, 3
+        call skew(i, .false., 15.0_dp, 33.0_dp)
+      end do
+    case ('skew_curved')
+      do i = 1, 3
+        call skew(i, .true., 15.0_dp, 33.0_dp)
+      end do
     case ('thin_1', 'thin_2', 'thin_3')
       call skew(p, .true., 8.2_dp, 8.2_dp)
     case ('touch_kd16_1', 'touch_kd16_2', 'touch_kd16_3')
       call touch_kd16(p)
-    case ('touch_paths_1', 'touch_paths_2', 'touch_paths_3')
-      call touch_paths(p)
+    case ('touch_paths')
+      do i = 1, 3
+        call touch_paths(i)
+      end do
     case ('near_prototype')
       call near_prototype()
     case ('near_flat')
@@ -588,8 +597,10 @@ contains
       call reciprocity(.true.)
     case ('near_orders')
       call near_orders()
-    case ('near_static_1', 'near_static_2', 'near_static_3')
-      call near_static(p)
+    case ('near_static')
+      do i = 1, 3
+        call near_static(i)
+      end do
     case ('near_curvature')
       call near_curvature()
     case ('touch_orders')
@@ -606,10 +617,10 @@ contains
       call fast_preset()
     case ('far_orders')
       call far_orders()
-    case ('far_corpus_1', 'far_corpus_2', 'far_corpus_3', 'far_corpus_4')
-      call far_corpus(p)
-    case ('far_corpus_5')
-      call far_corpus(p)
+    case ('far_corpus')
+      do i = 1, size(fk)
+        call far_corpus(i)
+      end do
     case ('status')
       call status()
     case ('entry_status')
@@ -622,10 +633,10 @@ contains
       call far_rows()
     case ('point_rows')
       call point_rows()
-    case ('far_bind_1', 'far_bind_2', 'far_bind_3', 'far_bind_4')
-      call far_bind(p)
-    case ('far_bind_5', 'far_bind_6', 'far_bind_7', 'far_bind_8')
-      call far_bind(p)
+    case ('far_bind')
+      do i = 1, size(fbk)
+        call far_bind(i)
+      end do
     case ('kd_limit')
       call kd_limit()
     case ('near_contact')
@@ -639,29 +650,6 @@ contains
 ! Finished
     return
   end subroutine one
-
-
-!=========================================================================================
-! Status of the RWG blocks of the curved pair xt, xs through the C entry.
-
-  integer function cblocks(xt, xs, kk, ops, order, z, r)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: xt(3, 6), xs(3, 6)
-    complex(dp), value :: kk
-    integer, value :: ops, order
-    complex(c_double_complex), intent(inout), target :: z(3, 3, 4)
-    real(c_double), intent(inout), target :: r(3, 3, 2)
-
-    cblocks = peakmom_eval_tested_pair_curved(xt, xs, real(kk), aimag(kk), 1, 1, 1, &
-         3, 3, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, ops, order, &
-         c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), &
-         c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
-
-! Finished
-    return
-  end function cblocks
 
 
 !=========================================================================================
@@ -1008,11 +996,6 @@ contains
     implicit none
 
 ! Local variables
-    real(dp), parameter :: o(3) = 0, ex(3) = [1.0_dp, 0.0_dp, 0.0_dp]
-    real(dp), parameter :: h = sqrt(3.0_dp)/2
-    real(dp), parameter :: ce(3) = [0.5_dp, h, 0.0_dp]
-    real(dp), parameter :: s1(3) = [0.65089522_dp, 0.65089522_dp, 0.39073113_dp]
-    real(dp), parameter :: s2(3) = [-0.2_dp, -0.2_dp, 0.96_dp]/0.99979998_dp
     real(dp), parameter :: thin(3) = [0.5_dp, 0.1_dp, 0.0_dp]
     real(dp), parameter :: w20 = 20*acos(-1.0_dp)/180
     type(pm_cfamily) :: ft, fs
@@ -1094,7 +1077,7 @@ contains
 
 !=========================================================================================
 ! Binding touching pairs (bx): frozen orders against the literals of order 44 within 1e-7
-! of sum_ab |z (a, b)| (a + 0.37 b) per block (previous orders: 2e-7 to 6e-5).
+! of sum_ab |z (a, b)| (a + 0.37 b) per block.
 
   subroutine touch_bind()
     implicit none
@@ -1634,11 +1617,6 @@ contains
     implicit none
 
 ! Local variables
-    real(dp), parameter :: o(3) = 0, ex(3) = [1.0_dp, 0.0_dp, 0.0_dp]
-    real(dp), parameter :: h = sqrt(3.0_dp)/2
-    real(dp), parameter :: ce(3) = [0.5_dp, h, 0.0_dp]
-    real(dp), parameter :: s1(3) = [0.65089522_dp, 0.65089522_dp, 0.39073113_dp]
-    real(dp), parameter :: s2(3) = [-0.2_dp, -0.2_dp, 0.96_dp]/0.99979998_dp
     real(dp), parameter :: kds(5) = [1.0_dp, 3.0_dp, 6.0_dp, 10.0_dp, 14.0_dp]
     real(dp), parameter :: qy(3) = [h, 0.4_dp, 0.2_dp], wd(3) = [180.0_dp, 60.0_dp, &
          20.0_dp]
@@ -1902,8 +1880,6 @@ contains
     implicit none
 
 ! Local variables
-    real(dp), parameter :: o(3) = 0, ex(3) = [1.0_dp, 0.0_dp, 0.0_dp]
-    real(dp), parameter :: ce(3) = [0.5_dp, sqrt(3.0_dp)/2, 0.0_dp]
     real(dp), parameter :: up(3) = [0.0_dp, 0.0_dp, 2.0_dp]
     type(pm_cfamily) :: ft, fs
     complex(dp) :: z(3, 3), a(3, 3, 1), phi(3, 1), dphi(3, 3, 1), c(3, 3, 1)

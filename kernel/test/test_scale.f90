@@ -9,7 +9,8 @@ program test_scale
   use pm_kinds, only: dp
 ! Interfaces
   use pm_moments, only: pm_mom_point, pm_mom_pw
-  use test_common, only: vt, partner, tri, rel, check, blocks, moments, opts, run_checks
+  use test_common, only: bound, cls, vt, partner, tri, rel, check, blocks, moments, &
+       opts, run_checks
 
   implicit none
 
@@ -19,8 +20,6 @@ program test_scale
   real(dp), parameter :: tr(3) = [5.0_dp, -3.0_dp, 2.0_dp]
 ! Rounding bound of a scaled result: the same rules run on both.
   real(dp), parameter :: ulp = 1.0e-11_dp
-! Target of the default orders.
-  real(dp), parameter :: bound = 1.0e-6_dp
 
   call run_checks(one)
 
@@ -38,7 +37,7 @@ contains
 ! Local variables
     real(dp) :: vc(9)
     complex(dp) :: x(10, 10, 8), y(10, 10, 8)
-    integer :: st, st2
+    integer :: st, st2, i
 
     ! The outputs a check compares are filled apart, so that one never written fails it.
     x = 1
@@ -54,8 +53,10 @@ contains
            rel([x(1:3, 1:3, 1)], [y(1:3, 1:3, 1)]).le.bound, &
            'self pair, vertices rotated, at k diam = 97: the default orders agree '// &
            'with order 32')
-    case ('similar_self', 'similar_edge', 'similar_vertex', 'similar_near', 'similar_far')
-      call similar_pair(partner(name(9:)), name(9:))
+    case ('similar_pairs')
+      do i = 1, size(cls)
+        call similar_pair(partner(trim(cls(i))), trim(cls(i)))
+      end do
     case ('similar_point')
       call similar_point()
     case ('similar_pw')
