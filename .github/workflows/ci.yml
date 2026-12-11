@@ -155,9 +155,9 @@ jobs:
           cmake --preset release -DPM_MARCH=auto --fresh -S kernel -B kernel/build/release && cd kernel && cmake --build --preset release && ctest --preset release && python ..\benchmark\gates\accuracy.py --n 3
       # VS Code helper in a clean shell: oneAPI above ifx on PATH, Visual Studio via vswhere
       - run: |
-          for /f "delims=" %%i in ('where /r "C:\Program Files (x86)\Intel\oneAPI" ifx.exe') do set "PM_IFX=%%~dpi"
+          for /f "delims=" %%i in ('where /r "C:\Program Files (x86)\Intel\oneAPI" ifx.exe ^| findstr /v /c:".envs"') do set "PM_IFX=%%~dpi"
           echo ifx dir: %PM_IFX%& set "PATH=%PM_IFX%;%PATH%"
-          set PM_ECHO=1& call kernel\.vscode\oneapi.bat check || exit /b 1
+          echo on& call kernel\.vscode\oneapi.bat check || exit /b 1
           cd kernel && python .vscode\userpresets.py && cmake --preset intel-release
       # no Intel runtime DLL beside peakmom.dll
       - run: |
