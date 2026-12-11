@@ -58,6 +58,8 @@ if(Python3_FOUND)
   add_test(NAME patch COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/patch/test_inset.py)
   set_tests_properties(engine model layered wizard pifa patch PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
     SKIP_RETURN_CODE 77)
+  # label slow: full cases, minutes in a coverage build; the coverage preset skips them
+  set_tests_properties(pifa patch PROPERTIES LABELS slow)
 endif()
 
 # ---- C engine (mom_core/engine.c): lib/peakmom_bench, OpenMP if found
