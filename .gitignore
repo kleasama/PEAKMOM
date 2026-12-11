@@ -1,5 +1,6 @@
 # build trees and outputs; objects, modules and coverage files stay inside them
 kernel/build*/
+kernel/CMakeUserPresets.json
 docs/build/
 lib/
 reports/

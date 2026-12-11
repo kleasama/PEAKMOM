@@ -6,7 +6,7 @@
 - id: build.cmake
   is: presets; F2018, -Werror; PM_MARCH auto = AVX2+FMA host; Win Intel /-options, ifx+icx default
   doc: [ch:build]
-  src: [kernel/CMakeLists.txt, kernel/CMakePresets.json, kernel/.vscode/cmake-kits.json, pyproject.toml]
+  src: [kernel/CMakeLists.txt, kernel/CMakePresets.json, kernel/.vscode/cmake-kits.json, kernel/.vscode/userpresets.py, pyproject.toml]
 - id: ci.main
   is: "linux: kg, build, test, gates; valgrind: SIMD, instr, FMA, memcheck (not PR); coverage; +3 OS"
   src: [.github/workflows/ci.yml]
