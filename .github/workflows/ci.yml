@@ -15,7 +15,7 @@ env:
   GNU: gfortran cmake ninja-build
 jobs:
 
-  # graph check, build, all suites, accuracy, Mie sphere, curved prototype, pip wheel, Octave gateway
+  # graph, build, suites, gates, benchmarks, curved prototype, wheel, Octave
   linux:
     timeout-minutes: 30
     runs-on: ubuntu-24.04
@@ -38,26 +38,24 @@ jobs:
         with:
           path: ~/apt
           key: apt-linux-${{ github.run_id }}
-      # graph nodes name files, symbols and handbook labels that exist
       - run: python3 kg/check.py && cd kg && python3 -m unittest -q
-      # compile-time tables equal their generator
+      # tables equal their generator
       - run: python3 kernel/src/gen/gen_tables.py /tmp/pm_tables.f90 && cmp /tmp/pm_tables.f90 kernel/src/pm_tables.f90
-      # Fortran lines <= 90 chars, comments too (ifx rejects > 132; gfortran skips comments)
+      # Fortran lines <= 90, comments too (gfortran does not check comments)
       - run: "! grep -nE '^.{91,}' kernel/src/*.f90 kernel/src/*.inc kernel/test/*.f90"
       - run: make build
       - run: make test && test -f kernel/build/release/inst/lib/cmake/peakmom/peakmomConfig.cmake
       - run: python3 benchmark/gates/accuracy.py --n 3
       - run: python3 benchmark/sphere/sphere.py --levels 1 --ka 1
-      # curved prototype: tests, line coverage >= 95 %
       - run: make curved
-      # C engine benchmarks, default runs: layered sphere against its series; conformal PIFA; inset patch
+      # C engine benchmarks, default runs
       - run: python3 benchmark/sphere/layered.py
       - run: python3 benchmark/pifa/conformal.py
       - run: python3 benchmark/patch/inset.py
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/benchmark/examples/plate.py" | grep -F '0 deg) =  10.229'
 
-  # SSE2 build (valgrind 3.22 lacks some AVX2 forms).  Hot loops vectorise; callgrind counts
-  # match gates/instr.json; SSE2 and AVX2 + FMA agree to 1e-7 per block; memcheck off on PRs.
+  # SSE2 build (valgrind lacks some AVX2 forms): vectorised hot loops, callgrind counts,
+  # SSE2 = AVX2 + FMA to 1e-7; memcheck not on PRs
   valgrind:
     timeout-minutes: 45
     runs-on: ubuntu-24.04
@@ -73,7 +71,6 @@ jobs:
       - run: cmake -S kernel -B kernel/build/avx2 -G Ninja -DCMAKE_BUILD_TYPE=Release -DPM_MARCH=x86-64-v3 && cmake --build kernel/build/avx2 --target peakmom
       - run: python3 benchmark/gates/bits.py kernel/build/release/peakmom.so kernel/build/avx2/peakmom.so
 
-  # line coverage of kernel/src >= 95 %
   coverage:
     timeout-minutes: 30
     runs-on: ubuntu-24.04

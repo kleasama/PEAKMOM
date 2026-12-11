@@ -1,21 +1,16 @@
-# PEAKMOM top-level targets.
-#
-#   make build test       configure, build, run all suites (libraries in lib/)
-#   make memcheck         suites under valgrind (build with MARCH= first)
-#   make coverage         line coverage of kernel/src, gate 95 %
-#   make bench            timings            -> reports/bench.md
-#   make bench-instr      callgrind counts   -> reports/instr.md (build with MARCH= first)
-#   make curved           curved prototype: tests, line coverage, gate 95 %
-#   make validate         Mie, layered sphere, PIFA, patch, icosphere level 2 -> reports/
-#   make all              clean build test bench validate
-#   make clean            remove kernel/build, reports, lib files
-#
-# PRESET  release (default), debug
-# MARCH   auto (default: AVX2 + FMA if the host has them), empty (SSE2), or a -march value
+# build test   configure, build, all suites; libraries in lib/
+# memcheck     suites under valgrind (build MARCH= first)
+# coverage     kernel/src line coverage >= 95 %
+# curved       curved prototype tests, coverage >= 95 %
+# bench        timings -> reports/bench.md
+# bench-instr  callgrind counts -> reports/instr.md (build MARCH= first)
+# validate     sphere, layered, PIFA, patch, icosphere -> reports/
+# all          clean build test bench validate
+# PRESET release | debug;  MARCH auto (AVX2 + FMA if host has them) | empty (SSE2) | -march value
 PRESET ?= release
 MARCH ?= auto
 PY ?= python3
-# a piped recipe fails when its first command fails (coverage gate)
+# pipefail: tee keeps the exit code
 SHELL := bash
 .SHELLFLAGS := -o pipefail -c
 K := kernel

@@ -1,9 +1,8 @@
-# Examples and benchmarks.  Part of the kernel build (kernel/CMakeLists.txt adds this
-# directory): targets, flags and ctest are shared.  K: the kernel source directory.
+# Examples and benchmarks; added by kernel/CMakeLists.txt (shared flags, ctest)
 set(K ${PROJECT_SOURCE_DIR})
 set(E ${CMAKE_CURRENT_SOURCE_DIR}/examples)
 
-# ---- Examples: handbook tutorial in C, C++, Fortran, Python, Octave.  Same plate, same RCS.
+# ---- Examples: one plate, one RCS in C, C++, Fortran, Python, Octave
 add_executable(example_c ${E}/plate.c)
 target_compile_options(example_c PRIVATE ${PM_CFLAGS})
 target_include_directories(example_c PRIVATE ${K})
@@ -47,7 +46,7 @@ set_tests_properties(${PM_EXAMPLES} PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET
   PASS_REGULAR_EXPRESSION "0 deg[)] = +10[.]229")
 if(Python3_FOUND)
   set_property(TEST example_py APPEND PROPERTY ENVIRONMENT PYTHONPATH=${K})
-  # icosphere benchmark self check; 77 (skip) without SciPy
+  # exit 77 (skip) without SciPy
   add_test(NAME benchmark COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/sphere/icosphere.py --check)
   set_tests_properties(benchmark PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>" SKIP_RETURN_CODE 77)
   add_test(NAME engine COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/mom_core/test_engine.py)
@@ -58,18 +57,18 @@ if(Python3_FOUND)
   add_test(NAME patch COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/patch/test_inset.py)
   set_tests_properties(engine model layered wizard pifa patch PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
     SKIP_RETURN_CODE 77)
-  # label slow: full cases, minutes in a coverage build; the coverage preset skips them
+  # slow: minutes in a coverage build; the coverage preset skips them
   set_tests_properties(pifa patch PROPERTIES LABELS slow)
 endif()
 
-# ---- C engine (mom_core/engine.c): lib/peakmom_bench, OpenMP if found
+# ---- C engine: lib/peakmom_bench, OpenMP if found
 add_library(peakmom_bench MODULE mom_core/engine.c)
-# suffix as the library (macOS MODULE default .so; engine.py looks for the .dylib suffix)
+# library suffix: macOS MODULE default is .so, engine.py wants .dylib
 set_target_properties(peakmom_bench PROPERTIES PREFIX "" SUFFIX ${CMAKE_SHARED_LIBRARY_SUFFIX})
 target_compile_options(peakmom_bench PRIVATE ${PM_CFLAGS})
 target_link_libraries(peakmom_bench PRIVATE $<$<NOT:${PM_WIN}>:m>
   $<$<TARGET_EXISTS:OpenMP::OpenMP_C>:OpenMP::OpenMP_C>)
-# Intel on Windows: OpenMP runtime DLL next to it (Python does not search PATH)
+# Intel on Windows: OpenMP DLL beside it (Python does not search PATH)
 if(PM_CL AND OpenMP_C_FOUND)
   get_filename_component(PM_CC_DIR ${CMAKE_C_COMPILER} DIRECTORY)
   find_file(PM_OMP_DLL libiomp5md.dll HINTS ${PM_CC_DIR} ${PM_CC_DIR}/../redist/intel64_win/compiler

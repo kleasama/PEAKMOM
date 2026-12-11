@@ -1,6 +1,5 @@
-# The tutorial programs built against an installed PEAKMOM through find_package and, when
-# pkg-config is found, through peakmom.pc: cmake -S benchmark/examples -B <dir>
-# -DCMAKE_PREFIX_PATH=<prefix>.
+# Examples against an installed PEAKMOM via find_package and peakmom.pc:
+# cmake -S benchmark/examples -B <dir> -DCMAKE_PREFIX_PATH=<prefix>
 cmake_minimum_required(VERSION 3.22)
 project(peakmom_examples LANGUAGES C Fortran)
 find_package(peakmom 1.0 REQUIRED)
