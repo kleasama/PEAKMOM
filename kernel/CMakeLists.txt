@@ -102,8 +102,7 @@ else()
   # GCC runtime static in the library on Windows and macOS.  Linux: libgfortran.a is not
   # PIC, so the library needs libgfortran5.
   set(PM_FLINK
-    $<$<PLATFORM_ID:Windows,Darwin>:-static-libgcc -static-libgfortran -static-libquadmath>
-    $<$<BOOL:${MINGW}>:-static>)  # MinGW: winpthread too
+    $<$<PLATFORM_ID:Windows,Darwin>:-static-libgcc -static-libgfortran -static-libquadmath>)
 endif()
 # PM_CL: C compiler with the cl front end (icx on Windows)
 if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")  # quoted: MSVC is also a variable
@@ -256,6 +255,12 @@ include(CMakePackageConfigHelpers)
 add_library(peakmom_mod OBJECT peakmom.f90)
 target_compile_options(peakmom_mod PRIVATE ${PM_FSTD})
 set_target_properties(peakmom_mod PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_api)
+# MinGW: the one runtime DLL the library still loads goes beside it
+if(MINGW)
+  get_filename_component(PM_CC_DIR ${CMAKE_C_COMPILER} DIRECTORY)
+  find_file(PM_WINPTHREAD libwinpthread-1.dll HINTS ${PM_CC_DIR} REQUIRED NO_DEFAULT_PATH)
+  install(FILES ${PM_WINPTHREAD} DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
 install(TARGETS peakmom EXPORT peakmomTargets LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES peakmom.h ${CMAKE_BINARY_DIR}/mod_api/peakmom.mod DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})

@@ -163,11 +163,14 @@ jobs:
           ref: ${{ inputs.ref }}
       - run: Python3_ROOT_DIR=$(cygpath -m /ucrt64) make build
       - run: make test
-      # packages: AVX2 and SSE2; DLL without MinGW runtime DLLs
+      # packages: AVX2 and SSE2; MinGW runtime static but winpthread, which ships beside the DLL
       - run: |
           for m in avx2 sse2; do
             Python3_ROOT_DIR=$(cygpath -m /ucrt64) make build MARCH=$m && make dist DIST=peakmom-windows-x64-$m
-            if objdump -p dist/peakmom-windows-x64-$m/bin/peakmom.dll | grep -iE 'DLL Name: lib(gfortran|gcc_s|quadmath|winpthread)'; then exit 1; fi
+            # every lib*.dll the DLL loads is in the package
+            for d in $(objdump -p dist/peakmom-windows-x64-$m/bin/peakmom.dll | sed -n 's/.*DLL Name: \(lib.*\.dll\)/\1/p'); do
+              test -f dist/peakmom-windows-x64-$m/bin/$d || { echo "missing $d"; exit 1; }
+            done
           done
       - uses: actions/upload-artifact@v5
         with:

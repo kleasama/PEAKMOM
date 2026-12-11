@@ -1879,7 +1879,7 @@ CPU & \code{PM\_MARCH}: \code{avx2} (default; GNU \code{-march=x86-64-v3}, Intel
 packages & \code{make dist DIST=<name>}: install tree in \code{dist/<name>}, then \code{gateways.py} builds
 and runs every gateway against it (C, C++, Fortran, Python, Octave). Release: one zip per
 platform beside \code{peakmom.pdf}: \code{linux-x64-avx2}, \code{-sse2}, \code{windows-x64-avx2},
-\code{-sse2}, \code{macos-arm64}. GCC runtime static on Windows and macOS; Linux needs
+\code{-sse2}, \code{macos-arm64}. GCC runtime static on Windows (\code{libwinpthread-1.dll} beside the DLL) and macOS; Linux needs
 \code{libgfortran5}. Fortran: \code{peakmom.mod} fits the same gfortran; else compile
 \code{share/peakmom/peakmom.f90}. MATLAB: \code{build\_mex} in \code{share/peakmom}\\
 FMA & Changes a block by at most $10^{-7}$ of the block (\code{bits.py}, CI).\\
