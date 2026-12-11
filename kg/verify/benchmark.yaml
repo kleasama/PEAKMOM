@@ -43,7 +43,7 @@
   tests: [bench.model_check]
   reuse: true
 - id: bench.model_check
-  is: ctest model; fill vs blocks, thread bits, normals, cavity, cores vs series, interfaces
+  is: ctest model; fill vs blocks, thread bits, normals, cavity, cores vs series, interfaces, curved gap
   doc: [sec:model, tab:suites]
   src: [benchmark/mom_core/test_model.py]
 - id: bench.layered
