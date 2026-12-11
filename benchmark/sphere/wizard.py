@@ -78,7 +78,7 @@ def compute(g, progress=print):
     for name, ph in (('phi0', 0.0), ('phi90', np.pi/2)):
         rh = np.stack([np.sin(th)*np.cos(ph), np.sin(th)*np.sin(ph), np.cos(th)], 1)
         out[name] = (m.far(x, rh, 0, ls.spec['order'], int(g['threads'])), ref.far(rh))
-    d, w = la.directions()
+    d, w = la.mo.directions()
     F, Fr = m.far(x, d, 0, ls.spec['order'], int(g['threads'])), ref.far(d)
     out['far_err'] = float(np.sqrt(w @ np.sum(abs(F - Fr)**2, 1)/(w @ np.sum(abs(Fr)**2, 1))))
     out['rcs'] = bool(g['plane_wave']['on']) and not g['dipoles']

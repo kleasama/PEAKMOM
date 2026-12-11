@@ -14,38 +14,17 @@ import numpy as np
 import scipy
 from scipy.linalg import lapack
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, 'kernel'))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, os.pardir, os.pardir, 'kernel'))
+sys.path.append(os.path.join(HERE, os.pardir, 'curved'))
 import peakmom as pm  # noqa: E402
 import mie  # noqa: E402
+from geometry import icosphere  # noqa: E402
 
 ETA = 376.730313668
 TH = np.radians(np.arange(181.0))  # theta, directions and co-polar unit vectors on the cuts phi = 0 and 90 degrees
 RHAT = np.vstack([np.stack([np.sin(TH), 0*TH, np.cos(TH)], 1), np.stack([0*TH, np.sin(TH), np.cos(TH)], 1)])
 UHAT = np.vstack([np.stack([np.cos(TH), 0*TH, -np.sin(TH)], 1), np.tile([-1.0, 0, 0], (TH.size, 1))])
-
-
-def icosphere(level):
-    t = (1 + 5**0.5)/2
-    P = [np.array(p, float)/np.linalg.norm(p) for p in
-         ((-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t),
-          (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1))]
-    F = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6),
-         (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10),
-         (8, 6, 7), (9, 8, 1)]
-    for _ in range(level):
-        mid = {}
-
-        def m(i, j):
-            key = min(i, j), max(i, j)
-            if key not in mid:
-                q = P[i] + P[j]
-                P.append(q/np.linalg.norm(q))
-                mid[key] = len(P) - 1
-            return mid[key]
-
-        F = [f for i, j, k in F for f in ((i, m(i, j), m(k, i)), (j, m(j, k), m(i, j)), (k, m(k, i), m(j, k)),
-                                          (m(i, j), m(j, k), m(k, i)))]
-    return np.array(P), np.array(F)
 
 
 class Mesh:

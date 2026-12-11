@@ -15,11 +15,10 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HERE, os.pardir, 'pifa')]
+sys.path.insert(0, os.path.join(HERE, os.pardir, 'mom_core'))
 import engine as en                # noqa: E402
 import model as mo                 # noqa: E402
 import view                        # noqa: E402
-from conformal import directions   # noqa: E402
 
 try:
     from scipy.linalg import solve as lu
@@ -123,7 +122,7 @@ def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power
         pin = -0.5*np.real(g.V*np.conj(I))
         prad = psub = np.nan
         if power:
-            rhat, w = directions()
+            rhat, w = mo.directions(16)
             prad = w @ (np.abs(m.far(x, rhat, 0, order, threads, [g]))**2).sum(1)/(2*mo.ETA0)
             psub = substrate_loss(m, x, g, eps, threads=threads)
         t3 = time.time()

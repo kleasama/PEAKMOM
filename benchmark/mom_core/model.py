@@ -478,6 +478,16 @@ class Model:
         return E, H
 
 
+def directions(nth=24, nph=None):
+    """Gauss-Legendre x uniform grid: unit vectors (P, 3), weights (P,) summing to 4 pi."""
+    nph = nph or 2*nth
+    x, w = np.polynomial.legendre.leggauss(nth)
+    T, P = np.meshgrid(np.arccos(x), 2*np.pi*np.arange(nph)/nph, indexing='ij')
+    W = np.repeat(w, nph)*2*np.pi/nph
+    T, P = T.ravel(), P.ravel()
+    return np.stack([np.sin(T)*np.cos(P), np.sin(T)*np.sin(P), np.cos(T)], 1), W
+
+
 def _green(pts, y, k):
     """d = pts - y (np, ny, 3), G, G'/R (grad G = d G'/R)."""
     d = pts[:, None] - y[None]
