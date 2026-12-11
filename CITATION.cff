@@ -9,8 +9,8 @@ abstract: >-
 authors:
   - given-names: Klearchos
     family-names: Samaras
-version: 1.1.0
-date-released: 2026-12-08
+version: 1.0.0
+date-released: 2026-12-11
 repository-code: "https://github.com/kleasama/PEAKMOM"
 license: BSD-3-Clause
 keywords:

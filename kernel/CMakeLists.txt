@@ -17,7 +17,7 @@ if(CMAKE_HOST_WIN32)
 CommonExtensions/Microsoft/CMake/Ninja")
   find_program(CMAKE_MAKE_PROGRAM ninja PATHS ${PM_NINJA_DIRS})
 endif()
-project(peakmom VERSION 1.1.0 LANGUAGES Fortran C)
+project(peakmom VERSION 1.0.0 LANGUAGES Fortran C)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod)
