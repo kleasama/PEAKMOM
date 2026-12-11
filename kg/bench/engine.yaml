@@ -1,0 +1,57 @@
+# benchmark/mom_core: shared engine mom_core (C, Python) on the C ABI; flat and curved surfaces.
+- id: bench.rt
+  is: Raviart-Thomas degree p 1-3 by Piola map; edge functions unit normal at Gauss points; p 1 = RWG
+  doc: [sec:bench]
+  src: [benchmark/mom_core/rt.py#RT, benchmark/mom_core/rt.py#physical]
+  uses: [basis.tables, basis.rwg]
+  tests: [bench.check]
+  reuse: true
+- id: bench.junction
+  is: (m-1)p unknowns at an edge of m triangles; extra slots per triangle; block, pw, far refuse them
+  doc: [sec:model]
+  src: [benchmark/mom_core/rt.py#edge_dof, benchmark/mom_core/engine.py#extra]
+  uses: [bench.rt]
+  tests: [bench.model_check, bench.pifa_check]
+- id: bench.engine
+  is: "engine mom_core: OpenMP fill, plane-wave, far and near fields; flat and curved; bitwise"
+  doc: [sec:engine, tab:engine, eq:engineEH, eq:engineF, sec:threads]
+  src: [benchmark/mom_core/engine.c#pmb_block, benchmark/mom_core/engine.py#block,
+        benchmark/CMakeLists.txt#peakmom_bench]
+  uses: [api.tested_pair, api.threads, bench.rt]
+  tests: [bench.engine_check]
+  reuse: true
+- id: bench.engine_check
+  is: ctest engine; each call against the entries one by one, thread bits, duality, PEC sphere vs Mie
+  doc: [sec:engine, tab:suites]
+  src: [benchmark/mom_core/test_engine.py]
+- id: bench.model
+  is: region model; faces D, PEC, PMC with side regions and IE form; one call per pair, J/M scatter
+  doc: [sec:model, tab:faces, eq:rows]
+  src: [benchmark/mom_core/model.py#Model, benchmark/mom_core/engine.c#pmb_fill,
+        benchmark/mom_core/engine.py#fill]
+  uses: [bench.engine, bench.junction, theory.formulations]
+  tests: [bench.model_check]
+  reuse: true
+- id: bench.interface
+  is: "interface with metal, classic 4x4 (system T): PMCHWT on D, EFIE per side on PEC, rim junctions"
+  doc: [sec:model, tab:interface]
+  src: [benchmark/mom_core/model.py#_interface]
+  uses: [bench.model, bench.junction]
+  tests: [bench.model_check, bench.patch_check]
+- id: bench.gap
+  is: delta gap on PEC; cut of mesh edges or on(P); known M^g; K, L by reciprocity; flat or curved, any p
+  doc: [sec:model, eq:gapM, eq:gapKL]
+  src: [benchmark/mom_core/model.py#Gap, benchmark/mom_core/model.py#_gap_rhs]
+  uses: [bench.model, api.point]
+  tests: [bench.model_check, bench.pifa_check, bench.patch_check]
+- id: bench.model_check
+  is: ctest model; fill vs blocks, thread bits, normals, cavity, cores vs series, interfaces, curved gap
+  doc: [sec:model, tab:suites]
+  src: [benchmark/mom_core/test_model.py]
+- id: bench.view
+  is: mesh view of engine surfaces; colour per face or masked part; curved edges; cut for nested shells
+  doc: [sec:view]
+  src: [benchmark/mom_core/view.py#draw, benchmark/mom_core/view.py#polygons]
+  uses: [bench.engine]
+  tests: [bench.model_check]
+  reuse: true

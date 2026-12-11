@@ -27,7 +27,7 @@ No other keys. One concept per node. Split a node when `is` needs "and".
 
 ## Write
 
-1. File by area: `theory/`, `routes/`, `numerics/`, `api/`, `verify/`, `build/`. New area: new folder.
+1. File by area: `theory/`, `routes/`, `numerics/`, `api/`, `verify/`, `build/`, `bench/` (benchmark/ codes). New area: new folder.
 2. Add or edit nodes. Every new source, test, script or workflow file needs a `src` entry.
 3. `python3 kg/check.py && (cd kg && python3 -m unittest -q)`. Fix all faults.
 4. Commit `kg: <summary>`.

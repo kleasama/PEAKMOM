@@ -1,5 +1,5 @@
-# benchmark/curved/: Python prototype of the curved pair classes (p = 1 to 3). Not in the library; the
-# library results are tested against it (kg/verify/curved.yaml).
+# benchmark/curved: Python prototype of the curved pair classes (p = 1 to 3), not in the library.
+# The library is tested against it (kg/verify/curved.yaml).
 - id: curved.proto.geom
   is: 6-node quadratic triangle y(u), tangents, Hessian; RT degree p by Piola; icosphere mesh
   doc: [sec:cv-geom, eq:cv-map, eq:cv-piola, eq:cv-block]
