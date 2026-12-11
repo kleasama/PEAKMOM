@@ -1858,8 +1858,10 @@ takes \code{ifx}, \code{icx} from \code{PATH}; Ninja from \code{PATH}, else from
 Local presets: \code{python kernel/.vscode/userpresets.py} once writes \code{intel-release},
 \code{intel-debug} with the oneAPI environment (\code{CMakeUserPresets.json}, not in git); VS Code and
 the command line use them. Kit instead: user setting \code{cmake.useCMakePresets: never}, kit
-\code{oneAPI ifx icx}. Both run \code{kernel/.vscode/oneapi.bat}: \code{setvars.bat} from
-\code{ONEAPI\_ROOT} or \code{ifx} on \code{PATH}.
+\code{oneAPI ifx icx}. Both run \code{kernel/.vscode/oneapi.bat}: oneAPI from \code{ONEAPI\_ROOT} or
+above \code{ifx} on \code{PATH} (\code{setvars.bat}, \code{oneapi-vars.bat}, \code{env/vars.bat}); Visual
+Studio \code{vcvars64.bat} via \code{vswhere} if \code{link} is missing. \code{oneapi.bat check}: OK or
+what is missing.
 MSVC-style options; Intel runtime static; \code{libiomp5md.dll} copied to \code{lib/} for
 \code{peakmom\_bench}. No step needs administrator rights\\
 presets & \code{release} (default), \code{debug}, \code{coverage}; install prefix

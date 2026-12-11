@@ -1,21 +1,47 @@
 @echo off
-rem oneAPI environment for the VS Code kit: setvars.bat from ONEAPI_ROOT, from ifx on PATH,
-rem or from the default install folder.
+rem Intel oneAPI + Visual Studio environment for ifx, icx, link and Ninja.
+rem Order: ONEAPI_ROOT; setvars.bat, oneapi-vars.bat or env\vars.bat above ifx on PATH;
+rem vcvars64.bat via vswhere.  "oneapi.bat check" reports OK or what is missing.
 set "PM_SV="
 if defined ONEAPI_ROOT call :try "%ONEAPI_ROOT%\setvars.bat"
-for /f "delims=" %%i in ('where ifx 2^>nul') do (
-  call :try "%%~dpi..\..\setvars.bat"
-  call :try "%%~dpi..\..\..\setvars.bat"
-  call :try "%%~dpi..\oneapi-vars.bat"
+for /f "delims=" %%i in ('where ifx 2^>nul') do if not defined PM_SV call :walk "%%~dpi."
+where link >nul 2>&1 || call :vs
+if defined PM_SV (
+  if /i "%PM_SV:~-11%"=="setvars.bat" (call "%PM_SV%" intel64 --force >nul) else (call "%PM_SV%" intel64 >nul)
+) else (
+  echo oneapi.bat: no setvars.bat, oneapi-vars.bat or env\vars.bat above ifx; set ONEAPI_ROOT 1>&2
 )
-call :try "%ProgramFiles(x86)%\Intel\oneAPI\setvars.bat"
-call :try "%ProgramFiles%\Intel\oneAPI\setvars.bat"
-if not defined PM_SV (
-  echo oneapi.bat: setvars.bat not found; set ONEAPI_ROOT to the oneAPI folder
+set "PM_MISS="
+for %%t in (ifx icx link ninja) do where %%t >nul 2>&1 || call set "PM_MISS=%%PM_MISS%% %%t"
+if defined PM_MISS (
+  echo oneapi.bat: missing:%PM_MISS% 1>&2
+  if not "%PM_MISS: link=%"=="%PM_MISS%" echo oneapi.bat: link: install Visual Studio C++ build tools 1>&2
+  if not "%PM_MISS: ninja=%"=="%PM_MISS%" echo oneapi.bat: ninja: winget install Ninja-build.Ninja 1>&2
   exit /b 1
 )
-call "%PM_SV%" intel64 --force
-exit /b %errorlevel%
+if /i "%~1"=="check" echo oneapi.bat: OK, ifx icx link ninja found
+exit /b 0
+
 :try
 if not defined PM_SV if exist "%~f1" set "PM_SV=%~f1"
+exit /b 0
+
+:walk
+set "PM_D=%~f1"
+for /l %%n in (1,1,5) do call :dir
+exit /b 0
+
+:dir
+call :try "%PM_D%\setvars.bat"
+call :try "%PM_D%\oneapi-vars.bat"
+call :try "%PM_D%\env\vars.bat"
+for %%p in ("%PM_D%\..") do set "PM_D=%%~fp"
+exit /b 0
+
+:vs
+set "PM_VSW=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if not exist "%PM_VSW%" exit /b 0
+for /f "usebackq delims=" %%v in (`"%PM_VSW%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do (
+  if exist "%%v\VC\Auxiliary\Build\vcvars64.bat" call "%%v\VC\Auxiliary\Build\vcvars64.bat" >nul
+)
 exit /b 0

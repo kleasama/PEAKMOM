@@ -10,10 +10,11 @@ OUT = os.path.join(HERE, '..', 'CMakeUserPresets.json')
 
 
 def env_after(bat):
-    """Environment after `call bat`, as a dict."""
-    out = subprocess.run(f'cmd /d /c call "{bat}" >nul 2>&1 && set', capture_output=True,
-                         text=True, check=True).stdout
-    return dict(line.split('=', 1) for line in out.splitlines() if '=' in line)
+    """Environment after `call bat`, as a dict; exit with its diagnosis if it fails."""
+    r = subprocess.run(f'cmd /d /c call "{bat}" && set', capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(r.stderr.strip() or 'oneapi.bat failed')
+    return dict(line.split('=', 1) for line in r.stdout.splitlines() if '=' in line)
 
 
 def presets(new, old):
