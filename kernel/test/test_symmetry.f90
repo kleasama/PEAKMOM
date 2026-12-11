@@ -10,12 +10,9 @@ program test_symmetry
   use, intrinsic :: iso_c_binding, only: c_double_complex
   use pm_kinds, only: dp
 ! Interfaces
-  use test_common, only: vt, partner, check, blocks, moments, run_checks
+  use test_common, only: bound, cls, vt, partner, check, blocks, moments, run_checks
 
   implicit none
-
-! Constant definitions
-  real(dp), parameter :: bound = 1.0e-6_dp
 
   call run_checks(one)
 
@@ -30,20 +27,20 @@ contains
 ! Parameters
     character(len=*), intent(in) :: name
 
-    select case (name)
-    case ('moments_self', 'blocks_self', 'moments_edge', 'blocks_edge')
-    case ('moments_vertex', 'blocks_vertex')
-    case ('moments_near', 'blocks_near')
-    case ('moments_far', 'blocks_far')
-    case default
-      call check(.false., 'unknown check '//name)
-      return
-    end select
-    if (name(1:7).eq.'moments') then
-      call swap_moments(partner(name(9:)), name(9:))
-    else
-      call swap_blocks(partner(name(8:)), name(8:))
-    end if
+! Local variables
+    integer :: i
+
+    do i = 1, size(cls)
+      select case (name)
+      case ('moments')
+        call swap_moments(partner(trim(cls(i))), trim(cls(i)))
+      case ('blocks')
+        call swap_blocks(partner(trim(cls(i))), trim(cls(i)))
+      case default
+        call check(.false., 'unknown check '//name)
+        return
+      end select
+    end do
 
 ! Finished
     return

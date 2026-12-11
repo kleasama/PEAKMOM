@@ -39,12 +39,15 @@ contains
 ! Local variables
     integer :: p
 
-    p = ichar(name(len(name):)) - ichar('0')
     select case (name)
-    case ('gauss_points_1', 'gauss_points_2', 'gauss_points_3')
-      call gauss_points(p)
-    case ('gauss_pairs_1', 'gauss_pairs_2', 'gauss_pairs_3')
-      call gauss_pairs(p)
+    case ('gauss_points')
+      do p = 1, 3
+        call gauss_points(p)
+      end do
+    case ('gauss_pairs')
+      do p = 1, 3
+        call gauss_pairs(p)
+      end do
     case ('arcioni_self')
       call arcioni_self()
     case ('gram_self')

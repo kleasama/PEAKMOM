@@ -11,13 +11,11 @@ program test_operators
   use pm_geom, only: cross3, tri_diam, tri_dist, tri_normal
   use pm_api, only: peakmom_eval_tested_pair
   use pm_compose, only: pm_family, pm_family_rwg
-  use test_common, only: vt, vs, k, partner, check, blocks, tri, run_checks
+  use test_common, only: bound, vt, vs, k, partner, check, blocks, tri, run_checks
 
   implicit none
 
 ! Constant definitions
-! Target of the default orders.
-  real(dp), parameter :: bound = 1.0e-6_dp
 
   call run_checks(one)
 

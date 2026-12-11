@@ -13,21 +13,16 @@ program test_convergence
   use pm_moments, only: pm_mom_point, pm_mom_pw
   use pm_api, only: peakmom_eval_tested_pair
   use pm_compose, only: pm_family, pm_family_rwg
-  use test_common, only: vt, partner, nodes, check, blocks, moments, opts, tri, rel, &
-       area, run_checks
+  use test_common, only: bound, cls, vt, partner, nodes, check, blocks, moments, opts, &
+       tri, rel, area, run_checks
 
   implicit none
 
 ! Constant definitions
-! The pair classes of partner.
-  character(len=6), parameter :: cls(5) = [character(len=6) :: 'self', 'edge', &
-       'vertex', 'near', 'far']
 ! The triangle whose shape nodes are their barycentric coordinates.
   real(dp), parameter :: eye(9) = [1, 0, 0, 0, 1, 0, 0, 0, 1]
 ! The first and last slices of the families A, B, C and D in an array of moments.
   integer, parameter :: fam(2, 4) = reshape([1, 1, 2, 4, 5, 5, 6, 8], [2, 4])
-! Target of the default orders.
-  real(dp), parameter :: bound = 1.0e-6_dp
 
   call run_checks(one)
 
@@ -42,16 +37,19 @@ contains
 ! Parameters
     character(len=*), intent(in) :: name
 
+! Local variables
+    integer :: i
+
     select case (name)
-    case ('orders_self', 'orders_edge', 'orders_vertex', 'orders_near', 'orders_far')
-      call orders(name(8:))
+    case ('orders')
+      do i = 1, size(cls)
+        call orders(trim(cls(i)))
+      end do
     case ('orders_points')
       call orders_points()
-    case ('default_vs_32_real')
+    case ('default_vs_32')
       call default_vs_32((2.4_dp, 0.0_dp), '2.4')
-    case ('default_vs_32_loss')
       call default_vs_32((2.0_dp, 4.0_dp), '2 + 4i')
-    case ('default_vs_32_gain')
       call default_vs_32((2.0_dp, -4.0_dp), '2 - 4i')
     case ('near_plateau')
       call near_plateau()
@@ -63,8 +61,9 @@ contains
       call conjugate_pairs()
     case ('conjugate_points')
       call conjugate_points()
-    case ('tables_order2_nbf20', 'tables_order3_nbf20')
-      call tables(merge(2, 3, name.eq.'tables_order2_nbf20'))
+    case ('tables')
+      call tables(2)
+      call tables(3)
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -164,7 +163,7 @@ contains
 
 !=========================================================================================
 ! The small triangle facing an edge of the equilateral triangle at gap/d 0.24 + j ulp,
-! j = -6, -2, 2, 6 (j = 2: a pair a past stress run found), k d 0.3, order 2: A within
+! j = -6, -2, 2, 6, k d 0.3, order 2: A within
 ! 1e-6 of the reference of reference.py at gap/d 0.24, converged to 1e-14.
 
   subroutine near_plateau()
