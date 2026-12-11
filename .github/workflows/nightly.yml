@@ -7,7 +7,7 @@ permissions:
   contents: read
 defaults:
   run:
-    shell: bash
+    shell: bash  # pipefail: tee keeps the exit code
 env:
   APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20
 jobs:
