@@ -18,6 +18,7 @@
       "filter": { "exclude": { "label": "memcheck" } } },
     { "name": "release", "inherits": "base", "configurePreset": "release" },
     { "name": "debug", "inherits": "base", "configurePreset": "debug" },
-    { "name": "coverage", "inherits": "base", "configurePreset": "coverage" }
+    { "name": "coverage", "inherits": "base", "configurePreset": "coverage",
+      "filter": { "exclude": { "label": "memcheck|slow" } } }
   ]
 }
