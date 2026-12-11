@@ -1,7 +1,8 @@
 @echo off
 rem Intel oneAPI + Visual Studio environment for ifx, icx, link and Ninja.
 rem Order: ONEAPI_ROOT; setvars.bat, oneapi-vars.bat or env\vars.bat above ifx on PATH;
-rem vcvars64.bat via vswhere.  "oneapi.bat check" reports OK or what is missing.
+rem vcvars64.bat via vswhere.  Any drive or mounted VHD: the walk is by path text and stops at
+rem the drive root.  "oneapi.bat check" reports OK or what is missing.
 set "PM_SV="
 if defined ONEAPI_ROOT call :try "%ONEAPI_ROOT%\setvars.bat"
 for /f "delims=" %%i in ('where ifx 2^>nul') do if not defined PM_SV call :walk "%%~dpi."
@@ -40,6 +41,7 @@ exit /b 0
 
 :vs
 set "PM_VSW=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if not exist "%PM_VSW%" for /f "delims=" %%w in ('where vswhere 2^>nul') do set "PM_VSW=%%w"
 if not exist "%PM_VSW%" exit /b 0
 for /f "usebackq delims=" %%v in (`"%PM_VSW%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do (
   if exist "%%v\VC\Auxiliary\Build\vcvars64.bat" call "%%v\VC\Auxiliary\Build\vcvars64.bat" >nul

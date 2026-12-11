@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 # Windows: ifx and icx when on PATH (oneAPI setvars) and FC, CC, CXX unset; Ninja from
-# Visual Studio when not on PATH
+# Visual Studio (any drive, via vswhere) when not on PATH
 if(CMAKE_HOST_WIN32)
   find_program(PM_IFX ifx NO_CACHE)
   find_program(PM_ICX icx NO_CACHE)
@@ -13,9 +13,15 @@ if(CMAKE_HOST_WIN32)
   if(PM_ICX AND NOT DEFINED ENV{CXX})
     set(ENV{CXX} ${PM_ICX})
   endif()
-  file(GLOB PM_NINJA_DIRS "C:/Program Files*/Microsoft Visual Studio/*/*/Common7/IDE/\
-CommonExtensions/Microsoft/CMake/Ninja")
-  find_program(CMAKE_MAKE_PROGRAM ninja PATHS ${PM_NINJA_DIRS})
+  set(PM_PF86 "ProgramFiles(x86)")
+  find_program(PM_VSWHERE vswhere NO_CACHE
+    PATHS "$ENV{${PM_PF86}}/Microsoft Visual Studio/Installer")
+  if(PM_VSWHERE)
+    execute_process(COMMAND ${PM_VSWHERE} -latest -products * -property installationPath
+      OUTPUT_VARIABLE PM_VS OUTPUT_STRIP_TRAILING_WHITESPACE)
+  endif()
+  find_program(CMAKE_MAKE_PROGRAM ninja
+    PATHS "${PM_VS}/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja")
 endif()
 project(peakmom VERSION 1.1.0 LANGUAGES Fortran C)
 
