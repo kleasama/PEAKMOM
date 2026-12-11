@@ -150,6 +150,12 @@ jobs:
           call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
           where ninja || echo no ninja on PATH
           cmake --preset release -DPM_MARCH=auto --fresh -S kernel -B kernel/build/release && cd kernel && cmake --build --preset release && ctest --preset release && python ..\benchmark\gates\accuracy.py --n 3
+      # VS Code kit in a clean shell: oneapi.bat finds oneAPI above ifx, Visual Studio via vswhere
+      - run: |
+          for /f "delims=" %%i in ('where /r "C:\Program Files (x86)\Intel\oneAPI" ifx.exe ^| findstr /v /c:".envs"') do set "PM_IFX=%%~dpi"
+          set "PATH=%PM_IFX%;%PATH%"
+          call kernel\.vscode\oneapi.bat check || exit /b 1
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_Fortran_COMPILER=ifx -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icx -S kernel -B kernel/build/Debug
       # no Intel runtime DLL beside peakmom.dll
       - run: |
           call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
