@@ -1855,8 +1855,8 @@ systems & Linux, macOS, Windows MSYS2 UCRT64, Windows ifx and icx; all in CI\\
 Windows Intel & oneAPI prompt, in \code{kernel}: \code{cmake --preset release}, \code{cmake --build
 --preset release}, \code{ctest --preset release}. If \code{FC}, \code{CC}, \code{CXX} are unset, CMake
 takes \code{ifx}, \code{icx} from \code{PATH}; Ninja from \code{PATH}, else from Visual Studio.
-VS Code: open \code{kernel}, select kit \code{oneAPI ifx icx} (\code{kernel/.vscode}; it runs
-\code{setvars.bat}).
+VS Code: open \code{kernel}, select kit \code{oneAPI ifx icx} (\code{kernel/.vscode}; \code{oneapi.bat}
+finds \code{setvars.bat} from \code{ONEAPI\_ROOT} or \code{ifx} on \code{PATH}).
 MSVC-style options; Intel runtime static; \code{libiomp5md.dll} copied to \code{lib/} for
 \code{peakmom\_bench}. No step needs administrator rights\\
 presets & \code{release} (default), \code{debug}, \code{coverage}; install prefix
