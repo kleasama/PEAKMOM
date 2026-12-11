@@ -1,0 +1,21 @@
+# benchmark/pifa, benchmark/patch: antennas on the engine with a delta gap.
+- id: bench.pifa
+  is: conformal PIFA; PEC sheet with junctions, EFIE, delta gap; flat vs curved gain, Zin
+  doc: [sec:pifa, tab:pifa]
+  src: [benchmark/pifa/conformal.py#run]
+  uses: [bench.model, bench.junction, bench.gap, curved.proto.pifa]
+  tests: [bench.pifa_check]
+- id: bench.pifa_check
+  is: ctest pifa; Zin vs the old per-pair library path (1e-11 curved), power balance, thread bits, CLI
+  doc: [sec:pifa, tab:suites]
+  src: [benchmark/pifa/test_conformal.py]
+- id: bench.patch
+  is: inset-fed patch on a substrate; interface with metal (system T), gap line current; Y_in, power
+  doc: [sec:patch, tab:patch]
+  src: [benchmark/patch/inset.py#run]
+  uses: [bench.interface, bench.gap]
+  tests: [bench.patch_check]
+- id: bench.patch_check
+  is: ctest patch; mesh counts, equal media vs PEC sheet gap, gap near vs far, frozen Y_in and power, CLI
+  doc: [sec:patch, tab:suites]
+  src: [benchmark/patch/test_inset.py]

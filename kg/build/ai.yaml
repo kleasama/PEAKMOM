@@ -1,0 +1,16 @@
+# AI layer: index, agents, skills. Each agent lists its skills in its front matter.
+- id: ai.index
+  is: repo entry for AI sessions; load order, commands, rules
+  src: [CLAUDE.md]
+  uses: [kg.check, ai.agents, ai.skills]
+- id: ai.agents
+  is: "agents by scope: kernel, reviewer (Opus); tests, docs, build, graph (Sonnet)"
+  src: [.claude/agents/kernel.md, .claude/agents/reviewer.md, .claude/agents/tests.md,
+        .claude/agents/docs.md, .claude/agents/build.md, .claude/agents/graph.md]
+  uses: [ai.skills]
+- id: ai.skills
+  is: "skills: kg, build-test, accuracy-gate, handbook, ship"
+  src: [.claude/skills/kg/SKILL.md, .claude/skills/build-test/SKILL.md,
+        .claude/skills/accuracy-gate/SKILL.md, .claude/skills/handbook/SKILL.md,
+        .claude/skills/ship/SKILL.md]
+  uses: [kg.check, build.make, contract.accuracy, val.instr, orders.frozen, ci.manual, ci.main]

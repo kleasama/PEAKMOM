@@ -1,0 +1,683 @@
+! Convergence and limits: the moments of order p - 1 as contractions of those of order p
+! for every pair class, the point potentials and the plane-wave moments; the static limit
+! k -> 0 of A and C against its closed forms; M(-conj k) = conj M(k) at strong loss and
+! gain; the default orders against order 32 for every pair class; caller tables of order
+! 2 and 3 with 20 and 13 functions.  Runs the checks named on the command line.
+
+program test_convergence
+! Constants
+  use, intrinsic :: iso_c_binding, only: c_double_complex, c_ptr, c_loc
+  use pm_kinds, only: dp, pi4
+! Interfaces
+  use pm_geom, only: cross3, tri_normal
+  use pm_moments, only: pm_mom_point, pm_mom_pw
+  use pm_api, only: peakmom_eval_tested_pair
+  use pm_compose, only: pm_family, pm_family_rwg
+  use test_common, only: bound, cls, vt, partner, nodes, check, blocks, moments, opts, &
+       tri, rel, area, run_checks
+
+  implicit none
+
+! Constant definitions
+! The triangle whose shape nodes are their barycentric coordinates.
+  real(dp), parameter :: eye(9) = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+! The first and last slices of the families A, B, C and D in an array of moments.
+  integer, parameter :: fam(2, 4) = reshape([1, 1, 2, 4, 5, 5, 6, 8], [2, 4])
+
+  call run_checks(one)
+
+contains
+
+!=========================================================================================
+! The check called name.
+
+  subroutine one(name)
+    implicit none
+
+! Parameters
+    character(len=*), intent(in) :: name
+
+! Local variables
+    integer :: i
+
+    select case (name)
+    case ('orders')
+      do i = 1, size(cls)
+        call orders(trim(cls(i)))
+      end do
+    case ('orders_points')
+      call orders_points()
+    case ('default_vs_32')
+      call default_vs_32((2.4_dp, 0.0_dp), '2.4')
+      call default_vs_32((2.0_dp, 4.0_dp), '2 + 4i')
+      call default_vs_32((2.0_dp, -4.0_dp), '2 - 4i')
+    case ('near_plateau')
+      call near_plateau()
+    case ('static_a')
+      call static_a()
+    case ('static_c')
+      call static_c()
+    case ('conjugate_pairs')
+      call conjugate_pairs()
+    case ('conjugate_points')
+      call conjugate_points()
+    case ('tables')
+      call tables(2)
+      call tables(3)
+    case default
+      call check(.false., 'unknown check '//name)
+    end select
+
+! Finished
+    return
+  end subroutine one
+
+
+!=========================================================================================
+! A, B, C and D of vt and its partner in the class c at orders 1 to 3, k = 2.4: those of
+! order p - 1 contract from those of order p within 1e-9 of each family (the default
+! rules do not depend on p).
+
+  subroutine orders(c)
+    implicit none
+
+! Parameters
+    character(len=*), intent(in) :: c
+
+! Local variables
+    complex(c_double_complex) :: m1(3, 3, 8), m2(6, 6, 8), m3(10, 10, 8)
+    integer :: st(3)
+
+    call moments_vt(partner(c), (2.4_dp, 0.0_dp), 1, 0, m1, st(1), 1.0_dp)
+    call moments_vt(partner(c), (2.4_dp, 0.0_dp), 2, 0, m2, st(2), 2.0_dp)
+    call moments_vt(partner(c), (2.4_dp, 0.0_dp), 3, 0, m3, st(3), 3.0_dp)
+    call check(all(st.eq.0) .and. max(change(contract(3, m3), m2), &
+         change(contract(2, m2), m1)).le.1.0e-9_dp, c//' pair, k = 2.4: A, B, C, D '// &
+         'of orders 1, 2 contracted from 2, 3')
+
+! Finished
+    return
+  end subroutine orders
+
+
+!=========================================================================================
+! The potentials S, S' and grad S at five points about vt and the plane-wave moments in
+! three directions, k = 2.4: those of order p - 1 contract from those of order p within
+! 1e-9.
+
+  subroutine orders_points()
+    implicit none
+
+! Local variables
+    complex(dp) :: y1(3, 5, 6), y2(6, 5, 6), y3(10, 5, 6)
+    real(dp) :: e
+    integer :: st(3), f
+
+    call potentials(1, (2.4_dp, 0.0_dp), y1, st(1), 1.0_dp)
+    call potentials(2, (2.4_dp, 0.0_dp), y2, st(2), 2.0_dp)
+    call potentials(3, (2.4_dp, 0.0_dp), y3, st(3), 3.0_dp)
+    e = 0
+    do f = 1, 6
+      e = max(e, maxval(abs(matmul(shrink(3), y3(:, :, f)) - y2(:, :, f))) / &
+           maxval(abs(y2(:, :, f))), maxval(abs(matmul(shrink(2), y2(:, :, f)) - &
+           y1(:, :, f)))/maxval(abs(y1(:, :, f))))
+    end do
+    call check(all(st.eq.0) .and. e.le.1.0e-9_dp, 'S, S'', grad S and the plane-wave '// &
+         'moments of orders 1 and 2 contracted from orders 2 and 3')
+
+! Finished
+    return
+  end subroutine orders_points
+
+
+!=========================================================================================
+! Every pair class at order 1 and k: A, B, C and D of the default orders within 1e-6 of
+! order 32, each family in its 1-norm (the target of the default table).
+
+  subroutine default_vs_32(k, what)
+    implicit none
+
+! Parameters
+    complex(dp), value :: k
+    character(len=*), intent(in) :: what
+
+! Local variables
+    complex(c_double_complex) :: r(3, 3, 8), x(3, 3, 8)
+    real(dp) :: e
+    integer :: i, st, st2
+    logical :: ok
+
+    do i = 1, size(cls)
+      call moments_vt(partner(trim(cls(i))), k, 1, 32, r, st, -1.0_dp)
+      call moments_vt(partner(trim(cls(i))), k, 1, 0, x, st2, -2.0_dp)
+      e = change(x, r)
+      ok = st.eq.0 .and. st2.eq.0 .and. e.le.bound
+      call check(ok, trim(cls(i))//' pair, k = '//what//': default orders within '// &
+           '1e-6 of order 32')
+    end do
+
+! Finished
+    return
+  end subroutine default_vs_32
+
+
+!=========================================================================================
+! The small triangle facing an edge of the equilateral triangle at gap/d 0.24 + j ulp,
+! j = -6, -2, 2, 6, k d 0.3, order 2: A within
+! 1e-6 of the reference of reference.py at gap/d 0.24, converged to 1e-14.
+
+  subroutine near_plateau()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: t(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, &
+         0.5_dp, 0.8660254037844386_dp, 0.0_dp]
+    real(dp), parameter :: h = 0.017320508075688773_dp, r(72) = [ &
+         6.994800094263642e-10_dp, 8.921049398444894e-13_dp, -7.247793514938979e-10_dp, &
+         -4.4780162252115614e-13_dp, 2.892968643286346e-10_dp, &
+         -4.4178345976054577e-13_dp, -2.196883393727413e-09_dp, &
+         -3.989302598698989e-12_dp, -1.1189978420783033e-09_dp, &
+         -2.2051059284828942e-12_dp, -3.0201101231540107e-09_dp, &
+         -2.2097952544987484e-12_dp, -7.247793514936799e-10_dp, &
+         -4.4780162251346393e-13_dp, 6.994800094265233e-10_dp, 8.921049398404834e-13_dp, &
+         2.8929686432807536e-10_dp, -4.41783459765943e-13_dp, -1.118997842073307e-09_dp, &
+         -2.2051059275815662e-12_dp, -2.196883393722301e-09_dp, &
+         -3.989302597773177e-12_dp, -3.020110123147057e-09_dp, &
+         -2.2097952535796603e-12_dp, 2.6760738146690332e-11_dp, &
+         -4.4433552636999946e-13_dp, 2.6760738146723448e-11_dp, &
+         -4.443355263659517e-13_dp, -5.837614877240219e-10_dp, 8.836846895875235e-13_dp, &
+         3.3356930089041437e-09_dp, 6.135176478513285e-12_dp, 3.335693008904064e-09_dp, &
+         6.1351764785007335e-12_dp, 6.091144657408047e-09_dp, 4.360158165844906e-12_dp, &
+         3.8708506315926376e-08_dp, 8.830550814169514e-11_dp, 4.064496189462333e-08_dp, &
+         9.009209370737198e-11_dp, -1.195798614645911e-07_dp, -3.266672571346269e-10_dp, &
+         1.1046053322108985e-06_dp, 1.9769583251061698e-07_dp, &
+         1.1031416636708875e-06_dp, 1.976934534920726e-07_dp, 1.521609262612227e-06_dp, &
+         1.982499671178052e-07_dp, 4.06449618946243e-08_dp, 9.009209370746452e-11_dp, &
+         3.870850631592458e-08_dp, 8.830550814168748e-11_dp, -1.1957986146459208e-07_dp, &
+         -3.2666725713459343e-10_dp, 1.10314166367088e-06_dp, 1.976934534920712e-07_dp, &
+         1.104605332210895e-06_dp, 1.9769583251061483e-07_dp, 1.5216092626122237e-06_dp, &
+         1.9824996711780373e-07_dp, 3.961550810804808e-08_dp, 9.008740543378175e-11_dp, &
+         3.9615508108047044e-08_dp, 9.008740543380202e-11_dp, &
+         -1.1842817893198141e-07_dp, -3.2843445811874446e-10_dp, &
+         1.097272700459645e-06_dp, 1.9768233341033616e-07_dp, 1.0972727004596409e-06_dp, &
+         1.9768233341033635e-07_dp, 1.5095988208671507e-06_dp, &
+         1.9824120729730525e-07_dp]
+    complex(dp), parameter :: a0(6, 6) = reshape(cmplx(r(1:71:2), r(2:72:2), dp), [6, 6])
+    complex(dp) :: a(10, 10, 8)
+    real(dp) :: g
+    integer :: i, st
+    logical :: ok
+
+    ok = .true.
+    do i = -6, 6, 4
+      g = 0.24_dp + i*2.0_dp**(-55)
+      call moments(t, [0.49_dp, -(g + h), 0.0_dp, 0.51_dp, -(g + h), 0.0_dp, 0.5_dp, -g, &
+           0.0_dp], 2, (0.3_dp, 0.0_dp), 1, 0, a, st)
+      ok = ok .and. st.eq.0 .and. rel([a(1:6, 1:6, 1)], [a0]).le.bound
+    end do
+    call check(ok, 'small triangle facing an edge at gap/d 0.24 + j ulp: A within '// &
+         '1e-6 of the reference')
+
+! Finished
+    return
+  end subroutine near_plateau
+
+
+!=========================================================================================
+! The static limit of A at order 1 and k = 0.01 for every pair class: with w = int N_i
+! int N_j/(4 pi), Im A/k = int int sin(kR)/(kR) N_i N_j/(4 pi R) R lies within
+! [1 - (kd)^2/6, 1] w and Re A - A(0) within [-k^2 d/2, 0] w, d the largest distance of
+! the two triangles, both to 1e-9 of A (order 32).
+
+  subroutine static_a()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: k = 0.01_dp
+    complex(dp) :: a(10, 10, 8), a0(10, 10, 8)
+    real(dp) :: v(9), w(3, 3), d, s
+    integer :: i, st, st0
+
+    do i = 1, size(cls)
+      v = partner(trim(cls(i)))
+      a = 1
+      a0 = 2
+      call moments(vt, v, 1, cmplx(k, 0.0_dp, dp), 1, 32, a, st)
+      call moments(vt, v, 1, (0.0_dp, 0.0_dp), 1, 32, a0, st0)
+      w = area(vt)*area(v)/(9*pi4)
+      d = reach(v)
+      s = 1.0e-9_dp*maxval(abs(a(1:3, 1:3, 1)))
+      call check(st.eq.0 .and. st0.eq.0 .and. &
+           all(a(1:3, 1:3, 1)%im.le.k*w + s .and. &
+           a(1:3, 1:3, 1)%im.ge.(1 - (k*d)**2/6)*k*w - s) .and. &
+           all(a(1:3, 1:3, 1)%re - a0(1:3, 1:3, 1)%re.le.s .and. &
+           a(1:3, 1:3, 1)%re - a0(1:3, 1:3, 1)%re.ge.-k**2*d/2*w - s), &
+           trim(cls(i))//' pair, k = 0.01: Im A/k and Re A - A(0) within their '// &
+           'static-limit bounds')
+    end do
+
+! Finished
+    return
+  end subroutine static_a
+
+
+!=========================================================================================
+! The static limit of C at order 1 and k = 0.1 for the pair classes off the plane of vt:
+! Im C/k^3 = int int N_i N_j h/(12 pi) (1 + O((kR)^2)), h = n'.(x - p'_1), in closed form
+! int N_j area (sum h_l + h_i)/(144 pi), within (kd)^2/10 of the same with |h| and 1e-9
+! of C (order 32).
+
+  subroutine static_c()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: k = 0.1_dp
+    integer, parameter :: off(4) = [2, 3, 4, 5]
+    complex(dp) :: c(10, 10, 8)
+    real(dp) :: v(9), h(3), c0(3, 3), b(3, 3), d
+    integer :: i, j, st
+
+    do i = 1, size(off)
+      v = partner(trim(cls(off(i))))
+      c = 1
+      call moments(vt, v, 1, cmplx(k, 0.0_dp, dp), 4, 32, c, st)
+      h = matmul(tri_normal(tri(v)), tri(vt) - spread(v(1:3), 2, 3))
+      do j = 1, 3
+        c0(j, :) = area(v)/3*area(vt)*(sum(h) + h(j))/(36*pi4)
+        b(j, :) = area(v)/3*area(vt)*(sum(abs(h)) + abs(h(j)))/(36*pi4)
+      end do
+      d = reach(v)
+      call check(st.eq.0 .and. all(abs(c(1:3, 1:3, 5)%im/k**3 - c0).le. &
+           (k*d)**2/10*b + 1.0e-9_dp*maxval(abs(c(1:3, 1:3, 5)))/k**3), &
+           trim(cls(off(i)))//' pair, k = 0.1: Im C/k^3 within its static-limit bound')
+    end do
+
+! Finished
+    return
+  end subroutine static_c
+
+
+!=========================================================================================
+! Every pair class at order 2 and the RWG blocks at k = 2 + 20i and 2 - 20i: the moments
+! and blocks at -conj k are the conjugates of those at k, to 1e-13.
+
+  subroutine conjugate_pairs()
+    implicit none
+
+! Local variables
+    complex(dp), parameter :: ks(2) = [(2.0_dp, 20.0_dp), (2.0_dp, -20.0_dp)]
+    complex(c_double_complex) :: x(6, 6, 8), y(6, 6, 8), z(3, 3, 4), u(3, 3, 4)
+    real(dp) :: e, r(3, 3, 2)
+    integer :: i, j, l, st, st2
+    logical :: ok
+
+    do j = 1, size(ks)
+      ok = .true.
+      e = 0
+      do i = 1, size(cls)
+        call moments_vt(partner(trim(cls(i))), ks(j), 2, 0, x, st, 1.0_dp)
+        call moments_vt(partner(trim(cls(i))), -conjg(ks(j)), 2, 0, y, st2, 2.0_dp)
+        ok = ok .and. st.eq.0 .and. st2.eq.0
+        e = max(e, change(x, conjg(y)))
+        z = 1
+        u = 2
+        st = blocks(vt, partner(trim(cls(i))), ks(j), 1, 1, 15, 0, z, r)
+        st2 = blocks(vt, partner(trim(cls(i))), -conjg(ks(j)), 1, 1, 15, 0, u, r)
+        ok = ok .and. st.eq.0 .and. st2.eq.0
+        do l = 1, 4
+          e = max(e, maxval(abs(z(:, :, l) - conjg(u(:, :, l))))/ &
+               max(maxval(abs(z(:, :, l))), maxval(abs(z(:, :, 1)))))
+        end do
+      end do
+      call check(ok .and. e.le.1.0e-13_dp, 'every pair class, k = 2 '// &
+           merge('+', '-', ks(j)%im.gt.0)//' 20i: A, B, C, D and the RWG blocks at '// &
+           '-conj k conjugate')
+    end do
+
+! Finished
+    return
+  end subroutine conjugate_pairs
+
+
+!=========================================================================================
+! The potentials and plane-wave moments of orders_points at k = 2 + 20i and 2 - 20i: those
+! at -conj k are the conjugates of those at k, to 1e-13.
+
+  subroutine conjugate_points()
+    implicit none
+
+! Local variables
+    complex(dp), parameter :: ks(2) = [(2.0_dp, 20.0_dp), (2.0_dp, -20.0_dp)]
+    complex(dp) :: y(6, 5, 6), u(6, 5, 6)
+    integer :: j, f, st, st2
+    real(dp) :: e, s
+
+    do j = 1, size(ks)
+      call potentials(2, ks(j), y, st, 1.0_dp)
+      call potentials(2, -conjg(ks(j)), u, st2, 2.0_dp)
+      e = 0
+      s = huge(s)
+      do f = 1, 6
+        s = min(s, maxval(abs(y(:, :, f))))
+        e = max(e, maxval(abs(y(:, :, f) - conjg(u(:, :, f))))/maxval(abs(y(:, :, f))))
+      end do
+      call check(st.eq.0 .and. st2.eq.0 .and. s.gt.0 .and. e.le.1.0e-13_dp, 'k = 2 '// &
+           merge('+', '-', ks(j)%im.gt.0)//' 20i: S, S'', grad S and the plane-wave '// &
+           'moments at -conj k conjugate')
+    end do
+
+! Finished
+    return
+  end subroutine conjugate_points
+
+
+!=========================================================================================
+! The blocks of 20 test and 13 source functions of degree up to p, carried as caller
+! tables of order p, for the self, common-edge, common-vertex, near and far pairs at
+! k = 2.4: L and K reciprocal under the swap of the triangles and their tables, and the
+! RWG functions placed in three columns of each table give the built-in RWG blocks there,
+! within 1e-6.
+
+  subroutine tables(p)
+    implicit none
+
+! Parameters
+    integer, value :: p
+
+! Local variables
+    integer, parameter :: ct(3) = [4, 11, 17], cs(3) = [2, 8, 13]
+    real(dp), target :: ft(3, (p + 1)*(p + 2)/2, 20), dt((p + 1)*(p + 2)/2, 20)
+    real(dp), target :: nt((p + 1)*(p + 2)/2, 20), fs(3, (p + 1)*(p + 2)/2, 13)
+    real(dp), target :: ds((p + 1)*(p + 2)/2, 13), ns((p + 1)*(p + 2)/2, 13)
+    complex(c_double_complex), target :: z(20, 13, 4), zr(13, 20, 4), zb(3, 3, 4)
+    real(dp) :: v(9), e, r(3, 3, 2)
+    integer :: i, l, st(3)
+
+    call fields(vt, p, ct, ft, dt, nt)
+    do i = 1, size(cls)
+      v = partner(trim(cls(i)))
+      call fields(v, p, cs, fs, ds, ns)
+      z = 1
+      zr = 2
+      zb = 3
+      st(1) = tblocks(vt, v, p, [c_loc(ft), c_loc(dt), c_loc(nt), c_loc(fs), c_loc(ds), &
+           c_loc(ns)], z)
+      st(2) = tblocks(v, vt, p, [c_loc(fs), c_loc(ds), c_loc(ns), c_loc(ft), c_loc(dt), &
+           c_loc(nt)], zr)
+      st(3) = blocks(vt, v, (2.4_dp, 0.0_dp), 1, 1, 15, 0, zb, r)
+      e = 0
+      do l = 1, 3, 2
+        e = max(e, maxval(abs(z(:, :, l) - transpose(zr(:, :, l))))/ &
+             max(maxval(abs(z(:, :, l))), maxval(abs(z(:, :, 1)))))
+      end do
+      do l = 1, 4
+        e = max(e, maxval(abs(z(ct, cs, l) - zb(:, :, l)))/ &
+             max(maxval(abs(zb(:, :, l))), maxval(abs(zb(:, :, 1)))))
+      end do
+      call check(all(st.eq.0) .and. e.le.bound, trim(cls(i))//' pair, order-'// &
+           achar(48 + p)//' tables of 20 and 13 functions: L and K reciprocal, the '// &
+           'RWG columns equal the built-in blocks')
+    end do
+
+! Finished
+    return
+  end subroutine tables
+
+
+!=========================================================================================
+! The moments of order p of vt and v at k with the status st: A, B, C and D as the slices
+! 1, 2 to 4, 5 and 6 to 8 of x, filled with f beforehand.
+
+  subroutine moments_vt(v, k, p, order, x, st, f)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: v(9)
+    complex(dp), value :: k
+    integer, value :: p, order
+    complex(dp), intent(out) :: x(:, :, :)
+    integer, intent(out) :: st
+    real(dp), value :: f
+
+! Local variables
+    complex(dp) :: w(10, 10, 8)
+
+    w = f
+    call moments(vt, v, p, k, 15, order, w, st)
+    x = w(1:size(x, 1), 1:size(x, 1), :)
+
+! Finished
+    return
+  end subroutine moments_vt
+
+
+!=========================================================================================
+! The blocks L, nL, K and nK of the triangles a and b at k = 2.4 as the slices of z, of
+! the caller tables t of order p (fk, df and dnxf of a, then of b).
+
+  integer function tblocks(a, b, p, t, z)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: a(9), b(9)
+    integer, value :: p
+    type(c_ptr), intent(in) :: t(6)
+    complex(c_double_complex), contiguous, intent(inout), target :: z(:, :, :)
+
+! Local variables
+    real(dp), target :: i4(size(z, 1), size(z, 2), 2)
+
+    tblocks = peakmom_eval_tested_pair(a, b, 2.4_dp, 0.0_dp, 0, 0, p, size(z, 1), &
+         size(z, 2), t(1), t(2), t(3), t(4), t(5), t(6), 15, 0, c_loc(z(:, :, 1)), &
+         c_loc(z(:, :, 2)), c_loc(z(:, :, 3)), c_loc(z(:, :, 4)), c_loc(i4(:, :, 1)), &
+         c_loc(i4(:, :, 2)))
+
+! Finished
+    return
+  end function tblocks
+
+
+!=========================================================================================
+! The potentials of order p of vt at k and five points (above the centroid at 0.1 and
+! 0.002, above the middle of edge 3 at 0.01, beyond vertex 3 in the plane, 3 above the
+! centroid) as the slices S, S' and grad S of y, the plane-wave moments in three
+! directions in the first columns of slice 6, with the status st; y filled with f.
+
+  subroutine potentials(p, k, y, st, f)
+    implicit none
+
+! Parameters
+    integer, value :: p
+    complex(dp), value :: k
+    complex(dp), intent(out) :: y(:, :, :)
+    integer, intent(out) :: st
+    real(dp), value :: f
+
+! Local variables
+    real(dp), parameter :: d(3, 3) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.36_dp, 0.48_dp, &
+         0.8_dp, 1.0_dp, 0.0_dp, 0.0_dp], [3, 3])
+    complex(dp) :: g(3, size(y, 1), 5)
+    real(dp) :: q(3, 3), x(3, 5), n(3), c(3)
+    integer :: i, st2
+
+    q = tri(vt)
+    n = tri_normal(q)
+    c = sum(q, 2)/3
+    x = reshape([c + 0.1_dp*n, c + 0.002_dp*n, (q(:, 1) + q(:, 2))/2 + 0.01_dp*n, &
+         1.2_dp*q(:, 3) - 0.2_dp*c, c + 3*n], [3, 5])
+    y = f
+    g = f
+    call pm_mom_point(q, p, k, x, opts(0), y(:, :, 1), y(:, :, 2), g, st)
+    do i = 1, 3
+      y(:, :, 2 + i) = g(i, :, :)
+    end do
+    y(:, 4:5, 6) = 0
+    call pm_mom_pw(q, p, k, d, opts(0), y(:, 1:3, 6), st2)
+    st = max(st, st2)
+
+! Finished
+    return
+  end subroutine potentials
+
+
+!=========================================================================================
+! Caller tables of order p on the triangle v: function b is the sum over m = 0 to p of
+! c (a.x)^m with c tangential, the RWG functions of v in the columns rc.
+
+  subroutine fields(v, p, rc, f, df, dn)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: v(9)
+    integer, value :: p
+    integer, intent(in) :: rc(3)
+    real(dp), intent(out) :: f(:, :, :), df(:, :), dn(:, :)
+
+! Local variables
+    real(dp) :: y(3, size(f, 2)), l(3, size(f, 2)), n(3), a(3), c(3), s(size(f, 2))
+    type(pm_family) :: fam
+    integer :: b, m, j
+
+    y = nodes(v, p)
+    l = nodes(eye, p)
+    n = tri_normal(reshape(v, [3, 3]))
+    f = 0
+    df = 0
+    dn = 0
+    do b = 1, size(f, 3)
+      do m = 0, p
+        c = [sin(1.3_dp*b + 0.7_dp*m), cos(2.1_dp*b - m), sin(0.5_dp*b*m + 1)]
+        c = c - dot_product(c, n)*n
+        a = [cos(0.9_dp*b + m), sin(1.7_dp*m - b), cos(real(b*m, dp))]
+        s = matmul(a, y)
+        do j = 1, size(s)
+          f(:, j, b) = f(:, j, b) + c*s(j)**m
+        end do
+        if (m.eq.0) cycle
+        df(:, b) = df(:, b) + m*s**(m - 1)*dot_product(c, a)
+        dn(:, b) = dn(:, b) + m*s**(m - 1)*dot_product(cross3(n, c), a)
+      end do
+    end do
+    call pm_family_rwg(tri(v), .false., fam)
+    do b = 1, 3
+      f(:, :, rc(b)) = matmul(fam%fk(:, 1:3, b), l)
+      df(:, rc(b)) = fam%df(1, b)
+      dn(:, rc(b)) = fam%dnxf(1, b)
+    end do
+
+! Finished
+    return
+  end subroutine fields
+
+
+!=========================================================================================
+! The moments of order p - 1 contracted from x of order p, slice by slice.
+
+  pure function contract(p, x) result(y)
+    implicit none
+
+! Parameters
+    integer, value :: p
+    complex(dp), intent(in) :: x(:, :, :)
+    complex(dp) :: y(p*(p + 1)/2, p*(p + 1)/2, size(x, 3))
+
+! Local variables
+    real(dp) :: t(p*(p + 1)/2, (p + 1)*(p + 2)/2)
+    integer :: f
+
+    t = shrink(p)
+    do f = 1, size(x, 3)
+      y(:, :, f) = matmul(t, matmul(x(:, :, f), transpose(t)))
+    end do
+
+! Finished
+    return
+  end function contract
+
+
+!=========================================================================================
+! The shapes of order p - 1 at the nodes of order p: N_i = sum_j t(i, j) N'_j, the
+! equispaced Lagrange shape of the multi-index a at the barycentric node x being the
+! product over m of prod_(s < a_m) ((p - 1) x_m - s)/(s + 1).
+
+  pure function shrink(p) result(t)
+    implicit none
+
+! Parameters
+    integer, value :: p
+    real(dp) :: t(p*(p + 1)/2, (p + 1)*(p + 2)/2)
+
+! Local variables
+    real(dp) :: a(3, p*(p + 1)/2), x(3, (p + 1)*(p + 2)/2)
+    integer :: i, j, m, s
+
+    a = (p - 1)*nodes(eye, p - 1)
+    x = (p - 1)*nodes(eye, p)
+    do j = 1, size(x, 2)
+      do i = 1, size(a, 2)
+        t(i, j) = 1
+        do m = 1, 3
+          do s = 0, nint(a(m, i)) - 1
+            t(i, j) = t(i, j)*(x(m, j) - s)/(s + 1)
+          end do
+        end do
+      end do
+    end do
+
+! Finished
+    return
+  end function shrink
+
+
+!=========================================================================================
+! The largest change of x from y over the families A, B, C and D, each in the 1-norm over
+! its own, a null family (C of a coplanar pair) over that of A.
+
+  pure function change(x, y) result(e)
+    implicit none
+
+! Parameters
+    complex(dp), intent(in) :: x(:, :, :), y(:, :, :)
+    real(dp) :: e
+
+! Local variables
+    real(dp) :: s
+    integer :: f
+
+    e = 0
+    do f = 1, 4
+      s = sum(abs(y(:, :, fam(1, f):fam(2, f))))
+      if (s.eq.0) s = sum(abs(y(:, :, 1)))
+      e = max(e, sum(abs(x(:, :, fam(1, f):fam(2, f)) - y(:, :, fam(1, f):fam(2, f))))/s)
+    end do
+
+! Finished
+    return
+  end function change
+
+
+!=========================================================================================
+! The largest distance between vt and v, that of two of their vertices.
+
+  pure function reach(v) result(d)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: v(9)
+    real(dp) :: d
+
+! Local variables
+    integer :: i, j
+
+    d = 0
+    do i = 0, 6, 3
+      do j = 0, 6, 3
+        d = max(d, norm2(vt(i + 1:i + 3) - v(j + 1:j + 3)))
+      end do
+    end do
+
+! Finished
+    return
+  end function reach
+
+end program test_convergence

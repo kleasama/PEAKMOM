@@ -1,0 +1,53 @@
+# benchmark/gates, benchmark/sphere, kernel/test/gen scripts (Python, NumPy, SciPy).
+- id: contract.accuracy
+  is: error <= 1e-6 against order 32; good and fair triangles; kd 0.5-24; every class
+  doc: [ch:accuracy, tab:limits]
+  src: [benchmark/gates/accuracy.py, benchmark/curved/accuracy.py#tri]
+  val: {target: 1e-6, truth_order: 32, seeds: [1, 2, 4, 5], kd: [0.5, 3, 12, 24]}
+  uses: [contract.mesh]
+  reuse: true
+- id: contract.mesh
+  is: healthy conforming mesh; pairs meet only at shared vertices or edges
+  doc: [tab:limits]
+  src: [benchmark/gates/accuracy.py#crosses]
+  reuse: true
+- id: val.reference
+  is: independent integrator, coordinate maps only; writes test/reference*.txt
+  doc: [tab:scripts]
+  src: [kernel/test/gen/reference.py]
+  reuse: true
+- id: val.sphere
+  is: PEC sphere EFIE, MFIE, CFIE vs Mie; ctest benchmark gates
+  doc: [tab:scripts]
+  src: [benchmark/sphere/icosphere.py#check, benchmark/sphere/mie.py]
+  reuse: true
+- id: val.instr
+  is: callgrind instruction counts; 0.5 % gate vs gates/instr.json
+  doc: [tab:scripts, fig:cost, tab:bench]
+  src: [benchmark/gates/instr.py, benchmark/gates/instr.c, benchmark/gates/instr.json]
+- id: val.vec
+  is: SIMD gate; a loop after '! vec' must vectorise (gfortran opt-info)
+  doc: [tab:scripts, ch:build]
+  src: [benchmark/gates/vec.py]
+- id: val.bits
+  is: SSE2 and AVX2 + FMA libraries agree within 1e-7 on each 3 x 3 block
+  doc: [tab:scripts, ch:build]
+  src: [benchmark/gates/bits.py]
+- id: val.gateways
+  is: every gateway (C, C++, Fortran, Python, Octave) against an install tree or package
+  doc: [tab:build]
+  src: [benchmark/gates/gateways.py, benchmark/examples/CMakeLists.txt]
+  uses: [api.gateways]
+- id: val.bench
+  is: microseconds per pair by class
+  doc: [tab:scripts]
+  src: [benchmark/gates/bench.py]
+- id: val.linecov
+  is: line coverage from gcov; gate 95 %
+  doc: [tab:scripts]
+  src: [benchmark/gates/linecov.py]
+- id: val.icosphere
+  is: icosphere fill cost per level; unit sphere, RWG, ka 4.5, L|nK, frozen; instr and wall time
+  doc: [ch:bench, tab:bench]
+  src: [benchmark/gates/instr.py, benchmark/curved/geometry.py#icosphere]
+  uses: [bench.solve]

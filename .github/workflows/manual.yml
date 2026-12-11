@@ -1,0 +1,68 @@
+name: manual
+on:
+  push:
+    branches: [master]
+    paths: [docs/peakmom.tex, 'docs/fig/**', benchmark/examples/plate.*, .github/workflows/manual.yml]
+  pull_request:
+    paths: [docs/peakmom.tex, 'docs/fig/**', benchmark/examples/plate.*, .github/workflows/manual.yml]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'tag to attach the PDF to (empty: build only)'
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20
+jobs:
+  # handbook PDF; fails on undefined or duplicate references
+  pdf:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - run: $APT update && $APT install -y --no-install-recommends latexmk lmodern texlive-latex-recommended texlive-pictures texlive-plain-generic
+      - working-directory: docs
+        run: |
+          latexmk -pdf -halt-on-error -interaction=nonstopmode -outdir=build peakmom.tex
+          if grep -E "LaTeX Warning: (Reference|Citation|Label|There were (undefined|multiply))" build/peakmom.log; then exit 1; fi
+      - uses: actions/upload-artifact@v5
+        with:
+          name: peakmom-pdf
+          path: docs/build/peakmom.pdf
+          retention-days: 14
+  # all CI jobs at the tag; they leave the library packages as artifacts peakmom-<os>-<cpu>
+  ci:
+    if: github.event_name == 'release' || inputs.tag != ''
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ github.event.release.tag_name || inputs.tag }}
+  # attach the PDF and one zip per package to the release
+  release:
+    if: github.event_name == 'release' || inputs.tag != ''
+    needs: [pdf, ci]
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: peakmom-pdf
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: peakmom-*-*
+          path: pkg
+      - run: |
+          for d in pkg/*/; do n=$(basename "$d"); (cd "$d" && zip -qr "../../${n/peakmom/peakmom-$TAG}.zip" .); done
+          gh release upload "$TAG" peakmom.pdf peakmom-"$TAG"-*.zip --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}

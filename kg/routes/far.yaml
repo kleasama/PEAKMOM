@@ -1,0 +1,17 @@
+- id: route.far
+  is: "r >= 0.25: one symmetric rule of degree D on both triangles; A, C, G in one pass"
+  doc: [sec:far]
+  src: [kernel/src/pm_far.f90#pm_far_tri, kernel/src/pm_far.f90#pm_far_edge,
+        kernel/src/pm_far_core.inc, kernel/src/pm_far.f90#far_setup]
+  uses: [orders.far, quad.dunavant, quad.orbits, route.far.tables, route.far.eik, theory.mom.G]
+  tests: [test.operators, test.accuracy]
+  reuse: true
+- id: route.far.eik
+  is: e^{ikR} without libm; Taylor after range reduction
+  doc: [sec:far]
+  src: [kernel/src/pm_far.f90#pm_eik]
+- id: route.far.tables
+  is: weighted shapes of all triangle and edge rules, p = 1-3, generated literals
+  doc: [tab:rules]
+  src: [kernel/src/pm_far.f90#far_setup, kernel/src/pm_tables.f90#far_nw1]
+  uses: [quad.tables]

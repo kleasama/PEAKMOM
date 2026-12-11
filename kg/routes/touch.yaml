@@ -1,0 +1,19 @@
+- id: route.touch
+  is: shared vertex (self, edge, vertex); radial t-map cancels 1/R exactly
+  doc: [sec:touch, tab:touch]
+  src: [kernel/src/pm_touch.f90#pm_touch_tri, kernel/src/pm_touch.f90#pm_touch_edge]
+  uses: [orders.touch, route.touch.radial, route.touch.taylor, quad.sinh, geom.closest]
+  tests: [test.accuracy, test.symmetry, test.extremes]
+- id: route.touch.radial
+  is: Legendre moments l_d(kappa) by series, forward or Miller recurrence (complex k, kappa > 3)
+  doc: [sec:touch]
+  src: [kernel/src/pm_touch.f90#kernel_strip, kernel/src/pm_touch.f90#miller]
+  uses: [quad.gauss, quad.tables]
+- id: route.touch.taylor
+  is: "real k, kappa <= 3 per strip: Taylor series in i kappa, 28 compile-time coefficients"
+  val: {terms: 28, kappa_max: 3, agrees_with_recurrence: 1e-15}
+  doc: [sec:touch, eq:tay]
+  src: [kernel/src/pm_touch.f90#kernel_strip, kernel/src/pm_tables.f90#tch_ta,
+        kernel/src/gen/gen_tables.py#taylor]
+  uses: [quad.tables, route.touch.radial]
+  tests: [test.extremes]

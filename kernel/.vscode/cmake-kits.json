@@ -1,0 +1,28 @@
+[
+  {
+    "name": "oneAPI ifx icx",
+    "environmentSetupScript": "${workspaceFolder}/.vscode/oneapi.bat",
+    "compilers": {
+      "Fortran": "ifx",
+      "C": "icx",
+      "CXX": "icx"
+    },
+    "preferredGenerator": {
+      "name": "Ninja"
+    }
+  },
+  {
+    "name": "MSYS2 UCRT64 gfortran gcc",
+    "compilers": {
+      "Fortran": "C:/msys64/ucrt64/bin/gfortran.exe",
+      "C": "C:/msys64/ucrt64/bin/gcc.exe",
+      "CXX": "C:/msys64/ucrt64/bin/g++.exe"
+    },
+    "environmentVariables": {
+      "PATH": "C:/msys64/ucrt64/bin;${env:PATH}"
+    },
+    "preferredGenerator": {
+      "name": "Ninja"
+    }
+  }
+]

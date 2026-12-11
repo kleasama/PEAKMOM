@@ -1,0 +1,8 @@
+# build trees and outputs; objects, modules and coverage files stay inside them
+kernel/build*/
+docs/build/
+lib/
+reports/
+dist/
+__pycache__/
+.coverage

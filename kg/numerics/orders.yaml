@@ -1,0 +1,65 @@
+# Frozen a-priori orders; target 1e-6 (ch:accuracy). Never changed at run time.
+- id: orders.frozen
+  is: one constant table per route and kd band; no ladder, no estimate, no tol
+  doc: [ch:orders, tab:fixed, tab:band, fig:orders]
+  src: [kernel/src/pm_moments.f90#frz_near]
+  uses: [route.kd, contract.accuracy]
+  reuse: true
+- id: orders.forced
+  is: API order > 0 forces one order on every route except the near remainder
+  doc: [ch:orders, tab:args]
+  src: [kernel/src/pm_moments.f90#pm_opts]
+  uses: [orders.frozen]
+  tests: [test.convergence]
+- id: orders.touch
+  is: touching base order by case and wedge angle
+  doc: [tab:fixed]
+  src: [kernel/src/pm_moments.f90#touch_order, kernel/src/pm_moments.f90#frz_narrow]
+  uses: [orders.frozen]
+  val: {self: 10, edge: 14, vertex: 10, wedge_below_20deg: 22}
+- id: orders.near
+  is: near outer base order; remainder degree by kd band
+  doc: [tab:fixed, tab:band]
+  src: [kernel/src/pm_moments.f90#frz_rem]
+  uses: [orders.kd_band]
+  val: {outer: 12, remainder: [6, 8, 10, 14, 22, 40]}
+- id: orders.far
+  is: far degree by kd band and r row (edges 0.35, 0.5, 0.75, 1, 1.5, 3); far edges own row
+  doc: [tab:band]
+  src: [kernel/src/pm_moments.f90#frz_far, kernel/src/pm_moments.f90#frz_fedge,
+    kernel/src/pm_moments.f90#far_degree]
+  uses: [orders.kd_band]
+  val:
+    r_lt_0.35: [24, 24, 24, 26, 28, 28]
+    r_0.35_0.5: [17, 17, 18, 18, 24, 28]
+    r_0.5_0.75: [13, 13, 14, 17, 24, 28]
+    r_0.75_1: [10, 12, 12, 17, 24, 28]
+    r_1_1.5: [9, 9, 10, 17, 24, 28]
+    r_1.5_3: [8, 8, 10, 17, 24, 28]
+    r_ge_3: [6, 8, 10, 17, 24, 28]
+    edge: [24, 24, 24, 24, 28, 32]
+- id: orders.kd_band
+  is: six kd bands with upper edges 1, 2, 4, 8, 16
+  doc: [tab:band]
+  src: [kernel/src/pm_moments.f90#frz_kd, kernel/src/pm_moments.f90#frz_r]
+  uses: [route.kd]
+  reuse: true
+- id: orders.point
+  is: Gauss points of pm_point_eval
+  doc: [tab:fixed]
+  src: [kernel/src/pm_moments.f90#frz_point]
+  val: {n: 12}
+- id: orders.pw
+  is: n = ceil(min(65, 4.75 + 0.26 kd + 0.7 (64 kd)^(1/3))); 8 digits; n > 64 status 2
+  doc: [eq:npw]
+  src: [kernel/src/pm_pw.f90#pm_pw_order, kernel/src/pm_moments.f90#pm_mom_pw]
+  tests: [test.rules]
+  val: {max_n: 64, max_kd: 168}
+  reuse: true
+- id: orders.fast
+  is: fast preset, order -1; one forced order per pair from a reference point-count ladder
+  doc: [sec:fast, tab:fast, tab:ladderres, tab:faststress]
+  src: [kernel/src/pm_moments.f90#pm_fast_order, kernel/src/pm_api.f90#pm_fast_order]
+  uses: [orders.forced, orders.far]
+  tests: [test.api, bench.check]
+  val: {D_lt_2L: [3, 4 curl], D_lt_4L: 5, D_lt_max_10L_2lambda: 3, else: 2}

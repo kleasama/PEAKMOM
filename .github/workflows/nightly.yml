@@ -1,0 +1,29 @@
+name: nightly
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash  # pipefail: tee keeps the exit code
+env:
+  APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20
+jobs:
+  # wide accuracy sweep: 45 pairs per class at kd 0.5, 3, 12, 24
+  accuracy:
+    timeout-minutes: 120
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: $APT update && $APT install -y gfortran cmake ninja-build python3-numpy
+      - run: make build && mkdir -p reports
+      # exit 1: a good or fair pair above target
+      - run: python3 benchmark/gates/accuracy.py --n 45 --kd 0.5,3,12,24 | tee reports/accuracy.md
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: accuracy
+          path: reports/
+          retention-days: 14
