@@ -45,7 +45,7 @@
 \begin{document}
 \begin{center}
 {\LARGE\bfseries PEAKMOM 1.1}\\[4pt]
-{\large Method-of-Moments integrals for flat triangles}\\[4pt]
+{\large Method-of-Moments integrals for flat and curved triangles}\\[4pt]
 Klearchos Samaras
 \end{center}
 \makeatletter
@@ -58,10 +58,10 @@ Klearchos Samaras
 \label{ch:what}
 
 PEAKMOM is a C-ABI library (Fortran 2018 and one C file, no dependencies). It gives the
-Galerkin Method-of-Moments integrals over flat triangles: the singular, near-singular and
-regular Helmholtz double integrals of a pair, the potentials of a triangle at points, and
-plane-wave moments. The caller keeps mesh, unknowns, assembly and solver
-(Figure~\ref{fig:overview}).
+Galerkin Method-of-Moments integrals over flat triangles (Chapters~\ref{ch:math}--\ref{ch:source}) and
+quadratic triangles (Chapter~\ref{ch:curved}): the singular, near-singular and regular Helmholtz double
+integrals of a pair, the potentials of a triangle at points, and plane-wave moments. The caller keeps
+mesh, unknowns, assembly and solver (Figure~\ref{fig:overview}). Chapter~\ref{ch:bench}: benchmarks.
 
 \begin{figure}[H]
 \centering
@@ -315,6 +315,7 @@ identity terms \code{i4k}, \code{i4nk} of one pair: $T$ (\code{vt}) tested again
 \code{peakmom\_eval\_point\_moments} & $S_j$, $S'_j$, $\nabla S_j$ of one triangle at \code{npts}
 points.\\
 \code{peakmom\_eval\_pw\_moments} & $P_j(\hat{\vc d})$ of one triangle for \code{ndir} unit directions \code{dirs}.\\
+\code{peakmom\_eval\_*\_curved} & The three entries on quadratic triangles (Section~\ref{sec:cv-port}).\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -373,7 +374,7 @@ tables basis\\
 2 & \code{INVALID\_ARGUMENT} & input out of range & $p$, \code{ops}, \code{order}, \code{fam},
 \code{nbf}, \code{npts}, \code{ndir}; $|k|\,\diam>10^8$; \code{L} or \code{nL} with $k=0$; tables not
 tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}; curved near
-pair beyond the curvature limit (Table~\ref{tab:cv-fnear}); curved entries at \code{order} 0 or $-1$
+pair beyond the curvature limit (Table~\ref{tab:cv-range}); curved entries at \code{order} 0 or $-1$
 with $\kappa_d>16$, curved near pair in contact (Table~\ref{tab:cv-range})\\
 3 & \code{NONFINITE} & non-finite value & vertex, $k$ or point not finite; result overflows (lossy
 $k$ far from the pair)\\
@@ -1267,11 +1268,11 @@ $-1.0$\,\% (level 2), $-0.3$\,\% (level 1).\\
 
 
 %======================================================================================
-\chapter{Icosphere benchmark}
+\chapter{Benchmarks}
 \label{ch:bench}
-Reference problem for speed and accuracy against other kernels: unit icosphere, RWG, $ka=4.5$,
-$L|nK$, frozen orders, one call per ordered pair. Fill cost and thread scaling:
-Table~\ref{tab:bench}.
+\code{benchmark/}: problems with exact or external references. Reference for speed and accuracy
+against other kernels: PEC icosphere, RWG, $ka=4.5$, \code{L|nK}, frozen orders, one call per ordered pair
+(fill cost and thread scaling: Table~\ref{tab:bench}).
 
 \section{Solve modes}
 \label{sec:bench}
@@ -1540,10 +1541,7 @@ two-interface coated series of Section~\ref{sec:cv-coated} ($10^{-12}$); interfa
 limit; MoM against the series. The series inverts by Gauss-Jordan without an absolute pivot test: a thin
 lossy film gives pivots far below 1 with full relative accuracy (\code{mp.inverse} fails at $n=47$).
 
-Coated sphere of Section~\ref{sec:cv-coated}: \code{python3 layered.py -{}-spec coated.json -{}-geo flat,curved
--{}-levels 1,2}. Far error, flat: $1.04\cdot10^{-1}$, $2.73\cdot10^{-2}$; curved: $2.68\cdot10^{-2}$,
-$4.63\cdot10^{-3}$ (Table~\ref{tab:cv-coated}). Fill, curved, 4 threads: 7.3, 24\,s. Near error about 1: the
-film probes are 0.01 from both faces, far below the cell size.
+Coated sphere: \code{-{}-spec coated.json} (Section~\ref{sec:cv-coated}).
 
 \section{Sphere wizard}
 \label{sec:wizard}
@@ -1589,10 +1587,9 @@ curved & 2 & 844 & $8.565+8.700\,\ii$ & 5.7\\
 \bottomrule
 \end{tabular}
 \end{table}
-Test \code{pifa} (\code{test\_conformal.py}): $Z_{in}$ at size 0.1 against the old path (prototype solver,
-one library call per pair): curved $p=1,2$ $10^{-11}$ (measured $1.6\cdot10^{-14}$, $5\cdot10^{-13}$),
-flat $10^{-7}$ (planar entries against curved entries with flat mid nodes, $2\cdot10^{-9}$); power check
-$10^{-8}$; threads bitwise; CLI.
+Test \code{pifa} (\code{test\_conformal.py}): $Z_{in}$ at size 0.1 against the prototype
+(\code{benchmark/curved/pifa.py}): curved $10^{-11}$; flat $10^{-7}$ (planar against curved entries with
+flat mid nodes); power check $10^{-8}$; threads bitwise.
 
 \section{Inset-fed patch}
 \label{sec:patch}
@@ -1600,14 +1597,12 @@ $10^{-8}$; threads bitwise; CLI.
 $\varepsilon_r=2.2(1+0.02\,\ii)$, air outside. Copper as PEC: ground (bottom face), patch $10\times12$ with
 two inset slots $3\times1$, feed line 2\,mm wide, strip on the wall $x=0$. One interface
 (Table~\ref{tab:interface}); gap across the wall strip at $z=0.6$, $V=1$ (Eqs.~\eqref{eq:gapM},
-\eqref{eq:gapKL}). Mesh: the closed box surface on mesh lines through every edge of the copper and the cut;
-each interval between these lines in equal cells of at most \code{-{}-cell} in $x,y$ and 0.6\,mm in $z$ (walls);
-cells 1 and 0.5\,mm give the owner's 2136 and 7728 edges, 2 and 4 cut edges. Outputs over $P_{in}$: radiated power (far field, $16\times32$ rule) and substrate
-loss $\tfrac12\omega\varepsilon_0\Im\varepsilon_r\int|\vc E|^2dV$ ($36\times32\times8$ Gauss points; near field of
-the substrate currents and the line current). \code{-{}-png}: mesh (Section~\ref{sec:view}) and $Y_{in}$ against
-$k_0$ with the owner's $G$; several cells and several $k_0$: $G$ and $B$ against $k_0$, one curve per cell; 3 or
-more cells at one $k_0$: $Y_{in}$ against the cell with limits, and run times. \code{-{}-no-power}: no far field and
-substrate loss. Owner's values: $e^{+j\omega t}$, here conjugated.
+\eqref{eq:gapKL}). Mesh: the closed box surface on lines through every edge of the copper and the cut;
+each interval in equal cells of at most \code{-{}-cell} in $x,y$ and 0.6\,mm in $z$; cells 1 and 0.5\,mm give
+the owner's 2136 and 7728 edges. Outputs over $P_{in}$: radiated power (far field, $16\times32$ rule) and
+substrate loss $\tfrac12\omega\varepsilon_0\Im\varepsilon_r\int|\vc E|^2dV$ ($36\times32\times8$ Gauss points).
+\code{-{}-png}: mesh, $Y_{in}$ against $k_0$ or against the cell. \code{-{}-no-power}: $Y_{in}$ only.
+Owner's values: $e^{+j\omega t}$, here conjugated.
 \begin{table}[H]
 \centering
 \caption{Patch at $k_0=0.195$/mm (9.30\,GHz), \code{-{}-cell 1,0.75,0.6,0.5,0.4}: frozen orders, 4 threads,
@@ -1629,15 +1624,14 @@ limit & & $18.19-15.26\,\ii$ & $18.97-15.11\,\ii$ & & & & & \\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Sweep per mesh (\code{-{}-k 0.185,... -{}-no-power}): conductance $G=\Re Y_{in}$ [mS]; owner: system T.}\label{tab:patchsweep}
+\caption{Sweep per mesh (\code{-{}-k 0.185,... -{}-no-power}): conductance $G=\Re Y_{in}$ [mS]; owner: system T.
+Cells 0.75, 0.6\,mm lie between the 1 and 0.5\,mm rows.}\label{tab:patchsweep}
 \begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
 $k_0$ [1/mm] & 0.185 & 0.19 & 0.1925 & 0.195 & 0.1975 & 0.2 & 0.205\\
 \midrule
 1\,mm & 7.06 & 13.65 & 15.24 & 13.82 & 11.29 & 9.21 & 7.14\\
 owner, 1\,mm & 7.1 & 13.6 & 15.1 & 13.7 & 11.2 & 9.2 & 7.2\\
-0.75\,mm & 6.25 & 12.61 & 15.60 & 15.62 & 13.19 & 10.55 & 7.44\\
-0.6\,mm & 6.06 & 12.32 & 15.70 & 16.30 & 14.03 & 11.20 & 7.66\\
 0.5\,mm & 6.01 & 12.23 & 15.69 & 16.46 & 14.25 & 11.37 & 7.70\\
 owner, 0.5\,mm & 6.1 & 12.3 & 15.6 & 16.3 & 14.1 & 11.3 & 7.7\\
 0.4\,mm & & 12.04 & 15.73 & 16.95 & 14.92 & 11.91 & \\
@@ -1780,6 +1774,7 @@ modules below it.
 % module layers
 \begin{scope}[xshift=86mm,yshift=8mm,every node/.style={draw,rounded corners=2pt,font=\scriptsize\ttfamily,inner sep=2pt,fill=gray!8}]
 \node (api) at (0,0) {pm\_api};
+\node (cv) at (-2.6,-1) {pm\_curved}; \node (cvn) at (-2.6,-2) {pm\_cnear};
 \node (cmp) at (0,-1) {pm\_compose};
 \node (mom) at (0,-2) {pm\_moments};
 \node (tch) at (-2.6,-3.2) {pm\_touch}; \node (ner) at (-1.0,-3.2) {pm\_near};
@@ -1789,7 +1784,7 @@ modules below it.
 \node (tab) at (-1.0,-6.3) {pm\_tables}; \node (knd) at (1.0,-6.3) {pm\_kinds};
 \end{scope}
 \begin{scope}[dep,black!60]
-\draw (api)--(cmp); \draw (cmp)--(mom);
+\draw (api)--(cmp); \draw (cmp)--(mom); \draw (api)--(cv); \draw (cv)--(cvn); \draw (cv)--(ner);
 \foreach \m in {tch,ner,pnt} \draw (mom)--(\m);
 \draw (mom.south)--(pw.north); \draw (mom.east)-|(far.north east);
 \draw (ner)--(sta); \draw (ner)--(far); \draw (tch.south)--(qua.north west);
@@ -1835,6 +1830,10 @@ module & role & public routines\\
 \code{pm\_compose} & Bases; tested blocks (four contractions per shape count, \code{pm\_compose\_*.inc});
 identity terms & \code{pm\_tested\_pair}, \code{pm\_family\_rwg}, \code{pm\_family\_tables},
 \code{pm\_tangential}\\
+\code{pm\_cnear} & Curved near potentials: extraction, add-back (Section~\ref{sec:cv-near}) &
+\code{pm\_cnear\_setup}, \code{pm\_cnear\_potentials}, \code{pm\_cnear\_static}\\
+\code{pm\_curved} & Curved classes, frozen orders, routes, point and plane wave (Chapter~\ref{ch:curved}) &
+\code{pm\_ctested\_pair}, \code{pm\_cpotentials}, \code{pm\_cpw}, \code{pm\_cclassify}\\
 \code{pm\_api} & C ABI, argument checks & \code{peakmom\_*}\\
 \bottomrule
 \end{longtable}
@@ -2131,21 +2130,9 @@ The composition $P(\vc\rho_0+\vc L^{-T}\vc s)$ uses Horner steps with the two li
 \paragraph{Mild band.} If the sagitta / chord $q$ of the source (largest of the three edges) is at
 most 0.015 (\code{mild\_q}), five terms are out: the top degree of the leading power,
 $(i,l)=(3,0),(1,1)$ for $g$ ($n=-1$) and $(4,0),(2,1),(0,2)$ for $g'/R$ ($n=-3$). The remainder rule
-takes them. The limit is a literal; no tolerance.
-\begin{table}[H]
-\centering
-\caption{Mild band: largest relative difference of the reduced series to the full series, at the
-remainder orders of Table~\ref{tab:cv-nord}. Pairs: four blocks and \code{L}, $p=1$ to 3, plain and
-rotated source; paraboloid, saddle, cylinder and shell sheets, 120 pairs, gap 0.004 to 0.15, $\kappa_d$ 0.5 to
-16. Points: $\vc A$, $\Phi$, $\nabla\Phi$, $\vc C$ per point, $q=0.0148$.}\label{tab:cv-mild}
-\begin{tabular}{@{}lll@{}}
-\toprule
-$q$ & pairs & points\\
-\midrule
-0.005 to 0.0148 & $8.3\cdot10^{-11}$ & $2\cdot10^{-9}$\\
-\bottomrule
-\end{tabular}
-\end{table}
+takes them. The limit is a literal; no tolerance. Reduced against full series, $q$ 0.005 to 0.0148, four blocks,
+$p=1$ to 3, 120 pairs on four sheet types, gap 0.004 to 0.15, $\kappa_d$ 0.5 to 16: $8.3\cdot10^{-11}$ (pairs),
+$2\cdot10^{-9}$ (point potentials).
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}[scale=1.0,font=\scriptsize,line join=round,>=stealth]
@@ -2189,28 +2176,6 @@ static moments on $T^*$ (\code{pm\_cnear\_static}, one set for both kernels); ad
 \item Remainder on the fixed rule: moments \eqref{eq:cv-pot}; potentials \eqref{eq:cv-potl}, \eqref{eq:cv-grad}.
 \item Test with the outer weights of $T$: Table~\ref{tab:cv-ops}.
 \end{algo}
-\begin{table}[H]
-\centering
-\caption{Near route (\code{pm\_cnear.f90}): checks. Orders: Table~\ref{tab:cv-nord}.}\label{tab:cv-fnear}
-\small
-\begin{tabular}{@{}lp{114mm}@{}}
-\toprule
-item & result\\
-\midrule
-static moments & real, no division by $w^2$ or $r_l^2$; $d=-11$ to 7, degree to $p+15$ (rotated source:
-Table~\ref{tab:cv-frot})\\
-prototype & PIFA near pairs, $r=0.14$ to 0.25, $p=1,2,3$, four blocks: $3\cdot10^{-13}$, $3\cdot10^{-13}$,
-$9\cdot10^{-12}$\\
-flat input & near pair of the planar tests: $10^{-6}$ of the planar entry at frozen orders, $10^{-9}$
-at order 16 against planar order 32\\
-reciprocity & \code{L}, \code{K} of $(T,T')$ against $(T',T)$: $10^{-6}$\\
-PIFA, size 0.1 & $Z_{in}=10.2209394298+8.8300063561\,\ii$; prototype $10.2209389260+8.8300062039\,\ii$.
-Sizes 0.17, 0.25 and $p=2$: equal to 9 digits; the engine equals it to $10^{-13}$ (Section~\ref{sec:pifa})\\
-curvature limit & $\tilde{\vc G}$ not positive definite at a test point (point beyond the centre of
-curvature of $T'$): \code{INVALID\_ARGUMENT}\\
-\bottomrule
-\end{tabular}
-\end{table}
 
 \section{Touching pairs}
 \label{sec:cv-touch}
@@ -2315,25 +2280,12 @@ weights. With $\delta(\vc\rho)=\det g(\vc u_0+\vc\rho)/\det g(\vc u_0)-1$ (degre
 \end{equation}
 truncated at degree $t$ ($t+1$ for the divergence: one derivative). The add-back uses the polynomial
 weight $\vc w_t$; the fixed rule takes $\kappa\,\vc w-T_Q\,\vc w_t$ with the exact weight $\vc w$.
-The library uses $t=3$ (\code{rot\_t}), with $Q$ and the remainder rule of the plain source.
+The library uses $t=3$ (\code{rot\_t}), with $Q$ and the remainder rule of the plain source. Prototype
+(\code{rotated.py}), level-1 sphere triangles, $p=1$, gap 0.02 to 0.1 diameter, largest error of $\vc A$, $\Phi$,
+$\nabla\Phi$, $\vc C$: $t=2$: $2\cdot10^{-5}$; $t=3$: $1.1\cdot10^{-6}$.
 \begin{table}[H]
 \centering
-\caption{Choice of $t$ (prototype, \code{rotated.py}): level-1 sphere triangles, $p=1$, $k=2$, $Q=(2,1)$,
-remainder $12\times12$. Largest relative error of $\vc A$, $\Phi$, $\nabla\Phi$, $\vc C$ against the rule
-$160\times160$.}\label{tab:cv-rot}
-\begin{tabular}{@{}llll@{}}
-\toprule
-gap / diameter & $t=2$ & $t=3$ (library) & $t=4$, $Q=(2,2)$, $16\times16$\\
-\midrule
-0.10 & $1.2\cdot10^{-5}$ & $1.1\cdot10^{-6}$ & $6\cdot10^{-9}$\\
-0.04 & $6\cdot10^{-6}$ & $8\cdot10^{-7}$ & $6\cdot10^{-9}$\\
-0.02 & $2\cdot10^{-5}$ & $7\cdot10^{-7}$ & $5\cdot10^{-7}$\\
-\bottomrule
-\end{tabular}
-\end{table}
-\begin{table}[H]
-\centering
-\caption{Rotated source in the library (\code{pm\_cnear.f90}, \code{pm\_curved.f90}).}\label{tab:cv-frot}
+\caption{Rotated source in the library (\code{pm\_cnear.f90}, \code{pm\_curved.f90}).}\label{tab:cv-frot}\label{tab:cv-rot}
 \small
 \begin{tabular}{@{}lp{125mm}@{}}
 \toprule
@@ -2370,8 +2322,6 @@ and time against the plain source (\code{L} / four blocks).}\label{tab:cv-frotac
 \toprule
 case & error & time, $p=1$ & $p=3$\\
 \midrule
-point potentials against \code{rotated.py}, $p=1,2,3$ & $8\cdot10^{-14}$ & &\\
-flat input against the planar entry, five classes & $9\cdot10^{-12}$ touching, $9\cdot10^{-10}$ far & &\\
 sphere level 0, 1, $|k|d\le16$: self, edge, vertex & $3\cdot10^{-8}$, $1\cdot10^{-7}$ ($|k|d=16$) & 1.3 to 1.7 & 1.3 to 1.8\\
 far & $2\cdot10^{-7}$ ($|k|d=16$) & 1.0 & 1.0\\
 near, gap 0.19 diameter, $p=1,2,3$ & $2\cdot10^{-11}$ (brute force: equal) & 3.9 / 2.9 & 3.2 / 2.4\\
@@ -2460,7 +2410,7 @@ fast preset & all of the above & Tables~\ref{tab:cv-fast}, \ref{tab:cv-fastd}\\
 \centering
 \caption{Range of the $10^{-6}$ contract of the library entries at \code{order} 0 (pairs: block
 error of Section~\ref{sec:cv-orders}; points: per point). Outside the range: status where marked; else
-the best value of the frozen rule, with the measured error. $q$: least height / diameter.}\label{tab:cv-range}
+the best value of the frozen rule, with the measured error. $q$: least height / diameter.}\label{tab:cv-range}\label{tab:cv-limits}
 \small
 \begin{tabular}{@{}p{38mm}p{34mm}p{72mm}@{}}
 \toprule
@@ -2480,6 +2430,13 @@ $7^\circ$: $4\cdot10^{-3}$ to $4\cdot10^{-2}$ (band by the chord wedge)\\
 far pair, Jacobian ratio $\min|\vc j_1\times\vc j_2|/\max$ & $\ge0.6$ & 0.45 to 0.6: $9\cdot10^{-6}$;
 0.3 to 0.45: $2.5\cdot10^{-5}$\\
 phase of $k$ & $\le0.3$ rad & $k d=8\ii$: $2.2\cdot10^{-6}$; $0.5+15\ii$: $4.3\cdot10^{-6}$\\
+thin triangles & aspect $\le12$ & vertex pairs at the widest angle miss $10^{-6}$ (Table~\ref{tab:cv-fshape});
+PIFA walls 12:1: power check $6\cdot10^{-7}$\\
+near point & height below the radius of curvature of $T'$ & $\tilde{\vc G}$ not positive definite:
+\code{INVALID\_ARGUMENT}\\
+point on the surface & --- & not supported (finite part of $M^{-3}_{00}$ at $w=0$)\\
+series \eqref{eq:cv-series} & $|c_3+c_4|<R_0^2$ & curvature times diameter above about 1: no convergence\\
+geometry, bases & quadratic; RT by Piola, $p\le3$, caller tables & ---\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2594,16 +2551,11 @@ point, class & near for sampled $r<0.3$; far rule degree at least 36 ($r<0.45$),
 ($r\ge0.6$; rotated source 20, 22, 24 for $\kappa_d\le8$, $\le12$, above), \code{pm\_cpoint\_order}\\
 point, remainder & by true distance $<0.02$, $<0.1$, above; $\kappa_d\le6$: 28, 24, 20; $\kappa_d\le8$: 32, 24,
 20; above: 32, 32, 24\\
-pairs, gap $\ge0.005$ (36 held-out) & $\kappa_d=2$: $9\cdot10^{-8}$; $\kappa_d=8$: $2\cdot10^{-7}$; $\kappa_d=16$: $5\cdot10^{-8}$; training seeds, $\kappa_d=16$, $p=3$ rotated:
-$3.3\cdot10^{-7}$ (limit)\\
-pairs, gap $<0.005$ (3 held-out) & $\kappa_d=2$: $1\cdot10^{-7}$; $\kappa_d=8$, 16: $9\cdot10^{-9}$\\
-pairs, fast preset ($\kappa_d=2$) & gap $\ge0.005$: $3\cdot10^{-5}$; gap $<0.005$: $2\cdot10^{-4}$\\
-points, distance $<0.02$ & $\kappa_d\le12$: $6\cdot10^{-7}$; $\kappa_d=16$: $2\cdot10^{-6}$ (limit)\\
-points, distance 0.02 to 0.1 & $5\cdot10^{-7}$\\
-points, $r<0.3$, distance above 0.1 & $2\cdot10^{-7}$\\
-points, $r$ 0.3 to 0.6 & $8\cdot10^{-7}$ ($\kappa_d=16$, nearest point of the extended
-surface outside $T'$); $\kappa_d\le12$: $1\cdot10^{-7}$\\
-points, $r\ge0.6$ & $8\cdot10^{-11}$\\
+held-out pairs & gap $\ge0.005$ (36): $\le2\cdot10^{-7}$; gap $<0.005$ (3): $\le1\cdot10^{-7}$; training,
+$\kappa_d=16$, $p=3$ rotated: $3.3\cdot10^{-7}$ (limit)\\
+held-out points & distance $<0.02$: $6\cdot10^{-7}$ ($\kappa_d=16$: $2\cdot10^{-6}$, remainder 32 is the cap);
+0.02 to 0.1: $5\cdot10^{-7}$; $r<0.3$, above 0.1: $2\cdot10^{-7}$; $r$ 0.3 to 0.6: $8\cdot10^{-7}$; $r\ge0.6$:
+$8\cdot10^{-11}$\\
 thin gap & outer centres from the closest points of the curved triangles (the chord triangles cross while the
 curved sheets are 0.002 apart): stacked paraboloid, gap 0.0019: $7\cdot10^{-12}$; shells of radius ratio 1.01, 1.002, also
 turned by 0.15: held-out $\le4.3\cdot10^{-7}$ (gap 0.0023, $\kappa_d=0.5$, rotated source); test bound
@@ -2661,7 +2613,7 @@ $p$ & $\kappa_d$ & $r<0.3$ & $<0.35$ & $<0.5$ & $<1$ & $<1.5$ & $<3$ & $\ge3$\\
 random corpus, $q$ 0.05 to 0.87, wedge 8 to $180^\circ$, vertex angle 5 to $150^\circ$, $\kappa_d$ 0.5 to 16,
 $p=1$ to 3, plain and rotated source, 720 cases; reference: order 36 or 48. Near: pairs stacked, shells,
 folded, true gap 0.0017 to 0.23, 574 pairs; points, 24\,864; reference: outer 32 / remainder 44. Far:
-Table~\ref{tab:cv-ffacc}; rotated source: Table~\ref{tab:cv-frotacc}.}\label{tab:cv-acc}
+Table~\ref{tab:cv-ffacc}; rotated source: Table~\ref{tab:cv-frotacc}.}\label{tab:cv-acc}\label{tab:cv-mild}
 \begin{tabular}{@{}lll@{}}
 \toprule
 class & case & worst error\\
@@ -2710,7 +2662,7 @@ Entry \code{peakmom\_eval\_tested\_pair\_curved} (\code{pm\_curved.f90}; near po
 \code{pm\_cnear.f90}). Same operators, blocks, identity terms and \code{order} as the planar entry
 (Table~\ref{tab:args}); differences: Table~\ref{tab:cv-entry}. Blocks have the planar scale:
 $\mathtt{zl}=-\ii k\,L$, $\mathtt{znl}=-\ii k\,nL$ of Table~\ref{tab:cv-ops}; \code{zk}, \code{znk}
-unchanged. A flat input ($\vc H=0$) returns the planar result (Tables~\ref{tab:cv-fnear}, \ref{tab:cv-frotacc}).
+unchanged. A flat input ($\vc H=0$) returns the planar result (Table~\ref{tab:cv-fnear}).
 Suites: \code{curved} (\code{test\_curved.f90}), \code{curvedcb} (\code{test\_curvedcb.f90}), \code{crot}
 (\code{test\_crot.f90}), \code{cnear} (\code{test\_cnear.f90}).
 \begin{table}[H]
@@ -2761,13 +2713,28 @@ $+\lfloor(p+1)/2\rfloor$ (collapsed $n\times n$ above degree 40); \code{order} $
 \code{order} $\times$ \code{order}, at most 64\\
 wrappers & Python \code{point\_curved}, \code{pw\_curved}; MATLAB, Octave
 \code{peakmom('cpair'|'cpoints'|'cpw', ...)}; Fortran module \code{peakmom}\\
-prototype & \code{callbacks.py}, level-1 sphere triangles, $p=1,2,3$, real and complex $k$: plane wave
-$5\cdot10^{-14}$, potentials $7\cdot10^{-11}$\\
-flat input & potentials and moments equal the RWG sums of the planar point and plane-wave moments:
-$10^{-6}$, $10^{-7}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Checks of the curved entries (largest relative difference). Accuracy at frozen orders:
+Table~\ref{tab:cv-acc}.}\label{tab:cv-fnear}
+\small
+\begin{tabular}{@{}lp{122mm}@{}}
+\toprule
+check & result\\
+\midrule
+prototype & near pairs (PIFA, $r=0.14$ to 0.25, $p=1,2,3$, four blocks): $9\cdot10^{-12}$; level-1 sphere
+triangles, $p=1,2,3$, real and complex $k$: potentials $7\cdot10^{-11}$, plane wave $5\cdot10^{-14}$; rotated
+point potentials $8\cdot10^{-14}$\\
+flat input ($\vc H=0$) & near pair: $10^{-6}$ of the planar entry at frozen orders, $10^{-9}$ at order 16
+against planar order 32; rotated source, five classes: $9\cdot10^{-12}$ (touching) to $9\cdot10^{-10}$ (far);
+potentials and plane-wave moments against the RWG sums of the planar entries: $10^{-6}$, $10^{-7}$\\
+reciprocity & \code{L}, \code{K} of $(T,T')$ against $(T',T)$: $10^{-6}$\\
 derivatives & $\nabla\Phi$, $\vc C$ against fourth-order differences of $\Phi$, $\vc A$: $10^{-6}$\\
-accuracy, near points & corpus of Table~\ref{tab:cv-nord}: below $10^{-6}$ pointwise; $kd>12$ at
-true distance below 0.02 of the diameter: $2\cdot10^{-6}$ (remainder 32 is the cap)\\
+PIFA, size 0.1 & $Z_{in}=10.2209394298+8.8300063561\,\ii$; prototype $10.2209389260+8.8300062039\,\ii$;
+engine (Section~\ref{sec:pifa}): $10^{-13}$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2809,7 +2776,7 @@ series terms of the remainder rule in lanes over the rule points, monomial sums 
 edge sums on the lanes of the needed $d$ only; add-back by columns of $M^d$; sums over the rule points
 in registers, blocks of 4 monomials or functions; rotated source: monomials of $\vc\rho$ in lanes of
 32 rule points, products with $\vc P$ and $g/J_d$ in lanes of the polynomials, functions in lanes at the
-end; series of the mild band (Table~\ref{tab:cv-mild})\\
+end; series of the mild band (Section~\ref{sec:cv-near})\\
 memory & stack per call at most 0.6\,MB (Windows default: 1\,MB). Heap: far rule lanes (forced order 40:
 2.8\,MB), remainder rule of $T'$ (points, weights, monomials). Remainder sums in chunks of 256 rule points
 (\code{nrc}): fixed strides keep the SIMD lanes; the sums run in the same order\\
@@ -2820,10 +2787,8 @@ memory & stack per call at most 0.6\,MB (Windows default: 1\,MB). Heap: far rule
 \centering
 \caption{Time of one pair [ms], frozen orders, $\kappa_d=2$, \code{L} / four blocks, one core (AVX2), best
 of 5 (Python call included: 0.03\,ms). Far: gap 2.5 diameters.
-Near: stacked sheets, gap 0.1. Solves, fill / wall seconds, best of 5, one library call per pair from
-Python: sphere level 1, $p=1$ 1.2 / 1.8; level 2, $p=2$ 15.5 / 15.9; PIFA size 0.1 4.9 / 5.2 (engine, 4
-threads: fill 1.2\,s). A curved near pair costs 12 to 23 times the planar near pair of the same flat
-triangles.}\label{tab:cv-time}
+Near: stacked sheets, gap 0.1. A curved near pair costs 12 to 23 times the planar near pair of the same
+flat triangles.}\label{tab:cv-time}
 \begin{tabular}{@{}llll@{}}
 \toprule
 class & $p=1$ & $p=2$ & $p=3$\\
@@ -2876,9 +2841,9 @@ MFIE: $(\tfrac12G+nK)\,I=-\langle\nrm\times\vc f,\vc H^{inc}\rangle$. CFIE:
 $\alpha\,$EFIE$\,+(1-\alpha)\,\eta\,$MFIE.
 \begin{table}[H]
 \centering
-\caption{RCS against Mie, $e_{dB}$ of \eqref{eq:benchErr}. Curved: prototype (\code{run.py}); the entries
-marked in Table~\ref{tab:cv-fmie} (level 1: EFIE $p=1,2,3$, MFIE $p=1$, CFIE $p=2$) are equal from the library.
-Flat: library, Table~\ref{tab:benchbase}. The icosphere has no near pair (least $r$ of a far pair: 0.74).}\label{tab:cv-mie}
+\caption{RCS against Mie, $e_{dB}$ of \eqref{eq:benchErr}. Curved: prototype (\code{run.py}); level 1 EFIE
+$p=1,2,3$, MFIE $p=1$, CFIE $p=2$ are equal from the library entries. Flat: library,
+Table~\ref{tab:benchbase}. No near pair (least $r$ of a far pair: 0.74).}\label{tab:cv-mie}\label{tab:cv-fmie}
 \begin{tabular}{@{}rrrllll@{}}
 \toprule
 level & $p$ & $N$ & flat EFIE & curved EFIE & MFIE & CFIE\\
@@ -2892,6 +2857,9 @@ level & $p$ & $N$ & flat EFIE & curved EFIE & MFIE & CFIE\\
 \bottomrule
 \end{tabular}
 \end{table}
+Field inside the sphere from the library solves, level 1 (zero for the exact current; largest of
+$|\vc E_s+\vc E_i|/|\vc E_i|$, $|\vc H_s+\vc H_i|/|\vc H_i|$ at three points): EFIE $p=1,2,3$: 0.36, 0.016,
+0.0014; MFIE $p=1$: 0.33; CFIE $p=2$: 0.022.
 \begin{figure}[H]
 \centering
 \input{fig/cv_rcs}
@@ -2900,30 +2868,13 @@ level & $p$ & $N$ & flat EFIE & curved EFIE & MFIE & CFIE\\
 \caption{Unit sphere, $ka=4.5$, level 1, EFIE, cut $\phi=0$: RCS and its error against Mie. The curved
 blocks come from the library entry (Section~\ref{sec:cv-port}). Mesh: Figure~\ref{fig:cv-mesh}.}\label{fig:cv-rcs}
 \end{figure}
-\begin{table}[H]
-\centering
-\caption{Curved unit sphere, level 1, $ka=4.5$, all moments from the library entries
-(one call per pair from Python): RMS error of the RCS as Table~\ref{tab:cv-mie};
-extinction $|\vc E_s+\vc E_i|/|\vc E_i|$, $|\vc H_s+\vc H_i|/|\vc H_i|$,
-largest of three points inside the sphere (zero for the exact current).}\label{tab:cv-fmie}
-\begin{tabular}{@{}llrrr@{}}
-\toprule
-equation & $p$ & error, dB & extinction $\vc E$ & extinction $\vc H$\\
-\midrule
-EFIE & 1 & 0.6593 & 0.23 & 0.36\\
-EFIE & 2 & 0.0797 & 0.016 & 0.012\\
-EFIE & 3 & 0.0287 & 0.0013 & 0.0014\\
-MFIE & 1 & 2.8614 & 0.33 & 0.25\\
-CFIE & 2 & 0.1065 & 0.013 & 0.022\\
-\bottomrule
-\end{tabular}
-\end{table}
 
 \section{Validation: conformal PIFA}
 \label{sec:cv-pifa}
-A planar inverted-F antenna on a cylinder (\code{pifa.py}). The plate is 0.02 above the ground, thus the
-plate and the ground give near pairs; the sphere has none. The short wall and the feed strip join the
-sheets at edges of three triangles.
+A planar inverted-F antenna on a cylinder (\code{benchmark/curved/pifa.py}; engine version:
+Section~\ref{sec:pifa}). The plate is 0.02 above the ground: plate and ground give near pairs. The short
+wall and the feed strip join the sheets at edges of three triangles. $v_n$: flux of unknown $n$ through
+the feed edge (\code{feed\_vector}).
 \begin{table}[H]
 \centering
 \caption{PIFA model. Lengths in wavelengths ($k=2\pi$).}\label{tab:cv-pifa}
@@ -2938,13 +2889,11 @@ short wall & full plate width, 0.10 from the ground edge\\
 feed strip & width 0.04, 0.04 from the wall\\
 feed & delta gap, 1 V, at the ground end of the strip\\
 equation & EFIE: $ik\eta L\,\vc I=-\vc v$; $Z_{in}=1/(\vc v\cdot\vc I)$\\
-unknowns & $p$ per pair of triangles at an edge; none at a boundary edge; $(m-1)p$ at an edge of $m$ triangles\\
+unknowns & as \code{rt.edge\_dof} (Section~\ref{sec:model}); $(m-1)p$ at an edge of $m$ triangles\\
 check & radiated power $=\tfrac12\operatorname{Re}(1/Z_{in})$\\
 \bottomrule
 \end{tabular}
 \end{table}
-$v_n$ is the flux of unknown $n$ through the feed edge (\code{feed\_vector}): the unknowns that pair a
-ground triangle with a strip triangle.
 \begin{figure}[H]
 \centering
 \resizebox{52mm}{!}{\input{fig/cv_mesh_sphere}}\hfill
@@ -2954,7 +2903,7 @@ plate, short wall, feed strip).}\label{fig:cv-mesh}
 \end{figure}
 \begin{table}[H]
 \centering
-\caption{PIFA, frozen orders: $Z_{in}$ ($\Omega$). Power check: $1\pm10^{-9}$ in all runs.}\label{tab:cv-zin}
+\caption{PIFA, frozen orders: $Z_{in}$ ($\Omega$). Power check: $1\pm10^{-9}$ in all runs.}\label{tab:cv-zin}\label{tab:cv-pifafind}
 \begin{tabular}{@{}rrrrlll@{}}
 \toprule
 size & triangles & $N$ ($p=1$) & near pairs & flat, $p=1$ & curved, $p=1$ & curved, $p=2$\\
@@ -2966,6 +2915,11 @@ size & triangles & $N$ ($p=1$) & near pairs & flat, $p=1$ & curved, $p=1$ & curv
 \bottomrule
 \end{tabular}
 \end{table}
+Findings. Near route: 450 near pairs with $r\ge0.14$ in one solve; power check $10^{-9}$. Flat against
+curved: $Z_{in}$ differs by 11, 6 and 2\,\% at sizes 0.1, 0.07, 0.035; peak gain by 0.01\,dB: the delta gap
+and the edge currents set the error, not the geometry. Coplanar near pairs (sizes 0.17, 0.25) put test points
+in the plane of $T^*$ ($w=0$) and on the line of an edge ($r_l=0$): division by $w^2$ or $r_l^2$ gave a 21\,\%
+power error, then NaN; the centred expansion and \eqref{eq:cv-jdown}, second line, avoid both.
 \begin{figure}[H]
 \centering
 \input{fig/cv_pifa_xz}
@@ -2974,31 +2928,15 @@ size & triangles & $N$ ($p=1$) & near pairs & flat, $p=1$ & curved, $p=1$ & curv
 \caption{PIFA gain, cuts $\phi=0$ (top) and $\phi=90^\circ$ (bottom); $\theta$ from the outward normal
 at the ground centre. Legend: geometry, $p$, size.}\label{fig:cv-pifa}
 \end{figure}
-\begin{table}[H]
-\centering
-\caption{PIFA findings.}\label{tab:cv-pifafind}
-\begin{tabular}{@{}lp{120mm}@{}}
-\toprule
-item & result\\
-\midrule
-near route & 450 near pairs with $r\ge0.14$ in a solve; the power check holds to $10^{-9}$.\\
-flat against curved & $Z_{in}$ differs by 11\,\% at size 0.1, 6\,\% at 0.07 and 2\,\% at 0.035. Peak gain
-differs by 0.01 dB. The delta gap and the edge currents set the error, not the geometry.\\
-coplanar near pair & sizes 0.17, 0.25: test points in the plane of $T^*$ ($w=0$) and on the line of an
-edge ($r_l=0$). Moments with division by $w^2$ and $r_l^2$ give a wrong power check (21\,\%), then NaN.
-The centred expansion and \eqref{eq:cv-jdown}, second line, avoid both.\\
-\bottomrule
-\end{tabular}
-\end{table}
-Prototype commands (in \code{benchmark/curved}): \code{python3 pifa.py [size] [p] [flat]};\\
-\code{python3 view.py sphere|pifa <level|size> <out.svg|out.tex> [flat]}.\\
-C engine: Section~\ref{sec:pifa}.
+Prototype commands (in \code{benchmark/curved}): \code{python3 pifa.py [size] [p] [flat]};
+\code{python3 view.py sphere|pifa <level|size> <out.svg|out.tex> [flat]}.
 
-\section{Coated sphere with a dipole}
+\section{Validation: coated sphere with a dipole}
 \label{sec:cv-coated}
-A thin lossy film on a lossy magnetic sphere; a current element in the film. First study by one library
-call per pair; now \code{benchmark/sphere/layered.py} with \code{coated.json} (Section~\ref{sec:layered}). Each film triangle has a near partner across the film at gap $d$:
-the near route sets the error if it is weak.
+A thin lossy film on a lossy magnetic sphere; a current element in the film. Each film triangle has a near
+partner across the film at gap $d$: a weak near route sets the error. Two \code{D} faces of the region model
+(Section~\ref{sec:model}): $S_b$ (vacuum, film) and $S_a$ (film, core). Command (\code{benchmark/sphere}):
+\code{python3 layered.py -{}-spec coated.json -{}-geo flat,curved -{}-levels 1,2 [-{}-p 2] [-{}-order -1]}.
 \begin{table}[H]
 \centering
 \caption{Coated-sphere model ($e^{-\ii\omega t}$; the owner's $e^{+j\omega t}$ values conjugated).}\label{tab:cv-coatspec}
@@ -3012,38 +2950,25 @@ outside & vacuum, $k_1a=1$\\
 source & current element $I\ell\,\hat{\vc z}$ at $\vc r_0=a\hat{\vc x}$ (mid-film, equator, over a mesh vertex)\\
 mesh & icosphere level 1--3 on $S_a$ ($r=a-d/2$) and $S_b$ ($r=a+d/2$); flat or 6-node curved\\
 unknowns & RT$_p$, $p=1,2,3$: $\vc J$, $\vc M$ on both surfaces\\
-reference & vector spherical wave series, one $4\times4$ system per $n$ and wave type (now \code{series.py})\\
+reference & \code{series.py} (Section~\ref{sec:layered})\\
 error & relative $L_2$ of the far field over the sphere of directions\\
 \bottomrule
 \end{tabular}
 \end{table}
-Region fields: $\vc E_1=\mathcal E_1(b)$, $\vc E_f=\vc E^{dip}-\mathcal E_f(b)+\mathcal E_f(a)$,
-$\vc E_c=-\mathcal E_c(a)$; $\mathcal E_i(s)$ is the field in medium $i$ of the currents on $S_s$
-($\vc J=\nrm\times\vc H$, $\vc M=\vc E\times\nrm$, $\nrm$ outward). With
-$T_i=\big[\begin{smallmatrix}\eta_iZ^L_i & Z^K_i\\ -Z^K_i & Z^L_i/\eta_i\end{smallmatrix}\big]$:
-\begin{equation}\label{eq:cv-coated}
-\begin{bmatrix}T_1^{bb}+T_f^{bb} & -T_f^{ba}\\ -T_f^{ab} & T_f^{aa}+T_c^{aa}\end{bmatrix}
-\begin{bmatrix}I_b\\ I_a\end{bmatrix}=
-\begin{bmatrix}-V_b\\ V_a\end{bmatrix},\qquad
-V_s=\begin{bmatrix}\langle\vc f,\vc E^{dip}\rangle\\ \langle\vc f,\vc H^{dip}\rangle\end{bmatrix}_{S_s}.
-\end{equation}
-No $i_4$: on each surface both sides add. $V_s$ and the far field by direct quadrature, adaptive near
-$\vc r_0$ ($10^{-14}$). Fill: one library call per pair and wavenumber; $T^{ab}=(T^{ba})^{\mathsf T}$; caller
-processes over test rows.
 \begin{table}[H]
 \centering
-\caption{Coated sphere, $d=0.02a$: far-field error; fill seconds of the first study (curved, 4 processes, frozen / fast).}\label{tab:cv-coated}
-\begin{tabular}{@{}rrrllr@{}}
+\caption{Coated sphere, $d=0.02a$: far-field error.}\label{tab:cv-coated}
+\begin{tabular}{@{}rrrll@{}}
 \toprule
-level & $p$ & $N$ & flat & curved & fill s\\
+level & $p$ & $N$ & flat & curved\\
 \midrule
-1 & 1 & 480 & $1.0\cdot10^{-1}$ & $2.7\cdot10^{-2}$ & 12 / 10\\
-2 & 1 & 1920 & $2.7\cdot10^{-2}$ & $4.6\cdot10^{-3}$ & 38 / 11\\
-3 & 1 & 7680 & $7.1\cdot10^{-3}$ & $7.8\cdot10^{-4}$ & 249 / 126\\
-1 & 2 & 1600 & $1.1\cdot10^{-1}$ & $1.9\cdot10^{-2}$ & 22 / 20\\
-2 & 2 & 6400 & $2.8\cdot10^{-2}$ & $4.2\cdot10^{-3}$ & 122 / 32\\
-1 & 3 & 3360 & $1.6\cdot10^{-1}$ & $2.0\cdot10^{-3}$ & 54 / 44\\
-2 & 3 & 13440 & $3.9\cdot10^{-2}$ & $1.3\cdot10^{-4}$ & 284 / 135\\
+1 & 1 & 480 & $1.0\cdot10^{-1}$ & $2.7\cdot10^{-2}$\\
+2 & 1 & 1920 & $2.7\cdot10^{-2}$ & $4.6\cdot10^{-3}$\\
+3 & 1 & 7680 & $7.1\cdot10^{-3}$ & $7.8\cdot10^{-4}$\\
+1 & 2 & 1600 & $1.1\cdot10^{-1}$ & $1.9\cdot10^{-2}$\\
+2 & 2 & 6400 & $2.8\cdot10^{-2}$ & $4.2\cdot10^{-3}$\\
+1 & 3 & 3360 & $1.6\cdot10^{-1}$ & $2.0\cdot10^{-3}$\\
+2 & 3 & 13440 & $3.9\cdot10^{-2}$ & $1.3\cdot10^{-4}$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -3052,65 +2977,16 @@ level & $p$ & $N$ & flat & curved & fill s\\
 \input{fig/cv_coated}
 \caption{Coated sphere, $d=0.02a$: far-field error against unknowns (Table~\ref{tab:cv-coated}).}\label{fig:cv-coated}
 \end{figure}
-\begin{table}[H]
-\centering
-\caption{Film-crossing near blocks: largest error of $L$, $K$ at $k_f$ against the curved prototype at
-truth orders (flat and curved triangles, two nearest $S_a$ triangles of three $S_b$ triangles).}\label{tab:cv-coatnear}
-\begin{tabular}{@{}rrlllllll@{}}
-\toprule
-level & $p$ & \multicolumn{7}{l}{$d/a$: 0.08, 0.04, 0.02, 0.01, 0.005, 0.0025, 0.00125 (columns)}\\
-\midrule
-1 & 1 & $4.8\cdot10^{-12}$ & $5.1\cdot10^{-11}$ & $1.3\cdot10^{-9}$ & $2.8\cdot10^{-9}$ & $1.3\cdot10^{-9}$ & $1.6\cdot10^{-9}$ & $3.5\cdot10^{-9}$\\
-1 & 3 & $4.7\cdot10^{-11}$ & $3.5\cdot10^{-10}$ & $6.1\cdot10^{-9}$ & $3.4\cdot10^{-8}$ & $7.2\cdot10^{-9}$ & $8.4\cdot10^{-9}$ & $2.9\cdot10^{-8}$\\
-2 & 1 & $1.5\cdot10^{-13}$ & $1.9\cdot10^{-12}$ & $2.2\cdot10^{-12}$ & $7.5\cdot10^{-11}$ & $2.7\cdot10^{-10}$ & $2.7\cdot10^{-10}$ & $2.0\cdot10^{-10}$\\
-\bottomrule
-\end{tabular}
-\end{table}
-\noindent Gap over triangle diameter: level 1, $d/0.618$ (0.13 to 0.002); level 2, $d/0.325$.
-\begin{table}[H]
-\centering
-\caption{Far-field error against film thickness ($d/2a$ = film thickness over sphere diameter).}\label{tab:cv-coatd}
-\begin{tabular}{@{}rrlllllll@{}}
-\toprule
-level & $p$ & mesh & 0.04 & 0.02 & 0.01 & 0.005 & 0.0025 & 0.00125\\
-\midrule
-1 & 1 & flat & $9.1\cdot10^{-2}$ & $9.3\cdot10^{-2}$ & $1.0\cdot10^{-1}$ & $1.2\cdot10^{-1}$ & $1.2\cdot10^{-1}$ & $1.3\cdot10^{-1}$\\
-1 & 1 & curved & $3.6\cdot10^{-2}$ & $3.2\cdot10^{-2}$ & $2.7\cdot10^{-2}$ & $2.5\cdot10^{-2}$ & $2.5\cdot10^{-2}$ & $2.5\cdot10^{-2}$\\
-2 & 1 & flat & $3.1\cdot10^{-2}$ & $2.6\cdot10^{-2}$ & $2.7\cdot10^{-2}$ & $3.0\cdot10^{-2}$ & $3.2\cdot10^{-2}$ & $3.3\cdot10^{-2}$\\
-2 & 1 & curved & $4.5\cdot10^{-3}$ & $4.7\cdot10^{-3}$ & $4.6\cdot10^{-3}$ & $4.8\cdot10^{-3}$ & $5.0\cdot10^{-3}$ & $5.2\cdot10^{-3}$\\
-3 & 1 & flat & -- & -- & $7.1\cdot10^{-3}$ & -- & $8.0\cdot10^{-3}$ & --\\
-3 & 1 & curved & -- & -- & $7.8\cdot10^{-4}$ & -- & $1.1\cdot10^{-3}$ & --\\
-1 & 2 & flat & $1.3\cdot10^{-1}$ & $1.1\cdot10^{-1}$ & $1.1\cdot10^{-1}$ & $1.2\cdot10^{-1}$ & $1.2\cdot10^{-1}$ & $1.3\cdot10^{-1}$\\
-1 & 2 & curved & $1.2\cdot10^{-2}$ & $1.6\cdot10^{-2}$ & $1.9\cdot10^{-2}$ & $2.1\cdot10^{-2}$ & $2.3\cdot10^{-2}$ & $2.4\cdot10^{-2}$\\
-2 & 2 & flat & $3.7\cdot10^{-2}$ & $2.9\cdot10^{-2}$ & $2.8\cdot10^{-2}$ & $3.0\cdot10^{-2}$ & $3.1\cdot10^{-2}$ & $3.1\cdot10^{-2}$\\
-2 & 2 & curved & $1.6\cdot10^{-3}$ & $3.0\cdot10^{-3}$ & $4.2\cdot10^{-3}$ & $5.1\cdot10^{-3}$ & $5.7\cdot10^{-3}$ & $6.1\cdot10^{-3}$\\
-\bottomrule
-\end{tabular}
-\end{table}
-\begin{table}[H]
-\centering
-\caption{Coated-sphere findings.}\label{tab:cv-coatfind}
-\begin{tabular}{@{}lp{120mm}@{}}
-\toprule
-item & result\\
-\midrule
-series & free-space limit and power balance (lossless) $1.8\cdot10^{-15}$; equal to \code{series.py} to $10^{-12}$ (test \code{layered}).\\
-near blocks & film-crossing pairs at $k_f$ ($|k_f|d_T\le4.2$) against the prototype at truth orders: Table~\ref{tab:cv-coatnear}.\\
-fast preset & same error to 3 digits; fill 1.1--3.8$\times$ faster (curved).\\
-flat & $p=2,3$ do not beat $p=1$: the facets set the error.\\
-thickness & $d/2a$ from 0.04 to 0.00125 changes the error by $<1.5\times$ at $p=1$ (Table~\ref{tab:cv-coatd}): the
-thin film does not limit the solve.\\
-curved & $p=3$ level 2: $1.3\cdot10^{-4}$, $300\times$ below flat at the same $N$.\\
-source place & over a vertex $p=2$ is weak (level 1: $1.9\cdot10^{-2}$); at $\varphi_0=0.3$: $6.0\cdot10^{-3}$, $p=1$ $8.1\cdot10^{-2}$.
-Mesh resolution of the source, not the kernel.\\
-\bottomrule
-\end{tabular}
-\end{table}
-Command (\code{benchmark/sphere}): \code{python3 layered.py -{}-spec coated.json -{}-geo flat,curved -{}-levels 1,2
-[-{}-p 2] [-{}-order -1]}; film thickness and source place in the spec.
+Findings. Film-crossing near blocks at $k_f$ ($|k_f|d_T\le4.2$), $d/a$ 0.08 to 0.00125, against the prototype
+at truth orders: $\le3.4\cdot10^{-8}$. Film thickness $d/2a$ 0.04 to 0.00125: error changes by $<1.5\times$ at
+$p=1$, by up to $3.8\times$ at $p=2$ curved: the film does not limit the solve. Flat: $p=2,3$ do not beat $p=1$
+(the facets set the error). Curved $p=3$, level 2: $1.3\cdot10^{-4}$, $300\times$ below flat. Fast preset: same
+error to 3 digits, fill 1.1 to 3.8$\times$ faster. Source over a vertex is weak at $p=2$ (level 1:
+$1.9\cdot10^{-2}$; at $\varphi_0=0.3$: $6.0\cdot10^{-3}$): mesh resolution of the source, not the kernel.
+Series: free-space limit and lossless power balance $1.8\cdot10^{-15}$.
 
 
-\section{Source map, prototype and limits}
+\section{Source map and prototype}
 \label{sec:cv-proto}
 \code{benchmark/curved/} holds a Python (NumPy) prototype of the routes of this chapter on quadratic triangles. It is
 not part of the library or of the C ABI. It is the slow, high-order reference: the literals of the Fortran
@@ -3152,25 +3028,6 @@ Table~\ref{tab:cv-orders} & \code{pm\_cfar\_degree}, \code{pm\_ctouch\_order}, \
 plane wave & \code{pm\_cpw} & \code{callbacks.py}\\
 PIFA, Table~\ref{tab:cv-pifa}; mesh view; Table~\ref{tab:cv-acc} & --- & \code{pifa.py}, \code{view.py},
 \code{accuracy.py}\\
-\bottomrule
-\end{tabular}
-\end{table}
-\begin{table}[H]
-\centering
-\caption{Limits of the library routes. Range and statuses: Table~\ref{tab:cv-range}.}\label{tab:cv-limits}
-\begin{tabular}{@{}lp{110mm}@{}}
-\toprule
-item & state\\
-\midrule
-close pairs & stacked sheets hold $10^{-6}$ to gap 0.005 diameter (Table~\ref{tab:cv-fshape}); true gap 0.0017 to
-0.005: $4.3\cdot10^{-7}$ (Table~\ref{tab:cv-nord}).\\
-thin triangles in a solve & PIFA size 0.25 (wall triangles 12:1): power check $6\cdot10^{-7}$; $10^{-8}$ or better for 4:1 and below.\\
-thin triangles & $10^{-6}$ to aspect 12; above, vertex pairs at the widest angle miss it (Table~\ref{tab:cv-fshape}).\\
-points on the surface & not supported (finite part of $M^{-3}_{00}$ at $w=0$).\\
-series \eqref{eq:cv-series} & needs $|c_3+c_4|<R_0^2$: curvature times diameter below about 1.\\
-$\tilde{\vc G}$ positive definite & needs height below the radius of curvature; else \code{INVALID\_ARGUMENT}.\\
-bases & Raviart--Thomas by Piola, $p=1$ to 3; caller tables allowed.\\
-geometry order & quadratic.\\
 \bottomrule
 \end{tabular}
 \end{table}
