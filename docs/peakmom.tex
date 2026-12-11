@@ -1448,7 +1448,8 @@ Test \code{model} (\code{test\_model.py}): fill equal to the PMCHWT from \code{b
 bitwise, flipped normals ($\tau=-1$) equal ($10^{-10}$), a 2-face PEC shell shields a dipole inside, every
 PEC and PMC form against the series; interfaces: all \code{D} equals a D face (bitwise), all \code{PEC}
 (\code{PMC}) equals a 2-face PEC (PMC) face (bitwise), equal media with a PEC or PMC cap: block
-$\vc J_1$--$\vc J_2$ zero, $\vc J_1+\vc J_2$ equal to the sheet ($10^{-10}$); both flat and curved, $p=1,2,3$.
+$\vc J_1$--$\vc J_2$ zero, $\vc J_1+\vc J_2$ equal to the sheet ($10^{-10}$); both flat and curved, $p=1,2,3$. Curved gap (sphere, PEC cap, cut on one cap edge): mid nodes on the chords equal flat ($10^{-7}$,
+$p=1,2,3$); $Y_{in}$ tends to the flat value linearly as the curvature goes to 0; own-point rule converged ($10^{-8}$).
 
 Unknowns (\code{rt.edge\_dof}): $p$ per pair of triangles at an edge (the triangle with the edge $u\to v$,
 $u<v$, is $+$ if only one has it, else the first); none at a boundary edge; $(m-1)p$ at an edge of $m$
@@ -1479,22 +1480,27 @@ side $\vc M_1$, $\vc M_2$ & PMC inner edges & $1,0$; $0,1$ & dual\\
 \bottomrule
 \end{tabular}
 \end{table}
-Gap (\code{Gap(a, b, nu, V)}): on the PEC faces the tangential field is $\vc e_g=V\delta_c\hat{\boldsymbol\nu}$
-on the cut $c$, a straight mesh line from vertex $\vc a$ to vertex $\vc b$; $\hat{\boldsymbol\nu}$ crosses
-the cut in the surface. It is a known magnetic current of both sides ($\sigma=1,-1$):
+Gap (\code{Gap(a, b, nu, V, on=None)}): on the PEC faces the tangential field is
+$\vc e_g=V\delta_c\hat{\boldsymbol\nu}$ on the cut $c$, a chain of mesh edges from vertex $\vc a$ to vertex
+$\vc b$: the vertices on the line $\vc a\vc b$, or where \code{on(P)} is true (curved cut); $\hat{\boldsymbol\nu}$
+crosses the cut in the surface. Flat or curved triangles, any $p$. It is a known magnetic current of both sides ($\sigma=1,-1$):
 \begin{equation}
 \vc M^g=-\hat{\vc n}\times\vc e_g=V'\hat{\vc t}\,\delta_c,\qquad
-\nabla\cdot\vc M^g=V'(\delta_{\vc a}-\delta_{\vc b}),\qquad\hat{\vc t}=\frac{\vc b-\vc a}{|\vc b-\vc a|}.
+\nabla\cdot\vc M^g=V'(\delta_{\vc a}-\delta_{\vc b}),\qquad V'=\pm V,
 \label{eq:gapM}
 \end{equation}
-Right-hand side: minus its column. Per region, by reciprocity from \code{point} at 12 Gauss points per cut
-edge and at $\vc a$, $\vc b$ (on the surface):
+$\hat{\vc t}$: unit tangent of the cut ($\vc a\to\vc b$). Right-hand side: minus its column. Per region, by
+reciprocity from \code{point} at 12 Gauss points per cut edge (on the quadratic edge if curved) and at
+$\vc a$, $\vc b$:
 \begin{equation}
 \langle\vc f_m,K\vc M^g\rangle=\int_c\vc M^g\cdot\vc C_m\,dl,\qquad
 \langle\vc f_m,L\vc M^g\rangle=-ik\int_c\vc M^g\cdot\vc A_m\,dl+\tfrac{i}{k}V'\bigl[\Phi_m(\vc a)-\Phi_m(\vc b)\bigr],
 \label{eq:gapKL}
 \end{equation}
-times the coefficients of Eq.~\eqref{eq:rows} (over $\eta_0$). The jump gives each side
+times the coefficients of Eq.~\eqref{eq:rows} (over $\eta_0$). On the triangles that hold a cut point,
+principal values: flat, $\vc C_m$ normal (the point entry gives a side limit when round-off puts the point
+off the plane); curved, $\vc A_m$, $\Phi_m$, $\vc C_m$ by Piola and Duffy rules at the point ($16\times16$,
+sinh rule along the far edge; \code{\_self\_pot}), as the curved point entry is not finite there. The jump gives each side
 $\tfrac12\tau\sigma\langle\vc f_m,\vc e_g\rangle=\pm\tfrac12Vw_m$ on the unknowns across the cut ($w_m$: flux);
 $\vc J_1$ and $\vc J_2$ each keep $\tfrac12$ ($\bar{\vc J}$ has no unknown across the cut). Port:
 $I=\int_c\hat{\boldsymbol\nu}\cdot(\vc J_1+\vc J_2)\,dl$, $Z_{in}=-V/I$, $P_{in}=-\tfrac12\Re(VI^*)$. \code{far} and
