@@ -1,7 +1,8 @@
 /* Benchmark engine: threaded fill, plane-wave moments, far and near fields through the library
    entries.  The caller passes the entries as function pointers, so one engine serves any build.
-   Deterministic: threads write private buffers; one thread adds them in a fixed order, so every
-   result is bitwise the same for any thread count.  Layouts are column-major (Fortran). */
+   Deterministic: threads write private buffers; in the fill each thread owns whole columns of Z and
+   adds them in the serial order, so every result is bitwise the same for any thread count.  Layouts
+   are column-major (Fortran). */
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -94,6 +95,31 @@ static const double *tab_nx(const pmb_surf *s, int t) {
   return s->tab && !s->curved ? tab_f(s, t) + (size_t)4 * nmono(s->p) * s->nbf : NULL;
 }
 
+/* Column index of n items with nbf signed unknowns each (dof (nbf, n)): the entries x = item nbf + slot of
+   column c = |dof| - 1 are ent[ptr[c] .. ptr[c + 1]), in item order.  ncol = max |dof|.  0 or -1. */
+static int col_index(int n, int nbf, const int *dof, int *ncol, int **ptr, int **ent) {
+  int nc = 0;
+  for (size_t x = 0; x < (size_t)n * nbf; x++)
+    if (abs(dof[x]) > nc) nc = abs(dof[x]);
+  int *p = calloc((size_t)nc + 1, sizeof(int)), *e = malloc(((size_t)n * nbf + 1) * sizeof(int));
+  if (!p || !e) {
+    free(p);
+    free(e);
+    return -1;
+  }
+  for (size_t x = 0; x < (size_t)n * nbf; x++)
+    if (dof[x]) p[abs(dof[x])]++;
+  for (int c = 0; c < nc; c++) p[c + 1] += p[c];
+  for (size_t x = 0; x < (size_t)n * nbf; x++)
+    if (dof[x]) e[p[abs(dof[x]) - 1]++] = (int)x;
+  for (int c = nc; c > 0; c--) p[c] = p[c - 1];
+  p[0] = 0;
+  *ncol = nc;
+  *ptr = p;
+  *ent = e;
+  return 0;
+}
+
 /* Z(r0 + i, c0 + j) += sum_op coef_op B_op for the test rows of T against the source columns of S.
    ops: 1 L, 2 nL, 4 K, 8 nK.  coef (12 doubles): L, nL, K, nK, then the identity terms i4K, i4nK,
    each re, im.  z (ld, *) column-major.  sec: pair and assembly seconds.  Returns the first
@@ -103,72 +129,90 @@ BENCH int pmb_block(const pmb_lib *lib, const pmb_surf *T, const pmb_surf *S, do
                     long c0, int threads, double *sec) {
   if (T->curved != S->curved || T->p != S->p) return 2;
   const int nbt = T->nbf, nbs = S->nbf, nb = nbt * nbs, nt = T->nt, ns = S->nt;
-  const int bit[4] = {1, 2, 4, 8};
   cplx c[6];
   for (int i = 0; i < 6; i++) c[i] = cx(coef[2 * i], coef[2 * i + 1]);
-  int nop = 0;
-  for (int i = 0; i < 4; i++) nop += (ops & bit[i]) != 0;
-  const size_t row = (size_t)ns * nb, per = row * (16 * nop + 16);
-  int rows = (int)(((size_t)64 << 20) / per), status = 0;
+  /* w: sum_op c_op B_op of a row chunk, column-contiguous: w[((s nbs + b) nr + r) nbt + a]. */
+  const size_t row = (size_t)ns * nb;
+  int rows = (int)(((size_t)64 << 20) / (row * sizeof(cplx))), status = 0;
   if (rows < 1) rows = 1;
   if (rows > nt) rows = nt;
-  cplx *blk[4] = {NULL, NULL, NULL, NULL};
-  double *id[2] = {NULL, NULL};
-  for (int i = 0; i < 4; i++)
-    if (ops & bit[i] && !(blk[i] = malloc(rows * row * sizeof(cplx)))) status = -1;
-  if (ops & 4 && !(id[0] = malloc(rows * row * sizeof(double)))) status = -1;
-  if (ops & 8 && !(id[1] = malloc(rows * row * sizeof(double)))) status = -1;
+  cplx *w = malloc(rows * row * sizeof(cplx));
+  int ncol = 0, *cp = NULL, *ce = NULL;
+  if (!w || col_index(ns, nbs, S->dof, &ncol, &cp, &ce)) status = -1;
   set_threads(threads);
   sec[0] = sec[1] = 0;
   for (int t0 = 0; t0 < nt && !status; t0 += rows) {
     const int nr = t0 + rows > nt ? nt - t0 : rows;
     double w0 = now();
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic, 16) reduction(| : status)
+#pragma omp parallel reduction(| : status)
 #endif
-    for (long q = 0; q < (long)nr * ns; q++) {
-      const int t = t0 + (int)(q / ns), s = (int)(q % ns);
-      const size_t o = (size_t)q * nb;
+    {
+      cplx *blk = malloc((size_t)4 * nb * sizeof(cplx)); /* one pair: L, nL, K, nK, then i4K, i4nK */
+      double *id = malloc((size_t)2 * nb * sizeof(double));
       cplx *b[4];
-      for (int i = 0; i < 4; i++) b[i] = blk[i] ? blk[i] + o : NULL;
-      double *i4k = id[0] ? id[0] + o : NULL, *i4nk = id[1] ? id[1] + o : NULL;
-      const double *xt = T->x + (size_t)ncoord(T) * t, *xs = S->x + (size_t)ncoord(S) * s;
-      if (T->curved)
-        status |= lib->cpair(xt, xs, kre, kim, T->fam, S->fam, T->p, nbt, nbs, tab_f(T, t),
-                             tab_d(T, t), tab_f(S, s), tab_d(S, s), ops, order, b[0], b[1], b[2],
-                             b[3], i4k, i4nk);
-      else
-        status |= lib->pair(xt, xs, kre, kim, T->fam, S->fam, T->p, nbt, nbs,
-                            T->fam ? NULL : tab_f(T, t), T->fam ? NULL : tab_d(T, t),
-                            T->fam ? NULL : tab_nx(T, t), S->fam ? NULL : tab_f(S, s),
-                            S->fam ? NULL : tab_d(S, s), S->fam ? NULL : tab_nx(S, s), ops, order,
-                            b[0], b[1], b[2], b[3], i4k, i4nk);
-    }
-    double w1 = now();
-    for (int r = 0; r < nr; r++)
-      for (int s = 0; s < ns; s++) {
-        const size_t o = ((size_t)r * ns + s) * nb;
-        const int *dt = T->dof + (size_t)(t0 + r) * nbt, *ds = S->dof + (size_t)s * nbs;
-        for (int bb = 0; bb < nbs; bb++)
+      for (int i = 0; i < 4; i++) b[i] = ops & (1 << i) && blk ? blk + (size_t)i * nb : NULL;
+      double *i4k = ops & 4 && id ? id : NULL, *i4nk = ops & 8 && id ? id + nb : NULL;
+      if (!blk || !id) status |= -1;
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic, 16)
+#endif
+      for (long q = 0; q < (long)nr * ns; q++) {
+        if (!blk || !id) continue;
+        const int r = (int)(q % nr), t = t0 + r, s = (int)(q / nr);
+        const double *xt = T->x + (size_t)ncoord(T) * t, *xs = S->x + (size_t)ncoord(S) * s;
+        int st;
+        if (T->curved)
+          st = lib->cpair(xt, xs, kre, kim, T->fam, S->fam, T->p, nbt, nbs, tab_f(T, t), tab_d(T, t),
+                          tab_f(S, s), tab_d(S, s), ops, order, b[0], b[1], b[2], b[3], i4k, i4nk);
+        else
+          st = lib->pair(xt, xs, kre, kim, T->fam, S->fam, T->p, nbt, nbs,
+                         T->fam ? NULL : tab_f(T, t), T->fam ? NULL : tab_d(T, t),
+                         T->fam ? NULL : tab_nx(T, t), S->fam ? NULL : tab_f(S, s),
+                         S->fam ? NULL : tab_d(S, s), S->fam ? NULL : tab_nx(S, s), ops, order,
+                         b[0], b[1], b[2], b[3], i4k, i4nk);
+        status |= st;
+        for (int bb = 0; bb < nbs; bb++) {
+          cplx *o = w + (((size_t)s * nbs + bb) * nr + r) * nbt;
           for (int aa = 0; aa < nbt; aa++) {
-            const int i = dt[aa], j = ds[bb];
-            if (!i || !j) continue;
-            const size_t e = o + aa + (size_t)nbt * bb;
+            const size_t e = aa + (size_t)nbt * bb;
             cplx v = 0;
             for (int k = 0; k < 4; k++)
-              if (blk[k]) v += c[k] * blk[k][e];
-            if (id[0]) v += c[4] * id[0][e];
-            if (id[1]) v += c[5] * id[1][e];
-            z[(size_t)(r0 + abs(i) - 1) + (size_t)ld * (size_t)(c0 + abs(j) - 1)] +=
-                (i > 0) == (j > 0) ? v : -v;
+              if (b[k]) v += c[k] * b[k][e];
+            if (i4k) v += c[4] * i4k[e];
+            if (i4nk) v += c[5] * i4nk[e];
+            o[aa] = v;
           }
+        }
       }
+      free(blk);
+      free(id);
+    }
+    double w1 = now();
+    /* Each thread owns whole columns of Z and adds rows t, then sources s, in serial order. */
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 8)
+#endif
+    for (int col = 0; col < ncol; col++) {
+      cplx *zc = z + (size_t)r0 + (size_t)ld * (size_t)(c0 + col);
+      for (int r = 0; r < nr; r++) {
+        const int *dt = T->dof + (size_t)(t0 + r) * nbt;
+        for (int x = cp[col]; x < cp[col + 1]; x++) {
+          const cplx *o = w + ((size_t)ce[x] * nr + r) * nbt;
+          const int j = S->dof[ce[x]];
+          for (int aa = 0; aa < nbt; aa++) {
+            const int i = dt[aa];
+            if (i) zc[abs(i) - 1] += (i > 0) == (j > 0) ? o[aa] : -o[aa];
+          }
+        }
+      }
+    }
     sec[0] += w1 - w0;
     sec[1] += now() - w1;
   }
-  for (int i = 0; i < 4; i++) free(blk[i]);
-  free(id[0]);
-  free(id[1]);
+  free(w);
+  free(cp);
+  free(ce);
   return status;
 }
 
@@ -222,7 +266,7 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, int nreg, const double
                    const pmb_slots *sl, int ncls, const double *coef, int order, cplx *z, long ld,
                    int threads, double *sec) {
   const int nbf = S->nbf, nb = nbf * nbf;
-  const size_t cstride = (size_t)ncls * ncls * 12, per = (size_t)nb * (4 * sizeof(cplx) + 2 * sizeof(double));
+  const size_t cstride = (size_t)ncls * ncls * 12;
   int status = 0;
   set_threads(threads);
   sec[0] = sec[1] = 0;
@@ -230,70 +274,109 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, int nreg, const double
     const pmb_slots *R = sl + r;
     const double *cr = coef + r * cstride;
     if (R->n == 0) continue;
-    int *g = malloc((size_t)(R->n + 1) * sizeof(int)), ng = 0;
-    if (!g) return -1;
-    for (int i = 0; i < R->n; i++)
+    /* g: first slot of each triangle group; grp: group of each slot; cf, oc: coefficients and
+       operators of each class pair; w: sum_op cf_op B_op of the slot pairs of a chunk of row
+       groups, column-contiguous: w[((j nbf + b) nrs + i - g[g0]) nbf + a]. */
+    int *g = malloc((size_t)(R->n + 1) * sizeof(int)), *grp = malloc((size_t)R->n * sizeof(int)), ng = 0;
+    int *oc = malloc((size_t)ncls * ncls * sizeof(int)), ncol = 0, *cp = NULL, *ce = NULL;
+    cplx *cf = malloc((size_t)ncls * ncls * 6 * sizeof(cplx));
+    int wn = (int)(((size_t)64 << 20) / ((size_t)R->n * nb * sizeof(cplx))); /* row slots per chunk */
+    if (!g || !grp || !oc || !cf || col_index(R->n, nbf, R->dof, &ncol, &cp, &ce)) status = -1;
+    for (int i = 0; i < R->n && !status; i++) {
       if (i == 0 || R->tri[i] != R->tri[i - 1]) g[ng++] = i;
-    g[ng] = R->n;
-    int rows = (int)(((size_t)64 << 20) / ((size_t)ng * (per + sizeof(int))));
-    if (rows < 1) rows = 1;
-    if (rows > ng) rows = ng;
-    cplx *blk = malloc((size_t)rows * ng * 4 * nb * sizeof(cplx));
-    double *id = malloc((size_t)rows * ng * 2 * nb * sizeof(double));
-    int *ops = malloc((size_t)rows * ng * sizeof(int));
-    if (!blk || !id || !ops) status = -1;
-    for (int g0 = 0; g0 < ng && !status; g0 += rows) {
-      const int nr = g0 + rows > ng ? ng - g0 : rows;
+      grp[i] = ng - 1;
+    }
+    if (!status) g[ng] = R->n;
+    for (int a = 0; a < ng; a++)
+      if (g[a + 1] - g[a] > wn) wn = g[a + 1] - g[a];
+    if (wn > R->n) wn = R->n;
+    cplx *w = status ? NULL : malloc((size_t)wn * R->n * nb * sizeof(cplx));
+    if (!w) status = -1;
+    for (int x = 0; x < ncls * ncls && !status; x++) {
+      oc[x] = coef_ops(cr + 12 * (size_t)x);
+      for (int y = 0; y < 6; y++) cf[6 * x + y] = cx(cr[12 * x + 2 * y], cr[12 * x + 2 * y + 1]);
+    }
+    for (int g0 = 0, g1; g0 < ng && !status; g0 = g1) {
+      g1 = g0 + 1; /* row groups of the chunk: g0 .. g1 - 1, at most wn slots */
+      while (g1 < ng && g[g1 + 1] - g[g0] <= wn) g1++;
+      const int nr = g1 - g0, gs = g[g0], nrs = g[g1] - gs;
       double w0 = now();
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic, 16) reduction(| : status)
+#pragma omp parallel reduction(| : status)
 #endif
-      for (long q = 0; q < (long)nr * ng; q++) {
-        const int a = g0 + (int)(q / ng), b = (int)(q % ng);
-        int o = 0;
-        for (int i = g[a]; i < g[a + 1]; i++)
-          for (int j = g[b]; j < g[b + 1]; j++)
-            o |= coef_ops(cr + 12 * ((size_t)R->cls[i] * ncls + R->cls[j]));
-        ops[q] = o;
-        if (o)
-          status |= pair_call(lib, S, R->tri[g[a]], R->tri[g[b]], k[2 * r], k[2 * r + 1], o, order,
-                              blk + (size_t)q * 4 * nb, id + (size_t)q * 2 * nb);
+      {
+        cplx *bq = malloc((size_t)4 * nb * sizeof(cplx)); /* one pair: L, nL, K, nK, then i4K, i4nK */
+        double *iq = malloc((size_t)2 * nb * sizeof(double));
+        if (!bq || !iq) status |= -1;
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic, 16)
+#endif
+        for (long q = 0; q < (long)nr * ng; q++) {
+          if (!bq || !iq) continue;
+          const int a = g0 + (int)(q % nr), b = (int)(q / nr);
+          int o = 0;
+          for (int i = g[a]; i < g[a + 1]; i++)
+            for (int j = g[b]; j < g[b + 1]; j++) o |= oc[R->cls[i] * ncls + R->cls[j]];
+          if (!o) continue;
+          status |= pair_call(lib, S, R->tri[g[a]], R->tri[g[b]], k[2 * r], k[2 * r + 1], o, order, bq, iq);
+          for (int i = g[a]; i < g[a + 1]; i++)
+            for (int j = g[b]; j < g[b + 1]; j++) {
+              const int pc = R->cls[i] * ncls + R->cls[j], oo = oc[pc];
+              if (!oo) continue;
+              const cplx *f = cf + 6 * (size_t)pc;
+              for (int bb = 0; bb < nbf; bb++) {
+                cplx *d = w + (((size_t)j * nbf + bb) * nrs + i - gs) * nbf;
+                for (int aa = 0; aa < nbf; aa++) {
+                  const size_t e = aa + (size_t)nbf * bb;
+                  cplx sum = 0;
+                  for (int y = 0; y < 4; y++)
+                    if (oo & (1 << y)) sum += f[y] * bq[(size_t)y * nb + e];
+                  if (oo & 4) sum += f[4] * iq[e];
+                  if (oo & 8) sum += f[5] * iq[nb + e];
+                  d[aa] = sum;
+                }
+              }
+            }
+        }
+        free(bq);
+        free(iq);
       }
       double w1 = now();
-      for (long q = 0; q < (long)nr * ng && !status; q++) {
-        if (!ops[q]) continue;
-        const int a = g0 + (int)(q / ng), b = (int)(q % ng);
-        const cplx *bq = blk + (size_t)q * 4 * nb;
-        const double *iq = id + (size_t)q * 2 * nb;
-        for (int i = g[a]; i < g[a + 1]; i++)
-          for (int j = g[b]; j < g[b + 1]; j++) {
-            const double *c = cr + 12 * ((size_t)R->cls[i] * ncls + R->cls[j]);
-            const int oc = coef_ops(c);
-            if (!oc) continue;
-            cplx cf[6];
-            for (int x = 0; x < 6; x++) cf[x] = cx(c[2 * x], c[2 * x + 1]);
-            const int *di = R->dof + (size_t)i * nbf, *dj = R->dof + (size_t)j * nbf;
-            for (int bb = 0; bb < nbf; bb++)
-              for (int aa = 0; aa < nbf; aa++) {
-                const int u = di[aa], v = dj[bb];
-                if (!u || !v) continue;
-                const size_t e = aa + (size_t)nbf * bb;
-                cplx s = 0;
-                for (int x = 0; x < 4; x++)
-                  if (oc & (1 << x)) s += cf[x] * bq[(size_t)x * nb + e];
-                if (oc & 4) s += cf[4] * iq[e];
-                if (oc & 8) s += cf[5] * iq[nb + e];
-                z[(size_t)(abs(u) - 1) + (size_t)ld * (size_t)(abs(v) - 1)] += (u > 0) == (v > 0) ? s : -s;
+      /* Each thread owns whole columns of Z and adds groups a, b, then slots i, j, in serial order. */
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 8)
+#endif
+      for (int col = 0; col < ncol; col++) {
+        cplx *zc = z + (size_t)ld * (size_t)col;
+        for (int a = g0; a < g1; a++)
+          for (int x0 = cp[col], x1; x0 < cp[col + 1]; x0 = x1) {
+            const int b = grp[ce[x0] / nbf];
+            x1 = x0 + 1;
+            while (x1 < cp[col + 1] && grp[ce[x1] / nbf] == b) x1++;
+            for (int i = g[a]; i < g[a + 1]; i++) {
+              const int *di = R->dof + (size_t)i * nbf;
+              for (int x = x0; x < x1; x++) {
+                const int j = ce[x] / nbf, v = R->dof[ce[x]];
+                if (!oc[R->cls[i] * ncls + R->cls[j]]) continue;
+                const cplx *d = w + ((size_t)ce[x] * nrs + i - gs) * nbf;
+                for (int aa = 0; aa < nbf; aa++) {
+                  const int u = di[aa];
+                  if (u) zc[abs(u) - 1] += (u > 0) == (v > 0) ? d[aa] : -d[aa];
+                }
               }
+            }
           }
       }
       sec[0] += w1 - w0;
       sec[1] += now() - w1;
     }
     free(g);
-    free(blk);
-    free(id);
-    free(ops);
+    free(grp);
+    free(oc);
+    free(cf);
+    free(w);
+    free(cp);
+    free(ce);
   }
   return status;
 }

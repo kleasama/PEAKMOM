@@ -66,6 +66,24 @@ class Fill(unittest.TestCase):
         T_(2, Sb, Sb, 2, 2, 1)
         self.assertLess(np.abs(Z - W).max(), 1e-13*np.abs(W).max())
 
+    def test_chunks(self):
+        """Two row chunks (level 2): the region fill equals the PMCHWT from engine.block; 1 and 3 threads
+        bitwise."""
+        P2, T2 = icosphere(2)
+        S = en.flat(P2, T2, 1)
+        m = mo.Model(1.1, [(1, 1), (2.0 + 0.1j, 1.2)])
+        m.add(S, mo.Face('D', 0, 1))
+        m.build()
+        Z = [np.zeros((m.N, m.N), complex, order='F') for _ in range(2)]
+        for z, n in zip(Z, (1, 3)):
+            en.fill(z, m.S, m.k, m.slots, m.coef, 0, n)
+        self.assertTrue(np.array_equal(*Z))
+        e, n, W = [x/mo.ETA0 for x in m.eta], S.N, np.zeros_like(Z[0])
+        for r in (0, 1):
+            for (i, j), c in {(0, 0): dict(L=e[r]), (0, 1): dict(K=1), (1, 0): dict(K=-1), (1, 1): dict(L=1/e[r])}.items():
+                en.block(W, S, S, m.k[r], r0=i*n, c0=j*n, **c)
+        self.assertLess(np.abs(Z[0] - W).max(), 1e-13*np.abs(W).max())
+
     def test_threads_bitwise(self):
         m = mo.Model(1.3, [(1, 1), (2.0, 1)])
         m.add(en.curved(P, T, 2, UNIT), mo.Face('D', 0, 1))
