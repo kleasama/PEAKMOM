@@ -1393,10 +1393,10 @@ call & entries & result\\
 \midrule
 \code{flat}, \code{curved} & --- & surface: nodes, RT($p$) tables, unknowns (\code{rt.py})\\
 \code{block(Z,T,S,k,..)} & \code{tested\_pair}, \code{\_curved} & $Z[r_0+i,c_0+j]\mathrel{+}=\sum_o c_oB_o+c_{K}I_{4K}+c_{nK}I_{4nK}$; chunks $\le 64$\,MB\\
-\code{pw(S,k,d,rot)} & \code{pw\_moments}, \code{pw\_curved} & $\int\vc f_i e^{ik\hat{\vc d}\cdot\vc y}$ ($\hat{\vc n}\times\vc f_i$), $(N,3,n_d)$\\
+\code{pw(S,k,d,rot)} & \code{pw\_moments}, \code{pw\_curved} & $\int\vc f_i e^{ik\hat{\vc d}\cdot\vc y}$ ($\hat{\vc n}\times\vc f_i$), $(N,3,n_d)$; triangle chunks $\le 64$\,MB, each thread owns whole unknowns\\
 \code{far(S,k,J,\^r)} & as \code{pw} & $\int\vc J e^{-ik\hat{\vc r}\cdot\vc y}$; 32 directions per task\\
-\code{near(S,k,J,x)} & \code{point\_moments}, \code{point\_curved} & $\vc A$, $\Phi$, $\nabla\Phi$, $\nabla\times\vc A$ of $\vc J$; 16 points per task\\
-\code{point(S,k,x)} & as \code{near} & the same per unknown (dipole right-hand sides)\\
+\code{near(S,k,J,x)} & \code{point\_moments}, \code{point\_curved} & $\vc A$, $\Phi$, $\nabla\Phi$, $\nabla\times\vc A$ of $\vc J$; $\lceil n_p/16\rceil\le 16$ points per task\\
+\code{point(S,k,x)} & as \code{near} & the same per unknown (dipole right-hand sides); chunks as \code{pw}\\
 \code{fields}, \code{far\_field} & \code{near}, \code{far} & $\vc E$, $\vc H$ of $\vc J$, $\vc M$; far $\vc F$, $\vc E=\vc F e^{ikr}/r$\\
 \bottomrule
 \end{tabular}

@@ -459,41 +459,67 @@ static int tri_point(const pmb_lib *lib, const pmb_surf *S, int t, double kre, d
   return 0;
 }
 
+/* Points per task: n / 16 within 1 .. cap, so few points still give 16 tasks.  It depends on n
+   only, not on the thread count. */
+static int task_size(int n, int cap) {
+  const int b = (n + 15) / 16;
+  return b < 1 ? 1 : b > cap ? cap : b;
+}
+
+/* Triangles per chunk: per complex per triangle within 64 MB, 1 .. nt. */
+static int tri_chunk(const pmb_surf *S, size_t per) {
+  size_t tc = ((size_t)64 << 20) / (per * sizeof(cplx));
+  if (tc < 1) tc = 1;
+  return tc > (size_t)S->nt ? S->nt : (int)tc;
+}
+
 /* Plane-wave moments of the unknowns: out (n, 3, nd), out[i + n (c + 3 d)] = int f_i exp(ik d.y) dS
-   (rot: n x f_i).  Zeroed here. */
+   (rot: n x f_i).  Zeroed here.  Per triangle chunk: threads take triangles, then each thread owns
+   whole unknowns and adds their triangles in order. */
 BENCH int pmb_pw(const pmb_lib *lib, const pmb_surf *S, double kre, double kim, int rot, int nd,
                  const double *dirs, int order, long n, cplx *out, int threads) {
   const int nbf = S->nbf, m = nmono(S->p);
   const size_t per = (size_t)3 * nbf * nd;
-  cplx *mom = malloc((size_t)S->nt * per * sizeof(cplx));
-  if (!mom) return -1;
-  int status = 0;
+  const int tc = tri_chunk(S, per);
+  int status = 0, ncol = 0, *cp = NULL, *ce = NULL;
+  cplx *mom = malloc((size_t)tc * per * sizeof(cplx));
+  if (!mom || col_index(S->nt, nbf, S->dof, &ncol, &cp, &ce)) status = -1;
   set_threads(threads);
+  memset(out, 0, (size_t)n * 3 * nd * sizeof(cplx));
+  for (int t0 = 0; t0 < S->nt && !status; t0 += tc) {
+    const int nc = t0 + tc > S->nt ? S->nt - t0 : tc;
 #ifdef _OPENMP
 #pragma omp parallel reduction(| : status)
 #endif
-  {
-    cplx *work = malloc((size_t)m * nd * sizeof(cplx));
-    if (!work) status |= -1;
+    {
+      cplx *work = malloc((size_t)m * nd * sizeof(cplx));
+      if (!work) status |= -1;
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 8)
 #endif
-    for (int t = 0; t < S->nt; t++)
-      if (work) status |= tri_pw(lib, S, t, kre, kim, rot, nd, dirs, order, mom + t * per, work);
-    free(work);
-  }
-  memset(out, 0, (size_t)n * 3 * nd * sizeof(cplx));
-  for (int t = 0; t < S->nt && !status; t++)
-    for (int a = 0; a < nbf; a++) {
-      const int i = S->dof[(size_t)t * nbf + a];
-      if (!i) continue;
-      for (int d = 0; d < nd; d++)
-        for (int c = 0; c < 3; c++) {
-          const cplx v = mom[t * per + c + 3 * (a + (size_t)nbf * d)];
-          out[(size_t)(abs(i) - 1) + n * (c + 3 * (size_t)d)] += i > 0 ? v : -v;
-        }
+      for (int t = t0; t < t0 + nc; t++)
+        if (work) status |= tri_pw(lib, S, t, kre, kim, rot, nd, dirs, order, mom + (t - t0) * per, work);
+      free(work);
     }
+    if (status) break;
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 16)
+#endif
+    for (int col = 0; col < ncol; col++)
+      for (int x = cp[col]; x < cp[col + 1]; x++) {
+        const int t = ce[x] / nbf, a = ce[x] % nbf, i = S->dof[ce[x]];
+        if (t < t0 || t >= t0 + nc) continue;
+        const cplx *mt = mom + (size_t)(t - t0) * per;
+        for (int d = 0; d < nd; d++)
+          for (int c = 0; c < 3; c++) {
+            const cplx v = mt[c + 3 * (a + (size_t)nbf * d)];
+            out[(size_t)col + n * (c + 3 * (size_t)d)] += i > 0 ? v : -v;
+          }
+      }
+  }
   free(mom);
+  free(cp);
+  free(ce);
   return status;
 }
 
@@ -544,11 +570,11 @@ BENCH int pmb_far(const pmb_lib *lib, const pmb_surf *S, double kre, double kim,
 
 /* Potentials of ncur coefficient sets cur (n, ncur) at np points off the surface: a, gphi, c
    (3, ncur, np), phi (ncur, np); A = int g J, Phi = int g div J, gphi = grad Phi, c = curl A,
-   g = exp(ikR)/(4 pi R).  Threads take blocks of points; each sums the triangles in order. */
+   g = exp(ikR)/(4 pi R).  Threads take blocks of task_size points; each sums the triangles in order. */
 BENCH int pmb_near(const pmb_lib *lib, const pmb_surf *S, double kre, double kim, int ncur,
                    const cplx *cur, long n, int np, const double *pts, int order, cplx *a,
                    cplx *phi, cplx *gphi, cplx *c, int threads) {
-  const int nbf = S->nbf, m = nmono(S->p), blk = 16, nblk = (np + blk - 1) / blk;
+  const int nbf = S->nbf, m = nmono(S->p), blk = task_size(np, 16), nblk = (np + blk - 1) / blk;
   int status = 0;
   set_threads(threads);
   memset(a, 0, (size_t)3 * ncur * np * sizeof(cplx));
@@ -598,56 +624,65 @@ BENCH int pmb_near(const pmb_lib *lib, const pmb_surf *S, double kre, double kim
 }
 
 /* Potentials of each unknown (rot: n x f) at np points (dipole excitation by reciprocity): a, gphi,
-   c (n, 3, np), phi (n, np), a[i + n (x + 3 d)].  Zeroed here. */
+   c (n, 3, np), phi (n, np), a[i + n (x + 3 d)].  Zeroed here.  Per triangle chunk: threads take
+   triangles, then each thread owns whole unknowns and adds their triangles in order. */
 BENCH int pmb_point(const pmb_lib *lib, const pmb_surf *S, double kre, double kim, int rot, int np,
                     const double *pts, int order, long n, cplx *a, cplx *phi, cplx *gphi, cplx *c,
                     int threads) {
   const int nbf = S->nbf, m = nmono(S->p);
   const size_t v3 = (size_t)3 * nbf * np, per = 3 * v3 + (size_t)nbf * np;
-  cplx *buf = malloc((size_t)S->nt * per * sizeof(cplx));
-  if (!buf) return -1;
-  int status = 0;
+  const int tc = tri_chunk(S, per);
+  int status = 0, ncol = 0, *cp = NULL, *ce = NULL;
+  cplx *buf = malloc((size_t)tc * per * sizeof(cplx));
+  if (!buf || col_index(S->nt, nbf, S->dof, &ncol, &cp, &ce)) status = -1;
   set_threads(threads);
-#ifdef _OPENMP
-#pragma omp parallel reduction(| : status)
-#endif
-  {
-    cplx *work = malloc((size_t)5 * m * np * sizeof(cplx));
-    if (!work) status |= -1;
-#ifdef _OPENMP
-#pragma omp for schedule(dynamic, 8)
-#endif
-    for (int t = 0; t < S->nt; t++) {
-      cplx *o = buf + t * per;
-      if (work)
-        status |= tri_point(lib, S, t, kre, kim, rot, np, pts, order, o, o + 3 * v3, o + v3, o + 2 * v3,
-                             work);
-    }
-    free(work);
-  }
   memset(a, 0, (size_t)n * 3 * np * sizeof(cplx));
   memset(gphi, 0, (size_t)n * 3 * np * sizeof(cplx));
   memset(c, 0, (size_t)n * 3 * np * sizeof(cplx));
   memset(phi, 0, (size_t)n * np * sizeof(cplx));
-  for (int t = 0; t < S->nt && !status; t++) {
-    const cplx *o = buf + t * per;
-    for (int q = 0; q < nbf; q++) {
-      const int i = S->dof[(size_t)t * nbf + q];
-      if (!i) continue;
-      const size_t r = (size_t)(abs(i) - 1);
-      for (int d = 0; d < np; d++) {
-        const double sg = i > 0 ? 1 : -1;
-        for (int x = 0; x < 3; x++) {
-          const size_t e = x + 3 * (q + (size_t)nbf * d), g = r + n * (x + 3 * (size_t)d);
-          a[g] += sg * o[e];
-          gphi[g] += sg * o[v3 + e];
-          c[g] += sg * o[2 * v3 + e];
-        }
-        phi[r + n * d] += sg * o[3 * v3 + q + (size_t)nbf * d];
+  for (int t0 = 0; t0 < S->nt && !status; t0 += tc) {
+    const int nc = t0 + tc > S->nt ? S->nt - t0 : tc;
+#ifdef _OPENMP
+#pragma omp parallel reduction(| : status)
+#endif
+    {
+      cplx *work = malloc((size_t)5 * m * np * sizeof(cplx));
+      if (!work) status |= -1;
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic, 8)
+#endif
+      for (int t = t0; t < t0 + nc; t++) {
+        cplx *o = buf + (size_t)(t - t0) * per;
+        if (work)
+          status |= tri_point(lib, S, t, kre, kim, rot, np, pts, order, o, o + 3 * v3, o + v3, o + 2 * v3,
+                               work);
       }
+      free(work);
     }
+    if (status) break;
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 16)
+#endif
+    for (int col = 0; col < ncol; col++)
+      for (int x = cp[col]; x < cp[col + 1]; x++) {
+        const int t = ce[x] / nbf, q = ce[x] % nbf;
+        if (t < t0 || t >= t0 + nc) continue;
+        const cplx *o = buf + (size_t)(t - t0) * per;
+        const double sg = S->dof[ce[x]] > 0 ? 1 : -1;
+        for (int d = 0; d < np; d++) {
+          for (int y = 0; y < 3; y++) {
+            const size_t e = y + 3 * (q + (size_t)nbf * d), g = (size_t)col + n * (y + 3 * (size_t)d);
+            a[g] += sg * o[e];
+            gphi[g] += sg * o[v3 + e];
+            c[g] += sg * o[2 * v3 + e];
+          }
+          phi[(size_t)col + n * d] += sg * o[3 * v3 + q + (size_t)nbf * d];
+        }
+      }
   }
   free(buf);
+  free(cp);
+  free(ce);
   return status;
 }
 

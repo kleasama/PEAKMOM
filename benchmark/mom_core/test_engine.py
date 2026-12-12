@@ -270,6 +270,24 @@ class Near(unittest.TestCase):
             r3 = en.near(S, K, cur, PTS, nthreads=3)
             self.assertTrue(all(np.array_equal(r[x], r3[x]) for x in r))
 
+    def test_chunks(self):
+        """pw (2000 directions) and point (600 points) on 320 triangles take 2 triangle chunks: equal to
+        two single-chunk calls on halves; 1 and 3 threads bitwise."""
+        P, T = icosphere(2)
+        S = en.flat(P, T, 1)
+        x = np.random.default_rng(3).normal(size=(2000, 3))
+        d, pts = x/np.linalg.norm(x, axis=1)[:, None], 3*x[:600]/np.linalg.norm(x[:600], axis=1)[:, None]
+        w = en.pw(S, K, d, nthreads=1)
+        self.assertTrue(np.array_equal(w, en.pw(S, K, d, nthreads=3)))
+        h = np.concatenate([en.pw(S, K, d[:1000]), en.pw(S, K, d[1000:])], 2)
+        self.assertLess(np.abs(w - h).max(), 1e-14*np.abs(h).max())
+        q, q3 = en.point(S, K, pts, nthreads=1), en.point(S, K, pts, nthreads=3)
+        self.assertTrue(all(np.array_equal(q[k], q3[k]) for k in q))
+        h = [en.point(S, K, pts[:300]), en.point(S, K, pts[300:])]
+        for k in q:
+            want = np.concatenate([h[0][k], h[1][k]], -1)
+            self.assertLess(np.abs(q[k] - want).max(), 1e-14*np.abs(want).max(), k)
+
     def test_duality(self):
         """E of M equals -eta H of J = M/eta; H of M equals E of J = M/eta, over eta."""
         S, eta = SURF['f2'], 2.0 - 0.3j
