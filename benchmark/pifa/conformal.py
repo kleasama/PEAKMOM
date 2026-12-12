@@ -59,6 +59,7 @@ def cut(phi, n=181):
 
 def run(size=0.06, p=1, curved=True, order=0, threads=0):
     """Input impedance (ohm), power check, gain cuts (dBi) and times."""
+    en.threads(threads)                                  # engine and solve
     t0 = time.time()
     S, strip, up, on = build(size, p, curved)
     m = mo.Model(K, [(1, 1)])
@@ -115,10 +116,11 @@ def main(argv=None):
     ap.add_argument('--p', default='1', help='basis degrees, comma list (default 1)')
     ap.add_argument('--geo', default='flat,curved', help='flat, curved or both (default)')
     ap.add_argument('--order', type=int, default=0, help='0 frozen orders, -1 fast preset')
-    ap.add_argument('--threads', type=int, default=0, help='engine threads (0: all)')
+    ap.add_argument('--threads', type=int, default=0, help='engine and solve threads (0: all)')
     ap.add_argument('--png', help='write mesh and gain cuts to this file')
     ap.add_argument('--json', help='write results to this file')
     a = ap.parse_args(argv)
+    print(en.thread_note(a.threads))
     res = [run(a.size, int(p), g == 'curved', a.order, a.threads)
            for g in a.geo.split(',') for p in a.p.split(',')]
     print('| geo | p | triangles | N | Zin [ohm] | P_rad/P_in | fill s | solve s |\n|---|---|---|---|---|---|---|---|')
