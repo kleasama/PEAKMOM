@@ -409,9 +409,10 @@ blocks as \code{(nbf\_t, nbf\_s)} arrays and caller tables as \code{fk} $(nbf,M,
 \section{Threading}
 \label{sec:threads}
 The entries are pure: no state, no initialisation call, no thread. Call them from any number of
-threads. Parallel fill: one writer per pair block, then a serial assembly
-(\code{benchmark/examples/plate.c}); the matrix is then bitwise the same for any thread count. Do not add
-blocks into $Z$ from many threads: the sum order, and so the bits, change.
+threads. Parallel fill: one writer per pair block, then an assembly in a fixed order: serial
+(\code{benchmark/examples/plate.c}) or by threads that each own whole columns of $Z$ (\code{engine.c},
+Section~\ref{sec:engine}); the matrix is then bitwise the same for any thread count. Do not let two
+threads add into one entry of $Z$: the sum order, and so the bits, change.
 \begin{table}[H]
 \centering
 \caption{Icosphere fill (Chapter~\ref{ch:bench}): OpenMP over rows (\code{schedule(dynamic)}), 4 cores,
@@ -1378,8 +1379,10 @@ stays the same at each level.
 \label{sec:engine}
 \code{benchmark/mom\_core} serves every benchmark. \code{engine.c} (\code{lib/peakmom\_bench}) calls
 the library entries in OpenMP threads; \code{engine.py} passes the entries as function pointers,
-builds the surfaces and solves. Each thread writes private buffers; one thread adds them into the
-result in a fixed order, so results are bitwise the same for any thread count. Convention
+builds the surfaces and solves. Fill in two steps per row chunk. Pairs: threads call the entries and
+store $\sum_o c_oB_o$ of each pair in a buffer that is contiguous per column of $Z$. Scatter: each
+thread owns whole columns of $Z$ and adds rows, then sources, in the serial order. No two threads write
+one entry, so results are bitwise the same for any thread count. Convention
 $e^{-i\omega t}$, $g=e^{ikR}/(4\pi R)$.
 \begin{table}[H]
 \centering

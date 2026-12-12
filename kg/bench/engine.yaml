@@ -13,7 +13,7 @@
   uses: [bench.rt]
   tests: [bench.model_check, bench.pifa_check]
 - id: bench.engine
-  is: "engine mom_core: OpenMP fill, plane-wave, far and near fields; flat and curved; bitwise"
+  is: "engine mom_core: OpenMP fill (pairs, column-owned scatter), plane wave, far, near; bitwise"
   doc: [sec:engine, tab:engine, eq:engineEH, eq:engineF, sec:threads]
   src: [benchmark/mom_core/engine.c#pmb_block, benchmark/mom_core/engine.py#block,
         benchmark/CMakeLists.txt#peakmom_bench]
@@ -21,7 +21,7 @@
   tests: [bench.engine_check]
   reuse: true
 - id: bench.engine_check
-  is: ctest engine; each call against the entries one by one, thread bits, duality, PEC sphere vs Mie
+  is: ctest engine; each call vs the entries one by one, row chunks, thread bits, duality, Mie
   doc: [sec:engine, tab:suites]
   src: [benchmark/mom_core/test_engine.py]
 - id: bench.model
@@ -45,7 +45,7 @@
   uses: [bench.model, api.point]
   tests: [bench.model_check, bench.pifa_check, bench.patch_check]
 - id: bench.model_check
-  is: ctest model; fill vs blocks, thread bits, normals, cavity, cores vs series, interfaces, curved gap
+  is: ctest model; fill vs blocks, chunks, thread bits, normals, cavity, cores, interfaces, curved gap
   doc: [sec:model, tab:suites]
   src: [benchmark/mom_core/test_model.py]
 - id: bench.view

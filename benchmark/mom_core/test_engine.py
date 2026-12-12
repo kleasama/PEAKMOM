@@ -107,6 +107,34 @@ class Block(unittest.TestCase):
             en.block(z, S, S, K, L=1.0, nK=0.5, inK=0.25, nthreads=n)
         self.assertTrue(np.array_equal(*Z))
 
+    def test_chunks(self):
+        """Many row chunks (level 2, p 2): rows of the interior unknowns of the first and last triangles equal
+        the entries called one by one; 1 and 3 threads bitwise."""
+        P, T = icosphere(2)
+        S = en.flat(P, T, 2)
+        Z = [np.zeros((S.N, S.N), complex, order='F') for _ in range(2)]
+        for z, n in zip(Z, (1, 3)):
+            en.block(z, S, S, K, L=1.0, nK=0.5, inK=0.25, nthreads=n)
+        self.assertTrue(np.array_equal(*Z))
+        m, nb = 6, S.nbf
+
+        def tb(i):
+            r = S.tab[i]
+            return r[:3*m*nb].reshape(nb, m, 3), r[3*m*nb:4*m*nb].reshape(nb, m), r[4*m*nb:].reshape(nb, m)
+        for t in (0, S.nt - 1):
+            ref = np.zeros((nb, S.N), complex)
+            for s in range(S.nt):
+                b = pm.tested_pair(S.x[t].reshape(3, 3), S.x[s].reshape(3, 3), K, 9, (pm.TABLES,)*2, 2, (nb, nb),
+                                   (tb(t), tb(s)))
+                v = b['L'] + 0.5*b['nK'] + 0.25*b['i4nK']
+                d = S.dof[s]
+                ref[:, np.abs(d[d != 0]) - 1] += v[:, d != 0]*np.sign(d[d != 0])
+            d = S.dof[t]
+            own = [a for a in range(nb) if d[a] and np.count_nonzero(np.abs(S.dof) == abs(d[a])) == 1]
+            self.assertEqual(len(own), 2)
+            got = Z[0][np.abs(d[own]) - 1]*np.sign(d[own])[:, None]
+            self.assertLess(np.abs(got - ref[own]).max(), 1e-13*np.abs(ref[own]).max())
+
     def test_errors(self):
         S, C = SURF['f1'], SURF['c1']
         with self.assertRaises(RuntimeError):                     # flat rows against curved columns
