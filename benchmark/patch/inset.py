@@ -107,6 +107,7 @@ def solve(Z, b):
 def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power=True):
     """Y_in [mS], Z_in, S11 [dB, 50 ohm], power over input power (far-field radiated, substrate volume loss)
     per k; times."""
+    en.threads(threads)                                  # engine and solve
     out = []
     for k0 in ks:
         t0 = time.time()
@@ -208,11 +209,12 @@ def main(argv=None):
     ap.add_argument('--eps', type=complex, default=EPS, help='substrate eps_r (default 2.2 + 0.044j)')
     ap.add_argument('--p', type=int, default=1, help='basis degree (default 1)')
     ap.add_argument('--order', type=int, default=0, help='0 frozen orders, -1 fast preset')
-    ap.add_argument('--threads', type=int, default=0, help='engine threads (0: all)')
+    ap.add_argument('--threads', type=int, default=0, help='engine and solve threads (0: all)')
     ap.add_argument('--json', help='write results to this file')
     ap.add_argument('--no-power', action='store_true', help='skip the far-field and substrate power (faster)')
     ap.add_argument('--png', help='write mesh and Y_in to this file (needs matplotlib)')
     a = ap.parse_args(argv)
+    print(en.thread_note(a.threads))
     res = [r for c in a.cell.split(',') for r in run(float(c), [float(k) for k in a.k.split(',')], a.eps, a.p,
                                                          order=a.order, threads=a.threads, power=not a.no_power)]
     print("| cell [mm] | k [1/mm] | GHz | N | Y_in [mS] | owner's T | Z_in [ohm] | S11 [dB] | radiated | substrate "

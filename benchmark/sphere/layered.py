@@ -90,6 +90,7 @@ class LayeredSphere:
 
     def solve(self, threads=0):
         """MoM solution; returns (model, x, times)."""
+        en.threads(threads)                              # engine and solve
         m = self.model()
         t0 = time.perf_counter()
         Z = m.fill(self.spec['order'], threads)
@@ -152,7 +153,7 @@ def main(argv=None):
     ap.add_argument('--form', help='core equation(s): EFIE,MFIE,CFIE')
     ap.add_argument('--core', help='innermost layer: pec, pmc or a dielectric eps (e.g. 4)')
     ap.add_argument('--order', type=int, help='0 frozen, -1 fast')
-    ap.add_argument('--threads', type=int, default=0, help='0: all')
+    ap.add_argument('--threads', type=int, default=0, help='engine and solve threads (0: all)')
     ap.add_argument('--max-far', type=float, help='exit 1 when a far-field error exceeds this')
     ap.add_argument('--json', action='store_true', help='one JSON line per run')
     ap.add_argument('--mesh', help='write the mesh view of the first case to this PNG and stop')
@@ -175,6 +176,7 @@ def main(argv=None):
         return 0
     bad = False
     if not a.json:
+        print(en.thread_note(a.threads))
         print('| geo | p | core | form | N | far err | near err | fill s | rhs s | solve s |\n'
               '|---|---|---|---|---|---|---|---|---|---|')
     for g in (a.geo or spec['geo']).split(','):
