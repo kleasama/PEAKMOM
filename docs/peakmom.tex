@@ -1689,6 +1689,22 @@ curved & 2 & 844 & $8.565+8.700\,\ii$ & 5.7\\
 \bottomrule
 \end{tabular}
 \end{table}
+\code{-{}-mesher gmsh}: STL solids ground, plate, wall, strip; ground and plate snapped to their cylinders;
+$h$ = size, size/2 on plate, wall and strip; port between ground and strip (\code{Feed}). Both meshes tend to
+the same $Z_{in}$; the grid, aligned across the gap, is better at equal $N$.
+\begin{table}[H]
+\centering
+\caption{PIFA, flat $p=1$: grid against gmsh mesh.}\label{tab:pifagmsh}
+\begin{tabular}{@{}rrlrl@{}}
+\toprule
+size & $N$ grid & $Z_{in}$ grid [$\Omega$] & $N$ gmsh & $Z_{in}$ gmsh [$\Omega$]\\
+\midrule
+0.06 & 244 & $9.16+7.79\,\ii$ & 507 & $11.57+12.30\,\ii$\\
+0.03 & 942 & $8.47+8.31\,\ii$ & 1\,602 & $8.49+8.67\,\ii$\\
+0.015 & 3\,160 & $8.01+8.03\,\ii$ & 5\,909 & $7.87+8.11\,\ii$\\
+\bottomrule
+\end{tabular}
+\end{table}
 Test \code{pifa} (\code{test\_conformal.py}): $Z_{in}$ at size 0.1 against the prototype
 (\code{benchmark/curved/pifa.py}): curved $10^{-11}$; flat $10^{-7}$ (planar against curved entries with
 flat mid nodes); power check $10^{-8}$; threads bitwise.
@@ -1771,7 +1787,7 @@ file & entry & content\\
 \code{Case.model()} gives the \code{Model} and its \code{Gap}s. Faces of one region pair with a \code{D}
 face form one interface (system T); faces with equal properties form one part. Parts share no unknowns: an edge of two parts
 is a junction. \code{junctions()} lists these edges; \code{model()} refuses them until the junction plan.
-\code{Case.from\_model} writes the case of a built model. \code{case.py PATH -{}-csv DIR}: summary and the
+A port given by its faces on a sheet part gives a \code{Feed} (Table~\ref{tab:stl}). \code{Case.from\_model} writes the case of a built model. \code{case.py PATH -{}-csv DIR}: summary and the
 arrays as text (all digits). Test \code{mesh} (\code{test\_case.py}): patch, layered sphere (flat,
 curved), curved PIFA with sheet junctions, IBC and GIBC faces: $Z$, right-hand side and port current
 bitwise equal after write and read; junction refusal; JSON text; CSV equal to the arrays.
@@ -1789,10 +1805,10 @@ step & action\\
 \midrule
 1 & merge the STL files; remove duplicate nodes; \code{createTopology} (keeps the solid boundaries)\\
 2 & \code{classifySurfaces} (feature angle, default $40^\circ$) and \code{createGeometry}: patches that gmsh can parametrise; each patch belongs to one solid\\
-3 & size per face $h=\lambda/n$, $\lambda$ of the denser side; curves and points: the minimum of their surfaces\\
+3 & size per face $h=\lambda/n$, $\lambda$ of the denser side, or the face's \code{h}; curves and points: the minimum of their surfaces\\
 4 & mesh (flat triangles); orient each triangle as its nearest STL facet\\
-5 & \code{snap} (sphere): vertices on the sphere; curved: mid nodes = chord mid-points on the sphere, else on the STL facets (closest point)\\
-6 & port: the vertices where two faces meet; ends $\vc a$, $\vc b$; on an interface only (\code{Gap})\\
+5 & \code{snap} (sphere or cylinder): vertices on it; curved: mid nodes = chord mid-points on it, else on the STL facets (closest point)\\
+6 & port: the vertices where two faces meet; ends $\vc a$, $\vc b$; interface: \code{Gap}; sheet: \code{Feed}, $v_n$ the flux of the unknowns that pair a triangle of face $a$ with one of face $b$, $Z\vc x=V\vc v/\eta_0$, $I=\vc v\cdot\vc x$\\
 \bottomrule
 \end{tabular}
 \end{table}

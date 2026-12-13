@@ -3,7 +3,8 @@
     npz: P (np, 3) nodes; T (nt, 3); label (nt,) face index; mid (nt, 3, 3) if curved (edge l opposite
          vertex l); port<i> (nv,) vertex indices of port i; port<i>_ab (2, 3) its ends a, b
     json: k0, p, curved; regions [{name, eps, mu}] (region 0: outside); faces [{name, kind, plus, minus, form,
-          alpha, z}]; ports [{name, nu, V, ng}]; complex as a string '(re+imj)'
+          alpha, z}]; ports [{name, nu, V, ng, faces}]; complex as a string '(re+imj)'
+    model(): ports on an interface give a Gap, on a sheet (faces given) a Feed
 
     c = Case.from_model(m, gaps); c.write('pifa'); c = read('pifa'); m, gaps = c.model()
 
@@ -48,6 +49,20 @@ def _zin(z):
         back = z['back'] if z['back'] in (None, 'PEC') else [c.real for c in _in(z['back'])]
         return mo.Stack([[c if i < 2 else c.real for i, c in enumerate(_in(L))] for L in z['layers']], back)
     return None if z is None else _in(z)
+
+
+class Feed:
+    """Delta gap on a sheet (no interface): <f_n, E> = V v_n, v the flux of the unknowns across the cut from
+    face a to face b; current I = v . x; Zin = V/I."""
+
+    def __init__(self, v, V=1.0):
+        self.v, self.V = v, V
+
+    def rhs(self):
+        return self.V*self.v/mo.ETA0
+
+    def current(self, x):
+        return self.v @ x
 
 
 class Case:
@@ -153,14 +168,36 @@ class Case:
                 m.add(S, faces[0])
             else:
                 m.add(S, faces, np.searchsorted(group, self.label[sel]))
+        tlab = np.concatenate([self.label[np.isin(self.label, g)] for g in self.parts()])
         gaps = []
         for q in self.ports:
+            group = next((g for g in self.parts() if 'faces' in q and q['faces'][0] in g), [])
+            if group and not any(self.faces[f]['kind'] == 'D' for f in group):
+                gaps.append(self._feed(m, tlab, q))
+                continue
             mask = np.zeros(len(self.P), bool)
             mask[q['verts']] = True
             V = complex(q['V'])
             gaps.append(mo.Gap(q['ab'][0], q['ab'][1], q['nu'], V.real if V.imag == 0 else V, q['ng'],
                                on=lambda Q, mask=mask: mask))
         return m, gaps
+
+    def _feed(self, m, tlab, q):
+        """Feed of port q on a sheet: unknowns across the cut that pair a triangle of face a with one of face b."""
+        if not m._built:
+            m.build()
+        a, b = q['faces']
+        on = np.zeros(len(self.P), bool)
+        on[q['verts']] = True
+        v = np.zeros(m.N)
+        for st in m.sets:
+            if len(st.edge):
+                u, w, tp, tm = st.edge.T
+                la, lb = tlab[tp], tlab[tm]
+                hit = np.flatnonzero(on[u] & on[w] & (((la == a) & (lb == b)) | ((la == b) & (lb == a))))
+                v[st.off + hit] = np.where(la[hit] == a, 1.0, -1.0)*st.flux[hit]
+        V = complex(q['V'])
+        return Feed(v, V.real if V.imag == 0 else V)
 
     def csv(self, folder):
         """Arrays as text: P, T, label, mid (nt x 9), port<i> (all digits)."""

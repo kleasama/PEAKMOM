@@ -1,8 +1,8 @@
 # benchmark/mesh_core: STL to case by gmsh; case files to the mom_core model.
 - id: bench.case
-  is: "case files: npz arrays, json labels; Case.model() gives Model, gaps; refuses junctions between parts"
+  is: "case files: npz arrays, json labels; Case.model() gives Model, Gap or sheet Feed; refuses junctions"
   doc: [sec:case, tab:case]
-  src: [benchmark/mesh_core/case.py#Case, benchmark/mesh_core/case.py#read]
+  src: [benchmark/mesh_core/case.py#Case, benchmark/mesh_core/case.py#read, benchmark/mesh_core/case.py#Feed]
   uses: [bench.model, bench.interface, bench.gap, bench.junction]
   tests: [bench.case_check]
   reuse: true

@@ -5,8 +5,9 @@ curved (order 2) triangles; ports on the line where two faces meet; checks.  Nee
 
 spec: stl (file or list); k0, p, curved, n (elements per wavelength), angle (feature angle, deg);
 regions [{name, eps, mu}] (region 0: outside); faces {solid: {kind, plus, minus, form, alpha, z, snap}}
-(plus, minus: region index or name; plus is the side of the STL normal; snap {"sphere": [cx, cy, cz, r]}
-puts the nodes on a sphere); ports [{name, faces: [a, b], nu, V}].
+(plus, minus: region index or name; plus is the side of the STL normal; snap {"sphere": [cx, cy, cz, r]} or
+{"cylinder": [cx, cy, cz, ax, ay, az, r]} puts the nodes on it; h: element size of the face, default lambda/n); ports [{name, faces: [a, b], nu, V}]: on an
+interface a Gap, on a sheet a Feed (current from face a to face b).
 """
 import argparse
 import json
@@ -43,11 +44,18 @@ def _region(spec, r):
 
 
 def _snap(x, snap):
+    """x on the sphere [c, r] or the cylinder [c, axis, r] of snap, along the normal."""
     if not snap:
         return x
-    c, r = np.asarray(snap['sphere'][:3], float), snap['sphere'][3]
+    if 'sphere' in snap:
+        c, r = np.asarray(snap['sphere'][:3], float), snap['sphere'][3]
+        d = x - c
+        return c + r*d/np.linalg.norm(d, axis=-1)[..., None]
+    c, a, r = np.asarray(snap['cylinder'][:3], float), np.asarray(snap['cylinder'][3:6], float), snap['cylinder'][6]
+    a = a/np.linalg.norm(a)
     d = x - c
-    return c + r*d/np.linalg.norm(d, axis=-1)[..., None]
+    t = (d @ a)[..., None]*a
+    return c + t + r*(d - t)/np.linalg.norm(d - t, axis=-1)[..., None]
 
 
 def mesh(spec, folder='.'):
@@ -60,7 +68,8 @@ def mesh(spec, folder='.'):
         F['plus'], F['minus'] = _region(s, F['plus']), _region(s, F['minus'])
     names = list(faces)
     k = [mo.medium(s['k0'], complex(R['eps']), complex(R.get('mu', 1)))[0] for R in s['regions']]
-    h = {f: min(2*math.pi/k[r].real/s['n'] for r in (F['plus'], F['minus']) if r >= 0) for f, F in faces.items()}
+    h = {f: F.get('h') or min(2*math.pi/k[r].real/s['n'] for r in (F['plus'], F['minus']) if r >= 0)
+         for f, F in faces.items()}
     gmsh.initialize(['', '-nopopup'])
     try:
         gmsh.option.setNumber('General.Terminal', 0)
@@ -177,7 +186,8 @@ def _port(P, T, label, names, q):
     assert len(cut), 'port %s: faces do not meet' % q['name']
     v, n = np.unique(cut, return_counts=True)
     ends = v[n == 1]
-    return dict(name=q['name'], nu=list(map(float, q['nu'])), V=q.get('V', 1.0), ng=q.get('ng', 12), verts=v,
+    return dict(name=q['name'], nu=list(map(float, q.get('nu', (0, 0, 1)))), V=q.get('V', 1.0), ng=q.get('ng', 12),
+                faces=[a, b], verts=v,
                 ab=P[ends[:2]] if len(ends) >= 2 else P[cut[0]])
 
 
