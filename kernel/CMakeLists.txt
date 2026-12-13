@@ -38,9 +38,7 @@ endif()
 # avx2 and sse2 give the baseline (NEON).
 set(PM_MARCH avx2 CACHE STRING "SIMD target: avx2, sse2 or native")
 set_property(CACHE PM_MARCH PROPERTY STRINGS avx2 sse2 native)
-if(PM_MARCH STREQUAL "")
-  set(PM_MARCH sse2)
-elseif(PM_MARCH STREQUAL auto)  # old caches
+if(PM_MARCH STREQUAL auto)  # old caches
   set(PM_MARCH avx2)
 endif()
 if(NOT PM_MARCH MATCHES "^(avx2|sse2|native)$")
@@ -284,7 +282,7 @@ libdir=\${prefix}/${CMAKE_INSTALL_LIBDIR}
 includedir=\${prefix}/${CMAKE_INSTALL_INCLUDEDIR}
 
 Name: peakmom
-Description: Galerkin Method-of-Moments integrals for flat triangles
+Description: Galerkin Method-of-Moments integrals for flat and curved triangles
 Version: ${PROJECT_VERSION}
 Cflags: -I\${includedir}
 Libs: -L\${libdir} -l$<TARGET_LINKER_FILE_BASE_NAME:peakmom>
