@@ -83,8 +83,6 @@ contains
     complex(dp) :: wl(pm_max_bf, pm_max_bf), wnl(pm_max_bf, pm_max_bf)
     complex(dp) :: wk(pm_max_bf, pm_max_bf), wnk(pm_max_bf, pm_max_bf)
     real(dp) :: w4k(pm_max_bf, pm_max_bf), w4nk(pm_max_bf, pm_max_bf)
-    complex(dp), pointer :: z(:, :)
-    real(dp), pointer :: r(:, :)
     type(pm_family) :: ft, fs
     type(pm_opts) :: o
     integer :: st
@@ -109,26 +107,8 @@ contains
          ops, o, wl, wnl, wk, wnk, w4k, w4nk, st)
     peakmom_eval_tested_pair = st
     if (st.ne.pm_status_ok) return
-    if (iand(ops, 1).ne.0) then
-      call c_f_pointer(zl, z, [nbf_t, nbf_s])
-      z = wl(1:nbf_t, 1:nbf_s)
-    end if
-    if (iand(ops, 2).ne.0) then
-      call c_f_pointer(znl, z, [nbf_t, nbf_s])
-      z = wnl(1:nbf_t, 1:nbf_s)
-    end if
-    if (iand(ops, 4).ne.0) then
-      call c_f_pointer(zk, z, [nbf_t, nbf_s])
-      z = wk(1:nbf_t, 1:nbf_s)
-      call c_f_pointer(i4k, r, [nbf_t, nbf_s])
-      r = w4k(1:nbf_t, 1:nbf_s)
-    end if
-    if (iand(ops, 8).ne.0) then
-      call c_f_pointer(znk, z, [nbf_t, nbf_s])
-      z = wnk(1:nbf_t, 1:nbf_s)
-      call c_f_pointer(i4nk, r, [nbf_t, nbf_s])
-      r = w4nk(1:nbf_t, 1:nbf_s)
-    end if
+    call put_blocks(ops, nbf_t, nbf_s, wl, wnl, wk, wnk, w4k, w4nk, zl, znl, zk, znk, &
+         i4k, i4nk)
 
 ! Finished
     return
@@ -200,8 +180,6 @@ contains
     complex(dp) :: wl(pm_max_bf, pm_max_bf), wnl(pm_max_bf, pm_max_bf)
     complex(dp) :: wk(pm_max_bf, pm_max_bf), wnk(pm_max_bf, pm_max_bf)
     real(dp) :: w4k(pm_max_bf, pm_max_bf), w4nk(pm_max_bf, pm_max_bf)
-    complex(dp), pointer :: z(:, :)
-    real(dp), pointer :: r(:, :)
     type(pm_cfamily) :: ft, fs
     integer :: st
 
@@ -223,26 +201,8 @@ contains
          order, wl, wnl, wk, wnk, w4k, w4nk, st)
     peakmom_eval_tested_pair_curved = st
     if (st.ne.pm_status_ok) return
-    if (iand(ops, 1).ne.0) then
-      call c_f_pointer(zl, z, [nbf_t, nbf_s])
-      z = wl(1:nbf_t, 1:nbf_s)
-    end if
-    if (iand(ops, 2).ne.0) then
-      call c_f_pointer(znl, z, [nbf_t, nbf_s])
-      z = wnl(1:nbf_t, 1:nbf_s)
-    end if
-    if (iand(ops, 4).ne.0) then
-      call c_f_pointer(zk, z, [nbf_t, nbf_s])
-      z = wk(1:nbf_t, 1:nbf_s)
-      call c_f_pointer(i4k, r, [nbf_t, nbf_s])
-      r = w4k(1:nbf_t, 1:nbf_s)
-    end if
-    if (iand(ops, 8).ne.0) then
-      call c_f_pointer(znk, z, [nbf_t, nbf_s])
-      z = wnk(1:nbf_t, 1:nbf_s)
-      call c_f_pointer(i4nk, r, [nbf_t, nbf_s])
-      r = w4nk(1:nbf_t, 1:nbf_s)
-    end if
+    call put_blocks(ops, nbf_t, nbf_s, wl, wnl, wk, wnk, w4k, w4nk, zl, znl, zk, znk, &
+         i4k, i4nk)
 
 ! Finished
     return
@@ -430,6 +390,49 @@ contains
 ! Finished
     return
   end function peakmom_eval_pw_curved
+
+
+!=========================================================================================
+! Copies the blocks of ops to the caller arrays (nbf_t, nbf_s).
+
+  subroutine put_blocks(ops, nbf_t, nbf_s, wl, wnl, wk, wnk, w4k, w4nk, zl, znl, zk, &
+       znk, i4k, i4nk)
+    implicit none
+
+! Parameters
+    integer, value :: ops, nbf_t, nbf_s
+    complex(dp), intent(in) :: wl(:, :), wnl(:, :), wk(:, :), wnk(:, :)
+    real(dp), intent(in) :: w4k(:, :), w4nk(:, :)
+    type(c_ptr), value :: zl, znl, zk, znk, i4k, i4nk
+
+! Local variables
+    complex(dp), pointer :: z(:, :)
+    real(dp), pointer :: r(:, :)
+
+    if (iand(ops, 1).ne.0) then
+      call c_f_pointer(zl, z, [nbf_t, nbf_s])
+      z = wl(1:nbf_t, 1:nbf_s)
+    end if
+    if (iand(ops, 2).ne.0) then
+      call c_f_pointer(znl, z, [nbf_t, nbf_s])
+      z = wnl(1:nbf_t, 1:nbf_s)
+    end if
+    if (iand(ops, 4).ne.0) then
+      call c_f_pointer(zk, z, [nbf_t, nbf_s])
+      z = wk(1:nbf_t, 1:nbf_s)
+      call c_f_pointer(i4k, r, [nbf_t, nbf_s])
+      r = w4k(1:nbf_t, 1:nbf_s)
+    end if
+    if (iand(ops, 8).ne.0) then
+      call c_f_pointer(znk, z, [nbf_t, nbf_s])
+      z = wnk(1:nbf_t, 1:nbf_s)
+      call c_f_pointer(i4nk, r, [nbf_t, nbf_s])
+      r = w4nk(1:nbf_t, 1:nbf_s)
+    end if
+
+! Finished
+    return
+  end subroutine put_blocks
 
 
 !=========================================================================================
