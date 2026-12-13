@@ -1,0 +1,136 @@
+"""Case files: write, read, model() give the same Z, right-hand side and port current bit for bit as the
+scripts that built the model (patch, layered sphere, curved PIFA, IBC and GIBC faces); junction check; text
+dump; CLI.  ctest mesh; exit 77 (skip) without SciPy."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+try:
+    import scipy  # noqa: F401
+except ImportError:
+    sys.exit(77)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+B = os.path.join(HERE, os.pardir)
+sys.path[:0] = [HERE] + [os.path.join(B, d) for d in ('mom_core', 'sphere', 'patch', 'pifa', 'curved')]
+import case as ca                   # noqa: E402
+import conformal                    # noqa: E402
+import engine as en                 # noqa: E402
+import inset                        # noqa: E402
+import layered                      # noqa: E402
+import model as mo                  # noqa: E402
+from geometry import icosphere      # noqa: E402
+
+TMP = tempfile.mkdtemp()
+
+
+def again(m, gaps=(), names=None):
+    """Model and gaps after a write and read of the case of m."""
+    path = os.path.join(TMP, 'c')
+    ca.Case.from_model(m, gaps, names).write(path)
+    return ca.read(path).model()
+
+
+class RoundTrip(unittest.TestCase):
+    def same(self, m, sources=(), gaps=()):
+        m2, g2 = again(m, gaps)
+        Z, Z2 = m.fill(), m2.fill()
+        self.assertEqual(Z.shape, Z2.shape)
+        self.assertTrue(np.array_equal(Z, Z2))
+        s2 = [g for g in g2] + [s for s in sources]
+        b, b2 = m.rhs(list(gaps) + list(sources)), m2.rhs(s2)
+        self.assertTrue(np.array_equal(b, b2))
+        return m2, g2, np.linalg.solve(Z, b)
+
+    def test_patch(self):
+        """Interface with PEC faces, delta gap: Z, b and port current equal."""
+        m, g, _, _ = inset.build(cell=2.0)
+        m2, g2, x = self.same(m, gaps=[g])
+        self.assertEqual(m.current(x, g), m2.current(x, g2[0]))
+
+    def test_layered(self):
+        """Flat and curved layered sphere with a PEC core (CFIE), plane wave and dipole."""
+        for geo in ('flat', 'curved'):
+            sp = layered.LayeredSphere(dict(geo=geo, layers=[dict(r=1.0, eps='(2.5+0.2j)', mu=1.0, level=1),
+                                                             dict(r=0.6, material='pec', level=1)]))
+            self.same(sp.model(), sp.sources)
+
+    def test_pifa(self):
+        """Curved PEC sheet with junctions (more than two triangles at an edge)."""
+        S, *_ = conformal.build(0.06, 2, True)
+        self.assertGreater(len(S.extra[0]), 0)
+        m = mo.Model(conformal.K, [(1, 1)])
+        m.add(S, mo.Face('PEC', 0, 0))
+        self.same(m, [mo.PlaneWave([0, 0, -1], [1, 0, 0])])
+
+    def test_impedance(self):
+        """IBC (Stack on a thick conductor, CFIE) and GIBC (2 x 2 Z) faces, curved."""
+        P, T = icosphere(1)
+        unit = (lambda r: lambda q: r*q/np.linalg.norm(q, axis=1)[:, None])
+        st = mo.Stack([(2.0, 1.0, 0.0, 0.05)], back=(5e3, 1.0))
+        m = mo.Model(2.0, [(1, 1), (2, 1)])
+        m.add(en.curved(P, T, 2, unit(1.0)), mo.Face('GIBC', 0, 1, z=[[3 + 1j, 2], [2, 3 + 1j]]))
+        m.add(en.curved(0.6*P, T, 2, unit(0.6)), mo.Face('IBC', 1, -1, 'CFIE', 0.3, z=st))
+        self.same(m, [mo.PlaneWave([0, 0, 1], [1, 0, 0])])
+        F = again(m)[0].parts[1][1][0]
+        self.assertEqual((F.form, F.alpha, tuple(F.z.back)), ('CFIE', 0.3, st.back))
+        self.assertTrue(np.array_equal(np.array(F.z.layers, complex), np.array(st.layers, complex)))
+
+
+class Junctions(unittest.TestCase):
+    def test_refused(self):
+        """Two PEC faces in separate parts that share edges: junction edges found, model() refuses."""
+        P, T = icosphere(1)
+        top = P[T].mean(1)[:, 2] > 0
+        c = ca.Case(P, T, top.astype(int), 1.0, 1, [dict(name='air', eps=1, mu=1)],
+                    [dict(name=n, kind='PEC', plus=0, minus=-1, form=f, alpha=0.5, z=None)
+                     for n, f in (('south', 'EFIE'), ('north', 'CFIE'))])
+        J = c.junctions()
+        self.assertGreater(len(J), 0)
+        both = [set(c.label[(c.T == u).any(1) & (c.T == v).any(1)]) for u, v in J]
+        self.assertTrue(all(s == {0, 1} for s in both))
+        self.assertIn('junction edges between parts: %d' % len(J), c.summary())
+        with self.assertRaises(ValueError):
+            c.model()
+
+    def test_interface(self):
+        """D and PEC faces of one region pair form one part: no junction."""
+        m = inset.build(cell=2.0)[0]
+        c = ca.Case.from_model(m)
+        self.assertEqual(c.parts(), [[0, 1]])
+        self.assertEqual(len(c.junctions()), 0)
+
+
+class Files(unittest.TestCase):
+    def test_text(self):
+        """JSON holds complex as text; CLI summary; csv dump equal to the arrays."""
+        path = os.path.join(TMP, 'demo')
+        ca.demo(path)
+        with open(path + '.json') as f:
+            s = json.load(f)
+        self.assertEqual(s['regions'][1]['eps'], '(4+0.1j)')
+        self.assertEqual([F['name'] for F in s['faces']], ['coat', 'core'])
+        out = os.path.join(TMP, 'csv')
+        c = ca.main([path, '--csv', out])
+        self.assertTrue(np.array_equal(np.loadtxt(os.path.join(out, 'P.csv'), delimiter=','), c.P))
+        self.assertTrue(np.array_equal(np.loadtxt(os.path.join(out, 'mid.csv'), delimiter=',').reshape(-1, 3, 3),
+                                       c.mid))
+        self.assertEqual(ca.main([]).summary(), c.summary())
+
+    def test_ports_csv(self):
+        """Port vertices: the patch gap line x = 0, z = 0.6, y 7 to 9; csv equal."""
+        m, g, _, _ = inset.build(cell=2.0)
+        c = ca.Case.from_model(m, [g])
+        c.csv(os.path.join(TMP, 'pc'))
+        v = np.loadtxt(os.path.join(TMP, 'pc', 'port0.csv'), dtype=int)
+        self.assertTrue(np.array_equal(v, c.ports[0]['verts']))
+        q = c.P[v]
+        self.assertTrue(np.all((q[:, 0] == 0) & (q[:, 2] == 0.6) & (q[:, 1] >= 7) & (q[:, 1] <= 9)))
+
+
+if __name__ == '__main__':
+    unittest.main()

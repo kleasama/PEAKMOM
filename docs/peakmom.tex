@@ -1738,6 +1738,36 @@ $10^6$\,mm equal to its far field ($\vc E$, $\vc H$; $10^{-4}$; the end charges 
 cells 2\,mm: frozen $Y_{in}$ and power split ($10^{-8}$); CLI; \code{-{}-no-power} gives the same $Y_{in}$; figures. $G$ converges from below, about first order in
 the cell; the fill grows as the triangles squared, the LU as $N^3$.
 
+\section{Case files}
+\label{sec:case}
+\code{mesh\_core/case.py}: one meshed model in two files. \code{path.npz}: arrays (NumPy zip, exact
+\code{float64}). \code{path.json}: labels and properties, to read and edit; complex numbers as text.
+\begin{table}[H]
+\centering
+\caption{Case file content.}\label{tab:case}
+\begin{tabular}{@{}llp{95mm}@{}}
+\toprule
+file & entry & content\\
+\midrule
+\code{npz} & \code{P}, \code{T} & nodes $(n_p,3)$, triangles $(n_t,3)$\\
+& \code{label} & face index per triangle\\
+& \code{mid} & curved only: mid nodes $(n_t,3,3)$, edge $l$ opposite vertex $l$\\
+& \code{port}$i$, \code{port}$i$\code{\_ab} & vertices of the cut of port $i$; its ends $\vc a$, $\vc b$\\
+\code{json} & \code{k0}, \code{p}, \code{curved} & wavenumber, RT degree, geometry\\
+& \code{regions} & name, $\varepsilon_r$, $\mu_r$; region 0: outside\\
+& \code{faces} & name, kind, plus, minus, form, $\alpha$, $z$ (number, $2\times2$, or layers and back)\\
+& \code{ports} & name, $\hat{\vc\nu}$, $V$, Gauss points\\
+\bottomrule
+\end{tabular}
+\end{table}
+\code{Case.model()} gives the \code{Model} and its \code{Gap}s. Faces of one region pair with a \code{D}
+face form one interface (system T); each other face is one part. Parts share no unknowns: an edge of two parts
+is a junction. \code{junctions()} lists these edges; \code{model()} refuses them until the junction plan.
+\code{Case.from\_model} writes the case of a built model. \code{case.py PATH -{}-csv DIR}: summary and the
+arrays as text (all digits). Test \code{mesh} (\code{test\_case.py}): patch, layered sphere (flat,
+curved), curved PIFA with sheet junctions, IBC and GIBC faces: $Z$, right-hand side and port current
+bitwise equal after write and read; junction refusal; JSON text; CSV equal to the arrays.
+
 \section{Mesh view}
 \label{sec:view}
 \code{mom\_core/view.py}: Matplotlib 3D view of engine surfaces, one colour per face of a \code{Model} or
@@ -2034,6 +2064,7 @@ bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{engine} & \code{mom\_core/test\_engine.py} (Section~\ref{sec:engine}). Skipped without SciPy.\\
 \code{model}, \code{layered}, \code{wizard} & \code{mom\_core/test\_model.py}, \code{sphere/test\_layered.py}, \code{test\_wizard.py} (Sections~\ref{sec:model}--\ref{sec:wizard}). Skipped without SciPy or mpmath.\\
 \code{pifa} & \code{pifa/test\_conformal.py} (Section~\ref{sec:pifa}).\\
+\code{mesh} & \code{mesh\_core/test\_case.py} (Section~\ref{sec:case}).\\
 \code{patch} & \code{patch/test\_inset.py} (Section~\ref{sec:patch}).\\
 examples, \code{install}, \code{consumer} & The plate program in each language; installed tree built
 with CMake and pkg-config; Python import from the install tree.\\
@@ -2063,6 +2094,7 @@ folder & script & purpose\\
 & \code{model.py} & Region model: faces, current sets, rows, interfaces, gap (Section~\ref{sec:model}); test \code{test\_model.py}.\\
 & \code{view.py} & Mesh view of surfaces and models (Section~\ref{sec:view}).\\
 & \code{rt.py}, \code{test\_engine.py} & RT($p$) basis and unknowns; test \code{engine}.\\
+\code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
 \code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
 & \code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{instr.json}.\\
 & \code{bench.py} & Microseconds per pair by class.\\
