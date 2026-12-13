@@ -5,6 +5,7 @@ metal (mom_core Model interface), C engine fill, NumPy solve.  Lengths in mm; e^
     python3 patch/inset.py                        cells 1 mm, k 0.195 /mm (9.30 GHz)
     python3 patch/inset.py --cell 1,0.5 --k 0.185,0.195,0.205 --png patch.png
     python3 patch/inset.py --cell 1,0.75,0.6,0.5,0.4 --png conv.png      mesh convergence (0.4 mm: 10 GB)
+    python3 patch/inset.py --mesher gmsh          gmsh mesh by mesh_core, h = cell (needs gmsh)
 """
 import argparse
 import json
@@ -15,7 +16,7 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, os.pardir, 'mom_core'))
+sys.path[:0] = [os.path.join(HERE, os.pardir, d) for d in ('mom_core', 'mesh_core')]
 import engine as en                # noqa: E402
 import model as mo                 # noqa: E402
 import view                        # noqa: E402
@@ -79,8 +80,32 @@ def mesh(xs, ys, zs):
     return np.array(P), T, metal(tri.mean(1))
 
 
-def build(cell=1.0, eps=EPS, k0=0.195, p=1, wall=0.6):
-    """Model (region 0 air, 1 substrate), gap, surface, copper mask (cells of cell mm, wall cells of wall mm)."""
+def gmsh_case(cell=1.0, eps=EPS, k0=0.195, p=1, stl=2.0):
+    """Case by mesh_core: STL solids (box grid of stl mm) diel, cu and the wall strip below and above the cut
+    (strip_lo, strip_hi); one interface; port between strip_lo and strip_hi (a Gap); h = cell on every face."""
+    import tempfile
+    import mesh as me
+    P, T, cu = mesh(*grid(stl))
+    c = P[T].mean(1)
+    strip = cu & np.isclose(c[:, 0], 0) & (c[:, 1] > 7) & (c[:, 1] < 9)
+    part = dict(diel=~cu, cu=cu & ~strip, strip_lo=strip & (c[:, 2] < GAP[0][2]), strip_hi=strip & (c[:, 2] > GAP[0][2]))
+    d = tempfile.mkdtemp()
+    me.write_stl(os.path.join(d, 'patch.stl'), {k: P[T[s]] for k, s in part.items()})
+    faces = {k: dict(kind='D' if k == 'diel' else 'PEC', plus=0, minus=1, h=cell) for k in part}
+    c, rows = me.mesh(dict(stl='patch.stl', k0=k0, p=p, regions=[dict(name='air', eps=1), dict(name='sub', eps=repr(eps))],
+                           faces=faces, ports=[dict(name='gap', faces=['strip_lo', 'strip_hi'], nu=GAP[2])]), d)
+    bad = [k for k, v, f in rows if f and v]
+    assert not bad, 'mesh checks: %s' % bad
+    return c
+
+
+def build(cell=1.0, eps=EPS, k0=0.195, p=1, wall=0.6, mesher='grid'):
+    """Model (region 0 air, 1 substrate), gap, surface, copper mask (cells of cell mm, wall cells of wall mm;
+    mesher 'grid' or 'gmsh')."""
+    if mesher == 'gmsh':
+        c = gmsh_case(cell, eps, k0, p)
+        m, (g,) = c.model()
+        return m, g, m.parts[0][0], c.label != [F['name'] for F in c.faces].index('diel')
     P, T, cu = mesh(*grid(cell, wall))
     S = en.flat(P, T, p)
     m = mo.Model(k0, [(1, 1), (eps, 1)])
@@ -104,14 +129,14 @@ def solve(Z, b):
     return lu(Z, b, overwrite_a=True, check_finite=False)
 
 
-def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power=True):
+def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power=True, mesher='grid'):
     """Y_in [mS], Z_in, S11 [dB, 50 ohm], power over input power (far-field radiated, substrate volume loss)
     per k; times."""
     en.threads(threads)                                  # engine and solve
     out = []
     for k0 in ks:
         t0 = time.time()
-        m, g, S, cu = build(cell, eps, k0, p, wall)
+        m, g, S, cu = build(cell, eps, k0, p, wall, mesher)
         Z = m.fill(order, threads)
         t1 = time.time()
         b = m.rhs([g], order, threads)
@@ -212,11 +237,13 @@ def main(argv=None):
     ap.add_argument('--threads', type=int, default=0, help='engine and solve threads (0: all)')
     ap.add_argument('--json', help='write results to this file')
     ap.add_argument('--no-power', action='store_true', help='skip the far-field and substrate power (faster)')
+    ap.add_argument('--mesher', default='grid', choices=('grid', 'gmsh'), help='grid (default) or gmsh (needs gmsh)')
     ap.add_argument('--png', help='write mesh and Y_in to this file (needs matplotlib)')
     a = ap.parse_args(argv)
     print(en.thread_note(a.threads))
     res = [r for c in a.cell.split(',') for r in run(float(c), [float(k) for k in a.k.split(',')], a.eps, a.p,
-                                                         order=a.order, threads=a.threads, power=not a.no_power)]
+                                                         order=a.order, threads=a.threads, power=not a.no_power,
+                                                         mesher=a.mesher)]
     print("| cell [mm] | k [1/mm] | GHz | N | Y_in [mS] | ref. T | Z_in [ohm] | S11 [dB] | radiated | substrate "
           "| sum | fill s | solve s |\n" + '|---'*13 + '|')
     c = '{0.real:.2f}{0.imag:+.2f}j'.format

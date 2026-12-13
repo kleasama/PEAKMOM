@@ -1756,6 +1756,23 @@ ref., 0.5\,mm & 6.1 & 12.3 & 15.6 & 16.3 & 14.1 & 11.3 & 7.7\\
 \bottomrule
 \end{tabular}
 \end{table}
+\code{-{}-mesher gmsh}: STL solids \code{diel}, \code{cu}, and the wall strip below and above the cut
+(\code{strip\_lo}, \code{strip\_hi}) from the 2\,mm box grid; one interface; $h$ = cell on every face; port
+between the two strip solids (\code{Gap}). $G$ grows with refinement as in the reference; the power sum is
+closer to 1 than on the grid.
+\begin{table}[H]
+\centering
+\caption{Patch, $k_0=0.195$: grid against gmsh mesh. Sum: radiated plus substrate power over $P_{in}$.}\label{tab:patchgmsh}
+\begin{tabular}{@{}rrlrrlrl@{}}
+\toprule
+cell & $N$ grid & $Y_{in}$ grid [mS] & sum & $N$ gmsh & $Y_{in}$ gmsh [mS] & sum & reference\\
+\midrule
+2 & 1\,586 & $9.63-15.27\,\ii$ & 0.819 & 1\,686 & $12.41-10.44\,\ii$ & 0.878 & --\\
+1 & 4\,138 & $13.82-13.02\,\ii$ & 0.894 & 5\,042 & $14.82-14.04\,\ii$ & 0.973 & $13.68-13.01\,\ii$\\
+0.5 & -- & -- & -- & 18\,958 & $17.04-14.99\,\ii$ & -- & $16.32-14.06\,\ii$\\
+\bottomrule
+\end{tabular}
+\end{table}
 Test \code{patch} (\code{test\_inset.py}): the reference mesh counts; equal media: block $\vc J_1$--$\vc J_2$
 zero, $\vc J_1+\vc J_2$ equal to the PEC sheet with a delta gap ($10^{-10}$); the line current alone: near field at
 $10^6$\,mm equal to its far field ($\vc E$, $\vc H$; $10^{-4}$; the end charges keep $\vc H$ transverse);
@@ -1806,7 +1823,7 @@ step & action\\
 1 & merge the STL files; remove duplicate nodes; \code{createTopology} (keeps the solid boundaries)\\
 2 & \code{classifySurfaces} (feature angle, default $40^\circ$) and \code{createGeometry}: patches that gmsh can parametrise; each patch belongs to one solid\\
 3 & size per face $h=\lambda/n$, $\lambda$ of the denser side, or the face's \code{h}; curves and points: the minimum of their surfaces\\
-4 & mesh (flat triangles); orient each triangle as its nearest STL facet\\
+4 & mesh (flat triangles); orient each triangle as the STL facet under its centroid (closest point)\\
 5 & \code{snap} (sphere or cylinder): vertices on it; curved: mid nodes = chord mid-points on it, else on the STL facets (closest point)\\
 6 & port: the vertices where two faces meet; ends $\vc a$, $\vc b$; interface: \code{Gap}; sheet: \code{Feed}, $v_n$ the flux of the unknowns that pair a triangle of face $a$ with one of face $b$, $Z\vc x=V\vc v/\eta_0$, $I=\vc v\cdot\vc x$\\
 \bottomrule

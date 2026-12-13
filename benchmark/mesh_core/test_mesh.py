@@ -15,9 +15,10 @@ except (ImportError, OSError):
     sys.exit(77)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE] + [os.path.join(HERE, os.pardir, d) for d in ('sphere', 'pifa')]
+sys.path[:0] = [HERE] + [os.path.join(HERE, os.pardir, d) for d in ('sphere', 'pifa', 'patch')]
 import case as ca                   # noqa: E402
 import conformal as cf              # noqa: E402
+import inset                        # noqa: E402
 import layered                      # noqa: E402
 import mesh as me                   # noqa: E402
 import model as mo                  # noqa: E402
@@ -144,6 +145,21 @@ class Pifa(unittest.TestCase):
         self.assertLess(abs(r['power_ratio'] - 1), 1e-8)
         self.assertLess(abs(r['zin']/q['zin'] - 1), 0.05)
         self.assertEqual(len(cf.main(['--mesher', 'gmsh', '--size', '0.1', '--geo', 'curved'])), 1)
+
+
+class Patch(unittest.TestCase):
+    def test_gmsh(self):
+        """inset.py --mesher gmsh, cells 2 mm: one interface; Gap on the wall cut x 0, z 0.6, y 7 to 9; Y_in within
+        20 % of the 1 mm reference; radiated + substrate power 0.85 to 1."""
+        c = inset.gmsh_case(2.0)
+        self.assertEqual(c.parts(), [[0, 1, 2, 3]])
+        q = c.P[c.ports[0]['verts']]
+        self.assertTrue(np.allclose(q[:, [0, 2]], [0, 0.6]) and q[:, 1].min() == 7 and q[:, 1].max() == 9)
+        r = inset.run(2.0, mesher='gmsh')[0]
+        self.assertIsInstance(r['model'], mo.Model)
+        self.assertLess(abs(r['yin']/inset.REF[1.0] - 1), 0.2)
+        self.assertTrue(0.85 < r['rad'] + r['sub'] <= 1)
+        self.assertEqual(len(inset.main(['--mesher', 'gmsh', '--cell', '3', '--no-power'])), 1)
 
 
 class Box(unittest.TestCase):
