@@ -143,24 +143,20 @@ contains
     character(len=*), intent(in) :: name
 
     select case (name)
-    case ('point_prototype')
+    case ('prototype')
       call point_prototype()
-    case ('point_flat')
+      call pw_prototype()
+    case ('flat')
       call point_flat()
+      call pw_flat()
     case ('point_derivatives')
       call point_derivatives()
-    case ('point_orders')
+    case ('orders')
       call point_orders()
-    case ('point_curvature')
-      call point_curvature()
-    case ('pw_prototype')
-      call pw_prototype()
-    case ('pw_flat')
-      call pw_flat()
-    case ('pw_orders')
       call pw_orders()
     case ('status')
       call status()
+      call point_curvature()
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -226,8 +222,7 @@ contains
       pts(:, i) = sum(x(:, 1:3), 2)/3 + hs(i)*nn
     end do
     st = cpoint(x, kc, 2, pts, 0, a, phi, g, c)
-    call check(st.eq.0, 'curved point potentials: status')
-    call check(rel([a(:, :, 1)], [refa(:, :, 1)]).lt.1.0e-9_dp .and. &
+    call check(st.eq.0 .and. rel([a(:, :, 1)], [refa(:, :, 1)]).lt.1.0e-9_dp .and. &
          rel([a(:, :, 2)], [refa(:, :, 2)]).lt.1.0e-8_dp, 'A equals the reference')
     call check(rel([phi(:, 1)], [refphi(:, 1)]).lt.1.0e-9_dp .and. &
          rel([phi(:, 2)], [refphi(:, 2)]).lt.1.0e-8_dp, 'Phi equals the reference')
@@ -266,7 +261,6 @@ contains
     st = cpoint(x, kc, n, pts, 0, a, phi, g, c)
     sq = peakmom_eval_point_moments(reshape(x(:, 1:3), [3, 3]), kcr, kci, 1, n, pts, &
          0, s, sp, gs)
-    call check(st.eq.0 .and. sq.eq.0, 'flat point potentials: status')
     pa = 0
     pc = 0
     do i = 1, n
@@ -283,7 +277,8 @@ contains
         pg(:, ia, i) = 2*l/a2*sum(gs(:, :, i), 2)
       end do
     end do
-    call check(rel([a], [pa]).lt.1.0e-6_dp, 'flat A equals the planar entry')
+    call check(st + sq.eq.0 .and. rel([a], [pa]).lt.1.0e-6_dp, &
+         'flat A equals the planar entry')
     call check(rel([phi], [pphi]).lt.1.0e-6_dp, 'flat Phi equals the planar entry')
     call check(rel([g], [pg]).lt.1.0e-6_dp, 'flat grad Phi equals the planar entry')
     call check(rel([c], [pc]).lt.1.0e-6_dp, 'flat C equals the planar entry')
@@ -320,7 +315,6 @@ contains
         end do
       end do
       st = cpoint(x, kc, 13, pts, 16, a, phi, g, c)
-      call check(st.eq.0, 'curved point potentials at order 16: status')
       ! da(:, ia, id) = d A_ia / d x_id.
       do id = 1, 3
         dg(id, :) = matmul(phi(:, 2 + 4*(id - 1):5 + 4*(id - 1)), cf)
@@ -333,7 +327,8 @@ contains
         dc(2, ia) = da(1, ia, 3) - da(3, ia, 1)
         dc(3, ia) = da(2, ia, 1) - da(1, ia, 2)
       end do
-      call check(rel([g(:, :, 1)], [dg]).lt.1.0e-6_dp, 'grad Phi equals the difference')
+      call check(st.eq.0 .and. rel([g(:, :, 1)], [dg]).lt.1.0e-6_dp, &
+           'grad Phi equals the difference')
       call check(rel([c(:, :, 1)], [dc]).lt.1.0e-6_dp, 'C equals the curl by differences')
     end do
 
@@ -367,15 +362,16 @@ contains
     end do
     do ik = 1, 2
       kk = merge(kc, cmplx(4.0_dp, 0.0_dp, dp), ik.eq.1)
+      st = 0
       do i = 1, n
         do io = 1, 2
-          st = cpoint(x, kk, 1, pts(:, i:i), merge(0, merge(16, 24, h(i).lt.0.25_dp), &
-               io.eq.1), a(:, :, i:i, io), phi(:, i:i, io), g(:, :, i:i, io), &
-               c(:, :, i:i, io))
-          call check(st.eq.0, 'curved point potentials: status')
+          st = st + cpoint(x, kk, 1, pts(:, i:i), &
+               merge(0, merge(16, 24, h(i).lt.0.25_dp), io.eq.1), a(:, :, i:i, io), &
+               phi(:, i:i, io), g(:, :, i:i, io), c(:, :, i:i, io))
         end do
       end do
-      call check(rel([a(:, :, :, 1)], [a(:, :, :, 2)]).lt.1.0e-6_dp, 'frozen A')
+      call check(st.eq.0 .and. rel([a(:, :, :, 1)], [a(:, :, :, 2)]).lt.1.0e-6_dp, &
+           'frozen A')
       call check(rel([phi(:, :, 1)], [phi(:, :, 2)]).lt.1.0e-6_dp, 'frozen Phi')
       call check(rel([g(:, :, :, 1)], [g(:, :, :, 2)]).lt.1.0e-6_dp, 'frozen grad Phi')
       call check(rel([c(:, :, :, 1)], [c(:, :, :, 2)]).lt.1.0e-6_dp, 'frozen C')
@@ -421,8 +417,7 @@ contains
     do rot = 0, 1
       st = peakmom_eval_pw_curved(x, kcr, kci, 1, 1, 3, c_null_ptr, c_null_ptr, rot, &
            2, dirs, 0, pm)
-      call check(st.eq.0, 'curved plane-wave moments: status')
-      call check(rel([pm], [refpw(:, :, :, rot + 1)]).lt.1.0e-9_dp, &
+      call check(st.eq.0 .and. rel([pm], [refpw(:, :, :, rot + 1)]).lt.1.0e-9_dp, &
            'plane-wave moments equal the prototype: '//merge('n x f', 'f    ', rot.eq.1))
     end do
 
@@ -441,18 +436,16 @@ contains
 ! Local variables
     complex(dp) :: pm(3, 3, 2, 2), pp(3, 2), q(3, 3, 2), qn(3, 3, 2)
     real(dp) :: x(3, 6), nn(3), l, a2, e(3)
-    integer :: st, sq, rot, ia, j, id
+    integer :: sq, rot, ia, j, id
 
     x = cnodes(vt, 0.0_dp)
     nn = normal(x)
     a2 = norm2(cross3(x(:, 2) - x(:, 1), x(:, 3) - x(:, 1)))
-    do rot = 0, 1
-      st = peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, c_null_ptr, c_null_ptr, rot, 2, &
-           dirs, 0, pm(:, :, :, rot + 1))
-      call check(st.eq.0, 'flat plane-wave moments: status')
-    end do
     sq = peakmom_eval_pw_moments(reshape(x(:, 1:3), [3, 3]), k, 0.0_dp, 1, 2, dirs, 0, pp)
-    call check(sq.eq.0, 'planar plane-wave moments: status')
+    do rot = 0, 1
+      sq = sq + peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, c_null_ptr, c_null_ptr, &
+           rot, 2, dirs, 0, pm(:, :, :, rot + 1))
+    end do
     q = 0
     do id = 1, 2
       do ia = 1, 3
@@ -466,7 +459,7 @@ contains
         qn(3, ia, id) = nn(1)*q(2, ia, id) - nn(2)*q(1, ia, id)
       end do
     end do
-    call check(rel([pm(:, :, :, 1)], [q]).lt.1.0e-7_dp, 'flat moments of f')
+    call check(sq.eq.0 .and. rel([pm(:, :, :, 1)], [q]).lt.1.0e-7_dp, 'flat moments of f')
     call check(rel([pm(:, :, :, 2)], [qn]).lt.1.0e-7_dp, 'flat moments of n x f')
 
 ! Finished

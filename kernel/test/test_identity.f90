@@ -40,12 +40,9 @@ contains
     integer :: p
 
     select case (name)
-    case ('gauss_points')
+    case ('gauss')
       do p = 1, 3
         call gauss_points(p)
-      end do
-    case ('gauss_pairs')
-      do p = 1, 3
         call gauss_pairs(p)
       end do
     case ('arcioni_self')
