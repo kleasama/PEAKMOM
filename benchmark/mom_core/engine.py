@@ -205,23 +205,25 @@ def block(Z, T, S, k, order=0, r0=0, c0=0, iK=0, inK=0, nthreads=0, **coef):
     return tuple(sec)
 
 
-def fill(Z, S, k, slots, coef, order=0, nthreads=0, R=None):
+def fill(Z, S, k, slots, coef, order=0, nthreads=0, R=None, Z2=None):
     """Region fill: Z += blocks of every region r at k[r] over its slots (tri, cls, dof (n, nbf)) sorted
-    by triangle, with coef (nreg, ncls, ncls, 6 or 12) for L, nL, K, nK, i4K, i4nK of source f, then of
-    source n x f (R = rotated(S)).  Returns (pair s, assembly s)."""
+    by triangle, with coef (nreg, ncls, ncls, 6, 12 or 18) for L, nL, K, nK, i4K, i4nK of source f, then
+    of source n x f (R = rotated(S)), then of source f into Z2 (same pair calls).  Returns (pair s,
+    assembly s)."""
     if not (Z.flags.f_contiguous and Z.dtype == complex):
         raise ValueError('Z must be complex, Fortran order')
     keep = [[np.ascontiguousarray(a, np.int32) for a in sl] for sl in slots]
     arr = (_Slots*len(slots))(*[_Slots(len(t), *map(_ptr, (t, c, d))) for t, c, d in keep])
     kk = np.ascontiguousarray(np.stack([np.real(k), np.imag(k)], 1), np.float64)
     cf = np.asarray(coef, complex)
-    if cf.shape[-1] == 6:
-        cf = np.concatenate([cf, np.zeros_like(cf)], -1)
+    cf = np.concatenate([cf, np.zeros(cf.shape[:-1] + (18 - cf.shape[-1],), complex)], -1)
+    if Z2 is not None and not (Z2.flags.f_contiguous and Z2.dtype == complex and Z2.shape == Z.shape):
+        raise ValueError('Z2 must be complex, Fortran order, shape of Z')
     c = np.ascontiguousarray(np.stack([cf.real, cf.imag], -1), np.float64)
     sec = (_D*2)()
     tw = None if R is None else ct.byref(R.c)
     _check(LIB.pmb_fill(ct.byref(_ENTRIES), ct.byref(S.c), tw, _I(len(slots)), _ptr(kk), arr, _I(cf.shape[1]),
-                        _ptr(c), _I(order), _ptr(Z), _L(Z.shape[0]), _I(nthreads), sec), 'fill')
+                        _ptr(c), _I(order), _ptr(Z), _ptr(Z2), _L(Z.shape[0]), _I(nthreads), sec), 'fill')
     return tuple(sec)
 
 
