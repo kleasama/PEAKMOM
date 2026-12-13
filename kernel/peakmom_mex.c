@@ -134,6 +134,27 @@ static void ctables(int nrhs, const mxArray **prhs, int at, int m, int nbf, in_t
   }
 }
 
+/* fam [fam_t fam_s] (argument 7, default RWG), nbf [nbf_t nbf_s] (argument 9, default 3). */
+static void pair_args(int nrhs, const mxArray **prhs, int *fam, int *nbf) {
+  int i;
+  for (i = 0; i < 2; i++) {
+    fam[i] = nrhs > 6 && !mxIsEmpty(prhs[6]) ? (int)reals(nrhs, prhs, 6, 2)[i] : 1;
+    nbf[i] = nrhs > 8 && !mxIsEmpty(prhs[8]) ? (int)reals(nrhs, prhs, 8, 2)[i] : 3;
+  }
+}
+
+/* Struct of blocks L, nL, K, nK (complex), i4K, i4nK (real), each (nbf_t, nbf_s) if ops wants it. */
+static mxArray *blocks(int ops, const int *nbf, out_t *z, out_t *i4) {
+  static const char *fields[] = {"L", "nL", "K", "nK", "i4K", "i4nK"};
+  const mwSize dims[] = {(mwSize)nbf[0], (mwSize)nbf[1]};
+  mxArray *r = mxCreateStructMatrix(1, 1, 6, fields);
+  int i;
+  for (i = 0; i < 4; i++) mxSetField(r, 0, fields[i], output(ops >> i & 1, mxCOMPLEX, 2, dims, &z[i]));
+  for (i = 0; i < 2; i++)
+    mxSetField(r, 0, fields[4 + i], output(ops >> (i + 2) & 1, mxREAL, 2, dims, &i4[i]));
+  return r;
+}
+
 void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
   char cmd[32] = "";
   double kre, kim;
@@ -170,19 +191,14 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     /* ('pair', vt, vs, k, ops, order, fam, p, nbf, tabt, tabs): blocks (nbf_t, nbf_s).
        fam [fam_t fam_s] (default RWG), nbf [nbf_t nbf_s], tabt, tabs {fk, df, dnxf}: family 0
        caller tables. */
-    const char *fields[] = {"L", "nL", "K", "nK", "i4K", "i4nK"};
-    int ops = (int)scalar(nrhs, prhs, 4, 1), order = (int)scalar(nrhs, prhs, 5, 0);
-    int fam[2] = {1, 1}, nbf[2] = {3, 3};
+    int ops = (int)scalar(nrhs, prhs, 4, 1), order = (int)scalar(nrhs, prhs, 5, 0), fam[2], nbf[2];
     in_t tab[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
     out_t z[4], i4[2];
     mxArray *a;
     p = (int)scalar(nrhs, prhs, 7, 1);
     m = (p + 1) * (p + 2) / 2;
     kre = wavenumber(nrhs, prhs, 3, &kim);
-    for (i = 0; i < 2; i++) {
-      if (nrhs > 6 && !mxIsEmpty(prhs[6])) fam[i] = (int)reals(nrhs, prhs, 6, 2)[i];
-      if (nrhs > 8 && !mxIsEmpty(prhs[8])) nbf[i] = (int)reals(nrhs, prhs, 8, 2)[i];
-    }
+    pair_args(nrhs, prhs, fam, nbf);
     for (i = 0; i < 6; i++)
       if (fam[i / 3] == 0) {
         int at = 9 + i / 3;
@@ -194,14 +210,7 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
                             at + 1, i % 3 + 1, (int)need);
         tab[i] = mxGetDoubles(a);
       }
-    {
-      const mwSize dims[] = {(mwSize)nbf[0], (mwSize)nbf[1]};
-      plhs[0] = mxCreateStructMatrix(1, 1, 6, fields);
-      for (i = 0; i < 4; i++)
-        mxSetField(plhs[0], 0, fields[i], output(ops >> i & 1, mxCOMPLEX, 2, dims, &z[i]));
-      for (i = 0; i < 2; i++)
-        mxSetField(plhs[0], 0, fields[4 + i], output(ops >> (i + 2) & 1, mxREAL, 2, dims, &i4[i]));
-    }
+    plhs[0] = blocks(ops, nbf, z, i4);
     st = f_pair(reals(nrhs, prhs, 1, 9), reals(nrhs, prhs, 2, 9), kre, kim, fam[0], fam[1], p, nbf[0],
                 nbf[1], tab[0], tab[1], tab[2], tab[3], tab[4], tab[5], ops, order, z[0], z[1], z[2],
                 z[3], i4[0], i4[1]);
@@ -240,30 +249,18 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     /* ('cpair', xt, xs, k, ops, order, fam, p, nbf, tabt, tabs): blocks (nbf_t, nbf_s) of the curved
        pair xt, xs (3, 6).  fam [fam_t fam_s] (default RWG), nbf [nbf_t nbf_s], tabt, tabs {fh, dh}:
        family 0 caller reference tables.  fam_s 2: n x RWG; 3: n x f of tabs. */
-    const char *fields[] = {"L", "nL", "K", "nK", "i4K", "i4nK"};
-    int ops = (int)scalar(nrhs, prhs, 4, 1), order = (int)scalar(nrhs, prhs, 5, 0);
-    int fam[2] = {1, 1}, nbf[2] = {3, 3};
+    int ops = (int)scalar(nrhs, prhs, 4, 1), order = (int)scalar(nrhs, prhs, 5, 0), fam[2], nbf[2];
     in_t tab[4] = {NULL, NULL, NULL, NULL};
     out_t z[4], i4[2];
     p = (int)scalar(nrhs, prhs, 7, 1);
     m = (p + 1) * (p + 2) / 2;
     kre = wavenumber(nrhs, prhs, 3, &kim);
-    for (i = 0; i < 2; i++) {
-      if (nrhs > 6 && !mxIsEmpty(prhs[6])) fam[i] = (int)reals(nrhs, prhs, 6, 2)[i];
-      if (nrhs > 8 && !mxIsEmpty(prhs[8])) nbf[i] = (int)reals(nrhs, prhs, 8, 2)[i];
-    }
+    pair_args(nrhs, prhs, fam, nbf);
     for (i = 0; i < 2; i++) {
       if (nbf[i] < 1) mexErrMsgIdAndTxt("peakmom:argument", "argument 9: nbf >= 1 expected");
       if (fam[i] == 0 || fam[i] == 3) ctables(nrhs, prhs, 9 + i, m, nbf[i], tab + 2 * i);
     }
-    {
-      const mwSize dims[] = {(mwSize)nbf[0], (mwSize)nbf[1]};
-      plhs[0] = mxCreateStructMatrix(1, 1, 6, fields);
-      for (i = 0; i < 4; i++)
-        mxSetField(plhs[0], 0, fields[i], output(ops >> i & 1, mxCOMPLEX, 2, dims, &z[i]));
-      for (i = 0; i < 2; i++)
-        mxSetField(plhs[0], 0, fields[4 + i], output(ops >> (i + 2) & 1, mxREAL, 2, dims, &i4[i]));
-    }
+    plhs[0] = blocks(ops, nbf, z, i4);
     st = f_cpair(reals(nrhs, prhs, 1, 18), reals(nrhs, prhs, 2, 18), kre, kim, fam[0], fam[1], p, nbf[0],
                  nbf[1], tab[0], tab[1], tab[2], tab[3], ops, order, z[0], z[1], z[2], z[3], i4[0],
                  i4[1]);

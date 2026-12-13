@@ -71,11 +71,21 @@ def _buf(*shape, dtype=complex):
     return np.zeros(shape[::-1], dtype)
 
 
-def _tri(v):
+def _nodes(v, n=3):
+    """Flat float64 copy of one triangle (n, 3): 3 vertices, or 6 curved nodes."""
     v = np.ascontiguousarray(np.asarray(v, np.float64).reshape(-1))
-    if v.size != 9:
-        raise ValueError(f'one triangle (3, 3) expected, got {v.size} values')
+    if v.size != 3*n:
+        raise ValueError(f'one triangle ({n}, 3) expected, got {v.size} values')
     return v
+
+
+def _tables(t, shapes, names):
+    """Caller tables t of one side, shapes checked; None: null pointers."""
+    if t is None:
+        return [None]*len(shapes)
+    if [np.shape(a) for a in t] != shapes:
+        raise ValueError(f'tables must be {names}, shapes {shapes}')
+    return [np.ascontiguousarray(a, np.float64) for a in t]
 
 
 def _check(status, name):
@@ -95,14 +105,9 @@ def tested_pair(vt, vs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None,
     Caller tables (fam TABLES) per side: fk (nbf, M, 3), df, dnxf (nbf, M).
     """
     k, m = complex(k), (p + 1)*(p + 2)//2
-    tab = []
-    for side, t in enumerate(tables):
-        if t is not None and [np.shape(a) for a in t] != [(nbf[side], m, 3), (nbf[side], m), (nbf[side], m)]:
-            raise ValueError(f'tables[{side}] must be fk (nbf, M, 3), df and dnxf (nbf, M)')
-        t = t if t is not None else (None,) * 3
-        tab += [None if a is None else np.ascontiguousarray(a, np.float64) for a in t]
+    tab = [a for n, t in zip(nbf, tables) for a in _tables(t, [(n, m, 3), (n, m), (n, m)], 'fk, df, dnxf')]
     blk = {x: _buf(nbf[0], nbf[1], dtype=t) for x, bit, t in _BLOCKS if ops & bit}
-    _check(_pair(_ptr(_tri(vt)), _ptr(_tri(vs)), k.real, k.imag, fam[0], fam[1], p, nbf[0], nbf[1],
+    _check(_pair(_ptr(_nodes(vt)), _ptr(_nodes(vs)), k.real, k.imag, fam[0], fam[1], p, nbf[0], nbf[1],
                  *map(_ptr, tab), ops, order, *(_ptr(blk.get(x)) for x, _, _ in _BLOCKS)), 'tested_pair')
     return {x: b.T for x, b in blk.items()}
 
@@ -116,37 +121,25 @@ def tested_pair_curved(xt, xs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables
     (invalid argument); also a near pair in contact (gap <= 1e-6 d).  Handbook tab:cv-range.
     """
     k, m = complex(k), (p + 1)*(p + 2)//2
-    tab = []
-    for side, t in enumerate(tables):
-        if t is not None and [np.shape(a) for a in t] != [(nbf[side], m, 2), (nbf[side], m)]:
-            raise ValueError(f'tables[{side}] must be fh (nbf, M, 2) and dh (nbf, M)')
-        t = t if t is not None else (None,) * 2
-        tab += [None if a is None else np.ascontiguousarray(a, np.float64) for a in t]
-    x = [np.ascontiguousarray(np.asarray(v, np.float64).reshape(-1)) for v in (xt, xs)]
-    if any(v.size != 18 for v in x):
-        raise ValueError('curved triangles (6, 3) expected')
+    tab = [a for n, t in zip(nbf, tables) for a in _tables(t, [(n, m, 2), (n, m)], 'fh, dh')]
+    x = [_nodes(v, 6) for v in (xt, xs)]
     blk = {b: _buf(nbf[0], nbf[1], dtype=t) for b, bit, t in _BLOCKS if ops & bit}
     _check(_cpair(_ptr(x[0]), _ptr(x[1]), k.real, k.imag, fam[0], fam[1], p, nbf[0], nbf[1],
                   *map(_ptr, tab), ops, order, *(_ptr(blk.get(b)) for b, _, _ in _BLOCKS)), 'tested_pair_curved')
     return {b: v.T for b, v in blk.items()}
 
 
-def _curved(x, fam, p, nbf, tables):
+def _curved(x, p, nbf, tables):
     """Nodes (18,) and reference tables fh (nbf, M, 2), dh (nbf, M) of one curved side."""
     m = (p + 1)*(p + 2)//2
-    x = np.ascontiguousarray(np.asarray(x, np.float64).reshape(-1))
-    if x.size != 18:
-        raise ValueError('curved triangle (6, 3) expected')
-    if tables is not None and [np.shape(a) for a in tables] != [(nbf, m, 2), (nbf, m)]:
-        raise ValueError('tables must be fh (nbf, M, 2) and dh (nbf, M)')
-    return x, [None if a is None else np.ascontiguousarray(a, np.float64) for a in tables or (None, None)]
+    return _nodes(x, 6), _tables(tables, [(nbf, m, 2), (nbf, m)], 'fh, dh')
 
 
 def point_curved(xs, k, pts, fam=RWG, p=1, nbf=3, tables=None, order=0):
     """A, gradPhi, C (n, nbf, 3), Phi (n, nbf) of curved source xs (6, 3) at points pts (n, 3) off the surface.
     fam NXRWG, NXTABLES: n x f in place of f."""
     k = complex(k)
-    x, tab = _curved(xs, fam, p, nbf, tables)
+    x, tab = _curved(xs, p, nbf, tables)
     pts = np.ascontiguousarray(np.asarray(pts, np.float64).reshape(-1, 3))
     n = len(pts)
     a, phi, g, c = _buf(3, nbf, n), _buf(nbf, n), _buf(3, nbf, n), _buf(3, nbf, n)
@@ -158,7 +151,7 @@ def point_curved(xs, k, pts, fam=RWG, p=1, nbf=3, tables=None, order=0):
 def pw_curved(x, k, dirs, fam=RWG, p=1, nbf=3, tables=None, rot=False, order=0):
     """P (n, nbf, 3) = int f exp(ik d.y) dS (rot: n x f) of curved triangle x (6, 3), unit directions dirs (n, 3)."""
     k = complex(k)
-    x, tab = _curved(x, fam, p, nbf, tables)
+    x, tab = _curved(x, p, nbf, tables)
     d = np.ascontiguousarray(np.asarray(dirs, np.float64).reshape(-1, 3))
     out = _buf(3, nbf, len(d))
     _check(_cpw(_ptr(x), k.real, k.imag, fam, p, nbf, *map(_ptr, tab), int(rot), len(d), _ptr(d), order,
@@ -172,7 +165,7 @@ def point_moments(vs, k, pts, p=1, order=0):
     pts = np.ascontiguousarray(np.asarray(pts, np.float64).reshape(-1, 3))
     n = len(pts)
     s, sp, gs = _buf(m, n), _buf(m, n), _buf(3, m, n)
-    _check(_point(_ptr(_tri(vs)), k.real, k.imag, p, n, _ptr(pts), order, _ptr(s), _ptr(sp), _ptr(gs)),
+    _check(_point(_ptr(_nodes(vs)), k.real, k.imag, p, n, _ptr(pts), order, _ptr(s), _ptr(sp), _ptr(gs)),
            'point_moments')
     return dict(S=s.T, Sp=sp.T, gradS=gs.T)
 
@@ -182,7 +175,7 @@ def pw_moments(vs, k, dirs, p=1, order=0):
     k, m = complex(k), (p + 1)*(p + 2)//2
     d = np.ascontiguousarray(np.asarray(dirs, np.float64).reshape(-1, 3))
     out = _buf(m, len(d))
-    _check(_pw(_ptr(_tri(vs)), k.real, k.imag, p, len(d), _ptr(d), order, _ptr(out)), 'pw_moments')
+    _check(_pw(_ptr(_nodes(vs)), k.real, k.imag, p, len(d), _ptr(d), order, _ptr(out)), 'pw_moments')
     return out
 
 
