@@ -4,7 +4,7 @@
   doc: [alg:classify, tab:classes, fig:classes]
   src: [kernel/src/pm_moments.f90#pm_classify, kernel/src/pm_moments.f90#pm_mom_pair,
         kernel/src/pm_moments.f90#pm_pair_moments, kernel/src/pm_moments.f90#snap_pair]
-  uses: [geom.dist, route.snap, route.touch, route.near, route.far]
+  uses: [struct.pair, geom.dist, route.snap, route.touch, route.near, route.far]
   tests: [test.geometry]
   val: {far_ratio: 0.25, far_sphere: 4, max_kdiam: 1e8}
 - id: route.snap

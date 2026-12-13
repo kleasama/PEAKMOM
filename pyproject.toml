@@ -5,7 +5,7 @@ build-backend = "scikit_build_core.build"
 [project]
 name = "peakmom"
 dynamic = ["version"]
-description = "Galerkin Method-of-Moments integrals for flat triangles"
+description = "Galerkin Method-of-Moments integrals for flat and curved triangles"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.8"

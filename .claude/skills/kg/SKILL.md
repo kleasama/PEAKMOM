@@ -18,7 +18,7 @@ description: Read or sharpen the PEAKMOM knowledge graph (kg/). Use before any c
 | `val` | | key numbers (orders, thresholds) |
 | `reuse` | | `true`: portable to EZMoM (RWG, nxRWG) |
 
-No other keys. One concept per node. Split a node when `is` needs "and".
+No other keys. One concept per node; split it when `is` needs "and". `uses` points down: no cycles.
 
 ## Read
 

@@ -336,14 +336,15 @@ contains
 
 
 !=========================================================================================
-! Checks the blocks L, nL, K, nK of z against zr: for each, largest |z - zr| below tol
-! times the larger of the largest |zr| of the block (not when lonly is present) and floor
-! times the largest |L|.
+! Checks status st 0 and the blocks L, nL, K, nK of z against zr: for each, largest
+! |z - zr| below tol times the larger of the largest |zr| of the block (not when lonly is
+! present) and floor times the largest |L|.
 
-  subroutine blocks_close(z, zr, tol, floor, what, lonly)
+  subroutine blocks_close(st, z, zr, tol, floor, what, lonly)
     implicit none
 
 ! Parameters
+    integer, value :: st
     complex(dp), intent(in) :: z(:, :, :), zr(:, :, :)
     real(dp), value :: tol, floor
     character(len=*), intent(in) :: what
@@ -356,7 +357,7 @@ contains
     do op = 1, 4
       sc = floor*maxval(abs(zr(:, :, 1)))
       if (.not.present(lonly)) sc = max(sc, maxval(abs(zr(:, :, op))))
-      call check(maxval(abs(z(:, :, op) - zr(:, :, op))).lt.tol*sc, &
+      call check(st.eq.0 .and. maxval(abs(z(:, :, op) - zr(:, :, op))).lt.tol*sc, &
            what//': '//'L nLK nK'(2*op - 1:2*op))
     end do
 

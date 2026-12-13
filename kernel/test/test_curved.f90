@@ -1,7 +1,7 @@
 ! Curved entry (handbook chapter 12): flat 6-node far and touching pairs against the
 ! planar entry (RWG; far also caller tables of order 1 to 3); curved far and touching
 ! pairs against the prototype benchmark/curved/ (literals: test/gen/curved_reference.py);
-! forced order against the frozen order; reciprocity; classes; frozen orders; status.
+! one operator alone against the full call; reciprocity; classes; frozen orders; status.
 ! Near pairs: prototype, flat input against the planar entry, reciprocity, orders, static
 ! moments against a composite rule, curvature limit.  Skew triangles and narrow wedges;
 ! touching pairs at |k| diameter 16; touching routes of degree 1 to 3 against literals.
@@ -556,23 +556,22 @@ contains
 
     p = ichar(name(len(name):)) - ichar('0')
     select case (name)
-    case ('flat_rwg')
+    case ('flat')
       call flat_rwg()
-    case ('flat_tables')
       do i = 1, 3
         call flat_tables(i)
       end do
-    case ('prototype')
-      call prototype(1)
-      call prototype(2)
-    case ('flat_touch')
       do i = 1, 4
         call flat_touch(i)
       end do
-    case ('prototype_touch')
+      call near_flat()
+    case ('prototype')
+      call prototype(1)
+      call prototype(2)
       do i = 1, 3
         call prototype_touch(i)
       end do
+      call near_prototype()
     case ('skew_flat')
       do i = 1, 3
         call skew(i, .false., 15.0_dp, 33.0_dp)
@@ -589,58 +588,43 @@ contains
       do i = 1, 3
         call touch_paths(i)
       end do
-    case ('near_prototype')
-      call near_prototype()
-    case ('near_flat')
-      call near_flat()
-    case ('near_reciprocity')
-      call reciprocity(.true.)
-    case ('near_orders')
-      call near_orders()
     case ('near_static')
       do i = 1, 3
         call near_static(i)
       end do
-    case ('near_curvature')
-      call near_curvature()
-    case ('touch_orders')
+    case ('orders')
       call touch_orders()
-    case ('touch_bind')
+      call near_orders()
+      call far_orders()
+    case ('bind')
       call touch_bind()
-    case ('forced_order')
-      call forced_order()
+      do i = 1, size(fbk)
+        call far_bind(i)
+      end do
+    case ('one_operator')
+      call one_operator()
     case ('reciprocity')
       call reciprocity(.false.)
+      call reciprocity(.true.)
     case ('classes')
       call classes()
     case ('fast_preset')
       call fast_preset()
-    case ('far_orders')
-      call far_orders()
     case ('far_corpus')
       do i = 1, size(fk)
         call far_corpus(i)
       end do
     case ('status')
       call status()
-    case ('entry_status')
       call entry_status()
-    case ('touch_rows')
-      call touch_rows()
-    case ('near_rows')
-      call near_rows()
-    case ('far_rows')
-      call far_rows()
-    case ('point_rows')
-      call point_rows()
-    case ('far_bind')
-      do i = 1, size(fbk)
-        call far_bind(i)
-      end do
-    case ('kd_limit')
+      call near_curvature()
       call kd_limit()
-    case ('near_contact')
       call near_contact()
+    case ('rows')
+      call touch_rows()
+      call near_rows()
+      call far_rows()
+      call point_rows()
     case ('newton_point')
       call newton_point()
     case default
@@ -669,8 +653,8 @@ contains
       sp = blocks(vt, vs, cmplx(k, 0.0_dp, dp), 1, 1, 15, pord(io), zp, rp)
       st = cblocks(cnodes(vt, 0.0_dp), cnodes(vs, 0.0_dp), cmplx(k, 0.0_dp, dp), 15, &
            cord(io), z, r)
-      call check(st.eq.0 .and. sp.eq.0, 'flat RWG pair: status')
-      call blocks_close(z, zp, bound(io), 0.0_dp, 'flat RWG pair equals the planar entry')
+      call blocks_close(st + sp, z, zp, bound(io), 0.0_dp, &
+           'flat RWG pair equals the planar entry')
       call check(all(abs(r).le.0.0_dp), 'far pair: identity terms are zero')
     end do
 
@@ -723,8 +707,8 @@ contains
            c_loc(fh(1, 1, 1, 2)), c_loc(dh(1, 1, 2)), 15, cord(io), c_loc(z(1, 1, 1)), &
            c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), c_loc(r(1, 1, 1)), &
            c_loc(r(1, 1, 2)))
-      call check(st.eq.0 .and. sp.eq.0, 'flat table pair: status')
-      call blocks_close(z, zp, bound(io), 0.0_dp, 'flat table pair equals planar')
+      call blocks_close(st + sp, z, zp, bound(io), 0.0_dp, &
+           'flat table pair equals planar')
     end do
 
 ! Finished
@@ -749,8 +733,7 @@ contains
 
     st = cblocks(cnodes(vt, bulge(1)), cnodes(vs, bulge(2)), &
          merge(cmplx(k, 0.0_dp, dp), kc, ik.eq.1), 15, 0, z, r)
-    call check(st.eq.0, 'curved pair: status')
-    call blocks_close(z, ref(:, :, :, ik), 1.0e-7_dp, 0.0_dp, &
+    call blocks_close(st, z, ref(:, :, :, ik), 1.0e-7_dp, 0.0_dp, &
          'curved pair equals the prototype')
 
 ! Finished
@@ -780,8 +763,7 @@ contains
     if (ic.eq.4) v = fp
     st = blocks(fa, v, kc, 1, 1, 15, 0, zp, rp)
     st = st + cblocks(cnodes(fa, 0.0_dp), cnodes(v, 0.0_dp), kc, 15, 0, z, r)
-    call check(st.eq.0, 'flat touching pair: status')
-    call blocks_close(z, zp, 1.0e-8_dp, 1.0_dp, 'flat touching equals planar', .true.)
+    call blocks_close(st, z, zp, 1.0e-8_dp, 1.0_dp, 'flat touching equals planar', .true.)
     call check(maxval(abs(r - rp)).lt.1.0e-12_dp, 'identity terms equal the planar entry')
     st = cblocks(cnodes(v, 0.0_dp), cnodes(fa, 0.0_dp), kc, 1, 0, zr, r)
     call check(st.eq.0 .and. rel([z(:, :, 1)], [transpose(zr(:, :, 1))]).lt.1.0e-9_dp, &
@@ -809,8 +791,7 @@ contains
     integer :: st, op
 
     st = cblocks(xc(:, :, 1), xc(:, :, is), kc, 15, 0, z, r)
-    call check(st.eq.0, 'curved touching pair: status')
-    call blocks_close(z, reft(:, :, :, is), 1.0e-7_dp, 0.0_dp, &
+    call blocks_close(st, z, reft(:, :, :, is), 1.0e-7_dp, 0.0_dp, &
          'curved touching pair equals the prototype')
     if (is.eq.1) then
       call check(maxval(abs(z(:, :, 3))).gt.1.0e-3_dp*maxval(abs(z(:, :, 1))), &
@@ -901,8 +882,7 @@ contains
     else
       sr = blocks(vp(:, 1), vp(:, 2), kc, 1, 1, 15, 32, zr, rr)
     end if
-    call check(st.eq.0 .and. sr.eq.0, 'skew pair: status')
-    call blocks_close(z, zr, 1.0e-6_dp, 1.0_dp, 'skew pair, frozen orders')
+    call blocks_close(st + sr, z, zr, 1.0e-6_dp, 1.0_dp, 'skew pair, frozen orders')
 
 ! Finished
     return
@@ -927,8 +907,8 @@ contains
     kk = cmplx(16/diameter(xc(:, :, 1), xc(:, :, is)), 0.0_dp, dp)
     st = cblocks(xc(:, :, 1), xc(:, :, is), kk, 15, 0, z, r)
     sr = cblocks(xc(:, :, 1), xc(:, :, is), kk, 15, 26, zr, rr)
-    call check(st.eq.0 .and. sr.eq.0, 'touching pair, kd 16: status')
-    call blocks_close(z, zr, 1.0e-6_dp, 1.0_dp, 'touching pair, kd 16, frozen orders')
+    call blocks_close(st + sr, z, zr, 1.0e-6_dp, 1.0_dp, &
+         'touching pair, kd 16, frozen orders')
 
 ! Finished
     return
@@ -966,12 +946,11 @@ contains
       call pm_cfamily_set(xc(:, :, 1), p, nb, .false., fh, dh, ft, st)
       call pm_cfamily_set(xs, p, nb, .false., fh, dh, fs, so)
       if (run_r(ir).eq.1) call pm_cfamily_rotate(fs)
-      call check(st.eq.0 .and. so.eq.0, 'touching routes: families')
+      so = so + st
       call pm_ctested_pair(ft, fs, kc, 15, 9, z(:, :, 1), z(:, :, 2), z(:, :, 3), &
            z(:, :, 4), r(:, :, 1), r(:, :, 2), st)
-      call check(st.eq.0, 'touching routes: status')
       do op = 1, 4
-        call check(abs(sum(z(:, :, op)*w) - tpath(op, ir, p)).lt. &
+        call check(st + so.eq.0 .and. abs(sum(z(:, :, op)*w) - tpath(op, ir, p)).lt. &
              1.0e-12_dp*sum(abs(z(:, :, op))*w), &
              'touching routes equal the literals: '//'L nLK nK'(2*op - 1:2*op))
         call pm_ctested_pair(ft, fs, kc, 2**(op - 1), 9, zo(:, :, 1), zo(:, :, 2), &
@@ -1098,10 +1077,9 @@ contains
            aimag(bk(i)), 1, merge(2, 1, brot(i)), 1, 3, 3, c_null_ptr, c_null_ptr, &
            c_null_ptr, c_null_ptr, 15, 0, c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), &
            c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
-      call check(st.eq.0, 'binding pair: status')
       do op = 1, 4
         sc = sum(abs(z(:, :, op))*w)
-        call check(abs(sum(z(:, :, op)*w) - bsum(op, i)).lt.1.0e-7_dp*sc, &
+        call check(st.eq.0 .and. abs(sum(z(:, :, op)*w) - bsum(op, i)).lt.1.0e-7_dp*sc, &
              'binding pair, frozen orders: '//'L nLK nK'(2*op - 1:2*op))
       end do
     end do
@@ -1142,8 +1120,8 @@ contains
 
     call near_pair(xt, xs)
     st = cblocks(xt, xs, kc, 15, 0, z, r)
-    call check(st.eq.0, 'curved near pair: status')
-    call blocks_close(z, refn, 1.0e-9_dp, 0.0_dp, 'curved near pair equals the prototype')
+    call blocks_close(st, z, refn, 1.0e-9_dp, 0.0_dp, &
+         'curved near pair equals the prototype')
     call check(all(abs(r).le.0.0_dp), 'near pair: identity terms are zero')
 
 ! Finished
@@ -1168,8 +1146,7 @@ contains
       st = blocks(vt, vn, kc, 1, 1, 15, merge(0, 32, io.eq.1), zp, rp)
       st = st + cblocks(cnodes(vt, 0.0_dp), cnodes(vn, 0.0_dp), kc, 15, &
            merge(0, 16, io.eq.1), z, r)
-      call check(st.eq.0, 'flat near pair: status')
-      call blocks_close(z, zp, merge(1.0e-6_dp, 1.0e-9_dp, io.eq.1), 1.0_dp, &
+      call blocks_close(st, z, zp, merge(1.0e-6_dp, 1.0e-9_dp, io.eq.1), 1.0_dp, &
            'flat near pair equals the planar entry', .true.)
     end do
 
@@ -1270,7 +1247,7 @@ contains
 ! One operator alone equals the same operator of the full call.  Frozen order against
 ! order 16: prototype; order -1: fast_preset.
 
-  subroutine forced_order()
+  subroutine one_operator()
     implicit none
 
 ! Local variables
@@ -1289,7 +1266,7 @@ contains
 
 ! Finished
     return
-  end subroutine forced_order
+  end subroutine one_operator
 
 
 !=========================================================================================
@@ -1315,8 +1292,8 @@ contains
     end if
     tol = merge(1.0e-6_dp, 1.0e-7_dp, near)
     st = cblocks(xt, xs, kc, 5, 0, z, r) + cblocks(xs, xt, kc, 5, 0, zr, r)
-    call check(st.eq.0, 'reciprocity: status')
-    call check(rel([z(:, :, 1)], [transpose(zr(:, :, 1))]).lt.tol, 'L is symmetric')
+    call check(st.eq.0 .and. rel([z(:, :, 1)], [transpose(zr(:, :, 1))]).lt.tol, &
+         'L is symmetric')
     call check(rel([z(:, :, 3)], [transpose(zr(:, :, 3))]).lt.tol, 'K is symmetric')
 
 ! Finished
@@ -1380,9 +1357,8 @@ contains
     call tri_family(a + up, b + up, c + up, fs)
     call pm_cclassify(ft, fs, kind, r)
     call pm_ctested_pair(ft, fs, cmplx(k, 0.0_dp, dp), 1, 0, z, z, z, z, r4, r4, st)
-    call check(st.eq.0, 'near pair: status 0')
-    call check(kind.eq.pm_ckind_near .and. abs(r - 0.1_dp).lt.1.0e-12_dp, &
-         'gap 0.1 diameter: near, r = 0.1')
+    call check(st.eq.0 .and. kind.eq.pm_ckind_near .and. abs(r - 0.1_dp).lt.1.0e-12_dp, &
+         'gap 0.1 diameter: near, r = 0.1, status 0')
     up = [0.0_dp, 0.0_dp, 0.4_dp*dm]
     call tri_family(a + up, b + up, c + up, fs)
     call pm_cclassify(ft, fs, kind, r)
@@ -1418,11 +1394,10 @@ contains
       if (ic.eq.5) call near_pair(xt, xs)
       st = cblocks(xt, xs, kc, 15, -1, z, r)
       sr = cblocks(xt, xs, kc, 15, 0, zr, rr)
-      call check(st.eq.0 .and. sr.eq.0, 'fast preset: status')
       do op = 1, 4
         e = maxval(abs(z(:, :, op) - zr(:, :, op)))/ &
              max(maxval(abs(zr(:, :, 1))), maxval(abs(zr(:, :, op))))
-        call check(e.lt.1.0e-3_dp .and. e.gt.1.0e-12_dp, &
+        call check(st + sr.eq.0 .and. e.lt.1.0e-3_dp .and. e.gt.1.0e-12_dp, &
              'fast preset, pair '//achar(48 + ic)//': '//'L nLK nK'(2*op - 1:2*op))
       end do
     end do
@@ -1458,8 +1433,7 @@ contains
            c_loc(z(1, 1, 2, io)), c_loc(z(1, 1, 3, io)), c_loc(z(1, 1, 4, io)), &
            c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
     end do
-    call check(all(st.eq.0), 'far corpus pair: status')
-    call blocks_close(z(:, :, :, 1), z(:, :, :, 2), 1.0e-6_dp, 1.0e-3_dp, &
+    call blocks_close(sum(st), z(:, :, :, 1), z(:, :, :, 2), 1.0e-6_dp, 1.0e-3_dp, &
          'far corpus pair, frozen rule')
 
 ! Finished
@@ -1863,8 +1837,7 @@ contains
            io.eq.1), z(:, :, 1, io), z(:, :, 2, io), z(:, :, 3, io), z(:, :, 4, io), &
            r(:, :, 1), r(:, :, 2), st(2 + io))
     end do
-    call check(all(st.eq.0), 'binding far pair: status')
-    call blocks_close(z(:, :, :, 1), z(:, :, :, 2), &
+    call blocks_close(sum(st), z(:, :, :, 1), z(:, :, :, 2), &
          merge(1.0e-6_dp, 1.0e-3_dp, ic.le.6), 1.0e-3_dp, 'binding far pair')
 
 ! Finished
@@ -1964,7 +1937,6 @@ contains
     e2 = 0
     call pm_cfamily_set(xn, 1, 3, .true., e3, e2, fs, st)
     call pm_cpotentials(fs, (0.5_dp, 0.0_dp), 1, xp, 0, a, phi, dphi, c, st)
-    call check(st.eq.0, 'Newton point: status')
     do b = 1, 3
       do i = 1, 3
         w(i, b) = b + 0.37_dp*i
@@ -1976,7 +1948,8 @@ contains
     q(:, :, 3) = dphi(:, :, 1)
     q(:, :, 4) = c(:, :, 1)
     do iq = 1, 4
-      call check(abs(sum(q(:, :, iq)*w) - nwq(iq)).lt.2.0e-9_dp*sum(abs(q(:, :, iq))*w), &
+      call check(st.eq.0 .and. &
+           abs(sum(q(:, :, iq)*w) - nwq(iq)).lt.2.0e-9_dp*sum(abs(q(:, :, iq))*w), &
            'Newton point: '//'A   Phi gPhiC   '(4*iq - 3:4*iq))
     end do
 

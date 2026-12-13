@@ -314,7 +314,7 @@ function outerRule(T,S,n,k){
   });
   out.ia=ia;return out;
 }
-// frozen far degree D, plain source, p = 1 (pm_cfar_degree, handbook Table 12.12)
+// frozen far degree D, plain source, p = 1 (pm_cfar_degree, handbook Table 12.9)
 const FAR_R=[0.3,0.35,0.5,1,1.5,3],FAR_K=[1,2,4,8,12,16];
 const FAR_D=[[26,24,22,17,12,10,10],[26,24,22,17,12,12,10],[26,22,20,17,14,12,12],[26,22,20,17,17,14,14],[26,22,20,18,18,18,18],[26,24,24,22,22,22,22]];
 const band=(x,e)=>e.filter(t=>x>=t).length;
@@ -401,7 +401,7 @@ function touchFig(cls,S,flat){
   items.push({segs:xs.map((x,i)=>[x,ys[i]]),color:css('muted'),op:.35},{pts:ys,color:css('source'),r:2},{pts:xs,color:css('test'),r:2.6});
   return view(items,flat)+`<div class="key"><span style="--c:${css('test')}">x (${pts.length} points)</span><span style="--c:${css('source')}">y, joined to its x</span></div>`;
 }
-// frozen touching orders, band 1, p = 1: largest of n1..n4 per kd band (pm_ctouch_order, Table 12.13)
+// frozen touching orders, band 1, p = 1: largest of n1..n4 per kd band (pm_ctouch_order, Table 12.10)
 const REF={self:14,edge:14,vertex:14},TOUCH_K=[2,4,8,12],TOUCH_N={self:[10,10,10,11,13],edge:[8,9,12,12,16],vertex:[9,9,13,16,19]};
 function touchChart(cls,S){
   const g=geo(),T=g.T,src=S(g),ref=pairSum(T,src,P.kd,touchRule(cls,REF[cls]));
@@ -529,7 +529,7 @@ const TABS=[
   ref:'touch_blocks · near_blocks · far_blocks'},
  {t:'Frozen orders',fig:()=>ORDERS,
   b:`<p>Each route has a frozen table for the target 1e-6: compile-time literals, no change at run time. Bands: kd and shape; add p − 1 for basis degree p. Valid for kd ≤ 16; above, the entry returns INVALID_ARGUMENT. order = −1 gives the fast preset.</p>`,
-  ref:'handbook Tables 12.10 to 12.14 · pm_ctouch_order · pm_cnear_order · pm_cfar_degree'}]},
+  ref:'handbook Tables 12.7 to 12.13 · pm_ctouch_order · pm_cnear_order · pm_cfar_degree'}]},
 {id:'self',name:'Self',steps:[
  {t:'The difficulty',fig:productFig,ctl:['c'],
   b:`<p><i>x</i> and <i>y</i> are on the same triangle. The kernel is infinite where <i>x</i> = <i>y</i>. This set is a 2D surface in the 4D domain, thus a product rule fails.</p>`,
@@ -548,10 +548,10 @@ const TABS=[
  {t:'Four operators at the same points',fig:()=>OPS,
   b:`<p><i>D</i> = <i>y</i> − <i>x</i>. K and nK are zero on a flat self pair. On a curved triangle <i>D</i> has a normal part of order <i>R</i>², thus they are weakly singular and the same rule integrates them.</p><p>The div term of nL has 1/<i>R</i>². The mean of the integrand at (<i>x</i>, <i>y</i>) and (<i>y</i>, <i>x</i>) cancels the odd part. This gives the principal value.</p>`,
   eq:`<span class="row">nL: ½ [ <i>I</i>(<i>x</i>, <i>y</i>) + <i>I</i>(<i>y</i>, <i>x</i>) ]</span>`,
-  ref:'handbook Table 12.4, (12.20) · touch_blocks'},
+  ref:'handbook Table 12.2, (12.20) · touch_blocks'},
  {t:'Frozen order',fig:()=>table(['shape band','kd ≤ 2','≤ 4','≤ 8','≤ 12','≤ 16'],[['1','8, 7, 6, 10','8, 7, 7, 10','9, 9, 9, 10','11, 11, 11, 11','13, 13, 13, 13'],['2','8, 7, 6, 14','8, 7, 6, 14','9, 9, 9, 14','11, 11, 11, 14','13, 13, 13, 15'],['3','9, 8, 7, 21','8, 7, 6, 21','9, 9, 8, 21','10, 10, 10, 21','12, 12, 11, 21']]),
   b:`<p>Points n₁..n₄ per variable, plus p − 1. Band 1: regular; band 3: skew. Thin triangles add points to n₄. Error below 1e-6 for least angles down to 10° and aspect to 12.</p>`,
-  ref:'handbook Tables 12.9, 12.13 · pm_ctouch_order'}]},
+  ref:'handbook Tables 12.10, 12.14 · pm_ctouch_order'}]},
 {id:'edge',name:'Edge',steps:[
  {t:'A shared edge',fig:()=>touchFig('edge',g=>g.Se),ctl:['n','c'],chips:regionChips('edge'),
   b:`<p><i>R</i> = 0 only where <i>x</i> and <i>y</i> meet on the shared edge: a line in the 4D domain. Local frames: the two triangles start at the same vertex and <i>u</i> runs along the shared edge.</p><p>Five regions. Select one.</p>`,
@@ -564,7 +564,7 @@ const TABS=[
   b:`<p>All four operators use these points. Small wedge between the two triangles: the library splits the last two variables at the nearest point and uses sinh maps (<code>edge_rule</code>).</p>`,ref:'touch_blocks · edge_rule'},
  {t:'Frozen order',fig:()=>table(['shape band','kd ≤ 2','≤ 4','≤ 8','≤ 12','≤ 16'],[['1','8, 8, 8, 8','8, 8, 8, 9','12, 12, 12, 12','12, 12, 12, 12','16, 16, 12, 15'],['2','8, 8, 20, 15','8, 8, 20, 15','9, 9, 20, 15','10, 10, 20, 15','12, 12, 20, 15'],['3','12, 12, 20, 17','12, 12, 20, 17','12, 12, 20, 17','12, 12, 20, 17','14, 14, 20, 17']]),
   b:`<p>Points n₁..n₄ per variable, plus p − 1. Band by shape and wedge. Regions with one side constant compute that side once for all rows (<code>fixed_block</code>).</p>`,
-  ref:'handbook Tables 12.13, 12.21 · pm_ctouch_order'}]},
+  ref:'handbook Tables 12.10, 12.19 · pm_ctouch_order'}]},
 {id:'vertex',name:'Vertex',steps:[
  {t:'A shared vertex',fig:()=>touchFig('vertex',g=>g.Sv),ctl:['n','c'],chips:regionChips('vertex'),
   b:`<p><i>R</i> = 0 at one point. Local frames: the shared vertex is the origin of the two triangles. Two regions.</p><p>ξ is the scale of the two points from the vertex, thus <i>R</i> = ξ ρ. The Jacobian has ξ³.</p>`,
@@ -575,7 +575,7 @@ const TABS=[
   ref:'touch_blocks'},
  {t:'Frozen order',fig:()=>table(['shape band','kd ≤ 2','≤ 4','≤ 8','≤ 12','≤ 16'],[['1','8, 7, 9, 7','9, 7, 9, 7','13, 9, 10, 9','16, 11, 11, 10','19, 12, 13, 12'],['2','8, 8, 15, 8','9, 9, 14, 9','13, 12, 15, 10','17, 14, 16, 12','20, 15, 16, 14'],['3','8, 16, 16, 11','9, 16, 15, 11','12, 17, 16, 12','15, 17, 16, 15','18, 18, 17, 17'],['angle','7, 12, 24, 11','10, 12, 22, 11','11, 13, 22, 12','16, 16, 24, 16','20, 20, 24, 20']]),
   b:`<p>Points n₁..n₄ per variable, plus p − 1. The two direction variables have sinh maps. Angle row: least angle between the two sectors below 45°; 1e-6 holds to 30°.</p>`,
-  ref:'handbook Tables 12.9, 12.13 · pm_ctouch_order'}]},
+  ref:'handbook Tables 12.10, 12.14 · pm_ctouch_order'}]},
 {id:'near',name:'Near',steps:[
  {t:'Outer and inner integral',fig:()=>{const {g,x}=nearSetup();return view([{tri:g.T,color:css('test'),label:'T',dy:26},{tri:g.Sn,color:css('source'),label:'S',dy:-10},{pts:[x],color:css('test'),r:4.5,ring:1},{text:'x',at:x,dy:16}]);},ctl:['h','c'],
   b:`<p>No shared vertex, and the gap is below 0.25 diameter. The kernel is finite but has a sharp peak.</p><p>Inner: for each point <i>x</i> on <i>T</i>, integrate over <i>S</i>. This gives the potentials at <i>x</i>. Outer: integrate the potentials over <i>T</i>.</p>`,
@@ -608,7 +608,7 @@ const TABS=[
   ref:'handbook Section 5.4 · near_blocks · pm_cnear_closest'},
  {t:'Test and frozen orders',fig:()=>table(['Item','Frozen value'],[['Level Q for g, κ','2, 1'],['Outer rule','sinh, base order 10 (p = 1), 12 (p &gt; 1); + 2 if T is strongly curved'],['Remainder rule, p = 1','8, 8, 10, 14, 18 by kd ≤ 2, 4, 8, 12, above'],['Newton steps','4']]),
   b:`<p>The block is the sum over the outer points of the test weights times the potentials: L = ⟨<i>f</i>, <i>A</i>⟩ − ⟨div <i>f</i>, Φ⟩/k², K = ⟨<i>f</i>, <i>C</i>⟩, and with <i>n</i> × <i>f</i> for nL, nK.</p><p>Range: gap down to 1e-5 of the diameter; contact returns INVALID_ARGUMENT.</p>`,
-  ref:'handbook Tables 12.4, 12.11, 12.14 · near_blocks · pm_cnear_order'}]},
+  ref:'handbook Tables 12.2, 12.11, 12.14 · near_blocks · pm_cnear_order'}]},
 {id:'far',name:'Far',steps:[
  {t:'Product rule on the two triangles',fig:farFig,ctl:['r','kd','pt','c'],
   b:`<p><i>r</i> ≥ 0.25: the kernel is smooth on the pair. A symmetric triangle rule on each triangle is sufficient (drawing: collapsed Gauss rule of the same degree). The points are in the reference triangle; the map puts them on the curved surface.</p>`,
@@ -618,7 +618,7 @@ const TABS=[
   ref:'far_blocks · lane_potentials'},
  {t:'Order by distance and wavenumber',fig:farChart,ctl:['r','kd','c'],heavy:1,
   b:`<p>The degree D comes from a frozen table: r band and kd band, per p and source. Strongly curved pairs go three rules up. Move r and kd: the marked row and the order follow.</p>`,
-  ref:'handbook Table 12.12 · pm_cfar_degree'}]}];
+  ref:'handbook Table 12.9 · pm_cfar_degree'}]}];
 
 // ---- stepper ----
 let tab=0,step=0;

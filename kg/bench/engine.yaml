@@ -13,13 +13,19 @@
   uses: [bench.rt]
   tests: [bench.model_check, bench.pifa_check]
 - id: bench.engine
-  is: "engine mom_core: OpenMP fill (pairs, column-owned scatter), plane wave, far, near; bitwise"
-  doc: [sec:engine, tab:engine, eq:engineEH, eq:engineF, sec:threads]
-  src: [benchmark/mom_core/engine.c#pmb_block, benchmark/mom_core/engine.py#block, benchmark/mom_core/engine.py#threads,
+  is: "engine mom_core: fill, plane wave, far and near fields over flat or curved surfaces"
+  doc: [sec:engine, tab:engine, eq:engineEH, eq:engineF]
+  src: [benchmark/mom_core/engine.c#pmb_block, benchmark/mom_core/engine.py#block,
         benchmark/CMakeLists.txt#peakmom_bench]
-  uses: [api.tested_pair, api.threads, bench.rt]
+  uses: [api.tested_pair, api.pw, api.point, bench.rt, bench.threads]
   tests: [bench.engine_check]
   reuse: true
+- id: bench.threads
+  is: "OpenMP pairs, then column-owned scatter: bitwise equal for any count; threads(n) sets OpenMP, BLAS"
+  doc: [sec:engine, sec:threads]
+  src: [benchmark/mom_core/engine.py#threads, benchmark/mom_core/engine.c#set_threads]
+  uses: [api.threads]
+  tests: [bench.engine_check, bench.model_check]
 - id: bench.engine_check
   is: ctest engine; each call vs the entries one by one, row chunks, thread bits, duality, Mie
   doc: [sec:engine, tab:suites]
@@ -68,25 +74,3 @@
   doc: [sec:model, eq:stack]
   src: [benchmark/mom_core/model.py#Stack, benchmark/mom_core/model.py#medium]
   tests: [bench.model_check]
-- id: bench.case
-  is: "case files: npz arrays, json labels; Case.model() gives Model, gaps; refuses junctions between parts"
-  doc: [sec:case, tab:case]
-  src: [benchmark/mesh_core/case.py#Case, benchmark/mesh_core/case.py#read]
-  uses: [bench.model, bench.interface, bench.gap, bench.junction]
-  tests: [bench.case_check]
-  reuse: true
-- id: bench.case_check
-  is: ctest mesh; Z, rhs, port current bitwise equal after write and read; junction refusal; json, csv
-  doc: [sec:case, tab:suites]
-  src: [benchmark/mesh_core/test_case.py]
-- id: bench.stl
-  is: "STL to case by gmsh: solid = face, h = lambda/n, facet orientation, snap, curved mids, ports, checks"
-  doc: [sec:stl, tab:stl, tab:meshcheck]
-  src: [benchmark/mesh_core/mesh.py#mesh, benchmark/mesh_core/mesh.py#check]
-  uses: [bench.case]
-  tests: [bench.stl_check]
-  reuse: true
-- id: bench.stl_check
-  is: ctest mesh_gmsh; STL sphere vs series, orientation, size, ports, fatal checks, CLI
-  doc: [sec:stl, tab:suites]
-  src: [benchmark/mesh_core/test_mesh.py]

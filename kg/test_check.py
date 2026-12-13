@@ -46,6 +46,10 @@ class Tree(unittest.TestCase):
         self.assertEqual(self.faults(NODE + "  uses: [b]\n  tests: [a]\n"),
                          ["a: uses -> missing node b"])
 
+    def test_cycle(self):
+        g = NODE + "  uses: [b]\n- id: b\n  is: y\n  uses: [c]\n- id: c\n  is: z\n  uses: [b]\n"
+        self.assertEqual(self.faults(g), ["uses cycle: b -> c -> b"])
+
     def test_bad_keys_and_is(self):
         f = self.faults(NODE.replace("is: x", "is: " + "y" * 101) + "  why: z\n")
         self.assertEqual(f, ["a: unknown keys ['why']", "a: 'is' missing or over 100 chars"])

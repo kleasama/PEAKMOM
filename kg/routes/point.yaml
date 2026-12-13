@@ -2,7 +2,7 @@
   is: S_j, S'_j, grad S_j at points; direct rule or polar split about closest point
   doc: [sec:point]
   src: [kernel/src/pm_point.f90#pm_point_eval, kernel/src/pm_moments.f90#pm_mom_point]
-  uses: [theory.mom.S, orders.point, quad.sinh]
+  uses: [theory.mom.S, orders.point, quad.sinh, quad.product, quad.fastmath]
   tests: [test.points, test.accuracy]
 - id: route.pw
   is: plane-wave moments by n x n collapsed rule; blocks of 64 directions; pm_eik per u row
