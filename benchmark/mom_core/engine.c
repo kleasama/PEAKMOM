@@ -227,22 +227,23 @@ static void flat_normal(const double *x, double *nrm) {
   for (int i = 0; i < 3; i++) nrm[i] *= l;
 }
 
-/* One pair through the library: blocks b (4 nbf^2: L, nL, K, nK), id (2 nbf^2: i4K, i4nK); only
-   the blocks of ops are written. */
-static int pair_call(const pmb_lib *lib, const pmb_surf *S, int t, int s, double kre, double kim,
-                     int ops, int order, cplx *b, double *id) {
+/* One pair through the library: test functions of S on t, source functions of R on s (R: S or its
+   n x f twin); blocks b (4 nbf^2: L, nL, K, nK), id (2 nbf^2: i4K, i4nK); only the blocks of ops
+   are written. */
+static int pair_call(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *R, int t, int s,
+                     double kre, double kim, int ops, int order, cplx *b, double *id) {
   const int nbf = S->nbf, nb = nbf * nbf;
   const double *xt = S->x + (size_t)ncoord(S) * t, *xs = S->x + (size_t)ncoord(S) * s;
   cplx *bl[4];
   for (int i = 0; i < 4; i++) bl[i] = ops & (1 << i) ? b + (size_t)i * nb : NULL;
   double *ik = ops & 4 ? id : NULL, *ink = ops & 8 ? id + nb : NULL;
   if (S->curved)
-    return lib->cpair(xt, xs, kre, kim, S->fam, S->fam, S->p, nbf, nbf, tab_f(S, t), tab_d(S, t),
-                      tab_f(S, s), tab_d(S, s), ops, order, bl[0], bl[1], bl[2], bl[3], ik, ink);
-  const int tb = !S->fam;
-  return lib->pair(xt, xs, kre, kim, S->fam, S->fam, S->p, nbf, nbf, tb ? tab_f(S, t) : NULL,
-                   tb ? tab_d(S, t) : NULL, tb ? tab_nx(S, t) : NULL, tb ? tab_f(S, s) : NULL,
-                   tb ? tab_d(S, s) : NULL, tb ? tab_nx(S, s) : NULL, ops, order, bl[0], bl[1],
+    return lib->cpair(xt, xs, kre, kim, S->fam, R->fam, S->p, nbf, nbf, tab_f(S, t), tab_d(S, t),
+                      tab_f(R, s), tab_d(R, s), ops, order, bl[0], bl[1], bl[2], bl[3], ik, ink);
+  const int tb = !S->fam, sb = !R->fam;
+  return lib->pair(xt, xs, kre, kim, S->fam, R->fam, S->p, nbf, nbf, tb ? tab_f(S, t) : NULL,
+                   tb ? tab_d(S, t) : NULL, tb ? tab_nx(S, t) : NULL, sb ? tab_f(R, s) : NULL,
+                   sb ? tab_d(R, s) : NULL, sb ? tab_nx(R, s) : NULL, ops, order, bl[0], bl[1],
                    bl[2], bl[3], ik, ink);
 }
 
@@ -260,13 +261,14 @@ static int coef_ops(const double *c) {
    (nbf, n) signed unknown +-(1..N), 0 none.  A slot is one current set (J or M of a face side) on
    one triangle.  For every pair of triangles in the region: one library call at k[r] with the
    operators the class pairs need, then Z(i, j) += sum_op coef[r][ca][cb][op] B_op for the slots of
-   both triangles.  coef (nreg, ncls, ncls, 6 complex).  z (ld, *) column-major.  Returns as
+   both triangles.  coef (nreg, ncls, ncls, 12 complex): 6 with source f, 6 with source n x f (R,
+   the n x f twin of S, one more call; NULL: none).  z (ld, *) column-major.  Returns as
    pmb_block. */
-BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, int nreg, const double *k,
+BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, int nreg, const double *k,
                    const pmb_slots *sl, int ncls, const double *coef, int order, cplx *z, long ld,
                    int threads, double *sec) {
   const int nbf = S->nbf, nb = nbf * nbf;
-  const size_t cstride = (size_t)ncls * ncls * 12;
+  const size_t cstride = (size_t)ncls * ncls * 24;
   int status = 0;
   set_threads(threads);
   sec[0] = sec[1] = 0;
@@ -278,8 +280,8 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, int nreg, const double
        operators of each class pair; w: sum_op cf_op B_op of the slot pairs of a chunk of row
        groups, column-contiguous: w[((j nbf + b) nrs + i - g[g0]) nbf + a]. */
     int *g = malloc((size_t)(R->n + 1) * sizeof(int)), *grp = malloc((size_t)R->n * sizeof(int)), ng = 0;
-    int *oc = malloc((size_t)ncls * ncls * sizeof(int)), ncol = 0, *cp = NULL, *ce = NULL;
-    cplx *cf = malloc((size_t)ncls * ncls * 6 * sizeof(cplx));
+    int *oc = malloc((size_t)ncls * ncls * 2 * sizeof(int)), ncol = 0, *cp = NULL, *ce = NULL;
+    cplx *cf = malloc((size_t)ncls * ncls * 12 * sizeof(cplx));
     int wn = (int)(((size_t)64 << 20) / ((size_t)R->n * nb * sizeof(cplx))); /* row slots per chunk */
     if (!g || !grp || !oc || !cf || col_index(R->n, nbf, R->dof, &ncol, &cp, &ce)) status = -1;
     for (int i = 0; i < R->n && !status; i++) {
@@ -292,8 +294,8 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, int nreg, const double
     if (wn > R->n) wn = R->n;
     cplx *w = status ? NULL : malloc((size_t)wn * R->n * nb * sizeof(cplx));
     if (!w) status = -1;
-    for (int x = 0; x < ncls * ncls && !status; x++) {
-      oc[x] = coef_ops(cr + 12 * (size_t)x);
+    for (int x = 0; x < 2 * ncls * ncls && !status; x++) { /* oc[2 x]: source f, oc[2 x + 1]: n x f */
+      oc[x] = Rs || x % 2 == 0 ? coef_ops(cr + 12 * (size_t)x) : 0;
       for (int y = 0; y < 6; y++) cf[6 * x + y] = cx(cr[12 * x + 2 * y], cr[12 * x + 2 * y + 1]);
     }
     for (int g0 = 0, g1; g0 < ng && !status; g0 = g1) {
@@ -305,8 +307,8 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, int nreg, const double
 #pragma omp parallel reduction(| : status)
 #endif
       {
-        cplx *bq = malloc((size_t)4 * nb * sizeof(cplx)); /* one pair: L, nL, K, nK, then i4K, i4nK */
-        double *iq = malloc((size_t)2 * nb * sizeof(double));
+        cplx *bq = malloc((size_t)8 * nb * sizeof(cplx)); /* one pair: L, nL, K, nK; n x f source */
+        double *iq = malloc((size_t)4 * nb * sizeof(double)); /* i4K, i4nK; n x f source */
         if (!bq || !iq) status |= -1;
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 16)
@@ -314,16 +316,24 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, int nreg, const double
         for (long q = 0; q < (long)nr * ng; q++) {
           if (!bq || !iq) continue;
           const int a = g0 + (int)(q % nr), b = (int)(q / nr);
-          int o = 0;
-          for (int i = g[a]; i < g[a + 1]; i++)
-            for (int j = g[b]; j < g[b + 1]; j++) o |= oc[R->cls[i] * ncls + R->cls[j]];
-          if (!o) continue;
-          status |= pair_call(lib, S, R->tri[g[a]], R->tri[g[b]], k[2 * r], k[2 * r + 1], o, order, bq, iq);
+          int o = 0, orr = 0;
           for (int i = g[a]; i < g[a + 1]; i++)
             for (int j = g[b]; j < g[b + 1]; j++) {
-              const int pc = R->cls[i] * ncls + R->cls[j], oo = oc[pc];
-              if (!oo) continue;
-              const cplx *f = cf + 6 * (size_t)pc;
+              o |= oc[2 * (R->cls[i] * ncls + R->cls[j])];
+              orr |= oc[2 * (R->cls[i] * ncls + R->cls[j]) + 1];
+            }
+          if (!o && !orr) continue;
+          if (o)
+            status |= pair_call(lib, S, S, R->tri[g[a]], R->tri[g[b]], k[2 * r], k[2 * r + 1], o, order,
+                                bq, iq);
+          if (orr)
+            status |= pair_call(lib, S, Rs, R->tri[g[a]], R->tri[g[b]], k[2 * r], k[2 * r + 1], orr, order,
+                                bq + (size_t)4 * nb, iq + (size_t)2 * nb);
+          for (int i = g[a]; i < g[a + 1]; i++)
+            for (int j = g[b]; j < g[b + 1]; j++) {
+              const int pc = R->cls[i] * ncls + R->cls[j], oo = oc[2 * pc], orot = oc[2 * pc + 1];
+              if (!oo && !orot) continue;
+              const cplx *f = cf + 12 * (size_t)pc;
               for (int bb = 0; bb < nbf; bb++) {
                 cplx *d = w + (((size_t)j * nbf + bb) * nrs + i - gs) * nbf;
                 for (int aa = 0; aa < nbf; aa++) {
@@ -333,6 +343,10 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, int nreg, const double
                     if (oo & (1 << y)) sum += f[y] * bq[(size_t)y * nb + e];
                   if (oo & 4) sum += f[4] * iq[e];
                   if (oo & 8) sum += f[5] * iq[nb + e];
+                  for (int y = 0; y < 4; y++)
+                    if (orot & (1 << y)) sum += f[6 + y] * bq[(size_t)(4 + y) * nb + e];
+                  if (orot & 4) sum += f[10] * iq[2 * nb + e];
+                  if (orot & 8) sum += f[11] * iq[3 * nb + e];
                   d[aa] = sum;
                 }
               }
@@ -357,7 +371,8 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, int nreg, const double
               const int *di = R->dof + (size_t)i * nbf;
               for (int x = x0; x < x1; x++) {
                 const int j = ce[x] / nbf, v = R->dof[ce[x]];
-                if (!oc[R->cls[i] * ncls + R->cls[j]]) continue;
+                const int pc = R->cls[i] * ncls + R->cls[j];
+                if (!oc[2 * pc] && !oc[2 * pc + 1]) continue;
                 const cplx *d = w + ((size_t)ce[x] * nrs + i - gs) * nbf;
                 for (int aa = 0; aa < nbf; aa++) {
                   const int u = di[aa];
@@ -387,9 +402,11 @@ static int tri_pw(const pmb_lib *lib, const pmb_surf *S, int t, double kre, doub
                   int nd, const double *dirs, int order, cplx *mom, cplx *work) {
   const double *x = S->x + (size_t)ncoord(S) * t;
   const int nbf = S->nbf, m = nmono(S->p);
-  if (S->curved)
-    return lib->cpw(x, kre, kim, S->fam, S->p, nbf, tab_f(S, t), tab_d(S, t), rot, nd, dirs, order,
-                    mom);
+  if (S->curved) /* n x f twin (fam NXRWG 2, NXTABLES 3): base family 3 - fam, rot */
+    return S->fam >= 2 ? lib->cpw(x, kre, kim, 3 - S->fam, S->p, nbf, tab_f(S, t), tab_d(S, t), 1, nd,
+                                  dirs, order, mom)
+                       : lib->cpw(x, kre, kim, S->fam, S->p, nbf, tab_f(S, t), tab_d(S, t), rot, nd, dirs,
+                                  order, mom);
   int st = lib->pw(x, kre, kim, S->p, nd, dirs, order, work);
   if (st) return st;
   const double *fk = tab_f(S, t);

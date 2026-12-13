@@ -69,6 +69,22 @@ class Series(unittest.TestCase):
                     err = np.abs(Eo - Ei).max() + mo_eta()*np.abs(Ho - Hi).max()
                     self.assertLess(err, 1e-4*sc, (core, i))
 
+    def test_impedance(self):
+        """IBC core = good-conductor core to O(1/|k_c a|); a sheet with Z = 0 = PEC core outside; with Z = R
+        between equal media: the resistive shell, its far field changes with R."""
+        k0, pw, eps = 2.0, PlaneWave([0, 0, 1], [1, 0, 0]), 1 + 1e4j
+        zs = se.medium(k0, eps, 1)[1]
+        Fc = se.Layered(k0, [1.0], [(1, 1), (eps, 1)], None, [pw]).far(RH)
+        Fi = se.Layered(k0, [1.0], [(1, 1)], 'ibc', [pw], zs=zs).far(RH)
+        Fp = se.Layered(k0, [1.0], [(1, 1)], 'pec', [pw]).far(RH)
+        self.assertLess(np.linalg.norm(Fi - Fc)/np.linalg.norm(Fc), 3e-6)
+        self.assertGreater(np.linalg.norm(Fp - Fc)/np.linalg.norm(Fc), 1e-2)
+        F0 = se.Layered(k0, [1.0], [(1, 1), (1, 1)], None, [pw], sheets={1: np.zeros((2, 2))}).far(RH)
+        np.testing.assert_allclose(F0, Fp, atol=1e-12*np.abs(Fp).max())
+        F1, F2 = (se.Layered(k0, [1.0], [(1, 1), (1, 1)], None, [pw], sheets={1: R*np.ones((2, 2))}).far(RH)
+                  for R in (1e9, 100))
+        self.assertLess(np.abs(F1).max(), 1e-6*np.abs(F2).max())     # transparent sheet
+
     def test_free_space(self):
         """Equal media: the field of the dipoles alone; no plane-wave scattering."""
         m = [(2.0 + 0.1j, 1.5)]*4

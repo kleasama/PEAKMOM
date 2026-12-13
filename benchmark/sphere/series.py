@@ -1,5 +1,6 @@
-"""Exact fields of concentric spherical layers: N interfaces, dielectric, PEC or PMC core, plane wave and
-electric or magnetic dipoles (mom_core model sources) in any region.  e^{-iwt}.
+"""Exact fields of concentric spherical layers: N interfaces, dielectric, PEC, PMC or IBC core (E_t = zs r x H),
+impedance sheets (sheets {s: Z 2 x 2}: E_t = Z (J_a, J_b) at interface s, J_a = r x H outside, J_b = -r x H
+inside), plane wave and electric or magnetic dipoles (mom_core model sources) in any region.  e^{-iwt}.
 
 Regions 0 (exterior) .. L (core); interface s (radius r_s, decreasing) lies between regions s - 1 and s.
 Region field E = sum a z^j M + c z^h M + b z^j N + d z^h N, M = z X_nm, N = curl M/k, H = curl E/(ik eta).
@@ -126,10 +127,12 @@ def element(k, eta, r0, p, amp, n, kind, ang):
 
 class Layered:
     """radii (L,) decreasing; media (eps, mu) per region 0..L (dielectric core) or 0..L-1 with core
-    'pec' or 'pmc'.  sources: PlaneWave, Dipole.  k0: free-space wavenumber."""
+    'pec', 'pmc' or 'ibc' (zs, ohm); sheets {interface s: Z (2, 2) ohm}.  sources: PlaneWave, Dipole.  k0:
+    free-space wavenumber."""
 
-    def __init__(self, k0, radii, media, core=None, sources=(), nmax=None, tol=1e-12):
-        self.k0, self.r, self.core = k0, np.asarray(radii, float), core
+    def __init__(self, k0, radii, media, core=None, sources=(), nmax=None, tol=1e-12, zs=0, sheets=None):
+        self.k0, self.r, self.core, self.zs = k0, np.asarray(radii, float), core, zs
+        self.sheets = sheets or {}
         L = len(self.r)
         assert np.all(np.diff(self.r) < 0) and len(media) == (L if core else L + 1)
         self.L, self.R = L, len(media)
@@ -196,10 +199,12 @@ class Layered:
             rr = self.r[s - 1]
             for w in (TE, TM):
                 for kind in ('E', 'H'):
-                    if s == self.L and self.core == 'pec' and kind == 'H':
+                    if s == self.L and self.core in ('pec', 'ibc') and kind == 'H':
                         continue
                     if s == self.L and self.core == 'pmc' and kind == 'E':
                         continue
+                    ibc = s == self.L and self.core == 'ibc'
+                    Zs = self.sheets.get(s)
                     row = []
                     for sl in slots:
                         tag, q, t = sl
@@ -213,12 +218,20 @@ class Layered:
                                 j, Dj, h, Dh = rad[q, s]
                                 z, Dz = (j, Dj) if t == 'j' else (h, Dh)
                                 et = mp.mpc(self.eta[q])
-                                if w == TE:
-                                    v = z if kind == 'E' else Dz/et
+                                Ev, Hv = (z, Dz/et) if w == TE else (Dz, z/et)
+                                c = 1j if w == TE else -1j          # E_t = Zs r x H: E row = c Zs H row
+                                if Zs is not None:                  # E_a, E_b = Z (J_a, J_b), J = +-r x H
+                                    a = q == s - 1
+                                    if kind == 'E':
+                                        v = Ev - c*Zs[0][0]*Hv if a else c*Zs[0][1]*Hv
+                                    else:
+                                        v = -c*Zs[1][0]*Hv if a else Ev + c*Zs[1][1]*Hv
                                 else:
-                                    v = Dz if kind == 'E' else z/et
-                                if q == s:
-                                    v = -v
+                                    v = Ev if kind == 'E' else Hv
+                                    if ibc:
+                                        v -= c*self.zs*Hv
+                                    if q == s:
+                                        v = -v
                         row.append(v)
                     rows[w].append(row)
         nu = len(self.unk)
