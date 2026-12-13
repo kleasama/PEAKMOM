@@ -703,10 +703,11 @@ BENCH int pmb_point(const pmb_lib *lib, const pmb_surf *S, double kre, double ki
   return status;
 }
 
-/* Threads that a parallel region gets: 1 without OpenMP. */
+/* Sets the threads of the next parallel regions (threads <= 0: all cores); returns them, 1 without
+   OpenMP. */
 BENCH int pmb_threads(int threads) {
 #ifdef _OPENMP
-  set_threads(threads);
+  set_threads(threads > 0 ? threads : omp_get_num_procs());
   int n = 1;
 #pragma omp parallel
 #pragma omp single

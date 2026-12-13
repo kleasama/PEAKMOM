@@ -115,47 +115,25 @@ def cuts(R):
 
 # ---- Solve
 
-def openblas():
-    """(get, set) of the thread count of the OpenBLAS of SciPy, or None."""
-    import ctypes
-    import glob
-    import scipy
-    d = os.path.dirname(scipy.__file__)
-    for path in glob.glob(os.path.join(d, '.libs', '*openblas*')) + glob.glob(d + '.libs/*openblas*'):
-        lib = ctypes.CDLL(path)
-        for p in ('openblas_', 'scipy_openblas_'):
-            if hasattr(lib, p + 'set_num_threads'):
-                return getattr(lib, p + 'get_num_threads'), getattr(lib, p + 'set_num_threads')
-    return None
-
-
-def solve(Z, V, solver, tol, restart, threads):
-    """Solution, iterations (0: LU).  Z is overwritten by LU.  BLAS on at most `threads` threads."""
+def solve(Z, V, solver, tol, restart):
+    """Solution, iterations (0: LU).  Z is overwritten by LU.  BLAS threads: engine.threads."""
     from scipy.linalg import lapack
-    blas = openblas()
-    old = blas[0]() if blas else 0
-    if old:
-        blas[1](min(threads, old))
-    try:
-        if solver == 'lu':
-            lu, piv, info = lapack.zgetrf(Z, overwrite_a=1)
-            if info:
-                raise np.linalg.LinAlgError(f'zgetrf info {info}')
-            return lapack.zgetrs(lu, piv, V)[0], 0
-        from scipy.sparse.linalg import gmres
-        it = [0]
-        kw = dict(restart=restart, maxiter=max(1, 2000//restart), callback_type='pr_norm',
-                  callback=lambda r: it.__setitem__(0, it[0] + 1))
-        try:
-            x, info = gmres(Z, V, rtol=tol, **kw)
-        except TypeError:                              # SciPy < 1.12 names it tol
-            x, info = gmres(Z, V, tol=tol, atol=0, **kw)
+    if solver == 'lu':
+        lu, piv, info = lapack.zgetrf(Z, overwrite_a=1)
         if info:
-            raise np.linalg.LinAlgError(f'gmres no convergence after {it[0]} iterations')
-        return x, it[0]
-    finally:
-        if old:
-            blas[1](old)
+            raise np.linalg.LinAlgError(f'zgetrf info {info}')
+        return lapack.zgetrs(lu, piv, V)[0], 0
+    from scipy.sparse.linalg import gmres
+    it = [0]
+    kw = dict(restart=restart, maxiter=max(1, 2000//restart), callback_type='pr_norm',
+              callback=lambda r: it.__setitem__(0, it[0] + 1))
+    try:
+        x, info = gmres(Z, V, rtol=tol, **kw)
+    except TypeError:                              # SciPy < 1.12 names it tol
+        x, info = gmres(Z, V, tol=tol, atol=0, **kw)
+    if info:
+        raise np.linalg.LinAlgError(f'gmres no convergence after {it[0]} iterations')
+    return x, it[0]
 
 
 # ---- One run
@@ -197,7 +175,7 @@ def run(a, pm=None):
     t_exc = time.perf_counter() - t0
 
     t0 = time.perf_counter()
-    I, its = solve(Z, rhs, a.solver, a.tol, a.restart, a.threads)
+    I, its = solve(Z, rhs, a.solver, a.tol, a.restart)
     t_solve = time.perf_counter() - t0
     del Z
 
@@ -396,6 +374,8 @@ def main(argv=None):
     import copy
     runs = [(lv, p, fm) for lv in map(int, a.level.split(',')) for p in map(int, a.p.split(','))
             for fm in a.form.split(',')]
+    import engine
+    print(engine.thread_note(a.threads))
     print('| level | p | form | N | threads | fill s | us/pair | solve s | its | RMS dB | far L2 | current L2 | entry |')
     print('|---|---|---|---|---|---|---|---|---|---|---|---|---|')
     for lv, p, fm in runs:

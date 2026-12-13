@@ -15,7 +15,7 @@
 - id: bench.engine
   is: "engine mom_core: OpenMP fill (pairs, column-owned scatter), plane wave, far, near; bitwise"
   doc: [sec:engine, tab:engine, eq:engineEH, eq:engineF, sec:threads]
-  src: [benchmark/mom_core/engine.c#pmb_block, benchmark/mom_core/engine.py#block,
+  src: [benchmark/mom_core/engine.c#pmb_block, benchmark/mom_core/engine.py#block, benchmark/mom_core/engine.py#threads,
         benchmark/CMakeLists.txt#peakmom_bench]
   uses: [api.tested_pair, api.threads, bench.rt]
   tests: [bench.engine_check]

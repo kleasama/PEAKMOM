@@ -334,6 +334,23 @@ class Rotated(unittest.TestCase):
         self.assertLess(np.linalg.norm(Z[1] - ref)/np.linalg.norm(ref), 1e-13)
 
 
+class Threads(unittest.TestCase):
+    def test_solve_follows_engine(self):
+        """threads(n) sets the engine and every NumPy and SciPy OpenBLAS to n; 0: all cores."""
+        if not en.blas() or en.threads(2) != 2:
+            self.skipTest('BLAS is not OpenBLAS, or no OpenMP')
+        try:
+            for n in (1, 2):
+                self.assertEqual(en.threads(n), n)
+                self.assertEqual(set(en.blas().values()), {n})
+                self.assertIn(f'engine {n}, numpy OpenBLAS {n}', en.thread_note(n))
+            t = en.threads(0)
+            self.assertEqual(t, os.cpu_count() if not hasattr(os, 'sched_getaffinity') else len(os.sched_getaffinity(0)))
+            self.assertEqual(set(en.blas().values()), {t})
+        finally:
+            en.threads(0)
+
+
 class PecSphere(unittest.TestCase):
     """EFIE on the C engine: far field against Mie; E and H vanish inside (extinction)."""
 

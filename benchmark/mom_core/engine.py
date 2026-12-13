@@ -54,9 +54,52 @@ LIB = _load()
 _ENTRIES = _Lib(*(ct.cast(f, _P) for f in (pm._pair, pm._cpair, pm._point, pm._cpoint, pm._pw, pm._cpw)))
 
 
+_BLAS = []
+
+
+def _openblas():
+    """[(name, get, set)] of each OpenBLAS in the NumPy and SciPy wheels; empty for another BLAS."""
+    import glob
+    import importlib
+    if not _BLAS:
+        for mod in ('numpy', 'scipy'):
+            try:
+                d = os.path.dirname(importlib.import_module(mod).__file__)
+            except ImportError:
+                continue
+            for path in sorted(sum((glob.glob(x) for x in (os.path.join(d, '.libs', '*openblas*'),
+                                                             os.path.join(d, '.dylibs', '*openblas*'),
+                                                             d + '.libs/*openblas*')), [])):
+                lib = ct.CDLL(path)
+                for p, q in (('scipy_openblas_', '64_'), ('scipy_openblas_', ''), ('openblas_', '')):
+                    if hasattr(lib, p + 'set_num_threads' + q):
+                        _BLAS.append((mod, getattr(lib, p + 'get_num_threads' + q), getattr(lib, p + 'set_num_threads' + q)))
+                        break
+                else:
+                    continue
+                break
+    return _BLAS
+
+
 def threads(n=0):
-    """Threads of a parallel region (n > 0 sets them)."""
-    return LIB.pmb_threads(_I(n))
+    """Threads of the engine (OpenMP) and of the dense solve (NumPy and SciPy OpenBLAS): n > 0 sets them,
+    0 takes all cores.  Returns the count."""
+    t = LIB.pmb_threads(_I(n))
+    for _, _, put in _openblas():
+        put(t)
+    return t
+
+
+def blas():
+    """{'numpy': threads, 'scipy': threads} of the OpenBLAS that the solve uses; empty for another BLAS."""
+    return {name: get() for name, get, _ in _openblas()}
+
+
+def thread_note(n=0):
+    """Set threads(n); one line with the engine and BLAS thread counts."""
+    t = threads(n)
+    b = blas()
+    return f'threads: engine {t}, ' + (', '.join(f'{k} OpenBLAS {v}' for k, v in b.items()) or 'BLAS unknown (set its own variable)')
 
 
 def _check(st, what):
