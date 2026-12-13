@@ -10,6 +10,6 @@ arguments in seconds; `--help` lists the options. Python needs NumPy and SciPy.
 | `pifa/` | conformal PIFA, flat and curved triangles: input impedance, gain cuts, mesh view | `python3 pifa/conformal.py` (`--png pifa.png`: plots, needs matplotlib) |
 | `patch/` | inset-fed patch (owner's PS-GIBC example 1), system T, delta gap on the wall strip: Y_in, S11, power split | `python3 patch/inset.py` (`--cell 1,0.5`: owner's meshes; `--png patch.png`: mesh, Y_in) |
 | `mom_core/` | shared engine: region model (faces PEC, PMC, dielectric; open sheets, junctions; interfaces with metal, gap port), threaded C fill (flat, curved), plane-wave, far and near fields; mesh view `view.py` | `python3 mom_core/test_model.py` |
-| `mesh_core/` | case files (`.npz` arrays + `.json` labels and properties) of a meshed model; `Case.model()` gives the `mom_core` model and gaps; junction check; text dump | `python3 mesh_core/case.py` (`--csv DIR`) |
+| `mesh_core/` | STL to case: gmsh remeshes named STL solids (one solid = one face) at λ/n, flat or curved; ports; mesh checks. Case files (`.npz` arrays + `.json` labels and properties); `Case.model()` gives the `mom_core` model and gaps | `python3 mesh_core/mesh.py` (needs `pip install gmsh`; `SPEC.json --out PATH`) or `python3 mesh_core/case.py` (`--csv DIR`) |
 | `gates/` | CI gates: accuracy, instruction counts, SIMD, coverage, bits | `python3 gates/accuracy.py` |
 | `curved/` | Python prototype of the curved routes (handbook ch. 12) | `make curved` |

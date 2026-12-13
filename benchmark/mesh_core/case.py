@@ -7,8 +7,8 @@
 
     c = Case.from_model(m, gaps); c.write('pifa'); c = read('pifa'); m, gaps = c.model()
 
-Faces with the same region pair and a 'D' face form one interface (Model.add with labels); each other face is
-one part.  Parts share no unknowns: an edge of two parts is a junction (own plan); model() refuses it.
+Faces with the same region pair and a 'D' face form one interface (Model.add with labels); faces with equal
+properties form one part.  Parts share no unknowns: an edge of two parts is a junction (own plan); model() refuses it.
 """
 import argparse
 import json
@@ -107,12 +107,14 @@ class Case:
             json.dump(spec, f, indent=1)
 
     def parts(self):
-        """Face lists of the Model parts, in the order of their first face."""
+        """Face lists of the Model parts, in the order of their first face: an interface (region pair with a 'D'
+        face and its PEC, PMC faces) or faces with equal properties (one face of the model)."""
+        key = [json.dumps([F[q] for q in ('kind', 'plus', 'minus', 'form', 'alpha', 'z')]) for F in self.faces]
         out, seen = [], set()
         for f, F in enumerate(self.faces):
             if f in seen:
                 continue
-            group = [f]
+            group = [g for g in range(len(self.faces)) if key[g] == key[f]]
             if F['kind'] in ('D', 'PEC', 'PMC'):
                 pair = [g for g, G in enumerate(self.faces) if G['kind'] in ('D', 'PEC', 'PMC')
                         and (G['plus'], G['minus']) == (F['plus'], F['minus'])]
@@ -147,7 +149,7 @@ class Case:
                 S = en.curved(self.P, T, self.p, mid=self.mid[sel])
             faces = [mo.Face(F['kind'], F['plus'], F['minus'], F['form'], F['alpha'], _zin(F['z']))
                      for F in (self.faces[g] for g in group)]
-            if len(group) == 1:
+            if not any(F.kind == 'D' for F in faces):
                 m.add(S, faces[0])
             else:
                 m.add(S, faces, np.searchsorted(group, self.label[sel]))

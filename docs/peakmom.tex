@@ -1761,12 +1761,56 @@ file & entry & content\\
 \end{tabular}
 \end{table}
 \code{Case.model()} gives the \code{Model} and its \code{Gap}s. Faces of one region pair with a \code{D}
-face form one interface (system T); each other face is one part. Parts share no unknowns: an edge of two parts
+face form one interface (system T); faces with equal properties form one part. Parts share no unknowns: an edge of two parts
 is a junction. \code{junctions()} lists these edges; \code{model()} refuses them until the junction plan.
 \code{Case.from\_model} writes the case of a built model. \code{case.py PATH -{}-csv DIR}: summary and the
 arrays as text (all digits). Test \code{mesh} (\code{test\_case.py}): patch, layered sphere (flat,
 curved), curved PIFA with sheet junctions, IBC and GIBC faces: $Z$, right-hand side and port current
 bitwise equal after write and read; junction refusal; JSON text; CSV equal to the arrays.
+
+\section{STL to case}
+\label{sec:stl}
+\code{mesh\_core/mesh.py} (gmsh, PyPI wheel): \code{mesh(spec)} gives a case and its checks. The STL must be
+conforming (healthy mesh). Each named STL solid is one face; its normal side is \code{plus}.
+\begin{table}[H]
+\centering
+\caption{STL to case steps.}\label{tab:stl}
+\begin{tabular}{@{}lp{110mm}@{}}
+\toprule
+step & action\\
+\midrule
+1 & merge the STL files; remove duplicate nodes; \code{createTopology} (keeps the solid boundaries)\\
+2 & \code{classifySurfaces} (feature angle, default $40^\circ$) and \code{createGeometry}: patches that gmsh can parametrise; each patch belongs to one solid\\
+3 & size per face $h=\lambda/n$, $\lambda$ of the denser side; curves and points: the minimum of their surfaces\\
+4 & mesh (flat triangles); orient each triangle as its nearest STL facet\\
+5 & \code{snap} (sphere): vertices on the sphere; curved: mid nodes = chord mid-points on the sphere, else on the STL facets (closest point)\\
+6 & port: the vertices where two faces meet; ends $\vc a$, $\vc b$; on an interface only (\code{Gap})\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Mesh checks (\code{check}). Fatal: the CLI exits 1.}\label{tab:meshcheck}
+\begin{tabular}{@{}lll@{}}
+\toprule
+check & fatal & note\\
+\midrule
+zero-area triangles, duplicate nodes & yes & non-conforming STL gives duplicates\\
+edges twice in one direction (per face) & yes & orientation\\
+open region boundary edges & yes & odd edge count per region; sheets excluded\\
+junction edges between parts & yes & own plan (Section~\ref{sec:case})\\
+curved: Jacobian $\le 0$ & yes & 7 points per triangle\\
+min angle, max edge$/(\lambda/n)$, sagitta$/$chord & no & sagitta$/$chord $>0.1$: far route $+3$ rules\\
+\bottomrule
+\end{tabular}
+\end{table}
+Demo (no arguments): the \code{layered.py} default (coat $r=1$, $\varepsilon_r=2.5$; PEC core $r=0.6$, CFIE)
+from an STL of level-3 icospheres, snapped. Far-field error against the series: flat $p=1$, $n=10$:
+$3.9\cdot10^{-2}$; curved $p=1$: $9.8\cdot10^{-3}$; curved $p=2$, $n=6$: $1.6\cdot10^{-3}$; \code{layered.py} at equal size:
+$3.8\cdot10^{-2}$ (flat), $8.3\cdot10^{-3}$ (curved). Mesh time below 0.5\,s.
+Test \code{mesh\_gmsh} (\code{test\_mesh.py}; skipped without gmsh): these errors; orientation from a
+reversed STL; size against $n$; mid nodes on the facets; port line and its right-hand side against a
+\code{Gap}; open boundary and junction fatal; CLI.
 
 \section{Mesh view}
 \label{sec:view}
@@ -2064,7 +2108,7 @@ bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{engine} & \code{mom\_core/test\_engine.py} (Section~\ref{sec:engine}). Skipped without SciPy.\\
 \code{model}, \code{layered}, \code{wizard} & \code{mom\_core/test\_model.py}, \code{sphere/test\_layered.py}, \code{test\_wizard.py} (Sections~\ref{sec:model}--\ref{sec:wizard}). Skipped without SciPy or mpmath.\\
 \code{pifa} & \code{pifa/test\_conformal.py} (Section~\ref{sec:pifa}).\\
-\code{mesh} & \code{mesh\_core/test\_case.py} (Section~\ref{sec:case}).\\
+\code{mesh}, \code{mesh\_gmsh} & \code{mesh\_core/test\_case.py}, \code{test\_mesh.py} (Sections~\ref{sec:case}, \ref{sec:stl}).\\
 \code{patch} & \code{patch/test\_inset.py} (Section~\ref{sec:patch}).\\
 examples, \code{install}, \code{consumer} & The plate program in each language; installed tree built
 with CMake and pkg-config; Python import from the install tree.\\
@@ -2095,6 +2139,7 @@ folder & script & purpose\\
 & \code{view.py} & Mesh view of surfaces and models (Section~\ref{sec:view}).\\
 & \code{rt.py}, \code{test\_engine.py} & RT($p$) basis and unknowns; test \code{engine}.\\
 \code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
+& \code{mesh.py} & STL to case with gmsh; checks (Section~\ref{sec:stl}).\\
 \code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
 & \code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{instr.json}.\\
 & \code{bench.py} & Microseconds per pair by class.\\

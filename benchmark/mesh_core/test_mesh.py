@@ -1,0 +1,179 @@
+"""STL to case: layered sphere from STL against its exact series (flat, curved), orientation from the STL, size
+from lambda, port on an interface, checks, CLI.  ctest mesh_gmsh; exit 77 (skip) without gmsh or SciPy."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+try:
+    import gmsh  # noqa: F401
+    import scipy  # noqa: F401
+except (ImportError, OSError):
+    sys.exit(77)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'sphere')]
+import case as ca                   # noqa: E402
+import layered                      # noqa: E402
+import mesh as me                   # noqa: E402
+import model as mo                  # noqa: E402
+from geometry import icosphere      # noqa: E402
+
+SP = layered.LayeredSphere({})       # coat r 1 (eps 2.5), PEC core r 0.6 (CFIE), plane wave and dipole
+D, W = mo.directions()
+FR = SP.reference().far(D)
+
+
+def far_error(c):
+    m, _ = c.model()
+    x = np.linalg.solve(m.fill(), m.rhs(SP.sources))
+    F = m.far(x, D)
+    return np.sqrt(W @ np.sum(abs(F - FR)**2, 1)/(W @ np.sum(abs(FR)**2, 1)))
+
+
+def fatal(rows):
+    return {k: v for k, v, f in rows if f and v}
+
+
+def box():
+    """Unit cube, outward faces -x, +x, -y, +y, -z, +z; each a conforming 2 x 2 grid (8 triangles)."""
+    out = []
+    for ax in range(3):
+        u, v = (ax + 1) % 3, (ax + 2) % 3
+        for side in (0, 1):
+            tri = []
+            for a in (0, .5):
+                for b in (0, .5):
+                    q = np.zeros((4, 3))
+                    q[:, ax] = side
+                    q[:, u], q[:, v] = [a, a + .5, a + .5, a], [b, b, b + .5, b + .5]
+                    q = q if side else q[::-1]
+                    tri += [q[[0, 1, 2]], q[[0, 2, 3]]]
+            out.append(np.array(tri))
+    return out
+
+
+class Sphere(unittest.TestCase):
+    def test_series(self):
+        """Demo spec (STL level 3, snapped): far-field error against the series as for layered.py meshes of
+        equal size (flat 3.8e-2, curved p 1 8.3e-3); no fatal check."""
+        for curved, p, n, tol in ((False, 1, 10, 4.5e-2), (True, 1, 10, 1.2e-2), (True, 2, 6, 2.5e-3)):
+            d = tempfile.mkdtemp()
+            s = dict(me.demo(d), curved=curved, p=p, n=n)
+            c, rows = me.mesh(s, d)
+            self.assertEqual(fatal(rows), {})
+            self.assertLess(far_error(c), tol)
+            r = np.linalg.norm(c.P, axis=1)
+            self.assertTrue(np.allclose(np.sort(np.unique(np.round(r, 12))), [0.6, 1.0]))
+            if curved:
+                self.assertTrue(np.allclose(np.linalg.norm(c.mid, axis=2), np.where(c.label == 0, 1, .6)[:, None]))
+
+    def test_orientation(self):
+        """Core STL reversed with plus and minus swapped: the same case; plus side follows the STL normal."""
+        d = tempfile.mkdtemp()
+        s = me.demo(d)
+        c0, _ = me.mesh(s, d)
+        P, T = icosphere(3)
+        me.write_stl(os.path.join(d, 'sphere.stl'), dict(coat=P[T], core=0.6*P[T][:, ::-1]))
+        s['faces']['core'].update(plus=-1, minus='coat')
+        c1, rows = me.mesh(s, d)
+        self.assertEqual(fatal(rows), {})
+        V0, V1 = c0.P[c0.T], c1.P[c1.T]
+        n0, n1 = (np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]) for V in (V0, V1))
+        out = np.einsum('ij,ij->i', n0, V0.mean(1)) > 0
+        self.assertTrue(out.all())
+        self.assertTrue((np.einsum('ij,ij->i', n1, V1.mean(1)) > 0)[c1.label == 0].all())
+        self.assertTrue((np.einsum('ij,ij->i', n1, V1.mean(1)) < 0)[c1.label == 1].all())
+
+    def test_size(self):
+        """Edges follow lambda/n of the denser side; n doubled: about four times the triangles."""
+        d = tempfile.mkdtemp()
+        s = dict(me.demo(d), curved=False)
+        c5, r5 = me.mesh(dict(s, n=5), d)
+        c10, r10 = me.mesh(dict(s, n=10), d)
+        self.assertLess(dict((k, v) for k, v, _ in r10)['max edge / (lambda/n)'], 1.6)
+        self.assertGreater(len(c10.T)/len(c5.T), 3)
+        self.assertLess(len(c10.T)/len(c5.T), 5)
+
+    def test_onto(self):
+        """Curved without snap: mid nodes on the STL facets (radius between facet and sphere)."""
+        d = tempfile.mkdtemp()
+        s = me.demo(d)
+        for F in s['faces'].values():
+            F.pop('snap')
+        c, rows = me.mesh(s, d)
+        self.assertEqual(fatal(rows), {})
+        R = np.where(c.label == 0, 1, .6)[:, None]
+        r = np.linalg.norm(c.mid, axis=2)/R
+        self.assertTrue((r <= 1 + 1e-12).all() and (r > 0.99).all())
+
+
+class Box(unittest.TestCase):
+    def spec(self, d, open_side=False, forms=('EFIE', 'EFIE')):
+        """Dielectric cube (eps 2) in air; the top split at x = 0.5 into PEC faces ma, mb; port between them."""
+        f = box()
+        left = f[5].mean(1)[:, 0] < .5
+        side = np.concatenate(f[1:5] if open_side else f[:5])
+        me.write_stl(os.path.join(d, 'box.stl'), dict(side=side, ma=f[5][left], mb=f[5][~left]))
+        return dict(stl='box.stl', k0=1.0, n=8, regions=[dict(name='air', eps=1), dict(name='in', eps=2)],
+                    faces=dict(side=dict(kind='D', plus='air', minus='in'),
+                               ma=dict(kind='PEC', plus=0, minus=1, form=forms[0]),
+                               mb=dict(kind='PEC', plus=0, minus=1, form=forms[1])),
+                    ports=[dict(name='gap', faces=['ma', 'mb'], nu=[1, 0, 0])])
+
+    def test_port(self):
+        """Port vertices: the line x = 0.5, z = 1 from y 0 to 1; rhs equal to a Gap from a to b on the line."""
+        d = tempfile.mkdtemp()
+        c, rows = me.mesh(self.spec(d), d)
+        self.assertEqual(fatal(rows), {})
+        q = c.P[c.ports[0]['verts']]
+        self.assertTrue(np.allclose(q[:, [0, 2]], [.5, 1]))
+        self.assertTrue(np.allclose(sorted(c.ports[0]['ab'][:, 1]), [0, 1]))
+        m, g = c.model()
+        m2, _ = ca.Case(c.P, c.T, c.label, c.k0, c.p, c.regions, c.faces).model()
+        b = m.rhs(g)
+        self.assertGreater(np.abs(b).max(), 0)
+        self.assertTrue(np.allclose(b, m2.rhs([mo.Gap([.5, 0, 1], [.5, 1, 1], [1, 0, 0])]), rtol=0, atol=1e-13))
+        x = np.linalg.solve(m.fill(), b)
+        self.assertTrue(np.isfinite(m.current(x, g[0])))
+
+    def test_checks(self):
+        """Open dielectric boundary and a junction between faces of different rows are fatal; CLI exit 1."""
+        d = tempfile.mkdtemp()
+        c, rows = me.mesh(self.spec(d, open_side=True), d)
+        self.assertGreater(fatal(rows)['open region boundary edges'], 0)
+        s = self.spec(d)
+        s['faces']['side'].update(kind='PEC', form='EFIE')
+        s['faces']['mb'].update(plus=0, minus=1, form='CFIE')
+        s['faces']['ma'].update(plus=0, minus=-1, kind='PEC')
+        s['faces']['side'].update(minus=-1)
+        s['faces']['mb'].update(minus=-1)
+        s.pop('ports')
+        c, rows = me.mesh(s, d)
+        self.assertGreater(fatal(rows)['junction edges between parts'], 0)
+        with self.assertRaises(ValueError):
+            c.model()
+        self.assertIn('FATAL', me.report(rows))
+        with self.assertRaises(AssertionError):
+            me.mesh(dict(s, faces={k: v for k, v in s['faces'].items() if k != 'ma'}), d)
+
+
+class Cli(unittest.TestCase):
+    def test_cli(self):
+        """Spec file and --out: case files written and read back; no arguments: demo."""
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, 's.json'), 'w') as f:
+            json.dump(dict(me.demo(d), curved=False), f)
+        c, rows = me.main([os.path.join(d, 's.json'), '--out', os.path.join(d, 'case')])
+        r = ca.read(os.path.join(d, 'case'))
+        self.assertTrue(np.array_equal(r.P, c.P) and np.array_equal(r.T, c.T) and r.mid is None)
+        c, rows = me.main([])
+        self.assertIsNotNone(c.mid)
+        self.assertEqual(fatal(rows), {})
+
+
+if __name__ == '__main__':
+    unittest.main()

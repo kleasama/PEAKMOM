@@ -97,6 +97,17 @@ class Junctions(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.model()
 
+    def test_equal_faces(self):
+        """Faces with equal properties form one part: no junction; Z equal to the one-face model."""
+        P, T = icosphere(1)
+        top = P[T].mean(1)[:, 2] > 0
+        c = ca.Case(P, T, top.astype(int), 1.0, 1, [dict(name='air', eps=1, mu=1)],
+                    [dict(name=n, kind='PEC', plus=0, minus=-1, form='CFIE', alpha=0.5, z=None) for n in 'sn'])
+        self.assertEqual((c.parts(), len(c.junctions())), ([[0, 1]], 0))
+        m = mo.Model(1.0, [(1, 1)])
+        m.add(en.flat(P, T, 1), mo.Face('PEC', 0, -1, 'CFIE'))
+        self.assertTrue(np.array_equal(c.model()[0].fill(), m.fill()))
+
     def test_interface(self):
         """D and PEC faces of one region pair form one part: no junction."""
         m = inset.build(cell=2.0)[0]
