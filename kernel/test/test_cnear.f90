@@ -247,9 +247,10 @@ contains
       st = cblocks(xt, xs, kk, 15, 0, z0, r)
       s12 = cblocks(xt, xs, kk, 15, 12, z12, r)
       sr = cblocks(xt, xs, kk, 15, 24, zr, r)
-      call check(st.eq.0 .and. s12.eq.0 .and. sr.eq.0, 'thin gap: status')
-      call blocks_close(z0, zr, 1.0e-6_dp, 1.0e-3_dp, 'thin gap, frozen: '//what(ig))
-      call blocks_close(z12, zr, 1.0e-9_dp, 1.0e-3_dp, 'thin gap, order 12: '//what(ig))
+      call blocks_close(st + s12 + sr, z0, zr, 1.0e-6_dp, 1.0e-3_dp, &
+           'thin gap, frozen: '//what(ig))
+      call blocks_close(st + s12 + sr, z12, zr, 1.0e-9_dp, 1.0e-3_dp, &
+           'thin gap, order 12: '//what(ig))
     end do
 
 ! Finished
@@ -277,14 +278,14 @@ contains
     end do
     st = peakmom_eval_point_curved(px, pkr, pki, rwg, 1, 3, c_null_ptr, c_null_ptr, &
          5, pp, 0, a, phi, g, c)
-    call check(st.eq.0, 'near points: status')
     do q = 1, 5
       s = [sum(wv*a(:, :, q)), sum(wv(1, :)*phi(:, q)), sum(wv*g(:, :, q)), &
            sum(wv*c(:, :, q))]
       do j = 1, 3, 2
         sc = max(abs(pref(j, q)), abs(pref(j + 1, q)))
-        call check(max(abs(s(j) - pref(j, q)), abs(s(j + 1) - pref(j + 1, q))).lt. &
-             3.0e-7_dp*sc, 'near points: point '//achar(48 + q)//', '// &
+        call check(st.eq.0 .and. max(abs(s(j) - pref(j, q)), &
+             abs(s(j + 1) - pref(j + 1, q))).lt.3.0e-7_dp*sc, &
+             'near points: point '//achar(48 + q)//', '// &
              merge('A, Phi      ', 'grad Phi, C ', j.eq.1))
       end do
     end do

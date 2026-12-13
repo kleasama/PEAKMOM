@@ -6,7 +6,7 @@ description: Commit, push, open a PR and merge in PEAKMOM. Use at the end of eve
 # Ship
 
 1. Branch from `master`. One commit per step.
-2. Commit `<area>: <summary>`, lower case. Areas: `kernel fix perf test build ci validation docs kg release`.
+2. Commit `<area>: <summary>`, lower case. Areas: `kernel fix perf test build ci validation docs kg benchmark mom_core mesh_core release`.
    Body: mechanism and measured effect, <= 5 lines. Author Klearchos Samaras. No co-author lines.
 3. Before push: `make build test`, `python3 kg/check.py`.
 4. PR body: table of change | evidence. No prose paragraphs.

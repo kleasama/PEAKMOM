@@ -1047,8 +1047,8 @@ distance $r$; far degree $D(\kappa_d,r)$; class (Alg.~\ref{alg:classify}) \tg{S}
 \draw[dep] (f3.south)|-(t5.west);
 \end{tikzpicture}
 \caption{\code{peakmom\_eval\_tested\_pair}. Steps 8 and 9 are independent; 10 needs 8. Steps 6
-and 13 are one check at the end of \code{pm\_pair\_moments}.}
-\label{fig:flow-tested}
+and 13 are one check at the end of \code{pm\_pair\_moments}. Steps 7 and 14 are unrolled for $M=3,6,10$.}
+\label{fig:flow-tested}\label{tab:flow-tested}
 \end{figure}
 
 
@@ -1103,22 +1103,7 @@ blocks (\code{*\_edge}): the same kernels with one level less.}
 \label{fig:flow-routes}
 \end{figure}
 
-\begin{table}[H]
-\centering
-\caption{Tested pair: dependencies.}\label{tab:flow-tested}
-\begin{tabular}{@{}llll@{}}
-\toprule
-step & needs & gives & mode\\
-\midrule
-2 & $T$ or $T'$, family & $\vc f$ tables, $\nrm$, $\diam$, $\sum p$, $\rho$ & P (2)\\
-4 & 2, 3 & class, $n_{sh}$, $r$, $D$ & S\\
-5 or 12 & 4; 11 & $A$, $G$ or $A$, $B$, $C$, $D$ & R\\
-8, 9 & 2, 4 & tables of $\vc f$, $\vc f'$ & v, independent\\
-10 & 8 & $i_4$ & v\\
-7, 14 & 5 or 8, 9, 12 & $L$, $nL$, $K$, $nK$ & v, $M=3,6,10$ unrolled\\
-\bottomrule
-\end{tabular}
-\end{table}
+
 
 
 %--------------------------------------------------------------------------------------
@@ -1377,15 +1362,13 @@ stays the same at each level.
 
 \section{Shared engine}
 \label{sec:engine}
-\code{benchmark/mom\_core} serves every benchmark. \code{engine.c} (\code{lib/peakmom\_bench}) calls
-the library entries in OpenMP threads; \code{engine.py} passes the entries as function pointers,
-builds the surfaces and solves. Fill in two steps per row chunk. Pairs: threads call the entries and
-store $\sum_o c_oB_o$ of each pair in a buffer that is contiguous per column of $Z$. Scatter: each
-thread owns whole columns of $Z$ and adds rows, then sources, in the serial order. No two threads write
-one entry, so results are bitwise the same for any thread count. \code{engine.threads(n)} sets the
-engine (OpenMP) and the NumPy and SciPy OpenBLAS of the solve to $n$ threads ($n=0$: all cores); each
-script prints both counts. Convention
-$e^{-i\omega t}$, $g=e^{ikR}/(4\pi R)$.
+\code{benchmark/mom\_core} serves every benchmark: \code{engine.c} (\code{lib/peakmom\_bench}) calls the
+library entries in OpenMP threads; \code{engine.py} passes the entries as function pointers, builds the
+surfaces and solves. Fill per row chunk ($\le64$\,MB), two steps: (1) threads call the entries and store
+$\sum_oc_oB_o$ per pair, contiguous per column of $Z$; (2) each thread owns whole columns of $Z$ and adds
+rows, then sources, in the serial order. No two threads write one entry: bitwise equal for any thread
+count. \code{engine.threads(n)} sets the engine and the NumPy, SciPy OpenBLAS threads ($n=0$: all cores);
+each script prints both counts. Convention $e^{-i\omega t}$, $g=e^{ikR}/(4\pi R)$.
 \begin{table}[H]
 \centering
 \caption{Engine calls (\code{engine.py}); flat or curved surface \code{S}, signed unknowns per triangle.}\label{tab:engine}
@@ -1394,7 +1377,7 @@ $e^{-i\omega t}$, $g=e^{ikR}/(4\pi R)$.
 call & entries & result\\
 \midrule
 \code{flat}, \code{curved} & --- & surface: nodes, RT($p$) tables, unknowns (\code{rt.py})\\
-\code{block(Z,T,S,k,..)} & \code{tested\_pair}, \code{\_curved} & $Z[r_0+i,c_0+j]\mathrel{+}=\sum_o c_oB_o+c_{K}I_{4K}+c_{nK}I_{4nK}$; chunks $\le 64$\,MB\\
+\code{block(Z,T,S,k,..)} & \code{tested\_pair}, \code{\_curved} & $Z[r_0+i,c_0+j]\mathrel{+}=\sum_o c_oB_o+c_{K}I_{4K}+c_{nK}I_{4nK}$\\
 \code{pw(S,k,d,rot)} & \code{pw\_moments}, \code{pw\_curved} & $\int\vc f_i e^{ik\hat{\vc d}\cdot\vc y}$ ($\hat{\vc n}\times\vc f_i$), $(N,3,n_d)$; triangle chunks $\le 64$\,MB, each thread owns whole unknowns\\
 \code{far(S,k,J,\^r)} & as \code{pw} & $\int\vc J e^{-ik\hat{\vc r}\cdot\vc y}$; 32 directions per task\\
 \code{near(S,k,J,x)} & \code{point\_moments}, \code{point\_curved} & $\vc A$, $\Phi$, $\nabla\Phi$, $\nabla\times\vc A$ of $\vc J$; $\lceil n_p/16\rceil\le 16$ points per task\\
@@ -1454,12 +1437,12 @@ $\langle\hat{\vc n}\times\vc t,\vc H\rangle$ (PEC), $w_2\tau_a$ on $\langle\hat{
 \code{pmb\_fill}: per region, the slots (triangle, set, signed unknowns) sorted by triangle. For each
 pair of triangles of the region: one library call at $k_\nu$ with the operators that its set pairs need,
 then the scatter of Eq.~\eqref{eq:rows} into $Z$. Threads and determinism as \code{pmb\_block}.
-Test \code{model} (\code{test\_model.py}): fill equal to the PMCHWT from \code{block} ($10^{-13}$), threads
-bitwise, flipped normals ($\tau=-1$) equal ($10^{-10}$), a 2-face PEC shell shields a dipole inside, every
-PEC and PMC form against the series; interfaces: all \code{D} equals a D face (bitwise), all \code{PEC}
-(\code{PMC}) equals a 2-face PEC (PMC) face (bitwise), equal media with a PEC or PMC cap: block
-$\vc J_1$--$\vc J_2$ zero, $\vc J_1+\vc J_2$ equal to the sheet ($10^{-10}$); both flat and curved, $p=1,2,3$. Curved gap (sphere, PEC cap, cut on one cap edge): mid nodes on the chords equal flat ($10^{-7}$,
-$p=1,2,3$); $Y_{in}$ tends to the flat value linearly as the curvature goes to 0; own-point rule converged ($10^{-8}$).
+Test \code{model} (\code{test\_model.py}), flat and curved, $p=1$--3: fill equal to the PMCHWT of \code{block}
+($10^{-13}$); threads bitwise; flipped normals ($\tau=-1$, $10^{-10}$); a 2-face PEC shell shields a dipole;
+every PEC and PMC form against the series. Interfaces: all \code{D} equal to one D face, all \code{PEC} (\code{PMC}) equal to a
+2-face PEC (PMC) face (bitwise); equal media with a PEC or PMC cap: block $\vc J_1$--$\vc J_2$ zero, $\vc J_1+\vc J_2$ equal to the
+sheet ($10^{-10}$). Curved gap (PEC cap, cut on a cap edge): mid nodes on the chords equal flat ($10^{-7}$);
+$Y_{in}$ linear in the curvature towards flat; own-point rule converged ($10^{-8}$).
 
 Unknowns (\code{rt.edge\_dof}): $p$ per pair of triangles at an edge (the triangle with the edge $u\to v$,
 $u<v$, is $+$ if only one has it, else the first); none at a boundary edge; $(m-1)p$ at an edge of $m$
@@ -1520,36 +1503,42 @@ Impedance faces (\code{Face(kind, plus, minus, z=)}): \code{IBC}, $\vc E_t=Z_s\h
 (Leontovich); \code{GIBC}, $\vc E_{t,a}=Z_{11}\vc J_a+Z_{12}\vc J_b$, $\vc E_{t,b}=Z_{21}\vc J_a+Z_{22}\vc J_b$
 ($\vc J$: outward current of the side). No $\vc M$ unknowns: $\vc M$ of side $s$ is a map of the $\vc J$ sets,
 \begin{equation}
-\vc m_s=-\frac{\tau_s}{\eta_0}\sum_jZ_{sj}\,\hat{\vc n}\times\vc J_j\quad(\text{IBC: }Z=Z_s),
+\vc m_s=\sum_jc_{sj}\,\hat{\vc n}\times\vc J_j,\qquad c_{sj}=-\tau_sZ_{sj}/\eta_0\quad(\text{IBC: }Z=Z_s).
 \label{eq:ibcM}
 \end{equation}
-radiated by the $\hat{\vc n}\times\vc f$ twin of the surface (\code{en.rotated}: flat tables
-$\hat{\vc n}\times\vc f$, $\nabla\cdot(\hat{\vc n}\times\vc f)$, $-\nabla\cdot\vc f$; $p=1$ NXRWG; curved NXTABLES).
-Coefficients: the $\vc m$ column of Eq.~\eqref{eq:rows} times $-\tau_sZ_{sj}/\eta_0$ go to set $j$ with
-source $\hat{\vc n}\times\vc f$; own side adds $w_1\tau_a$ to $i_{4K}$ ($\vc E_t=\tau\hat{\vc n}\times\vc M$).
-\code{pmb\_fill} takes 12 coefficients per set pair (6 for $\vc f$, 6 for the twin) and one more library call
-per pair only where twin coefficients are not zero (EFIE). A GIBC set enters the other region with $\sigma=0$
-(columns only). Sheet: one $\vc J$, $\vc E_t=Z_{sh}\vc J$, $Z_{sh}=Z_{12}$ (thin), $+w_1Z_{sh}/\eta_0$ on
-$i_{4nK}$. \code{far} adds the twin radiation; \code{fields}: $\vc E=-\nabla\times\vc A_M$, $\vc H$ of $\vc M$ by
-4th-order differences of $\nabla\times\vc A_M$ (step $10^{-3}$ of the distance to the nearest node).
-Rows: EFIE uses the twin. CFIE and MFIE: the twin fails in the H row. The kernel's
-$\hat{\vc n}\times\vc f$ has no edge line charges, so $L(\hat{\vc n}\times\vc f)$ is wrong; with them,
-$\langle\hat{\vc n}\times\vc t,L(\hat{\vc n}\times\vc f)\rangle$ diverges (log, line-line on shared edges):
-$\hat{\vc n}\times$RT is not div-conforming. $K$ is exact
-($\langle\vc f,K(\hat{\vc n}\times\vc g)\rangle=\langle\hat{\vc n}\times\vc g,K\vc f\rangle$ to $10^{-9}$).
-Fix: project $\vc m$ into RT, same $N$ unknowns, no new integrals:
+The $\vc m$ column of Eq.~\eqref{eq:rows} times $c_{sj}$ goes to set $j$; own side adds $w_1\tau_a$ to $i_{4K}$
+($\vc E_t=\tau\hat{\vc n}\times\vc M$). A GIBC set enters the other region with $\sigma=0$ (columns only).
+Sheet (both sides in one region): one $\vc J$, $\vc E_t=Z_{sh}\vc J$, $Z_{sh}=Z_{12}$, $+w_1Z_{sh}/\eta_0$ on
+$i_{4nK}$; EFIE only. $\hat{\vc n}\times\vc J$ is radiated in one of two ways:
+\begin{table}[H]
+\centering
+\caption{Radiation of the impedance $\vc m$.}\label{tab:ibcm}
+\begin{tabular}{@{}lp{64mm}p{64mm}@{}}
+\toprule
+row & method & reason\\
+\midrule
+EFIE & twin surface $\hat{\vc n}\times\vc f$ (\code{en.rotated}: flat tables $\hat{\vc n}\times\vc f$,
+$\nabla\cdot(\hat{\vc n}\times\vc f)$, $-\nabla\cdot\vc f$; $p=1$ \code{NXRWG}; curved \code{NXTABLES}); one more
+library call per pair & $K(\hat{\vc n}\times\vc f)$ exact; $\langle\vc t,L(\hat{\vc n}\times\vc f)\rangle$ fine in
+the E row\\
+CFIE, MFIE & RT projection, Eq.~\eqref{eq:ibcP}; same library call & H row needs $L(\hat{\vc n}\times\vc f)$:
+the kernel source has no edge line charges; with them the line-line terms diverge (log), as
+$\hat{\vc n}\times$RT is not div-conforming\\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{equation}
 \vc m_s\approx\sum_j c_{sj}\,\mathbf G^{-1}\mathbf X\,\vc j_j,\qquad
-G_{mn}=\langle\vc f_m,\vc f_n\rangle,\quad X_{mn}=\langle\vc f_m,\hat{\vc n}\times\vc f_n\rangle,\quad
-c_{sj}=-\tau_sZ_{sj}/\eta_0,
+G_{mn}=\langle\vc f_m,\vc f_n\rangle,\quad X_{mn}=\langle\vc f_m,\hat{\vc n}\times\vc f_n\rangle,
 \label{eq:ibcP}
 \end{equation}
-$\mathbf Z\mathrel{+}=c_{sj}\mathbf Z_M\mathbf G^{-1}\mathbf X$, $\mathbf Z_M$: blocks of the RT-source $\vc M$
-(all four operators exact). $\mathbf G$ sparse (\code{splu}, cached per mesh); GIBC sides share
-$\mathbf G^{-1}\mathbf X$. Flat $\mathbf G,\mathbf X$: kernel identity terms $i_{4nK}$, $i_{4K}$; curved:
-Gauss-Legendre $p+8$ on the collapsed square (equal to the kernel to $10^{-13}$). \code{pmb\_fill} takes
-18 coefficients (6 more for $\mathbf Z_M$, second output \code{z2}, same library call). \code{far},
-\code{fields}, \code{currents} use the projected $\vc m$. Open sheet: EFIE only (one $\vc J$, no $\vc M$).
+$\mathbf Z\mathrel{+}=c_{sj}\mathbf Z_M\mathbf G^{-1}\mathbf X$; $\mathbf Z_M$: blocks of the RT source $\vc M$ (all four
+operators exact). $\mathbf G$ sparse (\code{splu}, cached per mesh); GIBC sides share $\mathbf G^{-1}\mathbf X$. Flat
+$\mathbf G,\mathbf X$: kernel identity terms $i_{4nK}$, $i_{4K}$; curved: Gauss--Legendre $p+8$ on the collapsed
+square (kernel to $10^{-13}$). \code{pmb\_fill} takes 18 coefficients per set pair: 6 for $\vc f$, 6 for the twin
+(second call only if not zero), 6 for $\mathbf Z_M$ (second output \code{z2}). \code{far}, \code{fields},
+\code{currents} use the same $\vc m$ as the rows; \code{fields} takes $\vc H$ of the twin $\vc M$ by 4th-order
+differences of $\nabla\times\vc A_M$ (step $10^{-3}$ of the distance to the nearest node).
 \begin{table}[H]
 \centering
 \caption{IBC by row form, $Z_s=150-150i\,\Omega$, far-field error against the series.}\label{tab:ibcrow}
@@ -1687,25 +1676,25 @@ flat mid nodes); power check $10^{-8}$; threads bitwise.
 
 \section{Inset-fed patch}
 \label{sec:patch}
-\code{patch/inset.py}: the owner's PS-GIBC example 1, system T. Substrate box $18\times16\times1.2$\,mm,
+\code{patch/inset.py}: example 1 of the author's PS-GIBC solver (reference, system T). Substrate box $18\times16\times1.2$\,mm,
 $\varepsilon_r=2.2(1+0.02\,\ii)$, air outside. Copper as PEC: ground (bottom face), patch $10\times12$ with
 two inset slots $3\times1$, feed line 2\,mm wide, strip on the wall $x=0$. One interface
 (Table~\ref{tab:interface}); gap across the wall strip at $z=0.6$, $V=1$ (Eqs.~\eqref{eq:gapM},
 \eqref{eq:gapKL}). Mesh: the closed box surface on lines through every edge of the copper and the cut;
 each interval in equal cells of at most \code{-{}-cell} in $x,y$ and 0.6\,mm in $z$; cells 1 and 0.5\,mm give
-the owner's 2136 and 7728 edges. Outputs over $P_{in}$: radiated power (far field, $16\times32$ rule) and
+the reference 2136 and 7728 edges. Outputs over $P_{in}$: radiated power (far field, $16\times32$ rule) and
 substrate loss $\tfrac12\omega\varepsilon_0\Im\varepsilon_r\int|\vc E|^2dV$ ($36\times32\times8$ Gauss points).
 \code{-{}-png}: mesh, $Y_{in}$ against $k_0$ or against the cell. \code{-{}-no-power}: $Y_{in}$ only.
-Owner's values: $e^{+j\omega t}$, here conjugated.
+Reference values: $e^{+j\omega t}$, here conjugated.
 \begin{table}[H]
 \centering
 \caption{Patch at $k_0=0.195$/mm (9.30\,GHz), \code{-{}-cell 1,0.75,0.6,0.5,0.4}: frozen orders, 4 threads,
-LU in place (0.4\,mm: 9.9\,GB); cell in mm. Owner: system T, copper $\sigma=5.8\cdot10^7$\,S/m (copper loss 0.008 of
+LU in place (0.4\,mm: 9.9\,GB); cell in mm. Reference: system T, copper $\sigma=5.8\cdot10^7$\,S/m (copper loss 0.008 of
 $P_{in}$). Power over $P_{in}$. Limit: first-order line through the 3 finest meshes; all 5: $19.15-15.41\,\ii$.}\label{tab:patch}
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrlllrrrr@{}}
 \toprule
-cell & $N$ & $Y_{in}$ [mS] & owner & $P_{rad}$, $P_{sub}$ & fill & solve & post & total [s]\\
+cell & $N$ & $Y_{in}$ [mS] & reference & $P_{rad}$, $P_{sub}$ & fill & solve & post & total [s]\\
 \midrule
 1 & 4138 & $13.82-13.02\,\ii$ & $13.68-13.01\,\ii$ & 0.656, 0.239 & 9 & 1 & 10 & 20\\
 0.75 & 8506 & $15.62-13.66\,\ii$ & & 0.672, 0.247 & 30 & 8 & 16 & 54\\
@@ -1718,21 +1707,21 @@ limit & & $18.19-15.26\,\ii$ & $18.97-15.11\,\ii$ & & & & & \\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Sweep per mesh (\code{-{}-k 0.185,... -{}-no-power}): conductance $G=\Re Y_{in}$ [mS]; owner: system T.
+\caption{Sweep per mesh (\code{-{}-k 0.185,... -{}-no-power}): conductance $G=\Re Y_{in}$ [mS]; reference: system T.
 Cells 0.75, 0.6\,mm lie between the 1 and 0.5\,mm rows.}\label{tab:patchsweep}
 \begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
 $k_0$ [1/mm] & 0.185 & 0.19 & 0.1925 & 0.195 & 0.1975 & 0.2 & 0.205\\
 \midrule
 1\,mm & 7.06 & 13.65 & 15.24 & 13.82 & 11.29 & 9.21 & 7.14\\
-owner, 1\,mm & 7.1 & 13.6 & 15.1 & 13.7 & 11.2 & 9.2 & 7.2\\
+ref., 1\,mm & 7.1 & 13.6 & 15.1 & 13.7 & 11.2 & 9.2 & 7.2\\
 0.5\,mm & 6.01 & 12.23 & 15.69 & 16.46 & 14.25 & 11.37 & 7.70\\
-owner, 0.5\,mm & 6.1 & 12.3 & 15.6 & 16.3 & 14.1 & 11.3 & 7.7\\
+ref., 0.5\,mm & 6.1 & 12.3 & 15.6 & 16.3 & 14.1 & 11.3 & 7.7\\
 0.4\,mm & & 12.04 & 15.73 & 16.95 & 14.92 & 11.91 & \\
 \bottomrule
 \end{tabular}
 \end{table}
-Test \code{patch} (\code{test\_inset.py}): the owner's mesh counts; equal media: block $\vc J_1$--$\vc J_2$
+Test \code{patch} (\code{test\_inset.py}): the reference mesh counts; equal media: block $\vc J_1$--$\vc J_2$
 zero, $\vc J_1+\vc J_2$ equal to the PEC sheet with a delta gap ($10^{-10}$); the line current alone: near field at
 $10^6$\,mm equal to its far field ($\vc E$, $\vc H$; $10^{-4}$; the end charges keep $\vc H$ transverse);
 cells 2\,mm: frozen $Y_{in}$ and power split ($10^{-8}$); CLI; \code{-{}-no-power} gives the same $Y_{in}$; figures. $G$ converges from below, about first order in
@@ -2029,14 +2018,13 @@ Linux, Windows; one debug job with coverage\\
 flag sets & GNU or Intel, picked by compiler ID, each release or debug; SIMD by \code{PM\_MARCH} only.
 Presets name no compiler: the kit or \code{PATH} picks it\\
 Windows Intel & oneAPI prompt, in \code{kernel}: \code{cmake --preset release}, \code{cmake --build
---preset release}, \code{ctest --preset release}. If \code{FC}, \code{CC}, \code{CXX} are unset, CMake
-takes \code{ifx}, \code{icx} from \code{PATH}; Ninja from \code{PATH}, else from Visual Studio.
-VS Code: open \code{kernel}, select kit \code{oneAPI ifx icx} or \code{MSYS2 UCRT64 gfortran gcc}
+--preset release}, \code{ctest --preset release}. Unset \code{FC}, \code{CC}, \code{CXX}: \code{ifx}, \code{icx}
+from \code{PATH}; Ninja from \code{PATH}, else Visual Studio. MSVC-style options; Intel runtime static;
+\code{libiomp5md.dll} copied to \code{lib/} for \code{peakmom\_bench}. No administrator rights\\
+VS Code & open \code{kernel}; kit \code{oneAPI ifx icx} or \code{MSYS2 UCRT64 gfortran gcc}
 (\code{kernel/.vscode}; MSYS2 in \code{C:/msys64}). The oneAPI kit runs \code{oneapi.bat}: oneAPI from
-\code{ONEAPI\_ROOT}, above \code{ifx} on \code{PATH} or the default folder; Visual Studio via \code{vswhere};
-any drive; \code{oneapi.bat check}: OK or what is missing.
-MSVC-style options; Intel runtime static; \code{libiomp5md.dll} copied to \code{lib/} for
-\code{peakmom\_bench}. No step needs administrator rights\\
+\code{ONEAPI\_ROOT}, above \code{ifx} on \code{PATH}, or the default folder; Visual Studio by \code{vswhere};
+\code{oneapi.bat check} prints OK or what is missing\\
 presets & \code{release} (default), \code{debug}, \code{coverage}; install prefix
 \code{<build>/inst} (\code{--prefix} to change)\\
 output & \code{lib/}: \code{peakmom.so}, \code{.dylib}, \code{.dll}\\
@@ -2066,7 +2054,7 @@ target & action\\
 \code{make build test} & Build the \code{release} preset and run ctest.\\
 \code{make memcheck} & The suites under valgrind (label \code{memcheck}).\\
 \code{make coverage} & Instrumented build, ctest without label \code{slow}, line coverage; fails below 95\,\%.\\
-\code{make validate} & \code{sphere.py}, \code{layered.py} levels 2, 3; \code{conformal.py} $p=1,2$; \code{icosphere.py} level 2.\\
+\code{make validate} & \code{layered.py} levels 2, 3; \code{conformal.py} $p=1,2$; \code{inset.py} cells 1, 0.5\,mm; \code{icosphere.py} level 2, $p=1$--3; reports in \code{reports/}.\\
 \code{make bench}, \code{bench-instr} & \code{bench.py}, \code{instr.py}.\\
 \code{make dist} & Install to \code{dist/\$(DIST)}; every gateway against it.\\
 \code{make all} & \code{clean build test bench validate}.\\
@@ -2146,6 +2134,7 @@ folder & script & purpose\\
 & \code{linecov.py} & Line coverage from gcov.\\
 & \code{vec.py} & Fails when a loop after \code{!\ vec} does not vectorise (gfortran opt-info).\\
 & \code{bits.py} & Fails when two libraries (e.g.\ SSE2, AVX2 + FMA) differ by $>10^{-7}$ of a block.\\
+& \code{gateways.py} & Builds and runs every gateway against an install tree (\code{make dist}).\\
 \code{src/gen} & \code{tri\_rules.py} & Makes and checks the node-elimination triangle rules.\\
 & \code{gen\_tables.py} & Writes \code{src/pm\_tables.f90} (Table~\ref{tab:rules}).\\
 \code{test/gen} & \code{reference.py} & Independent integrator (coordinate maps only); writes \code{test/reference*.txt}.\\
@@ -2436,8 +2425,8 @@ On a flat self pair \code{K} and \code{nK} are zero; on a curved one they are we
 =\int_{\hat T}\hat{\vc f}_b\times\hat{\vc f}_a\dd\vc u$: a polynomial, the same as on the flat triangle.
 The Gram matrix $\int\vc f_a\cdot\vc f_b\dd S$ has $1/\det$ and is by a $12\times12$ rule
 (\code{identity\_terms}, self pairs).
-\paragraph{Callbacks.} \code{pm\_cpotentials}: \eqref{eq:cv-potl} at points off the surface; extraction if
-$r<0.3$, else the far rule (Table~\ref{tab:cv-fcall}). \code{pm\_cpw}:
+\paragraph{Callbacks.} \code{pm\_cpotentials}: \eqref{eq:cv-potl} at points off the surface
+(Table~\ref{tab:cv-fcall}). \code{pm\_cpw}:
 $\int\vc f_a\,e^{\ii k\hat{\vc d}\cdot\vc y}\dd S$ (or $\nrm\times\vc f_a$) with $n$ of \eqref{eq:npw} plus
 $\lfloor(p+1)/2\rfloor$ points per dimension; excitation and far field use it.
 
@@ -2624,12 +2613,9 @@ geometry, bases & quadratic; RT by Piola, $p\le3$, caller tables & ---\\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Frozen far rules of the library (\code{far\_d}, \code{pm\_cfar\_degree}): degree $D$ of the
-symmetric triangle rule (Table~\ref{tab:rules}) on both triangles, by family degree $p$, source (rotated:
-$\vc n\times\vc f$), $\kappa_d$ band and $r$ band. Points per rule: $D=10$: 25, 12: 33, 13: 37, 14: 42,
-17: 61, 18: 67, 20: 81, 22: 99, 24: 114, 26: 132, 28: 150, 30: 171, 32: 192. Freeze: least $D$ with error
-$\le3\cdot10^{-7}$ on the far corpus (Table~\ref{tab:cv-ffacc}), then each band at least the degree of the
-farther bands. Seven cells were raised one rule on a held-out corpus with face-on and coplanar pairs. Strongly curved pair (larger sagitta / chord of the two triangles $>0.1$, \code{far\_q}): three rules up the list 10, 12, 13, 14, 17, 18, 20, \dots, 36 (\code{far\_l}, \code{far\_up}); 36: 243 points. Worst error on three such corpora (73\,440 cases): $9.7\cdot10^{-7}$.}\label{tab:cv-ffar}
+\caption{Frozen far rules (\code{far\_d}, \code{pm\_cfar\_degree}): degree $D$ of the symmetric triangle
+rule (Table~\ref{tab:rules}) on both triangles, by $p$, source (rotated: $\vc n\times\vc f$), $\kappa_d$ band
+and $r$ band.}\label{tab:cv-ffar}
 \small
 \begin{tabular}{@{}llccccccc@{}}
 \toprule
@@ -2678,20 +2664,29 @@ rotated, $p=3$ & $\le1$ & 32 & 26 & 26 & 20 & 14 & 14 & 14\\
  & $\le16$ & 26 & 26 & 24 & 24 & 24 & 24 & 22\\
 \bottomrule
 \end{tabular}
+
+\smallskip
+\begin{tabular}{@{}lp{128mm}@{}}
+\toprule
+rule & value\\
+\midrule
+points & $D=10$: 25, 12: 33, 13: 37, 14: 42, 17: 61, 18: 67, 20: 81, 22: 99, 24: 114, 26: 132, 28: 150,
+30: 171, 32: 192, 36: 243\\
+freeze & least $D$ with error $\le3\cdot10^{-7}$ on the far corpus (Table~\ref{tab:cv-ffacc}), then each band at
+least the degree of the farther bands; seven cells one rule up after a held-out corpus with face-on and
+coplanar pairs\\
+curved pair & larger sagitta / chord of the two triangles $>0.1$ (\code{far\_q}): three rules up the list 10,
+12, 13, 14, 17, 18, 20, \dots, 36 (\code{far\_l}, \code{far\_up})\\
+held-out & three corpora with face-on, coplanar and strongly curved pairs (73\,440 cases): worst
+$9.7\cdot10^{-7}$\\
+\bottomrule
+\end{tabular}
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Frozen touching orders at $p=1$ (\code{pm\_ctouch\_order}, \code{touch\_n}, \code{touch\_na}): points in $\xi$,
-$e_1$ and the two last variables per $\kappa_d$ band and shape band; plus $p-1$; $\kappa_d>12$: $n_1$ plus
-$2(p-1)$ more. $q$: least height on the longest chord / diameter of the two triangles. Band 1: $q\ge0.65$
-and (edge) wedge $\ge90^\circ$; band 2: $q\ge0.3$ and wedge $\ge30^\circ$; band 3: other. Vertex pair with
-the least angle between the two sectors below $45^\circ$ and $q\ge0.12$: angle row ($3\cdot10^{-7}$ for
-angles $\ge30^\circ$; $25^\circ$: $3.7\cdot10^{-6}$; below, to $3\cdot10^{-4}$). Thin pair: $q<0.12$ adds
-6, $q<0.06$ adds 14 points to $n_2,n_3,n_4$ (vertex), $n_3,n_4$ (edge), $n_4$ (self). Edge pair, rotated
-source with sagitta / chord above 0.2: 6 more points per variable. Fit to $3\cdot10^{-7}$ on a random corpus,
-plain and rotated source; not fitted: edge band 1, $\kappa_d$ 4 to 12 (verified), and edge band 3 (verified, not
-minimised). Edge band 2, $\kappa_d$ 4 to 8: $n_1,n_2=9$ (8 gives $6.9\cdot10^{-7}$; 9: $2.7\cdot10^{-8}$ on the
-held-out edge pairs). $\kappa_d>16$: \code{INVALID\_ARGUMENT} (Table~\ref{tab:cv-range}).}\label{tab:cv-ftouch}
+\caption{Frozen touching orders at $p=1$ (\code{pm\_ctouch\_order}, \code{touch\_n}, \code{touch\_na}):
+$n_1..n_4$ = points in $\xi$, $e_1$ and the two last variables, by $\kappa_d$ band and shape band.
+Accuracy: Table~\ref{tab:cv-acc}; range: Table~\ref{tab:cv-range}.}\label{tab:cv-ftouch}
 \begin{tabular}{@{}llccccc@{}}
 \toprule
 class & band & $\kappa_d\le2$ & $\le4$ & $\le8$ & $\le12$ & $\le16$\\
@@ -2706,6 +2701,23 @@ edge & 1 & 8, 8, 8, 8 & 8, 8, 8, 9 & 12, 12, 12, 12 & 12, 12, 12, 12 & 16, 16, 1
 self & 1 & 8, 7, 6, 10 & 8, 7, 7, 10 & 9, 9, 9, 10 & 11, 11, 11, 11 & 13, 13, 13, 13\\
  & 2 & 8, 7, 6, 14 & 8, 7, 6, 14 & 9, 9, 9, 14 & 11, 11, 11, 14 & 13, 13, 13, 15\\
  & 3 & 9, 8, 7, 21 & 8, 7, 6, 21 & 9, 9, 8, 21 & 10, 10, 10, 21 & 12, 12, 11, 21\\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\begin{tabular}{@{}lp{128mm}@{}}
+\toprule
+rule & value\\
+\midrule
+$q$ & least height on the longest chord / diameter of the two triangles\\
+shape band & 1: $q\ge0.65$ and (edge) wedge $\ge90^\circ$; 2: $q\ge0.3$ and wedge $\ge30^\circ$; 3: other\\
+angle row & vertex pair, least angle between the two sectors below $45^\circ$, $q\ge0.12$\\
+degree $p$ & all $n$ plus $p-1$; $\kappa_d>12$: $n_1$ plus $2(p-1)$ more\\
+thin pair & $q<0.12$: $+6$, $q<0.06$: $+14$ on $n_2,n_3,n_4$ (vertex), $n_3,n_4$ (edge), $n_4$ (self)\\
+rotated source & edge pair, sagitta / chord above 0.2: $+6$ per variable\\
+fit & least $n$ with $3\cdot10^{-7}$ on a random corpus, plain and rotated source. Not fitted, verified: edge
+band 1, $\kappa_d$ 4 to 12; edge band 3 (not minimised). Edge band 2, $\kappa_d$ 4 to 8: $n_1,n_2=9$ (8:
+$6.9\cdot10^{-7}$; 9: $2.7\cdot10^{-8}$ held-out)\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2725,7 +2737,6 @@ item & value\\
 pair, outer base order & 10 ($p=1$), 12 ($p>1$); plus 2 if $q$ of $T$ is above 0.08\\
 pair, remainder & points per dimension by $\kappa_d\le2,4,8,12$, above; $p=1$, $q$ of $T'\le0.08$: 8, 8, 10,
 14, 18; $q>0.08$: 12, 10, 12, 16, 18; $p>1$: 10, 10, 14, 16, 20; $q>0.08$: 12, 12, 16, 20, 24\\
-pair, fast preset & outer 6 ($p=1$), 8; remainder 6 ($\kappa_d<4$)\\
 pair, contact & least distance of the centre searches with closest points on $T$ and $T'$ at most
 $10^{-6}$ of the larger diameter (\code{gap\_min}; edge or vertex on the other face, touching sheets):
 \code{INVALID\_ARGUMENT}. Held-out: all 25 pairs with true gap $\le1.7\cdot10^{-6}$ refused; gap $3.7\cdot10^{-6}$: finite\\
@@ -2747,22 +2758,20 @@ $10^{-6}$ (\code{test\_cnear})\\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Fast preset, \code{order} $=-1$, for $\kappa_d<4$ (else frozen); plus $p-1$; shape
-band 1 (regular) or other, vertex angle row and thin band as Table~\ref{tab:cv-ftouch}. Order lists:
-$n_1..n_4$. Error against frozen, four blocks; self, vertex: random corpus, $\kappa_d<4$, target $3\cdot10^{-4}$;
-edge, near: $p=1$ to 3, $\kappa_d$ 0.5 to 3.5 (regular shapes, least angle $\ge20^\circ$); far: against the
-reference on the far corpus (Table~\ref{tab:cv-ffacc}). Planar fast preset: Table~\ref{tab:ladderres}. The point
-and plane-wave entries keep the frozen orders. Held-out: far $5.4\cdot10^{-4}$; vertex band 1
-$5\cdot10^{-4}$; edge band 2 $5\cdot10^{-4}$, band 3 $8\cdot10^{-3}$; self $10^{-4}$; near $4\cdot10^{-5}$.}\label{tab:cv-fast}
-\begin{tabular}{@{}lp{62mm}ll@{}}
+\caption{Fast preset, \code{order} $=-1$, for $\kappa_d<4$ (else frozen); point and plane-wave entries
+frozen. Orders $n_1..n_4$ plus $p-1$; bands as Table~\ref{tab:cv-ftouch} (regular = band 1). Error against
+frozen, four blocks: self, vertex on a random corpus, target $3\cdot10^{-4}$; edge, near: $p=1$ to 3, $\kappa_d$
+0.5 to 3.5, least angle $\ge20^\circ$; far: far corpus (Table~\ref{tab:cv-ffacc}). Time: frozen over fast.
+Planar preset: Table~\ref{tab:ladderres}.}\label{tab:cv-fast}
+\begin{tabular}{@{}lp{58mm}lp{30mm}l@{}}
 \toprule
-class & order & error & frozen time / fast time\\
+class & order & error & held-out & time\\
 \midrule
-self & regular 5, 4, 4, 6; other 6, 5, 4, 11 & $3\cdot10^{-4}$ & not measured\\
-edge & 5, 5, 5, 5 & $6\cdot10^{-5}$ & 6 to 10\\
-vertex & regular 5, 4, 5, 4; other 5, 8, 9, 6; angle row 5, 10, 14, 9 & $3\cdot10^{-4}$ & not measured\\
-near & outer base 6 ($p=1$), 8; remainder $6\times6$ & $3\cdot10^{-5}$ & 5\\
-far & degree \code{fast\_d}, Table~\ref{tab:cv-fastd} & $5\cdot10^{-4}$ & 1.5 to 4\\
+self & regular 5, 4, 4, 6; other 6, 5, 4, 11 & $3\cdot10^{-4}$ & $10^{-4}$ & ---\\
+edge & 5, 5, 5, 5 & $6\cdot10^{-5}$ & band 2 $5\cdot10^{-4}$, band 3 $8\cdot10^{-3}$ & 6 to 10\\
+vertex & regular 5, 4, 5, 4; other 5, 8, 9, 6; angle row 5, 10, 14, 9 & $3\cdot10^{-4}$ & band 1 $5\cdot10^{-4}$ & ---\\
+near & outer base 6 ($p=1$), 8; remainder $6\times6$ & $3\cdot10^{-5}$ & $4\cdot10^{-5}$ & 5\\
+far & degree \code{fast\_d}, Table~\ref{tab:cv-fastd} & $5\cdot10^{-4}$ & $5.4\cdot10^{-4}$ & 1.5 to 4\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2826,13 +2835,11 @@ $r$ bands and degrees: Table~\ref{tab:cv-ffar}.}\label{tab:cv-ffacc}
 item & result\\
 \midrule
 frozen table & each of the 126 cells (3 $p$, 6 $\kappa_d$ bands, 7 $r$ bands) $\le3\cdot10^{-7}$ on the 24 seeds\\
-hold-out & table frozen on 20 of 24 seeds; the other 4 seeds (10\,335 cases): 3 of 126 cells above
-$10^{-6}$, largest $1.5\cdot10^{-6}$ (rotated source, $r=0.25$, sagitta 0.15 on both triangles)\\
-fast preset & $\kappa_d<4$, all bands: $3\cdot10^{-4}$ (held-out $5.4\cdot10^{-4}$)\\
-far points & $r\ge0.3$ (below: near route); degree at least 36 ($r<0.45$; 243 points), 32 ($r<0.6$), 18
-($r\ge0.6$; rotated source: 20, 22, 24 for $\kappa_d\le8$, $\le12$, $\le16$); error per point and quantity against
-product rule $48\times48$, held-out set of 37\,800 points with $r\ge0.6$ ($p=1$ to 3, plain and rotated,
-$\kappa_d\le16$): $\le6.1\cdot10^{-7}$; $r<0.6$: $\le10^{-8}$\\
+hold-out & table frozen on 20 of 24 seeds; the other 4 seeds and three corpora with face-on, coplanar and
+strongly curved pairs: Table~\ref{tab:cv-ffar} (seven raised cells, curvature rule)\\
+far points & degrees of Table~\ref{tab:cv-nord}; per point and quantity against product rule $48\times48$,
+37\,800 held-out points ($r\ge0.6$, $p=1$ to 3, plain and rotated, $\kappa_d\le16$): $\le6.1\cdot10^{-7}$;
+$r<0.6$: $\le10^{-8}$\\
 plane wave & 6 directions, against product rule $30\times30$: $\le1.5\cdot10^{-7}$\\
 \bottomrule
 \end{tabular}
@@ -2882,11 +2889,8 @@ item & content\\
 \eqref{eq:cv-potl}, \eqref{eq:cv-grad} per source function: \code{a} $=\vc A$, \code{gphi}
 $=\nabla\Phi$, \code{c} $=\vc C$ $(3,\mathtt{nbf},\mathtt{npts})$; \code{phi} $(\mathtt{nbf},\mathtt{npts})$.
 Points off the surface\\
-point class & $r$ = least distance to 28 samples of the triangle over the chord diameter. $r<0.3$:
-extraction with add-back (\code{pm\_cnear}); else the far rule of Table~\ref{tab:cv-ffar}, degree at
-least 36 ($r<0.45$), 32 ($r<0.6$)\\
-near remainder & points per dimension by true distance and $k d$: Table~\ref{tab:cv-nord}.
-\code{order} $>0$: that number, at most 32\\
+point class & $r$ = least distance to 28 samples of the triangle over the chord diameter; class and
+orders: Table~\ref{tab:cv-nord}. \code{order} $>0$: near remainder points, at most 32\\
 \code{peakmom\_eval\_pw\_curved} & arguments \code{x}, \code{kre}, \code{kim}, \code{fam}, \code{p},
 \code{nbf}, \code{fh}, \code{dh}, \code{rot}, \code{ndir}, \code{dirs}, \code{order}. Output
 \code{pmom} $(3,\mathtt{nbf},\mathtt{ndir})=\int\vc f\,e^{\ii k\hat{\vc d}\cdot\vc y}\dd S$;
@@ -3121,7 +3125,7 @@ partner across the film at gap $d$: a weak near route sets the error. Two \code{
 \code{python3 layered.py -{}-spec coated.json -{}-geo flat,curved -{}-levels 1,2 [-{}-p 2] [-{}-order -1]}.
 \begin{table}[H]
 \centering
-\caption{Coated-sphere model ($e^{-\ii\omega t}$; the owner's $e^{+j\omega t}$ values conjugated).}\label{tab:cv-coatspec}
+\caption{Coated-sphere model ($e^{-\ii\omega t}$; reference $e^{+j\omega t}$ values conjugated).}\label{tab:cv-coatspec}
 \begin{tabular}{@{}lp{100mm}@{}}
 \toprule
 item & value\\

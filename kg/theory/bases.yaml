@@ -24,5 +24,5 @@
   src: [kernel/src/pm_compose.f90#pm_tested_pair, kernel/src/pm_compose_l.inc,
         kernel/src/pm_compose_k.inc, kernel/src/pm_compose_lg.inc, kernel/src/pm_compose_kg.inc]
   uses: [theory.op.L, theory.op.nL, theory.op.K, theory.op.nK, route.classify,
-         basis.rwg, basis.nxrwg, basis.tables]
+         basis.rwg, basis.nxrwg, basis.tables, struct.family]
   tests: [test.operators]

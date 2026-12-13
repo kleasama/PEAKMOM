@@ -2,7 +2,7 @@
   is: "r < 0.25, no shared vertex: outer rule over T of static closed form plus smooth remainder"
   doc: [sec:near, fig:near]
   src: [kernel/src/pm_near.f90#pm_near_tri, kernel/src/pm_near.f90#pm_near_edge]
-  uses: [route.static, orders.near, orders.kd_band, quad.sinh]
+  uses: [route.static, route.near.thin, orders.near, orders.kd_band, quad.sinh, quad.product, quad.fastmath]
   tests: [test.accuracy, test.operators]
 - id: route.near.thin
   is: "thin T' (shape_cond): rays from the sharpest vertex, exact static moments per ray"
@@ -13,4 +13,5 @@
   is: even powers of ikR to z^6 (S), z^8 (S') in closed form; C^6 remainder by rule
   doc: [sec:static, eq:exta, eq:extc, eq:sj, eq:spj, eq:m00, eq:mab, fig:static, tab:static]
   src: [kernel/src/pm_static.f90#pm_static_eval]
+  uses: [quad.fastmath]
   reuse: true

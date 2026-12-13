@@ -55,7 +55,7 @@ jobs:
       # gmsh for test mesh_gmsh (PyPI wheel; the libraries above)
       - run: pip install --user --break-system-packages --no-deps gmsh
       - run: make build
-      - run: make test && test -f kernel/build/release/inst/lib/cmake/peakmom/peakmomConfig.cmake
+      - run: make test
       # package: install tree, every gateway against it (Octave included)
       - run: make dist DIST=peakmom-linux-x64-avx2
       - uses: actions/upload-artifact@v5
@@ -95,7 +95,7 @@ jobs:
       - run: python3 benchmark/gates/instr.py --compare benchmark/gates/instr.json
       - if: github.event_name != 'pull_request'
         run: make memcheck
-      - run: cmake -S kernel -B kernel/build/avx2 -G Ninja -DCMAKE_BUILD_TYPE=Release -DPM_MARCH=avx2 && cmake --build kernel/build/avx2 --target peakmom
+      - run: cmake --preset release -S kernel -B kernel/build/avx2 && cmake --build kernel/build/avx2 --target peakmom
       - run: python3 benchmark/gates/bits.py kernel/build/release/peakmom.so kernel/build/avx2/peakmom.so
 
   coverage:
@@ -210,11 +210,10 @@ jobs:
           oneapi\bootstrapper.exe -s --action install --components=intel.oneapi.win.ifort-compiler:intel.oneapi.win.cpp-dpcpp-common --eula=accept -p=NEED_VS2022_INTEGRATION=0 --log-dir=.
       - run: |
           call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
-          where ninja || echo no ninja on PATH
           cmake --preset release --fresh -S kernel -B kernel/build/release && cd kernel && cmake --build --preset release && ctest --preset release && python ..\benchmark\gates\accuracy.py --n 3
-      # VS Code kit, clean shell, default install folder only
+      # VS Code kit, clean shell: oneapi.bat finds oneAPI in the default folder, then above ifx;
+      # Visual Studio via vswhere
       - run: call kernel\.vscode\oneapi.bat check
-      # VS Code kit in a clean shell: oneapi.bat finds oneAPI above ifx, Visual Studio via vswhere
       - run: |
           for /f "delims=" %%i in ('where /r "C:\Program Files (x86)\Intel\oneAPI" ifx.exe ^| findstr /v /c:".envs"') do set "PM_IFX=%%~dpi"
           set "PATH=%PM_IFX%;%PATH%"

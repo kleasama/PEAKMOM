@@ -164,12 +164,11 @@ contains
       do i = 1, 5
         call flat(i)
       end do
-    case ('near_reference')
+    case ('reference')
       call near_reference()
+      call point_reference()
     case ('near_orders')
       call near_orders()
-    case ('point_reference')
-      call point_reference()
     case ('touch_1', 'touch_2', 'touch_3')
       call touch(p)
     case ('tables_1', 'tables_2', 'tables_3')
@@ -179,7 +178,6 @@ contains
     case ('mild')
       call mild(1)
       call mild(2)
-    case ('mild_path')
       call mild_path()
     case ('status')
       call status()
@@ -310,8 +308,7 @@ contains
     if (ic.eq.5) s = vs
     st = blocks(t, s, kc, rwg, nxrwg, 15, 0, zp, rp)
     st = st + cblocks(cnodes(t, 0.0_dp), cnodes(s, 0.0_dp), kc, 15, 0, z, r, nxrwg)
-    call check(st.eq.0, 'flat pair, rotated source: status')
-    call blocks_close(z, zp, merge(1.0e-8_dp, 1.0e-6_dp, ic.le.3), 1.0_dp, &
+    call blocks_close(st, z, zp, merge(1.0e-8_dp, 1.0e-6_dp, ic.le.3), 1.0_dp, &
          'flat pair, rotated source, equals planar', .true.)
     call check(maxval(abs(r - rp)).lt.1.0e-12_dp, 'identity terms equal the planar entry')
     if (ic.eq.1) call check(maxval(abs(rp)).gt.1.0e-3_dp, 'self pair: identity terms set')
@@ -335,8 +332,8 @@ contains
 
     st = cblocks(cnodes(vt, near_bulge(1)), cnodes(vt + [near_shift, near_shift, &
          near_shift], near_bulge(2)), kc, 15, 0, z, r, nxrwg)
-    call check(st.eq.0, 'near pair, rotated source: status')
-    call blocks_close(z, refb, 1.0e-9_dp, 0.0_dp, 'near pair, rotated, equals fine rules')
+    call blocks_close(st, z, refb, 1.0e-9_dp, 0.0_dp, &
+         'near pair, rotated, equals fine rules')
 
 ! Finished
     return
@@ -361,8 +358,8 @@ contains
     xs(3, :) = xs(3, :) + 0.03_dp
     st = cblocks(xt, xs, kh, 15, 0, z, r, nxrwg) + &
          cblocks(xt, xs, kh, 15, 28, zr, r, nxrwg)
-    call check(st.eq.0, 'close pair, rotated source: status')
-    call blocks_close(z, zr, 1.0e-7_dp, 0.0_dp, 'close pair, rotated: frozen equals 28')
+    call blocks_close(st, z, zr, 1.0e-7_dp, 0.0_dp, &
+         'close pair, rotated: frozen equals 28')
     st = cblocks(xt, xs, kc, 15, -1, z, r, nxrwg) + &
          cblocks(xt, xs, kc, 15, 28, zr, r, nxrwg)
     call check(st.eq.0 .and. rel([z], [zr]).lt.1.0e-3_dp .and. &
@@ -391,13 +388,13 @@ contains
     end do
     st = peakmom_eval_point_curved(x, kcr, kci, nxrwg, 1, 3, c_null_ptr, c_null_ptr, &
          2, pts, 0, a, phi, g, c)
-    call check(st.eq.0, 'rotated point potentials: status')
     ! Phi is small against A (zero on a flat triangle): bounds on the scale of A and C.
     do i = 1, 2
       tol = merge(2.0e-6_dp, 5.0e-7_dp, i.eq.1)
       sa = tol*maxval(abs(refa(:, :, i)))
       sc = tol*maxval(abs(refc(:, :, i)))
-      call check(maxval(abs(a(:, :, i) - refa(:, :, i))).lt.sa, 'A equals the rule')
+      call check(st.eq.0 .and. maxval(abs(a(:, :, i) - refa(:, :, i))).lt.sa, &
+           'A equals the rule')
       call check(maxval(abs(phi(:, i) - refphi(:, i))).lt.sa, 'Phi equals the rule')
       call check(maxval(abs(g(:, :, i) - refg(:, :, i))).lt.sc, &
            'grad Phi equals the rule')
@@ -426,9 +423,8 @@ contains
 
     st = cblocks(snodes(1), snodes(is), kc, 15, 0, z, r, nxrwg)
     st = st + cblocks(snodes(1), snodes(is), kc, 15, 24, zr, rr, nxrwg)
-    call check(st.eq.0, 'curved touching pair, rotated source: status')
-    call blocks_close(z, zr, 1.0e-7_dp, 1.0_dp, 'touching, rotated: frozen equals 24', &
-         .true.)
+    call blocks_close(st, z, zr, 1.0e-7_dp, 1.0_dp, &
+         'touching, rotated: frozen equals 24', .true.)
     if (is.eq.1) then
       st = peakmom_eval_tested_pair_curved(snodes(1), snodes(1), kcr, kci, rwg, rwg, &
            1, 3, 3, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 12, 0, c_null_ptr, &
@@ -466,7 +462,7 @@ contains
     complex(dp), target :: z(nb, nb, 4), zr(nb, nb, 4), y(3, 3, 4)
     complex(dp) :: yr(3, 3, 4)
     real(dp) :: xt(3, 6), xs(3, 6), rr(3, 3, 2), l
-    integer :: a, j, st, ic, io
+    integer :: a, j, st, so, ic, io
 
     if (p.eq.1) then
       xt = cnodes(vt, near_bulge(1))
@@ -499,10 +495,13 @@ contains
              c_loc(dh(1, 1)), 15, merge(0, 24, io.eq.1), c_loc(zr(1, 1, 1)), &
              c_loc(zr(1, 1, 2)), c_loc(zr(1, 1, 3)), c_loc(zr(1, 1, 4)), &
              c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
-        call check(st.eq.0, 'rotated tables: status')
-        if (io.eq.1) z = zr
+        if (io.eq.1) then
+          z = zr
+          so = st
+        end if
       end do
-      call blocks_close(z, zr, 1.0e-6_dp, 0.0_dp, 'rotated tables: frozen equals 24')
+      call blocks_close(so + st, z, zr, 1.0e-6_dp, 0.0_dp, &
+           'rotated tables: frozen equals 24')
     end do
 
 ! Finished
@@ -567,15 +566,16 @@ contains
     do i = 1, 3
       pts(:, i) = sum(x(:, 4:6), 2)/3 + hp(i)*nn/norm2(nn)
     end do
+    st = 0
     do j = 1, 2
-      st = peakmom_eval_point_curved(x, kcr, kci, merge(rwg, nxrwg, ifam.eq.1), 1, &
+      st = st + peakmom_eval_point_curved(x, kcr, kci, merge(rwg, nxrwg, ifam.eq.1), 1, &
            3, c_null_ptr, c_null_ptr, 3, pts, merge(0, 32, j.eq.1), a(:, :, :, j), &
            phi(:, :, j), g(:, :, :, j), c(:, :, :, j))
-      call check(st.eq.0, 'mild band: status')
     end do
     do i = 1, 3
       sc = 1.0e-8_dp*maxval(abs(a(:, :, i, 2)))
-      call check(maxval(abs(a(:, :, i, 1) - a(:, :, i, 2))).lt.sc, 'mild band: A')
+      call check(st.eq.0 .and. maxval(abs(a(:, :, i, 1) - a(:, :, i, 2))).lt.sc, &
+           'mild band: A')
       call check(maxval(abs(phi(:, i, 1) - phi(:, i, 2))).lt.sc, 'mild band: Phi')
       sc = 1.0e-8_dp*maxval(abs(c(:, :, i, 2)))
       call check(maxval(abs(g(:, :, i, 1) - g(:, :, i, 2))).lt.sc, 'mild band: grad Phi')
@@ -672,19 +672,19 @@ contains
     do i = 1, 6
       xs(:, i) = x(:, i) + near_shift
     end do
+    st = 0
     do i = 1, 2
       op = merge(1, 15, i.eq.1)
-      st = peakmom_eval_tested_pair_curved(cnodes(vt, near_bulge(1)), xs, kcr, kci, &
+      st = st + peakmom_eval_tested_pair_curved(cnodes(vt, near_bulge(1)), xs, kcr, kci, &
            rwg, rwg, 1, 3, 3, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, op, 8, &
            c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), &
            c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
-      call check(st.eq.0, 'mild path: near pair status')
       do j = 1, merge(1, 4, i.eq.1)
         sp(j + i - 1) = sum(wv*z(:, :, j))
       end do
     end do
     do j = 1, 5
-      call check(abs(sp(j) - refp(j)).lt.1.0e-11_dp*abs(refp(j)), &
+      call check(st.eq.0 .and. abs(sp(j) - refp(j)).lt.1.0e-11_dp*abs(refp(j)), &
            'mild path: near pair checksum')
     end do
 
