@@ -39,7 +39,7 @@ jobs:
       - timeout-minutes: 20
         run: |
           mkdir -p ~/apt/partial
-          $APT update && $APT -o Dir::Cache::Archives=$HOME/apt install -y --no-install-recommends $GNU g++ python3-numpy python3-mpmath python3-scipy python3-coverage python3-yaml octave octave-dev
+          $APT update && $APT -o Dir::Cache::Archives=$HOME/apt install -y --no-install-recommends $GNU g++ python3-numpy python3-mpmath python3-scipy python3-coverage python3-yaml octave octave-dev libglu1-mesa libxcursor1 libxinerama1 libxft2
       - if: always()
         run: sudo rm -rf ~/apt/partial ~/apt/lock && sudo chown -R "$USER" ~/apt
       - if: always()
@@ -52,6 +52,8 @@ jobs:
       - run: python3 kernel/src/gen/gen_tables.py /tmp/pm_tables.f90 && cmp /tmp/pm_tables.f90 kernel/src/pm_tables.f90
       # Fortran lines <= 90, comments too (gfortran does not check comments)
       - run: "! grep -nE '^.{91,}' kernel/src/*.f90 kernel/src/*.inc kernel/test/*.f90"
+      # gmsh for test mesh_gmsh (PyPI wheel; the libraries above)
+      - run: pip install --user --break-system-packages --no-deps gmsh
       - run: make build
       - run: make test && test -f kernel/build/release/inst/lib/cmake/peakmom/peakmomConfig.cmake
       # package: install tree, every gateway against it (Octave included)
@@ -68,6 +70,7 @@ jobs:
       - run: python3 benchmark/sphere/layered.py
       - run: python3 benchmark/pifa/conformal.py
       - run: python3 benchmark/patch/inset.py
+      - run: python3 benchmark/mesh_core/mesh.py
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/benchmark/examples/plate.py" | grep -F '0 deg) =  10.229'
 
   # SSE2 build (valgrind lacks some AVX2 forms): vectorised hot loops, callgrind counts,
