@@ -68,3 +68,14 @@
   doc: [sec:model, eq:stack]
   src: [benchmark/mom_core/model.py#Stack, benchmark/mom_core/model.py#medium]
   tests: [bench.model_check]
+- id: bench.case
+  is: "case files: npz arrays, json labels; Case.model() gives Model, gaps; refuses junctions between parts"
+  doc: [sec:case, tab:case]
+  src: [benchmark/mesh_core/case.py#Case, benchmark/mesh_core/case.py#read]
+  uses: [bench.model, bench.interface, bench.gap, bench.junction]
+  tests: [bench.case_check]
+  reuse: true
+- id: bench.case_check
+  is: ctest mesh; Z, rhs, port current bitwise equal after write and read; junction refusal; json, csv
+  doc: [sec:case, tab:suites]
+  src: [benchmark/mesh_core/test_case.py]

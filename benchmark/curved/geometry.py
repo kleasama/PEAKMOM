@@ -52,7 +52,7 @@ class Mesh:
             mid = [(V[:, (l + 1) % 3] + V[:, (l + 2) % 3])/2 for l in range(3)]
         if surface is not None:
             mid = [surface(m) for m in mid]
-        nodes = np.stack([V[:, 0], V[:, 1], V[:, 2]] + mid, 1)
+        self.nodes = nodes = np.stack([V[:, 0], V[:, 1], V[:, 2]] + mid, 1)            # (nt, 6, 3)
         self.c = np.einsum('mi,tic->tmc', np.linalg.inv(monomials(NODES6, 2)), nodes)      # (nt, 6, 3)
 
     def y(self, t, u):

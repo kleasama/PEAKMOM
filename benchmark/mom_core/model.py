@@ -131,7 +131,7 @@ class _Set:
 
 class Model:
     def __init__(self, k0, media):
-        self.k0 = k0
+        self.k0, self.media = k0, list(media)
         self.k, self.eta = [], []
         for eps, mu in media:
             m = np.sqrt(complex(eps)*complex(mu))
