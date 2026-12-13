@@ -55,7 +55,8 @@ MATLAB or Octave: `cd share/peakmom; addpath(build_mex()); addpath('examples'); 
 make build test     # gfortran >= 13, gcc, CMake >= 3.22, Ninja; libraries in lib/
 make dist           # install to dist/peakmom, then every gateway against it
 ```
-Intel: ifx and icx on `PATH` (Windows, VS Code: kit `oneAPI ifx icx`). SIMD: `MARCH=avx2|sse2|native`.
+Windows: MSYS2 UCRT64 gfortran, or Intel ifx and icx on `PATH`; VS Code kits in `kernel/.vscode`.
+SIMD: `MARCH=avx2|sse2|native`.
 
 ## Handbook
 

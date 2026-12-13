@@ -1,10 +1,8 @@
 @if not defined PM_ECHO echo off
-rem Intel oneAPI + Visual Studio environment for ifx, icx, link and Ninja.
-rem Order: ONEAPI_ROOT; setvars.bat, oneapi-vars.bat or env\vars.bat above ifx on PATH; the
-rem default install folder;
-rem vcvars64.bat via vswhere.  Any drive or mounted VHD: the walk is by path text and stops at
-rem the drive root.  "oneapi.bat check" reports OK or what is missing.
-rem Other batch files are called outside ( ) blocks: PATH holds "(x86)".
+rem oneAPI + Visual Studio environment for ifx, icx, link, ninja.  "oneapi.bat check": OK or
+rem what is missing.  Search: ONEAPI_ROOT; setvars.bat, oneapi-vars.bat or env\vars.bat above
+rem ifx on PATH (any drive, up to the root); default folder; vcvars64.bat via vswhere.
+rem Call other batch files outside ( ) blocks: PATH holds "(x86)".
 set "PM_SV="
 set "PM_IFXD="
 if defined ONEAPI_ROOT call :try "%ONEAPI_ROOT%\setvars.bat"
