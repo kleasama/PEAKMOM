@@ -15,8 +15,9 @@ except (ImportError, OSError):
     sys.exit(77)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'sphere')]
+sys.path[:0] = [HERE] + [os.path.join(HERE, os.pardir, d) for d in ('sphere', 'pifa')]
 import case as ca                   # noqa: E402
+import conformal as cf              # noqa: E402
 import layered                      # noqa: E402
 import mesh as me                   # noqa: E402
 import model as mo                  # noqa: E402
@@ -119,6 +120,30 @@ class Layered(unittest.TestCase):
         self.assertGreater(r['N'], 2000)
         self.assertEqual(layered.main(['--mesher', 'gmsh', '--n', '6', '--geo', 'curved', '--p', '2',
                                        '--max-far', '3e-3', '--json']), 0)
+
+
+class Pifa(unittest.TestCase):
+    def test_gmsh(self):
+        """conformal.py --mesher gmsh: flat sheet Feed carries the strip width; power balance; cylinder snap; raised
+        faces at h/2; Zin within 5 % of the grid mesh at size 0.03 (both tend to 7.9 + 8.1j at 0.015)."""
+        c = cf.gmsh_case(0.06, 1, True)
+        m, (fd,) = c.model()
+        self.assertIsInstance(fd, ca.Feed)
+        self.assertAlmostEqual(np.abs(fd.v).sum(), np.count_nonzero(fd.v), 12)     # curved: Piola flux 1 per edge
+        self.assertAlmostEqual(np.abs(cf.gmsh_case(0.06, 1, False).model()[1][0].v).sum(), cf.geo.FEED[1], 12)
+        names = [F['name'] for F in c.faces]
+        g = np.unique(c.T[c.label == names.index('ground')])
+        rad = np.hypot(c.P[g, 0], c.P[g, 2] + cf.geo.RC)
+        self.assertTrue(np.allclose(rad, cf.geo.RC))
+        self.assertTrue(np.allclose(np.hypot(c.mid[c.label == 0][..., 0], c.mid[c.label == 0][..., 2] + cf.geo.RC),
+                                    cf.geo.RC))
+        V = c.P[c.T]
+        ell = np.linalg.norm(V[:, [1, 2, 0]] - V, axis=2).max(1)
+        self.assertLess(ell[c.label == names.index('plate')].max(), 1.6*0.03)
+        r, q = cf.run(0.03, 1, False, mesher='gmsh'), cf.run(0.03, 1, False)
+        self.assertLess(abs(r['power_ratio'] - 1), 1e-8)
+        self.assertLess(abs(r['zin']/q['zin'] - 1), 0.05)
+        self.assertEqual(len(cf.main(['--mesher', 'gmsh', '--size', '0.1', '--geo', 'curved'])), 1)
 
 
 class Box(unittest.TestCase):

@@ -4,6 +4,7 @@ Lengths in wavelengths (k = 2 pi); e^{-iwt}.
 
     python3 pifa/conformal.py                        flat and curved, size 0.06, p 1
     python3 pifa/conformal.py --p 1,2 --png pifa.png also mesh and gain cuts (needs matplotlib)
+    python3 pifa/conformal.py --mesher gmsh          gmsh mesh by mesh_core, h = size (needs gmsh)
 """
 import argparse
 import json
@@ -14,7 +15,7 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HERE, os.pardir, 'curved')]
+sys.path[:0] = [os.path.join(HERE, os.pardir, d) for d in ('mom_core', 'curved', 'mesh_core')]
 import engine as en                # noqa: E402
 import model as mo                 # noqa: E402
 import pifa as geo                 # noqa: E402
@@ -42,6 +43,29 @@ def build(size, p=1, curved=True):
     return S, np.ptp(tri[:, :, 2], axis=1) > 0, tri[:, :, 2].max(1) > 0, on
 
 
+def gmsh_case(size, p=1, curved=True, stl=0.1):
+    """Case by mesh_core: STL solids ground, plate, wall, strip (sheets at stl wavelengths); ground and plate
+    snapped to their cylinders; port between ground and strip (a Feed); h = size, size/2 on the raised faces."""
+    import tempfile
+    import mesh as me
+    tri, _ = geo.sheets(stl)
+    a0 = -geo.GROUND[0]/2 + geo.WALL
+    flat = np.ptp(tri[:, :, 2], axis=1) == 0
+    part = dict(ground=flat & (tri[:, 0, 2] == 0), plate=flat & (tri[:, 0, 2] > 0),
+                wall=~flat & np.isclose(tri[:, 0, 0], a0), strip=~flat & np.isclose(tri[:, 0, 0], a0 + geo.FEED[0]))
+    d = tempfile.mkdtemp()
+    me.write_stl(os.path.join(d, 'pifa.stl'), {k: geo.to_space(tri[s]) for k, s in part.items()})
+    cyl = lambda r: dict(cylinder=[0, 0, -geo.RC, 0, 1, 0, r])
+    faces = {k: dict(kind='PEC', plus=0, minus=0, h=None if k == 'ground' else size/2,
+                     snap=cyl(geo.RC) if k == 'ground' else cyl(geo.RC + geo.HEIGHT) if k == 'plate' else None)
+             for k in part}
+    c, rows = me.mesh(dict(stl='pifa.stl', k0=K, p=p, curved=curved, n=1/size, regions=[dict(name='air', eps=1)],
+                           faces=faces, ports=[dict(name='feed', faces=['ground', 'strip'])]), d)
+    bad = [k for k, v, f in rows if f and v]
+    assert not bad, 'mesh checks: %s' % bad
+    return c
+
+
 def feed(S, strip, on):
     """Gap vector v: <f_n, E_gap> = V v_n; current into the strip v . x (edge unknowns from ground to strip)."""
     v = np.zeros(S.N)
@@ -57,14 +81,19 @@ def cut(phi, n=181):
     return np.degrees(th), np.stack([np.sin(th)*np.cos(phi), np.sin(th)*np.sin(phi), np.cos(th)], 1)
 
 
-def run(size=0.06, p=1, curved=True, order=0, threads=0):
-    """Input impedance (ohm), power check, gain cuts (dBi) and times."""
+def run(size=0.06, p=1, curved=True, order=0, threads=0, mesher='grid'):
+    """Input impedance (ohm), power check, gain cuts (dBi) and times; mesher 'grid' or 'gmsh'."""
     en.threads(threads)                                  # engine and solve
     t0 = time.time()
-    S, strip, up, on = build(size, p, curved)
-    m = mo.Model(K, [(1, 1)])
-    m.add(S, mo.Face('PEC', 0, 0))
-    v = feed(S, strip, on)
+    if mesher == 'gmsh':
+        c = gmsh_case(size, p, curved)
+        m, (fd,) = c.model()
+        v, S, up = fd.v, m.parts[0][0], c.label != [F['name'] for F in c.faces].index('ground')
+    else:
+        S, strip, up, on = build(size, p, curved)
+        m = mo.Model(K, [(1, 1)])
+        m.add(S, mo.Face('PEC', 0, 0))
+        v = feed(S, strip, on)
     t1 = time.time()
     Z = m.fill(order, threads)
     t2 = time.time()
@@ -79,7 +108,7 @@ def run(size=0.06, p=1, curved=True, order=0, threads=0):
         th, d = cut(phi)
         U = (np.abs(m.far(x, d, 0, order, threads))**2).sum(1)/(2*mo.ETA0)
         gain[name] = 10*np.log10(np.maximum(4*np.pi*U/pin, 1e-30))
-    return dict(size=size, p=p, curved=curved, triangles=S.nt, N=S.N, junction_rows=len(S.extra[0]),
+    return dict(size=size, p=p, curved=curved, mesher=mesher, triangles=S.nt, N=S.N, junction_rows=len(S.extra[0]),
                 zin=zin, power_ratio=float(prad/pin), theta=th, gain=gain, surface=S, raised=up,
                 fill_s=t2 - t1, solve_s=t3 - t2, total_s=time.time() - t0)
 
@@ -117,11 +146,12 @@ def main(argv=None):
     ap.add_argument('--geo', default='flat,curved', help='flat, curved or both (default)')
     ap.add_argument('--order', type=int, default=0, help='0 frozen orders, -1 fast preset')
     ap.add_argument('--threads', type=int, default=0, help='engine and solve threads (0: all)')
+    ap.add_argument('--mesher', default='grid', choices=('grid', 'gmsh'), help='grid (default) or gmsh (needs gmsh)')
     ap.add_argument('--png', help='write mesh and gain cuts to this file')
     ap.add_argument('--json', help='write results to this file')
     a = ap.parse_args(argv)
     print(en.thread_note(a.threads))
-    res = [run(a.size, int(p), g == 'curved', a.order, a.threads)
+    res = [run(a.size, int(p), g == 'curved', a.order, a.threads, a.mesher)
            for g in a.geo.split(',') for p in a.p.split(',')]
     print('| geo | p | triangles | N | Zin [ohm] | P_rad/P_in | fill s | solve s |\n|---|---|---|---|---|---|---|---|')
     for r in res:
