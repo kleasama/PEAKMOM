@@ -18,26 +18,26 @@
         kernel/src/pm_api.f90#peakmom_eval_tested_pair_curved,
         kernel/peakmom.h#peakmom_eval_tested_pair_curved]
   uses: [curved.family, curved.classify, curved.range, curved.far, curved.touch,
-         curved.near.outer, api.tested_pair]
+         curved.near.outer, curved.fast, curved.speed, api.tested_pair]
 - id: curved.range
   is: supported range of the frozen orders; invalid-argument and non-finite statuses
   doc: [tab:cv-range, tab:status]
   val: {kd_max: 16, gap_min: 1e-6, target: 1e-6}
   src: [kernel/src/pm_curved.f90#pm_ctested_pair, kernel/src/pm_curved.f90#kd_max,
         kernel/src/pm_curved.f90#gap_min]
-  uses: [curved.entry, orders.frozen]
+  uses: [orders.frozen]
 - id: curved.far
   is: far pairs; symmetric triangle rule of frozen degree by r, kd band and p
   doc: [tab:cv-ffar, tab:cv-ffacc, tab:cv-orders]
   val: {degree_p1: "10-26", degree_p3: "12-32", curved_band: "sagitta/chord > 0.1: 3 rules up", target: 1e-6}
   src: [kernel/src/pm_curved.f90#pm_cfar_degree, kernel/src/pm_curved.f90#far_blocks]
-  uses: [curved.entry, quad.tables, orders.frozen, route.far]
+  uses: [quad.tables, orders.frozen, route.far]
 - id: curved.touch
   is: self, edge, vertex pairs by sinh-mapped touching rules; line, direction, edge rule
   doc: [sec:cv-shape, eq:cv-sinh, tab:cv-frule, tab:cv-ftouch]
   src: [kernel/src/pm_curved.f90#touch_blocks, kernel/src/pm_curved.f90#line_rule,
         kernel/src/pm_curved.f90#direction_rule, kernel/src/pm_curved.f90#edge_rule]
-  uses: [curved.entry, curved.proto.touch, route.touch]
+  uses: [curved.touch.orders, curved.proto.touch, route.touch]
 - id: curved.touch.orders
   is: touching orders by kd band, shape q, pair angle and p
   doc: [tab:cv-fshape, tab:cv-orders]
@@ -45,7 +45,7 @@
         vertex_angle_row: "< 45 deg", target: 3e-7}
   src: [kernel/src/pm_curved.f90#pm_ctouch_order, kernel/src/pm_curved.f90#shape_q,
         kernel/src/pm_curved.f90#pair_angle, kernel/src/pm_curved.f90#sector_cos]
-  uses: [curved.touch, orders.frozen]
+  uses: [orders.frozen]
 - id: curved.near.frame
   is: nearest points of two quadratic maps; centres, centred frame, Newton steps
   doc: [sec:cv-near, tab:cv-fnear]
@@ -99,7 +99,7 @@
   val: {fast_kd: 4, entry_error: 3e-4}
   src: [kernel/src/pm_curved.f90#pm_cfast_far, kernel/src/pm_curved.f90#pm_cfast_touch,
         kernel/src/pm_curved.f90#fast_d]
-  uses: [curved.entry, orders.fast]
+  uses: [orders.fast]
 - id: curved.speed
   is: lanes of 4; touching constant side out; rank-1 sums; SIMD; stack <= 0.6 MB; time per pair
   doc: [sec:cv-speed, tab:cv-speed, tab:cv-instr, tab:cv-time]

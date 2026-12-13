@@ -24,7 +24,7 @@
 - id: api.status
   is: 0 ok, 1 null pointer, 2 invalid input, 3 non-finite input, 4 degenerate triangle
   doc: [tab:status]
-  uses: [geom.kinds]
+  uses: [geom.kinds, geom.check]
   tests: [test.api]
 - id: api.gateways
   is: C/C++, Fortran, Python, MATLAB bindings; exported symbols

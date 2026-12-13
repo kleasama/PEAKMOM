@@ -1,6 +1,6 @@
 """Knowledge-graph check and query.
 
-    python3 kg/check.py              check every node; exit 1 on a fault
+    python3 kg/check.py              check every node and uses cycles; exit 1 on a fault
     python3 kg/check.py --show ID    print a node, its edges and the nodes that point at it
 """
 import re
@@ -14,7 +14,7 @@ EDGES = ("uses", "tests")
 TEX = "docs/peakmom.tex"
 COVER = ("kernel/src/*", "kernel/src/gen/*", "kernel/peakmom*", "kernel/test/test_*", "kernel/test/gen/*",
          "benchmark/gates/*", "benchmark/sphere/*", "benchmark/pifa/*", "benchmark/patch/*",
-         "benchmark/mom_core/*", "benchmark/examples/*",
+         "benchmark/mom_core/*", "benchmark/mesh_core/*", "benchmark/examples/*",
          "benchmark/curved/*.py", ".github/workflows/*.yml",
          ".claude/agents/*.md", ".claude/skills/*/SKILL.md")
 
@@ -56,12 +56,32 @@ def check(root):
             used.add(path)
             if sym and not re.search(rf"\b{re.escape(sym)}\b", p.read_text(), re.I):
                 faults.append(f"{i}: src -> missing symbol {s}")
+    faults += cycles(nodes)
     for g in COVER:
         for p in sorted(root.glob(g)):
             r = p.relative_to(root).as_posix()
             if p.is_file() and r not in used:
                 faults.append(f"{r}: no node names this file")
     return faults
+
+
+def cycles(nodes):
+    """One fault per uses cycle found by depth-first search."""
+    state, out = {}, []
+
+    def visit(i, path):
+        state[i] = 1
+        for j in nodes[i].get("uses", []):
+            if state.get(j) == 1:
+                out.append("uses cycle: " + " -> ".join(path[path.index(j):] + [j]))
+            elif j in nodes and not state.get(j):
+                visit(j, path + [j])
+        state[i] = 2
+
+    for i in nodes:
+        if not state.get(i):
+            visit(i, [i])
+    return out
 
 
 def show(root, i):

@@ -1,0 +1,23 @@
+# benchmark/mesh_core: STL to case by gmsh; case files to the mom_core model.
+- id: bench.case
+  is: "case files: npz arrays, json labels; Case.model() gives Model, gaps; refuses junctions between parts"
+  doc: [sec:case, tab:case]
+  src: [benchmark/mesh_core/case.py#Case, benchmark/mesh_core/case.py#read]
+  uses: [bench.model, bench.interface, bench.gap, bench.junction]
+  tests: [bench.case_check]
+  reuse: true
+- id: bench.case_check
+  is: ctest mesh; Z, rhs, port current bitwise equal after write and read; junction refusal; json, csv
+  doc: [sec:case, tab:suites]
+  src: [benchmark/mesh_core/test_case.py]
+- id: bench.stl
+  is: "STL to case by gmsh: solid = face, h = lambda/n, facet orientation, snap, curved mids, ports, checks"
+  doc: [sec:stl, tab:stl, tab:meshcheck]
+  src: [benchmark/mesh_core/mesh.py#mesh, benchmark/mesh_core/mesh.py#check]
+  uses: [bench.case, curved.proto.geom]
+  tests: [bench.stl_check]
+  reuse: true
+- id: bench.stl_check
+  is: ctest mesh_gmsh; STL sphere vs series, orientation, size, ports, fatal checks, CLI
+  doc: [sec:stl, tab:suites]
+  src: [benchmark/mesh_core/test_mesh.py]
