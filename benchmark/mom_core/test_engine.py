@@ -332,6 +332,12 @@ class Rotated(unittest.TestCase):
         ref = Z[0].copy(order='F')
         en.block(ref, S, en.rotated(S), K, K=0.5)
         self.assertLess(np.linalg.norm(Z[1] - ref)/np.linalg.norm(ref), 1e-13)
+        c2 = np.concatenate([c[..., :6], np.zeros_like(c[..., :6]), c[..., :6]], -1)   # f into Z2 = f into Z
+        Z3, Z4 = (np.zeros((S.N, S.N), complex, order='F') for _ in range(2))
+        en.fill(Z3, S, [K], sl, c2, Z2=Z4)
+        self.assertTrue(np.array_equal(Z3, Z[0]) and np.array_equal(Z4, Z[0]))
+        with self.assertRaises(ValueError):
+            en.fill(Z3, S, [K], sl, c2, Z2=np.zeros((S.N, S.N), complex))
 
 
 class Threads(unittest.TestCase):

@@ -65,7 +65,7 @@ class Face:
         assert kind not in ('D', 'GIBC') or min(plus, minus) >= 0, kind + ' needs regions on both sides'
         assert kind != 'IBC' or min(plus, minus) < 0 <= max(plus, minus), 'IBC: one side in field'
         assert (z is not None) == (kind in ('IBC', 'GIBC')), 'z for IBC and GIBC only'
-        assert kind not in ('IBC', 'GIBC') or form == 'EFIE', 'IBC, GIBC: EFIE rows (n x f has no line charge)'
+        assert kind != 'GIBC' or plus != minus or form == 'EFIE', 'an open sheet takes EFIE only'
         self.kind, self.plus, self.minus, self.form, self.alpha, self.z = kind, plus, minus, form, alpha, z
 
 
@@ -125,6 +125,7 @@ class _Set:
         self.kind, self.face, self.sides, self.tri, self.dof = kind, face, sides, tri, dof
         self.N, self.edge, self.flux, self.off = N, edge, flux, 0
         self.zmap, self.zsh = (), 0     # impedance J sets: m = sum c n x J_j over (j, c); sheet Zsh/ETA0
+        self.proj = False               # m by RT projection G^-1 X (CFIE, MFIE rows), else by the n x f twin
 
 
 class Model:
@@ -135,7 +136,7 @@ class Model:
             m = np.sqrt(complex(eps)*complex(mu))
             self.k.append(k0*(m if m.imag >= 0 else -m))
             self.eta.append(ETA0*np.sqrt(complex(mu)/complex(eps)))
-        self.parts = []
+        self.parts, self._grams = [], {}
 
     def add(self, S, face, label=None):
         """Surface S as face; its normal points to face.plus.  With label (nt,): face is a list and triangle t
@@ -214,7 +215,7 @@ class Model:
             edge = np.concatenate([S.edge[:, :2], t0 + S.edge[:, 2:]], 1)
             new = [_Set(kd, face, sides, tri, dof, S.N, edge, S.flux) for kd, sides in kinds]
             for st, zm in zip(new, zmaps*len(new)):
-                st.zmap, st.zsh = zm, zsh
+                st.zmap, st.zsh, st.proj = zm, zsh, bool(zm) and face.form != 'EFIE'
             self.sets += new
         off = 0
         for st in self.sets:
@@ -236,6 +237,7 @@ class Model:
             else:
                 self.slots.append((np.zeros(0, int), np.zeros(0, int), np.zeros((0, self.nbf), int)))
         self.coef = np.zeros((nreg, ncls, ncls, 12), complex)  # source f, then n x f (impedance M)
+        self.cproj = np.zeros((nreg, ncls, ncls, 6), complex)  # projected impedance m of column set b
         self.wrhs = np.zeros((nreg, ncls, 4), complex)          # weights of <t,E>/ETA0, <t,H>, <nxt,E>/ETA0, <nxt,H>
         for r in range(nreg):
             for a, A in enumerate(self.sets):
@@ -251,7 +253,9 @@ class Model:
                     if B.zmap:                                  # M of B's side: K jump and E_t = tau n x M
                         cM = self._pair(A, B, r, sa[0][0]*sb[0], sa[0][1], False, 'M')
                         cM[IK] += self._weights(A, r)[0]*sa[0][1] if a == b else 0
-                        for j, cj in B.zmap:
+                        if B.proj:                              # RT projection (CFIE, MFIE)
+                            self.cproj[r, a, b] = cM
+                        for j, cj in (() if B.proj else B.zmap):
                             self.coef[r, a, j, 6:] += cj*cM
                 if A.zsh:                                       # sheet: E_t = Zsh J
                     self.coef[r, a, a, INK] += self._weights(A, r)[0]*A.zsh
@@ -314,10 +318,81 @@ class Model:
         if not self._built:
             self.build()
         Z = np.zeros((self.N, self.N), complex, order='F')
-        rot = self.coef[..., 6:].any()
-        self.sec = en.fill(Z, self.S, self.k, self.slots, self.coef, order, nthreads,
-                           en.rotated(self.S) if rot else None)
+        rot, pro = self.coef[..., 6:].any(), self.cproj.any()
+        Zm = np.zeros((self.N, self.N), complex, order='F') if pro else None   # Z_M: RT source m
+        coef = np.concatenate([self.coef, self.cproj], -1) if pro else self.coef
+        self.sec = en.fill(Z, self.S, self.k, self.slots, coef, order, nthreads, en.rotated(self.S) if rot else None,
+                           Zm)
+        if pro:                                                 # Z_J += c Z_M G^-1 X
+            for B in self.sets:
+                if B.proj:
+                    lu, X = self._gram(B)
+                    Y = lu.solve(np.ascontiguousarray(Zm[:, B.off:B.off + B.N].T), 'T').T
+                    for j, cj in B.zmap:
+                        C = self.sets[j]
+                        Z[:, C.off:C.off + C.N] += cj*(X.T @ Y.T).T
         return Z
+
+    def _gram(self, B):
+        """Sparse LU of the RT Gram G = <f, f> and the mixed Gram X = <f, n x f> of set B (self pairs:
+        identity terms of the kernel, one triangle at a time); cached per triangle set."""
+        import scipy.sparse as sp
+        import scipy.sparse.linalg as sl
+        key = (id(B.tri), id(B.dof))
+        if key not in self._grams:
+            Gt, Xt = self._gram_tri(B.tri)
+            rows, cols, g, x = [], [], [], []
+            for d, gt, xt in zip(B.dof, Gt, Xt):
+                u = np.flatnonzero(d)
+                sg = np.outer(np.sign(d[u]), np.sign(d[u]))
+                R, Cc = np.meshgrid(np.abs(d[u]) - 1, np.abs(d[u]) - 1, indexing='ij')
+                rows.append(R.ravel())
+                cols.append(Cc.ravel())
+                g.append((sg*gt[np.ix_(u, u)]).ravel())
+                x.append((sg*xt[np.ix_(u, u)]).ravel())
+            rows, cols = np.concatenate(rows), np.concatenate(cols)
+            G = sp.csc_matrix((np.concatenate(g).astype(complex), (rows, cols)), shape=(B.N, B.N))
+            X = sp.csr_matrix((np.concatenate(x), (rows, cols)), shape=(B.N, B.N))
+            self._grams[key] = (sl.splu(G), X)
+        return self._grams[key]
+
+    def _gram_tri(self, tri):
+        """<f_a, f_b>, <f_a, n x f_b> (len(tri), nbf, nbf) per triangle function.  Curved: Piola, f dS = J fh du,
+        Gauss-Legendre on the collapsed square (exact up to the rational 1/|J|, 1e-14 here); flat: the kernel's
+        identity terms."""
+        nb = self.nbf
+        if not self.curved:
+            ident = np.arange(1, nb + 1, dtype=np.int32)[None]
+            out = np.zeros((2, len(tri), nb, nb))
+            for i, t in enumerate(tri):
+                St = en.Surface(self.S.x[t:t + 1], self.S.tab[t:t + 1], ident, nb, self.p, False, self.S.fam)
+                for q, kw in enumerate((dict(nK=0, inK=1), dict(K=0, iK=1))):
+                    z = np.zeros((nb, nb), complex, order='F')
+                    en.block(z, St, St, 1.0, **kw)
+                    out[q, i] = z.real
+            return out
+        from basis import RT as CRT
+        from geometry import NODES6, monomials
+        s, w = np.polynomial.legendre.leggauss(self.p + 8)
+        s, w = (s + 1)/2, w/2
+        a, b = np.meshgrid(s, s, indexing='ij')
+        u = np.stack([a.ravel(), (b*(1 - a)).ravel()], 1)
+        wq = np.outer(w*(1 - s), w).ravel()
+        c = np.einsum('mi,tic->tmc', np.linalg.inv(monomials(NODES6, 2)), self.S.x[tri].reshape(-1, 6, 3))
+        yu = c[:, None, 1] + 2*u[None, :, :1]*c[:, None, 3] + u[None, :, 1:]*c[:, None, 4]
+        yv = c[:, None, 2] + u[None, :, :1]*c[:, None, 4] + 2*u[None, :, 1:]*c[:, None, 5]
+        nr = np.cross(yu, yv)
+        jd = np.linalg.norm(nr, axis=2)
+        val = CRT(self.p).eval(u)[0]                                  # (nbf, nq, 2)
+        f = val[None, ..., :1]*yu[:, None] + val[None, ..., 1:]*yv[:, None]   # f dS/du (nt, nbf, nq, 3)
+        nf = np.cross((nr/jd[..., None])[:, None], f)
+        W = wq[None]/jd
+        return (np.einsum('tq,taqc,tbqc->tab', W, f, f), np.einsum('tq,taqc,tbqc->tab', W, f, nf))
+
+    def mproj(self, x, B):
+        """Projected m of impedance set B (N,): sum c G^-1 X x_j."""
+        lu, X = self._gram(B)
+        return lu.solve(sum(cj*(X @ x[self.sets[j].off:self.sets[j].off + B.N]) for j, cj in B.zmap))
 
     def _sub(self, r):
         """Identity surface of the triangles of region r (one unknown per triangle function) and its rows."""
@@ -372,7 +447,7 @@ class Model:
         """J, M per triangle function (n,) of the currents that radiate in region r, on its identity surface."""
         Sr, tri = self._sub(r)
         pos = {t: i for i, t in enumerate(tri)}
-        J, M = np.zeros(Sr.N, complex), np.zeros(Sr.N, complex)
+        J, M, mp = np.zeros(Sr.N, complex), np.zeros(Sr.N, complex), {}
         stri, scls, sdof = self.slots[r]
         for i, (t, c) in enumerate(zip(stri, scls)):
             st = self.sets[c]
@@ -384,6 +459,10 @@ class Model:
                 J[o:o + self.nbf] += v
             else:
                 M[o:o + self.nbf] += ETA0*v
+            if st.proj and sig:
+                if c not in mp:
+                    mp[c] = self.mproj(x, st)
+                M[o:o + self.nbf] += ETA0*sig*np.where(d != 0, np.sign(d)*mp[c][np.abs(d) - 1 - st.off], 0)
         return Sr, J, M
 
     def mrot(self, x, r):
@@ -394,7 +473,7 @@ class Model:
         pos[tri] = np.arange(len(tri))
         out, hit = np.zeros(Sr.N, complex), False
         for st in self.sets:
-            sg = [s for rr, s, _ in st.sides if rr == r and s]
+            sg = [s for rr, s, _ in st.sides if rr == r and s and not st.proj]
             for j, cj in (st.zmap if sg else ()):
                 B, hit = self.sets[j], True
                 for t, d in zip(B.tri, B.dof):

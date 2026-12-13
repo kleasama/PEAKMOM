@@ -344,14 +344,72 @@ class Impedance(unittest.TestCase):
         self.assertTrue(np.array_equal(*Z))
 
     def test_errors(self):
-        for args, kw in ((('IBC', 0, -1, 'CFIE'), dict(z=1)), (('IBC', 0, 1), dict(z=1)), (('IBC', 0, -1), {}),
-                         (('GIBC', 0, -1), dict(z=1)), (('PEC', 0, -1), dict(z=1))):
+        for args, kw in ((('IBC', 0, 1), dict(z=1)), (('IBC', 0, -1), {}), (('GIBC', 0, -1), dict(z=1)),
+                         (('PEC', 0, -1), dict(z=1)), (('GIBC', 0, 0, 'MFIE'), dict(z=1))):
             with self.assertRaises(AssertionError):
                 mo.Face(*args, **kw)
         m = mo.Model(self.k0, [(1, 1), (1, 1)])
         m.add(self.S, [mo.Face('D', 0, 1), mo.Face('GIBC', 0, 1, z=1)], np.zeros(len(T), int))
         with self.assertRaises(AssertionError):
             m.build()
+
+    def test_cfie(self):
+        """CFIE and MFIE rows: m = -Zs G^-1 X j (RT projection); flat and curved, p = 1..3, against the series
+        (bounds: 1.5 times the measured error); flat p = 1 converges (level 1 -> 2); Zs = 0 is PEC (bitwise)."""
+        zs = 150 - 150j
+        ref = se.Layered(self.k0, [1.0], [(1, 1)], 'ibc', [PW], zs=zs).far(RH)
+        bound = {('flat', 1): 0.17, ('flat', 2): 0.11, ('flat', 3): 0.11, ('curved', 1): 0.09,
+                 ('curved', 2): 2.3e-3, ('curved', 3): 1.8e-3}
+        for (geo, p), b in bound.items():
+            S = en.flat(P, T, p) if geo == 'flat' else en.curved(P, T, p, UNIT)
+            for form in ('CFIE', 'MFIE'):
+                m = mo.Model(self.k0, [(1, 1)])
+                m.add(S, mo.Face('IBC', 0, -1, form, 0.3, z=zs))
+                self.assertLess(rel(self.far(m)[1], ref), b, (geo, p, form))
+        e = []
+        for lev in (1, 2):
+            P2, T2 = icosphere(lev)
+            m = mo.Model(self.k0, [(1, 1)])
+            m.add(en.flat(P2, T2, 1), mo.Face('IBC', 0, -1, 'CFIE', 0.3, z=zs))
+            e.append(rel(self.far(m)[1], ref))
+        self.assertGreater(e[0]/e[1], 3)
+        Z = []
+        for face in (mo.Face('IBC', 0, -1, 'CFIE', 0.3, z=0), mo.Face('PEC', 0, -1, 'CFIE', 0.3)):
+            m = mo.Model(self.k0, [(1, 1)])
+            m.add(self.S, face)
+            Z.append(m.fill())
+        self.assertTrue(np.array_equal(*Z))
+
+    def test_gibc_cfie(self):
+        """Closed lossy shell, CFIE on both sides: far field and inner fields against the sheet series."""
+        st = mo.Stack([(1, 1, 100.0, 0.01)])
+        m = mo.Model(self.k0, [(1, 1), (1, 1)])
+        m.add(self.S, mo.Face('GIBC', 0, 1, 'CFIE', 0.3, z=st))
+        x, F = self.far(m)
+        L = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: st.z(self.k0)})
+        self.assertLess(rel(F, L.far(RH)), 2e-3)
+        E, H = m.fields(x, 0.5*RH[:6], 1)
+        Er, Hr = L.fields(0.5*RH[:6])
+        self.assertLess(max(rel(E, Er), rel(H, Hr)), 2e-3)
+        self.assertEqual([S.proj for S in m.sets], [True, True])
+
+    def test_gram(self):
+        """Curved Gram and mixed Gram by quadrature equal the kernel identity terms on strongly curved
+        triangles (1e-13)."""
+        for p in (1, 2, 3):
+            S = en.curved(0.7*P + 0.1, T, p, lambda x: 0.1 + 0.7*UNIT((x - 0.1)/0.7))
+            m = mo.Model(self.k0, [(1, 1)])
+            m.add(S, mo.Face('PEC'))
+            m.build()
+            tri = np.arange(0, S.nt, 9)
+            G, X = m._gram_tri(tri)
+            ident = np.arange(1, m.nbf + 1, dtype=np.int32)[None]
+            for i, t in enumerate(tri):
+                St = en.Surface(S.x[t:t + 1], S.tab, ident, m.nbf, p, True, S.fam)
+                for R, kw in ((G[i], dict(nK=0, inK=1)), (X[i], dict(K=0, iK=1))):
+                    z = np.zeros((m.nbf, m.nbf), complex, order='F')
+                    en.block(z, St, St, 1.0, **kw)
+                    np.testing.assert_allclose(z.real, R, atol=1e-13*np.abs(R).max())
 
 
 class CurvedGap(unittest.TestCase):
