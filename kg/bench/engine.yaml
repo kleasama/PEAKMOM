@@ -55,3 +55,15 @@
   uses: [bench.engine]
   tests: [bench.model_check]
   reuse: true
+- id: bench.impedance
+  is: "IBC, GIBC faces: J only, M = -tau Z n x J / eta0 by the n x f twin; EFIE rows; sheet E_t = Zsh J"
+  doc: [sec:model, tab:faces, eq:ibcM, tab:ibc]
+  src: [benchmark/mom_core/model.py#_impedance, benchmark/mom_core/model.py#mrot,
+        benchmark/mom_core/engine.py#rotated, benchmark/mom_core/engine.c#pmb_fill]
+  uses: [bench.model, bench.stack]
+  tests: [bench.model_check, bench.engine_check]
+- id: bench.stack
+  is: thin layers (eps, mu, sigma, t) by normal-incidence ABCD; IBC Zs (PEC or conductor back), GIBC 2x2 Z
+  doc: [sec:model, eq:stack]
+  src: [benchmark/mom_core/model.py#Stack, benchmark/mom_core/model.py#medium]
+  tests: [bench.model_check]

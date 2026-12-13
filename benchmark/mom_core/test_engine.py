@@ -298,6 +298,42 @@ class Near(unittest.TestCase):
         self.assertLess(np.abs(Hm - Ej/eta).max(), 1e-12*np.abs(Hm).max())
 
 
+class Rotated(unittest.TestCase):
+    """n x f twin (en.rotated): <f, K(n x g)> = <n x g, K f> (K symmetric), i4K of n x g = -i4nK of g; far of the
+    twin = plane-wave moments of n x f; fill with a zero twin column = fill without the twin."""
+
+    def test_twin(self):
+        rh = UNIT(np.array([[0.3, -0.2, 0.9], [-0.7, 0.1, 0.2]]))
+        for name, S in SURF.items():
+            R = en.rotated(S)
+
+            def blk(T, Src, **c):
+                Z = np.zeros((S.N, S.N), complex, order='F')
+                en.block(Z, T, Src, K, **c)
+                return Z
+            a, b = blk(S, R, K=1), blk(S, S, nK=1).T
+            self.assertLess(np.linalg.norm(a - b)/np.linalg.norm(b), 1e-7, name)
+            i4 = blk(S, R, K=1, iK=1) - a
+            np.testing.assert_allclose(i4, -(blk(S, S, nK=1, inK=1) - blk(S, S, nK=1)), atol=1e-14)
+            self.assertGreater(np.abs(i4).max(), 0.1)
+            F = en.far(R, K, np.eye(S.N), rh)
+            np.testing.assert_allclose(F, np.transpose(en.pw(S, K, -rh, True), (2, 0, 1)), atol=1e-13)
+
+    def test_fill(self):
+        S = SURF['c2']
+        sl = [(np.arange(S.nt), np.zeros(S.nt, int), S.dof)]
+        c = np.zeros((1, 1, 1, 12), complex)
+        c[..., 0], c[..., 8] = 1.0, 0.5
+        Z = [np.zeros((S.N, S.N), complex, order='F') for _ in range(3)]
+        en.fill(Z[0], S, [K], sl, c[..., :6])
+        en.fill(Z[1], S, [K], sl, c, R=en.rotated(S))
+        en.fill(Z[2], S, [K], sl, c)                    # no twin: the n x f terms are skipped
+        self.assertTrue(np.array_equal(Z[0], Z[2]))
+        ref = Z[0].copy(order='F')
+        en.block(ref, S, en.rotated(S), K, K=0.5)
+        self.assertLess(np.linalg.norm(Z[1] - ref)/np.linalg.norm(ref), 1e-13)
+
+
 class PecSphere(unittest.TestCase):
     """EFIE on the C engine: far field against Mie; E and H vanish inside (extinction)."""
 

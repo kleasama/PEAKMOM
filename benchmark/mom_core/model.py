@@ -8,7 +8,10 @@ regions and its integral-equation control.  e^{-iwt}.
 
 Faces: 'D' (dielectric or magnetic interface): J and M shared by the sides, PMCHWT rows.  'PEC': J per side
 that faces a region (one J if both sides face the same region: sheet, EFIE); rows EFIE, MFIE or CFIE.
-'PMC': the dual, M per side; rows H-field IE, M-field IE or their mix.  Region -1: no field.
+'PMC': the dual, M per side; rows H-field IE, M-field IE or their mix.  'IBC' (one side in field, z = Zs or
+Stack): E_t = Zs n x H, J only, M = -Zs n x J by the n x f source (no M unknowns).  'GIBC' (two sides in field,
+z = Stack or 2 x 2 Z): E_t = Z11 J_a + Z12 J_b on side a (plus), Z21 J_a + Z22 J_b on side b, J per side;
+same region on both sides (open sheet): one J, E_t = Zsh J, Zsh = Z12 (thin sheet), EFIE.  Region -1: no field.
 Unknowns J and m = M/ETA0.  Rows: E-type over ETA0, H-type as they are.
 """
 import numpy as np
@@ -19,11 +22,51 @@ ETA0 = 376.730313668
 L, NL, K, NK, IK, INK = range(6)
 
 
+def medium(k0, eps, mu, sigma=0.0):
+    """k (Im >= 0), eta of relative eps, mu and conductivity sigma (S/m; lengths in m): eps + i sigma eta0/k0."""
+    eps = complex(eps) + 1j*sigma*ETA0/k0
+    m = np.sqrt(eps*complex(mu))
+    return k0*(m if m.imag >= 0 else -m), ETA0*np.sqrt(complex(mu)/eps)
+
+
+class Stack:
+    """Thin layers (eps_r, mu_r, sigma S/m, t m), first on the plus side; normal incidence (local) ABCD.
+    back: None (two-port, GIBC), 'PEC', or (sigma, mu_r) of a thick conductor (IBC).  No layers and a
+    conductor back: Leontovich of the bare metal."""
+
+    def __init__(self, layers=(), back=None):
+        self.layers, self.back = [tuple(L) for L in layers], back
+
+    def abcd(self, k0):
+        A = np.eye(2, dtype=complex)
+        for eps, mu, sig, t in self.layers:
+            k, eta = medium(k0, eps, mu, sig)
+            c, s = np.cos(k*t), np.sin(k*t)
+            A = A @ np.array([[c, -1j*eta*s], [-1j*s/eta, c]])
+        return A
+
+    def zs(self, k0):
+        """Input Zs (ohm) of the layers on the back."""
+        (a, b), (c, d) = self.abcd(k0)
+        if self.back == 'PEC':
+            return b/d
+        zb = medium(k0, 1, self.back[1], self.back[0])[1]
+        return (a*zb + b)/(c*zb + d)
+
+    def z(self, k0):
+        """2 x 2 Z (ohm): E_t of side a, b from the outward currents J_a, J_b."""
+        (a, b), (c, d) = self.abcd(k0)
+        return np.array([[a, a*d - b*c], [1, d]])/c
+
+
 class Face:
-    def __init__(self, kind, plus=0, minus=-1, form='EFIE', alpha=0.5):
-        assert kind in ('D', 'PEC', 'PMC') and form in ('EFIE', 'MFIE', 'CFIE')
-        assert kind != 'D' or min(plus, minus) >= 0, 'a dielectric face needs regions on both sides'
-        self.kind, self.plus, self.minus, self.form, self.alpha = kind, plus, minus, form, alpha
+    def __init__(self, kind, plus=0, minus=-1, form='EFIE', alpha=0.5, z=None):
+        assert kind in ('D', 'PEC', 'PMC', 'IBC', 'GIBC') and form in ('EFIE', 'MFIE', 'CFIE')
+        assert kind not in ('D', 'GIBC') or min(plus, minus) >= 0, kind + ' needs regions on both sides'
+        assert kind != 'IBC' or min(plus, minus) < 0 <= max(plus, minus), 'IBC: one side in field'
+        assert (z is not None) == (kind in ('IBC', 'GIBC')), 'z for IBC and GIBC only'
+        assert kind not in ('IBC', 'GIBC') or form == 'EFIE', 'IBC, GIBC: EFIE rows (n x f has no line charge)'
+        self.kind, self.plus, self.minus, self.form, self.alpha, self.z = kind, plus, minus, form, alpha, z
 
 
 class PlaneWave:
@@ -81,6 +124,7 @@ class _Set:
     def __init__(self, kind, face, sides, tri, dof, N, edge, flux):
         self.kind, self.face, self.sides, self.tri, self.dof = kind, face, sides, tri, dof
         self.N, self.edge, self.flux, self.off = N, edge, flux, 0
+        self.zmap, self.zsh = (), 0     # impedance J sets: m = sum c n x J_j over (j, c); sheet Zsh/ETA0
 
 
 class Model:
@@ -109,6 +153,7 @@ class Model:
         a, b = faces[0].plus, faces[0].minus
         assert a != b and min(a, b) >= 0, 'an interface needs two regions'
         assert all((F.plus, F.minus, F.form) == (a, b, 'EFIE') for F in faces), 'same regions, EFIE rows'
+        assert all(F.kind in ('D', 'PEC', 'PMC') for F in faces), 'interface faces: D, PEC, PMC'
         kind, row = np.array([F.kind for F in faces])[label], Face('D', a, b)
         mean = [(a, 1, 1), (b, -1, -1)]
         out = []
@@ -151,9 +196,12 @@ class Model:
                 self.sets += self._interface(S, faces, label, t0)
                 continue
             face = faces[0]
+            zmaps, zsh = [()], 0
             if face.kind == 'D':
                 sides = [(face.plus, 1, 1), (face.minus, -1, -1)]
                 kinds = [('J', sides), ('M', sides)]
+            elif face.kind in ('IBC', 'GIBC'):
+                kinds, zmaps, zsh = self._impedance(face, len(self.sets))
             else:
                 kd = 'J' if face.kind == 'PEC' else 'M'
                 if face.plus == face.minus:
@@ -164,7 +212,10 @@ class Model:
             xt, xd = S.extra
             tri, dof = t0 + np.concatenate([np.arange(S.nt), xt]), np.concatenate([S.dof, xd])
             edge = np.concatenate([S.edge[:, :2], t0 + S.edge[:, 2:]], 1)
-            self.sets += [_Set(kd, face, sides, tri, dof, S.N, edge, S.flux) for kd, sides in kinds]
+            new = [_Set(kd, face, sides, tri, dof, S.N, edge, S.flux) for kd, sides in kinds]
+            for st, zm in zip(new, zmaps*len(new)):
+                st.zmap, st.zsh = zm, zsh
+            self.sets += new
         off = 0
         for st in self.sets:
             st.off, off = off, off + st.N
@@ -184,24 +235,47 @@ class Model:
                 self.slots.append((tri[o], cls[o], dof[o]))
             else:
                 self.slots.append((np.zeros(0, int), np.zeros(0, int), np.zeros((0, self.nbf), int)))
-        self.coef = np.zeros((nreg, ncls, ncls, 6), complex)
+        self.coef = np.zeros((nreg, ncls, ncls, 12), complex)  # source f, then n x f (impedance M)
         self.wrhs = np.zeros((nreg, ncls, 4), complex)          # weights of <t,E>/ETA0, <t,H>, <nxt,E>/ETA0, <nxt,H>
         for r in range(nreg):
             for a, A in enumerate(self.sets):
-                sa = [(s, t) for rr, s, t in A.sides if rr == r]
+                sa = [(s, t) for rr, s, t in A.sides if rr == r and s]
                 if not sa:
                     continue
                 self.wrhs[r, a] = self._row(A, r, *sa[0])
                 for b, B in enumerate(self.sets):
-                    sb = [s for rr, s, _ in B.sides if rr == r]
-                    if sb:
-                        self.coef[r, a, b] = self._pair(A, B, r, sa[0][0]*sb[0], sa[0][1], a == b)
+                    sb = [s for rr, s, _ in B.sides if rr == r and s]
+                    if not sb:
+                        continue
+                    self.coef[r, a, b, :6] = self._pair(A, B, r, sa[0][0]*sb[0], sa[0][1], a == b)
+                    if B.zmap:                                  # M of B's side: K jump and E_t = tau n x M
+                        cM = self._pair(A, B, r, sa[0][0]*sb[0], sa[0][1], False, 'M')
+                        cM[IK] += self._weights(A, r)[0]*sa[0][1] if a == b else 0
+                        for j, cj in B.zmap:
+                            self.coef[r, a, j, 6:] += cj*cM
+                if A.zsh:                                       # sheet: E_t = Zsh J
+                    self.coef[r, a, a, INK] += self._weights(A, r)[0]*A.zsh
         self._built = True
+
+    def _impedance(self, face, n0):
+        """Current sets (kind, sides), maps m = sum c n x J_j and sheet Zsh/ETA0 of an IBC or GIBC face; set
+        indices from n0.  A side of a GIBC set in the other region has sigma 0 (columns only)."""
+        z = face.z
+        if face.kind == 'IBC':
+            zs = (z.zs(self.k0) if isinstance(z, Stack) else complex(z))/ETA0
+            r, tau = (face.plus, 1) if face.plus >= 0 else (face.minus, -1)
+            return [('J', [(r, 1, tau)])], [((n0, -tau*zs),)], 0
+        Z = (z.z(self.k0) if isinstance(z, Stack) else np.asarray(z, complex)*np.ones((2, 2)))/ETA0
+        a, b = face.plus, face.minus
+        if a == b:
+            return [('J', [(a, 1, 1)])], [()], Z[0, 1]
+        return ([('J', [(a, 1, 1), (b, 0, 1)]), ('J', [(b, 1, -1), (a, 0, -1)])],
+                [((n0, -Z[0, 0]), (n0 + 1, -Z[0, 1])), ((n0, Z[1, 0]), (n0 + 1, Z[1, 1]))], 0)
 
     def _weights(self, A, r):
         """(w1, w2): weights of the field IE and of the n x field IE of a PEC or PMC row in region r."""
         face, rho = A.face, self.eta[r]/ETA0
-        rho = rho if face.kind == 'PEC' else 1/rho
+        rho = rho if A.kind == 'J' else 1/rho
         al = dict(EFIE=1.0, MFIE=0.0, CFIE=face.alpha)[face.form]
         return al, (1 - al)*rho
 
@@ -210,28 +284,27 @@ class Model:
         if face.kind == 'D':
             return [sig, 0, 0, 0] if A.kind == 'J' else [0, sig, 0, 0]
         w1, w2 = self._weights(A, r)
-        return [w1, 0, 0, -tau*w2] if face.kind == 'PEC' else [0, w1, tau*w2, 0]
+        return [w1, 0, 0, -tau*w2] if A.kind == 'J' else [0, w1, tau*w2, 0]
 
-    def _pair(self, A, B, r, s, tau, same):
-        """Coefficients (L, nL, K, nK, i4K, i4nK) of row set A against column set B in region r; s: sigma_A
-        sigma_B; tau: side of A (+1 normal side)."""
+    def _pair(self, A, B, r, s, tau, same, bkind=None):
+        """Coefficients (L, nL, K, nK, i4K, i4nK) of row set A against column set B (as bkind) in region r;
+        s: sigma_A sigma_B; tau: side of A (+1 normal side)."""
         c = np.zeros(6, complex)
-        e = self.eta[r]/ETA0
-        kind = A.face.kind
-        if kind == 'D':
-            w1, w2, E = 1.0, 0.0, A.kind == 'J'
+        e, bJ = self.eta[r]/ETA0, (bkind or B.kind) == 'J'
+        if A.face.kind == 'D':
+            w1, w2 = 1.0, 0.0
         else:
-            (w1, w2), E = self._weights(A, r), kind == 'PEC'
-        if E:                                                  # E rows: eta L J + K M, over ETA0
-            c[L] += w1*s*(e if B.kind == 'J' else 0)
-            c[K] += w1*s*(0 if B.kind == 'J' else 1)
-            c[NK] += w2*tau*s*(1 if B.kind == 'J' else 0)      # <n x t, H>: K J - L M/eta
-            c[NL] += w2*tau*s*(0 if B.kind == 'J' else -1/e)
+            w1, w2 = self._weights(A, r)
+        if A.kind == 'J':                                      # E rows: eta L J + K M, over ETA0
+            c[L] += w1*s*(e if bJ else 0)
+            c[K] += w1*s*(0 if bJ else 1)
+            c[NK] += w2*tau*s*(1 if bJ else 0)                 # <n x t, H>: K J - L M/eta
+            c[NL] += w2*tau*s*(0 if bJ else -1/e)
         else:                                                  # H rows: -K J + L M/eta
-            c[K] += w1*s*(-1 if B.kind == 'J' else 0)
-            c[L] += w1*s*(0 if B.kind == 'J' else 1/e)
-            c[NL] += w2*tau*s*(e if B.kind == 'J' else 0)      # <n x t, E>: eta L J + K M
-            c[NK] += w2*tau*s*(0 if B.kind == 'J' else 1)
+            c[K] += w1*s*(-1 if bJ else 0)
+            c[L] += w1*s*(0 if bJ else 1/e)
+            c[NL] += w2*tau*s*(e if bJ else 0)                 # <n x t, E>: eta L J + K M
+            c[NK] += w2*tau*s*(0 if bJ else 1)
         c[IK] = -0.5*tau*c[K]                                  # jump of K on the side of A
         c[INK] = -0.5*tau*c[NK] + (w2 if same else 0)          # and <t, J> (<t, M>) of the n x IE
         return c
@@ -241,7 +314,9 @@ class Model:
         if not self._built:
             self.build()
         Z = np.zeros((self.N, self.N), complex, order='F')
-        self.sec = en.fill(Z, self.S, self.k, self.slots, self.coef, order, nthreads)
+        rot = self.coef[..., 6:].any()
+        self.sec = en.fill(Z, self.S, self.k, self.slots, self.coef, order, nthreads,
+                           en.rotated(self.S) if rot else None)
         return Z
 
     def _sub(self, r):
@@ -311,10 +386,46 @@ class Model:
                 M[o:o + self.nbf] += ETA0*v
         return Sr, J, M
 
+    def mrot(self, x, r):
+        """Impedance M = ETA0 sum c n x J_j in region r: coefficients (n,) of the n x f functions of the
+        identity surface (en.rotated); None if no impedance set radiates in r."""
+        Sr, tri = self._sub(r)
+        pos = np.full(self.S.nt, -1)
+        pos[tri] = np.arange(len(tri))
+        out, hit = np.zeros(Sr.N, complex), False
+        for st in self.sets:
+            sg = [s for rr, s, _ in st.sides if rr == r and s]
+            for j, cj in (st.zmap if sg else ()):
+                B, hit = self.sets[j], True
+                for t, d in zip(B.tri, B.dof):
+                    v = np.where(d != 0, np.sign(d)*x[B.off + np.abs(d) - 1], 0)
+                    out[pos[t]*self.nbf:(pos[t] + 1)*self.nbf] += ETA0*sg[0]*cj*v
+        return (en.rotated(Sr), out) if hit else None
+
+    def _curlA(self, q, r, pts, order, nthreads, n=1):
+        """curl A (n = 1) or i/(k eta) curl curl A (n = 2: H) of the impedance M q = (twin surface, M) at pts.
+        H by 4th-order differences of curl A, step 1e-3 of the distance to the nearest node: the n x f
+        source has no line charge, so the kernel's Phi of M is not used."""
+        C = (lambda y: en.near(q[0], self.k[r], q[1], y, order, nthreads)['C'][:, 0])
+        pts = np.atleast_2d(np.asarray(pts, float))
+        if n == 1:
+            return C(pts)
+        x = q[0].x.reshape(-1, 3)
+        h = 1e-3*np.sqrt(((pts[:, None] - x[None])**2).sum(2).min(1))[:, None]
+        D = np.zeros((len(pts), 3, 3), complex)                  # D[:, i] = d C / d x_i
+        for i in range(3):
+            e = np.eye(3)[i]*h
+            D[:, i] = (8*(C(pts + e) - C(pts - e)) - C(pts + 2*e) + C(pts - 2*e))/(12*h)
+        curl = np.stack([D[:, 1, 2] - D[:, 2, 1], D[:, 2, 0] - D[:, 0, 2], D[:, 0, 1] - D[:, 1, 0]], 1)
+        return 1j/(self.k[r]*self.eta[r])*curl
+
     def far(self, x, rhat, r=0, order=0, nthreads=0, gaps=()):
         """Far field F (nd, 3) in region r of the surface currents and gap line currents: E = F e^{ik r}/r."""
         Sr, J, M = self.currents(x, r)
         F = en.far_field(Sr, self.k[r], self.eta[r], J, M, rhat, order, nthreads)
+        q = self.mrot(x, r)
+        if q:
+            F = F + en.far_field(q[0], self.k[r], self.eta[r], None, q[1], rhat, order, nthreads)
         rhat, k = np.asarray(rhat, float).reshape(-1, 3), self.k[r]
         for g in gaps:
             self._bind(g)
@@ -461,6 +572,9 @@ class Model:
         region r."""
         Sr, J, M = self.currents(x, r)
         E, H = en.fields(Sr, self.k[r], self.eta[r], J, M, pts, order, nthreads)
+        q = self.mrot(x, r)
+        if q:
+            E, H = E - self._curlA(q, r, pts, order, nthreads), H + self._curlA(q, r, pts, order, nthreads, 2)
         k, eta, pts = self.k[r], self.eta[r], np.atleast_2d(pts)
         for g in gaps:
             self._bind(g)

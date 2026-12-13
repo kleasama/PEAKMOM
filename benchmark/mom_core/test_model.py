@@ -241,6 +241,118 @@ class Interface(unittest.TestCase):
             m.build()
 
 
+class Impedance(unittest.TestCase):
+    """IBC and GIBC faces (EFIE rows, M = -Zs n x J by the n x f source) against the impedance series;
+    Stack physics; zero impedance = PEC bitwise.  Curved p = 2, level 1."""
+    k0, S = 1.3, en.curved(P, T, 2, UNIT)
+
+    def far(self, m, src=(PW,)):
+        x = np.linalg.solve(m.fill(), m.rhs(list(src)))
+        return x, m.far(x, RH)
+
+    def test_stack(self):
+        k0, sg = self.k0, 1e6
+        lz = (1 - 1j)*np.sqrt(k0*mo.ETA0/(2*sg))                       # Leontovich, e^{-iwt}
+        d = np.sqrt(2/(k0*mo.ETA0*sg))                                  # skin depth
+        bare = mo.Stack([], (sg, 1)).zs(k0)
+        self.assertLess(abs(bare/lz - 1), 1e-8)           # displacement current: 2e-9
+        self.assertLess(abs(mo.Stack([(1, 1, sg, 12*d)], 'PEC').zs(k0)/bare - 1), 1e-9)     # thick layer
+        lay = (2.2, 1.1, 30.0, 0.05)
+        self.assertLess(abs(mo.Stack([lay], (sg, 1)).zs(k0)/mo.Stack([lay, (1, 1, sg, 12*d)], 'PEC').zs(k0) - 1),
+                        1e-9)
+        t = 1e-3*d                                                      # thin sheet: Z = 1/(sigma t)
+        np.testing.assert_allclose(mo.Stack([(1, 1, sg, t)]).z(k0)*sg*t, np.ones((2, 2)), rtol=1e-6)
+        a, b = (1, 1, 50.0, 0.02), (4.0, 2.0, 0.0, 0.03)
+        Z = mo.Stack([a, b]).z(k0)
+        np.testing.assert_allclose(Z, Z.T, rtol=1e-12)                 # reciprocal
+        np.testing.assert_allclose(mo.Stack([b, a]).z(k0), Z[::-1, ::-1], rtol=1e-12)
+        np.testing.assert_allclose(mo.Stack([a[:3] + (0.01,), a[:3] + (0.01,), b]).z(k0), Z, rtol=1e-12)
+        self.assertGreater(abs(Z[0, 0] - Z[1, 1]), 0.1*abs(Z[0, 0]))
+
+    def test_ibc(self):
+        zs = 150 - 150j
+        m = mo.Model(self.k0, [(1, 1)])
+        m.add(self.S, mo.Face('IBC', 0, -1, z=zs))
+        x, F = self.far(m)
+        L = se.Layered(self.k0, [1.0], [(1, 1)], 'ibc', [PW], zs=zs)
+        self.assertLess(rel(F, L.far(RH)), 3e-3)
+        pts = 1.4*RH[:6]
+        E, H = m.fields(x, pts, 0, [PW])
+        Er, Hr = L.fields(pts)
+        self.assertLess(max(rel(E, Er), rel(H, Hr)), 3e-3)
+        ref = se.Layered(self.k0, [1.0], [(1, 1)], 'pec', [PW]).far(RH)
+        self.assertGreater(rel(F, ref), 0.3)                            # not the PEC answer
+        Tf = T[:, ::-1]                                                 # field on the minus side
+        mf = mo.Model(self.k0, [(1, 1)])
+        mf.add(en.curved(P, Tf, 2, UNIT), mo.Face('IBC', -1, 0, z=zs))
+        self.assertLess(rel(self.far(mf)[1], F), 1e-10)
+
+    def test_ibc_stack(self):
+        """Coating on PEC as one input Zs; a Stack and its Zs give the same matrix; Zs = 0 is PEC."""
+        st = mo.Stack([(2.0, 1.0, 0.5, 0.05)], 'PEC')
+        Z = []
+        for z in (st, st.zs(self.k0)):
+            m = mo.Model(self.k0, [(1, 1)])
+            m.add(self.S, mo.Face('IBC', 0, -1, z=z))
+            Z.append(m.fill())
+        self.assertTrue(np.array_equal(*Z))
+        F = self.far(m)[1]
+        self.assertLess(rel(F, se.Layered(self.k0, [1.0], [(1, 1)], 'ibc', [PW], zs=st.zs(self.k0)).far(RH)), 3e-3)
+        Z = []
+        for face in (mo.Face('IBC', 0, -1, z=0), mo.Face('PEC', 0, -1)):
+            m = mo.Model(self.k0, [(1, 1)])
+            m.add(self.S, face)
+            Z.append(m.fill())
+        self.assertTrue(np.array_equal(*Z))
+
+    def test_gibc(self):
+        """Lossy shell as a two-sided sheet: far field and inner fields against the sheet series; Z = 0 is the
+        two-sided PEC face (bitwise)."""
+        st = mo.Stack([(1, 1, 100.0, 0.01)])
+        m = mo.Model(self.k0, [(1, 1), (1, 1)])
+        m.add(self.S, mo.Face('GIBC', 0, 1, z=st))
+        x, F = self.far(m)
+        L = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: st.z(self.k0)})
+        self.assertLess(rel(F, L.far(RH)), 3e-3)
+        pts = 0.5*RH[:6]
+        E, H = m.fields(x, pts, 1)
+        Er, Hr = L.fields(pts)
+        self.assertLess(max(rel(E, Er), rel(H, Hr)), 3e-3)
+        self.assertEqual([[s for _, s, _ in S.sides] for S in m.sets], [[1, 0], [1, 0]])
+        Z = []
+        for face in (mo.Face('GIBC', 0, 1, z=np.zeros((2, 2))), mo.Face('PEC', 0, 1)):
+            m = mo.Model(self.k0, [(1, 1), (1, 1)])
+            m.add(self.S, face)
+            Z.append(m.fill())
+        self.assertTrue(np.array_equal(*Z))
+
+    def test_sheet(self):
+        """Open sheet (same region on both sides): one J, E_t = R J; closed resistive sphere against the series
+        with Z = R; R = 0 is the PEC sheet (bitwise)."""
+        R = 200.0
+        m = mo.Model(self.k0, [(1, 1)])
+        m.add(self.S, mo.Face('GIBC', 0, 0, z=R))
+        F = self.far(m)[1]
+        ref = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: R*np.ones((2, 2))}).far(RH)
+        self.assertLess(rel(F, ref), 3e-3)
+        self.assertEqual(len(m.sets), 1)
+        Z = []
+        for face in (mo.Face('GIBC', 0, 0, z=0), mo.Face('PEC', 0, 0)):
+            m = mo.Model(self.k0, [(1, 1)])
+            m.add(self.S, face)
+            Z.append(m.fill())
+        self.assertTrue(np.array_equal(*Z))
+
+    def test_errors(self):
+        for args, kw in ((('IBC', 0, -1, 'CFIE'), dict(z=1)), (('IBC', 0, 1), dict(z=1)), (('IBC', 0, -1), {}),
+                         (('GIBC', 0, -1), dict(z=1)), (('PEC', 0, -1), dict(z=1))):
+            with self.assertRaises(AssertionError):
+                mo.Face(*args, **kw)
+        m = mo.Model(self.k0, [(1, 1), (1, 1)])
+        m.add(self.S, [mo.Face('D', 0, 1), mo.Face('GIBC', 0, 1, z=1)], np.zeros(len(T), int))
+        with self.assertRaises(AssertionError):
+            m.build()
+
 
 class CurvedGap(unittest.TestCase):
     """Gap on a curved interface: icosphere level 1, PEC cap (z > 0.3) on a dielectric sphere, cut on one

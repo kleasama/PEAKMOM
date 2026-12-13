@@ -128,6 +128,22 @@ def curved(P, T, p=1, project=None, mid=None):
     return S
 
 
+def rotated(S):
+    """Twin of S with n x f for f (same unknowns): pair source, far and near fields.  Flat: tables
+    n x f, div(n x f), div(n x n x f) = -div f (p = 1: family NXRWG); curved: family NXTABLES."""
+    if S.curved:
+        R = Surface(S.x, S.tab, S.dof, S.N, S.p, True, pm.NXTABLES, S.extra)
+    else:
+        nt, nbf, m = S.nt, S.nbf, (S.p + 1)*(S.p + 2)//2
+        f, V = S.tab[:, :3*m*nbf].reshape(nt, nbf, m, 3), S.x.reshape(nt, 3, 3)
+        n = np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0])
+        n /= np.linalg.norm(n, axis=1)[:, None]
+        tab = np.concatenate([np.cross(n[:, None, None], f).reshape(nt, -1), S.tab[:, 4*m*nbf:],
+                              -S.tab[:, 3*m*nbf:4*m*nbf]], 1)
+        R = Surface(S.x, tab, S.dof, S.N, S.p, False, pm.NXRWG if S.fam == pm.RWG else pm.TABLES, S.extra)
+    return R
+
+
 def block(Z, T, S, k, order=0, r0=0, c0=0, iK=0, inK=0, nthreads=0, **coef):
     """Z[r0 + rows of T, c0 + columns of S] += sum coef[op] B_op + iK i4K + inK i4nK; ops L, nL, K, nK.
     Z complex, Fortran order.  Returns (pair seconds, assembly seconds)."""
@@ -146,19 +162,23 @@ def block(Z, T, S, k, order=0, r0=0, c0=0, iK=0, inK=0, nthreads=0, **coef):
     return tuple(sec)
 
 
-def fill(Z, S, k, slots, coef, order=0, nthreads=0):
+def fill(Z, S, k, slots, coef, order=0, nthreads=0, R=None):
     """Region fill: Z += blocks of every region r at k[r] over its slots (tri, cls, dof (n, nbf)) sorted
-    by triangle, with coef (nreg, ncls, ncls, 6) for L, nL, K, nK, i4K, i4nK.  Returns (pair s, assembly s)."""
+    by triangle, with coef (nreg, ncls, ncls, 6 or 12) for L, nL, K, nK, i4K, i4nK of source f, then of
+    source n x f (R = rotated(S)).  Returns (pair s, assembly s)."""
     if not (Z.flags.f_contiguous and Z.dtype == complex):
         raise ValueError('Z must be complex, Fortran order')
     keep = [[np.ascontiguousarray(a, np.int32) for a in sl] for sl in slots]
     arr = (_Slots*len(slots))(*[_Slots(len(t), *map(_ptr, (t, c, d))) for t, c, d in keep])
     kk = np.ascontiguousarray(np.stack([np.real(k), np.imag(k)], 1), np.float64)
     cf = np.asarray(coef, complex)
+    if cf.shape[-1] == 6:
+        cf = np.concatenate([cf, np.zeros_like(cf)], -1)
     c = np.ascontiguousarray(np.stack([cf.real, cf.imag], -1), np.float64)
     sec = (_D*2)()
-    _check(LIB.pmb_fill(ct.byref(_ENTRIES), ct.byref(S.c), _I(len(slots)), _ptr(kk), arr, _I(cf.shape[1]), _ptr(c),
-                        _I(order), _ptr(Z), _L(Z.shape[0]), _I(nthreads), sec), 'fill')
+    tw = None if R is None else ct.byref(R.c)
+    _check(LIB.pmb_fill(ct.byref(_ENTRIES), ct.byref(S.c), tw, _I(len(slots)), _ptr(kk), arr, _I(cf.shape[1]),
+                        _ptr(c), _I(order), _ptr(Z), _L(Z.shape[0]), _I(nthreads), sec), 'fill')
     return tuple(sec)
 
 
