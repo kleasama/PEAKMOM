@@ -26,7 +26,6 @@ module pm_cnear
   public :: pm_cnear_monomials
   public :: pm_crot_weights
   public :: pm_cnear_static
-  public :: pm_cnear_rem_max
   public :: pm_cnear_gmax, pm_cnear_nd
   public :: pm_cnear_closest, pm_cnear_line, pm_cnear_tri_dist
 
