@@ -3,8 +3,8 @@
     npz: P (np, 3) nodes; T (nt, 3); label (nt,) face index; mid (nt, 3, 3) if curved (edge l opposite
          vertex l); port<i> (nv,) vertex indices of port i; port<i>_ab (2, 3) its ends a, b
     json: k0, p, curved; regions [{name, eps, mu}] (region 0: outside); faces [{name, kind, plus, minus, form,
-          alpha, z}]; ports [{name, nu, V, ng, faces}]; complex as a string '(re+imj)'
-    model(): ports on an interface give a Gap, on a sheet (faces given) a Feed
+          alpha, z}]; ports [{name, nu, V, ng, faces, load}]; complex as a string '(re+imj)'
+    model(): ports on an interface give a Gap, on a sheet (faces given) a Feed; loads(): series Z_L (ohm) per port
 
     c = Case.from_model(m, gaps); c.write('pifa'); c = read('pifa'); m, gaps = c.model()
 
@@ -198,6 +198,10 @@ class Case:
                 v[st.off + hit] = np.where(la[hit] == a, 1.0, -1.0)*st.flux[hit]
         V = complex(q['V'])
         return Feed(v, V.real if V.imag == 0 else V)
+
+    def loads(self):
+        """Series load (ohm) of each port, None if none: for Model.network."""
+        return [None if q.get('load') is None else complex(q['load']) for q in self.ports]
 
     def csv(self, folder):
         """Arrays as text: P, T, label, mid (nt x 9), port<i> (all digits)."""

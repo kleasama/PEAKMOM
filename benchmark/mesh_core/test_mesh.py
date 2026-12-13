@@ -202,6 +202,25 @@ class Box(unittest.TestCase):
         x = np.linalg.solve(m.fill(), b)
         self.assertTrue(np.isfinite(m.current(x, g[0])))
 
+    def test_gap_identity(self):
+        """Air in the cube (eps 1): the interface Gap is the delta gap of the free sheet ma + mb (same mesh)."""
+        d = tempfile.mkdtemp()
+        s = self.spec(d)
+        s.update(k0=3.0, regions=[dict(name='air', eps=1), dict(name='in', eps=1)])
+        s['ports'][0]['load'] = 50
+        c, _ = me.mesh(s, d)
+        self.assertEqual(c.loads(), [50])
+        m, g = c.model()
+        top = c.label > 0
+        faces = [dict(F, minus=0) for F in c.faces[1:]]
+        ports = [dict(q, faces=[f - 1 for f in q['faces']]) for q in c.ports]
+        m2, f2 = ca.Case(c.P, c.T[top], c.label[top] - 1, c.k0, c.p, c.regions[:1], faces, ports).model()
+        self.assertIsInstance(g[0], mo.Gap)
+        self.assertIsInstance(f2[0], ca.Feed)
+        Y, Y2 = m.network(g)[0, 0], m2.network(f2)[0, 0]
+        self.assertGreater(Y.real, 0)
+        self.assertLess(abs(Y - Y2), 1e-10*abs(Y2))
+
     def test_checks(self):
         """Open dielectric boundary and a junction between faces of different rows are fatal; CLI exit 1."""
         d = tempfile.mkdtemp()

@@ -1817,14 +1817,30 @@ file & entry & content\\
 \code{json} & \code{k0}, \code{p}, \code{curved} & wavenumber, RT degree, geometry\\
 & \code{regions} & name, $\varepsilon_r$, $\mu_r$; region 0: outside\\
 & \code{faces} & name, kind, plus, minus, form, $\alpha$, $z$ (number, $2\times2$, or layers and back)\\
-& \code{ports} & name, $\hat{\vc\nu}$, $V$, Gauss points\\
+& \code{ports} & name, $\hat{\vc\nu}$, $V$, Gauss points, series load $Z_L$\\
 \bottomrule
 \end{tabular}
 \end{table}
 \code{Case.model()} gives the \code{Model} and its \code{Gap}s. Faces of one region pair with a \code{D}
 face form one interface (system T); faces with equal properties form one part. Parts share no unknowns: an edge of two parts
 is a junction. \code{junctions()} lists these edges; \code{model()} refuses them until the junction plan.
-A port given by its faces on a sheet part gives a \code{Feed} (Table~\ref{tab:stl}). \code{Case.from\_model} writes the case of a built model. \code{case.py PATH -{}-csv DIR}: summary and the
+A port given by its faces on a sheet part gives a \code{Feed} (Table~\ref{tab:stl}). Network (\code{Model.network}, Table~\ref{tab:network}): each port as $(\vc b,\vc c)$ with
+$Z\vc x=V\vc b$, $I=\vc c\cdot\vc x$.
+\begin{table}[H]
+\centering
+\caption{Ports and network.}\label{tab:network}
+\begin{tabular}{@{}lll@{}}
+\toprule
+item & rule & check\\
+\midrule
+\code{port(g)} & Gap: $\vc b$ = Gap column per volt, $\vc c$ = minus Gap flux; Feed: $\vc b=\vc v/\eta_0$, $\vc c=\vc v$ & --\\
+Gap = delta gap & air in a cube with a PEC top: interface Gap $Y$ = free-sheet Feed $Y$ & $10^{-10}$\\
+$Y$ & $Y_{qp}=\vc c_q\cdot Z^{-1}\vc b_p$ (others shorted) & $Y_{12}=Y_{21}$\\
+load & series $Z_L$ at port $q$: $Z\mathrel{+}=Z_L\vc b_q\vc c_q^{\mathsf T}$ & $Y_{11}-Y_{12}Y_{21}/(Y_{22}+Z_L^{-1})$\\
+\code{sparams(Y, z0)} & $S=(E+z_0Y)^{-1}(E-z_0Y)$ & $S=S^{\mathsf T}$, $\|S\|\le1$\\
+\bottomrule
+\end{tabular}
+\end{table} \code{Case.from\_model} writes the case of a built model. \code{case.py PATH -{}-csv DIR}: summary and the
 arrays as text (all digits). Test \code{mesh} (\code{test\_case.py}): patch, layered sphere (flat,
 curved), curved PIFA with sheet junctions, IBC and GIBC faces: $Z$, right-hand side and port current
 bitwise equal after write and read; junction refusal; JSON text; CSV equal to the arrays.

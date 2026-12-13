@@ -45,9 +45,10 @@
   uses: [bench.model, bench.junction]
   tests: [bench.model_check, bench.patch_check]
 - id: bench.gap
-  is: delta gap on PEC; cut of mesh edges or on(P); known M^g; K, L by reciprocity; flat or curved, any p
-  doc: [sec:model, eq:gapM, eq:gapKL]
-  src: [benchmark/mom_core/model.py#Gap, benchmark/mom_core/model.py#_gap_rhs]
+  is: delta gap on PEC (cut, known M^g, K and L by reciprocity); ports as (b, c); network Y with loads, S
+  doc: [sec:model, eq:gapM, eq:gapKL, tab:network]
+  src: [benchmark/mom_core/model.py#Gap, benchmark/mom_core/model.py#_gap_rhs, benchmark/mom_core/model.py#port,
+        benchmark/mom_core/model.py#network, benchmark/mom_core/model.py#sparams]
   uses: [bench.model, api.point]
   tests: [bench.model_check, bench.pifa_check, bench.patch_check]
 - id: bench.model_check

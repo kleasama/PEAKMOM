@@ -6,7 +6,7 @@ curved (order 2) triangles; ports on the line where two faces meet; checks.  Nee
 spec: stl (file or list); k0, p, curved, n (elements per wavelength), angle (feature angle, deg);
 regions [{name, eps, mu}] (region 0: outside); faces {solid: {kind, plus, minus, form, alpha, z, snap}}
 (plus, minus: region index or name; plus is the side of the STL normal; snap {"sphere": [cx, cy, cz, r]} or
-{"cylinder": [cx, cy, cz, ax, ay, az, r]} puts the nodes on it; h: element size of the face, default lambda/n); ports [{name, faces: [a, b], nu, V}]: on an
+{"cylinder": [cx, cy, cz, ax, ay, az, r]} puts the nodes on it; h: element size of the face, default lambda/n); ports [{name, faces: [a, b], nu, V, load}]: on an
 interface a Gap, on a sheet a Feed (current from face a to face b).
 """
 import argparse
@@ -190,7 +190,7 @@ def _port(P, T, label, names, q):
     v, n = np.unique(cut, return_counts=True)
     ends = v[n == 1]
     return dict(name=q['name'], nu=list(map(float, q.get('nu', (0, 0, 1)))), V=q.get('V', 1.0), ng=q.get('ng', 12),
-                faces=[a, b], verts=v,
+                faces=[a, b], verts=v, load=None if q.get('load') is None else str(complex(q['load'])),
                 ab=P[ends[:2]] if len(ends) >= 2 else P[cut[0]])
 
 
