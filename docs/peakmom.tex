@@ -1591,7 +1591,7 @@ lossy region (status 2).
 
 \section{Layered sphere}
 \label{sec:layered}
-\code{sphere/layered.py}: concentric layers (radius, $\varepsilon_r$, $\mu_r$, icosphere level each), the
+\code{sphere/layered.py}: concentric layers (radius, $\varepsilon_r$, $\mu_r$, icosphere level or gmsh), the
 innermost dielectric, PEC or PMC; plane wave and electric or magnetic dipoles in any region. Each
 interface is a face of Table~\ref{tab:faces}. Reference \code{sphere/series.py}: per $n$ and wave type
 (TE, TM) one system for the region coefficients; tangential $\vc E$, $\vc H$ continuous; PEC: E rows only,
@@ -1616,6 +1616,25 @@ curved, $p=1$ & 1 & 360 & $4.9\cdot10^{-2}$ & $1.1\cdot10^{-1}$ & 1.2\\
 curved, $p=1$ & 2 & 1\,440 & $8.6\cdot10^{-3}$ & $1.0\cdot10^{-2}$ & 6.9\\
 curved, $p=2$ & 1 & 1\,200 & $1.5\cdot10^{-3}$ & $1.6\cdot10^{-2}$ & 2.8\\
 curved, $p=2$ & 2 & 4\,800 & $6.6\cdot10^{-5}$ & $5.2\cdot10^{-4}$ & 19.2\\
+\bottomrule
+\end{tabular}
+\end{table}
+\code{-{}-mesher gmsh -{}-n} $n$: each layer is one STL solid (icosphere level 3), meshed by Section~\ref{sec:stl}
+at $h=\lambda/n$ and snapped to its sphere. An unstructured mesh needs about three times the $N$ of the
+icosphere for the same error; a gmsh mesh of the CAD sphere (OpenCASCADE) gives the same as the STL path
+(flat $p=1$, $N\approx5\,800$: $1.9\cdot10^{-2}$), so the cause is the mesh, not the STL.
+\begin{table}[H]
+\centering
+\caption{Default case, gmsh mesher; columns as Table~\ref{tab:layered}.}\label{tab:layeredgmsh}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+mesh & $n$ & $N$ & far & near\\
+\midrule
+flat, $p=1$ & 10 & 2\,844 & $3.9\cdot10^{-2}$ & $1.7\cdot10^{-2}$\\
+flat, $p=1$ & 20 & 10\,941 & $1.0\cdot10^{-2}$ & $3.9\cdot10^{-3}$\\
+curved, $p=1$ & 10 & 2\,844 & $9.8\cdot10^{-3}$ & $5.8\cdot10^{-3}$\\
+curved, $p=2$ & 6 & 3\,510 & $1.6\cdot10^{-3}$ & $1.9\cdot10^{-3}$\\
+curved, $p=2$ & 10 & 9\,480 & $1.8\cdot10^{-4}$ & $1.3\cdot10^{-4}$\\
 \bottomrule
 \end{tabular}
 \end{table}

@@ -111,6 +111,16 @@ class Sphere(unittest.TestCase):
         self.assertTrue((r <= 1 + 1e-12).all() and (r > 0.99).all())
 
 
+class Layered(unittest.TestCase):
+    def test_gmsh(self):
+        """layered.py --mesher gmsh: far error as Table tab:layeredgmsh (flat n 10: 3.9e-2); CLI flags reach the spec."""
+        r = layered.LayeredSphere(dict(mesher='gmsh', n=10)).run()
+        self.assertLess(r['far'], 4.5e-2)
+        self.assertGreater(r['N'], 2000)
+        self.assertEqual(layered.main(['--mesher', 'gmsh', '--n', '6', '--geo', 'curved', '--p', '2',
+                                       '--max-far', '3e-3', '--json']), 0)
+
+
 class Box(unittest.TestCase):
     def spec(self, d, open_side=False, forms=('EFIE', 'EFIE')):
         """Dielectric cube (eps 2) in air; the top split at x = 0.5 into PEC faces ma, mb; port between them."""

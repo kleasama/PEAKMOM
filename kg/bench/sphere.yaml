@@ -18,11 +18,11 @@
   src: [benchmark/sphere/icosphere.py#check]
 - id: bench.layered
   is: layered sphere; dielectric/PEC/PMC/IBC core, impedance sheets, plane wave, dipoles; MoM vs series
-  doc: [sec:layered, tab:layered]
+  doc: [sec:layered, tab:layered, tab:layeredgmsh]
   src: [benchmark/sphere/layered.py#LayeredSphere, benchmark/sphere/series.py#Layered,
         benchmark/sphere/coated.json]
-  uses: [bench.model]
-  tests: [bench.layered_check]
+  uses: [bench.model, bench.stl]
+  tests: [bench.layered_check, bench.stl_check]
   reuse: true
 - id: bench.layered_check
   is: ctest layered; series vs Mie, coated literals, interfaces, IBC and sheets, free space, MoM vs series
