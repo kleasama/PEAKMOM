@@ -36,15 +36,6 @@ DEFAULT = dict(k0=2.0, background=(1, 1),
                         dict(type='dipole', kind='e', rho=0.8, phi=90, z=0.0, p=[0, 0, 1], amp=1.0)])
 
 
-def frame(theta, phi, pol):
-    """Direction d and polarisation e (angle pol from theta-hat) of a plane wave."""
-    t, f, a = np.radians([theta, phi, pol])
-    d = np.array([np.sin(t)*np.cos(f), np.sin(t)*np.sin(f), np.cos(t)])
-    th = np.array([np.cos(t)*np.cos(f), np.cos(t)*np.sin(f), -np.sin(t)])
-    ph = np.array([-np.sin(f), np.cos(f), 0.0])
-    return d, np.cos(a)*th + np.sin(a)*ph
-
-
 class LayeredSphere:
     def __init__(self, spec):
         s = {**DEFAULT, **spec}
@@ -59,7 +50,7 @@ class LayeredSphere:
         self.sources = []
         for q in s['sources']:
             if q['type'] == 'plane':
-                self.sources.append(mo.PlaneWave(*frame(q['theta'], q['phi'], q['pol'])))
+                self.sources.append(mo.PlaneWave(*mo.frame(q['theta'], q['phi'], q['pol'])))
             else:
                 f = np.radians(q['phi'])
                 r0 = np.array([q['rho']*np.cos(f), q['rho']*np.sin(f), q.get('z', 0.0)])

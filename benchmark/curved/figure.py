@@ -1,7 +1,6 @@
-"""Mesh view: orthographic drawing of the curved triangles as SVG or TikZ.  No plot library.
+"""Handbook figures: orthographic drawing of the curved triangles as SVG or TikZ.  No plot library.
 
-python3 curved/view.py sphere <level> <out.svg|out.tex> [flat]
-python3 curved/view.py pifa <size> <out.svg|out.tex> [flat]
+python3 curved/figure.py [sphere <level> | pifa <size>] [out.svg|out.tex] [flat]      default: sphere 1 mesh.svg
 """
 import pathlib
 import sys
@@ -84,7 +83,7 @@ def plot(path, x, curves, xlabel, ylabel, size=(120, 62), every=1):
 
 def main(argv):
     flat = 'flat' in argv
-    kind, size, path = [a for a in argv if a != 'flat'][:3]
+    kind, size, path = ([a for a in argv if a != 'flat'] + ['sphere', '1', 'mesh.svg'][len(argv) - flat:])[:3]
     if kind == 'sphere':
         from geometry import sphere_mesh
         mesh, mark = sphere_mesh(int(size), not flat), None

@@ -1,4 +1,4 @@
-"""PEC unit sphere against the Mie series: python3 curved/run.py <level> <p> [flat] [EFIE|MFIE|CFIE]."""
+"""PEC unit sphere against the Mie series: python3 curved/run.py [level 1] [p 1] [flat] [EFIE|MFIE|CFIE]."""
 import json
 import os
 import sys
@@ -13,9 +13,7 @@ import solver  # noqa: E402
 from basis import Space  # noqa: E402
 from geometry import sphere_mesh  # noqa: E402
 
-TH = np.radians(np.arange(181.0))
-RHAT = np.vstack([np.stack([np.sin(TH), 0*TH, np.cos(TH)], 1), np.stack([0*TH, np.sin(TH), np.cos(TH)], 1)])
-UHAT = np.vstack([np.stack([np.cos(TH), 0*TH, -np.sin(TH)], 1), np.tile([-1.0, 0, 0], (TH.size, 1))])
+RHAT, UHAT = mie.cuts()
 
 
 def sphere_error(level, p, curved=True, ka=4.5, equation='EFIE', table=orders.frozen):
@@ -24,7 +22,7 @@ def sphere_error(level, p, curved=True, ka=4.5, equation='EFIE', table=orders.fr
     t0 = time.time()
     I = solver.solve(space, ka, equation, table=table)
     F = solver.far_field(space, ka, I, RHAT, UHAT)
-    Fm = np.concatenate(mie.far_field(ka, TH))
+    Fm = np.concatenate(mie.far_field(ka, mie.TH))
     db = 20*np.log10(np.abs(F)/np.abs(Fm))
     return dict(level=level, p=p, curved=curved, equation=equation, N=space.N, rms_db=float(np.sqrt(np.mean(db**2))),
                 far_l2=float(np.linalg.norm(F - Fm)/np.linalg.norm(Fm)), seconds=round(time.time() - t0, 1))
@@ -32,6 +30,7 @@ def sphere_error(level, p, curved=True, ka=4.5, equation='EFIE', table=orders.fr
 
 if __name__ == '__main__':
     flags = ('flat', 'EFIE', 'MFIE', 'CFIE')
-    args = [a for a in sys.argv[1:] if a not in flags]
+    args = [int(a) for a in sys.argv[1:] if a not in flags]
+    level, p = (args + [1, 1][len(args):])[:2]
     equation = ([a for a in sys.argv[1:] if a in flags[1:]] + ['EFIE'])[0]
-    print(json.dumps(sphere_error(int(args[0]), int(args[1]), 'flat' not in sys.argv, 4.5, equation)))
+    print(json.dumps(sphere_error(level, p, 'flat' not in sys.argv, 4.5, equation)))

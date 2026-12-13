@@ -70,6 +70,15 @@ class Face:
         self.kind, self.plus, self.minus, self.form, self.alpha, self.z = kind, plus, minus, form, alpha, z
 
 
+def frame(theta, phi, pol):
+    """Direction d and polarisation e (angle pol from theta-hat) of a plane wave; angles in deg."""
+    t, f, a = np.radians([theta, phi, pol])
+    d = np.array([np.sin(t)*np.cos(f), np.sin(t)*np.sin(f), np.cos(t)])
+    th = np.array([np.cos(t)*np.cos(f), np.cos(t)*np.sin(f), -np.sin(t)])
+    ph = np.array([-np.sin(f), np.cos(f), 0.0])
+    return d, np.cos(a)*th + np.sin(a)*ph
+
+
 class PlaneWave:
     """E = e exp(ik d.r) in region (default 0)."""
 
@@ -132,11 +141,8 @@ class _Set:
 class Model:
     def __init__(self, k0, media):
         self.k0, self.media = k0, list(media)
-        self.k, self.eta = [], []
-        for eps, mu in media:
-            m = np.sqrt(complex(eps)*complex(mu))
-            self.k.append(k0*(m if m.imag >= 0 else -m))
-            self.eta.append(ETA0*np.sqrt(complex(mu)/complex(eps)))
+        ke = [medium(k0, eps, mu) for eps, mu in media]
+        self.k, self.eta = [k for k, _ in ke], [eta for _, eta in ke]
         self.parts, self._grams = [], {}
 
     def add(self, S, face, label=None):

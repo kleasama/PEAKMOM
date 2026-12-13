@@ -1,4 +1,4 @@
-"""Inset-fed patch: owner's mesh counts, equal media against the PEC sheet with a delta gap, gap line current
+"""Inset-fed patch: reference mesh counts, equal media against the PEC sheet with a delta gap, gap line current
 near against far field, frozen Y_in and power split, CLI.  ctest patch."""
 import json
 import os
@@ -17,7 +17,7 @@ FROZEN = (9.631010377370536 - 15.269910260339019j, 0.5903165713543014, 0.2289574
 
 class Patch(unittest.TestCase):
     def test_mesh(self):
-        """Owner's meshes: 2136 and 7728 edges, closed, outward normals; the cut has 2 and 4 edges."""
+        """Reference meshes: 2136 and 7728 edges, closed, outward normals; the cut has 2 and 4 edges."""
         for cell, ned, ncut in ((1.0, 2136, 2), (0.5, 7728, 4)):
             P, T, cu = ip.mesh(*ip.grid(cell))
             S = en.flat(P, T, 1)

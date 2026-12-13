@@ -24,17 +24,24 @@ def icosphere(level):
     T = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6),
          (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10),
          (8, 6, 7), (9, 8, 1)]
-    for _ in range(level):
+    return split(P, T, level)
+
+
+def split(P, T, times, unit=True):
+    """Each triangle into four, times over; new points on the unit sphere (unit) or at edge midpoints."""
+    P, T = list(P), list(T)
+    for _ in range(times):
         mid = {}
 
         def m(i, j):
             key = min(i, j), max(i, j)
             if key not in mid:
-                P.append((P[i] + P[j])/np.linalg.norm(P[i] + P[j]))
+                s = P[i] + P[j]
+                P.append(s/np.linalg.norm(s) if unit else s/2)
                 mid[key] = len(P) - 1
             return mid[key]
         T = [f for i, j, k in T for f in ((i, m(i, j), m(k, i)), (j, m(j, k), m(i, j)), (k, m(k, i), m(j, k)),
-                                          (m(i, j), m(j, k), m(i, k)))]
+                                          (m(i, j), m(j, k), m(k, i)))]
     return np.array(P), np.array(T)
 
 
