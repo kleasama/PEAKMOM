@@ -9,7 +9,8 @@ regions and its integral-equation control.  e^{-iwt}.
 Faces: 'D' (dielectric or magnetic interface): J and M shared by the sides, PMCHWT rows.  'PEC': J per side
 that faces a region (one J if both sides face the same region: sheet, EFIE); rows EFIE, MFIE or CFIE.
 'PMC': the dual, M per side; rows H-field IE, M-field IE or their mix.  'IBC' (one side in field, z = Zs or
-Stack): E_t = Zs n x H, J only, M = -Zs n x J by the n x f source (no M unknowns).  'GIBC' (two sides in field,
+Stack): E_t = Zs n x H, J only, M = -Zs n x J (no M unknowns): n x f source (EFIE) or RT projection G^-1 X
+(CFIE, MFIE).  'GIBC' (two sides in field,
 z = Stack or 2 x 2 Z): E_t = Z11 J_a + Z12 J_b on side a (plus), Z21 J_a + Z22 J_b on side b, J per side;
 same region on both sides (open sheet): one J, E_t = Zsh J, Zsh = Z12 (thin sheet), EFIE.  Region -1: no field.
 Unknowns J and m = M/ETA0.  Rows: E-type over ETA0, H-type as they are.
