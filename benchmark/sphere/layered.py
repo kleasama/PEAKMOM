@@ -7,11 +7,13 @@ Spec (JSON-like dict; the GUI writes the same):
     layers                outer to inner: {r, eps, mu, level}; the innermost may be {r, material: 'pec'|'pmc', level}
     form, alpha           core equation: EFIE, MFIE or CFIE (alpha EFIE + eta (1 - alpha) MFIE; dual for PMC)
     geo, p, order         'flat' | 'curved', RT degree, 0 frozen | -1 fast
+    mesher, n             'icosphere' (level per layer) | 'gmsh' (mesh_core, n elements per wavelength, snapped)
     sources               {type: 'plane', theta, phi, pol (deg)} | {type: 'dipole', kind: 'e'|'m', rho, phi (deg),
                           z, p: [px, py, pz], amp}
 python3 layered.py                        default case, flat
 python3 layered.py --geo curved --p 2     options: --help
 python3 layered.py --mesh mesh.png        mesh view only (needs matplotlib)
+python3 layered.py --mesher gmsh --n 10   gmsh mesh (needs gmsh)
 """
 import argparse
 import json
@@ -22,7 +24,7 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core')]
+sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HERE, os.pardir, 'mesh_core')]
 import engine as en                                     # noqa: E402
 import model as mo                                      # noqa: E402
 import series as se                                     # noqa: E402
@@ -31,7 +33,7 @@ from geometry import icosphere                          # noqa: E402
 
 DEFAULT = dict(k0=2.0, background=(1, 1),
                layers=[dict(r=1.0, eps=2.5, mu=1.0, level=2), dict(r=0.6, material='pec', level=2)],
-               form='CFIE', alpha=0.5, geo='flat', p=1, order=0,
+               form='CFIE', alpha=0.5, geo='flat', p=1, order=0, mesher='icosphere', n=10,
                sources=[dict(type='plane', theta=0, phi=0, pol=0),
                         dict(type='dipole', kind='e', rho=0.8, phi=90, z=0.0, p=[0, 0, 1], amp=1.0)])
 
@@ -70,6 +72,8 @@ class LayeredSphere:
 
     def model(self):
         s = self.spec
+        if s['mesher'] == 'gmsh':
+            return self.gmsh_case().model()[0]
         m = mo.Model(self.k0, self.media)
         for i, a in enumerate(s['layers']):
             S = self.surface(a['r'], a['level'])
@@ -78,6 +82,27 @@ class LayeredSphere:
             else:
                 m.add(S, mo.Face('D', i, i + 1))
         return m
+
+    def gmsh_case(self):
+        """Case by mesh_core: one STL solid per layer (icosphere level 3), snapped to its sphere."""
+        import tempfile
+        import mesh as me
+        s, d = self.spec, tempfile.mkdtemp()
+        P, T = icosphere(3)
+        L = s['layers']
+        me.write_stl(os.path.join(d, 'layers.stl'), {'L%d' % i: a['r']*P[T] for i, a in enumerate(L)})
+        faces = {}
+        for i, a in enumerate(L):
+            core = a.get('material')
+            faces['L%d' % i] = dict(kind=core.upper() if core else 'D', plus=i, minus=-1 if core else i + 1,
+                                    form=s['form'] if core else 'EFIE', alpha=s['alpha'],
+                                    snap=dict(sphere=[0, 0, 0, a['r']]))
+        regions = [dict(name='r%d' % r, eps=repr(complex(e)), mu=repr(complex(u))) for r, (e, u) in enumerate(self.media)]
+        c, rows = me.mesh(dict(stl='layers.stl', k0=self.k0, p=s['p'], curved=s['geo'] == 'curved', n=s['n'],
+                               regions=regions, faces=faces), d)
+        bad = [k for k, v, f in rows if f and v]
+        assert not bad, 'mesh checks: %s' % bad
+        return c
 
     def solve(self, threads=0):
         """MoM solution; returns (model, x, times)."""
@@ -141,6 +166,8 @@ def main(argv=None):
     ap.add_argument('--geo', help='flat, curved or both: flat,curved')
     ap.add_argument('--p', help='RT degree(s), e.g. 1,2')
     ap.add_argument('--levels', help='icosphere level of every layer, e.g. 1,2')
+    ap.add_argument('--mesher', choices=('icosphere', 'gmsh'), help='mesh: icosphere levels or gmsh (needs gmsh)')
+    ap.add_argument('--n', type=float, help='gmsh: elements per wavelength')
     ap.add_argument('--form', help='core equation(s): EFIE,MFIE,CFIE')
     ap.add_argument('--core', help='innermost layer: pec, pmc or a dielectric eps (e.g. 4)')
     ap.add_argument('--order', type=int, help='0 frozen, -1 fast')
@@ -160,6 +187,7 @@ def main(argv=None):
         spec['layers'] = spec['layers'][:-1] + [inner]
     if a.order is not None:
         spec['order'] = a.order
+    spec.update({k: v for k, v in (('mesher', a.mesher), ('n', a.n)) if v is not None})
     if a.mesh:
         lv = a.levels.split(',')[0] if a.levels else None
         mesh(dict(spec, geo=(a.geo or spec['geo']).split(',')[0], p=int((a.p or str(spec['p'])).split(',')[0]),
