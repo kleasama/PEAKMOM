@@ -66,10 +66,10 @@
   doc: [sec:cv-pifa, tab:cv-pifa, tab:cv-zin, fig:cv-pifa, tab:cv-pifafind]
   src: [benchmark/curved/pifa.py#solve, benchmark/curved/pifa.py#build, benchmark/curved/pifa.py#feed_vector]
   uses: [curved.proto.solve, curved.proto.near]
-- id: curved.proto.view
+- id: curved.proto.figure
   is: mesh drawing (SVG, TikZ) of sphere and PIFA; pgfplots curve writer
   doc: [fig:cv-mesh, fig:cv-rcs]
-  src: [benchmark/curved/view.py#svg, benchmark/curved/view.py#tikz, benchmark/curved/view.py#plot]
+  src: [benchmark/curved/figure.py#svg, benchmark/curved/figure.py#tikz, benchmark/curved/figure.py#plot]
   uses: [curved.proto.geom]
 - id: curved.proto.tutorial
   is: browser page; integration steps of the five classes with live points and error charts

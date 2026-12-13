@@ -1,4 +1,4 @@
-"""Conformal PIFA on the C engine against the old library path (prototype solver with per-pair library
+"""Conformal PIFA on the C engine against the prototype path (prototype solver with per-pair library
 blocks), power balance, threads, CLI.  ctest pifa."""
 import json
 import os
@@ -12,13 +12,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import conformal as cf                # noqa: E402
 
 # Zin (ohm), size 0.1: prototype solver with library blocks per pair (curved entry; flat: flat mid nodes)
-OLD = {(1, True): 10.220939430101657 + 8.830006356826507j, (1, False): 11.040940133173725 + 10.12430513601754j,
+PROTO = {(1, True): 10.220939430101657 + 8.830006356826507j, (1, False): 11.040940133173725 + 10.12430513601754j,
        (2, True): 9.88238074314581 + 10.019651309857018j}
 
 
 class Pifa(unittest.TestCase):
-    def test_old_path(self):
-        for (p, curved), ref in OLD.items():
+    def test_prototype_path(self):
+        for (p, curved), ref in PROTO.items():
             r = cf.run(0.1, p, curved)
             tol = 1e-11 if curved else 1e-7                         # flat: planar entries, not curved ones
             self.assertLess(abs(r['zin']/ref - 1), tol, (p, curved))

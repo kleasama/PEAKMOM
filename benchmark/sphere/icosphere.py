@@ -18,36 +18,17 @@ from rt import RT, edge_dof, nodes, physical           # noqa: E402
 
 ETA0, C0 = 376.730313668, 299792458.0
 FORMS = {'L': 1, 'nK': 8, 'L|nK': 9}
-TH = np.radians(np.arange(181.0))
 FORMAT = 1
 
 
 # ---- Mesh and unknowns
 
-def subdivide(P, T, times):
-    """Each triangle into four, midpoints not projected: the same flat facets (check)."""
-    P = list(P)
-    for _ in range(times):
-        mid = {}
-
-        def m(i, j):
-            key = min(i, j), max(i, j)
-            if key not in mid:
-                P.append((P[i] + P[j])/2)
-                mid[key] = len(P) - 1
-            return mid[key]
-        T = [f for i, j, k in T for f in ((i, m(i, j), m(k, i)), (j, m(j, k), m(i, j)), (k, m(k, i), m(j, k)),
-                                          (m(i, j), m(j, k), m(k, i)))]
-    return np.array(P), np.array(T)
-
-
 class Problem:
     """Icosphere of radius a at level `level`, RT degree p: triangles V, tables, signed unknown map."""
 
     def __init__(self, level, p, a=1.0, flat=0):
-        from geometry import icosphere
-        P, T = icosphere(level)
-        P, T = subdivide(P, T, flat)
+        from geometry import icosphere, split
+        P, T = split(*icosphere(level), flat, unit=False)        # flat > 0: the same facets, split
         self.V, self.T, self.p, self.a = a*P[T], T, p, a
         self.rt = RT(p)
         nbf, nt = self.rt.nbf, len(T)
@@ -92,27 +73,6 @@ def fill(prob, k, ops, cl, ck, order=0, threads=1):
     return Z, engine.block(Z, S, S, k, order, nthreads=threads, **coef)
 
 
-# ---- Incident wave, observation, Mie reference
-
-def frame(dir_deg, pol_deg):
-    """Propagation d, polarisation e, d x e from theta, phi of d and the angle of e from theta-hat."""
-    th, ph = np.radians(dir_deg)
-    ps = np.radians(pol_deg)
-    d = np.array([np.sin(th)*np.cos(ph), np.sin(th)*np.sin(ph), np.cos(th)])
-    tht = np.array([np.cos(th)*np.cos(ph), np.cos(th)*np.sin(ph), -np.sin(th)])
-    pht = np.array([-np.sin(ph), np.cos(ph), 0.0])
-    e = np.cos(ps)*tht + np.sin(ps)*pht
-    return np.stack([e, np.cross(d, e), d])                          # rows x', y', z' of the Mie frame
-
-
-def cuts(R):
-    """Directions r and co-polar units u on the E plane (x'z') and H plane (y'z'), theta 0..180 deg."""
-    c, s, z = np.cos(TH), np.sin(TH), 0*TH
-    r = np.vstack([np.stack([s, z, c], 1), np.stack([z, s, c], 1)])
-    u = np.vstack([np.stack([c, z, -s], 1), np.tile([-1.0, 0, 0], (TH.size, 1))])
-    return r @ R, u @ R
-
-
 # ---- Solve
 
 def solve(Z, V, solver, tol, restart):
@@ -141,6 +101,7 @@ def solve(Z, V, solver, tol, restart):
 def run(a, pm=None):
     """One benchmark run from the parsed arguments a: dict of keys and the far field rows."""
     import mie
+    import model
     import peakmom
     pm = pm or peakmom
     import engine
@@ -162,9 +123,9 @@ def run(a, pm=None):
         entry = np.abs(Z - Zt).max()/np.abs(Zt).max()
         del Zt
 
-    R = frame(a.dir, a.pol)
-    d, e = R[2], R[0]
-    rhat, uhat = cuts(R)
+    d, e = model.frame(*a.dir, a.pol)
+    R = np.stack([e, np.cross(d, e), d])                             # rows x', y', z' of the Mie frame
+    rhat, uhat = mie.cuts(R)
     t0 = time.perf_counter()
     P = np.stack([pm.pw_moments(v, k, np.vstack([d, -rhat]), p=a.p, order=a.order) for v in prob.V])
     VE = np.einsum('c,tajc,tj->ta', e, prob.fk, P[:, 0])
@@ -180,7 +141,7 @@ def run(a, pm=None):
     del Z
 
     F = 1j*k*eta/(4*np.pi)*np.einsum('dc,ndc,n->d', uhat, Nf, I)
-    Fm = np.concatenate(mie.far_field(ka0*root, TH, a.radius))
+    Fm = np.concatenate(mie.far_field(ka0*root, mie.TH, a.radius))
     db = 10*np.log10(np.abs(F)**2/np.abs(Fm)**2)
     x, w = tri_rule(6)
     J = prob.current(I, x)
@@ -200,7 +161,7 @@ def run(a, pm=None):
                 excitation_s=t_exc, solve_s=t_solve, us_per_pair=1e6*t_pair/len(prob.V)**2,
                 rcs_rms_db=np.sqrt(np.mean(db**2)), far_l2=np.linalg.norm(F - Fm)/np.linalg.norm(Fm),
                 current_l2=cur)
-    return keys, np.column_stack([np.repeat([0, 1], TH.size), np.tile(np.degrees(TH), 2),
+    return keys, np.column_stack([np.repeat([0, 1], mie.TH.size), np.tile(np.degrees(mie.TH), 2),
                                   F.real, F.imag, Fm.real, Fm.imag])
 
 

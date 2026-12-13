@@ -1,4 +1,4 @@
-"""Inset-fed patch antenna (owner's PS-GIBC example 1, system T): substrate box with PEC ground, patch, feed
+"""Inset-fed patch antenna (PS-GIBC reference, example 1, system T): substrate box with PEC ground, patch, feed
 line and wall strip; delta-gap port across the wall strip.  PMCHWT on the dielectric faces, 2-face EFIE on the
 metal (mom_core Model interface), C engine fill, NumPy solve.  Lengths in mm; e^{-iwt}.
 
@@ -29,9 +29,9 @@ BOX = (18.0, 16.0, 1.2)
 EPS = 2.2*(1 + 0.02j)              # tan d 0.02, e^{-iwt}
 LINES = ((0, 5, 8, 15, 18), (0, 2, 6, 7, 9, 10, 14, 16), (0, 0.6, 1.2))     # metal edges, slots, cut
 GAP = ((0, 7, 0.6), (0, 9, 0.6), (0, 0, 1))                               # a, b, nu
-REF = {1.0: 13.68 - 13.01j, 0.5: 16.32 - 14.06j}             # owner's Y_in [mS], system T, k 0.195, e^{-iwt}
-SWEEP = (0.185, 0.19, 0.1925, 0.195, 0.1975, 0.2, 0.205)    # owner's G [mS], system T, per cell size
-OWNER_G = {1.0: (7.1, 13.6, 15.1, 13.7, 11.2, 9.2, 7.2), 0.5: (6.1, 12.3, 15.6, 16.3, 14.1, 11.3, 7.7)}
+REF = {1.0: 13.68 - 13.01j, 0.5: 16.32 - 14.06j}             # reference Y_in [mS], system T, k 0.195, e^{-iwt}
+SWEEP = (0.185, 0.19, 0.1925, 0.195, 0.1975, 0.2, 0.205)    # reference G [mS], system T, per cell size
+REF_G = {1.0: (7.1, 13.6, 15.1, 13.7, 11.2, 9.2, 7.2), 0.5: (6.1, 12.3, 15.6, 16.3, 14.1, 11.3, 7.7)}
 
 
 def grid(cell, wall=0.6):
@@ -135,7 +135,7 @@ def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power
 
 
 def plot(fig, res):
-    """Mesh of the last run (copper, dielectric) and Y_in against k per cell size, with the owner's G."""
+    """Mesh of the last run (copper, dielectric) and Y_in against k per cell size, with the reference G."""
     r = res[-1]
     ax = fig.add_subplot(1, 2, 1, projection='3d')
     view.draw(ax, r['model'])
@@ -147,8 +147,8 @@ def plot(fig, res):
         k = [x['k'] for x in q]
         g.plot(k, [x['yin'].real for x in q], 'o-', color=f'C{i}', label=f'G, cells {c:g} mm')
         g.plot(k, [x['yin'].imag for x in q], 's--', color=f'C{i}', label=f'B, cells {c:g} mm')
-        if c in OWNER_G:
-            g.plot(SWEEP, OWNER_G[c], 'kx' if i == 0 else 'k+', label=f"owner's G (T), {c:g} mm")
+        if c in REF_G:
+            g.plot(SWEEP, REF_G[c], 'kx' if i == 0 else 'k+', label=f"reference G (T), {c:g} mm")
     g.set(xlabel='k [1/mm]', ylabel='Y_in [mS]', title='input admittance, e^{-iwt}')
     g.grid(alpha=0.3)
     g.legend(fontsize=8)
@@ -160,7 +160,7 @@ def limit(h, y):
 
 
 def convergence(fig, res):
-    """G and B against the cell size with the first-order limit of the 3 finest meshes and the owner's T; run
+    """G and B against the cell size with the first-order limit of the 3 finest meshes and the reference T; run
     times against N."""
     h = np.array([r['cell'] for r in res])
     y = np.array([r['yin'] for r in res])
@@ -171,9 +171,9 @@ def convergence(fig, res):
         y0 = limit(h[o], part(y[o]))
         a.plot([0, h[o].max()], [y0, y0 + np.polyfit(h[o], part(y[o]), 1)[0]*h[o].max()], ':', color=col,
                label=f'{name} limit {y0:.2f}')
-        a.plot(list(REF), [part(v) for v in REF.values()], 'x', color='k', label=f"owner's {name} (T)")
+        a.plot(list(REF), [part(v) for v in REF.values()], 'x', color='k', label=f"reference {name} (T)")
     a.axhline(18.97, color='k', lw=0.6, ls='--')
-    a.axhline(-15.11, color='k', lw=0.6, ls='--', label="owner's limits")
+    a.axhline(-15.11, color='k', lw=0.6, ls='--', label="reference limits")
     a.set(xlabel='face cell [mm]', ylabel='Y_in [mS]', title='k 0.195 /mm (9.30 GHz), e^{-iwt}', xlim=(0, None))
     a.grid(alpha=0.3)
     a.legend(fontsize=7, ncol=2)
@@ -187,7 +187,7 @@ def convergence(fig, res):
 
 
 def sweeps(fig, res):
-    """G and B against k, one curve per cell size, with the owner's G (system T)."""
+    """G and B against k, one curve per cell size, with the reference G (system T)."""
     cells = sorted({r['cell'] for r in res}, reverse=True)
     for j, (part, name) in enumerate(((np.real, 'G'), (np.imag, 'B'))):
         a = fig.add_subplot(1, 2, j + 1)
@@ -195,8 +195,8 @@ def sweeps(fig, res):
             q = sorted((r for r in res if r['cell'] == c), key=lambda r: r['k'])
             col = f'C{i}'
             a.plot([r['k'] for r in q], [part(r['yin']) for r in q], 'o-', color=col, ms=4, label=f'{c:g} mm')
-            if name == 'G' and c in OWNER_G:
-                a.plot(SWEEP, OWNER_G[c], 'x--', color=col, lw=0.8, label=f"owner's T, {c:g} mm")
+            if name == 'G' and c in REF_G:
+                a.plot(SWEEP, REF_G[c], 'x--', color=col, lw=0.8, label=f"reference T, {c:g} mm")
         a.set(xlabel='k [1/mm]', ylabel=f'{name} [mS]', title=f'{name} = {"Re" if j == 0 else "Im"} Y_in, e^{{-iwt}}')
         a.grid(alpha=0.3)
         a.legend(fontsize=8)
@@ -204,7 +204,7 @@ def sweeps(fig, res):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('--cell', default='1', help='face cells [mm], comma list (default 1; owner: 1, 0.5)')
+    ap.add_argument('--cell', default='1', help='face cells [mm], comma list (default 1; reference: 1, 0.5)')
     ap.add_argument('--k', default='0.195', help='wavenumbers [1/mm], comma list (default 0.195: 9.30 GHz)')
     ap.add_argument('--eps', type=complex, default=EPS, help='substrate eps_r (default 2.2 + 0.044j)')
     ap.add_argument('--p', type=int, default=1, help='basis degree (default 1)')
@@ -217,7 +217,7 @@ def main(argv=None):
     print(en.thread_note(a.threads))
     res = [r for c in a.cell.split(',') for r in run(float(c), [float(k) for k in a.k.split(',')], a.eps, a.p,
                                                          order=a.order, threads=a.threads, power=not a.no_power)]
-    print("| cell [mm] | k [1/mm] | GHz | N | Y_in [mS] | owner's T | Z_in [ohm] | S11 [dB] | radiated | substrate "
+    print("| cell [mm] | k [1/mm] | GHz | N | Y_in [mS] | ref. T | Z_in [ohm] | S11 [dB] | radiated | substrate "
           "| sum | fill s | solve s |\n" + '|---'*13 + '|')
     c = '{0.real:.2f}{0.imag:+.2f}j'.format
     for r in res:

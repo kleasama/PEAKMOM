@@ -8,6 +8,17 @@ import numpy as np
 from scipy.special import spherical_jn, spherical_yn
 
 ETA = 376.730313668
+TH = np.radians(np.arange(181.0))
+
+
+def cuts(R=None):
+    """Directions r and co-polar units u on the E plane (x'z') and H plane (y'z'), theta TH; rows of R: x', y',
+    z' (default x, y, z)."""
+    c, s, z = np.cos(TH), np.sin(TH), 0*TH
+    r = np.vstack([np.stack([s, z, c], 1), np.stack([z, s, c], 1)])
+    u = np.vstack([np.stack([c, z, -s], 1), np.tile([-1.0, 0, 0], (TH.size, 1))])
+    return (r, u) if R is None else (r @ R, u @ R)
+
 
 
 def n_terms(x):

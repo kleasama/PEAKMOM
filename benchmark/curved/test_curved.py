@@ -15,9 +15,9 @@ import quad
 import rotated
 import solver
 import touch
-import view
+import figure
 from basis import RT, Space
-from geometry import CORNERS, NODES6, Mesh, from_local, monomials, sphere_mesh
+from geometry import CORNERS, NODES6, from_local, monomials, sphere_mesh
 from static import StaticMoments
 
 K = 4.5
@@ -646,15 +646,15 @@ class TestPifa(unittest.TestCase):
         self.assertEqual((out['triangles'], out['N'], out['curved']), (86, 114, False))
 
 
-class TestView(unittest.TestCase):
+class TestFigure(unittest.TestCase):
     def test_projection_is_orthographic(self):
         rng = np.random.default_rng(4)
         x = rng.normal(size=(5, 3))
-        xy, depth = view.project(x, 20.0, 35.0)
+        xy, depth = figure.project(x, 20.0, 35.0)
         np.testing.assert_allclose((xy**2).sum(1) + depth**2, (x**2).sum(1), atol=1e-12)
         e = np.radians(35.0)
         eye = np.array([np.cos(e)*np.cos(np.radians(20)), np.cos(e)*np.sin(np.radians(20)), np.sin(e)])
-        xy, depth = view.project(np.stack([eye, [0, 0, 1.0]]), 20.0, 35.0)
+        xy, depth = figure.project(np.stack([eye, [0, 0, 1.0]]), 20.0, 35.0)
         np.testing.assert_allclose(xy[0], 0, atol=1e-12)
         self.assertAlmostEqual(depth[0], 1.0)
         self.assertGreater(xy[1, 1], 0)                         # z is up on the screen
@@ -662,18 +662,18 @@ class TestView(unittest.TestCase):
 
     def test_outlines_follow_the_curved_edges(self):
         mesh = sphere_mesh(1)
-        xy, mid, order = view.outlines(mesh)
+        xy, mid, order = figure.outlines(mesh)
         self.assertEqual(sorted(order), list(range(mesh.nt)))
-        depth = view.project(mesh.V.mean(1))[1][order]
+        depth = figure.project(mesh.V.mean(1))[1][order]
         self.assertTrue((np.diff(depth) > -0.05).all())         # far triangles first
-        front, _, facing = view.outlines(mesh, cull=True)
+        front, _, facing = figure.outlines(mesh, cull=True)
         self.assertEqual(len(facing), 40)                       # half of the sphere
         rim = np.linalg.norm(front.reshape(-1, 2), axis=1)
         self.assertLess(rim.max(), 1.001)
         cross = lambda a, b: a[0]*b[1] - a[1]*b[0]
         bend = lambda poly: abs(cross(poly[4] - poly[0], poly[8] - poly[0]))        # mid of edge 0 off its chord
         self.assertGreater(max(bend(q) for q in xy), 1e-2)
-        flat = view.outlines(sphere_mesh(1, False))[0]
+        flat = figure.outlines(sphere_mesh(1, False))[0]
         self.assertLess(max(bend(q) for q in flat), 1e-12)
 
     def test_files_and_command_line(self):
@@ -681,24 +681,24 @@ class TestView(unittest.TestCase):
         import pathlib
         import tempfile
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(view.main(['sphere', '1', os.path.join(d, 's.svg')]), 80)
+            self.assertEqual(figure.main(['sphere', '1', os.path.join(d, 's.svg')]), 80)
             text = pathlib.Path(d, 's.svg').read_text()
             self.assertEqual(text.count('<polygon'), 40)
             self.assertEqual(text.count('<circle'), 120)
             self.assertNotIn('#f6dcc6', text)
-            self.assertEqual(view.main(['pifa', '0.13', os.path.join(d, 'p.tex'), 'flat']), 86)
+            self.assertEqual(figure.main(['pifa', '0.13', os.path.join(d, 'p.tex'), 'flat']), 86)
             text = pathlib.Path(d, 'p.tex').read_text()
             self.assertEqual(text.count('\\filldraw'), 86)
             self.assertEqual(text.count('orange!25'), 26)       # plate, short wall, feed strip
             self.assertTrue(text.startswith('\\begin{tikzpicture}') and text.rstrip().endswith('\\end{tikzpicture}'))
             x = np.arange(5.0)
-            view.plot(os.path.join(d, 'c.tex'), x, [('a', x**2, 'black'), ('b', -x, 'blue,dashed')], 'x', 'y', every=2)
+            figure.plot(os.path.join(d, 'c.tex'), x, [('a', x**2, 'black'), ('b', -x, 'blue,dashed')], 'x', 'y', every=2)
             text = pathlib.Path(d, 'c.tex').read_text()
             self.assertIn('\\addplot[black] coordinates {(0,0.000)(2,4.000)(4,16.000)};', text)
             self.assertIn('\\addplot[blue,dashed] coordinates {(0,-0.000)(2,-2.000)(4,-4.000)};', text)
             self.assertEqual(text.count('\\addlegendentry'), 2)
             self.assertIn('xmin=0,xmax=4,xlabel={x},ylabel={y}', text)
-            view.main(['pifa', '0.13', os.path.join(d, 'p.svg')])
+            figure.main(['pifa', '0.13', os.path.join(d, 'p.svg')])
             text = pathlib.Path(d, 'p.svg').read_text()
             self.assertEqual((text.count('#f6dcc6'), text.count('#dfe8f5')), (26, 60))
 

@@ -3080,7 +3080,7 @@ check & radiated power $=\tfrac12\operatorname{Re}(1/Z_{in})$\\
 \centering
 \resizebox{52mm}{!}{\input{fig/cv_mesh_sphere}}\hfill
 \resizebox{92mm}{!}{\input{fig/cv_mesh_pifa}}
-\caption{Meshes of quadratic triangles (\code{view.py}): icosphere level 1; PIFA, size 0.1 (orange:
+\caption{Meshes of quadratic triangles (\code{curved/figure.py}): icosphere level 1; PIFA, size 0.1 (orange:
 plate, short wall, feed strip).}\label{fig:cv-mesh}
 \end{figure}
 \begin{table}[H]
@@ -3111,7 +3111,7 @@ power error, then NaN; the centred expansion and \eqref{eq:cv-jdown}, second lin
 at the ground centre. Legend: geometry, $p$, size.}\label{fig:cv-pifa}
 \end{figure}
 Prototype commands (in \code{benchmark/curved}): \code{python3 pifa.py [size] [p] [flat]};
-\code{python3 view.py sphere|pifa <level|size> <out.svg|out.tex> [flat]}.
+\code{python3 figure.py sphere|pifa <level|size> <out.svg|out.tex> [flat]}.
 
 \section{Validation: coated sphere with a dipole}
 \label{sec:cv-coated}
@@ -3208,7 +3208,7 @@ identity terms & \code{identity\_terms} & \code{solver.py}\\
 Table~\ref{tab:cv-orders} & \code{pm\_cfar\_degree}, \code{pm\_ctouch\_order}, \code{pm\_cnear\_order},
 \code{pm\_cpoint\_order}, \code{pm\_cfast\_far}, \code{pm\_cfast\_touch} & \code{orders.py}\\
 plane wave & \code{pm\_cpw} & \code{callbacks.py}\\
-PIFA, Table~\ref{tab:cv-pifa}; mesh view; Table~\ref{tab:cv-acc} & --- & \code{pifa.py}, \code{view.py},
+PIFA, Table~\ref{tab:cv-pifa}; mesh view; Table~\ref{tab:cv-acc} & --- & \code{pifa.py}, \code{figure.py},
 \code{accuracy.py}\\
 \bottomrule
 \end{tabular}
