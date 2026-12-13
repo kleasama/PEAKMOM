@@ -30,17 +30,14 @@ contains
     character(len=*), intent(in) :: name
 
     select case (name)
-    case ('status_tested_pair')
+    case ('status')
       call status_pair()
-    case ('status_points')
       call status_points()
-    case ('status_plane_wave')
       call status_pw()
-    case ('kernel_pairs')
+    case ('kernel')
       call same_as_kernel(partner('edge'))
       call same_as_kernel(partner('near'))
       call same_as_kernel(partner('far'))
-    case ('kernel_points')
       call same_points()
     case ('fast_preset')
       call fast_preset()
@@ -346,8 +343,8 @@ contains
       call pm_tested_pair(reshape(vt, [3, 3]), reshape(w, [3, 3]), (2.0_dp, -0.4_dp), &
            ft, fs, 15, pm_opts(order), z0(:, :, 1), &
            z0(:, :, 2), z0(:, :, 3), z0(:, :, 4), r0(:, :, 1), r0(:, :, 2), st0)
-      call check(st.eq.0 .and. st0.eq.0, 'statuses')
-      call check(all(z.eq.z0) .and. all(r.eq.r0), 'blocks equal')
+      call check(st.eq.0 .and. st0.eq.0 .and. all(z.eq.z0) .and. all(r.eq.r0), &
+           'blocks equal')
     end do
 
 ! Finished
@@ -397,8 +394,8 @@ contains
       st = peakmom_eval_point_moments(vt, 2.0_dp, -0.4_dp, 1, 2, x, order, s, sp, gs)
       call pm_mom_point(reshape(vt, [3, 3]), 1, (2.0_dp, -0.4_dp), x, &
            pm_opts(order), s0, sp0, gs0, st0)
-      call check(st.eq.0 .and. st0.eq.0, 'statuses')
-      call check(all(s.eq.s0) .and. all(sp.eq.sp0) .and. all(gs.eq.gs0), 'equal')
+      call check(st.eq.0 .and. st0.eq.0 .and. all(s.eq.s0) .and. all(sp.eq.sp0) .and. &
+           all(gs.eq.gs0), 'equal')
     end do
 
 ! Finished

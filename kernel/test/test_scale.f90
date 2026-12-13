@@ -53,13 +53,11 @@ contains
            rel([x(1:3, 1:3, 1)], [y(1:3, 1:3, 1)]).le.bound, &
            'self pair, vertices rotated, at k diam = 97: the default orders agree '// &
            'with order 32')
-    case ('similar_pairs')
+    case ('similar')
       do i = 1, size(cls)
         call similar_pair(partner(trim(cls(i))), trim(cls(i)))
       end do
-    case ('similar_point')
       call similar_point()
-    case ('similar_pw')
       call similar_pw()
     case ('turned_right_self')
       call turned_right_self()
