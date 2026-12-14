@@ -4,7 +4,8 @@ the mom_core region model against the exact series.  e^{-iwt}; lengths in units 
 Spec (JSON-like dict; the GUI writes the same):
     k0                    free-space wavenumber
     background            (eps, mu) of the exterior
-    layers                outer to inner: {r, eps, mu, level}; the innermost may be {r, material: 'pec'|'pmc', level}
+    layers                outer to inner: {r, eps, mu, level, sheet}; the innermost may be {r, material:
+                          'pec'|'pmc'|'ibc', z, level}; z (IBC Zs) and sheet (GIBC 2 x 2 Z) as in a case face z
     form, alpha           core equation: EFIE, MFIE or CFIE (alpha EFIE + eta (1 - alpha) MFIE; dual for PMC)
     geo, p, order         'flat' | 'curved', RT degree, 0 frozen | -1 fast
     mesher, n             'icosphere' (level per layer) | 'gmsh' (mesh_core, n elements per wavelength, snapped)
@@ -27,6 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HERE, os.pardir, 'mesh_core')]
 import engine as en                                     # noqa: E402
 import model as mo                                      # noqa: E402
+from case import _zin, _zout                            # noqa: E402
 import series as se                                     # noqa: E402
 import view                                             # noqa: E402
 from geometry import icosphere                          # noqa: E402
@@ -46,6 +48,12 @@ class LayeredSphere:
         assert all(a['r'] > b['r'] for a, b in zip(L, L[1:])), 'radii must decrease'
         assert all('material' not in a for a in L[:-1]), 'only the innermost layer may be PEC or PMC'
         self.core = L[-1].get('material')
+        z = {i: _zin(a[q]) for i, a in enumerate(L) for q in ('z', 'sheet') if q in a}
+        self.z = z                                       # face impedance per layer: number, 2 x 2 or Stack
+        self.zs = z.get(len(L) - 1, 0) if self.core == 'ibc' else 0
+        self.zs = self.zs.zs(self.k0) if isinstance(self.zs, mo.Stack) else self.zs
+        self.sheets = {i + 1: v.z(self.k0) if isinstance(v, mo.Stack) else np.asarray(v)
+                       for i, v in z.items() if 'sheet' in L[i]}
         self.radii = [a['r'] for a in L]
         self.media = [tuple(complex(v) for v in s['background'])] + [
             (complex(a['eps']), complex(a.get('mu', 1.0))) for a in L if 'material' not in a]
@@ -77,11 +85,15 @@ class LayeredSphere:
         m = mo.Model(self.k0, self.media)
         for i, a in enumerate(s['layers']):
             S = self.surface(a['r'], a['level'])
-            if 'material' in a:
-                m.add(S, mo.Face(a['material'].upper(), i, -1, s['form'], s['alpha']))
-            else:
-                m.add(S, mo.Face('D', i, i + 1))
+            m.add(S, self.face(i))
         return m
+
+    def face(self, i):
+        """Face of layer i: core PEC/PMC/IBC, GIBC sheet, else D."""
+        a, s = self.spec['layers'][i], self.spec
+        if 'material' in a:
+            return mo.Face(a['material'].upper(), i, -1, s['form'], s['alpha'], self.z.get(i))
+        return mo.Face('GIBC', i, i + 1, z=self.z[i]) if 'sheet' in a else mo.Face('D', i, i + 1)
 
     def gmsh_case(self):
         """Case by mesh_core: one STL solid per layer (icosphere level 3), snapped to its sphere."""
@@ -93,10 +105,9 @@ class LayeredSphere:
         me.write_stl(os.path.join(d, 'layers.stl'), {'L%d' % i: a['r']*P[T] for i, a in enumerate(L)})
         faces = {}
         for i, a in enumerate(L):
-            core = a.get('material')
-            faces['L%d' % i] = dict(kind=core.upper() if core else 'D', plus=i, minus=-1 if core else i + 1,
-                                    form=s['form'] if core else 'EFIE', alpha=s['alpha'],
-                                    snap=dict(sphere=[0, 0, 0, a['r']]))
+            F = self.face(i)
+            faces['L%d' % i] = dict(kind=F.kind, plus=F.plus, minus=F.minus, form=F.form, alpha=F.alpha,
+                                    z=_zout(F.z), snap=dict(sphere=[0, 0, 0, a['r']]))
         regions = [dict(name='r%d' % r, eps=repr(complex(e)), mu=repr(complex(u))) for r, (e, u) in enumerate(self.media)]
         c, rows = me.mesh(dict(stl='layers.stl', k0=self.k0, p=s['p'], curved=s['geo'] == 'curved', n=s['n'],
                                regions=regions, faces=faces), d)
@@ -118,7 +129,7 @@ class LayeredSphere:
         return m, x, dict(fill=t1 - t0, rhs=t2 - t1, solve=t3 - t2)
 
     def reference(self):
-        return se.Layered(self.k0, self.radii, self.media, self.core, self.sources)
+        return se.Layered(self.k0, self.radii, self.media, self.core, self.sources, zs=self.zs, sheets=self.sheets)
 
     def probes(self, n=6):
         """Points mid-way in each region (exterior: 1.5 r_1), n directions, away from the dipoles."""

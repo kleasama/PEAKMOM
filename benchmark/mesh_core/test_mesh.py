@@ -122,6 +122,17 @@ class Layered(unittest.TestCase):
         self.assertEqual(layered.main(['--mesher', 'gmsh', '--n', '6', '--geo', 'curved', '--p', '2',
                                        '--max-far', '3e-3', '--json']), 0)
 
+    def test_impedance(self):
+        """sphere/ibc.json, gibc.json on gmsh: IBC core and GIBC sheet faces reach the case (z kept); far error as
+        tab:layeredgmsh (flat n 28: 8.3e-3, 5.2e-3)."""
+        for f, kind, tol in (('ibc', 'IBC', 1.1e-2), ('gibc', 'GIBC', 7e-3)):
+            spec = dict(json.load(open(os.path.join(HERE, os.pardir, 'sphere', f + '.json'))), mesher='gmsh', n=28)
+            s = layered.LayeredSphere(spec)
+            c = s.gmsh_case()
+            self.assertEqual([F['kind'] for F in c.faces], [kind])
+            self.assertIsNotNone(c.faces[0]['z'])
+            self.assertLess(s.run()['far'], tol)
+
 
 class Pifa(unittest.TestCase):
     def test_gmsh(self):
