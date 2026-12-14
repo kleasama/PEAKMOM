@@ -678,17 +678,17 @@ class Model:
 
     def _npsheet(self, Z, a, Zm, h=None):
         """Normal-polarisation rows of a closed Stack sheet in the open form (J set a, M set a + 1; rows of
-        _sheet), Eq. (npsheet).  Side currents from the mean fields: Delta = J1 - J2 = -2 G^-1 (<n x t, H_s> +
-        <n x t, H_i>), Sigma = m1 - m2 = -2 G^-1 (<n x t, E_s> - <n x t, E_i>) (scattered parts: Zm rows);
-        De = D (abar j + adif Delta), Dm = D (bbar m + bdif Sigma); J row + w1 De + w2 X G^-1 Dm, M row
-        + w3 X G^-1 De + w4 Dm.  h = (hi, ei): incident parts only, returned for the rhs."""
+        _sheet), Eq. (npsheet).  Side currents from the mean scattered fields (Zm rows: <n x t, H>, -<n x t, E>):
+        Delta = J1 - J2 = 2 n x H, Sigma = m1 - m2 = -2 n x E/ETA0 by RT projection G^-1; De = D (abar j + adif
+        Delta), Dm = D (bbar m + bdif Sigma); J row + w1 De + w2 X G^-1 Dm, M row + w3 X G^-1 De + w4 Dm.
+        h = (<div t, div Delta_i>, <div t, div Sigma_i>) of the incident field (exact, _divn): rhs parts."""
         ia, ib, solve, X, D, w, (ab_, ad, bb_, bd) = self._npops(a)
         if h is None:
             De, Dm = ad*(D @ (-2*solve(Zm[ia]))), bd*(D @ (-2*solve(Zm[ib])))
             De[:, ia] += ab_*D
             Dm[:, ib] += bb_*D
         else:
-            De, Dm = (ad*(D @ (-2*solve(h[0]))))[:, None], (bd*(D @ (2*solve(h[1]))))[:, None]
+            De, Dm = ad*h[0][:, None], bd*h[1][:, None]
         rj = w[0]*De + w[1]*(X @ solve(Dm))
         rm = w[2]*(X @ solve(De)) + w[3]*Dm
         if h is None:
@@ -806,6 +806,43 @@ class Model:
         return (np.einsum('tq,taqc,tbqc->tab', W, f, f), np.einsum('tq,taqc,tbqc->tab', W, f, nf),
                 np.einsum('tq,taq,tbq->tab', W, div, div))
 
+    def _divn(self, A, src, r):
+        """<div f, n.E/ETA0>, <div f, n.H> (2, N_A) of source src in region r over the functions of set A
+        (quadrature of _gram_tri)."""
+        s, w = np.polynomial.legendre.leggauss(self.p + 8)
+        s, w = (s + 1)/2, w/2
+        a, b = np.meshgrid(s, s, indexing='ij')
+        u = np.stack([a.ravel(), (b*(1 - a)).ravel()], 1)
+        wq, tri = np.outer(w*(1 - s), w).ravel(), A.tri
+        if not self.curved:
+            from rt import RT as FRT, physical
+            val, jac = FRT(self.p).eval(u)
+            V = self.S.x[tri].reshape(-1, 3, 3)
+            _, div, _, n, D = physical(V, val, jac, self.nbf, self.p)
+            x = V[:, None, 0] + np.einsum('qi,tic->tqc', u, V[:, 1:] - V[:, None, 0])
+            n, W = np.broadcast_to(n[:, None], x.shape), wq[None]*D[:, None]
+        else:
+            from basis import RT as CRT
+            from geometry import NODES6, monomials
+            c = np.einsum('mi,tic->tmc', np.linalg.inv(monomials(NODES6, 2)), self.S.x[tri].reshape(-1, 6, 3))
+            uu, vv = u[None, :, :1], u[None, :, 1:]
+            x = np.einsum('qm,tmc->tqc', monomials(u, 2), c)
+            yu = c[:, None, 1] + 2*uu*c[:, None, 3] + vv*c[:, None, 4]
+            yv = c[:, None, 2] + uu*c[:, None, 4] + 2*vv*c[:, None, 5]
+            nr = np.cross(yu, yv)
+            n = nr/np.linalg.norm(nr, axis=2)[..., None]
+            div = np.broadcast_to(CRT(self.p).eval(u)[1][None], (len(tri), self.nbf, len(u)))
+            W = np.broadcast_to(wq[None], (len(tri), len(u)))
+        E, H = src.field(self.k[r], self.eta[r], x.reshape(-1, 3))
+        en = np.stack([np.einsum('tqc,tqc->tq', n, F.reshape(x.shape)) for F in (E/ETA0, H)])
+        loc = np.einsum('tq,taq,ktq->kta', W, div, en)
+        out = np.zeros((2, self.N), complex)
+        d = A.dof.ravel()
+        on = d != 0
+        for k in range(2):
+            np.add.at(out[k], A.off + np.abs(d[on]) - 1, np.sign(d[on])*loc[k].reshape(-1)[on])
+        return out[:, self._space(A)[0]]
+
     def mproj(self, x, B):
         """Projected m of impedance set B (N,): sum c G^-1 X x_j."""
         lu, X = self._gram(B)
@@ -858,18 +895,13 @@ class Model:
             d, v = sdof.ravel(), rows.ravel()
             m = d != 0
             np.add.at(b, np.abs(d[m]) - 1, np.sign(d[m])*v[m])
-            for a, A in enumerate(self.sets):                      # closed Stack sheets: incident mean fields
-                if A.nps is None or A.sides[0][0] != r:
-                    continue
-                h, on = np.zeros((2, self.N), complex), scls == a
-                d = sdof[on].ravel()
-                for i, comp in enumerate((3, 2)):
-                    v = V[comp][[pos[t] for t in stri[on]]].ravel()
-                    np.add.at(h[i], np.abs(d[d != 0]) - 1, np.sign(d[d != 0])*v[d != 0])
-                ia, ib = self._npops(a)[:2]
-                rj, rm = self._npsheet(None, a, None, (h[0, ia], h[1, ia]))
-                b[ia] -= rj
-                b[ib] -= rm
+            for a, A in enumerate(self.sets):                      # closed Stack sheets: incident E_n, H_n
+                if A.nps is not None and A.sides[0][0] == r:
+                    q = self._divn(A, src, r)*2j*self.k[r]*np.array([[ETA0/self.eta[r]], [self.eta[r]/ETA0]])
+                    ia, ib = self._npops(a)[:2]
+                    rj, rm = self._npsheet(None, a, None, q)
+                    b[ia] -= rj
+                    b[ib] -= rm
         self._bcrows(b=b)
         return b
 

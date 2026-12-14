@@ -1699,13 +1699,14 @@ come from the mean fields $\bar{\vc E}$, $\bar{\vc H}$ (mean of the two side lim
 with $\delta\vc E$, $\delta\vc H$ of Eq.~\eqref{eq:npol}. $\hat{\vc n}\times\bar{\vc H}$, $\hat{\vc n}\times\bar{\vc E}$: RT projection
 $G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the missing scalar part of $nL$ is a surface
 curl, no divergence); one more coefficient set in the same fill ($Z_M$; refused beside a CFIE, MFIE impedance
-face). $\Delta$ may be small (thin film: $Z_{11}\approx Z_{12}$): no division by it.
+face). Incident part exact: $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$
+(\code{\_divn}; projected, a near dipole gave 0.39). $\Delta$ may be small (thin film: $Z_{11}\approx Z_{12}$): no division by it.
 Rim: the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there
-(Table~\ref{tab:rim}); it is used on closed impedance surfaces only (\code{\_closed}), both forms.
+(Table~\ref{tab:rim}); it is used on closed impedance surfaces only (\code{\_closed}, per part), both forms.
 \begin{table}[H]
 \centering
 \caption{Thin hemispherical cap (flat $p=2$, octasphere level $L$, $k_0=1$) against the PMCHWT shell: near $\vc E$ at
-$r=1.6$ (scripts, measured).}\label{tab:rim}
+$r=1.6$ (\code{mom\_core/rim.py}; Eq.~\eqref{eq:npol} column: same cases with the term).}\label{tab:rim}
 \begin{tabular}{@{}llll@{}}
 \toprule
 film & form & $L=1$, 2, 3 & Eq.~\eqref{eq:npol} at the rim ($L=2$)\\
@@ -1729,9 +1730,9 @@ curved $p=2$, level 1 (test \code{model}).}\label{tab:npol}
 case & $t$ & TL & TL + Eq.~\eqref{eq:npol} & MoM\\
 \midrule
 shell $\varepsilon_r=2+0.2i$ (de-embedded) & 0.05 & 0.20 & $4.0\cdot10^{-2}$ & $3.8\cdot10^{-2}$\\
- & 0.01 & 0.23 & $8.1\cdot10^{-3}$ & open: $6.5\cdot10^{-3}$\\
+ & 0.01 & 0.23 & $8.1\cdot10^{-3}$ & open: $5.6\cdot10^{-3}$\\
 shell $\varepsilon_r=4$; $\mu_r=4$ & 0.05 & 0.10; 0.11 & $4.1\cdot10^{-2}$; $4.2\cdot10^{-2}$ & $4.0\cdot10^{-2}$; $4.1\cdot10^{-2}$\\
-shell $\mu_r=4$, open form & 0.05; 0.01 & 0.11; 0.13 & & $4.0\cdot10^{-2}$; $5.3\cdot10^{-3}$\\
+shell $\mu_r=4$, open form & 0.05; 0.01 & 0.11; 0.13 & & $4.0\cdot10^{-2}$; $4.7\cdot10^{-3}$\\
 shell $\varepsilon_r=20+2i$ & 0.05; 0.005 & $9.6\cdot10^{-3}$; $2.6\cdot10^{-2}$ & $1.7\cdot10^{-2}$; $4.6\cdot10^{-3}$ & \\
 shell $\sigma=100$ & 0.01 & $8.6\cdot10^{-4}$ & $8.7\cdot10^{-4}$ & \\
 coat on PEC (IBC) $\varepsilon_r=2+0.2i$ & 0.05; 0.02 & $7.7\cdot10^{-2}$; $2.9\cdot10^{-2}$ & $3.9\cdot10^{-3}$; $5.9\cdot10^{-4}$ & $3.4\cdot10^{-3}$\\
@@ -2441,6 +2442,7 @@ folder & script & purpose\\
 \code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
 & \code{model.py} & Region model: faces, current sets, rows, interfaces, gap (Section~\ref{sec:model}); test \code{test\_model.py}.\\
 & \code{view.py} & Mesh view of surfaces and models (Section~\ref{sec:view}).\\
+& \code{rim.py} & Thin cap against the PMCHWT shell (Table~\ref{tab:rim}).\\
 & \code{rt.py}, \code{test\_engine.py} & RT($p$) basis and unknowns; test \code{engine}.\\
 \code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
 & \code{mesh.py} & STL to case with gmsh; checks (Section~\ref{sec:stl}).\\
