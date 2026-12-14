@@ -260,8 +260,8 @@ class Interface(unittest.TestCase):
             m.build()
 
     def test_impedance(self):
-        """IBC or GIBC metal in an interface.  Zero IBC = PEC (bitwise).  Closed IBC interface = the IBC face
-        (1e-12).  Lossless cap (reactive Z = ZMAX) on a lossless D sphere: the optical-theorem error grows over
+        """IBC or GIBC metal in an interface.  Zero IBC = PEC (bitwise).  Closed IBC and GIBC (thin stack, Z12
+        != 0) interfaces = the IBC and GIBC faces (1e-12).  A D part beside a GIBC part with |Z| > ZMAX: refused.  Lossless cap (reactive Z = ZMAX) on a lossless D sphere: the optical-theorem error grows over
         the PEC cap by < 4e-3 (measured IBC 2.3e-3, GIBC 2.9e-3: the H rows of the D triangles miss the line
         charges of L(n x f))."""
         cap, d = (P[T].mean(1)[:, 2] > 0.5).astype(int), mo.directions()
@@ -284,6 +284,16 @@ class Interface(unittest.TestCase):
         m = mo.Model(1.0, [(1, 1)])
         m.add(en.flat(P, T, 1), mo.Face('IBC', 0, -1, z=150 - 150j))
         self.assertLess(rel(Fc, m.far(np.linalg.solve(m.fill(), m.rhs([PW])), D)), 1e-12)
+        st = mo.Stack([(1, 1, 100, 0.01)])
+        Fc = run([mo.Face('GIBC', 0, 1, z=st)], np.zeros(len(T), int))[1]
+        m = mo.Model(1.0, [(1, 1), (2.5, 1)])
+        m.add(en.flat(P, T, 1), mo.Face('GIBC', 0, 1, z=st))
+        self.assertLess(rel(Fc, m.far(np.linalg.solve(m.fill(), m.rhs([PW])), D)), 1e-12)
+        m = mo.Model(1.0, [(1, 1), (2.5, 1)])
+        m.add(en.flat(P, T[cap == 0], 1), mo.Face('D', 0, 1))
+        m.add(en.flat(P, T[cap == 1], 1), mo.Face('GIBC', 0, 1, z=100j))
+        with self.assertRaises(AssertionError):
+            m.build()
 
 
 class Impedance(unittest.TestCase):
@@ -375,42 +385,48 @@ class Impedance(unittest.TestCase):
         """Open sheet (same region on both sides): total J and M (Eq. gstc).  Closed sheet against the series:
         Z = R (resistive), asymmetric lossy stack (one-J model off by 0.35), bounds 1.5 times the measured
         1.26e-3, 1.25e-3.  Z = 0: J of the PEC sheet, M = 0.  Open lossless asymmetric cap: optical theorem and
-        reciprocity (measured 1e-15).  Junction edge refused."""
+        reciprocity (measured 1e-15); beside a lossless IBC sphere (r 0.4; its m by RT projection) 1.2e-6, 1.2e-5 = the
+        sphere alone (twin m in the sheet H rows: 6e-3, 3e-2).  Junction edge and gap refused."""
         for z in (200.0, mo.Stack([(6, 2, 0, 0.08), (1, 1, 300, 0.004)])):
             m = mo.Model(self.k0, [(1, 1)])
             m.add(self.S, mo.Face('GIBC', 0, 0, z=z))
             Zm = z.z(self.k0) if isinstance(z, mo.Stack) else z*np.ones((2, 2))
             ref = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: Zm}).far(RH)
             self.assertLess(rel(self.far(m)[1], ref), 1.9e-3)
-            self.assertEqual([s.kind for s in m.sets], ['J', 'M'])
+            self.assertEqual([s.kind for s in m.sets], ['J', 'M'] if isinstance(z, mo.Stack) else ['J'])
         X = []
         for face in (mo.Face('GIBC', 0, 0, z=0), mo.Face('PEC', 0, 0)):
             m = mo.Model(self.k0, [(1, 1)])
             m.add(self.S, face)
             X.append(self.far(m)[0])
-        n = len(X[1])
-        self.assertLess(rel(X[0][:n], X[1]), 1e-12)
-        self.assertFalse(X[0][n:].any())
+        self.assertLess(rel(X[0], X[1]), 1e-12)
         cap, (d, w) = P[T].mean(1)[:, 2] > 0, mo.directions()
         z = mo.Stack([(6, 2, 0, 0.3), (1.5, 1, 0, 0.2)])
         self.assertGreater(abs(z.z(self.k0)[0, 0] - z.z(self.k0)[1, 1]), 10)
 
-        def far(k, e, dirs):
-            m = mo.Model(self.k0, [(1, 1)])
-            m.add(en.curved(P, T[cap], 2, UNIT), mo.Face('GIBC', 0, 0, z=z))
-            return m.far(np.linalg.solve(m.fill(), m.rhs([mo.PlaneWave(k, e)])), dirs)
+        for body in (False, True):
+            def far(k, e, dirs):
+                m = mo.Model(self.k0, [(1, 1)])
+                m.add(en.curved(P, T[cap], 2, UNIT), mo.Face('GIBC', 0, 0, z=z))
+                if body:
+                    m.add(en.curved(0.4*P, T, 2, lambda q: 0.4*UNIT(q)), mo.Face('IBC', 0, -1, z=100j))
+                return m.far(np.linalg.solve(m.fill(), m.rhs([mo.PlaneWave(k, e)])), dirs)
 
-        F = far([0, 0, 1], [1, 0, 0], np.vstack([d, [[0, 0, 1]]]))
-        sca = w @ np.sum(abs(F[:-1])**2, 1)
-        self.assertLess(abs(4*np.pi/self.k0*F[-1, 0].imag - sca), 1e-10*sca)
-        ka, pa, kb, pb = np.array([.6, 0, .8]), np.array([0, 1., 0]), np.array([-.8, .6, 0]), np.array([0, 0, 1.])
-        A, B = far(ka, pa, kb[None])[0] @ pb, far(-kb, pb, -ka[None])[0] @ pa
-        self.assertLess(abs(A - B), 1e-10*abs(A))
+            F = far([0, 0, 1], [1, 0, 0], np.vstack([d, [[0, 0, 1]]]))
+            sca = w @ np.sum(abs(F[:-1])**2, 1)
+            self.assertLess(abs(4*np.pi/self.k0*F[-1, 0].imag - sca), (1e-5 if body else 1e-10)*sca)
+            ka, pa, kb, pb = np.array([.6, 0, .8]), np.array([0, 1., 0]), np.array([-.8, .6, 0]), np.array([0, 0, 1.])
+            A, B = far(ka, pa, kb[None])[0] @ pb, far(-kb, pb, -ka[None])[0] @ pa
+            self.assertLess(abs(A - B), (5e-5 if body else 1e-10)*abs(A), body)
         m = mo.Model(self.k0, [(1, 1)])
         m.add(en.flat(P, T[cap], 1), mo.Face('GIBC', 0, 0, z=z))
         m.add(en.flat(P, T[~cap], 1), mo.Face('PEC', 0, 0))
         with self.assertRaises(AssertionError):
             m.build()
+        m = mo.Model(self.k0, [(1, 1)])
+        m.add(en.flat(P, T[cap], 1), mo.Face('GIBC', 0, 0, z=z))
+        with self.assertRaises(AssertionError):
+            m.rhs([mo.Gap((1, 0, 0), (0, 1, 0), (0, 0, 1))])
 
     def test_errors(self):
         for args, kw in ((('IBC', 0, -1), {}), (('GIBC', 0, -1), dict(z=1)),
@@ -662,7 +678,7 @@ class Junction(unittest.TestCase):
             for parts in ((T,), (T[up], T[~up])):
                 m = mo.Model(1.0, [(1, 1)])
                 for t in parts:
-                    S = en.flat(P, t, 1) if geo == 'flat' else en.curved(P, t, 2, UNIT)
+                    S = en.flat(P, t, p) if geo == 'flat' else en.curved(P, t, p, UNIT)
                     m.add(S, mo.Face('IBC', 0, -1, z=150 - 150j))
                 F.append(solve(m, [PW])[1])
             self.assertLess(rel(F[1], F[0]), 1e-12, (geo, p))

@@ -1490,8 +1490,9 @@ PEC). Rows: Eq.~\eqref{eq:rows} with D weights. $\vc J_1$ and $\vc J_2$ radiate 
 their block is zero. Equal media: $\vc J_1+\vc J_2$ equals the sheet current. IBC/GIBC metal: $\vc M$ of
 each side from $\vc J_1$, $\vc J_2$ (Eq.~\eqref{eq:ibcM}). Beside D triangles $|Z|\le Z_{\max}=1\,\Omega$
 (\code{ZMAX}): the H rows of the D triangles see $L(\hat{\vc n}\times\vc f)$ without line charges
-(Table~\ref{tab:ibcm}); the error grows linearly in $Z$ (Table~\ref{tab:ifimp}). A closed IBC/GIBC
-interface has no D rows and is exact.
+(Table~\ref{tab:ibcm}); the error grows linearly in $Z$ (Table~\ref{tab:ifimp}). The guard also holds at
+junction edges of separate parts. A closed IBC/GIBC interface has no D rows and is exact. $Z$ must be
+symmetric (reciprocal).
 \begin{table}[H]
 \centering
 \caption{Impedance metal in an interface: cap $z>0.5$ on a sphere $\varepsilon_r=2.5$, $k_0=1$, flat $p=1$
@@ -1505,13 +1506,14 @@ IBC $Z_s=1i\,\Omega$, $e-e_{\rm PEC}$ & $2.3\cdot10^{-3}$ & $1.6\cdot10^{-3}$ ($
 GIBC $Z=1i\,[1,0.3;0.3,1]\,\Omega$, $e-e_{\rm PEC}$ & $2.9\cdot10^{-3}$ & $1.9\cdot10^{-3}$\\
 IBC $Z_s=0$ & PEC (bitwise) & \\
 closed IBC interface, $Z_s=150-150i$ & IBC face ($4\cdot10^{-16}$) & \\
+closed GIBC interface, thin lossy stack & GIBC face (0) & \\
 \bottomrule
 \end{tabular}
 \end{table}
 \begin{table}[H]
 \centering
 \caption{Sets of an interface. Side currents (normal into the region): on D $\vc J_a=-\vc J_b=\bar{\vc J}$; on
-PEC $\vc J_a=\vc J_1$, $\vc J_b=\vc J_2$, plus the rim functions of $\bar{\vc J}$; the dual for $\vc M$.}\label{tab:interface}
+metal $\vc J_a=\vc J_1$, $\vc J_b=\vc J_2$, plus the rim functions of $\bar{\vc J}$; the dual for $\vc M$.}\label{tab:interface}
 \begin{tabular}{@{}llll@{}}
 \toprule
 set & triangles & $\sigma_a,\sigma_b$ & rows\\
@@ -1559,7 +1561,9 @@ Impedance faces (\code{Face(kind, plus, minus, z=)}): \code{IBC}, $\vc E_t=Z_s\h
 The $\vc m$ column of Eq.~\eqref{eq:rows} times $c_{sj}$ goes to set $j$; own side adds $w_1\tau_a$ to $i_{4K}$
 ($\vc E_t=\tau\hat{\vc n}\times\vc M$). A GIBC set enters the other region with $\sigma=0$ (columns only).
 Open sheet (both sides in one region; \code{Model.\_sheet}): RT unknowns $\vc J=\vc J_a+\vc J_b$ and
-$\vc M=-\hat{\vc n}\times(\vc E_a-\vc E_b)$, so $\vc J_a=\hat{\vc n}\times\vc H_a$ and $\vc E_b=\vc E_a-\hat{\vc n}\times\vc M$.
+$\vc M=-\hat{\vc n}\times(\vc E_a-\vc E_b)$; side currents $\vc J_a=\hat{\vc n}\times\vc H_a$ (definition),
+$\vc J_b=\vc J-\vc J_a$, and $\vc E_b=\vc E_a-\hat{\vc n}\times\vc M$. Fields on side $a$ are limits: each $K$
+term carries its half jump on $i_{4K}$.
 Eliminate $\vc J_a$, $\vc J_b$ by $Z^{-1}$ (times $\det Z$); rows on side $a$, tested with $\vc t$ (no
 $\hat{\vc n}\times\vc t$ test, no twin):
 \begin{equation}
@@ -1569,8 +1573,10 @@ $\hat{\vc n}\times\vc t$ test, no twin):
 \label{eq:gstc}
 \end{equation}
 ($Z$ over $\eta_0$, $\vc M$ over $\eta_0$; each row over its largest coefficient). $Z=c\,[1,1;1,1]$
-(resistive sheet): E row $\vc E_a=c\,\vc J$, H row gives $\vc M=0$. Identity terms on $i_{4nK}$ ($\langle\vc t,\vc J\rangle$)
-and $i_{4K}$ ($\langle\vc t,\hat{\vc n}\times\vc M\rangle$). Junction edges refused. $\hat{\vc n}\times\vc J$ of
+(resistive sheet): one set $\vc J$, row $\vc E_a=c\,\vc J$ ($Z=0$: PEC sheet). Identity terms on $i_{4nK}$ ($\langle\vc t,\vc J\rangle$)
+and $i_{4K}$ ($\langle\vc t,\hat{\vc n}\times\vc M\rangle$). The H rows see the $\vc m$ of other impedance faces, so these
+use the RT projection (Eq.~\eqref{eq:ibcP}) when a two-current sheet is in the model. Junction edges and
+gaps refused. $\hat{\vc n}\times\vc J$ of
 closed faces is radiated in one of two ways:
 \begin{table}[H]
 \centering
@@ -1838,7 +1844,7 @@ cell & PEC & copper & reference\\
 \midrule
 1 & $13.82-13.02\,\ii$ & $13.74-13.01\,\ii$ & $13.68-13.01\,\ii$\\
 0.5 & $16.46-14.13\,\ii$ & $16.37-14.06\,\ii$ & $16.32-14.06\,\ii$\\
-loss (1) & -- & 0.008 & 0.008\\
+loss (1) & -- & 0.007 & 0.008\\
 \bottomrule
 \end{tabular}
 \end{table}

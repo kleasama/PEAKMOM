@@ -150,6 +150,20 @@ def _merge(P, tol):
     return connected_components(coo_matrix((np.ones(len(ij)), ij.T), (len(P), len(P))), directed=False)[1]
 
 
+def _gstc(z):
+    """Open GIBC sheet rows (z = Z/ETA0, symmetric): (two currents?, (w, cs, cx) of the J row, of the M row),
+    Eq. (gstc), each over its largest coefficient.  z = c ones (resistive sheet): one J, E_a = c J."""
+    n = np.abs(z).max() or 1.0
+    d = (z[0, 0] - 2*z[0, 1] + z[1, 1])/n
+    jr = (d, (z[0, 0]*z[1, 1] - z[0, 1]**2)/n, (z[0, 0] - z[0, 1])/n)
+    if max(map(abs, jr)) <= 1e-12:
+        return False, (1.0, z[0, 1], 0.0), None
+    s = max(map(abs, jr))
+    mr = (d, 1/n, (z[0, 1] - z[1, 1])/n)
+    t = max(map(abs, mr))
+    return True, tuple(v/s for v in jr), tuple(v/t for v in mr)
+
+
 def sparams(Y, z0=50.0):
     """Scattering matrix of admittance matrix Y for reference impedance z0 (ohm)."""
     E = np.eye(len(Y))
@@ -179,6 +193,7 @@ class _Set:
         self.N, self.edge, self.flux, self.off = N, edge, flux, 0
         self.own = None if tri is None else np.unique(tri)   # triangles of the set (also those without unknowns)
         self.zmap, self.zsh = (), None  # impedance J sets: m = sum c n x J_j over (j, c); open sheet Z/ETA0 (2 x 2)
+        self.zabs = 0.0                 # largest |Z| (ohm) of an impedance set
         self.proj = False               # m by RT projection G^-1 X (CFIE, MFIE rows), else by the n x f twin
 
 
@@ -241,9 +256,11 @@ class Model:
                 out[j1].zmap, out[j2].zmap = ((n0 + j1, -zs),), ((n0 + j2, zs),)
             else:
                 Z = (z.z(self.k0) if isinstance(z, Stack) else np.asarray(z, complex)*np.ones((2, 2)))/ETA0
+                assert np.allclose(Z, Z.T, rtol=1e-12, atol=0), 'GIBC Z must be symmetric (reciprocal)'
                 assert 'D' not in kind or np.abs(Z).max()*ETA0 <= ZMAX, 'GIBC beside D: |Z| > ZMAX'
                 out[j1].zmap = ((n0 + j1, -Z[0, 0]), (n0 + j2, -Z[0, 1]))
                 out[j2].zmap = ((n0 + j1, Z[1, 0]), (n0 + j2, Z[1, 1]))
+            out[j1].zabs = out[j2].zabs = self._zabs(imp[0])
         return out
 
     def build(self):
@@ -282,7 +299,11 @@ class Model:
             new = [_Set(kd, face, sides, tri, dof, S.N, edge, S.flux) for kd, sides in kinds]
             for st, zm in zip(new, zmaps*len(new)):
                 st.zmap, st.zsh, st.proj = zm, zsh, bool(zm) and face.form != 'EFIE'
+                st.zabs = self._zabs(face) if face.kind in ('IBC', 'GIBC') else 0.0
             self.sets += new
+        if any(st.zsh is not None and st.kind == 'M' for st in self.sets):
+            for st in self.sets:                               # sheet H rows: L of an RT m, not of the twin
+                st.proj = st.proj or bool(st.zmap)
         nj = self._junctions()
         off = 0
         for st in self.sets:
@@ -337,31 +358,36 @@ class Model:
         J row  D E_a = det(z) J + (z11 - z12) n x M   (E_a = z12 J if z = c ones),
         M row  D H_a = M + (z12 - z22) n x J,  D = z11 - z12 - z21 + z22; rows over max |coefficient|."""
         z, j, e = A.zsh, a if A.kind == 'J' else a - 1, self.eta[r]/ETA0
-        d = z[0, 0] - z[0, 1] - z[1, 0] + z[1, 1]
-        if A.kind == 'J':
-            w, cs, cx = d, np.linalg.det(z), z[0, 0] - z[0, 1]
-            if max(abs(w), abs(cs), abs(cx)) <= 1e-12*np.abs(z).max():
-                w, cs, cx = 1.0, z[0, 1], 0.0
-            s = max(abs(w), abs(cs), abs(cx)) or 1.0
-            w, cs, cx = w/s, cs/s, cx/s
-            self.wrhs[r, a] = [w, 0, 0, 0]
-        else:
-            s = max(abs(d), 1.0, abs(z[0, 1] - z[1, 1]))
-            w, cs, cx = d/s, 1/s, (z[0, 1] - z[1, 1])/s
-            self.wrhs[r, a] = [0, w, 0, 0]
+        two, (w, cs, cx) = _gstc(z)[0], _gstc(z)[1 if A.kind == 'J' else 2]
+        self.wrhs[r, a] = [w, 0, 0, 0] if A.kind == 'J' else [0, w, 0, 0]
+
+        def col(s, bJ):                                        # field of a J (M) column on side a
+            c = np.zeros(6, complex)
+            if A.kind == 'J':                                  # E: eta L J + K M
+                c[L], c[K] = w*s*(e if bJ else 0), w*s*(0 if bJ else 1)
+            else:                                              # H: -K J + L M/eta
+                c[K], c[L] = w*s*(-1 if bJ else 0), w*s*(0 if bJ else 1/e)
+            c[IK] = -0.5*c[K]
+            return c
+
         for b, B in enumerate(self.sets):
             sb = [sg for rr, sg, _ in B.sides if rr == r and sg]
             if not sb:
                 continue
-            c, bJ = self.coef[r, a, b, :6], B.kind == 'J'
-            if A.kind == 'J':                                  # E: eta L J + K M
-                c[L], c[K] = w*sb[0]*(e if bJ else 0), w*sb[0]*(0 if bJ else 1)
-            else:                                              # H: -K J + L M/eta
-                c[K], c[L] = w*sb[0]*(-1 if bJ else 0), w*sb[0]*(0 if bJ else 1/e)
-            c[IK] = -0.5*c[K]
-        own, other = (j, j + 1) if A.kind == 'J' else (j + 1, j)
-        self.coef[r, a, own, INK] += cs                         # <t, J> (<t, M>)
-        self.coef[r, a, other, IK] += cx                        # <t, n x M> (<t, n x J>)
+            self.coef[r, a, b, :6] = col(sb[0], B.kind == 'J')
+            if B.zmap:                                         # impedance M of another face
+                cM = col(sb[0], False)
+                if B.proj:
+                    self.cproj[r, a, b] = cM
+                for jj, cj in (() if B.proj else B.zmap):
+                    self.coef[r, a, jj, 6:] += cj*cM
+        if A.kind == 'J':
+            self.coef[r, a, j, INK] += cs                      # <t, J>
+            if two:
+                self.coef[r, a, j + 1, IK] += cx               # <t, n x M>
+        else:
+            self.coef[r, a, a, INK] += cs                      # <t, M>
+            self.coef[r, a, j, IK] += cx                       # <t, n x J>
 
     def _junctions(self):
         """Edges whose triangles differ in their sets (parts; rims of metal in an interface; vertices merged within
@@ -404,6 +430,9 @@ class Model:
                 halves[key(t, l)].append((c, t, l, tv[t, (l + 1) % 3] < tv[t, (l + 2) % 3]))
         p, nj = self.p, 0
         for hs in halves.values():
+            imp = max(self.sets[c].zabs for c, _, _, _ in hs)
+            assert imp <= ZMAX or all(sum(sg != 0 for _, sg, _ in self.sets[c].sides) < 2 for c, _, _, _ in hs), \
+                'impedance metal beside D at a junction: |Z| > ZMAX'
             sides = [{r: s for r, s, _ in self.sets[c].sides if s} for c, _, _, _ in hs]
             regions = sorted({r for sd in sides for r in sd})
             rows = [[sd.get(r, 0)*(self.sets[c].kind == kd) for (c, _, _, _), sd in zip(hs, sides)]
@@ -445,11 +474,19 @@ class Model:
             r, tau = (face.plus, 1) if face.plus >= 0 else (face.minus, -1)
             return [('J', [(r, 1, tau)])], [((n0, -tau*zs),)], None
         Z = (z.z(self.k0) if isinstance(z, Stack) else np.asarray(z, complex)*np.ones((2, 2)))/ETA0
+        assert np.allclose(Z, Z.T, rtol=1e-12, atol=0), 'GIBC Z must be symmetric (reciprocal)'
         a, b = face.plus, face.minus
         if a == b:                                             # open sheet: total J and M, Eq. (gstc)
-            return [('J', [(a, 1, 1)]), ('M', [(a, 1, 1)])], [()], Z
+            return [('J', [(a, 1, 1)])] + ([('M', [(a, 1, 1)])] if _gstc(Z)[0] else []), [()], Z
         return ([('J', [(a, 1, 1), (b, 0, 1)]), ('J', [(b, 1, -1), (a, 0, -1)])],
                 [((n0, -Z[0, 0]), (n0 + 1, -Z[0, 1])), ((n0, Z[1, 0]), (n0 + 1, Z[1, 1]))], None)
+
+    def _zabs(self, face):
+        """Largest |Z| (ohm) of an IBC or GIBC face."""
+        z = face.z
+        if isinstance(z, Stack):
+            return float(abs(z.zs(self.k0))) if face.kind == 'IBC' else float(np.abs(z.z(self.k0)).max())
+        return float(np.abs(z).max())
 
     def _weights(self, A, r):
         """(w1, w2): weights of the field IE and of the n x field IE of a PEC or PMC row in region r."""
@@ -766,6 +803,7 @@ class Model:
     def _gap_rhs(self, g, order, nthreads):
         """Minus the rows of the gap line current: operator part at the cut points and ends (reciprocity), and
         half the gap field on each side (identity) on the unknowns that cross the cut."""
+        assert all(st.zsh is None for st in self.sets), 'gap with an open GIBC sheet in the model'
         self._bind(g)
         b = np.zeros(self.N, complex)
         G = _Set('M', Face('D', g.sides[0][0], g.sides[1][0]), g.sides, None, None, 0, None, None)

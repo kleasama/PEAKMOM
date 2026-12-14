@@ -1,5 +1,7 @@
 """Inset-fed patch: reference mesh counts, equal media against the PEC sheet with a delta gap, gap line current
 near against far field, frozen Y_in and power split, CLI.  ctest patch."""
+import contextlib
+import io
 import json
 import os
 import sys
@@ -100,6 +102,10 @@ class Patch(unittest.TestCase):
             Y.append(m.current(np.linalg.solve(m.fill(), m.rhs([g])), g))
         self.assertLess(abs(Y[1]/Y[2] - 1), 1e-12)
         self.assertTrue(1e-3 < abs(Y[1]/Y[0] - 1) < 5e-3)
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            ip.main(['--cell', '2', '--copper', '0.035', '--no-power', '--json', f'{d}/r.json'])
+            with open(f'{d}/r.json') as f:
+                self.assertLess(abs(complex(*json.load(f)[0]['yin'])/(-1e3*Y[1]) - 1), 1e-12)   # CLI --copper
 
     def test_plots(self):
         """Without power: same Y_in, no power; the sweep and convergence figures (needs matplotlib)."""
