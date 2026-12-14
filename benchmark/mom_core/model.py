@@ -655,21 +655,15 @@ class Model:
         if not self._built:
             self.build()
         if not isinstance(g, Gap):
-            return np.asarray(g.v, complex)/ETA0, np.asarray(g.v, complex)
-        b = self._gap_rhs(g, order, nthreads)/g.V
-        c = np.zeros(self.N, complex)
-        for k, (idx, fl) in g.cut.items():
-            st = self.sets[k]
-            if st.kind == 'J':
-                c[st.off + idx] -= sum(s for _, s, _ in st.sides)*fl
-        return b, c
+            return g.rhs()/g.V, np.asarray(g.v, complex)
+        return self._gap_rhs(g, order, nthreads)/g.V, -self._cut(g)
 
     def network(self, ports, Z=None, loads=None, order=0, nthreads=0):
         """Admittance matrix Y (P, P), Y[q, p] = I_q for 1 V at port p and 0 V at the others; loads[q] (ohm or
         None): lumped impedance in series with port q, Z += Z_L b c^T.  Z: the filled matrix (kept)."""
         Z = self.fill(order, nthreads) if Z is None else np.array(Z)
         bc = [self.port(g, order, nthreads) for g in ports]
-        for (b, c), zl in zip(bc, loads or [None]*len(bc)):
+        for (b, c), zl in zip(bc, loads or [None]*len(bc), strict=True):
             if zl:
                 Z += zl*np.outer(b, c)
         B, C = np.stack([b for b, _ in bc], 1), np.stack([c for _, c in bc])
@@ -677,13 +671,17 @@ class Model:
 
     def current(self, x, g, r=None):
         """Current through the cut of gap g along nu: total (sum of the sides), or of the currents of region r."""
+        return self._cut(g, r) @ x
+
+    def _cut(self, g, r=None):
+        """Vector v (N,): current through the cut of gap g along nu is v . x (all sides, or those in region r)."""
         self._bind(g)
-        out = 0j
+        v = np.zeros(self.N, complex)
         for c, (idx, fl) in g.cut.items():
             st = self.sets[c]
             if st.kind == 'J':
-                out += sum(s for rr, s, _ in st.sides if r is None or rr == r)*(fl @ x[st.off + idx])
-        return out
+                v[st.off + idx] += sum(s for rr, s, _ in st.sides if r is None or rr == r)*fl
+        return v
 
     def fields(self, x, pts, r, sources=(), order=0, nthreads=0, gaps=()):
         """E, H (np, 3) in region r at points off the surfaces: currents, gap line currents and the sources of

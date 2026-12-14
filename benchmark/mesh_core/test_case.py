@@ -133,12 +133,13 @@ class Network(unittest.TestCase):
         self.Z = self.m.fill()
 
     def test_network(self):
-        """Reciprocity Y12 = Y21; series load at port 2 = network reduction; S of a lossless radiator passive."""
+        """Y11 = Feed current / V; reciprocity Y12 = Y21; series load at port 2 = network reduction; S symmetric
+        and passive; S11 = (Zin - z0)/(Zin + z0)."""
         Y = self.m.network(self.ports, self.Z)
         self.assertLess(abs(Y[0, 1] - Y[1, 0]), 1e-10*abs(Y[0, 1]))
         self.assertGreater(abs(Y[0, 1]), 1e-3*abs(Y[0, 0]))
-        b, c = self.m.port(self.ports[0])
-        self.assertAlmostEqual(Y[0, 0], c @ np.linalg.solve(self.Z, b), 14)
+        f = self.ports[0]
+        self.assertLess(abs(Y[0, 0] - f.current(np.linalg.solve(self.Z, f.rhs()))/f.V), 1e-12*abs(Y[0, 0]))
         zl = 30 - 20j
         self.case.ports[1]['load'] = str(zl)
         Yl = self.m.network(self.ports, self.Z, self.case.loads())
@@ -146,7 +147,8 @@ class Network(unittest.TestCase):
         S = mo.sparams(Y, 50.0)
         np.testing.assert_allclose(S, S.T, atol=1e-10)
         self.assertLess(np.linalg.eigvalsh(S.conj().T @ S).max(), 1)
-        self.assertAlmostEqual(mo.sparams(Y[:1, :1])[0, 0], (1 - 50*Y[0, 0])/(1 + 50*Y[0, 0]), 14)
+        zin = 1/Y[0, 0]
+        self.assertAlmostEqual(mo.sparams(Y[:1, :1])[0, 0], (zin - 50)/(zin + 50), 12)
 
 
 class Files(unittest.TestCase):

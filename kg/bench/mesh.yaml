@@ -18,6 +18,6 @@
   tests: [bench.stl_check]
   reuse: true
 - id: bench.stl_check
-  is: ctest mesh_gmsh; STL sphere vs series, orientation, size, ports, fatal checks, CLI
+  is: ctest mesh_gmsh; STL sphere vs series, orientation, size, ports, Gap = Feed, fatal checks, CLI
   doc: [sec:stl, tab:suites]
   src: [benchmark/mesh_core/test_mesh.py]

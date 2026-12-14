@@ -45,12 +45,17 @@
   uses: [bench.model, bench.junction]
   tests: [bench.model_check, bench.patch_check]
 - id: bench.gap
-  is: delta gap on PEC (cut, known M^g, K and L by reciprocity); ports as (b, c); network Y with loads, S
-  doc: [sec:model, eq:gapM, eq:gapKL, tab:network]
-  src: [benchmark/mom_core/model.py#Gap, benchmark/mom_core/model.py#_gap_rhs, benchmark/mom_core/model.py#port,
-        benchmark/mom_core/model.py#network, benchmark/mom_core/model.py#sparams]
+  is: delta gap on PEC (cut, known M^g, K and L by reciprocity); cut current
+  doc: [sec:model, eq:gapM, eq:gapKL]
+  src: [benchmark/mom_core/model.py#Gap, benchmark/mom_core/model.py#_gap_rhs, benchmark/mom_core/model.py#_cut]
   uses: [bench.model, api.point]
   tests: [bench.model_check, bench.pifa_check, bench.patch_check]
+- id: bench.network
+  is: ports as (b, c) (Gap or sheet Feed); Y = C Z^-1 B; series loads Z += Z_L b c^T; S from Y
+  doc: [sec:case, tab:network]
+  src: [benchmark/mom_core/model.py#port, benchmark/mom_core/model.py#network, benchmark/mom_core/model.py#sparams]
+  uses: [bench.gap, bench.case]
+  tests: [bench.case_check, bench.stl_check]
 - id: bench.model_check
   is: ctest model; fill vs blocks, chunks, thread bits, normals, cavity, cores, interfaces, curved gap
   doc: [sec:model, tab:suites]

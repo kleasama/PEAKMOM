@@ -217,8 +217,10 @@ class Box(unittest.TestCase):
         m2, f2 = ca.Case(c.P, c.T[top], c.label[top] - 1, c.k0, c.p, c.regions[:1], faces, ports).model()
         self.assertIsInstance(g[0], mo.Gap)
         self.assertIsInstance(f2[0], ca.Feed)
-        Y, Y2 = m.network(g)[0, 0], m2.network(f2)[0, 0]
+        Z = m.fill()
+        Y, Y2 = m.network(g, Z)[0, 0], m2.network(f2)[0, 0]
         self.assertGreater(Y.real, 0)
+        self.assertLess(abs(Y + m.current(np.linalg.solve(Z, m.rhs(g)), g[0])/g[0].V), 1e-12*abs(Y))
         self.assertLess(abs(Y - Y2), 1e-10*abs(Y2))
 
     def test_checks(self):
