@@ -263,9 +263,12 @@ class Interface(unittest.TestCase):
         """IBC or GIBC metal in an interface (RT M per side, Eq. ifimp).  Zero IBC = PEC (bitwise).  Lossless cap
         (Z = 1j) on a lossless D sphere: optical-theorem error over the PEC cap < 3e-3 (measured 1.6e-3, 2.1e-3).
         Closed IBC interface (curved p = 2) vs the series < 2.2e-3 (1.4e-3); closed GIBC interface = GIBC face
-        < 3e-6 (1.7e-6).  Thin conducting cap (eps 1 + 2000j, t 0.01, equal media, flat p = 2) vs the full
-        geometry shell (PMCHWT): near E < 2.7e-2 (1.8e-2).  Zero c row (Z = diag(0, z)) = diag(1e-9, z).  Rim
-        rows stay Gram rows beside an RT-projected face.  A D part beside a GIBC part: refused."""
+        < 3e-6 (1.7e-6).  Normal polarisation (Eq. npol), curved p = 2, k0 1.3 vs the exact shell: closed coat
+        eps 2 + 0.2i, t 0.05 < 6e-2 (3.8e-2; TL sheet without it 0.20); closed coat mu 4 < 6e-2 (4.1e-2; TL
+        0.11); coat mu 4 on PEC (IBC) < 1.2e-2 (8.2e-3).  Thin conducting cap (eps 1 + 2000j, t 0.01, equal
+        media, flat p = 2) vs the full geometry shell (PMCHWT): near E < 2.7e-2 (1.8e-2).  Zero c row (Z =
+        diag(0, z)) = diag(1e-9, z).  Rim rows stay Gram rows beside an RT-projected face.  A D part beside a
+        GIBC part: refused."""
         cap, d = (P[T].mean(1)[:, 2] > 0.5).astype(int), mo.directions()
         D = np.vstack([d[0], [[0, 0, 1]]])
 
@@ -286,11 +289,23 @@ class Interface(unittest.TestCase):
         st = mo.Stack([(1, 1, 100, 0.01)])
         ref = se.Layered(k0, [1.0], [(1, 1)], 'ibc', [PW], zs=zs).far(RH)
         self.assertLess(rel(run([mo.Face('IBC', 0, 1, z=zs)], zero, S=S, k0=k0, R=RH)[1], ref), 2.2e-3)
-        Fc = run([mo.Face('GIBC', 0, 1, z=st)], zero, S=S, k0=k0, R=RH)[1]
+        Fc = run([mo.Face('GIBC', 0, 1, z=st.z(k0))], zero, S=S, k0=k0, R=RH)[1]
         m = mo.Model(k0, [(1, 1), (2.5, 1)])
         m.add(S, mo.Face('GIBC', 0, 1, z=st.z(k0)))                           # interface: no de-embedding
         self.assertLess(rel(Fc, m.far(np.linalg.solve(m.fill(), m.rhs([PW])), RH)), 3e-6)
         self.assertLess(rel(*self.cap_shell()), 2.7e-2)
+        st, t = mo.Stack([(2 + 0.2j, 1, 0, 0.05)], deembed=True), 0.05                  # normal polarisation
+        ex = se.Layered(k0, [1.0, 1 - t], [(1, 1), (2 + 0.2j, 1), (1, 1)], None, [PW]).far(RH)
+        sheet = se.Layered(k0, [1.0], [(1, 1)]*2, None, [PW], sheets={1: st.z(k0, (1, 1))}).far(RH)
+        F = run([mo.Face('GIBC', 0, 1, z=st)], zero, ((1, 1), (1, 1)), S, k0, RH)[1]
+        self.assertLess(rel(F, ex), 6e-2)
+        self.assertGreater(rel(sheet, ex), 0.15)
+        ex = se.Layered(k0, [1.0, 1 - t], [(1, 1), (1, 4), (1, 1)], None, [PW]).far(RH)    # beta terms
+        F = run([mo.Face('GIBC', 0, 1, z=mo.Stack([(1, 4, 0, t)], deembed=True))], zero, ((1, 1), (1, 1)), S, k0, RH)[1]
+        self.assertLess(rel(F, ex), 6e-2)
+        ex = se.Layered(k0, [1.0, 1 - t], [(1, 1), (1, 4)], 'pec', [PW]).far(RH)
+        F = run([mo.Face('IBC', 0, 1, z=mo.Stack([(1, 4, 0, t)], 'PEC'))], zero, ((1, 1), (1, 1)), S, k0, RH)[1]
+        self.assertLess(rel(F, ex), 1.2e-2)
         Fz = [run([mo.Face('D', 0, 1), mo.Face('GIBC', 0, 1, z=np.diag([e, 50j]))])[1] for e in (0, 1e-9)]
         self.assertLess(rel(*Fz), 1e-8)                                       # zero c row: M_s = 0, side PEC
         m = mo.Model(1.0, [(1, 1), (2.5, 1)])                                 # RT projection elsewhere: rim
@@ -305,6 +320,27 @@ class Interface(unittest.TestCase):
         m.add(en.flat(P, T[cap == 1], 1), mo.Face('GIBC', 0, 1, z=100j))
         with self.assertRaises(AssertionError):
             m.build()
+
+    def test_numpy_only(self):
+        """Impedance rows without scipy (dense fallback) equal the sparse route (1e-14)."""
+        import builtins
+        from unittest import mock
+        cap, real = (P[T].mean(1)[:, 2] > 0.5).astype(int), builtins.__import__
+
+        def fill():
+            m = mo.Model(1.0, [(1, 1), (2.5, 1)])
+            m.add(en.flat(P, T, 1), [mo.Face('D', 0, 1), mo.Face('GIBC', 0, 1, z=mo.Stack([(2 + 0.2j, 1, 0, 0.05)]))],
+                  cap)
+            return m.fill()
+
+        def no_scipy(name, *a, **k):
+            if name.startswith('scipy'):
+                raise ImportError(name)
+            return real(name, *a, **k)
+        Z = fill()
+        with mock.patch('builtins.__import__', no_scipy):
+            W = fill()
+        self.assertLess(np.abs(Z - W).max(), 1e-14*np.abs(Z).max())
 
     @staticmethod
     def cap_shell(eps=1 + 2000j, t=0.01):
@@ -527,18 +563,24 @@ class Impedance(unittest.TestCase):
         self.assertEqual([S.proj for S in m.sets], [True, True])
 
     def test_gram(self):
-        """Curved Gram and mixed Gram by quadrature equal the kernel identity terms on strongly curved
-        triangles (1e-13)."""
-        for p in (1, 2, 3):
-            S = en.curved(0.7*P + 0.1, T, p, lambda x: 0.1 + 0.7*UNIT((x - 0.1)/0.7))
+        """Gram and mixed Gram by quadrature equal the kernel identity terms on strongly curved and on flat
+        triangles (1e-13); div-div Gram: symmetric, positive semi-definite, rank p (p + 1)/2 (div RT(p) =
+        P_{p-1})."""
+        for p, curved in itertools.product((1, 2, 3), (True, False)):
+            S = (en.curved(0.7*P + 0.1, T, p, lambda x: 0.1 + 0.7*UNIT((x - 0.1)/0.7)) if curved
+                 else en.flat(0.7*P + 0.1, T, p))
             m = mo.Model(self.k0, [(1, 1)])
             m.add(S, mo.Face('PEC'))
             m.build()
             tri = np.arange(0, S.nt, 9)
-            G, X = m._gram_tri(tri)
+            G, X, D = m._gram_tri(tri)
+            for d in D:
+                ev = np.linalg.eigvalsh(d)
+                self.assertTrue(np.allclose(d, d.T) and ev.min() > -1e-12*ev.max())
+                self.assertEqual(int(np.sum(ev > 1e-10*ev.max())), p*(p + 1)//2)
             ident = np.arange(1, m.nbf + 1, dtype=np.int32)[None]
             for i, t in enumerate(tri):
-                St = en.Surface(S.x[t:t + 1], S.tab, ident, m.nbf, p, True, S.fam)
+                St = en.Surface(S.x[t:t + 1], S.tab if curved else S.tab[t:t + 1], ident, m.nbf, p, curved, S.fam)
                 for R, kw in ((G[i], dict(nK=0, inK=1)), (X[i], dict(K=0, iK=1))):
                     z = np.zeros((m.nbf, m.nbf), complex, order='F')
                     en.block(z, St, St, 1.0, **kw)

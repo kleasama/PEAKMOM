@@ -34,10 +34,11 @@ def medium(k0, eps, mu, sigma=0.0):
 class Stack:
     """Thin layers (eps_r, mu_r, sigma S/m, t m), first on the plus side; normal incidence (local) ABCD.
     back: None (two-port, GIBC), 'PEC', or (sigma, mu_r) of a thick conductor (IBC).  No layers and a
-    conductor back: Leontovich of the bare metal."""
+    conductor back: Leontovich of the bare metal.  deembed: take the side-b medium out (abcd); None: model
+    default (faces yes, interface metal no)."""
 
-    def __init__(self, layers=(), back=None):
-        self.layers, self.back = [tuple(L) for L in layers], back
+    def __init__(self, layers=(), back=None, deembed=None):
+        self.layers, self.back, self.deembed = [tuple(L) for L in layers], back, deembed
 
     def abcd(self, k0, side_b=None):
         """ABCD from side b to side a.  side_b: (eps_r, mu_r) of side b; the sheet takes no room, so side-b
@@ -57,6 +58,27 @@ class Stack:
             return b/d
         zb = medium(k0, 1, self.back[1], self.back[0])[1]
         return (a*zb + b)/(c*zb + d)
+
+    def npol(self, k0, side_b=None):
+        """Normal-polarisation weights (alpha_a, alpha_b, beta_a, beta_b), Eq. (npol): delta E/ETA0 =
+        grad (alpha_a div J_a + alpha_b div J_b)/(i k0), delta H likewise with beta and m = M/ETA0; D_n, B_n
+        linear across the stack; side_b as in abcd.  Conductor back: alpha_a = sum t/eps, rest 0 (D_n
+        constant, B_n ~ 0); bare metal: 0."""
+        eps, mu = [], []
+        for e, m, sig, t in self.layers:
+            k, eta = medium(k0, e, m, sig)
+            eps.append(k/k0*ETA0/eta)
+            mu.append(k/k0*eta/ETA0)
+        t = np.array([L[3] for L in self.layers], float)
+        if self.back is not None:
+            return (np.sum(t/np.array(eps)) if len(t) else 0.0), 0.0, 0.0, 0.0
+        T = t.sum()
+        w = 1 - (np.cumsum(t) - t/2)/T                                 # layer centre: fraction of T from side b
+        out = []
+        for x, xb in ((np.array(eps), None if side_b is None else side_b[0]),
+                      (np.array(mu), None if side_b is None else side_b[1])):
+            out += [np.sum(t*w/x), (T/xb if xb is not None else 0.0) - np.sum(t*(1 - w)/x)]
+        return out[0], out[1], out[2], out[3]
 
     def z(self, k0, side_b=None):
         """2 x 2 Z (ohm): E_t of side a, b from the outward currents J_a, J_b; side_b as in abcd.  det ABCD = 1 per
@@ -200,6 +222,7 @@ class _Set:
         self.proj = False               # m by RT projection G^-1 X (CFIE, MFIE rows), else by the n x f twin
         self.bc = None                  # impedance M set (RT unknowns): rows <t, M> = sum c <t, n x J_j> over (j, c)
         self.mown = None                # J set of impedance metal: index of its own-side M set (E_t = tau n x M)
+        self.npe, self.npm = (), ()     # impedance M rows: normal polarisation, Eq. (npol): (set, coefficient)
 
 
 class Model:
@@ -229,7 +252,8 @@ class Model:
         assert all(F.kind in ('D', 'PEC', 'PMC', 'IBC', 'GIBC') for F in faces), 'interface face kind'
         kind, row = np.array([F.kind for F in faces])[label], Face('D', a, b)
         imp = [F for F in faces if F.kind in ('IBC', 'GIBC')]
-        key = [(F.kind, (F.z.layers, F.z.back) if isinstance(F.z, Stack) else np.asarray(F.z).tolist()) for F in imp]
+        key = [(F.kind, (F.z.layers, F.z.back, F.z.deembed) if isinstance(F.z, Stack) else np.asarray(F.z).tolist())
+               for F in imp]
         assert all(k == key[0] for k in key), 'one impedance (kind, z) per interface'
         assert not imp or 'PEC' not in kind, 'PEC and impedance metal in one interface'
         metal = np.isin(kind, ('PEC', 'IBC', 'GIBC'))
@@ -269,6 +293,14 @@ class Model:
             for m, c in ((m1, bc[0]), (m2, bc[1])):
                 out[m].bc = tuple((n0 + j, c[i]) for i, j in enumerate((j1, j2)) if c[i] != 0)
             out[j1].mown, out[j2].mown = n0 + m1, n0 + m2
+            if isinstance(z, Stack):                           # normal polarisation, Eq. (npol)
+                aa, ab, ba, bb = z.npol(self.k0, self.media[b] if z.deembed and imp[0].kind == 'GIBC' else None)
+                if imp[0].kind == 'IBC':
+                    out[m1].npe, out[m2].npe = ((n0 + j1, aa),), ((n0 + j2, -aa),)
+                else:
+                    out[m1].npe = ((n0 + j1, aa), (n0 + j2, ab))
+                    out[m1].npm = ((n0 + m1, -Z[0, 0]*ba), (n0 + m2, -Z[0, 0]*bb))
+                    out[m2].npm = ((n0 + m1, Z[1, 0]*ba), (n0 + m2, Z[1, 0]*bb))
         return out
 
     def build(self):
@@ -481,9 +513,10 @@ class Model:
 
     def _zmat(self, face, deembed=True):
         """GIBC Z/ETA0 of a face.  A Stack face is de-embedded by its side-b region (Stack.abcd: mesh on the
-        side-a surface); metal in an interface is not (foil on the D surface)."""
+        side-a surface); metal in an interface is not (foil on the D surface); Stack.deembed overrides."""
         z = face.z
         if isinstance(z, Stack):
+            deembed = deembed if z.deembed is None else z.deembed
             return z.z(self.k0, self.media[face.minus] if deembed else None)/ETA0
         return np.asarray(z, complex)*np.ones((2, 2))/ETA0
 
@@ -567,7 +600,40 @@ class Model:
                         C = self.sets[j]
                         Z[:, C.off:C.off + C.N] += cj*(X.T @ Y.T).T
         self._bcrows(Z)                                         # last: rim rows are Gram rows only
+        self._npol(Z)
         return Z
+
+    def _npol(self, Z):
+        """Normal-polarisation terms of impedance M rows, Eq. (npol): -c X G^-1 D x_j/(i k0) per (j, c) in npe
+        (n x grad by RT projection), c D x_j/(i k0) per (j, c) in npm; D = <div t, div f>.  Sparse LU with
+        scipy, else dense."""
+        try:
+            import scipy.sparse as sp
+            import scipy.sparse.linalg as sl
+        except ImportError:
+            sp = None
+        for A in self.sets:
+            if not (A.npe or A.npm):
+                continue
+            tab = self._tables(A.tri)
+            T = {t: tab[t] for t in np.unique(A.tri)}
+
+            def gram(C, q):
+                R, K, V, ca, cc = self._triplets(A, C, {t: v[q] for t, v in T.items()})
+                if sp is not None:
+                    return sp.csc_matrix((V, (R, K)), shape=(len(ca), len(cc))), ca, cc
+                M = np.zeros((len(ca), len(cc)), complex)
+                np.add.at(M, (R, K), V)
+                return M, ca, cc
+            if A.npe:
+                G, X = gram(A, 0)[0], gram(A, 1)[0]
+                solve = sl.splu(G).solve if sp is not None else (lambda V: np.linalg.solve(G, V))
+            for terms, proj in ((A.npe, True), (A.npm, False)):
+                for j, c in terms:
+                    Dm, ca, cc = gram(self.sets[j], 2)
+                    V = Dm.toarray() if sp is not None else Dm
+                    V = -(X @ solve(V)) if proj else V
+                    Z[np.ix_(ca, cc)] += c/(1j*self.k0)*V
 
     def _bcrows(self, Z=None, b=None):
         """Rows of the rim functions of impedance M sets: their impedance rows only (Gram terms; the D half
@@ -618,11 +684,10 @@ class Model:
         return np.concatenate(R), np.concatenate(K), np.concatenate(V).astype(complex), cb, cc
 
     def _tables(self, tri):
-        """Per-triangle Gram tables {t: (G_t, X_t)} for the triangles tri (cached)."""
+        """Per-triangle Gram tables {t: (G_t, X_t, D_t)} for the triangles tri (cached)."""
         new = [t for t in np.unique(tri) if t not in self._grams]
         if new:
-            Gt, Xt = self._gram_tri(np.array(new))
-            self._grams.update({t: (g, x) for t, g, x in zip(new, Gt, Xt)})
+            self._grams.update({t: g for t, g in zip(new, zip(*self._gram_tri(np.array(new))))})
         return self._grams
 
     def _gram(self, B):
@@ -632,7 +697,7 @@ class Model:
         import scipy.sparse.linalg as sl
         key = (id(B.tri), id(B.dof))
         if key not in self._grams:
-            Gt, Xt = self._gram_tri(B.tri)
+            Gt, Xt, _ = self._gram_tri(B.tri)
             rows, cols, g, x = [], [], [], []
             for d, gt, xt in zip(B.dof, Gt, Xt):
                 u = np.flatnonzero(d)
@@ -649,37 +714,36 @@ class Model:
         return self._grams[key]
 
     def _gram_tri(self, tri):
-        """<f_a, f_b>, <f_a, n x f_b> (len(tri), nbf, nbf) per triangle function.  Curved: Piola, f dS = J fh du,
-        Gauss-Legendre on the collapsed square (exact up to the rational 1/|J|, 1e-14 here); flat: the kernel's
-        identity terms."""
-        nb = self.nbf
-        if not self.curved:
-            ident = np.arange(1, nb + 1, dtype=np.int32)[None]
-            out = np.zeros((2, len(tri), nb, nb))
-            for i, t in enumerate(tri):
-                St = en.Surface(self.S.x[t:t + 1], self.S.tab[t:t + 1], ident, nb, self.p, False, self.S.fam)
-                for q, kw in enumerate((dict(nK=0, inK=1), dict(K=0, iK=1))):
-                    z = np.zeros((nb, nb), complex, order='F')
-                    en.block(z, St, St, 1.0, **kw)
-                    out[q, i] = z.real
-            return out
-        from basis import RT as CRT
-        from geometry import NODES6, monomials
+        """<f_a, f_b>, <f_a, n x f_b>, <div f_a, div f_b> (len(tri), nbf, nbf) per triangle function.  Piola:
+        f dS = J fh du, div f dS = divh fh du; Gauss-Legendre on the collapsed square (curved: exact up to the
+        rational 1/|J|, 1e-14 here; flat: exact)."""
         s, w = np.polynomial.legendre.leggauss(self.p + 8)
         s, w = (s + 1)/2, w/2
         a, b = np.meshgrid(s, s, indexing='ij')
         u = np.stack([a.ravel(), (b*(1 - a)).ravel()], 1)
         wq = np.outer(w*(1 - s), w).ravel()
-        c = np.einsum('mi,tic->tmc', np.linalg.inv(monomials(NODES6, 2)), self.S.x[tri].reshape(-1, 6, 3))
-        yu = c[:, None, 1] + 2*u[None, :, :1]*c[:, None, 3] + u[None, :, 1:]*c[:, None, 4]
-        yv = c[:, None, 2] + u[None, :, :1]*c[:, None, 4] + 2*u[None, :, 1:]*c[:, None, 5]
-        nr = np.cross(yu, yv)
-        jd = np.linalg.norm(nr, axis=2)
-        val = CRT(self.p).eval(u)[0]                                  # (nbf, nq, 2)
-        f = val[None, ..., :1]*yu[:, None] + val[None, ..., 1:]*yv[:, None]   # f dS/du (nt, nbf, nq, 3)
-        nf = np.cross((nr/jd[..., None])[:, None], f)
-        W = wq[None]/jd
-        return (np.einsum('tq,taqc,tbqc->tab', W, f, f), np.einsum('tq,taqc,tbqc->tab', W, f, nf))
+        if not self.curved:
+            from rt import RT as FRT, physical
+            val, jac = FRT(self.p).eval(u)
+            V = self.S.x[tri].reshape(-1, 3, 3)
+            f, div, _, n, D = physical(V, val, jac, self.nbf, self.p)
+            W = wq[None]*D[:, None]
+            nf = np.cross(n[:, None, None], f)
+        else:
+            from basis import RT as CRT
+            from geometry import NODES6, monomials
+            c = np.einsum('mi,tic->tmc', np.linalg.inv(monomials(NODES6, 2)), self.S.x[tri].reshape(-1, 6, 3))
+            yu = c[:, None, 1] + 2*u[None, :, :1]*c[:, None, 3] + u[None, :, 1:]*c[:, None, 4]
+            yv = c[:, None, 2] + u[None, :, :1]*c[:, None, 4] + 2*u[None, :, 1:]*c[:, None, 5]
+            nr = np.cross(yu, yv)
+            jd = np.linalg.norm(nr, axis=2)
+            val, dh = CRT(self.p).eval(u)                              # (nbf, nq, 2), (nbf, nq)
+            f = val[None, ..., :1]*yu[:, None] + val[None, ..., 1:]*yv[:, None]   # f dS/du (nt, nbf, nq, 3)
+            nf = np.cross((nr/jd[..., None])[:, None], f)
+            W = wq[None]/jd
+            div = np.broadcast_to(dh[None], (len(tri),) + dh.shape)
+        return (np.einsum('tq,taqc,tbqc->tab', W, f, f), np.einsum('tq,taqc,tbqc->tab', W, f, nf),
+                np.einsum('tq,taq,tbq->tab', W, div, div))
 
     def mproj(self, x, B):
         """Projected m of impedance set B (N,): sum c G^-1 X x_j."""

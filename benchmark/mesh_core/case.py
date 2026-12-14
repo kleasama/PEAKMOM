@@ -40,7 +40,7 @@ def _in(v):
 def _zout(z):
     """JSON of a face z: None, number, 2 x 2 or Stack."""
     if isinstance(z, mo.Stack):
-        return dict(layers=_out(z.layers), back=z.back if z.back in (None, 'PEC') else _out(z.back))
+        return dict(layers=_out(z.layers), back=z.back if z.back in (None, 'PEC') else _out(z.back), deembed=z.deembed)
     return None if z is None else _out(z)
 
 
@@ -49,7 +49,8 @@ IFACE = ('D', 'PEC', 'PMC', 'IBC', 'GIBC')        # face kinds that join an inte
 def _zin(z):
     if isinstance(z, dict):
         back = z['back'] if z['back'] in (None, 'PEC') else [c.real for c in _in(z['back'])]
-        return mo.Stack([[c if i < 2 else c.real for i, c in enumerate(_in(L))] for L in z['layers']], back)
+        return mo.Stack([[c if i < 2 else c.real for i, c in enumerate(_in(L))] for L in z['layers']], back,
+                        z.get('deembed'))
     return None if z is None else _in(z)
 
 

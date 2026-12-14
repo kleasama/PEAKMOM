@@ -71,13 +71,13 @@ class RoundTrip(unittest.TestCase):
         """IBC (Stack on a thick conductor, CFIE) and GIBC (2 x 2 Z) faces, curved."""
         P, T = icosphere(1)
         unit = (lambda r: lambda q: r*q/np.linalg.norm(q, axis=1)[:, None])
-        st = mo.Stack([(2.0, 1.0, 0.0, 0.05)], back=(5e3, 1.0))
+        st = mo.Stack([(2.0, 1.0, 0.0, 0.05)], back=(5e3, 1.0), deembed=True)
         m = mo.Model(2.0, [(1, 1), (2, 1)])
         m.add(en.curved(P, T, 2, unit(1.0)), mo.Face('GIBC', 0, 1, z=[[3 + 1j, 2], [2, 3 + 1j]]))
         m.add(en.curved(0.6*P, T, 2, unit(0.6)), mo.Face('IBC', 1, -1, 'CFIE', 0.3, z=st))
         self.same(m, [mo.PlaneWave([0, 0, 1], [1, 0, 0])])
         F = again(m)[0].parts[1][1][0]
-        self.assertEqual((F.form, F.alpha, tuple(F.z.back)), ('CFIE', 0.3, st.back))
+        self.assertEqual((F.form, F.alpha, tuple(F.z.back), F.z.deembed), ('CFIE', 0.3, st.back, True))
         self.assertTrue(np.array_equal(np.array(F.z.layers, complex), np.array(st.layers, complex)))
 
 
