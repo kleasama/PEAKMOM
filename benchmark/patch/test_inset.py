@@ -89,6 +89,18 @@ class Patch(unittest.TestCase):
         self.assertLess(abs(complex(*r['yin'])/FROZEN[0] - 1), 1e-8)
         np.testing.assert_allclose([r['rad'], r['sub']], FROZEN[1:], rtol=1e-8)
 
+    def test_copper(self):
+        """Copper 35 um (GIBC) = bare copper (IBC, Leontovich) to 1e-12; Y_in moves from PEC by 0.1-0.5 %
+        (measured 0.20 %, cells 2 mm)."""
+        Y = []
+        for copper, face in ((0, None), (0.035, None), (0, mo.Face('IBC', 0, 1, z=mo.Stack(back=(ip.SIGMA, 1))))):
+            m, g, S, cu = ip.build(2.0, copper=copper)
+            if face:
+                m.parts[0][1][1] = face
+            Y.append(m.current(np.linalg.solve(m.fill(), m.rhs([g])), g))
+        self.assertLess(abs(Y[1]/Y[2] - 1), 1e-12)
+        self.assertTrue(1e-3 < abs(Y[1]/Y[0] - 1) < 5e-3)
+
     def test_plots(self):
         """Without power: same Y_in, no power; the sweep and convergence figures (needs matplotlib)."""
         a, b = ip.run(3.0)[0], ip.run(3.0, power=False)[0]

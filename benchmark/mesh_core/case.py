@@ -44,6 +44,8 @@ def _zout(z):
     return None if z is None else _out(z)
 
 
+IFACE = ('D', 'PEC', 'PMC', 'IBC', 'GIBC')        # face kinds that join an interface (same region pair)
+
 def _zin(z):
     if isinstance(z, dict):
         back = z['back'] if z['back'] in (None, 'PEC') else [c.real for c in _in(z['back'])]
@@ -123,15 +125,15 @@ class Case:
 
     def parts(self):
         """Face lists of the Model parts, in the order of their first face: an interface (region pair with a 'D'
-        face and its PEC, PMC faces) or faces with equal properties (one face of the model)."""
+        face and its PEC, PMC, IBC, GIBC faces) or faces with equal properties (one face of the model)."""
         key = [json.dumps([F[q] for q in ('kind', 'plus', 'minus', 'form', 'alpha', 'z')]) for F in self.faces]
         out, seen = [], set()
         for f, F in enumerate(self.faces):
             if f in seen:
                 continue
             group = [g for g in range(len(self.faces)) if key[g] == key[f]]
-            if F['kind'] in ('D', 'PEC', 'PMC'):
-                pair = [g for g, G in enumerate(self.faces) if G['kind'] in ('D', 'PEC', 'PMC')
+            if F['kind'] in IFACE:
+                pair = [g for g, G in enumerate(self.faces) if G['kind'] in IFACE
                         and (G['plus'], G['minus']) == (F['plus'], F['minus'])]
                 if any(self.faces[g]['kind'] == 'D' for g in pair):
                     group = pair

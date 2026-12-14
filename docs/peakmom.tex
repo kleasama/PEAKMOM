@@ -1459,8 +1459,8 @@ gives a half (its edge function $l$, sign $s$). No line charge in any region:
 \end{equation}
 $H_r^X$: the $X$ halves with a side ($\sigma\ne0$) in $r$. Junction functions: a $\pm1$ basis of the null
 space (exact rational elimination), $p$ per basis vector (Gauss point $q$ along the global edge direction),
-numbered after all sets; a set triangle gets an extra slot row if its slot is taken. Halves of
-IBC/GIBC sets: refused. Curved: one mid node per edge (Section~\ref{sec:stl}).
+numbered after all sets; a set triangle gets an extra slot row if its slot is taken. IBC/GIBC halves: EFIE
+rows only ($\vc M$ follows each half by Eq.~\eqref{eq:ibcM}); CFIE, MFIE refused. Curved: one mid node per edge (Section~\ref{sec:stl}).
 \begin{table}[H]
 \centering
 \caption{Junction functions per edge and checks (k$_0=2$; far error relative L2).}\label{tab:junction}
@@ -1480,13 +1480,34 @@ D dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$
 \end{table}
 
 Interface with metal (\code{add(S, faces, label)}): one surface between regions $a$ ($+$) and $b$; each
-triangle is a \code{D}, \code{PEC} or \code{PMC} face of these two regions, EFIE form. Classic composite
-form (system T, Table~\ref{tab:interface}): PMCHWT on the D triangles, EFIE per side on the PEC triangles.
-The mean sets are on the D triangles. An edge of a D and a PEC triangle (rim) is a junction function
-(Eq.~\eqref{eq:junction}): on the PEC triangle it is $+\bar{\vc J}$ on side $a$ and $-\bar{\vc J}$ on side
+triangle is a \code{D}, metal (\code{PEC}, \code{IBC} or \code{GIBC}, one kind and $z$) or \code{PMC} face
+of these two regions, EFIE form. Classic composite form (system T, Table~\ref{tab:interface}): PMCHWT on
+the D triangles, EFIE per side on the metal triangles. The mean sets are on the D triangles. An edge of a
+D and a metal triangle (rim) is a junction function (Eq.~\eqref{eq:junction}):
+on the metal triangle it is $+\bar{\vc J}$ on side $a$ and $-\bar{\vc J}$ on side
 $b$, so each side current flows from the D face into the metal. $\bar{\vc M}$ has no rim unknown (zero on
 PEC). Rows: Eq.~\eqref{eq:rows} with D weights. $\vc J_1$ and $\vc J_2$ radiate in one region each, so
-their block is zero. Equal media: $\vc J_1+\vc J_2$ equals the sheet current.
+their block is zero. Equal media: $\vc J_1+\vc J_2$ equals the sheet current. IBC/GIBC metal: $\vc M$ of
+each side from $\vc J_1$, $\vc J_2$ (Eq.~\eqref{eq:ibcM}). Beside D triangles $|Z|\le Z_{\max}=1\,\Omega$
+(\code{ZMAX}): the H rows of the D triangles see $L(\hat{\vc n}\times\vc f)$ without line charges
+(Table~\ref{tab:ibcm}); the error grows linearly in $Z$ (Table~\ref{tab:ifimp}). A closed IBC/GIBC
+interface has no D rows and is exact.
+\begin{table}[H]
+\centering
+\caption{Impedance metal in an interface: cap $z>0.5$ on a sphere $\varepsilon_r=2.5$, $k_0=1$, flat $p=1$
+(test \code{model}). Energy error $e=(P_{\rm ext}-P_{\rm sca})/P_{\rm sca}$ for a lossless (reactive) cap.}\label{tab:ifimp}
+\begin{tabular}{@{}lll@{}}
+\toprule
+case & level 1 & level 2\\
+\midrule
+PEC cap & $e=3.45\cdot10^{-2}$ & $1.04\cdot10^{-2}$\\
+IBC $Z_s=1i\,\Omega$, $e-e_{\rm PEC}$ & $2.3\cdot10^{-3}$ & $1.6\cdot10^{-3}$ ($Z_s=0.025i$: $4\cdot10^{-5}$)\\
+GIBC $Z=1i\,[1,0.3;0.3,1]\,\Omega$, $e-e_{\rm PEC}$ & $2.9\cdot10^{-3}$ & $1.9\cdot10^{-3}$\\
+IBC $Z_s=0$ & PEC (bitwise) & \\
+closed IBC interface, $Z_s=150-150i$ & IBC face ($4\cdot10^{-16}$) & \\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{table}[H]
 \centering
 \caption{Sets of an interface. Side currents (normal into the region): on D $\vc J_a=-\vc J_b=\bar{\vc J}$; on
@@ -1495,9 +1516,9 @@ PEC $\vc J_a=\vc J_1$, $\vc J_b=\vc J_2$, plus the rim functions of $\bar{\vc J}
 \toprule
 set & triangles & $\sigma_a,\sigma_b$ & rows\\
 \midrule
-mean $\bar{\vc J}$ & D, and rim on PEC & $1,-1$ & $E_a-E_b$ (PMCHWT)\\
+mean $\bar{\vc J}$ & D, and rim on metal & $1,-1$ & $E_a-E_b$ (PMCHWT)\\
 mean $\bar{\vc M}$ & D, and rim on PMC & $1,-1$ & $H_a-H_b$ (PMCHWT)\\
-side $\vc J_1$, $\vc J_2$ & PEC inner edges & $1,0$; $0,1$ & EFIE$_a$, EFIE$_b$\\
+side $\vc J_1$, $\vc J_2$ & metal inner edges & $1,0$; $0,1$ & EFIE$_a$, EFIE$_b$\\
 side $\vc M_1$, $\vc M_2$ & PMC inner edges & $1,0$; $0,1$ & dual\\
 \bottomrule
 \end{tabular}
@@ -1761,7 +1782,8 @@ flat mid nodes); power check $10^{-8}$; threads bitwise.
 \section{Inset-fed patch}
 \label{sec:patch}
 \code{patch/inset.py}: example 1 of the author's PS-GIBC solver (reference, system T). Substrate box $18\times16\times1.2$\,mm,
-$\varepsilon_r=2.2(1+0.02\,\ii)$, air outside. Copper as PEC: ground (bottom face), patch $10\times12$ with
+$\varepsilon_r=2.2(1+0.02\,\ii)$, air outside. Copper as PEC, or \code{-{}-copper} $t$ (mm): GIBC Stack
+$\sigma=5.8\cdot10^4$\,S/mm (Table~\ref{tab:ifimp}; $|Z|=0.036\,\Omega$): ground (bottom face), patch $10\times12$ with
 two inset slots $3\times1$, feed line 2\,mm wide, strip on the wall $x=0$. One interface
 (Table~\ref{tab:interface}); gap across the wall strip at $z=0.6$, $V=1$ (Eqs.~\eqref{eq:gapM},
 \eqref{eq:gapKL}). Mesh: the closed box surface on lines through every edge of the copper and the cut;
@@ -1786,6 +1808,20 @@ cell & $N$ & $Y_{in}$ [mS] & reference & $P_{rad}$, $P_{sub}$ & fill & solve & p
 0.5 & 15192 & $16.46-14.13\,\ii$ & $16.32-14.06\,\ii$ & 0.672, 0.247 & 96 & 38 & 26 & 160\\
 0.4 & 24894 & $16.95-14.48\,\ii$ & & 0.679, 0.254 & 258 & 160 & 39 & 457\\
 limit & & $18.19-15.26\,\ii$ & $18.97-15.11\,\ii$ & & & & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Copper $t=35\,\mu$m (GIBC) against PEC, $k_0=0.195$/mm. GIBC = bare copper IBC to $10^{-14}$.
+Copper loss: drop of $P_{rad}+P_{sub}$.}\label{tab:patchcu}
+\begin{tabular}{@{}llll@{}}
+\toprule
+cell & PEC & copper & reference\\
+\midrule
+1 & $13.82-13.02\,\ii$ & $13.74-13.01\,\ii$ & $13.68-13.01\,\ii$\\
+0.5 & $16.46-14.13\,\ii$ & $16.37-14.06\,\ii$ & $16.32-14.06\,\ii$\\
+loss (1) & -- & 0.008 & 0.008\\
 \bottomrule
 \end{tabular}
 \end{table}

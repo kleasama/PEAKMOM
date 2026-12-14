@@ -46,13 +46,13 @@
   tests: [bench.model_check]
   reuse: true
 - id: bench.interface
-  is: "interface with metal, classic 4x4 (system T): PMCHWT on D, EFIE per side on PEC, rim junctions"
-  doc: [sec:model, tab:interface]
+  is: "interface, classic 4x4 (system T): PMCHWT on D, EFIE per side on PEC/IBC/GIBC; |Z| <= ZMAX beside D"
+  doc: [sec:model, tab:interface, tab:ifimp]
   src: [benchmark/mom_core/model.py#_interface]
   uses: [bench.model, bench.junctions]
   tests: [bench.model_check, bench.patch_check]
 - id: bench.gap
-  is: delta gap on PEC (cut, known M^g, K and L by reciprocity); cut current
+  is: delta gap on metal (cut, known M^g, K and L by reciprocity); cut current
   doc: [sec:model, eq:gapM, eq:gapKL]
   src: [benchmark/mom_core/model.py#Gap, benchmark/mom_core/model.py#_gap_rhs, benchmark/mom_core/model.py#_cut]
   uses: [bench.model, api.point]

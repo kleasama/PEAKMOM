@@ -20,6 +20,7 @@ import numpy as np
 import engine as en
 
 ETA0 = 376.730313668
+ZMAX = 1.0           # ohm: largest |Z| of impedance metal beside D triangles (H rows miss L(n x f) line charges)
 L, NL, K, NK, IK, INK = range(6)
 
 
@@ -55,16 +56,16 @@ class Stack:
         return (a*zb + b)/(c*zb + d)
 
     def z(self, k0):
-        """2 x 2 Z (ohm): E_t of side a, b from the outward currents J_a, J_b."""
+        """2 x 2 Z (ohm): E_t of side a, b from the outward currents J_a, J_b.  det ABCD = 1 per layer (exact;
+        a d - b c cancels for thick conductors)."""
         (a, b), (c, d) = self.abcd(k0)
-        return np.array([[a, a*d - b*c], [1, d]])/c
+        return np.array([[a, 1], [1, d]])/c
 
 
 class Face:
     def __init__(self, kind, plus=0, minus=-1, form='EFIE', alpha=0.5, z=None):
         assert kind in ('D', 'PEC', 'PMC', 'IBC', 'GIBC') and form in ('EFIE', 'MFIE', 'CFIE')
         assert kind not in ('D', 'GIBC') or min(plus, minus) >= 0, kind + ' needs regions on both sides'
-        assert kind != 'IBC' or min(plus, minus) < 0 <= max(plus, minus), 'IBC: one side in field'
         assert (z is not None) == (kind in ('IBC', 'GIBC')), 'z for IBC and GIBC only'
         assert kind != 'GIBC' or plus != minus or form == 'EFIE', 'an open sheet takes EFIE only'
         self.kind, self.plus, self.minus, self.form, self.alpha, self.z = kind, plus, minus, form, alpha, z
@@ -196,19 +197,29 @@ class Model:
         self._built = False
 
     def _interface(self, S, faces, label, t0):
-        """Sets of one interface between regions a (plus) and b, partly covered by PEC or PMC faces (system T,
-        classic composite form): mean J and M (sigma 1, -1) on the D triangles; side currents J1, J2 on PEC and
-        M1, M2 on PMC (sigma 1 in one region).  Rim edges (D and metal) are junctions (_junctions).  Rows:
-        E1 + E2 and H1 + H2 on the mean sets, EFIE1, EFIE2 (dual: HFIE1, HFIE2) on the side sets."""
+        """Sets of one interface between regions a (plus) and b, partly covered by metal (PEC, IBC or GIBC) or
+        PMC faces (system T, classic composite form): mean J and M (sigma 1, -1) on the D triangles; side
+        currents J1, J2 on metal and M1, M2 on PMC (sigma 1 in one region).  Rim edges are junctions (_junctions).
+        IBC/GIBC metal: M of each side from J1, J2 (zmap); beside D, |Z| <= ZMAX.  Rows: E1 + E2 and H1 + H2 on
+        the mean sets, EFIE1, EFIE2 (dual: HFIE1, HFIE2) on the side sets."""
         a, b = faces[0].plus, faces[0].minus
         assert a != b and min(a, b) >= 0, 'an interface needs two regions'
         assert all((F.plus, F.minus, F.form) == (a, b, 'EFIE') for F in faces), 'same regions, EFIE rows'
-        assert all(F.kind in ('D', 'PEC', 'PMC') for F in faces), 'interface faces: D, PEC, PMC'
+        assert all(F.kind in ('D', 'PEC', 'PMC', 'IBC', 'GIBC') for F in faces), 'interface face kind'
         kind, row = np.array([F.kind for F in faces])[label], Face('D', a, b)
+        imp = [F for F in faces if F.kind in ('IBC', 'GIBC')]
+        key = [(F.kind, (F.z.layers, F.z.back) if isinstance(F.z, Stack) else np.asarray(F.z).tolist()) for F in imp]
+        assert all(k == key[0] for k in key), 'one impedance (kind, z) per interface'
+        assert not imp or 'PEC' not in kind, 'PEC and impedance metal in one interface'
+        metal = np.isin(kind, ('PEC', 'IBC', 'GIBC'))
         mean = [(a, 1, 1), (b, -1, -1)]
-        out = []
+        if imp and imp[0].kind == 'GIBC':                      # J1 also in b, J2 also in a: columns only
+            s1, s2 = [(a, 1, 1), (b, 0, 1)], [(b, 1, -1), (a, 0, -1)]
+        else:
+            s1, s2 = [(a, 1, 1)], [(b, 1, -1)]
+        out, n0 = [], len(self.sets)
         for kd, sel, sides in (('J', kind == 'D', mean), ('M', kind == 'D', mean),
-                               ('J', kind == 'PEC', [(a, 1, 1)]), ('J', kind == 'PEC', [(b, 1, -1)]),
+                               ('J', metal, s1), ('J', metal, s2),
                                ('M', kind == 'PMC', [(a, 1, 1)]), ('M', kind == 'PMC', [(b, 1, -1)])):
             idx = np.flatnonzero(sel)
             if not len(idx):
@@ -220,6 +231,19 @@ class Model:
             use = (dof != 0).any(1)                            # no slot without unknowns
             out.append(_Set(kd, row, sides, tri[use], dof[use], N, edge, flux))
             out[-1].own = t0 + idx
+        if imp:                                                # impedance metal: M of each side from J1, J2
+            j1 = next(i for i, st in enumerate(out) if st.sides is s1)
+            j2 = j1 + 1
+            z = imp[0].z
+            if imp[0].kind == 'IBC':
+                zs = (z.zs(self.k0) if isinstance(z, Stack) else complex(z))/ETA0
+                assert 'D' not in kind or abs(zs)*ETA0 <= ZMAX, 'IBC beside D: |Zs| > ZMAX'
+                out[j1].zmap, out[j2].zmap = ((n0 + j1, -zs),), ((n0 + j2, zs),)
+            else:
+                Z = (z.z(self.k0) if isinstance(z, Stack) else np.asarray(z, complex)*np.ones((2, 2)))/ETA0
+                assert 'D' not in kind or np.abs(Z).max()*ETA0 <= ZMAX, 'GIBC beside D: |Z| > ZMAX'
+                out[j1].zmap = ((n0 + j1, -Z[0, 0]), (n0 + j2, -Z[0, 1]))
+                out[j2].zmap = ((n0 + j1, Z[1, 0]), (n0 + j2, Z[1, 1]))
         return out
 
     def build(self):
@@ -335,7 +359,7 @@ class Model:
             hit = [(t, l) for t in st.own for l in range(3) if key(t, l) in junc]
             if not hit:
                 continue
-            assert not (st.zmap or st.zsh), 'IBC or GIBC face at a junction edge'
+            assert not st.proj, 'IBC or GIBC face with CFIE or MFIE rows at a junction edge'
             keep = np.ones(st.N + 1, bool)                    # drop the edge unknowns at junction edges
             for i, (_, _, tp, tm) in enumerate(st.edge):
                 ka = set(tv[tp]) & set(tv[tm])
@@ -384,6 +408,7 @@ class Model:
         indices from n0.  A side of a GIBC set in the other region has sigma 0 (columns only)."""
         z = face.z
         if face.kind == 'IBC':
+            assert min(face.plus, face.minus) < 0 <= max(face.plus, face.minus), 'IBC: one side in field'
             zs = (z.zs(self.k0) if isinstance(z, Stack) else complex(z))/ETA0
             r, tau = (face.plus, 1) if face.plus >= 0 else (face.minus, -1)
             return [('J', [(r, 1, tau)])], [((n0, -tau*zs),)], 0
@@ -654,7 +679,7 @@ class Model:
                 break
         else:
             raise ValueError('gap: no interface mesh line from a to b')
-        assert all(faces[i].kind == 'PEC' for i in label[hit]), 'gap on PEC faces'
+        assert all(faces[i].kind in ('PEC', 'IBC', 'GIBC') for i in label[hit]), 'gap on metal faces'
         g.sides = [(faces[0].plus, 1, 1), (faces[0].minus, -1, -1)]
         xg, wg = np.polynomial.legendre.leggauss(g.ng)
         r = (1 + xg)/2                                         # edge parameter, u -> v
