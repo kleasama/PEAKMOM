@@ -119,7 +119,8 @@ def mesh(spec, folder='.'):
         sel = np.flatnonzero(label == f)
         V = X[T[sel, :3]]
         n = np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0])
-        flip = sel[np.einsum('ij,ij->i', n, src[nm][1][src[nm][0].query(V.mean(1))[1]]) < 0]
+        _, j = _onto(V.mean(1), stl[nm], index=True)                  # facet under the centroid
+        flip = sel[np.einsum('ij,ij->i', n, src[nm][1][j]) < 0]
         T[flip, 1:3] = T[flip, 2:0:-1]
     used = np.unique(T[:, :3])
     new = np.zeros(len(X), np.int64)
@@ -153,8 +154,9 @@ def _triangles(gmsh, t, n):
     return X[nodes[0]].reshape(len(et[0]), -1, 3)[:, :n]
 
 
-def _onto(x, facets, k=8):
-    """Closest points to x (m, 3) on the triangles facets (tree of centroids, (nf, 3, 3)); k nearest centroids."""
+def _onto(x, facets, k=8, index=False):
+    """Closest points to x (m, 3) on the triangles facets (tree of centroids, (nf, 3, 3)) among the k nearest
+    centroids; index: also the facet of each point."""
     tree, V = facets
     k = min(k, len(V))
     idx = tree.query(x, k)[1].reshape(len(x), k)
@@ -171,7 +173,8 @@ def _onto(x, facets, k=8):
     dist = np.stack([np.linalg.norm(x[:, None] - y, axis=-1) for y in cand], -1)
     dist[..., 0] = np.where(inside, dist[..., 0], np.inf)
     j = dist.reshape(len(x), -1).argmin(1)
-    return np.stack(cand, 2).reshape(len(x), -1, 3)[np.arange(len(x)), j]
+    y = np.stack(cand, 2).reshape(len(x), -1, 3)[np.arange(len(x)), j]
+    return (y, idx[np.arange(len(x)), j//len(cand)]) if index else y
 
 
 def _port(P, T, label, names, q):
