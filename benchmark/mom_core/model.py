@@ -178,7 +178,7 @@ class _Set:
         self.kind, self.face, self.sides, self.tri, self.dof = kind, face, sides, tri, dof
         self.N, self.edge, self.flux, self.off = N, edge, flux, 0
         self.own = None if tri is None else np.unique(tri)   # triangles of the set (also those without unknowns)
-        self.zmap, self.zsh = (), 0     # impedance J sets: m = sum c n x J_j over (j, c); sheet Zsh/ETA0
+        self.zmap, self.zsh = (), None  # impedance J sets: m = sum c n x J_j over (j, c); open sheet Z/ETA0 (2 x 2)
         self.proj = False               # m by RT projection G^-1 X (CFIE, MFIE rows), else by the n x f twin
 
 
@@ -263,7 +263,7 @@ class Model:
                 self.sets += self._interface(S, faces, label, t0)
                 continue
             face = faces[0]
-            zmaps, zsh = [()], 0
+            zmaps, zsh = [()], None
             if face.kind == 'D':
                 sides = [(face.plus, 1, 1), (face.minus, -1, -1)]
                 kinds = [('J', sides), ('M', sides)]
@@ -314,6 +314,9 @@ class Model:
                 sa = [(s, t) for rr, s, t in A.sides if rr == r and s]
                 if not sa:
                     continue
+                if A.zsh is not None:                           # open GIBC sheet
+                    self._sheet(r, a, A)
+                    continue
                 self.wrhs[r, a] = self._row(A, r, *sa[0])
                 for b, B in enumerate(self.sets):
                     sb = [s for rr, s, _ in B.sides if rr == r and s]
@@ -327,9 +330,38 @@ class Model:
                             self.cproj[r, a, b] = cM
                         for j, cj in (() if B.proj else B.zmap):
                             self.coef[r, a, j, 6:] += cj*cM
-                if A.zsh:                                       # sheet: E_t = Zsh J
-                    self.coef[r, a, a, INK] += self._weights(A, r)[0]*A.zsh
         self._built = True
+
+    def _sheet(self, r, a, A):
+        """Row a of an open GIBC sheet (set J, then set M; side a limits; z = Z/ETA0, Eq. (gstc)):
+        J row  D E_a = det(z) J + (z11 - z12) n x M   (E_a = z12 J if z = c ones),
+        M row  D H_a = M + (z12 - z22) n x J,  D = z11 - z12 - z21 + z22; rows over max |coefficient|."""
+        z, j, e = A.zsh, a if A.kind == 'J' else a - 1, self.eta[r]/ETA0
+        d = z[0, 0] - z[0, 1] - z[1, 0] + z[1, 1]
+        if A.kind == 'J':
+            w, cs, cx = d, np.linalg.det(z), z[0, 0] - z[0, 1]
+            if max(abs(w), abs(cs), abs(cx)) <= 1e-12*np.abs(z).max():
+                w, cs, cx = 1.0, z[0, 1], 0.0
+            s = max(abs(w), abs(cs), abs(cx)) or 1.0
+            w, cs, cx = w/s, cs/s, cx/s
+            self.wrhs[r, a] = [w, 0, 0, 0]
+        else:
+            s = max(abs(d), 1.0, abs(z[0, 1] - z[1, 1]))
+            w, cs, cx = d/s, 1/s, (z[0, 1] - z[1, 1])/s
+            self.wrhs[r, a] = [0, w, 0, 0]
+        for b, B in enumerate(self.sets):
+            sb = [sg for rr, sg, _ in B.sides if rr == r and sg]
+            if not sb:
+                continue
+            c, bJ = self.coef[r, a, b, :6], B.kind == 'J'
+            if A.kind == 'J':                                  # E: eta L J + K M
+                c[L], c[K] = w*sb[0]*(e if bJ else 0), w*sb[0]*(0 if bJ else 1)
+            else:                                              # H: -K J + L M/eta
+                c[K], c[L] = w*sb[0]*(-1 if bJ else 0), w*sb[0]*(0 if bJ else 1/e)
+            c[IK] = -0.5*c[K]
+        own, other = (j, j + 1) if A.kind == 'J' else (j + 1, j)
+        self.coef[r, a, own, INK] += cs                         # <t, J> (<t, M>)
+        self.coef[r, a, other, IK] += cx                        # <t, n x M> (<t, n x J>)
 
     def _junctions(self):
         """Edges whose triangles differ in their sets (parts; rims of metal in an interface; vertices merged within
@@ -359,7 +391,7 @@ class Model:
             hit = [(t, l) for t in st.own for l in range(3) if key(t, l) in junc]
             if not hit:
                 continue
-            assert not st.proj, 'IBC or GIBC face with CFIE or MFIE rows at a junction edge'
+            assert not st.proj and st.zsh is None, 'CFIE/MFIE impedance or open GIBC sheet at a junction edge'
             keep = np.ones(st.N + 1, bool)                    # drop the edge unknowns at junction edges
             for i, (_, _, tp, tm) in enumerate(st.edge):
                 ka = set(tv[tp]) & set(tv[tm])
@@ -411,13 +443,13 @@ class Model:
             assert min(face.plus, face.minus) < 0 <= max(face.plus, face.minus), 'IBC: one side in field'
             zs = (z.zs(self.k0) if isinstance(z, Stack) else complex(z))/ETA0
             r, tau = (face.plus, 1) if face.plus >= 0 else (face.minus, -1)
-            return [('J', [(r, 1, tau)])], [((n0, -tau*zs),)], 0
+            return [('J', [(r, 1, tau)])], [((n0, -tau*zs),)], None
         Z = (z.z(self.k0) if isinstance(z, Stack) else np.asarray(z, complex)*np.ones((2, 2)))/ETA0
         a, b = face.plus, face.minus
-        if a == b:
-            return [('J', [(a, 1, 1)])], [()], Z[0, 1]
+        if a == b:                                             # open sheet: total J and M, Eq. (gstc)
+            return [('J', [(a, 1, 1)]), ('M', [(a, 1, 1)])], [()], Z
         return ([('J', [(a, 1, 1), (b, 0, 1)]), ('J', [(b, 1, -1), (a, 0, -1)])],
-                [((n0, -Z[0, 0]), (n0 + 1, -Z[0, 1])), ((n0, Z[1, 0]), (n0 + 1, Z[1, 1]))], 0)
+                [((n0, -Z[0, 0]), (n0 + 1, -Z[0, 1])), ((n0, Z[1, 0]), (n0 + 1, Z[1, 1]))], None)
 
     def _weights(self, A, r):
         """(w1, w2): weights of the field IE and of the n x field IE of a PEC or PMC row in region r."""

@@ -75,9 +75,9 @@
   tests: [bench.model_check]
   reuse: true
 - id: bench.impedance
-  is: "IBC, GIBC: J only, M = -tau Z n x J/eta0; EFIE n x f twin, CFIE/MFIE RT projection G^-1 X"
-  doc: [sec:model, tab:faces, eq:ibcM, eq:ibcP, tab:ibc, tab:ibcrow]
-  src: [benchmark/mom_core/model.py#_impedance, benchmark/mom_core/model.py#mrot,
+  is: "IBC, GIBC: M = -tau Z n x J/eta0 (twin or RT projection); open sheet: RT J and M rows (gstc)"
+  doc: [sec:model, tab:faces, eq:ibcM, eq:ibcP, eq:gstc, tab:ibc, tab:ibcrow]
+  src: [benchmark/mom_core/model.py#_impedance, benchmark/mom_core/model.py#_sheet, benchmark/mom_core/model.py#mrot,
         benchmark/mom_core/model.py#_gram, benchmark/mom_core/model.py#mproj,
         benchmark/mom_core/engine.py#rotated, benchmark/mom_core/engine.c#pmb_fill]
   uses: [bench.model, bench.stack]

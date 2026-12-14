@@ -1414,7 +1414,7 @@ face & current sets & rows\\
 \code{PEC} & one $\vc J=\hat{\vc n}_s\times\vc H$ per side $s$ that faces a region; one $\vc J$ if both sides face the same region (sheet) & EFIE, MFIE or CFIE in the region of the side; sheet: EFIE\\
 \code{PMC} & one $\vc M=\vc E\times\hat{\vc n}_s$ per side & dual: H-field IE, M-field IE or their mix\\
 \code{IBC} & one $\vc J$ (one side faces a region); $\vc M$ mapped, Eqs.~\eqref{eq:ibcM}, \eqref{eq:ibcP} & EFIE, MFIE, CFIE\\
-\code{GIBC} & one $\vc J$ per side, $\vc M$ per side mapped; one $\vc J$ if both sides face the same region (sheet) & EFIE, MFIE, CFIE per side; sheet EFIE\\
+\code{GIBC} & one $\vc J$ per side, $\vc M$ per side mapped; open sheet (both sides in one region): total $\vc J$ and $\vc M$, Eq.~\eqref{eq:gstc} & EFIE, MFIE, CFIE per side; sheet Eq.~\eqref{eq:gstc}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1558,8 +1558,20 @@ Impedance faces (\code{Face(kind, plus, minus, z=)}): \code{IBC}, $\vc E_t=Z_s\h
 \end{equation}
 The $\vc m$ column of Eq.~\eqref{eq:rows} times $c_{sj}$ goes to set $j$; own side adds $w_1\tau_a$ to $i_{4K}$
 ($\vc E_t=\tau\hat{\vc n}\times\vc M$). A GIBC set enters the other region with $\sigma=0$ (columns only).
-Sheet (both sides in one region): one $\vc J$, $\vc E_t=Z_{sh}\vc J$, $Z_{sh}=Z_{12}$, $+w_1Z_{sh}/\eta_0$ on
-$i_{4nK}$; EFIE only. $\hat{\vc n}\times\vc J$ is radiated in one of two ways:
+Open sheet (both sides in one region; \code{Model.\_sheet}): RT unknowns $\vc J=\vc J_a+\vc J_b$ and
+$\vc M=-\hat{\vc n}\times(\vc E_a-\vc E_b)$, so $\vc J_a=\hat{\vc n}\times\vc H_a$ and $\vc E_b=\vc E_a-\hat{\vc n}\times\vc M$.
+Eliminate $\vc J_a$, $\vc J_b$ by $Z^{-1}$ (times $\det Z$); rows on side $a$, tested with $\vc t$ (no
+$\hat{\vc n}\times\vc t$ test, no twin):
+\begin{equation}
+\Delta\,\vc E_a=\det(Z)\,\vc J+(Z_{11}-Z_{12})\,\hat{\vc n}\times\vc M,\qquad
+\Delta\,\vc H_a=\vc M+(Z_{12}-Z_{22})\,\hat{\vc n}\times\vc J,\qquad
+\Delta=Z_{11}-Z_{12}-Z_{21}+Z_{22}
+\label{eq:gstc}
+\end{equation}
+($Z$ over $\eta_0$, $\vc M$ over $\eta_0$; each row over its largest coefficient). $Z=c\,[1,1;1,1]$
+(resistive sheet): E row $\vc E_a=c\,\vc J$, H row gives $\vc M=0$. Identity terms on $i_{4nK}$ ($\langle\vc t,\vc J\rangle$)
+and $i_{4K}$ ($\langle\vc t,\hat{\vc n}\times\vc M\rangle$). Junction edges refused. $\hat{\vc n}\times\vc J$ of
+closed faces is radiated in one of two ways:
 \begin{table}[H]
 \centering
 \caption{Radiation of the impedance $\vc m$.}\label{tab:ibcm}
@@ -1613,14 +1625,15 @@ flat $p=1$ IBC CFIE 2.8\,s (PEC 1.5\,s); curved $p=2$ 44.5\,s (PEC 27.5\,s, IBC 
 \begin{equation}
 \begin{gathered}
 \mathbf T=\begin{bmatrix}A&B\\C&D\end{bmatrix}=\prod_l\begin{bmatrix}\cos k_lt_l&-i\eta_l\sin k_lt_l\\-i\sin k_lt_l/\eta_l&\cos k_lt_l\end{bmatrix},\qquad
-Z=\frac1C\begin{bmatrix}A&AD-BC\\1&D\end{bmatrix},\\
+Z=\frac1C\begin{bmatrix}A&1\\1&D\end{bmatrix}\ (AD-BC=1),\\
 Z_s=B/D\ (\text{PEC back}),\qquad Z_s=(A\eta_b+B)/(C\eta_b+D)\ (\text{conductor back}).
 \end{gathered}
 \label{eq:stack}
 \end{equation}
 No layers and a conductor back: $Z_s=\eta_b=(1-i)\sqrt{\omega\mu/2\sigma}$. Thin sheet: $Z\to(\sigma t)^{-1}$.
 Test \code{model}: Stack limits (Leontovich, thick layer, thin sheet, reciprocity, reversal); IBC, IBC stack,
-GIBC, sheet against the series; CFIE, MFIE flat and curved $p=1$--3; zero impedance equals PEC (bitwise). Unit sphere, $k_0=1.3$, curved $p=2$,
+GIBC, open sheet against the series; open lossless asymmetric cap: optical theorem, reciprocity
+($10^{-15}$); $Z=0$ sheet = PEC sheet, $\vc M=0$; CFIE, MFIE flat and curved $p=1$--3; zero impedance equals PEC (bitwise). Unit sphere, $k_0=1.3$, curved $p=2$,
 far-field error:
 \begin{table}[H]
 \centering
@@ -1631,6 +1644,10 @@ case & level 1 & level 2 & level 3\\
 \midrule
 IBC, $Z_s=150-150i\,\Omega$ & $1.3\times10^{-3}$ & $8.4\times10^{-5}$ & $5.2\times10^{-6}$\\
 GIBC, shell $\sigma=100$, $t=0.01$ (sheet series) & $1.2\times10^{-3}$ & $7.9\times10^{-5}$ & --\\
+open sheet, $Z=200$ & $1.3\times10^{-3}$ & $8.1\times10^{-5}$ & --\\
+open sheet, Stack $(6,2,0,0.08)$, $(1,1,300,0.004)$ & $1.2\times10^{-3}$ & $8.0\times10^{-5}$ & --\\
+same, flat $p=1$ & $7.5\times10^{-2}$ & $2.0\times10^{-2}$ & $5.0\times10^{-3}$\\
+same, one-$\vc J$ model $Z_{sh}=Z_{12}$ (series) & \multicolumn{3}{c}{$3.5\times10^{-1}$}\\
 \bottomrule
 \end{tabular}
 \end{table}

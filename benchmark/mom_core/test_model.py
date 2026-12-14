@@ -372,21 +372,45 @@ class Impedance(unittest.TestCase):
         self.assertTrue(np.array_equal(*Z))
 
     def test_sheet(self):
-        """Open sheet (same region on both sides): one J, E_t = R J; closed resistive sphere against the series
-        with Z = R; R = 0 is the PEC sheet (bitwise)."""
-        R = 200.0
-        m = mo.Model(self.k0, [(1, 1)])
-        m.add(self.S, mo.Face('GIBC', 0, 0, z=R))
-        F = self.far(m)[1]
-        ref = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: R*np.ones((2, 2))}).far(RH)
-        self.assertLess(rel(F, ref), 3e-3)
-        self.assertEqual(len(m.sets), 1)
-        Z = []
+        """Open sheet (same region on both sides): total J and M (Eq. gstc).  Closed sheet against the series:
+        Z = R (resistive), asymmetric lossy stack (one-J model off by 0.35), bounds 1.5 times the measured
+        1.26e-3, 1.25e-3.  Z = 0: J of the PEC sheet, M = 0.  Open lossless asymmetric cap: optical theorem and
+        reciprocity (measured 1e-15).  Junction edge refused."""
+        for z in (200.0, mo.Stack([(6, 2, 0, 0.08), (1, 1, 300, 0.004)])):
+            m = mo.Model(self.k0, [(1, 1)])
+            m.add(self.S, mo.Face('GIBC', 0, 0, z=z))
+            Zm = z.z(self.k0) if isinstance(z, mo.Stack) else z*np.ones((2, 2))
+            ref = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: Zm}).far(RH)
+            self.assertLess(rel(self.far(m)[1], ref), 1.9e-3)
+            self.assertEqual([s.kind for s in m.sets], ['J', 'M'])
+        X = []
         for face in (mo.Face('GIBC', 0, 0, z=0), mo.Face('PEC', 0, 0)):
             m = mo.Model(self.k0, [(1, 1)])
             m.add(self.S, face)
-            Z.append(m.fill())
-        self.assertTrue(np.array_equal(*Z))
+            X.append(self.far(m)[0])
+        n = len(X[1])
+        self.assertLess(rel(X[0][:n], X[1]), 1e-12)
+        self.assertFalse(X[0][n:].any())
+        cap, (d, w) = P[T].mean(1)[:, 2] > 0, mo.directions()
+        z = mo.Stack([(6, 2, 0, 0.3), (1.5, 1, 0, 0.2)])
+        self.assertGreater(abs(z.z(self.k0)[0, 0] - z.z(self.k0)[1, 1]), 10)
+
+        def far(k, e, dirs):
+            m = mo.Model(self.k0, [(1, 1)])
+            m.add(en.curved(P, T[cap], 2, UNIT), mo.Face('GIBC', 0, 0, z=z))
+            return m.far(np.linalg.solve(m.fill(), m.rhs([mo.PlaneWave(k, e)])), dirs)
+
+        F = far([0, 0, 1], [1, 0, 0], np.vstack([d, [[0, 0, 1]]]))
+        sca = w @ np.sum(abs(F[:-1])**2, 1)
+        self.assertLess(abs(4*np.pi/self.k0*F[-1, 0].imag - sca), 1e-10*sca)
+        ka, pa, kb, pb = np.array([.6, 0, .8]), np.array([0, 1., 0]), np.array([-.8, .6, 0]), np.array([0, 0, 1.])
+        A, B = far(ka, pa, kb[None])[0] @ pb, far(-kb, pb, -ka[None])[0] @ pa
+        self.assertLess(abs(A - B), 1e-10*abs(A))
+        m = mo.Model(self.k0, [(1, 1)])
+        m.add(en.flat(P, T[cap], 1), mo.Face('GIBC', 0, 0, z=z))
+        m.add(en.flat(P, T[~cap], 1), mo.Face('PEC', 0, 0))
+        with self.assertRaises(AssertionError):
+            m.build()
 
     def test_errors(self):
         for args, kw in ((('IBC', 0, -1), {}), (('GIBC', 0, -1), dict(z=1)),
