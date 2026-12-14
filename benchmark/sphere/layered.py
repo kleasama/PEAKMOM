@@ -52,11 +52,11 @@ class LayeredSphere:
         self.z = z                                       # face impedance per layer: number, 2 x 2 or Stack
         self.zs = z.get(len(L) - 1, 0) if self.core == 'ibc' else 0
         self.zs = self.zs.zs(self.k0) if isinstance(self.zs, mo.Stack) else self.zs
-        self.sheets = {i + 1: v.z(self.k0) if isinstance(v, mo.Stack) else np.asarray(v)
-                       for i, v in z.items() if 'sheet' in L[i]}
         self.radii = [a['r'] for a in L]
         self.media = [tuple(complex(v) for v in s['background'])] + [
             (complex(a['eps']), complex(a.get('mu', 1.0))) for a in L if 'material' not in a]
+        self.sheets = {i + 1: v.z(self.k0, self.media[i + 1]) if isinstance(v, mo.Stack) else np.asarray(v)
+                       for i, v in z.items() if 'sheet' in L[i]}   # Stack de-embedded by the inner medium
         self.sources = []
         for q in s['sources']:
             if q['type'] == 'plane':

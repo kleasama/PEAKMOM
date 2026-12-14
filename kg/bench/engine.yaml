@@ -38,7 +38,7 @@
   doc: [sec:engine, tab:suites]
   src: [benchmark/mom_core/test_engine.py]
 - id: bench.model
-  is: region model; faces D, PEC, PMC with side regions and IE form; one call per pair, J/M scatter
+  is: region model; faces D, PEC, PMC, IBC, GIBC with side regions, IE form; pair calls, J/M scatter
   doc: [sec:model, tab:faces, eq:rows]
   src: [benchmark/mom_core/model.py#Model, benchmark/mom_core/engine.c#pmb_fill,
         benchmark/mom_core/engine.py#fill]
@@ -46,13 +46,13 @@
   tests: [bench.model_check]
   reuse: true
 - id: bench.interface
-  is: "interface with metal, classic 4x4 (system T): PMCHWT on D, EFIE per side on PEC, rim junctions"
-  doc: [sec:model, tab:interface]
+  is: "interface, classic 4x4 (system T): PMCHWT on D, EFIE per side on PEC/IBC/GIBC; |Z| <= ZMAX beside D"
+  doc: [sec:model, tab:interface, tab:ifimp]
   src: [benchmark/mom_core/model.py#_interface]
   uses: [bench.model, bench.junctions]
   tests: [bench.model_check, bench.patch_check]
 - id: bench.gap
-  is: delta gap on PEC (cut, known M^g, K and L by reciprocity); cut current
+  is: delta gap on metal (cut, known M^g, K and L by reciprocity); cut current
   doc: [sec:model, eq:gapM, eq:gapKL]
   src: [benchmark/mom_core/model.py#Gap, benchmark/mom_core/model.py#_gap_rhs, benchmark/mom_core/model.py#_cut]
   uses: [bench.model, api.point]
@@ -75,15 +75,16 @@
   tests: [bench.model_check]
   reuse: true
 - id: bench.impedance
-  is: "IBC, GIBC: J only, M = -tau Z n x J/eta0; EFIE n x f twin, CFIE/MFIE RT projection G^-1 X"
-  doc: [sec:model, tab:faces, eq:ibcM, eq:ibcP, tab:ibc, tab:ibcrow]
-  src: [benchmark/mom_core/model.py#_impedance, benchmark/mom_core/model.py#mrot,
+  is: "IBC, GIBC: M = -tau Z n x J/eta0 (twin or RT proj.); open sheet: RT J, M rows (gstc); resistive: J"
+  doc: [sec:model, tab:faces, eq:ibcM, eq:ibcP, eq:gstc, tab:ibc, tab:ibcrow]
+  src: [benchmark/mom_core/model.py#_impedance, benchmark/mom_core/model.py#_sheet, benchmark/mom_core/model.py#_gstc,
+        benchmark/mom_core/model.py#mrot,
         benchmark/mom_core/model.py#_gram, benchmark/mom_core/model.py#mproj,
         benchmark/mom_core/engine.py#rotated, benchmark/mom_core/engine.c#pmb_fill]
   uses: [bench.model, bench.stack]
   tests: [bench.model_check, bench.engine_check]
 - id: bench.stack
-  is: thin layers (eps, mu, sigma, t) by normal-incidence ABCD; IBC Zs (PEC or conductor back), GIBC 2x2 Z
-  doc: [sec:model, eq:stack]
+  is: thin layers by normal-incidence ABCD; IBC Zs; GIBC 2x2 Z, face de-embedded by the side-b medium
+  doc: [sec:model, eq:stack, tab:deembed]
   src: [benchmark/mom_core/model.py#Stack, benchmark/mom_core/model.py#medium]
   tests: [bench.model_check]

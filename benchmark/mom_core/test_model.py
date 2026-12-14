@@ -259,6 +259,42 @@ class Interface(unittest.TestCase):
             m.add(en.flat(P, T, 1), [mo.Face('PEC', 0, 0)], np.zeros(len(T), int))
             m.build()
 
+    def test_impedance(self):
+        """IBC or GIBC metal in an interface.  Zero IBC = PEC (bitwise).  Closed IBC and GIBC (thin stack, Z12
+        != 0) interfaces = the IBC and GIBC faces (1e-12).  A D part beside a GIBC part with |Z| > ZMAX: refused.  Lossless cap (reactive Z = ZMAX) on a lossless D sphere: the optical-theorem error grows over
+        the PEC cap by < 4e-3 (measured IBC 2.3e-3, GIBC 2.9e-3: the H rows of the D triangles miss the line
+        charges of L(n x f))."""
+        cap, d = (P[T].mean(1)[:, 2] > 0.5).astype(int), mo.directions()
+        D = np.vstack([d[0], [[0, 0, 1]]])
+
+        def run(faces, label=cap, regions=((1, 1), (2.5, 1))):
+            m = mo.Model(1.0, list(regions))
+            m.add(en.flat(P, T, 1), faces, label)
+            Z = m.fill()
+            return Z, m.far(np.linalg.solve(Z, m.rhs([PW])), D)
+
+        Z0, F0 = run([mo.Face('D', 0, 1), mo.Face('PEC', 0, 1)])
+        self.assertTrue(np.array_equal(Z0, run([mo.Face('D', 0, 1), mo.Face('IBC', 0, 1, z=0)])[0]))
+        err = (lambda F: (4*np.pi*F[-1, 0].imag - d[1] @ np.sum(abs(F[:-1])**2, 1))/(d[1] @ np.sum(abs(F[:-1])**2, 1)))
+        for z in (1j*mo.ZMAX, 1j*mo.ZMAX*np.array([[1, 0.3], [0.3, 1]])):
+            kind = 'IBC' if np.ndim(z) == 0 else 'GIBC'
+            F = run([mo.Face('D', 0, 1), mo.Face(kind, 0, 1, z=z)])[1]
+            self.assertLess(abs(err(F) - err(F0)), 4e-3, kind)
+        Fc = run([mo.Face('IBC', 0, 1, z=150 - 150j)], np.zeros(len(T), int))[1]
+        m = mo.Model(1.0, [(1, 1)])
+        m.add(en.flat(P, T, 1), mo.Face('IBC', 0, -1, z=150 - 150j))
+        self.assertLess(rel(Fc, m.far(np.linalg.solve(m.fill(), m.rhs([PW])), D)), 1e-12)
+        st = mo.Stack([(1, 1, 100, 0.01)])
+        Fc = run([mo.Face('GIBC', 0, 1, z=st)], np.zeros(len(T), int))[1]
+        m = mo.Model(1.0, [(1, 1), (2.5, 1)])
+        m.add(en.flat(P, T, 1), mo.Face('GIBC', 0, 1, z=st.z(1.0)))             # interface: no de-embedding
+        self.assertLess(rel(Fc, m.far(np.linalg.solve(m.fill(), m.rhs([PW])), D)), 1e-12)
+        m = mo.Model(1.0, [(1, 1), (2.5, 1)])
+        m.add(en.flat(P, T[cap == 0], 1), mo.Face('D', 0, 1))
+        m.add(en.flat(P, T[cap == 1], 1), mo.Face('GIBC', 0, 1, z=100j))
+        with self.assertRaises(AssertionError):
+            m.build()
+
 
 class Impedance(unittest.TestCase):
     """IBC and GIBC faces (EFIE rows, M = -Zs n x J by the n x f source) against the impedance series;
@@ -287,6 +323,13 @@ class Impedance(unittest.TestCase):
         np.testing.assert_allclose(mo.Stack([b, a]).z(k0), Z[::-1, ::-1], rtol=1e-12)
         np.testing.assert_allclose(mo.Stack([a[:3] + (0.01,), a[:3] + (0.01,), b]).z(k0), Z, rtol=1e-12)
         self.assertGreater(abs(Z[0, 0] - Z[1, 1]), 0.1*abs(Z[0, 0]))
+        st, back = mo.Stack([a, b]), (2.5, 1.5)                        # de-embedding (Eq. stack)
+        Zd = st.z(k0, back)
+        np.testing.assert_allclose(Zd, Zd.T, rtol=1e-12)
+        np.testing.assert_allclose(Zd, mo.Stack([a, b, (*back, 0, -0.05)]).z(k0), rtol=1e-12)
+        m = mo.Model(k0, [(1, 1), back])
+        np.testing.assert_allclose(m._zmat(mo.Face('GIBC', 0, 1, z=st))*mo.ETA0, Zd, rtol=1e-12)
+        np.testing.assert_allclose(m._zmat(mo.Face('GIBC', 0, 1, z=st), False)*mo.ETA0, Z, rtol=1e-12)
 
     def test_ibc(self):
         zs = 150 - 150j
@@ -331,7 +374,7 @@ class Impedance(unittest.TestCase):
         m = mo.Model(self.k0, [(1, 1), (1, 1)])
         m.add(self.S, mo.Face('GIBC', 0, 1, z=st))
         x, F = self.far(m)
-        L = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: st.z(self.k0)})
+        L = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: st.z(self.k0, (1, 1))})
         self.assertLess(rel(F, L.far(RH)), 3e-3)
         pts = 0.5*RH[:6]
         E, H = m.fields(x, pts, 1)
@@ -346,31 +389,66 @@ class Impedance(unittest.TestCase):
         self.assertTrue(np.array_equal(*Z))
 
     def test_sheet(self):
-        """Open sheet (same region on both sides): one J, E_t = R J; closed resistive sphere against the series
-        with Z = R; R = 0 is the PEC sheet (bitwise)."""
-        R = 200.0
-        m = mo.Model(self.k0, [(1, 1)])
-        m.add(self.S, mo.Face('GIBC', 0, 0, z=R))
-        F = self.far(m)[1]
-        ref = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: R*np.ones((2, 2))}).far(RH)
-        self.assertLess(rel(F, ref), 3e-3)
-        self.assertEqual(len(m.sets), 1)
-        Z = []
+        """Open sheet (same region on both sides): total J and M (Eq. gstc).  Closed sheet against the series:
+        Z = R (resistive), asymmetric lossy stack (one-J model off by 0.35), bounds 1.5 times the measured
+        1.26e-3, 1.25e-3.  Z = 0: J of the PEC sheet, M = 0.  Open lossless asymmetric cap: optical theorem and
+        reciprocity (measured 1e-15); beside a lossless IBC sphere (r 0.4; its m by RT projection) 1.2e-6, 1.2e-5 = the
+        sphere alone (twin m in the sheet H rows: 6e-3, 3e-2).  Junction edge and gap refused."""
+        for z in (200.0, mo.Stack([(6, 2, 0, 0.08), (1, 1, 300, 0.004)])):
+            m = mo.Model(self.k0, [(1, 1)])
+            m.add(self.S, mo.Face('GIBC', 0, 0, z=z))
+            Zm = z.z(self.k0, (1, 1)) if isinstance(z, mo.Stack) else z*np.ones((2, 2))
+            ref = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: Zm}).far(RH)
+            self.assertLess(rel(self.far(m)[1], ref), 1.9e-3)
+            self.assertEqual([s.kind for s in m.sets], ['J', 'M'] if isinstance(z, mo.Stack) else ['J'])
+        X = []
         for face in (mo.Face('GIBC', 0, 0, z=0), mo.Face('PEC', 0, 0)):
             m = mo.Model(self.k0, [(1, 1)])
             m.add(self.S, face)
-            Z.append(m.fill())
-        self.assertTrue(np.array_equal(*Z))
+            X.append(self.far(m)[0])
+        self.assertLess(rel(X[0], X[1]), 1e-12)
+        cap, (d, w) = P[T].mean(1)[:, 2] > 0, mo.directions()
+        z = mo.Stack([(6, 2, 0, 0.3), (1.5, 1, 0, 0.2)])
+        self.assertGreater(abs(z.z(self.k0)[0, 0] - z.z(self.k0)[1, 1]), 10)
+
+        for body in (False, True):
+            def far(k, e, dirs):
+                m = mo.Model(self.k0, [(1, 1)])
+                m.add(en.curved(P, T[cap], 2, UNIT), mo.Face('GIBC', 0, 0, z=z))
+                if body:
+                    m.add(en.curved(0.4*P, T, 2, lambda q: 0.4*UNIT(q)), mo.Face('IBC', 0, -1, z=100j))
+                return m.far(np.linalg.solve(m.fill(), m.rhs([mo.PlaneWave(k, e)])), dirs)
+
+            F = far([0, 0, 1], [1, 0, 0], np.vstack([d, [[0, 0, 1]]]))
+            sca = w @ np.sum(abs(F[:-1])**2, 1)
+            self.assertLess(abs(4*np.pi/self.k0*F[-1, 0].imag - sca), (1e-5 if body else 1e-10)*sca)
+            ka, pa, kb, pb = np.array([.6, 0, .8]), np.array([0, 1., 0]), np.array([-.8, .6, 0]), np.array([0, 0, 1.])
+            A, B = far(ka, pa, kb[None])[0] @ pb, far(-kb, pb, -ka[None])[0] @ pa
+            self.assertLess(abs(A - B), (5e-5 if body else 1e-10)*abs(A), body)
+        m = mo.Model(self.k0, [(1, 1)])
+        m.add(en.flat(P, T[cap], 1), mo.Face('GIBC', 0, 0, z=z))
+        m.add(en.flat(P, T[~cap], 1), mo.Face('PEC', 0, 0))
+        with self.assertRaises(AssertionError):
+            m.build()
+        m = mo.Model(self.k0, [(1, 1)])
+        m.add(en.flat(P, T[cap], 1), mo.Face('GIBC', 0, 0, z=z))
+        with self.assertRaises(AssertionError):
+            m.rhs([mo.Gap((1, 0, 0), (0, 1, 0), (0, 0, 1))])
 
     def test_errors(self):
-        for args, kw in ((('IBC', 0, 1), dict(z=1)), (('IBC', 0, -1), {}), (('GIBC', 0, -1), dict(z=1)),
+        for args, kw in ((('IBC', 0, -1), {}), (('GIBC', 0, -1), dict(z=1)),
                          (('PEC', 0, -1), dict(z=1)), (('GIBC', 0, 0, 'MFIE'), dict(z=1))):
             with self.assertRaises(AssertionError):
                 mo.Face(*args, **kw)
-        m = mo.Model(self.k0, [(1, 1), (1, 1)])
-        m.add(self.S, [mo.Face('D', 0, 1), mo.Face('GIBC', 0, 1, z=1)], np.zeros(len(T), int))
-        with self.assertRaises(AssertionError):
-            m.build()
+        cap = (P[T].mean(1)[:, 2] > 0.5).astype(int)
+        for faces in ([mo.Face('D', 0, 1), mo.Face('IBC', 0, 1, z=1.1*mo.ZMAX)],
+                      [mo.Face('D', 0, 1), mo.Face('GIBC', 0, 1, z=1.1*mo.ZMAX)],
+                      [mo.Face('PEC', 0, 1), mo.Face('IBC', 0, 1, z=0)],
+                      [mo.Face('IBC', 0, 1, z=0), mo.Face('IBC', 0, 1, z=0.1)], mo.Face('IBC', 0, 1, z=1)):
+            m = mo.Model(self.k0, [(1, 1), (1, 1)])
+            m.add(self.S, faces, None if isinstance(faces, mo.Face) else cap)
+            with self.assertRaises(AssertionError):
+                m.build()
 
     def test_cfie(self):
         """CFIE and MFIE rows: m = -Zs G^-1 X j (RT projection); flat and curved, p = 1..3, against the series
@@ -405,7 +483,7 @@ class Impedance(unittest.TestCase):
         m = mo.Model(self.k0, [(1, 1), (1, 1)])
         m.add(self.S, mo.Face('GIBC', 0, 1, 'CFIE', 0.3, z=st))
         x, F = self.far(m)
-        L = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: st.z(self.k0)})
+        L = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: st.z(self.k0, (1, 1))})
         self.assertLess(rel(F, L.far(RH)), 2e-3)
         E, H = m.fields(x, 0.5*RH[:6], 1)
         Er, Hr = L.fields(0.5*RH[:6])
@@ -598,15 +676,24 @@ class Junction(unittest.TestCase):
         self.assertEqual(N[0], N[1])
         self.assertLess(rel(F[1], F[0]), 1e-12)
 
-    def test_impedance_refused(self):
-        """IBC or GIBC set at a junction edge: refused."""
+    def test_impedance(self):
+        """IBC sphere as two parts (EFIE): the one-part far field to 1e-12, flat p = 1 and curved p = 2; CFIE
+        rows at a junction edge are refused."""
         up = P[T].mean(1)[:, 2] > 0
-        for face in (mo.Face('IBC', 0, -1, z=10.0), mo.Face('GIBC', 0, 0, z=10.0)):
-            m = mo.Model(1.0, [(1, 1)])
-            m.add(en.flat(P, T[up], 1), face)
-            m.add(en.flat(P, T[~up], 1), mo.Face('PEC', 0, -1))
-            with self.assertRaises(AssertionError):
-                m.build()
+        for geo, p in (('flat', 1), ('curved', 2)):
+            F = []
+            for parts in ((T,), (T[up], T[~up])):
+                m = mo.Model(1.0, [(1, 1)])
+                for t in parts:
+                    S = en.flat(P, t, p) if geo == 'flat' else en.curved(P, t, p, UNIT)
+                    m.add(S, mo.Face('IBC', 0, -1, z=150 - 150j))
+                F.append(solve(m, [PW])[1])
+            self.assertLess(rel(F[1], F[0]), 1e-12, (geo, p))
+        m = mo.Model(1.0, [(1, 1)])
+        m.add(en.flat(P, T[up], 1), mo.Face('IBC', 0, -1, 'CFIE', z=10.0))
+        m.add(en.flat(P, T[~up], 1), mo.Face('IBC', 0, -1, 'CFIE', z=10.0))
+        with self.assertRaises(AssertionError):
+            m.build()
 
 
 if __name__ == '__main__':

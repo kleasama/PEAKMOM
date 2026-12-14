@@ -10,12 +10,12 @@
   doc: [sec:pifa, tab:suites]
   src: [benchmark/pifa/test_conformal.py]
 - id: bench.patch
-  is: inset-fed patch on a substrate; interface with metal (system T), gap line current; Y_in, power
-  doc: [sec:patch, tab:patch, tab:patchgmsh]
+  is: inset-fed patch; interface with PEC or copper GIBC metal (system T), gap line current; Y_in, power
+  doc: [sec:patch, tab:patch, tab:patchcu, tab:patchgmsh]
   src: [benchmark/patch/inset.py#run, benchmark/patch/inset.py#gmsh_case]
   uses: [bench.interface, bench.gap, bench.stl]
   tests: [bench.patch_check, bench.stl_check]
 - id: bench.patch_check
-  is: ctest patch; mesh counts, equal media vs PEC sheet gap, gap near vs far, frozen Y_in and power, CLI
+  is: ctest patch; mesh counts, equal media vs sheet gap, gap near vs far, frozen Y_in, power, copper, CLI
   doc: [sec:patch, tab:suites]
   src: [benchmark/patch/test_inset.py]

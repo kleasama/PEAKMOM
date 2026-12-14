@@ -18,7 +18,7 @@ sys.path.insert(0, HERE)
 import layered as la                  # noqa: E402
 import mie                            # noqa: E402
 import series as se                   # noqa: E402
-from model import Dipole, PlaneWave   # noqa: E402
+from model import Dipole, PlaneWave, Stack   # noqa: E402
 
 TH = np.radians(np.arange(1.0, 180, 7))
 RH = np.stack([np.sin(TH), 0*TH, np.cos(TH)], 1)
@@ -86,6 +86,25 @@ class Series(unittest.TestCase):
         F1, F2 = (se.Layered(k0, [1.0], [(1, 1), (1, 1)], None, [pw], sheets={1: R*np.ones((2, 2))}).far(RH)
                   for R in (1e9, 100))
         self.assertLess(np.abs(F1).max(), 1e-6*np.abs(F2).max())     # transparent sheet
+
+    def test_deembed(self):
+        """Stack sheet against the exact shell (R 1, k0 1.3).  sigma 100, t 0.05: sheet on the outer surface
+        2.0e-4, at mid radius 4.4e-2.  eps 4, t 0.05 (outer surface): de-embedded by the inner medium
+        (Stack.abcd side_b) 0.098, plain 0.70.  LayeredSphere de-embeds its Stack sheets."""
+        k0, pw = 1.3, PlaneWave([0, 0, 1], [1, 0, 0])
+        e = {}
+        for eps in (1 + 100j*se.ETA0/k0, 4.0):
+            st, t = Stack([(eps, 1, 0, 0.05)]), 0.05
+            ex = se.Layered(k0, [1.0, 1 - t], [(1, 1), (eps, 1), (1, 1)], None, [pw]).far(RH)
+            for key, r, z in (('out', 1.0, st.z(k0, (1, 1))), ('mid', 1 - t/2, st.z(k0)), ('plain', 1.0, st.z(k0))):
+                F = se.Layered(k0, [r], [(1, 1)]*2, None, [pw], sheets={1: z}).far(RH)
+                e[eps.real > 2, key] = np.linalg.norm(F - ex)/np.linalg.norm(ex)
+        self.assertLess(e[False, 'out'], 3e-4)
+        self.assertGreater(e[False, 'mid'], 100*e[False, 'out'])
+        self.assertLess(e[True, 'out'], 0.15)
+        self.assertGreater(e[True, 'plain'], 4*e[True, 'out'])
+        a = la.LayeredSphere(dict(k0=k0, layers=[dict(r=1.0, eps=2.0, sheet=dict(layers=[[4, 1, 0, 0.05]], back=None))]))
+        np.testing.assert_allclose(a.sheets[1], Stack([(4, 1, 0, 0.05)]).z(k0, a.media[1]), rtol=1e-12)
 
     def test_free_space(self):
         """Equal media: the field of the dipoles alone; no plane-wave scattering."""
