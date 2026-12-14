@@ -137,6 +137,8 @@ def mesh(spec, folder='.'):
             sel = label == f
             snap = faces[nm].get('snap')
             mid[sel] = _snap(mid[sel], snap) if snap else _onto(mid[sel].reshape(-1, 3), stl[nm]).reshape(-1, 3, 3)
+        mid = _shared(T3, label, mid, (V[:, [1, 2, 0]] + V[:, [2, 0, 1]])/2,
+                      np.array([bool(faces[nm].get('snap')) for nm in names]))
     T = T3
     regions = [dict(name=R['name'], eps=complex(R['eps']), mu=complex(R.get('mu', 1))) for R in s['regions']]
     fl = [dict({q: F[q] for q in FACE}, name=nm) for nm, F in faces.items()]
@@ -175,6 +177,26 @@ def _onto(x, facets, k=8, index=False):
     j = dist.reshape(len(x), -1).argmin(1)
     y = np.stack(cand, 2).reshape(len(x), -1, 3)[np.arange(len(x)), j]
     return (y, idx[np.arange(len(x)), j//len(cand)]) if index else y
+
+
+def _shared(T, label, mid, chord, snapped):
+    """One mid node per edge (watertight): of a snapped face if any, else of the one face, else the chord
+    midpoint (an edge between unsnapped faces stays straight)."""
+    key = np.sort(T[:, [[1, 2], [2, 0], [0, 1]]], axis=2).reshape(-1, 2)
+    _, inv = np.unique(key, axis=0, return_inverse=True)
+    inv = inv.ravel()
+    lab, snp = np.repeat(label, 3), np.repeat(snapped[label], 3)
+    m, c = mid.reshape(-1, 3), chord.reshape(-1, 3)
+    o = np.lexsort((~snp, inv))                                 # per edge, snapped members first
+    first = o[np.r_[True, inv[o][1:] != inv[o][:-1]]]
+    pick = np.empty(inv.max() + 1, int)
+    pick[inv[first]] = first
+    mixed = np.zeros(inv.max() + 1, bool)
+    np.logical_or.at(mixed, inv, lab != lab[pick[inv]])
+    out = m[pick[inv]]
+    straight = mixed[inv] & ~snp[pick[inv]]
+    out[straight] = c[straight]
+    return out.reshape(mid.shape)
 
 
 def _port(P, T, label, names, q):
@@ -216,7 +238,7 @@ def check(c, n=10):
         _, k = np.unique(np.sort(e[np.isin(f3, on)], 1), axis=0, return_counts=True)
         odd += int(np.sum(k % 2))
     rows.append(('open region boundary edges', odd, True))
-    rows.append(('junction edges between parts', len(c.junctions()), True))
+    rows.append(('junction edges between parts', len(c.junctions()), False))
     ell = np.linalg.norm(V[:, [2, 0, 1]] - V[:, [1, 2, 0]], axis=2)
     ang = np.degrees(np.arcsin(np.clip(2*area[:, None]/(ell.max(1)[:, None]*ell), 0, 1)))
     rows.append(('min angle deg', round(float(ang.min()), 1), False))

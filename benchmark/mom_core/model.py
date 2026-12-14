@@ -113,6 +113,42 @@ class Dipole:
         return (ee(eta), he) if self.kind == 'e' else (-he, ee(1/eta))   # duality, eta -> 1/eta
 
 
+def _nullspace(rows, n):
+    """+-1 basis of the null space of the integer matrix rows (m, n), by exact rational elimination."""
+    from fractions import Fraction
+    A = [[Fraction(v) for v in r] for r in rows if any(r)]
+    piv, i = [], 0
+    for j in range(n):
+        k = next((k for k in range(i, len(A)) if A[k][j] != 0), None)
+        if k is None:
+            continue
+        A[i], A[k] = A[k], A[i]
+        A[i] = [v/A[i][j] for v in A[i]]
+        for k in range(len(A)):
+            if k != i and A[k][j] != 0:
+                A[k] = [x - A[k][j]*y for x, y in zip(A[k], A[i])]
+        piv.append(j)
+        i += 1
+    out = []
+    for f in (j for j in range(n) if j not in piv):
+        v = [Fraction(0)]*n
+        v[f] = Fraction(1)
+        for r, j in enumerate(piv):
+            v[j] = -A[r][f]
+        assert all(x.denominator == 1 and abs(x) <= 1 for x in v), 'junction basis not +-1'
+        out.append([int(x) for x in v])
+    return out
+
+
+def _merge(P, tol):
+    """Vertex ids (n,): points within tol share one id."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+    ij = cKDTree(P).query_pairs(tol, output_type='ndarray')
+    return connected_components(coo_matrix((np.ones(len(ij)), ij.T), (len(P), len(P))), directed=False)[1]
+
+
 def sparams(Y, z0=50.0):
     """Scattering matrix of admittance matrix Y for reference impedance z0 (ohm)."""
     E = np.eye(len(Y))
@@ -140,6 +176,7 @@ class _Set:
     def __init__(self, kind, face, sides, tri, dof, N, edge, flux):
         self.kind, self.face, self.sides, self.tri, self.dof = kind, face, sides, tri, dof
         self.N, self.edge, self.flux, self.off = N, edge, flux, 0
+        self.own = None if tri is None else np.unique(tri)   # triangles of the set (also those without unknowns)
         self.zmap, self.zsh = (), 0     # impedance J sets: m = sum c n x J_j over (j, c); sheet Zsh/ETA0
         self.proj = False               # m by RT projection G^-1 X (CFIE, MFIE rows), else by the n x f twin
 
@@ -160,9 +197,8 @@ class Model:
 
     def _interface(self, S, faces, label, t0):
         """Sets of one interface between regions a (plus) and b, partly covered by PEC or PMC faces (system T,
-        classic composite form): mean J on the non-PMC triangles and mean M on the non-PEC triangles (sigma 1,
-        -1), with unknowns only on edges that touch a D triangle (rim functions are the junctions); side
-        currents J1, J2 on PEC and M1, M2 on PMC (sigma 1 in one region), unknowns on their inner edges.  Rows:
+        classic composite form): mean J and M (sigma 1, -1) on the D triangles; side currents J1, J2 on PEC and
+        M1, M2 on PMC (sigma 1 in one region).  Rim edges (D and metal) are junctions (_junctions).  Rows:
         E1 + E2 and H1 + H2 on the mean sets, EFIE1, EFIE2 (dual: HFIE1, HFIE2) on the side sets."""
         a, b = faces[0].plus, faces[0].minus
         assert a != b and min(a, b) >= 0, 'an interface needs two regions'
@@ -171,26 +207,19 @@ class Model:
         kind, row = np.array([F.kind for F in faces])[label], Face('D', a, b)
         mean = [(a, 1, 1), (b, -1, -1)]
         out = []
-        for kd, sel, sides in (('J', kind != 'PMC', mean), ('M', kind != 'PEC', mean),
+        for kd, sel, sides in (('J', kind == 'D', mean), ('M', kind == 'D', mean),
                                ('J', kind == 'PEC', [(a, 1, 1)]), ('J', kind == 'PEC', [(b, 1, -1)]),
                                ('M', kind == 'PMC', [(a, 1, 1)]), ('M', kind == 'PMC', [(b, 1, -1)])):
             idx = np.flatnonzero(sel)
             if not len(idx):
                 continue
             dof, N, (xt, xd), edge, flux = en.unknowns(S.T[idx], S.P, S.p, S.curved)
-            if len(sides) == 2:                                # keep edges with a D triangle
-                d = kind[idx] == 'D'
-                keep = np.concatenate([d[edge[:, 2]] | d[edge[:, 3]], np.repeat(d, S.p*(S.p - 1))])
-                if not keep.any():
-                    continue
-                new = np.concatenate([[0], np.where(keep, np.cumsum(keep), 0)])
-                dof, xd = (np.sign(v)*new[np.abs(v)] for v in (dof, xd))
-                N, edge, flux = int(keep.sum()), edge[keep[:len(edge)]], flux[keep[:len(edge)]]
             edge = np.concatenate([edge[:, :2], t0 + idx[edge[:, 2:]]], 1)
             tri = t0 + idx[np.concatenate([np.arange(len(idx)), xt]).astype(int)]
             dof = np.concatenate([dof, xd]).astype(np.int32)
             use = (dof != 0).any(1)                            # no slot without unknowns
             out.append(_Set(kd, row, sides, tri[use], dof[use], N, edge, flux))
+            out[-1].own = t0 + idx
         return out
 
     def build(self):
@@ -230,10 +259,14 @@ class Model:
             for st, zm in zip(new, zmaps*len(new)):
                 st.zmap, st.zsh, st.proj = zm, zsh, bool(zm) and face.form != 'EFIE'
             self.sets += new
+        nj = self._junctions()
         off = 0
         for st in self.sets:
             st.off, off = off, off + st.N
-        self.N, ncls, nreg = off, len(self.sets), len(self.k)
+        for st in self.sets:                                   # junction unknowns after all sets
+            for row, a, n, sg in st.jdof:
+                st.dof[row, a] = sg*(off + n + 1 - st.off)
+        self.N, ncls, nreg = off + nj, len(self.sets), len(self.k)
         self.slots = []
         for r in range(nreg):
             tri, cls, dof = [], [], []
@@ -273,6 +306,78 @@ class Model:
                 if A.zsh:                                       # sheet: E_t = Zsh J
                     self.coef[r, a, a, INK] += self._weights(A, r)[0]*A.zsh
         self._built = True
+
+    def _junctions(self):
+        """Edges whose triangles differ in their sets (parts; rims of metal in an interface; vertices merged within
+        1e-9 of the model size): the edge unknowns of the sets there give
+        way to junction functions, a +-1 basis (per Gauss point q) of the half fluxes that leave no line charge
+        in any region: the sum of sigma s over the J (M) halves that face region r is 0.  Dielectric edge: one
+        J, one M; metal only: m - 1.  Sets get jdof (row, slot, n, sign).  Returns the number of functions."""
+        for st in self.sets:
+            st.jdof, st.jtaken = [], set()
+        P = np.concatenate([S.P for S, _, _ in self.parts])
+        gid = _merge(P, 1e-9*(np.ptp(P, 0).max() or 1.0)) if len(self.parts) > 1 else np.arange(len(P))
+        v0 = np.cumsum([0] + [len(S.P) for S, _, _ in self.parts])
+        tv = np.concatenate([gid[v0[f] + S.T] for f, (S, _, _) in enumerate(self.parts)])     # (nt, 3)
+        sig = np.zeros((len(tv), len(self.sets)), bool)         # sets of each triangle
+        for c, st in enumerate(self.sets):
+            sig[st.own, c] = True
+        tsig = np.unique(sig, axis=0, return_inverse=True)[1].ravel()
+        e = np.sort(tv[:, [[1, 2], [2, 0], [0, 1]]], axis=2).reshape(-1, 2)
+        u, n = np.unique(np.unique(np.column_stack([e, np.repeat(tsig, 3)]), axis=0)[:, :2], axis=0,
+                         return_counts=True)
+        junc = {tuple(k) for k in u[n > 1]}
+        if not junc:
+            return 0
+        key = lambda t, l: tuple(sorted((tv[t, (l + 1) % 3], tv[t, (l + 2) % 3])))
+        halves = {k: [] for k in junc}                         # (set, triangle, edge l, global u < v)
+        for c, st in enumerate(self.sets):
+            hit = [(t, l) for t in st.own for l in range(3) if key(t, l) in junc]
+            if not hit:
+                continue
+            assert not (st.zmap or st.zsh), 'IBC or GIBC face at a junction edge'
+            keep = np.ones(st.N + 1, bool)                    # drop the edge unknowns at junction edges
+            for i, (_, _, tp, tm) in enumerate(st.edge):
+                ka = set(tv[tp]) & set(tv[tm])
+                keep[i + 1] = not (len(ka) == 2 and tuple(sorted(ka)) in junc)
+            new = np.where(keep, np.cumsum(keep) - 1, 0)
+            st.dof = (np.sign(st.dof)*new[np.abs(st.dof)]).astype(np.int32)
+            ke = keep[1:len(st.edge) + 1]
+            st.edge, st.flux, st.N = st.edge[ke], st.flux[ke], int(keep[1:].sum())
+            for t, l in hit:
+                halves[key(t, l)].append((c, t, l, tv[t, (l + 1) % 3] < tv[t, (l + 2) % 3]))
+        p, nj = self.p, 0
+        for hs in halves.values():
+            sides = [{r: s for r, s, _ in self.sets[c].sides if s} for c, _, _, _ in hs]
+            regions = sorted({r for sd in sides for r in sd})
+            rows = [[sd.get(r, 0)*(self.sets[c].kind == kd) for (c, _, _, _), sd in zip(hs, sides)]
+                    for kd in 'JM' for r in regions]
+            for vec in _nullspace(rows, len(hs)):
+                for q in range(p):
+                    for (c, t, l, fwd), sg in zip(hs, vec):
+                        if sg:
+                            self._jslot(self.sets[c], t, l*p + (q if fwd else p - 1 - q), nj, sg)
+                    nj += 1
+        for st in self.sets:
+            use = (st.dof != 0).any(1)
+            use[[r for r, _, _, _ in st.jdof]] = True
+            idx = np.cumsum(use) - 1
+            st.tri, st.dof = st.tri[use], st.dof[use]
+            st.jdof = [(int(idx[r]), a, n, sg) for r, a, n, sg in st.jdof]
+        return nj
+
+    @staticmethod
+    def _jslot(st, t, a, n, sg):
+        """Junction unknown n (sign sg) on slot a of triangle t of set st: a free row of t, else a new row."""
+        for r in np.flatnonzero(st.tri == t):
+            if st.dof[r, a] == 0 and (r, a) not in st.jtaken:
+                break
+        else:
+            st.tri = np.append(st.tri, t)
+            st.dof = np.vstack([st.dof, np.zeros((1, st.dof.shape[1]), np.int32)])
+            r = len(st.tri) - 1
+        st.jdof.append((int(r), a, n, sg))
+        st.jtaken.add((int(r), a))
 
     def _impedance(self, face, n0):
         """Current sets (kind, sides), maps m = sum c n x J_j and sheet Zsh/ETA0 of an IBC or GIBC face; set

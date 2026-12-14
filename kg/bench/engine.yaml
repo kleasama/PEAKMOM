@@ -7,11 +7,18 @@
   tests: [bench.check]
   reuse: true
 - id: bench.junction
-  is: (m-1)p unknowns at an edge of m triangles; extra slots per triangle; block, pw, far refuse them
+  is: (m-1)p unknowns per edge of m triangles in one set (edge_dof, extra slots)
   doc: [sec:model]
   src: [benchmark/mom_core/rt.py#edge_dof, benchmark/mom_core/engine.py#extra]
   uses: [bench.rt]
   tests: [bench.model_check, bench.pifa_check]
+- id: bench.junctions
+  is: edges of different sets (parts, rims); +-1 null-space functions, no line charge per region
+  doc: [sec:model, eq:junction, tab:junction]
+  src: [benchmark/mom_core/model.py#_junctions, benchmark/mom_core/model.py#_nullspace,
+        benchmark/mom_core/model.py#_merge, benchmark/mom_core/model.py#_jslot]
+  uses: [bench.junction]
+  tests: [bench.model_check, bench.case_check, bench.stl_check]
 - id: bench.engine
   is: "engine mom_core: fill, plane wave, far and near fields over flat or curved surfaces"
   doc: [sec:engine, tab:engine, eq:engineEH, eq:engineF]
@@ -42,7 +49,7 @@
   is: "interface with metal, classic 4x4 (system T): PMCHWT on D, EFIE per side on PEC, rim junctions"
   doc: [sec:model, tab:interface]
   src: [benchmark/mom_core/model.py#_interface]
-  uses: [bench.model, bench.junction]
+  uses: [bench.model, bench.junctions]
   tests: [bench.model_check, bench.patch_check]
 - id: bench.gap
   is: delta gap on PEC (cut, known M^g, K and L by reciprocity); cut current
@@ -57,7 +64,7 @@
   uses: [bench.gap, bench.case]
   tests: [bench.case_check, bench.stl_check]
 - id: bench.model_check
-  is: ctest model; fill vs blocks, chunks, thread bits, normals, cavity, cores, interfaces, curved gap
+  is: ctest model; fill vs blocks, thread bits, normals, cavity, cores, interfaces, junctions, curved gap
   doc: [sec:model, tab:suites]
   src: [benchmark/mom_core/test_model.py]
 - id: bench.view

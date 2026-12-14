@@ -22,6 +22,7 @@ import inset                        # noqa: E402
 import layered                      # noqa: E402
 import mesh as me                   # noqa: E402
 import model as mo                  # noqa: E402
+import series as se                 # noqa: E402
 from geometry import icosphere      # noqa: E402
 
 SP = layered.LayeredSphere({})       # coat r 1 (eps 2.5), PEC core r 0.6 (CFIE), plane wave and dipole
@@ -224,10 +225,11 @@ class Box(unittest.TestCase):
         self.assertLess(abs(Y - Y2), 1e-10*abs(Y2))
 
     def test_checks(self):
-        """Open dielectric boundary and a junction between faces of different rows are fatal; CLI exit 1."""
+        """Open dielectric boundary is fatal; a junction between faces of different rows is reported and solved."""
         d = tempfile.mkdtemp()
         c, rows = me.mesh(self.spec(d, open_side=True), d)
         self.assertGreater(fatal(rows)['open region boundary edges'], 0)
+        self.assertIn('FATAL', me.report(rows))
         s = self.spec(d)
         s['faces']['side'].update(kind='PEC', form='EFIE')
         s['faces']['mb'].update(plus=0, minus=1, form='CFIE')
@@ -236,12 +238,91 @@ class Box(unittest.TestCase):
         s['faces']['mb'].update(minus=-1)
         s.pop('ports')
         c, rows = me.mesh(s, d)
-        self.assertGreater(fatal(rows)['junction edges between parts'], 0)
-        with self.assertRaises(ValueError):
-            c.model()
-        self.assertIn('FATAL', me.report(rows))
+        self.assertEqual(fatal(rows), {})
+        self.assertGreater(dict((k, v) for k, v, _ in rows)['junction edges between parts'], 0)
+        self.assertLess(np.linalg.cond(c.model()[0].fill()), 1e6)
         with self.assertRaises(AssertionError):
             me.mesh(dict(s, faces={k: v for k, v in s['faces'].items() if k != 'ma'}), d)
+
+
+def halves(d, keep=('up', 'down', 'disc'), nl=8, nphi=24):
+    """STL of the unit sphere: solids up, down (z > 0, z < 0) and the equator disc (normal +z), conforming."""
+    th, ph = np.linspace(0, np.pi, nl + 1)[1:-1], np.linspace(0, 2*np.pi, nphi, endpoint=False)
+    V = np.vstack([[0, 0, 1], [(np.sin(t)*np.cos(f), np.sin(t)*np.sin(f), np.cos(t)) for t in th for f in ph],
+                   [0, 0, -1], [0, 0, 0]])
+    at = lambda i, j: 1 + (i - 1)*nphi + j % nphi
+    tri = {'up': [], 'down': []}
+    for i in range(nl):
+        for j in range(nphi):
+            q = ([[0, at(1, j), at(1, j + 1)]] if i == 0 else [[at(i, j), len(V) - 2, at(i, j + 1)]] if i == nl - 1
+                 else [[at(i, j), at(i + 1, j), at(i + 1, j + 1)], [at(i, j), at(i + 1, j + 1), at(i, j + 1)]])
+            tri['up' if i < nl//2 else 'down'] += q
+    tri['disc'] = [[len(V) - 1, at(nl//2, j), at(nl//2, j + 1)] for j in range(nphi)]
+    me.write_stl(os.path.join(d, 's.stl'), {k: V[np.array(tri[k])] for k in keep})
+
+
+def far(c, kd=(0, 0, 1), pol=(1, 0, 0), dirs=None):
+    m = c.model()[0]
+    pw = mo.PlaneWave(kd, pol)
+    pw.region = 0
+    return m, m.far(np.linalg.solve(m.fill(), m.rhs([pw])), mo.directions()[0] if dirs is None else dirs)
+
+
+class Junction(unittest.TestCase):
+    """Edges where faces of different parts meet (k0 2)."""
+    snap = dict(sphere=[0, 0, 0, 1])
+
+    def sphere(self, e1, e2, n=6, curved=False):
+        d = tempfile.mkdtemp()
+        halves(d)
+        c, rows = me.mesh(dict(stl='s.stl', k0=2.0, n=n, curved=curved, regions=[
+            dict(name='o', eps=1), dict(name='u', eps=e1), dict(name='l', eps=e2)], faces=dict(
+            up=dict(plus='o', minus='u', snap=self.snap), down=dict(plus='o', minus='l', snap=self.snap),
+            disc=dict(plus='u', minus='l'))), d)
+        self.assertEqual(fatal(rows), {})
+        return c
+
+    def test_split_sphere(self):
+        """Dielectric sphere cut by a fictitious D disc (eps 2.5 on both sides): one J and one M per equator
+        edge; far error against Mie (measured flat n 6: 4.1e-2, curved p = 1: 7.3e-4; uncut 3.9e-2, 5.6e-4)."""
+        w = mo.directions()[1]
+        Fr = se.Layered(2.0, [1.0], [(1, 1), (2.5, 1)], None, [mo.PlaneWave([0, 0, 1], [1, 0, 0])]).far(
+            mo.directions()[0])
+        err = lambda F: np.sqrt(w @ np.sum(abs(F - Fr)**2, 1)/(w @ np.sum(abs(Fr)**2, 1)))
+        c = self.sphere(2.5, 2.5)
+        m, F = far(c)
+        self.assertEqual(m.N - sum(st.N for st in m.sets), 2*len(c.junctions()))
+        self.assertLess(err(F), 4.5e-2)
+        self.assertLess(err(far(self.sphere(2.5, 2.5, curved=True))[1]), 1.2e-3)
+
+    def test_two_media(self):
+        """Hemispheres eps 2.5 and 4 (lossless): reciprocity and the optical theorem."""
+        c = self.sphere(2.5, 4.0)
+        d, w = mo.directions()
+        m, F = far(c, dirs=np.vstack([d, [[0, 0, 1]]]))
+        sca, ext = w @ np.sum(abs(F[:-1])**2, 1), 4*np.pi/2.0*F[-1, 0].imag
+        self.assertLess(abs(sca - ext), 1e-4*sca)
+        ka, pa, kb, pb = np.array([.6, 0, .8]), np.array([0, 1., 0]), np.array([-.8, .6, 0]), np.array([0, 0, 1.])
+        A, B = far(c, ka, pa, kb[None])[1][0] @ pb, far(c, -kb, pb, -ka[None])[1][0] @ pa
+        self.assertLess(abs(A - B), 1e-9*abs(A))
+
+    def test_dome_on_disc(self):
+        """Air dome (D, 0|1) on a PEC disc (J per side): one J, no M per rim edge; far field of the bare disc
+        sheet to 3e-2 (n 8; 1.5e-2 at n 14)."""
+        F = []
+        for keep, faces, regions in ((('up', 'disc'), dict(up=dict(plus='o', minus='u', snap=self.snap),
+                                                           disc=dict(kind='PEC', plus='u', minus='o')), 2),
+                                     (('disc',), dict(disc=dict(kind='PEC', plus='o', minus='o')), 1)):
+            d = tempfile.mkdtemp()
+            halves(d, keep)
+            c, _ = me.mesh(dict(stl='s.stl', k0=2.0, n=8, faces=faces,
+                                regions=[dict(name='o', eps=1), dict(name='u', eps=1)][:regions]), d)
+            m, f = far(c)
+            F.append(f)
+            if regions == 2:
+                self.assertEqual(m.N - sum(st.N for st in m.sets), len(c.junctions()))
+        w = mo.directions()[1]
+        self.assertLess(np.sqrt(w @ np.sum(abs(F[0] - F[1])**2, 1)/(w @ np.sum(abs(F[1])**2, 1))), 3e-2)
 
 
 class Cli(unittest.TestCase):
