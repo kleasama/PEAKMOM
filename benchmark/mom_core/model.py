@@ -39,9 +39,12 @@ class Stack:
     def __init__(self, layers=(), back=None):
         self.layers, self.back = [tuple(L) for L in layers], back
 
-    def abcd(self, k0):
+    def abcd(self, k0, side_b=None):
+        """ABCD from side b to side a.  side_b: (eps_r, mu_r) of side b; the sheet takes no room, so side-b
+        medium over -T (T: stack thickness) is taken out (mesh on the side-a surface)."""
         A = np.eye(2, dtype=complex)
-        for eps, mu, sig, t in self.layers:
+        lay = self.layers + ([(*side_b, 0.0, -sum(L[3] for L in self.layers))] if side_b is not None else [])
+        for eps, mu, sig, t in lay:
             k, eta = medium(k0, eps, mu, sig)
             c, s = np.cos(k*t), np.sin(k*t)
             A = A @ np.array([[c, -1j*eta*s], [-1j*s/eta, c]])
@@ -55,10 +58,10 @@ class Stack:
         zb = medium(k0, 1, self.back[1], self.back[0])[1]
         return (a*zb + b)/(c*zb + d)
 
-    def z(self, k0):
-        """2 x 2 Z (ohm): E_t of side a, b from the outward currents J_a, J_b.  det ABCD = 1 per layer (exact;
-        a d - b c cancels for thick conductors)."""
-        (a, b), (c, d) = self.abcd(k0)
+    def z(self, k0, side_b=None):
+        """2 x 2 Z (ohm): E_t of side a, b from the outward currents J_a, J_b; side_b as in abcd.  det ABCD = 1 per
+        layer (exact; a d - b c cancels for thick conductors)."""
+        (a, b), (c, d) = self.abcd(k0, side_b)
         return np.array([[a, 1], [1, d]])/c
 
 
@@ -255,12 +258,12 @@ class Model:
                 assert 'D' not in kind or abs(zs)*ETA0 <= ZMAX, 'IBC beside D: |Zs| > ZMAX'
                 out[j1].zmap, out[j2].zmap = ((n0 + j1, -zs),), ((n0 + j2, zs),)
             else:
-                Z = (z.z(self.k0) if isinstance(z, Stack) else np.asarray(z, complex)*np.ones((2, 2)))/ETA0
+                Z = self._zmat(imp[0], False)
                 assert np.allclose(Z, Z.T, rtol=1e-12, atol=0), 'GIBC Z must be symmetric (reciprocal)'
                 assert 'D' not in kind or np.abs(Z).max()*ETA0 <= ZMAX, 'GIBC beside D: |Z| > ZMAX'
                 out[j1].zmap = ((n0 + j1, -Z[0, 0]), (n0 + j2, -Z[0, 1]))
                 out[j2].zmap = ((n0 + j1, Z[1, 0]), (n0 + j2, Z[1, 1]))
-            out[j1].zabs = out[j2].zabs = self._zabs(imp[0])
+            out[j1].zabs = out[j2].zabs = self._zabs(imp[0], False)
         return out
 
     def build(self):
@@ -464,6 +467,14 @@ class Model:
         st.jdof.append((int(r), a, n, sg))
         st.jtaken.add((int(r), a))
 
+    def _zmat(self, face, deembed=True):
+        """GIBC Z/ETA0 of a face.  A Stack face is de-embedded by its side-b region (Stack.abcd: mesh on the
+        side-a surface); metal in an interface is not (foil on the D surface; |Z| <= ZMAX)."""
+        z = face.z
+        if isinstance(z, Stack):
+            return z.z(self.k0, self.media[face.minus] if deembed else None)/ETA0
+        return np.asarray(z, complex)*np.ones((2, 2))/ETA0
+
     def _impedance(self, face, n0):
         """Current sets (kind, sides), maps m = sum c n x J_j and sheet Zsh/ETA0 of an IBC or GIBC face; set
         indices from n0.  A side of a GIBC set in the other region has sigma 0 (columns only)."""
@@ -473,7 +484,7 @@ class Model:
             zs = (z.zs(self.k0) if isinstance(z, Stack) else complex(z))/ETA0
             r, tau = (face.plus, 1) if face.plus >= 0 else (face.minus, -1)
             return [('J', [(r, 1, tau)])], [((n0, -tau*zs),)], None
-        Z = (z.z(self.k0) if isinstance(z, Stack) else np.asarray(z, complex)*np.ones((2, 2)))/ETA0
+        Z = self._zmat(face)
         assert np.allclose(Z, Z.T, rtol=1e-12, atol=0), 'GIBC Z must be symmetric (reciprocal)'
         a, b = face.plus, face.minus
         if a == b:                                             # open sheet: total J and M, Eq. (gstc)
@@ -481,11 +492,11 @@ class Model:
         return ([('J', [(a, 1, 1), (b, 0, 1)]), ('J', [(b, 1, -1), (a, 0, -1)])],
                 [((n0, -Z[0, 0]), (n0 + 1, -Z[0, 1])), ((n0, Z[1, 0]), (n0 + 1, Z[1, 1]))], None)
 
-    def _zabs(self, face):
+    def _zabs(self, face, deembed=True):
         """Largest |Z| (ohm) of an IBC or GIBC face."""
         z = face.z
         if isinstance(z, Stack):
-            return float(abs(z.zs(self.k0))) if face.kind == 'IBC' else float(np.abs(z.z(self.k0)).max())
+            return float(abs(z.zs(self.k0))) if face.kind == 'IBC' else float(np.abs(self._zmat(face, deembed)).max()*ETA0)
         return float(np.abs(z).max())
 
     def _weights(self, A, r):

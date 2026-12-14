@@ -287,7 +287,7 @@ class Interface(unittest.TestCase):
         st = mo.Stack([(1, 1, 100, 0.01)])
         Fc = run([mo.Face('GIBC', 0, 1, z=st)], np.zeros(len(T), int))[1]
         m = mo.Model(1.0, [(1, 1), (2.5, 1)])
-        m.add(en.flat(P, T, 1), mo.Face('GIBC', 0, 1, z=st))
+        m.add(en.flat(P, T, 1), mo.Face('GIBC', 0, 1, z=st.z(1.0)))             # interface: no de-embedding
         self.assertLess(rel(Fc, m.far(np.linalg.solve(m.fill(), m.rhs([PW])), D)), 1e-12)
         m = mo.Model(1.0, [(1, 1), (2.5, 1)])
         m.add(en.flat(P, T[cap == 0], 1), mo.Face('D', 0, 1))
@@ -323,6 +323,13 @@ class Impedance(unittest.TestCase):
         np.testing.assert_allclose(mo.Stack([b, a]).z(k0), Z[::-1, ::-1], rtol=1e-12)
         np.testing.assert_allclose(mo.Stack([a[:3] + (0.01,), a[:3] + (0.01,), b]).z(k0), Z, rtol=1e-12)
         self.assertGreater(abs(Z[0, 0] - Z[1, 1]), 0.1*abs(Z[0, 0]))
+        st, back = mo.Stack([a, b]), (2.5, 1.5)                        # de-embedding (Eq. stack)
+        Zd = st.z(k0, back)
+        np.testing.assert_allclose(Zd, Zd.T, rtol=1e-12)
+        np.testing.assert_allclose(Zd, mo.Stack([a, b, (*back, 0, -0.05)]).z(k0), rtol=1e-12)
+        m = mo.Model(k0, [(1, 1), back])
+        np.testing.assert_allclose(m._zmat(mo.Face('GIBC', 0, 1, z=st))*mo.ETA0, Zd, rtol=1e-12)
+        np.testing.assert_allclose(m._zmat(mo.Face('GIBC', 0, 1, z=st), False)*mo.ETA0, Z, rtol=1e-12)
 
     def test_ibc(self):
         zs = 150 - 150j
@@ -367,7 +374,7 @@ class Impedance(unittest.TestCase):
         m = mo.Model(self.k0, [(1, 1), (1, 1)])
         m.add(self.S, mo.Face('GIBC', 0, 1, z=st))
         x, F = self.far(m)
-        L = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: st.z(self.k0)})
+        L = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: st.z(self.k0, (1, 1))})
         self.assertLess(rel(F, L.far(RH)), 3e-3)
         pts = 0.5*RH[:6]
         E, H = m.fields(x, pts, 1)
@@ -390,7 +397,7 @@ class Impedance(unittest.TestCase):
         for z in (200.0, mo.Stack([(6, 2, 0, 0.08), (1, 1, 300, 0.004)])):
             m = mo.Model(self.k0, [(1, 1)])
             m.add(self.S, mo.Face('GIBC', 0, 0, z=z))
-            Zm = z.z(self.k0) if isinstance(z, mo.Stack) else z*np.ones((2, 2))
+            Zm = z.z(self.k0, (1, 1)) if isinstance(z, mo.Stack) else z*np.ones((2, 2))
             ref = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: Zm}).far(RH)
             self.assertLess(rel(self.far(m)[1], ref), 1.9e-3)
             self.assertEqual([s.kind for s in m.sets], ['J', 'M'] if isinstance(z, mo.Stack) else ['J'])
@@ -476,7 +483,7 @@ class Impedance(unittest.TestCase):
         m = mo.Model(self.k0, [(1, 1), (1, 1)])
         m.add(self.S, mo.Face('GIBC', 0, 1, 'CFIE', 0.3, z=st))
         x, F = self.far(m)
-        L = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: st.z(self.k0)})
+        L = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: st.z(self.k0, (1, 1))})
         self.assertLess(rel(F, L.far(RH)), 2e-3)
         E, H = m.fields(x, 0.5*RH[:6], 1)
         Er, Hr = L.fields(0.5*RH[:6])

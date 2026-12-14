@@ -84,7 +84,7 @@
   uses: [bench.model, bench.stack]
   tests: [bench.model_check, bench.engine_check]
 - id: bench.stack
-  is: thin layers (eps, mu, sigma, t) by normal-incidence ABCD; IBC Zs (PEC or conductor back), GIBC 2x2 Z
-  doc: [sec:model, eq:stack]
+  is: thin layers by normal-incidence ABCD; IBC Zs; GIBC 2x2 Z, face de-embedded by the side-b medium
+  doc: [sec:model, eq:stack, tab:deembed]
   src: [benchmark/mom_core/model.py#Stack, benchmark/mom_core/model.py#medium]
   tests: [bench.model_check]
