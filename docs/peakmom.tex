@@ -1767,13 +1767,16 @@ without a window.
 \toprule
 tab & content\\
 \midrule
-Problem & frequency; background; layers outer to inner (radius, dielectric/PEC/PMC, $\varepsilon_r$, $\mu_r$, level); core equation; cross-section sketch\\
+Problem & frequency; background; layers outer to inner (radius, dielectric/PEC/PMC/IBC, $\varepsilon_r$, $\mu_r$, IBC $Z_s$, sheet, level); core equation; cross-section sketch (sheet: red ring)\\
 Sources & plane wave ($\theta$, $\phi$, polarisation); electric or magnetic dipoles ($\rho$, $\phi$, $z$, complex $\vc p$, amplitude)\\
 Advanced & flat or curved, $p$, order (0 frozen, $-1$ fast), CFIE $\alpha$, threads, near-field grid and plane\\
 Results & bistatic RCS (plane wave only) or $|\vc F|^2$ cuts $\phi=0,90^\circ$; $|\vc E|$ on the $x$ axis; $|\vc E|$ maps and error map; mesh (Section~\ref{sec:view}); errors and times\\
 \bottomrule
 \end{tabular}
 \end{table}
+Sheet text (GIBC on the layer surface, de-embedded by the inner medium): $R$ in $\Omega$ (resistive), or
+layers \code{eps, mu, sigma, t; ...} from outside ($\sigma$ in S/m, $t$ in mm); dielectric layers only. IBC
+core with a conducting foil, curved $p=2$: $1.9\cdot10^{-3}$ against the series.
 Test \code{wizard} (\code{test\_wizard.py}): spec conversion, results against the series; plots with
 matplotlib; the window with tkinter and a display.
 

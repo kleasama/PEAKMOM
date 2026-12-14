@@ -103,6 +103,8 @@ class Series(unittest.TestCase):
         self.assertGreater(e[False, 'mid'], 100*e[False, 'out'])
         self.assertLess(e[True, 'out'], 0.15)
         self.assertGreater(e[True, 'plain'], 4*e[True, 'out'])
+        with self.assertRaises(AssertionError):                       # sheet on a PEC core
+            la.LayeredSphere(dict(k0=k0, layers=[dict(r=1.0, material='pec', sheet=100)]))
         a = la.LayeredSphere(dict(k0=k0, layers=[dict(r=1.0, eps=2.0, sheet=dict(layers=[[4, 1, 0, 0.05]], back=None))]))
         np.testing.assert_allclose(a.sheets[1], Stack([(4, 1, 0, 0.05)]).z(k0, a.media[1]), rtol=1e-12)
 

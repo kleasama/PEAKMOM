@@ -19,7 +19,7 @@ import layered as la                    # noqa: E402
 import view as mv                      # noqa: E402
 
 C0 = 299792458.0
-FORMS, GEOS, MATERIALS = ('EFIE', 'MFIE', 'CFIE'), ('flat', 'curved'), ('dielectric', 'pec', 'pmc')
+FORMS, GEOS, MATERIALS = ('EFIE', 'MFIE', 'CFIE'), ('flat', 'curved'), ('dielectric', 'pec', 'pmc', 'ibc')
 DEFAULT = dict(freq=9.5, background=['1', '1'],
                layers=[dict(r=10.0, material='dielectric', eps='2.5', mu='1', level=2),
                        dict(r=6.0, material='pec', eps='1', mu='1', level=2)],
@@ -33,6 +33,16 @@ def k0_of(freq_ghz):
     return 2*np.pi*freq_ghz*1e9/C0/1e3
 
 
+def sheet(text):
+    """GIBC sheet on a layer surface: 'R' (ohm, resistive) or layers 'eps, mu, sigma [S/m], t [mm]; ...',
+    first layer outside."""
+    rows = [[complex(v) for v in q.split(',')] for q in str(text).split(';') if q.strip()]
+    if len(rows) == 1 and len(rows[0]) == 1:
+        return rows[0][0]
+    assert all(len(q) == 4 for q in rows), 'sheet: R, or eps, mu, sigma, t per layer'
+    return dict(layers=[[e, m, s.real*1e-3, t.real] for e, m, s, t in rows], back=None)   # sigma in S/mm
+
+
 def to_layered(g):
     """Wizard spec (GHz, mm, text values) to the layered.py spec."""
     layers = []
@@ -42,6 +52,12 @@ def to_layered(g):
             x.update(eps=complex(a['eps']), mu=complex(a['mu']))
         else:
             x['material'] = a['material']
+        if a['material'] == 'ibc':
+            assert str(a.get('z', '')).strip(), 'IBC core: give Zs'
+            x['z'] = complex(a['z'])
+        if str(a.get('sheet', '')).strip():
+            assert a['material'] == 'dielectric', 'sheet: dielectric layers only'
+            x['sheet'] = sheet(a['sheet'])
         layers.append(x)
     src = []
     if g['plane_wave']['on']:
@@ -214,7 +230,7 @@ def window(spec=None, loop=True):
             self.field(left, 'frequency [GHz]', self.freq, 0)
             self.field(left, 'background eps_r', self.bg[0], 1)
             self.field(left, 'background mu_r', self.bg[1], 2)
-            cols = ('r [mm]', 'material', 'eps_r', 'mu_r', 'level')
+            cols = ('r [mm]', 'material', 'eps_r', 'mu_r', 'Zs [ohm]', 'sheet', 'level')
             self.tree = ttk.Treeview(left, columns=cols, show='headings', height=6)
             for c in cols:
                 self.tree.heading(c, text=c)
@@ -222,21 +238,23 @@ def window(spec=None, loop=True):
             self.tree.grid(row=3, column=0, columnspan=4, pady=6)
             self.tree.bind('<<TreeviewSelect>>', self.pick_layer)
             self.lv = {k: tk.StringVar(value=v) for k, v in (('r', '5'), ('material', 'dielectric'), ('eps', '2'),
-                                                              ('mu', '1'), ('level', '2'))}
+                                                              ('mu', '1'), ('z', ''), ('sheet', ''), ('level', '2'))}
             self.field(left, 'radius [mm]', self.lv['r'], 4)
             self.field(left, 'material', self.lv['material'], 5, values=MATERIALS)
             self.field(left, 'eps_r (loss: Im > 0)', self.lv['eps'], 6)
             self.field(left, 'mu_r', self.lv['mu'], 7)
-            self.field(left, 'icosphere level', self.lv['level'], 8, values=('0', '1', '2', '3', '4'))
+            self.field(left, 'IBC core Zs [ohm]', self.lv['z'], 8)
+            self.field(left, 'sheet: R or eps,mu,S/m,mm;..', self.lv['sheet'], 9, width=24)
+            self.field(left, 'icosphere level', self.lv['level'], 10, values=('0', '1', '2', '3', '4'))
             row = ttk.Frame(left)
-            row.grid(row=9, column=0, columnspan=4, sticky='w')
+            row.grid(row=11, column=0, columnspan=4, sticky='w')
             for t, c in (('Add layer', self.add_layer), ('Update selected', self.update_layer),
                          ('Remove selected', self.remove_layer)):
                 ttk.Button(row, text=t, command=c).pack(side='left', padx=2)
             self.form = tk.StringVar(value=self.g['form'])
-            self.field(left, 'PEC/PMC core equation', self.form, 10, values=FORMS)
-            ttk.Label(left, text='Layers run outer to inner; only the innermost may be PEC or PMC.').grid(
-                row=11, column=0, columnspan=4, sticky='w')
+            self.field(left, 'PEC/PMC/IBC core equation', self.form, 12, values=FORMS)
+            ttk.Label(left, text='Layers run outer to inner; only the innermost may be PEC, PMC or IBC. Sheet: GIBC '
+                      'on the layer surface.').grid(row=13, column=0, columnspan=4, sticky='w')
             self.canvas = tk.Canvas(f, width=300, height=300, bg='white')
             self.canvas.pack(side='right', padx=6, pady=6)
 
@@ -301,14 +319,14 @@ def window(spec=None, loop=True):
 
         # -- layers and dipoles
         def layer_row(self, a):
-            return (a['r'], a['material'], a['eps'], a['mu'], a['level'])
+            return (a['r'], a['material'], a['eps'], a['mu'], a.get('z', ''), a.get('sheet', ''), a['level'])
 
         def pick_layer(self, _=None):
             sel = self.tree.selection()
             if sel:
                 a = self.g['layers'][self.tree.index(sel[0])]
                 for k in self.lv:
-                    self.lv[k].set(str(a[k]))
+                    self.lv[k].set(str(a.get(k, '')))
 
         def layer_form(self):
             return {k: (float(v.get()) if k == 'r' else int(v.get()) if k == 'level' else v.get())
@@ -384,11 +402,13 @@ def window(spec=None, loop=True):
             s = 0.4*W/max(a['r'] for a in L)
             for a in L:
                 r = a['r']*s
-                col = dict(pec='#9a9a9a', pmc='#e8a33d').get(a['material'])
+                col = dict(pec='#9a9a9a', pmc='#e8a33d', ibc='#b87333').get(a['material'])
                 if col is None:
                     e = abs(complex(a['eps']))
                     col = '#%02x%02xff' % (max(60, 235 - int(25*e)), max(90, 245 - int(20*e)))
-                c.create_oval(W/2 - r, W/2 - r, W/2 + r, W/2 + r, fill=col, outline='black')
+                sh = bool(str(a.get('sheet', '')).strip())
+                c.create_oval(W/2 - r, W/2 - r, W/2 + r, W/2 + r, fill=col, outline='#c03030' if sh else 'black',
+                              width=3 if sh else 1)
                 c.create_text(W/2 + r*0.71, W/2 - r*0.71, text=f"{a['r']:g}", anchor='sw', font=('TkDefaultFont', 8))
             for d in self.g['dipoles']:
                 f = np.radians(float(d['phi']))

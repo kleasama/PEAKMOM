@@ -42,6 +42,26 @@ class Compute(unittest.TestCase):
         self.assertEqual(s['sources'][0]['p'], [0j, 0j, 1 + 0j])
         self.assertEqual(len(s['sources']), 1)
 
+    def test_impedance(self):
+        """Sheet text: R -> number; 'eps, mu, S/m, mm; ...' -> Stack layers in S/mm.  IBC core (Zs) under a
+        conducting foil on the dielectric, curved p 2: MoM against the series (measured 1.9e-3)."""
+        self.assertEqual(wz.sheet(' 200 '), 200)
+        self.assertEqual(wz.sheet('2.2, 1, 0, 0.1; 1, 1, 5.8e7, 0.002')['layers'],
+                         [[2.2, 1, 0, 0.1], [1, 1, 5.8e4, 0.002]])
+        with self.assertRaises(AssertionError):
+            wz.sheet('1, 2')
+        core = dict(SMALL['layers'][1], material='ibc', z='')
+        for bad in (dict(core), dict(core, z='20', sheet='100')):              # no Zs; sheet on the core
+            with self.assertRaises(AssertionError):
+                wz.to_layered(dict(SMALL, layers=[SMALL['layers'][0], bad]))
+        g = dict(SMALL, dipoles=[], grid=5, geo='curved', p=2,
+                 layers=[dict(SMALL['layers'][0], sheet='1, 1, 1e4, 0.05'),
+                         dict(SMALL['layers'][1], material='ibc', z='20-20j')])
+        s = wz.to_layered(g)
+        self.assertEqual((s['layers'][1]['material'], s['layers'][1]['z']), ('ibc', 20 - 20j))
+        self.assertEqual(s['layers'][0]['sheet']['layers'], [[1, 1, 10.0, 0.05]])
+        self.assertLess(wz.compute(g, lambda m: None)['far_err'], 3e-3)
+
     def test_results(self):
         r = self.res
         self.assertEqual(r['E'].shape, (9, 9))
@@ -75,8 +95,11 @@ class Window(unittest.TestCase):
         w.lv['r'].set('8.5')
         w.lv['material'].set('dielectric')
         w.lv['eps'].set('3+0.1j')
+        w.lv['sheet'].set('300')
         w.add_layer()
         self.assertEqual([a['r'] for a in w.g['layers']], [10.0, 8.5, 6.0])
+        self.assertEqual(w.tree.item(w.tree.get_children()[1])['values'][5], 300)      # sheet column
+        w.lv['sheet'].set('')
         w.tree.selection_set(w.tree.get_children()[1])
         w.pick_layer()
         w.lv['level'].set('1')
