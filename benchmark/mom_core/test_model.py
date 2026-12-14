@@ -263,12 +263,12 @@ class Interface(unittest.TestCase):
         """IBC or GIBC metal in an interface (RT M per side, Eq. ifimp).  Zero IBC = PEC (bitwise).  Lossless cap
         (Z = 1j) on a lossless D sphere: optical-theorem error over the PEC cap < 3e-3 (measured 1.6e-3, 2.1e-3).
         Closed IBC interface (curved p = 2) vs the series < 2.2e-3 (1.4e-3); closed GIBC interface = GIBC face
-        < 3e-6 (1.7e-6).  Normal polarisation (Eq. npol), curved p = 2, k0 1.3 vs the exact shell: closed coat
+        bitwise (same route).  Normal polarisation (Eq. npol), curved p = 2, k0 1.3 vs the exact shell: closed coat
         eps 2 + 0.2i, t 0.05 < 6e-2 (3.8e-2; TL sheet without it 0.20); closed coat mu 4 < 6e-2 (4.1e-2; TL
         0.11); coat mu 4 on PEC (IBC) < 1.2e-2 (8.2e-3).  Thin conducting cap (eps 1 + 2000j, t 0.01, equal
         media, flat p = 2) vs the full geometry shell (PMCHWT): near E < 2.7e-2 (1.8e-2).  Zero c row (Z =
         diag(0, z)) = diag(1e-9, z).  Rim rows stay Gram rows beside an RT-projected face.  A D part beside a
-        GIBC part: refused."""
+        GIBC face part = one interface (1e-10)."""
         cap, d = (P[T].mean(1)[:, 2] > 0.5).astype(int), mo.directions()
         D = np.vstack([d[0], [[0, 0, 1]]])
 
@@ -292,7 +292,7 @@ class Interface(unittest.TestCase):
         Fc = run([mo.Face('GIBC', 0, 1, z=st.z(k0))], zero, S=S, k0=k0, R=RH)[1]
         m = mo.Model(k0, [(1, 1), (2.5, 1)])
         m.add(S, mo.Face('GIBC', 0, 1, z=st.z(k0)))                           # interface: no de-embedding
-        self.assertLess(rel(Fc, m.far(np.linalg.solve(m.fill(), m.rhs([PW])), RH)), 3e-6)
+        self.assertEqual(rel(Fc, m.far(np.linalg.solve(m.fill(), m.rhs([PW])), RH)), 0)
         self.assertLess(rel(*self.cap_shell()), 2.7e-2)
         st, t = mo.Stack([(2 + 0.2j, 1, 0, 0.05)], deembed=True), 0.05                  # normal polarisation
         ex = se.Layered(k0, [1.0, 1 - t], [(1, 1), (2 + 0.2j, 1), (1, 1)], None, [PW]).far(RH)
@@ -315,11 +315,11 @@ class Interface(unittest.TestCase):
         W = np.array(Z)
         m._bcrows(W)
         self.assertTrue(np.array_equal(Z, W))
-        m = mo.Model(1.0, [(1, 1), (2.5, 1)])
+        m = mo.Model(1.0, [(1, 1), (2.5, 1)])                                 # D part + GIBC face part
         m.add(en.flat(P, T[cap == 0], 1), mo.Face('D', 0, 1))
         m.add(en.flat(P, T[cap == 1], 1), mo.Face('GIBC', 0, 1, z=100j))
-        with self.assertRaises(AssertionError):
-            m.build()
+        F2 = m.far(np.linalg.solve(m.fill(), m.rhs([PW])), D)
+        self.assertLess(rel(F2, run([mo.Face('D', 0, 1), mo.Face('GIBC', 0, 1, z=100j)])[1]), 1e-10)
 
     def test_numpy_only(self):
         """Impedance rows without scipy (dense fallback) equal the sparse route (1e-14)."""
@@ -371,8 +371,8 @@ class Interface(unittest.TestCase):
 
 
 class Impedance(unittest.TestCase):
-    """IBC and GIBC faces (EFIE rows, M = -Zs n x J by the n x f source) against the impedance series;
-    Stack physics; zero impedance = PEC bitwise.  Curved p = 2, level 1."""
+    """IBC and GIBC faces (EFIE: RT M, Eq. ifimp; CFIE, MFIE: m by RT projection) against the impedance
+    series; Stack physics; zero impedance = PEC bitwise.  Curved p = 2, level 1."""
     k0, S = 1.3, en.curved(P, T, 2, UNIT)
 
     def far(self, m, src=(PW,)):
@@ -424,14 +424,16 @@ class Impedance(unittest.TestCase):
         self.assertLess(rel(self.far(mf)[1], F), 1e-10)
 
     def test_ibc_stack(self):
-        """Coating on PEC as one input Zs; a Stack and its Zs give the same matrix; Zs = 0 is PEC."""
+        """Coating on PEC as one input Zs; a Stack and its Zs give the same matrix but the normal-polarisation
+        terms (Eq. npol: M rows only); Zs = 0 is PEC."""
         st = mo.Stack([(2.0, 1.0, 0.5, 0.05)], 'PEC')
         Z = []
         for z in (st, st.zs(self.k0)):
             m = mo.Model(self.k0, [(1, 1)])
             m.add(self.S, mo.Face('IBC', 0, -1, z=z))
             Z.append(m.fill())
-        self.assertTrue(np.array_equal(*Z))
+        J, M = m.sets
+        self.assertTrue(np.array_equal(Z[0][:J.N], Z[1][:J.N]) and not np.array_equal(*Z))
         F = self.far(m)[1]
         self.assertLess(rel(F, se.Layered(self.k0, [1.0], [(1, 1)], 'ibc', [PW], zs=st.zs(self.k0)).far(RH)), 3e-3)
         Z = []
@@ -454,7 +456,7 @@ class Impedance(unittest.TestCase):
         E, H = m.fields(x, pts, 1)
         Er, Hr = L.fields(pts)
         self.assertLess(max(rel(E, Er), rel(H, Hr)), 3e-3)
-        self.assertEqual([[s for _, s, _ in S.sides] for S in m.sets], [[1, 0], [1, 0]])
+        self.assertEqual([[s for _, s, _ in S.sides] for S in m.sets], [[1, 0], [1, 0], [1], [1]])   # J1 J2 M1 M2
         Z = []
         for face in (mo.Face('GIBC', 0, 1, z=np.zeros((2, 2))), mo.Face('PEC', 0, 1)):
             m = mo.Model(self.k0, [(1, 1), (1, 1)])
@@ -462,12 +464,31 @@ class Impedance(unittest.TestCase):
             Z.append(m.fill())
         self.assertTrue(np.array_equal(*Z))
 
+    def test_npol_faces(self):
+        """EFIE Stack faces against the exact shell (Eq. npol): coat mu 4, t 0.05 (GIBC face, de-embedded) < 6e-2
+        (4.1e-2); coat eps 2 + 0.2i on PEC (IBC face) < 5e-3 (3.4e-3); the IBC face with the field on its minus
+        side = the plus-side face (1e-10)."""
+        t = 0.05
+        m = mo.Model(self.k0, [(1, 1), (1, 1)])
+        m.add(self.S, mo.Face('GIBC', 0, 1, z=mo.Stack([(1, 4, 0, t)])))
+        ex = se.Layered(self.k0, [1.0, 1 - t], [(1, 1), (1, 4), (1, 1)], None, [PW]).far(RH)
+        self.assertLess(rel(self.far(m)[1], ex), 6e-2)
+        st, F = mo.Stack([(2 + 0.2j, 1, 0, t)], 'PEC'), []
+        for S, face in ((self.S, mo.Face('IBC', 0, -1, z=st)),
+                        (en.curved(P, T[:, ::-1], 2, UNIT), mo.Face('IBC', -1, 0, z=st))):
+            m = mo.Model(self.k0, [(1, 1)])
+            m.add(S, face)
+            F.append(self.far(m)[1])
+        ex = se.Layered(self.k0, [1.0, 1 - t], [(1, 1), (2 + 0.2j, 1)], 'pec', [PW]).far(RH)
+        self.assertLess(rel(F[0], ex), 5e-3)
+        self.assertLess(rel(F[1], F[0]), 1e-10)
+
     def test_sheet(self):
         """Open sheet (same region on both sides): total J and M (Eq. gstc).  Closed sheet against the series:
         Z = R (resistive), asymmetric lossy stack (one-J model off by 0.35), bounds 1.5 times the measured
         1.26e-3, 1.25e-3.  Z = 0: J of the PEC sheet, M = 0.  Open lossless asymmetric cap: optical theorem and
-        reciprocity (measured 1e-15); beside a lossless IBC sphere (r 0.4; its m by RT projection) 1.2e-6, 1.2e-5 = the
-        sphere alone (twin m in the sheet H rows: 6e-3, 3e-2).  Junction edge and gap refused."""
+        reciprocity (measured 1e-15); beside a lossless EFIE IBC sphere (r 0.4; RT M) 1.2e-6, 1.2e-5 = the
+        sphere alone.  Junction edge and gap refused."""
         for z in (200.0, mo.Stack([(6, 2, 0, 0.08), (1, 1, 300, 0.004)])):
             m = mo.Model(self.k0, [(1, 1)])
             m.add(self.S, mo.Face('GIBC', 0, 0, z=z))

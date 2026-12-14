@@ -20,7 +20,6 @@ import numpy as np
 import engine as en
 
 ETA0 = 376.730313668
-ZMAX = 1.0           # ohm: largest |Z| of an impedance face part at a junction with D (no L(n x f) line charges)
 L, NL, K, NK, IK, INK = range(6)
 
 
@@ -218,7 +217,6 @@ class _Set:
         self.N, self.edge, self.flux, self.off = N, edge, flux, 0
         self.own = None if tri is None else np.unique(tri)   # triangles of the set (also those without unknowns)
         self.zmap, self.zsh = (), None  # impedance J sets: m = sum c n x J_j over (j, c); open sheet Z/ETA0 (2 x 2)
-        self.zabs = 0.0                 # largest |Z| (ohm) of an impedance set
         self.proj = False               # m by RT projection G^-1 X (CFIE, MFIE rows), else by the n x f twin
         self.bc = None                  # impedance M set (RT unknowns): rows <t, M> = sum c <t, n x J_j> over (j, c)
         self.mown = None                # J set of impedance metal: index of its own-side M set (E_t = tau n x M)
@@ -239,18 +237,19 @@ class Model:
         self.parts.append((S, [face] if label is None else list(face), None if label is None else np.asarray(label)))
         self._built = False
 
-    def _interface(self, S, faces, label, t0):
+    def _interface(self, S, faces, label, t0, deembed=False):
         """Sets of one interface between regions a (plus) and b, partly covered by metal (PEC, IBC or GIBC) or
         PMC faces (system T, classic composite form): mean J and M (sigma 1, -1) on the D triangles; side
         currents J1, J2 on metal and M1, M2 on PMC (sigma 1 in one region).  Rim edges are junctions (_junctions).
         IBC/GIBC metal: RT M1, M2 per side too, rows <t, M_s> = sum c <t, n x J_j> (Eq. ifimp; rim M is a junction
         function tested by these rows).  Rows: E1 + E2 and H1 + H2 on the mean sets, EFIE1, EFIE2 (dual: HFIE1,
-        HFIE2) on the side sets."""
+        HFIE2) on the side sets.  An EFIE IBC/GIBC face is one all-metal interface (deembed True; IBC: one side
+        may be -1, no set there)."""
         a, b = faces[0].plus, faces[0].minus
-        assert a != b and min(a, b) >= 0, 'an interface needs two regions'
+        assert a != b and (min(a, b) >= 0 or faces[0].kind == 'IBC'), 'an interface needs two regions'
         assert all((F.plus, F.minus, F.form) == (a, b, 'EFIE') for F in faces), 'same regions, EFIE rows'
         assert all(F.kind in ('D', 'PEC', 'PMC', 'IBC', 'GIBC') for F in faces), 'interface face kind'
-        kind, row = np.array([F.kind for F in faces])[label], Face('D', a, b)
+        kind, row = np.array([F.kind for F in faces])[label], Face('D', a, b) if min(a, b) >= 0 else Face('PEC', a, b)
         imp = [F for F in faces if F.kind in ('IBC', 'GIBC')]
         key = [(F.kind, (F.z.layers, F.z.back, F.z.deembed) if isinstance(F.z, Stack) else np.asarray(F.z).tolist())
                for F in imp]
@@ -265,42 +264,47 @@ class Model:
         out, n0, bc = [], len(self.sets), None
         if imp:                                                # rows <t, M_s> = sum_j c_sj <t, n x J_j>, Eq. (ifimp)
             z = imp[0].z
+            de = deembed if not isinstance(z, Stack) or z.deembed is None else z.deembed
             if imp[0].kind == 'IBC':
                 zs = (z.zs(self.k0) if isinstance(z, Stack) else complex(z))/ETA0
                 bc = np.array([[-zs, 0], [0, zs]])
             else:
-                Z = self._zmat(imp[0], False)
+                Z = self._zmat(imp[0], deembed)
                 assert np.allclose(Z, Z.T, rtol=1e-12, atol=0), 'GIBC Z must be symmetric (reciprocal)'
                 bc = np.array([[-1, -1], [1, 1]])*Z
         isimp = metal & (bc is not None and bool(np.any(bc)))  # zero impedance = PEC: no M sets
-        for kd, sel, sides in (('J', kind == 'D', mean), ('M', kind == 'D', mean),
-                               ('J', metal, s1), ('J', metal, s2),
-                               ('M', isimp, [(a, 1, 1)]), ('M', isimp, [(b, 1, -1)]),
-                               ('M', kind == 'PMC', [(a, 1, 1)]), ('M', kind == 'PMC', [(b, 1, -1)])):
+        at = {}
+        for key_, kd, sel, sides in ((None, 'J', kind == 'D', mean), (None, 'M', kind == 'D', mean),
+                                     ('j1', 'J', metal, s1), ('j2', 'J', metal, s2),
+                                     ('m1', 'M', isimp, [(a, 1, 1)]), ('m2', 'M', isimp, [(b, 1, -1)]),
+                                     (None, 'M', kind == 'PMC', [(a, 1, 1)]), (None, 'M', kind == 'PMC', [(b, 1, -1)])):
             idx = np.flatnonzero(sel)
-            if not len(idx):
+            if not len(idx) or sides[0][0] < 0:                 # IBC face: no set on the -1 side
                 continue
             dof, N, (xt, xd), edge, flux = en.unknowns(S.T[idx], S.P, S.p, S.curved)
             edge = np.concatenate([edge[:, :2], t0 + idx[edge[:, 2:]]], 1)
             tri = t0 + idx[np.concatenate([np.arange(len(idx)), xt]).astype(int)]
             dof = np.concatenate([dof, xd]).astype(np.int32)
             use = (dof != 0).any(1)                            # no slot without unknowns
+            at[key_] = n0 + len(out)
             out.append(_Set(kd, row, sides, tri[use], dof[use], N, edge, flux))
             out[-1].own = t0 + idx
         if isimp.any():
-            j1 = next(i for i, st in enumerate(out) if st.sides is s1)
-            j2, m1, m2 = j1 + 1, j1 + 2, j1 + 3
-            for m, c in ((m1, bc[0]), (m2, bc[1])):
-                out[m].bc = tuple((n0 + j, c[i]) for i, j in enumerate((j1, j2)) if c[i] != 0)
-            out[j1].mown, out[j2].mown = n0 + m1, n0 + m2
+            side = [(at['j' + k], at['m' + k], int(k) - 1) for k in '12' if 'm' + k in at]
+            js = (at.get('j1'), at.get('j2'))
+            for j, m, s_ in side:
+                out[m - n0].bc = tuple((js[i], c) for i, c in enumerate(bc[s_]) if c != 0)
+                out[j - n0].mown = m
             if isinstance(z, Stack):                           # normal polarisation, Eq. (npol)
-                aa, ab, ba, bb = z.npol(self.k0, self.media[b] if z.deembed and imp[0].kind == 'GIBC' else None)
+                aa, ab, ba, bb = z.npol(self.k0, self.media[b] if de and imp[0].kind == 'GIBC' else None)
                 if imp[0].kind == 'IBC':
-                    out[m1].npe, out[m2].npe = ((n0 + j1, aa),), ((n0 + j2, -aa),)
+                    for j, m, s_ in side:
+                        out[m - n0].npe = ((j, aa if s_ == 0 else -aa),)
                 else:
-                    out[m1].npe = ((n0 + j1, aa), (n0 + j2, ab))
-                    out[m1].npm = ((n0 + m1, -Z[0, 0]*ba), (n0 + m2, -Z[0, 0]*bb))
-                    out[m2].npm = ((n0 + m1, Z[1, 0]*ba), (n0 + m2, Z[1, 0]*bb))
+                    j1, j2, m1, m2 = at['j1'], at['j2'], at['m1'], at['m2']
+                    out[m1 - n0].npe = ((j1, aa), (j2, ab))
+                    out[m1 - n0].npm = ((m1, -Z[0, 0]*ba), (m2, -Z[0, 0]*bb))
+                    out[m2 - n0].npm = ((m1, Z[1, 0]*ba), (m2, Z[1, 0]*bb))
         return out
 
     def build(self):
@@ -324,6 +328,10 @@ class Model:
             if face.kind == 'D':
                 sides = [(face.plus, 1, 1), (face.minus, -1, -1)]
                 kinds = [('J', sides), ('M', sides)]
+            elif (face.kind in ('IBC', 'GIBC') and face.form == 'EFIE' and face.plus != face.minus
+                  and (face.kind == 'GIBC' or min(face.plus, face.minus) < 0)):
+                self.sets += self._interface(S, [face], np.zeros(S.nt, int), t0, True)   # uniform form
+                continue
             elif face.kind in ('IBC', 'GIBC'):
                 kinds, zmaps, zsh = self._impedance(face, len(self.sets))
             else:
@@ -338,12 +346,8 @@ class Model:
             edge = np.concatenate([S.edge[:, :2], t0 + S.edge[:, 2:]], 1)
             new = [_Set(kd, face, sides, tri, dof, S.N, edge, S.flux) for kd, sides in kinds]
             for st, zm in zip(new, zmaps*len(new)):
-                st.zmap, st.zsh, st.proj = zm, zsh, bool(zm) and face.form != 'EFIE'
-                st.zabs = self._zabs(face) if face.kind in ('IBC', 'GIBC') else 0.0
+                st.zmap, st.zsh, st.proj = zm, zsh, bool(zm)    # CFIE/MFIE faces: m by RT projection
             self.sets += new
-        if any(st.zsh is not None and st.kind == 'M' for st in self.sets):
-            for st in self.sets:                               # sheet H rows: L of an RT m, not of the twin
-                st.proj = st.proj or bool(st.zmap)
         nj = self._junctions()
         off = 0
         for st in self.sets:
@@ -367,7 +371,7 @@ class Model:
                 self.slots.append((tri[o], cls[o], dof[o]))
             else:
                 self.slots.append((np.zeros(0, int), np.zeros(0, int), np.zeros((0, self.nbf), int)))
-        self.coef = np.zeros((nreg, ncls, ncls, 12), complex)  # source f, then n x f (impedance M)
+        self.coef = np.zeros((nreg, ncls, ncls, 12), complex)  # source f; n x f slots unused (engine layout)
         self.cproj = np.zeros((nreg, ncls, ncls, 6), complex)  # projected impedance m of column set b
         self.wrhs = np.zeros((nreg, ncls, 4), complex)          # weights of <t,E>/ETA0, <t,H>, <nxt,E>/ETA0, <nxt,H>
         for r in range(nreg):
@@ -391,13 +395,10 @@ class Model:
                     self.coef[r, a, b, :6] = self._pair(A, B, r, sa[0][0]*sb[0], sa[0][1], a == b)
                     if A.mown == b:                             # E_t = tau n x M on the side of A
                         self.coef[r, a, b, IK] += sa[0][1]
-                    if B.zmap:                                  # M of B's side: K jump and E_t = tau n x M
+                    if B.zmap:                                  # m of B's side (RT projection): K jump, E_t
                         cM = self._pair(A, B, r, sa[0][0]*sb[0], sa[0][1], False, 'M')
                         cM[IK] += self._weights(A, r)[0]*sa[0][1] if a == b else 0
-                        if B.proj:                              # RT projection (CFIE, MFIE)
-                            self.cproj[r, a, b] = cM
-                        for j, cj in (() if B.proj else B.zmap):
-                            self.coef[r, a, j, 6:] += cj*cM
+                        self.cproj[r, a, b] = cM
         self._built = True
 
     def _sheet(self, r, a, A):
@@ -422,12 +423,8 @@ class Model:
             if not sb:
                 continue
             self.coef[r, a, b, :6] = col(sb[0], B.kind == 'J')
-            if B.zmap:                                         # impedance M of another face
-                cM = col(sb[0], False)
-                if B.proj:
-                    self.cproj[r, a, b] = cM
-                for jj, cj in (() if B.proj else B.zmap):
-                    self.coef[r, a, jj, 6:] += cj*cM
+            if B.zmap:                                         # projected m of a CFIE/MFIE face
+                self.cproj[r, a, b] = col(sb[0], False)
         if A.kind == 'J':
             self.coef[r, a, j, INK] += cs                      # <t, J>
             if two:
@@ -477,9 +474,6 @@ class Model:
                 halves[key(t, l)].append((c, t, l, tv[t, (l + 1) % 3] < tv[t, (l + 2) % 3]))
         p, nj = self.p, 0
         for hs in halves.values():
-            imp = max(self.sets[c].zabs for c, _, _, _ in hs)
-            assert imp <= ZMAX or all(sum(sg != 0 for _, sg, _ in self.sets[c].sides) < 2 for c, _, _, _ in hs), \
-                'impedance metal beside D at a junction: |Z| > ZMAX'
             sides = [{r: s for r, s, _ in self.sets[c].sides if s} for c, _, _, _ in hs]
             regions = sorted({r for sd in sides for r in sd})
             rows = [[sd.get(r, 0)*(self.sets[c].kind == kd) for (c, _, _, _), sd in zip(hs, sides)]
@@ -537,13 +531,6 @@ class Model:
         return ([('J', [(a, 1, 1), (b, 0, 1)]), ('J', [(b, 1, -1), (a, 0, -1)])],
                 [((n0, -Z[0, 0]), (n0 + 1, -Z[0, 1])), ((n0, Z[1, 0]), (n0 + 1, Z[1, 1]))], None)
 
-    def _zabs(self, face, deembed=True):
-        """Largest |Z| (ohm) of an IBC or GIBC face."""
-        z = face.z
-        if isinstance(z, Stack):
-            return float(abs(z.zs(self.k0))) if face.kind == 'IBC' else float(np.abs(self._zmat(face, deembed)).max()*ETA0)
-        return float(np.abs(z).max())
-
     def _weights(self, A, r):
         """(w1, w2): weights of the field IE and of the n x field IE of a PEC or PMC row in region r."""
         face, rho = A.face, self.eta[r]/ETA0
@@ -586,11 +573,10 @@ class Model:
         if not self._built:
             self.build()
         Z = np.zeros((self.N, self.N), complex, order='F')
-        rot, pro = self.coef[..., 6:].any(), self.cproj.any()
+        pro = self.cproj.any()
         Zm = np.zeros((self.N, self.N), complex, order='F') if pro else None   # Z_M: RT source m
         coef = np.concatenate([self.coef, self.cproj], -1) if pro else self.coef
-        self.sec = en.fill(Z, self.S, self.k, self.slots, coef, order, nthreads, en.rotated(self.S) if rot else None,
-                           Zm)
+        self.sec = en.fill(Z, self.S, self.k, self.slots, coef, order, nthreads, None, Zm)
         if pro:                                                 # Z_J += c Z_M G^-1 X
             for B in self.sets:
                 if B.proj:
@@ -822,46 +808,10 @@ class Model:
                 M[o:o + self.nbf] += ETA0*sig*np.where(d != 0, np.sign(d)*mp[c][np.abs(d) - 1 - st.off], 0)
         return Sr, J, M
 
-    def mrot(self, x, r):
-        """Impedance M = ETA0 sum c n x J_j in region r: coefficients (n,) of the n x f functions of the
-        identity surface (en.rotated); None if no impedance set radiates in r."""
-        Sr, tri = self._sub(r)
-        pos = np.full(self.S.nt, -1)
-        pos[tri] = np.arange(len(tri))
-        out, hit = np.zeros(Sr.N, complex), False
-        for st in self.sets:
-            sg = [s for rr, s, _ in st.sides if rr == r and s and not st.proj]
-            for j, cj in (st.zmap if sg else ()):
-                B, hit = self.sets[j], True
-                for t, d in zip(B.tri, B.dof):
-                    v = np.where(d != 0, np.sign(d)*x[B.off + np.abs(d) - 1], 0)
-                    out[pos[t]*self.nbf:(pos[t] + 1)*self.nbf] += ETA0*sg[0]*cj*v
-        return (en.rotated(Sr), out) if hit else None
-
-    def _curlA(self, q, r, pts, order, nthreads, n=1):
-        """curl A (n = 1) or i/(k eta) curl curl A (n = 2: H) of the impedance M q = (twin surface, M) at pts.
-        H by 4th-order differences of curl A, step 1e-3 of the distance to the nearest node: the n x f
-        source has no line charge, so the kernel's Phi of M is not used."""
-        C = (lambda y: en.near(q[0], self.k[r], q[1], y, order, nthreads)['C'][:, 0])
-        pts = np.atleast_2d(np.asarray(pts, float))
-        if n == 1:
-            return C(pts)
-        x = q[0].x.reshape(-1, 3)
-        h = 1e-3*np.sqrt(((pts[:, None] - x[None])**2).sum(2).min(1))[:, None]
-        D = np.zeros((len(pts), 3, 3), complex)                  # D[:, i] = d C / d x_i
-        for i in range(3):
-            e = np.eye(3)[i]*h
-            D[:, i] = (8*(C(pts + e) - C(pts - e)) - C(pts + 2*e) + C(pts - 2*e))/(12*h)
-        curl = np.stack([D[:, 1, 2] - D[:, 2, 1], D[:, 2, 0] - D[:, 0, 2], D[:, 0, 1] - D[:, 1, 0]], 1)
-        return 1j/(self.k[r]*self.eta[r])*curl
-
     def far(self, x, rhat, r=0, order=0, nthreads=0, gaps=()):
         """Far field F (nd, 3) in region r of the surface currents and gap line currents: E = F e^{ik r}/r."""
         Sr, J, M = self.currents(x, r)
         F = en.far_field(Sr, self.k[r], self.eta[r], J, M, rhat, order, nthreads)
-        q = self.mrot(x, r)
-        if q:
-            F = F + en.far_field(q[0], self.k[r], self.eta[r], None, q[1], rhat, order, nthreads)
         rhat, k = np.asarray(rhat, float).reshape(-1, 3), self.k[r]
         for g in gaps:
             self._bind(g)
@@ -1034,9 +984,6 @@ class Model:
         region r."""
         Sr, J, M = self.currents(x, r)
         E, H = en.fields(Sr, self.k[r], self.eta[r], J, M, pts, order, nthreads)
-        q = self.mrot(x, r)
-        if q:
-            E, H = E - self._curlA(q, r, pts, order, nthreads), H + self._curlA(q, r, pts, order, nthreads, 2)
         k, eta, pts = self.k[r], self.eta[r], np.atleast_2d(pts)
         for g in gaps:
             self._bind(g)
