@@ -1,5 +1,6 @@
 """Layered-sphere series and benchmark: Mie and coated-series limits, interface conditions, free space,
 MoM against the series.  ctest layered; exit 77 (skip) without SciPy or mpmath."""
+import json
 import os
 import sys
 import unittest
@@ -12,7 +13,8 @@ try:
 except ImportError:
     sys.exit(77)
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 import layered as la                  # noqa: E402
 import mie                            # noqa: E402
 import series as se                   # noqa: E402
@@ -116,6 +118,20 @@ class Benchmark(unittest.TestCase):
         self.assertLess(r['far'], 5e-3)
         self.assertEqual(la.main(['--levels', '1', '--json', '--max-far', '1']), 0)
         self.assertEqual(la.main(['--levels', '1', '--json', '--core', 'pmc', '--max-far', '1e-9']), 1)
+
+    def test_impedance(self):
+        """ibc.json (IBC core, Zs) and gibc.json (GIBC sheet, Stack) against the series; level 2 far error
+        2.5e-2, 1.6e-2; a Stack core equals its Zs number."""
+        for f, tol in (('ibc', 3e-2), ('gibc', 2e-2)):
+            spec = json.load(open(os.path.join(HERE, f + '.json')))
+            self.assertLess(la.LayeredSphere(spec).run()['far'], tol)
+        st = dict(layers=[[2.0, 1.0, 0.5, 0.05]], back='PEC')
+        spec = dict(k0=1.3, layers=[dict(r=1.0, material='ibc', z=st, level=1)], sources=[dict(type='plane', theta=0,
+                                                                                             phi=0, pol=0)])
+        a = la.LayeredSphere(spec)
+        b = la.LayeredSphere(dict(spec, layers=[dict(spec['layers'][0], z=str(complex(a.zs)))]))
+        self.assertTrue(np.array_equal(a.model().fill(), b.model().fill()))
+        self.assertEqual(la.main(['--spec', os.path.join(HERE, 'ibc.json'), '--levels', '1', '--max-far', '1']), 0)
 
     @unittest.skipUnless(__import__('importlib').util.find_spec('matplotlib'), 'no matplotlib')
     def test_mesh(self):
