@@ -585,10 +585,9 @@ class Model:
             tab = self._tables(A.tri)
             T = np.unique(A.tri)
             for C, w, q in [(A, 1.0, 0)] + [(self.sets[j], -cj, 1) for j, cj in A.bc]:
-                G, ca, cc = self._assemble(A, C, {t: tab[t][q] for t in T})
-                G = G.tocsr()
-                for i in np.flatnonzero(ca >= self.nset):
-                    Z[ca[i], cc] += w*G[i].toarray().ravel()
+                R, K, V, ca, cc = self._triplets(A, C, {t: tab[t][q] for t in T})
+                on = ca[R] >= self.nset
+                np.add.at(Z, (ca[R[on]], cc[K[on]]), w*V[on])
 
     def _space(self, S):
         """Functions of set S: unknown columns (0-based; junction functions included) and, per slot row,
@@ -598,9 +597,9 @@ class Model:
         idx = np.where(a >= 0, np.searchsorted(cols, np.maximum(a, 0)), -1)
         return S.off + cols, idx, np.sign(S.dof)
 
-    def _assemble(self, B, C, T):
-        """Sparse <f_B, T f_C> over the triangles of B and C (T: per-triangle table, keyed like B.tri)."""
-        import scipy.sparse as sp
+    def _triplets(self, B, C, T):
+        """(row, col, value) of <f_B, T f_C> over the triangles of B and C (local indices into the
+        columns cb, cc of B and C; numpy only)."""
         cb, ib, sb = self._space(B)
         cc, ic, sc = self._space(C)
         rowsC = {}
@@ -616,8 +615,7 @@ class Model:
                     R.append(r.ravel())
                     K.append(c.ravel())
                     V.append((np.outer(sb[i][u], sc[j][v])*T[t][np.ix_(u, v)]).ravel())
-        return sp.csc_matrix((np.concatenate(V).astype(complex), (np.concatenate(R), np.concatenate(K))),
-                             shape=(len(cb), len(cc))), cb, cc
+        return np.concatenate(R), np.concatenate(K), np.concatenate(V).astype(complex), cb, cc
 
     def _tables(self, tri):
         """Per-triangle Gram tables {t: (G_t, X_t)} for the triangles tri (cached)."""
