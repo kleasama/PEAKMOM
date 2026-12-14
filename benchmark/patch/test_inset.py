@@ -27,7 +27,7 @@ class Patch(unittest.TestCase):
         m.build()
         m._bind(g)
         self.assertEqual([len(i) for i, _ in g.cut.values()], [2, 2])   # J1, J2
-        self.assertEqual([s.N for s in m.sets], [955, 821, 1181, 1181])
+        self.assertEqual(([s.N for s in m.sets], m.N), ([821, 821, 1181, 1181], 4138))   # rim: 134 junctions
         np.testing.assert_allclose(g.Mt, np.tile([0, -1, 0], (24, 1)))   # -V n x nu, n = -x, nu = z
         with self.assertRaises(ValueError):
             m._bind(mo.Gap((0, 7, 0.3), (0, 9, 0.3), (0, 0, 1)))

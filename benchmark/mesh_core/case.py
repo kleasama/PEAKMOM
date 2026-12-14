@@ -9,7 +9,7 @@
     c = Case.from_model(m, gaps); c.write('pifa'); c = read('pifa'); m, gaps = c.model()
 
 Faces with the same region pair and a 'D' face form one interface (Model.add with labels); faces with equal
-properties form one part.  Parts share no unknowns: an edge of two parts is a junction (own plan); model() refuses it.
+properties form one part.  An edge of two parts is a junction: Model joins it by junction functions (no line charge).
 """
 import argparse
 import json
@@ -151,9 +151,6 @@ class Case:
 
     def model(self):
         """Model and gaps of the case."""
-        J = self.junctions()
-        if len(J):
-            raise ValueError('%d junction edges between parts (own plan), first %s' % (len(J), J[0]))
         m = mo.Model(self.k0, [(R['eps'], R['mu']) for R in self.regions])
         for group in self.parts():
             sel = np.isin(self.label, group)

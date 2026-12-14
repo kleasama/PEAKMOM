@@ -28,6 +28,25 @@ RH = UNIT(np.random.default_rng(0).normal(size=(60, 3)))
 PW = mo.PlaneWave([0, 0, 1], [1, 0, 0])
 
 
+def octasphere(level):
+    """Unit sphere from the octahedron (edges on z = 0), level midpoint subdivisions."""
+    P = [tuple(v) for v in np.vstack([np.eye(3), -np.eye(3)])]
+    T = [(0, 1, 2), (1, 3, 2), (3, 4, 2), (4, 0, 2), (1, 0, 5), (3, 1, 5), (4, 3, 5), (0, 4, 5)]
+    for _ in range(level):
+        ids, new = {v: i for i, v in enumerate(P)}, []
+        def mid(i, j):
+            v = tuple(np.round(UNIT(np.add(P[i], P[j])[None])[0], 15))
+            if v not in ids:
+                ids[v] = len(P)
+                P.append(v)
+            return ids[v]
+        for a, b, c in T:
+            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+            new += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
+        T = new
+    return np.array(P), np.array(T)
+
+
 def solve(m, src):
     x = np.linalg.solve(m.fill(), m.rhs(src))
     return x, m.far(x, RH)
@@ -216,11 +235,11 @@ class Interface(unittest.TestCase):
 
     def test_sheet(self):
         """Equal media: the box is transparent; the sum of the side currents of a PEC (PMC) cap equals the
-        current of the same cap as a sheet in free space.  Side unknowns lie on the inner edges of the cap; the
-        mean set keeps the edges with a D triangle (rim: 12 edges); the two sides do not couple.  Flat and
-        curved, p = 1..3."""
+        current of the same cap as a sheet in free space.  Side unknowns lie on the inner edges of the cap, mean
+        unknowns on the inner edges of the D triangles; the rim (12 edges) has p junction functions per edge;
+        the two sides do not couple.  Flat and curved, p = 1..3."""
         cap = P[T].mean(1)[:, 2] > 0.3
-        count = {1: (90, 78, 30), 2: (292, 268, 108), 3: (606, 570, 234)}
+        count = {1: (78, 30), 2: (268, 108), 3: (570, 234)}
         for (geo, p), kind in itertools.product(self.GEO, ('PEC', 'PMC')):
             m = mo.Model(1.2, [(1, 1), (1, 1)])
             m.add(self.surf(geo, p), [mo.Face('D', 0, 1), mo.Face(kind, 0, 1)], cap.astype(int))
@@ -230,9 +249,9 @@ class Interface(unittest.TestCase):
             ref.add(self.surf(geo, p, T[cap]), mo.Face(kind, 0, 0))
             xr = np.linalg.solve(ref.fill(), ref.rhs([PW]))
             s1, s2 = m.sets[2:]
-            k, (nm, nd, ns) = 'JM'[kind == 'PMC'], count[p]
-            self.assertEqual(([s.kind for s in m.sets], [s.N for s in m.sets], len(xr)),
-                             (['J', 'M', k, k], [nm, nd, ns, ns] if kind == 'PEC' else [nd, nm, ns, ns], ns))
+            k, (nd, ns) = 'JM'[kind == 'PMC'], count[p]
+            self.assertEqual(([s.kind for s in m.sets], [s.N for s in m.sets], len(xr), m.N),
+                             (['J', 'M', k, k], [nd, nd, ns, ns], ns, 2*nd + 2*ns + 12*p))
             self.assertFalse(Z[s1.off:s1.off + ns, s2.off:s2.off + ns].any())
             x1, x2 = x[s1.off:s1.off + ns], x[s2.off:s2.off + ns]
             self.assertLess(rel(x1 + x2, xr), 1e-10, (geo, p, kind))
@@ -469,6 +488,125 @@ class CurvedGap(unittest.TestCase):
         m._bind(g)
         self.assertEqual((len(g.w), len(g.own)), (12, 2))
         np.testing.assert_allclose(np.linalg.norm(g.Mt, axis=1), 1)
+
+
+class Junction(unittest.TestCase):
+    """Edges of two parts: junction functions from the no-line-charge rule."""
+
+    def test_rule(self):
+        """Fluxes of the halves at one edge; rows: per region, sum of sigma s = 0.  Three dielectric faces
+        (0|1, 0|2, 1|2): one function; three metal sheets in one region: two; dielectric dome (0|1) on a PEC
+        disc (J per side in 1 and 0): one J, no M."""
+        self.assertEqual(mo._nullspace([[1, 1, 0], [-1, 0, 1], [0, -1, -1]], 3), [[1, -1, 1]])
+        self.assertEqual(len(mo._nullspace([[1, 1, 1]], 3)), 2)
+        J = mo._nullspace([[1, 0, 1], [-1, 1, 0]], 3)                  # rows region 0, 1; halves dome, disc1, disc0
+        self.assertEqual(J, [[-1, -1, 1]])
+        self.assertEqual(mo._nullspace([[1], [-1]], 1), [])            # M of the dome alone
+
+    def test_split(self):
+        """Sphere as two parts with the same physics (PEC EFIE with alpha 0.5 and 0.6; D twice; PEC CFIE): the
+        far field of the one-part model to 1e-12; flat p = 1, curved p = 2, 3."""
+        up = P[T].mean(1)[:, 2] > 0
+        pw = mo.PlaneWave([0.3, 0, 0.95], [0, 1, 0])
+        pw.region = 0
+        for F1, F2, media in ((mo.Face('PEC', 0, -1, 'EFIE', 0.5), mo.Face('PEC', 0, -1, 'EFIE', 0.6), [(1, 1)]),
+                              (mo.Face('D', 0, 1), mo.Face('D', 0, 1), [(1, 1), (2.5, 1)]),
+                              (mo.Face('PEC', 0, -1, 'CFIE'), mo.Face('PEC', 0, -1, 'CFIE'), [(1, 1)])):
+            for mk in (lambda t: en.flat(P, t, 1), lambda t: en.curved(P, t, 2, UNIT), lambda t: en.curved(P, t, 3, UNIT)):
+                F = []
+                for parts in ([(T, F1)], [(T[up], F1), (T[~up], F2)]):
+                    m = mo.Model(2.0, media)
+                    for t, f in parts:
+                        m.add(mk(t), f)
+                    F.append(m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH))
+                self.assertLess(rel(F[1], F[0]), 1e-12)
+
+    def test_rim(self):
+        """Interface (eps 2.5 inside) with PEC triangles at the equator next to D triangles, as one part and as
+        two parts cut at the equator: the same far field to 1e-12 (rim and equator junctions together); flat
+        p = 1, curved p = 2."""
+        P2, T2 = icosphere(2)
+        cz, on = P2[T2].mean(1)[:, 2], np.abs(P2[:, 2]) < 1e-12
+        up = cz > 0
+        lab = np.zeros(len(T2), int)                                  # 0 PEC, 1 D
+        eq = np.flatnonzero(up & (on[T2].sum(1) == 2))[0]
+        lab[[u for u in np.flatnonzero(up) if len(set(T2[u]) & set(T2[eq])) == 2 and on[T2[u]].sum() < 2]] = 1
+        lab[cz > 0.7] = 1
+        faces, pw = [mo.Face('PEC', 0, 1), mo.Face('D', 0, 1)], mo.PlaneWave([0.3, 0, 0.95], [0, 1, 0])
+        pw.region = 0
+        for mk in (lambda t: en.flat(P2, t, 1), lambda t: en.curved(P2, t, 2, UNIT)):
+            F = []
+            for parts in ([(T2, lab)], [(T2[up], lab[up]), (T2[~up], lab[~up])]):
+                m = mo.Model(2.0, [(1, 1), (2.5, 1)])
+                for t, lb in parts:
+                    m.add(mk(t), faces, lb)
+                F.append(m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH))
+            self.assertLess(rel(F[1], F[0]), 1e-12)
+
+    def test_disc(self):
+        """Hemispheres (0|1, 0|2) and the equator disc (1|2): one J and one M per equator edge and per Gauss
+        point; lossless eps 2.5 above, 4 below: optical theorem (measured 7.4e-4 flat p = 1, 1.0e-6 curved p = 2)
+        and reciprocity."""
+        P, T = octasphere(2)
+        on = np.flatnonzero(np.abs(P[:, 2]) < 1e-12)
+        ring = on[np.argsort(np.arctan2(P[on, 1], P[on, 0]))]
+        n, c = len(ring), len(P)                                        # disc: ring, inner ring r 0.5, centre
+        a = np.arctan2(P[ring[0], 1], P[ring[0], 0]) + 4*np.pi*np.arange(n//2)/n
+        Pd = np.vstack([P, [[0, 0, 0]], np.column_stack([np.cos(a)/2, np.sin(a)/2, 0*a])])
+        o, i = (lambda k: ring[k % n]), (lambda k: c + 1 + k % (n//2))
+        disc = np.array([t for k in range(n//2) for t in ((o(2*k), o(2*k + 1), i(k)), (o(2*k + 1), o(2*k + 2), i(k + 1)),
+                                                          (o(2*k + 1), i(k + 1), i(k)), (i(k), i(k + 1), c))])  # normal +z
+        up = P[T].mean(1)[:, 2] > 0
+        d, w = mo.directions()
+        flat = lambda m: m/np.where(np.linalg.norm(m, axis=1) > 0.9, np.linalg.norm(m, axis=1), 1)[:, None]
+        for p, mk in ((1, lambda t, pr: en.flat(Pd, t, 1)), (2, lambda t, pr: en.curved(Pd, t, 2, pr))):
+            def far(k, e, dirs):
+                m = mo.Model(2.0, [(1, 1), (2.5, 1), (4.0, 1)])
+                m.add(mk(T[up], UNIT), mo.Face('D', 0, 1))
+                m.add(mk(T[~up], UNIT), mo.Face('D', 0, 2))
+                m.add(mk(disc, flat), mo.Face('D', 1, 2))
+                F = m.far(np.linalg.solve(m.fill(), m.rhs([mo.PlaneWave(k, e)])), dirs)
+                return m, F
+            m, F = far([0, 0, 1], [1, 0, 0], np.vstack([d, [[0, 0, 1]]]))
+            self.assertEqual(m.N - sum(st.N for st in m.sets), 2*p*len(ring))
+            sca = w @ np.sum(abs(F[:-1])**2, 1)
+            self.assertLess(abs(4*np.pi/2.0*F[-1, 0].imag - sca), 1.5e-3*sca)
+            ka, pa, kb, pb = np.array([.6, 0, .8]), np.array([0, 1., 0]), np.array([-.8, .6, 0]), np.array([0, 0, 1.])
+            A, B = far(ka, pa, kb[None])[1][0] @ pb, far(-kb, pb, -ka[None])[1][0] @ pa
+            self.assertLess(abs(A - B), 1e-9*abs(A))
+
+    def test_three_sheets(self):
+        """Sheets x < 0, x > 0 (z = 0) and z > 0 (x = 0) on the edge x = z = 0: as one part (edge_dof, two
+        functions) and as two parts (junction rule, two functions) the same far field to 1e-12."""
+        g = np.linspace(0, 1, 4)
+        sq = lambda f: [f(a, b) for b in g for a in g]
+        P3 = np.array(sq(lambda a, b: (-a, b, 0)) + sq(lambda a, b: (a, b, 0)) + sq(lambda a, b: (0, b, a)))
+        i = np.array([r*4 + c for r in range(3) for c in range(3)])
+        q = np.concatenate([np.stack([i, i + 1, i + 5], 1), np.stack([i, i + 5, i + 4], 1)])
+        T3 = np.concatenate([q[:, ::-1], q + 16, q + 32])
+        _, inv = np.unique(np.round(P3, 9), axis=0, return_inverse=True)
+        T3, P3 = inv.ravel()[T3], np.unique(np.round(P3, 9), axis=0)
+        pw = mo.PlaneWave([0.3, 0.2, -0.93], [1, 0, 0.3])
+        pw.region = 0
+        F, N = [], []
+        for parts in ([(T3, 0.5)], [(T3[:36], 0.5), (T3[36:], 0.6)]):
+            m = mo.Model(2.0, [(1, 1)])
+            for t, a in parts:
+                m.add(en.flat(P3, t, 2), mo.Face('PEC', 0, 0, 'EFIE', a))
+            F.append(m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH))
+            N.append(m.N)
+        self.assertEqual(N[0], N[1])
+        self.assertLess(rel(F[1], F[0]), 1e-12)
+
+    def test_impedance_refused(self):
+        """IBC or GIBC set at a junction edge: refused."""
+        up = P[T].mean(1)[:, 2] > 0
+        for face in (mo.Face('IBC', 0, -1, z=10.0), mo.Face('GIBC', 0, 0, z=10.0)):
+            m = mo.Model(1.0, [(1, 1)])
+            m.add(en.flat(P, T[up], 1), face)
+            m.add(en.flat(P, T[~up], 1), mo.Face('PEC', 0, -1))
+            with self.assertRaises(AssertionError):
+                m.build()
 
 
 if __name__ == '__main__':

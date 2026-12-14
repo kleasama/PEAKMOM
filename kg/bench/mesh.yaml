@@ -1,9 +1,9 @@
 # benchmark/mesh_core: STL to case by gmsh; case files to the mom_core model.
 - id: bench.case
-  is: "case files: npz arrays, json labels; Case.model() gives Model, Gap or sheet Feed; refuses junctions"
+  is: "case files: npz arrays, json labels; Case.model() gives Model, Gap or sheet Feed; junctions joined"
   doc: [sec:case, tab:case]
   src: [benchmark/mesh_core/case.py#Case, benchmark/mesh_core/case.py#read, benchmark/mesh_core/case.py#Feed]
-  uses: [bench.model, bench.interface, bench.gap, bench.junction]
+  uses: [bench.model, bench.interface, bench.gap, bench.junctions]
   tests: [bench.case_check]
   reuse: true
 - id: bench.case_check
@@ -13,11 +13,11 @@
 - id: bench.stl
   is: "STL to case by gmsh: solid = face, h = lambda/n, facet orientation, snap, curved mids, ports, checks"
   doc: [sec:stl, tab:stl, tab:meshcheck]
-  src: [benchmark/mesh_core/mesh.py#mesh, benchmark/mesh_core/mesh.py#check]
+  src: [benchmark/mesh_core/mesh.py#mesh, benchmark/mesh_core/mesh.py#check, benchmark/mesh_core/mesh.py#_shared]
   uses: [bench.case, curved.proto.geom]
   tests: [bench.stl_check]
   reuse: true
 - id: bench.stl_check
-  is: ctest mesh_gmsh; STL sphere vs series, orientation, size, ports, Gap = Feed, fatal checks, CLI
+  is: ctest mesh_gmsh; STL sphere vs series, orientation, size, ports, Gap = Feed, junctions, checks, CLI
   doc: [sec:stl, tab:suites]
   src: [benchmark/mesh_core/test_mesh.py]

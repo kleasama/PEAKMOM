@@ -82,20 +82,28 @@ class RoundTrip(unittest.TestCase):
 
 
 class Junctions(unittest.TestCase):
-    def test_refused(self):
-        """Two PEC faces in separate parts that share edges: junction edges found, model() refuses."""
+    def test_split(self):
+        """PEC (EFIE) sphere as two parts (alpha differs, EFIE ignores it): junction functions give the one-part
+        far field to 1e-12."""
         P, T = icosphere(1)
         top = P[T].mean(1)[:, 2] > 0
         c = ca.Case(P, T, top.astype(int), 1.0, 1, [dict(name='air', eps=1, mu=1)],
-                    [dict(name=n, kind='PEC', plus=0, minus=-1, form=f, alpha=0.5, z=None)
-                     for n, f in (('south', 'EFIE'), ('north', 'CFIE'))])
+                    [dict(name=n, kind='PEC', plus=0, minus=-1, form='EFIE', alpha=a, z=None)
+                     for n, a in (('south', 0.5), ('north', 0.6))])
         J = c.junctions()
         self.assertGreater(len(J), 0)
         both = [set(c.label[(c.T == u).any(1) & (c.T == v).any(1)]) for u, v in J]
         self.assertTrue(all(s == {0, 1} for s in both))
         self.assertIn('junction edges between parts: %d' % len(J), c.summary())
-        with self.assertRaises(ValueError):
-            c.model()
+        m = c.model()[0]
+        m1 = mo.Model(1.0, [(1, 1)])
+        m1.add(en.flat(P, T, 1), mo.Face('PEC', 0, -1))
+        pw = mo.PlaneWave([0, 0, 1], [1, 0, 0])
+        pw.region = 0
+        d = mo.directions()[0]
+        F, F1 = (q.far(np.linalg.solve(q.fill(), q.rhs([pw])), d) for q in (m, m1))
+        self.assertEqual(m.N, m1.N)
+        self.assertLess(np.abs(F - F1).max(), 1e-12*np.abs(F1).max())
 
     def test_equal_faces(self):
         """Faces with equal properties form one part: no junction; Z equal to the one-face model."""

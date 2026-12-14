@@ -1450,11 +1450,40 @@ triangles (junction), each pair the first triangle and one other. A junction fun
 unknown gives its triangle one more slot per unknown (\code{Surface.extra}); \code{pmb\_fill} is
 unchanged. \code{block}, \code{pw}, \code{far}, \code{near}, \code{point} refuse such surfaces.
 
+Junctions (\code{Model.\_junctions}): an edge where triangles of different sets meet (parts, or D and metal
+in one interface; vertices merged within $10^{-9}$ of the model size). The edge unknowns of the sets there are dropped; each set triangle at the edge
+gives a half (its edge function $l$, sign $s$). No line charge in any region:
+\begin{equation}
+\sum_{h\in H_r^{X}}\sigma_h(r)\,s_h=0\qquad\text{for each region }r\text{ and }X\in\{J,M\},
+\label{eq:junction}
+\end{equation}
+$H_r^X$: the $X$ halves with a side ($\sigma\ne0$) in $r$. Junction functions: a $\pm1$ basis of the null
+space (exact rational elimination), $p$ per basis vector (Gauss point $q$ along the global edge direction),
+numbered after all sets; a set triangle gets an extra slot row if its slot is taken. Halves of
+IBC/GIBC sets: refused. Curved: one mid node per edge (Section~\ref{sec:stl}).
+\begin{table}[H]
+\centering
+\caption{Junction functions per edge and checks (k$_0=2$; far error relative L2).}\label{tab:junction}
+\begin{tabular}{@{}p{42mm}lp{92mm}@{}}
+\toprule
+edge & functions & check\\
+\midrule
+$m$ metal sheets, one region & $m-1$ & three sheets, one part = two parts ($10^{-12}$)\\
+two parts, same physics (PEC, D, CFIE) & as one part & sphere halves = one sphere ($10^{-12}$; flat $p=1$, curved $p=2,3$)\\
+D and PEC in one interface (rim) & 1 J & PEC rim at a part edge: two parts = one part ($10^{-12}$)\\
+3 dielectric faces & 1 J, 1 M & octahedral sphere, disc, $\varepsilon_r$ 2.5, 4: optical theorem $7.4\cdot10^{-4}$ (flat), $1.0\cdot10^{-6}$ (curved $p=2$)\\
+ & & gmsh, fictitious disc: Mie $4.1\cdot10^{-2}$ (uncut $3.9\cdot10^{-2}$); curved $p=1$: $7.3\cdot10^{-4}$ ($5.6\cdot10^{-4}$)\\
+ & & gmsh hemispheres $\varepsilon_r$ 2.5, 4: reciprocity $10^{-12}$, optical theorem $2\cdot10^{-5}$\\
+D dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$; test bound $3\cdot10^{-2}$)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
 Interface with metal (\code{add(S, faces, label)}): one surface between regions $a$ ($+$) and $b$; each
 triangle is a \code{D}, \code{PEC} or \code{PMC} face of these two regions, EFIE form. Classic composite
 form (system T, Table~\ref{tab:interface}): PMCHWT on the D triangles, EFIE per side on the PEC triangles.
-The mean sets keep only the unknowns of edges with a D triangle. An edge of a D and a PEC triangle (rim)
-is a junction function: on the PEC triangle it is $+\bar{\vc J}$ on side $a$ and $-\bar{\vc J}$ on side
+The mean sets are on the D triangles. An edge of a D and a PEC triangle (rim) is a junction function
+(Eq.~\eqref{eq:junction}): on the PEC triangle it is $+\bar{\vc J}$ on side $a$ and $-\bar{\vc J}$ on side
 $b$, so each side current flows from the D face into the metal. $\bar{\vc M}$ has no rim unknown (zero on
 PEC). Rows: Eq.~\eqref{eq:rows} with D weights. $\vc J_1$ and $\vc J_2$ radiate in one region each, so
 their block is zero. Equal media: $\vc J_1+\vc J_2$ equals the sheet current.
@@ -1823,13 +1852,13 @@ file & entry & content\\
 \end{table}
 \code{Case.model()} gives the \code{Model} and its \code{Gap}s. Faces of one region pair with a \code{D}
 face form one interface (system T); faces with equal properties form one part. Parts share no unknowns: an edge of two parts
-is a junction. \code{junctions()} lists these edges; \code{model()} refuses them until the junction plan.
+is a junction. \code{junctions()} lists these edges; the model joins them (Eq.~\eqref{eq:junction}).
 A port given by its faces on a sheet part gives a \code{Feed} (Table~\ref{tab:stl}). Network (\code{Model.network}, Table~\ref{tab:network}): each port as $(\vc b,\vc c)$ with
 $Z\vc x=V\vc b$, $I=\vc c\cdot\vc x$.
 \begin{table}[H]
 \centering
 \caption{Ports and network.}\label{tab:network}
-\begin{tabular}{@{}lll@{}}
+\begin{tabular}{@{}lp{82mm}p{40mm}@{}}
 \toprule
 item & rule & check\\
 \midrule
@@ -1844,8 +1873,8 @@ load & series $Z_L$ at port $q$: $Z\mathrel{+}=Z_L\vc b_q\vc c_q^{\mathsf T}$ & 
 \code{Case.from\_model} writes the case of a built model. \code{case.py PATH -{}-csv DIR}: summary and the
 arrays as text (all digits). Test \code{mesh} (\code{test\_case.py}): patch, layered sphere (flat,
 curved), curved PIFA with sheet junctions, IBC and GIBC faces: $Z$, right-hand side and port current
-bitwise equal after write and read; junction refusal; JSON text; CSV equal to the arrays; network
-(Table~\ref{tab:network}): $Y_{11}=I/V$, reciprocity, series load, $S$.
+bitwise equal after write and read; PEC sphere in two parts = one part; JSON text; CSV equal to the arrays;
+network (Table~\ref{tab:network}): $Y_{11}=I/V$, reciprocity, series load, $S$.
 
 \section{STL to case}
 \label{sec:stl}
@@ -1862,7 +1891,7 @@ step & action\\
 2 & \code{classifySurfaces} (feature angle, default $40^\circ$) and \code{createGeometry}: patches that gmsh can parametrise; each patch belongs to one solid\\
 3 & size per face $h=\lambda/n$, $\lambda$ of the denser side, or the face's \code{h}; curves and points: the minimum of their surfaces\\
 4 & mesh (flat triangles); orient each triangle as the STL facet under its centroid (closest point)\\
-5 & \code{snap} (sphere or cylinder): vertices on it; curved: mid nodes = chord mid-points on it, else on the STL facets (closest point)\\
+5 & \code{snap} (sphere or cylinder): vertices on it; curved: mid nodes = chord mid-points on it, else on the STL facets (closest point); one per edge: snapped face first, an edge of two unsnapped faces straight\\
 6 & port: the vertices where two faces meet; ends $\vc a$, $\vc b$; interface: \code{Gap}; sheet: \code{Feed}, $v_n$ the flux of the unknowns that pair a triangle of face $a$ with one of face $b$, $Z\vc x=V\vc v/\eta_0$, $I=\vc v\cdot\vc x$\\
 \bottomrule
 \end{tabular}
@@ -1877,7 +1906,7 @@ check & fatal & note\\
 zero-area triangles, duplicate nodes & yes & non-conforming STL gives duplicates\\
 edges twice in one direction (per face) & yes & orientation\\
 open region boundary edges & yes & odd edge count per region; sheets excluded\\
-junction edges between parts & yes & own plan (Section~\ref{sec:case})\\
+junction edges between parts & no & joined (Table~\ref{tab:junction})\\
 curved: Jacobian $\le 0$ & yes & 7 points per triangle\\
 min angle, max edge$/(\lambda/n)$, sagitta$/$chord & no & sagitta$/$chord $>0.1$: far route $+3$ rules\\
 \bottomrule
@@ -1889,7 +1918,7 @@ $3.9\cdot10^{-2}$; curved $p=1$: $9.8\cdot10^{-3}$; curved $p=2$, $n=6$: $1.6\cd
 $3.8\cdot10^{-2}$ (flat), $8.3\cdot10^{-3}$ (curved). Mesh time below 0.5\,s.
 Test \code{mesh\_gmsh} (\code{test\_mesh.py}; skipped without gmsh): these errors; orientation from a
 reversed STL; size against $n$; mid nodes on the facets; port line and its right-hand side against a
-\code{Gap}; interface Gap $Y$ = sheet Feed $Y$, $Y=-I/V$; open boundary and junction fatal; CLI.
+\code{Gap}; interface Gap $Y$ = sheet Feed $Y$, $Y=-I/V$; open boundary fatal; junctions of Table~\ref{tab:junction}; CLI.
 
 \section{Mesh view}
 \label{sec:view}
