@@ -48,6 +48,7 @@ class LayeredSphere:
         assert all(a['r'] > b['r'] for a, b in zip(L, L[1:])), 'radii must decrease'
         assert all('material' not in a for a in L[:-1]), 'only the innermost layer may be PEC or PMC'
         self.core = L[-1].get('material')
+        assert 'sheet' not in L[-1] or not self.core, 'sheet: dielectric layers only'
         z = {i: _zin(a[q]) for i, a in enumerate(L) for q in ('z', 'sheet') if q in a}
         self.z = z                                       # face impedance per layer: number, 2 x 2 or Stack
         self.zs = z.get(len(L) - 1, 0) if self.core == 'ibc' else 0
