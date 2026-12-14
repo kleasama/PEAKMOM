@@ -260,40 +260,78 @@ class Interface(unittest.TestCase):
             m.build()
 
     def test_impedance(self):
-        """IBC or GIBC metal in an interface.  Zero IBC = PEC (bitwise).  Closed IBC and GIBC (thin stack, Z12
-        != 0) interfaces = the IBC and GIBC faces (1e-12).  A D part beside a GIBC part with |Z| > ZMAX: refused.  Lossless cap (reactive Z = ZMAX) on a lossless D sphere: the optical-theorem error grows over
-        the PEC cap by < 4e-3 (measured IBC 2.3e-3, GIBC 2.9e-3: the H rows of the D triangles miss the line
-        charges of L(n x f))."""
+        """IBC or GIBC metal in an interface (RT M per side, Eq. ifimp).  Zero IBC = PEC (bitwise).  Lossless cap
+        (Z = 1j) on a lossless D sphere: optical-theorem error over the PEC cap < 3e-3 (measured 1.6e-3, 2.1e-3).
+        Closed IBC interface (curved p = 2) vs the series < 2.2e-3 (1.4e-3); closed GIBC interface = GIBC face
+        < 3e-6 (1.7e-6).  Thin conducting cap (eps 1 + 2000j, t 0.01, equal media, flat p = 2) vs the full
+        geometry shell (PMCHWT): near E < 2.7e-2 (1.8e-2).  Zero c row (Z = diag(0, z)) = diag(1e-9, z).  Rim
+        rows stay Gram rows beside an RT-projected face.  A D part beside a GIBC part: refused."""
         cap, d = (P[T].mean(1)[:, 2] > 0.5).astype(int), mo.directions()
         D = np.vstack([d[0], [[0, 0, 1]]])
 
-        def run(faces, label=cap, regions=((1, 1), (2.5, 1))):
-            m = mo.Model(1.0, list(regions))
-            m.add(en.flat(P, T, 1), faces, label)
+        def run(faces, label=cap, regions=((1, 1), (2.5, 1)), S=en.flat(P, T, 1), k0=1.0, R=D):
+            m = mo.Model(k0, list(regions))
+            m.add(S, faces, label)
             Z = m.fill()
-            return Z, m.far(np.linalg.solve(Z, m.rhs([PW])), D)
+            return Z, m.far(np.linalg.solve(Z, m.rhs([PW])), R)
 
         Z0, F0 = run([mo.Face('D', 0, 1), mo.Face('PEC', 0, 1)])
         self.assertTrue(np.array_equal(Z0, run([mo.Face('D', 0, 1), mo.Face('IBC', 0, 1, z=0)])[0]))
         err = (lambda F: (4*np.pi*F[-1, 0].imag - d[1] @ np.sum(abs(F[:-1])**2, 1))/(d[1] @ np.sum(abs(F[:-1])**2, 1)))
-        for z in (1j*mo.ZMAX, 1j*mo.ZMAX*np.array([[1, 0.3], [0.3, 1]])):
+        for z in (1j, 1j*np.array([[1, 0.3], [0.3, 1]])):
             kind = 'IBC' if np.ndim(z) == 0 else 'GIBC'
             F = run([mo.Face('D', 0, 1), mo.Face(kind, 0, 1, z=z)])[1]
-            self.assertLess(abs(err(F) - err(F0)), 4e-3, kind)
-        Fc = run([mo.Face('IBC', 0, 1, z=150 - 150j)], np.zeros(len(T), int))[1]
-        m = mo.Model(1.0, [(1, 1)])
-        m.add(en.flat(P, T, 1), mo.Face('IBC', 0, -1, z=150 - 150j))
-        self.assertLess(rel(Fc, m.far(np.linalg.solve(m.fill(), m.rhs([PW])), D)), 1e-12)
+            self.assertLess(abs(err(F) - err(F0)), 3e-3, kind)
+        k0, S, zs, zero = 1.3, en.curved(P, T, 2, UNIT), 150 - 150j, np.zeros(len(T), int)
         st = mo.Stack([(1, 1, 100, 0.01)])
-        Fc = run([mo.Face('GIBC', 0, 1, z=st)], np.zeros(len(T), int))[1]
-        m = mo.Model(1.0, [(1, 1), (2.5, 1)])
-        m.add(en.flat(P, T, 1), mo.Face('GIBC', 0, 1, z=st.z(1.0)))             # interface: no de-embedding
-        self.assertLess(rel(Fc, m.far(np.linalg.solve(m.fill(), m.rhs([PW])), D)), 1e-12)
+        ref = se.Layered(k0, [1.0], [(1, 1)], 'ibc', [PW], zs=zs).far(RH)
+        self.assertLess(rel(run([mo.Face('IBC', 0, 1, z=zs)], zero, S=S, k0=k0, R=RH)[1], ref), 2.2e-3)
+        Fc = run([mo.Face('GIBC', 0, 1, z=st)], zero, S=S, k0=k0, R=RH)[1]
+        m = mo.Model(k0, [(1, 1), (2.5, 1)])
+        m.add(S, mo.Face('GIBC', 0, 1, z=st.z(k0)))                           # interface: no de-embedding
+        self.assertLess(rel(Fc, m.far(np.linalg.solve(m.fill(), m.rhs([PW])), RH)), 3e-6)
+        self.assertLess(rel(*self.cap_shell()), 2.7e-2)
+        Fz = [run([mo.Face('D', 0, 1), mo.Face('GIBC', 0, 1, z=np.diag([e, 50j]))])[1] for e in (0, 1e-9)]
+        self.assertLess(rel(*Fz), 1e-8)                                       # zero c row: M_s = 0, side PEC
+        m = mo.Model(1.0, [(1, 1), (2.5, 1)])                                 # RT projection elsewhere: rim
+        m.add(en.flat(P, T, 1), [mo.Face('D', 0, 1), mo.Face('IBC', 0, 1, z=100 - 50j)], cap)   # rows stay Gram
+        m.add(en.flat(0.3*P + [1.5, 0, 0], T, 1), mo.Face('IBC', 0, -1, 'CFIE', z=100.0))
+        Z = m.fill()
+        W = np.array(Z)
+        m._bcrows(W)
+        self.assertTrue(np.array_equal(Z, W))
         m = mo.Model(1.0, [(1, 1), (2.5, 1)])
         m.add(en.flat(P, T[cap == 0], 1), mo.Face('D', 0, 1))
         m.add(en.flat(P, T[cap == 1], 1), mo.Face('GIBC', 0, 1, z=100j))
         with self.assertRaises(AssertionError):
             m.build()
+
+    @staticmethod
+    def cap_shell(eps=1 + 2000j, t=0.01):
+        """Near E of a thin hemispherical cap (octasphere level 2, flat p = 2): GIBC interface metal on a sphere
+        of equal media, and the full geometry shell (outer cap, inner cap at 1 - t, rim strip; PMCHWT)."""
+        Pa, Ta = octasphere(2)
+        up = Pa[Ta].mean(1)[:, 2] > 0
+        used = np.unique(Ta[up])
+        mp = np.full(len(Pa), -1)
+        mp[used] = np.arange(len(used))
+        Po, To, n = Pa[used], mp[Ta[up]], len(used)
+        pts = 1.6*UNIT(np.random.default_rng(1).normal(size=(24, 3)))
+        Z = mo.Stack([(eps, 1, 0, t)]).z(1.0)
+        m = mo.Model(1.0, [(1, 1), (1, 1)])
+        m.add(en.flat(Pa, Ta, 2), [mo.Face('D', 0, 1), mo.Face('GIBC', 0, 1, z=Z)], up.astype(int))
+        Ei = m.fields(np.linalg.solve(m.fill(), m.rhs([PW])), pts, 0)[0]
+        eq = np.flatnonzero(abs(Po[:, 2]) < 1e-12)
+        eq = eq[np.argsort(np.arctan2(Po[eq, 1], Po[eq, 0]))]
+        rim = [tri for a, b in zip(eq, np.roll(eq, -1)) for tri in ((a, b + n, b), (a, a + n, b + n))]
+        TT = np.vstack([To, To[:, ::-1] + n, rim])
+        PP = np.vstack([Po, (1 - t)*Po])
+        nr = np.cross(PP[TT[:, 1]] - PP[TT[:, 0]], PP[TT[:, 2]] - PP[TT[:, 0]])
+        if np.einsum('ij,ij->', PP[TT].mean(1), nr) < 0:
+            TT = TT[:, ::-1]
+        s = mo.Model(1.0, [(1, 1), (eps, 1)])
+        s.add(en.flat(PP, TT, 2), mo.Face('D', 0, 1))
+        return Ei, s.fields(np.linalg.solve(s.fill(), s.rhs([PW])), pts, 0)[0]
 
 
 class Impedance(unittest.TestCase):
@@ -441,9 +479,7 @@ class Impedance(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 mo.Face(*args, **kw)
         cap = (P[T].mean(1)[:, 2] > 0.5).astype(int)
-        for faces in ([mo.Face('D', 0, 1), mo.Face('IBC', 0, 1, z=1.1*mo.ZMAX)],
-                      [mo.Face('D', 0, 1), mo.Face('GIBC', 0, 1, z=1.1*mo.ZMAX)],
-                      [mo.Face('PEC', 0, 1), mo.Face('IBC', 0, 1, z=0)],
+        for faces in ([mo.Face('PEC', 0, 1), mo.Face('IBC', 0, 1, z=0)],
                       [mo.Face('IBC', 0, 1, z=0), mo.Face('IBC', 0, 1, z=0.1)], mo.Face('IBC', 0, 1, z=1)):
             m = mo.Model(self.k0, [(1, 1), (1, 1)])
             m.add(self.S, faces, None if isinstance(faces, mo.Face) else cap)

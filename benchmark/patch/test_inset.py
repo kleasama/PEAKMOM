@@ -93,7 +93,7 @@ class Patch(unittest.TestCase):
 
     def test_copper(self):
         """Copper 35 um (GIBC) = bare copper (IBC, Leontovich) to 1e-12; Y_in moves from PEC by 0.1-0.5 %
-        (measured 0.20 %, cells 2 mm)."""
+        (measured 0.24 %, cells 2 mm)."""
         Y = []
         for copper, face in ((0, None), (0.035, None), (0, mo.Face('IBC', 0, 1, z=mo.Stack(back=(ip.SIGMA, 1))))):
             m, g, S, cu = ip.build(2.0, copper=copper)

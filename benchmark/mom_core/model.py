@@ -20,7 +20,7 @@ import numpy as np
 import engine as en
 
 ETA0 = 376.730313668
-ZMAX = 1.0           # ohm: largest |Z| of impedance metal beside D triangles (H rows miss L(n x f) line charges)
+ZMAX = 1.0           # ohm: largest |Z| of an impedance face part at a junction with D (no L(n x f) line charges)
 L, NL, K, NK, IK, INK = range(6)
 
 
@@ -198,6 +198,8 @@ class _Set:
         self.zmap, self.zsh = (), None  # impedance J sets: m = sum c n x J_j over (j, c); open sheet Z/ETA0 (2 x 2)
         self.zabs = 0.0                 # largest |Z| (ohm) of an impedance set
         self.proj = False               # m by RT projection G^-1 X (CFIE, MFIE rows), else by the n x f twin
+        self.bc = None                  # impedance M set (RT unknowns): rows <t, M> = sum c <t, n x J_j> over (j, c)
+        self.mown = None                # J set of impedance metal: index of its own-side M set (E_t = tau n x M)
 
 
 class Model:
@@ -218,8 +220,9 @@ class Model:
         """Sets of one interface between regions a (plus) and b, partly covered by metal (PEC, IBC or GIBC) or
         PMC faces (system T, classic composite form): mean J and M (sigma 1, -1) on the D triangles; side
         currents J1, J2 on metal and M1, M2 on PMC (sigma 1 in one region).  Rim edges are junctions (_junctions).
-        IBC/GIBC metal: M of each side from J1, J2 (zmap); beside D, |Z| <= ZMAX.  Rows: E1 + E2 and H1 + H2 on
-        the mean sets, EFIE1, EFIE2 (dual: HFIE1, HFIE2) on the side sets."""
+        IBC/GIBC metal: RT M1, M2 per side too, rows <t, M_s> = sum c <t, n x J_j> (Eq. ifimp; rim M is a junction
+        function tested by these rows).  Rows: E1 + E2 and H1 + H2 on the mean sets, EFIE1, EFIE2 (dual: HFIE1,
+        HFIE2) on the side sets."""
         a, b = faces[0].plus, faces[0].minus
         assert a != b and min(a, b) >= 0, 'an interface needs two regions'
         assert all((F.plus, F.minus, F.form) == (a, b, 'EFIE') for F in faces), 'same regions, EFIE rows'
@@ -235,9 +238,20 @@ class Model:
             s1, s2 = [(a, 1, 1), (b, 0, 1)], [(b, 1, -1), (a, 0, -1)]
         else:
             s1, s2 = [(a, 1, 1)], [(b, 1, -1)]
-        out, n0 = [], len(self.sets)
+        out, n0, bc = [], len(self.sets), None
+        if imp:                                                # rows <t, M_s> = sum_j c_sj <t, n x J_j>, Eq. (ifimp)
+            z = imp[0].z
+            if imp[0].kind == 'IBC':
+                zs = (z.zs(self.k0) if isinstance(z, Stack) else complex(z))/ETA0
+                bc = np.array([[-zs, 0], [0, zs]])
+            else:
+                Z = self._zmat(imp[0], False)
+                assert np.allclose(Z, Z.T, rtol=1e-12, atol=0), 'GIBC Z must be symmetric (reciprocal)'
+                bc = np.array([[-1, -1], [1, 1]])*Z
+        isimp = metal & (bc is not None and bool(np.any(bc)))  # zero impedance = PEC: no M sets
         for kd, sel, sides in (('J', kind == 'D', mean), ('M', kind == 'D', mean),
                                ('J', metal, s1), ('J', metal, s2),
+                               ('M', isimp, [(a, 1, 1)]), ('M', isimp, [(b, 1, -1)]),
                                ('M', kind == 'PMC', [(a, 1, 1)]), ('M', kind == 'PMC', [(b, 1, -1)])):
             idx = np.flatnonzero(sel)
             if not len(idx):
@@ -249,21 +263,12 @@ class Model:
             use = (dof != 0).any(1)                            # no slot without unknowns
             out.append(_Set(kd, row, sides, tri[use], dof[use], N, edge, flux))
             out[-1].own = t0 + idx
-        if imp:                                                # impedance metal: M of each side from J1, J2
+        if isimp.any():
             j1 = next(i for i, st in enumerate(out) if st.sides is s1)
-            j2 = j1 + 1
-            z = imp[0].z
-            if imp[0].kind == 'IBC':
-                zs = (z.zs(self.k0) if isinstance(z, Stack) else complex(z))/ETA0
-                assert 'D' not in kind or abs(zs)*ETA0 <= ZMAX, 'IBC beside D: |Zs| > ZMAX'
-                out[j1].zmap, out[j2].zmap = ((n0 + j1, -zs),), ((n0 + j2, zs),)
-            else:
-                Z = self._zmat(imp[0], False)
-                assert np.allclose(Z, Z.T, rtol=1e-12, atol=0), 'GIBC Z must be symmetric (reciprocal)'
-                assert 'D' not in kind or np.abs(Z).max()*ETA0 <= ZMAX, 'GIBC beside D: |Z| > ZMAX'
-                out[j1].zmap = ((n0 + j1, -Z[0, 0]), (n0 + j2, -Z[0, 1]))
-                out[j2].zmap = ((n0 + j1, Z[1, 0]), (n0 + j2, Z[1, 1]))
-            out[j1].zabs = out[j2].zabs = self._zabs(imp[0], False)
+            j2, m1, m2 = j1 + 1, j1 + 2, j1 + 3
+            for m, c in ((m1, bc[0]), (m2, bc[1])):
+                out[m].bc = tuple((n0 + j, c[i]) for i, j in enumerate((j1, j2)) if c[i] != 0)
+            out[j1].mown, out[j2].mown = n0 + m1, n0 + m2
         return out
 
     def build(self):
@@ -314,7 +319,7 @@ class Model:
         for st in self.sets:                                   # junction unknowns after all sets
             for row, a, n, sg in st.jdof:
                 st.dof[row, a] = sg*(off + n + 1 - st.off)
-        self.N, ncls, nreg = off + nj, len(self.sets), len(self.k)
+        self.N, self.nset, ncls, nreg = off + nj, off, len(self.sets), len(self.k)
         self.slots = []
         for r in range(nreg):
             tri, cls, dof = [], [], []
@@ -341,12 +346,19 @@ class Model:
                 if A.zsh is not None:                           # open GIBC sheet
                     self._sheet(r, a, A)
                     continue
+                if A.bc is not None:                            # impedance M rows: <t, M> - sum c <t, n x J_j>
+                    self.coef[r, a, a, INK] = 1.0
+                    for j, cj in A.bc:
+                        self.coef[r, a, j, IK] -= cj
+                    continue
                 self.wrhs[r, a] = self._row(A, r, *sa[0])
                 for b, B in enumerate(self.sets):
                     sb = [s for rr, s, _ in B.sides if rr == r and s]
                     if not sb:
                         continue
                     self.coef[r, a, b, :6] = self._pair(A, B, r, sa[0][0]*sb[0], sa[0][1], a == b)
+                    if A.mown == b:                             # E_t = tau n x M on the side of A
+                        self.coef[r, a, b, IK] += sa[0][1]
                     if B.zmap:                                  # M of B's side: K jump and E_t = tau n x M
                         cM = self._pair(A, B, r, sa[0][0]*sb[0], sa[0][1], False, 'M')
                         cM[IK] += self._weights(A, r)[0]*sa[0][1] if a == b else 0
@@ -469,7 +481,7 @@ class Model:
 
     def _zmat(self, face, deembed=True):
         """GIBC Z/ETA0 of a face.  A Stack face is de-embedded by its side-b region (Stack.abcd: mesh on the
-        side-a surface); metal in an interface is not (foil on the D surface; |Z| <= ZMAX)."""
+        side-a surface); metal in an interface is not (foil on the D surface)."""
         z = face.z
         if isinstance(z, Stack):
             return z.z(self.k0, self.media[face.minus] if deembed else None)/ETA0
@@ -554,7 +566,66 @@ class Model:
                     for j, cj in B.zmap:
                         C = self.sets[j]
                         Z[:, C.off:C.off + C.N] += cj*(X.T @ Y.T).T
+        self._bcrows(Z)                                         # last: rim rows are Gram rows only
         return Z
+
+    def _bcrows(self, Z=None, b=None):
+        """Rows of the rim functions of impedance M sets: their impedance rows only (Gram terms; the D half
+        of the function is not tested).  Z rows set, or b rows zeroed."""
+        rows = sorted({self.nset + n for st in self.sets if st.bc is not None for _, _, n, _ in st.jdof})
+        if b is not None:
+            b[rows] = 0
+            return
+        if not rows:
+            return
+        Z[rows] = 0
+        for A in self.sets:
+            if A.bc is None:
+                continue
+            tab = self._tables(A.tri)
+            T = np.unique(A.tri)
+            for C, w, q in [(A, 1.0, 0)] + [(self.sets[j], -cj, 1) for j, cj in A.bc]:
+                G, ca, cc = self._assemble(A, C, {t: tab[t][q] for t in T})
+                G = G.tocsr()
+                for i in np.flatnonzero(ca >= self.nset):
+                    Z[ca[i], cc] += w*G[i].toarray().ravel()
+
+    def _space(self, S):
+        """Functions of set S: unknown columns (0-based; junction functions included) and, per slot row,
+        their index in that list (-1: none) and sign."""
+        a = np.abs(S.dof.astype(np.int64)) - 1
+        cols = np.unique(a[a >= 0])
+        idx = np.where(a >= 0, np.searchsorted(cols, np.maximum(a, 0)), -1)
+        return S.off + cols, idx, np.sign(S.dof)
+
+    def _assemble(self, B, C, T):
+        """Sparse <f_B, T f_C> over the triangles of B and C (T: per-triangle table, keyed like B.tri)."""
+        import scipy.sparse as sp
+        cb, ib, sb = self._space(B)
+        cc, ic, sc = self._space(C)
+        rowsC = {}
+        for i, t in enumerate(C.tri):
+            rowsC.setdefault(t, []).append(i)
+        R, K, V = [], [], []
+        for i, t in enumerate(B.tri):
+            u = np.flatnonzero(ib[i] >= 0)
+            for j in rowsC.get(t, ()):
+                v = np.flatnonzero(ic[j] >= 0)
+                if len(u) and len(v):
+                    r, c = np.meshgrid(ib[i][u], ic[j][v], indexing='ij')
+                    R.append(r.ravel())
+                    K.append(c.ravel())
+                    V.append((np.outer(sb[i][u], sc[j][v])*T[t][np.ix_(u, v)]).ravel())
+        return sp.csc_matrix((np.concatenate(V).astype(complex), (np.concatenate(R), np.concatenate(K))),
+                             shape=(len(cb), len(cc))), cb, cc
+
+    def _tables(self, tri):
+        """Per-triangle Gram tables {t: (G_t, X_t)} for the triangles tri (cached)."""
+        new = [t for t in np.unique(tri) if t not in self._grams]
+        if new:
+            Gt, Xt = self._gram_tri(np.array(new))
+            self._grams.update({t: (g, x) for t, g, x in zip(new, Gt, Xt)})
+        return self._grams
 
     def _gram(self, B):
         """Sparse LU of the RT Gram G = <f, f> and the mixed Gram X = <f, n x f> of set B (self pairs:
@@ -664,6 +735,7 @@ class Model:
             d, v = sdof.ravel(), rows.ravel()
             m = d != 0
             np.add.at(b, np.abs(d[m]) - 1, np.sign(d[m])*v[m])
+        self._bcrows(b=b)
         return b
 
     def currents(self, x, r):
@@ -846,7 +918,7 @@ class Model:
             stri, scls, sdof = self.slots[r]
             cf = np.array([self._pair(A, G, r, [s for rr, s, _ in A.sides if rr == r][0]*sg,
                                       [t for rr, _, t in A.sides if rr == r][0], False)
-                           if any(rr == r for rr, _, _ in A.sides) else np.zeros(6) for A in self.sets])
+                           if any(rr == r for rr, _, _ in A.sides) and A.bc is None else np.zeros(6) for A in self.sets])
             assert not cf[:, [NL, NK]].any(), 'gap with n x rows'
             fv = (pos[stri][:, None]*self.nbf + np.arange(self.nbf))
             v = cf[scls, L][:, None]*Lf[fv] + cf[scls, K][:, None]*Kf[fv]
@@ -858,6 +930,7 @@ class Model:
                 for rr, sa, ta in A.sides:
                     if rr == r:
                         b[A.off + idx] -= 0.5*ta*cf[c, K]*g.V*fl/ETA0
+        self._bcrows(b=b)
         return b
 
     def port(self, g, order=0, nthreads=0):

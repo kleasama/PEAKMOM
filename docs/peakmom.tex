@@ -1459,8 +1459,8 @@ gives a half (its edge function $l$, sign $s$). No line charge in any region:
 \end{equation}
 $H_r^X$: the $X$ halves with a side ($\sigma\ne0$) in $r$. Junction functions: a $\pm1$ basis of the null
 space (exact rational elimination), $p$ per basis vector (Gauss point $q$ along the global edge direction),
-numbered after all sets; a set triangle gets an extra slot row if its slot is taken. IBC/GIBC halves: EFIE
-rows only ($\vc M$ follows each half by Eq.~\eqref{eq:ibcM}); CFIE, MFIE refused. Curved: one mid node per edge (Section~\ref{sec:stl}).
+numbered after all sets; a set triangle gets an extra slot row if its slot is taken. IBC/GIBC face halves: EFIE
+rows only ($\vc M$ follows each half by Eq.~\eqref{eq:ibcM}); CFIE, MFIE refused. Interface metal: Eq.~\eqref{eq:ifimp}. Curved: one mid node per edge (Section~\ref{sec:stl}).
 \begin{table}[H]
 \centering
 \caption{Junction functions per edge and checks (k$_0=2$; far error relative L2).}\label{tab:junction}
@@ -1475,6 +1475,7 @@ D and PEC in one interface (rim) & 1 J & PEC rim at a part edge: two parts = one
  & & gmsh, fictitious disc: Mie $4.1\cdot10^{-2}$ (uncut $3.9\cdot10^{-2}$); curved $p=1$: $7.3\cdot10^{-4}$ ($5.6\cdot10^{-4}$)\\
  & & gmsh hemispheres $\varepsilon_r$ 2.5, 4: reciprocity $10^{-12}$, optical theorem $2\cdot10^{-5}$\\
 D dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$; test bound $3\cdot10^{-2}$)\\
+D and IBC/GIBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:ifimp}); thin cap vs PMCHWT shell (Table~\ref{tab:ifimp})\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1485,28 +1486,41 @@ of these two regions, EFIE form. Classic composite form (system T, Table~\ref{ta
 the D triangles, EFIE per side on the metal triangles. The mean sets are on the D triangles. An edge of a
 D and a metal triangle (rim) is a junction function (Eq.~\eqref{eq:junction}):
 on the metal triangle it is $+\bar{\vc J}$ on side $a$ and $-\bar{\vc J}$ on side
-$b$, so each side current flows from the D face into the metal. $\bar{\vc M}$ has no rim unknown (zero on
-PEC). Rows: Eq.~\eqref{eq:rows} with D weights. $\vc J_1$ and $\vc J_2$ radiate in one region each, so
-their block is zero. Equal media: $\vc J_1+\vc J_2$ equals the sheet current. IBC/GIBC metal: $\vc M$ of
-each side from $\vc J_1$, $\vc J_2$ (Eq.~\eqref{eq:ibcM}). Beside D triangles $|Z|\le Z_{\max}=1\,\Omega$
-(\code{ZMAX}): the H rows of the D triangles see $L(\hat{\vc n}\times\vc f)$ without line charges
-(Table~\ref{tab:ibcm}); the error grows linearly in $Z$ (Table~\ref{tab:ifimp}). The guard also holds at
-junction edges of separate parts. A closed IBC/GIBC interface has no D rows and is exact. $Z$ must be
-symmetric (reciprocal).
+$b$, so each side current flows from the D face into the metal. $\bar{\vc M}$ has no rim unknown on PEC
+(on IBC/GIBC: one, Eq.~\eqref{eq:ifimp}). Rows: Eq.~\eqref{eq:rows} with D weights. $\vc J_1$ and $\vc J_2$ radiate in one region each, so
+their block is zero. Equal media: $\vc J_1+\vc J_2$ equals the sheet current. IBC/GIBC metal: RT
+unknowns $\vc M_1$, $\vc M_2$ (side $a$, $b$) beside $\vc J_1$, $\vc J_2$; each $\vc M_s$ radiates in its own region like
+any $\vc M$. The impedance enters only through identity (Gram) terms, Galerkin form of Eq.~\eqref{eq:ibcM}:
+\begin{equation}
+\langle\vc t,\vc m_s\rangle=\sum_jc_{sj}\,\langle\vc t,\hat{\vc n}\times\vc J_j\rangle,\qquad
+\text{EFIE}_s:\ \ldots+\tau_s\langle\vc t,\hat{\vc n}\times\vc m_s\rangle
+\label{eq:ifimp}
+\end{equation}
+(coefficients $i_{4nK}$, $i_{4K}$; no field term, zero right-hand side). The rim edge of $\vc M_s$ is a junction
+function (Eq.~\eqref{eq:junction}); its row is Eq.~\eqref{eq:ifimp} only (\code{Model.\_bcrows}: Gram rows on the metal
+triangles, the D half is not tested). So thin films, stacks and bare metal differ only in $c_{sj}$. No $|Z|$ guard;
+the guard (\code{ZMAX}) stays at junction edges of separate parts (closed faces keep the map of Eq.~\eqref{eq:ibcM}).
+$Z=0$: no $\vc M$ sets (PEC, bitwise). Full-geometry check (Table~\ref{tab:ifimp}): thin cap as GIBC interface
+metal against the cap modelled as a thin PMCHWT shell. $Z$ must be symmetric (reciprocal).
 \begin{table}[H]
 \centering
-\caption{Impedance metal in an interface: cap $z>0.5$ on a sphere $\varepsilon_r=2.5$, $k_0=1$, flat $p=1$
-(test \code{model}). Energy error $e=(P_{\rm ext}-P_{\rm sca})/P_{\rm sca}$ for a lossless (reactive) cap.}\label{tab:ifimp}
+\caption{Impedance metal in an interface (Eq.~\eqref{eq:ifimp}; test \code{model}, measured). Energy: cap $z>0.5$
+on a sphere $\varepsilon_r=2.5$, $k_0=1$, flat $p=1$, lossless cap; $e=(P_{\rm ext}-P_{\rm sca})/P_{\rm sca}$.
+Thin cap: hemisphere, $\varepsilon_r=1+2000\,\ii$, $t=0.01$, $k_0=1$, equal media, octahedral sphere, flat $p=2$; near $\vc E$
+at $r=1.6$ against the thin PMCHWT shell (closed thin shell vs open sheet: about $t$).}\label{tab:ifimp}
 \begin{tabular}{@{}lll@{}}
 \toprule
 case & level 1 & level 2\\
 \midrule
 PEC cap & $e=3.45\cdot10^{-2}$ & $1.04\cdot10^{-2}$\\
-IBC $Z_s=1i\,\Omega$, $e-e_{\rm PEC}$ & $2.3\cdot10^{-3}$ & $1.6\cdot10^{-3}$ ($Z_s=0.025i$: $4\cdot10^{-5}$)\\
-GIBC $Z=1i\,[1,0.3;0.3,1]\,\Omega$, $e-e_{\rm PEC}$ & $2.9\cdot10^{-3}$ & $1.9\cdot10^{-3}$\\
+IBC $Z_s=1i\,\Omega$, $e-e_{\rm PEC}$ & $1.6\cdot10^{-3}$ & $7.7\cdot10^{-4}$ ($Z_s=0.025i$: $1.9\cdot10^{-5}$)\\
+GIBC $Z=1i\,[1,0.3;0.3,1]\,\Omega$, $e-e_{\rm PEC}$ & $2.1\cdot10^{-3}$ & $1.0\cdot10^{-3}$\\
 IBC $Z_s=0$ & PEC (bitwise) & \\
-closed IBC interface, $Z_s=150-150i$ & IBC face ($4\cdot10^{-16}$) & \\
-closed GIBC interface, thin lossy stack & GIBC face (0) & \\
+closed IBC interface, $Z_s=150-150i$, $k_0=1.3$, curved $p=2$ & series $1.4\cdot10^{-3}$ (face $1.3\cdot10^{-3}$) & \\
+closed GIBC interface, thin lossy stack, curved $p=2$ & GIBC face $1.7\cdot10^{-6}$ & \\
+thin cap: interface metal & & $1.8\cdot10^{-2}$ (level 3: $7.3\cdot10^{-3}$)\\
+thin cap: open GIBC sheet & & $2.6\cdot10^{-2}$ (level 3: $1.4\cdot10^{-2}$)\\
+thin cap: map of Eq.~\eqref{eq:ibcM} (faces) & & (level 3: $0.23$)\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1522,6 +1536,7 @@ mean $\bar{\vc J}$ & D, and rim on metal & $1,-1$ & $E_a-E_b$ (PMCHWT)\\
 mean $\bar{\vc M}$ & D, and rim on PMC & $1,-1$ & $H_a-H_b$ (PMCHWT)\\
 side $\vc J_1$, $\vc J_2$ & metal inner edges & $1,0$; $0,1$ & EFIE$_a$, EFIE$_b$\\
 side $\vc M_1$, $\vc M_2$ & PMC inner edges & $1,0$; $0,1$ & dual\\
+side $\vc M_1$, $\vc M_2$ & IBC/GIBC, and rim & $1,0$; $0,1$ & Eq.~\eqref{eq:ifimp}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1553,7 +1568,7 @@ $I=\int_c\hat{\boldsymbol\nu}\cdot(\vc J_1+\vc J_2)\,dl$, $Z_{in}=-V/I$, $P_{in}
 
 Impedance faces (\code{Face(kind, plus, minus, z=)}): \code{IBC}, $\vc E_t=Z_s\hat{\vc n}_s\times\vc H$
 (Leontovich); \code{GIBC}, $\vc E_{t,a}=Z_{11}\vc J_a+Z_{12}\vc J_b$, $\vc E_{t,b}=Z_{21}\vc J_a+Z_{22}\vc J_b$
-($\vc J$: outward current of the side). No $\vc M$ unknowns: $\vc M$ of side $s$ is a map of the $\vc J$ sets,
+($\vc J$: outward current of the side). Faces (interfaces: Eq.~\eqref{eq:ifimp}) have no $\vc M$ unknowns: $\vc M$ of side $s$ is a map of the $\vc J$ sets,
 \begin{equation}
 \vc m_s=\sum_jc_{sj}\,\hat{\vc n}\times\vc J_j,\qquad c_{sj}=-\tau_sZ_{sj}/\eta_0\quad(\text{IBC: }Z=Z_s).
 \label{eq:ibcM}
@@ -1862,9 +1877,9 @@ Copper loss: drop of $P_{rad}+P_{sub}$.}\label{tab:patchcu}
 \toprule
 cell & PEC & copper & reference\\
 \midrule
-1 & $13.82-13.02\,\ii$ & $13.74-13.01\,\ii$ & $13.68-13.01\,\ii$\\
-0.5 & $16.46-14.13\,\ii$ & $16.37-14.06\,\ii$ & $16.32-14.06\,\ii$\\
-loss (1) & -- & 0.007 & 0.008\\
+1 & $13.82-13.02\,\ii$ & $13.73-13.02\,\ii$ & $13.68-13.01\,\ii$\\
+0.5 & $16.46-14.13\,\ii$ & $16.35-14.07\,\ii$ & $16.32-14.06\,\ii$\\
+loss (1) & -- & 0.008 & 0.008\\
 \bottomrule
 \end{tabular}
 \end{table}
