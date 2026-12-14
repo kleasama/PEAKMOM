@@ -467,7 +467,7 @@ class Impedance(unittest.TestCase):
     def test_npol_faces(self):
         """EFIE Stack faces against the exact shell (Eq. npol): coat mu 4, t 0.05 (GIBC face, de-embedded) < 6e-2
         (4.1e-2); coat eps 2 + 0.2i on PEC (IBC face) < 5e-3 (3.4e-3); the IBC face with the field on its minus
-        side = the plus-side face (1e-10)."""
+        side = the plus-side face (1e-10).  Impedance metal with a rim: no correction."""
         t = 0.05
         m = mo.Model(self.k0, [(1, 1), (1, 1)])
         m.add(self.S, mo.Face('GIBC', 0, 1, z=mo.Stack([(1, 4, 0, t)])))
@@ -482,28 +482,62 @@ class Impedance(unittest.TestCase):
         ex = se.Layered(self.k0, [1.0, 1 - t], [(1, 1), (2 + 0.2j, 1)], 'pec', [PW]).far(RH)
         self.assertLess(rel(F[0], ex), 5e-3)
         self.assertLess(rel(F[1], F[0]), 1e-10)
+        m = mo.Model(self.k0, [(1, 1), (1, 1)])                       # metal with a rim: no correction
+        m.add(self.S, [mo.Face('D', 0, 1), mo.Face('GIBC', 0, 1, z=mo.Stack([(1, 4, 0, t)]))],
+              (P[T].mean(1)[:, 2] > 0).astype(int))
+        m.build()
+        self.assertFalse(any(st.npe or st.npm for st in m.sets))
+        self.assertTrue(any(st.bc for st in m.sets))
 
     def test_sheet(self):
         """Open sheet (same region on both sides): total J and M (Eq. gstc).  Closed sheet against the series:
-        Z = R (resistive), asymmetric lossy stack (one-J model off by 0.35), bounds 1.5 times the measured
-        1.26e-3, 1.25e-3.  Z = 0: J of the PEC sheet, M = 0.  Open lossless asymmetric cap: optical theorem and
-        reciprocity (measured 1e-15); beside a lossless EFIE IBC sphere (r 0.4; RT M) 1.2e-6, 1.2e-5 = the
-        sphere alone.  Junction edge and gap refused."""
-        for z in (200.0, mo.Stack([(6, 2, 0, 0.08), (1, 1, 300, 0.004)])):
+        Z = R (resistive), Z matrix of an asymmetric lossy stack (one-J model off by 0.35), bounds 1.5 times the
+        measured 1.26e-3, 1.25e-3.  Closed Stack sheet, Eq. (npsheet): the stack against the exact shell 2.3e-2
+        (TL 4.5e-2); films t 0.01 eps 2 + 0.2i, mu 4: 6.5e-3, 5.3e-3 (TL 0.22, 0.13); lossless film: optical
+        theorem 4e-6.  Z = 0: J of the PEC sheet, M = 0.  Open lossless asymmetric cap (rim: no correction):
+        optical theorem and reciprocity (measured 1e-15); beside a lossless EFIE IBC sphere (r 0.4; RT M) 1.2e-6,
+        1.2e-5 = the sphere alone.  Junction edge, gap and a CFIE impedance face beside a closed Stack sheet
+        refused."""
+        st = mo.Stack([(6, 2, 0, 0.08), (1, 1, 300, 0.004)])
+        for z in (200.0, st.z(self.k0, (1, 1))):
             m = mo.Model(self.k0, [(1, 1)])
             m.add(self.S, mo.Face('GIBC', 0, 0, z=z))
-            Zm = z.z(self.k0, (1, 1)) if isinstance(z, mo.Stack) else z*np.ones((2, 2))
-            ref = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: Zm}).far(RH)
+            ref = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: z*np.ones((2, 2))}).far(RH)
             self.assertLess(rel(self.far(m)[1], ref), 1.9e-3)
-            self.assertEqual([s.kind for s in m.sets], ['J', 'M'] if isinstance(z, mo.Stack) else ['J'])
+            self.assertEqual([s.kind for s in m.sets], ['J'] if np.ndim(z) == 0 else ['J', 'M'])
+        ex = se.Layered(self.k0, [1.0, .92, .916], [(1, 1), (6, 2), (1 + 300j*mo.ETA0/self.k0, 1), (1, 1)], None, [PW])
+        m = mo.Model(self.k0, [(1, 1)])
+        m.add(self.S, mo.Face('GIBC', 0, 0, z=st))
+        self.assertLess(rel(self.far(m)[1], ex.far(RH)), 3.5e-2)
+        t = 0.01                                                    # films: Eq. (npsheet)
+        for lay in ((2 + 0.2j, 1, 0, t), (1, 4, 0, t)):
+            ex = se.Layered(self.k0, [1.0, 1 - t], [(1, 1), lay[:2], (1, 1)], None, [PW]).far(RH)
+            m = mo.Model(self.k0, [(1, 1)])
+            m.add(self.S, mo.Face('GIBC', 0, 0, z=mo.Stack([lay])))
+            self.assertLess(rel(self.far(m)[1], ex), 1e-2)
+            Zm = mo.Stack([lay]).z(self.k0, (1, 1))
+            self.assertGreater(rel(se.Layered(self.k0, [1.0], [(1, 1)]*2, None, [PW], sheets={1: Zm}).far(RH), ex), 0.1)
+        d, w = mo.directions()
+        m = mo.Model(self.k0, [(1, 1)])
+        m.add(self.S, mo.Face('GIBC', 0, 0, z=mo.Stack([(2, 1, 0, 0.02)])))
+        F = m.far(np.linalg.solve(m.fill(), m.rhs([mo.PlaneWave([0, 0, 1], [1, 0, 0])])), np.vstack([d, [[0, 0, 1]]]))
+        sca = w @ np.sum(abs(F[:-1])**2, 1)
+        self.assertLess(abs(4*np.pi/self.k0*F[-1, 0].imag - sca), 2e-5*sca)
+        m.add(en.curved(0.4*P, T, 2, lambda q: 0.4*UNIT(q)), mo.Face('IBC', 0, -1, 'CFIE', z=100j))
+        with self.assertRaises(AssertionError):
+            m.fill()
         X = []
         for face in (mo.Face('GIBC', 0, 0, z=0), mo.Face('PEC', 0, 0)):
             m = mo.Model(self.k0, [(1, 1)])
             m.add(self.S, face)
             X.append(self.far(m)[0])
         self.assertLess(rel(X[0], X[1]), 1e-12)
-        cap, (d, w) = P[T].mean(1)[:, 2] > 0, mo.directions()
+        cap = P[T].mean(1)[:, 2] > 0
         z = mo.Stack([(6, 2, 0, 0.3), (1.5, 1, 0, 0.2)])
+        m = mo.Model(self.k0, [(1, 1)])
+        m.add(en.curved(P, T[cap], 2, UNIT), mo.Face('GIBC', 0, 0, z=z))
+        m.build()
+        self.assertIsNone(m.sets[0].nps)                            # rim: no correction
         self.assertGreater(abs(z.z(self.k0)[0, 0] - z.z(self.k0)[1, 1]), 10)
 
         for body in (False, True):

@@ -1414,7 +1414,7 @@ face & current sets & rows\\
 \code{PEC} & one $\vc J=\hat{\vc n}_s\times\vc H$ per side $s$ that faces a region; one $\vc J$ if both sides face the same region (sheet) & EFIE, MFIE or CFIE in the region of the side; sheet: EFIE\\
 \code{PMC} & one $\vc M=\vc E\times\hat{\vc n}_s$ per side & dual: H-field IE, M-field IE or their mix\\
 \code{IBC} & one $\vc J$ (one side faces a region); EFIE: RT $\vc M$, Eq.~\eqref{eq:ifimp}; CFIE, MFIE: $\vc M$ mapped, Eqs.~\eqref{eq:ibcM}, \eqref{eq:ibcP} & EFIE, MFIE, CFIE\\
-\code{GIBC} & one $\vc J$ per side, EFIE: RT $\vc M$ per side (Eq.~\eqref{eq:ifimp}), else mapped; open sheet (both sides in one region): total $\vc J$ and $\vc M$, Eq.~\eqref{eq:gstc} & EFIE, MFIE, CFIE per side; sheet Eq.~\eqref{eq:gstc}\\
+\code{GIBC} & one $\vc J$ per side, EFIE: RT $\vc M$ per side (Eq.~\eqref{eq:ifimp}), else mapped; open sheet (both sides in one region): total $\vc J$ and $\vc M$, Eq.~\eqref{eq:gstc} (closed Stack sheet: + Eq.~\eqref{eq:npsheet}) & EFIE, MFIE, CFIE per side; sheet Eq.~\eqref{eq:gstc}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1664,10 +1664,10 @@ $\varepsilon_r=4$ & $0.62$ & $0.70$ & $0.098$\\
 \bottomrule
 \end{tabular}
 \end{table}
-Residual error (dielectric): normal polarisation, Eq.~\eqref{eq:npol} (interface metal only).
+Residual error (dielectric): normal polarisation, Eq.~\eqref{eq:npol}.
 \code{Stack(..., deembed=)} overrides the default (None: faces yes, interface metal no).
 
-Normal polarisation (\code{Stack.npol}, interface metal; \code{Model.\_npol}). The TL keeps only
+Normal polarisation (\code{Stack.npol}; \code{Model.\_npol}, \code{Model.\_npsheet}; closed impedance surfaces only). The TL keeps only
 $\partial_n\vc E_t=-i\omega\mu\,\hat{\vc n}\times\vc H_t$; the missing term $\nabla_tE_n$ adds to the jump. $D_n$, $B_n$
 are linear across the stack (no free charge), $D_n^a=\nabla\cdot\vc J_a/(i\omega)$, $D_n^b=-\nabla\cdot\vc J_b/(i\omega)$
 (dual for $B_n$, $\vc M$). A zero-thickness sheet on side $a$ of the TL adds
@@ -1685,19 +1685,53 @@ constant, $B_n\approx0$: $\alpha=\sum t_l/\varepsilon_l$ per side, $\beta=0$; ba
 $\vc E_a-\delta\vc E=Z_{11}(\vc J_a-\hat{\vc n}\times\delta\vc H)+Z_{12}\vc J_b$:
 side $a$ adds $-XG^{-1}D_\alpha\vc x/(ik_0)-z_{11}D_\beta\vc x/(ik_0)$, side $b$ adds $+z_{21}D_\beta\vc x/(ik_0)$
 (IBC side $b$: $+XG^{-1}D_\alpha\vc x/(ik_0)$); $D=\langle\nabla\cdot\vc t,\nabla\cdot\vc f\rangle$, and
-$\langle\vc t,\hat{\vc n}\times\nabla_t\psi\rangle$ by the RT projection $XG^{-1}$ (Eq.~\eqref{eq:ibcP}). Open metal: the rim term $\oint\psi\,\vc f\cdot\hat{\boldsymbol\nu}$ is dropped ($\psi=0$ at the rim;
-not validated). EFIE faces as interfaces; CFIE, MFIE faces and the open sheet: not yet. Unit sphere, $k_0=1.3$, against the exact shell (far field):
+$\langle\vc t,\hat{\vc n}\times\nabla_t\psi\rangle$ by the RT projection $XG^{-1}$ (Eq.~\eqref{eq:ibcP}). EFIE faces as
+interfaces; CFIE, MFIE faces: not yet. Open form (Eq.~\eqref{eq:gstc}, both sides in one region): the side currents
+come from the mean fields $\bar{\vc E}$, $\bar{\vc H}$ (mean of the two side limits, incident field included),
+\begin{equation}
+\begin{gathered}
+\vc J_{a,b}=\tfrac12(\vc J\pm2\hat{\vc n}\times\bar{\vc H}),\qquad \vc m_{a,b}=\tfrac12(\vc m\mp2\hat{\vc n}\times\bar{\vc E}/\eta_0),\\
+\Delta\vc E_a=\det(Z)(\vc J-\hat{\vc n}\times\delta\vc H)+(Z_{11}-Z_{12})\hat{\vc n}\times\vc M+(Z_{22}-Z_{12})\,\delta\vc E,\\
+\Delta\vc H_a=\vc M+(Z_{12}-Z_{22})\hat{\vc n}\times\vc J+\hat{\vc n}\times\delta\vc E+(Z_{11}-Z_{12})\,\delta\vc H,
+\end{gathered}
+\label{eq:npsheet}
+\end{equation}
+with $\delta\vc E$, $\delta\vc H$ of Eq.~\eqref{eq:npol}. $\hat{\vc n}\times\bar{\vc H}$, $\hat{\vc n}\times\bar{\vc E}$: RT projection
+$G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the missing scalar part of $nL$ is a surface
+curl, no divergence); one more coefficient set in the same fill ($Z_M$; refused beside a CFIE, MFIE impedance
+face). $\Delta$ may be small (thin film: $Z_{11}\approx Z_{12}$): no division by it.
+Rim: the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there
+(Table~\ref{tab:rim}); it is used on closed impedance surfaces only (\code{\_closed}), both forms.
+\begin{table}[H]
+\centering
+\caption{Thin hemispherical cap (flat $p=2$, octasphere level $L$, $k_0=1$) against the PMCHWT shell: near $\vc E$ at
+$r=1.6$ (scripts, measured).}\label{tab:rim}
+\begin{tabular}{@{}llll@{}}
+\toprule
+film & form & $L=1$, 2, 3 & Eq.~\eqref{eq:npol} at the rim ($L=2$)\\
+\midrule
+$\varepsilon_r=2+0.2i$, $t=0.02$ & open sheet & 0.23, 0.23, 0.24 & 3.0\\
+ & interface (D + GIBC) & 2.7, 0.70, 0.29 & 4.9\\
+$\varepsilon_r=1+2000i$, $t=0.01$ & open sheet & $9.3\cdot10^{-2}$, $6.5\cdot10^{-2}$, $3.3\cdot10^{-2}$ & $3.8\cdot10^{-2}$\\
+ & interface (D + GIBC) & $5.9\cdot10^{-2}$, $2.7\cdot10^{-2}$, $1.6\cdot10^{-2}$ & $4.0\cdot10^{-2}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Interface metal with a dielectric stack (large $|Z|$) converges slowly at the rim: for a film in one region use the
+open sheet. Unit sphere, $k_0=1.3$, against the exact shell (far field):
 \begin{table}[H]
 \centering
 \caption{Normal-polarisation term (Eq.~\eqref{eq:npol}): far-field error against the exact shell. Series:
-sheet in the series (no mesh). MoM: closed interface, curved $p=2$, level 1 (test \code{model}).}\label{tab:npol}
+sheet in the series (no mesh). MoM: closed interface or open form (Eq.~\eqref{eq:npsheet}),
+curved $p=2$, level 1 (test \code{model}).}\label{tab:npol}
 \begin{tabular}{@{}lllll@{}}
 \toprule
 case & $t$ & TL & TL + Eq.~\eqref{eq:npol} & MoM\\
 \midrule
 shell $\varepsilon_r=2+0.2i$ (de-embedded) & 0.05 & 0.20 & $4.0\cdot10^{-2}$ & $3.8\cdot10^{-2}$\\
- & 0.01 & 0.23 & $8.1\cdot10^{-3}$ & \\
+ & 0.01 & 0.23 & $8.1\cdot10^{-3}$ & open: $6.5\cdot10^{-3}$\\
 shell $\varepsilon_r=4$; $\mu_r=4$ & 0.05 & 0.10; 0.11 & $4.1\cdot10^{-2}$; $4.2\cdot10^{-2}$ & $4.0\cdot10^{-2}$; $4.1\cdot10^{-2}$\\
+shell $\mu_r=4$, open form & 0.05; 0.01 & 0.11; 0.13 & & $4.0\cdot10^{-2}$; $5.3\cdot10^{-3}$\\
 shell $\varepsilon_r=20+2i$ & 0.05; 0.005 & $9.6\cdot10^{-3}$; $2.6\cdot10^{-2}$ & $1.7\cdot10^{-2}$; $4.6\cdot10^{-3}$ & \\
 shell $\sigma=100$ & 0.01 & $8.6\cdot10^{-4}$ & $8.7\cdot10^{-4}$ & \\
 coat on PEC (IBC) $\varepsilon_r=2+0.2i$ & 0.05; 0.02 & $7.7\cdot10^{-2}$; $2.9\cdot10^{-2}$ & $3.9\cdot10^{-3}$; $5.9\cdot10^{-4}$ & $3.4\cdot10^{-3}$\\
@@ -1707,8 +1741,8 @@ coat on PEC (IBC) $\mu_r=4$ & 0.05 & 0.16 & $8.9\cdot10^{-3}$ & $8.2\cdot10^{-3}
 \end{table}
 TL alone: error about $0.4/\varepsilon_r$, the same for any $t$. With Eq.~\eqref{eq:npol}: $O(t)$ (shell), $O(t^2)$ (coat on PEC).
 Test \code{model}: Stack limits (Leontovich, thick layer, thin sheet, reciprocity, reversal); IBC, IBC stack,
-GIBC, open sheet against the series; open lossless asymmetric cap: optical theorem, reciprocity
-($10^{-15}$); $Z=0$ sheet = PEC sheet, $\vc M=0$; CFIE, MFIE flat and curved $p=1$--3; zero impedance equals PEC (bitwise). Unit sphere, $k_0=1.3$, curved $p=2$,
+GIBC, open sheet against the series; closed Stack sheet (open form) against the exact shell; open lossless
+asymmetric cap: optical theorem, reciprocity ($10^{-15}$); $Z=0$ sheet = PEC sheet, $\vc M=0$; CFIE, MFIE flat and curved $p=1$--3; zero impedance equals PEC (bitwise). Unit sphere, $k_0=1.3$, curved $p=2$,
 far-field error:
 \begin{table}[H]
 \centering

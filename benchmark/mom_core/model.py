@@ -174,6 +174,12 @@ def _merge(P, tol):
     return connected_components(coo_matrix((np.ones(len(ij)), ij.T), (len(P), len(P))), directed=False)[1]
 
 
+def _closed(T):
+    """True if each edge of the triangles T (corner ids) has two of them: no rim."""
+    e = np.sort(T[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), 1)
+    return bool((np.unique(e, axis=0, return_counts=True)[1] == 2).all())
+
+
 def _gstc(z):
     """Open GIBC sheet rows (z = Z/ETA0, symmetric): (two currents?, (w, cs, cx) of the J row, of the M row),
     Eq. (gstc), each over its largest coefficient.  z = c ones (resistive sheet): one J, E_a = c J."""
@@ -221,6 +227,8 @@ class _Set:
         self.bc = None                  # impedance M set (RT unknowns): rows <t, M> = sum c <t, n x J_j> over (j, c)
         self.mown = None                # J set of impedance metal: index of its own-side M set (E_t = tau n x M)
         self.npe, self.npm = (), ()     # impedance M rows: normal polarisation, Eq. (npol): (set, coefficient)
+        self.nps = None                 # closed open-form Stack sheet J set: (alpha_a, alpha_b, beta_a, beta_b)
+        self.ops = None                 # its operators (_npops)
 
 
 class Model:
@@ -295,7 +303,7 @@ class Model:
             for j, m, s_ in side:
                 out[m - n0].bc = tuple((js[i], c) for i, c in enumerate(bc[s_]) if c != 0)
                 out[j - n0].mown = m
-            if isinstance(z, Stack):                           # normal polarisation, Eq. (npol)
+            if isinstance(z, Stack) and _closed(S.T[metal]):  # normal polarisation, Eq. (npol): no rim
                 aa, ab, ba, bb = z.npol(self.k0, self.media[b] if de and imp[0].kind == 'GIBC' else None)
                 if imp[0].kind == 'IBC':
                     for j, m, s_ in side:
@@ -347,6 +355,8 @@ class Model:
             new = [_Set(kd, face, sides, tri, dof, S.N, edge, S.flux) for kd, sides in kinds]
             for st, zm in zip(new, zmaps*len(new)):
                 st.zmap, st.zsh, st.proj = zm, zsh, bool(zm)    # CFIE/MFIE faces: m by RT projection
+            if zsh is not None and isinstance(face.z, Stack) and len(new) == 2 and _closed(S.T):
+                new[0].nps = face.z.npol(self.k0, self.media[face.minus] if face.z.deembed is not False else None)
             self.sets += new
         nj = self._junctions()
         off = 0
@@ -574,9 +584,13 @@ class Model:
             self.build()
         Z = np.zeros((self.N, self.N), complex, order='F')
         pro = self.cproj.any()
-        Zm = np.zeros((self.N, self.N), complex, order='F') if pro else None   # Z_M: RT source m
-        coef = np.concatenate([self.coef, self.cproj], -1) if pro else self.coef
+        nps = [a for a, A in enumerate(self.sets) if A.nps is not None]
+        assert not (pro and nps), 'closed Stack sheet with a CFIE/MFIE impedance face'
+        Zm = np.zeros((self.N, self.N), complex, order='F') if pro or nps else None   # Z_M: RT source m
+        coef = np.concatenate([self.coef, self.cproj if pro else self._cavg(nps)], -1) if Zm is not None else self.coef
         self.sec = en.fill(Z, self.S, self.k, self.slots, coef, order, nthreads, None, Zm)
+        for a in nps:                                           # Zm rows: n x t tested mean fields
+            self._npsheet(Z, a, Zm)
         if pro:                                                 # Z_J += c Z_M G^-1 X
             for B in self.sets:
                 if B.proj:
@@ -620,6 +634,67 @@ class Model:
                     V = Dm.toarray() if sp is not None else Dm
                     V = -(X @ solve(V)) if proj else V
                     Z[np.ix_(ca, cc)] += c/(1j*self.k0)*V
+
+    def _cavg(self, nps):
+        """Z_M coefficients of the sheets nps: J row <n x t, H>, M row <n x t, E>/ETA0, mean of the two sides
+        (no jump term), sources of all sets in the region."""
+        c = np.zeros_like(self.cproj)
+        for a in nps:
+            r = self.sets[a].sides[0][0]
+            e = self.eta[r]/ETA0
+            for b, B in enumerate(self.sets):
+                sb = [s for rr, s, _ in B.sides if rr == r and s]
+                if sb and B.kind == 'J':
+                    c[r, a, b, NK], c[r, a + 1, b, NL] = sb[0], sb[0]*e
+                elif sb:
+                    c[r, a, b, NL], c[r, a + 1, b, NK] = -sb[0]/e, sb[0]
+        return c
+
+    def _npops(self, a):
+        """Sheet J set a (M set a + 1): rows ia, ib; G^-1 (solve), X, D; row weights w; mean and half difference
+        of alpha, beta (cached)."""
+        A, B = self.sets[a], self.sets[a + 1]
+        if A.ops is None:
+            tab = self._tables(A.tri)
+            T = {t: tab[t] for t in np.unique(A.tri)}
+            mats = []
+            for q in range(3):
+                R, K, V, ia, _ = self._triplets(A, A, {t: v[q] for t, v in T.items()})
+                M = np.zeros((len(ia), len(ia)), complex)
+                np.add.at(M, (R, K), V)
+                mats.append(M)
+            ib = self._space(B)[0]
+            assert np.array_equal(ib - B.off, ia - A.off)
+            G, X, D = mats
+            z, (aa, ab, ba, bb) = A.zsh, A.nps
+            n, d, det = np.abs(z).max(), z[0, 0] - 2*z[0, 1] + z[1, 1], z[0, 0]*z[1, 1] - z[0, 1]**2
+            s = max(abs(d), abs(det), abs(z[0, 0] - z[0, 1]))/n                 # row scales of _gstc
+            t = max(abs(d), 1, abs(z[0, 1] - z[1, 1]))/n
+            ik = 1j*self.k0*n
+            w = ((z[0, 1] - z[1, 1])/(ik*s), det/(ik*s), -1/(ik*t), -(z[0, 0] - z[0, 1])/(ik*t))
+            A.ops = (ia, ib, lambda V: np.linalg.solve(G, V), X, D, w,
+                     ((aa + ab)/2, (aa - ab)/2, (ba + bb)/2, (ba - bb)/2))
+        return A.ops
+
+    def _npsheet(self, Z, a, Zm, h=None):
+        """Normal-polarisation rows of a closed Stack sheet in the open form (J set a, M set a + 1; rows of
+        _sheet), Eq. (npsheet).  Side currents from the mean fields: Delta = J1 - J2 = -2 G^-1 (<n x t, H_s> +
+        <n x t, H_i>), Sigma = m1 - m2 = -2 G^-1 (<n x t, E_s> - <n x t, E_i>) (scattered parts: Zm rows);
+        De = D (abar j + adif Delta), Dm = D (bbar m + bdif Sigma); J row + w1 De + w2 X G^-1 Dm, M row
+        + w3 X G^-1 De + w4 Dm.  h = (hi, ei): incident parts only, returned for the rhs."""
+        ia, ib, solve, X, D, w, (ab_, ad, bb_, bd) = self._npops(a)
+        if h is None:
+            De, Dm = ad*(D @ (-2*solve(Zm[ia]))), bd*(D @ (-2*solve(Zm[ib])))
+            De[:, ia] += ab_*D
+            Dm[:, ib] += bb_*D
+        else:
+            De, Dm = (ad*(D @ (-2*solve(h[0]))))[:, None], (bd*(D @ (2*solve(h[1]))))[:, None]
+        rj = w[0]*De + w[1]*(X @ solve(Dm))
+        rm = w[2]*(X @ solve(De)) + w[3]*Dm
+        if h is None:
+            Z[ia] += rj
+            Z[ib] += rm
+        return rj[:, 0], rm[:, 0]
 
     def _bcrows(self, Z=None, b=None):
         """Rows of the rim functions of impedance M sets: their impedance rows only (Gram terms; the D half
@@ -783,6 +858,18 @@ class Model:
             d, v = sdof.ravel(), rows.ravel()
             m = d != 0
             np.add.at(b, np.abs(d[m]) - 1, np.sign(d[m])*v[m])
+            for a, A in enumerate(self.sets):                      # closed Stack sheets: incident mean fields
+                if A.nps is None or A.sides[0][0] != r:
+                    continue
+                h, on = np.zeros((2, self.N), complex), scls == a
+                d = sdof[on].ravel()
+                for i, comp in enumerate((3, 2)):
+                    v = V[comp][[pos[t] for t in stri[on]]].ravel()
+                    np.add.at(h[i], np.abs(d[d != 0]) - 1, np.sign(d[d != 0])*v[d != 0])
+                ia, ib = self._npops(a)[:2]
+                rj, rm = self._npsheet(None, a, None, (h[0, ia], h[1, ia]))
+                b[ia] -= rj
+                b[ib] -= rm
         self._bcrows(b=b)
         return b
 

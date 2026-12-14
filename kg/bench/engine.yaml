@@ -89,8 +89,9 @@
   src: [benchmark/mom_core/model.py#Stack, benchmark/mom_core/model.py#medium]
   tests: [bench.model_check]
 - id: bench.npol
-  is: "normal polarisation of a Stack (D_n, B_n linear): div-div Gram + RT projection in interface M rows"
-  doc: [sec:model, eq:npol, tab:npol]
-  src: [benchmark/mom_core/model.py#npol, benchmark/mom_core/model.py#_npol, benchmark/mom_core/model.py#_gram_tri]
+  is: "Stack normal polarisation (div-div Gram, RT projection); interface, open form; closed surfaces only"
+  doc: [sec:model, eq:npol, eq:npsheet, tab:npol, tab:rim]
+  src: [benchmark/mom_core/model.py#npol, benchmark/mom_core/model.py#_npol, benchmark/mom_core/model.py#_npsheet,
+        benchmark/mom_core/model.py#_cavg, benchmark/mom_core/model.py#_closed, benchmark/mom_core/model.py#_gram_tri]
   uses: [bench.stack, bench.interface]
   tests: [bench.model_check]
