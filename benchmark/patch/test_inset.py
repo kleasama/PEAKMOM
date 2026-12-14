@@ -92,7 +92,7 @@ class Patch(unittest.TestCase):
         np.testing.assert_allclose([r['rad'], r['sub']], FROZEN[1:], rtol=1e-8)
 
     def test_copper(self):
-        """Copper 35 um (GIBC) = bare copper (IBC, Leontovich) to 1e-8 (GIBC normal polarisation 4.5e-9); Y_in
+        """Copper 35 um (GIBC) = bare copper (IBC, Leontovich) to 1e-12 (metal with a rim: no Eq. npol); Y_in
         moves from PEC by 0.1-0.5 % (measured 0.24 %, cells 2 mm)."""
         Y = []
         for copper, face in ((0, None), (0.035, None), (0, mo.Face('IBC', 0, 1, z=mo.Stack(back=(ip.SIGMA, 1))))):
@@ -100,7 +100,7 @@ class Patch(unittest.TestCase):
             if face:
                 m.parts[0][1][1] = face
             Y.append(m.current(np.linalg.solve(m.fill(), m.rhs([g])), g))
-        self.assertLess(abs(Y[1]/Y[2] - 1), 1e-8)
+        self.assertLess(abs(Y[1]/Y[2] - 1), 1e-12)
         self.assertTrue(1e-3 < abs(Y[1]/Y[0] - 1) < 5e-3)
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
             ip.main(['--cell', '2', '--copper', '0.035', '--no-power', '--json', f'{d}/r.json'])
