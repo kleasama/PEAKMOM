@@ -1413,8 +1413,8 @@ face & current sets & rows\\
 \code{D} & $\vc J$, $\vc M$, shared by both sides & PMCHWT: E row ($\vc J$), H row ($\vc M$), summed over the sides\\
 \code{PEC} & one $\vc J=\hat{\vc n}_s\times\vc H$ per side $s$ that faces a region; one $\vc J$ if both sides face the same region (sheet) & EFIE, MFIE or CFIE in the region of the side; sheet: EFIE\\
 \code{PMC} & one $\vc M=\vc E\times\hat{\vc n}_s$ per side & dual: H-field IE, M-field IE or their mix\\
-\code{IBC} & one $\vc J$ (one side faces a region); $\vc M$ mapped, Eqs.~\eqref{eq:ibcM}, \eqref{eq:ibcP} & EFIE, MFIE, CFIE\\
-\code{GIBC} & one $\vc J$ per side, $\vc M$ per side mapped; open sheet (both sides in one region): total $\vc J$ and $\vc M$, Eq.~\eqref{eq:gstc} & EFIE, MFIE, CFIE per side; sheet Eq.~\eqref{eq:gstc}\\
+\code{IBC} & one $\vc J$ (one side faces a region); EFIE: RT $\vc M$, Eq.~\eqref{eq:ifimp}; CFIE, MFIE: $\vc M$ mapped, Eqs.~\eqref{eq:ibcM}, \eqref{eq:ibcP} & EFIE, MFIE, CFIE\\
+\code{GIBC} & one $\vc J$ per side, EFIE: RT $\vc M$ per side (Eq.~\eqref{eq:ifimp}), else mapped; open sheet (both sides in one region): total $\vc J$ and $\vc M$, Eq.~\eqref{eq:gstc} & EFIE, MFIE, CFIE per side; sheet Eq.~\eqref{eq:gstc}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1459,8 +1459,8 @@ gives a half (its edge function $l$, sign $s$). No line charge in any region:
 \end{equation}
 $H_r^X$: the $X$ halves with a side ($\sigma\ne0$) in $r$. Junction functions: a $\pm1$ basis of the null
 space (exact rational elimination), $p$ per basis vector (Gauss point $q$ along the global edge direction),
-numbered after all sets; a set triangle gets an extra slot row if its slot is taken. IBC/GIBC face halves: EFIE
-rows only ($\vc M$ follows each half by Eq.~\eqref{eq:ibcM}); CFIE, MFIE refused. Interface metal: Eq.~\eqref{eq:ifimp}. Curved: one mid node per edge (Section~\ref{sec:stl}).
+numbered after all sets; a set triangle gets an extra slot row if its slot is taken. IBC/GIBC halves: EFIE
+rows, RT $\vc M$ halves with Eq.~\eqref{eq:ifimp} rows; CFIE, MFIE faces and open sheets refused at junction edges. Curved: one mid node per edge (Section~\ref{sec:stl}).
 \begin{table}[H]
 \centering
 \caption{Junction functions per edge and checks (k$_0=2$; far error relative L2).}\label{tab:junction}
@@ -1498,8 +1498,10 @@ any $\vc M$. The impedance enters only through identity (Gram) terms, Galerkin f
 \end{equation}
 (coefficients $i_{4nK}$, $i_{4K}$; no field term, zero right-hand side). The rim edge of $\vc M_s$ is a junction
 function (Eq.~\eqref{eq:junction}); its row is Eq.~\eqref{eq:ifimp} only (\code{Model.\_bcrows}: Gram rows on the metal
-triangles, the D half is not tested). So thin films, stacks and bare metal differ only in $c_{sj}$ (Stack metal also adds Eq.~\eqref{eq:npol}). No $|Z|$ guard;
-the guard (\code{ZMAX}) stays at junction edges of separate parts (closed faces keep the map of Eq.~\eqref{eq:ibcM}).
+triangles, the D half is not tested). So thin films, stacks and bare metal differ only in $c_{sj}$ (Stack metal also adds Eq.~\eqref{eq:npol}). EFIE IBC/GIBC faces
+(\code{Model.add(S, face)}) are one all-metal interface (de-embedded; IBC: no set on the $-1$ side), so a
+D part beside a GIBC part equals one interface ($10^{-10}$). No $|Z|$ guard. Equal parts need equal de-embedding: a Stack face part is de-embedded, labelled interface
+metal is not (\code{Stack.deembed}).
 $Z=0$: no $\vc M$ sets (PEC, bitwise). Full-geometry check (Table~\ref{tab:ifimp}): thin cap as GIBC interface
 metal against the cap modelled as a thin PMCHWT shell. $Z$ must be symmetric (reciprocal).
 \begin{table}[H]
@@ -1568,13 +1570,14 @@ $I=\int_c\hat{\boldsymbol\nu}\cdot(\vc J_1+\vc J_2)\,dl$, $Z_{in}=-V/I$, $P_{in}
 
 Impedance faces (\code{Face(kind, plus, minus, z=)}): \code{IBC}, $\vc E_t=Z_s\hat{\vc n}_s\times\vc H$
 (Leontovich); \code{GIBC}, $\vc E_{t,a}=Z_{11}\vc J_a+Z_{12}\vc J_b$, $\vc E_{t,b}=Z_{21}\vc J_a+Z_{22}\vc J_b$
-($\vc J$: outward current of the side). Faces (interfaces: Eq.~\eqref{eq:ifimp}) have no $\vc M$ unknowns: $\vc M$ of side $s$ is a map of the $\vc J$ sets,
+($\vc J$: outward current of the side). CFIE, MFIE faces (EFIE faces and interfaces: Eq.~\eqref{eq:ifimp}) have no $\vc M$ unknowns: $\vc M$ of side $s$ is a map of the $\vc J$ sets,
 \begin{equation}
 \vc m_s=\sum_jc_{sj}\,\hat{\vc n}\times\vc J_j,\qquad c_{sj}=-\tau_sZ_{sj}/\eta_0\quad(\text{IBC: }Z=Z_s).
 \label{eq:ibcM}
 \end{equation}
-The $\vc m$ column of Eq.~\eqref{eq:rows} times $c_{sj}$ goes to set $j$; own side adds $w_1\tau_a$ to $i_{4K}$
-($\vc E_t=\tau\hat{\vc n}\times\vc M$). A GIBC set enters the other region with $\sigma=0$ (columns only).
+EFIE faces: RT $\vc M$ sets with the Gram rows of Eq.~\eqref{eq:ifimp}. CFIE, MFIE faces: $\vc m$ by the RT projection
+(Eq.~\eqref{eq:ibcP}); own side adds $w_1\tau_a$ to $i_{4K}$ ($\vc E_t=\tau\hat{\vc n}\times\vc M$); a GIBC set enters the
+other region with $\sigma=0$ (columns only).
 Open sheet (both sides in one region; \code{Model.\_sheet}): RT unknowns $\vc J=\vc J_a+\vc J_b$ and
 $\vc M=-\hat{\vc n}\times(\vc E_a-\vc E_b)$; side currents $\vc J_a=\hat{\vc n}\times\vc H_a$ (definition),
 $\vc J_b=\vc J-\vc J_a$, and $\vc E_b=\vc E_a-\hat{\vc n}\times\vc M$. Fields on side $a$ are limits: each $K$
@@ -1589,10 +1592,7 @@ $\hat{\vc n}\times\vc t$ test, no twin):
 \end{equation}
 ($Z$ over $\eta_0$, $\vc M$ over $\eta_0$; each row over its largest coefficient). $Z=c\,[1,1;1,1]$
 (resistive sheet): one set $\vc J$, row $\vc E_a=c\,\vc J$ ($Z=0$: PEC sheet). Identity terms on $i_{4nK}$ ($\langle\vc t,\vc J\rangle$)
-and $i_{4K}$ ($\langle\vc t,\hat{\vc n}\times\vc M\rangle$). The H rows see the $\vc m$ of other impedance faces, so these
-use the RT projection (Eq.~\eqref{eq:ibcP}) when a two-current sheet is in the model. Junction edges and
-gaps refused. $\hat{\vc n}\times\vc J$ of
-closed faces is radiated in one of two ways:
+and $i_{4K}$ ($\langle\vc t,\hat{\vc n}\times\vc M\rangle$). Junction edges and gaps refused. Why CFIE, MFIE faces project $\vc m$:
 \begin{table}[H]
 \centering
 \caption{Radiation of the impedance $\vc m$.}\label{tab:ibcm}
@@ -1600,10 +1600,8 @@ closed faces is radiated in one of two ways:
 \toprule
 row & method & reason\\
 \midrule
-EFIE & twin surface $\hat{\vc n}\times\vc f$ (\code{en.rotated}: flat tables $\hat{\vc n}\times\vc f$,
-$\nabla\cdot(\hat{\vc n}\times\vc f)$, $-\nabla\cdot\vc f$; $p=1$ \code{NXRWG}; curved \code{NXTABLES}); one more
-library call per pair & $K(\hat{\vc n}\times\vc f)$ exact; $\langle\vc t,L(\hat{\vc n}\times\vc f)\rangle$ fine in
-the E row\\
+EFIE & RT $\vc M$ unknowns, Gram rows (Eq.~\eqref{eq:ifimp}) & all operators of an RT source exact; rims are
+junctions\\
 CFIE, MFIE & RT projection, Eq.~\eqref{eq:ibcP}; same library call & H row needs $L(\hat{\vc n}\times\vc f)$:
 the kernel source has no edge line charges; with them the line-line terms diverge (log), as
 $\hat{\vc n}\times$RT is not div-conforming\\
@@ -1618,28 +1616,26 @@ G_{mn}=\langle\vc f_m,\vc f_n\rangle,\quad X_{mn}=\langle\vc f_m,\hat{\vc n}\tim
 $\mathbf Z\mathrel{+}=c_{sj}\mathbf Z_M\mathbf G^{-1}\mathbf X$; $\mathbf Z_M$: blocks of the RT source $\vc M$ (all four
 operators exact). $\mathbf G$ sparse (\code{splu}, cached per mesh); GIBC sides share $\mathbf G^{-1}\mathbf X$. Flat
 $\mathbf G,\mathbf X$: kernel identity terms $i_{4nK}$, $i_{4K}$; curved: Gauss--Legendre $p+8$ on the collapsed
-square (kernel to $10^{-13}$). \code{pmb\_fill} takes 18 coefficients per set pair: 6 for $\vc f$, 6 for the twin
-(second call only if not zero), 6 for $\mathbf Z_M$ (second output \code{z2}). \code{far}, \code{fields},
-\code{currents} use the same $\vc m$ as the rows; \code{fields} takes $\vc H$ of the twin $\vc M$ by 4th-order
-differences of $\nabla\times\vc A_M$ (step $10^{-3}$ of the distance to the nearest node).
+square (kernel to $10^{-13}$). \code{pmb\_fill} takes 18 coefficients per set pair: 6 for $\vc f$, 6 for the $\hat{\vc n}\times\vc f$ twin
+(\code{en.rotated}; unused by the model), 6 for $\mathbf Z_M$ (second output \code{z2}). \code{far}, \code{fields},
+\code{currents} use the same $\vc m$ as the rows.
 \begin{table}[H]
 \centering
 \caption{IBC by row form, $Z_s=150-150i\,\Omega$, far-field error against the series.}\label{tab:ibcrow}
 \begin{tabular}{@{}llccc@{}}
 \toprule
-mesh & level & EFIE (twin) & CFIE & MFIE\\
+mesh & level & EFIE (RT $\vc M$) & CFIE & MFIE\\
 \midrule
-flat $p=1$ & 1, 2 & $7.3\times10^{-2}$, $1.9\times10^{-2}$ & $1.0\times10^{-1}$, $2.8\times10^{-2}$ & $1.1\times10^{-1}$, $3.2\times10^{-2}$\\
+flat $p=1$ & 1, 2 & $8.9\times10^{-2}$, $2.3\times10^{-2}$ & $1.0\times10^{-1}$, $2.8\times10^{-2}$ & $1.1\times10^{-1}$, $3.2\times10^{-2}$\\
 flat $p=2$ & 1, 2 & $6.9\times10^{-2}$, $1.9\times10^{-2}$ & $7.2\times10^{-2}$, $1.9\times10^{-2}$ & $7.2\times10^{-2}$, $1.9\times10^{-2}$\\
-curved $p=1$ & 1, 2 & $8.7\times10^{-3}$, $2.3\times10^{-3}$ & $4.4\times10^{-2}$, $1.1\times10^{-2}$ & $5.8\times10^{-2}$, $1.5\times10^{-2}$\\
-curved $p=2$ & 1, 2 & $1.3\times10^{-3}$, $8.4\times10^{-5}$ & $1.5\times10^{-3}$, $1.1\times10^{-4}$ & $1.5\times10^{-3}$, $9.9\times10^{-5}$\\
+curved $p=1$ & 1, 2 & $3.5\times10^{-2}$, $7.8\times10^{-3}$ & $4.4\times10^{-2}$, $1.1\times10^{-2}$ & $5.8\times10^{-2}$, $1.5\times10^{-2}$\\
+curved $p=2$ & 1, 2 & $1.4\times10^{-3}$, $9.2\times10^{-5}$ & $1.5\times10^{-3}$, $1.1\times10^{-4}$ & $1.5\times10^{-3}$, $9.9\times10^{-5}$\\
 curved $p=3$ & 1 & $1.2\times10^{-3}$ & $1.2\times10^{-3}$ & $1.2\times10^{-3}$\\
 \bottomrule
 \end{tabular}
 \end{table}
-Same rate for all rows; $p=1$ projection costs a constant 4--5 (RT$_1$ holds $\hat{\vc n}\times$RT$_1$ only
-in part). GIBC CFIE, curved $p=2$: $1.3\times10^{-3}$, $8.3\times10^{-5}$ (levels 1, 2). Level 3 fill:
-flat $p=1$ IBC CFIE 2.8\,s (PEC 1.5\,s); curved $p=2$ 44.5\,s (PEC 27.5\,s, IBC EFIE 46.5\,s).
+Same rate for all rows; at $p=1$ the RT$_1$ space holds $\hat{\vc n}\times$RT$_1$ only in part (constant 1--5). GIBC CFIE, curved $p=2$: $1.3\times10^{-3}$, $8.3\times10^{-5}$ (levels 1, 2). Level 3 fill:
+flat $p=1$ IBC CFIE 2.8\,s (PEC 1.5\,s); curved $p=2$ 44.5\,s (PEC 27.5\,s).
 
 \code{Stack(layers, back)}: layers $(\varepsilon_r,\mu_r,\sigma,t)$ from the $+$ side, $\varepsilon_c=\varepsilon_r+i\sigma\eta_0/k_0$
 (lengths in m), normal incidence:
@@ -1690,7 +1686,7 @@ $\vc E_a-\delta\vc E=Z_{11}(\vc J_a-\hat{\vc n}\times\delta\vc H)+Z_{12}\vc J_b$
 side $a$ adds $-XG^{-1}D_\alpha\vc x/(ik_0)-z_{11}D_\beta\vc x/(ik_0)$, side $b$ adds $+z_{21}D_\beta\vc x/(ik_0)$
 (IBC side $b$: $+XG^{-1}D_\alpha\vc x/(ik_0)$); $D=\langle\nabla\cdot\vc t,\nabla\cdot\vc f\rangle$, and
 $\langle\vc t,\hat{\vc n}\times\nabla_t\psi\rangle$ by the RT projection $XG^{-1}$ (Eq.~\eqref{eq:ibcP}). Open metal: the rim term $\oint\psi\,\vc f\cdot\hat{\boldsymbol\nu}$ is dropped ($\psi=0$ at the rim;
-not validated). Faces and the open sheet: not yet. Unit sphere, $k_0=1.3$, against the exact shell (far field):
+not validated). EFIE faces as interfaces; CFIE, MFIE faces and the open sheet: not yet. Unit sphere, $k_0=1.3$, against the exact shell (far field):
 \begin{table}[H]
 \centering
 \caption{Normal-polarisation term (Eq.~\eqref{eq:npol}): far-field error against the exact shell. Series:
@@ -1716,13 +1712,15 @@ GIBC, open sheet against the series; open lossless asymmetric cap: optical theor
 far-field error:
 \begin{table}[H]
 \centering
-\caption{Impedance faces against the series (Section~\ref{sec:layered}).}\label{tab:ibc}
+\caption{Impedance faces against the series (Section~\ref{sec:layered}); EFIE faces by Eqs.~\eqref{eq:ifimp}, \eqref{eq:npol}.}\label{tab:ibc}
 \begin{tabular}{@{}lccc@{}}
 \toprule
 case & level 1 & level 2 & level 3\\
 \midrule
-IBC, $Z_s=150-150i\,\Omega$ & $1.3\times10^{-3}$ & $8.4\times10^{-5}$ & $5.2\times10^{-6}$\\
-GIBC, shell $\sigma=100$, $t=0.01$ (sheet series) & $1.2\times10^{-3}$ & $7.9\times10^{-5}$ & --\\
+IBC, $Z_s=150-150i\,\Omega$ & $1.5\times10^{-3}$ & $9.2\times10^{-5}$ & --\\
+GIBC, shell $\sigma=100$, $t=0.01$ (sheet series) & $1.2\times10^{-3}$ & $8.0\times10^{-5}$ & --\\
+GIBC face, coat $\varepsilon_r=2+0.2i$, $t=0.05$ (exact shell) & $3.8\times10^{-2}$ & $4.0\times10^{-2}$ & --\\
+IBC face, same coat on PEC (exact) & $3.4\times10^{-3}$ & $3.9\times10^{-3}$ & --\\
 open sheet, $Z=200$ & $1.3\times10^{-3}$ & $8.1\times10^{-5}$ & --\\
 open sheet, Stack $(6,2,0,0.08)$, $(1,1,300,0.004)$ & $1.2\times10^{-3}$ & $8.0\times10^{-5}$ & --\\
 same, flat $p=1$ & $7.5\times10^{-2}$ & $2.0\times10^{-2}$ & $5.0\times10^{-3}$\\

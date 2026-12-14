@@ -191,7 +191,7 @@ class Case:
         on[q['verts']] = True
         v = np.zeros(m.N)
         for st in m.sets:
-            if len(st.edge):
+            if st.kind == 'J' and len(st.edge):                 # J only (impedance faces carry RT M too)
                 u, w, tp, tm = st.edge.T
                 la, lb = tlab[tp], tlab[tm]
                 hit = np.flatnonzero(on[u] & on[w] & (((la == a) & (lb == b)) | ((la == b) & (lb == a))))

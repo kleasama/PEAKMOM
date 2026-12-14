@@ -158,6 +158,16 @@ class Network(unittest.TestCase):
         zin = 1/Y[0, 0]
         self.assertAlmostEqual(mo.sparams(Y[:1, :1])[0, 0], (zin - 50)/(zin + 50), 12)
 
+    def test_impedance_feed(self):
+        """Feed on an EFIE IBC face (J and RT M sets): flux on J only; Zs 1e-9 ohm = the PEC face (1e-6)."""
+        Y = []
+        for kind, z in (('PEC', None), ('IBC', 1e-9)):
+            c = self.case
+            faces = [dict(F, kind=kind, minus=-1, z=z) for F in c.faces]
+            m, ports = ca.Case(c.P, c.T, c.label, 1.0, 1, c.regions, faces, c.ports).model()
+            Y.append(m.network(ports))
+        self.assertLess(np.abs(Y[1] - Y[0]).max(), 1e-6*np.abs(Y[0]).max())
+
 
 class Files(unittest.TestCase):
     def test_text(self):
