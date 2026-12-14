@@ -113,6 +113,12 @@ class Dipole:
         return (ee(eta), he) if self.kind == 'e' else (-he, ee(1/eta))   # duality, eta -> 1/eta
 
 
+def sparams(Y, z0=50.0):
+    """Scattering matrix of admittance matrix Y for reference impedance z0 (ohm)."""
+    E = np.eye(len(Y))
+    return np.linalg.solve(E + z0*Y, E - z0*Y)
+
+
 class Gap:
     """Delta-gap port on an interface (Model.add with labels): tangential E = V delta_c nu on the PEC faces at
     the cut c, a chain of mesh edges from vertex a to vertex b: the vertices on the straight line a b, or the
@@ -643,15 +649,39 @@ class Model:
                         b[A.off + idx] -= 0.5*ta*cf[c, K]*g.V*fl/ETA0
         return b
 
+    def port(self, g, order=0, nthreads=0):
+        """Port g as (b, c): Z x = V b, current I = c . x, admittance I/V.  g: Gap (I is minus Gap current) or a
+        sheet feed with flux vector g.v."""
+        if not self._built:
+            self.build()
+        if not isinstance(g, Gap):
+            return g.rhs()/g.V, np.asarray(g.v, complex)
+        return self._gap_rhs(g, order, nthreads)/g.V, -self._cut(g)
+
+    def network(self, ports, Z=None, loads=None, order=0, nthreads=0):
+        """Admittance matrix Y (P, P), Y[q, p] = I_q for 1 V at port p and 0 V at the others; loads[q] (ohm or
+        None): lumped impedance in series with port q, Z += Z_L b c^T.  Z: the filled matrix (kept)."""
+        Z = self.fill(order, nthreads) if Z is None else np.array(Z)
+        bc = [self.port(g, order, nthreads) for g in ports]
+        for (b, c), zl in zip(bc, loads or [None]*len(bc), strict=True):
+            if zl:
+                Z += zl*np.outer(b, c)
+        B, C = np.stack([b for b, _ in bc], 1), np.stack([c for _, c in bc])
+        return C @ np.linalg.solve(Z, B)
+
     def current(self, x, g, r=None):
         """Current through the cut of gap g along nu: total (sum of the sides), or of the currents of region r."""
+        return self._cut(g, r) @ x
+
+    def _cut(self, g, r=None):
+        """Vector v (N,): current through the cut of gap g along nu is v . x (all sides, or those in region r)."""
         self._bind(g)
-        out = 0j
+        v = np.zeros(self.N, complex)
         for c, (idx, fl) in g.cut.items():
             st = self.sets[c]
             if st.kind == 'J':
-                out += sum(s for rr, s, _ in st.sides if r is None or rr == r)*(fl @ x[st.off + idx])
-        return out
+                v[st.off + idx] += sum(s for rr, s, _ in st.sides if r is None or rr == r)*fl
+        return v
 
     def fields(self, x, pts, r, sources=(), order=0, nthreads=0, gaps=()):
         """E, H (np, 3) in region r at points off the surfaces: currents, gap line currents and the sources of

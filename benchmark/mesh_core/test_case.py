@@ -116,6 +116,41 @@ class Junctions(unittest.TestCase):
         self.assertEqual(len(c.junctions()), 0)
 
 
+class Network(unittest.TestCase):
+    """Strip x 0..3, y 0..0.2 (k0 1), PEC faces split at x = 1, 2; feeds at both cuts."""
+
+    def setUp(self):
+        x, y = np.linspace(0, 3, 25), np.linspace(0, 0.2, 3)
+        P = np.array([(a, b, 0.0) for b in y for a in x])
+        i = np.array([r*25 + c for r in range(2) for c in range(24)])
+        T = np.concatenate([np.stack([i, i + 1, i + 26], 1), np.stack([i, i + 26, i + 25], 1)])
+        label = np.digitize(P[T].mean(1)[:, 0], [1, 2])
+        faces = [dict(kind='PEC', plus=0, minus=0, form='EFIE', alpha=0.5, z=None, name='f%d' % j) for j in range(3)]
+        ports = [dict(name='p%d' % j, faces=[j, j + 1], V=1.0, verts=np.flatnonzero(np.isclose(P[:, 0], j + 1)))
+                 for j in range(2)]
+        self.case = ca.Case(P, T, label, 1.0, 1, [dict(eps=1, mu=1)], faces, ports)
+        self.m, self.ports = self.case.model()
+        self.Z = self.m.fill()
+
+    def test_network(self):
+        """Y11 = Feed current / V; reciprocity Y12 = Y21; series load at port 2 = network reduction; S symmetric
+        and passive; S11 = (Zin - z0)/(Zin + z0)."""
+        Y = self.m.network(self.ports, self.Z)
+        self.assertLess(abs(Y[0, 1] - Y[1, 0]), 1e-10*abs(Y[0, 1]))
+        self.assertGreater(abs(Y[0, 1]), 1e-3*abs(Y[0, 0]))
+        f = self.ports[0]
+        self.assertLess(abs(Y[0, 0] - f.current(np.linalg.solve(self.Z, f.rhs()))/f.V), 1e-12*abs(Y[0, 0]))
+        zl = 30 - 20j
+        self.case.ports[1]['load'] = str(zl)
+        Yl = self.m.network(self.ports, self.Z, self.case.loads())
+        self.assertLess(abs(Yl[0, 0] - (Y[0, 0] - Y[0, 1]*Y[1, 0]/(Y[1, 1] + 1/zl))), 1e-10*abs(Y[0, 0]))
+        S = mo.sparams(Y, 50.0)
+        np.testing.assert_allclose(S, S.T, atol=1e-10)
+        self.assertLess(np.linalg.eigvalsh(S.conj().T @ S).max(), 1)
+        zin = 1/Y[0, 0]
+        self.assertAlmostEqual(mo.sparams(Y[:1, :1])[0, 0], (zin - 50)/(zin + 50), 12)
+
+
 class Files(unittest.TestCase):
     def test_text(self):
         """JSON holds complex as text; CLI summary; csv dump equal to the arrays."""
