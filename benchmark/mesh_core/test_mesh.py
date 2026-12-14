@@ -102,16 +102,70 @@ class Sphere(unittest.TestCase):
         self.assertLess(len(c10.T)/len(c5.T), 5)
 
     def test_onto(self):
-        """Curved without snap: mid nodes on the STL facets (radius between facet and sphere)."""
+        """Curved without snap, mid 'stl': mid nodes on the STL facets (radius between facet and sphere)."""
         d = tempfile.mkdtemp()
         s = me.demo(d)
         for F in s['faces'].values():
             F.pop('snap')
-        c, rows = me.mesh(s, d)
+        c, rows = me.mesh(dict(s, mid='stl'), d)
         self.assertEqual(fatal(rows), {})
         R = np.where(c.label == 0, 1, .6)[:, None]
         r = np.linalg.norm(c.mid, axis=2)/R
         self.assertTrue((r <= 1 + 1e-12).all() and (r > 0.99).all())
+
+    def test_hermite(self):
+        """Curved from a coarse STL (icosphere level 2), no snap: nodes and Hermite mids on the smooth surface
+        (radius 1 to 2e-3), far error below the snapped mesh (Table tab:hermite).  A cube stays exact; a fold
+        on both triangles of an edge is made straight by _safe."""
+        d = tempfile.mkdtemp()
+        P, T = icosphere(2)
+        me.write_stl(os.path.join(d, 's.stl'), dict(s=P[T]))
+        c, rows = me.mesh(dict(stl='s.stl', k0=2.0, n=6, p=2, curved=True, faces=dict(s=dict(plus='o', minus='i')),
+                               regions=[dict(name='o', eps=1), dict(name='i', eps=2.5)]), d)
+        self.assertEqual(fatal(rows), {})
+        self.assertLess(abs(np.linalg.norm(np.vstack([c.P, c.mid.reshape(-1, 3)]), axis=1) - 1).max(), 2e-3)
+        dd, w = mo.directions()
+        Fr = se.Layered(2.0, [1.0], [(1, 1), (2.5, 1)], None, [mo.PlaneWave([0, 0, 1], [1, 0, 0])]).far(dd)
+        F = far(c)[1]
+        self.assertLess(np.sqrt(w @ np.sum(abs(F - Fr)**2, 1)/(w @ np.sum(abs(Fr)**2, 1))), 1.5e-4)
+        me.write_stl(os.path.join(d, 'b.stl'), dict(b=np.concatenate(box())))
+        c, rows = me.mesh(dict(stl='b.stl', k0=3.0, n=8, p=2, curved=True, faces=dict(b=dict(plus='o', minus='i')),
+                               regions=[dict(name='o', eps=1), dict(name='i', eps=2)]), d)
+        self.assertEqual(fatal(rows), {})
+        X = np.vstack([c.P, c.mid.reshape(-1, 3)])
+        self.assertLess(np.minimum(abs(X), abs(X - 1)).min(1).max(), 1e-12)
+        mid, V = c.mid.copy(), c.P[c.T[0]]
+        e = set(c.T[0, 1:])
+        t, l = next((t, l) for t in range(1, len(c.T)) for l in range(3) if set(np.delete(c.T[t], l)) == e)
+        mid[0, 0] = mid[t, l] = V[0] + 2*(V[1] + V[2] - 2*V[0])     # folds triangle 0 (common to both)
+        mid = me._safe(c.P, c.T, c.label, mid, np.zeros(1, bool))
+        np.testing.assert_allclose(mid[0], (V[[1, 2, 0]] + V[[2, 0, 1]])/2)
+
+    def test_cad(self):
+        """CAD-style STL: cylinder r 0.5, h 1, 12 sides of one strip (two long facets), fan caps; n 8.  No fatal
+        check; caps stay planar (1e-12); side nodes and mids within half the facet sag of the true radius
+        (measured 0.44).  _hermite: opposite end normals give the chord; the offset is at most 0.1 chord."""
+        ph, r, h = np.linspace(0, 2*np.pi, 13), 0.5, 1.0
+        Q = lambda i, z: [r*np.cos(ph[i]), r*np.sin(ph[i]), z]
+        tri = [t for i in range(12) for t in ([Q(i, 0), Q(i + 1, 0), Q(i + 1, h)], [Q(i, 0), Q(i + 1, h), Q(i, h)],
+                                               [[0, 0, 0], Q(i + 1, 0), Q(i, 0)], [[0, 0, h], Q(i, h), Q(i + 1, h)])]
+        d = tempfile.mkdtemp()
+        me.write_stl(os.path.join(d, 'c.stl'), dict(c=np.array(tri, float)))
+        c, rows = me.mesh(dict(stl='c.stl', k0=2.0, n=8, p=2, curved=True, faces=dict(c=dict(plus='o', minus='i')),
+                               regions=[dict(name='o', eps=1), dict(name='i', eps=2)]), d)
+        self.assertEqual(fatal(rows), {})
+        X = np.vstack([c.P, c.mid.reshape(-1, 3)])
+        self.assertTrue(np.isfinite(X).all())
+        cap = np.minimum(abs(X[:, 2]), abs(X[:, 2] - h))
+        side = np.hypot(X[:, 0], X[:, 1]) > r*np.cos(np.pi/12) - 1e-9
+        self.assertLess(cap[~side].max(), 1e-12)
+        self.assertLess(abs(np.hypot(*X[side & (cap > 1e-9), :2].T) - r).max(), 0.5*r*(1 - np.cos(np.pi/12)))
+        V = np.array([[[0, 0, 0], [1, 0, 0], [0, 1, 0]]], float)
+        for N in ([0, 0, 1], [0, 0, -1], [0, 0, 1]), ([1, 0, 0], [0, 1, 0], [0, 0, 1]):
+            m = me._hermite(V, np.array([N], float))
+            off = np.linalg.norm(m - (V[:, [1, 2, 0]] + V[:, [2, 0, 1]])/2, axis=2)
+            self.assertTrue(np.isfinite(m).all() and (off <= 0.1*np.linalg.norm(V[:, [2, 0, 1]] - V[:, [1, 2, 0]],
+                                                                                    axis=2) + 1e-15).all())
 
 
 class Layered(unittest.TestCase):
