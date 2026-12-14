@@ -1891,8 +1891,38 @@ step & action\\
 2 & \code{classifySurfaces} (feature angle, default $40^\circ$) and \code{createGeometry}: patches that gmsh can parametrise; each patch belongs to one solid\\
 3 & size per face $h=\lambda/n$, $\lambda$ of the denser side, or the face's \code{h}; curves and points: the minimum of their surfaces\\
 4 & mesh (flat triangles); orient each triangle as the STL facet under its centroid (closest point)\\
-5 & \code{snap} (sphere or cylinder): vertices on it; curved: mid nodes = chord mid-points on it, else on the STL facets (closest point); one per edge: snapped face first, an edge of two unsnapped faces straight\\
+5 & \code{snap} (sphere or cylinder): vertices on it; curved: mid nodes = chord mid-points on it; else (\code{mid} \code{hermite}, Table~\ref{tab:hermite}) smooth nodes onto the STL surface and Hermite mid nodes (\code{mid} \code{stl}: on the facets); one mid per edge: snapped face first, else the common value, else straight\\
 6 & port: the vertices where two faces meet; ends $\vc a$, $\vc b$; interface: \code{Gap}; sheet: \code{Feed}, $v_n$ the flux of the unknowns that pair a triangle of face $a$ with one of face $b$, $Z\vc x=V\vc v/\eta_0$, $I=\vc v\cdot\vc x$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Curved from the STL alone (no snap, Table~\ref{tab:hermite}). For an edge $\vc a\vc b$ with unit normals $\hat{\vc n}_a$, $\hat{\vc n}_b$,
+$\hat{\vc m}=(\hat{\vc n}_a+\hat{\vc n}_b)/|\cdot|$, $\vc d=\vc b-\vc a$:
+\begin{equation}
+\vc x_{ab}=\tfrac12(\vc a+\vc b)+\delta\,\hat{\vc m},\qquad
+\delta=\tfrac18\Bigl(\frac{\vc d\cdot\hat{\vc n}_b}{\hat{\vc m}\cdot\hat{\vc n}_b}
+-\frac{\vc d\cdot\hat{\vc n}_a}{\hat{\vc m}\cdot\hat{\vc n}_a}\Bigr),\qquad |\delta|\le0.1|\vc d|,
+\label{eq:hermite}
+\end{equation}
+the mid point of the quadratic curve with the mean of the two end tangent conditions.
+\begin{table}[H]
+\centering
+\caption{Curved mesh from the STL: rules and results (sphere $\varepsilon_r=2.5$, $k_0=2$, curved $p=2$; far error).}\label{tab:hermite}
+\begin{tabular}{@{}p{38mm}p{100mm}@{}}
+\toprule
+item & rule or result\\
+\midrule
+facet under a point & exact closest facet (centroid tree, radius $d+R$; CAD facets of any size)\\
+corner normal & angle-weighted normals of the facets at the vertex within the feature angle (\code{angle} also sets the smoothing)\\
+node & a node of one face with one normal (no crease) moves onto the 6-node patch of its facet (Hermite mids); a move over 0.1 facet edge is refused\\
+normal & per triangle corner: Phong normal on the facet under a point just inside the triangle; corners of a node within the feature angle share their mean\\
+mid & Eq.~\eqref{eq:hermite} with the corner normals; per edge one value, else straight (crease, face boundary)\\
+safe & triangles with a curved Jacobian $\le0$ (7 points) get straight edges, until none is left\\
+STL level 2 (320 facets) & radius error: facets $1.8\cdot10^{-2}$, patch $9.8\cdot10^{-4}$; $n=6$: \code{stl} $3.6\cdot10^{-2}$, \code{hermite} $8.0\cdot10^{-5}$, snap $1.8\cdot10^{-4}$\\
+STL level 3 (1280 facets) & patch $1.8\cdot10^{-4}$; $n=9$: \code{stl} $8.8\cdot10^{-3}$, \code{hermite} $1.3\cdot10^{-5}$, snap $4.0\cdot10^{-5}$\\
+cube & nodes and mids stay on the faces ($10^{-16}$); edges straight\\
+CAD cylinder (12 two-facet strips) & caps planar ($10^{-12}$); side error 0.44 of the facet sag\\
+cost & linear in facets and triangles: +0.1\,s (20\,480 facets, 300 triangles), +1.9\,s (27\,500 triangles)\\
 \bottomrule
 \end{tabular}
 \end{table}
