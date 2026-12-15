@@ -47,7 +47,7 @@ jobs:
         with:
           path: ~/apt
           key: apt-linux-${{ github.run_id }}
-      - run: python3 kg/check.py && cd kg && python3 -m unittest -q
+      - run: python3 kg/check.py && (cd kg && python3 -m unittest -q) && python3 benchmark/gates/version.py
       # tables equal their generator
       - run: python3 kernel/src/gen/gen_tables.py /tmp/pm_tables.f90 && cmp /tmp/pm_tables.f90 kernel/src/pm_tables.f90
       # Fortran lines <= 90, comments too (gfortran does not check comments)
