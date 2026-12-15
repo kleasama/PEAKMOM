@@ -819,15 +819,20 @@ class Port(unittest.TestCase):
         self.assertGreater(np.abs(E0 - m.fields(x, 2.0*UNIT(RH[:5]), 0)[0]).max(), 1e-6)
 
     def test_rim_script(self):
-        """Thin cap, level 1: the open sheet and the interface form agree (1 %), both within 0.3 of the
-        PMCHWT shell (thin-film model error); the metal-like film within 0.15."""
+        """GIBC cap film against the 3D shell (level 1, p = 2): weak film (eps 2 + 0.2j): mean + sheet within
+        1e-2, shielding off by > 0.1, the selected form is mean + sheet; strong film (1 + 200j): shielding
+        within 0.1 and selected."""
         spec = importlib.util.spec_from_file_location('rim_script', os.path.join(HERE, 'rim.py'))
         rim = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(rim)
-        o, i = rim.cap(1, 2 + 0.2j, 0.02)
-        self.assertLess(abs(o/i - 1), 0.01)
-        self.assertLess(max(o, i), 0.3)
-        self.assertLess(max(rim.cap(1, 1 + 2000j, 0.01)), 0.15)
+        for eps, t, best, good, bad in ((2 + 0.2j, 0.02, 0.0, 1e-2, 0.1), (1 + 200j, 0.01, np.inf, 0.1, None)):
+            ref = rim.shell(1, 2, eps, t, 2.2)
+            err = lambda cs: rel(rim.film(1, 2, eps, t, 2.2, cs)[0], ref[0])
+            e, sel = err(best), err(None)
+            self.assertLess(e, good)
+            self.assertAlmostEqual(sel, e, delta=1e-12)
+            if bad:
+                self.assertGreater(err(np.inf), bad)
 
 
 class Junction(unittest.TestCase):
