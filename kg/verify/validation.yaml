@@ -23,7 +23,7 @@
   reuse: true
 - id: val.instr
   is: callgrind instruction counts; 0.5 % gate vs gates/instr.json
-  doc: [tab:scripts, fig:cost, tab:bench]
+  doc: [tab:scripts, tab:share, tab:bench]
   src: [benchmark/gates/instr.py, benchmark/gates/instr.c, benchmark/gates/instr.json]
 - id: val.vec
   is: SIMD gate; a loop after '! vec' must vectorise (gfortran opt-info)

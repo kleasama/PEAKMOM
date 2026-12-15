@@ -7,11 +7,7 @@
 \pgfplotsset{compat=1.17}
 \usetikzlibrary{calc,arrows.meta,positioning,fit,patterns}
 \tikzset{st/.style={draw,rounded corners=2pt,align=center,font=\scriptsize,inner sep=2pt,text width=#1},
-  st/.default=40mm,hd/.style={font=\footnotesize\bfseries},lab/.style={font=\scriptsize\itshape,inner sep=1pt},
-  mV/.style={fill=blue!22},mv/.style={fill=blue!7},mP/.style={fill=green!20},mR/.style={fill=orange!22},
-  mS/.style={fill=gray!14},lp/.style={draw,dashed,rounded corners=3pt,inner sep=2pt},dep/.style={-{Latex[length=1.6mm]},semithick},
-  tT/.style={fill=black!10,draw,thick},tS/.style={fill=blue!12,draw=blue!70!black,thick},
-  sg/.style={red!80!black,line width=1.6pt},box/.style={draw,rounded corners=2pt,align=left,font=\scriptsize,inner sep=3pt}}
+  st/.default=40mm,hd/.style={font=\footnotesize\bfseries},lab/.style={font=\scriptsize\itshape,inner sep=1pt}, mV/.style={fill=blue!22},mv/.style={fill=blue!7},mP/.style={fill=green!20},mR/.style={fill=orange!22}, mS/.style={fill=gray!14},lp/.style={draw,dashed,rounded corners=3pt,inner sep=2pt},dep/.style={-{Latex[length=1.6mm]},semithick}, tT/.style={fill=black!10,draw,thick},tS/.style={fill=blue!12,draw=blue!70!black,thick}, sg/.style={red!80!black,line width=1.6pt},box/.style={draw,rounded corners=2pt,align=left,font=\scriptsize,inner sep=3pt}}
 \newcommand{\tg}[1]{\,\textbf{[#1]}}
 \newcommand{\ru}{\,$\circlearrowleft_1$}
 \newcommand{\rx}{\,$\circlearrowleft_\ast$}
@@ -44,9 +40,7 @@
 
 \begin{document}
 \begin{center}
-{\LARGE\bfseries PEAKMOM 1.0}\\[4pt]
-{\large Method-of-Moments integrals for flat and curved triangles}\\[4pt]
-Klearchos Samaras
+{\LARGE\bfseries PEAKMOM 1.0}\\[4pt] {\large Method-of-Moments integrals for flat and curved triangles}\\[4pt] Klearchos Samaras
 \end{center}
 \makeatletter
 \section*{Contents}
@@ -56,41 +50,33 @@ Klearchos Samaras
 %======================================================================================
 \chapter{Overview}
 \label{ch:what}
-
-PEAKMOM is a C-ABI library (Fortran 2018 and one C file, no dependencies). It gives the
-Galerkin Method-of-Moments integrals over flat triangles (Chapters~\ref{ch:math}--\ref{ch:flow}, \ref{ch:accuracy}--\ref{ch:source}) and
-quadratic triangles (Chapter~\ref{ch:curved}): the singular, near-singular and regular Helmholtz double
-integrals of a pair, the potentials of a triangle at points, and plane-wave moments. The caller keeps
-mesh, unknowns, assembly and solver (Figure~\ref{fig:overview}). The solver model
-(Chapter~\ref{ch:solver}) and the benchmarks (Chapter~\ref{ch:bench}) sit on top of the library.
-
+PEAKMOM is a C-ABI library (Fortran 2018, one C file, no dependencies). It gives the Galerkin Method-of-Moments integrals over flat triangles (Chapters~\ref{ch:math}--\ref{ch:flow}) and quadratic triangles (Chapter~\ref{ch:curved}): the singular, near-singular and regular Helmholtz double integrals of a pair, the potentials of a triangle at points, and plane-wave moments. The caller keeps mesh, unknowns, assembly and solver (Figure~\ref{fig:overview}).
 \section{Reading guide}
 \label{sec:guide}
-Roles: U library user, S solver author, K kernel developer.
+Readers: U library user, S solver author, K kernel developer.
 \begin{table}[H]
 \centering
 \caption{Chapters.}\label{tab:guide}
-\begin{tabular}{@{}rllp{82mm}@{}}
+\begin{tabular}{@{}rllp{70mm}@{}}
 \toprule
  & chapter & reader & content\\
 \midrule
 \ref{ch:what} & Overview & U S K & scope, symbols, conventions\\
 \ref{ch:math} & Mathematics & S K & moments, operators, blocks, bases\\
 \ref{ch:api} & API & U S & entries, arguments, status codes\\
-\ref{ch:use} & Use & U S & first call, worked examples\\
-\ref{ch:routes} & Pair classes and routes & K & classes, routes, formulas\\
-\ref{ch:orders} & Frozen orders & K & quadrature orders per class\\
-\ref{ch:flow} & Pipelines & K & data flow, reuse, cost shares\\
+\ref{ch:use} & Use & U S & first call, formulations, example\\
+\ref{ch:routes} & Pair classes, routes & K & classes, routes, formulas\\
+\ref{ch:orders} & Frozen orders & K & quadrature orders\\
+\ref{ch:flow} & Pipelines & K & data flow, reuse, cost\\
 \ref{ch:curved} & Curved triangles & U K & quadratic triangles\\
-\ref{ch:accuracy} & Accuracy contract & U K & $10^{-6}$ and its proof\\
-\ref{ch:source} & Data structures, source map & K & types, files\\
+\ref{ch:accuracy} & Accuracy contract & U K & $10^{-6}$, proof\\
+\ref{ch:source} & Data, source map & K & types, files\\
 \ref{ch:build} & Build, test, validation & K & commands, suites, gates\\
 \ref{ch:solver} & Solver model & S & MoM solver on the library\\
-\ref{ch:bench} & Benchmarks & S K & measured accuracy and speed\\
+\ref{ch:bench} & Benchmarks & S K & accuracy, speed\\
 \bottomrule
 \end{tabular}
 \end{table}
-
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}[font=\scriptsize]
@@ -113,11 +99,10 @@ route: touching, near, far\\ frozen orders (Ch.~\ref{ch:orders})\\ moments $A,B,
 \draw[dep,dashed] (e2.east) -- (k.west);
 \draw[dep,dashed] (e3.east) -- (k.west|-e3.east);
 \end{tikzpicture}
-\caption{Caller and library. A triangle is nine doubles. Shared vertices are found from the
-coordinates. The mesh is healthy and conforming: triangles meet only at shared vertices or edges.}
+\caption{Caller and library. A triangle is nine doubles; shared vertices come from the
+coordinates; the mesh is conforming.}
 \label{fig:overview}
 \end{figure}
-
 \section{Notation}
 \label{sec:notation}
 \begin{table}[H]
@@ -140,7 +125,6 @@ $n$, $D$ & base order (Gauss points per panel); far rule degree (Chapter~\ref{ch
 \bottomrule
 \end{tabular}
 \end{table}
-
 \section{Conventions}
 \begin{longtable}{@{}p{30mm}p{128mm}@{}}
 \caption{Conventions.}\label{tab:conv}\\
@@ -148,13 +132,9 @@ $n$, $D$ & base order (Gauss points per panel); far rule degree (Chapter~\ref{ch
 \endfirsthead
 \toprule
 \endhead
-Time, Green function & $e^{-\ii\omega t}$; $g(R)=e^{\ii kR}/(4\pi R)$, $R=|\vc x-\vc y|$; $k$ is any
-complex number. Length unit: the unit of the coordinates; $k$ in its inverse.\\
-Triangle & Nine doubles $p_1,p_2,p_3$ (vertex by vertex). $\nrm=(p_2-p_1)\times(p_3-p_1)/\|\cdot\|$.
-Edge $l$ runs from $p_{l+1}$ to $p_{l+2}$ (cyclic; opposite vertex $l$). $\mh_l$: outward in-plane
-unit normal of edge $l$.\\
-Shape nodes & Vertices;
-then the interior nodes of edge $l=1,2,3$ from $p_{l+1}$ to $p_{l+2}$; then interior nodes.\\
+Time, Green function & $e^{-\ii\omega t}$; $g(R)=e^{\ii kR}/(4\pi R)$, $R=|\vc x-\vc y|$; $k$ is any complex number. Length unit: the unit of the coordinates; $k$ in its inverse.\\
+Triangle & Nine doubles $p_1,p_2,p_3$ (vertex by vertex). $\nrm=(p_2-p_1)\times(p_3-p_1)/\|\cdot\|$. Edge $l$ runs from $p_{l+1}$ to $p_{l+2}$ (cyclic; opposite vertex $l$). $\mh_l$: outward in-plane unit normal of edge $l$.\\
+Shape nodes & Vertices; then the interior nodes of edge $l=1,2,3$ from $p_{l+1}$ to $p_{l+2}$; then interior nodes.\\
 Arrays & Column-major. Complex values: \code{double \_Complex}. A block $X(i,j)$ is
 \code{x[i + nbf\_t*j]}.\\
 \bottomrule
@@ -203,17 +183,13 @@ Arrays & Column-major. Complex values: \code{double \_Complex}. A block $X(i,j)$
 \fill (10+1.667,0.933) circle (2pt) node[above] {10};
 \end{scope}
 \end{tikzpicture}
-\caption{Conventions. Left: vertex order, normal $\nrm$ (towards reader), edge $e_l$ opposite
-vertex $l$, outward in-plane normal $\mh_l$, half-RWG $\vc f_1$ (family 1). Right: nodes of $N_j$,
-where a caller basis is tabulated.}
+\caption{Conventions. Left: vertices, $\nrm$ (towards reader), $e_l$, $\mh_l$, half-RWG $\vc f_1$. Right: nodes of $N_j$.}
 \label{fig:conv}
 \end{figure}
 
 %======================================================================================
 \chapter{Mathematics}
 \label{ch:math}
-Previous: Chapter~\ref{ch:what}. Next: Chapter~\ref{ch:api} calls what this chapter defines.
-
 \section{Moments}
 \label{sec:moments}
 For $i,j\le M$ and $l=1,2,3$:
@@ -226,10 +202,7 @@ S_j(\vc x)&=\int_{T'}g\,N_j\dd S', \quad S'_j=\int_{T'}\partial_{n'}g\,N_j\dd S'
 \nabla S_j&=\int_{T'}\nabla g\,N_j\dd S', \qquad
 P_j(\hat{\vc d})=\int_{T'}N_j\,e^{\ii k\hat{\vc d}\cdot\vc y}\dd S'.
 \end{align}
-$e_l$ is edge $l$ of $T$ and $e'_l$ edge $l$ of $T'$ (arc length). For $\vc x$ on $T'$: $S'_j=0$
-and $\nabla S_j$ is the tangential principal value. For far pairs the library uses
-$G_{ij}=\int_T N_i\int_{T'}\nabla g\,N_j$ in place of $B,C,D$ (Section~\ref{sec:far}).
-
+$e_l$ is edge $l$ of $T$ and $e'_l$ edge $l$ of $T'$ (arc length). For $\vc x$ on $T'$: $S'_j=0$ and $\nabla S_j$ is the tangential principal value. For far pairs the library uses $G_{ij}=\int_T N_i\int_{T'}\nabla g\,N_j$ in place of $B,C,D$ (Section~\ref{sec:far}).
 \section{Operators and tested blocks}
 \label{sec:ops}
 With $\eta=\omega\mu/k$, electric and magnetic surface currents $\vc J$, $\vc M$ on $T'$ radiate
@@ -244,9 +217,7 @@ with, for a current $\vc b$,
 \qquad
 \mathcal K\vc b=\int_{T'}\nabla g\times\vc b\dd S'.
 \end{equation}
-Let $\vc a$ be the tested function on $T$ ($\vc a=\vc t$ or $\vc a=\nrm\times\vc t$) and
-$\vc w=\nrmp\times\vc b$. The surface divergence theorem on $T$ (for $\mathcal L$) and on $T'$
-(for $\mathcal K$) gives
+Let $\vc a$ be the tested function on $T$ ($\vc a=\vc t$ or $\vc a=\nrm\times\vc t$) and $\vc w=\nrmp\times\vc b$. The surface divergence theorem on $T$ (for $\mathcal L$) and on $T'$ (for $\mathcal K$) gives
 \begin{align}
 \langle\vc a,\mathcal L\vc b\rangle&=-\ii k\Big[\iint\vc a\cdot\vc b\,g
 -\frac1{k^2}\iint(\nabla\!\cdot\!\vc a)(\nabla'\!\cdot\!\vc b)\,g
@@ -256,11 +227,7 @@ $\vc w=\nrmp\times\vc b$. The surface divergence theorem on $T$ (for $\mathcal L
 +\int_T(\vc a\cdot\nrmp)\Big[\oint_{\partial T'}g\,(\vc w\cdot\mh')-\int_{T'}g\,\nabla'\!\cdot\!\vc w\Big].
 \label{eq:K}
 \end{align}
-A tangential vector polynomial of degree $\le p$ equals its nodal interpolant; so do
-$\nabla\cdot\vc a$ and $\nabla\cdot(\nrm\times\vc a)$. A basis enters only through its node
-tables $fk(:,j,a)=\vc f_a(p_j)$, $df(j,a)=\nabla\!\cdot\!\vc f_a(p_j)$,
-$dnxf(j,a)=\nabla\!\cdot\!(\nrm\times\vc f_a)(p_j)$. The blocks are contractions of the moments
-(\code{pm\_compose}):
+A tangential vector polynomial of degree $\le p$ equals its nodal interpolant; so do $\nabla\cdot\vc a$ and $\nabla\cdot(\nrm\times\vc a)$. A basis enters only through its node tables $fk(:,j,a)=\vc f_a(p_j)$, $df(j,a)=\nabla\!\cdot\!\vc f_a(p_j)$, $dnxf(j,a)=\nabla\!\cdot\!(\nrm\times\vc f_a)(p_j)$. The blocks are contractions of the moments (\code{pm\_compose}):
 \begin{align}
 Z^{L}_{ab}&=-\ii k\Big[\sum_{ij}A_{ij}\,\vc a_i\!\cdot\!\vc b_j
 -\frac1{k^2}\sum_{ij}A_{ij}(\nabla\!\cdot\!\vc a)_i(\nabla'\!\cdot\!\vc b)_j
@@ -269,7 +236,7 @@ Z^{K}_{ab}&=-\sum_{ij}C_{ij}\,\vc a_i\!\cdot\!\vc w_j
 +\sum_l\sum_{ij}D^{(l)}_{ij}(\vc a\!\cdot\!\nrmp)_i(\vc w\!\cdot\!\mh'_l)_j
 -\sum_{ij}A_{ij}(\vc a\!\cdot\!\nrmp)_i(\nabla'\!\cdot\!\vc w)_j.
 \end{align}
-The four operator bits select $\vc a$ and the terms kept:
+Operator bits:
 \begin{table}[H]
 \centering
 \caption{Operators.}\label{tab:ops}
@@ -284,25 +251,14 @@ bit & block & tested $\vc a$ & line term\\
 \bottomrule
 \end{tabular}
 \end{table}
-Without the line term, \code{L} of one half-pair is not $\langle\vc a,\mathcal L\vc b\rangle$. The
-sum over the $\pm$ halves of a div-conforming unknown is. Caller tables tested by \code{L} must be
-div-conforming. \code{L} and \code{nL} need $k\ne0$. Far pairs need no integration by parts; the $G$ moments give
-$Z^{nL}_{ab}=-\ii k\sum_{ij}[A_{ij}\vc a_i\!\cdot\!\vc b_j+k^{-2}(\vc a_i\!\cdot\!G_{ij})(\nabla'\!\cdot\!\vc b)_j]$
-and $Z^{K}_{ab}=\sum_{ij}G_{ij}\cdot(\vc b_j\times\vc a_i)$.
-
+Without the line term, \code{L} of one half-pair is not $\langle\vc a,\mathcal L\vc b\rangle$; the sum over the $\pm$ halves of a div-conforming unknown is. Caller tables tested by \code{L} must be div-conforming. \code{L}, \code{nL}: $k\ne0$. Far pairs need no integration by parts; the $G$ moments give $Z^{nL}_{ab}=-\ii k\sum_{ij}[A_{ij}\vc a_i\!\cdot\!\vc b_j+k^{-2}(\vc a_i\!\cdot\!G_{ij})(\nabla'\!\cdot\!\vc b)_j]$ and $Z^{K}_{ab}=\sum_{ij}G_{ij}\cdot(\vc b_j\times\vc a_i)$.
 \section{Identity terms}
 \label{sec:jump}
-Across $T'$ the field $\mathcal K\vc b$ jumps by $\nrmp\times\vc b$. With $z_K$ the principal
-value, $\langle\vc a,\mathcal K^{\pm}\vc b\rangle=z_K\mp\tfrac12 i_4$,
-$i_4=\int_T\vc a\cdot(\nrmp\times\vc b)$. The library returns $z_K$ and $i_4$ separately
-(\code{i4k}, \code{i4nk}). $i_4\ne0$ only if $T=T'$ (any vertex permutation). Then $z_K=0$ and
+Across $T'$ the field $\mathcal K\vc b$ jumps by $\nrmp\times\vc b$. With $z_K$ the principal value, $\langle\vc a,\mathcal K^{\pm}\vc b\rangle=z_K\mp\tfrac12 i_4$, $i_4=\int_T\vc a\cdot(\nrmp\times\vc b)$. The library returns $z_K$ and $i_4$ separately (\code{i4k}, \code{i4nk}). $i_4\ne0$ only if $T=T'$ (any vertex permutation; else $i_4=0$). Then $z_K=0$ and
 \begin{equation}
 i_4=\sum_{iq}G_{iq}\,\vc a_i\cdot(\nrmp\times\vc b_q),\qquad G_{iq}=\int_TN_i\,N'_q\dd S,
 \end{equation}
-where $N'_q$ is the shape of the permuted copy. $G=2A\,\hat G$, $\hat G$ the exact Gram table of
-$p$ (\code{gram1}--\code{gram3}: integers over 24, 360, 13\,440), columns permuted.
-For every other pair, $i_4=0$.
-
+where $N'_q$ is the shape of the permuted copy. $G=2A\,\hat G$, $\hat G$ the exact Gram table of $p$ (\code{gram1}--\code{gram3}: integers over 24, 360, 13\,440), columns permuted.
 \section{Built-in bases}
 \label{sec:bases}
 \begin{table}[H]
@@ -312,25 +268,19 @@ For every other pair, $i_4=0$.
 \toprule
 \code{fam} & name & definition ($p=1$, 3 functions)\\
 \midrule
-1 & RWG & half-RWG $\vc f_i=\frac{\ell_i}{2A}(\vc r-p_i)$, $\nabla\!\cdot\!\vc f_i=\ell_i/A$,
-$\nabla\!\cdot\!(\nrm\times\vc f_i)=0$ ($\ell_i$: edge opposite $p_i$)\\
+1 & RWG & half-RWG $\vc f_i=\frac{\ell_i}{2A}(\vc r-p_i)$, $\nabla\!\cdot\!\vc f_i=\ell_i/A$, $\nabla\!\cdot\!(\nrm\times\vc f_i)=0$ ($\ell_i$: edge opposite $p_i$)\\
 2 & $\nrm\times$RWG & $\nrm\times\vc f_i$, $\nabla\!\cdot=0$, $\nabla\!\cdot(\nrm\times\cdot)=-\ell_i/A$\\
-0 & caller tables & $p\le3$, 1 to 20 functions; nodal values tangential to $10^{-9}$ of the
-largest entry\\
+0 & caller tables & $p\le3$, 1 to 20 functions; nodal values tangential to $10^{-9}$ of the largest entry\\
 \bottomrule
 \end{tabular}
 \end{table}
-A half-RWG belongs to one triangle. The caller joins two halves into an RWG unknown
-(Section~\ref{sec:example}).
+A half-RWG belongs to one triangle; the caller joins two (Section~\ref{sec:example}).
 
 %======================================================================================
 \chapter{API}
 \label{ch:api}
-Previous: Chapter~\ref{ch:math} (the maths). Next: Chapter~\ref{ch:use} (calls).
-
 \section{Entries}
-Declarations: \code{kernel/peakmom.h}. Each entry returns a status (Table~\ref{tab:status}) and
-writes no result if the status is not 0. Complex $k$ is passed as \code{kre}, \code{kim}.
+Declarations: \code{kernel/peakmom.h}. Each entry returns a status (Table~\ref{tab:status}); status $\ne0$ writes no result. Complex $k$: \code{kre}, \code{kim}.
 \begin{table}[H]
 \centering
 \caption{Entries.}\label{tab:entries}
@@ -339,9 +289,7 @@ writes no result if the status is not 0. Complex $k$ is passed as \code{kre}, \c
 entry & result\\
 \midrule
 \code{peakmom\_version} & \code{major}, \code{minor}, \code{patch}.\\
-\code{peakmom\_eval\_tested\_pair} & Blocks \code{zl}, \code{znl}, \code{zk}, \code{znk} and
-identity terms \code{i4k}, \code{i4nk} of one pair: $T$ (\code{vt}) tested against $T'$
-(\code{vs}).\\
+\code{peakmom\_eval\_tested\_pair} & Blocks \code{zl}, \code{znl}, \code{zk}, \code{znk} and identity terms \code{i4k}, \code{i4nk} of one pair: $T$ (\code{vt}) tested against $T'$ (\code{vs}).\\
 \code{peakmom\_eval\_point\_moments} & $S_j$, $S'_j$, $\nabla S_j$ of one triangle at \code{npts}
 points.\\
 \code{peakmom\_eval\_pw\_moments} & $P_j(\hat{\vc d})$ of one triangle for \code{ndir} unit directions \code{dirs}.\\
@@ -349,10 +297,9 @@ points.\\
 \bottomrule
 \end{tabular}
 \end{table}
-
 \begin{table}[H]
 \centering
-\caption{Arguments of \code{peakmom\_eval\_tested\_pair}.}\label{tab:args}
+\caption{Arguments of \code{peakmom\_eval\_tested\_pair}, point and plane-wave arrays.}\label{tab:args}\label{tab:args2}
 \begin{tabular}{@{}lp{118mm}@{}}
 \toprule
 argument & meaning\\
@@ -365,60 +312,39 @@ argument & meaning\\
 \code{fkt}, \code{dft}, \code{dnxft} (and \code{s}) & Tables of a side: \code{fk} $(3,M,nbf)$,
 \code{df}, \code{dnxf} $(M,nbf)$. \code{NULL} for RWG and $\nrm\times$RWG.\\
 \code{ops} & Sum of wanted operators: 1 \code{L}, 2 \code{nL}, 4 \code{K}, 8 \code{nK}.\\
-\code{order} & 0: frozen (Chapter~\ref{ch:orders}). 1 to 64: forced order. $-1$: fast preset
-(Section~\ref{sec:fast}; point and plane wave: frozen).\\
-\code{zl}, \code{znl}, \code{zk}, \code{znk} & Complex blocks $(nbf_t,nbf_s)$; \code{NULL} if
-the bit is not in \code{ops}.\\
+\code{order} & 0: frozen (Chapter~\ref{ch:orders}). 1 to 64: forced order. $-1$: fast preset (Section~\ref{sec:fast}; point and plane wave: frozen).\\
+\code{zl}, \code{znl}, \code{zk}, \code{znk} & Complex blocks $(nbf_t,nbf_s)$; \code{NULL} if the bit is not in \code{ops}.\\
 \code{i4k}, \code{i4nk} & Real identity terms $(nbf_t,nbf_s)$ of \code{K} and \code{nK};
 \code{NULL} if the bit is not in \code{ops}.\\
+\multicolumn{2}{@{}l}{\emph{Point and plane-wave entries} (other arguments as above)}\\
+\code{pts} $(3,npts)$ & field points.\\
+\code{s}, \code{sp} $(M,npts)$; \code{gs} $(3,M,npts)$ & $S_j$, $S'_j$, $\nabla S_j$; required.\\
+\code{dirs} $(3,ndir)$; \code{pmom} $(M,ndir)$ & directions $\hat{\vc d}$, unit length to $10^{-9}$; $P_j(\hat{\vc d})$.\\
 \bottomrule
 \end{tabular}
 \end{table}
-\begin{table}[H]
-\centering
-\caption{Arrays of \code{peakmom\_eval\_point\_moments} and \code{peakmom\_eval\_pw\_moments};
-other arguments as in Table~\ref{tab:args}.}\label{tab:args2}
-\begin{tabular}{@{}llp{100mm}@{}}
-\toprule
-entry & array & meaning\\
-\midrule
-point & \code{pts} $(3,npts)$ & field points\\
- & \code{s}, \code{sp} $(M,npts)$ & $S_j$, $S'_j$; required\\
- & \code{gs} $(3,M,npts)$ & $\nabla S_j$; required\\
-plane wave & \code{dirs} $(3,ndir)$ & directions $\hat{\vc d}$, unit length to $10^{-9}$\\
- & \code{pmom} $(M,ndir)$ & $P_j(\hat{\vc d})$\\
-\bottomrule
-\end{tabular}
-\end{table}
-
 \begin{table}[H]
 \centering
 \caption{Status codes.}\label{tab:status}
-\begin{tabular}{@{}cllp{72mm}@{}}
+\begin{tabular}{@{}cllp{84mm}@{}}
 \toprule
 code & name & meaning & cases\\
 \midrule
 0 & \code{PEAKMOM\_OK} & done & ---\\
-1 & \code{NULL\_ARGUMENT} & required pointer is \code{NULL} & output of a wanted operator; table of a
-tables basis\\
+1 & \code{NULL\_ARGUMENT} & required pointer \code{NULL} & output of a wanted operator; table of a tables basis\\
 2 & \code{INVALID\_ARGUMENT} & input out of range & $p$, \code{ops}, \code{order}, \code{fam},
-\code{nbf}, \code{npts}, \code{ndir}; $|k|\,\diam>10^8$; \code{L} or \code{nL} with $k=0$; tables not
-tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}; curved near
-pair beyond the curvature limit (Table~\ref{tab:cv-range}); curved entries at \code{order} 0 or $-1$
-with $\kappa_d>16$, curved near pair in contact (Table~\ref{tab:cv-range})\\
-3 & \code{NONFINITE} & non-finite value & vertex, $k$ or point not finite; result overflows (lossy
-$k$ far from the pair)\\
+\code{nbf}, \code{npts}, \code{ndir}; $|k|\,\diam>10^8$; \code{L} or \code{nL} with $k=0$; tables not tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}; curved near pair beyond the curvature limit or in contact, curved entries at \code{order} 0 or $-1$ with $\kappa_d>16$ (Table~\ref{tab:cv-range})\\
+3 & \code{NONFINITE} & non-finite value & vertex, $k$ or point not finite; result overflows (lossy $k$ far from the pair)\\
 4 & \code{DEGENERATE} & degenerate triangle & $2A\le10^{-12}\diam^2$; two vertices closer than
 \code{pm\_snap}\\
 \bottomrule
 \end{tabular}
 \end{table}
-
 \section{Gateways}
 \begin{table}[H]
 \centering
 \caption{Gateways.}\label{tab:gate}
-\begin{tabular}{@{}lp{40mm}p{78mm}@{}}
+\begin{tabular}{@{}lp{30mm}p{108mm}@{}}
 \toprule
 language & file & call\\
 \midrule
@@ -426,28 +352,18 @@ C, C++ & \code{peakmom.h} & the three entries; \code{peakmom\_complex}\\
 Fortran & \code{peakmom.f90} & module with the interfaces; link the library\\
 Python & \code{peakmom.py} & \code{tested\_pair}, \code{point\_moments}, \code{pw\_moments},
 \code{rwg}, \code{version}; NumPy; \code{PeakmomError} carries the status\\
-MATLAB, Octave & \code{peakmom\_mex.c} & \code{peakmom('pair'|'points'|'pw'|'version', ...)};
-interleaved complex (MATLAB R2018a, Octave 8.4)\\
+MATLAB, Octave & \code{peakmom\_mex.c} & \code{peakmom('pair'|'points'|'pw'|'version', ...)}; interleaved complex (MATLAB R2018a, Octave 8.4)\\
 curved & all four & Section~\ref{sec:cv-port}, Tables~\ref{tab:cv-entry}, \ref{tab:cv-fcall}\\
 \bottomrule
 \end{tabular}
 \end{table}
-\code{PEAKMOM\_DLL} names the library for Python and the MATLAB/Octave gateway. Python returns
-blocks as \code{(nbf\_t, nbf\_s)} arrays and caller tables as \code{fk} $(nbf,M,3)$, \code{df},
-\code{dnxf} $(nbf,M)$.
-
+\code{PEAKMOM\_DLL} names the library for Python and MATLAB/Octave. Python: blocks \code{(nbf\_t, nbf\_s)}; tables \code{fk} $(nbf,M,3)$, \code{df}, \code{dnxf} $(nbf,M)$.
 \section{Threading}
 \label{sec:threads}
-The entries are pure: no state, no initialisation call, no thread. Call them from any number of
-threads. Parallel fill: one writer per pair block, then an assembly in a fixed order: serial
-(\code{benchmark/examples/plate.c}) or by threads that each own whole columns of $Z$ (\code{engine.c},
-Section~\ref{sec:engine}); the matrix is then bitwise the same for any thread count. Do not let two
-threads add into one entry of $Z$: the sum order, and so the bits, change.
+The entries are pure: no state, no initialisation call, no thread; call them from any number of threads. Parallel fill: one writer per pair block, then assembly in a fixed order, serial (\code{benchmark/examples/plate.c}) or by threads that own whole columns of $Z$ (\code{engine.c}, Section~\ref{sec:engine}): the matrix is bitwise the same for any thread count. Two threads must not add into one entry of $Z$: the sum order, and so the bits, change.
 \begin{table}[H]
 \centering
-\caption{Icosphere fill (Chapter~\ref{ch:bench}): OpenMP over rows (\code{schedule(dynamic)}), 4 cores,
-gfortran 13.3, AVX2 + FMA; instructions: SSE2, \code{instr.py}. Blocks bitwise equal for every
-thread count.}\label{tab:threads}\label{tab:bench}
+\caption{Icosphere fill: OpenMP rows, 4 cores, gfortran 13.3, AVX2 + FMA; instructions: SSE2, \code{instr.py}.}\label{tab:threads}\label{tab:bench}
 \begin{tabular}{@{}rrrrrrr@{}}
 \toprule
 level & triangles & pairs & $10^3$ instr./pair & 1 thread & 2 threads & 4 threads\\
@@ -461,61 +377,47 @@ level & triangles & pairs & $10^3$ instr./pair & 1 thread & 2 threads & 4 thread
 %======================================================================================
 \chapter{Use}
 \label{ch:use}
-Previous: Chapter~\ref{ch:api} (entries). Next: Chapter~\ref{ch:routes} (what runs inside).
-
 \section{First call}
-Two triangles 2~m apart, $3\times3$ block of their half-RWG functions, in Python:
-\begin{lstlisting}[language=Python]
+Two triangles 2~m apart: $3\times3$ block $\langle\vc f_a,\mathcal L\vc f_b\rangle$ of their half-RWG functions ($a$ on $T$, $b$ on $T'$), $k=1$. Coincident, edge-sharing and touching triangles: same call. Python, then C:
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\footnotesize]
 import numpy as np, peakmom as pm
-T = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0.0]])     # one triangle: (3, 3) coordinates
-S = T + [2.0, 0, 0]                                   # a second one, two metres along x
-r = pm.tested_pair(T, S, 1.0, ops=pm.L)               # T tested against S, k = 1
-print(r['L'])                                         # <f_a, L f_b>, a for T, b for S
+T = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0.0]])     # (3, 3) coordinates
+S = T + [2.0, 0, 0]                                   # 2 m along x
+r = pm.tested_pair(T, S, 1.0, ops=pm.L)               # T tested against S
+print(r['L'])
 \end{lstlisting}
-The same in C:
-\begin{lstlisting}[language=C]
+\begin{lstlisting}[language=C,basicstyle=\ttfamily\footnotesize]
 double vt[9] = {0,0,0, 1,0,0, 0,1,0}, vs[9] = {2,0,0, 3,0,0, 2,1,0};
 peakmom_complex zl[9];
 int st = peakmom_eval_tested_pair(vt, vs, 1.0, 0.0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3,
     NULL, NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 0, zl, NULL, NULL, NULL, NULL, NULL);
 \end{lstlisting}
-Coincident, edge-sharing and touching triangles use the same call.
-
 \section{Formulations}
 \label{sec:form}
 \paragraph{PEC.}
-Closed surface $S$, outward $\nrm$, current $\vc J$, $\vc E^s=-\eta\mathcal L\vc J$,
-$\vc H^s=\mathcal K\vc J$. Exterior boundary conditions $\nrm\times\vc E=0$, $\nrm\times\vc H=\vc J$:
+Closed surface $S$, outward $\nrm$, current $\vc J$, $\vc E^s=-\eta\mathcal L\vc J$, $\vc H^s=\mathcal K\vc J$. Exterior boundary conditions $\nrm\times\vc E=0$, $\nrm\times\vc H=\vc J$:
 \begin{align}
 \text{EFIE:}&\quad \eta\,(\mathcal L\vc J)_{\tan}=\vc E^{inc}_{\tan},\label{eq:efie}\\
 \text{MFIE:}&\quad \vc J-\nrm\times\mathcal K^{+}\vc J=\nrm\times\vc H^{inc},\label{eq:mfie}\\
 \text{CFIE:}&\quad \alpha\,\text{EFIE}+(1-\alpha)\,\eta\,\text{MFIE},\qquad 0<\alpha<1.\label{eq:cfie}
 \end{align}
-$\mathcal K^{+}$: limit from outside. Galerkin: $\vc J=\sum_bI_b\vc f_b$, test with $\vc f_a$. With
-$\langle\vc f,\nrm\times\vc v\rangle=-\langle\nrm\times\vc f,\vc v\rangle$ and
-Section~\ref{sec:jump}, $\langle\vc f_a,\vc f_b\rangle+\langle\nrm\times\vc f_a,\mathcal K^{+}\vc f_b\rangle
-=Z^{nK}_{ab}+\tfrac12 i_{4,ab}^{nK}$, $i_4^{nK}=\langle\vc f_a,\vc f_b\rangle$. $ZI=V$:
+$\mathcal K^{+}$: limit from outside. Galerkin: $\vc J=\sum_bI_b\vc f_b$, test with $\vc f_a$. With $\langle\vc f,\nrm\times\vc v\rangle=-\langle\nrm\times\vc f,\vc v\rangle$ and Section~\ref{sec:jump}, $\langle\vc f_a,\vc f_b\rangle+\langle\nrm\times\vc f_a,\mathcal K^{+}\vc f_b\rangle =Z^{nK}_{ab}+\tfrac12 i_{4,ab}^{nK}$, $i_4^{nK}=\langle\vc f_a,\vc f_b\rangle$. $ZI=V$:
 \begin{table}[H]
 \centering
 \caption{PEC formulations; $V^E_a=\langle\vc f_a,\vc E^{inc}\rangle$,
-$V^H_a=\langle\vc f_a,\nrm\times\vc H^{inc}\rangle$. \code{ops}; \code{-{}-form} of the icosphere
-benchmark (Chapter~\ref{ch:bench}).}\label{tab:pec}\label{tab:benchmode}
+$V^H_a=\langle\vc f_a,\nrm\times\vc H^{inc}\rangle$; \code{-{}-form} of the icosphere benchmark.}\label{tab:pec}\label{tab:benchmode}
 \begin{tabular}{@{}llll@{}}
 \toprule
 equation & \code{ops}; mode & $Z_{ab}$ & $V_a$\\
 \midrule
 EFIE \eqref{eq:efie} & 1; \code{L} & $\eta Z^{L}_{ab}$ & $V^E_a$\\
 MFIE \eqref{eq:mfie} & 8; \code{nK} & $Z^{nK}_{ab}+\tfrac12 i^{nK}_{4,ab}$ & $V^H_a$\\
-CFIE \eqref{eq:cfie} & 9; \code{L|nK} & $\alpha\eta Z^{L}_{ab}+(1-\alpha)\eta\big(Z^{nK}_{ab}+\tfrac12 i^{nK}_{4,ab}\big)$
- & $\alpha V^E_a+(1-\alpha)\eta V^H_a$\\
+CFIE \eqref{eq:cfie} & 9; \code{L|nK} & $\alpha\eta Z^{L}_{ab}+(1-\alpha)\eta\big(Z^{nK}_{ab}+\tfrac12 i^{nK}_{4,ab}\big)$ & $\alpha V^E_a+(1-\alpha)\eta V^H_a$\\
 \bottomrule
 \end{tabular}
 \end{table}
-Plane wave $\vc E^{inc}=E_0\hat{\vc e}\,e^{\ii k\hat{\vc d}\cdot\vc r}$, $\vc H^{inc}=\eta^{-1}\hat{\vc d}\times\vc E^{inc}$:
-$V^E_a=E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$,
-$V^H_a=\frac{E_0}{\eta}\sum_j\big(\vc f_a(p_j)\cdot(\nrm\times(\hat{\vc d}\times\hat{\vc e}))\big)P_j(\hat{\vc d})$.
+Plane wave $\vc E^{inc}=E_0\hat{\vc e}\,e^{\ii k\hat{\vc d}\cdot\vc r}$, $\vc H^{inc}=\eta^{-1}\hat{\vc d}\times\vc E^{inc}$: $V^E_a=E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$, $V^H_a=\frac{E_0}{\eta}\sum_j\big(\vc f_a(p_j)\cdot(\nrm\times(\hat{\vc d}\times\hat{\vc e}))\big)P_j(\hat{\vc d})$.
 \code{benchmark/sphere/icosphere.py} checks all three ($\alpha=\tfrac12$) against the Mie series.
-
 \paragraph{Penetrable body (PMCHWT).}
 Body ($k_2$, $\eta_2$) in medium 1 ($k_1$, $\eta_1$). With the principal-value blocks of both media:
 \begin{equation}
@@ -526,33 +428,24 @@ Body ($k_2$, $\eta_2$) in medium 1 ($k_1$, $\eta_1$). With the principal-value b
 \end{equation}
 No $i_4$: the exterior and interior traces cancel.
 
-
 \section{Example: PEC plate}
 \label{sec:example}
-\code{benchmark/examples} holds one program in C, C++, Fortran, Python and MATLAB/Octave: bistatic
-RCS of a $1\lambda\times1\lambda$ PEC plate by RWG Galerkin EFIE. \code{ctest} runs each. Each file starts
-with its build or run line and the expected output; its one-line comments 1--6 are these steps:
-\begin{enumerate}
-\item The caller meshes the plate; the library sees only $3\times3$ vertex arrays.
-\item RWG unknown $n$ is a row of a sparse matrix $\mathsf T$ with $+1$ and $-1$ at the two
-  half-RWG slots $3t+a$ of interior edge $n$.
-\item For every ordered pair of triangles: $L[t,s]$ = \code{tested\_pair(vt, vs, k)}, $3\times3$.
-  The C program fills the pair blocks with OpenMP (Section~\ref{sec:threads}).
+\code{benchmark/examples}: bistatic RCS of a $1\lambda\times1\lambda$ PEC plate by RWG Galerkin EFIE, in C, C++,
+Fortran, Python and MATLAB/Octave; \code{ctest} runs each. Each file lists its run line, expected output and comments 1--6 (steps):
+\begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\topsep}{0pt}
+\item The caller meshes the plate. RWG unknown $n$ is a row of a sparse matrix $\mathsf T$ with $+1$, $-1$ at the two half-RWG slots $3t+a$ of interior edge $n$.
+\item Each ordered pair: $L[t,s]$ = \code{tested\_pair(vt, vs, k)}, $3\times3$ (C: OpenMP, Section~\ref{sec:threads}).
 \item $Z=\eta\,\mathsf T\,L\,\mathsf T^T$; solve $ZI=V$.
-\item $V$ from \code{pw\_moments}: $E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$ per
-  triangle, summed by $\mathsf T$.
-\item Far field from the same moments at $\hat{\vc d}=-\hat{\vc r}$.
+\item $V$ from \code{pw\_moments}: $E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$ per triangle, summed by $\mathsf T$.
+\item Far field: same moments at $\hat{\vc d}=-\hat{\vc r}$.
 \end{enumerate}
 
 %======================================================================================
 \chapter{Pair classes and routes}
 \label{ch:routes}
-Previous: Chapter~\ref{ch:use}. Next: Chapter~\ref{ch:orders} (orders of each route).
-
 \section{Classification}
 \label{sec:classify}
-\code{pm\_classify} sorts a pair of checked triangles into one class (Figure~\ref{fig:classes}).
-$\rho$ is the radius about the centroid $c$; distances are divided by $\diam_m$.
+\code{pm\_classify} sorts a pair into one class (Figure~\ref{fig:classes}). $\rho$: radius about the centroid $c$; distances over $\diam_m$.
 \begin{algo}{(\code{pm\_classify})}\label{alg:classify}
 \item If $|k|\diam_m>10^8$: status 2.
 \item Translate both triangles by $-p'_1$. Sphere gap
@@ -581,35 +474,30 @@ far & $r\ge0.25$ & far (\ref{sec:far})\\
 \centering
 \begin{tikzpicture}[scale=0.72,font=\scriptsize,line join=round]
 \def\cap#1#2{\node[align=center,text width=30mm,anchor=north] at (#1) {#2};}
-% self
 \begin{scope}
 \filldraw[tT] (0,0)--(2.2,0)--(0.8,1.5)--cycle;
 \draw[blue!70!black,thick,dashed,pattern=north east lines,pattern color=blue!50] (0,0)--(2.2,0)--(0.8,1.5)--cycle;
 \draw[sg] (0,0)--(2.2,0)--(0.8,1.5)--cycle;
 \cap{1.1,-1.5}{\textbf{self}\\ $n_{sh}=3$, $T=T'$}
 \end{scope}
-% edge
 \begin{scope}[xshift=3.6cm]
 \filldraw[tT] (0,0)--(2.2,0)--(0.8,1.4)--cycle;
 \filldraw[tS] (0,0)--(2.2,0)--(1.4,-1.2)--cycle;
 \draw[sg] (0,0)--(2.2,0);
 \cap{1.1,-1.5}{\textbf{edge}\\ $n_{sh}=2$}
 \end{scope}
-% vertex
 \begin{scope}[xshift=8.0cm]
 \filldraw[tT] (0,0)--(1.7,0.5)--(0.5,1.5)--cycle;
 \filldraw[tS] (0,0)--(-1.4,-0.2)--(-0.4,-1.3)--cycle;
 \fill[red!80!black] (0,0) circle (3pt);
 \cap{0.2,-1.5}{\textbf{vertex}\\ $n_{sh}=1$}
 \end{scope}
-% near
 \begin{scope}[xshift=11.0cm]
 \filldraw[tT] (0,0)--(1.8,0)--(0.7,1.3)--cycle;
 \filldraw[tS] (0.3,-0.3)--(2.0,-0.4)--(1.1,-1.4)--cycle;
 
 \cap{1.0,-1.5}{\textbf{near}\\ $n_{sh}=0$, $r<0.25$}
 \end{scope}
-% far
 \begin{scope}[xshift=14.2cm]
 \filldraw[tT] (0,0)--(1.2,0)--(0.4,0.9)--cycle;
 \filldraw[tS] (2.0,-0.9)--(3.1,-0.7)--(2.5,0.1)--cycle;
@@ -617,29 +505,20 @@ far & $r\ge0.25$ & far (\ref{sec:far})\\
 \cap{1.5,-1.5}{\textbf{far}\\ $r\ge0.25$}
 \end{scope}
 \end{tikzpicture}
-\caption{Pair classes (Algorithm~\ref{alg:classify}). Grey: $T$. Blue: $T'$. Red: shared simplex
-$\sigma$ of a touching pair. Healthy mesh: no other class.}
+\caption{Pair classes. Grey: $T$. Blue: $T'$. Red: shared simplex $\sigma$.}
 \label{fig:classes}
 \end{figure}
 
-The edge blocks $B$ and $D$ are classified by their own edge: touching if an end of the edge is a
-vertex of the other triangle; near if the distance of the edge to the other triangle is below
-$0.25\diam_m$; else far.
-
+The edge blocks $B$ and $D$ are classified by their own edge: touching if an end of the edge is a vertex of the other triangle; near if the distance of the edge to the other triangle is below $0.25\diam_m$; else far.
 \section{Touching pairs}
 \label{sec:touch}
 \code{pm\_touch}: pairs with at least one shared vertex, and an edge of $T$ with one or two
-endpoints on $T'$ (for $B$). $\sigma$ is the shared simplex, $d_\sigma=2,1,0$. Local
-barycentrics:
+endpoints on $T'$ (for $B$). $\sigma$ is the shared simplex, $d_\sigma=2,1,0$. Local barycentrics:
 \begin{equation}
 \lambda_x=(1-t)\mu+t\,c_\alpha,\qquad \lambda_y=(1-t)\mu+t\,c_\beta,\qquad
 \vc x-\vc y=t\,\vc z_p,
 \end{equation}
-$\mu$ on $\sigma$, $t\in[0,1]$ radial, $c_\alpha$, $c_\beta$ on faces of the two triangles. $\vc z_p$
-depends on up to three face levels: outer $o$, middle $\vartheta$, inner $v$. The kernel is
-$e^{\ii kt r_z}/(4\pi t r_z)$, $r_z=|\vc z_p|$. The radial Jacobian leaves the weight
-$t^{k_a}(1-t)^{k_b}$, $k_b=d_\sigma$, $k_a=2-d_\sigma$ (triangle pairs) or $1-d_\sigma$
-(edge and triangle): $1/R$ cancels exactly. The same holds for $\partial_{n'}g$.
+$\mu$ on $\sigma$, $t\in[0,1]$ radial, $c_\alpha$, $c_\beta$ on faces of the two triangles. $\vc z_p$ depends on up to three face levels: outer $o$, middle $\vartheta$, inner $v$. The kernel is $e^{\ii kt r_z}/(4\pi t r_z)$, $r_z=|\vc z_p|$. The radial Jacobian leaves the weight $t^{k_a}(1-t)^{k_b}$, $k_b=d_\sigma$, $k_a=2-d_\sigma$ (triangle pairs) or $1-d_\sigma$ (edge and triangle): $1/R$ cancels exactly. The same holds for $\partial_{n'}g$.
 \begin{table}[H]
 \centering
 \caption{Touching cases.}\label{tab:touch}
@@ -655,46 +534,24 @@ edge, one shared endpoint & 0 & 2 & $\vartheta,v$ and $o,v$ & one point\\
 \bottomrule
 \end{tabular}
 \end{table}
-For a self pair the three faces cover half of $T\times T$; $A=acc+acc^{T}$, with shape indices
-mapped through the vertex permutation of the copy.
-
+For a self pair the three faces cover half of $T\times T$; $A=acc+acc^{T}$, with shape indices mapped through the vertex permutation of the copy.
 \paragraph{Radial integral.}
-For fixed $\mu$ and face point, $N_i(\vc x)N_j(\vc y)$ has degree $\le2p$ in $t$. It is exact on
-$2p+1$ Gauss--Legendre nodes (Lagrange basis $\ell_m$). With Legendre polynomials $P_d$,
+For fixed $\mu$ and face point, $N_i(\vc x)N_j(\vc y)$ has degree $\le2p$ in $t$. It is exact on $2p+1$ Gauss--Legendre nodes (Lagrange basis $\ell_m$). With Legendre polynomials $P_d$,
 \begin{equation}
 \int_0^1t^{k_a}(1-t)^{k_b}\ell_m(t)\,e^{\ii\kappa t}\dd t=\sum_{d}g_{a}(m,d)\,l_d(\kappa),\qquad
 l_d(\kappa)=\int_0^1P_d(2t-1)e^{\ii\kappa t}\dd t,\quad \kappa=k\,r_z,
 \end{equation}
-$g_a(m,d)=(2d+1)\int t^{k_a}(1-t)^{k_b}\ell_mP_d$ once per pair. Real $k$, $\kappa\le3$ on all 8
-face points of a strip (all strips of the icosphere fill, $ka=4.5$): Taylor series, compile-time
-coefficients \code{tch\_ta}, \code{tch\_tu} (28 terms, tail $<10^{-16}$),
+$g_a(m,d)=(2d+1)\int t^{k_a}(1-t)^{k_b}\ell_mP_d$ once per pair. Real $k$, $\kappa\le3$ on all 8 face points of a strip (all strips of the icosphere fill, $ka=4.5$): Taylor series, compile-time coefficients \code{tch\_ta}, \code{tch\_tu} (28 terms, tail $<10^{-16}$),
 \begin{equation}
 \sum_dg_a(m,d)\,l_d(\kappa)=\sum_{j=0}^{27}(\ii\kappa)^j\sum_{d\le j}g_a(m,d)\frac{j!}{(j-d)!\,(j+d+1)!}.
 \label{eq:tay}
 \end{equation}
-$C$ likewise from $g_c$, with $-\ii\kappa$ times the $A$ series folded in (\code{tch\_tu}).
-Else the moments $l_d$, in strips of 8
-face points: series for small $|\kappa|$; forward recurrence
-$l_{d+1}=l_{d-1}+(2d+1)\frac{2\ii}{\kappa}l_d$ for $|\kappa|$ large; Miller backward recurrence
-between. For $k=0$ a $(p+2)$-point Gauss rule in $t$ is exact.
-
+$C$ likewise from $g_c$, with $-\ii\kappa$ times the $A$ series folded in (\code{tch\_tu}). Else the moments $l_d$, in strips of 8 face points: series for small $|\kappa|$; forward recurrence $l_{d+1}=l_{d-1}+(2d+1)\frac{2\ii}{\kappa}l_d$ for $|\kappa|$ large; Miller backward recurrence between. For $k=0$ a $(p+2)$-point Gauss rule in $t$ is exact.
 \paragraph{Face rules.}
-Each level uses panelled Gauss--Legendre of the base order $n$ (Chapter~\ref{ch:orders}; $\max(2,n-2)$
-on a middle level). If the image of the face comes within half its size of the origin, the level
-uses the sinh map $v=c+h\sinh\sigma$ about the closest-approach parameter $c$, with $h$ the
-distance over the growth rate; panels have at most 2.3 in $\sigma$. A panel adds
-$\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$ points for the phase, $n_j=\min(16,\lceil\tfrac12|k|d_{max}\rceil)$.
-A level is cut at the kinks of the closest point of the level below. The inner level contracts
-shapes as polynomials in $v$ with the strip moments; the result is scaled by $(2A)(2A')$
-($|e|\,2A'$ for $B$).
-
+Each level uses panelled Gauss--Legendre of the base order $n$ (Chapter~\ref{ch:orders}; $\max(2,n-2)$ on a middle level). If the image of the face comes within half its size of the origin, the level uses the sinh map $v=c+h\sinh\sigma$ about the closest-approach parameter $c$, with $h$ the distance over the growth rate; panels have at most 2.3 in $\sigma$. A panel adds $\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$ points for the phase, $n_j=\min(16,\lceil\tfrac12|k|d_{max}\rceil)$. A level is cut at the kinks of the closest point of the level below. The inner level contracts shapes as polynomials in $v$ with the strip moments; the result is scaled by $(2A)(2A')$ ($|e|\,2A'$ for $B$).
 \section{Singularity extraction and static closed forms}
 \label{sec:static}
-Near and touching routes need, at a point $\vc x$ of $T$, the potentials $S_j$ and $S'_j$ of $T'$.
-Only the even powers of $z=\ii kR$ in $e^z$ are singular; odd powers give $R^{2n}$, a polynomial in
-$\vc y$. The library subtracts the even powers to $z^6$ ($S_j$) and $z^8$ ($S'_j$), integrates
-them in closed form, and adds a smooth remainder by quadrature.
-
+Near and touching routes need, at a point $\vc x$ of $T$, the potentials $S_j$ and $S'_j$ of $T'$. Only the even powers of $z=\ii kR$ in $e^z$ are singular; odd powers give $R^{2n}$, a polynomial in $\vc y$. The library subtracts the even powers to $z^6$ ($S_j$) and $z^8$ ($S'_j$), integrates them in closed form, and adds a smooth remainder by quadrature.
 \paragraph{Extraction.} With $w=(\vc x-\vc y)\cdot\nrmp$ (constant on $T'$),
 $\partial_{n'}g=w(1-z)e^z/(4\pi R^3)$ and $(1-z)e^z=\sum_n\frac{1-n}{n!}z^n$:
 \begin{align}
@@ -705,7 +562,6 @@ r_a&=\frac1R\Big[e^z-1-\frac{z^2}{2}-\frac{z^4}{24}-\frac{z^6}{720}\Big],\nonumb
 r_c&=\frac{w}{R^3}\Big[(1-z)e^z-1+\frac{z^2}{2}+\frac{z^4}{8}+\frac{z^6}{144}+\frac{z^8}{5760}\Big].\nonumber
 \end{align}
 The first non-polynomial terms of $r_a$ and $r_c$ are $R^7$ and $wR^7$: both are $C^6$.
-
 \paragraph{Add-back.} With the static moments
 $s_0=\int_{T'}N_j/R$, $s_{r,i}=\int_{T'}N_jR^{2i-1}$ ($i=1,2,3$), $s_d=\int_{T'}N_j\,w/R^3$:
 \begin{align}
@@ -714,8 +570,7 @@ $s_0=\int_{T'}N_j/R$, $s_{r,i}=\int_{T'}N_jR^{2i-1}$ ($i=1,2,3$), $s_d=\int_{T'}
 4\pi S'_j&=s_d+w\Big[\frac{k^2}{2}s_0-\frac{k^4}{8}s_{r,1}+\frac{k^6}{144}s_{r,2}
 -\frac{k^8}{5760}s_{r,3}\Big]+\sum_qw_qN_j(\vc y_q)\,r_c(\vc y_q).\label{eq:spj}
 \end{align}
-$(\vc y_q,w_q)$: rule on $T'$ of the near remainder degree (Chapter~\ref{ch:orders}). The static
-moments are exact (\code{pm\_static\_eval}), at a strip of eight field points.
+$(\vc y_q,w_q)$: rule on $T'$ of the near remainder degree (Chapter~\ref{ch:orders}). The static moments are exact (\code{pm\_static\_eval}), at a strip of eight field points.
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}[scale=1.1,font=\scriptsize,line join=round,>=stealth]
@@ -737,20 +592,15 @@ moments are exact (\code{pm\_static\_eval}), at a strip of eight field points.
 \draw[->,thick] (0.3,0)--(0.3,0.6) node[left] {$\nrmp$};
 \end{scope}
 \end{tikzpicture}
-\caption{Frame of the static moments. Left: plane of $T'$, origin $o$ at the projection of
-$\vc x$, edge $e_l$ with outward $\mh_l$ and signed distance $p_l$. Right: side view.}
+\caption{Static-moment frame. Left: plane of $T'$, origin $o$ below $\vc x$. Right: side view.}
 \label{fig:static}
 \end{figure}
-
 \paragraph{Frame.} $\vc\rho=(u,v)$: in-plane coordinates of $\vc y$ about $o$, so
-$R^2=\rho^2+w^2$. Edge $l$: unit tangent $\vc t_l$, outward $\mh_l$, $p_l=\vc\rho\cdot\mh_l$
-(constant on $e_l$), $\vc\rho=p_l\mh_l+s\,\vc t_l$, $s\in[s_l^-,s_l^+]$, $R^2=r_l^2+s^2$,
-$r_l^2=p_l^2+w^2$. Monomial moments, edge integrals:
+$R^2=\rho^2+w^2$. Edge $l$: unit tangent $\vc t_l$, outward $\mh_l$, $p_l=\vc\rho\cdot\mh_l$ (constant on $e_l$), $\vc\rho=p_l\mh_l+s\,\vc t_l$, $s\in[s_l^-,s_l^+]$, $R^2=r_l^2+s^2$, $r_l^2=p_l^2+w^2$. Monomial moments, edge integrals:
 \begin{equation}
 M^d_{ab}=\int_{T'}u^av^bR^d\dd S,\qquad J^d_{l,c}=\int_{e_l}s^cR^d\dd s,\qquad
 E^d_{l,ab}=\int_{e_l}u^av^bR^d\dd s .
 \end{equation}
-
 \paragraph{Edge integrals} ($[\cdot]=[\cdot]_{s_l^-}^{s_l^+}$, $d$ odd):
 \begin{align}
 J^{-1}_{l,0}&=\ln\frac{s_l^++R_l^+}{s_l^-+R_l^-},\qquad
@@ -758,10 +608,7 @@ J^{d}_{l,0}=\frac{[sR^d]+d\,r_l^2J^{d-2}_{l,0}}{d+1}\ (d\le9),\label{eq:j0}\\
 J^d_{l,1}&=\frac{[R^{d+2}]}{d+2},\qquad J^d_{l,2}=J^{d+2}_{l,0}-r_l^2J^d_{l,0},\qquad
 E^d_{l,ab}=\sum_{c\le a+b}\beta^{ab}_{l,c}J^d_{l,c},\label{eq:j12}
 \end{align}
-$\beta^{ab}_{l,c}$: coefficients of $s^c$ in $(p_l\hat m_{l,u}+st_{l,u})^a(p_l\hat m_{l,v}+st_{l,v})^b$.
-No cancellation in the logarithm: if $s_l^+\le0$ it is $\ln\frac{R_l^--s_l^-}{R_l^+-s_l^+}$; if
-$s_l^-<0<s_l^+$ it is $\ln\frac{(s_l^++R_l^+)(R_l^--s_l^-)}{r_l^2}$.
-
+$\beta^{ab}_{l,c}$: coefficients of $s^c$ in $(p_l\hat m_{l,u}+st_{l,u})^a(p_l\hat m_{l,v}+st_{l,v})^b$. No cancellation in the logarithm: if $s_l^+\le0$ it is $\ln\frac{R_l^--s_l^-}{R_l^+-s_l^+}$; if $s_l^-<0<s_l^+$ it is $\ln\frac{(s_l^++R_l^+)(R_l^--s_l^-)}{r_l^2}$.
 \paragraph{Surface recurrences.} From the divergence theorem on $T'$ with
 \begin{equation}
 \nabla_s\!\cdot(\vc\rho R^d)=(d+2)R^d-d\,w^2R^{d-2},\qquad \partial_uR^{d+2}=(d+2)\,uR^d,
@@ -771,9 +618,7 @@ $s_l^-<0<s_l^+$ it is $\ln\frac{(s_l^++R_l^+)(R_l^--s_l^-)}{r_l^2}$.
 (d+2)M^d_{00}&=\sum_lp_lJ^d_{l,0}+d\,w^2M^{d-2}_{00},\qquad wM^{-3}_{00}=\Omega,\label{eq:m00}\\
 (d+2)M^d_{ab}&=\sum_l\hat m_{l,u}E^{d+2}_{l,a-1,b}-(a-1)M^{d+2}_{a-2,b}\quad(a\ge1),\label{eq:mab}
 \end{align}
-and likewise in $v$ for $a=0$, $b\ge1$. $d=-1$ in \eqref{eq:m00} gives
-$M^{-1}_{00}=\sum_lp_lJ^{-1}_{l,0}-w\Omega$. $\Omega$: signed solid angle of $T'$ at $\vc x$,
-$\vc r_l$ = vertex $l$ $-\vc x$,
+and likewise in $v$ for $a=0$, $b\ge1$. $d=-1$ in \eqref{eq:m00} gives $M^{-1}_{00}=\sum_lp_lJ^{-1}_{l,0}-w\Omega$. $\Omega$: signed solid angle of $T'$ at $\vc x$, $\vc r_l$ = vertex $l$ $-\vc x$,
 \begin{equation}
 \tan\frac\Omega2=-\frac{\vc r_1\cdot(\vc r_2\times\vc r_3)}
 {r_1r_2r_3+(\vc r_1\cdot\vc r_2)r_3+(\vc r_1\cdot\vc r_3)r_2+(\vc r_2\cdot\vc r_3)r_1}.
@@ -794,35 +639,20 @@ $J^d_{l,c}$ & \eqref{eq:j0}, \eqref{eq:j12}, $d=-1,\dots,9$ & $c\le p-1$\\
 \bottomrule
 \end{tabular}
 \end{table}
-
 \paragraph{Shapes.} $\lambda_i$ is affine in $(u,v)$;
-$N_j=\prod_i\prod_{\kappa<\alpha_{ij}}(p\lambda_i-\kappa)/(\kappa+1)$ ($\alpha$: node multi-index)
-$=\sum_{ab}c^j_{ab}u^av^b$. Then
+$N_j=\prod_i\prod_{\kappa<\alpha_{ij}}(p\lambda_i-\kappa)/(\kappa+1)$ ($\alpha$: node multi-index) $=\sum_{ab}c^j_{ab}u^av^b$. Then
 \begin{equation}
 s_0=\sum_{ab}c^j_{ab}M^{-1}_{ab},\qquad s_{r,i}=\sum_{ab}c^j_{ab}M^{2i-1}_{ab},\qquad
 s_d=\sum_{ab}c^j_{ab}\,wM^{-3}_{ab}.
 \end{equation}
-
 \section{Near pairs}
 \label{sec:near}
 \code{pm\_near}: a rule over $T$ (or an edge of $T$) of $N_i(\vc x)S_j(\vc x)$ and $N_iS'_j(\vc x)$,
 with $S_j$, $S'_j$ by \eqref{eq:sj}, \eqref{eq:spj}.
-
 \paragraph{Collapsed outer rule.}
-$T$ is parametrised from its vertex $a$ farthest from $T'$: $\vc x=a+u[(1-v)\vc e_b+v\vc e_c]$,
-Jacobian $2Au$. The potentials are singular only where a ray from $a$ passes close to $T'$. Each
-level is a product of panelled Gauss rules of the near order, plus phase points as in
-Section~\ref{sec:touch}. Sinh centres: the closest approaches of the ray to $T'$ and to each edge
-of $T'$. The interval is cut midway
-between centres, and each piece is sinh-mapped about its nearest centre. An edge block is one
-level along the edge.
-
+$T$ is parametrised from its vertex $a$ farthest from $T'$: $\vc x=a+u[(1-v)\vc e_b+v\vc e_c]$, Jacobian $2Au$. The potentials are singular only where a ray from $a$ passes close to $T'$. Each level is a product of panelled Gauss rules of the near order, plus phase points as in Section~\ref{sec:touch}. Sinh centres: the closest approaches of the ray to $T'$ and to each edge of $T'$. The interval is cut midway between centres, and each piece is sinh-mapped about its nearest centre. An edge block is one level along the edge.
 \paragraph{Thin $T'$.}
-The closed forms lose digits if the shapes of $T'$ cancel: factor
-$\gamma=(\diam'\diam_m/2|T'|)^{p+1}$ (\code{shape\_cond}). If $10^{-15}\gamma>10^{-9}$, or if
-$10^{-15}\gamma\sum_{q\le3}(|k|d_{max})^{2q}/(2q)!>10^{-9}$ and $\gamma>100$, $T'$ is collapsed from
-its sharpest vertex $c$, $\vc y=c+u\vc d$, and the static moments $\int N_jR^q$ are exact per ray
-(recurrence in $u$ from stable bases; Gauss--Legendre if the field point is far from the ray).
+The closed forms lose digits if the shapes of $T'$ cancel: factor $\gamma=(\diam'\diam_m/2|T'|)^{p+1}$ (\code{shape\_cond}). If $10^{-15}\gamma>10^{-9}$, or if $10^{-15}\gamma\sum_{q\le3}(|k|d_{max})^{2q}/(2q)!>10^{-9}$ and $\gamma>100$, $T'$ is collapsed from its sharpest vertex $c$, $\vc y=c+u\vc d$, and the static moments $\int N_jR^q$ are exact per ray (recurrence in $u$ from stable bases; Gauss--Legendre if the field point is far from the ray).
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}[scale=1.0,font=\scriptsize,line join=round]
@@ -841,50 +671,26 @@ its sharpest vertex $c$, $\vc y=c+u\vc d$, and the static moments $\int N_jR^q$ 
 \draw[->] (a) -- ++(0.9,-0.18) node[below] {$u$};
 \draw[->] ($(b)!0.15!(c)+(0.25,0)$) -- ($(b)!0.45!(c)+(0.25,0)$) node[right,pos=0.5] {$v$};
 \end{tikzpicture}
-\caption{Collapsed outer rule of a near pair. Rays run from the apex $a$ of $T$ (farthest from $T'$)
-to edge $(b,c)$; $v$ selects the ray, $u$ runs along it. Each level is sinh-mapped about its closest
-approaches to $T'$ and its edges.}
+\caption{Collapsed outer rule: rays from apex $a$ to edge $(b,c)$; $v$ selects the ray, $u$ runs along it.}
 \label{fig:near}
 \end{figure}
 
-
 \section{Far pairs}
 \label{sec:far}
-\code{pm\_far\_tri} uses one symmetric rule of degree $D$ on both triangles: Dunavant for
-$D\le17$, else the node-elimination rule of the next even degree (up to 40; 67 to 294 points).
-$B$ uses $\lfloor(D+2)/2\rfloor$ Gauss points on the edge (\code{pm\_far\_edge}). Observation
-points go in strips of 32, so $R$, $e^{\ii kR}$ (\code{pm\_eik}: Taylor series after reducing
-$\mathrm{Re}(k)R$ modulo $\pi/2$ and $-\mathrm{Im}(k)R$ modulo $\ln2$; no libm call) and the source
-sums vectorise. The test side sums each strip against the weighted test shapes. One pass gives $A$, $C$ and $G$ from $g$, $F=(z-1)e^z/(4\pi R^3)$ and $\vc yF$. The
-tested blocks of a far pair use $A$ and $G$ only (Section~\ref{sec:ops}); $i_4=0$.
-
+\code{pm\_far\_tri}: one symmetric rule of degree $D$ on both triangles: Dunavant for
+$D\le17$, else node elimination of the next even degree (up to 40; 67 to 294 points). $B$ uses $\lfloor(D+2)/2\rfloor$ Gauss points on the edge (\code{pm\_far\_edge}). Observation points go in strips of 32, so $R$, $e^{\ii kR}$ (\code{pm\_eik}: Taylor series after reducing $\mathrm{Re}(k)R$ modulo $\pi/2$ and $-\mathrm{Im}(k)R$ modulo $\ln2$; no libm call) and the source sums vectorise. The test side sums each strip against the weighted test shapes. One pass gives $A$, $C$ and $G$ from $g$, $F=(z-1)e^z/(4\pi R^3)$ and $\vc yF$. The tested blocks of a far pair use $A$ and $G$ only (Section~\ref{sec:ops}); $i_4=0$.
 \section{Point potentials}
 \label{sec:point}
 \code{pm\_point\_eval}: $S_j$, $S'_j$, $\nabla S_j$ at $\vc x$ with $n$ Gauss points (the point order).
-A height or apex distance below $\max(10^{-13}\diam,\,64\,\epsilon\,c_{max})$ counts as zero
-($c_{max}$: largest coordinate magnitude). Let $c$ be the point of $T'$ closest to the projection of
-$\vc x$, $r_0=|\vc x-c|$. A direct rule is used if one of degrees $8,10,12,14,17,20,25,30,35,40$
-meets two models of the error, one in $r_0/\diam$ and one in $|k|\diam$ (\code{pick\_rule}). Else
-$T'$ is split into triangles $(c,q_a,q_b)$ and integrated in polar form about $c$. Along each edge
-$\tau=\tau_0+(h/\ell)\sinh\sigma$ ($h$: distance of $\vc x$ to the edge line); along the ray from
-$c$, $u=(r_0/d)\sinh s$; panels have at most 2.5 in the sinh variable and phase 3. Ray moments
-$m_s(e)=\int_0^1u^{e+1}e^{\ii kR}/R$ and $m_1,m_2$ with $F$ combine with the shape polynomials
-along the ray. For $\vc x$ on $T'$: $R=ud$, the $u^{-1}$ term takes its finite part (tangential
-principal value) and $S'_j=0$.
-
+A height or apex distance below $\max(10^{-13}\diam,\,64\,\epsilon\,c_{max})$ counts as zero ($c_{max}$: largest coordinate magnitude). Let $c$ be the point of $T'$ closest to the projection of $\vc x$, $r_0=|\vc x-c|$. A direct rule is used if one of degrees $8,10,12,14,17,20,25,30,35,40$ meets two models of the error, one in $r_0/\diam$ and one in $|k|\diam$ (\code{pick\_rule}). Else $T'$ is split into triangles $(c,q_a,q_b)$ and integrated in polar form about $c$. Along each edge $\tau=\tau_0+(h/\ell)\sinh\sigma$ ($h$: distance of $\vc x$ to the edge line); along the ray from $c$, $u=(r_0/d)\sinh s$; panels have at most 2.5 in the sinh variable and phase 3. Ray moments $m_s(e)=\int_0^1u^{e+1}e^{\ii kR}/R$ and $m_1,m_2$ with $F$ combine with the shape polynomials along the ray. For $\vc x$ on $T'$: $R=ud$, the $u^{-1}$ term takes its finite part (tangential principal value) and $S'_j=0$.
 \section{Plane-wave moments}
 \label{sec:pw}
 \code{pm\_pw\_eval}: $N_je^{\ii k\hat{\vc d}\cdot\vc y}$ by the $n\times n$ collapsed rule, nodes
 $((1-u)(1-v),u,(1-u)v)$, weights $2A(1-u)w_uw_v$. Blocks of 64 directions share the rule; one
 \code{pm\_eik} call per $u$ takes all $n$ inner nodes of the block. The phase of vertex 1 is factored out. $n$: Chapter~\ref{ch:orders}.
-
 \section{Quadrature}
 \label{sec:quad}
-Every rule and constant is a Fortran \code{parameter}: no table is built at run time, no
-initialisation call. \code{kernel/src/gen/gen\_tables.py} writes \code{pm\_tables.f90}; CI compares
-the file with a fresh run. Derived values (points, weights, weighted shapes) are literals,
-bitwise equal to IEEE double arithmetic on the source literals: large constant expressions
-exhaust the memory of ifx. Triangle weights sum to 1.
+Every rule and constant is a Fortran \code{parameter}: no run-time table, no initialisation call. \code{kernel/src/gen/gen\_tables.py} writes \code{pm\_tables.f90}; CI compares it with a fresh run. Derived values are literals, bitwise equal to IEEE double arithmetic on the source literals (large constant expressions exhaust ifx memory). Triangle weights sum to 1.
 \begin{table}[H]
 \centering
 \caption{Compile-time rules.}\label{tab:rules}
@@ -892,8 +698,7 @@ exhaust the memory of ifx. Triangle weights sum to 1.
 \toprule
 rule & range & source of the values\\
 \midrule
-Gauss--Legendre on $[0,1]$ & $n=1$ to 64 & \code{gen\_tables.py}: Newton in 40 digits, rounded to
-nearest (\code{pm\_tables})\\
+Gauss--Legendre on $[0,1]$ & $n=1$ to 64 & \code{gen\_tables.py}: Newton in 40 digits, rounded to nearest (\code{pm\_tables})\\
 Dunavant & degree 1 to 17 & orbit literals (\code{src/gen/tri\_rules.f90}); points by
 \code{gen\_tables.py}\\
 Node elimination & even degree 18 to 40, 67 to 294 points & orbits of \code{src/gen/tri\_rules.py}
@@ -907,16 +712,12 @@ Sinh-mapped Gauss & per pair & geometry; Gauss table only\\
 \bottomrule
 \end{tabular}
 \end{table}
-Libm-free \code{pm\_fexp}, \code{pm\_flog}, \code{pm\_fatan2}, \code{pm\_eik}: coefficients are
-constant expressions of literals.
+Libm-free: \code{pm\_fexp}, \code{pm\_flog}, \code{pm\_fatan2}, \code{pm\_eik}.
 
 %======================================================================================
 \chapter{Frozen orders}
 \label{ch:orders}
-Previous: Chapter~\ref{ch:routes}. Next: Chapter~\ref{ch:flow}.
-The orders are constants (\code{pm\_moments}). They are set so that every pair class meets
-$10^{-6}$ (Chapter~\ref{ch:accuracy}). No order changes at run time. Figure~\ref{fig:orders}
-plots Tables~\ref{tab:fixed} and~\ref{tab:band}.
+The orders are constants (\code{pm\_moments}) that meet $10^{-6}$ for every pair class (Chapter~\ref{ch:accuracy}).
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}
@@ -938,11 +739,9 @@ plots Tables~\ref{tab:fixed} and~\ref{tab:band}.
 \node[font=\tiny,anchor=east] at (axis cs:166,10) {status 2 beyond};
 \end{axis}
 \end{tikzpicture}
-\caption{Frozen orders against $\kappa_d$. Fixed orders (Table~\ref{tab:fixed}) do not depend on
-$\kappa_d$.}
+\caption{Frozen orders against $\kappa_d$ (Tables~\ref{tab:fixed}, \ref{tab:band}).}
 \label{fig:orders}
 \end{figure}
-
 \begin{table}[H]
 \centering
 \caption{Fixed orders.}\label{tab:fixed}
@@ -963,15 +762,10 @@ plane wave & $n(\kappa_d)$, Eq.~\eqref{eq:npw} & 8 digits\\
 \begin{equation}\label{eq:npw}
 n=\lceil\min(65,\,4.75+0.26\kappa_d+0.7(64\kappa_d)^{1/3})\rceil,\qquad\kappa_d=|k|\diam T.
 \end{equation}
-$n>64$ ($\kappa_d>168$): status 2.
-The wedge angle (\code{touch\_order}): for a common edge, the face angle ($180^\circ$ if flat); for a
-common vertex, the least of the angles between the edge rays of the two triangles and between an
-edge ray and its projection on the plane of the other triangle (if the projection lies in the
-other cone), and $0^\circ$ if the line of intersection of the two planes enters both cones.
-
+$n>64$ ($\kappa_d>168$): status 2. The wedge angle (\code{touch\_order}): for a common edge, the face angle ($180^\circ$ if flat); for a common vertex, the least of the angles between the edge rays of the two triangles and between an edge ray and its projection on the plane of the other triangle (if the projection lies in the other cone), and $0^\circ$ if the line of intersection of the two planes enters both cones.
 \begin{table}[H]
 \centering
-\caption{Orders by $\kappa_d$ band: near remainder degree and far degree.}\label{tab:band}
+\caption{Degrees by $\kappa_d$ band.}\label{tab:band}
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
 $\kappa_d$ & $\le1$ & $\le2$ & $\le4$ & $\le8$ & $\le16$ & $>16$\\
@@ -988,18 +782,13 @@ far edge $B$, $D$ & 24 & 24 & 24 & 24 & 28 & 32\\
 \bottomrule
 \end{tabular}
 \end{table}
-Far edge blocks $B$, $D$ have their own row: $nL$ sums edge terms that cancel. Far rows: least
-degree for $10^{-6}$ over random, face-on and coplanar pairs, plus one rule step.
-
-\paragraph{Forced order.} \code{order} $>0$ replaces every order of this chapter, capped per
-route. The near remainder keeps Table~\ref{tab:band}.
-
+Edge blocks $B$, $D$ have their own row: $nL$ sums edge terms that cancel. Far rows: least degree for $10^{-6}$ (random, face-on, coplanar pairs) plus one rule step.
+\paragraph{Forced order.} \code{order} $>0$ replaces every order here, capped per
+route; the near remainder keeps Table~\ref{tab:band}.
 \section{Fast preset}
 \label{sec:fast}
 \code{order} $=-1$ (\code{PEAKMOM\_FAST}, \code{pm.FAST}, \code{peakmom\_fast}) gives each pair one forced order from the point-count
-ladder of a reference MoM solver (\code{pm\_fast\_order}). $D$: centroid distance; $L$: largest
-centroid-to-vertex distance of $T'$; $\lambda=2\pi/|k|$. Outside the contract of
-Chapter~\ref{ch:accuracy}: entry errors to $10^{-4}$ (Table~\ref{tab:ladderres}).
+ladder of a reference MoM solver (\code{pm\_fast\_order}). $D$: centroid distance; $L$: largest centroid-to-vertex distance of $T'$; $\lambda=2\pi/|k|$. Outside the contract of Chapter~\ref{ch:accuracy}: errors to $10^{-4}$ (Table~\ref{tab:ladderres}).
 \begin{table}[H]
 \centering
 \caption{Fast preset.}\label{tab:fast}
@@ -1018,11 +807,7 @@ $D\ge\max(10L,2\lambda)$ & 3 & degree 2 (3 points)\\
 %======================================================================================
 \chapter{Pipelines}
 \label{ch:flow}
-Previous: Chapter~\ref{ch:orders}. Next: Chapter~\ref{ch:curved}.
-Data flow of the three callbacks. Arrows: data dependencies. Fill and tag: mode
-(Table~\ref{tab:modes}). Marks $\circlearrowleft_1$, $\circlearrowleft_\ast$: quantity built again
-that one call, or many calls, could share (Table~\ref{tab:reuse}). Cost shares: Table~\ref{tab:share}.
-
+Arrows: data dependencies. Fill and tag: mode (Table~\ref{tab:modes}). Marks $\circlearrowleft_1$, $\circlearrowleft_\ast$: quantity rebuilt that one call, or many calls, could share (Table~\ref{tab:reuse}).
 \begin{table}[H]
 \centering
 \caption{Modes.}\label{tab:modes}
@@ -1038,9 +823,8 @@ S & serial: branch, set-up or order-dependent & \tikz\fill[mS](0,0)rectangle(3mm
 \bottomrule
 \end{tabular}
 \end{table}
-The library starts no thread. Pairs are P: the caller threads the fill (Section~\ref{sec:threads}).
+The library starts no thread (Section~\ref{sec:threads}).
 
-%--------------------------------------------------------------------------------------
 \section{Tested pair}
 \label{sec:flow-tested}
 \begin{figure}[H]
@@ -1080,16 +864,13 @@ distance $r$; far degree $D(\kappa_d,r)$; class (Alg.~\ref{alg:classify}) \tg{S}
 \draw[dep] (d7)--(t5.north-|d7);
 \draw[dep] (f3.south)|-(t5.west);
 \end{tikzpicture}
-\caption{\code{peakmom\_eval\_tested\_pair}. Steps 8 and 9 are independent; 10 needs 8. Steps 6
-and 13 are one check at the end of \code{pm\_pair\_moments}. Steps 7 and 14 are unrolled for $M=3,6,10$.}
+\caption{\code{peakmom\_eval\_tested\_pair}. Steps 8, 9 independent; 10 needs 8. Steps 6 and 13: one check. Steps 7, 14: unrolled for $M=3,6,10$.}
 \label{fig:flow-tested}\label{tab:flow-tested}
 \end{figure}
-
 
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}[node distance=2.5mm]
-% far
 \node[hd] (fh) at (0,0) {far: \code{pm\_far\_tri}, degree $D$};
 \node[st=46mm,mS,below=of fh] (fa) {rule $D$: slice of the compile-time table; weights $w_qN_j$ \tg{S}\rx};
 \node[st=46mm,mv,below=of fa] (fb) {points $\vc y_q$ on $T'$, $\vc x_p$ on $T$; $|T||T'|$ \tg{v}\rx};
@@ -1101,7 +882,6 @@ and 13 are one check at the end of \code{pm\_pair\_moments}. Steps 7 and 14 are 
 \node[lab,anchor=south west] (fl2l) at ($(fl1.north west)+(0,0.12)$) {each strip of 32 $\vc x_p$ \tg{R}};
 \node[fit=(fl2l)(fl1)(fe),lp] (fl2) {};
 \draw[dep] (fa)--(fb); \draw[dep] (fb)--(fl2.north-|fb); \draw[dep] (fc)--(fd); \draw[dep] (fl1)--(fe);
-% near
 \node[hd] (nh) at (5.6,0) {near: \code{pm\_near\_tri}, $n=12$};
 \node[st=46mm,mS,below=of nh] (na) {\code{setup}: thin test; remainder rule on $T'$ of degree \code{frz\_rem}$(\kappa_d)$ (table slice; Gauss product above 17); $w_qN_j(\vc y_q)$ \tg{S}\rx};
 \node[st=46mm,mS,below=of na] (nb) {apex $a$; $v$-level centres \tg{S}};
@@ -1132,15 +912,10 @@ and 13 are one check at the end of \code{pm\_pair\_moments}. Steps 7 and 14 are 
 \node[st=46mm,mS,below=of tl4] (tf) {self: $A=\mathrm{acc}+\mathrm{acc}^T$; else scale \tg{S}};
 \draw[dep] (ta)--(tl4.north-|ta); \draw[dep] (tb)--(tl2.north-|tb); \draw[dep] (tc)--(td); \draw[dep] (tl2)--(te); \draw[dep] (tl4)--(tf);
 \end{tikzpicture}
-\caption{Route kernels of step 12 (Fig.~\ref{fig:flow-tested}). Dashed box: loop. Edge
-blocks (\code{*\_edge}): the same kernels with one level less.}
+\caption{Route kernels of step 12. Dashed: loop. Edge blocks: one level less.}
 \label{fig:flow-routes}
 \end{figure}
 
-
-
-
-%--------------------------------------------------------------------------------------
 \section{Point potentials}
 \label{sec:flow-point}
 \begin{figure}[H]
@@ -1170,7 +945,6 @@ blocks (\code{*\_edge}): the same kernels with one level less.}
 \label{fig:flow-point}
 \end{figure}
 
-%--------------------------------------------------------------------------------------
 \section{Plane-wave moment}
 \label{sec:flow-pw}
 \begin{figure}[H]
@@ -1195,19 +969,15 @@ blocks (\code{*\_edge}): the same kernels with one level less.}
 \draw[dep] (w4)--(wl2.north-|w4); \draw[dep] (w6)--(w5); \draw[dep] (w5)--(w7);
 \draw[dep] (wl2.south-|w8)--(w8); \draw[dep] (wb)--(w9);
 \end{tikzpicture}
-\caption{\code{peakmom\_eval\_pw\_moments}. Step 6 fills $n\min(64,\code{ndir})$ lanes; step 5
-does not depend on $\hat{\vc d}$.}
+\caption{\code{peakmom\_eval\_pw\_moments}. Step 6: $n\min(64,\code{ndir})$ lanes; step 5 is independent of $\hat{\vc d}$.}
 \label{fig:flow-pw}
 \end{figure}
 
-
-%--------------------------------------------------------------------------------------
 \section{Reuse and cost}
 \label{sec:flow-cost}
 \begin{table}[H]
 \centering
-\caption{Built again, could be shared. $\circlearrowleft_1$: within one call;
-$\circlearrowleft_\ast$: across calls.}\label{tab:reuse}
+\caption{Rebuilt, shareable. $\circlearrowleft_1$: within a call; $\circlearrowleft_\ast$: across calls.}\label{tab:reuse}
 \begin{tabular}{@{}lllp{48mm}@{}}
 \toprule
 callback & quantity & mark & depends on\\
@@ -1225,30 +995,10 @@ plane wave & nodes, $\vc e_2$, $\vc e_3$, $2A$ (3), $N_j$, weights (6) & $\ast$ 
 \end{tabular}
 \end{table}
 
-
-\begin{figure}[H]
-\centering
-\begin{tikzpicture}
-\begin{axis}[xbar,width=150mm,height=64mm,xmode=log,xmin=10,xmax=1e6,bar width=4pt,
-  symbolic y coords={self,edge,vertex,near,far,point,plane wave},ytick=data,y dir=reverse,enlarge y limits=0.07,
-  xlabel={$10^3$ instructions per call},tick label style={font=\scriptsize},label style={font=\scriptsize},
-  legend style={font=\scriptsize,draw=none,at={(0.98,0.03)},anchor=south east}]
-\addplot[fill=blue!35,draw=blue!60!black] coordinates {(60.523,self) (1621.7,edge) (3677.8,vertex) (17587.6,near) (140.263,far) (335.619,point) (8.580,plane wave)};
-\addplot[fill=orange!45,draw=orange!70!black] coordinates {(104.364,self) (4984.0,edge) (22168.8,vertex) (232265,near) (3901.91,far) (3638.67,point) (30.879,plane wave)};
-\legend{$|k|\diam=2.4$,$|k|\diam=24$}
-\end{axis}
-\end{tikzpicture}
-\caption{Cost per call: callgrind instructions of \code{benchmark/gates/instr.py} (SSE2 library, frozen
-orders, \code{L} and \code{nK} of RWG pairs; baseline \code{gates/instr.json}). Point: potentials at
-one point $0.1\diam$ above the centroid. Plane wave: per direction, $n$ directions in one call.}
-\label{fig:cost}
-\end{figure}
-
 \begin{table}[H]
 \centering
-\caption{Cost share per call (plane wave: per direction; callgrind inclusive counts, $2n$ less $n$). Quadrature:
-inside \code{pm\_pair\_moments}, \code{pm\_point\_eval} or \code{pm\_pw\_eval}. Compose:
-\code{compose\_*}. Black box: the rest (checks, \code{side}, classification, steps 8--11, 15).}\label{tab:share}
+\caption{Cost share per call. Callgrind of \code{benchmark/gates/instr.py} (SSE2, frozen orders, \code{L} and \code{nK}, RWG pairs; baseline \code{gates/instr.json}); plane wave per direction.
+Quadrature: \code{pm\_pair\_moments}, \code{pm\_point\_eval}, \code{pm\_pw\_eval}. Compose: \code{compose\_*}. Black box: the rest.}\label{tab:share}
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
 class & $|k|\diam$ & $10^3$ instr. & quadrature & compose & black box\\
@@ -1270,22 +1020,6 @@ plane wave & 24 & 31 & 99.4\% & 0.0\% & 0.6\%\\
 \bottomrule
 \end{tabular}
 \end{table}
-
-\begin{table}[H]
-\centering
-\caption{Far-route changes measured and not kept (icosphere fill, $ka=4.5$).}\label{tab:rejected}
-\begin{tabular}{@{}p{66mm}p{86mm}@{}}
-\toprule
-change & result\\
-\midrule
-Far sums of $F$ and $\vc yF$ on a reduced basis (18 accumulators, not 30) & Far $|k|\diam=24$: $-13$\,\%
-instructions; $|k|\diam\le2.4$: $+4$ to $+10$\,\%. Fill: $+6$\,\% wall time.\\
-Skip \code{tri\_dist} when the sphere gap gives the same far degree & Bitwise equal. Fill:
-$-1.0$\,\% (level 2), $-0.3$\,\% (level 1).\\
-\bottomrule
-\end{tabular}
-\end{table}
-
 
 %======================================================================================
 
@@ -2687,7 +2421,7 @@ folder & script & purpose\\
 \code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
 & \code{mesh.py} & STL to case with gmsh; checks (Section~\ref{sec:stl}).\\
 \code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
-& \code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{instr.json}.\\
+& \code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Table~\ref{tab:share}); baseline \code{instr.json}.\\
 & \code{bench.py} & Microseconds per pair by class.\\
 & \code{linecov.py} & Line coverage from gcov.\\
 & \code{vec.py} & Fails when a loop after \code{!\ vec} does not vectorise (gfortran opt-info).\\
