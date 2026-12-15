@@ -42,6 +42,12 @@ class Tree(unittest.TestCase):
         self.assertEqual(self.faults(NODE.replace("sec:a", "sec:b")),
                          ["a: doc -> missing label sec:b"])
 
+    def test_cite(self):
+        src = SRC + "! eq. 8.1, sec:a\n! tab:z\n"
+        self.assertEqual(self.faults(NODE, src=src),
+                         ["kernel/src/m.f90:6: number in place of a label",
+                          "kernel/src/m.f90:7: missing label tab:z"])
+
     def test_dangling_edge(self):
         self.assertEqual(self.faults(NODE + "  uses: [b]\n  tests: [a]\n"),
                          ["a: uses -> missing node b"])
