@@ -187,7 +187,7 @@ class Rotated:
         zero = 0*ex.rho1[1]
         Ws = poly.compose(W, (zero, ex.rho1[1], ex.rho1[2]), (zero, zero, ex.rho2[2]))        # weights in s
         out = np.zeros(W.shape[2:], complex)
-        for d, P in N.items():                                   # add-back, eq. (12.13)
+        for d, P in N.items():                                   # add-back, eq:cv-add
             Ps = poly.compose(P, ex.rho1, ex.rho2)
             n = Ps.shape[0]
             low = min((a + c for a in range(n) for c in range(n - a) if Ps[a, c].any()), default=None)

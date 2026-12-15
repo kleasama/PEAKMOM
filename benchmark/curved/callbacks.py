@@ -43,7 +43,7 @@ def point_moments(space, s, x, k, samples=6):
 
 
 def pw_order(kd):
-    """Gauss points per dimension for 8 digits, handbook eq. (6.1)."""
+    """Gauss points per dimension for 8 digits, handbook eq:npw."""
     return int(np.ceil(min(65, 4.75 + 0.26*kd + 0.7*(64*kd)**(1/3))))
 
 
