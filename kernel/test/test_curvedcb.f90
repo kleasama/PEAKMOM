@@ -1,4 +1,4 @@
-! Curved point and plane-wave entries (handbook chapter 12): prototype benchmark/curved/
+! Curved point and plane-wave entries (handbook ch:curved): prototype benchmark/curved/
 ! (literals: test/gen/curved_reference.py callbacks); flat nodes against the planar
 ! entries; gradient and curl against central differences; frozen against forced orders;
 ! status.

@@ -1,5 +1,5 @@
 ! Curved near route: potentials of the functions of a quadratic triangle T' at a point x
-! (handbook section 12.2).  Series about the nearest point u0:
+! (handbook sec:cv-near).  Series about the nearest point u0:
 !   R^2 = R0^2 + c3 + c4,  R0^2 = w^2 + |s|^2,  s = L^T (u - u0),  G = L L^T.
 ! Terms c3^i c4^l R0^d by static moments M^d_ab of the image triangle T*; remainder by a
 ! fixed rule on T'.
