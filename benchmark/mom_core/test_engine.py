@@ -1,5 +1,6 @@
 """C engine against the library entries called one by one, and against Mie (PEC sphere).
 ctest engine; exit 77 (skip) without SciPy."""
+import itertools
 import os
 import sys
 import unittest
@@ -71,14 +72,13 @@ class Block(unittest.TestCase):
         self.assertLess(np.abs(Z[3:, 5:] - want).max(), 1e-13*np.abs(want).max())
         return Z
 
-    def test_flat_rwg(self):
-        self.check(SURF['f1'], 15, dict(L=2 - 1j, nL=0.3, K=-0.7j, nK=1.1), {'i4K': 0.25, 'i4nK': 0.5j})
-
-    def test_flat_tables(self):
-        self.check(SURF['f2'], 9, dict(L=0.4 + 0.2j, nK=1.0), {'i4nK': 0.5})
-
-    def test_curved(self):
-        self.check(SURF['c1'], 5, dict(L=1.0, K=0.6 - 0.1j), {})
+    def test_blocks(self):
+        """Flat RWG (all four operators, both i4 terms), flat tables, curved."""
+        for name, ops, coef, ident in (('f1', 15, dict(L=2 - 1j, nL=0.3, K=-0.7j, nK=1.1), {'i4K': 0.25, 'i4nK': 0.5j}),
+                                       ('f2', 9, dict(L=0.4 + 0.2j, nK=1.0), {'i4nK': 0.5}),
+                                       ('c1', 5, dict(L=1.0, K=0.6 - 0.1j), {})):
+            with self.subTest(name):
+                self.check(SURF[name], ops, coef, ident)
 
     def test_two_surfaces_accumulate(self):
         """T != S (radius 1.5 vs 1): blocks of the outer rows against the inner columns add into Z."""
@@ -100,22 +100,23 @@ class Block(unittest.TestCase):
         en.block(Z, A, B, K, L=1.0)
         self.assertLess(np.abs(Z - ref).max(), 1e-14*np.abs(ref).max())
 
-    def test_threads_bitwise(self):
-        S = SURF['c2']
+    def threaded(self, S):
+        """Fill with 1 and 3 threads; bitwise equal."""
         Z = [np.zeros((S.N, S.N), complex, order='F') for _ in range(2)]
         for z, n in zip(Z, (1, 3)):
             en.block(z, S, S, K, L=1.0, nK=0.5, inK=0.25, nthreads=n)
         self.assertTrue(np.array_equal(*Z))
+        return Z[0]
+
+    def test_threads_bitwise(self):
+        self.threaded(SURF['c2'])
 
     def test_chunks(self):
         """Many row chunks (level 2, p 2): rows of the interior unknowns of the first and last triangles equal
         the entries called one by one; 1 and 3 threads bitwise."""
         P, T = icosphere(2)
         S = en.flat(P, T, 2)
-        Z = [np.zeros((S.N, S.N), complex, order='F') for _ in range(2)]
-        for z, n in zip(Z, (1, 3)):
-            en.block(z, S, S, K, L=1.0, nK=0.5, inK=0.25, nthreads=n)
-        self.assertTrue(np.array_equal(*Z))
+        Z = self.threaded(S)
         m, nb = 6, S.nbf
 
         def tb(i):
@@ -132,7 +133,7 @@ class Block(unittest.TestCase):
             d = S.dof[t]
             own = [a for a in range(nb) if d[a] and np.count_nonzero(np.abs(S.dof) == abs(d[a])) == 1]
             self.assertEqual(len(own), 2)
-            got = Z[0][np.abs(d[own]) - 1]*np.sign(d[own])[:, None]
+            got = Z[np.abs(d[own]) - 1]*np.sign(d[own])[:, None]
             self.assertLess(np.abs(got - ref[own]).max(), 1e-13*np.abs(ref[own]).max())
 
     def test_errors(self):
@@ -203,11 +204,10 @@ class PlaneWave(unittest.TestCase):
         return out
 
     def test_pw(self):
-        for name in ('f1', 'f2', 'c2'):
-            for rot in (False, True):
-                S = SURF[name]
-                got, want = en.pw(S, K, DIRS, rot), self.ref(S, DIRS, rot)
-                self.assertLess(np.abs(got - want).max(), 1e-14*np.abs(want).max(), (name, rot))
+        for name, rot in itertools.product(('f1', 'f2', 'c2'), (False, True)):
+            S = SURF[name]
+            got, want = en.pw(S, K, DIRS, rot), self.ref(S, DIRS, rot)
+            self.assertLess(np.abs(got - want).max(), 1e-14*np.abs(want).max(), (name, rot))
 
     def test_far_is_pw_times_currents(self):
         rng = np.random.default_rng(1)
