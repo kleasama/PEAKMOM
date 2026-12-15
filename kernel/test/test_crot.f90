@@ -1,4 +1,4 @@
-! Rotated source n x f on curved triangles (handbook section 12.5): weights; flat nodes
+! Rotated source n x f on curved triangles (handbook sec:cv-rot): weights; flat nodes
 ! against the planar entry with the source n x RWG, all classes; near pair and point
 ! potentials against fine rules (literals from test/gen/curved_reference.py rot); frozen
 ! against forced orders for RWG and tables of order 2, 3; identity terms; static moments

@@ -12,4 +12,4 @@ arguments in seconds; `--help` lists the options. Python needs NumPy and SciPy.
 | `mom_core/` | shared engine: region model (PEC, PMC, dielectric, IBC, GIBC faces; open sheets, junctions; metal interfaces, gap port), threaded C fill (flat, curved), plane-wave, far and near fields; mesh view `view.py` | `python3 mom_core/test_model.py` |
 | `mesh_core/` | STL to case: gmsh remeshes named STL solids (one solid = one face) at λ/n, flat or curved; ports; mesh checks. Case = `.npz` arrays + `.json` labels and properties; `Case.model()` gives the `mom_core` model and gaps | `python3 mesh_core/mesh.py` (needs `pip install gmsh`; `SPEC.json --out PATH`) or `python3 mesh_core/case.py` (`--csv DIR`) |
 | `gates/` | CI gates: accuracy, instruction counts, SIMD, coverage, bits, gateways, bench | `python3 gates/accuracy.py` |
-| `curved/` | Python prototype of the curved routes (handbook ch. 12) | `make curved` |
+| `curved/` | Python prototype of the curved routes (handbook ch:curved) | `make curved` |
