@@ -1,6 +1,6 @@
 """NumPy binding of the peakmom library; definitions, layouts: peakmom.h.
 
-Outputs are views in C API index order.  order: 0 default orders, > 0 that order everywhere,
+Output shapes: each docstring.  order: 0 default orders, > 0 that order everywhere,
 FAST (-1) fast preset (tested pair; point and plane wave: default).
 """
 import ctypes as ct
@@ -160,7 +160,7 @@ def pw_curved(x, k, dirs, fam=RWG, p=1, nbf=3, tables=None, rot=False, order=0):
 
 
 def point_moments(vs, k, pts, p=1, order=0):
-    """S, Sp (n, M), gradS (n, M, 3) of source vs at field points pts (n, 3)."""
+    """S, Sp (M, n), gradS (3, M, n) of source vs at field points pts (n, 3)."""
     k, m = complex(k), (p + 1)*(p + 2)//2
     pts = np.ascontiguousarray(np.asarray(pts, np.float64).reshape(-1, 3))
     n = len(pts)

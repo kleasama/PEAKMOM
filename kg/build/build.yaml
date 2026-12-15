@@ -19,5 +19,5 @@
   src: [.github/workflows/nightly.yml]
   uses: [contract.accuracy]
 - id: kg.check
-  is: fails on dangling edge, uses cycle, missing file, symbol or label, or an unnamed source file
+  is: fails on dangling edge, cycle, missing file, symbol, label, unnamed file, numeric doc cite
   src: [kg/check.py, kg/test_check.py]
