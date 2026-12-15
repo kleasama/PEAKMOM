@@ -1,6 +1,7 @@
 """Region model: fill against per-surface engine blocks, face orientation, thread bits, cavity shielding,
 cores against the series, interfaces with PEC or PMC faces; mesh view.  ctest model; exit 77 (skip) without
 SciPy or mpmath."""
+import importlib.util
 import itertools
 import os
 import sys
@@ -820,7 +821,9 @@ class Port(unittest.TestCase):
     def test_rim_script(self):
         """Thin cap, level 1: the open sheet and the interface form agree (1 %), both within 0.3 of the
         PMCHWT shell (thin-film model error); the metal-like film within 0.15."""
-        import rim
+        spec = importlib.util.spec_from_file_location('rim_script', os.path.join(HERE, 'rim.py'))
+        rim = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rim)
         o, i = rim.cap(1, 2 + 0.2j, 0.02)
         self.assertLess(abs(o/i - 1), 0.01)
         self.assertLess(max(o, i), 0.3)
