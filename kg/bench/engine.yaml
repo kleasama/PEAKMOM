@@ -19,12 +19,19 @@
         benchmark/mom_core/model.py#_merge, benchmark/mom_core/model.py#_jslot]
   uses: [bench.junction]
   tests: [bench.model_check, bench.case_check, bench.stl_check]
+- id: bench.surface
+  is: "engine surface: flat or 6-node triangles, RT(p) tables, signed unknowns; junction extras"
+  doc: [sec:engine, tab:engine]
+  src: [benchmark/mom_core/engine.py#Surface, benchmark/mom_core/engine.py#flat, benchmark/mom_core/engine.py#curved]
+  uses: [bench.rt]
+  tests: [bench.engine_check]
+  reuse: true
 - id: bench.engine
-  is: "engine mom_core: fill, plane wave, far and near fields over flat or curved surfaces"
-  doc: [sec:engine, tab:engine, eq:engineEH, eq:engineF]
-  src: [benchmark/mom_core/engine.c#pmb_block, benchmark/mom_core/engine.py#block,
+  is: "engine mom_core: block fill and plane-wave moments over one surface"
+  doc: [sec:engine, tab:engine]
+  src: [benchmark/mom_core/engine.c#pmb_block, benchmark/mom_core/engine.py#block, benchmark/mom_core/engine.py#pw,
         benchmark/CMakeLists.txt#peakmom_bench]
-  uses: [api.tested_pair, api.pw, api.point, bench.rt, bench.threads]
+  uses: [api.tested_pair, api.pw, bench.surface, bench.threads]
   tests: [bench.engine_check]
   reuse: true
 - id: bench.threads
@@ -33,6 +40,14 @@
   src: [benchmark/mom_core/engine.py#threads, benchmark/mom_core/engine.c#set_threads]
   uses: [api.threads]
   tests: [bench.engine_check, bench.model_check]
+- id: bench.fields
+  is: "E, H at points off S and far field F of J, M; radiation vectors; potentials per unknown"
+  doc: [sec:engine, eq:engineEH, eq:engineF]
+  src: [benchmark/mom_core/engine.py#fields, benchmark/mom_core/engine.py#far_field, benchmark/mom_core/engine.py#far,
+        benchmark/mom_core/engine.py#near, benchmark/mom_core/engine.py#point]
+  uses: [api.point, bench.surface]
+  tests: [bench.engine_check]
+  reuse: true
 - id: bench.engine_check
   is: ctest engine; each call vs the entries one by one, row chunks, thread bits, duality, Mie
   doc: [sec:engine, tab:suites]
@@ -40,23 +55,33 @@
 - id: bench.model
   is: region model; faces D, PEC, PMC, IBC, GIBC with side regions, IE form; pair calls, J/M scatter
   doc: [sec:model, tab:faces, eq:rows]
-  src: [benchmark/mom_core/model.py#Model, benchmark/mom_core/engine.c#pmb_fill,
+  src: [benchmark/mom_core/model.py#Model, benchmark/mom_core/model.py#Face, benchmark/mom_core/engine.c#pmb_fill,
         benchmark/mom_core/engine.py#fill]
   uses: [bench.engine, bench.junction, theory.formulations]
   tests: [bench.model_check]
   reuse: true
 - id: bench.interface
-  is: "interface (system T): PMCHWT on D, EFIE per metal side; IBC: RT M per side, Gram rows; GIBC: film"
-  doc: [sec:model, tab:interface, eq:ifimp, tab:ifimp]
-  src: [benchmark/mom_core/model.py#_interface, benchmark/mom_core/model.py#_bcrows]
+  is: "interface (system T): PMCHWT on D, EFIE per metal side; IBC, GIBC c < 1: RT M, Gram rows; mixed"
+  val: CSHEET 1
+  doc: [sec:model, tab:interface, eq:ifimp, eq:select, tab:ifimp, tab:rim, tab:mixed, tab:patchcu]
+  src: [benchmark/mom_core/model.py#_interface, benchmark/mom_core/model.py#_sheetform,
+        benchmark/mom_core/model.py#_groups,
+        benchmark/mom_core/model.py#_bcrows, benchmark/mom_core/rim.py]
   uses: [bench.model, bench.junctions]
   tests: [bench.model_check, bench.patch_check]
 - id: bench.film
-  is: "GIBC film (interface, EFIE face): mean J, M across the rim + sheet J_s, M_s (gstc rows); all RT"
-  doc: [sec:model, eq:msheet, tab:interface, tab:ifimp, tab:rim, tab:gapform]
+  is: "GIBC film, c >= 1: mean J, M across the rim + sheet J_s, M_s (gstc rows), free sheet edge"
+  doc: [sec:model, eq:msheet, tab:interface, tab:ifimp, tab:rim, tab:mixed, tab:gapform]
   src: [benchmark/mom_core/model.py#_film, benchmark/mom_core/model.py#_scol, benchmark/mom_core/model.py#build]
   uses: [bench.interface, bench.impedance, bench.junctions]
   tests: [bench.model_check, bench.patch_check]
+- id: bench.source
+  is: "sources in a region: plane wave (frame: d, e from angles), electric or magnetic dipole"
+  doc: [sec:model]
+  src: [benchmark/mom_core/model.py#PlaneWave, benchmark/mom_core/model.py#Dipole, benchmark/mom_core/model.py#frame]
+  uses: [bench.model, bench.fields]
+  tests: [bench.model_check]
+  reuse: true
 - id: bench.gap
   is: delta gap on metal (cut, known M^g, K and L by reciprocity); cut current
   doc: [sec:model, eq:gapM, eq:gapKL, tab:gapform]
@@ -67,7 +92,7 @@
   is: ports as (b, c) (Gap or sheet Feed); Y = C Z^-1 B; series loads Z += Z_L b c^T; S from Y
   doc: [sec:case, tab:network]
   src: [benchmark/mom_core/model.py#port, benchmark/mom_core/model.py#network, benchmark/mom_core/model.py#sparams]
-  uses: [bench.gap, bench.case]
+  uses: [bench.gap, bench.port]
   tests: [bench.case_check, bench.stl_check]
 - id: bench.model_check
   is: ctest model; fill vs blocks, thread bits, normals, cavity, cores, interfaces, junctions, curved gap
@@ -81,7 +106,7 @@
   tests: [bench.model_check]
   reuse: true
 - id: bench.impedance
-  is: "IBC EFIE: RT M (ifimp, npol); GIBC EFIE: film (msheet); CFIE/MFIE: M map (ibcM, proj); sheet: gstc"
+  is: "IBC EFIE: RT M (ifimp, npol); GIBC EFIE: select; CFIE/MFIE: M map (ibcM, proj); sheet: gstc"
   doc: [sec:model, tab:faces, eq:ifimp, eq:npol, eq:ibcM, eq:ibcP, eq:gstc, tab:ibc, tab:ibcrow]
   src: [benchmark/mom_core/model.py#_interface, benchmark/mom_core/model.py#_impedance,
         benchmark/mom_core/model.py#_sheet, benchmark/mom_core/model.py#_gstc,
@@ -95,10 +120,10 @@
   src: [benchmark/mom_core/model.py#Stack, benchmark/mom_core/model.py#medium]
   tests: [bench.model_check]
 - id: bench.npol
-  is: "Stack normal polarisation (div-div Gram, RT projection); IBC rows, open form and film; closed only"
-  doc: [sec:model, eq:npol, eq:npsheet, tab:npol, tab:rim]
+  is: "Stack normal polarisation (div-div Gram, RT proj.); IBC, GIBC shielding, open, film; closed only"
+  doc: [sec:model, eq:npol, eq:npsheet, tab:npol]
   src: [benchmark/mom_core/model.py#npol, benchmark/mom_core/model.py#_npol, benchmark/mom_core/model.py#_npsheet,
         benchmark/mom_core/model.py#_cavg, benchmark/mom_core/model.py#_closed, benchmark/mom_core/model.py#_divn,
-        benchmark/mom_core/rim.py, benchmark/mom_core/model.py#_gram_tri]
+        benchmark/mom_core/model.py#_gram_tri]
   uses: [bench.stack, bench.interface]
   tests: [bench.model_check]

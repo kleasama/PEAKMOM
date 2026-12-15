@@ -1,6 +1,6 @@
 """PEC scattering on a mesh of quadratic triangles with the PEAKMOM pair classes.  e^{-iwt}.
 
-E^inc = x e^{ikz}, H^inc = y e^{ikz}/eta.  Kernel blocks L, nL, K, nK: Table 12.2.
+E^inc = x e^{ikz}, H^inc = y e^{ikz}/eta.  Kernel blocks L, nL, K, nK: tab:cv-ops.
 EFIE: ik eta L I = -<f, E^inc>.  MFIE: (G/2 + nK) I = -<n x f, H^inc>.  CFIE: alpha EFIE + (1 - alpha) eta MFIE.
 self, edge, vertex: touch.py.  near: near.py.  far: product rule.  Orders: orders.py.
 """

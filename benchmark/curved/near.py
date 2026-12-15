@@ -1,4 +1,4 @@
-"""Near pairs: singularity extraction with analytic add-back on quadratic triangles (Algorithm 12.1)."""
+"""Near pairs: singularity extraction with analytic add-back on quadratic triangles (alg:cv-near)."""
 from collections import namedtuple
 
 import numpy as np
@@ -17,7 +17,7 @@ def _dot(p, q):
 
 
 def frame(mesh, s, x, steps=1, centred=False):
-    """Expansion of R^2 = |y(u) - x|^2 about u0, eqs. (12.4) to (12.7).  s (B,), x (B, 3).
+    """Expansion of R^2 = |y(u) - x|^2 about u0, eq:cv-d to eq:cv-newton.  s (B,), x (B, 3).
 
     u0: flat projection, then `steps` Newton steps.  With rho = u - u0, exactly
     R^2 = w2 + (rho - rho0)^T G (rho - rho0) + c3(rho) + c4(rho);  G is stored as G11, G12, G22.
@@ -34,8 +34,8 @@ def frame(mesh, s, x, steps=1, centred=False):
         det = G[:, 0]*G[:, 2] - G[:, 1]**2
         step = np.stack([G[:, 2]*b[:, 0] - G[:, 1]*b[:, 1], G[:, 0]*b[:, 1] - G[:, 1]*b[:, 0]], 1)/det[:, None]
         if it < steps:
-            u = u - step                                        # Newton step, eq. (12.7)
-    w2 = np.maximum(_dot(d0, d0) - _dot(b, step), 1e-300)       # completed square, eq. (12.6)
+            u = u - step                                        # Newton step, eq:cv-newton
+    w2 = np.maximum(_dot(d0, d0) - _dot(b, step), 1e-300)       # completed square, eq:cv-sq
     if centred:
         w2, step = _dot(d0, d0), 0*step
     B = len(s)
@@ -69,7 +69,7 @@ def kernel_value(k, R, kernel):
 
 
 def taylor_terms(c3, c4, k, Q, kernel='g'):
-    """Numerators N_d of T_Q = sum_d N_d(rho) R0^d, eqs. (12.8) to (12.11)."""
+    """Numerators N_d of T_Q = sum_d N_d(rho) R0^d, eq:cv-series to eq:cv-tq."""
     a = series(k, kernel)
     top = Q - min(a)
     P3, P4 = poly.powers(c3, top), poly.powers(c4, top//2)
@@ -90,7 +90,7 @@ class Expansion:
     def __init__(self, mesh, s, x, steps=3):
         self.mesh, self.s, self.x = mesh, s, x
         self.f = f = frame(mesh, s, x, steps, centred=True)
-        # Cholesky map s = L^T rho (centred frame: rho0 = 0), eq. (12.12): R0^2 = w2 + |s|^2
+        # Cholesky map s = L^T rho (centred frame: rho0 = 0), eq:cv-chol: R0^2 = w2 + |s|^2
         l11 = np.sqrt(f.G[:, 0])
         l21 = f.G[:, 1]/l11
         l22 = np.sqrt(f.G[:, 2] - l21**2)
@@ -102,11 +102,11 @@ class Expansion:
         self.static = StaticMoments(image, np.sqrt(f.w2))
 
     def moments(self, k, degree, Q, rule, kernel='g'):
-        """int over the triangle of u^m kappa(R) du / (4 pi), monomials m of degree <= `degree`, eq. (12.15)."""
+        """int over the triangle of u^m kappa(R) du / (4 pi), monomials m of degree <= `degree`, eq:cv-pot."""
         f, B = self.f, len(self.s)
         ps, ws = rule
         N = taylor_terms(f.c3, f.c4, k, Q, kernel)
-        # add-back, eq. (12.13): A[a, b] = int s1^a s2^b T_Q ds / det L
+        # add-back, eq:cv-add: A[a, b] = int s1^a s2^b T_Q ds / det L
         A = np.zeros((degree + 1, degree + 1, B), complex)
         for d, P in N.items():
             Ps = poly.compose(P, self.rho1, self.rho2)
@@ -147,7 +147,7 @@ def potential_moments(mesh, s, x, k, degree, Q=1, rule=None, steps=3, kernel='g'
 
 
 def potentials(space, s, x, k, Q=(1, 2), n_rem=(8, 8), grad=True):
-    """Point potentials of the functions of triangles s (B,) at x (B, 3), eq. (12.17):
+    """Point potentials of the functions of triangles s (B,) at x (B, 3), eq:cv-potl:
     A = int g f dS (B, nbf, 3), Phi = int g div f dS (B, nbf), and with grad
     grad Phi (B, nbf, 3), C = curl A = int grad g x f dS (B, nbf, 3)."""
     p, K = space.p, space.K[s]
@@ -156,7 +156,7 @@ def potentials(space, s, x, k, Q=(1, 2), n_rem=(8, 8), grad=True):
     A, Phi = np.einsum('bm,bmac->bac', P, K[..., :3]), np.einsum('bm,bma->ba', P, K[..., 3])
     if not grad:
         return A, Phi
-    # grad g = -kappa D, D = y - x: polynomial weights y f and f, eq. (12.18)
+    # grad g = -kappa D, D = y - x: polynomial weights y f and f, eq:cv-grad
     Qm = ex.moments(k, p + 3, Q[1], tri_rule(n_rem[1]), 'dg')
     Q1 = Qm[:, :K.shape[1]]
     F = np.einsum('bm,bmac->bac', Q1, K[..., :3])
@@ -182,7 +182,7 @@ def _tested(ops, k, W, Wn, pot):
 
 
 def near_blocks(space, k, pairs, ops=('L',), Q=(1, 2), n_outer=8, n_rem=(8, 8), sinh=False):
-    """Kernel blocks of the pairs (np, 2), Table 12.2: dict op -> (np, nbf, nbf).
+    """Kernel blocks of the pairs (np, 2), tab:cv-ops: dict op -> (np, nbf, nbf).
     L: <f, A> - <div f, Phi>/k^2.  nL: <n x f, A + grad Phi/k^2>.  K: <f, C>.  nK: <n x f, C>.
     Outer rule: product rule n_outer x n_outer, or with sinh the rule of outer.py with base order n_outer."""
     mesh = space.mesh

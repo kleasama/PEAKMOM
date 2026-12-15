@@ -44,35 +44,12 @@ endif()
 if(NOT PM_MARCH MATCHES "^(avx2|sse2|native)$")
   message(FATAL_ERROR "PM_MARCH ${PM_MARCH}: avx2, sse2 or native")
 endif()
-string(TOUPPER "${CMAKE_SYSTEM_PROCESSOR}" PM_CPU)
-set(PM_SIMD "")
-if(PM_CPU MATCHES "^(X86_64|AMD64)$")
-  if(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM AND WIN32)
-    set(PM_SIMD_avx2 /arch:CORE-AVX2)
-    set(PM_SIMD_native /QxHost)
-  elseif(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
-    set(PM_SIMD_avx2 -march=core-avx2)
-    set(PM_SIMD_native -xHost)
-  else()
-    set(PM_SIMD_avx2 -march=x86-64-v3)
-    set(PM_SIMD_native -march=native)
-  endif()
-  set(PM_SIMD ${PM_SIMD_${PM_MARCH}})
-elseif(PM_MARCH STREQUAL native AND CMAKE_Fortran_COMPILER_ID STREQUAL GNU)
-  set(PM_SIMD -mcpu=native)
-endif()
-message(STATUS "PM_MARCH ${PM_MARCH}: '${PM_SIMD}'")
 option(PM_COVERAGE "Instrument the library and its tests for gcov" OFF)
 set(PM_COV $<$<BOOL:${PM_COVERAGE}>:--coverage>)
-# PM_FLAGS: every compile of the library and the Fortran suites; PM_LFLAGS: their links
-set(PM_FLAGS ${PM_SIMD} ${PM_COV})
-set(PM_LFLAGS ${PM_FLAGS})
-if(WIN32 AND CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
-  set(PM_LFLAGS ${PM_COV})
-endif()
 
 # ---- Flags: GNU or IntelLLVM (Windows: MSVC spelling).  PM_FSTD all Fortran, PM_FFLAGS
-# library, PM_FTEST tests.  Intel: IEEE arithmetic as GNU, static runtime.
+# library, PM_FTEST tests, PM_SIMD_<march> x86-64 SIMD, PM_FLINK library link.  Intel:
+# IEEE arithmetic as GNU, static runtime.
 set(PM_IFP -fp-model=precise -fimf-arch-consistency=true -no-ftz)
 if(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM AND WIN32)
   set(PM_IFP /fp:precise /Qimf-arch-consistency:true /Qftz-)
@@ -80,13 +57,16 @@ if(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM AND WIN32)
   set(PM_FFLAGS ${PM_FSTD} /recursive $<$<CONFIG:Release>:/O2>
     $<$<CONFIG:Debug>:/Od /check:all,noarg_temp_created,nouninit /traceback>)
   set(PM_FTEST ${PM_FSTD} /O2)
-  set(PM_FLINK "")
+  set(PM_SIMD_avx2 /arch:CORE-AVX2)
+  set(PM_SIMD_native /QxHost)
   set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded$<$<CONFIG:Debug>:Debug>)
 elseif(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
   set(PM_FSTD -stand f18 -warn all,errors,stderrors ${PM_IFP})
   set(PM_FFLAGS ${PM_FSTD} -recursive $<$<CONFIG:Release>:-O2>
     $<$<CONFIG:Debug>:-O0 -g -check all,noarg_temp_created,nouninit -traceback>)
   set(PM_FTEST ${PM_FSTD} -O2)
+  set(PM_SIMD_avx2 -march=core-avx2)
+  set(PM_SIMD_native -xHost)
   set(PM_FLINK -static-intel)
   set(CMAKE_C_IMPLICIT_LINK_LIBRARIES "")  # ifx links its runtime statically
 else()
@@ -97,10 +77,26 @@ else()
     $<$<CONFIG:Release>:-O2 -fvect-cost-model=dynamic -fno-tree-loop-distribute-patterns>
     $<$<CONFIG:Debug>:-O0 -g -fcheck=all -fbacktrace>)
   set(PM_FTEST -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror)
+  set(PM_SIMD_avx2 -march=x86-64-v3)
+  set(PM_SIMD_native -march=native)
   # GCC runtime static in the library on Windows and macOS.  Linux: libgfortran.a is not
   # PIC, so the library needs libgfortran5.
   set(PM_FLINK
     $<$<PLATFORM_ID:Windows,Darwin>:-static-libgcc -static-libgfortran -static-libquadmath>)
+endif()
+# PM_FLAGS: every compile of the library and the Fortran suites; PM_LFLAGS: their links
+string(TOUPPER "${CMAKE_SYSTEM_PROCESSOR}" PM_CPU)
+set(PM_SIMD "")
+if(PM_CPU MATCHES "^(X86_64|AMD64)$")
+  set(PM_SIMD ${PM_SIMD_${PM_MARCH}})
+elseif(PM_MARCH STREQUAL native AND CMAKE_Fortran_COMPILER_ID STREQUAL GNU)
+  set(PM_SIMD -mcpu=native)
+endif()
+message(STATUS "PM_MARCH ${PM_MARCH}: '${PM_SIMD}'")
+set(PM_FLAGS ${PM_SIMD} ${PM_COV})
+set(PM_LFLAGS ${PM_FLAGS})
+if(WIN32 AND CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
+  set(PM_LFLAGS ${PM_COV})  # link.exe: no SIMD flags
 endif()
 # PM_CL: C compiler with the cl front end (icx on Windows)
 if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")  # quoted: MSVC is also a variable

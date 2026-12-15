@@ -1,4 +1,4 @@
-! Curved entry (handbook chapter 12): flat 6-node far and touching pairs against the
+! Curved entry (handbook ch:curved): flat 6-node far and touching pairs against the
 ! planar entry (RWG; far also caller tables of order 1 to 3); curved far and touching
 ! pairs against the prototype benchmark/curved/ (literals: test/gen/curved_reference.py);
 ! one operator alone against the full call; reciprocity; classes; frozen orders; status.
