@@ -1,6 +1,7 @@
 """Region model: fill against per-surface engine blocks, face orientation, thread bits, cavity shielding,
 cores against the series, interfaces with PEC or PMC faces; mesh view.  ctest model; exit 77 (skip) without
 SciPy or mpmath."""
+import importlib.util
 import itertools
 import os
 import sys
@@ -770,6 +771,68 @@ class CurvedGap(unittest.TestCase):
         m._bind(g)
         self.assertEqual((len(g.w), len(g.own)), (12, 2))
         np.testing.assert_allclose(np.linalg.norm(g.Mt, axis=1), 1)
+
+
+class Port(unittest.TestCase):
+    """Frames, scattering matrix, ports and loads, gap line fields, rim script."""
+
+    def test_frame(self):
+        """Unit d and e, d . e = 0; theta-hat at 90/0/0 is -z, phi-hat at pol 90 is +y."""
+        d, e = mo.frame(90, 0, 0)
+        np.testing.assert_allclose((d, e), ([1, 0, 0], [0, 0, -1]), atol=1e-15)
+        np.testing.assert_allclose(mo.frame(90, 0, 90)[1], [0, 1, 0], atol=1e-15)
+        d, e = mo.frame(37, 123, 41)
+        self.assertAlmostEqual(np.linalg.norm(e), 1)
+        self.assertAlmostEqual(d @ e, 0)
+
+    def test_sparams(self):
+        """Matched Y = 1/z0 gives S = 0, open Y = 0 gives S = 1; a reciprocal Y gives a symmetric S."""
+        np.testing.assert_allclose(mo.sparams(np.eye(2)/50), 0, atol=1e-15)
+        np.testing.assert_allclose(mo.sparams(np.zeros((2, 2))), np.eye(2))
+        Y = np.array([[0.02 + 0.01j, -0.005j], [-0.005j, 0.03]])
+        S = mo.sparams(Y)
+        np.testing.assert_allclose(S, S.T, atol=1e-15)
+
+    def test_network(self):
+        """One gap port: Y equals -I/V of the direct solve; a series load z gives Y/(1 + z Y); the Z matrix
+        passed in is kept."""
+        c = CurvedGap
+        c.setUpClass()
+        m = mo.Model(2.0, [(1, 1), (2.5, 1)])
+        m.add(en.flat(P, T, 1), [mo.Face('D', 0, 1), mo.Face('PEC', 0, 1)], c.cap.astype(int))
+        a, b = P[c.ea], P[c.eb]
+        g = mo.Gap(a, b, np.cross(a + b, b - a)/np.linalg.norm(np.cross(a + b, b - a)))
+        Z = m.fill()
+        Z0 = Z.copy()
+        x = np.linalg.solve(Z, m.rhs([g]))
+        y = -m.current(x, g)/g.V
+        Y = m.network([g], Z)[0, 0]
+        self.assertLess(abs(Y/y - 1), 1e-10)
+        zl = 20.0
+        self.assertLess(abs(m.network([g], Z, [zl])[0, 0]/(Y/(1 + zl*Y)) - 1), 1e-10)
+        np.testing.assert_array_equal(Z, Z0)
+        E, H = m.fields(x, 2.0*UNIT(RH[:5]), 1)
+        Eg, Hg = m.fields(x, 2.0*UNIT(RH[:5]), 1, gaps=[g])
+        self.assertGreater(np.abs(Eg - E).max(), 1e-6*np.abs(E).max())
+        self.assertGreater(np.abs(Hg - H).max(), 1e-6*np.abs(H).max())
+        E0, H0 = m.fields(x, 2.0*UNIT(RH[:5]), 0, gaps=[g])
+        self.assertGreater(np.abs(E0 - m.fields(x, 2.0*UNIT(RH[:5]), 0)[0]).max(), 1e-6)
+
+    def test_rim_script(self):
+        """GIBC cap film against the 3D shell (level 1, p = 2): weak film (eps 2 + 0.2j): mean + sheet within
+        1e-2, shielding off by > 0.1, the selected form is mean + sheet; strong film (1 + 200j): shielding
+        within 0.1 and selected."""
+        spec = importlib.util.spec_from_file_location('rim_script', os.path.join(HERE, 'rim.py'))
+        rim = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rim)
+        for eps, t, best, good, bad in ((2 + 0.2j, 0.02, 0.0, 1e-2, 0.1), (1 + 200j, 0.01, np.inf, 0.1, None)):
+            ref = rim.shell(1, 2, eps, t, 2.2)
+            err = lambda cs: rel(rim.film(1, 2, eps, t, 2.2, cs)[0], ref[0])
+            e, sel = err(best), err(None)
+            self.assertLess(e, good)
+            self.assertAlmostEqual(sel, e, delta=1e-12)
+            if bad:
+                self.assertGreater(err(np.inf), bad)
 
 
 class Junction(unittest.TestCase):
