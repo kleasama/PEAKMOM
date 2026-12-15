@@ -195,6 +195,7 @@ contains
     complex(c_double_complex) :: q(10), q0(10, 1), qb(10, nd), qs(10, nd)
     real(c_double) :: d(3), db(3, nd)
     integer :: st, i
+    logical :: good
 
     d = [0.6_dp, 0.0_dp, 0.8_dp]
     q = 1
@@ -203,13 +204,14 @@ contains
     call pm_mom_pw(reshape(vt, [3, 3]), 3, (3.0_dp, 0.0_dp), reshape(d, [3, 1]), &
          pm_opts(), q0, st)
     call check(st.eq.0 .and. all(q.eq.q0(:, 1)), 'pw equals kernel')
+    good = .true.
     do i = 1, nd
       db(:, i) = [cos(0.3_dp*i)*sin(0.7_dp*i), sin(0.3_dp*i)*sin(0.7_dp*i), cos(0.7_dp*i)]
-      call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.5_dp, 3, 1, db(:, i), 0, &
-           qs(:, i)).eq.0, 'one direction')
+      st = peakmom_eval_pw_moments(vt, 3.0_dp, 0.5_dp, 3, 1, db(:, i), 0, qs(:, i))
+      good = good .and. st.eq.0
     end do
     st = peakmom_eval_pw_moments(vt, 3.0_dp, 0.5_dp, 3, nd, db, 0, qb)
-    call check(st.eq.0 .and. all(qb.eq.qs), 'batch equals single directions')
+    call check(good .and. st.eq.0 .and. all(qb.eq.qs), 'batch equals single directions')
     call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 0, d, 0, q).eq.2, 'ndir 0')
     call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 4, 1, d, 0, q).eq.2, 'p = 4')
     call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, d, -2, q).eq.2, &

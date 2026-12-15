@@ -38,6 +38,10 @@
   doc: [tab:build]
   src: [benchmark/gates/gateways.py, benchmark/examples/CMakeLists.txt]
   uses: [api.gateways]
+- id: val.version
+  is: CMake version equals CITATION.cff and the handbook title
+  doc: [tab:scripts]
+  src: [benchmark/gates/version.py]
 - id: val.bench
   is: microseconds per pair by class
   doc: [tab:scripts]

@@ -17,6 +17,9 @@ COVER = ("kernel/src/*", "kernel/src/gen/*", "kernel/peakmom*", "kernel/test/tes
          "benchmark/mom_core/*", "benchmark/mesh_core/*", "benchmark/examples/*",
          "benchmark/curved/*.py", ".github/workflows/*.yml",
          ".claude/agents/*.md", ".claude/skills/*/SKILL.md")
+CITE = ("kernel/src/*.f90", "kernel/src/*.inc", "kernel/peakmom*", "kernel/test/*.f90")
+REF = re.compile(r"\b(?:sec|ch|tab|eq|alg|fig):[A-Za-z][\w-]*")
+NUM = re.compile(r"!.*\b(?:eqs?\.|[Ss]ection|[Tt]able|[Cc]hapter|Algorithm)\s*\(?\d+\.\d+")
 
 
 def load(root):
@@ -62,7 +65,21 @@ def check(root):
             r = p.relative_to(root).as_posix()
             if p.is_file() and r not in used:
                 faults.append(f"{r}: no node names this file")
+    faults += cites(root, labels)
     return faults
+
+
+def cites(root, labels):
+    """Handbook citations in kernel code: labels only, each defined."""
+    out = []
+    for g in CITE:
+        for p in sorted(root.glob(g)):
+            r = p.relative_to(root).as_posix()
+            for n, line in enumerate(p.read_text().splitlines(), 1):
+                out += [f"{r}:{n}: missing label {x}" for x in REF.findall(line) if x not in labels]
+                if NUM.search(line):
+                    out.append(f"{r}:{n}: number in place of a label")
+    return out
 
 
 def cycles(nodes):
