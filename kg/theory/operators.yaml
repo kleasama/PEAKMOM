@@ -12,7 +12,7 @@
   val: {bit: 2, needs: k != 0}
   reuse: true
 - id: theory.op.K
-  is: MFIE principal value <t, K b>; line term through D
+  is: principal value <t, K b> (PMCHWT); line term through D
   doc: [eq:K, tab:ops]
   uses: [theory.mom.A, theory.mom.C, theory.mom.D, theory.mom.G]
   val: {bit: 4}

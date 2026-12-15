@@ -282,7 +282,7 @@ contains
 
 
 !=========================================================================================
-! Family n x f of the functions of fam (source side, eq. 12.21).
+! Family n x f of the functions of fam (source side, eq:cv-rot).
 
   pure subroutine pm_cfamily_rotate(fam)
     implicit none
@@ -299,7 +299,7 @@ contains
 
 
 !=========================================================================================
-! Point y and tangents j1, j2 at the reference point (u, v) (eq. 12.1).
+! Point y and tangents j1, j2 at the reference point (u, v) (eq:cv-map).
 
   pure subroutine pm_cpoint(c, u, v, y, j1, j2)
     implicit none
@@ -956,8 +956,8 @@ contains
 
 
 !=========================================================================================
-! Touching blocks by the relative rules, nn points per cube dimension (eq. 12.16).  Self
-! nL: mean at (x, y) and (y, x) (eq. 12.20).  fixed_block where fix_side, else free_block.
+! Touching blocks by the relative rules, nn points per cube dimension (eq:cv-touch).  Self
+! nL: mean at (x, y) and (y, x) (eq:cv-pv).  fixed_block where fix_side, else free_block.
 ! Self pair with one family: L, K of regions 1 to 3 plus the transpose.
 
   pure subroutine touch_blocks(ft, fs, kind, k, ops, nn, zl, znl, zk, znk)
@@ -1121,7 +1121,7 @@ contains
 ! W (mt, ms, c) of region ir at xi and each e1 (weights wo), side fix (1 test, 2 source)
 ! constant on a row (self) or on all rows.  Kernel factors summed in the shapes of the
 ! other side, the fixed side once.  Vertex: other side kept per row from the first e1.
-! Self nL: mirror term at (y, x) (eq. 12.20).
+! Self nL: mirror term at (y, x) (eq:cv-pv).
 
   pure subroutine fixed_block(ft, fs, ot, os, kind, ir, fix, k, ops, xi, ne, e1, wo, n, &
        nrow, e2r, e3r, w23, wr, wi)
@@ -1463,7 +1463,7 @@ contains
         ki = aimag(kap)
         d = yp(i, :) - xp(i, :)
         sh(1:m) = sht(i, 1:m)
-        ! Source weights J f, div f (rotated: eq. 12.21).
+        ! Source weights J f, div f (rotated: eq:cv-rot).
         if (fs%rot) then
           call pm_crot_weights(fs%c, fs%p, nv4, fs%fm, us(i, :), rw)
           wsx(1:nv4) = rw(1:nv4, 1)
@@ -1620,7 +1620,7 @@ contains
 
 
 !=========================================================================================
-! Own points u, surface points y, tangents j (eq. 12.1) of fam at the local points l
+! Own points u, surface points y, tangents j (eq:cv-map) of fam at the local points l
 ! (vertex order o); lanes 1 to n.
 
   pure subroutine lane_points(fam, o, n, l, u, y, j)
@@ -2032,7 +2032,7 @@ contains
 
 
 !=========================================================================================
-! Far-rule potentials at x (eq. 12.17) of the weights ws at ys: A, Phi if ops has L or
+! Far-rule potentials at x (eq:cv-potl) of the weights ws at ys: A, Phi if ops has L or
 ! nL; grad Phi, C if ops has nL, K or nK.
 
   pure subroutine lane_potentials(k, x, nl, ys, ws, nv, ops, ar, ai, pr, pi, dr, di, &
@@ -2064,7 +2064,7 @@ contains
       gi(s) = ei(s)*ri
     end do
     if (iand(ops, 14).ne.0) then
-      ! grad g = -kappa D, D = y - x, kappa = (1 - ik r) g / r^2 (eq. 12.18).
+      ! grad g = -kappa D, D = y - x, kappa = (ik r - 1) g / r^2 (eq:cv-grad).
       do s = 1, nl
         ri = 1/r(s)
         a = (1 + aimag(k)*r(s))*ri*ri
@@ -2220,7 +2220,7 @@ contains
 
 
 !=========================================================================================
-! Potentials at points x off the surface (eq. 12.17): a = int g f dS, phi = int g div f
+! Potentials at points x off the surface (eq:cv-potl): a = int g f dS, phi = int g div f
 ! dS, dphi = grad phi, c = curl a.  Near: extraction; far: symmetric rule.  order <= 0:
 ! pm_cpoint_order; > 0: remainder and far rule order x order.  Invalid argument: near
 ! point too far for the curvature; order <= 0 and kd > kd_max.
