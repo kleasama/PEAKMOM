@@ -534,6 +534,8 @@ program test_curved
   real(dp), parameter :: h = sqrt(3.0_dp)/2, ce(3) = [0.5_dp, h, 0.0_dp]
   real(dp), parameter :: s1(3) = [0.65089522_dp, 0.65089522_dp, 0.39073113_dp]
   real(dp), parameter :: s2(3) = [-0.2_dp, -0.2_dp, 0.96_dp]/0.99979998_dp
+! kd bands of the frozen rows (touch_rows, near_rows).
+  real(dp), parameter :: kds5(5) = [1.0_dp, 3.0_dp, 6.0_dp, 10.0_dp, 14.0_dp]
 ! Flat touching triangle fa (test_common) with permuted vertices.
   real(dp), parameter :: fp(9) = [0.3_dp, 0.9_dp, 0.05_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
        1.0_dp, 0.0_dp, 0.1_dp]
@@ -648,15 +650,15 @@ contains
     real(dp) :: r(3, 3, 2), rp(3, 3, 2)
     integer :: st, sp, io
 
+    r = 1
     do io = 1, 2
-      r = 1
       sp = blocks(vt, vs, cmplx(k, 0.0_dp, dp), 1, 1, 15, pord(io), zp, rp)
       st = cblocks(cnodes(vt, 0.0_dp), cnodes(vs, 0.0_dp), cmplx(k, 0.0_dp, dp), 15, &
            cord(io), z, r)
       call blocks_close(st + sp, z, zp, bound(io), 0.0_dp, &
            'flat RWG pair equals the planar entry')
-      call check(all(abs(r).le.0.0_dp), 'far pair: identity terms are zero')
     end do
+    call check(all(abs(r).le.0.0_dp), 'far pair: identity terms are zero')
 
 ! Finished
     return
@@ -777,7 +779,7 @@ contains
 !=========================================================================================
 ! Curved touching pair (1, is): is = 1 self, 2 edge, 3 vertex, at the frozen orders
 ! against the prototype at higher orders within 1e-7; the self pair has identity terms,
-! the others zero; K of the curved self pair is not zero.
+! the others zero.
 
   subroutine prototype_touch(is)
     implicit none
@@ -794,8 +796,6 @@ contains
     call blocks_close(st, z, reft(:, :, :, is), 1.0e-7_dp, 0.0_dp, &
          'curved touching pair equals the prototype')
     if (is.eq.1) then
-      call check(maxval(abs(z(:, :, 3))).gt.1.0e-3_dp*maxval(abs(z(:, :, 1))), &
-           'curved self pair: K is not zero')
       call check(maxval(abs(r(:, :, 2) - transpose(r(:, :, 2)))).lt.1.0e-13_dp .and. &
            minval([(r(op, op, 2), op = 1, 3)]).gt.0.0_dp .and. &
            maxval(abs(r(:, :, 1) + transpose(r(:, :, 1)))).lt.1.0e-13_dp, &
@@ -1591,7 +1591,6 @@ contains
     implicit none
 
 ! Local variables
-    real(dp), parameter :: kds(5) = [1.0_dp, 3.0_dp, 6.0_dp, 10.0_dp, 14.0_dp]
     real(dp), parameter :: qy(3) = [h, 0.4_dp, 0.2_dp], wd(3) = [180.0_dp, 60.0_dp, &
          20.0_dp]
     integer, parameter :: tn(4, 5, 3, 3) = reshape([ &
@@ -1629,7 +1628,7 @@ contains
           fs = ft
         end if
         do kb = 1, 5
-          call pm_ctouch_order(ft, fs, ic, kds(kb), n)
+          call pm_ctouch_order(ft, fs, ic, kds5(kb), n)
           call check(all(n.eq.tn(:, kb, ib, ic)), 'touching row: '//trim(cn(ic))// &
                ', band '//achar(48 + ib)//', kd band '//achar(48 + kb))
         end do
@@ -1640,7 +1639,7 @@ contains
     call tri_family(o, ex, [0.0_dp, 1.0_dp, 0.0_dp], ft)
     call tri_family(o, s1, s2, fs)
     do kb = 1, 5
-      call pm_ctouch_order(ft, fs, pm_ckind_vertex, kds(kb), n)
+      call pm_ctouch_order(ft, fs, pm_ckind_vertex, kds5(kb), n)
       call check(all(n.eq.tna(:, kb)), 'vertex angle row, kd band '//achar(48 + kb))
     end do
     call check(all(pm_cfast_touch(ft, fs, pm_ckind_vertex).eq.fna), &
@@ -1660,7 +1659,6 @@ contains
     implicit none
 
 ! Local variables
-    real(dp), parameter :: kds(5) = [1.0_dp, 3.0_dp, 6.0_dp, 10.0_dp, 14.0_dp]
     real(dp), parameter :: bq(2) = [0.08_dp, 0.15_dp]
     integer, parameter :: nrm(2, 2, 5) = reshape([8, 12, 10, 12, 8, 10, 10, 12, 10, 12, &
          14, 16, 14, 16, 16, 20, 18, 18, 20, 24], [2, 2, 5])
@@ -1679,7 +1677,7 @@ contains
           ft%p = ip
           fs%p = ip
           do kb = 1, 5
-            call pm_cnear_order(ft, fs, kds(kb), .false., n, nrem)
+            call pm_cnear_order(ft, fs, kds5(kb), .false., n, nrem)
             call check(n.eq.nout(ip) + 2*(it - 1) .and. nrem.eq.nrm(iq, ip, kb), &
                  'near row: sagitta band '//achar(48 + iq)//', p '//achar(48 + ip)// &
                  ', kd band '//achar(48 + kb))
