@@ -1254,1268 +1254,6 @@ $-1.0$\,\% (level 2), $-0.3$\,\% (level 1).\\
 
 
 %======================================================================================
-\chapter{Benchmarks}
-\label{ch:bench}
-\code{benchmark/}: problems with exact or external references. Reference for speed and accuracy
-against other kernels: PEC icosphere, RWG, $ka=4.5$, \code{L|nK}, frozen orders, one call per ordered pair
-(fill cost and thread scaling: Table~\ref{tab:bench}).
-
-\section{Solve modes}
-\label{sec:bench}
-\code{benchmark/sphere/icosphere.py} solves the PEC sphere with the formulations of
-Table~\ref{tab:benchmode} (\code{-{}-form}) and compares the result with the Mie series. Fill and fields: the shared engine of Section~\ref{sec:engine}.
-
-\paragraph{Basis.} Raviart--Thomas functions of degree $p$ on each flat triangle, by the Piola map
-of the reference triangle. Edge $l$ carries $p$ functions: unit outward normal component at Gauss
-point $q$ of the edge, zero at the other points and on the other edges. Two triangles share these
-points, so the normal component is continuous. Each triangle also has $p(p-1)$ interior functions
-(zero normal component). Unknowns: $N=\tfrac32 T p+T p(p-1)$ for $T$ triangles. $p=1$ is RWG
-(\code{fam} 1); $p=2,3$ are caller tables (\code{fam} 0).
-\begin{table}[H]
-\centering
-\caption{Controls.}\label{tab:benchctl}
-\begin{tabular}{@{}p{50mm}p{78mm}p{26mm}@{}}
-\toprule
-option & control & default\\
-\midrule
-\code{-{}-level} & icosphere level; $T=20\cdot4^{level}$ & 2\\
-\code{-{}-p} & basis degree 1 to 3 & 1\\
-\code{-{}-form} & \code{L}, \code{nK}, \code{L|nK} & \code{L|nK}\\
-\code{-{}-alpha} & CFIE $\alpha$ & 0.5\\
-\code{-{}-ka}, \code{-{}-freq}, \code{-{}-radius} & $k_0a$, or frequency [Hz] and radius $a$ [m] & 4.5, ---, 1\\
-\code{-{}-eps} & relative permittivity of the medium; $\mathrm{Im}>0$: loss & 1\\
-\code{-{}-dir}, \code{-{}-pol} & $\theta$, $\phi$ of $\hat{\vc d}$; angle of $\hat{\vc e}$ from $\hat{\boldsymbol\theta}$ [deg] & 0 0, 0\\
-\code{-{}-order} & 0: frozen orders; $>0$: that order (Chapter~\ref{ch:orders}); $-1$: fast preset (Section~\ref{sec:fast}) & 0\\
-\code{-{}-truth} & entry error against an order ($\ge0$) & ---\\
-\code{-{}-solver}, \code{-{}-tol}, \code{-{}-restart} & LU or GMRES; GMRES residual and restart & LU, $10^{-6}$, 100\\
-\code{-{}-threads} & fill (OpenMP) and BLAS threads & 1\\
-\code{-{}-lib} & library under test, e.g.\ SSE2 or AVX2 + FMA build & \code{lib/}\\
-\code{-{}-out}, \code{-{}-compare} & write a result file; compare result files & ---\\
-\code{-{}-check} & self check (ctest \code{benchmark}) & ---\\
-\bottomrule
-\end{tabular}
-\end{table}
-Medium: $k=k_0\sqrt{\varepsilon_r}$, $\eta=\eta_0/\sqrt{\varepsilon_r}$. Mie frame: $x'=\hat{\vc e}$,
-$z'=\hat{\vc d}$. Cuts: E plane ($x'z'$, co-polar $\hat{\boldsymbol\theta}'$) and H plane ($y'z'$,
-co-polar $-\hat{\vc x}'$), $\theta'=0^\circ$ to $180^\circ$ in steps of $1^\circ$.
-
-\paragraph{Measures.} $F$: co-polar far-field amplitude, $\vc E^s\simeq F\,e^{\ii kr}/r$, $E_0=1$;
-$\sigma=4\pi|F|^2$. Over the 362 cut points and over the mesh:
-\begin{equation}
-e_{dB}=\Big[\overline{\big(10\log_{10}\sigma/\sigma_{Mie}\big)^2}\Big]^{1/2},\quad
-e_F=\frac{\|F-F_{Mie}\|_2}{\|F_{Mie}\|_2},\quad
-e_J=\frac{\|\vc J-\vc J_{Mie}\|_{L^2(S_h)}}{\|\vc J_{Mie}\|_{L^2(S_h)}}.
-\label{eq:benchErr}
-\end{equation}
-$\vc J_{Mie}$: the Mie current at $\vc x/|\vc x|$, tangential part on the facet; $36$-point rule
-per triangle. Timing: fill (pairs, assembly), excitation, solve; $\mu$s per pair = pair seconds
-over $T^2$.
-
-\paragraph{Other codes.} PEAKMOM uses $e^{-\ii\omega t}$. A code with $e^{+j\omega t}$ solves the
-same physical problem with conjugate values: $X_{+j}=\overline{X_{-i}}$ for $k$, $\varepsilon_r$,
-$V$, $I$ and $F$; $\sigma$, $e_{dB}$, $e_F$, $e_J$ do not change. It writes
-\code{time = exp(+jwt)}; \code{-{}-compare} conjugates its columns.
-\begin{table}[H]
-\centering
-\caption{Result file (text).}\label{tab:benchfile}
-\begin{tabular}{@{}lp{110mm}@{}}
-\toprule
-part & content\\
-\midrule
-header & one line per key: \code{\# key = value}; complex values as two numbers. Keys: format, code,
-version, library, time, cpu, level, triangles, radius, p, unknowns, form, alpha, ka, eps\_r, k,
-dir\_deg, pol\_deg, order, solver, tol, iterations, threads, fill\_s, pairs\_s, assembly\_s,
-excitation\_s, solve\_s, us\_per\_pair, rcs\_rms\_db, far\_l2, current\_l2\\
-rows & \code{plane theta\_deg re\_F im\_F re\_F\_mie im\_F\_mie}; plane 0: E, 1: H\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\paragraph{Baseline.} \code{icosphere.py -{}-level 1,2,3 -{}-p 1,2,3 -{}-form 'L,nK,L|nK' -{}-ka 4.5}:
-\begin{table}[H]
-\centering
-\caption{Baseline: $ka=4.5$, LU, 1 thread, frozen orders, AVX2 + FMA, gfortran 13.3, Xeon 2.3\,GHz,
-library of commit 576d633. Fill and solve in seconds; $\mu$s per pair of \code{L|nK}; $e_{dB}$, $e_J$ of
-\eqref{eq:benchErr} ($e_J$: \code{L|nK}).}\label{tab:benchbase}
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}rrrrrrrrrrrr@{}}
-\toprule
-& & & \multicolumn{3}{c}{fill} & & & \multicolumn{3}{c}{$e_{dB}$} & \\
-\cmidrule(lr){4-6}\cmidrule(lr){9-11}
-level & $p$ & $N$ & \code{L} & \code{nK} & \code{L|nK} & $\mu$s & solve & \code{L} & \code{nK} & \code{L|nK} & $e_J$\\
-\midrule
-1 & 1 & 120 & 0.11 & 0.18 & 0.18 & 27.9 & 0.00 & 1.318 & 2.483 & 1.852 & 0.515\\
-1 & 2 & 400 & 0.22 & 0.40 & 0.42 & 65.3 & 0.01 & 1.413 & 1.413 & 1.399 & 0.199\\
-1 & 3 & 840 & 0.58 & 0.92 & 0.96 & 147.0 & 0.03 & 1.395 & 1.397 & 1.393 & 0.178\\
-2 & 1 & 480 & 0.42 & 0.76 & 0.81 & 7.8 & 0.01 & 0.375 & 0.719 & 0.542 & 0.263\\
-2 & 2 & 1\,600 & 1.12 & 1.85 & 2.07 & 19.4 & 0.16 & 0.349 & 0.335 & 0.349 & 0.052\\
-2 & 3 & 3\,360 & 3.34 & 4.98 & 6.15 & 57.0 & 1.33 & 0.348 & 0.348 & 0.348 & 0.064\\
-3 & 1 & 1\,920 & 3.20 & 5.37 & 6.19 & 3.6 & 0.27 & 0.091 & 0.190 & 0.138 & 0.131\\
-3 & 2 & 6\,400 & 12.17 & 17.04 & 21.86 & 12.3 & 8.84 & 0.088 & 0.077 & 0.088 & 0.013\\
-3 & 3 & 13\,440 & 37.74 & 45.65 & 66.90 & 36.3 & 82.79 & 0.087 & 0.087 & 0.087 & 0.029\\
-\bottomrule
-\end{tabular}
-\end{table}
-At $p\ge2$ the flat facets, not the basis, set the error: on the same facets refined
-four times, the far field of $p=1,2,3$ converges (\code{-{}-check}), but $e_{dB}$ against Mie
-stays the same at each level.
-
-\section{Shared engine}
-\label{sec:engine}
-\code{benchmark/mom\_core} serves every benchmark: \code{engine.c} (\code{lib/peakmom\_bench}) calls the
-library entries in OpenMP threads; \code{engine.py} passes the entries as function pointers, builds the
-surfaces and solves. Fill per row chunk ($\le64$\,MB), two steps: (1) threads call the entries and store
-$\sum_oc_oB_o$ per pair, contiguous per column of $Z$; (2) each thread owns whole columns of $Z$ and adds
-rows, then sources, in the serial order. No two threads write one entry: bitwise equal for any thread
-count. \code{engine.threads(n)} sets the engine and the NumPy, SciPy OpenBLAS threads ($n=0$: all cores);
-each script prints both counts. Convention $e^{-i\omega t}$, $g=e^{ikR}/(4\pi R)$.
-\begin{table}[H]
-\centering
-\caption{Engine calls (\code{engine.py}); flat or curved surface \code{S}, signed unknowns per triangle.}\label{tab:engine}
-\begin{tabular}{@{}p{38mm}p{40mm}p{78mm}@{}}
-\toprule
-call & entries & result\\
-\midrule
-\code{flat}, \code{curved} & --- & surface: nodes, RT($p$) tables, unknowns (\code{rt.py})\\
-\code{block(Z,T,S,k,..)} & \code{tested\_pair}, \code{\_curved} & $Z[r_0+i,c_0+j]\mathrel{+}=\sum_o c_oB_o+c_{K}I_{4K}+c_{nK}I_{4nK}$\\
-\code{pw(S,k,d,rot)} & \code{pw\_moments}, \code{pw\_curved} & $\int\vc f_i e^{ik\hat{\vc d}\cdot\vc y}$ ($\hat{\vc n}\times\vc f_i$), $(N,3,n_d)$; triangle chunks $\le 64$\,MB, each thread owns whole unknowns\\
-\code{far(S,k,J,\^r)} & as \code{pw} & $\int\vc J e^{-ik\hat{\vc r}\cdot\vc y}$; 32 directions per task\\
-\code{near(S,k,J,x)} & \code{point\_moments}, \code{point\_curved} & $\vc A$, $\Phi$, $\nabla\Phi$, $\nabla\times\vc A$ of $\vc J$; $\lceil n_p/16\rceil\le 16$ points per task\\
-\code{point(S,k,x)} & as \code{near} & the same per unknown (dipole right-hand sides); chunks as \code{pw}\\
-\code{fields}, \code{far\_field} & \code{near}, \code{far} & $\vc E$, $\vc H$ of $\vc J$, $\vc M$; far $\vc F$, $\vc E=\vc F e^{ikr}/r$\\
-\code{rotated(S)} & --- & twin with $\hat{\vc n}\times\vc f$ (same unknowns): pair source, \code{far}, \code{near}\\
-\bottomrule
-\end{tabular}
-\end{table}
-\begin{align}
-\vc E&=ik\eta\vc A_J+\tfrac{i\eta}{k}\nabla\Phi_J-\nabla\times\vc A_M, &
-\vc H&=\nabla\times\vc A_J+\tfrac{ik}{\eta}\vc A_M+\tfrac{i}{k\eta}\nabla\Phi_M,\label{eq:engineEH}\\
-\vc F&=\tfrac{ik}{4\pi}\bigl[\eta(\vc N-\hat{\vc r}(\hat{\vc r}\cdot\vc N))-\hat{\vc r}\times\vc L\bigr]. &&\label{eq:engineF}
-\end{align}
-Test \code{engine} (\code{test\_engine.py}): every call against the entries called one by one
-($\le10^{-13}$), threads bitwise, duality of Eq.~\eqref{eq:engineEH}, PEC sphere far field against Mie
-and null field inside; twin: $K$ symmetry ($10^{-7}$), $i_{4K}$ of the twin $=-i_{4nK}$, \code{far} of the twin
-$=$ \code{pw} with $\hat{\vc n}\times\vc f$.
-
-\section{Region model}
-\label{sec:model}
-\code{mom\_core/model.py}. Each triangle points to a face. A face holds its boundary type, the regions
-on its two sides ($+$: normal side; $-1$: no field) and, for PEC or PMC, the equation. A region holds
-$(\varepsilon_r,\mu_r)$, so $k$ and $\eta$. Region fields come from the currents with the normal into the
-region: $\sigma=+1$ on the $+$ side, $-1$ on the other. Unknowns $\vc J$ and $\vc m=\vc M/\eta_0$.
-\begin{table}[H]
-\centering
-\caption{Faces and current sets.}\label{tab:faces}
-\begin{tabular}{@{}lp{62mm}p{70mm}@{}}
-\toprule
-face & current sets & rows\\
-\midrule
-\code{D} & $\vc J$, $\vc M$, shared by both sides & PMCHWT: E row ($\vc J$), H row ($\vc M$), summed over the sides\\
-\code{PEC} & one $\vc J=\hat{\vc n}_s\times\vc H$ per side $s$ that faces a region; one $\vc J$ if both sides face the same region (sheet) & EFIE, MFIE or CFIE in the region of the side; sheet: EFIE\\
-\code{PMC} & one $\vc M=\vc E\times\hat{\vc n}_s$ per side & dual: H-field IE, M-field IE or their mix\\
-\code{IBC} & one $\vc J$ (one side faces a region); EFIE: RT $\vc M$, Eq.~\eqref{eq:ifimp}; CFIE, MFIE: $\vc M$ mapped, Eqs.~\eqref{eq:ibcM}, \eqref{eq:ibcP} & EFIE, MFIE, CFIE\\
-\code{GIBC} & EFIE (face or interface): mean $\bar{\vc J}$, $\bar{\vc M}$ and sheet $\vc J_s$, $\vc M_s$ (Eq.~\eqref{eq:msheet}); CFIE, MFIE: one $\vc J$ per side, $\vc M$ mapped; open sheet (both sides in one region): total $\vc J$ and $\vc M$, Eq.~\eqref{eq:gstc}; closed Stack film: + Eq.~\eqref{eq:npsheet} & PMCHWT with jumps and Eq.~\eqref{eq:gstc} on side $a$; CFIE, MFIE per side\\
-\bottomrule
-\end{tabular}
-\end{table}
-Row set $a$ (side $\tau_a$) against column set $b$ in region $\nu$, $s=\sigma_a\sigma_b$, $e=\eta_\nu/\eta_0$:
-\begin{equation}
-\begin{aligned}
-\text{E row:}\;& w_1s\,(e\,L\,\vc J+K\vc m)+w_2\tau_as\,(nK\,\vc J-e^{-1}nL\,\vc m),\\
-\text{H row:}\;& w_1s\,(-K\vc J+e^{-1}L\,\vc m)+w_2\tau_as\,(e\,nL\,\vc J+nK\,\vc m),\\
-i_{4K}:&\;-\tfrac12\tau_a c_K,\qquad i_{4nK}:\;-\tfrac12\tau_a c_{nK}+w_2[a=b].
-\end{aligned}
-\label{eq:rows}
-\end{equation}
-D rows: $w_1=1$, $w_2=0$; the jump terms cancel over the two sides. PEC: $w_1=1,0,\alpha$ and
-$w_2=0,e,(1-\alpha)e$ for EFIE, MFIE, CFIE; PMC: the same with $e^{-1}$ (H rows). Right-hand side: $w_1$ on
-$\langle\vc t,\vc E\rangle/\eta_0$ (E row) or $\langle\vc t,\vc H\rangle$ (H row), $-w_2\tau_a$ on
-$\langle\hat{\vc n}\times\vc t,\vc H\rangle$ (PEC), $w_2\tau_a$ on $\langle\hat{\vc n}\times\vc t,\vc E\rangle/\eta_0$
-(PMC); D rows take $\sigma$. Dipoles by reciprocity from the potentials per unknown at $\vc r_0$
-(\code{point}, with $\hat{\vc n}\times\vc f$ for the $w_2$ terms).
-
-\code{pmb\_fill}: per region, the slots (triangle, set, signed unknowns) sorted by triangle. For each
-pair of triangles of the region: one library call at $k_\nu$ with the operators that its set pairs need,
-then the scatter of Eq.~\eqref{eq:rows} into $Z$. Threads and determinism as \code{pmb\_block}.
-Test \code{model} (\code{test\_model.py}), flat and curved, $p=1$--3: fill equal to the PMCHWT of \code{block}
-($10^{-13}$); threads bitwise; flipped normals ($\tau=-1$, $10^{-10}$); a 2-face PEC shell shields a dipole;
-every PEC and PMC form against the series. Interfaces: all \code{D} equal to one D face, all \code{PEC} (\code{PMC}) equal to a
-2-face PEC (PMC) face (bitwise); equal media with a PEC or PMC cap: block $\vc J_1$--$\vc J_2$ zero, $\vc J_1+\vc J_2$ equal to the
-sheet ($10^{-10}$). Curved gap (PEC cap, cut on a cap edge): mid nodes on the chords equal flat ($10^{-7}$);
-$Y_{in}$ linear in the curvature towards flat; own-point rule converged ($10^{-8}$).
-
-Unknowns (\code{rt.edge\_dof}): $p$ per pair of triangles at an edge (the triangle with the edge $u\to v$,
-$u<v$, is $+$ if only one has it, else the first); none at a boundary edge; $(m-1)p$ at an edge of $m$
-triangles (junction), each pair the first triangle and one other. A junction function in more than one
-unknown gives its triangle one more slot per unknown (\code{Surface.extra}); \code{pmb\_fill} is
-unchanged. \code{block}, \code{pw}, \code{far}, \code{near}, \code{point} refuse such surfaces.
-
-Junctions (\code{Model.\_junctions}): an edge where triangles of different sets meet (parts, or D and metal
-in one interface; vertices merged within $10^{-9}$ of the model size). The edge unknowns of the sets there are dropped; each set triangle at the edge
-gives a half (its edge function $l$, sign $s$). No line charge in any region:
-\begin{equation}
-\sum_{h\in H_r^{X}}\sigma_h(r)\,s_h=0\qquad\text{for each region }r\text{ and }X\in\{J,M\},
-\label{eq:junction}
-\end{equation}
-$H_r^X$: the $X$ halves with a side ($\sigma\ne0$) in $r$. Junction functions: a $\pm1$ basis of the null
-space (exact rational elimination), $p$ per basis vector (Gauss point $q$ along the global edge direction),
-numbered after all sets; a set triangle gets an extra slot row if its slot is taken. IBC halves: EFIE
-rows, RT $\vc M$ halves with Eq.~\eqref{eq:ifimp} rows; GIBC film: $\sigma=\tfrac12$ sheet halves (the rule
-gives them no rim flux); CFIE, MFIE faces and open sheets refused at junction edges. Curved: one mid node per edge (Section~\ref{sec:stl}).
-\begin{table}[H]
-\centering
-\caption{Junction functions per edge and checks (k$_0=2$; far error relative L2).}\label{tab:junction}
-\begin{tabular}{@{}p{42mm}lp{92mm}@{}}
-\toprule
-edge & functions & check\\
-\midrule
-$m$ metal sheets, one region & $m-1$ & three sheets, one part = two parts ($10^{-12}$)\\
-two parts, same physics (PEC, D, CFIE) & as one part & sphere halves = one sphere ($10^{-12}$; flat $p=1$, curved $p=2,3$)\\
-D and PEC in one interface (rim) & 1 J & PEC rim at a part edge: two parts = one part ($10^{-12}$)\\
-3 dielectric faces & 1 J, 1 M & octahedral sphere, disc, $\varepsilon_r$ 2.5, 4: optical theorem $7.4\cdot10^{-4}$ (flat), $1.0\cdot10^{-6}$ (curved $p=2$)\\
- & & gmsh, fictitious disc: Mie $4.1\cdot10^{-2}$ (uncut $3.9\cdot10^{-2}$); curved $p=1$: $7.3\cdot10^{-4}$ ($5.6\cdot10^{-4}$)\\
- & & gmsh hemispheres $\varepsilon_r$ 2.5, 4: reciprocity $10^{-12}$, optical theorem $2\cdot10^{-5}$\\
-D dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$; test bound $3\cdot10^{-2}$)\\
-D and IBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:ifimp})\\
-D and GIBC film (rim) & 1 J, 1 M & mean sets continue; no sheet flux (Eq.~\eqref{eq:msheet}); thin cap vs PMCHWT shell (Table~\ref{tab:ifimp})\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Interface with metal (\code{add(S, faces, label)}): one surface between regions $a$ ($+$) and $b$; each
-triangle is a \code{D}, metal (\code{PEC}, \code{IBC} or \code{GIBC}, one kind and $z$) or \code{PMC} face
-of these two regions, EFIE form. Classic composite form (system T, Table~\ref{tab:interface}): PMCHWT on
-the D triangles, EFIE per side on the metal triangles. The mean sets are on the D triangles. An edge of a
-D and a metal triangle (rim) is a junction function (Eq.~\eqref{eq:junction}):
-on the metal triangle it is $+\bar{\vc J}$ on side $a$ and $-\bar{\vc J}$ on side
-$b$, so each side current flows from the D face into the metal. $\bar{\vc M}$ has no rim unknown on PEC
-(on IBC: one, Eq.~\eqref{eq:ifimp}; GIBC film: Eq.~\eqref{eq:msheet}). Rows: Eq.~\eqref{eq:rows} with D weights. $\vc J_1$ and $\vc J_2$ radiate in one region each, so
-their block is zero. Equal media: $\vc J_1+\vc J_2$ equals the sheet current. IBC metal: RT
-unknowns $\vc M_1$, $\vc M_2$ (side $a$, $b$) beside $\vc J_1$, $\vc J_2$; each $\vc M_s$ radiates in its own region like
-any $\vc M$. The impedance enters only through identity (Gram) terms, Galerkin form of Eq.~\eqref{eq:ibcM}:
-\begin{equation}
-\langle\vc t,\vc m_s\rangle=\sum_jc_{sj}\,\langle\vc t,\hat{\vc n}\times\vc J_j\rangle,\qquad
-\text{EFIE}_s:\ \ldots+\tau_s\langle\vc t,\hat{\vc n}\times\vc m_s\rangle
-\label{eq:ifimp}
-\end{equation}
-(coefficients $i_{4nK}$, $i_{4K}$; no field term, zero right-hand side). The rim edge of $\vc M_s$ is a junction
-function (Eq.~\eqref{eq:junction}); its row is Eq.~\eqref{eq:ifimp} only (\code{Model.\_bcrows}: Gram rows on the metal
-triangles, the D half is not tested). Stack IBC metal also adds Eq.~\eqref{eq:npol}. EFIE IBC/GIBC faces
-(\code{Model.add(S, face)}) are one all-metal interface (de-embedded; IBC: no set on the $-1$ side), so a
-D part beside a GIBC part equals one interface ($10^{-10}$). No $|Z|$ guard.
-
-GIBC film in an interface or EFIE GIBC face: mean + sheet form (\code{Model.\_film}). The side currents (normal
-into the region) are the mean plus or minus half the jump,
-\begin{equation}
-\begin{gathered}
-\vc J_a=\bar{\vc J}+\tfrac12\vc J_s,\quad \vc J_b=-\bar{\vc J}+\tfrac12\vc J_s,\quad
-\vc m_a=\bar{\vc m}+\tfrac12\vc m_s,\quad \vc m_b=-\bar{\vc m}+\tfrac12\vc m_s,\\
-\vc J_s=\hat{\vc n}\times(\vc H_a-\vc H_b),\qquad (\vc E_a-\vc E_b)_t=\hat{\vc n}\times\vc M_s,
-\end{gathered}
-\label{eq:msheet}
-\end{equation}
-$\vc J_s$, $\vc M_s$: the currents of the open sheet (Eq.~\eqref{eq:gstc}). Sets: $\bar{\vc J}$, $\bar{\vc M}$
-($\sigma=1,-1$) on the D and the film triangles, one RT space across the rim; $\vc J_s$, $\vc M_s$
-($\sigma=\tfrac12,\tfrac12$) on the film, no rim unknown (free sheet edge: no normal flux). Rows: $\bar{\vc J}$,
-$\bar{\vc M}$: PMCHWT; on the film the side limits give half of each jump of Eq.~\eqref{eq:msheet}, so $i_{4K}$ of
-the sheet column gets minus twice their sum. $\vc J_s$, $\vc M_s$: Eq.~\eqref{eq:gstc} on side $a$ with the fields of
-the region-$a$ currents. All currents RT, all rows tested with $\vc t$: no projection, no twin, no new integral; the
-form is symmetric (lossless: energy to $10^{-5}$ and less, Table~\ref{tab:ifimp}). Unknowns per film edge as with
-side currents (4; resistive sheet 3). Closed Stack film: Eq.~\eqref{eq:npsheet}, mean fields
-$\bar{\vc H}=\vc H^{pv}_a+\vc H^{pv}_b$ (principal values of each region's currents).
-Why not the side currents with $\vc m_s=\sum c\,\hat{\vc n}\times\vc J_j$: the D rows beside the film see $L(\vc m_s)$,
-and the charge of the projected $\vc m_s$ has no edge line charges (error 20--50\,\% for a plane wave). The exact
-charge (twin with line charges, $L=-ik\langle\vc t,G\vc f\rangle+\tfrac ik\langle\nabla\cdot\vc t,G\nabla\cdot\vc f\rangle$
-minus $\tfrac ik\langle\nabla\cdot\vc t,\oint G\,\vc m\cdot\hat{\boldsymbol\nu}\rangle$) is finite in $\vc t$-tested rows (surface--line, log
-only), but halves the error only: $\hat{\vc n}\times\vc J$ has a normal component at the rim, which a free sheet edge
-does not allow (Table~\ref{tab:rim}). Equal parts need equal de-embedding: a Stack face part is de-embedded, labelled interface
-metal is not (\code{Stack.deembed}).
-IBC $Z_s=0$: no $\vc M$ sets (PEC, bitwise). GIBC $Z=0$: the film form, a closed face equals PEC to $10^{-5}$; the gap
-current differs (Table~\ref{tab:gapform}). Full-geometry check (Table~\ref{tab:ifimp}): thin cap as GIBC interface
-metal against the cap modelled as a thin PMCHWT shell. $Z$ must be symmetric (reciprocal).
-\begin{table}[H]
-\centering
-\caption{Impedance metal in an interface (Eqs.~\eqref{eq:ifimp}, \eqref{eq:msheet}; test \code{model}, measured). Energy: cap $z>0.5$
-on a sphere $\varepsilon_r=2.5$, $k_0=1$, flat $p=1$, lossless cap; $e=(P_{\rm ext}-P_{\rm sca})/P_{\rm sca}$.
-Thin cap: hemisphere, $\varepsilon_r=1+2000\,\ii$, $t=0.01$, $k_0=1$, equal media, octahedral sphere, flat $p=2$; near $\vc E$
-at $r=1.6$ against the thin PMCHWT shell (closed thin shell vs open sheet: about $t$).}\label{tab:ifimp}
-\begin{tabular}{@{}lll@{}}
-\toprule
-case & level 1 & level 2\\
-\midrule
-PEC cap & $e=3.45\cdot10^{-2}$ & $1.04\cdot10^{-2}$\\
-IBC $Z_s=1i\,\Omega$, $e-e_{\rm PEC}$ & $1.6\cdot10^{-3}$ & $7.7\cdot10^{-4}$ ($Z_s=0.025i$: $1.9\cdot10^{-5}$)\\
-GIBC $Z=1i\,[1,0.3;0.3,1]\,\Omega$ (Eq.~\eqref{eq:msheet}), $e$ & $4.4\cdot10^{-5}$ & $8.3\cdot10^{-7}$\\
-IBC $Z_s=0$ & PEC (bitwise) & \\
-closed IBC interface, $Z_s=150-150i$, $k_0=1.3$, curved $p=2$ & series $1.4\cdot10^{-3}$ (face $1.3\cdot10^{-3}$) & \\
-closed GIBC interface, thin lossy stack, curved $p=2$ & = GIBC face (bitwise) & \\
-thin cap: interface metal & & $1.7\cdot10^{-2}$ (level 3: $8.7\cdot10^{-3}$)\\
-thin cap: open GIBC sheet & & $2.6\cdot10^{-2}$ (level 3: $1.4\cdot10^{-2}$)\\
-thin cap: map of Eq.~\eqref{eq:ibcM} (faces) & & (level 3: $0.23$)\\
-\bottomrule
-\end{tabular}
-\end{table}
-\begin{table}[H]
-\centering
-\caption{Sets of an interface. Side currents (normal into the region): on D $\vc J_a=-\vc J_b=\bar{\vc J}$; on
-metal $\vc J_a=\vc J_1$, $\vc J_b=\vc J_2$, plus the rim functions of $\bar{\vc J}$; the dual for $\vc M$.}\label{tab:interface}
-\begin{tabular}{@{}llll@{}}
-\toprule
-set & triangles & $\sigma_a,\sigma_b$ & rows\\
-\midrule
-mean $\bar{\vc J}$ & D, and rim on metal & $1,-1$ & $E_a-E_b$ (PMCHWT)\\
-mean $\bar{\vc M}$ & D, and rim on PMC & $1,-1$ & $H_a-H_b$ (PMCHWT)\\
-side $\vc J_1$, $\vc J_2$ & metal inner edges & $1,0$; $0,1$ & EFIE$_a$, EFIE$_b$\\
-side $\vc M_1$, $\vc M_2$ & PMC inner edges & $1,0$; $0,1$ & dual\\
-side $\vc M_1$, $\vc M_2$ & IBC, and rim & $1,0$; $0,1$ & Eq.~\eqref{eq:ifimp}\\
-mean $\bar{\vc J}$, $\bar{\vc M}$ & D and GIBC film & $1,-1$ & PMCHWT + jumps (Eq.~\eqref{eq:msheet})\\
-sheet $\vc J_s$, $\vc M_s$ & GIBC film inner edges & $\tfrac12,\tfrac12$ & Eq.~\eqref{eq:gstc}, side $a$\\
-\bottomrule
-\end{tabular}
-\end{table}
-Gap (\code{Gap(a, b, nu, V, on=None)}): on the PEC faces the tangential field is
-$\vc e_g=V\delta_c\hat{\boldsymbol\nu}$ on the cut $c$, a chain of mesh edges from vertex $\vc a$ to vertex
-$\vc b$: the vertices on the line $\vc a\vc b$, or where \code{on(P)} is true (curved cut); $\hat{\boldsymbol\nu}$
-crosses the cut in the surface. Flat or curved triangles, any $p$. It is a known magnetic current of both sides ($\sigma=1,-1$):
-\begin{equation}
-\vc M^g=-\hat{\vc n}\times\vc e_g=V'\hat{\vc t}\,\delta_c,\qquad
-\nabla\cdot\vc M^g=V'(\delta_{\vc a}-\delta_{\vc b}),\qquad V'=\pm V,
-\label{eq:gapM}
-\end{equation}
-$\hat{\vc t}$: unit tangent of the cut ($\vc a\to\vc b$). Right-hand side: minus its column. Per region, by
-reciprocity from \code{point} at 12 Gauss points per cut edge (on the quadratic edge if curved) and at
-$\vc a$, $\vc b$:
-\begin{equation}
-\langle\vc f_m,K\vc M^g\rangle=\int_c\vc M^g\cdot\vc C_m\,dl,\qquad
-\langle\vc f_m,L\vc M^g\rangle=-ik\int_c\vc M^g\cdot\vc A_m\,dl+\tfrac{i}{k}V'\bigl[\Phi_m(\vc a)-\Phi_m(\vc b)\bigr],
-\label{eq:gapKL}
-\end{equation}
-times the coefficients of Eq.~\eqref{eq:rows} (over $\eta_0$). On the triangles that hold a cut point,
-principal values: flat, $\vc C_m$ normal (the point entry gives a side limit when round-off puts the point
-off the plane); curved, $\vc A_m$, $\Phi_m$, $\vc C_m$ by Piola and Duffy rules at the point ($16\times16$,
-sinh rule along the far edge; \code{\_self\_pot}), as the curved point entry is not finite there. The jump gives each side
-$\tfrac12\tau\sigma\langle\vc f_m,\vc e_g\rangle=\pm\tfrac12Vw_m$ on the unknowns across the cut ($w_m$: flux);
-$\vc J_1$ and $\vc J_2$ each keep $\tfrac12$ ($\bar{\vc J}$ has no unknown across the cut). GIBC film
-(Eq.~\eqref{eq:msheet}): the $\vc J_s$ row keeps $\tfrac12$ (side $a$), the mean rows none. Port:
-$I=\int_c\hat{\boldsymbol\nu}\cdot\sum_X\sum_r\sigma_X(r)\vc J_X\,dl$ ($\vc J_1+\vc J_2$; film: $\vc J_s$), $Z_{in}=-V/I$, $P_{in}=-\tfrac12\Re(VI^*)$. \code{far} and
-\code{fields} add the line current (\code{gaps=}).
-The gap admittance is not the same on a PEC face and on a zero-impedance film (Table~\ref{tab:gapform}): both radiate the
-same power, but the side form gives a gap current that fits $P_{rad}$ less well; on one mesh the film is about one
-refinement ahead (patch: Table~\ref{tab:patchcu}).
-\begin{table}[H]
-\centering
-\caption{Gap on PEC (side currents) and on a GIBC film $Z=10^{-6}\,\mathbf 1$ (Eq.~\eqref{eq:msheet}). Cap: $z>0$ of an
-octahedral sphere level 2, $\varepsilon_r=2.5$ inside, $k_0=1$, one-edge cut at the pole, flat $p=3$; patch:
-Section~\ref{sec:patch}.}\label{tab:gapform}
-\begin{tabular}{@{}lll@{}}
-\toprule
-check & PEC & film $Z=0$\\
-\midrule
-cap: $P_{rad}$ & $7.46\cdot10^{-5}$ & $7.50\cdot10^{-5}$\\
-cap: $P_{rad}/P_{in}$ & 1.14 & 1.03\\
-patch 2\,mm: $(P_{rad}+P_{sub})/P_{in}$ & 0.82 & 0.93\\
-patch 1\,mm: $Y_{in}$ [mS] & $13.82-13.02\,\ii$ & $15.54-13.87\,\ii$\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Impedance faces (\code{Face(kind, plus, minus, z=)}): \code{IBC}, $\vc E_t=Z_s\hat{\vc n}_s\times\vc H$
-(Leontovich); \code{GIBC}, $\vc E_{t,a}=Z_{11}\vc J_a+Z_{12}\vc J_b$, $\vc E_{t,b}=Z_{21}\vc J_a+Z_{22}\vc J_b$
-($\vc J$: outward current of the side). CFIE, MFIE faces (EFIE faces and interfaces: IBC Eq.~\eqref{eq:ifimp}, GIBC Eq.~\eqref{eq:msheet}) have no $\vc M$ unknowns: $\vc M$ of side $s$ is a map of the $\vc J$ sets,
-\begin{equation}
-\vc m_s=\sum_jc_{sj}\,\hat{\vc n}\times\vc J_j,\qquad c_{sj}=-\tau_sZ_{sj}/\eta_0\quad(\text{IBC: }Z=Z_s).
-\label{eq:ibcM}
-\end{equation}
-EFIE faces: IBC as RT $\vc M$ sets with the Gram rows of Eq.~\eqref{eq:ifimp}, GIBC as Eq.~\eqref{eq:msheet}. CFIE, MFIE faces: $\vc m$ by the RT projection
-(Eq.~\eqref{eq:ibcP}); own side adds $w_1\tau_a$ to $i_{4K}$ ($\vc E_t=\tau\hat{\vc n}\times\vc M$); a GIBC set enters the
-other region with $\sigma=0$ (columns only).
-Open sheet (both sides in one region; \code{Model.\_sheet}): RT unknowns $\vc J=\vc J_a+\vc J_b$ and
-$\vc M=-\hat{\vc n}\times(\vc E_a-\vc E_b)$; side currents $\vc J_a=\hat{\vc n}\times\vc H_a$ (definition),
-$\vc J_b=\vc J-\vc J_a$, and $\vc E_b=\vc E_a-\hat{\vc n}\times\vc M$. Fields on side $a$ are limits: each $K$
-term carries its half jump on $i_{4K}$.
-Eliminate $\vc J_a$, $\vc J_b$ by $Z^{-1}$ (times $\det Z$); rows on side $a$, tested with $\vc t$ (no
-$\hat{\vc n}\times\vc t$ test, no twin):
-\begin{equation}
-\Delta\,\vc E_a=\det(Z)\,\vc J+(Z_{11}-Z_{12})\,\hat{\vc n}\times\vc M,\qquad
-\Delta\,\vc H_a=\vc M+(Z_{12}-Z_{22})\,\hat{\vc n}\times\vc J,\qquad
-\Delta=Z_{11}-Z_{12}-Z_{21}+Z_{22}
-\label{eq:gstc}
-\end{equation}
-($Z$ over $\eta_0$, $\vc M$ over $\eta_0$; each row over its largest coefficient). $Z=c\,[1,1;1,1]$
-(resistive sheet): one set $\vc J$, row $\vc E_a=c\,\vc J$ ($Z=0$: PEC sheet). Identity terms on $i_{4nK}$ ($\langle\vc t,\vc J\rangle$)
-and $i_{4K}$ ($\langle\vc t,\hat{\vc n}\times\vc M\rangle$). Junction edges refused. Why CFIE, MFIE faces project $\vc m$:
-\begin{table}[H]
-\centering
-\caption{Radiation of the impedance $\vc m$.}\label{tab:ibcm}
-\begin{tabular}{@{}lp{64mm}p{64mm}@{}}
-\toprule
-row & method & reason\\
-\midrule
-EFIE & RT $\vc M$ unknowns, Gram rows (Eq.~\eqref{eq:ifimp}) & all operators of an RT source exact; rims are
-junctions\\
-CFIE, MFIE & RT projection, Eq.~\eqref{eq:ibcP}; same library call & H row needs $L(\hat{\vc n}\times\vc f)$:
-the kernel source has no edge line charges; with them the line-line terms diverge (log), as
-$\hat{\vc n}\times$RT is not div-conforming\\
-\bottomrule
-\end{tabular}
-\end{table}
-\begin{equation}
-\vc m_s\approx\sum_j c_{sj}\,\mathbf G^{-1}\mathbf X\,\vc j_j,\qquad
-G_{mn}=\langle\vc f_m,\vc f_n\rangle,\quad X_{mn}=\langle\vc f_m,\hat{\vc n}\times\vc f_n\rangle,
-\label{eq:ibcP}
-\end{equation}
-$\mathbf Z\mathrel{+}=c_{sj}\mathbf Z_M\mathbf G^{-1}\mathbf X$; $\mathbf Z_M$: blocks of the RT source $\vc M$ (all four
-operators exact). $\mathbf G$ sparse (\code{splu}, cached per mesh); GIBC sides share $\mathbf G^{-1}\mathbf X$. Flat
-$\mathbf G,\mathbf X$: kernel identity terms $i_{4nK}$, $i_{4K}$; curved: Gauss--Legendre $p+8$ on the collapsed
-square (kernel to $10^{-13}$). \code{pmb\_fill} takes 18 coefficients per set pair: 6 for $\vc f$, 6 for the $\hat{\vc n}\times\vc f$ twin
-(\code{en.rotated}; unused by the model), 6 for $\mathbf Z_M$ (second output \code{z2}). \code{far}, \code{fields},
-\code{currents} use the same $\vc m$ as the rows.
-\begin{table}[H]
-\centering
-\caption{IBC by row form, $Z_s=150-150i\,\Omega$, far-field error against the series.}\label{tab:ibcrow}
-\begin{tabular}{@{}llccc@{}}
-\toprule
-mesh & level & EFIE (RT $\vc M$) & CFIE & MFIE\\
-\midrule
-flat $p=1$ & 1, 2 & $8.9\times10^{-2}$, $2.3\times10^{-2}$ & $1.0\times10^{-1}$, $2.8\times10^{-2}$ & $1.1\times10^{-1}$, $3.2\times10^{-2}$\\
-flat $p=2$ & 1, 2 & $6.9\times10^{-2}$, $1.9\times10^{-2}$ & $7.2\times10^{-2}$, $1.9\times10^{-2}$ & $7.2\times10^{-2}$, $1.9\times10^{-2}$\\
-curved $p=1$ & 1, 2 & $3.5\times10^{-2}$, $7.8\times10^{-3}$ & $4.4\times10^{-2}$, $1.1\times10^{-2}$ & $5.8\times10^{-2}$, $1.5\times10^{-2}$\\
-curved $p=2$ & 1, 2 & $1.4\times10^{-3}$, $9.2\times10^{-5}$ & $1.5\times10^{-3}$, $1.1\times10^{-4}$ & $1.5\times10^{-3}$, $9.9\times10^{-5}$\\
-curved $p=3$ & 1 & $1.2\times10^{-3}$ & $1.2\times10^{-3}$ & $1.2\times10^{-3}$\\
-\bottomrule
-\end{tabular}
-\end{table}
-Same rate for all rows; at $p=1$ the RT$_1$ space holds $\hat{\vc n}\times$RT$_1$ only in part (constant 1--5). GIBC CFIE, curved $p=2$: $1.3\times10^{-3}$, $8.3\times10^{-5}$ (levels 1, 2). Level 3 fill:
-flat $p=1$ IBC CFIE 2.8\,s (PEC 1.5\,s); curved $p=2$ 44.5\,s (PEC 27.5\,s).
-
-\code{Stack(layers, back)}: layers $(\varepsilon_r,\mu_r,\sigma,t)$ from the $+$ side, $\varepsilon_c=\varepsilon_r+i\sigma\eta_0/k_0$
-(lengths in m), normal incidence:
-\begin{equation}
-\begin{gathered}
-\mathbf T=\begin{bmatrix}A&B\\C&D\end{bmatrix}=\prod_l\begin{bmatrix}\cos k_lt_l&-i\eta_l\sin k_lt_l\\-i\sin k_lt_l/\eta_l&\cos k_lt_l\end{bmatrix},\qquad
-Z=\frac1C\begin{bmatrix}A&1\\1&D\end{bmatrix}\ (AD-BC=1),\\
-Z_s=B/D\ (\text{PEC back}),\qquad Z_s=(A\eta_b+B)/(C\eta_b+D)\ (\text{conductor back}).
-\end{gathered}
-\label{eq:stack}
-\end{equation}
-No layers and a conductor back: $Z_s=\eta_b=(1-i)\sqrt{\omega\mu/2\sigma}$. Thin sheet: $Z\to(\sigma t)^{-1}$.
-GIBC face (not in an interface): the mesh is the side-$a$ surface of the stack; the zero-thickness sheet adds
-side-$b$ medium over the stack thickness $T=\sum t_l$, so $\mathbf T$ gets one more factor of that medium with
-$t=-T$ (de-embedding; $\det$ stays 1, $Z$ symmetric). Metal in an interface is not de-embedded (foil on the D
-surface). Shell against the exact series ($R=1$, $k_0=1.3$, $t=0.05$; test \code{layered}):
-\begin{table}[H]
-\centering
-\caption{Stack sheet against the exact shell: far-field error.}\label{tab:deembed}
-\begin{tabular}{@{}llll@{}}
-\toprule
-shell & mid radius & outer surface & outer, de-embedded\\
-\midrule
-$\sigma=100$ & $4.4\cdot10^{-2}$ & $2.0\cdot10^{-4}$ & $2.0\cdot10^{-4}$\\
-$\varepsilon_r=4$ & $0.62$ & $0.70$ & $0.098$\\
-\bottomrule
-\end{tabular}
-\end{table}
-Residual error (dielectric): normal polarisation, Eq.~\eqref{eq:npol}.
-\code{Stack(..., deembed=)} overrides the default (None: faces yes, interface metal no).
-
-Normal polarisation (\code{Stack.npol}; \code{Model.\_npol}, \code{Model.\_npsheet}; closed impedance surfaces only). The TL keeps only
-$\partial_n\vc E_t=-i\omega\mu\,\hat{\vc n}\times\vc H_t$; the missing term $\nabla_tE_n$ adds to the jump. $D_n$, $B_n$
-are linear across the stack (no free charge), $D_n^a=\nabla\cdot\vc J_a/(i\omega)$, $D_n^b=-\nabla\cdot\vc J_b/(i\omega)$
-(dual for $B_n$, $\vc M$). A zero-thickness sheet on side $a$ of the TL adds
-\begin{equation}
-\begin{gathered}
-\frac{\delta\vc E}{\eta_0}=\nabla_t\frac{\alpha_a\nabla\cdot\vc J_a+\alpha_b\nabla\cdot\vc J_b}{ik_0},\quad
-\delta\vc H=\nabla_t\frac{\beta_a\nabla\cdot\vc m_a+\beta_b\nabla\cdot\vc m_b}{ik_0},\\
-\alpha_a=\sum_l\frac{t_lw_l}{\varepsilon_l},\quad\alpha_b=\frac{T}{\varepsilon_b}-\sum_l\frac{t_l(1-w_l)}{\varepsilon_l}
-\ (\text{no de-embedding: no }T/\varepsilon_b),\quad\beta\text{: }\mu\text{ for }\varepsilon,
-\end{gathered}
-\label{eq:npol}
-\end{equation}
-$w_l$: centre of layer $l$ as a fraction of $T$ from side $b$; $\varepsilon_l$ complex. Conductor back (IBC): $D_n$
-constant, $B_n\approx0$: $\alpha=\sum t_l/\varepsilon_l$ per side, $\beta=0$; bare metal: 0. IBC rows (Eq.~\eqref{eq:ifimp}),
-$\vc E_a-\delta\vc E=Z_s\hat{\vc n}\times\vc H$: side $a$ adds $-XG^{-1}D_\alpha\vc x/(ik_0)$, side $b$ $+XG^{-1}D_\alpha\vc x/(ik_0)$;
-$D=\langle\nabla\cdot\vc t,\nabla\cdot\vc f\rangle$, and
-$\langle\vc t,\hat{\vc n}\times\nabla_t\psi\rangle$ by the RT projection $XG^{-1}$ (Eq.~\eqref{eq:ibcP}). EFIE faces as
-interfaces; CFIE, MFIE faces: not yet. GIBC (open sheet and film, Eqs.~\eqref{eq:gstc}, \eqref{eq:msheet}): the side currents
-come from the mean fields $\bar{\vc E}$, $\bar{\vc H}$ (mean of the two side limits, incident field included),
-\begin{equation}
-\begin{gathered}
-\vc J_{a,b}=\tfrac12(\vc J\pm2\hat{\vc n}\times\bar{\vc H}),\qquad \vc m_{a,b}=\tfrac12(\vc m\mp2\hat{\vc n}\times\bar{\vc E}/\eta_0),\\
-\Delta\vc E_a=\det(Z)(\vc J-\hat{\vc n}\times\delta\vc H)+(Z_{11}-Z_{12})\hat{\vc n}\times\vc M+(Z_{22}-Z_{12})\,\delta\vc E,\\
-\Delta\vc H_a=\vc M+(Z_{12}-Z_{22})\hat{\vc n}\times\vc J+\hat{\vc n}\times\delta\vc E+(Z_{11}-Z_{12})\,\delta\vc H,
-\end{gathered}
-\label{eq:npsheet}
-\end{equation}
-with $\delta\vc E$, $\delta\vc H$ of Eq.~\eqref{eq:npol}. $\hat{\vc n}\times\bar{\vc H}$, $\hat{\vc n}\times\bar{\vc E}$: RT projection
-$G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the missing scalar part of $nL$ is a surface
-curl, no divergence); one more coefficient set in the same fill ($Z_M$; beside a CFIE, MFIE impedance face a
-second pass, with its projected $\vc m$, Eq.~\eqref{eq:ibcP}). Incident part exact: $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$
-(\code{\_divn}; projected, a near dipole gave 0.39). $\Delta$ may be small (thin film: $Z_{11}\approx Z_{12}$): no division by it.
-Rim: the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there
-(Table~\ref{tab:rim}); it is used on closed impedance surfaces only (\code{\_closed}, per part), both forms.
-\begin{table}[H]
-\centering
-\caption{Thin hemispherical cap (flat $p=2$, octasphere level $L$, $k_0=1$) against the PMCHWT shell: near $\vc E$ at
-$r=1.6$ (\code{mom\_core/rim.py}; stacks de-embedded, Table~\ref{tab:ifimp} not; Eq.~\eqref{eq:npol} column: same
-cases with the term).}\label{tab:rim}
-\begin{tabular}{@{}llll@{}}
-\toprule
-film & form & $L=1$, 2, 3 & Eq.~\eqref{eq:npol} at the rim ($L=2$)\\
-\midrule
-$\varepsilon_r=2+0.2i$, $t=0.02$ & open sheet & 0.23, 0.23, 0.24 & 3.0\\
- & interface (Eq.~\eqref{eq:msheet}) & 0.23, 0.23, 0.24 & --\\
-$\varepsilon_r=1+2000i$, $t=0.01$ & open sheet & $9.3\cdot10^{-2}$, $6.5\cdot10^{-2}$, $3.3\cdot10^{-2}$ & $3.8\cdot10^{-2}$\\
- & interface (Eq.~\eqref{eq:msheet}) & 0.11, $7.4\cdot10^{-2}$, $3.8\cdot10^{-2}$ & --\\
-\bottomrule
-\end{tabular}
-\end{table}
-The dielectric interface film (Eq.~\eqref{eq:msheet}) equals the open sheet to $5\cdot10^{-4}$ (level 2; side currents
-with $\vc m_s$ mapped: 0.66); what remains against the shell is the TL model at the rim. The conducting film
-differs from the open sheet by about 15\,\% of the error (rim current, both converge). The former side-current form
-gave 2.7, 0.70, 0.29 for the dielectric film. Unit sphere, $k_0=1.3$, against the exact shell (far field):
-\begin{table}[H]
-\centering
-\caption{Normal-polarisation term (Eq.~\eqref{eq:npol}): far-field error against the exact shell. Series:
-sheet in the series (no mesh). MoM: closed interface or open form (Eq.~\eqref{eq:npsheet}),
-curved $p=2$, level 1 (test \code{model}).}\label{tab:npol}
-\begin{tabular}{@{}lllll@{}}
-\toprule
-case & $t$ & TL & TL + Eq.~\eqref{eq:npol} & MoM\\
-\midrule
-shell $\varepsilon_r=2+0.2i$ (de-embedded) & 0.05 & 0.20 & $4.0\cdot10^{-2}$ & $3.8\cdot10^{-2}$\\
- & 0.01 & 0.23 & $8.1\cdot10^{-3}$ & open: $5.6\cdot10^{-3}$\\
-shell $\varepsilon_r=4$; $\mu_r=4$ & 0.05 & 0.10; 0.11 & $4.1\cdot10^{-2}$; $4.2\cdot10^{-2}$ & $4.0\cdot10^{-2}$; $4.0\cdot10^{-2}$\\
-shell $\mu_r=4$, open form & 0.05; 0.01 & 0.11; 0.13 & & $4.0\cdot10^{-2}$; $4.7\cdot10^{-3}$\\
-shell $\varepsilon_r=20+2i$ & 0.05; 0.005 & $9.6\cdot10^{-3}$; $2.6\cdot10^{-2}$ & $1.7\cdot10^{-2}$; $4.6\cdot10^{-3}$ & \\
-shell $\sigma=100$ & 0.01 & $8.6\cdot10^{-4}$ & $8.7\cdot10^{-4}$ & \\
-coat on PEC (IBC) $\varepsilon_r=2+0.2i$ & 0.05; 0.02 & $7.7\cdot10^{-2}$; $2.9\cdot10^{-2}$ & $3.9\cdot10^{-3}$; $5.9\cdot10^{-4}$ & $3.4\cdot10^{-3}$\\
-coat on PEC (IBC) $\mu_r=4$ & 0.05 & 0.16 & $8.9\cdot10^{-3}$ & $8.2\cdot10^{-3}$\\
-\bottomrule
-\end{tabular}
-\end{table}
-TL alone: error about $0.4/\varepsilon_r$, the same for any $t$. With Eq.~\eqref{eq:npol}: $O(t)$ (shell), $O(t^2)$ (coat on PEC).
-Test \code{model}: Stack limits (Leontovich, thick layer, thin sheet, reciprocity, reversal); IBC, IBC stack,
-GIBC, open sheet against the series; closed Stack sheet (open form) against the exact shell; open lossless
-asymmetric cap: optical theorem, reciprocity ($10^{-15}$); $Z=0$ sheet = PEC sheet, $\vc M=0$; CFIE, MFIE flat and curved $p=1$--3; zero impedance equals PEC (bitwise). Unit sphere, $k_0=1.3$, curved $p=2$,
-far-field error:
-\begin{table}[H]
-\centering
-\caption{Impedance faces against the series (Section~\ref{sec:layered}); EFIE faces by Eqs.~\eqref{eq:ifimp}, \eqref{eq:npol}.}\label{tab:ibc}
-\begin{tabular}{@{}lccc@{}}
-\toprule
-case & level 1 & level 2 & level 3\\
-\midrule
-IBC, $Z_s=150-150i\,\Omega$ & $1.5\times10^{-3}$ & $9.2\times10^{-5}$ & --\\
-GIBC, shell $\sigma=100$, $t=0.01$ (sheet series) & $1.2\times10^{-3}$ & $8.0\times10^{-5}$ & --\\
-GIBC face, coat $\varepsilon_r=2+0.2i$, $t=0.05$ (exact shell) & $3.8\times10^{-2}$ & $4.0\times10^{-2}$ & --\\
-IBC face, same coat on PEC (exact) & $3.4\times10^{-3}$ & $3.9\times10^{-3}$ & --\\
-open sheet, $Z=200$ & $1.3\times10^{-3}$ & $8.1\times10^{-5}$ & --\\
-open sheet, Stack $(6,2,0,0.08)$, $(1,1,300,0.004)$ & $1.2\times10^{-3}$ & $8.0\times10^{-5}$ & --\\
-same, flat $p=1$ & $7.5\times10^{-2}$ & $2.0\times10^{-2}$ & $5.0\times10^{-3}$\\
-same, one-$\vc J$ model $Z_{sh}=Z_{12}$ (series) & \multicolumn{3}{c}{$3.5\times10^{-1}$}\\
-\bottomrule
-\end{tabular}
-\end{table}
-Sheet model against the exact shell: the error of a sheet at mid radius is the radial offset, not
-curvature (Table~\ref{tab:deembed}). The same shell meshed as a D region (PMCHWT,
-level 1): $1.3\times10^{-3}$, 5 times the run time; at strong loss ($\sigma=2$, $t=0.05$) the kernel refuses the
-lossy region (status 2).
-
-\section{Layered sphere}
-\label{sec:layered}
-\code{sphere/layered.py}: concentric layers (radius, $\varepsilon_r$, $\mu_r$, icosphere level or gmsh), the
-innermost dielectric, PEC, PMC or IBC (layer key \code{z}); a layer key \code{sheet} makes its
-interface a GIBC face; \code{z}, \code{sheet} as a case face $z$ (Table~\ref{tab:case}); plane wave and electric or magnetic dipoles in any region. Each
-interface is a face of Table~\ref{tab:faces}. Reference \code{sphere/series.py}: per $n$ and wave type
-(TE, TM) one system for the region coefficients; tangential $\vc E$, $\vc H$ continuous; PEC: E rows only,
-PMC: H rows only; IBC core: E row $-c\,Z_s$ H row, $c=i$ (TE), $-i$ (TM); sheet $Z$: the two rows become
-$E_a=c(Z_{11}H_a-Z_{12}H_b)$, $E_b=c(Z_{21}H_a-Z_{22}H_b)$; primary waves of the sources as known columns; solved in \code{mpmath}. Terms of order
-$n$ stop when $|h_n|>10^{250}$ at an interface or a source (fields within about one cell of a dipole
-near an interface lose digits).
-\begin{table}[H]
-\centering
-\caption{Layered sphere: default case (\code{python3 layered.py}): $k_0=2$, layer $r=1$, $\varepsilon_r=2.5$;
-PEC core $r=0.6$, CFIE $\alpha=0.5$; plane wave $\hat{\vc z}$ and electric dipole $\hat{\vc z}$ at
-$\rho=0.8$; far: relative L2 error; near: $\max|\Delta\vc E|/\max|\vc E|$ at probes in each region;
-frozen orders, 4 threads.}\label{tab:layered}
-\begin{tabular}{@{}lrrrrr@{}}
-\toprule
-mesh & level & $N$ & far & near & fill [s]\\
-\midrule
-flat, $p=1$ & 1 & 360 & $9.6\cdot10^{-2}$ & $1.6\cdot10^{-1}$ & 0.2\\
-flat, $p=1$ & 2 & 1\,440 & $2.4\cdot10^{-2}$ & $9.7\cdot10^{-3}$ & 1.2\\
-flat, $p=1$ & 3 & 5\,760 & $6.1\cdot10^{-3}$ & $3.6\cdot10^{-3}$ & 12.4\\
-curved, $p=1$ & 1 & 360 & $4.9\cdot10^{-2}$ & $1.1\cdot10^{-1}$ & 1.2\\
-curved, $p=1$ & 2 & 1\,440 & $8.6\cdot10^{-3}$ & $1.0\cdot10^{-2}$ & 6.9\\
-curved, $p=2$ & 1 & 1\,200 & $1.5\cdot10^{-3}$ & $1.6\cdot10^{-2}$ & 2.8\\
-curved, $p=2$ & 2 & 4\,800 & $6.6\cdot10^{-5}$ & $5.2\cdot10^{-4}$ & 19.2\\
-\bottomrule
-\end{tabular}
-\end{table}
-\code{-{}-mesher gmsh -{}-n} $n$: each layer is one STL solid (icosphere level 3), meshed by Section~\ref{sec:stl}
-at $h=\lambda/n$ and snapped to its sphere. An unstructured mesh needs about three times the $N$ of the
-icosphere for the same error; a gmsh mesh of the CAD sphere (OpenCASCADE) gives the same as the STL path
-(flat $p=1$, $N\approx5\,800$: $1.9\cdot10^{-2}$), so the cause is the mesh, not the STL.
-\begin{table}[H]
-\centering
-\caption{Default case, gmsh mesher; columns as Table~\ref{tab:layered}.}\label{tab:layeredgmsh}
-\begin{tabular}{@{}lrrrr@{}}
-\toprule
-mesh & $n$ & $N$ & far & near\\
-\midrule
-flat, $p=1$ & 10 & 2\,844 & $3.9\cdot10^{-2}$ & $1.7\cdot10^{-2}$\\
-flat, $p=1$ & 20 & 10\,941 & $1.0\cdot10^{-2}$ & $3.9\cdot10^{-3}$\\
-curved, $p=1$ & 10 & 2\,844 & $9.8\cdot10^{-3}$ & $5.8\cdot10^{-3}$\\
-curved, $p=2$ & 6 & 3\,510 & $1.6\cdot10^{-3}$ & $1.9\cdot10^{-3}$\\
-curved, $p=2$ & 10 & 9\,480 & $1.8\cdot10^{-4}$ & $1.3\cdot10^{-4}$\\
-\bottomrule
-\end{tabular}
-\end{table}
-Test \code{layered} (\code{test\_layered.py}): series against Mie ($10^{-11}$) and literals of the
-two-interface coated series of Section~\ref{sec:cv-coated} ($10^{-12}$); interface conditions; free-space
-limit; MoM against the series. The series inverts by Gauss-Jordan without an absolute pivot test: a thin
-lossy film gives pivots far below 1 with full relative accuracy (\code{mp.inverse} fails at $n=47$).
-
-Coated sphere: \code{-{}-spec coated.json} (Section~\ref{sec:cv-coated}). Impedance faces:
-\code{ibc.json} ($k_0=1.3$, $r=1$, $Z_s=150-150i$), \code{gibc.json} (sheet, Stack $\sigma=100$, $t=0.01$);
-plane wave. Table~\ref{tab:layeredimp}: both meshers; coated far error only (its probes sit in the film, at
-the dipole).
-\begin{table}[H]
-\centering
-\caption{Coated, IBC and GIBC specs: icosphere level $\ell$ against gmsh $n$; far error, CFIE.}\label{tab:layeredimp}
-\begin{tabular}{@{}llrrlrr@{}}
-\toprule
-spec & mesh & $\ell$ & $N$ & far & $n$, $N$ (gmsh) & far (gmsh)\\
-\midrule
-coated & flat, $p=1$ & 3 & 7\,680 & $7.1\cdot10^{-3}$ & 10, 14\,874 & $8.4\cdot10^{-3}$\\
-coated & curved, $p=2$ & 2 & 6\,400 & $4.2\cdot10^{-3}$ & 5, 13\,040 & $1.1\cdot10^{-3}$\\
-IBC & flat, $p=1$ & 3 & 1\,920 & $6.3\cdot10^{-3}$ & 28, 1\,551 & $8.3\cdot10^{-3}$\\
-IBC & curved, $p=2$ & 1 & 400 & $1.5\cdot10^{-3}$ & 6, 250 & $4.8\cdot10^{-3}$\\
-GIBC & flat, $p=1$ & 3 & 3\,840 & $4.1\cdot10^{-3}$ & 28, 3\,102 & $5.2\cdot10^{-3}$\\
-GIBC & curved, $p=2$ & 1 & 800 & $1.0\cdot10^{-3}$ & 6, 500 & $3.2\cdot10^{-3}$\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\section{Sphere wizard}
-\label{sec:wizard}
-\code{sphere/wizard.py}: a window (tkinter, matplotlib) that writes the spec of Section~\ref{sec:layered}
-in GHz and mm, runs MoM and the series in a worker thread and plots both. \code{-{}-png} runs a spec
-without a window.
-\begin{table}[H]
-\centering
-\caption{Wizard tabs.}\label{tab:wizard}
-\begin{tabular}{@{}lp{130mm}@{}}
-\toprule
-tab & content\\
-\midrule
-Problem & frequency; background; layers outer to inner (radius, dielectric/PEC/PMC/IBC, $\varepsilon_r$, $\mu_r$, IBC $Z_s$, sheet, level); core equation; cross-section sketch (sheet: red ring)\\
-Sources & plane wave ($\theta$, $\phi$, polarisation); electric or magnetic dipoles ($\rho$, $\phi$, $z$, complex $\vc p$, amplitude)\\
-Advanced & flat or curved, $p$, order (0 frozen, $-1$ fast), CFIE $\alpha$, threads, near-field grid and plane\\
-Results & bistatic RCS (plane wave only) or $|\vc F|^2$ cuts $\phi=0,90^\circ$; $|\vc E|$ on the $x$ axis; $|\vc E|$ maps and error map; mesh (Section~\ref{sec:view}); errors and times\\
-\bottomrule
-\end{tabular}
-\end{table}
-Sheet text (GIBC on the layer surface, de-embedded by the inner medium): $R$ in $\Omega$ (resistive), or
-layers \code{eps, mu, sigma, t; ...} from outside ($\sigma$ in S/m, $t$ in mm); dielectric layers only. IBC
-core with a conducting foil, curved $p=2$: $1.9\cdot10^{-3}$ against the series.
-Test \code{wizard} (\code{test\_wizard.py}): spec conversion, results against the series; plots with
-matplotlib; the window with tkinter and a display.
-
-\section{Conformal PIFA}
-\label{sec:pifa}
-\code{pifa/conformal.py}: the PIFA of Table~\ref{tab:cv-pifa} as one PEC sheet face (EFIE) of the region
-model, flat (planar entries) or curved triangles. Wall and feed strip join the sheets at junctions. Delta
-gap $V=1$: $Z\vc x=V\vc v/\eta_0$, $v_n$ the flux of unknown $n$ from ground to strip;
-$Z_{in}=V/(\vc v\cdot\vc x)$. Gain $4\pi|\vc F|^2/(2\eta_0P_{in})$ from \code{far}; power check by a
-$16\times32$ product rule. \code{-{}-png}: mesh, gain cuts $\phi=0,90^\circ$, gain change against the last run.
-\begin{table}[H]
-\centering
-\caption{PIFA, default size 0.06 (\code{python3 conformal.py -{}-p 1,2}), 178 triangles, frozen orders,
-4 threads. $P_{rad}/P_{in}=1$ to 6 digits in all rows.}\label{tab:pifa}
-\begin{tabular}{@{}lrrlr@{}}
-\toprule
-mesh & $p$ & $N$ & $Z_{in}$ [$\Omega$] & fill [s]\\
-\midrule
-flat & 1 & 244 & $9.164+7.793\,\ii$ & 0.12\\
-flat & 2 & 844 & $8.820+9.079\,\ii$ & 0.32\\
-curved & 1 & 244 & $8.890+7.394\,\ii$ & 2.4\\
-curved & 2 & 844 & $8.565+8.700\,\ii$ & 5.7\\
-\bottomrule
-\end{tabular}
-\end{table}
-\code{-{}-mesher gmsh}: STL solids ground, plate, wall, strip; ground and plate snapped to their cylinders;
-$h$ = size, size/2 on plate, wall and strip; port between ground and strip (\code{Feed}). Both meshes tend to
-the same $Z_{in}$; the grid, aligned across the gap, is better at equal $N$.
-\begin{table}[H]
-\centering
-\caption{PIFA, flat $p=1$: grid against gmsh mesh.}\label{tab:pifagmsh}
-\begin{tabular}{@{}rrlrl@{}}
-\toprule
-size & $N$ grid & $Z_{in}$ grid [$\Omega$] & $N$ gmsh & $Z_{in}$ gmsh [$\Omega$]\\
-\midrule
-0.06 & 244 & $9.16+7.79\,\ii$ & 507 & $11.57+12.30\,\ii$\\
-0.03 & 942 & $8.47+8.31\,\ii$ & 1\,602 & $8.49+8.67\,\ii$\\
-0.015 & 3\,160 & $8.01+8.03\,\ii$ & 5\,909 & $7.87+8.11\,\ii$\\
-\bottomrule
-\end{tabular}
-\end{table}
-Test \code{pifa} (\code{test\_conformal.py}): $Z_{in}$ at size 0.1 against the prototype
-(\code{benchmark/curved/pifa.py}): curved $10^{-11}$; flat $10^{-7}$ (planar against curved entries with
-flat mid nodes); power check $10^{-8}$; threads bitwise.
-
-\section{Inset-fed patch}
-\label{sec:patch}
-\code{patch/inset.py}: example 1 of the author's PS-GIBC solver (reference, system T). Substrate box $18\times16\times1.2$\,mm,
-$\varepsilon_r=2.2(1+0.02\,\ii)$, air outside. Copper as PEC, or \code{-{}-copper} $t$ (mm): GIBC Stack
-$\sigma=5.8\cdot10^4$\,S/mm (Table~\ref{tab:ifimp}; $|Z|=0.036\,\Omega$): ground (bottom face), patch $10\times12$ with
-two inset slots $3\times1$, feed line 2\,mm wide, strip on the wall $x=0$. One interface
-(Table~\ref{tab:interface}); gap across the wall strip at $z=0.6$, $V=1$ (Eqs.~\eqref{eq:gapM},
-\eqref{eq:gapKL}). Mesh: the closed box surface on lines through every edge of the copper and the cut;
-each interval in equal cells of at most \code{-{}-cell} in $x,y$ and 0.6\,mm in $z$; cells 1 and 0.5\,mm give
-the reference 2136 and 7728 edges. Outputs over $P_{in}$: radiated power (far field, $16\times32$ rule) and
-substrate loss $\tfrac12\omega\varepsilon_0\Im\varepsilon_r\int|\vc E|^2dV$ ($36\times32\times8$ Gauss points).
-\code{-{}-png}: mesh, $Y_{in}$ against $k_0$ or against the cell. \code{-{}-no-power}: $Y_{in}$ only.
-Reference values: $e^{+j\omega t}$, here conjugated.
-\begin{table}[H]
-\centering
-\caption{Patch at $k_0=0.195$/mm (9.30\,GHz), \code{-{}-cell 1,0.75,0.6,0.5,0.4}: frozen orders, 4 threads,
-LU in place (0.4\,mm: 9.9\,GB); cell in mm. Reference: system T, copper $\sigma=5.8\cdot10^7$\,S/m (copper loss 0.008 of
-$P_{in}$). Power over $P_{in}$. Limit: first-order line through the 3 finest meshes; all 5: $19.15-15.41\,\ii$.}\label{tab:patch}
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lrlllrrrr@{}}
-\toprule
-cell & $N$ & $Y_{in}$ [mS] & reference & $P_{rad}$, $P_{sub}$ & fill & solve & post & total [s]\\
-\midrule
-1 & 4138 & $13.82-13.02\,\ii$ & $13.68-13.01\,\ii$ & 0.656, 0.239 & 9 & 1 & 10 & 20\\
-0.75 & 8506 & $15.62-13.66\,\ii$ & & 0.672, 0.247 & 30 & 8 & 16 & 54\\
-0.6 & 12390 & $16.30-14.07\,\ii$ & & 0.673, 0.247 & 61 & 27 & 24 & 112\\
-0.5 & 15192 & $16.46-14.13\,\ii$ & $16.32-14.06\,\ii$ & 0.672, 0.247 & 96 & 38 & 26 & 160\\
-0.4 & 24894 & $16.95-14.48\,\ii$ & & 0.679, 0.254 & 258 & 160 & 39 & 457\\
-limit & & $18.19-15.26\,\ii$ & $18.97-15.11\,\ii$ & & & & & \\
-\bottomrule
-\end{tabular}
-\end{table}
-\begin{table}[H]
-\centering
-\caption{Copper $t=35\,\mu$m (GIBC film, Eq.~\eqref{eq:msheet}) against PEC (side currents), $k_0=0.195$/mm. The two
-forms differ by the gap current (Table~\ref{tab:gapform}); zero-impedance film, 1\,mm: $15.54-13.87\,\ii$ (copper
-$-0.7$\,\%). The reference is near the PEC side form: copper is 13\,\% (1\,mm) and 4\,\% (0.5\,mm) above it
-(gap current, Table~\ref{tab:gapform}).
-Copper loss: drop of $P_{rad}+P_{sub}$ from the zero-impedance film.}\label{tab:patchcu}
-\begin{tabular}{@{}llll@{}}
-\toprule
-cell & PEC & copper & reference\\
-\midrule
-1 & $13.82-13.02\,\ii$ & $15.43-13.87\,\ii$ & $13.68-13.01\,\ii$\\
-0.5 & $16.46-14.13\,\ii$ & $17.03-14.01\,\ii$ & $16.32-14.06\,\ii$\\
-loss (1) & -- & 0.008 & 0.008\\
-\bottomrule
-\end{tabular}
-\end{table}
-\begin{table}[H]
-\centering
-\caption{Sweep per mesh (\code{-{}-k 0.185,... -{}-no-power}): conductance $G=\Re Y_{in}$ [mS]; reference: system T.
-Cells 0.75, 0.6\,mm lie between the 1 and 0.5\,mm rows.}\label{tab:patchsweep}
-\begin{tabular}{@{}lrrrrrrr@{}}
-\toprule
-$k_0$ [1/mm] & 0.185 & 0.19 & 0.1925 & 0.195 & 0.1975 & 0.2 & 0.205\\
-\midrule
-1\,mm & 7.06 & 13.65 & 15.24 & 13.82 & 11.29 & 9.21 & 7.14\\
-ref., 1\,mm & 7.1 & 13.6 & 15.1 & 13.7 & 11.2 & 9.2 & 7.2\\
-0.5\,mm & 6.01 & 12.23 & 15.69 & 16.46 & 14.25 & 11.37 & 7.70\\
-ref., 0.5\,mm & 6.1 & 12.3 & 15.6 & 16.3 & 14.1 & 11.3 & 7.7\\
-0.4\,mm & & 12.04 & 15.73 & 16.95 & 14.92 & 11.91 & \\
-\bottomrule
-\end{tabular}
-\end{table}
-\code{-{}-mesher gmsh}: STL solids \code{diel}, \code{cu}, and the wall strip below and above the cut
-(\code{strip\_lo}, \code{strip\_hi}) from the 2\,mm box grid; one interface; $h$ = cell on every face; port
-between the two strip solids (\code{Gap}). $G$ grows with refinement as in the reference; the power sum is
-closer to 1 than on the grid.
-\begin{table}[H]
-\centering
-\caption{Patch, $k_0=0.195$: grid against gmsh mesh. Sum: radiated plus substrate power over $P_{in}$.}\label{tab:patchgmsh}
-\begin{tabular}{@{}rrlrrlrl@{}}
-\toprule
-cell & $N$ grid & $Y_{in}$ grid [mS] & sum & $N$ gmsh & $Y_{in}$ gmsh [mS] & sum & reference\\
-\midrule
-2 & 1\,586 & $9.63-15.27\,\ii$ & 0.819 & 1\,686 & $12.41-10.44\,\ii$ & 0.878 & --\\
-1 & 4\,138 & $13.82-13.02\,\ii$ & 0.894 & 5\,042 & $14.82-14.04\,\ii$ & 0.973 & $13.68-13.01\,\ii$\\
-0.5 & -- & -- & -- & 18\,958 & $17.04-14.99\,\ii$ & -- & $16.32-14.06\,\ii$\\
-\bottomrule
-\end{tabular}
-\end{table}
-Test \code{patch} (\code{test\_inset.py}): the reference mesh counts; equal media: block $\vc J_1$--$\vc J_2$
-zero, $\vc J_1+\vc J_2$ equal to the PEC sheet with a delta gap ($10^{-10}$); the line current alone: near field at
-$10^6$\,mm equal to its far field ($\vc E$, $\vc H$; $10^{-4}$; the end charges keep $\vc H$ transverse);
-cells 2\,mm: frozen $Y_{in}$ and power split ($10^{-8}$); CLI; \code{-{}-no-power} gives the same $Y_{in}$; figures. $G$ converges from below, about first order in
-the cell; the fill grows as the triangles squared, the LU as $N^3$.
-
-\section{Case files}
-\label{sec:case}
-\code{mesh\_core/case.py}: one meshed model in two files. \code{path.npz}: arrays (NumPy zip, exact
-\code{float64}). \code{path.json}: labels and properties, to read and edit; complex numbers as text.
-\begin{table}[H]
-\centering
-\caption{Case file content.}\label{tab:case}
-\begin{tabular}{@{}llp{95mm}@{}}
-\toprule
-file & entry & content\\
-\midrule
-\code{npz} & \code{P}, \code{T} & nodes $(n_p,3)$, triangles $(n_t,3)$\\
-& \code{label} & face index per triangle\\
-& \code{mid} & curved only: mid nodes $(n_t,3,3)$, edge $l$ opposite vertex $l$\\
-& \code{port}$i$, \code{port}$i$\code{\_ab} & vertices of the cut of port $i$; its ends $\vc a$, $\vc b$\\
-\code{json} & \code{k0}, \code{p}, \code{curved} & wavenumber, RT degree, geometry\\
-& \code{regions} & name, $\varepsilon_r$, $\mu_r$; region 0: outside\\
-& \code{faces} & name, kind, plus, minus, form, $\alpha$, $z$ (number, $2\times2$, or layers and back)\\
-& \code{ports} & name, $\hat{\vc\nu}$, $V$, Gauss points, series load $Z_L$\\
-\bottomrule
-\end{tabular}
-\end{table}
-\code{Case.model()} gives the \code{Model} and its \code{Gap}s. Faces of one region pair with a \code{D}
-face form one interface (system T); faces with equal properties form one part. Parts share no unknowns: an edge of two parts
-is a junction. \code{junctions()} lists these edges; the model joins them (Eq.~\eqref{eq:junction}).
-A port given by its faces on a sheet part gives a \code{Feed} (Table~\ref{tab:stl}). Network (\code{Model.network}, Table~\ref{tab:network}): each port as $(\vc b,\vc c)$ with
-$Z\vc x=V\vc b$, $I=\vc c\cdot\vc x$.
-\begin{table}[H]
-\centering
-\caption{Ports and network.}\label{tab:network}
-\begin{tabular}{@{}lp{82mm}p{40mm}@{}}
-\toprule
-item & rule & check\\
-\midrule
-\code{port(g)} & Gap: $\vc b$ = right-hand side for $V=1$ (Eq.~\eqref{eq:gapKL}), $\vc c\cdot\vc x=-I$ (\code{current}); Feed: $\vc b=\vc v/\eta_0$, $\vc c=\vc v$ & $Y_{11}=I/V$ ($10^{-12}$)\\
-Gap = delta gap & air in a cube with a PEC top: interface Gap $Y$ = free-sheet Feed $Y$ & $10^{-10}$\\
-$Y$ & $Y_{qp}=\vc c_q\cdot Z^{-1}\vc b_p$ (others shorted) & $Y_{12}=Y_{21}$\\
-load & series $Z_L$ at port $q$: $Z\mathrel{+}=Z_L\vc b_q\vc c_q^{\mathsf T}$ & $=Y_{11}-Y_{12}Y_{21}/(Y_{22}+Z_L^{-1})$\\
-\code{sparams(Y, z0)} & $S=(E+z_0Y)^{-1}(E-z_0Y)$ & $S=S^{\mathsf T}$, $\|S\|<1$, $S_{11}=\frac{Z_{in}-z_0}{Z_{in}+z_0}$\\
-\bottomrule
-\end{tabular}
-\end{table}
-\code{Case.from\_model} writes the case of a built model. \code{case.py PATH -{}-csv DIR}: summary and the
-arrays as text (all digits). Test \code{mesh} (\code{test\_case.py}): patch, layered sphere (flat,
-curved), curved PIFA with sheet junctions, IBC and GIBC faces: $Z$, right-hand side and port current
-bitwise equal after write and read; PEC sphere in two parts = one part; JSON text; CSV equal to the arrays;
-network (Table~\ref{tab:network}): $Y_{11}=I/V$, reciprocity, series load, $S$.
-
-\section{STL to case}
-\label{sec:stl}
-\code{mesh\_core/mesh.py} (gmsh, PyPI wheel): \code{mesh(spec)} gives a case and its checks. The STL must be
-conforming (healthy mesh). Each named STL solid is one face; its normal side is \code{plus}.
-\begin{table}[H]
-\centering
-\caption{STL to case steps.}\label{tab:stl}
-\begin{tabular}{@{}lp{110mm}@{}}
-\toprule
-step & action\\
-\midrule
-1 & merge the STL files; remove duplicate nodes; \code{createTopology} (keeps the solid boundaries)\\
-2 & \code{classifySurfaces} (feature angle, default $40^\circ$) and \code{createGeometry}: patches that gmsh can parametrise; each patch belongs to one solid\\
-3 & size per face $h=\lambda/n$, $\lambda$ of the denser side, or the face's \code{h}; curves and points: the minimum of their surfaces\\
-4 & mesh (flat triangles); orient each triangle as the STL facet under its centroid (closest point)\\
-5 & \code{snap} (sphere or cylinder): vertices on it; curved: mid nodes = chord mid-points on it; else (\code{mid} \code{hermite}, Table~\ref{tab:hermite}) smooth nodes onto the STL surface and Hermite mid nodes (\code{mid} \code{stl}: on the facets); one mid per edge: snapped face first, else the common value, else straight\\
-6 & port: the vertices where two faces meet; ends $\vc a$, $\vc b$; interface: \code{Gap}; sheet: \code{Feed}, $v_n$ the flux of the unknowns that pair a triangle of face $a$ with one of face $b$, $Z\vc x=V\vc v/\eta_0$, $I=\vc v\cdot\vc x$\\
-\bottomrule
-\end{tabular}
-\end{table}
-Curved from the STL alone (no snap, Table~\ref{tab:hermite}). For an edge $\vc a\vc b$ with unit normals $\hat{\vc n}_a$, $\hat{\vc n}_b$,
-$\hat{\vc m}=(\hat{\vc n}_a+\hat{\vc n}_b)/|\cdot|$, $\vc d=\vc b-\vc a$:
-\begin{equation}
-\vc x_{ab}=\tfrac12(\vc a+\vc b)+\delta\,\hat{\vc m},\qquad
-\delta=\tfrac18\Bigl(\frac{\vc d\cdot\hat{\vc n}_b}{\hat{\vc m}\cdot\hat{\vc n}_b}
--\frac{\vc d\cdot\hat{\vc n}_a}{\hat{\vc m}\cdot\hat{\vc n}_a}\Bigr),\qquad |\delta|\le0.1|\vc d|,
-\label{eq:hermite}
-\end{equation}
-the mid point of the quadratic curve with the mean of the two end tangent conditions.
-\begin{table}[H]
-\centering
-\caption{Curved mesh from the STL: rules and results (sphere $\varepsilon_r=2.5$, $k_0=2$, curved $p=2$; far error).}\label{tab:hermite}
-\begin{tabular}{@{}p{38mm}p{100mm}@{}}
-\toprule
-item & rule or result\\
-\midrule
-facet under a point & exact closest facet (centroid tree, radius $d+R$; CAD facets of any size)\\
-corner normal & angle-weighted normals of the facets at the vertex within the feature angle (\code{angle} also sets the smoothing)\\
-node & a node of one face with one normal (no crease) moves onto the 6-node patch of its facet (Hermite mids); a move over 0.1 facet edge is refused\\
-normal & per triangle corner: Phong normal on the facet under a point just inside the triangle; corners of a node within the feature angle share their mean\\
-mid & Eq.~\eqref{eq:hermite} with the corner normals; per edge one value, else straight (crease, face boundary)\\
-safe & triangles with a curved Jacobian $\le0$ (7 points) get straight edges, until none is left\\
-STL level 2 (320 facets) & radius error: facets $1.8\cdot10^{-2}$, patch $9.8\cdot10^{-4}$; $n=6$: \code{stl} $3.6\cdot10^{-2}$, \code{hermite} $8.0\cdot10^{-5}$, snap $1.8\cdot10^{-4}$\\
-STL level 3 (1280 facets) & patch $1.8\cdot10^{-4}$; $n=9$: \code{stl} $8.8\cdot10^{-3}$, \code{hermite} $1.3\cdot10^{-5}$, snap $4.0\cdot10^{-5}$\\
-cube & nodes and mids stay on the faces ($10^{-16}$); edges straight\\
-CAD cylinder (12 two-facet strips) & caps planar ($10^{-12}$); side error 0.44 of the facet sag\\
-cost & linear in facets and triangles: +0.1\,s (20\,480 facets, 300 triangles), +1.9\,s (27\,500 triangles)\\
-\bottomrule
-\end{tabular}
-\end{table}
-\begin{table}[H]
-\centering
-\caption{Mesh checks (\code{check}). Fatal: the CLI exits 1.}\label{tab:meshcheck}
-\begin{tabular}{@{}lll@{}}
-\toprule
-check & fatal & note\\
-\midrule
-zero-area triangles, duplicate nodes & yes & non-conforming STL gives duplicates\\
-edges twice in one direction (per face) & yes & orientation\\
-open region boundary edges & yes & odd edge count per region; sheets excluded\\
-junction edges between parts & no & joined (Table~\ref{tab:junction})\\
-curved: Jacobian $\le 0$ & yes & 7 points per triangle\\
-min angle, max edge$/(\lambda/n)$, sagitta$/$chord & no & sagitta$/$chord $>0.1$: far route $+3$ rules\\
-\bottomrule
-\end{tabular}
-\end{table}
-Demo (no arguments): the \code{layered.py} default (coat $r=1$, $\varepsilon_r=2.5$; PEC core $r=0.6$, CFIE)
-from an STL of level-3 icospheres, snapped. Far-field error against the series: flat $p=1$, $n=10$:
-$3.9\cdot10^{-2}$; curved $p=1$: $9.8\cdot10^{-3}$; curved $p=2$, $n=6$: $1.6\cdot10^{-3}$; \code{layered.py} at equal size:
-$3.8\cdot10^{-2}$ (flat), $8.3\cdot10^{-3}$ (curved). Mesh time below 0.5\,s.
-Test \code{mesh\_gmsh} (\code{test\_mesh.py}; skipped without gmsh): these errors; orientation from a
-reversed STL; size against $n$; mid nodes on the facets; port line and its right-hand side against a
-\code{Gap}; interface Gap $Y$ = sheet Feed $Y$, $Y=-I/V$; open boundary fatal; junctions of Table~\ref{tab:junction}; CLI.
-
-\section{Mesh view}
-\label{sec:view}
-\code{mom\_core/view.py}: Matplotlib 3D view of engine surfaces, one colour per face of a \code{Model} or
-per part (surface, label, triangle mask). Curved triangles: each quadratic edge at four points.
-\code{cut} drops the triangles on one side, so nested surfaces show. Callers: \code{layered.py -{}-mesh},
-wizard view \code{mesh}, \code{conformal.py -{}-png}, \code{inset.py -{}-png}. Test in \code{model}: outlines (vertices, mid nodes;
-level-1 curved edges within $2\cdot10^{-3}$ of the unit sphere), counts with masks and cut.
-
-\section{Fast preset against frozen}
-\label{sec:ladder}
-\code{-{}-order -1}: the fast preset of Section~\ref{sec:fast}. At $ka=4.5$, $2\lambda>2a$: no pair
-reaches the 3-point band.
-\begin{table}[H]
-\centering
-\caption{Level 3, $p=1$, $ka=4.5$, 1 thread. Entry error: $\max|Z-Z^*|/\max|Z^*|$, $Z^*$ frozen (order 32 at
-levels 1, 2 gives the same order of magnitude). $e_{dB}$, $e_F$ of \eqref{eq:benchErr}.}\label{tab:ladderres}
-\begin{tabular}{@{}llrrrr@{}}
-\toprule
-mode & orders & $\mu$s per pair & entry error & $e_{dB}$ & $e_F$\\
-\midrule
-\code{L} & frozen & 1.93 & $<10^{-6}$ & 0.0910 & 0.0113\\
- & fast & 1.07 & $3.6\cdot10^{-4}$ & 0.0913 & 0.0113\\
-\code{nK} & frozen & 3.48 & $<10^{-6}$ & 0.1895 & 0.0264\\
- & fast & 1.48 & $7.6\cdot10^{-6}$ & 0.1898 & 0.0265\\
-\code{L|nK} & frozen & 3.95 & $<10^{-6}$ & 0.1380 & 0.0160\\
- & fast & 1.70 & $9.2\cdot10^{-5}$ & 0.1380 & 0.0160\\
-\bottomrule
-\end{tabular}
-\end{table}
-\begin{table}[H]
-\centering
-\caption{Fast preset under stress, 1 thread. Entry error against order 32 (plates) or frozen (sphere
-$ka=12$); RCS: RMS dB of the fast far field against frozen (sphere) or order 32 (plates).}\label{tab:faststress}
-\begin{tabular}{@{}p{70mm}rrrr@{}}
-\toprule
-case & \multicolumn{2}{c}{$\mu$s per pair} & entry & RCS\\
- & frozen & fast & error & change [dB]\\
-\midrule
-sphere level 4, $ka=12$, \code{L|nK} (reaches 3-point band) & 2.54 & 1.39 & $9.9\cdot10^{-5}$ & 0.0001\\
-sphere level 3, $ka=2.744$ (resonance), \code{L} & 1.98 & 1.03 & $3.5\cdot10^{-4}$ & 0.0001\\
-\quad \code{nK} & 3.39 & 1.50 & $7.6\cdot10^{-6}$ & 0.0046\\
-\quad \code{L|nK} & 3.41 & 1.78 & $8.7\cdot10^{-5}$ & 0.0001\\
-plate $1\lambda$, $10\times100$ cells, aspect 10, \code{L} & 9.30 & 1.27 & $7.2\cdot10^{-3}$ & 0.0009\\
-plate $1\lambda$, $5\times200$ cells, aspect 40, \code{L} & 21.63 & 2.43 & $4.4\cdot10^{-2}$ & 0.0019\\
-\bottomrule
-\end{tabular}
-\end{table}
-Sphere rows: RCS change is the change of $e_{dB}$ against Mie. Thin triangles raise the entry error of
-the fast preset to $10^{-2}$; the RCS still moves by $<0.002$\,dB.
-
-
-%======================================================================================
-\chapter{Accuracy contract}
-\label{ch:accuracy}
-
-\section{Measure}
-The error of a pair is
-\begin{equation}
-\varepsilon=\frac{\max|Z-Z^*|}{\max\big(\max|Z^*|,\;10^{-3}\max|L^*|\big)},
-\end{equation}
-the maxima over the entries of the blocks $L$, $nL$, $K$, $nK$ of RWG pairs. The truth $Z^*$ is
-order 32 (\code{order=32}); a pair is kept only if order 28 agrees with it within $10^{-7}$.
-
-\section{Contract}
-At the frozen orders, $\varepsilon\le10^{-6}$ for good and fair triangles, $|k|\diam$ from 0.5 to 24, in
-every class of \code{benchmark/gates/accuracy.py}: self, edge, small-angle edge, vertex,
-small-angle vertex, near, close and far; vertex pairs meet only at the shared vertex. Good: all angles above $15^\circ$. Fair: aspect
-ratio 3 to 20. The script passes on seeds 1, 2, 4 and 5, with 24 pairs per class and
-$|k|\diam=0.5$, 3, 12, 24:
-\begin{lstlisting}
-python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --seed 1
-\end{lstlisting}
-It exits 1 if a good or fair pair exceeds the target. The ctest suite \code{accuracy} holds the default
-orders within $10^{-6}$ of the independent reference of \code{kernel/test/reference.txt} and
-\code{reference\_point.txt}, and order 32 within $10^{-8}$.
-
-\section{Limits}
-\begin{table}[H]
-\centering
-\caption{Limits.}\label{tab:limits}
-\begin{tabular}{@{}p{50mm}p{104mm}@{}}
-\toprule
-limit & behaviour\\
-\midrule
-Thin triangles, aspect $>100$ & Not gated. A near pair of a cap of aspect 600 at a gap of
-$1.9\cdot10^{-5}\diam$: $D$ is off by $3.4\cdot10^{-5}$.\\
-Wedges below $3^\circ$ & Not gated.\\
-$|k|\diam>24$ & Not gated. The suites run to $|k|\diam=9.9\cdot10^{7}$ (scale and extreme checks).\\
-$|k|\diam>10^8$; plane wave $|k|\diam>168$ & Status 2.\\
-$2A\le10^{-12}\diam^2$ & Status 4.\\
-T-junction, coplanar overlap, piercing (not a healthy conforming mesh) & Not supported: classified by shared vertices and distance; result wrong, status 0 or 3.\\
-$p>3$, more than 20 functions & Status 2.\\
-\bottomrule
-\end{tabular}
-\end{table}
-A caller that needs more than $10^{-6}$, or works outside the
-gated range, forces \code{order} and compares two orders.
-
-%======================================================================================
-\chapter{Data structures and source map}
-\label{ch:source}
-Figure~\ref{fig:types}: the three derived types and the module layers. A module uses only
-modules below it.
-
-\begin{figure}[H]
-\centering
-\begin{tikzpicture}[font=\scriptsize]
-\node[box,text width=60mm] (fam) at (0,0) {\textbf{\code{pm\_family}} (\code{pm\_compose}): one side\\[2pt]
-\begin{tabular}{@{}ll@{}}
-\code{p}, \code{nbf} & order, functions\\
-\code{fk(3,10,20)} & $\vc f_a(p_j)$\\
-\code{df}, \code{dnxf(10,20)} & $\nabla\cdot\vc f_a$, $\nabla\cdot(\nrm\times\vc f_a)$\\
-\code{n}, \code{dm} & normal, $\diam$\\
-\code{csum}, \code{rad} & vertex sum, radius
-\end{tabular}};
-\node[box,text width=60mm,below=3mm of fam] (pair) {\textbf{\code{pm\_pair}} (\code{pm\_moments}): classified pair\\[2pt]
-\begin{tabular}{@{}ll@{}}
-\code{pt}, \code{ps(3,3)} & $T$, $T'$ snapped, minus $p'_1$\\
-\code{dm}, \code{r} & $\diam_m$, $r$\\
-\code{nsh}, \code{kind} & $n_{sh}$, class\\
-\code{deg} & far degree $D$
-\end{tabular}};
-\node[box,text width=60mm,below=3mm of pair] (opt) {\textbf{\code{pm\_opts}} (\code{pm\_moments})\\[2pt]
-\begin{tabular}{@{}ll@{}}
-\code{order} & 0 frozen; 1 to 64 forced\\
-& API $-1$: \code{pm\_fast\_order} per pair
-\end{tabular}};
-% module layers
-\begin{scope}[xshift=86mm,yshift=8mm,every node/.style={draw,rounded corners=2pt,font=\scriptsize\ttfamily,inner sep=2pt,fill=gray!8}]
-\node (api) at (0,0) {pm\_api};
-\node (cv) at (-2.6,-1) {pm\_curved}; \node (cvn) at (-2.6,-2) {pm\_cnear};
-\node (cmp) at (0,-1) {pm\_compose};
-\node (mom) at (0,-2) {pm\_moments};
-\node (tch) at (-2.6,-3.2) {pm\_touch}; \node (ner) at (-1.0,-3.2) {pm\_near};
-\node (pnt) at (1.0,-3.2) {pm\_point};
-\node (pw) at (-0.4,-4.2) {pm\_pw}; \node (far) at (1.9,-4.2) {pm\_far}; \node (sta) at (-1.6,-4.2) {pm\_static};
-\node (qua) at (-1.6,-5.3) {pm\_quadrature}; \node (shp) at (0.4,-5.3) {pm\_shapes}; \node (geo) at (2.0,-5.3) {pm\_geom};
-\node (tab) at (-1.0,-6.3) {pm\_tables}; \node (knd) at (1.0,-6.3) {pm\_kinds};
-\end{scope}
-\begin{scope}[dep,black!60]
-\draw (api)--(cmp); \draw (cmp)--(mom); \draw (api)--(cv); \draw (cv)--(cvn); \draw (cv)--(ner);
-\foreach \m in {tch,ner,pnt} \draw (mom)--(\m);
-\draw (mom.south)--(pw.north); \draw (mom.east)-|(far.north east);
-\draw (ner)--(sta); \draw (ner)--(far); \draw (tch.south)--(qua.north west);
-\draw (pnt)--(far); \draw (pw)--(far); \draw (far)--(qua); \draw (far)--(shp); \draw (sta)--(qua);
-\draw (qua)--(tab); \draw (shp)--(knd); \draw (geo)--(knd); \draw (tab)--(knd);
-\end{scope}
-\end{tikzpicture}
-\caption{Left: derived types (sizes for $p\le3$, 20 functions). Right: module layers; arrows
-point to a used module; main edges only (almost every module uses \code{pm\_geom} and
-\code{pm\_kinds}).}
-\label{fig:types}
-\end{figure}
-\begin{longtable}{@{}p{26mm}p{66mm}>{\raggedright\arraybackslash}p{62mm}@{}}
-\caption{Source map (\code{kernel/src}).}\label{tab:src}\\
-\toprule
-module & role & public routines\\
-\midrule
-\endfirsthead
-\toprule
-module & role & public routines\\
-\midrule
-\endhead
-\code{pm\_kinds} & \code{dp}, $4\pi$, status codes & ---\\
-\code{pm\_shapes} & Lagrange shapes $p\le3$ & \code{pm\_shape\_nodes}, \code{pm\_shape\_eval}\\
-\code{pm\_tables} & Generated tables (Table~\ref{tab:rules}) & ---\\
-\code{pm\_quadrature} & Rules of Section~\ref{sec:quad} & \code{pm\_gauss\_1d},
-\code{pm\_tri\_index}, \code{pm\_tri\_rule}, \code{pm\_tri\_product}, \code{pm\_sinh\_rule},
-\code{pm\_fexp}, \code{pm\_flog}, \code{pm\_fatan2}\\
-\code{pm\_geom} & Triangle check, diameter, radius, normal; exact distances and closest points &
-\code{tri\_check}, \code{tri\_diam}, \code{tri\_radius}, \code{tri\_normal}, \code{tri\_dist},
-\code{seg\_tri\_dist}, \code{pt\_tri}, \code{*\_at}, \code{cross3}, \code{dist2}\\
-\code{pm\_touch} & $A$, $C$ of touching pairs; $B$ of a touching edge & \code{pm\_touch\_tri},
-\code{pm\_touch\_edge}\\
-\code{pm\_static} & Closed-form $\int N_jR^q$, $\int N_jw/R^3$ & \code{pm\_static\_eval}, \code{pm\_static\_lanes}\\
-\code{pm\_point} & $S_j$, $S'_j$, $\nabla S_j$ at a point & \code{pm\_point\_eval}\\
-\code{pm\_near} & $A$, $C$, $B$ of near pairs & \code{pm\_near\_tri}, \code{pm\_near\_edge}\\
-\code{pm\_far} & $A$, $C$, $G$, $B$ of far pairs; $e^{\ii kR}$; weighted shapes & \code{pm\_far\_tri},
-\code{pm\_far\_edge}, \code{pm\_eik}\\
-\code{pm\_pw} & Plane-wave moments & \code{pm\_pw\_eval}, \code{pm\_pw\_order}\\
-\code{pm\_moments} & Classification, frozen orders, snapping & \code{pm\_mom\_pair},
-\code{pm\_mom\_point}, \code{pm\_mom\_pw}, \code{pm\_classify}, \code{pm\_pair\_moments},
-\code{opts\_ok}, \code{pm\_fast\_order}\\
-\code{pm\_compose} & Bases; tested blocks (four contractions per shape count, \code{pm\_compose\_*.inc});
-identity terms & \code{pm\_tested\_pair}, \code{pm\_family\_rwg}, \code{pm\_family\_tables},
-\code{pm\_tangential}\\
-\code{pm\_cnear} & Curved near potentials: extraction, add-back (Section~\ref{sec:cv-near}) &
-\code{pm\_cnear\_setup}, \code{pm\_cnear\_potentials}, \code{pm\_cnear\_static}\\
-\code{pm\_curved} & Curved classes, frozen orders, routes, point and plane wave (Chapter~\ref{ch:curved}) &
-\code{pm\_ctested\_pair}, \code{pm\_cpotentials}, \code{pm\_cpw}, \code{pm\_cclassify}\\
-\code{pm\_api} & C ABI, argument checks & \code{peakmom\_*}\\
-\bottomrule
-\end{longtable}
-Outside \code{src}: \code{peakmom.h}, \code{peakmom.f90}, \code{peakmom.py}, \code{peakmom\_mex.c}
-(Table~\ref{tab:gate}), \code{exports.def} (exported symbols).
-
-%======================================================================================
-
-
-\chapter{Build, test, validation}
-\label{ch:build}
-
-\section{Build}
-\begin{table}[H]
-\centering
-\caption{Build facts.}\label{tab:build}
-\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{124mm}@{}}
-\toprule
-item & value\\
-\midrule
-needs & gfortran 13 or newer (or ifx), gcc (C11), CMake 3.22 or newer, Ninja; Python 3 with
-NumPy for bindings, examples and scripts; valgrind for \code{memcheck}, \code{instr.py}\\
-systems & CI, release jobs: gfortran + gcc on Linux, Windows (MSYS2 UCRT64), macOS arm64; ifx + icx on
-Linux, Windows; one debug job with coverage\\
-flag sets & GNU or Intel, picked by compiler ID, each release or debug; SIMD by \code{PM\_MARCH} only.
-Presets name no compiler: the kit or \code{PATH} picks it\\
-Windows Intel & oneAPI prompt, in \code{kernel}: \code{cmake --preset release}, \code{cmake --build
---preset release}, \code{ctest --preset release}. Unset \code{FC}, \code{CC}, \code{CXX}: \code{ifx}, \code{icx}
-from \code{PATH}; Ninja from \code{PATH}, else Visual Studio. MSVC-style options; Intel runtime static;
-\code{libiomp5md.dll} copied to \code{lib/} for \code{peakmom\_bench}. No administrator rights\\
-VS Code & open \code{kernel}; kit \code{oneAPI ifx icx} or \code{MSYS2 UCRT64 gfortran gcc}
-(\code{kernel/.vscode}; MSYS2 in \code{C:/msys64}). The oneAPI kit runs \code{oneapi.bat}: oneAPI from
-\code{ONEAPI\_ROOT}, above \code{ifx} on \code{PATH}, or the default folder; Visual Studio by \code{vswhere};
-\code{oneapi.bat check} prints OK or what is missing\\
-presets & \code{release} (default), \code{debug}, \code{coverage}; install prefix
-\code{<build>/inst} (\code{--prefix} to change)\\
-output & \code{lib/}: \code{peakmom.so}, \code{.dylib}, \code{.dll}\\
-flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cost-model=dynamic};
-no \code{-funroll-loops} (wrong results with GCC 16.2 on arm64)\\
-CPU & \code{PM\_MARCH}: \code{avx2} (default; GNU \code{-march=x86-64-v3}, Intel \code{core-avx2}),
-\code{sse2} (x86-64 baseline), \code{native} (host). arm64: baseline NEON, or \code{native}.\\
-packages & \code{make dist DIST=<name>}: install tree in \code{dist/<name>}, then \code{gateways.py} builds
-and runs every gateway against it (C, C++, Fortran, Python, Octave). Release: one zip per
-platform beside \code{peakmom.pdf}: \code{linux-x64-avx2}, \code{-sse2}, \code{windows-x64-avx2},
-\code{-sse2}, \code{macos-arm64}. GCC runtime static on Windows (\code{libwinpthread-1.dll} beside the DLL) and macOS; Linux needs
-\code{libgfortran5}. Fortran: \code{peakmom.mod} fits the same gfortran; else compile
-\code{share/peakmom/peakmom.f90}. MATLAB: \code{build\_mex} in \code{share/peakmom}\\
-FMA & Changes a block by at most $10^{-7}$ of the block (\code{bits.py}, CI).\\
-valgrind & Needs the SSE2 build (\code{memcheck}, \code{instr.py}).\\
-SIMD gate & A loop after a \code{!\ vec} line must vectorise (\code{vec.py}, CI).\\
-\bottomrule
-\end{tabular}
-\end{table}
-\begin{table}[H]
-\centering
-\caption{Make targets.}\label{tab:make}
-\begin{tabular}{@{}lp{110mm}@{}}
-\toprule
-target & action\\
-\midrule
-\code{make build test} & Build the \code{release} preset and run ctest.\\
-\code{make memcheck} & The suites under valgrind (label \code{memcheck}).\\
-\code{make coverage} & Instrumented build, ctest without label \code{slow}, line coverage; fails below 95\,\%.\\
-\code{make validate} & \code{layered.py} levels 2, 3; \code{conformal.py} $p=1,2$; \code{inset.py} cells 1, 0.5\,mm; \code{icosphere.py} level 2, $p=1$--3; reports in \code{reports/}.\\
-\code{make bench}, \code{bench-instr} & \code{bench.py}, \code{instr.py}.\\
-\code{make dist} & Install to \code{dist/\$(DIST)}; every gateway against it.\\
-\code{make all} & \code{clean build test bench validate}.\\
-\code{make clean} & Remove \code{kernel/build}, \code{reports}, \code{lib} files.\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\section{Tests}
-Suites in \code{kernel/test}; one ctest per case label (\code{theme.case}).
-\begin{table}[H]
-\centering
-\caption{Suites.}\label{tab:suites}
-\begin{tabular}{@{}lp{110mm}@{}}
-\toprule
-suite & content\\
-\midrule
-\code{accuracy} & Moments and point potentials against the independent reference.\\
-\code{api} & Status of every input error, order range, entries equal to the kernel.\\
-\code{operators} & Tested blocks against direct integration, order 32, both sides of the near/far
-threshold, RWG caller tables $p=1$.\\
-\code{geometry} & Classification, snapping, swap symmetry, thin triangles.\\
-\code{scale} & Invariance under scale, rotation and shift, to $|k|=2\cdot10^6$.\\
-\code{points} & Lossy decay, principal value on the surface, default against order 32.\\
-\code{symmetry} & Swap symmetry and reciprocity of every class, RWG and $\nrm\times$RWG.\\
-\code{identity} & $k=0$ closed forms (Gauss law, Green representation), identity terms against
-the RWG Gram matrix.\\
-\code{convergence} & Order $p-1$ from order $p$, static limit, loss and gain, default against order 32,
-caller tables.\\
-\code{extremes} & Thin triangles, degeneracy limit, parallel copy, $|k|\diam$ to $9.9\cdot10^7$.\\
-\code{rules} & Compile-time rules: exactness, interior nodes, touching tables against their
-Legendre expansion, plane-wave order limit.\\
-\code{c} & C caller of \code{peakmom.h}; version.\\
-\code{curved}, \code{curvedcb}, \code{crot}, \code{cnear} & Curved entries (Chapter~\ref{ch:curved}):
-prototype literals, flat input, frozen rows cell by cell, binding pairs, range status.\\
-\code{threads} & All pairs of 54 triangles (self to far), all operators, OpenMP over rows: blocks
-bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
-\code{benchmark} & \code{icosphere.py -{}-check} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, fill bits for 1 and 2 threads, rotated wave, lossy medium, GMRES, result file. Skipped without SciPy.\\
-\code{engine} & \code{mom\_core/test\_engine.py} (Section~\ref{sec:engine}). Skipped without SciPy.\\
-\code{model}, \code{layered}, \code{wizard} & \code{mom\_core/test\_model.py}, \code{sphere/test\_layered.py}, \code{test\_wizard.py} (Sections~\ref{sec:model}--\ref{sec:wizard}). Skipped without SciPy or mpmath.\\
-\code{pifa} & \code{pifa/test\_conformal.py} (Section~\ref{sec:pifa}).\\
-\code{mesh}, \code{mesh\_gmsh} & \code{mesh\_core/test\_case.py}, \code{test\_mesh.py} (Sections~\ref{sec:case}, \ref{sec:stl}).\\
-\code{patch} & \code{patch/test\_inset.py} (Section~\ref{sec:patch}).\\
-examples, \code{install}, \code{consumer} & The plate program in each language; installed tree built
-with CMake and pkg-config; Python import from the install tree.\\
-\bottomrule
-\end{tabular}
-\end{table}
-Line coverage of the library (\code{make coverage}, \code{linecov.py}): gate 95\,\%.
-
-\section{Scripts}
-Folders under \code{benchmark} (Python with NumPy, SciPy; \code{reference.py} needs numba), except the
-generators in \code{kernel/src/gen} and \code{kernel/test/gen}. Each script runs with no arguments;
-\code{-{}-help} lists the options.
-\begin{table}[H]
-\centering
-\caption{Scripts.}\label{tab:scripts}
-\begin{tabular}{@{}llp{100mm}@{}}
-\toprule
-folder & script & purpose\\
-\midrule
-\code{sphere} & \code{icosphere.py} & PEC sphere by EFIE, MFIE, CFIE against Mie (Chapter~\ref{ch:bench}).\\
-& \code{layered.py} & Layered sphere against its exact series \code{series.py} (Section~\ref{sec:layered}); \code{coated.json}: coated sphere.\\
-& \code{wizard.py} & Window for the layered sphere: spec, run, plots (Section~\ref{sec:wizard}).\\
-& \code{mie.py} & Mie series (module).\\
-\code{pifa} & \code{conformal.py} & Conformal PIFA, flat and curved, on the engine (Section~\ref{sec:pifa}).\\
-\code{patch} & \code{inset.py} & Inset-fed patch, system T, delta gap on the wall strip (Section~\ref{sec:patch}).\\
-\code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
-& \code{model.py} & Region model: faces, current sets, rows, interfaces, gap (Section~\ref{sec:model}); test \code{test\_model.py}.\\
-& \code{view.py} & Mesh view of surfaces and models (Section~\ref{sec:view}).\\
-& \code{rim.py} & Thin cap against the PMCHWT shell (Table~\ref{tab:rim}).\\
-& \code{rt.py}, \code{test\_engine.py} & RT($p$) basis and unknowns; test \code{engine}.\\
-\code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
-& \code{mesh.py} & STL to case with gmsh; checks (Section~\ref{sec:stl}).\\
-\code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
-& \code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{instr.json}.\\
-& \code{bench.py} & Microseconds per pair by class.\\
-& \code{linecov.py} & Line coverage from gcov.\\
-& \code{vec.py} & Fails when a loop after \code{!\ vec} does not vectorise (gfortran opt-info).\\
-& \code{bits.py} & Fails when two libraries (e.g.\ SSE2, AVX2 + FMA) differ by $>10^{-7}$ of a block.\\
-& \code{gateways.py} & Builds and runs every gateway against an install tree (\code{make dist}).\\
-\code{src/gen} & \code{tri\_rules.py} & Makes and checks the node-elimination triangle rules.\\
-& \code{gen\_tables.py} & Writes \code{src/pm\_tables.f90} (Table~\ref{tab:rules}).\\
-\code{test/gen} & \code{reference.py} & Independent integrator (coordinate maps only); writes \code{test/reference*.txt}.\\
-& \code{curved\_reference.py} & Literals of the curved suites from the prototype.\\
-\bottomrule
-\end{tabular}
-\end{table}
 
 %======================================================================================
 \chapter{Curved triangles}
@@ -3591,5 +2329,1278 @@ PIFA, Table~\ref{tab:cv-pifa}; mesh view; Table~\ref{tab:cv-acc} & --- & \code{p
 \bottomrule
 \end{tabular}
 \end{table}
+
+
+
+%======================================================================================
+\chapter{Accuracy contract}
+\label{ch:accuracy}
+
+\section{Measure}
+The error of a pair is
+\begin{equation}
+\varepsilon=\frac{\max|Z-Z^*|}{\max\big(\max|Z^*|,\;10^{-3}\max|L^*|\big)},
+\end{equation}
+the maxima over the entries of the blocks $L$, $nL$, $K$, $nK$ of RWG pairs. The truth $Z^*$ is
+order 32 (\code{order=32}); a pair is kept only if order 28 agrees with it within $10^{-7}$.
+
+\section{Contract}
+At the frozen orders, $\varepsilon\le10^{-6}$ for good and fair triangles, $|k|\diam$ from 0.5 to 24, in
+every class of \code{benchmark/gates/accuracy.py}: self, edge, small-angle edge, vertex,
+small-angle vertex, near, close and far; vertex pairs meet only at the shared vertex. Good: all angles above $15^\circ$. Fair: aspect
+ratio 3 to 20. The script passes on seeds 1, 2, 4 and 5, with 24 pairs per class and
+$|k|\diam=0.5$, 3, 12, 24:
+\begin{lstlisting}
+python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --seed 1
+\end{lstlisting}
+It exits 1 if a good or fair pair exceeds the target. The ctest suite \code{accuracy} holds the default
+orders within $10^{-6}$ of the independent reference of \code{kernel/test/reference.txt} and
+\code{reference\_point.txt}, and order 32 within $10^{-8}$.
+
+\section{Limits}
+\begin{table}[H]
+\centering
+\caption{Limits.}\label{tab:limits}
+\begin{tabular}{@{}p{50mm}p{104mm}@{}}
+\toprule
+limit & behaviour\\
+\midrule
+Thin triangles, aspect $>100$ & Not gated. A near pair of a cap of aspect 600 at a gap of
+$1.9\cdot10^{-5}\diam$: $D$ is off by $3.4\cdot10^{-5}$.\\
+Wedges below $3^\circ$ & Not gated.\\
+$|k|\diam>24$ & Not gated. The suites run to $|k|\diam=9.9\cdot10^{7}$ (scale and extreme checks).\\
+$|k|\diam>10^8$; plane wave $|k|\diam>168$ & Status 2.\\
+$2A\le10^{-12}\diam^2$ & Status 4.\\
+T-junction, coplanar overlap, piercing (not a healthy conforming mesh) & Not supported: classified by shared vertices and distance; result wrong, status 0 or 3.\\
+$p>3$, more than 20 functions & Status 2.\\
+\bottomrule
+\end{tabular}
+\end{table}
+A caller that needs more than $10^{-6}$, or works outside the
+gated range, forces \code{order} and compares two orders.
+
+%======================================================================================
+\chapter{Data structures and source map}
+\label{ch:source}
+Figure~\ref{fig:types}: the three derived types and the module layers. A module uses only
+modules below it.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+\node[box,text width=60mm] (fam) at (0,0) {\textbf{\code{pm\_family}} (\code{pm\_compose}): one side\\[2pt]
+\begin{tabular}{@{}ll@{}}
+\code{p}, \code{nbf} & order, functions\\
+\code{fk(3,10,20)} & $\vc f_a(p_j)$\\
+\code{df}, \code{dnxf(10,20)} & $\nabla\cdot\vc f_a$, $\nabla\cdot(\nrm\times\vc f_a)$\\
+\code{n}, \code{dm} & normal, $\diam$\\
+\code{csum}, \code{rad} & vertex sum, radius
+\end{tabular}};
+\node[box,text width=60mm,below=3mm of fam] (pair) {\textbf{\code{pm\_pair}} (\code{pm\_moments}): classified pair\\[2pt]
+\begin{tabular}{@{}ll@{}}
+\code{pt}, \code{ps(3,3)} & $T$, $T'$ snapped, minus $p'_1$\\
+\code{dm}, \code{r} & $\diam_m$, $r$\\
+\code{nsh}, \code{kind} & $n_{sh}$, class\\
+\code{deg} & far degree $D$
+\end{tabular}};
+\node[box,text width=60mm,below=3mm of pair] (opt) {\textbf{\code{pm\_opts}} (\code{pm\_moments})\\[2pt]
+\begin{tabular}{@{}ll@{}}
+\code{order} & 0 frozen; 1 to 64 forced\\
+& API $-1$: \code{pm\_fast\_order} per pair
+\end{tabular}};
+% module layers
+\begin{scope}[xshift=86mm,yshift=8mm,every node/.style={draw,rounded corners=2pt,font=\scriptsize\ttfamily,inner sep=2pt,fill=gray!8}]
+\node (api) at (0,0) {pm\_api};
+\node (cv) at (-2.6,-1) {pm\_curved}; \node (cvn) at (-2.6,-2) {pm\_cnear};
+\node (cmp) at (0,-1) {pm\_compose};
+\node (mom) at (0,-2) {pm\_moments};
+\node (tch) at (-2.6,-3.2) {pm\_touch}; \node (ner) at (-1.0,-3.2) {pm\_near};
+\node (pnt) at (1.0,-3.2) {pm\_point};
+\node (pw) at (-0.4,-4.2) {pm\_pw}; \node (far) at (1.9,-4.2) {pm\_far}; \node (sta) at (-1.6,-4.2) {pm\_static};
+\node (qua) at (-1.6,-5.3) {pm\_quadrature}; \node (shp) at (0.4,-5.3) {pm\_shapes}; \node (geo) at (2.0,-5.3) {pm\_geom};
+\node (tab) at (-1.0,-6.3) {pm\_tables}; \node (knd) at (1.0,-6.3) {pm\_kinds};
+\end{scope}
+\begin{scope}[dep,black!60]
+\draw (api)--(cmp); \draw (cmp)--(mom); \draw (api)--(cv); \draw (cv)--(cvn); \draw (cv)--(ner);
+\foreach \m in {tch,ner,pnt} \draw (mom)--(\m);
+\draw (mom.south)--(pw.north); \draw (mom.east)-|(far.north east);
+\draw (ner)--(sta); \draw (ner)--(far); \draw (tch.south)--(qua.north west);
+\draw (pnt)--(far); \draw (pw)--(far); \draw (far)--(qua); \draw (far)--(shp); \draw (sta)--(qua);
+\draw (qua)--(tab); \draw (shp)--(knd); \draw (geo)--(knd); \draw (tab)--(knd);
+\end{scope}
+\end{tikzpicture}
+\caption{Left: derived types (sizes for $p\le3$, 20 functions). Right: module layers; arrows
+point to a used module; main edges only (almost every module uses \code{pm\_geom} and
+\code{pm\_kinds}).}
+\label{fig:types}
+\end{figure}
+\begin{longtable}{@{}p{26mm}p{66mm}>{\raggedright\arraybackslash}p{62mm}@{}}
+\caption{Source map (\code{kernel/src}).}\label{tab:src}\\
+\toprule
+module & role & public routines\\
+\midrule
+\endfirsthead
+\toprule
+module & role & public routines\\
+\midrule
+\endhead
+\code{pm\_kinds} & \code{dp}, $4\pi$, status codes & ---\\
+\code{pm\_shapes} & Lagrange shapes $p\le3$ & \code{pm\_shape\_nodes}, \code{pm\_shape\_eval}\\
+\code{pm\_tables} & Generated tables (Table~\ref{tab:rules}) & ---\\
+\code{pm\_quadrature} & Rules of Section~\ref{sec:quad} & \code{pm\_gauss\_1d},
+\code{pm\_tri\_index}, \code{pm\_tri\_rule}, \code{pm\_tri\_product}, \code{pm\_sinh\_rule},
+\code{pm\_fexp}, \code{pm\_flog}, \code{pm\_fatan2}\\
+\code{pm\_geom} & Triangle check, diameter, radius, normal; exact distances and closest points &
+\code{tri\_check}, \code{tri\_diam}, \code{tri\_radius}, \code{tri\_normal}, \code{tri\_dist},
+\code{seg\_tri\_dist}, \code{pt\_tri}, \code{*\_at}, \code{cross3}, \code{dist2}\\
+\code{pm\_touch} & $A$, $C$ of touching pairs; $B$ of a touching edge & \code{pm\_touch\_tri},
+\code{pm\_touch\_edge}\\
+\code{pm\_static} & Closed-form $\int N_jR^q$, $\int N_jw/R^3$ & \code{pm\_static\_eval}, \code{pm\_static\_lanes}\\
+\code{pm\_point} & $S_j$, $S'_j$, $\nabla S_j$ at a point & \code{pm\_point\_eval}\\
+\code{pm\_near} & $A$, $C$, $B$ of near pairs & \code{pm\_near\_tri}, \code{pm\_near\_edge}\\
+\code{pm\_far} & $A$, $C$, $G$, $B$ of far pairs; $e^{\ii kR}$; weighted shapes & \code{pm\_far\_tri},
+\code{pm\_far\_edge}, \code{pm\_eik}\\
+\code{pm\_pw} & Plane-wave moments & \code{pm\_pw\_eval}, \code{pm\_pw\_order}\\
+\code{pm\_moments} & Classification, frozen orders, snapping & \code{pm\_mom\_pair},
+\code{pm\_mom\_point}, \code{pm\_mom\_pw}, \code{pm\_classify}, \code{pm\_pair\_moments},
+\code{opts\_ok}, \code{pm\_fast\_order}\\
+\code{pm\_compose} & Bases; tested blocks (four contractions per shape count, \code{pm\_compose\_*.inc});
+identity terms & \code{pm\_tested\_pair}, \code{pm\_family\_rwg}, \code{pm\_family\_tables},
+\code{pm\_tangential}\\
+\code{pm\_cnear} & Curved near potentials: extraction, add-back (Section~\ref{sec:cv-near}) &
+\code{pm\_cnear\_setup}, \code{pm\_cnear\_potentials}, \code{pm\_cnear\_static}\\
+\code{pm\_curved} & Curved classes, frozen orders, routes, point and plane wave (Chapter~\ref{ch:curved}) &
+\code{pm\_ctested\_pair}, \code{pm\_cpotentials}, \code{pm\_cpw}, \code{pm\_cclassify}\\
+\code{pm\_api} & C ABI, argument checks & \code{peakmom\_*}\\
+\bottomrule
+\end{longtable}
+Outside \code{src}: \code{peakmom.h}, \code{peakmom.f90}, \code{peakmom.py}, \code{peakmom\_mex.c}
+(Table~\ref{tab:gate}), \code{exports.def} (exported symbols).
+
+%======================================================================================
+
+
+\chapter{Build, test, validation}
+\label{ch:build}
+
+\section{Build}
+\begin{table}[H]
+\centering
+\caption{Build facts.}\label{tab:build}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{124mm}@{}}
+\toprule
+item & value\\
+\midrule
+needs & gfortran 13 or newer (or ifx), gcc (C11), CMake 3.22 or newer, Ninja; Python 3 with
+NumPy for bindings, examples and scripts; valgrind for \code{memcheck}, \code{instr.py}\\
+systems & CI, release jobs: gfortran + gcc on Linux, Windows (MSYS2 UCRT64), macOS arm64; ifx + icx on
+Linux, Windows; one debug job with coverage\\
+flag sets & GNU or Intel, picked by compiler ID, each release or debug; SIMD by \code{PM\_MARCH} only.
+Presets name no compiler: the kit or \code{PATH} picks it\\
+Windows Intel & oneAPI prompt, in \code{kernel}: \code{cmake --preset release}, \code{cmake --build
+--preset release}, \code{ctest --preset release}. Unset \code{FC}, \code{CC}, \code{CXX}: \code{ifx}, \code{icx}
+from \code{PATH}; Ninja from \code{PATH}, else Visual Studio. MSVC-style options; Intel runtime static;
+\code{libiomp5md.dll} copied to \code{lib/} for \code{peakmom\_bench}. No administrator rights\\
+VS Code & open \code{kernel}; kit \code{oneAPI ifx icx} or \code{MSYS2 UCRT64 gfortran gcc}
+(\code{kernel/.vscode}; MSYS2 in \code{C:/msys64}). The oneAPI kit runs \code{oneapi.bat}: oneAPI from
+\code{ONEAPI\_ROOT}, above \code{ifx} on \code{PATH}, or the default folder; Visual Studio by \code{vswhere};
+\code{oneapi.bat check} prints OK or what is missing\\
+presets & \code{release} (default), \code{debug}, \code{coverage}; install prefix
+\code{<build>/inst} (\code{--prefix} to change)\\
+output & \code{lib/}: \code{peakmom.so}, \code{.dylib}, \code{.dll}\\
+flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cost-model=dynamic};
+no \code{-funroll-loops} (wrong results with GCC 16.2 on arm64)\\
+CPU & \code{PM\_MARCH}: \code{avx2} (default; GNU \code{-march=x86-64-v3}, Intel \code{core-avx2}),
+\code{sse2} (x86-64 baseline), \code{native} (host). arm64: baseline NEON, or \code{native}.\\
+packages & \code{make dist DIST=<name>}: install tree in \code{dist/<name>}, then \code{gateways.py} builds
+and runs every gateway against it (C, C++, Fortran, Python, Octave). Release: one zip per
+platform beside \code{peakmom.pdf}: \code{linux-x64-avx2}, \code{-sse2}, \code{windows-x64-avx2},
+\code{-sse2}, \code{macos-arm64}. GCC runtime static on Windows (\code{libwinpthread-1.dll} beside the DLL) and macOS; Linux needs
+\code{libgfortran5}. Fortran: \code{peakmom.mod} fits the same gfortran; else compile
+\code{share/peakmom/peakmom.f90}. MATLAB: \code{build\_mex} in \code{share/peakmom}\\
+FMA & Changes a block by at most $10^{-7}$ of the block (\code{bits.py}, CI).\\
+valgrind & Needs the SSE2 build (\code{memcheck}, \code{instr.py}).\\
+SIMD gate & A loop after a \code{!\ vec} line must vectorise (\code{vec.py}, CI).\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Make targets.}\label{tab:make}
+\begin{tabular}{@{}lp{110mm}@{}}
+\toprule
+target & action\\
+\midrule
+\code{make build test} & Build the \code{release} preset and run ctest.\\
+\code{make memcheck} & The suites under valgrind (label \code{memcheck}).\\
+\code{make coverage} & Instrumented build, ctest without label \code{slow}, line coverage; fails below 95\,\%.\\
+\code{make validate} & \code{layered.py} levels 2, 3; \code{conformal.py} $p=1,2$; \code{inset.py} cells 1, 0.5\,mm; \code{icosphere.py} level 2, $p=1$--3; reports in \code{reports/}.\\
+\code{make bench}, \code{bench-instr} & \code{bench.py}, \code{instr.py}.\\
+\code{make dist} & Install to \code{dist/\$(DIST)}; every gateway against it.\\
+\code{make all} & \code{clean build test bench validate}.\\
+\code{make clean} & Remove \code{kernel/build}, \code{reports}, \code{lib} files.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Tests}
+Suites in \code{kernel/test}; one ctest per case label (\code{theme.case}).
+\begin{table}[H]
+\centering
+\caption{Suites.}\label{tab:suites}
+\begin{tabular}{@{}lp{110mm}@{}}
+\toprule
+suite & content\\
+\midrule
+\code{accuracy} & Moments and point potentials against the independent reference.\\
+\code{api} & Status of every input error, order range, entries equal to the kernel.\\
+\code{operators} & Tested blocks against direct integration, order 32, both sides of the near/far
+threshold, RWG caller tables $p=1$.\\
+\code{geometry} & Classification, snapping, swap symmetry, thin triangles.\\
+\code{scale} & Invariance under scale, rotation and shift, to $|k|=2\cdot10^6$.\\
+\code{points} & Lossy decay, principal value on the surface, default against order 32.\\
+\code{symmetry} & Swap symmetry and reciprocity of every class, RWG and $\nrm\times$RWG.\\
+\code{identity} & $k=0$ closed forms (Gauss law, Green representation), identity terms against
+the RWG Gram matrix.\\
+\code{convergence} & Order $p-1$ from order $p$, static limit, loss and gain, default against order 32,
+caller tables.\\
+\code{extremes} & Thin triangles, degeneracy limit, parallel copy, $|k|\diam$ to $9.9\cdot10^7$.\\
+\code{rules} & Compile-time rules: exactness, interior nodes, touching tables against their
+Legendre expansion, plane-wave order limit.\\
+\code{c} & C caller of \code{peakmom.h}; version.\\
+\code{curved}, \code{curvedcb}, \code{crot}, \code{cnear} & Curved entries (Chapter~\ref{ch:curved}):
+prototype literals, flat input, frozen rows cell by cell, binding pairs, range status.\\
+\code{threads} & All pairs of 54 triangles (self to far), all operators, OpenMP over rows: blocks
+bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
+\code{benchmark} & \code{icosphere.py -{}-check} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, fill bits for 1 and 2 threads, rotated wave, lossy medium, GMRES, result file. Skipped without SciPy.\\
+\code{engine} & \code{mom\_core/test\_engine.py} (Section~\ref{sec:engine}). Skipped without SciPy.\\
+\code{model}, \code{layered}, \code{wizard} & \code{mom\_core/test\_model.py}, \code{sphere/test\_layered.py}, \code{test\_wizard.py} (Sections~\ref{sec:model}--\ref{sec:wizard}). Skipped without SciPy or mpmath.\\
+\code{pifa} & \code{pifa/test\_conformal.py} (Section~\ref{sec:pifa}).\\
+\code{mesh}, \code{mesh\_gmsh} & \code{mesh\_core/test\_case.py}, \code{test\_mesh.py} (Sections~\ref{sec:case}, \ref{sec:stl}).\\
+\code{patch} & \code{patch/test\_inset.py} (Section~\ref{sec:patch}).\\
+examples, \code{install}, \code{consumer} & The plate program in each language; installed tree built
+with CMake and pkg-config; Python import from the install tree.\\
+\bottomrule
+\end{tabular}
+\end{table}
+Line coverage of the library (\code{make coverage}, \code{linecov.py}): gate 95\,\%.
+
+\section{Scripts}
+Folders under \code{benchmark} (Python with NumPy, SciPy; \code{reference.py} needs numba), except the
+generators in \code{kernel/src/gen} and \code{kernel/test/gen}. Each script runs with no arguments;
+\code{-{}-help} lists the options.
+\begin{table}[H]
+\centering
+\caption{Scripts.}\label{tab:scripts}
+\begin{tabular}{@{}llp{100mm}@{}}
+\toprule
+folder & script & purpose\\
+\midrule
+\code{sphere} & \code{icosphere.py} & PEC sphere by EFIE, MFIE, CFIE against Mie (Chapter~\ref{ch:bench}).\\
+& \code{layered.py} & Layered sphere against its exact series \code{series.py} (Section~\ref{sec:layered}); \code{coated.json}: coated sphere.\\
+& \code{wizard.py} & Window for the layered sphere: spec, run, plots (Section~\ref{sec:wizard}).\\
+& \code{mie.py} & Mie series (module).\\
+\code{pifa} & \code{conformal.py} & Conformal PIFA, flat and curved, on the engine (Section~\ref{sec:pifa}).\\
+\code{patch} & \code{inset.py} & Inset-fed patch, system T, delta gap on the wall strip (Section~\ref{sec:patch}).\\
+\code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
+& \code{model.py} & Region model: faces, current sets, rows, interfaces, gap (Section~\ref{sec:model}); test \code{test\_model.py}.\\
+& \code{view.py} & Mesh view of surfaces and models (Section~\ref{sec:view}).\\
+& \code{rim.py} & Thin cap against the PMCHWT shell (Table~\ref{tab:rim}).\\
+& \code{rt.py}, \code{test\_engine.py} & RT($p$) basis and unknowns; test \code{engine}.\\
+\code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
+& \code{mesh.py} & STL to case with gmsh; checks (Section~\ref{sec:stl}).\\
+\code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
+& \code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{instr.json}.\\
+& \code{bench.py} & Microseconds per pair by class.\\
+& \code{linecov.py} & Line coverage from gcov.\\
+& \code{vec.py} & Fails when a loop after \code{!\ vec} does not vectorise (gfortran opt-info).\\
+& \code{bits.py} & Fails when two libraries (e.g.\ SSE2, AVX2 + FMA) differ by $>10^{-7}$ of a block.\\
+& \code{gateways.py} & Builds and runs every gateway against an install tree (\code{make dist}).\\
+\code{src/gen} & \code{tri\_rules.py} & Makes and checks the node-elimination triangle rules.\\
+& \code{gen\_tables.py} & Writes \code{src/pm\_tables.f90} (Table~\ref{tab:rules}).\\
+\code{test/gen} & \code{reference.py} & Independent integrator (coordinate maps only); writes \code{test/reference*.txt}.\\
+& \code{curved\_reference.py} & Literals of the curved suites from the prototype.\\
+\bottomrule
+\end{tabular}
+\end{table}
+%======================================================================================
+\chapter{Solver model}
+\label{ch:solver}
+\code{benchmark/mom\_core}: the caller of Figure~\ref{fig:overview} for the benchmarks of Chapter~\ref{ch:bench}.
+Engine (Section~\ref{sec:engine}), regions and faces (Section~\ref{sec:model}), case files and meshes (Section~\ref{sec:case}).
+
+\section{Shared engine}
+\label{sec:engine}
+\code{benchmark/mom\_core} serves every benchmark: \code{engine.c} (\code{lib/peakmom\_bench}) calls the
+library entries in OpenMP threads; \code{engine.py} passes the entries as function pointers, builds the
+surfaces and solves. Fill per row chunk ($\le64$\,MB), two steps: (1) threads call the entries and store
+$\sum_oc_oB_o$ per pair, contiguous per column of $Z$; (2) each thread owns whole columns of $Z$ and adds
+rows, then sources, in the serial order. No two threads write one entry: bitwise equal for any thread
+count. \code{engine.threads(n)} sets the engine and the NumPy, SciPy OpenBLAS threads ($n=0$: all cores);
+each script prints both counts. Convention $e^{-i\omega t}$, $g=e^{ikR}/(4\pi R)$.
+\begin{table}[H]
+\centering
+\caption{Engine calls (\code{engine.py}); flat or curved surface \code{S}, signed unknowns per triangle.}\label{tab:engine}
+\begin{tabular}{@{}p{38mm}p{40mm}p{78mm}@{}}
+\toprule
+call & entries & result\\
+\midrule
+\code{flat}, \code{curved} & --- & surface: nodes, RT($p$) tables, unknowns (\code{rt.py})\\
+\code{block(Z,T,S,k,..)} & \code{tested\_pair}, \code{\_curved} & $Z[r_0+i,c_0+j]\mathrel{+}=\sum_o c_oB_o+c_{K}I_{4K}+c_{nK}I_{4nK}$\\
+\code{pw(S,k,d,rot)} & \code{pw\_moments}, \code{pw\_curved} & $\int\vc f_i e^{ik\hat{\vc d}\cdot\vc y}$ ($\hat{\vc n}\times\vc f_i$), $(N,3,n_d)$; triangle chunks $\le 64$\,MB, each thread owns whole unknowns\\
+\code{far(S,k,J,\^r)} & as \code{pw} & $\int\vc J e^{-ik\hat{\vc r}\cdot\vc y}$; 32 directions per task\\
+\code{near(S,k,J,x)} & \code{point\_moments}, \code{point\_curved} & $\vc A$, $\Phi$, $\nabla\Phi$, $\nabla\times\vc A$ of $\vc J$; $\lceil n_p/16\rceil\le 16$ points per task\\
+\code{point(S,k,x)} & as \code{near} & the same per unknown (dipole right-hand sides); chunks as \code{pw}\\
+\code{fields}, \code{far\_field} & \code{near}, \code{far} & $\vc E$, $\vc H$ of $\vc J$, $\vc M$; far $\vc F$, $\vc E=\vc F e^{ikr}/r$\\
+\code{rotated(S)} & --- & twin with $\hat{\vc n}\times\vc f$ (same unknowns): pair source, \code{far}, \code{near}\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{align}
+\vc E&=ik\eta\vc A_J+\tfrac{i\eta}{k}\nabla\Phi_J-\nabla\times\vc A_M, &
+\vc H&=\nabla\times\vc A_J+\tfrac{ik}{\eta}\vc A_M+\tfrac{i}{k\eta}\nabla\Phi_M,\label{eq:engineEH}\\
+\vc F&=\tfrac{ik}{4\pi}\bigl[\eta(\vc N-\hat{\vc r}(\hat{\vc r}\cdot\vc N))-\hat{\vc r}\times\vc L\bigr]. &&\label{eq:engineF}
+\end{align}
+Test \code{engine} (\code{test\_engine.py}): every call against the entries called one by one
+($\le10^{-13}$), threads bitwise, duality of Eq.~\eqref{eq:engineEH}, PEC sphere far field against Mie
+and null field inside; twin: $K$ symmetry ($10^{-7}$), $i_{4K}$ of the twin $=-i_{4nK}$, \code{far} of the twin
+$=$ \code{pw} with $\hat{\vc n}\times\vc f$.
+
+\section{Region model}
+\label{sec:model}
+\code{mom\_core/model.py}. Each triangle points to a face. A face holds its boundary type, the regions
+on its two sides ($+$: normal side; $-1$: no field) and, for PEC or PMC, the equation. A region holds
+$(\varepsilon_r,\mu_r)$, so $k$ and $\eta$. Region fields come from the currents with the normal into the
+region: $\sigma=+1$ on the $+$ side, $-1$ on the other. Unknowns $\vc J$ and $\vc m=\vc M/\eta_0$.
+\begin{table}[H]
+\centering
+\caption{Faces and current sets.}\label{tab:faces}
+\begin{tabular}{@{}lp{62mm}p{70mm}@{}}
+\toprule
+face & current sets & rows\\
+\midrule
+\code{D} & $\vc J$, $\vc M$, shared by both sides & PMCHWT: E row ($\vc J$), H row ($\vc M$), summed over the sides\\
+\code{PEC} & one $\vc J=\hat{\vc n}_s\times\vc H$ per side $s$ that faces a region; one $\vc J$ if both sides face the same region (sheet) & EFIE, MFIE or CFIE in the region of the side; sheet: EFIE\\
+\code{PMC} & one $\vc M=\vc E\times\hat{\vc n}_s$ per side & dual: H-field IE, M-field IE or their mix\\
+\code{IBC} & one $\vc J$ (one side faces a region); EFIE: RT $\vc M$, Eq.~\eqref{eq:ifimp}; CFIE, MFIE: $\vc M$ mapped, Eqs.~\eqref{eq:ibcM}, \eqref{eq:ibcP} & EFIE, MFIE, CFIE\\
+\code{GIBC} & EFIE (face or interface): mean $\bar{\vc J}$, $\bar{\vc M}$ and sheet $\vc J_s$, $\vc M_s$ (Eq.~\eqref{eq:msheet}); CFIE, MFIE: one $\vc J$ per side, $\vc M$ mapped; open sheet (both sides in one region): total $\vc J$ and $\vc M$, Eq.~\eqref{eq:gstc}; closed Stack film: + Eq.~\eqref{eq:npsheet} & PMCHWT with jumps and Eq.~\eqref{eq:gstc} on side $a$; CFIE, MFIE per side\\
+\bottomrule
+\end{tabular}
+\end{table}
+Row set $a$ (side $\tau_a$) against column set $b$ in region $\nu$, $s=\sigma_a\sigma_b$, $e=\eta_\nu/\eta_0$:
+\begin{equation}
+\begin{aligned}
+\text{E row:}\;& w_1s\,(e\,L\,\vc J+K\vc m)+w_2\tau_as\,(nK\,\vc J-e^{-1}nL\,\vc m),\\
+\text{H row:}\;& w_1s\,(-K\vc J+e^{-1}L\,\vc m)+w_2\tau_as\,(e\,nL\,\vc J+nK\,\vc m),\\
+i_{4K}:&\;-\tfrac12\tau_a c_K,\qquad i_{4nK}:\;-\tfrac12\tau_a c_{nK}+w_2[a=b].
+\end{aligned}
+\label{eq:rows}
+\end{equation}
+D rows: $w_1=1$, $w_2=0$; the jump terms cancel over the two sides. PEC: $w_1=1,0,\alpha$ and
+$w_2=0,e,(1-\alpha)e$ for EFIE, MFIE, CFIE; PMC: the same with $e^{-1}$ (H rows). Right-hand side: $w_1$ on
+$\langle\vc t,\vc E\rangle/\eta_0$ (E row) or $\langle\vc t,\vc H\rangle$ (H row), $-w_2\tau_a$ on
+$\langle\hat{\vc n}\times\vc t,\vc H\rangle$ (PEC), $w_2\tau_a$ on $\langle\hat{\vc n}\times\vc t,\vc E\rangle/\eta_0$
+(PMC); D rows take $\sigma$. Dipoles by reciprocity from the potentials per unknown at $\vc r_0$
+(\code{point}, with $\hat{\vc n}\times\vc f$ for the $w_2$ terms).
+
+\code{pmb\_fill}: per region, the slots (triangle, set, signed unknowns) sorted by triangle. For each
+pair of triangles of the region: one library call at $k_\nu$ with the operators that its set pairs need,
+then the scatter of Eq.~\eqref{eq:rows} into $Z$. Threads and determinism as \code{pmb\_block}.
+Test \code{model} (\code{test\_model.py}), flat and curved, $p=1$--3: fill equal to the PMCHWT of \code{block}
+($10^{-13}$); threads bitwise; flipped normals ($\tau=-1$, $10^{-10}$); a 2-face PEC shell shields a dipole;
+every PEC and PMC form against the series. Interfaces: all \code{D} equal to one D face, all \code{PEC} (\code{PMC}) equal to a
+2-face PEC (PMC) face (bitwise); equal media with a PEC or PMC cap: block $\vc J_1$--$\vc J_2$ zero, $\vc J_1+\vc J_2$ equal to the
+sheet ($10^{-10}$). Curved gap (PEC cap, cut on a cap edge): mid nodes on the chords equal flat ($10^{-7}$);
+$Y_{in}$ linear in the curvature towards flat; own-point rule converged ($10^{-8}$).
+
+Unknowns (\code{rt.edge\_dof}): $p$ per pair of triangles at an edge (the triangle with the edge $u\to v$,
+$u<v$, is $+$ if only one has it, else the first); none at a boundary edge; $(m-1)p$ at an edge of $m$
+triangles (junction), each pair the first triangle and one other. A junction function in more than one
+unknown gives its triangle one more slot per unknown (\code{Surface.extra}); \code{pmb\_fill} is
+unchanged. \code{block}, \code{pw}, \code{far}, \code{near}, \code{point} refuse such surfaces.
+
+Junctions (\code{Model.\_junctions}): an edge where triangles of different sets meet (parts, or D and metal
+in one interface; vertices merged within $10^{-9}$ of the model size). The edge unknowns of the sets there are dropped; each set triangle at the edge
+gives a half (its edge function $l$, sign $s$). No line charge in any region:
+\begin{equation}
+\sum_{h\in H_r^{X}}\sigma_h(r)\,s_h=0\qquad\text{for each region }r\text{ and }X\in\{J,M\},
+\label{eq:junction}
+\end{equation}
+$H_r^X$: the $X$ halves with a side ($\sigma\ne0$) in $r$. Junction functions: a $\pm1$ basis of the null
+space (exact rational elimination), $p$ per basis vector (Gauss point $q$ along the global edge direction),
+numbered after all sets; a set triangle gets an extra slot row if its slot is taken. IBC halves: EFIE
+rows, RT $\vc M$ halves with Eq.~\eqref{eq:ifimp} rows; GIBC film: $\sigma=\tfrac12$ sheet halves (the rule
+gives them no rim flux); CFIE, MFIE faces and open sheets refused at junction edges. Curved: one mid node per edge (Section~\ref{sec:stl}).
+\begin{table}[H]
+\centering
+\caption{Junction functions per edge and checks (k$_0=2$; far error relative L2).}\label{tab:junction}
+\begin{tabular}{@{}p{42mm}lp{92mm}@{}}
+\toprule
+edge & functions & check\\
+\midrule
+$m$ metal sheets, one region & $m-1$ & three sheets, one part = two parts ($10^{-12}$)\\
+two parts, same physics (PEC, D, CFIE) & as one part & sphere halves = one sphere ($10^{-12}$; flat $p=1$, curved $p=2,3$)\\
+D and PEC in one interface (rim) & 1 J & PEC rim at a part edge: two parts = one part ($10^{-12}$)\\
+3 dielectric faces & 1 J, 1 M & octahedral sphere, disc, $\varepsilon_r$ 2.5, 4: optical theorem $7.4\cdot10^{-4}$ (flat), $1.0\cdot10^{-6}$ (curved $p=2$)\\
+ & & gmsh, fictitious disc: Mie $4.1\cdot10^{-2}$ (uncut $3.9\cdot10^{-2}$); curved $p=1$: $7.3\cdot10^{-4}$ ($5.6\cdot10^{-4}$)\\
+ & & gmsh hemispheres $\varepsilon_r$ 2.5, 4: reciprocity $10^{-12}$, optical theorem $2\cdot10^{-5}$\\
+D dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$; test bound $3\cdot10^{-2}$)\\
+D and IBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:ifimp})\\
+D and GIBC film (rim) & 1 J, 1 M & mean sets continue; no sheet flux (Eq.~\eqref{eq:msheet}); thin cap vs PMCHWT shell (Table~\ref{tab:ifimp})\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Interface with metal (\code{add(S, faces, label)}): one surface between regions $a$ ($+$) and $b$; each
+triangle is a \code{D}, metal (\code{PEC}, \code{IBC} or \code{GIBC}, one kind and $z$) or \code{PMC} face
+of these two regions, EFIE form. Classic composite form (system T, Table~\ref{tab:interface}): PMCHWT on
+the D triangles, EFIE per side on the metal triangles. The mean sets are on the D triangles. An edge of a
+D and a metal triangle (rim) is a junction function (Eq.~\eqref{eq:junction}):
+on the metal triangle it is $+\bar{\vc J}$ on side $a$ and $-\bar{\vc J}$ on side
+$b$, so each side current flows from the D face into the metal. $\bar{\vc M}$ has no rim unknown on PEC
+(on IBC: one, Eq.~\eqref{eq:ifimp}; GIBC film: Eq.~\eqref{eq:msheet}). Rows: Eq.~\eqref{eq:rows} with D weights. $\vc J_1$ and $\vc J_2$ radiate in one region each, so
+their block is zero. Equal media: $\vc J_1+\vc J_2$ equals the sheet current. IBC metal: RT
+unknowns $\vc M_1$, $\vc M_2$ (side $a$, $b$) beside $\vc J_1$, $\vc J_2$; each $\vc M_s$ radiates in its own region like
+any $\vc M$. The impedance enters only through identity (Gram) terms, Galerkin form of Eq.~\eqref{eq:ibcM}:
+\begin{equation}
+\langle\vc t,\vc m_s\rangle=\sum_jc_{sj}\,\langle\vc t,\hat{\vc n}\times\vc J_j\rangle,\qquad
+\text{EFIE}_s:\ \ldots+\tau_s\langle\vc t,\hat{\vc n}\times\vc m_s\rangle
+\label{eq:ifimp}
+\end{equation}
+(coefficients $i_{4nK}$, $i_{4K}$; no field term, zero right-hand side). The rim edge of $\vc M_s$ is a junction
+function (Eq.~\eqref{eq:junction}); its row is Eq.~\eqref{eq:ifimp} only (\code{Model.\_bcrows}: Gram rows on the metal
+triangles, the D half is not tested). Stack IBC metal also adds Eq.~\eqref{eq:npol}. EFIE IBC/GIBC faces
+(\code{Model.add(S, face)}) are one all-metal interface (de-embedded; IBC: no set on the $-1$ side), so a
+D part beside a GIBC part equals one interface ($10^{-10}$). No $|Z|$ guard.
+
+GIBC film in an interface or EFIE GIBC face: mean + sheet form (\code{Model.\_film}). The side currents (normal
+into the region) are the mean plus or minus half the jump,
+\begin{equation}
+\begin{gathered}
+\vc J_a=\bar{\vc J}+\tfrac12\vc J_s,\quad \vc J_b=-\bar{\vc J}+\tfrac12\vc J_s,\quad
+\vc m_a=\bar{\vc m}+\tfrac12\vc m_s,\quad \vc m_b=-\bar{\vc m}+\tfrac12\vc m_s,\\
+\vc J_s=\hat{\vc n}\times(\vc H_a-\vc H_b),\qquad (\vc E_a-\vc E_b)_t=\hat{\vc n}\times\vc M_s,
+\end{gathered}
+\label{eq:msheet}
+\end{equation}
+$\vc J_s$, $\vc M_s$: the currents of the open sheet (Eq.~\eqref{eq:gstc}). Sets: $\bar{\vc J}$, $\bar{\vc M}$
+($\sigma=1,-1$) on the D and the film triangles, one RT space across the rim; $\vc J_s$, $\vc M_s$
+($\sigma=\tfrac12,\tfrac12$) on the film, no rim unknown (free sheet edge: no normal flux). Rows: $\bar{\vc J}$,
+$\bar{\vc M}$: PMCHWT; on the film the side limits give half of each jump of Eq.~\eqref{eq:msheet}, so $i_{4K}$ of
+the sheet column gets minus twice their sum. $\vc J_s$, $\vc M_s$: Eq.~\eqref{eq:gstc} on side $a$ with the fields of
+the region-$a$ currents. All currents RT, all rows tested with $\vc t$: no projection, no twin, no new integral; the
+form is symmetric (lossless: energy to $10^{-5}$ and less, Table~\ref{tab:ifimp}). Unknowns per film edge as with
+side currents (4; resistive sheet 3). Closed Stack film: Eq.~\eqref{eq:npsheet}, mean fields
+$\bar{\vc H}=\vc H^{pv}_a+\vc H^{pv}_b$ (principal values of each region's currents).
+Why not the side currents with $\vc m_s=\sum c\,\hat{\vc n}\times\vc J_j$: the D rows beside the film see $L(\vc m_s)$,
+and the charge of the projected $\vc m_s$ has no edge line charges (error 20--50\,\% for a plane wave). The exact
+charge (twin with line charges, $L=-ik\langle\vc t,G\vc f\rangle+\tfrac ik\langle\nabla\cdot\vc t,G\nabla\cdot\vc f\rangle$
+minus $\tfrac ik\langle\nabla\cdot\vc t,\oint G\,\vc m\cdot\hat{\boldsymbol\nu}\rangle$) is finite in $\vc t$-tested rows (surface--line, log
+only), but halves the error only: $\hat{\vc n}\times\vc J$ has a normal component at the rim, which a free sheet edge
+does not allow (Table~\ref{tab:rim}). Equal parts need equal de-embedding: a Stack face part is de-embedded, labelled interface
+metal is not (\code{Stack.deembed}).
+IBC $Z_s=0$: no $\vc M$ sets (PEC, bitwise). GIBC $Z=0$: the film form, a closed face equals PEC to $10^{-5}$; the gap
+current differs (Table~\ref{tab:gapform}). Full-geometry check (Table~\ref{tab:ifimp}): thin cap as GIBC interface
+metal against the cap modelled as a thin PMCHWT shell. $Z$ must be symmetric (reciprocal).
+\begin{table}[H]
+\centering
+\caption{Impedance metal in an interface (Eqs.~\eqref{eq:ifimp}, \eqref{eq:msheet}; test \code{model}, measured). Energy: cap $z>0.5$
+on a sphere $\varepsilon_r=2.5$, $k_0=1$, flat $p=1$, lossless cap; $e=(P_{\rm ext}-P_{\rm sca})/P_{\rm sca}$.
+Thin cap: hemisphere, $\varepsilon_r=1+2000\,\ii$, $t=0.01$, $k_0=1$, equal media, octahedral sphere, flat $p=2$; near $\vc E$
+at $r=1.6$ against the thin PMCHWT shell (closed thin shell vs open sheet: about $t$).}\label{tab:ifimp}
+\begin{tabular}{@{}lll@{}}
+\toprule
+case & level 1 & level 2\\
+\midrule
+PEC cap & $e=3.45\cdot10^{-2}$ & $1.04\cdot10^{-2}$\\
+IBC $Z_s=1i\,\Omega$, $e-e_{\rm PEC}$ & $1.6\cdot10^{-3}$ & $7.7\cdot10^{-4}$ ($Z_s=0.025i$: $1.9\cdot10^{-5}$)\\
+GIBC $Z=1i\,[1,0.3;0.3,1]\,\Omega$ (Eq.~\eqref{eq:msheet}), $e$ & $4.4\cdot10^{-5}$ & $8.3\cdot10^{-7}$\\
+IBC $Z_s=0$ & PEC (bitwise) & \\
+closed IBC interface, $Z_s=150-150i$, $k_0=1.3$, curved $p=2$ & series $1.4\cdot10^{-3}$ (face $1.3\cdot10^{-3}$) & \\
+closed GIBC interface, thin lossy stack, curved $p=2$ & = GIBC face (bitwise) & \\
+thin cap: interface metal & & $1.7\cdot10^{-2}$ (level 3: $8.7\cdot10^{-3}$)\\
+thin cap: open GIBC sheet & & $2.6\cdot10^{-2}$ (level 3: $1.4\cdot10^{-2}$)\\
+thin cap: map of Eq.~\eqref{eq:ibcM} (faces) & & (level 3: $0.23$)\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Sets of an interface. Side currents (normal into the region): on D $\vc J_a=-\vc J_b=\bar{\vc J}$; on
+metal $\vc J_a=\vc J_1$, $\vc J_b=\vc J_2$, plus the rim functions of $\bar{\vc J}$; the dual for $\vc M$.}\label{tab:interface}
+\begin{tabular}{@{}llll@{}}
+\toprule
+set & triangles & $\sigma_a,\sigma_b$ & rows\\
+\midrule
+mean $\bar{\vc J}$ & D, and rim on metal & $1,-1$ & $E_a-E_b$ (PMCHWT)\\
+mean $\bar{\vc M}$ & D, and rim on PMC & $1,-1$ & $H_a-H_b$ (PMCHWT)\\
+side $\vc J_1$, $\vc J_2$ & metal inner edges & $1,0$; $0,1$ & EFIE$_a$, EFIE$_b$\\
+side $\vc M_1$, $\vc M_2$ & PMC inner edges & $1,0$; $0,1$ & dual\\
+side $\vc M_1$, $\vc M_2$ & IBC, and rim & $1,0$; $0,1$ & Eq.~\eqref{eq:ifimp}\\
+mean $\bar{\vc J}$, $\bar{\vc M}$ & D and GIBC film & $1,-1$ & PMCHWT + jumps (Eq.~\eqref{eq:msheet})\\
+sheet $\vc J_s$, $\vc M_s$ & GIBC film inner edges & $\tfrac12,\tfrac12$ & Eq.~\eqref{eq:gstc}, side $a$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Gap (\code{Gap(a, b, nu, V, on=None)}): on the PEC faces the tangential field is
+$\vc e_g=V\delta_c\hat{\boldsymbol\nu}$ on the cut $c$, a chain of mesh edges from vertex $\vc a$ to vertex
+$\vc b$: the vertices on the line $\vc a\vc b$, or where \code{on(P)} is true (curved cut); $\hat{\boldsymbol\nu}$
+crosses the cut in the surface. Flat or curved triangles, any $p$. It is a known magnetic current of both sides ($\sigma=1,-1$):
+\begin{equation}
+\vc M^g=-\hat{\vc n}\times\vc e_g=V'\hat{\vc t}\,\delta_c,\qquad
+\nabla\cdot\vc M^g=V'(\delta_{\vc a}-\delta_{\vc b}),\qquad V'=\pm V,
+\label{eq:gapM}
+\end{equation}
+$\hat{\vc t}$: unit tangent of the cut ($\vc a\to\vc b$). Right-hand side: minus its column. Per region, by
+reciprocity from \code{point} at 12 Gauss points per cut edge (on the quadratic edge if curved) and at
+$\vc a$, $\vc b$:
+\begin{equation}
+\langle\vc f_m,K\vc M^g\rangle=\int_c\vc M^g\cdot\vc C_m\,dl,\qquad
+\langle\vc f_m,L\vc M^g\rangle=-ik\int_c\vc M^g\cdot\vc A_m\,dl+\tfrac{i}{k}V'\bigl[\Phi_m(\vc a)-\Phi_m(\vc b)\bigr],
+\label{eq:gapKL}
+\end{equation}
+times the coefficients of Eq.~\eqref{eq:rows} (over $\eta_0$). On the triangles that hold a cut point,
+principal values: flat, $\vc C_m$ normal (the point entry gives a side limit when round-off puts the point
+off the plane); curved, $\vc A_m$, $\Phi_m$, $\vc C_m$ by Piola and Duffy rules at the point ($16\times16$,
+sinh rule along the far edge; \code{\_self\_pot}), as the curved point entry is not finite there. The jump gives each side
+$\tfrac12\tau\sigma\langle\vc f_m,\vc e_g\rangle=\pm\tfrac12Vw_m$ on the unknowns across the cut ($w_m$: flux);
+$\vc J_1$ and $\vc J_2$ each keep $\tfrac12$ ($\bar{\vc J}$ has no unknown across the cut). GIBC film
+(Eq.~\eqref{eq:msheet}): the $\vc J_s$ row keeps $\tfrac12$ (side $a$), the mean rows none. Port:
+$I=\int_c\hat{\boldsymbol\nu}\cdot\sum_X\sum_r\sigma_X(r)\vc J_X\,dl$ ($\vc J_1+\vc J_2$; film: $\vc J_s$), $Z_{in}=-V/I$, $P_{in}=-\tfrac12\Re(VI^*)$. \code{far} and
+\code{fields} add the line current (\code{gaps=}).
+The gap admittance is not the same on a PEC face and on a zero-impedance film (Table~\ref{tab:gapform}): both radiate the
+same power, but the side form gives a gap current that fits $P_{rad}$ less well; on one mesh the film is about one
+refinement ahead (patch: Table~\ref{tab:patchcu}).
+\begin{table}[H]
+\centering
+\caption{Gap on PEC (side currents) and on a GIBC film $Z=10^{-6}\,\mathbf 1$ (Eq.~\eqref{eq:msheet}). Cap: $z>0$ of an
+octahedral sphere level 2, $\varepsilon_r=2.5$ inside, $k_0=1$, one-edge cut at the pole, flat $p=3$; patch:
+Section~\ref{sec:patch}.}\label{tab:gapform}
+\begin{tabular}{@{}lll@{}}
+\toprule
+check & PEC & film $Z=0$\\
+\midrule
+cap: $P_{rad}$ & $7.46\cdot10^{-5}$ & $7.50\cdot10^{-5}$\\
+cap: $P_{rad}/P_{in}$ & 1.14 & 1.03\\
+patch 2\,mm: $(P_{rad}+P_{sub})/P_{in}$ & 0.82 & 0.93\\
+patch 1\,mm: $Y_{in}$ [mS] & $13.82-13.02\,\ii$ & $15.54-13.87\,\ii$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Impedance faces (\code{Face(kind, plus, minus, z=)}): \code{IBC}, $\vc E_t=Z_s\hat{\vc n}_s\times\vc H$
+(Leontovich); \code{GIBC}, $\vc E_{t,a}=Z_{11}\vc J_a+Z_{12}\vc J_b$, $\vc E_{t,b}=Z_{21}\vc J_a+Z_{22}\vc J_b$
+($\vc J$: outward current of the side). CFIE, MFIE faces (EFIE faces and interfaces: IBC Eq.~\eqref{eq:ifimp}, GIBC Eq.~\eqref{eq:msheet}) have no $\vc M$ unknowns: $\vc M$ of side $s$ is a map of the $\vc J$ sets,
+\begin{equation}
+\vc m_s=\sum_jc_{sj}\,\hat{\vc n}\times\vc J_j,\qquad c_{sj}=-\tau_sZ_{sj}/\eta_0\quad(\text{IBC: }Z=Z_s).
+\label{eq:ibcM}
+\end{equation}
+EFIE faces: IBC as RT $\vc M$ sets with the Gram rows of Eq.~\eqref{eq:ifimp}, GIBC as Eq.~\eqref{eq:msheet}. CFIE, MFIE faces: $\vc m$ by the RT projection
+(Eq.~\eqref{eq:ibcP}); own side adds $w_1\tau_a$ to $i_{4K}$ ($\vc E_t=\tau\hat{\vc n}\times\vc M$); a GIBC set enters the
+other region with $\sigma=0$ (columns only).
+Open sheet (both sides in one region; \code{Model.\_sheet}): RT unknowns $\vc J=\vc J_a+\vc J_b$ and
+$\vc M=-\hat{\vc n}\times(\vc E_a-\vc E_b)$; side currents $\vc J_a=\hat{\vc n}\times\vc H_a$ (definition),
+$\vc J_b=\vc J-\vc J_a$, and $\vc E_b=\vc E_a-\hat{\vc n}\times\vc M$. Fields on side $a$ are limits: each $K$
+term carries its half jump on $i_{4K}$.
+Eliminate $\vc J_a$, $\vc J_b$ by $Z^{-1}$ (times $\det Z$); rows on side $a$, tested with $\vc t$ (no
+$\hat{\vc n}\times\vc t$ test, no twin):
+\begin{equation}
+\Delta\,\vc E_a=\det(Z)\,\vc J+(Z_{11}-Z_{12})\,\hat{\vc n}\times\vc M,\qquad
+\Delta\,\vc H_a=\vc M+(Z_{12}-Z_{22})\,\hat{\vc n}\times\vc J,\qquad
+\Delta=Z_{11}-Z_{12}-Z_{21}+Z_{22}
+\label{eq:gstc}
+\end{equation}
+($Z$ over $\eta_0$, $\vc M$ over $\eta_0$; each row over its largest coefficient). $Z=c\,[1,1;1,1]$
+(resistive sheet): one set $\vc J$, row $\vc E_a=c\,\vc J$ ($Z=0$: PEC sheet). Identity terms on $i_{4nK}$ ($\langle\vc t,\vc J\rangle$)
+and $i_{4K}$ ($\langle\vc t,\hat{\vc n}\times\vc M\rangle$). Junction edges refused. Why CFIE, MFIE faces project $\vc m$:
+\begin{table}[H]
+\centering
+\caption{Radiation of the impedance $\vc m$.}\label{tab:ibcm}
+\begin{tabular}{@{}lp{64mm}p{64mm}@{}}
+\toprule
+row & method & reason\\
+\midrule
+EFIE & RT $\vc M$ unknowns, Gram rows (Eq.~\eqref{eq:ifimp}) & all operators of an RT source exact; rims are
+junctions\\
+CFIE, MFIE & RT projection, Eq.~\eqref{eq:ibcP}; same library call & H row needs $L(\hat{\vc n}\times\vc f)$:
+the kernel source has no edge line charges; with them the line-line terms diverge (log), as
+$\hat{\vc n}\times$RT is not div-conforming\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{equation}
+\vc m_s\approx\sum_j c_{sj}\,\mathbf G^{-1}\mathbf X\,\vc j_j,\qquad
+G_{mn}=\langle\vc f_m,\vc f_n\rangle,\quad X_{mn}=\langle\vc f_m,\hat{\vc n}\times\vc f_n\rangle,
+\label{eq:ibcP}
+\end{equation}
+$\mathbf Z\mathrel{+}=c_{sj}\mathbf Z_M\mathbf G^{-1}\mathbf X$; $\mathbf Z_M$: blocks of the RT source $\vc M$ (all four
+operators exact). $\mathbf G$ sparse (\code{splu}, cached per mesh); GIBC sides share $\mathbf G^{-1}\mathbf X$. Flat
+$\mathbf G,\mathbf X$: kernel identity terms $i_{4nK}$, $i_{4K}$; curved: Gauss--Legendre $p+8$ on the collapsed
+square (kernel to $10^{-13}$). \code{pmb\_fill} takes 18 coefficients per set pair: 6 for $\vc f$, 6 for the $\hat{\vc n}\times\vc f$ twin
+(\code{en.rotated}; unused by the model), 6 for $\mathbf Z_M$ (second output \code{z2}). \code{far}, \code{fields},
+\code{currents} use the same $\vc m$ as the rows.
+\begin{table}[H]
+\centering
+\caption{IBC by row form, $Z_s=150-150i\,\Omega$, far-field error against the series.}\label{tab:ibcrow}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+mesh & level & EFIE (RT $\vc M$) & CFIE & MFIE\\
+\midrule
+flat $p=1$ & 1, 2 & $8.9\times10^{-2}$, $2.3\times10^{-2}$ & $1.0\times10^{-1}$, $2.8\times10^{-2}$ & $1.1\times10^{-1}$, $3.2\times10^{-2}$\\
+flat $p=2$ & 1, 2 & $6.9\times10^{-2}$, $1.9\times10^{-2}$ & $7.2\times10^{-2}$, $1.9\times10^{-2}$ & $7.2\times10^{-2}$, $1.9\times10^{-2}$\\
+curved $p=1$ & 1, 2 & $3.5\times10^{-2}$, $7.8\times10^{-3}$ & $4.4\times10^{-2}$, $1.1\times10^{-2}$ & $5.8\times10^{-2}$, $1.5\times10^{-2}$\\
+curved $p=2$ & 1, 2 & $1.4\times10^{-3}$, $9.2\times10^{-5}$ & $1.5\times10^{-3}$, $1.1\times10^{-4}$ & $1.5\times10^{-3}$, $9.9\times10^{-5}$\\
+curved $p=3$ & 1 & $1.2\times10^{-3}$ & $1.2\times10^{-3}$ & $1.2\times10^{-3}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Same rate for all rows; at $p=1$ the RT$_1$ space holds $\hat{\vc n}\times$RT$_1$ only in part (constant 1--5). GIBC CFIE, curved $p=2$: $1.3\times10^{-3}$, $8.3\times10^{-5}$ (levels 1, 2). Level 3 fill:
+flat $p=1$ IBC CFIE 2.8\,s (PEC 1.5\,s); curved $p=2$ 44.5\,s (PEC 27.5\,s).
+
+\code{Stack(layers, back)}: layers $(\varepsilon_r,\mu_r,\sigma,t)$ from the $+$ side, $\varepsilon_c=\varepsilon_r+i\sigma\eta_0/k_0$
+(lengths in m), normal incidence:
+\begin{equation}
+\begin{gathered}
+\mathbf T=\begin{bmatrix}A&B\\C&D\end{bmatrix}=\prod_l\begin{bmatrix}\cos k_lt_l&-i\eta_l\sin k_lt_l\\-i\sin k_lt_l/\eta_l&\cos k_lt_l\end{bmatrix},\qquad
+Z=\frac1C\begin{bmatrix}A&1\\1&D\end{bmatrix}\ (AD-BC=1),\\
+Z_s=B/D\ (\text{PEC back}),\qquad Z_s=(A\eta_b+B)/(C\eta_b+D)\ (\text{conductor back}).
+\end{gathered}
+\label{eq:stack}
+\end{equation}
+No layers and a conductor back: $Z_s=\eta_b=(1-i)\sqrt{\omega\mu/2\sigma}$. Thin sheet: $Z\to(\sigma t)^{-1}$.
+GIBC face (not in an interface): the mesh is the side-$a$ surface of the stack; the zero-thickness sheet adds
+side-$b$ medium over the stack thickness $T=\sum t_l$, so $\mathbf T$ gets one more factor of that medium with
+$t=-T$ (de-embedding; $\det$ stays 1, $Z$ symmetric). Metal in an interface is not de-embedded (foil on the D
+surface). Shell against the exact series ($R=1$, $k_0=1.3$, $t=0.05$; test \code{layered}):
+\begin{table}[H]
+\centering
+\caption{Stack sheet against the exact shell: far-field error.}\label{tab:deembed}
+\begin{tabular}{@{}llll@{}}
+\toprule
+shell & mid radius & outer surface & outer, de-embedded\\
+\midrule
+$\sigma=100$ & $4.4\cdot10^{-2}$ & $2.0\cdot10^{-4}$ & $2.0\cdot10^{-4}$\\
+$\varepsilon_r=4$ & $0.62$ & $0.70$ & $0.098$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Residual error (dielectric): normal polarisation, Eq.~\eqref{eq:npol}.
+\code{Stack(..., deembed=)} overrides the default (None: faces yes, interface metal no).
+
+Normal polarisation (\code{Stack.npol}; \code{Model.\_npol}, \code{Model.\_npsheet}; closed impedance surfaces only). The TL keeps only
+$\partial_n\vc E_t=-i\omega\mu\,\hat{\vc n}\times\vc H_t$; the missing term $\nabla_tE_n$ adds to the jump. $D_n$, $B_n$
+are linear across the stack (no free charge), $D_n^a=\nabla\cdot\vc J_a/(i\omega)$, $D_n^b=-\nabla\cdot\vc J_b/(i\omega)$
+(dual for $B_n$, $\vc M$). A zero-thickness sheet on side $a$ of the TL adds
+\begin{equation}
+\begin{gathered}
+\frac{\delta\vc E}{\eta_0}=\nabla_t\frac{\alpha_a\nabla\cdot\vc J_a+\alpha_b\nabla\cdot\vc J_b}{ik_0},\quad
+\delta\vc H=\nabla_t\frac{\beta_a\nabla\cdot\vc m_a+\beta_b\nabla\cdot\vc m_b}{ik_0},\\
+\alpha_a=\sum_l\frac{t_lw_l}{\varepsilon_l},\quad\alpha_b=\frac{T}{\varepsilon_b}-\sum_l\frac{t_l(1-w_l)}{\varepsilon_l}
+\ (\text{no de-embedding: no }T/\varepsilon_b),\quad\beta\text{: }\mu\text{ for }\varepsilon,
+\end{gathered}
+\label{eq:npol}
+\end{equation}
+$w_l$: centre of layer $l$ as a fraction of $T$ from side $b$; $\varepsilon_l$ complex. Conductor back (IBC): $D_n$
+constant, $B_n\approx0$: $\alpha=\sum t_l/\varepsilon_l$ per side, $\beta=0$; bare metal: 0. IBC rows (Eq.~\eqref{eq:ifimp}),
+$\vc E_a-\delta\vc E=Z_s\hat{\vc n}\times\vc H$: side $a$ adds $-XG^{-1}D_\alpha\vc x/(ik_0)$, side $b$ $+XG^{-1}D_\alpha\vc x/(ik_0)$;
+$D=\langle\nabla\cdot\vc t,\nabla\cdot\vc f\rangle$, and
+$\langle\vc t,\hat{\vc n}\times\nabla_t\psi\rangle$ by the RT projection $XG^{-1}$ (Eq.~\eqref{eq:ibcP}). EFIE faces as
+interfaces; CFIE, MFIE faces: not yet. GIBC (open sheet and film, Eqs.~\eqref{eq:gstc}, \eqref{eq:msheet}): the side currents
+come from the mean fields $\bar{\vc E}$, $\bar{\vc H}$ (mean of the two side limits, incident field included),
+\begin{equation}
+\begin{gathered}
+\vc J_{a,b}=\tfrac12(\vc J\pm2\hat{\vc n}\times\bar{\vc H}),\qquad \vc m_{a,b}=\tfrac12(\vc m\mp2\hat{\vc n}\times\bar{\vc E}/\eta_0),\\
+\Delta\vc E_a=\det(Z)(\vc J-\hat{\vc n}\times\delta\vc H)+(Z_{11}-Z_{12})\hat{\vc n}\times\vc M+(Z_{22}-Z_{12})\,\delta\vc E,\\
+\Delta\vc H_a=\vc M+(Z_{12}-Z_{22})\hat{\vc n}\times\vc J+\hat{\vc n}\times\delta\vc E+(Z_{11}-Z_{12})\,\delta\vc H,
+\end{gathered}
+\label{eq:npsheet}
+\end{equation}
+with $\delta\vc E$, $\delta\vc H$ of Eq.~\eqref{eq:npol}. $\hat{\vc n}\times\bar{\vc H}$, $\hat{\vc n}\times\bar{\vc E}$: RT projection
+$G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the missing scalar part of $nL$ is a surface
+curl, no divergence); one more coefficient set in the same fill ($Z_M$; beside a CFIE, MFIE impedance face a
+second pass, with its projected $\vc m$, Eq.~\eqref{eq:ibcP}). Incident part exact: $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$
+(\code{\_divn}; projected, a near dipole gave 0.39). $\Delta$ may be small (thin film: $Z_{11}\approx Z_{12}$): no division by it.
+Rim: the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there
+(Table~\ref{tab:rim}); it is used on closed impedance surfaces only (\code{\_closed}, per part), both forms.
+\begin{table}[H]
+\centering
+\caption{Thin hemispherical cap (flat $p=2$, octasphere level $L$, $k_0=1$) against the PMCHWT shell: near $\vc E$ at
+$r=1.6$ (\code{mom\_core/rim.py}; stacks de-embedded, Table~\ref{tab:ifimp} not; Eq.~\eqref{eq:npol} column: same
+cases with the term).}\label{tab:rim}
+\begin{tabular}{@{}llll@{}}
+\toprule
+film & form & $L=1$, 2, 3 & Eq.~\eqref{eq:npol} at the rim ($L=2$)\\
+\midrule
+$\varepsilon_r=2+0.2i$, $t=0.02$ & open sheet & 0.23, 0.23, 0.24 & 3.0\\
+ & interface (Eq.~\eqref{eq:msheet}) & 0.23, 0.23, 0.24 & --\\
+$\varepsilon_r=1+2000i$, $t=0.01$ & open sheet & $9.3\cdot10^{-2}$, $6.5\cdot10^{-2}$, $3.3\cdot10^{-2}$ & $3.8\cdot10^{-2}$\\
+ & interface (Eq.~\eqref{eq:msheet}) & 0.11, $7.4\cdot10^{-2}$, $3.8\cdot10^{-2}$ & --\\
+\bottomrule
+\end{tabular}
+\end{table}
+The dielectric interface film (Eq.~\eqref{eq:msheet}) equals the open sheet to $5\cdot10^{-4}$ (level 2; side currents
+with $\vc m_s$ mapped: 0.66); what remains against the shell is the TL model at the rim. The conducting film
+differs from the open sheet by about 15\,\% of the error (rim current, both converge). The former side-current form
+gave 2.7, 0.70, 0.29 for the dielectric film. Unit sphere, $k_0=1.3$, against the exact shell (far field):
+\begin{table}[H]
+\centering
+\caption{Normal-polarisation term (Eq.~\eqref{eq:npol}): far-field error against the exact shell. Series:
+sheet in the series (no mesh). MoM: closed interface or open form (Eq.~\eqref{eq:npsheet}),
+curved $p=2$, level 1 (test \code{model}).}\label{tab:npol}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+case & $t$ & TL & TL + Eq.~\eqref{eq:npol} & MoM\\
+\midrule
+shell $\varepsilon_r=2+0.2i$ (de-embedded) & 0.05 & 0.20 & $4.0\cdot10^{-2}$ & $3.8\cdot10^{-2}$\\
+ & 0.01 & 0.23 & $8.1\cdot10^{-3}$ & open: $5.6\cdot10^{-3}$\\
+shell $\varepsilon_r=4$; $\mu_r=4$ & 0.05 & 0.10; 0.11 & $4.1\cdot10^{-2}$; $4.2\cdot10^{-2}$ & $4.0\cdot10^{-2}$; $4.0\cdot10^{-2}$\\
+shell $\mu_r=4$, open form & 0.05; 0.01 & 0.11; 0.13 & & $4.0\cdot10^{-2}$; $4.7\cdot10^{-3}$\\
+shell $\varepsilon_r=20+2i$ & 0.05; 0.005 & $9.6\cdot10^{-3}$; $2.6\cdot10^{-2}$ & $1.7\cdot10^{-2}$; $4.6\cdot10^{-3}$ & \\
+shell $\sigma=100$ & 0.01 & $8.6\cdot10^{-4}$ & $8.7\cdot10^{-4}$ & \\
+coat on PEC (IBC) $\varepsilon_r=2+0.2i$ & 0.05; 0.02 & $7.7\cdot10^{-2}$; $2.9\cdot10^{-2}$ & $3.9\cdot10^{-3}$; $5.9\cdot10^{-4}$ & $3.4\cdot10^{-3}$\\
+coat on PEC (IBC) $\mu_r=4$ & 0.05 & 0.16 & $8.9\cdot10^{-3}$ & $8.2\cdot10^{-3}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+TL alone: error about $0.4/\varepsilon_r$, the same for any $t$. With Eq.~\eqref{eq:npol}: $O(t)$ (shell), $O(t^2)$ (coat on PEC).
+Test \code{model}: Stack limits (Leontovich, thick layer, thin sheet, reciprocity, reversal); IBC, IBC stack,
+GIBC, open sheet against the series; closed Stack sheet (open form) against the exact shell; open lossless
+asymmetric cap: optical theorem, reciprocity ($10^{-15}$); $Z=0$ sheet = PEC sheet, $\vc M=0$; CFIE, MFIE flat and curved $p=1$--3; zero impedance equals PEC (bitwise). Unit sphere, $k_0=1.3$, curved $p=2$,
+far-field error:
+\begin{table}[H]
+\centering
+\caption{Impedance faces against the series (Section~\ref{sec:layered}); EFIE faces by Eqs.~\eqref{eq:ifimp}, \eqref{eq:npol}.}\label{tab:ibc}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+case & level 1 & level 2 & level 3\\
+\midrule
+IBC, $Z_s=150-150i\,\Omega$ & $1.5\times10^{-3}$ & $9.2\times10^{-5}$ & --\\
+GIBC, shell $\sigma=100$, $t=0.01$ (sheet series) & $1.2\times10^{-3}$ & $8.0\times10^{-5}$ & --\\
+GIBC face, coat $\varepsilon_r=2+0.2i$, $t=0.05$ (exact shell) & $3.8\times10^{-2}$ & $4.0\times10^{-2}$ & --\\
+IBC face, same coat on PEC (exact) & $3.4\times10^{-3}$ & $3.9\times10^{-3}$ & --\\
+open sheet, $Z=200$ & $1.3\times10^{-3}$ & $8.1\times10^{-5}$ & --\\
+open sheet, Stack $(6,2,0,0.08)$, $(1,1,300,0.004)$ & $1.2\times10^{-3}$ & $8.0\times10^{-5}$ & --\\
+same, flat $p=1$ & $7.5\times10^{-2}$ & $2.0\times10^{-2}$ & $5.0\times10^{-3}$\\
+same, one-$\vc J$ model $Z_{sh}=Z_{12}$ (series) & \multicolumn{3}{c}{$3.5\times10^{-1}$}\\
+\bottomrule
+\end{tabular}
+\end{table}
+Sheet model against the exact shell: the error of a sheet at mid radius is the radial offset, not
+curvature (Table~\ref{tab:deembed}). The same shell meshed as a D region (PMCHWT,
+level 1): $1.3\times10^{-3}$, 5 times the run time; at strong loss ($\sigma=2$, $t=0.05$) the kernel refuses the
+lossy region (status 2).
+
+
+\section{Case files}
+\label{sec:case}
+\code{mesh\_core/case.py}: one meshed model in two files. \code{path.npz}: arrays (NumPy zip, exact
+\code{float64}). \code{path.json}: labels and properties, to read and edit; complex numbers as text.
+\begin{table}[H]
+\centering
+\caption{Case file content.}\label{tab:case}
+\begin{tabular}{@{}llp{95mm}@{}}
+\toprule
+file & entry & content\\
+\midrule
+\code{npz} & \code{P}, \code{T} & nodes $(n_p,3)$, triangles $(n_t,3)$\\
+& \code{label} & face index per triangle\\
+& \code{mid} & curved only: mid nodes $(n_t,3,3)$, edge $l$ opposite vertex $l$\\
+& \code{port}$i$, \code{port}$i$\code{\_ab} & vertices of the cut of port $i$; its ends $\vc a$, $\vc b$\\
+\code{json} & \code{k0}, \code{p}, \code{curved} & wavenumber, RT degree, geometry\\
+& \code{regions} & name, $\varepsilon_r$, $\mu_r$; region 0: outside\\
+& \code{faces} & name, kind, plus, minus, form, $\alpha$, $z$ (number, $2\times2$, or layers and back)\\
+& \code{ports} & name, $\hat{\vc\nu}$, $V$, Gauss points, series load $Z_L$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\code{Case.model()} gives the \code{Model} and its \code{Gap}s. Faces of one region pair with a \code{D}
+face form one interface (system T); faces with equal properties form one part. Parts share no unknowns: an edge of two parts
+is a junction. \code{junctions()} lists these edges; the model joins them (Eq.~\eqref{eq:junction}).
+A port given by its faces on a sheet part gives a \code{Feed} (Table~\ref{tab:stl}). Network (\code{Model.network}, Table~\ref{tab:network}): each port as $(\vc b,\vc c)$ with
+$Z\vc x=V\vc b$, $I=\vc c\cdot\vc x$.
+\begin{table}[H]
+\centering
+\caption{Ports and network.}\label{tab:network}
+\begin{tabular}{@{}lp{82mm}p{40mm}@{}}
+\toprule
+item & rule & check\\
+\midrule
+\code{port(g)} & Gap: $\vc b$ = right-hand side for $V=1$ (Eq.~\eqref{eq:gapKL}), $\vc c\cdot\vc x=-I$ (\code{current}); Feed: $\vc b=\vc v/\eta_0$, $\vc c=\vc v$ & $Y_{11}=I/V$ ($10^{-12}$)\\
+Gap = delta gap & air in a cube with a PEC top: interface Gap $Y$ = free-sheet Feed $Y$ & $10^{-10}$\\
+$Y$ & $Y_{qp}=\vc c_q\cdot Z^{-1}\vc b_p$ (others shorted) & $Y_{12}=Y_{21}$\\
+load & series $Z_L$ at port $q$: $Z\mathrel{+}=Z_L\vc b_q\vc c_q^{\mathsf T}$ & $=Y_{11}-Y_{12}Y_{21}/(Y_{22}+Z_L^{-1})$\\
+\code{sparams(Y, z0)} & $S=(E+z_0Y)^{-1}(E-z_0Y)$ & $S=S^{\mathsf T}$, $\|S\|<1$, $S_{11}=\frac{Z_{in}-z_0}{Z_{in}+z_0}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\code{Case.from\_model} writes the case of a built model. \code{case.py PATH -{}-csv DIR}: summary and the
+arrays as text (all digits). Test \code{mesh} (\code{test\_case.py}): patch, layered sphere (flat,
+curved), curved PIFA with sheet junctions, IBC and GIBC faces: $Z$, right-hand side and port current
+bitwise equal after write and read; PEC sphere in two parts = one part; JSON text; CSV equal to the arrays;
+network (Table~\ref{tab:network}): $Y_{11}=I/V$, reciprocity, series load, $S$.
+
+\section{STL to case}
+\label{sec:stl}
+\code{mesh\_core/mesh.py} (gmsh, PyPI wheel): \code{mesh(spec)} gives a case and its checks. The STL must be
+conforming (healthy mesh). Each named STL solid is one face; its normal side is \code{plus}.
+\begin{table}[H]
+\centering
+\caption{STL to case steps.}\label{tab:stl}
+\begin{tabular}{@{}lp{110mm}@{}}
+\toprule
+step & action\\
+\midrule
+1 & merge the STL files; remove duplicate nodes; \code{createTopology} (keeps the solid boundaries)\\
+2 & \code{classifySurfaces} (feature angle, default $40^\circ$) and \code{createGeometry}: patches that gmsh can parametrise; each patch belongs to one solid\\
+3 & size per face $h=\lambda/n$, $\lambda$ of the denser side, or the face's \code{h}; curves and points: the minimum of their surfaces\\
+4 & mesh (flat triangles); orient each triangle as the STL facet under its centroid (closest point)\\
+5 & \code{snap} (sphere or cylinder): vertices on it; curved: mid nodes = chord mid-points on it; else (\code{mid} \code{hermite}, Table~\ref{tab:hermite}) smooth nodes onto the STL surface and Hermite mid nodes (\code{mid} \code{stl}: on the facets); one mid per edge: snapped face first, else the common value, else straight\\
+6 & port: the vertices where two faces meet; ends $\vc a$, $\vc b$; interface: \code{Gap}; sheet: \code{Feed}, $v_n$ the flux of the unknowns that pair a triangle of face $a$ with one of face $b$, $Z\vc x=V\vc v/\eta_0$, $I=\vc v\cdot\vc x$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Curved from the STL alone (no snap, Table~\ref{tab:hermite}). For an edge $\vc a\vc b$ with unit normals $\hat{\vc n}_a$, $\hat{\vc n}_b$,
+$\hat{\vc m}=(\hat{\vc n}_a+\hat{\vc n}_b)/|\cdot|$, $\vc d=\vc b-\vc a$:
+\begin{equation}
+\vc x_{ab}=\tfrac12(\vc a+\vc b)+\delta\,\hat{\vc m},\qquad
+\delta=\tfrac18\Bigl(\frac{\vc d\cdot\hat{\vc n}_b}{\hat{\vc m}\cdot\hat{\vc n}_b}
+-\frac{\vc d\cdot\hat{\vc n}_a}{\hat{\vc m}\cdot\hat{\vc n}_a}\Bigr),\qquad |\delta|\le0.1|\vc d|,
+\label{eq:hermite}
+\end{equation}
+the mid point of the quadratic curve with the mean of the two end tangent conditions.
+\begin{table}[H]
+\centering
+\caption{Curved mesh from the STL: rules and results (sphere $\varepsilon_r=2.5$, $k_0=2$, curved $p=2$; far error).}\label{tab:hermite}
+\begin{tabular}{@{}p{38mm}p{100mm}@{}}
+\toprule
+item & rule or result\\
+\midrule
+facet under a point & exact closest facet (centroid tree, radius $d+R$; CAD facets of any size)\\
+corner normal & angle-weighted normals of the facets at the vertex within the feature angle (\code{angle} also sets the smoothing)\\
+node & a node of one face with one normal (no crease) moves onto the 6-node patch of its facet (Hermite mids); a move over 0.1 facet edge is refused\\
+normal & per triangle corner: Phong normal on the facet under a point just inside the triangle; corners of a node within the feature angle share their mean\\
+mid & Eq.~\eqref{eq:hermite} with the corner normals; per edge one value, else straight (crease, face boundary)\\
+safe & triangles with a curved Jacobian $\le0$ (7 points) get straight edges, until none is left\\
+STL level 2 (320 facets) & radius error: facets $1.8\cdot10^{-2}$, patch $9.8\cdot10^{-4}$; $n=6$: \code{stl} $3.6\cdot10^{-2}$, \code{hermite} $8.0\cdot10^{-5}$, snap $1.8\cdot10^{-4}$\\
+STL level 3 (1280 facets) & patch $1.8\cdot10^{-4}$; $n=9$: \code{stl} $8.8\cdot10^{-3}$, \code{hermite} $1.3\cdot10^{-5}$, snap $4.0\cdot10^{-5}$\\
+cube & nodes and mids stay on the faces ($10^{-16}$); edges straight\\
+CAD cylinder (12 two-facet strips) & caps planar ($10^{-12}$); side error 0.44 of the facet sag\\
+cost & linear in facets and triangles: +0.1\,s (20\,480 facets, 300 triangles), +1.9\,s (27\,500 triangles)\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Mesh checks (\code{check}). Fatal: the CLI exits 1.}\label{tab:meshcheck}
+\begin{tabular}{@{}lll@{}}
+\toprule
+check & fatal & note\\
+\midrule
+zero-area triangles, duplicate nodes & yes & non-conforming STL gives duplicates\\
+edges twice in one direction (per face) & yes & orientation\\
+open region boundary edges & yes & odd edge count per region; sheets excluded\\
+junction edges between parts & no & joined (Table~\ref{tab:junction})\\
+curved: Jacobian $\le 0$ & yes & 7 points per triangle\\
+min angle, max edge$/(\lambda/n)$, sagitta$/$chord & no & sagitta$/$chord $>0.1$: far route $+3$ rules\\
+\bottomrule
+\end{tabular}
+\end{table}
+Demo (no arguments): the \code{layered.py} default (coat $r=1$, $\varepsilon_r=2.5$; PEC core $r=0.6$, CFIE)
+from an STL of level-3 icospheres, snapped. Far-field error against the series: flat $p=1$, $n=10$:
+$3.9\cdot10^{-2}$; curved $p=1$: $9.8\cdot10^{-3}$; curved $p=2$, $n=6$: $1.6\cdot10^{-3}$; \code{layered.py} at equal size:
+$3.8\cdot10^{-2}$ (flat), $8.3\cdot10^{-3}$ (curved). Mesh time below 0.5\,s.
+Test \code{mesh\_gmsh} (\code{test\_mesh.py}; skipped without gmsh): these errors; orientation from a
+reversed STL; size against $n$; mid nodes on the facets; port line and its right-hand side against a
+\code{Gap}; interface Gap $Y$ = sheet Feed $Y$, $Y=-I/V$; open boundary fatal; junctions of Table~\ref{tab:junction}; CLI.
+
+\section{Mesh view}
+\label{sec:view}
+\code{mom\_core/view.py}: Matplotlib 3D view of engine surfaces, one colour per face of a \code{Model} or
+per part (surface, label, triangle mask). Curved triangles: each quadratic edge at four points.
+\code{cut} drops the triangles on one side, so nested surfaces show. Callers: \code{layered.py -{}-mesh},
+wizard view \code{mesh}, \code{conformal.py -{}-png}, \code{inset.py -{}-png}. Test in \code{model}: outlines (vertices, mid nodes;
+level-1 curved edges within $2\cdot10^{-3}$ of the unit sphere), counts with masks and cut.
+
+
+\chapter{Benchmarks}
+\label{ch:bench}
+\code{benchmark/}: problems with exact or external references. Reference for speed and accuracy
+against other kernels: PEC icosphere, RWG, $ka=4.5$, \code{L|nK}, frozen orders, one call per ordered pair
+(fill cost and thread scaling: Table~\ref{tab:bench}).
+
+\section{Solve modes}
+\label{sec:bench}
+\code{benchmark/sphere/icosphere.py} solves the PEC sphere with the formulations of
+Table~\ref{tab:benchmode} (\code{-{}-form}) and compares the result with the Mie series. Fill and fields: the shared engine of Section~\ref{sec:engine}.
+
+\paragraph{Basis.} Raviart--Thomas functions of degree $p$ on each flat triangle, by the Piola map
+of the reference triangle. Edge $l$ carries $p$ functions: unit outward normal component at Gauss
+point $q$ of the edge, zero at the other points and on the other edges. Two triangles share these
+points, so the normal component is continuous. Each triangle also has $p(p-1)$ interior functions
+(zero normal component). Unknowns: $N=\tfrac32 T p+T p(p-1)$ for $T$ triangles. $p=1$ is RWG
+(\code{fam} 1); $p=2,3$ are caller tables (\code{fam} 0).
+\begin{table}[H]
+\centering
+\caption{Controls.}\label{tab:benchctl}
+\begin{tabular}{@{}p{50mm}p{78mm}p{26mm}@{}}
+\toprule
+option & control & default\\
+\midrule
+\code{-{}-level} & icosphere level; $T=20\cdot4^{level}$ & 2\\
+\code{-{}-p} & basis degree 1 to 3 & 1\\
+\code{-{}-form} & \code{L}, \code{nK}, \code{L|nK} & \code{L|nK}\\
+\code{-{}-alpha} & CFIE $\alpha$ & 0.5\\
+\code{-{}-ka}, \code{-{}-freq}, \code{-{}-radius} & $k_0a$, or frequency [Hz] and radius $a$ [m] & 4.5, ---, 1\\
+\code{-{}-eps} & relative permittivity of the medium; $\mathrm{Im}>0$: loss & 1\\
+\code{-{}-dir}, \code{-{}-pol} & $\theta$, $\phi$ of $\hat{\vc d}$; angle of $\hat{\vc e}$ from $\hat{\boldsymbol\theta}$ [deg] & 0 0, 0\\
+\code{-{}-order} & 0: frozen orders; $>0$: that order (Chapter~\ref{ch:orders}); $-1$: fast preset (Section~\ref{sec:fast}) & 0\\
+\code{-{}-truth} & entry error against an order ($\ge0$) & ---\\
+\code{-{}-solver}, \code{-{}-tol}, \code{-{}-restart} & LU or GMRES; GMRES residual and restart & LU, $10^{-6}$, 100\\
+\code{-{}-threads} & fill (OpenMP) and BLAS threads & 1\\
+\code{-{}-lib} & library under test, e.g.\ SSE2 or AVX2 + FMA build & \code{lib/}\\
+\code{-{}-out}, \code{-{}-compare} & write a result file; compare result files & ---\\
+\code{-{}-check} & self check (ctest \code{benchmark}) & ---\\
+\bottomrule
+\end{tabular}
+\end{table}
+Medium: $k=k_0\sqrt{\varepsilon_r}$, $\eta=\eta_0/\sqrt{\varepsilon_r}$. Mie frame: $x'=\hat{\vc e}$,
+$z'=\hat{\vc d}$. Cuts: E plane ($x'z'$, co-polar $\hat{\boldsymbol\theta}'$) and H plane ($y'z'$,
+co-polar $-\hat{\vc x}'$), $\theta'=0^\circ$ to $180^\circ$ in steps of $1^\circ$.
+
+\paragraph{Measures.} $F$: co-polar far-field amplitude, $\vc E^s\simeq F\,e^{\ii kr}/r$, $E_0=1$;
+$\sigma=4\pi|F|^2$. Over the 362 cut points and over the mesh:
+\begin{equation}
+e_{dB}=\Big[\overline{\big(10\log_{10}\sigma/\sigma_{Mie}\big)^2}\Big]^{1/2},\quad
+e_F=\frac{\|F-F_{Mie}\|_2}{\|F_{Mie}\|_2},\quad
+e_J=\frac{\|\vc J-\vc J_{Mie}\|_{L^2(S_h)}}{\|\vc J_{Mie}\|_{L^2(S_h)}}.
+\label{eq:benchErr}
+\end{equation}
+$\vc J_{Mie}$: the Mie current at $\vc x/|\vc x|$, tangential part on the facet; $36$-point rule
+per triangle. Timing: fill (pairs, assembly), excitation, solve; $\mu$s per pair = pair seconds
+over $T^2$.
+
+\paragraph{Other codes.} PEAKMOM uses $e^{-\ii\omega t}$. A code with $e^{+j\omega t}$ solves the
+same physical problem with conjugate values: $X_{+j}=\overline{X_{-i}}$ for $k$, $\varepsilon_r$,
+$V$, $I$ and $F$; $\sigma$, $e_{dB}$, $e_F$, $e_J$ do not change. It writes
+\code{time = exp(+jwt)}; \code{-{}-compare} conjugates its columns.
+\begin{table}[H]
+\centering
+\caption{Result file (text).}\label{tab:benchfile}
+\begin{tabular}{@{}lp{110mm}@{}}
+\toprule
+part & content\\
+\midrule
+header & one line per key: \code{\# key = value}; complex values as two numbers. Keys: format, code,
+version, library, time, cpu, level, triangles, radius, p, unknowns, form, alpha, ka, eps\_r, k,
+dir\_deg, pol\_deg, order, solver, tol, iterations, threads, fill\_s, pairs\_s, assembly\_s,
+excitation\_s, solve\_s, us\_per\_pair, rcs\_rms\_db, far\_l2, current\_l2\\
+rows & \code{plane theta\_deg re\_F im\_F re\_F\_mie im\_F\_mie}; plane 0: E, 1: H\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Baseline.} \code{icosphere.py -{}-level 1,2,3 -{}-p 1,2,3 -{}-form 'L,nK,L|nK' -{}-ka 4.5}:
+\begin{table}[H]
+\centering
+\caption{Baseline: $ka=4.5$, LU, 1 thread, frozen orders, AVX2 + FMA, gfortran 13.3, Xeon 2.3\,GHz,
+library of commit 576d633. Fill and solve in seconds; $\mu$s per pair of \code{L|nK}; $e_{dB}$, $e_J$ of
+\eqref{eq:benchErr} ($e_J$: \code{L|nK}).}\label{tab:benchbase}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rrrrrrrrrrrr@{}}
+\toprule
+& & & \multicolumn{3}{c}{fill} & & & \multicolumn{3}{c}{$e_{dB}$} & \\
+\cmidrule(lr){4-6}\cmidrule(lr){9-11}
+level & $p$ & $N$ & \code{L} & \code{nK} & \code{L|nK} & $\mu$s & solve & \code{L} & \code{nK} & \code{L|nK} & $e_J$\\
+\midrule
+1 & 1 & 120 & 0.11 & 0.18 & 0.18 & 27.9 & 0.00 & 1.318 & 2.483 & 1.852 & 0.515\\
+1 & 2 & 400 & 0.22 & 0.40 & 0.42 & 65.3 & 0.01 & 1.413 & 1.413 & 1.399 & 0.199\\
+1 & 3 & 840 & 0.58 & 0.92 & 0.96 & 147.0 & 0.03 & 1.395 & 1.397 & 1.393 & 0.178\\
+2 & 1 & 480 & 0.42 & 0.76 & 0.81 & 7.8 & 0.01 & 0.375 & 0.719 & 0.542 & 0.263\\
+2 & 2 & 1\,600 & 1.12 & 1.85 & 2.07 & 19.4 & 0.16 & 0.349 & 0.335 & 0.349 & 0.052\\
+2 & 3 & 3\,360 & 3.34 & 4.98 & 6.15 & 57.0 & 1.33 & 0.348 & 0.348 & 0.348 & 0.064\\
+3 & 1 & 1\,920 & 3.20 & 5.37 & 6.19 & 3.6 & 0.27 & 0.091 & 0.190 & 0.138 & 0.131\\
+3 & 2 & 6\,400 & 12.17 & 17.04 & 21.86 & 12.3 & 8.84 & 0.088 & 0.077 & 0.088 & 0.013\\
+3 & 3 & 13\,440 & 37.74 & 45.65 & 66.90 & 36.3 & 82.79 & 0.087 & 0.087 & 0.087 & 0.029\\
+\bottomrule
+\end{tabular}
+\end{table}
+At $p\ge2$ the flat facets, not the basis, set the error: on the same facets refined
+four times, the far field of $p=1,2,3$ converges (\code{-{}-check}), but $e_{dB}$ against Mie
+stays the same at each level.
+
+\section{Layered sphere}
+\label{sec:layered}
+\code{sphere/layered.py}: concentric layers (radius, $\varepsilon_r$, $\mu_r$, icosphere level or gmsh), the
+innermost dielectric, PEC, PMC or IBC (layer key \code{z}); a layer key \code{sheet} makes its
+interface a GIBC face; \code{z}, \code{sheet} as a case face $z$ (Table~\ref{tab:case}); plane wave and electric or magnetic dipoles in any region. Each
+interface is a face of Table~\ref{tab:faces}. Reference \code{sphere/series.py}: per $n$ and wave type
+(TE, TM) one system for the region coefficients; tangential $\vc E$, $\vc H$ continuous; PEC: E rows only,
+PMC: H rows only; IBC core: E row $-c\,Z_s$ H row, $c=i$ (TE), $-i$ (TM); sheet $Z$: the two rows become
+$E_a=c(Z_{11}H_a-Z_{12}H_b)$, $E_b=c(Z_{21}H_a-Z_{22}H_b)$; primary waves of the sources as known columns; solved in \code{mpmath}. Terms of order
+$n$ stop when $|h_n|>10^{250}$ at an interface or a source (fields within about one cell of a dipole
+near an interface lose digits).
+\begin{table}[H]
+\centering
+\caption{Layered sphere: default case (\code{python3 layered.py}): $k_0=2$, layer $r=1$, $\varepsilon_r=2.5$;
+PEC core $r=0.6$, CFIE $\alpha=0.5$; plane wave $\hat{\vc z}$ and electric dipole $\hat{\vc z}$ at
+$\rho=0.8$; far: relative L2 error; near: $\max|\Delta\vc E|/\max|\vc E|$ at probes in each region;
+frozen orders, 4 threads.}\label{tab:layered}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+mesh & level & $N$ & far & near & fill [s]\\
+\midrule
+flat, $p=1$ & 1 & 360 & $9.6\cdot10^{-2}$ & $1.6\cdot10^{-1}$ & 0.2\\
+flat, $p=1$ & 2 & 1\,440 & $2.4\cdot10^{-2}$ & $9.7\cdot10^{-3}$ & 1.2\\
+flat, $p=1$ & 3 & 5\,760 & $6.1\cdot10^{-3}$ & $3.6\cdot10^{-3}$ & 12.4\\
+curved, $p=1$ & 1 & 360 & $4.9\cdot10^{-2}$ & $1.1\cdot10^{-1}$ & 1.2\\
+curved, $p=1$ & 2 & 1\,440 & $8.6\cdot10^{-3}$ & $1.0\cdot10^{-2}$ & 6.9\\
+curved, $p=2$ & 1 & 1\,200 & $1.5\cdot10^{-3}$ & $1.6\cdot10^{-2}$ & 2.8\\
+curved, $p=2$ & 2 & 4\,800 & $6.6\cdot10^{-5}$ & $5.2\cdot10^{-4}$ & 19.2\\
+\bottomrule
+\end{tabular}
+\end{table}
+\code{-{}-mesher gmsh -{}-n} $n$: each layer is one STL solid (icosphere level 3), meshed by Section~\ref{sec:stl}
+at $h=\lambda/n$ and snapped to its sphere. An unstructured mesh needs about three times the $N$ of the
+icosphere for the same error; a gmsh mesh of the CAD sphere (OpenCASCADE) gives the same as the STL path
+(flat $p=1$, $N\approx5\,800$: $1.9\cdot10^{-2}$), so the cause is the mesh, not the STL.
+\begin{table}[H]
+\centering
+\caption{Default case, gmsh mesher; columns as Table~\ref{tab:layered}.}\label{tab:layeredgmsh}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+mesh & $n$ & $N$ & far & near\\
+\midrule
+flat, $p=1$ & 10 & 2\,844 & $3.9\cdot10^{-2}$ & $1.7\cdot10^{-2}$\\
+flat, $p=1$ & 20 & 10\,941 & $1.0\cdot10^{-2}$ & $3.9\cdot10^{-3}$\\
+curved, $p=1$ & 10 & 2\,844 & $9.8\cdot10^{-3}$ & $5.8\cdot10^{-3}$\\
+curved, $p=2$ & 6 & 3\,510 & $1.6\cdot10^{-3}$ & $1.9\cdot10^{-3}$\\
+curved, $p=2$ & 10 & 9\,480 & $1.8\cdot10^{-4}$ & $1.3\cdot10^{-4}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Test \code{layered} (\code{test\_layered.py}): series against Mie ($10^{-11}$) and literals of the
+two-interface coated series of Section~\ref{sec:cv-coated} ($10^{-12}$); interface conditions; free-space
+limit; MoM against the series. The series inverts by Gauss-Jordan without an absolute pivot test: a thin
+lossy film gives pivots far below 1 with full relative accuracy (\code{mp.inverse} fails at $n=47$).
+
+Coated sphere: \code{-{}-spec coated.json} (Section~\ref{sec:cv-coated}). Impedance faces:
+\code{ibc.json} ($k_0=1.3$, $r=1$, $Z_s=150-150i$), \code{gibc.json} (sheet, Stack $\sigma=100$, $t=0.01$);
+plane wave. Table~\ref{tab:layeredimp}: both meshers; coated far error only (its probes sit in the film, at
+the dipole).
+\begin{table}[H]
+\centering
+\caption{Coated, IBC and GIBC specs: icosphere level $\ell$ against gmsh $n$; far error, CFIE.}\label{tab:layeredimp}
+\begin{tabular}{@{}llrrlrr@{}}
+\toprule
+spec & mesh & $\ell$ & $N$ & far & $n$, $N$ (gmsh) & far (gmsh)\\
+\midrule
+coated & flat, $p=1$ & 3 & 7\,680 & $7.1\cdot10^{-3}$ & 10, 14\,874 & $8.4\cdot10^{-3}$\\
+coated & curved, $p=2$ & 2 & 6\,400 & $4.2\cdot10^{-3}$ & 5, 13\,040 & $1.1\cdot10^{-3}$\\
+IBC & flat, $p=1$ & 3 & 1\,920 & $6.3\cdot10^{-3}$ & 28, 1\,551 & $8.3\cdot10^{-3}$\\
+IBC & curved, $p=2$ & 1 & 400 & $1.5\cdot10^{-3}$ & 6, 250 & $4.8\cdot10^{-3}$\\
+GIBC & flat, $p=1$ & 3 & 3\,840 & $4.1\cdot10^{-3}$ & 28, 3\,102 & $5.2\cdot10^{-3}$\\
+GIBC & curved, $p=2$ & 1 & 800 & $1.0\cdot10^{-3}$ & 6, 500 & $3.2\cdot10^{-3}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Sphere wizard}
+\label{sec:wizard}
+\code{sphere/wizard.py}: a window (tkinter, matplotlib) that writes the spec of Section~\ref{sec:layered}
+in GHz and mm, runs MoM and the series in a worker thread and plots both. \code{-{}-png} runs a spec
+without a window.
+\begin{table}[H]
+\centering
+\caption{Wizard tabs.}\label{tab:wizard}
+\begin{tabular}{@{}lp{130mm}@{}}
+\toprule
+tab & content\\
+\midrule
+Problem & frequency; background; layers outer to inner (radius, dielectric/PEC/PMC/IBC, $\varepsilon_r$, $\mu_r$, IBC $Z_s$, sheet, level); core equation; cross-section sketch (sheet: red ring)\\
+Sources & plane wave ($\theta$, $\phi$, polarisation); electric or magnetic dipoles ($\rho$, $\phi$, $z$, complex $\vc p$, amplitude)\\
+Advanced & flat or curved, $p$, order (0 frozen, $-1$ fast), CFIE $\alpha$, threads, near-field grid and plane\\
+Results & bistatic RCS (plane wave only) or $|\vc F|^2$ cuts $\phi=0,90^\circ$; $|\vc E|$ on the $x$ axis; $|\vc E|$ maps and error map; mesh (Section~\ref{sec:view}); errors and times\\
+\bottomrule
+\end{tabular}
+\end{table}
+Sheet text (GIBC on the layer surface, de-embedded by the inner medium): $R$ in $\Omega$ (resistive), or
+layers \code{eps, mu, sigma, t; ...} from outside ($\sigma$ in S/m, $t$ in mm); dielectric layers only. IBC
+core with a conducting foil, curved $p=2$: $1.9\cdot10^{-3}$ against the series.
+Test \code{wizard} (\code{test\_wizard.py}): spec conversion, results against the series; plots with
+matplotlib; the window with tkinter and a display.
+
+\section{Conformal PIFA}
+\label{sec:pifa}
+\code{pifa/conformal.py}: the PIFA of Table~\ref{tab:cv-pifa} as one PEC sheet face (EFIE) of the region
+model, flat (planar entries) or curved triangles. Wall and feed strip join the sheets at junctions. Delta
+gap $V=1$: $Z\vc x=V\vc v/\eta_0$, $v_n$ the flux of unknown $n$ from ground to strip;
+$Z_{in}=V/(\vc v\cdot\vc x)$. Gain $4\pi|\vc F|^2/(2\eta_0P_{in})$ from \code{far}; power check by a
+$16\times32$ product rule. \code{-{}-png}: mesh, gain cuts $\phi=0,90^\circ$, gain change against the last run.
+\begin{table}[H]
+\centering
+\caption{PIFA, default size 0.06 (\code{python3 conformal.py -{}-p 1,2}), 178 triangles, frozen orders,
+4 threads. $P_{rad}/P_{in}=1$ to 6 digits in all rows.}\label{tab:pifa}
+\begin{tabular}{@{}lrrlr@{}}
+\toprule
+mesh & $p$ & $N$ & $Z_{in}$ [$\Omega$] & fill [s]\\
+\midrule
+flat & 1 & 244 & $9.164+7.793\,\ii$ & 0.12\\
+flat & 2 & 844 & $8.820+9.079\,\ii$ & 0.32\\
+curved & 1 & 244 & $8.890+7.394\,\ii$ & 2.4\\
+curved & 2 & 844 & $8.565+8.700\,\ii$ & 5.7\\
+\bottomrule
+\end{tabular}
+\end{table}
+\code{-{}-mesher gmsh}: STL solids ground, plate, wall, strip; ground and plate snapped to their cylinders;
+$h$ = size, size/2 on plate, wall and strip; port between ground and strip (\code{Feed}). Both meshes tend to
+the same $Z_{in}$; the grid, aligned across the gap, is better at equal $N$.
+\begin{table}[H]
+\centering
+\caption{PIFA, flat $p=1$: grid against gmsh mesh.}\label{tab:pifagmsh}
+\begin{tabular}{@{}rrlrl@{}}
+\toprule
+size & $N$ grid & $Z_{in}$ grid [$\Omega$] & $N$ gmsh & $Z_{in}$ gmsh [$\Omega$]\\
+\midrule
+0.06 & 244 & $9.16+7.79\,\ii$ & 507 & $11.57+12.30\,\ii$\\
+0.03 & 942 & $8.47+8.31\,\ii$ & 1\,602 & $8.49+8.67\,\ii$\\
+0.015 & 3\,160 & $8.01+8.03\,\ii$ & 5\,909 & $7.87+8.11\,\ii$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Test \code{pifa} (\code{test\_conformal.py}): $Z_{in}$ at size 0.1 against the prototype
+(\code{benchmark/curved/pifa.py}): curved $10^{-11}$; flat $10^{-7}$ (planar against curved entries with
+flat mid nodes); power check $10^{-8}$; threads bitwise.
+
+\section{Inset-fed patch}
+\label{sec:patch}
+\code{patch/inset.py}: example 1 of the author's PS-GIBC solver (reference, system T). Substrate box $18\times16\times1.2$\,mm,
+$\varepsilon_r=2.2(1+0.02\,\ii)$, air outside. Copper as PEC, or \code{-{}-copper} $t$ (mm): GIBC Stack
+$\sigma=5.8\cdot10^4$\,S/mm (Table~\ref{tab:ifimp}; $|Z|=0.036\,\Omega$): ground (bottom face), patch $10\times12$ with
+two inset slots $3\times1$, feed line 2\,mm wide, strip on the wall $x=0$. One interface
+(Table~\ref{tab:interface}); gap across the wall strip at $z=0.6$, $V=1$ (Eqs.~\eqref{eq:gapM},
+\eqref{eq:gapKL}). Mesh: the closed box surface on lines through every edge of the copper and the cut;
+each interval in equal cells of at most \code{-{}-cell} in $x,y$ and 0.6\,mm in $z$; cells 1 and 0.5\,mm give
+the reference 2136 and 7728 edges. Outputs over $P_{in}$: radiated power (far field, $16\times32$ rule) and
+substrate loss $\tfrac12\omega\varepsilon_0\Im\varepsilon_r\int|\vc E|^2dV$ ($36\times32\times8$ Gauss points).
+\code{-{}-png}: mesh, $Y_{in}$ against $k_0$ or against the cell. \code{-{}-no-power}: $Y_{in}$ only.
+Reference values: $e^{+j\omega t}$, here conjugated.
+\begin{table}[H]
+\centering
+\caption{Patch at $k_0=0.195$/mm (9.30\,GHz), \code{-{}-cell 1,0.75,0.6,0.5,0.4}: frozen orders, 4 threads,
+LU in place (0.4\,mm: 9.9\,GB); cell in mm. Reference: system T, copper $\sigma=5.8\cdot10^7$\,S/m (copper loss 0.008 of
+$P_{in}$). Power over $P_{in}$. Limit: first-order line through the 3 finest meshes; all 5: $19.15-15.41\,\ii$.}\label{tab:patch}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrlllrrrr@{}}
+\toprule
+cell & $N$ & $Y_{in}$ [mS] & reference & $P_{rad}$, $P_{sub}$ & fill & solve & post & total [s]\\
+\midrule
+1 & 4138 & $13.82-13.02\,\ii$ & $13.68-13.01\,\ii$ & 0.656, 0.239 & 9 & 1 & 10 & 20\\
+0.75 & 8506 & $15.62-13.66\,\ii$ & & 0.672, 0.247 & 30 & 8 & 16 & 54\\
+0.6 & 12390 & $16.30-14.07\,\ii$ & & 0.673, 0.247 & 61 & 27 & 24 & 112\\
+0.5 & 15192 & $16.46-14.13\,\ii$ & $16.32-14.06\,\ii$ & 0.672, 0.247 & 96 & 38 & 26 & 160\\
+0.4 & 24894 & $16.95-14.48\,\ii$ & & 0.679, 0.254 & 258 & 160 & 39 & 457\\
+limit & & $18.19-15.26\,\ii$ & $18.97-15.11\,\ii$ & & & & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Copper $t=35\,\mu$m (GIBC film, Eq.~\eqref{eq:msheet}) against PEC (side currents), $k_0=0.195$/mm. The two
+forms differ by the gap current (Table~\ref{tab:gapform}); zero-impedance film, 1\,mm: $15.54-13.87\,\ii$ (copper
+$-0.7$\,\%). The reference is near the PEC side form: copper is 13\,\% (1\,mm) and 4\,\% (0.5\,mm) above it
+(gap current, Table~\ref{tab:gapform}).
+Copper loss: drop of $P_{rad}+P_{sub}$ from the zero-impedance film.}\label{tab:patchcu}
+\begin{tabular}{@{}llll@{}}
+\toprule
+cell & PEC & copper & reference\\
+\midrule
+1 & $13.82-13.02\,\ii$ & $15.43-13.87\,\ii$ & $13.68-13.01\,\ii$\\
+0.5 & $16.46-14.13\,\ii$ & $17.03-14.01\,\ii$ & $16.32-14.06\,\ii$\\
+loss (1) & -- & 0.008 & 0.008\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Sweep per mesh (\code{-{}-k 0.185,... -{}-no-power}): conductance $G=\Re Y_{in}$ [mS]; reference: system T.
+Cells 0.75, 0.6\,mm lie between the 1 and 0.5\,mm rows.}\label{tab:patchsweep}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+$k_0$ [1/mm] & 0.185 & 0.19 & 0.1925 & 0.195 & 0.1975 & 0.2 & 0.205\\
+\midrule
+1\,mm & 7.06 & 13.65 & 15.24 & 13.82 & 11.29 & 9.21 & 7.14\\
+ref., 1\,mm & 7.1 & 13.6 & 15.1 & 13.7 & 11.2 & 9.2 & 7.2\\
+0.5\,mm & 6.01 & 12.23 & 15.69 & 16.46 & 14.25 & 11.37 & 7.70\\
+ref., 0.5\,mm & 6.1 & 12.3 & 15.6 & 16.3 & 14.1 & 11.3 & 7.7\\
+0.4\,mm & & 12.04 & 15.73 & 16.95 & 14.92 & 11.91 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+\code{-{}-mesher gmsh}: STL solids \code{diel}, \code{cu}, and the wall strip below and above the cut
+(\code{strip\_lo}, \code{strip\_hi}) from the 2\,mm box grid; one interface; $h$ = cell on every face; port
+between the two strip solids (\code{Gap}). $G$ grows with refinement as in the reference; the power sum is
+closer to 1 than on the grid.
+\begin{table}[H]
+\centering
+\caption{Patch, $k_0=0.195$: grid against gmsh mesh. Sum: radiated plus substrate power over $P_{in}$.}\label{tab:patchgmsh}
+\begin{tabular}{@{}rrlrrlrl@{}}
+\toprule
+cell & $N$ grid & $Y_{in}$ grid [mS] & sum & $N$ gmsh & $Y_{in}$ gmsh [mS] & sum & reference\\
+\midrule
+2 & 1\,586 & $9.63-15.27\,\ii$ & 0.819 & 1\,686 & $12.41-10.44\,\ii$ & 0.878 & --\\
+1 & 4\,138 & $13.82-13.02\,\ii$ & 0.894 & 5\,042 & $14.82-14.04\,\ii$ & 0.973 & $13.68-13.01\,\ii$\\
+0.5 & -- & -- & -- & 18\,958 & $17.04-14.99\,\ii$ & -- & $16.32-14.06\,\ii$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Test \code{patch} (\code{test\_inset.py}): the reference mesh counts; equal media: block $\vc J_1$--$\vc J_2$
+zero, $\vc J_1+\vc J_2$ equal to the PEC sheet with a delta gap ($10^{-10}$); the line current alone: near field at
+$10^6$\,mm equal to its far field ($\vc E$, $\vc H$; $10^{-4}$; the end charges keep $\vc H$ transverse);
+cells 2\,mm: frozen $Y_{in}$ and power split ($10^{-8}$); CLI; \code{-{}-no-power} gives the same $Y_{in}$; figures. $G$ converges from below, about first order in
+the cell; the fill grows as the triangles squared, the LU as $N^3$.
+
+
+\section{Fast preset against frozen}
+\label{sec:ladder}
+\code{-{}-order -1}: the fast preset of Section~\ref{sec:fast}. At $ka=4.5$, $2\lambda>2a$: no pair
+reaches the 3-point band.
+\begin{table}[H]
+\centering
+\caption{Level 3, $p=1$, $ka=4.5$, 1 thread. Entry error: $\max|Z-Z^*|/\max|Z^*|$, $Z^*$ frozen (order 32 at
+levels 1, 2 gives the same order of magnitude). $e_{dB}$, $e_F$ of \eqref{eq:benchErr}.}\label{tab:ladderres}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+mode & orders & $\mu$s per pair & entry error & $e_{dB}$ & $e_F$\\
+\midrule
+\code{L} & frozen & 1.93 & $<10^{-6}$ & 0.0910 & 0.0113\\
+ & fast & 1.07 & $3.6\cdot10^{-4}$ & 0.0913 & 0.0113\\
+\code{nK} & frozen & 3.48 & $<10^{-6}$ & 0.1895 & 0.0264\\
+ & fast & 1.48 & $7.6\cdot10^{-6}$ & 0.1898 & 0.0265\\
+\code{L|nK} & frozen & 3.95 & $<10^{-6}$ & 0.1380 & 0.0160\\
+ & fast & 1.70 & $9.2\cdot10^{-5}$ & 0.1380 & 0.0160\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Fast preset under stress, 1 thread. Entry error against order 32 (plates) or frozen (sphere
+$ka=12$); RCS: RMS dB of the fast far field against frozen (sphere) or order 32 (plates).}\label{tab:faststress}
+\begin{tabular}{@{}p{70mm}rrrr@{}}
+\toprule
+case & \multicolumn{2}{c}{$\mu$s per pair} & entry & RCS\\
+ & frozen & fast & error & change [dB]\\
+\midrule
+sphere level 4, $ka=12$, \code{L|nK} (reaches 3-point band) & 2.54 & 1.39 & $9.9\cdot10^{-5}$ & 0.0001\\
+sphere level 3, $ka=2.744$ (resonance), \code{L} & 1.98 & 1.03 & $3.5\cdot10^{-4}$ & 0.0001\\
+\quad \code{nK} & 3.39 & 1.50 & $7.6\cdot10^{-6}$ & 0.0046\\
+\quad \code{L|nK} & 3.41 & 1.78 & $8.7\cdot10^{-5}$ & 0.0001\\
+plate $1\lambda$, $10\times100$ cells, aspect 10, \code{L} & 9.30 & 1.27 & $7.2\cdot10^{-3}$ & 0.0009\\
+plate $1\lambda$, $5\times200$ cells, aspect 40, \code{L} & 21.63 & 2.43 & $4.4\cdot10^{-2}$ & 0.0019\\
+\bottomrule
+\end{tabular}
+\end{table}
+Sphere rows: RCS change is the change of $e_{dB}$ against Mie. Thin triangles raise the entry error of
+the fast preset to $10^{-2}$; the RCS still moves by $<0.002$\,dB.
+
 
 \end{document}
