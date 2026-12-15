@@ -740,7 +740,8 @@ contains
 
 !=========================================================================================
 ! md(a, b, id) = M^d_ab = int_pv s1^a s2^b (w^2 + |s|^2)^(d/2) ds, d = 2 id - 11, for
-! lo(id) <= a + b <= hi(id) (M^d_00 for d >= -3; eq:m00, eq:mab, eq:cv-jdown); rest unset.
+! lo(id) <= a + b <= hi(id) (M^d_00 for d >= -3; eq:m00, eq:mab, eq:cv-jdown); others
+! not set.
 
   pure subroutine pm_cnear_static(pv, w, lo, hi, md)
     implicit none
@@ -808,7 +809,7 @@ contains
         pq(d) = pq(d - 2)*rm*rm
       end do
       jt = 0
-      ! J^d_0: log at d = -1, up by eq:j0, down by series or recurrence (eq:cv-jdown).
+      ! J^d_0: logarithm at d = -1, up by (5.9), down by series or recurrence (12.14).
       jt(0, 4) = pm_flog(merge((sp + rp)/max(sm + rm, tiny(1.0_dp)), &
            merge((rm - sm)/max(rp - sp, tiny(1.0_dp)), &
            (sp + rp)*(rm - sm)/max(r2, tiny(1.0_dp)), sp.le.0.0_dp), sm.ge.0.0_dp))
@@ -906,7 +907,7 @@ contains
          dot_product(r(:, 1), r(:, 3))*rn(2) + dot_product(r(:, 2), r(:, 3))*rn(1)
     om = 2*pm_fatan2(num, den)
 
-    ! M^d_00 = omega / w at d = -3, then up; other moments down in d (eq:mab).
+    ! M^d_00 = omega / w at d = -3, then up; other moments down in d (5.13).
     md(0, 0, 4) = om/w
     md(0, 0, 5) = ps(4) - w*om
     do id = 6, nd

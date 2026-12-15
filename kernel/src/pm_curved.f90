@@ -2064,7 +2064,7 @@ contains
       gi(s) = ei(s)*ri
     end do
     if (iand(ops, 14).ne.0) then
-      ! grad g = -kappa D, D = y - x, kappa = (1 - ik r) g / r^2 (eq:cv-grad).
+      ! grad g = -kappa D, D = y - x, kappa = (ik r - 1) g / r^2 (eq:cv-grad).
       do s = 1, nl
         ri = 1/r(s)
         a = (1 + aimag(k)*r(s))*ri*ri
