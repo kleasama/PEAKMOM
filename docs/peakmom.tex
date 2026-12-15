@@ -2492,7 +2492,7 @@ gives a half (its edge function $l$, sign $s$). No line charge in any region:
 \end{equation}
 $H_r^X$: the $X$ halves with a side ($\sigma\ne0$) in $r$. Junction functions: a $\pm1$ basis of the null
 space (exact rational elimination), $p$ per basis vector (Gauss point $q$ along the global edge direction),
-numbered after all sets; a set triangle gets an extra slot row if its slot is taken. Open sheets and MFIE, CFIE GIBC faces are refused at junction edges. MFIE, CFIE (PEC, PMC): only at a seam of two faces with equal type, \code{ie} and $\alpha$ in the region; other junction edges are refused (the half test functions of unequal rows leave a line term; a CFIE half beside an EFIE half: far error 0.3 on the two-part sphere). IBC, GIBC rim rules: table. Curved: one mid node per edge (Section~\ref{sec:stl}).
+numbered after all sets; a set triangle gets an extra slot row if its slot is taken. Open sheets and MFIE, CFIE GIBC faces are refused at junction edges. MFIE, CFIE (PEC, PMC) halves: a half function tested by its own row leaves a line term; equal rows on the two halves in the region (type, \code{ie}, $\alpha$) cancel it. Unequal rows: the halves move to a seam set (\code{\_seam}: the currents of the set, EFIE row, no unknowns of its own), so the junction function takes the E-field row (PMC: H-field) on every half. IBC, GIBC rim rules: table. Curved: one mid node per edge (Section~\ref{sec:stl}).
 \begin{table}[H]
 \centering
 \caption{Junction functions per edge and checks (k$_0=2$; far error relative L2).}\label{tab:junction}
@@ -2507,6 +2507,7 @@ PEN and PEC in one interface (rim) & 1 J & PEC rim at a part edge: two parts = o
  & & gmsh, fictitious disc: Mie $4.1\cdot10^{-2}$ (uncut $3.9\cdot10^{-2}$); curved $p=1$: $7.3\cdot10^{-4}$ ($5.6\cdot10^{-4}$)\\
  & & gmsh hemispheres $\varepsilon_r$ 2.5, 4: reciprocity $10^{-12}$, optical theorem $2\cdot10^{-5}$\\
 PEN dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$; test bound $3\cdot10^{-2}$)\\
+PEC halves, unequal rows & as one part & sphere halves EFIE $|$ CFIE: series $1.5\cdot10^{-3}$ (one part $1.5\cdot10^{-3}$; own rows 0.32); EFIE $|$ MFIE $2.1\cdot10^{-3}$; CFIE 0.5 $|$ 0.2 $1.6\cdot10^{-3}$; $k_0=2.744$ (interior resonance): cond $3.7\cdot10^2$ (EFIE $1.5\cdot10^4$); curved $p=2$, $k_0=1.5$\\
 PEN and IBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:ifimp})\\
 PEN and GIBC film (rim) & 1 J, 1 M & shielding: as IBC; mean + sheet: mean sets continue, no sheet flux (Eq.~\eqref{eq:msheet}); 3D cap (Table~\ref{tab:rim})\\
 \bottomrule

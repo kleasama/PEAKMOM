@@ -307,6 +307,7 @@ class _Set:
         self.ms = None                  # sheet set of a film in an interface (_film): (a, mean J, mean M)
         self.ops = None                 # its operators (_npops)
         self.rows = 'field'             # coefficient rows (ROWS): 'field', 'gram' (bc) or 'sheet' (zsh)
+        self.seam, self.base = None, None  # MFIE, CFIE set: its seam set (_seam); seam set: its set
 
 
 class Model:
@@ -545,7 +546,8 @@ class Model:
             sb = [s for rr, s, _ in B.sides if rr == r and s]
             if not sb:
                 continue
-            self.coef[r, a, b, :6] = self._pair(A, B, r, sa[0]*sb[0], sa[1], a == b)
+            same = (a if A.base is None else A.base) == (b if B.base is None else B.base)
+            self.coef[r, a, b, :6] = self._pair(A, B, r, sa[0]*sb[0], sa[1], same)
             if A.mown == b:                                 # E_t = tau n x M on the side of A
                 self.coef[r, a, b, IK] += sa[1]
             if B.zmap:                                      # m of B's side (RT projection): K jump, E_t
@@ -632,11 +634,12 @@ class Model:
         for hs in halves.values():
             sides = [{r: s for r, s, _ in self.sets[c].sides if s} for c, _, _, _ in hs]
             regions = sorted({r for sd in sides for r in sd})
-            for r in regions:                                  # MFIE, CFIE: only a seam of two equal faces
+            for r in regions:                                  # unequal rows with MFIE, CFIE: EFIE-tested halves
                 fs = [self.sets[c].face for (c, _, _, _), sd in zip(hs, sides) if r in sd]
                 ie = {(F.type, F.ie, F.alpha if F.ie == 'CFIE' else 0) for F in fs}
-                assert (len(fs) == 2 and len(ie) == 1) or not {'MFIE', 'CFIE'} & {F.ie for F in fs}, \
-                    'MFIE, CFIE at a junction edge (allowed: seam of two faces with equal type, ie, alpha)'
+                if {'MFIE', 'CFIE'} & {F.ie for F in fs} and not (len(fs) == 2 and len(ie) == 1):
+                    hs[:] = [(self._seam(c) if self.sets[c].face.ie in ('MFIE', 'CFIE') else c, *h) for c, *h in hs]
+                    break
             rows = [[sd.get(r, 0)*(self.sets[c].kind == kd) for (c, _, _, _), sd in zip(hs, sides)]
                     for kd in 'JM' for r in regions]
             rows += [[int(i == k) for i in range(len(hs))] for k, (c, _, _, _) in enumerate(hs)
@@ -654,6 +657,21 @@ class Model:
             st.tri, st.dof = st.tri[use], st.dof[use]
             st.jdof = [(int(idx[r]), a, n, sg) for r, a, n, sg in st.jdof]
         return nj
+
+    def _seam(self, c):
+        """Seam set of the MFIE or CFIE set c (made once): the same currents with EFIE rows and no unknowns of
+        its own.  It holds the junction halves of c where the rows of the halves differ: a half function tested
+        by its own row leaves a line term (equal rows cancel it), so the junction function takes the E-field
+        row (PMC: H-field) on every half."""
+        st = self.sets[c]
+        if st.seam is None:
+            F = st.face
+            new = _Set(st.kind, Face(F.type, F.plus, F.minus, 'EFIE'), st.sides, np.zeros(0, st.tri.dtype),
+                       np.zeros((0, st.dof.shape[1]), np.int32), 0, st.edge[:0], st.flux[:0])
+            new.own, new.base, new.jdof, new.jtaken = np.zeros(0, int), c, [], set()
+            st.seam = len(self.sets)
+            self.sets.append(new)
+        return st.seam
 
     @staticmethod
     def _jslot(st, t, a, n, sg):
