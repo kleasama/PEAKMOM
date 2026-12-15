@@ -58,10 +58,38 @@ Klearchos Samaras
 \label{ch:what}
 
 PEAKMOM is a C-ABI library (Fortran 2018 and one C file, no dependencies). It gives the
-Galerkin Method-of-Moments integrals over flat triangles (Chapters~\ref{ch:math}--\ref{ch:source}) and
+Galerkin Method-of-Moments integrals over flat triangles (Chapters~\ref{ch:math}--\ref{ch:flow}, \ref{ch:accuracy}--\ref{ch:source}) and
 quadratic triangles (Chapter~\ref{ch:curved}): the singular, near-singular and regular Helmholtz double
 integrals of a pair, the potentials of a triangle at points, and plane-wave moments. The caller keeps
-mesh, unknowns, assembly and solver (Figure~\ref{fig:overview}). Chapter~\ref{ch:bench}: benchmarks.
+mesh, unknowns, assembly and solver (Figure~\ref{fig:overview}). The solver model
+(Chapter~\ref{ch:solver}) and the benchmarks (Chapter~\ref{ch:bench}) sit on top of the library.
+
+\section{Reading guide}
+\label{sec:guide}
+Roles: U library user, S solver author, K kernel developer.
+\begin{table}[H]
+\centering
+\caption{Chapters.}\label{tab:guide}
+\begin{tabular}{@{}rllp{82mm}@{}}
+\toprule
+ & chapter & reader & content\\
+\midrule
+\ref{ch:what} & Overview & U S K & scope, symbols, conventions\\
+\ref{ch:math} & Mathematics & S K & moments, operators, blocks, bases\\
+\ref{ch:api} & API & U S & entries, arguments, status codes\\
+\ref{ch:use} & Use & U S & first call, worked examples\\
+\ref{ch:routes} & Pair classes and routes & K & classes, routes, formulas\\
+\ref{ch:orders} & Frozen orders & K & quadrature orders per class\\
+\ref{ch:flow} & Pipelines & K & data flow, reuse, cost shares\\
+\ref{ch:curved} & Curved triangles & U K & quadratic triangles\\
+\ref{ch:accuracy} & Accuracy contract & U K & $10^{-6}$ and its proof\\
+\ref{ch:source} & Data structures, source map & K & types, files\\
+\ref{ch:build} & Build, test, validation & K & commands, suites, gates\\
+\ref{ch:solver} & Solver model & S & MoM solver on the library\\
+\ref{ch:bench} & Benchmarks & S K & measured accuracy and speed\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{figure}[H]
 \centering
@@ -184,6 +212,7 @@ where a caller basis is tabulated.}
 %======================================================================================
 \chapter{Mathematics}
 \label{ch:math}
+Previous: Chapter~\ref{ch:what}. Next: Chapter~\ref{ch:api} calls what this chapter defines.
 
 \section{Moments}
 \label{sec:moments}
@@ -297,6 +326,7 @@ A half-RWG belongs to one triangle. The caller joins two halves into an RWG unkn
 %======================================================================================
 \chapter{API}
 \label{ch:api}
+Previous: Chapter~\ref{ch:math} (the maths). Next: Chapter~\ref{ch:use} (calls).
 
 \section{Entries}
 Declarations: \code{kernel/peakmom.h}. Each entry returns a status (Table~\ref{tab:status}) and
@@ -431,6 +461,7 @@ level & triangles & pairs & $10^3$ instr./pair & 1 thread & 2 threads & 4 thread
 %======================================================================================
 \chapter{Use}
 \label{ch:use}
+Previous: Chapter~\ref{ch:api} (entries). Next: Chapter~\ref{ch:routes} (what runs inside).
 
 \section{First call}
 Two triangles 2~m apart, $3\times3$ block of their half-RWG functions, in Python:
@@ -516,6 +547,7 @@ with its build or run line and the expected output; its one-line comments 1--6 a
 %======================================================================================
 \chapter{Pair classes and routes}
 \label{ch:routes}
+Previous: Chapter~\ref{ch:use}. Next: Chapter~\ref{ch:orders} (orders of each route).
 
 \section{Classification}
 \label{sec:classify}
@@ -881,6 +913,7 @@ constant expressions of literals.
 %======================================================================================
 \chapter{Frozen orders}
 \label{ch:orders}
+Previous: Chapter~\ref{ch:routes}. Next: Chapter~\ref{ch:flow}.
 The orders are constants (\code{pm\_moments}). They are set so that every pair class meets
 $10^{-6}$ (Chapter~\ref{ch:accuracy}). No order changes at run time. Figure~\ref{fig:orders}
 plots Tables~\ref{tab:fixed} and~\ref{tab:band}.
@@ -985,6 +1018,7 @@ $D\ge\max(10L,2\lambda)$ & 3 & degree 2 (3 points)\\
 %======================================================================================
 \chapter{Pipelines}
 \label{ch:flow}
+Previous: Chapter~\ref{ch:orders}. Next: Chapter~\ref{ch:curved}.
 Data flow of the three callbacks. Arrows: data dependencies. Fill and tag: mode
 (Table~\ref{tab:modes}). Marks $\circlearrowleft_1$, $\circlearrowleft_\ast$: quantity built again
 that one call, or many calls, could share (Table~\ref{tab:reuse}). Cost shares: Table~\ref{tab:share}.
