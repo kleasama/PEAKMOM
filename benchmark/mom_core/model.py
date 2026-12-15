@@ -11,8 +11,9 @@ that faces a region (one J if both sides face the same region: sheet, EFIE); row
 'PMC': the dual, M per side; rows H-field IE, M-field IE or their mix.  'IBC' (one side in field, z = Zs or
 Stack): E_t = Zs n x H, J only, M = -Zs n x J (no M unknowns): n x f source (EFIE) or RT projection G^-1 X
 (CFIE, MFIE).  'GIBC' (two sides in field,
-z = Stack or 2 x 2 Z): E_t = Z11 J_a + Z12 J_b on side a (plus), Z21 J_a + Z22 J_b on side b, J per side;
-same region on both sides (open sheet): one J, E_t = Zsh J, Zsh = Z12 (thin sheet), EFIE.  Region -1: no field.
+z = Stack or 2 x 2 Z): E_t = Z11 J_a + Z12 J_b on side a (plus), Z21 J_a + Z22 J_b on side b; EFIE: mean +
+sheet form (_film), CFIE, MFIE: J per side; same region on both sides (open sheet, EFIE): J and M, GSTC
+rows (_sheet).  Region -1: no field.
 Unknowns J and m = M/ETA0.  Rows: E-type over ETA0, H-type as they are.
 """
 import numpy as np
@@ -226,8 +227,9 @@ class _Set:
         self.proj = False               # m by RT projection G^-1 X (CFIE, MFIE rows), else by the n x f twin
         self.bc = None                  # impedance M set (RT unknowns): rows <t, M> = sum c <t, n x J_j> over (j, c)
         self.mown = None                # J set of impedance metal: index of its own-side M set (E_t = tau n x M)
-        self.npe, self.npm = (), ()     # impedance M rows: normal polarisation, Eq. (npol): (set, coefficient)
+        self.npe = ()                   # IBC M rows: normal polarisation, Eq. (npol): (set, coefficient)
         self.nps = None                 # closed open-form Stack sheet J set: (alpha_a, alpha_b, beta_a, beta_b)
+        self.ms = None                  # sheet set of a film in an interface (_film): (a, mean J, mean M)
         self.ops = None                 # its operators (_npops)
 
 
@@ -249,10 +251,10 @@ class Model:
         """Sets of one interface between regions a (plus) and b, partly covered by metal (PEC, IBC or GIBC) or
         PMC faces (system T, classic composite form): mean J and M (sigma 1, -1) on the D triangles; side
         currents J1, J2 on metal and M1, M2 on PMC (sigma 1 in one region).  Rim edges are junctions (_junctions).
-        IBC/GIBC metal: RT M1, M2 per side too, rows <t, M_s> = sum c <t, n x J_j> (Eq. ifimp; rim M is a junction
-        function tested by these rows).  Rows: E1 + E2 and H1 + H2 on the mean sets, EFIE1, EFIE2 (dual: HFIE1,
-        HFIE2) on the side sets.  An EFIE IBC/GIBC face is one all-metal interface (deembed True; IBC: one side
-        may be -1, no set there)."""
+        IBC metal: RT M1, M2 per side too, rows <t, M_s> = sum c <t, n x J_j> (Eq. ifimp; rim M is a junction
+        function tested by these rows); GIBC metal: _film.  Rows: E1 + E2 and H1 + H2 on the mean sets, EFIE1,
+        EFIE2 (dual: HFIE1, HFIE2) on the side sets.  An EFIE IBC/GIBC face is one all-metal interface (deembed
+        True; IBC: one side may be -1, no set there)."""
         a, b = faces[0].plus, faces[0].minus
         assert a != b and (min(a, b) >= 0 or faces[0].kind == 'IBC'), 'an interface needs two regions'
         assert all((F.plus, F.minus, F.form) == (a, b, 'EFIE') for F in faces), 'same regions, EFIE rows'
@@ -263,23 +265,16 @@ class Model:
                for F in imp]
         assert all(k == key[0] for k in key), 'one impedance (kind, z) per interface'
         assert not imp or 'PEC' not in kind, 'PEC and impedance metal in one interface'
-        metal = np.isin(kind, ('PEC', 'IBC', 'GIBC'))
+        if imp and imp[0].kind == 'GIBC':
+            return self._film(S, faces, t0, kind, imp[0], deembed)
+        metal = np.isin(kind, ('PEC', 'IBC'))
         mean = [(a, 1, 1), (b, -1, -1)]
-        if imp and imp[0].kind == 'GIBC':                      # J1 also in b, J2 also in a: columns only
-            s1, s2 = [(a, 1, 1), (b, 0, 1)], [(b, 1, -1), (a, 0, -1)]
-        else:
-            s1, s2 = [(a, 1, 1)], [(b, 1, -1)]
+        s1, s2 = [(a, 1, 1)], [(b, 1, -1)]
         out, n0, bc = [], len(self.sets), None
         if imp:                                                # rows <t, M_s> = sum_j c_sj <t, n x J_j>, Eq. (ifimp)
             z = imp[0].z
-            de = deembed if not isinstance(z, Stack) or z.deembed is None else z.deembed
-            if imp[0].kind == 'IBC':
-                zs = (z.zs(self.k0) if isinstance(z, Stack) else complex(z))/ETA0
-                bc = np.array([[-zs, 0], [0, zs]])
-            else:
-                Z = self._zmat(imp[0], deembed)
-                assert np.allclose(Z, Z.T, rtol=1e-12, atol=0), 'GIBC Z must be symmetric (reciprocal)'
-                bc = np.array([[-1, -1], [1, 1]])*Z
+            zs = (z.zs(self.k0) if isinstance(z, Stack) else complex(z))/ETA0
+            bc = np.array([[-zs, 0], [0, zs]])
         isimp = metal & (bc is not None and bool(np.any(bc)))  # zero impedance = PEC: no M sets
         at = {}
         for key_, kd, sel, sides in ((None, 'J', kind == 'D', mean), (None, 'M', kind == 'D', mean),
@@ -304,15 +299,43 @@ class Model:
                 out[m - n0].bc = tuple((js[i], c) for i, c in enumerate(bc[s_]) if c != 0)
                 out[j - n0].mown = m
             if isinstance(z, Stack) and _closed(S.T[metal]):  # normal polarisation, Eq. (npol): no rim
-                aa, ab, ba, bb = z.npol(self.k0, self.media[b] if de and imp[0].kind == 'GIBC' else None)
-                if imp[0].kind == 'IBC':
-                    for j, m, s_ in side:
-                        out[m - n0].npe = ((j, aa if s_ == 0 else -aa),)
-                else:
-                    j1, j2, m1, m2 = at['j1'], at['j2'], at['m1'], at['m2']
-                    out[m1 - n0].npe = ((j1, aa), (j2, ab))
-                    out[m1 - n0].npm = ((m1, -Z[0, 0]*ba), (m2, -Z[0, 0]*bb))
-                    out[m2 - n0].npm = ((m1, Z[1, 0]*ba), (m2, Z[1, 0]*bb))
+                aa = z.npol(self.k0)[0]
+                for j, m, s_ in side:
+                    out[m - n0].npe = ((j, aa if s_ == 0 else -aa),)
+        return out
+
+    def _film(self, S, faces, t0, kind, face, deembed):
+        """Mean + sheet form of a GIBC film in an interface (Eq. msheet): mean J, M (sigma 1, -1) on the D and
+        film triangles, PMCHWT rows with the jump terms of the sheet; sheet J_s, M_s (sigma 1/2 in both regions)
+        on the film, GSTC rows on side a (_sheet).  No rim unknowns of J_s, M_s (free sheet edge); M_s only if
+        the sheet has two currents (_gstc).  PMC triangles keep their side sets."""
+        a, b = face.plus, face.minus
+        z = face.z
+        de = deembed if not isinstance(z, Stack) or z.deembed is None else z.deembed
+        Z = self._zmat(face, deembed)
+        assert np.allclose(Z, Z.T, rtol=1e-12, atol=0), 'GIBC Z must be symmetric (reciprocal)'
+        film, two, n0 = kind == 'GIBC', _gstc(Z)[0], len(self.sets)
+        mean, sh = [(a, 1, 1), (b, -1, -1)], [(a, 0.5, 1), (b, 0.5, -1)]
+        out = []
+        for kd, sel, sides in (('J', kind != 'PMC', mean), ('M', kind != 'PMC', mean), ('J', film, sh),
+                               ('M', film & two, sh),
+                               ('M', kind == 'PMC', [(a, 1, 1)]), ('M', kind == 'PMC', [(b, 1, -1)])):
+            idx = np.flatnonzero(sel)
+            if not len(idx):
+                continue
+            dof, N, (xt, xd), edge, flux = en.unknowns(S.T[idx], S.P, S.p, S.curved)
+            edge = np.concatenate([edge[:, :2], t0 + idx[edge[:, 2:]]], 1)
+            tri = t0 + idx[np.concatenate([np.arange(len(idx)), xt]).astype(int)]
+            dof = np.concatenate([dof, xd]).astype(np.int32)
+            use = (dof != 0).any(1)
+            out.append(_Set(kd, Face('D', a, b), sides, tri[use], dof[use], N, edge, flux))
+            out[-1].own = t0 + idx
+        J = out[2]
+        J.zsh, J.ms = Z, (a, n0, n0 + 1)
+        if two:
+            out[3].zsh, out[3].ms = Z, J.ms
+        if isinstance(z, Stack) and two and _closed(S.T[film]):  # normal polarisation, Eq. (npsheet): no rim
+            J.nps = z.npol(self.k0, self.media[b] if de else None)
         return out
 
     def build(self):
@@ -338,7 +361,7 @@ class Model:
                 kinds = [('J', sides), ('M', sides)]
             elif (face.kind in ('IBC', 'GIBC') and face.form == 'EFIE' and face.plus != face.minus
                   and (face.kind == 'GIBC' or min(face.plus, face.minus) < 0)):
-                self.sets += self._interface(S, [face], np.zeros(S.nt, int), t0, True)   # uniform form
+                self.sets += self._interface(S, [face], np.zeros(S.nt, int), t0, True)   # IBC: side form; GIBC: _film
                 continue
             elif face.kind in ('IBC', 'GIBC'):
                 kinds, zmaps, zsh = self._impedance(face, len(self.sets))
@@ -389,8 +412,9 @@ class Model:
                 sa = [(s, t) for rr, s, t in A.sides if rr == r and s]
                 if not sa:
                     continue
-                if A.zsh is not None:                           # open GIBC sheet
-                    self._sheet(r, a, A)
+                if A.zsh is not None:                           # open GIBC sheet; film: rows on side a only
+                    if A.ms is None or r == A.ms[0]:
+                        self._sheet(r, a, A)
                     continue
                 if A.bc is not None:                            # impedance M rows: <t, M> - sum c <t, n x J_j>
                     self.coef[r, a, a, INK] = 1.0
@@ -409,32 +433,27 @@ class Model:
                         cM = self._pair(A, B, r, sa[0][0]*sb[0], sa[0][1], False, 'M')
                         cM[IK] += self._weights(A, r)[0]*sa[0][1] if a == b else 0
                         self.cproj[r, a, b] = cM
+        for c, A in enumerate(self.sets):                      # film: mean rows get the sheet jumps, Eq. (msheet)
+            if A.ms is not None:
+                ra, jm, mm = A.ms
+                row = mm if A.kind == 'J' else jm              # n x (H_a - H_b) = J_s, (E_a - E_b)_t = n x M_s
+                self.coef[ra, row, c, IK] -= 2*self.coef[:, row, c, IK].sum()
         self._built = True
 
     def _sheet(self, r, a, A):
-        """Row a of an open GIBC sheet (set J, then set M; side a limits; z = Z/ETA0, Eq. (gstc)):
+        """Row a of a GIBC sheet, open or film (set J, then set M; side a limits; z = Z/ETA0, Eq. (gstc)):
         J row  D E_a = det(z) J + (z11 - z12) n x M   (E_a = z12 J if z = c ones),
         M row  D H_a = M + (z12 - z22) n x J,  D = z11 - z12 - z21 + z22; rows over max |coefficient|."""
-        z, j, e = A.zsh, a if A.kind == 'J' else a - 1, self.eta[r]/ETA0
+        z, j = A.zsh, a if A.kind == 'J' else a - 1
         two, (w, cs, cx) = _gstc(z)[0], _gstc(z)[1 if A.kind == 'J' else 2]
         self.wrhs[r, a] = [w, 0, 0, 0] if A.kind == 'J' else [0, w, 0, 0]
-
-        def col(s, bJ):                                        # field of a J (M) column on side a
-            c = np.zeros(6, complex)
-            if A.kind == 'J':                                  # E: eta L J + K M
-                c[L], c[K] = w*s*(e if bJ else 0), w*s*(0 if bJ else 1)
-            else:                                              # H: -K J + L M/eta
-                c[K], c[L] = w*s*(-1 if bJ else 0), w*s*(0 if bJ else 1/e)
-            c[IK] = -0.5*c[K]
-            return c
-
         for b, B in enumerate(self.sets):
             sb = [sg for rr, sg, _ in B.sides if rr == r and sg]
             if not sb:
                 continue
-            self.coef[r, a, b, :6] = col(sb[0], B.kind == 'J')
+            self.coef[r, a, b, :6] = self._scol(A, r, sb[0], B.kind == 'J')
             if B.zmap:                                         # projected m of a CFIE/MFIE face
-                self.cproj[r, a, b] = col(sb[0], False)
+                self.cproj[r, a, b] = self._scol(A, r, sb[0], False)
         if A.kind == 'J':
             self.coef[r, a, j, INK] += cs                      # <t, J>
             if two:
@@ -442,6 +461,18 @@ class Model:
         else:
             self.coef[r, a, a, INK] += cs                      # <t, M>
             self.coef[r, a, j, IK] += cx                       # <t, n x J>
+
+    def _scol(self, A, r, s, bJ):
+        """Coefficients (L, nL, K, nK, i4K, i4nK) of sheet row set A (side a, region r) against a J (bJ) or M
+        source of sign s: E_a = eta L J + K M, H_a = -K J + L M/eta, times the row weight of _gstc."""
+        c, e = np.zeros(6, complex), self.eta[r]/ETA0
+        w = _gstc(A.zsh)[1 if A.kind == 'J' else 2][0]
+        if A.kind == 'J':
+            c[L], c[K] = w*s*(e if bJ else 0), w*s*(0 if bJ else 1)
+        else:
+            c[K], c[L] = w*s*(-1 if bJ else 0), w*s*(0 if bJ else 1/e)
+        c[IK] = -0.5*c[K]
+        return c
 
     def _junctions(self):
         """Edges whose triangles differ in their sets (parts; rims of metal in an interface; vertices merged within
@@ -471,7 +502,7 @@ class Model:
             hit = [(t, l) for t in st.own for l in range(3) if key(t, l) in junc]
             if not hit:
                 continue
-            assert not st.proj and st.zsh is None, 'CFIE/MFIE impedance or open GIBC sheet at a junction edge'
+            assert not st.proj and (st.zsh is None or st.ms), 'CFIE/MFIE impedance or open sheet at a junction edge'
             keep = np.ones(st.N + 1, bool)                    # drop the edge unknowns at junction edges
             for i, (_, _, tp, tm) in enumerate(st.edge):
                 ka = set(tv[tp]) & set(tv[tm])
@@ -585,35 +616,44 @@ class Model:
         Z = np.zeros((self.N, self.N), complex, order='F')
         pro = self.cproj.any()
         nps = [a for a, A in enumerate(self.sets) if A.nps is not None]
-        assert not (pro and nps), 'closed Stack sheet with a CFIE/MFIE impedance face'
         Zm = np.zeros((self.N, self.N), complex, order='F') if pro or nps else None   # Z_M: RT source m
         coef = np.concatenate([self.coef, self.cproj if pro else self._cavg(nps)], -1) if Zm is not None else self.coef
         self.sec = en.fill(Z, self.S, self.k, self.slots, coef, order, nthreads, None, Zm)
-        for a in nps:                                           # Zm rows: n x t tested mean fields
-            self._npsheet(Z, a, Zm)
         if pro:                                                 # Z_J += c Z_M G^-1 X
-            for B in self.sets:
-                if B.proj:
-                    lu, X = self._gram(B)
-                    Y = lu.solve(np.ascontiguousarray(Zm[:, B.off:B.off + B.N].T), 'T').T
-                    for j, cj in B.zmap:
-                        C = self.sets[j]
-                        Z[:, C.off:C.off + C.N] += cj*(X.T @ Y.T).T
+            self._project(Z, Zm)
+        Zs = Zm
+        if pro and nps:                                         # sheet mean fields: second pass, m projected
+            W, Zs = (np.zeros((self.N, self.N), complex, order='F') for _ in range(2))
+            c1 = np.concatenate([self._cavg(nps, True), np.zeros_like(self.cproj)], -1)
+            en.fill(W, self.S, self.k, self.slots, np.concatenate([c1, self._cavg(nps)], -1), order, nthreads,
+                    None, Zs)
+            self._project(Zs, W)
+        for a in nps:                                           # Zs rows: n x t tested mean fields
+            self._npsheet(Z, a, Zs)
         self._bcrows(Z)                                         # last: rim rows are Gram rows only
         self._npol(Z)
         return Z
 
+    def _project(self, Z, Zm):
+        """Z_J += c Z_M G^-1 X over the sets with a projected m (CFIE, MFIE impedance faces, Eq. ibcP)."""
+        for B in self.sets:
+            if B.proj:
+                lu, X = self._gram(B)
+                Y = lu.solve(np.ascontiguousarray(Zm[:, B.off:B.off + B.N].T), 'T').T
+                for j, cj in B.zmap:
+                    C = self.sets[j]
+                    Z[:, C.off:C.off + C.N] += cj*(X.T @ Y.T).T
+
     def _npol(self, Z):
-        """Normal-polarisation terms of impedance M rows, Eq. (npol): -c X G^-1 D x_j/(i k0) per (j, c) in npe
-        (n x grad by RT projection), c D x_j/(i k0) per (j, c) in npm; D = <div t, div f>.  Sparse LU with
-        scipy, else dense."""
+        """Normal-polarisation terms of IBC M rows, Eq. (npol): -c X G^-1 D x_j/(i k0) per (j, c) in npe (n x grad
+        by RT projection); D = <div t, div f>.  Sparse LU with scipy, else dense."""
         try:
             import scipy.sparse as sp
             import scipy.sparse.linalg as sl
         except ImportError:
             sp = None
         for A in self.sets:
-            if not (A.npe or A.npm):
+            if not A.npe:
                 continue
             tab = self._tables(A.tri)
             T = {t: tab[t] for t in np.unique(A.tri)}
@@ -625,26 +665,26 @@ class Model:
                 M = np.zeros((len(ca), len(cc)), complex)
                 np.add.at(M, (R, K), V)
                 return M, ca, cc
-            if A.npe:
-                G, X = gram(A, 0)[0], gram(A, 1)[0]
-                solve = sl.splu(G).solve if sp is not None else (lambda V: np.linalg.solve(G, V))
-            for terms, proj in ((A.npe, True), (A.npm, False)):
-                for j, c in terms:
-                    Dm, ca, cc = gram(self.sets[j], 2)
-                    V = Dm.toarray() if sp is not None else Dm
-                    V = -(X @ solve(V)) if proj else V
-                    Z[np.ix_(ca, cc)] += c/(1j*self.k0)*V
+            G, X = gram(A, 0)[0], gram(A, 1)[0]
+            solve = sl.splu(G).solve if sp is not None else (lambda V: np.linalg.solve(G, V))
+            for j, c in A.npe:
+                Dm, ca, cc = gram(self.sets[j], 2)
+                V = Dm.toarray() if sp is not None else Dm
+                Z[np.ix_(ca, cc)] -= c/(1j*self.k0)*(X @ solve(V))
 
-    def _cavg(self, nps):
+    def _cavg(self, nps, proj=False):
         """Z_M coefficients of the sheets nps: J row <n x t, H>, M row <n x t, E>/ETA0, mean of the two sides
-        (no jump term), sources of all sets in the region."""
+        (no jump term), sources of all sets in the region (film, _film: both regions, mean = sum of the
+        principal values); proj: the coefficients of the projected m of CFIE/MFIE sets (as M sources)."""
         c = np.zeros_like(self.cproj)
-        for a in nps:
-            r = self.sets[a].sides[0][0]
+        for a, r in [(a, r) for a in nps for r, _, _ in self.sets[a].sides]:
             e = self.eta[r]/ETA0
             for b, B in enumerate(self.sets):
                 sb = [s for rr, s, _ in B.sides if rr == r and s]
-                if sb and B.kind == 'J':
+                if proj:
+                    if sb and B.proj:
+                        c[r, a, b, NL], c[r, a + 1, b, NK] = -sb[0]/e, sb[0]
+                elif sb and B.kind == 'J':
                     c[r, a, b, NK], c[r, a + 1, b, NL] = sb[0], sb[0]*e
                 elif sb:
                     c[r, a, b, NL], c[r, a + 1, b, NK] = -sb[0]/e, sb[0]
@@ -896,7 +936,7 @@ class Model:
             m = d != 0
             np.add.at(b, np.abs(d[m]) - 1, np.sign(d[m])*v[m])
             for a, A in enumerate(self.sets):                      # closed Stack sheets: incident E_n, H_n
-                if A.nps is not None and A.sides[0][0] == r:
+                if A.nps is not None and any(rr == r for rr, _, _ in A.sides):
                     q = self._divn(A, src, r)*2j*self.k[r]*np.array([[ETA0/self.eta[r]], [self.eta[r]/ETA0]])
                     ia, ib = self._npops(a)[:2]
                     rj, rm = self._npsheet(None, a, None, q)
@@ -1017,7 +1057,7 @@ class Model:
     def _gap_rhs(self, g, order, nthreads):
         """Minus the rows of the gap line current: operator part at the cut points and ends (reciprocity), and
         half the gap field on each side (identity) on the unknowns that cross the cut."""
-        assert all(st.zsh is None for st in self.sets), 'gap with an open GIBC sheet in the model'
+        assert all(st.nps is None for st in self.sets), 'gap with a closed Stack sheet (Eq. npsheet) in the model'
         self._bind(g)
         b = np.zeros(self.N, complex)
         G = _Set('M', Face('D', g.sides[0][0], g.sides[1][0]), g.sides, None, None, 0, None, None)
@@ -1047,9 +1087,11 @@ class Model:
             pos = np.full(self.S.nt, -1)
             pos[tri] = np.arange(len(tri))
             stri, scls, sdof = self.slots[r]
-            cf = np.array([self._pair(A, G, r, [s for rr, s, _ in A.sides if rr == r][0]*sg,
-                                      [t for rr, _, t in A.sides if rr == r][0], False)
-                           if any(rr == r for rr, _, _ in A.sides) and A.bc is None else np.zeros(6) for A in self.sets])
+            cf = np.array([np.zeros(6) if not any(rr == r for rr, _, _ in A.sides) or A.bc is not None else
+                           (self._scol(A, r, sg, False) if A.ms is None or r == A.ms[0] else np.zeros(6))
+                           if A.zsh is not None else
+                           self._pair(A, G, r, [s for rr, s, _ in A.sides if rr == r][0]*sg,
+                                      [t for rr, _, t in A.sides if rr == r][0], False) for A in self.sets])
             assert not cf[:, [NL, NK]].any(), 'gap with n x rows'
             fv = (pos[stri][:, None]*self.nbf + np.arange(self.nbf))
             v = cf[scls, L][:, None]*Lf[fv] + cf[scls, K][:, None]*Kf[fv]

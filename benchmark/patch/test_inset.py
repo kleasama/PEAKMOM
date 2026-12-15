@@ -92,20 +92,22 @@ class Patch(unittest.TestCase):
         np.testing.assert_allclose([r['rad'], r['sub']], FROZEN[1:], rtol=1e-8)
 
     def test_copper(self):
-        """Copper 35 um (GIBC) = bare copper (IBC, Leontovich) to 1e-12 (metal with a rim: no Eq. npol); Y_in
-        moves from PEC by 0.1-0.5 % (measured 0.24 %, cells 2 mm)."""
+        """Copper 35 um (GIBC, mean + sheet form, Eq. msheet) moves Y_in from a zero-impedance film by 0.1-0.5 %
+        (measured 0.32 %, cells 2 mm); bare copper (IBC, side currents) moves it from PEC by the same order
+        (0.24 %).  The two forms differ by the gap current (Table gapform)."""
         Y = []
-        for copper, face in ((0, None), (0.035, None), (0, mo.Face('IBC', 0, 1, z=mo.Stack(back=(ip.SIGMA, 1))))):
+        for copper, face in ((0.035, None), (0, mo.Face('GIBC', 0, 1, z=np.zeros((2, 2)))), (0, None),
+                             (0, mo.Face('IBC', 0, 1, z=mo.Stack(back=(ip.SIGMA, 1))))):
             m, g, S, cu = ip.build(2.0, copper=copper)
             if face:
                 m.parts[0][1][1] = face
             Y.append(m.current(np.linalg.solve(m.fill(), m.rhs([g])), g))
-        self.assertLess(abs(Y[1]/Y[2] - 1), 1e-12)
-        self.assertTrue(1e-3 < abs(Y[1]/Y[0] - 1) < 5e-3)
+        self.assertTrue(1e-3 < abs(Y[0]/Y[1] - 1) < 5e-3)
+        self.assertTrue(1e-3 < abs(Y[3]/Y[2] - 1) < 5e-3)
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
             ip.main(['--cell', '2', '--copper', '0.035', '--no-power', '--json', f'{d}/r.json'])
             with open(f'{d}/r.json') as f:
-                self.assertLess(abs(complex(*json.load(f)[0]['yin'])/(-1e3*Y[1]) - 1), 1e-12)   # CLI --copper
+                self.assertLess(abs(complex(*json.load(f)[0]['yin'])/(-1e3*Y[0]) - 1), 1e-12)   # CLI --copper
 
     def test_plots(self):
         """Without power: same Y_in, no power; the sweep and convergence figures (needs matplotlib)."""

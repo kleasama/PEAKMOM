@@ -46,14 +46,20 @@
   tests: [bench.model_check]
   reuse: true
 - id: bench.interface
-  is: "interface, 4x4 (system T): PMCHWT on D, EFIE per metal side; IBC/GIBC: RT M per side, Gram rows"
+  is: "interface (system T): PMCHWT on D, EFIE per metal side; IBC: RT M per side, Gram rows; GIBC: film"
   doc: [sec:model, tab:interface, eq:ifimp, tab:ifimp]
   src: [benchmark/mom_core/model.py#_interface, benchmark/mom_core/model.py#_bcrows]
   uses: [bench.model, bench.junctions]
   tests: [bench.model_check, bench.patch_check]
+- id: bench.film
+  is: "GIBC film (interface, EFIE face): mean J, M across the rim + sheet J_s, M_s (gstc rows); all RT"
+  doc: [sec:model, eq:msheet, tab:interface, tab:ifimp, tab:rim, tab:gapform]
+  src: [benchmark/mom_core/model.py#_film, benchmark/mom_core/model.py#_scol, benchmark/mom_core/model.py#build]
+  uses: [bench.interface, bench.impedance, bench.junctions]
+  tests: [bench.model_check, bench.patch_check]
 - id: bench.gap
   is: delta gap on metal (cut, known M^g, K and L by reciprocity); cut current
-  doc: [sec:model, eq:gapM, eq:gapKL]
+  doc: [sec:model, eq:gapM, eq:gapKL, tab:gapform]
   src: [benchmark/mom_core/model.py#Gap, benchmark/mom_core/model.py#_gap_rhs, benchmark/mom_core/model.py#_cut]
   uses: [bench.model, api.point]
   tests: [bench.model_check, bench.pifa_check, bench.patch_check]
@@ -75,7 +81,7 @@
   tests: [bench.model_check]
   reuse: true
 - id: bench.impedance
-  is: "IBC, GIBC: EFIE faces, interfaces: RT M (ifimp, npol); CFIE/MFIE: M map (ibcM, proj); sheet: gstc"
+  is: "IBC EFIE: RT M (ifimp, npol); GIBC EFIE: film (msheet); CFIE/MFIE: M map (ibcM, proj); sheet: gstc"
   doc: [sec:model, tab:faces, eq:ifimp, eq:npol, eq:ibcM, eq:ibcP, eq:gstc, tab:ibc, tab:ibcrow]
   src: [benchmark/mom_core/model.py#_interface, benchmark/mom_core/model.py#_impedance,
         benchmark/mom_core/model.py#_sheet, benchmark/mom_core/model.py#_gstc,
@@ -89,7 +95,7 @@
   src: [benchmark/mom_core/model.py#Stack, benchmark/mom_core/model.py#medium]
   tests: [bench.model_check]
 - id: bench.npol
-  is: "Stack normal polarisation (div-div Gram, RT projection); interface, open form; closed surfaces only"
+  is: "Stack normal polarisation (div-div Gram, RT projection); IBC rows, open form and film; closed only"
   doc: [sec:model, eq:npol, eq:npsheet, tab:npol, tab:rim]
   src: [benchmark/mom_core/model.py#npol, benchmark/mom_core/model.py#_npol, benchmark/mom_core/model.py#_npsheet,
         benchmark/mom_core/model.py#_cavg, benchmark/mom_core/model.py#_closed, benchmark/mom_core/model.py#_divn,
