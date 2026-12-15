@@ -4,9 +4,9 @@
   src: [CLAUDE.md]
   uses: [kg.check, ai.agents, ai.skills]
 - id: ai.agents
-  is: "agents by scope: kernel, reviewer (Opus); tests, docs, build, graph (Sonnet)"
+  is: "agents by scope: kernel, reviewer (Opus); tests, docs, build, graph, bench (Sonnet)"
   src: [.claude/agents/kernel.md, .claude/agents/reviewer.md, .claude/agents/tests.md,
-        .claude/agents/docs.md, .claude/agents/build.md, .claude/agents/graph.md]
+        .claude/agents/docs.md, .claude/agents/build.md, .claude/agents/graph.md, .claude/agents/bench.md]
   uses: [ai.skills]
 - id: ai.skills
   is: "skills: kg, build-test, accuracy-gate, handbook, ship"
