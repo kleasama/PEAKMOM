@@ -1026,9 +1026,8 @@ plane wave & 24 & 31 & 99.4\% & 0.0\% & 0.6\%\\
 %======================================================================================
 \chapter{Curved triangles}
 \label{ch:curved}
-Quadratic (6-node) triangles: the pair classes, operators and callbacks of Chapters~\ref{ch:math}
-to~\ref{ch:orders} on curved surfaces. Library: \code{pm\_curved.f90}, \code{pm\_cnear.f90}. Read the
-sections in this order; each one is the curved form of a planar part.
+Quadratic (6-node) triangles: Chapters~\ref{ch:math} to~\ref{ch:orders} on curved surfaces.
+Library: \code{pm\_curved.f90}, \code{pm\_cnear.f90}.
 \begin{center}
 \small
 \begin{tabular}{@{}lll@{}}
@@ -1044,14 +1043,9 @@ section & gives & planar part\\
 \bottomrule
 \end{tabular}
 \end{center}
-Then: entries (Section~\ref{sec:cv-port}); orders and accuracy (Section~\ref{sec:cv-orders}); prototype
-(Section~\ref{sec:cv-proto}).
 \begin{table}[H]
 \centering
-\caption{Routes on curved triangles. Class: Algorithm~\ref{alg:classify} with the gap of the curved
-triangles (\code{pm\_cclassify}): shared vertices by equal coordinates; else $r$ = least distance of
-$15$ samples a triangle over the larger chord diameter (not sampled if the chord spheres are 4
-diameters apart). Orders: Table~\ref{tab:cv-orders}.}\label{tab:cv-classes}
+\caption{Routes on curved triangles.}\label{tab:cv-classes}
 \small
 \begin{tabular}{@{}llp{62mm}l@{}}
 \toprule
@@ -1067,10 +1061,12 @@ plane wave & directions & symmetric rule, phase by \code{pm\_eik} & \code{pm\_cp
 \bottomrule
 \end{tabular}
 \end{table}
+Class: Algorithm~\ref{alg:classify} with the gap of the curved triangles (\code{pm\_cclassify}): shared
+vertices by equal coordinates; else $r$ = least distance of 15 samples a triangle over the larger chord
+diameter (not sampled if the chord spheres are 4 diameters apart). Orders: Table~\ref{tab:cv-orders}.
 
 \section{Geometry and bases}
 \label{sec:cv-geom}
-Purpose: the map and weights that replace the flat ones of Chapter~\ref{ch:math}.
 Reference triangle $\hat T$: $(0,0)$, $(1,0)$, $(0,1)$, coordinates $\vc u=(u_1,u_2)$. Six nodes: three
 vertices, three edge midpoints on the true surface.
 \begin{equation}
@@ -1079,11 +1075,8 @@ vertices, three edge midpoints on the true surface.
 \label{eq:cv-map}
 \end{equation}
 Raviart--Thomas functions $\hat{\vc f}_a$ of degree $p$ on $\hat T$ (Section~\ref{sec:bench}) map by Piola:
-\begin{equation}
-\vc f_a\dd S=\vc J\hat{\vc f}_a\dd\vc u,\qquad \nabla_s\!\cdot\vc f_a\dd S=\hat\nabla\!\cdot\hat{\vc f}_a\dd\vc u .
-\label{eq:cv-piola}
-\end{equation}
-Both are polynomials of degree $\le p+1$ in $\vc u$. No square root of the metric appears. The
+\begin{equation}\vc f_a\dd S=\vc J\hat{\vc f}_a\dd\vc u,\qquad \nabla_s\!\cdot\vc f_a\dd S=\hat\nabla\!\cdot\hat{\vc f}_a\dd\vc u .\label{eq:cv-piola}\end{equation}
+Both are polynomials of degree $\le p+1$ in $\vc u$ (no square root of the metric). The
 $\mathcal L$ block of a pair $(t,s)$ is
 \begin{equation}
 L_{ab}=\int_{\hat T}\!\int_{\hat T}g\,\Big[(\vc J\hat{\vc f}_a)\cdot(\vc J'\hat{\vc f}'_b)
@@ -1091,15 +1084,12 @@ L_{ab}=\int_{\hat T}\!\int_{\hat T}g\,\Big[(\vc J\hat{\vc f}_a)\cdot(\vc J'\hat{
 \qquad Z^L_{ab}=-\ii k\,L_{ab}\ \text{(Section~\ref{sec:ops})}.
 \label{eq:cv-block}
 \end{equation}
-All source integrals are moments $\int u'^{m}\kappa(R)\dd\vc u'$ contracted with the monomial
-coefficients of the weights. The rotated test function $\nrm\times\vc f_a\dd S=\nrm\times\vc J\hat{\vc f}_a\dd\vc u$
+Source integrals are moments $\int u'^{m}\kappa(R)\dd\vc u'$ with the monomial coefficients of the weights. The rotated test function $\nrm\times\vc f_a\dd S=\nrm\times\vc J\hat{\vc f}_a\dd\vc u$
 is not a polynomial (unit normal); it appears on the test side only, where a rule integrates it.
-The rotated source: Section~\ref{sec:cv-rot}.
+Rotated source: Section~\ref{sec:cv-rot}.
 
 \section{Near pairs: extraction}
 \label{sec:cv-near}
-Purpose: near pairs (Table~\ref{tab:cv-classes}); curved form of Section~\ref{sec:near}. Next:
-touching pairs (Section~\ref{sec:cv-touch}).
 Field point $\vc x$, source triangle $\vc y(\vc u)$, expansion point $\vc u_0$, offset
 $\vc\rho=\vc u-\vc u_0$. The Taylor series of \eqref{eq:cv-map} stops at order 2:
 \begin{equation}
@@ -1116,21 +1106,18 @@ c_3=(\vc J\vc\rho)\cdot\vc H[\vc\rho,\vc\rho],\qquad c_4=\tfrac14|\vc H[\vc\rho,
 \end{aligned}
 \label{eq:cv-r2}
 \end{equation}
-$\tilde{\vc G}$ is the metric tensor plus a curvature term. Completed square:
+$\tilde{\vc G}$: metric tensor plus a curvature term. Completed square:
 \begin{equation}
 R^2=R_0^2+c_3+c_4,\qquad R_0^2=w^2+(\vc\rho-\vc\rho_0)^T\tilde{\vc G}(\vc\rho-\vc\rho_0),\qquad
 \vc\rho_0=-\tilde{\vc G}^{-1}\vc b,\qquad w^2=|\vc d_0|^2-\vc b^T\tilde{\vc G}^{-1}\vc b .
 \label{eq:cv-sq}
 \end{equation}
 $\vc u_0$ is the projection of $\vc x$ on the flat triangle of the vertices, plus four Newton steps
-\begin{equation}
-\vc u_0\leftarrow\vc u_0-\tilde{\vc G}^{-1}\vc b .
-\label{eq:cv-newton}
-\end{equation}
-A fixed count, no convergence test (three steps leave $2\cdot10^{-6}$ in $\nabla\Phi$ at sagitta / chord 0.14,
-height 0.002). The expansion is centred: $\vc\rho_0=0$, $w^2=|\vc d_0|^2$, so \eqref{eq:cv-sq} with
-$\vc\rho_0\ne0$ is not used. The linear term $2\vc b\cdot\vc\rho$ is not in $T_Q$; the remainder rule
-takes it. Thus $c_3$, $c_4$ are homogeneous in $\vc s$ (below).
+\begin{equation}\vc u_0\leftarrow\vc u_0-\tilde{\vc G}^{-1}\vc b .\label{eq:cv-newton}\end{equation}
+Four steps, no convergence test (three steps leave $2\cdot10^{-6}$ in $\nabla\Phi$ at sagitta / chord 0.14,
+height 0.002). The expansion is centred ($\vc\rho_0=0$, $w^2=|\vc d_0|^2$), so $c_3$, $c_4$ are
+homogeneous in $\vc s$ (below). The linear term $2\vc b\cdot\vc\rho$ is not in $T_Q$; the remainder
+rule takes it.
 
 \paragraph{Taylor terms.} For odd $n$:
 \begin{equation}
@@ -1138,33 +1125,27 @@ R^n=\sum_{i,l\ge0}\binom{n/2}{i+l}\binom{i+l}{i}\,c_3^{\,i}\,c_4^{\,l}\,R_0^{\,n
 \label{eq:cv-series}
 \end{equation}
 Term $(i,l)$ has degree $n+i+2l$ in $(\vc\rho,w)$. Level $Q$ keeps
-\begin{equation}
-n+i+2l\le Q .
-\label{eq:cv-level}
-\end{equation}
-The first term left in the remainder has degree $Q+1$. Only odd powers of $R$ are not smooth:
+\begin{equation}n+i+2l\le Q .\label{eq:cv-level}\end{equation}
+Only odd powers of $R$ are not smooth:
 \begin{equation}
 4\pi g=\sum_{n\ \mathrm{odd}}a_nR^n+\text{polynomial in }\vc\rho,\qquad
 a_{-1}=1,\ a_1=-\frac{k^2}{2},\ a_3=\frac{k^4}{24},\ a_5=-\frac{k^6}{720}
 \label{eq:cv-kern}
 \end{equation}
-(coefficients of \eqref{eq:exta}). The subtracted function is
+(coefficients of \eqref{eq:exta}). Subtracted:
 \begin{equation}
 T_Q(\vc\rho)=\sum_dN_d(\vc\rho)\,R_0^{\,d},\qquad
 N_d=\sum_{n-2(i+l)=d}a_n\binom{n/2}{i+l}\binom{i+l}{i}c_3^{\,i}c_4^{\,l} .
 \label{eq:cv-tq}
 \end{equation}
 $Q=1$: $N_{-1}=1$, $N_{-3}=-\tfrac12(c_3+c_4)$, $N_{-5}=\tfrac38c_3^2$, $N_1=-\tfrac{k^2}{2}$.
-Flat triangle: $\vc H=0$, $c_3=c_4=0$, and $T_Q$ is \eqref{eq:exta}. Levels: $Q=2$ for $g$ (9 terms),
+Flat: $\vc H=0$, $T_Q$ is \eqref{eq:exta}. Levels: $Q=2$ for $g$ (9 terms),
 $Q=1$ for $g'/R$ (15 terms), as compile-time literals (\code{tg}, \code{td}, \code{ti}, \code{tl}, \code{tc}).
 The terms $\tfrac{k^4}{24}R_0^3$ of $g$ and $-\tfrac{k^6}{144}R_0^3$ of $g'/R$ are used for $R_0$ below 0.1 of
 the largest chord only; farther, the forms in $c_3/R_0^2$ do not converge on $T'$.
 
 \paragraph{Add-back.} Cholesky factor and linear map to a plane:
-\begin{equation}
-\tilde{\vc G}=\vc L\vc L^T,\qquad \vc s=\vc L^T(\vc\rho-\vc\rho_0),\qquad R_0^2=w^2+|\vc s|^2 .
-\label{eq:cv-chol}
-\end{equation}
+\begin{equation}\tilde{\vc G}=\vc L\vc L^T,\qquad \vc s=\vc L^T(\vc\rho-\vc\rho_0),\qquad R_0^2=w^2+|\vc s|^2 .\label{eq:cv-chol}\end{equation}
 $R_0$ is the distance from a point at height $w$ to the flat triangle
 $T^*=\vc L^T(\hat T-\vc u_0-\vc\rho_0)$. Each term is a static moment of
 Section~\ref{sec:static} (J\"arvenp\"a\"a, Taskinen, Yl\"a-Oijala 2006):
@@ -1173,9 +1154,9 @@ Section~\ref{sec:static} (J\"arvenp\"a\"a, Taskinen, Yl\"a-Oijala 2006):
 P(\vc\rho_0+\vc L^{-T}\vc s)=\sum_{ab}\tilde p_{ab}\,s_1^as_2^b .
 \label{eq:cv-add}
 \end{equation}
-\eqref{eq:mab} holds for all odd $d$. Term $(i,l)$ of $N_d$ has degree $3i+4l\ge3(i+l)$ in $\vc s$, and
+Term $(i,l)$ of $N_d$ has degree $3i+4l\ge3(i+l)$ in $\vc s$, and
 \eqref{eq:mab} adds 2 to $d$ for each 2 degrees. Thus the add-back needs $M^d_{00}$ only for $d\ge-3$:
-$M^{-3}_{00}=\Omega/w$, then \eqref{eq:m00} up. No division by $w^2$: a point in the plane of $T^*$ and
+$M^{-3}_{00}=\Omega/w$, then \eqref{eq:m00} up. A point in the plane of $T^*$ and
 off $T^*$ is regular ($\Omega/w$ stays finite). \eqref{eq:j0} runs down for $d\le-3$:
 \begin{equation}
 \begin{aligned}
@@ -1187,9 +1168,8 @@ J^{d}_{l,0}&=\sum_{k\ge0}\frac{1}{4^k}\binom{2k}{k}\,r_l^{2k}\,
 \label{eq:cv-jdown}
 \end{equation}
 $R_n$, $R_f$: distances to the near and the far end of the edge. The first line loses a factor
-$R_n^2/r_l^2$ of accuracy per step when the foot of the point is off the edge (a point on the line of an
-edge: $r_l\to0$). The second line (24 terms) has no cancellation. Largest error of both against a
-composite rule, $d\ge-13$: $4\cdot10^{-12}$.
+$R_n^2/r_l^2$ per step when $r_l\to0$ (point on the line of an edge). The second line (24 terms) has
+no cancellation. Largest error of both against a composite rule, $d\ge-13$: $4\cdot10^{-12}$.
 \paragraph{Moment.} For a polynomial weight $W$ (a monomial $u^m$), with a fixed rule
 $(\vc u_q,w_q)$ on $\hat T$:
 \begin{equation}
@@ -1197,41 +1177,33 @@ $(\vc u_q,w_q)$ on $\hat T$:
 +\sum_qw_q\,W(\vc u_q)\big[4\pi g(R_q)-T_Q(\vc\rho_q)\big].
 \label{eq:cv-pot}
 \end{equation}
-The composition $P(\vc\rho_0+\vc L^{-T}\vc s)$ uses Horner steps with the two linear forms.
 \paragraph{Mild band.} If the sagitta / chord $q$ of the source (largest of the three edges) is at
 most 0.015 (\code{mild\_q}), five terms are out: the top degree of the leading power,
 $(i,l)=(3,0),(1,1)$ for $g$ ($n=-1$) and $(4,0),(2,1),(0,2)$ for $g'/R$ ($n=-3$). The remainder rule
-takes them. The limit is a literal; no tolerance. Reduced against full series, $q$ 0.005 to 0.0148, four blocks,
-$p=1$ to 3, 120 pairs on four sheet types, gap 0.004 to 0.15, $\kappa_d$ 0.5 to 16: $8.3\cdot10^{-11}$ (pairs),
+takes them. The limit is a literal. Reduced against full series ($q$ 0.005 to 0.0148, four blocks,
+$p=1$ to 3, 120 pairs, gap 0.004 to 0.15, $\kappa_d$ 0.5 to 16): $8.3\cdot10^{-11}$ (pairs),
 $2\cdot10^{-9}$ (point potentials).
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}[scale=1.0,font=\scriptsize,line join=round,>=stealth]
-% reference triangle
 \filldraw[tT] (0,0)--(2,0)--(0,2)--cycle; \node at (0.55,0.5) {$\hat T$};
 \fill (0.9,0.7) circle (1.2pt) node[right] {$\vc u_0$};
 \draw[->] (0,0)--(2.4,0) node[below] {$u_1$}; \draw[->] (0,0)--(0,2.4) node[left] {$u_2$};
 \draw[->,red!70!black] (0.9,0.7)--(1.4,0.35) node[below] {$\vc\rho$};
-% curved triangle
 \begin{scope}[xshift=40mm]
 \filldraw[tS] (0,0.2) .. controls (1.2,0.75) .. (2.6,0.3) .. controls (2.2,1.5) .. (1.2,2.3) .. controls (0.8,1.3) .. cycle;
 \node at (0.75,0.75) {$T'$}; \fill (1.4,1.1) circle (1.2pt) node[below] {$\vc y(\vc u_0)$};
-\fill (1.75,2.2) circle (1.2pt) node[right] {$\vc x$};
-\draw[dashed] (1.4,1.1)--(1.75,2.2) node[midway,right] {$\vc d_0$};
+\fill (1.75,2.2) circle (1.2pt) node[right] {$\vc x$}; \draw[dashed] (1.4,1.1)--(1.75,2.2) node[midway,right] {$\vc d_0$};
 \end{scope}
 \draw[->,thick] (2.5,1.2)--(3.8,1.2) node[midway,above] {\eqref{eq:cv-map}};
-% planar image
 \begin{scope}[xshift=88mm]
 \filldraw[tT] (0,0)--(2.5,0.2)--(0.5,1.9)--cycle; \node at (0.7,0.45) {$T^*$};
-\fill (1.15,0.75) circle (1.2pt) node[below] {$\vc s=0$};
-\fill (1.15,2.1) circle (1.2pt) node[right] {height $w$};
-\draw[dashed] (1.15,0.75)--(1.15,2.1);
-\draw (1.15,2.1)--(2.0,0.5) node[midway,right] {$R_0$};
+\fill (1.15,0.75) circle (1.2pt) node[below] {$\vc s=0$}; \fill (1.15,2.1) circle (1.2pt) node[right] {height $w$};
+\draw[dashed] (1.15,0.75)--(1.15,2.1); \draw (1.15,2.1)--(2.0,0.5) node[midway,right] {$R_0$};
 \end{scope}
 \draw[->,thick] (2.5,0.5) .. controls (5,-0.7) and (7,-0.7) .. (8.7,0.3) node[midway,below] {\eqref{eq:cv-chol}};
 \end{tikzpicture}
-\caption{Extraction on a curved triangle. Left: reference triangle. Middle: source triangle and field
-point. Right: the Taylor terms are static moments of the flat triangle $T^*$ at height $w$.}
+\caption{Extraction on a curved triangle: reference, source and field point, flat image $T^*$.}
 \label{fig:cv-map}
 \end{figure}
 \begin{algo}{Near block (\code{near\_blocks}, \code{pm\_cnear\_setup}, \code{pm\_cnear\_potentials})}\label{alg:cv-near}
@@ -1240,33 +1212,30 @@ farthest from $T'$). Sinh centres and widths from the closest points of the curv
 (\code{pm\_cnear\_closest}: grid of step 1/4, six Gauss--Newton steps; edges as curves). Points $\vc x_o$ on the curved $T$.
 \item Source set-up, once per pair: monomial coefficients of $\vc J\hat{\vc f}$, $\hat\nabla\!\cdot\hat{\vc f}$,
 $\vc y\times\vc J\hat{\vc f}$, $\vc y\,\hat\nabla\!\cdot\hat{\vc f}$; remainder rule; series level by $q$ (mild band).
-\item Per outer point, frame: $\vc u_0$ by flat projection and \eqref{eq:cv-newton}; $\tilde{\vc G}$, $w^2=|\vc d_0|^2$,
-$c_3$, $c_4$ by \eqref{eq:cv-r2}; $\vc\rho_0=0$.
-\item Terms $N_d$ by \eqref{eq:cv-tq} for $g$ and for $\nabla g$ \eqref{eq:cv-dg}; map \eqref{eq:cv-chol};
-static moments on $T^*$ (\code{pm\_cnear\_static}, one set for both kernels); add-back \eqref{eq:cv-add}.
+\item Per outer point: $\vc u_0$ by flat projection and \eqref{eq:cv-newton}; $\tilde{\vc G}$, $w^2$,
+$c_3$, $c_4$ by \eqref{eq:cv-r2}; terms $N_d$ \eqref{eq:cv-tq} for $g$ and $\nabla g$ \eqref{eq:cv-dg}; map
+\eqref{eq:cv-chol}; static moments on $T^*$ (\code{pm\_cnear\_static}, one set for both kernels); add-back
+\eqref{eq:cv-add}.
 \item Remainder on the fixed rule: moments \eqref{eq:cv-pot}; potentials \eqref{eq:cv-potl}, \eqref{eq:cv-grad}.
-\item Test with the outer weights of $T$: Table~\ref{tab:cv-ops}.
+Test with the outer weights of $T$: Table~\ref{tab:cv-ops}.
 \end{algo}
 
 \section{Touching pairs}
 \label{sec:cv-touch}
-Purpose: self, edge and vertex pairs; curved form of Section~\ref{sec:touch}. The closed-form potential
-behaves as $d\ln d$ at the edges and vertices of $T'$, so extraction is not used. Coordinates are
-relative to the shared simplex (local frames, shared vertices first). With a radial coordinate $\xi$,
-\begin{equation}
-\hat{\vc x}-\hat{\vc y}=\xi\,\vc z,\qquad R=\xi\,r_z,\ r_z>0\ \text{smooth},\qquad
-\dd\hat{\vc x}\dd\hat{\vc y}\propto\xi^3\dd\xi .
-\label{eq:cv-touch}
-\end{equation}
+The closed-form potential behaves as $d\ln d$ at the edges and vertices of $T'$, so extraction is not
+used. Coordinates are relative to the shared simplex (local frames, shared vertices first). With a radial
+coordinate $\xi$,
+\begin{equation}\hat{\vc x}-\hat{\vc y}=\xi\,\vc z,\qquad R=\xi\,r_z,\ r_z>0\ \text{smooth},\qquad
+\dd\hat{\vc x}\dd\hat{\vc y}\propto\xi^3\dd\xi .\label{eq:cv-touch}\end{equation}
 The integrand is analytic in the four variables on a curved pair also
 (\eqref{eq:cv-d}: $\vc x-\vc y=\xi[\vc J\vc z+\tfrac\xi2\vc H[\vc z,\vc z]]$ on a self pair). The
 regions are those of Sauter and Schwab: 6 (self), 5 (edge), 2 (vertex). The radial integral is by Gauss
 rule, not by the Legendre moments of \eqref{eq:tay}. The direction variables have sinh maps
 (Section~\ref{sec:cv-shape}); without them the rule converges slowly for a least angle below $30^\circ$
-and for a wedge below $20^\circ$. Next: blocks (Section~\ref{sec:cv-ops}).
+and for a wedge below $20^\circ$.
 \begin{algo}{Touching block (\code{touch\_blocks})}\label{alg:cv-touch}
-\item Number of shared vertices; local vertex orders of $T$ and $T'$ (shared first).
-\item Rule points in the local frames by region: $\xi$, $e_1$ Gauss; the other variables by
+\item Shared vertices; local vertex orders of $T$ and $T'$ (shared first).
+Rule points by region: $\xi$, $e_1$ Gauss; the rest by
 \code{direction\_rule} or \code{edge\_rule} (Table~\ref{tab:cv-frule}). Orders: Table~\ref{tab:cv-ftouch}.
 \item Sum the weighted kernels $g$ and $\kappa$ \eqref{eq:cv-grad} times the weights \eqref{eq:cv-piola}:
 Table~\ref{tab:cv-ops}. Self pair, \code{nL}: \eqref{eq:cv-pv}; identity terms by a $12\times12$ rule.
@@ -1274,7 +1243,6 @@ Table~\ref{tab:cv-ops}. Self pair, \code{nL}: \eqref{eq:cv-pv}; identity terms b
 
 \section{Operators and callbacks}
 \label{sec:cv-ops}
-Purpose: the four blocks from the near and touching integrals; curved form of Section~\ref{sec:ops}.
 Potentials of the functions of $T'$ at a point $\vc x$:
 \begin{equation}
 \vc A_b=\int_{T'}g\,\vc f_b\dd S',\qquad \Phi_b=\int_{T'}g\,\nabla'\!\cdot\vc f_b\dd S',\qquad
@@ -1322,9 +1290,8 @@ gives the principal value with a $1/R$ kernel:
 \end{equation}
 On a flat self pair \code{K} and \code{nK} are zero; on a curved one they are weakly singular.
 \paragraph{Identity term.} $i_4=\int_T\vc f_a\cdot(\nrm\times\vc f_b)\dd S
-=\int_{\hat T}\hat{\vc f}_b\times\hat{\vc f}_a\dd\vc u$: a polynomial, the same as on the flat triangle.
-The Gram matrix $\int\vc f_a\cdot\vc f_b\dd S$ has $1/\det$ and is by a $12\times12$ rule
-(\code{identity\_terms}, self pairs).
+=\int_{\hat T}\hat{\vc f}_b\times\hat{\vc f}_a\dd\vc u$ is a polynomial, as on the flat triangle.
+The Gram matrix $\int\vc f_a\cdot\vc f_b\dd S$ has $1/\det$: $12\times12$ rule (\code{identity\_terms}, self pairs).
 \paragraph{Callbacks.} \code{pm\_cpotentials}: \eqref{eq:cv-potl} at points off the surface
 (Table~\ref{tab:cv-fcall}). \code{pm\_cpw}:
 $\int\vc f_a\,e^{\ii k\hat{\vc d}\cdot\vc y}\dd S$ (or $\nrm\times\vc f_a$) with $n$ of \eqref{eq:npw} plus
@@ -1332,8 +1299,8 @@ $\lfloor(p+1)/2\rfloor$ points per dimension; excitation and far field use it.
 
 \section{Rotated source}
 \label{sec:cv-rot}
-Purpose: source $\vc b=\nrm\times\vc f$ (planar: \code{NXRWG}, Chapter~\ref{ch:routes}). As in the planar
-entry, $\vc b$ and its surface divergence enter; no line charge on the source edges. On a curved triangle the weights are not polynomials:
+Source $\vc b=\nrm\times\vc f$ (planar: \code{NXRWG}, Chapter~\ref{ch:routes}): $\vc b$ and its surface
+divergence enter; no line charge on the source edges. On a curved triangle the weights are not polynomials:
 \begin{equation}
 \begin{aligned}
 \vc b\,\dd S&=\frac{\hat f_1\,(g_{11}\vc j_2-g_{12}\vc j_1)+\hat f_2\,(g_{12}\vc j_2-g_{22}\vc j_1)}{J_d}\dd\vc u,\\
@@ -1343,8 +1310,7 @@ F_c=\frac{g_{c1}\hat f_1+g_{c2}\hat f_2}{J_d},
 \label{eq:cv-rot}
 \end{equation}
 $g_{ab}=\vc j_a\cdot\vc j_b$, $J_d=|\vc j_1\times\vc j_2|=\sqrt{\det g}$. Far and touching points: the
-weights \eqref{eq:cv-rot} on the rule; nothing else changes. Near points: the extraction needs polynomial
-weights. With $\delta(\vc\rho)=\det g(\vc u_0+\vc\rho)/\det g(\vc u_0)-1$ (degree 4, no constant term),
+weights \eqref{eq:cv-rot} on the rule. Near points: the extraction needs polynomial weights. With $\delta(\vc\rho)=\det g(\vc u_0+\vc\rho)/\det g(\vc u_0)-1$ (degree 4, no constant term),
 \begin{equation}
 \frac1{J_d}=\frac1{J_d(\vc u_0)}\sum_{j\le t}\binom{-1/2}{j}\delta^j+O(\rho^{t+1}),
 \label{eq:cv-rott}
@@ -1352,11 +1318,11 @@ weights. With $\delta(\vc\rho)=\det g(\vc u_0+\vc\rho)/\det g(\vc u_0)-1$ (degre
 truncated at degree $t$ ($t+1$ for the divergence: one derivative). The add-back uses the polynomial
 weight $\vc w_t$; the fixed rule takes $\kappa\,\vc w-T_Q\,\vc w_t$ with the exact weight $\vc w$.
 The library uses $t=3$ (\code{rot\_t}), with $Q$ and the remainder rule of the plain source. Prototype
-(\code{rotated.py}), level-1 sphere triangles, $p=1$, gap 0.02 to 0.1 diameter, largest error of $\vc A$, $\Phi$,
+(\code{rotated.py}), level-1 sphere, $p=1$, gap 0.02 to 0.1 diameter, largest error of $\vc A$, $\Phi$,
 $\nabla\Phi$, $\vc C$: $t=2$: $2\cdot10^{-5}$; $t=3$: $1.1\cdot10^{-6}$.
 \begin{table}[H]
 \centering
-\caption{Rotated source in the library (\code{pm\_cnear.f90}, \code{pm\_curved.f90}).}\label{tab:cv-frot}\label{tab:cv-rot}
+\caption{Rotated source in the library.}\label{tab:cv-frot}\label{tab:cv-rot}
 \small
 \begin{tabular}{@{}lp{125mm}@{}}
 \toprule
@@ -1385,9 +1351,7 @@ static moments & $d=-11$ to 13, degree to 23 (plain: $d\le7$, degree $p+15$)\\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Rotated source, library, frozen orders. Largest relative error of the four blocks (touching:
-against order 28 to 32; near: against order 30, and brute-force rules $40^2\times96^2$ for the first row)
-and time against the plain source (\code{L} / four blocks).}\label{tab:cv-frotacc}
+\caption{Rotated source: accuracy and time.}\label{tab:cv-frotacc}
 \small
 \begin{tabular}{@{}p{64mm}p{50mm}ll@{}}
 \toprule
@@ -1400,12 +1364,14 @@ near, gap 0.05 and 0.025, $|k|d=2$ and 7 & $8\cdot10^{-10}$, $3\cdot10^{-8}$ & &
 \bottomrule
 \end{tabular}
 \end{table}
-Tests: suite \code{crot} (\code{test\_crot.f90}); literals from \code{curved\_reference.py rot}.
+Error: largest relative, four blocks (touching against order 28 to 32; near against order 30, and
+brute-force rules $40^2\times96^2$ for the gap 0.19 row). Time: against the plain source (\code{L} / four
+blocks). Tests: suite \code{crot} (\code{test\_crot.f90}); literals from \code{curved\_reference.py rot}.
 
 \section{Skew and thin touching pairs}
 \label{sec:cv-shape}
-Purpose: direction rules for the touching pairs of Section~\ref{sec:cv-touch}. A plain Gauss rule
-converges slowly because, in the regions of \eqref{eq:cv-touch} the direction
+A plain Gauss rule converges slowly for the touching pairs of Section~\ref{sec:cv-touch}: in the regions of
+\eqref{eq:cv-touch} the direction
 $\vc d=(\vc x-\vc y)/(\xi e_1)$ on the chords is linear in one or two variables, and $|\vc d|$ has a
 small least value for skew, thin or folded pairs; $|\vc d|^{-q}$ is not resolved. Fix: a sinh map about
 the least point, one line at a time (\code{line\_rule}):
@@ -1418,8 +1384,7 @@ e=t_0+h\sinh s,\quad \dd e=h\cosh s\dd s ,
 Gauss points in $s$; $h$: distance of the complex root from $t_0$, at least $10^{-6}$.
 \begin{table}[H]
 \centering
-\caption{Direction rules (\code{pm\_curved.f90}). Variables: $\xi$, $e_1$ Gauss;
-the rest as listed.}\label{tab:cv-frule}
+\caption{Direction rules. $\xi$, $e_1$: Gauss; the rest as listed.}\label{tab:cv-frule}
 \begin{tabular}{@{}lp{58mm}p{66mm}@{}}
 \toprule
 class & direction on the chords & rule\\
@@ -1434,9 +1399,7 @@ and ray by \eqref{eq:cv-sinh} (\code{edge\_rule})\\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Shape corpus, frozen orders, four blocks, $\kappa_d$ 0.5 to 16, $p=1$; reference: 22 to 34
-points per variable. Largest error relative to the largest entry of the block (at least $10^{-3}$ of
-\code{L}).}\label{tab:cv-fshape}
+\caption{Shape accuracy, frozen orders.}\label{tab:cv-fshape}
 \begin{tabular}{@{}p{86mm}l@{}}
 \toprule
 case & error\\
@@ -1453,6 +1416,8 @@ near, slit in one surface, gap 0.02 to 0.0005, aspect 1 and 12 & $4\cdot10^{-7}$
 \bottomrule
 \end{tabular}
 \end{table}
+Four blocks, $\kappa_d$ 0.5 to 16, $p=1$; reference: 22 to 34 points per variable. Error: largest, relative
+to the largest entry of the block (at least $10^{-3}$ of \code{L}).
 
 \section{Frozen orders, range and accuracy}
 \label{sec:cv-orders}
