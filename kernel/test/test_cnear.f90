@@ -1,4 +1,4 @@
-! Curved near class (handbook section 12.2): closest points of quadratic maps against
+! Curved near class (handbook sec:cv-near): closest points of quadratic maps against
 ! closed forms; thin gaps (stacked paraboloid sheets, sphere shells) at frozen and fixed
 ! orders; near points and pairs at the frozen orders against literals of remainder 44
 ! (benchmark/curved/ prototype key).

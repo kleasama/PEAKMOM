@@ -182,7 +182,7 @@ def _tested(ops, k, W, Wn, pot):
 
 
 def near_blocks(space, k, pairs, ops=('L',), Q=(1, 2), n_outer=8, n_rem=(8, 8), sinh=False):
-    """Kernel blocks of the pairs (np, 2), Table 12.2: dict op -> (np, nbf, nbf).
+    """Kernel blocks of the pairs (np, 2), tab:cv-ops: dict op -> (np, nbf, nbf).
     L: <f, A> - <div f, Phi>/k^2.  nL: <n x f, A + grad Phi/k^2>.  K: <f, C>.  nK: <n x f, C>.
     Outer rule: product rule n_outer x n_outer, or with sinh the rule of outer.py with base order n_outer."""
     mesh = space.mesh
