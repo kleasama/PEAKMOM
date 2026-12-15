@@ -2423,16 +2423,15 @@ the maxima over the entries of the blocks $L$, $nL$, $K$, $nK$ of RWG pairs. The
 order 32; a pair is kept only if order 28 agrees with it within $10^{-7}$.
 
 \section{Contract}
-At the frozen orders, $\varepsilon\le10^{-6}$ for good and fair triangles, $|k|\diam$ from 0.5 to 24, in
-in every class of \code{benchmark/gates/accuracy.py}: self, edge, small-angle edge, vertex,
+At the frozen orders, $\varepsilon\le10^{-6}$ for good and fair triangles, $|k|\diam$ from 0.5 to 24, in every class of \code{benchmark/gates/accuracy.py}: self, edge, small-angle edge, vertex,
 small-angle vertex, near, close and far (vertex pairs meet only at the shared vertex). Good: all angles above $15^\circ$. Fair: aspect
-ratio 3 to 20. The script passes on seeds 1, 2, 4 and 5 (24 pairs per class):
+ratio 3 to 20. It passes on seeds 1, 2, 4, 5 (24 pairs per class):
 \begin{lstlisting}
 python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --seed 1
 \end{lstlisting}
-It exits 1 if a good or fair pair exceeds the target. The suite \code{accuracy} holds the frozen
-orders within $10^{-6}$ of the independent reference (\code{kernel/test/reference.txt},
-\code{reference\_point.txt}), and order 32 within $10^{-8}$.
+Exit 1: a good or fair pair exceeds the target. Suite \code{accuracy}: frozen
+orders within $10^{-6}$ and order 32 within $10^{-8}$ of the independent reference
+(\code{kernel/test/reference.txt}, \code{reference\_point.txt}).
 
 \section{Limits}
 \begin{table}[H]
@@ -2458,8 +2457,6 @@ Outside the gated range, or for more than $10^{-6}$: force \code{order} and comp
 %======================================================================================
 \chapter{Data structures and source map}
 \label{ch:source}
-Figure~\ref{fig:types}: the derived types and the module layers. A module uses only modules below it.
-
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}[font=\scriptsize]
@@ -2504,9 +2501,8 @@ Figure~\ref{fig:types}: the derived types and the module layers. A module uses o
 \draw (qua)--(tab); \draw (shp)--(knd); \draw (geo)--(knd); \draw (tab)--(knd);
 \end{scope}
 \end{tikzpicture}
-\caption{Left: derived types (sizes for $p\le3$, 20 functions). Right: module layers; arrows
-point to a used module; main edges only (almost every module uses \code{pm\_geom} and
-\code{pm\_kinds}).}
+\caption{Derived types ($p\le3$, 20 functions) and module layers. A module uses only modules
+below it; main edges only (almost all use \code{pm\_geom}, \code{pm\_kinds}).}
 \label{fig:types}
 \end{figure}
 \begin{longtable}{@{}p{26mm}p{66mm}>{\raggedright\arraybackslash}p{62mm}@{}}
@@ -2549,8 +2545,8 @@ identity terms & \code{pm\_tested\_pair}, \code{pm\_family\_rwg}, \code{pm\_fami
 \code{pm\_api} & C ABI, argument checks & \code{peakmom\_*}\\
 \bottomrule
 \end{longtable}
-Beside \code{src}: \code{peakmom.h}, \code{peakmom.f90}, \code{peakmom.py}, \code{peakmom\_mex.c}
-(Table~\ref{tab:gate}); \code{exports.def} lists the exported symbols.
+Bridges: \code{peakmom.h}, \code{peakmom.f90}, \code{peakmom.py}, \code{peakmom\_mex.c}
+(Table~\ref{tab:gate}); \code{exports.def}: exported symbols.
 
 %======================================================================================
 
@@ -2567,18 +2563,18 @@ Beside \code{src}: \code{peakmom.h}, \code{peakmom.f90}, \code{peakmom.py}, \cod
 item & value\\
 \midrule
 needs & gfortran 13 or newer (or ifx), gcc (C11), CMake 3.22 or newer, Ninja; Python 3 with
-NumPy for bindings, examples and scripts; valgrind for \code{memcheck}, \code{instr.py}\\
-systems & CI, release jobs: gfortran + gcc on Linux, Windows (MSYS2 UCRT64), macOS arm64; ifx + icx on
+NumPy; valgrind for \code{memcheck}, \code{instr.py}\\
+systems & CI and release: gfortran + gcc on Linux, Windows (MSYS2 UCRT64), macOS arm64; ifx + icx on
 Linux, Windows; one debug job with coverage\\
-flag sets & GNU or Intel, picked by compiler ID, each release or debug; SIMD by \code{PM\_MARCH} only.
-Presets name no compiler: the kit or \code{PATH} picks it\\
+flag sets & GNU or Intel by compiler ID, release or debug; SIMD by \code{PM\_MARCH} only.
+Presets name no compiler: kit or \code{PATH}\\
 Windows Intel & oneAPI prompt, in \code{kernel}: \code{cmake --preset release}, \code{cmake --build
 --preset release}, \code{ctest --preset release}. Unset \code{FC}, \code{CC}, \code{CXX}: \code{ifx}, \code{icx}
 from \code{PATH}; Ninja from \code{PATH}, else Visual Studio. MSVC-style options; Intel runtime static;
-\code{libiomp5md.dll} copied to \code{lib/} for \code{peakmom\_bench}. No administrator rights\\
+\code{libiomp5md.dll} copied to \code{lib/}. No administrator rights\\
 VS Code & open \code{kernel}; kit \code{oneAPI ifx icx} or \code{MSYS2 UCRT64 gfortran gcc}
 (\code{kernel/.vscode}; MSYS2 in \code{C:/msys64}). The oneAPI kit runs \code{oneapi.bat}: oneAPI from
-\code{ONEAPI\_ROOT}, above \code{ifx} on \code{PATH}, or the default folder; Visual Studio by \code{vswhere};
+\code{ONEAPI\_ROOT}, \code{PATH} or the default folder; Visual Studio by \code{vswhere};
 \code{oneapi.bat check} prints OK or what is missing\\
 presets & \code{release} (default), \code{debug}, \code{coverage}; install prefix
 \code{<build>/inst} (\code{--prefix} to change)\\
@@ -2587,11 +2583,11 @@ flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cos
 no \code{-funroll-loops} (wrong results with GCC 16.2 on arm64)\\
 CPU & \code{PM\_MARCH}: \code{avx2} (default; GNU \code{-march=x86-64-v3}, Intel \code{core-avx2}),
 \code{sse2} (x86-64 baseline), \code{native} (host). arm64: baseline NEON, or \code{native}.\\
-packages & \code{make dist DIST=<name>}: install tree in \code{dist/<name>}, then \code{gateways.py} builds
+packages & \code{make dist DIST=<name>}: install tree in \code{dist/<name>}; \code{gateways.py} builds
 and runs every gateway against it (C, C++, Fortran, Python, Octave). Release: one zip per
 platform beside \code{peakmom.pdf}: \code{linux-x64-avx2}, \code{-sse2}, \code{windows-x64-avx2},
 \code{-sse2}, \code{macos-arm64}. GCC runtime static on Windows (\code{libwinpthread-1.dll} beside the DLL) and macOS; Linux needs
-\code{libgfortran5}. Fortran: \code{peakmom.mod} fits the same gfortran; else compile
+\code{libgfortran5}. Fortran: \code{peakmom.mod} fits the same gfortran, else compile
 \code{share/peakmom/peakmom.f90}. MATLAB: \code{build\_mex} in \code{share/peakmom}\\
 FMA & Changes a block by at most $10^{-7}$ of the block (\code{bits.py}, CI).\\
 SIMD gate & A loop after a \code{!\ vec} line must vectorise (\code{vec.py}, CI).\\
@@ -2613,14 +2609,14 @@ target & action\\
 \code{make bench}, \code{bench-instr} & \code{bench.py}, \code{instr.py} (valgrind: build \code{MARCH=sse2} first).\\
 \code{make dist} & Install to \code{dist/\$(DIST)}; every gateway against it.\\
 \code{make all} & \code{clean build test bench validate}.\\
-\code{make clean} & Remove \code{kernel/build}, \code{reports}, \code{dist}, \code{lib} files.\\
+\code{make clean} & Remove \code{kernel/build}, \code{reports}, \code{dist}, \code{lib} binaries.\\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \section{Tests}
-Suites in \code{kernel/test}: one ctest per case label (\code{theme.case}). Python suites exit 77
-(skip) without their packages; \code{pifa}, \code{patch}, \code{mesh}, \code{mesh\_gmsh} carry label \code{slow}
+One ctest per case label (\code{theme.case}). Python suites exit 77
+(skip) without their packages. \code{pifa}, \code{patch}, \code{mesh}, \code{mesh\_gmsh}: label \code{slow}
 (not in the coverage preset).
 \begin{table}[H]
 \centering
@@ -2650,20 +2646,18 @@ prototype literals, flat input, frozen rows, binding pairs, range status.\\
 \code{threads} & All pairs of 54 triangles (self to far), all operators, OpenMP over rows: blocks
 bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{benchmark} & \code{icosphere.py -{}-check} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, fill bits for 1 and 2 threads, rotated wave, lossy medium, GMRES, result file.\\
-\code{engine} & \code{mom\_core/test\_engine.py} (Section~\ref{sec:engine}).\\
-\code{model}, \code{layered}, \code{wizard} & \code{mom\_core/test\_model.py}, \code{sphere/test\_layered.py}, \code{test\_wizard.py} (Sections~\ref{sec:model}, \ref{sec:layered}, \ref{sec:wizard}).\\
-\code{pifa} & \code{pifa/test\_conformal.py} (Section~\ref{sec:pifa}).\\
+\code{engine}, \code{model} & \code{mom\_core/test\_engine.py}, \code{test\_model.py} (Sections~\ref{sec:engine}, \ref{sec:model}).\\
+\code{layered}, \code{wizard} & \code{sphere/test\_layered.py}, \code{test\_wizard.py} (Sections~\ref{sec:layered}, \ref{sec:wizard}).\\
+\code{pifa}, \code{patch} & \code{pifa/test\_conformal.py}, \code{patch/test\_inset.py} (Sections~\ref{sec:pifa}, \ref{sec:patch}).\\
 \code{mesh}, \code{mesh\_gmsh} & \code{mesh\_core/test\_case.py}, \code{test\_mesh.py} (Sections~\ref{sec:case}, \ref{sec:stl}).\\
-\code{patch} & \code{patch/test\_inset.py} (Section~\ref{sec:patch}).\\
-examples, \code{gateway\_curved}, \code{install}, \code{consumer}, \code{install\_py} & The plate program in each language; installed tree built
-with CMake and pkg-config; Python import from the install tree.\\
+examples, \code{gateway\_curved}, \code{install}, \code{consumer}, \code{install\_py} & Plate program in each language; installed tree with CMake and pkg-config; Python import.\\
 \bottomrule
 \end{tabular}
 \end{table}
-Gate: line coverage of the library 95\,\% (\code{linecov.py}).
+Gate: library line coverage 95\,\% (\code{linecov.py}).
 
 \section{Scripts}
-Folders under \code{benchmark} (Python with NumPy, SciPy), and the generators in \code{kernel/src/gen} and
+Folders under \code{benchmark} (Python with NumPy, SciPy) and the generators in \code{kernel/src/gen},
 \code{kernel/test/gen} (\code{reference.py} needs numba). Each script runs with no arguments;
 \code{-{}-help} lists the options. Prototype scripts: Chapter~\ref{ch:curved}.
 \begin{table}[H]
@@ -2673,25 +2667,25 @@ Folders under \code{benchmark} (Python with NumPy, SciPy), and the generators in
 \toprule
 folder & script & purpose\\
 \midrule
-\code{sphere} & \code{icosphere.py} & PEC sphere by EFIE, MFIE, CFIE against Mie (Chapter~\ref{ch:bench}).\\
-& \code{layered.py} & Layered sphere against its exact series \code{series.py} (Section~\ref{sec:layered}); \code{coated.json}: coated sphere.\\
-& \code{wizard.py} & Window for the layered sphere: spec, run, plots (Section~\ref{sec:wizard}).\\
-& \code{mie.py} & Mie series (module).\\
-\code{pifa} & \code{conformal.py} & Conformal PIFA, flat and curved, on the engine (Section~\ref{sec:pifa}).\\
-\code{patch} & \code{inset.py} & Inset-fed patch, system T, delta gap on the wall strip (Section~\ref{sec:patch}).\\
+\code{sphere} & \code{icosphere.py} & PEC sphere against Mie (Table~\ref{tab:benchmarks}).\\
+& \code{layered.py} & Layered sphere against \code{series.py} (Section~\ref{sec:layered}).\\
+& \code{wizard.py} & Window for the layered sphere (Section~\ref{sec:wizard}).\\
+& \code{mie.py} & Mie series.\\
+\code{pifa} & \code{conformal.py} & Conformal PIFA (Section~\ref{sec:pifa}).\\
+\code{patch} & \code{inset.py} & Inset-fed patch (Section~\ref{sec:patch}).\\
 \code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
-& \code{model.py} & Region model: faces, current sets, rows, interfaces, gap (Section~\ref{sec:model}); test \code{test\_model.py}.\\
-& \code{view.py} & Mesh view of surfaces and models (Section~\ref{sec:view}).\\
+& \code{model.py} & Region model (Section~\ref{sec:model}); test \code{test\_model.py}.\\
+& \code{view.py} & Mesh view (Section~\ref{sec:view}).\\
 & \code{rim.py} & Thin cap against the PMCHWT shell (Table~\ref{tab:rim}).\\
-& \code{rt.py}, \code{test\_engine.py} & RT($p$) basis and unknowns; test \code{engine}.\\
+& \code{rt.py}, \code{test\_engine.py} & RT($p$) basis; test \code{engine}.\\
 \code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
 & \code{mesh.py} & STL to case with gmsh; checks (Section~\ref{sec:stl}).\\
 \code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
-& \code{instr.py}, \code{instr.c} & Instruction counts under callgrind (Figure~\ref{fig:cost}); baseline \code{instr.json}.\\
+& \code{instr.py}, \code{instr.c} & Callgrind instruction counts (Figure~\ref{fig:cost}); baseline \code{instr.json}.\\
 & \code{bench.py} & Microseconds per pair by class.\\
 & \code{linecov.py} & Line coverage from gcov.\\
-& \code{vec.py} & Fails when a loop after \code{!\ vec} does not vectorise (gfortran opt-info).\\
-& \code{bits.py} & Fails when two libraries (e.g.\ SSE2, AVX2 + FMA) differ by $>10^{-7}$ of a block.\\
+& \code{vec.py} & Gate: a loop after \code{!\ vec} vectorises (gfortran opt-info).\\
+& \code{bits.py} & Gate: two libraries (e.g.\ SSE2, AVX2 + FMA) differ by $\le10^{-7}$ of a block.\\
 & \code{gateways.py} & Builds and runs every gateway against an install tree (\code{make dist}).\\
 \code{src/gen} & \code{tri\_rules.py}, \code{tri\_rules.f90} & Make and check the node-elimination triangle rules.\\
 & \code{gen\_tables.py} & Writes \code{src/pm\_tables.f90} (Table~\ref{tab:rules}).\\
@@ -3352,9 +3346,8 @@ level-1 curved edges within $2\cdot10^{-3}$ of the unit sphere), counts with mas
 
 \chapter{Benchmarks}
 \label{ch:bench}
-\code{benchmark/}: problems with an exact or external reference. Method of the solver: Chapter~\ref{ch:solver}.
-Each section gives purpose, setup and command, then results. All runs: frozen orders unless stated; the
-scripts of Table~\ref{tab:scripts}; timing per pair against other kernels: Table~\ref{tab:bench}.
+Problems with an exact or external reference; solver: Chapter~\ref{ch:solver}; scripts:
+Table~\ref{tab:scripts}; timing per pair: Table~\ref{tab:bench}. Frozen orders unless stated.
 \begin{table}[H]
 \centering
 \caption{Benchmarks.}\label{tab:benchmarks}
@@ -3375,8 +3368,7 @@ Fast preset & \code{sphere/icosphere.py -{}-order -1} & frozen orders & entry er
 
 \section{Solve modes}
 \label{sec:bench}
-Purpose: PEC sphere against Mie, for speed and accuracy of other kernels: RWG, $ka=4.5$, \code{L|nK}, one call per ordered pair.
-\code{benchmark/sphere/icosphere.py} solves it with the formulations of
+PEC sphere against Mie. \code{sphere/icosphere.py} solves it with the formulations of
 Table~\ref{tab:benchmode} (\code{-{}-form}); fill and fields: the engine of Section~\ref{sec:engine}.
 
 \paragraph{Basis.} Raviart--Thomas functions of degree $p$ on each flat triangle, by the Piola map
@@ -3384,7 +3376,7 @@ of the reference triangle. Edge $l$ carries $p$ functions: unit outward normal c
 point $q$ of the edge, zero at the other points and on the other edges. Two triangles share these
 points, so the normal component is continuous. Each triangle also has $p(p-1)$ interior functions
 (zero normal component). Unknowns: $N=\tfrac32 T p+T p(p-1)$ for $T$ triangles. $p=1$ is RWG
-(\code{fam} 1); $p=2,3$ are caller tables (\code{fam} 0).
+(\code{fam} 1); $p=2,3$: caller tables (\code{fam} 0).
 \begin{table}[H]
 \centering
 \caption{Controls.}\label{tab:benchctl}
@@ -3399,7 +3391,7 @@ option & control & default\\
 \code{-{}-ka}, \code{-{}-freq}, \code{-{}-radius} & $k_0a$, or frequency [Hz] and radius $a$ [m] & 4.5, ---, 1\\
 \code{-{}-eps} & relative permittivity of the medium; $\mathrm{Im}>0$: loss & 1\\
 \code{-{}-dir}, \code{-{}-pol} & $\theta$, $\phi$ of $\hat{\vc d}$; angle of $\hat{\vc e}$ from $\hat{\boldsymbol\theta}$ [deg] & 0 0, 0\\
-\code{-{}-order} & 0: frozen orders; $>0$: that order (Chapter~\ref{ch:orders}); $-1$: fast preset (Section~\ref{sec:fast}) & 0\\
+\code{-{}-order} & 0 frozen (Chapter~\ref{ch:orders}); $>0$ that order; $-1$ fast (Section~\ref{sec:fast}) & 0\\
 \code{-{}-truth} & entry error against an order ($\ge0$) & ---\\
 \code{-{}-solver}, \code{-{}-tol}, \code{-{}-restart} & LU or GMRES; GMRES residual and restart & LU, $10^{-6}$, 100\\
 \code{-{}-threads} & fill (OpenMP) and BLAS threads & 1\\
@@ -3421,12 +3413,11 @@ e_F=\frac{\|F-F_{Mie}\|_2}{\|F_{Mie}\|_2},\quad
 e_J=\frac{\|\vc J-\vc J_{Mie}\|_{L^2(S_h)}}{\|\vc J_{Mie}\|_{L^2(S_h)}}.
 \label{eq:benchErr}
 \end{equation}
-$\vc J_{Mie}$: the Mie current at $\vc x/|\vc x|$, tangential part on the facet; 36-point rule
-per triangle. Timing: fill (pairs, assembly), excitation, solve; $\mu$s per pair = pair seconds
-over $T^2$.
+$\vc J_{Mie}$: Mie current at $\vc x/|\vc x|$, tangential on the facet; 36-point rule per triangle.
+Timing: fill (pairs, assembly), excitation, solve; $\mu$s per pair = pair seconds over $T^2$.
 
-\paragraph{Other codes.} PEAKMOM uses $e^{-\ii\omega t}$. A code with $e^{+j\omega t}$ gives conjugate values:
-$X_{+j}=\overline{X_{-i}}$ for $k$, $\varepsilon_r$, $V$, $I$ and $F$; $\sigma$, $e_{dB}$, $e_F$, $e_J$ do
+\paragraph{Other codes.} PEAKMOM: $e^{-\ii\omega t}$. A code with $e^{+j\omega t}$ gives
+$X_{+j}=\overline{X_{-i}}$ for $k$, $\varepsilon_r$, $V$, $I$, $F$; $\sigma$, $e_{dB}$, $e_F$, $e_J$ do
 not change. It writes \code{time = exp(+jwt)}; \code{-{}-compare} conjugates its columns.
 \begin{table}[H]
 \centering
@@ -3447,9 +3438,9 @@ rows & \code{plane theta\_deg re\_F im\_F re\_F\_mie im\_F\_mie}; plane 0: E, 1:
 \paragraph{Baseline.} Command: \code{icosphere.py -{}-level 1,2,3 -{}-p 1,2,3 -{}-form 'L,nK,L|nK' -{}-ka 4.5}.
 \begin{table}[H]
 \centering
-\caption{Baseline: $ka=4.5$, LU, 1 thread, frozen orders, AVX2 + FMA, gfortran 13.3, Xeon 2.3\,GHz,
-library of commit 576d633. Fill and solve in seconds; $\mu$s per pair of \code{L|nK}; $e_{dB}$, $e_J$ of
-\eqref{eq:benchErr} ($e_J$: \code{L|nK}).}\label{tab:benchbase}
+\caption{Baseline.}\label{tab:benchbase}
+Setting: $ka=4.5$, LU, 1 thread, AVX2 + FMA, gfortran 13.3, Xeon 2.3\,GHz, commit 576d633. Fill, solve
+[s]; $\mu$s per pair of \code{L|nK}; $e_{dB}$, $e_J$ of \eqref{eq:benchErr} ($e_J$: \code{L|nK}).
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}rrrrrrrrrrrr@{}}
 \toprule
@@ -3470,12 +3461,10 @@ level & $p$ & $N$ & \code{L} & \code{nK} & \code{L|nK} & $\mu$s & solve & \code{
 \end{tabular}
 \end{table}
 At $p\ge2$ the flat facets, not the basis, set the error: on the same facets refined
-four times, the far field of $p=1,2,3$ converges (\code{-{}-check}), but $e_{dB}$ against Mie
-stays the same at each level.
+four times the far field of $p=1,2,3$ converges (\code{-{}-check}); $e_{dB}$ against Mie does not change.
 
 \section{Layered sphere}
 \label{sec:layered}
-Purpose: layered spheres with dipole sources and impedance faces against an exact series; the region model of Section~\ref{sec:model}.
 \code{sphere/layered.py}: concentric layers (radius, $\varepsilon_r$, $\mu_r$, icosphere level or gmsh), the
 innermost dielectric, PEC, PMC or IBC (layer key \code{z}); a layer key \code{sheet} makes its
 interface a GIBC face; \code{z}, \code{sheet} as a case face $z$ (Table~\ref{tab:case}); plane wave and electric or magnetic dipoles in any region. Each
@@ -3487,10 +3476,10 @@ $n$ stop when $|h_n|>10^{250}$ at an interface or a source (fields within about 
 near an interface lose digits).
 \begin{table}[H]
 \centering
-\caption{Layered sphere: default case (\code{python3 layered.py}): $k_0=2$, layer $r=1$, $\varepsilon_r=2.5$;
-PEC core $r=0.6$, CFIE $\alpha=0.5$; plane wave $\hat{\vc z}$ and electric dipole $\hat{\vc z}$ at
-$\rho=0.8$; far: relative L2 error; near: $\max|\Delta\vc E|/\max|\vc E|$ at probes in each region;
-frozen orders, 4 threads.}\label{tab:layered}
+\caption{Layered sphere, default case.}\label{tab:layered}
+Setting (\code{python3 layered.py}): $k_0=2$, layer $r=1$, $\varepsilon_r=2.5$; PEC core $r=0.6$, CFIE
+$\alpha=0.5$; plane wave $\hat{\vc z}$ and electric dipole $\hat{\vc z}$ at $\rho=0.8$; 4 threads. Far: relative L2
+error; near: $\max|\Delta\vc E|/\max|\vc E|$ at probes in each region.
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
 mesh & level & $N$ & far & near & fill [s]\\
@@ -3507,11 +3496,11 @@ curved, $p=2$ & 2 & 4\,800 & $6.6\cdot10^{-5}$ & $5.2\cdot10^{-4}$ & 19.2\\
 \end{table}
 \code{-{}-mesher gmsh -{}-n} $n$: each layer is one STL solid (icosphere level 3), meshed by Section~\ref{sec:stl}
 at $h=\lambda/n$ and snapped to its sphere. An unstructured mesh needs about three times the $N$ of the
-icosphere for the same error. A gmsh mesh of the CAD sphere (OpenCASCADE) gives the same as the STL path
-(flat $p=1$, $N\approx5\,800$: $1.9\cdot10^{-2}$): the mesh is the cause, not the STL.
+icosphere for the same error; a gmsh mesh of the CAD sphere (OpenCASCADE) gives the same as the STL path
+(flat $p=1$, $N\approx5\,800$: $1.9\cdot10^{-2}$).
 \begin{table}[H]
 \centering
-\caption{Default case, gmsh mesher; columns as Table~\ref{tab:layered}.}\label{tab:layeredgmsh}
+\caption{Default case, gmsh mesher (columns of Table~\ref{tab:layered}).}\label{tab:layeredgmsh}
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 mesh & $n$ & $N$ & far & near\\
@@ -3530,11 +3519,10 @@ limit; MoM against the series. The series inverts by Gauss-Jordan without an abs
 lossy film gives pivots far below 1 with full relative accuracy (\code{mp.inverse} fails at $n=47$).
 
 Specs of Table~\ref{tab:layeredimp} (plane wave): \code{coated.json} (Section~\ref{sec:cv-coated}); \code{ibc.json}
-($k_0=1.3$, $r=1$, $Z_s=150-150i$); \code{gibc.json} (sheet, Stack $\sigma=100$, $t=0.01$). Far error only
-(the coated probes sit in the film, at the dipole).
+($k_0=1.3$, $r=1$, $Z_s=150-150i$); \code{gibc.json} (sheet, Stack $\sigma=100$, $t=0.01$). Far error only.
 \begin{table}[H]
 \centering
-\caption{Coated, IBC and GIBC specs: icosphere level $\ell$ against gmsh $n$; far error, CFIE.}\label{tab:layeredimp}
+\caption{Coated, IBC, GIBC: icosphere level $\ell$ against gmsh $n$; far error, CFIE.}\label{tab:layeredimp}
 \begin{tabular}{@{}llrrlrr@{}}
 \toprule
 spec & mesh & $\ell$ & $N$ & far & $n$, $N$ (gmsh) & far (gmsh)\\
@@ -3551,9 +3539,8 @@ GIBC & curved, $p=2$ & 1 & 800 & $1.0\cdot10^{-3}$ & 6, 500 & $3.2\cdot10^{-3}$\
 
 \section{Sphere wizard}
 \label{sec:wizard}
-Purpose: run and plot the spec of Section~\ref{sec:layered} without editing JSON. \code{sphere/wizard.py}: a window (tkinter, matplotlib) that writes the spec of Section~\ref{sec:layered}
-in GHz and mm, runs MoM and the series in a worker thread and plots both. \code{-{}-png} runs a spec
-without a window.
+\code{sphere/wizard.py}: a window (tkinter, matplotlib) that writes the spec of Section~\ref{sec:layered}
+in GHz and mm, runs MoM and the series in a worker thread and plots both. \code{-{}-png}: no window.
 \begin{table}[H]
 \centering
 \caption{Wizard tabs.}\label{tab:wizard}
@@ -3568,22 +3555,21 @@ Results & bistatic RCS (plane wave only) or $|\vc F|^2$ cuts $\phi=0,90^\circ$; 
 \bottomrule
 \end{tabular}
 \end{table}
-Sheet text (GIBC on the layer surface, de-embedded by the inner medium): $R$ in $\Omega$ (resistive), or
-layers \code{eps, mu, sigma, t; ...} from outside ($\sigma$ in S/m, $t$ in mm); dielectric layers only. IBC
+Sheet text (GIBC on the layer surface, de-embedded by the inner medium): $R$ in $\Omega$, or
+layers \code{eps, mu, sigma, t; ...} from outside ($\sigma$ in S/m, $t$ in mm), dielectric only. IBC
 core with a conducting foil, curved $p=2$: $1.9\cdot10^{-3}$ against the series.
 Test \code{wizard} (\code{test\_wizard.py}): spec conversion, results against the series; plots need matplotlib, the window tkinter and a display.
 
 \section{Conformal PIFA}
 \label{sec:pifa}
-Purpose: curved against flat triangles on a conformal antenna. \code{pifa/conformal.py}: the PIFA of Table~\ref{tab:cv-pifa} as one PEC sheet face (EFIE) of the region
+\code{pifa/conformal.py}: the PIFA of Table~\ref{tab:cv-pifa} as one PEC sheet face (EFIE) of the region
 model, flat (planar entries) or curved triangles. Wall and feed strip join the sheets at junctions. Delta
 gap $V=1$: $Z\vc x=V\vc v/\eta_0$, $v_n$ the flux of unknown $n$ from ground to strip;
 $Z_{in}=V/(\vc v\cdot\vc x)$. Gain $4\pi|\vc F|^2/(2\eta_0P_{in})$ from \code{far}; power check by a
 $16\times32$ product rule. \code{-{}-png}: mesh, gain cuts $\phi=0,90^\circ$, gain change against the last run.
 \begin{table}[H]
 \centering
-\caption{PIFA, default size 0.06 (\code{python3 conformal.py -{}-p 1,2}), 178 triangles, frozen orders,
-4 threads. $P_{rad}/P_{in}=1$ to 6 digits in all rows.}\label{tab:pifa}
+\caption{PIFA, size 0.06.}\label{tab:pifa}
 \begin{tabular}{@{}lrrlr@{}}
 \toprule
 mesh & $p$ & $N$ & $Z_{in}$ [$\Omega$] & fill [s]\\
@@ -3595,9 +3581,10 @@ curved & 2 & 844 & $8.565+8.700\,\ii$ & 5.7\\
 \bottomrule
 \end{tabular}
 \end{table}
-\code{-{}-mesher gmsh}: STL solids ground, plate, wall, strip; ground and plate snapped to their cylinders;
+Table~\ref{tab:pifa}: \code{python3 conformal.py -{}-p 1,2}, 178 triangles, 4 threads; $P_{rad}/P_{in}=1$ to 6
+digits. \code{-{}-mesher gmsh}: STL solids ground, plate, wall, strip; ground and plate snapped to their cylinders;
 $h$ = size, size/2 on plate, wall and strip; port between ground and strip (\code{Feed}). Both meshes tend to
-the same $Z_{in}$; the grid, aligned across the gap, is better at equal $N$.
+the same $Z_{in}$; the grid is better at equal $N$.
 \begin{table}[H]
 \centering
 \caption{PIFA, flat $p=1$: grid against gmsh mesh.}\label{tab:pifagmsh}
@@ -3617,7 +3604,7 @@ flat mid nodes); power check $10^{-8}$; threads bitwise.
 
 \section{Inset-fed patch}
 \label{sec:patch}
-Purpose: a multi-interface problem with lossy dielectric, copper film and a gap port, against an independent solver. \code{patch/inset.py}: example 1 of the author's PS-GIBC solver (reference, system T). Substrate box $18\times16\times1.2$\,mm,
+\code{patch/inset.py}: example 1 of the author's PS-GIBC solver (reference, system T). Substrate box $18\times16\times1.2$\,mm,
 $\varepsilon_r=2.2(1+0.02\,\ii)$, air outside. Copper as PEC, or \code{-{}-copper} $t$ (mm): GIBC Stack
 $\sigma=5.8\cdot10^4$\,S/mm (Table~\ref{tab:ifimp}; $|Z|=0.036\,\Omega$): ground (bottom face), patch $10\times12$ with
 two inset slots $3\times1$, feed line 2\,mm wide, strip on the wall $x=0$. One interface
@@ -3630,9 +3617,10 @@ substrate loss $\tfrac12\omega\varepsilon_0\Im\varepsilon_r\int|\vc E|^2dV$ ($36
 Reference values are $e^{+j\omega t}$, conjugated here.
 \begin{table}[H]
 \centering
-\caption{Patch at $k_0=0.195$/mm (9.30\,GHz), \code{-{}-cell 1,0.75,0.6,0.5,0.4}: frozen orders, 4 threads,
-LU in place (0.4\,mm: 9.9\,GB); cell in mm. Reference: system T, copper $\sigma=5.8\cdot10^7$\,S/m (copper loss 0.008 of
-$P_{in}$). Power over $P_{in}$. Limit: first-order line through the 3 finest meshes; all 5: $19.15-15.41\,\ii$.}\label{tab:patch}
+\caption{Patch, $k_0=0.195$/mm (9.30\,GHz).}\label{tab:patch}
+Setting: \code{-{}-cell 1,0.75,0.6,0.5,0.4}, 4 threads, LU in place (0.4\,mm: 9.9\,GB); cell in mm. Reference: system T,
+copper $\sigma=5.8\cdot10^7$\,S/m (loss 0.008 of $P_{in}$). Power over $P_{in}$. Limit: first-order line through the
+3 finest meshes; all 5: $19.15-15.41\,\ii$.
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrlllrrrr@{}}
 \toprule
@@ -3649,11 +3637,10 @@ limit & & $18.19-15.26\,\ii$ & $18.97-15.11\,\ii$ & & & & & \\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Copper $t=35\,\mu$m (GIBC film, Eq.~\eqref{eq:msheet}) against PEC (side currents), $k_0=0.195$/mm. The two
-forms differ by the gap current (Table~\ref{tab:gapform}); zero-impedance film, 1\,mm: $15.54-13.87\,\ii$ (copper
-$-0.7$\,\%). The reference is near the PEC side form: copper is 13\,\% (1\,mm) and 4\,\% (0.5\,mm) above it
-(gap current, Table~\ref{tab:gapform}).
-Copper loss: drop of $P_{rad}+P_{sub}$ from the zero-impedance film.}\label{tab:patchcu}
+\caption{Copper $t=35\,\mu$m (GIBC film, Eq.~\eqref{eq:msheet}) against PEC.}\label{tab:patchcu}
+Setting: $k_0=0.195$/mm. The forms differ by the gap current (Table~\ref{tab:gapform}); zero-impedance film, 1\,mm:
+$15.54-13.87\,\ii$ (copper $-0.7$\,\%). The reference is near the PEC side form: copper is 13\,\% (1\,mm) and
+4\,\% (0.5\,mm) above it. Copper loss: drop of $P_{rad}+P_{sub}$ from the zero-impedance film.
 \begin{tabular}{@{}llll@{}}
 \toprule
 cell & PEC & copper & reference\\
@@ -3666,8 +3653,8 @@ loss (1) & -- & 0.008 & 0.008\\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Sweep per mesh (\code{-{}-k 0.185,... -{}-no-power}): conductance $G=\Re Y_{in}$ [mS]; reference: system T.
-Cells 0.75, 0.6\,mm lie between the 1 and 0.5\,mm rows.}\label{tab:patchsweep}
+\caption{Patch sweep: $G=\Re Y_{in}$ [mS].}\label{tab:patchsweep}
+Setting: \code{-{}-k 0.185,... -{}-no-power}; reference: system T. Cells 0.75, 0.6\,mm lie between the 1 and 0.5\,mm rows.
 \begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
 $k_0$ [1/mm] & 0.185 & 0.19 & 0.1925 & 0.195 & 0.1975 & 0.2 & 0.205\\
@@ -3686,7 +3673,7 @@ between the two strip solids (\code{Gap}). $G$ grows with refinement as in the r
 closer to 1 than on the grid.
 \begin{table}[H]
 \centering
-\caption{Patch, $k_0=0.195$: grid against gmsh mesh. Sum: radiated plus substrate power over $P_{in}$.}\label{tab:patchgmsh}
+\caption{Patch: grid against gmsh mesh, $k_0=0.195$. Sum: $(P_{rad}+P_{sub})/P_{in}$.}\label{tab:patchgmsh}
 \begin{tabular}{@{}rrlrrlrl@{}}
 \toprule
 cell & $N$ grid & $Y_{in}$ grid [mS] & sum & $N$ gmsh & $Y_{in}$ gmsh [mS] & sum & reference\\
@@ -3700,17 +3687,18 @@ cell & $N$ grid & $Y_{in}$ grid [mS] & sum & $N$ gmsh & $Y_{in}$ gmsh [mS] & sum
 Test \code{patch} (\code{test\_inset.py}): the reference mesh counts; equal media: block $\vc J_1$--$\vc J_2$
 zero, $\vc J_1+\vc J_2$ equal to the PEC sheet with a delta gap ($10^{-10}$); the line current alone: near field at
 $10^6$\,mm equal to its far field ($\vc E$, $\vc H$; $10^{-4}$; the end charges keep $\vc H$ transverse);
-cells 2\,mm: frozen $Y_{in}$ and power split ($10^{-8}$); CLI; \code{-{}-no-power} gives the same $Y_{in}$; figures. $G$ converges from below, about first order in
-the cell; the fill grows as the triangles squared, the LU as $N^3$.
+cells 2\,mm: frozen $Y_{in}$ and power split ($10^{-8}$); CLI; \code{-{}-no-power} gives the same $Y_{in}$; figures. $G$ converges from below,
+first order in the cell; fill grows as $T^2$, LU as $N^3$.
 
 \section{Fast preset against frozen}
 \label{sec:ladder}
-Purpose: cost and error of \code{-{}-order -1} (Section~\ref{sec:fast}) against the frozen orders. At $ka=4.5$, $2\lambda>2a$: no pair
+\code{-{}-order -1} (Section~\ref{sec:fast}) against the frozen orders. At $ka=4.5$ no pair
 reaches the 3-point band.
 \begin{table}[H]
 \centering
-\caption{Level 3, $p=1$, $ka=4.5$, 1 thread. Entry error: $\max|Z-Z^*|/\max|Z^*|$, $Z^*$ frozen (order 32 at
-levels 1, 2 gives the same order of magnitude). $e_{dB}$, $e_F$ of \eqref{eq:benchErr}.}\label{tab:ladderres}
+\caption{Fast preset against frozen.}\label{tab:ladderres}
+Setting: level 3, $p=1$, $ka=4.5$, 1 thread. Entry error $\max|Z-Z^*|/\max|Z^*|$, $Z^*$ frozen (levels 1, 2 with order 32:
+same magnitude). $e_{dB}$, $e_F$ of \eqref{eq:benchErr}.
 \begin{tabular}{@{}llrrrr@{}}
 \toprule
 mode & orders & $\mu$s per pair & entry error & $e_{dB}$ & $e_F$\\
@@ -3726,8 +3714,9 @@ mode & orders & $\mu$s per pair & entry error & $e_{dB}$ & $e_F$\\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Fast preset under stress, 1 thread. Entry error against order 32 (plates) or frozen (sphere
-$ka=12$); RCS: RMS dB of the fast far field against frozen (sphere) or order 32 (plates).}\label{tab:faststress}
+\caption{Fast preset under stress.}\label{tab:faststress}
+Setting: 1 thread. Entry error against order 32 (plates) or frozen (sphere); RCS: RMS dB of the fast far field against
+frozen (sphere) or order 32 (plates).
 \begin{tabular}{@{}p{70mm}rrrr@{}}
 \toprule
 case & \multicolumn{2}{c}{$\mu$s per pair} & entry & RCS\\
