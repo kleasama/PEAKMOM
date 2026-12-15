@@ -39,7 +39,7 @@ jobs:
       - timeout-minutes: 20
         run: |
           mkdir -p ~/apt/partial
-          $APT update && $APT -o Dir::Cache::Archives=$HOME/apt install -y --no-install-recommends $GNU g++ python3-numpy python3-mpmath python3-scipy python3-coverage python3-yaml octave octave-dev libglu1-mesa libxcursor1 libxinerama1 libxft2
+          $APT update && $APT -o Dir::Cache::Archives=$HOME/apt install -y --no-install-recommends $GNU g++ python3-numpy python3-mpmath python3-scipy python3-coverage python3-matplotlib python3-yaml octave octave-dev libglu1-mesa libxcursor1 libxinerama1 libxft2
       - if: always()
         run: sudo rm -rf ~/apt/partial ~/apt/lock && sudo chown -R "$USER" ~/apt
       - if: always()
