@@ -2705,8 +2705,40 @@ folder & script & purpose\\
 \chapter{Solver model}
 \label{ch:solver}
 \code{benchmark/mom\_core}: the caller of Figure~\ref{fig:overview} for the benchmarks of Chapter~\ref{ch:bench}.
-Engine (Section~\ref{sec:engine}), regions and faces (Section~\ref{sec:model}), case files and meshes (Section~\ref{sec:case}).
-
+It turns a meshed model into a matrix $Z$ of library blocks, solves it and returns currents, fields and ports.
+Read in order:
+\begin{table}[H]
+\centering
+\caption{Reading guide.}\label{tab:solverguide}
+\begin{tabular}{@{}llp{86mm}@{}}
+\toprule
+step & section & content\\
+\midrule
+1 & \ref{sec:engine} & engine: library calls in threads, field formulas\\
+2 & \ref{sec:model}, \ref{sec:rows} & regions, faces, unknowns; rows of $Z$ and the fill\\
+3 & \ref{sec:junction}, \ref{sec:interface} & edges where sets meet; one surface with metal\\
+4 & \ref{sec:impedance} & IBC, GIBC, open sheet, mean + sheet film, Stack, normal polarisation\\
+5 & \ref{sec:gap} & gaps (sources) and ports\\
+6 & \ref{sec:case}, \ref{sec:stl}, \ref{sec:view} & case files and network; STL to case; mesh view\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Face types: unknowns, rows, equation, checks.}\label{tab:solverfaces}
+\begin{tabular}{@{}lp{40mm}p{30mm}lp{26mm}@{}}
+\toprule
+face & unknowns & rows & equation & checks\\
+\midrule
+\code{D} & $\vc J$, $\vc M$ & PMCHWT & \eqref{eq:rows} & Table~\ref{tab:junction}\\
+\code{PEC}, \code{PMC} & $\vc J$ ($\vc M$) per side & EFIE, MFIE, CFIE & \eqref{eq:rows} & Section~\ref{sec:rows}\\
+\code{IBC} & $\vc J$; $\vc M$ RT or mapped & EFIE, MFIE, CFIE & \eqref{eq:ifimp}, \eqref{eq:ibcM} & Tables~\ref{tab:ifimp}, \ref{tab:ibcrow}, \ref{tab:ibc}\\
+\code{GIBC} open sheet & $\vc J$, $\vc M$ & Eq.~\eqref{eq:gstc} & \eqref{eq:gstc} & Table~\ref{tab:ibc}\\
+\code{GIBC} film & $\bar{\vc J}$, $\bar{\vc M}$, $\vc J_s$, $\vc M_s$ & PMCHWT + sheet & \eqref{eq:msheet} & Tables~\ref{tab:ifimp}, \ref{tab:rim}\\
+Stack (TL film) & as \code{GIBC}, + normal term & as \code{GIBC} & \eqref{eq:stack}, \eqref{eq:npol} & Tables~\ref{tab:deembed}, \ref{tab:npol}\\
+\bottomrule
+\end{tabular}
+\end{table}
 \section{Shared engine}
 \label{sec:engine}
 \code{benchmark/mom\_core} serves every benchmark: \code{engine.c} (\code{lib/peakmom\_bench}) calls the
@@ -2744,15 +2776,16 @@ Test \code{engine} (\code{test\_engine.py}): every call against the entries call
 and null field inside; twin: $K$ symmetry ($10^{-7}$), $i_{4K}$ of the twin $=-i_{4nK}$, \code{far} of the twin
 $=$ \code{pw} with $\hat{\vc n}\times\vc f$.
 
-\section{Region model}
+\section{Regions and faces}
 \label{sec:model}
+Purpose: name the unknowns. Rows: Section~\ref{sec:rows}; edges between sets: Section~\ref{sec:junction}.
 \code{mom\_core/model.py}. Each triangle points to a face. A face holds its boundary type, the regions
 on its two sides ($+$: normal side; $-1$: no field) and, for PEC or PMC, the equation. A region holds
 $(\varepsilon_r,\mu_r)$, so $k$ and $\eta$. Region fields come from the currents with the normal into the
 region: $\sigma=+1$ on the $+$ side, $-1$ on the other. Unknowns $\vc J$ and $\vc m=\vc M/\eta_0$.
 \begin{table}[H]
 \centering
-\caption{Faces and current sets.}\label{tab:faces}
+\caption{Faces and current sets (set types: Table~\ref{tab:interface}).}\label{tab:faces}
 \begin{tabular}{@{}lp{62mm}p{70mm}@{}}
 \toprule
 face & current sets & rows\\
@@ -2765,6 +2798,15 @@ face & current sets & rows\\
 \bottomrule
 \end{tabular}
 \end{table}
+Unknowns (\code{rt.edge\_dof}): $p$ per pair of triangles at an edge (the triangle with the edge $u\to v$,
+$u<v$, is $+$ if only one has it, else the first); none at a boundary edge; $(m-1)p$ at an edge of $m$
+triangles (junction), each pair the first triangle and one other. A junction function in more than one
+unknown gives its triangle one more slot per unknown (\code{Surface.extra}); \code{pmb\_fill} is
+unchanged. \code{block}, \code{pw}, \code{far}, \code{near}, \code{point} refuse such surfaces.
+
+\section{Rows and fill}
+\label{sec:rows}
+Purpose: the equation of every row and how \code{pmb\_fill} builds $Z$. Faces: Section~\ref{sec:model}; special rows: Sections~\ref{sec:interface}, \ref{sec:impedance}.
 Row set $a$ (side $\tau_a$) against column set $b$ in region $\nu$, $s=\sigma_a\sigma_b$, $e=\eta_\nu/\eta_0$:
 \begin{equation}
 \begin{aligned}
@@ -2786,17 +2828,15 @@ pair of triangles of the region: one library call at $k_\nu$ with the operators 
 then the scatter of Eq.~\eqref{eq:rows} into $Z$. Threads and determinism as \code{pmb\_block}.
 Test \code{model} (\code{test\_model.py}), flat and curved, $p=1$--3: fill equal to the PMCHWT of \code{block}
 ($10^{-13}$); threads bitwise; flipped normals ($\tau=-1$, $10^{-10}$); a 2-face PEC shell shields a dipole;
-every PEC and PMC form against the series. Interfaces: all \code{D} equal to one D face, all \code{PEC} (\code{PMC}) equal to a
+every PEC and PMC form against the series. Checks of interfaces: all \code{D} equal to one D face, all \code{PEC} (\code{PMC}) equal to a
 2-face PEC (PMC) face (bitwise); equal media with a PEC or PMC cap: block $\vc J_1$--$\vc J_2$ zero, $\vc J_1+\vc J_2$ equal to the
 sheet ($10^{-10}$). Curved gap (PEC cap, cut on a cap edge): mid nodes on the chords equal flat ($10^{-7}$);
 $Y_{in}$ linear in the curvature towards flat; own-point rule converged ($10^{-8}$).
 
-Unknowns (\code{rt.edge\_dof}): $p$ per pair of triangles at an edge (the triangle with the edge $u\to v$,
-$u<v$, is $+$ if only one has it, else the first); none at a boundary edge; $(m-1)p$ at an edge of $m$
-triangles (junction), each pair the first triangle and one other. A junction function in more than one
-unknown gives its triangle one more slot per unknown (\code{Surface.extra}); \code{pmb\_fill} is
-unchanged. \code{block}, \code{pw}, \code{far}, \code{near}, \code{point} refuse such surfaces.
 
+\section{Junctions}
+\label{sec:junction}
+Purpose: join sets at an edge with no line charge. Interfaces: Section~\ref{sec:interface}; meshes: Section~\ref{sec:stl}.
 Junctions (\code{Model.\_junctions}): an edge where triangles of different sets meet (parts, or D and metal
 in one interface; vertices merged within $10^{-9}$ of the model size). The edge unknowns of the sets there are dropped; each set triangle at the edge
 gives a half (its edge function $l$, sign $s$). No line charge in any region:
@@ -2829,6 +2869,9 @@ D and GIBC film (rim) & 1 J, 1 M & mean sets continue; no sheet flux (Eq.~\eqref
 \end{tabular}
 \end{table}
 
+\section{Interface with metal}
+\label{sec:interface}
+Purpose: one surface between two regions with D and metal triangles. Impedance metal: Section~\ref{sec:impedance}.
 Interface with metal (\code{add(S, faces, label)}): one surface between regions $a$ ($+$) and $b$; each
 triangle is a \code{D}, metal (\code{PEC}, \code{IBC} or \code{GIBC}, one kind and $z$) or \code{PMC} face
 of these two regions, EFIE form. Classic composite form (system T, Table~\ref{tab:interface}): PMCHWT on
@@ -2850,58 +2893,6 @@ function (Eq.~\eqref{eq:junction}); its row is Eq.~\eqref{eq:ifimp} only (\code{
 triangles, the D half is not tested). Stack IBC metal also adds Eq.~\eqref{eq:npol}. EFIE IBC/GIBC faces
 (\code{Model.add(S, face)}) are one all-metal interface (de-embedded; IBC: no set on the $-1$ side), so a
 D part beside a GIBC part equals one interface ($10^{-10}$). No $|Z|$ guard.
-
-GIBC film in an interface or EFIE GIBC face: mean + sheet form (\code{Model.\_film}). The side currents (normal
-into the region) are the mean plus or minus half the jump,
-\begin{equation}
-\begin{gathered}
-\vc J_a=\bar{\vc J}+\tfrac12\vc J_s,\quad \vc J_b=-\bar{\vc J}+\tfrac12\vc J_s,\quad
-\vc m_a=\bar{\vc m}+\tfrac12\vc m_s,\quad \vc m_b=-\bar{\vc m}+\tfrac12\vc m_s,\\
-\vc J_s=\hat{\vc n}\times(\vc H_a-\vc H_b),\qquad (\vc E_a-\vc E_b)_t=\hat{\vc n}\times\vc M_s,
-\end{gathered}
-\label{eq:msheet}
-\end{equation}
-$\vc J_s$, $\vc M_s$: the currents of the open sheet (Eq.~\eqref{eq:gstc}). Sets: $\bar{\vc J}$, $\bar{\vc M}$
-($\sigma=1,-1$) on the D and the film triangles, one RT space across the rim; $\vc J_s$, $\vc M_s$
-($\sigma=\tfrac12,\tfrac12$) on the film, no rim unknown (free sheet edge: no normal flux). Rows: $\bar{\vc J}$,
-$\bar{\vc M}$: PMCHWT; on the film the side limits give half of each jump of Eq.~\eqref{eq:msheet}, so $i_{4K}$ of
-the sheet column gets minus twice their sum. $\vc J_s$, $\vc M_s$: Eq.~\eqref{eq:gstc} on side $a$ with the fields of
-the region-$a$ currents. All currents RT, all rows tested with $\vc t$: no projection, no twin, no new integral; the
-form is symmetric (lossless: energy to $10^{-5}$ and less, Table~\ref{tab:ifimp}). Unknowns per film edge as with
-side currents (4; resistive sheet 3). Closed Stack film: Eq.~\eqref{eq:npsheet}, mean fields
-$\bar{\vc H}=\vc H^{pv}_a+\vc H^{pv}_b$ (principal values of each region's currents).
-Why not the side currents with $\vc m_s=\sum c\,\hat{\vc n}\times\vc J_j$: the D rows beside the film see $L(\vc m_s)$,
-and the charge of the projected $\vc m_s$ has no edge line charges (error 20--50\,\% for a plane wave). The exact
-charge (twin with line charges, $L=-ik\langle\vc t,G\vc f\rangle+\tfrac ik\langle\nabla\cdot\vc t,G\nabla\cdot\vc f\rangle$
-minus $\tfrac ik\langle\nabla\cdot\vc t,\oint G\,\vc m\cdot\hat{\boldsymbol\nu}\rangle$) is finite in $\vc t$-tested rows (surface--line, log
-only), but halves the error only: $\hat{\vc n}\times\vc J$ has a normal component at the rim, which a free sheet edge
-does not allow (Table~\ref{tab:rim}). Equal parts need equal de-embedding: a Stack face part is de-embedded, labelled interface
-metal is not (\code{Stack.deembed}).
-IBC $Z_s=0$: no $\vc M$ sets (PEC, bitwise). GIBC $Z=0$: the film form, a closed face equals PEC to $10^{-5}$; the gap
-current differs (Table~\ref{tab:gapform}). Full-geometry check (Table~\ref{tab:ifimp}): thin cap as GIBC interface
-metal against the cap modelled as a thin PMCHWT shell. $Z$ must be symmetric (reciprocal).
-\begin{table}[H]
-\centering
-\caption{Impedance metal in an interface (Eqs.~\eqref{eq:ifimp}, \eqref{eq:msheet}; test \code{model}, measured). Energy: cap $z>0.5$
-on a sphere $\varepsilon_r=2.5$, $k_0=1$, flat $p=1$, lossless cap; $e=(P_{\rm ext}-P_{\rm sca})/P_{\rm sca}$.
-Thin cap: hemisphere, $\varepsilon_r=1+2000\,\ii$, $t=0.01$, $k_0=1$, equal media, octahedral sphere, flat $p=2$; near $\vc E$
-at $r=1.6$ against the thin PMCHWT shell (closed thin shell vs open sheet: about $t$).}\label{tab:ifimp}
-\begin{tabular}{@{}lll@{}}
-\toprule
-case & level 1 & level 2\\
-\midrule
-PEC cap & $e=3.45\cdot10^{-2}$ & $1.04\cdot10^{-2}$\\
-IBC $Z_s=1i\,\Omega$, $e-e_{\rm PEC}$ & $1.6\cdot10^{-3}$ & $7.7\cdot10^{-4}$ ($Z_s=0.025i$: $1.9\cdot10^{-5}$)\\
-GIBC $Z=1i\,[1,0.3;0.3,1]\,\Omega$ (Eq.~\eqref{eq:msheet}), $e$ & $4.4\cdot10^{-5}$ & $8.3\cdot10^{-7}$\\
-IBC $Z_s=0$ & PEC (bitwise) & \\
-closed IBC interface, $Z_s=150-150i$, $k_0=1.3$, curved $p=2$ & series $1.4\cdot10^{-3}$ (face $1.3\cdot10^{-3}$) & \\
-closed GIBC interface, thin lossy stack, curved $p=2$ & = GIBC face (bitwise) & \\
-thin cap: interface metal & & $1.7\cdot10^{-2}$ (level 3: $8.7\cdot10^{-3}$)\\
-thin cap: open GIBC sheet & & $2.6\cdot10^{-2}$ (level 3: $1.4\cdot10^{-2}$)\\
-thin cap: map of Eq.~\eqref{eq:ibcM} (faces) & & (level 3: $0.23$)\\
-\bottomrule
-\end{tabular}
-\end{table}
 \begin{table}[H]
 \centering
 \caption{Sets of an interface. Side currents (normal into the region): on D $\vc J_a=-\vc J_b=\bar{\vc J}$; on
@@ -2920,52 +2911,11 @@ sheet $\vc J_s$, $\vc M_s$ & GIBC film inner edges & $\tfrac12,\tfrac12$ & Eq.~\
 \bottomrule
 \end{tabular}
 \end{table}
-Gap (\code{Gap(a, b, nu, V, on=None)}): on the PEC faces the tangential field is
-$\vc e_g=V\delta_c\hat{\boldsymbol\nu}$ on the cut $c$, a chain of mesh edges from vertex $\vc a$ to vertex
-$\vc b$: the vertices on the line $\vc a\vc b$, or where \code{on(P)} is true (curved cut); $\hat{\boldsymbol\nu}$
-crosses the cut in the surface. Flat or curved triangles, any $p$. It is a known magnetic current of both sides ($\sigma=1,-1$):
-\begin{equation}
-\vc M^g=-\hat{\vc n}\times\vc e_g=V'\hat{\vc t}\,\delta_c,\qquad
-\nabla\cdot\vc M^g=V'(\delta_{\vc a}-\delta_{\vc b}),\qquad V'=\pm V,
-\label{eq:gapM}
-\end{equation}
-$\hat{\vc t}$: unit tangent of the cut ($\vc a\to\vc b$). Right-hand side: minus its column. Per region, by
-reciprocity from \code{point} at 12 Gauss points per cut edge (on the quadratic edge if curved) and at
-$\vc a$, $\vc b$:
-\begin{equation}
-\langle\vc f_m,K\vc M^g\rangle=\int_c\vc M^g\cdot\vc C_m\,dl,\qquad
-\langle\vc f_m,L\vc M^g\rangle=-ik\int_c\vc M^g\cdot\vc A_m\,dl+\tfrac{i}{k}V'\bigl[\Phi_m(\vc a)-\Phi_m(\vc b)\bigr],
-\label{eq:gapKL}
-\end{equation}
-times the coefficients of Eq.~\eqref{eq:rows} (over $\eta_0$). On the triangles that hold a cut point,
-principal values: flat, $\vc C_m$ normal (the point entry gives a side limit when round-off puts the point
-off the plane); curved, $\vc A_m$, $\Phi_m$, $\vc C_m$ by Piola and Duffy rules at the point ($16\times16$,
-sinh rule along the far edge; \code{\_self\_pot}), as the curved point entry is not finite there. The jump gives each side
-$\tfrac12\tau\sigma\langle\vc f_m,\vc e_g\rangle=\pm\tfrac12Vw_m$ on the unknowns across the cut ($w_m$: flux);
-$\vc J_1$ and $\vc J_2$ each keep $\tfrac12$ ($\bar{\vc J}$ has no unknown across the cut). GIBC film
-(Eq.~\eqref{eq:msheet}): the $\vc J_s$ row keeps $\tfrac12$ (side $a$), the mean rows none. Port:
-$I=\int_c\hat{\boldsymbol\nu}\cdot\sum_X\sum_r\sigma_X(r)\vc J_X\,dl$ ($\vc J_1+\vc J_2$; film: $\vc J_s$), $Z_{in}=-V/I$, $P_{in}=-\tfrac12\Re(VI^*)$. \code{far} and
-\code{fields} add the line current (\code{gaps=}).
-The gap admittance is not the same on a PEC face and on a zero-impedance film (Table~\ref{tab:gapform}): both radiate the
-same power, but the side form gives a gap current that fits $P_{rad}$ less well; on one mesh the film is about one
-refinement ahead (patch: Table~\ref{tab:patchcu}).
-\begin{table}[H]
-\centering
-\caption{Gap on PEC (side currents) and on a GIBC film $Z=10^{-6}\,\mathbf 1$ (Eq.~\eqref{eq:msheet}). Cap: $z>0$ of an
-octahedral sphere level 2, $\varepsilon_r=2.5$ inside, $k_0=1$, one-edge cut at the pole, flat $p=3$; patch:
-Section~\ref{sec:patch}.}\label{tab:gapform}
-\begin{tabular}{@{}lll@{}}
-\toprule
-check & PEC & film $Z=0$\\
-\midrule
-cap: $P_{rad}$ & $7.46\cdot10^{-5}$ & $7.50\cdot10^{-5}$\\
-cap: $P_{rad}/P_{in}$ & 1.14 & 1.03\\
-patch 2\,mm: $(P_{rad}+P_{sub})/P_{in}$ & 0.82 & 0.93\\
-patch 1\,mm: $Y_{in}$ [mS] & $13.82-13.02\,\ii$ & $15.54-13.87\,\ii$\\
-\bottomrule
-\end{tabular}
-\end{table}
 
+\section{Impedance boundaries}
+\label{sec:impedance}
+Purpose: thin or lossy skins as boundary conditions. Interface use: Section~\ref{sec:interface}; sources: Section~\ref{sec:gap}.
+\subsection{Faces and open sheet}
 Impedance faces (\code{Face(kind, plus, minus, z=)}): \code{IBC}, $\vc E_t=Z_s\hat{\vc n}_s\times\vc H$
 (Leontovich); \code{GIBC}, $\vc E_{t,a}=Z_{11}\vc J_a+Z_{12}\vc J_b$, $\vc E_{t,b}=Z_{21}\vc J_a+Z_{22}\vc J_b$
 ($\vc J$: outward current of the side). CFIE, MFIE faces (EFIE faces and interfaces: IBC Eq.~\eqref{eq:ifimp}, GIBC Eq.~\eqref{eq:msheet}) have no $\vc M$ unknowns: $\vc M$ of side $s$ is a map of the $\vc J$ sets,
@@ -3034,7 +2984,59 @@ curved $p=3$ & 1 & $1.2\times10^{-3}$ & $1.2\times10^{-3}$ & $1.2\times10^{-3}$\
 \end{table}
 Same rate for all rows; at $p=1$ the RT$_1$ space holds $\hat{\vc n}\times$RT$_1$ only in part (constant 1--5). GIBC CFIE, curved $p=2$: $1.3\times10^{-3}$, $8.3\times10^{-5}$ (levels 1, 2). Level 3 fill:
 flat $p=1$ IBC CFIE 2.8\,s (PEC 1.5\,s); curved $p=2$ 44.5\,s (PEC 27.5\,s).
-
+\subsection{Mean + sheet film}
+GIBC film in an interface or EFIE GIBC face: mean + sheet form (\code{Model.\_film}). The side currents (normal
+into the region) are the mean plus or minus half the jump,
+\begin{equation}
+\begin{gathered}
+\vc J_a=\bar{\vc J}+\tfrac12\vc J_s,\quad \vc J_b=-\bar{\vc J}+\tfrac12\vc J_s,\quad
+\vc m_a=\bar{\vc m}+\tfrac12\vc m_s,\quad \vc m_b=-\bar{\vc m}+\tfrac12\vc m_s,\\
+\vc J_s=\hat{\vc n}\times(\vc H_a-\vc H_b),\qquad (\vc E_a-\vc E_b)_t=\hat{\vc n}\times\vc M_s,
+\end{gathered}
+\label{eq:msheet}
+\end{equation}
+$\vc J_s$, $\vc M_s$: the currents of the open sheet (Eq.~\eqref{eq:gstc}). Sets: $\bar{\vc J}$, $\bar{\vc M}$
+($\sigma=1,-1$) on the D and the film triangles, one RT space across the rim; $\vc J_s$, $\vc M_s$
+($\sigma=\tfrac12,\tfrac12$) on the film, no rim unknown (free sheet edge: no normal flux). Rows: $\bar{\vc J}$,
+$\bar{\vc M}$: PMCHWT; on the film the side limits give half of each jump of Eq.~\eqref{eq:msheet}, so $i_{4K}$ of
+the sheet column gets minus twice their sum. $\vc J_s$, $\vc M_s$: Eq.~\eqref{eq:gstc} on side $a$ with the fields of
+the region-$a$ currents. All currents RT, all rows tested with $\vc t$: no projection, no twin, no extra integral; the
+form is symmetric (lossless: energy to $10^{-5}$ and less, Table~\ref{tab:ifimp}). Unknowns per film edge as with
+side currents (4; resistive sheet 3). Closed Stack film: Eq.~\eqref{eq:npsheet}, mean fields
+$\bar{\vc H}=\vc H^{pv}_a+\vc H^{pv}_b$ (principal values of each region's currents).
+Why not the side currents with $\vc m_s=\sum c\,\hat{\vc n}\times\vc J_j$: the D rows beside the film see $L(\vc m_s)$,
+and the charge of the projected $\vc m_s$ has no edge line charges (error 20--50\,\% for a plane wave). The exact
+charge (twin with line charges, $L=-ik\langle\vc t,G\vc f\rangle+\tfrac ik\langle\nabla\cdot\vc t,G\nabla\cdot\vc f\rangle$
+minus $\tfrac ik\langle\nabla\cdot\vc t,\oint G\,\vc m\cdot\hat{\boldsymbol\nu}\rangle$) is finite in $\vc t$-tested rows (surface--line, log
+only), but halves the error only: $\hat{\vc n}\times\vc J$ has a normal component at the rim, which a free sheet edge
+does not allow (Table~\ref{tab:rim}). Equal parts need equal de-embedding: a Stack face part is de-embedded, labelled interface
+metal is not (\code{Stack.deembed}).
+IBC $Z_s=0$: no $\vc M$ sets (PEC, bitwise). GIBC $Z=0$: the film form, a closed face equals PEC to $10^{-5}$; the gap
+current differs (Table~\ref{tab:gapform}). Full-geometry check (Table~\ref{tab:ifimp}): thin cap as GIBC interface
+metal against the cap modelled as a thin PMCHWT shell. $Z$ must be symmetric (reciprocal).
+\begin{table}[H]
+\centering
+\caption{Impedance metal in an interface (Eqs.~\eqref{eq:ifimp}, \eqref{eq:msheet}; test \code{model}, measured). Energy: cap $z>0.5$
+on a sphere $\varepsilon_r=2.5$, $k_0=1$, flat $p=1$, lossless cap; $e=(P_{\rm ext}-P_{\rm sca})/P_{\rm sca}$.
+Thin cap: hemisphere, $\varepsilon_r=1+2000\,\ii$, $t=0.01$, $k_0=1$, equal media, octahedral sphere, flat $p=2$; near $\vc E$
+at $r=1.6$ against the thin PMCHWT shell (closed thin shell vs open sheet: about $t$).}\label{tab:ifimp}
+\begin{tabular}{@{}lll@{}}
+\toprule
+case & level 1 & level 2\\
+\midrule
+PEC cap & $e=3.45\cdot10^{-2}$ & $1.04\cdot10^{-2}$\\
+IBC $Z_s=1i\,\Omega$, $e-e_{\rm PEC}$ & $1.6\cdot10^{-3}$ & $7.7\cdot10^{-4}$ ($Z_s=0.025i$: $1.9\cdot10^{-5}$)\\
+GIBC $Z=1i\,[1,0.3;0.3,1]\,\Omega$ (Eq.~\eqref{eq:msheet}), $e$ & $4.4\cdot10^{-5}$ & $8.3\cdot10^{-7}$\\
+IBC $Z_s=0$ & PEC (bitwise) & \\
+closed IBC interface, $Z_s=150-150i$, $k_0=1.3$, curved $p=2$ & series $1.4\cdot10^{-3}$ (face $1.3\cdot10^{-3}$) & \\
+closed GIBC interface, thin lossy stack, curved $p=2$ & = GIBC face (bitwise) & \\
+thin cap: interface metal & & $1.7\cdot10^{-2}$ (level 3: $8.7\cdot10^{-3}$)\\
+thin cap: open GIBC sheet & & $2.6\cdot10^{-2}$ (level 3: $1.4\cdot10^{-2}$)\\
+thin cap: map of Eq.~\eqref{eq:ibcM} (faces) & & (level 3: $0.23$)\\
+\bottomrule
+\end{tabular}
+\end{table}
+\subsection{Stack}
 \code{Stack(layers, back)}: layers $(\varepsilon_r,\mu_r,\sigma,t)$ from the $+$ side, $\varepsilon_c=\varepsilon_r+i\sigma\eta_0/k_0$
 (lengths in m), normal incidence:
 \begin{equation}
@@ -3065,6 +3067,7 @@ $\varepsilon_r=4$ & $0.62$ & $0.70$ & $0.098$\\
 Residual error (dielectric): normal polarisation, Eq.~\eqref{eq:npol}.
 \code{Stack(..., deembed=)} overrides the default (None: faces yes, interface metal no).
 
+\subsection{Normal polarisation}
 Normal polarisation (\code{Stack.npol}; \code{Model.\_npol}, \code{Model.\_npsheet}; closed impedance surfaces only). The TL keeps only
 $\partial_n\vc E_t=-i\omega\mu\,\hat{\vc n}\times\vc H_t$; the missing term $\nabla_tE_n$ adds to the jump. $D_n$, $B_n$
 are linear across the stack (no free charge), $D_n^a=\nabla\cdot\vc J_a/(i\omega)$, $D_n^b=-\nabla\cdot\vc J_b/(i\omega)$
@@ -3140,6 +3143,7 @@ coat on PEC (IBC) $\mu_r=4$ & 0.05 & 0.16 & $8.9\cdot10^{-3}$ & $8.2\cdot10^{-3}
 \bottomrule
 \end{tabular}
 \end{table}
+\subsection{Checks}
 TL alone: error about $0.4/\varepsilon_r$, the same for any $t$. With Eq.~\eqref{eq:npol}: $O(t)$ (shell), $O(t^2)$ (coat on PEC).
 Test \code{model}: Stack limits (Leontovich, thick layer, thin sheet, reciprocity, reversal); IBC, IBC stack,
 GIBC, open sheet against the series; closed Stack sheet (open form) against the exact shell; open lossless
@@ -3168,6 +3172,54 @@ curvature (Table~\ref{tab:deembed}). The same shell meshed as a D region (PMCHWT
 level 1): $1.3\times10^{-3}$, 5 times the run time; at strong loss ($\sigma=2$, $t=0.05$) the kernel refuses the
 lossy region (status 2).
 
+\section{Gaps and ports}
+\label{sec:gap}
+Purpose: voltage sources and port currents. Networks: Section~\ref{sec:case}.
+Gap (\code{Gap(a, b, nu, V, on=None)}): on the PEC faces the tangential field is
+$\vc e_g=V\delta_c\hat{\boldsymbol\nu}$ on the cut $c$, a chain of mesh edges from vertex $\vc a$ to vertex
+$\vc b$: the vertices on the line $\vc a\vc b$, or where \code{on(P)} is true (curved cut); $\hat{\boldsymbol\nu}$
+crosses the cut in the surface. Flat or curved triangles, any $p$. It is a known magnetic current of both sides ($\sigma=1,-1$):
+\begin{equation}
+\vc M^g=-\hat{\vc n}\times\vc e_g=V'\hat{\vc t}\,\delta_c,\qquad
+\nabla\cdot\vc M^g=V'(\delta_{\vc a}-\delta_{\vc b}),\qquad V'=\pm V,
+\label{eq:gapM}
+\end{equation}
+$\hat{\vc t}$: unit tangent of the cut ($\vc a\to\vc b$). Right-hand side: minus its column. Per region, by
+reciprocity from \code{point} at 12 Gauss points per cut edge (on the quadratic edge if curved) and at
+$\vc a$, $\vc b$:
+\begin{equation}
+\langle\vc f_m,K\vc M^g\rangle=\int_c\vc M^g\cdot\vc C_m\,dl,\qquad
+\langle\vc f_m,L\vc M^g\rangle=-ik\int_c\vc M^g\cdot\vc A_m\,dl+\tfrac{i}{k}V'\bigl[\Phi_m(\vc a)-\Phi_m(\vc b)\bigr],
+\label{eq:gapKL}
+\end{equation}
+times the coefficients of Eq.~\eqref{eq:rows} (over $\eta_0$). On the triangles that hold a cut point,
+principal values: flat, $\vc C_m$ normal (the point entry gives a side limit when round-off puts the point
+off the plane); curved, $\vc A_m$, $\Phi_m$, $\vc C_m$ by Piola and Duffy rules at the point ($16\times16$,
+sinh rule along the far edge; \code{\_self\_pot}), as the curved point entry is not finite there. The jump gives each side
+$\tfrac12\tau\sigma\langle\vc f_m,\vc e_g\rangle=\pm\tfrac12Vw_m$ on the unknowns across the cut ($w_m$: flux);
+$\vc J_1$ and $\vc J_2$ each keep $\tfrac12$ ($\bar{\vc J}$ has no unknown across the cut). GIBC film
+(Eq.~\eqref{eq:msheet}): the $\vc J_s$ row keeps $\tfrac12$ (side $a$), the mean rows none. Port:
+$I=\int_c\hat{\boldsymbol\nu}\cdot\sum_X\sum_r\sigma_X(r)\vc J_X\,dl$ ($\vc J_1+\vc J_2$; film: $\vc J_s$), $Z_{in}=-V/I$, $P_{in}=-\tfrac12\Re(VI^*)$. \code{far} and
+\code{fields} add the line current (\code{gaps=}).
+The gap admittance is not the same on a PEC face and on a zero-impedance film (Table~\ref{tab:gapform}): both radiate the
+same power, but the side form gives a gap current that fits $P_{rad}$ less well; on one mesh the film is about one
+refinement ahead (patch: Table~\ref{tab:patchcu}).
+\begin{table}[H]
+\centering
+\caption{Gap on PEC (side currents) and on a GIBC film $Z=10^{-6}\,\mathbf 1$ (Eq.~\eqref{eq:msheet}). Cap: $z>0$ of an
+octahedral sphere level 2, $\varepsilon_r=2.5$ inside, $k_0=1$, one-edge cut at the pole, flat $p=3$; patch:
+Section~\ref{sec:patch}.}\label{tab:gapform}
+\begin{tabular}{@{}lll@{}}
+\toprule
+check & PEC & film $Z=0$\\
+\midrule
+cap: $P_{rad}$ & $7.46\cdot10^{-5}$ & $7.50\cdot10^{-5}$\\
+cap: $P_{rad}/P_{in}$ & 1.14 & 1.03\\
+patch 2\,mm: $(P_{rad}+P_{sub})/P_{in}$ & 0.82 & 0.93\\
+patch 1\,mm: $Y_{in}$ [mS] & $13.82-13.02\,\ii$ & $15.54-13.87\,\ii$\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Case files}
 \label{sec:case}
@@ -3298,7 +3350,6 @@ per part (surface, label, triangle mask). Curved triangles: each quadratic edge 
 \code{cut} drops the triangles on one side, so nested surfaces show. Callers: \code{layered.py -{}-mesh},
 wizard view \code{mesh}, \code{conformal.py -{}-png}, \code{inset.py -{}-png}. Test in \code{model}: outlines (vertices, mid nodes;
 level-1 curved edges within $2\cdot10^{-3}$ of the unit sphere), counts with masks and cut.
-
 
 \chapter{Benchmarks}
 \label{ch:bench}
