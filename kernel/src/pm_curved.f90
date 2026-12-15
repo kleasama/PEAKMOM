@@ -1,5 +1,5 @@
 ! Curved (6-node) triangles: pair classes, far, touching and near routes, point
-! potentials, plane-wave moments (handbook chapter 12).  y(u) = sum_m c_m u^m;
+! potentials, plane-wave moments (handbook ch:curved).  y(u) = sum_m c_m u^m;
 ! f dS = J fh du, div f dS = dh du.  Blocks as pm_compose, C = curl A:
 ! zl = -ik [<f, A> - <div f, Phi>/k^2], znl = -ik <n x f, A + grad Phi/k^2>,
 ! zk = <f, C>, znk = <n x f, C>.
@@ -319,7 +319,7 @@ contains
 
 
 !=========================================================================================
-! Class kind and r = gap / larger chord diameter (Table 12.1); shared vertex: equal
+! Class kind and r = gap / larger chord diameter (tab:cv-classes); shared vertex: equal
 ! coordinates.
 
   pure subroutine pm_cclassify(ft, fs, kind, r)

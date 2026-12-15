@@ -12,7 +12,7 @@ on:
         required: false
 permissions:
   contents: read
-# A new push cancels the old PR run.  macos, windows*, linux-intel, memcheck: not on PRs.
+# A new push cancels the old PR run.  Not on PRs: macos, windows*, linux-intel, memcheck step.
 # Literal prefix: a call from manual.yml must not share its group.
 concurrency:
   group: ci-${{ github.ref }}

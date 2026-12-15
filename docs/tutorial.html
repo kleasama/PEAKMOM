@@ -314,7 +314,7 @@ function outerRule(T,S,n,k){
   });
   out.ia=ia;return out;
 }
-// frozen far degree D, plain source, p = 1 (pm_cfar_degree, handbook Table 12.9)
+// frozen far degree D, plain source, p = 1 (pm_cfar_degree, handbook Table 8.11)
 const FAR_R=[0.3,0.35,0.5,1,1.5,3],FAR_K=[1,2,4,8,12,16];
 const FAR_D=[[26,24,22,17,12,10,10],[26,24,22,17,12,12,10],[26,22,20,17,14,12,12],[26,22,20,17,17,14,14],[26,22,20,18,18,18,18],[26,24,24,22,22,22,22]];
 const band=(x,e)=>e.filter(t=>x>=t).length;
@@ -401,7 +401,7 @@ function touchFig(cls,S,flat){
   items.push({segs:xs.map((x,i)=>[x,ys[i]]),color:css('muted'),op:.35},{pts:ys,color:css('source'),r:2},{pts:xs,color:css('test'),r:2.6});
   return view(items,flat)+`<div class="key"><span style="--c:${css('test')}">x (${pts.length} points)</span><span style="--c:${css('source')}">y, joined to its x</span></div>`;
 }
-// frozen touching orders, band 1, p = 1: largest of n1..n4 per kd band (pm_ctouch_order, Table 12.10)
+// frozen touching orders, band 1, p = 1: largest of n1..n4 per kd band (pm_ctouch_order, Table 8.12)
 const REF={self:14,edge:14,vertex:14},TOUCH_K=[2,4,8,12],TOUCH_N={self:[10,10,10,11,13],edge:[8,9,12,12,16],vertex:[9,9,13,16,19]};
 function touchChart(cls,S){
   const g=geo(),T=g.T,src=S(g),ref=pairSum(T,src,P.kd,touchRule(cls,REF[cls]));
@@ -523,7 +523,7 @@ const TABS=[
   ref:'handbook (12.1), (12.2) · pm_cpoint · pm_cfamily_set'},
  {t:'Five classes',fig:classFig,ctl:['h','c'],
   b:`<p>Shared vertices set the class: 3 self, 2 edge, 1 vertex. With no shared vertex, <i>r</i> = sampled gap / larger diameter decides: near if <i>r</i> &lt; 0.25, else far. This is the planar rule.</p><p>Move the gap slider across 0.25.</p>`,
-  ref:'handbook Table 12.1 · pm_cclassify'},
+  ref:'handbook Table 8.2 · pm_cclassify'},
  {t:'One route per class',fig:()=>ROUTES,
   b:`<p>Touching pairs have <i>R</i> = 0 in the domain: a change of variables removes the singularity. Near pairs have a sharp peak: a series takes the peak, a closed form integrates it. Far pairs are smooth.</p>`,
   ref:'touch_blocks · near_blocks · far_blocks'},
@@ -533,7 +533,7 @@ const TABS=[
 {id:'self',name:'Self',steps:[
  {t:'The difficulty',fig:productFig,ctl:['c'],
   b:`<p><i>x</i> and <i>y</i> are on the same triangle. The kernel is infinite where <i>x</i> = <i>y</i>. This set is a 2D surface in the 4D domain, thus a product rule fails.</p>`,
-  ref:'handbook Section 12.3'},
+  ref:'handbook Section 8.3'},
  {t:'Six regions, four cube coordinates',fig:()=>touchFig('self',g=>g.T,1),ctl:['n'],chips:regionChips('self'),
   b:`<p>The 4D domain is cut into six regions. In each region, four coordinates ξ, η₁, η₂, η₃ in [0, 1] give the two points. The drawing shows the reference triangle. Select a region.</p><p>Pairs collect near <i>x</i> = <i>y</i>: the rule puts the points where the kernel changes fast.</p>`,
   eq:`<span class="row">region 1: <i>x̂</i> = ξ (1, 1 − η₁ + η₁η₂), <i>ŷ</i> = ξ (1 − η₁η₂η₃, 1 − η₁)</span>`,
@@ -548,7 +548,7 @@ const TABS=[
  {t:'Four operators at the same points',fig:()=>OPS,
   b:`<p><i>D</i> = <i>y</i> − <i>x</i>. K and nK are zero on a flat self pair. On a curved triangle <i>D</i> has a normal part of order <i>R</i>², thus they are weakly singular and the same rule integrates them.</p><p>The div term of nL has 1/<i>R</i>². The mean of the integrand at (<i>x</i>, <i>y</i>) and (<i>y</i>, <i>x</i>) cancels the odd part. This gives the principal value.</p>`,
   eq:`<span class="row">nL: ½ [ <i>I</i>(<i>x</i>, <i>y</i>) + <i>I</i>(<i>y</i>, <i>x</i>) ]</span>`,
-  ref:'handbook Table 12.2, (12.20) · touch_blocks'},
+  ref:'handbook Table 8.3, (8.20) · touch_blocks'},
  {t:'Frozen order',fig:()=>table(['shape band','kd ≤ 2','≤ 4','≤ 8','≤ 12','≤ 16'],[['1','8, 7, 6, 10','8, 7, 7, 10','9, 9, 9, 10','11, 11, 11, 11','13, 13, 13, 13'],['2','8, 7, 6, 14','8, 7, 6, 14','9, 9, 9, 14','11, 11, 11, 14','13, 13, 13, 15'],['3','9, 8, 7, 21','8, 7, 6, 21','9, 9, 8, 21','10, 10, 10, 21','12, 12, 11, 21']]),
   b:`<p>Points n₁..n₄ per variable, plus p − 1. Band 1: regular; band 3: skew. Thin triangles add points to n₄. Error below 1e-6 for least angles down to 10° and aspect to 12.</p>`,
   ref:'handbook Tables 12.10, 12.14 · pm_ctouch_order'}]},
@@ -618,7 +618,7 @@ const TABS=[
   ref:'far_blocks · lane_potentials'},
  {t:'Order by distance and wavenumber',fig:farChart,ctl:['r','kd','c'],heavy:1,
   b:`<p>The degree D comes from a frozen table: r band and kd band, per p and source. Strongly curved pairs go three rules up. Move r and kd: the marked row and the order follow.</p>`,
-  ref:'handbook Table 12.9 · pm_cfar_degree'}]}];
+  ref:'handbook Table 8.11 · pm_cfar_degree'}]}];
 
 // ---- stepper ----
 let tab=0,step=0;
