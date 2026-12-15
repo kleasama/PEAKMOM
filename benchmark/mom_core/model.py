@@ -215,7 +215,12 @@ def _merge(P, tol):
     return connected_components(coo_matrix((np.ones(len(ij)), ij.T), (len(P), len(P))), directed=False)[1]
 
 
+STRIPE = 64 << 20     # bytes of a row stripe of the second matrix in fill (peak memory beside Z)
 CSHEET = 1.0          # selection: mean + sheet form if c >= CSHEET (Eq. pairs), else the shielding form
+
+
+def _dense(M):
+    return M.toarray() if hasattr(M, 'toarray') else M
 
 
 def _mkey(F):
@@ -302,6 +307,7 @@ class _Set:
         self.ms = None                  # sheet set of a film in an interface (_film): (a, mean J, mean M)
         self.ops = None                 # its operators (_npops)
         self.rows = 'field'             # coefficient rows (ROWS): 'field', 'gram' (bc) or 'sheet' (zsh)
+        self.seam, self.base = None, None  # MFIE, CFIE set: its seam set (_seam); seam set: its set
 
 
 def _subset(kind, face, sides, S, idx, t0):
@@ -548,7 +554,8 @@ class Model:
             sb = [s for rr, s, _ in B.sides if rr == r and s]
             if not sb:
                 continue
-            self.coef[r, a, b, :6] = self._pair(A, B, r, sa[0]*sb[0], sa[1], a == b)
+            same = (a if A.base is None else A.base) == (b if B.base is None else B.base)
+            self.coef[r, a, b, :6] = self._pair(A, B, r, sa[0]*sb[0], sa[1], same)
             if A.mown == b:                                 # E_t = tau n x M on the side of A
                 self.coef[r, a, b, IK] += sa[1]
             if B.zmap:                                      # m of B's side (RT projection): K jump, E_t
@@ -636,11 +643,12 @@ class Model:
         for hs in halves.values():
             sides = [{r: s for r, s, _ in self.sets[c].sides if s} for c, _, _, _ in hs]
             regions = sorted({r for sd in sides for r in sd})
-            for r in regions:                                  # MFIE, CFIE: only a seam of two equal faces
+            for r in regions:                                  # unequal rows with MFIE, CFIE: EFIE-tested halves
                 fs = [self.sets[c].face for (c, _, _, _), sd in zip(hs, sides) if r in sd]
                 ie = {(F.type, F.ie, F.alpha if F.ie == 'CFIE' else 0) for F in fs}
-                assert (len(fs) == 2 and len(ie) == 1) or not {'MFIE', 'CFIE'} & {F.ie for F in fs}, \
-                    'MFIE, CFIE at a junction edge (allowed: seam of two faces with equal type, ie, alpha)'
+                if {'MFIE', 'CFIE'} & {F.ie for F in fs} and not (len(fs) == 2 and len(ie) == 1):
+                    hs[:] = [(self._seam(c) if self.sets[c].face.ie in ('MFIE', 'CFIE') else c, *h) for c, *h in hs]
+                    break
             rows = [[sd.get(r, 0)*(self.sets[c].kind == kd) for (c, _, _, _), sd in zip(hs, sides)]
                     for kd in 'JM' for r in regions]
             rows += [[int(i == k) for i in range(len(hs))] for k, (c, _, _, _) in enumerate(hs)
@@ -658,6 +666,21 @@ class Model:
             st.tri, st.dof = st.tri[use], st.dof[use]
             st.jdof = [(int(idx[r]), a, n, sg) for r, a, n, sg in st.jdof]
         return nj
+
+    def _seam(self, c):
+        """Seam set of the MFIE or CFIE set c (made once): the same currents with EFIE rows and no unknowns of
+        its own.  It holds the junction halves of c where the rows of the halves differ: a half function tested
+        by its own row leaves a line term (equal rows cancel it), so the junction function takes the E-field
+        row (PMC: H-field) on every half."""
+        st = self.sets[c]
+        if st.seam is None:
+            F = st.face
+            new = _Set(st.kind, Face(F.type, F.plus, F.minus, 'EFIE'), st.sides, np.zeros(0, st.tri.dtype),
+                       np.zeros((0, st.dof.shape[1]), np.int32), 0, st.edge[:0], st.flux[:0])
+            new.own, new.base, new.jdof, new.jtaken = np.zeros(0, int), c, [], set()
+            st.seam = len(self.sets)
+            self.sets.append(new)
+        return st.seam
 
     @staticmethod
     def _jslot(st, t, a, n, sg):
@@ -743,72 +766,116 @@ class Model:
         return c
 
     def fill(self, order=0, nthreads=0):
-        """Z (N, N) complex, Fortran order; self.sec: pair and assembly seconds."""
+        """Z (N, N) complex, Fortran order; self.sec: pair and assembly seconds.  The fields of the projected m
+        (Eq. ibcP) and the sheet mean fields (Eq. npsheet) come in row stripes of at most STRIPE bytes
+        (_stripes) and go into Z at once: no second matrix."""
         if not self._built:
             self.build()
         Z = np.zeros((self.N, self.N), complex, order='F')
         pro = self.cproj.any()
         nps = [a for a, A in enumerate(self.sets) if A.nps is not None]
-        Zm = np.zeros((self.N, self.N), complex, order='F') if pro or nps else None   # Z_M: RT source m
-        coef = np.concatenate([self.coef, self.cproj if pro else self._cavg(nps)], -1) if Zm is not None else self.coef
-        self.sec = en.fill(Z, self.S, self.k, self.slots, coef, order, nthreads, None, Zm)
-        if pro:                                                 # Z_J += c Z_M G^-1 X
-            self._project(Z, Zm)
-        Zs = Zm
-        if pro and nps:                                         # sheet mean fields: second pass, m projected
-            W, Zs = (np.zeros((self.N, self.N), complex, order='F') for _ in range(2))
-            c1 = np.concatenate([self._cavg(nps, True), np.zeros_like(self.cproj)], -1)
-            en.fill(W, self.S, self.k, self.slots, np.concatenate([c1, self._cavg(nps)], -1), order, nthreads,
-                    None, Zs)
-            self._project(Zs, W)
-        for a in nps:                                           # Zs rows: n x t tested mean fields
-            self._npsheet(Z, a, Zs)
+        c2 = self.cproj if pro else self._cavg(nps)            # stripe coefficients: m fields, else mean fields
+        cw, cs = (self._cavg(nps, True), self._cavg(nps)) if pro and nps else (None, None)
+        zero, sec = np.zeros_like(self.coef), np.zeros(2)
+        for r in range(len(self.k)):
+            rows = np.zeros((len(self.k), 2), np.int32)
+            if not (c2[r].any() or (cs is not None and (cw[r].any() or cs[r].any()))):
+                rows[r, 1] = len(self.slots[r][0])                 # all rows of the region, no stripe
+                sec += en.fill(Z, self.S, self.k, self.slots, self.coef, order, nthreads, rows=rows)
+                continue
+            for g0, g1, u in self._stripes(r):
+                rows[r] = g0, g1
+                rmap = np.full(self.N, -1, np.int32)
+                rmap[u] = np.arange(len(u))
+
+                def stripe(cf):
+                    st = np.zeros((len(u), self.N), complex, order='F')
+                    return st, en.fill(Z, self.S, self.k, self.slots, cf, order, nthreads, None, st, rows, rmap)
+                st, t = stripe(np.concatenate([self.coef, c2], -1))
+                sec += t
+                if pro:                                            # Z_J += c Z_M G^-1 X
+                    self._project(Z, st, u)
+                if pro and nps:                                    # sheet mean fields with m projected
+                    W, t1 = stripe(np.concatenate([zero, cw], -1))
+                    st, t2 = stripe(np.concatenate([zero, cs], -1))
+                    self._project(st, W)
+                    sec += np.add(t1, t2)
+                for a in nps:
+                    self._npsheet(Z, a, st, u)
+        for a in nps:
+            self._npsheet(Z, a)
+        self.sec = tuple(sec)
         self._bcrows(Z)                                         # last: rim rows are Gram rows only
         self._npol(Z)
         return Z
 
-    def _project(self, Z, Zm):
-        """Z_J += c Z_M G^-1 X over the sets with a projected m (CFIE, MFIE impedance faces, Eq. ibcP)."""
+    def _stripes(self, r):
+        """Row stripes of region r: (g0, g1, u), triangle groups [g0, g1) of its slots and their unknowns u
+        (0-based, sorted); at most STRIPE bytes of N columns per stripe (one group at least)."""
+        tri, _, dof = self.slots[r]
+        g = np.flatnonzero(np.r_[True, tri[1:] != tri[:-1], True])
+        nmax, g0 = max(1, STRIPE//(16*self.N*self.nbf)), 0     # slots per stripe
+        while g0 < len(g) - 1:
+            g1 = max(g0 + 1, int(np.searchsorted(g, g[g0] + nmax, 'right')) - 1)
+            u = np.unique(np.abs(dof[g[g0]:g[g1]]))
+            yield g0, g1, u[u > 0] - 1
+            g0 = g1
+
+    def _project(self, Z, Zm, u=None):
+        """Z[u] += c Z_M G^-1 X over the sets with a projected m (CFIE, MFIE impedance faces, Eq. ibcP); Z_M:
+        row stripe of the rows u of Z (None: Z is a stripe of the same rows)."""
+        rows = slice(None) if u is None else u
         for B in self.sets:
             if B.proj:
                 lu, X = self._gram(B)
                 Y = lu.solve(np.ascontiguousarray(Zm[:, B.off:B.off + B.N].T), 'T').T
                 for j, cj in B.zmap:
                     C = self.sets[j]
-                    Z[:, C.off:C.off + C.N] += cj*(X.T @ Y.T).T
+                    Z[rows, C.off:C.off + C.N] += cj*(X.T @ Y.T).T
+
+    @staticmethod
+    def _mat(R, K, V, shape):
+        """Matrix of the triplets: sparse with scipy, else dense."""
+        try:
+            import scipy.sparse as sp
+            return sp.csc_matrix((V, (R, K)), shape=shape)
+        except ImportError:
+            M = np.zeros(shape, complex)
+            np.add.at(M, (R, K), V)
+            return M
+
+    @staticmethod
+    def _solver(G):
+        """V -> G^-1 V: sparse LU of a sparse G, else dense."""
+        if hasattr(G, 'tocsc'):
+            import scipy.sparse.linalg as sl
+            return sl.splu(G).solve
+        return lambda V: np.linalg.solve(G, V)
 
     def _npol(self, Z):
         """Normal-polarisation terms of impedance M rows, Eq. (npol): -c X G^-1 D x_j/(i k0) per (j, c) in npe
-        (n x grad by RT projection), c D x_j/(i k0) per (j, c) in npm; D = <div t, div f>.  Sparse LU with
-        scipy, else dense."""
-        try:
-            import scipy.sparse as sp
-            import scipy.sparse.linalg as sl
-        except ImportError:
-            sp = None
+        (n x grad by RT projection), c D x_j/(i k0) per (j, c) in npm; D = <div t, div f>; column blocks of at
+        most STRIPE bytes."""
         for A in self.sets:
             if not (A.npe or A.npm):
                 continue
             if A.npe:
-                G, X = self._gmat(A, A, 0, sp)[0], self._gmat(A, A, 1, sp)[0]
-                solve = sl.splu(G).solve if sp is not None else (lambda V: np.linalg.solve(G, V))
+                G, X = self._gmat(A, A, 0)[0], self._gmat(A, A, 1)[0]
+                solve = self._solver(G)
             for terms, proj in ((A.npe, True), (A.npm, False)):
                 for j, c in terms:
-                    Dm, ca, cc = self._gmat(A, self.sets[j], 2, sp)
-                    V = Dm.toarray() if sp is not None else Dm
-                    V = -(X @ solve(V)) if proj else V
-                    Z[np.ix_(ca, cc)] += c/(1j*self.k0)*V
+                    Dm, ca, cc = self._gmat(A, self.sets[j], 2)
+                    nb = max(1, STRIPE//(16*len(ca)))
+                    for c0 in range(0, len(cc), nb):
+                        V = _dense(Dm[:, c0:c0 + nb])
+                        Z[np.ix_(ca, cc[c0:c0 + nb])] += c/(1j*self.k0)*(-(X @ solve(V)) if proj else V)
 
-    def _gmat(self, A, C, q, sp=None):
-        """<f_A, T_q f_C> (q: 0 <f, f>, 1 <f, n x f>, 2 <div f, div f>) as a scipy.sparse (module sp) or
-        dense matrix, with its unknown rows and columns."""
+    def _gmat(self, A, C, q):
+        """<f_A, T_q f_C> (q: 0 <f, f>, 1 <f, n x f>, 2 <div f, div f>) as a _mat, with its unknown rows and
+        columns."""
         tab = self._tables(A.tri)
         R, K, V, ca, cc = self._triplets(A, C, {t: tab[t][q] for t in np.unique(A.tri)})
-        if sp is not None:
-            return sp.csc_matrix((V, (R, K)), shape=(len(ca), len(cc))), ca, cc
-        M = np.zeros((len(ca), len(cc)), complex)
-        np.add.at(M, (R, K), V)
-        return M, ca, cc
+        return self._mat(R, K, V, (len(ca), len(cc))), ca, cc
 
     def _cavg(self, nps, proj=False):
         """Z_M coefficients of the sheets nps: J row <n x t, H>, M row <n x t, E>/ETA0, mean of the two sides
@@ -828,8 +895,8 @@ class Model:
         return c
 
     def _npops(self, a):
-        """Sheet J set a (M set a + 1): rows ia, ib; G^-1 (solve), X, D; row weights w; mean and half difference
-        of alpha, beta (cached)."""
+        """Sheet J set a (M set a + 1): rows ia, ib; G^-1 (solve), X, D (_mat); row weights w; mean and half
+        difference of alpha, beta (cached)."""
         A, B = self.sets[a], self.sets[a + 1]
         if A.ops is None:
             (G, ia, _), (X, _, _), (D, _, _) = (self._gmat(A, A, q) for q in range(3))
@@ -841,29 +908,48 @@ class Model:
             t = max(abs(d), 1, abs(z[0, 1] - z[1, 1]))/n
             ik = 1j*self.k0*n
             w = ((z[0, 1] - z[1, 1])/(ik*s), det/(ik*s), -1/(ik*t), -(z[0, 0] - z[0, 1])/(ik*t))
-            A.ops = (ia, ib, lambda V: np.linalg.solve(G, V), X, D, w,
+            A.ops = (ia, ib, self._solver(G), X, D, w,
                      ((aa + ab)/2, (aa - ab)/2, (ba + bb)/2, (ba - bb)/2))
         return A.ops
 
-    def _npsheet(self, Z, a, Zm, h=None):
+    def _npsheet(self, Z, a, st=None, u=None):
         """Normal-polarisation rows of a closed Stack sheet in the open form (J set a, M set a + 1; rows of
-        _sheet), Eq. (npsheet).  Side currents from the mean scattered fields (Zm rows: <n x t, H>, -<n x t, E>):
-        Delta = J1 - J2 = 2 n x H, Sigma = m1 - m2 = -2 n x E/ETA0 by RT projection G^-1; De = D (abar j + adif
-        Delta), Dm = D (bbar m + bdif Sigma); J row + w1 De + w2 X G^-1 Dm, M row + w3 X G^-1 De + w4 Dm.
-        h = (<div t, div Delta_i>, <div t, div Sigma_i>) of the incident field (exact, _divn): rhs parts."""
+        _rows_sheet), Eq. (npsheet).  Side currents from the mean scattered fields (rows <n x t, H>,
+        -<n x t, E>): Delta = J1 - J2 = 2 n x H, Sigma = m1 - m2 = -2 n x E/ETA0 by RT projection G^-1;
+        De = D (abar j + adif Delta), Dm = D (bbar m + bdif Sigma); J row + w1 De + w2 X G^-1 Dm, M row +
+        w3 X G^-1 De + w4 Dm.  st: row stripe of the mean fields (rows u of Z): the Delta, Sigma terms of these
+        rows; None: the j, m terms (once).  Column blocks of at most STRIPE bytes."""
         ia, ib, solve, X, D, w, (ab_, ad, bb_, bd) = self._npops(a)
-        if h is None:
-            De, Dm = ad*(D @ (-2*solve(Zm[ia]))), bd*(D @ (-2*solve(Zm[ib])))
-            De[:, ia] += ab_*D
-            Dm[:, ib] += bb_*D
-        else:
-            De, Dm = ad*h[0][:, None], bd*h[1][:, None]
-        rj = w[0]*De + w[1]*(X @ solve(Dm))
-        rm = w[2]*(X @ solve(De)) + w[3]*Dm
-        if h is None:
-            Z[ia] += rj
-            Z[ib] += rm
-        return rj[:, 0], rm[:, 0]
+        nb = max(1, STRIPE//(16*len(ia)))
+        if st is None:
+            for c0 in range(0, len(ia), nb):
+                c = slice(c0, c0 + nb)
+                Dc = _dense(D[:, c])
+                XD = X @ solve(Dc)
+                Z[np.ix_(ia, ia[c])] += w[0]*ab_*Dc
+                Z[np.ix_(ia, ib[c])] += w[1]*bb_*XD
+                Z[np.ix_(ib, ia[c])] += w[2]*ab_*XD
+                Z[np.ix_(ib, ib[c])] += w[3]*bb_*Dc
+            return
+        for rows, cd, (wd, wx), (rd, rx) in ((ia, ad, (w[0], w[2]), (ia, ib)), (ib, bd, (w[3], w[1]), (ib, ia))):
+            k = np.flatnonzero(np.isin(u, rows))               # stripe rows of this set: unit columns E
+            if not len(k):
+                continue
+            E = np.zeros((len(rows), len(k)), complex)
+            E[np.searchsorted(rows, u[k]), np.arange(len(k))] = 1
+            M = -2*cd*(D @ solve(E))                           # De (Dm) per stripe row
+            XM = X @ solve(M)
+            for c0 in range(0, self.N, nb):
+                S = st[k, c0:c0 + nb]
+                Z[rd, c0:c0 + nb] += wd*(M @ S)
+                Z[rx, c0:c0 + nb] += wx*(XM @ S)
+
+    def _nprhs(self, a, h):
+        """Right-hand side parts (J rows, M rows) of _npsheet: h = (<div t, div Delta_i>, <div t, div Sigma_i>)
+        of the incident field (exact, _divn)."""
+        _, _, solve, X, _, w, (_, ad, _, bd) = self._npops(a)
+        De, Dm = ad*h[0][:, None], bd*h[1][:, None]
+        return (w[0]*De + w[1]*(X @ solve(Dm)))[:, 0], (w[2]*(X @ solve(De)) + w[3]*Dm)[:, 0]
 
     def _bcrows(self, Z=None, b=None):
         """Rows of the rim functions of impedance M sets: their impedance rows only (Gram terms; the PEN half
@@ -1061,7 +1147,7 @@ class Model:
                 if A.nps is not None and any(rr == r for rr, _, _ in A.sides):
                     q = self._divn(A, src, r)*2j*self.k[r]*np.array([[ETA0/self.eta[r]], [self.eta[r]/ETA0]])
                     ia, ib = self._npops(a)[:2]
-                    rj, rm = self._npsheet(None, a, None, q)
+                    rj, rm = self._nprhs(a, q)
                     b[ia] -= rj
                     b[ib] -= rm
         self._bcrows(b=b)

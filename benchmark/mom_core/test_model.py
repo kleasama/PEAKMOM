@@ -515,6 +515,37 @@ class Impedance(unittest.TestCase):
         self.assertTrue(np.array_equal(F[2], F[3]))
         self.assertLess(rel(F[2], se.Layered(self.k0, [1.0], [(1, 1)], 'ibc', [PW], zs=zs).far(RH)), 3e-3)
 
+    def test_stripes(self):
+        """fill in row stripes of 100 kB against one stripe: Z to 1e-12 (rounding; measured 2e-15) for the
+        projected m (CFIE opaque side; CFIE two-port wall), the sheet mean fields (closed Stack sheet) and both
+        (sheet beside a CFIE core).  Python peak memory beside Z in a warm fill: < 0.3 Z in stripes (measured
+        0.05 to 0.16), > 1 Z in one stripe (the second matrix)."""
+        import tracemalloc
+        P2, T2 = icosphere(2)
+        S2, sheet = en.flat(P2, T2, 1), mo.Face('GIBC', 0, 0, law=mo.Stack([(2, 1, 0, 0.02)]))
+        core = (en.flat(0.6*P, T, 1), mo.Face('GIBC', 0, -1, 'CFIE', law=150 - 150j))
+        cases = ([(S2, mo.Face('GIBC', 0, -1, 'CFIE', 0.3, law=150 - 150j))],
+                 [(S2, mo.Face('GIBC', 0, 1, 'CFIE', 0.3, law=mo.Stack([(6, 2, 0, 0.08), (1, 1, 300, 0.004)])))],
+                 [(S2, sheet)], [(S2, sheet), core])
+        keep = mo.STRIPE
+        try:
+            for parts in cases:
+                Z, extra = [], []
+                for mo.STRIPE in (1 << 40, 100000):
+                    m = mo.Model(1.3, [(1, 1), (2, 1)])
+                    for S, face in parts:
+                        m.add(S, face)
+                    m.fill()                                              # Gram tables and LU cached
+                    tracemalloc.start()
+                    Z.append(m.fill())
+                    extra.append(tracemalloc.get_traced_memory()[1]/Z[-1].nbytes - 1)
+                    tracemalloc.stop()
+                self.assertGreater(len(list(m._stripes(0))), 20)
+                self.assertLess(np.abs(Z[1] - Z[0]).max(), 1e-12*np.abs(Z[0]).max())
+                self.assertTrue(extra[0] > 1 and extra[1] < 0.3, extra)
+        finally:
+            mo.STRIPE = keep
+
     def test_registry(self):
         """FORMS holds every (type, law, placement, ie) of the model and no other; a new entry is used by build."""
         ie3 = ('EFIE', 'MFIE', 'CFIE')
@@ -993,16 +1024,34 @@ class Junction(unittest.TestCase):
                     m.add(S, mo.Face('GIBC', 0, -1, law=150 - 150j))
                 F.append(solve(m, [PW])[1])
             self.assertLess(rel(F[1], F[0]), 1e-12, (geo, p))
-        for F1, F2 in ((mo.Face('GIBC', 0, -1, 'CFIE', law=10.0), mo.Face('GIBC', 0, -1, 'CFIE', law=10.0)),
-                       (mo.Face('PEC', 0, -1, 'CFIE'), mo.Face('PEC', 0, -1)),          # half test functions
-                       (mo.Face('PEC', 0, -1, 'CFIE', 0.5), mo.Face('PEC', 0, -1, 'CFIE', 0.6)),
-                       (mo.Face('PEC', 0, -1, 'MFIE'), mo.Face('PMC', 0, -1, 'MFIE'))):
-            m = mo.Model(1.0, [(1, 1)])
-            m.add(en.flat(P, T[up], 1), F1)
-            m.add(en.flat(P, T[~up], 1), F2)
-            with self.assertRaisesRegex(AssertionError, 'junction edge'):
-                m.build()
+        m = mo.Model(1.0, [(1, 1)])
+        m.add(en.flat(P, T[up], 1), mo.Face('GIBC', 0, -1, 'CFIE', law=10.0))
+        m.add(en.flat(P, T[~up], 1), mo.Face('GIBC', 0, -1, 'CFIE', law=10.0))
+        with self.assertRaisesRegex(AssertionError, 'junction edge'):
+            m.build()
 
+    def test_seam(self):
+        """PEC sphere cut at the equator, the halves with unequal rows (curved p = 2, k0 1.5): the junction
+        functions take the EFIE row on both halves (seam sets, no unknowns of their own).  Far field against the
+        series < 3e-3: EFIE | CFIE 1.5e-3, EFIE | MFIE 2.1e-3, CFIE 0.5 | CFIE 0.2 1.6e-3 (one part: 1.5e-3; half
+        functions tested by their own rows: 0.32).  Equal rows: no seam set.  At the interior resonance k0 2.744
+        the CFIE half removes it: cond(Z) < 1e3 (measured 3.7e2; EFIE 1.5e4)."""
+        up = P[T].mean(1)[:, 2] > 0
+        def model(k0, a, b):
+            m = mo.Model(k0, [(1, 1)])
+            m.add(en.curved(P, T[up], 2, UNIT), mo.Face('PEC', 0, -1, *a))
+            m.add(en.curved(P, T[~up], 2, UNIT), mo.Face('PEC', 0, -1, *b))
+            return m
+        E, C = ('EFIE',), ('CFIE', 0.5)
+        ref = se.Layered(1.5, [1.0], [(1, 1)], 'pec', [PW]).far(RH)
+        for a, b, nseam in ((E, C, 1), (E, ('MFIE',), 1), (C, ('CFIE', 0.2), 2), (C, C, 0)):
+            m = model(1.5, a, b)
+            self.assertLess(rel(solve(m, [PW])[1], ref), 3e-3, (a, b))
+            seam = [s for s in m.sets if s.base is not None]
+            self.assertEqual((len(seam), sum(s.N for s in seam), m.N), (nseam, 0, 400))
+            self.assertTrue(all(s.face.ie == 'EFIE' and len(s.tri) == 12 for s in seam))   # rim triangles
+        cond = [np.linalg.cond(model(2.744, E, b).fill()) for b in (E, C)]
+        self.assertTrue(cond[0] > 1e4 and cond[1] < 1e3, cond)
 
 if __name__ == '__main__':
     unittest.main()
