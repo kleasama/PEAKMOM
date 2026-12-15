@@ -263,10 +263,12 @@ static int coef_ops(const double *c) {
    operators the class pairs need, then Z(i, j) += sum_op coef[r][ca][cb][op] B_op for the slots of
    both triangles.  coef (nreg, ncls, ncls, 18 complex): 6 with source f into z, 6 with source n x f
    (Rs, the n x f twin of S, one more call; NULL: none) into z, 6 with source f into z2 (NULL: none;
-   same call).  z, z2 (ld, *) column-major.  Returns as pmb_block. */
+   same call).  z (ld, *), z2 (ld2, *) column-major.  rows (nreg, 2; NULL: all): row triangle groups
+   [g0, g1) of each region.  rmap (NULL: identity): row of z2 of each unknown, < 0: none; so z2 can
+   be a row stripe.  Returns as pmb_block. */
 BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, int nreg, const double *k,
                    const pmb_slots *sl, int ncls, const double *coef, int order, cplx *z, cplx *z2,
-                   long ld, int threads, double *sec) {
+                   long ld, int threads, double *sec, const int *rows, const int *rmap, long ld2) {
   const int nbf = S->nbf, nb = nbf * nbf;
   const size_t cstride = (size_t)ncls * ncls * 36;
   int status = 0;
@@ -292,6 +294,9 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
     for (int a = 0; a < ng; a++)
       if (g[a + 1] - g[a] > wn) wn = g[a + 1] - g[a];
     if (wn > R->n) wn = R->n;
+    const int gb = rows ? rows[2 * r] : 0, ge = rows && rows[2 * r + 1] < ng ? rows[2 * r + 1] : ng;
+    if (!status && ge > gb && g[ge] - g[gb] < wn) wn = g[ge] - g[gb]; /* w: no more than the rows */
+    if (ge <= gb) wn = 1;
     const size_t wsz = (size_t)wn * R->n * nb;
     cplx *w = status ? NULL : malloc((z2 ? 2 : 1) * wsz * sizeof(cplx)); /* z2: second half at w + wsz */
     if (!w) status = -1;
@@ -299,9 +304,9 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
       oc[x] = (x % 3 != 1 || Rs) && (x % 3 != 2 || z2) ? coef_ops(cr + 12 * (size_t)x) : 0;
       for (int y = 0; y < 6; y++) cf[6 * x + y] = cx(cr[12 * x + 2 * y], cr[12 * x + 2 * y + 1]);
     }
-    for (int g0 = 0, g1; g0 < ng && !status; g0 = g1) {
+    for (int g0 = gb, g1; g0 < ge && !status; g0 = g1) {
       g1 = g0 + 1; /* row groups of the chunk: g0 .. g1 - 1, at most wn slots */
-      while (g1 < ng && g[g1 + 1] - g[g0] <= wn) g1++;
+      while (g1 < ge && g[g1 + 1] - g[g0] <= wn) g1++;
       const int nr = g1 - g0, gs = g[g0], nrs = g[g1] - gs;
       double w0 = now();
 #ifdef _OPENMP
@@ -371,7 +376,7 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
 #pragma omp parallel for schedule(dynamic, 8)
 #endif
       for (int col = 0; col < ncol; col++) {
-        cplx *zc = z + (size_t)ld * (size_t)col, *zc2 = z2 ? z2 + (size_t)ld * (size_t)col : NULL;
+        cplx *zc = z + (size_t)ld * (size_t)col, *zc2 = z2 ? z2 + (size_t)ld2 * (size_t)col : NULL;
         for (int a = g0; a < g1; a++)
           for (int x0 = cp[col], x1; x0 < cp[col + 1]; x0 = x1) {
             const int b = grp[ce[x0] / nbf];
@@ -390,8 +395,8 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
                 }
                 if (zc2 && oc[3 * pc + 2])
                   for (int aa = 0; aa < nbf; aa++) {
-                    const int u = di[aa];
-                    if (u) zc2[abs(u) - 1] += (u > 0) == (v > 0) ? d[aa + wsz] : -d[aa + wsz];
+                    const int u = di[aa], m = !u ? -1 : rmap ? rmap[abs(u) - 1] : abs(u) - 1;
+                    if (m >= 0) zc2[m] += (u > 0) == (v > 0) ? d[aa + wsz] : -d[aa + wsz];
                   }
               }
             }

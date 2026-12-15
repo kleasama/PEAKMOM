@@ -339,6 +339,34 @@ class Rotated(unittest.TestCase):
         with self.assertRaises(ValueError):
             en.fill(Z3, S, [K], sl, c2, Z2=np.zeros((S.N, S.N), complex))
 
+    def test_fill_stripes(self):
+        """Row ranges and a row stripe Z2 (rmap): the stripes give the full Z (bitwise) and Z2 (1e-14); a row out of
+        rmap is not written; a short Z2 is refused."""
+        S = SURF['c2']
+        sl = [(np.arange(S.nt), np.zeros(S.nt, int), S.dof)]
+        c = np.zeros((1, 1, 1, 18), complex)
+        c[..., 0], c[..., 12], c[..., 14] = 1.0, 0.3, 1j
+        Z, Z2, Y, Y2 = (np.zeros((S.N, S.N), complex, order='F') for _ in range(4))
+        en.fill(Z, S, [K], sl, c, Z2=Z2)
+        cut = [0, 1, S.nt//3, S.nt]
+        for g0, g1 in zip(cut, cut[1:]):
+            u = np.unique(np.abs(S.dof[g0:g1])) - 1
+            rmap = np.full(S.N, -1)
+            rmap[u] = np.arange(len(u))
+            st = np.zeros((len(u), S.N), complex, order='F')
+            en.fill(Y, S, [K], sl, c, Z2=st, rows=[(g0, g1)], rmap=rmap)
+            Y2[u] += st
+        self.assertTrue(np.array_equal(Y, Z))
+        self.assertLess(np.abs(Y2 - Z2).max(), 1e-14*np.abs(Z2).max())      # partial row sums: rounding
+        self.assertGreater(np.abs(Z2 - 0.3*Z).max(), 0.01*np.abs(Z).max())   # Z2 has its own coefficients
+        rmap = np.full(S.N, -1)
+        rmap[5] = 0
+        st = np.zeros((1, S.N), complex, order='F')
+        en.fill(np.zeros_like(Z), S, [K], sl, c, Z2=st, rmap=rmap)
+        self.assertTrue(np.array_equal(st[0], Z2[5]))
+        with self.assertRaises(ValueError):
+            en.fill(Y, S, [K], sl, c, Z2=np.zeros((2, S.N), complex, order='F'), rmap=np.arange(S.N))
+
 
 class Threads(unittest.TestCase):
     def test_solve_follows_engine(self):

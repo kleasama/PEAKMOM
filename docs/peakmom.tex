@@ -2473,7 +2473,8 @@ $\langle\hat{\vc n}\times\vc t,\vc H\rangle$ (PEC), $w_2\tau_a$ on $\langle\hat{
 
 \code{pmb\_fill}: per region, the slots (triangle, set, signed unknowns) sorted by triangle. For each
 pair of triangles of the region: one library call at $k_\nu$ with the operators that its set pairs need,
-then the scatter of Eq.~\eqref{eq:rows} into $Z$. Threads and determinism as \code{pmb\_block}.
+then the scatter of Eq.~\eqref{eq:rows} into $Z$. Threads and determinism as \code{pmb\_block}. Options: row
+range per region and a row stripe as second output (Section~\ref{sec:impedance}).
 Test \code{model} (\code{test\_model.py}), flat and curved, $p=1$--3: fill equal to the PMCHWT of \code{block}
 ($10^{-13}$); threads bitwise; flipped normals ($\tau=-1$, $10^{-10}$); a 2-face PEC shell shields a dipole;
 every PEC and PMC form against the series; all \code{PEN} equal to one PEN face, all \code{PEC} (\code{PMC}) equal to a
@@ -2491,7 +2492,7 @@ gives a half (its edge function $l$, sign $s$). No line charge in any region:
 \end{equation}
 $H_r^X$: the $X$ halves with a side ($\sigma\ne0$) in $r$. Junction functions: a $\pm1$ basis of the null
 space (exact rational elimination), $p$ per basis vector (Gauss point $q$ along the global edge direction),
-numbered after all sets; a set triangle gets an extra slot row if its slot is taken. Open sheets and MFIE, CFIE GIBC faces are refused at junction edges. MFIE, CFIE (PEC, PMC): only at a seam of two faces with equal type, \code{ie} and $\alpha$ in the region; other junction edges are refused (the half test functions of unequal rows leave a line term; a CFIE half beside an EFIE half: far error 0.3 on the two-part sphere). IBC, GIBC rim rules: table. Curved: one mid node per edge (Section~\ref{sec:stl}).
+numbered after all sets; a set triangle gets an extra slot row if its slot is taken. Open sheets and MFIE, CFIE GIBC faces are refused at junction edges. MFIE, CFIE (PEC, PMC) halves: a half function tested by its own row leaves a line term; equal rows on the two halves in the region (type, \code{ie}, $\alpha$) cancel it. Unequal rows: the halves move to a seam set (\code{\_seam}: the currents of the set, EFIE row, no unknowns of its own), so the junction function takes the E-field row (PMC: H-field) on every half. IBC, GIBC rim rules: table. Curved: one mid node per edge (Section~\ref{sec:stl}).
 \begin{table}[H]
 \centering
 \caption{Junction functions per edge and checks (k$_0=2$; far error relative L2).}\label{tab:junction}
@@ -2506,6 +2507,7 @@ PEN and PEC in one interface (rim) & 1 J & PEC rim at a part edge: two parts = o
  & & gmsh, fictitious disc: Mie $4.1\cdot10^{-2}$ (uncut $3.9\cdot10^{-2}$); curved $p=1$: $7.3\cdot10^{-4}$ ($5.6\cdot10^{-4}$)\\
  & & gmsh hemispheres $\varepsilon_r$ 2.5, 4: reciprocity $10^{-12}$, optical theorem $2\cdot10^{-5}$\\
 PEN dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$; test bound $3\cdot10^{-2}$)\\
+PEC halves, unequal rows & as one part & sphere halves EFIE $|$ CFIE: series $1.5\cdot10^{-3}$ (one part $1.5\cdot10^{-3}$; own rows 0.32); EFIE $|$ MFIE $2.1\cdot10^{-3}$; CFIE 0.5 $|$ 0.2 $1.6\cdot10^{-3}$; $k_0=2.744$ (interior resonance): cond $3.7\cdot10^2$ (EFIE $1.5\cdot10^4$); curved $p=2$, $k_0=1.5$\\
 PEN and IBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:ifimp})\\
 PEN and GIBC film (rim) & 1 J, 1 M & shielding: as IBC; mean + sheet: mean sets continue, no sheet flux (Eq.~\eqref{eq:msheet}); 3D cap (Table~\ref{tab:rim})\\
 \bottomrule
@@ -2593,6 +2595,30 @@ $\mathbf G,\mathbf X$: kernel identity terms $i_{4nK}$, $i_{4K}$; curved: Gauss-
 square (kernel to $10^{-13}$). \code{pmb\_fill} takes 18 coefficients per set pair: 6 for $\vc f$, 6 for the $\hat{\vc n}\times\vc f$ twin
 (\code{en.rotated}; unused by the model), 6 for $\mathbf Z_M$ (second output \code{z2}). \code{far}, \code{fields},
 \code{currents} use the same $\vc m$ as the rows.
+
+\paragraph{Row stripes.} $\mathbf Z_M$ is not stored. \code{Model.fill} calls \code{pmb\_fill} per row stripe
+(\code{rows}: triangle groups of the region; \code{rmap}: unknown to stripe row): $\mathbf Z$ rows and the stripe
+of $\mathbf Z_M$ from the same pair calls; then $\mathbf Z[u]\mathrel{+}=c_{sj}\,\mathbf Z_M[u]\,\mathbf G^{-1}\mathbf X$
+(row-wise, so partial row sums are valid). Stripe size: \code{STRIPE} = 64\,MB. The sheet mean fields
+(Eq.~\eqref{eq:npsheet}) use the same stripes: a stripe row $k$ adds the column $\mathbf D\mathbf G^{-1}\vc e_k$
+times the row; $\mathbf G$, $\mathbf X$, $\mathbf D$ sparse; dense products in column blocks of \code{STRIPE}.
+Regions without such terms: one call, no stripe.
+\begin{table}[H]
+\centering
+\caption{Fill in stripes of 100\,kB against one stripe ($=\mathbf Z_M$ stored), flat $p=1$, warm fill: $\mathbf Z$
+difference and Python peak memory beside $\mathbf Z$, in units of $\mathbf Z$. Against the stored-$\mathbf Z_M$ code:
+$10^{-15}$ (7 cases, curved $p=2$).}\label{tab:stripes}
+\begin{tabular}{@{}lrccc@{}}
+\toprule
+case & $N$ & $\max|\Delta Z|/\max|Z|$ & one stripe & stripes\\
+\midrule
+CFIE opaque side & 480 & $2.0\cdot10^{-16}$ & 5.0 & 0.16\\
+CFIE two-port wall (Stack) & 960 & $2.1\cdot10^{-16}$ & 3.0 & 0.05\\
+closed Stack sheet & 960 & $1.4\cdot10^{-15}$ & 3.8 & 0.06\\
+closed Stack sheet beside a CFIE core & 1\,080 & $1.2\cdot10^{-15}$ & 4.4 & 0.05\\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{table}[H]
 \centering
 \caption{IBC by row form, $Z_s=150-150i\,\Omega$, far-field error against the series.}\label{tab:ibcrow}
@@ -2731,8 +2757,8 @@ come from the mean fields $\bar{\vc E}$, $\bar{\vc H}$ (mean of the two side lim
 \end{equation}
 with $\delta\vc E$, $\delta\vc H$ of Eq.~\eqref{eq:npol}. $\hat{\vc n}\times\bar{\vc H}$, $\hat{\vc n}\times\bar{\vc E}$: RT projection
 $G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the missing scalar part of $nL$ is a surface
-curl, no divergence); one more coefficient set in the same fill ($Z_M$; beside a CFIE, MFIE impedance face a
-second pass, with its projected $\vc m$, Eq.~\eqref{eq:ibcP}). Incident part exact (\code{\_divn}): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
+curl, no divergence); one more coefficient set in the same fill (stripe of $Z_M$; beside a CFIE, MFIE impedance face two
+more stripes of the sheet rows, with its projected $\vc m$, Eq.~\eqref{eq:ibcP}). Incident part exact (\code{\_divn}): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
 At a rim the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there;
 it applies to closed impedance surfaces only (\code{\_closed}, per part).
 \begin{table}[H]

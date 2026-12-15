@@ -279,8 +279,8 @@ class Box(unittest.TestCase):
         self.assertLess(abs(Y - Y2), 1e-10*abs(Y2))
 
     def test_checks(self):
-        """Open dielectric boundary is fatal; a junction between parts is reported and solved (EFIE parts with
-        other alpha); a seam of a CFIE and an EFIE part is refused by the model (half test functions)."""
+        """Open dielectric boundary is fatal; a junction between faces of different rows is reported and solved
+        (CFIE part beside EFIE parts: seam sets)."""
         d = tempfile.mkdtemp()
         c, rows = me.mesh(self.spec(d, open_side=True), d)
         self.assertGreater(fatal(rows)['open region boundary edges'], 0)
@@ -295,12 +295,9 @@ class Box(unittest.TestCase):
         c, rows = me.mesh(s, d)
         self.assertEqual(fatal(rows), {})
         self.assertGreater(dict((k, v) for k, v, _ in rows)['junction edges between parts'], 0)
-        with self.assertRaisesRegex(AssertionError, 'junction edge'):
-            c.model()[0].fill()
-        s['faces']['mb'].update(ie='EFIE', alpha=0.3)
-        c, rows = me.mesh(s, d)
-        self.assertGreater(dict((k, v) for k, v, _ in rows)['junction edges between parts'], 0)
-        self.assertLess(np.linalg.cond(c.model()[0].fill()), 1e6)
+        m = c.model()[0]
+        self.assertLess(np.linalg.cond(m.fill()), 1e6)
+        self.assertEqual(sum(st.base is not None for st in m.sets), 1)
         with self.assertRaises(AssertionError):
             me.mesh(dict(s, faces={k: v for k, v in s['faces'].items() if k != 'ma'}), d)
 
