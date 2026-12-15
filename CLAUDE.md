@@ -32,6 +32,7 @@ Galerkin MoM moments and tested blocks over flat and curved (6-node) triangles; 
 | orders | API `order = 0`: frozen table (`orders.frozen`); `-1`: fast preset (`orders.fast`); no tol |
 | constants | quadrature rules and series terms are compile-time literals (`quad.tables`) |
 | classes | self, edge, vertex, near, far only (`route.classify`) |
+| Fortran | routine template kept: inner `implicit none`, `! Finished` + `return`; 90 columns |
 | threads | none in the library; the caller threads (`api.threads`) |
 | speed | reuse and SIMD only; AVX2 + FMA default, SSE2 fallback (`build.cmake`) |
 | target | 1e-6 (`contract.accuracy`); coverage >= 95 % |
