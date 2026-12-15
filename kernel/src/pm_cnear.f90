@@ -30,7 +30,7 @@ module pm_cnear
   public :: pm_cnear_closest, pm_cnear_line, pm_cnear_tri_dist
 
 ! Constant definitions
-! Weight degrees p + 1 (g), p + 3 (g'/R); rotated source (eq. 12.22): 1 / |j1 x j2| to
+! Weight degrees p + 1 (g), p + 3 (g'/R); rotated source (eq:cv-rott): 1 / |j1 x j2| to
 ! degree rot_t adds rot_t + 2.
   integer, parameter :: wmax = 6
   integer, parameter :: nmp = (wmax + 1)*(wmax + 2)/2
@@ -55,7 +55,7 @@ module pm_cnear
   integer, parameter :: nd = pm_cnear_nd, gmax = pm_cnear_gmax
 ! Edge integrals J^d_c: d = 2 jd - 9, jd = 0 .. nj.
   integer, parameter :: nj = 15
-! Edge series (eq. 12.14): r^2 < series_u R^2 at the near end.
+! Edge series (eq:cv-jdown): r^2 < series_u R^2 at the near end.
   real(dp), parameter :: series_u = 0.2_dp
   integer, parameter :: series_terms = 24
   real(dp), parameter :: w_min = 1.0e-150_dp
@@ -63,7 +63,7 @@ module pm_cnear
   integer, parameter :: newton = 4
 ! Closest points of two quadratic maps: start grid step, Gauss-Newton steps.
   integer, parameter :: close_grid = 4, close_steps = 6
-! Series terms (eq. 12.11), one per column: group tg, power td of R0, powers ti of c3 and
+! Series terms (eq:cv-tq), one per column: group tg, power td of R0, powers ti of c3 and
 ! tl of c4, coefficient tc.  Group factors (fac): 1 g 1; 2 g -k^2/2; 3 g k^4/24;
 ! 4 g'/R -1; 5 g'/R -k^2/2; 6 g'/R k^4/8; 7 g'/R -k^6/144.  Groups 3, 7: R0^3 only.
   integer, parameter :: nterm = 24, nterm_g = 9, ngroup = 7, ngroup_g = 3
@@ -291,7 +291,7 @@ contains
       end do
     end if
 
-    ! Degrees of M^d_ab: need of each term, then M^(d+2) two lower (eq. 5.13).
+    ! Degrees of M^d_ab: need of each term, then M^(d+2) two lower (eq:mab).
     src%lo = gmax + 1
     src%hi = -1
     do j = 1, merge(tnt(src%lv), tng(src%lv), grad)
@@ -583,7 +583,7 @@ contains
 
 
 !=========================================================================================
-! Rotated weights (eq. 12.21) at u, lanes 1 to nv: w (a, 1:3) = n x J fh_a |j1 x j2|,
+! Rotated weights (eq:cv-rot) at u, lanes 1 to nv: w (a, 1:3) = n x J fh_a |j1 x j2|,
 ! w (a, 4) = div_s (n x f_a) |j1 x j2|; map c, monomial coefficients fm (lane, m, 1:2).
 
   pure subroutine pm_crot_weights(c, p, nv, fm, u, w)
@@ -740,7 +740,8 @@ contains
 
 !=========================================================================================
 ! md(a, b, id) = M^d_ab = int_pv s1^a s2^b (w^2 + |s|^2)^(d/2) ds, d = 2 id - 11, for
-! lo(id) <= a + b <= hi(id) (M^d_00 for d >= -3; eqs. 5.12, 5.13, 12.14); others not set.
+! lo(id) <= a + b <= hi(id) (M^d_00 for d >= -3; eq:m00, eq:mab, eq:cv-jdown); others
+! not set.
 
   pure subroutine pm_cnear_static(pv, w, lo, hi, md)
     implicit none
@@ -896,7 +897,7 @@ contains
       end do
     end do
 
-    ! Solid angle (magnitude), eq. (5.14).
+    ! Solid angle (magnitude), eq:omega.
     do l = 1, 3
       r(:, l) = [pv(1, l), pv(2, l), -w]
       rn(l) = norm2(r(:, l))
@@ -1038,7 +1039,7 @@ contains
 
 
 !=========================================================================================
-! Potentials at x (eq. 12.17): a = int g f dS, phi = int g div f dS; grad: dphi = grad
+! Potentials at x (eq:cv-potl): a = int g f dS, phi = int g div f dS; grad: dphi = grad
 ! phi, cc = curl a.  ok false: metric not positive definite (x too far for the curvature).
 
   pure subroutine pm_cnear_potentials(src, x, a, phi, dphi, cc, ok)
@@ -1074,7 +1075,7 @@ contains
 
     ok = .false.
     ik = cmplx(0.0_dp, 1.0_dp, dp)*src%k
-    ! Nearest point: flat projection, then Newton steps (eq. 12.7).
+    ! Nearest point: flat projection, then Newton steps (eq:cv-newton).
     dv = x - src%c(:, 1)
     b1 = dot_product(src%e(:, 1), dv)
     b2 = dot_product(src%e(:, 2), dv)
@@ -1098,7 +1099,7 @@ contains
     end do
     ok = .true.
     w2 = dot_product(d0, d0)
-    ! Cholesky factor (eq. 12.12): s = L^T rho; rho1 = al s1 + be s2, rho2 = ga s2.
+    ! Cholesky factor (eq:cv-chol): s = L^T rho; rho1 = al s1 + be s2, rho2 = ga s2.
     l11 = sqrt(g11)
     l21 = g12/l11
     l22 = sqrt(g22 - l21*l21)
@@ -1143,7 +1144,7 @@ contains
       call fmul(hf(:, 3), 6, hf(:, 6), 4, hf(:, 9))
     end if
 
-    ! Add-back (eq. 12.13): ab(m, group) = int s1^a s2^b T ds / det L.
+    ! Add-back (eq:cv-add): ab(m, group) = int s1^a s2^b T ds / det L.
     ngr = merge(ngroup, ngroup_g, src%grad)
     nt = merge(tnt(src%lv), tng(src%lv), src%grad)
     abt = 0
@@ -1221,7 +1222,7 @@ contains
     if (src%grad) qm(1:src%n3) = fac(4)*pmr(1:src%n3, 4) + fac(5)*pmr(1:src%n3, 5) + &
          fac(6)*pmr(1:src%n3, 6) + fac(7)*pmr(1:src%n3, 7)
 
-    ! Remainder (kernel - T) on the fixed rule (eq. 12.15) in chunks of nrc points: sums
+    ! Remainder (kernel - T) on the fixed rule (eq:cv-pot) in chunks of nrc points: sums
     ! run over q in the same order; series terms in point lanes.
     n = 4*((merge(src%n3, src%n1, src%grad) + 3)/4)
     nv4 = 4*((src%nbf + 3)/4)
@@ -1377,7 +1378,7 @@ contains
       return
     end if
 
-    ! Potentials; grad g = -kappa D, D = y - x (eq. 12.18).
+    ! Potentials; grad g = -kappa D, D = y - x (eq:cv-grad).
     do ib = 1, src%nbf
       do i = 1, 3
         a(i, ib) = sum(pm(1:src%n1)*src%wf(i, 1:src%n1, ib))/pi4
@@ -1403,7 +1404,7 @@ contains
 
 
 !=========================================================================================
-! Rotated source (eq. 12.22): a, phi, dphi, cc from the moments pm (g) and qm (g'/R) of
+! Rotated source (eq:cv-rott): a, phi, dphi, cc from the moments pm (g) and qm (g'/R) of
 ! the monomials of rho = u - u0 and the exact sums xr + i xi; frame j1, j2, d0 = y0 - x.
 
   pure subroutine rot_potentials(src, u, j1, j2, d0, pm, qm, xr, xi, a, phi, dphi, cc)

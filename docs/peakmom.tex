@@ -254,7 +254,7 @@ bit & block & tested $\vc a$ & line term\\
 Without the line term, \code{L} of one half-pair is not $\langle\vc a,\mathcal L\vc b\rangle$; the sum over the $\pm$ halves of a div-conforming unknown is. Caller tables tested by \code{L} must be div-conforming. \code{L}, \code{nL}: $k\ne0$. Far pairs need no integration by parts; the $G$ moments give $Z^{nL}_{ab}=-\ii k\sum_{ij}[A_{ij}\vc a_i\!\cdot\!\vc b_j+k^{-2}(\vc a_i\!\cdot\!G_{ij})(\nabla'\!\cdot\!\vc b)_j]$ and $Z^{K}_{ab}=\sum_{ij}G_{ij}\cdot(\vc b_j\times\vc a_i)$.
 \section{Identity terms}
 \label{sec:jump}
-Across $T'$ the field $\mathcal K\vc b$ jumps by $\nrmp\times\vc b$. With $z_K$ the principal value, $\langle\vc a,\mathcal K^{\pm}\vc b\rangle=z_K\mp\tfrac12 i_4$, $i_4=\int_T\vc a\cdot(\nrmp\times\vc b)$. The library returns $z_K$ and $i_4$ separately (\code{i4k}, \code{i4nk}). $i_4\ne0$ only if $T=T'$ (any vertex permutation; else $i_4=0$). Then $z_K=0$ and
+Across $T'$ the field jumps: $\mathcal K^{+}\vc b-\mathcal K^{-}\vc b=-\nrmp\times\vc b$ ($+$: side of $\nrmp$). With $z_K$ the principal value, $\langle\vc a,\mathcal K^{\pm}\vc b\rangle=z_K\mp\tfrac12 i_4$, $i_4=\int_T\vc a\cdot(\nrmp\times\vc b)$. The library returns $z_K$ and $i_4$ separately (\code{i4k}, \code{i4nk}). $i_4\ne0$ only if $T=T'$ (any vertex permutation; else $i_4=0$). Then $z_K=0$ and
 \begin{equation}
 i_4=\sum_{iq}G_{iq}\,\vc a_i\cdot(\nrmp\times\vc b_q),\qquad G_{iq}=\int_TN_i\,N'_q\dd S,
 \end{equation}
@@ -2319,7 +2319,7 @@ folder & script & purpose\\
 \code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
 & \code{model.py} & Region model (Section~\ref{sec:model}); test \code{test\_model.py}.\\
 & \code{view.py} & Mesh view (Section~\ref{sec:view}).\\
-& \code{rim.py} & Thin cap against the PMCHWT shell (Table~\ref{tab:rim}).\\
+& \code{rim.py} & GIBC cap: both forms against the 3D PMCHWT cap (Table~\ref{tab:rim}).\\
 & \code{rt.py}, \code{test\_engine.py} & RT($p$) basis; test \code{engine}.\\
 \code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
 & \code{mesh.py} & STL to case with gmsh; checks (Section~\ref{sec:stl}).\\
@@ -2414,7 +2414,7 @@ face & current sets & rows\\
 \code{PEC} & one $\vc J=\hat{\vc n}_s\times\vc H$ per side $s$ that faces a region; one $\vc J$ if both sides face the same region (sheet) & EFIE, MFIE or CFIE in the region of the side; sheet: EFIE\\
 \code{PMC} & one $\vc M=\vc E\times\hat{\vc n}_s$ per side & dual: H-field IE, M-field IE or their mix\\
 \code{IBC} & one $\vc J$ (one side faces a region); EFIE: RT $\vc M$, Eq.~\eqref{eq:ifimp}; CFIE, MFIE: $\vc M$ mapped, Eqs.~\eqref{eq:ibcM}, \eqref{eq:ibcP} & EFIE, MFIE, CFIE\\
-\code{GIBC} & EFIE (face or interface): mean $\bar{\vc J}$, $\bar{\vc M}$ and sheet $\vc J_s$, $\vc M_s$ (Eq.~\eqref{eq:msheet}); CFIE, MFIE: one $\vc J$ per side, $\vc M$ mapped; open sheet (both sides in one region): total $\vc J$ and $\vc M$, Eq.~\eqref{eq:gstc}; closed Stack film: + Eq.~\eqref{eq:npsheet} & PMCHWT with jumps and Eq.~\eqref{eq:gstc} on side $a$; CFIE, MFIE per side\\
+\code{GIBC} & EFIE (face or interface), Eq.~\eqref{eq:select}: $c<1$ side $\vc J$, $\vc M$ as IBC (shielding), $c\ge1$ mean $\bar{\vc J}$, $\bar{\vc M}$ and sheet $\vc J_s$, $\vc M_s$ (Eq.~\eqref{eq:msheet}); CFIE, MFIE: one $\vc J$ per side, $\vc M$ mapped; open sheet (both sides in one region): total $\vc J$ and $\vc M$, Eq.~\eqref{eq:gstc}; closed Stack film: + Eq.~\eqref{eq:npol} (shielding), Eq.~\eqref{eq:npsheet} (mean + sheet) & PMCHWT with jumps and Eq.~\eqref{eq:gstc} on side $a$; CFIE, MFIE per side\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2478,7 +2478,7 @@ D and PEC in one interface (rim) & 1 J & PEC rim at a part edge: two parts = one
  & & gmsh hemispheres $\varepsilon_r$ 2.5, 4: reciprocity $10^{-12}$, optical theorem $2\cdot10^{-5}$\\
 D dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$; test bound $3\cdot10^{-2}$)\\
 D and IBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:ifimp})\\
-D and GIBC film (rim) & 1 J, 1 M & mean sets continue; no sheet flux (Eq.~\eqref{eq:msheet}); thin cap vs PMCHWT shell (Table~\ref{tab:ifimp})\\
+D and GIBC film (rim) & 1 J, 1 M & shielding: as IBC; mean + sheet: mean sets continue, no sheet flux (Eq.~\eqref{eq:msheet}); 3D cap (Table~\ref{tab:rim})\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2517,9 +2517,10 @@ mean $\bar{\vc J}$ & D, and rim on metal & $1,-1$ & $E_a-E_b$ (PMCHWT)\\
 mean $\bar{\vc M}$ & D, and rim on PMC & $1,-1$ & $H_a-H_b$ (PMCHWT)\\
 side $\vc J_1$, $\vc J_2$ & metal inner edges & $1,0$; $0,1$ & EFIE$_a$, EFIE$_b$\\
 side $\vc M_1$, $\vc M_2$ & PMC inner edges & $1,0$; $0,1$ & dual\\
-side $\vc M_1$, $\vc M_2$ & IBC, and rim & $1,0$; $0,1$ & Eq.~\eqref{eq:ifimp}\\
-mean $\bar{\vc J}$, $\bar{\vc M}$ & D and GIBC film & $1,-1$ & PMCHWT + jumps (Eq.~\eqref{eq:msheet})\\
-sheet $\vc J_s$, $\vc M_s$ & GIBC film inner edges & $\tfrac12,\tfrac12$ & Eq.~\eqref{eq:gstc}, side $a$\\
+side $\vc M_1$, $\vc M_2$ & IBC and GIBC $c<1$, and rim & $1,0$; $0,1$ & Eq.~\eqref{eq:ifimp}\\
+side $\vc J_1$, $\vc J_2$ & GIBC $c<1$ & $1,0$; $0,1$ (+ $\sigma=0$ other region) & EFIE$_a$, EFIE$_b$\\
+mean $\bar{\vc J}$, $\bar{\vc M}$ & D and GIBC film ($c\ge1$) & $1,-1$ & PMCHWT + jumps (Eq.~\eqref{eq:msheet})\\
+sheet $\vc J_s$, $\vc M_s$ & GIBC film ($c\ge1$) inner edges & $\tfrac12,\tfrac12$ & Eq.~\eqref{eq:gstc}, side $a$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2529,12 +2530,12 @@ sheet $\vc J_s$, $\vc M_s$ & GIBC film inner edges & $\tfrac12,\tfrac12$ & Eq.~\
 \subsection{Faces and open sheet}
 Impedance faces (\code{Face(kind, plus, minus, z=)}): \code{IBC}, $\vc E_t=Z_s\hat{\vc n}_s\times\vc H$
 (Leontovich); \code{GIBC}, $\vc E_{t,a}=Z_{11}\vc J_a+Z_{12}\vc J_b$, $\vc E_{t,b}=Z_{21}\vc J_a+Z_{22}\vc J_b$
-($\vc J$: outward current of the side). CFIE, MFIE faces (EFIE faces and interfaces: IBC Eq.~\eqref{eq:ifimp}, GIBC Eq.~\eqref{eq:msheet}) have no $\vc M$ unknowns: $\vc M$ of side $s$ is a map of the $\vc J$ sets,
+($\vc J$: outward current of the side). CFIE, MFIE faces (EFIE faces and interfaces: IBC Eq.~\eqref{eq:ifimp}, GIBC Eq.~\eqref{eq:select}) have no $\vc M$ unknowns: $\vc M$ of side $s$ is a map of the $\vc J$ sets,
 \begin{equation}
 \vc m_s=\sum_jc_{sj}\,\hat{\vc n}\times\vc J_j,\qquad c_{sj}=-\tau_sZ_{sj}/\eta_0\quad(\text{IBC: }Z=Z_s).
 \label{eq:ibcM}
 \end{equation}
-EFIE faces: IBC as RT $\vc M$ sets with the Gram rows of Eq.~\eqref{eq:ifimp}, GIBC as Eq.~\eqref{eq:msheet}. CFIE, MFIE faces: $\vc m$ by the RT projection
+EFIE faces: IBC as RT $\vc M$ sets with the Gram rows of Eq.~\eqref{eq:ifimp}, GIBC by Eq.~\eqref{eq:select}. CFIE, MFIE faces: $\vc m$ by the RT projection
 (Eq.~\eqref{eq:ibcP}); own side adds $w_1\tau_a$ to $i_{4K}$ ($\vc E_t=\tau\hat{\vc n}\times\vc M$); a GIBC set enters the
 other region with $\sigma=0$ (columns only).
 Open sheet (both sides in one region; \code{Model.\_sheet}): RT unknowns $\vc J=\vc J_a+\vc J_b$ and
@@ -2580,9 +2581,25 @@ curved $p=3$ & 1 & $1.2\times10^{-3}$ & $1.2\times10^{-3}$ & $1.2\times10^{-3}$\
 \end{table}
 Same rate for all rows; at $p=1$ the RT$_1$ space holds $\hat{\vc n}\times$RT$_1$ only in part. GIBC CFIE, curved $p=2$: $1.3\times10^{-3}$, $8.3\times10^{-5}$ (levels 1, 2). Level 3 fill:
 flat $p=1$ IBC CFIE 2.8\,s (PEC 1.5\,s); curved $p=2$ 44.5\,s (PEC 27.5\,s).
-\subsection{Mean + sheet film}
-GIBC film in an interface or EFIE GIBC face: mean + sheet form (\code{Model.\_film}). The side currents (normal
-into the region) are the mean plus or minus half the jump,
+\subsection{GIBC film: shielding and mean + sheet forms}
+GIBC film in an interface or EFIE GIBC face: two forms, one per face, chosen by the size of the impedance
+(\code{\_sheetform}, threshold \code{CSHEET}):
+\begin{equation}
+z_e=\tfrac14(Z_{11}+Z_{12}+Z_{21}+Z_{22}),\quad z_o=Z_{11}+Z_{22}-Z_{12}-Z_{21},\quad
+c=\max(|z_e|,|z_o|)/\eta_0:\quad
+\begin{cases}c<1&\text{shielding form}\\ c\ge1&\text{mean + sheet form}\end{cases}
+\label{eq:select}
+\end{equation}
+$z_e$: mean $\vc E$ per $\vc J_s$; $z_o$: jump of $\vc E$ per $\bar{\vc J}$ (symmetric film: $\bar{\vc M}=-z_e\hat{\vc n}\times\vc J_s$,
+$\vc M_s=-z_o\hat{\vc n}\times\bar{\vc J}$). Shielding form: side $\vc J_1$, $\vc J_2$, $\vc M_1$, $\vc M_2$ as IBC metal,
+Eq.~\eqref{eq:ifimp} with $c_{sj}$ from both $\vc J$ ($[-Z_{11},-Z_{12};Z_{21},Z_{22}]/\eta_0$); $\vc J_1$ also in region
+$b$, $\vc J_2$ in $a$, $\sigma=0$ (columns only); Stack: Eq.~\eqref{eq:npol}. At $Z=0$ it is PEC (bitwise), $Z\to0$ converges to PEC; its
+error grows with $c$, as $\hat{\vc n}\times\vc J$ is not div-conforming and Eq.~\eqref{eq:ifimp} is a projection.
+Mean + sheet form (\code{Model.\_film}): $Z\to\infty$ gives no film; at $c\to0$ only the H rows fix $\bar{\vc M}$ on the
+film ($O(h)$ offset from PEC at a rim: $3.6\cdot10^{-2}$, $1.6\cdot10^{-2}$, $7.7\cdot10^{-3}$, levels 1--3, flat $p=1$). The
+threshold: against the 3D PMCHWT cap (Table~\ref{tab:rim}) the shielding form wins for $c\le0.5$, mean + sheet for
+$c\ge2$; between them both are equal within $15\,\%$.
+Mean + sheet: the side currents (normal into the region) are the mean plus or minus half the jump,
 \begin{equation}
 \begin{gathered}
 \vc J_a=\bar{\vc J}+\tfrac12\vc J_s,\quad \vc J_b=-\bar{\vc J}+\tfrac12\vc J_s,\quad
@@ -2598,14 +2615,11 @@ the sheet column gets minus twice their sum. $\vc J_s$, $\vc M_s$: Eq.~\eqref{eq
 the region-$a$ currents. All currents RT, all rows tested with $\vc t$: no projection, no twin; the
 form is symmetric (energy: Table~\ref{tab:ifimp}). Unknowns per film edge: 4 (resistive sheet 3). Closed Stack film: Eq.~\eqref{eq:npsheet}, mean fields
 $\bar{\vc H}=\vc H^{pv}_a+\vc H^{pv}_b$ (principal values of each region's currents).
-Side currents with $\vc m_s=\sum c\,\hat{\vc n}\times\vc J_j$ are not used: the D rows beside the film see $L(\vc m_s)$,
-and the projected $\vc m_s$ has no edge line charges (error 20--50\,\% for a plane wave). Exact line charges halve the error only:
-$\hat{\vc n}\times\vc J$ has a normal component at the rim, which a free sheet edge does not allow (Table~\ref{tab:rim}).
 Equal parts need equal de-embedding (\code{Stack.deembed}).
-IBC $Z_s=0$: no $\vc M$ sets (PEC, bitwise). GIBC $Z=0$: the film form; a closed face equals PEC to $10^{-5}$ (gap current: Table~\ref{tab:gapform}). $Z$ must be symmetric (reciprocal).
+IBC $Z_s=0$ and GIBC $Z=0$: no $\vc M$ sets (PEC, bitwise). $Z$ must be symmetric (reciprocal).
 \begin{table}[H]
 \centering
-\caption{Impedance metal in an interface (Eqs.~\eqref{eq:ifimp}, \eqref{eq:msheet}; test \code{model}, measured). Energy: cap $z>0.5$
+\caption{Impedance metal in an interface (Eqs.~\eqref{eq:ifimp}, \eqref{eq:select}, \eqref{eq:msheet}; test \code{model}, measured). Energy: cap $z>0.5$
 on a sphere $\varepsilon_r=2.5$, $k_0=1$, flat $p=1$, lossless cap; $e=(P_{\rm ext}-P_{\rm sca})/P_{\rm sca}$.
 Thin cap: hemisphere, $\varepsilon_r=1+2000\,\ii$, $t=0.01$, $k_0=1$, equal media, octahedral sphere, flat $p=2$; near $\vc E$
 at $r=1.6$ against the thin PMCHWT shell (closed thin shell vs open sheet: about $t$).}\label{tab:ifimp}
@@ -2615,11 +2629,12 @@ case & level 1 & level 2\\
 \midrule
 PEC cap & $e=3.45\cdot10^{-2}$ & $1.04\cdot10^{-2}$\\
 IBC $Z_s=1i\,\Omega$, $e-e_{\rm PEC}$ & $1.6\cdot10^{-3}$ & $7.7\cdot10^{-4}$ ($Z_s=0.025i$: $1.9\cdot10^{-5}$)\\
-GIBC $Z=1i\,[1,0.3;0.3,1]\,\Omega$ (Eq.~\eqref{eq:msheet}), $e$ & $4.4\cdot10^{-5}$ & $8.3\cdot10^{-7}$\\
+GIBC $Z=1i\,[1,0.3;0.3,1]\,\Omega$ (shielding), $e-e_{\rm PEC}$ & $2.1\cdot10^{-3}$ & $1.0\cdot10^{-3}$\\
+GIBC $Z=2000i\,[1,0.3;0.3,1]\,\Omega$ (mean + sheet), $e$ & $2.9\cdot10^{-5}$ & $2.8\cdot10^{-7}$\\
 IBC $Z_s=0$ & PEC (bitwise) & \\
 closed IBC interface, $Z_s=150-150i$, $k_0=1.3$, curved $p=2$ & series $1.4\cdot10^{-3}$ (face $1.3\cdot10^{-3}$) & \\
 closed GIBC interface, thin lossy stack, curved $p=2$ & = GIBC face (bitwise) & \\
-thin cap: interface metal & & $1.7\cdot10^{-2}$ (level 3: $8.7\cdot10^{-3}$)\\
+thin cap: interface metal (shielding) & & $1.9\cdot10^{-2}$\\
 thin cap: open GIBC sheet & & $2.6\cdot10^{-2}$ (level 3: $1.4\cdot10^{-2}$)\\
 thin cap: map of Eq.~\eqref{eq:ibcM} (faces) & & (level 3: $0.23$)\\
 \bottomrule
@@ -2670,7 +2685,9 @@ are linear across the stack (no free charge), $D_n^a=\nabla\cdot\vc J_a/(i\omega
 \end{equation}
 $w_l$: centre of layer $l$ as a fraction of $T$ from side $b$; $\varepsilon_l$ complex. Conductor back (IBC): $D_n$
 constant, $B_n\approx0$: $\alpha=\sum t_l/\varepsilon_l$ per side, $\beta=0$; bare metal: 0. IBC rows (Eq.~\eqref{eq:ifimp}),
-$\vc E_a-\delta\vc E=Z_s\hat{\vc n}\times\vc H$: side $a$ adds $-XG^{-1}D_\alpha\vc x/(ik_0)$, side $b$ $+XG^{-1}D_\alpha\vc x/(ik_0)$;
+$\vc E_a-\delta\vc E=Z_s\hat{\vc n}\times\vc H$: side $a$ adds $-XG^{-1}D_\alpha\vc x/(ik_0)$, side $b$ $+XG^{-1}D_\alpha\vc x/(ik_0)$.
+GIBC shielding rows, $\vc E_a-\delta\vc E=Z_{11}(\vc J_a-\hat{\vc n}\times\delta\vc H)+Z_{12}\vc J_b$: side $a$ adds
+$-XG^{-1}D_\alpha\vc x/(ik_0)-z_{11}D_\beta\vc x/(ik_0)$, side $b$ adds $+z_{21}D_\beta\vc x/(ik_0)$;
 $D=\langle\nabla\cdot\vc t,\nabla\cdot\vc f\rangle$, and
 $\langle\vc t,\hat{\vc n}\times\nabla_t\psi\rangle$ by the RT projection $XG^{-1}$ (Eq.~\eqref{eq:ibcP}). EFIE faces as
 interfaces; CFIE, MFIE faces: not supported. GIBC (open sheet and film, Eqs.~\eqref{eq:gstc}, \eqref{eq:msheet}): the side currents
@@ -2687,26 +2704,62 @@ with $\delta\vc E$, $\delta\vc H$ of Eq.~\eqref{eq:npol}. $\hat{\vc n}\times\bar
 $G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the missing scalar part of $nL$ is a surface
 curl, no divergence); one more coefficient set in the same fill ($Z_M$; beside a CFIE, MFIE impedance face a
 second pass, with its projected $\vc m$, Eq.~\eqref{eq:ibcP}). Incident part exact (\code{\_divn}): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
-At a rim the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there
-(Table~\ref{tab:rim}); it applies to closed impedance surfaces only (\code{\_closed}, per part).
+At a rim the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there;
+it applies to closed impedance surfaces only (\code{\_closed}, per part).
 \begin{table}[H]
 \centering
-\caption{Thin hemispherical cap (flat $p=2$, octasphere level $L$, $k_0=1$) against the PMCHWT shell: near $\vc E$ at
-$r=1.6$ (\code{mom\_core/rim.py}; stacks de-embedded, Table~\ref{tab:ifimp} not; Eq.~\eqref{eq:npol} column: same
-cases with the term).}\label{tab:rim}
-\begin{tabular}{@{}p{38mm}p{38mm}p{44mm}p{30mm}@{}}
+\caption{GIBC cap film ($z>0$, thickness $t$ inward, de-embedded Stack) on a core sphere $\varepsilon_r=2.2$ against the
+3D PMCHWT model (film as a D region: outer cap, inner cap at $1-t$, ring at $z=0$; three-region rim junction): near
+$\vc E$ at $r=1.6$, flat $p=2$, octasphere level $L$, $k_0=1$ (\code{mom\_core/rim.py}). Shielding / mean + sheet; bold:
+the form of Eq.~\eqref{eq:select}.}\label{tab:rim}
+\begin{tabular}{@{}lllll@{}}
 \toprule
-film & form & $L=1$, 2, 3 & Eq.~\eqref{eq:npol} at the rim ($L=2$)\\
+film & $c$ & $L=1$ & $L=2$ & $L=3$\\
 \midrule
-$\varepsilon_r=2+0.2i$, $t=0.02$ & open sheet & 0.23, 0.23, 0.24 & 3.0\\
- & interface (Eq.~\eqref{eq:msheet}) & 0.23, 0.23, 0.24 & --\\
-$\varepsilon_r=1+2000i$, $t=0.01$ & open sheet & $9.3\cdot10^{-2}$, $6.5\cdot10^{-2}$, $3.3\cdot10^{-2}$ & $3.8\cdot10^{-2}$\\
- & interface (Eq.~\eqref{eq:msheet}) & 0.11, $7.4\cdot10^{-2}$, $3.8\cdot10^{-2}$ & --\\
+$\varepsilon_r=2+0.2i$, $t=0.02$ & 177 & 0.11 / $\mathbf{2.4\cdot10^{-3}}$ & $3.4\cdot10^{-2}$ / $\mathbf{2.5\cdot10^{-3}}$ & $1.1\cdot10^{-2}$ / $\mathbf{2.6\cdot10^{-3}}$\\
+$1+20i$, $t=0.01$ & 5.0 & $8.7\cdot10^{-2}$ / $\mathbf{2.4\cdot10^{-2}}$ & $2.4\cdot10^{-2}$ / $\mathbf{1.5\cdot10^{-2}}$ & \\
+$1+50i$ & 2.0 & $6.9\cdot10^{-2}$ / $\mathbf{4.8\cdot10^{-2}}$ & $2.4\cdot10^{-2}$ / $\mathbf{2.3\cdot10^{-2}}$ & $1.5\cdot10^{-2}$ / $\mathbf{1.5\cdot10^{-2}}$\\
+$1+100i$ & 0.99998 & $\mathbf{8.0\cdot10^{-2}}$ / $7.7\cdot10^{-2}$ & $\mathbf{3.0\cdot10^{-2}}$ / $3.5\cdot10^{-2}$ & \\
+$1+200i$ & 0.50 & $\mathbf{9.0\cdot10^{-2}}$ / 0.11 & $\mathbf{3.3\cdot10^{-2}}$ / $5.6\cdot10^{-2}$ & $\mathbf{2.0\cdot10^{-2}}$ / $2.9\cdot10^{-2}$\\
+$1+500i$ & 0.20 & $\mathbf{9.1\cdot10^{-2}}$ / 0.15 & $\mathbf{3.1\cdot10^{-2}}$ / $8.9\cdot10^{-2}$ & \\
+$1+2000i$ & 0.05 & $\mathbf{8.6\cdot10^{-2}}$ / 0.14 & $\mathbf{5.0\cdot10^{-2}}$ / 0.10 & $\mathbf{3.3\cdot10^{-2}}$ / $5.0\cdot10^{-2}$\\
+$1+2\cdot10^4i$ ($t\approx\delta$) & $5\cdot10^{-3}$ & $\mathbf{2.2\cdot10^{-2}}$ / $4.0\cdot10^{-2}$ & $\mathbf{2.5\cdot10^{-2}}$ / $3.6\cdot10^{-2}$ & $\mathbf{2.8\cdot10^{-2}}$ / $2.5\cdot10^{-2}$\\
 \bottomrule
 \end{tabular}
 \end{table}
-The dielectric interface film equals the open sheet to $5\cdot10^{-4}$ (level 2; with $\vc m_s$ mapped: 0.66); the rest against the shell is the TL model at the rim. The conducting film
-differs from the open sheet by about 15\,\% of the error (rim current). Unit sphere, $k_0=1.3$, against the exact shell (far field):
+Both forms converge with $L$. Shielding wins for $c\le0.5$, mean + sheet for $c\ge2$, on every level; \code{CSHEET} $=1$
+lies between. The dielectric film stays at $2.5\cdot10^{-3}$ (TL model at the rim). At $t\approx\delta$ the 3D reference
+is coarse (skin depth below $h$).
+
+\paragraph{Mixed face types.} One type per face; faces of one interface may differ (\code{\_groups}): one
+\code{\_interface} call takes the D, PMC and first metal faces, each more metal $(\text{kind},Z)$ one more call; the
+edges between calls are junctions. Rim of a shielding film: its $\vc M_1$, $\vc M_2$ halves join the junction
+(impedance on the GIBC half only). Rim of a mean + sheet film, beside any type: $\vc J_s$, $\vc M_s$ have no
+junction half (free sheet edge); $\bar{\vc J}$, $\bar{\vc M}$ carry the flux. A $\vc J_s$ half would mix the sheet
+rows of Eq.~\eqref{eq:gstc} (side $a$ only) with the field rows of the other faces: the test function then has a line
+charge in region $b$.
+\begin{table}[H]
+\centering
+\caption{Mixed types and rim options (test \code{model}; \code{rim.py}). Near $\vc E$ as Table~\ref{tab:rim}, level 1 / 2;
+$e$: optical theorem, icosphere level 2, flat $p=1$, $\varepsilon_r=2.5$, $Z$ times $[1,0.3;0.3,1]$.}\label{tab:mixed}
+\begin{tabular}{@{}p{92mm}p{62mm}@{}}
+\toprule
+case & result\\
+\midrule
+D, PEC, GIBC $5i$, GIBC $2000i$, PMC faces, one interface vs per-face parts & $1\cdot10^{-15}$; $e=1.2\cdot10^{-2}$\\
+GIBC $10^{-8}i$ beside PEC vs PEC & $4\cdot10^{-11}$\\
+PEC $\mid$ GIBC $2000i$ film, $e$, levels 1--3: free sheet edge & $5.1\cdot10^{-4}$, $1.0\cdot10^{-4}$, $8.2\cdot10^{-5}$\\
+\quad$\vc J_s$, $\vc M_s$ into the junction & $4.0\cdot10^{-2}$, $7.0\cdot10^{-2}$, $4.6\cdot10^{-2}$\\
+PEC $\mid$ film, 3D (as Table~\ref{tab:rim}, PEC lower half), $2+0.2i$: free edge / into junction / shielding & $6.0\cdot10^{-3}$ / 1.1 / $3.4\cdot10^{-2}$ (L1)\\
+shielding rim, $1+200i$: GIBC half / no impedance on rim edges & $9.0\cdot10^{-2}$ / 0.71; $3.3\cdot10^{-2}$ / 0.42\\
+shielding rim, $1+2000i$ & $8.6\cdot10^{-2}$ / 0.24; $5.0\cdot10^{-2}$ / 0.19\\
+shielding rim, $1+2\cdot10^4i$ & $2.2\cdot10^{-2}$ / $2.8\cdot10^{-2}$; $2.5\cdot10^{-2}$ / $3.1\cdot10^{-2}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+A rim edge keeps the impedance on its GIBC half: dropping it costs a factor 1.3--13. PEC faces always take the PEC
+form; GIBC $Z\to0$ is a check only.
+Unit sphere, $k_0=1.3$, against the exact shell (far field):
 \begin{table}[H]
 \centering
 \caption{Normal-polarisation term (Eq.~\eqref{eq:npol}): far-field error against the exact shell. Series:
@@ -2781,21 +2834,21 @@ off the plane); curved, $\vc A_m$, $\Phi_m$, $\vc C_m$ by Piola and Duffy rules 
 sinh rule along the far edge; \code{\_self\_pot}), as the curved point entry is not finite there. The jump gives each side
 $\tfrac12\tau\sigma\langle\vc f_m,\vc e_g\rangle=\pm\tfrac12Vw_m$ on the unknowns across the cut ($w_m$: flux);
 $\vc J_1$ and $\vc J_2$ each keep $\tfrac12$ ($\bar{\vc J}$ has no unknown across the cut). GIBC film
-(Eq.~\eqref{eq:msheet}): the $\vc J_s$ row keeps $\tfrac12$ (side $a$), the mean rows none. Port:
+(mean + sheet, Eq.~\eqref{eq:msheet}): the $\vc J_s$ row keeps $\tfrac12$ (side $a$), the mean rows none. Port:
 $I=\int_c\hat{\boldsymbol\nu}\cdot\sum_X\sum_r\sigma_X(r)\vc J_X\,dl$ ($\vc J_1+\vc J_2$; film: $\vc J_s$), $Z_{in}=-V/I$, $P_{in}=-\tfrac12\Re(VI^*)$. \code{far} and
 \code{fields} add the line current (\code{gaps=}).
-On a PEC face and on a zero-impedance film the gap admittance differs (Table~\ref{tab:gapform}); both radiate the
-same power, but the film current fits $P_{rad}$ better (about one refinement ahead, Table~\ref{tab:patchcu}).
+The two forms give different gap currents at $Z\to0$ (Table~\ref{tab:gapform}, mean + sheet forced): both radiate the
+same power and both converge. Metal ($c<1$, copper) takes the shielding form, so its gap equals the PEC gap at $Z\to0$.
 Test \code{model}: curved gap (PEC cap, cut on a cap edge): mid nodes on the chords equal flat ($10^{-7}$);
 $Y_{in}$ linear in the curvature towards flat; own-point rule converged ($10^{-8}$).
 \begin{table}[H]
 \centering
-\caption{Gap on PEC (side currents) and on a GIBC film $Z=10^{-6}\,\mathbf 1$ (Eq.~\eqref{eq:msheet}). Cap: $z>0$ of an
+\caption{Gap on PEC (side currents) and on a GIBC film $Z=10^{-6}\,\mathbf 1$ in the mean + sheet form (\code{CSHEET} $=0$). Cap: $z>0$ of an
 octahedral sphere level 2, $\varepsilon_r=2.5$ inside, $k_0=1$, one-edge cut at the pole, flat $p=3$; patch:
 Section~\ref{sec:patch}.}\label{tab:gapform}
 \begin{tabular}{@{}lll@{}}
 \toprule
-check & PEC & film $Z=0$\\
+check & PEC & mean + sheet, $Z\to0$\\
 \midrule
 cap: $P_{rad}$ & $7.46\cdot10^{-5}$ & $7.50\cdot10^{-5}$\\
 cap: $P_{rad}/P_{in}$ & 1.14 & 1.03\\
@@ -3226,16 +3279,15 @@ limit & & $18.19-15.26\,\ii$ & $18.97-15.11\,\ii$ & & & & & \\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Copper $t=35\,\mu$m (GIBC film, Eq.~\eqref{eq:msheet}) against PEC.}\label{tab:patchcu}
-Setting: $k_0=0.195$/mm. The forms differ by the gap current (Table~\ref{tab:gapform}); zero-impedance film, 1\,mm:
-$15.54-13.87\,\ii$ (copper $-0.7$\,\%). The reference is near the PEC side form: copper is 13\,\% (1\,mm) and
-4\,\% (0.5\,mm) above it. Copper loss: drop of $P_{rad}+P_{sub}$ from the zero-impedance film.
+\caption{Copper $t=35\,\mu$m (GIBC, $c=2\cdot10^{-4}$: shielding form) against PEC.}\label{tab:patchcu}
+Setting: $k_0=0.195$/mm. Copper = bare copper IBC to $10^{-12}$. Mean + sheet form at $Z\to0$, 1\,mm: $15.54-13.87\,\ii$
+(Table~\ref{tab:gapform}). Copper loss: drop of $P_{rad}+P_{sub}$ from PEC.
 \begin{tabular}{@{}llll@{}}
 \toprule
 cell & PEC & copper & reference\\
 \midrule
-1 & $13.82-13.02\,\ii$ & $15.43-13.87\,\ii$ & $13.68-13.01\,\ii$\\
-0.5 & $16.46-14.13\,\ii$ & $17.03-14.01\,\ii$ & $16.32-14.06\,\ii$\\
+1 & $13.82-13.02\,\ii$ & $13.73-13.02\,\ii$ & $13.68-13.01\,\ii$\\
+0.5 & $16.46-14.13\,\ii$ & $16.35-14.07\,\ii$ & $16.32-14.06\,\ii$\\
 loss (1) & -- & 0.008 & 0.008\\
 \bottomrule
 \end{tabular}

@@ -1,4 +1,4 @@
-"""Static moments of a flat triangle in closed form (handbook Section 5.3, Jarvenpaa et al. 2006).
+"""Static moments of a flat triangle in closed form (handbook sec:static, Jarvenpaa et al. 2006).
 
 M^d_ab = int s1^a s2^b (w^2 + |s|^2)^(d/2) ds over the triangle P, d odd, origin at the projection of the
 field point, height w >= 0.  Batch: P (B, 3, 2), w (B,).  No division by w^2: M^d_00 only for d >= -3.
@@ -25,7 +25,7 @@ class StaticMoments:
             p, sm, sp = dot(m, a), dot(t, a), dot(t, b)                        # distance, end points
             r2 = p*p + w*w
             self.edges.append(dict(t=t, m=m, p=p, sm=sm, sp=sp, r2=r2, Rm=np.sqrt(r2 + sm*sm), Rp=np.sqrt(r2 + sp*sp)))
-        # solid angle, eq. (5.14), magnitude
+        # solid angle, eq:omega, magnitude
         r = np.concatenate([P, -np.broadcast_to(w[:, None, None], (len(w), 3, 1))], 2)
         n = np.linalg.norm(r, axis=2)
         num = np.abs(dot(r[:, 0], np.cross(r[:, 1], r[:, 2])))
@@ -36,7 +36,7 @@ class StaticMoments:
         return f(e['sp'], e['Rp']) - f(e['sm'], e['Rm'])
 
     def J(self, l, d, c):
-        """Edge integral int s^c R^d ds on edge l, eqs. (5.9), (5.10), (12.14)."""
+        """Edge integral int s^c R^d ds on edge l, eq:j0, eq:j12, eq:cv-jdown."""
         key = (l, d, c)
         if key in self._J:
             return self._J[key]
@@ -46,9 +46,9 @@ class StaticMoments:
             with np.errstate(all='ignore'):
                 v = np.where(sp <= 0, np.log((Rm - sm)/(Rp - sp)),
                              np.where(sm < 0, np.log((sp + Rp)*(Rm - sm)/r2), np.log((sp + Rp)/(sm + Rm))))
-        elif c == 0 and d > 0:                                  # up, eq. (5.9)
+        elif c == 0 and d > 0:                                  # up, eq:j0
             v = (self._bracket(e, lambda s, R: s*R**d) + d*r2*self.J(l, d - 2, 0))/(d + 1)
-        elif c == 0:                                            # down, eq. (12.14)
+        elif c == 0:                                            # down, eq:cv-jdown
             with np.errstate(all='ignore'):
                 v = ((d + 3)*self.J(l, d + 2, 0) - self._bracket(e, lambda s, R: s*R**(d + 2)))/((d + 2)*r2)
             # foot of the point off the edge and r small: the bracket cancels; series in r^2/R^2
@@ -85,11 +85,11 @@ class StaticMoments:
         return self._beta[key]
 
     def E(self, l, d, a, b):
-        """Edge integral int s1^a s2^b R^d ds, eq. (5.10)."""
+        """Edge integral int s1^a s2^b R^d ds, eq:j12."""
         return sum(c*self.J(l, d, i) for i, c in enumerate(self._edge_poly(l, a, b)))
 
     def M(self, d, a, b):
-        """Surface moment, eqs. (5.12), (5.13)."""
+        """Surface moment, eq:m00, eq:mab."""
         key = (d, a, b)
         if key in self._M:
             return self._M[key]
