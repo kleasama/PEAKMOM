@@ -34,7 +34,7 @@ def _collect(regions, w):
             np.concatenate([w*r[2] for r in regions]))
 
 
-# Touching rules, eq. (12.16).  Each returns points xh, yh (N, 2) of the two triangles in their local
+# Touching rules, eq:cv-touch.  Each returns points xh, yh (N, 2) of the two triangles in their local
 # frames and weights (N,), sum 1/4.  xh - yh = xi z with z != 0, and the weight has the factor xi^3:
 # the product weight / R is smooth.  Regions: Sauter and Schwab, relative coordinates.
 

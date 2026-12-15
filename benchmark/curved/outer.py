@@ -1,4 +1,4 @@
-"""Outer rule of a near pair: the planar rule of handbook Section 5.4 (pm_near_tri), on the chord triangles.
+"""Outer rule of a near pair: the planar rule of handbook sec:near (pm_near_tri), on the chord triangles.
 
 Rays run from the vertex a of T farthest from T'; v selects the ray, u runs along it.  Each level is cut
 midway between its sinh centres and sinh-mapped about the nearest centre."""

@@ -254,7 +254,7 @@ bit & block & tested $\vc a$ & line term\\
 Without the line term, \code{L} of one half-pair is not $\langle\vc a,\mathcal L\vc b\rangle$; the sum over the $\pm$ halves of a div-conforming unknown is. Caller tables tested by \code{L} must be div-conforming. \code{L}, \code{nL}: $k\ne0$. Far pairs need no integration by parts; the $G$ moments give $Z^{nL}_{ab}=-\ii k\sum_{ij}[A_{ij}\vc a_i\!\cdot\!\vc b_j+k^{-2}(\vc a_i\!\cdot\!G_{ij})(\nabla'\!\cdot\!\vc b)_j]$ and $Z^{K}_{ab}=\sum_{ij}G_{ij}\cdot(\vc b_j\times\vc a_i)$.
 \section{Identity terms}
 \label{sec:jump}
-Across $T'$ the field $\mathcal K\vc b$ jumps by $\nrmp\times\vc b$. With $z_K$ the principal value, $\langle\vc a,\mathcal K^{\pm}\vc b\rangle=z_K\mp\tfrac12 i_4$, $i_4=\int_T\vc a\cdot(\nrmp\times\vc b)$. The library returns $z_K$ and $i_4$ separately (\code{i4k}, \code{i4nk}). $i_4\ne0$ only if $T=T'$ (any vertex permutation; else $i_4=0$). Then $z_K=0$ and
+Across $T'$ the field jumps: $\mathcal K^{+}\vc b-\mathcal K^{-}\vc b=-\nrmp\times\vc b$ ($+$: side of $\nrmp$). With $z_K$ the principal value, $\langle\vc a,\mathcal K^{\pm}\vc b\rangle=z_K\mp\tfrac12 i_4$, $i_4=\int_T\vc a\cdot(\nrmp\times\vc b)$. The library returns $z_K$ and $i_4$ separately (\code{i4k}, \code{i4nk}). $i_4\ne0$ only if $T=T'$ (any vertex permutation; else $i_4=0$). Then $z_K=0$ and
 \begin{equation}
 i_4=\sum_{iq}G_{iq}\,\vc a_i\cdot(\nrmp\times\vc b_q),\qquad G_{iq}=\int_TN_i\,N'_q\dd S,
 \end{equation}
