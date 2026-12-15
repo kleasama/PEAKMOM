@@ -2,13 +2,13 @@
 
     npz: P (np, 3) nodes; T (nt, 3); label (nt,) face index; mid (nt, 3, 3) if curved (edge l opposite
          vertex l); port<i> (nv,) vertex indices of port i; port<i>_ab (2, 3) its ends a, b
-    json: k0, p, curved; regions [{name, eps, mu}] (region 0: outside); faces [{name, kind, plus, minus, form,
-          alpha, z}]; ports [{name, nu, V, ng, faces, load}]; complex as a string '(re+imj)'
+    json: k0, p, curved; regions [{name, eps, mu}] (region 0: outside); faces [{name, type, plus, minus, ie,
+          alpha, law}]; ports [{name, nu, V, ng, faces, load}]; complex as a string '(re+imj)'
     model(): ports on an interface give a Gap, on a sheet (faces given) a Feed; loads(): series Z_L (ohm) per port
 
     c = Case.from_model(m, gaps); c.write('pifa'); c = read('pifa'); m, gaps = c.model()
 
-Faces with the same region pair and a 'D' face form one interface (Model.add with labels); faces with equal
+Faces with the same region pair and a 'PEN' face form one interface (Model.add with labels); faces with equal
 properties form one part.  An edge of two parts is a junction: Model joins it by junction functions (no line charge).
 """
 import argparse
@@ -38,13 +38,13 @@ def _in(v):
 
 
 def _zout(z):
-    """JSON of a face z: None, number, 2 x 2 or Stack."""
+    """JSON of a face law: None, number, 2 x 2 or Stack."""
     if isinstance(z, mo.Stack):
         return dict(layers=_out(z.layers), back=z.back if z.back in (None, 'PEC') else _out(z.back), deembed=z.deembed)
     return None if z is None else _out(z)
 
 
-IFACE = ('D', 'PEC', 'PMC', 'IBC', 'GIBC')        # face kinds that join an interface (same region pair)
+IFACE = ('PEN', 'PEC', 'PMC', 'GIBC')             # face types that join an interface (same region pair)
 
 def _zin(z):
     if isinstance(z, dict):
@@ -84,7 +84,7 @@ class Case:
             label.append(len(faces) + (np.zeros(S.nt, int) if lab is None else lab))
             if S.curved:
                 mid.append(S.mesh.nodes[:, 3:])
-            faces += [dict(kind=F.kind, plus=F.plus, minus=F.minus, form=F.form, alpha=F.alpha, z=_zout(F.z))
+            faces += [dict(type=F.type, plus=F.plus, minus=F.minus, ie=F.ie, alpha=F.alpha, law=_zout(F.law))
                       for F in fl]
             off += len(S.P)
         for i, F in enumerate(faces):
@@ -125,18 +125,18 @@ class Case:
             json.dump(spec, f, indent=1)
 
     def parts(self):
-        """Face lists of the Model parts, in the order of their first face: an interface (region pair with a 'D'
-        face and its PEC, PMC, IBC, GIBC faces) or faces with equal properties (one face of the model)."""
-        key = [json.dumps([F[q] for q in ('kind', 'plus', 'minus', 'form', 'alpha', 'z')]) for F in self.faces]
+        """Face lists of the Model parts, in the order of their first face: an interface (region pair with a 'PEN'
+        face and its PEC, PMC, GIBC faces) or faces with equal properties (one face of the model)."""
+        key = [json.dumps([F[q] for q in ('type', 'plus', 'minus', 'ie', 'alpha', 'law')]) for F in self.faces]
         out, seen = [], set()
         for f, F in enumerate(self.faces):
             if f in seen:
                 continue
             group = [g for g in range(len(self.faces)) if key[g] == key[f]]
-            if F['kind'] in IFACE:
-                pair = [g for g, G in enumerate(self.faces) if G['kind'] in IFACE
+            if F['type'] in IFACE:
+                pair = [g for g, G in enumerate(self.faces) if G['type'] in IFACE
                         and (G['plus'], G['minus']) == (F['plus'], F['minus'])]
-                if any(self.faces[g]['kind'] == 'D' for g in pair):
+                if any(self.faces[g]['type'] == 'PEN' for g in pair):
                     group = pair
             seen.update(group)
             out.append(group)
@@ -162,9 +162,9 @@ class Case:
                 S = en.flat(self.P, T, self.p)
             else:
                 S = en.curved(self.P, T, self.p, mid=self.mid[sel])
-            faces = [mo.Face(F['kind'], F['plus'], F['minus'], F['form'], F['alpha'], _zin(F['z']))
+            faces = [mo.Face(F['type'], F['plus'], F['minus'], F['ie'], F['alpha'], _zin(F['law']))
                      for F in (self.faces[g] for g in group)]
-            if not any(F.kind == 'D' for F in faces):
+            if not any(F.type == 'PEN' for F in faces):
                 m.add(S, faces[0])
             else:
                 m.add(S, faces, np.searchsorted(group, self.label[sel]))
@@ -172,7 +172,7 @@ class Case:
         gaps = []
         for q in self.ports:
             group = next((g for g in self.parts() if 'faces' in q and q['faces'][0] in g), [])
-            if group and not any(self.faces[f]['kind'] == 'D' for f in group):
+            if group and not any(self.faces[f]['type'] == 'PEN' for f in group):
                 gaps.append(self._feed(m, tlab, q))
                 continue
             mask = np.zeros(len(self.P), bool)
@@ -219,8 +219,8 @@ class Case:
                                                               'curved' if self.mid is not None else 'flat', self.k0),
                  'region  name  eps  mu']
         lines += ['%d  %s  %s  %s' % (r, R['name'], R['eps'], R['mu']) for r, R in enumerate(self.regions)]
-        lines.append('face  name  kind  plus  minus  form  triangles')
-        lines += ['%d  %s  %s  %d  %d  %s  %d' % (f, F['name'], F['kind'], F['plus'], F['minus'], F['form'],
+        lines.append('face  name  type  plus  minus  ie  triangles')
+        lines += ['%d  %s  %s  %d  %d  %s  %d' % (f, F['name'], F['type'], F['plus'], F['minus'], F['ie'],
                                                  np.sum(self.label == f)) for f, F in enumerate(self.faces)]
         lines += ['port %s: %d vertices' % (q['name'], len(q['verts'])) for q in self.ports]
         lines.append('junction edges between parts: %d' % len(self.junctions()))
@@ -245,7 +245,7 @@ def demo(path):
     m = mo.Model(2.0, [(1, 1), ('(4+0.1j)', 1)])
     for i, r in enumerate((1.0, 0.8)):
         m.add(en.curved(r*P, T, 1, lambda q, r=r: r*q/np.linalg.norm(q, axis=1)[:, None]),
-              mo.Face('D', 0, 1) if i == 0 else mo.Face('PEC', 1, -1))
+              mo.Face('PEN', 0, 1) if i == 0 else mo.Face('PEC', 1, -1))
     Case.from_model(m, names=['coat', 'core']).write(path)
 
 

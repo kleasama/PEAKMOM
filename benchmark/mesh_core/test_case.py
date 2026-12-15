@@ -73,12 +73,12 @@ class RoundTrip(unittest.TestCase):
         unit = (lambda r: lambda q: r*q/np.linalg.norm(q, axis=1)[:, None])
         st = mo.Stack([(2.0, 1.0, 0.0, 0.05)], back=(5e3, 1.0), deembed=True)
         m = mo.Model(2.0, [(1, 1), (2, 1)])
-        m.add(en.curved(P, T, 2, unit(1.0)), mo.Face('GIBC', 0, 1, z=[[3 + 1j, 2], [2, 3 + 1j]]))
-        m.add(en.curved(0.6*P, T, 2, unit(0.6)), mo.Face('IBC', 1, -1, 'CFIE', 0.3, z=st))
+        m.add(en.curved(P, T, 2, unit(1.0)), mo.Face('GIBC', 0, 1, law=[[3 + 1j, 2], [2, 3 + 1j]]))
+        m.add(en.curved(0.6*P, T, 2, unit(0.6)), mo.Face('GIBC', 1, -1, 'CFIE', 0.3, law=st))
         self.same(m, [mo.PlaneWave([0, 0, 1], [1, 0, 0])])
         F = again(m)[0].parts[1][1][0]
-        self.assertEqual((F.form, F.alpha, tuple(F.z.back), F.z.deembed), ('CFIE', 0.3, st.back, True))
-        self.assertTrue(np.array_equal(np.array(F.z.layers, complex), np.array(st.layers, complex)))
+        self.assertEqual((F.ie, F.alpha, tuple(F.law.back), F.law.deembed), ('CFIE', 0.3, st.back, True))
+        self.assertTrue(np.array_equal(np.array(F.law.layers, complex), np.array(st.layers, complex)))
 
 
 class Junctions(unittest.TestCase):
@@ -88,7 +88,7 @@ class Junctions(unittest.TestCase):
         P, T = icosphere(1)
         top = P[T].mean(1)[:, 2] > 0
         c = ca.Case(P, T, top.astype(int), 1.0, 1, [dict(name='air', eps=1, mu=1)],
-                    [dict(name=n, kind='PEC', plus=0, minus=-1, form='EFIE', alpha=a, z=None)
+                    [dict(name=n, type='PEC', plus=0, minus=-1, ie='EFIE', alpha=a, law=None)
                      for n, a in (('south', 0.5), ('north', 0.6))])
         J = c.junctions()
         self.assertGreater(len(J), 0)
@@ -110,14 +110,14 @@ class Junctions(unittest.TestCase):
         P, T = icosphere(1)
         top = P[T].mean(1)[:, 2] > 0
         c = ca.Case(P, T, top.astype(int), 1.0, 1, [dict(name='air', eps=1, mu=1)],
-                    [dict(name=n, kind='PEC', plus=0, minus=-1, form='CFIE', alpha=0.5, z=None) for n in 'sn'])
+                    [dict(name=n, type='PEC', plus=0, minus=-1, ie='CFIE', alpha=0.5, law=None) for n in 'sn'])
         self.assertEqual((c.parts(), len(c.junctions())), ([[0, 1]], 0))
         m = mo.Model(1.0, [(1, 1)])
         m.add(en.flat(P, T, 1), mo.Face('PEC', 0, -1, 'CFIE'))
         self.assertTrue(np.array_equal(c.model()[0].fill(), m.fill()))
 
     def test_interface(self):
-        """D and PEC faces of one region pair form one part: no junction."""
+        """PEN and PEC faces of one region pair form one part: no junction."""
         m = inset.build(cell=2.0)[0]
         c = ca.Case.from_model(m)
         self.assertEqual(c.parts(), [[0, 1]])
@@ -133,7 +133,7 @@ class Network(unittest.TestCase):
         i = np.array([r*25 + c for r in range(2) for c in range(24)])
         T = np.concatenate([np.stack([i, i + 1, i + 26], 1), np.stack([i, i + 26, i + 25], 1)])
         label = np.digitize(P[T].mean(1)[:, 0], [1, 2])
-        faces = [dict(kind='PEC', plus=0, minus=0, form='EFIE', alpha=0.5, z=None, name='f%d' % j) for j in range(3)]
+        faces = [dict(type='PEC', plus=0, minus=0, ie='EFIE', alpha=0.5, law=None, name='f%d' % j) for j in range(3)]
         ports = [dict(name='p%d' % j, faces=[j, j + 1], V=1.0, verts=np.flatnonzero(np.isclose(P[:, 0], j + 1)))
                  for j in range(2)]
         self.case = ca.Case(P, T, label, 1.0, 1, [dict(eps=1, mu=1)], faces, ports)
@@ -161,9 +161,9 @@ class Network(unittest.TestCase):
     def test_impedance_feed(self):
         """Feed on an EFIE IBC face (J and RT M sets): flux on J only; Zs 1e-9 ohm = the PEC face (1e-6)."""
         Y = []
-        for kind, z in (('PEC', None), ('IBC', 1e-9)):
+        for kind, z in (('PEC', None), ('GIBC', 1e-9)):
             c = self.case
-            faces = [dict(F, kind=kind, minus=-1, z=z) for F in c.faces]
+            faces = [dict(F, type=kind, minus=-1, law=z) for F in c.faces]
             m, ports = ca.Case(c.P, c.T, c.label, 1.0, 1, c.regions, faces, c.ports).model()
             Y.append(m.network(ports))
         self.assertLess(np.abs(Y[1] - Y[0]).max(), 1e-6*np.abs(Y[0]).max())

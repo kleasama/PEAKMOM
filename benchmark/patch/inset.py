@@ -93,8 +93,8 @@ def gmsh_case(cell=1.0, eps=EPS, k0=0.195, p=1, stl=2.0, copper=0.0):
     part = dict(diel=~cu, cu=cu & ~strip, strip_lo=strip & (c[:, 2] < GAP[0][2]), strip_hi=strip & (c[:, 2] > GAP[0][2]))
     d = tempfile.mkdtemp()
     me.write_stl(os.path.join(d, 'patch.stl'), {k: P[T[s]] for k, s in part.items()})
-    cond = dict(kind='GIBC', z=dict(layers=[[1, 1, SIGMA, copper]], back=None)) if copper else dict(kind='PEC')
-    faces = {k: dict(dict(kind='D') if k == 'diel' else cond, plus=0, minus=1, h=cell) for k in part}
+    cond = dict(type='GIBC', law=dict(layers=[[1, 1, SIGMA, copper]], back=None)) if copper else dict(type='PEC')
+    faces = {k: dict(dict(type='PEN') if k == 'diel' else cond, plus=0, minus=1, h=cell) for k in part}
     c, rows = me.mesh(dict(stl='patch.stl', k0=k0, p=p, regions=[dict(name='air', eps=1), dict(name='sub', eps=repr(eps))],
                            faces=faces, ports=[dict(name='gap', faces=['strip_lo', 'strip_hi'], nu=GAP[2])]), d)
     bad = [k for k, v, f in rows if f and v]
@@ -106,7 +106,7 @@ def conductor(copper=0.0):
     """Metal face: PEC, or copper of thickness copper mm (GIBC, normal-incidence stack)."""
     if not copper:
         return mo.Face('PEC', 0, 1)
-    return mo.Face('GIBC', 0, 1, z=mo.Stack([(1, 1, SIGMA, copper)]))
+    return mo.Face('GIBC', 0, 1, law=mo.Stack([(1, 1, SIGMA, copper)]))
 
 
 def build(cell=1.0, eps=EPS, k0=0.195, p=1, wall=0.6, mesher='grid', copper=0.0):
@@ -119,7 +119,7 @@ def build(cell=1.0, eps=EPS, k0=0.195, p=1, wall=0.6, mesher='grid', copper=0.0)
     P, T, cu = mesh(*grid(cell, wall))
     S = en.flat(P, T, p)
     m = mo.Model(k0, [(1, 1), (eps, 1)])
-    m.add(S, [mo.Face('D', 0, 1), conductor(copper)], cu.astype(int))
+    m.add(S, [mo.Face('PEN', 0, 1), conductor(copper)], cu.astype(int))
     return m, mo.Gap(*GAP), S, cu
 
 

@@ -180,12 +180,12 @@ class Layered(unittest.TestCase):
     def test_impedance(self):
         """sphere/ibc.json, gibc.json on gmsh: IBC core and GIBC sheet faces reach the case (z kept); far error as
         tab:layeredgmsh (flat n 28: 8.3e-3, 5.2e-3)."""
-        for f, kind, tol in (('ibc', 'IBC', 1.1e-2), ('gibc', 'GIBC', 7e-3)):
+        for f, kind, tol in (('ibc', 'GIBC', 1.1e-2), ('gibc', 'GIBC', 7e-3)):
             spec = dict(json.load(open(os.path.join(HERE, os.pardir, 'sphere', f + '.json'))), mesher='gmsh', n=28)
             s = layered.LayeredSphere(spec)
             c = s.gmsh_case()
-            self.assertEqual([F['kind'] for F in c.faces], [kind])
-            self.assertIsNotNone(c.faces[0]['z'])
+            self.assertEqual([F['type'] for F in c.faces], [kind])
+            self.assertIsNotNone(c.faces[0]['law'])
             self.assertLess(s.run()['far'], tol)
 
 
@@ -236,9 +236,9 @@ class Box(unittest.TestCase):
         side = np.concatenate(f[1:5] if open_side else f[:5])
         me.write_stl(os.path.join(d, 'box.stl'), dict(side=side, ma=f[5][left], mb=f[5][~left]))
         return dict(stl='box.stl', k0=1.0, n=8, regions=[dict(name='air', eps=1), dict(name='in', eps=2)],
-                    faces=dict(side=dict(kind='D', plus='air', minus='in'),
-                               ma=dict(kind='PEC', plus=0, minus=1, form=forms[0]),
-                               mb=dict(kind='PEC', plus=0, minus=1, form=forms[1])),
+                    faces=dict(side=dict(type='PEN', plus='air', minus='in'),
+                               ma=dict(type='PEC', plus=0, minus=1, ie=forms[0]),
+                               mb=dict(type='PEC', plus=0, minus=1, ie=forms[1])),
                     ports=[dict(name='gap', faces=['ma', 'mb'], nu=[1, 0, 0])])
 
     def test_port(self):
@@ -279,20 +279,26 @@ class Box(unittest.TestCase):
         self.assertLess(abs(Y - Y2), 1e-10*abs(Y2))
 
     def test_checks(self):
-        """Open dielectric boundary is fatal; a junction between faces of different rows is reported and solved."""
+        """Open dielectric boundary is fatal; a junction between parts is reported and solved (EFIE parts with
+        other alpha); a seam of a CFIE and an EFIE part is refused by the model (half test functions)."""
         d = tempfile.mkdtemp()
         c, rows = me.mesh(self.spec(d, open_side=True), d)
         self.assertGreater(fatal(rows)['open region boundary edges'], 0)
         self.assertIn('FATAL', me.report(rows))
         s = self.spec(d)
-        s['faces']['side'].update(kind='PEC', form='EFIE')
-        s['faces']['mb'].update(plus=0, minus=1, form='CFIE')
-        s['faces']['ma'].update(plus=0, minus=-1, kind='PEC')
+        s['faces']['side'].update(type='PEC', ie='EFIE')
+        s['faces']['mb'].update(plus=0, minus=1, ie='CFIE')
+        s['faces']['ma'].update(plus=0, minus=-1, type='PEC')
         s['faces']['side'].update(minus=-1)
         s['faces']['mb'].update(minus=-1)
         s.pop('ports')
         c, rows = me.mesh(s, d)
         self.assertEqual(fatal(rows), {})
+        self.assertGreater(dict((k, v) for k, v, _ in rows)['junction edges between parts'], 0)
+        with self.assertRaisesRegex(AssertionError, 'junction edge'):
+            c.model()[0].fill()
+        s['faces']['mb'].update(ie='EFIE', alpha=0.3)
+        c, rows = me.mesh(s, d)
         self.assertGreater(dict((k, v) for k, v, _ in rows)['junction edges between parts'], 0)
         self.assertLess(np.linalg.cond(c.model()[0].fill()), 1e6)
         with self.assertRaises(AssertionError):
@@ -337,7 +343,7 @@ class Junction(unittest.TestCase):
         return c
 
     def test_split_sphere(self):
-        """Dielectric sphere cut by a fictitious D disc (eps 2.5 on both sides): one J and one M per equator
+        """Dielectric sphere cut by a fictitious PEN disc (eps 2.5 on both sides): one J and one M per equator
         edge; far error against Mie (measured flat n 6: 4.1e-2, curved p = 1: 7.3e-4; uncut 3.9e-2, 5.6e-4)."""
         w = mo.directions()[1]
         Fr = se.Layered(2.0, [1.0], [(1, 1), (2.5, 1)], None, [mo.PlaneWave([0, 0, 1], [1, 0, 0])]).far(
@@ -365,8 +371,8 @@ class Junction(unittest.TestCase):
         sheet to 3e-2 (n 8; 1.5e-2 at n 14)."""
         F = []
         for keep, faces, regions in ((('up', 'disc'), dict(up=dict(plus='o', minus='u', snap=self.snap),
-                                                           disc=dict(kind='PEC', plus='u', minus='o')), 2),
-                                     (('disc',), dict(disc=dict(kind='PEC', plus='o', minus='o')), 1)):
+                                                           disc=dict(type='PEC', plus='u', minus='o')), 2),
+                                     (('disc',), dict(disc=dict(type='PEC', plus='o', minus='o')), 1)):
             d = tempfile.mkdtemp()
             halves(d, keep)
             c, _ = me.mesh(dict(stl='s.stl', k0=2.0, n=8, faces=faces,

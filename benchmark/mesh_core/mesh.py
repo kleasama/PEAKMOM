@@ -5,7 +5,7 @@ curved (order 2) triangles; ports on the line where two faces meet; checks.  Nee
 
 spec: stl (file or list); k0, p, curved, n (elements per wavelength), angle (feature angle, deg); mid
 ('hermite': smooth surface from the STL normals, default; 'stl': on the facets);
-regions [{name, eps, mu}] (region 0: outside); faces {solid: {kind, plus, minus, form, alpha, z, snap}}
+regions [{name, eps, mu}] (region 0: outside); faces {solid: {type, plus, minus, ie, alpha, law, snap}}
 (plus, minus: region index or name; plus is the side of the STL normal; snap {"sphere": [cx, cy, cz, r]} or
 {"cylinder": [cx, cy, cz, ax, ay, az, r]} puts the nodes on it; h: element size of the face, default lambda/n); ports [{name, faces: [a, b], nu, V, load}]: on an
 interface a Gap, on a sheet a Feed (current from face a to face b).
@@ -25,7 +25,7 @@ import case as ca                   # noqa: E402
 import model as mo                  # noqa: E402
 from geometry import Mesh           # noqa: E402
 
-FACE = dict(kind='D', plus=0, minus=-1, form='EFIE', alpha=0.5, z=None)
+FACE = dict(type='PEN', plus=0, minus=-1, ie=None, alpha=0.5, law=None)     # ie None: first of model.IES
 
 
 def write_stl(path, solids):
@@ -67,6 +67,7 @@ def mesh(spec, folder='.'):
     faces = {k: dict(FACE, **v) for k, v in s['faces'].items()}
     for F in faces.values():
         F['plus'], F['minus'] = _region(s, F['plus']), _region(s, F['minus'])
+        F['ie'] = F['ie'] or mo.IES[F['type']][0]
     names = list(faces)
     k = [mo.medium(s['k0'], complex(R['eps']), complex(R.get('mu', 1)))[0] for R in s['regions']]
     h = {f: F.get('h') or min(2*math.pi/k[r].real/s['n'] for r in (F['plus'], F['minus']) if r >= 0)
@@ -425,8 +426,8 @@ def demo(folder):
     write_stl(os.path.join(folder, 'sphere.stl'), dict(coat=P[T], core=0.6*P[T]))
     return dict(stl='sphere.stl', k0=2.0, p=1, curved=True, n=10,
                 regions=[dict(name='air', eps=1), dict(name='coat', eps=2.5)],
-                faces=dict(coat=dict(kind='D', plus='air', minus='coat', snap=dict(sphere=[0, 0, 0, 1.0])),
-                           core=dict(kind='PEC', plus='coat', minus=-1, form='CFIE',
+                faces=dict(coat=dict(type='PEN', plus='air', minus='coat', snap=dict(sphere=[0, 0, 0, 1.0])),
+                           core=dict(type='PEC', plus='coat', minus=-1, ie='CFIE',
                                      snap=dict(sphere=[0, 0, 0, 0.6]))))
 
 
