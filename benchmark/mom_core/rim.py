@@ -1,5 +1,5 @@
 """Table rim: GIBC cap film (z > 0, thickness t inward) on a core sphere (eps_c) against the full 3D PMCHWT model
-(film as a D region; outer cap, inner cap at 1 - t, flat ring at z = 0; three-region rim junction).  Flat p = 2,
+(film as a penetrable region; outer cap, inner cap at 1 - t, flat ring at z = 0; three-region rim junction).  Flat p = 2,
 octasphere level L, k0 = 1; near E at r = 1.6 and far field.  Forms: shielding (side M), mean + sheet, and the
 selected one (Model._sheetform).  Usage: python3 rim.py [L ...]."""
 import sys
@@ -38,8 +38,8 @@ def shell(level, p, eps, t, core):
     ring = np.array([tri for a, b in zip(eq, np.roll(eq, -1)) for tri in ((a, inner[b], b), (a, inner[a], inner[b]))])
     out, upz = (lambda X: X), (lambda X: np.tile([0, 0, 1.0], (len(X), 1)))
     m = mo.Model(1.0, [(1, 1), (core, 1), (eps, 1)])
-    for T, d, F in ((Ta[~up], out, mo.Face('D', 0, 1)), (Ta[up], out, mo.Face('D', 0, 2)),
-                    (inner[Ta[up]], out, mo.Face('D', 2, 1)), (ring, upz, mo.Face('D', 2, 1))):
+    for T, d, F in ((Ta[~up], out, mo.Face('PEN', 0, 1)), (Ta[up], out, mo.Face('PEN', 0, 2)),
+                    (inner[Ta[up]], out, mo.Face('PEN', 2, 1)), (ring, upz, mo.Face('PEN', 2, 1))):
         m.add(en.flat(P, _orient(P, T, d), p), F)
     return _out(m)
 
@@ -53,7 +53,7 @@ def film(level, p, eps, t, core, csheet=None):
     try:
         m = mo.Model(1.0, [(1, 1), (core, 1)])
         st = mo.Stack([(eps, 1, 0, t)], deembed=True)
-        m.add(en.flat(Pa, Ta, p), [mo.Face('D', 0, 1), mo.Face('GIBC', 0, 1, z=st)], up.astype(int))
+        m.add(en.flat(Pa, Ta, p), [mo.Face('PEN', 0, 1), mo.Face('GIBC', 0, 1, law=st)], up.astype(int))
         return _out(m)
     finally:
         mo.CSHEET = keep

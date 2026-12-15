@@ -1951,7 +1951,7 @@ Commands (\code{benchmark/curved}): \code{python3 pifa.py [size] [p] [flat]}; \c
 \section{Validation: coated sphere with a dipole}
 \label{sec:cv-coated}
 Near route across a thin film (region model, Section~\ref{sec:model}): lossy film on a lossy magnetic sphere, current element in the film. Each film triangle has a near
-partner across the film at gap $d$. Two \code{D} faces: $S_b$ (vacuum, film), $S_a$ (film, core). Command (\code{benchmark/sphere}):
+partner across the film at gap $d$. Two \code{PEN} faces: $S_b$ (vacuum, film), $S_a$ (film, core). Command (\code{benchmark/sphere}):
 \code{python3 layered.py -{}-spec coated.json -{}-geo flat,curved -{}-levels 1,2 [-{}-p 2] [-{}-order -1]}.
 \begin{table}[H]
 \centering
@@ -2330,6 +2330,7 @@ folder & script & purpose\\
 & \code{vec.py} & Gate: a loop after \code{!\ vec} vectorises (gfortran opt-info).\\
 & \code{bits.py} & Gate: two libraries (e.g.\ SSE2, AVX2 + FMA) differ by $\le10^{-7}$ of a block.\\
 & \code{gateways.py} & Builds and runs every gateway against an install tree (\code{make dist}).\\
+& \code{version.py} & Gate: CMake version equals \code{CITATION.cff} and the title.\\
 \code{src/gen} & \code{tri\_rules.py}, \code{tri\_rules.f90} & Make and check the node-elimination triangle rules.\\
 & \code{gen\_tables.py} & Writes \code{src/pm\_tables.f90} (Table~\ref{tab:rules}).\\
 \code{test/gen} & \code{reference.py} & Independent integrator (coordinate maps only); writes \code{test/reference*.txt}.\\
@@ -2398,25 +2399,54 @@ $=$ \code{pw} with $\hat{\vc n}\times\vc f$.
 
 \section{Regions and faces}
 \label{sec:model}
-\code{mom\_core/model.py}. Each triangle points to a face. A face holds its boundary type, the regions
-on its two sides ($+$: normal side; $-1$: no field) and, for PEC or PMC, the equation. A region holds
+\code{mom\_core/model.py}. Each triangle points to a face:
+\code{Face(type, plus, minus, ie, alpha, law)}. A face holds its type, the regions on its two sides ($+$:
+normal side; $-1$: no field), its integral equation \code{ie} and, for \code{GIBC}, its law. A region holds
 $(\varepsilon_r,\mu_r)$, so $k$ and $\eta$. Region fields come from the currents with the normal into the
 region: $\sigma=+1$ on the $+$ side, $-1$ on the other. Unknowns $\vc J$ and $\vc m=\vc M/\eta_0$.
+One type per face; the faces of a model may differ. The user owns \code{ie}: no closed-face check.
 \begin{table}[H]
 \centering
-\caption{Faces and current sets (set types: Table~\ref{tab:interface}).}\label{tab:faces}
-\begin{tabular}{@{}lp{62mm}p{70mm}@{}}
+\caption{Face types.}\label{tab:types}
+\begin{tabular}{@{}llp{38mm}p{62mm}@{}}
 \toprule
-face & current sets & rows\\
+type & \code{ie} (first: default) & placement & definition\\
 \midrule
-\code{D} & $\vc J$, $\vc M$, shared by both sides & PMCHWT: E row ($\vc J$), H row ($\vc M$), summed over the sides\\
-\code{PEC} & one $\vc J=\hat{\vc n}_s\times\vc H$ per side $s$ that faces a region; one $\vc J$ if both sides face the same region (sheet) & EFIE, MFIE or CFIE in the region of the side; sheet: EFIE\\
-\code{PMC} & one $\vc M=\vc E\times\hat{\vc n}_s$ per side & dual: H-field IE, M-field IE or their mix\\
-\code{IBC} & one $\vc J$ (one side faces a region); EFIE: RT $\vc M$, Eq.~\eqref{eq:ifimp}; CFIE, MFIE: $\vc M$ mapped, Eqs.~\eqref{eq:ibcM}, \eqref{eq:ibcP} & EFIE, MFIE, CFIE\\
-\code{GIBC} & EFIE (face or interface), Eq.~\eqref{eq:select}: $c<1$ side $\vc J$, $\vc M$ as IBC (shielding), $c\ge1$ mean $\bar{\vc J}$, $\bar{\vc M}$ and sheet $\vc J_s$, $\vc M_s$ (Eq.~\eqref{eq:msheet}); CFIE, MFIE: one $\vc J$ per side, $\vc M$ mapped; open sheet (both sides in one region): total $\vc J$ and $\vc M$, Eq.~\eqref{eq:gstc}; closed Stack film: + Eq.~\eqref{eq:npol} (shielding), Eq.~\eqref{eq:npsheet} (mean + sheet) & PMCHWT with jumps and Eq.~\eqref{eq:gstc} on side $a$; CFIE, MFIE per side\\
+\code{PEN} & PMCHWT & wall & penetrable interface of two regions\\
+\code{PEC} & EFIE, MFIE, CFIE($\alpha$) & side, wall; sheet: EFIE & none; never a GIBC limit\\
+\code{PMC} & EFIE, MFIE, CFIE($\alpha$) & side, wall; sheet: EFIE & none (dual rows)\\
+\code{GIBC} & EFIE, MFIE, CFIE($\alpha$) & by law, Table~\ref{tab:forms} & \code{law}: $Z_s$ or Stack with a back (opaque: each side in field sees $Z_s$; the IBC of this chapter); $2\times2$ $Z$ or Stack without back (two-port)\\
 \bottomrule
 \end{tabular}
 \end{table}
+Placement, from the regions: side (one region $-1$), wall (two regions), sheet (one region on both sides).
+\code{FORMS} maps (type, law, placement, \code{ie}) to the builder of the current sets; \code{ROWS} maps the
+row kind of a set to its coefficient rows. A new formulation is one builder and one \code{FORMS} entry (one
+\code{ROWS} entry if its rows are new); \code{pmb\_fill} is generic. A key not in \code{FORMS} is refused.
+\begin{table}[H]
+\centering
+\caption{\code{FORMS}: current sets and rows (set types: Table~\ref{tab:interface}).}\label{tab:forms}
+\begin{tabular}{@{}lllp{46mm}p{38mm}@{}}
+\toprule
+type, law & placement & \code{ie} & current sets & rows (\code{ROWS})\\
+\midrule
+\code{PEN} & wall & PMCHWT & $\vc J$, $\vc M$, shared by both sides & field: E row ($\vc J$), H row ($\vc M$), summed over the sides\\
+\code{PEC} & side, wall & all & one $\vc J=\hat{\vc n}_s\times\vc H$ per side $s$ in field & field, in the region of the side\\
+ & sheet & EFIE & one $\vc J$ & field\\
+\code{PMC} & as PEC & as PEC & $\vc M=\vc E\times\hat{\vc n}_s$ in place of $\vc J$ & field, dual: H-field IE, M-field IE or their mix\\
+\code{GIBC}, opaque & side, wall & EFIE & $\vc J$ and RT $\vc M$ per side in field & field; gram, Eq.~\eqref{eq:ifimp}\\
+ & side & MFIE, CFIE & one $\vc J$; $\vc M$ mapped, Eqs.~\eqref{eq:ibcM}, \eqref{eq:ibcP} & field\\
+ & sheet & EFIE & as two-port with $Z=\mathrm{diag}(Z_s,Z_s)$ & sheet\\
+\code{GIBC}, two-port & wall & EFIE & Eq.~\eqref{eq:select}: $c<1$ side $\vc J$, $\vc M$ (shielding); $c\ge1$ mean $\bar{\vc J}$, $\bar{\vc M}$ and sheet $\vc J_s$, $\vc M_s$ (Eq.~\eqref{eq:msheet}) & field, gram; field with jumps, sheet on side $a$\\
+ & wall & MFIE, CFIE & one $\vc J$ per side; $\vc M$ mapped & field\\
+ & sheet & EFIE & total $\vc J$ and $\vc M$ & sheet, Eq.~\eqref{eq:gstc}\\
+\bottomrule
+\end{tabular}
+\end{table}
+Closed Stack film: + Eq.~\eqref{eq:npol} (shielding), Eq.~\eqref{eq:npsheet} (mean + sheet). Faces of one
+interface with labels (\code{Model.add(S, faces, label)}; \code{PEN}, EFIE metal, \code{PMC}): Section~\ref{sec:interface}.
+Not in \code{FORMS} yet: MFIE, CFIE on an opaque wall or on any sheet.
+
 Unknowns (\code{rt.edge\_dof}): $p$ per pair of triangles at an edge (the triangle with the edge $u\to v$,
 $u<v$, is $+$ if only one has it, else the first); none at a boundary edge; $(m-1)p$ at an edge of $m$
 triangles (junction), each pair the first triangle and one other. A junction function in more than one
@@ -2434,11 +2464,11 @@ i_{4K}:&\;-\tfrac12\tau_a c_K,\qquad i_{4nK}:\;-\tfrac12\tau_a c_{nK}+w_2[a=b].
 \end{aligned}
 \label{eq:rows}
 \end{equation}
-D rows: $w_1=1$, $w_2=0$; the jump terms cancel over the two sides. PEC: $w_1=1,0,\alpha$ and
+PEN rows: $w_1=1$, $w_2=0$; the jump terms cancel over the two sides. PEC: $w_1=1,0,\alpha$ and
 $w_2=0,e,(1-\alpha)e$ for EFIE, MFIE, CFIE; PMC: the same with $e^{-1}$ (H rows). Right-hand side: $w_1$ on
 $\langle\vc t,\vc E\rangle/\eta_0$ (E row) or $\langle\vc t,\vc H\rangle$ (H row), $-w_2\tau_a$ on
 $\langle\hat{\vc n}\times\vc t,\vc H\rangle$ (PEC), $w_2\tau_a$ on $\langle\hat{\vc n}\times\vc t,\vc E\rangle/\eta_0$
-(PMC); D rows take $\sigma$. Dipoles by reciprocity from the potentials per unknown at $\vc r_0$
+(PMC); PEN rows take $\sigma$. Dipoles by reciprocity from the potentials per unknown at $\vc r_0$
 (\code{point}, with $\hat{\vc n}\times\vc f$ for the $w_2$ terms).
 
 \code{pmb\_fill}: per region, the slots (triangle, set, signed unknowns) sorted by triangle. For each
@@ -2446,13 +2476,13 @@ pair of triangles of the region: one library call at $k_\nu$ with the operators 
 then the scatter of Eq.~\eqref{eq:rows} into $Z$. Threads and determinism as \code{pmb\_block}.
 Test \code{model} (\code{test\_model.py}), flat and curved, $p=1$--3: fill equal to the PMCHWT of \code{block}
 ($10^{-13}$); threads bitwise; flipped normals ($\tau=-1$, $10^{-10}$); a 2-face PEC shell shields a dipole;
-every PEC and PMC form against the series; all \code{D} equal to one D face, all \code{PEC} (\code{PMC}) equal to a
+every PEC and PMC form against the series; all \code{PEN} equal to one PEN face, all \code{PEC} (\code{PMC}) equal to a
 2-face PEC (PMC) face (bitwise).
 
 
 \section{Junctions}
 \label{sec:junction}
-Junctions (\code{Model.\_junctions}): an edge where triangles of different sets meet (parts, or D and metal
+Junctions (\code{Model.\_junctions}): an edge where triangles of different sets meet (parts, or PEN and metal
 in one interface; vertices merged within $10^{-9}$ of the model size). The edge unknowns of the sets there are dropped; each set triangle at the edge
 gives a half (its edge function $l$, sign $s$). No line charge in any region:
 \begin{equation}
@@ -2461,7 +2491,7 @@ gives a half (its edge function $l$, sign $s$). No line charge in any region:
 \end{equation}
 $H_r^X$: the $X$ halves with a side ($\sigma\ne0$) in $r$. Junction functions: a $\pm1$ basis of the null
 space (exact rational elimination), $p$ per basis vector (Gauss point $q$ along the global edge direction),
-numbered after all sets; a set triangle gets an extra slot row if its slot is taken. CFIE, MFIE faces and open sheets are refused at junction edges. IBC, GIBC rim rules: table. Curved: one mid node per edge (Section~\ref{sec:stl}).
+numbered after all sets; a set triangle gets an extra slot row if its slot is taken. Open sheets and MFIE, CFIE GIBC faces are refused at junction edges. MFIE, CFIE (PEC, PMC): only at a seam of two faces with equal type, \code{ie} and $\alpha$ in the region; other junction edges are refused (the half test functions of unequal rows leave a line term; a CFIE half beside an EFIE half: far error 0.3 on the two-part sphere). IBC, GIBC rim rules: table. Curved: one mid node per edge (Section~\ref{sec:stl}).
 \begin{table}[H]
 \centering
 \caption{Junction functions per edge and checks (k$_0=2$; far error relative L2).}\label{tab:junction}
@@ -2470,14 +2500,14 @@ numbered after all sets; a set triangle gets an extra slot row if its slot is ta
 edge & functions & check\\
 \midrule
 $m$ metal sheets, one region & $m-1$ & three sheets, one part = two parts ($10^{-12}$)\\
-two parts, same physics (PEC, D, CFIE) & as one part & sphere halves = one sphere ($10^{-12}$; flat $p=1$, curved $p=2,3$)\\
-D and PEC in one interface (rim) & 1 J & PEC rim at a part edge: two parts = one part ($10^{-12}$)\\
+two parts, same physics (PEC, PEN, CFIE) & as one part & sphere halves = one sphere ($10^{-12}$; flat $p=1$, curved $p=2,3$)\\
+PEN and PEC in one interface (rim) & 1 J & PEC rim at a part edge: two parts = one part ($10^{-12}$)\\
 3 dielectric faces & 1 J, 1 M & octahedral sphere, disc, $\varepsilon_r$ 2.5, 4: optical theorem $7.4\cdot10^{-4}$ (flat), $1.0\cdot10^{-6}$ (curved $p=2$)\\
  & & gmsh, fictitious disc: Mie $4.1\cdot10^{-2}$ (uncut $3.9\cdot10^{-2}$); curved $p=1$: $7.3\cdot10^{-4}$ ($5.6\cdot10^{-4}$)\\
  & & gmsh hemispheres $\varepsilon_r$ 2.5, 4: reciprocity $10^{-12}$, optical theorem $2\cdot10^{-5}$\\
-D dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$; test bound $3\cdot10^{-2}$)\\
-D and IBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:ifimp})\\
-D and GIBC film (rim) & 1 J, 1 M & shielding: as IBC; mean + sheet: mean sets continue, no sheet flux (Eq.~\eqref{eq:msheet}); 3D cap (Table~\ref{tab:rim})\\
+PEN dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$; test bound $3\cdot10^{-2}$)\\
+PEN and IBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:ifimp})\\
+PEN and GIBC film (rim) & 1 J, 1 M & shielding: as IBC; mean + sheet: mean sets continue, no sheet flux (Eq.~\eqref{eq:msheet}); 3D cap (Table~\ref{tab:rim})\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2485,12 +2515,12 @@ D and GIBC film (rim) & 1 J, 1 M & shielding: as IBC; mean + sheet: mean sets co
 \section{Interface with metal}
 \label{sec:interface}
 Interface with metal (\code{add(S, faces, label)}): one surface between regions $a$ ($+$) and $b$; each
-triangle is a \code{D}, metal (\code{PEC}, \code{IBC} or \code{GIBC}, one kind and $z$) or \code{PMC} face
+triangle is a \code{PEN}, metal (\code{PEC} or \code{GIBC}, one type and law) or \code{PMC} face
 of these two regions, EFIE form. Classic composite form (system T, Table~\ref{tab:interface}): PMCHWT on
-the D triangles, EFIE per side on the metal triangles. The mean sets are on the D triangles. An edge of a
-D and a metal triangle (rim) is a junction function (Eq.~\eqref{eq:junction}):
+the PEN triangles, EFIE per side on the metal triangles. The mean sets are on the PEN triangles. An edge of a
+PEN and a metal triangle (rim) is a junction function (Eq.~\eqref{eq:junction}):
 on the metal triangle it is $+\bar{\vc J}$ on side $a$ and $-\bar{\vc J}$ on side
-$b$, so each side current flows from the D face into the metal. Rows: Eq.~\eqref{eq:rows} with D weights. $\vc J_1$ and $\vc J_2$ radiate in one region each, so
+$b$, so each side current flows from the PEN face into the metal. Rows: Eq.~\eqref{eq:rows} with PEN weights. $\vc J_1$ and $\vc J_2$ radiate in one region each, so
 their block is zero; equal media: block $\vc J_1$--$\vc J_2$ zero, $\vc J_1+\vc J_2$ equals the sheet current ($10^{-10}$). IBC metal: RT
 unknowns $\vc M_1$, $\vc M_2$ (side $a$, $b$) beside $\vc J_1$, $\vc J_2$; each $\vc M_s$ radiates in its own region like
 any $\vc M$. The impedance enters only through identity (Gram) terms, Galerkin form of Eq.~\eqref{eq:ibcM}:
@@ -2503,22 +2533,22 @@ any $\vc M$. The impedance enters only through identity (Gram) terms, Galerkin f
 function (Eq.~\eqref{eq:junction}); its row is Eq.~\eqref{eq:ifimp} only (\code{Model.\_bcrows}: Gram rows on the metal
 triangles, the D half is not tested). EFIE IBC, GIBC faces
 (\code{Model.add(S, face)}) are one all-metal interface (de-embedded; IBC: no set on the $-1$ side), so a
-D part beside a GIBC part equals one interface ($10^{-10}$).
+PEN part beside a GIBC part equals one interface ($10^{-10}$).
 \begin{table}[H]
 \centering
-\caption{Sets of an interface. Side currents (normal into the region): on D $\vc J_a=-\vc J_b=\bar{\vc J}$; on
+\caption{Sets of an interface. Side currents (normal into the region): on PEN $\vc J_a=-\vc J_b=\bar{\vc J}$; on
 metal $\vc J_a=\vc J_1$, $\vc J_b=\vc J_2$, plus the rim functions of $\bar{\vc J}$; the dual for $\vc M$.}\label{tab:interface}
 \begin{tabular}{@{}llll@{}}
 \toprule
 set & triangles & $\sigma_a,\sigma_b$ & rows\\
 \midrule
-mean $\bar{\vc J}$ & D, and rim on metal & $1,-1$ & $E_a-E_b$ (PMCHWT)\\
-mean $\bar{\vc M}$ & D, and rim on PMC & $1,-1$ & $H_a-H_b$ (PMCHWT)\\
+mean $\bar{\vc J}$ & PEN, and rim on metal & $1,-1$ & $E_a-E_b$ (PMCHWT)\\
+mean $\bar{\vc M}$ & PEN, and rim on PMC & $1,-1$ & $H_a-H_b$ (PMCHWT)\\
 side $\vc J_1$, $\vc J_2$ & metal inner edges & $1,0$; $0,1$ & EFIE$_a$, EFIE$_b$\\
 side $\vc M_1$, $\vc M_2$ & PMC inner edges & $1,0$; $0,1$ & dual\\
 side $\vc M_1$, $\vc M_2$ & IBC and GIBC $c<1$, and rim & $1,0$; $0,1$ & Eq.~\eqref{eq:ifimp}\\
 side $\vc J_1$, $\vc J_2$ & GIBC $c<1$ & $1,0$; $0,1$ (+ $\sigma=0$ other region) & EFIE$_a$, EFIE$_b$\\
-mean $\bar{\vc J}$, $\bar{\vc M}$ & D and GIBC film ($c\ge1$) & $1,-1$ & PMCHWT + jumps (Eq.~\eqref{eq:msheet})\\
+mean $\bar{\vc J}$, $\bar{\vc M}$ & PEN and GIBC film ($c\ge1$) & $1,-1$ & PMCHWT + jumps (Eq.~\eqref{eq:msheet})\\
 sheet $\vc J_s$, $\vc M_s$ & GIBC film ($c\ge1$) inner edges & $\tfrac12,\tfrac12$ & Eq.~\eqref{eq:gstc}, side $a$\\
 \bottomrule
 \end{tabular}
@@ -2527,8 +2557,8 @@ sheet $\vc J_s$, $\vc M_s$ & GIBC film ($c\ge1$) inner edges & $\tfrac12,\tfrac1
 \section{Impedance boundaries}
 \label{sec:impedance}
 \subsection{Faces and open sheet}
-Impedance faces (\code{Face(kind, plus, minus, z=)}): \code{IBC}, $\vc E_t=Z_s\hat{\vc n}_s\times\vc H$
-(Leontovich); \code{GIBC}, $\vc E_{t,a}=Z_{11}\vc J_a+Z_{12}\vc J_b$, $\vc E_{t,b}=Z_{21}\vc J_a+Z_{22}\vc J_b$
+\code{GIBC} faces (\code{Face('GIBC', plus, minus, ie, law=)}): opaque law (IBC), $\vc E_t=Z_s\hat{\vc n}_s\times\vc H$
+(Leontovich); two-port law (GIBC below), $\vc E_{t,a}=Z_{11}\vc J_a+Z_{12}\vc J_b$, $\vc E_{t,b}=Z_{21}\vc J_a+Z_{22}\vc J_b$
 ($\vc J$: outward current of the side). CFIE, MFIE faces (EFIE faces and interfaces: IBC Eq.~\eqref{eq:ifimp}, GIBC Eq.~\eqref{eq:select}) have no $\vc M$ unknowns: $\vc M$ of side $s$ is a map of the $\vc J$ sets,
 \begin{equation}
 \vc m_s=\sum_jc_{sj}\,\hat{\vc n}\times\vc J_j,\qquad c_{sj}=-\tau_sZ_{sj}/\eta_0\quad(\text{IBC: }Z=Z_s).
@@ -2608,7 +2638,7 @@ Mean + sheet: the side currents (normal into the region) are the mean plus or mi
 \label{eq:msheet}
 \end{equation}
 $\vc J_s$, $\vc M_s$: the currents of the open sheet (Eq.~\eqref{eq:gstc}). Sets: $\bar{\vc J}$, $\bar{\vc M}$
-($\sigma=1,-1$) on the D and the film triangles, one RT space across the rim; $\vc J_s$, $\vc M_s$
+($\sigma=1,-1$) on the PEN and the film triangles, one RT space across the rim; $\vc J_s$, $\vc M_s$
 ($\sigma=\tfrac12,\tfrac12$) on the film, no rim unknown (free sheet edge: no normal flux). Rows: $\bar{\vc J}$, $\bar{\vc M}$: PMCHWT; on the film the side limits give half of each jump, so $i_{4K}$ of
 the sheet column gets minus twice their sum. $\vc J_s$, $\vc M_s$: Eq.~\eqref{eq:gstc} on side $a$ with the fields of
 the region-$a$ currents. All currents RT, all rows tested with $\vc t$: no projection, no twin; the
@@ -2708,7 +2738,7 @@ it applies to closed impedance surfaces only (\code{\_closed}, per part).
 \begin{table}[H]
 \centering
 \caption{GIBC cap film ($z>0$, thickness $t$ inward, de-embedded Stack) on a core sphere $\varepsilon_r=2.2$ against the
-3D PMCHWT model (film as a D region: outer cap, inner cap at $1-t$, ring at $z=0$; three-region rim junction): near
+3D PMCHWT model (film as a penetrable region: outer cap, inner cap at $1-t$, ring at $z=0$; three-region rim junction): near
 $\vc E$ at $r=1.6$, flat $p=2$, octasphere level $L$, $k_0=1$ (\code{mom\_core/rim.py}). Shielding / mean + sheet; bold:
 the form of Eq.~\eqref{eq:select}.}\label{tab:rim}
 \begin{tabular}{@{}lllll@{}}
@@ -2731,7 +2761,7 @@ lies between. The dielectric film stays at $2.5\cdot10^{-3}$ (TL model at the ri
 is coarse (skin depth below $h$).
 
 \paragraph{Mixed face types.} One type per face; faces of one interface may differ (\code{\_groups}): one
-\code{\_interface} call takes the D, PMC and first metal faces, each more metal $(\text{kind},Z)$ one more call; the
+\code{\_interface} call takes the PEN, PMC and first metal faces, each more metal (type, law) one more call; the
 edges between calls are junctions. Rim of a shielding film: its $\vc M_1$, $\vc M_2$ halves join the junction
 (impedance on the GIBC half only). Rim of a mean + sheet film, beside any type: $\vc J_s$, $\vc M_s$ have no
 junction half (free sheet edge); $\bar{\vc J}$, $\bar{\vc M}$ carry the flux. A $\vc J_s$ half would mix the sheet
@@ -2745,7 +2775,7 @@ $e$: optical theorem, icosphere level 2, flat $p=1$, $\varepsilon_r=2.5$, $Z$ ti
 \toprule
 case & result\\
 \midrule
-D, PEC, GIBC $5i$, GIBC $2000i$, PMC faces, one interface vs per-face parts & $1\cdot10^{-15}$; $e=1.2\cdot10^{-2}$\\
+PEN, PEC, GIBC $5i$, GIBC $2000i$, PMC faces, one interface vs per-face parts & $1\cdot10^{-15}$; $e=1.2\cdot10^{-2}$\\
 GIBC $10^{-8}i$ beside PEC vs PEC & $4\cdot10^{-11}$\\
 PEC $\mid$ GIBC $2000i$ film, $e$, levels 1--3: free sheet edge & $5.1\cdot10^{-4}$, $1.0\cdot10^{-4}$, $8.2\cdot10^{-5}$\\
 \quad$\vc J_s$, $\vc M_s$ into the junction & $4.0\cdot10^{-2}$, $7.0\cdot10^{-2}$, $4.6\cdot10^{-2}$\\
@@ -2804,7 +2834,7 @@ same, one-$\vc J$ model $Z_{sh}=Z_{12}$ (series) & \multicolumn{3}{c}{$3.5\times
 \bottomrule
 \end{tabular}
 \end{table}
-The sheet error at mid radius is the radial offset, not curvature (Table~\ref{tab:deembed}). The same shell meshed as a D region (PMCHWT,
+The sheet error at mid radius is the radial offset, not curvature (Table~\ref{tab:deembed}). The same shell meshed as a penetrable region (PMCHWT,
 level 1): $1.3\times10^{-3}$, 5 times the run time; at strong loss ($\sigma=2$, $t=0.05$) the kernel refuses the
 lossy region (status 2).
 
@@ -2874,12 +2904,12 @@ file & entry & content\\
 & \code{port}$i$, \code{port}$i$\code{\_ab} & vertices of the cut of port $i$; its ends $\vc a$, $\vc b$\\
 \code{json} & \code{k0}, \code{p}, \code{curved} & wavenumber, RT degree, geometry\\
 & \code{regions} & name, $\varepsilon_r$, $\mu_r$; region 0: outside\\
-& \code{faces} & name, kind, plus, minus, form, $\alpha$, $z$ (number, $2\times2$, or layers and back)\\
+& \code{faces} & name, type, plus, minus, ie, $\alpha$, law (number, $2\times2$, or layers and back)\\
 & \code{ports} & name, $\hat{\vc\nu}$, $V$, Gauss points, series load $Z_L$\\
 \bottomrule
 \end{tabular}
 \end{table}
-\code{Case.model()} gives the \code{Model} and its \code{Gap}s. Faces of one region pair with a \code{D}
+\code{Case.model()} gives the \code{Model} and its \code{Gap}s. Faces of one region pair with a \code{PEN}
 face form one interface (system T); faces with equal properties form one part. Parts share no unknowns: an edge of two parts
 is a junction. \code{junctions()} lists these edges; the model joins them (Eq.~\eqref{eq:junction}).
 A port given by its faces on a sheet part gives a \code{Feed} (Table~\ref{tab:stl}). Network (\code{Model.network}, Table~\ref{tab:network}): each port as $(\vc b,\vc c)$ with
@@ -3107,8 +3137,8 @@ four times the far field of $p=1,2,3$ converges (\code{-{}-check}); $e_{dB}$ aga
 \label{sec:layered}
 \code{sphere/layered.py}: concentric layers (radius, $\varepsilon_r$, $\mu_r$, icosphere level or gmsh), the
 innermost dielectric, PEC, PMC or IBC (layer key \code{z}); a layer key \code{sheet} makes its
-interface a GIBC face; \code{z}, \code{sheet} as a case face $z$ (Table~\ref{tab:case}); plane wave and electric or magnetic dipoles in any region. Each
-interface is a face of Table~\ref{tab:faces}. Reference \code{sphere/series.py}: per $n$ and wave type
+interface a GIBC face; \code{z}, \code{sheet} as a case face law (Table~\ref{tab:case}; a number as \code{sheet}: resistive, $Z=R\,[1,1;1,1]$); plane wave and electric or magnetic dipoles in any region. Each
+interface is a face of Table~\ref{tab:types}. Reference \code{sphere/series.py}: per $n$ and wave type
 (TE, TM) one system for the region coefficients; tangential $\vc E$, $\vc H$ continuous; PEC: E rows only,
 PMC: H rows only; IBC core: E row $-c\,Z_s$ H row, $c=i$ (TE), $-i$ (TM); sheet $Z$: the two rows become
 $E_a=c(Z_{11}H_a-Z_{12}H_b)$, $E_b=c(Z_{21}H_a-Z_{22}H_b)$; primary waves of the sources as known columns; solved in \code{mpmath}. Terms of order

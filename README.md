@@ -18,7 +18,7 @@ The caller keeps the mesh, the matrix assembly and the solver.
 | `peakmom_eval_tested_pair` | tested EFIE and MFIE blocks (L, n x L, K, n x K) of one triangle pair |
 | `peakmom_eval_point_moments` | potentials of one triangle at many points |
 | `peakmom_eval_pw_moments` | plane-wave moments of one triangle for many directions |
-| `peakmom_eval_*_curved` | the same three on 6-node curved triangles (handbook ch:curved) |
+| `peakmom_eval_*_curved` | the same three on 6-node curved triangles (handbook chapter 8, Curved triangles) |
 
 Declarations: `kernel/peakmom.h`. Wavenumber k is complex; time convention $e^{-\mathrm{i}\omega t}$.
 Status 0 is success.
