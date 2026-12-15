@@ -515,6 +515,37 @@ class Impedance(unittest.TestCase):
         self.assertTrue(np.array_equal(F[2], F[3]))
         self.assertLess(rel(F[2], se.Layered(self.k0, [1.0], [(1, 1)], 'ibc', [PW], zs=zs).far(RH)), 3e-3)
 
+    def test_stripes(self):
+        """fill in row stripes of 100 kB against one stripe: Z to 1e-12 (rounding; measured 2e-15) for the
+        projected m (CFIE opaque side; CFIE two-port wall), the sheet mean fields (closed Stack sheet) and both
+        (sheet beside a CFIE core).  Python peak memory beside Z in a warm fill: < 0.3 Z in stripes (measured
+        0.05 to 0.16), > 1 Z in one stripe (the second matrix)."""
+        import tracemalloc
+        P2, T2 = icosphere(2)
+        S2, sheet = en.flat(P2, T2, 1), mo.Face('GIBC', 0, 0, law=mo.Stack([(2, 1, 0, 0.02)]))
+        core = (en.flat(0.6*P, T, 1), mo.Face('GIBC', 0, -1, 'CFIE', law=150 - 150j))
+        cases = ([(S2, mo.Face('GIBC', 0, -1, 'CFIE', 0.3, law=150 - 150j))],
+                 [(S2, mo.Face('GIBC', 0, 1, 'CFIE', 0.3, law=mo.Stack([(6, 2, 0, 0.08), (1, 1, 300, 0.004)])))],
+                 [(S2, sheet)], [(S2, sheet), core])
+        keep = mo.STRIPE
+        try:
+            for parts in cases:
+                Z, extra = [], []
+                for mo.STRIPE in (1 << 40, 100000):
+                    m = mo.Model(1.3, [(1, 1), (2, 1)])
+                    for S, face in parts:
+                        m.add(S, face)
+                    m.fill()                                              # Gram tables and LU cached
+                    tracemalloc.start()
+                    Z.append(m.fill())
+                    extra.append(tracemalloc.get_traced_memory()[1]/Z[-1].nbytes - 1)
+                    tracemalloc.stop()
+                self.assertGreater(len(list(m._stripes(0))), 20)
+                self.assertLess(np.abs(Z[1] - Z[0]).max(), 1e-12*np.abs(Z[0]).max())
+                self.assertTrue(extra[0] > 1 and extra[1] < 0.3, extra)
+        finally:
+            mo.STRIPE = keep
+
     def test_registry(self):
         """FORMS holds every (type, law, placement, ie) of the model and no other; a new entry is used by build."""
         ie3 = ('EFIE', 'MFIE', 'CFIE')

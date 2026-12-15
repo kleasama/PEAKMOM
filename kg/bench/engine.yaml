@@ -124,6 +124,15 @@
         benchmark/mom_core/engine.py#rotated, benchmark/mom_core/engine.c#pmb_fill]
   uses: [bench.model, bench.stack]
   tests: [bench.model_check, bench.engine_check]
+- id: bench.stripes
+  is: "fill in row stripes: Z_M (projected m, sheet mean fields) never stored; Z[u] += c Z_M[u] G^-1 X"
+  val: "STRIPE 64 MB; peak beside Z 0.05-0.16 Z (stored Z_M, 3-5 Z); Z equal to 1e-15"
+  doc: [sec:impedance, eq:ibcP, eq:npsheet, tab:stripes]
+  src: [benchmark/mom_core/model.py#fill, benchmark/mom_core/model.py#_stripes,
+        benchmark/mom_core/model.py#_project, benchmark/mom_core/model.py#_npsheet,
+        benchmark/mom_core/engine.py#fill, benchmark/mom_core/engine.c#pmb_fill]
+  uses: [bench.impedance, bench.engine]
+  tests: [bench.model_check, bench.engine_check]
 - id: bench.stack
   is: thin layers by normal-incidence ABCD; IBC Zs; GIBC 2x2 Z, face de-embedded by the side-b medium
   doc: [sec:model, eq:stack, tab:deembed]
