@@ -207,8 +207,8 @@ contains
     good = .true.
     do i = 1, nd
       db(:, i) = [cos(0.3_dp*i)*sin(0.7_dp*i), sin(0.3_dp*i)*sin(0.7_dp*i), cos(0.7_dp*i)]
-      good = good .and. peakmom_eval_pw_moments(vt, 3.0_dp, 0.5_dp, 3, 1, db(:, i), 0, &
-           qs(:, i)).eq.0
+      st = peakmom_eval_pw_moments(vt, 3.0_dp, 0.5_dp, 3, 1, db(:, i), 0, qs(:, i))
+      good = good .and. st.eq.0
     end do
     st = peakmom_eval_pw_moments(vt, 3.0_dp, 0.5_dp, 3, nd, db, 0, qb)
     call check(good .and. st.eq.0 .and. all(qb.eq.qs), 'batch equals single directions')
