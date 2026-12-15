@@ -90,11 +90,14 @@ class LayeredSphere:
         return m
 
     def face(self, i):
-        """Face of layer i: core PEC/PMC/IBC, GIBC sheet, else D."""
+        """Face of layer i: core PEC, PMC or GIBC (opaque Zs), GIBC sheet (two-port), else PEN."""
         a, s = self.spec['layers'][i], self.spec
         if 'material' in a:
-            return mo.Face(a['material'].upper(), i, -1, s['form'], s['alpha'], self.z.get(i))
-        return mo.Face('GIBC', i, i + 1, z=self.z[i]) if 'sheet' in a else mo.Face('D', i, i + 1)
+            return mo.Face(a['material'].upper().replace('IBC', 'GIBC'), i, -1, s['form'], s['alpha'], self.z.get(i))
+        if 'sheet' not in a:
+            return mo.Face('PEN', i, i + 1)
+        z = self.z[i]
+        return mo.Face('GIBC', i, i + 1, law=z if isinstance(z, mo.Stack) else z*np.ones((2, 2)))   # R: resistive
 
     def gmsh_case(self):
         """Case by mesh_core: one STL solid per layer (icosphere level 3), snapped to its sphere."""
@@ -107,8 +110,8 @@ class LayeredSphere:
         faces = {}
         for i, a in enumerate(L):
             F = self.face(i)
-            faces['L%d' % i] = dict(kind=F.kind, plus=F.plus, minus=F.minus, form=F.form, alpha=F.alpha,
-                                    z=_zout(F.z), snap=dict(sphere=[0, 0, 0, a['r']]))
+            faces['L%d' % i] = dict(type=F.type, plus=F.plus, minus=F.minus, ie=F.ie, alpha=F.alpha,
+                                    law=_zout(F.law), snap=dict(sphere=[0, 0, 0, a['r']]))
         regions = [dict(name='r%d' % r, eps=repr(complex(e)), mu=repr(complex(u))) for r, (e, u) in enumerate(self.media)]
         c, rows = me.mesh(dict(stl='layers.stl', k0=self.k0, p=s['p'], curved=s['geo'] == 'curved', n=s['n'],
                                regions=regions, faces=faces), d)

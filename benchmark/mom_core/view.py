@@ -30,7 +30,7 @@ def draw(ax, parts, cut=None, alpha=0.7, legend=True):
     if hasattr(parts, 'parts'):
         flat = [(S, F, lab == j if lab is not None else None) for S, faces, lab in parts.parts
                 for j, F in enumerate(faces)]
-        parts = [(S, f'face {i}: {F.kind}') + (() if m is None else (m,)) for i, (S, F, m) in enumerate(flat)]
+        parts = [(S, f'face {i}: {F.type}') + (() if m is None else (m,)) for i, (S, F, m) in enumerate(flat)]
     polys, cols, handles, count = [], [], [], []
     for i, part in enumerate(parts):
         S, label = part[:2]

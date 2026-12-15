@@ -95,8 +95,8 @@ class Patch(unittest.TestCase):
         """Copper 35 um (GIBC, c 2e-4: shielding form, Eq. ifimp) moves Y_in from PEC by 0.1-0.5 % (cells 2 mm) and
         equals bare copper (IBC) to 1e-12; zero-impedance GIBC = PEC (bitwise)."""
         Y = []
-        for copper, face in ((0.035, None), (0, mo.Face('GIBC', 0, 1, z=np.zeros((2, 2)))), (0, None),
-                             (0, mo.Face('IBC', 0, 1, z=mo.Stack(back=(ip.SIGMA, 1))))):
+        for copper, face in ((0.035, None), (0, mo.Face('GIBC', 0, 1, law=np.zeros((2, 2)))), (0, None),
+                             (0, mo.Face('GIBC', 0, 1, law=mo.Stack(back=(ip.SIGMA, 1))))):
             m, g, S, cu = ip.build(2.0, copper=copper)
             if face:
                 m.parts[0][1][1] = face

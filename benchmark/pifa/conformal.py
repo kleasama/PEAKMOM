@@ -56,7 +56,7 @@ def gmsh_case(size, p=1, curved=True, stl=0.1):
     d = tempfile.mkdtemp()
     me.write_stl(os.path.join(d, 'pifa.stl'), {k: geo.to_space(tri[s]) for k, s in part.items()})
     cyl = lambda r: dict(cylinder=[0, 0, -geo.RC, 0, 1, 0, r])
-    faces = {k: dict(kind='PEC', plus=0, minus=0, h=None if k == 'ground' else size/2,
+    faces = {k: dict(type='PEC', plus=0, minus=0, h=None if k == 'ground' else size/2,
                      snap=cyl(geo.RC) if k == 'ground' else cyl(geo.RC + geo.HEIGHT) if k == 'plate' else None)
              for k in part}
     c, rows = me.mesh(dict(stl='pifa.stl', k0=K, p=p, curved=curved, n=1/size, regions=[dict(name='air', eps=1)],
