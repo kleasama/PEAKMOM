@@ -120,6 +120,26 @@ static int col_index(int n, int nbf, const int *dof, int *ncol, int **ptr, int *
   return 0;
 }
 
+/* One pair through the library: test functions of T on t, source functions of S on s (S may be the
+   n x f twin of T); blocks b (4 nbt nbs: L, nL, K, nK), id (2 nbt nbs: i4K, i4nK); only the blocks
+   of ops are written. */
+static int pair_call(const pmb_lib *lib, const pmb_surf *T, const pmb_surf *S, int t, int s,
+                     double kre, double kim, int ops, int order, cplx *b, double *id) {
+  const int nbt = T->nbf, nbs = S->nbf, nb = nbt * nbs;
+  const double *xt = T->x + (size_t)ncoord(T) * t, *xs = S->x + (size_t)ncoord(S) * s;
+  cplx *bl[4];
+  for (int i = 0; i < 4; i++) bl[i] = ops & (1 << i) ? b + (size_t)i * nb : NULL;
+  double *ik = ops & 4 ? id : NULL, *ink = ops & 8 ? id + nb : NULL;
+  if (T->curved)
+    return lib->cpair(xt, xs, kre, kim, T->fam, S->fam, T->p, nbt, nbs, tab_f(T, t), tab_d(T, t),
+                      tab_f(S, s), tab_d(S, s), ops, order, bl[0], bl[1], bl[2], bl[3], ik, ink);
+  const int tb = !T->fam, sb = !S->fam;
+  return lib->pair(xt, xs, kre, kim, T->fam, S->fam, T->p, nbt, nbs, tb ? tab_f(T, t) : NULL,
+                   tb ? tab_d(T, t) : NULL, tb ? tab_nx(T, t) : NULL, sb ? tab_f(S, s) : NULL,
+                   sb ? tab_d(S, s) : NULL, sb ? tab_nx(S, s) : NULL, ops, order, bl[0], bl[1],
+                   bl[2], bl[3], ik, ink);
+}
+
 /* Z(r0 + i, c0 + j) += sum_op coef_op B_op for the test rows of T against the source columns of S.
    ops: 1 L, 2 nL, 4 K, 8 nK.  coef (12 doubles): L, nL, K, nK, then the identity terms i4K, i4nK,
    each re, im.  z (ld, *) column-major.  sec: pair and assembly seconds.  Returns the first
@@ -150,9 +170,6 @@ BENCH int pmb_block(const pmb_lib *lib, const pmb_surf *T, const pmb_surf *S, do
     {
       cplx *blk = malloc((size_t)4 * nb * sizeof(cplx)); /* one pair: L, nL, K, nK, then i4K, i4nK */
       double *id = malloc((size_t)2 * nb * sizeof(double));
-      cplx *b[4];
-      for (int i = 0; i < 4; i++) b[i] = ops & (1 << i) && blk ? blk + (size_t)i * nb : NULL;
-      double *i4k = ops & 4 && id ? id : NULL, *i4nk = ops & 8 && id ? id + nb : NULL;
       if (!blk || !id) status |= -1;
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 16)
@@ -160,27 +177,16 @@ BENCH int pmb_block(const pmb_lib *lib, const pmb_surf *T, const pmb_surf *S, do
       for (long q = 0; q < (long)nr * ns; q++) {
         if (!blk || !id) continue;
         const int r = (int)(q % nr), t = t0 + r, s = (int)(q / nr);
-        const double *xt = T->x + (size_t)ncoord(T) * t, *xs = S->x + (size_t)ncoord(S) * s;
-        int st;
-        if (T->curved)
-          st = lib->cpair(xt, xs, kre, kim, T->fam, S->fam, T->p, nbt, nbs, tab_f(T, t), tab_d(T, t),
-                          tab_f(S, s), tab_d(S, s), ops, order, b[0], b[1], b[2], b[3], i4k, i4nk);
-        else
-          st = lib->pair(xt, xs, kre, kim, T->fam, S->fam, T->p, nbt, nbs,
-                         T->fam ? NULL : tab_f(T, t), T->fam ? NULL : tab_d(T, t),
-                         T->fam ? NULL : tab_nx(T, t), S->fam ? NULL : tab_f(S, s),
-                         S->fam ? NULL : tab_d(S, s), S->fam ? NULL : tab_nx(S, s), ops, order,
-                         b[0], b[1], b[2], b[3], i4k, i4nk);
-        status |= st;
+        status |= pair_call(lib, T, S, t, s, kre, kim, ops, order, blk, id);
         for (int bb = 0; bb < nbs; bb++) {
           cplx *o = w + (((size_t)s * nbs + bb) * nr + r) * nbt;
           for (int aa = 0; aa < nbt; aa++) {
             const size_t e = aa + (size_t)nbt * bb;
             cplx v = 0;
             for (int k = 0; k < 4; k++)
-              if (b[k]) v += c[k] * b[k][e];
-            if (i4k) v += c[4] * i4k[e];
-            if (i4nk) v += c[5] * i4nk[e];
+              if (ops & (1 << k)) v += c[k] * blk[(size_t)k * nb + e];
+            if (ops & 4) v += c[4] * id[e];
+            if (ops & 8) v += c[5] * id[nb + e];
             o[aa] = v;
           }
         }
@@ -225,26 +231,6 @@ static void flat_normal(const double *x, double *nrm) {
   nrm[2] = a[0] * b[1] - a[1] * b[0];
   const double l = 1 / sqrt(nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2]);
   for (int i = 0; i < 3; i++) nrm[i] *= l;
-}
-
-/* One pair through the library: test functions of S on t, source functions of R on s (R: S or its
-   n x f twin); blocks b (4 nbf^2: L, nL, K, nK), id (2 nbf^2: i4K, i4nK); only the blocks of ops
-   are written. */
-static int pair_call(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *R, int t, int s,
-                     double kre, double kim, int ops, int order, cplx *b, double *id) {
-  const int nbf = S->nbf, nb = nbf * nbf;
-  const double *xt = S->x + (size_t)ncoord(S) * t, *xs = S->x + (size_t)ncoord(S) * s;
-  cplx *bl[4];
-  for (int i = 0; i < 4; i++) bl[i] = ops & (1 << i) ? b + (size_t)i * nb : NULL;
-  double *ik = ops & 4 ? id : NULL, *ink = ops & 8 ? id + nb : NULL;
-  if (S->curved)
-    return lib->cpair(xt, xs, kre, kim, S->fam, R->fam, S->p, nbf, nbf, tab_f(S, t), tab_d(S, t),
-                      tab_f(R, s), tab_d(R, s), ops, order, bl[0], bl[1], bl[2], bl[3], ik, ink);
-  const int tb = !S->fam, sb = !R->fam;
-  return lib->pair(xt, xs, kre, kim, S->fam, R->fam, S->p, nbf, nbf, tb ? tab_f(S, t) : NULL,
-                   tb ? tab_d(S, t) : NULL, tb ? tab_nx(S, t) : NULL, sb ? tab_f(R, s) : NULL,
-                   sb ? tab_d(R, s) : NULL, sb ? tab_nx(R, s) : NULL, ops, order, bl[0], bl[1],
-                   bl[2], bl[3], ik, ink);
 }
 
 /* Operators that a coefficient set (6 complex: L, nL, K, nK, i4K, i4nK) needs. */

@@ -47,6 +47,34 @@ def octasphere(level):
     return np.array(P), np.array(T)
 
 
+def hemisphere(level):
+    """Octasphere(level) points Pa, triangles Ta, mask up of the z > 0 cap; the cap alone: points Po, triangles To."""
+    Pa, Ta = octasphere(level)
+    up = Pa[Ta].mean(1)[:, 2] > 0
+    used = np.unique(Ta[up])
+    mp = np.full(len(Pa), -1)
+    mp[used] = np.arange(len(used))
+    return Pa, Ta, up, Pa[used], mp[Ta[up]]
+
+
+def shell(Po, To, t):
+    """Closed shell of the cap Po, To: outer cap, inner cap at 1 - t, rim strip; normals out."""
+    n = len(Po)
+    eq = np.flatnonzero(abs(Po[:, 2]) < 1e-12)
+    eq = eq[np.argsort(np.arctan2(Po[eq, 1], Po[eq, 0]))]
+    rim = [tri for a, b in zip(eq, np.roll(eq, -1)) for tri in ((a, b + n, b), (a, a + n, b + n))]
+    TT, PP = np.vstack([To, To[:, ::-1] + n, rim]), np.vstack([Po, (1 - t)*Po])
+    nr = np.cross(PP[TT[:, 1]] - PP[TT[:, 0]], PP[TT[:, 2]] - PP[TT[:, 0]])
+    if np.einsum('ij,ij->', PP[TT].mean(1), nr) < 0:
+        TT = TT[:, ::-1]
+    return PP, TT
+
+
+def near_pts():
+    """24 points on the sphere r = 1.6 (seed 1)."""
+    return 1.6*UNIT(np.random.default_rng(1).normal(size=(24, 3)))
+
+
 def solve(m, src):
     x = np.linalg.solve(m.fill(), m.rhs(src))
     return x, m.far(x, RH)
@@ -326,14 +354,10 @@ class Interface(unittest.TestCase):
         """GIBC film cap in an interface of equal media (Eq. msheet) = the open sheet: near E at r 1.6, octasphere
         level 2, flat p = 2, film eps 2 + 0.2i, t 0.02: < 1e-3 (measured 4.9e-4; side currents with m mapped:
         0.66)."""
-        Pa, Ta = octasphere(2)
-        up = Pa[Ta].mean(1)[:, 2] > 0
-        used = np.unique(Ta[up])
-        mp = np.full(len(Pa), -1)
-        mp[used] = np.arange(len(used))
-        pts = 1.6*UNIT(np.random.default_rng(1).normal(size=(24, 3)))
+        Pa, Ta, up, Po, To = hemisphere(2)
+        pts = near_pts()
         z, E = mo.Stack([(2 + 0.2j, 1, 0, 0.02)]).z(1.0, (1, 1)), []
-        for media, S, faces, label in (([(1, 1)], en.flat(Pa[used], mp[Ta[up]], 2), mo.Face('GIBC', 0, 0, z=z), None),
+        for media, S, faces, label in (([(1, 1)], en.flat(Po, To, 2), mo.Face('GIBC', 0, 0, z=z), None),
                                        ([(1, 1)]*2, en.flat(Pa, Ta, 2),
                                         [mo.Face('D', 0, 1), mo.Face('GIBC', 0, 1, z=z)],
                                         up.astype(int))):
@@ -367,25 +391,13 @@ class Interface(unittest.TestCase):
     def cap_shell(eps=1 + 2000j, t=0.01):
         """Near E of a thin hemispherical cap (octasphere level 2, flat p = 2): GIBC interface metal on a sphere
         of equal media, and the full geometry shell (outer cap, inner cap at 1 - t, rim strip; PMCHWT)."""
-        Pa, Ta = octasphere(2)
-        up = Pa[Ta].mean(1)[:, 2] > 0
-        used = np.unique(Ta[up])
-        mp = np.full(len(Pa), -1)
-        mp[used] = np.arange(len(used))
-        Po, To, n = Pa[used], mp[Ta[up]], len(used)
-        pts = 1.6*UNIT(np.random.default_rng(1).normal(size=(24, 3)))
+        Pa, Ta, up, Po, To = hemisphere(2)
+        pts = near_pts()
         Z = mo.Stack([(eps, 1, 0, t)]).z(1.0)
         m = mo.Model(1.0, [(1, 1), (1, 1)])
         m.add(en.flat(Pa, Ta, 2), [mo.Face('D', 0, 1), mo.Face('GIBC', 0, 1, z=Z)], up.astype(int))
         Ei = m.fields(np.linalg.solve(m.fill(), m.rhs([PW])), pts, 0)[0]
-        eq = np.flatnonzero(abs(Po[:, 2]) < 1e-12)
-        eq = eq[np.argsort(np.arctan2(Po[eq, 1], Po[eq, 0]))]
-        rim = [tri for a, b in zip(eq, np.roll(eq, -1)) for tri in ((a, b + n, b), (a, a + n, b + n))]
-        TT = np.vstack([To, To[:, ::-1] + n, rim])
-        PP = np.vstack([Po, (1 - t)*Po])
-        nr = np.cross(PP[TT[:, 1]] - PP[TT[:, 0]], PP[TT[:, 2]] - PP[TT[:, 0]])
-        if np.einsum('ij,ij->', PP[TT].mean(1), nr) < 0:
-            TT = TT[:, ::-1]
+        PP, TT = shell(Po, To, t)
         s = mo.Model(1.0, [(1, 1), (eps, 1)])
         s.add(en.flat(PP, TT, 2), mo.Face('D', 0, 1))
         return Ei, s.fields(np.linalg.solve(s.fill(), s.rhs([PW])), pts, 0)[0]

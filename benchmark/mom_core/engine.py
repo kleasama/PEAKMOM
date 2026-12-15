@@ -99,7 +99,8 @@ def thread_note(n=0):
     """Set threads(n); one line with the engine and BLAS thread counts."""
     t = threads(n)
     b = blas()
-    return f'threads: engine {t}, ' + (', '.join(f'{k} OpenBLAS {v}' for k, v in b.items()) or 'BLAS unknown (set its own variable)')
+    lib = ', '.join(f'{k} OpenBLAS {v}' for k, v in b.items())
+    return f'threads: engine {t}, ' + (lib or 'BLAS unknown (set its own variable)')
 
 
 def _check(st, what):
@@ -278,10 +279,15 @@ def point(S, k, pts, order=0, nthreads=0, rot=False):
     return dict(A=a, Phi=phi, gradPhi=g, C=cc)
 
 
+def _jm(S, J, M):
+    """Currents J, M (N,) as columns (N, 2); None: zero."""
+    return np.stack([np.zeros(S.N) if J is None else J, np.zeros(S.N) if M is None else M], 1)
+
+
 def fields(S, k, eta, J, M, pts, order=0, nthreads=0):
     """E, H (np, 3) in a medium (k, eta) of electric J and magnetic M currents (N,) on S, at points off S:
     E = ik eta A_J + (i eta/k) grad Phi_J - curl A_M,  H = curl A_J + (ik/eta) A_M + (i/(k eta)) grad Phi_M."""
-    cur = np.stack([np.zeros(S.N) if J is None else J, np.zeros(S.N) if M is None else M], 1)
+    cur = _jm(S, J, M)
     q = near(S, k, cur, pts, order, nthreads)
     A, G, C = q['A'], q['gradPhi'], q['C']
     E = 1j*k*eta*A[:, 0] + 1j*eta/k*G[:, 0] - C[:, 1]
@@ -292,7 +298,7 @@ def fields(S, k, eta, J, M, pts, order=0, nthreads=0):
 def far_field(S, k, eta, J, M, rhat, order=0, nthreads=0):
     """Far field F (nd, 3), E = F e^{ikr}/r: ik/(4 pi) [eta (N - rhat (rhat.N)) - rhat x L], N, L of J, M."""
     rhat = np.asarray(rhat, np.float64).reshape(-1, 3)
-    cur = np.stack([np.zeros(S.N) if J is None else J, np.zeros(S.N) if M is None else M], 1)
+    cur = _jm(S, J, M)
     R = far(S, k, cur, rhat, order, nthreads)
     N, L = R[:, 0], R[:, 1]
     return 1j*k/(4*np.pi)*(eta*(N - rhat*np.einsum('dc,dc->d', rhat, N)[:, None]) - np.cross(rhat, L))

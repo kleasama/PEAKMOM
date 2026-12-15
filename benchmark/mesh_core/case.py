@@ -46,6 +46,13 @@ def _zout(z):
 
 IFACE = ('D', 'PEC', 'PMC', 'IBC', 'GIBC')        # face kinds that join an interface (same region pair)
 
+
+def _real(v):
+    """Complex v, as a float if real."""
+    v = complex(v)
+    return v.real if v.imag == 0 else v
+
+
 def _zin(z):
     if isinstance(z, dict):
         back = z['back'] if z['back'] in (None, 'PEC') else [c.real for c in _in(z['back'])]
@@ -177,8 +184,7 @@ class Case:
                 continue
             mask = np.zeros(len(self.P), bool)
             mask[q['verts']] = True
-            V = complex(q['V'])
-            gaps.append(mo.Gap(q['ab'][0], q['ab'][1], q['nu'], V.real if V.imag == 0 else V, q['ng'],
+            gaps.append(mo.Gap(q['ab'][0], q['ab'][1], q['nu'], _real(q['V']), q['ng'],
                                on=lambda Q, mask=mask: mask))
         return m, gaps
 
@@ -196,8 +202,7 @@ class Case:
                 la, lb = tlab[tp], tlab[tm]
                 hit = np.flatnonzero(on[u] & on[w] & (((la == a) & (lb == b)) | ((la == b) & (lb == a))))
                 v[st.off + hit] = np.where(la[hit] == a, 1.0, -1.0)*st.flux[hit]
-        V = complex(q['V'])
-        return Feed(v, V.real if V.imag == 0 else V)
+        return Feed(v, _real(q['V']))
 
     def loads(self):
         """Series load (ohm) of each port, None if none: for Model.network."""

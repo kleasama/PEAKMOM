@@ -5,12 +5,6 @@ import quad
 from geometry import from_local, monomials
 
 
-def _rotated(mesh, t, u, F):
-    """n x F at the points u (n, 2) of triangles t (B,).  F (B, n, nbf, 3)."""
-    n = mesh.normal(np.repeat(t, len(u)), np.tile(u, (len(t), 1))).reshape(len(t), len(u), 1, 3)
-    return np.cross(n, F)
-
-
 def _test(Ft, kernel, Fs):
     """sum over points and components of Ft kernel Fs: (B, nbf, nbf)."""
     B, q, nbf = Ft.shape[:3]
@@ -47,7 +41,7 @@ def touch_blocks(space, k, pairs, ops=('L',), n=(8, 8, 10)):
             if not {'nL', 'K', 'nK'} & set(ops):
                 continue
             DxF = np.cross(D[:, :, None], Fs[..., :3])
-            nFt = _rotated(mesh, t, xh, Ft[..., :3])
+            nFt = mesh.rotate(t, xh, Ft[..., :3])
             if 'K' in ops:
                 out['K'][ii] = -_test(Ft[..., :3], kappa, DxF)
             if 'nK' in ops:
@@ -58,7 +52,7 @@ def touch_blocks(space, k, pairs, ops=('L',), n=(8, 8, 10)):
                 if shared < 3:
                     z -= _test(nD[..., None], kappa, Fs[..., 3][..., None])/k**2
                 else:                                           # principal value: mean of (x, y) and (y, x), eq. (12.20)
-                    nFy = _rotated(mesh, t, yh, np.einsum('qm,bmac->bqac', My, space.K[t, ..., :3]))
+                    nFy = mesh.rotate(t, yh, np.einsum('qm,bmac->bqac', My, space.K[t, ..., :3]))
                     nDy = np.einsum('bqac,bqc->bqa', nFy, D)
                     divx = np.einsum('qm,bma->bqa', Mx, space.K[s, ..., 3])
                     z -= (_test(nD[..., None], kappa, Fs[..., 3][..., None])

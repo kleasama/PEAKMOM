@@ -29,6 +29,12 @@ def surfaces():
 SURF = surfaces()
 
 
+def flat_tab(S, t):
+    """Flat tables fk (nbf, m, 3), df, dnxf (nbf, m) of triangle t."""
+    m, nb, r = (S.p + 1)*(S.p + 2)//2, S.nbf, S.tab[t]
+    return r[:3*m*nb].reshape(nb, m, 3), r[3*m*nb:4*m*nb].reshape(nb, m), r[4*m*nb:].reshape(nb, m)
+
+
 def slots(S, k, ops):
     """Per-pair blocks of the entries assembled in Python: dict op -> (N, N), with i4 terms."""
     nb, out = S.nbf, {}
@@ -44,11 +50,8 @@ def slots(S, k, ops):
             elif S.p == 1:
                 b = pm.tested_pair(S.x[t].reshape(3, 3), S.x[s].reshape(3, 3), k, ops)
             else:
-                def tb(i):
-                    r = S.tab[i]
-                    return r[:3*m*nb].reshape(nb, m, 3), r[3*m*nb:4*m*nb].reshape(nb, m), r[4*m*nb:].reshape(nb, m)
                 b = pm.tested_pair(S.x[t].reshape(3, 3), S.x[s].reshape(3, 3), k, ops, (pm.TABLES,)*2, S.p,
-                                   (nb, nb), (tb(t), tb(s)))
+                                   (nb, nb), (flat_tab(S, t), flat_tab(S, s)))
             for o in big:
                 if o in b:
                     big[o][t*nb:(t + 1)*nb, s*nb:(s + 1)*nb] = b[o]
@@ -116,16 +119,12 @@ class Block(unittest.TestCase):
         for z, n in zip(Z, (1, 3)):
             en.block(z, S, S, K, L=1.0, nK=0.5, inK=0.25, nthreads=n)
         self.assertTrue(np.array_equal(*Z))
-        m, nb = 6, S.nbf
-
-        def tb(i):
-            r = S.tab[i]
-            return r[:3*m*nb].reshape(nb, m, 3), r[3*m*nb:4*m*nb].reshape(nb, m), r[4*m*nb:].reshape(nb, m)
+        nb = S.nbf
         for t in (0, S.nt - 1):
             ref = np.zeros((nb, S.N), complex)
             for s in range(S.nt):
                 b = pm.tested_pair(S.x[t].reshape(3, 3), S.x[s].reshape(3, 3), K, 9, (pm.TABLES,)*2, 2, (nb, nb),
-                                   (tb(t), tb(s)))
+                                   (flat_tab(S, t), flat_tab(S, s)))
                 v = b['L'] + 0.5*b['nK'] + 0.25*b['i4nK']
                 d = S.dof[s]
                 ref[:, np.abs(d[d != 0]) - 1] += v[:, d != 0]*np.sign(d[d != 0])

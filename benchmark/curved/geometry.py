@@ -77,6 +77,11 @@ class Mesh:
         n = np.cross(*self.tangents(t, u))
         return n/np.linalg.norm(n, axis=1)[:, None]
 
+    def rotate(self, t, u, F):
+        """n x F at points u (n, 2) of triangles t (B,).  F (B, n, nbf, 3)."""
+        n = self.normal(np.repeat(t, len(u)), np.tile(u, (len(t), 1))).reshape(len(t), len(u), 1, 3)
+        return np.cross(n, F)
+
     def hessian(self, t):
         """Constant second derivatives H11, H12, H22: (B, 3, 3)."""
         c = self.c[t]

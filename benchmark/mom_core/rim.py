@@ -7,25 +7,14 @@ import numpy as np
 
 import engine as en
 import model as mo
-from test_model import PW, UNIT, octasphere, rel
+from test_model import PW, hemisphere, near_pts, rel, shell
 
 
 def cap(level, eps, t):
     """(open sheet error, interface error) of film (eps, t)."""
-    Pa, Ta = octasphere(level)
-    up = Pa[Ta].mean(1)[:, 2] > 0
-    used = np.unique(Ta[up])
-    mp = np.full(len(Pa), -1)
-    mp[used] = np.arange(len(used))
-    Po, To, n = Pa[used], mp[Ta[up]], len(used)
-    pts = 1.6*UNIT(np.random.default_rng(1).normal(size=(24, 3)))
-    eq = np.flatnonzero(abs(Po[:, 2]) < 1e-12)
-    eq = eq[np.argsort(np.arctan2(Po[eq, 1], Po[eq, 0]))]
-    rim = [tri for a, b in zip(eq, np.roll(eq, -1)) for tri in ((a, b + n, b), (a, a + n, b + n))]
-    TT, PP = np.vstack([To, To[:, ::-1] + n, rim]), np.vstack([Po, (1 - t)*Po])
-    nr = np.cross(PP[TT[:, 1]] - PP[TT[:, 0]], PP[TT[:, 2]] - PP[TT[:, 0]])
-    if np.einsum('ij,ij->', PP[TT].mean(1), nr) < 0:
-        TT = TT[:, ::-1]
+    Pa, Ta, up, Po, To = hemisphere(level)
+    pts = near_pts()
+    PP, TT = shell(Po, To, t)
     E = []
     st = mo.Stack([(eps, 1, 0, t)], deembed=True)
     for media, S, face, label in (([(1, 1), (eps, 1)], en.flat(PP, TT, 2), mo.Face('D', 0, 1), None),

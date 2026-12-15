@@ -44,8 +44,7 @@ def draw(ax, parts, cut=None, alpha=0.7, legend=True):
         handles.append(Patch(color=c, label=f'{label} ({len(P)})'))
         count.append(len(P))
     ax.add_collection3d(Poly3DCollection(polys, facecolors=cols, alpha=alpha, edgecolors='k', linewidths=0.2))
-    pts = [np.concatenate(polys)]
-    X = np.concatenate(pts)
+    X = np.concatenate(polys)
     lo, hi = X.min(0), X.max(0)
     c, h = (lo + hi)/2, (hi - lo).max()/2
     ax.set(xlim=(c[0] - h, c[0] + h), ylim=(c[1] - h, c[1] + h), zlim=(c[2] - h, c[2] + h))
