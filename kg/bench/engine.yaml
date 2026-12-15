@@ -61,14 +61,17 @@
   tests: [bench.model_check]
   reuse: true
 - id: bench.interface
-  is: "interface (system T): PMCHWT on D, EFIE per metal side; IBC: RT M per side, Gram rows; GIBC: film"
-  doc: [sec:model, tab:interface, eq:ifimp, tab:ifimp]
-  src: [benchmark/mom_core/model.py#_interface, benchmark/mom_core/model.py#_bcrows]
+  is: "interface (system T): PMCHWT on D, EFIE per metal side; IBC, GIBC c < 1: RT M, Gram rows; mixed"
+  val: CSHEET 1
+  doc: [sec:model, tab:interface, eq:ifimp, eq:select, tab:ifimp, tab:rim, tab:mixed, tab:patchcu]
+  src: [benchmark/mom_core/model.py#_interface, benchmark/mom_core/model.py#_sheetform,
+        benchmark/mom_core/model.py#_groups,
+        benchmark/mom_core/model.py#_bcrows, benchmark/mom_core/rim.py]
   uses: [bench.model, bench.junctions]
   tests: [bench.model_check, bench.patch_check]
 - id: bench.film
-  is: "GIBC film (interface, EFIE face): mean J, M across the rim + sheet J_s, M_s (gstc rows); all RT"
-  doc: [sec:model, eq:msheet, tab:interface, tab:ifimp, tab:rim, tab:gapform]
+  is: "GIBC film, c >= 1: mean J, M across the rim + sheet J_s, M_s (gstc rows), free sheet edge"
+  doc: [sec:model, eq:msheet, tab:interface, tab:ifimp, tab:rim, tab:mixed, tab:gapform]
   src: [benchmark/mom_core/model.py#_film, benchmark/mom_core/model.py#_scol, benchmark/mom_core/model.py#build]
   uses: [bench.interface, bench.impedance, bench.junctions]
   tests: [bench.model_check, bench.patch_check]
@@ -103,7 +106,7 @@
   tests: [bench.model_check]
   reuse: true
 - id: bench.impedance
-  is: "IBC EFIE: RT M (ifimp, npol); GIBC EFIE: film (msheet); CFIE/MFIE: M map (ibcM, proj); sheet: gstc"
+  is: "IBC EFIE: RT M (ifimp, npol); GIBC EFIE: select; CFIE/MFIE: M map (ibcM, proj); sheet: gstc"
   doc: [sec:model, tab:faces, eq:ifimp, eq:npol, eq:ibcM, eq:ibcP, eq:gstc, tab:ibc, tab:ibcrow]
   src: [benchmark/mom_core/model.py#_interface, benchmark/mom_core/model.py#_impedance,
         benchmark/mom_core/model.py#_sheet, benchmark/mom_core/model.py#_gstc,
@@ -117,10 +120,10 @@
   src: [benchmark/mom_core/model.py#Stack, benchmark/mom_core/model.py#medium]
   tests: [bench.model_check]
 - id: bench.npol
-  is: "Stack normal polarisation (div-div Gram, RT projection); IBC rows, open form and film; closed only"
-  doc: [sec:model, eq:npol, eq:npsheet, tab:npol, tab:rim]
+  is: "Stack normal polarisation (div-div Gram, RT proj.); IBC, GIBC shielding, open, film; closed only"
+  doc: [sec:model, eq:npol, eq:npsheet, tab:npol]
   src: [benchmark/mom_core/model.py#npol, benchmark/mom_core/model.py#_npol, benchmark/mom_core/model.py#_npsheet,
         benchmark/mom_core/model.py#_cavg, benchmark/mom_core/model.py#_closed, benchmark/mom_core/model.py#_divn,
-        benchmark/mom_core/rim.py, benchmark/mom_core/model.py#_gram_tri]
+        benchmark/mom_core/model.py#_gram_tri]
   uses: [bench.stack, bench.interface]
   tests: [bench.model_check]
