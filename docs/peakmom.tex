@@ -1722,11 +1722,19 @@ near, slit in one surface, gap 0.02 to 0.0005, aspect 1 and 12 & $4\cdot10^{-7}$
 
 \section{Frozen orders, range and accuracy}
 \label{sec:cv-orders}
-API \code{order} $=0$: the frozen tables below; $-1$: the fast preset (for $\kappa_d<4$, else frozen);
-$>0$: points per dimension. Constants and bands as Chapter~\ref{ch:orders}; all tables are compile-time
-literals. Block error: largest entry error over the largest entry of the block (at least $10^{-3}$ of
-\code{L}), largest of \code{L}, \code{nL}, \code{K}, \code{nK}, as Chapter~\ref{ch:accuracy}.
-$\kappa_d=|k|$ times the larger chord diameter.
+This section fixes the orders of the curved routes, the range of the $10^{-6}$ contract and the measured
+accuracy. Planar counterparts: Chapter~\ref{ch:orders}, Section~\ref{sec:fast} (fast preset), Chapter~\ref{ch:accuracy}.
+
+\begin{tabular}{@{}lp{116mm}@{}}
+\toprule
+term & meaning\\
+\midrule
+\code{order} & $0$: frozen tables below; $-1$: fast preset (for $\kappa_d<4$, else frozen); $>0$: points per dimension\\
+$\kappa_d$ & $|k|$ times the larger chord diameter\\
+block error & largest entry error over the largest entry of the block (at least $10^{-3}$ of \code{L}); largest of \code{L}, \code{nL}, \code{K}, \code{nK}, as Chapter~\ref{ch:accuracy}\\
+constants & bands as Chapter~\ref{ch:orders}; all tables are compile-time literals\\
+\bottomrule
+\end{tabular}
 \begin{table}[H]
 \centering
 \caption{Orders of the routes at \code{order} 0.}\label{tab:cv-orders}
@@ -1783,52 +1791,33 @@ geometry, bases & quadratic; RT by Piola, $p\le3$, caller tables & ---\\
 \caption{Frozen far rules (\code{far\_d}, \code{pm\_cfar\_degree}): degree $D$ of the symmetric triangle
 rule (Table~\ref{tab:rules}) on both triangles, by $p$, source (rotated: $\vc n\times\vc f$), $\kappa_d$ band
 and $r$ band.}\label{tab:cv-ffar}
-\small
-\begin{tabular}{@{}llccccccc@{}}
+\footnotesize\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}cr@{\hspace{3mm}}ccccccc@{\hspace{4mm}}ccccccc@{}}
 \toprule
-family & $\kappa_d$ & $r<0.3$ & $<0.35$ & $<0.5$ & $<1$ & $<1.5$ & $<3$ & $\ge3$\\
+ & & \multicolumn{7}{c}{plain source} & \multicolumn{7}{c}{rotated source}\\
+\cmidrule(lr){3-9}\cmidrule(l){10-16}
+$p$ & $\kappa_d$ & $r<0.3$ & $<0.35$ & $<0.5$ & $<1$ & $<1.5$ & $<3$ & $\ge3$ & $r<0.3$ & $<0.35$ & $<0.5$ & $<1$ & $<1.5$ & $<3$ & $\ge3$\\
 \midrule
-plain, $p=1$ & $\le1$ & 26 & 24 & 22 & 17 & 12 & 10 & 10\\
- & $\le2$ & 26 & 24 & 22 & 17 & 12 & 12 & 10\\
- & $\le4$ & 26 & 22 & 20 & 17 & 14 & 12 & 12\\
- & $\le8$ & 26 & 22 & 20 & 17 & 17 & 14 & 14\\
- & $\le12$ & 26 & 22 & 20 & 18 & 18 & 18 & 18\\
- & $\le16$ & 26 & 24 & 24 & 22 & 22 & 22 & 22\\
+1 & $\le1$ & 26 & 24 & 22 & 17 & 12 & 10 & 10 & 26 & 24 & 20 & 14 & 14 & 14 & 14\\
+ & $\le2$ & 26 & 24 & 22 & 17 & 12 & 12 & 10 & 24 & 22 & 20 & 14 & 14 & 14 & 14\\
+ & $\le4$ & 26 & 22 & 20 & 17 & 14 & 12 & 12 & 24 & 22 & 20 & 14 & 13 & 13 & 12\\
+ & $\le8$ & 26 & 22 & 20 & 17 & 17 & 14 & 14 & 24 & 22 & 18 & 17 & 17 & 17 & 17\\
+ & $\le12$ & 26 & 22 & 20 & 18 & 18 & 18 & 18 & 26 & 22 & 20 & 20 & 20 & 20 & 18\\
+ & $\le16$ & 26 & 24 & 24 & 22 & 22 & 22 & 22 & 26 & 24 & 22 & 22 & 22 & 22 & 22\\
 \addlinespace
-plain, $p=2$ & $\le1$ & 26 & 24 & 24 & 18 & 14 & 12 & 12\\
- & $\le2$ & 26 & 24 & 24 & 17 & 14 & 12 & 12\\
- & $\le4$ & 26 & 24 & 22 & 17 & 14 & 13 & 13\\
- & $\le8$ & 26 & 24 & 22 & 18 & 17 & 17 & 17\\
- & $\le12$ & 26 & 24 & 22 & 20 & 20 & 20 & 20\\
- & $\le16$ & 26 & 24 & 24 & 24 & 24 & 24 & 24\\
+2 & $\le1$ & 26 & 24 & 24 & 18 & 14 & 12 & 12 & 26 & 24 & 20 & 17 & 14 & 14 & 14\\
+ & $\le2$ & 26 & 24 & 24 & 17 & 14 & 12 & 12 & 26 & 24 & 20 & 14 & 14 & 14 & 14\\
+ & $\le4$ & 26 & 24 & 22 & 17 & 14 & 13 & 13 & 24 & 22 & 20 & 14 & 14 & 14 & 14\\
+ & $\le8$ & 26 & 24 & 22 & 18 & 17 & 17 & 17 & 24 & 22 & 20 & 17 & 17 & 17 & 17\\
+ & $\le12$ & 26 & 24 & 22 & 20 & 20 & 20 & 20 & 24 & 24 & 20 & 20 & 20 & 20 & 18\\
+ & $\le16$ & 26 & 24 & 24 & 24 & 24 & 24 & 24 & 26 & 24 & 24 & 24 & 24 & 24 & 22\\
 \addlinespace
-plain, $p=3$ & $\le1$ & 32 & 28 & 28 & 22 & 17 & 14 & 12\\
- & $\le2$ & 32 & 28 & 28 & 22 & 17 & 14 & 14\\
- & $\le4$ & 32 & 28 & 28 & 20 & 17 & 14 & 14\\
- & $\le8$ & 32 & 26 & 24 & 20 & 18 & 18 & 18\\
- & $\le12$ & 32 & 26 & 24 & 22 & 22 & 22 & 22\\
- & $\le16$ & 32 & 26 & 24 & 24 & 24 & 24 & 24\\
-\addlinespace
-rotated, $p=1$ & $\le1$ & 26 & 24 & 20 & 14 & 14 & 14 & 14\\
- & $\le2$ & 24 & 22 & 20 & 14 & 14 & 14 & 14\\
- & $\le4$ & 24 & 22 & 20 & 14 & 13 & 13 & 12\\
- & $\le8$ & 24 & 22 & 18 & 17 & 17 & 17 & 17\\
- & $\le12$ & 26 & 22 & 20 & 20 & 20 & 20 & 18\\
- & $\le16$ & 26 & 24 & 22 & 22 & 22 & 22 & 22\\
-\addlinespace
-rotated, $p=2$ & $\le1$ & 26 & 24 & 20 & 17 & 14 & 14 & 14\\
- & $\le2$ & 26 & 24 & 20 & 14 & 14 & 14 & 14\\
- & $\le4$ & 24 & 22 & 20 & 14 & 14 & 14 & 14\\
- & $\le8$ & 24 & 22 & 20 & 17 & 17 & 17 & 17\\
- & $\le12$ & 24 & 24 & 20 & 20 & 20 & 20 & 18\\
- & $\le16$ & 26 & 24 & 24 & 24 & 24 & 24 & 22\\
-\addlinespace
-rotated, $p=3$ & $\le1$ & 32 & 26 & 26 & 20 & 14 & 14 & 14\\
- & $\le2$ & 32 & 26 & 26 & 18 & 14 & 14 & 14\\
- & $\le4$ & 30 & 26 & 26 & 18 & 17 & 17 & 14\\
- & $\le8$ & 28 & 26 & 24 & 18 & 17 & 17 & 17\\
- & $\le12$ & 26 & 26 & 22 & 22 & 22 & 22 & 20\\
- & $\le16$ & 26 & 26 & 24 & 24 & 24 & 24 & 22\\
+3 & $\le1$ & 32 & 28 & 28 & 22 & 17 & 14 & 12 & 32 & 26 & 26 & 20 & 14 & 14 & 14\\
+ & $\le2$ & 32 & 28 & 28 & 22 & 17 & 14 & 14 & 32 & 26 & 26 & 18 & 14 & 14 & 14\\
+ & $\le4$ & 32 & 28 & 28 & 20 & 17 & 14 & 14 & 30 & 26 & 26 & 18 & 17 & 17 & 14\\
+ & $\le8$ & 32 & 26 & 24 & 20 & 18 & 18 & 18 & 28 & 26 & 24 & 18 & 17 & 17 & 17\\
+ & $\le12$ & 32 & 26 & 24 & 22 & 22 & 22 & 22 & 26 & 26 & 22 & 22 & 22 & 22 & 20\\
+ & $\le16$ & 32 & 26 & 24 & 24 & 24 & 24 & 24 & 26 & 26 & 24 & 24 & 24 & 24 & 22\\
 \bottomrule
 \end{tabular}
 
@@ -1840,8 +1829,7 @@ rule & value\\
 points & $D=10$: 25, 12: 33, 13: 37, 14: 42, 17: 61, 18: 67, 20: 81, 22: 99, 24: 114, 26: 132, 28: 150,
 30: 171, 32: 192, 36: 243\\
 freeze & least $D$ with error $\le3\cdot10^{-7}$ on the far corpus (Table~\ref{tab:cv-ffacc}), then each band at
-least the degree of the farther bands; seven cells one rule up after a held-out corpus with face-on and
-coplanar pairs\\
+least the degree of the farther bands; seven cells one rule up after the held-out corpora\\
 curved pair & larger sagitta / chord of the two triangles $>0.1$ (\code{far\_q}): three rules up the list 10,
 12, 13, 14, 17, 18, 20, \dots, 36 (\code{far\_l}, \code{far\_up})\\
 held-out & three corpora with face-on, coplanar and strongly curved pairs (73\,440 cases): worst
@@ -1890,17 +1878,15 @@ $6.9\cdot10^{-7}$; 9: $2.7\cdot10^{-8}$ held-out)\\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Frozen near orders of the library (\code{pm\_cnear\_order}, \code{point\_rem},
-\code{point\_d}) and worst errors on the near corpus: pairs stacked, shells, offset, folded (PIFA-like), gap 0.001 to
-0.23, sagitta / chord to 0.15, pairs that cross left out; points at 0.0001 to 0.8 of the diameter.
-Least orders with error $\le3\cdot10^{-7}$ on the training seeds; errors on held-out seeds against outer
-24 / remainder 36 (pairs, error of Section~\ref{sec:cv-orders}) and remainder 44 or the collapsed far
-rule $40\times40$ (points, pointwise). $q$: sagitta / chord.}\label{tab:cv-nord}
+\caption{Frozen near orders (\code{pm\_cnear\_order}, \code{point\_rem}, \code{point\_d}) and
+worst errors. $q$: sagitta / chord.}\label{tab:cv-nord}
 \small
 \begin{tabular}{@{}lp{104mm}@{}}
 \toprule
 item & value\\
 \midrule
+corpus & pairs stacked, shells, offset, folded (PIFA-like), gap 0.001 to 0.23, $q$ to 0.15, crossing pairs left out; points at 0.0001 to 0.8 of the diameter\\
+fit and check & least orders with error $\le3\cdot10^{-7}$ on the training seeds; held-out seeds against outer 24 / remainder 36 (pairs, block error) and remainder 44 or the collapsed far rule $40\times40$ (points, pointwise)\\
 pair, outer base order & 10 ($p=1$), 12 ($p>1$); plus 2 if $q$ of $T$ is above 0.08\\
 pair, remainder & points per dimension by $\kappa_d\le2,4,8,12$, above; $p=1$, $q$ of $T'\le0.08$: 8, 8, 10,
 14, 18; $q>0.08$: 12, 10, 12, 16, 18; $p>1$: 10, 10, 14, 16, 20; $q>0.08$: 12, 12, 16, 20, 24\\
@@ -1926,10 +1912,8 @@ $10^{-6}$ (\code{test\_cnear})\\
 \begin{table}[H]
 \centering
 \caption{Fast preset, \code{order} $=-1$, for $\kappa_d<4$ (else frozen); point and plane-wave entries
-frozen. Orders $n_1..n_4$ plus $p-1$; bands as Table~\ref{tab:cv-ftouch} (regular = band 1). Error against
-frozen, four blocks: self, vertex on a random corpus, target $3\cdot10^{-4}$; edge, near: $p=1$ to 3, $\kappa_d$
-0.5 to 3.5, least angle $\ge20^\circ$; far: far corpus (Table~\ref{tab:cv-ffacc}). Time: frozen over fast.
-Planar preset: Table~\ref{tab:ladderres}.}\label{tab:cv-fast}
+frozen. Orders $n_1..n_4$ plus $p-1$; bands as Table~\ref{tab:cv-ftouch} (regular = band 1). Error: against
+frozen, four blocks. Time: frozen over fast. Planar preset: Table~\ref{tab:ladderres}.}\label{tab:cv-fast}
 \begin{tabular}{@{}lp{58mm}lp{30mm}l@{}}
 \toprule
 class & order & error & held-out & time\\
@@ -1939,6 +1923,17 @@ edge & 5, 5, 5, 5 & $6\cdot10^{-5}$ & band 2 $5\cdot10^{-4}$, band 3 $8\cdot10^{
 vertex & regular 5, 4, 5, 4; other 5, 8, 9, 6; angle row 5, 10, 14, 9 & $3\cdot10^{-4}$ & band 1 $5\cdot10^{-4}$ & ---\\
 near & outer base 6 ($p=1$), 8; remainder $6\times6$ & $3\cdot10^{-5}$ & $4\cdot10^{-5}$ & 5\\
 far & degree \code{fast\_d}, Table~\ref{tab:cv-fastd} & $5\cdot10^{-4}$ & $5.4\cdot10^{-4}$ & 1.5 to 4\\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\begin{tabular}{@{}lp{122mm}@{}}
+\toprule
+corpus & value\\
+\midrule
+self, vertex & random corpus, target $3\cdot10^{-4}$\\
+edge, near & $p=1$ to 3, $\kappa_d$ 0.5 to 3.5, least angle $\ge20^\circ$\\
+far & far corpus (Table~\ref{tab:cv-ffacc})\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1967,10 +1962,7 @@ $p$ & $\kappa_d$ & $r<0.3$ & $<0.35$ & $<0.5$ & $<1$ & $<1.5$ & $<3$ & $\ge3$\\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Accuracy of the frozen touching and near orders (order 0, four blocks, block error). Touching:
-random corpus, $q$ 0.05 to 0.87, wedge 8 to $180^\circ$, vertex angle 5 to $150^\circ$, $\kappa_d$ 0.5 to 16,
-$p=1$ to 3, plain and rotated source, 720 cases; reference: order 36 or 48. Near: pairs stacked, shells,
-folded, true gap 0.0017 to 0.23, 574 pairs; points, 24\,864; reference: outer 32 / remainder 44. Far:
+\caption{Accuracy of the frozen touching and near orders (order 0, four blocks, block error). Far:
 Table~\ref{tab:cv-ffacc}; rotated source: Table~\ref{tab:cv-frotacc}.}\label{tab:cv-acc}\label{tab:cv-mild}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -1987,23 +1979,30 @@ near pair & all; mild band (120 pairs) & $4.7\cdot10^{-7}$; $9.6\cdot10^{-8}$\\
 near point & all, $\kappa_d$ to 16 & $3.9\cdot10^{-7}$\\
 \bottomrule
 \end{tabular}
+
+\smallskip
+\begin{tabular}{@{}lp{116mm}@{}}
+\toprule
+corpus & value\\
+\midrule
+touching & random, 720 cases: $q$ 0.05 to 0.87, wedge 8 to $180^\circ$, vertex angle 5 to $150^\circ$, $\kappa_d$ 0.5 to 16, $p=1$ to 3, plain and rotated source; reference order 36 or 48\\
+near pairs & stacked, shells, folded, true gap 0.0017 to 0.23, 574 pairs\\
+near points & 24\,864; reference outer 32 / remainder 44\\
+\bottomrule
+\end{tabular}
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Far corpus (scan scripts outside the repository): test triangle of chord diameter 1,
-source 0.6 to 1; least angle $10^\circ$ to $60^\circ$; mid nodes moved by the sagitta of a sphere of radius
-0.9 to 4 diameters (or flat), convex or saddle, plus a tangential shift up to 0.03 of the edge; Jacobian ratio
-$\min|\vc j_1\times\vc j_2|/\max|\vc j_1\times\vc j_2|\ge0.6$; random turn or near coplanar;
-$\kappa_d$ 0.05 to 16, real and complex $k$; plain and rotated source; $p=1,2,3$; 59\,709 cases (pair,
-$\kappa_d$, $p$). Block error; reference: product rule $30\times30$ (equal to $36\times36$ within $10^{-14}$).
+\caption{Far corpus (scan scripts outside the repository) and accuracy of the frozen far rules: block error.
 $r$ bands and degrees: Table~\ref{tab:cv-ffar}.}\label{tab:cv-ffacc}
 \begin{tabular}{@{}lp{116mm}@{}}
 \toprule
 item & result\\
 \midrule
+corpus & test triangle of chord diameter 1, source 0.6 to 1; least angle $10^\circ$ to $60^\circ$; mid nodes moved by the sagitta of a sphere of radius 0.9 to 4 diameters (or flat), convex or saddle, plus a tangential shift up to 0.03 of the edge; Jacobian ratio $\ge0.6$; random turn or near coplanar; $\kappa_d$ 0.05 to 16, real and complex $k$; plain and rotated source; $p=1,2,3$; 59\,709 cases (pair, $\kappa_d$, $p$)\\
+reference & product rule $30\times30$ (equal to $36\times36$ within $10^{-14}$)\\
 frozen table & each of the 126 cells (3 $p$, 6 $\kappa_d$ bands, 7 $r$ bands) $\le3\cdot10^{-7}$ on the 24 seeds\\
-hold-out & table frozen on 20 of 24 seeds; the other 4 seeds and three corpora with face-on, coplanar and
-strongly curved pairs: Table~\ref{tab:cv-ffar} (seven raised cells, curvature rule)\\
+hold-out & table frozen on 20 of 24 seeds; the other 4 seeds and the three held-out corpora: Table~\ref{tab:cv-ffar}\\
 far points & degrees of Table~\ref{tab:cv-nord}; per point and quantity against product rule $48\times48$,
 37\,800 held-out points ($r\ge0.6$, $p=1$ to 3, plain and rotated, $\kappa_d\le16$): $\le6.1\cdot10^{-7}$;
 $r<0.6$: $\le10^{-8}$\\
@@ -2014,9 +2013,9 @@ plane wave & 6 directions, against product rule $30\times30$: $\le1.5\cdot10^{-7
 
 \section{Library entries}
 \label{sec:cv-port}
+This section lists the curved entries as differences from the planar entry (Table~\ref{tab:args}; Chapter~\ref{ch:api}).
 Entry \code{peakmom\_eval\_tested\_pair\_curved} (\code{pm\_curved.f90}; near potentials:
-\code{pm\_cnear.f90}). Same operators, blocks, identity terms and \code{order} as the planar entry
-(Table~\ref{tab:args}); differences: Table~\ref{tab:cv-entry}. Blocks have the planar scale:
+\code{pm\_cnear.f90}): same operators, blocks, identity terms and \code{order}; differences in Table~\ref{tab:cv-entry}. Blocks have the planar scale:
 $\mathtt{zl}=-\ii k\,L$, $\mathtt{znl}=-\ii k\,nL$ of Table~\ref{tab:cv-ops}; \code{zk}, \code{znk}
 unchanged. A flat input ($\vc H=0$) returns the planar result (Table~\ref{tab:cv-fnear}).
 Suites: \code{curved} (\code{test\_curved.f90}), \code{curvedcb} (\code{test\_curvedcb.f90}), \code{crot}
@@ -2094,8 +2093,9 @@ engine (Section~\ref{sec:pifa}): $10^{-13}$\\
 
 \section{Speed and cost}
 \label{sec:cv-speed}
-No threads in the library. Fewer operations, lanes of 4 functions or points (AVX2; SSE2 fallback).
-Compile-time literals only: series, binomials, rules. One frame, one Cholesky map and one set of static
+This section gives the method, the time and the instruction count of each route; planar measurements: Chapter~\ref{ch:bench}.
+Rules: no threads in the library; fewer operations; lanes of 4 functions or points (AVX2; SSE2 fallback);
+compile-time literals only (series, binomials, rules). One frame, one Cholesky map and one set of static
 moments per (outer point, $T'$) serve $g$, $\nabla g$ and the four blocks; the outer rule of a pair is
 built once.
 \begin{table}[H]
@@ -2139,9 +2139,7 @@ memory & stack per call at most 0.6\,MB (Windows default: 1\,MB). Heap: far rule
 \begin{table}[H]
 \centering
 \caption{Time of one pair [ms], frozen orders, $\kappa_d=2$, \code{L} / four blocks, one core (AVX2), best
-of 5 (Python call included: 0.03\,ms). Far: gap 2.5 diameters.
-Near: stacked sheets, gap 0.1. A curved near pair costs 12 to 23 times the planar near pair of the same
-flat triangles.}\label{tab:cv-time}
+of 5 (Python call included: 0.03\,ms). Far: gap 2.5 diameters. Near: stacked sheets, gap 0.1 (12 to 23 times the planar near pair of the same flat triangles).}\label{tab:cv-time}
 \begin{tabular}{@{}llll@{}}
 \toprule
 class & $p=1$ & $p=2$ & $p=3$\\
@@ -2156,12 +2154,7 @@ near & 11 / 21 & 18 / 43 & 25 / 64\\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Instructions [M] (callgrind, SSE2), frozen orders, $\kappa_d=2$. Touching: corpus pairs
-\code{self\_pair(60)}, \code{edge\_pair(60,0,90)}, \code{vertex\_pair(60,0)}; \code{L}: plain source; four blocks: rotated source.
-Far pair: $60^\circ$ triangle, mid nodes 0.08 of the height along the normal, source moved; four blocks plain;
-points: 100 points (four potentials); plane wave: 100 directions. Near: paraboloid sheets $z=c(x^2+y^2)$,
-source moved by $(0.3, 0.2)$ and the gap; $q=0.0375$ is out of the mild band, $q=0.0125$ in it; $p=3$: 10
-table functions; four blocks plain or rotated as listed; orders of Table~\ref{tab:cv-nord}.}\label{tab:cv-instr}
+\caption{Instructions [M] (callgrind, SSE2), frozen orders, $\kappa_d=2$.}\label{tab:cv-instr}
 \small
 \begin{tabular}{@{}lllll@{}}
 \toprule
@@ -2185,10 +2178,23 @@ near, plain, $q=0.0375$, gap 0.002 & 731 & 1560 & 1849 & 4388\\
 near, rotated, $q=0.0375$, gap 0.002 & 1984 & 3910 & 4739 & 10494\\
 \bottomrule
 \end{tabular}
+
+\smallskip
+\begin{tabular}{@{}lp{116mm}@{}}
+\toprule
+case & set-up\\
+\midrule
+touching & corpus pairs \code{self\_pair(60)}, \code{edge\_pair(60,0,90)}, \code{vertex\_pair(60,0)}; \code{L}: plain source; four blocks: rotated source\\
+far pair & $60^\circ$ triangle, mid nodes 0.08 of the height along the normal, source moved; four blocks plain\\
+points, plane waves & 100 points (four potentials); 100 directions\\
+near & paraboloid sheets $z=c(x^2+y^2)$, source moved by $(0.3, 0.2)$ and the gap; $q=0.0375$ is out of the mild band, $q=0.0125$ in it; $p=3$: 10 table functions; four blocks plain or rotated as listed; orders of Table~\ref{tab:cv-nord}\\
+\bottomrule
+\end{tabular}
 \end{table}
 
 \section{Validation: sphere against Mie}
 \label{sec:cv-results}
+This section checks the curved entries against the exact sphere; planar benchmark: Chapter~\ref{ch:bench}.
 Unit sphere, $ka=4.5$, level 1 (edge 0.55, curvature times edge 0.55) unless stated. EFIE: $\ii k\eta\,L\,I=-\langle\vc f,\vc E^{inc}\rangle$.
 MFIE: $(\tfrac12G+nK)\,I=-\langle\nrm\times\vc f,\vc H^{inc}\rangle$. CFIE:
 $\alpha\,$EFIE$\,+(1-\alpha)\,\eta\,$MFIE.
@@ -2210,7 +2216,7 @@ level & $p$ & $N$ & flat EFIE & curved EFIE & MFIE & CFIE\\
 \bottomrule
 \end{tabular}
 \end{table}
-Field inside the sphere from the library solves, level 1 (zero for the exact current; largest of
+Field inside the sphere, library solves, level 1 (zero for the exact current; largest of
 $|\vc E_s+\vc E_i|/|\vc E_i|$, $|\vc H_s+\vc H_i|/|\vc H_i|$ at three points): EFIE $p=1,2,3$: 0.36, 0.016,
 0.0014; MFIE $p=1$: 0.33; CFIE $p=2$: 0.022.
 \begin{figure}[H]
@@ -2224,8 +2230,8 @@ blocks come from the library entry (Section~\ref{sec:cv-port}). Mesh: Figure~\re
 
 \section{Validation: conformal PIFA}
 \label{sec:cv-pifa}
-A planar inverted-F antenna on a cylinder (\code{benchmark/curved/pifa.py}; engine version:
-Section~\ref{sec:pifa}). The plate is 0.02 above the ground: plate and ground give near pairs. The short
+This section checks the near route on an antenna with sheets 0.02 apart. Planar engine version: Section~\ref{sec:pifa}.
+A planar inverted-F antenna on a cylinder (\code{benchmark/curved/pifa.py}). The plate is 0.02 above the ground: plate and ground give near pairs. The short
 wall and the feed strip join the sheets at edges of three triangles. $v_n$: flux of unknown $n$ through
 the feed edge (\code{feed\_vector}).
 \begin{table}[H]
@@ -2268,11 +2274,19 @@ size & triangles & $N$ ($p=1$) & near pairs & flat, $p=1$ & curved, $p=1$ & curv
 \bottomrule
 \end{tabular}
 \end{table}
-Findings. Near route: 450 near pairs with $r\ge0.14$ in one solve; power check $10^{-9}$. Flat against
-curved: $Z_{in}$ differs by 11, 6 and 2\,\% at sizes 0.1, 0.07, 0.035; peak gain by 0.01\,dB: the delta gap
-and the edge currents set the error, not the geometry. Coplanar near pairs (sizes 0.17, 0.25) put test points
-in the plane of $T^*$ ($w=0$) and on the line of an edge ($r_l=0$): division by $w^2$ or $r_l^2$ gave a 21\,\%
-power error, then NaN; the centred expansion and \eqref{eq:cv-jdown}, second line, avoid both.
+\begin{table}[H]
+\centering
+\caption{PIFA findings.}\label{tab:cv-pifaf}
+\begin{tabular}{@{}p{34mm}p{104mm}@{}}
+\toprule
+item & result\\
+\midrule
+near route & 450 near pairs with $r\ge0.14$ in one solve; power check $10^{-9}$\\
+flat against curved & $Z_{in}$ differs by 11, 6 and 2\,\% at sizes 0.1, 0.07, 0.035; peak gain by 0.01\,dB: the delta gap and the edge currents set the error, not the geometry\\
+coplanar near pairs (sizes 0.17, 0.25) & test points in the plane of $T^*$ ($w=0$) and on the line of an edge ($r_l=0$): the centred expansion and \eqref{eq:cv-jdown}, second line, avoid division by $w^2$, $r_l^2$\\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{figure}[H]
 \centering
 \input{fig/cv_pifa_xz}
@@ -2281,12 +2295,12 @@ power error, then NaN; the centred expansion and \eqref{eq:cv-jdown}, second lin
 \caption{PIFA gain, cuts $\phi=0$ (top) and $\phi=90^\circ$ (bottom); $\theta$ from the outward normal
 at the ground centre. Legend: geometry, $p$, size.}\label{fig:cv-pifa}
 \end{figure}
-Prototype commands (in \code{benchmark/curved}): \code{python3 pifa.py [size] [p] [flat]};
+Commands (in \code{benchmark/curved}): \code{python3 pifa.py [size] [p] [flat]};
 \code{python3 figure.py sphere|pifa <level|size> <out.svg|out.tex> [flat]}.
 
 \section{Validation: coated sphere with a dipole}
 \label{sec:cv-coated}
-A thin lossy film on a lossy magnetic sphere; a current element in the film. Each film triangle has a near
+This section checks the near route across a thin film with the region model (Chapter~\ref{ch:bench}). A thin lossy film on a lossy magnetic sphere; a current element in the film. Each film triangle has a near
 partner across the film at gap $d$: a weak near route sets the error. Two \code{D} faces of the region model
 (Section~\ref{sec:model}): $S_b$ (vacuum, film) and $S_a$ (film, core). Command (\code{benchmark/sphere}):
 \code{python3 layered.py -{}-spec coated.json -{}-geo flat,curved -{}-levels 1,2 [-{}-p 2] [-{}-order -1]}.
@@ -2330,18 +2344,27 @@ level & $p$ & $N$ & flat & curved\\
 \input{fig/cv_coated}
 \caption{Coated sphere, $d=0.02a$: far-field error against unknowns (Table~\ref{tab:cv-coated}).}\label{fig:cv-coated}
 \end{figure}
-Findings. Film-crossing near blocks at $k_f$ ($|k_f|d_T\le4.2$), $d/a$ 0.08 to 0.00125, against the prototype
-at truth orders: $\le3.4\cdot10^{-8}$. Film thickness $d/2a$ 0.04 to 0.00125: error changes by $<1.5\times$ at
-$p=1$, by up to $3.8\times$ at $p=2$ curved: the film does not limit the solve. Flat: $p=2,3$ do not beat $p=1$
-(the facets set the error). Curved $p=3$, level 2: $1.3\cdot10^{-4}$, $300\times$ below flat. Fast preset: same
-error to 3 digits, fill 1.1 to 3.8$\times$ faster. Source over a vertex is weak at $p=2$ (level 1:
-$1.9\cdot10^{-2}$; at $\varphi_0=0.3$: $6.0\cdot10^{-3}$): mesh resolution of the source, not the kernel.
-Series: free-space limit and lossless power balance $1.8\cdot10^{-15}$.
-
-
+\begin{table}[H]
+\centering
+\caption{Coated-sphere findings.}\label{tab:cv-coatf}
+\begin{tabular}{@{}lp{116mm}@{}}
+\toprule
+item & result\\
+\midrule
+film-crossing near blocks & $k_f$ with $|k_f|d_T\le4.2$, $d/a$ 0.08 to 0.00125, against the prototype at truth orders: $\le3.4\cdot10^{-8}$\\
+film thickness & $d/2a$ 0.04 to 0.00125: error changes by $<1.5\times$ at $p=1$, up to $3.8\times$ at $p=2$ curved: the film does not limit the solve\\
+flat & $p=2,3$ do not beat $p=1$ (the facets set the error)\\
+curved & $p=3$, level 2: $1.3\cdot10^{-4}$, $300\times$ below flat\\
+fast preset & same error to 3 digits, fill 1.1 to 3.8$\times$ faster\\
+source over a vertex & weak at $p=2$ (level 1: $1.9\cdot10^{-2}$; at $\varphi_0=0.3$: $6.0\cdot10^{-3}$): mesh resolution of the source, not the kernel\\
+series & free-space limit and lossless power balance $1.8\cdot10^{-15}$\\
+\bottomrule
+\end{tabular}
+\end{table}
 \section{Source map and prototype}
 \label{sec:cv-proto}
-\code{benchmark/curved/} holds a Python (NumPy) prototype of the routes of this chapter on quadratic triangles. It is
+This section maps each equation and table of this chapter to its Fortran routine and prototype file. Planar map: Chapter~\ref{ch:source}, Table~\ref{tab:src}.
+\code{benchmark/curved/} holds a Python (NumPy) prototype of the routes on quadratic triangles. It is
 not part of the library or of the C ABI. It is the slow, high-order reference: the literals of the Fortran
 tests come from it (\code{kernel/test/gen/curved\_reference.py}); it also runs the Mie, PIFA and accuracy
 studies. Its touching rule has no sinh maps. Tests: \code{make curved} (line coverage gate 95\,\%). Commands:
