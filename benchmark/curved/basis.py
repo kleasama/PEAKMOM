@@ -1,4 +1,4 @@
-"""Raviart-Thomas bases of degree p on quadratic triangles, by the Piola map, eq. (12.2)."""
+"""Raviart-Thomas bases of degree p on quadratic triangles, by the Piola map, eq:cv-piola."""
 import numpy as np
 from geometry import monomial_list, monomials
 from quad import tri_rule
@@ -64,7 +64,7 @@ class Space:
         self.K = np.zeros((nt, fit.shape[0], nbf, 4))
         self.K[..., :3] = np.einsum('mn,tnce,ane->tmac', fit, J, val)
         self.K[..., 3] = np.einsum('mn,an->ma', fit, div)
-        # y x (J fh) and y divh fh: polynomials of degree p + 3, for the gradient kernel, eq. (12.18)
+        # y x (J fh) and y divh fh: polynomials of degree p + 3, for the gradient kernel, eq:cv-grad
         x = tri_rule(p + 6)[0]
         y = mesh.y(np.arange(nt), x)
         F = np.einsum('nm,tmac->tnac', monomials(x, p + 1), self.K)

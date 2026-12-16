@@ -1,4 +1,4 @@
-"""Quadratic (6-node) triangles: y(u) = sum_m c_m u^m, eq. (12.1), and the icosphere mesh."""
+"""Quadratic (6-node) triangles: y(u) = sum_m c_m u^m, eq:cv-map, and the icosphere mesh."""
 import numpy as np
 
 CORNERS = np.array([[0, 0], [1, 0], [0, 1.0]])
