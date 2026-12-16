@@ -3,13 +3,13 @@
     python instr.py [--lib ../lib/peakmom.so] [--pairs 20] [--level 2]     markdown table
                     [--save FILE] [--compare FILE] [--tol 0.5]
 
-The SSE2 library is the one valgrind can execute; per-class pairs are L|nK RWG at k diam 2.4 and 24, default
-orders, one call per pair, point the potentials at a point 0.1 diam
-above the centroid, pw the plane-wave moments, n directions in one call, and the fill is an icosphere (level 2: 320
-triangles) at ka 4.5, L|nK, one call per pair.  The runs go in parallel, one per CPU, the longest first.  --save writes
-the counts per pair as a baseline (data/instr.json is the tracked one); --compare runs at the baseline's library,
-pairs and level and exits 1 when a count rises by more than --tol percent or the cases differ, 2 when one falls by
-more than --tol (the baseline is stale: the change that moves a count saves it again in the same commit).
+The SSE2 library is the one valgrind can execute.  Cases: L|nK RWG pairs per class at k diam 2.4 and 24, default
+orders, one call per pair; point (potentials 0.1 diam above the centroid); pw (plane-wave moments, n directions in
+one call); fill (icosphere level 2, 320 triangles, ka 4.5, L|nK, one call per pair).  The runs go in parallel,
+longest first.  --save writes the counts per pair as a baseline (gates/instr.json is the tracked one).  --compare
+runs at the baseline's library, pairs and level.  Exit 1: a count rose by more than --tol percent, or the cases
+differ.  Exit 2: a count fell by more than --tol percent (stale baseline: the change that moves a count saves it
+again in the same commit).
 """
 import argparse
 import concurrent.futures

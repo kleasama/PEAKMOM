@@ -4,6 +4,7 @@ Bases: Raviart-Thomas of degree p (p = 1: RWG; p = 2, 3: caller tables).  Time c
 Handbook: section "Icosphere benchmark" (sec:bench).  Result file format: write_result.
 """
 import argparse
+import copy
 import os
 import platform
 import sys
@@ -16,7 +17,7 @@ sys.path[:0] = [os.path.join(HERE, os.pardir, d) for d in (os.path.join(os.pardi
 from quad import tri_rule                               # noqa: E402
 from rt import RT, edge_dof, nodes, physical           # noqa: E402
 
-ETA0, C0 = 376.730313668, 299792458.0
+C0 = 299792458.0
 FORMS = {'L': 1, 'nK': 8, 'L|nK': 9}
 FORMAT = 1
 
@@ -100,15 +101,15 @@ def solve(Z, V, solver, tol, restart):
 
 def run(a, pm=None):
     """One benchmark run from the parsed arguments a: dict of keys and the far field rows."""
+    import engine
     import mie
     import model
     import peakmom
     pm = pm or peakmom
-    import engine
     eps = complex(a.eps)
     ka0 = 2*np.pi*a.freq*a.radius/C0 if a.freq else a.ka
     root = np.sqrt(eps)
-    k, eta = ka0*root/a.radius, ETA0/root
+    k, eta = ka0*root/a.radius, model.ETA0/root
     prob = Problem(a.level, a.p, a.radius, getattr(a, 'flat', 0))
     ops = FORMS[a.form]
     cl = eta*(1.0 if a.form == 'L' else a.alpha)
@@ -332,7 +333,6 @@ def main(argv=None):
         except ImportError:
             return 77
         return 0 if check() else 1
-    import copy
     runs = [(lv, p, fm) for lv in map(int, a.level.split(',')) for p in map(int, a.p.split(','))
             for fm in a.form.split(',')]
     import engine

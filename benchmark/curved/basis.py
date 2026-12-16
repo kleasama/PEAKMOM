@@ -100,6 +100,4 @@ class Space:
         W = np.einsum('n,nm,tmac->tnac', w, monomials(u, self.p + 1), self.K)
         if not rotated:
             return W
-        nt = self.mesh.nt
-        n = self.mesh.normal(np.repeat(np.arange(nt), len(u)), np.tile(u, (nt, 1))).reshape(nt, len(u), 1, 3)
-        return np.cross(n, W[..., :3])
+        return self.mesh.rotate(np.arange(self.mesh.nt), u, W[..., :3])

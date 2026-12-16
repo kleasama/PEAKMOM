@@ -1,14 +1,15 @@
-"""STL to case: gmsh remeshes each named STL solid (one solid = one face) at h = lambda/n of its regions; flat or
-curved (order 2) triangles; ports on the line where two faces meet; checks.  Needs gmsh and SciPy.
+"""STL to case: gmsh remeshes each named STL solid (one solid = one face) at h = lambda/n; flat or curved
+(order 2) triangles; ports on the line where two faces meet; checks.  Needs gmsh and SciPy.
 
-    c, rows = mesh(spec, folder); c.write(path)        spec: dict as SPEC below; folder: STL paths base
+    c, rows = mesh(spec, folder); c.write(path)        spec: dict as below; folder: STL paths base
 
-spec: stl (file or list); k0, p, curved, n (elements per wavelength), angle (feature angle, deg); mid
+spec: stl (file or list); k0; p; curved; n (elements per wavelength); angle (feature angle, deg); mid
 ('hermite': smooth surface from the STL normals, default; 'stl': on the facets);
-regions [{name, eps, mu}] (region 0: outside); faces {solid: {type, plus, minus, ie, alpha, law, snap}}
-(plus, minus: region index or name; plus is the side of the STL normal; snap {"sphere": [cx, cy, cz, r]} or
-{"cylinder": [cx, cy, cz, ax, ay, az, r]} puts the nodes on it; h: element size of the face, default lambda/n); ports [{name, faces: [a, b], nu, V, load}]: on an
-interface a Gap, on a sheet a Feed (current from face a to face b).
+regions [{name, eps, mu}] (region 0: outside);
+faces {solid: {type, plus, minus, ie, alpha, law, h, snap}}: plus, minus are a region index or name (plus: side
+of the STL normal); h is the element size (default lambda/n); snap {"sphere": [cx, cy, cz, r]} or
+{"cylinder": [cx, cy, cz, ax, ay, az, r]} puts the nodes on it;
+ports [{name, faces: [a, b], nu, V, load}]: on an interface a Gap, on a sheet a Feed (current from a to b).
 """
 import argparse
 import json
@@ -81,8 +82,8 @@ def mesh(spec, folder='.'):
         for _, t in gmsh.model.getEntities(2):
             name = gmsh.model.getEntityName(2, t)
             assert name in faces, 'solid %r has no face entry' % name
-            V = _triangles(gmsh, t, 3)
-            src[name] = (cKDTree(V.mean(1)), np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]), t)
+            V = _triangles(gmsh, t)
+            src[name] = (cKDTree(V.mean(1)), np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]))
             stl[name] = (src[name][0], V)
         assert set(src) == set(faces), 'faces without a solid: %s' % sorted(set(faces) - set(src))
         gmsh.model.mesh.removeDuplicateNodes()
@@ -91,7 +92,7 @@ def mesh(spec, folder='.'):
         gmsh.model.mesh.createGeometry()
         owner = {}
         for _, t in gmsh.model.getEntities(2):                 # patch -> solid by its old facets
-            c = _triangles(gmsh, t, 3).mean(1)
+            c = _triangles(gmsh, t).mean(1)
             d = {nm: src[nm][0].query(c)[0].max() for nm in names}
             owner[t] = min(d, key=d.get)
         hs = {(2, t): h[f] for t, f in owner.items()}
@@ -149,7 +150,7 @@ def mesh(spec, folder='.'):
             for f in free:
                 v = np.unique(T3[label == f])
                 v = v[~rough[v]]
-                P[v] = _surface(P[v], stl[names[f]], Nc[f], _hermite(stl[names[f]][1], Nc[f]))
+                P[v] = _surface(P[v], stl[names[f]], _hermite(stl[names[f]][1], Nc[f]))
         V = P[T3]
         mid = (V[:, [1, 2, 0]] + V[:, [2, 0, 1]])/2
         for f, nm in enumerate(names):
@@ -172,13 +173,13 @@ def mesh(spec, folder='.'):
     return c, check(c, s['n'])
 
 
-def _triangles(gmsh, t, n):
-    """Vertices (nt, 3, 3) of the triangles of surface t (first n nodes of each element)."""
+def _triangles(gmsh, t):
+    """Vertices (nt, 3, 3) of the triangles of surface t (corner nodes of each element)."""
     _, et, nodes = gmsh.model.mesh.getElements(2, t)
     tag, xyz, _ = gmsh.model.mesh.getNodes()
     X = np.zeros((int(tag.max()) + 1, 3))
     X[tag] = xyz.reshape(-1, 3)
-    return X[nodes[0]].reshape(len(et[0]), -1, 3)[:, :n]
+    return X[nodes[0]].reshape(len(et[0]), -1, 3)[:, :3]
 
 
 def _closest(x, V, idx):
@@ -244,9 +245,9 @@ def _corners(V, angle):
     return (out/np.linalg.norm(out, axis=1)[:, None]).reshape(-1, 3, 3)
 
 
-def _surface(x, facets, Nc, M):
+def _surface(x, facets, M):
     """Points x (m, 3) moved onto the smooth surface of an STL solid: the 6-node patch of the facet under x
-    (corners, Hermite mids M of the facet edges from the corner normals Nc)."""
+    (corners, Hermite mids M of the facet edges)."""
     y, j = _onto(x, facets, index=True)
     F = facets[1][j]
     st = _bary(F[:, 0], F[:, 1], F[:, 2], y)

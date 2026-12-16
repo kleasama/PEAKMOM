@@ -220,6 +220,22 @@ def window(spec=None, loop=True):
             w.grid(row=row, column=col + 1, sticky='w', padx=3, pady=2)
             return w
 
+        def table(self, parent, cols, height, pick):
+            """Row table with headings; selecting a row calls pick."""
+            t = ttk.Treeview(parent, columns=cols, show='headings', height=height)
+            for c in cols:
+                t.heading(c, text=c)
+                t.column(c, width=80)
+            t.bind('<<TreeviewSelect>>', pick)
+            return t
+
+        def buttons(self, parent, row, items, label):
+            """Row of Add, Update selected, Remove selected buttons for one kind of item."""
+            f = ttk.Frame(parent)
+            f.grid(row=row, column=0, columnspan=4, sticky='w')
+            for t, c in zip(('Add ' + label, 'Update selected', 'Remove selected'), items):
+                ttk.Button(f, text=t, command=c).pack(side='left', padx=2)
+
         def tab_problem(self, nb):
             f = ttk.Frame(nb)
             nb.add(f, text='Problem')
@@ -231,12 +247,8 @@ def window(spec=None, loop=True):
             self.field(left, 'background eps_r', self.bg[0], 1)
             self.field(left, 'background mu_r', self.bg[1], 2)
             cols = ('r [mm]', 'material', 'eps_r', 'mu_r', 'Zs [ohm]', 'sheet', 'level')
-            self.tree = ttk.Treeview(left, columns=cols, show='headings', height=6)
-            for c in cols:
-                self.tree.heading(c, text=c)
-                self.tree.column(c, width=80)
+            self.tree = self.table(left, cols, 6, self.pick_layer)
             self.tree.grid(row=3, column=0, columnspan=4, pady=6)
-            self.tree.bind('<<TreeviewSelect>>', self.pick_layer)
             self.lv = {k: tk.StringVar(value=v) for k, v in (('r', '5'), ('material', 'dielectric'), ('eps', '2'),
                                                               ('mu', '1'), ('z', ''), ('sheet', ''), ('level', '2'))}
             self.field(left, 'radius [mm]', self.lv['r'], 4)
@@ -246,11 +258,7 @@ def window(spec=None, loop=True):
             self.field(left, 'IBC core Zs [ohm]', self.lv['z'], 8)
             self.field(left, 'sheet: R or eps,mu,S/m,mm;..', self.lv['sheet'], 9, width=24)
             self.field(left, 'icosphere level', self.lv['level'], 10, values=('0', '1', '2', '3', '4'))
-            row = ttk.Frame(left)
-            row.grid(row=11, column=0, columnspan=4, sticky='w')
-            for t, c in (('Add layer', self.add_layer), ('Update selected', self.update_layer),
-                         ('Remove selected', self.remove_layer)):
-                ttk.Button(row, text=t, command=c).pack(side='left', padx=2)
+            self.buttons(left, 11, (self.add_layer, self.update_layer, self.remove_layer), 'layer')
             self.form = tk.StringVar(value=self.g['form'])
             self.field(left, 'PEC/PMC/IBC core equation', self.form, 12, values=FORMS)
             ttk.Label(left, text='Layers run outer to inner; only the innermost may be PEC, PMC or IBC. Sheet: GIBC '
@@ -270,23 +278,15 @@ def window(spec=None, loop=True):
                                         ('pol', 'polarisation from theta-hat [deg]'))):
                 self.field(f, t, self.pw[k], i + 1).bind('<FocusOut>', lambda e: self.sketch())
             cols = ('kind', 'rho [mm]', 'phi [deg]', 'z [mm]', 'p (x,y,z)', 'amp')
-            self.dtree = ttk.Treeview(f, columns=cols, show='headings', height=5)
-            for c in cols:
-                self.dtree.heading(c, text=c)
-                self.dtree.column(c, width=80)
+            self.dtree = self.table(f, cols, 5, self.pick_dipole)
             self.dtree.grid(row=4, column=0, columnspan=4, pady=6, padx=3)
-            self.dtree.bind('<<TreeviewSelect>>', self.pick_dipole)
             self.dv = {k: tk.StringVar(value=v) for k, v in (('kind', 'e'), ('rho', '8'), ('phi', '0'), ('z', '0'),
                                                               ('p', '0,0,1'), ('amp', '1'))}
             for i, (k, t) in enumerate((('kind', 'kind (e electric, m magnetic)'), ('rho', 'rho [mm]'),
                                         ('phi', 'azimuth phi [deg]'), ('z', 'z [mm] (0: equator)'),
                                         ('p', 'moment p (complex: 1,1j,0)'), ('amp', 'amplitude [A mm or V mm]'))):
                 self.field(f, t, self.dv[k], 5 + i, values=('e', 'm') if k == 'kind' else None)
-            row = ttk.Frame(f)
-            row.grid(row=11, column=0, columnspan=4, sticky='w')
-            for t, c in (('Add dipole', self.add_dipole), ('Update selected', self.update_dipole),
-                         ('Remove selected', self.remove_dipole)):
-                ttk.Button(row, text=t, command=c).pack(side='left', padx=2)
+            self.buttons(f, 11, (self.add_dipole, self.update_dipole, self.remove_dipole), 'dipole')
 
         def tab_advanced(self, nb):
             f = ttk.Frame(nb)
@@ -321,58 +321,62 @@ def window(spec=None, loop=True):
         def layer_row(self, a):
             return (a['r'], a['material'], a['eps'], a['mu'], a.get('z', ''), a.get('sheet', ''), a['level'])
 
-        def pick_layer(self, _=None):
-            sel = self.tree.selection()
+        def pick(self, tree, key, forms):
+            """Copy the selected row of g[key] into the entry variables forms."""
+            sel = tree.selection()
             if sel:
-                a = self.g['layers'][self.tree.index(sel[0])]
-                for k in self.lv:
-                    self.lv[k].set(str(a.get(k, '')))
+                a = self.g[key][tree.index(sel[0])]
+                for k in forms:
+                    forms[k].set(str(a.get(k, '')))
+
+        def store(self, tree, key, row):
+            """Append row to g[key], or replace the selected one (tree given); layers stay outer to inner."""
+            if tree is None:
+                self.g[key].append(row)
+            else:
+                sel = tree.selection()
+                if not sel:
+                    return
+                self.g[key][tree.index(sel[0])] = row
+            if key == 'layers':
+                self.g[key].sort(key=lambda a: -a['r'])
+            self.refresh()
+
+        def remove(self, tree, key):
+            for s in tree.selection()[::-1]:
+                del self.g[key][tree.index(s)]
+            self.refresh()
+
+        def pick_layer(self, _=None):
+            self.pick(self.tree, 'layers', self.lv)
 
         def layer_form(self):
             return {k: (float(v.get()) if k == 'r' else int(v.get()) if k == 'level' else v.get())
                     for k, v in self.lv.items()}
 
         def add_layer(self):
-            self.g['layers'].append(self.layer_form())
-            self.g['layers'].sort(key=lambda a: -a['r'])
-            self.refresh()
+            self.store(None, 'layers', self.layer_form())
 
         def update_layer(self):
-            sel = self.tree.selection()
-            if sel:
-                self.g['layers'][self.tree.index(sel[0])] = self.layer_form()
-                self.g['layers'].sort(key=lambda a: -a['r'])
-                self.refresh()
+            self.store(self.tree, 'layers', self.layer_form())
 
         def remove_layer(self):
-            for s in self.tree.selection()[::-1]:
-                del self.g['layers'][self.tree.index(s)]
-            self.refresh()
+            self.remove(self.tree, 'layers')
 
         def pick_dipole(self, _=None):
-            sel = self.dtree.selection()
-            if sel:
-                d = self.g['dipoles'][self.dtree.index(sel[0])]
-                for k in self.dv:
-                    self.dv[k].set(str(d[k]))
+            self.pick(self.dtree, 'dipoles', self.dv)
 
         def dipole_form(self):
             return {k: (float(v.get()) if k in ('rho', 'phi', 'z') else v.get()) for k, v in self.dv.items()}
 
         def add_dipole(self):
-            self.g['dipoles'].append(self.dipole_form())
-            self.refresh()
+            self.store(None, 'dipoles', self.dipole_form())
 
         def update_dipole(self):
-            sel = self.dtree.selection()
-            if sel:
-                self.g['dipoles'][self.dtree.index(sel[0])] = self.dipole_form()
-                self.refresh()
+            self.store(self.dtree, 'dipoles', self.dipole_form())
 
         def remove_dipole(self):
-            for s in self.dtree.selection()[::-1]:
-                del self.g['dipoles'][self.dtree.index(s)]
-            self.refresh()
+            self.remove(self.dtree, 'dipoles')
 
         # -- state
         def collect(self):

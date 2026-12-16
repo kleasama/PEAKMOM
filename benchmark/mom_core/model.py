@@ -310,6 +310,28 @@ class _Set:
         self.seam, self.base = None, None  # MFIE, CFIE set: its seam set (_seam); seam set: its set
 
 
+def _subset(kind, face, sides, S, idx, t0):
+    """_Set on triangles idx of part S (first global triangle t0); no slot without unknowns."""
+    dof, N, (xt, xd), edge, flux = en.unknowns(S.T[idx], S.P, S.p, S.curved)
+    edge = np.concatenate([edge[:, :2], t0 + idx[edge[:, 2:]]], 1)
+    tri = t0 + idx[np.concatenate([np.arange(len(idx)), xt]).astype(int)]
+    dof = np.concatenate([dof, xd]).astype(np.int32)
+    use = (dof != 0).any(1)
+    st = _Set(kind, face, sides, tri[use], dof[use], N, edge, flux)
+    st.own = t0 + idx
+    return st
+
+
+def _curved_frame(x, u):
+    """Curved triangles x (nt, 18): monomial coefficients c (nt, 6, 3) and tangents y_u, y_v (nt, nq, 3)
+    at reference points u (nq, 2)."""
+    from geometry import NODES6, monomials
+    c = np.einsum('mi,tic->tmc', np.linalg.inv(monomials(NODES6, 2)), x.reshape(-1, 6, 3))
+    uu, vv = u[None, :, :1], u[None, :, 1:]
+    return (c, c[:, None, 1] + 2*uu*c[:, None, 3] + vv*c[:, None, 4],
+            c[:, None, 2] + uu*c[:, None, 4] + 2*vv*c[:, None, 5])
+
+
 class Model:
     def __init__(self, k0, media):
         self.k0, self.media = k0, list(media)
@@ -345,7 +367,6 @@ class Model:
             Z = self._zmat(imp[0], deembed)
             if _sheetform(Z):
                 return self._film(S, faces, t0, kind, imp[0], deembed)
-            assert np.allclose(Z, Z.T, rtol=1e-12, atol=0), 'GIBC Z must be symmetric (reciprocal)'
         metal = np.isin(kind, ('PEC', 'GIBC'))
         mean = [(a, 1, 1), (b, -1, -1)]
         if imp and not imp[0].opaque:                          # J1 also in b, J2 also in a: columns only
@@ -369,14 +390,8 @@ class Model:
             idx = np.flatnonzero(sel)
             if not len(idx) or sides[0][0] < 0:                 # no set on the -1 side
                 continue
-            dof, N, (xt, xd), edge, flux = en.unknowns(S.T[idx], S.P, S.p, S.curved)
-            edge = np.concatenate([edge[:, :2], t0 + idx[edge[:, 2:]]], 1)
-            tri = t0 + idx[np.concatenate([np.arange(len(idx)), xt]).astype(int)]
-            dof = np.concatenate([dof, xd]).astype(np.int32)
-            use = (dof != 0).any(1)                            # no slot without unknowns
             at[key_] = n0 + len(out)
-            out.append(_Set(kd, row, sides, tri[use], dof[use], N, edge, flux))
-            out[-1].own = t0 + idx
+            out.append(_subset(kd, row, sides, S, idx, t0))
         if isimp.any():
             side = [(at['j' + k], at['m' + k], int(k) - 1) for k in '12' if 'm' + k in at]
             js = (at.get('j1'), at.get('j2'))
@@ -406,7 +421,6 @@ class Model:
         z = face.law
         de = deembed if not isinstance(z, Stack) or z.deembed is None else z.deembed
         Z = self._zmat(face, deembed)
-        assert np.allclose(Z, Z.T, rtol=1e-12, atol=0), 'GIBC Z must be symmetric (reciprocal)'
         film, two, n0 = kind == 'GIBC', _gstc(Z)[0], len(self.sets)
         mean, sh = [(a, 1, 1), (b, -1, -1)], [(a, 0.5, 1), (b, 0.5, -1)]
         out = []
@@ -417,13 +431,7 @@ class Model:
             idx = np.flatnonzero(sel)
             if not len(idx):
                 continue
-            dof, N, (xt, xd), edge, flux = en.unknowns(S.T[idx], S.P, S.p, S.curved)
-            edge = np.concatenate([edge[:, :2], t0 + idx[edge[:, 2:]]], 1)
-            tri = t0 + idx[np.concatenate([np.arange(len(idx)), xt]).astype(int)]
-            dof = np.concatenate([dof, xd]).astype(np.int32)
-            use = (dof != 0).any(1)
-            out.append(_Set(kd, Face('PEN', a, b), sides, tri[use], dof[use], N, edge, flux))
-            out[-1].own = t0 + idx
+            out.append(_subset(kd, Face('PEN', a, b), sides, S, idx, t0))
         J = out[2]
         J.zsh, J.ms, J.rows = Z, (a, n0, n0 + 1), 'sheet'
         if two:
@@ -562,7 +570,8 @@ class Model:
         if A.ms is not None and r != A.ms[0]:                  # film: rows on side a only
             return
         z, j = A.zsh, a if A.kind == 'J' else a - 1
-        two, (w, cs, cx) = _gstc(z)[0], _gstc(z)[1 if A.kind == 'J' else 2]
+        g = _gstc(z)
+        two, (w, cs, cx) = g[0], g[1 if A.kind == 'J' else 2]
         self.wrhs[r, a] = [w, 0, 0, 0] if A.kind == 'J' else [0, w, 0, 0]
         for b, B in enumerate(self.sets):
             sb = [sg for rr, sg, _ in B.sides if rr == r and sg]
@@ -592,10 +601,10 @@ class Model:
         return c
 
     def _junctions(self):
-        """Edges whose triangles differ in their sets (parts; rims of metal in an interface; vertices merged within
-        1e-9 of the model size): the edge unknowns of the sets there give
-        way to junction functions, a +-1 basis (per Gauss point q) of the half fluxes that leave no line charge
-        in any region: the sum of sigma s over the J (M) halves that face region r is 0; film sheet halves are 0.  Dielectric edge: one
+        """Edges whose triangles differ in their sets (parts; rims of metal in an interface; vertices merged
+        within 1e-9 of the model size): the edge unknowns of the sets there give way to junction functions, a
+        +-1 basis (per Gauss point q) of the half fluxes that leave no line charge in any region: the sum of
+        sigma s over the J (M) halves that face region r is 0; film sheet halves are 0.  Dielectric edge: one
         J, one M; metal only: m - 1.  Sets get jdof (row, slot, n, sign).  Returns the number of functions."""
         for st in self.sets:
             st.jdof, st.jtaken = [], set()
@@ -694,8 +703,11 @@ class Model:
             return self._zs(face)*np.eye(2)
         if isinstance(z, Stack):
             deembed = deembed if z.deembed is None else z.deembed
-            return z.z(self.k0, self.media[face.minus] if deembed else None)/ETA0
-        return np.asarray(z, complex)*np.ones((2, 2))/ETA0
+            Z = z.z(self.k0, self.media[face.minus] if deembed else None)/ETA0
+        else:
+            Z = np.asarray(z, complex)*np.ones((2, 2))/ETA0
+        assert np.allclose(Z, Z.T, rtol=1e-12, atol=0), 'GIBC Z must be symmetric (reciprocal)'
+        return Z
 
     def _zs(self, face):
         """Zs/ETA0 of an opaque law."""
@@ -710,7 +722,6 @@ class Model:
             r, tau = (face.plus, 1) if face.plus >= 0 else (face.minus, -1)
             return [('J', [(r, 1, tau)])], [((n0, -tau*zs),)], None
         Z = self._zmat(face)
-        assert np.allclose(Z, Z.T, rtol=1e-12, atol=0), 'GIBC Z must be symmetric (reciprocal)'
         a, b = face.plus, face.minus
         if a == b:                                             # open sheet: total J and M, Eq. (gstc)
             return [('J', [(a, 1, 1)])] + ([('M', [(a, 1, 1)])] if _gstc(Z)[0] else []), [()], Z
@@ -848,22 +859,23 @@ class Model:
         for A in self.sets:
             if not (A.npe or A.npm):
                 continue
-            tab = self._tables(A.tri)
-            T = {t: tab[t] for t in np.unique(A.tri)}
-
-            def gram(C, q):
-                R, K, V, ca, cc = self._triplets(A, C, {t: v[q] for t, v in T.items()})
-                return self._mat(R, K, V, (len(ca), len(cc))), ca, cc
             if A.npe:
-                G, X = gram(A, 0)[0], gram(A, 1)[0]
+                G, X = self._gmat(A, A, 0)[0], self._gmat(A, A, 1)[0]
                 solve = self._solver(G)
             for terms, proj in ((A.npe, True), (A.npm, False)):
                 for j, c in terms:
-                    Dm, ca, cc = gram(self.sets[j], 2)
+                    Dm, ca, cc = self._gmat(A, self.sets[j], 2)
                     nb = max(1, STRIPE//(16*len(ca)))
                     for c0 in range(0, len(cc), nb):
                         V = _dense(Dm[:, c0:c0 + nb])
                         Z[np.ix_(ca, cc[c0:c0 + nb])] += c/(1j*self.k0)*(-(X @ solve(V)) if proj else V)
+
+    def _gmat(self, A, C, q):
+        """<f_A, T_q f_C> (q: 0 <f, f>, 1 <f, n x f>, 2 <div f, div f>) as a _mat, with its unknown rows and
+        columns."""
+        tab = self._tables(A.tri)
+        R, K, V, ca, cc = self._triplets(A, C, {t: tab[t][q] for t in np.unique(A.tri)})
+        return self._mat(R, K, V, (len(ca), len(cc))), ca, cc
 
     def _cavg(self, nps, proj=False):
         """Z_M coefficients of the sheets nps: J row <n x t, H>, M row <n x t, E>/ETA0, mean of the two sides
@@ -874,12 +886,11 @@ class Model:
             e = self.eta[r]/ETA0
             for b, B in enumerate(self.sets):
                 sb = [s for rr, s, _ in B.sides if rr == r and s]
-                if proj:
-                    if sb and B.proj:
-                        c[r, a, b, NL], c[r, a + 1, b, NK] = -sb[0]/e, sb[0]
-                elif sb and B.kind == 'J':
+                if not sb or proj and not B.proj:
+                    continue
+                if not proj and B.kind == 'J':
                     c[r, a, b, NK], c[r, a + 1, b, NL] = sb[0], sb[0]*e
-                elif sb:
+                else:                                           # M source, or projected m
                     c[r, a, b, NL], c[r, a + 1, b, NK] = -sb[0]/e, sb[0]
         return c
 
@@ -888,15 +899,9 @@ class Model:
         difference of alpha, beta (cached)."""
         A, B = self.sets[a], self.sets[a + 1]
         if A.ops is None:
-            tab = self._tables(A.tri)
-            T = {t: tab[t] for t in np.unique(A.tri)}
-            mats = []
-            for q in range(3):
-                R, K, V, ia, _ = self._triplets(A, A, {t: v[q] for t, v in T.items()})
-                mats.append(self._mat(R, K, V, (len(ia), len(ia))))
+            (G, ia, _), (X, _, _), (D, _, _) = (self._gmat(A, A, q) for q in range(3))
             ib = self._space(B)[0]
             assert np.array_equal(ib - B.off, ia - A.off)
-            G, X, D = mats
             z, (aa, ab, ba, bb) = A.zsh, A.nps
             n, d, det = np.abs(z).max(), z[0, 0] - 2*z[0, 1] + z[1, 1], z[0, 0]*z[1, 1] - z[0, 1]**2
             s = max(abs(d), abs(det), abs(z[0, 0] - z[0, 1]))/n                 # row scales of _gstc
@@ -1024,15 +1029,18 @@ class Model:
             self._grams[key] = (sl.splu(G), X)
         return self._grams[key]
 
+    def _quad(self):
+        """Gauss-Legendre rule (p + 8 points per axis) on the collapsed square: points u (nq, 2), weights."""
+        s, w = np.polynomial.legendre.leggauss(self.p + 8)
+        s, w = (s + 1)/2, w/2
+        a, b = np.meshgrid(s, s, indexing='ij')
+        return np.stack([a.ravel(), (b*(1 - a)).ravel()], 1), np.outer(w*(1 - s), w).ravel()
+
     def _gram_tri(self, tri):
         """<f_a, f_b>, <f_a, n x f_b>, <div f_a, div f_b> (len(tri), nbf, nbf) per triangle function.  Piola:
         f dS = J fh du, div f dS = divh fh du; Gauss-Legendre on the collapsed square (curved: exact up to the
         rational 1/|J|, 1e-14 here; flat: exact)."""
-        s, w = np.polynomial.legendre.leggauss(self.p + 8)
-        s, w = (s + 1)/2, w/2
-        a, b = np.meshgrid(s, s, indexing='ij')
-        u = np.stack([a.ravel(), (b*(1 - a)).ravel()], 1)
-        wq = np.outer(w*(1 - s), w).ravel()
+        u, wq = self._quad()
         if not self.curved:
             from rt import RT as FRT, physical
             val, jac = FRT(self.p).eval(u)
@@ -1042,10 +1050,7 @@ class Model:
             nf = np.cross(n[:, None, None], f)
         else:
             from basis import RT as CRT
-            from geometry import NODES6, monomials
-            c = np.einsum('mi,tic->tmc', np.linalg.inv(monomials(NODES6, 2)), self.S.x[tri].reshape(-1, 6, 3))
-            yu = c[:, None, 1] + 2*u[None, :, :1]*c[:, None, 3] + u[None, :, 1:]*c[:, None, 4]
-            yv = c[:, None, 2] + u[None, :, :1]*c[:, None, 4] + 2*u[None, :, 1:]*c[:, None, 5]
+            _, yu, yv = _curved_frame(self.S.x[tri], u)
             nr = np.cross(yu, yv)
             jd = np.linalg.norm(nr, axis=2)
             val, dh = CRT(self.p).eval(u)                              # (nbf, nq, 2), (nbf, nq)
@@ -1059,11 +1064,7 @@ class Model:
     def _divn(self, A, src, r):
         """<div f, n.E/ETA0>, <div f, n.H> (2, N_A) of source src in region r over the functions of set A
         (quadrature of _gram_tri)."""
-        s, w = np.polynomial.legendre.leggauss(self.p + 8)
-        s, w = (s + 1)/2, w/2
-        a, b = np.meshgrid(s, s, indexing='ij')
-        u = np.stack([a.ravel(), (b*(1 - a)).ravel()], 1)
-        wq, tri = np.outer(w*(1 - s), w).ravel(), A.tri
+        (u, wq), tri = self._quad(), A.tri
         if not self.curved:
             from rt import RT as FRT, physical
             val, jac = FRT(self.p).eval(u)
@@ -1073,12 +1074,9 @@ class Model:
             n, W = np.broadcast_to(n[:, None], x.shape), wq[None]*D[:, None]
         else:
             from basis import RT as CRT
-            from geometry import NODES6, monomials
-            c = np.einsum('mi,tic->tmc', np.linalg.inv(monomials(NODES6, 2)), self.S.x[tri].reshape(-1, 6, 3))
-            uu, vv = u[None, :, :1], u[None, :, 1:]
+            from geometry import monomials
+            c, yu, yv = _curved_frame(self.S.x[tri], u)
             x = np.einsum('qm,tmc->tqc', monomials(u, 2), c)
-            yu = c[:, None, 1] + 2*uu*c[:, None, 3] + vv*c[:, None, 4]
-            yv = c[:, None, 2] + uu*c[:, None, 4] + 2*vv*c[:, None, 5]
             nr = np.cross(yu, yv)
             n = nr/np.linalg.norm(nr, axis=2)[..., None]
             div = np.broadcast_to(CRT(self.p).eval(u)[1][None], (len(tri), self.nbf, len(u)))

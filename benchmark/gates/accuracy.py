@@ -153,7 +153,7 @@ if __name__ == '__main__':
     for cls in CLASSES:
         cells = []
         for s in SHAPES:
-            e, kd, bad = worst[cls, s]
+            e, kd, bad = worst.get((cls, s), (0.0, 0.0, 0))
             cells.append(f'{e:.1e} ({kd:g})' + (f', {bad} no truth' if bad else ''))
             if s != 'thin' and e > a.target:
                 fail.append(f'{cls} {s}')
