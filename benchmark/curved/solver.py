@@ -19,7 +19,7 @@ CLASSES = ('far', 'vertex', 'edge', 'self', 'near')            # code 1, 2, 3: s
 
 
 def classify(mesh, far_ratio=orders.FAR_RATIO, samples=4):
-    """Class code (nt, nt) and distance r = gap / larger diameter (nt, nt), as handbook Algorithm 5.1.
+    """Class code (nt, nt) and distance r = gap / larger diameter (nt, nt), as handbook alg:classify.
     The gap is the least distance between (samples + 1)(samples + 2)/2 points of each triangle."""
     nt = mesh.nt
     c = mesh.V.mean(1)
