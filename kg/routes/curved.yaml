@@ -7,7 +7,7 @@
         kernel/src/pm_curved.f90#pm_cpoint]
   uses: [curved.proto.geom]
 - id: curved.classify
-  is: class kind and gap ratio r of a curved pair, from chords and shared vertices
+  is: class kind and gap ratio r of a curved pair; far_ratio, far_sphere of route.classify
   doc: [tab:cv-classes]
   src: [kernel/src/pm_curved.f90#pm_cclassify, kernel/src/pm_curved.f90#pm_ckind_near]
   uses: [route.classify, curved.family]
