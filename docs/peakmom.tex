@@ -1131,7 +1131,9 @@ R^2=R_0^2+c_3+c_4,\qquad R_0^2=w^2+(\vc\rho-\vc\rho_0)^T\tilde{\vc G}(\vc\rho-\v
 $\vc u_0$ is the projection of $\vc x$ on the flat triangle of the vertices, plus four Newton steps
 \begin{equation}\vc u_0\leftarrow\vc u_0-\tilde{\vc G}^{-1}\vc b .\label{eq:cv-newton}\end{equation}
 Four steps, no convergence test (three steps leave $2\cdot10^{-6}$ in $\nabla\Phi$ at sagitta / chord 0.14,
-height 0.002). The expansion is centred ($\vc\rho_0=0$, $w^2=|\vc d_0|^2$), so $c_3$, $c_4$ are
+height 0.002). $\tilde{\vc G}$ not positive definite: at the start, restart once from the start
+clamped to $T'$; after a step, halve the step (at most 6 times); then status 2. This happens only
+for points far from $T'$ (far side of a strongly curved $T'$); the foot need not converge there (measured: blocks within $5\cdot10^{-9}$). The expansion is centred ($\vc\rho_0=0$, $w^2=|\vc d_0|^2$), so $c_3$, $c_4$ are
 homogeneous in $\vc s$ (below). The linear term $2\vc b\cdot\vc\rho$ is not in $T_Q$; the remainder
 rule takes it.
 
@@ -1488,8 +1490,8 @@ far pair, Jacobian ratio $\min|\vc j_1\times\vc j_2|/\max$ & $\ge0.6$ & 0.45 to 
 phase of $k$ & $\le0.3$ rad & $k d=8\ii$: $2.2\cdot10^{-6}$; $0.5+15\ii$: $4.3\cdot10^{-6}$\\
 thin triangles & aspect $\le12$ & vertex pairs at the widest angle miss $10^{-6}$ (Table~\ref{tab:cv-fshape});
 PIFA walls 12:1: power check $6\cdot10^{-7}$\\
-near point & height below the radius of curvature of $T'$ & $\tilde{\vc G}$ not positive definite:
-\code{INVALID\_ARGUMENT}\\
+near point & height below the radius of curvature of $T'$ & $\tilde{\vc G}$ not positive definite
+after restart and halving \eqref{eq:cv-newton}: \code{INVALID\_ARGUMENT}\\
 point on the surface & --- & not supported (finite part of $M^{-3}_{00}$ at $w=0$)\\
 series \eqref{eq:cv-series} & $|c_3+c_4|<R_0^2$ & curvature times diameter above about 1: no convergence\\
 \bottomrule
