@@ -36,5 +36,5 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: $APT update && $APT install -y gfortran cmake ninja-build python3-numpy python3-pip
-      - run: make build && pip install --break-system-packages numba
+      - run: make build && pip install --break-system-packages numba scipy
       - run: python3 benchmark/gates/independent.py --n 2 --kd 3 --seed $(date +%j)
