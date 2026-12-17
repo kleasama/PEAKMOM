@@ -62,7 +62,8 @@ def gmsh_case(size, p=1, curved=True, stl=0.1):
     c, rows = me.mesh(dict(stl='pifa.stl', k0=K, p=p, curved=curved, n=1/size, regions=[dict(name='air', eps=1)],
                            faces=faces, ports=[dict(name='feed', faces=['ground', 'strip'])]), d)
     bad = [k for k, v, f in rows if f and v]
-    assert not bad, 'mesh checks: %s' % bad
+    if bad:
+        raise ValueError('mesh checks: %s' % bad)
     return c
 
 

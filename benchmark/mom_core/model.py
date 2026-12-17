@@ -101,17 +101,22 @@ class Face:
 
     def __init__(self, type, plus=0, minus=-1, ie=None, alpha=0.5, law=None):
         ie = ie or IES[type][0]
-        assert ie in IES[type], '%s takes %s' % (type, ', '.join(IES[type]))
-        assert (law is not None) == (type == 'GIBC'), 'law for GIBC only'
+        if ie not in IES[type]:
+            raise ValueError('%s takes %s' % (type, ', '.join(IES[type])))
+        if (law is not None) != (type == 'GIBC'):
+            raise ValueError('law for GIBC only')
         self.type, self.plus, self.minus, self.ie, self.alpha, self.law = type, plus, minus, ie, alpha, law
         self.place = 'sheet' if plus == minus else 'side' if min(plus, minus) < 0 else 'wall'
         self.lawkind = None
         if type == 'GIBC':
             opaque = law.back is not None if isinstance(law, Stack) else np.ndim(law) == 0
             self.lawkind = 'opaque' if opaque else 'twoport'
-        assert max(plus, minus) >= 0, 'a face needs a region'
-        assert type != 'PEN' or self.place == 'wall', 'PEN: interface of two regions'
-        assert self.lawkind != 'twoport' or self.place != 'side', 'a two-port law needs regions on both sides'
+        if max(plus, minus) < 0:
+            raise ValueError('a face needs a region')
+        if type == 'PEN' and self.place != 'wall':
+            raise ValueError('PEN: interface of two regions')
+        if self.lawkind == 'twoport' and self.place == 'side':
+            raise ValueError('a two-port law needs regions on both sides')
 
     @property
     def opaque(self):
@@ -121,7 +126,8 @@ class Face:
     def form(self):
         """Builder of the current sets (FORMS)."""
         key = (self.type, self.lawkind, self.place, self.ie)
-        assert key in FORMS, 'no formulation for (type, law, placement, ie) = %s' % (key,)
+        if key not in FORMS:
+            raise ValueError('no formulation for (type, law, placement, ie) = %s' % (key,))
         return FORMS[key]
 
 
@@ -342,7 +348,8 @@ class Model:
     def add(self, S, face, label=None):
         """Surface S as face; its normal points to face.plus.  With label (nt,): face is a list and triangle t
         is face[label[t]] (_interface)."""
-        assert not self.parts or (S.curved, S.p) == (self.parts[0][0].curved, self.parts[0][0].p)
+        if self.parts and (S.curved, S.p) != (self.parts[0][0].curved, self.parts[0][0].p):
+            raise ValueError('all parts flat or all curved, one p')
         self.parts.append((S, [face] if label is None else list(face), None if label is None else np.asarray(label)))
         self._built = False
 
@@ -356,13 +363,17 @@ class Model:
         EFIE2 (dual: HFIE1, HFIE2) on the side sets.  An EFIE GIBC face is one all-metal interface (deembed
         True; opaque: one side may be -1, no set there)."""
         a, b = faces[0].plus, faces[0].minus
-        assert a != b and (min(a, b) >= 0 or faces[0].opaque), 'an interface needs two regions'
-        assert all((F.plus, F.minus) == (a, b) and F.ie in ('EFIE', 'PMCHWT') for F in faces), 'same regions, EFIE rows'
+        if not (a != b and (min(a, b) >= 0 or faces[0].opaque)):
+            raise ValueError('an interface needs two regions')
+        if not all((F.plus, F.minus) == (a, b) and F.ie in ('EFIE', 'PMCHWT') for F in faces):
+            raise ValueError('same regions, EFIE rows')
         kind = np.array([F.type for F in faces] + ['none'])[label]           # label -1: none (_groups)
         row = Face('PEN', a, b) if min(a, b) >= 0 else Face('PEC', a, b)
         imp = [faces[i] for i in np.unique(label) if i >= 0 and faces[i].type == 'GIBC']
-        assert len({_mkey(F) for F in imp}) <= 1, 'one GIBC law per interface call'
-        assert not imp or 'PEC' not in kind, 'PEC and GIBC in one interface call'
+        if len({_mkey(F) for F in imp}) > 1:
+            raise ValueError('one GIBC law per interface call')
+        if imp and 'PEC' in kind:
+            raise ValueError('PEC and GIBC in one interface call')
         if imp and not imp[0].opaque:
             Z = self._zmat(imp[0], deembed)
             if _sheetform(Z):
@@ -628,7 +639,8 @@ class Model:
             hit = [(t, l) for t in st.own for l in range(3) if key(t, l) in junc]
             if not hit:
                 continue
-            assert not st.proj and (st.zsh is None or st.ms), 'MFIE, CFIE GIBC or open sheet at a junction edge'
+            if st.proj or not (st.zsh is None or st.ms):
+                raise ValueError('MFIE, CFIE GIBC or open sheet at a junction edge')
             keep = np.ones(st.N + 1, bool)                    # drop the edge unknowns at junction edges
             for i, (_, _, tp, tm) in enumerate(st.edge):
                 ka = set(tv[tp]) & set(tv[tm])
@@ -706,7 +718,8 @@ class Model:
             Z = z.z(self.k0, self.media[face.minus] if deembed else None)/ETA0
         else:
             Z = np.asarray(z, complex)*np.ones((2, 2))/ETA0
-        assert np.allclose(Z, Z.T, rtol=1e-12, atol=0), 'GIBC Z must be symmetric (reciprocal)'
+        if not np.allclose(Z, Z.T, rtol=1e-12, atol=0):
+            raise ValueError('GIBC Z must be symmetric (reciprocal)')
         return Z
 
     def _zs(self, face):
@@ -1134,6 +1147,8 @@ class Model:
             if isinstance(src, Gap):
                 b += self._gap_rhs(src, order, nthreads)
                 continue
+            if not isinstance(src, (PlaneWave, Dipole)):
+                raise TypeError('source: PlaneWave, Dipole or Gap, not %s' % type(src).__name__)
             r = src.region
             V, tri = self._tested(r, src, order, nthreads)
             pos = {t: i for i, t in enumerate(tri)}
@@ -1210,7 +1225,8 @@ class Model:
                 break
         else:
             raise ValueError('gap: no interface mesh line from a to b')
-        assert all(faces[i].type in ('PEC', 'GIBC') for i in label[hit]), 'gap on metal faces'
+        if not all(faces[i].type in ('PEC', 'GIBC') for i in label[hit]):
+            raise ValueError('gap on metal faces')
         g.sides = [(faces[0].plus, 1, 1), (faces[0].minus, -1, -1)]
         xg, wg = np.polynomial.legendre.leggauss(g.ng)
         r = (1 + xg)/2                                         # edge parameter, u -> v
@@ -1265,7 +1281,8 @@ class Model:
     def _gap_rhs(self, g, order, nthreads):
         """Minus the rows of the gap line current: operator part at the cut points and ends (reciprocity), and
         half the gap field on each side (identity) on the unknowns that cross the cut."""
-        assert all(st.nps is None for st in self.sets), 'gap with a closed Stack sheet (Eq. npsheet) in the model'
+        if not all(st.nps is None for st in self.sets):
+            raise ValueError('gap with a closed Stack sheet (Eq. npsheet) in the model')
         self._bind(g)
         b = np.zeros(self.N, complex)
         G = _Set('M', Face('PEN', g.sides[0][0], g.sides[1][0]), g.sides, None, None, 0, None, None)
@@ -1300,7 +1317,8 @@ class Model:
                            if A.zsh is not None else
                            self._pair(A, G, r, [s for rr, s, _ in A.sides if rr == r][0]*sg,
                                       [t for rr, _, t in A.sides if rr == r][0], False) for A in self.sets])
-            assert not cf[:, [NL, NK]].any(), 'gap with n x rows'
+            if cf[:, [NL, NK]].any():
+                raise ValueError('gap with n x rows')
             fv = (pos[stri][:, None]*self.nbf + np.arange(self.nbf))
             v = cf[scls, L][:, None]*Lf[fv] + cf[scls, K][:, None]*Kf[fv]
             d = sdof.ravel()

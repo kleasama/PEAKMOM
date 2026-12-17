@@ -98,7 +98,8 @@ def gmsh_case(cell=1.0, eps=EPS, k0=0.195, p=1, stl=2.0, copper=0.0):
     c, rows = me.mesh(dict(stl='patch.stl', k0=k0, p=p, regions=[dict(name='air', eps=1), dict(name='sub', eps=repr(eps))],
                            faces=faces, ports=[dict(name='gap', faces=['strip_lo', 'strip_hi'], nu=GAP[2])]), d)
     bad = [k for k, v, f in rows if f and v]
-    assert not bad, 'mesh checks: %s' % bad
+    if bad:
+        raise ValueError('mesh checks: %s' % bad)
     return c
 
 

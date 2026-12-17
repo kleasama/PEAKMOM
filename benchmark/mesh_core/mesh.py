@@ -81,11 +81,13 @@ def mesh(spec, folder='.'):
         src, stl = {}, {}                                       # solid: centroid tree, facet normals; facets
         for _, t in gmsh.model.getEntities(2):
             name = gmsh.model.getEntityName(2, t)
-            assert name in faces, 'solid %r has no face entry' % name
+            if name not in faces:
+                raise ValueError('solid %r has no face entry' % name)
             V = _triangles(gmsh, t)
             src[name] = (cKDTree(V.mean(1)), np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]))
             stl[name] = (src[name][0], V)
-        assert set(src) == set(faces), 'faces without a solid: %s' % sorted(set(faces) - set(src))
+        if set(src) != set(faces):
+            raise ValueError('faces without a solid: %s' % sorted(set(faces) - set(src)))
         gmsh.model.mesh.removeDuplicateNodes()
         gmsh.model.mesh.createTopology()                       # keeps the solid boundaries
         gmsh.model.mesh.classifySurfaces(math.radians(s['angle']), True, True, math.pi)
@@ -134,7 +136,8 @@ def mesh(spec, folder='.'):
         P[v] = _snap(P[v], faces[nm].get('snap'))
     mid, ang = None, math.radians(s['angle'])
     if s['curved']:                                             # mid nodes: snap, STL facets or Hermite
-        assert s['mid'] in ('hermite', 'stl'), 'mid: hermite or stl'
+        if s['mid'] not in ('hermite', 'stl'):
+            raise ValueError('mid: hermite or stl')
         free = [f for f, nm in enumerate(names) if not faces[nm].get('snap')] if s['mid'] == 'hermite' else []
         Nc = {f: _corners(stl[names[f]][1], ang) for f in free}
         if free:                                                # smooth nodes onto the Phong surface
@@ -367,7 +370,8 @@ def _port(P, T, label, names, q):
             for u, v in ((t[1], t[2]), (t[2], t[0]), (t[0], t[1])):
                 e.setdefault((min(u, v), max(u, v)), set()).add(f)
     cut = np.array([key for key, fs in e.items() if fs == {a, b}])
-    assert len(cut), 'port %s: faces do not meet' % q['name']
+    if not len(cut):
+        raise ValueError('port %s: faces do not meet' % q['name'])
     v, n = np.unique(cut, return_counts=True)
     ends = v[n == 1]
     return dict(name=q['name'], nu=list(map(float, q.get('nu', (0, 0, 1)))), V=q.get('V', 1.0), ng=q.get('ng', 12),

@@ -56,6 +56,7 @@
   src: [benchmark/mom_core/test_engine.py]
 - id: bench.model
   is: region model; Face(type PEN, PEC, PMC, GIBC; side regions; ie; law); pair calls, J/M scatter
+  val: "bad input ValueError; unknown source TypeError"
   doc: [sec:model, tab:types, eq:rows]
   src: [benchmark/mom_core/model.py#Model, benchmark/mom_core/model.py#Face, benchmark/mom_core/engine.c#pmb_fill,
         benchmark/mom_core/engine.py#fill]

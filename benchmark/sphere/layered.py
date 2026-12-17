@@ -45,10 +45,13 @@ class LayeredSphere:
         s = {**DEFAULT, **spec}
         self.spec, self.k0 = s, s['k0']
         L = s['layers']
-        assert all(a['r'] > b['r'] for a, b in zip(L, L[1:])), 'radii must decrease'
-        assert all('material' not in a for a in L[:-1]), 'only the innermost layer may be PEC or PMC'
+        if not all(a['r'] > b['r'] for a, b in zip(L, L[1:])):
+            raise ValueError('radii must decrease')
+        if not all('material' not in a for a in L[:-1]):
+            raise ValueError('only the innermost layer may be PEC or PMC')
         self.core = L[-1].get('material')
-        assert 'sheet' not in L[-1] or not self.core, 'sheet: dielectric layers only'
+        if 'sheet' in L[-1] and self.core:
+            raise ValueError('sheet: dielectric layers only')
         z = {i: _zin(a[q]) for i, a in enumerate(L) for q in ('z', 'sheet') if q in a}
         self.z = z                                       # face impedance per layer: number, 2 x 2 or Stack
         self.zs = z.get(len(L) - 1, 0) if self.core == 'ibc' else 0
@@ -67,7 +70,8 @@ class LayeredSphere:
                 r0 = np.array([q['rho']*np.cos(f), q['rho']*np.sin(f), q.get('z', 0.0)])
                 self.sources.append(mo.Dipole(r0, [complex(v) for v in q['p']], q['kind'], complex(q.get('amp', 1.0)),
                                               self.region(r0)))
-        assert all(src.region < len(self.media) for src in self.sources), 'a dipole sits in the conducting core'
+        if not all(src.region < len(self.media) for src in self.sources):
+            raise ValueError('a dipole sits in the conducting core')
 
     def region(self, x):
         return int(np.sum(np.linalg.norm(x) < np.array(self.radii)))
@@ -116,7 +120,8 @@ class LayeredSphere:
         c, rows = me.mesh(dict(stl='layers.stl', k0=self.k0, p=s['p'], curved=s['geo'] == 'curved', n=s['n'],
                                regions=regions, faces=faces), d)
         bad = [k for k, v, f in rows if f and v]
-        assert not bad, 'mesh checks: %s' % bad
+        if bad:
+            raise ValueError('mesh checks: %s' % bad)
         return c
 
     def solve(self, threads=0):
