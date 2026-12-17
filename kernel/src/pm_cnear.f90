@@ -61,6 +61,8 @@ module pm_cnear
   real(dp), parameter :: w_min = 1.0e-150_dp
 ! Newton steps of the nearest point (3 leave grad phi 2e-6 at sagitta / chord 0.14).
   integer, parameter :: newton = 4
+! Step halvings of the nearest point when the metric is not positive definite.
+  integer, parameter :: newton_halve = 6
 ! Closest points of two quadratic maps: start grid step, Gauss-Newton steps.
   integer, parameter :: close_grid = 4, close_steps = 6
 ! Series terms (eq:cv-tq), one per column: group tg, power td of R0, powers ti of c3 and
@@ -1052,7 +1054,8 @@ contains
     real(dp) :: md(0:gmax, 0:gmax, 0:nd), hf(0:fmax, nform), r1(0:fmax, 0:4)
     real(dp) :: t(0:fmax), ab(nm, ngroup), ct(nm, nm), pmr(nm, ngroup), e
     real(dp) :: abt(0:wtop, 0:wtop, ngroup)
-    real(dp) :: dv(3)
+    real(dp) :: dv(3), up(2), du(2)
+    logical :: restart
     integer, parameter :: nch = 32
     real(dp) :: pr(nm + 2), pi(nm + 2), qr(nm + 2), qi(nm + 2)
     real(dp) :: mqv(nch, nm), ru(nch), rv(nch)
@@ -1064,7 +1067,7 @@ contains
     complex(dp) :: pm(nm), qm(nm), fac(ngroup), vd, ik, f(3), fd, yf(3), yd(3), kap
     real(dp), parameter :: corner(2, 3) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
          0.0_dp, 1.0_dp], [2, 3])
-    integer :: it, i, j, l, q, ia, ib, id, deg, n, grp, m, ngr, nt, nw, dw, nq, nv4
+    integer :: it, i, j, l, q, ia, ib, id, deg, n, grp, m, ngr, nt, nw, dw, nq, nv4, nh
     integer :: nq4, q0, nb, lb, q1, iq
     logical :: cx
 
@@ -1075,7 +1078,14 @@ contains
     b1 = dot_product(src%e(:, 1), dv)
     b2 = dot_product(src%e(:, 2), dv)
     u = [src%gi(1)*b1 + src%gi(2)*b2, src%gi(2)*b1 + src%gi(3)*b2]
-    do it = 0, newton
+    ! Metric not positive definite: at the start, restart once from the start clamped to
+    ! T'; at a step, halve the step (at most newton_halve times).
+    it = 0
+    nh = 0
+    up = u
+    du = 0
+    restart = .false.
+    do while (it.le.newton)
       y = src%c(:, 1) + u(1)*(src%c(:, 2) + u(1)*src%c(:, 4) + u(2)*src%c(:, 5)) + &
            u(2)*(src%c(:, 3) + u(2)*src%c(:, 6))
       j1 = src%c(:, 2) + 2*u(1)*src%c(:, 4) + u(2)*src%c(:, 5)
@@ -1085,12 +1095,27 @@ contains
       g12 = dot_product(j1, j2) + dot_product(d0, src%h(:, 2))
       g22 = dot_product(j2, j2) + dot_product(d0, src%h(:, 3))
       det = g11*g22 - g12*g12
-      if (.not.(g11.gt.0 .and. det.gt.0)) return
+      if (.not.(g11.gt.0 .and. det.gt.0)) then
+        if (it.eq.0 .and. .not.restart) then
+          restart = .true.
+          u = max(u, 0.0_dp)
+          if (u(1) + u(2).gt.1) u = u/(u(1) + u(2))
+          cycle
+        end if
+        if (it.eq.0 .or. nh.ge.newton_halve) return
+        nh = nh + 1
+        du = du/2
+        u = up + du
+        cycle
+      end if
       if (it.lt.newton) then
         b1 = dot_product(j1, d0)
         b2 = dot_product(j2, d0)
-        u = u - [g22*b1 - g12*b2, g11*b2 - g12*b1]/det
+        up = u
+        du = -[g22*b1 - g12*b2, g11*b2 - g12*b1]/det
+        u = u + du
       end if
+      it = it + 1
     end do
     ok = .true.
     w2 = dot_product(d0, d0)

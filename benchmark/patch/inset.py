@@ -85,22 +85,16 @@ def mesh(xs, ys, zs):
 def gmsh_case(cell=1.0, eps=EPS, k0=0.195, p=1, stl=2.0, copper=0.0):
     """Case by mesh_core: STL solids (box grid of stl mm) diel, cu and the wall strip below and above the cut
     (strip_lo, strip_hi); one interface; port between strip_lo and strip_hi (a Gap); h = cell on every face."""
-    import tempfile
     import mesh as me
     P, T, cu = mesh(*grid(stl))
     c = P[T].mean(1)
     strip = cu & np.isclose(c[:, 0], 0) & (c[:, 1] > 7) & (c[:, 1] < 9)
     part = dict(diel=~cu, cu=cu & ~strip, strip_lo=strip & (c[:, 2] < GAP[0][2]), strip_hi=strip & (c[:, 2] > GAP[0][2]))
-    d = tempfile.mkdtemp()
-    me.write_stl(os.path.join(d, 'patch.stl'), {k: P[T[s]] for k, s in part.items()})
     cond = dict(type='GIBC', law=dict(layers=[[1, 1, SIGMA, copper]], back=None)) if copper else dict(type='PEC')
     faces = {k: dict(dict(type='PEN') if k == 'diel' else cond, plus=0, minus=1, h=cell) for k in part}
-    c, rows = me.mesh(dict(stl='patch.stl', k0=k0, p=p, regions=[dict(name='air', eps=1), dict(name='sub', eps=repr(eps))],
-                           faces=faces, ports=[dict(name='gap', faces=['strip_lo', 'strip_hi'], nu=GAP[2])]), d)
-    bad = [k for k, v, f in rows if f and v]
-    if bad:
-        raise ValueError('mesh checks: %s' % bad)
-    return c
+    return me.solids({k: P[T[s]] for k, s in part.items()},
+                     dict(k0=k0, p=p, regions=[dict(name='air', eps=1), dict(name='sub', eps=repr(eps))], faces=faces,
+                          ports=[dict(name='gap', faces=['strip_lo', 'strip_hi'], nu=GAP[2])]))
 
 
 def conductor(copper=0.0):
