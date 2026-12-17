@@ -87,9 +87,6 @@ module pm_cnear
 ! Series level 0 frozen; 1 mild (source sagitta / chord <= mild_q), terms 4, 6, 14, 17,
 ! 18 out.  Terms of level lv: tset(1:tnt(lv), lv), the tng(lv) g terms first.
   real(dp), parameter :: mild_q = 0.015_dp
-! Groups 3, 7 only for R0 / largest chord below r3_ratio: farther out the forms in
-! c3 / R0^2 do not converge on T'.
-  real(dp), parameter :: r3_ratio = 0.1_dp
   integer, parameter :: tng(0:1) = [9, 7], tnt(0:1) = [24, 19]
   integer, parameter :: tset(nterm, 0:1) = reshape([ &
          1,   2,   3,   4,   5,   6,   7,   8,   9,  10,  11,  12, &
@@ -105,7 +102,7 @@ module pm_cnear
 
 ! Type definitions
 ! Source of a near pair.  Map c, flat projection (e, gi), second derivatives h, quartic
-! c4, l2 = largest chord^2.  Monomial coefficients of the weights: wf (J fh, dh; degree
+! c4.  Monomial coefficients of the weights: wf (J fh, dh; degree
 ! dg, n1 terms), wy (y x J fh, y dh; degree dk, n3 terms); fm of fh.  Remainder rule ur,
 ! wr, yr = y(ur), mv = monomials at ur; rotated: bx (lane, 4, nr) = n x J fh, div_s.
 ! Degrees lo .. hi of M^d_ab per d; series level lv; grad: g'/R wanted; rot: n x f.
@@ -114,7 +111,7 @@ module pm_cnear
     integer :: p = 0, nbf = 0, nr = 0, n1 = 0, n3 = 0, dg = 0, dk = 0, lv = 0
     logical :: grad = .false., rot = .false.
     complex(dp) :: k
-    real(dp) :: c(3, 6), e(3, 2), gi(3), h(3, 3), c4(0:4), l2
+    real(dp) :: c(3, 6), e(3, 2), gi(3), h(3, 3), c4(0:4)
     real(dp) :: wf(4, nmp, pm_max_bf), wy(6, nmp, pm_max_bf), fm(pm_max_bf, mf, 2)
     real(dp), allocatable :: ur(:, :), wr(:), yr(:, :), mv(:, :), bx(:, :, :)
     integer :: lo(0:nd), hi(0:nd)
@@ -187,8 +184,6 @@ contains
          norm2(c(:, 3) + c(:, 6)), norm2(c(:, 4) - c(:, 5) + c(:, 6))/ &
          norm2(c(:, 3) + c(:, 6) - c(:, 2) - c(:, 4)))/4
     src%lv = merge(1, 0, sq.le.mild_q)
-    src%l2 = (max(norm2(c(:, 2) + c(:, 4)), norm2(c(:, 3) + c(:, 6)), &
-         norm2(c(:, 3) + c(:, 6) - c(:, 2) - c(:, 4))))**2
     src%dg = p + merge(rot_d, 1, rot)
     src%dk = src%dg + 2
     src%n1 = (src%dg + 1)*(src%dg + 2)/2
@@ -1214,10 +1209,6 @@ contains
     end do
     fac = [cmplx(1.0_dp, 0.0_dp, dp), -src%k**2/2, src%k**4/24, &
          cmplx(-1.0_dp, 0.0_dp, dp), -src%k**2/2, src%k**4/8, -src%k**6/144]
-    if (w2.gt.r3_ratio**2*src%l2) then
-      fac(3) = 0
-      fac(7) = 0
-    end if
     pm(1:src%n1) = pmr(1:src%n1, 1) + fac(2)*pmr(1:src%n1, 2) + fac(3)*pmr(1:src%n1, 3)
     if (src%grad) qm(1:src%n3) = fac(4)*pmr(1:src%n3, 4) + fac(5)*pmr(1:src%n3, 5) + &
          fac(6)*pmr(1:src%n3, 6) + fac(7)*pmr(1:src%n3, 7)
