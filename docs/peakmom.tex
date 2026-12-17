@@ -749,7 +749,7 @@ The orders are constants (\code{pm\_moments}) that meet $10^{-6}$ for every pair
 \toprule
 route & order & value\\
 \midrule
-near & base order of the outer rule & 12\\
+near edge (\code{pm\_near\_edge}); near triangle, $r<0.01$ & base order of the outer rule & 12\\
 point & Gauss points of \code{pm\_point\_eval} & 12\\
 touching, $T=T'$ & base order $n$ & 10\\
 touching, common edge & $n$ & 14\\
@@ -770,6 +770,7 @@ $n>64$ ($\kappa_d>168$): status 2. The wedge angle (\code{touch\_order}): for a 
 \toprule
 $\kappa_d$ & $\le1$ & $\le2$ & $\le4$ & $\le8$ & $\le16$ & $>16$\\
 \midrule
+near triangle, $r\ge0.01$, base order of the outer rule & 10 & 10 & 10 & 12 & 12 & 12\\
 near remainder degree & 6 & 8 & 10 & 14 & 22 & 40\\
 far, $r<0.35$ & 24 & 24 & 24 & 26 & 28 & 28\\
 far, $0.35\le r<0.5$ & 17 & 17 & 18 & 18 & 24 & 28\\
@@ -882,7 +883,7 @@ distance $r$; far degree $D(\kappa_d,r)$; class (Alg.~\ref{alg:classify}) \tg{S}
 \node[lab,anchor=south west] (fl2l) at ($(fl1.north west)+(0,0.12)$) {each strip of 32 $\vc x_p$ \tg{R}};
 \node[fit=(fl2l)(fl1)(fe),lp] (fl2) {};
 \draw[dep] (fa)--(fb); \draw[dep] (fb)--(fl2.north-|fb); \draw[dep] (fc)--(fd); \draw[dep] (fl1)--(fe);
-\node[hd] (nh) at (5.6,0) {near: \code{pm\_near\_tri}, $n=12$};
+\node[hd] (nh) at (5.6,0) {near: \code{pm\_near\_tri}, $n=10$ or 12};
 \node[st=46mm,mS,below=of nh] (na) {\code{setup}: thin test; remainder rule on $T'$ of degree \code{frz\_rem}$(\kappa_d)$ (table slice; Gauss product above 17); $w_qN_j(\vc y_q)$ \tg{S}\rx};
 \node[st=46mm,mS,below=of na] (nb) {apex $a$; $v$-level centres \tg{S}};
 \node[st=36mm,mS,below=10mm of nb] (nc) {$u$-level centres \tg{S}};
