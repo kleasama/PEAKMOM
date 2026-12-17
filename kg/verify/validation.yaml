@@ -3,7 +3,7 @@
   is: error <= 1e-6 against order 32; good and fair triangles; kd 0.5-24; every class
   doc: [ch:accuracy, tab:limits]
   src: [benchmark/gates/accuracy.py, benchmark/curved/accuracy.py#tri]
-  val: {target: 1e-6, truth_order: 32, seeds: [1, 2, 4, 5], kd: [0.5, 3, 12, 24]}
+  val: {target: 1e-6, truth_order: 32, seeds: [1, 2, 4, 5], kd: [0.5, 3, 12, 24], arg_k_deg: [0, 15, 30, 45, 90], im_kd_full: 12}
   uses: [contract.mesh]
   reuse: true
 - id: contract.mesh
