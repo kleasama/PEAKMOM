@@ -2,11 +2,11 @@
 - id: orders.frozen
   is: one constant table per route and kd band; no ladder, no estimate, no tol
   doc: [ch:orders, tab:fixed, tab:band, fig:orders]
-  src: [kernel/src/pm_moments.f90#frz_near]
-  uses: [route.kd, contract.accuracy]
+  src: [kernel/src/pm_moments.f90#route_order, kernel/src/pm_moments.f90#far_degree]
+  uses: [orders.kd_band, contract.accuracy]
   reuse: true
 - id: orders.forced
-  is: API order > 0 forces one order on every route but the near remainder; pair 1..32, no clip
+  is: API order > 0 forces one order on every route but the near remainder; pair 1-32, above it status 2
   doc: [ch:orders, tab:args]
   src: [kernel/src/pm_moments.f90#pm_opts, kernel/src/pm_moments.f90#pm_pair_order_max]
   uses: [orders.frozen]
@@ -40,10 +40,9 @@
     r_ge_3: [5, 6, 10, 17, 24, 28]
     edge: [24, 24, 24, 24, 28, 32]
 - id: orders.kd_band
-  is: six kd bands with upper edges 1, 2, 4, 8, 16
-  doc: [tab:band]
+  is: kd = |k| dm, dm larger pair diameter; six bands, upper edges 1, 2, 4, 8, 16
+  doc: [ch:orders, tab:band]
   src: [kernel/src/pm_moments.f90#frz_kd, kernel/src/pm_moments.f90#frz_r]
-  uses: [route.kd]
   reuse: true
 - id: orders.point
   is: Gauss points of pm_point_eval

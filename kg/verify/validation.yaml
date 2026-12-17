@@ -21,11 +21,6 @@
   doc: [ch:accuracy, tab:scripts]
   src: [benchmark/gates/independent.py]
   uses: [val.reference, contract.accuracy]
-- id: val.sphere
-  is: PEC sphere EFIE, MFIE, CFIE vs Mie; ctest benchmark gates
-  doc: [tab:scripts]
-  src: [benchmark/sphere/icosphere.py#check, benchmark/sphere/mie.py]
-  reuse: true
 - id: val.instr
   is: callgrind instruction counts; 0.5 % gate vs gates/instr.json
   doc: [tab:scripts, tab:share, tab:bench]

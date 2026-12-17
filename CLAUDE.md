@@ -29,7 +29,7 @@ Galerkin MoM moments and tested blocks over flat and curved (6-node) triangles; 
 | prose | human first: short clear statements; minimum words; tables; British English; ASD-STE100 |
 | commit | `<area>: <summary>`, author Klearchos Samaras; no co-author lines |
 | change | code, `docs/peakmom.tex`, `kg/` in the same PR; CI green |
-| orders | API `order = 0`: frozen table (`orders.frozen`); `-1`: fast preset (`orders.fast`); no tol |
+| orders | API `order`: 0 frozen table (`orders.frozen`), -1 fast preset (`orders.fast`), 1-32 forced; no tol |
 | constants | quadrature rules and series terms are compile-time literals (`quad.tables`) |
 | classes | self, edge, vertex, near, far only (`route.classify`) |
 | Fortran | routine template kept: inner `implicit none`, `! Finished` + `return`; 90 columns |
