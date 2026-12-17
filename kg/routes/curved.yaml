@@ -7,7 +7,7 @@
         kernel/src/pm_curved.f90#pm_cpoint]
   uses: [curved.proto.geom]
 - id: curved.classify
-  is: class kind and gap ratio r of a curved pair, from chords and shared vertices
+  is: class kind and gap ratio r of a curved pair; far_ratio, far_sphere of route.classify
   doc: [tab:cv-classes]
   src: [kernel/src/pm_curved.f90#pm_cclassify, kernel/src/pm_curved.f90#pm_ckind_near]
   uses: [route.classify, curved.family]
@@ -47,9 +47,9 @@
         kernel/src/pm_curved.f90#pair_angle, kernel/src/pm_curved.f90#sector_cos]
   uses: [orders.frozen]
 - id: curved.near.frame
-  is: nearest points of two quadratic maps; centres, centred frame, Newton steps
-  doc: [sec:cv-near, tab:cv-fnear]
-  val: {newton_steps: 4, gap_min: 1e-6}
+  is: nearest points of quadratic maps; centres; centred frame; Newton (restart, halving)
+  doc: [sec:cv-near, tab:cv-fnear, eq:cv-newton]
+  val: {newton_steps: 4, newton_halve: 6, gap_min: 1e-6}
   src: [kernel/src/pm_cnear.f90#pm_cnear_closest, kernel/src/pm_cnear.f90#pm_cnear_tri_dist,
         kernel/src/pm_cnear.f90#pm_cnear_setup]
   uses: [curved.family, curved.proto.frame]

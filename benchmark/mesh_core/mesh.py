@@ -424,6 +424,22 @@ def report(rows):
     return '\n'.join('%-30s %10s%s' % (name, v, '  FATAL' if fatal and v else '') for name, v, fatal in rows)
 
 
+def fatal(rows):
+    """Names of the failed fatal checks."""
+    return [name for name, v, f in rows if f and v]
+
+
+def solids(parts, spec):
+    """Case of named triangle sets {name: (nt, 3, 3)} by spec (no stl key), in a temporary folder; raises on a
+    failed fatal check."""
+    d = tempfile.mkdtemp()
+    write_stl(os.path.join(d, 'case.stl'), parts)
+    c, rows = mesh(dict(spec, stl='case.stl'), d)
+    if fatal(rows):
+        raise ValueError('mesh checks: %s' % fatal(rows))
+    return c
+
+
 def demo(folder):
     """Spec of a coated PEC sphere (layered.py default) as STL solids 'coat', 'core' in folder, curved, snapped."""
     from geometry import icosphere
@@ -459,4 +475,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     c, rows = main()
-    sys.exit(1 if any(f and v for _, v, f in rows) else 0)
+    sys.exit(1 if fatal(rows) else 0)

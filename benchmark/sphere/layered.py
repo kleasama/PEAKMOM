@@ -105,24 +105,18 @@ class LayeredSphere:
 
     def gmsh_case(self):
         """Case by mesh_core: one STL solid per layer (icosphere level 3), snapped to its sphere."""
-        import tempfile
         import mesh as me
-        s, d = self.spec, tempfile.mkdtemp()
+        s = self.spec
         P, T = icosphere(3)
         L = s['layers']
-        me.write_stl(os.path.join(d, 'layers.stl'), {'L%d' % i: a['r']*P[T] for i, a in enumerate(L)})
         faces = {}
         for i, a in enumerate(L):
             F = self.face(i)
             faces['L%d' % i] = dict(type=F.type, plus=F.plus, minus=F.minus, ie=F.ie, alpha=F.alpha,
                                     law=_zout(F.law), snap=dict(sphere=[0, 0, 0, a['r']]))
         regions = [dict(name='r%d' % r, eps=repr(complex(e)), mu=repr(complex(u))) for r, (e, u) in enumerate(self.media)]
-        c, rows = me.mesh(dict(stl='layers.stl', k0=self.k0, p=s['p'], curved=s['geo'] == 'curved', n=s['n'],
-                               regions=regions, faces=faces), d)
-        bad = [k for k, v, f in rows if f and v]
-        if bad:
-            raise ValueError('mesh checks: %s' % bad)
-        return c
+        return me.solids({'L%d' % i: a['r']*P[T] for i, a in enumerate(L)},
+                         dict(k0=self.k0, p=s['p'], curved=s['geo'] == 'curved', n=s['n'], regions=regions, faces=faces))
 
     def solve(self, threads=0):
         """MoM solution; returns (model, x, times)."""

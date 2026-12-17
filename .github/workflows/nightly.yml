@@ -10,6 +10,7 @@ defaults:
     shell: bash  # pipefail: tee keeps the exit code
 env:
   APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20
+  GNU: gfortran cmake ninja-build python3-numpy
 jobs:
   # wide accuracy sweep: 45 pairs per class at kd 0.5, 3, 12, 24, seeds 1-5; independent L check
   accuracy:
@@ -17,7 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: $APT update && $APT install -y gfortran cmake ninja-build python3-numpy python3-pip
+      - run: $APT update && $APT install -y $GNU
       - run: make build && mkdir -p reports
       # exit 1: a good or fair pair above target; seeds 1-5 in parallel
       - run: |
@@ -36,6 +37,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: $APT update && $APT install -y gfortran cmake ninja-build python3-numpy python3-pip
-      - run: make build && pip install --break-system-packages numba scipy
+      - run: $APT update && $APT install -y $GNU python3-pip
+      - run: make build && pip install --break-system-packages numba
       - run: python3 benchmark/gates/independent.py --n 2 --kd 3 --seed $(date +%j)

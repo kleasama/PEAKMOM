@@ -27,44 +27,27 @@ K = 2*np.pi
 def build(size, p=1, curved=True):
     """Engine surface, masks (nt,) of vertical (wall, strip) and raised triangles, vertices on the feed line."""
     tri, feed = geo.sheets(size)
-    key = lambda q: tuple(np.round(q, 9))
-    index = {}
-    for q in tri.reshape(-1, 3):
-        index.setdefault(key(q), len(index))
-    T = np.array([[index[key(q)] for q in t] for t in tri])
-    P = geo.to_space(np.array(list(index)))
-    if curved:
-        mid = np.stack([(tri[:, (l + 1) % 3] + tri[:, (l + 2) % 3])/2 for l in range(3)], 1)
-        S = en.curved(P, T, p, mid=geo.to_space(mid))
-    else:
-        S = en.flat(P, T, p)
-    on = {i for q, i in index.items() if abs(q[0] - feed[0, 0]) < 1e-9 and q[2] == 0
-          and feed[0, 1] - 1e-9 < q[1] < feed[1, 1] + 1e-9}
-    return S, np.ptp(tri[:, :, 2], axis=1) > 0, tri[:, :, 2].max(1) > 0, on
+    P, T, mid, on = geo.weld(tri, feed)
+    S = en.curved(P, T, p, mid=mid) if curved else en.flat(P, T, p)
+    return S, np.ptp(tri[:, :, 2], axis=1) > 0, tri[:, :, 2].max(1) > 0, set(on)
 
 
 def gmsh_case(size, p=1, curved=True, stl=0.1):
     """Case by mesh_core: STL solids ground, plate, wall, strip (sheets at stl wavelengths); ground and plate
     snapped to their cylinders; port between ground and strip (a Feed); h = size, size/2 on the raised faces."""
-    import tempfile
     import mesh as me
     tri, _ = geo.sheets(stl)
     a0 = -geo.GROUND[0]/2 + geo.WALL
     flat = np.ptp(tri[:, :, 2], axis=1) == 0
     part = dict(ground=flat & (tri[:, 0, 2] == 0), plate=flat & (tri[:, 0, 2] > 0),
                 wall=~flat & np.isclose(tri[:, 0, 0], a0), strip=~flat & np.isclose(tri[:, 0, 0], a0 + geo.FEED[0]))
-    d = tempfile.mkdtemp()
-    me.write_stl(os.path.join(d, 'pifa.stl'), {k: geo.to_space(tri[s]) for k, s in part.items()})
     cyl = lambda r: dict(cylinder=[0, 0, -geo.RC, 0, 1, 0, r])
     faces = {k: dict(type='PEC', plus=0, minus=0, h=None if k == 'ground' else size/2,
                      snap=cyl(geo.RC) if k == 'ground' else cyl(geo.RC + geo.HEIGHT) if k == 'plate' else None)
              for k in part}
-    c, rows = me.mesh(dict(stl='pifa.stl', k0=K, p=p, curved=curved, n=1/size, regions=[dict(name='air', eps=1)],
-                           faces=faces, ports=[dict(name='feed', faces=['ground', 'strip'])]), d)
-    bad = [k for k, v, f in rows if f and v]
-    if bad:
-        raise ValueError('mesh checks: %s' % bad)
-    return c
+    return me.solids({k: geo.to_space(tri[s]) for k, s in part.items()},
+                     dict(k0=K, p=p, curved=curved, n=1/size, regions=[dict(name='air', eps=1)], faces=faces,
+                          ports=[dict(name='feed', faces=['ground', 'strip'])]))
 
 
 def feed(S, strip, on):
