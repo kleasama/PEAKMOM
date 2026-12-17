@@ -16,7 +16,7 @@
   src: [kernel/test/test_crot.f90]
   uses: [test.common, curved.rotated, val.curved.ref]
 - id: test.cnear
-  is: curved closest points; thin gaps at frozen and fixed orders; near literals of remainder 44
+  is: curved closest points; thin gaps; Newton start; near literals of remainder 44
   doc: [sec:cv-near]
   src: [kernel/test/test_cnear.f90]
   uses: [test.common, curved.near.frame, curved.near.outer]

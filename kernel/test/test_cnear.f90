@@ -1,7 +1,7 @@
 ! Curved near class (handbook sec:cv-near): closest points of quadratic maps against
 ! closed forms; thin gaps (stacked paraboloid sheets, sphere shells) at frozen and fixed
 ! orders; near points and pairs at the frozen orders against literals of remainder 44
-! (benchmark/curved/ prototype key).
+! (benchmark/curved/ prototype key); nearest point from a poor Newton start.
 ! Runs the checks named on the command line.
 
 program test_cnear
@@ -73,6 +73,59 @@ program test_cnear
        (-6.278068671127e+00_dp, -4.732002837295e+00_dp), &
        (1.591291577440e-01_dp, -6.185268759498e-02_dp)], [4, 5])
 
+! Newton start: random near pairs (sagitta / chord 0.11, 0.14; gap 0.1 diameter) where
+! the nearest-point search meets a metric not positive definite: T, T' of the halving
+! pair (k 8), then of the restart pair (k 0.5).
+  real(dp), parameter :: nx(3, 6, 2, 2) = reshape([ &
+       -1.9552497378905542e-01_dp, -3.4025509191060244e-01_dp, &
+       -4.6876482472447806e-01_dp, 2.9606657688116852e-03_dp, &
+       1.5989552525918782e-01_dp, -4.9211418462821975e-02_dp, &
+       -5.8192941555971189e-01_dp, 3.1593757582653648e-01_dp, &
+       1.7938854461639334e-01_dp, -2.9112092416382784e-01_dp, &
+       2.3437206940928307e-01_dp, 6.3320787942637374e-02_dp, &
+       -3.9052998636055353e-01_dp, 2.3180524863466487e-02_dp, &
+       -1.8154050582217968e-01_dp, -1.0381284303979799e-01_dp, &
+       -4.6620843275906675e-02_dp, -3.0735216015933448e-01_dp, &
+       -5.2166092685215570e-01_dp, -4.2351306669401179e-01_dp, &
+       -2.2353383763903384e-01_dp, -2.5346573553815482e-01_dp, &
+       5.1285653475802065e-02_dp, -4.6473650444780301e-01_dp, &
+       -8.5853278830196533e-01_dp, 3.8605783081220890e-01_dp, &
+       -7.0427525552843573e-01_dp, -5.5605334606227486e-01_dp, &
+       2.2827748534809045e-01_dp, -5.7094456648355152e-01_dp, &
+       -6.8656412206007134e-01_dp, -7.1718394082400258e-02_dp, &
+       -5.5561678054021413e-01_dp, -3.8433962611315936e-01_dp, &
+       -2.1086840168400633e-01_dp, -3.8927942870282634e-01_dp, &
+       3.2392818986915523e-01_dp, -4.3524255621306135e-01_dp, &
+       1.8600499481920961e-02_dp, 5.6382239671347234e-01_dp, 2.6350567797183461e-01_dp, &
+       5.0541277085500702e-01_dp, -1.0762594880932524e-01_dp, &
+       -4.7466858045029986e-01_dp, 4.4017563804224796e-01_dp, &
+       2.1509564019089317e-01_dp, -9.2666239843509884e-02_dp, &
+       4.6048352790890823e-01_dp, 1.0454497490580918e-01_dp, &
+       -4.4911857887469747e-01_dp, 2.2624244260992257e-01_dp, &
+       4.3523677297265195e-01_dp, -7.5830950384488768e-02_dp, &
+       2.5185622023351067e-01_dp, 2.3006670383593032e-02_dp, &
+       -2.2124695150282331e-02_dp, 1.2397940583157010e+00_dp, &
+       -2.6308132479057854e-02_dp, -4.3303654576661027e-01_dp, &
+       5.2987058352474592e-01_dp, -8.7427714261394340e-01_dp, &
+       -2.3599697294798706e-02_dp, 7.9834238111730604e-01_dp, &
+       -4.7117073214165978e-01_dp, -2.9691529856097609e-01_dp, &
+       7.0277808530903940e-01_dp, -4.4606875131971252e-01_dp, &
+       -1.0188804974188702e-01_dp, 1.0608649252045912e+00_dp, &
+       -2.3030859805594890e-02_dp, -3.2472489411766403e-01_dp, &
+       9.4254571054017500e-01_dp], [3, 6, 2, 2])
+  real(dp), parameter :: nk(2) = [8.0_dp, 0.5_dp]
+! Checksums sum_ab z(a, b) (a + 0.37 b) of L, nL, K, nK at order 32 (halving) and 24
+! (restart); a product rule of order 56 agrees within 2e-14.
+  complex(dp), parameter :: nref(4, 2) = reshape([ &
+       (9.613858499456e-02_dp, -6.771861890880e-02_dp), &
+       (-4.482278438470e-02_dp, -1.104968840143e-02_dp), &
+       (4.455517489045e-03_dp, -3.196187077725e-02_dp), &
+       (-1.468189886934e-02_dp, -2.316041614363e-02_dp), &
+       (-1.433661819431e+00_dp, 3.335591348713e+00_dp), &
+       (3.895289646790e-03_dp, -5.640830275268e-02_dp), &
+       (-2.596117533117e-04_dp, -3.622232908890e-05_dp), &
+       (-1.897300068529e-03_dp, -9.509877244103e-05_dp)], [4, 2])
+
   call run_checks(one)
 
 contains
@@ -93,6 +146,8 @@ contains
       call thin_sheets()
     case ('near_points')
       call near_points()
+    case ('newton_start')
+      call newton_start()
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -293,5 +348,40 @@ contains
 ! Finished
     return
   end subroutine near_points
+
+!=========================================================================================
+! Nearest point from a poor start (handbook eq:cv-newton): status 0; checksums of the
+! frozen blocks within 1e-8, fast within 1e-5 of the literals nref.
+
+  subroutine newton_start()
+    implicit none
+
+! Local variables
+    character(len=*), parameter :: what(2) = [character(len=7) :: 'halving', 'restart']
+    complex(dp) :: z(3, 3, 4), s, kk
+    real(dp) :: r(3, 3, 2), wv(3, 3), tol, sc
+    integer :: ig, io, op, st
+
+    do op = 1, 3
+      wv(op, :) = op + 0.37_dp*[1, 2, 3]
+    end do
+    do ig = 1, 2
+      kk = cmplx(nk(ig), 0.0_dp, dp)
+      do io = 0, -1, -1
+        st = cblocks(nx(:, :, 1, ig), nx(:, :, 2, ig), kk, 15, io, z, r)
+        tol = merge(1.0e-8_dp, 1.0e-5_dp, io.eq.0)
+        do op = 1, 4
+          s = sum(wv*z(:, :, op))
+          sc = max(abs(nref(op, ig)), 1.0e-3_dp*abs(nref(1, ig)))
+          call check(st.eq.0 .and. abs(s - nref(op, ig)).lt.tol*sc, &
+               'Newton start, '//merge('frozen', 'fast  ', io.eq.0)//': '//what(ig)// &
+               ': '//'L nLK nK'(2*op - 1:2*op))
+        end do
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine newton_start
 
 end program test_cnear

@@ -215,13 +215,9 @@ def compare(paths):
 # ---- Self check (ctest benchmark)
 
 def check():
+    import mie
     import peakmom as pm
-    ok = True
-
-    def gate(name, val, lim):
-        nonlocal ok
-        ok &= bool(val <= lim)
-        print(f"  {'PASS' if val <= lim else 'FAIL'}  {name}: {val:.3e} (limit {lim:.0e})")
+    gate = mie.Gate()
 
     pr = Problem(1, 1)                                 # p = 1 tables are the built-in RWG
     f = RT(1)
@@ -295,7 +291,7 @@ def check():
         write_result(os.path.join(d, 'a.txt'), dict(k0, time='exp(+jwt)'), r)
         rb = read_result(os.path.join(d, 'a.txt'))[1]
     gate('result file round trip, exp(+jwt) conjugated', np.abs(rb - r0).max()/np.abs(r0[:, 2:]).max(), 1e-11)
-    return ok
+    return gate.ok
 
 
 def main(argv=None):
