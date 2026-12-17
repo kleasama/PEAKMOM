@@ -140,6 +140,8 @@ contains
         end do
         ez = max(maxval(abs(z(:, :, :, 2)/s**2 - z(:, :, :, 1))), &
              maxval(abs(r(:, :, :, 2)/s**2 - r(:, :, :, 1))))
+        print *, what, ik, is, e/maxval(abs(x(1:6, 1:6, 1, 1))), &
+             ez/max(maxval(abs(z(:, :, :, 1))), maxval(abs(r(:, :, :, 1))))
         call check(all(st.eq.0) .and. all(sb.eq.0) .and. &
              e.le.tm*maxval(abs(x(1:6, 1:6, 1, 1))) .and. &
              ez.le.ulp*max(maxval(abs(z(:, :, :, 1))), maxval(abs(r(:, :, :, 1)))), &
