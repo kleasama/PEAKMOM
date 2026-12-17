@@ -63,20 +63,26 @@ def sheets(size):
     return np.array(tri), np.array([[af, bf, 0.0], [af, -bf, 0.0]])
 
 
-def build(size, curved=True):
-    """Mesh and the mesh vertices of the feed edges (list of vertex pairs)."""
-    tri, feed = sheets(size)
+def weld(tri, feed):
+    """Shared vertices of the sheets tri: points P and edge mid-points (nt, 3, 3) in space, triangles T, sorted
+    vertices on the feed line."""
     key = lambda q: tuple(np.round(q, 9))
     index = {}
     for q in tri.reshape(-1, 3):
         index.setdefault(key(q), len(index))
     T = np.array([[index[key(q)] for q in t] for t in tri])
-    P = to_space(np.array(list(index)))
     mid = np.stack([(tri[:, (l + 1) % 3] + tri[:, (l + 2) % 3])/2 for l in range(3)], 1)
-    mesh = Mesh(P, T, mid=to_space(mid) if curved else (P[T][:, [1, 2, 0]] + P[T][:, [2, 0, 1]])/2)
     on = [i for q, i in index.items() if abs(q[0] - feed[0, 0]) < 1e-9 and q[2] == 0
           and feed[0, 1] - 1e-9 < q[1] < feed[1, 1] + 1e-9]
-    return mesh, sorted(on), tri
+    return to_space(np.array(list(index))), T, to_space(mid), sorted(on)
+
+
+def build(size, curved=True):
+    """Mesh and the mesh vertices of the feed edges (list of vertex pairs)."""
+    tri, feed = sheets(size)
+    P, T, mid, on = weld(tri, feed)
+    mesh = Mesh(P, T, mid=mid if curved else (P[T][:, [1, 2, 0]] + P[T][:, [2, 0, 1]])/2)
+    return mesh, on, tri
 
 
 def feed_vector(space, on, tri):
