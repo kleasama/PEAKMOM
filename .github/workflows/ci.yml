@@ -64,6 +64,7 @@ jobs:
           path: dist/peakmom-linux-x64-avx2
           retention-days: 14
       - run: python3 benchmark/gates/accuracy.py --n 3
+      - run: python3 benchmark/gates/accuracy.py --n 3 --loss 45
       - run: python3 benchmark/sphere/icosphere.py --level 1 --ka 1 --form 'L,nK,L|nK'
       - run: make curved
       # C engine benchmarks, default runs

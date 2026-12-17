@@ -1,6 +1,6 @@
 """Accuracy of the default orders on a seeded corpus of tested RWG pairs (L, nL, K, nK).
 
-    python accuracy.py [--n 12] [--kd 0.5,3,12] [--target 1e-6] [--order 0] [--seed 1]
+    python accuracy.py [--n 12] [--kd 0.5,3,12] [--loss 0] [--target 1e-6] [--order 0] [--seed 1]
 
 Classes: self, edge (dihedral 20-180 deg), small-angle edge (1-20 deg), vertex, small-angle vertex (3-16 deg), near
 (gap 0.01-0.25 diam), close (gap 1e-5-1e-2), far (gap 0.26-10).  Healthy mesh: vertex pairs meet only at the
@@ -124,13 +124,15 @@ def blocks(T, S, k, order):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--n', type=int, default=12, help='pairs per class (shapes in turn)')
-    ap.add_argument('--kd', default='0.5,3,12', help='k times diameter')
+    ap.add_argument('--kd', default='0.5,3,12', help='|k| times diameter')
+    ap.add_argument('--loss', type=float, default=0.0, help='arg k in degrees (lossy medium: 0 to 90)')
     ap.add_argument('--target', type=float, default=1e-6)
     ap.add_argument('--order', type=int, default=0, help='order under test (0: default)')
     ap.add_argument('--seed', type=int, default=1)
     a = ap.parse_args()
     rng = np.random.default_rng(a.seed)
     kds = [float(x) for x in a.kd.split(',')]
+    ph = np.exp(1j*np.radians(a.loss))
     worst = {}                                        # (class, shape) -> (error, kd, untrusted truths)
     for cls in CLASSES:
         for i in range(a.n):
@@ -138,16 +140,16 @@ if __name__ == '__main__':
             T = tri(rng, shape)
             S = partner(rng, cls, T, shape)
             for kd in kds:
-                ref = blocks(T, S, kd, 32)
+                ref = blocks(T, S, kd*ph, 32)
                 w = worst.setdefault((cls, shape), [0.0, 0.0, 0])
-                if error(blocks(T, S, kd, 28), ref) > a.target/10:
+                if error(blocks(T, S, kd*ph, 28), ref) > a.target/10:
                     w[2] += 1
                     continue
-                e = error(blocks(T, S, kd, a.order), ref)
+                e = error(blocks(T, S, kd*ph, a.order), ref)
                 if e > w[0]:
                     w[:2] = e, kd
     print(f"PEAKMOM {'.'.join(map(str, pm.version()))}, order {a.order}, target {a.target:g}, {a.n} pairs a class, "
-          f"k diam {a.kd}\n")
+          f"|k| diam {a.kd}, arg k {a.loss:g} deg\n")
     print('| class | ' + ' | '.join(f'{s}: max err (k diam)' for s in SHAPES) + ' |\n|---|---|---|---|')
     fail = []
     for cls in CLASSES:
