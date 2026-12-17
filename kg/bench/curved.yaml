@@ -64,7 +64,8 @@
 - id: curved.proto.pifa
   is: conformal PIFA on a cylinder; delta gap; junction unknowns; power check
   doc: [sec:cv-pifa, tab:cv-pifa, tab:cv-zin, fig:cv-pifa, tab:cv-pifafind]
-  src: [benchmark/curved/pifa.py#solve, benchmark/curved/pifa.py#build, benchmark/curved/pifa.py#feed_vector]
+  src: [benchmark/curved/pifa.py#solve, benchmark/curved/pifa.py#build, benchmark/curved/pifa.py#weld,
+        benchmark/curved/pifa.py#feed_vector]
   uses: [curved.proto.solve, curved.proto.near]
 - id: curved.proto.figure
   is: mesh drawing (SVG, TikZ) of sphere and PIFA; pgfplots curve writer
