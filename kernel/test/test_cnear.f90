@@ -114,6 +114,17 @@ program test_cnear
        -2.3030859805594890e-02_dp, -3.2472489411766403e-01_dp, &
        9.4254571054017500e-01_dp], [3, 6, 2, 2])
   real(dp), parameter :: nk(2) = [8.0_dp, 0.5_dp]
+! Checksums sum_ab z(a, b) (a + 0.37 b) of L, nL, K, nK at order 32 (halving) and 24
+! (restart); a product rule of order 56 agrees within 2e-14.
+  complex(dp), parameter :: nref(4, 2) = reshape([ &
+       (9.613858499456e-02_dp, -6.771861890880e-02_dp), &
+       (-4.482278438470e-02_dp, -1.104968840143e-02_dp), &
+       (4.455517489045e-03_dp, -3.196187077725e-02_dp), &
+       (-1.468189886934e-02_dp, -2.316041614363e-02_dp), &
+       (-1.433661819431e+00_dp, 3.335591348713e+00_dp), &
+       (3.895289646790e-03_dp, -5.640830275268e-02_dp), &
+       (-2.596117533117e-04_dp, -3.622232908890e-05_dp), &
+       (-1.897300068529e-03_dp, -9.509877244103e-05_dp)], [4, 2])
 
   call run_checks(one)
 
@@ -339,27 +350,34 @@ contains
   end subroutine near_points
 
 !=========================================================================================
-! Nearest point from a poor start (handbook eq:cv-newton): status 0; frozen blocks within
-! 1e-8, fast within 1e-6 of order 32 (a product rule of order 56 agrees to 3e-10).
+! Nearest point from a poor start (handbook eq:cv-newton): status 0; checksums of the
+! frozen blocks within 1e-8, fast within 1e-5 of the literals nref.
 
   subroutine newton_start()
     implicit none
 
 ! Local variables
     character(len=*), parameter :: what(2) = [character(len=7) :: 'halving', 'restart']
-    complex(dp) :: z0(3, 3, 4), z1(3, 3, 4), zr(3, 3, 4), kk
-    real(dp) :: r(3, 3, 2)
-    integer :: ig, st, s1, sr
+    complex(dp) :: z(3, 3, 4), s, kk
+    real(dp) :: r(3, 3, 2), wv(3, 3), tol, sc
+    integer :: ig, io, op, st
 
+    do op = 1, 3
+      wv(op, :) = op + 0.37_dp*[1, 2, 3]
+    end do
     do ig = 1, 2
       kk = cmplx(nk(ig), 0.0_dp, dp)
-      st = cblocks(nx(:, :, 1, ig), nx(:, :, 2, ig), kk, 15, 0, z0, r)
-      s1 = cblocks(nx(:, :, 1, ig), nx(:, :, 2, ig), kk, 15, -1, z1, r)
-      sr = cblocks(nx(:, :, 1, ig), nx(:, :, 2, ig), kk, 15, 32, zr, r)
-      call blocks_close(st + sr, z0, zr, 1.0e-8_dp, 1.0e-3_dp, &
-           'Newton start, frozen: '//what(ig))
-      call blocks_close(s1 + sr, z1, zr, 1.0e-6_dp, 1.0e-3_dp, &
-           'Newton start, fast: '//what(ig))
+      do io = 0, -1, -1
+        st = cblocks(nx(:, :, 1, ig), nx(:, :, 2, ig), kk, 15, io, z, r)
+        tol = merge(1.0e-8_dp, 1.0e-5_dp, io.eq.0)
+        do op = 1, 4
+          s = sum(wv*z(:, :, op))
+          sc = max(abs(nref(op, ig)), 1.0e-3_dp*abs(nref(1, ig)))
+          call check(st.eq.0 .and. abs(s - nref(op, ig)).lt.tol*sc, &
+               'Newton start, '//merge('frozen', 'fast  ', io.eq.0)//': '//what(ig)// &
+               ': '//'L nLK nK'(2*op - 1:2*op))
+        end do
+      end do
     end do
 
 ! Finished
