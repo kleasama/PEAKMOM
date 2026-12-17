@@ -752,9 +752,9 @@ route & order & value\\
 near & base order of the outer rule & 12\\
 point & Gauss points of \code{pm\_point\_eval} & 12\\
 touching, $T=T'$ & base order $n$ & 10\\
-touching, common edge & $n$ & 14\\
+touching, common edge & $n$ & 16\\
 touching, common vertex & $n$ & 10\\
-touching, wedge below $20^\circ$ & $n$ & 22\\
+touching, wedge below $20^\circ$ & $n$ & 28\\
 plane wave & $n(\kappa_d)$, Eq.~\eqref{eq:npw} & 8 digits\\
 \bottomrule
 \end{tabular}
@@ -2068,13 +2068,15 @@ order 32; a pair is kept only if order 28 agrees with it within $10^{-7}$.
 \section{Contract}
 At the frozen orders, $\varepsilon\le10^{-6}$ for good and fair triangles, $|k|\diam$ from 0.5 to 24, in every class of \code{benchmark/gates/accuracy.py}: self, edge, small-angle edge, vertex,
 small-angle vertex, near, close and far (vertex pairs meet only at the shared vertex). Good: all angles above $15^\circ$. Fair: aspect
-ratio 3 to 20. It passes on seeds 1, 2, 4, 5 (24 pairs per class):
+ratio 3 to 20. It passes on seeds 1 to 12 (24 pairs per class; nightly: 45 pairs, seeds 1 to 5):
 \begin{lstlisting}
 python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --seed 1
 \end{lstlisting}
 Exit 1: a good or fair pair exceeds the target. Suite \code{accuracy}: frozen
 orders within $10^{-6}$ and order 32 within $10^{-8}$ of the independent reference
-(\code{kernel/test/reference.txt}, \code{reference\_point.txt}).
+(\code{kernel/test/reference.txt}, \code{reference\_point.txt}). Nightly, \code{independent.py}: $L$ of random
+good and fair pairs (edge, vertex, near, close, far; $\kappa_d=3$; seed: day of year) within $10^{-6}$ of that reference, which shares no code
+with the kernel; the gate truth (order 32) does.
 
 \section{Limits}
 \begin{table}[H]
@@ -2324,6 +2326,7 @@ folder & script & purpose\\
 \code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
 & \code{mesh.py} & STL to case with gmsh; checks (Section~\ref{sec:stl}).\\
 \code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
+& \code{independent.py} & $L$ against the independent reference (nightly).\\
 & \code{instr.py}, \code{instr.c} & Callgrind instruction counts (Table~\ref{tab:share}); baseline \code{instr.json}.\\
 & \code{bench.py} & Microseconds per pair by class.\\
 & \code{linecov.py} & Line coverage from gcov.\\

@@ -61,7 +61,7 @@ module pm_moments
 !   frz_fedge(band)          far edge rule degree (nL sums edge terms that cancel)
 ! band = 1 + count(|k| diam > frz_kd); col = 1 + count(distance/diam >= frz_r).
   integer, parameter :: frz_near = 12, frz_point = 12
-  integer, parameter :: frz_self = 10, frz_edge = 14, frz_vertex = 10, frz_narrow = 22
+  integer, parameter :: frz_self = 10, frz_edge = 16, frz_vertex = 10, frz_narrow = 28
   real(dp), parameter :: frz_angle = 20.0_dp
 ! Degrees per radian.
   real(dp), parameter :: deg_rad = 57.295779513082320877_dp
