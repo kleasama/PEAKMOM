@@ -223,6 +223,11 @@ def _dense(M):
     return M.toarray() if hasattr(M, 'toarray') else M
 
 
+def _span(i):
+    """Slice of the sorted indices i if they are consecutive (a view of Z, no gather), else i."""
+    return slice(int(i[0]), int(i[-1]) + 1) if len(i) and i[-1] - i[0] == len(i) - 1 else i
+
+
 def _mkey(F):
     """Metal key of a face: (type, law) for PEC, GIBC; None for PEN, PMC."""
     if F.type not in ('PEC', 'GIBC'):
@@ -776,7 +781,7 @@ class Model:
         nps = [a for a, A in enumerate(self.sets) if A.nps is not None]
         c2 = self.cproj if pro else self._cavg(nps)            # stripe coefficients: m fields, else mean fields
         cw, cs = (self._cavg(nps, True), self._cavg(nps)) if pro and nps else (None, None)
-        zero, sec = np.zeros_like(self.coef), np.zeros(2)
+        sec = np.zeros(2)
         for r in range(len(self.k)):
             rows = np.zeros((len(self.k), 2), np.int32)
             if not (c2[r].any() or (cs is not None and (cw[r].any() or cs[r].any()))):
@@ -788,18 +793,15 @@ class Model:
                 rmap = np.full(self.N, -1, np.int32)
                 rmap[u] = np.arange(len(u))
 
-                def stripe(cf):
-                    st = np.zeros((len(u), self.N), complex, order='F')
-                    return st, en.fill(Z, self.S, self.k, self.slots, cf, order, nthreads, None, st, rows, rmap)
-                st, t = stripe(np.concatenate([self.coef, c2], -1))
-                sec += t
+                cf = [self.coef, c2] + ([cw, cs] if pro and nps else [])
+                st = [np.zeros((len(u), self.N), complex, order='F') for _ in cf[1:]]
+                sec += en.fill(Z, self.S, self.k, self.slots, np.concatenate(cf, -1), order, nthreads, None, st,
+                               rows, rmap)                         # one pass: Z and every stripe
                 if pro:                                            # Z_J += c Z_M G^-1 X
-                    self._project(Z, st, u)
+                    self._project(Z, st[0], u)
                 if pro and nps:                                    # sheet mean fields with m projected
-                    W, t1 = stripe(np.concatenate([zero, cw], -1))
-                    st, t2 = stripe(np.concatenate([zero, cs], -1))
-                    self._project(st, W)
-                    sec += np.add(t1, t2)
+                    self._project(st[2], st[1])
+                st = st[-1]
                 for a in nps:
                     self._npsheet(Z, a, st, u)
         for a in nps:
@@ -938,11 +940,15 @@ class Model:
             E = np.zeros((len(rows), len(k)), complex)
             E[np.searchsorted(rows, u[k]), np.arange(len(k))] = 1
             M = -2*cd*(D @ solve(E))                           # De (Dm) per stripe row
-            XM = X @ solve(M)
+            r = np.r_[rd, rx]
+            o = np.argsort(r)
+            P, r = np.vstack([wd*M, wx*(X @ solve(M))])[o], _span(r[o])
+            nb = min(self.N, max(1, STRIPE//(16*len(P))))
+            buf = np.empty((len(P), nb), complex, order='F')
             for c0 in range(0, self.N, nb):
-                S = st[k, c0:c0 + nb]
-                Z[rd, c0:c0 + nb] += wd*(M @ S)
-                Z[rx, c0:c0 + nb] += wx*(XM @ S)
+                c1 = min(c0 + nb, self.N)
+                np.matmul(P, st[k, c0:c1], out=buf[:, :c1 - c0])
+                Z[r, c0:c1] += buf[:, :c1 - c0]
 
     def _nprhs(self, a, h):
         """Right-hand side parts (J rows, M rows) of _npsheet: h = (<div t, div Delta_i>, <div t, div Sigma_i>)

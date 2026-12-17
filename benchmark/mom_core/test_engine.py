@@ -367,6 +367,23 @@ class Rotated(unittest.TestCase):
         with self.assertRaises(ValueError):
             en.fill(Y, S, [K], sl, c, Z2=np.zeros((2, S.N), complex, order='F'), rmap=np.arange(S.N))
 
+    def test_fill_several(self):
+        """Several Z2 in one pass equal one fill each (bitwise); a stripe with zero coefficients stays zero."""
+        S = SURF['c2']
+        sl = [(np.arange(S.nt), np.zeros(S.nt, int), S.dof)]
+        c = np.zeros((1, 1, 1, 30), complex)
+        c[..., 0], c[..., 12], c[..., 15], c[..., 18] = 1.0, 0.3, 1j, 2.0
+        Z, A, B, C = (np.zeros((S.N, S.N), complex, order='F') for _ in range(4))
+        en.fill(Z, S, [K], sl, c, Z2=[A, B, C])
+        for i, z in enumerate((A, B, C)):
+            Y, Y2 = (np.zeros((S.N, S.N), complex, order='F') for _ in range(2))
+            en.fill(Y, S, [K], sl, np.concatenate([c[..., :12], c[..., 12 + 6*i:18 + 6*i]], -1), Z2=Y2)
+            self.assertTrue(np.array_equal(Y, Z) and np.array_equal(Y2, z))
+        self.assertFalse(C.any())
+        self.assertGreater(np.abs(B).max(), 0.1*np.abs(Z).max())
+        with self.assertRaises(ValueError):
+            en.fill(Z, S, [K], sl, c, Z2=[A, np.zeros((2, S.N), complex, order='F')])
+
 
 class Threads(unittest.TestCase):
     def test_solve_follows_engine(self):
