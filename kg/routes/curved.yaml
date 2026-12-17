@@ -61,7 +61,7 @@
 - id: curved.near.series
   is: literal binomial series of R^n; potentials A, Phi, grad Phi, C of a near point
   doc: [eq:cv-potl, tab:cv-mild, tab:cv-instr]
-  val: {series_terms: 24, mild_q: 0.015, mild_terms: 19, r3_ratio: 0.1, remainder: "8 to 24"}
+  val: {series_terms: 24, mild_q: 0.015, mild_terms: 19, remainder: "8 to 24"}
   src: [kernel/src/pm_cnear.f90#pm_cnear_potentials, kernel/src/pm_cnear.f90#pm_cnear_monomials]
   uses: [curved.near.moments, curved.proto.series]
 - id: curved.near.outer
