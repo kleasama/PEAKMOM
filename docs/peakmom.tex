@@ -368,8 +368,8 @@ The entries are pure: no state, no initialisation call, no thread; call them fro
 \toprule
 level & triangles & pairs & $10^3$ instr./pair & 1 thread & 2 threads & 4 threads\\
 \midrule
-2 & 320 & 102\,400 & 160 & 1.14\,s & 2.13$\times$ & 3.56$\times$\\
-3 & 1\,280 & 1\,638\,400 & --- & 8.06\,s & 2.19$\times$ & 3.88$\times$\\
+2 & 320 & 102\,400 & 170 & 0.76\,s & 2.0$\times$ & 4.0$\times$\\
+3 & 1\,280 & 1\,638\,400 & --- & 5.24\,s & 2.1$\times$ & 4.1$\times$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -433,11 +433,12 @@ No $i_4$: the exterior and interior traces cancel.
 \code{benchmark/examples}: bistatic RCS of a $1\lambda\times1\lambda$ PEC plate by RWG Galerkin EFIE, in C, C++,
 Fortran, Python and MATLAB/Octave; \code{ctest} runs each. \code{plate.py} runs installed or from the checkout. Each file lists its run line, expected output and comments 1--6 (steps):
 \begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\topsep}{0pt}
-\item The caller meshes the plate. RWG unknown $n$ is a row of a sparse matrix $\mathsf T$ with $+1$, $-1$ at the two half-RWG slots $3t+a$ of interior edge $n$.
-\item Each ordered pair: $L[t,s]$ = \code{tested\_pair(vt, vs, k)}, $3\times3$ (C: OpenMP, Section~\ref{sec:threads}).
-\item $Z=\eta\,\mathsf T\,L\,\mathsf T^T$; solve $ZI=V$.
-\item $V$ from \code{pw\_moments}: $E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$ per triangle, summed by $\mathsf T$.
-\item Far field: same moments at $\hat{\vc d}=-\hat{\vc r}$.
+\item Mesh: the caller's; each triangle is nine doubles.
+\item Unknowns: RWG $n$ is a row of a sparse $\mathsf T$, $+1$, $-1$ at the half-RWG slots $3t+a$ of interior edge $n$.
+\item Pair blocks: $L[t,s]$ = \code{tested\_pair(vt, vs, k)}, $3\times3$ (C: OpenMP, Section~\ref{sec:threads}).
+\item System: $Z=\eta\,\mathsf T\,L\,\mathsf T^T$; solve $ZI=V$.
+\item Excitation: $V$ from \code{pw\_moments}, $E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$, summed by $\mathsf T$.
+\item RCS: the step-5 moments at $\hat{\vc d}=-\hat{\vc r}$.
 \end{enumerate}
 
 %======================================================================================
@@ -1003,20 +1004,20 @@ Quadrature: \code{pm\_pair\_moments}, \code{pm\_point\_eval}, \code{pm\_pw\_eval
 \toprule
 class & $|k|\diam$ & $10^3$ instr. & quadrature & compose & black box\\
 \midrule
-self & 2.4 & 61 & 84.0\% & 6.0\% & 10.1\%\\
-self & 24 & 104 & 90.7\% & 3.5\% & 5.8\%\\
-edge & 2.4 & 1\,622 & 99.2\% & 0.5\% & 0.3\%\\
-edge & 24 & 4\,984 & 99.8\% & 0.1\% & 0.1\%\\
-vertex & 2.4 & 3\,678 & 99.7\% & 0.2\% & 0.1\%\\
-vertex & 24 & 22\,169 & 99.9\% & 0.0\% & 0.0\%\\
-near & 2.4 & 17\,588 & 99.9\% & 0.0\% & 0.1\%\\
-near & 24 & 232\,265 & 100.0\% & 0.0\% & 0.0\%\\
-far & 2.4 & 140 & 90.5\% & 4.6\% & 4.9\%\\
-far & 24 & 3\,902 & 99.7\% & 0.2\% & 0.2\%\\
-point & 2.4 & 336 & 99.8\% & 0.0\% & 0.2\%\\
-point & 24 & 3\,639 & 100.0\% & 0.0\% & 0.0\%\\
-plane wave & 2.4 & 9 & 97.9\% & 0.0\% & 2.1\%\\
-plane wave & 24 & 31 & 99.4\% & 0.0\% & 0.6\%\\
+self & 2.4 & 69 & 83.9\% & 5.8\% & 10.4\%\\
+self & 24 & 128 & 91.3\% & 3.1\% & 5.6\%\\
+edge & 2.4 & 2\,241 & 99.4\% & 0.4\% & 0.3\%\\
+edge & 24 & 7\,980 & 99.8\% & 0.1\% & 0.1\%\\
+vertex & 2.4 & 4\,860 & 99.7\% & 0.2\% & 0.1\%\\
+vertex & 24 & 29\,267 & 100.0\% & 0.0\% & 0.0\%\\
+near & 2.4 & 13\,961 & 99.9\% & 0.1\% & 0.1\%\\
+near & 24 & 245\,195 & 100.0\% & 0.0\% & 0.0\%\\
+far & 2.4 & 147 & 90.1\% & 4.8\% & 5.1\%\\
+far & 24 & 4\,113 & 99.6\% & 0.2\% & 0.2\%\\
+point & 2.4 & 401 & 99.8\% & 0.0\% & 0.2\%\\
+point & 24 & 4\,434 & 100.0\% & 0.0\% & 0.0\%\\
+plane wave & 2.4 & 10 & 98.2\% & 0.0\% & 1.8\%\\
+plane wave & 24 & 36 & 99.5\% & 0.0\% & 0.5\%\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1430,8 +1431,7 @@ near, slit in one surface, gap 0.02 to 0.0005, aspect 1 and 12 & $4\cdot10^{-7}$
 \bottomrule
 \end{tabular}
 \end{table}
-Four blocks, $\kappa_d$ 0.5 to 16, $p=1$; reference: 22 to 34 points per variable. Error: largest, relative
-to the largest entry of the block (at least $10^{-3}$ of \code{L}).
+Four blocks, $\kappa_d$ 0.5 to 16, $p=1$; reference: 22 to 34 points per variable; block error (Table~\ref{tab:cv-terms}).
 
 \section{Frozen orders, range and accuracy}
 \label{sec:cv-orders}
@@ -2319,7 +2319,7 @@ folder & script & purpose\\
 \code{sphere} & \code{icosphere.py} & PEC sphere against Mie (Table~\ref{tab:benchmarks}).\\
 & \code{layered.py} & Layered sphere against \code{series.py} (Section~\ref{sec:layered}).\\
 & \code{wizard.py} & Window for the layered sphere (Section~\ref{sec:wizard}).\\
-& \code{mie.py} & Mie series.\\
+& \code{mie.py}, \code{series.py} & Mie series; layered-sphere series.\\
 \code{pifa} & \code{conformal.py} & Conformal PIFA (Section~\ref{sec:pifa}).\\
 \code{patch} & \code{inset.py} & Inset-fed patch (Section~\ref{sec:patch}).\\
 \code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
@@ -2570,7 +2570,7 @@ sheet $\vc J_s$, $\vc M_s$ & GIBC film ($c\ge1$) inner edges & $\tfrac12,\tfrac1
 \subsection{Faces and open sheet}
 \code{GIBC} faces (\code{Face('GIBC', plus, minus, ie, law=)}): opaque law (IBC), $\vc E_t=Z_s\hat{\vc n}_s\times\vc H$
 (Leontovich); two-port law (GIBC below), $\vc E_{t,a}=Z_{11}\vc J_a+Z_{12}\vc J_b$, $\vc E_{t,b}=Z_{21}\vc J_a+Z_{22}\vc J_b$
-($\vc J$: outward current of the side). CFIE, MFIE faces (EFIE faces and interfaces: IBC Eq.~\eqref{eq:ifimp}, GIBC Eq.~\eqref{eq:select}) have no $\vc M$ unknowns: $\vc M$ of side $s$ is a map of the $\vc J$ sets,
+($\vc J$: outward current of the side). $\vc M$ of side $s$ is a map of the $\vc J$ sets,
 \begin{equation}
 \vc m_s=\sum_jc_{sj}\,\hat{\vc n}\times\vc J_j,\qquad c_{sj}=-\tau_sZ_{sj}/\eta_0\quad(\text{IBC: }Z=Z_s).
 \label{eq:ibcM}
@@ -2592,7 +2592,8 @@ $\hat{\vc n}\times\vc t$ test, no twin):
 \end{equation}
 ($Z$ over $\eta_0$, $\vc M$ over $\eta_0$; each row over its largest coefficient). $Z=c\,[1,1;1,1]$
 (resistive sheet): one set $\vc J$, row $\vc E_a=c\,\vc J$ ($Z=0$: PEC sheet). Identity terms on $i_{4nK}$ ($\langle\vc t,\vc J\rangle$)
-and $i_{4K}$ ($\langle\vc t,\hat{\vc n}\times\vc M\rangle$). Junction edges refused. EFIE faces use RT $\vc M$ unknowns with Gram rows (Eq.~\eqref{eq:ifimp}): all operators of an RT source are exact; rims are junctions. CFIE, MFIE faces project $\vc m$ (Eq.~\eqref{eq:ibcP}), same library call: the H row needs $L(\hat{\vc n}\times\vc f)$, the kernel source has no edge line charges, and with them the line--line terms diverge (log), as $\hat{\vc n}\times$RT is not div-conforming.
+and $i_{4K}$ ($\langle\vc t,\hat{\vc n}\times\vc M\rangle$). Junction edges refused.
+\paragraph{Projection.} CFIE, MFIE faces project $\vc m$, not $\hat{\vc n}\times\vc J$ itself: the H row needs $L(\hat{\vc n}\times\vc f)$, and $\hat{\vc n}\times$RT is not div-conforming (its line--line terms diverge as log).
 \begin{equation}
 \vc m_s\approx\sum_j c_{sj}\,\mathbf G^{-1}\mathbf X\,\vc j_j,\qquad
 G_{mn}=\langle\vc f_m,\vc f_n\rangle,\quad X_{mn}=\langle\vc f_m,\hat{\vc n}\times\vc f_n\rangle,
@@ -2769,8 +2770,7 @@ come from the mean fields $\bar{\vc E}$, $\bar{\vc H}$ (mean of the two side lim
 \end{equation}
 with $\delta\vc E$, $\delta\vc H$ of Eq.~\eqref{eq:npol}. $\hat{\vc n}\times\bar{\vc H}$, $\hat{\vc n}\times\bar{\vc E}$: RT projection
 $G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the missing scalar part of $nL$ is a surface
-curl, no divergence); one more coefficient set in the same fill (stripe of $Z_M$; beside a CFIE, MFIE impedance face two
-more stripes of the sheet rows, with its projected $\vc m$, Eq.~\eqref{eq:ibcP}; one pass). Incident part exact (\code{\_divn}): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
+curl, no divergence); one more stripe in the same fill (Row stripes). Incident part exact (\code{\_divn}): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
 At a rim the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there;
 it applies to closed impedance surfaces only (\code{\_closed}, per part).
 \begin{table}[H]
@@ -2826,10 +2826,9 @@ shielding rim, $1+2\cdot10^4i$ & $2.2\cdot10^{-2}$ / $2.8\cdot10^{-2}$; $2.5\cdo
 \end{table}
 A rim edge keeps the impedance on its GIBC half: dropping it costs a factor 1.3--13. PEC faces always take the PEC
 form; GIBC $Z\to0$ is a check only.
-Unit sphere, $k_0=1.3$, against the exact shell (far field):
 \begin{table}[H]
 \centering
-\caption{Normal-polarisation term (Eq.~\eqref{eq:npol}): far-field error against the exact shell. Series:
+\caption{Normal-polarisation term (Eq.~\eqref{eq:npol}): far-field error against the exact shell, unit sphere, $k_0=1.3$. Series:
 sheet in the series (no mesh). MoM: closed interface or open form (Eq.~\eqref{eq:npsheet}),
 curved $p=2$, level 1 (test \code{model}).}\label{tab:npol}
 \small
@@ -2852,11 +2851,10 @@ coat on PEC (IBC) $\mu_r=4$ & 0.05 & 0.16 & $8.9\cdot10^{-3}$ & $8.2\cdot10^{-3}
 TL alone: error about $0.4/\varepsilon_r$, the same for any $t$. With Eq.~\eqref{eq:npol}: $O(t)$ (shell), $O(t^2)$ (coat on PEC).
 Test \code{model}: Stack limits (Leontovich, thick layer, thin sheet, reciprocity, reversal); IBC, IBC stack,
 GIBC, open sheet against the series; closed Stack sheet (open form) against the exact shell; open lossless
-asymmetric cap: optical theorem, reciprocity ($10^{-15}$); $Z=0$ sheet = PEC sheet, $\vc M=0$; CFIE, MFIE flat and curved $p=1$--3; zero impedance equals PEC (bitwise). Unit sphere, $k_0=1.3$, curved $p=2$,
-far-field error:
+asymmetric cap: optical theorem, reciprocity ($10^{-15}$); $Z=0$ sheet = PEC sheet, $\vc M=0$; CFIE, MFIE flat and curved $p=1$--3; zero impedance equals PEC (bitwise).
 \begin{table}[H]
 \centering
-\caption{Impedance faces against the series (Section~\ref{sec:layered}); EFIE faces by Eqs.~\eqref{eq:ifimp}, \eqref{eq:npol}.}\label{tab:ibc}
+\caption{Impedance faces against the series (Section~\ref{sec:layered}): far-field error, unit sphere, $k_0=1.3$, curved $p=2$; EFIE faces by Eqs.~\eqref{eq:ifimp}, \eqref{eq:npol}.}\label{tab:ibc}
 \begin{tabular}{@{}lccc@{}}
 \toprule
 case & level 1 & level 2 & level 3\\
@@ -3411,29 +3409,29 @@ same magnitude). $e_{dB}$, $e_F$ of \eqref{eq:benchErr}.
 \toprule
 mode & orders & $\mu$s per pair & entry error & $e_{dB}$ & $e_F$\\
 \midrule
-\code{L} & frozen & 1.93 & $<10^{-6}$ & 0.0910 & 0.0113\\
- & fast & 1.07 & $3.6\cdot10^{-4}$ & 0.0913 & 0.0113\\
-\code{nK} & frozen & 3.48 & $<10^{-6}$ & 0.1895 & 0.0264\\
- & fast & 1.48 & $7.6\cdot10^{-6}$ & 0.1898 & 0.0265\\
-\code{L|nK} & frozen & 3.95 & $<10^{-6}$ & 0.1380 & 0.0160\\
- & fast & 1.70 & $9.2\cdot10^{-5}$ & 0.1380 & 0.0160\\
+\code{L} & frozen & 1.76 & $<10^{-6}$ & 0.0910 & 0.0113\\
+ & fast & 1.05 & $3.6\cdot10^{-4}$ & 0.0913 & 0.0113\\
+\code{nK} & frozen & 3.22 & $<10^{-6}$ & 0.1895 & 0.0264\\
+ & fast & 1.63 & $7.6\cdot10^{-6}$ & 0.1898 & 0.0265\\
+\code{L|nK} & frozen & 3.18 & $<10^{-6}$ & 0.1380 & 0.0160\\
+ & fast & 1.81 & $9.2\cdot10^{-5}$ & 0.1380 & 0.0160\\
 \bottomrule
 \end{tabular}
 \end{table}
 \begin{table}[H]
 \centering
 \caption{Fast preset under stress.}\label{tab:faststress}
-Setting: 1 thread. Entry error against order 32 (plates) or frozen (sphere); RCS: RMS dB of the fast far field against
+Setting: 1 thread; plate times of release 1.0.0. Entry error against order 32 (plates) or frozen (sphere); RCS: RMS dB of the fast far field against
 frozen (sphere) or order 32 (plates).
 \begin{tabular}{@{}p{70mm}rrrr@{}}
 \toprule
 case & \multicolumn{2}{c}{$\mu$s per pair} & entry & RCS\\
  & frozen & fast & error & change [dB]\\
 \midrule
-sphere level 4, $ka=12$, \code{L|nK} (reaches 3-point band) & 2.54 & 1.39 & $9.9\cdot10^{-5}$ & 0.0001\\
-sphere level 3, $ka=2.744$ (resonance), \code{L} & 1.98 & 1.03 & $3.5\cdot10^{-4}$ & 0.0001\\
-\quad \code{nK} & 3.39 & 1.50 & $7.6\cdot10^{-6}$ & 0.0046\\
-\quad \code{L|nK} & 3.41 & 1.78 & $8.7\cdot10^{-5}$ & 0.0001\\
+sphere level 4, $ka=12$, \code{L|nK} (reaches 3-point band) & 2.11 & 1.39 & $9.9\cdot10^{-5}$ & 0.0001\\
+sphere level 3, $ka=2.744$ (resonance), \code{L} & 1.71 & 1.13 & $3.5\cdot10^{-4}$ & 0.0001\\
+\quad \code{nK} & 3.49 & 1.61 & $7.6\cdot10^{-6}$ & 0.0046\\
+\quad \code{L|nK} & 3.42 & 1.87 & $8.7\cdot10^{-5}$ & 0.0001\\
 plate $1\lambda$, $10\times100$ cells, aspect 10, \code{L} & 9.30 & 1.27 & $7.2\cdot10^{-3}$ & 0.0009\\
 plate $1\lambda$, $5\times200$ cells, aspect 40, \code{L} & 21.63 & 2.43 & $4.4\cdot10^{-2}$ & 0.0019\\
 \bottomrule
