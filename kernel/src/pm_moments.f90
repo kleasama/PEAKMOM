@@ -70,7 +70,7 @@ module pm_moments
   real(dp), parameter :: frz_r(6) = [0.35_dp, 0.5_dp, 0.75_dp, 1.0_dp, 1.5_dp, 3.0_dp]
   integer, parameter :: frz_far(6, 7) = reshape([24, 24, 24, 26, 28, 28, &
        17, 17, 18, 18, 24, 28, 13, 13, 14, 17, 24, 28, 10, 12, 12, 17, 24, 28, &
-       9, 9, 10, 17, 24, 28, 8, 8, 10, 17, 24, 28, 6, 8, 10, 17, 24, 28], [6, 7])
+       9, 9, 10, 17, 24, 28, 8, 8, 10, 17, 24, 28, 5, 6, 10, 17, 24, 28], [6, 7])
   integer, parameter :: frz_fedge(6) = [24, 24, 24, 24, 28, 32]
 ! Routes of route_order.
   integer, parameter :: route_near = 1, route_rem = 2, route_point = 3
