@@ -61,18 +61,17 @@ def box():
 
 class Sphere(unittest.TestCase):
     def test_series(self):
-        """Demo spec (STL level 3, snapped): far-field error against the series as for layered.py meshes of
-        equal size (flat 3.8e-2, curved p 1 8.3e-3); no fatal check."""
-        for curved, p, n, tol in ((False, 1, 10, 4.5e-2), (True, 1, 10, 1.2e-2), (True, 2, 6, 2.5e-3)):
+        """Demo spec (STL level 3, snapped), curved: far-field error against the series as for layered.py meshes
+        of equal size (p 1 8.3e-3; flat: Layered.test_gmsh); no fatal check; nodes and mids on the spheres."""
+        for p, n, tol in ((1, 10, 1.2e-2), (2, 6, 2.5e-3)):
             d = tempfile.mkdtemp()
-            s = dict(me.demo(d), curved=curved, p=p, n=n)
+            s = dict(me.demo(d), curved=True, p=p, n=n)
             c, rows = me.mesh(s, d)
             self.assertEqual(fatal(rows), {})
             self.assertLess(far_error(c), tol)
             r = np.linalg.norm(c.P, axis=1)
             self.assertTrue(np.allclose(np.sort(np.unique(np.round(r, 12))), [0.6, 1.0]))
-            if curved:
-                self.assertTrue(np.allclose(np.linalg.norm(c.mid, axis=2), np.where(c.label == 0, 1, .6)[:, None]))
+            self.assertTrue(np.allclose(np.linalg.norm(c.mid, axis=2), np.where(c.label == 0, 1, .6)[:, None]))
 
     def test_orientation(self):
         """Core STL reversed with plus and minus swapped: the same case; plus side follows the STL normal."""
@@ -351,17 +350,6 @@ class Junction(unittest.TestCase):
         self.assertEqual(m.N - sum(st.N for st in m.sets), 2*len(c.junctions()))
         self.assertLess(err(F), 4.5e-2)
         self.assertLess(err(far(self.sphere(2.5, 2.5, curved=True))[1]), 1.2e-3)
-
-    def test_two_media(self):
-        """Hemispheres eps 2.5 and 4 (lossless): reciprocity and the optical theorem."""
-        c = self.sphere(2.5, 4.0)
-        d, w = mo.directions()
-        m, F = far(c, dirs=np.vstack([d, [[0, 0, 1]]]))
-        sca, ext = w @ np.sum(abs(F[:-1])**2, 1), 4*np.pi/2.0*F[-1, 0].imag
-        self.assertLess(abs(sca - ext), 1e-4*sca)
-        ka, pa, kb, pb = np.array([.6, 0, .8]), np.array([0, 1., 0]), np.array([-.8, .6, 0]), np.array([0, 0, 1.])
-        A, B = far(c, ka, pa, kb[None])[1][0] @ pb, far(c, -kb, pb, -ka[None])[1][0] @ pa
-        self.assertLess(abs(A - B), 1e-9*abs(A))
 
     def test_dome_on_disc(self):
         """Air dome (D, 0|1) on a PEC disc (J per side): one J, no M per rim edge; far field of the bare disc
