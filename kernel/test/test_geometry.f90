@@ -5,7 +5,7 @@ program test_geometry
 ! Constants
   use pm_kinds, only: dp
 ! Interfaces
-  use pm_geom, only: tri_diam, tri_radius
+  use pm_geom, only: tri_diam, tri_radius, tri_normal, seg_tri_at
   use pm_moments, only: pm_opts, pm_pair, pm_classify, pm_snap, pm_kind_far, &
        pm_kind_near, pm_kind_touch
   use test_common, only: bound, vt, partner, tri, rel, check, blocks, moments, run_checks
@@ -157,6 +157,8 @@ contains
       do i = 1, 4
         call near_edge(i, '0134'(i:i))
       end do
+    case ('parallel_tie')
+      call parallel_tie()
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -164,6 +166,42 @@ contains
 ! Finished
     return
   end subroutine one
+
+!=========================================================================================
+! A segment 0.1 above the triangle vt and parallel to it: every point is closest.  Under
+! x -> s (R x + t), s = 1e-6, 1, 10, 1e6, seg_tri_at keeps the point below the first end
+! within 1e-12 diam (rounding must not move the near-rule centre).
+
+  subroutine parallel_tie()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: rot(3, 3) = reshape([1, 8, -4, -4, 4, 7, 8, 1, 4]/9.0_dp, &
+         [3, 3])
+    real(dp), parameter :: tr(3) = [5.0_dp, -3.0_dp, 2.0_dp]
+    real(dp), parameter :: sc(4) = [1.0e-6_dp, 1.0_dp, 10.0_dp, 1.0e6_dp]
+    real(dp) :: t(3, 3), ts(3, 3), a(3), b(3), xc(3), y(3), n(3), d, e
+    integer :: i
+
+    t = tri(vt)
+    n = tri_normal(t)
+    a = (2*t(:, 1) + t(:, 2) + t(:, 3))/4 + 0.1_dp*n
+    b = a + 0.3_dp*(t(:, 3) - t(:, 2))
+    e = 0
+    do i = 1, 4
+      ts = sc(i)*(matmul(rot, t) + spread(tr, 2, 3))
+      call seg_tri_at(sc(i)*(matmul(rot, a) + tr), sc(i)*(matmul(rot, b) + tr), ts, &
+           xc, d)
+      y = sc(i)*(matmul(rot, a - 0.1_dp*n) + tr)
+      e = max(e, norm2(xc - y)/(sc(i)*tri_diam(t)), abs(d/sc(i) - 0.1_dp))
+    end do
+    call check(e.le.1.0e-12_dp, 'segment parallel to the triangle: closest point '// &
+         'below the first end at every scale')
+
+! Finished
+    return
+  end subroutine parallel_tie
+
 
 !=========================================================================================
 ! The pair near_edge_<c> (cases 0, 1, 3, 4 of a random search for the worst near pairs):
