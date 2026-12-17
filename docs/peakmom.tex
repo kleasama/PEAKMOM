@@ -312,7 +312,7 @@ argument & meaning\\
 \code{fkt}, \code{dft}, \code{dnxft} (and \code{s}) & Tables of a side: \code{fk} $(3,M,nbf)$,
 \code{df}, \code{dnxf} $(M,nbf)$. \code{NULL} for RWG and $\nrm\times$RWG.\\
 \code{ops} & Sum of wanted operators: 1 \code{L}, 2 \code{nL}, 4 \code{K}, 8 \code{nK}.\\
-\code{order} & 0: frozen (Chapter~\ref{ch:orders}). 1 to 64: forced order. $-1$: fast preset (Section~\ref{sec:fast}; point and plane wave: frozen).\\
+\code{order} & 0: frozen (Chapter~\ref{ch:orders}). 1 to 32: forced order (point, plane wave: 1 to 64). $-1$: fast preset (Section~\ref{sec:fast}; point and plane wave: frozen).\\
 \code{zl}, \code{znl}, \code{zk}, \code{znk} & Complex blocks $(nbf_t,nbf_s)$; \code{NULL} if the bit is not in \code{ops}.\\
 \code{i4k}, \code{i4nk} & Real identity terms $(nbf_t,nbf_s)$ of \code{K} and \code{nK};
 \code{NULL} if the bit is not in \code{ops}.\\
@@ -333,7 +333,7 @@ code & name & meaning & cases\\
 0 & \code{PEAKMOM\_OK} & done & ---\\
 1 & \code{NULL\_ARGUMENT} & required pointer \code{NULL} & output of a wanted operator; table of a tables basis\\
 2 & \code{INVALID\_ARGUMENT} & input out of range & $p$, \code{ops}, \code{order}, \code{fam},
-\code{nbf}, \code{npts}, \code{ndir}; $|k|\,\diam>10^8$; \code{L} or \code{nL} with $k=0$; tables not tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}; curved near pair beyond the curvature limit or in contact, curved entries at \code{order} 0 or $-1$ with $\kappa_d>16$ (Table~\ref{tab:cv-range})\\
+\code{nbf}, \code{npts}, \code{ndir}; $|k|\,\diam>10^8$; tested pair with \code{order} $>32$; \code{L} or \code{nL} with $k=0$; tables not tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}; curved near pair beyond the curvature limit or in contact, curved entries at \code{order} 0 or $-1$ with $\kappa_d>16$ (Table~\ref{tab:cv-range})\\
 3 & \code{NONFINITE} & non-finite value & vertex, $k$ or point not finite; result overflows (lossy $k$ far from the pair)\\
 4 & \code{DEGENERATE} & degenerate triangle & $2A\le10^{-12}\diam^2$; two vertices closer than
 \code{pm\_snap}\\
@@ -784,8 +784,7 @@ far edge $B$, $D$ & 24 & 24 & 24 & 24 & 28 & 32\\
 \end{tabular}
 \end{table}
 Edge blocks $B$, $D$ have their own row: $nL$ sums edge terms that cancel. Far rows: least degree for $10^{-6}$ (random, face-on, coplanar pairs) plus one rule step; $r\ge3$, $\kappa_d\le2$: no extra step (worst $1.8\times10^{-7}$; most pairs of a large fill).
-\paragraph{Forced order.} \code{order} $>0$ replaces every order here, capped per
-route; the near remainder keeps Table~\ref{tab:band}.
+\paragraph{Forced order.} \code{order} $>0$ replaces every order here; the near remainder keeps Table~\ref{tab:band}. Tested pair: 1 to 32, the touching and near outer cap; above: status 2, so two forced orders never compare one clipped rule. Point, plane wave: 1 to 64.
 \section{Fast preset}
 \label{sec:fast}
 \code{order} $=-1$ (\code{PEAKMOM\_FAST}, \code{pm.FAST}, \code{peakmom\_fast}) gives each pair one forced order from the point-count
@@ -2121,7 +2120,7 @@ Outside the gated range, or for more than $10^{-6}$: force \code{order} and comp
 \end{tabular}};
 \node[box,text width=60mm,below=3mm of pair] (opt) {\textbf{\code{pm\_opts}} (\code{pm\_moments})\\[2pt]
 \begin{tabular}{@{}ll@{}}
-\code{order} & 0 frozen; 1 to 64 forced\\
+\code{order} & 0 frozen; 1 to 32 forced (point, plane wave 64)\\
 & API $-1$: \code{pm\_fast\_order} per pair
 \end{tabular}};
 % module layers
