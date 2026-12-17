@@ -48,11 +48,11 @@ class Compute(unittest.TestCase):
         self.assertEqual(wz.sheet(' 200 '), 200)
         self.assertEqual(wz.sheet('2.2, 1, 0, 0.1; 1, 1, 5.8e7, 0.002')['layers'],
                          [[2.2, 1, 0, 0.1], [1, 1, 5.8e4, 0.002]])
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             wz.sheet('1, 2')
         core = dict(SMALL['layers'][1], material='ibc', z='')
         for bad in (dict(core), dict(core, z='20', sheet='100')):              # no Zs; sheet on the core
-            with self.assertRaises(AssertionError):
+            with self.assertRaises(ValueError):
                 wz.to_layered(dict(SMALL, layers=[SMALL['layers'][0], bad]))
         g = dict(SMALL, dipoles=[], grid=5, geo='curved', p=2,
                  layers=[dict(SMALL['layers'][0], sheet='1, 1, 1e4, 0.05'),

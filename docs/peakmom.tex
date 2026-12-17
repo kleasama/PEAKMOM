@@ -431,7 +431,7 @@ No $i_4$: the exterior and interior traces cancel.
 \section{Example: PEC plate}
 \label{sec:example}
 \code{benchmark/examples}: bistatic RCS of a $1\lambda\times1\lambda$ PEC plate by RWG Galerkin EFIE, in C, C++,
-Fortran, Python and MATLAB/Octave; \code{ctest} runs each. Each file lists its run line, expected output and comments 1--6 (steps):
+Fortran, Python and MATLAB/Octave; \code{ctest} runs each. \code{plate.py} runs installed or from the checkout. Each file lists its run line, expected output and comments 1--6 (steps):
 \begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\topsep}{0pt}
 \item The caller meshes the plate. RWG unknown $n$ is a row of a sparse matrix $\mathsf T$ with $+1$, $-1$ at the two half-RWG slots $3t+a$ of interior edge $n$.
 \item Each ordered pair: $L[t,s]$ = \code{tested\_pair(vt, vs, k)}, $3\times3$ (C: OpenMP, Section~\ref{sec:threads}).
@@ -2430,7 +2430,9 @@ type & \code{ie} (first: default) & placement & definition\\
 Placement, from the regions: side (one region $-1$), wall (two regions), sheet (one region on both sides).
 \code{FORMS} maps (type, law, placement, \code{ie}) to the builder of the current sets; \code{ROWS} maps the
 row kind of a set to its coefficient rows. A new formulation is one builder and one \code{FORMS} entry (one
-\code{ROWS} entry if its rows are new); \code{pmb\_fill} is generic. A key not in \code{FORMS} is refused.
+\code{ROWS} entry if its rows are new); \code{pmb\_fill} is generic. A key not in \code{FORMS} is refused. Bad input
+(face, interface, gap, layered spec, mesh case) raises \code{ValueError}; a source that is not \code{PlaneWave},
+\code{Dipole} or \code{Gap} raises \code{TypeError}.
 \begin{table}[H]
 \centering
 \caption{\code{FORMS}: current sets and rows (set types: Table~\ref{tab:interface}).}\label{tab:forms}

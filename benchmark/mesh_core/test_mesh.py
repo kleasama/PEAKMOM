@@ -298,7 +298,7 @@ class Box(unittest.TestCase):
         m = c.model()[0]
         self.assertLess(np.linalg.cond(m.fill()), 1e6)
         self.assertEqual(sum(st.base is not None for st in m.sets), 1)
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             me.mesh(dict(s, faces={k: v for k, v in s['faces'].items() if k != 'ma'}), d)
 
 

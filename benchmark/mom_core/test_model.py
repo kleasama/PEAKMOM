@@ -120,9 +120,9 @@ class Fill(unittest.TestCase):
     def test_errors(self):
         m = mo.Model(1.0, [(1, 1)])
         m.add(en.flat(P, T, 1), mo.Face('PEC'))
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             m.add(en.flat(P, T, 2), mo.Face('PEC'))
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             mo.Face('PEN', 0, -1)
         m.build()
         with self.assertRaises(ValueError):
@@ -253,7 +253,7 @@ class Interface(unittest.TestCase):
             self.assertFalse(Z[s1.off:s1.off + ns, s2.off:s2.off + ns].any())
             x1, x2 = x[s1.off:s1.off + ns], x[s2.off:s2.off + ns]
             self.assertLess(rel(x1 + x2, xr), 1e-10, (geo, p, kind))
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             m.add(en.flat(P, T, 1), [mo.Face('PEC', 0, 0)], np.zeros(len(T), int))
             m.build()
 
@@ -703,7 +703,7 @@ class Impedance(unittest.TestCase):
         m = mo.Model(self.k0, [(1, 1)])
         m.add(en.flat(P, T[cap], 1), mo.Face('GIBC', 0, 0, law=z))
         m.add(en.flat(P, T[~cap], 1), mo.Face('PEC', 0, 0))
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             m.build()
         m = mo.Model(self.k0, [(1, 1)])
         m.add(en.flat(P, T[cap], 1), mo.Face('GIBC', 0, 0, law=z))
@@ -712,17 +712,22 @@ class Impedance(unittest.TestCase):
 
     def test_errors(self):
         """Face refuses: GIBC without law; two-port law with one side in field; law on PEC; PEN off an interface;
-        an ie of another type; no region.  build refuses a key that FORMS lacks: MFIE open sheet, CFIE opaque wall."""
+        an ie of another type; no region.  build refuses a key that FORMS lacks: MFIE open sheet, CFIE opaque wall.
+        rhs refuses a source that is not PlaneWave, Dipole or Gap."""
         for args, kw in ((('GIBC', 0, -1), {}), (('GIBC', 0, -1), dict(law=np.ones((2, 2)))),
                          (('PEC', 0, -1), dict(law=1)), (('PEN', 0, -1), {}), (('PEN', 0, 0), {}),
                          (('PEN', 0, 1, 'EFIE'), {}), (('PEC', 0, -1, 'PMCHWT'), {}), (('PEC', -1, -1), {})):
-            with self.assertRaises(AssertionError, msg=args):
+            with self.assertRaises(ValueError, msg=args):
                 mo.Face(*args, **kw)
         for face in (mo.Face('GIBC', 0, 0, 'MFIE', law=1), mo.Face('GIBC', 0, 1, 'CFIE', law=1)):
             m = mo.Model(self.k0, [(1, 1), (1, 1)])
             m.add(self.S, face)
-            with self.assertRaisesRegex(AssertionError, 'no formulation'):
+            with self.assertRaisesRegex(ValueError, 'no formulation'):
                 m.build()
+        m = mo.Model(self.k0, [(1, 1)])
+        m.add(self.S, mo.Face('PEC', 0, -1, 'EFIE'))
+        with self.assertRaisesRegex(TypeError, 'not tuple'):                # unknown source: no silent dipole
+            m.rhs([(0, 0, 1)])
 
     def test_cfie(self):
         """CFIE and MFIE rows: m = -Zs G^-1 X j (RT projection); flat and curved, p = 1..3, against the series
@@ -1027,7 +1032,7 @@ class Junction(unittest.TestCase):
         m = mo.Model(1.0, [(1, 1)])
         m.add(en.flat(P, T[up], 1), mo.Face('GIBC', 0, -1, 'CFIE', law=10.0))
         m.add(en.flat(P, T[~up], 1), mo.Face('GIBC', 0, -1, 'CFIE', law=10.0))
-        with self.assertRaisesRegex(AssertionError, 'junction edge'):
+        with self.assertRaisesRegex(ValueError, 'junction edge'):
             m.build()
 
     def test_seam(self):

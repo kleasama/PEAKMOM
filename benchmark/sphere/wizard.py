@@ -39,7 +39,8 @@ def sheet(text):
     rows = [[complex(v) for v in q.split(',')] for q in str(text).split(';') if q.strip()]
     if len(rows) == 1 and len(rows[0]) == 1:
         return rows[0][0]
-    assert all(len(q) == 4 for q in rows), 'sheet: R, or eps, mu, sigma, t per layer'
+    if not all(len(q) == 4 for q in rows):
+        raise ValueError('sheet: R, or eps, mu, sigma, t per layer')
     return dict(layers=[[e, m, s.real*1e-3, t.real] for e, m, s, t in rows], back=None)   # sigma in S/mm
 
 
@@ -53,10 +54,12 @@ def to_layered(g):
         else:
             x['material'] = a['material']
         if a['material'] == 'ibc':
-            assert str(a.get('z', '')).strip(), 'IBC core: give Zs'
+            if not str(a.get('z', '')).strip():
+                raise ValueError('IBC core: give Zs')
             x['z'] = complex(a['z'])
         if str(a.get('sheet', '')).strip():
-            assert a['material'] == 'dielectric', 'sheet: dielectric layers only'
+            if a['material'] != 'dielectric':
+                raise ValueError('sheet: dielectric layers only')
             x['sheet'] = sheet(a['sheet'])
         layers.append(x)
     src = []
@@ -431,7 +434,7 @@ def window(spec=None, loop=True):
             try:
                 g = self.collect()
                 la.LayeredSphere(to_layered(g))                    # checks the spec now
-            except (ValueError, AssertionError, KeyError) as e:
+            except (ValueError, KeyError) as e:
                 messagebox.showerror('spec', str(e) or 'invalid spec')
                 return
             self.status.set('running ...')

@@ -134,7 +134,8 @@ class Layered:
         self.k0, self.r, self.core, self.zs = k0, np.asarray(radii, float), core, zs
         self.sheets = sheets or {}
         L = len(self.r)
-        assert np.all(np.diff(self.r) < 0) and len(media) == (L if core else L + 1)
+        if not (np.all(np.diff(self.r) < 0) and len(media) == (L if core else L + 1)):
+            raise ValueError('radii must decrease; one medium per layer, and the exterior')
         self.L, self.R = L, len(media)
         kz = [medium(k0, *m) for m in media]
         self.k, self.eta = [z[0] for z in kz], [z[1] for z in kz]
@@ -143,7 +144,8 @@ class Layered:
             s.ang = _Ang(*_sph(s.d if isinstance(s, PlaneWave) else s.r0)[1:3])
             if isinstance(s, Dipole):
                 s.region = self.region(s.r0)
-                assert s.region < self.R, 'dipole inside the conducting core'
+                if s.region >= self.R:
+                    raise ValueError('dipole inside the conducting core')
         unk = [(0, 'h')] + [(i, t) for i in range(1, self.R) for t in 'jh' if t == 'j' or i < L]
         kno = [(q, t) for q in range(self.R) for t in 'jh' if (t == 'j' and q < L) or (t == 'h' and q > 0)]
         self.unk, self.kno = unk, kno

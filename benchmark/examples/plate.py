@@ -1,10 +1,16 @@
 """PEAKMOM tutorial: bistatic RCS of a 1 x 1 wavelength PEC plate, RWG Galerkin EFIE (e^{-iwt}).
-Run: pip install . (repository root), then python3 plate.py [out.txt].
+Run: python3 plate.py [out.txt] (pip install . at the repository root, or from the checkout).
 Prints sigma( 0 deg) = 10.229 dB."""
+import os
 import sys
 
 import numpy as np
-import peakmom as pm
+
+try:
+    import peakmom as pm
+except ImportError:                                  # not installed: the copy in the checkout
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, 'kernel'))
+    import peakmom as pm
 
 ETA, K, N = 376.730313668, 2*np.pi, 8
 
