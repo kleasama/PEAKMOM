@@ -14,6 +14,11 @@
 - id: ci.manual
   is: "handbook PDF; release: ci.yml at the tag, then PDF and package zips to the release"
   src: [.github/workflows/manual.yml, docs/peakmom.tex]
+- id: ci.retry
+  is: re-run of a ci or manual run whose only failures are jobs that got no runner (2 times)
+  doc: [tab:build]
+  src: [.github/workflows/retry.yml]
+  uses: [ci.main, ci.manual]
 - id: ci.nightly
   is: nightly accuracy.py, 45 pairs per class
   src: [.github/workflows/nightly.yml]

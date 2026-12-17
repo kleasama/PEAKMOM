@@ -2214,7 +2214,8 @@ item & value\\
 needs & gfortran 13 or newer (or ifx), gcc (C11), CMake 3.22 or newer, Ninja; Python 3 with
 NumPy; valgrind for \code{memcheck}, \code{instr.py}\\
 systems & CI and release: gfortran + gcc on Linux, Windows (MSYS2 UCRT64), macOS arm64; ifx + icx on
-Linux, Windows; one debug job with coverage\\
+Linux, Windows; one debug job with coverage. \code{retry.yml} re-runs a run whose job got no
+runner (macOS arm64 capacity)\\
 flag sets & GNU or Intel by compiler ID, release or debug; SIMD by \code{PM\_MARCH} only.
 Presets name no compiler: kit or \code{PATH}\\
 Windows Intel & oneAPI prompt, in \code{kernel}: \code{cmake --preset release}, \code{cmake --build
