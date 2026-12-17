@@ -320,6 +320,10 @@ class _Set:
         self.rows = 'field'             # coefficient rows (ROWS): 'field', 'gram' (bc) or 'sheet' (zsh)
         self.seam, self.base = None, None  # MFIE, CFIE set: its seam set (_seam); seam set: its set
 
+    def sigma(self, r):
+        """Sign sigma of the set in region r; 0: no field in r."""
+        return next((s for rr, s, _ in self.sides if rr == r and s), 0)
+
 
 def _subset(kind, face, sides, S, idx, t0):
     """_Set on triangles idx of part S (first global triangle t0); no slot without unknowns."""
@@ -382,7 +386,7 @@ class Model:
         if imp and not imp[0].opaque:
             Z = self._zmat(imp[0], deembed)
             if _sheetform(Z):
-                return self._film(S, faces, t0, kind, imp[0], deembed)
+                return self._film(S, t0, kind, imp[0], deembed)
         metal = np.isin(kind, ('PEC', 'GIBC'))
         mean = [(a, 1, 1), (b, -1, -1)]
         if imp and not imp[0].opaque:                          # J1 also in b, J2 also in a: columns only
@@ -428,7 +432,7 @@ class Model:
                     out[m2 - n0].npm = ((m1, Z[1, 0]*ba), (m2, Z[1, 0]*bb))
         return out
 
-    def _film(self, S, faces, t0, kind, face, deembed):
+    def _film(self, S, t0, kind, face, deembed):
         """Mean + sheet form of a GIBC film in an interface (Eq. msheet): mean J, M (sigma 1, -1) on the PEN and
         film triangles, PMCHWT rows with the jump terms of the sheet; sheet J_s, M_s (sigma 1/2 in both regions)
         on the film, GSTC rows on side a (_sheet).  No rim unknowns of J_s, M_s (free sheet edge, also at junctions); M_s only if
@@ -567,15 +571,15 @@ class Model:
         """Field rows of set a (side sa = (sigma, tau)) against the sets in region r: PMCHWT, EFIE, MFIE, CFIE."""
         self.wrhs[r, a] = self._row(A, r, *sa)
         for b, B in enumerate(self.sets):
-            sb = [s for rr, s, _ in B.sides if rr == r and s]
+            sb = B.sigma(r)
             if not sb:
                 continue
             same = (a if A.base is None else A.base) == (b if B.base is None else B.base)
-            self.coef[r, a, b, :6] = self._pair(A, B, r, sa[0]*sb[0], sa[1], same)
+            self.coef[r, a, b, :6] = self._pair(A, B, r, sa[0]*sb, sa[1], same)
             if A.mown == b:                                 # E_t = tau n x M on the side of A
                 self.coef[r, a, b, IK] += sa[1]
             if B.zmap:                                      # m of B's side (RT projection): K jump, E_t
-                cM = self._pair(A, B, r, sa[0]*sb[0], sa[1], False, 'M')
+                cM = self._pair(A, B, r, sa[0]*sb, sa[1], False, 'M')
                 cM[IK] += self._weights(A, r)[0]*sa[1] if a == b else 0
                 self.cproj[r, a, b] = cM
 
@@ -590,12 +594,12 @@ class Model:
         two, (w, cs, cx) = g[0], g[1 if A.kind == 'J' else 2]
         self.wrhs[r, a] = [w, 0, 0, 0] if A.kind == 'J' else [0, w, 0, 0]
         for b, B in enumerate(self.sets):
-            sb = [sg for rr, sg, _ in B.sides if rr == r and sg]
+            sb = B.sigma(r)
             if not sb:
                 continue
-            self.coef[r, a, b, :6] = self._scol(A, r, sb[0], B.kind == 'J')
+            self.coef[r, a, b, :6] = self._scol(A, r, sb, B.kind == 'J')
             if B.zmap:                                         # projected m of a CFIE/MFIE face
-                self.cproj[r, a, b] = self._scol(A, r, sb[0], False)
+                self.cproj[r, a, b] = self._scol(A, r, sb, False)
         if A.kind == 'J':
             self.coef[r, a, j, INK] += cs                      # <t, J>
             if two:
@@ -900,13 +904,13 @@ class Model:
         for a, r in [(a, r) for a in nps for r, _, _ in self.sets[a].sides]:
             e = self.eta[r]/ETA0
             for b, B in enumerate(self.sets):
-                sb = [s for rr, s, _ in B.sides if rr == r and s]
+                sb = B.sigma(r)
                 if not sb or proj and not B.proj:
                     continue
                 if not proj and B.kind == 'J':
-                    c[r, a, b, NK], c[r, a + 1, b, NL] = sb[0], sb[0]*e
+                    c[r, a, b, NK], c[r, a + 1, b, NL] = sb, sb*e
                 else:                                           # M source, or projected m
-                    c[r, a, b, NL], c[r, a + 1, b, NK] = -sb[0]/e, sb[0]
+                    c[r, a, b, NL], c[r, a + 1, b, NK] = -sb/e, sb
         return c
 
     def _npops(self, a):
@@ -1134,7 +1138,7 @@ class Model:
                 E, H = P @ src.e, P @ (np.cross(src.d, src.e)/eta)
             else:
                 q = en.point(Sr, k, src.r0, order, nthreads, rot)
-                A, Phi, G, C = (q[x][..., 0] for x in ('A', 'Phi', 'gradPhi', 'C'))
+                A, G, C = (q[x][..., 0] for x in ('A', 'gradPhi', 'C'))
                 Ef = 1j*k*eta*A + 1j*eta/k*G               # field of f as an electric current
                 Hf = 1j*k/eta*A + 1j/(k*eta)*G             # field of f as a magnetic current, H part
                 if src.kind == 'e':                        # reciprocity

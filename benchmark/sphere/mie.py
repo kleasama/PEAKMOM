@@ -122,14 +122,18 @@ def sigma_ext(ka, a=1.0, eps_r=None, mu_r=None):
     return 2 * np.pi * a * a / ka ** 2 * np.sum((2 * n + 1) * (an + bn).real)
 
 
-def _selftest():
-    th = np.radians(np.arange(181.0))
+class Gate:
+    """Print PASS or FAIL for val <= lim; ok: all passed."""
     ok = True
 
-    def check(name, val, lim):
-        nonlocal ok
-        ok &= bool(val <= lim)
+    def __call__(self, name, val, lim):
+        self.ok &= bool(val <= lim)
         print(f"  {'PASS' if val <= lim else 'FAIL'}  {name}: {val:.3e} (limit {lim:.0e})")
+
+
+def _selftest():
+    th = np.radians(np.arange(181.0))
+    check = Gate()
 
     x = 1e-2                                            # Rayleigh: 4x^4 (cos t - 1/2)^2, 4x^4 (1 - cos t / 2)^2
     se, sh = rcs(x, th)
@@ -195,7 +199,7 @@ def _selftest():
         se, ss = sigma_ext(x, eps_r=eps, mu_r=mu), sigma_sca(x, eps_r=eps, mu_r=mu)
         check(f"optical theorem eps_r={eps} mu_r={mu} ka=2 |ext/series - 1|", abs(ext / se - 1), 1e-12)
         check(f"absorption >= 0 eps_r={eps} mu_r={mu} (ext - sca)/ext", -(se - ss) / se, 1e-12)
-    return ok
+    return check.ok
 
 
 if __name__ == "__main__":

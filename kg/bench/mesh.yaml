@@ -19,8 +19,8 @@
 - id: bench.stl
   is: "STL to case by gmsh: solid = face, h = lambda/n, orientation, snap or Hermite surface, ports, checks"
   doc: [sec:stl, tab:stl, tab:hermite, eq:hermite, tab:meshcheck]
-  src: [benchmark/mesh_core/mesh.py#mesh, benchmark/mesh_core/mesh.py#check, benchmark/mesh_core/mesh.py#_hermite,
-        benchmark/mesh_core/mesh.py#_shared, benchmark/mesh_core/mesh.py#_surface, benchmark/mesh_core/mesh.py#_safe]
+  src: [benchmark/mesh_core/mesh.py#mesh, benchmark/mesh_core/mesh.py#solids, benchmark/mesh_core/mesh.py#check,
+        benchmark/mesh_core/mesh.py#_hermite, benchmark/mesh_core/mesh.py#_shared, benchmark/mesh_core/mesh.py#_surface, benchmark/mesh_core/mesh.py#_safe]
   uses: [bench.case, curved.proto.geom]
   tests: [bench.stl_check]
   reuse: true
