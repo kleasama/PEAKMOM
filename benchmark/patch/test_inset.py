@@ -93,17 +93,15 @@ class Patch(unittest.TestCase):
 
     def test_copper(self):
         """Copper 35 um (GIBC, c 2e-4: shielding form, Eq. ifimp) moves Y_in from PEC by 0.1-0.5 % (cells 2 mm) and
-        equals bare copper (IBC) to 1e-12; zero-impedance GIBC = PEC (bitwise)."""
+        equals bare copper (IBC) to 1e-12."""
         Y = []
-        for copper, face in ((0.035, None), (0, mo.Face('GIBC', 0, 1, law=np.zeros((2, 2)))), (0, None),
-                             (0, mo.Face('GIBC', 0, 1, law=mo.Stack(back=(ip.SIGMA, 1))))):
+        for copper, face in ((0.035, None), (0, None), (0, mo.Face('GIBC', 0, 1, law=mo.Stack(back=(ip.SIGMA, 1))))):
             m, g, S, cu = ip.build(2.0, copper=copper)
             if face:
                 m.parts[0][1][1] = face
             Y.append(m.current(np.linalg.solve(m.fill(), m.rhs([g])), g))
-        self.assertTrue(1e-3 < abs(Y[0]/Y[2] - 1) < 5e-3)
-        self.assertEqual(Y[1], Y[2])
-        self.assertLess(abs(Y[0]/Y[3] - 1), 1e-12)
+        self.assertTrue(1e-3 < abs(Y[0]/Y[1] - 1) < 5e-3)
+        self.assertLess(abs(Y[0]/Y[2] - 1), 1e-12)
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
             ip.main(['--cell', '2', '--copper', '0.035', '--no-power', '--json', f'{d}/r.json'])
             with open(f'{d}/r.json') as f:
