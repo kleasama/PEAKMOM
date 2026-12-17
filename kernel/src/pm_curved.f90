@@ -17,6 +17,7 @@ module pm_curved
   use pm_geom, only: cross3, tri_check
   use pm_far, only: pm_eik
   use pm_pw, only: pm_pw_order
+  use pm_moments, only: far_ratio, far_sphere
   use pm_compose, only: pm_max_bf
   use pm_near, only: pm_near_level, pm_near_center, pm_near_line
   use pm_cnear, only: pm_cnear_src, pm_cnear_setup, pm_cnear_potentials, &
@@ -56,9 +57,7 @@ module pm_curved
 ! Frozen orders: kd = |k| (larger chord diameter) <= kd_max.
   real(dp), parameter :: kd_max = 16.0_dp
 ! Near: no shared vertex, gap / larger diameter < far_ratio; gap sampled (sg + 1 per
-! edge) if the bounding-sphere gap ratio is below sphere_far.
-  real(dp), parameter :: far_ratio = 0.25_dp
-  real(dp), parameter :: sphere_far = 4.0_dp
+! edge) if the bounding-sphere gap ratio is below far_sphere (both as pm_moments).
   integer, parameter :: sg = 4
 ! Far rule degree far_d (kd band, r band, p, rotated); bands kd <= far_kd, r < far_r.
 ! Rows as tab:cv-ffar: one kd band, columns r bands; plain p = 1 .. 3, then rotated.
@@ -354,7 +353,7 @@ contains
       rs = max(rs, norm2(vs(:, i) - cs))
     end do
     r = (norm2(ct - cs) - rt - rs)/dm
-    if (r.ge.sphere_far .and. kind.eq.0) return
+    if (r.ge.far_sphere .and. kind.eq.0) return
     n = 0
     do i = 0, sg
       do j = 0, sg - i

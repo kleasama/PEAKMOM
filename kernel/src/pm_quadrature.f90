@@ -7,7 +7,7 @@
 module pm_quadrature
 ! Constants
   use, intrinsic :: iso_fortran_env, only: int64
-  use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument
+  use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument, inv_ln2, ln2_hi, ln2_lo
   use pm_tables, only: gl_max, gl_x, gl_w, tri_start, pm_tri_b, pm_tri_w, prod_start, &
        prod_b, prod_w
 
@@ -252,8 +252,6 @@ contains
     real(dp), value :: x
 
 ! Local variables
-    real(dp), parameter :: ln2_hi = 6.93147180369123816490e-01_dp
-    real(dp), parameter :: ln2_lo = 1.90821492927058770002e-10_dp
     real(dp) :: r
     integer(int64) :: n
 
@@ -261,7 +259,7 @@ contains
       pm_fexp = exp(x)
       return
     end if
-    n = int(x*1.44269504088896338700_dp + sign(0.5_dp, x), int64)
+    n = int(x*inv_ln2 + sign(0.5_dp, x), int64)
     r = (x - real(n, dp)*ln2_hi) - real(n, dp)*ln2_lo
     pm_fexp = 1.0_dp + r*(1.0_dp + r*(0.5_dp + r*(1.0_dp/6 + r*(1.0_dp/24 + &
          r*(1.0_dp/120 + r*(1.0_dp/720 + r*(1.0_dp/5040 + r*(1.0_dp/40320 + &

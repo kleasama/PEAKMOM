@@ -5,7 +5,7 @@
 
 module pm_point
 ! Constants
-  use pm_kinds, only: dp, pi4
+  use pm_kinds, only: dp, pi4, two_over_pi, pio2_hi, pio2_lo
 ! Interfaces
   use pm_shapes, only: pm_shape_nodes
   use pm_quadrature, only: pm_gauss_1d, pm_tri_rule, pm_tri_product, &
@@ -619,8 +619,6 @@ contains
     real(dp), value :: kr, r
 
 ! Local variables
-    real(dp), parameter :: pio2_hi = 1.57079632673412561417e+00_dp
-    real(dp), parameter :: pio2_lo = 6.07710050650619224932e-11_dp
     real(dp) :: th, t, t2, sn, cs, a, b
     integer :: iq
 
@@ -629,7 +627,7 @@ contains
       feik = cmplx(cos(th), sin(th), dp)
       return
     end if
-    iq = int(th*6.36619772367581382433e-01_dp + sign(0.5_dp, th))
+    iq = int(th*two_over_pi + sign(0.5_dp, th))
     t = (th - real(iq, dp)*pio2_hi) - real(iq, dp)*pio2_lo
     t2 = t*t
     sn = t*(1.0_dp + t2*(-1.0_dp/6 + t2*(1.0_dp/120 + t2*(-1.0_dp/5040 + &

@@ -42,6 +42,7 @@ module pm_moments
   public :: pm_mom_point
   public :: pm_mom_pw
   public :: opts_ok
+  public :: far_ratio, far_sphere
   public :: pm_pair_order_max, pm_point_order_max
 
 ! Constant definitions

@@ -5,7 +5,7 @@ module pm_far
 ! Constants
   use, intrinsic :: iso_c_binding, only: c_intptr_t, c_loc
   use, intrinsic :: iso_fortran_env, only: int64
-  use pm_kinds, only: dp, pi4
+  use pm_kinds, only: dp, pi4, two_over_pi, pio2_hi, pio2_lo, inv_ln2, ln2_hi, ln2_lo
 ! Interfaces
   use pm_shapes, only: pm_max_shapes
   use pm_quadrature, only: pm_tri_max_degree, pm_tri_index, pm_gauss_1d
@@ -241,12 +241,6 @@ contains
     real(dp), intent(out) :: er(n), ei(n)
 
 ! Local variables
-    real(dp), parameter :: two_over_pi = 6.36619772367581382433e-01_dp
-    real(dp), parameter :: pio2_hi = 1.57079632673412561417e+00_dp
-    real(dp), parameter :: pio2_lo = 6.07710050650619224932e-11_dp
-    real(dp), parameter :: inv_ln2 = 1.44269504088896338700_dp
-    real(dp), parameter :: ln2_hi = 6.93147180369123816490e-01_dp
-    real(dp), parameter :: ln2_lo = 1.90821492927058770002e-10_dp
     complex(dp) :: z
     real(dp) :: kr, ki, t, u, u2, sn, cs, e, rmax
     integer :: i, q

@@ -120,12 +120,11 @@ def tested_pair_curved(xt, xs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables
     Curved entries, order 0 or -1: |k| d <= 16 (d: larger chord diameter), else PeakmomError
     (invalid argument); also a near pair in contact (gap <= 1e-6 d).  Handbook tab:cv-range.
     """
-    k, m = complex(k), (p + 1)*(p + 2)//2
-    tab = [a for n, t in zip(nbf, tables) for a in _tables(t, [(n, m, 2), (n, m)], 'fh, dh')]
-    x = [_nodes(v, 6) for v in (xt, xs)]
+    k = complex(k)
+    (xt, tt), (xs, ts) = (_curved(v, p, n, t) for v, n, t in zip((xt, xs), nbf, tables))
     blk = {b: _buf(nbf[0], nbf[1], dtype=t) for b, bit, t in _BLOCKS if ops & bit}
-    _check(_cpair(_ptr(x[0]), _ptr(x[1]), k.real, k.imag, fam[0], fam[1], p, nbf[0], nbf[1],
-                  *map(_ptr, tab), ops, order, *(_ptr(blk.get(b)) for b, _, _ in _BLOCKS)), 'tested_pair_curved')
+    _check(_cpair(_ptr(xt), _ptr(xs), k.real, k.imag, fam[0], fam[1], p, nbf[0], nbf[1],
+                  *map(_ptr, tt + ts), ops, order, *(_ptr(blk.get(b)) for b, _, _ in _BLOCKS)), 'tested_pair_curved')
     return {b: v.T for b, v in blk.items()}
 
 

@@ -41,7 +41,7 @@
   uses: [quad.gauss]
   reuse: true
 - id: quad.fastmath
-  is: libm-free exp, log, atan2
+  is: libm-free exp, log, atan2; two-part pi/2, ln 2 shared with route.far.eik
   doc: [sec:quad]
   src: [kernel/src/pm_quadrature.f90#pm_fexp, kernel/src/pm_quadrature.f90#pm_flog,
-        kernel/src/pm_quadrature.f90#pm_fatan2]
+        kernel/src/pm_quadrature.f90#pm_fatan2, kernel/src/pm_kinds.f90#pio2_hi]
