@@ -23,6 +23,7 @@ jobs:
       - run: |
           seq 1 5 | xargs -P 4 -I{} sh -c 'python3 benchmark/gates/accuracy.py --n 45 --kd 0.5,3,12,24 --seed {} > reports/accuracy-{}.md'
           cat reports/accuracy-*.md
+      - run: python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --loss 90 | tee reports/lossy.md
       - uses: actions/upload-artifact@v5
         if: always()
         with:

@@ -2072,6 +2072,9 @@ ratio 3 to 20. It passes on seeds 1 to 12 (24 pairs per class; nightly: 45 pairs
 \begin{lstlisting}
 python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --seed 1
 \end{lstlisting}
+Lossy medium: \code{-{}-loss} sets $\arg k$ (degrees); $|k|\diam$ stays the band. It passes at
+$\arg k=15^\circ$, $30^\circ$, $45^\circ$, $90^\circ$ on seeds 1 to 3. The order-32 truth converges for every good and
+fair pair at $|\mathrm{Im}\,k|\diam\le12$; above, some near, close and far pairs have no truth and are not gated.
 Exit 1: a good or fair pair exceeds the target. Suite \code{accuracy}: frozen
 orders within $10^{-6}$ and order 32 within $10^{-8}$ of the independent reference
 (\code{kernel/test/reference.txt}, \code{reference\_point.txt}). Nightly, \code{independent.py}: $L$ of random
@@ -2090,6 +2093,8 @@ Thin triangles, aspect $>100$ & Not gated. A near pair of a cap of aspect 600 at
 $1.9\cdot10^{-5}\diam$: $D$ is off by $3.4\cdot10^{-5}$.\\
 Wedges below $3^\circ$ & Not gated.\\
 $|k|\diam>24$ & Not gated. The suites run to $|k|\diam=9.9\cdot10^{7}$ (scale and extreme checks).\\
+$|\mathrm{Im}\,k|\diam>12$ & Partly gated: near, close and far pairs with no converged order-32 truth are left
+out (at $k\diam=24\ii$: 1 to 3 pairs in 24 per class).\\
 $|k|\diam>10^8$; plane wave $|k|\diam>168$ & Status 2.\\
 $2A\le10^{-12}\diam^2$ & Status 4.\\
 T-junction, coplanar overlap, piercing (not a healthy conforming mesh) & Not supported: classified by shared vertices and distance; result wrong, status 0 or 3.\\
