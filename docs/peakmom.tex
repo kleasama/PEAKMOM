@@ -2072,6 +2072,9 @@ ratio 3 to 20. It passes on seeds 1 to 12 (24 pairs per class; nightly: 45 pairs
 \begin{lstlisting}
 python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --seed 1
 \end{lstlisting}
+Lossy medium: \code{-{}-loss} sets $\arg k$ (degrees); $|k|\diam$ stays the band. It passes at
+$\arg k=15^\circ$, $30^\circ$, $45^\circ$, $90^\circ$ on seeds 1 to 3. The order-32 truth converges for every good and
+fair pair at $|\mathrm{Im}\,k|\diam\le12$; above, some near, close and far pairs have no truth and are not gated.
 Exit 1: a good or fair pair exceeds the target. Suite \code{accuracy}: frozen
 orders within $10^{-6}$ and order 32 within $10^{-8}$ of the independent reference
 (\code{kernel/test/reference.txt}, \code{reference\_point.txt}). Nightly, \code{independent.py}: $L$ of random
@@ -2090,6 +2093,8 @@ Thin triangles, aspect $>100$ & Not gated. A near pair of a cap of aspect 600 at
 $1.9\cdot10^{-5}\diam$: $D$ is off by $3.4\cdot10^{-5}$.\\
 Wedges below $3^\circ$ & Not gated.\\
 $|k|\diam>24$ & Not gated. The suites run to $|k|\diam=9.9\cdot10^{7}$ (scale and extreme checks).\\
+$|\mathrm{Im}\,k|\diam>12$ & Partly gated: near, close and far pairs with no converged order-32 truth are left
+out (at $k\diam=24\ii$: 1 to 3 pairs in 24 per class).\\
 $|k|\diam>10^8$; plane wave $|k|\diam>168$ & Status 2.\\
 $2A\le10^{-12}\diam^2$ & Status 4.\\
 T-junction, coplanar overlap, piercing (not a healthy conforming mesh) & Not supported: classified by shared vertices and distance; result wrong, status 0 or 3.\\
@@ -2479,7 +2484,7 @@ $\langle\hat{\vc n}\times\vc t,\vc H\rangle$ (PEC), $w_2\tau_a$ on $\langle\hat{
 \code{pmb\_fill}: per region, the slots (triangle, set, signed unknowns) sorted by triangle. For each
 pair of triangles of the region: one library call at $k_\nu$ with the operators that its set pairs need,
 then the scatter of Eq.~\eqref{eq:rows} into $Z$. Threads and determinism as \code{pmb\_block}. Options: row
-range per region and a row stripe as second output (Section~\ref{sec:impedance}).
+range per region and row stripes as more outputs (Section~\ref{sec:impedance}).
 Test \code{model} (\code{test\_model.py}), flat and curved, $p=1$--3: fill equal to the PMCHWT of \code{block}
 ($10^{-13}$); threads bitwise; flipped normals ($\tau=-1$, $10^{-10}$); a 2-face PEC shell shields a dipole;
 every PEC and PMC form against the series; all \code{PEN} equal to one PEN face, all \code{PEC} (\code{PMC}) equal to a
@@ -2597,8 +2602,8 @@ G_{mn}=\langle\vc f_m,\vc f_n\rangle,\quad X_{mn}=\langle\vc f_m,\hat{\vc n}\tim
 $\mathbf Z\mathrel{+}=c_{sj}\mathbf Z_M\mathbf G^{-1}\mathbf X$; $\mathbf Z_M$: blocks of the RT source $\vc M$ (all four
 operators exact). $\mathbf G$ sparse (\code{splu}, cached per mesh); GIBC sides share $\mathbf G^{-1}\mathbf X$. Flat
 $\mathbf G,\mathbf X$: kernel identity terms $i_{4nK}$, $i_{4K}$; curved: Gauss--Legendre $p+8$ on the collapsed
-square (kernel to $10^{-13}$). \code{pmb\_fill} takes 18 coefficients per set pair: 6 for $\vc f$, 6 for the $\hat{\vc n}\times\vc f$ twin
-(\code{en.rotated}; unused by the model), 6 for $\mathbf Z_M$ (second output \code{z2}). \code{far}, \code{fields},
+square (kernel to $10^{-13}$). \code{pmb\_fill} takes $12+6n_2$ coefficients per set pair: 6 for $\vc f$, 6 for the $\hat{\vc n}\times\vc f$ twin
+(\code{en.rotated}; unused by the model), 6 for each stripe output \code{z2[s]}, $s<n_2$ (same pair calls). \code{far}, \code{fields},
 \code{currents} use the same $\vc m$ as the rows.
 
 \paragraph{Row stripes.} $\mathbf Z_M$ is not stored. \code{Model.fill} calls \code{pmb\_fill} per row stripe
@@ -2606,7 +2611,10 @@ square (kernel to $10^{-13}$). \code{pmb\_fill} takes 18 coefficients per set pa
 of $\mathbf Z_M$ from the same pair calls; then $\mathbf Z[u]\mathrel{+}=c_{sj}\,\mathbf Z_M[u]\,\mathbf G^{-1}\mathbf X$
 (row-wise, so partial row sums are valid). Stripe size: \code{STRIPE} = 64\,MB. The sheet mean fields
 (Eq.~\eqref{eq:npsheet}) use the same stripes: a stripe row $k$ adds the column $\mathbf D\mathbf G^{-1}\vc e_k$
-times the row; $\mathbf G$, $\mathbf X$, $\mathbf D$ sparse; dense products in column blocks of \code{STRIPE}.
+times the row; $\mathbf G$, $\mathbf X$, $\mathbf D$ sparse; the $\mathbf J$ and $\mathbf M$ sheet rows take one dense
+product per column block of \code{STRIPE}, added in place to a row range of $\mathbf Z$. Beside a CFIE, MFIE impedance
+face the three stripes ($\mathbf Z_M$, projected $\vc m$, mean fields) come from one pass. Level 3 (CFIE impedance core,
+Stack sheet, $N=9\,600$, 4 threads): fill 250\,s to 98\,s, $\mathbf Z$ equal to $3\cdot10^{-16}$.
 Regions without such terms: one call, no stripe.
 \begin{table}[H]
 \centering
@@ -2763,7 +2771,7 @@ come from the mean fields $\bar{\vc E}$, $\bar{\vc H}$ (mean of the two side lim
 with $\delta\vc E$, $\delta\vc H$ of Eq.~\eqref{eq:npol}. $\hat{\vc n}\times\bar{\vc H}$, $\hat{\vc n}\times\bar{\vc E}$: RT projection
 $G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the missing scalar part of $nL$ is a surface
 curl, no divergence); one more coefficient set in the same fill (stripe of $Z_M$; beside a CFIE, MFIE impedance face two
-more stripes of the sheet rows, with its projected $\vc m$, Eq.~\eqref{eq:ibcP}). Incident part exact (\code{\_divn}): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
+more stripes of the sheet rows, with its projected $\vc m$, Eq.~\eqref{eq:ibcP}; one pass). Incident part exact (\code{\_divn}): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
 At a rim the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there;
 it applies to closed impedance surfaces only (\code{\_closed}, per part).
 \begin{table}[H]
