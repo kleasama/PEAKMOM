@@ -35,7 +35,6 @@
 - id: api.threads
   is: library is serial and reentrant; caller threads the pairs, one writer per block
   doc: [sec:threads, tab:threads]
-  src: [benchmark/examples/plate.c]
   tests: [test.threads]
 - id: api.example
   is: PEC plate in C, C++, Fortran, Python, MATLAB
