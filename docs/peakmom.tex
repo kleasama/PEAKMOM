@@ -728,7 +728,7 @@ The orders are constants (\code{pm\_moments}) that meet $10^{-6}$ for every pair
 \addplot[black] coordinates {(0.1,6)(1,8)(2,10)(4,14)(8,22)(16,40)(100,40)};
 \addplot[blue!80!black] coordinates {(0.1,24)(1,24)(2,24)(4,26)(8,28)(16,28)(100,28)};
 \addplot[orange!90!black] coordinates {(0.1,13)(1,13)(2,14)(4,17)(8,24)(16,28)(100,28)};
-\addplot[green!50!black,dashed] coordinates {(0.1,6)(1,8)(2,10)(4,17)(8,24)(16,28)(100,28)};
+\addplot[green!50!black,dashed] coordinates {(0.1,5)(1,6)(2,10)(4,17)(8,24)(16,28)(100,28)};
 \legend{near remainder,far $r<0.35$,far $0.5\le r<0.75$,far $r\ge3$}
 \end{axis}
 \begin{axis}[at={(a1.east)},anchor=west,xshift=14mm,width=78mm,height=58mm,xmin=0,xmax=170,ymin=0,ymax=68,
@@ -777,12 +777,12 @@ far, $0.5\le r<0.75$ & 13 & 13 & 14 & 17 & 24 & 28\\
 far, $0.75\le r<1$ & 10 & 12 & 12 & 17 & 24 & 28\\
 far, $1\le r<1.5$ & 9 & 9 & 10 & 17 & 24 & 28\\
 far, $1.5\le r<3$ & 8 & 8 & 10 & 17 & 24 & 28\\
-far, $r\ge3$ & 6 & 8 & 10 & 17 & 24 & 28\\
+far, $r\ge3$ & 5 & 6 & 10 & 17 & 24 & 28\\
 far edge $B$, $D$ & 24 & 24 & 24 & 24 & 28 & 32\\
 \bottomrule
 \end{tabular}
 \end{table}
-Edge blocks $B$, $D$ have their own row: $nL$ sums edge terms that cancel. Far rows: least degree for $10^{-6}$ (random, face-on, coplanar pairs) plus one rule step.
+Edge blocks $B$, $D$ have their own row: $nL$ sums edge terms that cancel. Far rows: least degree for $10^{-6}$ (random, face-on, coplanar pairs) plus one rule step; $r\ge3$, $\kappa_d\le2$: no extra step (worst $1.8\times10^{-7}$; most pairs of a large fill).
 \paragraph{Forced order.} \code{order} $>0$ replaces every order here, capped per
 route; the near remainder keeps Table~\ref{tab:band}.
 \section{Fast preset}
