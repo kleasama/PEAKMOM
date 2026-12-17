@@ -42,6 +42,7 @@ module pm_moments
   public :: pm_mom_point
   public :: pm_mom_pw
   public :: opts_ok
+  public :: pm_pair_order_max, pm_point_order_max
 
 ! Constant definitions
 ! parts bits: A_ij = int_T N_i int_T' g N_j, C_ij = int_T N_i int_T' dg/dn' N_j,
@@ -79,6 +80,8 @@ module pm_moments
   real(dp), parameter :: far_ratio = 0.25_dp
   real(dp), parameter :: far_sphere = 4.0_dp
   real(dp), parameter :: pm_snap = 1.0e-10_dp
+! Max forced order: pair (touching and near outer orders cap at 32), point and plane wave.
+  integer, parameter :: pm_pair_order_max = 32, pm_point_order_max = 64
 ! Max |k| diam: phase reductions use default integers.
   real(dp), parameter :: max_kdiam = 1.0e8_dp
 
@@ -101,15 +104,16 @@ module pm_moments
 contains
 
 !=========================================================================================
-! True if order is 0 to 64.
+! True if order is 0 to omax.
 
-  pure logical function opts_ok(o)
+  pure logical function opts_ok(o, omax)
     implicit none
 
 ! Parameters
     type(pm_opts), intent(in) :: o
+    integer, value :: omax
 
-    opts_ok = o%order.ge.0 .and. o%order.le.64
+    opts_ok = o%order.ge.0 .and. o%order.le.omax
 
 ! Finished
     return
@@ -239,7 +243,7 @@ contains
 
     if (present(with_g)) with_g = .false.
     status = pm_err_invalid_argument
-    if (p.lt.1 .or. p.gt.3 .or. .not.opts_ok(opts)) return
+    if (p.lt.1 .or. p.gt.3 .or. .not.opts_ok(opts, pm_pair_order_max)) return
     status = pm_err_nonfinite_input
     if (.not.(ieee_is_finite(real(k)) .and. ieee_is_finite(aimag(k)))) return
     call tri_check(pt0, dm, cond, status)
@@ -681,7 +685,7 @@ contains
 
     dm = 0
     status = pm_err_invalid_argument
-    if (p.lt.1 .or. p.gt.3 .or. .not.opts_ok(opts)) return
+    if (p.lt.1 .or. p.gt.3 .or. .not.opts_ok(opts, pm_point_order_max)) return
     status = pm_err_nonfinite_input
     if (.not.(ieee_is_finite(real(k)) .and. ieee_is_finite(aimag(k)))) return
     call tri_check(ps, dm, cond, status)

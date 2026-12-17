@@ -6,9 +6,9 @@
   uses: [route.kd, contract.accuracy]
   reuse: true
 - id: orders.forced
-  is: API order > 0 forces one order on every route except the near remainder
+  is: API order > 0 forces one order on every route but the near remainder; pair 1..32, no clip
   doc: [ch:orders, tab:args]
-  src: [kernel/src/pm_moments.f90#pm_opts]
+  src: [kernel/src/pm_moments.f90#pm_opts, kernel/src/pm_moments.f90#pm_pair_order_max]
   uses: [orders.frozen]
   tests: [test.convergence]
 - id: orders.touch
