@@ -16,7 +16,7 @@
   doc: [tab:fixed]
   src: [kernel/src/pm_moments.f90#touch_order, kernel/src/pm_moments.f90#frz_narrow]
   uses: [orders.frozen]
-  val: {self: 10, edge: 14, vertex: 10, wedge_below_20deg: 22}
+  val: {self: 10, edge: 16, vertex: 10, wedge_below_20deg: 28}
 - id: orders.near
   is: near outer order (r >= 0.01 by kd band, closer and edges 12); remainder by kd band
   doc: [tab:fixed, tab:band]

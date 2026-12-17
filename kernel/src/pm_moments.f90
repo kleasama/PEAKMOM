@@ -66,7 +66,7 @@ module pm_moments
   integer, parameter :: frz_near(6) = [10, 10, 10, 12, 12, 12]
   integer, parameter :: frz_nedge = 12, frz_point = 12
   real(dp), parameter :: frz_rclose = 0.01_dp
-  integer, parameter :: frz_self = 10, frz_edge = 14, frz_vertex = 10, frz_narrow = 22
+  integer, parameter :: frz_self = 10, frz_edge = 16, frz_vertex = 10, frz_narrow = 28
   real(dp), parameter :: frz_angle = 20.0_dp
 ! Degrees per radian.
   real(dp), parameter :: deg_rad = 57.295779513082320877_dp

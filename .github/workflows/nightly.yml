@@ -11,19 +11,30 @@ defaults:
 env:
   APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20
 jobs:
-  # wide accuracy sweep: 45 pairs per class at kd 0.5, 3, 12, 24
+  # wide accuracy sweep: 45 pairs per class at kd 0.5, 3, 12, 24, seeds 1-5; independent L check
   accuracy:
     timeout-minutes: 120
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: $APT update && $APT install -y gfortran cmake ninja-build python3-numpy
+      - run: $APT update && $APT install -y gfortran cmake ninja-build python3-numpy python3-pip
       - run: make build && mkdir -p reports
-      # exit 1: a good or fair pair above target
-      - run: python3 benchmark/gates/accuracy.py --n 45 --kd 0.5,3,12,24 | tee reports/accuracy.md
+      # exit 1: a good or fair pair above target; seeds 1-5 in parallel
+      - run: |
+          seq 1 5 | xargs -P 4 -I{} sh -c 'python3 benchmark/gates/accuracy.py --n 45 --kd 0.5,3,12,24 --seed {} > reports/accuracy-{}.md'
+          cat reports/accuracy-*.md
       - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: accuracy
           path: reports/
           retention-days: 14
+  # L of 10 random pairs against the independent reference (numba, about 30 min); exit 1 above 1e-6
+  independent:
+    timeout-minutes: 90
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: $APT update && $APT install -y gfortran cmake ninja-build python3-numpy python3-pip
+      - run: make build && pip install --break-system-packages numba scipy
+      - run: python3 benchmark/gates/independent.py --n 2 --kd 3 --seed $(date +%j)
