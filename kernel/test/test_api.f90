@@ -69,7 +69,7 @@ contains
     call check(pair(vt, vs, 1, 1, 1, 3, 0, 0).eq.2, 'ops 0')
     call check(pair(vt, vs, 1, 1, 1, 3, 16, 0).eq.2, 'ops 16')
     call check(pair(vt, vs, 1, 1, 1, 3, 1, -2).eq.2, 'order -2')
-    call check(pair(vt, vs, 1, 1, 1, 3, 1, 65).eq.2, 'order 65')
+    call check(pair(vt, vs, 1, 1, 1, 3, 1, 33).eq.2, 'order 33')
     call check(pair(vt, vs, 3, 1, 1, 3, 1, 0).eq.2, 'family 3')
     call check(pair(vt, vs, 0, 1, 1, 21, 1, 0).eq.2, 'nbf 21')
     w(4:6) = w(1:3)
@@ -111,7 +111,7 @@ contains
          c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 4, 0, &
          c_null_ptr, c_null_ptr, c_loc(z), c_null_ptr, c_loc(r), c_null_ptr).eq.0, &
          'K at k = 0')
-    call check(pair(vt, partner('near'), 1, 1, 1, 3, 15, 64).eq.0, 'near, order 64')
+    call check(pair(vt, partner('near'), 1, 1, 1, 3, 15, 32).eq.0, 'near, order 32')
     fk = 0
     fk(1, 1, 1) = inf()
     call check(peakmom_eval_tested_pair(vt, vs, 3.0_dp, 0.0_dp, 0, 1, 1, 3, 3, &

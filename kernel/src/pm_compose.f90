@@ -10,7 +10,7 @@ module pm_compose
   use pm_shapes, only: pm_max_shapes, node_abc
   use pm_geom, only: cross3
   use pm_moments, only: pm_opts, pm_pair, pm_classify, pm_pair_moments, pm_kind_far, &
-       opts_ok, pm_mom_a, pm_mom_b, pm_mom_c, pm_mom_d
+       opts_ok, pm_pair_order_max, pm_mom_a, pm_mom_b, pm_mom_c, pm_mom_d
 
   implicit none
 
@@ -166,7 +166,7 @@ contains
 
     status = pm_err_invalid_argument
     if (ft%p.lt.1 .or. ft%p.ne.fs%p .or. ops.lt.1 .or. ops.gt.15 .or. &
-         .not.opts_ok(opts)) return
+         .not.opts_ok(opts, pm_pair_order_max)) return
     status = pm_err_nonfinite_input
     if (.not.(ieee_is_finite(real(k)) .and. ieee_is_finite(aimag(k)))) return
     status = pm_err_invalid_argument

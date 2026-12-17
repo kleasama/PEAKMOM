@@ -212,7 +212,8 @@ contains
 
 !=========================================================================================
 ! Distance d, segment ab to closed triangle t; closest point xc of t.  Segment does not
-! cross t (healthy mesh).
+! cross t (healthy mesh).  A candidate replaces xc only if nearer by a relative tie: a
+! segment parallel to t has a range of closest points, and rounding must not move xc.
 
   pure subroutine seg_tri_at(a, b, t, xc, d)
     implicit none
@@ -222,18 +223,19 @@ contains
     real(dp), intent(out) :: xc(3), d
 
 ! Local variables
+    real(dp), parameter :: tie = 1.0e-10_dp
     real(dp) :: y(3), dj, s, u
     integer :: j
 
     call pt_tri_at(a, t, xc, d)
     call pt_tri_at(b, t, y, dj)
-    if (dj.lt.d) then
+    if (dj.lt.(1 - tie)*d) then
       d = dj
       xc = y
     end if
     do j = 1, 3
       call seg_seg_at(a, b, t(:, j), t(:, mod(j, 3) + 1), s, u, dj)
-      if (dj.lt.d) then
+      if (dj.lt.(1 - tie)*d) then
         d = dj
         xc = t(:, j) + u*(t(:, mod(j, 3) + 1) - t(:, j))
       end if

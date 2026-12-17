@@ -42,6 +42,7 @@ module pm_moments
   public :: pm_mom_point
   public :: pm_mom_pw
   public :: opts_ok
+  public :: pm_pair_order_max, pm_point_order_max
 
 ! Constant definitions
 ! parts bits: A_ij = int_T N_i int_T' g N_j, C_ij = int_T N_i int_T' dg/dn' N_j,
@@ -53,15 +54,19 @@ module pm_moments
   integer, parameter :: pm_mom_d = 8
 
 ! Frozen orders: 1e-6 on good and fair triangles (handbook tab:fixed, tab:band).
-!   frz_near, frz_point      Gauss order of the near and point routes
+!   frz_near(band)           Gauss order of the near triangle route at distance/diam
+!                            >= frz_rclose; frz_nedge below
+!   frz_nedge, frz_point     Gauss order of the near edge and point routes
 !   frz_self, _edge, _vertex touching order by shared vertices 3, 2, 1; frz_narrow if
 !                            the wedge angle is below frz_angle degrees
 !   frz_rem(band)            near remainder rule degree
 !   frz_far(band, col)       far rule degree
 !   frz_fedge(band)          far edge rule degree (nL sums edge terms that cancel)
 ! band = 1 + count(|k| diam > frz_kd); col = 1 + count(distance/diam >= frz_r).
-  integer, parameter :: frz_near = 12, frz_point = 12
-  integer, parameter :: frz_self = 10, frz_edge = 14, frz_vertex = 10, frz_narrow = 22
+  integer, parameter :: frz_near(6) = [10, 10, 10, 12, 12, 12]
+  integer, parameter :: frz_nedge = 12, frz_point = 12
+  real(dp), parameter :: frz_rclose = 0.01_dp
+  integer, parameter :: frz_self = 10, frz_edge = 16, frz_vertex = 10, frz_narrow = 28
   real(dp), parameter :: frz_angle = 20.0_dp
 ! Degrees per radian.
   real(dp), parameter :: deg_rad = 57.295779513082320877_dp
@@ -73,12 +78,14 @@ module pm_moments
        9, 9, 10, 17, 24, 28, 8, 8, 10, 17, 24, 28, 5, 6, 10, 17, 24, 28], [6, 7])
   integer, parameter :: frz_fedge(6) = [24, 24, 24, 24, 28, 32]
 ! Routes of route_order.
-  integer, parameter :: route_near = 1, route_rem = 2, route_point = 3
+  integer, parameter :: route_near = 1, route_rem = 2, route_point = 3, route_nedge = 4
 ! Far from distance/diameter far_ratio; bounding-sphere gap from far_sphere; vertices
 ! within pm_snap diameters are one.
   real(dp), parameter :: far_ratio = 0.25_dp
   real(dp), parameter :: far_sphere = 4.0_dp
   real(dp), parameter :: pm_snap = 1.0e-10_dp
+! Max forced order: pair (touching and near outer orders cap at 32), point and plane wave.
+  integer, parameter :: pm_pair_order_max = 32, pm_point_order_max = 64
 ! Max |k| diam: phase reductions use default integers.
   real(dp), parameter :: max_kdiam = 1.0e8_dp
 
@@ -101,15 +108,16 @@ module pm_moments
 contains
 
 !=========================================================================================
-! True if order is 0 to 64.
+! True if order is 0 to omax.
 
-  pure logical function opts_ok(o)
+  pure logical function opts_ok(o, omax)
     implicit none
 
 ! Parameters
     type(pm_opts), intent(in) :: o
+    integer, value :: omax
 
-    opts_ok = o%order.ge.0 .and. o%order.le.64
+    opts_ok = o%order.ge.0 .and. o%order.le.omax
 
 ! Finished
     return
@@ -239,7 +247,7 @@ contains
 
     if (present(with_g)) with_g = .false.
     status = pm_err_invalid_argument
-    if (p.lt.1 .or. p.gt.3 .or. .not.opts_ok(opts)) return
+    if (p.lt.1 .or. p.gt.3 .or. .not.opts_ok(opts, pm_pair_order_max)) return
     status = pm_err_nonfinite_input
     if (.not.(ieee_is_finite(real(k)) .and. ieee_is_finite(aimag(k)))) return
     call tri_check(pt0, dm, cond, status)
@@ -302,7 +310,8 @@ contains
       if (wc .and. .not.wg) c(1:m, 1:m) = c1(1:m, 1:m)
       if (wg) g(:, 1:m, 1:m) = g1(:, 1:m, 1:m)
     else if ((wa .or. wc) .and. pc%nsh.eq.0) then
-      call pm_near_tri(pc%pt, pc%ps, p, k, route_order(opts, route_near, kd), &
+      call pm_near_tri(pc%pt, pc%ps, p, k, &
+           route_order(opts, merge(route_near, route_nedge, pc%r.ge.frz_rclose), kd), &
            route_order(opts, route_rem, kd), wc, a, c)
     else if (wa .or. wc) then
       call pm_touch_tri(pc%pt, pc%ps, p, k, touch_order(opts, pc%pt, pc%ps), wc, a, c)
@@ -353,8 +362,8 @@ contains
 
 
 !=========================================================================================
-! Near, remainder, point order at |k| diam kd: opts%order if positive (not the
-! remainder), else the frozen table.
+! Near triangle, near edge, remainder, point order at |k| diam kd: opts%order if
+! positive (not the remainder), else the frozen table.
 
   pure integer function route_order(opts, route, kd)
     implicit none
@@ -372,7 +381,9 @@ contains
     band = count(kd.gt.frz_kd) + 1
     select case (route)
     case (route_near)
-      route_order = frz_near
+      route_order = frz_near(band)
+    case (route_nedge)
+      route_order = frz_nedge
     case (route_rem)
       route_order = frz_rem(band)
     case default
@@ -570,7 +581,7 @@ contains
     end if
     r = seg_tri_dist(ea, eb, ps)/dm
     if (r.lt.far_ratio) then
-      call pm_near_edge(pt, l, ps, p, k, route_order(opts, route_near, kd), &
+      call pm_near_edge(pt, l, ps, p, k, route_order(opts, route_nedge, kd), &
            route_order(opts, route_rem, kd), b)
     else
       call pm_far_edge(pt, l, ps, p, k, far_degree(opts, kd, -1.0_dp), b)
@@ -681,7 +692,7 @@ contains
 
     dm = 0
     status = pm_err_invalid_argument
-    if (p.lt.1 .or. p.gt.3 .or. .not.opts_ok(opts)) return
+    if (p.lt.1 .or. p.gt.3 .or. .not.opts_ok(opts, pm_point_order_max)) return
     status = pm_err_nonfinite_input
     if (.not.(ieee_is_finite(real(k)) .and. ieee_is_finite(aimag(k)))) return
     call tri_check(ps, dm, cond, status)
