@@ -312,7 +312,7 @@ argument & meaning\\
 \code{fkt}, \code{dft}, \code{dnxft} (and \code{s}) & Tables of a side: \code{fk} $(3,M,nbf)$,
 \code{df}, \code{dnxf} $(M,nbf)$. \code{NULL} for RWG and $\nrm\times$RWG.\\
 \code{ops} & Sum of wanted operators: 1 \code{L}, 2 \code{nL}, 4 \code{K}, 8 \code{nK}.\\
-\code{order} & 0: frozen (Chapter~\ref{ch:orders}). 1 to 64: forced order. $-1$: fast preset (Section~\ref{sec:fast}; point and plane wave: frozen).\\
+\code{order} & 0: frozen (Chapter~\ref{ch:orders}). 1 to 32: forced order (point, plane wave: 1 to 64). $-1$: fast preset (Section~\ref{sec:fast}; point and plane wave: frozen).\\
 \code{zl}, \code{znl}, \code{zk}, \code{znk} & Complex blocks $(nbf_t,nbf_s)$; \code{NULL} if the bit is not in \code{ops}.\\
 \code{i4k}, \code{i4nk} & Real identity terms $(nbf_t,nbf_s)$ of \code{K} and \code{nK};
 \code{NULL} if the bit is not in \code{ops}.\\
@@ -333,7 +333,7 @@ code & name & meaning & cases\\
 0 & \code{PEAKMOM\_OK} & done & ---\\
 1 & \code{NULL\_ARGUMENT} & required pointer \code{NULL} & output of a wanted operator; table of a tables basis\\
 2 & \code{INVALID\_ARGUMENT} & input out of range & $p$, \code{ops}, \code{order}, \code{fam},
-\code{nbf}, \code{npts}, \code{ndir}; $|k|\,\diam>10^8$; \code{L} or \code{nL} with $k=0$; tables not tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}; curved near pair beyond the curvature limit or in contact, curved entries at \code{order} 0 or $-1$ with $\kappa_d>16$ (Table~\ref{tab:cv-range})\\
+\code{nbf}, \code{npts}, \code{ndir}; $|k|\,\diam>10^8$; tested pair with \code{order} $>32$; \code{L} or \code{nL} with $k=0$; tables not tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}; curved near pair beyond the curvature limit or in contact, curved entries at \code{order} 0 or $-1$ with $\kappa_d>16$ (Table~\ref{tab:cv-range})\\
 3 & \code{NONFINITE} & non-finite value & vertex, $k$ or point not finite; result overflows (lossy $k$ far from the pair)\\
 4 & \code{DEGENERATE} & degenerate triangle & $2A\le10^{-12}\diam^2$; two vertices closer than
 \code{pm\_snap}\\
@@ -650,7 +650,7 @@ s_d=\sum_{ab}c^j_{ab}\,wM^{-3}_{ab}.
 \code{pm\_near}: a rule over $T$ (or an edge of $T$) of $N_i(\vc x)S_j(\vc x)$ and $N_iS'_j(\vc x)$,
 with $S_j$, $S'_j$ by \eqref{eq:sj}, \eqref{eq:spj}.
 \paragraph{Collapsed outer rule.}
-$T$ is parametrised from its vertex $a$ farthest from $T'$: $\vc x=a+u[(1-v)\vc e_b+v\vc e_c]$, Jacobian $2Au$. The potentials are singular only where a ray from $a$ passes close to $T'$. Each level is a product of panelled Gauss rules of the near order, plus phase points as in Section~\ref{sec:touch}. Sinh centres: the closest approaches of the ray to $T'$ and to each edge of $T'$. The interval is cut midway between centres, and each piece is sinh-mapped about its nearest centre. An edge block is one level along the edge.
+$T$ is parametrised from its vertex $a$ farthest from $T'$: $\vc x=a+u[(1-v)\vc e_b+v\vc e_c]$, Jacobian $2Au$. The potentials are singular only where a ray from $a$ passes close to $T'$. Each level is a product of panelled Gauss rules of the near order, plus phase points as in Section~\ref{sec:touch}. Sinh centres: the closest approaches of the ray to $T'$ and to each edge of $T'$. A ray parallel to $T'$ has a range of closest points: \code{seg\_tri\_at} keeps the first candidate unless another is nearer by a relative $10^{-10}$, so rounding (scale, compiler) never moves a centre. The interval is cut midway between centres, and each piece is sinh-mapped about its nearest centre. An edge block is one level along the edge.
 \paragraph{Thin $T'$.}
 The closed forms lose digits if the shapes of $T'$ cancel: factor $\gamma=(\diam'\diam_m/2|T'|)^{p+1}$ (\code{shape\_cond}). If $10^{-15}\gamma>10^{-9}$, or if $10^{-15}\gamma\sum_{q\le3}(|k|d_{max})^{2q}/(2q)!>10^{-9}$ and $\gamma>100$, $T'$ is collapsed from its sharpest vertex $c$, $\vc y=c+u\vc d$, and the static moments $\int N_jR^q$ are exact per ray (recurrence in $u$ from stable bases; Gauss--Legendre if the field point is far from the ray).
 \begin{figure}[H]
@@ -749,7 +749,7 @@ The orders are constants (\code{pm\_moments}) that meet $10^{-6}$ for every pair
 \toprule
 route & order & value\\
 \midrule
-near & base order of the outer rule & 12\\
+near edge (\code{pm\_near\_edge}); near triangle, $r<0.01$ & base order of the outer rule & 12\\
 point & Gauss points of \code{pm\_point\_eval} & 12\\
 touching, $T=T'$ & base order $n$ & 10\\
 touching, common edge & $n$ & 16\\
@@ -770,6 +770,7 @@ $n>64$ ($\kappa_d>168$): status 2. The wedge angle (\code{touch\_order}): for a 
 \toprule
 $\kappa_d$ & $\le1$ & $\le2$ & $\le4$ & $\le8$ & $\le16$ & $>16$\\
 \midrule
+near triangle, $r\ge0.01$, base order of the outer rule & 10 & 10 & 10 & 12 & 12 & 12\\
 near remainder degree & 6 & 8 & 10 & 14 & 22 & 40\\
 far, $r<0.35$ & 24 & 24 & 24 & 26 & 28 & 28\\
 far, $0.35\le r<0.5$ & 17 & 17 & 18 & 18 & 24 & 28\\
@@ -783,8 +784,7 @@ far edge $B$, $D$ & 24 & 24 & 24 & 24 & 28 & 32\\
 \end{tabular}
 \end{table}
 Edge blocks $B$, $D$ have their own row: $nL$ sums edge terms that cancel. Far rows: least degree for $10^{-6}$ (random, face-on, coplanar pairs) plus one rule step; $r\ge3$, $\kappa_d\le2$: no extra step (worst $1.8\times10^{-7}$; most pairs of a large fill).
-\paragraph{Forced order.} \code{order} $>0$ replaces every order here, capped per
-route; the near remainder keeps Table~\ref{tab:band}.
+\paragraph{Forced order.} \code{order} $>0$ replaces every order here; the near remainder keeps Table~\ref{tab:band}. Tested pair: 1 to 32, the touching and near outer cap; above: status 2, so two forced orders never compare one clipped rule. Point, plane wave: 1 to 64.
 \section{Fast preset}
 \label{sec:fast}
 \code{order} $=-1$ (\code{PEAKMOM\_FAST}, \code{pm.FAST}, \code{peakmom\_fast}) gives each pair one forced order from the point-count
@@ -882,7 +882,7 @@ distance $r$; far degree $D(\kappa_d,r)$; class (Alg.~\ref{alg:classify}) \tg{S}
 \node[lab,anchor=south west] (fl2l) at ($(fl1.north west)+(0,0.12)$) {each strip of 32 $\vc x_p$ \tg{R}};
 \node[fit=(fl2l)(fl1)(fe),lp] (fl2) {};
 \draw[dep] (fa)--(fb); \draw[dep] (fb)--(fl2.north-|fb); \draw[dep] (fc)--(fd); \draw[dep] (fl1)--(fe);
-\node[hd] (nh) at (5.6,0) {near: \code{pm\_near\_tri}, $n=12$};
+\node[hd] (nh) at (5.6,0) {near: \code{pm\_near\_tri}, $n=10$ or 12};
 \node[st=46mm,mS,below=of nh] (na) {\code{setup}: thin test; remainder rule on $T'$ of degree \code{frz\_rem}$(\kappa_d)$ (table slice; Gauss product above 17); $w_qN_j(\vc y_q)$ \tg{S}\rx};
 \node[st=46mm,mS,below=of na] (nb) {apex $a$; $v$-level centres \tg{S}};
 \node[st=36mm,mS,below=10mm of nb] (nc) {$u$-level centres \tg{S}};
@@ -2122,7 +2122,7 @@ Outside the gated range, or for more than $10^{-6}$: force \code{order} and comp
 \end{tabular}};
 \node[box,text width=60mm,below=3mm of pair] (opt) {\textbf{\code{pm\_opts}} (\code{pm\_moments})\\[2pt]
 \begin{tabular}{@{}ll@{}}
-\code{order} & 0 frozen; 1 to 64 forced\\
+\code{order} & 0 frozen; 1 to 32 forced (point, plane wave 64)\\
 & API $-1$: \code{pm\_fast\_order} per pair
 \end{tabular}};
 % module layers

@@ -14,7 +14,8 @@ module pm_api
        pm_cpw
 ! Interfaces
   use pm_geom, only: tri_check, tri_normal, tri_radius
-  use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw, pm_fast_order
+  use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw, pm_fast_order, &
+       pm_pair_order_max, pm_point_order_max
   use pm_shapes, only: pm_max_shapes
   use pm_compose, only: pm_max_bf, pm_family, pm_family_rwg, pm_family_tables, &
        pm_tangential, pm_tested_pair
@@ -39,7 +40,6 @@ module pm_api
   integer, parameter :: basis_rwg = 1
   integer, parameter :: basis_nxrwg = 2
   integer, parameter :: basis_nxtables = 3
-  integer, parameter :: max_order = 64
 
 contains
 
@@ -89,7 +89,7 @@ contains
 
     peakmom_eval_tested_pair = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.-1 .or. &
-         order.gt.max_order .or. .not.(fam_ok(fam_t, p, nbf_t) .and. &
+         order.gt.pm_pair_order_max .or. .not.(fam_ok(fam_t, p, nbf_t) .and. &
          fam_ok(fam_s, p, nbf_s))) return
     peakmom_eval_tested_pair = pm_err_null_argument
     if (.not.(want(ops, 1, zl) .and. want(ops, 2, znl) .and. want(ops, 4, zk) .and. &
@@ -231,7 +231,8 @@ contains
     integer :: st
 
     peakmom_eval_point_moments = pm_err_invalid_argument
-    if (p.lt.1 .or. p.gt.3 .or. npts.lt.1 .or. order.lt.-1 .or. order.gt.max_order) return
+    if (p.lt.1 .or. p.gt.3 .or. npts.lt.1 .or. order.lt.-1 .or. &
+         order.gt.pm_point_order_max) return
     peakmom_eval_point_moments = pm_err_null_argument
     if (.not.(present(s) .and. present(sp) .and. present(gs))) return
     o%order = max(order, 0)
@@ -263,7 +264,8 @@ contains
     integer :: st
 
     peakmom_eval_pw_moments = pm_err_invalid_argument
-    if (p.lt.1 .or. p.gt.3 .or. ndir.lt.1 .or. order.lt.-1 .or. order.gt.max_order) return
+    if (p.lt.1 .or. p.gt.3 .or. ndir.lt.1 .or. order.lt.-1 .or. &
+         order.gt.pm_point_order_max) return
     peakmom_eval_pw_moments = pm_err_null_argument
     if (.not.present(pmom)) return
     o%order = max(order, 0)
