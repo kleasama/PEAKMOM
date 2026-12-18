@@ -22,11 +22,6 @@ import engine as en                # noqa: E402
 import model as mo                 # noqa: E402
 import view                        # noqa: E402
 
-try:
-    from scipy.linalg import solve as lu
-except ImportError:                # pragma: no cover
-    lu = None
-
 BOX = (18.0, 16.0, 1.2)
 EPS = 2.2*(1 + 0.02j)              # tan d 0.02, e^{-iwt}
 SIGMA = 5.8e4                      # copper, S/mm (lengths in mm)
@@ -127,13 +122,6 @@ def substrate_loss(m, x, g, eps, n=(36, 32, 8), order=0, threads=0):
     return 0.5*m.k0*np.imag(eps)/mo.ETA0*(w @ (np.abs(E)**2).sum(1))
 
 
-def solve(Z, b):
-    """Z x = b; LU in place of Z (SciPy), else a NumPy copy."""
-    if lu is None:
-        return np.linalg.solve(Z, b)
-    return lu(Z, b, overwrite_a=True, check_finite=False)
-
-
 def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power=True, mesher='grid', copper=0.0):
     """Y_in [mS], Z_in, S11 [dB, 50 ohm], power over input power (far-field radiated, substrate volume loss)
     per k; times."""
@@ -145,7 +133,7 @@ def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power
         Z = m.fill(order, threads)
         t1 = time.time()
         b = m.rhs([g], order, threads)
-        x = solve(Z, b)
+        x = en.solve(Z, b)
         del Z
         t2 = time.time()
         I = m.current(x, g)

@@ -81,7 +81,7 @@ def run(size=0.06, p=1, curved=True, order=0, threads=0, mesher='grid'):
     t1 = time.time()
     Z = m.fill(order, threads)
     t2 = time.time()
-    x = np.linalg.solve(Z, v/mo.ETA0)                    # 1 V: Z x = <f, E_gap>/eta0
+    x = en.solve(Z, v/mo.ETA0)                           # 1 V: Z x = <f, E_gap>/eta0; LU in place
     t3 = time.time()
     zin = 1/(v @ x)
     pin = 0.5*np.real(1/zin)

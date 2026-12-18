@@ -127,7 +127,7 @@ class LayeredSphere:
         t1 = time.perf_counter()
         b = m.rhs(self.sources, self.spec['order'], threads)
         t2 = time.perf_counter()
-        x = np.linalg.solve(Z, b)
+        x = en.solve(Z, b)                           # LU in place: peak Z
         t3 = time.perf_counter()
         return m, x, dict(fill=t1 - t0, rhs=t2 - t1, solve=t3 - t2)
 

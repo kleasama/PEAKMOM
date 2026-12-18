@@ -140,14 +140,35 @@ static int pair_call(const pmb_lib *lib, const pmb_surf *T, const pmb_surf *S, i
                    bl[2], bl[3], ik, ink);
 }
 
+BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, int nreg, const double *k,
+                   const pmb_slots *sl, int ncls, const double *coef, int order, cplx *z,
+                   cplx *const *z2, int n2, long ld, int threads, double *sec, const int *rows,
+                   const int *rmap, long ld2);
+
 /* Z(r0 + i, c0 + j) += sum_op coef_op B_op for the test rows of T against the source columns of S.
    ops: 1 L, 2 nL, 4 K, 8 nK.  coef (12 doubles): L, nL, K, nK, then the identity terms i4K, i4nK,
-   each re, im.  z (ld, *) column-major.  sec: pair and assembly seconds.  Returns the first
-   nonzero status of the entries, 2 for mixed flat/curved or p, -1 for no memory. */
+   each re, im.  z (ld, *) column-major.  sec: pair and assembly seconds.  T == S: by pmb_fill.
+   Returns the first nonzero status of the entries, 2 for mixed flat/curved or p, -1 for no memory. */
 BENCH int pmb_block(const pmb_lib *lib, const pmb_surf *T, const pmb_surf *S, double kre,
                     double kim, int ops, int order, const double *coef, cplx *z, long ld, long r0,
                     long c0, int threads, double *sec) {
   if (T->curved != S->curved || T->p != S->p) return 2;
+  if (T == S) { /* one surface: the region fill, which takes L and K once per triangle pair */
+    double cf[24] = {0};
+    int *tri = malloc((size_t)S->nt * sizeof(int)), *cls = calloc((size_t)S->nt, sizeof(int)), st = -1;
+    for (int y = 0; y < 6; y++)
+      if (ops & (1 << (y < 4 ? y : y - 2))) cf[2 * y] = coef[2 * y], cf[2 * y + 1] = coef[2 * y + 1];
+    if (tri && cls) {
+      for (int t = 0; t < S->nt; t++) tri[t] = t;
+      const pmb_slots one = {S->nt, tri, cls, S->dof};
+      const double kk[2] = {kre, kim};
+      st = pmb_fill(lib, S, NULL, 1, kk, &one, 1, cf, order, z + r0 + (size_t)ld * c0, NULL, 0, ld,
+                    threads, sec, NULL, NULL, ld);
+    }
+    free(tri);
+    free(cls);
+    return st;
+  }
   const int nbt = T->nbf, nbs = S->nbf, nb = nbt * nbs, nt = T->nt, ns = S->nt;
   cplx c[6];
   for (int i = 0; i < 6; i++) c[i] = cx(coef[2 * i], coef[2 * i + 1]);
@@ -233,6 +254,8 @@ static void flat_normal(const double *x, double *nrm) {
   for (int i = 0; i < 3; i++) nrm[i] *= l;
 }
 
+enum { SYM = 1 | 4 }; /* L, K: B(t, s) = B(s, t)^T for t != s (Galerkin, same functions) */
+
 /* Operators that a coefficient set (6 complex: L, nL, K, nK, i4K, i4nK) needs. */
 static int coef_ops(const double *c) {
   int ops = 0;
@@ -243,6 +266,42 @@ static int coef_ops(const double *c) {
   return ops;
 }
 
+/* Order of triangles t, u by their nodes (lexicographic): < 0, 0, > 0.  Ties only for t = u. */
+static int node_cmp(const pmb_surf *S, int t, int u) {
+  const int nx = ncoord(S);
+  const double *a = S->x + (size_t)nx * t, *b = S->x + (size_t)nx * u;
+  for (int i = 0; i < nx; i++)
+    if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
+  return (t > u) - (t < u);
+}
+
+/* rank[a] of the n triangle groups (first slots g, triangles tri) in node order: the pair orientation of
+   the symmetric operators does not depend on the triangle numbering.  Merge sort; 0 or -1. */
+static int node_rank(const pmb_surf *S, int n, const int *g, const int *tri, int *rank) {
+  int *o = malloc((size_t)n * sizeof(int)), *t = malloc((size_t)n * sizeof(int));
+  if (!o || !t) {
+    free(o);
+    free(t);
+    return -1;
+  }
+  for (int i = 0; i < n; i++) o[i] = i;
+  for (int w = 1; w < n; w *= 2) {
+    for (int lo = 0; lo < n; lo += 2 * w) {
+      const int mid = lo + w < n ? lo + w : n, hi = lo + 2 * w < n ? lo + 2 * w : n;
+      int i = lo, j = mid, x = lo;
+      while (i < mid || j < hi)
+        t[x++] = j >= hi || (i < mid && node_cmp(S, tri[g[o[i]]], tri[g[o[j]]]) <= 0) ? o[i++] : o[j++];
+    }
+    int *e = o;
+    o = t;
+    t = e;
+  }
+  for (int i = 0; i < n; i++) rank[o[i]] = i;
+  free(o);
+  free(t);
+  return 0;
+}
+
 /* Region fill.  Each region r holds slots sl[r]: (triangle, class, dof) sorted by triangle; dof
    (nbf, n) signed unknown +-(1..N), 0 none.  A slot is one current set (J or M of a face side) on
    one triangle.  For every pair of triangles in the region: one library call at k[r] with the
@@ -251,7 +310,10 @@ static int coef_ops(const double *c) {
    n x f (Rs, the n x f twin of S, one more call; NULL: none) into z, then 6 with source f into each
    z2[s], s < n2 (same call).  z (ld, *), z2[s] (ld2, *) column-major.  rows (nreg, 2; NULL: all): row
    triangle groups [g0, g1) of each region.  rmap (NULL: identity): row of z2 of each unknown, < 0:
-   none; so z2 can be row stripes.  Returns as pmb_block. */
+   none; so z2 can be row stripes.  L and K are symmetric (SYM): of two triangle groups a != b in the
+   rows, the pair with rank b < rank a (node order) gives Z(a, b) and Z(b, a); the other calls the other
+   operators only.
+   Returns as pmb_block. */
 BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, int nreg, const double *k,
                    const pmb_slots *sl, int ncls, const double *coef, int order, cplx *z,
                    cplx *const *z2, int n2, long ld, int threads, double *sec, const int *rows,
@@ -267,25 +329,31 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
     if (R->n == 0) continue;
     /* g: first slot of each triangle group; grp: group of each slot; cf, oc: coefficients and
        operators of each class pair; w: sum_op cf_op B_op of the slot pairs of a chunk of row
-       groups, column-contiguous: w[((j nbf + b) nrs + i - g[g0]) nbf + a]. */
+       groups, column-contiguous: w[((j nbf + b) nrs + i - g[g0]) nbf + a]; v: the transposed
+       L, K terms of the pairs rank b < rank a (rows of group b, columns of chunk group a):
+       v[((i - g[g0]) nbf + a) nrr + j - g[gb]) nbf + b]. */
     int *g = malloc((size_t)(R->n + 1) * sizeof(int)), *grp = malloc((size_t)R->n * sizeof(int)), ng = 0;
+    int *rk = malloc((size_t)R->n * sizeof(int));
     int *oc = malloc((size_t)ncls * ncls * no * sizeof(int)), ncol = 0, *cp = NULL, *ce = NULL;
     cplx *cf = malloc((size_t)ncls * ncls * nc * sizeof(cplx));
-    int wn = (int)(((size_t)64 << 20) / ((size_t)R->n * nb * sizeof(cplx))); /* row slots per chunk */
-    if (!g || !grp || !oc || !cf || col_index(R->n, nbf, R->dof, &ncol, &cp, &ce)) status = -1;
+    int wn = (int)(((size_t)32 << 20) / ((size_t)R->n * nb * sizeof(cplx))); /* row slots per chunk */
+    if (!g || !grp || !rk || !oc || !cf || col_index(R->n, nbf, R->dof, &ncol, &cp, &ce)) status = -1;
     for (int i = 0; i < R->n && !status; i++) {
       if (i == 0 || R->tri[i] != R->tri[i - 1]) g[ng++] = i;
       grp[i] = ng - 1;
     }
     if (!status) g[ng] = R->n;
+    if (!status && node_rank(S, ng, g, R->tri, rk)) status = -1;
     for (int a = 0; a < ng; a++)
       if (g[a + 1] - g[a] > wn) wn = g[a + 1] - g[a];
     if (wn > R->n) wn = R->n;
     const int gb = rows ? rows[2 * r] : 0, ge = rows && rows[2 * r + 1] < ng ? rows[2 * r + 1] : ng;
     if (!status && ge > gb && g[ge] - g[gb] < wn) wn = g[ge] - g[gb]; /* w: no more than the rows */
     if (ge <= gb) wn = 1;
-    const size_t wsz = (size_t)wn * R->n * nb;
-    cplx *w = status ? NULL : malloc((1 + (size_t)n2) * wsz * sizeof(cplx)); /* z2[s] at w + (s + 1) wsz */
+    const int jb = ge > gb ? g[gb] : 0, nrr = ge > gb ? g[ge] - jb : 0; /* row slots of v */
+    const size_t wsz = (size_t)wn * R->n * nb, vsz = (size_t)wn * nrr * nb;
+    cplx *w = status ? NULL : malloc((1 + (size_t)n2) * (wsz + vsz) * sizeof(cplx));
+    cplx *v = w ? w + (1 + (size_t)n2) * wsz : NULL; /* z2[s]: w + (s + 1) wsz, v + (s + 1) vsz */
     if (!w) status = -1;
     for (int x = 0; x < no * ncls * ncls && !status; x++) { /* oc[no p]: f; + 1: n x f; + 2 + s: z2[s] */
       oc[x] = x % no != 1 || Rs ? coef_ops(cr + 12 * (size_t)x) : 0;
@@ -309,15 +377,24 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
         for (long q = 0; q < (long)nr * ng; q++) {
           if (!bq || !iq) continue;
           const int a = g0 + (int)(q % nr), b = (int)(q / nr);
+          /* L, K are symmetric: of two row groups, rank b < rank a gives Z(a, b) and Z(b, a); the
+             other skips them. */
+          const int sym = b != a && b >= gb && b < ge, lo = sym && rk[b] < rk[a];
+          const int keep = sym && rk[b] > rk[a] ? ~SYM : ~0;
           int o = 0, orr = 0;
           for (int i = g[a]; i < g[a + 1]; i++)
             for (int j = g[b]; j < g[b + 1]; j++) {
               const int *q3 = oc + no * (R->cls[i] * ncls + R->cls[j]);
+              const int *qt = oc + no * (R->cls[j] * ncls + R->cls[i]);
               o |= q3[0];
               orr |= q3[1];
               for (int s = 0; s < n2; s++) o |= q3[2 + s];
+              if (lo) {
+                o |= qt[0] & SYM;
+                for (int s = 0; s < n2; s++) o |= qt[2 + s] & SYM;
+              }
             }
-          if (!o && !orr) continue;
+          o &= keep;
           if (o)
             status |= pair_call(lib, S, S, R->tri[g[a]], R->tri[g[b]], k[2 * r], k[2 * r + 1], o, order,
                                 bq, iq);
@@ -326,12 +403,11 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
                                 bq + (size_t)4 * nb, iq + (size_t)2 * nb);
           for (int i = g[a]; i < g[a + 1]; i++)
             for (int j = g[b]; j < g[b + 1]; j++) {
-              const int pc = R->cls[i] * ncls + R->cls[j], oo = oc[no * pc], orot = oc[no * pc + 1];
+              const int pc = R->cls[i] * ncls + R->cls[j], oo = oc[no * pc] & keep, orot = oc[no * pc + 1];
               int o2 = 0;
               for (int s = 0; s < n2; s++) o2 |= oc[no * pc + 2 + s];
-              if (!oo && !orot && !o2) continue;
               const cplx *f = cf + (size_t)nc * pc;
-              for (int bb = 0; bb < nbf; bb++) {
+              for (int bb = 0; bb < nbf && (oo | orot | (o2 & keep)); bb++) {
                 cplx *d = w + (((size_t)j * nbf + bb) * nrs + i - gs) * nbf;
                 for (int aa = 0; aa < nbf; aa++) {
                   const size_t e = aa + (size_t)nbf * bb;
@@ -346,7 +422,7 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
                   if (orot & 8) sum += f[11] * iq[3 * nb + e];
                   d[aa] = sum;
                   for (int s = 0; s < n2; s++) {
-                    const int os = oc[no * pc + 2 + s];
+                    const int os = oc[no * pc + 2 + s] & keep;
                     const cplx *fs = f + 12 + 6 * s;
                     cplx s2 = 0;
                     for (int y = 0; y < 4; y++)
@@ -357,13 +433,36 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
                   }
                 }
               }
+              if (!lo) continue;
+              /* Z(b, a) of slots j, i: class pair (j, i), B(a, b) transposed; no identity terms */
+              const int pt = R->cls[j] * ncls + R->cls[i], ot = oc[no * pt] & SYM;
+              const cplx *ft = cf + (size_t)nc * pt;
+              for (int aa = 0; aa < nbf; aa++) {
+                cplx *d = v + (((size_t)(i - gs) * nbf + aa) * nrr + j - jb) * nbf;
+                for (int bb = 0; bb < nbf; bb++) {
+                  const size_t e = aa + (size_t)nbf * bb;
+                  cplx sum = 0;
+                  if (ot & 1) sum += ft[0] * bq[e];
+                  if (ot & 4) sum += ft[2] * bq[(size_t)2 * nb + e];
+                  d[bb] = sum;
+                  for (int s = 0; s < n2; s++) {
+                    const int os = oc[no * pt + 2 + s] & SYM;
+                    const cplx *fs = ft + 12 + 6 * s;
+                    cplx s2 = 0;
+                    if (os & 1) s2 += fs[0] * bq[e];
+                    if (os & 4) s2 += fs[2] * bq[(size_t)2 * nb + e];
+                    d[bb + (s + 1) * vsz] = s2;
+                  }
+                }
+              }
             }
         }
         free(bq);
         free(iq);
       }
       double w1 = now();
-      /* Each thread owns whole columns of Z and adds groups a, b, then slots i, j, in serial order. */
+      /* Each thread owns whole columns of Z: it adds groups a, b, then slots i, j, in serial order,
+         then the transposed terms of the chunk slots i of the column, rows j. */
 #ifdef _OPENMP
 #pragma omp parallel for schedule(dynamic, 8)
 #endif
@@ -374,17 +473,21 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
             const int b = grp[ce[x0] / nbf];
             x1 = x0 + 1;
             while (x1 < cp[col + 1] && grp[ce[x1] / nbf] == b) x1++;
+            const int keep = b != a && b >= gb && b < ge && rk[b] > rk[a] ? ~SYM : ~0;
             for (int i = g[a]; i < g[a + 1]; i++) {
               const int *di = R->dof + (size_t)i * nbf;
               for (int x = x0; x < x1; x++) {
-                const int j = ce[x] / nbf, v = R->dof[ce[x]];
+                const int j = ce[x] / nbf, vv = R->dof[ce[x]];
                 const int pc = R->cls[i] * ncls + R->cls[j];
                 const int *q = oc + no * pc;
                 const cplx *d = w + ((size_t)ce[x] * nrs + i - gs) * nbf;
+                int o2 = 0;
+                for (int s = 0; s < n2; s++) o2 |= q[2 + s] & keep;
+                if (!((q[0] & keep) | q[1] | o2)) continue; /* not written: L, K come transposed */
                 if (q[0] || q[1])
                   for (int aa = 0; aa < nbf; aa++) {
                     const int u = di[aa];
-                    if (u) zc[abs(u) - 1] += (u > 0) == (v > 0) ? d[aa] : -d[aa];
+                    if (u) zc[abs(u) - 1] += (u > 0) == (vv > 0) ? d[aa] : -d[aa];
                   }
                 for (int s = 0; s < n2; s++) {
                   if (!q[2 + s]) continue;
@@ -392,18 +495,44 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
                   const cplx *d2 = d + (s + 1) * wsz;
                   for (int aa = 0; aa < nbf; aa++) {
                     const int u = di[aa], m = !u ? -1 : rmap ? rmap[abs(u) - 1] : abs(u) - 1;
-                    if (m >= 0) zc2[m] += (u > 0) == (v > 0) ? d2[aa] : -d2[aa];
+                    if (m >= 0) zc2[m] += (u > 0) == (vv > 0) ? d2[aa] : -d2[aa];
                   }
                 }
               }
             }
           }
+        for (int x = cp[col]; x < cp[col + 1]; x++) {
+          const int i = ce[x] / nbf, aa = ce[x] % nbf, vv = R->dof[ce[x]], a = grp[i];
+          if (i < gs || i >= gs + nrs) continue;
+          for (int j = jb; j < jb + nrr; j++) { /* groups b of rank below a */
+            if (rk[grp[j]] >= rk[a]) continue;
+            const int *dj = R->dof + (size_t)j * nbf;
+            const int pt = R->cls[j] * ncls + R->cls[i];
+            const int *q = oc + no * pt;
+            const cplx *d = v + (((size_t)(i - gs) * nbf + aa) * nrr + j - jb) * nbf;
+            if (q[0] & SYM)
+              for (int bb = 0; bb < nbf; bb++) {
+                const int u = dj[bb];
+                if (u) zc[abs(u) - 1] += (u > 0) == (vv > 0) ? d[bb] : -d[bb];
+              }
+            for (int s = 0; s < n2; s++) {
+              if (!(q[2 + s] & SYM)) continue;
+              cplx *zc2 = z2[s] + (size_t)ld2 * (size_t)col;
+              const cplx *d2 = d + (s + 1) * vsz;
+              for (int bb = 0; bb < nbf; bb++) {
+                const int u = dj[bb], m = !u ? -1 : rmap ? rmap[abs(u) - 1] : abs(u) - 1;
+                if (m >= 0) zc2[m] += (u > 0) == (vv > 0) ? d2[bb] : -d2[bb];
+              }
+            }
+          }
+        }
       }
       sec[0] += w1 - w0;
       sec[1] += now() - w1;
     }
     free(g);
     free(grp);
+    free(rk);
     free(oc);
     free(cf);
     free(w);

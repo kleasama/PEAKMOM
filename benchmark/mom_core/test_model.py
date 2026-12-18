@@ -448,7 +448,8 @@ class Impedance(unittest.TestCase):
         self.assertLess(rel(F[2], se.Layered(self.k0, [1.0], [(1, 1)], 'ibc', [PW], zs=zs).far(RH)), 3e-3)
 
     def test_stripes(self):
-        """fill in row stripes of 100 kB against one stripe: Z to 1e-12 (rounding; measured 2e-15) for the
+        """fill in row stripes of 100 kB against one stripe: Z to 1e-10 (pairs across stripes take L, K by their own
+        call, not the transposed one: the entry asymmetry, measured 3e-11; rounding alone 2e-15) for the
         projected m (CFIE two-port wall) and for the sheet mean fields beside a projected m (closed Stack sheet,
         CFIE opaque core).  Python peak memory beside Z in a warm fill: < 0.3 Z in stripes (measured
         0.05 to 0.16), > 1 Z in one stripe (the second matrix)."""
@@ -472,7 +473,7 @@ class Impedance(unittest.TestCase):
                     extra.append(tracemalloc.get_traced_memory()[1]/Z[-1].nbytes - 1)
                     tracemalloc.stop()
                 self.assertGreater(len(list(m._stripes(0))), 20)
-                self.assertLess(np.abs(Z[1] - Z[0]).max(), 1e-12*np.abs(Z[0]).max())
+                self.assertLess(np.abs(Z[1] - Z[0]).max(), 1e-10*np.abs(Z[0]).max())
                 self.assertTrue(extra[0] > 1 and extra[1] < 0.3, extra)
         finally:
             mo.STRIPE = keep

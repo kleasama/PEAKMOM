@@ -31,7 +31,8 @@ SURF = surfaces()
 
 
 def slots(S, k, ops):
-    """Per-pair blocks of the entries assembled in Python: dict op -> (N, N), with i4 terms."""
+    """Per-pair blocks of the entries assembled in Python: dict op -> (N, N), with i4 terms.  L and K of t before s
+    in node order: the pair (s, t) transposed, as the engine takes them (symmetric operators)."""
     nb, out = S.nbf, {}
     names = [o for o in ('L', 'nL', 'K', 'nK') if ops & en.OPS[o]]
     big = {o: np.zeros((S.nt*nb, S.nt*nb), complex) for o in names + ['i4K', 'i4nK']}
@@ -53,6 +54,12 @@ def slots(S, k, ops):
             for o in big:
                 if o in b:
                     big[o][t*nb:(t + 1)*nb, s*nb:(s + 1)*nb] = b[o]
+    for o in ('L', 'K'):
+        if o in big:
+            for t in range(S.nt):
+                for s in range(S.nt):
+                    if tuple(S.x[t]) < tuple(S.x[s]):
+                        big[o][t*nb:(t + 1)*nb, s*nb:(s + 1)*nb] = big[o][s*nb:(s + 1)*nb, t*nb:(t + 1)*nb].T
     P = np.zeros((S.nt*nb, S.N))
     d = S.dof.ravel()
     P[np.nonzero(d)[0], np.abs(d[d != 0]) - 1] = np.sign(d[d != 0])
@@ -340,8 +347,9 @@ class Rotated(unittest.TestCase):
             en.fill(Z3, S, [K], sl, c2, Z2=np.zeros((S.N, S.N), complex))
 
     def test_fill_stripes(self):
-        """Row ranges and a row stripe Z2 (rmap): the stripes give the full Z (bitwise) and Z2 (1e-14); a row out of
-        rmap is not written; a short Z2 is refused."""
+        """Row ranges and a row stripe Z2 (rmap): the stripes give the full Z and Z2 to 1e-12 (pairs across stripes
+        take L, K by their own call, not by the transposed one: the entry asymmetry, 2e-13 here); a row out of rmap is
+        not written; a short Z2 is refused."""
         S = SURF['c2']
         sl = [(np.arange(S.nt), np.zeros(S.nt, int), S.dof)]
         c = np.zeros((1, 1, 1, 18), complex)
@@ -356,8 +364,8 @@ class Rotated(unittest.TestCase):
             st = np.zeros((len(u), S.N), complex, order='F')
             en.fill(Y, S, [K], sl, c, Z2=st, rows=[(g0, g1)], rmap=rmap)
             Y2[u] += st
-        self.assertTrue(np.array_equal(Y, Z))
-        self.assertLess(np.abs(Y2 - Z2).max(), 1e-14*np.abs(Z2).max())      # partial row sums: rounding
+        self.assertLess(np.abs(Y - Z).max(), 1e-12*np.abs(Z).max())
+        self.assertLess(np.abs(Y2 - Z2).max(), 1e-12*np.abs(Z2).max())
         self.assertGreater(np.abs(Z2 - 0.3*Z).max(), 0.01*np.abs(Z).max())   # Z2 has its own coefficients
         rmap = np.full(S.N, -1)
         rmap[5] = 0
@@ -383,6 +391,54 @@ class Rotated(unittest.TestCase):
         self.assertGreater(np.abs(B).max(), 0.1*np.abs(Z).max())
         with self.assertRaises(ValueError):
             en.fill(Z, S, [K], sl, c, Z2=[A, np.zeros((2, S.N), complex, order='F')])
+
+
+class Symmetry(unittest.TestCase):
+    def test_two_classes(self):
+        """Two slots per triangle (J, M classes; unknowns N apart) with class pairs of their own L, K, nK: Z equals
+        the per-pair reference; the transposed L, K take the coefficients of the class pair (j, i)."""
+        for name in ('f2', 'c1'):
+            S = SURF[name]
+            n, nt = S.N, S.nt
+            ref, _ = slots(S, K, 13)
+            c = np.zeros((1, 2, 2, 12), complex)
+            c[0, 0, 0, [0, 3]] = 1.0, 0.4                # J J: L, nK
+            c[0, 0, 1, 2] = -0.7 + 0.2j                  # J M: K
+            c[0, 1, 0, 2] = 0.9j                         # M J: K
+            c[0, 1, 1, 0] = 2.0 - 1j                     # M M: L
+            dof = np.concatenate([S.dof, np.where(S.dof > 0, S.dof + n, np.where(S.dof < 0, S.dof - n, 0))])
+            o = np.argsort(np.r_[np.arange(nt), np.arange(nt)], kind='stable')
+            sl = [(np.r_[np.arange(nt), np.arange(nt)][o], np.r_[np.zeros(nt), np.ones(nt)].astype(int)[o], dof[o])]
+            Z = np.zeros((2*n, 2*n), complex, order='F')
+            en.fill(Z, S, [K], sl, c)
+            want = np.block([[ref['L'] + 0.4*ref['nK'], c[0, 0, 1, 2]*ref['K']],
+                             [c[0, 1, 0, 2]*ref['K'], c[0, 1, 1, 0]*ref['L']]])
+            self.assertLess(np.abs(Z - want).max(), 1e-13*np.abs(want).max(), name)
+
+    def test_efie_symmetric(self):
+        """L only: Z = Z^T to rounding (the entries alone differ by 1e-11 at level 1, p 3, kd 6)."""
+        P, T = icosphere(1)
+        S = en.flat(P, T, 3)
+        Z = np.zeros((S.N, S.N), complex, order='F')
+        en.block(Z, S, S, 3.0, L=1.0)
+        self.assertLess(np.abs(Z - Z.T).max(), 1e-15*np.abs(Z).max())
+
+
+class Solve(unittest.TestCase):
+    def test_in_place(self):
+        """x of Z x = b (one and two right-hand sides) equals NumPy's; LU overwrites Z; C order refused."""
+        rng = np.random.default_rng(1)
+        A = rng.normal(size=(40, 40)) + 1j*rng.normal(size=(40, 40)) + 10*np.eye(40)
+        b = rng.normal(size=(40, 2)) + 0j
+        for rhs in (b[:, 0], b):
+            Z = np.asfortranarray(A)
+            x = en.solve(Z, rhs)
+            np.testing.assert_allclose(x, np.linalg.solve(A, rhs), rtol=1e-12)
+            self.assertFalse(np.array_equal(Z, A))                  # Z holds the LU factors now
+        with self.assertRaises(ValueError):
+            en.solve(np.ascontiguousarray(A), b)
+        with self.assertRaises(np.linalg.LinAlgError):
+            en.solve(np.zeros((3, 3), complex, order='F'), np.ones(3))
 
 
 class Threads(unittest.TestCase):
