@@ -20,7 +20,7 @@ class Pifa(unittest.TestCase):
     def test_prototype_path(self):
         for (p, curved), ref in PROTO.items():
             r = cf.run(0.1, p, curved)
-            tol = 1e-9 if curved else 1e-7      # curved: L, K once per pair (3e-10); flat: planar entries
+            tol = 1e-11 if curved else 1e-7                         # flat: planar entries, not curved ones
             self.assertLess(abs(r['zin']/ref - 1), tol, (p, curved))
             self.assertLess(abs(r['power_ratio'] - 1), 1e-8, (p, curved))
             self.assertEqual((r['N'], r['junction_rows']), ((114, 5) if p == 1 else (400, 5)))
