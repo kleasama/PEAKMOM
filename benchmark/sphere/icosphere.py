@@ -78,12 +78,9 @@ def fill(prob, k, ops, cl, ck, order=0, threads=1):
 
 def solve(Z, V, solver, tol, restart):
     """Solution, iterations (0: LU).  Z is overwritten by LU.  BLAS threads: engine.threads."""
-    from scipy.linalg import lapack
     if solver == 'lu':
-        lu, piv, info = lapack.zgetrf(Z, overwrite_a=1)
-        if info:
-            raise np.linalg.LinAlgError(f'zgetrf info {info}')
-        return lapack.zgetrs(lu, piv, V)[0], 0
+        import engine
+        return engine.solve(Z, V), 0
     from scipy.sparse.linalg import gmres
     it = [0]
     kw = dict(restart=restart, maxiter=max(1, 2000//restart), callback_type='pr_norm',

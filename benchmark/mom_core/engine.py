@@ -3,6 +3,7 @@ near fields.  The engine calls the library entries in threads; Python only orche
 
     S = flat(P, T, p) or curved(P, T, p, project, mid)
     block(Z, T, S, k, L=c, K=c, ...)      Z[rows of T, columns of S] += sum c B
+    solve(Z, b)                            x of Z x = b, LU in place of Z
     fields(S, k, eta, J, M, pts)           E, H of the currents J, M at points off S
 """
 import ctypes as ct
@@ -101,6 +102,21 @@ def thread_note(n=0):
     b = blas()
     lib = ', '.join(f'{k} OpenBLAS {v}' for k, v in b.items())
     return f'threads: engine {t}, ' + (lib or 'BLAS unknown (set its own variable)')
+
+
+def solve(Z, b):
+    """x of Z x = b (b: (N,) or (N, m)) by LU in place of Z: Z is lost, peak memory stays Z.  Z complex,
+    Fortran order (as fill makes it).  Without SciPy: a NumPy copy (peak 2 Z)."""
+    try:
+        from scipy.linalg import lapack
+    except ImportError:                            # pragma: no cover
+        return np.linalg.solve(Z, b)
+    if not (Z.flags.f_contiguous and Z.dtype == complex):
+        raise ValueError('Z must be complex, Fortran order')
+    lu, piv, info = lapack.zgetrf(Z, overwrite_a=1)
+    if info:
+        raise np.linalg.LinAlgError(f'zgetrf info {info}')
+    return lapack.zgetrs(lu, piv, np.asarray(b, complex))[0]
 
 
 def _check(st, what):

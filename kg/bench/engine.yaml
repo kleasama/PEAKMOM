@@ -30,11 +30,25 @@
   reuse: true
 - id: bench.engine
   is: "engine mom_core: block fill and plane-wave moments over one surface"
-  doc: [sec:engine, tab:engine]
+  doc: [sec:engine, tab:engine, tab:enginecost]
   src: [benchmark/mom_core/engine.c#pmb_block, benchmark/mom_core/engine.py#block, benchmark/mom_core/engine.py#pw,
         benchmark/CMakeLists.txt#peakmom_bench]
   uses: [api.tested_pair, api.pw, bench.surface, bench.threads]
   tests: [bench.engine_check]
+  reuse: true
+- id: bench.symmetry
+  is: "L, K symmetric: one call per triangle pair (later in node order) gives B(t,s) and B(s,t) = B(t,s)^T"
+  val: "fill EFIE, PMCHWT -36..-46 %, CFIE -4 %; Z of a renumbered mesh = renumbered Z; stripes across: own call"
+  doc: [sec:engine, tab:enginecost]
+  src: [benchmark/mom_core/engine.c#pmb_fill, benchmark/mom_core/engine.c#node_rank, benchmark/mom_core/engine.c#SYM]
+  uses: [bench.engine, bench.threads]
+  tests: [bench.engine_check, bench.model_check]
+- id: bench.lu
+  is: "solve(Z, b): LU in place of Z (zgetrf, zgetrs); every benchmark driver; peak memory Z + 64 MB"
+  doc: [sec:engine, tab:engine, tab:enginecost]
+  src: [benchmark/mom_core/engine.py#solve, benchmark/mom_core/model.py#network]
+  uses: [bench.engine]
+  tests: [bench.engine_check, bench.case_check]
   reuse: true
 - id: bench.threads
   is: "OpenMP pairs, then column-owned scatter: bitwise equal for any count; threads(n) sets OpenMP, BLAS"

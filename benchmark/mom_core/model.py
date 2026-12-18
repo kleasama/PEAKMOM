@@ -4,7 +4,7 @@ integral equation (ie) and, for GIBC, its law.  e^{-iwt}.
     m = Model(k0, media)                          media: (eps_r, mu_r) per region
     m.add(S, Face('PEN', plus=0, minus=1))        S: engine.flat or engine.curved surface; plus = normal side
     m.add(S2, Face('PEC', plus=1, ie='CFIE', alpha=0.5))
-    Z = m.fill(); b = m.rhs(sources); x = solve(Z, b); m.far(x, rhat); m.fields(x, pts, region)
+    Z = m.fill(); b = m.rhs(sources); x = engine.solve(Z, b); m.far(x, rhat); m.fields(x, pts, region)
 
 Types (one per face; faces of one interface may differ, _groups):
   'PEN'   penetrable interface of two regions: J and M shared by the sides; PMCHWT rows.
@@ -1351,16 +1351,17 @@ class Model:
             return g.rhs()/g.V, np.asarray(g.v, complex)
         return self._gap_rhs(g, order, nthreads)/g.V, -self._cut(g)
 
-    def network(self, ports, Z=None, loads=None, order=0, nthreads=0):
+    def network(self, ports, Z=None, loads=None, order=0, nthreads=0, keep=True):
         """Admittance matrix Y (P, P), Y[q, p] = I_q for 1 V at port p and 0 V at the others; loads[q] (ohm or
-        None): lumped impedance in series with port q, Z += Z_L b c^T.  Z: the filled matrix (kept)."""
-        Z = self.fill(order, nthreads) if Z is None else np.array(Z)
+        None): lumped impedance in series with port q, Z += Z_L b c^T.  Z: the filled matrix, kept (a copy)
+        unless keep is False (LU in place)."""
+        Z = self.fill(order, nthreads) if Z is None else np.array(Z, order='F') if keep else Z
         bc = [self.port(g, order, nthreads) for g in ports]
         for (b, c), zl in zip(bc, loads or [None]*len(bc), strict=True):
             if zl:
                 Z += zl*np.outer(b, c)
         B, C = np.stack([b for b, _ in bc], 1), np.stack([c for _, c in bc])
-        return C @ np.linalg.solve(Z, B)
+        return C @ en.solve(Z, B)
 
     def current(self, x, g, r=None):
         """Current through the cut of gap g along nu: total (sum of the sides), or of the currents of region r."""

@@ -21,7 +21,7 @@ def _orient(P, T, d):
 
 
 def _out(m):
-    x = np.linalg.solve(m.fill(), m.rhs([PW]))
+    x = en.solve(m.fill(), m.rhs([PW]))
     return m.fields(x, PTS, 0)[0], m.far(x, mo.directions()[0])
 
 

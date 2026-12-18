@@ -2375,9 +2375,14 @@ step & section & content\\
 \label{sec:engine}
 \code{benchmark/mom\_core} serves every benchmark: \code{engine.c} (\code{lib/peakmom\_bench}) calls the
 library entries in OpenMP threads; \code{engine.py} passes the entries as function pointers, builds the
-surfaces and solves. Fill per row chunk ($\le64$\,MB): (1) threads call the entries and store
+surfaces and solves. Fill per row chunk ($\le2\times32$\,MB): (1) threads call the entries and store
 $\sum_oc_oB_o$ per pair; (2) each thread owns whole columns of $Z$ and adds rows, then sources, in the serial order.
-No two threads write one entry: bitwise equal for any thread count. \code{engine.threads(n)} sets the engine and the NumPy, SciPy OpenBLAS threads ($n=0$: all cores);
+No two threads write one entry: bitwise equal for any thread count. $L$ and $K$ are symmetric,
+$B_o(s,t)=B_o(t,s)^{\mathsf T}$ ($t\ne s$, Galerkin, same functions): of $t$, $s$ the one later in node order
+(lexicographic nodes, so free of the numbering) gives both blocks; the other calls the other operators only
+(half the $L$, $K$ calls). The two calls of one pair differ by the entry error
+(flat: up to $7.5\times10^{-7}\max|Z|$, $K$ at $p=3$; curved: $10^{-14}$). \code{solve(Z,b)}: LU in place
+of $Z$ (\code{zgetrf}, \code{zgetrs}); every benchmark solves so. Peak memory: $Z$ + 64\,MB (Table~\ref{tab:enginecost}). \code{engine.threads(n)} sets the engine and the NumPy, SciPy OpenBLAS threads ($n=0$: all cores);
 each script prints both counts. Convention $e^{-i\omega t}$, $g=e^{ikR}/(4\pi R)$.
 \begin{table}[H]
 \centering
@@ -2387,7 +2392,8 @@ each script prints both counts. Convention $e^{-i\omega t}$, $g=e^{ikR}/(4\pi R)
 call & entries & result\\
 \midrule
 \code{flat}, \code{curved} & --- & surface: nodes, RT($p$) tables, unknowns (\code{rt.py})\\
-\code{block(Z,T,S,k,..)} & \code{tested\_pair}, \code{\_curved} & $Z[r_0+i,c_0+j]\mathrel{+}=\sum_o c_oB_o+c_{K}I_{4K}+c_{nK}I_{4nK}$\\
+\code{block(Z,T,S,k,..)} & \code{tested\_pair}, \code{\_curved} & $Z[r_0+i,c_0+j]\mathrel{+}=\sum_o c_oB_o+c_{K}I_{4K}+c_{nK}I_{4nK}$; $T=S$: $L$, $K$ once per pair\\
+\code{solve(Z,b)} & --- & $x$ of $Zx=b$; LU in place of $Z$\\
 \code{pw(S,k,d,rot)} & \code{pw\_moments}, \code{pw\_curved} & $\int\vc f_i e^{ik\hat{\vc d}\cdot\vc y}$ ($\hat{\vc n}\times\vc f_i$), $(N,3,n_d)$; triangle chunks $\le 64$\,MB, each thread owns whole unknowns\\
 \code{far(S,k,J,\^r)} & as \code{pw} & $\int\vc J e^{-ik\hat{\vc r}\cdot\vc y}$; 32 directions per task\\
 \code{near(S,k,J,x)} & \code{point\_moments}, \code{point\_curved} & $\vc A$, $\Phi$, $\nabla\Phi$, $\nabla\times\vc A$ of $\vc J$; $\lceil n_p/16\rceil\le 16$ points per task\\
@@ -2397,13 +2403,30 @@ call & entries & result\\
 \bottomrule
 \end{tabular}
 \end{table}
+\begin{table}[H]
+\centering
+\caption{Engine cost: \code{Model.fill} and \code{solve}, 4 threads (Xeon 2.3\,GHz, AVX2), $k_0=2$, icosphere;
+before: symmetry not used, \code{numpy.linalg.solve} (a copy of $Z$). Far field change $\le3.5\times10^{-13}$.}\label{tab:enginecost}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+case & $N$ & $Z$ (MB) & fill (s) & solve (s) & peak (MB)\\
+\midrule
+PEC EFIE, flat $p=2$, level 3 & 6400 & 625 & $2.75\to1.66$ & $2.57\to2.39$ & $1315\to734$\\
+PEC CFIE, flat $p=2$, level 3 & 6400 & 625 & $4.60\to4.41$ & $2.61\to2.45$ & $1315\to735$\\
+PMCHWT, flat $p=2$, level 3 & 12800 & 2500 & $11.8\to7.37$ & $19.9\to17.5$ & $5080\to2607$\\
+PMCHWT, curved $p=2$, level 2 & 3200 & 156 & $7.19\to3.86$ & $0.41\to0.44$ & $364\to261$\\
+PEC EFIE, curved $p=3$, level 2 & 3360 & 172 & $6.15\to3.30$ & $0.45\to0.48$ & $397\to278$\\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{align}
 \vc E&=ik\eta\vc A_J+\tfrac{i\eta}{k}\nabla\Phi_J-\nabla\times\vc A_M, &
 \vc H&=\nabla\times\vc A_J+\tfrac{ik}{\eta}\vc A_M+\tfrac{i}{k\eta}\nabla\Phi_M,\label{eq:engineEH}\\
 \vc F&=\tfrac{ik}{4\pi}\bigl[\eta(\vc N-\hat{\vc r}(\hat{\vc r}\cdot\vc N))-\hat{\vc r}\times\vc L\bigr]. &&\label{eq:engineF}
 \end{align}
 Test \code{engine} (\code{test\_engine.py}): every call against the entries called one by one
-($\le10^{-13}$), threads bitwise, duality of Eq.~\eqref{eq:engineEH}, PEC sphere far field against Mie
+($\le10^{-13}$; $L$, $K$ of $t$ before $s$ from the pair $(s,t)$ transposed), two classes with their own transposed
+coefficients, EFIE $Z=Z^{\mathsf T}$, \code{solve} in place, threads bitwise, duality of Eq.~\eqref{eq:engineEH}, PEC sphere far field against Mie
 and null field inside; twin: $K$ symmetry ($10^{-7}$), $i_{4K}$ of the twin $=-i_{4nK}$, \code{far} of the twin
 $=$ \code{pw} with $\hat{\vc n}\times\vc f$.
 
