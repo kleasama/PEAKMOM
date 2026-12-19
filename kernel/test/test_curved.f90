@@ -1548,7 +1548,7 @@ contains
     pr = c_loc(r(1, 1))
     nul = c_null_ptr
     call check(ent(xt, xs, 1, 1, 4, 1, pz, nul, nul).eq.2, 'entry: p = 4')
-    call check(ent(xt, xs, 2, 1, 1, 1, pz, nul, nul).eq.2, 'entry: n x RWG family')
+    call check(ent(xt, xs, 4, 1, 1, 1, pz, nul, nul).eq.2, 'entry: family 4')
     call check(ent(xt, xs, 1, 1, 1, 1, nul, nul, nul).eq.1, 'entry: null L block')
     call check(ent(xt, xs, 1, 1, 1, 4, nul, pz, nul).eq.1, 'entry: null identity term')
     call check(ent(xt, xs, 0, 1, 1, 1, pz, nul, nul).eq.1, 'entry: null test tables')

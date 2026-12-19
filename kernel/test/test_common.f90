@@ -240,9 +240,9 @@ contains
 
 !=========================================================================================
 ! Status of the blocks of the curved pair xt, xs at kk through the C entry, as blocks;
-! test RWG, source family fs (1 RWG, the default; 2 n x RWG).
+! families fs (source), ft (test): 1 RWG, the default; 2 n x RWG.
 
-  integer function cblocks(xt, xs, kk, ops, order, z, r, fs)
+  integer function cblocks(xt, xs, kk, ops, order, z, r, fs, ft)
     implicit none
 
 ! Parameters
@@ -251,14 +251,16 @@ contains
     integer, value :: ops, order
     complex(c_double_complex), intent(inout), target :: z(3, 3, 4)
     real(c_double), intent(inout), target :: r(3, 3, 2)
-    integer, intent(in), optional :: fs
+    integer, intent(in), optional :: fs, ft
 
 ! Local variables
-    integer :: f
+    integer :: f, g
 
     f = 1
+    g = 1
     if (present(fs)) f = fs
-    cblocks = peakmom_eval_tested_pair_curved(xt, xs, kk%re, kk%im, 1, f, 1, 3, 3, &
+    if (present(ft)) g = ft
+    cblocks = peakmom_eval_tested_pair_curved(xt, xs, kk%re, kk%im, g, f, 1, 3, 3, &
          c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, ops, order, c_loc(z(1, 1, 1)), &
          c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), c_loc(r(1, 1, 1)), &
          c_loc(r(1, 1, 2)))

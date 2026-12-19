@@ -737,6 +737,23 @@ class RotatedSource(unittest.TestCase):
         div = rotated.Rotated(space).exact(s, u)[1]
         self.assertLess(abs(div - fd).max(), 1e-8*abs(div).max())
 
+    def test_rotated_test_turns_k_into_nk(self):
+        """Test n x f: K equals nK of f, nK equals -K of f (touching, near, near with sinh)."""
+        sp = Space(self.mesh, 2)
+        pick = {}
+        for t in range(self.mesh.nt):
+            for s in range(self.mesh.nt):
+                pick.setdefault(self.mesh.shared(t, s)[0], (t, s))
+        tp, npair = np.array([pick[3], pick[2], pick[1]]), np.array([pick[0]])
+        ops = ('K', 'nK')
+        for blocks, pairs in ((lambda r: touch.touch_blocks(sp, K, tp, ops, (5, 5, 6), r), tp),
+                              (lambda r: near.near_blocks(sp, K, npair, ops, rot=r), npair),
+                              (lambda r: near.near_blocks(sp, K, npair, ops, sinh=True, rot=r), npair)):
+            f, b = blocks(False), blocks(True)
+            scale = np.abs(f['K']).max()
+            self.assertLess(np.abs(b['K'] - f['nK']).max(), 1e-12*scale, len(pairs))
+            self.assertLess(np.abs(b['nK'] + f['K']).max(), 1e-12*scale, len(pairs))
+
     def test_series_error_falls_with_the_degree_and_the_distance(self):
         rot = rotated.Rotated(Space(self.mesh, 1))
         u0 = self.u[:, 0]

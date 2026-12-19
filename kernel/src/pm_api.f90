@@ -13,7 +13,7 @@ module pm_api
        pm_ctested_pair, pm_cpotentials, &
        pm_cpw
 ! Interfaces
-  use pm_geom, only: tri_check, tri_normal, tri_radius
+  use pm_geom, only: cross3, tri_check, tri_normal, tri_radius
   use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw, pm_fast_order, &
        pm_pair_order_max, pm_point_order_max
   use pm_shapes, only: pm_max_shapes
@@ -66,7 +66,7 @@ contains
 !=========================================================================================
 ! Tested blocks L, nL, K, nK (ops 1, 2, 4, 8), identity terms i4k, i4nk (nbf_t, nbf_s)
 ! of one pair; families RWG, n x RWG (p = 1, nbf = 3) or caller tables fk (3, m, nbf),
-! df, dnxf (m, nbf), m = (p + 1)(p + 2)/2.
+! df, dnxf (m, nbf), m = (p + 1)(p + 2)/2 (NXTABLES: tables of f, n x f used).
 
   integer(c_int) function peakmom_eval_tested_pair(vt, vs, kre, kim, fam_t, fam_s, p, &
        nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, order, zl, znl, zk, znk, i4k, &
@@ -89,14 +89,14 @@ contains
 
     peakmom_eval_tested_pair = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.-1 .or. &
-         order.gt.pm_pair_order_max .or. .not.(fam_ok(fam_t, p, nbf_t) .and. &
-         fam_ok(fam_s, p, nbf_s))) return
+         order.gt.pm_pair_order_max .or. .not.(cfam_ok(fam_t, p, nbf_t) .and. &
+         cfam_ok(fam_s, p, nbf_s))) return
     peakmom_eval_tested_pair = pm_err_null_argument
     if (.not.(want(ops, 1, zl) .and. want(ops, 2, znl) .and. want(ops, 4, zk) .and. &
          want(ops, 8, znk) .and. want(ops, 4, i4k) .and. want(ops, 8, i4nk))) return
-    if (fam_t.eq.basis_tables .and. &
+    if (mod(fam_t, 3).eq.basis_tables .and. &
          .not.(c_associated(fkt) .and. c_associated(dft) .and. c_associated(dnxt))) return
-    if (fam_s.eq.basis_tables .and. &
+    if (mod(fam_s, 3).eq.basis_tables .and. &
          .not.(c_associated(fks) .and. c_associated(dfs) .and. c_associated(dnxs))) return
     call side(fam_t, nbf_t, vt, fkt, dft, dnxt, ft, st)
     if (st.eq.pm_status_ok) call side(fam_s, nbf_s, vs, fks, dfs, dnxs, fs, st)
@@ -131,11 +131,11 @@ contains
 ! Local variables
       real(dp), pointer :: f3(:, :, :), f2(:, :), g2(:, :)
       real(dp) :: d, c
-      integer :: i, m
+      integer :: i, j, m
 
       call tri_check(v, d, c, st)
       if (st.ne.pm_status_ok) return
-      if (family.eq.basis_tables) then
+      if (mod(family, 3).eq.basis_tables) then
         m = (p + 1)*(p + 2)/2
         call c_f_pointer(fk, f3, [3, m, nbf])
         call c_f_pointer(df, f2, [m, nbf])
@@ -143,6 +143,16 @@ contains
         call pm_family_tables(p, nbf, f3, f2, g2, fam, st)
         fam%n = tri_normal(v)
         if (st.eq.pm_status_ok .and. .not.pm_tangential(fam)) st = pm_err_invalid_argument
+        ! NXTABLES: n x f, div (n x f) = dnxf, div (n x n x f) = -df.
+        if (st.eq.pm_status_ok .and. family.eq.basis_nxtables) then
+          do i = 1, nbf
+            do j = 1, m
+              fam%fk(:, j, i) = cross3(fam%n, fam%fk(:, j, i))
+            end do
+          end do
+          fam%df(1:m, 1:nbf) = g2(1:m, 1:nbf)
+          fam%dnxf(1:m, 1:nbf) = -f2(1:m, 1:nbf)
+        end if
       else
         call pm_family_rwg(v, family.eq.basis_nxrwg, fam)
       end if
@@ -162,8 +172,7 @@ contains
 ! peakmom_eval_tested_pair on curved triangles: nodes xt, xs (3, 6) = vertices, then the
 ! mid node of the edge opposite vertex l.  Families RWG (p = 1, nbf = 3) or caller
 ! reference tables fh (2, m, nbf), dh (m, nbf): f dS = J fh du, div f dS = dh du.
-! n x f test: ops nL, nK.  n x f source: fam_s NXRWG, or NXTABLES (tables fhs of f; dhs
-! not used).
+! n x f on either side: NXRWG, or NXTABLES (tables fh of f; dh not used).
 
   integer(c_int) function peakmom_eval_tested_pair_curved(xt, xs, kre, kim, fam_t, &
        fam_s, p, nbf_t, nbf_s, fht, dht, fhs, dhs, ops, order, zl, znl, zk, znk, i4k, &
@@ -185,7 +194,7 @@ contains
 
     peakmom_eval_tested_pair_curved = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.-1 .or. &
-         order.gt.pm_gauss_max_n .or. fam_t.ge.basis_nxrwg .or. &
+         order.gt.pm_gauss_max_n .or. &
          .not.(cfam_ok(fam_t, p, nbf_t) .and. cfam_ok(fam_s, p, nbf_s))) return
     peakmom_eval_tested_pair_curved = pm_err_null_argument
     if (.not.(want(ops, 1, zl) .and. want(ops, 2, znl) .and. want(ops, 4, zk) .and. &
@@ -194,6 +203,7 @@ contains
          .not.(c_associated(fht) .and. c_associated(dht))) return
     if (fam_s.eq.basis_tables .and. &
          .not.(c_associated(fhs) .and. c_associated(dhs))) return
+    if (fam_t.eq.basis_nxtables .and. .not.c_associated(fht)) return
     if (fam_s.eq.basis_nxtables .and. .not.c_associated(fhs)) return
     call cside(fam_t, p, nbf_t, xt, fht, dht, ft, st)
     if (st.eq.pm_status_ok) call cside(fam_s, p, nbf_s, xs, fhs, dhs, fs, st)
@@ -380,10 +390,11 @@ contains
     peakmom_eval_pw_curved = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. ndir.lt.1 .or. order.lt.-1 .or. &
          order.gt.pm_gauss_max_n .or. rot.lt.0 .or. rot.gt.1 .or. &
-         fam.ge.basis_nxrwg .or. .not.cfam_ok(fam, p, nbf)) return
+         .not.cfam_ok(fam, p, nbf)) return
     peakmom_eval_pw_curved = pm_err_null_argument
     if (.not.present(pmom)) return
     if (fam.eq.basis_tables .and. .not.(c_associated(fh) .and. c_associated(dh))) return
+    if (fam.eq.basis_nxtables .and. .not.c_associated(fh)) return
     call cside(fam, p, nbf, x, fh, dh, ft, st)
     if (st.eq.pm_status_ok) call pm_cpw(ft, cmplx(kre, kim, dp), ndir, dirs(:, 1:ndir), &
          order, rot.eq.1, pmom(:, :, 1:ndir), st)
@@ -473,7 +484,7 @@ contains
 
 
 !=========================================================================================
-! Curved entries: fam_ok, or caller tables of f for n x f (NXTABLES).
+! Pair entries: fam_ok, or caller tables of f for n x f (NXTABLES).
 
   pure logical function cfam_ok(fam, p, nbf)
     implicit none

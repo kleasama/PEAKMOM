@@ -181,13 +181,17 @@ def _tested(ops, k, W, Wn, pot):
     return out
 
 
-def near_blocks(space, k, pairs, ops=('L',), Q=(1, 2), n_outer=8, n_rem=(8, 8), sinh=False):
+def near_blocks(space, k, pairs, ops=('L',), Q=(1, 2), n_outer=8, n_rem=(8, 8), sinh=False, rot=False):
     """Kernel blocks of the pairs (np, 2), tab:cv-ops: dict op -> (np, nbf, nbf).
     L: <f, A> - <div f, Phi>/k^2.  nL: <n x f, A + grad Phi/k^2>.  K: <f, C>.  nK: <n x f, C>.
-    Outer rule: product rule n_outer x n_outer, or with sinh the rule of outer.py with base order n_outer."""
+    Outer rule: product rule n_outer x n_outer, or with sinh the rule of outer.py with base order n_outer.
+    rot: test n x f (exact weights, eq:cv-rot); its n x is -f."""
     mesh = space.mesh
     grad = bool({'nL', 'K', 'nK'} & set(ops))
     rotated = bool({'nL', 'nK'} & set(ops))
+    if rot:
+        from rotated import Rotated                             # rotated imports near
+        rt = Rotated(space)
     out = {op: np.zeros((len(pairs), space.nbf, space.nbf), complex) for op in ops}
     if sinh:
         for i, (t, s) in enumerate(pairs):
@@ -195,6 +199,9 @@ def near_blocks(space, k, pairs, ops=('L',), Q=(1, 2), n_outer=8, n_rem=(8, 8), 
             tt = np.full(len(wo), t)
             W = np.einsum('n,nm,mac->nac', wo, monomials(xo, space.p + 1), space.K[t])[None]
             Wn = np.cross(mesh.normal(tt, xo)[:, None], W[0, ..., :3])[None] if rotated else None
+            if rot:
+                b, div = rt.exact(tt[:1], xo[None])
+                W, Wn = np.concatenate([b, div[..., None]], -1)*wo[None, :, None, None], -W[..., :3]
             pot = potentials(space, np.full(len(wo), s), mesh.y(tt[:1], xo)[0], k, Q, n_rem, grad)
             for op, z in _tested(ops, k, W, Wn, [v[None] for v in pot]).items():
                 out[op][i] = z[0]
@@ -202,6 +209,11 @@ def near_blocks(space, k, pairs, ops=('L',), Q=(1, 2), n_outer=8, n_rem=(8, 8), 
     xo, wo = tri_rule(n_outer)
     W = space.weights(xo, wo)
     Wn = space.weights(xo, wo, rotated=True) if rotated else None
+    if rot:
+        nt = mesh.nt
+        b, div = rt.exact(np.arange(nt), np.broadcast_to(xo, (nt,) + xo.shape))
+        W, Wn = np.concatenate([b, div[..., None]], -1)*wo[None, :, None, None], -W[..., :3]
+        rotated = True
     X = mesh.y(np.arange(mesh.nt), xo)
     nq = len(wo)
     chunk = max(1, 20000//nq)

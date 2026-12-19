@@ -271,6 +271,7 @@ where $N'_q$ is the shape of the permuted copy. $G=2A\,\hat G$, $\hat G$ the exa
 1 & RWG & half-RWG $\vc f_i=\frac{\ell_i}{2A}(\vc r-p_i)$, $\nabla\!\cdot\!\vc f_i=\ell_i/A$, $\nabla\!\cdot\!(\nrm\times\vc f_i)=0$ ($\ell_i$: edge opposite $p_i$)\\
 2 & $\nrm\times$RWG & $\nrm\times\vc f_i$, $\nabla\!\cdot=0$, $\nabla\!\cdot(\nrm\times\cdot)=-\ell_i/A$\\
 0 & caller tables & $p\le3$, 1 to 20 functions; nodal values tangential to $10^{-9}$ of the largest entry\\
+3 & $\nrm\times$tables & tables of $\vc f$ as 0; the side is $\nrm\times\vc f$: \code{fk} $\to\nrm\times$\code{fk}, \code{df} $\to$ \code{dnxf}, \code{dnxf} $\to-$\code{df}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -306,7 +307,7 @@ argument & meaning\\
 \midrule
 \code{vt}, \code{vs} & $T$ and $T'$: 9 doubles, \code{vt[3*v + c]} is coordinate $c$ of vertex $v$.\\
 \code{kre}, \code{kim} & $k$.\\
-\code{fam\_t}, \code{fam\_s} & Basis per side: 1 RWG, 2 $\nrm\times$RWG, 0 caller tables.\\
+\code{fam\_t}, \code{fam\_s} & Basis per side: 1 RWG, 2 $\nrm\times$RWG, 0 caller tables, 3 caller tables of $\vc f$ for $\nrm\times\vc f$.\\
 \code{p} & Shape order 1 to 3 (RWG and $\nrm\times$RWG: 1).\\
 \code{nbf\_t}, \code{nbf\_s} & Functions per side: 3 for RWG and $\nrm\times$RWG, 1 to 20 for tables.\\
 \code{fkt}, \code{dft}, \code{dnxft} (and \code{s}) & Tables of a side: \code{fk} $(3,M,nbf)$,
@@ -1101,8 +1102,8 @@ L_{ab}=\int_{\hat T}\!\int_{\hat T}g\,\Big[(\vc J\hat{\vc f}_a)\cdot(\vc J'\hat{
 \label{eq:cv-block}
 \end{equation}
 Source integrals are moments $\int u'^{m}\kappa(R)\dd\vc u'$ with the monomial coefficients of the weights. The rotated test function $\nrm\times\vc f_a\dd S=\nrm\times\vc J\hat{\vc f}_a\dd\vc u$
-is not a polynomial (unit normal); it appears on the test side only, where a rule integrates it.
-Rotated source: Section~\ref{sec:cv-rot}.
+is not a polynomial (unit normal); on the test side a rule integrates it.
+Rotated families on either side: Section~\ref{sec:cv-rot}.
 
 \section{Near pairs: extraction}
 \label{sec:cv-near}
@@ -1314,8 +1315,14 @@ The Gram matrix $\int\vc f_a\cdot\vc f_b\dd S$ has $1/\det$: $12\times12$ rule (
 $\int\vc f_a\,e^{\ii k\hat{\vc d}\cdot\vc y}\dd S$ (or $\nrm\times\vc f_a$) with $n$ of \eqref{eq:npw} plus
 $\lfloor(p+1)/2\rfloor$ points per dimension; excitation and far field use it.
 
-\section{Rotated source}
+\section{Rotated families}
 \label{sec:cv-rot}
+A rotated family $\nrm\times\vc f$ (\code{NXRWG}, \code{NXTABLES}) may stand on either side, as on the
+planar entry. With $\vc f$ div-conforming of degree $p$, $\nrm\times\vc f$ is curl-conforming of degree
+$p$: $\nrm\times\big(\vc J\hat{\vc f}/J_d\big)=\vc J\vc g^{-1}(-\hat f_2,\hat f_1)$, the covariant map of
+the turned reference function. So the four pairs $\{\vc f,\nrm\times\vc f\}^2$ cover div- and
+curl-conforming testing and expansion at $p=1$ to 3 (Table~\ref{tab:cv-matrix}).
+
 Source $\vc b=\nrm\times\vc f$ (planar: \code{NXRWG}, Chapter~\ref{ch:routes}): $\vc b$ and its surface
 divergence enter; no line charge on the source edges. On a curved triangle the weights are not polynomials:
 \begin{equation}
@@ -1337,6 +1344,37 @@ weight $\vc w_t$; the fixed rule takes $\kappa\,\vc w-T_Q\,\vc w_t$ with the exa
 The library uses $t=3$ (\code{rot\_t}), with $Q$ and the remainder rule of the plain source. Prototype
 (\code{rotated.py}), level-1 sphere, $p=1$, gap 0.02 to 0.1 diameter, largest error of $\vc A$, $\Phi$,
 $\nabla\Phi$, $\vc C$: $t=2$: $2\cdot10^{-5}$; $t=3$: $1.1\cdot10^{-6}$.
+
+\paragraph{Test side.} Test $\vc t=\nrm\times\vc f$: blocks as Section~\ref{sec:ops} with $\vc a=\vc t$ (\code{L},
+\code{K}) and $\vc a=\nrm\times\vc t=-\vc f$ (\code{nL}, \code{nK}); \code{L} takes
+$\nabla_s\!\cdot\vc t$ of \eqref{eq:cv-rot} and drops the line term, as planar. The test side needs no
+extraction: far, near and identity terms take the weights \eqref{eq:cv-rot} at the rule points
+(\code{pm\_crot\_weights}, \code{point\_weights}). Touching rules work in shape space
+(\code{lane\_test}): turned tangents ($\vc j\to\nrm\times\vc j$, $\nrm\times\vc j\to-\vc j$) and the
+divergence in two parts on the monomials of $\hat{\vc f}$ (\code{lane\_source}; sums $c=23, 24$, free sum
+12). Hence \code{K} of $\nrm\times\vc f$ equals \code{nK} of $\vc f$, \code{nK} equals $-$\code{K}, and \code{nL}
+is the full $\langle\vc f,\mathcal L\vc b\rangle$ (no integration by parts). Self pairs: no transpose
+shortcut.
+\begin{table}[H]
+\centering
+\caption{Family matrix: test $\times$ source, $p=1$ to 3, one geometry type and one $p$ per pair
+(\code{test\_crot}: \code{matrix\_1} to \code{matrix\_3}).}\label{tab:cv-matrix}
+\small
+\begin{tabular}{@{}lp{62mm}p{62mm}@{}}
+\toprule
+codes & flat (\code{peakmom\_eval\_tested\_pair}) & curved (\code{\_curved})\\
+\midrule
+\code{RWG}, \code{NXRWG} & $p=1$, both sides & $p=1$, both sides\\
+\code{TABLES} & \code{fk}, \code{df}, \code{dnxf} of $\vc f$ & \code{fh}, \code{dh} of $\hat{\vc f}$\\
+\code{NXTABLES} & tables of $\vc f$; side $\nrm\times\vc f$: \code{fk} $\to\nrm\times$\code{fk},
+\code{df} $\to$ \code{dnxf}, \code{dnxf} $\to-$\code{df} & \code{fh} of $\hat{\vc f}$ (\code{dh} not used);
+divergence from \eqref{eq:cv-rot}\\
+check & --- & flat nodes: equals the planar entry, 4 pairs, 5 classes ($10^{-7}$; far $10^{-6}$);
+curved: \code{K}, \code{nK} identities ($10^{-12}$), \code{L}, \code{K} reciprocal ($10^{-7}$),
+touching frozen equals order 24 ($10^{-7}$)\\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{table}[H]
 \centering
 \caption{Rotated source in the library.}\label{tab:cv-frot}\label{tab:cv-rot}
@@ -1345,14 +1383,13 @@ $\nabla\Phi$, $\vc C$: $t=2$: $2\cdot10^{-5}$; $t=3$: $1.1\cdot10^{-6}$.
 \toprule
 item & content\\
 \midrule
-entry & pair: \code{fam\_s = NXRWG}, or \code{NXTABLES} (3): tables \code{fhs} of $\hat{\vc f}$,
-\code{dhs} not used. Point entry: the same codes. Test side: \code{nL}, \code{nK}; a rotated test family is
-\code{INVALID\_ARGUMENT}\\
+entry & pair, either side: \code{NXRWG}, or \code{NXTABLES} (3): tables \code{fh} of $\hat{\vc f}$,
+\code{dh} not used. Point and plane-wave entries: the same codes\\
 weights & \code{pm\_crot\_weights}: \eqref{eq:cv-rot} from the monomial coefficients of $\hat{\vc f}$
 (\code{pm\_cfamily\_rotate}), functions in lanes\\
 far, touching & rule weights replaced; identity terms $\int\vc f_a\!\cdot\!(\nrm\times\vc b)$,
 $\int(\nrm\times\vc f_a)\!\cdot\!(\nrm\times\vc b)$\\
-edge pair & sagitta / chord of the source above 0.2 (arc above $90^\circ$): 6 more points per
+edge pair & sagitta / chord of a rotated side above 0.2 (arc above $90^\circ$): 6 more points per
 dimension (\code{rot\_q}, \code{rot\_add}). Without: $2\cdot10^{-6}$ at $110^\circ$, $3\cdot10^{-5}$ at $145^\circ$; with: $2\cdot10^{-8}$.
 Self and vertex pairs: $4\cdot10^{-10}$ at $145^\circ$\\
 near, moments & monomials of $\vc\rho=\vc u-\vc u_0$: add-back minus the series on the rule; degree
@@ -1716,8 +1753,7 @@ argument & curved entry\\
 \midrule
 \code{xt}, \code{xs} & $(3,6)$ nodes: vertices 1 to 3, then the mid node of the edge opposite vertex $l$\\
 \code{fam} & \code{RWG}: $\hat{\vc f}_a=l_a(\hat{\vc u}-\hat{\vc u}_a)$, $l_a$ chord of edge $a$
-(half-RWG if flat); \code{TABLES}. Test: \code{NXRWG} invalid, use \code{nL}, \code{nK} for
-$\vc n\times\vc f$ tests. Source: \code{NXRWG}, \code{NXTABLES} give $\vc n\times\vc f$,
+(half-RWG if flat); \code{TABLES}; \code{NXRWG}, \code{NXTABLES} give $\vc n\times\vc f$ on either side,
 Section~\ref{sec:cv-rot}\\
 tables & $\hat{\vc f}_a$ $(2,m,\mathtt{nbf})$ and $\hat\nabla\!\cdot\hat{\vc f}_a$ $(m,\mathtt{nbf})$ at the
 Lagrange nodes of degree $p$, Eq.~\eqref{eq:cv-piola}. Flat triangle: $\vc f=\vc J\hat{\vc f}/2A$,
