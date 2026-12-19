@@ -72,10 +72,11 @@
         kernel/src/pm_near.f90#pm_near_line]
   uses: [curved.near.series, curved.near.frame, route.near, curved.proto.near]
 - id: curved.rotated
-  is: "source n x f (NXRWG, NXTABLES): lane weights, near moments in rho, edge rule by sagitta"
-  doc: [sec:cv-rot, eq:cv-rot, eq:cv-rott, tab:cv-frot, tab:cv-frotacc]
+  is: "n x f either side; source: near moments in rho; test: turned tangents, two divergence channels"
+  doc: [sec:cv-rot, eq:cv-rot, eq:cv-rott, tab:cv-frot, tab:cv-frotacc, tab:cv-matrix]
   src: [kernel/src/pm_cnear.f90#pm_crot_weights, kernel/src/pm_cnear.f90#rot_potentials,
         kernel/src/pm_curved.f90#pm_cfamily_rotate, kernel/src/pm_curved.f90#sagitta_q,
+        kernel/src/pm_curved.f90#lane_test, kernel/src/pm_curved.f90#lane_mirror,
         kernel/src/pm_api.f90#cfam_ok]
   uses: [curved.family, curved.near.series, curved.proto.rotated]
 - id: curved.point

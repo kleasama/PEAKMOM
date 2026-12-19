@@ -70,7 +70,7 @@ contains
     call check(pair(vt, vs, 1, 1, 1, 3, 16, 0).eq.2, 'ops 16')
     call check(pair(vt, vs, 1, 1, 1, 3, 1, -2).eq.2, 'order -2')
     call check(pair(vt, vs, 1, 1, 1, 3, 1, 33).eq.2, 'order 33')
-    call check(pair(vt, vs, 3, 1, 1, 3, 1, 0).eq.2, 'family 3')
+    call check(pair(vt, vs, 4, 1, 1, 3, 1, 0).eq.2, 'family 4')
     call check(pair(vt, vs, 0, 1, 1, 21, 1, 0).eq.2, 'nbf 21')
     w(4:6) = w(1:3)
     call check(pair(w, vs, 1, 1, 1, 3, 1, 0).eq.4, 'degenerate')

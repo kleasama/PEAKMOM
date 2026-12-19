@@ -11,8 +11,8 @@
   src: [kernel/test/test_curvedcb.f90]
   uses: [test.common, curved.point, curved.pw, val.curved.ref]
 - id: test.crot
-  is: rotated source n x f; weights; flat input equals planar nxRWG; near pair and point; series level
-  doc: [sec:cv-rot]
+  is: "n x f either side; matrix {f, n x f}^2: flat = planar, curved identities, reciprocity"
+  doc: [sec:cv-rot, tab:cv-matrix]
   src: [kernel/test/test_crot.f90]
   uses: [test.common, curved.rotated, val.curved.ref]
 - id: test.cnear

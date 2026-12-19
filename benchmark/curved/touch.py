@@ -2,6 +2,7 @@
 import numpy as np
 
 import quad
+import rotated
 from geometry import from_local, monomials
 
 
@@ -12,9 +13,11 @@ def _test(Ft, kernel, Fs):
                      Fs.reshape(B, q, nbf, -1).transpose(0, 1, 3, 2).reshape(B, -1, nbf))
 
 
-def touch_blocks(space, k, pairs, ops=('L',), n=(8, 8, 10)):
-    """Kernel blocks as near.near_blocks, for pairs with 3, 2 or 1 shared vertices.  n: points per dimension."""
+def touch_blocks(space, k, pairs, ops=('L',), n=(8, 8, 10), rot=False):
+    """Kernel blocks as near.near_blocks, for pairs with 3, 2 or 1 shared vertices.  n: points per dimension.
+    rot: test n x f (exact weights, eq:cv-rot); its n x is -f."""
     mesh = space.mesh
+    rt = rotated.Rotated(space) if rot else None
     rules = {3: quad.rule_self(n[0]), 2: quad.rule_edge(n[1]), 1: quad.rule_vertex(n[2])}
     out = {op: np.zeros((len(pairs), space.nbf, space.nbf), complex) for op in ops}
     groups = {}                                                 # same class and local frames: same points
@@ -34,6 +37,10 @@ def touch_blocks(space, k, pairs, ops=('L',), n=(8, 8, 10)):
             e = np.exp(1j*k*R)/(4*np.pi)
             g, kappa = e/R*w, (1j*k*R - 1)*e/R**3*w             # grad g = -kappa D
             Ft = np.einsum('qm,bmac->bqac', Mx, space.K[t])
+            if rot:
+                Fr = Ft
+                b, div = rt.exact(t, np.broadcast_to(xh, (len(t),) + xh.shape))
+                Ft = np.concatenate([b, div[..., None]], -1)
             Fs = np.einsum('qm,bmac->bqac', My, space.K[s])
             if 'L' in ops:
                 out['L'][ii] = (_test(Ft[..., :3], g, Fs[..., :3])
@@ -41,7 +48,7 @@ def touch_blocks(space, k, pairs, ops=('L',), n=(8, 8, 10)):
             if not {'nL', 'K', 'nK'} & set(ops):
                 continue
             DxF = np.cross(D[:, :, None], Fs[..., :3])
-            nFt = mesh.rotate(t, xh, Ft[..., :3])
+            nFt = -Fr[..., :3] if rot else mesh.rotate(t, xh, Ft[..., :3])
             if 'K' in ops:
                 out['K'][ii] = -_test(Ft[..., :3], kappa, DxF)
             if 'nK' in ops:
@@ -52,7 +59,8 @@ def touch_blocks(space, k, pairs, ops=('L',), n=(8, 8, 10)):
                 if shared < 3:
                     z -= _test(nD[..., None], kappa, Fs[..., 3][..., None])/k**2
                 else:                                           # principal value: mean of (x, y) and (y, x), eq:cv-pv
-                    nFy = mesh.rotate(t, yh, np.einsum('qm,bmac->bqac', My, space.K[t, ..., :3]))
+                    Fy = np.einsum('qm,bmac->bqac', My, space.K[t, ..., :3])
+                    nFy = -Fy if rot else mesh.rotate(t, yh, Fy)
                     nDy = np.einsum('bqac,bqc->bqa', nFy, D)
                     divx = np.einsum('qm,bma->bqa', Mx, space.K[s, ..., 3])
                     z -= (_test(nD[..., None], kappa, Fs[..., 3][..., None])
