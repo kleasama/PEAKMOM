@@ -102,7 +102,8 @@ def version():
 def tested_pair(vt, vs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None, None), order=0):
     """vt, vs (3, 3).  Blocks L, nL, K, nK, real i4K, i4nK: (nbf_t, nbf_s).
 
-    Caller tables (fam TABLES) per side: fk (nbf, M, 3), df, dnxf (nbf, M).
+    Caller tables (fam TABLES; NXTABLES: the same tables of f, side n x f) per side: fk (nbf, M, 3), df,
+    dnxf (nbf, M).
     """
     k, m = complex(k), (p + 1)*(p + 2)//2
     tab = [a for n, t in zip(nbf, tables) for a in _tables(t, [(n, m, 3), (n, m), (n, m)], 'fk, df, dnxf')]
@@ -116,7 +117,7 @@ def tested_pair_curved(xt, xs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables
     """xt, xs (6, 3): vertices, then the mid node of the edge opposite vertex l.  Blocks as tested_pair.
 
     Caller reference tables (fam TABLES) per side: fh (nbf, M, 2), dh (nbf, M).
-    Source n x f: fam[1] NXRWG, or NXTABLES with the tables of f (dh not used).
+    n x f on either side: NXRWG, or NXTABLES with the tables of f (dh not used).
     Curved entries, order 0 or -1: |k| d <= 16 (d: larger chord diameter), else PeakmomError
     (invalid argument); also a near pair in contact (gap <= 1e-6 d).  Handbook tab:cv-range.
     """

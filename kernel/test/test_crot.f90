@@ -1,5 +1,6 @@
-! Rotated source n x f on curved triangles (handbook sec:cv-rot): weights; flat nodes
-! against the planar entry with the source n x RWG, all classes; near pair and point
+! Rotated families n x f on curved triangles (handbook sec:cv-rot): weights; family
+! matrix {f, n x f} x {f, n x f}, p = 1 to 3, flat against the planar entry and curved
+! identities; flat nodes against the planar entry, all classes; near pair and point
 ! potentials against fine rules (literals from test/gen/curved_reference.py rot); frozen
 ! against forced orders for RWG and tables of order 2, 3; identity terms; static moments
 ! of high degree; series level of the mild band and its path; status.
@@ -12,15 +13,16 @@ program test_crot
   use pm_kinds, only: dp
 ! Interfaces
   use pm_geom, only: cross3
+  use pm_shapes, only: node_abc
   use pm_cnear, only: pm_cnear_nd, pm_crot_weights, pm_cnear_src, pm_cnear_setup, &
-       pm_cnear_potentials
-  use pm_api, only: peakmom_eval_tested_pair_curved, peakmom_eval_point_curved, &
-       peakmom_eval_pw_curved
+       pm_cnear_potentials, pm_cnear_monomials
+  use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_tested_pair_curved, &
+       peakmom_eval_point_curved, peakmom_eval_pw_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate, pm_cpoint, &
        pm_ctested_pair
   use test_common, only: vt, vs, kcr, kci, kc, fa, fb, fc, near_shift, near_bulge, &
        check, rel, blocks, cblocks, run_checks, cnodes, blocks_close, moment_errors, &
-       shape_tables
+       shape_tables, cls
 
   implicit none
 
@@ -171,6 +173,8 @@ contains
       call near_orders()
     case ('touch_1', 'touch_2', 'touch_3')
       call touch(p)
+    case ('matrix_1', 'matrix_2', 'matrix_3')
+      call matrix(p)
     case ('tables_1', 'tables_2', 'tables_3')
       call table_orders(p)
     case ('static_high')
@@ -694,8 +698,243 @@ contains
 
 
 !=========================================================================================
-! Status codes: n x f as test family 2; plane-wave entry with a rotated family 2 (use
-! rot); rotated tables without fh 1; rotated family on the test side of the core 2.
+! Family matrix at order p, nb = 4 tables with the true divergence: test and source each
+! f (TABLES) or n x f (NXTABLES); p = 1 also RWG, NXRWG.  Flat nodes, five classes: the
+! curved entry equals the planar entry (1e-7; far 1e-6, the contract of both).  Curved
+! pairs (touching set, near, far): n x f test K, nK equal f test nK, -K (1e-12); L, K
+! equal the transposes with test and source swapped (1e-7); touching frozen equals order
+! 24 (1e-7).  Plane wave of n x f.
+
+  subroutine matrix(p)
+    implicit none
+
+! Parameters
+    integer, value :: p
+
+! Local variables
+    integer, parameter :: nb = 4
+    integer, parameter :: ft(4) = [tables, tables, nxtables, nxtables]
+    integer, parameter :: fs(4) = [tables, nxtables, tables, nxtables]
+    real(dp), parameter :: dir(3, 1) = reshape([0.6_dp, 0.0_dp, 0.8_dp], [3, 1])
+    real(dp), target :: fh(2, (p + 1)*(p + 2)/2, nb), dh((p + 1)*(p + 2)/2, nb)
+    real(dp), target :: fk(3, (p + 1)*(p + 2)/2, nb, 2), df((p + 1)*(p + 2)/2, nb, 2)
+    real(dp), target :: dn((p + 1)*(p + 2)/2, nb, 2)
+    real(dp), target :: r(nb, nb, 2), rp(nb, nb, 2), rq(nb, nb, 2)
+    real(dp) :: t(9), u(9), xt(3, 6), xs(3, 6)
+    complex(dp), target :: z(nb, nb, 4), zp(nb, nb, 4), zq(nb, nb, 4)
+    complex(dp), target :: w(3, 3, 4), wp(3, 3, 4)
+    complex(dp) :: pw(3, nb, 1, 4)
+    real(dp), target :: q(3, 3, 2), qp(3, 3, 2)
+    integer :: ic, i, st, sp
+
+    call true_tables(p, nb, fh, dh)
+    ! Flat nodes against the planar entry.
+    do ic = 1, 5
+      t = fa
+      u = fa
+      if (ic.eq.2) u = fb
+      if (ic.eq.3) u = fc
+      if (ic.ge.4) t = vt
+      if (ic.eq.4) u = vt + [near_shift, near_shift, near_shift]
+      if (ic.eq.5) u = vs
+      call planar_tables(p, nb, t, fh, dh, fk(:, :, :, 1), df(:, :, 1), dn(:, :, 1))
+      call planar_tables(p, nb, u, fh, dh, fk(:, :, :, 2), df(:, :, 2), dn(:, :, 2))
+      do i = 1, 4
+        sp = peakmom_eval_tested_pair(t, u, kcr, kci, ft(i), fs(i), p, nb, nb, &
+             c_loc(fk(1, 1, 1, 1)), c_loc(df(1, 1, 1)), c_loc(dn(1, 1, 1)), &
+             c_loc(fk(1, 1, 1, 2)), c_loc(df(1, 1, 2)), c_loc(dn(1, 1, 2)), 15, 0, &
+             c_loc(zp(1, 1, 1)), c_loc(zp(1, 1, 2)), c_loc(zp(1, 1, 3)), &
+             c_loc(zp(1, 1, 4)), c_loc(rp(1, 1, 1)), c_loc(rp(1, 1, 2)))
+        st = tpair(cnodes(t, 0.0_dp), cnodes(u, 0.0_dp), ft(i), fs(i), p, fh, dh, 0, z, &
+             r)
+        call blocks_close(st + sp, z, zp, merge(1.0e-6_dp, 1.0e-7_dp, ic.eq.5), 1.0_dp, &
+             'matrix, flat: equals planar '//trim(cls(ic)))
+        call check(maxval(abs(r - rp)).lt.1.0e-11_dp, 'matrix, flat: identity terms')
+      end do
+      if (p.gt.1) cycle
+      do i = 1, 4
+        st = blocks(t, u, kc, 1 + ft(i)/3, 1 + fs(i)/3, 15, 0, wp, qp)
+        st = st + cblocks(cnodes(t, 0.0_dp), cnodes(u, 0.0_dp), kc, 15, 0, w, q, &
+             1 + fs(i)/3, 1 + ft(i)/3)
+        call blocks_close(st, w, wp, 1.0e-7_dp, 1.0_dp, 'matrix, flat RWG: equals planar')
+      end do
+    end do
+    ! Curved pairs: touching set, near and far copies moved along z.
+    do ic = 1, 5
+      xt = snodes(1)
+      xs = snodes(min(ic, 3))
+      if (ic.eq.4) xs(3, :) = xt(3, :) + 0.15_dp
+      if (ic.eq.5) xs(3, :) = xt(3, :) + 3.0_dp
+      do i = 1, 2
+        st = tpair(xt, xs, nxtables, fs(2*i), p, fh, dh, 0, z, r)
+        st = st + tpair(xt, xs, tables, fs(2*i), p, fh, dh, 0, zp, rp)
+        call check(st.eq.0 .and. maxval(abs(z(:, :, 3) - zp(:, :, 4))).le. &
+             1.0e-12_dp*maxval(abs(zp(:, :, 4))) .and. maxval(abs(z(:, :, 4) + &
+             zp(:, :, 3))).le.1.0e-12_dp*maxval(abs(zp(:, :, 3))), &
+             'matrix, curved: K, nK of n x f equal nK, -K of f '//trim(cls(ic)))
+        call check(maxval(abs(r(:, :, 1) - rp(:, :, 2))).lt.1.0e-12_dp .and. &
+             maxval(abs(r(:, :, 2) + rp(:, :, 1))).lt.1.0e-12_dp, &
+             'matrix, curved: identity terms of n x f')
+      end do
+      do i = 1, 4
+        st = tpair(xt, xs, ft(i), fs(i), p, fh, dh, 0, z, r)
+        st = st + tpair(xs, xt, fs(i), ft(i), p, fh, dh, 0, zq, rq)
+        call check(st.eq.0 .and. rel([z(:, :, 1)], [transpose(zq(:, :, 1))]).lt. &
+             1.0e-7_dp .and. rel([z(:, :, 3)], [transpose(zq(:, :, 3))]).lt.1.0e-7_dp, &
+             'matrix, curved: L, K reciprocal '//trim(cls(ic)))
+        if (ic.gt.3 .or. ft(i).ne.nxtables) cycle
+        st = tpair(xt, xs, ft(i), fs(i), p, fh, dh, 24, zp, rp)
+        call blocks_close(st, z, zp, 1.0e-7_dp, 1.0_dp, &
+             'matrix, curved touching: frozen equals 24')
+      end do
+    end do
+    ! Plane wave: n x f family, rot 0 and 1, against f with rot 1 and 0.
+    do i = 1, 4
+      st = peakmom_eval_pw_curved(snodes(1), kcr, kci, merge(tables, nxtables, &
+           i.le.2), p, nb, c_loc(fh(1, 1, 1)), c_loc(dh(1, 1)), mod(i + 1, 2), 1, dir, &
+           0, pw(:, :, :, i))
+      call check(st.eq.0, 'matrix: plane wave status')
+    end do
+    call check(maxval(abs(pw(:, :, :, 3) - pw(:, :, :, 2))).lt.1.0e-14_dp .and. &
+         maxval(abs(pw(:, :, :, 4) + pw(:, :, :, 1))).lt.1.0e-14_dp .and. &
+         maxval(abs(pw(:, :, :, 1))).gt.1.0e-2_dp, 'matrix: plane wave of n x f')
+
+! Finished
+    return
+  end subroutine matrix
+
+
+!=========================================================================================
+! Status and blocks z, identity terms r (nb, nb) of the curved pair xt, xs: families ftt,
+! fss, order p, tables fh, dh on both sides, order.
+
+  integer function tpair(xt, xs, ftt, fss, p, fh, dh, order, z, r)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: xt(3, 6), xs(3, 6)
+    integer, value :: ftt, fss, p, order
+    real(dp), intent(in), target :: fh(:, :, :), dh(:, :)
+    complex(dp), intent(inout), target :: z(:, :, :)
+    real(dp), intent(inout), target :: r(:, :, :)
+
+! Local variables
+    integer :: nb
+
+    nb = size(dh, 2)
+    tpair = peakmom_eval_tested_pair_curved(xt, xs, kcr, kci, ftt, fss, p, nb, nb, &
+         c_loc(fh(1, 1, 1)), c_loc(dh(1, 1)), c_loc(fh(1, 1, 1)), c_loc(dh(1, 1)), 15, &
+         order, c_loc(z(1, 1, 1)), c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), &
+         c_loc(z(1, 1, 4)), c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
+
+! Finished
+    return
+  end function tpair
+
+
+!=========================================================================================
+! Reference tables fh (2, m, nb) of shape_tables, dh = d1 fh1 + d2 fh2 (true divergence)
+! at the nodes of order p.
+
+  subroutine true_tables(p, nb, fh, dh)
+    implicit none
+
+! Parameters
+    integer, value :: p, nb
+    real(dp), intent(out) :: fh(:, :, :), dh(:, :)
+
+! Local variables
+    real(dp) :: d(2, 2, size(dh, 1), nb)
+
+    call shape_tables(p, nb, 0.3_dp, fh, dh)
+    call node_derivatives(p, nb, fh, d)
+    dh = d(1, 1, :, :) + d(2, 2, :, :)
+
+! Finished
+    return
+  end subroutine true_tables
+
+
+!=========================================================================================
+! Derivatives d (c, i, j, a) = d_i fh_c at node j of function a, from the monomial
+! coefficients of fh (2, m, nb) of order p.
+
+  subroutine node_derivatives(p, nb, fh, d)
+    implicit none
+
+! Parameters
+    integer, value :: p, nb
+    real(dp), intent(in) :: fh(:, :, :)
+    real(dp), intent(out) :: d(:, :, :, :)
+
+! Local variables
+    real(dp) :: fm(nb, size(fh, 2), 2), u(2), du(2)
+    integer :: j, a, b, q, c
+
+    call pm_cnear_monomials(p, nb, fh, fm)
+    d = 0
+    do j = 1, size(fh, 2)
+      u = real(node_abc(2:3, j, p), dp)/p
+      do a = 0, p
+        do b = 0, p - a
+          q = (a + b)*(a + b + 1)/2 + b + 1
+          du = 0
+          if (a.gt.0) du(1) = a*u(1)**(a - 1)*u(2)**b
+          if (b.gt.0) du(2) = b*u(1)**a*u(2)**(b - 1)
+          do c = 1, 2
+            d(c, 1, j, :) = d(c, 1, j, :) + fm(:, q, c)*du(1)
+            d(c, 2, j, :) = d(c, 2, j, :) + fm(:, q, c)*du(2)
+          end do
+        end do
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine node_derivatives
+
+
+!=========================================================================================
+! Planar tables of the Piola family of fh, dh on the flat triangle v: fk = J fh / 2A, df
+! = dh / 2A, dn = div (n x f) = -(g12 d1 fh1 + g22 d1 fh2 - g11 d2 fh1 - g12 d2 fh2) /
+! (2A)^2.
+
+  subroutine planar_tables(p, nb, v, fh, dh, fk, df, dn)
+    implicit none
+
+! Parameters
+    integer, value :: p, nb
+    real(dp), intent(in) :: v(9), fh(:, :, :), dh(:, :)
+    real(dp), intent(out) :: fk(:, :, :), df(:, :), dn(:, :)
+
+! Local variables
+    real(dp) :: d(2, 2, size(dh, 1), nb), j1(3), j2(3), a2, g11, g12, g22
+    integer :: a, j
+
+    j1 = v(4:6) - v(1:3)
+    j2 = v(7:9) - v(1:3)
+    a2 = norm2(cross3(j1, j2))
+    g11 = dot_product(j1, j1)
+    g12 = dot_product(j1, j2)
+    g22 = dot_product(j2, j2)
+    call node_derivatives(p, nb, fh, d)
+    do a = 1, nb
+      do j = 1, size(dh, 1)
+        fk(:, j, a) = (fh(1, j, a)*j1 + fh(2, j, a)*j2)/a2
+        df(j, a) = dh(j, a)/a2
+        dn(j, a) = -(g12*d(1, 1, j, a) + g22*d(2, 1, j, a) - g11*d(1, 2, j, a) - &
+             g12*d(2, 2, j, a))/a2**2
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine planar_tables
+
+
+!=========================================================================================
+! Status codes: family 4 2; rotated tables without fh 1 (test, source, point; planar
+! NXTABLES without tables 1).
 
   subroutine status()
     implicit none
@@ -708,21 +947,27 @@ contains
     real(dp), parameter :: dir(3, 1) = reshape([0.0_dp, 0.0_dp, 1.0_dp], [3, 1])
     type(pm_cfamily) :: ft, fs
     type(c_ptr) :: nul, zl
-    integer :: st, fam
+    integer :: st
 
     nul = c_null_ptr
     zl = c_loc(z(1, 1, 1))
     f1 = 1
     xt = cnodes(vt, 0.05_dp)
     xs = cnodes(vs, 0.05_dp)
-    do fam = nxrwg, nxtables
-      st = peakmom_eval_tested_pair_curved(xt, xs, kcr, kci, fam, rwg, 1, 3, 3, &
-           c_loc(f1(1, 1, 1)), nul, nul, nul, 1, 0, zl, nul, nul, nul, nul, nul)
-      call check(st.eq.2, 'rotated test family')
-      st = peakmom_eval_pw_curved(xt, kcr, kci, fam, 1, 3, c_loc(f1(1, 1, 1)), nul, &
-           0, 1, dir, 0, pm)
-      call check(st.eq.2, 'plane wave: rotated family')
-    end do
+    st = peakmom_eval_tested_pair_curved(xt, xs, kcr, kci, nxtables, rwg, 1, 3, 3, &
+         nul, nul, nul, nul, 1, 0, zl, nul, nul, nul, nul, nul)
+    call check(st.eq.1, 'rotated test tables: null fh')
+    st = peakmom_eval_pw_curved(xt, kcr, kci, nxtables, 1, 3, nul, nul, 0, 1, dir, 0, &
+         pm)
+    call check(st.eq.1, 'plane wave: rotated tables, null fh')
+    st = peakmom_eval_pw_curved(xt, kcr, kci, 4, 1, 3, nul, nul, 0, 1, dir, 0, pm)
+    call check(st.eq.2, 'plane wave: family 4')
+    st = peakmom_eval_tested_pair(vt, vs, kcr, kci, nxtables, rwg, 1, 3, 3, &
+         c_loc(f1(1, 1, 1)), nul, nul, nul, nul, nul, 1, 0, zl, nul, nul, nul, nul, nul)
+    call check(st.eq.1, 'planar: rotated tables, null tables')
+    st = peakmom_eval_tested_pair(vt, vs, kcr, kci, rwg, 4, 1, 3, 3, nul, nul, nul, &
+         nul, nul, nul, 1, 0, zl, nul, nul, nul, nul, nul)
+    call check(st.eq.2, 'planar: family 4')
     st = peakmom_eval_tested_pair_curved(xt, xs, kcr, kci, rwg, 4, 1, 3, 3, nul, &
          nul, nul, nul, 1, 0, zl, nul, nul, nul, nul, nul)
     call check(st.eq.2, 'family 4')
@@ -733,11 +978,10 @@ contains
          xt(:, 1:1), 0, z(:, :, 1:1), pm(:, 1, :), z(:, :, 2:2), z(:, :, 3:3))
     call check(st.eq.1, 'point: rotated tables, null fh')
     call pm_cfamily_set(xt, 1, 3, .true., e3, e2, ft, st)
-    call pm_cfamily_set(xs, 1, 3, .true., e3, e2, fs, st)
-    call pm_cfamily_rotate(ft)
+    call pm_cfamily_set(xs, 2, 3, .true., e3, e2, fs, st)
     call pm_ctested_pair(ft, fs, kc, 1, 0, z(:, :, 1), z(:, :, 2), z(:, :, 3), &
          z(:, :, 4), r(:, :, 1), r(:, :, 2), st)
-    call check(st.eq.2, 'core: rotated test family')
+    call check(st.eq.2, 'core: mixed p')
 
 ! Finished
     return

@@ -190,7 +190,7 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
   } else if (!strcmp(cmd, "pair")) {
     /* ('pair', vt, vs, k, ops, order, fam, p, nbf, tabt, tabs): blocks (nbf_t, nbf_s).
        fam [fam_t fam_s] (default RWG), nbf [nbf_t nbf_s], tabt, tabs {fk, df, dnxf}: family 0
-       caller tables. */
+       caller tables, 3 the same tables of f for n x f. */
     int ops = (int)scalar(nrhs, prhs, 4, 1), order = (int)scalar(nrhs, prhs, 5, 0), fam[2], nbf[2];
     in_t tab[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
     out_t z[4], i4[2];
@@ -200,7 +200,7 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     kre = wavenumber(nrhs, prhs, 3, &kim);
     pair_args(nrhs, prhs, fam, nbf);
     for (i = 0; i < 6; i++)
-      if (fam[i / 3] == 0) {
+      if (fam[i / 3] == 0 || fam[i / 3] == 3) {
         int at = 9 + i / 3;
         size_t need = (size_t)(i % 3 ? 1 : 3) * m * nbf[i / 3];
         a = nrhs > at && mxIsCell(prhs[at]) && mxGetNumberOfElements(prhs[at]) == 3
