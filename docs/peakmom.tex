@@ -2533,7 +2533,8 @@ item & rule\\
 \midrule
 extinction sign & A one-region row uses the trace from the far side (zero total field there): the \code{IK} coefficient has the opposite sign of the per-region PMCHWT term (\code{far} $=-1$)\\
 film (GIBC, \code{ie} NL) & $\vc J_a$, $\vc M_a$ only; $x_b=-\Gamma x_a$, Eq.~\eqref{eq:nlgamma}; a passive film has no source term\\
-refused & opaque law ($Z_{12}=0$), open face, junction edge; no normal-polarisation terms\\
+metal rim (PEC in an interface) & one J junction function per rim edge, Eq.~\eqref{eq:junction}; its row is $\mathrm E_a$ of the whole function (\code{\_nlhalf}, \code{\_seam}); the $\vc J_2$ half has no row. Own rows per half leave a line term (patch $Y_{\rm in}$ off by 60\,\%)\\
+refused & opaque law ($Z_{12}=0$), open face; NL beside GIBC, IBC, PMC faces; a third region at a rim; CNL with a gap port; no normal-polarisation terms\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2554,7 +2555,7 @@ A\,\mathsf W_b-\tfrac{B}{\eta_b}\mathsf L_b\mathsf N & -\eta_0C\,\mathsf W_b\mat
 $A$, $D$ scale the region-$b$ columns; the $\hat{\vc n}\times$ terms are projected twins per row stripe (\code{\_twin}, \code{zmap}). The code keeps the PEN NL sign of the H row (minus the second row of Eq.~\eqref{eq:nltest}).
 \begin{table}[H]
 \centering
-\caption{NL results (test \code{test\_model.py}: \code{NL}, \code{Impedance.test\_nl\_film}).}\label{tab:nlres}
+\caption{NL results (test \code{test\_model.py}: \code{NL}, \code{Impedance.test\_nl\_film}; \code{test\_inset.py}: \code{Patch.test\_nl}).}\label{tab:nlres}
 \begin{tabular}{@{}p{62mm}p{70mm}@{}}
 \toprule
 case & result\\
@@ -2562,6 +2563,7 @@ case & result\\
 NL against PMCHWT far field, sphere $\varepsilon_r=4$, $k_0a=1.3$, curved $p=2$ & icosphere 1: $1.1\times10^{-5}$; icosphere 2: $5.2\times10^{-7}$ (series error of PMCHWT)\\
 resonance: NL singular at the PEC cavity values of region $b$ with $k_a$; first $k_0a=2.744$ & sweep $2.50$--$3.00$, icosphere 1, $p=2$, $N=800$: cond NL peak $7.4\times10^{3}$ at $2.75$ (off peak $4.3\times10^{2}$--$5.4\times10^{2}$); CNL ($\alpha=0.5$) $1.5\times10^{2}$--$2.5\times10^{2}$, no peak; PMCHWT $2.8\times10^{2}$--$3.9\times10^{2}$\\
 film against sheet series, unit sphere, $k_0=1.3$, $\varepsilon_r=4$, $t=0.03$, air inside, icosphere 2, $p=2$ & NL $9.0\times10^{-5}$ (cond $2\times10^{4}$); CFIE film form $1.7\times10^{-4}$ ($4\times10^{4}$); NL has 2 unknowns per edge, the film forms 4\\
+inset patch, gap port, $k=0.195$/mm, $Y_{\rm in}$ (mS) & cell 1 mm: 4$\times$4 $13.82-13.02i$, NL $19.54-13.53i$; 0.5 mm: $16.46-14.13i$, $19.75-14.87i$; limits $2Y_{0.5}-Y_1$: $19.10-15.24i$, $19.95-16.22i$ (5\,\%). NL nearer the reference limit\\
 shielding film ($t=0.01$, inside $\varepsilon_r=2$): $\sigma=100$ S/m; $10^{3}$ S/m & far field $1.2\times10^{-3}$; region-$b$ fields $1.1\times10^{-2}$; wrong. Use NL for films that transmit\\
 \bottomrule
 \end{tabular}
