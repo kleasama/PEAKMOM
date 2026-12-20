@@ -12,6 +12,7 @@ Types (one per face; faces of one interface may differ, _groups):
   'PMC'   the dual: M per side; rows H-field IE, M-field IE or their mix.
   'GIBC'  impedance law.  Opaque (Zs or Stack with a back): E_t = Zs n x H on each side in field.  Two-port
           (2 x 2 Z or Stack without back): E_t = Z11 J_a + Z12 J_b on side a (plus), Z21 J_a + Z22 J_b on side b.
+          ie 'NL' (two-port wall, closed): J_a, M_a only; side b by the law (_f_nl).
 PEC, PMC, GIBC: ie EFIE, MFIE or CFIE (alpha).  Placement by the regions: side (one region -1: no field), wall
 (two regions), sheet (one region on both sides).  FORMS maps (type, law, placement, ie) to the builder of the
 current sets; ROWS maps the row kind of a set to its coefficient rows.  A new formulation: one builder, one
@@ -92,7 +93,7 @@ class Stack:
 
 
 IES = {'PEN': ('PMCHWT', 'NL', 'CNL'), 'PEC': ('EFIE', 'MFIE', 'CFIE'), 'PMC': ('EFIE', 'MFIE', 'CFIE'),
-       'GIBC': ('EFIE', 'MFIE', 'CFIE')}     # integral equations per face type; first: default
+       'GIBC': ('EFIE', 'MFIE', 'CFIE', 'NL')}     # integral equations per face type; first: default
 
 
 class Face:
@@ -311,6 +312,7 @@ class _Set:
         self.own = None if tri is None else np.unique(tri)   # triangles of the set (also those without unknowns)
         self.zmap, self.zsh = (), None  # impedance J sets: m = sum c n x J_j over (j, c); open sheet Z/ETA0 (2 x 2)
         self.proj = False               # m by RT projection G^-1 X (CFIE, MFIE rows), else by the n x f twin
+        self.nl = None                  # NL film set: (region b, Gamma scalar); zmap: its n x part (_f_nl)
         self.bc = None                  # impedance M set (RT unknowns): rows <t, M> = sum c <t, n x J_j> over (j, c)
         self.mown = None                # J set of impedance metal: index of its own-side M set (E_t = tau n x M)
         self.npe, self.npm = (), ()     # impedance M rows: normal polarisation, Eq. (npol): (set, coefficient)
@@ -504,6 +506,34 @@ class Model:
             new[0].nps = face.law.npol(self.k0, self.media[face.minus] if face.law.deembed is not False else None)
         return new
 
+    @_form(['GIBC'], ['twoport'], ['wall'], ['NL'])
+    def _f_nl(self, S, face, t0):
+        """Two-port film, NL: J_a, M_a with the PEN NL rows (E_a, H_b).  Side b by the law, x_b = -Gamma x_a
+        (q = 0: no source in the film), Gamma = ABCD of the film: J_b = -(A J_a - C n x M_a), M_b = -(D M_a +
+        B n x J_a).  A, D scale the region-b columns; the n x parts are projected twins (zmap, Eq. ibcP)."""
+        (A, B), (C, D) = self._gamma(face)
+        sides, n0 = [(face.plus, 1, 1), (face.minus, -1, -1)], len(self.sets)
+        new = self._sets(S, Face('PEN', face.plus, face.minus, 'NL'), t0, [('J', sides), ('M', sides)],
+                         [((n0, B),), ((n0 + 1, -C),)])
+        new[0].nl, new[1].nl = (face.minus, A), (face.minus, D)
+        return new
+
+    def _gamma(self, face):
+        """Gamma of a two-port law for J and m = M/ETA0: [[A, B/ETA0], [C ETA0, D]] = [[z11, det z], [1, z22]]/z12.
+        Stack: its ABCD (de-embedded as _zmat), finite at Z12 -> infinity (no film: identity)."""
+        z = face.law
+        if isinstance(z, Stack):
+            G = z.abcd(self.k0, self.media[face.minus] if z.deembed is not False else None)
+            return G*np.array([[1, 1/ETA0], [ETA0, 1]])
+        z = self._zmat(face)
+        return np.array([[z[0, 0], np.linalg.det(z)], [1, z[1, 1]]])/z[0, 1]
+
+    def _twin(self, B, r):
+        """Column set B in region r: scale of its current, kind of its projected twin (None: no twin)."""
+        if B.nl is None:
+            return 1, 'M' if B.zmap else None
+        return (B.nl[1], 'MJ'[B.kind == 'M']) if r == B.nl[0] else (1, None)
+
     def build(self):
         """All triangles in one surface; current sets, slots per region, coefficient tables."""
         S0 = self.parts[0][0]
@@ -578,14 +608,16 @@ class Model:
             if not sb:
                 continue
             same = (a if A.base is None else A.base) == (b if B.base is None else B.base)
-            self.coef[r, a, b, :6] = self._pair(A, B, r, sa[0]*sb, sa[1], same)
-            if A.face.ie in ('NL', 'CNL'):                  # one region: trace from the far side (no field)
-                self.coef[r, a, b, IK] *= -1
+            g, tw = self._twin(B, r)
+            far = 1 - 2*(A.face.ie in ('NL', 'CNL'))        # one region: trace from the far side (no field)
+            self.coef[r, a, b, :6] = g*self._pair(A, B, r, sa[0]*sb, sa[1], same)
+            self.coef[r, a, b, IK] *= far
             if A.mown == b:                                 # E_t = tau n x M on the side of A
                 self.coef[r, a, b, IK] += sa[1]
-            if B.zmap:                                      # m of B's side (RT projection): K jump, E_t
-                cM = self._pair(A, B, r, sa[0]*sb, sa[1], False, 'M')
-                cM[IK] += self._weights(A, r)[0]*sa[1] if a == b else 0
+            if tw:                                          # twin of B (RT projection): K jump, E_t
+                cM = self._pair(A, B, r, sa[0]*sb, sa[1], False, tw)
+                cM[IK] *= far
+                cM[IK] += self._weights(A, r)[0]*sa[1] if a == b and B.nl is None else 0
                 self.cproj[r, a, b] = cM
 
     def _rows_sheet(self, r, a, A, sa=None):
@@ -602,9 +634,10 @@ class Model:
             sb = B.sigma(r)
             if not sb:
                 continue
-            self.coef[r, a, b, :6] = self._scol(A, r, sb, B.kind == 'J')
-            if B.zmap:                                         # projected m of a CFIE/MFIE face
-                self.cproj[r, a, b] = self._scol(A, r, sb, False)
+            g, tw = self._twin(B, r)
+            self.coef[r, a, b, :6] = g*self._scol(A, r, sb, B.kind == 'J')
+            if tw:                                             # projected twin (m of a CFIE/MFIE face; NL film)
+                self.cproj[r, a, b] = self._scol(A, r, sb, tw == 'J')
         if A.kind == 'J':
             self.coef[r, a, j, INK] += cs                      # <t, J>
             if two:
@@ -1120,7 +1153,7 @@ class Model:
         return out[:, self._space(A)[0]]
 
     def mproj(self, x, B):
-        """Projected m of impedance set B (N,): sum c G^-1 X x_j."""
+        """Projected twin of set B (N,): sum c G^-1 X x_j (m of an impedance J set; NL film: m of J, J of m)."""
         lu, X = self._gram(B)
         return lu.solve(sum(cj*(X @ x[self.sets[j].off:self.sets[j].off + B.N]) for j, cj in B.zmap))
 
@@ -1193,16 +1226,21 @@ class Model:
             st = self.sets[c]
             sig = [s for rr, s, _ in st.sides if rr == r][0]
             d = sdof[i]
-            v = np.where(d != 0, np.sign(d)*x[np.abs(d) - 1], 0)*sig
+            g, tw = self._twin(st, r)
+            v = np.where(d != 0, np.sign(d)*x[np.abs(d) - 1], 0)*sig*g
             o = pos[t]*self.nbf
             if st.kind == 'J':
                 J[o:o + self.nbf] += v
             else:
                 M[o:o + self.nbf] += ETA0*v
-            if st.proj and sig:
+            if tw and sig:
                 if c not in mp:
                     mp[c] = self.mproj(x, st)
-                M[o:o + self.nbf] += ETA0*sig*np.where(d != 0, np.sign(d)*mp[c][np.abs(d) - 1 - st.off], 0)
+                w = sig*np.where(d != 0, np.sign(d)*mp[c][np.abs(d) - 1 - st.off], 0)
+                if tw == 'J':
+                    J[o:o + self.nbf] += w
+                else:
+                    M[o:o + self.nbf] += ETA0*w
         return Sr, J, M
 
     def far(self, x, rhat, r=0, order=0, nthreads=0, gaps=()):

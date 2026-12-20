@@ -480,7 +480,8 @@ class Impedance(unittest.TestCase):
     def test_registry(self):
         """FORMS holds every (type, law, placement, ie) of the model and no other; a new entry is used by build."""
         ie3 = ('EFIE', 'MFIE', 'CFIE')
-        keys = ({('PEN', None, 'wall', 'PMCHWT')} | {(t, None, q, i) for t in ('PEC', 'PMC') for q in ('side', 'wall') for i in ie3}
+        keys = ({('PEN', None, 'wall', i) for i in ('PMCHWT', 'NL', 'CNL')} | {('GIBC', 'twoport', 'wall', 'NL')}
+                | {(t, None, q, i) for t in ('PEC', 'PMC') for q in ('side', 'wall') for i in ie3}
                 | {(t, None, 'sheet', 'EFIE') for t in ('PEC', 'PMC')}
                 | {('GIBC', 'opaque', q, 'EFIE') for q in ('side', 'wall', 'sheet')}
                 | {('GIBC', 'twoport', q, 'EFIE') for q in ('wall', 'sheet')}
@@ -531,6 +532,37 @@ class Impedance(unittest.TestCase):
         m.add(self.S, mo.Face('GIBC', 0, 1, law=st))
         m.build()
         self.assertEqual([[s for _, s, _ in S.sides] for S in m.sets], [[1, 0], [1, 0], [1], [1]])   # J1 J2 M1 M2
+
+    def test_nl_film(self):
+        """Two-port film, NL (J_a, M_a; side b by x_b = -Gamma x_a, Gamma = ABCD, _f_nl), inside eps 2, against
+        the sheet series: far field, fields of region b.  Film eps 3, mu 3, t 0.03: 2.0e-3, 7.0e-4 (sign of B:
+        0.31, of C: 0.08); lossy film sigma 10, t 0.01: 1.2e-3, 1.8e-3 (sign of B, C: fields 0.16, 2.3).  2 N
+        unknowns, n x parts projected.  Stack and its 2 x 2 Z: one Gamma (1e-12)."""
+        med = [(1, 1), (2, 1)]
+        for lay, bf, bi in (((3, 3, 0, 0.03), 3e-3, 1.1e-3), ((1, 1, 10.0, 0.01), 1.8e-3, 2.7e-3)):
+            st = mo.Stack([lay])
+            L = se.Layered(self.k0, [1.0], [(1, 1), med[1]], None, [PW], sheets={1: st.z(self.k0, med[1])})
+            m = mo.Model(self.k0, med)
+            m.add(self.S, mo.Face('GIBC', 0, 1, 'NL', law=st))
+            x, F = self.far(m)
+            self.assertLess(rel(F, L.far(RH)), bf, lay)
+            E, H = m.fields(x, 0.5*RH[:6], 1)
+            Er, Hr = L.fields(0.5*RH[:6])
+            self.assertLess(max(rel(E, Er), rel(H, Hr)), bi, lay)
+        self.assertEqual(([S.kind for S in m.sets], m.N), (['J', 'M'], 2*self.S.N))
+        G = [m._gamma(mo.Face('GIBC', 0, 1, 'NL', law=z)) for z in (st.z(self.k0, med[1]), st)]
+        self.assertLess(rel(*G), 1e-12)
+
+    def test_nl_no_film(self):
+        """NL film with no layers (Gamma = I) = the PEN NL face (bitwise); an opaque law has no NL form."""
+        S, Z = en.curved(P, T, 1, UNIT), []
+        for f in (mo.Face('PEN', 0, 1, 'NL'), mo.Face('GIBC', 0, 1, 'NL', law=mo.Stack([]))):
+            m = mo.Model(self.k0, [(1, 1), (2, 1.5)])
+            m.add(S, f)
+            Z.append(m.fill())
+        self.assertTrue(np.array_equal(*Z))
+        with self.assertRaises(ValueError):
+            mo.Face('GIBC', 0, -1, 'NL', law=100.0).form
 
     def test_zero_law(self):
         """Zero impedance = the PEC face of the same placement: one side EFIE and CFIE, wall, interface rim
