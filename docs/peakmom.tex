@@ -2476,7 +2476,7 @@ One type per face; the faces of a model may differ. The user owns \code{ie}: no 
 \toprule
 type & \code{ie} (first: default) & placement & definition\\
 \midrule
-\code{PEN} & PMCHWT & wall & penetrable interface of two regions\\
+\code{PEN} & PMCHWT, NL, CNL($\alpha$) & wall & penetrable interface of two regions; NL, CNL: Section~\ref{sec:nl}\\
 \code{PEC} & EFIE, MFIE, CFIE($\alpha$) & side, wall; sheet: EFIE & none; never a GIBC limit\\
 \code{PMC} & EFIE, MFIE, CFIE($\alpha$) & side, wall; sheet: EFIE & none (dual rows)\\
 \code{GIBC} & EFIE, MFIE, CFIE($\alpha$) & by law, Table~\ref{tab:forms} & \code{law}: $Z_s$ or Stack with a back (opaque: each side in field sees $Z_s$; the IBC of this chapter); $2\times2$ $Z$ or Stack without back (two-port)\\
@@ -2497,12 +2497,14 @@ row kind of a set to its coefficient rows. A new formulation is one builder and 
 type, law & placement & \code{ie} & current sets & rows (\code{ROWS})\\
 \midrule
 \code{PEN} & wall & PMCHWT & $\vc J$, $\vc M$, shared by both sides & field: E row ($\vc J$), H row ($\vc M$), summed over the sides\\
+\code{PEN} & wall & NL, CNL & as PMCHWT & one-region rows, Eq.~\eqref{eq:nlrows}\\
 \code{PEC} & side, wall & all & one $\vc J=\hat{\vc n}_s\times\vc H$ per side $s$ in field & field, in the region of the side\\
  & sheet & EFIE & one $\vc J$ & field\\
 \code{PMC} & as PEC & as PEC & $\vc M=\vc E\times\hat{\vc n}_s$ in place of $\vc J$ & field, dual: H-field IE, M-field IE or their mix\\
 \code{GIBC}, opaque & side, wall & EFIE & $\vc J$ and RT $\vc M$ per side in field & field; gram, Eq.~\eqref{eq:ifimp}\\
  & side & MFIE, CFIE & one $\vc J$; $\vc M$ mapped, Eqs.~\eqref{eq:ibcM}, \eqref{eq:ibcP} & field\\
  & sheet & EFIE & as two-port with $Z=\mathrm{diag}(Z_s,Z_s)$ & sheet\\
+\code{GIBC}, two-port & wall & NL & $\vc J_a$, $\vc M_a$; side $b$ by Eq.~\eqref{eq:nlgamma} & Eq.~\eqref{eq:nlrows}, twin Eq.~\eqref{eq:nltest}\\
 \code{GIBC}, two-port & wall & EFIE & Eq.~\eqref{eq:select}: $c<1$ side $\vc J$, $\vc M$ (shielding); $c\ge1$ mean $\bar{\vc J}$, $\bar{\vc M}$ and sheet $\vc J_s$, $\vc M_s$ (Eq.~\eqref{eq:msheet}) & field, gram; field with jumps, sheet on side $a$\\
  & wall & MFIE, CFIE & one $\vc J$ per side; $\vc M$ mapped & field\\
  & sheet & EFIE & total $\vc J$ and $\vc M$ & sheet, Eq.~\eqref{eq:gstc}\\
@@ -2512,6 +2514,60 @@ type, law & placement & \code{ie} & current sets & rows (\code{ROWS})\\
 Closed Stack film: + Eq.~\eqref{eq:npol} (shielding), Eq.~\eqref{eq:npsheet} (mean + sheet). Faces of one
 interface with labels (\code{Model.add(S, faces, label)}; \code{PEN}, EFIE metal, \code{PMC}): Section~\ref{sec:interface}.
 Not in \code{FORMS} yet: MFIE, CFIE on an opaque wall or on any sheet.
+
+\subsection{NL and CNL rows}
+\label{sec:nl}
+Time factor $e^{-i\omega t}$. Regions $a$ ($+$) and $b$ ($-$); $\hat{\vc n}$ points into $a$; $x_\nu=(\vc J_\nu,\vc M_\nu)$ side currents.
+NL tests each equation in one region only; the unknowns are the PMCHWT sets $\vc J$, $\vc M$ (\code{Model.\_f\_pen}, \code{\_rows\_field}).
+\begin{equation}
+\text{NL:}\;\; \mathrm{E}_a\ (\vc J),\ \ \mathrm{H}_b\ (\vc M);\qquad
+\text{CNL:}\;\; \alpha\,\mathrm{E}_a+(1-\alpha)\,\eta_a\hat{\vc n}\times\mathrm{H}_a\ (\vc J),\ \ \mathrm{H}_b\ (\vc M).
+\label{eq:nlrows}
+\end{equation}
+\begin{table}[H]
+\centering
+\caption{NL, CNL rules (\code{\_rows\_field}).}\label{tab:nl}
+\begin{tabular}{@{}lp{105mm}@{}}
+\toprule
+item & rule\\
+\midrule
+extinction sign & A one-region row uses the trace from the far side (zero total field there): the \code{IK} coefficient has the opposite sign of the per-region PMCHWT term (\code{far} $=-1$)\\
+film (GIBC, \code{ie} NL) & $\vc J_a$, $\vc M_a$ only; $x_b=-\Gamma x_a$, Eq.~\eqref{eq:nlgamma}; a passive film has no source term\\
+metal rim (PEC in an interface) & one J junction function per rim edge, Eq.~\eqref{eq:junction}; its row is $\mathrm E_a$ of the whole function (\code{\_nlhalf}, \code{\_seam}); the $\vc J_2$ half has no row. Own rows per half leave a line term (patch $Y_{\rm in}$ off by 60\,\%)\\
+refused & opaque law ($Z_{12}=0$), open face; NL beside GIBC, IBC, PMC faces; a third region at a rim; CNL with a gap port; no normal-polarisation terms\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{equation}
+\Gamma=\begin{pmatrix}A&-C\,\hat{\vc n}\times\\ B\,\hat{\vc n}\times&D\end{pmatrix}
+=\Lambda_b^{-1}\Lambda_a,\qquad AD-BC=1,
+\label{eq:nlgamma}
+\end{equation}
+$A,B,C,D$: chain matrix of the film from side $b$ to $a$ (\code{Stack.abcd}; \code{Model.\_gamma}); no film: $\Gamma=I$, the PEN NL matrix. $\Gamma$ is finite where $Z$ is not.
+With $\mathsf N=\mathsf G^{-1}\mathsf G^\times$ ($\mathsf G^\times$: mixed Gram) and $\mathsf W_b=-\tfrac12\mathsf G^\times+\mathsf K_b$, the tested block for $(\vc J_a,\vc m_a)$ is
+\begin{equation}
+\begin{pmatrix}
+\tfrac{\eta_a}{\eta_0}\mathsf L_a & \tfrac12\mathsf G^\times+\mathsf K_a\\[1mm]
+A\,\mathsf W_b-\tfrac{B}{\eta_b}\mathsf L_b\mathsf N & -\eta_0C\,\mathsf W_b\mathsf N-\tfrac{\eta_0D}{\eta_b}\mathsf L_b
+\end{pmatrix}.
+\label{eq:nltest}
+\end{equation}
+$A$, $D$ scale the region-$b$ columns; the $\hat{\vc n}\times$ terms are projected twins per row stripe (\code{\_twin}, \code{zmap}). The code keeps the PEN NL sign of the H row (minus the second row of Eq.~\eqref{eq:nltest}).
+\begin{table}[H]
+\centering
+\caption{NL results (test \code{test\_model.py}: \code{NL}, \code{Impedance.test\_nl\_film}; \code{test\_inset.py}: \code{Patch.test\_nl}).}\label{tab:nlres}
+\begin{tabular}{@{}p{62mm}p{70mm}@{}}
+\toprule
+case & result\\
+\midrule
+NL against PMCHWT far field, sphere $\varepsilon_r=4$, $k_0a=1.3$, curved $p=2$ & icosphere 1: $1.1\times10^{-5}$; icosphere 2: $5.2\times10^{-7}$ (series error of PMCHWT)\\
+resonance: NL singular at the PEC cavity values of region $b$ with $k_a$; first $k_0a=2.744$ & sweep $2.50$--$3.00$, icosphere 1, $p=2$, $N=800$: cond NL peak $7.4\times10^{3}$ at $2.75$ (off peak $4.3\times10^{2}$--$5.4\times10^{2}$); CNL ($\alpha=0.5$) $1.5\times10^{2}$--$2.5\times10^{2}$, no peak; PMCHWT $2.8\times10^{2}$--$3.9\times10^{2}$\\
+film against sheet series, unit sphere, $k_0=1.3$, $\varepsilon_r=4$, $t=0.03$, air inside, icosphere 2, $p=2$ & NL $9.0\times10^{-5}$ (cond $2\times10^{4}$); CFIE film form $1.7\times10^{-4}$ ($4\times10^{4}$); NL has 2 unknowns per edge, the film forms 4\\
+inset patch, gap port, $k=0.195$/mm, $Y_{\rm in}$ (mS) & cell 1 mm: 4$\times$4 $13.82-13.02i$, NL $19.54-13.53i$; 0.5 mm: $16.46-14.13i$, $19.75-14.87i$; limits $2Y_{0.5}-Y_1$: $19.10-15.24i$, $19.95-16.22i$ (5\,\%). NL nearer the reference limit\\
+shielding film ($t=0.01$, inside $\varepsilon_r=2$): $\sigma=100$ S/m; $10^{3}$ S/m & far field $1.2\times10^{-3}$; region-$b$ fields $1.1\times10^{-2}$; wrong. Use NL for films that transmit\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 Unknowns (\code{rt.edge\_dof}): $p$ per pair of triangles at an edge (the triangle with the edge $u\to v$,
 $u<v$, is $+$ if only one has it, else the first); none at a boundary edge; $(m-1)p$ at an edge of $m$

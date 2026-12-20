@@ -72,13 +72,21 @@
   reuse: true
 - id: bench.forms
   is: "registry: FORMS (type, law, placement, ie) -> set builder; ROWS row kind -> rows; new form: 1 entry"
-  val: ie per type IES; placement side, wall, sheet; law opaque, twoport; row kinds field, gram, sheet
+  val: "ie per type IES (PEN: PMCHWT, NL, CNL; GIBC two-port: NL); placement side, wall, sheet; law opaque, twoport; row kinds field, gram, sheet"
   doc: [sec:model, tab:types, tab:forms]
   src: [benchmark/mom_core/model.py#FORMS, benchmark/mom_core/model.py#_form, benchmark/mom_core/model.py#IES,
         benchmark/mom_core/model.py#ROWS]
   uses: [bench.engine]
   tests: [bench.model_check]
   reuse: true
+- id: bench.nl
+  is: "NL, CNL rows: one region per row; PEN faces and two-port GIBC wall films (x_b = -Gamma x_a)"
+  val: "NL vs PMCHWT 1.1e-5, 5.2e-7 (ico 1, 2; p 2); first cavity k0a 2.744; film 9.0e-5; shielding film: far field only; patch Y_in vs 4x4 30 %/15 % (1, 0.5 mm), limits 5 %"
+  doc: [sec:nl, eq:nlrows, eq:nlgamma, eq:nltest, tab:nl, tab:nlres]
+  src: [benchmark/mom_core/model.py#_f_nl, benchmark/mom_core/model.py#_gamma, benchmark/mom_core/model.py#_twin,
+        benchmark/mom_core/model.py#_rows_field, benchmark/mom_core/model.py#_nlhalf]
+  uses: [bench.forms, bench.film, bench.interface]
+  tests: [bench.model_check]
 - id: bench.interface
   is: "interface (system T): PMCHWT on PEN, EFIE per metal side; GIBC opaque or c < 1: RT M, Gram rows"
   val: CSHEET 1

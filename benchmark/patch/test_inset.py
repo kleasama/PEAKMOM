@@ -15,6 +15,7 @@ import inset as ip                    # noqa: E402
 
 en, mo = ip.en, ip.mo
 FROZEN = (9.631010377370536 - 15.269910260339019j, 0.5903165713543014, 0.2289574228765849)  # cells 2 mm, k 0.195
+NL = 15.66504787812837 - 14.888727699190241j                 # Y_in [mS], NL rows, cells 2 mm, k 0.195
 
 
 class Patch(unittest.TestCase):
@@ -106,6 +107,27 @@ class Patch(unittest.TestCase):
             ip.main(['--cell', '2', '--copper', '0.035', '--no-power', '--json', f'{d}/r.json'])
             with open(f'{d}/r.json') as f:
                 self.assertLess(abs(complex(*json.load(f)[0]['yin'])/(-1e3*Y[0]) - 1), 1e-12)   # CLI --copper
+
+    def test_nl(self):
+        """NL rows on the dielectric faces (--ie NL), cells 2 mm, k 0.195: frozen Y_in (rim functions: E row of
+        the air region alone; 4 x 4 form 9.63 - 15.27j, difference of first order in the cell).  Halves tested
+        by their own rows move Y_in by 0.59.  The NL matrix has the size of the 4 x 4 matrix.  CNL has n x H
+        rows: no gap."""
+        r = ip.main(['--cell', '2', '--ie', 'NL', '--no-power'])[0]
+        self.assertEqual(r['N'], 1586)
+        self.assertLess(abs(r['yin']/NL - 1), 1e-8)
+        self.assertTrue(0.2 < abs(r['yin']/FROZEN[0] - 1) < 0.4)
+        keep = mo.Model._nlhalf
+        try:
+            mo.Model._nlhalf = lambda self, c, *a: c
+            y = ip.run(2.0, power=False, ie='NL')[0]['yin']
+        finally:
+            mo.Model._nlhalf = keep
+        self.assertGreater(abs(y/NL - 1), 0.5)
+        m, g, _, _ = ip.build(2.0)
+        m.parts[0][1][0] = mo.Face('PEN', 0, 1, 'CNL')
+        with self.assertRaises(ValueError):
+            m.rhs([g])
 
     def test_plots(self):
         """Without power: same Y_in, no power; the sweep and convergence figures (needs matplotlib)."""

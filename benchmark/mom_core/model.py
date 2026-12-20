@@ -12,6 +12,7 @@ Types (one per face; faces of one interface may differ, _groups):
   'PMC'   the dual: M per side; rows H-field IE, M-field IE or their mix.
   'GIBC'  impedance law.  Opaque (Zs or Stack with a back): E_t = Zs n x H on each side in field.  Two-port
           (2 x 2 Z or Stack without back): E_t = Z11 J_a + Z12 J_b on side a (plus), Z21 J_a + Z22 J_b on side b.
+          ie 'NL' (two-port wall, closed): J_a, M_a only; side b by the law (_f_nl).
 PEC, PMC, GIBC: ie EFIE, MFIE or CFIE (alpha).  Placement by the regions: side (one region -1: no field), wall
 (two regions), sheet (one region on both sides).  FORMS maps (type, law, placement, ie) to the builder of the
 current sets; ROWS maps the row kind of a set to its coefficient rows.  A new formulation: one builder, one
@@ -91,8 +92,8 @@ class Stack:
         return np.array([[a, 1], [1, d]])/c
 
 
-IES = {'PEN': ('PMCHWT',), 'PEC': ('EFIE', 'MFIE', 'CFIE'), 'PMC': ('EFIE', 'MFIE', 'CFIE'),
-       'GIBC': ('EFIE', 'MFIE', 'CFIE')}     # integral equations per face type; first: default
+IES = {'PEN': ('PMCHWT', 'NL', 'CNL'), 'PEC': ('EFIE', 'MFIE', 'CFIE'), 'PMC': ('EFIE', 'MFIE', 'CFIE'),
+       'GIBC': ('EFIE', 'MFIE', 'CFIE', 'NL')}     # integral equations per face type; first: default
 
 
 class Face:
@@ -311,6 +312,7 @@ class _Set:
         self.own = None if tri is None else np.unique(tri)   # triangles of the set (also those without unknowns)
         self.zmap, self.zsh = (), None  # impedance J sets: m = sum c n x J_j over (j, c); open sheet Z/ETA0 (2 x 2)
         self.proj = False               # m by RT projection G^-1 X (CFIE, MFIE rows), else by the n x f twin
+        self.nl = None                  # NL film set: (region b, Gamma scalar); zmap: its n x part (_f_nl)
         self.bc = None                  # impedance M set (RT unknowns): rows <t, M> = sum c <t, n x J_j> over (j, c)
         self.mown = None                # J set of impedance metal: index of its own-side M set (E_t = tau n x M)
         self.npe, self.npm = (), ()     # impedance M rows: normal polarisation, Eq. (npol): (set, coefficient)
@@ -366,6 +368,8 @@ class Model:
         """Sets of one interface between regions a (plus) and b, partly covered by metal (PEC or GIBC) or PMC
         faces (system T, classic composite form): mean J and M (sigma 1, -1) on the PEN triangles; side
         currents J1, J2 on metal and M1, M2 on PMC (sigma 1 in one region).  Rim edges are junctions (_junctions).
+        PEN ie NL, CNL (PEC metal only): the mean sets take the rows of one region (_rows_field), J1, J2 keep
+        their EFIE rows, a rim function takes the E row of a alone (_nlhalf).
         Opaque GIBC: RT M1, M2 per side too, rows <t, M_s> = sum c <t, n x J_j> (Eq. ifimp; rim M is a junction
         function tested by these rows); two-port GIBC: the same with c_sj from both J (shielding, J1 also in b
         and J2 in a with sigma 0), or _film if _sheetform(Z).  Rows: E1 + E2 and H1 + H2 on the mean sets, EFIE1,
@@ -374,10 +378,14 @@ class Model:
         a, b = faces[0].plus, faces[0].minus
         if not (a != b and (min(a, b) >= 0 or faces[0].opaque)):
             raise ValueError('an interface needs two regions')
-        if not all((F.plus, F.minus) == (a, b) and F.ie in ('EFIE', 'PMCHWT') for F in faces):
+        if not all((F.plus, F.minus) == (a, b) and F.ie in ('EFIE',) + IES['PEN'] for F in faces):
             raise ValueError('same regions, EFIE rows')
         kind = np.array([F.type for F in faces] + ['none'])[label]           # label -1: none (_groups)
         row = Face('PEN', a, b) if min(a, b) >= 0 else Face('PEC', a, b)
+        pen = {(F.ie, F.alpha if F.ie == 'CNL' else 0) for F in faces if F.type == 'PEN'} or {('PMCHWT', 0)}
+        if len(pen) > 1 or pen != {('PMCHWT', 0)} and {F.type for F in faces} - {'PEN', 'PEC'}:
+            raise ValueError('one PEN ie per interface; NL, CNL with PEC only')
+        mrow = Face('PEN', a, b, *pen.pop()) if min(a, b) >= 0 else row      # rows of the mean sets
         imp = [faces[i] for i in np.unique(label) if i >= 0 and faces[i].type == 'GIBC']
         if len({_mkey(F) for F in imp}) > 1:
             raise ValueError('one GIBC law per interface call')
@@ -411,7 +419,7 @@ class Model:
             if not len(idx) or sides[0][0] < 0:                 # no set on the -1 side
                 continue
             at[key_] = n0 + len(out)
-            out.append(_subset(kd, row, sides, S, idx, t0))
+            out.append(_subset(kd, mrow if sides is mean else row, sides, S, idx, t0))
         if isimp.any():
             side = [(at['j' + k], at['m' + k], int(k) - 1) for k in '12' if 'm' + k in at]
             js = (at.get('j1'), at.get('j2'))
@@ -471,9 +479,9 @@ class Model:
             st.rows = 'field' if zsh is None else 'sheet'
         return new
 
-    @_form(['PEN'], [None], ['wall'], ['PMCHWT'])
+    @_form(['PEN'], [None], ['wall'], ['PMCHWT', 'NL', 'CNL'])
     def _f_pen(self, S, face, t0):
-        """J and M shared by the sides."""
+        """J and M shared by the sides (NL, CNL: the same mean sets, rows of one region each, _rows_field)."""
         sides = [(face.plus, 1, 1), (face.minus, -1, -1)]
         return self._sets(S, face, t0, [('J', sides), ('M', sides)])
 
@@ -503,6 +511,34 @@ class Model:
         if zsh is not None and isinstance(face.law, Stack) and len(new) == 2 and not face.opaque and _closed(S.T):
             new[0].nps = face.law.npol(self.k0, self.media[face.minus] if face.law.deembed is not False else None)
         return new
+
+    @_form(['GIBC'], ['twoport'], ['wall'], ['NL'])
+    def _f_nl(self, S, face, t0):
+        """Two-port film, NL: J_a, M_a with the PEN NL rows (E_a, H_b).  Side b by the law, x_b = -Gamma x_a
+        (q = 0: no source in the film), Gamma = ABCD of the film: J_b = -(A J_a - C n x M_a), M_b = -(D M_a +
+        B n x J_a).  A, D scale the region-b columns; the n x parts are projected twins (zmap, Eq. ibcP)."""
+        (A, B), (C, D) = self._gamma(face)
+        sides, n0 = [(face.plus, 1, 1), (face.minus, -1, -1)], len(self.sets)
+        new = self._sets(S, Face('PEN', face.plus, face.minus, 'NL'), t0, [('J', sides), ('M', sides)],
+                         [((n0, B),), ((n0 + 1, -C),)])
+        new[0].nl, new[1].nl = (face.minus, A), (face.minus, D)
+        return new
+
+    def _gamma(self, face):
+        """Gamma of a two-port law for J and m = M/ETA0: [[A, B/ETA0], [C ETA0, D]] = [[z11, det z], [1, z22]]/z12.
+        Stack: its ABCD (de-embedded as _zmat), finite at Z12 -> infinity (no film: identity)."""
+        z = face.law
+        if isinstance(z, Stack):
+            G = z.abcd(self.k0, self.media[face.minus] if z.deembed is not False else None)
+            return G*np.array([[1, 1/ETA0], [ETA0, 1]])
+        z = self._zmat(face)
+        return np.array([[z[0, 0], np.linalg.det(z)], [1, z[1, 1]]])/z[0, 1]
+
+    def _twin(self, B, r):
+        """Column set B in region r: scale of its current, kind of its projected twin (None: no twin)."""
+        if B.nl is None:
+            return 1, 'M' if B.zmap else None
+        return (B.nl[1], 'MJ'[B.kind == 'M']) if r == B.nl[0] else (1, None)
 
     def build(self):
         """All triangles in one surface; current sets, slots per region, coefficient tables."""
@@ -568,20 +604,33 @@ class Model:
             self.coef[r, a, j, IK] -= cj
 
     def _rows_field(self, r, a, A, sa):
-        """Field rows of set a (side sa = (sigma, tau)) against the sets in region r: PMCHWT, EFIE, MFIE, CFIE."""
+        """Field rows of set a (side sa = (sigma, tau)) against the sets in region r: PMCHWT, EFIE, MFIE, CFIE;
+        NL, CNL: J row in the plus region only (E, CNL: E and n x H), M row in the minus region only (H)."""
+        if self._norow(A, r):
+            return
         self.wrhs[r, a] = self._row(A, r, *sa)
         for b, B in enumerate(self.sets):
             sb = B.sigma(r)
             if not sb:
                 continue
             same = (a if A.base is None else A.base) == (b if B.base is None else B.base)
-            self.coef[r, a, b, :6] = self._pair(A, B, r, sa[0]*sb, sa[1], same)
+            g, tw = self._twin(B, r)
+            far = 1 - 2*(A.face.ie in ('NL', 'CNL'))        # one region: trace from the far side (no field)
+            self.coef[r, a, b, :6] = g*self._pair(A, B, r, sa[0]*sb, sa[1], same)
+            self.coef[r, a, b, IK] *= far
             if A.mown == b:                                 # E_t = tau n x M on the side of A
                 self.coef[r, a, b, IK] += sa[1]
-            if B.zmap:                                      # m of B's side (RT projection): K jump, E_t
-                cM = self._pair(A, B, r, sa[0]*sb, sa[1], False, 'M')
-                cM[IK] += self._weights(A, r)[0]*sa[1] if a == b else 0
+            if tw:                                          # twin of B (RT projection): K jump, E_t
+                cM = self._pair(A, B, r, sa[0]*sb, sa[1], False, tw)
+                cM[IK] *= far
+                cM[IK] += self._weights(A, r)[0]*sa[1] if a == b and B.nl is None else 0
                 self.cproj[r, a, b] = cM
+
+    @staticmethod
+    def _norow(A, r):
+        """True if set A has no row in region r: NL, CNL keep the J row in the plus region and the M row in
+        the minus region."""
+        return A.face.ie in ('NL', 'CNL') and r != (A.face.plus if A.kind == 'J' else A.face.minus)
 
     def _rows_sheet(self, r, a, A, sa=None):
         """Row a of a GIBC sheet, open or film (set J, then set M; side a limits; z = Z/ETA0, Eq. (gstc)):
@@ -597,9 +646,10 @@ class Model:
             sb = B.sigma(r)
             if not sb:
                 continue
-            self.coef[r, a, b, :6] = self._scol(A, r, sb, B.kind == 'J')
-            if B.zmap:                                         # projected m of a CFIE/MFIE face
-                self.cproj[r, a, b] = self._scol(A, r, sb, False)
+            g, tw = self._twin(B, r)
+            self.coef[r, a, b, :6] = g*self._scol(A, r, sb, B.kind == 'J')
+            if tw:                                             # projected twin (m of a CFIE/MFIE face; NL film)
+                self.cproj[r, a, b] = self._scol(A, r, sb, tw == 'J')
         if A.kind == 'J':
             self.coef[r, a, j, INK] += cs                      # <t, J>
             if two:
@@ -670,6 +720,9 @@ class Model:
                 if {'MFIE', 'CFIE'} & {F.ie for F in fs} and not (len(fs) == 2 and len(ie) == 1):
                     hs[:] = [(self._seam(c) if self.sets[c].face.ie in ('MFIE', 'CFIE') else c, *h) for c, *h in hs]
                     break
+            nl = [self.sets[c].face for c, _, _, _ in hs if self.sets[c].face.ie in ('NL', 'CNL')]
+            if nl:
+                hs[:] = [(self._nlhalf(c, nl[0], hs, regions), *h) for c, *h in hs]
             rows = [[sd.get(r, 0)*(self.sets[c].kind == kd) for (c, _, _, _), sd in zip(hs, sides)]
                     for kd in 'JM' for r in regions]
             rows += [[int(i == k) for i in range(len(hs))] for k, (c, _, _, _) in enumerate(hs)
@@ -688,15 +741,34 @@ class Model:
             st.jdof = [(int(idx[r]), a, n, sg) for r, a, n, sg in st.jdof]
         return nj
 
-    def _seam(self, c):
+    def _nlhalf(self, c, F, hs, regions):
+        """Set of the junction half of set c at an edge with an NL or CNL face F (plus a, minus b; halves hs).
+        The junction function takes the row of F in its home region alone: J the E row of a, M the H row of
+        b, each with the whole function of that region (its halves there join without line charge, Eq.
+        junction), so no line term.  A half without a side in the home region (J2 of metal: b only) moves to a
+        seam set with the NL face: columns, no row.  A CNL J half beside a half with another row (metal
+        EFIE) moves to it too: the E row on every half."""
+        st, a, b = self.sets[c], F.plus, F.minus
+        if not set(regions) <= {a, b}:
+            raise ValueError('NL, CNL junction edge: the two regions of the face only')
+        nlf = Face('PEN', a, b, 'NL')
+        if not st.sigma(a if st.kind == 'J' else b):
+            return self._seam(c, nlf)
+        if st.kind == 'J' and st.face.ie == 'CNL':
+            fs = [self.sets[d].face for d, _, _, _ in hs if self.sets[d].kind == 'J' and self.sets[d].sigma(a)]
+            if len({(G.ie, G.alpha) for G in fs}) > 1:
+                return self._seam(c, nlf)
+        return c
+
+    def _seam(self, c, face=None):
         """Seam set of the MFIE or CFIE set c (made once): the same currents with EFIE rows and no unknowns of
         its own.  It holds the junction halves of c where the rows of the halves differ: a half function tested
         by its own row leaves a line term (equal rows cancel it), so the junction function takes the E-field
-        row (PMC: H-field) on every half."""
+        row (PMC: H-field) on every half.  face: its row control (NL junction halves, _nlhalf)."""
         st = self.sets[c]
         if st.seam is None:
             F = st.face
-            new = _Set(st.kind, Face(F.type, F.plus, F.minus, 'EFIE'), st.sides, np.zeros(0, st.tri.dtype),
+            new = _Set(st.kind, face or Face(F.type, F.plus, F.minus, 'EFIE'), st.sides, np.zeros(0, st.tri.dtype),
                        np.zeros((0, st.dof.shape[1]), np.int32), 0, st.edge[:0], st.flux[:0])
             new.own, new.base, new.jdof, new.jtaken = np.zeros(0, int), c, [], set()
             st.seam = len(self.sets)
@@ -754,12 +826,12 @@ class Model:
         """(w1, w2): weights of the field IE and of the n x field IE of a PEC or PMC row in region r."""
         face, rho = A.face, self.eta[r]/ETA0
         rho = rho if A.kind == 'J' else 1/rho
-        al = dict(EFIE=1.0, MFIE=0.0, CFIE=face.alpha)[face.ie]
+        al = dict(EFIE=1.0, MFIE=0.0, CFIE=face.alpha, CNL=face.alpha)[face.ie]
         return al, (1 - al)*rho
 
     def _row(self, A, r, sig, tau):
         face = A.face
-        if face.type == 'PEN':
+        if face.type == 'PEN' and not (face.ie == 'CNL' and A.kind == 'J'):
             return [sig, 0, 0, 0] if A.kind == 'J' else [0, sig, 0, 0]
         w1, w2 = self._weights(A, r)
         return [w1, 0, 0, -tau*w2] if A.kind == 'J' else [0, w1, tau*w2, 0]
@@ -769,7 +841,7 @@ class Model:
         s: sigma_A sigma_B; tau: side of A (+1 normal side)."""
         c = np.zeros(6, complex)
         e, bJ = self.eta[r]/ETA0, (bkind or B.kind) == 'J'
-        if A.face.type == 'PEN':
+        if A.face.type == 'PEN' and not (A.face.ie == 'CNL' and A.kind == 'J'):
             w1, w2 = 1.0, 0.0
         else:
             w1, w2 = self._weights(A, r)
@@ -1115,7 +1187,7 @@ class Model:
         return out[:, self._space(A)[0]]
 
     def mproj(self, x, B):
-        """Projected m of impedance set B (N,): sum c G^-1 X x_j."""
+        """Projected twin of set B (N,): sum c G^-1 X x_j (m of an impedance J set; NL film: m of J, J of m)."""
         lu, X = self._gram(B)
         return lu.solve(sum(cj*(X @ x[self.sets[j].off:self.sets[j].off + B.N]) for j, cj in B.zmap))
 
@@ -1188,16 +1260,21 @@ class Model:
             st = self.sets[c]
             sig = [s for rr, s, _ in st.sides if rr == r][0]
             d = sdof[i]
-            v = np.where(d != 0, np.sign(d)*x[np.abs(d) - 1], 0)*sig
+            g, tw = self._twin(st, r)
+            v = np.where(d != 0, np.sign(d)*x[np.abs(d) - 1], 0)*sig*g
             o = pos[t]*self.nbf
             if st.kind == 'J':
                 J[o:o + self.nbf] += v
             else:
                 M[o:o + self.nbf] += ETA0*v
-            if st.proj and sig:
+            if tw and sig:
                 if c not in mp:
                     mp[c] = self.mproj(x, st)
-                M[o:o + self.nbf] += ETA0*sig*np.where(d != 0, np.sign(d)*mp[c][np.abs(d) - 1 - st.off], 0)
+                w = sig*np.where(d != 0, np.sign(d)*mp[c][np.abs(d) - 1 - st.off], 0)
+                if tw == 'J':
+                    J[o:o + self.nbf] += w
+                else:
+                    M[o:o + self.nbf] += ETA0*w
         return Sr, J, M
 
     def far(self, x, rhat, r=0, order=0, nthreads=0, gaps=()):
@@ -1322,7 +1399,8 @@ class Model:
             pos = np.full(self.S.nt, -1)
             pos[tri] = np.arange(len(tri))
             stri, scls, sdof = self.slots[r]
-            cf = np.array([np.zeros(6) if not any(rr == r for rr, _, _ in A.sides) or A.bc is not None else
+            cf = np.array([np.zeros(6) if not any(rr == r for rr, _, _ in A.sides) or A.bc is not None
+                           or self._norow(A, r) else
                            (self._scol(A, r, sg, False) if A.ms is None or r == A.ms[0] else np.zeros(6))
                            if A.zsh is not None else
                            self._pair(A, G, r, [s for rr, s, _ in A.sides if rr == r][0]*sg,
