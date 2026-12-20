@@ -6,7 +6,7 @@ arguments in seconds; `--help` lists the options. Python needs NumPy and SciPy.
 | folder | content | first command |
 |---|---|---|
 | `examples/` | tutorial: plate RCS in C, C++, Fortran, Python, Octave | `python3 examples/plate.py` |
-| `sphere/` | layered sphere (any layers, lossy media, PEC/PMC/IBC core, GIBC sheets, dipoles) against its exact series; wizard window; specs `coated.json`, `ibc.json`, `gibc.json`; PEC icosphere reference | `python3 sphere/wizard.py` (needs tkinter, matplotlib) or `python3 sphere/layered.py` (`--mesh m.png`: mesh view; `--mesher gmsh --n 10`: gmsh mesh) |
+| `sphere/` | layered sphere (any layers, lossy media, PEC/PMC/IBC core, GIBC sheets, dipoles) against its exact series; wizard window; specs `coated.json`, `ibc.json`, `gibc.json`; PEC icosphere reference; `octants.py`: sphere cut into 8 regions (multi-region junctions) | `python3 sphere/wizard.py` (needs tkinter, matplotlib) or `python3 sphere/layered.py` (`--mesh m.png`: mesh view; `--mesher gmsh --n 10`: gmsh mesh) |
 | `pifa/` | conformal PIFA, flat and curved triangles: input impedance, gain cuts, mesh view | `python3 pifa/conformal.py` (`--png pifa.png`: plots, needs matplotlib; `--mesher gmsh`: gmsh mesh) |
 | `patch/` | inset-fed patch (PS-GIBC reference, example 1), system T, delta gap on the wall strip: Y_in, S11, power split | `python3 patch/inset.py` (`--cell 1,0.5`: reference meshes; `--png patch.png`: mesh, Y_in; `--mesher gmsh`: gmsh mesh; `--copper 0.035`: 35 um copper, GIBC) |
 | `mom_core/` | shared engine: region model (face types PEN, PEC, PMC, GIBC with IE control; open sheets, junctions; metal interfaces, gap port), threaded C fill (flat, curved), plane-wave, far and near fields; mesh view `view.py` | `python3 mom_core/test_model.py` |
