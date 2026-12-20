@@ -91,7 +91,7 @@ class Stack:
         return np.array([[a, 1], [1, d]])/c
 
 
-IES = {'PEN': ('PMCHWT',), 'PEC': ('EFIE', 'MFIE', 'CFIE'), 'PMC': ('EFIE', 'MFIE', 'CFIE'),
+IES = {'PEN': ('PMCHWT', 'NL', 'CNL'), 'PEC': ('EFIE', 'MFIE', 'CFIE'), 'PMC': ('EFIE', 'MFIE', 'CFIE'),
        'GIBC': ('EFIE', 'MFIE', 'CFIE')}     # integral equations per face type; first: default
 
 
@@ -471,9 +471,9 @@ class Model:
             st.rows = 'field' if zsh is None else 'sheet'
         return new
 
-    @_form(['PEN'], [None], ['wall'], ['PMCHWT'])
+    @_form(['PEN'], [None], ['wall'], ['PMCHWT', 'NL', 'CNL'])
     def _f_pen(self, S, face, t0):
-        """J and M shared by the sides."""
+        """J and M shared by the sides (NL, CNL: the same mean sets, rows of one region each, _rows_field)."""
         sides = [(face.plus, 1, 1), (face.minus, -1, -1)]
         return self._sets(S, face, t0, [('J', sides), ('M', sides)])
 
@@ -568,7 +568,10 @@ class Model:
             self.coef[r, a, j, IK] -= cj
 
     def _rows_field(self, r, a, A, sa):
-        """Field rows of set a (side sa = (sigma, tau)) against the sets in region r: PMCHWT, EFIE, MFIE, CFIE."""
+        """Field rows of set a (side sa = (sigma, tau)) against the sets in region r: PMCHWT, EFIE, MFIE, CFIE;
+        NL, CNL: J row in the plus region only (E, CNL: E and n x H), M row in the minus region only (H)."""
+        if A.face.ie in ('NL', 'CNL') and r != (A.face.plus if A.kind == 'J' else A.face.minus):
+            return
         self.wrhs[r, a] = self._row(A, r, *sa)
         for b, B in enumerate(self.sets):
             sb = B.sigma(r)
@@ -576,6 +579,8 @@ class Model:
                 continue
             same = (a if A.base is None else A.base) == (b if B.base is None else B.base)
             self.coef[r, a, b, :6] = self._pair(A, B, r, sa[0]*sb, sa[1], same)
+            if A.face.ie in ('NL', 'CNL'):                  # one region: trace from the far side (no field)
+                self.coef[r, a, b, IK] *= -1
             if A.mown == b:                                 # E_t = tau n x M on the side of A
                 self.coef[r, a, b, IK] += sa[1]
             if B.zmap:                                      # m of B's side (RT projection): K jump, E_t
@@ -754,12 +759,12 @@ class Model:
         """(w1, w2): weights of the field IE and of the n x field IE of a PEC or PMC row in region r."""
         face, rho = A.face, self.eta[r]/ETA0
         rho = rho if A.kind == 'J' else 1/rho
-        al = dict(EFIE=1.0, MFIE=0.0, CFIE=face.alpha)[face.ie]
+        al = dict(EFIE=1.0, MFIE=0.0, CFIE=face.alpha, CNL=face.alpha)[face.ie]
         return al, (1 - al)*rho
 
     def _row(self, A, r, sig, tau):
         face = A.face
-        if face.type == 'PEN':
+        if face.type == 'PEN' and not (face.ie == 'CNL' and A.kind == 'J'):
             return [sig, 0, 0, 0] if A.kind == 'J' else [0, sig, 0, 0]
         w1, w2 = self._weights(A, r)
         return [w1, 0, 0, -tau*w2] if A.kind == 'J' else [0, w1, tau*w2, 0]
@@ -769,7 +774,7 @@ class Model:
         s: sigma_A sigma_B; tau: side of A (+1 normal side)."""
         c = np.zeros(6, complex)
         e, bJ = self.eta[r]/ETA0, (bkind or B.kind) == 'J'
-        if A.face.type == 'PEN':
+        if A.face.type == 'PEN' and not (A.face.ie == 'CNL' and A.kind == 'J'):
             w1, w2 = 1.0, 0.0
         else:
             w1, w2 = self._weights(A, r)
