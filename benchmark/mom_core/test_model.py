@@ -167,6 +167,34 @@ class Cores(unittest.TestCase):
             self.assertLess(rel(F, Fr), 3e-3, (kind, form))
 
 
+class NL(unittest.TestCase):
+    """PEN face with NL rows (E in the plus region, H in the minus region) and CNL (combined plus row)."""
+
+    def test_pen(self):
+        """Dielectric sphere, curved p = 2: NL = PMCHWT (1.1e-5; without the extinction sign 0.98), CNL and
+        PMCHWT on the series (3.8e-3)."""
+        k0, med, S = 1.3, [(1, 1), (4, 1)], en.curved(P, T, 2, UNIT)
+        Fr = se.Layered(k0, [1.0], med, None, [PW]).far(RH)
+        F = {}
+        for ie in ('PMCHWT', 'NL', 'CNL'):
+            m = mo.Model(k0, med)
+            m.add(S, mo.Face('PEN', 0, 1, ie, 0.5))
+            F[ie] = solve(m, [PW])[1]
+        self.assertLess(rel(F['NL'], F['PMCHWT']), 3e-5)
+        for ie in ('PMCHWT', 'CNL'):
+            self.assertLess(rel(F[ie], Fr), 5e-3, ie)
+
+    def test_resonance(self):
+        """First PEC cavity value k0 a = 2.744 (air wavenumber): smallest singular value of NL drops below a
+        tenth of CNL's (1.1e-3 vs 2.7e-2)."""
+        S, smin = en.curved(P, T, 2, UNIT), []
+        for ie in ('NL', 'CNL'):
+            m = mo.Model(2.745, [(1, 1), (4, 1)])
+            m.add(S, mo.Face('PEN', 0, 1, ie, 0.5))
+            smin.append(np.linalg.svd(m.fill(), compute_uv=False)[-1])
+        self.assertLess(smin[0], 0.1*smin[1])
+
+
 class View(unittest.TestCase):
     def test_polygons(self):
         F, C = en.flat(P, T, 1), en.curved(P, T, 1, UNIT)
