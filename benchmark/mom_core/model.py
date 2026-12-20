@@ -368,6 +368,8 @@ class Model:
         """Sets of one interface between regions a (plus) and b, partly covered by metal (PEC or GIBC) or PMC
         faces (system T, classic composite form): mean J and M (sigma 1, -1) on the PEN triangles; side
         currents J1, J2 on metal and M1, M2 on PMC (sigma 1 in one region).  Rim edges are junctions (_junctions).
+        PEN ie NL, CNL (PEC metal only): the mean sets take the rows of one region (_rows_field), J1, J2 keep
+        their EFIE rows, a rim function takes the E row of a alone (_nlhalf).
         Opaque GIBC: RT M1, M2 per side too, rows <t, M_s> = sum c <t, n x J_j> (Eq. ifimp; rim M is a junction
         function tested by these rows); two-port GIBC: the same with c_sj from both J (shielding, J1 also in b
         and J2 in a with sigma 0), or _film if _sheetform(Z).  Rows: E1 + E2 and H1 + H2 on the mean sets, EFIE1,
@@ -376,10 +378,14 @@ class Model:
         a, b = faces[0].plus, faces[0].minus
         if not (a != b and (min(a, b) >= 0 or faces[0].opaque)):
             raise ValueError('an interface needs two regions')
-        if not all((F.plus, F.minus) == (a, b) and F.ie in ('EFIE', 'PMCHWT') for F in faces):
+        if not all((F.plus, F.minus) == (a, b) and F.ie in ('EFIE',) + IES['PEN'] for F in faces):
             raise ValueError('same regions, EFIE rows')
         kind = np.array([F.type for F in faces] + ['none'])[label]           # label -1: none (_groups)
         row = Face('PEN', a, b) if min(a, b) >= 0 else Face('PEC', a, b)
+        pen = {(F.ie, F.alpha if F.ie == 'CNL' else 0) for F in faces if F.type == 'PEN'} or {('PMCHWT', 0)}
+        if len(pen) > 1 or pen != {('PMCHWT', 0)} and {F.type for F in faces} - {'PEN', 'PEC'}:
+            raise ValueError('one PEN ie per interface; NL, CNL with PEC only')
+        mrow = Face('PEN', a, b, *pen.pop()) if min(a, b) >= 0 else row      # rows of the mean sets
         imp = [faces[i] for i in np.unique(label) if i >= 0 and faces[i].type == 'GIBC']
         if len({_mkey(F) for F in imp}) > 1:
             raise ValueError('one GIBC law per interface call')
@@ -413,7 +419,7 @@ class Model:
             if not len(idx) or sides[0][0] < 0:                 # no set on the -1 side
                 continue
             at[key_] = n0 + len(out)
-            out.append(_subset(kd, row, sides, S, idx, t0))
+            out.append(_subset(kd, mrow if sides is mean else row, sides, S, idx, t0))
         if isimp.any():
             side = [(at['j' + k], at['m' + k], int(k) - 1) for k in '12' if 'm' + k in at]
             js = (at.get('j1'), at.get('j2'))
@@ -600,7 +606,7 @@ class Model:
     def _rows_field(self, r, a, A, sa):
         """Field rows of set a (side sa = (sigma, tau)) against the sets in region r: PMCHWT, EFIE, MFIE, CFIE;
         NL, CNL: J row in the plus region only (E, CNL: E and n x H), M row in the minus region only (H)."""
-        if A.face.ie in ('NL', 'CNL') and r != (A.face.plus if A.kind == 'J' else A.face.minus):
+        if self._norow(A, r):
             return
         self.wrhs[r, a] = self._row(A, r, *sa)
         for b, B in enumerate(self.sets):
@@ -619,6 +625,12 @@ class Model:
                 cM[IK] *= far
                 cM[IK] += self._weights(A, r)[0]*sa[1] if a == b and B.nl is None else 0
                 self.cproj[r, a, b] = cM
+
+    @staticmethod
+    def _norow(A, r):
+        """True if set A has no row in region r: NL, CNL keep the J row in the plus region and the M row in
+        the minus region."""
+        return A.face.ie in ('NL', 'CNL') and r != (A.face.plus if A.kind == 'J' else A.face.minus)
 
     def _rows_sheet(self, r, a, A, sa=None):
         """Row a of a GIBC sheet, open or film (set J, then set M; side a limits; z = Z/ETA0, Eq. (gstc)):
@@ -708,6 +720,9 @@ class Model:
                 if {'MFIE', 'CFIE'} & {F.ie for F in fs} and not (len(fs) == 2 and len(ie) == 1):
                     hs[:] = [(self._seam(c) if self.sets[c].face.ie in ('MFIE', 'CFIE') else c, *h) for c, *h in hs]
                     break
+            nl = [self.sets[c].face for c, _, _, _ in hs if self.sets[c].face.ie in ('NL', 'CNL')]
+            if nl:
+                hs[:] = [(self._nlhalf(c, nl[0], hs, regions), *h) for c, *h in hs]
             rows = [[sd.get(r, 0)*(self.sets[c].kind == kd) for (c, _, _, _), sd in zip(hs, sides)]
                     for kd in 'JM' for r in regions]
             rows += [[int(i == k) for i in range(len(hs))] for k, (c, _, _, _) in enumerate(hs)
@@ -726,15 +741,34 @@ class Model:
             st.jdof = [(int(idx[r]), a, n, sg) for r, a, n, sg in st.jdof]
         return nj
 
-    def _seam(self, c):
+    def _nlhalf(self, c, F, hs, regions):
+        """Set of the junction half of set c at an edge with an NL or CNL face F (plus a, minus b; halves hs).
+        The junction function takes the row of F in its home region alone: J the E row of a, M the H row of
+        b, each with the whole function of that region (its halves there join without line charge, Eq.
+        junction), so no line term.  A half without a side in the home region (J2 of metal: b only) moves to a
+        seam set with the NL face: columns, no row.  A CNL J half beside a half with another row (metal
+        EFIE) moves to it too: the E row on every half."""
+        st, a, b = self.sets[c], F.plus, F.minus
+        if not set(regions) <= {a, b}:
+            raise ValueError('NL, CNL junction edge: the two regions of the face only')
+        nlf = Face('PEN', a, b, 'NL')
+        if not st.sigma(a if st.kind == 'J' else b):
+            return self._seam(c, nlf)
+        if st.kind == 'J' and st.face.ie == 'CNL':
+            fs = [self.sets[d].face for d, _, _, _ in hs if self.sets[d].kind == 'J' and self.sets[d].sigma(a)]
+            if len({(G.ie, G.alpha) for G in fs}) > 1:
+                return self._seam(c, nlf)
+        return c
+
+    def _seam(self, c, face=None):
         """Seam set of the MFIE or CFIE set c (made once): the same currents with EFIE rows and no unknowns of
         its own.  It holds the junction halves of c where the rows of the halves differ: a half function tested
         by its own row leaves a line term (equal rows cancel it), so the junction function takes the E-field
-        row (PMC: H-field) on every half."""
+        row (PMC: H-field) on every half.  face: its row control (NL junction halves, _nlhalf)."""
         st = self.sets[c]
         if st.seam is None:
             F = st.face
-            new = _Set(st.kind, Face(F.type, F.plus, F.minus, 'EFIE'), st.sides, np.zeros(0, st.tri.dtype),
+            new = _Set(st.kind, face or Face(F.type, F.plus, F.minus, 'EFIE'), st.sides, np.zeros(0, st.tri.dtype),
                        np.zeros((0, st.dof.shape[1]), np.int32), 0, st.edge[:0], st.flux[:0])
             new.own, new.base, new.jdof, new.jtaken = np.zeros(0, int), c, [], set()
             st.seam = len(self.sets)
@@ -1365,7 +1399,8 @@ class Model:
             pos = np.full(self.S.nt, -1)
             pos[tri] = np.arange(len(tri))
             stri, scls, sdof = self.slots[r]
-            cf = np.array([np.zeros(6) if not any(rr == r for rr, _, _ in A.sides) or A.bc is not None else
+            cf = np.array([np.zeros(6) if not any(rr == r for rr, _, _ in A.sides) or A.bc is not None
+                           or self._norow(A, r) else
                            (self._scol(A, r, sg, False) if A.ms is None or r == A.ms[0] else np.zeros(6))
                            if A.zsh is not None else
                            self._pair(A, G, r, [s for rr, s, _ in A.sides if rr == r][0]*sg,

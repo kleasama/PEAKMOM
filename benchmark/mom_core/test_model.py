@@ -194,6 +194,42 @@ class NL(unittest.TestCase):
             smin.append(np.linalg.svd(m.fill(), compute_uv=False)[-1])
         self.assertLess(smin[0], 0.1*smin[1])
 
+    def test_rim(self):
+        """PEC cap on an eps 2.5 sphere in one interface, icosphere 2, flat p = 1: NL (CNL) rows on the PEN
+        triangles, EFIE per side on the metal.  A rim function takes the E row of the plus region alone (_nlhalf):
+        the J2 halves (CNL: the mean-J halves too) are in seam sets, columns only.  Far field against the 4 x 4
+        form (PMCHWT): NL 5.9e-2, CNL 6.1e-2 (rim, O(h)); optical theorem NL 1.1e-3, CNL 1.8e-2.  Halves tested by
+        their own rows: far field 0.57, optical theorem 0.23."""
+        Pb, Tb = icosphere(2)
+        cap, (d, w) = (Pb[Tb].mean(1)[:, 2] > 0.3).astype(int), mo.directions()
+        S, dirs = en.flat(Pb, Tb, 1), np.vstack([RH, d, [[0, 0, 1]]])
+
+        def run(ie):
+            m = mo.Model(1.3, [(1, 1), (2.5, 1)])
+            m.add(S, [mo.Face('PEN', 0, 1, ie), mo.Face('PEC', 0, 1)], cap)
+            F = solve(m, [PW], dirs)[1]
+            sca = w @ np.sum(abs(F[60:-1])**2, 1)
+            return m, F[:60], abs(4*np.pi/1.3*F[-1, 0].imag - sca)/sca
+        m0, F0, e0 = run('PMCHWT')
+        for ie, nseam, tol in (('NL', 1, 5e-3), ('CNL', 2, 4e-2)):
+            m, F, e = run(ie)
+            seam = [s for s in m.sets if s.base is not None]
+            self.assertEqual((len(seam), sum(s.N for s in seam), m.N), (nseam, 0, m0.N), ie)
+            self.assertTrue(all(s.face.ie == 'NL' for s in seam) and not m.wrhs[1, len(m.sets) - 1].any(), ie)
+            self.assertLess(rel(F, F0), 8e-2, ie)
+            self.assertLess(e, tol, ie)
+        keep = mo.Model._nlhalf
+        try:                                                    # naive: each half tested by its own row
+            mo.Model._nlhalf = lambda self, c, *a: c
+            _, F, e = run('NL')
+        finally:
+            mo.Model._nlhalf = keep
+        self.assertTrue(rel(F, F0) > 0.3 and e > 0.1, (rel(F, F0), e))
+        with self.assertRaises(ValueError):                     # NL beside GIBC metal: no form
+            m = mo.Model(1.3, [(1, 1), (2.5, 1)])
+            m.add(S, [mo.Face('PEN', 0, 1, 'NL'), mo.Face('GIBC', 0, 1, law=5j)], cap)
+            m.build()
+
 
 class View(unittest.TestCase):
     def test_polygons(self):

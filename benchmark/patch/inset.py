@@ -7,6 +7,7 @@ metal (mom_core Model interface), C engine fill, NumPy solve.  Lengths in mm; e^
     python3 patch/inset.py --cell 1,0.75,0.6,0.5,0.4 --png conv.png      mesh convergence (0.4 mm: 10 GB)
     python3 patch/inset.py --mesher gmsh          gmsh mesh by mesh_core, h = cell (needs gmsh)
     python3 patch/inset.py --copper 0.035         copper 35 um (GIBC) instead of PEC
+    python3 patch/inset.py --ie NL                NL rows on the dielectric faces (PEC metal; mom_core _nlhalf)
 """
 import argparse
 import json
@@ -99,18 +100,21 @@ def conductor(copper=0.0):
     return mo.Face('GIBC', 0, 1, law=mo.Stack([(1, 1, SIGMA, copper)]))
 
 
-def build(cell=1.0, eps=EPS, k0=0.195, p=1, wall=0.6, mesher='grid', copper=0.0):
+def build(cell=1.0, eps=EPS, k0=0.195, p=1, wall=0.6, mesher='grid', copper=0.0, ie='PMCHWT'):
     """Model (region 0 air, 1 substrate), gap, surface, copper mask (cells of cell mm, wall cells of wall mm;
-    mesher 'grid' or 'gmsh'; copper thickness mm, 0: PEC)."""
+    mesher 'grid' or 'gmsh'; copper thickness mm, 0: PEC; ie: rows of the dielectric faces, PMCHWT or NL)."""
     if mesher == 'gmsh':
         c = gmsh_case(cell, eps, k0, p, copper=copper)
         m, (g,) = c.model()
-        return m, g, m.parts[0][0], c.label != [F['name'] for F in c.faces].index('diel')
-    P, T, cu = mesh(*grid(cell, wall))
-    S = en.flat(P, T, p)
-    m = mo.Model(k0, [(1, 1), (eps, 1)])
-    m.add(S, [mo.Face('PEN', 0, 1), conductor(copper)], cu.astype(int))
-    return m, mo.Gap(*GAP), S, cu
+        S, cu = m.parts[0][0], c.label != [F['name'] for F in c.faces].index('diel')
+    else:
+        P, T, cu = mesh(*grid(cell, wall))
+        S, g = en.flat(P, T, p), mo.Gap(*GAP)
+        m = mo.Model(k0, [(1, 1), (eps, 1)])
+        m.add(S, [mo.Face('PEN', 0, 1), conductor(copper)], cu.astype(int))
+    faces = m.parts[0][1]
+    faces[:] = [mo.Face('PEN', 0, 1, ie) if F.type == 'PEN' else F for F in faces]
+    return m, g, S, cu
 
 
 def substrate_loss(m, x, g, eps, n=(36, 32, 8), order=0, threads=0):
@@ -122,14 +126,15 @@ def substrate_loss(m, x, g, eps, n=(36, 32, 8), order=0, threads=0):
     return 0.5*m.k0*np.imag(eps)/mo.ETA0*(w @ (np.abs(E)**2).sum(1))
 
 
-def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power=True, mesher='grid', copper=0.0):
+def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power=True, mesher='grid', copper=0.0,
+        ie='PMCHWT'):
     """Y_in [mS], Z_in, S11 [dB, 50 ohm], power over input power (far-field radiated, substrate volume loss)
     per k; times."""
     en.threads(threads)                                  # engine and solve
     out = []
     for k0 in ks:
         t0 = time.time()
-        m, g, S, cu = build(cell, eps, k0, p, wall, mesher, copper)
+        m, g, S, cu = build(cell, eps, k0, p, wall, mesher, copper, ie)
         Z = m.fill(order, threads)
         t1 = time.time()
         b = m.rhs([g], order, threads)
@@ -233,16 +238,18 @@ def main(argv=None):
     ap.add_argument('--mesher', default='grid', choices=('grid', 'gmsh'), help='grid (default) or gmsh (needs gmsh)')
     ap.add_argument('--png', help='write mesh and Y_in to this file (needs matplotlib)')
     ap.add_argument('--copper', type=float, default=0.0, help='copper thickness [mm] (GIBC); 0: PEC (default)')
+    ap.add_argument('--ie', default='PMCHWT', choices=('PMCHWT', 'NL'), help='rows of the dielectric faces')
     a = ap.parse_args(argv)
     print(en.thread_note(a.threads))
     res = [r for c in a.cell.split(',') for r in run(float(c), [float(k) for k in a.k.split(',')], a.eps, a.p,
                                                          order=a.order, threads=a.threads, power=not a.no_power,
-                                                         mesher=a.mesher, copper=a.copper)]
+                                                         mesher=a.mesher, copper=a.copper, ie=a.ie)]
     print("| cell [mm] | k [1/mm] | GHz | N | Y_in [mS] | ref. T | Z_in [ohm] | S11 [dB] | radiated | substrate "
           "| sum | fill s | solve s |\n" + '|---'*13 + '|')
     c = '{0.real:.2f}{0.imag:+.2f}j'.format
     for r in res:
         ref = REF.get(r['cell']) if np.isclose(r['k'], 0.195) and a.p == 1 and np.isclose(a.eps, EPS) else None
+        ref = ref if a.ie == 'PMCHWT' else None
         print(f"| {r['cell']:g} | {r['k']:.4f} | {r['ghz']:.3f} | {r['N']} | {c(r['yin'])} "
               f"| {'' if ref is None else c(ref)} | {c(r['zin'])} | {r['s11']:.2f} | {r['rad']:.3f} | {r['sub']:.3f} "
               f"| {r['rad'] + r['sub']:.3f} | {r['fill_s']:.1f} | {r['solve_s']:.1f} |", flush=True)
