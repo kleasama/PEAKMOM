@@ -378,7 +378,7 @@ class Model:
         a, b = faces[0].plus, faces[0].minus
         if not (a != b and (min(a, b) >= 0 or faces[0].opaque)):
             raise ValueError('an interface needs two regions')
-        if not all((F.plus, F.minus) == (a, b) and F.ie in ('EFIE',) + IES['PEN'] for F in faces):
+        if not all((F.plus, F.minus) == (a, b) and F.ie in ('EFIE',) + IES['PEN']*(F.type == 'PEN') for F in faces):
             raise ValueError('same regions, EFIE rows')
         kind = np.array([F.type for F in faces] + ['none'])[label]           # label -1: none (_groups)
         row = Face('PEN', a, b) if min(a, b) >= 0 else Face('PEC', a, b)

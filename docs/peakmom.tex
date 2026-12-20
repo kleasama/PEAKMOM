@@ -2479,7 +2479,7 @@ type & \code{ie} (first: default) & placement & definition\\
 \code{PEN} & PMCHWT, NL, CNL($\alpha$) & wall & penetrable interface of two regions; NL, CNL: Section~\ref{sec:nl}\\
 \code{PEC} & EFIE, MFIE, CFIE($\alpha$) & side, wall; sheet: EFIE & none; never a GIBC limit\\
 \code{PMC} & EFIE, MFIE, CFIE($\alpha$) & side, wall; sheet: EFIE & none (dual rows)\\
-\code{GIBC} & EFIE, MFIE, CFIE($\alpha$) & by law, Table~\ref{tab:forms} & \code{law}: $Z_s$ or Stack with a back (opaque: each side in field sees $Z_s$; the IBC of this chapter); $2\times2$ $Z$ or Stack without back (two-port)\\
+\code{GIBC} & EFIE, MFIE, CFIE($\alpha$), NL & by law, Table~\ref{tab:forms} & \code{law}: $Z_s$ or Stack with a back (opaque: each side in field sees $Z_s$; the IBC of this chapter); $2\times2$ $Z$ or Stack without back (two-port)\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2534,7 +2534,7 @@ item & rule\\
 extinction sign & A one-region row uses the trace from the far side (zero total field there): the \code{IK} coefficient has the opposite sign of the per-region PMCHWT term (\code{far} $=-1$)\\
 film (GIBC, \code{ie} NL) & $\vc J_a$, $\vc M_a$ only; $x_b=-\Gamma x_a$, Eq.~\eqref{eq:nlgamma}; a passive film has no source term\\
 metal rim (PEC in an interface) & one J junction function per rim edge, Eq.~\eqref{eq:junction}; its row is $\mathrm E_a$ of the whole function (\code{\_nlhalf}, \code{\_seam}); the $\vc J_2$ half has no row. Own rows per half leave a line term (patch $Y_{\rm in}$ off by 60\,\%)\\
-refused & opaque law ($Z_{12}=0$), open face; NL beside GIBC, IBC, PMC faces; a third region at a rim; CNL with a gap port; no normal-polarisation terms\\
+refused & opaque law ($Z_{12}=0$), open face; NL beside GIBC, IBC, PMC faces; GIBC \code{ie} NL in a labelled interface; a third region at a rim; CNL with a gap port; no normal-polarisation terms\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2614,7 +2614,7 @@ gives a half (its edge function $l$, sign $s$). No line charge in any region:
 \end{equation}
 $H_r^X$: the $X$ halves with a side ($\sigma\ne0$) in $r$. Junction functions: a $\pm1$ basis of the null
 space (exact rational elimination), $p$ per basis vector (Gauss point $q$ along the global edge direction),
-numbered after all sets; a set triangle gets an extra slot row if its slot is taken. Open sheets and MFIE, CFIE GIBC faces are refused at junction edges. MFIE, CFIE (PEC, PMC) halves: a half function tested by its own row leaves a line term; equal rows on the two halves in the region (type, \code{ie}, $\alpha$) cancel it. Unequal rows: the halves move to a seam set (\code{\_seam}: the currents of the set, EFIE row, no unknowns of its own), so the junction function takes the E-field row (PMC: H-field) on every half. IBC, GIBC rim rules: table. Curved: one mid node per edge (Section~\ref{sec:stl}).
+numbered after all sets; a set triangle gets an extra slot row if its slot is taken. Dielectric edge of $N\ge3$ regions: one J and one M function, not $N-1$; the flux of a face current across the edge is $\pm H_t$ ($\vc M$: $\mp E_t$), the field along the edge, one value in all regions. Open sheets and MFIE, CFIE GIBC faces are refused at junction edges. MFIE, CFIE (PEC, PMC) halves: a half function tested by its own row leaves a line term; equal rows on the two halves in the region (type, \code{ie}, $\alpha$) cancel it. Unequal rows: the halves move to a seam set (\code{\_seam}: the currents of the set, EFIE row, no unknowns of its own), so the junction function takes the E-field row (PMC: H-field) on every half. IBC, GIBC rim rules: table. Curved: one mid node per edge (Section~\ref{sec:stl}).
 \begin{table}[H]
 \centering
 \caption{Junction functions per edge and checks (k$_0=2$; far error relative L2).}\label{tab:junction}

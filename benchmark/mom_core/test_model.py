@@ -229,6 +229,11 @@ class NL(unittest.TestCase):
             m = mo.Model(1.3, [(1, 1), (2.5, 1)])
             m.add(S, [mo.Face('PEN', 0, 1, 'NL'), mo.Face('GIBC', 0, 1, law=5j)], cap)
             m.build()
+        for law in (5j, np.diag([2j, 3j])):                     # labelled GIBC ie NL: refused, not EFIE
+            m = mo.Model(1.3, [(1, 1), (2.5, 1)])
+            m.add(S, [mo.Face('PEN', 0, 1), mo.Face('GIBC', 0, 1, 'NL', law=law)], cap)
+            with self.assertRaisesRegex(ValueError, 'EFIE rows'):
+                m.build()
 
 
 class View(unittest.TestCase):
@@ -909,9 +914,10 @@ class Junction(unittest.TestCase):
 
     def test_rule(self):
         """Fluxes of the halves at one edge; rows: per region, sum of sigma s = 0.  Three dielectric faces
-        (0|1, 0|2, 1|2): one function; three metal sheets in one region: two; dielectric dome (0|1) on a PEC
-        disc (J per side in 1 and 0): one J, no M."""
+        (0|1, 0|2, 1|2): one function; four (0|1, 1|2, 2|3, 3|0): one; three metal sheets in one region: two;
+        dielectric dome (0|1) on a PEC disc (J per side in 1 and 0): one J, no M."""
         self.assertEqual(mo._nullspace([[1, 1, 0], [-1, 0, 1], [0, -1, -1]], 3), [[1, -1, 1]])
+        self.assertEqual(mo._nullspace([[1, 0, 0, -1], [-1, 1, 0, 0], [0, -1, 1, 0], [0, 0, -1, 1]], 4), [[1, 1, 1, 1]])
         self.assertEqual(len(mo._nullspace([[1, 1, 1]], 3)), 2)
         J = mo._nullspace([[1, 0, 1], [-1, 1, 0]], 3)                  # rows region 0, 1; halves dome, disc1, disc0
         self.assertEqual(J, [[-1, -1, 1]])

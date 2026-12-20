@@ -14,7 +14,7 @@
   tests: [bench.model_check, bench.pifa_check]
 - id: bench.junctions
   is: edges of different sets (parts, rims); +-1 null-space functions, no line charge per region
-  val: "MFIE, CFIE halves with unequal rows: seam set, EFIE row on every half (0.32 -> 1.5e-3)"
+  val: "MFIE, CFIE halves with unequal rows: seam set, EFIE row on every half (0.32 -> 1.5e-3); dielectric edge of N regions: 1 J + 1 M, not N-1"
   doc: [sec:model, eq:junction, tab:junction]
   src: [benchmark/mom_core/model.py#_junctions, benchmark/mom_core/model.py#_nullspace,
         benchmark/mom_core/model.py#_merge, benchmark/mom_core/model.py#_jslot,
