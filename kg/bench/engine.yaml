@@ -91,8 +91,8 @@
   tests: [bench.model_check]
 - id: bench.interface
   is: "interface (system T): PMCHWT on PEN, EFIE per metal side; GIBC opaque or c < 1: RT M, Gram rows"
-  val: CSHEET 1
-  doc: [sec:model, tab:interface, eq:ifimp, eq:select, tab:ifimp, tab:rim, tab:mixed, tab:patchcu]
+  val: "CSHEET 1; rim M row: Gram rows alone (projection of both side laws); edge layer |Zs|/(k0 ETA0): grade the mesh to the rim"
+  doc: [sec:model, tab:interface, eq:ifimp, eq:rimrow, eq:rimlayer, tab:rimrow, eq:select, tab:ifimp, tab:rim, tab:mixed, tab:patchcu]
   src: [benchmark/mom_core/model.py#_interface, benchmark/mom_core/model.py#_sheetform,
         benchmark/mom_core/model.py#_groups,
         benchmark/mom_core/model.py#_bcrows, benchmark/mom_core/rim.py]

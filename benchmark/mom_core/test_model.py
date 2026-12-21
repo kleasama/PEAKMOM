@@ -1124,6 +1124,38 @@ class Junction(unittest.TestCase):
                 F.append(m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH))
             self.assertLess(rel(F[1], F[0]), 1e-12)
 
+    def test_gibc_rim(self):
+        """Rim of an opaque GIBC face (Zs 50 + 50i ohm, lower half) beside a PEN face (eps 2.5), level 2, flat
+        p = 1.  The rim M function has the Gram row alone (_bcrows): the L2 projection of both side laws.
+        The law as diag(Zs, Zs) gives the same sets (bitwise).  The mean + sheet form of that law (other
+        unknowns, symmetric rows) gives the same far field: 2.4e-2.  The current along the rim has an edge
+        layer of width |Zs|/(k0 ETA0) = 0.09; rows are not symmetric, so the reciprocity error shows it:
+        4.1e-2 on the uniform mesh, 5.6e-3 on a mesh graded to the rim (z -> z^3, same N)."""
+        P2, T2 = octasphere(2)
+        up, zs = P2[T2].mean(1)[:, 2] > 0, 50 + 50j
+        ka, pa, kb, pb = np.array([.6, 0, .8]), np.array([0, 1., 0]), np.array([-.8, .6, 0]), np.array([0, 0, 1.])
+
+        def run(law, csheet, gamma=1):
+            Q = P2*np.array([1, 1, 0]) + np.sign(P2)*np.abs(P2)**gamma*np.array([0, 0, 1])
+            Q[:, :2] *= np.sqrt((1 - Q[:, 2]**2)/np.maximum((Q[:, :2]**2).sum(1), 1e-300))[:, None]
+            keep, mo.CSHEET = mo.CSHEET, csheet
+            try:
+                m = mo.Model(2.0, [(1, 1), (2.5, 1)])
+                m.add(en.flat(Q, T2, 1), [mo.Face('PEN', 0, 1), mo.Face('GIBC', 0, 1, law=law)], (~up).astype(int))
+                Z = m.fill()
+            finally:
+                mo.CSHEET = keep
+            far = lambda k, e, d: solve(m, [mo.PlaneWave(k, e)], d, Z)[1]
+            A, B = far(ka, pa, kb[None])[0] @ pb, far(-kb, pb, -ka[None])[0] @ pa
+            return abs(A - B)/abs(A), far([0.3, 0.2, 0.93], [1, 0, -0.3/0.93], RH)
+        two = np.diag([zs, zs])
+        (r1, F1), (_, F2), (rs, Fs) = run(zs, 1.0), run(two, np.inf), run(two, 0.0)
+        np.testing.assert_array_equal(F1, F2)
+        self.assertLess(rel(F1, Fs), 4e-2)
+        self.assertLess(rs, 1e-9)
+        r3 = run(zs, 1.0, 3)[0]
+        self.assertTrue(2e-2 < r1 < 8e-2 and r3 < r1/4, (r1, r3))
+
     def test_disc(self):
         """Hemispheres (0|1, 0|2) and the equator disc (1|2): one J and one M per equator edge and per Gauss
         point; lossless eps 2.5 above, 4 below: optical theorem (measured 7.4e-4 flat p = 1, 1.0e-6 curved p = 2)
