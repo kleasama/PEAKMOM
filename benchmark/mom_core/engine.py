@@ -107,11 +107,8 @@ def thread_note(n=0):
 
 def solve(Z, b):
     """x of Z x = b (b: (N,) or (N, m)) by LU in place of Z: Z is lost, peak memory stays Z.  Z complex,
-    Fortran order (as fill makes it).  Without SciPy: a NumPy copy (peak 2 Z)."""
-    try:
-        from scipy.linalg import lapack
-    except ImportError:                            # pragma: no cover
-        return np.linalg.solve(Z, b)
+    Fortran order (as fill makes it).  Needs SciPy (LAPACK)."""
+    from scipy.linalg import lapack
     if not (Z.flags.f_contiguous and Z.dtype == complex):
         raise ValueError('Z must be complex, Fortran order')
     lu, piv, info = lapack.zgetrf(Z, overwrite_a=1)

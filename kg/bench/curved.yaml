@@ -57,9 +57,9 @@
   src: [benchmark/curved/rotated.py#Rotated]
   uses: [curved.proto.near, curved.proto.geom]
 - id: curved.proto.solve
-  is: planar classification, operator matrices, EFIE, MFIE, CFIE on the unit sphere against Mie
+  is: planar classes; one N x N matrix, LU in place; EFIE, MFIE, CFIE on the unit sphere vs Mie
   doc: [sec:cv-results, tab:cv-mie, tab:cv-src, tab:cv-limits]
-  src: [benchmark/curved/solver.py#operators, benchmark/curved/solver.py#classify, benchmark/curved/run.py#sphere_error]
+  src: [benchmark/curved/solver.py#matrix, benchmark/curved/solver.py#classify, benchmark/curved/run.py#sphere_error]
   uses: [curved.proto.near, curved.proto.touch, curved.proto.callbacks, bench.solve]
 - id: curved.proto.pifa
   is: conformal PIFA on a cylinder; delta gap; junction unknowns; power check

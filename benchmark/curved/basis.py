@@ -1,5 +1,7 @@
 """Raviart-Thomas bases of degree p on quadratic triangles, by the Piola map, eq:cv-piola."""
 import numpy as np
+from scipy.sparse import csr_matrix
+
 from geometry import monomial_list, monomials
 from quad import tri_rule
 
@@ -90,10 +92,15 @@ class Space:
         ni = p*(p - 1)
         cols += [[(t*nbf + 3*p + i, 1.0)] for t in range(nt) for i in range(ni)]
         self.N = len(cols)
-        self.P = np.zeros((nt*nbf, self.N))                     # local function -> signed unknown
-        for n, col in enumerate(cols):
-            for row, sign in col:
-                self.P[row, n] = sign
+        row, n, sign = np.array([(row, n, sign) for n, col in enumerate(cols) for row, sign in col]).reshape(-1, 3).T
+        row, n = row.astype(int), n.astype(int)
+        self.P = csr_matrix((sign, (row, n)), (nt*nbf, self.N))  # local function -> signed unknown
+        m = np.bincount(row, minlength=nt*nbf)                  # unknowns per local function (junction: > 1)
+        o = np.argsort(row, kind='stable')
+        j = np.arange(len(row)) - np.repeat(np.cumsum(m) - m, m)
+        self.fn = np.zeros((nt*nbf, max(1, m.max())), int)     # padded: unknown 0 with sign 0
+        self.fs = np.zeros(self.fn.shape)
+        self.fn[row[o], j], self.fs[row[o], j] = n[o], sign[o]
 
     def weights(self, u, w, rotated=False):
         """f dS and div f dS at rule points (u, w): (nt, n, nbf, 4).  rotated: n x f dS, (nt, n, nbf, 3)."""

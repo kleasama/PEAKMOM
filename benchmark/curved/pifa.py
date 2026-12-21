@@ -101,8 +101,8 @@ def solve(size, p=1, curved=True, table=None):
     mesh, on, tri = build(size, curved)
     space = Space(mesh, p)
     v = feed_vector(space, on, tri)
-    Z = 1j*K*solver.ETA*solver.operators(space, K, ('L',), *([table] if table else []))['L']
-    I = np.linalg.solve(Z, -v)                                              # 1 V gap; E^s = -E^inc at the gap
+    Z = solver.matrix(space, K, {'L': 1j*K*solver.ETA}, *([table] if table else []))
+    I = solver.lu_solve(Z, -v)                                              # 1 V gap; E^s = -E^inc at the gap
     return space, I, 1/(v @ I)
 
 
