@@ -367,6 +367,67 @@ class Rotated(unittest.TestCase):
         with self.assertRaises(ValueError):
             en.fill(Y, S, [K], sl, c, Z2=np.zeros((2, S.N), complex, order='F'), rmap=np.arange(S.N))
 
+    def test_fill_columns(self):
+        """Source ranges and a column stripe Z2 (cols, cmap) beside a row map: the stripes give the full Z and Z2
+        (1e-14: the sums of one entry come from two stripes); a column out of cmap is not written; a short map and
+        a narrow Z2 are refused."""
+        S = SURF['c2']
+        sl = [(np.arange(S.nt), np.zeros(S.nt, int), S.dof)]
+        c = np.zeros((1, 1, 1, 18), complex)
+        c[..., 0], c[..., 12], c[..., 14] = 1.0, 0.3, 1j
+        Z, Z2, Y, Y2 = (np.zeros((S.N, S.N), complex, order='F') for _ in range(4))
+        en.fill(Z, S, [K], sl, c, Z2=Z2)
+        v = np.arange(3, S.N, 2)                                         # rows kept in the stripe
+        rmap = np.full(S.N, -1)
+        rmap[v] = np.arange(len(v))
+        cut = [0, 1, S.nt//3, S.nt]
+        for g0, g1 in zip(cut, cut[1:]):
+            u = np.unique(np.abs(S.dof[g0:g1])) - 1
+            cmap = np.full(S.N, -1)
+            cmap[u] = np.arange(len(u))
+            st = np.zeros((len(v), len(u)), complex, order='F')
+            en.fill(Y, S, [K], sl, c, Z2=st, rmap=rmap, cols=[(g0, g1)], cmap=cmap)
+            Y2[np.ix_(v, u)] += st
+        self.assertLess(np.abs(Y - Z).max(), 1e-14*np.abs(Z).max())
+        self.assertLess(np.abs(Y2[v] - Z2[v]).max(), 1e-14*np.abs(Z2).max())
+        self.assertFalse(Y2[::2].any() or Y2[1].any())
+        cmap = np.full(S.N, -1)
+        cmap[7] = 0
+        st = np.zeros((S.N, 1), complex, order='F')
+        en.fill(np.zeros_like(Z), S, [K], sl, c, Z2=st, cmap=cmap)
+        self.assertTrue(np.array_equal(st[:, 0], Z2[:, 7]))
+        for bad in (dict(cmap=np.arange(S.N - 1)), dict(cmap=np.arange(S.N), Z2=np.zeros((S.N, 2), complex, order='F'))):
+            with self.assertRaises(ValueError):
+                en.fill(Y, S, [K], sl, c, **{'Z2': st, **bad})
+
+    def test_identity_self_pairs(self):
+        """An operator that only its identity term needs is taken for same-triangle pairs only: the entry gets K
+        in nt of nt^2 calls, and Z equals the block with K on every pair at coefficient 0."""
+        import ctypes as ct
+        S = SURF['f2']
+        sl = [(np.arange(S.nt), np.zeros(S.nt, int), S.dof)]
+        c = np.zeros((1, 1, 1, 12), complex)
+        c[..., 0], c[..., 4] = 1.0, 0.5                                  # L and i4K
+        seen = []
+        proto = ct.CFUNCTYPE(ct.c_int, *([ct.c_void_p]*2 + [ct.c_double]*2 + [ct.c_int]*5 + [ct.c_void_p]*6
+                                         + [ct.c_int]*2 + [ct.c_void_p]*6))
+
+        def count(*a):
+            seen.append(a[15])
+            return pm._pair(*a)
+        cb, keep = proto(count), en._ENTRIES.pair
+        Z, ref = (np.zeros((S.N, S.N), complex, order='F') for _ in range(2))
+        try:
+            en._ENTRIES.pair = ct.cast(cb, ct.c_void_p)
+            en.fill(Z, S, [K], sl, c, nthreads=1)
+        finally:
+            en._ENTRIES.pair = keep
+            en.threads(0)
+        self.assertEqual((len(seen), seen.count(5), seen.count(1)), (S.nt**2, S.nt, S.nt**2 - S.nt))
+        en.block(ref, S, S, K, L=1.0, K=0.0, iK=0.5)
+        self.assertTrue(np.array_equal(Z, ref))
+        self.assertGreater(np.abs(Z - slots(S, K, 1)[0]['L']).max(), 0.1)   # the identity term is in Z
+
     def test_fill_several(self):
         """Several Z2 in one pass equal one fill each (bitwise); a stripe with zero coefficients stays zero."""
         S = SURF['c2']
@@ -383,6 +444,43 @@ class Rotated(unittest.TestCase):
         self.assertGreater(np.abs(B).max(), 0.1*np.abs(Z).max())
         with self.assertRaises(ValueError):
             en.fill(Z, S, [K], sl, c, Z2=[A, np.zeros((2, S.N), complex, order='F')])
+
+
+class GramSolve(unittest.TestCase):
+    """en.Gram (sparse LU in the engine) against SciPy: solve of one and of several right-hand sides, B kept;
+    project Z[rows, off + j] += c (Zm G^-1 X)_j, other rows untouched; any thread count gives the same bits."""
+
+    def test_solve_project(self):
+        import scipy.sparse as sp
+        import scipy.sparse.linalg as sl
+        rng = np.random.default_rng(3)
+        n = 150
+        A = sp.random(n, n, 0.03, random_state=1)
+        G, X = (A @ A.T + 3*sp.eye(n)).tocsc(), sp.random(n, n, 0.03, random_state=2)
+        F, lu = en.Gram(G.astype(complex)), sl.splu(G.astype(complex))
+        B = rng.normal(size=(n, 5)) + 1j*rng.normal(size=(n, 5))
+        B0 = B.copy()
+        for rhs in (B, B[:, 0], np.asfortranarray(B)):
+            np.testing.assert_allclose(F.solve(rhs), lu.solve(np.array(rhs)), rtol=1e-12)
+        self.assertTrue(np.array_equal(B, B0))
+        Zm = np.asfortranarray(rng.normal(size=(37, n + 5)) + 1j*rng.normal(size=(37, n + 5)))
+        rows = rng.permutation(50)[:37]
+        W = (X.T @ lu.solve(np.ascontiguousarray(Zm[:, 5:].T))).T
+        out = []
+        for thr in (1, 3):
+            Z = np.zeros((50, 2*n + 9), complex, order='F')
+            F.project(X, Zm, 5, Z, [(3, 2.0), (n + 9, 1 - 1j)], rows, thr)
+            out.append(Z)
+        en.threads(0)
+        self.assertTrue(np.array_equal(*out))
+        np.testing.assert_allclose(Z[rows, 3:3 + n], 2*W, atol=1e-12)
+        np.testing.assert_allclose(Z[rows, n + 9:], (1 - 1j)*W, atol=1e-12)
+        self.assertFalse(Z[np.setdiff1d(np.arange(50), rows)].any() or Z[:, :3].any())
+        Y = np.zeros((37, n), complex, order='F')
+        F.project(X, Zm, 5, Y, [(0, 1.0)])                               # rows None: the same rows
+        np.testing.assert_allclose(Y, W, atol=1e-12)
+        with self.assertRaises(ValueError):
+            F.project(X, np.ascontiguousarray(Zm), 5, Y, [(0, 1.0)])
 
 
 class Solve(unittest.TestCase):

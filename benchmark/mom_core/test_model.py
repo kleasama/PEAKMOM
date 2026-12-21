@@ -520,16 +520,16 @@ class Impedance(unittest.TestCase):
         self.assertLess(rel(F[2], se.Layered(self.k0, [1.0], [(1, 1)], 'ibc', [PW], zs=zs).far(RH)), 3e-3)
 
     def test_stripes(self):
-        """fill in row stripes of 100 kB against one stripe: Z to 1e-12 (rounding; measured 2e-15) for the
-        projected m (CFIE two-port wall) and for the sheet mean fields beside a projected m (closed Stack sheet,
-        CFIE opaque core).  Python peak memory beside Z in a warm fill: < 0.3 Z in stripes (measured
-        0.05 to 0.16), > 1 Z in one stripe (the second matrix)."""
+        """fill in stripes of 100 kB against one stripe: Z to 1e-12 (rounding; measured 2e-15) for the projected m
+        (CFIE two-port wall; row stripes), for the sheet mean fields beside a projected m (closed Stack sheet,
+        CFIE opaque core; row stripes) and for the sheet alone (column stripes).  Python peak memory beside Z in
+        a warm fill: < 0.3 Z in stripes (measured 0.05 to 0.16), > 1 Z in one stripe (the second matrix)."""
         import tracemalloc
         P2, T2 = icosphere(2)
         S2, sheet = en.flat(P2, T2, 1), mo.Face('GIBC', 0, 0, law=mo.Stack([(2, 1, 0, 0.02)]))
         core = (en.flat(0.6*P, T, 1), mo.Face('GIBC', 0, -1, 'CFIE', law=150 - 150j))
         cases = ([(S2, mo.Face('GIBC', 0, 1, 'CFIE', 0.3, law=mo.Stack([(6, 2, 0, 0.08), (1, 1, 300, 0.004)])))],
-                 [(S2, sheet), core])
+                 [(S2, sheet), core], [(S2, sheet)])
         keep = mo.STRIPE
         try:
             for parts in cases:
