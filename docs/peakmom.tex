@@ -2690,7 +2690,7 @@ PEN and PEC in one interface (rim) & 1 J & PEC rim at a part edge: two parts = o
  & & gmsh hemispheres $\varepsilon_r$ 2.5, 4: reciprocity $10^{-12}$, optical theorem $2\cdot10^{-5}$\\
 PEN dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$; test bound $3\cdot10^{-2}$)\\
 PEC halves, unequal rows & as one part & sphere halves EFIE $|$ CFIE: series $1.5\cdot10^{-3}$ (one part $1.5\cdot10^{-3}$; own rows 0.32); EFIE $|$ MFIE $2.1\cdot10^{-3}$; CFIE 0.5 $|$ 0.2 $1.6\cdot10^{-3}$; $k_0=2.744$ (interior resonance): cond $3.7\cdot10^2$ (EFIE $1.5\cdot10^4$); curved $p=2$, $k_0=1.5$\\
-PEN and IBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:ifimp})\\
+PEN and IBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:rimrow}, Table~\ref{tab:rimrow})\\
 8 octant regions (\code{sphere/octants.py}; 3 regions on the great circles, 4 on the axes) & 1 J, 1 M & flat, $\varepsilon_r$ 2.5: far error vs uncut, level 1/2/3 ($p=1$): PMCHWT $6.0\cdot10^{-2}$/$2.3\cdot10^{-3}$/$2.0\cdot10^{-4}$; PS, CPS: the PMCHWT values (Table~\ref{tab:psjunc}); uncut vs Mie $2.4\cdot10^{-2}$ at level 3. $\varepsilon_r$ 2 to 6 per octant: PMCHWT reciprocity $10^{-11}$. Curved $p=2$ vs uncut, level 1/2: PMCHWT $6.7\cdot10^{-4}$/$2.0\cdot10^{-5}$; PS: the same\\
 3 regions, caps PS or CPS, disc PEN, PEC, PMC, IBC or film & as PMCHWT & far field of PMCHWT caps to $10^{-10}$ (Table~\ref{tab:psmix}; level 2)\\
 PEN and GIBC film (rim) & 1 J, 1 M & shielding: as IBC; mean + sheet: mean sets continue, no sheet flux (Eq.~\eqref{eq:msheet}); 3D cap (Table~\ref{tab:rim})\\
@@ -2720,6 +2720,46 @@ function (Eq.~\eqref{eq:junction}); its row is Eq.~\eqref{eq:ifimp} only (\code{
 triangles, the D half is not tested). EFIE IBC, GIBC faces
 (\code{Model.add(S, face)}) are one all-metal interface (de-embedded; IBC: no set on the $-1$ side), so a
 PEN part beside a GIBC part equals one interface ($10^{-10}$).
+
+\paragraph{Rim row of $\vc M_s$.} The rim function has one unknown $x$: flux $x$ on $\bar{\vc M}$, $-x$ on
+$\vc M_1$, $+x$ on $\vc M_2$ ($E$ along the rim has one value on the PEN face and on both metal sides). Each side
+law gives one equation with the half $\vc t$ on the metal triangle. The row is their signed sum,
+\begin{equation}
+\langle\vc t,\vc m_2-\vc m_1\rangle-\sum_j(c_{2j}-c_{1j})\,\langle\vc t,\hat{\vc n}\times\vc J_j\rangle=0 ,
+\label{eq:rimrow}
+\end{equation}
+the $L^2$ projection of both laws on the $\vc M$ space with a continuous rim flux (diagonal
+$2\langle\vc t,\vc t\rangle$; the other sign has no diagonal). The row has no field term: $\vc M_s$ follows
+$\vc J_s$ on the metal, also in the limit $Z\to0$.
+Edge layer: the current along a rim is as $\rho^{-1/2}$ (distance $\rho$ to the rim) down to
+\begin{equation}
+\ell=\frac{|Z_s|}{k_0\eta_0} ,
+\label{eq:rimlayer}
+\end{equation}
+so the effect of $Z_s$ has a term $Z_s\log\ell$. A mesh with rim triangles higher than $\ell$ does not resolve
+it. The rows of Eq.~\eqref{eq:ifimp} are not symmetric, so the reciprocity error shows the layer
+(Table~\ref{tab:rimrow}). Rule: rim triangles of height $\le\ell$ (mesh graded to the rim), or an error of the
+table.
+\begin{table}[H]
+\centering
+\caption{Rim row, Eq.~\eqref{eq:rimrow}. Sphere, $k_0=2$, inside $\varepsilon_r=2.5$; lower half opaque GIBC
+($Z_s$ in ohm), upper half PEN; octasphere level 1 / 2 / 3; curved $p=2$ if not flat. Graded: vertices
+$z\to z^\gamma$ on the sphere, same $N$. Test \code{Junction.test\_gibc\_rim}.}\label{tab:rimrow}
+\begin{tabular}{@{}p{78mm}p{76mm}@{}}
+\toprule
+check & result\\
+\midrule
+$Z_s=10^{-6}i$ against the PEC face & $5\cdot10^{-9}$\\
+PMCHWT $\mathrm H$ rows on the rim function (metal halves: far trace) in place of Eq.~\eqref{eq:rimrow}, $Z_s=0.1i$ against PEC, flat $p=1$ & 0.25 / 0.25 / 0.16: no PEC limit, not used\\
+law as $\mathrm{diag}(Z_s,Z_s)$, shielding form & bitwise equal\\
+the same law, mean + sheet form (other unknowns, symmetric rows): far difference & $50+50i$: $1.8\cdot10^{-2}$ / $1.2\cdot10^{-2}$ / $5.0\cdot10^{-3}$; $10i$: $4.8\cdot10^{-2}$ / $1.9\cdot10^{-2}$ / $1.6\cdot10^{-2}$\\
+far field against the PEC face, $10i$ ($\ell=0.013$) & 0.11 / 0.13 / 0.15 (layer not resolved)\\
+own convergence, level 1, 2 against 3, $10i$ & $5.0\cdot10^{-2}$, $2.6\cdot10^{-2}$ (mean + sheet $9.3\cdot10^{-2}$, $4.4\cdot10^{-2}$; PEC $2.5\cdot10^{-2}$, $8.1\cdot10^{-3}$)\\
+reciprocity error, level 2, $\gamma=1$ / 1.5 / 2 & $50+50i$ ($\ell=0.09$): $1.0\cdot10^{-2}$ / $3.7\cdot10^{-3}$ / $3.8\cdot10^{-4}$; $10i$: $5.1\cdot10^{-3}$ / $3.4\cdot10^{-3}$ / $2.5\cdot10^{-3}$\\
+reciprocity error with no rim (GIBC wall), levels 1 / 2, $10i$ & $3.4\cdot10^{-5}$ / $5.8\cdot10^{-7}$\\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{table}[H]
 \centering
 \caption{Sets of an interface. Side currents (normal into the region): on PEN $\vc J_a=-\vc J_b=\bar{\vc J}$; on
