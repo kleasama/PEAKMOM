@@ -5,7 +5,6 @@ EFIE: ik eta L I = -<f, E^inc>.  MFIE: (G/2 + nK) I = -<n x f, H^inc>.  CFIE: al
 self, edge, vertex: touch.py.  near: near.py.  far: product rule.  Orders: orders.py.
 """
 import numpy as np
-import scipy.linalg
 
 import orders
 from callbacks import pw_moments
@@ -127,7 +126,11 @@ def gram_blocks(space, n=8):
 
 
 def lu_solve(Z, b):
-    """x of Z x = b by LU in place of Z (Z is lost; peak memory Z)."""
+    """x of Z x = b by LU in place of Z (Z is lost; peak memory Z).  Without SciPy: a NumPy copy (peak 2 Z)."""
+    try:
+        import scipy.linalg
+    except ImportError:                            # pragma: no cover
+        return np.linalg.solve(Z, b)
     return scipy.linalg.lu_solve(scipy.linalg.lu_factor(Z, overwrite_a=True, check_finite=False), b,
                                  check_finite=False)
 
@@ -135,7 +138,7 @@ def lu_solve(Z, b):
 def excitation(space, k, rotated=False):
     """<f, x e^{ikz}>, or with rotated <n x f, y e^{ikz}>."""
     P = pw_moments(space, k, np.array([[0, 0, 1.0]]), rotated)
-    return space.P.T @ P[:, :, 0, 1 if rotated else 0].ravel()
+    return space.gather(P[:, :, 0, 1 if rotated else 0].ravel())
 
 
 def far_field(space, k, I, rhat, uhat):
@@ -144,7 +147,7 @@ def far_field(space, k, I, rhat, uhat):
     for d in range(0, len(rhat), 64):                           # direction blocks: temporaries fixed in nd
         c = slice(d, d + 64)
         N = np.einsum('tadc,dc->tad', pw_moments(space, k, -rhat[c]), uhat[c]).reshape(-1, len(rhat[c]))
-        out[c] = 1j*k*ETA/(4*np.pi)*((space.P.T @ N).T @ I)
+        out[c] = 1j*k*ETA/(4*np.pi)*(space.gather(N).T @ I)
     return out
 
 
