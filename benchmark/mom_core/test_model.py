@@ -953,21 +953,36 @@ class Junction(unittest.TestCase):
     def test_octants(self):
         """Sphere cut into 8 octant regions (sphere/octants.py: 3 regions on the great circles, 4 on the axes),
         level 2, flat p = 1: one J and one M per junction edge (72 edges).  Equal media (eps 2.5): the far field
-        of the uncut sphere, PMCHWT 2.3e-3, PS 2.0e-2, CPS 2.3e-2 (PS rows of all home regions, _pshalf).  Eight
-        media: PS against PMCHWT 2.7e-2; PMCHWT reciprocal to 1e-10."""
+        of the uncut sphere, PMCHWT 2.3e-3, PS 8.2e-3, CPS 1.3e-2 (mixed regions take both rows at 1/2, _psmix:
+        octants 1 to 7; region 0 E only, octant 8 H only; no seam set).  Eight media: PS against PMCHWT 1.1e-2;
+        PMCHWT reciprocal to 1e-10."""
         import octants as oc
         pw = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
         far = lambda m: m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH)
         F0 = far(oc.build(2.0, 2.5, 2, cut=False))
-        for ie, tol in (('PMCHWT', 3e-3), ('PS', 2.5e-2), ('CPS', 3e-2)):
+        for ie, tol in (('PMCHWT', 3e-3), ('PS', 1e-2), ('CPS', 1.6e-2)):
             m = oc.build(2.0, 2.5, 2, ie=ie)
             m.build()
             self.assertEqual(m.N - m.nset, 144)
+            if ie == 'PS':
+                self.assertEqual({r for st in m.sets for r in st.mix}, set(range(1, 8)))
+                self.assertFalse(any(st.base is not None for st in m.sets))
             self.assertLess(rel(far(m), F0), tol, ie)
         eps = [2, 3, 4, 5, 2.5, 3.5, 4.5, 6]
         F = {ie: far(oc.build(2.0, eps, 2, ie=ie)) for ie in ('PMCHWT', 'PS')}
-        self.assertLess(rel(F['PS'], F['PMCHWT']), 3.5e-2)
+        self.assertLess(rel(F['PS'], F['PMCHWT']), 1.4e-2)
         self.assertLess(theorems(oc.build(2.0, eps, 2), 2.0)[1], 1e-10)
+
+    def test_octants_curved(self):
+        """Curved octants, level 1, p = 2: disc and sphere vertices differ by 5.6e-16, so the kernel saw no
+        shared vertex and refused the pairs (near route, status 2); Model.build now writes one coordinate per
+        merged vertex.  Equal media against the uncut sphere: PMCHWT 6.7e-4, PS 2.1e-3."""
+        import octants as oc
+        pw = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
+        far = lambda m: m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH)
+        F0 = far(oc.build(2.0, 2.5, 1, 2, True, cut=False))
+        for ie, tol in (('PMCHWT', 1e-3), ('PS', 3e-3)):
+            self.assertLess(rel(far(oc.build(2.0, 2.5, 1, 2, True, ie)), F0), tol, ie)
 
     def test_rim(self):
         """Interface (eps 2.5 inside) with PEC triangles at the equator next to PEN triangles, as one part and as
