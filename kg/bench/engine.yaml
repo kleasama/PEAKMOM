@@ -14,11 +14,11 @@
   tests: [bench.model_check, bench.pifa_check]
 - id: bench.junctions
   is: edges of different sets (parts, rims); +-1 null-space functions, no line charge per region
-  val: "MFIE, CFIE halves with unequal rows: seam set, EFIE row on every half (0.32 -> 1.5e-3)"
+  val: "MFIE, CFIE halves with unequal rows: seam set, EFIE row on every half (0.32 -> 1.5e-3); dielectric edge of N regions: 1 J + 1 M, not N-1; PS: rows of all home regions (octants level 3: PS 3.3e-3, PMCHWT 2.0e-4 vs uncut)"
   doc: [sec:model, eq:junction, tab:junction]
   src: [benchmark/mom_core/model.py#_junctions, benchmark/mom_core/model.py#_nullspace,
         benchmark/mom_core/model.py#_merge, benchmark/mom_core/model.py#_jslot,
-        benchmark/mom_core/model.py#_seam]
+        benchmark/mom_core/model.py#_seam, benchmark/mom_core/model.py#_pshalf, benchmark/sphere/octants.py#build]
   uses: [bench.junction]
   tests: [bench.model_check, bench.case_check, bench.stl_check]
 - id: bench.surface
@@ -72,19 +72,19 @@
   reuse: true
 - id: bench.forms
   is: "registry: FORMS (type, law, placement, ie) -> set builder; ROWS row kind -> rows; new form: 1 entry"
-  val: "ie per type IES (PEN: PMCHWT, NL, CNL; GIBC two-port: NL); placement side, wall, sheet; law opaque, twoport; row kinds field, gram, sheet"
+  val: "ie per type IES (PEN: PMCHWT, PS, CPS; GIBC two-port: PS); placement side, wall, sheet; law opaque, twoport; row kinds field, gram, sheet"
   doc: [sec:model, tab:types, tab:forms]
   src: [benchmark/mom_core/model.py#FORMS, benchmark/mom_core/model.py#_form, benchmark/mom_core/model.py#IES,
         benchmark/mom_core/model.py#ROWS]
   uses: [bench.engine]
   tests: [bench.model_check]
   reuse: true
-- id: bench.nl
-  is: "NL, CNL rows: one region per row; PEN faces and two-port GIBC wall films (x_b = -Gamma x_a)"
-  val: "NL vs PMCHWT 1.1e-5, 5.2e-7 (ico 1, 2; p 2); first cavity k0a 2.744; film 9.0e-5; shielding film: far field only; patch Y_in vs 4x4 30 %/15 % (1, 0.5 mm), limits 5 %"
-  doc: [sec:nl, eq:nlrows, eq:nlgamma, eq:nltest, tab:nl, tab:nlres]
-  src: [benchmark/mom_core/model.py#_f_nl, benchmark/mom_core/model.py#_gamma, benchmark/mom_core/model.py#_twin,
-        benchmark/mom_core/model.py#_rows_field, benchmark/mom_core/model.py#_nlhalf]
+- id: bench.ps
+  is: "PS, CPS rows: one region per row; PEN faces and two-port GIBC wall films (x_b = -Gamma x_a)"
+  val: "PS vs PMCHWT 1.1e-5, 5.2e-7 (ico 1, 2; p 2); first cavity k0a 2.744; film 9.0e-5; shielding film: far field only; patch Y_in vs 4x4 30 %/15 % (1, 0.5 mm), limits 5 %"
+  doc: [sec:ps, eq:psrows, eq:psgamma, eq:pstest, tab:ps, tab:psres]
+  src: [benchmark/mom_core/model.py#_f_ps, benchmark/mom_core/model.py#_gamma, benchmark/mom_core/model.py#_twin,
+        benchmark/mom_core/model.py#_rows_field, benchmark/mom_core/model.py#_pshalf]
   uses: [bench.forms, bench.film, bench.interface]
   tests: [bench.model_check]
 - id: bench.interface
