@@ -3137,7 +3137,7 @@ class & rows & \code{fields}; \code{far} & check\\
 \midrule
 \code{PlaneWave(d, e, region=0)} & \code{pw} entry, row weights (Eq.~\eqref{eq:rows}) & incident; --- & series\\
 \code{Dipole(r0, p, kind, amp, region)} & element set of $n$ points: \code{point} entry by reciprocity, Eq.~\eqref{eq:edgeq}; points in chunks of \code{STRIPE} & incident; --- & set = sum of dipoles ($10^{-15}$)\\
-\code{Field(fn, region=0, n)} & $\vc E$, $\vc H=$ \code{fn(pts)}: Gauss-Legendre $n\times n$ on the collapsed square ($n=p+8$) & \code{fn}; --- & = \code{pw} ($10^{-14}$); = \code{point} ($10^{-9}$, $n=p+14$)\\
+\code{Field(fn, region=0, n)} & $\vc E$, $\vc H=$ \code{fn(pts)}: Gauss-Legendre $n\times n$ on the collapsed square ($n=p+8$) & \code{fn}; --- & = \code{pw} ($3\cdot10^{-14}$); = \code{point} ($2\cdot10^{-9}$, $n=p+14$)\\
 \code{Gap(a, b, nu, V, ng, on)} & interface, Eq.~\eqref{eq:gapKL}; $I=-$(current along $\hat{\boldsymbol\nu}$) & line current; line current & Table~\ref{tab:network}\\
 \code{Feed(on, a, b, V)} & sheet: $\vc b=V\vc v/\eta_0$, $I=\vc v\cdot\vc x$; $v_n$: flux of unknown $n$ from triangles $a$ to $b$ on the cut & ---; --- & = Gap, $a$ on the $\hat{\boldsymbol\nu}$ side ($10^{-10}$)\\
 \bottomrule

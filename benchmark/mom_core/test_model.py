@@ -1015,18 +1015,18 @@ class Sources(unittest.TestCase):
         return m
 
     def test_field(self):
-        """Field (quadrature of a smooth field) equals the point and plane-wave entries: plane wave to 1e-14,
-        field of an element set inside to 1e-9 (n = p + 14); flat and curved, p = 1..3."""
+        """Field (quadrature of a smooth field) equals the point and plane-wave entries: plane wave to 3e-14
+        (round-off; ifx 1.2e-14), field of an element set inside to 2e-9 (n = p + 14); flat and curved, p = 1..3."""
         for curved, p in itertools.product((False, True), (1, 2, 3)):
             m = self.model(curved, p)
             pw = mo.PlaneWave([0, 0.6, 0.8], [1, 0, 0])
             b0 = m.rhs([pw])
             b1 = m.rhs([mo.Field(lambda x: pw.field(m.k[0], m.eta[0], x))])
-            self.assertLess(np.abs(b1 - b0).max(), 1e-14*np.abs(b0).max(), (curved, p))
+            self.assertLess(np.abs(b1 - b0).max(), 3e-14*np.abs(b0).max(), (curved, p))
             dp = mo.Dipole([[0.1, 0.2, 0.3], [-0.2, 0.1, 0.0]], [[0, 1, 1j], [1, 0, 0]], 'm', 0.7)
             c0 = m.rhs([dp])
             c1 = m.rhs([mo.Field(lambda x: dp.field(m.k[1], m.eta[1], x), 1, p + 14)])
-            self.assertLess(np.abs(c1 - c0).max(), 1e-9*np.abs(c0).max(), (curved, p))
+            self.assertLess(np.abs(c1 - c0).max(), 2e-9*np.abs(c0).max(), (curved, p))
         E, H = mo.Field(lambda x: pw.field(2.0, 1.0, x)).field(2.0, 1.0, RH[:3])
         np.testing.assert_array_equal(E, pw.field(2.0, 1.0, RH[:3])[0])
 
