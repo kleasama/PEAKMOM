@@ -117,7 +117,7 @@ def build(cell=1.0, eps=EPS, k0=0.195, p=1, wall=0.6, mesher='grid', copper=0.0,
     return m, g, S, cu
 
 
-def substrate_loss(m, x, g, eps, n=(36, 32, 8), order=0, threads=0):
+def substrate_loss(m, x, g, eps, n=(24, 20, 6), order=0, threads=0):
     """1/2 w Im(eps) e0 int |E|^2 dV in the substrate: Gauss n points per axis, E of the region-1 currents."""
     ax = [np.polynomial.legendre.leggauss(q) for q in n]
     pts = np.stack(np.meshgrid(*[(u + 1)/2*L for (u, _), L in zip(ax, BOX)], indexing='ij'), -1).reshape(-1, 3)
