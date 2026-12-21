@@ -3571,7 +3571,7 @@ two inset slots $3\times1$, feed line 2\,mm wide, strip on the wall $x=0$. One i
 \eqref{eq:gapKL}). Mesh: the closed box surface on lines through every edge of the copper and the cut;
 each interval in equal cells of at most \code{-{}-cell} in $x,y$ and 0.6\,mm in $z$; cells 1 and 0.5\,mm give
 the reference 2136 and 7728 edges. Outputs over $P_{in}$: radiated power (far field, $16\times32$ rule) and
-substrate loss $\tfrac12\omega\varepsilon_0\Im\varepsilon_r\int|\vc E|^2dV$ ($36\times32\times8$ Gauss points).
+substrate loss $\tfrac12\omega\varepsilon_0\Im\varepsilon_r\int|\vc E|^2dV$ ($24\times20\times6$ Gauss points; against $36\times32\times8$: 3 times faster, $P_{sub}$ $+2$\,\% at 1\,mm, $+4.5$\,\% at 0.5\,mm; rule scatter 1.5\,\%).
 \code{-{}-png}: mesh, $Y_{in}$ against $k_0$ or against the cell. \code{-{}-no-power}: $Y_{in}$ only.
 Reference values are $e^{+j\omega t}$, conjugated here.
 \begin{table}[H]
@@ -3585,11 +3585,11 @@ copper $\sigma=5.8\cdot10^7$\,S/m (loss 0.008 of $P_{in}$). Power over $P_{in}$.
 \toprule
 cell & $N$ & $Y_{in}$ [mS] & reference & $P_{rad}$, $P_{sub}$ & fill & solve & post & total [s]\\
 \midrule
-1 & 4138 & $13.82-13.02\,\ii$ & $13.68-13.01\,\ii$ & 0.656, 0.239 & 9 & 1 & 10 & 20\\
-0.75 & 8506 & $15.62-13.66\,\ii$ & & 0.672, 0.247 & 30 & 8 & 16 & 54\\
-0.6 & 12390 & $16.30-14.07\,\ii$ & & 0.673, 0.247 & 61 & 27 & 24 & 112\\
-0.5 & 15192 & $16.46-14.13\,\ii$ & $16.32-14.06\,\ii$ & 0.672, 0.247 & 96 & 38 & 26 & 160\\
-0.4 & 24894 & $16.95-14.48\,\ii$ & & 0.679, 0.254 & 258 & 160 & 39 & 457\\
+1 & 4138 & $13.82-13.02\,\ii$ & $13.68-13.01\,\ii$ & 0.656, 0.244 & 8 & 2 & 3 & 13\\
+0.75 & 8506 & $15.62-13.66\,\ii$ & & 0.672, 0.255 & 21 & 9 & 6 & 36\\
+0.6 & 12390 & $16.30-14.07\,\ii$ & & 0.673, 0.258 & 36 & 28 & 8 & 72\\
+0.5 & 15192 & $16.46-14.13\,\ii$ & $16.32-14.06\,\ii$ & 0.672, 0.258 & 49 & 52 & 9 & 110\\
+0.4 & 24894 & $16.95-14.48\,\ii$ & & 0.679, 0.264 & 119 & 200 & 12 & 330\\
 limit & & $18.19-15.26\,\ii$ & $18.97-15.11\,\ii$ & & & & & \\
 \bottomrule
 \end{tabular}
@@ -3631,13 +3631,13 @@ between the two strip solids (\code{Gap}). $G$ grows with refinement as in the r
 closer to 1 than on the grid.
 \begin{table}[H]
 \centering
-\caption{Patch: grid against gmsh mesh, $k_0=0.195$. Sum: $(P_{rad}+P_{sub})/P_{in}$.}\label{tab:patchgmsh}
+\caption{Patch: grid against gmsh mesh, $k_0=0.195$. Sum: $(P_{rad}+P_{sub})/P_{in}$; gmsh sums: $36\times32\times8$ rule.}\label{tab:patchgmsh}
 \begin{tabular}{@{}rrlrrlrl@{}}
 \toprule
 cell & $N$ grid & $Y_{in}$ grid [mS] & sum & $N$ gmsh & $Y_{in}$ gmsh [mS] & sum & reference\\
 \midrule
-2 & 1\,586 & $9.63-15.27\,\ii$ & 0.819 & 1\,686 & $12.41-10.44\,\ii$ & 0.878 & --\\
-1 & 4\,138 & $13.82-13.02\,\ii$ & 0.894 & 5\,042 & $14.82-14.04\,\ii$ & 0.973 & $13.68-13.01\,\ii$\\
+2 & 1\,586 & $9.63-15.27\,\ii$ & 0.825 & 1\,686 & $12.41-10.44\,\ii$ & 0.878 & --\\
+1 & 4\,138 & $13.82-13.02\,\ii$ & 0.899 & 5\,042 & $14.82-14.04\,\ii$ & 0.973 & $13.68-13.01\,\ii$\\
 0.5 & -- & -- & -- & 18\,958 & $17.04-14.99\,\ii$ & -- & $16.32-14.06\,\ii$\\
 \bottomrule
 \end{tabular}

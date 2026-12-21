@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import inset as ip                    # noqa: E402
 
 en, mo = ip.en, ip.mo
-FROZEN = (9.631010377370536 - 15.269910260339019j, 0.5903165713543014, 0.2289574228765849)  # cells 2 mm, k 0.195
+FROZEN = (9.631010377370536 - 15.269910260339019j, 0.5903165713543014, 0.23480208142998785)  # cells 2 mm, k 0.195
 
 
 class Patch(unittest.TestCase):
