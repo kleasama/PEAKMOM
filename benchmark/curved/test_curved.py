@@ -182,7 +182,7 @@ class TestBasis(unittest.TestCase):
             np.testing.assert_allclose(W[4, :, :, :3], direct, atol=1e-11)
             np.testing.assert_allclose(W[4, :, :, 3], div.T, atol=1e-11)
             # a global unknown has zero total charge: its two edge fluxes cancel
-            charge = sp.P.T @ sp.weights(u, w)[..., 3].sum(1).ravel()
+            charge = sp.gather(sp.weights(u, w)[..., 3].sum(1).ravel())
             np.testing.assert_allclose(charge, 0, atol=1e-12)
             self.assertEqual(sp.N, p*30 + p*(p - 1)*20)
 
@@ -618,7 +618,7 @@ class TestPifa(unittest.TestCase):
         for p in (1, 2):
             sp = Space(mesh, p)
             self.assertEqual(sp.N, p*sum(m - 1 for m in count.values()) + p*(p - 1)*mesh.nt)
-            charge = sp.P.T @ sp.weights(u, w)[..., 3].sum(1).ravel()
+            charge = sp.gather(sp.weights(u, w)[..., 3].sum(1).ravel())
             np.testing.assert_allclose(charge, 0, atol=1e-12)                   # each unknown: flux out = flux in
             self.assertAlmostEqual(sum(sp.flux), sp.N/p - (p - 1)*mesh.nt)      # edge fluxes add to 1 per pair
             v = pifa.feed_vector(sp, on, tri)

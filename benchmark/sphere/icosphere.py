@@ -74,6 +74,15 @@ def fill(prob, k, ops, cl, ck, order=0, threads=1):
     return Z, engine.block(Z, S, S, k, order, nthreads=threads, **coef)
 
 
+def max_ratio(Z, Zt, cols=256):
+    """max |Z - Zt| / max |Zt| in column blocks: no N x N temporary."""
+    d = m = 0.0
+    for c in range(0, Z.shape[1], cols):
+        b = slice(c, c + cols)
+        d, m = max(d, np.abs(Z[:, b] - Zt[:, b]).max()), max(m, np.abs(Zt[:, b]).max())
+    return d/m
+
+
 # ---- Solve
 
 def solve(Z, V, solver, tol, restart):
@@ -118,7 +127,7 @@ def run(a, pm=None):
     t_fill = time.perf_counter() - t0
     if getattr(a, 'truth', -1) >= 0:                    # entry error against order a.truth (0: frozen); not timed
         Zt = fill(prob, complex(k), ops, complex(cl), complex(ck), a.truth, max(a.threads, 4))[0]
-        entry = np.abs(Z - Zt).max()/np.abs(Zt).max()
+        entry = max_ratio(Z, Zt)
         del Zt
 
     d, e = model.frame(*a.dir, a.pol)
