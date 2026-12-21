@@ -244,6 +244,15 @@ def _span(i):
     return slice(int(i[0]), int(i[-1]) + 1) if len(i) and i[-1] - i[0] == len(i) - 1 else i
 
 
+def _add(Z, r, c, M):
+    """Z[rows r, columns c] += M; r, c sorted indices (slices where consecutive)."""
+    r, c = _span(r), _span(c)
+    if isinstance(r, slice) or isinstance(c, slice):
+        Z[r, c] += M
+    else:
+        Z[np.ix_(r, c)] += M
+
+
 def _mkey(F):
     """Metal key of a face: (type, law) for PEC, GIBC; None for PEN, PMC."""
     if F.type not in ('PEC', 'GIBC'):
@@ -935,8 +944,8 @@ class Model:
 
     def fill(self, order=0, nthreads=0):
         """Z (N, N) complex, Fortran order; self.sec: pair and assembly seconds.  The fields of the projected m
-        (Eq. ibcP) and the sheet mean fields (Eq. npsheet) come in row stripes of at most STRIPE bytes
-        (_stripes) and go into Z at once: no second matrix."""
+        (Eq. ibcP) come in row stripes and the sheet mean fields (Eq. npsheet) in column stripes of at most
+        STRIPE bytes (_stripes) and go into Z at once: no second matrix.  Both in one region: row stripes."""
         if not self._built:
             self.build()
         Z = np.zeros((self.N, self.N), complex, order='F')
@@ -950,6 +959,25 @@ class Model:
             if not (c2[r].any() or (cs is not None and (cw[r].any() or cs[r].any()))):
                 rows[r, 1] = len(self.slots[r][0])                 # all rows of the region, no stripe
                 sec += en.fill(Z, self.S, self.k, self.slots, self.coef, order, nthreads, rows=rows)
+                continue
+            if not pro:                                         # sheet mean fields: column stripes
+                on = np.flatnonzero(c2[r].any(axis=(1, 2)))     # row sets with mean fields
+                tri, cls, dof = self.slots[r]
+                v = np.unique(np.abs(dof[np.isin(cls, on)]))
+                v = v[v > 0] - 1                                # rows of the stripe
+                rmap = np.full(self.N, -1, np.int32)
+                rmap[v] = np.arange(len(v))
+                rows[r, 1] = len(tri)
+                cols = np.zeros_like(rows)
+                for g0, g1, u in self._stripes(r, len(v)):
+                    cols[r] = g0, g1
+                    cmap = np.full(self.N, -1, np.int32)
+                    cmap[u] = np.arange(len(u))
+                    st = np.zeros((len(v), len(u)), complex, order='F')
+                    sec += en.fill(Z, self.S, self.k, self.slots, np.concatenate([self.coef, c2], -1), order,
+                                   nthreads, None, st, rows, rmap, cols, cmap)
+                    for a in nps:
+                        self._npsheet(Z, a, st, u, rmap)
                 continue
             for g0, g1, u in self._stripes(r):
                 rows[r] = g0, g1
@@ -974,12 +1002,12 @@ class Model:
         self._npol(Z)
         return Z
 
-    def _stripes(self, r):
-        """Row stripes of region r: (g0, g1, u), triangle groups [g0, g1) of its slots and their unknowns u
-        (0-based, sorted); at most STRIPE bytes of N columns per stripe (one group at least)."""
+    def _stripes(self, r, n=None):
+        """Stripes of region r: (g0, g1, u), triangle groups [g0, g1) of its slots and their unknowns u
+        (0-based, sorted); at most STRIPE bytes of n (None: N) entries per unknown (one group at least)."""
         tri, _, dof = self.slots[r]
         g = np.flatnonzero(np.r_[True, tri[1:] != tri[:-1], True])
-        nmax, g0 = max(1, STRIPE//(16*self.N*self.nbf)), 0     # slots per stripe
+        nmax, g0 = max(1, STRIPE//(16*max(1, self.N if n is None else n)*self.nbf)), 0     # slots per stripe
         while g0 < len(g) - 1:
             g1 = max(g0 + 1, int(np.searchsorted(g, g[g0] + nmax, 'right')) - 1)
             u = np.unique(np.abs(dof[g[g0]:g[g1]]))
@@ -989,14 +1017,10 @@ class Model:
     def _project(self, Z, Zm, u=None):
         """Z[u] += c Z_M G^-1 X over the sets with a projected m (CFIE, MFIE impedance faces, Eq. ibcP); Z_M:
         row stripe of the rows u of Z (None: Z is a stripe of the same rows)."""
-        rows = slice(None) if u is None else u
         for B in self.sets:
             if B.proj:
                 lu, X = self._gram(B)
-                Y = lu.solve(np.ascontiguousarray(Zm[:, B.off:B.off + B.N].T), 'T').T
-                for j, cj in B.zmap:
-                    C = self.sets[j]
-                    Z[rows, C.off:C.off + C.N] += cj*(X.T @ Y.T).T
+                lu.project(X, Zm, B.off, Z, [(self.sets[j].off, cj) for j, cj in B.zmap], u)
 
     @staticmethod
     def _mat(R, K, V, shape):
@@ -1011,10 +1035,9 @@ class Model:
 
     @staticmethod
     def _solver(G):
-        """V -> G^-1 V: sparse LU of a sparse G, else dense."""
+        """V -> G^-1 V: sparse LU of a sparse G in the engine (threads), else dense."""
         if hasattr(G, 'tocsc'):
-            import scipy.sparse.linalg as sl
-            return sl.splu(G).solve
+            return en.Gram(G).solve
         return lambda V: np.linalg.solve(G, V)
 
     def _npol(self, Z):
@@ -1033,7 +1056,7 @@ class Model:
                     nb = max(1, STRIPE//(16*len(ca)))
                     for c0 in range(0, len(cc), nb):
                         V = _dense(Dm[:, c0:c0 + nb])
-                        Z[np.ix_(ca, cc[c0:c0 + nb])] += c/(1j*self.k0)*(-(X @ solve(V)) if proj else V)
+                        _add(Z, ca, cc[c0:c0 + nb], c/(1j*self.k0)*(-(X @ solve(V)) if proj else V))
 
     def _gmat(self, A, C, q):
         """<f_A, T_q f_C> (q: 0 <f, f>, 1 <f, n x f>, 2 <div f, div f>) as a _mat, with its unknown rows and
@@ -1077,13 +1100,15 @@ class Model:
             A.ops = (ia, ib, self._solver(G), X, D, [((v[0] + v[1])/2, (v[0] - v[1])/2) for v in c])
         return A.ops
 
-    def _npsheet(self, Z, a, st=None, u=None):
+    def _npsheet(self, Z, a, st=None, u=None, rmap=None):
         """Normal-polarisation rows of a closed Stack sheet in the open form (J set a, M set a + 1; rows of
         _rows_sheet), Eq. (npsheet).  Side currents from the mean scattered fields (rows <n x t, H>,
         -<n x t, E>): Delta = J1 - J2 = 2 n x H, Sigma = m1 - m2 = -2 n x E/ETA0 by RT projection G^-1;
         per weight pair (mean, half difference) of _npops: De = D (mean j + dif Delta), Dm = D (mean m + dif Sigma);
-        J row + De + X G^-1 Dm, M row + X G^-1 De + Dm.  st: row stripe of the mean fields (rows u of Z): the Delta, Sigma terms of these
-        rows; None: the j, m terms (once).  Column blocks of at most STRIPE bytes."""
+        J row + De + X G^-1 Dm, M row + X G^-1 De + Dm.  st: stripe of the mean fields: the Delta, Sigma terms;
+        None: the j, m terms (once).  Column stripe (rmap: row of st of each unknown; u: its columns of Z): G^-1
+        acts on the columns, sparse.  Row stripe (rows u of Z): the columns of D G^-1 of these rows, dense.
+        Column blocks of at most STRIPE bytes."""
         ia, ib, solve, X, D, (jj, jm, mj, mm) = self._npops(a)         # (mean, half difference) weights
         nb = max(1, STRIPE//(16*len(ia)))
         if st is None:
@@ -1097,6 +1122,11 @@ class Model:
                 Z[np.ix_(ib, ib[c])] += mm[0]*Dc
             return
         for rows, (wd, wx), (rd, rx) in ((ia, (jj[1], mj[1]), (ia, ib)), (ib, (mm[1], jm[1]), (ib, ia))):
+            if rmap is not None:
+                M = -2*(D @ solve(st[rmap[rows]]))             # D Delta (D Sigma) of the stripe columns
+                _add(Z, rd, u, wd*M)
+                _add(Z, rx, u, wx*(X @ solve(M)))
+                continue
             k = np.flatnonzero(np.isin(u, rows))               # stripe rows of this set: unit columns E
             if not len(k):
                 continue
@@ -1176,10 +1206,9 @@ class Model:
         return self._grams
 
     def _gram(self, B):
-        """Sparse LU of the RT Gram G = <f, f> and the mixed Gram X = <f, n x f> of set B (self pairs:
+        """Sparse LU (en.Gram) of the RT Gram G = <f, f> and the mixed Gram X = <f, n x f> of set B (self pairs:
         identity terms of the kernel, one triangle at a time); cached per triangle set."""
         import scipy.sparse as sp
-        import scipy.sparse.linalg as sl
         key = (id(B.tri), id(B.dof))
         if key not in self._grams:
             Gt, Xt, _ = self._gram_tri(B.tri)
@@ -1193,9 +1222,9 @@ class Model:
                 g.append((sg*gt[np.ix_(u, u)]).ravel())
                 x.append((sg*xt[np.ix_(u, u)]).ravel())
             rows, cols = np.concatenate(rows), np.concatenate(cols)
-            G = sp.csc_matrix((np.concatenate(g).astype(complex), (rows, cols)), shape=(B.N, B.N))
+            G = sp.csc_matrix((np.concatenate(g), (rows, cols)), shape=(B.N, B.N))
             X = sp.csr_matrix((np.concatenate(x), (rows, cols)), shape=(B.N, B.N))
-            self._grams[key] = (sl.splu(G), X)
+            self._grams[key] = (en.Gram(G), X)
         return self._grams[key]
 
     def _quad(self):

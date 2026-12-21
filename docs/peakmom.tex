@@ -2642,8 +2642,10 @@ with it: rhs equal to direct quadrature ($10^{-9}$).
 
 \code{pmb\_fill}: per region, the slots (triangle, set, signed unknowns) sorted by triangle. For each
 pair of triangles of the region: one library call at $k_\nu$ with the operators that its set pairs need,
-then the scatter of Eq.~\eqref{eq:rows} into $Z$. Threads and determinism as \code{pmb\_block}. Options: row
-range per region and row stripes as more outputs (Section~\ref{sec:impedance}).
+then the scatter of Eq.~\eqref{eq:rows} into $Z$. An operator that only an identity term needs (Gram rows) is
+taken for same-triangle pairs only: the term is zero on the other pairs ($\mathbf Z$ bitwise equal; pair time of the
+GIBC EFIE forms $-14$ to $-27\,\%$ curved $p=2$). Threads and determinism as \code{pmb\_block}. Options: row and
+source range per region, row or column stripes as more outputs (Section~\ref{sec:impedance}).
 Test \code{model} (\code{test\_model.py}), flat and curved, $p=1$--3: fill equal to the PMCHWT of \code{block}
 ($10^{-13}$); threads bitwise; flipped normals ($\tau=-1$, $10^{-10}$); a 2-face PEC shell shields a dipole;
 every PEC and PMC form against the series; all \code{PEN} equal to one PEN face, all \code{PEC} (\code{PMC}) equal to a
@@ -2698,7 +2700,7 @@ PEN and PEC in one interface (rim) & 1 J & PEC rim at a part edge: two parts = o
  & & gmsh hemispheres $\varepsilon_r$ 2.5, 4: reciprocity $10^{-12}$, optical theorem $2\cdot10^{-5}$\\
 PEN dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$; test bound $3\cdot10^{-2}$)\\
 PEC halves, unequal rows & as one part & sphere halves EFIE $|$ CFIE: series $1.5\cdot10^{-3}$ (one part $1.5\cdot10^{-3}$; own rows 0.32); EFIE $|$ MFIE $2.1\cdot10^{-3}$; CFIE 0.5 $|$ 0.2 $1.6\cdot10^{-3}$; $k_0=2.744$ (interior resonance): cond $3.7\cdot10^2$ (EFIE $1.5\cdot10^4$); curved $p=2$, $k_0=1.5$\\
-PEN and IBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:ifimp})\\
+PEN and IBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:rimrow}, Table~\ref{tab:rimrow})\\
 8 octant regions (\code{sphere/octants.py}; 3 regions on the great circles, 4 on the axes) & 1 J, 1 M & flat, $\varepsilon_r$ 2.5: far error vs uncut, level 1/2/3 ($p=1$): PMCHWT $6.0\cdot10^{-2}$/$2.3\cdot10^{-3}$/$2.0\cdot10^{-4}$; PS, CPS: the PMCHWT values (Table~\ref{tab:psjunc}); uncut vs Mie $2.4\cdot10^{-2}$ at level 3. $\varepsilon_r$ 2 to 6 per octant: PMCHWT reciprocity $10^{-11}$. Curved $p=2$ vs uncut, level 1/2: PMCHWT $6.7\cdot10^{-4}$/$2.0\cdot10^{-5}$; PS: the same\\
 3 regions, caps PS or CPS, disc PEN, PEC, PMC, IBC or film & as PMCHWT & far field of PMCHWT caps to $10^{-10}$ (Table~\ref{tab:psmix}; level 2)\\
 PEN and GIBC film (rim) & 1 J, 1 M & shielding: as IBC; mean + sheet: mean sets continue, no sheet flux (Eq.~\eqref{eq:msheet}); 3D cap (Table~\ref{tab:rim})\\
@@ -2728,6 +2730,46 @@ function (Eq.~\eqref{eq:junction}); its row is Eq.~\eqref{eq:ifimp} only (\code{
 triangles, the D half is not tested). EFIE IBC, GIBC faces
 (\code{Model.add(S, face)}) are one all-metal interface (de-embedded; IBC: no set on the $-1$ side), so a
 PEN part beside a GIBC part equals one interface ($10^{-10}$).
+
+\paragraph{Rim row of $\vc M_s$.} The rim function has one unknown $x$: flux $x$ on $\bar{\vc M}$, $-x$ on
+$\vc M_1$, $+x$ on $\vc M_2$ ($E$ along the rim has one value on the PEN face and on both metal sides). Each side
+law gives one equation with the half $\vc t$ on the metal triangle. The row is their signed sum,
+\begin{equation}
+\langle\vc t,\vc m_2-\vc m_1\rangle-\sum_j(c_{2j}-c_{1j})\,\langle\vc t,\hat{\vc n}\times\vc J_j\rangle=0 ,
+\label{eq:rimrow}
+\end{equation}
+the $L^2$ projection of both laws on the $\vc M$ space with a continuous rim flux (diagonal
+$2\langle\vc t,\vc t\rangle$; the other sign has no diagonal). The row has no field term: $\vc M_s$ follows
+$\vc J_s$ on the metal, also in the limit $Z\to0$.
+Edge layer: the current along a rim is as $\rho^{-1/2}$ (distance $\rho$ to the rim) down to
+\begin{equation}
+\ell=\frac{|Z_s|}{k_0\eta_0} ,
+\label{eq:rimlayer}
+\end{equation}
+so the effect of $Z_s$ has a term $Z_s\log\ell$. A mesh with rim triangles higher than $\ell$ does not resolve
+it. The rows of Eq.~\eqref{eq:ifimp} are not symmetric, so the reciprocity error shows the layer
+(Table~\ref{tab:rimrow}). Rule: rim triangles of height $\le\ell$ (mesh graded to the rim), or an error of the
+table.
+\begin{table}[H]
+\centering
+\caption{Rim row, Eq.~\eqref{eq:rimrow}. Sphere, $k_0=2$, inside $\varepsilon_r=2.5$; lower half opaque GIBC
+($Z_s$ in ohm), upper half PEN; octasphere level 1 / 2 / 3; curved $p=2$ if not flat. Graded: vertices
+$z\to z^\gamma$ on the sphere, same $N$. Test \code{Junction.test\_gibc\_rim}.}\label{tab:rimrow}
+\begin{tabular}{@{}p{78mm}p{76mm}@{}}
+\toprule
+check & result\\
+\midrule
+$Z_s=10^{-6}i$ against the PEC face & $5\cdot10^{-9}$\\
+PMCHWT $\mathrm H$ rows on the rim function (metal halves: far trace) in place of Eq.~\eqref{eq:rimrow}, $Z_s=0.1i$ against PEC, flat $p=1$ & 0.25 / 0.25 / 0.16: no PEC limit, not used\\
+law as $\mathrm{diag}(Z_s,Z_s)$, shielding form & bitwise equal\\
+the same law, mean + sheet form (other unknowns, symmetric rows): far difference & $50+50i$: $1.8\cdot10^{-2}$ / $1.2\cdot10^{-2}$ / $5.0\cdot10^{-3}$; $10i$: $4.8\cdot10^{-2}$ / $1.9\cdot10^{-2}$ / $1.6\cdot10^{-2}$\\
+far field against the PEC face, $10i$ ($\ell=0.013$) & 0.11 / 0.13 / 0.15 (layer not resolved)\\
+own convergence, level 1, 2 against 3, $10i$ & $5.0\cdot10^{-2}$, $2.6\cdot10^{-2}$ (mean + sheet $9.3\cdot10^{-2}$, $4.4\cdot10^{-2}$; PEC $2.5\cdot10^{-2}$, $8.1\cdot10^{-3}$)\\
+reciprocity error, level 2, $\gamma=1$ / 1.5 / 2 & $50+50i$ ($\ell=0.09$): $1.0\cdot10^{-2}$ / $3.7\cdot10^{-3}$ / $3.8\cdot10^{-4}$; $10i$: $5.1\cdot10^{-3}$ / $3.4\cdot10^{-3}$ / $2.5\cdot10^{-3}$\\
+reciprocity error with no rim (GIBC wall), levels 1 / 2, $10i$ & $3.4\cdot10^{-5}$ / $5.8\cdot10^{-7}$\\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{table}[H]
 \centering
 \caption{Sets of an interface. Side currents (normal into the region): on PEN $\vc J_a=-\vc J_b=\bar{\vc J}$; on
@@ -2783,21 +2825,35 @@ G_{mn}=\langle\vc f_m,\vc f_n\rangle,\quad X_{mn}=\langle\vc f_m,\hat{\vc n}\tim
 \label{eq:ibcP}
 \end{equation}
 $\mathbf Z\mathrel{+}=c_{sj}\mathbf Z_M\mathbf G^{-1}\mathbf X$; $\mathbf Z_M$: blocks of the RT source $\vc M$ (all four
-operators exact). $\mathbf G$ sparse (\code{splu}, cached per mesh); GIBC sides share $\mathbf G^{-1}\mathbf X$. Flat
+operators exact). $\mathbf G$ real, sparse (LU by \code{splu}, cached per mesh; \code{en.Gram}: the engine applies the
+factors in threads, \code{pmb\_gsolve} per right-hand side, \code{pmb\_project} per row); GIBC sides share $\mathbf G^{-1}\mathbf X$. Flat
 $\mathbf G,\mathbf X$: kernel identity terms $i_{4nK}$, $i_{4K}$; curved: Gauss--Legendre $p+8$ on the collapsed
 square (kernel to $10^{-13}$). \code{pmb\_fill} takes $12+6n_2$ coefficients per set pair: 6 for $\vc f$, 6 for the $\hat{\vc n}\times\vc f$ twin
 (\code{en.rotated}; unused by the model), 6 for each stripe output \code{z2[s]}, $s<n_2$ (same pair calls). \code{far}, \code{fields},
 \code{currents} use the same $\vc m$ as the rows.
 
-\paragraph{Row stripes.} $\mathbf Z_M$ is not stored. \code{Model.fill} calls \code{pmb\_fill} per row stripe
-(\code{rows}: triangle groups of the region; \code{rmap}: unknown to stripe row): $\mathbf Z$ rows and the stripe
-of $\mathbf Z_M$ from the same pair calls; then $\mathbf Z[u]\mathrel{+}=c_{sj}\,\mathbf Z_M[u]\,\mathbf G^{-1}\mathbf X$
-(row-wise, so partial row sums are valid). Stripe size: \code{STRIPE} = 64\,MB. The sheet mean fields
-(Eq.~\eqref{eq:npsheet}) use the same stripes: a stripe row $k$ adds the column $\mathbf D\mathbf G^{-1}\vc e_k$
-times the row; $\mathbf G$, $\mathbf X$, $\mathbf D$ sparse; the $\mathbf J$ and $\mathbf M$ sheet rows take one dense
-product per column block of \code{STRIPE}, added in place to a row range of $\mathbf Z$. Beside a CFIE, MFIE impedance
-face the three stripes ($\mathbf Z_M$, projected $\vc m$, mean fields) come from one pass. Level 3 (CFIE impedance core,
-Stack sheet, $N=9\,600$, 4 threads): fill 250\,s to 98\,s, $\mathbf Z$ equal to $3\cdot10^{-16}$.
+\paragraph{Stripes.} $\mathbf Z_M$ is not stored. \code{Model.fill} calls \code{pmb\_fill} per stripe; $\mathbf Z$
+and the stripe come from the same pair calls. Stripe size: \code{STRIPE} = 64\,MB (Table~\ref{tab:stripekind}).
+\begin{table}[H]
+\centering
+\caption{Stripe kinds of \code{Model.fill}. $\mathbf S$: mean fields of a closed Stack sheet
+(Eq.~\eqref{eq:npsheet}); $u$: unknowns of the stripe.}\label{tab:stripekind}
+\begin{tabular}{@{}llp{0.45\textwidth}@{}}
+\toprule
+term & stripe & step\\
+\midrule
+projected $\vc m$ (Eq.~\eqref{eq:ibcP}) & rows (\code{rows}, \code{rmap}) &
+$\mathbf Z[u]\mathrel{+}=c_{sj}\,\mathbf Z_M[u]\,\mathbf G^{-1}\mathbf X$: one sparse solve per row\\
+sheet mean fields & columns (\code{cols}, \code{cmap}) &
+$\mathbf Z[\cdot,u]\mathrel{+}=w\,\mathbf D\mathbf G^{-1}\mathbf S[\cdot,u]$: one sparse solve per column\\
+both in one region & rows & row $k$ adds the dense column $\mathbf D\mathbf G^{-1}\vc e_k$ times the row\\
+\bottomrule
+\end{tabular}
+\end{table}
+A partial row or column sum is valid: both steps are linear. A source range gives partial columns; the two
+stripes of one unknown add up. Flat $p=1$, 1\,280 triangles, 4 threads, fill time against the Python sparse solves
+and the row stripes of the sheet: CFIE two-port wall 15.3\,s to 6.0\,s, closed Stack sheet 11.8\,s to 6.3\,s,
+PS film 8.0\,s to 4.7\,s; $\mathbf Z$ equal to $4\cdot10^{-16}$.
 Regions without such terms: one call, no stripe.
 \begin{table}[H]
 \centering

@@ -91,8 +91,8 @@
   tests: [bench.model_check]
 - id: bench.interface
   is: "interface (system T): PMCHWT on PEN, EFIE per metal side; GIBC opaque or c < 1: RT M, Gram rows"
-  val: CSHEET 1
-  doc: [sec:model, tab:interface, eq:ifimp, eq:select, tab:ifimp, tab:rim, tab:mixed, tab:patchcu]
+  val: "CSHEET 1; rim M row: Gram rows alone (projection of both side laws); edge layer |Zs|/(k0 ETA0): grade the mesh to the rim"
+  doc: [sec:model, tab:interface, eq:ifimp, eq:rimrow, eq:rimlayer, tab:rimrow, eq:select, tab:ifimp, tab:rim, tab:mixed, tab:patchcu]
   src: [benchmark/mom_core/model.py#_interface, benchmark/mom_core/model.py#_sheetform,
         benchmark/mom_core/model.py#_groups,
         benchmark/mom_core/model.py#_bcrows, benchmark/mom_core/rim.py]
@@ -145,14 +145,29 @@
   uses: [bench.model, bench.stack]
   tests: [bench.model_check, bench.engine_check]
 - id: bench.stripes
-  is: "fill in row stripes: Z_M (projected m, sheet mean fields) never stored; Z[u] += c Z_M[u] G^-1 X"
-  val: "STRIPE 64 MB; peak beside Z 0.05-0.16 Z (stored Z_M, 3-5 Z); Z equal to 1e-15; all stripes one pass; level 3 GIBC+sheet fill 250 -> 98 s"
-  doc: [sec:impedance, eq:ibcP, eq:npsheet, tab:stripes]
+  is: "fill in stripes, Z_M never stored: rows for projected m (Z_M G^-1 X), columns for sheet mean fields"
+  val: "STRIPE 64 MB; peak beside Z 0.05-0.16 Z (stored Z_M, 3-5 Z); Z equal to 1e-15; both terms in one region: row stripes, dense"
+  doc: [sec:impedance, eq:ibcP, eq:npsheet, tab:stripes, tab:stripekind]
   src: [benchmark/mom_core/model.py#fill, benchmark/mom_core/model.py#_stripes,
         benchmark/mom_core/model.py#_project, benchmark/mom_core/model.py#_npsheet,
         benchmark/mom_core/engine.py#fill, benchmark/mom_core/engine.c#pmb_fill]
   uses: [bench.impedance, bench.engine]
   tests: [bench.model_check, bench.engine_check]
+- id: bench.gram
+  is: sparse LU of the real RT Gram applied in engine threads; one right-hand side or stripe row per task
+  val: "2p-CFIE fill 15.3 -> 6.0 s (ico 3, p 1, 4 threads); bits equal for any thread count"
+  doc: [sec:impedance, eq:ibcP]
+  src: [benchmark/mom_core/engine.py#Gram, benchmark/mom_core/engine.c#pmb_gsolve,
+        benchmark/mom_core/engine.c#pmb_project, benchmark/mom_core/model.py#_solver]
+  uses: [bench.engine]
+  tests: [bench.engine_check]
+- id: bench.identity_pairs
+  is: kernel operator needed by an identity term only is requested for same-triangle pairs
+  val: "Z bitwise equal; GIBC EFIE forms pair time -14..-27 % curved p 2, -3..-9 % flat"
+  doc: [sec:model]
+  src: [benchmark/mom_core/engine.c#coef_ops]
+  uses: [bench.engine]
+  tests: [bench.engine_check]
 - id: bench.stack
   is: thin layers by normal-incidence ABCD; IBC Zs; GIBC 2x2 Z, face de-embedded by the side-b medium
   doc: [sec:model, eq:stack, tab:deembed]
