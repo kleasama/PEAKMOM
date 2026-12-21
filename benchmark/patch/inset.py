@@ -239,6 +239,7 @@ def main(argv=None):
     ap.add_argument('--png', help='write mesh and Y_in to this file (needs matplotlib)')
     ap.add_argument('--copper', type=float, default=0.0, help='copper thickness [mm] (GIBC); 0: PEC (default)')
     ap.add_argument('--ie', default='PMCHWT', choices=('PMCHWT', 'PS'), help='rows of the dielectric faces')
+    ap.add_argument('--max-ref', type=float, help='exit 1 when |Y_in/reference - 1| exceeds this (cells 1, 0.5 mm)')
     a = ap.parse_args(argv)
     print(en.thread_note(a.threads))
     res = [r for c in a.cell.split(',') for r in run(float(c), [float(k) for k in a.k.split(',')], a.eps, a.p,
@@ -247,9 +248,12 @@ def main(argv=None):
     print("| cell [mm] | k [1/mm] | GHz | N | Y_in [mS] | ref. T | Z_in [ohm] | S11 [dB] | radiated | substrate "
           "| sum | fill s | solve s |\n" + '|---'*13 + '|')
     c = '{0.real:.2f}{0.imag:+.2f}j'.format
+    bad = []
     for r in res:
         ref = REF.get(r['cell']) if np.isclose(r['k'], 0.195) and a.p == 1 and np.isclose(a.eps, EPS) else None
-        ref = ref if a.ie == 'PMCHWT' else None
+        ref = ref if a.ie == 'PMCHWT' and not a.copper else None
+        if a.max_ref is not None and ref is not None and abs(r['yin']/ref - 1) > a.max_ref:
+            bad.append(r['cell'])
         print(f"| {r['cell']:g} | {r['k']:.4f} | {r['ghz']:.3f} | {r['N']} | {c(r['yin'])} "
               f"| {'' if ref is None else c(ref)} | {c(r['zin'])} | {r['s11']:.2f} | {r['rad']:.3f} | {r['sub']:.3f} "
               f"| {r['rad'] + r['sub']:.3f} | {r['fill_s']:.1f} | {r['solve_s']:.1f} |", flush=True)
@@ -264,6 +268,8 @@ def main(argv=None):
         nc, nk = len({r['cell'] for r in res}), len({r['k'] for r in res})
         (sweeps if nc > 1 and nk > 1 else convergence if nc > 2 else plot)(fig, res)
         fig.savefig(a.png, dpi=110)
+    if bad:
+        sys.exit(f'Y_in off the reference at cells {bad} mm')
     return res
 
 

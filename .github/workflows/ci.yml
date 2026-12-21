@@ -67,10 +67,10 @@ jobs:
       - run: python3 benchmark/gates/accuracy.py --n 3 --loss 45
       - run: python3 benchmark/sphere/icosphere.py --level 1 --ka 1 --form 'L,nK,L|nK'
       - run: make curved
-      # C engine benchmarks, default runs
-      - run: python3 benchmark/sphere/layered.py
+      # C engine benchmarks, default runs; gates: far error (measured 2.4e-2), Y_in off the reference (1 %)
+      - run: python3 benchmark/sphere/layered.py --max-far 3.6e-2
       - run: python3 benchmark/pifa/conformal.py
-      - run: python3 benchmark/patch/inset.py
+      - run: python3 benchmark/patch/inset.py --max-ref 0.03
       - run: python3 benchmark/mesh_core/mesh.py
       - run: cd /tmp && python3 "$GITHUB_WORKSPACE/benchmark/examples/plate.py" | grep -F '0 deg) =  10.229'
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/benchmark/examples/plate.py" | grep -F '0 deg) =  10.229'

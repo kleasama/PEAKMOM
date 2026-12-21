@@ -147,19 +147,21 @@ class LayeredSphere:
         return pts[np.all(far, 0)] if far else pts
 
     def run(self, threads=0):
-        """Errors of the far field (relative L2 over the sphere) and of E at the probes (max over max)."""
+        """Errors of the far field (relative L2 over the sphere) and of E at the probes (max over max; probes
+        where the series is not converged are left out)."""
         m, x, t = self.solve(threads)
         ref = self.reference()
         d, w = mo.directions()
         F, Fr = m.far(x, d, 0, self.spec['order'], threads), ref.far(d)
         far = np.sqrt(w @ np.sum(abs(F - Fr)**2, 1)/(w @ np.sum(abs(Fr)**2, 1)))
         pts = self.probes()
+        pts = pts[ref.tail(pts) <= se.TAIL]              # a source in a thin layer: no converged series there
         Er = ref.fields(pts)[0]
         E = np.zeros_like(Er)
         reg = np.array([self.region(p) for p in pts])
         for r in np.unique(reg):
             E[reg == r] = m.fields(x, pts[reg == r], r, self.sources, self.spec['order'], threads)[0]
-        near = np.abs(E - Er).max()/np.abs(Er).max()
+        near = np.abs(E - Er).max()/np.abs(Er).max() if len(pts) else np.nan
         return dict(geo=self.spec['geo'], p=self.spec['p'], core=self.core or '-', form=self.spec['form'],
                     N=m.N, far=float(far), near=float(near), **{k: round(v, 2) for k, v in t.items()})
 
