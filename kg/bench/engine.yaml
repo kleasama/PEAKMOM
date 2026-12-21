@@ -82,7 +82,7 @@
   reuse: true
 - id: bench.ps
   is: "PS, CPS rows: one region per row; PEN faces and two-port GIBC wall films (x_b = -Gamma x_a)"
-  val: "PS vs PMCHWT 1.1e-5, 5.2e-7 (ico 1, 2; p 2); first cavity k0a 2.744; film 9.0e-5; shielding film: far field only; patch Y_in vs 4x4 30 %/15 % (1, 0.5 mm), limits 5 %; one-region rows on smooth faces, plain cuts and metal rims, both rows at 1/2 at each other junction edge"
+  val: "PS vs PMCHWT 1.1e-5, 5.2e-7 (ico 1, 2; p 2); first cavity k0a 2.744; film 9.0e-5; shielding film: far field only; patch Y_in vs 4x4 30 %/15 % (1, 0.5 mm), limits 5 %; one-region rows on smooth faces and plain cuts, both rows at 1/2 at each other junction edge (metal rims too: patch PS Y_in = 4x4)"
   doc: [sec:ps, eq:psrows, eq:psmix, eq:psgamma, eq:pstest, tab:ps, tab:psjunc, tab:psmix, tab:psres]
   src: [benchmark/mom_core/model.py#_f_ps, benchmark/mom_core/model.py#_gamma, benchmark/mom_core/model.py#_twin,
         benchmark/mom_core/model.py#_rows_field, benchmark/mom_core/model.py#_jrows, benchmark/mom_core/model.py#_psmix,

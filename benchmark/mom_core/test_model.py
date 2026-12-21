@@ -195,55 +195,43 @@ class PS(unittest.TestCase):
         self.assertLess(smin[0], 0.1*smin[1])
 
     def test_rim(self):
-        """PEC cap on an eps 2.5 sphere in one interface, icosphere 2, flat p = 1: PS (CPS) rows on the PEN
-        triangles, EFIE per side on the metal.  The rim is a plain edge (one PS face, EFIE metal sides, _psmix).
-        A rim function takes the E row of the plus region alone (_jrows): the J2 halves (CPS: the mean-J halves
-        too) are in seam sets, columns only.  Far field against the 4 x 4 form (PMCHWT): PS 5.9e-2, CPS 6.1e-2
-        (rim, O(h)); optical theorem PS 1.1e-3, CPS 1.8e-2.  Halves tested by their own rows: far field 0.57,
-        optical theorem 0.23.  PMC cap, PS: the dual, the M rim function takes the H row of the minus region
-        alone; far field 2.8e-2, optical theorem 4.2e-3 (PMCHWT 3.1e-3); own rows 0.14.  Not plain, so half the
-        PMCHWT rows and the PMCHWT far field to 1e-10: CPS beside PMC (one-region rows: 9.8e-2, optical
-        theorem 5.6e-2), PS or CPS beside IBC or a shielding film.  Mean + sheet film: PMCHWT mean sets."""
+        """PEC cap on an eps 2.5 sphere in one interface, icosphere 2, flat p = 1.  A metal rim is not a plain
+        edge (_psmix): PS and CPS sets take half the PMCHWT rows, so the far field of the 4 x 4 form (PMCHWT)
+        to 1e-10 beside PEC, PMC, IBC, a shielding film and a mean + sheet film.  Control: one-region rows
+        (no _psmix) give PEC 5.9e-2, PMC 2.8e-2 (rim, O(h)); own rows per half (no seam sets) 0.57."""
         Pb, Tb = icosphere(2)
-        cap, (d, w) = (Pb[Tb].mean(1)[:, 2] > 0.3).astype(int), mo.directions()
-        S, dirs = en.flat(Pb, Tb, 1), np.vstack([RH, d, [[0, 0, 1]]])
+        cap = (Pb[Tb].mean(1)[:, 2] > 0.3).astype(int)
+        S = en.flat(Pb, Tb, 1)
         PEC, PMC = mo.Face('PEC', 0, 1), mo.Face('PMC', 0, 1)
 
         def run(ie, other=PEC):
             m = mo.Model(1.3, [(1, 1), (2.5, 1)])
             m.add(S, [mo.Face('PEN', 0, 1, ie), other], cap)
-            F = solve(m, [PW], dirs)[1]
-            sca = w @ np.sum(abs(F[60:-1])**2, 1)
-            return m, F[:60], abs(4*np.pi/1.3*F[-1, 0].imag - sca)/sca
-        m0, F0, e0 = run('PMCHWT')
-        for ie, nseam, tol in (('PS', 1, 5e-3), ('CPS', 2, 4e-2)):
-            m, F, e = run(ie)
-            seam = [s for s in m.sets if s.base is not None]
-            self.assertEqual((len(seam), sum(s.N for s in seam), m.N), (nseam, 0, m0.N), ie)
-            self.assertTrue(all(s.face.ie == 'PS' for s in seam) and not m.wrhs[1, len(m.sets) - 1].any(), ie)
-            self.assertLess(rel(F, F0), 8e-2, ie)
-            self.assertLess(e, tol, ie)
-        p0, P0, e0 = run('PMCHWT', PMC)
-        m, F, e = run('PS', PMC)
-        seam = [s for s in m.sets if s.base is not None]
-        self.assertEqual(([(s.kind, s.N, s.roww) for s in seam], m.N), ([('M', 0, {})], p0.N))
-        self.assertTrue(rel(F, P0) < 4e-2 and e < 6e-3, (rel(F, P0), e))
-        keep = mo.Model._seam
-        try:                                                    # naive: each half tested by its own row
-            mo.Model._seam = lambda self, c, w: c
-            _, F, e = run('PS')
-            Fm = run('PS', PMC)[1]
+            return m, solve(m, [PW], RH)[1]
+        for other in (PEC, PMC, mo.Face('GIBC', 0, 1, law=5j),
+                      mo.Face('GIBC', 0, 1, law=30*np.array([[2j, 1j], [1j, 3j]])),
+                      mo.Face('GIBC', 0, 1, law=mo.Stack([(4, 1, 0, 0.02)]))):
+            F0 = run('PMCHWT', other)[1]
+            for ie in ('PS', 'CPS'):
+                m, F = run(ie, other)
+                if other.lawkind is None or other.opaque:
+                    self.assertEqual({s.mix for s in m.sets if s.face.ie == ie and s.base is None}, {(0, 1)})
+                self.assertLess(rel(F, F0), 1e-10, (ie, other.type))
+        F0, P0 = run('PMCHWT')[1], run('PMCHWT', PMC)[1]
+        keep = mo.Model._psmix
+        try:                                                    # one-region rows at the rim
+            mo.Model._psmix = lambda self, halves: None
+            e, f = rel(run('PS')[1], F0), rel(run('PS', PMC)[1], P0)
         finally:
-            mo.Model._seam = keep
-        self.assertTrue(rel(F, F0) > 0.3 and e > 0.1, (rel(F, F0), e))
-        self.assertGreater(rel(Fm, P0), 0.1)
-        for ie, other in (('CPS', PMC), ('PS', mo.Face('GIBC', 0, 1, law=5j)), ('CPS', mo.Face('GIBC', 0, 1, law=5j)),
-                          ('PS', mo.Face('GIBC', 0, 1, law=30*np.array([[2j, 1j], [1j, 3j]]))),
-                          ('PS', mo.Face('GIBC', 0, 1, law=mo.Stack([(4, 1, 0, 0.02)])))):
-            m, F, _ = run(ie, other)
-            if other.lawkind is None or other.opaque:
-                self.assertEqual({s.mix for s in m.sets if s.face.ie == ie and s.base is None}, {(0, 1)})
-            self.assertLess(rel(F, run('PMCHWT', other)[1]), 1e-10, (ie, other.type))
+            mo.Model._psmix = keep
+        self.assertTrue(3e-2 < e < 8e-2 and 1e-2 < f < 4e-2, (e, f))
+        keep = mo.Model._psmix, mo.Model._seam
+        try:                                                    # naive: each half tested by its own row
+            mo.Model._psmix, mo.Model._seam = (lambda self, halves: None), (lambda self, c, w: c)
+            g = rel(run('PS')[1], F0)
+        finally:
+            mo.Model._psmix, mo.Model._seam = keep
+        self.assertGreater(g, 0.3)
         for law in (5j, np.diag([2j, 3j])):                     # labelled GIBC ie PS: refused, not EFIE
             m = mo.Model(1.3, [(1, 1), (2.5, 1)])
             m.add(S, [mo.Face('PEN', 0, 1), mo.Face('GIBC', 0, 1, 'PS', law=law)], cap)

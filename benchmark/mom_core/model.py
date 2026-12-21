@@ -618,7 +618,8 @@ class Model:
     def _rows_field(self, r, a, A, sa):
         """Field rows of set a (side sa = (sigma, tau)) against the sets in region r: PMCHWT, EFIE, MFIE, CFIE;
         PS, CPS: J row in the plus region only (E, CPS: E and n x H), M row in the minus region only (H); a
-        set at a junction edge that is not plain: both rows in both regions at 1/2 (_psmix, _roww)."""
+        set at a junction edge that is not plain (metal rims too): both rows in both regions at 1/2 (_psmix,
+        _roww)."""
         w = self._roww(A, r)
         if not w:
             return
@@ -763,11 +764,11 @@ class Model:
 
     def _psmix(self, halves):
         """PS and CPS sets with both rows (st.mix), Eq. (psmix).  One-region rows need a full test space on
-        the boundary of each region.  They stay at a plain edge: all PS halves are of one face (same plus
-        and minus regions, ie, alpha), alone (one face in parts) or with EFIE sides of PEC or PMC (metal
-        rim; CPS: PEC only).  At each other junction edge (three or more regions, opposite normals, PS
-        beside CPS, a PMCHWT, MFIE, CFIE or GIBC face) the PS sets, and the sets that plain edges join to
-        them, take the E and the H row of both regions at 1/2: half the PMCHWT rows (CPS: no n x H term)."""
+        the boundary of each region.  They stay at a plain edge: all halves are of one PS face (same plus
+        and minus regions, ie, alpha; one face in parts).  At each other junction edge (metal rim, three or
+        more regions, opposite normals, PS beside CPS, any other face) the PS sets, and the sets that plain
+        edges join to them, take the E and the H row of both regions at 1/2: half the PMCHWT rows (CPS: no
+        n x H term)."""
         par, hit = {}, set()
 
         def find(i):
@@ -775,15 +776,12 @@ class Model:
                 par[i] = i = par[par[i]]
             return i
 
-        def side(st, ie):                                      # EFIE side set of PEC or PMC: one region
-            return (st.face.ie in ('EFIE', 'PMCHWT') and st.rows == 'field' and st.mown is None
-                    and sum(s != 0 for _, s, _ in st.sides) == 1 and (st.kind == 'J' or ie == 'PS'))
         for hs in halves.values():
             ps = [c for c, _, _, _ in hs if self.sets[c].face.ie in ('PS', 'CPS')]
             for c in ps:
                 par[find(c)] = find(ps[0])
             F = {(f.plus, f.minus, f.ie, f.alpha if f.ie == 'CPS' else 0) for f in (self.sets[c].face for c in ps)}
-            if len(F) > 1 or ps and not all(c in ps or side(self.sets[c], min(F)[2]) for c, _, _, _ in hs):
+            if len(F) > 1 or ps and len(ps) < len(hs):
                 hit.update(ps)
         hit = {find(c) for c in hit}
         for c in list(par):
@@ -796,8 +794,8 @@ class Model:
         charge, so one row weight per region gives no line term.
         1. In each region the halves of the function have equal rows (_tag): each half keeps its set.
         2. Else the function takes the field row alone, E (J) or H (M), in each of its regions (PMCHWT row;
-           metal: EFIE row); no row in a region where a one-region PS half has none (metal rim: the PS face
-           selects the tested field).  A half with other rows moves to a seam set (_seam).
+           metal: EFIE row).  A half with other rows moves to a seam set (_seam).  PS halves here are mixed
+           (_psmix), so no region lacks a row.
         A function with an impedance M half keeps its sets: its row is the Gram row alone (_bcrows)."""
         out = []
         for vec in vecs:
@@ -809,9 +807,8 @@ class Model:
             if all(len(tg) == 1 for tg in tags.values()) or any(st.rows != 'field' for st, _ in hv):
                 out.append(cs)
                 continue
-            w = {r: 0.0 if 0.0 in tg else 1.0 for r, tg in tags.items()}
-            out.append([self._seam(c, {r: 1.0 for r in sd if w[r]})
-                        if sg and any(self._tag(self.sets[c], r) != w[r] for r in sd) else c
+            out.append([self._seam(c, {r: 1.0 for r in sd})
+                        if sg and any(self._tag(self.sets[c], r) != 1.0 for r in sd) else c
                         for c, sd, sg in zip(cs, sides, vec)])
         return out
 

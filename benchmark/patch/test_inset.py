@@ -15,7 +15,6 @@ import inset as ip                    # noqa: E402
 
 en, mo = ip.en, ip.mo
 FROZEN = (9.631010377370536 - 15.269910260339019j, 0.5903165713543014, 0.2289574228765849)  # cells 2 mm, k 0.195
-PS = 15.66504787812837 - 14.888727699190241j                 # Y_in [mS], PS rows, cells 2 mm, k 0.195
 
 
 class Patch(unittest.TestCase):
@@ -109,25 +108,23 @@ class Patch(unittest.TestCase):
                 self.assertLess(abs(complex(*json.load(f)[0]['yin'])/(-1e3*Y[0]) - 1), 1e-12)   # CLI --copper
 
     def test_ps(self):
-        """PS rows on the dielectric faces (--ie PS), cells 2 mm, k 0.195: frozen Y_in (rim functions: E row of
-        the air region alone; 4 x 4 form 9.63 - 15.27j, difference of first order in the cell).  Halves tested
-        by their own rows move Y_in by 0.59.  The PS matrix has the size of the 4 x 4 matrix.  CPS has n x H
-        rows: no gap."""
+        """PS and CPS rows on the dielectric faces, cells 2 mm, k 0.195: every PS face meets the PEC rim, so all
+        PS sets take the PMCHWT rows at 1/2 (Eq. psmix): Y_in of the 4 x 4 form, also with the gap.  Control:
+        one-region rows (no _psmix) move Y_in by more than 0.2."""
         r = ip.main(['--cell', '2', '--ie', 'PS', '--no-power'])[0]
         self.assertEqual(r['N'], 1586)
-        self.assertLess(abs(r['yin']/PS - 1), 1e-8)
-        self.assertTrue(0.2 < abs(r['yin']/FROZEN[0] - 1) < 0.4)
-        keep = mo.Model._seam
-        try:
-            mo.Model._seam = lambda self, c, w: c
-            y = ip.run(2.0, power=False, ie='PS')[0]['yin']
-        finally:
-            mo.Model._seam = keep
-        self.assertGreater(abs(y/PS - 1), 0.5)
+        self.assertLess(abs(r['yin']/FROZEN[0] - 1), 1e-8)
         m, g, _, _ = ip.build(2.0)
         m.parts[0][1][0] = mo.Face('PEN', 0, 1, 'CPS')
-        with self.assertRaises(ValueError):
-            m.rhs([g])
+        b, c = m.port(g)
+        self.assertLess(abs(1e3*(c @ np.linalg.solve(m.fill(), b))/FROZEN[0] - 1), 1e-8)
+        keep = mo.Model._psmix
+        try:
+            mo.Model._psmix = lambda self, halves: None
+            y = ip.run(2.0, power=False, ie='PS')[0]['yin']
+        finally:
+            mo.Model._psmix = keep
+        self.assertGreater(abs(y/FROZEN[0] - 1), 0.2)
 
     def test_plots(self):
         """Without power: same Y_in, no power; the sweep and convergence figures (needs matplotlib)."""
