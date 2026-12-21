@@ -62,11 +62,20 @@ class Wires:
         X = np.linalg.solve(Z, B)
         return X[c], X
 
-    def gain_xy(self, I, phi, pin, k=K):
-        """Gain in the plane theta = 90 deg at angles phi for node currents I (N,), input power pin."""
-        wire = np.arange(len(self.L)).repeat(self.nseg - 1)
-        q = np.zeros(len(self.L), complex)
-        np.add.at(q, wire, I*self.h[::2])                    # int I dz: triangle area = h of either half
-        F = np.exp(-1j*k*np.outer(np.cos(phi), self.x)) @ q
-        U = k**2*ETA0*np.abs(F)**2/(32*np.pi**2)
+    def current(self, I):
+        """Node z (N,) and current I (N,) per wire: list of (z, I) with the ends at 0."""
+        out, n = [], self.nseg - 1
+        for i, l in enumerate(self.L):
+            z = np.linspace(-l/2, l/2, self.nseg + 1)
+            out.append((z, np.r_[0, I[i*n:(i + 1)*n], 0]))
+        return out
+
+    def gain(self, I, rhat, pin, k=K):
+        """Gain in the directions rhat (nd, 3) for node currents I (N,), input power pin."""
+        rhat = np.atleast_2d(rhat)
+        ph = np.exp(-1j*k*(np.outer(rhat[:, 0], self.x[self.wire])[:, :, None]
+                           + rhat[:, 2, None, None]*self.zq[None]))           # (nd, H, nq)
+        q = (self.f*self.w)[None]*ph                                             # int f e^{-ik r.y} per half
+        F = q.sum(2).reshape(len(rhat), self.N, 2).sum(2) @ I                    # z component of int J e^{...}
+        U = k**2*ETA0*np.abs(F)**2*(1 - rhat[:, 2]**2)/(32*np.pi**2)
         return 4*np.pi*U/pin

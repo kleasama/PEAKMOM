@@ -2362,7 +2362,7 @@ folder & script & purpose\\
 & \code{mie.py}, \code{series.py} & Mie series; layered-sphere series.\\
 \code{pifa} & \code{conformal.py} & Conformal PIFA (Section~\ref{sec:pifa}).\\
 \code{patch} & \code{inset.py} & Inset-fed patch (Section~\ref{sec:patch}).\\
-\code{yagi} & \code{yagi.py}, \code{wire.py} & Yagi-Uda from STL; thin-wire reference (Section~\ref{sec:yagi}).\\
+\code{yagi} & \code{yagi.py}, \code{wire.py}, \code{plots.py} & Yagi-Uda from STL; thin-wire reference (Section~\ref{sec:yagi}).\\
 \code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
 & \code{model.py} & Region model (Section~\ref{sec:model}); test \code{test\_model.py}.\\
 & \code{view.py} & Mesh view (Section~\ref{sec:view}).\\
@@ -3805,9 +3805,14 @@ radome $\varepsilon_r=3$, 4 threads & 8\,651 & 0.21 & 14.5 (99.5\,\%) & 10.3 & 0
 \end{table}
 Other Python: gmsh import, wire reference. Fill on 4 threads: 3.8 times faster.
 \code{-{}-png}: mesh (radome: back half), gain in the $xy$ and $xz$ planes.
+\code{yagi/plots.py OUT} (matplotlib, 3.5\,min on 4 threads): mesh and gap; gain cuts, strips against wire and radome;
+$|I(z)|$ per element, strips (flux through the cut $z$, 5-point Gauss per crossed triangle) against wire;
+$Z_{in}$ against $n$ (40--240) and $f/f_0$ (0.9--1.1, with $S_{11}$ to 50\,$\Omega$); near $E$ in the $xy$ and $xz$ planes
+(\code{Model.region}, \code{Model.fields}).
 Test \code{yagi} (\code{test\_yagi.py}): wire $Z$ symmetric and equal to brute-force quadrature ($2\cdot10^{-4}$);
 half-wave wire $Z_{in}$; the checks of Table~\ref{tab:yagicheck}; load: $Z_{in}$ of Eq.~\eqref{eq:yagiload} equal to
 \code{Model.network} with the load ($10^{-12}$), power with load loss $10^{-10}$; radome $n_r=5$: power $10^{-4}$, reciprocity; CLI.
+Wire gain: mean over the sphere 1 ($10^{-3}$). Strip current through the gap cut $=1/Z_{in}$ ($10^{-6}$). \code{plots.py -{}-fast}: five files.
 
 \section{Fast preset against frozen}
 \label{sec:ladder}
