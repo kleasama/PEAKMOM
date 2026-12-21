@@ -889,6 +889,38 @@ class Impedance(unittest.TestCase):
                     en.block(z, St, St, 1.0, **kw)
                     np.testing.assert_allclose(z.real, R, atol=1e-13*np.abs(R).max())
 
+    def test_triplets(self):
+        """_gmat (array triplets) equals a loop over the slot-row pairs on one triangle (1e-15) for all set
+        pairs and q: film disc at a 3-region edge (sets share part of their triangles), plus a copy of one set
+        with a second slot row on two triangles (a junction row, _jslot)."""
+        import copy
+        import octants as oc
+        Ps, Ts = oc.octasphere(1)
+        up = Ps[Ts].mean(1)[:, 2] > 0
+        m = mo.Model(2.0, [(1, 1), (2.5, 1), (4, 1)])
+        for t, r in ((Ts[up], 1), (Ts[~up], 2)):
+            m.add(en.flat(Ps, t, 1), mo.Face('PEN', 0, r))
+        for su, sv in itertools.product((1, -1), (1, -1)):
+            m.add(en.flat(*oc.quarter(2, 1, su, sv), 1), mo.Face('GIBC', 1, 2, law=mo.Stack([(6, 1, 0, 0.02)])))
+        m.build()
+        sets = [A for A in m.sets if A.tri is not None]
+        B = copy.copy(sets[-1])
+        r = np.flatnonzero((B.dof != 0).any(1))[[0, -1]]
+        B.tri, B.dof = np.r_[B.tri, B.tri[r]], np.vstack([B.dof, -B.dof[r[::-1]]])
+        sets.append(B)
+        self.assertTrue(len(np.unique(B.tri)) < len(B.tri))
+        for A, C, q in itertools.product(sets, sets, range(3)):
+            M, ca, cc = m._gmat(A, C, q)
+            (_, ia, sa), (_, ic, sc) = m._space(A), m._space(C)
+            ref = np.zeros((len(ca), len(cc)))
+            tab = m._tables(A.tri)[q]
+            for i, j in itertools.product(range(len(A.tri)), range(len(C.tri))):
+                if A.tri[i] == C.tri[j]:
+                    for a, b in itertools.product(range(m.nbf), range(m.nbf)):
+                        if ia[i, a] >= 0 and ic[j, b] >= 0:
+                            ref[ia[i, a], ic[j, b]] += sa[i, a]*sc[j, b]*tab[A.tri[i], a, b]
+            np.testing.assert_allclose(mo._dense(M).real, ref, atol=1e-15*max(1, np.abs(ref).max()))
+
 
 def cap_gap(S, curved_cut=False):
     """(model, gap): PEC cap (z > 0.3) on an eps 2.5 sphere S at k0 2; gap on the first edge inside the cap,

@@ -3020,6 +3020,8 @@ $G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the
 curl, no divergence); one more stripe in the same fill (Row stripes). Incident part exact (\code{\_divn}): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
 At a rim the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there;
 it applies to closed impedance surfaces only (\code{\_closed}, per part).
+Assembly: one Gram table per triangle (\code{\_tables}), triplets in one array operation (\code{\_triplets}), $G$, $X$, $D$ and
+$G^{-1}$ cached per build. Film, level 3, flat $p=1$, $N=7680$, 4 threads: term $2.45\to1.48$\,s, fill $7.5\to6.7$\,s; $Z$ bitwise equal.
 \begin{table}[H]
 \centering
 \caption{GIBC cap film ($z>0$, thickness $t$ inward, de-embedded Stack) on a core sphere $\varepsilon_r=2.2$ against the
