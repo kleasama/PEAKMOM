@@ -122,7 +122,7 @@ def substrate_loss(m, x, g, eps, n=(24, 20, 6), order=0, threads=0):
     ax = [np.polynomial.legendre.leggauss(q) for q in n]
     pts = np.stack(np.meshgrid(*[(u + 1)/2*L for (u, _), L in zip(ax, BOX)], indexing='ij'), -1).reshape(-1, 3)
     w = np.einsum('i,j,k->ijk', *[v*L/2 for (_, v), L in zip(ax, BOX)]).ravel()
-    E, _ = m.fields(x, pts, 1, order=order, nthreads=threads, gaps=[g])
+    E, _ = m.fields(x, pts, 1, [g], order, threads)
     return 0.5*m.k0*np.imag(eps)/mo.ETA0*(w @ (np.abs(E)**2).sum(1))
 
 
@@ -142,8 +142,8 @@ def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power
         del Z
         t2 = time.time()
         I = m.current(x, g)
-        zin = -g.V/I
-        pin = -0.5*np.real(g.V*np.conj(I))
+        zin = g.V/I
+        pin = 0.5*np.real(g.V*np.conj(I))
         prad = psub = np.nan
         if power:
             rhat, w = mo.directions(16)

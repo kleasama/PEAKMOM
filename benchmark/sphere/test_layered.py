@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import layered as la                  # noqa: E402
 import mie                            # noqa: E402
+import junction as ju                 # noqa: E402
 import series as se                   # noqa: E402
 from model import Dipole, PlaneWave, Stack   # noqa: E402
 
@@ -253,6 +254,50 @@ class Forms(unittest.TestCase):
             dual = np.cross(self.RH, F['PMC'])
             self.assertLess(np.linalg.norm(dual - F['PEC']), 1e-12*np.linalg.norm(F['PEC']))
             self.assertGreater(np.linalg.norm(F['PEC']), 0.1)
+
+
+class Junction(unittest.TestCase):
+    """Coated sphere (core rc 0.6, shell eps 2.5, k0 2) with the shell cut at z = 0 (junction.py): core halves
+    PEC or IBC (Zs 30 - 30i) at the inner circle, 3-region edge at the outer circle; the series is exact.
+    Gates: far error against the series; cut against uncut (same sphere meshes, so the junction term alone);
+    reciprocity (EFIE rows); PS and CPS at the non-plain edges give the PMCHWT far field."""
+    _w = la.mo.directions()[1]
+
+    def rel(self, a, b):
+        return float(np.sqrt(self._w @ np.sum(abs(a - b)**2, 1)/(self._w @ np.sum(abs(b)**2, 1))))
+
+    def check(self, kw, nj, far, cut, rec):
+        r, r0 = ju.run(**kw), ju.run(cut=False, **kw)
+        self.assertEqual(r['junction'], nj, kw)
+        self.assertLess(r['far'], far, kw)
+        self.assertLess(self.rel(r['F'], r0['F']), cut, kw)
+        if rec:
+            self.assertLess(r['rec'], rec, kw)
+        return r
+
+    def test_flat(self):
+        """Flat p = 1, level 2 (16 edges per circle).  Measured far / cut-uncut: PEC EFIE 9.4e-2 / 1.1e-2 (level 3:
+        2.6e-2 / 1.0e-3), MFIE 0.10 / 4.4e-2, CFIE 9.7e-2 / 3.1e-2, IBC EFIE 0.11 / 1.8e-2 (level 3: 3.0e-2 /
+        2.6e-3); uncut 0.10 to 0.12.  Junction unknowns: 1 J + 1 M outer, 1 J (PEC) or 1 J + 1 M (IBC) inner."""
+        for ie, far, cut in (('EFIE', 0.12, 1.5e-2), ('MFIE', 0.13, 6e-2), ('CFIE', 0.13, 4e-2)):
+            r = self.check(dict(core_ie=ie), 48, far, cut, 1e-9 if ie == 'EFIE' else 0)
+            if ie == 'EFIE':
+                for ps in ('PS', 'CPS'):
+                    self.assertLess(self.rel(ju.run(ie=ps)['F'], r['F']), 1e-12, ps)
+        r = self.check(dict(core='ibc'), 64, 0.14, 2.5e-2, 6e-3)
+        self.assertLess(self.rel(ju.run(core='ibc', ie='PS')['F'], r['F']), 1e-12)
+
+    def test_curved(self):
+        """Curved p = 2, level 1.  Measured far / cut-uncut / reciprocity: PEC EFIE 2.0e-2 / 6.4e-4 / 8e-13, IBC
+        EFIE 2.2e-2 / 1.2e-3 / 1.0e-3 (level 2: 1.3e-3 / 1.7e-4 and 1.6e-3 / 6.1e-4)."""
+        self.check(dict(p=2, curved=True, level=1), 48, 2.5e-2, 1e-3, 1e-10)
+        self.check(dict(p=2, curved=True, level=1, core='ibc'), 64, 3e-2, 1.6e-3, 1.5e-3)
+
+    def test_cli(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(ju.main(['--level', '1', '--max-far', '0.4']), 0)
+            self.assertEqual(ju.main(['--level', '1', '--max-far', '0.1']), 1)
+        self.assertIn('N 176 junction 24 far 0.306', out.getvalue())
 
 
 if __name__ == '__main__':

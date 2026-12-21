@@ -69,6 +69,8 @@ jobs:
       - run: make curved
       # C engine benchmarks, default runs; gates: far error (measured 2.4e-2), Y_in off the reference (1 %)
       - run: python3 benchmark/sphere/layered.py --max-far 3.6e-2
+      # metal core at junction edges: curved p = 2, level 2 (measured 1.3e-3)
+      - run: python3 benchmark/sphere/junction.py --curved --p 2 --level 2 --max-far 2e-3
       - run: python3 benchmark/pifa/conformal.py
       - run: python3 benchmark/patch/inset.py --max-ref 0.03
       - run: python3 benchmark/mesh_core/mesh.py

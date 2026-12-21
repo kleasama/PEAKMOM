@@ -25,11 +25,11 @@ K = 2*np.pi
 
 
 def build(size, p=1, curved=True):
-    """Engine surface, masks (nt,) of vertical (wall, strip) and raised triangles, vertices on the feed line."""
+    """Engine surface, masks (nt,) of vertical (wall, strip) and raised triangles, mask (np,) of the feed line."""
     tri, feed = geo.sheets(size)
     P, T, mid, on = geo.weld(tri, feed)
     S = en.curved(P, T, p, mid=mid) if curved else en.flat(P, T, p)
-    return S, np.ptp(tri[:, :, 2], axis=1) > 0, tri[:, :, 2].max(1) > 0, set(on)
+    return S, np.ptp(tri[:, :, 2], axis=1) > 0, tri[:, :, 2].max(1) > 0, np.isin(np.arange(len(P)), list(on))
 
 
 def gmsh_case(size, p=1, curved=True, stl=0.1):
@@ -50,15 +50,6 @@ def gmsh_case(size, p=1, curved=True, stl=0.1):
                           ports=[dict(name='feed', faces=['ground', 'strip'])]))
 
 
-def feed(S, strip, on):
-    """Gap vector v: <f_n, E_gap> = V v_n; current into the strip v . x (edge unknowns from ground to strip)."""
-    v = np.zeros(S.N)
-    for n, (a, b, tp, tm) in enumerate(S.edge):
-        if a in on and b in on and strip[tp] != strip[tm]:
-            v[n] = (-1.0 if strip[tp] else 1.0)*S.flux[n]
-    return v
-
-
 def cut(phi, n=181):
     """Directions in the plane phi, theta from -180 to 180 deg."""
     th = np.radians(np.linspace(-180, 180, n))
@@ -72,18 +63,18 @@ def run(size=0.06, p=1, curved=True, order=0, threads=0, mesher='grid'):
     if mesher == 'gmsh':
         c = gmsh_case(size, p, curved)
         m, (fd,) = c.model()
-        v, S, up = fd.v, m.parts[0][0], c.label != [F['name'] for F in c.faces].index('ground')
+        S, up = m.parts[0][0], c.label != [F['name'] for F in c.faces].index('ground')
     else:
         S, strip, up, on = build(size, p, curved)
         m = mo.Model(K, [(1, 1)])
         m.add(S, mo.Face('PEC', 0, 0))
-        v = feed(S, strip, on)
+        fd = mo.Feed(on, ~strip, strip)                      # current from the ground into the strip
     t1 = time.time()
     Z = m.fill(order, threads)
     t2 = time.time()
-    x = en.solve(Z, v/mo.ETA0)                           # 1 V: Z x = <f, E_gap>/eta0; LU in place
+    x = en.solve(Z, m.rhs([fd]))                         # LU in place
     t3 = time.time()
-    zin = 1/(v @ x)
+    zin = fd.V/m.current(x, fd)
     pin = 0.5*np.real(1/zin)
     rhat, w = mo.directions(16)
     prad = w @ (np.abs(m.far(x, rhat, 0, order, threads))**2).sum(1)/(2*mo.ETA0)

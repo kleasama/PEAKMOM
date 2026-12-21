@@ -4,7 +4,10 @@ integral equation (ie) and, for GIBC, its law.  e^{-iwt}.
     m = Model(k0, media)                          media: (eps_r, mu_r) per region
     m.add(S, Face('PEN', plus=0, minus=1))        S: engine.flat or engine.curved surface; plus = normal side
     m.add(S2, Face('PEC', plus=1, ie='CFIE', alpha=0.5))
-    Z = m.fill(); b = m.rhs(sources); x = engine.solve(Z, b); m.far(x, rhat); m.fields(x, pts, region)
+    Z = m.fill(); b = m.rhs(src); x = engine.solve(Z, b); m.far(x, rhat, 0, sources=src); m.fields(x, pts, r, src)
+
+Sources (one list for rhs, fields, far): incident PlaneWave, Dipole (element sets), Field; ports Gap (interface),
+Feed (sheet) with I = m.current(x, port), Z_in = V/I; m.network(ports) gives Y (Z factored in place).
 
 Types (one per face; faces of one interface may differ, _groups):
   'PEN'   penetrable interface of two regions: J and M shared by the sides; PMCHWT rows.
@@ -161,7 +164,41 @@ def frame(theta, phi, pol):
     return d, np.cos(a)*th + np.sin(a)*ph
 
 
-class PlaneWave:
+class Source:
+    """Excitation protocol.  Model.rhs, far, fields and network take one list of sources and call:
+    _add_rhs(m, b, order, nthreads) (b += rows of the source), _add_fields(m, r, pts, E, H) (field of the source
+    in region r, for the total field) and _add_far(m, r, rhat, F) (far field of its known currents)."""
+
+    def _add_rhs(self, m, b, order, nthreads):
+        raise NotImplementedError
+
+    def _add_fields(self, m, r, pts, E, H):
+        return E, H
+
+    def _add_far(self, m, r, rhat, F):
+        return F
+
+
+class Incident(Source):
+    """Known field in one region (region None: Model.region of its points).  Subclasses give field(k, eta, pts)
+    and _tested(m, r, order, nthreads): <f, E>/ETA0, <f, H>, <n x f, E>/ETA0, <n x f, H> (4, ntri, nbf), tri.
+    Not in Model.far: far is the field of the surface currents."""
+    region = None
+
+    def _points(self):
+        return np.zeros((0, 3))
+
+    def _add_rhs(self, m, b, order, nthreads):
+        m._incident(b, self, order, nthreads)
+
+    def _add_fields(self, m, r, pts, E, H):
+        if m._where(self) == r:
+            e, h = self.field(m.k[r], m.eta[r], pts)
+            E, H = E + e, H + h
+        return E, H
+
+
+class PlaneWave(Incident):
     """E = e exp(ik d.r) in region (default 0)."""
 
     def __init__(self, d, e, region=0):
@@ -172,27 +209,174 @@ class PlaneWave:
         ph = np.exp(1j*k*(np.atleast_2d(r) @ self.d))[:, None]
         return self.e*ph, np.cross(self.d, self.e)/eta*ph
 
+    def _tested(self, m, r, order, nthreads):
+        Sr, tri = m._sub(r)
+        out = np.zeros((4, Sr.N), complex)
+        for rot in (False, True):
+            P = en.pw(Sr, m.k[r], self.d, rot, order, nthreads)[:, :, 0]
+            out[2*rot], out[2*rot + 1] = P @ self.e/ETA0, P @ (np.cross(self.d, self.e)/m.eta[r])
+        return out.reshape(4, len(tri), m.nbf), tri
 
-class Dipole:
-    """Electric (kind 'e', moment amp p, I l) or magnetic (kind 'm', K l) current element at r0 in region."""
+
+class Dipole(Incident):
+    """Electric (kind 'e': moment p in A m, I l) or magnetic ('m': K l, V m) current elements at points r0, times
+    amp.  r0, p: (3,) one dipole, or (n, 3) a set of elements (impressed current J dV, J dS or I dl sampled by a
+    quadrature of the caller; points off the surfaces).  region None: Model.region of the points."""
 
     def __init__(self, r0, p, kind='e', amp=1.0, region=None):
+        if kind not in ('e', 'm'):
+            raise ValueError("Dipole kind 'e' or 'm'")
         self.r0, self.p, self.kind, self.amp, self.region = (np.asarray(r0, float), np.asarray(p, complex), kind,
                                                              amp, region)
+        if self.r0.shape[-1] != 3 or self.r0.shape != self.p.shape or self.r0.ndim > 2:
+            raise ValueError('Dipole r0, p: (3,) or (n, 3)')
+
+    def _points(self):
+        return np.atleast_2d(self.r0)
 
     def field(self, k, eta, r):
-        """E, H (P, 3) of the element alone in medium (k, eta)."""
-        d = np.atleast_2d(r) - self.r0
+        """E, H (P, 3) of the elements alone in medium (k, eta)."""
+        E = H = None
+        for r0, p in zip(np.atleast_2d(self.r0), np.atleast_2d(self.p)):
+            e, h = self._one(k, eta, r, r0, p)
+            E, H = (e, h) if E is None else (E + e, H + h)
+        return E, H
+
+    def _one(self, k, eta, r, r0, p):
+        d = np.atleast_2d(r) - r0
         R = np.linalg.norm(d, axis=1)[:, None]
         u = d/R
         g = np.exp(1j*k*R)/(4*np.pi*R)
-        pu = u @ self.p
+        pu = u @ p
 
         def ee(et):
-            return 1j*k*et*self.amp*g*((1 + 1j/(k*R) - 1/(k*R)**2)*self.p
-                                       - (1 + 3j/(k*R) - 3/(k*R)**2)*pu[:, None]*u)
-        he = self.amp*g*(1j*k - 1/R)*np.cross(u, self.p)
+            return 1j*k*et*self.amp*g*((1 + 1j/(k*R) - 1/(k*R)**2)*p - (1 + 3j/(k*R) - 3/(k*R)**2)*pu[:, None]*u)
+        he = self.amp*g*(1j*k - 1/R)*np.cross(u, p)
         return (ee(eta), he) if self.kind == 'e' else (-he, ee(1/eta))   # duality, eta -> 1/eta
+
+    def _tested(self, m, r, order, nthreads):
+        """Reciprocity: the field of each function f at the points (point entry), points in chunks of STRIPE."""
+        Sr, tri = m._sub(r)
+        k, eta = m.k[r], m.eta[r]
+        pts, mom = np.atleast_2d(self.r0), np.atleast_2d(self.p)
+        nc = max(1, STRIPE//(160*Sr.N))             # 10 complex values per function and point
+        out = np.zeros((4, Sr.N), complex)
+        for rot in (False, True):
+            E = H = None
+            for c0 in range(0, len(pts), nc):
+                q = en.point(Sr, k, pts[c0:c0 + nc], order, nthreads, rot)
+                for j in range(len(pts[c0:c0 + nc])):
+                    A, G, C = (q[x][..., j] for x in ('A', 'gradPhi', 'C'))
+                    if rot:                                # n x f is not div-conforming: its edge charge
+                        G = G + m._edge_grad(tri, k, pts[c0 + j])
+                    Ef = 1j*k*eta*A + 1j*eta/k*G           # field of f as an electric current
+                    Hf = 1j*k/eta*A + 1j/(k*eta)*G         # field of f as a magnetic current, H part
+                    p = mom[c0 + j]
+                    if self.kind == 'e':                   # reciprocity
+                        e, h = self.amp*(Ef @ p), self.amp*(C @ p)
+                    else:
+                        e, h = -self.amp*(C @ p), self.amp*(Hf @ p)
+                    E, H = (e, h) if E is None else (E + e, H + h)
+            out[2*rot], out[2*rot + 1] = E/ETA0, H
+        return out.reshape(4, len(tri), m.nbf), tri
+
+
+class Field(Incident):
+    """Impressed field E, H = fn(pts) (P, 3) in region (e.g. a beam or the field of a source not in this
+    module); tested by Gauss-Legendre on the collapsed square, n points per axis (default p + 8).  The field
+    must be smooth on the triangles of the region (its sources away from them)."""
+
+    def __init__(self, fn, region=0, n=None):
+        self.fn, self.region, self.n = fn, region, n
+
+    def field(self, k, eta, r):
+        return self.fn(np.atleast_2d(r))
+
+    def _tested(self, m, r, order, nthreads):
+        return m._tested_field(r, self.fn, self.n or m.p + 8)
+
+
+class Port(Source):
+    """Delta-gap port: voltage V; current I = c . x (Model.current), input impedance V/I, Model.network."""
+    V = 1.0
+
+    def _c(self, m, r=None):
+        raise NotImplementedError
+
+
+class Gap(Port):
+    """Delta-gap port on an interface (Model.add with labels): tangential E = V delta_c nu on the PEC faces at
+    the cut c, a chain of mesh edges from vertex a to vertex b: the vertices on the straight line a b, or the
+    vertices where on(P) is true (curved cut).  Flat or curved triangles, any p.  It enters as the known
+    magnetic line current M = -n x E = V' t delta_c (t: unit tangent of the cut) with end charges
+    V' (delta_a - delta_b), sides as a mean M; ng Gauss points per cut edge.  Its line current radiates in
+    Model.far and Model.fields."""
+
+    def __init__(self, a, b, nu, V=1.0, ng=12, on=None):
+        self.a, self.b, self.nu, self.V, self.ng, self.on = (np.asarray(a, float), np.asarray(b, float),
+                                                             np.asarray(nu, float), V, ng, on)
+
+    def _add_rhs(self, m, b, order, nthreads):
+        b += m._gap_rhs(self, order, nthreads)
+
+    def _c(self, m, r=None):
+        return -m._cut(self, r)
+
+    def _add_far(self, m, r, rhat, F):
+        m._bind(self)
+        k = m.k[r]
+        for rr, sg, _ in self.sides:
+            if rr == r:
+                Lm = sg*np.exp(-1j*k*rhat @ self.x.T) @ (self.w[:, None]*self.Mt)
+                F = F - 1j*k/(4*np.pi)*np.cross(rhat, Lm)
+        return F
+
+    def _add_fields(self, m, r, pts, E, H):
+        m._bind(self)
+        k, eta = m.k[r], m.eta[r]
+        for rr, sg, _ in self.sides:
+            if rr == r:
+                d, G, dG = _green(pts, self.x, k)
+                de, _, dGe = _green(pts, np.stack([self.a, self.b]), k)
+                q = sg*self.Vp*np.array([1, -1])                                    # end charges
+                E = E - sg*np.einsum('pq,q,pqc->pc', dG, self.w, np.cross(d, self.Mt[None]))
+                H = H + 1j*k/eta*sg*G @ (self.w[:, None]*self.Mt) + 1j/(k*eta)*np.einsum('pq,q,pqc->pc', dGe, q, de)
+        return E, H
+
+
+class Feed(Port):
+    """Delta-gap port on a sheet (no interface): rows <f_n, E> = V v_n.  v_n = +-flux of the edge unknown n on the
+    cut that joins a triangle of a to one of b (+: from a to b); I = v . x.  The cut: the edges whose two
+    vertices are on (vertex mask of each part, or a function of its points P).  a, b: triangle masks over the
+    model triangles (parts in order), or functions of the triangle centroids (nt, 3)."""
+
+    def __init__(self, on, a, b, V=1.0):
+        self.on, self.a, self.b, self.V = on, a, b, V
+
+    def _v(self, m):
+        if getattr(self, 'model', None) is not m:
+            if not m._built:
+                m.build()
+            cen = m.S.x[:, :9].reshape(-1, 3, 3).mean(1)
+            A, B = (np.asarray(s(cen) if callable(s) else s, bool) for s in (self.a, self.b))
+            on = [np.asarray(self.on(S.P) if callable(self.on) else self.on, bool) for S, _, _ in m.parts]
+            v = np.zeros(m.N)
+            for st in m.sets:
+                if st.kind == 'J' and len(st.edge):            # J only (impedance faces carry RT M too)
+                    u, w, tp, tm = st.edge.T
+                    o = on[np.searchsorted(m.t0, tp[0], 'right') - 1]
+                    hit = np.flatnonzero(o[u] & o[w] & ((A[tp] & B[tm]) | (B[tp] & A[tm])))
+                    v[st.off + hit] = np.where(A[tp[hit]], 1.0, -1.0)*st.flux[hit]
+            if not v.any():
+                raise ValueError('feed: no edge unknown joins a to b on the cut')
+            self.vec, self.model = v, m
+        return self.vec
+
+    def _add_rhs(self, m, b, order, nthreads):
+        b += self.V*self._v(m)/ETA0
+
+    def _c(self, m, r=None):
+        return self._v(m)
 
 
 def _nullspace(rows, n):
@@ -304,19 +488,6 @@ def sparams(Y, z0=50.0):
     """Scattering matrix of admittance matrix Y for reference impedance z0 (ohm)."""
     E = np.eye(len(Y))
     return np.linalg.solve(E + z0*Y, E - z0*Y)
-
-
-class Gap:
-    """Delta-gap port on an interface (Model.add with labels): tangential E = V delta_c nu on the PEC faces at
-    the cut c, a chain of mesh edges from vertex a to vertex b: the vertices on the straight line a b, or the
-    vertices where on(P) is true (curved cut).  Flat or curved triangles, any p.  It enters as the known
-    magnetic line current M = -n x E = V' t delta_c (t: unit tangent of the cut) with end charges
-    V' (delta_a - delta_b), sides as a mean M; ng Gauss points per cut edge.  Input impedance -V/I,
-    I = Model.current."""
-
-    def __init__(self, a, b, nu, V=1.0, ng=12, on=None):
-        self.a, self.b, self.nu, self.V, self.ng, self.on = (np.asarray(a, float), np.asarray(b, float),
-                                                             np.asarray(nu, float), V, ng, on)
 
 
 class _Set:
@@ -1302,28 +1473,41 @@ class Model:
         ident = np.arange(1, len(tri)*self.nbf + 1, dtype=np.int32).reshape(-1, self.nbf)
         return en.Surface(x, tab, ident, len(tri)*self.nbf, self.p, self.curved, self.S.fam), tri
 
-    def _tested(self, r, src, order, nthreads):
-        """<f, E>/ETA0, <f, H>, <n x f, E>/ETA0, <n x f, H> of source src in region r: (4, ntri, nbf)."""
-        Sr, tri = self._sub(r)
-        k, eta = self.k[r], self.eta[r]
-        out = np.zeros((4, Sr.N), complex)
-        for rot in (False, True):
-            if isinstance(src, PlaneWave):
-                P = en.pw(Sr, k, src.d, rot, order, nthreads)[:, :, 0]
-                E, H = P @ src.e, P @ (np.cross(src.d, src.e)/eta)
+    def _tested_field(self, r, fn, n):
+        """<f, E>/ETA0, <f, H>, <n x f, E>/ETA0, <n x f, H> (4, ntri, nbf) of the field E, H = fn(pts) on the
+        identity surface of region r: Gauss-Legendre, n points per axis on the collapsed square (Piola: f dS =
+        J fh du); triangles in chunks of STRIPE bytes."""
+        tri = np.unique(self.slots[r][0])
+        s, w = np.polynomial.legendre.leggauss(n)
+        s, w = (s + 1)/2, w/2
+        a, c = np.meshgrid(s, s, indexing='ij')
+        u, wq = np.stack([a.ravel(), (c*(1 - a)).ravel()], 1), np.outer(w*(1 - s), w).ravel()
+        out = np.zeros((4, len(tri), self.nbf), complex)
+        nc = max(1, STRIPE//(len(u)*(96*self.nbf + 96)))
+        for t0 in range(0, len(tri), nc):
+            tt = tri[t0:t0 + nc]
+            if not self.curved:
+                from rt import RT as FRT, physical
+                val, jac = FRT(self.p).eval(u)
+                V = self.S.x[tt].reshape(-1, 3, 3)
+                f, _, _, nrm, D = physical(V, val, jac, self.nbf, self.p)
+                x = V[:, None, 0] + np.einsum('qi,tic->tqc', u, V[:, 1:] - V[:, None, 0])
+                W, nrm = wq[None]*D[:, None], np.broadcast_to(nrm[:, None], x.shape)
             else:
-                q = en.point(Sr, k, src.r0, order, nthreads, rot)
-                A, G, C = (q[x][..., 0] for x in ('A', 'gradPhi', 'C'))
-                if rot:                                    # n x f is not div-conforming: its edge charge
-                    G = G + self._edge_grad(tri, k, src.r0)
-                Ef = 1j*k*eta*A + 1j*eta/k*G               # field of f as an electric current
-                Hf = 1j*k/eta*A + 1j/(k*eta)*G             # field of f as a magnetic current, H part
-                if src.kind == 'e':                        # reciprocity
-                    E, H = src.amp*(Ef @ src.p), src.amp*(C @ src.p)
-                else:
-                    E, H = -src.amp*(C @ src.p), src.amp*(Hf @ src.p)
-            out[2*rot], out[2*rot + 1] = E/ETA0, H
-        return out.reshape(4, len(tri), self.nbf), tri
+                from basis import RT as CRT
+                from geometry import monomials
+                cf, yu, yv = _curved_frame(self.S.x[tt], u)
+                x = np.einsum('qm,tmc->tqc', monomials(u, 2), cf)
+                nr = np.cross(yu, yv)
+                nrm = nr/np.linalg.norm(nr, axis=2)[..., None]
+                val = CRT(self.p).eval(u)[0]                               # (nbf, nq, 2)
+                f = val[None, ..., :1]*yu[:, None] + val[None, ..., 1:]*yv[:, None]   # f dS/du
+                W = np.broadcast_to(wq[None], x.shape[:2])
+            E, H = (np.asarray(F, complex).reshape(x.shape) for F in fn(x.reshape(-1, 3)))
+            nf = np.cross(nrm[:, None], f)
+            for i, (g, F, s) in enumerate(((f, E, 1/ETA0), (f, H, 1), (nf, E, 1/ETA0), (nf, H, 1))):
+                out[i, t0:t0 + nc] = np.einsum('tq,taqc,tqc->ta', W, g, F)*s
+        return out, tri
 
     def _edge_grad(self, tri, k, r0, n=16):
         """Line-charge part of grad Phi of n x f at point r0, Eq. (edgeq): sum over the edges of each triangle
@@ -1367,34 +1551,107 @@ class Model:
         return np.einsum('atq,tq,tqc->tac', fdl, dG, d).reshape(-1, 3)
 
     def rhs(self, sources, order=0, nthreads=0):
-        """Right-hand side (N,) of the sources (PlaneWave, Dipole with region set, Gap)."""
+        """Right-hand side (N,) of the sources (Source: PlaneWave, Dipole, Field, Gap, Feed)."""
         if not self._built:
             self.build()
         b = np.zeros(self.N, complex)
         for src in sources:
-            if isinstance(src, Gap):
-                b += self._gap_rhs(src, order, nthreads)
-                continue
-            if not isinstance(src, (PlaneWave, Dipole)):
-                raise TypeError('source: PlaneWave, Dipole or Gap, not %s' % type(src).__name__)
-            r = src.region
-            V, tri = self._tested(r, src, order, nthreads)
-            pos = {t: i for i, t in enumerate(tri)}
-            stri, scls, sdof = self.slots[r]
-            w = self.wrhs[r][scls]                                 # (nslot, 4)
-            rows = np.einsum('sq,qsa->sa', w, V[:, [pos[t] for t in stri]])
-            d, v = sdof.ravel(), rows.ravel()
-            m = d != 0
-            np.add.at(b, np.abs(d[m]) - 1, np.sign(d[m])*v[m])
-            for a, A in enumerate(self.sets):                      # closed Stack sheets: incident E_n, H_n
-                if A.nps is not None and any(rr == r for rr, _, _ in A.sides):
-                    q = self._divn(A, src, r)*2j*self.k[r]*np.array([[ETA0/self.eta[r]], [self.eta[r]/ETA0]])
-                    ia, ib = self._npops(a)[:2]
-                    rj, rm = self._nprhs(a, q)
-                    b[ia] -= rj
-                    b[ib] -= rm
+            if not isinstance(src, Source):
+                raise TypeError('source: a Source (PlaneWave, Dipole, Field, Gap, Feed), not %s'
+                                % type(src).__name__)
+            src._add_rhs(self, b, order, nthreads)
         self._bcrows(b=b)
         return b
+
+    def _incident(self, b, src, order, nthreads):
+        """b += rows of the incident field of src in its region: tested fields times the row weights; closed
+        Stack sheets: incident E_n, H_n (Eq. npsheet)."""
+        r = self._where(src)
+        V, tri = src._tested(self, r, order, nthreads)
+        pos = {t: i for i, t in enumerate(tri)}
+        stri, scls, sdof = self.slots[r]
+        w = self.wrhs[r][scls]                                 # (nslot, 4)
+        rows = np.einsum('sq,qsa->sa', w, V[:, [pos[t] for t in stri]])
+        d, v = sdof.ravel(), rows.ravel()
+        m = d != 0
+        np.add.at(b, np.abs(d[m]) - 1, np.sign(d[m])*v[m])
+        for a, A in enumerate(self.sets):
+            if A.nps is not None and any(rr == r for rr, _, _ in A.sides):
+                q = self._divn(A, src, r)*2j*self.k[r]*np.array([[ETA0/self.eta[r]], [self.eta[r]/ETA0]])
+                ia, ib = self._npops(a)[:2]
+                rj, rm = self._nprhs(a, q)
+                b[ia] -= rj
+                b[ib] -= rm
+
+    def _where(self, src):
+        """Region of the incident source src: src.region, or the one region of all its points."""
+        if src.region is not None:
+            r = src.region
+        else:
+            rs = np.unique(self.region(src._points()))
+            if len(rs) != 1:
+                raise ValueError('source points in regions %s: give one region' % rs.tolist())
+            r = int(rs[0])
+        if not 0 <= r < len(self.k):
+            raise ValueError('source region %d: not a region of the model' % r)
+        return r
+
+    def region(self, pts, n=4):
+        """Region of each point (np,), -1 inside a body with no field.  Winding number w_r of the boundary of
+        each region r, its normals out of r (side plus: -, minus: +; a sheet cancels): w_r = 1 in a bounded r,
+        0 in an unbounded r (signed volume <= 0) and -1 out of it.  Curved triangles: n x n flat pieces of the
+        map.  A point on a surface (in the plane of a piece and inside it, or w not an integer): ValueError."""
+        if not self._built:
+            self.build()
+        X = self.S.x.reshape(self.S.nt, -1, 3)
+        if self.curved:
+            s = np.arange(n + 1)/n
+            I, J = np.meshgrid(np.arange(n + 1), np.arange(n + 1), indexing='ij')
+            ok = I + J <= n
+            uv = np.stack([s[I[ok]], s[J[ok]]], 1)
+            idx = -np.ones((n + 1, n + 1), int)
+            idx[I[ok], J[ok]] = np.arange(ok.sum())
+            sub = [(idx[i, j], idx[i + 1, j], idx[i, j + 1]) for i in range(n) for j in range(n - i)]
+            sub += [(idx[i + 1, j], idx[i + 1, j + 1], idx[i, j + 1]) for i in range(n) for j in range(n - 1 - i)]
+            from geometry import monomials
+            cf = _curved_frame(self.S.x, uv[:1])[0]
+            Y = np.einsum('qm,tmc->tqc', monomials(uv, 2), cf)
+            X = Y[:, np.array(sub)].reshape(-1, 3, 3)
+            rep = len(sub)
+        else:
+            X, rep = X[:, :3], 1
+        pm = []                                                            # (plus, minus) per triangle
+        for S, faces, lab in self.parts:
+            fl = np.array([(F.plus, F.minus) for F in faces])
+            pm.append(fl[np.zeros(S.nt, int) if lab is None else lab])
+        pm = np.concatenate(pm)
+        pm = np.repeat(pm, rep, axis=0)
+        nreg = len(self.k)
+        sgn = np.zeros((len(X), nreg))
+        for r in range(nreg):
+            sgn[:, r] = (pm[:, 1] == r).astype(float) - (pm[:, 0] == r)
+        vol = np.einsum('tc,tc->t', X[:, 0], np.cross(X[:, 1], X[:, 2])) @ sgn/6
+        pts = np.atleast_2d(np.asarray(pts, float))
+        size = np.ptp(X.reshape(-1, 3), 0).max()
+        w = np.zeros((len(pts), nreg))
+        nc = max(1, STRIPE//(200*len(X)))
+        for p0 in range(0, len(pts), nc):
+            a = X[None] - pts[p0:p0 + nc, None, None]                     # (np, nt, 3, 3)
+            la = np.linalg.norm(a, axis=3)
+            num = np.einsum('ptc,ptc->pt', a[:, :, 0], np.cross(a[:, :, 1], a[:, :, 2]))
+            den = (la[..., 0]*la[..., 1]*la[..., 2] + np.einsum('ptc,ptc->pt', a[:, :, 0], a[:, :, 1])*la[..., 2]
+                   + np.einsum('ptc,ptc->pt', a[:, :, 1], a[:, :, 2])*la[..., 0]
+                   + np.einsum('ptc,ptc->pt', a[:, :, 2], a[:, :, 0])*la[..., 1])
+            on = ((np.abs(num) <= 1e-9*la.prod(-1)) & (den <= 0)) | (la.min(-1) <= 1e-9*size)   # in a piece, at a node
+            if on.any():
+                raise ValueError('region: a point on a surface')
+            w[p0:p0 + nc] = 2*np.arctan2(num, den) @ sgn/(4*np.pi)
+        if np.abs(w - np.round(w)).max(initial=0) > 1e-6:
+            raise ValueError('region: a point on a surface')
+        inside = np.round(w) == np.where(vol > 0, 1, 0)
+        if (inside.sum(1) > 1).any():
+            raise ValueError('region: regions overlap')
+        return np.where(inside.any(1), inside.argmax(1), -1)
 
     def currents(self, x, r):
         """J, M per triangle function (n,) of the currents that radiate in region r, on its identity surface."""
@@ -1423,17 +1680,14 @@ class Model:
                     M[o:o + self.nbf] += ETA0*w
         return Sr, J, M
 
-    def far(self, x, rhat, r=0, order=0, nthreads=0, gaps=()):
-        """Far field F (nd, 3) in region r of the surface currents and gap line currents: E = F e^{ik r}/r."""
+    def far(self, x, rhat, r=0, order=0, nthreads=0, sources=()):
+        """Far field F (nd, 3) in region r of the surface currents and the known currents of the sources (Gap line
+        currents): E = F e^{ik r}/r.  Incident fields are not in F."""
         Sr, J, M = self.currents(x, r)
         F = en.far_field(Sr, self.k[r], self.eta[r], J, M, rhat, order, nthreads)
-        rhat, k = np.asarray(rhat, float).reshape(-1, 3), self.k[r]
-        for g in gaps:
-            self._bind(g)
-            for rr, sg, _ in g.sides:
-                if rr == r:
-                    Lm = sg*np.exp(-1j*k*rhat @ g.x.T) @ (g.w[:, None]*g.Mt)
-                    F = F - 1j*k/(4*np.pi)*np.cross(rhat, Lm)
+        rhat = np.asarray(rhat, float).reshape(-1, 3)
+        for s in sources:
+            F = s._add_far(self, r, rhat, F)
         return F
 
     def _bind(self, g):
@@ -1567,34 +1821,28 @@ class Model:
         return b
 
     def port(self, g, order=0, nthreads=0):
-        """Port g as (b, c): Z x = V b, current I = c . x, admittance I/V.  g: Gap (I is minus Gap current) or a
-        sheet feed with flux vector g.v."""
-        if not self._built:
-            self.build()
-        if not isinstance(g, Gap):
-            return g.rhs()/g.V, np.asarray(g.v, complex)
-        return self._gap_rhs(g, order, nthreads)/g.V, -self._cut(g)
+        """Port g (Gap or Feed) as (b, c): Z x = V b, port current I = c . x, admittance I/V."""
+        if not isinstance(g, Port):
+            raise TypeError('port: Gap or Feed, not %s' % type(g).__name__)
+        b = self.rhs([g], order, nthreads)
+        return b/g.V, g._c(self)
 
-    def network(self, ports, Z=None, loads=None, order=0, nthreads=0, keep=True):
-        """Admittance matrix Y (P, P), Y[q, p] = I_q for 1 V at port p and 0 V at the others; loads[q] (ohm or
-        None): lumped impedance in series with port q, Z += Z_L b c^T on the nonzero columns of c, in column
-        blocks of at most STRIPE bytes.  Z: the filled matrix, kept (a copy, peak 2 Z) unless keep is False (LU in
-        place, peak Z)."""
-        Z = self.fill(order, nthreads) if Z is None else np.array(Z, order='F') if keep else Z
+    def network(self, ports, Z=None, loads=None, order=0, nthreads=0):
+        """Admittance matrix Y (P, P), Y[q, p] = I_q for 1 V at port p and 0 V at the others.  loads[q] (ohm or
+        None): lumped impedance Z_L in series with port q, Y_L = (E + Y Z_L)^-1 Y.  Z (default: fill) is
+        factored in place and lost: peak memory Z."""
+        Z = self.fill(order, nthreads) if Z is None else Z
         bc = [self.port(g, order, nthreads) for g in ports]
-        nb = max(1, STRIPE//(16*self.N))
-        for (b, c), zl in zip(bc, loads or [None]*len(bc), strict=True):
-            if zl:
-                j = np.flatnonzero(c)
-                for j0 in range(0, len(j), nb):
-                    q = j[j0:j0 + nb]
-                    Z[:, q] += zl*np.outer(b, c[q])
         B, C = np.stack([b for b, _ in bc], 1), np.stack([c for _, c in bc])
-        return C @ en.solve(Z, B)
+        Y = C @ en.solve(Z, B)
+        if loads is not None and any(loads):
+            zl = np.diag([complex(z) if z else 0 for z in loads])
+            Y = np.linalg.solve(np.eye(len(Y)) + Y @ zl, Y)
+        return Y
 
     def current(self, x, g, r=None):
-        """Current through the cut of gap g along nu: total (sum of the sides), or of the currents of region r."""
-        return self._cut(g, r) @ x
+        """Port current I = V/Z_in of port g (Gap: total, or of the currents of region r)."""
+        return g._c(self, r) @ x
 
     def _cut(self, g, r=None):
         """Vector v (N,): current through the cut of gap g along nu is v . x (all sides, or those in region r)."""
@@ -1606,25 +1854,14 @@ class Model:
                 v[st.off + idx] += sum(s for rr, s, _ in st.sides if r is None or rr == r)*fl
         return v
 
-    def fields(self, x, pts, r, sources=(), order=0, nthreads=0, gaps=()):
-        """E, H (np, 3) in region r at points off the surfaces: currents, gap line currents and the sources of
-        region r."""
+    def fields(self, x, pts, r, sources=(), order=0, nthreads=0):
+        """E, H (np, 3) in region r at points off the surfaces: surface currents and the sources (incident
+        fields of region r, Gap line currents)."""
         Sr, J, M = self.currents(x, r)
         E, H = en.fields(Sr, self.k[r], self.eta[r], J, M, pts, order, nthreads)
-        k, eta, pts = self.k[r], self.eta[r], np.atleast_2d(pts)
-        for g in gaps:
-            self._bind(g)
-            for rr, sg, _ in g.sides:
-                if rr == r:
-                    d, G, dG = _green(pts, g.x, k)
-                    de, _, dGe = _green(pts, np.stack([g.a, g.b]), k)
-                    q = sg*g.Vp*np.array([1, -1])                                   # end charges
-                    E = E - sg*np.einsum('pq,q,pqc->pc', dG, g.w, np.cross(d, g.Mt[None]))
-                    H = H + 1j*k/eta*sg*G @ (g.w[:, None]*g.Mt) + 1j/(k*eta)*np.einsum('pq,q,pqc->pc', dGe, q, de)
+        pts = np.atleast_2d(pts)
         for s in sources:
-            if s.region == r:
-                e, h = s.field(self.k[r], self.eta[r], pts)
-                E, H = E + e, H + h
+            E, H = s._add_fields(self, r, pts, E, H)
         return E, H
 
 

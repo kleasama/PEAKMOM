@@ -105,25 +105,28 @@
   uses: [bench.interface, bench.impedance, bench.junctions]
   tests: [bench.model_check, bench.patch_check]
 - id: bench.source
-  is: "sources in a region: plane wave (frame), electric or magnetic dipole (n x rows: edge line term)"
-  doc: [sec:model, eq:edgeq]
-  src: [benchmark/mom_core/model.py#PlaneWave, benchmark/mom_core/model.py#Dipole, benchmark/mom_core/model.py#frame,
-        benchmark/mom_core/model.py#_edge_grad]
+  is: "sources: one list for rhs, fields, far; plane wave, element sets (Dipole), Field; Model.region"
+  doc: [sec:gap, tab:sources, eq:winding, eq:edgeq]
+  src: [benchmark/mom_core/model.py#Source, benchmark/mom_core/model.py#Incident, benchmark/mom_core/model.py#PlaneWave,
+        benchmark/mom_core/model.py#Dipole, benchmark/mom_core/model.py#Field, benchmark/mom_core/model.py#frame,
+        benchmark/mom_core/model.py#_incident, benchmark/mom_core/model.py#_tested_field,
+        benchmark/mom_core/model.py#region, benchmark/mom_core/model.py#_edge_grad]
   uses: [bench.model, bench.fields]
   tests: [bench.model_check]
   reuse: true
 - id: bench.gap
-  is: delta gap on metal (cut, known M^g, K and L by reciprocity); cut current
-  doc: [sec:model, eq:gapM, eq:gapKL, tab:gapform]
-  src: [benchmark/mom_core/model.py#Gap, benchmark/mom_core/model.py#_gap_rhs, benchmark/mom_core/model.py#_cut]
-  uses: [bench.model, api.point]
+  is: "ports (I = c . x, Z_in = V/I): Gap on an interface (known M^g), Feed on a sheet (flux)"
+  doc: [sec:gap, eq:gapM, eq:gapKL, tab:gapform, tab:sources]
+  src: [benchmark/mom_core/model.py#Port, benchmark/mom_core/model.py#Gap, benchmark/mom_core/model.py#Feed,
+        benchmark/mom_core/model.py#_gap_rhs, benchmark/mom_core/model.py#_cut]
+  uses: [bench.model, bench.source, api.point]
   tests: [bench.model_check, bench.pifa_check, bench.patch_check]
 - id: bench.network
-  is: "ports as (b, c) (Gap or sheet Feed); Y = C Z^-1 B; loads Z += Z_L b c^T by column blocks; S from Y"
+  is: "ports as (b, c); Y = C Z^-1 B (Z factored in place); series loads Y_L = (E + Y Z_L)^-1 Y; S from Y"
   doc: [sec:case, tab:network]
   src: [benchmark/mom_core/model.py#port, benchmark/mom_core/model.py#network, benchmark/mom_core/model.py#sparams]
   uses: [bench.gap, bench.port]
-  tests: [bench.case_check, bench.stl_check]
+  tests: [bench.case_check, bench.stl_check, bench.model_check]
 - id: bench.model_check
   is: ctest model; fill vs blocks, thread bits, normals, cavity, cores, interfaces, junctions, curved gap
   doc: [sec:model, tab:suites]
