@@ -49,11 +49,11 @@ class Wire(unittest.TestCase):
         I(0) on the driven wire = 1/Z_in."""
         w = ya.reference()
         W, I = w['wires'], w['I']
-        th, ph = np.linspace(0, np.pi, 181), np.linspace(0, 2*np.pi, 361)[:-1]
-        T, P = np.meshgrid(th, ph, indexing='ij')
-        r = np.stack([np.sin(T)*np.cos(P), np.sin(T)*np.sin(P), np.cos(T)], -1).reshape(-1, 3)
-        g = W.gain(I, r, w['pin']).reshape(T.shape)
-        self.assertLess(abs(np.trapezoid(g.mean(1)*np.sin(th), th)/2 - 1), 1e-3)
+        (c, wt), ph = np.polynomial.legendre.leggauss(24), np.arange(48)*np.pi/24
+        C, P = np.meshgrid(c, ph, indexing='ij')
+        q = np.sqrt(1 - C**2)
+        g = W.gain(I, np.stack([q*np.cos(P), q*np.sin(P), C], -1).reshape(-1, 3), w['pin']).reshape(C.shape)
+        self.assertLess(abs(wt @ g.mean(1)/2 - 1), 1e-3)
         self.assertAlmostEqual(10*np.log10(W.gain(I, [1, 0, 0], w['pin'])[0]), w['g_end'], 12)
         c = W.current(I)
         self.assertEqual(max(abs(v[[0, -1]]).max() for _, v in c), 0)
