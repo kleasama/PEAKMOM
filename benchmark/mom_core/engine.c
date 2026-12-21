@@ -233,13 +233,14 @@ static void flat_normal(const double *x, double *nrm) {
   for (int i = 0; i < 3; i++) nrm[i] *= l;
 }
 
-/* Operators that a coefficient set (6 complex: L, nL, K, nK, i4K, i4nK) needs. */
-static int coef_ops(const double *c) {
+/* Operators that a coefficient set (6 complex: L, nL, K, nK, i4K, i4nK) needs; id: count the identity
+   terms (they are zero unless test and source triangle are the same). */
+static int coef_ops(const double *c, int id) {
   int ops = 0;
   if (c[0] != 0 || c[1] != 0) ops |= 1;
   if (c[2] != 0 || c[3] != 0) ops |= 2;
-  if (c[4] != 0 || c[5] != 0 || c[8] != 0 || c[9] != 0) ops |= 4;
-  if (c[6] != 0 || c[7] != 0 || c[10] != 0 || c[11] != 0) ops |= 8;
+  if (c[4] != 0 || c[5] != 0 || (id && (c[8] != 0 || c[9] != 0))) ops |= 4;
+  if (c[6] != 0 || c[7] != 0 || (id && (c[10] != 0 || c[11] != 0))) ops |= 8;
   return ops;
 }
 
@@ -249,13 +250,14 @@ static int coef_ops(const double *c) {
    operators the class pairs need, then Z(i, j) += sum_op coef[r][ca][cb][op] B_op for the slots of
    both triangles.  coef (nreg, ncls, ncls, 12 + 6 n2 complex): 6 with source f into z, 6 with source
    n x f (Rs, the n x f twin of S, one more call; NULL: none) into z, then 6 with source f into each
-   z2[s], s < n2 (same call).  z (ld, *), z2[s] (ld2, *) column-major.  rows (nreg, 2; NULL: all): row
-   triangle groups [g0, g1) of each region.  rmap (NULL: identity): row of z2 of each unknown, < 0:
-   none; so z2 can be row stripes.  Returns as pmb_block. */
+   z2[s], s < n2 (same call).  z (ld, *), z2[s] (ld2, *) column-major.  rows, cols (nreg, 2; NULL: all):
+   row and source triangle groups [g0, g1) of each region.  rmap, cmap (NULL: identity): row and column
+   of z2 of each unknown, < 0: none; so z2 can be row or column stripes.  A kernel operator that only an
+   identity term needs is taken for same-triangle pairs only.  Returns as pmb_block. */
 BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, int nreg, const double *k,
                    const pmb_slots *sl, int ncls, const double *coef, int order, cplx *z,
                    cplx *const *z2, int n2, long ld, int threads, double *sec, const int *rows,
-                   const int *rmap, long ld2) {
+                   const int *rmap, long ld2, const int *cols, const int *cmap) {
   const int nbf = S->nbf, nb = nbf * nbf, nc = 12 + 6 * n2, no = 2 + n2;
   const size_t cstride = (size_t)ncls * ncls * 2 * nc;
   int status = 0;
@@ -265,33 +267,36 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
     const pmb_slots *R = sl + r;
     const double *cr = coef + r * cstride;
     if (R->n == 0) continue;
-    /* g: first slot of each triangle group; grp: group of each slot; cf, oc: coefficients and
-       operators of each class pair; w: sum_op cf_op B_op of the slot pairs of a chunk of row
-       groups, column-contiguous: w[((j nbf + b) nrs + i - g[g0]) nbf + a]. */
+    /* g: first slot of each triangle group; grp: group of each slot; cf, oc, ok: coefficients and
+       operators (ok: without the identity terms) of each class pair; w: sum_op cf_op B_op of the slot
+       pairs of a chunk of row groups, column-contiguous: w[(((j - js) nbf + b) nrs + i - g[g0]) nbf + a]. */
     int *g = malloc((size_t)(R->n + 1) * sizeof(int)), *grp = malloc((size_t)R->n * sizeof(int)), ng = 0;
-    int *oc = malloc((size_t)ncls * ncls * no * sizeof(int)), ncol = 0, *cp = NULL, *ce = NULL;
+    int *oc = malloc((size_t)2 * ncls * ncls * no * sizeof(int)), ncol = 0, *cp = NULL, *ce = NULL;
+    int *ok = oc ? oc + (size_t)ncls * ncls * no : NULL;
     cplx *cf = malloc((size_t)ncls * ncls * nc * sizeof(cplx));
-    int wn = (int)(((size_t)64 << 20) / ((size_t)R->n * nb * sizeof(cplx))); /* row slots per chunk */
     if (!g || !grp || !oc || !cf || col_index(R->n, nbf, R->dof, &ncol, &cp, &ce)) status = -1;
     for (int i = 0; i < R->n && !status; i++) {
       if (i == 0 || R->tri[i] != R->tri[i - 1]) g[ng++] = i;
       grp[i] = ng - 1;
     }
     if (!status) g[ng] = R->n;
-    for (int a = 0; a < ng; a++)
-      if (g[a + 1] - g[a] > wn) wn = g[a + 1] - g[a];
-    if (wn > R->n) wn = R->n;
     const int gb = rows ? rows[2 * r] : 0, ge = rows && rows[2 * r + 1] < ng ? rows[2 * r + 1] : ng;
-    if (!status && ge > gb && g[ge] - g[gb] < wn) wn = g[ge] - g[gb]; /* w: no more than the rows */
-    if (ge <= gb) wn = 1;
-    const size_t wsz = (size_t)wn * R->n * nb;
+    const int hb = cols ? cols[2 * r] : 0, he = cols && cols[2 * r + 1] < ng ? cols[2 * r + 1] : ng;
+    const int on = !status && ge > gb && he > hb, js = on ? g[hb] : 0, ncs = on ? g[he] - js : 1;
+    int wn = (int)(((size_t)64 << 20) / ((size_t)ncs * nb * sizeof(cplx))); /* row slots per chunk */
+    for (int a = 0; a < ng && on; a++)
+      if (g[a + 1] - g[a] > wn) wn = g[a + 1] - g[a];
+    if (on && g[ge] - g[gb] < wn) wn = g[ge] - g[gb]; /* w: no more than the rows */
+    if (!on) wn = 1;
+    const size_t wsz = (size_t)wn * ncs * nb;
     cplx *w = status ? NULL : malloc((1 + (size_t)n2) * wsz * sizeof(cplx)); /* z2[s] at w + (s + 1) wsz */
     if (!w) status = -1;
     for (int x = 0; x < no * ncls * ncls && !status; x++) { /* oc[no p]: f; + 1: n x f; + 2 + s: z2[s] */
-      oc[x] = x % no != 1 || Rs ? coef_ops(cr + 12 * (size_t)x) : 0;
+      oc[x] = x % no != 1 || Rs ? coef_ops(cr + 12 * (size_t)x, 1) : 0;
+      ok[x] = x % no != 1 || Rs ? coef_ops(cr + 12 * (size_t)x, 0) : 0;
       for (int y = 0; y < 6; y++) cf[6 * x + y] = cx(cr[12 * x + 2 * y], cr[12 * x + 2 * y + 1]);
     }
-    for (int g0 = gb, g1; g0 < ge && !status; g0 = g1) {
+    for (int g0 = gb, g1; g0 < ge && on && !status; g0 = g1) {
       g1 = g0 + 1; /* row groups of the chunk: g0 .. g1 - 1, at most wn slots */
       while (g1 < ge && g[g1 + 1] - g[g0] <= wn) g1++;
       const int nr = g1 - g0, gs = g[g0], nrs = g[g1] - gs;
@@ -306,13 +311,14 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 16)
 #endif
-        for (long q = 0; q < (long)nr * ng; q++) {
+        for (long q = 0; q < (long)nr * (he - hb); q++) {
           if (!bq || !iq) continue;
-          const int a = g0 + (int)(q % nr), b = (int)(q / nr);
+          const int a = g0 + (int)(q % nr), b = hb + (int)(q / nr);
+          const int *om = R->tri[g[a]] == R->tri[g[b]] ? oc : ok;
           int o = 0, orr = 0;
           for (int i = g[a]; i < g[a + 1]; i++)
             for (int j = g[b]; j < g[b + 1]; j++) {
-              const int *q3 = oc + no * (R->cls[i] * ncls + R->cls[j]);
+              const int *q3 = om + no * (R->cls[i] * ncls + R->cls[j]);
               o |= q3[0];
               orr |= q3[1];
               for (int s = 0; s < n2; s++) o |= q3[2 + s];
@@ -326,13 +332,13 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
                                 bq + (size_t)4 * nb, iq + (size_t)2 * nb);
           for (int i = g[a]; i < g[a + 1]; i++)
             for (int j = g[b]; j < g[b + 1]; j++) {
-              const int pc = R->cls[i] * ncls + R->cls[j], oo = oc[no * pc], orot = oc[no * pc + 1];
-              int o2 = 0;
+              const int pc = R->cls[i] * ncls + R->cls[j], oo = om[no * pc], orot = om[no * pc + 1];
+              int o2 = oc[no * pc] | oc[no * pc + 1];
               for (int s = 0; s < n2; s++) o2 |= oc[no * pc + 2 + s];
-              if (!oo && !orot && !o2) continue;
+              if (!o2) continue;
               const cplx *f = cf + (size_t)nc * pc;
               for (int bb = 0; bb < nbf; bb++) {
-                cplx *d = w + (((size_t)j * nbf + bb) * nrs + i - gs) * nbf;
+                cplx *d = w + (((size_t)(j - js) * nbf + bb) * nrs + i - gs) * nbf;
                 for (int aa = 0; aa < nbf; aa++) {
                   const size_t e = aa + (size_t)nbf * bb;
                   cplx sum = 0;
@@ -346,7 +352,7 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
                   if (orot & 8) sum += f[11] * iq[3 * nb + e];
                   d[aa] = sum;
                   for (int s = 0; s < n2; s++) {
-                    const int os = oc[no * pc + 2 + s];
+                    const int os = om[no * pc + 2 + s];
                     const cplx *fs = f + 12 + 6 * s;
                     cplx s2 = 0;
                     for (int y = 0; y < 4; y++)
@@ -374,21 +380,22 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
             const int b = grp[ce[x0] / nbf];
             x1 = x0 + 1;
             while (x1 < cp[col + 1] && grp[ce[x1] / nbf] == b) x1++;
+            if (b < hb || b >= he) continue;
             for (int i = g[a]; i < g[a + 1]; i++) {
               const int *di = R->dof + (size_t)i * nbf;
               for (int x = x0; x < x1; x++) {
                 const int j = ce[x] / nbf, v = R->dof[ce[x]];
                 const int pc = R->cls[i] * ncls + R->cls[j];
                 const int *q = oc + no * pc;
-                const cplx *d = w + ((size_t)ce[x] * nrs + i - gs) * nbf;
+                const cplx *d = w + (((size_t)ce[x] - (size_t)js * nbf) * nrs + i - gs) * nbf;
                 if (q[0] || q[1])
                   for (int aa = 0; aa < nbf; aa++) {
                     const int u = di[aa];
                     if (u) zc[abs(u) - 1] += (u > 0) == (v > 0) ? d[aa] : -d[aa];
                   }
                 for (int s = 0; s < n2; s++) {
-                  if (!q[2 + s]) continue;
-                  cplx *zc2 = z2[s] + (size_t)ld2 * (size_t)col;
+                  if (!q[2 + s] || (cmap && cmap[col] < 0)) continue;
+                  cplx *zc2 = z2[s] + (size_t)ld2 * (size_t)(cmap ? cmap[col] : col);
                   const cplx *d2 = d + (s + 1) * wsz;
                   for (int aa = 0; aa < nbf; aa++) {
                     const int u = di[aa], m = !u ? -1 : rmap ? rmap[abs(u) - 1] : abs(u) - 1;
@@ -409,6 +416,96 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
     free(w);
     free(cp);
     free(ce);
+  }
+  return status;
+}
+
+/* Sparse LU of a real matrix G (n, n), Pr G Pc = L U: L, U column-compressed (L unit diagonal, stored or
+   not), ud: diagonal of U; (Pr y)[pr[i]] = y[i], (Pc w)[i] = w[pc[i]]. */
+typedef struct {
+  int n;
+  const int *lp, *li;
+  const double *lx;
+  const int *up, *ui;
+  const double *ux, *ud;
+  const int *pr, *pc;
+} pmb_lu;
+
+/* x = G^-1 y; y, x (n) with strides sy, sx (x may be y); w: scratch (n). */
+static void lu_solve(const pmb_lu *f, const cplx *y, size_t sy, cplx *x, size_t sx, cplx *w) {
+  const int n = f->n;
+  for (int i = 0; i < n; i++) w[f->pr[i]] = y[i * sy];
+  for (int j = 0; j < n; j++) {
+    const cplx v = w[j];
+    for (int p = f->lp[j]; p < f->lp[j + 1]; p++)
+      if (f->li[p] != j) w[f->li[p]] -= f->lx[p] * v;
+  }
+  for (int j = n - 1; j >= 0; j--) {
+    const cplx v = w[j] / f->ud[j];
+    w[j] = v;
+    for (int p = f->up[j]; p < f->up[j + 1]; p++)
+      if (f->ui[p] != j) w[f->ui[p]] -= f->ux[p] * v;
+  }
+  for (int i = 0; i < n; i++) x[i * sx] = w[f->pc[i]];
+}
+
+/* b (ld, nrhs) = G^-1 b in place; threads take columns.  0 or -1 (no memory). */
+BENCH int pmb_gsolve(const pmb_lu *f, int nrhs, cplx *b, long ld, int threads) {
+  int status = 0;
+  set_threads(threads);
+#ifdef _OPENMP
+#pragma omp parallel reduction(| : status)
+#endif
+  {
+    cplx *w = malloc((size_t)f->n * sizeof(cplx));
+    if (!w) status |= -1;
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic, 4)
+#endif
+    for (int c = 0; c < nrhs; c++)
+      if (w) lu_solve(f, b + (size_t)ld * c, 1, b + (size_t)ld * c, 1, w);
+    free(w);
+  }
+  return status;
+}
+
+/* z[row r, off[t] + j] += c[t] (zm[r, moff .. moff + n) G^-1 X)_j for the nr rows of zm (ldm, *), t < nt;
+   G symmetric (f), X (n, n) row-compressed real; rows (NULL: r): row of z (ld, *) of each row of zm; c
+   (nt complex as re, im).  Threads take blocks of rows; each row is its own sum.  0 or -1. */
+BENCH int pmb_project(const pmb_lu *f, const int *xp, const int *xi, const double *xx, int nr,
+                      const cplx *zm, long ldm, long moff, const int *rows, cplx *z, long ld, int nt,
+                      const int *off, const double *c, int threads) {
+  const int n = f->n, blk = 16;
+  int status = 0;
+  set_threads(threads);
+#ifdef _OPENMP
+#pragma omp parallel reduction(| : status)
+#endif
+  {
+    cplx *w = malloc((size_t)n * (blk + 2) * sizeof(cplx));
+    if (!w) status |= -1;
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic, 1)
+#endif
+    for (int r0 = 0; r0 < nr; r0 += blk) {
+      if (!w) continue;
+      const int nb = r0 + blk > nr ? nr - r0 : blk;
+      cplx *t = w + (size_t)n * blk, *o = w; /* o[j blk + q]: row r0 + q */
+      memset(o, 0, (size_t)n * blk * sizeof(cplx));
+      for (int q = 0; q < nb; q++) {
+        lu_solve(f, zm + (r0 + q) + (size_t)ldm * moff, (size_t)ldm, t, 1, t + n);
+        for (int i = 0; i < n; i++)
+          for (int p = xp[i]; p < xp[i + 1]; p++) o[(size_t)xi[p] * blk + q] += xx[p] * t[i];
+      }
+      for (int k = 0; k < nt; k++) {
+        const cplx ck = cx(c[2 * k], c[2 * k + 1]);
+        for (int j = 0; j < n; j++) {
+          cplx *zc = z + (size_t)ld * (size_t)(off[k] + j);
+          for (int q = 0; q < nb; q++) zc[rows ? rows[r0 + q] : r0 + q] += ck * o[(size_t)j * blk + q];
+        }
+      }
+    }
+    free(w);
   }
   return status;
 }

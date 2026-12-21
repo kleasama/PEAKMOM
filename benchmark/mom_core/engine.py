@@ -45,7 +45,8 @@ def _load():
         f = os.path.join(d, 'peakmom_bench' + ext)
         if os.path.isfile(f):
             lib = ct.CDLL(f)
-            for name in ('pmb_block', 'pmb_fill', 'pmb_pw', 'pmb_far', 'pmb_near', 'pmb_point', 'pmb_threads'):
+            for name in ('pmb_block', 'pmb_fill', 'pmb_pw', 'pmb_far', 'pmb_near', 'pmb_point', 'pmb_threads',
+                         'pmb_gsolve', 'pmb_project'):
                 getattr(lib, name).restype = _I
             return lib
     raise FileNotFoundError('peakmom_bench' + ext + ' (make build)')
@@ -222,13 +223,13 @@ def block(Z, T, S, k, order=0, r0=0, c0=0, iK=0, inK=0, nthreads=0, **coef):
     return tuple(sec)
 
 
-def fill(Z, S, k, slots, coef, order=0, nthreads=0, R=None, Z2=None, rows=None, rmap=None):
+def fill(Z, S, k, slots, coef, order=0, nthreads=0, R=None, Z2=None, rows=None, rmap=None, cols=None, cmap=None):
     """Region fill: Z += blocks of every region r at k[r] over its slots (tri, cls, dof (n, nbf)) sorted
     by triangle, with coef (nreg, ncls, ncls, 6, 12 + 6 n2) for L, nL, K, nK, i4K, i4nK of source f, then
     of source n x f (R = rotated(S)), then of source f into each Z2[s] (Z2: one array or a list of n2;
-    same pair calls).  rows (nreg, 2): row triangle groups [g0, g1) per region (None: all).  rmap (N,): row
-    of Z2 of each unknown, < 0: none (None: identity); Z2 are then row stripes (n2, N).  Returns (pair s,
-    assembly s)."""
+    same pair calls).  rows, cols (nreg, 2): row and source triangle groups [g0, g1) per region (None: all).
+    rmap, cmap (N,): row and column of Z2 of each unknown, < 0: none (None: identity); Z2 are then row or
+    column stripes.  Returns (pair s, assembly s)."""
     if not (Z.flags.f_contiguous and Z.dtype == complex):
         raise ValueError('Z must be complex, Fortran order')
     Z2 = [] if Z2 is None else [Z2] if isinstance(Z2, np.ndarray) else list(Z2)
@@ -240,24 +241,71 @@ def fill(Z, S, k, slots, coef, order=0, nthreads=0, R=None, Z2=None, rows=None, 
     if cf.shape[-1] > nc:
         cf = cf[..., :nc]
     cf = np.concatenate([cf, np.zeros(cf.shape[:-1] + (nc - cf.shape[-1],), complex)], -1)
-    if rmap is not None:
-        rmap = np.ascontiguousarray(rmap, np.int32)
-    n2 = Z.shape[0] if rmap is None else int(rmap.max()) + 1
+    need = []
+    for m in (rmap, cmap):
+        if m is not None and len(m) != Z.shape[0]:
+            raise ValueError('rmap, cmap: one entry per unknown')
+        need.append(Z.shape[0] if m is None else int(np.max(m)) + 1)
+    rmap, cmap = (None if m is None else np.ascontiguousarray(m, np.int32) for m in (rmap, cmap))
     ld2 = Z2[0].shape[0] if Z2 else Z.shape[0]
     for z in Z2:
-        if not (z.flags.f_contiguous and z.dtype == complex and z.shape[1] == Z.shape[1] and z.shape[0] >= n2
-                and z.shape[0] == ld2 and (rmap is None or len(rmap) == Z.shape[0])):
-            raise ValueError('Z2 must be complex, Fortran order, (rows of rmap, columns of Z)')
-    if rows is not None:
-        rows = np.ascontiguousarray(rows, np.int32).reshape(len(slots), 2)
+        if not (z.flags.f_contiguous and z.dtype == complex and z.shape[0] == ld2 and z.shape[0] >= need[0]
+                and z.shape[1] >= need[1]):
+            raise ValueError('Z2 must be complex, Fortran order, (rows of rmap, columns of cmap)')
+    rows, cols = (None if q is None else np.ascontiguousarray(q, np.int32).reshape(len(slots), 2)
+                  for q in (rows, cols))
     c = np.ascontiguousarray(np.stack([cf.real, cf.imag], -1), np.float64)
     sec = (_D*2)()
     tw = None if R is None else ct.byref(R.c)
     zp = (_P*max(1, len(Z2)))(*[z.ctypes.data for z in Z2])
     _check(LIB.pmb_fill(ct.byref(_ENTRIES), ct.byref(S.c), tw, _I(len(slots)), _ptr(kk), arr, _I(cf.shape[1]),
                         _ptr(c), _I(order), _ptr(Z), zp, _I(len(Z2)), _L(Z.shape[0]), _I(nthreads), sec,
-                        _ptr(rows), _ptr(rmap), _L(ld2)), 'fill')
+                        _ptr(rows), _ptr(rmap), _L(ld2), _ptr(cols), _ptr(cmap)), 'fill')
     return tuple(sec)
+
+
+class _Lu(ct.Structure):
+    _fields_ = [('n', _I)] + [(n, _P) for n in ('lp', 'li', 'lx', 'up', 'ui', 'ux', 'ud', 'pr', 'pc')]
+
+
+class Gram:
+    """Sparse LU of a real symmetric matrix G (scipy sparse) for the engine: solve and project run in
+    threads, one right-hand side or row per task."""
+
+    def __init__(self, G):
+        import scipy.sparse as sp
+        import scipy.sparse.linalg as sl
+        G = sp.csc_matrix(G)
+        lu = sl.splu(sp.csc_matrix((np.ascontiguousarray(G.data.real, float), G.indices, G.indptr), G.shape))
+        L, U = lu.L.tocsc(), lu.U.tocsc()
+        self.n = G.shape[0]
+        self._keep = [np.ascontiguousarray(a, t) for a, t in (
+            (L.indptr, np.int32), (L.indices, np.int32), (L.data, float), (U.indptr, np.int32),
+            (U.indices, np.int32), (U.data, float), (U.diagonal(), float), (lu.perm_r, np.int32),
+            (lu.perm_c, np.int32))]
+        self.c = _Lu(self.n, *map(_ptr, self._keep))
+
+    def solve(self, B, nthreads=0):
+        """G^-1 B for B (n,) or (n, m), complex; B is kept."""
+        A = np.asarray(B)
+        X = np.array(A.reshape(self.n, -1), complex, order='F')
+        _check(LIB.pmb_gsolve(ct.byref(self.c), _I(X.shape[1]), _ptr(X), _L(max(1, self.n)), _I(nthreads)), 'gsolve')
+        return X.reshape(A.shape)
+
+    def project(self, X, Zm, moff, Z, terms, rows=None, nthreads=0):
+        """Z[rows, off + j] += c (Zm[:, moff:moff + n] G^-1 X)_j for each (off, c) in terms; X (n, n) scipy
+        sparse, real; Zm, Z complex, Fortran order; rows: row of Z of each row of Zm (None: the same)."""
+        X = X.tocsr()
+        xp, xi, xx = (np.ascontiguousarray(a, t) for a, t in ((X.indptr, np.int32), (X.indices, np.int32),
+                                                               (X.data.real, float)))
+        if not all(a.flags.f_contiguous and a.dtype == complex for a in (Zm, Z)):
+            raise ValueError('Zm, Z must be complex, Fortran order')
+        rows = None if rows is None else np.ascontiguousarray(rows, np.int32)
+        off = np.array([o for o, _ in terms], np.int32)
+        c = np.array([[complex(v).real, complex(v).imag] for _, v in terms])
+        _check(LIB.pmb_project(ct.byref(self.c), _ptr(xp), _ptr(xi), _ptr(xx), _I(Zm.shape[0]), _ptr(Zm),
+                               _L(Zm.shape[0]), _L(moff), _ptr(rows), _ptr(Z), _L(Z.shape[0]), _I(len(terms)),
+                               _ptr(off), _ptr(c), _I(nthreads)), 'project')
 
 
 def pw(S, k, dirs, rot=False, order=0, nthreads=0):
