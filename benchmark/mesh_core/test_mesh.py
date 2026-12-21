@@ -194,9 +194,11 @@ class Pifa(unittest.TestCase):
         faces at h/2; Zin within 5 % of the grid mesh at size 0.03 (both tend to 7.9 + 8.1j at 0.015)."""
         c = cf.gmsh_case(0.06, 1, True)
         m, (fd,) = c.model()
-        self.assertIsInstance(fd, ca.Feed)
-        self.assertAlmostEqual(np.abs(fd.v).sum(), np.count_nonzero(fd.v), 12)     # curved: Piola flux 1 per edge
-        self.assertAlmostEqual(np.abs(cf.gmsh_case(0.06, 1, False).model()[1][0].v).sum(), cf.geo.FEED[1], 12)
+        self.assertIsInstance(fd, mo.Feed)
+        v = m.port(fd)[1]
+        self.assertAlmostEqual(np.abs(v).sum(), np.count_nonzero(v), 12)           # curved: Piola flux 1 per edge
+        m, (fd,) = cf.gmsh_case(0.06, 1, False).model()
+        self.assertAlmostEqual(np.abs(m.port(fd)[1]).sum(), cf.geo.FEED[1], 12)
         names = [F['name'] for F in c.faces]
         g = np.unique(c.T[c.label == names.index('ground')])
         rad = np.hypot(c.P[g, 0], c.P[g, 2] + cf.geo.RC)
@@ -270,11 +272,12 @@ class Box(unittest.TestCase):
         ports = [dict(q, faces=[f - 1 for f in q['faces']]) for q in c.ports]
         m2, f2 = ca.Case(c.P, c.T[top], c.label[top] - 1, c.k0, c.p, c.regions[:1], faces, ports).model()
         self.assertIsInstance(g[0], mo.Gap)
-        self.assertIsInstance(f2[0], ca.Feed)
+        self.assertIsInstance(f2[0], mo.Feed)
         Z = m.fill()
+        y = m.current(np.linalg.solve(Z, m.rhs(g)), g[0])/g[0].V
         Y, Y2 = m.network(g, Z)[0, 0], m2.network(f2)[0, 0]
         self.assertGreater(Y.real, 0)
-        self.assertLess(abs(Y + m.current(np.linalg.solve(Z, m.rhs(g)), g[0])/g[0].V), 1e-12*abs(Y))
+        self.assertLess(abs(Y - y), 1e-12*abs(Y))
         self.assertLess(abs(Y - Y2), 1e-10*abs(Y2))
 
     def test_checks(self):

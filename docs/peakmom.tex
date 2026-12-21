@@ -2400,7 +2400,7 @@ step & section & content\\
 2 & \ref{sec:model}, \ref{sec:rows} & regions, faces, unknowns; rows of $Z$ and the fill\\
 3 & \ref{sec:junction}, \ref{sec:interface} & edges where sets meet; one surface with metal\\
 4 & \ref{sec:impedance} & IBC, GIBC, open sheet, mean + sheet film, Stack, normal polarisation\\
-5 & \ref{sec:gap} & gaps (sources) and ports\\
+5 & \ref{sec:gap} & sources (plane wave, dipole sets, fields), gaps and feeds\\
 6 & \ref{sec:case}, \ref{sec:stl}, \ref{sec:view} & case files and network; STL to case; mesh view\\
 \midrule
  & & checks close sections \ref{sec:rows}--\ref{sec:stl}\\
@@ -2492,8 +2492,8 @@ Placement, from the regions: side (one region $-1$), wall (two regions), sheet (
 \code{FORMS} maps (type, law, placement, \code{ie}) to the builder of the current sets; \code{ROWS} maps the
 row kind of a set to its coefficient rows. A new formulation is one builder and one \code{FORMS} entry (one
 \code{ROWS} entry if its rows are new); \code{pmb\_fill} is generic. A key not in \code{FORMS} is refused. Bad input
-(face, interface, gap, layered spec, mesh case) raises \code{ValueError}; a source that is not \code{PlaneWave},
-\code{Dipole} or \code{Gap} raises \code{TypeError}.
+(face, interface, gap, layered spec, mesh case) raises \code{ValueError}; a source that is not a \code{Source}
+(Table~\ref{tab:sources}) raises \code{TypeError}.
 \begin{table}[H]
 \centering
 \caption{\code{FORMS}: current sets and rows (set types: Table~\ref{tab:interface}).}\label{tab:forms}
@@ -3121,8 +3121,41 @@ The sheet error at mid radius is the radial offset, not curvature (Table~\ref{ta
 level 1): $1.3\times10^{-3}$, 5 times the run time; at strong loss ($\sigma=2$, $t=0.05$) the kernel refuses the
 lossy region (status 2).
 
-\section{Gaps and ports}
+\section{Sources and ports}
 \label{sec:gap}
+Every excitation is a \code{Source}. \code{rhs}, \code{fields} and \code{far} take one list of sources; each
+source adds its rows, its field in a region (total field) and the far field of its known currents
+(Table~\ref{tab:sources}). An incident source acts in one region. A port (\code{Port}) has a voltage $V$ and a
+current $I=\vc c\cdot\vc x$ (\code{current}): $Z_{in}=V/I$, $P_{in}=\tfrac12\Re(VI^*)$, for all ports.
+\begin{table}[H]
+\centering
+\caption{Sources: rows; what \code{fields} and \code{far} add.}\label{tab:sources}
+\small
+\begin{tabular}{@{}p{33mm}p{56mm}p{22mm}p{30mm}@{}}
+\toprule
+class & rows & \code{fields}; \code{far} & check\\
+\midrule
+\code{PlaneWave(d, e, region=0)} & \code{pw} entry, row weights (Eq.~\eqref{eq:rows}) & incident; --- & series\\
+\code{Dipole(r0, p, kind, amp, region)} & element set of $n$ points: \code{point} entry by reciprocity, Eq.~\eqref{eq:edgeq}; points in chunks of \code{STRIPE} & incident; --- & set = sum of dipoles ($10^{-15}$)\\
+\code{Field(fn, region=0, n)} & $\vc E$, $\vc H=$ \code{fn(pts)}: Gauss-Legendre $n\times n$ on the collapsed square ($n=p+8$) & \code{fn}; --- & = \code{pw} ($3\cdot10^{-14}$); = \code{point} ($2\cdot10^{-9}$, $n=p+14$)\\
+\code{Gap(a, b, nu, V, ng, on)} & interface, Eq.~\eqref{eq:gapKL}; $I=-$(current along $\hat{\boldsymbol\nu}$) & line current; line current & Table~\ref{tab:network}\\
+\code{Feed(on, a, b, V)} & sheet: $\vc b=V\vc v/\eta_0$, $I=\vc v\cdot\vc x$; $v_n$: flux of unknown $n$ from triangles $a$ to $b$ on the cut & ---; --- & = Gap, $a$ on the $\hat{\boldsymbol\nu}$ side ($10^{-10}$)\\
+\bottomrule
+\end{tabular}
+\end{table}
+\code{Dipole} and \code{Field} are the impressed sources: an impressed current $\vc J$ or $\vc M$ is a
+\code{Dipole} set with moments $\vc J\,dV$ (or $dS$, $dl$) at the points of a caller quadrature; any other field
+is a \code{Field}. A \code{Dipole} with \code{region=None} takes its region from its points
+(\code{Model.region}): winding number of the boundary of each region $r$, normals out of $r$,
+\begin{equation}
+w_r(\vc x)=\frac{1}{4\pi}\sum_T s_r(T)\,\Omega_T(\vc x),\qquad s_r=[T^-=r]-[T^+=r],\qquad
+\tan\frac{\Omega_T}{2}=\frac{\vc a\cdot(\vc b\times\vc c)}{abc+(\vc a\cdot\vc b)c+(\vc b\cdot\vc c)a+(\vc c\cdot\vc a)b},
+\label{eq:winding}
+\end{equation}
+$\vc a$, $\vc b$, $\vc c$: vertices of $T$ minus $\vc x$. $\vc x$ is in $r$ if $w_r=1$ (bounded $r$, signed volume
+$>0$) or $w_r=0$ (unbounded $r$); in no region: $-1$ (a body with no field). A sheet cancels; curved
+triangles: $4\times4$ flat pieces of the map. A point on a surface is refused.
+
 Gap (\code{Gap(a, b, nu, V, on=None)}): on the PEC faces the tangential field is
 $\vc e_g=V\delta_c\hat{\boldsymbol\nu}$ on the cut $c$, a chain of mesh edges from vertex $\vc a$ to vertex
 $\vc b$: the vertices on the line $\vc a\vc b$, or where \code{on(P)} is true (curved cut); $\hat{\boldsymbol\nu}$
@@ -3147,8 +3180,8 @@ sinh rule along the far edge; \code{\_self\_pot}), as the curved point entry is 
 $\tfrac12\tau\sigma\langle\vc f_m,\vc e_g\rangle=\pm\tfrac12Vw_m$ on the unknowns across the cut ($w_m$: flux);
 $\vc J_1$ and $\vc J_2$ each keep $\tfrac12$ ($\bar{\vc J}$ has no unknown across the cut). GIBC film
 (mean + sheet, Eq.~\eqref{eq:msheet}): the $\vc J_s$ row keeps $\tfrac12$ (side $a$), the mean rows none. Port:
-$I=\int_c\hat{\boldsymbol\nu}\cdot\sum_X\sum_r\sigma_X(r)\vc J_X\,dl$ ($\vc J_1+\vc J_2$; film: $\vc J_s$), $Z_{in}=-V/I$, $P_{in}=-\tfrac12\Re(VI^*)$. \code{far} and
-\code{fields} add the line current (\code{gaps=}).
+$I=-\int_c\hat{\boldsymbol\nu}\cdot\sum_X\sum_r\sigma_X(r)\vc J_X\,dl$ ($\vc J_1+\vc J_2$; film: $\vc J_s$), $Z_{in}=V/I$. \code{far} and
+\code{fields} add the line current (the gap in their sources).
 The two forms give different gap currents at $Z\to0$ (Table~\ref{tab:gapform}, mean + sheet forced): both radiate the
 same power and both converge. Metal ($c<1$, copper) takes the shielding form, so its gap equals the PEC gap at $Z\to0$.
 Test \code{model}: curved gap (PEC cap, cut on a cap edge): mid nodes on the chords equal flat ($10^{-7}$);
@@ -3192,7 +3225,7 @@ file & entry & content\\
 \bottomrule
 \end{tabular}
 \end{table}
-\code{Case.model()} gives the \code{Model} and its \code{Gap}s. Faces of one region pair with a \code{PEN}
+\code{Case.model()} gives the \code{Model} and its ports (\code{Gap}, \code{Feed}). Faces of one region pair with a \code{PEN}
 face form one interface (system T); faces with equal properties form one part. Parts share no unknowns: an edge of two parts
 is a junction. \code{junctions()} lists these edges; the model joins them (Eq.~\eqref{eq:junction}).
 A port given by its faces on a sheet part gives a \code{Feed} (Table~\ref{tab:stl}). Network (\code{Model.network}, Table~\ref{tab:network}): each port as $(\vc b,\vc c)$ with
@@ -3204,10 +3237,10 @@ $Z\vc x=V\vc b$, $I=\vc c\cdot\vc x$.
 \toprule
 item & rule & check\\
 \midrule
-\code{port(g)} & Gap: $\vc b$ = right-hand side for $V=1$ (Eq.~\eqref{eq:gapKL}), $\vc c\cdot\vc x=-I$ (\code{current}); Feed: $\vc b=\vc v/\eta_0$, $\vc c=\vc v$ & $Y_{11}=I/V$ ($10^{-12}$)\\
+\code{port(g)} & $\vc b$ = right-hand side for $V=1$ (Table~\ref{tab:sources}), $\vc c\cdot\vc x=I$ (\code{current}) & $Y_{11}=I/V$ ($10^{-12}$)\\
 Gap = delta gap & air in a cube with a PEC top: interface Gap $Y$ = free-sheet Feed $Y$ & $10^{-10}$\\
-$Y$ & $Y_{qp}=\vc c_q\cdot Z^{-1}\vc b_p$ (others shorted) & $Y_{12}=Y_{21}$\\
-load & series $Z_L$ at port $q$: $Z\mathrel{+}=Z_L\vc b_q\vc c_q^{\mathsf T}$, nonzero columns of $\vc c_q$ in blocks $\le$ \code{STRIPE}; \code{keep=False}: peak $Z$ (a kept $Z$: $2Z$) & $=Y_{11}-Y_{12}Y_{21}/(Y_{22}+Z_L^{-1})$\\
+$Y$ & $Y_{qp}=\vc c_q\cdot Z^{-1}\vc b_p$ (others shorted); $Z$ factored in place: peak $Z$ & $Y_{12}=Y_{21}$\\
+load & series $Z_L=\mathrm{diag}(z_q)$: $I=Y(V-Z_LI)$, $Y_L=(E+YZ_L)^{-1}Y$; no change to $Z$ & $=$ solve of $Z+z\vc b\vc c^{\mathsf T}$ ($10^{-12}$)\\
 \code{sparams(Y, z0)} & $S=(E+z_0Y)^{-1}(E-z_0Y)$ & $S=S^{\mathsf T}$, $\|S\|<1$, $S_{11}=\frac{Z_{in}-z_0}{Z_{in}+z_0}$\\
 \bottomrule
 \end{tabular}
@@ -3287,7 +3320,7 @@ from an STL of level-3 icospheres, snapped; mesh time below 0.5\,s. Far-field er
 $3.9\cdot10^{-2}$; curved $p=1$: $9.8\cdot10^{-3}$; curved $p=2$, $n=6$: $1.6\cdot10^{-3}$.
 Test \code{mesh\_gmsh} (\code{test\_mesh.py}; skipped without gmsh): these errors; orientation from a
 reversed STL; size against $n$; mid nodes on the facets; port line and its right-hand side against a
-\code{Gap}; interface Gap $Y$ = sheet Feed $Y$, $Y=-I/V$; open boundary fatal; junctions of Table~\ref{tab:junction}; CLI.
+\code{Gap}; interface Gap $Y$ = sheet Feed $Y$, $Y=I/V$; open boundary fatal; junctions of Table~\ref{tab:junction}; CLI.
 
 \section{Mesh view}
 \label{sec:view}
@@ -3559,7 +3592,7 @@ Test \code{wizard} (\code{test\_wizard.py}): spec conversion, results against th
 \label{sec:pifa}
 \code{pifa/conformal.py}: the PIFA of Table~\ref{tab:cv-pifa} as one PEC sheet face (EFIE) of the region
 model, flat (planar entries) or curved triangles. Wall and feed strip join the sheets at junctions. Delta
-gap $V=1$: $Z\vc x=V\vc v/\eta_0$, $v_n$ the flux of unknown $n$ from ground to strip;
+gap $V=1$ (\code{Feed}, ground to strip): $Z\vc x=V\vc v/\eta_0$, $v_n$ the flux of unknown $n$ from ground to strip;
 $Z_{in}=V/(\vc v\cdot\vc x)$. Gain $4\pi|\vc F|^2/(2\eta_0P_{in})$ from \code{far}; power check by a
 $16\times32$ product rule. \code{-{}-png}: mesh, gain cuts $\phi=0,90^\circ$, gain change against the last run.
 \begin{table}[H]

@@ -26,9 +26,14 @@ class Pifa(unittest.TestCase):
             self.assertEqual((r['N'], r['junction_rows']), ((114, 5) if p == 1 else (400, 5)))
 
     def test_feed(self):
+        """Feed from the ground into the strip: unit flux density across the strip width; no cut: refused."""
         S, strip, up, on = cf.build(0.1, 1, False)
-        v = cf.feed(S, strip, on)
-        self.assertAlmostEqual(np.abs(v).sum(), cf.geo.FEED[1])     # unit flux density across the strip width
+        m = cf.mo.Model(cf.K, [(1, 1)])
+        m.add(S, cf.mo.Face('PEC', 0, 0))
+        v = m.port(cf.mo.Feed(on, ~strip, strip))[1]
+        self.assertAlmostEqual(np.abs(v).sum(), cf.geo.FEED[1])
+        with self.assertRaisesRegex(ValueError, 'no edge unknown'):
+            m.rhs([cf.mo.Feed(lambda P: P[:, 2] > 10, ~strip, strip)])
         self.assertTrue(np.all(up[strip]) and up.sum() > strip.sum())
 
     def test_threads_bitwise(self):

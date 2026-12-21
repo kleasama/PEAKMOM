@@ -4,7 +4,7 @@
          vertex l); port<i> (nv,) vertex indices of port i; port<i>_ab (2, 3) its ends a, b
     json: k0, p, curved; regions [{name, eps, mu}] (region 0: outside); faces [{name, type, plus, minus, ie,
           alpha, law}]; ports [{name, nu, V, ng, faces, load}]; complex as a string '(re+imj)'
-    model(): ports on an interface give a Gap, on a sheet (faces given) a Feed; loads(): series Z_L (ohm) per port
+    model(): ports on an interface give a model.Gap, on a sheet (faces given) a model.Feed; loads(): series Z_L (ohm) per port
 
     c = Case.from_model(m, gaps); c.write('pifa'); c = read('pifa'); m, gaps = c.model()
 
@@ -59,20 +59,6 @@ def _zin(z):
         return mo.Stack([[c if i < 2 else c.real for i, c in enumerate(_in(L))] for L in z['layers']], back,
                         z.get('deembed'))
     return None if z is None else _in(z)
-
-
-class Feed:
-    """Delta gap on a sheet (no interface): <f_n, E> = V v_n, v the flux of the unknowns across the cut from
-    face a to face b; current I = v . x; Zin = V/I."""
-
-    def __init__(self, v, V=1.0):
-        self.v, self.V = v, V
-
-    def rhs(self):
-        return self.V*self.v/mo.ETA0
-
-    def current(self, x):
-        return self.v @ x
 
 
 class Case:
@@ -180,7 +166,7 @@ class Case:
         for q in self.ports:
             group = next((g for g in self.parts() if 'faces' in q and q['faces'][0] in g), [])
             if group and not any(self.faces[f]['type'] == 'PEN' for f in group):
-                gaps.append(self._feed(m, tlab, q))
+                gaps.append(self._feed(tlab, q))
                 continue
             mask = np.zeros(len(self.P), bool)
             mask[q['verts']] = True
@@ -188,21 +174,12 @@ class Case:
                                on=lambda Q, mask=mask: mask))
         return m, gaps
 
-    def _feed(self, m, tlab, q):
+    def _feed(self, tlab, q):
         """Feed of port q on a sheet: unknowns across the cut that pair a triangle of face a with one of face b."""
-        if not m._built:
-            m.build()
-        a, b = q['faces']
         on = np.zeros(len(self.P), bool)
         on[q['verts']] = True
-        v = np.zeros(m.N)
-        for st in m.sets:
-            if st.kind == 'J' and len(st.edge):                 # J only (impedance faces carry RT M too)
-                u, w, tp, tm = st.edge.T
-                la, lb = tlab[tp], tlab[tm]
-                hit = np.flatnonzero(on[u] & on[w] & (((la == a) & (lb == b)) | ((la == b) & (lb == a))))
-                v[st.off + hit] = np.where(la[hit] == a, 1.0, -1.0)*st.flux[hit]
-        return Feed(v, _real(q['V']))
+        a, b = q['faces']
+        return mo.Feed(on, tlab == a, tlab == b, _real(q['V']))
 
     def loads(self):
         """Series load (ohm) of each port, None if none: for Model.network."""
