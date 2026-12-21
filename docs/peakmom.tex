@@ -2630,7 +2630,15 @@ $w_2=0,e,(1-\alpha)e$ for EFIE, MFIE, CFIE; PMC: the same with $e^{-1}$ (H rows)
 $\langle\vc t,\vc E\rangle/\eta_0$ (E row) or $\langle\vc t,\vc H\rangle$ (H row), $-w_2\tau_a$ on
 $\langle\hat{\vc n}\times\vc t,\vc H\rangle$ (PEC), $w_2\tau_a$ on $\langle\hat{\vc n}\times\vc t,\vc E\rangle/\eta_0$
 (PMC); PEN rows take $\sigma$. Dipoles by reciprocity from the potentials per unknown at $\vc r_0$
-(\code{point}, with $\hat{\vc n}\times\vc f$ for the $w_2$ terms).
+(\code{point}). The $w_2$ terms use $\hat{\vc n}\times\vc f$, which has a line charge on the triangle edges
+(\code{\_edge\_grad}; $\partial T$ counter-clockwise about $\hat{\vc n}$, sinh rule at the foot of $\vc r_0$):
+\begin{equation}
+\int_T\nabla\!\cdot(\hat{\vc n}\times\vc f)\,\nabla g\,dS\;\to\;\int_T\nabla\!\cdot(\hat{\vc n}\times\vc f)\,\nabla g\,dS
++\oint_{\partial T}(\vc f\cdot d\vc l)\,\nabla g .
+\label{eq:edgeq}
+\end{equation}
+Without the line term: far-field error $2.3\cdot10^{-2}$--$4.3\cdot10^{-2}$ (magnetic dipole, PEC MFIE, CFIE; electric dipole, PMC);
+with it: rhs equal to direct quadrature ($10^{-9}$).
 
 \code{pmb\_fill}: per region, the slots (triangle, set, signed unknowns) sorted by triangle. For each
 pair of triangles of the region: one library call at $k_\nu$ with the operators that its set pairs need,
@@ -2954,23 +2962,24 @@ Residual dielectric error: Eq.~\eqref{eq:npol}. \code{Stack(..., deembed=)} over
 
 \subsection{Normal polarisation}
 Normal polarisation (\code{Stack.npol}; \code{Model.\_npol}, \code{Model.\_npsheet}; closed impedance surfaces only). The TL keeps only
-$\partial_n\vc E_t=-i\omega\mu\,\hat{\vc n}\times\vc H_t$; the missing term $\nabla_tE_n$ adds to the jump. $D_n$, $B_n$
-are linear across the stack (no free charge), $D_n^a=\nabla\cdot\vc J_a/(i\omega)$, $D_n^b=-\nabla\cdot\vc J_b/(i\omega)$
-(dual for $B_n$, $\vc M$). A zero-thickness sheet on side $a$ of the TL adds
+$\partial_n\vc E_t=-i\omega\mu\,\hat{\vc n}\times\vc H_t$; the missing term $\nabla_tE_n$ adds to the jump. $I_a(z)$, $I_b(z)$:
+line current $\hat{\vc n}\times\vc H$ in the film layers for unit $\vc J_a$, $\vc J_b$ (TL per layer; $I_a=1$, $I_b=0$ at side $a$;
+$I_a=0$, $I_b=-1$ at side $b$). No free charge: $D_n(z)=\nabla\cdot(I_a\vc J_a+I_b\vc J_b)/(i\omega)$. A series source
+$\nabla_tE_n$ at $z$ reaches side $s$ with the weight $I_s(z)$ (reciprocity), so
 \begin{equation}
 \begin{gathered}
-\frac{\delta\vc E}{\eta_0}=\nabla_t\frac{\alpha_a\nabla\cdot\vc J_a+\alpha_b\nabla\cdot\vc J_b}{ik_0},\quad
-\delta\vc H=\nabla_t\frac{\beta_a\nabla\cdot\vc m_a+\beta_b\nabla\cdot\vc m_b}{ik_0},\\
-\alpha_a=\sum_l\frac{t_lw_l}{\varepsilon_l},\quad\alpha_b=\frac{T}{\varepsilon_b}-\sum_l\frac{t_l(1-w_l)}{\varepsilon_l}
-\ (\text{no de-embedding: no }T/\varepsilon_b),\quad\beta\text{: }\mu\text{ for }\varepsilon,
+\frac{\delta\vc E_a}{\eta_0}=\nabla_t\frac{S_{aa}\nabla\cdot\vc J_a+S_{ab}\nabla\cdot\vc J_b}{ik_0},\quad
+\frac{\delta\vc E_b}{\eta_0}=\nabla_t\frac{S_{ab}\nabla\cdot\vc J_a+(S_{bb}-T/\varepsilon_b)\nabla\cdot\vc J_b}{ik_0},\\
+S_{xy}=\sum_l\frac1{\varepsilon_l}\int_lI_xI_y\,dz\quad(\text{no de-embedding: no }T/\varepsilon_b).
 \end{gathered}
 \label{eq:npol}
 \end{equation}
-$w_l$: centre of layer $l$ as a fraction of $T$ from side $b$; $\varepsilon_l$ complex. Conductor back (IBC): $D_n$
-constant, $B_n\approx0$: $\alpha=\sum t_l/\varepsilon_l$ per side, $\beta=0$; bare metal: 0. IBC rows (Eq.~\eqref{eq:ifimp}),
+$\delta\vc H_{a,b}$: the dual ($\vc m$, line voltage of unit $\vc m_a$, $\vc m_b$, $\mu$). $\varepsilon_l$ complex. Thin layer: $S_{aa}=S_{bb}=t/3\varepsilon$,
+$S_{ab}=-t/6\varepsilon$. The weight matrix is symmetric: the term is reciprocal, also for a lossy de-embedded film
+(reciprocity $10^{-4}$; with all of $\delta\vc E$ on side $a$: 0.9--10). Conductor back (IBC): $D_n$
+constant, $B_n\approx0$: $\alpha=\sum t_l/\varepsilon_l$ per side, no $\delta\vc H$; bare metal: 0. IBC rows (Eq.~\eqref{eq:ifimp}),
 $\vc E_a-\delta\vc E=Z_s\hat{\vc n}\times\vc H$: side $a$ adds $-XG^{-1}D_\alpha\vc x/(ik_0)$, side $b$ $+XG^{-1}D_\alpha\vc x/(ik_0)$.
-GIBC shielding rows, $\vc E_a-\delta\vc E=Z_{11}(\vc J_a-\hat{\vc n}\times\delta\vc H)+Z_{12}\vc J_b$: side $a$ adds
-$-XG^{-1}D_\alpha\vc x/(ik_0)-z_{11}D_\beta\vc x/(ik_0)$, side $b$ adds $+z_{21}D_\beta\vc x/(ik_0)$;
+GIBC shielding rows, side $s$: $\vc E_s-\delta\vc E_s=Z_{s1}(\vc J_a-\hat{\vc n}\times\delta\vc H_a)+Z_{s2}(\vc J_b-\hat{\vc n}\times\delta\vc H_b)$;
 $D=\langle\nabla\cdot\vc t,\nabla\cdot\vc f\rangle$, and
 $\langle\vc t,\hat{\vc n}\times\nabla_t\psi\rangle$ by the RT projection $XG^{-1}$ (Eq.~\eqref{eq:ibcP}). EFIE faces as
 interfaces; CFIE, MFIE faces: not supported. GIBC (open sheet and film, Eqs.~\eqref{eq:gstc}, \eqref{eq:msheet}): the side currents
@@ -2978,12 +2987,13 @@ come from the mean fields $\bar{\vc E}$, $\bar{\vc H}$ (mean of the two side lim
 \begin{equation}
 \begin{gathered}
 \vc J_{a,b}=\tfrac12(\vc J\pm2\hat{\vc n}\times\bar{\vc H}),\qquad \vc m_{a,b}=\tfrac12(\vc m\mp2\hat{\vc n}\times\bar{\vc E}/\eta_0),\\
-\Delta\vc E_a=\det(Z)(\vc J-\hat{\vc n}\times\delta\vc H)+(Z_{11}-Z_{12})\hat{\vc n}\times\vc M+(Z_{22}-Z_{12})\,\delta\vc E,\\
-\Delta\vc H_a=\vc M+(Z_{12}-Z_{22})\hat{\vc n}\times\vc J+\hat{\vc n}\times\delta\vc E+(Z_{11}-Z_{12})\,\delta\vc H,
+\Delta\vc E_a=\det(Z)(\vc J-\hat{\vc n}\times\delta\vc H)+(Z_{11}-Z_{12})\hat{\vc n}\times\vc M+(Z_{22}-Z_{12})\,\delta\vc E_a+(Z_{11}-Z_{12})\,\delta\vc E_b,\\
+\Delta\vc H_a=\vc M+(Z_{12}-Z_{22})\hat{\vc n}\times\vc J+\hat{\vc n}\times\delta\vc E+(Z_{11}-Z_{12})\,\delta\vc H_a+(Z_{22}-Z_{12})\,\delta\vc H_b,
 \end{gathered}
 \label{eq:npsheet}
 \end{equation}
-with $\delta\vc E$, $\delta\vc H$ of Eq.~\eqref{eq:npol}. $\hat{\vc n}\times\bar{\vc H}$, $\hat{\vc n}\times\bar{\vc E}$: RT projection
+with $\delta\vc E_{a,b}$, $\delta\vc H_{a,b}$ of Eq.~\eqref{eq:npol} ($\delta\vc E_b$, $\delta\vc H_b$ along the side-$b$ normal: sign $-1$) and
+$\delta\vc E=\delta\vc E_a+\delta\vc E_b$, $\delta\vc H=\delta\vc H_a+\delta\vc H_b$. $\hat{\vc n}\times\bar{\vc H}$, $\hat{\vc n}\times\bar{\vc E}$: RT projection
 $G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the missing scalar part of $nL$ is a surface
 curl, no divergence); one more stripe in the same fill (Row stripes). Incident part exact (\code{\_divn}): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
 At a rim the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there;
@@ -3049,21 +3059,21 @@ curved $p=2$, level 1 (test \code{model}).}\label{tab:npol}
 \small
 \begin{tabular}{@{}p{43mm}p{13mm}p{28mm}p{35mm}p{28mm}@{}}
 \toprule
-case & $t$ & TL & TL + Eq.~\eqref{eq:npol} & MoM\\
+case & $t$ & TL & series + Eq.~\eqref{eq:npol} & MoM\\
 \midrule
-shell $\varepsilon_r=2+0.2i$ (de-embedded) & 0.05 & 0.20 & $4.0\cdot10^{-2}$ & $3.8\cdot10^{-2}$\\
- & 0.01 & 0.23 & $8.1\cdot10^{-3}$ & open: $5.6\cdot10^{-3}$\\
-shell $\varepsilon_r=4$; $\mu_r=4$ & 0.05 & 0.10; 0.11 & $4.1\cdot10^{-2}$; $4.2\cdot10^{-2}$ & $4.0\cdot10^{-2}$; $4.0\cdot10^{-2}$\\
-shell $\mu_r=4$, open form & 0.05; 0.01 & 0.11; 0.13 & & $4.0\cdot10^{-2}$; $4.7\cdot10^{-3}$\\
-shell $\varepsilon_r=20+2i$ & 0.05; 0.005 & $9.6\cdot10^{-3}$; $2.6\cdot10^{-2}$ & $1.7\cdot10^{-2}$; $4.6\cdot10^{-3}$ & \\
-shell $\sigma=100$ & 0.01 & $8.6\cdot10^{-4}$ & $8.7\cdot10^{-4}$ & \\
+shell $\varepsilon_r=2+0.2i$ (de-embedded) & 0.05 & 0.20 & & $6.9\cdot10^{-3}$ ($p=3$: $8.5\cdot10^{-3}$)\\
+ & 0.01 & 0.23 & & $9.0\cdot10^{-3}$ ($p=3$: $1.5\cdot10^{-3}$)\\
+ & 0.01 & 0.23 & & open: $9.5\cdot10^{-3}$\\
+shell $\varepsilon_r=4$; $\mu_r=4$ & 0.05 & 0.10; 0.11 & & $3.5\cdot10^{-3}$; $3.4\cdot10^{-3}$\\
+shell $\mu_r=4$, open form & 0.05; 0.01 & 0.11; 0.13 & & $3.4\cdot10^{-3}$; $5.1\cdot10^{-3}$\\
+shell $\sigma=3$, dipole inside & 0.03 & $3.6\cdot10^{-2}$ & & $3.6\cdot10^{-4}$\\
 coat on PEC (IBC) $\varepsilon_r=2+0.2i$ & 0.05; 0.02 & $7.7\cdot10^{-2}$; $2.9\cdot10^{-2}$ & $3.9\cdot10^{-3}$; $5.9\cdot10^{-4}$ & $3.4\cdot10^{-3}$\\
 coat on PEC (IBC) $\mu_r=4$ & 0.05 & 0.16 & $8.9\cdot10^{-3}$ & $8.2\cdot10^{-3}$\\
 \bottomrule
 \end{tabular}
 \end{table}
 \subsection{Checks}
-TL alone: error about $0.4/\varepsilon_r$, the same for any $t$. With Eq.~\eqref{eq:npol}: $O(t)$ (shell), $O(t^2)$ (coat on PEC).
+TL alone: error about $0.4/\varepsilon_r$, the same for any $t$. With Eq.~\eqref{eq:npol}: $O(t)$ (shell; $p=2$, $t=0.01$: mesh-limited), $O(t^2)$ (coat on PEC).
 Test \code{model}: Stack limits (Leontovich, thick layer, thin sheet, reciprocity, reversal); IBC, IBC stack,
 GIBC, open sheet against the series; closed Stack sheet (open form) against the exact shell; open lossless
 asymmetric cap: optical theorem, reciprocity ($10^{-15}$); $Z=0$ sheet = PEC sheet, $\vc M=0$; CFIE, MFIE flat and curved $p=1$--3; zero impedance equals PEC (bitwise).

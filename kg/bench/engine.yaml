@@ -105,9 +105,10 @@
   uses: [bench.interface, bench.impedance, bench.junctions]
   tests: [bench.model_check, bench.patch_check]
 - id: bench.source
-  is: "sources in a region: plane wave (frame: d, e from angles), electric or magnetic dipole"
-  doc: [sec:model]
-  src: [benchmark/mom_core/model.py#PlaneWave, benchmark/mom_core/model.py#Dipole, benchmark/mom_core/model.py#frame]
+  is: "sources in a region: plane wave (frame), electric or magnetic dipole (n x rows: edge line term)"
+  doc: [sec:model, eq:edgeq]
+  src: [benchmark/mom_core/model.py#PlaneWave, benchmark/mom_core/model.py#Dipole, benchmark/mom_core/model.py#frame,
+        benchmark/mom_core/model.py#_edge_grad]
   uses: [bench.model, bench.fields]
   tests: [bench.model_check]
   reuse: true
@@ -158,7 +159,7 @@
   src: [benchmark/mom_core/model.py#Stack, benchmark/mom_core/model.py#medium]
   tests: [bench.model_check]
 - id: bench.npol
-  is: "Stack normal polarisation (div-div Gram, RT proj.); IBC, GIBC shielding, open, film; closed only"
+  is: "Stack normal polarisation, reciprocal weights; IBC, GIBC shielding, open, film; closed only"
   doc: [sec:model, eq:npol, eq:npsheet, tab:npol]
   src: [benchmark/mom_core/model.py#npol, benchmark/mom_core/model.py#_npol, benchmark/mom_core/model.py#_npsheet,
         benchmark/mom_core/model.py#_cavg, benchmark/mom_core/model.py#_closed, benchmark/mom_core/model.py#_divn,
