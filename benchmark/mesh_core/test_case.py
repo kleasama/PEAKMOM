@@ -143,14 +143,15 @@ class Network(unittest.TestCase):
     def test_network(self):
         """Y11 = Feed current / V; reciprocity Y12 = Y21; series load at port 2 = network reduction; S symmetric
         and passive; S11 = (Zin - z0)/(Zin + z0)."""
-        Y = self.m.network(self.ports, self.Z)
+        f = self.ports[0]
+        y = self.m.current(np.linalg.solve(self.Z, self.m.rhs([f])), f)/f.V
+        Y = self.m.network(self.ports, self.Z.copy(order='F'))
         self.assertLess(abs(Y[0, 1] - Y[1, 0]), 1e-10*abs(Y[0, 1]))
         self.assertGreater(abs(Y[0, 1]), 1e-3*abs(Y[0, 0]))
-        f = self.ports[0]
-        self.assertLess(abs(Y[0, 0] - f.current(np.linalg.solve(self.Z, f.rhs()))/f.V), 1e-12*abs(Y[0, 0]))
+        self.assertLess(abs(Y[0, 0] - y), 1e-12*abs(Y[0, 0]))
         zl = 30 - 20j
         self.case.ports[1]['load'] = str(zl)
-        Yl = self.m.network(self.ports, self.Z, self.case.loads())
+        Yl = self.m.network(self.ports, self.Z.copy(order='F'), self.case.loads())
         self.assertLess(abs(Yl[0, 0] - (Y[0, 0] - Y[0, 1]*Y[1, 0]/(Y[1, 1] + 1/zl))), 1e-10*abs(Y[0, 0]))
         S = mo.sparams(Y, 50.0)
         np.testing.assert_allclose(S, S.T, atol=1e-10)

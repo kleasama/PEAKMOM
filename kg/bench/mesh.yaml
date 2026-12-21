@@ -9,7 +9,7 @@
 - id: bench.port
   is: "port by its two faces: Gap on metal, sheet Feed (flux across the cut, Zin = V/I)"
   doc: [sec:case, tab:stl]
-  src: [benchmark/mesh_core/case.py#Feed, benchmark/mesh_core/mesh.py#_port]
+  src: [benchmark/mesh_core/case.py#_feed, benchmark/mesh_core/mesh.py#_port]
   uses: [bench.gap]
   tests: [bench.case_check, bench.stl_check]
 - id: bench.case_check

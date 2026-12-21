@@ -829,7 +829,7 @@ class Impedance(unittest.TestCase):
     def test_errors(self):
         """Face refuses: GIBC without law; two-port law with one side in field; law on PEC; PEN off an interface;
         an ie of another type; no region.  build refuses a key that FORMS lacks: MFIE open sheet, CFIE opaque wall.
-        rhs refuses a source that is not PlaneWave, Dipole or Gap."""
+        rhs refuses a source that is not a Source."""
         for args, kw in ((('GIBC', 0, -1), {}), (('GIBC', 0, -1), dict(law=np.ones((2, 2)))),
                          (('PEC', 0, -1), dict(law=1)), (('PEN', 0, -1), {}), (('PEN', 0, 0), {}),
                          (('PEN', 0, 1, 'EFIE'), {}), (('PEC', 0, -1, 'PMCHWT'), {}), (('PEC', -1, -1), {})):
@@ -842,7 +842,7 @@ class Impedance(unittest.TestCase):
                 m.build()
         m = mo.Model(self.k0, [(1, 1)])
         m.add(self.S, mo.Face('PEC', 0, -1, 'EFIE'))
-        with self.assertRaisesRegex(TypeError, 'not tuple'):                # unknown source: no silent dipole
+        with self.assertRaisesRegex(TypeError, 'not tuple'):                # unknown source: refused
             m.rhs([(0, 0, 1)])
 
     def test_cfie(self):
@@ -916,7 +916,7 @@ class CurvedGap(unittest.TestCase):
             S = en.curved(P, T, p, mid=fm + c*(UNIT(fm.reshape(-1, 3)).reshape(fm.shape) - fm))
         m, g = cap_gap(S, True)
         x = np.linalg.solve(m.fill(), m.rhs([g]))
-        return -m.current(x, g)/g.V
+        return m.current(x, g)/g.V
 
     def test_flat_limit(self):
         """Mid nodes on the chords: the curved route equals the flat one (p = 1..3); curvature c -> 0: Y_in
@@ -965,49 +965,120 @@ class Port(unittest.TestCase):
         S = mo.sparams(Y)
         np.testing.assert_allclose(S, S.T, atol=1e-15)
 
-    def loaded(self, m, g, Z, zl):
-        """Series load in column blocks: Y bitwise equal to the solve of Z + z b c^T; in place (keep False) the
-        load adds less than 0.2 Z of memory (the dense b c^T is 1 Z)."""
-        import tracemalloc
-        b, c = m.port(g)
-        ref = (c @ en.solve(np.asfortranarray(Z + zl*np.outer(b, c)), b[:, None]))[0]
-        self.assertGreater(np.count_nonzero(c), 1)              # more than one column block
-        keep, mo.STRIPE = mo.STRIPE, 16*m.N                    # one column per block
-        m.port = lambda *a: (b, c)                             # port memory out of the peaks
-        try:
-            peak = []
-            for loads in (None, None, [zl]):                   # first call: warm
-                W = np.array(Z, order='F')
-                tracemalloc.start()
-                Y = m.network([g], W, loads, keep=False)[0, 0]
-                peak.append(tracemalloc.get_traced_memory()[1])
-                tracemalloc.stop()
-        finally:
-            mo.STRIPE = keep
-            del m.port
-        self.assertEqual(Y, ref)
-        self.assertLess(peak[2] - peak[1], 0.2*Z.nbytes)
-
     def test_network(self):
-        """One gap port: Y equals -I/V of the direct solve; a series load z gives Y/(1 + z Y); the Z matrix
-        passed in is kept."""
+        """One gap port: Y equals V/I of the direct solve (Z_in = V/I); series loads Y_L = (E + Y Z_L)^-1 Y equal
+        the solve of Z + Z_L b c^T; network adds no matrix of the size of Z (Z factored in place).  Gap line
+        fields enter through the sources."""
+        import tracemalloc
         m, g = cap_gap(en.flat(P, T, 1))
         Z = m.fill()
-        Z0 = Z.copy()
         x = np.linalg.solve(Z, m.rhs([g]))
-        y = -m.current(x, g)/g.V
-        Y = m.network([g], Z)[0, 0]
+        y = m.current(x, g)/g.V
+        self.assertGreater(y.real, 0)                                        # radiating port: G > 0
+        b, c = m.port(g)
+        zl = 20.0 - 5j
+        ref = c @ np.linalg.solve(Z + zl*np.outer(b, c), b)
+        Y = m.network([g], Z.copy(order='F'))[0, 0]
         self.assertLess(abs(Y/y - 1), 1e-10)
-        zl = 20.0
-        self.assertLess(abs(m.network([g], Z, [zl])[0, 0]/(Y/(1 + zl*Y)) - 1), 1e-10)
-        np.testing.assert_array_equal(Z, Z0)
-        self.loaded(m, g, Z, zl)
+        self.assertLess(abs(m.network([g], Z.copy(order='F'), [zl])[0, 0]/ref - 1), 1e-12)
+        self.assertLess(abs(m.network([g], Z.copy(order='F'), [None])[0, 0] - Y), 1e-15*abs(Y))
+        W = Z.copy(order='F')
+        m.port = lambda *a: (b, c)                                           # port memory out of the peak
+        try:
+            tracemalloc.start()
+            m.network([g], W, [zl])
+            peak = tracemalloc.get_traced_memory()[1]
+            tracemalloc.stop()
+        finally:
+            del m.port
+        self.assertLess(peak, 0.2*Z.nbytes)
+        self.assertFalse(np.array_equal(W, Z))                               # LU in place
+        with self.assertRaisesRegex(TypeError, 'Gap or Feed'):
+            m.port(PW)
         E, H = m.fields(x, 2.0*UNIT(RH[:5]), 1)
-        Eg, Hg = m.fields(x, 2.0*UNIT(RH[:5]), 1, gaps=[g])
+        Eg, Hg = m.fields(x, 2.0*UNIT(RH[:5]), 1, [g])
         self.assertGreater(np.abs(Eg - E).max(), 1e-6*np.abs(E).max())
         self.assertGreater(np.abs(Hg - H).max(), 1e-6*np.abs(H).max())
-        E0, H0 = m.fields(x, 2.0*UNIT(RH[:5]), 0, gaps=[g])
+        E0, H0 = m.fields(x, 2.0*UNIT(RH[:5]), 0, [g])
         self.assertGreater(np.abs(E0 - m.fields(x, 2.0*UNIT(RH[:5]), 0)[0]).max(), 1e-6)
+        self.assertGreater(np.abs(m.far(x, RH[:5], 0, sources=[g]) - m.far(x, RH[:5], 0)).max(), 1e-6)
+
+
+class Sources(unittest.TestCase):
+    """Impressed sources: element sets (Dipole) and fields (Field); regions of points."""
+
+    def model(self, curved, p, level=1):
+        Pl, Tl = icosphere(level)
+        S = en.curved(Pl, Tl, p, UNIT) if curved else en.flat(Pl, Tl, p)
+        m = mo.Model(2.0, [(1, 1), (2.5, 1)])
+        m.add(S, mo.Face('PEN', 0, 1))
+        return m
+
+    def test_field(self):
+        """Field (quadrature of a smooth field) equals the point and plane-wave entries: plane wave to 1e-14,
+        field of an element set inside to 1e-9 (n = p + 14); flat and curved, p = 1..3."""
+        for curved, p in itertools.product((False, True), (1, 2, 3)):
+            m = self.model(curved, p)
+            pw = mo.PlaneWave([0, 0.6, 0.8], [1, 0, 0])
+            b0 = m.rhs([pw])
+            b1 = m.rhs([mo.Field(lambda x: pw.field(m.k[0], m.eta[0], x))])
+            self.assertLess(np.abs(b1 - b0).max(), 1e-14*np.abs(b0).max(), (curved, p))
+            dp = mo.Dipole([[0.1, 0.2, 0.3], [-0.2, 0.1, 0.0]], [[0, 1, 1j], [1, 0, 0]], 'm', 0.7)
+            c0 = m.rhs([dp])
+            c1 = m.rhs([mo.Field(lambda x: dp.field(m.k[1], m.eta[1], x), 1, p + 14)])
+            self.assertLess(np.abs(c1 - c0).max(), 1e-9*np.abs(c0).max(), (curved, p))
+        E, H = mo.Field(lambda x: pw.field(2.0, 1.0, x)).field(2.0, 1.0, RH[:3])
+        np.testing.assert_array_equal(E, pw.field(2.0, 1.0, RH[:3])[0])
+
+    def test_set(self):
+        """An element set equals the sum of its single dipoles (rhs and field); its region comes from the
+        points; points in two regions, a region off the model or a wrong kind or shape are refused."""
+        m = self.model(False, 1)
+        r0, p = [[0.1, 0.2, 0.3], [-0.2, 0.1, 0.0]], [[0, 1, 1j], [1, 0, 0]]
+        one = [mo.Dipole(r, q, 'e', 0.7) for r, q in zip(r0, p)]
+        dp = mo.Dipole(r0, p, 'e', 0.7)
+        b = m.rhs([dp])
+        self.assertLess(np.abs(b - m.rhs(one)).max(), 1e-15*np.abs(b).max())
+        self.assertEqual(m._where(dp), 1)
+        pts = 2.0*UNIT(RH[:4])
+        E, H = m.fields(np.zeros(m.N), pts, 0, [dp])
+        np.testing.assert_array_equal(E, 0)                                  # region 1 source: not in region 0
+        E, H = m.fields(np.zeros(m.N), 0.3*UNIT(RH[:4]), 1, [dp])
+        E1 = sum(d.field(m.k[1], m.eta[1], 0.3*UNIT(RH[:4]))[0] for d in one)
+        self.assertLess(np.abs(E - E1).max(), 1e-14*np.abs(E1).max())
+        for bad in (mo.Dipole([[0, 0, 0], [0, 0, 3.0]], [[1, 0, 0], [1, 0, 0]]), mo.Dipole([0, 0, 0], [1, 0, 0], region=2)):
+            with self.assertRaisesRegex(ValueError, 'region'):
+                m.rhs([bad])
+        with self.assertRaisesRegex(ValueError, 'regions'):                   # no region, no points
+            m.rhs([mo.PlaneWave([0, 0, 1], [1, 0, 0], None)])
+        with self.assertRaises(NotImplementedError):                         # the protocol has no default rows
+            m.rhs([mo.Source()])
+        with self.assertRaises(NotImplementedError):
+            mo.Port()._c(m)
+        x = np.ones(m.N)
+        np.testing.assert_array_equal(m.far(x, RH[:3], 0, sources=[PW]), m.far(x, RH[:3], 0))   # incident: not in far
+        with self.assertRaisesRegex(ValueError, 'kind'):
+            mo.Dipole([0, 0, 0], [1, 0, 0], 'x')
+        with self.assertRaisesRegex(ValueError, 'shape|r0, p'):
+            mo.Dipole([[0, 0, 0]], [1, 0, 0])
+
+    def test_region(self):
+        """Regions of points: winding numbers of the region boundaries.  Two-region sphere (flat, curved);
+        PEC sphere: inside -1; a sheet cancels (region 0 everywhere); on a surface: refused."""
+        pts = np.array([[0, 0, 0], [0, 0, 2.0], [0.5, 0.5, 0.5], [3, -2, 1], [0, 0.9, 0]])
+        for curved in (False, True):
+            m = self.model(curved, 2 if curved else 1, 2)
+            np.testing.assert_array_equal(m.region(pts), [1, 0, 1, 0, 1])
+            mid = m.S.x[0, 15:18] if curved else (m.S.x[0, :3] + m.S.x[0, 3:6])/2
+            for x in (m.S.x[0, :3], mid):                                    # vertex, edge mid point
+                with self.assertRaisesRegex(ValueError, 'on a surface'):
+                    m.region([[0, 0, 0], x])
+        m = mo.Model(2.0, [(1, 1)])
+        m.add(en.flat(P, T, 1), mo.Face('PEC', 0, -1))
+        np.testing.assert_array_equal(m.region(pts), [-1, 0, -1, 0, -1])
+        m = mo.Model(2.0, [(1, 1)])
+        m.add(en.flat(P, T[P[T].mean(1)[:, 2] > 0], 1), mo.Face('PEC', 0, 0))
+        np.testing.assert_array_equal(m.region(pts), 0)
 
 
 class Junction(unittest.TestCase):

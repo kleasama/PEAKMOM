@@ -35,8 +35,9 @@ class Patch(unittest.TestCase):
             m._bind(mo.Gap((0, 7, 0.3), (0, 9, 0.3), (0, 0, 1)))
 
     def test_equal_media(self):
-        """eps_r 1: J1 + J2 equals the PEC sheet (metal triangles alone) with a delta gap; the two
-        sides do not couple; the mean currents feel the gap only through the line current."""
+        """eps_r 1: J1 + J2 equals the PEC sheet (metal triangles alone) with a Feed (a on the nu side of the Gap):
+        same port current; the two sides do not couple; the mean currents feel the gap only through the line
+        current."""
         m, g, S, cu = ip.build(1.5, eps=1.0)                          # 2 cut edges
         Z = m.fill()
         x = np.linalg.solve(Z, m.rhs([g]))
@@ -47,12 +48,11 @@ class Patch(unittest.TestCase):
         sh.add(Ss, mo.Face('PEC', 0, 0))
         on = np.isclose(Ss.P[:, 0], 0) & np.isclose(Ss.P[:, 2], 0.6)
         cen = Ss.V.mean(1)
-        v = np.array([np.sign(cen[tm, 2] - cen[tp, 2])*f if on[a] and on[b] else 0
-                      for (a, b, tp, tm), f in zip(Ss.edge, Ss.flux)])
-        xs = np.linalg.solve(sh.fill(), -v/mo.ETA0)                   # E_gap = -e_g (law: E_tan = e_g)
+        fd = mo.Feed(on, cen[:, 2] > 0.6, cen[:, 2] < 0.6)                # a on the nu side: the same port
+        xs = np.linalg.solve(sh.fill(), sh.rhs([fd]))
         x1, x2 = x[J1.off:J1.off + J1.N], x[J2.off:J2.off + J2.N]
-        self.assertEqual(np.count_nonzero(v), 2)
-        self.assertLess(abs(m.current(x, g)/(v @ xs) - 1), 1e-10)
+        self.assertEqual(np.count_nonzero(sh.port(fd)[1]), 2)
+        self.assertLess(abs(m.current(x, g)/sh.current(xs, fd) - 1), 1e-10)
         self.assertLess(np.linalg.norm(x1 + x2 - xs)/np.linalg.norm(xs), 1e-10)
         self.assertGreater(np.abs(x[:J1.off]).max(), 0.1*np.abs(xs).max())
 
@@ -64,9 +64,9 @@ class Patch(unittest.TestCase):
         x = np.zeros(m.N)
         rh = np.array([[0.6, 0.0, 0.8], [-0.48, 0.6, 0.64], [0, -1, 0]])
         for r in (0, 1):
-            F = m.far(x, rh, r, gaps=[g])
+            F = m.far(x, rh, r, sources=[g])
             R = 1e6
-            E, H = m.fields(x, R*rh, r, gaps=[g])
+            E, H = m.fields(x, R*rh, r, [g])
             ph = np.exp(1j*m.k[r]*R)/R
             self.assertLess(np.abs(E/ph - F).max(), 1e-4*np.abs(F).max(), r)
             Hf = np.cross(rh, F)/m.eta[r]
@@ -119,7 +119,7 @@ class Patch(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
             ip.main(['--cell', '2', '--copper', '0.035', '--no-power', '--json', f'{d}/r.json'])
             with open(f'{d}/r.json') as f:
-                self.assertLess(abs(complex(*json.load(f)[0]['yin'])/(-1e3*Y[0]) - 1), 1e-12)   # CLI --copper
+                self.assertLess(abs(complex(*json.load(f)[0]['yin'])/(1e3*Y[0]) - 1), 1e-12)   # CLI --copper
 
     def test_ps(self):
         """PS and CPS rows on the dielectric faces, cells 2 mm, k 0.195: every PS face meets the PEC rim, so all
