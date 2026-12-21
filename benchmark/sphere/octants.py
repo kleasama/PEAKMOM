@@ -118,8 +118,8 @@ def build(k0, eps, level=2, p=1, curved=False, ie='PMCHWT', cut=True, alpha=0.5)
 
 
 def solve(m, src):
-    Z = m.fill()
-    return np.linalg.solve(Z, m.rhs(src)), Z
+    """Currents x; LU in place of Z (peak memory: one Z)."""
+    return en.solve(m.fill(), m.rhs(src))
 
 
 def near(m, x, pts, src):
@@ -145,7 +145,7 @@ def main(argv=None):
     pw = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
     d, w = mo.directions()
     m = build(a.k0, a.eps, a.level, a.p, a.curved, a.ie)
-    x, _ = solve(m, [pw])
+    x = solve(m, [pw])
     F = m.far(x, d)
     out = dict(N=m.N, junction=m.N - m.nset)
     if len(set(a.eps)) == 1:

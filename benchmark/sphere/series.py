@@ -9,6 +9,7 @@ Primary waves of the sources are known columns; one small system per n and wave 
 """
 import os
 import sys
+import warnings
 
 import mpmath as mp
 import numpy as np
@@ -18,6 +19,7 @@ from model import ETA0, Dipole, PlaneWave    # noqa: E402
 
 mp.mp.dps = 30
 TE, TM = 0, 1
+TAIL = 1e-6                       # tail above this: fields() warns, layered.py drops the probe
 
 
 def medium(k0, eps, mu):
@@ -168,25 +170,36 @@ class Layered:
             n += 1
         self.nmax, self.tol, self.cap = len(self.coef), tol, max(nmax or 0, 400)
 
-    def _extend(self, pts):
-        """More orders for fields at pts: terms of a source at r0 seen at R fall as (R</R>)^n, and
-        its images in interface r_s as (R r0/r_s^2)^n or (r_s^2/(R r0))^n."""
+    def _ratio(self, pts):
+        """Ratio q (P,) of successive orders at pts.  In the region of a source at r0 the direct field is the
+        closed form; its images in the interfaces r_s fall as (R r0/r_s^2)^n or (r_s^2/(R r0))^n.  In another
+        region the terms fall as (R</R>)^n."""
         R = np.linalg.norm(np.atleast_2d(pts), axis=1)
-        q = np.zeros_like(R)
+        reg, q = np.sum(R[:, None] < self.r[None], 1), np.zeros_like(R)
         for s in self.src:
             if isinstance(s, Dipole):
                 r0 = np.linalg.norm(s.r0)
-                q = np.maximum(q, np.minimum(R, r0)/np.maximum(R, r0))
-                for rs in self.r:
-                    v = R*r0/rs**2
-                    q = np.maximum(q, np.where(v < 1, v, 1/np.maximum(v, 1e-300)))
-        need = int(np.ceil(np.log(self.tol)/np.log(min(q.max(), 0.999)))) if q.max() > 0 else 0
+                v = R[:, None]*r0/self.r[None]**2
+                img = np.where(v < 1, v, 1/np.maximum(v, 1e-300)).max(1)
+                q = np.maximum(q, np.where(reg == s.region, img, np.minimum(R, r0)/np.maximum(R, r0)))
+        return np.minimum(q, 0.999)
+
+    def _extend(self, pts):
+        """More orders for fields at pts, to q^n < tol (q: _ratio)."""
+        q = self._ratio(pts).max()
+        need = int(np.ceil(np.log(self.tol)/np.log(q))) if q > 0 else 0
         for n in range(len(self.coef) + 1, min(need, self.cap) + 1):
             c = self._order(n)
             if c is None:                                 # past the double range: n stays capped
                 self.cap = n - 1
                 break
             self.coef.append(c)
+
+    def tail(self, pts):
+        """Estimate (P,) of the first dropped order over the largest, q^orders, at pts.  Far above tol: the
+        orders stopped at the double range (a source in a thin layer) and the field there is not converged."""
+        self._extend(pts)
+        return self._ratio(pts)**len(self.coef)
 
     def region(self, r0):
         R0 = np.linalg.norm(r0)
@@ -298,22 +311,24 @@ class Layered:
     def fields(self, pts):
         """Total E, H (P, 3) at points off the interfaces; zero in a PEC or PMC core."""
         pts = np.atleast_2d(np.asarray(pts, float))
-        self._extend(pts)
+        bad = int(np.sum(self.tail(pts) > TAIL))
+        if bad:
+            warnings.warn(f'series stopped at order {len(self.coef)}: field not converged at {bad} points')
         E, H = np.zeros((len(pts), 3), complex), np.zeros((len(pts), 3), complex)
         reg = np.array([self.region(x) for x in pts])
-        for q in range(self.R):
-            sel = np.nonzero(reg == q)[0]
-            if not len(sel):
-                continue
-            E[sel], H[sel] = self._region_fields(q, pts[sel])
+        need = np.ceil(np.log(self.tol)/np.log(np.maximum(self._ratio(pts), 1e-300)))
+        need = 2**np.ceil(np.log2(np.clip(need, self.nmax, len(self.coef))))     # orders per point, in octaves
+        for q, n in {(a, b) for a, b in zip(reg, need) if a < self.R}:
+            sel = np.nonzero((reg == q) & (need == n))[0]
+            E[sel], H[sel] = self._region_fields(q, pts[sel], int(n))
         return E, H
 
-    def _region_fields(self, q, pts):
+    def _region_fields(self, q, pts, nmax):
         R, th, ph, u = _sph(pts)
         k, eta = self.k[q], self.eta[q]
         E, H = np.zeros((len(pts), 3), complex), np.zeros((len(pts), 3), complex)
         x, ang = k*R, _Ang(th, ph)
-        for n, c in enumerate(self.coef, 1):
+        for n, c in enumerate(self.coef[:nmax], 1):
             Y, X = ang(n)
             rxX = np.cross(u[None], X)
             rad = 1j*np.sqrt(n*(n + 1))/x
