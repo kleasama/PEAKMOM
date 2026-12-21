@@ -195,40 +195,43 @@ class PS(unittest.TestCase):
         self.assertLess(smin[0], 0.1*smin[1])
 
     def test_rim(self):
-        """PEC cap on an eps 2.5 sphere in one interface, icosphere 2, flat p = 1: PS (CPS) rows on the PEN
-        triangles, EFIE per side on the metal.  A rim function takes the E row of the plus region alone (_pshalf):
-        the J2 halves (CPS: the mean-J halves too) are in seam sets, columns only.  Far field against the 4 x 4
-        form (PMCHWT): PS 5.9e-2, CPS 6.1e-2 (rim, O(h)); optical theorem PS 1.1e-3, CPS 1.8e-2.  Halves tested by
-        their own rows: far field 0.57, optical theorem 0.23."""
+        """PEC cap on an eps 2.5 sphere in one interface, icosphere 2, flat p = 1.  A metal rim is not a plain
+        edge (_psmix): PS and CPS sets take half the PMCHWT rows, so the far field of the 4 x 4 form (PMCHWT)
+        to 1e-10 beside PEC, PMC, IBC, a shielding film and a mean + sheet film.  Control: one-region rows
+        (no _psmix) give PEC 6.1e-2, PMC 6.3e-2 (rim, O(h)); own rows per half (no seam sets) 0.57."""
         Pb, Tb = icosphere(2)
-        cap, (d, w) = (Pb[Tb].mean(1)[:, 2] > 0.3).astype(int), mo.directions()
-        S, dirs = en.flat(Pb, Tb, 1), np.vstack([RH, d, [[0, 0, 1]]])
+        cap = (Pb[Tb].mean(1)[:, 2] > 0.3).astype(int)
+        S = en.flat(Pb, Tb, 1)
+        PEC, PMC = mo.Face('PEC', 0, 1), mo.Face('PMC', 0, 1)
 
-        def run(ie):
+        def run(ie, other=PEC):
             m = mo.Model(1.3, [(1, 1), (2.5, 1)])
-            m.add(S, [mo.Face('PEN', 0, 1, ie), mo.Face('PEC', 0, 1)], cap)
-            F = solve(m, [PW], dirs)[1]
-            sca = w @ np.sum(abs(F[60:-1])**2, 1)
-            return m, F[:60], abs(4*np.pi/1.3*F[-1, 0].imag - sca)/sca
-        m0, F0, e0 = run('PMCHWT')
-        for ie, nseam, tol in (('PS', 1, 5e-3), ('CPS', 2, 4e-2)):
-            m, F, e = run(ie)
-            seam = [s for s in m.sets if s.base is not None]
-            self.assertEqual((len(seam), sum(s.N for s in seam), m.N), (nseam, 0, m0.N), ie)
-            self.assertTrue(all(s.face.ie == 'PS' for s in seam) and not m.wrhs[1, len(m.sets) - 1].any(), ie)
-            self.assertLess(rel(F, F0), 8e-2, ie)
-            self.assertLess(e, tol, ie)
-        keep = mo.Model._pshalf
-        try:                                                    # naive: each half tested by its own row
-            mo.Model._pshalf = lambda self, c, *a: c
-            _, F, e = run('PS')
+            m.add(S, [mo.Face('PEN', 0, 1, ie), other], cap)
+            return m, solve(m, [PW], RH)[1]
+        for other in (PEC, PMC, mo.Face('GIBC', 0, 1, law=5j),
+                      mo.Face('GIBC', 0, 1, law=30*np.array([[2j, 1j], [1j, 3j]])),
+                      mo.Face('GIBC', 0, 1, law=mo.Stack([(4, 1, 0, 0.02)]))):
+            F0 = run('PMCHWT', other)[1]
+            for ie in ('PS', 'CPS'):
+                m, F = run(ie, other)
+                if other.lawkind is None or other.opaque:
+                    self.assertEqual({s.mix for s in m.sets if s.face.ie == ie and s.base is None}, {(0, 1)})
+                self.assertLess(rel(F, F0), 1e-10, (ie, other.type))
+        F0, P0 = run('PMCHWT')[1], run('PMCHWT', PMC)[1]
+        keep = mo.Model._psmix
+        try:                                                    # one-region rows at the rim
+            mo.Model._psmix = lambda self, halves: None
+            e, f = rel(run('PS')[1], F0), rel(run('PS', PMC)[1], P0)
         finally:
-            mo.Model._pshalf = keep
-        self.assertTrue(rel(F, F0) > 0.3 and e > 0.1, (rel(F, F0), e))
-        with self.assertRaises(ValueError):                     # PS beside GIBC metal: no form
-            m = mo.Model(1.3, [(1, 1), (2.5, 1)])
-            m.add(S, [mo.Face('PEN', 0, 1, 'PS'), mo.Face('GIBC', 0, 1, law=5j)], cap)
-            m.build()
+            mo.Model._psmix = keep
+        self.assertTrue(e > 3e-2 and f > 3e-2, (e, f))
+        keep = mo.Model._psmix, mo.Model._seam
+        try:                                                    # naive: each half tested by its own row
+            mo.Model._psmix, mo.Model._seam = (lambda self, halves: None), (lambda self, c, w: c)
+            g = rel(run('PS')[1], F0)
+        finally:
+            mo.Model._psmix, mo.Model._seam = keep
+        self.assertGreater(g, 0.3)
         for law in (5j, np.diag([2j, 3j])):                     # labelled GIBC ie PS: refused, not EFIE
             m = mo.Model(1.3, [(1, 1), (2.5, 1)])
             m.add(S, [mo.Face('PEN', 0, 1), mo.Face('GIBC', 0, 1, 'PS', law=law)], cap)
@@ -924,15 +927,17 @@ class Junction(unittest.TestCase):
         self.assertEqual(mo._nullspace([[1], [-1]], 1), [])            # M of the dome alone
 
     def test_split(self):
-        """Sphere as two parts with the same physics (PEC EFIE with alpha 0.5 and 0.6; PEN, PS twice; PEC CFIE; IBC
-        EFIE): the far field of the one-part model to 1e-12; flat p = 1, curved p = 2; curved p = 3 for the PEC
-        EFIE pair.  IBC CFIE rows at a junction edge are refused."""
+        """Sphere as two parts with the same physics (PEC EFIE with alpha 0.5 and 0.6; PEN, PS, CPS twice; PEC CFIE;
+        IBC EFIE): the far field of the one-part model to 1e-12; flat p = 1, curved p = 2; curved p = 3 for the
+        PEC EFIE pair.  The cut of a PS face is a plain edge: the one-region rows stay (_psmix).  PS beside CPS
+        is not plain: the PMCHWT far field.  IBC CFIE rows at a junction edge are refused."""
         up = P[T].mean(1)[:, 2] > 0
         pw = mo.PlaneWave([0.3, 0, 0.95], [0, 1, 0])
         pw.region = 0
         for F1, F2, media in ((mo.Face('PEC', 0, -1, 'EFIE', 0.5), mo.Face('PEC', 0, -1, 'EFIE', 0.6), [(1, 1)]),
                               (mo.Face('PEN', 0, 1), mo.Face('PEN', 0, 1), [(1, 1), (2.5, 1)]),
                               (mo.Face('PEN', 0, 1, 'PS'), mo.Face('PEN', 0, 1, 'PS'), [(1, 1), (2.5, 1)]),
+                              (mo.Face('PEN', 0, 1, 'CPS'), mo.Face('PEN', 0, 1, 'CPS'), [(1, 1), (2.5, 1)]),
                               (mo.Face('PEC', 0, -1, 'CFIE'), mo.Face('PEC', 0, -1, 'CFIE'), [(1, 1)]),
                               (mo.Face('GIBC', 0, -1, law=150 - 150j), mo.Face('GIBC', 0, -1, law=150 - 150j), [(1, 1)])):
             for mk in (lambda t: en.flat(P, t, 1), lambda t: en.curved(P, t, 2, UNIT), lambda t: en.curved(P, t, 3, UNIT))[
@@ -944,6 +949,13 @@ class Junction(unittest.TestCase):
                         m.add(mk(t), f)
                     F.append(m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH))
                 self.assertLess(rel(F[1], F[0]), 1e-12, F1.type)
+        F = []
+        for ies in (('PMCHWT', 'PMCHWT'), ('PS', 'CPS')):
+            m = mo.Model(2.0, [(1, 1), (2.5, 1)])
+            for t, ie in zip((T[up], T[~up]), ies):
+                m.add(en.flat(P, t, 1), mo.Face('PEN', 0, 1, ie))
+            F.append(m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH))
+        self.assertLess(rel(F[1], F[0]), 1e-10)
         m = mo.Model(1.0, [(1, 1)])
         for t in (T[up], T[~up]):
             m.add(en.flat(P, t, 1), mo.Face('GIBC', 0, -1, 'CFIE', law=10.0))
@@ -953,36 +965,68 @@ class Junction(unittest.TestCase):
     def test_octants(self):
         """Sphere cut into 8 octant regions (sphere/octants.py: 3 regions on the great circles, 4 on the axes),
         level 2, flat p = 1: one J and one M per junction edge (72 edges).  Equal media (eps 2.5): the far field
-        of the uncut sphere, PMCHWT 2.3e-3, PS 8.2e-3, CPS 1.3e-2 (mixed regions take both rows at 1/2, _psmix:
-        octants 1 to 7; region 0 E only, octant 8 H only; no seam set).  Eight media: PS against PMCHWT 1.1e-2;
-        PMCHWT reciprocal to 1e-10."""
+        of the uncut sphere, PMCHWT 2.3e-3.  No edge is plain, so PS and CPS take half the PMCHWT rows on all
+        faces (_psmix; no seam set): the PMCHWT far field to 1e-10, also with eight media.  One-region rows
+        with role weights (PR 233): 8.2e-3; level 3: 1.3e-3 against 2.0e-4.  PMCHWT reciprocal to 1e-10."""
         import octants as oc
         pw = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
         far = lambda m: m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH)
+        eps = [2, 3, 4, 5, 2.5, 3.5, 4.5, 6]
         F0 = far(oc.build(2.0, 2.5, 2, cut=False))
-        for ie, tol in (('PMCHWT', 3e-3), ('PS', 1e-2), ('CPS', 1.6e-2)):
-            m = oc.build(2.0, 2.5, 2, ie=ie)
+        F = {e: far(oc.build(2.0, [2.5, eps][e], 2)) for e in (0, 1)}
+        self.assertLess(rel(F[0], F0), 3e-3)
+        for ie, e in (('PS', 0), ('CPS', 0), ('PS', 1)):
+            m = oc.build(2.0, [2.5, eps][e], 2, ie=ie)
             m.build()
             self.assertEqual(m.N - m.nset, 144)
-            if ie == 'PS':
-                self.assertEqual({r for st in m.sets for r in st.mix}, set(range(1, 8)))
-                self.assertFalse(any(st.base is not None for st in m.sets))
-            self.assertLess(rel(far(m), F0), tol, ie)
-        eps = [2, 3, 4, 5, 2.5, 3.5, 4.5, 6]
-        F = {ie: far(oc.build(2.0, eps, 2, ie=ie)) for ie in ('PMCHWT', 'PS')}
-        self.assertLess(rel(F['PS'], F['PMCHWT']), 1.4e-2)
+            self.assertTrue(all(st.mix == (st.face.plus, st.face.minus) and st.base is None for st in m.sets))
+            self.assertLess(rel(far(m), F[e]), 1e-10, (ie, e))
         self.assertLess(theorems(oc.build(2.0, eps, 2), 2.0)[1], 1e-10)
 
     def test_octants_curved(self):
         """Curved octants, level 1, p = 2: disc and sphere vertices differ by 5.6e-16, so the kernel saw no
         shared vertex and refused the pairs (near route, status 2); Model.build now writes one coordinate per
-        merged vertex.  Equal media against the uncut sphere: PMCHWT 6.7e-4, PS 2.1e-3."""
+        merged vertex.  Equal media against the uncut sphere: PMCHWT 6.7e-4; PS: the PMCHWT far field."""
         import octants as oc
         pw = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
         far = lambda m: m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH)
-        F0 = far(oc.build(2.0, 2.5, 1, 2, True, cut=False))
-        for ie, tol in (('PMCHWT', 1e-3), ('PS', 3e-3)):
-            self.assertLess(rel(far(oc.build(2.0, 2.5, 1, 2, True, ie)), F0), tol, ie)
+        F0, F = far(oc.build(2.0, 2.5, 1, 2, True, cut=False)), far(oc.build(2.0, 2.5, 1, 2, True))
+        self.assertLess(rel(F, F0), 1e-3)
+        self.assertLess(rel(far(oc.build(2.0, 2.5, 1, 2, True, 'PS')), F), 1e-10)
+
+    def test_mix(self):
+        """Hemispheres 0|1, 0|2 (caps) and the equator disc 1|2, eps 1, 2.5, 4, level 2, flat p = 1.  PS or CPS
+        caps beside each disc type give the far field of PMCHWT caps to 1e-10: the equator is not a plain edge
+        (_psmix), and a function whose halves differ in a region takes the full field rows (_jrows).
+        One-region rows on the caps (_psmix off), far field against PMCHWT caps: PEC disc 1.7e-2, PMC disc
+        7.0e-2 (reciprocity 0.21), PS disc 6.9e-3: a PEC (PMC) disc leaves no M (J) function at the equator, so
+        region 0 has no test function across it; three regions: the field is singular at the edge."""
+        import octants as oc
+        Ps, Ts = oc.octasphere(2)
+        up = Ps[Ts].mean(1)[:, 2] > 0
+        discs = dict(PEN=lambda: mo.Face('PEN', 1, 2), PS=lambda: mo.Face('PEN', 1, 2, 'PS'),
+                     PEC=lambda: mo.Face('PEC', 1, 2), PECC=lambda: mo.Face('PEC', 1, 2, 'CFIE'),
+                     PMC=lambda: mo.Face('PMC', 1, 2), IBC=lambda: mo.Face('GIBC', 1, 2, law=10j),
+                     film=lambda: mo.Face('GIBC', 1, 2, law=mo.Stack([(6, 1, 0, 0.02)])))
+
+        def far(ie, disc):
+            m = mo.Model(2.0, [(1, 1), (2.5, 1), (4, 1)])
+            for t, r in ((Ts[up], 1), (Ts[~up], 2)):
+                m.add(en.flat(Ps, t, 1), mo.Face('PEN', 0, r, ie))
+            for su, sv in itertools.product((1, -1), (1, -1)):
+                m.add(en.flat(*oc.quarter(4, 2, su, sv), 1), discs[disc]())
+            return solve(m, [mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])])[1]
+        F0 = {disc: far('PMCHWT', disc) for disc in discs}
+        self.assertLess(rel(F0['PS'], F0['PEN']), 1e-10)               # PS disc beside PMCHWT caps
+        for ie, disc in itertools.product(('PS', 'CPS'), discs):
+            self.assertLess(rel(far(ie, disc), F0[disc]), 1e-10, (ie, disc))
+        keep = mo.Model._psmix
+        try:
+            mo.Model._psmix = lambda self, halves: None
+            for disc, lo in (('PEC', 5e-3), ('PMC', 3e-2), ('PS', 2e-3)):
+                self.assertGreater(rel(far('PS', disc), F0[disc]), lo, disc)
+        finally:
+            mo.Model._psmix = keep
 
     def test_rim(self):
         """Interface (eps 2.5 inside) with PEC triangles at the equator next to PEN triangles, as one part and as
