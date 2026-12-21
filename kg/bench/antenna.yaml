@@ -16,6 +16,6 @@
   uses: [bench.interface, bench.gap, bench.stl]
   tests: [bench.patch_check, bench.stl_check]
 - id: bench.patch_check
-  is: ctest patch; mesh counts, equal media vs sheet gap, gap near vs far, frozen Y_in, power, copper, CLI
+  is: ctest patch; mesh counts, equal media vs sheet gap, gap near vs far, frozen Y_in, copper, --max-ref
   doc: [sec:patch, tab:suites]
   src: [benchmark/patch/test_inset.py]
