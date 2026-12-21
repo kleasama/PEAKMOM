@@ -78,58 +78,82 @@ def pair_blocks(space, k, pairs, cls, ops, o):
     return touch_blocks(space, k, pairs, ops, o['touch'])
 
 
-def operators(space, k, ops=('L',), table=orders.frozen):
-    """Matrices (N, N) of the kernel blocks: dict op -> matrix.  table(class, kd, r, p): orders."""
-    mesh, nbf, nt = space.mesh, space.nbf, space.mesh.nt
+BATCH = 2048                                                   # pairs per pair_blocks call: bounded temporaries
+
+
+def _scatter(Z, space, t, s, B):
+    """Z += P^T B P over the pairs (t, s) of the blocks B (n, nbf, nbf): no broken-basis matrix."""
+    nbf = space.nbf
+    a, b = t[:, None]*nbf + np.arange(nbf), s[:, None]*nbf + np.arange(nbf)        # local functions (n, nbf)
+    v = space.fs[a][:, :, :, None, None]*B[:, :, None, :, None]*space.fs[b][:, None, None]
+    np.add.at(Z, (space.fn[a][:, :, :, None, None], space.fn[b][:, None, None]), v)
+
+
+def matrix(space, k, coef, table=orders.frozen, gram=0.0):
+    """Z (N, N), Fortran order: sum of coef[op] times the kernel block matrix of op, plus gram times G.
+    One N x N array; pair blocks in batches of BATCH.  table(class, kd, r, p): orders."""
+    mesh, nt = space.mesh, space.mesh.nt
     code, r = classify(mesh)
     diam = np.linalg.norm(mesh.V[:, :, None] - mesh.V[:, None], axis=-1).max((1, 2))
-    groups = {}                                                 # same class and orders: one batch
+    keys, gid = {}, np.empty((nt, nt), np.int32)                # same class and orders: one group
     for t in range(nt):
         for s in range(nt):
             cls = CLASSES[code[t, s]]
             o = table(cls, abs(k)*max(diam[t], diam[s]), r[t, s], space.p)
-            groups.setdefault((cls, repr(sorted(o.items()))), (o, []))[1].append((t, s))
-    Z = {op: np.zeros((nt, nbf, nt, nbf), complex) for op in ops}
-    for (cls, _), (o, pairs) in groups.items():
-        pairs = np.array(pairs)
-        for op, B in pair_blocks(space, k, pairs, cls, ops, o).items():
-            Z[op][pairs[:, 0], :, pairs[:, 1], :] = B
-    return {op: space.P.T @ z.reshape(nt*nbf, nt*nbf) @ space.P for op, z in Z.items()}
+            gid[t, s] = keys.setdefault((cls, repr(sorted(o.items()))), (len(keys), cls, o))[0]
+    Z = np.zeros((space.N, space.N), complex, order='F')
+    for g, cls, o in keys.values():
+        pairs = np.argwhere(gid == g)
+        for b0 in range(0, len(pairs), BATCH):
+            pb = pairs[b0:b0 + BATCH]
+            blk = pair_blocks(space, k, pb, cls, tuple(coef), o)
+            _scatter(Z, space, pb[:, 0], pb[:, 1], sum(c*blk[op] for op, c in coef.items()))
+    if gram:
+        t = np.arange(nt)
+        _scatter(Z, space, t, t, gram*gram_blocks(space))
+    return Z
 
 
-def gram(space, n=8):
-    """G = <f, f'> (N, N).  The integrand (J fh).(J fh')/det is not a polynomial on a curved triangle."""
-    mesh, nt, nbf = space.mesh, space.mesh.nt, space.nbf
+def gram_blocks(space, n=8):
+    """G_t = <f_a, f_b> per triangle (nt, nbf, nbf).  The integrand (J fh).(J fh')/det is not a polynomial
+    on a curved triangle."""
+    mesh, nt = space.mesh, space.mesh.nt
     xq, wq = tri_rule(n)
     W = space.weights(xq, np.ones(len(wq)))[..., :3]
     J1, J2 = mesh.tangents(np.repeat(np.arange(nt), len(xq)), np.tile(xq, (nt, 1)))
     det = np.linalg.norm(np.cross(J1, J2), axis=1).reshape(nt, -1)
-    G = np.einsum('tnac,tn,tnbc->tab', W, wq/det, W)
-    full = np.zeros((nt*nbf, nt*nbf))
-    for t in range(nt):
-        full[t*nbf:(t + 1)*nbf, t*nbf:(t + 1)*nbf] = G[t]
-    return space.P.T @ full @ space.P
+    return np.einsum('tnac,tn,tnbc->tab', W, wq/det, W)
+
+
+def lu_solve(Z, b):
+    """x of Z x = b by LU in place of Z (Z is lost; peak memory Z).  Without SciPy: a NumPy copy (peak 2 Z)."""
+    try:
+        import scipy.linalg
+    except ImportError:                            # pragma: no cover
+        return np.linalg.solve(Z, b)
+    return scipy.linalg.lu_solve(scipy.linalg.lu_factor(Z, overwrite_a=True, check_finite=False), b,
+                                 check_finite=False)
 
 
 def excitation(space, k, rotated=False):
     """<f, x e^{ikz}>, or with rotated <n x f, y e^{ikz}>."""
     P = pw_moments(space, k, np.array([[0, 0, 1.0]]), rotated)
-    return space.P.T @ P[:, :, 0, 1 if rotated else 0].ravel()
+    return space.gather(P[:, :, 0, 1 if rotated else 0].ravel())
 
 
 def far_field(space, k, I, rhat, uhat):
     """u . F(r) of the scattered field E = F e^{ikr}/r, for directions rhat (nd, 3), polarisations uhat."""
-    N = np.einsum('tadc,dc->tad', pw_moments(space, k, -rhat), uhat).reshape(-1, len(rhat))
-    return 1j*k*ETA/(4*np.pi)*((space.P.T @ N).T @ I)
+    out = np.empty(len(rhat), complex)
+    for d in range(0, len(rhat), 64):                           # direction blocks: temporaries fixed in nd
+        c = slice(d, d + 64)
+        N = np.einsum('tadc,dc->tad', pw_moments(space, k, -rhat[c]), uhat[c]).reshape(-1, len(rhat[c]))
+        out[c] = 1j*k*ETA/(4*np.pi)*(space.gather(N).T @ I)
+    return out
 
 
 def solve(space, k, equation='EFIE', alpha=0.5, table=orders.frozen):
-    """Surface current coefficients I (N,)."""
-    if equation == 'EFIE':
-        return np.linalg.solve(1j*k*ETA*operators(space, k, ('L',), table)['L'], -excitation(space, k))
-    mfie = lambda Z: (gram(space)/2 + Z['nK'], -excitation(space, k, rotated=True)/ETA)
-    if equation == 'MFIE':
-        return np.linalg.solve(*mfie(operators(space, k, ('nK',), table)))
-    Z = operators(space, k, ('L', 'nK'), table)
-    M, h = mfie(Z)
-    return np.linalg.solve(alpha*1j*k*ETA*Z['L'] + (1 - alpha)*ETA*M, -alpha*excitation(space, k) + (1 - alpha)*ETA*h)
+    """Surface current coefficients I (N,).  One N x N matrix, LU in place."""
+    cl, cm = {'EFIE': (1, 0), 'MFIE': (0, 1)}.get(equation, (alpha, (1 - alpha)*ETA))
+    coef = {op: c for op, c in (('L', cl*1j*k*ETA), ('nK', cm)) if c}
+    Z = matrix(space, k, coef, table, cm/2)
+    return lu_solve(Z, -cl*excitation(space, k) - cm*excitation(space, k, rotated=True)/ETA)

@@ -22,18 +22,18 @@ function plate
   T = sparse([1:numel(n), 1:numel(n)], [half(n); half(n + 1)], [ones(size(n)); -ones(size(n))], ...
              numel(n), 3*nt);
 
-  % 3. Pair blocks: L(a, b, t, s) = <f_a, L f_b> for every ordered pair of triangles.
-  L = zeros(3, 3, nt, nt);
-  for s = 1:nt
-    for t = 1:nt
+  % 3-4. Row t of pair blocks L(a, b, s) = <f_a, L f_b>, added into Z = eta T L T^T: memory Z and one row.
+  Z = zeros(size(T, 1));
+  for t = 1:nt
+    L = zeros(3, 3, nt);
+    for s = 1:nt
       r = peakmom('pair', verts(:, :, t), verts(:, :, s), K, 1);
-      L(:, :, t, s) = r.L;
+      L(:, :, s) = r.L;
     end
+    [row, a, sg] = find(T(:, 3*t - 2:3*t));                          % unknowns of test triangle t
+    Z(row, :) = Z(row, :) + ETA*sg.*(reshape(L(a, :, :), numel(a), 3*nt)*T.');
   end
-
-  % 4. System: Z = eta T L T^T; Z I = V (V in step 5).
-  Z = ETA*T*reshape(permute(L, [1 3 2 4]), 3*nt, 3*nt)*T.';
-  current = Z\tested_wave(verts, T, K, [1; 0; 0], [0; 0; -1]);
+  current = Z\tested_wave(verts, T, K, [1; 0; 0], [0; 0; -1]);         % \ copies Z (no in-place LU)
 
   % 6. RCS: far field from the step-5 moments at d = -r; sigma/lambda^2 of E_theta, phi = 0.
   theta = (-90:90)*pi/180;
