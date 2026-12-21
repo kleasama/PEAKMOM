@@ -19,3 +19,15 @@
   is: ctest patch; mesh counts, equal media vs sheet gap, gap near vs far, frozen Y_in, copper, --max-ref
   doc: [sec:patch, tab:suites]
   src: [benchmark/patch/test_inset.py]
+- id: bench.yagi
+  is: "Yagi-Uda (3 elements) from STL: PEC strips, Feeds drive, refl; reflector load; radome shell"
+  val: "n 160, N 1151: Z21 2.4 %, R_in 2.7 %, gain 0.06 dB, F/B 0.4 dB off the wire MoM; radome N 8651 fill 14.5 s (4 thr)"
+  doc: [sec:yagi, tab:yagi, eq:yagiload, tab:yagiconv, tab:yagicheck, tab:yagiperf]
+  src: [benchmark/yagi/yagi.py#run, benchmark/yagi/yagi.py#case, benchmark/yagi/yagi.py#solids,
+        benchmark/yagi/wire.py#Wires]
+  uses: [bench.model, bench.stl, bench.network, bench.interface]
+  tests: [bench.yagi_check]
+- id: bench.yagi_check
+  is: ctest yagi; wire Z vs quadrature, checks vs wire, load vs Model.network, radome power, CLI
+  doc: [sec:yagi, tab:suites]
+  src: [benchmark/yagi/test_yagi.py]

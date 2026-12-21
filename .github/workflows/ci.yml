@@ -74,6 +74,8 @@ jobs:
       - run: python3 benchmark/pifa/conformal.py
       - run: python3 benchmark/patch/inset.py --max-ref 0.03
       - run: python3 benchmark/mesh_core/mesh.py
+      # STL Yagi-Uda: power, reciprocity, thin-wire reference (Z21 measured 2.4 %)
+      - run: python3 benchmark/yagi/yagi.py --check
       - run: cd /tmp && python3 "$GITHUB_WORKSPACE/benchmark/examples/plate.py" | grep -F '0 deg) =  10.229'
       - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install . && cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/benchmark/examples/plate.py" | grep -F '0 deg) =  10.229'
 
