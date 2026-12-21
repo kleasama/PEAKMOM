@@ -3363,8 +3363,11 @@ interface is a face of Table~\ref{tab:types}. Reference \code{sphere/series.py}:
 (TE, TM) one system for the region coefficients; tangential $\vc E$, $\vc H$ continuous; PEC: E rows only,
 PMC: H rows only; IBC core: E row $-c\,Z_s$ H row, $c=i$ (TE), $-i$ (TM); sheet $Z$: the two rows become
 $E_a=c(Z_{11}H_a-Z_{12}H_b)$, $E_b=c(Z_{21}H_a-Z_{22}H_b)$; primary waves of the sources as known columns; solved in \code{mpmath}. Terms of order
-$n$ stop when $|h_n|>10^{250}$ at an interface or a source (fields within about one cell of a dipole
-near an interface lose digits).
+$n$ stop when $|h_n|>10^{250}$ at an interface or a source. Orders at a point: to $q^n<10^{-12}$; in the
+region of a dipole at $r_0$ (direct field: closed form) $q$ is the image ratio $R\,r_0/r_s^2$ or its inverse,
+in another region $q=R_</R_>$. A dipole in a thin layer has $q\to1$: \code{tail} ($q^n$ at the last order)
+stays above $10^{-6}$, \code{fields} warns, and \code{layered.py} leaves these probes out of the near error
+(\code{coated.json}: film probes, tail $8\cdot10^{-2}$ at order 127; the far field converges).
 \begin{table}[H]
 \centering
 \caption{Layered sphere, default case.}\label{tab:layered}
@@ -3406,7 +3409,10 @@ curved, $p=2$ & 10 & 9\,480 & $1.8\cdot10^{-4}$ & $1.3\cdot10^{-4}$\\
 \end{table}
 Test \code{layered} (\code{test\_layered.py}): series against Mie ($10^{-11}$) and literals of the
 two-interface coated series of Section~\ref{sec:cv-coated} ($10^{-12}$); interface conditions; free-space
-limit; MoM against the series. The series inverts by Gauss-Jordan without an absolute pivot test: a thin
+limit; \code{mie.py} self-test (29 checks); tail warning; MoM against the series. Class \code{Forms}
+(curved $p=2$, level 1, $k_0=1.3$): PEC and PMC wall ($\varepsilon_r=3$ behind), EFIE, MFIE, CFIE, and the
+GIBC two-port wall, EFIE, MFIE, CFIE, against the series ($1.0$ to $1.3\cdot10^{-3}$, bound $2\cdot10^{-3}$);
+open PMC sheet = dual of the PEC sheet ($\hat{\vc r}\times\vc F_{PMC}=\vc F_{PEC}$, $10^{-12}$). The series inverts by Gauss-Jordan without an absolute pivot test: a thin
 lossy film gives pivots far below 1 with full relative accuracy (\code{mp.inverse} fails at $n=47$).
 
 Specs of Table~\ref{tab:layeredimp} (plane wave): \code{coated.json} (Section~\ref{sec:cv-coated}); \code{ibc.json}
@@ -3575,6 +3581,7 @@ cell & $N$ grid & $Y_{in}$ grid [mS] & sum & $N$ gmsh & $Y_{in}$ gmsh [mS] & sum
 \bottomrule
 \end{tabular}
 \end{table}
+\code{-{}-max-ref} $x$: exit 1 when $|Y_{in}/Y_{ref}-1|>x$ (CI: 1\,mm, $x=0.03$; measured 0.007).
 Test \code{patch} (\code{test\_inset.py}): the reference mesh counts; equal media: block $\vc J_1$--$\vc J_2$
 zero, $\vc J_1+\vc J_2$ equal to the PEC sheet with a delta gap ($10^{-10}$); the line current alone: near field at
 $10^6$\,mm equal to its far field ($\vc E$, $\vc H$; $10^{-4}$; the end charges keep $\vc H$ transverse);

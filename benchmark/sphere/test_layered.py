@@ -1,9 +1,13 @@
 """Layered-sphere series and benchmark: Mie and coated-series limits, interface conditions, free space,
 MoM against the series.  ctest layered; exit 77 (skip) without SciPy or mpmath."""
+import contextlib
+import io
+import itertools
 import json
 import os
 import sys
 import unittest
+import warnings
 
 import numpy as np
 
@@ -108,6 +112,30 @@ class Series(unittest.TestCase):
         a = la.LayeredSphere(dict(k0=k0, layers=[dict(r=1.0, eps=2.0, sheet=dict(layers=[[4, 1, 0, 0.05]], back=None))]))
         np.testing.assert_allclose(a.sheets[1], Stack([(4, 1, 0, 0.05)]).z(k0, a.media[1]), rtol=1e-12)
 
+    def test_mie_selftest(self):
+        """mie.py checks itself: Rayleigh and optics limits, optical theorem, re-radiated surface current."""
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(mie._selftest())
+        self.assertEqual((out.getvalue().count('PASS'), out.getvalue().count('FAIL')), (29, 0))
+
+    def test_tail(self):
+        """Orders stop at the double range (order 127 for coated.json: dipole in a film of 0.02).  There the
+        images fall as 0.98^n: tail 8e-2 in the film, fields() warns; outside and in the core the series is
+        converged (tail < 1e-12, no warning).  Default case: converged at every probe."""
+        a = la.LayeredSphere(json.load(open(os.path.join(HERE, 'coated.json'))))
+        ref, pts = a.reference(), a.probes()
+        reg = np.array([a.region(x) for x in pts])
+        t = ref.tail(pts)
+        self.assertEqual(len(ref.coef), ref.cap)
+        self.assertTrue(np.all(t[reg == 1] > 1e-2) and np.all(t[reg != 1] < 1e-12), t)
+        with self.assertWarnsRegex(UserWarning, 'not converged at 6 points'):
+            ref.fields(pts)
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            ref.fields(pts[reg != 1])
+            b = la.LayeredSphere({})
+            b.reference().fields(b.probes())
+
     def test_free_space(self):
         """Equal media: the field of the dipoles alone; no plane-wave scattering."""
         m = [(2.0 + 0.1j, 1.5)]*4
@@ -127,17 +155,22 @@ def mo_eta():
 
 class Benchmark(unittest.TestCase):
     def test_default_and_options(self):
-        """Default case (flat, level 1) and a curved p = 2 coated sphere with a PMC core."""
+        """Default case (flat, level 1: far 9.6e-2, near 0.16; bounds 1.5 times) and a curved p = 2 coated sphere
+        with a PMC core.  coated.json, level 1: the film probes have no converged series and are left out; near
+        0.11 on the other 12 (with them: 1.0)."""
         lv1 = [dict(x, level=1) for x in la.DEFAULT['layers']]
         r = la.LayeredSphere(dict(layers=lv1)).run()
-        self.assertLess(r['far'], 0.1)
-        self.assertLess(r['near'], 0.3)
+        self.assertLess(r['far'], 0.15)
+        self.assertLess(r['near'], 0.25)
+        r = la.LayeredSphere(json.load(open(os.path.join(HERE, 'coated.json')))).run()
+        self.assertLess(r['far'], 0.16)
+        self.assertLess(r['near'], 0.17)
         spec = dict(geo='curved', p=2, form='MFIE', layers=[dict(r=1.0, eps=2.0, mu=1.2, level=1),
                                                             dict(r=0.5, material='pmc', level=1)],
                     sources=[dict(type='dipole', kind='m', rho=0.75, phi=30, p=[1, 0, 1j])])
         r = la.LayeredSphere(spec).run()
         self.assertLess(r['far'], 5e-3)
-        self.assertEqual(la.main(['--levels', '1', '--json', '--max-far', '1']), 0)
+        self.assertEqual(la.main(['--levels', '1', '--json', '--max-far', '0.15']), 0)
         self.assertEqual(la.main(['--levels', '1', '--json', '--core', 'pmc', '--max-far', '1e-9']), 1)
 
     def test_impedance(self):
@@ -167,6 +200,59 @@ class Benchmark(unittest.TestCase):
             la.LayeredSphere(dict(layers=[dict(r=0.5, eps=2, level=1), dict(r=1.0, eps=3, level=1)]))
         with self.assertRaises(ValueError):
             la.LayeredSphere(dict(sources=[dict(type='dipole', kind='e', rho=0.3, phi=0, p=[0, 0, 1])]))
+
+
+
+class Forms(unittest.TestCase):
+    """Forms with no other exact gate: unit sphere, k0 1.3, curved p = 2, level 1, against the series."""
+    k0 = 1.3
+    PW = PlaneWave([0, 0, 1], [1, 0, 0])
+    RH = la.mo.directions(4, 4)[0]
+
+    @classmethod
+    def setUpClass(cls):
+        P, T = la.icosphere(1)
+        cls.P, cls.T = P, T
+        cls.S = la.en.curved(P, T, 2, lambda m: m/np.linalg.norm(m, axis=1)[:, None])
+
+    def far(self, media, S, face, pw=None):
+        m = la.mo.Model(self.k0, media)
+        m.add(S, face)
+        x = la.en.solve(m.fill(), m.rhs([pw or self.PW]))
+        return m, x, m.far(x, self.RH)
+
+    def test_walls(self):
+        """PEC and PMC wall (eps 3 behind it), EFIE, MFIE, CFIE: the far field of the PEC or PMC sphere (measured
+        1.0e-3 to 1.3e-3); no current on the inner side."""
+        for kind, ie in itertools.product(('PEC', 'PMC'), ('EFIE', 'MFIE', 'CFIE')):
+            ref = se.Layered(self.k0, [1.0], [(1, 1)], kind.lower(), [self.PW]).far(self.RH)
+            m, x, F = self.far([(1, 1), (3, 1)], self.S, la.mo.Face(kind, 0, 1, ie, 0.3))
+            self.assertLess(np.linalg.norm(F - ref)/np.linalg.norm(ref), 2e-3, (kind, ie))
+            n = m.sets[0].N
+            self.assertEqual((m.N, np.abs(x[n:]).max()), (2*n, 0), (kind, ie))
+
+    def test_twoport_wall(self):
+        """GIBC two-port wall (lossy shell), MFIE beside EFIE and CFIE, against the sheet series (1.2e-3 to
+        1.3e-3)."""
+        st = Stack([(1, 1, 100.0, 0.01)])
+        ref = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [self.PW], sheets={1: st.z(self.k0, (1, 1))}).far(self.RH)
+        for ie in ('EFIE', 'MFIE', 'CFIE'):
+            F = self.far([(1, 1), (1, 1)], self.S, la.mo.Face('GIBC', 0, 1, ie, 0.3, law=st))[2]
+            self.assertLess(np.linalg.norm(F - ref)/np.linalg.norm(ref), 2e-3, ie)
+
+    def test_pmc_sheet(self):
+        """Open PMC sheet = the dual of the PEC sheet: wave (d, e) on PMC, (d, d x e) on PEC; r x F_PMC = F_PEC
+        (rounding), flat p = 1 and curved p = 2.  The sheet scatters (not zero)."""
+        cap = self.P[self.T].mean(1)[:, 2] > 0
+        d = np.array([0.3, 0.2, 0.93])/np.linalg.norm([0.3, 0.2, 0.93])
+        e = np.cross(d, [0, 1, 0])/np.linalg.norm(np.cross(d, [0, 1, 0]))
+        for S in (la.en.flat(self.P, self.T[cap], 1),
+                  la.en.curved(self.P, self.T[cap], 2, lambda m: m/np.linalg.norm(m, axis=1)[:, None])):
+            F = {kind: self.far([(1, 1)], S, la.mo.Face(kind, 0, 0), PlaneWave(d, pol))[2]
+                 for kind, pol in (('PMC', e), ('PEC', np.cross(d, e)))}
+            dual = np.cross(self.RH, F['PMC'])
+            self.assertLess(np.linalg.norm(dual - F['PEC']), 1e-12*np.linalg.norm(F['PEC']))
+            self.assertGreater(np.linalg.norm(F['PEC']), 0.1)
 
 
 if __name__ == '__main__':
