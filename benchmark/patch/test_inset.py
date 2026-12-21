@@ -91,6 +91,20 @@ class Patch(unittest.TestCase):
         self.assertLess(abs(complex(*r['yin'])/FROZEN[0] - 1), 1e-8)
         np.testing.assert_allclose([r['rad'], r['sub']], FROZEN[1:], rtol=1e-8)
 
+    def test_reference_gate(self):
+        """--max-ref: exit when Y_in is off the reference of its cell size (here a reference 5 % off Y_in)."""
+        keep = dict(ip.REF)
+        try:
+            ip.REF[2.0] = 1.05*FROZEN[0]
+            args = ['--cell', '2', '--no-power', '--max-ref']
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(len(ip.main(args + ['0.06'])), 1)
+                with self.assertRaisesRegex(SystemExit, 'off the reference'):
+                    ip.main(args + ['0.03'])
+        finally:
+            ip.REF.clear()
+            ip.REF.update(keep)
+
     def test_copper(self):
         """Copper 35 um (GIBC, c 2e-4: shielding form, Eq. ifimp) moves Y_in from PEC by 0.1-0.5 % (cells 2 mm) and
         equals bare copper (IBC) to 1e-12."""
