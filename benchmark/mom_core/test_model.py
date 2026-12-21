@@ -167,6 +167,53 @@ class Cores(unittest.TestCase):
             self.assertLess(rel(F, Fr), 3e-3, (kind, form))
 
 
+def quad_rhs(m, src, nq=40):
+    """Right-hand side of a one-region model by Gauss-Legendre quadrature (nq per axis) of the source field."""
+    s, w = np.polynomial.legendre.leggauss(nq)
+    s, w = (s + 1)/2, w/2
+    a, b = np.meshgrid(s, s, indexing='ij')
+    u, wq = np.stack([a.ravel(), (b*(1 - a)).ravel()], 1), np.outer(w*(1 - s), w).ravel()
+    if m.curved:
+        from basis import RT
+        from geometry import monomials
+        c, yu, yv = mo._curved_frame(m.S.x, u)
+        x, n = np.einsum('qm,tmc->tqc', monomials(u, 2), c), np.cross(yu, yv)
+        val = RT(m.p).eval(u)[0]
+        f, W = val[None, ..., :1]*yu[:, None] + val[None, ..., 1:]*yv[:, None], wq[None]
+        n = n/np.linalg.norm(n, axis=2)[..., None]
+    else:
+        from rt import RT, physical
+        V = m.S.x.reshape(-1, 3, 3)
+        f, _, _, n, D = physical(V, *RT(m.p).eval(u), m.nbf, m.p)
+        x = V[:, None, 0] + np.einsum('qi,tic->tqc', u, V[:, 1:] - V[:, None, 0])
+        n, W = np.broadcast_to(n[:, None], x.shape), wq[None]*D[:, None]
+    E, H = (F.reshape(x.shape) for F in src.field(m.k[0], m.eta[0], x.reshape(-1, 3)))
+    V4 = np.array([np.einsum('tq,taqc,tqc->ta', W, g, F) for g in (f, np.cross(n[:, None], f)) for F in (E/mo.ETA0, H)])
+    tri, cls, dof = m.slots[0]
+    rows, out = np.einsum('sq,qsa->sa', m.wrhs[0][cls], V4[:, tri]), np.zeros(m.N, complex)
+    on = dof.ravel() != 0
+    np.add.at(out, np.abs(dof.ravel()[on]) - 1, (np.sign(dof)*rows).ravel()[on])
+    return out
+
+
+class Sources(unittest.TestCase):
+    def test_dipole_nx(self):
+        """Dipole on n x rows (MFIE, CFIE): the edge charge of n x f (Eq. edgeq).  Right-hand side against
+        quadrature of the dipole field, dipoles 0.6 and 0.07 from the surface (measured 3e-10; without the
+        edge term 1.1 to 2.9); far field against the series (1.7e-3; without 3.3e-2)."""
+        for S, tol in ((en.flat(P, T, 1), 1e-7), (en.flat(P, T, 2), 1e-7), (en.curved(P, T, 2, UNIT), 1e-7)):
+            for kind, face in (('m', 'PEC'), ('e', 'PMC')):
+                for r0 in ([0.9, 1.1, 0.8], [0.7, 0.6, 0.55]):
+                    m = mo.Model(1.3, [(1.5, 1.2)])
+                    m.add(S, mo.Face(face, 0, -1, 'CFIE', 0.3))
+                    src = mo.Dipole(r0, [1, 0, 1], kind, 1.0, region=0)
+                    self.assertLess(rel(m.rhs([src]), quad_rhs(m, src, 80)), tol, (S.curved, S.p, kind, r0))
+        src = [mo.Dipole([0.9, 1.1, 0.8], [1, 0, 1], 'm', 1.0, region=0)]
+        m = mo.Model(1.3, [(1, 1)])
+        m.add(en.curved(P, T, 2, UNIT), mo.Face('PEC', 0, -1, 'MFIE'))
+        self.assertLess(rel(solve(m, src)[1], se.Layered(1.3, [1.0], [(1, 1)], 'pec', src).far(RH)), 3e-3)
+
+
 class PS(unittest.TestCase):
     """PEN face with PS rows (E in the plus region, H in the minus region) and CPS (combined plus row)."""
 
@@ -588,13 +635,14 @@ class Impedance(unittest.TestCase):
 
     def test_gibc(self):
         """Lossy shell (c 4.8e-3: shielding form), EFIE and CFIE on both sides, against the sheet series: far
-        field < 2e-3 (measured 1.2e-3), inner fields < 2e-3 (9.9e-4).  EFIE: sets J1 J2 M1 M2; CFIE: projected."""
+        field < 2e-3 (measured 1.2e-3), inner fields < 2e-3 (9.9e-4).  EFIE: sets J1 J2 M1 M2 (2 x 2 law: the
+        series has no normal polarisation, test_npol_shield); CFIE: projected."""
         st = mo.Stack([(1, 1, 100.0, 0.01)])
         L = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [PW], sheets={1: st.z(self.k0, (1, 1))})
         Er, Hr = L.fields(0.5*RH[:6])
         for form in ('EFIE', 'CFIE'):
             m = mo.Model(self.k0, [(1, 1), (1, 1)])
-            m.add(self.S, mo.Face('GIBC', 0, 1, form, 0.3, law=st))
+            m.add(self.S, mo.Face('GIBC', 0, 1, form, 0.3, law=st.z(self.k0, (1, 1)) if form == 'EFIE' else st))
             x, F = self.far(m)
             self.assertLess(rel(F, L.far(RH)), 2e-3, form)
             E, H = m.fields(x, 0.5*RH[:6], 1)
@@ -604,6 +652,32 @@ class Impedance(unittest.TestCase):
         m.add(self.S, mo.Face('GIBC', 0, 1, law=st))
         m.build()
         self.assertEqual([[s for _, s, _ in S.sides] for S in m.sets], [[1, 0], [1, 0], [1], [1]])   # J1 J2 M1 M2
+
+    def test_npol_shield(self):
+        """Normal polarisation of lossy Stack films (Eq. npol, energy form).  Film sigma 3, t 0.03 against the
+        exact shell: inner fields of a plane wave and far field of an inner dipole < 3e-3 (measured 4.3e-4,
+        3.6e-4; 2 x 2 law, no term: 3.7e-2, 3.6e-2).  Reciprocity through the film, dipole A outside, B inside:
+        sigma 100, t 0.01 and a two-layer film (conductor on a magnetic dielectric) < 1e-3 (1.0e-4, 1.6e-4;
+        with the side-b part in the side-a row: 10)."""
+        k0, pin = self.k0, 0.5*RH[:6]
+        st, dip = mo.Stack([(1, 1, 3.0, 0.03)]), mo.Dipole([0.2, 0.1, 0.3], [1, 0, 1], 'e', 1/mo.ETA0, region=1)
+        shell = lambda src: se.Layered(k0, [1.0, 0.97], [(1, 1), (1 + 3j*mo.ETA0/k0, 1), (1, 1)], None, src)
+        m = mo.Model(k0, [(1, 1), (1, 1)])
+        m.add(self.S, mo.Face('GIBC', 0, 1, law=st))
+        Z = m.fill()
+        x, _ = self.far(m, [PW], Z)
+        self.assertLess(rel(m.fields(x, pin, 1)[0], shell([PW]).fields(pin)[0]), 3e-3)
+        self.assertLess(rel(self.far(m, [dip], Z)[1], shell([dip]).far(RH)), 3e-3)
+        rA, pA, rB, pB = np.array([1.2, 0.9, 1.0]), np.array([1., 0, 1]), np.array([0.2, 0.1, 0.3]), np.array([0, 1., 1])
+        for st, med in ((mo.Stack([(1, 1, 100.0, 0.01)]), (1, 1)),
+                        (mo.Stack([(1, 1, 50.0, 0.02), (4.0, 2.0, 0.0, 0.03)]), (2, 1))):
+            m = mo.Model(k0, [(1, 1), med])
+            m.add(self.S, mo.Face('GIBC', 0, 1, law=st))
+            Z = m.fill()
+            xA = np.linalg.solve(Z, m.rhs([mo.Dipole(rA, pA, 'e', 1.0, region=0)]))
+            xB = np.linalg.solve(Z, m.rhs([mo.Dipole(rB, pB, 'e', 1.0, region=1)]))
+            EA, EB = m.fields(xA, [rB], 1)[0][0] @ pB, m.fields(xB, [rA], 0)[0][0] @ pA
+            self.assertLess(abs(EA - EB)/abs(EA), 1e-3, st.layers)
 
     def test_ps_film(self):
         """Two-port film, PS (J_a, M_a; side b by x_b = -Gamma x_a, Gamma = ABCD, _f_ps), inside eps 2, against
@@ -659,14 +733,14 @@ class Impedance(unittest.TestCase):
 
     def test_npol_faces(self):
         """EFIE Stack faces against the exact shell (Eq. npol): closed coat mu 4 or eps 2 + 0.2i, t 0.05 (GIBC face,
-        de-embedded) < 6e-2 (4.0e-2, 3.8e-2; TL sheet without the terms 0.11, 0.20); coat eps 2 + 0.2i on PEC (IBC face) < 5e-3 (3.4e-3); the IBC face with the field on its minus
+        de-embedded) < 1.2e-2 (3.4e-3, 6.9e-3; TL sheet without the terms 0.11, 0.20); coat eps 2 + 0.2i on PEC (IBC face) < 5e-3 (3.4e-3); the IBC face with the field on its minus
         side = the plus-side face (1e-10).  Impedance metal with a rim: no correction."""
         t = 0.05
         for lay in ((1, 4, 0, t), (2 + 0.2j, 1, 0, t)):
             m = mo.Model(self.k0, [(1, 1), (1, 1)])
             m.add(self.S, mo.Face('GIBC', 0, 1, law=mo.Stack([lay])))
             ex = se.Layered(self.k0, [1.0, 1 - t], [(1, 1), lay[:2], (1, 1)], None, [PW]).far(RH)
-            self.assertLess(rel(self.far(m)[1], ex), 6e-2, lay)
+            self.assertLess(rel(self.far(m)[1], ex), 1.2e-2, lay)
         st, F = mo.Stack([(2 + 0.2j, 1, 0, t)], 'PEC'), []
         for S, face in ((self.S, mo.Face('GIBC', 0, -1, law=st)),
                         (en.curved(P, T[:, ::-1], 2, UNIT), mo.Face('GIBC', -1, 0, law=st))):
@@ -686,9 +760,9 @@ class Impedance(unittest.TestCase):
     def test_sheet(self):
         """Open sheet (same region on both sides): total J and M (Eq. gstc).  Closed sheet against the series:
         Z = R (resistive), Z matrix of an asymmetric lossy stack (one-J model off by 0.35), bounds 1.5 times the
-        measured 1.26e-3, 1.25e-3.  Closed Stack sheet, Eq. (npsheet): the stack against the exact shell 2.3e-2
-        (TL 4.5e-2); films t 0.01 eps 2 + 0.2i, mu 4: 5.6e-3, 4.7e-3 (TL 0.22, 0.13); lossless film: optical
-        theorem 2.1e-2 (sca of second order in the film); e-dipole at r 1.6: 2.0e-2 (TL 0.15).  Open lossless asymmetric cap (rim: no correction):
+        measured 1.26e-3, 1.25e-3.  Closed Stack sheet, Eq. (npsheet): the stack against the exact shell 7.1e-4
+        (TL 4.5e-2); films t 0.01 eps 2 + 0.2i, mu 4: 9.5e-3, 5.1e-3 (mesh-limited; TL 0.22, 0.13); lossless film: optical
+        theorem 4.3e-4 (sca of second order in the film); e-dipole at r 1.6: 2.2e-2 (TL 0.15).  Open lossless asymmetric cap (rim: no correction):
         optical theorem and reciprocity (measured 1e-15); beside a lossless EFIE IBC sphere (r 0.4; RT M) 1.2e-6,
         1.2e-5 = the sphere alone.  Beside a CFIE IBC core (r 0.6, 150 - 150i): = the EFIE core < 1.2e-3 (5.5e-4;
         core alone 5.6e-4).  Junction edge and gap refused."""
@@ -702,7 +776,7 @@ class Impedance(unittest.TestCase):
         ex = se.Layered(self.k0, [1.0, .92, .916], [(1, 1), (6, 2), (1 + 300j*mo.ETA0/self.k0, 1), (1, 1)], None, [PW])
         m = mo.Model(self.k0, [(1, 1)])
         m.add(self.S, mo.Face('GIBC', 0, 0, law=st))
-        self.assertLess(rel(self.far(m)[1], ex.far(RH)), 3.5e-2)
+        self.assertLess(rel(self.far(m)[1], ex.far(RH)), 2e-3)
         t = 0.01                                                    # films: Eq. (npsheet)
         for lay in ((2 + 0.2j, 1, 0, t), (1, 4, 0, t)):
             ex = se.Layered(self.k0, [1.0, 1 - t], [(1, 1), lay[:2], (1, 1)], None, [PW]).far(RH)
@@ -713,7 +787,7 @@ class Impedance(unittest.TestCase):
             self.assertGreater(rel(se.Layered(self.k0, [1.0], [(1, 1)]*2, None, [PW], sheets={1: Zm}).far(RH), ex), 0.1)
         m = mo.Model(self.k0, [(1, 1)])
         m.add(self.S, mo.Face('GIBC', 0, 0, law=mo.Stack([(2, 1, 0, 0.02)])))
-        self.assertLess(theorems(m, self.k0)[0], 3e-2)
+        self.assertLess(theorems(m, self.k0)[0], 1.5e-3)
         F = []                                                      # CFIE core: mean fields by a second pass
         for form in ('EFIE', 'CFIE'):
             m = mo.Model(self.k0, [(1, 1)])

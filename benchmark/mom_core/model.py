@@ -65,25 +65,34 @@ class Stack:
         return (a*zb + b)/(c*zb + d)
 
     def npol(self, k0, side_b=None):
-        """Normal-polarisation weights (alpha_a, alpha_b, beta_a, beta_b), Eq. (npol): delta E/ETA0 =
-        grad (alpha_a div J_a + alpha_b div J_b)/(i k0), delta H likewise with beta and m = M/ETA0; D_n, B_n
-        linear across the stack; side_b as in abcd.  Conductor back: alpha_a = sum t/eps, rest 0 (D_n
-        constant, B_n ~ 0); bare metal: 0."""
-        eps, mu = [], []
-        for e, m, sig, t in self.layers:
-            k, eta = medium(k0, e, m, sig)
-            eps.append(k/k0*ETA0/eta)
-            mu.append(k/k0*eta/ETA0)
-        t = np.array([L[3] for L in self.layers], float)
+        """Normal-polarisation weights (e, h), each (2, 2), Eq. (npol): delta E_a/ETA0 = grad (e[0] . d)/(i k0),
+        delta E_b/ETA0 = -grad (e[1] . d)/(i k0), d = (div J_a, div J_b); delta H likewise with h and m =
+        M/ETA0.  e = sum over the layers of int I_x I_y dz/eps: I_a, I_b are the line currents n x H(z) of unit
+        J_a, J_b (D_n = div I/(i w); a series source at z reaches side s with the weight I_s: reciprocal); h: the
+        dual (line voltage of unit m_a, m_b, mu).  Thin film: I linear.  side_b as in abcd: D_n, B_n of side b
+        over -T, on side b only (T/eps_b, T/mu_b).  Conductor back: e[0, 0] = sum t/eps, rest 0 (D_n constant,
+        B_n ~ 0); bare metal: 0."""
+        out = np.zeros((2, 2, 2), complex)
         if self.back is not None:
-            return (np.sum(t/np.array(eps)) if len(t) else 0.0), 0.0, 0.0, 0.0
-        T = t.sum()
-        w = 1 - (np.cumsum(t) - t/2)/T                                 # layer centre: fraction of T from side b
-        out = []
-        for x, xb in ((np.array(eps), None if side_b is None else side_b[0]),
-                      (np.array(mu), None if side_b is None else side_b[1])):
-            out += [np.sum(t*w/x), (T/xb if xb is not None else 0.0) - np.sum(t*(1 - w)/x)]
-        return out[0], out[1], out[2], out[3]
+            out[0, 0, 0] = sum(t/(eps + 1j*sig*ETA0/k0) for eps, _, sig, t in self.layers)
+            return out
+        lay = self.layers[::-1]                                            # from side b to side a
+        k, eta = np.array([medium(k0, eps, mu, sig) for eps, mu, sig, _ in lay]).T
+        t, n = np.array([L[3] for L in lay], float), len(lay)
+        ph = np.exp(1j*k*t)
+        for o, y, x, xb in ((out[0], eta, k/k0*ETA0/eta, side_b and side_b[0]),
+                            (out[1], 1/eta, k/k0*eta/ETA0, side_b and side_b[1])):
+            A, b = np.zeros((2*n, 2*n), complex), np.zeros((2*n, 2), complex)   # I = F e^{ikz} + G e^{ik(t - z)}
+            A[0, :2], A[-1, -2:], b[0, 1], b[-1, 0] = (1, ph[0]), (ph[-1], 1), -1, 1   # I = -J_b at b, J_a at a
+            for l in range(n - 1):                                         # I and y (G - F) continuous
+                A[2*l + 1, 2*l:2*l + 4] = ph[l], 1, -1, -ph[l + 1]
+                A[2*l + 2, 2*l:2*l + 4] = -y[l]*ph[l], y[l], y[l + 1], -y[l + 1]*ph[l + 1]
+            F, G = np.linalg.solve(A, b).reshape(n, 2, 2).transpose(1, 0, 2)    # (n, 2): unit J_a, unit J_b
+            q = np.expm1(2j*k*t)/(2j*k)
+            S = np.einsum('l,lxy->xy', 1/x, (F[:, :, None]*F[:, None] + G[:, :, None]*G[:, None])*q[:, None, None]
+                          + (F[:, :, None]*G[:, None] + G[:, :, None]*F[:, None])*(t*ph)[:, None, None])
+            o[:] = [[S[0, 0], S[0, 1]], [-S[0, 1], (t.sum()/xb if xb else 0.0) - S[1, 1]]]
+        return out
 
     def z(self, k0, side_b=None):
         """2 x 2 Z (ohm): E_t of side a, b from the outward currents J_a, J_b; side_b as in abcd.  det ABCD = 1 per
@@ -325,7 +334,7 @@ class _Set:
         self.bc = None                  # impedance M set (RT unknowns): rows <t, M> = sum c <t, n x J_j> over (j, c)
         self.mown = None                # J set of impedance metal: index of its own-side M set (E_t = tau n x M)
         self.npe, self.npm = (), ()     # impedance M rows: normal polarisation, Eq. (npol): (set, coefficient)
-        self.nps = None                 # closed open-form Stack sheet J set: (alpha_a, alpha_b, beta_a, beta_b)
+        self.nps = None                 # closed open-form Stack sheet J set: Stack.npol weights (e, h)
         self.ms = None                  # sheet set of a film in an interface (_film): (a, mean J, mean M)
         self.ops = None                 # its operators (_npops)
         self.rows = 'field'             # coefficient rows (ROWS): 'field', 'gram' (bc) or 'sheet' (zsh)
@@ -440,15 +449,15 @@ class Model:
                 out[j - n0].mown = m
             if isinstance(z, Stack) and _closed(S.T[metal]):  # normal polarisation, Eq. (npol): no rim
                 de = deembed if z.deembed is None else z.deembed
-                aa, ab, ba, bb = z.npol(self.k0, self.media[b] if de and not imp[0].opaque else None)
+                e, h = z.npol(self.k0, self.media[b] if de and not imp[0].opaque else None)
                 if imp[0].opaque:
                     for j, m, s_ in side:
-                        out[m - n0].npe = ((j, aa if s_ == 0 else -aa),)
-                else:
-                    j1, j2, m1, m2 = at['j1'], at['j2'], at['m1'], at['m2']
-                    out[m1 - n0].npe = ((j1, aa), (j2, ab))
-                    out[m1 - n0].npm = ((m1, -Z[0, 0]*ba), (m2, -Z[0, 0]*bb))
-                    out[m2 - n0].npm = ((m1, Z[1, 0]*ba), (m2, Z[1, 0]*bb))
+                        out[m - n0].npe = ((j, e[0, 0] if s_ == 0 else -e[0, 0]),)
+                else:                                          # row s: delta E_s; J_s - n x delta H_s in both rows
+                    jj, mm = (at['j1'], at['j2']), (at['m1'], at['m2'])
+                    for s_, sg in ((0, -1), (1, 1)):
+                        out[mm[s_] - n0].npe = tuple(zip(jj, e[s_]))
+                        out[mm[s_] - n0].npm = tuple(zip(mm, sg*(Z[s_] @ h)))
         return out
 
     def _film(self, S, t0, kind, face, deembed):
@@ -1081,40 +1090,40 @@ class Model:
             (G, ia, _), (X, _, _), (D, _, _) = (self._gmat(A, A, q) for q in range(3))
             ib = self._space(B)[0]
             assert np.array_equal(ib - B.off, ia - A.off)
-            z, (aa, ab, ba, bb) = A.zsh, A.nps
+            z, (e, h) = A.zsh, A.nps
             n, d, det = np.abs(z).max(), z[0, 0] - 2*z[0, 1] + z[1, 1], z[0, 0]*z[1, 1] - z[0, 1]**2
             s = max(abs(d), abs(det), abs(z[0, 0] - z[0, 1]))/n                 # row scales of _gstc
             t = max(abs(d), 1, abs(z[0, 1] - z[1, 1]))/n
-            ik = 1j*self.k0*n
-            w = ((z[0, 1] - z[1, 1])/(ik*s), det/(ik*s), -1/(ik*t), -(z[0, 0] - z[0, 1])/(ik*t))
-            A.ops = (ia, ib, self._solver(G), X, D, w,
-                     ((aa + ab)/2, (aa - ab)/2, (ba + bb)/2, (ba - bb)/2))
+            ik, za, zb = 1j*self.k0*n, z[0, 0] - z[0, 1], z[1, 1] - z[0, 1]
+            c = ((zb*e[0] - za*e[1])/(-ik*s), det*(h[0] + h[1])/(ik*s),         # J row: delta E, n x delta H
+                 (e[0] + e[1])/(-ik*t), (za*h[0] - zb*h[1])/(-ik*t))            # M row: n x delta E, delta H
+            A.ops = (ia, ib, self._solver(G), X, D, [((v[0] + v[1])/2, (v[0] - v[1])/2) for v in c])
         return A.ops
 
     def _npsheet(self, Z, a, st=None, u=None, rmap=None):
         """Normal-polarisation rows of a closed Stack sheet in the open form (J set a, M set a + 1; rows of
         _rows_sheet), Eq. (npsheet).  Side currents from the mean scattered fields (rows <n x t, H>,
         -<n x t, E>): Delta = J1 - J2 = 2 n x H, Sigma = m1 - m2 = -2 n x E/ETA0 by RT projection G^-1;
-        De = D (abar j + adif Delta), Dm = D (bbar m + bdif Sigma); J row + w1 De + w2 X G^-1 Dm, M row +
-        w3 X G^-1 De + w4 Dm.  st: stripe of the mean fields: the Delta, Sigma terms; None: the j, m terms
-        (once).  Column stripe (rmap: row of st of each unknown; u: its columns of Z): G^-1 acts on the
-        columns, sparse.  Row stripe (rows u of Z): the columns of D G^-1 of these rows, dense.  Column blocks
-        of at most STRIPE bytes."""
-        ia, ib, solve, X, D, w, (ab_, ad, bb_, bd) = self._npops(a)
+        per weight pair (mean, half difference) of _npops: De = D (mean j + dif Delta), Dm = D (mean m + dif Sigma);
+        J row + De + X G^-1 Dm, M row + X G^-1 De + Dm.  st: stripe of the mean fields: the Delta, Sigma terms;
+        None: the j, m terms (once).  Column stripe (rmap: row of st of each unknown; u: its columns of Z): G^-1
+        acts on the columns, sparse.  Row stripe (rows u of Z): the columns of D G^-1 of these rows, dense.
+        Column blocks of at most STRIPE bytes."""
+        ia, ib, solve, X, D, (jj, jm, mj, mm) = self._npops(a)         # (mean, half difference) weights
         nb = max(1, STRIPE//(16*len(ia)))
         if st is None:
             for c0 in range(0, len(ia), nb):
                 c = slice(c0, c0 + nb)
                 Dc = _dense(D[:, c])
                 XD = X @ solve(Dc)
-                Z[np.ix_(ia, ia[c])] += w[0]*ab_*Dc
-                Z[np.ix_(ia, ib[c])] += w[1]*bb_*XD
-                Z[np.ix_(ib, ia[c])] += w[2]*ab_*XD
-                Z[np.ix_(ib, ib[c])] += w[3]*bb_*Dc
+                Z[np.ix_(ia, ia[c])] += jj[0]*Dc
+                Z[np.ix_(ia, ib[c])] += jm[0]*XD
+                Z[np.ix_(ib, ia[c])] += mj[0]*XD
+                Z[np.ix_(ib, ib[c])] += mm[0]*Dc
             return
-        for rows, cd, (wd, wx), (rd, rx) in ((ia, ad, (w[0], w[2]), (ia, ib)), (ib, bd, (w[3], w[1]), (ib, ia))):
+        for rows, (wd, wx), (rd, rx) in ((ia, (jj[1], mj[1]), (ia, ib)), (ib, (mm[1], jm[1]), (ib, ia))):
             if rmap is not None:
-                M = -2*cd*(D @ solve(st[rmap[rows]]))   # De (Dm) of the stripe columns
+                M = -2*(D @ solve(st[rmap[rows]]))             # D Delta (D Sigma) of the stripe columns
                 _add(Z, rd, u, wd*M)
                 _add(Z, rx, u, wx*(X @ solve(M)))
                 continue
@@ -1123,7 +1132,7 @@ class Model:
                 continue
             E = np.zeros((len(rows), len(k)), complex)
             E[np.searchsorted(rows, u[k]), np.arange(len(k))] = 1
-            M = -2*cd*(D @ solve(E))                           # De (Dm) per stripe row
+            M = -2*(D @ solve(E))                              # D Delta (D Sigma) per stripe row
             r = np.r_[rd, rx]
             o = np.argsort(r)
             P, r = np.vstack([wd*M, wx*(X @ solve(M))])[o], _span(r[o])
@@ -1137,9 +1146,9 @@ class Model:
     def _nprhs(self, a, h):
         """Right-hand side parts (J rows, M rows) of _npsheet: h = (<div t, div Delta_i>, <div t, div Sigma_i>)
         of the incident field (exact, _divn)."""
-        _, _, solve, X, _, w, (_, ad, _, bd) = self._npops(a)
-        De, Dm = ad*h[0][:, None], bd*h[1][:, None]
-        return (w[0]*De + w[1]*(X @ solve(Dm)))[:, 0], (w[2]*(X @ solve(De)) + w[3]*Dm)[:, 0]
+        _, _, solve, X, _, (jj, jm, mj, mm) = self._npops(a)
+        De, Dm = h[0][:, None], h[1][:, None]
+        return (jj[1]*De + jm[1]*(X @ solve(Dm)))[:, 0], (mj[1]*(X @ solve(De)) + mm[1]*Dm)[:, 0]
 
     def _bcrows(self, Z=None, b=None):
         """Rows of the rim functions of impedance M sets: their impedance rows only (Gram terms; the PEN half
@@ -1305,6 +1314,8 @@ class Model:
             else:
                 q = en.point(Sr, k, src.r0, order, nthreads, rot)
                 A, G, C = (q[x][..., 0] for x in ('A', 'gradPhi', 'C'))
+                if rot:                                    # n x f is not div-conforming: its edge charge
+                    G = G + self._edge_grad(tri, k, src.r0)
                 Ef = 1j*k*eta*A + 1j*eta/k*G               # field of f as an electric current
                 Hf = 1j*k/eta*A + 1j/(k*eta)*G             # field of f as a magnetic current, H part
                 if src.kind == 'e':                        # reciprocity
@@ -1313,6 +1324,47 @@ class Model:
                     E, H = -src.amp*(C @ src.p), src.amp*(Hf @ src.p)
             out[2*rot], out[2*rot + 1] = E/ETA0, H
         return out.reshape(4, len(tri), self.nbf), tri
+
+    def _edge_grad(self, tri, k, r0, n=16):
+        """Line-charge part of grad Phi of n x f at point r0, Eq. (edgeq): sum over the edges of each triangle
+        of int grad_x g (f . dl), counter-clockwise; (len(tri) nbf, 3).  sinh rule (n points) at the foot of r0
+        on the chord of each edge."""
+        x, ref = self.S.x[tri], np.array([[0., 0], [1, 0], [0, 1]])
+        if self.curved:
+            from basis import RT as B
+            c, scale = _curved_frame(x, ref[:1])[0], 1.0
+        else:
+            from rt import RT as B
+            V = x.reshape(-1, 3, 3)
+            c = np.zeros((len(tri), 6, 3))
+            c[:, 0], c[:, 1], c[:, 2] = V[:, 0], V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]
+            D = np.linalg.norm(np.cross(c[:, 1], c[:, 2]), axis=1)
+            scale = np.repeat(np.sqrt(D)[:, None], self.nbf, axis=1)           # as rt.physical
+            scale[:, :3*self.p] = np.repeat(np.linalg.norm(V[:, [2, 0, 1]] - V[:, [1, 2, 0]], axis=2), self.p, axis=1)
+            scale = scale.T[:, :, None, None]
+        y = lambda u: (c[:, None, 0] + u[..., :1]*c[:, None, 1] + u[..., 1:]*c[:, None, 2] + u[..., :1]**2*c[:, None, 3]
+                       + u[..., :1]*u[..., 1:]*c[:, None, 4] + u[..., 1:]**2*c[:, None, 5])
+        a, e = ref, ref[[1, 2, 0]] - ref                                       # edge l: a_l + s e_l, s in (0, 1)
+        P1, ch = y(a[None]), y((a + e)[None]) - y(a[None])                     # (nt, 3, 3): chord
+        L2 = np.einsum('tlc,tlc->tl', ch, ch)
+        s0 = np.einsum('tlc,tlc->tl', r0 - P1, ch)/L2                          # foot of r0 on the chord
+        h = np.maximum(np.linalg.norm(r0 - P1 - s0[..., None]*ch, axis=2)/np.sqrt(L2), 1e-12)
+        g, w = np.polynomial.legendre.leggauss(n)
+        a0, a1 = np.arcsinh(-s0/h), np.arcsinh((1 - s0)/h)
+        mu = a0[..., None] + (a1 - a0)[..., None]*(g + 1)/2
+        s = s0[..., None] + h[..., None]*np.sinh(mu)                           # (nt, 3, n)
+        ds = h[..., None]*np.cosh(mu)*(a1 - a0)[..., None]*w/2
+        u = (a[None, :, None] + s[..., None]*e[None, :, None]).reshape(len(tri), -1, 2)
+        ee = np.repeat(e, n, axis=0)[None]                                     # (1, 3 n, 2)
+        yu = c[:, None, 1] + 2*u[..., :1]*c[:, None, 3] + u[..., 1:]*c[:, None, 4]
+        yv = c[:, None, 2] + u[..., :1]*c[:, None, 4] + 2*u[..., 1:]*c[:, None, 5]
+        val = B(self.p).eval(u.reshape(-1, 2))[0].reshape(self.nbf, len(tri), -1, 2)
+        f = (val[..., :1]*yu + val[..., 1:]*yv)/np.linalg.norm(np.cross(yu, yv), axis=2)[..., None]*scale
+        fdl = np.einsum('atqc,tqc->atq', f, yu*ee[..., :1] + yv*ee[..., 1:])*ds.reshape(len(tri), -1)
+        d = r0 - y(u)
+        R = np.linalg.norm(d, axis=2)
+        dG = np.exp(1j*k*R)/(4*np.pi*R)*(1j*k - 1/R)/R                         # grad_x g = d dG
+        return np.einsum('atq,tq,tqc->tac', fdl, dG, d).reshape(-1, 3)
 
     def rhs(self, sources, order=0, nthreads=0):
         """Right-hand side (N,) of the sources (PlaneWave, Dipole with region set, Gap)."""
