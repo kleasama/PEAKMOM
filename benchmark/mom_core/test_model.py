@@ -1007,7 +1007,7 @@ class Junction(unittest.TestCase):
         discs = dict(PEN=lambda: mo.Face('PEN', 1, 2), PS=lambda: mo.Face('PEN', 1, 2, 'PS'),
                      PEC=lambda: mo.Face('PEC', 1, 2), PECC=lambda: mo.Face('PEC', 1, 2, 'CFIE'),
                      PMC=lambda: mo.Face('PMC', 1, 2), IBC=lambda: mo.Face('GIBC', 1, 2, law=10j),
-                     film=lambda: mo.Face('GIBC', 1, 2, law=mo.Stack([(4, 1, 0, 0.02)])))
+                     film=lambda: mo.Face('GIBC', 1, 2, law=mo.Stack([(6, 1, 0, 0.02)])))
 
         def far(ie, disc):
             m = mo.Model(2.0, [(1, 1), (2.5, 1), (4, 1)])
