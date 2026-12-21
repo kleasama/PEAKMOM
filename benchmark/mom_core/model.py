@@ -545,7 +545,7 @@ class Model:
         self.k0, self.media = k0, list(media)
         ke = [medium(k0, eps, mu) for eps, mu in media]
         self.k, self.eta = [k for k, _ in ke], [eta for _, eta in ke]
-        self.parts, self._grams = [], {}
+        self.parts, self._grams, self._gt, self._gm = [], {}, None, {}
 
     def add(self, S, face, label=None):
         """Surface S as face; its normal points to face.plus.  With label (nt,): face is a list and triangle t
@@ -735,6 +735,7 @@ class Model:
         """All triangles in one surface; current sets, slots per region, coefficient tables."""
         S0 = self.parts[0][0]
         self.curved, self.p, self.nbf = S0.curved, S0.p, S0.nbf
+        self._grams, self._gt, self._gm = {}, None, {}
         x = np.concatenate([S.x for S, _, _ in self.parts])
         if len(self.parts) > 1:                                # shared vertices bitwise equal (kernel classes)
             P = np.concatenate([S.P for S, _, _ in self.parts])
@@ -1219,22 +1220,37 @@ class Model:
             if not (A.npe or A.npm):
                 continue
             if A.npe:
-                G, X = self._gmat(A, A, 0)[0], self._gmat(A, A, 1)[0]
-                solve = self._solver(G)
-            for terms, proj in ((A.npe, True), (A.npm, False)):
-                for j, c in terms:
-                    Dm, ca, cc = self._gmat(A, self.sets[j], 2)
-                    nb = max(1, STRIPE//(16*len(ca)))
-                    for c0 in range(0, len(cc), nb):
-                        V = _dense(Dm[:, c0:c0 + nb])
-                        _add(Z, ca, cc[c0:c0 + nb], c/(1j*self.k0)*(-(X @ solve(V)) if proj else V))
+                X, solve = self._gmat(A, A, 1)[0], self._lu(A)
+            for j, c in A.npe:
+                Dm, ca, cc = self._gmat(A, self.sets[j], 2)
+                nb = max(1, STRIPE//(16*len(ca)))
+                for c0 in range(0, len(cc), nb):
+                    P = X @ solve(_dense(Dm[:, c0:c0 + nb]))
+                    P *= -(c/(1j*self.k0))                     # in place: no temporaries of the stripe
+                    _add(Z, ca, cc[c0:c0 + nb], P)
+            for j, c in A.npm:                                  # sparse: nonzeros only
+                Dm, ca, cc = self._gmat(A, self.sets[j], 2)
+                D = Dm.tocoo() if hasattr(Dm, 'tocoo') else None
+                if D is None:
+                    _add(Z, ca, cc, c/(1j*self.k0)*Dm)
+                else:
+                    Z[ca[D.row], cc[D.col]] += c/(1j*self.k0)*D.data
 
     def _gmat(self, A, C, q):
         """<f_A, T_q f_C> (q: 0 <f, f>, 1 <f, n x f>, 2 <div f, div f>) as a _mat, with its unknown rows and
-        columns."""
-        tab = self._tables(A.tri)
-        R, K, V, ca, cc = self._triplets(A, C, {t: tab[t][q] for t in np.unique(A.tri)})
-        return self._mat(R, K, V, (len(ca), len(cc))), ca, cc
+        columns (cached per build)."""
+        key = (id(A), id(C), q)
+        if key not in self._gm:
+            R, K, V, ca, cc = self._triplets(A, C, q)
+            self._gm[key] = (self._mat(R, K, V, (len(ca), len(cc))), ca, cc)
+        return self._gm[key]
+
+    def _lu(self, A):
+        """G^-1 of set A (_solver of <f, f>; cached per build)."""
+        key = (id(A), 'lu')
+        if key not in self._gm:
+            self._gm[key] = self._solver(self._gmat(A, A, 0)[0])
+        return self._gm[key]
 
     def _cavg(self, nps, proj=False):
         """Z_M coefficients of the sheets nps: J row <n x t, H>, M row <n x t, E>/ETA0, mean of the two sides
@@ -1258,7 +1274,7 @@ class Model:
         difference of alpha, beta (cached)."""
         A, B = self.sets[a], self.sets[a + 1]
         if A.ops is None:
-            (G, ia, _), (X, _, _), (D, _, _) = (self._gmat(A, A, q) for q in range(3))
+            (X, ia, _), (D, _, _) = (self._gmat(A, A, q) for q in (1, 2))
             ib = self._space(B)[0]
             assert np.array_equal(ib - B.off, ia - A.off)
             z, (e, h) = A.zsh, A.nps
@@ -1268,7 +1284,7 @@ class Model:
             ik, za, zb = 1j*self.k0*n, z[0, 0] - z[0, 1], z[1, 1] - z[0, 1]
             c = ((zb*e[0] - za*e[1])/(-ik*s), det*(h[0] + h[1])/(ik*s),         # J row: delta E, n x delta H
                  (e[0] + e[1])/(-ik*t), (za*h[0] - zb*h[1])/(-ik*t))            # M row: n x delta E, delta H
-            A.ops = (ia, ib, self._solver(G), X, D, [((v[0] + v[1])/2, (v[0] - v[1])/2) for v in c])
+            A.ops = (ia, ib, self._lu(A), X, D, [((v[0] + v[1])/2, (v[0] - v[1])/2) for v in c])
         return A.ops
 
     def _npsheet(self, Z, a, st=None, u=None, rmap=None):
@@ -1334,10 +1350,8 @@ class Model:
         for A in self.sets:
             if A.bc is None:
                 continue
-            tab = self._tables(A.tri)
-            T = np.unique(A.tri)
             for C, w, q in [(A, 1.0, 0)] + [(self.sets[j], -cj, 1) for j, cj in A.bc]:
-                R, K, V, ca, cc = self._triplets(A, C, {t: tab[t][q] for t in T})
+                R, K, V, ca, cc = self._triplets(A, C, q)
                 on = ca[R] >= self.nset
                 np.add.at(Z, (ca[R[on]], cc[K[on]]), w*V[on])
 
@@ -1349,32 +1363,33 @@ class Model:
         idx = np.where(a >= 0, np.searchsorted(cols, np.maximum(a, 0)), -1)
         return S.off + cols, idx, np.sign(S.dof)
 
-    def _triplets(self, B, C, T):
-        """(row, col, value) of <f_B, T f_C> over the triangles of B and C (local indices into the
-        columns cb, cc of B and C; numpy only)."""
+    def _triplets(self, B, C, q):
+        """(row, col, value) of <f_B, T_q f_C> (q of _gmat) over the slot rows of B and C on one triangle
+        (local indices into the columns cb, cc of B and C; numpy only, no loop over triangles)."""
         cb, ib, sb = self._space(B)
         cc, ic, sc = self._space(C)
-        rowsC = {}
-        for i, t in enumerate(C.tri):
-            rowsC.setdefault(t, []).append(i)
-        R, K, V = [], [], []
-        for i, t in enumerate(B.tri):
-            u = np.flatnonzero(ib[i] >= 0)
-            for j in rowsC.get(t, ()):
-                v = np.flatnonzero(ic[j] >= 0)
-                if len(u) and len(v):
-                    r, c = np.meshgrid(ib[i][u], ic[j][v], indexing='ij')
-                    R.append(r.ravel())
-                    K.append(c.ravel())
-                    V.append((np.outer(sb[i][u], sc[j][v])*T[t][np.ix_(u, v)]).ravel())
-        return np.concatenate(R), np.concatenate(K), np.concatenate(V).astype(complex), cb, cc
+        o = np.argsort(C.tri, kind='stable')
+        lo, hi = np.searchsorted(C.tri[o], B.tri, 'left'), np.searchsorted(C.tri[o], B.tri, 'right')
+        n = hi - lo                                            # slot rows of C on the triangle of row i of B
+        i = np.repeat(np.arange(len(B.tri)), n)
+        j = o[np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n) + np.repeat(lo, n)]
+        on = (ib[i] >= 0)[:, :, None] & (ic[j] >= 0)[:, None]
+        V = sb[i][:, :, None]*sc[j][:, None]*self._tables(B.tri)[q][B.tri[i]]
+        return (np.broadcast_to(ib[i][:, :, None], on.shape)[on], np.broadcast_to(ic[j][:, None], on.shape)[on],
+                V[on].astype(complex), cb, cc)
 
     def _tables(self, tri):
-        """Per-triangle Gram tables {t: (G_t, X_t, D_t)} for the triangles tri (cached)."""
-        new = [t for t in np.unique(tri) if t not in self._grams]
-        if new:
-            self._grams.update({t: g for t, g in zip(new, zip(*self._gram_tri(np.array(new))))})
-        return self._grams
+        """Gram tables (3, nt, nbf, nbf) of _gram_tri: (G_t, X_t, D_t) per triangle, computed for tri on
+        first use (cached per build)."""
+        if self._gt is None:
+            self._gt = np.zeros((3, len(self.S.x), self.nbf, self.nbf))
+            self._gok = np.zeros(len(self.S.x), bool)
+        t = np.unique(tri)
+        new = t[~self._gok[t]]
+        if len(new):
+            self._gt[:, new] = self._gram_tri(new)
+            self._gok[new] = True
+        return self._gt
 
     def _gram(self, B):
         """Sparse LU (en.Gram) of the RT Gram G = <f, f> and the mixed Gram X = <f, n x f> of set B (self pairs:
@@ -1383,18 +1398,12 @@ class Model:
         key = (id(B.tri), id(B.dof))
         if key not in self._grams:
             Gt, Xt, _ = self._gram_tri(B.tri)
-            rows, cols, g, x = [], [], [], []
-            for d, gt, xt in zip(B.dof, Gt, Xt):
-                u = np.flatnonzero(d)
-                sg = np.outer(np.sign(d[u]), np.sign(d[u]))
-                R, Cc = np.meshgrid(np.abs(d[u]) - 1, np.abs(d[u]) - 1, indexing='ij')
-                rows.append(R.ravel())
-                cols.append(Cc.ravel())
-                g.append((sg*gt[np.ix_(u, u)]).ravel())
-                x.append((sg*xt[np.ix_(u, u)]).ravel())
-            rows, cols = np.concatenate(rows), np.concatenate(cols)
-            G = sp.csc_matrix((np.concatenate(g), (rows, cols)), shape=(B.N, B.N))
-            X = sp.csr_matrix((np.concatenate(x), (rows, cols)), shape=(B.N, B.N))
+            d, s = B.dof, np.sign(B.dof)
+            on = (d != 0)[:, :, None] & (d != 0)[:, None]
+            sg, a = s[:, :, None]*s[:, None], np.abs(d) - 1
+            rows, cols = np.broadcast_to(a[:, :, None], on.shape)[on], np.broadcast_to(a[:, None], on.shape)[on]
+            G = sp.csc_matrix(((sg*Gt)[on], (rows, cols)), shape=(B.N, B.N))
+            X = sp.csr_matrix(((sg*Xt)[on], (rows, cols)), shape=(B.N, B.N))
             self._grams[key] = (en.Gram(G), X)
         return self._grams[key]
 

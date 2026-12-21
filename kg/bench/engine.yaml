@@ -178,9 +178,11 @@
   tests: [bench.model_check]
 - id: bench.npol
   is: "Stack normal polarisation, reciprocal weights; IBC, GIBC shielding, open, film; closed only"
+  val: "Gram tables per triangle, vectorised triplets, G X D G^-1 cached per build: film ico 3 p 1 term 2.45 -> 1.48 s, Z bitwise"
   doc: [sec:model, eq:npol, eq:npsheet, tab:npol]
   src: [benchmark/mom_core/model.py#npol, benchmark/mom_core/model.py#_npol, benchmark/mom_core/model.py#_npsheet,
         benchmark/mom_core/model.py#_cavg, benchmark/mom_core/model.py#_closed, benchmark/mom_core/model.py#_divn,
-        benchmark/mom_core/model.py#_gram_tri]
+        benchmark/mom_core/model.py#_gram_tri, benchmark/mom_core/model.py#_triplets,
+        benchmark/mom_core/model.py#_tables, benchmark/mom_core/model.py#_gmat, benchmark/mom_core/model.py#_lu]
   uses: [bench.stack, bench.interface]
   tests: [bench.model_check]
