@@ -965,6 +965,29 @@ class Port(unittest.TestCase):
         S = mo.sparams(Y)
         np.testing.assert_allclose(S, S.T, atol=1e-15)
 
+    def loaded(self, m, g, Z, zl):
+        """Series load in column blocks: Y bitwise equal to the solve of Z + z b c^T; in place (keep False) the
+        load adds less than 0.2 Z of memory (the dense b c^T is 1 Z)."""
+        import tracemalloc
+        b, c = m.port(g)
+        ref = (c @ en.solve(np.asfortranarray(Z + zl*np.outer(b, c)), b[:, None]))[0]
+        self.assertGreater(np.count_nonzero(c), 1)              # more than one column block
+        keep, mo.STRIPE = mo.STRIPE, 16*m.N                    # one column per block
+        m.port = lambda *a: (b, c)                             # port memory out of the peaks
+        try:
+            peak = []
+            for loads in (None, None, [zl]):                   # first call: warm
+                W = np.array(Z, order='F')
+                tracemalloc.start()
+                Y = m.network([g], W, loads, keep=False)[0, 0]
+                peak.append(tracemalloc.get_traced_memory()[1])
+                tracemalloc.stop()
+        finally:
+            mo.STRIPE = keep
+            del m.port
+        self.assertEqual(Y, ref)
+        self.assertLess(peak[2] - peak[1], 0.2*Z.nbytes)
+
     def test_network(self):
         """One gap port: Y equals -I/V of the direct solve; a series load z gives Y/(1 + z Y); the Z matrix
         passed in is kept."""
@@ -978,6 +1001,7 @@ class Port(unittest.TestCase):
         zl = 20.0
         self.assertLess(abs(m.network([g], Z, [zl])[0, 0]/(Y/(1 + zl*Y)) - 1), 1e-10)
         np.testing.assert_array_equal(Z, Z0)
+        self.loaded(m, g, Z, zl)
         E, H = m.fields(x, 2.0*UNIT(RH[:5]), 1)
         Eg, Hg = m.fields(x, 2.0*UNIT(RH[:5]), 1, gaps=[g])
         self.assertGreater(np.abs(Eg - E).max(), 1e-6*np.abs(E).max())

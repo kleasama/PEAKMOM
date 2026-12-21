@@ -1577,13 +1577,18 @@ class Model:
 
     def network(self, ports, Z=None, loads=None, order=0, nthreads=0, keep=True):
         """Admittance matrix Y (P, P), Y[q, p] = I_q for 1 V at port p and 0 V at the others; loads[q] (ohm or
-        None): lumped impedance in series with port q, Z += Z_L b c^T.  Z: the filled matrix, kept (a copy)
-        unless keep is False (LU in place)."""
+        None): lumped impedance in series with port q, Z += Z_L b c^T on the nonzero columns of c, in column
+        blocks of at most STRIPE bytes.  Z: the filled matrix, kept (a copy, peak 2 Z) unless keep is False (LU in
+        place, peak Z)."""
         Z = self.fill(order, nthreads) if Z is None else np.array(Z, order='F') if keep else Z
         bc = [self.port(g, order, nthreads) for g in ports]
+        nb = max(1, STRIPE//(16*self.N))
         for (b, c), zl in zip(bc, loads or [None]*len(bc), strict=True):
             if zl:
-                Z += zl*np.outer(b, c)
+                j = np.flatnonzero(c)
+                for j0 in range(0, len(j), nb):
+                    q = j[j0:j0 + nb]
+                    Z[:, q] += zl*np.outer(b, c[q])
         B, C = np.stack([b for b, _ in bc], 1), np.stack([c for _, c in bc])
         return C @ en.solve(Z, B)
 

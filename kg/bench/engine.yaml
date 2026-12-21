@@ -38,7 +38,7 @@
   tests: [bench.engine_check]
   reuse: true
 - id: bench.lu
-  is: "solve(Z, b): LU in place of Z (zgetrf, zgetrs); every benchmark driver; peak memory Z + 64 MB"
+  is: "solve(Z, b): LU in place of Z (zgetrf, zgetrs); peak Z + 64 MB (stripe forms: + 0.1 to 0.4 GB)"
   doc: [sec:engine, tab:engine, tab:enginecost]
   src: [benchmark/mom_core/engine.py#solve, benchmark/mom_core/model.py#network]
   uses: [bench.engine]
@@ -119,7 +119,7 @@
   uses: [bench.model, api.point]
   tests: [bench.model_check, bench.pifa_check, bench.patch_check]
 - id: bench.network
-  is: ports as (b, c) (Gap or sheet Feed); Y = C Z^-1 B; series loads Z += Z_L b c^T; S from Y
+  is: "ports as (b, c) (Gap or sheet Feed); Y = C Z^-1 B; loads Z += Z_L b c^T by column blocks; S from Y"
   doc: [sec:case, tab:network]
   src: [benchmark/mom_core/model.py#port, benchmark/mom_core/model.py#network, benchmark/mom_core/model.py#sparams]
   uses: [bench.gap, bench.port]
