@@ -7,7 +7,7 @@ metal (mom_core Model interface), C engine fill, NumPy solve.  Lengths in mm; e^
     python3 patch/inset.py --cell 1,0.75,0.6,0.5,0.4 --png conv.png      mesh convergence (0.4 mm: 10 GB)
     python3 patch/inset.py --mesher gmsh          gmsh mesh by mesh_core, h = cell (needs gmsh)
     python3 patch/inset.py --copper 0.035         copper 35 um (GIBC) instead of PEC
-    python3 patch/inset.py --ie PS                PS rows on the dielectric faces (PEC metal; mom_core _pshalf)
+    python3 patch/inset.py --ie PS                PS rows on the dielectric faces (PEC metal; mom_core _jrows)
 """
 import argparse
 import json

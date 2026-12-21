@@ -117,12 +117,12 @@ class Patch(unittest.TestCase):
         self.assertEqual(r['N'], 1586)
         self.assertLess(abs(r['yin']/PS - 1), 1e-8)
         self.assertTrue(0.2 < abs(r['yin']/FROZEN[0] - 1) < 0.4)
-        keep = mo.Model._pshalf
+        keep = mo.Model._seam
         try:
-            mo.Model._pshalf = lambda self, c, *a: c
+            mo.Model._seam = lambda self, c, w: c
             y = ip.run(2.0, power=False, ie='PS')[0]['yin']
         finally:
-            mo.Model._pshalf = keep
+            mo.Model._seam = keep
         self.assertGreater(abs(y/PS - 1), 0.5)
         m, g, _, _ = ip.build(2.0)
         m.parts[0][1][0] = mo.Face('PEN', 0, 1, 'CPS')

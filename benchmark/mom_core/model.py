@@ -320,9 +320,9 @@ class _Set:
         self.ms = None                  # sheet set of a film in an interface (_film): (a, mean J, mean M)
         self.ops = None                 # its operators (_npops)
         self.rows = 'field'             # coefficient rows (ROWS): 'field', 'gram' (bc) or 'sheet' (zsh)
-        self.seam, self.base = {}, None    # seam sets by row face (_seam); seam set: its set
-        self.rowreg = None              # PS seam set: regions of its rows (_pshalf)
-        self.mix = ()                   # PS: regions with both roles, E and H rows at 1/2 (_psmix)
+        self.seam, self.base = {}, None    # seam sets by row weights (_seam); seam set: its set
+        self.roww = None                # seam set: weights of its field rows {region: w} (_jrows)
+        self.mix = ()                   # PS: regions with both rows, E and H at 1/2 (_psmix)
 
     def sigma(self, r):
         """Sign sigma of the set in region r; 0: no field in r."""
@@ -370,8 +370,8 @@ class Model:
         """Sets of one interface between regions a (plus) and b, partly covered by metal (PEC or GIBC) or PMC
         faces (system T, classic composite form): mean J and M (sigma 1, -1) on the PEN triangles; side
         currents J1, J2 on metal and M1, M2 on PMC (sigma 1 in one region).  Rim edges are junctions (_junctions).
-        PEN ie PS, CPS (PEC metal only): the mean sets take the rows of one region (_rows_field), J1, J2 keep
-        their EFIE rows, a rim function takes the E row of a alone (_pshalf).
+        PEN ie PS, CPS: one-region rows on the mean sets; at a PEC or PMC rim the junction function takes the
+        row of the region that the PS face tests (_jrows); beside GIBC: half the PMCHWT rows (_psmix).
         Opaque GIBC: RT M1, M2 per side too, rows <t, M_s> = sum c <t, n x J_j> (Eq. ifimp; rim M is a junction
         function tested by these rows); two-port GIBC: the same with c_sj from both J (shielding, J1 also in b
         and J2 in a with sigma 0), or _film if _sheetform(Z).  Rows: E1 + E2 and H1 + H2 on the mean sets, EFIE1,
@@ -385,8 +385,8 @@ class Model:
         kind = np.array([F.type for F in faces] + ['none'])[label]           # label -1: none (_groups)
         row = Face('PEN', a, b) if min(a, b) >= 0 else Face('PEC', a, b)
         pen = {(F.ie, F.alpha if F.ie == 'CPS' else 0) for F in faces if F.type == 'PEN'} or {('PMCHWT', 0)}
-        if len(pen) > 1 or pen != {('PMCHWT', 0)} and {F.type for F in faces} - {'PEN', 'PEC'}:
-            raise ValueError('one PEN ie per interface; PS, CPS with PEC only')
+        if len(pen) > 1:
+            raise ValueError('one PEN ie per interface')
         mrow = Face('PEN', a, b, *pen.pop()) if min(a, b) >= 0 else row      # rows of the mean sets
         imp = [faces[i] for i in np.unique(label) if i >= 0 and faces[i].type == 'GIBC']
         if len({_mkey(F) for F in imp}) > 1:
@@ -618,7 +618,7 @@ class Model:
     def _rows_field(self, r, a, A, sa):
         """Field rows of set a (side sa = (sigma, tau)) against the sets in region r: PMCHWT, EFIE, MFIE, CFIE;
         PS, CPS: J row in the plus region only (E, CPS: E and n x H), M row in the minus region only (H); a
-        mixed region: both at 1/2 (_roww)."""
+        set at a junction edge that is not plain: both rows in both regions at 1/2 (_psmix, _roww)."""
         w = self._roww(A, r)
         if not w:
             return
@@ -642,16 +642,15 @@ class Model:
 
     @staticmethod
     def _roww(A, r):
-        """Weight of the row of set A in region r.  PS, CPS: 1 for the J row in the plus region and the M row
-        in the minus region, else 0; a mixed region (A.mix, _psmix): 1/2 for both.  PS seam set: its regions
-        rowreg.  Other rows: 1."""
-        if A.rowreg is not None:
-            on = r in A.rowreg
-        elif A.face.ie in ('PS', 'CPS'):
+        """Weight of the field row of set A in region r.  PS, CPS: 1 for the J row in the plus region and the
+        M row in the minus region, else 0; a region in A.mix (_psmix): 1/2 for both.  Seam set: its weights
+        roww.  Other rows: 1."""
+        if A.roww is not None:
+            return A.roww.get(r, 0.0)
+        if A.face.ie in ('PS', 'CPS'):
             on = r in A.mix or r == (A.face.plus if A.kind == 'J' else A.face.minus)
-        else:
-            return 1.0
-        return on*(0.5 if r in A.mix else 1.0)
+            return on*(0.5 if r in A.mix else 1.0)
+        return 1.0
 
     @staticmethod
     def _cps(A, r):
@@ -701,7 +700,9 @@ class Model:
         within 1e-9 of the model size): the edge unknowns of the sets there give way to junction functions, a
         +-1 basis (per Gauss point q) of the half fluxes that leave no line charge in any region: the sum of
         sigma s over the J (M) halves that face region r is 0; film sheet halves are 0.  Dielectric edge: one
-        J, one M; metal only: m - 1.  Sets get jdof (row, slot, n, sign).  Returns the number of functions."""
+        J, one M; metal only: m - 1.  Rows of a function: _jrows; PS faces: _psmix.  Refused: a set with a
+        projected m (MFIE, CFIE GIBC, PS film: the projection has no junction part) and an open sheet (GSTC
+        rows).  Sets get jdof (row, slot, n, sign).  Returns the number of functions."""
         for st in self.sets:
             st.jdof, st.jtaken = [], set()
         P = np.concatenate([S.P for S, _, _ in self.parts])
@@ -725,7 +726,7 @@ class Model:
             if not hit:
                 continue
             if st.proj or not (st.zsh is None or st.ms):
-                raise ValueError('MFIE, CFIE GIBC or open sheet at a junction edge')
+                raise ValueError('MFIE, CFIE, PS GIBC or open sheet at a junction edge')
             keep = np.ones(st.N + 1, bool)                    # drop the edge unknowns at junction edges
             for i, (_, _, tp, tm) in enumerate(st.edge):
                 ka = set(tv[tp]) & set(tv[tm])
@@ -741,26 +742,14 @@ class Model:
         for hs in halves.values():
             sides = [{r: s for r, s, _ in self.sets[c].sides if s} for c, _, _, _ in hs]
             regions = sorted({r for sd in sides for r in sd})
-            for r in regions:                                  # unequal rows with MFIE, CFIE: EFIE-tested halves
-                fs = [self.sets[c].face for (c, _, _, _), sd in zip(hs, sides) if r in sd]
-                ie = {(F.type, F.ie, F.alpha if F.ie == 'CFIE' else 0) for F in fs}
-                if {'MFIE', 'CFIE'} & {F.ie for F in fs} and not (len(fs) == 2 and len(ie) == 1):
-                    hs[:] = [(self._seam(c) if self.sets[c].face.ie in ('MFIE', 'CFIE') else c, *h) for c, *h in hs]
-                    break
-            ps = [self.sets[c] for c, _, _, _ in hs if self.sets[c].face.ie in ('PS', 'CPS')]
-            if ps:
-                mix = {r for st in ps for r in st.mix}
-                home = ({st.face.plus for st in ps} | mix, {st.face.minus for st in ps} | mix)
-                hs[:] = [(self._pshalf(c, ps[0].face, hs, home, mix), *h) for c, *h in hs]
             rows = [[sd.get(r, 0)*(self.sets[c].kind == kd) for (c, _, _, _), sd in zip(hs, sides)]
                     for kd in 'JM' for r in regions]
             rows += [[int(i == k) for i in range(len(hs))] for k, (c, _, _, _) in enumerate(hs)
                      if self.sets[c].ms]                       # film J_s, M_s: free sheet edge at every rim
-            for vec in _nullspace(rows, len(hs)):
-                if ps and not any(sg and self._hasrow(c) for (c, _, _, _), sg in zip(hs, vec)):
-                    raise ValueError('PS junction function without a row')
+            vecs = _nullspace(rows, len(hs))
+            for vec, sets in zip(vecs, self._jrows([c for c, _, _, _ in hs], sides, vecs)):
                 for q in range(p):
-                    for (c, t, l, fwd), sg in zip(hs, vec):
+                    for (_, t, l, fwd), c, sg in zip(hs, sets, vec):
                         if sg:
                             self._jslot(self.sets[c], t, l*p + (q if fwd else p - 1 - q), nj, sg)
                     nj += 1
@@ -773,80 +762,83 @@ class Model:
         return nj
 
     def _psmix(self, halves):
-        """Mixed regions of the PS and CPS sets (st.mix), Eq. (psmix).  The PS faces that junction edges join
-        in region r form a group.  r has one role on a face: plus (E rows) or minus (H rows).  Both roles in a
-        group: r is mixed there, and each set of the group takes the E and the H row of r at 1/2 (CPS: E for the
-        J row).  One role, or a film (_f_ps) in the group: the face rows stay."""
-        par = {}
+        """PS and CPS sets with both rows (st.mix), Eq. (psmix).  One-region rows need a full test space on
+        the boundary of each region.  They stay at a plain edge: all PS halves are of one face (same plus
+        and minus regions, ie, alpha), alone (one face in parts) or with EFIE sides of PEC or PMC (metal
+        rim; CPS: PEC only).  At each other junction edge (three or more regions, opposite normals, PS
+        beside CPS, a PMCHWT, MFIE, CFIE or GIBC face) the PS sets, and the sets that plain edges join to
+        them, take the E and the H row of both regions at 1/2: half the PMCHWT rows (CPS: no n x H term)."""
+        par, hit = {}, set()
 
         def find(i):
             while par.setdefault(i, i) != i:
                 par[i] = i = par[par[i]]
             return i
+
+        def side(st, ie):                                      # EFIE side set of PEC or PMC: one region
+            return (st.face.ie in ('EFIE', 'PMCHWT') and st.rows == 'field' and st.mown is None
+                    and sum(s != 0 for _, s, _ in st.sides) == 1 and (st.kind == 'J' or ie == 'PS'))
         for hs in halves.values():
-            first = {}
-            for c, _, _, _ in hs:
-                st = self.sets[c]
-                if st.face.ie in ('PS', 'CPS'):
-                    for r in (st.face.plus, st.face.minus):
-                        par[find((c, r))] = find(first.setdefault((r, st.kind), (c, r)))
-        role = {}
-        for c, r in list(par):
-            st = self.sets[c]
-            role.setdefault(find((c, r)), set()).add(None if st.ps else r == st.face.plus)
-        for c, r in list(par):
-            if role[find((c, r))] == {True, False}:
-                self.sets[c].mix += (r,)
+            ps = [c for c, _, _, _ in hs if self.sets[c].face.ie in ('PS', 'CPS')]
+            for c in ps:
+                par[find(c)] = find(ps[0])
+            F = {(f.plus, f.minus, f.ie, f.alpha if f.ie == 'CPS' else 0) for f in (self.sets[c].face for c in ps)}
+            if len(F) > 1 or ps and not all(c in ps or side(self.sets[c], min(F)[2]) for c, _, _, _ in hs):
+                hit.update(ps)
+        hit = {find(c) for c in hit}
+        for c in list(par):
+            if find(c) in hit:
+                self.sets[c].mix = (self.sets[c].face.plus, self.sets[c].face.minus)
 
-    def _pshalf(self, c, F, hs, home, mix):
-        """Set of the junction half of set c at an edge with PS or CPS faces (F: the first; halves hs), any
-        number of regions.  home: (J, M) home regions: the plus (J) and minus (M) regions of the PS faces there
-        and the mixed regions mix (both, rows at 1/2, _psmix).  A junction function takes the E (J) or H (M)
-        rows of its home regions, each on its halves in that region: these join without line charge
-        (Eq. junction), so no line term.  One PS face: the E row of a and the H row of b.  A half keeps its set
-        if the set has exactly these rows (_homerow), else it moves to a seam set with these rows (rowreg;
-        none: columns only).  CPS J halves keep their row only if all J halves in the home regions have one
-        CPS row (same alpha, home), else E alone on every half."""
-        st, J = self.sets[c], self.sets[c].kind == 'J'
-        need = {r for r, s, _ in st.sides if s} & home[1 - J]
-        if J and st.face.ie == 'CPS':
-            fs = {(self.sets[d].face.ie, self.sets[d].face.alpha, self.sets[d].face.plus) for d, _, _, _ in hs
-                  if self.sets[d].kind == 'J' and any(self.sets[d].sigma(r) for r in home[0])}
-            if len(fs) == 1 and self._homerow(st, need, mix):
-                return c
-        elif need and self._homerow(st, need, mix):
-            return c
-        return self._seam(c, Face('PEN', F.plus, F.minus, 'PS'), need, mix & need)
+    def _jrows(self, cs, sides, vecs):
+        """Row sets of the junction functions vecs of one edge (halves: sets cs, sides {region: sigma}): one
+        list of sets per function.  Rule (Eq. jrow): a function restricted to one region has no line
+        charge, so one row weight per region gives no line term.
+        1. In each region the halves of the function have equal rows (_tag): each half keeps its set.
+        2. Else the function takes the field row alone, E (J) or H (M), in each of its regions (PMCHWT row;
+           metal: EFIE row); no row in a region where a one-region PS half has none (metal rim: the PS face
+           selects the tested field).  A half with other rows moves to a seam set (_seam).
+        A function with an impedance M half keeps its sets: its row is the Gram row alone (_bcrows)."""
+        out = []
+        for vec in vecs:
+            hv = [(self.sets[c], sd) for c, sd, sg in zip(cs, sides, vec) if sg]
+            tags = {}
+            for st, sd in hv:
+                for r in sd:
+                    tags.setdefault(r, set()).add(self._tag(st, r))
+            if all(len(tg) == 1 for tg in tags.values()) or any(st.rows != 'field' for st, _ in hv):
+                out.append(cs)
+                continue
+            w = {r: 0.0 if 0.0 in tg else 1.0 for r, tg in tags.items()}
+            out.append([self._seam(c, {r: 1.0 for r in sd if w[r]})
+                        if sg and any(self._tag(self.sets[c], r) != w[r] for r in sd) else c
+                        for c, sd, sg in zip(cs, sides, vec)])
+        return out
 
-    def _homerow(self, st, need, mix):
-        """True if set st has E (J) or H (M) rows exactly in the regions need, at 1/2 in the regions mix: PS
-        (_roww), PMCHWT or EFIE (each side, 1)."""
-        if st.rowreg is None and st.face.ie not in ('PS', 'CPS', 'PMCHWT', 'EFIE'):
-            return False
-        w = {r: self._roww(st, r) for r, s, _ in st.sides if s}
-        return {r: v for r, v in w.items() if v} == {r: 0.5 if r in mix else 1.0 for r in need}
+    def _tag(self, st, r):
+        """Row of set st in region r as a tag: the weight (float) of its E (J) or H (M) field row; with an
+        n x part (CPS, MFIE, CFIE): (type, kind, alpha).  Equal tags are equal rows."""
+        F = st.face
+        if F.ie in ('PS', 'CPS'):
+            w = self._roww(st, r)
+            return (F.type, 'CPS', F.alpha) if w and self._cps(st, r) else float(w)
+        if F.ie in ('MFIE', 'CFIE'):
+            return F.type, 'CFIE', 0.0 if F.ie == 'MFIE' else F.alpha
+        return 1.0
 
-    def _hasrow(self, c):
-        """True if set c has a row in some region."""
-        st = self.sets[c]
-        return any(s and self._roww(st, r) for r, s, _ in st.sides)
-
-    def _seam(self, c, face=None, rowreg=None, mix=()):
-        """Seam set of set c for row face (default: the EFIE face of c; made once per face): the same currents
-        with the rows of face (rowreg: in these regions only; mix: at 1/2 there) and no unknowns of its own.
-        It holds the junction halves of c where the rows of the halves differ: a half function tested by its
-        own row leaves a line term (equal rows cancel it).
-        MFIE, CFIE halves: the E-field row (PMC: H-field) on every half; PS halves: _pshalf."""
+    def _seam(self, c, w):
+        """Seam set of set c with the field rows w {region: weight} (made once per w): the currents of c, no
+        unknowns of its own.  It holds the junction halves of c whose rows differ from the rows of the
+        function (_jrows): a half tested by its own row leaves a line term.  Rows: E (J) or H (M) alone,
+        extinction trace (PEN: the PS sign)."""
         st = self.sets[c]
         F = st.face
-        face = face or Face(F.type, F.plus, F.minus, 'EFIE')
-        key = (face.type, face.plus, face.minus, face.ie, None if rowreg is None else tuple(sorted(rowreg)),
-               tuple(sorted(mix)))
+        key = tuple(sorted(w.items()))
         if key not in st.seam:
+            face = Face(F.type, F.plus, F.minus, 'PS' if F.type == 'PEN' else 'EFIE')
             new = _Set(st.kind, face, st.sides, np.zeros(0, st.tri.dtype),
                        np.zeros((0, st.dof.shape[1]), np.int32), 0, st.edge[:0], st.flux[:0])
-            new.own, new.base, new.jdof, new.jtaken = np.zeros(0, int), c, [], set()
-            new.rowreg, new.mix = key[4], key[5]
+            new.own, new.base, new.jdof, new.jtaken, new.roww = np.zeros(0, int), c, [], set(), dict(w)
             st.seam[key] = len(self.sets)
             self.sets.append(new)
         return st.seam[key]

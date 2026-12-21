@@ -14,12 +14,12 @@
   tests: [bench.model_check, bench.pifa_check]
 - id: bench.junctions
   is: edges of different sets (parts, rims); +-1 null-space functions, no line charge per region
-  val: "MFIE, CFIE halves with unequal rows: seam set, EFIE row on every half (0.32 -> 1.5e-3); dielectric edge of N regions: 1 J + 1 M, not N-1; PS: mixed regions take both rows at 1/2 (octants level 3: PS 1.3e-3, was 3.3e-3; PMCHWT 2.0e-4 vs uncut)"
-  doc: [sec:model, eq:junction, tab:junction]
+  val: "one row weight per region and function (no line term): equal rows on the halves kept, else the field row alone in a seam set (MFIE, CFIE: 0.32 -> 1.5e-3); dielectric edge of N regions: 1 J + 1 M, not N-1; PS, CPS at an edge that is not plain: half PMCHWT rows, PMCHWT result to 1e-15 (octants level 3: 1.9e-4, was 1.3e-3; PMC disc beside PS caps: true error 7.1e-2, was 0.40)"
+  doc: [sec:model, eq:junction, eq:jrow, tab:junction, tab:jrow, tab:psmix]
   src: [benchmark/mom_core/model.py#_junctions, benchmark/mom_core/model.py#_nullspace,
         benchmark/mom_core/model.py#_merge, benchmark/mom_core/model.py#_jslot,
-        benchmark/mom_core/model.py#_seam, benchmark/mom_core/model.py#_pshalf, benchmark/mom_core/model.py#_psmix,
-        benchmark/sphere/octants.py#build]
+        benchmark/mom_core/model.py#_seam, benchmark/mom_core/model.py#_jrows, benchmark/mom_core/model.py#_tag,
+        benchmark/mom_core/model.py#_psmix, benchmark/sphere/octants.py#build]
   uses: [bench.junction]
   tests: [bench.model_check, bench.case_check, bench.stl_check]
 - id: bench.surface
@@ -82,10 +82,10 @@
   reuse: true
 - id: bench.ps
   is: "PS, CPS rows: one region per row; PEN faces and two-port GIBC wall films (x_b = -Gamma x_a)"
-  val: "PS vs PMCHWT 1.1e-5, 5.2e-7 (ico 1, 2; p 2); first cavity k0a 2.744; film 9.0e-5; shielding film: far field only; patch Y_in vs 4x4 30 %/15 % (1, 0.5 mm), limits 5 %"
-  doc: [sec:ps, eq:psrows, eq:psmix, eq:psgamma, eq:pstest, tab:ps, tab:psjunc, tab:psres]
+  val: "PS vs PMCHWT 1.1e-5, 5.2e-7 (ico 1, 2; p 2); first cavity k0a 2.744; film 9.0e-5; shielding film: far field only; patch Y_in vs 4x4 30 %/15 % (1, 0.5 mm), limits 5 %; one-region rows on smooth faces, plain cuts and metal rims, both rows at 1/2 at each other junction edge"
+  doc: [sec:ps, eq:psrows, eq:psmix, eq:psgamma, eq:pstest, tab:ps, tab:psjunc, tab:psmix, tab:psres]
   src: [benchmark/mom_core/model.py#_f_ps, benchmark/mom_core/model.py#_gamma, benchmark/mom_core/model.py#_twin,
-        benchmark/mom_core/model.py#_rows_field, benchmark/mom_core/model.py#_pshalf, benchmark/mom_core/model.py#_psmix,
+        benchmark/mom_core/model.py#_rows_field, benchmark/mom_core/model.py#_jrows, benchmark/mom_core/model.py#_psmix,
         benchmark/mom_core/model.py#_roww]
   uses: [bench.forms, bench.film, bench.interface]
   tests: [bench.model_check]

@@ -2533,36 +2533,50 @@ item & rule\\
 \midrule
 extinction sign & A one-region row uses the trace from the far side (zero total field there): the \code{IK} coefficient has the opposite sign of the per-region PMCHWT term (\code{far} $=-1$)\\
 film (GIBC, \code{ie} PS) & $\vc J_a$, $\vc M_a$ only; $x_b=-\Gamma x_a$, Eq.~\eqref{eq:psgamma}; a passive film has no source term\\
-mixed region & The PS faces that junction edges join in region $r$ form a group. $r$ is plus on a face (E rows) or minus (H rows). Both roles in one group: $r$ is mixed, and each set of the group takes both rows of $r$ at $\tfrac12$, Eq.~\eqref{eq:psmix} (\code{\_psmix}, \code{\_roww}). One role, or a film in the group: the face rows stay \\
-junction edge (any number of regions) & home regions $H_J$, $H_M$: the plus and minus regions of the PS faces at the edge, and the mixed regions (both). A J (M) junction function takes the E (H) rows of $H_J$ ($H_M$) with the weights of Eq.~\eqref{eq:psmix}, each on its halves in that region, so no line term (\code{\_pshalf}; seam sets with \code{rowreg}). PS faces only: each half keeps its set. One PS face: $\mathrm E_a$ and $\mathrm H_b$ \\
-metal rim (PEC in an interface) & the rule above: the $\vc J_2$ half (side $b$ only) has no row. Own rows per half leave a line term (patch $Y_{\rm in}$ off by 60\,\%)\\
-refused & opaque law ($Z_{12}=0$), open face; PS beside GIBC, IBC, PMC faces; GIBC \code{ie} PS in a labelled interface; CPS with a gap port; no normal-polarisation terms\\
+plain edge & A junction edge where the PS halves are of one face (same $a$, $b$, \code{ie}, $\alpha$), alone (one face in parts) or with EFIE sides of PEC or PMC (metal rim; CPS: PEC only). The one-region rows stay (\code{\_psmix}) \\
+other junction edge & Three or more regions, opposite normals, PS beside CPS, a PMCHWT, MFIE, CFIE or GIBC face. The PS sets there, and the sets that junction edges join to them, take both rows of both regions at $\tfrac12$, Eq.~\eqref{eq:psmix}: half the PMCHWT rows, the PMCHWT result ($10^{-15}$) \\
+metal rim (PEC or PMC in an interface) & Eq.~\eqref{eq:jrow}: the $\vc J$ rim function takes $\mathrm E_a$ alone, the $\vc J_2$ half (side $b$) has no row (PMC: the $\vc M$ rim function takes $\mathrm H_b$ alone). Own rows per half leave a line term (patch $Y_{\rm in}$ off by 60\,\%)\\
+refused & opaque law ($Z_{12}=0$), open face; GIBC \code{ie} PS in a labelled interface or at a junction edge; CPS with a gap port (one-region rows); no normal-polarisation terms\\
 \bottomrule
 \end{tabular}
 \end{table}
-Region weights. $\alpha_r=1$ ($r$ plus only), $0$ (minus only), $\tfrac12$ (mixed). The rows of a face $a|b$ are
+Rows of a PS or CPS face $a|b$ with a junction edge that is not plain:
 \begin{equation}
-\vc J:\ \alpha_a\mathrm E_a+\alpha_b\mathrm E_b,\qquad
-\vc M:\ (1-\alpha_a)\mathrm H_a+(1-\alpha_b)\mathrm H_b .
+\vc J:\ \tfrac12(\mathrm E_a+\mathrm E_b),\qquad
+\vc M:\ \tfrac12(\mathrm H_a+\mathrm H_b)\qquad\text{(CPS: no $\hat{\vc n}\times\mathrm H_a$ term)}.
 \label{eq:psmix}
 \end{equation}
-$\alpha=(1,0)$: Eq.~\eqref{eq:psrows}; $\alpha=(\tfrac12,\tfrac12)$: half the PMCHWT rows. CPS: the $\hat{\vc n}\times\mathrm H_a$ term only if $a$ is not mixed.
-Reason: the weight of the rows of $r$ is constant on the faces that meet at an edge. With face rows, a mixed region has $\mathrm E_r$ on one face and $\mathrm H_r$ on the next: the operator $\mathsf L_r$ between the two faces is in one block and not in its transpose, and the kernel is singular at the edge.
-The far-field error is $\sum_r\langle Y^\ast_r-W_r y_h,\gamma c_r\rangle$ ($c_r$: extinction field of $r$; $Y^\ast_r$: adjoint traces; $W_r$: row weights; $y_h$: any test vector). Untested traces of $c_r$ come from the tested traces by the Poincar\'e--Steklov map of the complement of $r$; this map is singular at an edge of $r$. PMCHWT tests all traces. Thus PS at a junction keeps a lower order than PMCHWT (Table~\ref{tab:psjunc}); Eq.~\eqref{eq:psmix} removes the mixed case, the worst one.
+Reason. Region $r$ tested by $\mathrm E_r$ alone needs $\vc J$ test functions with flux through each edge on its boundary ($\mathrm H_r$: $\vc M$). A PEC face leaves no $\vc M$ junction function at the edge, a PMC face no $\vc J$ function (Eq.~\eqref{eq:junction}); with two PS faces at the edge a region loses its test function there. Three regions with one field each need three tests through the edge; the edge has two unknowns. PMCHWT tests the sum over the regions: one row per function is sufficient.
+The far-field error is $\sum_r\langle Y^\ast_r-W_r y_h,\gamma c_r\rangle$ ($c_r$: extinction field of $r$; $Y^\ast_r$: adjoint traces; $W_r$: row weights; $y_h$: any test vector). Untested traces of $c_r$ come from the tested traces by the Poincar\'e--Steklov map of the complement of $r$; this map is singular at an edge of $r$. PMCHWT tests all traces. One PS face at a metal rim is complete: region $a$ has the rim function; region $b$ has $\mathrm H_b$ on the PEN part and $\mathrm E_b$ on $\vc J_2$, each with no flux through the rim. Numbers: Tables~\ref{tab:psjunc}, \ref{tab:psmix}.
 \begin{table}[H]
 \centering
-\caption{Octant sphere against the uncut sphere, far field (flat, $k_0=2$, $\varepsilon_r=2.5$; \code{sphere/octants.py}). Face rows: Eq.~\eqref{eq:psrows} with rows of all home regions at a junction.}\label{tab:psjunc}
+\caption{Octant sphere against the uncut sphere, far field (flat, $k_0=2$, $\varepsilon_r=2.5$; \code{sphere/octants.py}). Code: the last PS line. The two lines before it: rules that were measured and removed.}\label{tab:psjunc}
 \begin{tabular}{@{}lllll@{}}
 \toprule
 rows & level 1 & 2 & 3 & 4\\
 \midrule
 PMCHWT, $p=1$ & $6.0\times10^{-2}$ & $2.3\times10^{-3}$ & $2.0\times10^{-4}$ & $2.0\times10^{-5}$\\
-PS, face rows & $1.6\times10^{-1}$ & $2.0\times10^{-2}$ & $3.3\times10^{-3}$ & $2.6\times10^{-3}$\\
-PS, Eq.~\eqref{eq:psmix} & $8.3\times10^{-2}$ & $8.2\times10^{-3}$ & $1.3\times10^{-3}$ & $2.3\times10^{-4}$\\
-PS, $p=2$: face rows; Eq.~\eqref{eq:psmix}; PMCHWT & $2.7\times10^{-2}$; $1.3\times10^{-2}$; $1.4\times10^{-3}$ & $4.4\times10^{-3}$; $1.4\times10^{-3}$; $4.2\times10^{-5}$ & & \\
+PS, one-region rows & $1.6\times10^{-1}$ & $2.0\times10^{-2}$ & $3.3\times10^{-3}$ & $2.6\times10^{-3}$\\
+PS, $\tfrac12$ where both roles & $8.3\times10^{-2}$ & $8.2\times10^{-3}$ & $1.3\times10^{-3}$ & $2.3\times10^{-4}$\\
+PS, CPS, Eq.~\eqref{eq:psmix} & \multicolumn{4}{l}{as PMCHWT ($10^{-15}$; also 8 media)}\\
+$p=2$: one region; both roles; PMCHWT & $2.7\times10^{-2}$; $1.3\times10^{-2}$; $1.4\times10^{-3}$ & $4.4\times10^{-3}$; $1.4\times10^{-3}$; $4.2\times10^{-5}$ & & \\
 \bottomrule
 \end{tabular}
 \end{table}
+\begin{table}[H]
+\centering
+\caption{Sphere caps $0|1$, $0|2$ (\code{ie} of the column) and equator disc $1|2$; $\varepsilon_r=1,\,2.5,\,4$; flat $p=1$, $k_0=2$. Far-field error against PMCHWT, $p=2$, each triangle cut in 16 on the same polyhedron (octahedral level 1; test meshes cut in 4, $N=544$ to 560). One-region rows: PS rows on the caps without Eq.~\eqref{eq:psmix}. Test \code{Junction.test\_mix}: PS, CPS caps against PMCHWT caps $10^{-10}$ for each disc.}\label{tab:psmix}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+disc & PMCHWT & one-region rows, caps $0|r$ & caps $r|0$ & PS, CPS (code)\\
+\midrule
+PEC & $3.5\times10^{-2}$ & $7.4\times10^{-2}$ & $1.7\times10^{-1}$ & $3.5\times10^{-2}$\\
+PMC & $7.1\times10^{-2}$ & $4.0\times10^{-1}$ (no change with the mesh) & $1.8\times10^{-1}$ & $7.1\times10^{-2}$\\
+PEN (three dielectric regions) & $7.7\times10^{-3}$ & $1.0\times10^{-2}$ & $2.4\times10^{-2}$ & $7.7\times10^{-3}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+PMC beside PS caps $0|r$: region 0 is tested by $\mathrm E_0$ with $\vc J$; the disc has no $\vc J$, so no $\vc J$ function goes through the equator. It is the dual of a PEC disc with caps $r|0$. Three dielectric regions, one-region rows with $\tfrac12$ in regions with both roles, levels 1 to 4 against PMCHWT: $5.3\times10^{-2}$, $6.7\times10^{-3}$, $1.6\times10^{-3}$, $5.0\times10^{-4}$ (PMCHWT optical theorem $1.6\times10^{-2}$ to $5.2\times10^{-7}$). Metal rim (cap $z>0.3$ on an $\varepsilon_r=2.5$ sphere, icosphere 1 cut in 4, same reference): PEC: PMCHWT $7.8\times10^{-2}$, PS $1.4\times10^{-1}$, CPS $1.4\times10^{-1}$; PMC: $5.7\times10^{-2}$, PS $5.1\times10^{-2}$, CPS with one-region rows $1.5\times10^{-1}$ (thus Eq.~\eqref{eq:psmix} for CPS beside PMC).
 \begin{equation}
 \Gamma=\begin{pmatrix}A&-C\,\hat{\vc n}\times\\ B\,\hat{\vc n}\times&D\end{pmatrix}
 =\Lambda_b^{-1}\Lambda_a,\qquad AD-BC=1,
@@ -2639,7 +2653,28 @@ gives a half (its edge function $l$, sign $s$). No line charge in any region:
 \end{equation}
 $H_r^X$: the $X$ halves with a side ($\sigma\ne0$) in $r$. Junction functions: a $\pm1$ basis of the null
 space (exact rational elimination), $p$ per basis vector (Gauss point $q$ along the global edge direction),
-numbered after all sets; a set triangle gets an extra slot row if its slot is taken. Vertices merged across parts get one coordinate before the fill (\code{Model.build}): the kernel finds touching pairs by equal vertex coordinates; a $10^{-16}$ gap sends a touching pair to the near route, which refuses curved points on the source triangle (status 2). Dielectric edge of $N\ge3$ regions: one J and one M function, not $N-1$; the flux of a face current across the edge is $\pm H_t$ ($\vc M$: $\mp E_t$), the field along the edge, one value in all regions. Open sheets and MFIE, CFIE GIBC faces are refused at junction edges. MFIE, CFIE (PEC, PMC) halves: a half function tested by its own row leaves a line term; equal rows on the two halves in the region (type, \code{ie}, $\alpha$) cancel it. Unequal rows: the halves move to a seam set (\code{\_seam}: the currents of the set, EFIE row, no unknowns of its own), so the junction function takes the E-field row (PMC: H-field) on every half. IBC, GIBC rim rules: table. Curved: one mid node per edge (Section~\ref{sec:stl}).
+numbered after all sets; a set triangle gets an extra slot row if its slot is taken. Vertices merged across parts get one coordinate before the fill (\code{Model.build}): the kernel finds touching pairs by equal vertex coordinates; a $10^{-16}$ gap sends a touching pair to the near route, which refuses curved points on the source triangle (status 2). Dielectric edge of $N\ge3$ regions: one J and one M function, not $N-1$; the flux of a face current across the edge is $\pm H_t$ ($\vc M$: $\mp E_t$), the field along the edge, one value in all regions. IBC, GIBC rim rules: table. Curved: one mid node per edge (Section~\ref{sec:stl}).
+
+Rows of a junction function (\code{\_jrows}). The kernel moves the gradient of the potential to the test function; a half $h$ tested alone leaves the line term $\tfrac{s_h}{\ell}\int_e\Phi_r\,dl$. With the weight $w_{r,h}$ of the row of region $r$ on half $h$, the line terms of one function are
+\begin{equation}
+\sum_r\Big(\sum_{h\in H_r^X}w_{r,h}\,\sigma_h(r)\,s_h\Big)\frac1\ell\int_e\Phi_r\,dl ,\qquad\text{zero if } w_{r,h}=w_r \text{ (Eq.~\eqref{eq:junction})}.
+\label{eq:jrow}
+\end{equation}
+One weight per region and function; the rule is the same for each face type and \code{ie} (Table~\ref{tab:jrow}). A half whose set has other rows moves to a seam set (\code{\_seam}: the currents of the set, field rows with the weights $w_r$, no unknowns of its own).
+\begin{table}[H]
+\centering
+\caption{Rows of a junction function. Tag of a half in region $r$ (\code{\_tag}): the weight of its field row ($\mathrm E_r$ for $\vc J$, $\mathrm H_r$ for $\vc M$), or (type, $\alpha$) of a row with an $\hat{\vc n}\times$ part (CPS, MFIE, CFIE).}\label{tab:jrow}
+\begin{tabular}{@{}p{58mm}p{76mm}@{}}
+\toprule
+case & rows\\
+\midrule
+equal tags in each region (plain cut; PMCHWT, EFIE, film mean sets; PS faces by Eq.~\eqref{eq:psmix}) & each half keeps its row\\
+tags differ in a region & the field row alone in each region, $w_r=1$ (PMCHWT row; metal: EFIE row; PMC: H row); $w_r=0$ in a region where a one-region PS half has no row (metal rim, Table~\ref{tab:ps})\\
+function with a GIBC $\vc M_s$ half & Gram row alone (Eq.~\eqref{eq:ifimp})\\
+refused at a junction edge & a set with projected $\vc m$ (MFIE, CFIE GIBC; PS film): the projection has no junction part; open sheet (GSTC rows)\\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{table}[H]
 \centering
 \caption{Junction functions per edge and checks (k$_0=2$; far error relative L2).}\label{tab:junction}
@@ -2656,7 +2691,8 @@ PEN and PEC in one interface (rim) & 1 J & PEC rim at a part edge: two parts = o
 PEN dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$; test bound $3\cdot10^{-2}$)\\
 PEC halves, unequal rows & as one part & sphere halves EFIE $|$ CFIE: series $1.5\cdot10^{-3}$ (one part $1.5\cdot10^{-3}$; own rows 0.32); EFIE $|$ MFIE $2.1\cdot10^{-3}$; CFIE 0.5 $|$ 0.2 $1.6\cdot10^{-3}$; $k_0=2.744$ (interior resonance): cond $3.7\cdot10^2$ (EFIE $1.5\cdot10^4$); curved $p=2$, $k_0=1.5$\\
 PEN and IBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:ifimp})\\
-8 octant regions (\code{sphere/octants.py}; 3 regions on the great circles, 4 on the axes) & 1 J, 1 M & flat, $\varepsilon_r$ 2.5: far error vs uncut, level 1/2/3 ($p=1$): PMCHWT $6.0\cdot10^{-2}$/$2.3\cdot10^{-3}$/$2.0\cdot10^{-4}$; PS, CPS: Table~\ref{tab:psjunc}; uncut vs Mie $2.4\cdot10^{-2}$ at level 3. $\varepsilon_r$ 2 to 6 per octant: PMCHWT reciprocity $10^{-11}$. Curved $p=2$ vs uncut, level 1/2: PMCHWT $6.7\cdot10^{-4}$/$2.0\cdot10^{-5}$; PS (Eq.~\eqref{eq:psmix}) $2.1\cdot10^{-3}$/$3.8\cdot10^{-4}$\\
+8 octant regions (\code{sphere/octants.py}; 3 regions on the great circles, 4 on the axes) & 1 J, 1 M & flat, $\varepsilon_r$ 2.5: far error vs uncut, level 1/2/3 ($p=1$): PMCHWT $6.0\cdot10^{-2}$/$2.3\cdot10^{-3}$/$2.0\cdot10^{-4}$; PS, CPS: the PMCHWT values (Table~\ref{tab:psjunc}); uncut vs Mie $2.4\cdot10^{-2}$ at level 3. $\varepsilon_r$ 2 to 6 per octant: PMCHWT reciprocity $10^{-11}$. Curved $p=2$ vs uncut, level 1/2: PMCHWT $6.7\cdot10^{-4}$/$2.0\cdot10^{-5}$; PS: the same\\
+3 regions, caps PS or CPS, disc PEN, PEC, PMC, IBC or film & as PMCHWT & far field of PMCHWT caps to $10^{-10}$ (Table~\ref{tab:psmix}; level 2)\\
 PEN and GIBC film (rim) & 1 J, 1 M & shielding: as IBC; mean + sheet: mean sets continue, no sheet flux (Eq.~\eqref{eq:msheet}); 3D cap (Table~\ref{tab:rim})\\
 \bottomrule
 \end{tabular}
