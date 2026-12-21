@@ -2294,7 +2294,7 @@ target & action\\
 \code{make memcheck} & The suites under valgrind (label \code{memcheck}; build \code{MARCH=sse2} first).\\
 \code{make coverage} & Instrumented build, ctest without label \code{slow}, line coverage; fails below 95\,\%.\\
 \code{make curved} & Prototype tests of \code{benchmark/curved}; fails below 95\,\% coverage.\\
-\code{make validate} & Chapter~\ref{ch:bench}: \code{layered.py} levels 2, 3; \code{conformal.py} $p=1,2$; \code{inset.py} cells 1, 0.5\,mm; \code{icosphere.py} level 2, $p=1$--3. Reports in \code{reports/}.\\
+\code{make validate} & Chapter~\ref{ch:bench}: \code{layered.py} levels 2, 3; \code{conformal.py} $p=1,2$; \code{inset.py} cells 1, 0.5\,mm; \code{yagi.py} $n=80,160,240$; \code{icosphere.py} level 2, $p=1$--3. Reports in \code{reports/}.\\
 \code{make bench}, \code{bench-instr} & \code{bench.py}, \code{instr.py} (valgrind: build \code{MARCH=sse2} first).\\
 \code{make dist} & Install to \code{dist/\$(DIST)}; every gateway against it.\\
 \code{make all} & \code{clean build test bench validate}.\\
@@ -2305,7 +2305,7 @@ target & action\\
 
 \section{Tests}
 One ctest per case label (\code{theme.case}). Python suites exit 77
-(skip) without their packages. \code{pifa}, \code{patch}, \code{mesh}, \code{mesh\_gmsh}: label \code{slow}
+(skip) without their packages. \code{pifa}, \code{patch}, \code{yagi}, \code{mesh}, \code{mesh\_gmsh}: label \code{slow}
 (not in the coverage preset).
 \begin{table}[H]
 \centering
@@ -2337,7 +2337,7 @@ bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{benchmark} & \code{icosphere.py -{}-check} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, fill bits for 1 and 2 threads, rotated wave, lossy medium, GMRES, result file.\\
 \code{engine}, \code{model} & \code{mom\_core/test\_engine.py}, \code{test\_model.py} (Sections~\ref{sec:engine}, \ref{sec:model}).\\
 \code{layered}, \code{wizard} & \code{sphere/test\_layered.py}, \code{test\_wizard.py} (Sections~\ref{sec:layered}, \ref{sec:wizard}).\\
-\code{pifa}, \code{patch} & \code{pifa/test\_conformal.py}, \code{patch/test\_inset.py} (Sections~\ref{sec:pifa}, \ref{sec:patch}).\\
+\code{pifa}, \code{patch}, \code{yagi} & \code{pifa/test\_conformal.py}, \code{patch/test\_inset.py}, \code{yagi/test\_yagi.py} (Sections~\ref{sec:pifa}, \ref{sec:patch}, \ref{sec:yagi}).\\
 \code{mesh}, \code{mesh\_gmsh} & \code{mesh\_core/test\_case.py}, \code{test\_mesh.py} (Sections~\ref{sec:case}, \ref{sec:stl}).\\
 examples, \code{gateway\_curved}, \code{install}, \code{consumer}, \code{install\_py} & Plate program in each language; installed tree with CMake and pkg-config; Python import.\\
 \bottomrule
@@ -2362,6 +2362,7 @@ folder & script & purpose\\
 & \code{mie.py}, \code{series.py} & Mie series; layered-sphere series.\\
 \code{pifa} & \code{conformal.py} & Conformal PIFA (Section~\ref{sec:pifa}).\\
 \code{patch} & \code{inset.py} & Inset-fed patch (Section~\ref{sec:patch}).\\
+\code{yagi} & \code{yagi.py}, \code{wire.py} & Yagi-Uda from STL; thin-wire reference (Section~\ref{sec:yagi}).\\
 \code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
 & \code{model.py} & Region model (Section~\ref{sec:model}); test \code{test\_model.py}.\\
 & \code{view.py} & Mesh view (Section~\ref{sec:view}).\\
@@ -3351,6 +3352,7 @@ Cut coated sphere, metal core at junction edges & \code{sphere/junction.py} & sa
 Same, with window & \code{sphere/wizard.py} & same series & spec, plots, errors & \ref{sec:wizard}\\
 Conformal PIFA & \code{pifa/conformal.py} & prototype; power balance & $Z_{in}$, gain; flat and curved & \ref{sec:pifa}\\
 Inset-fed patch & \code{patch/inset.py} & PS-GIBC solver, system T & $Y_{in}$, power split; sweep; copper & \ref{sec:patch}\\
+Yagi-Uda from STL & \code{yagi/yagi.py} & thin-wire MoM; power balance & $Z_{in}$, $Y$, gain, F/B; load; radome & \ref{sec:yagi}\\
 Fast preset & \code{sphere/icosphere.py -{}-order -1} & frozen orders & entry error, RCS change, speed & \ref{sec:ladder}\\
 \bottomrule
 \end{tabular}
@@ -3721,6 +3723,91 @@ zero, $\vc J_1+\vc J_2$ equal to the PEC sheet with a delta gap ($10^{-10}$); th
 $10^6$\,mm equal to its far field ($\vc E$, $\vc H$; $10^{-4}$; the end charges keep $\vc H$ transverse);
 cells 2\,mm: frozen $Y_{in}$ and power split ($10^{-8}$); CLI; \code{-{}-no-power} gives the same $Y_{in}$; figures. $G$ converges from below,
 first order in the cell; fill grows as $T^2$, LU as $N^3$.
+
+\section{Yagi-Uda from STL}
+\label{sec:yagi}
+\code{yagi/yagi.py}: a model built only on the preprocessor path (Section~\ref{sec:stl}). STL solids $\to$
+\code{mesh\_core} (gmsh, $h=1/n$ on the strips) $\to$ \code{Case.model()} $\to$ fill, ports, far field in the C engine;
+LU in place. Three PEC strips (one sheet face, EFIE), width $w=0.01$, in the plane $y=0$, along $z$; endfire $+x$.
+Driven element and reflector are two solids each (\code{\_lo}, \code{\_hi}), split at $z=0$: ports \code{drive} and
+\code{refl} (\code{Feed}, $\nu=\hat{\vc z}$).
+\begin{table}[H]
+\centering
+\caption{Yagi-Uda model. Lengths in wavelengths.}\label{tab:yagi}
+\begin{tabular}{@{}llll@{}}
+\toprule
+element & length & $x$ & port\\
+\midrule
+reflector & 0.49 & $-0.2$ & \code{refl}: shorted or load $Z_L$\\
+driven & 0.47 & 0 & \code{drive}: 1\,V\\
+director & 0.44 & 0.2 & --\\
+radome (option) & box shell, wall 0.05, margin 0.1 & & PEN faces 0|1, 1|2; strips in region 2\\
+\bottomrule
+\end{tabular}
+\end{table}
+One LU, two right-hand sides: $Y_{qp}=I_q$ for 1\,V at port $p$. Reflector load (\code{-{}-load}):
+\begin{equation}
+v_2=-\frac{Z_LY_{21}}{1+Z_LY_{22}},\qquad Z_{in}=\frac{1}{Y_{11}+v_2Y_{12}},\qquad
+\vc x=\vc x_1+v_2\vc x_2.
+\label{eq:yagiload}
+\end{equation}
+Gain $4\pi U/P_{in}$, $U=|\vc F|^2/(2\eta_0)$; F/B $=U(+\hat{\vc x})/U(-\hat{\vc x})$; $P_{rad}$ by a $24\times48$ rule,
+plus $\tfrac12|I_2|^2\Re Z_L$. Radome (\code{-{}-radome} $\varepsilon_r$): wall $h=\lambda_{wall}/n_r$, $n_r=10$.
+Reference (\code{yagi/wire.py}, no kernel code): parallel thin wires of radius $a=w/4$ (equivalent radius of a thin
+strip), Galerkin EFIE, triangle functions, reduced kernel, static part $\int f/R$ analytic on the same wire, delta gaps;
+50 segments. Reduced kernel: segment $\ge2a$. Its spread over 30, 50, 70 segments: $Z_{21}$ $\pm2$\,\%, F/B $\pm0.3$\,dB.
+\begin{table}[H]
+\centering
+\caption{Yagi-Uda, $p=1$ unless shown, shorted reflector, 4 threads.}\label{tab:yagiconv}
+\begin{tabular}{@{}lrlllrrr@{}}
+\toprule
+$n$ & $N$ & $Z_{in}$ [$\Omega$] & gain [dBi] & F/B [dB] & fill & LU & far [s]\\
+\midrule
+40 & 161 & $24.45+13.42\,\ii$ & 8.44 & 13.17 & 0.04 & 0.00 & 0.06\\
+80 & 449 & $22.95-13.70\,\ii$ & 8.97 & 15.18 & 0.18 & 0.01 & 0.13\\
+160 & 1\,151 & $21.79-19.28\,\ii$ & 9.12 & 13.69 & 0.72 & 0.04 & 0.31\\
+240 & 2\,803 & $21.68-20.15\,\ii$ & 9.14 & 13.50 & 2.56 & 0.39 & 0.58\\
+240, $p=2$ & 9\,802 & $21.64-19.43\,\ii$ & 9.15 & 13.55 & 10.3 & 14.0 & 0.77\\
+wire & 147 & $21.21-20.81\,\ii$ & 9.18 & 13.27 & & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+$n=160$: $Z_{21}=46.55+5.25\,\ii$, wire $47.69+5.14\,\ii$. $e^{-i\omega t}$: inductive $Z_{in}$ has $\Im<0$.
+\begin{table}[H]
+\centering
+\caption{Yagi-Uda checks, $n=160$ (\code{-{}-check}: exit 1 above the limit).}\label{tab:yagicheck}
+\begin{tabular}{@{}lll@{}}
+\toprule
+check & value & limit\\
+\midrule
+$|P_{rad}/P_{in}-1|$ & $6\cdot10^{-14}$ & $10^{-3}$\\
+$|Y_{21}-Y_{12}|/|Y_{12}|$ & $1.6\cdot10^{-12}$ & $10^{-10}$\\
+$Z_{21}$ against wire & 2.4\,\% & 3\,\%\\
+$\Re Z_{in}$ against wire & 2.7\,\% & 5\,\%\\
+endfire gain against wire & 0.06\,dB & 0.2\,dB\\
+F/B against wire & 0.42\,dB & 1\,dB\\
+radome $\varepsilon_r=3$: $|P_{rad}/P_{in}-1|$, reciprocity & $5.6\cdot10^{-7}$, $1.6\cdot10^{-12}$ & --\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Yagi-Uda time [s] by stage (4-core Xeon). C: share of the stage in \code{engine.c}.}\label{tab:yagiperf}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+case & $N$ & mesh & fill (C) & LU & far (C) & other Python\\
+\midrule
+$n=160$, 4 threads & 1\,151 & 0.10 & 0.52 (100\,\%) & 0.03 & 0.21 (90\,\%) & 0.6\\
+radome $\varepsilon_r=3$, 1 thread & 8\,651 & 0.41 & 54.7 & 28.9 & 1.15 & --\\
+radome $\varepsilon_r=3$, 4 threads & 8\,651 & 0.21 & 14.5 (99.5\,\%) & 10.3 & 0.49 (80\,\%) & 0.3\\
+\bottomrule
+\end{tabular}
+\end{table}
+Other Python: gmsh import, wire reference. Fill on 4 threads: 3.8 times faster.
+\code{-{}-png}: mesh (radome: back half), gain in the $xy$ and $xz$ planes.
+Test \code{yagi} (\code{test\_yagi.py}): wire $Z$ symmetric and equal to brute-force quadrature ($2\cdot10^{-4}$);
+half-wave wire $Z_{in}$; the checks of Table~\ref{tab:yagicheck}; load: $Z_{in}$ of Eq.~\eqref{eq:yagiload} equal to
+\code{Model.network} with the load ($10^{-12}$), power with load loss $10^{-10}$; radome $n_r=5$: power $10^{-4}$, reciprocity; CLI.
 
 \section{Fast preset against frozen}
 \label{sec:ladder}

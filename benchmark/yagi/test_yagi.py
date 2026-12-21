@@ -1,0 +1,87 @@
+"""Yagi-Uda from STL: thin-wire reference, loads against Model.network, radome power balance, CLI.  ctest yagi."""
+import os
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    import gmsh  # noqa: F401
+    import yagi as ya
+except ImportError:                          # pragma: no cover
+    print('yagi: needs gmsh and SciPy, skipped')
+    sys.exit(77)
+import wire as wi                            # noqa: E402
+
+
+class Wire(unittest.TestCase):
+    def test_matrix(self):
+        """Z symmetric (1e-13); static part on the same wire equals brute-force quadrature (2e-4)."""
+        W = wi.Wires([0.5, 0.47], [0.0, 0.2], 0.0025, 10)
+        Z = W.z()
+        self.assertLess(np.abs(Z - Z.T).max(), 1e-13*np.abs(Z).max())
+        z = np.linspace(-0.25, 0.25, 8001)
+        zm, dz = (z[1:] + z[:-1])/2, z[1] - z[0]
+        R = np.sqrt((zm[:, None] - zm[None])**2 + W.a**2)
+        G = np.exp(2j*np.pi*R)/(4*np.pi*R)
+
+        def tri(n):
+            _, z0, z1 = W.wire[2*n], W.z0[2*n], W.z1[2*n]
+            z2 = W.z1[2*n + 1]
+            f = np.interp(zm, [z0, z1, z2], [0, 1, 0], 0, 0)
+            d = np.where((zm > z0) & (zm < z1), 1/(z1 - z0), np.where((zm > z1) & (zm < z2), -1/(z2 - z1), 0))
+            return f, d
+        for m, n in ((4, 4), (4, 5), (4, 7)):
+            (fm, dm), (fn, dn) = tri(m), tri(n)
+            ref = -2j*np.pi*wi.ETA0*(((np.outer(fm, fn) - np.outer(dm, dn)/(2*np.pi)**2)*G).sum()*dz*dz)
+            self.assertLess(abs(Z[m, n]/ref - 1), 2e-4, (m, n))
+
+    def test_dipole(self):
+        """Half-wave dipole, a = 1e-3: Z_in 86 - 46j (induced EMF, thin limit: 73 - 42.5j)."""
+        Y = wi.Wires([0.5], [0.0], 1e-3, 100).solve([0])[0]
+        self.assertLess(abs(1/Y[0, 0] - (86.6 - 46.8j)), 0.5)
+
+
+class Yagi(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.r = ya.run(160, ref=True, threads=0)
+
+    def test_checks(self):
+        """Lossless power balance (1e-10), reciprocity (1e-10), thin-wire reference (Z21 3 %, R_in 5 %,
+        gain 0.2 dB, F/B 1 dB)."""
+        r, w = self.r, self.r['wire']
+        self.assertLess(abs(r['power'] - 1), 1e-10)
+        self.assertLess(r['recip'], 1e-10)
+        self.assertLess(abs(r['z21']/w['z21'] - 1), 3e-2)
+        self.assertLess(abs(r['zin'].real/w['zin'].real - 1), 5e-2)
+        self.assertLess(abs(r['g_end'] - w['g_end']), 0.2)
+        self.assertLess(abs(r['fb'] - w['fb']), 1.0)
+        self.assertGreater(r['fb'], 10)                                    # a working reflector
+
+    def test_load(self):
+        """Reflector load: Z_in equals Model.network with the load (1e-12); P_in = P_rad + P_load (1e-10)."""
+        zl = 10 - 20j
+        q = ya.run(160, load=zl, ref=False)
+        m = q['model']
+        Yl = m.network(q['case'].model()[1], loads=[None, zl])
+        self.assertLess(abs(1/Yl[0, 0]/q['zin'] - 1), 1e-12)
+        self.assertLess(abs(q['power'] - 1), 1e-10)
+        self.assertGreater(abs(q['zin'] - self.r['zin']), 1)
+
+    def test_radome(self):
+        """Radome eps 3, 5 per wall wavelength: power balance 1e-4 (3e-5), reciprocity 1e-10, strips in region 2."""
+        q = ya.run(80, radome=3, nr=5, ref=False)
+        self.assertLess(abs(q['power'] - 1), 1e-4)
+        self.assertLess(q['recip'], 1e-10)
+        self.assertEqual({F['plus'] for F in q['case'].faces if F['type'] == 'PEC'}, {2})
+
+    def test_cli(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(ya.main(['--n', '160', '--check', '--json', os.path.join(d, 'y.json')]), 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

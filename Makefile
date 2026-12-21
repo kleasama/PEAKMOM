@@ -58,6 +58,7 @@ validate: | $(R)
 	$(PY) $(B)/sphere/layered.py --levels 2,3 | tee $(R)/layered.md
 	$(PY) $(B)/pifa/conformal.py --p 1,2 | tee $(R)/pifa.md
 	$(PY) $(B)/patch/inset.py --cell 1,0.5 | tee $(R)/patch.md
+	$(PY) $(B)/yagi/yagi.py --n 80,160,240 | tee $(R)/yagi.md
 	$(PY) $(B)/sphere/icosphere.py --level 2 --p 1,2,3 --form 'L,nK,L|nK' | tee $(R)/icosphere.md
 
 $(R):
