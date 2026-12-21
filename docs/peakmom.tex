@@ -2634,8 +2634,10 @@ $\langle\hat{\vc n}\times\vc t,\vc H\rangle$ (PEC), $w_2\tau_a$ on $\langle\hat{
 
 \code{pmb\_fill}: per region, the slots (triangle, set, signed unknowns) sorted by triangle. For each
 pair of triangles of the region: one library call at $k_\nu$ with the operators that its set pairs need,
-then the scatter of Eq.~\eqref{eq:rows} into $Z$. Threads and determinism as \code{pmb\_block}. Options: row
-range per region and row stripes as more outputs (Section~\ref{sec:impedance}).
+then the scatter of Eq.~\eqref{eq:rows} into $Z$. An operator that only an identity term needs (Gram rows) is
+taken for same-triangle pairs only: the term is zero on the other pairs ($\mathbf Z$ bitwise equal; pair time of the
+GIBC EFIE forms $-14$ to $-27\,\%$ curved $p=2$). Threads and determinism as \code{pmb\_block}. Options: row and
+source range per region, row or column stripes as more outputs (Section~\ref{sec:impedance}).
 Test \code{model} (\code{test\_model.py}), flat and curved, $p=1$--3: fill equal to the PMCHWT of \code{block}
 ($10^{-13}$); threads bitwise; flipped normals ($\tau=-1$, $10^{-10}$); a 2-face PEC shell shields a dipole;
 every PEC and PMC form against the series; all \code{PEN} equal to one PEN face, all \code{PEC} (\code{PMC}) equal to a
@@ -2775,21 +2777,35 @@ G_{mn}=\langle\vc f_m,\vc f_n\rangle,\quad X_{mn}=\langle\vc f_m,\hat{\vc n}\tim
 \label{eq:ibcP}
 \end{equation}
 $\mathbf Z\mathrel{+}=c_{sj}\mathbf Z_M\mathbf G^{-1}\mathbf X$; $\mathbf Z_M$: blocks of the RT source $\vc M$ (all four
-operators exact). $\mathbf G$ sparse (\code{splu}, cached per mesh); GIBC sides share $\mathbf G^{-1}\mathbf X$. Flat
+operators exact). $\mathbf G$ real, sparse (LU by \code{splu}, cached per mesh; \code{en.Gram}: the engine applies the
+factors in threads, \code{pmb\_gsolve} per right-hand side, \code{pmb\_project} per row); GIBC sides share $\mathbf G^{-1}\mathbf X$. Flat
 $\mathbf G,\mathbf X$: kernel identity terms $i_{4nK}$, $i_{4K}$; curved: Gauss--Legendre $p+8$ on the collapsed
 square (kernel to $10^{-13}$). \code{pmb\_fill} takes $12+6n_2$ coefficients per set pair: 6 for $\vc f$, 6 for the $\hat{\vc n}\times\vc f$ twin
 (\code{en.rotated}; unused by the model), 6 for each stripe output \code{z2[s]}, $s<n_2$ (same pair calls). \code{far}, \code{fields},
 \code{currents} use the same $\vc m$ as the rows.
 
-\paragraph{Row stripes.} $\mathbf Z_M$ is not stored. \code{Model.fill} calls \code{pmb\_fill} per row stripe
-(\code{rows}: triangle groups of the region; \code{rmap}: unknown to stripe row): $\mathbf Z$ rows and the stripe
-of $\mathbf Z_M$ from the same pair calls; then $\mathbf Z[u]\mathrel{+}=c_{sj}\,\mathbf Z_M[u]\,\mathbf G^{-1}\mathbf X$
-(row-wise, so partial row sums are valid). Stripe size: \code{STRIPE} = 64\,MB. The sheet mean fields
-(Eq.~\eqref{eq:npsheet}) use the same stripes: a stripe row $k$ adds the column $\mathbf D\mathbf G^{-1}\vc e_k$
-times the row; $\mathbf G$, $\mathbf X$, $\mathbf D$ sparse; the $\mathbf J$ and $\mathbf M$ sheet rows take one dense
-product per column block of \code{STRIPE}, added in place to a row range of $\mathbf Z$. Beside a CFIE, MFIE impedance
-face the three stripes ($\mathbf Z_M$, projected $\vc m$, mean fields) come from one pass. Level 3 (CFIE impedance core,
-Stack sheet, $N=9\,600$, 4 threads): fill 250\,s to 98\,s, $\mathbf Z$ equal to $3\cdot10^{-16}$.
+\paragraph{Stripes.} $\mathbf Z_M$ is not stored. \code{Model.fill} calls \code{pmb\_fill} per stripe; $\mathbf Z$
+and the stripe come from the same pair calls. Stripe size: \code{STRIPE} = 64\,MB (Table~\ref{tab:stripekind}).
+\begin{table}[H]
+\centering
+\caption{Stripe kinds of \code{Model.fill}. $\mathbf S$: mean fields of a closed Stack sheet
+(Eq.~\eqref{eq:npsheet}); $u$: unknowns of the stripe.}\label{tab:stripekind}
+\begin{tabular}{@{}llp{0.45\textwidth}@{}}
+\toprule
+term & stripe & step\\
+\midrule
+projected $\vc m$ (Eq.~\eqref{eq:ibcP}) & rows (\code{rows}, \code{rmap}) &
+$\mathbf Z[u]\mathrel{+}=c_{sj}\,\mathbf Z_M[u]\,\mathbf G^{-1}\mathbf X$: one sparse solve per row\\
+sheet mean fields & columns (\code{cols}, \code{cmap}) &
+$\mathbf Z[\cdot,u]\mathrel{+}=w\,\mathbf D\mathbf G^{-1}\mathbf S[\cdot,u]$: one sparse solve per column\\
+both in one region & rows & row $k$ adds the dense column $\mathbf D\mathbf G^{-1}\vc e_k$ times the row\\
+\bottomrule
+\end{tabular}
+\end{table}
+A partial row or column sum is valid: both steps are linear. A source range gives partial columns; the two
+stripes of one unknown add up. Flat $p=1$, 1\,280 triangles, 4 threads, fill time against the Python sparse solves
+and the row stripes of the sheet: CFIE two-port wall 15.3\,s to 6.0\,s, closed Stack sheet 11.8\,s to 6.3\,s,
+PS film 8.0\,s to 4.7\,s; $\mathbf Z$ equal to $4\cdot10^{-16}$.
 Regions without such terms: one call, no stripe.
 \begin{table}[H]
 \centering
