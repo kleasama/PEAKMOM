@@ -1,4 +1,5 @@
 """Yagi-Uda from STL: thin-wire reference, loads against Model.network, radome power balance, CLI.  ctest yagi."""
+import importlib.util
 import os
 import sys
 import tempfile
@@ -43,6 +44,22 @@ class Wire(unittest.TestCase):
         Y = wi.Wires([0.5], [0.0], 1e-3, 100).solve([0])[0]
         self.assertLess(abs(1/Y[0, 0] - (86.6 - 46.8j)), 0.5)
 
+    def test_gain(self):
+        """Lossless wires: mean gain over the sphere 1 (1e-3); end gain equals reference(); currents 0 at ends,
+        I(0) on the driven wire = 1/Z_in."""
+        w = ya.reference()
+        W, I = w['wires'], w['I']
+        (c, wt), ph = np.polynomial.legendre.leggauss(24), np.arange(48)*np.pi/24
+        C, P = np.meshgrid(c, ph, indexing='ij')
+        q = np.sqrt(1 - C**2)
+        g = W.gain(I, np.stack([q*np.cos(P), q*np.sin(P), C], -1).reshape(-1, 3), w['pin']).reshape(C.shape)
+        self.assertLess(abs(wt @ g.mean(1)/2 - 1), 1e-3)
+        self.assertAlmostEqual(10*np.log10(W.gain(I, [1, 0, 0], w['pin'])[0]), w['g_end'], 12)
+        c = W.current(I)
+        self.assertEqual(max(abs(v[[0, -1]]).max() for _, v in c), 0)
+        z, v = c[1]
+        self.assertLess(abs(v[np.argmin(abs(z))]*w['zin'] - 1), 1e-12)
+
 
 class Yagi(unittest.TestCase):
     @classmethod
@@ -77,6 +94,22 @@ class Yagi(unittest.TestCase):
         self.assertLess(abs(q['power'] - 1), 1e-4)
         self.assertLess(q['recip'], 1e-10)
         self.assertEqual({F['plus'] for F in q['case'].faces if F['type'] == 'PEC'}, {2})
+
+    def test_strip_current(self):
+        """Current through the cut at the gap = port current 1/Z_in (1e-6); end cuts small."""
+        import plots
+        c = plots.strip_current(self.r, nz=21)
+        z, v = c[1]
+        self.assertLess(abs(v[np.argmin(abs(z))]*self.r['zin'] - 1), 1e-6)
+        self.assertLess(max(abs(v[[0, -1]]).max()/abs(v).max() for _, v in c), 0.3)
+
+    @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'needs matplotlib')
+    def test_plots(self):
+        import plots
+        names = {'mesh', 'gain', 'current', 'zin', 'near'}
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(plots.main([d, '--fast']), 0)
+            self.assertEqual({f[:-4] for f in os.listdir(d)}, names)
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as d:

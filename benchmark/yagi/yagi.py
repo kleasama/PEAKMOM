@@ -60,20 +60,19 @@ def solids(radome=None):
     return s
 
 
-def case(n=160, p=1, radome=None, nr=10):
+def case(n=160, p=1, radome=None, nr=10, k=K):
     """mesh_core case: PEC strips at h = 1/n (region 2 inside the radome), radome walls (region 1) at nr
     elements per wavelength in the wall; ports drive and refl (Feeds)."""
     import mesh as me
     inner = 2 if radome else 0
-    faces = {k: dict(type='PEC', plus=inner, minus=inner, h=1/n) for k in solids()}
+    faces = {nm: dict(type='PEC', plus=inner, minus=inner, h=1/n) for nm in solids()}
     regions = [dict(name='air', eps=1)]
     if radome:
         h = 1/(nr*abs(complex(radome))**0.5)                                 # nr per wavelength in the wall
         faces.update(outer=dict(type='PEN', plus=0, minus=1, h=h), inner=dict(type='PEN', plus=1, minus=2, h=h))
         regions += [dict(name='wall', eps=repr(complex(radome))), dict(name='in', eps=1)]
-        regions.append(dict(name='radome', eps=repr(complex(radome))))
     ports = [dict(name=e, faces=[e + '_lo', e + '_hi'], nu=[0, 0, 1]) for e in ('drive', 'refl')]
-    return me.solids(solids(radome), dict(k0=K, p=p, n=n, regions=regions, faces=faces, ports=ports))
+    return me.solids(solids(radome), dict(k0=k, p=p, n=n, regions=regions, faces=faces, ports=ports))
 
 
 def cut(theta, phi):
@@ -81,11 +80,12 @@ def cut(theta, phi):
     return np.stack([np.sin(th)*np.cos(ph), np.sin(th)*np.sin(ph), np.cos(th)*np.ones_like(ph)], -1)
 
 
-def run(n=160, p=1, load=None, radome=None, order=0, threads=0, ref=True, nr=10):
-    """Results dict: Y (2 x 2), Z_in, S11, gains, F/B, checks, times; wire reference if no radome."""
+def run(n=160, p=1, load=None, radome=None, order=0, threads=0, ref=True, nr=10, k=K):
+    """Results dict: Y (2 x 2), Z_in, S11, gains, F/B, checks, times, solution x; wire reference if no radome.
+    k: wavenumber (geometry fixed; k = 2 pi: design frequency)."""
     en.threads(threads)
     t = [time.perf_counter()]
-    c = case(n, p, radome, nr)
+    c = case(n, p, radome, nr, k)
     t.append(time.perf_counter())
     m, (fd, fr) = c.model()
     Z = m.fill(order, threads)
@@ -111,21 +111,23 @@ def run(n=160, p=1, load=None, radome=None, order=0, threads=0, ref=True, nr=10)
              g_end=10*np.log10(gain['H'][180]), fb=10*np.log10(gain['H'][180]/gain['H'][0]),
              power=prad/pin, recip=abs(Y[0, 1] - Y[1, 0])/abs(Y[0, 1]), z21=np.linalg.inv(Y)[1, 0],
              times=dict(mesh=t[1] - t[0], fill=t[2] - t[1], solve=t[3] - t[2], post=t[4] - t[3]),
-             case=c, model=m)
+             case=c, model=m, x=x, ports=(fd, fr))
     if ref and not radome:
-        r['wire'] = reference(load)
+        r['wire'] = reference(load, k=k)
     return r
 
 
-def reference(load=None, nseg=50):
-    """Thin-wire values of run: z21, R_in, endfire gain (dBi), F/B (dB)."""
+def reference(load=None, nseg=50, k=K):
+    """Thin-wire values of run: z21, Z_in, endfire gain (dBi), F/B (dB); wires W, node currents I, P_in."""
     W = wi.Wires(LENGTH, POS, WIDTH/4, nseg)
-    Y, X = W.solve([1, 0])                             # ports: driven, reflector
+    Y, X = W.solve([1, 0], k=k)                        # ports: driven, reflector
     zl = complex(load) if load else 0
     v2 = -zl*Y[1, 0]/(1 + zl*Y[1, 1])
     zin = 1/(Y[0, 0] + v2*Y[0, 1])
-    g = W.gain_xy(X[:, 0] + v2*X[:, 1], np.radians([0, 180]), 0.5*np.real(1/zin))
-    return dict(z21=np.linalg.inv(Y)[1, 0], zin=zin, g_end=10*np.log10(g[0]), fb=10*np.log10(g[0]/g[1]))
+    I, pin = X[:, 0] + v2*X[:, 1], 0.5*np.real(1/zin)
+    g = W.gain(I, [[1, 0, 0], [-1, 0, 0]], pin, k)
+    return dict(z21=np.linalg.inv(Y)[1, 0], zin=zin, g_end=10*np.log10(g[0]), fb=10*np.log10(g[0]/g[1]),
+                wires=W, I=I, pin=pin)
 
 
 def main(argv=None):
