@@ -100,7 +100,6 @@ class Current(unittest.TestCase):
     def test_arrows(self):
         """Arrows of a z-directed current on a sphere: along J, tangent, apart, none where J(t) = 0; colour scale; view from
         the side of the current."""
-        import model as mo
         import view
         from geometry import icosphere
         from matplotlib.figure import Figure
@@ -116,22 +115,18 @@ class Current(unittest.TestCase):
         tip = A[:, 3] - (A[:, 0] + A[:, 6])/2
         np.testing.assert_allclose(tip, 0.2*J[k]/np.linalg.norm(J[k], axis=1)[:, None], atol=1e-12)
         self.assertLess(np.abs(np.einsum('avc,ac->av', A - c[k][:, None], n[k])).max(), 1e-12)
-        m = mo.Model(2.0, [(1, 1)])
-        m.add(rp.en.flat(P, T, 1), mo.Face('PEC', 0, -1))
-        m.fill()                                          # numbers the unknowns
         ax = Figure().add_subplot(projection='3d')
-        with mock.patch.object(view, 'sample', lambda *a: (P[T], c, J*(c[:, 2:] > 0)*1j)):
-            for phase, some in ((90, True), (0, False)):                       # J imaginary: nothing at wt = 0
-                s = view.current(ax, m, np.zeros(m.N, complex), phase=phase)
-                white = len(s.get_facecolor()) - len(T)
-                self.assertEqual(white > 20, some)
-                self.assertEqual(s.get_clim()[0], 0)
-                self.assertGreater(s.get_clim()[1], 0.9)
-        with mock.patch.object(view, 'sample', lambda *a: (P[T], c, J*(c[:, 1:2] > 0.5))):       # current at +y only
-            view.current(ax, m, np.zeros(m.N, complex))
-            self.assertAlmostEqual(ax.azim, 90 + 30, delta=3)
-            view.current(ax, m, np.zeros(m.N, complex), azim=-80)
-            self.assertEqual(ax.azim, -80)
+        for phase, some in ((90, True), (0, False)):                       # J imaginary: nothing at wt = 0
+            s = view.current(ax, (P[T], c, J*(c[:, 2:] > 0)*1j), phase=phase)
+            white = len(s.get_facecolor()) - len(T)
+            self.assertEqual(white > 20, some)
+            self.assertEqual(s.get_clim()[0], 0)
+            self.assertGreater(s.get_clim()[1], 0.9)
+        side = (P[T], c, J*(c[:, 1:2] > 0.5))                                # current at +y only
+        view.current(ax, side)
+        self.assertAlmostEqual(ax.azim, 90 + 30, delta=3)
+        view.current(ax, side, azim=-80)
+        self.assertEqual(ax.azim, -80)
 
 
 @unittest.skipUnless(PLOTS, 'no matplotlib')

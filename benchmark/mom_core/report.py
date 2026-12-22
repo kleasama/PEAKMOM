@@ -202,16 +202,17 @@ class Report:
 
     def surface(self, m, x, caption, parts=None, elev=20, azim=-80, cut=None, r=0, legend=True,
                 face=False):
-        """Mesh (parts: input of view.draw, default the Model m) beside the current in region r of the solution x at
-        the phase of the report; face: the current from its strongest side, not from azim."""
+        """Mesh (parts: input of view.draw, default the Model m) beside the current in region r of the solution x
+        (x None: m is the output of view.sample) at the phase of the report; face: the current from its strongest side, not from azim."""
         import view
         fig = self.canvas(7, 3.4)
         grid = fig.add_gridspec(1, 2, width_ratios=(1, 1.6))
         a, b = (fig.add_subplot(g, projection='3d') for g in grid)
+        data = m if x is None else view.sample(m, x, r)
         view.draw(a, parts or m, cut=cut,                # legend above the mesh, not on it
                   legend=legend and {'loc': 'lower center', 'bbox_to_anchor': (0.5, 1), 'ncol': 2})
         a.view_init(elev=elev, azim=azim)
-        fig.colorbar(view.current(b, m, x, r, self.phase, elev, None if face else azim), ax=b, shrink=0.7, extend='max',
+        fig.colorbar(view.current(b, data, self.phase, elev, None if face else azim), ax=b, shrink=0.7, extend='max',
                      label='|J(t)| / maximum')
         for ax, zoom in ((a, 1.4), (b, 1.25)):
             ax.set_box_aspect((1, 1, 1), zoom=zoom)

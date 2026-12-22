@@ -3336,7 +3336,7 @@ per part (surface, label, triangle mask). Curved triangles: each quadratic edge 
 \code{cut} drops the triangles on one side, so nested surfaces show. Callers: \code{layered.py -{}-mesh},
 wizard view \code{mesh}, \code{conformal.py -{}-png}, \code{inset.py -{}-png}. Test in \code{model}: outlines (vertices, mid nodes;
 level-1 curved edges within $2\cdot10^{-3}$ of the unit sphere), counts with masks and cut.
-\code{current(ax, model, x, r, phase)}: electric current of region $r$ at the time $\omega t$ = \code{phase} (default $0^\circ$),
+\code{current(ax, sample(model, x, r), phase)}: electric current of region $r$ at the time $\omega t$ = \code{phase} (default $0^\circ$),
 \begin{equation}
 \mathbf J(t)=\operatorname{Re}\bigl(\mathbf J\,e^{-i\omega t}\bigr).
 \label{eq:instant}
@@ -3371,8 +3371,8 @@ figures stay in the folder \code{<file>\_tex}. Without the option nothing change
 part & content\\
 \midrule
 Header & Title, date and time, commit, headline numbers.\\
-Geometry and mesh & Mesh; current $\mathbf J(t)$, Eq.~\eqref{eq:instant}, at \code{-{}-phase} degrees (not \code{yagi.py}, \code{icosphere.py}); faces (type, equation, regions, triangles, edge$/\lambda$); media.\\
-Results: \code{yagi.py} & Port data, checks, gain cuts, element currents, near field.\\
+Geometry and mesh & Mesh; current $\mathbf J(t)$, Eq.~\eqref{eq:instant}, at \code{-{}-phase} degrees; faces (type, equation, regions, triangles, edge$/\lambda$); media.\\
+Results: \code{yagi.py} & Port data, checks, gain cuts, current on the strips (width times 8), element currents, near field.\\
 \code{conformal.py}, \code{inset.py} & $Z_{in}$ and gain cuts; $Y_{in}$, power split and sweep.\\
 \code{layered.py}, \code{octants.py} & Errors, far field against the series; near field (\code{layered.py}).\\
 \code{junction.py} & Errors, RCS and its error to the series.\\

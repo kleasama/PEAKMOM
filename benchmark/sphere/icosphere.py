@@ -146,6 +146,7 @@ def run(a, pm=None):
     I, its = solve(Z, rhs, a.solver, a.tol, a.restart)
     t_solve = time.perf_counter() - t0
     del Z
+    a.solution = prob, I                                             # for the report
 
     F = 1j*k*eta/(4*np.pi)*np.einsum('dc,ndc,n->d', uhat, Nf, I)
     Fm = np.concatenate(mie.far_field(ka0*root, mie.TH, a.radius))
@@ -300,8 +301,8 @@ def check():
     return gate.ok
 
 
-def document(R, runs):
-    """Report of the runs [(keys, rows)]; mesh of the last one."""
+def document(R, runs, solution):
+    """Report of the runs [(keys, rows)]; mesh and current of the last one, solution = (Problem, unknowns)."""
     import engine
     import report
     import view
@@ -313,11 +314,11 @@ def document(R, runs):
         R.key(lab, v)
     R.section('Geometry and mesh')
     P, T = icosphere(k['level'])
-    fig = R.canvas(3.4, 3.2)
-    ax = fig.add_subplot(projection='3d')
-    view.draw(ax, [(engine.flat(k['radius']*P, T), f"PEC, level {k['level']}")])
-    ax.set_box_aspect((1, 1, 1), zoom=1.3)
-    R.figure(fig, 'Mesh of the last run', 0.5)
+    prob, I = solution
+    w, u = view.split(len(prob.V))
+    R.surface((prob.points(w).reshape(-1, 3, 3), prob.points(u).reshape(-1, 3), prob.current(I, u).reshape(-1, 3)), None,
+              f'Mesh and electric current of the last run ({name(k)})',
+              [(engine.flat(k['radius']*P, T), f"PEC, level {k['level']}")], elev=-20)          # default wave: from below
     R.values({'triangles': k['triangles'], 'radius': f"{k['radius']:g} m", '$k_0 a$': f"{k['ka']:.4g}",
               'medium $\\varepsilon_r$': report.num(k['eps_r']), 'wave direction, polarisation [deg]':
               f"{k['dir_deg']}, {k['pol_deg']:g}"}, 'Problem')
@@ -374,6 +375,7 @@ def main(argv=None):
     ap.add_argument('--check', action='store_true', help='self check and exit')
     # report.option not used: its import loads the library before --lib
     ap.add_argument('--report', nargs='?', const='', metavar='PDF', help='write a PDF report (mom_core/report.py)')
+    ap.add_argument('--phase', type=float, default=0, metavar='DEG', help='report: surface current at wt = DEG')
     a = ap.parse_args(argv)
     if a.lib:
         os.environ['PEAKMOM_DLL'] = os.path.abspath(a.lib)
@@ -389,7 +391,7 @@ def main(argv=None):
             for fm in a.form.split(',')]
     import engine
     import report
-    R = report.start(a.report, 'icosphere', 'PEC sphere against the Mie series', argv, a.threads)
+    R = report.start(a.report, 'icosphere', 'PEC sphere against the Mie series', argv, a.threads, a.phase)
     done = []
     print(engine.thread_note(a.threads))
     print('| level | p | form | N | threads | fill s | us/pair | solve s | its | RMS dB | far L2 | current L2 | entry |')
@@ -407,7 +409,7 @@ def main(argv=None):
                 f"{os.path.splitext(a.out)[0]}_L{lv}_p{p}_{fm.replace('|', '')}{os.path.splitext(a.out)[1]}")
             write_result(path, keys, rows)
     if R:
-        document(R, done)
+        document(R, done, b.solution)
         R.write()
     return 0
 
