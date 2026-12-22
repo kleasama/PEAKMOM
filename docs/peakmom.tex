@@ -2438,7 +2438,6 @@ call & entries & result\\
 \code{near(S,k,J,x)} & \code{point\_moments}, \code{point\_curved} & $\vc A$, $\Phi$, $\nabla\Phi$, $\nabla\times\vc A$ of $\vc J$; $\lceil n_p/16\rceil\le 16$ points per task\\
 \code{point(S,k,x)} & as \code{near} & the same per unknown (dipole right-hand sides); chunks as \code{pw}\\
 \code{fields}, \code{far\_field} & \code{near}, \code{far} & $\vc E$, $\vc H$ of $\vc J$, $\vc M$; far $\vc F$, $\vc E=\vc F e^{ikr}/r$\\
-\code{rotated(S)} & --- & twin with $\hat{\vc n}\times\vc f$ (same unknowns): pair source, \code{far}, \code{near}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2470,8 +2469,7 @@ GIBC open Stack sheet, flat $p=2$, level 3 & 12800 & 2500 & 2891\\
 \end{align}
 Test \code{engine} (\code{test\_engine.py}): every call against the entries called one by one
 ($\le10^{-13}$), \code{solve} in place, threads bitwise, duality of Eq.~\eqref{eq:engineEH}, PEC sphere far field against Mie
-and null field inside; twin: $K$ symmetry ($10^{-7}$), $i_{4K}$ of the twin $=-i_{4nK}$, \code{far} of the twin
-$=$ \code{pw} with $\hat{\vc n}\times\vc f$.
+and null field inside.
 
 \section{Regions and faces}
 \label{sec:model}
@@ -2841,8 +2839,7 @@ $\mathbf Z\mathrel{+}=c_{sj}\mathbf Z_M\mathbf G^{-1}\mathbf X$; $\mathbf Z_M$: 
 operators exact). $\mathbf G$ real, sparse (LU by \code{splu}, cached per mesh; \code{en.Gram}: the engine applies the
 factors in threads, \code{pmb\_gsolve} per right-hand side, \code{pmb\_project} per row); GIBC sides share $\mathbf G^{-1}\mathbf X$. Flat
 $\mathbf G,\mathbf X$: kernel identity terms $i_{4nK}$, $i_{4K}$; curved: Gauss--Legendre $p+8$ on the collapsed
-square (kernel to $10^{-13}$). \code{pmb\_fill} takes $12+6n_2$ coefficients per set pair: 6 for $\vc f$, 6 for the $\hat{\vc n}\times\vc f$ twin
-(\code{en.rotated}; unused by the model), 6 for each stripe output \code{z2[s]}, $s<n_2$ (same pair calls). \code{far}, \code{fields},
+square (kernel to $10^{-13}$). \code{pmb\_fill} takes $6+6n_2$ coefficients per set pair: 6 for $\mathbf Z$, 6 for each stripe output \code{z2[s]}, $s<n_2$ (same pair calls). \code{far}, \code{fields},
 \code{currents} use the same $\vc m$ as the rows.
 
 \paragraph{Stripes.} $\mathbf Z_M$ is not stored. \code{Model.fill} calls \code{pmb\_fill} per stripe; $\mathbf Z$

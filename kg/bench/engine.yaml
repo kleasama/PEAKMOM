@@ -158,7 +158,7 @@
   src: [benchmark/mom_core/model.py#_interface, benchmark/mom_core/model.py#_impedance,
         benchmark/mom_core/model.py#_rows_sheet, benchmark/mom_core/model.py#_gstc,
         benchmark/mom_core/model.py#_gram, benchmark/mom_core/model.py#mproj,
-        benchmark/mom_core/engine.py#rotated, benchmark/mom_core/engine.c#pmb_fill]
+        benchmark/mom_core/engine.c#pmb_fill]
   uses: [bench.model, bench.stack]
   tests: [bench.model_check, bench.engine_check]
 - id: bench.stripes

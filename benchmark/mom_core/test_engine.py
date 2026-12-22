@@ -298,54 +298,34 @@ class Near(unittest.TestCase):
         self.assertLess(np.abs(Hm - Ej/eta).max(), 1e-12*np.abs(Hm).max())
 
 
-class Rotated(unittest.TestCase):
-    """n x f twin (en.rotated): <f, K(n x g)> = <n x g, K f> (K symmetric), i4K of n x g = -i4nK of g; far of the
-    twin = plane-wave moments of n x f; fill with a zero twin column = fill without the twin."""
-
-    def test_twin(self):
-        rh = UNIT(np.array([[0.3, -0.2, 0.9], [-0.7, 0.1, 0.2]]))
-        for name, S in SURF.items():
-            R = en.rotated(S)
-
-            def blk(T, Src, **c):
-                Z = np.zeros((S.N, S.N), complex, order='F')
-                en.block(Z, T, Src, K, **c)
-                return Z
-            a, b = blk(S, R, K=1), blk(S, S, nK=1).T
-            self.assertLess(np.linalg.norm(a - b)/np.linalg.norm(b), 1e-7, name)
-            i4 = blk(S, R, K=1, iK=1) - a
-            np.testing.assert_allclose(i4, -(blk(S, S, nK=1, inK=1) - blk(S, S, nK=1)), atol=1e-14)
-            self.assertGreater(np.abs(i4).max(), 0.1)
-            F = en.far(R, K, np.eye(S.N), rh)
-            np.testing.assert_allclose(F, np.transpose(en.pw(S, K, -rh, True), (2, 0, 1)), atol=1e-13)
+class Fill(unittest.TestCase):
+    """Region fill against block, and its stripe outputs Z2 against the full matrices."""
 
     def test_fill(self):
         S = SURF['c2']
         sl = [(np.arange(S.nt), np.zeros(S.nt, int), S.dof)]
-        c = np.zeros((1, 1, 1, 12), complex)
-        c[..., 0], c[..., 8] = 1.0, 0.5
-        Z = [np.zeros((S.N, S.N), complex, order='F') for _ in range(3)]
-        en.fill(Z[0], S, [K], sl, c[..., :6])
-        en.fill(Z[1], S, [K], sl, c, R=en.rotated(S))
-        en.fill(Z[2], S, [K], sl, c)                    # no twin: the n x f terms are skipped
-        self.assertTrue(np.array_equal(Z[0], Z[2]))
-        ref = Z[0].copy(order='F')
-        en.block(ref, S, en.rotated(S), K, K=0.5)
-        self.assertLess(np.linalg.norm(Z[1] - ref)/np.linalg.norm(ref), 1e-13)
-        c2 = np.concatenate([c[..., :6], np.zeros_like(c[..., :6]), c[..., :6]], -1)   # f into Z2 = f into Z
+        c = np.zeros((1, 1, 1, 6), complex)
+        c[..., 0], c[..., 2] = 1.0, 0.5
+        Z, ref = (np.zeros((S.N, S.N), complex, order='F') for _ in range(2))
+        en.fill(Z, S, [K], sl, c)
+        en.block(ref, S, S, K, L=1.0, K=0.5)
+        self.assertTrue(np.array_equal(Z, ref))
+        c2 = np.concatenate([c, c], -1)
         Z3, Z4 = (np.zeros((S.N, S.N), complex, order='F') for _ in range(2))
         en.fill(Z3, S, [K], sl, c2, Z2=Z4)
-        self.assertTrue(np.array_equal(Z3, Z[0]) and np.array_equal(Z4, Z[0]))
+        self.assertTrue(np.array_equal(Z3, Z) and np.array_equal(Z4, Z))
         with self.assertRaises(ValueError):
             en.fill(Z3, S, [K], sl, c2, Z2=np.zeros((S.N, S.N), complex))
+        with self.assertRaises(ValueError):             # coefficients of a Z2 that is not there
+            en.fill(Z3, S, [K], sl, c2)
 
     def test_fill_stripes(self):
         """Row ranges and a row stripe Z2 (rmap): the stripes give the full Z (bitwise) and Z2 (1e-14); a row out of
         rmap is not written; a short Z2 is refused."""
         S = SURF['c2']
         sl = [(np.arange(S.nt), np.zeros(S.nt, int), S.dof)]
-        c = np.zeros((1, 1, 1, 18), complex)
-        c[..., 0], c[..., 12], c[..., 14] = 1.0, 0.3, 1j
+        c = np.zeros((1, 1, 1, 12), complex)
+        c[..., 0], c[..., 6], c[..., 8] = 1.0, 0.3, 1j
         Z, Z2, Y, Y2 = (np.zeros((S.N, S.N), complex, order='F') for _ in range(4))
         en.fill(Z, S, [K], sl, c, Z2=Z2)
         cut = [0, 1, S.nt//3, S.nt]
@@ -373,8 +353,8 @@ class Rotated(unittest.TestCase):
         a narrow Z2 are refused."""
         S = SURF['c2']
         sl = [(np.arange(S.nt), np.zeros(S.nt, int), S.dof)]
-        c = np.zeros((1, 1, 1, 18), complex)
-        c[..., 0], c[..., 12], c[..., 14] = 1.0, 0.3, 1j
+        c = np.zeros((1, 1, 1, 12), complex)
+        c[..., 0], c[..., 6], c[..., 8] = 1.0, 0.3, 1j
         Z, Z2, Y, Y2 = (np.zeros((S.N, S.N), complex, order='F') for _ in range(4))
         en.fill(Z, S, [K], sl, c, Z2=Z2)
         v = np.arange(3, S.N, 2)                                         # rows kept in the stripe
@@ -406,7 +386,7 @@ class Rotated(unittest.TestCase):
         import ctypes as ct
         S = SURF['f2']
         sl = [(np.arange(S.nt), np.zeros(S.nt, int), S.dof)]
-        c = np.zeros((1, 1, 1, 12), complex)
+        c = np.zeros((1, 1, 1, 6), complex)
         c[..., 0], c[..., 4] = 1.0, 0.5                                  # L and i4K
         seen = []
         proto = ct.CFUNCTYPE(ct.c_int, *([ct.c_void_p]*2 + [ct.c_double]*2 + [ct.c_int]*5 + [ct.c_void_p]*6
@@ -428,17 +408,30 @@ class Rotated(unittest.TestCase):
         self.assertTrue(np.array_equal(Z, ref))
         self.assertGreater(np.abs(Z - slots(S, K, 1)[0]['L']).max(), 0.1)   # the identity term is in Z
 
+    def test_identity_alone(self):
+        """A region with identity terms only (after one with L, which leaves data in the buffer): the pairs of
+        different triangles add zero."""
+        S = SURF['f1']
+        sl = [(np.arange(S.nt), np.zeros(S.nt, int), S.dof)]*2
+        c = np.zeros((2, 1, 1, 6), complex)
+        c[0, ..., 0], c[1, ..., 4] = 1.0, 0.5
+        Z, ref = (np.zeros((S.N, S.N), complex, order='F') for _ in range(2))
+        en.fill(Z, S, [K, K], sl, c)
+        en.block(ref, S, S, K, L=1.0)
+        en.block(ref, S, S, K, K=0.0, iK=0.5)
+        self.assertLess(np.abs(Z - ref).max(), 1e-14*np.abs(ref).max())
+
     def test_fill_several(self):
         """Several Z2 in one pass equal one fill each (bitwise); a stripe with zero coefficients stays zero."""
         S = SURF['c2']
         sl = [(np.arange(S.nt), np.zeros(S.nt, int), S.dof)]
-        c = np.zeros((1, 1, 1, 30), complex)
-        c[..., 0], c[..., 12], c[..., 15], c[..., 18] = 1.0, 0.3, 1j, 2.0
+        c = np.zeros((1, 1, 1, 24), complex)
+        c[..., 0], c[..., 6], c[..., 9], c[..., 12] = 1.0, 0.3, 1j, 2.0
         Z, A, B, C = (np.zeros((S.N, S.N), complex, order='F') for _ in range(4))
         en.fill(Z, S, [K], sl, c, Z2=[A, B, C])
         for i, z in enumerate((A, B, C)):
             Y, Y2 = (np.zeros((S.N, S.N), complex, order='F') for _ in range(2))
-            en.fill(Y, S, [K], sl, np.concatenate([c[..., :12], c[..., 12 + 6*i:18 + 6*i]], -1), Z2=Y2)
+            en.fill(Y, S, [K], sl, np.concatenate([c[..., :6], c[..., 6 + 6*i:12 + 6*i]], -1), Z2=Y2)
             self.assertTrue(np.array_equal(Y, Z) and np.array_equal(Y2, z))
         self.assertFalse(C.any())
         self.assertGreater(np.abs(B).max(), 0.1*np.abs(Z).max())

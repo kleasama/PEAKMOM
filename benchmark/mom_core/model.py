@@ -500,7 +500,7 @@ class _Set:
         self.N, self.edge, self.flux, self.off = N, edge, flux, 0
         self.own = None if tri is None else np.unique(tri)   # triangles of the set (also those without unknowns)
         self.zmap, self.zsh = (), None  # impedance J sets: m = sum c n x J_j over (j, c); open sheet Z/ETA0 (2 x 2)
-        self.proj = False               # m by RT projection G^-1 X (CFIE, MFIE rows), else by the n x f twin
+        self.proj = False               # m by RT projection G^-1 X (CFIE, MFIE rows)
         self.ps = None                  # PS film set: (region b, Gamma scalar); zmap: its n x part (_f_ps)
         self.bc = None                  # impedance M set (RT unknowns): rows <t, M> = sum c <t, n x J_j> over (j, c)
         self.mown = None                # J set of impedance metal: index of its own-side M set (E_t = tau n x M)
@@ -783,7 +783,7 @@ class Model:
                 self.slots.append((tri[o], cls[o], dof[o]))
             else:
                 self.slots.append((np.zeros(0, int), np.zeros(0, int), np.zeros((0, self.nbf), int)))
-        self.coef = np.zeros((nreg, ncls, ncls, 12), complex)  # source f; n x f slots unused (engine layout)
+        self.coef = np.zeros((nreg, ncls, ncls, 6), complex)   # L, nL, K, nK, i4K, i4nK of each set pair
         self.cproj = np.zeros((nreg, ncls, ncls, 6), complex)  # projected impedance m of column set b
         self.wrhs = np.zeros((nreg, ncls, 4), complex)          # weights of <t,E>/ETA0, <t,H>, <nxt,E>/ETA0, <nxt,H>
         for r in range(nreg):
@@ -821,7 +821,7 @@ class Model:
             same = (a if A.base is None else A.base) == (b if B.base is None else B.base)
             g, tw = self._twin(B, r)
             far = 1 - 2*(A.face.ie in ('PS', 'CPS'))        # one region: trace from the far side (no field)
-            self.coef[r, a, b, :6] = w*g*self._pair(A, B, r, sa[0]*sb, sa[1], same)
+            self.coef[r, a, b] = w*g*self._pair(A, B, r, sa[0]*sb, sa[1], same)
             self.coef[r, a, b, IK] *= far
             if A.mown == b:                                 # E_t = tau n x M on the side of A
                 self.coef[r, a, b, IK] += sa[1]
@@ -863,7 +863,7 @@ class Model:
             if not sb:
                 continue
             g, tw = self._twin(B, r)
-            self.coef[r, a, b, :6] = g*self._scol(A, r, sb, B.kind == 'J')
+            self.coef[r, a, b] = g*self._scol(A, r, sb, B.kind == 'J')
             if tw:                                             # projected twin (m of a CFIE/MFIE face; PS film)
                 self.cproj[r, a, b] = self._scol(A, r, sb, tw == 'J')
         if A.kind == 'J':
@@ -1147,7 +1147,7 @@ class Model:
                     cmap[u] = np.arange(len(u))
                     st = np.zeros((len(v), len(u)), complex, order='F')
                     sec += en.fill(Z, self.S, self.k, self.slots, np.concatenate([self.coef, c2], -1), order,
-                                   nthreads, None, st, rows, rmap, cols, cmap)
+                                   nthreads, st, rows, rmap, cols, cmap)
                     for a in nps:
                         self._npsheet(Z, a, st, u, rmap)
                 continue
@@ -1158,7 +1158,7 @@ class Model:
 
                 cf = [self.coef, c2] + ([cw, cs] if pro and nps else [])
                 st = [np.zeros((len(u), self.N), complex, order='F') for _ in cf[1:]]
-                sec += en.fill(Z, self.S, self.k, self.slots, np.concatenate(cf, -1), order, nthreads, None, st,
+                sec += en.fill(Z, self.S, self.k, self.slots, np.concatenate(cf, -1), order, nthreads, st,
                                rows, rmap)                         # one pass: Z and every stripe
                 if pro:                                            # Z_J += c Z_M G^-1 X
                     self._project(Z, st[0], u)
