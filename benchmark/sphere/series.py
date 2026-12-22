@@ -15,7 +15,7 @@ import mpmath as mp
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'mom_core'))
-from model import ETA0, Dipole, PlaneWave    # noqa: E402
+from model import ETA0, Dipole, PlaneWave
 
 mp.mp.dps = 30
 TE, TM = 0, 1
@@ -66,7 +66,8 @@ class _Ang:
     def __init__(self, th, ph):
         self.th, self.ph = np.atleast_1d(th), np.atleast_1d(ph)
         self.c, self.s = np.cos(self.th), np.sin(self.th)
-        self.l, self.cur, self.dcur = 0, np.full((1,) + self.th.shape, 1/np.sqrt(4*np.pi)), np.zeros((1,) + self.th.shape)
+        shape = (1,) + self.th.shape
+        self.l, self.cur, self.dcur = 0, np.full(shape, 1/np.sqrt(4*np.pi)), np.zeros(shape)
         self.prev = self.dprev = None
         sp, cp = np.sin(self.ph), np.cos(self.ph)
         self.the = np.stack([self.c*cp, self.c*sp, -self.s], -1)

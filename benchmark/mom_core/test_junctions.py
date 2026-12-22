@@ -39,8 +39,10 @@ class Junction(unittest.TestCase):
                               (mo.Face('PEN', 0, 1, 'PS'), mo.Face('PEN', 0, 1, 'PS'), [(1, 1), (2.5, 1)]),
                               (mo.Face('PEN', 0, 1, 'CPS'), mo.Face('PEN', 0, 1, 'CPS'), [(1, 1), (2.5, 1)]),
                               (mo.Face('PEC', 0, -1, 'CFIE'), mo.Face('PEC', 0, -1, 'CFIE'), [(1, 1)]),
-                              (mo.Face('GIBC', 0, -1, law=150 - 150j), mo.Face('GIBC', 0, -1, law=150 - 150j), [(1, 1)])):
-            for mk in (lambda t: en.flat(P, t, 1), lambda t: en.curved(P, t, 2, UNIT), lambda t: en.curved(P, t, 3, UNIT))[
+                              (mo.Face('GIBC', 0, -1, law=150 - 150j), mo.Face('GIBC', 0, -1, law=150 - 150j),
+                               [(1, 1)])):
+            for mk in (lambda t: en.flat(P, t, 1), lambda t: en.curved(P, t, 2, UNIT),
+                       lambda t: en.curved(P, t, 3, UNIT))[
                     :3 if F1.type == 'PEC' and F1.ie == 'EFIE' else 2]:
                 F = []
                 for parts in ([(T, F1)], [(T[up], F1), (T[~up], F2)]):
@@ -67,7 +69,7 @@ class Junction(unittest.TestCase):
         level 2, flat p = 1: one J and one M per junction edge (72 edges).  Equal media (eps 2.5): the far field
         of the uncut sphere, PMCHWT 2.3e-3.  No edge is plain, so PS and CPS take half the PMCHWT rows on all
         faces (_psmix; no seam set): the PMCHWT far field to 1e-10, also with eight media.  One-region rows
-        with role weights (PR 233): 8.2e-3; level 3: 1.3e-3 against 2.0e-4.  PMCHWT reciprocal to 1e-10."""
+        with role weights: 8.2e-3; level 3: 1.3e-3 against 2.0e-4.  PMCHWT reciprocal to 1e-10."""
         import octants as oc
         pw = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
         far = lambda m: m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH)
@@ -193,8 +195,9 @@ class Junction(unittest.TestCase):
         a = np.arctan2(P[ring[0], 1], P[ring[0], 0]) + 4*np.pi*np.arange(n//2)/n
         Pd = np.vstack([P, [[0, 0, 0]], np.column_stack([np.cos(a)/2, np.sin(a)/2, 0*a])])
         o, i = (lambda k: ring[k % n]), (lambda k: c + 1 + k % (n//2))
-        disc = np.array([t for k in range(n//2) for t in ((o(2*k), o(2*k + 1), i(k)), (o(2*k + 1), o(2*k + 2), i(k + 1)),
-                                                          (o(2*k + 1), i(k + 1), i(k)), (i(k), i(k + 1), c))])  # normal +z
+        disc = np.array([t for k in range(n//2) for t in ((o(2*k), o(2*k + 1), i(k)),
+                                                          (o(2*k + 1), o(2*k + 2), i(k + 1)),
+                                                          (o(2*k + 1), i(k + 1), i(k)), (i(k), i(k + 1), c))])   # +z
         up = P[T].mean(1)[:, 2] > 0
         flat = lambda m: m/np.where(np.linalg.norm(m, axis=1) > 0.9, np.linalg.norm(m, axis=1), 1)[:, None]
         for p, mk in ((1, lambda t, pr: en.flat(Pd, t, 1)), (2, lambda t, pr: en.curved(Pd, t, 2, pr))):

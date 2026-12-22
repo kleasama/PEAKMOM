@@ -221,8 +221,8 @@ class Forms:
     def _film(self, S, t0, kind, face, deembed):
         """Mean + sheet form of a GIBC film in an interface (Eq. msheet): mean J, M (sigma 1, -1) on the PEN and
         film triangles, PMCHWT rows with the jump terms of the sheet; sheet J_s, M_s (sigma 1/2 in both regions)
-        on the film, GSTC rows on side a (_sheet).  No rim unknowns of J_s, M_s (free sheet edge, also at junctions); M_s only if
-        the sheet has two currents (_gstc).  PMC triangles keep their side sets."""
+        on the film, GSTC rows on side a (_sheet).  No rim unknowns of J_s, M_s (free sheet edge, also at
+        junctions); M_s only if the sheet has two currents (_gstc).  PMC triangles keep their side sets."""
         a, b = face.plus, face.minus
         z = face.law
         de = deembed if not isinstance(z, Stack) or z.deembed is None else z.deembed

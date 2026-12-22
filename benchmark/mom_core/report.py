@@ -203,7 +203,8 @@ class Report:
     def surface(self, m, x, caption, parts=None, elev=20, azim=-80, cut=None, r=0, legend=True,
                 face=False):
         """Mesh (parts: input of view.draw, default the Model m) beside the current in region r of the solution x
-        (x None: m is the output of view.sample) at the phase of the report; face: the current from its strongest side, not from azim."""
+        (x None: m is the output of view.sample) at the phase of the report; face: the current from its strongest
+        side, not from azim."""
         import view
         fig = self.canvas(7, 3.4)
         grid = fig.add_gridspec(1, 2, width_ratios=(1, 1.6))
@@ -293,7 +294,8 @@ class Report:
         run = {'date': f'{self.date:%Y-%m-%d %H:%M:%S %Z}', 'commit': sha + (f' ({branch})' if branch else '')
                + (', with local changes' if dirty else ''), 'command': self.command,
                'engine threads': self.threads,
-               'wall time, report included': f'{time.perf_counter() - self.t0:.1f} s', 'peak memory': f'{memory()[1]:.2f} GB'}
+               'wall time, report included': f'{time.perf_counter() - self.t0:.1f} s',
+               'peak memory': f'{memory()[1]:.2f} GB'}
         body = list(self.body)
         self.body = []
         self.section('Run and machine')
@@ -303,7 +305,8 @@ class Report:
         return '\n'.join([HEAD, rf'{{\LARGE\bfseries\color{{pm}}{tex(self.title)}}}\\[1mm]',
                           rf"{{\color{{gray}}PEAKMOM benchmark report \quad {esc(run['date'])} \quad "
                           rf"commit {esc(sha + (' with local changes' if dirty else ''))}}}"
-                          r'\\[2mm]\textcolor{pm}{\rule{\linewidth}{1pt}}\\[4mm]', keys, *body, *end, r'\end{document}', ''])
+                          r'\\[2mm]\textcolor{pm}{\rule{\linewidth}{1pt}}\\[4mm]', keys, *body, *end,
+                          r'\end{document}', ''])
 
     def write(self):
         """Compiles the report; returns the PDF path, or the source path if LaTeX is missing or fails."""
@@ -320,6 +323,7 @@ class Report:
             if r.returncode == 0:
                 out = shutil.move(os.path.join(self.dir, 'report.pdf'), self.pdf)
             else:
-                print(f'--report: {self.latex} failed\n' + '\n'.join((r.stdout + r.stderr).splitlines()[-15:]), file=sys.stderr)
+                print(f'--report: {self.latex} failed\n' + '\n'.join((r.stdout + r.stderr).splitlines()[-15:]),
+                      file=sys.stderr)
         print(f'report: {out}', file=sys.stderr)                     # stdout stays the benchmark's
         return out

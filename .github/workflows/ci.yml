@@ -48,7 +48,7 @@ jobs:
         with:
           path: ~/apt
           key: apt-linux-${{ github.run_id }}
-      # Python: real faults only (pyproject.toml); F811 catches a test class that hides another
+      # Python: real faults, 120 columns (pyproject.toml); F811 catches a test class that hides another
       - run: pip install --user --break-system-packages ruff==0.16.9 && python3 -m ruff check .
       - run: python3 kg/check.py && (cd kg && python3 -m unittest -q) && python3 benchmark/gates/version.py
       # tables equal their generator

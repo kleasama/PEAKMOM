@@ -27,13 +27,13 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HERE, os.pardir, 'mesh_core')]
-import engine as en                                     # noqa: E402
-import model as mo                                      # noqa: E402
-from case import _zin, _zout                            # noqa: E402
-import report as rp                                     # noqa: E402
-import series as se                                     # noqa: E402
-import view                                             # noqa: E402
-from geometry import icosphere                          # noqa: E402
+import engine as en
+import model as mo
+from case import _zin, _zout
+import report as rp
+import series as se
+import view
+from geometry import icosphere
 
 DEFAULT = dict(k0=2.0, background=(1, 1),
                layers=[dict(r=1.0, eps=2.5, mu=1.0, level=2), dict(r=0.6, material='pec', level=2)],
@@ -116,9 +116,11 @@ class LayeredSphere:
             F = self.face(i)
             faces['L%d' % i] = dict(type=F.type, plus=F.plus, minus=F.minus, ie=F.ie, alpha=F.alpha,
                                     law=_zout(F.law), snap=dict(sphere=[0, 0, 0, a['r']]))
-        regions = [dict(name='r%d' % r, eps=repr(complex(e)), mu=repr(complex(u))) for r, (e, u) in enumerate(self.media)]
+        regions = [dict(name='r%d' % r, eps=repr(complex(e)), mu=repr(complex(u)))
+                   for r, (e, u) in enumerate(self.media)]
         return me.solids({'L%d' % i: a['r']*P[T] for i, a in enumerate(L)},
-                         dict(k0=self.k0, p=s['p'], curved=s['geo'] == 'curved', n=s['n'], regions=regions, faces=faces))
+                         dict(k0=self.k0, p=s['p'], curved=s['geo'] == 'curved', n=s['n'],
+                              regions=regions, faces=faces))
 
     def solve(self, threads=0):
         """MoM solution; returns (model, x, times)."""
@@ -203,7 +205,8 @@ def document(R, ls, res):
             'Errors against the exact series: far field (relative L2), near E (maximum at the probes)')
     for name, h, cap in (('far', 3, 'Far field in two cuts, MoM against the series'),
                          ('map', 2.6, '|E| in the xz plane: series, MoM, difference relative to the maximum'),
-                         ('line', 2.6, '|E| on the x axis; vertical lines: layer radii; no MoM points within 3 % of a radius')):
+                         ('line', 2.6, '|E| on the x axis; vertical lines: layer radii; no MoM points '
+                          'within 3 % of a radius')):
         fig = R.canvas(7, h)
         if name == 'line':
             v['E'][:, np.any([abs(abs(v['u']) - q) < 0.03*q for q in ls.radii], 0)] = np.nan
@@ -230,7 +233,8 @@ def main(argv=None):
     ap.add_argument('--mesh', help='write the mesh view of the first case to this PNG and stop')
     rp.option(ap, 'layered', phase=True)
     a = ap.parse_args(argv)
-    R = None if a.mesh else rp.start(a.report, 'layered', 'Layered sphere against the exact series', argv, a.threads, phase=a.phase)
+    R = None if a.mesh else rp.start(a.report, 'layered', 'Layered sphere against the exact series', argv, a.threads,
+                                     phase=a.phase)
     spec = dict(DEFAULT)
     if a.spec:
         with open(a.spec) as f:

@@ -186,7 +186,8 @@ def _selftest():
     # Penetrable spheres: no contrast scatters nothing; Rayleigh backscatter 4 pi x^4 a^2 |(eps-1)/(eps+2)|^2 for a
     # dielectric and with the magnetic dipole |(eps-1)/(eps+2) - (mu-1)/(mu+2)|^2; the optical theorem from the
     # forward amplitude against the series, and absorption >= 0 for a lossy sphere.
-    check("no contrast eps_r = mu_r = 1: max |F|", np.abs(np.concatenate(far_field(2.0, th, eps_r=1.0, mu_r=1.0))).max(),
+    check("no contrast eps_r = mu_r = 1: max |F|",
+          np.abs(np.concatenate(far_field(2.0, th, eps_r=1.0, mu_r=1.0))).max(),
           1e-14)
     x = 1e-2
     for eps, mu in ((4.0, 1.0), (2.0, 3.0), (1.0, 5.0)):

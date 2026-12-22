@@ -15,10 +15,10 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import junction as ju               # noqa: E402
-import report as rp                 # noqa: E402
-from junction import en, mo         # noqa: E402
-from series import far_error, rcs     # noqa: E402
+import junction as ju
+import report as rp
+from junction import en, mo
+from series import far_error, rcs
 
 IES = ('PMCHWT', 'PS', 'CPS')
 COLOUR = dict(PMCHWT='#257de0', PS='#f47230', CPS='#00b894')
@@ -251,7 +251,8 @@ def document(R, res, runs, ref, sw, n):
     R.model(r['model'])
     R.section('Results')
     R.table(('case', 'rows', 'triangles', 'p', 'level', 'N', 'far error', 'junction term', 'reciprocity'),
-            [(c, ie, 'curved' if m[0] else 'flat', m[1], m[2], q['N'], f"{q['far']:.2e}", f"{q['junc']:.1e}" if c != 'uncut' else '-',
+            [(c, ie, 'curved' if m[0] else 'flat', m[1], m[2], q['N'], f"{q['far']:.2e}",
+              f"{q['junc']:.1e}" if c != 'uncut' else '-',
               f"{q['rec']:.1e}") for (c, ie, m), q in res.items()],
             'Far error: to the series; junction term: cut to uncut with the same rows (relative L2)')
     R.figure(fig_convergence(res, 13), 'Convergence with the mesh level')

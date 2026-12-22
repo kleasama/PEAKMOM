@@ -25,7 +25,8 @@ def _add(Z, r, c, M):
 def _sheetform(Z):
     """True if a GIBC film (Z/ETA0) takes the mean + sheet form (Eq. msheet): c = max(|z_e|, |z_o|) >= CSHEET,
     z_e = (Z11 + Z12 + Z21 + Z22)/4 (mean E per J_s), z_o = Z11 + Z22 - Z12 - Z21 (E jump per mean J).  Small c
-    (metal, thin shields): the shielding form, side M by the local map (Eq. ifimp); Z -> 0 is the PEC face (a check only)."""
+    (metal, thin shields): the shielding form, side M by the local map (Eq. ifimp); Z -> 0 is the PEC face (a check
+    only)."""
     ze, zo = Z.sum()/4, Z[0, 0] + Z[1, 1] - Z[0, 1] - Z[1, 0]
     return max(abs(ze), abs(zo)) >= CSHEET
 
@@ -170,7 +171,8 @@ class Sheets:
         row stripe of the rows u of Z (None: Z is a stripe of the same rows)."""
         for B in self.sets:
             if B.proj:
-                self._lu(B).project(self._gmat(B, B, 1)[0], Zm, B.off, Z, [(self.sets[j].off, cj) for j, cj in B.zmap], u)
+                self._lu(B).project(self._gmat(B, B, 1)[0], Zm, B.off, Z,
+                                    [(self.sets[j].off, cj) for j, cj in B.zmap], u)
 
     def mproj(self, x, B):
         """Projected twin of set B (N,): sum c G^-1 X x_j (m of an impedance J set; PS film: m of J, J of m)."""

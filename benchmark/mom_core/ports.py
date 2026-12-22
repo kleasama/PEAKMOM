@@ -180,7 +180,8 @@ class Ports:
         g.model = self
 
     def _cut_part(self, g):
-        """Part with the cut of gap g: its index, surface, faces, vertex mask of the cut, cut triangles, unit vector a -> b."""
+        """Part with the cut of gap g: its index, surface, faces, vertex mask of the cut, cut triangles, unit
+        vector a -> b."""
         t = g.b - g.a
         ln = np.linalg.norm(t)
         t = t/ln

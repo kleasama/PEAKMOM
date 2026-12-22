@@ -13,8 +13,8 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import layered as la                    # noqa: E402
-import view as mv                      # noqa: E402
+import layered as la
+import view as mv
 
 C0 = 299792458.0
 FORMS, GEOS, MATERIALS = ('EFIE', 'MFIE', 'CFIE'), ('flat', 'curved'), ('dielectric', 'pec', 'pmc', 'ibc')

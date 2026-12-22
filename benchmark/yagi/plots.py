@@ -11,9 +11,9 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import yagi as ya                  # noqa: E402
-from yagi import en, K             # noqa: E402
-from rt import RT, physical        # noqa: E402
+import yagi as ya
+from yagi import en, K
+from rt import RT, physical
 
 NAMES = ('reflector', 'driven', 'director')
 

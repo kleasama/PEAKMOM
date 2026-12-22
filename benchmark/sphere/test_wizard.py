@@ -14,8 +14,8 @@ except ImportError:
     sys.exit(77)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import numpy as np                    # noqa: E402
-import wizard as wz                   # noqa: E402
+import numpy as np
+import wizard as wz
 
 SMALL = dict(wz.DEFAULT, grid=9, layers=[dict(a, level=1) for a in wz.DEFAULT['layers']])
 

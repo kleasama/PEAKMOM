@@ -14,8 +14,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, os.pardir, os.pardir, 'kernel'), os.path.join(HERE, os.pardir, 'mom_core')]
-from quad import tri_rule                               # noqa: E402
-from rt import RT, edge_dof, nodes, physical           # noqa: E402
+from quad import tri_rule
+from rt import RT, edge_dof, nodes, physical
 
 C0 = 299792458.0
 FORMS = {'L': 1, 'nK': 8, 'L|nK': 9}
@@ -210,10 +210,11 @@ def compare(paths):
     """Table of two or more result files on the same cuts: errors against Mie and against the first file."""
     res = [read_result(p) for p in paths]
     F0 = res[0][1][:, 2] + 1j*res[0][1][:, 3]
-    print('| file | code | unknowns | fill s | solve s | RMS dB vs Mie | RMS dB vs first |\n|---|---|---|---|---|---|---|')
+    print('| file | code | unknowns | fill s | solve s | RMS dB vs Mie | RMS dB vs first |\n'
+          '|---|---|---|---|---|---|---|')
     for p, (k, r) in zip(paths, res):
         F, Fm = r[:, 2] + 1j*r[:, 3], r[:, 4] + 1j*r[:, 5]
-        rms = lambda A, B: np.sqrt(np.mean((20*np.log10(np.abs(A)/np.abs(B)))**2))  # noqa: E731
+        rms = lambda A, B: np.sqrt(np.mean((20*np.log10(np.abs(A)/np.abs(B)))**2))
         print(f"| {os.path.basename(p)} | {k.get('code')} | {k.get('unknowns')} | {k.get('fill_s')} | "
               f"{k.get('solve_s')} | {rms(F, Fm):.4f} | {rms(F, F0):.4f} |")
 
@@ -312,9 +313,10 @@ def document(R, runs, solution):
     P, T = icosphere(k['level'])
     prob, I = solution
     w, u = view.split(len(prob.V))
-    R.surface((prob.points(w).reshape(-1, 3, 3), prob.points(u).reshape(-1, 3), prob.current(I, u).reshape(-1, 3)), None,
+    sample = prob.points(w).reshape(-1, 3, 3), prob.points(u).reshape(-1, 3), prob.current(I, u).reshape(-1, 3)
+    R.surface(sample, None,
               f'Mesh and electric current of the last run ({name(k)})',
-              [(engine.flat(k['radius']*P, T), f"PEC, level {k['level']}")], elev=-20)          # default wave: from below
+              [(engine.flat(k['radius']*P, T), f"PEC, level {k['level']}")], elev=-20)     # default wave: from below
     R.values({'triangles': k['triangles'], 'radius': f"{k['radius']:g} m", '$k_0 a$': f"{k['ka']:.4g}",
               'medium $\\varepsilon_r$': report.num(k['eps_r']), 'wave direction, polarisation [deg]':
               f"{k['dir_deg']}, {k['pol_deg']:g}"}, 'Problem')
@@ -342,7 +344,8 @@ def document(R, runs, solution):
     R.figure(fig, 'Bistatic RCS and its difference from the Mie series')
     lu = k['solver'] == 'lu'
     R.runtime([(name(q) + ('' if lu else f", {q['iterations']} iterations"), q['unknowns'],
-                {'fill': q['fill_s'], 'rhs': q['excitation_s'], 'solve' if lu else 'gmres': q['solve_s']}) for q, _ in runs])
+                {'fill': q['fill_s'], 'rhs': q['excitation_s'], 'solve' if lu else 'gmres': q['solve_s']})
+               for q, _ in runs])
 
 
 def parser():
@@ -395,7 +398,8 @@ def main(argv=None):
     R = report.start(a.report, 'icosphere', 'PEC sphere against the Mie series', argv, a.threads, a.phase)
     done = []
     print(engine.thread_note(a.threads))
-    print('| level | p | form | N | threads | fill s | us/pair | solve s | its | RMS dB | far L2 | current L2 | entry |')
+    print('| level | p | form | N | threads | fill s | us/pair | solve s | its | RMS dB | far L2 | '
+          'current L2 | entry |')
     print('|---|---|---|---|---|---|---|---|---|---|---|---|---|')
     for lv, p, fm in runs:
         b = copy.copy(a)

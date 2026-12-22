@@ -1,4 +1,5 @@
-"""Model: fill against per-surface engine blocks, thread bits, cores against the series, stripes, Gram.  ctest model_core."""
+"""Model: fill against per-surface engine blocks, thread bits, cores against the series, stripes, Gram.
+ctest model_core."""
 import itertools
 import unittest
 
@@ -33,7 +34,8 @@ class Fill(unittest.TestCase):
 
         def T_(r, A, B, ra, ca, sg):
             """sg [ eta L, K; -K, L/eta ] of region r between surfaces A (rows ra) and B (cols ca)."""
-            for (i, j), c in {(0, 0): dict(L=e[r]), (0, 1): dict(K=1), (1, 0): dict(K=-1), (1, 1): dict(L=1/e[r])}.items():
+            for (i, j), c in {(0, 0): dict(L=e[r]), (0, 1): dict(K=1), (1, 0): dict(K=-1),
+                              (1, 1): dict(L=1/e[r])}.items():
                 c = {key: sg*v for key, v in c.items()}
                 blk = np.zeros((A.N, B.N), complex, order='F')
                 en.block(blk, A, B, m.k[r], **c)

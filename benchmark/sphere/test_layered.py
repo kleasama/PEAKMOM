@@ -22,14 +22,14 @@ except ImportError:
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import layered as la                  # noqa: E402
-import mie                            # noqa: E402
-import icosphere as ico               # noqa: E402
-import junction as ju                 # noqa: E402
-import octants as oc                  # noqa: E402
-import report as rp                   # noqa: E402
-import series as se                   # noqa: E402
-from model import Dipole, PlaneWave, Stack   # noqa: E402
+import layered as la
+import mie
+import icosphere as ico
+import junction as ju
+import octants as oc
+import report as rp
+import series as se
+from model import Dipole, PlaneWave, Stack
 
 TH = np.radians(np.arange(1.0, 180, 7))
 RH = np.stack([np.sin(TH), 0*TH, np.cos(TH)], 1)
@@ -116,7 +116,8 @@ class Series(unittest.TestCase):
         self.assertGreater(e[True, 'plain'], 4*e[True, 'out'])
         with self.assertRaises(ValueError):                       # sheet on a PEC core
             la.LayeredSphere(dict(k0=k0, layers=[dict(r=1.0, material='pec', sheet=100)]))
-        a = la.LayeredSphere(dict(k0=k0, layers=[dict(r=1.0, eps=2.0, sheet=dict(layers=[[4, 1, 0, 0.05]], back=None))]))
+        a = la.LayeredSphere(dict(k0=k0, layers=[
+            dict(r=1.0, eps=2.0, sheet=dict(layers=[[4, 1, 0, 0.05]], back=None))]))
         np.testing.assert_allclose(a.sheets[1], Stack([(4, 1, 0, 0.05)]).z(k0, a.media[1]), rtol=1e-12)
 
     def test_mie_selftest(self):
@@ -237,7 +238,8 @@ class Forms(unittest.TestCase):
         """GIBC two-port wall (lossy shell), MFIE beside EFIE and CFIE, against the sheet series (1.2e-3 to
         1.3e-3)."""
         st = Stack([(1, 1, 100.0, 0.01)])
-        ref = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [self.PW], sheets={1: st.z(self.k0, (1, 1))}).far(self.RH)
+        ref = se.Layered(self.k0, [1.0], [(1, 1), (1, 1)], None, [self.PW],
+                         sheets={1: st.z(self.k0, (1, 1))}).far(self.RH)
         for ie in ('EFIE', 'MFIE', 'CFIE'):
             F = self.far([(1, 1), (1, 1)], self.S, la.mo.Face('GIBC', 0, 1, ie, 0.3, law=st))[2]
             self.assertLess(np.linalg.norm(F - ref)/np.linalg.norm(ref), 2e-3, ie)
@@ -278,7 +280,8 @@ class Report(unittest.TestCase):
     def test_unconverged(self):
         """Dipole in a thin layer: grid points without a converged series are nan, not plotted as exact."""
         import wizard as wz
-        ls = la.LayeredSphere(dict(la.DEFAULT, layers=[dict(r=1.0, eps=2.5, level=0), dict(r=0.94, material='pec', level=0)],
+        ls = la.LayeredSphere(dict(la.DEFAULT, layers=[dict(r=1.0, eps=2.5, level=0),
+                                                    dict(r=0.94, material='pec', level=0)],
                                    sources=[dict(type='dipole', kind='e', rho=0.97, phi=0, p=[0, 0, 1])]))
         m, x, _ = ls.solve()
         v = wz.views(ls, m, x, 21)

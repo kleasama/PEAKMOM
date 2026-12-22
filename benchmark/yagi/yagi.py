@@ -19,10 +19,10 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE] + [os.path.join(HERE, os.pardir, d) for d in ('mom_core', 'mesh_core')]
-import cli                         # noqa: E402
-import engine as en                # noqa: E402
-import model as mo                 # noqa: E402
-import wire as wi                  # noqa: E402
+import cli
+import engine as en
+import model as mo
+import wire as wi
 
 K = 2*np.pi
 LENGTH = (0.49, 0.47, 0.44)        # reflector, driven, director

@@ -1,4 +1,5 @@
-"""Faces: orientation, shielding, PS and CPS rows, interfaces with PEC, PMC or GIBC faces, registry.  ctest model_faces."""
+"""Faces: orientation, shielding, PS and CPS rows, interfaces with PEC, PMC or GIBC faces, registry.
+ctest model_faces."""
 import unittest
 
 import numpy as np
@@ -119,7 +120,7 @@ class Interface(unittest.TestCase):
     """One surface, several faces between the same two regions (Model.add with labels)."""
 
     GEO = (('flat', 1), ('curved', 1), ('flat', 2), ('curved', 2), ('flat', 3), ('curved', 3))
-    CASES = [('PEC', g, p) for g, p in GEO] + [('PMC', g, p) for g, p in GEO if (g, p) not in (('curved', 2), ('curved', 3))]
+    CASES = [('PEC', g, p) for g, p in GEO] + [('PMC', g, p) for g, p in GEO if g == 'flat' or p == 1]
 
     def surf(self, geo, p, t=T):
         return en.flat(P, t, p) if geo == 'flat' else en.curved(P, t, p, UNIT)
@@ -186,7 +187,8 @@ class Interface(unittest.TestCase):
         F = run([mo.Face('PEN', 0, 1), mo.Face('GIBC', 0, 1, law=2000j*np.array([[1, 0.3], [0.3, 1]]))])[1]
         self.assertLess(abs(err(F)), 1e-4)                                    # mean + sheet: symmetric form
         z, Z = mo.Stack([(1, 1, 100, 0.01)]).z(1.3), []
-        for faces, label in (([mo.Face('GIBC', 0, 1, law=z)], np.zeros(len(T), int)), (mo.Face('GIBC', 0, 1, law=z), None)):
+        for faces, label in (([mo.Face('GIBC', 0, 1, law=z)], np.zeros(len(T), int)),
+                             (mo.Face('GIBC', 0, 1, law=z), None)):
             m = mo.Model(1.3, [(1, 1), (2.5, 1)])
             m.add(en.flat(P, T, 1), faces, label)                             # interface: no de-embedding
             Z.append(m.fill())
@@ -204,7 +206,8 @@ class Interface(unittest.TestCase):
         m.add(en.flat(P, T[cap == 0], 1), mo.Face('PEN', 0, 1))
         m.add(en.flat(P, T[cap == 1], 1), mo.Face('GIBC', 0, 1, law=np.full((2, 2), 100j)))
         F2 = m.far(np.linalg.solve(m.fill(), m.rhs([PW])), D)
-        self.assertLess(rel(F2, run([mo.Face('PEN', 0, 1), mo.Face('GIBC', 0, 1, law=np.full((2, 2), 100j))])[1]), 1e-10)
+        F3 = run([mo.Face('PEN', 0, 1), mo.Face('GIBC', 0, 1, law=np.full((2, 2), 100j))])[1]
+        self.assertLess(rel(F2, F3), 1e-10)
 
     def test_film_rim(self):
         """GIBC film cap in an interface of equal media (Eq. msheet) = the open sheet: near E at r 1.6, octasphere
@@ -258,7 +261,8 @@ class Interface(unittest.TestCase):
         lab = np.zeros(len(Tb), int)
         lab[(c[:, 2] > 0.3) & (ang > 0)], lab[(c[:, 2] > 0.3) & (ang <= 0)] = 1, 2
         lab[(c[:, 2] < -0.3) & (ang > 0)], lab[(c[:, 2] < -0.3) & (ang <= 0)] = 3, 4
-        F = [mo.Face('PEN', 0, 1), mo.Face('PEC', 0, 1), mo.Face('GIBC', 0, 1, law=5j*z), mo.Face('GIBC', 0, 1, law=2000j*z),
+        F = [mo.Face('PEN', 0, 1), mo.Face('PEC', 0, 1),
+             mo.Face('GIBC', 0, 1, law=5j*z), mo.Face('GIBC', 0, 1, law=2000j*z),
              mo.Face('PMC', 0, 1)]
 
         def run(parts):
