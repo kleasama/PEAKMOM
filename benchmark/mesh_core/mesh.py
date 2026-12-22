@@ -6,8 +6,9 @@
 spec: stl (file or list); k0; p; curved; n (elements per wavelength); angle (feature angle, deg); mid
 ('hermite': smooth surface from the STL normals, default; 'stl': on the facets);
 regions [{name, eps, mu}] (region 0: outside);
-faces {solid: {type, plus, minus, ie, alpha, law, h, snap}}: plus, minus are a region index or name (plus: side
-of the STL normal); h is the element size (default lambda/n); snap {"sphere": [cx, cy, cz, r]} or
+faces {solid: {type, plus, minus, ie, alpha, law, h, edge, snap}}: plus, minus are a region index or name (plus: side
+of the STL normal); h is the element size (default lambda/n); edge is the size at the edges of the face (rim,
+creases, lines where faces meet), it grows with slope 1 to h (default: h); snap {"sphere": [cx, cy, cz, r]} or
 {"cylinder": [cx, cy, cz, ax, ay, az, r]} puts the nodes on it;
 ports [{name, faces: [a, b], nu, V, load}]: on an interface a Gap, on a sheet a Feed (current from a to b).
 """
@@ -96,14 +97,15 @@ def mesh(spec, folder='.'):
             c = _triangles(gmsh, t).mean(1)
             d = {nm: src[nm][0].query(c)[0].max() for nm in names}
             owner[t] = min(d, key=d.get)
-        _split(gmsh, owner, math.radians(s['angle']))
+        real = _split(gmsh, owner, math.radians(s['angle']))
         gmsh.model.mesh.createGeometry()
+        _grade(gmsh, real, owner, {f: F.get('edge') for f, F in faces.items()})
         hs = {(2, t): h[f] for t, f in owner.items()}
         for dim in (1, 0):
             for _, t in gmsh.model.getEntities(dim):
                 up = gmsh.model.getAdjacencies(dim, t)[0]
                 hs[(dim, t)] = min(hs[(dim + 1, u)] for u in up) if len(up) else min(h.values())
-        gmsh.model.mesh.setSizeCallback(lambda dim, tag, x, y, z, lc: hs.get((dim, tag), lc))
+        gmsh.model.mesh.setSizeCallback(lambda dim, tag, x, y, z, lc: min(hs.get((dim, tag), lc), lc))
         for o in ('MeshSizeFromPoints', 'MeshSizeFromCurvature', 'MeshSizeExtendFromBoundary'):
             gmsh.option.setNumber('Mesh.' + o, 0)
         gmsh.model.mesh.generate(2)
@@ -188,7 +190,8 @@ def _triangles(gmsh, t):
 
 def _split(gmsh, owner, angle):
     """Points at the corners of the patch boundaries: nodes where a curve turns by more than angle, except on the
-    seams that classifySurfaces puts on smooth surfaces.  owner: patch -> solid.  No corner: model unchanged."""
+    seams that classifySurfaces puts on smooth surfaces.  owner: patch -> solid.  No corner: model unchanged.
+    Returns the curves that are not seams."""
     model = gmsh.model
     tag, xyz, _ = model.mesh.getNodes()
     X = np.zeros((int(tag.max()) + 1, 3))
@@ -202,16 +205,17 @@ def _split(gmsh, owner, angle):
     k = key(T[:, [[1, 2], [2, 0], [0, 1]]].reshape(-1, 2))
     o = np.argsort(k)
     k, f, cos = k[o], o//3, math.cos(angle)
-    curve, corner = {}, {}
+    curve, corner, edge = {}, {}, {}
     for _, t in model.getEntities(1):
         e = model.mesh.getElements(1, t)[2][0].reshape(-1, 2).astype(int)
         i, j = np.searchsorted(k, key(e)), np.searchsorted(k, key(e), 'right') - 1       # facets f[i:j + 1] at e
         real = (j - i != 1) | (lab[f[i]] != lab[f[j]]) | (np.einsum('ij,ij->i', n[f[i]], n[f[j]]) < cos)
+        edge[t] = real.mean() > 0.5
         d = unit(X[e[:, 1]] - X[e[:, 0]])
         turn = np.einsum('ij,ij->i', d[:-1], d[1:]) < cos
         curve[t], corner[t] = e, np.flatnonzero(turn & (real[:-1] | real[1:])) + 1
     if not any(map(len, corner.values())):
-        return
+        return [t for t in curve if edge[t]]
     points = {t: int(model.mesh.getNodes(0, t)[0][0]) for _, t in model.getEntities(0)}
     bound = {t: [c for _, c in model.getBoundary([(2, t)], combined=False)] for t in owner}
     inner = {t: {c for d, c in model.mesh.getEmbedded(2, t) if d == 1} for t in owner}        # a face meets t inside
@@ -242,6 +246,34 @@ def _split(gmsh, owner, angle):
         model.mesh.addElementsByType(t, 2, [], q.ravel())
         if inner[t]:
             model.mesh.embed(1, [b for c in inner[t] for b in pieces[c]], 2, t)
+    return [c for t in curve if edge[t] for c in pieces[t]]
+
+
+def _grade(gmsh, curves, owner, edge):
+    """Background size e + d at the distance d from the curves; e: least edge size {solid: size} of the faces at the
+    curve."""
+    least, at = {}, {}
+    for t, f in owner.items():
+        if edge[f]:
+            for d, c in gmsh.model.getBoundary([(2, t)], oriented=False) + gmsh.model.mesh.getEmbedded(2, t):
+                if d == 1:
+                    least[c] = min(edge[f], least.get(c, edge[f]))
+    for c in sorted(set(curves) & set(least)):
+        at.setdefault(least[c], []).append(c)
+    if not at:
+        return
+    field, size = gmsh.model.mesh.field, []
+    for e, cs in at.items():
+        d = field.add('Distance')
+        field.setNumbers(d, 'CurvesList', cs)
+        box = np.array([gmsh.model.getBoundingBox(1, c) for c in cs])
+        length = np.linalg.norm(box[:, 3:] - box[:, :3], axis=1).max()
+        field.setNumber(d, 'Sampling', math.ceil(4*length/e))
+        size.append(field.add('MathEval'))
+        field.setString(size[-1], 'F', '%.17g + F%d' % (e, d))
+    m = field.add('Min')
+    field.setNumbers(m, 'FieldsList', size)
+    field.setAsBackgroundMesh(m)
 
 
 def _closest(x, V, idx):
