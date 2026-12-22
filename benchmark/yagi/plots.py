@@ -81,6 +81,26 @@ def fig_mesh(r, rr=None):
     return fig
 
 
+def fig_overview(res):
+    """Mesh of the last run (radome: back half) and the gain cuts of all runs."""
+    from matplotlib.figure import Figure
+    import view
+    r = res[-1]
+    fig = Figure(figsize=(12, 4.5))
+    ax = fig.add_subplot(1, 3, 1, projection='3d')
+    view.draw(ax, r['model'], cut=(0, -1, 0) if r['radome'] else None)
+    ax.set_title(f"mesh, n {r['n']:g}, N {r['N']}")
+    for i, cut in enumerate(('H', 'E')):
+        g = fig.add_subplot(1, 3, 2 + i, projection='polar')
+        for q in res:
+            g.plot(np.radians(q['phi']), np.maximum(10*np.log10(q['gain'][cut]), -30), label=f"n {q['n']:g}")
+        g.set_rlim(-30, None)
+        g.set_title(f"gain [dBi], {cut}-plane ({'xy' if cut == 'H' else 'xz'}), 0 deg: +x")
+        g.legend(fontsize=7)
+    fig.tight_layout()
+    return fig
+
+
 def fig_pattern(r, rr=None, width=11):
     """Gain cuts of r (with the wire reference if it has one) and of a radome run rr."""
     from matplotlib.figure import Figure

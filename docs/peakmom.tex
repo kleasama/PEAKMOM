@@ -2374,6 +2374,7 @@ folder & script & purpose\\
 & \code{basis.py}, \code{geometry.py}, \code{quad.py} & Reference RT($p$), 6-node triangles and icosphere, rules; shared with \code{curved}.\\
 & \code{view.py} & Mesh view (Section~\ref{sec:view}).\\
 & \code{report.py} & PDF report of a run (Section~\ref{sec:report}).\\
+& \code{cli.py} & Command line of \code{inset.py}, \code{yagi.py}: shared options, Markdown table, JSON.\\
 & \code{rim.py} & GIBC cap: both forms against the 3D PMCHWT cap (Table~\ref{tab:rim}).\\
 & \code{rt.py}, \code{test\_engine.py} & RT($p$) basis; test \code{engine}.\\
 \code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
@@ -3916,7 +3917,7 @@ radome $\varepsilon_r=3$, 4 threads & 8\,650 & 0.21 & 14.5 (99.5\,\%) & 10.3 & 0
 \end{tabular}
 \end{table}
 Other Python: gmsh import, wire reference. Fill on 4 threads: 3.8 times faster.
-\code{-{}-png}: mesh (radome: back half), gain in the $xy$ and $xz$ planes.
+\code{-{}-png}: mesh (radome: back half), gain in the $xy$ and $xz$ planes (\code{plots.fig\_overview}).
 \code{yagi/plots.py OUT} (matplotlib, 3.5\,min on 4 threads): mesh and gap; gain cuts, strips against wire and radome;
 $|I(z)|$ per element, strips (flux through the cut $z$, 5-point Gauss per crossed triangle) against wire;
 $Z_{in}$ against $n$ (40--240) and $f/f_0$ (0.9--1.1, with $S_{11}$ to 50\,$\Omega$); near $E$ in the $xy$ and $xz$ planes
@@ -3924,7 +3925,7 @@ $Z_{in}$ against $n$ (40--240) and $f/f_0$ (0.9--1.1, with $S_{11}$ to 50\,$\Ome
 Test \code{yagi} (\code{test\_yagi.py}): wire $Z$ symmetric and equal to brute-force quadrature ($2\cdot10^{-4}$);
 half-wave wire $Z_{in}$; the checks of Table~\ref{tab:yagicheck}; load: $Z_{in}$ of Eq.~\eqref{eq:yagiload} equal to
 \code{Model.network} with the load ($10^{-12}$), power with load loss $10^{-10}$; radome $n_r=5$: power $10^{-4}$, reciprocity; CLI.
-Wire gain: mean over the sphere 1 ($10^{-3}$). Strip current through the gap cut $=1/Z_{in}$ ($10^{-6}$). \code{plots.py -{}-fast}: five files.
+Wire gain: mean over the sphere 1 ($10^{-3}$). Strip current through the gap cut $=1/Z_{in}$ ($10^{-6}$). \code{plots.py -{}-fast}: five files. \code{-{}-json}, \code{-{}-png}, \code{-{}-check} exit code.
 
 \section{Fast preset against frozen}
 \label{sec:ladder}

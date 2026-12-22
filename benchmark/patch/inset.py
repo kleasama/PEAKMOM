@@ -10,8 +10,6 @@ metal (mom_core Model interface), C engine fill, NumPy solve.  Lengths in mm; e^
     python3 patch/inset.py --copper 0.035         copper 35 um (GIBC) instead of PEC
     python3 patch/inset.py --ie PS                PS rows on the dielectric faces (PEC metal; mom_core _jrows)
 """
-import argparse
-import json
 import os
 import sys
 import time
@@ -20,9 +18,9 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, os.pardir, d) for d in ('mom_core', 'mesh_core')]
+import cli                         # noqa: E402
 import engine as en                # noqa: E402
 import model as mo                 # noqa: E402
-import report as rp                # noqa: E402
 import view                        # noqa: E402
 
 BOX = (18.0, 16.0, 1.2)
@@ -33,6 +31,11 @@ GAP = ((0, 7, 0.6), (0, 9, 0.6), (0, 0, 1))                               # a, b
 REF = {1.0: 13.68 - 13.01j, 0.5: 16.32 - 14.06j}             # reference Y_in [mS], system T, k 0.195, e^{-iwt}
 SWEEP = (0.185, 0.19, 0.1925, 0.195, 0.1975, 0.2, 0.205)    # reference G [mS], system T, per cell size
 REF_G = {1.0: (7.1, 13.6, 15.1, 13.7, 11.2, 9.2, 7.2), 0.5: (6.1, 12.3, 15.6, 16.3, 14.1, 11.3, 7.7)}
+
+
+def ghz(k0):
+    """Frequency [GHz] of the free-space wavenumber k0 [1/mm]."""
+    return k0*299.792458/(2*np.pi)
 
 
 def grid(cell, wall=0.6):
@@ -87,7 +90,8 @@ def gmsh_case(cell=1.0, eps=EPS, k0=0.195, p=1, stl=2.0, copper=0.0):
     P, T, cu = mesh(*grid(stl))
     c = P[T].mean(1)
     strip = cu & np.isclose(c[:, 0], 0) & (c[:, 1] > 7) & (c[:, 1] < 9)
-    part = dict(diel=~cu, cu=cu & ~strip, strip_lo=strip & (c[:, 2] < GAP[0][2]), strip_hi=strip & (c[:, 2] > GAP[0][2]))
+    z = GAP[0][2]                                          # cut
+    part = dict(diel=~cu, cu=cu & ~strip, strip_lo=strip & (c[:, 2] < z), strip_hi=strip & (c[:, 2] > z))
     cond = dict(type='GIBC', law=dict(layers=[[1, 1, SIGMA, copper]], back=None)) if copper else dict(type='PEC')
     faces = {k: dict(dict(type='PEN') if k == 'diel' else cond, plus=0, minus=1, h=cell) for k in part}
     return me.solids({k: P[T[s]] for k, s in part.items()},
@@ -152,7 +156,8 @@ def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power
             prad = w @ (np.abs(m.far(x, rhat, 0, order, threads, [g]))**2).sum(1)/(2*mo.ETA0)
             psub = substrate_loss(m, x, g, eps, threads=threads)
         t3 = time.time()
-        out.append(dict(cell=cell, p=p, eps=eps, copper=copper, ie=ie, k=k0, ghz=k0*299.792458/(2*np.pi), triangles=S.nt, N=m.N, yin=1e3/zin, zin=zin,
+        out.append(dict(cell=cell, p=p, eps=eps, copper=copper, ie=ie, k=k0, ghz=ghz(k0),
+                        triangles=S.nt, N=m.N, yin=1e3/zin, zin=zin,
                         s11=20*np.log10(abs((zin - 50)/(zin + 50))), rad=prad/pin, sub=psub/pin,
                         fill_s=t1 - t0, solve_s=t2 - t1, post_s=t3 - t2, total_s=t3 - t0,
                         threads=en.threads(threads), model=m, surface=S, metal=cu, x=x))
@@ -207,7 +212,8 @@ def convergence(fig, res):
     if ref:
         a.axhline(18.97, color='k', lw=0.6, ls='--')
         a.axhline(-15.11, color='k', lw=0.6, ls='--', label="reference limits")
-    a.set(xlabel='face cell [mm]', ylabel='Y_in [mS]', title=f"k {k:g} /mm ({k*299.792458/(2*np.pi):.2f} GHz), e^{{-iwt}}", xlim=(0, None))
+    a.set(xlabel='face cell [mm]', ylabel='Y_in [mS]', xlim=(0, None),
+          title=f"k {k:g} /mm ({ghz(k):.2f} GHz), e^{{-iwt}}")
     a.grid(alpha=0.3)
     a.legend(fontsize=7, ncol=2)
     t = fig.add_subplot(1, 2, 2)
@@ -266,43 +272,35 @@ def document(R, res):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = cli.parser(__doc__, 'inset', 'write mesh and Y_in to this file')
     ap.add_argument('--cell', default='1', help='face cells [mm], comma list (default 1; reference: 1, 0.5)')
     ap.add_argument('--k', default='0.195', help='wavenumbers [1/mm], comma list (default 0.195: 9.30 GHz)')
     ap.add_argument('--eps', type=complex, default=EPS, help='substrate eps_r (default 2.2 + 0.044j)')
     ap.add_argument('--p', type=int, default=1, help='basis degree (default 1)')
-    ap.add_argument('--order', type=int, default=0, help='0 frozen orders, -1 fast preset')
-    ap.add_argument('--threads', type=int, default=0, help='engine and solve threads (0: all)')
-    ap.add_argument('--json', help='write results to this file')
     ap.add_argument('--no-power', action='store_true', help='skip the far-field and substrate power (faster)')
     ap.add_argument('--mesher', default='grid', choices=('grid', 'gmsh'), help='grid (default) or gmsh (needs gmsh)')
-    ap.add_argument('--png', help='write mesh and Y_in to this file (needs matplotlib)')
     ap.add_argument('--copper', type=float, default=0.0, help='copper thickness [mm] (GIBC); 0: PEC (default)')
     ap.add_argument('--ie', default='PMCHWT', choices=('PMCHWT', 'PS'), help='rows of the dielectric faces')
     ap.add_argument('--max-ref', type=float, help='exit 1 when |Y_in/reference - 1| exceeds this (cells 1, 0.5 mm)')
-    rp.option(ap, 'inset', phase=True)
     a = ap.parse_args(argv)
-    R = rp.start(a.report, 'inset', 'Inset-fed patch antenna', argv, a.threads, phase=a.phase)
-    print(en.thread_note(a.threads))
-    res = [r for c in a.cell.split(',') for r in run(float(c), [float(k) for k in a.k.split(',')], a.eps, a.p,
-                                                         order=a.order, threads=a.threads, power=not a.no_power,
-                                                         mesher=a.mesher, copper=a.copper, ie=a.ie)]
-    print("| cell [mm] | k [1/mm] | GHz | N | Y_in [mS] | ref. T | Z_in [ohm] | S11 [dB] | radiated | substrate "
-          "| sum | fill s | solve s |\n" + '|---'*13 + '|')
+    R = cli.start(a, argv, 'inset', 'Inset-fed patch antenna')
+    res = [r for c in cli.numbers(a.cell)
+           for r in run(c, cli.numbers(a.k), a.eps, a.p, order=a.order, threads=a.threads, power=not a.no_power,
+                        mesher=a.mesher, copper=a.copper, ie=a.ie)]
+    cli.header(('cell [mm]', 'k [1/mm]', 'GHz', 'N', 'Y_in [mS]', 'ref. T', 'Z_in [ohm]', 'S11 [dB]', 'radiated',
+                'substrate', 'sum', 'fill s', 'solve s'))
     c = '{0.real:.2f}{0.imag:+.2f}j'.format
     bad = []
     for r in res:
         ref = REF.get(r['cell']) if np.isclose(r['k'], 0.195) and comparable(r) else None
         if a.max_ref is not None and ref is not None and abs(r['yin']/ref - 1) > a.max_ref:
             bad.append(r['cell'])
-        print(f"| {r['cell']:g} | {r['k']:.4f} | {r['ghz']:.3f} | {r['N']} | {c(r['yin'])} "
-              f"| {'' if ref is None else c(ref)} | {c(r['zin'])} | {r['s11']:.2f} | {r['rad']:.3f} | {r['sub']:.3f} "
-              f"| {r['rad'] + r['sub']:.3f} | {r['fill_s']:.1f} | {r['solve_s']:.1f} |", flush=True)
+        cli.row((f"{r['cell']:g}", f"{r['k']:.4f}", f"{r['ghz']:.3f}", r['N'], c(r['yin']),
+                 '' if ref is None else c(ref), c(r['zin']), f"{r['s11']:.2f}", f"{r['rad']:.3f}", f"{r['sub']:.3f}",
+                 f"{r['rad'] + r['sub']:.3f}", f"{r['fill_s']:.1f}", f"{r['solve_s']:.1f}"))
     if a.json:
-        keep = ('cell', 'k', 'ghz', 'triangles', 'N', 's11', 'rad', 'sub', 'fill_s', 'solve_s', 'post_s', 'total_s',
-                'threads')
-        with open(a.json, 'w') as f:
-            json.dump([dict({k: r[k] for k in keep}, yin=[r['yin'].real, r['yin'].imag]) for r in res], f)
+        cli.save_json(a.json, res, ('cell', 'k', 'ghz', 'triangles', 'N', 's11', 'rad', 'sub', 'fill_s', 'solve_s',
+                                    'post_s', 'total_s', 'threads', 'yin'))
     if a.png:
         from matplotlib.figure import Figure
         fig = Figure(figsize=(12, 4.6), layout='constrained')
