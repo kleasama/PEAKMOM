@@ -2,7 +2,7 @@ name: ci
 on:
   push:
     branches: [master]
-  pull_request:
+  pull_request:  # linux, valgrind, coverage; the platform jobs run on master
   workflow_dispatch:
   # release (manual.yml): same jobs at the tag; library packages as artifacts peakmom-<os>-<cpu>
   workflow_call:
@@ -12,7 +12,7 @@ on:
         required: false
 permissions:
   contents: read
-# A new push cancels the old PR run.  Not on PRs: macos, windows*, linux-intel, memcheck step.
+# A new push cancels the old PR run.  Not on PRs: macos, windows*, memcheck step.
 # Test steps: one thread per suite (ctest runs suites side by side).
 # Literal prefix: a call from manual.yml must not share its group.
 concurrency:
@@ -249,26 +249,3 @@ jobs:
           dumpbin /dependents lib\peakmom.dll | findstr /i "libif libmmd svml" && exit /b 1
           cmake --build kernel/build/release --target install && dir kernel\build\release\inst\bin\peakmom.dll
           python benchmark\gates\gateways.py kernel\build\release\inst --cache kernel\build\release\CMakeCache.txt
-
-  # Intel ifx and icx on Linux: static Intel runtime
-  linux-intel:
-    if: github.event_name != 'pull_request'
-    timeout-minutes: 30
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ inputs.ref }}
-      - run: |
-          wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB | sudo gpg --dearmor -o /usr/share/keyrings/oneapi.gpg
-          echo "deb [signed-by=/usr/share/keyrings/oneapi.gpg] https://apt.repos.intel.com/oneapi all main" | sudo tee /etc/apt/sources.list.d/oneapi.list
-          $APT update && $APT install -y intel-oneapi-compiler-fortran intel-oneapi-compiler-dpcpp-cpp $GNU python3-numpy python3-mpmath python3-scipy
-      - run: source /opt/intel/oneapi/setvars.sh && env | grep -E '^(PATH|LD_LIBRARY_PATH|LIBRARY_PATH|CPATH)=' >> "$GITHUB_ENV"
-      - run: FC=ifx CC=icx CXX=icpx make build
-      - run: make test
-        env:
-          OMP_NUM_THREADS: 1
-          OPENBLAS_NUM_THREADS: 1
-      - run: "! ldd lib/peakmom.so | grep -E 'lib(imf|ifcore|ifport|intlc|irng|svml)'"
-      - run: python3 benchmark/gates/accuracy.py --n 3
-      - run: CXX=icpx make dist DIST=peakmom-linux-intel

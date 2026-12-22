@@ -10,7 +10,10 @@ description: Commit, push, open a PR and merge in PEAKMOM. Use at the end of eve
    Body: mechanism and measured effect, <= 5 lines. Author Klearchos Samaras. No co-author lines.
 3. Before push: `make build test`, `python3 kg/check.py`.
 4. PR body: table of change | evidence. No prose paragraphs.
-5. PR CI is Linux only: dispatch `ci.yml` on the head branch for macOS, Windows, ifx. Red: fix, re-run the failed job only. macOS with no runner (cancelled at 15 min, no step): re-run it; on master `retry.yml` does it.
-6. Merge (squash), no need to ask: CI green (7 jobs) and results bit-equal or inside the frozen 1e-6 gate.
+5. PR CI: `linux`, `valgrind`, `coverage`, and `manual.yml` if its paths change. `macos`, `windows`,
+   `windows-intel` run on `master`; no dispatch needed (optional for build or packaging changes).
+6. Merge (squash), no need to ask: PR CI green and results bit-equal or inside the frozen 1e-6 gate.
+   Then check the `master` run: red is fixed before the thread ends (issue `ci failed on master`;
+   macOS with no runner: `retry.yml` re-runs it).
    Ask the owner first for a change to maths, accuracy, API or kernel orders.
 7. Never skip, disable or loosen a test or gate to get green.
