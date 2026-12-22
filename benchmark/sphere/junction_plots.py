@@ -18,6 +18,7 @@ sys.path.insert(0, HERE)
 import junction as ju               # noqa: E402
 import report as rp                 # noqa: E402
 from junction import en, mo         # noqa: E402
+from series import far_error, rcs     # noqa: E402
 
 IES = ('PMCHWT', 'PS', 'CPS')
 COLOUR = dict(PMCHWT='#257de0', PS='#f47230', CPS='#00b894')
@@ -32,11 +33,6 @@ class OneRegion(mo.Model):
         pass
 
 
-def rel(a, b):
-    """Weighted relative L2 of far fields on mo.directions()."""
-    return float(np.sqrt(W @ np.sum(abs(a - b)**2, 1)/(W @ np.sum(abs(b)**2, 1))))
-
-
 def solve(case, ie, **kw):
     return ju.run(ie=ie, cut=case != 'uncut', model=OneRegion if case == CASES[2] else mo.Model, **kw)
 
@@ -49,7 +45,7 @@ def table(meshes, core):
             for ie in IES[case == CASES[2]:]:
                 r = solve(case, ie, level=level, p=p, curved=c, core=core)
                 same = 'PMCHWT' if case == 'cut' else ie                 # the uncut form with the same rows
-                r['junc'] = rel(r['F'], out['uncut', same, (c, p, level)]['F']) if case != 'uncut' else 0.0
+                r['junc'] = far_error(r['F'], out['uncut', same, (c, p, level)]['F'], W) if case != 'uncut' else 0.0
                 out[case, ie, (c, p, level)] = r
                 print('%-21s %-6s %-6s p %d level %d N %5d far %.3e junction term %.2e rec %.1e' % (
                     case, ie, 'curved' if c else 'flat', p, level, r['N'], r['far'], r['junc'], r['rec']), flush=True)
@@ -73,7 +69,7 @@ def sweep(k0s, core):
                 Z = Z*q
                 sv = np.linalg.svd(Z, compute_uv=False)
                 F = m.far(q*en.solve(Z, b), d)
-                out.setdefault((case, ie), []).append((k0, rel(F, ref), sv[0]/sv[-1]))
+                out.setdefault((case, ie), []).append((k0, far_error(F, ref, W), sv[0]/sv[-1]))
     return {k: np.array(v) for k, v in out.items()}
 
 
@@ -118,7 +114,7 @@ def fig_rcs(runs, ref, width=18):
     """Bistatic RCS of the series and the cut MoM; error |F - F_series|/max|F_series| of each form and case."""
     from matplotlib.figure import Figure
     ang, D = cuts()
-    db = lambda F: 10*np.log10(4*np.pi*np.sum(abs(F)**2, 1))
+    db = lambda F: 10*np.log10(rcs(F))
     fig = Figure(figsize=(width, 7.5*width/18))
     axs = fig.subplots(2, 4, sharex=True)
     for i, (pl, d) in enumerate(D.items()):

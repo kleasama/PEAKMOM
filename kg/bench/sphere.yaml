@@ -39,7 +39,8 @@
 - id: bench.wizard
   is: sphere wizard window; layered spec (GHz, mm, IBC core, GIBC sheets); MoM vs series; RCS, near E
   doc: [sec:wizard, tab:wizard]
-  src: [benchmark/sphere/wizard.py#window, benchmark/sphere/wizard.py#compute, benchmark/sphere/wizard.py#sheet]
+  src: [benchmark/sphere/wizard.py#window, benchmark/sphere/wizard_window.py#Wizard, benchmark/sphere/wizard.py#compute,
+        benchmark/sphere/wizard.py#sheet]
   uses: [bench.layered]
   tests: [bench.wizard_check]
 - id: bench.wizard_check

@@ -74,12 +74,12 @@ class Series(unittest.TestCase):
             for i, r in enumerate(radii):
                 Eo, Ho = (tang(v) for v in s.fields(U*r*(1 + 1e-7)))
                 Ei, Hi = (tang(v) for v in s.fields(U*r*(1 - 1e-7)))
-                sc = np.abs(Eo).max() + mo_eta()*np.abs(Ho).max()
+                sc = np.abs(Eo).max() + se.ETA0*np.abs(Ho).max()
                 if core and i == 2:
-                    self.assertLess(np.abs(Eo if core == 'pec' else mo_eta()*Ho).max(), 1e-5*sc, core)
-                    self.assertGreater(np.abs(mo_eta()*Ho if core == 'pec' else Eo).max(), 1e-2*sc, core)
+                    self.assertLess(np.abs(Eo if core == 'pec' else se.ETA0*Ho).max(), 1e-5*sc, core)
+                    self.assertGreater(np.abs(se.ETA0*Ho if core == 'pec' else Eo).max(), 1e-2*sc, core)
                 else:
-                    err = np.abs(Eo - Ei).max() + mo_eta()*np.abs(Ho - Hi).max()
+                    err = np.abs(Eo - Ei).max() + se.ETA0*np.abs(Ho - Hi).max()
                     self.assertLess(err, 1e-4*sc, (core, i))
 
     def test_impedance(self):
@@ -156,10 +156,6 @@ class Series(unittest.TestCase):
         self.assertLess(np.abs(s.far(U)).max(), 1e-13)
 
 
-def mo_eta():
-    return 376.730313668
-
-
 class Benchmark(unittest.TestCase):
     def test_default_and_options(self):
         """Default case (flat, level 1: far 9.6e-2, near 0.16; bounds 1.5 times) and a curved p = 2 coated sphere
@@ -194,9 +190,8 @@ class Benchmark(unittest.TestCase):
         self.assertTrue(np.array_equal(a.model().fill(), b.model().fill()))
         self.assertEqual(la.main(['--spec', os.path.join(HERE, 'ibc.json'), '--levels', '1', '--max-far', '1']), 0)
 
-    @unittest.skipUnless(__import__('importlib').util.find_spec('matplotlib'), 'no matplotlib')
+    @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
     def test_mesh(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as d:
             png = os.path.join(d, 'm.png')
             self.assertEqual(la.main(['--mesh', png, '--geo', 'curved,flat', '--levels', '1,2', '--p', '2']), 0)
@@ -329,7 +324,7 @@ class Junction(unittest.TestCase):
     _w = la.mo.directions()[1]
 
     def rel(self, a, b):
-        return float(np.sqrt(self._w @ np.sum(abs(a - b)**2, 1)/(self._w @ np.sum(abs(b)**2, 1))))
+        return se.far_error(a, b, self._w)
 
     def check(self, kw, nj, far, cut, rec):
         r, r0 = ju.run(**kw), ju.run(cut=False, **kw)

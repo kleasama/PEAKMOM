@@ -13,7 +13,7 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, os.pardir, d) for d in (os.path.join(os.pardir, 'kernel'), 'mom_core')]
+sys.path[:0] = [os.path.join(HERE, os.pardir, os.pardir, 'kernel'), os.path.join(HERE, os.pardir, 'mom_core')]
 from quad import tri_rule                               # noqa: E402
 from rt import RT, edge_dof, nodes, physical           # noqa: E402
 
@@ -105,18 +105,17 @@ def solve(Z, V, solver, tol, restart):
 
 # ---- One run
 
-def run(a, pm=None):
+def run(a):
     """One benchmark run from the parsed arguments a: dict of keys and the far field rows."""
     import engine
     import mie
     import model
-    import peakmom
-    pm = pm or peakmom
+    import peakmom as pm
     eps = complex(a.eps)
     ka0 = 2*np.pi*a.freq*a.radius/C0 if a.freq else a.ka
     root = np.sqrt(eps)
     k, eta = ka0*root/a.radius, model.ETA0/root
-    prob = Problem(a.level, a.p, a.radius, getattr(a, 'flat', 0))
+    prob = Problem(a.level, a.p, a.radius, a.flat)
     ops = FORMS[a.form]
     cl = eta*(1.0 if a.form == 'L' else a.alpha)
     ck = 0.0 if a.form == 'L' else eta*(1 - a.alpha) if a.form == 'L|nK' else 1.0
@@ -125,7 +124,7 @@ def run(a, pm=None):
     t0 = time.perf_counter()
     Z, (t_pair, t_asm) = fill(prob, complex(k), ops, complex(cl), complex(ck), a.order, a.threads)
     t_fill = time.perf_counter() - t0
-    if getattr(a, 'truth', -1) >= 0:                    # entry error against order a.truth (0: frozen); not timed
+    if a.truth >= 0:                                   # entry error against order a.truth (0: frozen); not timed
         Zt = fill(prob, complex(k), ops, complex(cl), complex(ck), a.truth, max(a.threads, 4))[0]
         entry = max_ratio(Z, Zt)
         del Zt
@@ -165,7 +164,7 @@ def run(a, pm=None):
                 alpha=a.alpha if a.form == 'L|nK' else '', ka=ka0, eps_r=eps, k=k, dir_deg=tuple(a.dir),
                 pol_deg=a.pol, order=a.order, solver=a.solver, tol=a.tol if a.solver == 'gmres' else '',
                 iterations=its, threads=threads, fill_s=t_fill, pairs_s=t_pair, assembly_s=t_asm,
-                entry_err=entry if getattr(a, 'truth', -1) >= 0 else '',
+                entry_err=entry if a.truth >= 0 else '',
                 excitation_s=t_exc, solve_s=t_solve, us_per_pair=1e6*t_pair/len(prob.V)**2,
                 rcs_rms_db=np.sqrt(np.mean(db**2)), far_l2=np.linalg.norm(F - Fm)/np.linalg.norm(Fm),
                 current_l2=cur)
@@ -260,10 +259,7 @@ def check():
         gate(f'p = {p} normal flux jump across edges', worst, 1e-12)
 
     def args(**kw):
-        d = dict(level=0, p=1, form='L|nK', alpha=0.5, ka=1.0, freq=0.0, radius=1.0, eps='1', dir=(0.0, 0.0),
-                 pol=0.0, order=0, solver='lu', tol=1e-6, restart=100, threads=1, flat=0)
-        d.update(kw)
-        return argparse.Namespace(**d)
+        return argparse.Namespace(**{**vars(parser().parse_args([])), 'level': 0, 'p': 1, 'ka': 1.0, **kw})
 
     def far(r):
         return r[:, 2] + 1j*r[:, 3]
@@ -349,7 +345,7 @@ def document(R, runs, solution):
                 {'fill': q['fill_s'], 'rhs': q['excitation_s'], 'solve' if lu else 'gmres': q['solve_s']}) for q, _ in runs])
 
 
-def main(argv=None):
+def parser():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--level', default='2', help='icosphere level(s), comma list; 20 4^level triangles')
     ap.add_argument('--p', default='1', help='basis degree(s) 1..3, comma list')
@@ -376,7 +372,12 @@ def main(argv=None):
     # report.option not used: its import loads the library before --lib
     ap.add_argument('--report', nargs='?', const='', metavar='PDF', help='write a PDF report (mom_core/report.py)')
     ap.add_argument('--phase', type=float, default=0, metavar='DEG', help='report: surface current at wt = DEG')
-    a = ap.parse_args(argv)
+    ap.set_defaults(flat=0)                             # check() only: splits of each facet
+    return ap
+
+
+def main(argv=None):
+    a = parser().parse_args(argv)
     if a.lib:
         os.environ['PEAKMOM_DLL'] = os.path.abspath(a.lib)
     if a.compare:

@@ -2363,7 +2363,7 @@ folder & script & purpose\\
 \midrule
 \code{sphere} & \code{icosphere.py} & PEC sphere against Mie (Table~\ref{tab:benchmarks}).\\
 & \code{layered.py} & Layered sphere against \code{series.py} (Section~\ref{sec:layered}).\\
-& \code{wizard.py} & Window for the layered sphere (Section~\ref{sec:wizard}).\\
+& \code{wizard.py}, \code{wizard\_window.py} & Layered-sphere wizard: run and plots; window (Section~\ref{sec:wizard}).\\
 & \code{junction.py}, \code{junction\_plots.py} & Cut coated sphere; figures of PMCHWT, PS, CPS (Section~\ref{sec:layered}).\\
 & \code{mie.py}, \code{series.py} & Mie series; layered-sphere series.\\
 \code{pifa} & \code{conformal.py} & Conformal PIFA (Section~\ref{sec:pifa}).\\
@@ -3678,7 +3678,8 @@ CFIE] [-{}-ie PS] [-{}-curved -{}-p 2] [-{}-level 2] [-{}-uncut] [-{}-max-far 2e
 \section{Sphere wizard}
 \label{sec:wizard}
 \code{sphere/wizard.py}: a window (tkinter, matplotlib) that writes the spec of Section~\ref{sec:layered}
-in GHz and mm, runs MoM and the series in a worker thread and plots both. \code{-{}-png}: no window.
+in GHz and mm, runs MoM and the series in a worker thread and plots both. The window is in
+\code{wizard\_window.py}. \code{-{}-png}: no window.
 \begin{table}[H]
 \centering
 \caption{Wizard tabs.}\label{tab:wizard}
