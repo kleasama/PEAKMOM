@@ -3,7 +3,7 @@
     draw(ax, model)                          one part per face of a Model
     draw(ax, [(S, 'ground', mask), ...])     surfaces, labels, optional triangle masks
     draw(ax, model, cut=(0, -1, 0))          without the triangles on the -y side (nested surfaces)
-    current(ax, model, x, phase=90)          current at wt = 90 deg: arrows and colour
+    current(ax, sample(model, x), phase=90)  current at wt = 90 deg: arrows and colour
 """
 import numpy as np
 
@@ -61,20 +61,28 @@ def _box(ax, X):
     ax.set_axis_off()
 
 
-def sample(model, x, r=0, n=1):
-    """Electric current of region r on n^2 equal parts of each triangle: corners (nt n^2, 3, 3), centroids
-    (nt n^2, 3), J (nt n^2, 3), complex, e^{-iwt} (x: solution vector)."""
+def split(nt, n=None):
+    """n^2 equal parts of the reference triangle: corners (3 n^2, 2), centroids (n^2, 2).  n None: about 16 000 parts
+    of nt triangles, n <= 12."""
+    n = n or int(np.clip(np.sqrt(16000/nt), 1, 12))
+    q = np.array([[(i, j), (i + 1, j), (i, j + 1)] for i in range(n) for j in range(n - i)]
+                 + [[(i + 1, j + 1), (i, j + 1), (i + 1, j)] for i in range(n) for j in range(n - 1 - i)])/n
+    return q.reshape(-1, 2), q.mean(1)
+
+
+def sample(model, x, r=0, n=None):
+    """Electric current of region r on the parts of split: corners (m, 3, 3), centroids (m, 3), J (m, 3), complex,
+    e^{-iwt} (x: solution vector)."""
     from geometry import monomials
     from model import _curved_frame
     from rt import RT, physical
     S, J, _ = model.currents(x, r)
     J = J.reshape(S.nt, S.nbf)
-    q = np.array([[(i, j), (i + 1, j), (i, j + 1)] for i in range(n) for j in range(n - i)]
-                 + [[(i + 1, j + 1), (i, j + 1), (i + 1, j)] for i in range(n) for j in range(n - 1 - i)])/n
-    u = np.concatenate([q.reshape(-1, 2), q.mean(1)])        # corners, then centroids
-    val, jac = RT(S.p).eval(u[3*n*n:])
+    w, u = split(S.nt, n)
+    val, jac = RT(S.p).eval(u)
+    u = np.concatenate([w, u])                               # corners, then centroids
     if S.curved:                                             # Piola map with the tangents at u
-        c, a, b = _curved_frame(S.x, u[3*n*n:])
+        c, a, b = _curved_frame(S.x, u[len(w):])
         X = np.einsum('qm,tmc->tqc', monomials(u, 2), c)
         f = np.einsum('ta,anc->tnc', J, val)
         f = (f[..., :1]*a + f[..., 1:]*b)/np.linalg.norm(np.cross(a, b), axis=2)[..., None]
@@ -82,7 +90,7 @@ def sample(model, x, r=0, n=1):
         V = S.x.reshape(-1, 3, 3)
         X = V[:, None, 0] + np.einsum('qe,tec->tqc', u, V[:, 1:] - V[:, :1])
         f = np.einsum('ta,tanc->tnc', J, physical(V, val, jac, S.nbf, S.p)[0])
-    return X[:, :3*n*n].reshape(-1, 3, 3), X[:, 3*n*n:].reshape(-1, 3), f.reshape(-1, 3)
+    return X[:, :len(w)].reshape(-1, 3, 3), X[:, len(w):].reshape(-1, 3), f.reshape(-1, 3)
 
 
 def instant(J, phase=0):
@@ -110,14 +118,13 @@ def _arrows(c, v, nrm, size):
     return c[:, None] + size[:, None, None]*(along[None, :, None]*t[:, None] + across[None, :, None]*s[:, None])
 
 
-def current(ax, model, x, r=0, phase=0, elev=20, azim=None, arrows=260):
-    """Draws the instantaneous current of region r at wt = phase [deg]: colour |J(t)| relative to its maximum over the
-    surface (scale ends at the 99 % area quantile: edge peaks do not darken the rest), arrows along J(t), length
-    by the root of |J(t)|, none below 3 % of the scale.  azim None: from the side of the strongest current.
-    Returns the mappable for a colour bar (extend='max')."""
+def current(ax, parts, phase=0, elev=20, azim=None, arrows=260):
+    """Draws the current of parts = (corners, centroids, J) of sample at wt = phase [deg].  Colour: |J(t)| over its
+    maximum on the surface; the scale ends at the 99 % area quantile, so edge peaks do not darken the rest.  Arrows:
+    along J(t), length by the root of |J(t)|, none below 3 % of the scale.  azim None: from the side of the strongest
+    current.  Returns the mappable for a colour bar (extend='max')."""
     from mpl_toolkits.mplot3d.art3d import Poly3DCollection
-    nt = model.currents(x, r)[0].nt
-    P, c, J = sample(model, x, r, int(np.clip(np.sqrt(16000/nt), 1, 12)))
+    P, c, J = parts
     J = instant(J, phase)
     v = np.linalg.norm(J, axis=1)
     v = v/(v.max() or 1)

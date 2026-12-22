@@ -74,7 +74,7 @@ def fig_mesh(r, rr=None):
     b.legend(fontsize=8, loc='upper right')
     if rr:
         ax3 = fig.add_subplot(1, 3, 3, projection='3d')
-        view.draw(ax3, rr['model'], cut=(0, -1, 0))
+        view.draw(ax3, rr['model'], cut=(0, -1, 0), legend=dict(loc='upper center', bbox_to_anchor=(0.5, 0.06), ncol=2))
         ax3.set_title(f"radome eps {rr['radome']:g}: back half, N {rr['N']}")
         ax3.view_init(elev=20, azim=-60)
     fig.tight_layout()
@@ -119,6 +119,27 @@ def fig_current(r, width=13):
     axs[0].set_ylabel('|I(z)| [mA], 1 V at the driven gap')
     axs[0].legend(fontsize=8)
     fig.tight_layout()
+    return fig
+
+
+def fig_surface(r, phase=0, stretch=8):
+    """Surface current at wt = phase [deg] on the strips, z to the right, x up; strip width times
+    stretch, arrows in the true direction."""
+    from matplotlib.figure import Figure
+    import view
+    P, c, J = view.sample(r['model'], r['x'], 2 if r['radome'] else 0)
+    x0 = np.array(ya.POS)[np.argmin(np.abs(c[:, :1] - ya.POS), 1)]
+    on = (np.abs(P[:, :, 1]).max(1) < 1e-9) & (np.abs(c[:, 0] - x0) < ya.WIDTH/2)       # not the radome
+    on = np.flatnonzero(on)[np.argsort(np.abs(c[on, 0] - x0[on]), kind='stable')]        # arrows from the centre line
+    P, c, J, x0 = P[on], c[on], J[on], x0[on]
+    lay = lambda q, o: np.stack([q[..., 2], 0*q[..., 1], o + stretch*(q[..., 0] - o)], -1)
+    fig = Figure(figsize=(6, 4.2), layout='constrained')
+    ax = fig.add_subplot(projection='3d')
+    im = view.current(ax, (lay(P, x0[:, None]), lay(c, x0), J[:, [2, 1, 0]]), phase, 0, -90, 45)
+    for nm, x, L in zip(NAMES, ya.POS, ya.LENGTH):
+        ax.text(-L/2, 0, x + (stretch*ya.WIDTH/2 + 0.01), nm, fontsize=9)
+    ax.set_box_aspect((1, 1, 1), zoom=1.55)
+    fig.colorbar(im, ax=ax, shrink=0.7, extend='max', label='|J(t)| / maximum')
     return fig
 
 

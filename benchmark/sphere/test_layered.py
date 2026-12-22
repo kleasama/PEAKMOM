@@ -293,6 +293,12 @@ class Report(unittest.TestCase):
         self.assertLess(np.abs(r[lost] - 0.97).max(), 0.4)
         self.assertTrue(np.isfinite(v['near_err']))
 
+    def test_icosphere_report(self):
+        """Mesh and current, RCS, run times; phase in the caption."""
+        s, out = self.source(ico.main, ['--level', '1', '--p', '2', '--phase', '90'], 3)
+        self.assertIn(r'(L1 p2 L\textbar{}nK); $\omega t = 90^\circ$', s)
+        self.assertIn(rp.tex(out.split('|')[-4].strip()), s)
+
     def test_octants(self):
         """Equal media: Mie error; two media: no reference."""
         s, out = self.source(oc.main, ['--level', '1'], 3)

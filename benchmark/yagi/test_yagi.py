@@ -123,7 +123,7 @@ class Yagi(unittest.TestCase):
                 self.assertEqual(ya.main([*args, '--report', os.path.join(d, name)]), 0)
                 with open(os.path.join(d, name + '_tex', 'report.tex')) as f:
                     s = f.read()
-                self.assertEqual(s.count('includegraphics'), 5)
+                self.assertEqual(s.count('includegraphics'), 6)
                 self.assertEqual(s.count('& pass'), 6 if name == 'a' else 2)
             self.assertIn('radome eps 1.5', s)
 

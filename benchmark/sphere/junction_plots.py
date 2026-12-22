@@ -99,7 +99,8 @@ def fig_mesh(r, rc, width=14):
     views = (((0, 1, 2, 3, 4), (0, -1, 0), 'back half'), ((1, 3, 4), None, 'core and cut'))
     for i, (sel, cut, ttl) in enumerate(views):
         b = fig.add_subplot(1, 3, 2 + i, projection='3d')
-        view.draw(b, [(parts[j][0], names[j]) for j in sel], cut=cut)
+        view.draw(b, [(parts[j][0], names[j]) for j in sel], cut=cut,
+                  legend=dict(loc='upper center', bbox_to_anchor=(0.5, 0.06), ncol=2))
         b.view_init(elev=20, azim=-90 if cut else -60)
         b.set_title(f"mesh, {ttl}: N {r['N']}")
     fig.tight_layout()
