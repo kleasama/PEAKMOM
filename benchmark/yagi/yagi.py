@@ -6,6 +6,7 @@ Lengths in wavelengths (k = 2 pi); e^{-iwt}.
     python3 yagi/yagi.py                           n 160, p 1: Z_in, S11, gain, F/B, checks, times
     python3 yagi/yagi.py --load 0-20j --radome 2   reflector load (ohm), radome eps
     python3 yagi/yagi.py --png yagi.png            mesh and gain cuts (needs matplotlib)
+    python3 yagi/yagi.py --report                  PDF report (mom_core/report.py)
 
 Checks: P_rad/P_in = 1 (lossless), Y21 = Y12 (reciprocity), and without radome the thin-wire reference
 (wire.py, radius w/4): mutual Z21, input resistance, endfire gain, F/B.
@@ -22,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE] + [os.path.join(HERE, os.pardir, d) for d in ('mom_core', 'mesh_core')]
 import engine as en                # noqa: E402
 import model as mo                 # noqa: E402
+import report as rp                # noqa: E402
 import wire as wi                  # noqa: E402
 
 K = 2*np.pi
@@ -130,6 +132,33 @@ def reference(load=None, nseg=50, k=K):
                 wires=W, I=I, pin=pin)
 
 
+def document(R, res, checks):
+    """Report of the runs res; figures of the last one."""
+    import plots
+    r = res[-1]
+    for k, v in (('Z_in [ohm]', f"{r['zin']:.1f}"), ('gain', f"{r['g_end']:.2f} dBi"), ('F/B', f"{r['fb']:.1f} dB"),
+                 ('unknowns', r['N'])):
+        R.key(k, v)
+    R.section('Geometry and mesh')
+    R.figure(plots.fig_mesh(r, r if r['radome'] else None), 'Mesh of the last run; lengths in wavelengths')
+    R.model(r['model'])
+    R.section('Results')
+    head = ['n', 'N', 'Z_in [ohm]', 'S11 [dB]', 'gain [dBi]', 'F/B [dB]', 'P_rad/P_in']
+    rows = [(f"{q['n']:g}", q['N'], f"{q['zin']:.2f}", f"{q['s11']:.2f}", f"{q['g_end']:.2f}", f"{q['fb']:.2f}",
+             f"{q['power']:.6f}") for q in res]
+    if 'wire' in r:
+        w = r['wire']
+        rows.append(('wire', '-', f"{w['zin']:.2f}", '-', f"{w['g_end']:.2f}", f"{w['fb']:.2f}", '-'))
+    R.table(head, rows, f"Antenna data; reflector load {r['load'] or 'none (shorted)'}, radome "
+            + (f"eps {r['radome']:g}" if r['radome'] else 'none') + ', time convention $e^{-i\\omega t}$')
+    R.table(('check', 'value', 'limit', 'result'), [(n, f'{v:.1e}', f'{lim:g}', 'pass' if v <= lim else 'FAIL')
+                                                    for n, v, lim in checks], 'Checks of the last run')
+    R.figure(plots.fig_pattern(r, width=8), 'Gain cuts', 0.9)
+    R.figure(plots.fig_current(r, 9), 'Current along each element')
+    R.figure(plots.fig_near(((r, 'last run'),), 81, 11), 'Near electric field; dB of the maximum in the plane')
+    R.runtime([(f"n {q['n']:g}", q['N'], q['times']) for q in res])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--n', default='160', help='elements per wavelength, comma list (default 160)')
@@ -141,7 +170,9 @@ def main(argv=None):
     ap.add_argument('--png', help='write mesh and gain cuts to this file (needs matplotlib)')
     ap.add_argument('--json', help='write results to this file')
     ap.add_argument('--check', action='store_true', help='exit 1 if a check fails')
+    rp.option(ap, 'yagi')
     a = ap.parse_args(argv)
+    R = rp.start(a.report, 'yagi', 'Yagi-Uda antenna from STL', argv, a.threads)
     print(en.thread_note(a.threads))
     print('| n | N | Z_in [ohm] | S11 [dB] | gain [dBi] | F/B [dB] | P_rad/P_in | recip. | mesh s | fill s | '
           'solve s | post s |\n|' + '---|'*12)
@@ -190,6 +221,9 @@ def main(argv=None):
             g.legend(fontsize=7)
         fig.tight_layout()
         fig.savefig(a.png, dpi=120)
+    if R:
+        document(R, res, rows)
+        R.write()
     if bad and a.check:
         print('failed: ' + ', '.join(bad))
         return 1

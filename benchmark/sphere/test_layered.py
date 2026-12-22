@@ -1,11 +1,14 @@
 """Layered-sphere series and benchmark: Mie and coated-series limits, interface conditions, free space,
 MoM against the series.  ctest layered; exit 77 (skip) without SciPy or mpmath."""
 import contextlib
+import importlib.util
 import io
 import itertools
 import json
 import os
+import re
 import sys
+import tempfile
 import unittest
 import warnings
 
@@ -21,7 +24,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import layered as la                  # noqa: E402
 import mie                            # noqa: E402
+import icosphere as ico               # noqa: E402
 import junction as ju                 # noqa: E402
+import octants as oc                  # noqa: E402
+import report as rp                   # noqa: E402
 import series as se                   # noqa: E402
 from model import Dipole, PlaneWave, Stack   # noqa: E402
 
@@ -254,6 +260,53 @@ class Forms(unittest.TestCase):
             dual = np.cross(self.RH, F['PMC'])
             self.assertLess(np.linalg.norm(dual - F['PEC']), 1e-12*np.linalg.norm(F['PEC']))
             self.assertGreater(np.linalg.norm(F['PEC']), 0.1)
+
+
+@unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
+class Report(unittest.TestCase):
+    """--report of the sphere scripts: figures and numbers in the LaTeX source."""
+
+    def source(self, main, args, figures):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out:
+            main([*args, '--report', os.path.join(d, 'r')])
+            with open(os.path.join(d, 'r_tex', 'report.tex')) as f:
+                s = f.read()
+        self.assertEqual(s.count('includegraphics'), figures)
+        return s, out.getvalue()
+
+    def test_layered(self):
+        s, out = self.source(la.main, ['--levels', '0', '--geo', 'flat,curved'], 5)
+        for g in ('flat', 'curved'):
+            N, far = re.search(rf'\| {g} \|.*?\| (\d+) \| (\S+) \|', out).groups()
+            self.assertIn(f'{g} & 1 & pec & CFIE & {N} & {rp.tex(far)} &', s)
+
+    def test_unconverged(self):
+        """Dipole in a thin layer: grid points without a converged series are nan, not plotted as exact."""
+        import wizard as wz
+        ls = la.LayeredSphere(dict(la.DEFAULT, layers=[dict(r=1.0, eps=2.5, level=0), dict(r=0.94, material='pec', level=0)],
+                                   sources=[dict(type='dipole', kind='e', rho=0.97, phi=0, p=[0, 0, 1])]))
+        m, x, _ = ls.solve()
+        v = wz.views(ls, m, x, 21)
+        r = np.hypot(*np.meshgrid(v['u'], v['v']))
+        lost = np.isnan(v['Er'])
+        self.assertTrue(lost.any() and not lost.all())
+        self.assertLess(np.abs(r[lost] - 0.97).max(), 0.4)
+        self.assertTrue(np.isfinite(v['near_err']))
+
+    def test_octants(self):
+        """Equal media: Mie error; two media: no reference."""
+        s, out = self.source(oc.main, ['--level', '1'], 3)
+        self.assertIn(rp.tex(f"{float(out.split('mie ')[1].split()[0]):.1e}"), s)
+        s = self.source(oc.main, ['--level', '1', '--eps', *'22222223'], 3)[0]
+        self.assertIn(r'\key{{-}}{far error against Mie}', s)
+
+    def test_icosphere(self):
+        s, out = self.source(ico.main, ['--level', '1', '--form', 'L,L|nK'], 3)
+        self.assertIn('solve [Gflop/s]', s)
+        gm = self.source(ico.main, ['--level', '0', '--solver', 'gmres'], 3)[0]
+        self.assertRegex(gm, r'L0 p1 L.*nK, \d+ iterations & 30 .* & \{-\}\\\\')           # no LU rate
+        for q in re.findall(r'\| 1 \| 1 \| (\S+) \| (\d+) \|', out):
+            self.assertIn(f'L1 p1 {rp.tex(q[0])} & {q[1]} &', s)
 
 
 class Junction(unittest.TestCase):

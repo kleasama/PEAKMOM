@@ -300,6 +300,54 @@ def check():
     return gate.ok
 
 
+def document(R, runs):
+    """Report of the runs [(keys, rows)]; mesh of the last one."""
+    import engine
+    import report
+    import view
+    from geometry import icosphere
+    k, _ = runs[-1]
+    name = lambda q: f"L{q['level']} p{q['p']} {q['form']}"
+    for lab, v in (('RMS error of the RCS', f"{k['rcs_rms_db']:.3f} dB"), ('far error', f"{k['far_l2']:.1e}"),
+                   ('current error', f"{k['current_l2']:.1e}"), ('unknowns', k['unknowns'])):
+        R.key(lab, v)
+    R.section('Geometry and mesh')
+    P, T = icosphere(k['level'])
+    fig = R.canvas(3.4, 3.2)
+    ax = fig.add_subplot(projection='3d')
+    view.draw(ax, [(engine.flat(k['radius']*P, T), f"PEC, level {k['level']}")])
+    ax.set_box_aspect((1, 1, 1), zoom=1.3)
+    R.figure(fig, 'Mesh of the last run', 0.5)
+    R.values({'triangles': k['triangles'], 'radius': f"{k['radius']:g} m", '$k_0 a$': f"{k['ka']:.4g}",
+              'medium $\\varepsilon_r$': report.num(k['eps_r']), 'wave direction, polarisation [deg]':
+              f"{k['dir_deg']}, {k['pol_deg']:g}"}, 'Problem')
+    R.section('Results')
+    R.table(('run', 'N', 'RCS RMS [dB]', 'far L2', 'current L2'),
+            [(name(q), q['unknowns'], f"{q['rcs_rms_db']:.4f}", f"{q['far_l2']:.2e}", f"{q['current_l2']:.2e}")
+             for q, _ in runs], "Errors against the Mie series; L: EFIE, nK: MFIE, L|nK: CFIE")
+    fig = R.canvas(7, 5)
+    axs = fig.subplots(2, 2, sharex=True, sharey='row')
+    for j, plane in enumerate('EH'):
+        for i, (q, r) in enumerate(runs):
+            s = r[:, 0] == j
+            F, Fm = (np.abs(r[s, c] + 1j*r[s, c + 1])**2 for c in (2, 4))
+            if i == 0:
+                axs[0, j].plot(r[s, 1], 10*np.log10(4*np.pi*Fm), 'k-', lw=1, label='Mie')
+            axs[0, j].plot(r[s, 1], 10*np.log10(4*np.pi*F), color=f'C{i % 8}', ls=('--', ':')[i//8 % 2], label=name(q))
+            axs[1, j].plot(r[s, 1], 10*np.log10(F/Fm), color=f'C{i % 8}', ls=('-', ':')[i//8 % 2])
+        axs[0, j].set_title(f'{plane}-plane')
+        axs[1, j].set_xlabel(r'$\theta$ [deg]')
+        for a in axs[:, j]:
+            a.grid(alpha=0.3)
+    axs[0, 0].set_ylabel('bistatic RCS [dBsm]')
+    axs[1, 0].set_ylabel('MoM / Mie [dB]')
+    axs[0, 1].legend(fontsize=7)
+    R.figure(fig, 'Bistatic RCS and its difference from the Mie series')
+    lu = k['solver'] == 'lu'
+    R.runtime([(name(q) + ('' if lu else f", {q['iterations']} iterations"), q['unknowns'],
+                {'fill': q['fill_s'], 'rhs': q['excitation_s'], 'solve' if lu else 'gmres': q['solve_s']}) for q, _ in runs])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--level', default='2', help='icosphere level(s), comma list; 20 4^level triangles')
@@ -324,6 +372,8 @@ def main(argv=None):
     ap.add_argument('--out', help='result file; with lists: one file per run, suffix _L<level>_p<p>_<form>')
     ap.add_argument('--compare', nargs='+', metavar='FILE', help='compare result files and exit')
     ap.add_argument('--check', action='store_true', help='self check and exit')
+    # report.option not used: its import loads the library before --lib
+    ap.add_argument('--report', nargs='?', const='', metavar='PDF', help='write a PDF report (mom_core/report.py)')
     a = ap.parse_args(argv)
     if a.lib:
         os.environ['PEAKMOM_DLL'] = os.path.abspath(a.lib)
@@ -338,6 +388,9 @@ def main(argv=None):
     runs = [(lv, p, fm) for lv in map(int, a.level.split(',')) for p in map(int, a.p.split(','))
             for fm in a.form.split(',')]
     import engine
+    import report
+    R = report.start(a.report, 'icosphere', 'PEC sphere against the Mie series', argv, a.threads)
+    done = []
     print(engine.thread_note(a.threads))
     print('| level | p | form | N | threads | fill s | us/pair | solve s | its | RMS dB | far L2 | current L2 | entry |')
     print('|---|---|---|---|---|---|---|---|---|---|---|---|---|')
@@ -345,6 +398,7 @@ def main(argv=None):
         b = copy.copy(a)
         b.level, b.p, b.form = lv, p, fm
         keys, rows = run(b)
+        done.append((keys, rows))
         print(f"| {lv} | {p} | {fm} | {keys['unknowns']} | {keys['threads']} | {keys['fill_s']:.2f} | "
               f"{keys['us_per_pair']:.2f} | {keys['solve_s']:.2f} | {keys['iterations']} | {keys['rcs_rms_db']:.4f} | "
               f"{keys['far_l2']:.2e} | {keys['current_l2']:.2e} | {_fmt(keys['entry_err'])} |", flush=True)
@@ -352,6 +406,9 @@ def main(argv=None):
             path = a.out if len(runs) == 1 else (
                 f"{os.path.splitext(a.out)[0]}_L{lv}_p{p}_{fm.replace('|', '')}{os.path.splitext(a.out)[1]}")
             write_result(path, keys, rows)
+    if R:
+        document(R, done)
+        R.write()
     return 0
 
 
