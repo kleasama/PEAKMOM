@@ -167,6 +167,44 @@ class Sphere(unittest.TestCase):
                                                                                     axis=2) + 1e-15).all())
 
 
+def area(V):
+    return np.linalg.norm(np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]), axis=1).sum()/2
+
+
+class Corner(unittest.TestCase):
+    """Corners of patch boundaries (feature angle 40 deg)."""
+    spec = dict(k0=2*np.pi, regions=[dict(name='o', eps=1)])
+    pec = dict(type='PEC', plus=0, minus=0)
+
+    def test_sheets(self):
+        """Regular polygons (turn 120 to 45 deg), an L (re-entrant corner) and a strip narrower than h, tilted:
+        each corner is a mesh vertex; area of the STL (1e-12)."""
+        poly = [np.exp(2j*np.pi*np.arange(m)/m) for m in (3, 4, 6, 8)]
+        poly += [np.array([0, 1, 1 + .5j, .5 + .5j, .5 + 1j, 1j]), np.array([0, .05, .05 + 1j, 1j])]
+        R = np.linalg.qr(np.array([[1., 2, 3], [0, 1, 4], [5, 6, 0]]))[0]
+        for z in poly:
+            Q = np.column_stack([z.real, z.imag, 0*z.real]) @ R
+            fan = range(len(z)) if len(z) != 6 or abs(z[0]) else [3, 4, 5, 0, 1, 2]       # L: fan from its notch
+            V = np.array([[Q[fan[0]], Q[fan[i]], Q[fan[i + 1]]] for i in range(1, len(z) - 1)])
+            for n in (4, 13):
+                c = me.solids(dict(s=V), dict(self.spec, n=n, faces=dict(s=self.pec)))
+                self.assertLess(np.linalg.norm(c.P[:, None] - Q, axis=2).min(0).max(), 1e-12)
+                self.assertLess(abs(area(c.P[c.T])/area(V) - 1), 1e-12)
+
+    def test_smooth(self):
+        """A square beside a sphere: the square keeps its corners; the seams on the sphere are not cut (the sphere
+        has the 242 triangles it has alone; cut seams: 250)."""
+        P, T = icosphere(3)
+        q = np.array([[2., 0, 0], [3, 0, 0], [3, 1, 0], [2, 1, 0]])
+        sq, ball = q[[[0, 1, 2], [0, 2, 3]]], dict(plus=0, minus=1, h=.5)
+        s = dict(self.spec, n=5, regions=[dict(name='o', eps=1), dict(name='i', eps=2)])
+        one = me.solids(dict(ball=P[T]), dict(s, faces=dict(ball=ball)))
+        two = me.solids(dict(ball=P[T], sq=sq), dict(s, faces=dict(ball=ball, sq=dict(self.pec, h=.27))))
+        self.assertEqual(np.count_nonzero(two.label == 0), len(one.T))
+        self.assertLess(np.linalg.norm(two.P[:, None] - q, axis=2).min(0).max(), 1e-12)
+        self.assertLess(abs(area(two.P[two.T[two.label == 1]]) - 1), 1e-12)
+
+
 class Layered(unittest.TestCase):
     def test_gmsh(self):
         """layered.py --mesher gmsh: far error as Table tab:layeredgmsh (flat n 10: 3.9e-2); CLI flags reach the spec."""
@@ -191,7 +229,7 @@ class Layered(unittest.TestCase):
 class Pifa(unittest.TestCase):
     def test_gmsh(self):
         """conformal.py --mesher gmsh: flat sheet Feed carries the strip width; power balance; cylinder snap; raised
-        faces at h/2; Zin within 5 % of the grid mesh at size 0.03 (both tend to 7.9 + 8.1j at 0.015)."""
+        faces at h/2; Zin within 5 % of the grid mesh at size 0.03 (both tend to 7.9 + 8.0j at 0.015)."""
         c = cf.gmsh_case(0.06, 1, True)
         m, (fd,) = c.model()
         self.assertIsInstance(fd, mo.Feed)
