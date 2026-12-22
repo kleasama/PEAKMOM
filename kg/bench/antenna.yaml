@@ -4,10 +4,10 @@
   val: "resonance at 0.95 f: 0.1 % of f = 4 % of Zin; reference 7.44+7.77j; graded gmsh p2 N 7784: 0.6 %"
   doc: [sec:pifa, tab:pifa, tab:pifagmsh]
   src: [benchmark/pifa/conformal.py#run, benchmark/pifa/conformal.py#gmsh_case]
-  uses: [bench.model, bench.junction, bench.gap, curved.proto.pifa, bench.stl]
+  uses: [bench.model, bench.junction, bench.gap, curved.proto.pifa, bench.stl, bench.cli]
   tests: [bench.pifa_check, bench.stl_check]
 - id: bench.pifa_check
-  is: ctest pifa; Zin vs the old per-pair library path (1e-11 curved), power balance, thread bits, CLI
+  is: ctest pifa; Zin vs the prototype with per-pair calls (1e-11 curved), power balance, thread bits, CLI
   doc: [sec:pifa, tab:suites]
   src: [benchmark/pifa/test_conformal.py]
 - id: bench.patch

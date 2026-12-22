@@ -7,7 +7,7 @@ skills: [kg, build-test, accuracy-gate, handbook, ship]
 
 | item | value |
 |---|---|
-| scope | any PR diff; version in CMake, `CITATION.cff`, handbook; tags |
+| scope | any PR diff; version in CMake, `pm_api.f90`, `test_c.c`, `CITATION.cff`, handbook title; tags |
 | start | `kg` read: nodes whose `src` or `doc` the diff touches |
 | done | findings table (file:line, fault, fix); verdict merge or block |
 

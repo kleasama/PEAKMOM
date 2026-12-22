@@ -109,7 +109,8 @@ class Sources(unittest.TestCase):
         E, H = m.fields(np.zeros(m.N), 0.3*UNIT(RH[:4]), 1, [dp])
         E1 = sum(d.field(m.k[1], m.eta[1], 0.3*UNIT(RH[:4]))[0] for d in one)
         self.assertLess(np.abs(E - E1).max(), 1e-14*np.abs(E1).max())
-        for bad in (mo.Dipole([[0, 0, 0], [0, 0, 3.0]], [[1, 0, 0], [1, 0, 0]]), mo.Dipole([0, 0, 0], [1, 0, 0], region=2)):
+        for bad in (mo.Dipole([[0, 0, 0], [0, 0, 3.0]], [[1, 0, 0], [1, 0, 0]]),
+                    mo.Dipole([0, 0, 0], [1, 0, 0], region=2)):
             with self.assertRaisesRegex(ValueError, 'region'):
                 m.rhs([bad])
         with self.assertRaisesRegex(ValueError, 'regions'):                   # no region, no points

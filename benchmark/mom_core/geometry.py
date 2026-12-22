@@ -99,7 +99,8 @@ class Mesh:
         sh = [v for v in self.T[t] if v in self.T[s]]
         pt = [list(self.T[t]).index(v) for v in sh]
         ps = [list(self.T[s]).index(v) for v in sh]
-        return len(sh), tuple(pt + [j for j in range(3) if j not in pt]), tuple(ps + [j for j in range(3) if j not in ps])
+        full = lambda p: tuple(p + [j for j in range(3) if j not in p])
+        return len(sh), full(pt), full(ps)
 
 
 def from_local(order, ul):

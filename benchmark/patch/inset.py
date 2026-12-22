@@ -18,10 +18,10 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, os.pardir, d) for d in ('mom_core', 'mesh_core')]
-import cli                         # noqa: E402
-import engine as en                # noqa: E402
-import model as mo                 # noqa: E402
-import view                        # noqa: E402
+import cli
+import engine as en
+import model as mo
+import view
 
 BOX = (18.0, 16.0, 1.2)
 EPS = 2.2*(1 + 0.02j)              # tan d 0.02, e^{-iwt}

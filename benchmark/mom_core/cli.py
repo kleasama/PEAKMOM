@@ -2,6 +2,8 @@
 import argparse
 import json
 
+import numpy as np
+
 import engine as en
 import report as rp
 
@@ -41,6 +43,7 @@ def header(names):
 
 
 def save_json(path, results, keys):
-    """The keys of each result dict as a JSON list; complex values as [re, im]."""
+    """The keys of each result dict as a JSON list; complex values as [re, im], arrays as lists."""
+    plain = lambda z: z.tolist() if isinstance(z, np.ndarray) else [z.real, z.imag]
     with open(path, 'w') as f:
-        json.dump([{k: r[k] for k in keys} for r in results], f, indent=1, default=lambda z: [z.real, z.imag])
+        json.dump([{k: r[k] for k in keys} for r in results], f, indent=1, default=plain)

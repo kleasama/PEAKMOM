@@ -14,8 +14,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, os.pardir, os.pardir, 'kernel', 'test', 'gen'))
-import accuracy as acc                                                            # noqa: E402
-import reference as ref                                                           # noqa: E402
+import accuracy as acc
+import reference as ref
 
 pm = acc.pm
 CLASSES = ('edge', 'vertex', 'near', 'close', 'far')

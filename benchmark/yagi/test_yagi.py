@@ -15,7 +15,7 @@ try:
 except ImportError:                          # pragma: no cover
     print('yagi: needs gmsh and SciPy, skipped')
     sys.exit(77)
-import wire as wi                            # noqa: E402
+import wire as wi
 
 
 class Wire(unittest.TestCase):

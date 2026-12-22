@@ -4,7 +4,8 @@
          vertex l); port<i> (nv,) vertex indices of port i; port<i>_ab (2, 3) its ends a, b
     json: k0, p, curved; regions [{name, eps, mu}] (region 0: outside); faces [{name, type, plus, minus, ie,
           alpha, law}]; ports [{name, nu, V, ng, faces, load}]; complex as a string '(re+imj)'
-    model(): ports on an interface give a model.Gap, on a sheet (faces given) a model.Feed; loads(): series Z_L (ohm) per port
+    model(): ports on an interface give a model.Gap, on a sheet (faces given) a model.Feed;
+    loads(): series Z_L (ohm) per port
 
     c = Case.from_model(m, gaps); c.write('pifa'); c = read('pifa'); m, gaps = c.model()
 
@@ -21,8 +22,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, os.pardir, 'mom_core'))
-import engine as en                 # noqa: E402
-import model as mo                  # noqa: E402
+import engine as en
+import model as mo
 
 
 def _out(v):
@@ -92,7 +93,8 @@ class Case:
                     ln = np.linalg.norm(t)
                     d = S.P - g.a
                     s = d @ t/ln
-                    hit = (np.linalg.norm(d - np.outer(s, t/ln), axis=1) < 1e-9*ln) & (s > -1e-9*ln) & (s < ln*(1 + 1e-9))
+                    hit = (np.linalg.norm(d - np.outer(s, t/ln), axis=1) < 1e-9*ln) & (s > -1e-9*ln)\
+                        & (s < ln*(1 + 1e-9))
                 else:
                     hit = np.asarray(g.on(S.P), bool)
                 on.append(off + np.flatnonzero(hit))

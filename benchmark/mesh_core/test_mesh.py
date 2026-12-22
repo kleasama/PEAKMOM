@@ -16,15 +16,15 @@ except (ImportError, OSError):
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE] + [os.path.join(HERE, os.pardir, d) for d in ('sphere', 'pifa', 'patch')]
-import case as ca                   # noqa: E402
-import conformal as cf              # noqa: E402
-import inset                        # noqa: E402
-import layered                      # noqa: E402
-import mesh as me                   # noqa: E402
-import model as mo                  # noqa: E402
-import series as se                 # noqa: E402
-import smooth as sm                 # noqa: E402
-from geometry import icosphere      # noqa: E402
+import case as ca
+import conformal as cf
+import inset
+import layered
+import mesh as me
+import model as mo
+import series as se
+import smooth as sm
+from geometry import icosphere
 
 SP = layered.LayeredSphere({})       # coat r 1 (eps 2.5), PEC core r 0.6 (CFIE), plane wave and dipole
 D, W = mo.directions()
@@ -218,7 +218,8 @@ class Corner(unittest.TestCase):
             t = (c.P @ R.T)[c.T[c.label == 0]]
             size = np.linalg.norm(t[:, [1, 2, 0]] - t, axis=2).max(1)
             x, y = t.mean(1)[:, :2].T
-            rim, line = np.minimum(np.minimum(x, 2 - x), np.minimum(y, 2 - y)), np.hypot(x - 1, np.maximum(abs(y - 1) - .5, 0))
+            rim = np.minimum(np.minimum(x, 2 - x), np.minimum(y, 2 - y))
+            line = np.hypot(x - 1, np.maximum(abs(y - 1) - .5, 0))
             self.assertLess(size[line < .02].max(), .06)
             self.assertGreater(size[(rim > .4) & (line > .35)].max(), .2)
             if part == 'low':
@@ -234,7 +235,8 @@ class Corner(unittest.TestCase):
 
 class Layered(unittest.TestCase):
     def test_gmsh(self):
-        """layered.py --mesher gmsh: far error as Table tab:layeredgmsh (flat n 10: 3.9e-2); CLI flags reach the spec."""
+        """layered.py --mesher gmsh: far error as Table tab:layeredgmsh (flat n 10: 3.9e-2); CLI flags reach the
+        spec."""
         r = layered.LayeredSphere(dict(mesher='gmsh', n=10)).run()
         self.assertLess(r['far'], 4.5e-2)
         self.assertGreater(r['N'], 2000)

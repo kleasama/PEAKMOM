@@ -14,10 +14,10 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'mom_core'))
-import orders  # noqa: E402
-from basis import Space  # noqa: E402
-from geometry import Mesh  # noqa: E402
-from solver import pair_blocks  # noqa: E402
+import orders
+from basis import Space
+from geometry import Mesh
+from solver import pair_blocks
 
 CLASSES = ('self', 'edge', 'edge-small', 'vertex', 'near', 'far')
 SHAPES = ('regular', 'skew')

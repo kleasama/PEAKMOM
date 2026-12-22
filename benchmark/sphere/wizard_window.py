@@ -118,7 +118,8 @@ class Wizard(tk.Tk):
                                                                      'grid', 'plane')}
         for i, (k, t, vals) in enumerate((('geo', 'triangles', GEOS), ('p', 'basis degree p', ('1', '2', '3')),
                                           ('order', 'quadrature (0 frozen, -1 fast)', ('0', '-1')),
-                                          ('alpha', 'CFIE alpha', None), ('threads', 'engine and solve threads (0: all)', None),
+                                          ('alpha', 'CFIE alpha', None),
+                                          ('threads', 'engine and solve threads (0: all)', None),
                                           ('grid', 'near-field grid points per side', None),
                                           ('plane', 'near-field plane', ('xz', 'xy')))):
             self.field(f, t, self.adv[k], i, values=vals)

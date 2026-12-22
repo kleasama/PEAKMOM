@@ -14,7 +14,7 @@
   tests: [bench.model_check, bench.pifa_check]
 - id: bench.junctions
   is: edges of different sets (parts, rims); +-1 null-space functions, no line charge per region
-  val: "one row weight per region and function (no line term): equal rows on the halves kept, else the field row alone in a seam set (MFIE, CFIE: 0.32 -> 1.5e-3); dielectric edge of N regions: 1 J + 1 M, not N-1; PS, CPS at an edge that is not plain: half PMCHWT rows, PMCHWT result to 1e-15 (octants level 3: 1.9e-4, was 1.3e-3; PMC disc beside PS caps: true error 7.1e-2, was 0.40)"
+  val: "one row weight per region and function (no line term): equal rows on the halves kept, else the field row alone in a seam set (MFIE, CFIE: 1.5e-3); dielectric edge of N regions: 1 J + 1 M, not N-1; PS, CPS at an edge that is not plain: half PMCHWT rows, PMCHWT result to 1e-15 (octants level 3: 1.9e-4; PMC disc beside PS caps: true error 7.1e-2)"
   doc: [sec:model, eq:junction, eq:jrow, tab:junction, tab:jrow, tab:psmix]
   src: [benchmark/mom_core/junctions.py#_junctions, benchmark/mom_core/junctions.py#_vertices, benchmark/mom_core/junctions.py#_junction_edges,
         benchmark/mom_core/junctions.py#_junction_functions, benchmark/mom_core/junctions.py#_nullspace,
@@ -152,11 +152,11 @@
   tests: [bench.report_check, bench.layered_check, bench.yagi_check, bench.pifa_check, bench.patch_check]
   reuse: true
 - id: bench.cli
-  is: "command line of inset and yagi: --order --threads --json --png --report --phase, Markdown rows, JSON"
+  is: "command line of inset, yagi, conformal: shared options, Markdown rows, JSON"
   doc: [tab:src]
   src: [benchmark/mom_core/cli.py#parser, benchmark/mom_core/cli.py#start, benchmark/mom_core/cli.py#save_json]
   uses: [bench.report, bench.threads]
-  tests: [bench.patch_check, bench.yagi_check]
+  tests: [bench.patch_check, bench.yagi_check, bench.pifa_check]
   reuse: true
 - id: bench.report_check
   is: ctest report; escapes, machine facts, commit state, current vs Mie, missing or failing LaTeX, PDF
@@ -182,7 +182,7 @@
   tests: [bench.model_check, bench.engine_check]
 - id: bench.gram
   is: sparse LU of the real RT Gram applied in engine threads; one right-hand side or stripe row per task
-  val: "2p-CFIE fill 15.3 -> 6.0 s (ico 3, p 1, 4 threads); bits equal for any thread count"
+  val: "2p-CFIE fill 6.0 s (ico 3, p 1, 4 threads); bits equal for any thread count"
   doc: [sec:impedance, eq:ibcP]
   src: [benchmark/mom_core/engine.py#Gram, benchmark/mom_core/engine.c#pmb_gsolve,
         benchmark/mom_core/engine.c#pmb_project, benchmark/mom_core/core.py#_lu]
@@ -190,7 +190,7 @@
   tests: [bench.engine_check]
 - id: bench.identity_pairs
   is: kernel operator needed by an identity term only is requested for same-triangle pairs
-  val: "Z bitwise equal; GIBC EFIE forms pair time -14..-27 % curved p 2, -3..-9 % flat"
+  val: "saves pair time of the GIBC EFIE forms: 14-27 % curved p 2, 3-9 % flat"
   doc: [sec:model]
   src: [benchmark/mom_core/engine.c#coef_ops]
   uses: [bench.engine]
@@ -202,7 +202,7 @@
   tests: [bench.model_check]
 - id: bench.npol
   is: "Stack normal polarisation, reciprocal weights; IBC, GIBC shielding, open, film; closed only"
-  val: "Gram tables per triangle, vectorised triplets, G X D G^-1 cached per build: film ico 3 p 1 term 2.45 -> 1.48 s, Z bitwise"
+  val: "Gram tables per triangle, vectorised triplets, G X D G^-1 cached per build: film ico 3 p 1 term 1.48 s"
   doc: [sec:model, eq:npol, eq:npsheet, tab:npol]
   src: [benchmark/mom_core/media.py#npol, benchmark/mom_core/sheets.py#_npol, benchmark/mom_core/sheets.py#_npsheet,
         benchmark/mom_core/sheets.py#_cavg, benchmark/mom_core/sheets.py#_closed, benchmark/mom_core/sheets.py#_divn,

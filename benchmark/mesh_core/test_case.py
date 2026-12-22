@@ -17,13 +17,13 @@ except ImportError:
 HERE = os.path.dirname(os.path.abspath(__file__))
 B = os.path.join(HERE, os.pardir)
 sys.path[:0] = [HERE] + [os.path.join(B, d) for d in ('mom_core', 'sphere', 'patch', 'pifa')]
-import case as ca                   # noqa: E402
-import conformal                    # noqa: E402
-import engine as en                 # noqa: E402
-import inset                        # noqa: E402
-import layered                      # noqa: E402
-import model as mo                  # noqa: E402
-from geometry import icosphere      # noqa: E402
+import case as ca
+import conformal
+import engine as en
+import inset
+import layered
+import model as mo
+from geometry import icosphere
 
 TMP = tempfile.mkdtemp()
 

@@ -7,21 +7,21 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'mom_core'))
-import accuracy  # noqa: E402
-import callbacks  # noqa: E402
-import near  # noqa: E402
-import orders  # noqa: E402
-import outer  # noqa: E402
-import pifa  # noqa: E402
-import poly  # noqa: E402
-import quad  # noqa: E402
-import rotated  # noqa: E402
-import solver  # noqa: E402
-import touch  # noqa: E402
-import figure  # noqa: E402
-from basis import RT, Space  # noqa: E402
-from geometry import CORNERS, NODES6, from_local, monomials, sphere_mesh  # noqa: E402
-from static import StaticMoments  # noqa: E402
+import accuracy
+import callbacks
+import near
+import orders
+import outer
+import pifa
+import poly
+import quad
+import rotated
+import solver
+import touch
+import figure
+from basis import RT, Space
+from geometry import CORNERS, NODES6, from_local, monomials, sphere_mesh
+from static import StaticMoments
 
 K = 4.5
 
@@ -208,7 +208,8 @@ class TestStatic(unittest.TestCase):
                         self.assertRaises(ValueError, sm.M, d, a, b)        # would need M^d_00, d < -3
                         continue
                     exact = area2*(w @ (s[:, 0]**a*s[:, 1]**b*R**d))
-                    self.assertAlmostEqual(sm.M(d, a, b)[0], exact, delta=1e-10*max(1, abs(exact)), msg=(origin, d, a, b))
+                    self.assertAlmostEqual(sm.M(d, a, b)[0], exact, delta=1e-10*max(1, abs(exact)),
+                                           msg=(origin, d, a, b))
 
     def test_point_in_the_plane_and_on_the_line_of_an_edge(self):
         g, wg = quad.gauss01(30)
@@ -229,7 +230,8 @@ class TestStatic(unittest.TestCase):
                     if a + b + d < -3 and a % 2 == 0 and b % 2 == 0:
                         continue
                     exact = 0.9*(ww @ (s[:, 0]**a*s[:, 1]**b*R**d))
-                    self.assertAlmostEqual(sm.M(d, a, b)[0], exact, delta=1e-9*max(1, abs(exact)), msg=(origin, ht, d, a, b))
+                    self.assertAlmostEqual(sm.M(d, a, b)[0], exact, delta=1e-9*max(1, abs(exact)),
+                                           msg=(origin, ht, d, a, b))
         # edge integral: series and recurrence against a composite rule, r / (near end) from 0 to 1.5
         for ratio in (0.0, 1e-6, 0.1, 0.45, 0.55, 1.5):
             P = np.array([[[0.5, -0.6*ratio*0.5], [1.7, -0.6*ratio*0.5], [1.0, -1.0]]])
@@ -694,7 +696,8 @@ class TestFigure(unittest.TestCase):
             self.assertEqual(text.count('orange!25'), 26)       # plate, short wall, feed strip
             self.assertTrue(text.startswith('\\begin{tikzpicture}') and text.rstrip().endswith('\\end{tikzpicture}'))
             x = np.arange(5.0)
-            figure.plot(os.path.join(d, 'c.tex'), x, [('a', x**2, 'black'), ('b', -x, 'blue,dashed')], 'x', 'y', every=2)
+            figure.plot(os.path.join(d, 'c.tex'), x, [('a', x**2, 'black'), ('b', -x, 'blue,dashed')], 'x', 'y',
+                        every=2)
             text = pathlib.Path(d, 'c.tex').read_text()
             self.assertIn('\\addplot[black] coordinates {(0,0.000)(2,4.000)(4,16.000)};', text)
             self.assertIn('\\addplot[blue,dashed] coordinates {(0,-0.000)(2,-2.000)(4,-4.000)};', text)

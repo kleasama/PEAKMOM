@@ -377,55 +377,36 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         map.  A point on a surface (in the plane of a piece and inside it, or w not an integer): ValueError."""
         if not self._built:
             self.build()
-        X = self.S.x.reshape(self.S.nt, -1, 3)
-        if self.curved:
-            s = np.arange(n + 1)/n
-            I, J = np.meshgrid(np.arange(n + 1), np.arange(n + 1), indexing='ij')
-            ok = I + J <= n
-            uv = np.stack([s[I[ok]], s[J[ok]]], 1)
-            idx = -np.ones((n + 1, n + 1), int)
-            idx[I[ok], J[ok]] = np.arange(ok.sum())
-            sub = [(idx[i, j], idx[i + 1, j], idx[i, j + 1]) for i in range(n) for j in range(n - i)]
-            sub += [(idx[i + 1, j], idx[i + 1, j + 1], idx[i, j + 1]) for i in range(n) for j in range(n - 1 - i)]
-            from geometry import monomials
-            cf = _curved_frame(self.S.x, uv[:1])[0]
-            Y = np.einsum('qm,tmc->tqc', monomials(uv, 2), cf)
-            X = Y[:, np.array(sub)].reshape(-1, 3, 3)
-            rep = len(sub)
-        else:
-            X, rep = X[:, :3], 1
-        pm = []                                                            # (plus, minus) per triangle
+        X, rep = self._pieces(n)
+        pm = []                                                # (plus, minus) per piece
         for S, faces, lab in self.parts:
             fl = np.array([(F.plus, F.minus) for F in faces])
             pm.append(fl[np.zeros(S.nt, int) if lab is None else lab])
-        pm = np.concatenate(pm)
-        pm = np.repeat(pm, rep, axis=0)
-        nreg = len(self.k)
-        sgn = np.zeros((len(X), nreg))
-        for r in range(nreg):
-            sgn[:, r] = (pm[:, 1] == r).astype(float) - (pm[:, 0] == r)
+        pm = np.repeat(np.concatenate(pm), rep, axis=0)
+        sgn = np.stack([(pm[:, 1] == r).astype(float) - (pm[:, 0] == r) for r in range(len(self.k))], 1)
         vol = np.einsum('tc,tc->t', X[:, 0], np.cross(X[:, 1], X[:, 2])) @ sgn/6
-        pts = np.atleast_2d(np.asarray(pts, float))
-        size = np.ptp(X.reshape(-1, 3), 0).max()
-        w = np.zeros((len(pts), nreg))
-        nc = max(1, en.STRIPE//(200*len(X)))
-        for p0 in range(0, len(pts), nc):
-            a = X[None] - pts[p0:p0 + nc, None, None]                     # (np, nt, 3, 3)
-            la = np.linalg.norm(a, axis=3)
-            num = np.einsum('ptc,ptc->pt', a[:, :, 0], np.cross(a[:, :, 1], a[:, :, 2]))
-            den = (la[..., 0]*la[..., 1]*la[..., 2] + np.einsum('ptc,ptc->pt', a[:, :, 0], a[:, :, 1])*la[..., 2]
-                   + np.einsum('ptc,ptc->pt', a[:, :, 1], a[:, :, 2])*la[..., 0]
-                   + np.einsum('ptc,ptc->pt', a[:, :, 2], a[:, :, 0])*la[..., 1])
-            on = ((np.abs(num) <= 1e-9*la.prod(-1)) & (den <= 0)) | (la.min(-1) <= 1e-9*size)   # in a piece, at a node
-            if on.any():
-                raise ValueError('region: a point on a surface')
-            w[p0:p0 + nc] = 2*np.arctan2(num, den) @ sgn/(4*np.pi)
+        w = _winding(np.atleast_2d(np.asarray(pts, float)), X, sgn)
         if np.abs(w - np.round(w)).max(initial=0) > 1e-6:
             raise ValueError('region: a point on a surface')
         inside = np.round(w) == np.where(vol > 0, 1, 0)
         if (inside.sum(1) > 1).any():
             raise ValueError('region: regions overlap')
         return np.where(inside.any(1), inside.argmax(1), -1)
+
+    def _pieces(self, n):
+        """Corners (m, 3, 3) of the flat pieces of all triangles (curved: n x n each) and pieces per triangle."""
+        if not self.curved:
+            return self.S.x.reshape(self.S.nt, -1, 3)[:, :3], 1
+        I, J = np.meshgrid(np.arange(n + 1), np.arange(n + 1), indexing='ij')
+        ok = I + J <= n
+        s = np.arange(n + 1)/n
+        uv = np.stack([s[I[ok]], s[J[ok]]], 1)
+        idx = -np.ones((n + 1, n + 1), int)
+        idx[I[ok], J[ok]] = np.arange(ok.sum())
+        sub = [(idx[i, j], idx[i + 1, j], idx[i, j + 1]) for i in range(n) for j in range(n - i)]
+        sub += [(idx[i + 1, j], idx[i + 1, j + 1], idx[i, j + 1]) for i in range(n) for j in range(n - 1 - i)]
+        Y = np.einsum('qm,tmc->tqc', monomials(uv, 2), _curved_frame(self.S.x, uv[:1])[0])
+        return Y[:, np.array(sub)].reshape(-1, 3, 3), len(sub)
 
     def currents(self, x, r):
         """J, M per triangle function (n,) of the currents that radiate in region r, on its identity surface."""
@@ -473,6 +454,26 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         for s in sources:
             E, H = s._add_fields(self, r, pts, E, H)
         return E, H
+
+
+def _winding(pts, X, sgn):
+    """Winding numbers (np, nr) at pts of the triangles X (m, 3, 3) with signs sgn (m, nr): solid angles over 4 pi.
+    A point in a triangle or at a node: ValueError."""
+    size = np.ptp(X.reshape(-1, 3), 0).max()
+    w = np.zeros((len(pts), sgn.shape[1]))
+    nc = max(1, en.STRIPE//(200*len(X)))
+    for p0 in range(0, len(pts), nc):
+        a = X[None] - pts[p0:p0 + nc, None, None]              # (np, m, 3, 3)
+        la = np.linalg.norm(a, axis=3)
+        num = np.einsum('ptc,ptc->pt', a[:, :, 0], np.cross(a[:, :, 1], a[:, :, 2]))
+        den = (la[..., 0]*la[..., 1]*la[..., 2] + np.einsum('ptc,ptc->pt', a[:, :, 0], a[:, :, 1])*la[..., 2]
+               + np.einsum('ptc,ptc->pt', a[:, :, 1], a[:, :, 2])*la[..., 0]
+               + np.einsum('ptc,ptc->pt', a[:, :, 2], a[:, :, 0])*la[..., 1])
+        on = ((np.abs(num) <= 1e-9*la.prod(-1)) & (den <= 0)) | (la.min(-1) <= 1e-9*size)
+        if on.any():
+            raise ValueError('region: a point on a surface')
+        w[p0:p0 + nc] = 2*np.arctan2(num, den) @ sgn/(4*np.pi)
+    return w
 
 
 ROWS = {'field': Model._rows_field, 'gram': Model._rows_gram, 'sheet': Model._rows_sheet}   # row kind -> rows

@@ -15,10 +15,10 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core')]
-import engine as en                 # noqa: E402
-import model as mo                  # noqa: E402
-import report as rp                 # noqa: E402
-import series as se                 # noqa: E402
+import engine as en
+import model as mo
+import report as rp
+import series as se
 
 def UNIT(m):
     """Points m (n, 3) onto the unit sphere."""

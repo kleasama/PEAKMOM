@@ -12,8 +12,8 @@ except ImportError:
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'sphere')]
-import model as mo                  # noqa: E402
-from geometry import icosphere      # noqa: E402
+import model as mo
+from geometry import icosphere
 
 P, T = icosphere(1)
 UNIT = (lambda m: m/np.linalg.norm(m, axis=1)[:, None])

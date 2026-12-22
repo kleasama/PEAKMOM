@@ -37,8 +37,10 @@ class Impedance(unittest.TestCase):
         4e-15), sets J, J, M, M.  On a closed sheet (one region): each side sees Zs, Z = diag(Zs, Zs) (bitwise);
         against the impedance-sphere series < 3e-3 (1.6e-3)."""
         zs, F = 150 - 150j, []
-        for face, media in ((mo.Face('GIBC', 0, -1, law=zs), [(1, 1)]), (mo.Face('GIBC', 0, 1, law=zs), [(1, 1), (3, 1)]),
-                            (mo.Face('GIBC', 0, 0, law=zs), [(1, 1)]), (mo.Face('GIBC', 0, 0, law=np.diag([zs, zs])), [(1, 1)])):
+        for face, media in ((mo.Face('GIBC', 0, -1, law=zs), [(1, 1)]),
+                            (mo.Face('GIBC', 0, 1, law=zs), [(1, 1), (3, 1)]),
+                            (mo.Face('GIBC', 0, 0, law=zs), [(1, 1)]),
+                            (mo.Face('GIBC', 0, 0, law=np.diag([zs, zs])), [(1, 1)])):
             m = mo.Model(self.k0, media)
             m.add(self.S, face)
             F.append(self.far(m)[1])
@@ -98,7 +100,8 @@ class Impedance(unittest.TestCase):
         x, _ = self.far(m, [PW], Z)
         self.assertLess(rel(m.fields(x, pin, 1)[0], shell([PW]).fields(pin)[0]), 3e-3)
         self.assertLess(rel(self.far(m, [dip], Z)[1], shell([dip]).far(RH)), 3e-3)
-        rA, pA, rB, pB = np.array([1.2, 0.9, 1.0]), np.array([1., 0, 1]), np.array([0.2, 0.1, 0.3]), np.array([0, 1., 1])
+        rA, pA = np.array([1.2, 0.9, 1.0]), np.array([1., 0, 1])
+        rB, pB = np.array([0.2, 0.1, 0.3]), np.array([0, 1., 1])
         for st, med in ((mo.Stack([(1, 1, 100.0, 0.01)]), (1, 1)),
                         (mo.Stack([(1, 1, 50.0, 0.02), (4.0, 2.0, 0.0, 0.03)]), (2, 1))):
             m = mo.Model(k0, [(1, 1), med])
@@ -163,8 +166,9 @@ class Impedance(unittest.TestCase):
 
     def test_npol_faces(self):
         """EFIE Stack faces against the exact shell (Eq. npol): closed coat mu 4 or eps 2 + 0.2i, t 0.05 (GIBC face,
-        de-embedded) < 1.2e-2 (3.4e-3, 6.9e-3; TL sheet without the terms 0.11, 0.20); coat eps 2 + 0.2i on PEC (IBC face) < 5e-3 (3.4e-3); the IBC face with the field on its minus
-        side = the plus-side face (1e-10).  Impedance metal with a rim: no correction."""
+        de-embedded) < 1.2e-2 (3.4e-3, 6.9e-3; TL sheet without the terms 0.11, 0.20); coat eps 2 + 0.2i on
+        PEC (IBC face) < 5e-3 (3.4e-3); the IBC face with the field on its minus side = the
+        plus-side face (1e-10).  Impedance metal with a rim: no correction."""
         t = 0.05
         for lay in ((1, 4, 0, t), (2 + 0.2j, 1, 0, t)):
             m = mo.Model(self.k0, [(1, 1), (1, 1)])
@@ -191,9 +195,10 @@ class Impedance(unittest.TestCase):
         """Open sheet (same region on both sides): total J and M (Eq. gstc).  Closed sheet against the series:
         Z = R (resistive), Z matrix of an asymmetric lossy stack (one-J model off by 0.35), bounds 1.5 times the
         measured 1.26e-3, 1.25e-3.  Closed Stack sheet, Eq. (npsheet): the stack against the exact shell 7.1e-4
-        (TL 4.5e-2); films t 0.01 eps 2 + 0.2i, mu 4: 9.5e-3, 5.1e-3 (mesh-limited; TL 0.22, 0.13); lossless film: optical
-        theorem 4.3e-4 (sca of second order in the film); e-dipole at r 1.6: 2.2e-2 (TL 0.15).  Open lossless asymmetric cap (rim: no correction):
-        optical theorem and reciprocity (measured 1e-15); beside a lossless EFIE IBC sphere (r 0.4; RT M) 1.2e-6,
+        (TL 4.5e-2); films t 0.01 eps 2 + 0.2i, mu 4: 9.5e-3, 5.1e-3 (mesh-limited; TL 0.22, 0.13); lossless film:
+        optical theorem 4.3e-4 (sca of second order in the film); e-dipole at r 1.6: 2.2e-2 (TL 0.15).  Open
+        lossless asymmetric cap (rim: no correction): optical theorem and reciprocity (measured 1e-15);
+        beside a lossless EFIE IBC sphere (r 0.4; RT M) 1.2e-6,
         1.2e-5 = the sphere alone.  Beside a CFIE IBC core (r 0.6, 150 - 150i): = the EFIE core < 1.2e-3 (5.5e-4;
         core alone 5.6e-4).  Junction edge and gap refused."""
         st = mo.Stack([(6, 2, 0, 0.08), (1, 1, 300, 0.004)])

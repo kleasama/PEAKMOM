@@ -23,10 +23,10 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import case as ca                   # noqa: E402
-import model as mo                  # noqa: E402
-import smooth as sm                 # noqa: E402
-import topology as tp               # noqa: E402
+import case as ca
+import model as mo
+import smooth as sm
+import topology as tp
 
 FACE = dict(type='PEN', plus=0, minus=-1, ie=None, alpha=0.5, law=None)     # ie None: first of model.IES
 

@@ -7,11 +7,11 @@ import time
 import numpy as np
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, d) for d in ('sphere', 'mom_core')]
-import mie  # noqa: E402
-import orders  # noqa: E402
-import solver  # noqa: E402
-from basis import Space  # noqa: E402
-from geometry import sphere_mesh  # noqa: E402
+import mie
+import orders
+import solver
+from basis import Space
+from geometry import sphere_mesh
 
 RHAT, UHAT = mie.cuts()
 

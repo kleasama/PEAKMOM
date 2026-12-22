@@ -6,7 +6,7 @@ The point can be in the plane of P (w = 0) if it is not on P, and on the line of
 """
 import numpy as np
 
-SERIES_U = 0.2                                    # edge series, eq:cv-jdown second line if r^2 < SERIES_U R^2 at the near end
+SERIES_U = 0.2                        # edge series, eq:cv-jdown second line if r^2 < SERIES_U R^2 at the near end
 SERIES_TERMS = 24                                 # 0.2^24 < 1e-16
 
 

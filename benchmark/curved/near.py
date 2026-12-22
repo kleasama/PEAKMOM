@@ -161,7 +161,8 @@ def potentials(space, s, x, k, Q=(1, 2), n_rem=(8, 8), grad=True):
     Q1 = Qm[:, :K.shape[1]]
     F = np.einsum('bm,bmac->bac', Q1, K[..., :3])
     YxF = np.einsum('bm,bmac->bac', Qm, space.YxF[s])
-    dPhi = -(np.einsum('bm,bmac->bac', Qm, space.Ydiv[s]) - x[:, None]*np.einsum('bm,bma->ba', Q1, K[..., 3])[..., None])
+    dPhi = -(np.einsum('bm,bmac->bac', Qm, space.Ydiv[s])
+             - x[:, None]*np.einsum('bm,bma->ba', Q1, K[..., 3])[..., None])
     C = -(YxF - np.cross(x[:, None], F))
     return A, Phi, dPhi, C
 

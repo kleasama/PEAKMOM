@@ -9,11 +9,11 @@ scripts: handbook chapter "Build, test, validation".
 |---|---|
 | commit | `<area>: <summary>`, lower case (`kernel`, `fix`, `perf`, `test`, `build`, `ci`, `validation`, `docs`, `release`); body: mechanism and measured effect; no co-author lines or other trailers |
 | Fortran | modules private by default; routines `pure` except the API layer; scalars by `value`; one contract comment per routine |
-| format | 90 columns; warnings are errors |
+| format | Fortran 90 columns, Python 120; warnings are errors |
 | Python | `ruff check .` (rules in `pyproject.toml`) |
 | tests | each fix adds a regression test in `kernel/test/test_<theme>.f90` that fails on the old source; coverage of `kernel/src` ≥ 95 % (`make coverage`) |
 | results | no accuracy or performance regression; `instr.py --compare benchmark/gates/instr.json` (0.5 % gate), then `bench.py` |
-| docs | `peakmom.tex`, rebuilt `peakmom.pdf` and `README.md` in the same commit; during the clean-up waves only wave 4a rebuilds the PDF |
+| docs | `peakmom.tex`, rebuilt `peakmom.pdf` and `README.md` in the same commit |
 | graph | `kg/` nodes match code and handbook; `python3 kg/check.py` (CI job `linux`) |
 
 ## Pull requests

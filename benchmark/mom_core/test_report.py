@@ -15,7 +15,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'sphere')]
-import report as rp                    # noqa: E402
+import report as rp
 
 PLOTS = importlib.util.find_spec('matplotlib')
 
@@ -98,8 +98,8 @@ class Current(unittest.TestCase):
 
     @unittest.skipUnless(PLOTS, 'no matplotlib')
     def test_arrows(self):
-        """Arrows of a z-directed current on a sphere: along J, tangent, apart, none where J(t) = 0; colour scale; view from
-        the side of the current."""
+        """Arrows of a z-directed current on a sphere: along J, tangent, apart, none where J(t) = 0; colour scale; view
+        from the side of the current."""
         import view
         from geometry import icosphere
         from matplotlib.figure import Figure

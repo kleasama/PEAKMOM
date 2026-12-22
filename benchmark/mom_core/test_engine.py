@@ -14,9 +14,9 @@ except ImportError:
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'sphere')]
-import engine as en                 # noqa: E402
-from engine import pm               # noqa: E402
-from geometry import icosphere      # noqa: E402
+import engine as en
+from engine import pm
+from geometry import icosphere
 
 K = 1.3 + 0.05j
 UNIT = (lambda m: m/np.linalg.norm(m, axis=1)[:, None])
@@ -376,7 +376,8 @@ class Fill(unittest.TestCase):
         st = np.zeros((S.N, 1), complex, order='F')
         en.fill(np.zeros_like(Z), S, [K], sl, c, Z2=st, cmap=cmap)
         self.assertTrue(np.array_equal(st[:, 0], Z2[:, 7]))
-        for bad in (dict(cmap=np.arange(S.N - 1)), dict(cmap=np.arange(S.N), Z2=np.zeros((S.N, 2), complex, order='F'))):
+        for bad in (dict(cmap=np.arange(S.N - 1)),
+                    dict(cmap=np.arange(S.N), Z2=np.zeros((S.N, 2), complex, order='F'))):
             with self.assertRaises(ValueError):
                 en.fill(Y, S, [K], sl, c, **{'Z2': st, **bad})
 
@@ -504,7 +505,7 @@ class Threads(unittest.TestCase):
                 self.assertEqual(set(en.blas().values()), {n})
                 self.assertIn(f'engine {n}, numpy OpenBLAS {n}', en.thread_note(n))
             t = en.threads(0)
-            self.assertEqual(t, os.cpu_count() if not hasattr(os, 'sched_getaffinity') else len(os.sched_getaffinity(0)))
+            self.assertEqual(t, len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else os.cpu_count())
             self.assertEqual(set(en.blas().values()), {t})
         finally:
             en.threads(0)

@@ -15,5 +15,4 @@ description: Edit the PEAKMOM handbook docs/peakmom.tex and keep it equal to cod
 | sync | every code diff has its doc diff: orders, status codes, source map (`tab:src`), suites (`tab:suites`) |
 
 Build: `cd docs && latexmk -pdf -halt-on-error -outdir=build peakmom.tex` (CI: `manual.yml`). Copy `build/peakmom.pdf` to `docs/peakmom.pdf` and commit it.
-Clean-up waves: only wave 4a rebuilds the PDF.
 Then run `python3 kg/check.py`.

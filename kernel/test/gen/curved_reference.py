@@ -15,18 +15,19 @@ import sys
 
 import numpy as np
 
-sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, 'benchmark', d)
+BENCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), *[os.pardir]*3, 'benchmark')
+sys.path[:0] = [os.path.join(BENCH, d)
                 for d in ('curved', 'mom_core')]
-import callbacks                 # noqa: E402
-import rotated                   # noqa: E402
-import orders                    # noqa: E402
-import solver                    # noqa: E402
-from basis import Space          # noqa: E402
-from geometry import Mesh        # noqa: E402
-from near import _tested, near_blocks     # noqa: E402
-from quad import tri_rule        # noqa: E402
-from solver import far_blocks    # noqa: E402
-from touch import touch_blocks   # noqa: E402
+import callbacks
+import rotated
+import orders
+import solver
+from basis import Space
+from geometry import Mesh
+from near import _tested, near_blocks
+from quad import tri_rule
+from solver import far_blocks
+from touch import touch_blocks
 
 VT = np.array([0.1, -0.2, 0.3, 1.2, 0.1, 0.25, 0.35, 0.9, 0.6]).reshape(3, 3)
 VS = np.array([2.6, 1.1, -0.9, 3.4, 1.9, -1.0, 2.9, 1.2, -0.1]).reshape(3, 3)

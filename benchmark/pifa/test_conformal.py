@@ -9,7 +9,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import conformal as cf                # noqa: E402
+import conformal as cf
 
 # Zin (ohm), size 0.1: prototype solver with library blocks per pair (curved entry; flat: flat mid nodes)
 PROTO = {(1, True): 10.220939430101657 + 8.830006356826507j, (1, False): 11.040940133173725 + 10.12430513601754j,

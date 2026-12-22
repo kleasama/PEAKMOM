@@ -5,6 +5,8 @@ exact weights on a rule.  Near points: extraction with a Taylor polynomial of th
 point u0 (degree t in the factor 1/|J1 x J2|); the rule takes kernel x exact weight - series x polynomial.
 Blocks as the planar NXRWG source: no line charge on the source edges.
 """
+import math
+
 import numpy as np
 
 import poly
@@ -130,7 +132,7 @@ class Rotated:
         f = np.zeros((p + 1, p + 1, self.fh.shape[1], 2, len(s)))
         for i in range(p + 1):
             for j in range(p + 1 - i):
-                f[i, j] = np.moveaxis(self._fh(u0, i, j), 0, -1)/(np.prod(np.arange(1, i + 1))*np.prod(np.arange(1, j + 1)))
+                f[i, j] = np.moveaxis(self._fh(u0, i, j), 0, -1)/(math.factorial(i)*math.factorial(j))
         f1, f2 = f[:, :, :, :1], f[:, :, :, 1:]
         D = p + 3 + t
         num = _mul(f1, _mul(g11, j2, 3) - _mul(g12, j1, 3), D) + _mul(f2, _mul(g12, j2, 3) - _mul(g22, j1, 3), D)

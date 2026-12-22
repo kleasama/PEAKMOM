@@ -14,8 +14,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, os.pardir, os.pardir, 'kernel'), HERE]
-import peakmom as pm                               # noqa: E402
-from rt import RT, edge_dof, nodes, physical       # noqa: E402
+import peakmom as pm
+from rt import RT, edge_dof, nodes, physical
 
 _P, _I, _D, _L = ct.c_void_p, ct.c_int, ct.c_double, ct.c_long
 OPS = dict(L=1, nL=2, K=4, nK=8)
@@ -77,7 +77,8 @@ def _openblas():
                 lib = ct.CDLL(path)
                 for p, q in (('scipy_openblas_', '64_'), ('scipy_openblas_', ''), ('openblas_', '')):
                     if hasattr(lib, p + 'set_num_threads' + q):
-                        _BLAS.append((mod, getattr(lib, p + 'get_num_threads' + q), getattr(lib, p + 'set_num_threads' + q)))
+                        _BLAS.append((mod, getattr(lib, p + 'get_num_threads' + q),
+                                      getattr(lib, p + 'set_num_threads' + q)))
                         break
                 else:
                     continue

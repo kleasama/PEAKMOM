@@ -66,8 +66,8 @@ Contributors: `CONTRIBUTING.md`.
 
 ## Benchmarks and examples
 
-`benchmark/` (see `benchmark/README.md`): tutorial examples in five languages, sphere and PIFA benchmarks
-against reference solutions, CI gates, and the Python prototype of the curved routes. `docs/tutorial.html`:
+`benchmark/` (see `benchmark/README.md`): tutorial examples in five languages, sphere, PIFA, patch and Yagi
+benchmarks against reference solutions, CI gates, and the Python prototype of the curved routes. `docs/tutorial.html`:
 interactive steps of the five pair classes (open in a browser).
 
 ## Licence
