@@ -1,0 +1,171 @@
+"""Model: fill against per-surface engine blocks, thread bits, cores against the series, stripes, Gram.  ctest model_core."""
+import itertools
+import unittest
+
+import numpy as np
+
+from testlib import P, PW, RH, T, UNIT, rel, solve     # first: skip, paths
+import engine as en
+import model as mo
+import series as se
+from geometry import icosphere
+from sheets import _dense
+
+
+class Fill(unittest.TestCase):
+    def test_pmchwt_equals_blocks(self):
+        """Two interfaces, the outer at level 2 (several row chunks): the region fill equals the PMCHWT assembled
+        from engine.block calls; 1 and 3 threads bitwise."""
+        k0, med = 1.1, [(1, 1), (2.0 + 0.1j, 1.2), (3.0, 1)]
+        Sa, Sb = en.flat(*icosphere(2), 1), en.flat(0.6*P, T, 1)
+        m = mo.Model(k0, med)
+        m.add(Sa, mo.Face('PEN', 0, 1))
+        m.add(Sb, mo.Face('PEN', 1, 2))
+        m.build()
+        Z = [np.zeros((m.N, m.N), complex, order='F') for _ in range(2)]
+        for z, n in zip(Z, (1, 3)):
+            en.fill(z, m.S, m.k, m.slots, m.coef, 0, n)
+        self.assertTrue(np.array_equal(*Z))
+        Z = Z[0]
+        e = [x/mo.ETA0 for x in m.eta]
+        na, nb = Sa.N, Sb.N
+        W = np.zeros_like(Z)
+        o = [0, na, 2*na, 2*na + nb, 2*na + 2*nb]
+
+        def T_(r, A, B, ra, ca, sg):
+            """sg [ eta L, K; -K, L/eta ] of region r between surfaces A (rows ra) and B (cols ca)."""
+            for (i, j), c in {(0, 0): dict(L=e[r]), (0, 1): dict(K=1), (1, 0): dict(K=-1), (1, 1): dict(L=1/e[r])}.items():
+                c = {key: sg*v for key, v in c.items()}
+                blk = np.zeros((A.N, B.N), complex, order='F')
+                en.block(blk, A, B, m.k[r], **c)
+                W[o[ra + i]:o[ra + i + 1], o[ca + j]:o[ca + j + 1]] += blk
+        T_(0, Sa, Sa, 0, 0, 1)
+        T_(1, Sa, Sa, 0, 0, 1)
+        T_(1, Sa, Sb, 0, 2, -1)
+        T_(1, Sb, Sa, 2, 0, -1)
+        T_(1, Sb, Sb, 2, 2, 1)
+        T_(2, Sb, Sb, 2, 2, 1)
+        self.assertLess(np.abs(Z - W).max(), 1e-13*np.abs(W).max())
+
+    def test_errors(self):
+        m = mo.Model(1.0, [(1, 1)])
+        m.add(en.flat(P, T, 1), mo.Face('PEC'))
+        with self.assertRaises(ValueError):
+            m.add(en.flat(P, T, 2), mo.Face('PEC'))
+        with self.assertRaises(ValueError):
+            mo.Face('PEN', 0, -1)
+        m.build()
+        with self.assertRaises(ValueError):
+            en.fill(np.zeros((2, 2), complex), m.S, m.k, m.slots, m.coef)
+
+
+class Cores(unittest.TestCase):
+    """Sphere on curved p = 2 against the series: every core form, a dipole of each kind."""
+
+    def test_cores(self):
+        k0 = 1.3
+        S = en.curved(P, T, 2, UNIT)
+        src = [PW, mo.Dipole([0, 1.6, 0], [1, 0, 1], 'e', 1/mo.ETA0, region=0),
+               mo.Dipole([1.5, 0, 0.5], [0, 1, 0], 'm', 1.0, region=0)]
+        for kind, form in (('PEC', 'EFIE'), ('PEC', 'MFIE'), ('PEC', 'CFIE'), ('PMC', 'EFIE'), ('PMC', 'MFIE'),
+                           ('PMC', 'CFIE')):
+            m = mo.Model(k0, [(1, 1)])
+            m.add(S, mo.Face(kind, 0, -1, form, 0.3))
+            F = solve(m, src)[1]
+            Fr = se.Layered(k0, [1.0], [(1, 1)], kind.lower(), src).far(RH)
+            self.assertLess(rel(F, Fr), 3e-3, (kind, form))
+
+
+class Matrices(unittest.TestCase):
+    """Fill stripes, Gram tables, triplets."""
+    k0, S = 1.3, en.curved(P, T, 2, UNIT)
+
+    def test_stripes(self):
+        """fill in stripes of 100 kB against one stripe: Z to 1e-12 (rounding; measured 2e-15) for the projected m
+        (CFIE two-port wall; row stripes), for the sheet mean fields beside a projected m (closed Stack sheet,
+        CFIE opaque core; row stripes) and for the sheet alone (column stripes).  Python peak memory beside Z in
+        a warm fill: < 0.3 Z in stripes (measured 0.05 to 0.16), > 1 Z in one stripe (the second matrix)."""
+        import tracemalloc
+        P2, T2 = icosphere(2)
+        S2, sheet = en.flat(P2, T2, 1), mo.Face('GIBC', 0, 0, law=mo.Stack([(2, 1, 0, 0.02)]))
+        core = (en.flat(0.6*P, T, 1), mo.Face('GIBC', 0, -1, 'CFIE', law=150 - 150j))
+        cases = ([(S2, mo.Face('GIBC', 0, 1, 'CFIE', 0.3, law=mo.Stack([(6, 2, 0, 0.08), (1, 1, 300, 0.004)])))],
+                 [(S2, sheet), core], [(S2, sheet)])
+        keep = en.STRIPE
+        try:
+            for parts in cases:
+                Z, extra = [], []
+                for en.STRIPE in (1 << 40, 100000):
+                    m = mo.Model(1.3, [(1, 1), (2, 1)])
+                    for S, face in parts:
+                        m.add(S, face)
+                    m.fill()                                              # Gram tables and LU cached
+                    tracemalloc.start()
+                    Z.append(m.fill())
+                    extra.append(tracemalloc.get_traced_memory()[1]/Z[-1].nbytes - 1)
+                    tracemalloc.stop()
+                self.assertGreater(len(list(m._stripes(0))), 20)
+                self.assertLess(np.abs(Z[1] - Z[0]).max(), 1e-12*np.abs(Z[0]).max())
+                self.assertTrue(extra[0] > 1 and extra[1] < 0.3, extra)
+        finally:
+            en.STRIPE = keep
+
+    def test_gram(self):
+        """Gram and mixed Gram by quadrature equal the kernel identity terms on strongly curved and on flat
+        triangles (1e-13); div-div Gram: symmetric, positive semi-definite, rank p (p + 1)/2 (div RT(p) =
+        P_{p-1})."""
+        for p, curved in itertools.product((1, 2, 3), (True, False)):
+            S = (en.curved(0.7*P + 0.1, T, p, lambda x: 0.1 + 0.7*UNIT((x - 0.1)/0.7)) if curved
+                 else en.flat(0.7*P + 0.1, T, p))
+            m = mo.Model(self.k0, [(1, 1)])
+            m.add(S, mo.Face('PEC'))
+            m.build()
+            tri = np.arange(0, S.nt, 9)
+            G, X, D = m._gram_tri(tri)
+            for d in D:
+                ev = np.linalg.eigvalsh(d)
+                self.assertTrue(np.allclose(d, d.T) and ev.min() > -1e-12*ev.max())
+                self.assertEqual(int(np.sum(ev > 1e-10*ev.max())), p*(p + 1)//2)
+            ident = np.arange(1, m.nbf + 1, dtype=np.int32)[None]
+            for i, t in enumerate(tri):
+                St = en.Surface(S.x[t:t + 1], S.tab if curved else S.tab[t:t + 1], ident, m.nbf, p, curved, S.fam)
+                for R, kw in ((G[i], dict(nK=0, inK=1)), (X[i], dict(K=0, iK=1))):
+                    z = np.zeros((m.nbf, m.nbf), complex, order='F')
+                    en.block(z, St, St, 1.0, **kw)
+                    np.testing.assert_allclose(z.real, R, atol=1e-13*np.abs(R).max())
+
+    def test_triplets(self):
+        """_gmat (array triplets) equals a loop over the slot-row pairs on one triangle (1e-15) for all set
+        pairs and q: film disc at a 3-region edge (sets share part of their triangles), plus a copy of one set
+        with a second slot row on two triangles (a junction row, _jslot)."""
+        import copy
+        import octants as oc
+        Ps, Ts = oc.octasphere(1)
+        up = Ps[Ts].mean(1)[:, 2] > 0
+        m = mo.Model(2.0, [(1, 1), (2.5, 1), (4, 1)])
+        for t, r in ((Ts[up], 1), (Ts[~up], 2)):
+            m.add(en.flat(Ps, t, 1), mo.Face('PEN', 0, r))
+        for su, sv in itertools.product((1, -1), (1, -1)):
+            m.add(en.flat(*oc.quarter(2, 1, su, sv), 1), mo.Face('GIBC', 1, 2, law=mo.Stack([(6, 1, 0, 0.02)])))
+        m.build()
+        sets = [A for A in m.sets if A.tri is not None]
+        B = copy.copy(sets[-1])
+        r = np.flatnonzero((B.dof != 0).any(1))[[0, -1]]
+        B.tri, B.dof = np.r_[B.tri, B.tri[r]], np.vstack([B.dof, -B.dof[r[::-1]]])
+        sets.append(B)
+        self.assertTrue(len(np.unique(B.tri)) < len(B.tri))
+        for A, C, q in itertools.product(sets, sets, range(3)):
+            M, ca, cc = m._gmat(A, C, q)
+            (_, ia, sa), (_, ic, sc) = m._space(A), m._space(C)
+            ref = np.zeros((len(ca), len(cc)))
+            tab = m._tables(A.tri)[q]
+            for i, j in itertools.product(range(len(A.tri)), range(len(C.tri))):
+                if A.tri[i] == C.tri[j]:
+                    for a, b in itertools.product(range(m.nbf), range(m.nbf)):
+                        if ia[i, a] >= 0 and ic[j, b] >= 0:
+                            ref[ia[i, a], ic[j, b]] += sa[i, a]*sc[j, b]*tab[A.tri[i], a, b]
+            np.testing.assert_allclose(_dense(M).real, ref, atol=1e-15*max(1, np.abs(ref).max()))
+
+
+if __name__ == '__main__':
+    unittest.main()

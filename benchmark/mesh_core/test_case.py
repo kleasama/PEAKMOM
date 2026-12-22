@@ -16,7 +16,7 @@ except ImportError:
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 B = os.path.join(HERE, os.pardir)
-sys.path[:0] = [HERE] + [os.path.join(B, d) for d in ('mom_core', 'sphere', 'patch', 'pifa', 'curved')]
+sys.path[:0] = [HERE] + [os.path.join(B, d) for d in ('mom_core', 'sphere', 'patch', 'pifa')]
 import case as ca                   # noqa: E402
 import conformal                    # noqa: E402
 import engine as en                 # noqa: E402

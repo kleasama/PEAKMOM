@@ -13,7 +13,7 @@ import tempfile
 import numpy as np
 
 B = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir)
-PATHS = [os.path.join(B, os.pardir, 'kernel'), os.path.join(B, 'curved')]
+PATHS = [os.path.join(B, os.pardir, 'kernel'), os.path.join(B, 'mom_core')]
 CHILD = """import sys, numpy as np
 sys.path[:0] = sys.argv[1:3]
 import peakmom as pm

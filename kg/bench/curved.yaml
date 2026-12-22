@@ -1,10 +1,10 @@
-# benchmark/curved: Python prototype of the curved pair classes (p = 1 to 3), not in the library.
+# benchmark/curved (basis, geometry, quad: mom_core): Python prototype of the curved pair classes (p = 1 to 3), not in the library.
 # The library is tested against it (kg/verify/curved.yaml).
 - id: curved.proto.geom
   is: 6-node quadratic triangle y(u), tangents, Hessian; RT degree p by Piola; icosphere mesh
   doc: [sec:cv-geom, eq:cv-map, eq:cv-piola, eq:cv-block]
-  src: [benchmark/curved/geometry.py#Mesh, benchmark/curved/geometry.py#from_local, benchmark/curved/basis.py#Space,
-        benchmark/curved/basis.py#RT]
+  src: [benchmark/mom_core/geometry.py#Mesh, benchmark/mom_core/geometry.py#from_local, benchmark/mom_core/basis.py#Space,
+        benchmark/mom_core/basis.py#RT]
   uses: [bench.rt]
 - id: curved.proto.frame
   is: R^2 exact degree-4 polynomial about u0; flat projection plus Newton steps; centred
@@ -39,7 +39,7 @@
 - id: curved.proto.touch
   is: self, edge, vertex blocks by Sauter-Schwab relative rules; regular shapes only
   doc: [sec:cv-touch, eq:cv-touch, alg:cv-touch]
-  src: [benchmark/curved/touch.py#touch_blocks, benchmark/curved/quad.py#rule_edge]
+  src: [benchmark/curved/touch.py#touch_blocks, benchmark/mom_core/quad.py#rule_edge]
   uses: [curved.proto.geom, route.touch]
 - id: curved.proto.orders
   is: frozen prototype orders by class, kd, r, p; accuracy corpus of random pairs per class

@@ -1,0 +1,201 @@
+"""Junction edges: triangles of different sets meet; +-1 functions without line charge, their rows."""
+import numpy as np
+
+from faces import Face, _Set
+
+
+def _nullspace(rows, n):
+    """+-1 basis of the null space of the integer matrix rows (m, n), by exact rational elimination."""
+    from fractions import Fraction
+    A = [[Fraction(v) for v in r] for r in rows if any(r)]
+    piv, i = [], 0
+    for j in range(n):
+        k = next((k for k in range(i, len(A)) if A[k][j] != 0), None)
+        if k is None:
+            continue
+        A[i], A[k] = A[k], A[i]
+        A[i] = [v/A[i][j] for v in A[i]]
+        for k in range(len(A)):
+            if k != i and A[k][j] != 0:
+                A[k] = [x - A[k][j]*y for x, y in zip(A[k], A[i])]
+        piv.append(j)
+        i += 1
+    out = []
+    for f in (j for j in range(n) if j not in piv):
+        v = [Fraction(0)]*n
+        v[f] = Fraction(1)
+        for r, j in enumerate(piv):
+            v[j] = -A[r][f]
+        assert all(x.denominator == 1 and abs(x) <= 1 for x in v), 'junction basis not +-1'
+        out.append([int(x) for x in v])
+    return out
+
+
+def _merge(P, tol):
+    """Vertex ids (n,): points within tol share one id."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+    ij = cKDTree(P).query_pairs(tol, output_type='ndarray')
+    return connected_components(coo_matrix((np.ones(len(ij)), ij.T), (len(P), len(P))), directed=False)[1]
+
+
+class Junctions:
+    """Junction part of Model."""
+
+    def _junctions(self):
+        """Edges whose triangles differ in their sets (parts; rims of metal in an interface; vertices merged
+        within 1e-9 of the model size): the edge unknowns of the sets there give way to junction functions, a
+        +-1 basis (per Gauss point q) of the half fluxes that leave no line charge in any region: the sum of
+        sigma s over the J (M) halves that face region r is 0; film sheet halves are 0.  Dielectric edge: one
+        J, one M; metal only: m - 1.  Rows of a function: _jrows; PS faces: _psmix.  Refused: a set with a
+        projected m (MFIE, CFIE GIBC, PS film: the projection has no junction part) and an open sheet (GSTC
+        rows).  Sets get jdof (row, slot, n, sign).  Returns the number of functions."""
+        for st in self.sets:
+            st.jdof, st.jtaken = [], set()
+        P = np.concatenate([S.P for S, _, _ in self.parts])
+        gid = _merge(P, 1e-9*(np.ptp(P, 0).max() or 1.0)) if len(self.parts) > 1 else np.arange(len(P))
+        v0 = np.cumsum([0] + [len(S.P) for S, _, _ in self.parts])
+        tv = np.concatenate([gid[v0[f] + S.T] for f, (S, _, _) in enumerate(self.parts)])     # (nt, 3)
+        sig = np.zeros((len(tv), len(self.sets)), bool)         # sets of each triangle
+        for c, st in enumerate(self.sets):
+            sig[st.own, c] = True
+        tsig = np.unique(sig, axis=0, return_inverse=True)[1].ravel()
+        e = np.sort(tv[:, [[1, 2], [2, 0], [0, 1]]], axis=2).reshape(-1, 2)
+        u, n = np.unique(np.unique(np.column_stack([e, np.repeat(tsig, 3)]), axis=0)[:, :2], axis=0,
+                         return_counts=True)
+        junc = {tuple(k) for k in u[n > 1]}
+        if not junc:
+            return 0
+        key = lambda t, l: tuple(sorted((tv[t, (l + 1) % 3], tv[t, (l + 2) % 3])))
+        halves = {k: [] for k in junc}                         # (set, triangle, edge l, global u < v)
+        for c, st in enumerate(self.sets):
+            hit = [(t, l) for t in st.own for l in range(3) if key(t, l) in junc]
+            if not hit:
+                continue
+            if st.proj or not (st.zsh is None or st.ms):
+                raise ValueError('MFIE, CFIE, PS GIBC or open sheet at a junction edge')
+            keep = np.ones(st.N + 1, bool)                    # drop the edge unknowns at junction edges
+            for i, (_, _, tp, tm) in enumerate(st.edge):
+                ka = set(tv[tp]) & set(tv[tm])
+                keep[i + 1] = not (len(ka) == 2 and tuple(sorted(ka)) in junc)
+            new = np.where(keep, np.cumsum(keep) - 1, 0)
+            st.dof = (np.sign(st.dof)*new[np.abs(st.dof)]).astype(np.int32)
+            ke = keep[1:len(st.edge) + 1]
+            st.edge, st.flux, st.N = st.edge[ke], st.flux[ke], int(keep[1:].sum())
+            for t, l in hit:
+                halves[key(t, l)].append((c, t, l, tv[t, (l + 1) % 3] < tv[t, (l + 2) % 3]))
+        self._psmix(halves)
+        p, nj = self.p, 0
+        for hs in halves.values():
+            sides = [{r: s for r, s, _ in self.sets[c].sides if s} for c, _, _, _ in hs]
+            regions = sorted({r for sd in sides for r in sd})
+            rows = [[sd.get(r, 0)*(self.sets[c].kind == kd) for (c, _, _, _), sd in zip(hs, sides)]
+                    for kd in 'JM' for r in regions]
+            rows += [[int(i == k) for i in range(len(hs))] for k, (c, _, _, _) in enumerate(hs)
+                     if self.sets[c].ms]                       # film J_s, M_s: free sheet edge at every rim
+            vecs = _nullspace(rows, len(hs))
+            for vec, sets in zip(vecs, self._jrows([c for c, _, _, _ in hs], sides, vecs)):
+                for q in range(p):
+                    for (_, t, l, fwd), c, sg in zip(hs, sets, vec):
+                        if sg:
+                            self._jslot(self.sets[c], t, l*p + (q if fwd else p - 1 - q), nj, sg)
+                    nj += 1
+        for st in self.sets:
+            use = (st.dof != 0).any(1)
+            use[[r for r, _, _, _ in st.jdof]] = True
+            idx = np.cumsum(use) - 1
+            st.tri, st.dof = st.tri[use], st.dof[use]
+            st.jdof = [(int(idx[r]), a, n, sg) for r, a, n, sg in st.jdof]
+        return nj
+
+    def _psmix(self, halves):
+        """PS and CPS sets with both rows (st.mix), Eq. (psmix).  One-region rows need a full test space on
+        the boundary of each region.  They stay at a plain edge: all halves are of one PS face (same plus
+        and minus regions, ie, alpha; one face in parts).  At each other junction edge (metal rim, three or
+        more regions, opposite normals, PS beside CPS, any other face) the PS sets, and the sets that plain
+        edges join to them, take the E and the H row of both regions at 1/2: half the PMCHWT rows (CPS: no
+        n x H term)."""
+        par, hit = {}, set()
+
+        def find(i):
+            while par.setdefault(i, i) != i:
+                par[i] = i = par[par[i]]
+            return i
+
+        for hs in halves.values():
+            ps = [c for c, _, _, _ in hs if self.sets[c].face.ie in ('PS', 'CPS')]
+            for c in ps:
+                par[find(c)] = find(ps[0])
+            F = {(f.plus, f.minus, f.ie, f.alpha if f.ie == 'CPS' else 0) for f in (self.sets[c].face for c in ps)}
+            if len(F) > 1 or ps and len(ps) < len(hs):
+                hit.update(ps)
+        hit = {find(c) for c in hit}
+        for c in list(par):
+            if find(c) in hit:
+                self.sets[c].mix = (self.sets[c].face.plus, self.sets[c].face.minus)
+
+    def _jrows(self, cs, sides, vecs):
+        """Row sets of the junction functions vecs of one edge (halves: sets cs, sides {region: sigma}): one
+        list of sets per function.  Rule (Eq. jrow): a function restricted to one region has no line
+        charge, so one row weight per region gives no line term.
+        1. In each region the halves of the function have equal rows (_tag): each half keeps its set.
+        2. Else the function takes the field row alone, E (J) or H (M), in each of its regions (PMCHWT row;
+           metal: EFIE row).  A half with other rows moves to a seam set (_seam).  PS halves here are mixed
+           (_psmix), so no region lacks a row.
+        A function with an impedance M half keeps its sets: its row is the Gram row alone (_bcrows)."""
+        out = []
+        for vec in vecs:
+            hv = [(self.sets[c], sd) for c, sd, sg in zip(cs, sides, vec) if sg]
+            tags = {}
+            for st, sd in hv:
+                for r in sd:
+                    tags.setdefault(r, set()).add(self._tag(st, r))
+            if all(len(tg) == 1 for tg in tags.values()) or any(st.rows != 'field' for st, _ in hv):
+                out.append(cs)
+                continue
+            out.append([self._seam(c, {r: 1.0 for r in sd})
+                        if sg and any(self._tag(self.sets[c], r) != 1.0 for r in sd) else c
+                        for c, sd, sg in zip(cs, sides, vec)])
+        return out
+
+    def _tag(self, st, r):
+        """Row of set st in region r as a tag: the weight (float) of its E (J) or H (M) field row; with an
+        n x part (CPS, MFIE, CFIE): (type, kind, alpha).  Equal tags are equal rows."""
+        F = st.face
+        if F.ie in ('PS', 'CPS'):
+            w = self._roww(st, r)
+            return (F.type, 'CPS', F.alpha) if w and self._cps(st, r) else float(w)
+        if F.ie in ('MFIE', 'CFIE'):
+            return F.type, 'CFIE', 0.0 if F.ie == 'MFIE' else F.alpha
+        return 1.0
+
+    def _seam(self, c, w):
+        """Seam set of set c with the field rows w {region: weight} (made once per w): the currents of c, no
+        unknowns of its own.  It holds the junction halves of c whose rows differ from the rows of the
+        function (_jrows): a half tested by its own row leaves a line term.  Rows: E (J) or H (M) alone,
+        extinction trace (PEN: the PS sign)."""
+        st = self.sets[c]
+        F = st.face
+        key = tuple(sorted(w.items()))
+        if key not in st.seam:
+            face = Face(F.type, F.plus, F.minus, 'PS' if F.type == 'PEN' else 'EFIE')
+            new = _Set(st.kind, face, st.sides, np.zeros(0, st.tri.dtype),
+                       np.zeros((0, st.dof.shape[1]), np.int32), 0, st.edge[:0], st.flux[:0])
+            new.own, new.base, new.jdof, new.jtaken, new.roww = np.zeros(0, int), c, [], set(), dict(w)
+            st.seam[key] = len(self.sets)
+            self.sets.append(new)
+        return st.seam[key]
+
+    @staticmethod
+    def _jslot(st, t, a, n, sg):
+        """Junction unknown n (sign sg) on slot a of triangle t of set st: a free row of t, else a new row."""
+        for r in np.flatnonzero(st.tri == t):
+            if st.dof[r, a] == 0 and (r, a) not in st.jtaken:
+                break
+        else:
+            st.tri = np.append(st.tri, t)
+            st.dof = np.vstack([st.dof, np.zeros((1, st.dof.shape[1]), np.int32)])
+            r = len(st.tri) - 1
+        st.jdof.append((int(r), a, n, sg))
+        st.jtaken.add((int(r), a))

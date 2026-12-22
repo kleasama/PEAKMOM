@@ -8,13 +8,16 @@ max|Z - Z*| / max(max|Z*|, 1e-3 max|L*|) over the four blocks; truth Z* at high 
 second high order agrees within target/10.
 """
 import argparse
+import os
+import sys
 
 import numpy as np
 
-import orders
-from basis import Space
-from geometry import Mesh
-from solver import pair_blocks
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'mom_core'))
+import orders  # noqa: E402
+from basis import Space  # noqa: E402
+from geometry import Mesh  # noqa: E402
+from solver import pair_blocks  # noqa: E402
 
 CLASSES = ('self', 'edge', 'edge-small', 'vertex', 'near', 'far')
 SHAPES = ('regular', 'skew')

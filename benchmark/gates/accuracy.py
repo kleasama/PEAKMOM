@@ -18,7 +18,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, os.pardir, os.pardir, 'kernel'))
-sys.path.append(os.path.join(HERE, os.pardir, 'curved'))
+sys.path += [os.path.join(HERE, os.pardir, d) for d in ('curved', 'mom_core')]
 import peakmom as pm  # noqa: E402
 _spec = importlib.util.spec_from_file_location('curved_accuracy', os.path.join(HERE, os.pardir, 'curved', 'accuracy.py'))
 ca = importlib.util.module_from_spec(_spec)       # curved/accuracy.py: same name as this script

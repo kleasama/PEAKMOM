@@ -1,12 +1,8 @@
 """Raviart-Thomas basis of degree p on flat triangles: reference functions, Piola map, unknown map."""
-import os
-import sys
-
 import numpy as np
 
-sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'curved'))
-import basis                                    # noqa: E402
-from basis import _poly                         # noqa: E402
+import basis
+from basis import _poly
 
 
 def nodes(p):
@@ -22,7 +18,7 @@ def nodes(p):
 
 
 class RT(basis.RT):
-    """Reference RT(p) of the curved prototype; eval also gives Jacobians for the flat Piola map."""
+    """Reference RT(p) of basis.py; eval also gives Jacobians for the flat Piola map."""
 
     def eval(self, x):
         """Values (nbf, npts, 2) and Jacobians d f_c / d x_e (nbf, npts, 2, 2) at reference points x."""

@@ -5,14 +5,16 @@ h above the ground; x = (RC + h) sin(a / RC), y = b, z = (RC + h) cos(a / RC) - 
 python3 curved/pifa.py [size] [p] [flat]
 """
 import json
+import os
 import sys
 import time
 
 import numpy as np
 
-import solver
-from basis import Space
-from geometry import Mesh
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'mom_core'))
+import solver  # noqa: E402
+from basis import Space  # noqa: E402
+from geometry import Mesh  # noqa: E402
 
 RC = 0.4                                     # radius of the platform
 GROUND = (0.50, 0.36)                        # arc length, width

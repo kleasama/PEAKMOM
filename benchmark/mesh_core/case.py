@@ -20,7 +20,7 @@ import tempfile
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HERE, os.pardir, 'curved')]
+sys.path.insert(0, os.path.join(HERE, os.pardir, 'mom_core'))
 import engine as en                 # noqa: E402
 import model as mo                  # noqa: E402
 

@@ -53,5 +53,5 @@
 - id: val.icosphere
   is: icosphere fill cost per level; unit sphere, RWG, ka 4.5, L|nK, frozen; instr and wall time
   doc: [ch:bench, tab:bench]
-  src: [benchmark/gates/instr.py, benchmark/curved/geometry.py#icosphere]
+  src: [benchmark/gates/instr.py, benchmark/mom_core/geometry.py#icosphere]
   uses: [bench.solve]

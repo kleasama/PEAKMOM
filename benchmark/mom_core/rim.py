@@ -8,7 +8,8 @@ import numpy as np
 
 import engine as en
 import model as mo
-from test_model import PW, UNIT, octasphere, rel
+import sheets
+from testlib import PW, UNIT, octasphere, rel
 
 PTS = 1.6*UNIT(np.random.default_rng(1).normal(size=(24, 3)))
 CASES = [(2 + 0.2j, 0.02)] + [(1 + 1j*s, 0.01) for s in (20, 50, 100, 200, 500, 2000, 2e4)]
@@ -48,15 +49,15 @@ def film(level, p, eps, t, core, csheet=None):
     """(near E, far) of the GIBC cap (de-embedded Stack); csheet: forced selection threshold (0: mean + sheet,
     inf: shielding), None: Model._sheetform."""
     Pa, Ta = octasphere(level)
-    up, keep = Pa[Ta].mean(1)[:, 2] > 0, mo.CSHEET
-    mo.CSHEET = keep if csheet is None else csheet
+    up, keep = Pa[Ta].mean(1)[:, 2] > 0, sheets.CSHEET
+    sheets.CSHEET = keep if csheet is None else csheet
     try:
         m = mo.Model(1.0, [(1, 1), (core, 1)])
         st = mo.Stack([(eps, 1, 0, t)], deembed=True)
         m.add(en.flat(Pa, Ta, p), [mo.Face('PEN', 0, 1), mo.Face('GIBC', 0, 1, law=st)], up.astype(int))
         return _out(m)
     finally:
-        mo.CSHEET = keep
+        sheets.CSHEET = keep
 
 
 if __name__ == '__main__':
