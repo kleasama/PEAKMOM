@@ -13,6 +13,7 @@ on:
 permissions:
   contents: read
 # A new push cancels the old PR run.  Not on PRs: macos, windows*, linux-intel, memcheck step.
+# Test steps: one thread per suite (ctest runs suites side by side).
 # Literal prefix: a call from manual.yml must not share its group.
 concurrency:
   group: ci-${{ github.ref }}
@@ -22,7 +23,7 @@ env:
   GNU: gfortran cmake ninja-build
 jobs:
 
-  # graph, build, suites, gates, benchmarks, curved prototype, wheel, Octave
+  # lint, graph, build, suites, gates, benchmarks, curved prototype, wheel, Octave
   linux:
     timeout-minutes: 30
     runs-on: ubuntu-24.04
@@ -47,6 +48,8 @@ jobs:
         with:
           path: ~/apt
           key: apt-linux-${{ github.run_id }}
+      # Python: real faults only (pyproject.toml); F811 catches a test class that hides another
+      - run: pip install --user --break-system-packages ruff==0.16.9 && python3 -m ruff check .
       - run: python3 kg/check.py && (cd kg && python3 -m unittest -q) && python3 benchmark/gates/version.py
       # tables equal their generator
       - run: python3 kernel/src/gen/gen_tables.py /tmp/pm_tables.f90 && cmp /tmp/pm_tables.f90 kernel/src/pm_tables.f90
@@ -56,6 +59,9 @@ jobs:
       - run: pip install --user --break-system-packages --no-deps gmsh
       - run: make build
       - run: make test
+        env:
+          OMP_NUM_THREADS: 1
+          OPENBLAS_NUM_THREADS: 1
       # package: install tree, every gateway against it (Octave included)
       - run: make dist DIST=peakmom-linux-x64-avx2
       - uses: actions/upload-artifact@v5
@@ -113,6 +119,9 @@ jobs:
           ref: ${{ inputs.ref }}
       - run: $APT update && $APT install -y $GNU python3-numpy
       - run: make coverage
+        env:
+          OMP_NUM_THREADS: 1
+          OPENBLAS_NUM_THREADS: 1
       - uses: actions/upload-artifact@v5
         if: always()
         with:
@@ -141,6 +150,9 @@ jobs:
           pip install numpy
       - run: make build
       - run: make test
+        env:
+          OMP_NUM_THREADS: 1
+          OPENBLAS_NUM_THREADS: 1
       # package: GCC runtime static (no Homebrew path), every gateway against it
       - run: make dist DIST=peakmom-macos-arm64
       - run: "! otool -L dist/peakmom-macos-arm64/lib/peakmom.dylib | grep -E 'gfortran|gcc_s|quadmath|homebrew'"
@@ -172,6 +184,9 @@ jobs:
           ref: ${{ inputs.ref }}
       - run: Python3_ROOT_DIR=$(cygpath -m /ucrt64) make build
       - run: make test
+        env:
+          OMP_NUM_THREADS: 1
+          OPENBLAS_NUM_THREADS: 1
       # packages: AVX2 and SSE2; MinGW runtime static but winpthread, which ships beside the DLL
       - run: |
           for m in avx2 sse2; do
@@ -214,7 +229,10 @@ jobs:
           curl.exe -sL --retry 5 -o "%TEMP%\oneapi.exe" %ONEAPI%
           start /b /wait "" "%TEMP%\oneapi.exe" -s -x -f oneapi --log extract.log
           oneapi\bootstrapper.exe -s --action install --components=intel.oneapi.win.ifort-compiler:intel.oneapi.win.cpp-dpcpp-common --eula=accept -p=NEED_VS2022_INTEGRATION=0 --log-dir=.
-      - run: |
+      - env:
+          OMP_NUM_THREADS: 1
+          OPENBLAS_NUM_THREADS: 1
+        run: |
           call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
           cmake --preset release --fresh -S kernel -B kernel/build/release && cd kernel && cmake --build --preset release && ctest --preset release && python ..\benchmark\gates\accuracy.py --n 3
       # VS Code kit, clean shell: oneapi.bat finds oneAPI in the default folder, then above ifx;
@@ -248,6 +266,9 @@ jobs:
       - run: source /opt/intel/oneapi/setvars.sh && env | grep -E '^(PATH|LD_LIBRARY_PATH|LIBRARY_PATH|CPATH)=' >> "$GITHUB_ENV"
       - run: FC=ifx CC=icx CXX=icpx make build
       - run: make test
+        env:
+          OMP_NUM_THREADS: 1
+          OPENBLAS_NUM_THREADS: 1
       - run: "! ldd lib/peakmom.so | grep -E 'lib(imf|ifcore|ifport|intlc|irng|svml)'"
       - run: python3 benchmark/gates/accuracy.py --n 3
       - run: CXX=icpx make dist DIST=peakmom-linux-intel
