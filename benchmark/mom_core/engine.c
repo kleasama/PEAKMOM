@@ -120,9 +120,8 @@ static int col_index(int n, int nbf, const int *dof, int *ncol, int **ptr, int *
   return 0;
 }
 
-/* One pair through the library: test functions of T on t, source functions of S on s (S may be the
-   n x f twin of T); blocks b (4 nbt nbs: L, nL, K, nK), id (2 nbt nbs: i4K, i4nK); only the blocks
-   of ops are written. */
+/* One pair through the library: test functions of T on t, source functions of S on s; blocks b
+   (4 nbt nbs: L, nL, K, nK), id (2 nbt nbs: i4K, i4nK); only the blocks of ops are written. */
 static int pair_call(const pmb_lib *lib, const pmb_surf *T, const pmb_surf *S, int t, int s,
                      double kre, double kim, int ops, int order, cplx *b, double *id) {
   const int nbt = T->nbf, nbs = S->nbf, nb = nbt * nbs;
@@ -138,6 +137,31 @@ static int pair_call(const pmb_lib *lib, const pmb_surf *T, const pmb_surf *S, i
                    tb ? tab_d(T, t) : NULL, tb ? tab_nx(T, t) : NULL, sb ? tab_f(S, s) : NULL,
                    sb ? tab_d(S, s) : NULL, sb ? tab_nx(S, s) : NULL, ops, order, bl[0], bl[1],
                    bl[2], bl[3], ik, ink);
+}
+
+/* d(a, b) = sum_op c_op B_op of one pair: blocks b, id of pair_call, c (6): L, nL, K, nK, i4K, i4nK; ld: column
+   stride of d. */
+static void combine(int nbt, int nbs, int ops, const cplx *c, const cplx *b, const double *id, cplx *d, size_t ld) {
+  const size_t nb = (size_t)nbt * nbs;
+  for (int j = 0; j < nbs; j++)
+    for (int i = 0; i < nbt; i++) {
+      const size_t e = i + (size_t)nbt * j;
+      cplx v = 0;
+      for (int k = 0; k < 4; k++)
+        if (ops & (1 << k)) v += c[k] * b[k * nb + e];
+      if (ops & 4) v += c[4] * id[e];
+      if (ops & 8) v += c[5] * id[nb + e];
+      d[i + ld * j] = v;
+    }
+}
+
+/* Column zc of Z: rows |u| - 1 (or map[|u| - 1], < 0: none) of the signed test unknowns u (nbf) += d, with the
+   sign of u times that of the source unknown v. */
+static void add_rows(int nbf, const int *u, int v, const int *map, const cplx *d, cplx *zc) {
+  for (int a = 0; a < nbf; a++) {
+    const int m = !u[a] ? -1 : map ? map[abs(u[a]) - 1] : abs(u[a]) - 1;
+    if (m >= 0) zc[m] += (u[a] > 0) == (v > 0) ? d[a] : -d[a];
+  }
 }
 
 /* Z(r0 + i, c0 + j) += sum_op coef_op B_op for the test rows of T against the source columns of S.
@@ -178,18 +202,7 @@ BENCH int pmb_block(const pmb_lib *lib, const pmb_surf *T, const pmb_surf *S, do
         if (!blk || !id) continue;
         const int r = (int)(q % nr), t = t0 + r, s = (int)(q / nr);
         status |= pair_call(lib, T, S, t, s, kre, kim, ops, order, blk, id);
-        for (int bb = 0; bb < nbs; bb++) {
-          cplx *o = w + (((size_t)s * nbs + bb) * nr + r) * nbt;
-          for (int aa = 0; aa < nbt; aa++) {
-            const size_t e = aa + (size_t)nbt * bb;
-            cplx v = 0;
-            for (int k = 0; k < 4; k++)
-              if (ops & (1 << k)) v += c[k] * blk[(size_t)k * nb + e];
-            if (ops & 4) v += c[4] * id[e];
-            if (ops & 8) v += c[5] * id[nb + e];
-            o[aa] = v;
-          }
-        }
+        combine(nbt, nbs, ops, c, blk, id, w + ((size_t)s * nbs * nr + r) * nbt, (size_t)nr * nbt);
       }
       free(blk);
       free(id);
@@ -203,14 +216,8 @@ BENCH int pmb_block(const pmb_lib *lib, const pmb_surf *T, const pmb_surf *S, do
       cplx *zc = z + (size_t)r0 + (size_t)ld * (size_t)(c0 + col);
       for (int r = 0; r < nr; r++) {
         const int *dt = T->dof + (size_t)(t0 + r) * nbt;
-        for (int x = cp[col]; x < cp[col + 1]; x++) {
-          const cplx *o = w + ((size_t)ce[x] * nr + r) * nbt;
-          const int j = S->dof[ce[x]];
-          for (int aa = 0; aa < nbt; aa++) {
-            const int i = dt[aa];
-            if (i) zc[abs(i) - 1] += (i > 0) == (j > 0) ? o[aa] : -o[aa];
-          }
-        }
+        for (int x = cp[col]; x < cp[col + 1]; x++)
+          add_rows(nbt, dt, S->dof[ce[x]], NULL, w + ((size_t)ce[x] * nr + r) * nbt, zc);
       }
     }
     sec[0] += w1 - w0;
@@ -248,32 +255,32 @@ static int coef_ops(const double *c, int id) {
    (nbf, n) signed unknown +-(1..N), 0 none.  A slot is one current set (J or M of a face side) on
    one triangle.  For every pair of triangles in the region: one library call at k[r] with the
    operators the class pairs need, then Z(i, j) += sum_op coef[r][ca][cb][op] B_op for the slots of
-   both triangles.  coef (nreg, ncls, ncls, 12 + 6 n2 complex): 6 with source f into z, 6 with source
-   n x f (Rs, the n x f twin of S, one more call; NULL: none) into z, then 6 with source f into each
-   z2[s], s < n2 (same call).  z (ld, *), z2[s] (ld2, *) column-major.  rows, cols (nreg, 2; NULL: all):
+   both triangles.  coef (nreg, ncls, ncls, 1 + n2, 6 complex): one set into z, one into each z2[s], s < n2
+   (same call).  z (ld, *), z2[s] (ld2, *) column-major.  rows, cols (nreg, 2; NULL: all):
    row and source triangle groups [g0, g1) of each region.  rmap, cmap (NULL: identity): row and column
    of z2 of each unknown, < 0: none; so z2 can be row or column stripes.  A kernel operator that only an
    identity term needs is taken for same-triangle pairs only.  Returns as pmb_block. */
-BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, int nreg, const double *k,
-                   const pmb_slots *sl, int ncls, const double *coef, int order, cplx *z,
-                   cplx *const *z2, int n2, long ld, int threads, double *sec, const int *rows,
-                   const int *rmap, long ld2, const int *cols, const int *cmap) {
-  const int nbf = S->nbf, nb = nbf * nbf, nc = 12 + 6 * n2, no = 2 + n2;
-  const size_t cstride = (size_t)ncls * ncls * 2 * nc;
+BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, int nreg, const double *k, const pmb_slots *sl,
+                   int ncls, const double *coef, int order, cplx *z, cplx *const *z2, int n2, long ld,
+                   int threads, double *sec, const int *rows, const int *rmap, long ld2, const int *cols,
+                   const int *cmap) {
+  const int nbf = S->nbf, nb = nbf * nbf, no = 1 + n2; /* no: outputs z, z2 */
+  const size_t npc = (size_t)ncls * ncls * no; /* coefficient sets of a region */
   int status = 0;
   set_threads(threads);
   sec[0] = sec[1] = 0;
   for (int r = 0; r < nreg && !status; r++) {
     const pmb_slots *R = sl + r;
-    const double *cr = coef + r * cstride;
+    const double *cr = coef + r * 12 * npc;
     if (R->n == 0) continue;
     /* g: first slot of each triangle group; grp: group of each slot; cf, oc, ok: coefficients and
-       operators (ok: without the identity terms) of each class pair; w: sum_op cf_op B_op of the slot
-       pairs of a chunk of row groups, column-contiguous: w[(((j - js) nbf + b) nrs + i - g[g0]) nbf + a]. */
+       operators (ok: without the identity terms) of each class pair and output; w: sum_op cf_op B_op of the
+       slot pairs of a chunk of row groups, column-contiguous:
+       w[s wsz + (((j - js) nbf + b) nrs + i - g[g0]) nbf + a]. */
     int *g = malloc((size_t)(R->n + 1) * sizeof(int)), *grp = malloc((size_t)R->n * sizeof(int)), ng = 0;
-    int *oc = malloc((size_t)2 * ncls * ncls * no * sizeof(int)), ncol = 0, *cp = NULL, *ce = NULL;
-    int *ok = oc ? oc + (size_t)ncls * ncls * no : NULL;
-    cplx *cf = malloc((size_t)ncls * ncls * nc * sizeof(cplx));
+    int *oc = malloc(2 * npc * sizeof(int)), ncol = 0, *cp = NULL, *ce = NULL;
+    int *ok = oc ? oc + npc : NULL;
+    cplx *cf = malloc(6 * npc * sizeof(cplx));
     if (!g || !grp || !oc || !cf || col_index(R->n, nbf, R->dof, &ncol, &cp, &ce)) status = -1;
     for (int i = 0; i < R->n && !status; i++) {
       if (i == 0 || R->tri[i] != R->tri[i - 1]) g[ng++] = i;
@@ -289,11 +296,11 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
     if (on && g[ge] - g[gb] < wn) wn = g[ge] - g[gb]; /* w: no more than the rows */
     if (!on) wn = 1;
     const size_t wsz = (size_t)wn * ncs * nb;
-    cplx *w = status ? NULL : malloc((1 + (size_t)n2) * wsz * sizeof(cplx)); /* z2[s] at w + (s + 1) wsz */
+    cplx *w = status ? NULL : malloc(no * wsz * sizeof(cplx));
     if (!w) status = -1;
-    for (int x = 0; x < no * ncls * ncls && !status; x++) { /* oc[no p]: f; + 1: n x f; + 2 + s: z2[s] */
-      oc[x] = x % no != 1 || Rs ? coef_ops(cr + 12 * (size_t)x, 1) : 0;
-      ok[x] = x % no != 1 || Rs ? coef_ops(cr + 12 * (size_t)x, 0) : 0;
+    for (size_t x = 0; x < npc && !status; x++) { /* x = no (class pair) + output */
+      oc[x] = coef_ops(cr + 12 * x, 1);
+      ok[x] = coef_ops(cr + 12 * x, 0);
       for (int y = 0; y < 6; y++) cf[6 * x + y] = cx(cr[12 * x + 2 * y], cr[12 * x + 2 * y + 1]);
     }
     for (int g0 = gb, g1; g0 < ge && on && !status; g0 = g1) {
@@ -305,8 +312,8 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
 #pragma omp parallel reduction(| : status)
 #endif
       {
-        cplx *bq = malloc((size_t)8 * nb * sizeof(cplx)); /* one pair: L, nL, K, nK; n x f source */
-        double *iq = malloc((size_t)4 * nb * sizeof(double)); /* i4K, i4nK; n x f source */
+        cplx *bq = malloc((size_t)4 * nb * sizeof(cplx)); /* one pair: L, nL, K, nK, then i4K, i4nK */
+        double *iq = malloc((size_t)2 * nb * sizeof(double));
         if (!bq || !iq) status |= -1;
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 16)
@@ -315,54 +322,19 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
           if (!bq || !iq) continue;
           const int a = g0 + (int)(q % nr), b = hb + (int)(q / nr);
           const int *om = R->tri[g[a]] == R->tri[g[b]] ? oc : ok;
-          int o = 0, orr = 0;
+          int o = 0;
           for (int i = g[a]; i < g[a + 1]; i++)
-            for (int j = g[b]; j < g[b + 1]; j++) {
-              const int *q3 = om + no * (R->cls[i] * ncls + R->cls[j]);
-              o |= q3[0];
-              orr |= q3[1];
-              for (int s = 0; s < n2; s++) o |= q3[2 + s];
-            }
-          if (!o && !orr) continue;
+            for (int j = g[b]; j < g[b + 1]; j++)
+              for (int s = 0; s < no; s++) o |= om[no * (R->cls[i] * ncls + R->cls[j]) + s];
           if (o)
-            status |= pair_call(lib, S, S, R->tri[g[a]], R->tri[g[b]], k[2 * r], k[2 * r + 1], o, order,
-                                bq, iq);
-          if (orr)
-            status |= pair_call(lib, S, Rs, R->tri[g[a]], R->tri[g[b]], k[2 * r], k[2 * r + 1], orr, order,
-                                bq + (size_t)4 * nb, iq + (size_t)2 * nb);
+            status |= pair_call(lib, S, S, R->tri[g[a]], R->tri[g[b]], k[2 * r], k[2 * r + 1], o, order, bq, iq);
           for (int i = g[a]; i < g[a + 1]; i++)
             for (int j = g[b]; j < g[b + 1]; j++) {
-              const int pc = R->cls[i] * ncls + R->cls[j], oo = om[no * pc], orot = om[no * pc + 1];
-              int o2 = oc[no * pc] | oc[no * pc + 1];
-              for (int s = 0; s < n2; s++) o2 |= oc[no * pc + 2 + s];
-              if (!o2) continue;
-              const cplx *f = cf + (size_t)nc * pc;
-              for (int bb = 0; bb < nbf; bb++) {
-                cplx *d = w + (((size_t)(j - js) * nbf + bb) * nrs + i - gs) * nbf;
-                for (int aa = 0; aa < nbf; aa++) {
-                  const size_t e = aa + (size_t)nbf * bb;
-                  cplx sum = 0;
-                  for (int y = 0; y < 4; y++)
-                    if (oo & (1 << y)) sum += f[y] * bq[(size_t)y * nb + e];
-                  if (oo & 4) sum += f[4] * iq[e];
-                  if (oo & 8) sum += f[5] * iq[nb + e];
-                  for (int y = 0; y < 4; y++)
-                    if (orot & (1 << y)) sum += f[6 + y] * bq[(size_t)(4 + y) * nb + e];
-                  if (orot & 4) sum += f[10] * iq[2 * nb + e];
-                  if (orot & 8) sum += f[11] * iq[3 * nb + e];
-                  d[aa] = sum;
-                  for (int s = 0; s < n2; s++) {
-                    const int os = om[no * pc + 2 + s];
-                    const cplx *fs = f + 12 + 6 * s;
-                    cplx s2 = 0;
-                    for (int y = 0; y < 4; y++)
-                      if (os & (1 << y)) s2 += fs[y] * bq[(size_t)y * nb + e];
-                    if (os & 4) s2 += fs[4] * iq[e];
-                    if (os & 8) s2 += fs[5] * iq[nb + e];
-                    d[aa + (s + 1) * wsz] = s2;
-                  }
-                }
-              }
+              const int pc = no * (R->cls[i] * ncls + R->cls[j]); /* no call: d = 0 */
+              cplx *d = w + ((size_t)(j - js) * nbf * nrs + i - gs) * nbf;
+              for (int s = 0; s < no; s++)
+                if (oc[pc + s])
+                  combine(nbf, nbf, om[pc + s], cf + (size_t)6 * (pc + s), bq, iq, d + s * wsz, (size_t)nrs * nbf);
             }
         }
         free(bq);
@@ -375,6 +347,7 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
 #endif
       for (int col = 0; col < ncol; col++) {
         cplx *zc = z + (size_t)ld * (size_t)col;
+        const int zcol = cmap ? cmap[col] : col; /* column of z2 */
         for (int a = g0; a < g1; a++)
           for (int x0 = cp[col], x1; x0 < cp[col + 1]; x0 = x1) {
             const int b = grp[ce[x0] / nbf];
@@ -384,24 +357,11 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, const pmb_surf *Rs, in
             for (int i = g[a]; i < g[a + 1]; i++) {
               const int *di = R->dof + (size_t)i * nbf;
               for (int x = x0; x < x1; x++) {
-                const int j = ce[x] / nbf, v = R->dof[ce[x]];
-                const int pc = R->cls[i] * ncls + R->cls[j];
-                const int *q = oc + no * pc;
+                const int v = R->dof[ce[x]], *q = oc + no * (R->cls[i] * ncls + R->cls[ce[x] / nbf]);
                 const cplx *d = w + (((size_t)ce[x] - (size_t)js * nbf) * nrs + i - gs) * nbf;
-                if (q[0] || q[1])
-                  for (int aa = 0; aa < nbf; aa++) {
-                    const int u = di[aa];
-                    if (u) zc[abs(u) - 1] += (u > 0) == (v > 0) ? d[aa] : -d[aa];
-                  }
-                for (int s = 0; s < n2; s++) {
-                  if (!q[2 + s] || (cmap && cmap[col] < 0)) continue;
-                  cplx *zc2 = z2[s] + (size_t)ld2 * (size_t)(cmap ? cmap[col] : col);
-                  const cplx *d2 = d + (s + 1) * wsz;
-                  for (int aa = 0; aa < nbf; aa++) {
-                    const int u = di[aa], m = !u ? -1 : rmap ? rmap[abs(u) - 1] : abs(u) - 1;
-                    if (m >= 0) zc2[m] += (u > 0) == (v > 0) ? d2[aa] : -d2[aa];
-                  }
-                }
+                if (q[0]) add_rows(nbf, di, v, NULL, d, zc);
+                for (int s = 0; s < n2 && zcol >= 0; s++)
+                  if (q[1 + s]) add_rows(nbf, di, v, rmap, d + (s + 1) * wsz, z2[s] + (size_t)ld2 * zcol);
               }
             }
           }
@@ -516,11 +476,8 @@ static int tri_pw(const pmb_lib *lib, const pmb_surf *S, int t, double kre, doub
                   int nd, const double *dirs, int order, cplx *mom, cplx *work) {
   const double *x = S->x + (size_t)ncoord(S) * t;
   const int nbf = S->nbf, m = nmono(S->p);
-  if (S->curved) /* n x f twin (fam NXRWG 2, NXTABLES 3): base family 3 - fam, rot */
-    return S->fam >= 2 ? lib->cpw(x, kre, kim, 3 - S->fam, S->p, nbf, tab_f(S, t), tab_d(S, t), 1, nd,
-                                  dirs, order, mom)
-                       : lib->cpw(x, kre, kim, S->fam, S->p, nbf, tab_f(S, t), tab_d(S, t), rot, nd, dirs,
-                                  order, mom);
+  if (S->curved)
+    return lib->cpw(x, kre, kim, S->fam, S->p, nbf, tab_f(S, t), tab_d(S, t), rot, nd, dirs, order, mom);
   int st = lib->pw(x, kre, kim, S->p, nd, dirs, order, work);
   if (st) return st;
   const double *fk = tab_f(S, t);
@@ -604,32 +561,43 @@ static int tri_chunk(const pmb_surf *S, size_t per) {
   return tc > (size_t)S->nt ? S->nt : (int)tc;
 }
 
-/* Plane-wave moments of the unknowns: out (n, 3, nd), out[i + n (c + 3 d)] = int f_i exp(ik d.y) dS
-   (rot: n x f_i).  Zeroed here.  Per triangle chunk: threads take triangles, then each thread owns
-   whole unknowns and adds their triangles in order. */
-BENCH int pmb_pw(const pmb_lib *lib, const pmb_surf *S, double kre, double kim, int rot, int nd,
-                 const double *dirs, int order, long n, cplx *out, int threads) {
+/* Fields of the functions of triangle t at nq directions (nf 1: plane-wave moments) or points (nf 4: a, gphi,
+   c, phi).  Field f at b + f v3, layout (ncomp(f), nbf, nq); work: ntmp(nf) nmono nq complex. */
+static int ncomp(int f) { return f < 3 ? 3 : 1; }
+static int ntmp(int nf) { return nf == 1 ? 1 : 5; }
+static size_t nval(int nf) { return nf == 1 ? 3 : 10; } /* values per function and direction or point */
+static int tri_fields(const pmb_lib *lib, const pmb_surf *S, int t, double kre, double kim, int rot, int nf,
+                      int nq, const double *q, int order, size_t v3, cplx *b, cplx *work) {
+  return nf == 1 ? tri_pw(lib, S, t, kre, kim, rot, nq, q, order, b, work)
+                 : tri_point(lib, S, t, kre, kim, rot, nq, q, order, b, b + 3 * v3, b + v3, b + 2 * v3, work);
+}
+
+/* Fields (tri_fields) of each unknown (rot: n x f): out[f] (n, ncomp(f), nq), zeroed here.  Per triangle
+   chunk: threads take triangles, then each thread owns whole unknowns and adds their triangles in order. */
+static int by_unknown(const pmb_lib *lib, const pmb_surf *S, double kre, double kim, int rot, int nf, int nq,
+                      const double *q, int order, long n, cplx *const *out, int threads) {
   const int nbf = S->nbf, m = nmono(S->p);
-  const size_t per = (size_t)3 * nbf * nd;
+  const size_t v3 = (size_t)3 * nbf * nq, per = nval(nf) * nbf * nq;
   const int tc = tri_chunk(S, per);
   int status = 0, ncol = 0, *cp = NULL, *ce = NULL;
-  cplx *mom = malloc((size_t)tc * per * sizeof(cplx));
-  if (!mom || col_index(S->nt, nbf, S->dof, &ncol, &cp, &ce)) status = -1;
+  cplx *buf = malloc((size_t)tc * per * sizeof(cplx));
+  if (!buf || col_index(S->nt, nbf, S->dof, &ncol, &cp, &ce)) status = -1;
   set_threads(threads);
-  memset(out, 0, (size_t)n * 3 * nd * sizeof(cplx));
+  for (int f = 0; f < nf; f++) memset(out[f], 0, (size_t)n * ncomp(f) * nq * sizeof(cplx));
   for (int t0 = 0; t0 < S->nt && !status; t0 += tc) {
     const int nc = t0 + tc > S->nt ? S->nt - t0 : tc;
 #ifdef _OPENMP
 #pragma omp parallel reduction(| : status)
 #endif
     {
-      cplx *work = malloc((size_t)m * nd * sizeof(cplx));
+      cplx *work = malloc((size_t)ntmp(nf) * m * nq * sizeof(cplx));
       if (!work) status |= -1;
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 8)
 #endif
       for (int t = t0; t < t0 + nc; t++)
-        if (work) status |= tri_pw(lib, S, t, kre, kim, rot, nd, dirs, order, mom + (t - t0) * per, work);
+        if (work)
+          status |= tri_fields(lib, S, t, kre, kim, rot, nf, nq, q, order, v3, buf + (t - t0) * per, work);
       free(work);
     }
     if (status) break;
@@ -638,45 +606,48 @@ BENCH int pmb_pw(const pmb_lib *lib, const pmb_surf *S, double kre, double kim, 
 #endif
     for (int col = 0; col < ncol; col++)
       for (int x = cp[col]; x < cp[col + 1]; x++) {
-        const int t = ce[x] / nbf, a = ce[x] % nbf, i = S->dof[ce[x]];
+        const int t = ce[x] / nbf, a = ce[x] % nbf;
         if (t < t0 || t >= t0 + nc) continue;
-        const cplx *mt = mom + (size_t)(t - t0) * per;
-        for (int d = 0; d < nd; d++)
-          for (int c = 0; c < 3; c++) {
-            const cplx v = mt[c + 3 * (a + (size_t)nbf * d)];
-            out[(size_t)col + n * (c + 3 * (size_t)d)] += i > 0 ? v : -v;
+        const double sg = S->dof[ce[x]] > 0 ? 1 : -1;
+        for (int f = 0; f < nf; f++) {
+          const int nv = ncomp(f);
+          for (int c = 0; c < nv; c++) {
+            const cplx *b = buf + (size_t)(t - t0) * per + f * v3 + c + (size_t)nv * a;
+            cplx *o = out[f] + col + (size_t)n * c;
+            for (int d = 0; d < nq; d++) o[(size_t)n * nv * d] += sg * b[(size_t)nv * nbf * d];
           }
+        }
       }
   }
-  free(mom);
+  free(buf);
   free(cp);
   free(ce);
   return status;
 }
 
-/* Radiation vectors of ncur coefficient sets cur (n, ncur): out (3, ncur, nd),
-   out[c + 3 (j + ncur d)] = sum_i cur(i, j) int f_i exp(ik d.y) dS.  Far field: d = -rhat.
-   Threads take blocks of directions; each sums the triangles in order. */
-BENCH int pmb_far(const pmb_lib *lib, const pmb_surf *S, double kre, double kim, int ncur,
-                  const cplx *cur, long n, int nd, const double *dirs, int order, cplx *out,
-                  int threads) {
-  const int nbf = S->nbf, m = nmono(S->p), blk = 32, nblk = (nd + blk - 1) / blk;
+/* Fields (tri_fields) of ncur coefficient sets cur (n, ncur): out[f] (ncomp(f), ncur, nq), zeroed here.
+   Threads take blocks of blk directions or points; each sums the triangles in order. */
+static int by_current(const pmb_lib *lib, const pmb_surf *S, double kre, double kim, int ncur, const cplx *cur,
+                      long n, int nf, int nq, const double *q, int blk, int order, cplx *const *out,
+                      int threads) {
+  const int nbf = S->nbf, m = nmono(S->p), nblk = (nq + blk - 1) / blk;
+  const size_t v3 = (size_t)3 * nbf * blk, per = nval(nf) * nbf * blk;
   int status = 0;
   set_threads(threads);
-  memset(out, 0, (size_t)3 * ncur * nd * sizeof(cplx));
+  for (int f = 0; f < nf; f++) memset(out[f], 0, (size_t)ncomp(f) * ncur * nq * sizeof(cplx));
 #ifdef _OPENMP
 #pragma omp parallel reduction(| : status)
 #endif
   {
-    cplx *mom = malloc((size_t)3 * nbf * blk * sizeof(cplx)), *work = malloc((size_t)m * blk * sizeof(cplx));
-    if (!mom || !work) status |= -1;
+    cplx *buf = malloc((per + (size_t)ntmp(nf) * m * blk) * sizeof(cplx));
+    if (!buf) status |= -1;
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 1)
 #endif
-    for (int b = 0; b < nblk; b++) {
-      const int d0 = b * blk, nb = d0 + blk > nd ? nd - d0 : blk;
-      for (int t = 0; t < S->nt && mom && work; t++) {
-        int st = tri_pw(lib, S, t, kre, kim, 0, nb, dirs + 3 * (size_t)d0, order, mom, work);
+    for (int k = 0; k < nblk; k++) {
+      const int q0 = k * blk, nb = q0 + blk > nq ? nq - q0 : blk;
+      for (int t = 0; t < S->nt && buf; t++) {
+        int st = tri_fields(lib, S, t, kre, kim, 0, nf, nb, q + 3 * (size_t)q0, order, v3, buf, buf + per);
         if (st) {
           status |= st;
           break;
@@ -685,65 +656,14 @@ BENCH int pmb_far(const pmb_lib *lib, const pmb_surf *S, double kre, double kim,
           const int i = S->dof[(size_t)t * nbf + a];
           if (!i) continue;
           for (int j = 0; j < ncur; j++) {
-            const cplx w = i > 0 ? cur[(size_t)(abs(i) - 1) + n * j] : -cur[(size_t)(abs(i) - 1) + n * j];
-            for (int d = 0; d < nb; d++)
-              for (int c = 0; c < 3; c++)
-                out[c + 3 * (j + (size_t)ncur * (d0 + d))] += w * mom[c + 3 * (a + (size_t)nbf * d)];
-          }
-        }
-      }
-    }
-    free(mom);
-    free(work);
-  }
-  return status;
-}
-
-/* Potentials of ncur coefficient sets cur (n, ncur) at np points off the surface: a, gphi, c
-   (3, ncur, np), phi (ncur, np); A = int g J, Phi = int g div J, gphi = grad Phi, c = curl A,
-   g = exp(ikR)/(4 pi R).  Threads take blocks of task_size points; each sums the triangles in order. */
-BENCH int pmb_near(const pmb_lib *lib, const pmb_surf *S, double kre, double kim, int ncur,
-                   const cplx *cur, long n, int np, const double *pts, int order, cplx *a,
-                   cplx *phi, cplx *gphi, cplx *c, int threads) {
-  const int nbf = S->nbf, m = nmono(S->p), blk = task_size(np, 16), nblk = (np + blk - 1) / blk;
-  int status = 0;
-  set_threads(threads);
-  memset(a, 0, (size_t)3 * ncur * np * sizeof(cplx));
-  memset(gphi, 0, (size_t)3 * ncur * np * sizeof(cplx));
-  memset(c, 0, (size_t)3 * ncur * np * sizeof(cplx));
-  memset(phi, 0, (size_t)ncur * np * sizeof(cplx));
-#ifdef _OPENMP
-#pragma omp parallel reduction(| : status)
-#endif
-  {
-    const size_t v3 = (size_t)3 * nbf * blk;
-    cplx *buf = malloc((3 * v3 + (size_t)nbf * blk + (size_t)5 * m * blk) * sizeof(cplx));
-    if (!buf) status |= -1;
-#ifdef _OPENMP
-#pragma omp for schedule(dynamic, 1)
-#endif
-    for (int b = 0; b < nblk; b++) {
-      const int p0 = b * blk, nb = p0 + blk > np ? np - p0 : blk;
-      cplx *ta = buf, *tg = buf + v3, *tc = buf + 2 * v3, *tp = buf + 3 * v3, *work = tp + (size_t)nbf * blk;
-      for (int t = 0; t < S->nt && buf; t++) {
-        int st = tri_point(lib, S, t, kre, kim, 0, nb, pts + 3 * (size_t)p0, order, ta, tp, tg, tc, work);
-        if (st) {
-          status |= st;
-          break;
-        }
-        for (int q = 0; q < nbf; q++) {
-          const int i = S->dof[(size_t)t * nbf + q];
-          if (!i) continue;
-          for (int j = 0; j < ncur; j++) {
-            const cplx w = i > 0 ? cur[(size_t)(abs(i) - 1) + n * j] : -cur[(size_t)(abs(i) - 1) + n * j];
-            for (int d = 0; d < nb; d++) {
-              const size_t o = 3 * (j + (size_t)ncur * (p0 + d)), e = 3 * (q + (size_t)nbf * d);
-              for (int x = 0; x < 3; x++) {
-                a[o + x] += w * ta[e + x];
-                gphi[o + x] += w * tg[e + x];
-                c[o + x] += w * tc[e + x];
+            const cplx cj = cur[(size_t)(abs(i) - 1) + n * j], w = i > 0 ? cj : -cj;
+            for (int f = 0; f < nf; f++) {
+              const int nv = ncomp(f);
+              for (int c = 0; c < nv; c++) {
+                const cplx *b = buf + f * v3 + c + (size_t)nv * a;
+                cplx *o = out[f] + c + nv * (j + (size_t)ncur * q0);
+                for (int d = 0; d < nb; d++) o[(size_t)nv * ncur * d] += w * b[(size_t)nv * nbf * d];
               }
-              phi[j + (size_t)ncur * (p0 + d)] += w * tp[q + (size_t)nbf * d];
             }
           }
         }
@@ -754,67 +674,38 @@ BENCH int pmb_near(const pmb_lib *lib, const pmb_surf *S, double kre, double kim
   return status;
 }
 
+/* Plane-wave moments of the unknowns: out (n, 3, nd), out[i + n (c + 3 d)] = int f_i exp(ik d.y) dS
+   (rot: n x f_i). */
+BENCH int pmb_pw(const pmb_lib *lib, const pmb_surf *S, double kre, double kim, int rot, int nd,
+                 const double *dirs, int order, long n, cplx *out, int threads) {
+  return by_unknown(lib, S, kre, kim, rot, 1, nd, dirs, order, n, &out, threads);
+}
+
+/* Radiation vectors of ncur coefficient sets cur (n, ncur): out (3, ncur, nd),
+   out[c + 3 (j + ncur d)] = sum_i cur(i, j) int f_i exp(ik d.y) dS.  Far field: d = -rhat. */
+BENCH int pmb_far(const pmb_lib *lib, const pmb_surf *S, double kre, double kim, int ncur,
+                  const cplx *cur, long n, int nd, const double *dirs, int order, cplx *out,
+                  int threads) {
+  return by_current(lib, S, kre, kim, ncur, cur, n, 1, nd, dirs, 32, order, &out, threads);
+}
+
+/* Potentials of ncur coefficient sets cur (n, ncur) at np points off the surface: a, gphi, c
+   (3, ncur, np), phi (ncur, np); A = int g J, Phi = int g div J, gphi = grad Phi, c = curl A,
+   g = exp(ikR)/(4 pi R). */
+BENCH int pmb_near(const pmb_lib *lib, const pmb_surf *S, double kre, double kim, int ncur,
+                   const cplx *cur, long n, int np, const double *pts, int order, cplx *a,
+                   cplx *phi, cplx *gphi, cplx *c, int threads) {
+  cplx *const out[4] = {a, gphi, c, phi};
+  return by_current(lib, S, kre, kim, ncur, cur, n, 4, np, pts, task_size(np, 16), order, out, threads);
+}
+
 /* Potentials of each unknown (rot: n x f) at np points (dipole excitation by reciprocity): a, gphi,
-   c (n, 3, np), phi (n, np), a[i + n (x + 3 d)].  Zeroed here.  Per triangle chunk: threads take
-   triangles, then each thread owns whole unknowns and adds their triangles in order. */
+   c (n, 3, np), phi (n, np), a[i + n (x + 3 d)]. */
 BENCH int pmb_point(const pmb_lib *lib, const pmb_surf *S, double kre, double kim, int rot, int np,
                     const double *pts, int order, long n, cplx *a, cplx *phi, cplx *gphi, cplx *c,
                     int threads) {
-  const int nbf = S->nbf, m = nmono(S->p);
-  const size_t v3 = (size_t)3 * nbf * np, per = 3 * v3 + (size_t)nbf * np;
-  const int tc = tri_chunk(S, per);
-  int status = 0, ncol = 0, *cp = NULL, *ce = NULL;
-  cplx *buf = malloc((size_t)tc * per * sizeof(cplx));
-  if (!buf || col_index(S->nt, nbf, S->dof, &ncol, &cp, &ce)) status = -1;
-  set_threads(threads);
-  memset(a, 0, (size_t)n * 3 * np * sizeof(cplx));
-  memset(gphi, 0, (size_t)n * 3 * np * sizeof(cplx));
-  memset(c, 0, (size_t)n * 3 * np * sizeof(cplx));
-  memset(phi, 0, (size_t)n * np * sizeof(cplx));
-  for (int t0 = 0; t0 < S->nt && !status; t0 += tc) {
-    const int nc = t0 + tc > S->nt ? S->nt - t0 : tc;
-#ifdef _OPENMP
-#pragma omp parallel reduction(| : status)
-#endif
-    {
-      cplx *work = malloc((size_t)5 * m * np * sizeof(cplx));
-      if (!work) status |= -1;
-#ifdef _OPENMP
-#pragma omp for schedule(dynamic, 8)
-#endif
-      for (int t = t0; t < t0 + nc; t++) {
-        cplx *o = buf + (size_t)(t - t0) * per;
-        if (work)
-          status |= tri_point(lib, S, t, kre, kim, rot, np, pts, order, o, o + 3 * v3, o + v3, o + 2 * v3,
-                               work);
-      }
-      free(work);
-    }
-    if (status) break;
-#ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic, 16)
-#endif
-    for (int col = 0; col < ncol; col++)
-      for (int x = cp[col]; x < cp[col + 1]; x++) {
-        const int t = ce[x] / nbf, q = ce[x] % nbf;
-        if (t < t0 || t >= t0 + nc) continue;
-        const cplx *o = buf + (size_t)(t - t0) * per;
-        const double sg = S->dof[ce[x]] > 0 ? 1 : -1;
-        for (int d = 0; d < np; d++) {
-          for (int y = 0; y < 3; y++) {
-            const size_t e = y + 3 * (q + (size_t)nbf * d), g = (size_t)col + n * (y + 3 * (size_t)d);
-            a[g] += sg * o[e];
-            gphi[g] += sg * o[v3 + e];
-            c[g] += sg * o[2 * v3 + e];
-          }
-          phi[(size_t)col + n * d] += sg * o[3 * v3 + q + (size_t)nbf * d];
-        }
-      }
-  }
-  free(buf);
-  free(cp);
-  free(ce);
-  return status;
+  cplx *const out[4] = {a, gphi, c, phi};
+  return by_unknown(lib, S, kre, kim, rot, 4, np, pts, order, n, out, threads);
 }
 
 /* Sets the threads of the next parallel regions (threads <= 0: all cores); returns them, 1 without
