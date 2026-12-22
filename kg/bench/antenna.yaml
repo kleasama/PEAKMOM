@@ -1,6 +1,7 @@
 # benchmark/pifa, benchmark/patch: antennas on the engine with a delta gap.
 - id: bench.pifa
   is: conformal PIFA; PEC sheet with junctions, EFIE, delta gap; flat vs curved gain, Zin
+  val: "resonance at 0.95 f: 0.1 % of f = 4 % of Zin; reference 7.44+7.77j; graded gmsh p2 N 7784: 0.6 %"
   doc: [sec:pifa, tab:pifa, tab:pifagmsh]
   src: [benchmark/pifa/conformal.py#run, benchmark/pifa/conformal.py#gmsh_case]
   uses: [bench.model, bench.junction, bench.gap, curved.proto.pifa, bench.stl]

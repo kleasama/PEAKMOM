@@ -204,6 +204,32 @@ class Corner(unittest.TestCase):
         self.assertLess(np.linalg.norm(two.P[:, None] - q, axis=2).min(0).max(), 1e-12)
         self.assertLess(abs(area(two.P[two.T[two.label == 1]]) - 1), 1e-12)
 
+    def test_edge(self):
+        """edge 0.03, h 0.3 on a tilted square with a square standing on its middle line: that size at the rim and the
+        line where the squares meet, h in between; the seams of a sphere are not edges (mesh unchanged)."""
+        R = np.linalg.qr(np.array([[1., 2, 3], [0, 1, 4], [5, 6, 0]]))[0]
+        q = np.array([[0., 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [1, .5, 0], [1, 1.5, 0], [1, 1.5, 1], [1, .5, 1]])
+        low = [[0, 1, 4], [1, 2, 4], [2, 5, 4], [2, 3, 5], [3, 0, 5], [0, 4, 5]]
+        V = dict(low=(q @ R)[low], up=(q @ R)[[[4, 5, 6], [4, 6, 7]]])
+        for part in ('low', 'up'):                               # the shared line takes the size of either face
+            f = {k: dict(self.pec, h=.3, edge=.03 if k == part else None) for k in V}
+            c = me.solids(V, dict(self.spec, faces=f))
+            t = (c.P @ R.T)[c.T[c.label == 0]]
+            size = np.linalg.norm(t[:, [1, 2, 0]] - t, axis=2).max(1)
+            x, y = t.mean(1)[:, :2].T
+            rim, line = np.minimum(np.minimum(x, 2 - x), np.minimum(y, 2 - y)), np.hypot(x - 1, np.maximum(abs(y - 1) - .5, 0))
+            self.assertLess(size[line < .02].max(), .06)
+            self.assertGreater(size[(rim > .4) & (line > .35)].max(), .2)
+            if part == 'low':
+                self.assertLess(size[rim < .02].max(), .06)
+            else:
+                self.assertGreater(size[rim < .1].min(), .1)
+        P, T = icosphere(3)
+        s = dict(self.spec, n=5, regions=[dict(name='o', eps=1), dict(name='i', eps=2)])
+        a, b = (me.solids(dict(ball=P[T]), dict(s, faces=dict(ball=dict(plus=0, minus=1, h=.5, edge=e))))
+                for e in (None, .05))
+        self.assertTrue(np.array_equal(a.T, b.T))
+
 
 class Layered(unittest.TestCase):
     def test_gmsh(self):
@@ -229,7 +255,8 @@ class Layered(unittest.TestCase):
 class Pifa(unittest.TestCase):
     def test_gmsh(self):
         """conformal.py --mesher gmsh: flat sheet Feed carries the strip width; power balance; cylinder snap; raised
-        faces at h/2; Zin at size 0.03 within 3 % of the grid mesh at 0.015 (1.9 %; cut corners 6 %)."""
+        faces at h/2, size/12 at their edges; Zin at size 0.03 without grading within 3 % of the grid mesh at 0.015
+        (1.9 %; cut corners 6 %); graded at 0.06 within 6 % of the curved p 2 reference (5.4 %; no grading 21 %)."""
         c = cf.gmsh_case(0.06, 1, True)
         m, (fd,) = c.model()
         self.assertIsInstance(fd, mo.Feed)
@@ -245,11 +272,17 @@ class Pifa(unittest.TestCase):
                                     cf.geo.RC))
         V = c.P[c.T]
         ell = np.linalg.norm(V[:, [1, 2, 0]] - V, axis=2).max(1)
-        self.assertLess(ell[c.label == names.index('plate')].max(), 1.6*0.03)
-        r = cf.run(0.03, 1, False, mesher='gmsh')
+        plate = c.label == names.index('plate')
+        self.assertLess(ell[plate].max(), 1.6*0.03)
+        self.assertLess(ell[plate & (V[..., 1].max(1) > cf.geo.PLATE[1]/2 - 1e-9)].max(), 2*0.005)       # rim
+        r = cf.run(0.06, 1, False, mesher='gmsh')
+        self.assertLess(abs(r['zin']/(7.44 + 7.77j) - 1), 0.06)
+        r = cf.run(0.03, 1, False, mesher='gmsh', edge=0)
         self.assertLess(abs(r['power_ratio'] - 1), 1e-8)
         self.assertLess(abs(r['zin']/(8.01 + 8.03j) - 1), 0.03)
-        self.assertEqual(len(cf.main(['--mesher', 'gmsh', '--size', '0.1', '--geo', 'curved'])), 1)
+        nt = [cf.main(['--mesher', 'gmsh', '--size', '0.1', '--geo', 'flat', '--edge', e])[0]['triangles']
+              for e in ('0', '0.02')]
+        self.assertGreater(nt[1], 1.2*nt[0])
 
 
 class Patch(unittest.TestCase):
