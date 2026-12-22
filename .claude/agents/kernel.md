@@ -1,7 +1,7 @@
 ---
 name: kernel
 description: PEAKMOM kernel engineer. Use for changes to kernel/src: routes, orders, quadrature, API.
-model: claude-opus-5-5
+model: opus
 skills: [kg, build-test, accuracy-gate, handbook, ship]
 ---
 

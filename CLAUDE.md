@@ -19,6 +19,7 @@ Galerkin MoM moments and tested blocks over flat and curved (6-node) triangles; 
 | one suite | `ctest --test-dir kernel/build/release -R '^<theme>\.' --output-on-failure` |
 | benchmark suites | same, `-R '^(benchmark|engine|model|report|layered|wizard|pifa|patch|mesh|mesh_gmsh)$'` |
 | accuracy | `python3 benchmark/gates/accuracy.py --n 3` |
+| lint | `ruff check .` |
 | graph | `python3 kg/check.py && (cd kg && python3 -m unittest -q)` |
 | curved prototype | `make curved`; Mie: `python3 benchmark/curved/run.py 1 2 [MFIE]`; orders: `python3 benchmark/curved/accuracy.py --p 1` |
 
@@ -29,6 +30,7 @@ Galerkin MoM moments and tested blocks over flat and curved (6-node) triangles; 
 | prose | human first: short clear statements; minimum words; tables; British English; ASD-STE100 |
 | commit | `<area>: <summary>`, author Klearchos Samaras; no co-author lines |
 | change | code, `docs/peakmom.tex`, `kg/` in the same PR; CI green |
+| merge | one PR per thread; `.claude/skills/ship` |
 | orders | API `order`: 0 frozen table (`orders.frozen`), -1 fast preset (`orders.fast`), 1-32 forced; no tol |
 | constants | quadrature rules and series terms are compile-time literals (`quad.tables`) |
 | classes | self, edge, vertex, near, far only (`route.classify`) |

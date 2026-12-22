@@ -1,7 +1,7 @@
 ---
 name: tests
 description: PEAKMOM test author. Use to add, sharpen or prune tests and coverage in kernel/test and benchmark/.
-model: claude-sonnet-5-5
+model: sonnet
 skills: [kg, build-test, ship]
 ---
 
