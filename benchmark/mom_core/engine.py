@@ -13,12 +13,14 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, os.pardir, os.pardir, 'kernel'), HERE, os.path.join(HERE, os.pardir, 'curved')]
+sys.path[:0] = [os.path.join(HERE, os.pardir, os.pardir, 'kernel'), HERE]
 import peakmom as pm                               # noqa: E402
 from rt import RT, edge_dof, nodes, physical       # noqa: E402
 
 _P, _I, _D, _L = ct.c_void_p, ct.c_int, ct.c_double, ct.c_long
 OPS = dict(L=1, nL=2, K=4, nK=8)
+L, NL, K, NK, IK, INK = range(6)      # coefficient columns of fill
+STRIPE = 64 << 20     # bytes of a row stripe of the second matrix in Model.fill (peak memory beside Z)
 # reference nodes of the curved tables (barycentric numerators over p): vertices, edges, interior
 ABC = {1: [(1, 0, 0), (0, 1, 0), (0, 0, 1)],
        2: [(2, 0, 0), (0, 2, 0), (0, 0, 2), (0, 1, 1), (1, 0, 1), (1, 1, 0)],

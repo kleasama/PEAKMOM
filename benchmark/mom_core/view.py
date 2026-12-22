@@ -73,8 +73,7 @@ def split(nt, n=None):
 def sample(model, x, r=0, n=None):
     """Electric current of region r on the parts of split: corners (m, 3, 3), centroids (m, 3), J (m, 3), complex,
     e^{-iwt} (x: solution vector)."""
-    from geometry import monomials
-    from model import _curved_frame
+    from geometry import _curved_frame, monomials
     from rt import RT, physical
     S, J, _ = model.currents(x, r)
     J = J.reshape(S.nt, S.nbf)

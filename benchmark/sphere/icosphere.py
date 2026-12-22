@@ -13,7 +13,7 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, os.pardir, d) for d in (os.path.join(os.pardir, 'kernel'), 'mom_core', 'curved')]
+sys.path[:0] = [os.path.join(HERE, os.pardir, d) for d in (os.path.join(os.pardir, 'kernel'), 'mom_core')]
 from quad import tri_rule                               # noqa: E402
 from rt import RT, edge_dof, nodes, physical           # noqa: E402
 

@@ -26,7 +26,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, os.pardir, os.pardir)
-sys.path.insert(0, os.path.join(ROOT, 'benchmark', 'curved'))
+sys.path.insert(0, os.path.join(ROOT, 'benchmark', 'mom_core'))
 CLASSES = ('self', 'edge', 'vertex', 'near', 'far', 'point', 'pw')
 COLS = ('2.4', '24')
 

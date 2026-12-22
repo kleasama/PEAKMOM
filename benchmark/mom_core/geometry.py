@@ -111,3 +111,12 @@ def from_local(order, ul):
 def sphere_mesh(level, curved=True):
     P, T = icosphere(level)
     return Mesh(P, T, (lambda m: m/np.linalg.norm(m, axis=1)[:, None]) if curved else None)
+
+
+def _curved_frame(x, u):
+    """Curved triangles x (nt, 18): monomial coefficients c (nt, 6, 3) and tangents y_u, y_v (nt, nq, 3)
+    at reference points u (nq, 2)."""
+    c = np.einsum('mi,tic->tmc', np.linalg.inv(monomials(NODES6, 2)), x.reshape(-1, 6, 3))
+    uu, vv = u[None, :, :1], u[None, :, 1:]
+    return (c, c[:, None, 1] + 2*uu*c[:, None, 3] + vv*c[:, None, 4],
+            c[:, None, 2] + uu*c[:, None, 4] + 2*vv*c[:, None, 5])

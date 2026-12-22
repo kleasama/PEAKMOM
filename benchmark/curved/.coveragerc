@@ -1,5 +1,10 @@
 [run]
-source = .
+source =
+    .
+source_pkgs =
+    basis
+    geometry
+    quad
 omit = test_*.py
 [report]
 exclude_also =

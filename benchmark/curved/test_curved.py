@@ -1,24 +1,27 @@
 """Tests of the curved prototype: cd curved && python3 -m unittest -q.  Each test checks a formula against
 brute force, a symmetry, or the Mie series."""
+import os
+import sys
 import unittest
 
 import numpy as np
 
-import accuracy
-import callbacks
-import near
-import orders
-import outer
-import pifa
-import poly
-import quad
-import rotated
-import solver
-import touch
-import figure
-from basis import RT, Space
-from geometry import CORNERS, NODES6, from_local, monomials, sphere_mesh
-from static import StaticMoments
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'mom_core'))
+import accuracy  # noqa: E402
+import callbacks  # noqa: E402
+import near  # noqa: E402
+import orders  # noqa: E402
+import outer  # noqa: E402
+import pifa  # noqa: E402
+import poly  # noqa: E402
+import quad  # noqa: E402
+import rotated  # noqa: E402
+import solver  # noqa: E402
+import touch  # noqa: E402
+import figure  # noqa: E402
+from basis import RT, Space  # noqa: E402
+from geometry import CORNERS, NODES6, from_local, monomials, sphere_mesh  # noqa: E402
+from static import StaticMoments  # noqa: E402
 
 K = 4.5
 
@@ -677,7 +680,6 @@ class TestFigure(unittest.TestCase):
         self.assertLess(max(bend(q) for q in flat), 1e-12)
 
     def test_files_and_command_line(self):
-        import os
         import pathlib
         import tempfile
         with tempfile.TemporaryDirectory() as d:

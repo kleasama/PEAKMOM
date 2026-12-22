@@ -2053,15 +2053,15 @@ Planar map: Chapter~\ref{ch:source}, Table~\ref{tab:src}.
 the five classes: \code{docs/tutorial.html}.
 \begin{table}[H]
 \centering
-\caption{Source map: routine (\code{pm\_curved.f90}; \code{cn}: \code{pm\_cnear.f90}), prototype file.}\label{tab:cv-src}
+\caption{Source map: routine (\code{pm\_curved.f90}; \code{cn}: \code{pm\_cnear.f90}), prototype file ($^*$: in \code{mom\_core}, shared with the engine).}\label{tab:cv-src}
 \small
 \begin{tabular}{@{}p{44mm}p{66mm}p{34mm}@{}}
 \toprule
 equation, route & routine & prototype\\
 \midrule
-\eqref{eq:cv-map} & \code{pm\_cpoint}, \code{pm\_cfamily\_set} & \code{geometry.py}\\
+\eqref{eq:cv-map} & \code{pm\_cpoint}, \code{pm\_cfamily\_set} & \code{geometry.py}$^*$\\
 \eqref{eq:cv-piola} & \code{pm\_cfamily\_set}; \code{cn}: \code{pm\_cnear\_setup} (weights),
-\code{pm\_cnear\_monomials} & \code{basis.py}\\
+\code{pm\_cnear\_monomials} & \code{basis.py}$^*$\\
 \eqref{eq:cv-block}, Table~\ref{tab:cv-ops} & \code{pm\_ctested\_pair}: \code{near\_blocks},
 \code{touch\_blocks}, \code{far\_blocks} & \code{near.py}, \code{touch.py}, \code{solver.py}\\
 classes & \code{pm\_cclassify} & \code{solver.py}\\
@@ -2075,7 +2075,7 @@ classes & \code{pm\_cclassify} & \code{solver.py}\\
 outer rule, Section~\ref{sec:near} & \code{near\_blocks}; \code{cn}: \code{pm\_cnear\_closest},
 \code{pm\_cnear\_line} & \code{outer.py}\\
 \eqref{eq:cv-touch}, \eqref{eq:cv-pv}, \eqref{eq:cv-sinh} & \code{touch\_blocks}, \code{direction\_rule},
-\code{edge\_rule}, \code{line\_rule}, \code{fixed\_block}, \code{free\_block} & \code{quad.py}, \code{touch.py}\\
+\code{edge\_rule}, \code{line\_rule}, \code{fixed\_block}, \code{free\_block} & \code{quad.py}$^*$, \code{touch.py}\\
 identity terms & \code{identity\_terms} & \code{solver.py}\\
 system & --- & \code{solver.py}: \code{matrix} (one $N\times N$; blocks of 2048 pairs scattered by the signed unknown map), \code{lu\_solve} (in place)\\
 \eqref{eq:cv-rot}, \eqref{eq:cv-rott} & \code{pm\_cfamily\_rotate}; \code{cn}: \code{pm\_crot\_weights},
@@ -2339,7 +2339,7 @@ prototype literals, flat input, frozen rows, binding pairs, range status.\\
 \code{threads} & All pairs of 54 triangles (self to far), all operators, OpenMP over rows: blocks
 bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{benchmark} & \code{icosphere.py -{}-check} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, fill bits for 1 and 2 threads, rotated wave, lossy medium, GMRES, result file.\\
-\code{engine}, \code{model} & \code{mom\_core/test\_engine.py}, \code{test\_model.py} (Sections~\ref{sec:engine}, \ref{sec:model}).\\
+\code{engine}, \code{model\_*} & \code{mom\_core/test\_engine.py}, \code{test\_*.py} per module of Table~\ref{tab:modules} (Sections~\ref{sec:engine}, \ref{sec:model}).\\
 \code{report} & \code{mom\_core/test\_report.py} (Section~\ref{sec:report}).\\
 \code{layered}, \code{wizard} & \code{sphere/test\_layered.py}, \code{test\_wizard.py} (Sections~\ref{sec:layered}, \ref{sec:wizard}).\\
 \code{pifa}, \code{patch}, \code{yagi} & \code{pifa/test\_conformal.py}, \code{patch/test\_inset.py}, \code{yagi/test\_yagi.py} (Sections~\ref{sec:pifa}, \ref{sec:patch}, \ref{sec:yagi}).\\
@@ -2370,7 +2370,8 @@ folder & script & purpose\\
 \code{patch} & \code{inset.py} & Inset-fed patch (Section~\ref{sec:patch}).\\
 \code{yagi} & \code{yagi.py}, \code{wire.py}, \code{plots.py} & Yagi-Uda from STL; thin-wire reference (Section~\ref{sec:yagi}).\\
 \code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
-& \code{model.py} & Region model (Section~\ref{sec:model}); test \code{test\_model.py}.\\
+& \code{model.py} & Region model: public names (Section~\ref{sec:model}); modules and tests: Table~\ref{tab:modules}.\\
+& \code{basis.py}, \code{geometry.py}, \code{quad.py} & Reference RT($p$), 6-node triangles and icosphere, rules; shared with \code{curved}.\\
 & \code{view.py} & Mesh view (Section~\ref{sec:view}).\\
 & \code{report.py} & PDF report of a run (Section~\ref{sec:report}).\\
 & \code{rim.py} & GIBC cap: both forms against the 3D PMCHWT cap (Table~\ref{tab:rim}).\\
@@ -2475,7 +2476,25 @@ and null field inside.
 
 \section{Regions and faces}
 \label{sec:model}
-\code{mom\_core/model.py}. Each triangle points to a face:
+\code{mom\_core/model.py}, the public names of the modules of Table~\ref{tab:modules}. Class \code{Model} (\code{core.py})
+inherits its parts from them.
+\begin{table}[H]
+\centering
+\caption{Modules of the region model; each has a test \code{test\_<module>.py} (ctest \code{model\_<module>}).}\label{tab:modules}
+\begin{tabular}{@{}lll@{}}
+\toprule
+module & part of \code{Model} & content\\
+\midrule
+\code{media.py} & --- & Medium, \code{Stack} (Eq.~\eqref{eq:stack}).\\
+\code{faces.py} & \code{Forms} & \code{Face}, \code{FORMS}; builders of the current sets.\\
+\code{sheets.py} & \code{Sheets} & Impedance laws and rows, projected $\vc m$, normal polarisation.\\
+\code{junctions.py} & \code{Junctions} & Junction functions and their rows.\\
+\code{sources.py} & \code{Excitations} & Incident fields, ports, right-hand sides, network.\\
+\code{core.py} & \code{Model} & Build, coefficients, fill, Gram matrices, fields.\\
+\bottomrule
+\end{tabular}
+\end{table}
+Each triangle points to a face:
 \code{Face(type, plus, minus, ie, alpha, law)}. A face holds its type, the regions on its two sides ($+$:
 normal side; $-1$: no field), its integral equation \code{ie} and, for \code{GIBC}, its law. A region holds
 $(\varepsilon_r,\mu_r)$, so $k$ and $\eta$. Region fields come from the currents with the normal into the
@@ -2606,7 +2625,7 @@ A\,\mathsf W_b-\tfrac{B}{\eta_b}\mathsf L_b\mathsf N & -\eta_0C\,\mathsf W_b\mat
 $A$, $D$ scale the region-$b$ columns; the $\hat{\vc n}\times$ terms are projected twins per row stripe (\code{\_twin}, \code{zmap}). The code keeps the PEN PS sign of the H row (minus the second row of Eq.~\eqref{eq:pstest}).
 \begin{table}[H]
 \centering
-\caption{PS results (test \code{test\_model.py}: \code{PS}, \code{Impedance.test\_ps\_film}; \code{test\_inset.py}: \code{Patch.test\_ps}).}\label{tab:psres}
+\caption{PS results (tests \code{test\_faces.py}: \code{PS}, \code{test\_sheets.py}: \code{Impedance.test\_ps\_film}; \code{test\_inset.py}: \code{Patch.test\_ps}).}\label{tab:psres}
 \begin{tabular}{@{}p{62mm}p{70mm}@{}}
 \toprule
 case & result\\
@@ -2658,7 +2677,7 @@ then the scatter of Eq.~\eqref{eq:rows} into $Z$. An operator that only an ident
 taken for same-triangle pairs only: the term is zero on the other pairs ($\mathbf Z$ bitwise equal; pair time of the
 GIBC EFIE forms $-14$ to $-27\,\%$ curved $p=2$). Threads and determinism as \code{pmb\_block}. Options: row and
 source range per region, row or column stripes as more outputs (Section~\ref{sec:impedance}).
-Test \code{model} (\code{test\_model.py}), flat and curved, $p=1$--3: fill equal to the PMCHWT of \code{block}
+Tests \code{model\_*}, flat and curved, $p=1$--3: fill equal to the PMCHWT of \code{block}
 ($10^{-13}$); threads bitwise; flipped normals ($\tau=-1$, $10^{-10}$); a 2-face PEC shell shields a dipole;
 every PEC and PMC form against the series; all \code{PEN} equal to one PEN face, all \code{PEC} (\code{PMC}) equal to a
 2-face PEC (PMC) face (bitwise).
@@ -2938,7 +2957,7 @@ Equal parts need equal de-embedding (\code{Stack.deembed}).
 IBC $Z_s=0$ and GIBC $Z=0$: no $\vc M$ sets (PEC, bitwise). $Z$ must be symmetric (reciprocal).
 \begin{table}[H]
 \centering
-\caption{Impedance metal in an interface (Eqs.~\eqref{eq:ifimp}, \eqref{eq:select}, \eqref{eq:msheet}; test \code{model}, measured). Energy: cap $z>0.5$
+\caption{Impedance metal in an interface (Eqs.~\eqref{eq:ifimp}, \eqref{eq:select}, \eqref{eq:msheet}; test \code{model\_faces}, measured). Energy: cap $z>0.5$
 on a sphere $\varepsilon_r=2.5$, $k_0=1$, flat $p=1$, lossless cap; $e=(P_{\rm ext}-P_{\rm sca})/P_{\rm sca}$.
 Thin cap: hemisphere, $\varepsilon_r=1+2000\,\ii$, $t=0.01$, $k_0=1$, equal media, octahedral sphere, flat $p=2$; near $\vc E$
 at $r=1.6$ against the thin PMCHWT shell (closed thin shell vs open sheet: about $t$).}\label{tab:ifimp}
@@ -3062,7 +3081,7 @@ rows of Eq.~\eqref{eq:gstc} (side $a$ only) with the field rows of the other fac
 charge in region $b$.
 \begin{table}[H]
 \centering
-\caption{Mixed types and rim options (test \code{model}; \code{rim.py}). Near $\vc E$ as Table~\ref{tab:rim}, level 1 / 2;
+\caption{Mixed types and rim options (test \code{model\_faces}; \code{rim.py}). Near $\vc E$ as Table~\ref{tab:rim}, level 1 / 2;
 $e$: optical theorem, icosphere level 2, flat $p=1$, $\varepsilon_r=2.5$, $Z$ times $[1,0.3;0.3,1]$.}\label{tab:mixed}
 \begin{tabular}{@{}p{92mm}p{62mm}@{}}
 \toprule
@@ -3085,7 +3104,7 @@ form; GIBC $Z\to0$ is a check only.
 \centering
 \caption{Normal-polarisation term (Eq.~\eqref{eq:npol}): far-field error against the exact shell, unit sphere, $k_0=1.3$. Series:
 sheet in the series (no mesh). MoM: closed interface or open form (Eq.~\eqref{eq:npsheet}),
-curved $p=2$, level 1 (test \code{model}).}\label{tab:npol}
+curved $p=2$, level 1 (test \code{model\_sheets}).}\label{tab:npol}
 \small
 \begin{tabular}{@{}p{43mm}p{13mm}p{28mm}p{35mm}p{28mm}@{}}
 \toprule
@@ -3104,7 +3123,7 @@ coat on PEC (IBC) $\mu_r=4$ & 0.05 & 0.16 & $8.9\cdot10^{-3}$ & $8.2\cdot10^{-3}
 \end{table}
 \subsection{Checks}
 TL alone: error about $0.4/\varepsilon_r$, the same for any $t$. With Eq.~\eqref{eq:npol}: $O(t)$ (shell; $p=2$, $t=0.01$: mesh-limited), $O(t^2)$ (coat on PEC).
-Test \code{model}: Stack limits (Leontovich, thick layer, thin sheet, reciprocity, reversal); IBC, IBC stack,
+Tests \code{model\_media}, \code{model\_sheets}: Stack limits (Leontovich, thick layer, thin sheet, reciprocity, reversal); IBC, IBC stack,
 GIBC, open sheet against the series; closed Stack sheet (open form) against the exact shell; open lossless
 asymmetric cap: optical theorem, reciprocity ($10^{-15}$); $Z=0$ sheet = PEC sheet, $\vc M=0$; CFIE, MFIE flat and curved $p=1$--3; zero impedance equals PEC (bitwise).
 \begin{table}[H]
@@ -3192,7 +3211,7 @@ $I=-\int_c\hat{\boldsymbol\nu}\cdot\sum_X\sum_r\sigma_X(r)\vc J_X\,dl$ ($\vc J_1
 \code{fields} add the line current (the gap in their sources).
 The two forms give different gap currents at $Z\to0$ (Table~\ref{tab:gapform}, mean + sheet forced): both radiate the
 same power and both converge. Metal ($c<1$, copper) takes the shielding form, so its gap equals the PEC gap at $Z\to0$.
-Test \code{model}: curved gap (PEC cap, cut on a cap edge): mid nodes on the chords equal flat ($10^{-7}$);
+Test \code{model\_sources}: curved gap (PEC cap, cut on a cap edge): mid nodes on the chords equal flat ($10^{-7}$);
 $Y_{in}$ linear in the curvature towards flat; own-point rule converged ($10^{-8}$).
 \begin{table}[H]
 \centering
@@ -3335,7 +3354,7 @@ reversed STL; size against $n$; corners of polygons, an L and a strip kept ($10^
 \code{mom\_core/view.py}: Matplotlib 3D view of engine surfaces, one colour per face of a \code{Model} or
 per part (surface, label, triangle mask). Curved triangles: each quadratic edge at four points.
 \code{cut} drops the triangles on one side, so nested surfaces show. Callers: \code{layered.py -{}-mesh},
-wizard view \code{mesh}, \code{conformal.py -{}-png}, \code{inset.py -{}-png}. Test in \code{model}: outlines (vertices, mid nodes;
+wizard view \code{mesh}, \code{conformal.py -{}-png}, \code{inset.py -{}-png}. Test \code{model\_view}: outlines (vertices, mid nodes;
 level-1 curved edges within $2\cdot10^{-3}$ of the unit sphere), counts with masks and cut.
 \code{current(ax, sample(model, x, r), phase)}: electric current of region $r$ at the time $\omega t$ = \code{phase} (default $0^\circ$),
 \begin{equation}

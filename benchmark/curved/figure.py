@@ -2,10 +2,13 @@
 
 python3 curved/figure.py [sphere <level> | pifa <size>] [out.svg|out.tex] [flat]      default: sphere 1 mesh.svg
 """
+import os
 import pathlib
 import sys
 
 import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'mom_core'))
 
 EDGE = np.linspace(0, 1, 9)[:, None]
 CORNERS = np.array([[0, 0], [1, 0], [0, 1.0]])
