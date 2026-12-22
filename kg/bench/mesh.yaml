@@ -9,7 +9,7 @@
 - id: bench.port
   is: "port by its two faces: Gap on metal, sheet Feed (flux across the cut, Zin = V/I)"
   doc: [sec:case, tab:stl]
-  src: [benchmark/mesh_core/case.py#_feed, benchmark/mesh_core/mesh.py#_port]
+  src: [benchmark/mesh_core/case.py#_port, benchmark/mesh_core/mesh.py#_port]
   uses: [bench.gap]
   tests: [bench.case_check, bench.stl_check]
 - id: bench.case_check
@@ -19,9 +19,17 @@
 - id: bench.stl
   is: "STL to case by gmsh: solid = face, corners, edge grading, snap or Hermite, ports, checks"
   doc: [sec:stl, tab:stl, tab:hermite, eq:hermite, tab:meshcheck]
-  src: [benchmark/mesh_core/mesh.py#mesh, benchmark/mesh_core/mesh.py#solids, benchmark/mesh_core/mesh.py#check, benchmark/mesh_core/mesh.py#_split,
-        benchmark/mesh_core/mesh.py#_grade, benchmark/mesh_core/mesh.py#_hermite, benchmark/mesh_core/mesh.py#_shared, benchmark/mesh_core/mesh.py#_surface, benchmark/mesh_core/mesh.py#_safe]
-  uses: [bench.case, curved.proto.geom]
+  src: [benchmark/mesh_core/mesh.py#mesh, benchmark/mesh_core/mesh.py#solids, benchmark/mesh_core/mesh.py#check,
+        benchmark/mesh_core/topology.py#split, benchmark/mesh_core/topology.py#grade]
+  uses: [bench.case, bench.smooth]
+  tests: [bench.stl_check]
+  reuse: true
+- id: bench.smooth
+  is: "curved triangles from STL facets: snap or Hermite nodes, one mid per edge, Jacobian > 0"
+  doc: [sec:stl, tab:hermite, eq:hermite]
+  src: [benchmark/mesh_core/smooth.py#curved, benchmark/mesh_core/smooth.py#hermite, benchmark/mesh_core/smooth.py#_shared,
+        benchmark/mesh_core/smooth.py#_surface, benchmark/mesh_core/smooth.py#safe]
+  uses: [curved.proto.geom]
   tests: [bench.stl_check]
   reuse: true
 - id: bench.stl_check

@@ -2378,6 +2378,7 @@ folder & script & purpose\\
 & \code{rt.py}, \code{test\_engine.py} & RT($p$) basis; test \code{engine}.\\
 \code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
 & \code{mesh.py} & STL to case with gmsh; checks (Section~\ref{sec:stl}).\\
+& \code{topology.py}, \code{smooth.py} & Corners and edge grading; curved triangles from the STL.\\
 \code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
 & \code{independent.py} & $L$ against the independent reference (nightly).\\
 & \code{instr.py}, \code{instr.c} & Callgrind instruction counts (Table~\ref{tab:share}); baseline \code{instr.json}.\\
@@ -3279,7 +3280,8 @@ bitwise equal after write and read; PEC sphere in two parts = one part; CSV equa
 
 \section{STL to case}
 \label{sec:stl}
-\code{mesh\_core/mesh.py} (gmsh, PyPI wheel): \code{mesh(spec)} gives a case and its checks. The STL must be
+\code{mesh\_core/mesh.py} (gmsh, PyPI wheel): \code{mesh(spec)} gives a case and its checks; gmsh model surgery in
+\code{topology.py} (steps 2, 3), curved geometry in \code{smooth.py} (step 5). The STL must be
 conforming (healthy mesh). Each named STL solid is one face; its normal side is \code{plus}.
 \begin{table}[H]
 \centering
@@ -3289,8 +3291,8 @@ conforming (healthy mesh). Each named STL solid is one face; its normal side is 
 step & action\\
 \midrule
 1 & merge the STL files; remove duplicate nodes; \code{createTopology} (keeps the solid boundaries)\\
-2 & \code{classifySurfaces} (feature angle, default $40^\circ$) and \code{createGeometry}: patches that gmsh can parametrise; each patch belongs to one solid. Corners (\code{\_split}): a boundary, crease or face line that turns by more than the feature angle gets a point there, so the corner stays a vertex; a seam on a smooth surface is not cut\\
-3 & size per face $h=\lambda/n$, $\lambda$ of the denser side, or the face's \code{h}; curves and points: the minimum of their surfaces. Face's \code{edge} $e$ (\code{\_grade}, optional): size $\min(h,e+d)$ at the distance $d$ from the edges of the face (rim, creases, lines where faces meet; not the seams of step~2)\\
+2 & \code{classifySurfaces} (feature angle, default $40^\circ$) and \code{createGeometry}: patches that gmsh can parametrise; each patch belongs to one solid. Corners (\code{split}): a boundary, crease or face line that turns by more than the feature angle gets a point there, so the corner stays a vertex; a seam on a smooth surface is not cut\\
+3 & size per face $h=\lambda/n$, $\lambda$ of the denser side, or the face's \code{h}; curves and points: the minimum of their surfaces. Face's \code{edge} $e$ (\code{grade}, optional): size $\min(h,e+d)$ at the distance $d$ from the edges of the face (rim, creases, lines where faces meet; not the seams of step~2)\\
 4 & mesh (flat triangles); orient each triangle as the STL facet under its centroid (closest point)\\
 5 & \code{snap} (sphere or cylinder): vertices on it; curved: mid nodes = chord mid-points on it; else (\code{mid} \code{hermite}, Table~\ref{tab:hermite}) smooth nodes onto the STL surface and Hermite mid nodes (\code{mid} \code{stl}: on the facets); one mid per edge: snapped face first, else the common value, else straight\\
 6 & port: the vertices where two faces meet; ends $\vc a$, $\vc b$; interface: \code{Gap}; sheet: \code{Feed}, $v_n$ the flux of the unknowns that pair a triangle of face $a$ with one of face $b$, $Z\vc x=V\vc v/\eta_0$, $I=\vc v\cdot\vc x$\\
