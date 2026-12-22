@@ -25,7 +25,8 @@ Unknowns J and m = M/ETA0.  Rows: E-type over ETA0, H-type as they are.
 from core import Model, directions
 from faces import FORMS, IES, Face
 from media import ETA0, Stack, medium
-from sources import Dipole, Feed, Field, Gap, PlaneWave, Port, Source, frame, sparams
+from ports import Feed, Gap, Port, sparams
+from sources import Dipole, Field, PlaneWave, Source, frame
 
 __all__ = ['ETA0', 'FORMS', 'IES', 'Dipole', 'Face', 'Feed', 'Field', 'Gap', 'Model', 'PlaneWave', 'Port', 'Source',
            'Stack', 'directions', 'frame', 'medium', 'sparams']

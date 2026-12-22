@@ -16,7 +16,8 @@
   is: edges of different sets (parts, rims); +-1 null-space functions, no line charge per region
   val: "one row weight per region and function (no line term): equal rows on the halves kept, else the field row alone in a seam set (MFIE, CFIE: 0.32 -> 1.5e-3); dielectric edge of N regions: 1 J + 1 M, not N-1; PS, CPS at an edge that is not plain: half PMCHWT rows, PMCHWT result to 1e-15 (octants level 3: 1.9e-4, was 1.3e-3; PMC disc beside PS caps: true error 7.1e-2, was 0.40)"
   doc: [sec:model, eq:junction, eq:jrow, tab:junction, tab:jrow, tab:psmix]
-  src: [benchmark/mom_core/junctions.py#_junctions, benchmark/mom_core/junctions.py#_nullspace,
+  src: [benchmark/mom_core/junctions.py#_junctions, benchmark/mom_core/junctions.py#_vertices, benchmark/mom_core/junctions.py#_junction_edges,
+        benchmark/mom_core/junctions.py#_junction_functions, benchmark/mom_core/junctions.py#_nullspace,
         benchmark/mom_core/junctions.py#_merge, benchmark/mom_core/junctions.py#_jslot,
         benchmark/mom_core/junctions.py#_seam, benchmark/mom_core/junctions.py#_jrows, benchmark/mom_core/junctions.py#_tag,
         benchmark/mom_core/junctions.py#_psmix, benchmark/sphere/octants.py#build]
@@ -40,7 +41,7 @@
 - id: bench.lu
   is: "solve(Z, b): LU in place of Z (zgetrf, zgetrs); peak Z + 64 MB (stripe forms: + 0.1 to 0.4 GB)"
   doc: [sec:engine, tab:engine, tab:enginecost]
-  src: [benchmark/mom_core/engine.py#solve, benchmark/mom_core/sources.py#network]
+  src: [benchmark/mom_core/engine.py#solve, benchmark/mom_core/ports.py#network]
   uses: [bench.engine]
   tests: [bench.engine_check, bench.case_check]
   reuse: true
@@ -95,7 +96,7 @@
   doc: [sec:model, tab:interface, eq:ifimp, eq:rimrow, eq:rimlayer, tab:rimrow, eq:select, tab:ifimp, tab:rim, tab:mixed, tab:patchcu]
   src: [benchmark/mom_core/faces.py#_interface, benchmark/mom_core/sheets.py#_sheetform,
         benchmark/mom_core/faces.py#_groups,
-        benchmark/mom_core/sheets.py#_bcrows, benchmark/mom_core/rim.py]
+        benchmark/mom_core/sheets.py#_bcrows, benchmark/mom_core/rim.py, benchmark/mom_core/faces.py#_interface_rows, benchmark/mom_core/faces.py#_impedance_m]
   uses: [bench.model, bench.junctions]
   tests: [bench.model_check, bench.patch_check]
 - id: bench.film
@@ -117,21 +118,21 @@
 - id: bench.gap
   is: "ports (I = c . x, Z_in = V/I): Gap on an interface (known M^g), Feed on a sheet (flux)"
   doc: [sec:gap, eq:gapM, eq:gapKL, tab:gapform, tab:sources]
-  src: [benchmark/mom_core/sources.py#Port, benchmark/mom_core/sources.py#Gap, benchmark/mom_core/sources.py#Feed,
-        benchmark/mom_core/sources.py#_gap_rhs, benchmark/mom_core/sources.py#_cut]
+  src: [benchmark/mom_core/ports.py#Port, benchmark/mom_core/ports.py#Gap, benchmark/mom_core/ports.py#Feed,
+        benchmark/mom_core/ports.py#_gap_rhs, benchmark/mom_core/ports.py#_cut]
   uses: [bench.model, bench.source, api.point]
   tests: [bench.model_check, bench.pifa_check, bench.patch_check]
 - id: bench.network
   is: "ports as (b, c); Y = C Z^-1 B (Z factored in place); series loads Y_L = (E + Y Z_L)^-1 Y; S from Y"
   doc: [sec:case, tab:network]
-  src: [benchmark/mom_core/sources.py#port, benchmark/mom_core/sources.py#network, benchmark/mom_core/sources.py#sparams]
+  src: [benchmark/mom_core/ports.py#port, benchmark/mom_core/ports.py#network, benchmark/mom_core/ports.py#sparams]
   uses: [bench.gap, bench.port]
   tests: [bench.case_check, bench.stl_check, bench.model_check]
 - id: bench.model_check
-  is: "ctest model_<module>: fill vs blocks, threads, faces, cores, junctions, sheets, sources, view"
+  is: "ctest model_<module>: fill vs blocks, threads, faces, cores, junctions, sheets, sources, ports, view"
   doc: [sec:model, tab:suites]
   src: [benchmark/mom_core/testlib.py, benchmark/mom_core/test_media.py, benchmark/mom_core/test_faces.py,
-        benchmark/mom_core/test_sheets.py, benchmark/mom_core/test_junctions.py, benchmark/mom_core/test_sources.py,
+        benchmark/mom_core/test_sheets.py, benchmark/mom_core/test_junctions.py, benchmark/mom_core/test_sources.py, benchmark/mom_core/test_ports.py,
         benchmark/mom_core/test_core.py, benchmark/mom_core/test_view.py]
 - id: bench.view
   is: "mesh view: colour per face, curved edges, cut; current view: Re(J e^{-i phase}), arrows, colour"
@@ -159,7 +160,7 @@
   doc: [sec:model, tab:forms, eq:ifimp, eq:npol, eq:ibcM, eq:ibcP, eq:gstc, tab:ibc, tab:ibcrow]
   src: [benchmark/mom_core/faces.py#_interface, benchmark/mom_core/sheets.py#_impedance,
         benchmark/mom_core/sheets.py#_rows_sheet, benchmark/mom_core/sheets.py#_gstc,
-        benchmark/mom_core/core.py#_gram, benchmark/mom_core/sheets.py#mproj,
+        benchmark/mom_core/core.py#_lu, benchmark/mom_core/sheets.py#mproj,
         benchmark/mom_core/engine.c#pmb_fill]
   uses: [bench.model, bench.stack]
   tests: [bench.model_check, bench.engine_check]
@@ -167,7 +168,7 @@
   is: "fill in stripes, Z_M never stored: rows for projected m (Z_M G^-1 X), columns for sheet mean fields"
   val: "STRIPE 64 MB; peak beside Z 0.05-0.16 Z (stored Z_M, 3-5 Z); Z equal to 1e-15; both terms in one region: row stripes, dense"
   doc: [sec:impedance, eq:ibcP, eq:npsheet, tab:stripes, tab:stripekind]
-  src: [benchmark/mom_core/core.py#fill, benchmark/mom_core/core.py#_stripes,
+  src: [benchmark/mom_core/core.py#fill, benchmark/mom_core/core.py#_stripes, benchmark/mom_core/core.py#_fill_rows, benchmark/mom_core/core.py#_fill_columns,
         benchmark/mom_core/sheets.py#_project, benchmark/mom_core/sheets.py#_npsheet,
         benchmark/mom_core/engine.py#fill, benchmark/mom_core/engine.c#pmb_fill]
   uses: [bench.impedance, bench.engine]
@@ -177,7 +178,7 @@
   val: "2p-CFIE fill 15.3 -> 6.0 s (ico 3, p 1, 4 threads); bits equal for any thread count"
   doc: [sec:impedance, eq:ibcP]
   src: [benchmark/mom_core/engine.py#Gram, benchmark/mom_core/engine.c#pmb_gsolve,
-        benchmark/mom_core/engine.c#pmb_project, benchmark/mom_core/core.py#_solver]
+        benchmark/mom_core/engine.c#pmb_project, benchmark/mom_core/core.py#_lu]
   uses: [bench.engine]
   tests: [bench.engine_check]
 - id: bench.identity_pairs
@@ -198,7 +199,7 @@
   doc: [sec:model, eq:npol, eq:npsheet, tab:npol]
   src: [benchmark/mom_core/media.py#npol, benchmark/mom_core/sheets.py#_npol, benchmark/mom_core/sheets.py#_npsheet,
         benchmark/mom_core/sheets.py#_cavg, benchmark/mom_core/sheets.py#_closed, benchmark/mom_core/sheets.py#_divn,
-        benchmark/mom_core/core.py#_gram_tri, benchmark/mom_core/core.py#_triplets,
+        benchmark/mom_core/core.py#_at, benchmark/mom_core/core.py#_gram_tri, benchmark/mom_core/core.py#_triplets,
         benchmark/mom_core/core.py#_tables, benchmark/mom_core/core.py#_gmat, benchmark/mom_core/core.py#_lu]
   uses: [bench.stack, bench.interface]
   tests: [bench.model_check]

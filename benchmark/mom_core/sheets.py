@@ -3,14 +3,9 @@ import numpy as np
 
 import engine as en
 from engine import IK, INK, K, L, NK, NL
-from geometry import _curved_frame
 from media import ETA0, Stack
 
 CSHEET = 1.0          # selection: mean + sheet form if c >= CSHEET (Eq. pairs), else the shielding form
-
-
-def _dense(M):
-    return M.toarray() if hasattr(M, 'toarray') else M
 
 
 def _span(i):
@@ -175,13 +170,12 @@ class Sheets:
         row stripe of the rows u of Z (None: Z is a stripe of the same rows)."""
         for B in self.sets:
             if B.proj:
-                lu, X = self._gram(B)
-                lu.project(X, Zm, B.off, Z, [(self.sets[j].off, cj) for j, cj in B.zmap], u)
+                self._lu(B).project(self._gmat(B, B, 1)[0], Zm, B.off, Z, [(self.sets[j].off, cj) for j, cj in B.zmap], u)
 
     def mproj(self, x, B):
         """Projected twin of set B (N,): sum c G^-1 X x_j (m of an impedance J set; PS film: m of J, J of m)."""
-        lu, X = self._gram(B)
-        return lu.solve(sum(cj*(X @ x[self.sets[j].off:self.sets[j].off + B.N]) for j, cj in B.zmap))
+        X = self._gmat(B, B, 1)[0]
+        return self._lu(B).solve(sum(cj*(X @ x[self.sets[j].off:self.sets[j].off + B.N]) for j, cj in B.zmap))
 
     def _npol(self, Z):
         """Normal-polarisation terms of impedance M rows, Eq. (npol): -c X G^-1 D x_j/(i k0) per (j, c) in npe
@@ -191,21 +185,18 @@ class Sheets:
             if not (A.npe or A.npm):
                 continue
             if A.npe:
-                X, solve = self._gmat(A, A, 1)[0], self._lu(A)
+                X, solve = self._gmat(A, A, 1)[0], self._lu(A).solve
             for j, c in A.npe:
                 Dm, ca, cc = self._gmat(A, self.sets[j], 2)
                 nb = max(1, en.STRIPE//(16*len(ca)))
                 for c0 in range(0, len(cc), nb):
-                    P = X @ solve(_dense(Dm[:, c0:c0 + nb]))
+                    P = X @ solve(Dm[:, c0:c0 + nb].toarray())
                     P *= -(c/(1j*self.k0))                     # in place: no temporaries of the stripe
                     _add(Z, ca, cc[c0:c0 + nb], P)
             for j, c in A.npm:                                  # sparse: nonzeros only
                 Dm, ca, cc = self._gmat(A, self.sets[j], 2)
-                D = Dm.tocoo() if hasattr(Dm, 'tocoo') else None
-                if D is None:
-                    _add(Z, ca, cc, c/(1j*self.k0)*Dm)
-                else:
-                    Z[ca[D.row], cc[D.col]] += c/(1j*self.k0)*D.data
+                D = Dm.tocoo()
+                Z[ca[D.row], cc[D.col]] += c/(1j*self.k0)*D.data
 
     def _cavg(self, nps, proj=False):
         """Z_M coefficients of the sheets nps: J row <n x t, H>, M row <n x t, E>/ETA0, mean of the two sides
@@ -239,7 +230,7 @@ class Sheets:
             ik, za, zb = 1j*self.k0*n, z[0, 0] - z[0, 1], z[1, 1] - z[0, 1]
             c = ((zb*e[0] - za*e[1])/(-ik*s), det*(h[0] + h[1])/(ik*s),         # J row: delta E, n x delta H
                  (e[0] + e[1])/(-ik*t), (za*h[0] - zb*h[1])/(-ik*t))            # M row: n x delta E, delta H
-            A.ops = (ia, ib, self._lu(A), X, D, [((v[0] + v[1])/2, (v[0] - v[1])/2) for v in c])
+            A.ops = (ia, ib, self._lu(A).solve, X, D, [((v[0] + v[1])/2, (v[0] - v[1])/2) for v in c])
         return A.ops
 
     def _npsheet(self, Z, a, st=None, u=None, rmap=None):
@@ -256,7 +247,7 @@ class Sheets:
         if st is None:
             for c0 in range(0, len(ia), nb):
                 c = slice(c0, c0 + nb)
-                Dc = _dense(D[:, c])
+                Dc = D[:, c].toarray()
                 XD = X @ solve(Dc)
                 Z[np.ix_(ia, ia[c])] += jj[0]*Dc
                 Z[np.ix_(ia, ib[c])] += jm[0]*XD
@@ -295,29 +286,11 @@ class Sheets:
     def _divn(self, A, src, r):
         """<div f, n.E/ETA0>, <div f, n.H> (2, N_A) of source src in region r over the functions of set A
         (quadrature of _gram_tri)."""
-        (u, wq), tri = self._quad(), A.tri
-        if not self.curved:
-            from rt import RT as FRT, physical
-            val, jac = FRT(self.p).eval(u)
-            V = self.S.x[tri].reshape(-1, 3, 3)
-            _, div, _, n, D = physical(V, val, jac, self.nbf, self.p)
-            x = V[:, None, 0] + np.einsum('qi,tic->tqc', u, V[:, 1:] - V[:, None, 0])
-            n, W = np.broadcast_to(n[:, None], x.shape), wq[None]*D[:, None]
-        else:
-            from basis import RT as CRT
-            from geometry import monomials
-            c, yu, yv = _curved_frame(self.S.x[tri], u)
-            x = np.einsum('qm,tmc->tqc', monomials(u, 2), c)
-            nr = np.cross(yu, yv)
-            n = nr/np.linalg.norm(nr, axis=2)[..., None]
-            div = np.broadcast_to(CRT(self.p).eval(u)[1][None], (len(tri), self.nbf, len(u)))
-            W = np.broadcast_to(wq[None], (len(tri), len(u)))
+        x, _, div, n, W, _ = self._at(A.tri, *self._quad(self.p + 8))
         E, H = src.field(self.k[r], self.eta[r], x.reshape(-1, 3))
-        en = np.stack([np.einsum('tqc,tqc->tq', n, F.reshape(x.shape)) for F in (E/ETA0, H)])
-        loc = np.einsum('tq,taq,ktq->kta', W, div, en)
+        nF = np.stack([np.einsum('tqc,tqc->tq', n, F.reshape(x.shape)) for F in (E/ETA0, H)])
+        loc = np.einsum('tq,taq,ktq->kta', W, div, nF)
         out = np.zeros((2, self.N), complex)
-        d = A.dof.ravel()
-        on = d != 0
         for k in range(2):
-            np.add.at(out[k], A.off + np.abs(d[on]) - 1, np.sign(d[on])*loc[k].reshape(-1)[on])
+            en.scatter(out[k], A.dof, loc[k], A.off)
         return out[:, self._space(A)[0]]

@@ -43,6 +43,13 @@ def _merge(P, tol):
 class Junctions:
     """Junction part of Model."""
 
+    def _vertices(self):
+        """Points of all parts, their ids (merged within 1e-9 of the model size) and the corner ids (nt, 3)."""
+        P = np.concatenate([S.P for S, _, _ in self.parts])
+        gid = _merge(P, 1e-9*(np.ptp(P, 0).max() or 1.0)) if len(self.parts) > 1 else np.arange(len(P))
+        v0 = np.cumsum([0] + [len(S.P) for S, _, _ in self.parts])
+        return P, gid, np.concatenate([gid[v0[f] + S.T] for f, (S, _, _) in enumerate(self.parts)])
+
     def _junctions(self):
         """Edges whose triangles differ in their sets (parts; rims of metal in an interface; vertices merged
         within 1e-9 of the model size): the edge unknowns of the sets there give way to junction functions, a
@@ -53,10 +60,22 @@ class Junctions:
         rows).  Sets get jdof (row, slot, n, sign).  Returns the number of functions."""
         for st in self.sets:
             st.jdof, st.jtaken = [], set()
-        P = np.concatenate([S.P for S, _, _ in self.parts])
-        gid = _merge(P, 1e-9*(np.ptp(P, 0).max() or 1.0)) if len(self.parts) > 1 else np.arange(len(P))
-        v0 = np.cumsum([0] + [len(S.P) for S, _, _ in self.parts])
-        tv = np.concatenate([gid[v0[f] + S.T] for f, (S, _, _) in enumerate(self.parts)])     # (nt, 3)
+        halves = self._junction_edges()
+        if not halves:
+            return 0
+        self._psmix(halves)
+        nj = self._junction_functions(halves)
+        for st in self.sets:
+            use = (st.dof != 0).any(1)
+            use[[r for r, _, _, _ in st.jdof]] = True
+            idx = np.cumsum(use) - 1
+            st.tri, st.dof = st.tri[use], st.dof[use]
+            st.jdof = [(int(idx[r]), a, n, sg) for r, a, n, sg in st.jdof]
+        return nj
+
+    def _junction_edges(self):
+        """{junction edge: its halves (set, triangle, edge l, forward)}; the sets drop their edge unknowns there."""
+        tv = self._vertices()[2]
         sig = np.zeros((len(tv), len(self.sets)), bool)         # sets of each triangle
         for c, st in enumerate(self.sets):
             sig[st.own, c] = True
@@ -66,7 +85,7 @@ class Junctions:
                          return_counts=True)
         junc = {tuple(k) for k in u[n > 1]}
         if not junc:
-            return 0
+            return {}
         key = lambda t, l: tuple(sorted((tv[t, (l + 1) % 3], tv[t, (l + 2) % 3])))
         halves = {k: [] for k in junc}                         # (set, triangle, edge l, global u < v)
         for c, st in enumerate(self.sets):
@@ -85,7 +104,10 @@ class Junctions:
             st.edge, st.flux, st.N = st.edge[ke], st.flux[ke], int(keep[1:].sum())
             for t, l in hit:
                 halves[key(t, l)].append((c, t, l, tv[t, (l + 1) % 3] < tv[t, (l + 2) % 3]))
-        self._psmix(halves)
+        return halves
+
+    def _junction_functions(self, halves):
+        """Junction functions of each edge on the slots of its sets (_jslot); their number."""
         p, nj = self.p, 0
         for hs in halves.values():
             sides = [{r: s for r, s, _ in self.sets[c].sides if s} for c, _, _, _ in hs]
@@ -101,12 +123,6 @@ class Junctions:
                         if sg:
                             self._jslot(self.sets[c], t, l*p + (q if fwd else p - 1 - q), nj, sg)
                     nj += 1
-        for st in self.sets:
-            use = (st.dof != 0).any(1)
-            use[[r for r, _, _, _ in st.jdof]] = True
-            idx = np.cumsum(use) - 1
-            st.tri, st.dof = st.tri[use], st.dof[use]
-            st.jdof = [(int(idx[r]), a, n, sg) for r, a, n, sg in st.jdof]
         return nj
 
     def _psmix(self, halves):
