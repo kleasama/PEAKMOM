@@ -229,7 +229,7 @@ class Layered(unittest.TestCase):
 class Pifa(unittest.TestCase):
     def test_gmsh(self):
         """conformal.py --mesher gmsh: flat sheet Feed carries the strip width; power balance; cylinder snap; raised
-        faces at h/2; Zin within 5 % of the grid mesh at size 0.03 (both tend to 7.9 + 8.0j at 0.015)."""
+        faces at h/2; Zin at size 0.03 within 3 % of the grid mesh at 0.015 (1.9 %; cut corners 6 %)."""
         c = cf.gmsh_case(0.06, 1, True)
         m, (fd,) = c.model()
         self.assertIsInstance(fd, mo.Feed)
@@ -246,9 +246,9 @@ class Pifa(unittest.TestCase):
         V = c.P[c.T]
         ell = np.linalg.norm(V[:, [1, 2, 0]] - V, axis=2).max(1)
         self.assertLess(ell[c.label == names.index('plate')].max(), 1.6*0.03)
-        r, q = cf.run(0.03, 1, False, mesher='gmsh'), cf.run(0.03, 1, False)
+        r = cf.run(0.03, 1, False, mesher='gmsh')
         self.assertLess(abs(r['power_ratio'] - 1), 1e-8)
-        self.assertLess(abs(r['zin']/q['zin'] - 1), 0.05)
+        self.assertLess(abs(r['zin']/(8.01 + 8.03j) - 1), 0.03)
         self.assertEqual(len(cf.main(['--mesher', 'gmsh', '--size', '0.1', '--geo', 'curved'])), 1)
 
 
