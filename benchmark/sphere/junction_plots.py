@@ -4,7 +4,7 @@ Cases: uncut (no junction edge: PS, CPS use their own rows), cut (all PEN faces 
 PS, CPS use the PMCHWT rows, Eq. psmix) and cut with one-region rows (OneRegion: PS, CPS keep their own rows;
 measured only, not a mode of the code).  PNG files and table.json in OUT.
 
-    python3 sphere/junction_plots.py OUT [--core pec|ibc] [--fast]     --fast: coarse meshes and grids (test)
+    python3 sphere/junction_plots.py OUT [--core pec|ibc] [--fast] [--report]    --fast: coarse meshes, grids (test)
 """
 import argparse
 import json
@@ -16,6 +16,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import junction as ju               # noqa: E402
+import report as rp                 # noqa: E402
 from junction import en, mo, oc     # noqa: E402
 
 IES = ('PMCHWT', 'PS', 'CPS')
@@ -76,10 +77,10 @@ def sweep(k0s, core):
     return {k: np.array(v) for k, v in out.items()}
 
 
-def fig_mesh(out, r, rc):
-    import matplotlib.pyplot as plt
+def fig_mesh(r, rc, width=14):
+    from matplotlib.figure import Figure
     import view
-    fig = plt.figure(figsize=(14, 4.8))
+    fig = Figure(figsize=(width, 4.8*width/14))
     a = fig.add_subplot(1, 3, 1)
     t = np.linspace(0, 2*np.pi, 200)
     a.fill(np.cos(t), np.sin(t), color='#dce9f8')
@@ -102,8 +103,7 @@ def fig_mesh(out, r, rc):
         b.view_init(elev=20, azim=-90 if cut else -60)
         b.set_title(f"mesh, {ttl}: N {r['N']}")
     fig.tight_layout()
-    fig.savefig(os.path.join(out, 'mesh.png'), dpi=130)
-    plt.close(fig)
+    return fig
 
 
 def cuts(n=181):
@@ -113,12 +113,13 @@ def cuts(n=181):
     return np.degrees(t), dict(E=np.stack([np.sin(t), z, np.cos(t)], 1), H=np.stack([z, np.sin(t), np.cos(t)], 1))
 
 
-def fig_rcs(out, runs, ref):
+def fig_rcs(runs, ref, width=18):
     """Bistatic RCS of the series and the cut MoM; error |F - F_series|/max|F_series| of each form and case."""
-    import matplotlib.pyplot as plt
+    from matplotlib.figure import Figure
     ang, D = cuts()
     db = lambda F: 10*np.log10(4*np.pi*np.sum(abs(F)**2, 1))
-    fig, axs = plt.subplots(2, 4, figsize=(18, 7.5), sharex=True)
+    fig = Figure(figsize=(width, 7.5*width/18))
+    axs = fig.subplots(2, 4, sharex=True)
     for i, (pl, d) in enumerate(D.items()):
         R = ref.far(d)
         a = axs[i, 0]
@@ -143,15 +144,16 @@ def fig_rcs(out, runs, ref):
     for a in axs[1]:
         a.set_xlabel('angle from +z [deg]')
     fig.tight_layout()
-    fig.savefig(os.path.join(out, 'rcs.png'), dpi=130)
-    plt.close(fig)
+    return fig
 
 
-def fig_convergence(out, res):
+def fig_convergence(res, width=None):
     """Far error against the series and junction term (cut against uncut, same rows) by level."""
-    import matplotlib.pyplot as plt
+    from matplotlib.figure import Figure
     kinds = sorted({k[2][:2] for k in res})
-    fig, axs = plt.subplots(1, 2*len(kinds), figsize=(7*len(kinds) + 2, 4.6), squeeze=False)
+    width = width or 7*len(kinds) + 2
+    fig = Figure(figsize=(width, 4.6*width/(7*len(kinds) + 2)))
+    axs = fig.subplots(1, 2*len(kinds), squeeze=False)
     style = dict(zip(CASES, (':', '-', '--')))
     for j, (c, p) in enumerate(kinds):
         levels = sorted({k[2][2] for k in res if k[2][:2] == (c, p)})
@@ -168,8 +170,7 @@ def fig_convergence(out, res):
             a.grid(alpha=0.25, which='both')
             a.legend(fontsize=7)
     fig.tight_layout()
-    fig.savefig(os.path.join(out, 'convergence.png'), dpi=130)
-    plt.close(fig)
+    return fig
 
 
 def near(r, ref, pts):
@@ -185,28 +186,29 @@ def near(r, ref, pts):
     return E, S
 
 
-def fig_near(out, runs, ref, n):
+def fig_near(runs, ref, n, width=22):
     """|E| of the series and the error of the forms in the plane y = 0.01 and just above the cut (z = 0.03)."""
-    import matplotlib.pyplot as plt
+    from matplotlib.figure import Figure
     a = np.linspace(-1.4, 1.4, n)
     A, B = np.meshgrid(a, a)
     planes = (('xz plane, y = 0.01', 'z', np.stack([A, 0.01 + 0*A, B], -1)),
               ('z = 0.03, above the cut', 'y', np.stack([A, B, 0.03 + 0*A], -1)))
     show = (('PMCHWT, uncut', ('uncut', 'PMCHWT')), ('PMCHWT = PS = CPS, cut', ('cut', 'PS')),
             ('PS one-region rows, cut', (CASES[2], 'PS')), ('CPS one-region rows, cut', (CASES[2], 'CPS')))
-    fig, axs = plt.subplots(2, 5, figsize=(22, 8.4))
+    fig = Figure(figsize=(width, 8.4*width/22))
+    axs = fig.subplots(2, 5)
     t = np.linspace(0, 2*np.pi, 200)
     for i, (nm, yl, pts) in enumerate(planes):
         for j, (ttl, key) in enumerate(show):
             E, S = near(runs[key], ref, pts.reshape(-1, 3))
             s = np.linalg.norm(S, axis=1)
             if j == 0:
-                im = axs[i, 0].pcolormesh(A, B, s.reshape(A.shape), cmap='Blues', shading='auto')
+                im = axs[i, 0].pcolormesh(A, B, s.reshape(A.shape), cmap='Blues', shading='auto', rasterized=True)
                 axs[i, 0].set_title(f'|E| series, {nm}')
                 fig.colorbar(im, ax=axs[i, 0], shrink=0.8)
             e = np.linalg.norm(E - S, axis=1)/np.nanmax(s)
             im = axs[i, 1 + j].pcolormesh(A, B, np.log10(np.maximum(e, 1e-9)).reshape(A.shape), vmin=-5, vmax=-1,
-                                          cmap='Oranges', shading='auto')
+                                          cmap='Oranges', shading='auto', rasterized=True)
             axs[i, 1 + j].set_title(f'log10 error, {ttl}', fontsize=10)
             fig.colorbar(im, ax=axs[i, 1 + j], shrink=0.8)
         for j, b in enumerate(axs[i]):
@@ -216,13 +218,13 @@ def fig_near(out, runs, ref, n):
                 b.plot([-1, -0.6, np.nan, 0.6, 1], [0]*5, color='#191919', lw=0.8)
             b.set(aspect='equal', xlabel='x', ylabel=yl)
     fig.tight_layout()
-    fig.savefig(os.path.join(out, 'near.png'), dpi=130)
-    plt.close(fig)
+    return fig
 
 
-def fig_sweep(out, sw):
-    import matplotlib.pyplot as plt
-    fig, axs = plt.subplots(2, 3, figsize=(15, 7.5), sharex=True, sharey='row')
+def fig_sweep(sw, width=15):
+    from matplotlib.figure import Figure
+    fig = Figure(figsize=(width, width/2))
+    axs = fig.subplots(2, 3, sharex=True, sharey='row')
     for j, case in enumerate(CASES):
         for ie, lw, ls in zip(IES, (4, 2.2, 1.4), ('-', '-', '--')):
             if (case, ie) in sw:
@@ -237,8 +239,29 @@ def fig_sweep(out, sw):
     axs[0, 0].set_ylabel('far error to the series')
     axs[1, 0].set_ylabel('condition number (scaled Z)')
     fig.tight_layout()
-    fig.savefig(os.path.join(out, 'sweep.png'), dpi=130)
-    plt.close(fig)
+    return fig
+
+
+def document(R, res, runs, ref, sw, n):
+    """Report: the table res, runs of the finest curved mesh, sweep sw, near fields on n x n points."""
+    r, plain = runs['cut', 'PMCHWT'], runs['uncut', 'PMCHWT']
+    for k, v in (('far error, cut', f"{r['far']:.1e}"), ('far error, uncut', f"{plain['far']:.1e}"),
+                 ('junction term', f"{r['junc']:.1e}"), ('unknowns, cut', r['N'])):
+        R.key(k, v)
+    R.section('Geometry and mesh')
+    R.figure(fig_mesh(r, 0.6, 10), 'Section, mesh back half, core and cut annulus')
+    R.surface(r['model'], r['x'], 'Mesh, -y half cut away, and electric current on the outer surface', cut=(0, -1, 0))
+    R.model(r['model'])
+    R.section('Results')
+    R.table(('case', 'rows', 'triangles', 'p', 'level', 'N', 'far error', 'junction term', 'reciprocity'),
+            [(c, ie, 'curved' if m[0] else 'flat', m[1], m[2], q['N'], f"{q['far']:.2e}", f"{q['junc']:.1e}" if c != 'uncut' else '-',
+              f"{q['rec']:.1e}") for (c, ie, m), q in res.items()],
+            'Far error: to the series; junction term: cut to uncut with the same rows (relative L2)')
+    R.figure(fig_convergence(res, 13), 'Convergence with the mesh level')
+    R.figure(fig_rcs(runs, ref, 13), 'Bistatic RCS and error of each form')
+    R.figure(fig_near(runs, ref, n, 16), 'Near electric field of the series and error of each form')
+    R.figure(fig_sweep(sw, 10), 'Wavenumber sweep, flat p = 1, level 2')
+    R.runtime([(f'{ie}, {c}', q['N'], q['times']) for (c, ie), q in runs.items()])
 
 
 def main(argv=None):
@@ -246,27 +269,29 @@ def main(argv=None):
     ap.add_argument('out', help='folder for the PNG files and table.json')
     ap.add_argument('--core', default='pec', choices=('pec', 'ibc'))
     ap.add_argument('--fast', action='store_true', help='coarse meshes and grids')
+    rp.option(ap, 'junction_plots')
     a = ap.parse_args(argv)
-    import matplotlib
-    matplotlib.use('Agg')
+    R = rp.start(a.report, 'junction_plots', 'PMCHWT, PS and CPS on the cut coated sphere', argv)
     os.makedirs(a.out, exist_ok=True)
     en.threads(0)
     top = 1 if a.fast else 2
     res = table([(0, 1, l) for l in range(1, top + 2)] + [(1, 2, l) for l in range(1, top + 1)], a.core)
     runs = {k[:2]: r for k, r in res.items() if k[2] == (1, 2, top)}
     ref = ju.reference(core=a.core)
-    fig_mesh(a.out, runs['cut', 'PMCHWT'], 0.6)
-    fig_rcs(a.out, runs, ref)
-    fig_convergence(a.out, res)
-    fig_near(a.out, runs, ref, 21 if a.fast else 141)
     sw = sweep((2.7, 2.8) if a.fast else np.round(np.arange(2.0, 3.301, 0.05), 3), a.core)
-    fig_sweep(a.out, sw)
+    n = 21 if a.fast else 141
+    for name, fig in dict(mesh=fig_mesh(runs['cut', 'PMCHWT'], 0.6), rcs=fig_rcs(runs, ref),
+                          convergence=fig_convergence(res), near=fig_near(runs, ref, n), sweep=fig_sweep(sw)).items():
+        fig.savefig(os.path.join(a.out, name + '.png'), dpi=130)
     with open(os.path.join(a.out, 'table.json'), 'w') as f:
         json.dump([dict(case=c, ie=ie, curved=bool(m[0]), p=m[1], level=m[2], N=r['N'], far=r['far'],
                         junction_term=r['junc'], reciprocity=r['rec']) for (c, ie, m), r in res.items()]
                   + [dict(case=c, ie=ie, k0=v[0], far=v[1], cond=v[2]) for (c, ie), s in sw.items()
                      for v in s.tolist()],
                   f, indent=0)
+    if R:
+        document(R, res, runs, ref, sw, n)
+        R.write()
     print('\n'.join(sorted(f for f in os.listdir(a.out) if f.endswith('.png'))))
     return 0
 

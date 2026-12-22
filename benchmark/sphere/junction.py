@@ -7,10 +7,12 @@ the coated-sphere series (series.py).
 
     python3 sphere/junction.py [--level 2] [--p 1] [--curved] [--core pec|ibc] [--ie PMCHWT|PS|CPS]
                                [--core-ie EFIE|MFIE|CFIE] [--rc 0.6] [--eps 2.5] [--zs 30-30j] [--k0 2]
+                               [--report]
 """
 import argparse
 import os
 import sys
+import time
 
 import numpy as np
 
@@ -19,6 +21,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core')]
 import engine as en                 # noqa: E402
 import model as mo                  # noqa: E402
 import octants as oc                # noqa: E402
+import report as rp                 # noqa: E402
 import series as se                 # noqa: E402
 
 PW = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
@@ -83,13 +86,49 @@ def run(level=2, p=1, curved=False, core='pec', ie='PMCHWT', core_ie='EFIE', rc=
     d, w = mo.directions()
     ka, pa, kb, pb = np.array([.6, 0, .8]), np.array([0, 1., 0]), np.array([-.8, .6, 0]), np.array([0, 0, 1.])
     src = [PW, mo.PlaneWave(ka, pa), mo.PlaneWave(-kb, pb)]
-    x = en.solve(m.fill(), np.column_stack([m.rhs([s]) for s in src]))
+    t = [time.perf_counter()]
+    Z = m.fill()
+    t.append(time.perf_counter())
+    b = np.column_stack([m.rhs([s]) for s in src])
+    t.append(time.perf_counter())
+    x = en.solve(Z, b)
+    t.append(time.perf_counter())
     F = m.far(x[:, 0], d)
     ref = reference(k0, core, rc, eps, zs).far(d)
     A, B = m.far(x[:, 1], kb[None])[0] @ pb, m.far(x[:, 2], -ka[None])[0] @ pa
     return dict(N=m.N, junction=m.N - m.nset, F=F, model=m, x=x[:, 0],
+                times=dict(zip(('fill', 'rhs', 'solve'), map(float, np.diff(t)))),
                 far=float(np.sqrt(w @ np.sum(abs(F - ref)**2, 1)/(w @ np.sum(abs(ref)**2, 1)))),
                 rec=float(abs(A - B)/abs(A)))
+
+
+def document(R, r, ref):
+    """Report of the run r against the series ref."""
+    for k, v in (('far error', f"{r['far']:.1e}"), ('reciprocity error', f"{r['rec']:.1e}"), ('unknowns', r['N']),
+                 ('junction unknowns', r['junction'])):
+        R.key(k, v)
+    R.section('Geometry and mesh')
+    R.surface(r['model'], r['x'], 'Mesh, -y half cut away, and electric current on the outer surface', cut=(0, -1, 0))
+    R.model(r['model'])
+    R.section('Results')
+    t = np.linspace(-np.pi, np.pi, 361)
+    fig = R.canvas(7, 3)
+    a, b = fig.subplots(1, 2)
+    for j, plane in enumerate(('xz', 'yz')):
+        d = np.zeros((len(t), 3))
+        d[:, j], d[:, 2] = np.sin(t), np.cos(t)
+        F, S = r['model'].far(r['x'], d), ref.far(d)
+        rcs = lambda E: 10*np.log10(4*np.pi*np.sum(abs(E)**2, 1))
+        a.plot(np.degrees(t), rcs(S), f'C{j}-', lw=1, label=f'series, {plane}')
+        a.plot(np.degrees(t), rcs(F), f'C{j}o', ms=3, markevery=8, label=f'MoM, {plane}')
+        b.semilogy(np.degrees(t), np.linalg.norm(F - S, axis=1)/np.linalg.norm(S, axis=1).max(), f'C{j}', label=plane)
+    a.set(xlabel='angle from +z [deg]', ylabel='bistatic RCS [dBsm]')
+    b.set(xlabel='angle from +z [deg]', ylabel='error / maximum of the series')
+    for ax in (a, b):
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=7)
+    R.figure(fig, 'Bistatic RCS and error against the series')
+    R.runtime([('run', r['N'], r['times'])])
 
 
 def main(argv=None):
@@ -106,9 +145,14 @@ def main(argv=None):
     ap.add_argument('--k0', type=float, default=2.0)
     ap.add_argument('--uncut', action='store_true')
     ap.add_argument('--max-far', type=float, help='exit 1 if the far error is larger')
+    rp.option(ap, 'junction')
     a = ap.parse_args(argv)
+    R = rp.start(a.report, 'junction', 'Coated sphere cut at z = 0', argv)
     out = run(a.level, a.p, a.curved, a.core, a.ie, a.core_ie, a.rc, a.eps, a.zs, a.k0, not a.uncut)
     print('N %(N)d junction %(junction)d far %(far).3g rec %(rec).3g' % out)
+    if R:
+        document(R, out, reference(a.k0, a.core, a.rc, a.eps, a.zs))
+        R.write()
     return int(a.max_far is not None and out['far'] > a.max_far)
 
 

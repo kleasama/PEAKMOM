@@ -4,10 +4,12 @@ x < 0, bit 1: y < 0, bit 2: z < 0).  Equal media: the cut faces are fictitious, 
 uncut sphere and Mie.
 
     python3 sphere/octants.py [--level 2] [--p 1] [--curved] [--ie PMCHWT|PS|CPS] [--eps 2.5 ... (8)]
+                              [--report]
 """
 import argparse
 import os
 import sys
+import time
 
 import numpy as np
 
@@ -15,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core')]
 import engine as en                 # noqa: E402
 import model as mo                  # noqa: E402
+import report as rp                 # noqa: E402
 import series as se                 # noqa: E402
 
 UNIT = (lambda m: m/np.linalg.norm(m, axis=1)[:, None])
@@ -133,6 +136,29 @@ def near(m, x, pts, src):
     return E
 
 
+def document(R, m, x, out, cut, times):
+    """Report of one run; cut: (theta in deg, F, series F or None) in the plane y = 0."""
+    for k, v in (('far error against Mie', f"{out['mie']:.1e}" if 'mie' in out else '-'), ('unknowns', out['N']),
+                 ('junction unknowns', out['junction'])):
+        R.key(k, v)
+    R.section('Geometry and mesh')
+    R.surface(m, x, 'Mesh, -y half cut away: 8 octant regions; electric current on the outer surface', cut=(0, -1, 0),
+              parts=[(S, f'{F[0].plus} | {F[0].minus}') for S, F, _ in m.parts], legend=False)
+    R.model(m)
+    R.section('Results')
+    fig = R.canvas(6.5, 3)
+    ax = fig.add_subplot()
+    th, F, Fr = cut
+    if Fr is not None:
+        ax.plot(th, 10*np.log10(np.sum(abs(Fr)**2, 1)), 'k-', lw=1, label='Mie series')
+    ax.plot(th, 10*np.log10(np.sum(abs(F)**2, 1)), 'C0o', ms=3, markevery=4, label='MoM, 8 regions')
+    ax.set(xlabel=r'$\theta$ [deg]', ylabel=r'$|F|^2$ [dB]', title='xz plane')
+    ax.grid(alpha=0.3)
+    ax.legend()
+    R.figure(fig, 'Far field in one cut')
+    R.runtime([('run', out['N'], times)])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--level', type=int, default=2)
@@ -141,17 +167,31 @@ def main(argv=None):
     ap.add_argument('--ie', default='PMCHWT', choices=('PMCHWT', 'PS', 'CPS'))
     ap.add_argument('--k0', type=float, default=2.0)
     ap.add_argument('--eps', type=float, nargs='+', default=[2.5])
+    rp.option(ap, 'octants')
     a = ap.parse_args(argv)
+    R = rp.start(a.report, 'octants', 'Sphere of 8 octant regions', argv)
     pw = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
     d, w = mo.directions()
     m = build(a.k0, a.eps, a.level, a.p, a.curved, a.ie)
-    x = solve(m, [pw])
+    t = [time.perf_counter()]
+    Z, b = m.fill(), m.rhs([pw])
+    t.append(time.perf_counter())
+    x = en.solve(Z, b)                                   # LU in place
+    t.append(time.perf_counter())
     F = m.far(x, d)
-    out = dict(N=m.N, junction=m.N - m.nset)
+    t.append(time.perf_counter())
+    out, series = dict(N=m.N, junction=m.N - m.nset), None
     if len(set(a.eps)) == 1:
-        ref = se.Layered(a.k0, [1.0], [(1, 1), (a.eps[0], 1)], None, [pw]).far(d)
+        series = se.Layered(a.k0, [1.0], [(1, 1), (a.eps[0], 1)], None, [pw])
+        ref = series.far(d)
         out['mie'] = float(np.sqrt(w @ np.sum(abs(F - ref)**2, 1)/(w @ np.sum(abs(ref)**2, 1))))
     print(' '.join('%s %s' % kv for kv in out.items()))
+    if R:
+        th = np.linspace(-180, 180, 361)
+        c = np.stack([np.sin(np.radians(th)), 0*th, np.cos(np.radians(th))], 1)
+        document(R, m, x, out, (th, m.far(x, c), series and series.far(c)),
+                 dict(zip(('fill', 'solve', 'post'), np.diff(t))))
+        R.write()
     return out
 
 

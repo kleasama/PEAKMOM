@@ -61,6 +61,12 @@ class Pifa(unittest.TestCase):
             for geo in ('flat', 'flat,curved'):
                 cf.main(['--size', '0.15', '--geo', geo, '--png', png])
                 self.assertGreater(os.path.getsize(png), 10000)
+            r = cf.main(['--size', '0.15', '--report', os.path.join(d, 'r')])
+            with open(os.path.join(d, 'r_tex', 'report.tex')) as f:
+                s = f.read()
+            for q in r:                                              # one result row per run
+                self.assertIn(f"& {q['triangles']} & {q['N']} & {q['zin']:.4f} & {q['power_ratio']:.6f}", s)
+            self.assertEqual(s.count('includegraphics'), 3)
 
 
 if __name__ == '__main__':

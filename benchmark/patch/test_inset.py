@@ -149,12 +149,25 @@ class Patch(unittest.TestCase):
             from matplotlib.figure import Figure
         except ImportError:
             return
+        with tempfile.TemporaryDirectory() as d:
+            r = ip.main(['--cell', '3,2', '--no-power', '--report', os.path.join(d, 'r')])
+            with open(os.path.join(d, 'r_tex', 'report.tex')) as f:
+                s = f.read()
+        self.assertEqual(s.count('includegraphics'), 3)                # mesh and current, Y_in, run times
+        for q in r:
+            self.assertIn(f"{q['yin']:.2f}".replace('-', r'\textminus{}'), s)
         res = [dict(cell=c, k=k, yin=complex(10 + c, -k), N=1000/c, fill_s=c, solve_s=c, post_s=c, total_s=3*c,
-                    threads=1) for c in (1.0, 0.75, 0.5) for k in (0.19, 0.2)]
+                    threads=1, p=1, eps=ip.EPS, copper=0.0, ie='PMCHWT') for c in (1.0, 0.75, 0.5) for k in (0.19, 0.2)]
         for fn, rr in ((ip.sweeps, res), (ip.convergence, res[::2])):
             fig = Figure()
             fn(fig, rr)
             self.assertEqual(len(fig.axes), 2)
+        for change, n in (({}, 0), (dict(k=0.195), 1), (dict(k=0.195, copper=0.035), 0)):     # reference: its case only
+            fig = Figure()
+            ip.convergence(fig, [dict(r, **change) for r in res[1::2]])
+            labels = [h.get_label() for h in fig.axes[0].lines]
+            self.assertEqual(labels.count('reference limits'), n)
+            self.assertIn('k 0.2 ' if not change else 'k 0.195 ', fig.axes[0].get_title())
 
 
 if __name__ == '__main__':

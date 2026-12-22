@@ -4,13 +4,14 @@
 # curved       curved prototype tests, coverage >= 95 %
 # bench        timings -> reports/bench.md
 # bench-instr  callgrind counts -> reports/instr.md (build MARCH=sse2 first)
-# validate     layered, PIFA, patch, icosphere -> reports/
+# validate     layered, PIFA, patch, Yagi, icosphere -> reports/ (REPORT=1: PDF reports too)
 # dist         install to dist/$(DIST), then every gateway against it (gateways.py)
 # all          clean build test bench validate
 # PRESET release | debug;  MARCH avx2 (AVX2 + FMA) | sse2 | native
 PRESET ?= release
 MARCH ?= avx2
 PY ?= python3
+REPORT ?=
 DIST ?= peakmom
 # pipefail: tee keeps the exit code
 SHELL := bash
@@ -55,11 +56,11 @@ bench-instr: | $(R)
 	$(PY) $(B)/gates/instr.py | tee $(R)/instr.md
 
 validate: | $(R)
-	$(PY) $(B)/sphere/layered.py --levels 2,3 | tee $(R)/layered.md
-	$(PY) $(B)/pifa/conformal.py --p 1,2 | tee $(R)/pifa.md
-	$(PY) $(B)/patch/inset.py --cell 1,0.5 | tee $(R)/patch.md
-	$(PY) $(B)/yagi/yagi.py --n 80,160,240 | tee $(R)/yagi.md
-	$(PY) $(B)/sphere/icosphere.py --level 2 --p 1,2,3 --form 'L,nK,L|nK' | tee $(R)/icosphere.md
+	$(PY) $(B)/sphere/layered.py --levels 2,3 $(if $(REPORT),--report) | tee $(R)/layered.md
+	$(PY) $(B)/pifa/conformal.py --p 1,2 $(if $(REPORT),--report) | tee $(R)/pifa.md
+	$(PY) $(B)/patch/inset.py --cell 1,0.5 $(if $(REPORT),--report) | tee $(R)/patch.md
+	$(PY) $(B)/yagi/yagi.py --n 80,160,240 $(if $(REPORT),--report) | tee $(R)/yagi.md
+	$(PY) $(B)/sphere/icosphere.py --level 2 --p 1,2,3 --form 'L,nK,L|nK' $(if $(REPORT),--report) | tee $(R)/icosphere.md
 
 $(R):
 	mkdir -p $(R)

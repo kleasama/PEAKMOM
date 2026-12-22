@@ -6,6 +6,7 @@ metal (mom_core Model interface), C engine fill, NumPy solve.  Lengths in mm; e^
     python3 patch/inset.py --cell 1,0.5 --k 0.185,0.195,0.205 --png patch.png
     python3 patch/inset.py --cell 1,0.75,0.6,0.5,0.4 --png conv.png      mesh convergence (0.4 mm: 10 GB)
     python3 patch/inset.py --mesher gmsh          gmsh mesh by mesh_core, h = cell (needs gmsh)
+    python3 patch/inset.py --report               PDF report (mom_core/report.py)
     python3 patch/inset.py --copper 0.035         copper 35 um (GIBC) instead of PEC
     python3 patch/inset.py --ie PS                PS rows on the dielectric faces (PEC metal; mom_core _jrows)
 """
@@ -21,6 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, os.pardir, d) for d in ('mom_core', 'mesh_core')]
 import engine as en                # noqa: E402
 import model as mo                 # noqa: E402
+import report as rp                # noqa: E402
 import view                        # noqa: E402
 
 BOX = (18.0, 16.0, 1.2)
@@ -150,7 +152,7 @@ def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power
             prad = w @ (np.abs(m.far(x, rhat, 0, order, threads, [g]))**2).sum(1)/(2*mo.ETA0)
             psub = substrate_loss(m, x, g, eps, threads=threads)
         t3 = time.time()
-        out.append(dict(cell=cell, k=k0, ghz=k0*299.792458/(2*np.pi), triangles=S.nt, N=m.N, yin=1e3/zin, zin=zin,
+        out.append(dict(cell=cell, p=p, eps=eps, copper=copper, ie=ie, k=k0, ghz=k0*299.792458/(2*np.pi), triangles=S.nt, N=m.N, yin=1e3/zin, zin=zin,
                         s11=20*np.log10(abs((zin - 50)/(zin + 50))), rad=prad/pin, sub=psub/pin,
                         fill_s=t1 - t0, solve_s=t2 - t1, post_s=t3 - t2, total_s=t3 - t0,
                         threads=en.threads(threads), model=m, surface=S, metal=cu, x=x))
@@ -170,11 +172,16 @@ def plot(fig, res):
         k = [x['k'] for x in q]
         g.plot(k, [x['yin'].real for x in q], 'o-', color=f'C{i}', label=f'G, cells {c:g} mm')
         g.plot(k, [x['yin'].imag for x in q], 's--', color=f'C{i}', label=f'B, cells {c:g} mm')
-        if c in REF_G:
+        if c in REF_G and comparable(r):
             g.plot(SWEEP, REF_G[c], 'kx' if i == 0 else 'k+', label=f"reference G (T), {c:g} mm")
     g.set(xlabel='k [1/mm]', ylabel='Y_in [mS]', title='input admittance, e^{-iwt}')
     g.grid(alpha=0.3)
     g.legend(fontsize=8)
+
+
+def comparable(r):
+    """True if system T holds for run r: PEC, p 1, PMCHWT, the substrate of the reference."""
+    return r['p'] == 1 and r['ie'] == 'PMCHWT' and not r['copper'] and bool(np.isclose(r['eps'], EPS))
 
 
 def limit(h, y):
@@ -187,17 +194,20 @@ def convergence(fig, res):
     times against N."""
     h = np.array([r['cell'] for r in res])
     y = np.array([r['yin'] for r in res])
-    o = np.argsort(h)[:3]
+    o, k = np.argsort(h)[:3], res[0]['k']
+    ref = comparable(res[0]) and np.isclose(k, 0.195)
     a = fig.add_subplot(1, 2, 1)
     for part, name, col in ((np.real, 'G', 'C0'), (np.imag, 'B', 'C1')):
         a.plot(h, part(y), 'o-', color=col, label=f'{name}, ours')
         y0 = limit(h[o], part(y[o]))
         a.plot([0, h[o].max()], [y0, y0 + np.polyfit(h[o], part(y[o]), 1)[0]*h[o].max()], ':', color=col,
                label=f'{name} limit {y0:.2f}')
-        a.plot(list(REF), [part(v) for v in REF.values()], 'x', color='k', label=f"reference {name} (T)")
-    a.axhline(18.97, color='k', lw=0.6, ls='--')
-    a.axhline(-15.11, color='k', lw=0.6, ls='--', label="reference limits")
-    a.set(xlabel='face cell [mm]', ylabel='Y_in [mS]', title='k 0.195 /mm (9.30 GHz), e^{-iwt}', xlim=(0, None))
+        if ref:
+            a.plot(list(REF), [part(v) for v in REF.values()], 'x', color='k', label=f"reference {name} (T)")
+    if ref:
+        a.axhline(18.97, color='k', lw=0.6, ls='--')
+        a.axhline(-15.11, color='k', lw=0.6, ls='--', label="reference limits")
+    a.set(xlabel='face cell [mm]', ylabel='Y_in [mS]', title=f"k {k:g} /mm ({k*299.792458/(2*np.pi):.2f} GHz), e^{{-iwt}}", xlim=(0, None))
     a.grid(alpha=0.3)
     a.legend(fontsize=7, ncol=2)
     t = fig.add_subplot(1, 2, 2)
@@ -218,11 +228,41 @@ def sweeps(fig, res):
             q = sorted((r for r in res if r['cell'] == c), key=lambda r: r['k'])
             col = f'C{i}'
             a.plot([r['k'] for r in q], [part(r['yin']) for r in q], 'o-', color=col, ms=4, label=f'{c:g} mm')
-            if name == 'G' and c in REF_G:
+            if name == 'G' and c in REF_G and comparable(res[0]):
                 a.plot(SWEEP, REF_G[c], 'x--', color=col, lw=0.8, label=f"reference T, {c:g} mm")
         a.set(xlabel='k [1/mm]', ylabel=f'{name} [mS]', title=f'{name} = {"Re" if j == 0 else "Im"} Y_in, e^{{-iwt}}')
         a.grid(alpha=0.3)
         a.legend(fontsize=8)
+
+
+def curves(fig, res):
+    """Figure of a list of runs: sweeps, convergence or, for one or two cell sizes, mesh and Y_in."""
+    nc, nk = len({r['cell'] for r in res}), len({r['k'] for r in res})
+    (sweeps if nc > 1 and nk > 1 else convergence if nc > 2 else plot)(fig, res)
+
+
+def document(R, res):
+    """Report of the runs res; mesh and current of the last one."""
+    r = res[-1]
+    for k, v in (('Y_in [mS]', f"{r['yin']:.2f}"), ('S11', f"{r['s11']:.2f} dB"), ('frequency', f"{r['ghz']:.3f} GHz"),
+                 ('unknowns', r['N'])):
+        R.key(k, v)
+    R.section('Geometry and mesh')
+    R.surface(r['model'], r['x'],
+              f"Mesh (cells {r['cell']:g} mm) and electric current of the air region, k = {r['k']:g} /mm",
+              [(r['surface'], 'dielectric', ~r['metal']), (r['surface'], 'metal', r['metal'])], 35, -125)
+    R.model(r['model'])
+    R.section('Results')
+    R.table(('cell [mm]', 'k [1/mm]', 'GHz', 'N', 'Y_in [mS]', 'Z_in [ohm]', 'S11 [dB]', 'radiated', 'substrate'),
+            [(f"{q['cell']:g}", f"{q['k']:.4f}", f"{q['ghz']:.3f}", q['N'], f"{q['yin']:.2f}", f"{q['zin']:.2f}",
+              f"{q['s11']:.2f}", f"{q['rad']:.3f}", f"{q['sub']:.3f}") for q in res],
+            'Port data and power over input power, time convention $e^{-i\\omega t}$')
+    if len(res) > 1:
+        fig = R.canvas(9, 3.6)
+        curves(fig, res)
+        R.figure(fig, 'Input admittance' + ('; reference: system T' if comparable(r) else ''))
+    R.runtime([(f"{q['cell']:g} mm, k {q['k']:g}", q['N'], {s: q[s + '_s'] for s in ('fill', 'solve', 'post')})
+               for q in res])
 
 
 def main(argv=None):
@@ -240,7 +280,9 @@ def main(argv=None):
     ap.add_argument('--copper', type=float, default=0.0, help='copper thickness [mm] (GIBC); 0: PEC (default)')
     ap.add_argument('--ie', default='PMCHWT', choices=('PMCHWT', 'PS'), help='rows of the dielectric faces')
     ap.add_argument('--max-ref', type=float, help='exit 1 when |Y_in/reference - 1| exceeds this (cells 1, 0.5 mm)')
+    rp.option(ap, 'inset')
     a = ap.parse_args(argv)
+    R = rp.start(a.report, 'inset', 'Inset-fed patch antenna', argv, a.threads)
     print(en.thread_note(a.threads))
     res = [r for c in a.cell.split(',') for r in run(float(c), [float(k) for k in a.k.split(',')], a.eps, a.p,
                                                          order=a.order, threads=a.threads, power=not a.no_power,
@@ -250,8 +292,7 @@ def main(argv=None):
     c = '{0.real:.2f}{0.imag:+.2f}j'.format
     bad = []
     for r in res:
-        ref = REF.get(r['cell']) if np.isclose(r['k'], 0.195) and a.p == 1 and np.isclose(a.eps, EPS) else None
-        ref = ref if a.ie == 'PMCHWT' and not a.copper else None
+        ref = REF.get(r['cell']) if np.isclose(r['k'], 0.195) and comparable(r) else None
         if a.max_ref is not None and ref is not None and abs(r['yin']/ref - 1) > a.max_ref:
             bad.append(r['cell'])
         print(f"| {r['cell']:g} | {r['k']:.4f} | {r['ghz']:.3f} | {r['N']} | {c(r['yin'])} "
@@ -265,9 +306,11 @@ def main(argv=None):
     if a.png:
         from matplotlib.figure import Figure
         fig = Figure(figsize=(12, 4.6), layout='constrained')
-        nc, nk = len({r['cell'] for r in res}), len({r['k'] for r in res})
-        (sweeps if nc > 1 and nk > 1 else convergence if nc > 2 else plot)(fig, res)
+        curves(fig, res)
         fig.savefig(a.png, dpi=110)
+    if R:
+        document(R, res)
+        R.write()
     if bad:
         sys.exit(f'Y_in off the reference at cells {bad} mm')
     return res

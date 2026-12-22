@@ -15,6 +15,7 @@ python3 layered.py                        default case, flat
 python3 layered.py --geo curved --p 2     options: --help
 python3 layered.py --mesh mesh.png        mesh view only (needs matplotlib)
 python3 layered.py --mesher gmsh --n 10   gmsh mesh (needs gmsh)
+python3 layered.py --report               PDF report (mom_core/report.py)
 """
 import argparse
 import json
@@ -29,6 +30,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HE
 import engine as en                                     # noqa: E402
 import model as mo                                      # noqa: E402
 from case import _zin, _zout                            # noqa: E402
+import report as rp                                     # noqa: E402
 import series as se                                     # noqa: E402
 import view                                             # noqa: E402
 from geometry import icosphere                          # noqa: E402
@@ -149,7 +151,7 @@ class LayeredSphere:
     def run(self, threads=0):
         """Errors of the far field (relative L2 over the sphere) and of E at the probes (max over max; probes
         where the series is not converged are left out)."""
-        m, x, t = self.solve(threads)
+        m, x, t = self.last = self.solve(threads)            # kept for a report
         ref = self.reference()
         d, w = mo.directions()
         F, Fr = m.far(x, d, 0, self.spec['order'], threads), ref.far(d)
@@ -176,6 +178,33 @@ def mesh(spec, png):
     fig.savefig(png, dpi=110)
 
 
+def document(R, ls, res):
+    """Report of the runs res; figures of the last one, ls."""
+    import wizard as wz
+    m, x, _ = ls.last
+    r, v = res[-1], wz.views(ls, m, x, 61, threads=R.threads)
+    for k, val in (('far-field error', f"{r['far']:.1e}"), ('near-field error', f"{r['near']:.1e}"),
+                   ('$k_0 r_1$', f'{ls.k0*ls.radii[0]:.3g}'), ('unknowns', r['N'])):
+        R.key(k, val)
+    R.section('Geometry and mesh')
+    R.surface(m, x, 'Mesh of the last run, -y half cut away, and electric current on the outer surface', cut=(0, -1, 0))
+    R.model(m)
+    R.section('Results')
+    R.table(('geometry', 'p', 'core', 'equation', 'N', 'far error', 'near error'),
+            [(q['geo'], q['p'], q['core'], q['form'], q['N'], f"{q['far']:.2e}", f"{q['near']:.2e}") for q in res],
+            'Errors against the exact series: far field (relative L2), near E (maximum at the probes)')
+    for name, h, cap in (('far', 3, 'Far field in two cuts, MoM against the series'),
+                         ('map', 2.6, '|E| in the xz plane: series, MoM, difference relative to the maximum'),
+                         ('line', 2.6, '|E| on the x axis; vertical lines: layer radii; no MoM points within 3 % of a radius')):
+        fig = R.canvas(7, h)
+        if name == 'line':
+            v['E'][:, np.any([abs(abs(v['u']) - q) < 0.03*q for q in ls.radii], 0)] = np.nan
+        wz.plot(fig, v, name)
+        R.figure(fig, cap)
+    R.runtime([(f"{q['geo']} p{q['p']} {q['form']}, N {q['N']}", q['N'], {s: q[s] for s in ('fill', 'rhs', 'solve')})
+               for q in res])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--spec', help='JSON file with the spec (default: the built-in case)')
@@ -191,7 +220,9 @@ def main(argv=None):
     ap.add_argument('--max-far', type=float, help='exit 1 when a far-field error exceeds this')
     ap.add_argument('--json', action='store_true', help='one JSON line per run')
     ap.add_argument('--mesh', help='write the mesh view of the first case to this PNG and stop')
+    rp.option(ap, 'layered')
     a = ap.parse_args(argv)
+    R = None if a.mesh else rp.start(a.report, 'layered', 'Layered sphere against the exact series', argv, a.threads)
     spec = dict(DEFAULT)
     if a.spec:
         with open(a.spec) as f:
@@ -209,7 +240,7 @@ def main(argv=None):
         mesh(dict(spec, geo=(a.geo or spec['geo']).split(',')[0], p=int((a.p or str(spec['p'])).split(',')[0]),
                   layers=[dict(x, level=int(lv)) if lv else x for x in spec['layers']]), a.mesh)
         return 0
-    bad = False
+    bad, res = False, []
     if not a.json:
         print(en.thread_note(a.threads))
         print('| geo | p | core | form | N | far err | near err | fill s | rhs s | solve s |\n'
@@ -221,13 +252,18 @@ def main(argv=None):
                     s = dict(spec, geo=g, p=p, form=form)
                     if lv is not None:
                         s['layers'] = [dict(x, level=int(lv)) for x in spec['layers']]
-                    r = LayeredSphere(s).run(a.threads)
+                    ls = LayeredSphere(s)
+                    r = ls.run(a.threads)
+                    res.append(r)
                     bad = bad or (a.max_far is not None and r['far'] > a.max_far)
                     if a.json:
                         print(json.dumps(r), flush=True)
                     else:
                         print(f"| {r['geo']} | {p} | {r['core']} | {form} | {r['N']} | {r['far']:.2e} | {r['near']:.2e}"
                               f" | {r['fill']} | {r['rhs']} | {r['solve']} |", flush=True)
+    if R:
+        document(R, ls, res)
+        R.write()
     return int(bad)
 
 

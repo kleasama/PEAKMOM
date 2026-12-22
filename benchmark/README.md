@@ -3,6 +3,9 @@
 `make build` builds this folder with the kernel; `make test` runs its checks. Each script runs with no
 arguments in seconds; `--help` lists the options. Python needs NumPy and SciPy.
 
+`--report [PDF]` (layered, junction, junction_plots, octants, icosphere, PIFA, patch, Yagi): PDF report with geometry, mesh, results, run times,
+machine and commit; default `reports/<script>_<date>_<commit>.pdf`. Needs matplotlib and LaTeX.
+
 | folder | content | first command |
 |---|---|---|
 | `examples/` | tutorial: plate RCS in C, C++, Fortran, Python, Octave | `python3 examples/plate.py` |
@@ -10,7 +13,7 @@ arguments in seconds; `--help` lists the options. Python needs NumPy and SciPy.
 | `pifa/` | conformal PIFA, flat and curved triangles: input impedance, gain cuts, mesh view | `python3 pifa/conformal.py` (`--png pifa.png`: plots, needs matplotlib; `--mesher gmsh`: gmsh mesh) |
 | `patch/` | inset-fed patch (PS-GIBC reference, example 1), system T, delta gap on the wall strip: Y_in, S11, power split | `python3 patch/inset.py` (`--cell 1,0.5`: reference meshes; `--png patch.png`: mesh, Y_in; `--mesher gmsh`: gmsh mesh; `--copper 0.035`: 35 um copper, GIBC) |
 | `yagi/` | 3-element Yagi-Uda from STL (PEC strips, two ports, reflector load, optional radome shell) against a thin-wire MoM (`wire.py`): Z_in, Y, gain, F/B, stage times | `python3 yagi/yagi.py` (`--load 0-20j`; `--radome 3`; `--png yagi.png`; `--check`) |
-| `mom_core/` | shared engine: region model (face types PEN, PEC, PMC, GIBC with IE control; open sheets, junctions; metal interfaces, gap port), threaded C fill (flat, curved), plane-wave, far and near fields; mesh view `view.py` | `python3 mom_core/test_model.py` |
+| `mom_core/` | shared engine: region model (face types PEN, PEC, PMC, GIBC with IE control; open sheets, junctions; metal interfaces, gap port), threaded C fill (flat, curved), plane-wave, far and near fields; mesh view `view.py`; PDF report `report.py` | `python3 mom_core/test_model.py` |
 | `mesh_core/` | STL to case: gmsh remeshes named STL solids (one solid = one face) at λ/n, flat or curved; ports; mesh checks. Case = `.npz` arrays + `.json` labels and properties; `Case.model()` gives the `mom_core` model and ports | `python3 mesh_core/mesh.py` (needs `pip install gmsh`; `SPEC.json --out PATH`) or `python3 mesh_core/case.py` (`--csv DIR`) |
 | `gates/` | CI gates: accuracy, instruction counts, SIMD, coverage, bits, gateways, bench | `python3 gates/accuracy.py` |
 | `curved/` | Python prototype of the curved routes (handbook chapter 8, Curved triangles) | `make curved` |

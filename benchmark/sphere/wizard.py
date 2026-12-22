@@ -90,41 +90,49 @@ def compute(g, progress=print):
     ls = la.LayeredSphere(to_layered(g))
     progress('MoM fill and solve')
     m, x, times = ls.solve(int(g['threads']))
+    out = dict(views(ls, m, x, g['grid'], g['plane'], int(g['threads']), progress), times=times, unit='mm')
+    out['rcs'] = bool(g['plane_wave']['on']) and not g['dipoles']
+    out['total_s'] = time.perf_counter() - t0
+    progress('done')
+    return out
+
+
+def views(ls, m, x, grid=41, plane='xz', threads=0, progress=lambda text: None):
+    """Plot data of the solved LayeredSphere ls (model m, solution x) against the series: far-field cuts, |E| on a
+    grid x grid plane (nan: near a dipole, series not converged), errors."""
     progress('series')
     ref = ls.reference()
     th = np.radians(np.linspace(0.0, 180.0, 181))
-    out = dict(theta=np.degrees(th), times=times, N=m.N, model=m)
+    out = dict(theta=np.degrees(th), N=m.N, model=m, rcs=False, unit=None)
     for name, ph in (('phi0', 0.0), ('phi90', np.pi/2)):
         rh = np.stack([np.sin(th)*np.cos(ph), np.sin(th)*np.sin(ph), np.cos(th)], 1)
-        out[name] = (m.far(x, rh, 0, ls.spec['order'], int(g['threads'])), ref.far(rh))
+        out[name] = (m.far(x, rh, 0, ls.spec['order'], threads), ref.far(rh))
     d, w = la.mo.directions()
-    F, Fr = m.far(x, d, 0, ls.spec['order'], int(g['threads'])), ref.far(d)
+    F, Fr = m.far(x, d, 0, ls.spec['order'], threads), ref.far(d)
     out['far_err'] = float(np.sqrt(w @ np.sum(abs(F - Fr)**2, 1)/(w @ np.sum(abs(Fr)**2, 1))))
-    out['rcs'] = bool(g['plane_wave']['on']) and not g['dipoles']
     progress('near fields')
     R = 1.5*ls.radii[0]
-    u, v, pts = plane_points(R, int(g['grid']), g['plane'])
+    u, v, pts = plane_points(R, int(grid), plane)
     reg = np.array([ls.region(p) for p in pts])
     E = np.zeros((len(pts), 3), complex)
     for r in np.unique(reg):
         if r < len(ls.media):
             sel = reg == r
-            E[sel] = m.fields(x, pts[sel], r, ls.sources, ls.spec['order'], int(g['threads']))[0]
-    Er = ref.fields(pts)[0]
-    mask = np.zeros(len(pts), bool)
+            E[sel] = m.fields(x, pts[sel], r, ls.sources, ls.spec['order'], threads)[0]
+    mask = ref.tail(pts) > la.se.TAIL                      # a source in a thin layer: no converged series there
+    Er = np.full((len(pts), 3), np.nan, complex)
+    Er[~mask] = ref.fields(pts[~mask])[0]
     for s in ls.sources:
         if hasattr(s, 'r0'):
             mask |= np.linalg.norm(pts - s.r0, axis=1) < 2*(u[1] - u[0])
     n = len(u)
-    out.update(u=u, v=v, plane=g['plane'], radii=ls.radii, core=ls.core,
+    out.update(u=u, v=v, plane=plane, radii=ls.radii, core=ls.core,
                E=np.where(mask, np.nan, np.linalg.norm(E, axis=1)).reshape(n, n),
                Er=np.where(mask, np.nan, np.linalg.norm(Er, axis=1)).reshape(n, n))
     sc = np.nanmax(out['Er'])
-    for r, a in zip(ls.radii, to_layered(g)['layers']):          # error away from the facets: one cell
-        mask |= np.abs(np.linalg.norm(pts, axis=1) - r) < 1.1*r/2**a['level']
+    for r, a in zip(ls.radii, ls.spec['layers']):                # error away from the facets: one cell
+        mask |= np.abs(np.linalg.norm(pts, axis=1) - r) < 1.1*r/2**a.get('level', 2)
     out['near_err'] = float(np.nanmax(np.abs(np.linalg.norm(E - Er, axis=1)[~mask]))/sc)
-    out['total_s'] = time.perf_counter() - t0
-    progress('done')
     return out
 
 
@@ -135,6 +143,7 @@ def db(x, floor=1e-30):
 def plot(fig, res, view):
     """Draws view 'far', 'line', 'map' or 'mesh' of res on a matplotlib figure."""
     fig.clear()
+    unit = f" [{res['unit']}]" if res['unit'] else ''
     if view == 'mesh':
         ax = fig.add_subplot(111, projection='3d')
         mv.draw(ax, res['model'], cut=(0, -1, 0))
@@ -162,8 +171,8 @@ def plot(fig, res, view):
         for r in res['radii']:
             for sg in (-1, 1):
                 ax.axvline(sg*r, color='0.7', lw=0.8)
-        ax.set_xlabel('x [mm]')
-        ax.set_ylabel('|E| [V/mm]')
+        ax.set_xlabel('x' + unit)
+        ax.set_ylabel('|E|' + (f" [V/{res['unit']}]" if res['unit'] else ''))
         ax.set_title(f"|E| on the x axis ({res['plane']} plane), near error {res['near_err']:.2e}")
         ax.legend(fontsize=8)
         ax.grid(alpha=0.3)
@@ -177,8 +186,8 @@ def plot(fig, res, view):
             for r in res['radii']:
                 ax.add_patch(_circle(r))
             ax.set_title(t, fontsize=9)
-            ax.set_xlabel('x [mm]')
-            ax.set_ylabel(('z' if res['plane'] == 'xz' else 'y') + ' [mm]')
+            ax.set_xlabel('x' + unit)
+            ax.set_ylabel(('z' if res['plane'] == 'xz' else 'y') + unit)
             fig.colorbar(im, ax=ax, shrink=0.6)
 
 

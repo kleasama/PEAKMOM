@@ -89,11 +89,15 @@ class Yagi(unittest.TestCase):
         self.assertGreater(abs(q['zin'] - self.r['zin']), 1)
 
     def test_radome(self):
-        """Radome eps 3, 5 per wall wavelength: power balance 1e-4 (3e-5), reciprocity 1e-10, strips in region 2."""
+        """Radome eps 3, 5 per wall wavelength: power balance 1e-4 (3e-5), reciprocity 1e-10, strips in region 2;
+        strip current at the gap = 1/Z_in (1e-6)."""
+        import plots
         q = ya.run(80, radome=3, nr=5, ref=False)
         self.assertLess(abs(q['power'] - 1), 1e-4)
         self.assertLess(q['recip'], 1e-10)
         self.assertEqual({F['plus'] for F in q['case'].faces if F['type'] == 'PEC'}, {2})
+        z, v = plots.strip_current(q, nz=21)[1]
+        self.assertLess(abs(v[np.argmin(abs(z))]*q['zin'] - 1), 1e-6)
 
     def test_strip_current(self):
         """Current through the cut at the gap = port current 1/Z_in (1e-6); end cuts small."""
@@ -110,6 +114,18 @@ class Yagi(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(plots.main([d, '--fast']), 0)
             self.assertEqual({f[:-4] for f in os.listdir(d)}, names)
+
+    @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'needs matplotlib')
+    def test_report(self):
+        """--report: values, checks and all figures in the LaTeX source, also with a radome (3D view)."""
+        with tempfile.TemporaryDirectory() as d:
+            for name, args in (('a', ['--n', '80,160']), ('b', ['--n', '40', '--radome', '1.5'])):
+                self.assertEqual(ya.main([*args, '--report', os.path.join(d, name)]), 0)
+                with open(os.path.join(d, name + '_tex', 'report.tex')) as f:
+                    s = f.read()
+                self.assertEqual(s.count('includegraphics'), 5)
+                self.assertEqual(s.count('& pass'), 6 if name == 'a' else 2)
+            self.assertIn('radome eps 1.5', s)
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as d:

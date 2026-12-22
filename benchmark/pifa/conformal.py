@@ -5,6 +5,7 @@ Lengths in wavelengths (k = 2 pi); e^{-iwt}.
     python3 pifa/conformal.py                        flat and curved, size 0.06, p 1
     python3 pifa/conformal.py --p 1,2 --png pifa.png also mesh and gain cuts (needs matplotlib)
     python3 pifa/conformal.py --mesher gmsh          gmsh mesh by mesh_core, h = size (needs gmsh)
+    python3 pifa/conformal.py --report               PDF report (mom_core/report.py)
 """
 import argparse
 import json
@@ -19,6 +20,7 @@ sys.path[:0] = [os.path.join(HERE, os.pardir, d) for d in ('mom_core', 'curved',
 import engine as en                # noqa: E402
 import model as mo                 # noqa: E402
 import pifa as geo                 # noqa: E402
+import report as rp                # noqa: E402
 import view                        # noqa: E402
 
 K = 2*np.pi
@@ -84,22 +86,27 @@ def run(size=0.06, p=1, curved=True, order=0, threads=0, mesher='grid'):
         U = (np.abs(m.far(x, d, 0, order, threads))**2).sum(1)/(2*mo.ETA0)
         gain[name] = 10*np.log10(np.maximum(4*np.pi*U/pin, 1e-30))
     return dict(size=size, p=p, curved=curved, mesher=mesher, triangles=S.nt, N=S.N, junction_rows=len(S.extra[0]),
-                zin=zin, power_ratio=float(prad/pin), theta=th, gain=gain, surface=S, raised=up,
-                fill_s=t2 - t1, solve_s=t3 - t2, total_s=time.time() - t0)
+                zin=zin, power_ratio=float(prad/pin), theta=th, gain=gain, surface=S, raised=up, model=m, x=x,
+                mesh_s=t1 - t0, fill_s=t2 - t1, solve_s=t3 - t2, total_s=time.time() - t0)
 
 
-def plot(fig, res):
-    """Mesh of the last run (mom_core/view.py), gain cuts and, for several runs, gain change against the
+def parts(r):
+    """Coloured parts of run r for mom_core/view.py."""
+    return [(r['surface'], 'ground', ~r['raised']), (r['surface'], 'plate, wall, strip', r['raised'])]
+
+
+def plot(fig, res, mesh=True):
+    """Mesh of the last run (mesh False: left out), gain cuts and, for several runs, gain change against the
     last run."""
     r = res[-1]
-    S = r['surface']
-    nc = 3 if len(res) > 1 else 2
-    ax = fig.add_subplot(1, nc, 1, projection='3d')
-    view.draw(ax, [(S, 'ground', ~r['raised']), (S, 'plate, wall, strip', r['raised'])])
-    ax.set_title(f"mesh, size {r['size']:g} wavelength")
-    ax.view_init(elev=40, azim=-70)
-    g = fig.add_subplot(1, nc, 2)
-    d = fig.add_subplot(1, nc, 3) if nc == 3 else None
+    nc = 1 + mesh + (len(res) > 1)
+    if mesh:
+        ax = fig.add_subplot(1, nc, 1, projection='3d')
+        view.draw(ax, parts(r))
+        ax.set_title(f"mesh, size {r['size']:g} wavelength")
+        ax.view_init(elev=40, azim=-70)
+    g = fig.add_subplot(1, nc, 1 + mesh)
+    d = fig.add_subplot(1, nc, nc) if len(res) > 1 else None
     for i, q in enumerate(res):
         lab = f"{'curved' if q['curved'] else 'flat'} p{q['p']}: Zin {q['zin'].real:.2f}{q['zin'].imag:+.2f}j"
         for name, ls in (('xz', '-'), ('yz', '--')):
@@ -114,6 +121,28 @@ def plot(fig, res):
         d.grid(alpha=0.3)
 
 
+def document(R, res):
+    """Report of the runs res; mesh and current of the last one."""
+    r = res[-1]
+    name = lambda q: f"{'curved' if q['curved'] else 'flat'} p{q['p']}"
+    for k, v in (('Z_in [ohm]', f"{r['zin']:.2f}"), ('max gain', f"{max(g.max() for g in r['gain'].values()):.2f} dBi"),
+                 ('P_rad/P_in', f"{r['power_ratio']:.6f}"), ('unknowns', r['N'])):
+        R.key(k, v)
+    R.section('Geometry and mesh')
+    R.surface(r['model'], r['x'],
+              f"Mesh (size {r['size']:g} wavelength) and surface current of the last run ({name(r)}), 1 V feed", parts(r), 40, -70)
+    R.model(r['model'])
+    R.section('Results')
+    R.table(('run', 'triangles', 'N', 'Z_in [ohm]', 'P_rad/P_in'),
+            [(name(q), q['triangles'], q['N'], f"{q['zin']:.4f}", f"{q['power_ratio']:.6f}") for q in res],
+            'Input impedance and power balance, time convention $e^{-i\\omega t}$')
+    fig = R.canvas(7, 3)
+    plot(fig, res, mesh=False)
+    R.figure(fig, 'Gain cuts')
+    R.runtime([(name(q), q['N'], dict(mesh=q['mesh_s'], fill=q['fill_s'], solve=q['solve_s'],
+                                      post=q['total_s'] - q['mesh_s'] - q['fill_s'] - q['solve_s'])) for q in res])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--size', type=float, default=0.06, help='mesh size in wavelengths (default 0.06)')
@@ -124,7 +153,9 @@ def main(argv=None):
     ap.add_argument('--mesher', default='grid', choices=('grid', 'gmsh'), help='grid (default) or gmsh (needs gmsh)')
     ap.add_argument('--png', help='write mesh and gain cuts to this file')
     ap.add_argument('--json', help='write results to this file')
+    rp.option(ap, 'conformal')
     a = ap.parse_args(argv)
+    R = rp.start(a.report, 'conformal', 'Conformal PIFA on a cylinder', argv, a.threads)
     print(en.thread_note(a.threads))
     res = [run(a.size, int(p), g == 'curved', a.order, a.threads, a.mesher)
            for g in a.geo.split(',') for p in a.p.split(',')]
@@ -143,6 +174,9 @@ def main(argv=None):
         fig = Figure(figsize=(14 if len(res) > 1 else 9.5, 4.2), layout='constrained')
         plot(fig, res)
         fig.savefig(a.png, dpi=110)
+    if R:
+        document(R, res)
+        R.write()
     return res
 
 

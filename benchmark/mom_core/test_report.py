@@ -1,0 +1,169 @@
+"""PDF report: LaTeX text, machine facts, tables of a Model, surface current, compile and its failures.  ctest report;
+the figures need matplotlib, the PDF a LaTeX engine."""
+import contextlib
+import importlib.util
+import io
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'sphere')]
+import report as rp                    # noqa: E402
+
+PLOTS = importlib.util.find_spec('matplotlib')
+
+
+class Text(unittest.TestCase):
+    def test_tex(self):
+        self.assertEqual(rp.tex('50% of a_b & c'), r'50\% of a\_b \& c')
+        self.assertEqual(rp.tex('Z_in, $k_0$'), r'Z$_{\mathrm{in}}$, $k_0$')
+        self.assertEqual(rp.tex('-7.78'), r'\textminus{}7.78')
+        self.assertEqual(rp.tex('6.1e-14'), r'6.1$\cdot10^{-14}$')
+        self.assertEqual(rp.tex('13.82-13.02j'), r'13.82\textminus{}13.02j')
+        self.assertEqual(rp.esc('--n \u03bb C:\\x'), r'{-}{-}n ? C:\textbackslash{}x')
+        self.assertEqual((rp.num(2.5 + 0j), rp.num(2.2 + 0.044j)), ('2.5', '2.2+0.044j'))
+
+
+class Machine(unittest.TestCase):
+    def test_facts(self):
+        """Peak memory grows by an array that is written; installed memory above it."""
+        total, before = rp.memory()
+        a = np.ones(40*2**20)                                        # 320 MB
+        after = rp.memory()[1]
+        self.assertGreater(after, max(before, 0.3))
+        self.assertGreater(total, after)
+        self.assertEqual(a[-1], 1)
+        m = rp.machine()
+        self.assertTrue(all(str(v) for v in m.values()))
+        self.assertIn('.'.join(map(str, rp.en.pm.version())), m['PEAKMOM library'])
+
+    def test_commit(self):
+        """Clean and changed checkout; no repository."""
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(rp, 'ROOT', d):
+            self.assertEqual(rp.commit()[::2], ('unknown', False))
+            git = ['git', '-C', d, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false']
+            try:
+                subprocess.run([*git, 'init', '-q', '-b', 'work'], check=True)
+            except OSError:
+                self.skipTest('no git')
+            f = os.path.join(d, 'f')
+            for text in 'ab':
+                with open(f, 'w') as h:
+                    h.write(text)
+                if text == 'a':
+                    subprocess.run([*git, 'add', 'f'], check=True)
+                    subprocess.run([*git, 'commit', '-q', '-m', 'm'], check=True)
+                sha, branch, dirty = rp.commit()
+                self.assertRegex(sha, '^[0-9a-f]{10}$')
+                self.assertEqual((branch, dirty), ('work', text == 'b'))
+
+    def test_option(self):
+        self.assertIsNone(rp.start(None, 'x', 'X'))
+        with mock.patch.dict(sys.modules, matplotlib=None), self.assertRaisesRegex(SystemExit, 'matplotlib'):
+            rp.start('', 'x', 'X')
+
+
+class Current(unittest.TestCase):
+    def test_density(self):
+        """|J| of view.density at the centroids of a PEC sphere, level 2, against the Mie current (relative L2): flat
+        p 1 2.4e-2, curved p 1 2.3e-2, curved p 2 2.5e-3."""
+        try:
+            import mie
+        except ImportError:
+            self.skipTest('no SciPy')
+        import model as mo
+        import view
+        from geometry import icosphere
+        P, T = icosphere(2)
+        unit = lambda q: q/np.linalg.norm(q, axis=1)[:, None]
+        ref = np.linalg.norm(mie.surface_current(2.0, unit(P[T].mean(1)), mo.ETA0), axis=1)
+        for S, tol in ((rp.en.flat(P, T, 1), 3.5e-2), (rp.en.curved(P, T, 1, unit), 3.5e-2),
+                       (rp.en.curved(P, T, 2, unit), 4e-3)):
+            m = mo.Model(2.0, [(1, 1)])
+            m.add(S, mo.Face('PEC', 0, -1, 'CFIE'))
+            v = view.density(m, rp.en.solve(m.fill(), m.rhs([mo.PlaneWave([0, 0, 1], [1, 0, 0])])))[1]
+            self.assertLess(np.linalg.norm(v - ref)/np.linalg.norm(ref), tol, (S.curved, S.p))
+
+
+@unittest.skipUnless(PLOTS, 'no matplotlib')
+class Pdf(unittest.TestCase):
+    def setUp(self):
+        import matplotlib
+        self.addCleanup(matplotlib.rcParams.update, matplotlib.rcParams.copy())
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+
+    def build(self, latex, runs=1):
+        """Report of a PEC sphere (level 0) with every element; returns (path, LaTeX source, printed text)."""
+        import model as mo
+        from geometry import icosphere
+        m = mo.Model(2*np.pi, [(1, 1)])
+        m.add(rp.en.flat(*icosphere(0)), mo.Face('PEC', 0, -1))
+        x = rp.en.solve(m.fill(), m.rhs([mo.PlaneWave([0, 0, 1], [1, 0, 0])]))
+        with contextlib.redirect_stderr(io.StringIO()) as out, mock.patch.object(
+                rp.shutil, 'which', lambda e: latex if e == 'pdflatex' else None):
+            R = rp.start(os.path.join(self.dir, 'a b'), 'demo', '100% test', ['--n', 5, '--form', 'L|nK'], 1)
+            if latex:
+                R.latex = latex
+            for i in range(5):
+                R.key(f'key {i}', i)
+            R.section('Mesh')
+            R.surface(m, x, 'Mesh & current')
+            R.model(m)
+            R.values({'a': 'x_in'})
+            R.table([f'column {i}' for i in range(30)], [range(30)], 'wide: shrinks')
+            R.runtime([('run', 1000, dict(fill=2.0, solve=0.0, other=1.0))]*runs)
+            path = R.write()
+        with open(os.path.join(self.dir, 'a b_tex', 'report.tex'), encoding='utf-8') as f:
+            return path, f.read(), out.getvalue()
+
+    def test_source(self):
+        """No LaTeX: the source stays, with the run facts, mean edge of the icosahedron and rates."""
+        path, src, out = self.build(None)
+        self.assertEqual(path, os.path.join(self.dir, 'a b_tex', 'report.tex'))
+        self.assertIn('no LaTeX', out)
+        self.assertIn(r'100\% test', src)
+        self.assertIn(rp.esc("demo.py --n 5 --form 'L|nK'"), src)   # quoted for a shell
+        self.assertIn(r'engine threads & 1\\', src)
+        self.assertIn(rp.esc(rp.cpu()), src)
+        edge = f'{4/np.sqrt(10 + 2*np.sqrt(5)):.3f}'                 # icosahedron, radius 1 wavelength
+        self.assertRegex(src, rf'0 & PEC & EFIE & 0 & \S+ & 20 & {edge} & {edge}')
+        self.assertIn(r'run & 1000 & 2.00 & 0.00 & 1.00 & 3.00 & 0.5 & {-}', src)     # 1 M entries in 2 s
+        for f in re.findall(r'includegraphics.*?\{(.*?)\}', src):
+            self.assertGreater(os.path.getsize(os.path.join(self.dir, 'a b_tex', f)), 1000)
+
+    def test_failed(self):
+        """LaTeX fails: its output is printed and the source path returned."""
+        old = os.path.join(self.dir, 'a b.pdf')
+        open(old, 'w').close()
+        path, _, out = self.build(sys.executable)                    # python rejects the LaTeX options
+        self.assertFalse(os.path.exists(old))                        # no stale report
+        self.assertTrue(path.endswith('report.tex'))
+        self.assertIn('failed', out)
+
+    @unittest.skipUnless(rp.shutil.which('pdflatex'), 'no pdflatex')
+    def test_pdf(self):
+        """100 runs: chart and tables stay on their pages."""
+        path = self.build(rp.shutil.which('pdflatex'), 100)[0]
+        self.assertEqual(path, os.path.join(self.dir, 'a b.pdf'))
+        with open(path, 'rb') as f:
+            self.assertEqual(f.read(5), b'%PDF-')
+        with open(os.path.join(self.dir, 'a b_tex', 'report.log'), errors='replace') as f:
+            self.assertNotIn('Overfull', f.read())
+
+    def test_default_path(self):
+        with mock.patch.object(rp, 'ROOT', self.dir), contextlib.redirect_stderr(io.StringIO()):
+            R = rp.start('', 'demo', 'Demo', [])
+        self.assertRegex(os.path.relpath(R.pdf, self.dir), r'^reports.demo_\d{8}-\d{6}_unknown\.pdf$')
+
+
+if __name__ == '__main__':
+    unittest.main()
