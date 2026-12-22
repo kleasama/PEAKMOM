@@ -21,6 +21,7 @@ scripts: handbook chapter "Build, test, validation".
 1. Branch from `master`, one commit per step; one PR per thread.
 2. `make build test` before each push; `make memcheck` after changes to state or array bounds;
    `accuracy.py --n 3` after a kernel change.
-3. CI must pass: `ci.yml` (7 jobs, dispatched on the branch) and `manual.yml`.
-4. Merge when results are bit-equal or inside the frozen 1e-6 gate. Ask the owner first for a
+3. PR CI must pass: `ci.yml` (`linux`, `valgrind`, `coverage`) and `manual.yml`.
+4. Merge when results are bit-equal or inside the frozen 1e-6 gate; the `master` run (also macOS,
+   Windows) must end green. Ask the owner first for a
    change to maths, accuracy, API or kernel orders.

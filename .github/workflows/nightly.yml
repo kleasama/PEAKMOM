@@ -40,9 +40,28 @@ jobs:
       - run: $APT update && $APT install -y $GNU python3-pip
       - run: make build && pip install --break-system-packages numba scipy
       - run: python3 benchmark/gates/independent.py --n 2 --kd 3 --seed $(date +%j)
+  # Intel ifx and icx on Linux: static Intel runtime
+  linux-intel:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB | sudo gpg --dearmor -o /usr/share/keyrings/oneapi.gpg
+          echo "deb [signed-by=/usr/share/keyrings/oneapi.gpg] https://apt.repos.intel.com/oneapi all main" | sudo tee /etc/apt/sources.list.d/oneapi.list
+          $APT update && $APT install -y intel-oneapi-compiler-fortran intel-oneapi-compiler-dpcpp-cpp $GNU python3-mpmath python3-scipy
+      - run: source /opt/intel/oneapi/setvars.sh && env | grep -E '^(PATH|LD_LIBRARY_PATH|LIBRARY_PATH|CPATH)=' >> "$GITHUB_ENV"
+      - run: FC=ifx CC=icx CXX=icpx make build
+      - run: make test
+        env:
+          OMP_NUM_THREADS: 1
+          OPENBLAS_NUM_THREADS: 1
+      - run: "! ldd lib/peakmom.so | grep -E 'lib(imf|ifcore|ifport|intlc|irng|svml)'"
+      - run: python3 benchmark/gates/accuracy.py --n 3
+      - run: CXX=icpx make dist DIST=peakmom-linux-intel
   # a failed or timed-out run on master opens an issue, or comments on the open one
   report:
-    needs: [accuracy, independent]
+    needs: [accuracy, independent, linux-intel]
     if: >-
       always() && github.ref == 'refs/heads/master' &&
       (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))

@@ -8,19 +8,19 @@
   doc: [ch:build]
   src: [kernel/CMakeLists.txt, kernel/CMakePresets.json, kernel/.vscode/cmake-kits.json, kernel/.vscode/oneapi.bat, pyproject.toml]
 - id: ci.main
-  is: "GNU linux, macos, windows; Intel linux, windows; valgrind (SSE2); coverage; packages"
+  is: "PR: linux, valgrind (SSE2), coverage; master: also macos, windows, Intel windows; packages"
   src: [.github/workflows/ci.yml]
   uses: [build.make, val.instr, val.linecov, val.vec, val.bits, val.gateways, kg.check]
 - id: ci.manual
   is: "handbook PDF; release: ci.yml at the tag, then PDF and package zips to the release"
   src: [.github/workflows/manual.yml, docs/peakmom.tex]
 - id: ci.retry
-  is: re-run of a ci or manual run whose only failures are jobs that got no runner (2 times)
+  is: re-runs runner-less jobs (2 times); a failed master or release run opens an issue
   doc: [tab:build]
   src: [.github/workflows/retry.yml]
   uses: [ci.main, ci.manual]
 - id: ci.nightly
-  is: nightly accuracy.py and independent L check; a failed run on master opens an issue
+  is: nightly accuracy.py, independent L check, Intel linux build; a failed run on master opens an issue
   src: [.github/workflows/nightly.yml]
   uses: [contract.accuracy, val.independent]
 - id: kg.check

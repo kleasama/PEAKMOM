@@ -10,6 +10,6 @@ skills: [kg, build-test, ship]
 | scope | `Makefile`, `kernel/CMake*`, `pyproject.toml`, `.github/workflows` |
 | out of scope | kernel numerics |
 | start | `kg` read: `build.*`, `ci.*` |
-| done | all CI jobs green; CI minutes not raised without cause; `kg/build` updated; ship |
+| done | PR and `master` CI green; CI minutes not raised without cause; `kg/build` updated; ship |
 
 Rules: pin action major versions; apt retries; PR jobs Linux only.
