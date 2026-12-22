@@ -136,6 +136,13 @@ def _plain(*surfs):
         raise ValueError('surface with junctions: use Model')
 
 
+def scatter(out, dof, v, off=0):
+    """out[off + |dof| - 1] += sign(dof) v over the nonzero signed unknowns dof."""
+    d, v = dof.ravel(), v.ravel()
+    on = d != 0
+    np.add.at(out, off + np.abs(d[on]) - 1, np.sign(d[on])*v[on])
+
+
 class Surface:
     """Triangles of one interface: nodes x, tables tab, signed unknowns dof (nt, nbf), N unknowns; extra
     (tri, dof): further unknowns of junction functions (Model only; the other calls take dof)."""

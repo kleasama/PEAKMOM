@@ -9,7 +9,6 @@ import engine as en
 import model as mo
 import series as se
 from geometry import icosphere
-from sheets import _dense
 
 
 class Fill(unittest.TestCase):
@@ -164,7 +163,29 @@ class Matrices(unittest.TestCase):
                     for a, b in itertools.product(range(m.nbf), range(m.nbf)):
                         if ia[i, a] >= 0 and ic[j, b] >= 0:
                             ref[ia[i, a], ic[j, b]] += sa[i, a]*sc[j, b]*tab[A.tri[i], a, b]
-            np.testing.assert_allclose(_dense(M).real, ref, atol=1e-15*max(1, np.abs(ref).max()))
+            np.testing.assert_allclose(M.toarray().real, ref, atol=1e-15*max(1, np.abs(ref).max()))
+
+    def test_fin(self):
+        """Projected m on a surface with three triangles at an edge (two slot rows on one triangle): mproj equals
+        G^-1 X x with G, X summed over all row pairs of each triangle (1e-12)."""
+        a, b = T[0][:2]
+        Pf = np.vstack([P, 0.7*(P[a] + P[b])])
+        m = mo.Model(1.0, [(1, 1)])
+        m.add(en.flat(Pf, np.vstack([T, [a, b, len(P)]]), 1), mo.Face('GIBC', 0, -1, 'CFIE', law=100.0))
+        m.build()
+        B = next(A for A in m.sets if A.proj)
+        self.assertGreater(len(B.tri), len(np.unique(B.tri)))
+        tab, ref = m._gram_tri(B.tri), np.zeros((2, B.N, B.N))
+        for i, j in itertools.product(range(len(B.tri)), repeat=2):
+            if B.tri[i] == B.tri[j]:
+                for u, v in itertools.product(range(m.nbf), repeat=2):
+                    if B.dof[i, u] and B.dof[j, v]:
+                        s = np.sign(B.dof[i, u])*np.sign(B.dof[j, v])
+                        ref[:, abs(B.dof[i, u]) - 1, abs(B.dof[j, v]) - 1] += s*tab[0][i, u, v], s*tab[1][i, u, v]
+        x = np.random.default_rng(2).normal(size=m.N) + 0j
+        (j, c), = B.zmap
+        xj = x[m.sets[j].off:m.sets[j].off + B.N]
+        self.assertLess(rel(m.mproj(x, B), c*np.linalg.solve(ref[0], ref[1] @ xj)), 1e-12)
 
 
 if __name__ == '__main__':

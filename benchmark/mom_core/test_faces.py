@@ -278,28 +278,6 @@ class Interface(unittest.TestCase):
         half = (c[:, 2] > 0).astype(int)
         self.assertLess(run([(en.flat(Pb, Tb, 1), [F[1], F[3]], half)])[2], 1e-3)
 
-    def test_numpy_only(self):
-        """Impedance rows without scipy (dense fallback) equal the sparse route (1e-14)."""
-        import builtins
-        from unittest import mock
-        cap, real = (P[T].mean(1)[:, 2] > 0.5).astype(int), builtins.__import__
-
-        def fill():
-            m = mo.Model(1.0, [(1, 1), (2.5, 1)])
-            m.add(en.flat(P, T, 1), [mo.Face('PEN', 0, 1), mo.Face('GIBC', 0, 1, law=mo.Stack([(2 + 0.2j, 1, 0, 0.05)]))],
-                  cap)
-            return m.fill()
-
-        def no_scipy(name, *a, **k):
-            if name.startswith('scipy'):
-                raise ImportError(name)
-            return real(name, *a, **k)
-        Z = fill()
-        with mock.patch('builtins.__import__', no_scipy):
-            W = fill()
-        self.assertLess(np.abs(Z - W).max(), 1e-14*np.abs(Z).max())
-
-
 class Registry(unittest.TestCase):
     """FORMS entries; refusals."""
     k0, S = 1.3, en.curved(P, T, 2, UNIT)

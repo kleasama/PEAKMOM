@@ -27,6 +27,13 @@ class RT(basis.RT):
         return np.einsum('sa,snc->anc', self.coef, val), np.einsum('sa,scen->ance', self.coef, jac)
 
 
+def scales(V, D, nbf, p):
+    """Scale (nt, nbf) of the Piola map: edge length (edge functions), sqrt(D) (interior: O(1) values)."""
+    s = np.repeat(np.sqrt(D)[:, None], nbf, axis=1)
+    s[:, :3*p] = np.repeat(np.linalg.norm(V[:, [2, 0, 1]] - V[:, [1, 2, 0]], axis=2), p, axis=1)   # edge l opposite l
+    return s
+
+
 def physical(V, val, jac, nbf, p):
     """Piola map of reference values to triangles V (nt, 3, 3): f (nt, nbf, npts, 3), div f, div(n x f);
     edge functions times their edge length (unit normal component at their point)."""
@@ -38,9 +45,7 @@ def physical(V, val, jac, nbf, p):
     N = np.zeros((len(V), 3, 3))
     N[:, 0, 1], N[:, 0, 2], N[:, 1, 2] = -n[:, 2], n[:, 1], -n[:, 0]
     N -= np.transpose(N, (0, 2, 1))
-    ell = np.linalg.norm(V[:, [2, 0, 1]] - V[:, [1, 2, 0]], axis=2)    # edge l opposite vertex l
-    s = np.repeat(np.sqrt(D)[:, None], nbf, axis=1)                    # interior: O(1) values
-    s[:, :3*p] = np.repeat(ell, p, axis=1)
+    s = scales(V, D, nbf, p)
     s /= D[:, None]
     f = np.einsum('tce,ane->tanc', J, val)*s[:, :, None, None]
     div = np.einsum('ancc->an', jac)[None]*s[:, :, None]
