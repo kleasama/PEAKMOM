@@ -98,7 +98,7 @@ def run(level=2, p=1, curved=False, core='pec', ie='PMCHWT', core_ie='EFIE', rc=
     A, B = m.far(x[:, 1], kb[None])[0] @ pb, m.far(x[:, 2], -ka[None])[0] @ pa
     return dict(N=m.N, junction=m.N - m.nset, F=F, model=m, x=x[:, 0],
                 times=dict(zip(('fill', 'rhs', 'solve'), map(float, np.diff(t)))),
-                far=float(np.sqrt(w @ np.sum(abs(F - ref)**2, 1)/(w @ np.sum(abs(ref)**2, 1)))),
+                far=se.far_error(F, ref, w),
                 rec=float(abs(A - B)/abs(A)))
 
 
@@ -118,9 +118,9 @@ def document(R, r, ref):
         d = np.zeros((len(t), 3))
         d[:, j], d[:, 2] = np.sin(t), np.cos(t)
         F, S = r['model'].far(r['x'], d), ref.far(d)
-        rcs = lambda E: 10*np.log10(4*np.pi*np.sum(abs(E)**2, 1))
-        a.plot(np.degrees(t), rcs(S), f'C{j}-', lw=1, label=f'series, {plane}')
-        a.plot(np.degrees(t), rcs(F), f'C{j}o', ms=3, markevery=8, label=f'MoM, {plane}')
+        dbs = lambda E: 10*np.log10(se.rcs(E))
+        a.plot(np.degrees(t), dbs(S), f'C{j}-', lw=1, label=f'series, {plane}')
+        a.plot(np.degrees(t), dbs(F), f'C{j}o', ms=3, markevery=8, label=f'MoM, {plane}')
         b.semilogy(np.degrees(t), np.linalg.norm(F - S, axis=1)/np.linalg.norm(S, axis=1).max(), f'C{j}', label=plane)
     a.set(xlabel='angle from +z [deg]', ylabel='bistatic RCS [dBsm]')
     b.set(xlabel='angle from +z [deg]', ylabel='error / maximum of the series')

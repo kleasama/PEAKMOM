@@ -20,7 +20,9 @@ import model as mo                  # noqa: E402
 import report as rp                 # noqa: E402
 import series as se                 # noqa: E402
 
-UNIT = (lambda m: m/np.linalg.norm(m, axis=1)[:, None])
+def UNIT(m):
+    """Points m (n, 3) onto the unit sphere."""
+    return m/np.linalg.norm(m, axis=1)[:, None]
 
 
 def octasphere(level):
@@ -120,22 +122,6 @@ def build(k0, eps, level=2, p=1, curved=False, ie='PMCHWT', cut=True, alpha=0.5)
     return m
 
 
-def solve(m, src):
-    """Currents x; LU in place of Z (peak memory: one Z)."""
-    return en.solve(m.fill(), m.rhs(src))
-
-
-def near(m, x, pts, src):
-    """E (np, 3) at points: region by position (outside: incident added)."""
-    r = np.linalg.norm(pts, axis=1)
-    reg = np.where(r > 1, 0, octant(pts) if len(m.k) > 2 else 1)
-    E = np.zeros((len(pts), 3), complex)
-    for g in np.unique(reg):
-        i = reg == g
-        E[i] = m.fields(x, pts[i], g, src if g == 0 else ())[0]
-    return E
-
-
 def document(R, m, x, out, cut, times):
     """Report of one run; cut: (theta in deg, F, series F or None) in the plane y = 0."""
     for k, v in (('far error against Mie', f"{out['mie']:.1e}" if 'mie' in out else '-'), ('unknowns', out['N']),
@@ -184,7 +170,7 @@ def main(argv=None):
     if len(set(a.eps)) == 1:
         series = se.Layered(a.k0, [1.0], [(1, 1), (a.eps[0], 1)], None, [pw])
         ref = series.far(d)
-        out['mie'] = float(np.sqrt(w @ np.sum(abs(F - ref)**2, 1)/(w @ np.sum(abs(ref)**2, 1))))
+        out['mie'] = se.far_error(F, ref, w)
     print(' '.join('%s %s' % kv for kv in out.items()))
     if R:
         th = np.linspace(-180, 180, 361)

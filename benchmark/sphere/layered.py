@@ -133,6 +133,16 @@ class LayeredSphere:
         t3 = time.perf_counter()
         return m, x, dict(fill=t1 - t0, rhs=t2 - t1, solve=t3 - t2)
 
+    def fields(self, m, x, pts, threads=0):
+        """MoM E (P, 3) at pts by region; zero in a conducting core."""
+        reg = np.array([self.region(p) for p in pts])
+        E = np.zeros((len(pts), 3), complex)
+        for r in np.unique(reg):
+            if r < len(self.media):
+                sel = reg == r
+                E[sel] = m.fields(x, pts[sel], r, self.sources, self.spec['order'], threads)[0]
+        return E
+
     def reference(self):
         return se.Layered(self.k0, self.radii, self.media, self.core, self.sources, zs=self.zs, sheets=self.sheets)
 
@@ -155,17 +165,14 @@ class LayeredSphere:
         ref = self.reference()
         d, w = mo.directions()
         F, Fr = m.far(x, d, 0, self.spec['order'], threads), ref.far(d)
-        far = np.sqrt(w @ np.sum(abs(F - Fr)**2, 1)/(w @ np.sum(abs(Fr)**2, 1)))
+        far = se.far_error(F, Fr, w)
         pts = self.probes()
         pts = pts[ref.tail(pts) <= se.TAIL]              # a source in a thin layer: no converged series there
         Er = ref.fields(pts)[0]
-        E = np.zeros_like(Er)
-        reg = np.array([self.region(p) for p in pts])
-        for r in np.unique(reg):
-            E[reg == r] = m.fields(x, pts[reg == r], r, self.sources, self.spec['order'], threads)[0]
+        E = self.fields(m, x, pts, threads)
         near = np.abs(E - Er).max()/np.abs(Er).max() if len(pts) else np.nan
         return dict(geo=self.spec['geo'], p=self.spec['p'], core=self.core or '-', form=self.spec['form'],
-                    N=m.N, far=float(far), near=float(near), **{k: round(v, 2) for k, v in t.items()})
+                    N=m.N, far=far, near=float(near), **{k: round(v, 2) for k, v in t.items()})
 
 
 def mesh(spec, png):

@@ -378,6 +378,11 @@ def _inverse(A):
     return X
 
 
+def far_error(F, Fr, w):
+    """Relative L2 of far fields (P, 3) against Fr, weights w (P,) of mo.directions()."""
+    return float(np.sqrt(w @ np.sum(abs(F - Fr)**2, 1)/(w @ np.sum(abs(Fr)**2, 1))))
+
+
 def rcs(F):
     """Bistatic RCS 4 pi |F|^2 for unit incident amplitude."""
     return 4*np.pi*np.sum(abs(F)**2, 1)
