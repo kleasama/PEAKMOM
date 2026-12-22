@@ -29,10 +29,11 @@
   doc: [sec:layered, tab:suites]
   src: [benchmark/sphere/test_layered.py]
 - id: bench.metaljunc
-  is: coated sphere cut at z = 0; PEC or IBC core halves at junction edges; vs series and uncut
-  val: "cut error = uncut error; junction term flat EFIE 1.1e-2 -> 1.0e-3 (level 2 -> 3), curved p 2 6.4e-4 -> 1.7e-4; PS, CPS = PMCHWT 1e-14"
-  doc: [sec:layered, tab:metaljunc, tab:junction]
-  src: [benchmark/sphere/junction.py#build, benchmark/sphere/junction.py#annulus, benchmark/sphere/junction.py#run]
+  is: coated sphere cut at z = 0; PEC, IBC core at junction edges; PMCHWT, PS, CPS vs series
+  val: "cut error = uncut error; junction term flat EFIE 2.4e-3 -> 2.7e-4 (level 2 -> 3), curved p 2 6.4e-4 -> 3.4e-5 -> 1.4e-6 (level 1 to 3); PS, CPS = PMCHWT 1e-14; one-region rows: term 7 (flat, level 3) to 32 (curved, level 2) times larger"
+  doc: [sec:layered, tab:metaljunc, tab:psmie, tab:junction]
+  src: [benchmark/sphere/junction.py#build, benchmark/sphere/junction.py#annulus, benchmark/sphere/junction.py#run,
+        benchmark/sphere/junction_plots.py#OneRegion, benchmark/sphere/junction_plots.py#main]
   uses: [bench.junctions, bench.layered]
   tests: [bench.layered_check]
 - id: bench.wizard

@@ -2360,6 +2360,7 @@ folder & script & purpose\\
 \code{sphere} & \code{icosphere.py} & PEC sphere against Mie (Table~\ref{tab:benchmarks}).\\
 & \code{layered.py} & Layered sphere against \code{series.py} (Section~\ref{sec:layered}).\\
 & \code{wizard.py} & Window for the layered sphere (Section~\ref{sec:wizard}).\\
+& \code{junction.py}, \code{junction\_plots.py} & Cut coated sphere; figures of PMCHWT, PS, CPS (Section~\ref{sec:layered}).\\
 & \code{mie.py}, \code{series.py} & Mie series; layered-sphere series.\\
 \code{pifa} & \code{conformal.py} & Conformal PIFA (Section~\ref{sec:pifa}).\\
 \code{patch} & \code{inset.py} & Inset-fed patch (Section~\ref{sec:patch}).\\
@@ -3356,6 +3357,8 @@ Geometry and mesh & Mesh; $|\mathbf J|$ map (not \code{yagi.py}, \code{icosphere
 Results: \code{yagi.py} & Port data, checks, gain cuts, element currents, near field.\\
 \code{conformal.py}, \code{inset.py} & $Z_{in}$ and gain cuts; $Y_{in}$, power split and sweep.\\
 \code{layered.py}, \code{octants.py} & Errors, far field against the series; near field (\code{layered.py}).\\
+\code{junction.py} & Errors, RCS and its error to the series.\\
+\code{junction\_plots.py} & All its figures; errors of every form, case and mesh.\\
 \code{icosphere.py} & Errors, RCS and its difference from Mie.\\
 Run times & Wall time per stage (chart, table), fill rate $N^2/t$, solve rate $\tfrac83N^3/t$.\\
 Run and machine & Command, commit, branch, local changes, threads, peak memory, CPU, cores, memory, system, library, BLAS.\\
@@ -3381,7 +3384,7 @@ problem & script & reference & checks & section\\
 \midrule
 PEC sphere & \code{sphere/icosphere.py} & Mie series & $e_{dB}$, $e_F$, $e_J$ by $p$, level, formulation; fill cost & \ref{sec:bench}\\
 Layered sphere, dipoles, impedance faces & \code{sphere/layered.py} & exact series, \code{series.py} & far and near error; flat and curved; icosphere and gmsh & \ref{sec:layered}\\
-Cut coated sphere, metal core at junction edges & \code{sphere/junction.py} & same series & far error, cut vs uncut, reciprocity & \ref{sec:layered}\\
+Cut coated sphere, metal core at junction edges & \code{sphere/junction.py} & same series & far error, cut vs uncut, reciprocity; PMCHWT, PS, CPS & \ref{sec:layered}\\
 Same, with window & \code{sphere/wizard.py} & same series & spec, plots, errors & \ref{sec:wizard}\\
 Conformal PIFA & \code{pifa/conformal.py} & prototype; power balance & $Z_{in}$, gain; flat and curved & \ref{sec:pifa}\\
 Inset-fed patch & \code{patch/inset.py} & PS-GIBC solver, system T & $Y_{in}$, power split; sweep; copper & \ref{sec:patch}\\
@@ -3572,7 +3575,7 @@ Metal face at a junction edge (\code{sphere/junction.py}): coated sphere (PEC or
 $Z_s=30-30i$; shell $\varepsilon_r=2.5$; $k_0=2$), shell cut by a fictitious annulus at $z=0$ into regions 1
 ($z>0$) and 2 ($z<0$). The core halves (PEC or GIBC, side faces of regions 1 and 2) meet the annulus at the inner
 circle; regions 0, 1, 2 meet at the outer circle. Each ring of the annulus has the equator points of the
-sphere, so cut and uncut models share the sphere meshes: their difference is the junction term alone.
+sphere, and each level halves the radial cells (1, 2, 4), so cut and uncut models share the sphere meshes: their difference is the junction term alone.
 Reference: the coated-sphere series.
 \begin{table}[H]
 \centering
@@ -3582,24 +3585,54 @@ Reference: the coated-sphere series.
 \toprule
 mesh & level & core & $N$ & far, cut (uncut) & cut vs uncut & reciprocity\\
 \midrule
-flat, $p=1$ & 2 & PEC EFIE & 640 & $9.4\cdot10^{-2}$ ($1.0\cdot10^{-1}$) & $1.1\cdot10^{-2}$ & $7\cdot10^{-11}$\\
-flat, $p=1$ & 2 & PEC MFIE & 640 & $1.0\cdot10^{-1}$ ($1.1\cdot10^{-1}$) & $4.4\cdot10^{-2}$ & --\\
-flat, $p=1$ & 2 & PEC CFIE & 640 & $9.7\cdot10^{-2}$ ($1.1\cdot10^{-1}$) & $3.1\cdot10^{-2}$ & --\\
-flat, $p=1$ & 2 & IBC EFIE & 832 & $1.1\cdot10^{-1}$ ($1.2\cdot10^{-1}$) & $1.8\cdot10^{-2}$ & $4.3\cdot10^{-3}$\\
-flat, $p=1$ & 3 & PEC EFIE & 2\,624 & $2.6\cdot10^{-2}$ ($2.6\cdot10^{-2}$) & $1.0\cdot10^{-3}$ & $3\cdot10^{-11}$\\
-flat, $p=1$ & 3 & PEC CFIE & 2\,624 & $2.7\cdot10^{-2}$ ($2.8\cdot10^{-2}$) & $4.8\cdot10^{-3}$ & --\\
-flat, $p=1$ & 3 & IBC EFIE & 3\,392 & $3.0\cdot10^{-2}$ ($3.1\cdot10^{-2}$) & $2.6\cdot10^{-3}$ & $7.3\cdot10^{-4}$\\
+flat, $p=1$ & 2 & PEC EFIE & 736 & $9.8\cdot10^{-2}$ ($1.0\cdot10^{-1}$) & $2.4\cdot10^{-3}$ & $1\cdot10^{-10}$\\
+flat, $p=1$ & 2 & PEC MFIE & 736 & $1.1\cdot10^{-1}$ ($1.1\cdot10^{-1}$) & $1.6\cdot10^{-2}$ & --\\
+flat, $p=1$ & 2 & PEC CFIE & 736 & $1.0\cdot10^{-1}$ ($1.1\cdot10^{-1}$) & $9.7\cdot10^{-3}$ & --\\
+flat, $p=1$ & 2 & IBC EFIE & 928 & $1.2\cdot10^{-1}$ ($1.2\cdot10^{-1}$) & $4.2\cdot10^{-3}$ & $2.4\cdot10^{-3}$\\
+flat, $p=1$ & 3 & PEC EFIE & 3\,008 & $2.6\cdot10^{-2}$ ($2.6\cdot10^{-2}$) & $2.7\cdot10^{-4}$ & $7\cdot10^{-11}$\\
+flat, $p=1$ & 3 & PEC CFIE & 3\,008 & $2.7\cdot10^{-2}$ ($2.8\cdot10^{-2}$) & $2.0\cdot10^{-3}$ & --\\
+flat, $p=1$ & 3 & IBC EFIE & 3\,776 & $3.1\cdot10^{-2}$ ($3.1\cdot10^{-2}$) & $7.6\cdot10^{-4}$ & $4.0\cdot10^{-4}$\\
 curved, $p=2$ & 1 & PEC EFIE & 608 & $2.0\cdot10^{-2}$ ($2.0\cdot10^{-2}$) & $6.4\cdot10^{-4}$ & $8\cdot10^{-13}$\\
 curved, $p=2$ & 1 & IBC EFIE & 768 & $2.2\cdot10^{-2}$ ($2.3\cdot10^{-2}$) & $1.2\cdot10^{-3}$ & $1.0\cdot10^{-3}$\\
-curved, $p=2$ & 2 & PEC EFIE & 2\,176 & $1.3\cdot10^{-3}$ ($1.4\cdot10^{-3}$) & $1.7\cdot10^{-4}$ & $2\cdot10^{-14}$\\
-curved, $p=2$ & 2 & PEC CFIE & 2\,176 & $1.5\cdot10^{-3}$ ($1.4\cdot10^{-3}$) & $1.1\cdot10^{-3}$ & --\\
-curved, $p=2$ & 2 & IBC EFIE & 2\,816 & $1.6\cdot10^{-3}$ ($1.6\cdot10^{-3}$) & $6.1\cdot10^{-4}$ & $2.0\cdot10^{-4}$\\
+curved, $p=2$ & 2 & PEC EFIE & 2\,496 & $1.4\cdot10^{-3}$ ($1.4\cdot10^{-3}$) & $3.4\cdot10^{-5}$ & $7\cdot10^{-15}$\\
+curved, $p=2$ & 2 & PEC CFIE & 2\,496 & $1.3\cdot10^{-3}$ ($1.4\cdot10^{-3}$) & $2.4\cdot10^{-4}$ & --\\
+curved, $p=2$ & 2 & IBC EFIE & 3\,136 & $1.5\cdot10^{-3}$ ($1.6\cdot10^{-3}$) & $1.7\cdot10^{-4}$ & $6.4\cdot10^{-5}$\\
+curved, $p=2$ & 3 & PEC EFIE & 10\,112 & $8.4\cdot10^{-5}$ ($8.5\cdot10^{-5}$) & $1.4\cdot10^{-6}$ & --\\
 \bottomrule
 \end{tabular}
 \end{table}
-Per level, flat $p=1$ EFIE: junction term 10 times down, uncut error 4 times; curved $p=2$ EFIE: 3.7 and 15 times, so the junction term grows to 0.12 of the error at level 2 (IBC 0.4). IBC
+Per level the junction term (cut against uncut) falls faster than the uncut error: flat $p=1$ EFIE 9 and 4 times;
+curved $p=2$ EFIE 19 and 15 times (level 1 to 2), 25 and 16 times (2 to 3). The radial cells must be halved too: with one radial cell at
+levels 1 and 2 the curved term falls only 3.7 times ($1.7\cdot10^{-4}$ at level 2). IBC
 reciprocity: the Gram rows of the impedance law are not symmetric (uncut: $5\cdot10^{-5}$ at flat level 2);
-the M junction functions of the inner circle take the Gram row alone (Eq.~\eqref{eq:rimrow}), as at a rim; their error falls 6 times per level.
+the M junction functions of the inner circle take the Gram row alone (Eq.~\eqref{eq:rimrow}), as at a rim; their error falls 6 times per level (flat), 16 times (curved).
+
+PMCHWT, PS and CPS on this sphere (PEC EFIE core): Table~\ref{tab:psmie}. Uncut, no edge is a junction: PS and CPS test
+with their own rows, Eq.~\eqref{eq:psrows}. Cut, each PEN face touches the outer or the inner circle: PS and CPS take the
+rows of Eq.~\eqref{eq:psmix} on all faces, so the three forms are one system. Last lines: one-region rows kept
+on the cut (\code{junction\_plots.OneRegion}; measured only, no option of the code).
+\begin{table}[H]
+\centering
+\caption{Coated sphere: far error against the series by form; in brackets the junction term (cut against uncut, same
+rows). $\kappa$: largest 2-norm condition number of the scaled $Z$ for $k_0=2$ to 3.3 (flat, level 2; step 0.05) and its $k_0$.}\label{tab:psmie}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+model & form & flat $p=1$, level 3 & curved $p=2$, level 2 & $\kappa$ ($k_0$)\\
+\midrule
+uncut & PMCHWT & $2.6\cdot10^{-2}$ & $1.4\cdot10^{-3}$ & 237 (3.0)\\
+uncut & PS & $2.7\cdot10^{-2}$ & $1.4\cdot10^{-3}$ & 463 (2.85)\\
+uncut & CPS & $3.0\cdot10^{-2}$ & $1.3\cdot10^{-3}$ & 258 (3.0)\\
+cut & PMCHWT, PS, CPS & $2.6\cdot10^{-2}$ ($2.7\cdot10^{-4}$) & $1.4\cdot10^{-3}$ ($3.4\cdot10^{-5}$) & 33 (2.55)\\
+cut, one-region & PS & $2.7\cdot10^{-2}$ ($2.0\cdot10^{-3}$) & $1.8\cdot10^{-3}$ ($8.6\cdot10^{-4}$) & 495 (2.85)\\
+cut, one-region & CPS & $3.1\cdot10^{-2}$ ($2.6\cdot10^{-3}$) & $1.9\cdot10^{-3}$ ($1.1\cdot10^{-3}$) & 37 (2.2)\\
+\bottomrule
+\end{tabular}
+\end{table}
+Peaks of $\kappa$: 2.85 is the first resonance of the outer sphere filled with region 0 ($k_0=2.744$; the inscribed mesh is
+smaller), PS only; 3.0 is the first resonance of the closed EFIE core ($0.6\,k_0\sqrt{2.5}=2.744$, $k_0=2.89$), each form. The cut
+puts the core halves in two regions and removes the core peak.
+\code{sphere/junction\_plots.py OUT [-{}-core ibc]} (matplotlib, 6\,min on 4 threads): geometry and mesh; bistatic RCS and its error;
+convergence; near-field error maps; sweep of $k_0$; \code{table.json}.
 GIBC MFIE, CFIE at a junction edge: refused. Run: \code{python3 sphere/junction.py [-{}-core ibc] [-{}-core-ie
 CFIE] [-{}-ie PS] [-{}-curved -{}-p 2] [-{}-level 2] [-{}-uncut] [-{}-max-far 2e-3]}.
 

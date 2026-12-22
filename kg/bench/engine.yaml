@@ -141,7 +141,7 @@
   reuse: true
 - id: bench.report
   is: "option --report; PDF of one run: mesh, results, run times, machine, commit, date; LaTeX source kept"
-  val: "callers yagi, conformal, inset, layered, octants, icosphere; figures and text per script in its document()"
+  val: "callers yagi, conformal, inset, layered, junction, junction_plots, octants, icosphere; figures and text per script in its document()"
   doc: [sec:report, tab:report]
   src: [benchmark/mom_core/report.py#Report, benchmark/mom_core/report.py#start, benchmark/mom_core/report.py#machine,
         benchmark/mom_core/report.py#commit]
