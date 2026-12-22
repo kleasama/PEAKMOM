@@ -91,12 +91,13 @@ def mesh(spec, folder='.'):
         gmsh.model.mesh.removeDuplicateNodes()
         gmsh.model.mesh.createTopology()                       # keeps the solid boundaries
         gmsh.model.mesh.classifySurfaces(math.radians(s['angle']), True, True, math.pi)
-        gmsh.model.mesh.createGeometry()
         owner = {}
         for _, t in gmsh.model.getEntities(2):                 # patch -> solid by its old facets
             c = _triangles(gmsh, t).mean(1)
             d = {nm: src[nm][0].query(c)[0].max() for nm in names}
             owner[t] = min(d, key=d.get)
+        _split(gmsh, owner, math.radians(s['angle']))
+        gmsh.model.mesh.createGeometry()
         hs = {(2, t): h[f] for t, f in owner.items()}
         for dim in (1, 0):
             for _, t in gmsh.model.getEntities(dim):
@@ -183,6 +184,64 @@ def _triangles(gmsh, t):
     X = np.zeros((int(tag.max()) + 1, 3))
     X[tag] = xyz.reshape(-1, 3)
     return X[nodes[0]].reshape(len(et[0]), -1, 3)[:, :3]
+
+
+def _split(gmsh, owner, angle):
+    """Points at the corners of the patch boundaries: nodes where a curve turns by more than angle, except on the
+    seams that classifySurfaces puts on smooth surfaces.  owner: patch -> solid.  No corner: model unchanged."""
+    model = gmsh.model
+    tag, xyz, _ = model.mesh.getNodes()
+    X = np.zeros((int(tag.max()) + 1, 3))
+    X[tag] = xyz.reshape(-1, 3)
+    unit = lambda v: v/np.linalg.norm(v, axis=-1)[..., None]
+    tri = {t: model.mesh.getElements(2, t)[2][0].reshape(-1, 3).astype(int) for t in owner}
+    T = np.concatenate(list(tri.values()))
+    lab = np.repeat(list(owner.values()), [len(q) for q in tri.values()])
+    n = unit(np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]))
+    key = lambda e: e.min(1)*len(X) + e.max(1)
+    k = key(T[:, [[1, 2], [2, 0], [0, 1]]].reshape(-1, 2))
+    o = np.argsort(k)
+    k, f, cos = k[o], o//3, math.cos(angle)
+    curve, corner = {}, {}
+    for _, t in model.getEntities(1):
+        e = model.mesh.getElements(1, t)[2][0].reshape(-1, 2).astype(int)
+        i, j = np.searchsorted(k, key(e)), np.searchsorted(k, key(e), 'right') - 1       # facets f[i:j + 1] at e
+        real = (j - i != 1) | (lab[f[i]] != lab[f[j]]) | (np.einsum('ij,ij->i', n[f[i]], n[f[j]]) < cos)
+        d = unit(X[e[:, 1]] - X[e[:, 0]])
+        turn = np.einsum('ij,ij->i', d[:-1], d[1:]) < cos
+        curve[t], corner[t] = e, np.flatnonzero(turn & (real[:-1] | real[1:])) + 1
+    if not any(map(len, corner.values())):
+        return
+    points = {t: int(model.mesh.getNodes(0, t)[0][0]) for _, t in model.getEntities(0)}
+    bound = {t: [c for _, c in model.getBoundary([(2, t)], combined=False)] for t in owner}
+    inner = {t: {c for d, c in model.mesh.getEmbedded(2, t) if d == 1} for t in owner}        # a face meets t inside
+    model.add('split')
+    at, pieces = {}, {}
+
+    def point(n):
+        if n not in at:
+            at[n] = model.addDiscreteEntity(0)
+            model.mesh.addNodes(0, at[n], [n], X[n])
+            model.mesh.addElementsByType(at[n], 15, [], [n])
+        return at[n]
+
+    for n in points.values():
+        point(n)
+    for t, e in curve.items():
+        pieces[t] = []
+        for q in np.split(e, corner[t]):
+            c = model.addDiscreteEntity(1, -1, [point(int(q[0, 0])), point(int(q[-1, 1]))])
+            model.mesh.addNodes(1, c, q[1:, 0], X[q[1:, 0]].ravel())
+            model.mesh.addElementsByType(c, 1, [], q.ravel())
+            pieces[t].append(c)
+    done = np.unique(np.concatenate([e.ravel() for e in curve.values()]))
+    for t, q in tri.items():
+        model.addDiscreteEntity(2, t, [int(np.sign(c))*b for c in bound[t] for b in pieces[abs(c)]])
+        v = np.setdiff1d(q, done)
+        model.mesh.addNodes(2, t, v, X[v].ravel())
+        model.mesh.addElementsByType(t, 2, [], q.ravel())
+        if inner[t]:
+            model.mesh.embed(1, [b for c in inner[t] for b in pieces[c]], 2, t)
 
 
 def _closest(x, V, idx):
