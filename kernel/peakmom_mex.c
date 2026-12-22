@@ -120,16 +120,17 @@ static mxArray *output(int wanted, mxComplexity c, int ndim, const mwSize *dims,
   return a;
 }
 
-/* Curved reference tables {fh, dh} at argument at: fh 2 m nbf reals, dh m nbf reals. */
-static void ctables(int nrhs, const mxArray **prhs, int at, int m, int nbf, in_t *tab) {
+/* Caller tables at argument at, n = 3 planar {fk, df, dnxf} or 2 curved {fh, dh}: the first
+   n m nbf reals, the others m nbf reals. */
+static void tables(int nrhs, const mxArray **prhs, int at, int n, int m, int nbf, in_t *tab) {
   int i;
-  for (i = 0; i < 2; i++) {
-    size_t need = (size_t)(i ? 1 : 2) * m * nbf;
-    const mxArray *a = nrhs > at && mxIsCell(prhs[at]) && mxGetNumberOfElements(prhs[at]) == 2
+  for (i = 0; i < n; i++) {
+    size_t need = (size_t)(i ? 1 : n) * m * nbf;
+    const mxArray *a = nrhs > at && mxIsCell(prhs[at]) && mxGetNumberOfElements(prhs[at]) == (size_t)n
                            ? mxGetCell(prhs[at], i) : NULL;
     if (!a || !mxIsDouble(a) || mxIsComplex(a) || mxGetNumberOfElements(a) != need)
-      mexErrMsgIdAndTxt("peakmom:argument", "argument %d: {fh, dh}, table %d of %d reals", at + 1,
-                        i + 1, (int)need);
+      mexErrMsgIdAndTxt("peakmom:argument", "argument %d: %s, table %d of %d reals", at + 1,
+                        n == 2 ? "{fh, dh}" : "{fk, df, dnxf}", i + 1, (int)need);
     tab[i] = mxGetDoubles(a);
   }
 }
@@ -194,22 +195,12 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     int ops = (int)scalar(nrhs, prhs, 4, 1), order = (int)scalar(nrhs, prhs, 5, 0), fam[2], nbf[2];
     in_t tab[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
     out_t z[4], i4[2];
-    mxArray *a;
     p = (int)scalar(nrhs, prhs, 7, 1);
     m = (p + 1) * (p + 2) / 2;
     kre = wavenumber(nrhs, prhs, 3, &kim);
     pair_args(nrhs, prhs, fam, nbf);
-    for (i = 0; i < 6; i++)
-      if (fam[i / 3] == 0 || fam[i / 3] == 3) {
-        int at = 9 + i / 3;
-        size_t need = (size_t)(i % 3 ? 1 : 3) * m * nbf[i / 3];
-        a = nrhs > at && mxIsCell(prhs[at]) && mxGetNumberOfElements(prhs[at]) == 3
-                ? mxGetCell(prhs[at], i % 3) : NULL;
-        if (!a || !mxIsDouble(a) || mxIsComplex(a) || mxGetNumberOfElements(a) != need)
-          mexErrMsgIdAndTxt("peakmom:argument", "argument %d: {fk, df, dnxf}, table %d of %d reals",
-                            at + 1, i % 3 + 1, (int)need);
-        tab[i] = mxGetDoubles(a);
-      }
+    for (i = 0; i < 2; i++)
+      if (fam[i] == 0 || fam[i] == 3) tables(nrhs, prhs, 9 + i, 3, m, nbf[i], tab + 3 * i);
     plhs[0] = blocks(ops, nbf, z, i4);
     st = f_pair(reals(nrhs, prhs, 1, 9), reals(nrhs, prhs, 2, 9), kre, kim, fam[0], fam[1], p, nbf[0],
                 nbf[1], tab[0], tab[1], tab[2], tab[3], tab[4], tab[5], ops, order, z[0], z[1], z[2],
@@ -219,8 +210,7 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     /* ('cpoints', xs, k, x, order, fam, p, nbf, tab): A, gradPhi, C (3, nbf, n), Phi (nbf, n) of the
        curved source xs (3, 6) at x (3, n) off the surface;
        ('cpw', x6, k, d, order, fam, p, nbf, tab, rot): P (3, nbf, n) of f (rot 1: n x f), unit
-       directions d (3, n).  fam 1 RWG (default); 0: tab {fh, dh}; cpoints: 2 n x RWG, 3 n x f of
-       tab. */
+       directions d (3, n).  fam 1 RWG (default), 2 n x RWG; 0 tab {fh, dh}, 3 n x f of tab. */
     const char *fields[] = {"A", "Phi", "gradPhi", "C", "P"};
     int n = nrhs > 3 ? (int)(mxGetNumberOfElements(prhs[3]) / 3) : 0, pw = cmd[1] == 'p' && cmd[2] == 'w';
     int order = (int)scalar(nrhs, prhs, 4, 0), fam = (int)scalar(nrhs, prhs, 5, 1);
@@ -231,7 +221,7 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     m = (p + 1) * (p + 2) / 2;
     kre = wavenumber(nrhs, prhs, 2, &kim);
     if (nbf < 1) mexErrMsgIdAndTxt("peakmom:argument", "argument 8: nbf >= 1 expected");
-    if (fam == 0 || fam == 3) ctables(nrhs, prhs, 8, m, nbf, tab);
+    if (fam == 0 || fam == 3) tables(nrhs, prhs, 8, 2, m, nbf, tab);
     {
       const mwSize d2[] = {(mwSize)nbf, (mwSize)n}, d3[] = {3, (mwSize)nbf, (mwSize)n};
       plhs[0] = mxCreateStructMatrix(1, 1, 5, fields);
@@ -248,7 +238,7 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
   } else if (!strcmp(cmd, "cpair")) {
     /* ('cpair', xt, xs, k, ops, order, fam, p, nbf, tabt, tabs): blocks (nbf_t, nbf_s) of the curved
        pair xt, xs (3, 6).  fam [fam_t fam_s] (default RWG), nbf [nbf_t nbf_s], tabt, tabs {fh, dh}:
-       family 0 caller reference tables.  fam_s 2: n x RWG; 3: n x f of tabs. */
+       family 0 caller reference tables, 2 n x RWG, 3 n x f of the tables. */
     int ops = (int)scalar(nrhs, prhs, 4, 1), order = (int)scalar(nrhs, prhs, 5, 0), fam[2], nbf[2];
     in_t tab[4] = {NULL, NULL, NULL, NULL};
     out_t z[4], i4[2];
@@ -258,7 +248,7 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     pair_args(nrhs, prhs, fam, nbf);
     for (i = 0; i < 2; i++) {
       if (nbf[i] < 1) mexErrMsgIdAndTxt("peakmom:argument", "argument 9: nbf >= 1 expected");
-      if (fam[i] == 0 || fam[i] == 3) ctables(nrhs, prhs, 9 + i, m, nbf[i], tab + 2 * i);
+      if (fam[i] == 0 || fam[i] == 3) tables(nrhs, prhs, 9 + i, 2, m, nbf[i], tab + 2 * i);
     }
     plhs[0] = blocks(ops, nbf, z, i4);
     st = f_cpair(reals(nrhs, prhs, 1, 18), reals(nrhs, prhs, 2, 18), kre, kim, fam[0], fam[1], p, nbf[0],
