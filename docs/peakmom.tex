@@ -40,7 +40,7 @@
 
 \begin{document}
 \begin{center}
-{\LARGE\bfseries PEAKMOM 1.0}\\[4pt] {\large Method-of-Moments integrals for flat and curved triangles}\\[4pt] Klearchos Samaras
+{\LARGE\bfseries PEAKMOM 1.1}\\[4pt] {\large Method-of-Moments integrals for flat and curved triangles}\\[4pt] Klearchos Samaras
 \end{center}
 \makeatletter
 \section*{Contents}
@@ -2257,7 +2257,7 @@ Windows (nightly: Linux); one debug job with coverage\\
 CI jobs & Pull request: \code{linux}, \code{valgrind}, \code{coverage}. \code{master} and release: also
 \code{macos}, \code{windows}, \code{windows-intel}. \code{retry.yml} re-runs a run whose job got no
 runner (macOS arm64 capacity)\\
-checks & CI: \code{ruff} (faults only, \code{pyproject.toml}); one thread per suite in the test
+checks & CI: \code{ruff} (faults, 120 columns; \code{pyproject.toml}); one thread per suite in the test
 steps. A failed run on \code{master} (CI, release, nightly) opens an issue\\
 flag sets & GNU or Intel by compiler ID, release or debug; SIMD by \code{PM\_MARCH} only.
 Presets name no compiler: kit or \code{PATH}\\
@@ -2374,7 +2374,7 @@ folder & script & purpose\\
 & \code{basis.py}, \code{geometry.py}, \code{quad.py} & Reference RT($p$), 6-node triangles and icosphere, rules; shared with \code{curved}.\\
 & \code{view.py} & Mesh view (Section~\ref{sec:view}).\\
 & \code{report.py} & PDF report of a run (Section~\ref{sec:report}).\\
-& \code{cli.py} & Command line of \code{inset.py}, \code{yagi.py}: shared options, Markdown table, JSON.\\
+& \code{cli.py} & Command line of \code{inset.py}, \code{yagi.py}, \code{conformal.py}: shared options, Markdown table, JSON.\\
 & \code{rim.py} & GIBC cap: both forms against the 3D PMCHWT cap (Table~\ref{tab:rim}).\\
 & \code{rt.py}, \code{test\_engine.py} & RT($p$) basis; test \code{engine}.\\
 \code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
@@ -2388,7 +2388,7 @@ folder & script & purpose\\
 & \code{vec.py} & Gate: a loop after \code{!\ vec} vectorises (gfortran opt-info).\\
 & \code{bits.py} & Gate: two libraries (e.g.\ SSE2, AVX2 + FMA) differ by $\le10^{-7}$ of a block.\\
 & \code{gateways.py} & Builds and runs every gateway against an install tree (\code{make dist}).\\
-& \code{version.py} & Gate: CMake version equals \code{CITATION.cff} and the title.\\
+& \code{version.py} & Gate: CMake version equals \code{pm\_api}, \code{CITATION.cff} and the title.\\
 \code{src/gen} & \code{tri\_rules.py}, \code{tri\_rules.f90} & Make and check the node-elimination triangle rules.\\
 & \code{gen\_tables.py} & Writes \code{src/pm\_tables.f90} (Table~\ref{tab:rules}).\\
 \code{test/gen} & \code{reference.py} & Independent integrator (coordinate maps only); writes \code{test/reference*.txt}.\\
