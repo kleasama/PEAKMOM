@@ -2421,13 +2421,22 @@ step & section & content\\
 \end{table}
 \section{Shared engine}
 \label{sec:engine}
-\code{benchmark/mom\_core} serves every benchmark: \code{engine.c} (\code{lib/peakmom\_bench}) calls the
-library entries in OpenMP threads; \code{engine.py} passes the entries as function pointers, builds the
-surfaces and solves. Fill per row chunk ($\le64$\,MB): (1) threads call the entries and store
-$\sum_oc_oB_o$ per pair; (2) each thread owns whole columns of $Z$ and adds rows, then sources, in the serial order.
-No two threads write one entry: bitwise equal for any thread count. \code{solve(Z,b)}: LU in place
-of $Z$ (\code{zgetrf}, \code{zgetrs}); every benchmark solves so. No driver copies $Z$ (curved prototype, examples; icosphere \code{-{}-truth}: $Z$, the reference and column blocks). Peak memory: $Z$ + 64\,MB; forms with row stripes (Section~\ref{sec:impedance}): $Z$ + 0.1 to 0.4\,GB, fixed in $N$ (Table~\ref{tab:enginecost}). \code{engine.threads(n)} sets the engine and the NumPy, SciPy OpenBLAS threads ($n=0$: all cores);
-each script prints both counts. Convention $e^{-i\omega t}$, $g=e^{ikR}/(4\pi R)$.
+\code{engine.c} (\code{lib/peakmom\_bench}) calls the library entries in OpenMP threads; \code{engine.py}
+passes the entries as function pointers, builds the surfaces and solves. Convention $e^{-i\omega t}$, $g=e^{ikR}/(4\pi R)$.
+\begin{table}[H]
+\centering
+\caption{Engine rules.}\label{tab:enginerules}
+\begin{tabular}{@{}lp{118mm}@{}}
+\toprule
+item & rule\\
+\midrule
+fill, per row chunk ($\le64$\,MB) & (1) threads call the entries and store $\sum_oc_oB_o$ per pair; (2) each thread owns whole columns of $Z$, adds rows, then sources, in serial order. No two threads write one entry: bitwise equal for any thread count\\
+solve & \code{solve(Z,b)}: LU in place of $Z$ (\code{zgetrf}, \code{zgetrs}); every benchmark uses it. No driver copies $Z$ (icosphere \code{-{}-truth} holds $Z$, the reference and column blocks)\\
+peak memory & $Z$ + 64\,MB; forms with row stripes (Section~\ref{sec:impedance}): $Z$ + 0.1 to 0.4\,GB, fixed in $N$ (Table~\ref{tab:enginecost})\\
+threads & \code{engine.threads(n)}: engine and NumPy, SciPy OpenBLAS threads ($n=0$: all cores); each script prints both counts\\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{table}[H]
 \centering
 \caption{Engine calls (\code{engine.py}); flat or curved surface \code{S}, signed unknowns per triangle.}\label{tab:engine}
@@ -2448,18 +2457,17 @@ call & entries & result\\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Engine peak memory: \code{Model.fill} then \code{solve}, 4 threads, $k_0=2$, icosphere; before:
-\code{numpy.linalg.solve} (a copy of $Z$). Fill and results unchanged (far field bitwise equal). Last four rows: forms with
-row stripes, $k_0=1.3$ (C buffer $(1+n_2)\,64$\,MB, stripes, projection blocks).}\label{tab:enginecost}
+\caption{Engine peak memory: \code{Model.fill} then \code{solve}, 4 threads, icosphere. First five rows $k_0=2$;
+last four, forms with row stripes, $k_0=1.3$ (C buffer $(1+n_2)\,64$\,MB, stripes, projection blocks).}\label{tab:enginecost}
 \begin{tabular}{@{}lrrr@{}}
 \toprule
 case & $N$ & $Z$ (MB) & peak (MB)\\
 \midrule
-PEC EFIE, flat $p=2$, level 3 & 6400 & 625 & $1315\to735$\\
-PEC CFIE, flat $p=2$, level 3 & 6400 & 625 & $1315\to736$\\
-PMCHWT, flat $p=2$, level 3 & 12800 & 2500 & $5080\to2607$\\
-PMCHWT, curved $p=2$, level 2 & 3200 & 156 & $364\to262$\\
-PEC EFIE, curved $p=3$, level 2 & 3360 & 172 & $397\to278$\\
+PEC EFIE, flat $p=2$, level 3 & 6400 & 625 & 735\\
+PEC CFIE, flat $p=2$, level 3 & 6400 & 625 & 736\\
+PMCHWT, flat $p=2$, level 3 & 12800 & 2500 & 2607\\
+PMCHWT, curved $p=2$, level 2 & 3200 & 156 & 262\\
+PEC EFIE, curved $p=3$, level 2 & 3360 & 172 & 278\\
 GIBC opaque CFIE, flat $p=2$, level 3 & 6400 & 625 & 826\\
 GIBC two-port EFIE, flat $p=1$, level 3 & 7680 & 900 & 1136\\
 GIBC two-port PS, flat $p=2$, level 3 & 12800 & 2500 & 2697\\
@@ -2569,7 +2577,7 @@ extinction sign & A one-region row uses the trace from the far side (zero total 
 film (GIBC, \code{ie} PS) & $\vc J_a$, $\vc M_a$ only; $x_b=-\Gamma x_a$, Eq.~\eqref{eq:psgamma}; a passive film has no source term\\
 plain edge & A junction edge where all halves are of one PS face (same $a$, $b$, \code{ie}, $\alpha$): one face in parts. The one-region rows stay (\code{\_psmix}) \\
 other junction edge & Metal rim (PEC, PMC, GIBC), three or more regions, opposite normals, PS beside CPS, a PMCHWT, MFIE or CFIE face. The PS sets there, and the sets that junction edges join to them, take both rows of both regions at $\tfrac12$, Eq.~\eqref{eq:psmix}: half the PMCHWT rows, the PMCHWT result ($10^{-15}$) \\
-metal rim (PEC or PMC in an interface) & Not plain: half the PMCHWT rows, so the patch $Y_{\rm in}$ of PS and CPS is the $4\times4$ value. One-region rows (no \code{\_psmix}): PEC cap $5.9\times10^{-2}$ from PMCHWT, true error $1.4\times10^{-1}$ (PMCHWT $7.8\times10^{-2}$). Own rows per half leave a line term (far field 0.57)\\
+metal rim (PEC or PMC in an interface) & Not plain: half the PMCHWT rows, so the patch $Y_{\rm in}$ of PS and CPS is the $4\times4$ value. With one-region rows a PEC cap errs $1.4\times10^{-1}$ (PMCHWT $7.8\times10^{-2}$)\\
 refused & opaque law ($Z_{12}=0$), open face; GIBC \code{ie} PS in a labelled interface or at a junction edge; CPS with a gap port on one-region rows; no normal-polarisation terms\\
 \bottomrule
 \end{tabular}
@@ -2580,23 +2588,8 @@ Rows of a PS or CPS face $a|b$ with a junction edge that is not plain:
 \vc M:\ \tfrac12(\mathrm H_a+\mathrm H_b)\qquad\text{(CPS: no $\hat{\vc n}\times\mathrm H_a$ term)}.
 \label{eq:psmix}
 \end{equation}
-Reason. Region $r$ tested by $\mathrm E_r$ alone needs $\vc J$ test functions with flux through each edge on its boundary ($\mathrm H_r$: $\vc M$). A PEC face leaves no $\vc M$ junction function at the edge, a PMC face no $\vc J$ function (Eq.~\eqref{eq:junction}); with two PS faces at the edge a region loses its test function there. Three regions with one field each need three tests through the edge; the edge has two unknowns. PMCHWT tests the sum over the regions: one row per function is sufficient.
-The far-field error is $\sum_r\langle Y^\ast_r-W_r y_h,\gamma c_r\rangle$ ($c_r$: extinction field of $r$; $Y^\ast_r$: adjoint traces; $W_r$: row weights; $y_h$: any test vector). Untested traces of $c_r$ come from the tested traces by the Poincar\'e--Steklov map of the complement of $r$; this map is singular at an edge of $r$. PMCHWT tests all traces. One PS face at a metal rim is complete (region $a$ has the rim function; region $b$ has $\mathrm H_b$ on the PEN part and $\mathrm E_b$ on $\vc J_2$), but its error is twice that of PMCHWT, so the rim takes Eq.~\eqref{eq:psmix} (owner, 2026-12-21). Numbers: Tables~\ref{tab:psjunc}, \ref{tab:psmix}.
-\begin{table}[H]
-\centering
-\caption{Octant sphere against the uncut sphere, far field (flat, $k_0=2$, $\varepsilon_r=2.5$; \code{sphere/octants.py}). Code: the last PS line. The two lines before it: rules that were measured and removed.}\label{tab:psjunc}
-\begin{tabular}{@{}lllll@{}}
-\toprule
-rows & level 1 & 2 & 3 & 4\\
-\midrule
-PMCHWT, $p=1$ & $6.0\times10^{-2}$ & $2.3\times10^{-3}$ & $2.0\times10^{-4}$ & $2.0\times10^{-5}$\\
-PS, one-region rows & $1.6\times10^{-1}$ & $2.0\times10^{-2}$ & $3.3\times10^{-3}$ & $2.6\times10^{-3}$\\
-PS, $\tfrac12$ where both roles & $8.3\times10^{-2}$ & $8.2\times10^{-3}$ & $1.3\times10^{-3}$ & $2.3\times10^{-4}$\\
-PS, CPS, Eq.~\eqref{eq:psmix} & \multicolumn{4}{l}{as PMCHWT ($10^{-15}$; also 8 media)}\\
-$p=2$: one region; both roles; PMCHWT & $2.7\times10^{-2}$; $1.3\times10^{-2}$; $1.4\times10^{-3}$ & $4.4\times10^{-3}$; $1.4\times10^{-3}$; $4.2\times10^{-5}$ & & \\
-\bottomrule
-\end{tabular}
-\end{table}
+Why: region $r$ tested by $\mathrm E_r$ alone needs a $\vc J$ test function with flux through each edge on its boundary ($\mathrm H_r$: $\vc M$). A PEC face leaves no $\vc M$ junction function, a PMC face no $\vc J$ function (Eq.~\eqref{eq:junction}); with two PS faces at the edge a region loses its test function. Three regions need three tests through the edge, which has two unknowns. PMCHWT tests the sum over the regions, so one row per function suffices.
+In the far-field error $\sum_r\langle Y^\ast_r-W_r y_h,\gamma c_r\rangle$ ($c_r$: extinction field of $r$; $Y^\ast_r$: adjoint traces; $W_r$: row weights; $y_h$: any test vector) PMCHWT tests all traces of $c_r$. PS gets the untested ones from the Poincar\'e--Steklov map of the complement of $r$, singular at an edge of $r$. One PS face at a metal rim is complete, but its error is twice that of PMCHWT, so the rim takes Eq.~\eqref{eq:psmix} (Table~\ref{tab:psmix}).
 \begin{table}[H]
 \centering
 \caption{Sphere caps $0|1$, $0|2$ (\code{ie} of the column) and equator disc $1|2$; $\varepsilon_r=1,\,2.5,\,4$; flat $p=1$, $k_0=2$. Far-field error against PMCHWT, $p=2$, each triangle cut in 16 on the same polyhedron (octahedral level 1; test meshes cut in 4, $N=544$ to 560). One-region rows: PS rows on the caps without Eq.~\eqref{eq:psmix}. Test \code{Junction.test\_mix}: PS, CPS caps against PMCHWT caps $10^{-10}$ for each disc.}\label{tab:psmix}
@@ -2610,7 +2603,7 @@ PEN (three dielectric regions) & $7.7\times10^{-3}$ & $1.0\times10^{-2}$ & $2.4\
 \bottomrule
 \end{tabular}
 \end{table}
-PMC beside PS caps $0|r$: region 0 is tested by $\mathrm E_0$ with $\vc J$; the disc has no $\vc J$, so no $\vc J$ function goes through the equator. It is the dual of a PEC disc with caps $r|0$. Three dielectric regions, one-region rows with $\tfrac12$ in regions with both roles, levels 1 to 4 against PMCHWT: $5.3\times10^{-2}$, $6.7\times10^{-3}$, $1.6\times10^{-3}$, $5.0\times10^{-4}$ (PMCHWT optical theorem $1.6\times10^{-2}$ to $5.2\times10^{-7}$). Metal rim (cap $z>0.3$ on an $\varepsilon_r=2.5$ sphere, icosphere 1 cut in 4, same reference): PEC: PMCHWT $7.8\times10^{-2}$, PS $1.4\times10^{-1}$, CPS $1.4\times10^{-1}$; PMC: $5.7\times10^{-2}$, PS $5.1\times10^{-2}$, CPS with one-region rows $1.5\times10^{-1}$ (thus Eq.~\eqref{eq:psmix} for CPS beside PMC).
+A PMC disc beside PS caps $0|r$ has no $\vc J$: no $\vc J$ function crosses the equator that $\mathrm E_0$ tests (dual: PEC disc, caps $r|0$).
 \begin{equation}
 \Gamma=\begin{pmatrix}A&-C\,\hat{\vc n}\times\\ B\,\hat{\vc n}\times&D\end{pmatrix}
 =\Lambda_b^{-1}\Lambda_a,\qquad AD-BC=1,
@@ -2636,7 +2629,7 @@ case & result\\
 PS against PMCHWT far field, sphere $\varepsilon_r=4$, $k_0a=1.3$, curved $p=2$ & icosphere 1: $1.1\times10^{-5}$; icosphere 2: $5.2\times10^{-7}$ (series error of PMCHWT)\\
 resonance: PS singular at the PEC cavity values of region $b$ with $k_a$; first $k_0a=2.744$ & sweep $2.50$--$3.00$, icosphere 1, $p=2$, $N=800$: cond PS peak $7.4\times10^{3}$ at $2.75$ (off peak $4.3\times10^{2}$--$5.4\times10^{2}$); CPS ($\alpha=0.5$) $1.5\times10^{2}$--$2.5\times10^{2}$, no peak; PMCHWT $2.8\times10^{2}$--$3.9\times10^{2}$\\
 film against sheet series, unit sphere, $k_0=1.3$, $\varepsilon_r=4$, $t=0.03$, air inside, icosphere 2, $p=2$ & PS $9.0\times10^{-5}$ (cond $2\times10^{4}$); CFIE film form $1.7\times10^{-4}$ ($4\times10^{4}$); PS has 2 unknowns per edge, the film forms 4\\
-inset patch, gap port, $k=0.195$/mm, $Y_{\rm in}$ (mS) & PS, CPS: the 4$\times$4 value (metal rim, Eq.~\eqref{eq:psmix}). One-region rows (before): cell 1 mm: 4$\times$4 $13.82-13.02i$, PS $19.54-13.53i$; 0.5 mm: $16.46-14.13i$, $19.75-14.87i$; limits $2Y_{0.5}-Y_1$: $19.10-15.24i$, $19.95-16.22i$ (5\,\%)\\
+inset patch, gap port, $k=0.195$/mm, $Y_{\rm in}$ (mS) & PS, CPS = the 4$\times$4 value (metal rim, Eq.~\eqref{eq:psmix})\\
 shielding film ($t=0.01$, inside $\varepsilon_r=2$): $\sigma=100$ S/m; $10^{3}$ S/m & far field $1.2\times10^{-3}$; region-$b$ fields $1.1\times10^{-2}$; wrong. Use PS for films that transmit\\
 \bottomrule
 \end{tabular}
@@ -2677,8 +2670,7 @@ with it: rhs equal to direct quadrature ($10^{-9}$).
 \code{pmb\_fill}: per region, the slots (triangle, set, signed unknowns) sorted by triangle. For each
 pair of triangles of the region: one library call at $k_\nu$ with the operators that its set pairs need,
 then the scatter of Eq.~\eqref{eq:rows} into $Z$. An operator that only an identity term needs (Gram rows) is
-taken for same-triangle pairs only: the term is zero on the other pairs ($\mathbf Z$ bitwise equal; pair time of the
-GIBC EFIE forms $-14$ to $-27\,\%$ curved $p=2$). Threads and determinism as \code{pmb\_block}. Options: row and
+taken for same-triangle pairs only (the term is zero on the other pairs). Threads and determinism as \code{pmb\_block}. Options: row and
 source range per region, row or column stripes as more outputs (Section~\ref{sec:impedance}).
 Tests \code{model\_*}, flat and curved, $p=1$--3: fill equal to the PMCHWT of \code{block}
 ($10^{-13}$); threads bitwise; flipped normals ($\tau=-1$, $10^{-10}$); a 2-face PEC shell shields a dipole;
@@ -2735,7 +2727,7 @@ PEN and PEC in one interface (rim) & 1 J & PEC rim at a part edge: two parts = o
 PEN dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$; test bound $3\cdot10^{-2}$)\\
 PEC halves, unequal rows & as one part & sphere halves EFIE $|$ CFIE: series $1.5\cdot10^{-3}$ (one part $1.5\cdot10^{-3}$; own rows 0.32); EFIE $|$ MFIE $2.1\cdot10^{-3}$; CFIE 0.5 $|$ 0.2 $1.6\cdot10^{-3}$; $k_0=2.744$ (interior resonance): cond $3.7\cdot10^2$ (EFIE $1.5\cdot10^4$); curved $p=2$, $k_0=1.5$\\
 PEN and IBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:rimrow}, Table~\ref{tab:rimrow})\\
-8 octant regions (\code{sphere/octants.py}; 3 regions on the great circles, 4 on the axes) & 1 J, 1 M & flat, $\varepsilon_r$ 2.5: far error vs uncut, level 1/2/3 ($p=1$): PMCHWT $6.0\cdot10^{-2}$/$2.3\cdot10^{-3}$/$2.0\cdot10^{-4}$; PS, CPS: the PMCHWT values (Table~\ref{tab:psjunc}); uncut vs Mie $2.4\cdot10^{-2}$ at level 3. $\varepsilon_r$ 2 to 6 per octant: PMCHWT reciprocity $10^{-11}$. Curved $p=2$ vs uncut, level 1/2: PMCHWT $6.7\cdot10^{-4}$/$2.0\cdot10^{-5}$; PS: the same\\
+8 octant regions (\code{sphere/octants.py}; 3 regions on the great circles, 4 on the axes) & 1 J, 1 M & flat, $\varepsilon_r$ 2.5: far error vs uncut, level 1/2/3 ($p=1$): PMCHWT, PS, CPS $6.0\cdot10^{-2}$/$2.3\cdot10^{-3}$/$2.0\cdot10^{-4}$; uncut vs Mie $2.4\cdot10^{-2}$ at level 3. $\varepsilon_r$ 2 to 6 per octant: PMCHWT reciprocity $10^{-11}$. Curved $p=2$ vs uncut, level 1/2: PMCHWT $6.7\cdot10^{-4}$/$2.0\cdot10^{-5}$; PS: the same\\
 3 regions, caps PS or CPS, disc PEN, PEC, PMC, IBC or film & as PMCHWT & far field of PMCHWT caps to $10^{-10}$ (Table~\ref{tab:psmix}; level 2)\\
 PEC or IBC core halves at a 3-region shell cut (\code{sphere/junction.py}) & 1 J, 1 M & coated sphere, fictitious cut (inner circle: 1 J, IBC +1 M): cut = uncut error against the series (Table~\ref{tab:metaljunc}); PS, CPS: the PMCHWT values ($10^{-14}$)\\
 PEN and GIBC film (rim) & 1 J, 1 M & shielding: as IBC; mean + sheet: mean sets continue, no sheet flux (Eq.~\eqref{eq:msheet}); 3D cap (Table~\ref{tab:rim})\\
@@ -2795,7 +2787,6 @@ $z\to z^\gamma$ on the sphere, same $N$. Test \code{Junction.test\_gibc\_rim}.}\
 check & result\\
 \midrule
 $Z_s=10^{-6}i$ against the PEC face & $5\cdot10^{-9}$\\
-PMCHWT $\mathrm H$ rows on the rim function (metal halves: far trace) in place of Eq.~\eqref{eq:rimrow}, $Z_s=0.1i$ against PEC, flat $p=1$ & 0.25 / 0.25 / 0.16: no PEC limit, not used\\
 law as $\mathrm{diag}(Z_s,Z_s)$, shielding form & bitwise equal\\
 the same law, mean + sheet form (other unknowns, symmetric rows): far difference & $50+50i$: $1.8\cdot10^{-2}$ / $1.2\cdot10^{-2}$ / $5.0\cdot10^{-3}$; $10i$: $4.8\cdot10^{-2}$ / $1.9\cdot10^{-2}$ / $1.6\cdot10^{-2}$\\
 far field against the PEC face, $10i$ ($\ell=0.013$) & 0.11 / 0.13 / 0.15 (layer not resolved)\\
@@ -2884,27 +2875,9 @@ both in one region & rows & row $k$ adds the dense column $\mathbf D\mathbf G^{-
 \bottomrule
 \end{tabular}
 \end{table}
-A partial row or column sum is valid: both steps are linear. A source range gives partial columns; the two
-stripes of one unknown add up. Flat $p=1$, 1\,280 triangles, 4 threads, fill time against the Python sparse solves
-and the row stripes of the sheet: CFIE two-port wall 15.3\,s to 6.0\,s, closed Stack sheet 11.8\,s to 6.3\,s,
-PS film 8.0\,s to 4.7\,s; $\mathbf Z$ equal to $4\cdot10^{-16}$.
-Regions without such terms: one call, no stripe.
-\begin{table}[H]
-\centering
-\caption{Fill in stripes of 100\,kB against one stripe ($=\mathbf Z_M$ stored), flat $p=1$, warm fill: $\mathbf Z$
-difference and Python peak memory beside $\mathbf Z$, in units of $\mathbf Z$. Against the stored-$\mathbf Z_M$ code:
-$10^{-15}$ (7 cases, curved $p=2$).}\label{tab:stripes}
-\begin{tabular}{@{}lrccc@{}}
-\toprule
-case & $N$ & $\max|\Delta Z|/\max|Z|$ & one stripe & stripes\\
-\midrule
-CFIE opaque side & 480 & $2.0\cdot10^{-16}$ & 5.0 & 0.16\\
-CFIE two-port wall (Stack) & 960 & $2.1\cdot10^{-16}$ & 3.0 & 0.05\\
-closed Stack sheet & 960 & $1.4\cdot10^{-15}$ & 3.8 & 0.06\\
-closed Stack sheet beside a CFIE core & 1\,080 & $1.2\cdot10^{-15}$ & 4.4 & 0.05\\
-\bottomrule
-\end{tabular}
-\end{table}
+A partial row or column sum is valid (both steps are linear); the two stripes of one unknown add up.
+Regions without such terms: one call, no stripe. Stripes of 100\,kB against one stripe (flat $p=1$, warm fill, four
+cases, $N=480$ to 1\,080): $\mathbf Z$ equal to $1.4\cdot10^{-15}$; Python peak beside $\mathbf Z$ is 0.05 to 0.16 of $\mathbf Z$ (one stripe: 3 to 5).
 \begin{table}[H]
 \centering
 \caption{IBC by row form, $Z_s=150-150i\,\Omega$, far-field error against the series.}\label{tab:ibcrow}
@@ -3049,7 +3022,7 @@ curl, no divergence); one more stripe in the same fill (Row stripes). Incident p
 At a rim the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there;
 it applies to closed impedance surfaces only (\code{\_closed}, per part).
 Assembly: one Gram table per triangle (\code{\_tables}), triplets in one array operation (\code{\_triplets}), $G$, $X$, $D$ and
-$G^{-1}$ cached per build. Film, level 3, flat $p=1$, $N=7680$, 4 threads: term $2.45\to1.48$\,s, fill $7.5\to6.7$\,s; $Z$ bitwise equal.
+$G^{-1}$ cached per build.
 \begin{table}[H]
 \centering
 \caption{GIBC cap film ($z>0$, thickness $t$ inward, de-embedded Stack) on a core sphere $\varepsilon_r=2.2$ against the
@@ -3079,9 +3052,7 @@ is coarse (skin depth below $h$).
 \code{\_interface} call takes the PEN, PMC and first metal faces, each more metal (type, law) one more call; the
 edges between calls are junctions. Rim of a shielding film: its $\vc M_1$, $\vc M_2$ halves join the junction
 (impedance on the GIBC half only). Rim of a mean + sheet film, beside any type: $\vc J_s$, $\vc M_s$ have no
-junction half (free sheet edge); $\bar{\vc J}$, $\bar{\vc M}$ carry the flux. A $\vc J_s$ half would mix the sheet
-rows of Eq.~\eqref{eq:gstc} (side $a$ only) with the field rows of the other faces: the test function then has a line
-charge in region $b$.
+junction half (free sheet edge); $\bar{\vc J}$, $\bar{\vc M}$ carry the flux. A $\vc J_s$ half would mix the side-$a$ sheet rows (Eq.~\eqref{eq:gstc}) with field rows and leave a line charge in region $b$.
 \begin{table}[H]
 \centering
 \caption{Mixed types and rim options (test \code{model\_faces}; \code{rim.py}). Near $\vc E$ as Table~\ref{tab:rim}, level 1 / 2;
@@ -3093,15 +3064,14 @@ case & result\\
 PEN, PEC, GIBC $5i$, GIBC $2000i$, PMC faces, one interface vs per-face parts & $1\cdot10^{-15}$; $e=1.2\cdot10^{-2}$\\
 GIBC $10^{-8}i$ beside PEC vs PEC & $4\cdot10^{-11}$\\
 PEC $\mid$ GIBC $2000i$ film, $e$, levels 1--3: free sheet edge & $5.1\cdot10^{-4}$, $1.0\cdot10^{-4}$, $8.2\cdot10^{-5}$\\
-\quad$\vc J_s$, $\vc M_s$ into the junction & $4.0\cdot10^{-2}$, $7.0\cdot10^{-2}$, $4.6\cdot10^{-2}$\\
-PEC $\mid$ film, 3D (as Table~\ref{tab:rim}, PEC lower half), $2+0.2i$: free edge / into junction / shielding & $6.0\cdot10^{-3}$ / 1.1 / $3.4\cdot10^{-2}$ (L1)\\
-shielding rim, $1+200i$: GIBC half / no impedance on rim edges & $9.0\cdot10^{-2}$ / 0.71; $3.3\cdot10^{-2}$ / 0.42\\
-shielding rim, $1+2000i$ & $8.6\cdot10^{-2}$ / 0.24; $5.0\cdot10^{-2}$ / 0.19\\
-shielding rim, $1+2\cdot10^4i$ & $2.2\cdot10^{-2}$ / $2.8\cdot10^{-2}$; $2.5\cdot10^{-2}$ / $3.1\cdot10^{-2}$\\
+PEC $\mid$ film, 3D (as Table~\ref{tab:rim}, PEC lower half), $2+0.2i$: mean + sheet / shielding & $6.0\cdot10^{-3}$ / $3.4\cdot10^{-2}$ (L1)\\
+shielding rim, $1+200i$ & $9.0\cdot10^{-2}$ / $3.3\cdot10^{-2}$\\
+shielding rim, $1+2000i$ & $8.6\cdot10^{-2}$ / $5.0\cdot10^{-2}$\\
+shielding rim, $1+2\cdot10^4i$ & $2.2\cdot10^{-2}$ / $2.5\cdot10^{-2}$\\
 \bottomrule
 \end{tabular}
 \end{table}
-A rim edge keeps the impedance on its GIBC half: dropping it costs a factor 1.3--13. PEC faces always take the PEC
+A rim edge keeps the impedance on its GIBC half: dropping it costs a factor 1.3 to 13. PEC faces always take the PEC
 form; GIBC $Z\to0$ is a check only.
 \begin{table}[H]
 \centering
@@ -3549,14 +3519,15 @@ stays above $10^{-6}$, \code{fields} warns, and \code{layered.py} leaves these p
 (\code{coated.json}: film probes, tail $8\cdot10^{-2}$ at order 127; the far field converges).
 \begin{table}[H]
 \centering
-\caption{Layered sphere, default case.}\label{tab:layered}
+\caption{Layered sphere, default case.}\label{tab:layered}\label{tab:layeredgmsh}
 Setting (\code{python3 layered.py}): $k_0=2$, layer $r=1$, $\varepsilon_r=2.5$; PEC core $r=0.6$, CFIE
 $\alpha=0.5$; plane wave $\hat{\vc z}$ and electric dipole $\hat{\vc z}$ at $\rho=0.8$; 4 threads. Far: relative L2
 error; near: $\max|\Delta\vc E|/\max|\vc E|$ at probes in each region.
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
-mesh & level & $N$ & far & near & fill [s]\\
+mesh & level, $n$ & $N$ & far & near & fill [s]\\
 \midrule
+\multicolumn{6}{@{}l}{\emph{icosphere (column 2: level)}}\\
 flat, $p=1$ & 1 & 360 & $9.6\cdot10^{-2}$ & $1.6\cdot10^{-1}$ & 0.2\\
 flat, $p=1$ & 2 & 1\,440 & $2.4\cdot10^{-2}$ & $9.7\cdot10^{-3}$ & 1.2\\
 flat, $p=1$ & 3 & 5\,760 & $6.1\cdot10^{-3}$ & $3.6\cdot10^{-3}$ & 12.4\\
@@ -3564,28 +3535,20 @@ curved, $p=1$ & 1 & 360 & $4.9\cdot10^{-2}$ & $1.1\cdot10^{-1}$ & 1.2\\
 curved, $p=1$ & 2 & 1\,440 & $8.6\cdot10^{-3}$ & $1.0\cdot10^{-2}$ & 6.9\\
 curved, $p=2$ & 1 & 1\,200 & $1.5\cdot10^{-3}$ & $1.6\cdot10^{-2}$ & 2.8\\
 curved, $p=2$ & 2 & 4\,800 & $6.6\cdot10^{-5}$ & $5.2\cdot10^{-4}$ & 19.2\\
+\midrule
+\multicolumn{6}{@{}l}{\emph{gmsh (column 2: $n$)}}\\
+flat, $p=1$ & 10 & 2\,844 & $3.9\cdot10^{-2}$ & $1.7\cdot10^{-2}$ & --\\
+flat, $p=1$ & 20 & 10\,941 & $1.0\cdot10^{-2}$ & $3.9\cdot10^{-3}$ & --\\
+curved, $p=1$ & 10 & 2\,844 & $9.8\cdot10^{-3}$ & $5.8\cdot10^{-3}$ & --\\
+curved, $p=2$ & 6 & 3\,510 & $1.6\cdot10^{-3}$ & $1.9\cdot10^{-3}$ & --\\
+curved, $p=2$ & 10 & 9\,480 & $1.8\cdot10^{-4}$ & $1.3\cdot10^{-4}$ & --\\
 \bottomrule
 \end{tabular}
 \end{table}
 \code{-{}-mesher gmsh -{}-n} $n$: each layer is one STL solid (icosphere level 3), meshed by Section~\ref{sec:stl}
-at $h=\lambda/n$ and snapped to its sphere. An unstructured mesh needs about three times the $N$ of the
-icosphere for the same error; a gmsh mesh of the CAD sphere (OpenCASCADE) gives the same as the STL path
-(flat $p=1$, $N\approx5\,800$: $1.9\cdot10^{-2}$).
-\begin{table}[H]
-\centering
-\caption{Default case, gmsh mesher (columns of Table~\ref{tab:layered}).}\label{tab:layeredgmsh}
-\begin{tabular}{@{}lrrrr@{}}
-\toprule
-mesh & $n$ & $N$ & far & near\\
-\midrule
-flat, $p=1$ & 10 & 2\,844 & $3.9\cdot10^{-2}$ & $1.7\cdot10^{-2}$\\
-flat, $p=1$ & 20 & 10\,941 & $1.0\cdot10^{-2}$ & $3.9\cdot10^{-3}$\\
-curved, $p=1$ & 10 & 2\,844 & $9.8\cdot10^{-3}$ & $5.8\cdot10^{-3}$\\
-curved, $p=2$ & 6 & 3\,510 & $1.6\cdot10^{-3}$ & $1.9\cdot10^{-3}$\\
-curved, $p=2$ & 10 & 9\,480 & $1.8\cdot10^{-4}$ & $1.3\cdot10^{-4}$\\
-\bottomrule
-\end{tabular}
-\end{table}
+at $h=\lambda/n$ and snapped to its sphere. It needs about three times the $N$ of the icosphere for the same error;
+a gmsh mesh of the CAD sphere (OpenCASCADE) gives the same (flat $p=1$, $N\approx5\,800$: $1.9\cdot10^{-2}$).
+
 Test \code{layered} (\code{test\_layered.py}): series against Mie ($10^{-11}$) and literals of the
 two-interface coated series of Section~\ref{sec:cv-coated} ($10^{-12}$); interface conditions; free-space
 limit; \code{mie.py} self-test (29 checks); tail warning; MoM against the series. Class \code{Forms}
@@ -3762,7 +3725,7 @@ two inset slots $3\times1$, feed line 2\,mm wide, strip on the wall $x=0$. One i
 \eqref{eq:gapKL}). Mesh: the closed box surface on lines through every edge of the copper and the cut;
 each interval in equal cells of at most \code{-{}-cell} in $x,y$ and 0.6\,mm in $z$; cells 1 and 0.5\,mm give
 the reference 2136 and 7728 edges. Outputs over $P_{in}$: radiated power (far field, $16\times32$ rule) and
-substrate loss $\tfrac12\omega\varepsilon_0\Im\varepsilon_r\int|\vc E|^2dV$ ($24\times20\times6$ Gauss points; against $36\times32\times8$: 3 times faster, $P_{sub}$ $+2$\,\% at 1\,mm, $+4.5$\,\% at 0.5\,mm; rule scatter 1.5\,\%).
+substrate loss $\tfrac12\omega\varepsilon_0\Im\varepsilon_r\int|\vc E|^2dV$ ($24\times20\times6$ Gauss points; $P_{sub}$ $+2$\,\% at 1\,mm and $+4.5$\,\% at 0.5\,mm against $36\times32\times8$, rule scatter 1.5\,\%).
 \code{-{}-png}: mesh, $Y_{in}$ against $k_0$ or against the cell. \code{-{}-no-power}: $Y_{in}$ only.
 Reference values are $e^{+j\omega t}$, conjugated here.
 \begin{table}[H]
