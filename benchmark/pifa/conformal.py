@@ -7,8 +7,6 @@ Lengths in wavelengths (k = 2 pi); e^{-iwt}.
     python3 pifa/conformal.py --mesher gmsh          gmsh mesh by mesh_core, h = size, graded to the edges (needs gmsh)
     python3 pifa/conformal.py --report               PDF report (mom_core/report.py)
 """
-import argparse
-import json
 import os
 import sys
 import time
@@ -17,11 +15,11 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, os.pardir, d) for d in ('mom_core', 'curved', 'mesh_core')]
-import engine as en                # noqa: E402
-import model as mo                 # noqa: E402
-import pifa as geo                 # noqa: E402
-import report as rp                # noqa: E402
-import view                        # noqa: E402
+import cli
+import engine as en
+import model as mo
+import pifa as geo
+import view
 
 K = 2*np.pi
 
@@ -132,7 +130,8 @@ def document(R, res):
         R.key(k, v)
     R.section('Geometry and mesh')
     R.surface(r['model'], r['x'],
-              f"Mesh (size {r['size']:g} wavelength) and surface current of the last run ({name(r)}), 1 V feed", parts(r), 40, -70)
+              f"Mesh (size {r['size']:g} wavelength) and surface current of the last run ({name(r)}), 1 V feed",
+              parts(r), 40, -70)
     R.model(r['model'])
     R.section('Results')
     R.table(('run', 'triangles', 'N', 'Z_in [ohm]', 'P_rad/P_in'),
@@ -146,33 +145,25 @@ def document(R, res):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = cli.parser(__doc__, 'conformal', 'write mesh and gain cuts to this file')
     ap.add_argument('--size', type=float, default=0.06, help='mesh size in wavelengths (default 0.06)')
     ap.add_argument('--p', default='1', help='basis degrees, comma list (default 1)')
     ap.add_argument('--geo', default='flat,curved', help='flat, curved or both (default)')
-    ap.add_argument('--order', type=int, default=0, help='0 frozen orders, -1 fast preset')
-    ap.add_argument('--threads', type=int, default=0, help='engine and solve threads (0: all)')
     ap.add_argument('--mesher', default='grid', choices=('grid', 'gmsh'), help='grid (default) or gmsh (needs gmsh)')
     ap.add_argument('--edge', type=float, help='gmsh: element size at the edges of the raised faces (default size/12, '
                                                '0: no grading)')
-    ap.add_argument('--png', help='write mesh and gain cuts to this file')
-    ap.add_argument('--json', help='write results to this file')
-    rp.option(ap, 'conformal', phase=True)
     a = ap.parse_args(argv)
-    R = rp.start(a.report, 'conformal', 'Conformal PIFA on a cylinder', argv, a.threads, phase=a.phase)
-    print(en.thread_note(a.threads))
+    R = cli.start(a, argv, 'conformal', 'Conformal PIFA on a cylinder')
     res = [run(a.size, int(p), g == 'curved', a.order, a.threads, a.mesher, a.edge)
            for g in a.geo.split(',') for p in a.p.split(',')]
-    print('| geo | p | triangles | N | Zin [ohm] | P_rad/P_in | fill s | solve s |\n|---|---|---|---|---|---|---|---|')
+    cli.header(('geo', 'p', 'triangles', 'N', 'Zin [ohm]', 'P_rad/P_in', 'fill s', 'solve s'))
     for r in res:
-        print(f"| {'curved' if r['curved'] else 'flat'} | {r['p']} | {r['triangles']} | {r['N']} | "
-              f"{r['zin'].real:.4f}{r['zin'].imag:+.4f}j | {r['power_ratio']:.6f} | {r['fill_s']:.2f} | "
-              f"{r['solve_s']:.2f} |", flush=True)
+        cli.row(('curved' if r['curved'] else 'flat', r['p'], r['triangles'], r['N'],
+                 f"{r['zin'].real:.4f}{r['zin'].imag:+.4f}j", f"{r['power_ratio']:.6f}", f"{r['fill_s']:.2f}",
+                 f"{r['solve_s']:.2f}"))
     if a.json:
-        keep = ('size', 'p', 'curved', 'triangles', 'N', 'power_ratio', 'fill_s', 'solve_s')
-        with open(a.json, 'w') as f:
-            json.dump([dict({k: r[k] for k in keep}, zin=[r['zin'].real, r['zin'].imag],
-                            gain={c: g.tolist() for c, g in r['gain'].items()}) for r in res], f)
+        cli.save_json(a.json, res, ('size', 'p', 'curved', 'triangles', 'N', 'power_ratio', 'fill_s', 'solve_s', 'zin',
+                                    'gain'))
     if a.png:
         from matplotlib.figure import Figure
         fig = Figure(figsize=(14 if len(res) > 1 else 9.5, 4.2), layout='constrained')
