@@ -132,9 +132,9 @@
   doc: [sec:model, tab:suites]
   src: [benchmark/mom_core/test_model.py]
 - id: bench.view
-  is: mesh and surface-current view; colour per face or masked part; curved edges; cut for nested shells
-  doc: [sec:view]
-  src: [benchmark/mom_core/view.py#draw, benchmark/mom_core/view.py#polygons, benchmark/mom_core/view.py#density,
+  is: "mesh view: colour per face, curved edges, cut; current view: Re(J e^{-i phase}), arrows, colour"
+  doc: [sec:view, eq:instant, tab:currentview]
+  src: [benchmark/mom_core/view.py#draw, benchmark/mom_core/view.py#polygons, benchmark/mom_core/view.py#sample,
         benchmark/mom_core/view.py#current]
   uses: [bench.engine]
   tests: [bench.model_check, bench.report_check]

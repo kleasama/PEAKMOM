@@ -3,7 +3,7 @@
     draw(ax, model)                          one part per face of a Model
     draw(ax, [(S, 'ground', mask), ...])     surfaces, labels, optional triangle masks
     draw(ax, model, cut=(0, -1, 0))          without the triangles on the -y side (nested surfaces)
-    current(ax, model, x)                    |J| in dB of its maximum
+    current(ax, model, x, phase=90)          current at wt = 90 deg: arrows and colour
 """
 import numpy as np
 
@@ -25,7 +25,7 @@ def polygons(S, n=4):
 
 def draw(ax, parts, cut=None, alpha=0.7, legend=True):
     """Draws parts on a 3D axes: a Model or [(S, label[, mask])]; cut d: drops triangles with centroid . d > 0.
-    Returns the number of triangles drawn per part."""
+    legend: False, True or a dict of ax.legend options.  Returns the number of triangles drawn per part."""
     from matplotlib.patches import Patch
     from mpl_toolkits.mplot3d.art3d import Poly3DCollection
     if hasattr(parts, 'parts'):
@@ -48,7 +48,7 @@ def draw(ax, parts, cut=None, alpha=0.7, legend=True):
                                          rasterized=True))
     _box(ax, np.concatenate(polys))
     if legend:
-        ax.legend(handles=handles, fontsize=8, loc='upper left')
+        ax.legend(handles=handles, **{'fontsize': 8, 'loc': 'upper left', **(legend if legend is not True else {})})
     return count
 
 
@@ -61,30 +61,90 @@ def _box(ax, X):
     ax.set_axis_off()
 
 
-def density(model, x, r=0):
-    """Surface of region r and |J| (nt,) at the triangle centroids (inputs of Model.currents)."""
+def sample(model, x, r=0, n=1):
+    """Electric current of region r on n^2 equal parts of each triangle: corners (nt n^2, 3, 3), centroids
+    (nt n^2, 3), J (nt n^2, 3), complex, e^{-iwt} (x: solution vector)."""
+    from geometry import monomials
     from model import _curved_frame
     from rt import RT, physical
     S, J, _ = model.currents(x, r)
-    J, u = J.reshape(S.nt, S.nbf), np.array([[1/3, 1/3]])
-    val, jac = RT(S.p).eval(u)
-    if S.curved:                                         # Piola map with the tangents at u
-        _, a, b = _curved_frame(S.x, u)
-        c = np.einsum('ta,anc->tc', J, val)
-        f = (c[:, :1]*a[:, 0] + c[:, 1:]*b[:, 0])/np.linalg.norm(np.cross(a[:, 0], b[:, 0]), axis=1)[:, None]
+    J = J.reshape(S.nt, S.nbf)
+    q = np.array([[(i, j), (i + 1, j), (i, j + 1)] for i in range(n) for j in range(n - i)]
+                 + [[(i + 1, j + 1), (i, j + 1), (i + 1, j)] for i in range(n) for j in range(n - 1 - i)])/n
+    u = np.concatenate([q.reshape(-1, 2), q.mean(1)])        # corners, then centroids
+    val, jac = RT(S.p).eval(u[3*n*n:])
+    if S.curved:                                             # Piola map with the tangents at u
+        c, a, b = _curved_frame(S.x, u[3*n*n:])
+        X = np.einsum('qm,tmc->tqc', monomials(u, 2), c)
+        f = np.einsum('ta,anc->tnc', J, val)
+        f = (f[..., :1]*a + f[..., 1:]*b)/np.linalg.norm(np.cross(a, b), axis=2)[..., None]
     else:
-        f = np.einsum('ta,tanc->tc', J, physical(S.x.reshape(-1, 3, 3), val, jac, S.nbf, S.p)[0])
-    return S, np.linalg.norm(f, axis=1)
+        V = S.x.reshape(-1, 3, 3)
+        X = V[:, None, 0] + np.einsum('qe,tec->tqc', u, V[:, 1:] - V[:, :1])
+        f = np.einsum('ta,tanc->tnc', J, physical(V, val, jac, S.nbf, S.p)[0])
+    return X[:, :3*n*n].reshape(-1, 3, 3), X[:, 3*n*n:].reshape(-1, 3), f.reshape(-1, 3)
 
 
-def current(ax, model, x, r=0, floor=-40):
-    """Draws |J| of density in dB of its maximum (floor at the bottom); returns the mappable for a colour bar."""
+def instant(J, phase=0):
+    """Current at the time wt = phase [deg]: Re(J e^{-i phase})."""
+    return (J*np.exp(-1j*np.radians(phase))).real
+
+
+def _spread(c, d, order):
+    """Points of c in the given order, each at least d from those before it."""
+    out = np.empty((0, 3))
+    keep = []
+    for i in order:
+        if not len(out) or ((out - c[i])**2).sum(1).min() >= d*d:
+            keep.append(i)
+            out = np.vstack([out, c[i]])
+    return np.array(keep, int)
+
+
+def _arrows(c, v, nrm, size):
+    """Flat arrows (na, 7, 3) in the surface: centres c, vectors v, unit normals nrm, length size (na,)."""
+    t = v/np.linalg.norm(v, axis=1)[:, None]
+    s = np.cross(nrm, t)
+    along = np.array([-0.5, 0.05, 0.05, 0.5, 0.05, 0.05, -0.5])
+    across = np.array([-0.06, -0.06, -0.24, 0, 0.24, 0.06, 0.06])
+    return c[:, None] + size[:, None, None]*(along[None, :, None]*t[:, None] + across[None, :, None]*s[:, None])
+
+
+def current(ax, model, x, r=0, phase=0, elev=20, azim=None, arrows=260):
+    """Draws the instantaneous current of region r at wt = phase [deg]: colour |J(t)| relative to its maximum over the
+    surface (scale ends at the 99 % area quantile: edge peaks do not darken the rest), arrows along J(t), length
+    by the root of |J(t)|, none below 3 % of the scale.  azim None: from the side of the strongest current.
+    Returns the mappable for a colour bar (extend='max')."""
     from mpl_toolkits.mplot3d.art3d import Poly3DCollection
-    S, v = density(model, x, r)
-    P = polygons(S)
-    c = Poly3DCollection(list(P), cmap='Blues', edgecolors='none', rasterized=True)
-    c.set_array(20*np.log10(np.maximum(v/(v.max() or 1), 10**(floor/20))))
-    c.set_clim(floor, 0)
-    ax.add_collection3d(c)
+    nt = model.currents(x, r)[0].nt
+    P, c, J = sample(model, x, r, int(np.clip(np.sqrt(16000/nt), 1, 12)))
+    J = instant(J, phase)
+    v = np.linalg.norm(J, axis=1)
+    v = v/(v.max() or 1)
+    nrm = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+    area = np.linalg.norm(nrm, axis=1)/2
+    nrm /= 2*area[:, None]
+    o = np.argsort(v)
+    top = v[o][np.searchsorted(np.cumsum(area[o]), 0.99*area.sum())] or 1
+    d = np.sqrt(area.sum()/arrows)
+    if azim is None:
+        q = (area*v*v) @ (c - (area @ c)/area.sum())
+        azim = np.degrees(np.arctan2(q[1], q[0])) + 30       # 30 deg off: the strongest part is not face on
+    e, a = np.radians((elev, azim))
+    eye = np.array([np.cos(e)*np.cos(a), np.cos(e)*np.sin(a), np.sin(e)])
+    k = _spread(c, d, np.flatnonzero((v > 0.03*top) & (np.abs(nrm @ eye) > 0.15)))
+    A = _arrows(c[k], J[k], nrm[k], 1.15*d*np.sqrt(np.minimum(v[k]/top, 1)))
+    A += 0.5*d*eye                                           # over their triangles; no shift in this projection
+    # triangles padded to 7 corners: Matplotlib fills the gaps of unequal polygons with uninitialised numbers
+    m = Poly3DCollection(np.concatenate([P[:, [0, 1, 2, 2, 2, 2, 2]], A]), rasterized=True)
+    m.set_cmap('magma')
+    m.set_clim(0, top)
+    face = m.to_rgba(v)
+    m.set_facecolor(np.vstack([face, np.ones((len(A), 4))]))                    # white, black edge
+    m.set_edgecolor(np.vstack([face, np.tile([0, 0, 0, 1.0], (len(A), 1))]))
+    m.set_linewidth(0.4)
+    ax.add_collection3d(m)
     _box(ax, P.reshape(-1, 3))
-    return c
+    ax.set_proj_type('ortho')
+    ax.view_init(elev=elev, azim=azim)
+    return m

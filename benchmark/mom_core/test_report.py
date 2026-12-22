@@ -71,9 +71,9 @@ class Machine(unittest.TestCase):
 
 
 class Current(unittest.TestCase):
-    def test_density(self):
-        """|J| of view.density at the centroids of a PEC sphere, level 2, against the Mie current (relative L2): flat
-        p 1 2.4e-2, curved p 1 2.3e-2, curved p 2 2.5e-3."""
+    def test_sample(self):
+        """J of view.sample (4 parts per triangle) on a PEC sphere, level 2, against the Mie current (relative L2): flat
+        p 1 0.13, curved p 1 0.12, curved p 2 4.8e-3; its parts at 0, 90 and 180 deg."""
         try:
             import mie
         except ImportError:
@@ -83,13 +83,55 @@ class Current(unittest.TestCase):
         from geometry import icosphere
         P, T = icosphere(2)
         unit = lambda q: q/np.linalg.norm(q, axis=1)[:, None]
-        ref = np.linalg.norm(mie.surface_current(2.0, unit(P[T].mean(1)), mo.ETA0), axis=1)
-        for S, tol in ((rp.en.flat(P, T, 1), 3.5e-2), (rp.en.curved(P, T, 1, unit), 3.5e-2),
-                       (rp.en.curved(P, T, 2, unit), 4e-3)):
+        for S, tol in ((rp.en.flat(P, T, 1), 0.16), (rp.en.curved(P, T, 1, unit), 0.15),
+                       (rp.en.curved(P, T, 2, unit), 6e-3)):
             m = mo.Model(2.0, [(1, 1)])
             m.add(S, mo.Face('PEC', 0, -1, 'CFIE'))
-            v = view.density(m, rp.en.solve(m.fill(), m.rhs([mo.PlaneWave([0, 0, 1], [1, 0, 0])])))[1]
-            self.assertLess(np.linalg.norm(v - ref)/np.linalg.norm(ref), tol, (S.curved, S.p))
+            X, c, J = view.sample(m, rp.en.solve(m.fill(), m.rhs([mo.PlaneWave([0, 0, 1], [1, 0, 0])])), n=2)
+            ref = mie.surface_current(2.0, unit(c), mo.ETA0)
+            self.assertEqual(X.shape, (4*len(T), 3, 3))
+            area = np.linalg.norm(np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]), axis=1).sum()/2
+            self.assertAlmostEqual(area/(4*np.pi), 1, delta=0.05 if not S.curved else 0.015)
+            self.assertLess(np.linalg.norm(J - ref)/np.linalg.norm(ref), tol, (S.curved, S.p))
+            for phase, part in ((0, ref.real), (90, ref.imag), (180, -ref.real)):
+                self.assertLess(np.linalg.norm(view.instant(J, phase) - part)/np.linalg.norm(ref), tol)
+
+    @unittest.skipUnless(PLOTS, 'no matplotlib')
+    def test_arrows(self):
+        """Arrows of a z-directed current on a sphere: along J, tangent, apart, none where J(t) = 0; colour scale; view from
+        the side of the current."""
+        import model as mo
+        import view
+        from geometry import icosphere
+        from matplotlib.figure import Figure
+        P, T = icosphere(2)
+        c = P[T].mean(1)
+        J = np.array([0, 0, 1]) - c*c[:, 2:]/np.sum(c*c, 1)[:, None]            # tangent part of z: sin(theta)
+        n = c/np.linalg.norm(c, axis=1)[:, None]
+        k = view._spread(c, 0.3, np.arange(len(c)))
+        gap = np.linalg.norm(c[k][:, None] - c[k], axis=2) + 9*np.eye(len(k))
+        self.assertGreaterEqual(gap.min(), 0.3)
+        self.assertLess(np.linalg.norm(c[:, None] - c[k], axis=2).min(1).max(), 0.3)      # no hole
+        A = view._arrows(c[k], J[k], n[k], np.full(len(k), 0.2))
+        tip = A[:, 3] - (A[:, 0] + A[:, 6])/2
+        np.testing.assert_allclose(tip, 0.2*J[k]/np.linalg.norm(J[k], axis=1)[:, None], atol=1e-12)
+        self.assertLess(np.abs(np.einsum('avc,ac->av', A - c[k][:, None], n[k])).max(), 1e-12)
+        m = mo.Model(2.0, [(1, 1)])
+        m.add(rp.en.flat(P, T, 1), mo.Face('PEC', 0, -1))
+        m.fill()                                          # numbers the unknowns
+        ax = Figure().add_subplot(projection='3d')
+        with mock.patch.object(view, 'sample', lambda *a: (P[T], c, J*(c[:, 2:] > 0)*1j)):
+            for phase, some in ((90, True), (0, False)):                       # J imaginary: nothing at wt = 0
+                s = view.current(ax, m, np.zeros(m.N, complex), phase=phase)
+                white = len(s.get_facecolor()) - len(T)
+                self.assertEqual(white > 20, some)
+                self.assertEqual(s.get_clim()[0], 0)
+                self.assertGreater(s.get_clim()[1], 0.9)
+        with mock.patch.object(view, 'sample', lambda *a: (P[T], c, J*(c[:, 1:2] > 0.5))):       # current at +y only
+            view.current(ax, m, np.zeros(m.N, complex))
+            self.assertAlmostEqual(ax.azim, 90 + 30, delta=3)
+            view.current(ax, m, np.zeros(m.N, complex), azim=-80)
+            self.assertEqual(ax.azim, -80)
 
 
 @unittest.skipUnless(PLOTS, 'no matplotlib')
@@ -110,7 +152,7 @@ class Pdf(unittest.TestCase):
         x = rp.en.solve(m.fill(), m.rhs([mo.PlaneWave([0, 0, 1], [1, 0, 0])]))
         with contextlib.redirect_stderr(io.StringIO()) as out, mock.patch.object(
                 rp.shutil, 'which', lambda e: latex if e == 'pdflatex' else None):
-            R = rp.start(os.path.join(self.dir, 'a b'), 'demo', '100% test', ['--n', 5, '--form', 'L|nK'], 1)
+            R = rp.start(os.path.join(self.dir, 'a b'), 'demo', '100% test', ['--n', 5, '--form', 'L|nK'], 1, 90)
             if latex:
                 R.latex = latex
             for i in range(5):

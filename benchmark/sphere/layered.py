@@ -187,7 +187,8 @@ def document(R, ls, res):
                    ('$k_0 r_1$', f'{ls.k0*ls.radii[0]:.3g}'), ('unknowns', r['N'])):
         R.key(k, val)
     R.section('Geometry and mesh')
-    R.surface(m, x, 'Mesh of the last run, -y half cut away, and electric current on the outer surface', cut=(0, -1, 0))
+    R.surface(m, x, 'Mesh of the last run, -y half cut away, and electric current on the outer surface', cut=(0, -1, 0),
+              face=True)
     R.model(m)
     R.section('Results')
     R.table(('geometry', 'p', 'core', 'equation', 'N', 'far error', 'near error'),
@@ -220,9 +221,9 @@ def main(argv=None):
     ap.add_argument('--max-far', type=float, help='exit 1 when a far-field error exceeds this')
     ap.add_argument('--json', action='store_true', help='one JSON line per run')
     ap.add_argument('--mesh', help='write the mesh view of the first case to this PNG and stop')
-    rp.option(ap, 'layered')
+    rp.option(ap, 'layered', phase=True)
     a = ap.parse_args(argv)
-    R = None if a.mesh else rp.start(a.report, 'layered', 'Layered sphere against the exact series', argv, a.threads)
+    R = None if a.mesh else rp.start(a.report, 'layered', 'Layered sphere against the exact series', argv, a.threads, phase=a.phase)
     spec = dict(DEFAULT)
     if a.spec:
         with open(a.spec) as f:

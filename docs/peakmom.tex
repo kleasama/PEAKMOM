@@ -3336,7 +3336,25 @@ per part (surface, label, triangle mask). Curved triangles: each quadratic edge 
 \code{cut} drops the triangles on one side, so nested surfaces show. Callers: \code{layered.py -{}-mesh},
 wizard view \code{mesh}, \code{conformal.py -{}-png}, \code{inset.py -{}-png}. Test in \code{model}: outlines (vertices, mid nodes;
 level-1 curved edges within $2\cdot10^{-3}$ of the unit sphere), counts with masks and cut.
-\code{current(ax, model, x)}: $|\mathbf J|$ at the triangle centroids (\code{density}) in dB of its maximum.
+\code{current(ax, model, x, r, phase)}: electric current of region $r$ at the time $\omega t$ = \code{phase} (default $0^\circ$),
+\begin{equation}
+\mathbf J(t)=\operatorname{Re}\bigl(\mathbf J\,e^{-i\omega t}\bigr).
+\label{eq:instant}
+\end{equation}
+\begin{table}[H]
+\centering
+\caption{Surface-current view.}\label{tab:currentview}
+\begin{tabular}{@{}p{26mm}p{130mm}@{}}
+\toprule
+item & rule\\
+\midrule
+Samples & Each triangle in $n^2$ parts (\code{sample}), about 16\,000 in all, $n\le12$.\\
+Colour & $|\mathbf J(t)|$ over its maximum, linear. The scale ends at the 99\,\% area quantile; edge peaks lie above it.\\
+Arrows & Along $\mathbf J(t)$, evenly spaced, length $\propto|\mathbf J(t)|^{1/2}$; none below 3\,\% of the scale.\\
+View & Orthographic. \code{azim=None}: from the side of the strongest current.\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Run report}
 \label{sec:report}
@@ -3353,7 +3371,7 @@ figures stay in the folder \code{<file>\_tex}. Without the option nothing change
 part & content\\
 \midrule
 Header & Title, date and time, commit, headline numbers.\\
-Geometry and mesh & Mesh; $|\mathbf J|$ map (not \code{yagi.py}, \code{icosphere.py}); faces (type, equation, regions, triangles, edge$/\lambda$); media.\\
+Geometry and mesh & Mesh; current $\mathbf J(t)$, Eq.~\eqref{eq:instant}, at \code{-{}-phase} degrees (not \code{yagi.py}, \code{icosphere.py}); faces (type, equation, regions, triangles, edge$/\lambda$); media.\\
 Results: \code{yagi.py} & Port data, checks, gain cuts, element currents, near field.\\
 \code{conformal.py}, \code{inset.py} & $Z_{in}$ and gain cuts; $Y_{in}$, power split and sweep.\\
 \code{layered.py}, \code{octants.py} & Errors, far field against the series; near field (\code{layered.py}).\\
@@ -3368,7 +3386,7 @@ Run and machine & Command, commit, branch, local changes, threads, peak memory, 
 New benchmark: \code{report.option}, \code{report.start}, then \code{key}, \code{section}, \code{figure},
 \code{table}, \code{surface}, \code{model}, \code{runtime}, \code{write} of \code{Report}.
 Test \code{report} (\code{test\_report.py}): text escapes, machine facts, commit of clean and changed checkouts,
-$|\mathbf J|$ against Mie (level 2: flat $p=1$ $2.4\cdot10^{-2}$, curved $p=2$ $2.5\cdot10^{-3}$), source, missing and failing \LaTeX{}, PDF.
+$\mathbf J$ against Mie at 4 points per triangle (level 2: flat $p=1$ $0.13$, curved $p=2$ $4.8\cdot10^{-3}$), arrows, source, missing and failing \LaTeX{}, PDF.
 
 \chapter{Benchmarks}
 \label{ch:bench}
