@@ -132,7 +132,7 @@
   is: "ctest model_<module>: fill vs blocks, threads, faces, cores, junctions, sheets, sources, ports, view"
   doc: [sec:model, tab:suites]
   src: [benchmark/mom_core/testlib.py, benchmark/mom_core/test_media.py, benchmark/mom_core/test_faces.py,
-        benchmark/mom_core/test_sheets.py, benchmark/mom_core/test_junctions.py, benchmark/mom_core/test_sources.py, benchmark/mom_core/test_ports.py,
+        benchmark/mom_core/test_sheets.py, benchmark/mom_core/test_shield.py, benchmark/mom_core/test_junctions.py, benchmark/mom_core/test_sources.py, benchmark/mom_core/test_ports.py,
         benchmark/mom_core/test_core.py, benchmark/mom_core/test_view.py]
 - id: bench.view
   is: "mesh view: colour per face, curved edges, cut; current view: Re(J e^{-i phase}), arrows, colour"
@@ -171,6 +171,13 @@
         benchmark/mom_core/engine.c#pmb_fill]
   uses: [bench.model, bench.stack]
   tests: [bench.model_check, bench.engine_check]
+- id: bench.shield
+  is: "closed GIBC shield: opt-in edge rule; block table with PEC, PEN; m stored (EFIE) or eliminated"
+  val: "each edge: 2 triangles, same GIBC; eliminated: ie CFIE, alpha 1 = Schur complement; nested far 1.3e-3 (p 2)"
+  doc: [sec:shield, tab:shieldedge, tab:shieldtab, eq:shieldelim, tab:shieldres]
+  src: [benchmark/mom_core/shield.py#check_shields]
+  uses: [bench.impedance, bench.stripes]
+  tests: [bench.model_check]
 - id: bench.stripes
   is: "fill in stripes, Z_M never stored: rows for projected m (Z_M G^-1 X), columns for sheet mean fields"
   val: "STRIPE 64 MB; peak beside Z 0.05-0.16 Z (stored Z_M, 3-5 Z); Z equal to 1e-15; both terms in one region: row stripes, dense"

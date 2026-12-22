@@ -50,7 +50,7 @@ if(Python3_FOUND)
   add_test(NAME benchmark COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/sphere/icosphere.py --check)
   set_tests_properties(benchmark PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>" SKIP_RETURN_CODE 77)
   add_test(NAME engine COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/mom_core/test_engine.py)
-  set(PM_MODEL core faces junctions media ports sheets sources view)          # one suite per module of mom_core
+  set(PM_MODEL core faces junctions media ports sheets shield sources view)   # one suite per module of mom_core
   foreach(t ${PM_MODEL})
     add_test(NAME model_${t} COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/mom_core/test_${t}.py)
   endforeach()
