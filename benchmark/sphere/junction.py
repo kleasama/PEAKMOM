@@ -26,9 +26,9 @@ PW = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
 
 def annulus(level, rc):
     """Annulus rc < r < 1 in z = 0, normal +z.  Each ring has the 4 2^level equator points of the octasphere
-    (uniform angle from +x); rings at uniform radii, spacing near the equator edge."""
+    (uniform angle from +x); rings at uniform radii: spacing near the equator edge at level 1, halved per level."""
     n = 4*2**level
-    nr = max(1, round((1 - rc)/(2*np.pi/n)))
+    nr = max(1, round((1 - rc)/(np.pi/4)))*2**max(level - 1, 0)
     r, a = np.linspace(rc, 1, nr + 1), 2*np.pi*np.arange(n)/n
     P = np.stack([np.outer(r, np.cos(a)), np.outer(r, np.sin(a)), np.zeros((nr + 1, n))], 2).reshape(-1, 3)
     i, j = np.meshgrid(np.arange(nr), np.arange(n), indexing='ij')
@@ -52,9 +52,9 @@ def ring_map(level, rc):
 
 
 def build(k0=2.0, level=2, p=1, curved=False, core='pec', ie='PMCHWT', core_ie='EFIE', rc=0.6, eps=2.5,
-          zs=30 - 30j, cut=True):
-    """Model of the cut coated sphere (cut False: one shell region, no annulus)."""
-    m = mo.Model(k0, [(1, 1)] + [(eps, 1)]*(2 if cut else 1))
+          zs=30 - 30j, cut=True, model=mo.Model):
+    """Model of the cut coated sphere (cut False: one shell region, no annulus); model: the class."""
+    m = model(k0, [(1, 1)] + [(eps, 1)]*(2 if cut else 1))
     P, T = oc.octasphere(level)
     up = P[T].mean(1)[:, 2] > 0
     mk = (lambda Q, S, f: en.curved(Q, S, p, f)) if curved else (lambda Q, S, f: en.flat(Q, S, p))
@@ -75,10 +75,11 @@ def reference(k0=2.0, core='pec', rc=0.6, eps=2.5, zs=30 - 30j, src=(PW,)):
 
 
 def run(level=2, p=1, curved=False, core='pec', ie='PMCHWT', core_ie='EFIE', rc=0.6, eps=2.5, zs=30 - 30j,
-        k0=2.0, cut=True):
-    """N, junction unknowns, far field F on mo.directions(), its error against the series (weighted L2) and
-    the reciprocity error.  One fill, LU in place of Z (peak memory one Z), three right-hand sides."""
-    m = build(k0, level, p, curved, core, ie, core_ie, rc, eps, zs, cut)
+        k0=2.0, cut=True, model=mo.Model):
+    """N, junction unknowns, far field F on mo.directions(), its error against the series (weighted L2), the
+    reciprocity error, the model and its currents x (first source).
+    One fill, LU in place of Z (peak memory one Z), three right-hand sides."""
+    m = build(k0, level, p, curved, core, ie, core_ie, rc, eps, zs, cut, model)
     d, w = mo.directions()
     ka, pa, kb, pb = np.array([.6, 0, .8]), np.array([0, 1., 0]), np.array([-.8, .6, 0]), np.array([0, 0, 1.])
     src = [PW, mo.PlaneWave(ka, pa), mo.PlaneWave(-kb, pb)]
@@ -86,7 +87,7 @@ def run(level=2, p=1, curved=False, core='pec', ie='PMCHWT', core_ie='EFIE', rc=
     F = m.far(x[:, 0], d)
     ref = reference(k0, core, rc, eps, zs).far(d)
     A, B = m.far(x[:, 1], kb[None])[0] @ pb, m.far(x[:, 2], -ka[None])[0] @ pa
-    return dict(N=m.N, junction=m.N - m.nset, F=F,
+    return dict(N=m.N, junction=m.N - m.nset, F=F, model=m, x=x[:, 0],
                 far=float(np.sqrt(w @ np.sum(abs(F - ref)**2, 1)/(w @ np.sum(abs(ref)**2, 1)))),
                 rec=float(abs(A - B)/abs(A)))
 

@@ -1,11 +1,13 @@
 """Layered-sphere series and benchmark: Mie and coated-series limits, interface conditions, free space,
 MoM against the series.  ctest layered; exit 77 (skip) without SciPy or mpmath."""
 import contextlib
+import importlib.util
 import io
 import itertools
 import json
 import os
 import sys
+import tempfile
 import unittest
 import warnings
 
@@ -276,22 +278,59 @@ class Junction(unittest.TestCase):
         return r
 
     def test_flat(self):
-        """Flat p = 1, level 2 (16 edges per circle).  Measured far / cut-uncut: PEC EFIE 9.4e-2 / 1.1e-2 (level 3:
-        2.6e-2 / 1.0e-3), MFIE 0.10 / 4.4e-2, CFIE 9.7e-2 / 3.1e-2, IBC EFIE 0.11 / 1.8e-2 (level 3: 3.0e-2 /
-        2.6e-3); uncut 0.10 to 0.12.  Junction unknowns: 1 J + 1 M outer, 1 J (PEC) or 1 J + 1 M (IBC) inner."""
-        for ie, far, cut in (('EFIE', 0.12, 1.5e-2), ('MFIE', 0.13, 6e-2), ('CFIE', 0.13, 4e-2)):
+        """Flat p = 1, level 2 (16 edges per circle).  Measured far / cut-uncut: PEC EFIE 9.8e-2 / 2.4e-3 (level 3:
+        2.6e-2 / 2.7e-4), MFIE 0.11 / 1.6e-2, CFIE 0.10 / 9.7e-3, IBC EFIE 0.12 / 4.2e-3 (level 3: 3.1e-2 /
+        7.6e-4); uncut 0.10 to 0.12.  Junction unknowns: 1 J + 1 M outer, 1 J (PEC) or 1 J + 1 M (IBC) inner."""
+        for ie, far, cut in (('EFIE', 0.12, 3.5e-3), ('MFIE', 0.13, 2.4e-2), ('CFIE', 0.13, 1.5e-2)):
             r = self.check(dict(core_ie=ie), 48, far, cut, 1e-9 if ie == 'EFIE' else 0)
             if ie == 'EFIE':
                 for ps in ('PS', 'CPS'):
                     self.assertLess(self.rel(ju.run(ie=ps)['F'], r['F']), 1e-12, ps)
-        r = self.check(dict(core='ibc'), 64, 0.14, 2.5e-2, 6e-3)
+        r = self.check(dict(core='ibc'), 64, 0.14, 6.5e-3, 3.6e-3)
         self.assertLess(self.rel(ju.run(core='ibc', ie='PS')['F'], r['F']), 1e-12)
 
     def test_curved(self):
         """Curved p = 2, level 1.  Measured far / cut-uncut / reciprocity: PEC EFIE 2.0e-2 / 6.4e-4 / 8e-13, IBC
-        EFIE 2.2e-2 / 1.2e-3 / 1.0e-3 (level 2: 1.3e-3 / 1.7e-4 and 1.6e-3 / 6.1e-4)."""
+        EFIE 2.2e-2 / 1.2e-3 / 1.0e-3 (level 2: 1.4e-3 / 3.4e-5 and 1.5e-3 / 1.7e-4)."""
         self.check(dict(p=2, curved=True, level=1), 48, 2.5e-2, 1e-3, 1e-10)
         self.check(dict(p=2, curved=True, level=1, core='ibc'), 64, 3e-2, 1.6e-3, 1.5e-3)
+
+    def test_annulus(self):
+        """Each level halves the cut mesh in radius and in angle (one radial cell at levels 1 and 2 gave a
+        junction term 5 times too large at curved p = 2, level 2)."""
+        for level in (1, 2, 3):
+            P, T = ju.annulus(level, 0.6)
+            r = np.unique(np.round(np.linalg.norm(P, axis=1), 12))
+            self.assertEqual((len(r) - 1, len(P)), (2**(level - 1), 4*2**level*len(r)))
+            a = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])[:, 2]/2
+            n = 4*2**level
+            self.assertGreater(a.min(), 0)
+            self.assertAlmostEqual(a.sum(), n/2*np.sin(2*np.pi/n)*(1 - 0.36), 12)
+
+    def test_one_region(self):
+        """Flat p = 1, level 2: one-region rows at the non-plain edges (junction_plots.OneRegion) differ from the
+        PMCHWT rows of the code and leave a larger junction term (PS 8.9e-3, CPS 1.1e-2; PMCHWT 2.4e-3)."""
+        import junction_plots as jp
+        for ie in ('PS', 'CPS'):
+            r, u = jp.solve(jp.CASES[2], ie, level=2), jp.solve('uncut', ie, level=2)
+            self.assertLess(5e-3, self.rel(r['F'], u['F']), ie)
+            self.assertLess(self.rel(r['F'], u['F']), 1.5e-2, ie)
+
+    @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'needs matplotlib')
+    def test_plots(self):
+        import junction_plots as jp
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(jp.main([d, '--fast']), 0)
+            self.assertEqual(sorted(os.listdir(d)), ['convergence.png', 'mesh.png', 'near.png', 'rcs.png',
+                                                     'sweep.png', 'table.json'])
+            with open(os.path.join(d, 'table.json')) as f:
+                rows = json.load(f)
+        # sweep: PS and CPS on the cut give the PMCHWT error; uncut and one-region rows are other systems
+        far = {(q['case'], q['ie']): q['far'] for q in rows if q.get('k0') == 2.7}
+        self.assertEqual(len(far), 8)
+        for ie in ('PS', 'CPS'):
+            self.assertLess(abs(far['cut', ie]/far['cut', 'PMCHWT'] - 1), 1e-9)
+            self.assertGreater(abs(far['uncut', ie]/far['uncut', 'PMCHWT'] - 1), 1e-5)
 
     def test_cli(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
