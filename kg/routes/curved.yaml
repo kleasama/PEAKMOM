@@ -76,8 +76,7 @@
   doc: [sec:cv-rot, eq:cv-rot, eq:cv-rott, tab:cv-frot, tab:cv-frotacc, tab:cv-matrix]
   src: [kernel/src/pm_cnear.f90#pm_crot_weights, kernel/src/pm_cnear.f90#rot_potentials,
         kernel/src/pm_curved.f90#pm_cfamily_rotate, kernel/src/pm_curved.f90#sagitta_q,
-        kernel/src/pm_curved.f90#lane_test, kernel/src/pm_curved.f90#lane_mirror,
-        kernel/src/pm_api.f90#cfam_ok]
+        kernel/src/pm_curved.f90#lane_test, kernel/src/pm_api.f90#fam_ok]
   uses: [curved.family, curved.near.series, curved.proto.rotated]
 - id: curved.point
   is: "curved point entry: potentials A, Phi, grad Phi, C at points; near and far rules by r"

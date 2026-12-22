@@ -488,10 +488,8 @@ contains
     end if
     n = n + ft%p - 1 + merge(touch_add(count(q.lt.touch_q)), 0, touch_dim(:, kind))
     if (kb.gt.size(touch_kd)) n(1) = n(1) + 2*(ft%p - 1)
-    if (kind.eq.pm_ckind_edge .and. (ft%rot .or. fs%rot)) then
-      if (max(merge(sagitta_q(ft), 0.0_dp, ft%rot), merge(sagitta_q(fs), 0.0_dp, &
-           fs%rot)).gt.rot_q) n = n + rot_add
-    end if
+    if (kind.eq.pm_ckind_edge .and. ((ft%rot .and. sagitta_q(ft).gt.rot_q) .or. &
+         (fs%rot .and. sagitta_q(fs).gt.rot_q))) n = n + rot_add
     n = min(n, pm_gauss_max_n)
 
 ! Finished
@@ -1226,7 +1224,11 @@ contains
           if (pv) then
             call lane_points(ft, ot, 1, yl, u, pm, jw)
             call lane_shapes(ft%p, 1, u, shm)
-            call lane_mirror(ft, 1, jw, vm)
+            if (ft%rot) then
+              vm(1, :, :) = -jw(1, :, :)
+            else
+              call lane_turn(1, jw, vm)
+            end if
             do i = 2, n4
               vm(i, :, :) = vm(1, :, :)
             end do
@@ -1254,7 +1256,11 @@ contains
         if (pv) then
           call lane_points(ft, ot, n4, yl, u, pm, jw)
           call lane_shapes(ft%p, n4, u, shm)
-          call lane_mirror(ft, n4, jw, vm)
+          if (ft%rot) then
+            vm(1:n4, :, :) = -jw(1:n4, :, :)
+          else
+            call lane_turn(n4, jw, vm)
+          end if
         end if
       else
         call lane_points(ft, ot, n4, xl, u, xp, tj)
@@ -1776,8 +1782,8 @@ contains
 
 !=========================================================================================
 ! Test tangents at the own points u, from j in tj: tj for L, K and tv for nL, nK.  Plain:
-! tj = j, tv = n x j (if turn).  Rotated: tj = n x j, tv = -j, divergence shapes qd
-! (lane, m, 2) of the tables fm (as lane_source).
+! tj = j, tv = n x j.  Rotated: tj = n x j, tv = -j, divergence shapes qd (lane, m, 2) of
+! the tables fm (as lane_source).  tv only if turn.
 
   pure subroutine lane_test(fam, n, u, turn, tj, tv, qd)
     implicit none
@@ -1791,7 +1797,7 @@ contains
 
 ! Local variables
     real(dp) :: ph(pm_gauss_max_n, ms, 3), sb(pm_gauss_max_n, 3, 2)
-    integer :: m
+    integer :: i, m
 
     if (.not.fam%rot) then
       if (turn) call lane_turn(n, tj, tv)
@@ -1799,37 +1805,15 @@ contains
     end if
     m = (fam%p + 1)*(fam%p + 2)/2
     call lane_source(fam, n, u, tj, ph, sb)
-    tv(1:n, :, :) = -tj(1:n, :, :)
+    do i = 1, merge(2, 0, turn)
+      tv(1:n, :, i) = -tj(1:n, :, i)
+    end do
     tj(1:n, :, :) = sb(1:n, :, :)
     qd(1:n, 1:m, 1:2) = ph(1:n, 1:m, 2:3)
 
 ! Finished
     return
   end subroutine lane_test
-
-
-!=========================================================================================
-! Test nL tangents v (lane, 3, i) at the mirror points (eq:cv-pv), from j: n x j; rotated
-! test: -j.
-
-  pure subroutine lane_mirror(fam, n, j, v)
-    implicit none
-
-! Parameters
-    type(pm_cfamily), intent(in) :: fam
-    integer, value :: n
-    real(dp), contiguous, intent(in) :: j(:, :, :)
-    real(dp), contiguous, intent(inout) :: v(:, :, :)
-
-    if (fam%rot) then
-      v(1:n, :, :) = -j(1:n, :, :)
-    else
-      call lane_turn(n, j, v)
-    end if
-
-! Finished
-    return
-  end subroutine lane_mirror
 
 
 !=========================================================================================

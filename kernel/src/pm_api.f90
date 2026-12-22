@@ -89,8 +89,8 @@ contains
 
     peakmom_eval_tested_pair = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.-1 .or. &
-         order.gt.pm_pair_order_max .or. .not.(cfam_ok(fam_t, p, nbf_t) .and. &
-         cfam_ok(fam_s, p, nbf_s))) return
+         order.gt.pm_pair_order_max .or. .not.(fam_ok(fam_t, p, nbf_t) .and. &
+         fam_ok(fam_s, p, nbf_s))) return
     peakmom_eval_tested_pair = pm_err_null_argument
     if (.not.(want(ops, 1, zl) .and. want(ops, 2, znl) .and. want(ops, 4, zk) .and. &
          want(ops, 8, znk) .and. want(ops, 4, i4k) .and. want(ops, 8, i4nk))) return
@@ -195,7 +195,7 @@ contains
     peakmom_eval_tested_pair_curved = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.-1 .or. &
          order.gt.pm_gauss_max_n .or. &
-         .not.(cfam_ok(fam_t, p, nbf_t) .and. cfam_ok(fam_s, p, nbf_s))) return
+         .not.(fam_ok(fam_t, p, nbf_t) .and. fam_ok(fam_s, p, nbf_s))) return
     peakmom_eval_tested_pair_curved = pm_err_null_argument
     if (.not.(want(ops, 1, zl) .and. want(ops, 2, znl) .and. want(ops, 4, zk) .and. &
          want(ops, 8, znk) .and. want(ops, 4, i4k) .and. want(ops, 8, i4nk))) return
@@ -352,7 +352,7 @@ contains
 
     peakmom_eval_point_curved = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. npts.lt.1 .or. order.lt.-1 .or. &
-         order.gt.pm_gauss_max_n .or. .not.cfam_ok(fam, p, nbf)) return
+         order.gt.pm_gauss_max_n .or. .not.fam_ok(fam, p, nbf)) return
     peakmom_eval_point_curved = pm_err_null_argument
     if (.not.(present(a) .and. present(phi) .and. present(gphi) .and. present(c))) return
     if (fam.eq.basis_tables .and. .not.(c_associated(fh) .and. c_associated(dh))) return
@@ -390,7 +390,7 @@ contains
     peakmom_eval_pw_curved = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. ndir.lt.1 .or. order.lt.-1 .or. &
          order.gt.pm_gauss_max_n .or. rot.lt.0 .or. rot.gt.1 .or. &
-         .not.cfam_ok(fam, p, nbf)) return
+         .not.fam_ok(fam, p, nbf)) return
     peakmom_eval_pw_curved = pm_err_null_argument
     if (.not.present(pmom)) return
     if (fam.eq.basis_tables .and. .not.(c_associated(fh) .and. c_associated(dh))) return
@@ -466,8 +466,8 @@ contains
 
 
 !=========================================================================================
-! True for caller tables with 1 <= nbf <= pm_max_bf, or built-in families with p = 1,
-! nbf = 3.
+! True for caller tables (TABLES, NXTABLES) with 1 <= nbf <= pm_max_bf, or built-in
+! families with p = 1, nbf = 3.
 
   pure logical function fam_ok(fam, p, nbf)
     implicit none
@@ -475,27 +475,13 @@ contains
 ! Parameters
     integer, value :: fam, p, nbf
 
-    fam_ok = (fam.eq.basis_tables .and. nbf.ge.1 .and. nbf.le.pm_max_bf) .or. &
-         ((fam.eq.basis_rwg .or. fam.eq.basis_nxrwg) .and. p.eq.1 .and. nbf.eq.3)
+    fam_ok = ((fam.eq.basis_rwg .or. fam.eq.basis_nxrwg) .and. p.eq.1 .and. &
+         nbf.eq.3) .or. ((fam.eq.basis_tables .or. fam.eq.basis_nxtables) .and. &
+         nbf.ge.1 .and. nbf.le.pm_max_bf)
 
 ! Finished
     return
   end function fam_ok
 
-
-!=========================================================================================
-! Pair entries: fam_ok, or caller tables of f for n x f (NXTABLES).
-
-  pure logical function cfam_ok(fam, p, nbf)
-    implicit none
-
-! Parameters
-    integer, value :: fam, p, nbf
-
-    cfam_ok = fam_ok(merge(basis_tables, fam, fam.eq.basis_nxtables), p, nbf)
-
-! Finished
-    return
-  end function cfam_ok
 
 end module pm_api
