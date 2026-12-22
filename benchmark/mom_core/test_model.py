@@ -196,7 +196,7 @@ def quad_rhs(m, src, nq=40):
     return out
 
 
-class Sources(unittest.TestCase):
+class DipoleNx(unittest.TestCase):
     def test_dipole_nx(self):
         """Dipole on n x rows (MFIE, CFIE): the edge charge of n x f (Eq. edgeq).  Right-hand side against
         quadrature of the dipole field, dipoles 0.6 and 0.07 from the surface (measured 3e-10; without the
