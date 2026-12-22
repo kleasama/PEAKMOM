@@ -2294,7 +2294,7 @@ target & action\\
 \code{make memcheck} & The suites under valgrind (label \code{memcheck}; build \code{MARCH=sse2} first).\\
 \code{make coverage} & Instrumented build, ctest without label \code{slow}, line coverage; fails below 95\,\%.\\
 \code{make curved} & Prototype tests of \code{benchmark/curved}; fails below 95\,\% coverage.\\
-\code{make validate} & Chapter~\ref{ch:bench}: \code{layered.py} levels 2, 3; \code{conformal.py} $p=1,2$; \code{inset.py} cells 1, 0.5\,mm; \code{yagi.py} $n=80,160,240$; \code{icosphere.py} level 2, $p=1$--3. Reports in \code{reports/}.\\
+\code{make validate} & Chapter~\ref{ch:bench}: \code{layered.py} levels 2, 3; \code{conformal.py} $p=1,2$; \code{inset.py} cells 1, 0.5\,mm; \code{yagi.py} $n=80,160,240$; \code{icosphere.py} level 2, $p=1$--3. Output in \code{reports/}; \code{REPORT=1}: PDF reports too.\\
 \code{make bench}, \code{bench-instr} & \code{bench.py}, \code{instr.py} (valgrind: build \code{MARCH=sse2} first).\\
 \code{make dist} & Install to \code{dist/\$(DIST)}; every gateway against it.\\
 \code{make all} & \code{clean build test bench validate}.\\
@@ -2336,6 +2336,7 @@ prototype literals, flat input, frozen rows, binding pairs, range status.\\
 bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{benchmark} & \code{icosphere.py -{}-check} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, fill bits for 1 and 2 threads, rotated wave, lossy medium, GMRES, result file.\\
 \code{engine}, \code{model} & \code{mom\_core/test\_engine.py}, \code{test\_model.py} (Sections~\ref{sec:engine}, \ref{sec:model}).\\
+\code{report} & \code{mom\_core/test\_report.py} (Section~\ref{sec:report}).\\
 \code{layered}, \code{wizard} & \code{sphere/test\_layered.py}, \code{test\_wizard.py} (Sections~\ref{sec:layered}, \ref{sec:wizard}).\\
 \code{pifa}, \code{patch}, \code{yagi} & \code{pifa/test\_conformal.py}, \code{patch/test\_inset.py}, \code{yagi/test\_yagi.py} (Sections~\ref{sec:pifa}, \ref{sec:patch}, \ref{sec:yagi}).\\
 \code{mesh}, \code{mesh\_gmsh} & \code{mesh\_core/test\_case.py}, \code{test\_mesh.py} (Sections~\ref{sec:case}, \ref{sec:stl}).\\
@@ -2366,6 +2367,7 @@ folder & script & purpose\\
 \code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
 & \code{model.py} & Region model (Section~\ref{sec:model}); test \code{test\_model.py}.\\
 & \code{view.py} & Mesh view (Section~\ref{sec:view}).\\
+& \code{report.py} & PDF report of a run (Section~\ref{sec:report}).\\
 & \code{rim.py} & GIBC cap: both forms against the 3D PMCHWT cap (Table~\ref{tab:rim}).\\
 & \code{rt.py}, \code{test\_engine.py} & RT($p$) basis; test \code{engine}.\\
 \code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
@@ -3333,6 +3335,37 @@ per part (surface, label, triangle mask). Curved triangles: each quadratic edge 
 \code{cut} drops the triangles on one side, so nested surfaces show. Callers: \code{layered.py -{}-mesh},
 wizard view \code{mesh}, \code{conformal.py -{}-png}, \code{inset.py -{}-png}. Test in \code{model}: outlines (vertices, mid nodes;
 level-1 curved edges within $2\cdot10^{-3}$ of the unit sphere), counts with masks and cut.
+\code{current(ax, model, x)}: $|\mathbf J|$ at the triangle centroids (\code{density}) in dB of its maximum.
+
+\section{Run report}
+\label{sec:report}
+Option \code{-{}-report [PDF]} of the scripts in Table~\ref{tab:report}: an A4 PDF of the run
+(\code{mom\_core/report.py}). Default file \code{reports/<script>\_<date>\_<commit>.pdf}; the \LaTeX{} source and
+figures stay in the folder \code{<file>\_tex}. Without the option nothing changes. Needs matplotlib and one of
+\code{pdflatex}, \code{tectonic}, \code{lualatex}, \code{xelatex}; without \LaTeX{} the source is the result.
+\code{make validate REPORT=1}: reports of all its runs.
+\begin{table}[H]
+\centering
+\caption{Content of a run report.}\label{tab:report}
+\begin{tabular}{@{}p{36mm}p{120mm}@{}}
+\toprule
+part & content\\
+\midrule
+Header & Title, date and time, commit, headline numbers.\\
+Geometry and mesh & Mesh; $|\mathbf J|$ map (not \code{yagi.py}, \code{icosphere.py}); faces (type, equation, regions, triangles, edge$/\lambda$); media.\\
+Results: \code{yagi.py} & Port data, checks, gain cuts, element currents, near field.\\
+\code{conformal.py}, \code{inset.py} & $Z_{in}$ and gain cuts; $Y_{in}$, power split and sweep.\\
+\code{layered.py}, \code{octants.py} & Errors, far field against the series; near field (\code{layered.py}).\\
+\code{icosphere.py} & Errors, RCS and its difference from Mie.\\
+Run times & Wall time per stage (chart, table), fill rate $N^2/t$, solve rate $\tfrac83N^3/t$.\\
+Run and machine & Command, commit, branch, local changes, threads, peak memory, CPU, cores, memory, system, library, BLAS.\\
+\bottomrule
+\end{tabular}
+\end{table}
+New benchmark: \code{report.option}, \code{report.start}, then \code{key}, \code{section}, \code{figure},
+\code{table}, \code{surface}, \code{model}, \code{runtime}, \code{write} of \code{Report}.
+Test \code{report} (\code{test\_report.py}): text escapes, machine facts, commit of clean and changed checkouts,
+$|\mathbf J|$ against Mie (level 2: flat $p=1$ $2.4\cdot10^{-2}$, curved $p=2$ $2.5\cdot10^{-3}$), source, missing and failing \LaTeX{}, PDF.
 
 \chapter{Benchmarks}
 \label{ch:bench}

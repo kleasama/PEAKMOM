@@ -132,12 +132,26 @@
   doc: [sec:model, tab:suites]
   src: [benchmark/mom_core/test_model.py]
 - id: bench.view
-  is: mesh view of engine surfaces; colour per face or masked part; curved edges; cut for nested shells
+  is: mesh and surface-current view; colour per face or masked part; curved edges; cut for nested shells
   doc: [sec:view]
-  src: [benchmark/mom_core/view.py#draw, benchmark/mom_core/view.py#polygons]
+  src: [benchmark/mom_core/view.py#draw, benchmark/mom_core/view.py#polygons, benchmark/mom_core/view.py#density,
+        benchmark/mom_core/view.py#current]
   uses: [bench.engine]
-  tests: [bench.model_check]
+  tests: [bench.model_check, bench.report_check]
   reuse: true
+- id: bench.report
+  is: "option --report; PDF of one run: mesh, results, run times, machine, commit, date; LaTeX source kept"
+  val: "callers yagi, conformal, inset, layered, octants, icosphere; figures and text per script in its document()"
+  doc: [sec:report, tab:report]
+  src: [benchmark/mom_core/report.py#Report, benchmark/mom_core/report.py#start, benchmark/mom_core/report.py#machine,
+        benchmark/mom_core/report.py#commit]
+  uses: [bench.view, bench.threads]
+  tests: [bench.report_check, bench.layered_check, bench.yagi_check, bench.pifa_check, bench.patch_check]
+  reuse: true
+- id: bench.report_check
+  is: ctest report; escapes, machine facts, commit state, current vs Mie, missing or failing LaTeX, PDF
+  doc: [sec:report, tab:suites]
+  src: [benchmark/mom_core/test_report.py]
 - id: bench.impedance
   is: "GIBC opaque EFIE: RT M (ifimp, npol); two-port EFIE: select; CFIE/MFIE: M map; sheet: gstc"
   doc: [sec:model, tab:forms, eq:ifimp, eq:npol, eq:ibcM, eq:ibcP, eq:gstc, tab:ibc, tab:ibcrow]
