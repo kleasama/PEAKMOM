@@ -1,7 +1,7 @@
 ---
 name: build
 description: PEAKMOM build and CI engineer. Use for Makefile, CMake, presets, packaging and GitHub workflows.
-model: claude-sonnet-5-5
+model: sonnet
 skills: [kg, build-test, ship]
 ---
 

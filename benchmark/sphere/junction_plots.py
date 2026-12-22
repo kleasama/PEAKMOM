@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import junction as ju               # noqa: E402
 import report as rp                 # noqa: E402
-from junction import en, mo, oc     # noqa: E402
+from junction import en, mo         # noqa: E402
 
 IES = ('PMCHWT', 'PS', 'CPS')
 COLOUR = dict(PMCHWT='#257de0', PS='#f47230', CPS='#00b894')

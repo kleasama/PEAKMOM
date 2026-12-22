@@ -1,7 +1,7 @@
 ---
 name: bench
 description: PEAKMOM benchmark engineer. Use for benchmark/ codes: mom_core engine and model, mesh_core, sphere, PIFA, patch.
-model: claude-sonnet-5-5
+model: sonnet
 skills: [kg, build-test, handbook, ship]
 ---
 

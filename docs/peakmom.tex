@@ -2255,6 +2255,8 @@ NumPy; valgrind for \code{memcheck}, \code{instr.py}\\
 systems & CI and release: gfortran + gcc on Linux, Windows (MSYS2 UCRT64), macOS arm64; ifx + icx on
 Linux, Windows; one debug job with coverage. \code{retry.yml} re-runs a run whose job got no
 runner (macOS arm64 capacity)\\
+checks & CI: \code{ruff} (faults only, \code{pyproject.toml}); one thread per suite in the test
+steps. Nightly: a failed run on \code{master} opens an issue\\
 flag sets & GNU or Intel by compiler ID, release or debug; SIMD by \code{PM\_MARCH} only.
 Presets name no compiler: kit or \code{PATH}\\
 Windows Intel & oneAPI prompt, in \code{kernel}: \code{cmake --preset release}, \code{cmake --build

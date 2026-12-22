@@ -29,6 +29,9 @@ Source = "https://github.com/kleasama/PEAKMOM"
 Documentation = "https://github.com/kleasama/PEAKMOM/blob/master/docs/peakmom.pdf"
 Issues = "https://github.com/kleasama/PEAKMOM/issues"
 
+[tool.ruff.lint]
+select = ["F", "E9"]
+
 [tool.scikit-build]
 cmake.source-dir = "kernel"
 cmake.build-type = "Release"

@@ -38,5 +38,25 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: $APT update && $APT install -y $GNU python3-pip
-      - run: make build && pip install --break-system-packages numba
+      - run: make build && pip install --break-system-packages numba scipy
       - run: python3 benchmark/gates/independent.py --n 2 --kd 3 --seed $(date +%j)
+  # a failed or timed-out run on master opens an issue, or comments on the open one
+  report:
+    needs: [accuracy, independent]
+    if: >-
+      always() && github.ref == 'refs/heads/master' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          API: repos/${{ github.repository }}/issues
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          n=$(gh api "$API?state=open&per_page=100" \
+            --jq '[.[] | select(.title == "nightly failed")][0].number // empty')
+          if [ -n "$n" ]; then gh api "$API/$n/comments" -f body="$URL"
+          else gh api "$API" -f title="nightly failed" -f body="$URL"; fi

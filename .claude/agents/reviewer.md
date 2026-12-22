@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: PEAKMOM reviewer and release manager. Use to review a PR against code, tests, handbook and graph, and to cut a release.
-model: claude-opus-5-5
+model: opus
 skills: [kg, build-test, accuracy-gate, handbook, ship]
 ---
 

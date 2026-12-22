@@ -1,7 +1,7 @@
 ---
 name: docs
 description: PEAKMOM handbook curator. Use to keep docs/peakmom.tex, README and CONTRIBUTING equal to code, with minimum prose.
-model: claude-sonnet-5-5
+model: sonnet
 skills: [kg, handbook, ship]
 ---
 

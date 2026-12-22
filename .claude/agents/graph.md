@@ -1,7 +1,7 @@
 ---
 name: graph
 description: PEAKMOM knowledge-graph curator. Use to deepen, split or fix kg/ nodes for a concept, or to port nodes to EZMoM.
-model: claude-sonnet-5-5
+model: sonnet
 skills: [kg, ship]
 ---
 

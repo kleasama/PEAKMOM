@@ -20,9 +20,9 @@
   src: [.github/workflows/retry.yml]
   uses: [ci.main, ci.manual]
 - id: ci.nightly
-  is: nightly accuracy.py, 45 pairs per class
+  is: nightly accuracy.py and independent L check; a failed run on master opens an issue
   src: [.github/workflows/nightly.yml]
-  uses: [contract.accuracy]
+  uses: [contract.accuracy, val.independent]
 - id: kg.check
   is: fails on dangling edge, cycle, missing file, symbol, label, unnamed file, numeric doc cite
   src: [kg/check.py, kg/test_check.py]
