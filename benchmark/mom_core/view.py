@@ -3,6 +3,7 @@
     draw(ax, model)                          one part per face of a Model
     draw(ax, [(S, 'ground', mask), ...])     surfaces, labels, optional triangle masks
     draw(ax, model, cut=(0, -1, 0))          without the triangles on the -y side (nested surfaces)
+    current(ax, model, x)                    |J| in dB of its maximum
 """
 import numpy as np
 
@@ -43,13 +44,47 @@ def draw(ax, parts, cut=None, alpha=0.7, legend=True):
         cols += [c]*len(P)
         handles.append(Patch(color=c, label=f'{label} ({len(P)})'))
         count.append(len(P))
-    ax.add_collection3d(Poly3DCollection(polys, facecolors=cols, alpha=alpha, edgecolors='k', linewidths=0.2))
-    X = np.concatenate(polys)
+    ax.add_collection3d(Poly3DCollection(polys, facecolors=cols, alpha=alpha, edgecolors='k', linewidths=0.2,
+                                         rasterized=True))
+    _box(ax, np.concatenate(polys))
+    if legend:
+        ax.legend(handles=handles, fontsize=8, loc='upper left')
+    return count
+
+
+def _box(ax, X):
+    """Equal axes around the points X, no frame."""
     lo, hi = X.min(0), X.max(0)
     c, h = (lo + hi)/2, (hi - lo).max()/2
     ax.set(xlim=(c[0] - h, c[0] + h), ylim=(c[1] - h, c[1] + h), zlim=(c[2] - h, c[2] + h))
     ax.set_box_aspect((1, 1, 1))
     ax.set_axis_off()
-    if legend:
-        ax.legend(handles=handles, fontsize=8, loc='upper left')
-    return count
+
+
+def density(model, x, r=0):
+    """Surface of region r and |J| (nt,) at the triangle centroids (inputs of Model.currents)."""
+    from model import _curved_frame
+    from rt import RT, physical
+    S, J, _ = model.currents(x, r)
+    J, u = J.reshape(S.nt, S.nbf), np.array([[1/3, 1/3]])
+    val, jac = RT(S.p).eval(u)
+    if S.curved:                                         # Piola map with the tangents at u
+        _, a, b = _curved_frame(S.x, u)
+        c = np.einsum('ta,anc->tc', J, val)
+        f = (c[:, :1]*a[:, 0] + c[:, 1:]*b[:, 0])/np.linalg.norm(np.cross(a[:, 0], b[:, 0]), axis=1)[:, None]
+    else:
+        f = np.einsum('ta,tanc->tc', J, physical(S.x.reshape(-1, 3, 3), val, jac, S.nbf, S.p)[0])
+    return S, np.linalg.norm(f, axis=1)
+
+
+def current(ax, model, x, r=0, floor=-40):
+    """Draws |J| of density in dB of its maximum (floor at the bottom); returns the mappable for a colour bar."""
+    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+    S, v = density(model, x, r)
+    P = polygons(S)
+    c = Poly3DCollection(list(P), cmap='Blues', edgecolors='none', rasterized=True)
+    c.set_array(20*np.log10(np.maximum(v/(v.max() or 1), 10**(floor/20))))
+    c.set_clim(floor, 0)
+    ax.add_collection3d(c)
+    _box(ax, P.reshape(-1, 3))
+    return c
