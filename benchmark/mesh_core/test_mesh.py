@@ -23,6 +23,7 @@ import layered                      # noqa: E402
 import mesh as me                   # noqa: E402
 import model as mo                  # noqa: E402
 import series as se                 # noqa: E402
+import smooth as sm                 # noqa: E402
 from geometry import icosphere      # noqa: E402
 
 SP = layered.LayeredSphere({})       # coat r 1 (eps 2.5), PEC core r 0.6 (CFIE), plane wave and dipole
@@ -30,11 +31,14 @@ D, W = mo.directions()
 FR = SP.reference().far(D)
 
 
+def error(F, Fr):
+    """Relative L2 difference of two far fields at the directions D."""
+    return np.sqrt(W @ np.sum(abs(F - Fr)**2, 1)/(W @ np.sum(abs(Fr)**2, 1)))
+
+
 def far_error(c):
     m, _ = c.model()
-    x = np.linalg.solve(m.fill(), m.rhs(SP.sources))
-    F = m.far(x, D)
-    return np.sqrt(W @ np.sum(abs(F - FR)**2, 1)/(W @ np.sum(abs(FR)**2, 1)))
+    return error(m.far(np.linalg.solve(m.fill(), m.rhs(SP.sources)), D), FR)
 
 
 def fatal(rows):
@@ -115,7 +119,7 @@ class Sphere(unittest.TestCase):
     def test_hermite(self):
         """Curved from a coarse STL (icosphere level 2), no snap: nodes and Hermite mids on the smooth surface
         (radius 1 to 2e-3), far error below the snapped mesh (Table tab:hermite).  A cube stays exact; a fold
-        on both triangles of an edge is made straight by _safe."""
+        on both triangles of an edge is made straight by safe."""
         d = tempfile.mkdtemp()
         P, T = icosphere(2)
         me.write_stl(os.path.join(d, 's.stl'), dict(s=P[T]))
@@ -123,10 +127,7 @@ class Sphere(unittest.TestCase):
                                regions=[dict(name='o', eps=1), dict(name='i', eps=2.5)]), d)
         self.assertEqual(fatal(rows), {})
         self.assertLess(abs(np.linalg.norm(np.vstack([c.P, c.mid.reshape(-1, 3)]), axis=1) - 1).max(), 2e-3)
-        dd, w = mo.directions()
-        Fr = se.Layered(2.0, [1.0], [(1, 1), (2.5, 1)], None, [mo.PlaneWave([0, 0, 1], [1, 0, 0])]).far(dd)
-        F = far(c)[1]
-        self.assertLess(np.sqrt(w @ np.sum(abs(F - Fr)**2, 1)/(w @ np.sum(abs(Fr)**2, 1))), 1.5e-4)
+        self.assertLess(error(far(c)[1], mie()), 1.5e-4)
         me.write_stl(os.path.join(d, 'b.stl'), dict(b=np.concatenate(box())))
         c, rows = me.mesh(dict(stl='b.stl', k0=3.0, n=8, p=2, curved=True, faces=dict(b=dict(plus='o', minus='i')),
                                regions=[dict(name='o', eps=1), dict(name='i', eps=2)]), d)
@@ -137,13 +138,13 @@ class Sphere(unittest.TestCase):
         e = set(c.T[0, 1:])
         t, l = next((t, l) for t in range(1, len(c.T)) for l in range(3) if set(np.delete(c.T[t], l)) == e)
         mid[0, 0] = mid[t, l] = V[0] + 2*(V[1] + V[2] - 2*V[0])     # folds triangle 0 (common to both)
-        mid = me._safe(c.P, c.T, c.label, mid, np.zeros(1, bool))
+        mid = sm.safe(c.P, c.T, c.label, mid, np.zeros(1, bool))
         np.testing.assert_allclose(mid[0], (V[[1, 2, 0]] + V[[2, 0, 1]])/2)
 
     def test_cad(self):
         """CAD-style STL: cylinder r 0.5, h 1, 12 sides of one strip (two long facets), fan caps; n 8.  No fatal
         check; caps stay planar (1e-12); side nodes and mids within half the facet sag of the true radius
-        (measured 0.44).  _hermite: opposite end normals give the chord; the offset is at most 0.1 chord."""
+        (measured 0.44).  hermite: opposite end normals give the chord; the offset is at most 0.1 chord."""
         ph, r, h = np.linspace(0, 2*np.pi, 13), 0.5, 1.0
         Q = lambda i, z: [r*np.cos(ph[i]), r*np.sin(ph[i]), z]
         tri = [t for i in range(12) for t in ([Q(i, 0), Q(i + 1, 0), Q(i + 1, h)], [Q(i, 0), Q(i + 1, h), Q(i, h)],
@@ -161,7 +162,7 @@ class Sphere(unittest.TestCase):
         self.assertLess(abs(np.hypot(*X[side & (cap > 1e-9), :2].T) - r).max(), 0.5*r*(1 - np.cos(np.pi/12)))
         V = np.array([[[0, 0, 0], [1, 0, 0], [0, 1, 0]]], float)
         for N in ([0, 0, 1], [0, 0, -1], [0, 0, 1]), ([1, 0, 0], [0, 1, 0], [0, 0, 1]):
-            m = me._hermite(V, np.array([N], float))
+            m = sm.hermite(V, np.array([N], float))
             off = np.linalg.norm(m - (V[:, [1, 2, 0]] + V[:, [2, 0, 1]])/2, axis=2)
             self.assertTrue(np.isfinite(m).all() and (off <= 0.1*np.linalg.norm(V[:, [2, 0, 1]] - V[:, [1, 2, 0]],
                                                                                     axis=2) + 1e-15).all())
@@ -391,11 +392,16 @@ def halves(d, keep=('up', 'down', 'disc'), nl=8, nphi=24):
     me.write_stl(os.path.join(d, 's.stl'), {k: V[np.array(tri[k])] for k in keep})
 
 
-def far(c, kd=(0, 0, 1), pol=(1, 0, 0), dirs=None):
+def mie():
+    """Series far field of the sphere eps 2.5, k0 2, plane wave along z."""
+    return se.Layered(2.0, [1.0], [(1, 1), (2.5, 1)], None, [mo.PlaneWave([0, 0, 1], [1, 0, 0])]).far(D)
+
+
+def far(c):
     m = c.model()[0]
-    pw = mo.PlaneWave(kd, pol)
+    pw = mo.PlaneWave([0, 0, 1], [1, 0, 0])
     pw.region = 0
-    return m, m.far(np.linalg.solve(m.fill(), m.rhs([pw])), mo.directions()[0] if dirs is None else dirs)
+    return m, m.far(np.linalg.solve(m.fill(), m.rhs([pw])), D)
 
 
 class Junction(unittest.TestCase):
@@ -415,15 +421,12 @@ class Junction(unittest.TestCase):
     def test_split_sphere(self):
         """Dielectric sphere cut by a fictitious PEN disc (eps 2.5 on both sides): one J and one M per equator
         edge; far error against Mie (measured flat n 6: 4.1e-2, curved p = 1: 7.3e-4; uncut 3.9e-2, 5.6e-4)."""
-        w = mo.directions()[1]
-        Fr = se.Layered(2.0, [1.0], [(1, 1), (2.5, 1)], None, [mo.PlaneWave([0, 0, 1], [1, 0, 0])]).far(
-            mo.directions()[0])
-        err = lambda F: np.sqrt(w @ np.sum(abs(F - Fr)**2, 1)/(w @ np.sum(abs(Fr)**2, 1)))
+        Fr = mie()
         c = self.sphere(2.5, 2.5)
         m, F = far(c)
         self.assertEqual(m.N - sum(st.N for st in m.sets), 2*len(c.junctions()))
-        self.assertLess(err(F), 4.5e-2)
-        self.assertLess(err(far(self.sphere(2.5, 2.5, curved=True))[1]), 1.2e-3)
+        self.assertLess(error(F, Fr), 4.5e-2)
+        self.assertLess(error(far(self.sphere(2.5, 2.5, curved=True))[1], Fr), 1.2e-3)
 
     def test_dome_on_disc(self):
         """Air dome (D, 0|1) on a PEC disc (J per side): one J, no M per rim edge; far field of the bare disc
@@ -440,8 +443,7 @@ class Junction(unittest.TestCase):
             F.append(f)
             if regions == 2:
                 self.assertEqual(m.N - sum(st.N for st in m.sets), len(c.junctions()))
-        w = mo.directions()[1]
-        self.assertLess(np.sqrt(w @ np.sum(abs(F[0] - F[1])**2, 1)/(w @ np.sum(abs(F[1])**2, 1))), 3e-2)
+        self.assertLess(error(*F), 3e-2)
 
 
 class Cli(unittest.TestCase):

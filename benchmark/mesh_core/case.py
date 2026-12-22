@@ -148,7 +148,8 @@ class Case:
     def model(self):
         """Model and gaps of the case."""
         m = mo.Model(self.k0, [(R['eps'], R['mu']) for R in self.regions])
-        for group in self.parts():
+        parts = self.parts()
+        for group in parts:
             sel = np.isin(self.label, group)
             T = self.T[sel]
             if self.mid is None:
@@ -161,25 +162,19 @@ class Case:
                 m.add(S, faces[0])
             else:
                 m.add(S, faces, np.searchsorted(group, self.label[sel]))
-        tlab = np.concatenate([self.label[np.isin(self.label, g)] for g in self.parts()])
-        gaps = []
-        for q in self.ports:
-            group = next((g for g in self.parts() if 'faces' in q and q['faces'][0] in g), [])
-            if group and not any(self.faces[f]['type'] == 'PEN' for f in group):
-                gaps.append(self._feed(tlab, q))
-                continue
-            mask = np.zeros(len(self.P), bool)
-            mask[q['verts']] = True
-            gaps.append(mo.Gap(q['ab'][0], q['ab'][1], q['nu'], _real(q['V']), q['ng'],
-                               on=lambda Q, mask=mask: mask))
-        return m, gaps
+        tlab = np.concatenate([self.label[np.isin(self.label, g)] for g in parts])
+        return m, [self._port(parts, tlab, q) for q in self.ports]
 
-    def _feed(self, tlab, q):
-        """Feed of port q on a sheet: unknowns across the cut that pair a triangle of face a with one of face b."""
+    def _port(self, parts, tlab, q):
+        """Gap of port q on an interface; on a sheet (faces a, b) a Feed: unknowns across the cut that pair a
+        triangle of face a with one of face b."""
         on = np.zeros(len(self.P), bool)
         on[q['verts']] = True
-        a, b = q['faces']
-        return mo.Feed(on, tlab == a, tlab == b, _real(q['V']))
+        group = next((g for g in parts if 'faces' in q and q['faces'][0] in g), [])
+        if group and not any(self.faces[f]['type'] == 'PEN' for f in group):
+            a, b = q['faces']
+            return mo.Feed(on, tlab == a, tlab == b, _real(q['V']))
+        return mo.Gap(q['ab'][0], q['ab'][1], q['nu'], _real(q['V']), q['ng'], on=lambda Q: on)
 
     def loads(self):
         """Series load (ohm) of each port, None if none: for Model.network."""
