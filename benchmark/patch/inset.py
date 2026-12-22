@@ -280,9 +280,9 @@ def main(argv=None):
     ap.add_argument('--copper', type=float, default=0.0, help='copper thickness [mm] (GIBC); 0: PEC (default)')
     ap.add_argument('--ie', default='PMCHWT', choices=('PMCHWT', 'PS'), help='rows of the dielectric faces')
     ap.add_argument('--max-ref', type=float, help='exit 1 when |Y_in/reference - 1| exceeds this (cells 1, 0.5 mm)')
-    rp.option(ap, 'inset')
+    rp.option(ap, 'inset', phase=True)
     a = ap.parse_args(argv)
-    R = rp.start(a.report, 'inset', 'Inset-fed patch antenna', argv, a.threads)
+    R = rp.start(a.report, 'inset', 'Inset-fed patch antenna', argv, a.threads, phase=a.phase)
     print(en.thread_note(a.threads))
     res = [r for c in a.cell.split(',') for r in run(float(c), [float(k) for k in a.k.split(',')], a.eps, a.p,
                                                          order=a.order, threads=a.threads, power=not a.no_power,

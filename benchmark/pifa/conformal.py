@@ -153,9 +153,9 @@ def main(argv=None):
     ap.add_argument('--mesher', default='grid', choices=('grid', 'gmsh'), help='grid (default) or gmsh (needs gmsh)')
     ap.add_argument('--png', help='write mesh and gain cuts to this file')
     ap.add_argument('--json', help='write results to this file')
-    rp.option(ap, 'conformal')
+    rp.option(ap, 'conformal', phase=True)
     a = ap.parse_args(argv)
-    R = rp.start(a.report, 'conformal', 'Conformal PIFA on a cylinder', argv, a.threads)
+    R = rp.start(a.report, 'conformal', 'Conformal PIFA on a cylinder', argv, a.threads, phase=a.phase)
     print(en.thread_note(a.threads))
     res = [run(a.size, int(p), g == 'curved', a.order, a.threads, a.mesher)
            for g in a.geo.split(',') for p in a.p.split(',')]

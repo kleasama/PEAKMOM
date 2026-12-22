@@ -45,15 +45,19 @@ HEAD = r"""\documentclass[10pt,a4paper]{article}
 """
 
 
-def option(ap, name):
-    """Adds --report [PDF] to an argparse parser."""
+def option(ap, name, phase=False):
+    """Adds --report [PDF] to an argparse parser; phase: also --phase of the surface-current view."""
     ap.add_argument('--report', nargs='?', const='', metavar='PDF',
                     help=f'write a PDF report (needs matplotlib, LaTeX); default reports/{name}_<date>_<commit>.pdf')
+    if phase:
+        ap.add_argument('--phase', type=float, default=0, metavar='DEG',
+                        help='report: surface current at the time wt = DEG (default 0)')
 
 
-def start(path, name, title, argv=None, threads=0):
+def start(path, name, title, argv=None, threads=0, phase=0):
     """Report, or None if path is None (option not given).  Fails before the run without matplotlib."""
-    return None if path is None else Report(path, name, title, sys.argv[1:] if argv is None else argv, threads)
+    return None if path is None else Report(path, name, title, sys.argv[1:] if argv is None else argv, threads,
+                                         phase)
 
 
 def esc(s):
@@ -155,7 +159,7 @@ def machine():
 # ---- report
 
 class Report:
-    def __init__(self, path, name, title, argv=(), threads=0):
+    def __init__(self, path, name, title, argv=(), threads=0, phase=0):
         try:
             import matplotlib
         except ImportError:
@@ -168,7 +172,7 @@ class Report:
         self.dir = self.pdf[:-4] + '_tex'
         os.makedirs(self.dir, exist_ok=True)
         self.title, self.command = title, shlex.join([f'{name}.py', *map(str, argv)])
-        self.threads = en.threads(threads)
+        self.threads, self.phase = en.threads(threads), phase
         self.keys, self.body, self.nfig = [], [], 0
         self.latex = next(filter(shutil.which, ENGINES), None)
         if not self.latex:
@@ -196,18 +200,22 @@ class Report:
         self.body.append('\\begin{figure}[H]\\centering\n\\includegraphics[width=%g\\linewidth]{%s}\n\\caption{%s}\n'
                          '\\end{figure}' % (width, name, tex(caption)))
 
-    def surface(self, m, x, caption, parts=None, elev=20, azim=-80, cut=None, r=0, legend=True):
-        """Mesh (parts: input of view.draw, default the Model m) beside |J| in region r of the solution x."""
+    def surface(self, m, x, caption, parts=None, elev=20, azim=-80, cut=None, r=0, legend=True,
+                face=False):
+        """Mesh (parts: input of view.draw, default the Model m) beside the current in region r of the solution x at
+        the phase of the report; face: the current from its strongest side, not from azim."""
         import view
-        fig = self.canvas(7, 3.1)
-        a, b = (fig.add_subplot(1, 2, i, projection='3d') for i in (1, 2))
+        fig = self.canvas(7, 3.4)
+        grid = fig.add_gridspec(1, 2, width_ratios=(1, 1.6))
+        a, b = (fig.add_subplot(g, projection='3d') for g in grid)
         view.draw(a, parts or m, cut=cut,                # legend above the mesh, not on it
                   legend=legend and {'loc': 'lower center', 'bbox_to_anchor': (0.5, 1), 'ncol': 2})
-        fig.colorbar(view.current(b, m, x, r), ax=b, shrink=0.7, label='|J| [dB of maximum]')
-        for ax in (a, b):
-            ax.view_init(elev=elev, azim=azim)
-            ax.set_box_aspect((1, 1, 1), zoom=1.35)
-        self.figure(fig, caption)
+        a.view_init(elev=elev, azim=azim)
+        fig.colorbar(view.current(b, m, x, r, self.phase, elev, None if face else azim), ax=b, shrink=0.7, extend='max',
+                     label='|J(t)| / maximum')
+        for ax, zoom in ((a, 1.4), (b, 1.25)):
+            ax.set_box_aspect((1, 1, 1), zoom=zoom)
+        self.figure(fig, f'{caption}; $\\omega t = {self.phase:g}^\\circ$')
 
     def table(self, head, rows, caption=''):
         """Table; a wide one shrinks to the text width, a long one splits every ROWS rows."""

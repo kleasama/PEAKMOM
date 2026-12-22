@@ -145,9 +145,9 @@ def main(argv=None):
     ap.add_argument('--k0', type=float, default=2.0)
     ap.add_argument('--uncut', action='store_true')
     ap.add_argument('--max-far', type=float, help='exit 1 if the far error is larger')
-    rp.option(ap, 'junction')
+    rp.option(ap, 'junction', phase=True)
     a = ap.parse_args(argv)
-    R = rp.start(a.report, 'junction', 'Coated sphere cut at z = 0', argv)
+    R = rp.start(a.report, 'junction', 'Coated sphere cut at z = 0', argv, phase=a.phase)
     out = run(a.level, a.p, a.curved, a.core, a.ie, a.core_ie, a.rc, a.eps, a.zs, a.k0, not a.uncut)
     print('N %(N)d junction %(junction)d far %(far).3g rec %(rec).3g' % out)
     if R:

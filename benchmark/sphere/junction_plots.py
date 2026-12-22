@@ -269,9 +269,9 @@ def main(argv=None):
     ap.add_argument('out', help='folder for the PNG files and table.json')
     ap.add_argument('--core', default='pec', choices=('pec', 'ibc'))
     ap.add_argument('--fast', action='store_true', help='coarse meshes and grids')
-    rp.option(ap, 'junction_plots')
+    rp.option(ap, 'junction_plots', phase=True)
     a = ap.parse_args(argv)
-    R = rp.start(a.report, 'junction_plots', 'PMCHWT, PS and CPS on the cut coated sphere', argv)
+    R = rp.start(a.report, 'junction_plots', 'PMCHWT, PS and CPS on the cut coated sphere', argv, phase=a.phase)
     os.makedirs(a.out, exist_ok=True)
     en.threads(0)
     top = 1 if a.fast else 2
