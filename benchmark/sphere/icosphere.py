@@ -341,7 +341,7 @@ def document(R, runs):
             a.grid(alpha=0.3)
     axs[0, 0].set_ylabel('bistatic RCS [dBsm]')
     axs[1, 0].set_ylabel('MoM / Mie [dB]')
-    axs[0, 1].legend(fontsize=7)
+    axs[0, 1].legend(fontsize=7, loc='upper left', bbox_to_anchor=(1, 1))      # beside the curves
     R.figure(fig, 'Bistatic RCS and its difference from the Mie series')
     lu = k['solver'] == 'lu'
     R.runtime([(name(q) + ('' if lu else f", {q['iterations']} iterations"), q['unknowns'],

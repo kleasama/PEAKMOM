@@ -201,7 +201,8 @@ class Report:
         import view
         fig = self.canvas(7, 3.1)
         a, b = (fig.add_subplot(1, 2, i, projection='3d') for i in (1, 2))
-        view.draw(a, parts or m, cut=cut, legend=legend)
+        view.draw(a, parts or m, cut=cut,                # legend above the mesh, not on it
+                  legend=legend and {'loc': 'lower center', 'bbox_to_anchor': (0.5, 1), 'ncol': 2})
         fig.colorbar(view.current(b, m, x, r), ax=b, shrink=0.7, label='|J| [dB of maximum]')
         for ax in (a, b):
             ax.view_init(elev=elev, azim=azim)

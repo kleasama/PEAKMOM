@@ -25,7 +25,7 @@ def polygons(S, n=4):
 
 def draw(ax, parts, cut=None, alpha=0.7, legend=True):
     """Draws parts on a 3D axes: a Model or [(S, label[, mask])]; cut d: drops triangles with centroid . d > 0.
-    Returns the number of triangles drawn per part."""
+    legend: False, True or a dict of ax.legend options.  Returns the number of triangles drawn per part."""
     from matplotlib.patches import Patch
     from mpl_toolkits.mplot3d.art3d import Poly3DCollection
     if hasattr(parts, 'parts'):
@@ -48,7 +48,7 @@ def draw(ax, parts, cut=None, alpha=0.7, legend=True):
                                          rasterized=True))
     _box(ax, np.concatenate(polys))
     if legend:
-        ax.legend(handles=handles, fontsize=8, loc='upper left')
+        ax.legend(handles=handles, **{'fontsize': 8, 'loc': 'upper left', **(legend if legend is not True else {})})
     return count
 
 
