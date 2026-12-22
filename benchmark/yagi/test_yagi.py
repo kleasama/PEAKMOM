@@ -1,5 +1,6 @@
 """Yagi-Uda from STL: thin-wire reference, loads against Model.network, radome power balance, CLI.  ctest yagi."""
 import importlib.util
+import json
 import os
 import sys
 import tempfile
@@ -29,7 +30,7 @@ class Wire(unittest.TestCase):
         G = np.exp(2j*np.pi*R)/(4*np.pi*R)
 
         def tri(n):
-            _, z0, z1 = W.wire[2*n], W.z0[2*n], W.z1[2*n]
+            z0, z1 = W.z0[2*n], W.z1[2*n]
             z2 = W.z1[2*n + 1]
             f = np.interp(zm, [z0, z1, z2], [0, 1, 0], 0, 0)
             d = np.where((zm > z0) & (zm < z1), 1/(z1 - z0), np.where((zm > z1) & (zm < z2), -1/(z2 - z1), 0))
@@ -128,8 +129,25 @@ class Yagi(unittest.TestCase):
             self.assertIn('radome eps 1.5', s)
 
     def test_cli(self):
+        """--check: exit 0 at n 160, 1 when a row is above its limit; --json holds Z_in of
+        each --n; --png writes the figure."""
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(ya.main(['--n', '160', '--check', '--json', os.path.join(d, 'y.json')]), 0)
+            f, png = os.path.join(d, 'y.json'), os.path.join(d, 'y.png')
+            args = ['--n', '160', '--check', '--json', f]
+            if importlib.util.find_spec('matplotlib'):
+                args += ['--png', png]
+            self.assertEqual(ya.main(args), 0)
+            with open(f) as h:
+                q, = json.load(h)
+            self.assertLess(abs(complex(*q['zin']) - self.r['zin']), 1e-9)
+            if '--png' in args:
+                self.assertGreater(os.path.getsize(png), 10000)
+            keep = ya.checks
+            try:
+                ya.checks = lambda r: [('P_rad/P_in - 1', 1.0, 0.0)]
+                self.assertEqual(ya.main(['--n', '40,60', '--check']), 1)
+            finally:
+                ya.checks = keep
 
 
 if __name__ == '__main__':

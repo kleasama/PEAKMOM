@@ -14,7 +14,7 @@
   is: inset-fed patch; interface with PEC or copper GIBC metal (system T), gap line current; Y_in, power
   doc: [sec:patch, tab:patch, tab:patchcu, tab:patchgmsh]
   src: [benchmark/patch/inset.py#run, benchmark/patch/inset.py#gmsh_case]
-  uses: [bench.interface, bench.gap, bench.stl]
+  uses: [bench.interface, bench.gap, bench.stl, bench.cli]
   tests: [bench.patch_check, bench.stl_check]
 - id: bench.patch_check
   is: ctest patch; mesh counts, equal media vs sheet gap, gap near vs far, frozen Y_in, copper, --max-ref
@@ -25,8 +25,8 @@
   val: "n 160, N 1151: Z21 2.4 %, R_in 2.7 %, gain 0.06 dB, F/B 0.4 dB off the wire MoM; radome N 8651 fill 14.5 s (4 thr)"
   doc: [sec:yagi, tab:yagi, eq:yagiload, tab:yagiconv, tab:yagicheck, tab:yagiperf]
   src: [benchmark/yagi/yagi.py#run, benchmark/yagi/yagi.py#case, benchmark/yagi/yagi.py#solids,
-        benchmark/yagi/wire.py#Wires, benchmark/yagi/plots.py#main, benchmark/yagi/plots.py#strip_current]
-  uses: [bench.model, bench.stl, bench.network, bench.interface]
+        benchmark/yagi/yagi.py#loaded, benchmark/yagi/wire.py#Wires, benchmark/yagi/plots.py#main, benchmark/yagi/plots.py#strip_current]
+  uses: [bench.model, bench.stl, bench.network, bench.interface, bench.cli]
   tests: [bench.yagi_check]
 - id: bench.yagi_check
   is: ctest yagi; wire Z, gain; checks vs wire; load vs network; radome power; gap current; plots; CLI

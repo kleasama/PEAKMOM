@@ -49,14 +49,10 @@ class Wires:
         s = np.einsum('ot,opt->op', self.w*self.f, Af) - np.einsum('ot,opt->op', self.w*self.d[:, None], Ad)/k**2
         return -1j*k*ETA0*s.reshape(self.N, 2, self.N, 2).sum((1, 3))
 
-    def solve(self, ports, loads=None, k=K):
-        """Port admittance Y (P, P) (1 V at port p, others shorted) and node currents X (N, P); loads: series
-        ohm per port (None: shorted) on the wires not driven."""
+    def solve(self, ports, k=K):
+        """Port admittance Y (P, P) (1 V at port p, others shorted) and node currents X (N, P)."""
         Z = self.z(k)
         c = np.array(self.centre)[ports]
-        if loads is not None:
-            for q, zl in zip(c, loads):
-                Z[q, q] += zl or 0
         B = np.zeros((self.N, len(c)), complex)
         B[c, np.arange(len(c))] = 1
         X = np.linalg.solve(Z, B)

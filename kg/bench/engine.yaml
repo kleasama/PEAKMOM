@@ -151,6 +151,13 @@
   uses: [bench.view, bench.threads]
   tests: [bench.report_check, bench.layered_check, bench.yagi_check, bench.pifa_check, bench.patch_check]
   reuse: true
+- id: bench.cli
+  is: "command line of inset and yagi: --order --threads --json --png --report --phase, Markdown rows, JSON"
+  doc: [tab:src]
+  src: [benchmark/mom_core/cli.py#parser, benchmark/mom_core/cli.py#start, benchmark/mom_core/cli.py#save_json]
+  uses: [bench.report, bench.threads]
+  tests: [bench.patch_check, bench.yagi_check]
+  reuse: true
 - id: bench.report_check
   is: ctest report; escapes, machine facts, commit state, current vs Mie, missing or failing LaTeX, PDF
   doc: [sec:report, tab:suites]
