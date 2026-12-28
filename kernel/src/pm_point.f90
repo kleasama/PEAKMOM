@@ -153,7 +153,7 @@ contains
     if (irule.gt.0) then
       call direct(rule_degree(irule), q, nrm, a2, xr, w0, k, p, m, abc, wc, wg, s, sp, gs)
     else
-      call polar(q, nrm, w0, cpt, rc, r0, lamc, k, p, m, abc, nn, wc, wg, s, sp, gs)
+      call polar(q, nrm, w0, cpt, rc, r0, ztol, lamc, k, p, m, abc, nn, wc, wg, s, sp, gs)
     end if
 
 ! Finished
@@ -252,12 +252,13 @@ contains
 ! rc = rho - cpt, r0 = |x - cpt|, lamc barycentric of cpt; sinh maps along each edge
 ! (scale dist(x, edge)) and ray (scale r0).
 
-  pure subroutine polar(q, nrm, w0, cpt, rc, r0, lamc, k, p, m, abc, n, wc, wg, s, sp, gs)
+  pure subroutine polar(q, nrm, w0, cpt, rc, r0, ztol, lamc, k, p, m, abc, n, wc, wg, &
+       s, sp, gs)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: q(3, 3), nrm(3), cpt(3), rc(3), lamc(3)
-    real(dp), value :: w0, r0
+    real(dp), value :: w0, r0, ztol
     complex(dp), value :: k
     integer, value :: p, m, n
     integer, intent(in) :: abc(3, m)
@@ -289,6 +290,8 @@ contains
       ex = v(:, ib) - v(:, ia)
       ell2 = dot_product(ex, ex)
       ell = sqrt(ell2)
+      ! x on this edge: sub-triangle of zero height.
+      if (r0.le.0.0_dp .and. fac.le.ztol*ell) cycle
       pa = rc - v(:, ia)
       tau0 = dot_product(pa, ex)/ell2
       tau1 = dot_product(v(:, ib) - rc, ex)/ell2
@@ -354,6 +357,12 @@ contains
         end do
       end do
     end do
+    ! x in the plane of T': no normal part.
+    if (wg .and. abs(w0).le.0.0_dp) then
+      do j = 1, m
+        gs(:, j) = gs(:, j) - (gs(1, j)*nrm(1) + gs(2, j)*nrm(2) + gs(3, j)*nrm(3))*nrm
+      end do
+    end if
 
 ! Finished
     return

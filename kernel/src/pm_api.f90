@@ -1,6 +1,6 @@
 ! peakmom C ABI: three callbacks, planar and curved.  Column-major arrays; k as
 ! (kre, kim).  Each entry returns a status: 0 ok, else invalid input (peakmom.h).
-! order: 0 default orders, > 0 that order on every route, -1 fast preset
+! order: 0 default orders, > 0 that order (not the near remainder), -1 fast preset
 ! (pm_fast_order; point and plane-wave: 0).
 
 module pm_api

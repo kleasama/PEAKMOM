@@ -273,7 +273,7 @@ contains
     q = tri(u)
     p = tri(v)
     call pm_classify(q, p, max(tri_diam(q), tri_diam(p)), 2.4_dp, pm_opts(), &
-         sum(q, 2), sum(p, 2), tri_radius(q), tri_radius(p), pc, st)
+         sum(q, 2), sum(p, 2), tri_radius(q), tri_radius(p), pc, st, 1, .false.)
 
 ! Finished
     return
