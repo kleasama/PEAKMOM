@@ -1,6 +1,6 @@
 # ctest suites (kernel/test); one ctest per case label theme.case.
 - id: test.common
-  is: shared reference triangles, pair partners, RWG blocks via C ABI, driver
+  is: reference triangles, pair partners, RWG blocks via C ABI, checks that print error and limit, driver
   doc: [tab:suites]
   src: [kernel/test/test_common.f90]
 - id: test.accuracy

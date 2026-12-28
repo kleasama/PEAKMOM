@@ -17,7 +17,7 @@ program test_rules
        tch_tp, tch_wq
   use pm_api, only: peakmom_eval_pw_moments
   use pm_geom, only: tri_diam
-  use test_common, only: vt, tri, check, run_checks
+  use test_common, only: check, check_lt, vt, tri, run_checks
 
   implicit none
 
@@ -85,7 +85,7 @@ contains
     ok = ok .and. st.eq.pm_err_invalid_argument
     call pm_gauss_1d(pm_gauss_max_n + 1, x, w, st)
     ok = ok .and. st.eq.pm_err_invalid_argument
-    call check(ok .and. e.le.1.0e-14_dp, 'Gauss-Legendre 1-64 exact, symmetric, bounded')
+    call check_lt(e, 1.0e-14_dp, 'Gauss-Legendre 1-64 exact, symmetric, bounded', also=ok)
 
 ! Finished
     return
@@ -137,8 +137,8 @@ contains
       call pm_tri_rule(d0 - 1, rd, np, b, w, st)
     end if
     ok = ok .and. st.eq.pm_err_invalid_argument .and. np.eq.0
-    call check(ok .and. e.le.4.0e-15_dp, merge('collapsed', 'symmetric', prod)// &
-         ' rules exact to their degree, interior')
+    call check_lt(e, 4.0e-15_dp, merge('collapsed', 'symmetric', prod)// &
+         ' rules exact to their degree, interior', also=ok)
 
 ! Finished
     return
@@ -202,7 +202,7 @@ contains
       if (kb.lt.2) ok = ok .and. all(tch_bq(3, i0:i0 + np - 1).eq.0)
       if (kb.eq.0) ok = ok .and. all(tch_bq(2, i0:i0 + np - 1).eq.0)
     end do
-    call check(ok .and. e.le.1.0e-12_dp, 'touching tables equal their expansions')
+    call check_lt(e, 1.0e-12_dp, 'touching tables equal their expansions', also=ok)
 
 ! Finished
     return
@@ -257,7 +257,7 @@ contains
       e = max(e, abs(sum(w(1:nk)*h/((s(1:nk) - c(i))**2 + h*h))/ &
            (atan((1 - c(i))/h) + atan(c(i)/h)) - 1))
     end do
-    call check(i1.eq.0 .and. nk.le.nb .and. e.le.1.0e-6_dp, 'rule of two centres')
+    call check_lt(e, 1.0e-6_dp, 'rule of two centres', also=i1.eq.0 .and. nk.le.nb)
     nt = 0
     i1 = 1
     calls = 0
@@ -301,8 +301,8 @@ contains
       if (exp(x).gt.0) el = max(el, abs(pm_flog(exp(x)) - log(exp(x)))/ &
            max(1.0_dp, abs(x)))
     end do
-    call check(e.le.8*epsilon(x) .and. pm_fexp(-1.0e3_dp).le.0, 'exp without libm')
-    call check(el.le.8*epsilon(x), 'log without libm')
+    call check_lt(e, 8*epsilon(x), 'exp without libm', also=pm_fexp(-1.0e3_dp).le.0)
+    call check_lt(el, 8*epsilon(x), 'log without libm')
 
 ! Finished
     return
