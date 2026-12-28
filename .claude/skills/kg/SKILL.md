@@ -14,7 +14,7 @@ description: Read or sharpen the PEAKMOM knowledge graph (kg/). Use before any c
 | `src` | implements | `path` or `path#symbol` (symbol: word match, any case) |
 | `doc` | defined-in | `\label` in `docs/peakmom.tex` |
 | `uses` | depends-on | node ids |
-| `tests` | tested-by | node ids |
+| `tests` | tested-by | node ids; a `kernel/src` node needs one, or a suite that `uses` it |
 | `val` | | key numbers (orders, thresholds) |
 | `reuse` | | `true`: portable to EZMoM (RWG, nxRWG) |
 

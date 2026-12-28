@@ -6,7 +6,7 @@
   uses: [test.common, curved.entry, curved.far, curved.touch, curved.near.outer, curved.range,
          val.curved.ref]
 - id: test.curvedcb
-  is: curved point and plane-wave entries; prototype literals; finite differences; frozen vs forced
+  is: curved point and plane-wave entries; frozen literals; finite differences; frozen vs forced
   doc: [sec:cv-port, tab:cv-fcall]
   src: [kernel/test/test_curvedcb.f90]
   uses: [test.common, curved.point, curved.pw, val.curved.ref]

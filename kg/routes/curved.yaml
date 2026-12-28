@@ -6,11 +6,13 @@
   src: [kernel/src/pm_curved.f90#pm_cfamily, kernel/src/pm_curved.f90#pm_cfamily_set,
         kernel/src/pm_curved.f90#pm_cpoint]
   uses: [curved.proto.geom]
+  tests: [test.curved]
 - id: curved.classify
   is: class and gap ratio r (samples, projections) of a curved pair; limits of route.classify
   doc: [tab:cv-classes]
   src: [kernel/src/pm_curved.f90#pm_cclassify, kernel/src/pm_curved.f90#pm_ckind_near]
   uses: [route.classify, curved.family]
+  tests: [test.curved]
 - id: curved.entry
   is: curved tested pair; blocks zl, znl, zk, znk and identity terms; route by class
   doc: [sec:cv-port, tab:cv-entry]
@@ -49,6 +51,7 @@
         kernel/src/pm_curved.f90#pair_angle, kernel/src/pm_curved.f90#sector_cos,
         kernel/src/pm_curved.f90#edge_extent, kernel/src/pm_curved.f90#local_wedge]
   uses: [orders.frozen]
+  tests: [test.curved]
 - id: curved.near.frame
   is: nearest points of quadratic maps; centres; centred frame; Newton (restart, halving)
   doc: [sec:cv-near, tab:cv-fnear, eq:cv-newton]
@@ -61,12 +64,14 @@
   doc: [eq:cv-jdown, eq:cv-add]
   src: [kernel/src/pm_cnear.f90#pm_cnear_static]
   uses: [curved.near.frame, route.static, curved.proto.addback]
+  tests: [test.curved]
 - id: curved.near.series
   is: literal binomial series of R^n; potentials A, Phi, grad Phi, C of a near point
   doc: [eq:cv-potl, eq:cv-series, tab:cv-instr]
   val: {series_terms: 24, mild_q: 0.015, mild_terms: 19, remainder: "8 to 24; small T 20, 32; slim T' 20 to 28"}
   src: [kernel/src/pm_cnear.f90#pm_cnear_potentials, kernel/src/pm_cnear.f90#pm_cnear_monomials]
   uses: [curved.near.moments, curved.proto.series]
+  tests: [test.curved, test.cnear]
 - id: curved.near.graded
   is: plain sinh rule split at the nearest point; used where the series of R fails (moved mid nodes)
   doc: [eq:cv-valid, eq:cv-graded]
@@ -109,6 +114,7 @@
   src: [kernel/src/pm_curved.f90#pm_cfast_far, kernel/src/pm_curved.f90#pm_cfast_touch,
         kernel/src/pm_curved.f90#fast_d]
   uses: [orders.fast]
+  tests: [test.curved]
 - id: curved.speed
   is: lanes of 4; touching constant side out; rank-1 sums; SIMD; stack <= 0.6 MB; time per pair
   doc: [sec:cv-speed, tab:cv-speed, tab:cv-instr, tab:cv-time]
@@ -119,3 +125,4 @@
         kernel/src/pm_curved.f90#rule_lanes, kernel/src/pm_curved.f90#rule_weights,
         kernel/src/pm_cnear.f90#pm_cnear_static, kernel/src/pm_cnear.f90#lane_sums]
   uses: [curved.touch, curved.far, api.threads, build.cmake]
+  tests: [test.curved]

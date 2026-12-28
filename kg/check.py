@@ -1,6 +1,6 @@
 """Knowledge-graph check and query.
 
-    python3 kg/check.py              check every node and uses cycles; exit 1 on a fault
+    python3 kg/check.py              check every node, test links and uses cycles; exit 1 on a fault
     python3 kg/check.py --show ID    print a node, its edges and the nodes that point at it
 """
 import re
@@ -59,7 +59,7 @@ def check(root):
             used.add(path)
             if sym and not re.search(rf"\b{re.escape(sym)}\b", p.read_text(), re.I):
                 faults.append(f"{i}: src -> missing symbol {s}")
-    faults += cycles(nodes)
+    faults += untested(nodes) + cycles(nodes)
     for g in COVER:
         for p in sorted(root.glob(g)):
             r = p.relative_to(root).as_posix()
@@ -67,6 +67,14 @@ def check(root):
                 faults.append(f"{r}: no node names this file")
     faults += cites(root, labels)
     return faults
+
+
+def untested(nodes):
+    """Nodes of kernel/src with no tests edge that no suite (src in kernel/test) uses."""
+    names = lambda n, d: any(s.startswith(d) for s in n.get("src", []))
+    used = {j for n in nodes.values() if names(n, "kernel/test/test_") for j in n.get("uses", [])}
+    return [f"{i}: kernel/src node with no test" for i, n in nodes.items()
+            if names(n, "kernel/src/") and not n.get("tests") and i not in used]
 
 
 def cites(root, labels):
