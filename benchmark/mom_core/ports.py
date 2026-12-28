@@ -4,8 +4,10 @@ import copy
 import numpy as np
 
 import engine as en
+from basis import RT as RefRT
 from engine import K, L, NK, NL
-from faces import Face, _Set
+from faces import METAL, Face, _Set
+from geometry import CORNERS, NODES6, monomials
 from media import ETA0
 from sources import Source
 
@@ -121,19 +123,16 @@ def _self_pot(x, p, k, u0, n=16):
     nodes x (18,) at its own points y(u0), u0 (m, 2) on the closure: Piola (f dS = J fh du, div f dS = divh
     du), Duffy rules on the sub-triangles at u0 (sinh rule along the far edge).  The curved point entry is
     not finite there."""
-    from basis import RT as CRT
-    from geometry import NODES6, monomials
     c = np.linalg.solve(monomials(NODES6, 2), x.reshape(6, 3))
-    ref = np.array([[0., 0], [1, 0], [0, 1]])
     s, w = np.polynomial.legendre.leggauss(n)
     s, w = (s + 1)/2, w/2
-    rt = CRT(p)
+    rt = RefRT(p)
     A, Phi, C = (np.zeros((rt.nbf, 3, len(u0)), complex), np.zeros((rt.nbf, len(u0)), complex),
                  np.zeros((rt.nbf, 3, len(u0)), complex))
     for i, v in enumerate(u0):
         xo = monomials(v, 2) @ c
         for l in range(3):
-            r1, r2 = ref[l], ref[(l + 1) % 3]
+            r1, r2 = CORNERS[l], CORNERS[(l + 1) % 3]
             e = r2 - r1
             L2 = e @ e
             h = abs((r1 - v)[0]*e[1] - (r1 - v)[1]*e[0])/np.sqrt(L2)      # distance to the far edge
@@ -163,9 +162,6 @@ def _self_pot(x, p, k, u0, n=16):
     return A, Phi, C
 
 
-REF = np.array([[0., 0], [1, 0], [0, 1]])                     # vertices of the reference triangle
-
-
 class _CutEdge:
     """Cut edge u -> v of surface S: triangle left (u, v in its order: on the side n x t of the cut) and right."""
 
@@ -179,7 +175,7 @@ class _CutEdge:
 
     def ref(self, t, s):
         """Reference points in triangle t at s in (0, 1) from u to v."""
-        a, b = REF[self.S.T[t] == self.u], REF[self.S.T[t] == self.v]
+        a, b = CORNERS[self.S.T[t] == self.u], CORNERS[self.S.T[t] == self.v]
         return a + np.outer(s, b - a)
 
     def at(self, t, s):
@@ -188,7 +184,7 @@ class _CutEdge:
         if S.curved:
             ts = np.full(len(uv), t)
             J1, J2 = S.mesh.tangents(ts, uv)
-            d = (REF[S.T[t] == self.v] - REF[S.T[t] == self.u])[0]
+            d = (CORNERS[S.T[t] == self.v] - CORNERS[S.T[t] == self.u])[0]
             return S.mesh.y(ts[:1], uv)[0], d[0]*J1 + d[1]*J2, S.mesh.normal(ts, uv)
         a, d = S.P[self.u], S.P[self.v] - S.P[self.u]
         return a + np.outer(s, d), np.tile(d, (len(uv), 1)), np.tile(S.n[t], (len(uv), 1))
@@ -235,7 +231,8 @@ def sparams(Y, z0=50.0):
 
 
 class Ports:
-    """Port part of Model."""
+    """Port part of Model.  Needs: parts, sets, slots, t0, v0, _sub, _pair, _roww (core.py), _scol (sheets.py).  Gives:
+    port, network, current."""
 
     def _bind(self, g):
         """Cut of gap g: Gauss points x, weights w, tangents tan (a -> b), sides; sign: nu against t x n;
@@ -285,7 +282,7 @@ class Ports:
                 break
         else:
             raise ValueError('gap: no interface mesh line from a to b')
-        if not all(faces[i].type in ('PEC', 'GIBC') for i in label[hit]):
+        if not all(faces[i].type in METAL for i in label[hit]):
             raise ValueError('gap on metal faces')
         return f, S, faces, on, hit
 
@@ -300,7 +297,7 @@ class Ports:
                 own.setdefault(t, []).append((np.arange(i*g.ng, (i + 1)*g.ng), e.ref(t, r)))
         for j, v in enumerate((chain[0], chain[-1]) if S.curved else ()):       # end charges
             for t in np.flatnonzero((S.T == v).any(1)):
-                own.setdefault(t, []).append((np.array([len(edges)*g.ng + j]), REF[S.T[t] == v]))
+                own.setdefault(t, []).append((np.array([len(edges)*g.ng + j]), CORNERS[S.T[t] == v]))
         g.own = {self.t0[f] + t: tuple(map(np.concatenate, zip(*q))) for t, q in own.items()}
         g.x = np.concatenate([e.at(e.left, r)[0] for e in edges])
         tan = np.concatenate([e.at(e.left, r)[1] for e in edges])
@@ -341,12 +338,12 @@ class Ports:
                   + 1j/k*Vp*(q['Phi'][:, ng] - q['Phi'][:, ng + 1]))/ETA0
             pos = np.full(self.S.nt, -1)
             pos[tri] = np.arange(len(tri))
-            stri, scls, sdof = self.slots[r]
+            stri, sset, sdof = self.slots[r]
             cf = np.array([self._gap_coef(A, G, r, sg) for A in self.sets])
             if cf[:, [NL, NK]].any():
                 raise ValueError('gap with n x rows')
             fv = (pos[stri][:, None]*self.nbf + np.arange(self.nbf))
-            v = cf[scls, L][:, None]*Lf[fv] + cf[scls, K][:, None]*Kf[fv]
+            v = cf[sset, L][:, None]*Lf[fv] + cf[sset, K][:, None]*Kf[fv]
             en.scatter(b, sdof, -v)
             for c, (idx, fl, th) in g.cut.items():
                 A = self.sets[c]

@@ -39,14 +39,14 @@ def _in(v):
     return [_in(u) for u in v] if isinstance(v, list) else complex(v)
 
 
-def _zout(z):
+def law_out(z):
     """JSON of a face law: None, number, 2 x 2 or Stack."""
     if isinstance(z, mo.Stack):
         return dict(layers=_out(z.layers), back=z.back if z.back in (None, 'PEC') else _out(z.back), deembed=z.deembed)
     return None if z is None else _out(z)
 
 
-IFACE = ('PEN', 'PEC', 'PMC', 'GIBC')             # face types that join an interface (same region pair)
+IFACE = tuple(mo.IES)                             # face types that join an interface (same region pair)
 
 
 def _real(v):
@@ -55,7 +55,8 @@ def _real(v):
     return v.real if v.imag == 0 else v
 
 
-def _zin(z):
+def law_in(z):
+    """Face law of its JSON (law_out)."""
     if isinstance(z, dict):
         back = z['back'] if z['back'] in (None, 'PEC') else [c.real for c in _in(z['back'])]
         return mo.Stack([[c if i < 2 else c.real for i, c in enumerate(_in(L))] for L in z['layers']], back,
@@ -78,7 +79,7 @@ class Case:
             label.append(len(faces) + (np.zeros(S.nt, int) if lab is None else lab))
             if S.curved:
                 mid.append(S.mesh.nodes[:, 3:])
-            faces += [dict(type=F.type, plus=F.plus, minus=F.minus, ie=F.ie, alpha=F.alpha, law=_zout(F.law))
+            faces += [dict(type=F.type, plus=F.plus, minus=F.minus, ie=F.ie, alpha=F.alpha, law=law_out(F.law))
                       for F in fl]
             off += len(S.P)
         for i, F in enumerate(faces):
@@ -162,7 +163,7 @@ class Case:
                 S = en.flat(self.P, T, self.p)
             else:
                 S = en.curved(self.P, T, self.p, mid=self.mid[sel])
-            faces = [mo.Face(F['type'], F['plus'], F['minus'], F['ie'], F['alpha'], _zin(F['law']))
+            faces = [mo.Face(F['type'], F['plus'], F['minus'], F['ie'], F['alpha'], law_in(F['law']))
                      for F in (self.faces[g] for g in group)]
             if not any(F.type == 'PEN' for F in faces):
                 m.add(S, faces[0])

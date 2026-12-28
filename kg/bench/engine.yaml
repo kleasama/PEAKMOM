@@ -74,10 +74,11 @@
   tests: [bench.model_check]
   reuse: true
 - id: bench.forms
-  is: "registry: FORMS (type, law, placement, ie) -> set builder; ROWS row kind -> rows; new form: 1 entry"
-  val: "ie per type IES (PEN: PMCHWT, PS, CPS; GIBC two-port: PS); placement side, wall, sheet; law opaque, twoport; row kinds field, gram, sheet"
+  is: "registry: FORMS (type, law, placement, ie) -> set builder; ROWS row kind -> rows; new ie: 1 entry"
+  val: "ie per type IES (PEN: PMCHWT, PS, CPS; GIBC two-port: PS); placement side, wall, sheet; law opaque, twoport; row kinds field, gram, sheet; new face type: also set layouts (_interface, _film), METAL"
   doc: [sec:model, tab:types, tab:forms]
   src: [benchmark/mom_core/faces.py#FORMS, benchmark/mom_core/faces.py#_form, benchmark/mom_core/faces.py#IES,
+        benchmark/mom_core/faces.py#METAL, benchmark/mom_core/faces.py#_interface, benchmark/mom_core/ports.py#_cut_part,
         benchmark/mom_core/core.py#ROWS]
   uses: [bench.engine]
   tests: [bench.model_check]
@@ -187,7 +188,7 @@
   val: "STRIPE 64 MB; peak beside Z 0.05-0.16 Z (stored Z_M, 3-5 Z); Z equal to 1e-15; closed sheet: blocks of a quarter stripe, 2 stripes; both terms in one region: row stripes, dense"
   doc: [sec:impedance, eq:ibcP, eq:npsheet, tab:stripekind]
   src: [benchmark/mom_core/core.py#fill, benchmark/mom_core/core.py#_stripes, benchmark/mom_core/core.py#_fill_rows, benchmark/mom_core/core.py#_fill_columns,
-        benchmark/mom_core/sheets.py#_project, benchmark/mom_core/sheets.py#_npsheet,
+        benchmark/mom_core/sheets.py#_project, benchmark/mom_core/sheets.py#_npsheet, benchmark/mom_core/sheets.py#_npsheet_direct,
         benchmark/mom_core/engine.py#fill, benchmark/mom_core/engine.c#pmb_fill]
   uses: [bench.impedance, bench.engine]
   tests: [bench.model_check, bench.engine_check]
