@@ -1,6 +1,7 @@
 """Every gateway against an installed PEAKMOM (cmake --install tree or unpacked release):
 C, C++, Fortran (find_package and pkg-config), Python, Octave (build_mex, plate, curved).
 Usage: gateways.py PREFIX [--cache CMakeCache.txt]; compilers from the cache, else FC, CC, CXX.
+Runs on a copy: the package stays as installed.
 Exit 1 if a gateway fails; Octave is skipped if octave-cli is absent."""
 import argparse
 import os
@@ -70,9 +71,15 @@ def main():
     ap.add_argument('prefix')
     ap.add_argument('--cache')
     a = ap.parse_args()
-    prefix = os.path.abspath(a.prefix)
-    share = os.path.join(prefix, 'share', 'peakmom')
     comp = cache_compilers(a.cache) if a.cache else []
+    with tempfile.TemporaryDirectory() as tmp:
+        prefix = shutil.copytree(a.prefix, os.path.join(tmp, 'peakmom'), symlinks=True)
+        sys.exit(1 if failed(prefix, comp) else 0)
+
+
+def failed(prefix, comp):
+    """Run every gateway; the number that fail."""
+    share = os.path.join(prefix, 'share', 'peakmom')
     fails = 0
     for name, (ok, out) in (('C, C++, Fortran', compiled(prefix, share, comp)),
                             ('Python', python(prefix, share)),
@@ -81,7 +88,7 @@ def main():
         if ok is False:
             fails += 1
             print(out[-3000:])
-    sys.exit(1 if fails else 0)
+    return fails
 
 
 if __name__ == '__main__':
