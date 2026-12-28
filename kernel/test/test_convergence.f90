@@ -1,7 +1,8 @@
 ! Convergence and limits: the moments of order p - 1 as contractions of those of order p
 ! for every pair class, the point potentials and the plane-wave moments; the static limit
 ! k -> 0 of A and C against its closed forms; M(-conj k) = conj M(k) at strong loss and
-! gain; the default orders against order 32 for every pair class; caller tables of order
+! gain; the default orders against order 32 for every pair class and for far pairs of
+! orders 2 and 3; a near pair at high |k| against its parts; caller tables of order
 ! 2 and 3 with 20 and 13 functions.  Runs the checks named on the command line.
 
 program test_convergence
@@ -50,6 +51,10 @@ contains
       call default_vs_32((2.4_dp, 0.0_dp), '2.4')
       call default_vs_32((2.0_dp, 4.0_dp), '2 + 4i')
       call default_vs_32((2.0_dp, -4.0_dp), '2 - 4i')
+    case ('far_orders')
+      call far_orders()
+    case ('near_split')
+      call near_split()
     case ('near_plateau')
       call near_plateau()
     case ('static')
@@ -156,6 +161,81 @@ contains
 ! Finished
     return
   end subroutine default_vs_32
+
+
+!=========================================================================================
+! A pair of diameter 1 at a distance of a quarter of it, orders 2 and 3, k = 1: A, B, C
+! and D of the default degrees within 1e-7 of order 32 (moments cancel in the blocks: a
+! tenth of the target).
+
+  subroutine far_orders()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: t(9) = [0.0_dp, 0.0_dp, 0.0_dp, -0.44_dp, 0.1_dp, 0.24_dp, &
+         0.49_dp, -0.14_dp, -0.05_dp]
+    real(dp), parameter :: v(9) = [0.06_dp, 0.28_dp, -0.35_dp, 0.29_dp, 0.12_dp, &
+         0.61_dp, 0.27_dp, 0.17_dp, 0.11_dp]
+    complex(c_double_complex) :: r(10, 10, 8), x(10, 10, 8)
+    real(dp) :: e
+    integer :: p, m, f, st, st2
+
+    do p = 2, 3
+      m = (p + 1)*(p + 2)/2
+      call moments(t, v, p, (1.0_dp, 0.0_dp), 15, 32, r, st)
+      call moments(t, v, p, (1.0_dp, 0.0_dp), 15, 0, x, st2)
+      e = 0
+      do f = 1, 4
+        e = max(e, maxval(abs(x(1:m, 1:m, fam(1, f):fam(2, f)) - &
+             r(1:m, 1:m, fam(1, f):fam(2, f))))/ &
+             maxval(abs(r(1:m, 1:m, fam(1, f):fam(2, f)))))
+      end do
+      call check(st.eq.0 .and. st2.eq.0 .and. e.le.0.1_dp*bound, 'far pair at '// &
+           'order '//achar(48 + p)//': default degrees within 1e-7 of order 32')
+    end do
+
+! Finished
+    return
+  end subroutine far_orders
+
+
+!=========================================================================================
+! A and C of a near pair of diameter 1 at k = 24, within 1e-7 of the sum over the 4
+! congruent sub-triangles of T': |k| diam half as large, another remainder rule.
+
+  subroutine near_split()
+    implicit none
+
+! Local variables
+    complex(dp), parameter :: k = (24.0_dp, 0.0_dp)
+    real(dp), parameter :: t(9) = [0.0_dp, 0.0_dp, 0.0_dp, 0.085_dp, 0.607_dp, &
+         -0.167_dp, 0.758_dp, 0.394_dp, -0.519_dp]
+    real(dp), parameter :: v(9) = [0.755_dp, 0.402_dp, -0.519_dp, 1.223_dp, 0.785_dp, &
+         -0.866_dp, 1.61_dp, 0.477_dp, -1.032_dp]
+! Barycentric coordinates of the vertices of the sub-triangles.
+    real(dp), parameter :: b(3, 3, 4) = 0.5_dp*reshape([2, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, &
+         0, 0, 2, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0, 2, 0, 1, 1, 1, 0, 1, 1, 1, 0], &
+         [3, 3, 4])
+    complex(c_double_complex) :: x(10, 10, 8), y(10, 10, 8)
+    complex(dp) :: a(3, 3), c(3, 3)
+    integer :: i, st, st2
+
+    call moments(t, v, 1, k, 5, 0, x, st)
+    a = 0
+    c = 0
+    do i = 1, 4
+      call moments(t, [matmul(tri(v), b(:, :, i))], 1, k, 5, 0, y, st2)
+      st = st + st2
+      a = a + matmul(y(1:3, 1:3, 1), transpose(b(:, :, i)))
+      c = c + matmul(y(1:3, 1:3, 5), transpose(b(:, :, i)))
+    end do
+    call check(st.eq.0 .and. max(maxval(abs(a - x(1:3, 1:3, 1))), &
+         maxval(abs(c - x(1:3, 1:3, 5)))/abs(k)).le.0.1_dp*bound* &
+         maxval(abs(a)), 'near pair, k = 24: sum over 4 sub-triangles')
+
+! Finished
+    return
+  end subroutine near_split
 
 
 !=========================================================================================

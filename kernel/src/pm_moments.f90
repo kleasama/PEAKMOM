@@ -58,26 +58,32 @@ module pm_moments
 !   frz_near(band)           Gauss order of the near triangle route at distance/diam
 !                            >= frz_rclose; frz_nedge below
 !   frz_nedge, frz_point     Gauss order of the near edge and point routes
-!   frz_self, _edge, _vertex touching order by shared vertices 3, 2, 1; frz_narrow if
-!                            the wedge angle is below frz_angle degrees
-!   frz_rem(band)            near remainder rule degree
-!   frz_far(band, col)       far rule degree
+!   frz_self, _edge, _vertex(p)  touching order by shared vertices 3, 2, 1
+!   frz_rem(band, p)         near remainder rule degree; above 40: 40 less, on 4
+!                            congruent sub-triangles of T'
+!   frz_far(band, col, p)    far rule degree; lossy k: band >= frz_lossy
 !   frz_fedge(band)          far edge rule degree (nL sums edge terms that cancel)
+!   add_*(p)                 added at order p; far edge degree caps at 40
 ! band = 1 + count(|k| diam > frz_kd); col = 1 + count(distance/diam >= frz_r).
   integer, parameter :: frz_near(6) = [10, 10, 10, 12, 12, 12]
   integer, parameter :: frz_nedge = 12, frz_point = 12
   real(dp), parameter :: frz_rclose = 0.01_dp
-  integer, parameter :: frz_self = 10, frz_edge = 16, frz_vertex = 10, frz_narrow = 28
-  real(dp), parameter :: frz_angle = 20.0_dp
-! Degrees per radian.
-  real(dp), parameter :: deg_rad = 57.295779513082320877_dp
+  integer, parameter :: frz_self = 10, frz_edge = 16, frz_vertex(3) = [10, 12, 14]
   real(dp), parameter :: frz_kd(5) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 16.0_dp]
-  integer, parameter :: frz_rem(6) = [6, 8, 10, 14, 22, 40]
+  integer, parameter :: frz_rem(6, 3) = reshape([6, 8, 10, 17, 32, 66, &
+       10, 12, 14, 21, 36, 70, 14, 16, 18, 25, 66, 74], [6, 3])
   real(dp), parameter :: frz_r(6) = [0.35_dp, 0.5_dp, 0.75_dp, 1.0_dp, 1.5_dp, 3.0_dp]
-  integer, parameter :: frz_far(6, 7) = reshape([24, 24, 24, 26, 28, 28, &
-       17, 17, 18, 18, 24, 28, 13, 13, 14, 17, 24, 28, 10, 12, 12, 17, 24, 28, &
-       9, 9, 10, 17, 24, 28, 8, 8, 10, 17, 24, 28, 5, 6, 10, 17, 24, 28], [6, 7])
-  integer, parameter :: frz_fedge(6) = [24, 24, 24, 24, 28, 32]
+  integer, parameter :: frz_far(6, 7, 3) = reshape([ &
+       26, 26, 26, 28, 32, 34, 20, 20, 20, 22, 24, 28, 14, 14, 17, 18, 24, 28, &
+       10, 12, 12, 17, 24, 28, 9, 9, 10, 17, 24, 28, 8, 8, 10, 17, 24, 28, &
+       5, 6, 10, 17, 24, 28, 30, 30, 30, 30, 32, 34, 22, 22, 22, 24, 24, 28, &
+       17, 17, 18, 20, 24, 28, 13, 13, 14, 17, 24, 28, 12, 12, 12, 17, 24, 28, &
+       10, 10, 12, 17, 24, 28, 8, 8, 10, 17, 24, 28, 36, 36, 36, 36, 36, 36, &
+       26, 26, 26, 26, 28, 30, 20, 20, 20, 22, 24, 30, 17, 17, 17, 17, 24, 30, &
+       14, 14, 14, 17, 24, 30, 13, 13, 13, 17, 24, 30, 10, 10, 12, 17, 24, 30], [6, 7, 3])
+  integer, parameter :: frz_fedge(6) = [28, 28, 28, 32, 32, 36]
+  integer, parameter :: add_fedge(3) = [0, 8, 16]
+  integer, parameter :: add_near(3) = [0, 0, 4], frz_lossy = 3
 ! Routes of route_order.
   integer, parameter :: route_near = 1, route_rem = 2, route_point = 3, route_nedge = 4
 ! Far from distance/diameter far_ratio; bounding-sphere gap from far_sphere; vertices
@@ -91,7 +97,7 @@ module pm_moments
   real(dp), parameter :: max_kdiam = 1.0e8_dp
 
 ! Type definitions
-! order: 0 frozen table, > 0 that order on every route.
+! order: 0 frozen table, > 0 that order on every route but the near remainder.
   type pm_opts
     integer :: order = 0
   end type pm_opts
@@ -177,12 +183,14 @@ contains
 ! Status: invalid if kabs dm > max_kdiam; degenerate if snapping merges two vertices.
 
   pure subroutine pm_classify(pt0, ps0, dm, kabs, opts, tsum, ssum, trad, srad, pc, &
-       status)
+       status, p, lossy)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt0(3, 3), ps0(3, 3), tsum(3), ssum(3)
     real(dp), value :: dm, kabs, trad, srad
+    integer, value :: p
+    logical, value :: lossy
     type(pm_opts), intent(in) :: opts
     type(pm_pair), intent(out) :: pc
     integer, intent(out) :: status
@@ -213,7 +221,7 @@ contains
       if (pc%nsh.eq.0) pc%r = tri_dist(pc%pt, pc%ps)/dm
     end if
     if (pc%nsh.eq.0) then
-      pc%deg = far_degree(opts, kabs*dm, pc%r)
+      pc%deg = far_degree(opts, kabs*dm, pc%r, p, lossy)
       if (pc%r.ge.far_ratio) pc%kind = pm_kind_far
     else
       pc%kind = pm_kind_touch
@@ -259,7 +267,7 @@ contains
       cs0(l) = ps0(l, 1) + ps0(l, 2) + ps0(l, 3)
     end do
     call pm_classify(pt0, ps0, max(dm, d2), abs(k), opts, ct0, cs0, tri_radius(pt0), &
-         tri_radius(ps0), pc, status)
+         tri_radius(ps0), pc, status, p, abs(aimag(k)).gt.0)
     if (status.ne.pm_status_ok) return
     call pm_pair_moments(pc, p, k, parts, opts, a, b, c, d, status, g, with_g)
 
@@ -312,10 +320,10 @@ contains
       if (wg) g(:, 1:m, 1:m) = g1(:, 1:m, 1:m)
     else if ((wa .or. wc) .and. pc%nsh.eq.0) then
       call pm_near_tri(pc%pt, pc%ps, p, k, &
-           route_order(opts, merge(route_near, route_nedge, pc%r.ge.frz_rclose), kd), &
-           route_order(opts, route_rem, kd), wc, a, c)
+           route_order(opts, merge(route_near, route_nedge, pc%r.ge.frz_rclose), kd, p), &
+           route_order(opts, route_rem, kd, p), wc, a, c)
     else if (wa .or. wc) then
-      call pm_touch_tri(pc%pt, pc%ps, p, k, touch_order(opts, pc%pt, pc%ps), wc, a, c)
+      call pm_touch_tri(pc%pt, pc%ps, p, k, touch_order(opts, pc%pt, pc%ps, p), wc, a, c)
     end if
     do l = 1, 3
       if (iand(parts, pm_mom_b).ne.0 .and. .not.wg) then
@@ -366,12 +374,12 @@ contains
 ! Near triangle, near edge, remainder, point order at |k| diam kd: opts%order if
 ! positive (not the remainder), else the frozen table.
 
-  pure integer function route_order(opts, route, kd)
+  pure integer function route_order(opts, route, kd, p)
     implicit none
 
 ! Parameters
     type(pm_opts), intent(in) :: opts
-    integer, value :: route
+    integer, value :: route, p
     real(dp), value :: kd
 
 ! Local variables
@@ -382,11 +390,11 @@ contains
     band = count(kd.gt.frz_kd) + 1
     select case (route)
     case (route_near)
-      route_order = frz_near(band)
+      route_order = frz_near(band) + add_near(p)
     case (route_nedge)
-      route_order = frz_nedge
+      route_order = frz_nedge + add_near(p)
     case (route_rem)
-      route_order = frz_rem(band)
+      route_order = frz_rem(band, p)
     case default
       route_order = frz_point
     end select
@@ -440,19 +448,25 @@ contains
 ! Far degree at |k| diam kd, distance ratio r: opts%order if positive, else frz_far;
 ! r < 0: far edge, frz_fedge.
 
-  pure integer function far_degree(opts, kd, r)
+  pure integer function far_degree(opts, kd, r, p, lossy)
     implicit none
 
 ! Parameters
     type(pm_opts), intent(in) :: opts
     real(dp), value :: kd, r
+    integer, value :: p
+    logical, value :: lossy
+
+! Local variables
+    integer :: band
 
     far_degree = opts%order
     if (opts%order.gt.0) return
     if (r.lt.0) then
-      far_degree = frz_fedge(count(kd.gt.frz_kd) + 1)
+      far_degree = min(frz_fedge(count(kd.gt.frz_kd) + 1) + add_fedge(p), 40)
     else
-      far_degree = frz_far(count(kd.gt.frz_kd) + 1, count(r.ge.frz_r) + 1)
+      band = max(count(kd.gt.frz_kd) + 1, merge(frz_lossy, 1, lossy))
+      far_degree = frz_far(band, count(r.ge.frz_r) + 1, p)
     end if
 
 ! Finished
@@ -462,89 +476,31 @@ contains
 
 !=========================================================================================
 ! Touching order of pt, ps (shared vertices exactly equal): opts%order if positive; else
-! frz_self, or frz_edge, frz_vertex unless the wedge angle is below frz_angle
-! (frz_narrow).  Common edge: face angle (180 flat).  Common vertex: least angle between
-! edge rays, between ray and its projection on the other plane (if inside the other
-! cone), 0 if the planes' line enters both cones.
+! frz_self, frz_edge, frz_vertex by the number of shared vertices.
 
-  pure integer function touch_order(opts, pt, ps)
+  pure integer function touch_order(opts, pt, ps, p)
     implicit none
 
 ! Parameters
     type(pm_opts), intent(in) :: opts
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
+    integer, value :: p
 
 ! Local variables
-    real(dp) :: r(3, 2, 2), nrm(3, 2), e(3), x(3), y(3), t(3), a
-    integer :: i, j, l, m, s, ij(2, 3)
+    integer :: i, j, l
 
     touch_order = opts%order
     if (opts%order.gt.0) return
     l = 0
     do i = 1, 3
       do j = 1, 3
-        if (dist2(pt(:, i), ps(:, j)).le.0.0_dp) then
-          l = l + 1
-          ij(:, l) = [i, j]
-        end if
+        if (dist2(pt(:, i), ps(:, j)).le.0.0_dp) l = l + 1
       end do
     end do
-    touch_order = frz_self
-    if (l.ge.3) return
-    a = huge(a)
-    if (l.eq.2) then
-      touch_order = frz_edge
-      e = pt(:, ij(1, 2)) - pt(:, ij(1, 1))
-      x = pt(:, 6 - ij(1, 1) - ij(1, 2)) - pt(:, ij(1, 1))
-      y = ps(:, 6 - ij(2, 1) - ij(2, 2)) - pt(:, ij(1, 1))
-      a = ang(x - dot_product(x, e)/dot_product(e, e)*e, &
-           y - dot_product(y, e)/dot_product(e, e)*e)
-    else
-      touch_order = frz_vertex
-      do m = 1, 2
-        r(:, m, 1) = pt(:, mod(ij(1, 1) + m - 1, 3) + 1) - pt(:, ij(1, 1))
-        r(:, m, 2) = ps(:, mod(ij(2, 1) + m - 1, 3) + 1) - ps(:, ij(2, 1))
-      end do
-      nrm(:, 1) = cross3(r(:, 1, 1), r(:, 2, 1))
-      nrm(:, 2) = cross3(r(:, 1, 2), r(:, 2, 2))
-      do s = 1, 2
-        do i = 1, 2
-          a = min(a, ang(r(:, i, 1), r(:, s, 2)))
-          x = nrm(:, 3 - s)
-          t = r(:, i, s) - dot_product(r(:, i, s), x)/dot_product(x, x)*x
-          if (cone(t, r(:, :, 3 - s))) a = min(a, ang(r(:, i, s), t))
-        end do
-      end do
-      t = cross3(nrm(:, 1), nrm(:, 2))
-      if (dot_product(t, t).gt.1.0e-24_dp*dot_product(nrm(:, 1), nrm(:, 1))* &
-           dot_product(nrm(:, 2), nrm(:, 2))) then
-        if (cone(t, r(:, :, 1)) .and. cone(t, r(:, :, 2)) .or. &
-             cone(-t, r(:, :, 1)) .and. cone(-t, r(:, :, 2))) a = 0
-      end if
-    end if
-    if (a.lt.frz_angle) touch_order = frz_narrow
+    touch_order = merge(frz_vertex(p), merge(frz_edge, frz_self, l.eq.2), l.eq.1)
 
 ! Finished
     return
-
-  contains
-
-    ! Degrees between u, v.
-    pure real(dp) function ang(u, v)
-      real(dp), intent(in) :: u(3), v(3)
-
-      ang = acos(max(-1.0_dp, min(1.0_dp, dot_product(u, v)/norm2(u)/norm2(v))))*deg_rad
-    end function ang
-
-    ! True if v in cone of rays w (both coefficients >= 0).
-    pure logical function cone(v, w)
-      real(dp), intent(in) :: v(3), w(3, 2)
-
-      cone = dot_product(w(:, 2), w(:, 2))*dot_product(w(:, 1), v) - &
-           dot_product(w(:, 1), w(:, 2))*dot_product(w(:, 2), v).ge.0.0_dp .and. &
-           dot_product(w(:, 1), w(:, 1))*dot_product(w(:, 2), v) - &
-           dot_product(w(:, 1), w(:, 2))*dot_product(w(:, 1), v).ge.0.0_dp
-    end function cone
   end function touch_order
 
 
@@ -577,15 +533,15 @@ contains
     dm = max(tri_diam(pt), tri_diam(ps))
     kd = abs(k)*dm
     if (touch) then
-      call pm_touch_edge(pt, l, ps, p, k, touch_order(opts, pt, ps), b)
+      call pm_touch_edge(pt, l, ps, p, k, touch_order(opts, pt, ps, p), b)
       return
     end if
     r = seg_tri_dist(ea, eb, ps)/dm
     if (r.lt.far_ratio) then
-      call pm_near_edge(pt, l, ps, p, k, route_order(opts, route_nedge, kd), &
-           route_order(opts, route_rem, kd), b)
+      call pm_near_edge(pt, l, ps, p, k, route_order(opts, route_nedge, kd, p), &
+           route_order(opts, route_rem, kd, p), b)
     else
-      call pm_far_edge(pt, l, ps, p, k, far_degree(opts, kd, -1.0_dp), b)
+      call pm_far_edge(pt, l, ps, p, k, far_degree(opts, kd, -1.0_dp, p, .false.), b)
     end if
 
 ! Finished
@@ -617,7 +573,7 @@ contains
     if (.not.all(ieee_is_finite(pts))) return
     m = (p + 1)*(p + 2)/2
     np = size(pts, 2)
-    n = route_order(opts, route_point, 0.0_dp)
+    n = route_order(opts, route_point, 0.0_dp, 1)
     o = ps0(:, 1)
     do i = 1, 3
       ps(:, i) = ps0(:, i) - o

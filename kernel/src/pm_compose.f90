@@ -173,7 +173,7 @@ contains
     ka = abs(k)
     if (iand(ops, pm_op_l + pm_op_nl).ne.0 .and. .not.(ka.gt.0.0_dp)) return
     call pm_classify(pt, ps, max(ft%dm, fs%dm), ka, opts, ft%csum, fs%csum, ft%rad, &
-         fs%rad, pc, status)
+         fs%rad, pc, status, ft%p, abs(aimag(k)).gt.0)
     if (status.ne.pm_status_ok) return
     if (pc%kind.eq.pm_kind_far) then
       parts = merge(pm_mom_a + pm_mom_c, pm_mom_a, iand(ops, 14).ne.0)

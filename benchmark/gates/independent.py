@@ -2,7 +2,7 @@
 
     python independent.py [--n 2] [--kd 3] [--seed 1] [--target 1e-6]
 
-Random RWG pairs, good and fair shapes, classes edge, vertex, near, close and far of accuracy.py.  Reference L
+Random RWG pairs, good and fair shapes, classes edge, vertex, near, close and far-0.5 of accuracy.py.  Reference L
 from the A moments by coordinate maps only (no singularity subtraction): it shares no code with the kernel.  Kept
 only if two reference resolutions agree within target/10.  Exit 1: a kept pair above target.
 """
@@ -18,7 +18,7 @@ import accuracy as acc
 import reference as ref
 
 pm = acc.pm
-CLASSES = ('edge', 'vertex', 'near', 'close', 'far')
+CLASSES = ('edge', 'vertex', 'near', 'close', 'far-0.5')
 
 
 def tables(P):
@@ -53,8 +53,7 @@ if __name__ == '__main__':
     for cls in CLASSES:
         for i in range(a.n):
             shape = ('good', 'fair')[i % 2]
-            T = acc.tri(rng, shape)
-            S = acc.partner(rng, cls, T, shape)
+            T, S = acc.draw(rng, cls, shape)
             dm = max(np.linalg.norm(P[j] - P[l]) for P in (T, S) for j in range(3) for l in range(3))
             for kd in (float(x) for x in a.kd.split(',')):
                 k = kd/dm

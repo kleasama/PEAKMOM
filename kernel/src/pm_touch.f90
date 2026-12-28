@@ -2,8 +2,8 @@
 ! g = e^(ikR)/(4 pi R).
 !   Pyramid maps x - y = t zp, zp on a face of the pair: the Jacobian cancels 1/R and
 !     (x - y).n'/R^3; radial t integrals exact via Legendre moments of e^(i kap t).
-!   Face levels: panelled Gauss-Legendre, sinh-mapped about the closest approach of the
-!     face to 0, split at kinks (where the closest point one level below changes edge).
+!   Face levels: panelled Gauss-Legendre; one sinh map for each near branch point of the
+!     integrand (add_point, add_line, add_turn), cut midway between them (level_rule).
 !   Inner level: shapes exact against kernel moments.
 
 module pm_touch
@@ -27,11 +27,11 @@ module pm_touch
   public :: pm_touch_edge
 
 ! Constant definitions
-! Max base order, oscillation points per panel, level points (five pieces, halved), inner
+! Max base order, oscillation points per panel, level points (at most 8 pieces), inner
 ! strip points.
   integer, parameter :: max_order = 32
   integer, parameter :: max_extra = 16
-  integer, parameter :: max_gauss = 10*pm_sinh_interval
+  integer, parameter :: max_gauss = 8*pm_sinh_interval
   integer, parameter :: strip = 8
   integer, parameter :: max_lagrange = 7
   integer, parameter :: max_simplex = 12
@@ -39,10 +39,10 @@ module pm_touch
   integer, parameter :: max_legendre = 8
   ! Taylor t-moments for real k up to kap_tay (tch_ntay terms: tail < 1e-16).
   real(dp), parameter :: kap_tay = 3.0_dp
-  ! Near tests d < size/2: ties go to graded rule (sweep, segment), plain rule (patches).
-  real(dp), parameter :: near_on = 0.5_dp + 1.0e-12_dp, near_off = 0.5_dp - 1.0e-12_dp
+  ! Inner level: sinh map if d < size/2, ties too; foot of 0 at most foot_tol off a ray.
+  real(dp), parameter :: near_on = 0.5_dp + 1.0e-12_dp
   real(dp), parameter :: min_width = 1.0e-15_dp
-  real(dp), parameter :: brk_eps = 1.0e-6_dp
+  real(dp), parameter :: foot_tol = 0.05_dp
   real(dp), parameter :: par_eps = 1.0e-8_dp
   real(dp), parameter :: bary1(3) = [1.0_dp, 0.0_dp, 0.0_dp]
   real(dp), parameter :: bary2(3) = [0.0_dp, 1.0_dp, 0.0_dp]
@@ -64,6 +64,10 @@ module pm_touch
        2.2546897546897547e-07_dp, 2.0876756987868100e-08_dp, 1.7664948220503776e-09_dp, &
        1.3764894717275670e-10_dp, 9.9413128513657610e-12_dp, 6.6912682653423392e-13_dp, &
        4.2171858815182813e-14_dp, 2.4990731149737960e-15_dp]
+
+  ! Features farther than near_f are smooth; a map covers a feature farther from [0, 1]
+  ! than cover x its separation.
+  real(dp), parameter :: near_f = 0.5_dp, cover = 1.0_dp
 
 ! Type definitions
   type pair_tables
@@ -364,12 +368,10 @@ contains
 
 !=========================================================================================
 ! Adds face f to acc (A), ccc (C): alpha-side shapes (outer o only) times inner sums
-! against beta-side shapes.  o, th rules: panelled Gauss-Legendre, sinh-mapped about
-! closest approach of face image to 0; if near, split at kinks (inner-ray closest point
-! leaves an end).  Each piece about nearest of: that approach, kinks, min distance of
-! far end v = ln (near ridge crossing far end when triangles run side by side; width =
-! distance over end speed).  Inner v: beta-side shapes polynomial, exact against kernel
-! v-moments on the same rule.
+! against beta-side shapes.  o, th rules: level_rule about the branch points of the
+! levels below: ends of the inner rays, and their lines where the foot of 0 is on the
+! ray.  Inner v: beta-side shapes polynomial, exact against kernel v-moments on the same
+! rule.
 
   pure subroutine add_face(c, f, acc, ccc)
     implicit none
@@ -385,9 +387,8 @@ contains
     real(dp) :: sv(max_gauss), wv(max_gauss), bl(3, max_points)
     real(dp) :: na(pm_max_shapes, max_points), cf(0:3, pm_max_shapes, max_points)
     real(dp) :: ca(3), cb0(3), cb3(3), pz(3), dz(3), zp(3), b0(3), b1(3)
-    real(dp) :: rz(strip), zn(strip), ww(strip), vv(strip), ve(strip), brk(4), hb(4)
-    real(dp) :: o, s0, v0, d, rate, ln, vs, dzn, z33, z34, te, he, re
-    logical :: on
+    real(dp) :: rz(strip), zn(strip), ww(strip), vv(strip), ve(strip), fc(8), fh(8)
+    real(dp) :: o, d, ln, vs, dzn
     complex(dp) :: va(pm_max_shapes, max_points), vc(pm_max_shapes, max_points)
     complex(dp) :: ma(strip, max_lagrange), mc(strip, max_lagrange)
     complex(dp) :: mv(0:3, max_lagrange), mcv(0:3, max_lagrange)
@@ -409,44 +410,23 @@ contains
     no = 1
     so(1) = 0
     wo(1) = 1
-    z33 = dot_product(f%z3, f%z3)
-    z34 = dot_product(f%z3, f%z4)
-    nb = 0
     select case (f%kout)
     case (2)
-      call closest_patch(f%z0, f%z1, f%z3, f%lcol.eq.1, s0, v0, d, e)
-      if (e.eq.2 .or. e.eq.4) then
-        rate = norm2(f%z1)
-      else if (e.eq.3 .and. f%lcol.eq.1) then
-        rate = norm2(f%z1 - f%z3)
-      else
-        rate = norm2(f%z1 - dot_product(f%z1, f%z3)/z33*f%z3)
-      end if
-      on = d.lt.near_off*max(norm2(f%z1), norm2(f%z3))
-      ! Kinks: inner-ray closest point leaves v = 0 or v = 1 - lcol o.
-      if (on) then
-        call add_breaks(0.0_dp, dot_product(f%z1, f%z3), dot_product(f%z0, f%z3), nb, brk)
-        call add_breaks(0.0_dp, f%lcol*z33 - dot_product(f%z1, f%z3), &
-             -dot_product(f%z0, f%z3) - z33, nb, brk)
-      end if
-      dz = f%z1 - f%lcol*f%z3
-      re = max(norm2(dz), min_width*norm2(f%z1))
-      te = -dot_product(f%z0 + f%z3, dz)/max(dot_product(dz, dz), tiny(1.0_dp))
-      te = min(max(te, 0.0_dp), 1.0_dp)
-      he = norm2(f%z0 + f%z3 + te*dz)/re
-      do kk = 1, nb
-        ln = 1 - f%lcol*brk(kk)
-        pz = f%z0 + brk(kk)*f%z1
-        hb(kk) = merge(norm2(pz + ln*f%z3)/re, huge(1.0_dp), &
-             -dot_product(pz, f%z3).gt.0.5_dp*ln*z33)
-      end do
-      call face_rule(c, 1.0_dp, s0, max(d/max(rate, min_width*norm2(f%z1)), min_width), &
-           on, .false., norm2(f%z1), nb, brk, so, wo, no, te, he, hb)
+      ! Ends v = 0, v = 1 - lcol o of the inner ray; its line if the foot is on it.
+      nb = 0
+      call add_point(f%z0, f%z1, nb, fc, fh)
+      call add_point(f%z0 + f%z3, f%z1 - f%lcol*f%z3, nb, fc, fh)
+      call add_line(f%z0, f%z1, f%z3, 1.0_dp, real(f%lcol, dp), nb, fc, fh)
+      call level_rule(c, c%n, norm2(f%z1), nb, fc, fh, so, wo, no)
     case (3)
-      call closest_sweep(f%z0, f%z1, f%z3, f%z3 + f%z4, s0, d)
-      call face_rule(c, 1.0_dp, s0, max(d/norm2(f%z1), min_width), &
-           d.lt.near_on*max(norm2(f%z1), norm2(f%z3), norm2(f%z3 + f%z4)), .false., &
-           norm2(f%z1), 0, brk, so, wo, no)
+      nb = 0
+      call add_line(f%z0, f%z1, f%z3, 1.0_dp, 0.0_dp, nb, fc, fh)
+      call add_line(f%z0, f%z1, f%z3 + f%z4, 1.0_dp, 0.0_dp, nb, fc, fh)
+      call add_line(f%z0 + f%z3, f%z1, f%z4, 1.0_dp, 0.0_dp, nb, fc, fh)
+      call add_point(f%z0, f%z1, nb, fc, fh)
+      call add_point(f%z0 + f%z3, f%z1, nb, fc, fh)
+      call add_point(f%z0 + f%z3 + f%z4, f%z1, nb, fc, fh)
+      call level_rule(c, c%n, norm2(f%z1), nb, fc, fh, so, wo, no)
     end select
 
     ! ca1 = 0: alpha-side shapes fixed; va, vc sum all outer nodes.
@@ -469,28 +449,10 @@ contains
       sm(1) = 0
       wm(1) = 1
       if (f%kmid.eq.1) then
-        call closest_patch(pz, f%z3, f%z3 + f%z4, .true., s0, v0, d, e)
-        rate = max(s0 + v0, 1.0e-3_dp)*norm2(f%z4)
-        on = d.lt.near_off*max(norm2(f%z3), norm2(f%z3 + f%z4))
-        ! Kinks: closest point of inner ray z3 + th z4 leaves v = 0 or v = ln.
         nb = 0
-        if (on) then
-          call add_breaks(0.0_dp, dot_product(pz, f%z4), dot_product(pz, f%z3), nb, brk)
-          call add_breaks(ln*dot_product(f%z4, f%z4), 2*ln*z34 + dot_product(pz, f%z4), &
-               ln*z33 + dot_product(pz, f%z3), nb, brk)
-        end if
-        re = ln*max(norm2(f%z4), min_width*norm2(f%z3))
-        te = -dot_product(pz + ln*f%z3, f%z4)/max(ln*dot_product(f%z4, f%z4), &
-             tiny(1.0_dp))
-        te = min(max(te, 0.0_dp), 1.0_dp)
-        he = norm2(pz + ln*(f%z3 + te*f%z4))/re
-        do kk = 1, nb
-          dz = f%z3 + brk(kk)*f%z4
-          hb(kk) = merge(norm2(pz + ln*dz)/re, huge(1.0_dp), &
-               -dot_product(pz, dz).gt.0.5_dp*ln*dot_product(dz, dz))
-        end do
-        call face_rule(c, 1.0_dp, v0/max(s0 + v0, tiny(1.0_dp)), max(d/rate, min_width), &
-             on, .true., norm2(f%z4), nb, brk, sm, wm, nm, te, he, hb)
+        call add_point(pz + ln*f%z3, ln*f%z4, nb, fc, fh)
+        call add_turn(pz, f%z3, f%z4, ln, nb, fc, fh)
+        call level_rule(c, c%nmid, norm2(f%z4), nb, fc, fh, sm, wm, nm)
       end if
       do j = 1, nm
         dz = f%z3 + sm(j)*f%z4
@@ -498,9 +460,8 @@ contains
         dzn = norm2(dz)
         vs = -dot_product(pz, dz)/(dzn*dzn)
         d = norm2(pz + vs*dz)
-        call face_rule(c, ln, vs, max(d/dzn, min_width), &
-             norm2(pz + min(max(vs, 0.0_dp), ln)*dz).lt.near_on*dzn*ln, .false., dzn, &
-             0, brk, sv, wv, nk)
+        call pm_sinh_rule(c%n, c%nj, c%ak*dzn, 0.0_dp, ln, vs, max(d/dzn, min_width), &
+             norm2(pz + min(max(vs, 0.0_dp), ln)*dz).lt.near_on*dzn*ln, sv, wv, nk)
 
         ! mv(e, ml) = sum_v v^e ma(v, ml) over the rule.
         mv(0:c%p, 1:c%nl) = 0
@@ -810,152 +771,172 @@ contains
 
 
 !=========================================================================================
-! Appends roots of a x^2 + b x + cc (a = 0: linear) in (brk_eps, 1 - brk_eps) to nb
-! breakpoints brk.
+! Feature of |a + s b| in s on [0, 1]: complex zero fc + i fh.
 
-  pure subroutine add_breaks(a, b, cc, nb, brk)
+  pure subroutine add_point(a, b, nf, fc, fh)
     implicit none
 
 ! Parameters
-    real(dp), value :: a, b, cc
-    integer, intent(inout) :: nb
-    real(dp), intent(inout) :: brk(4)
+    real(dp), intent(in) :: a(3), b(3)
+    integer, intent(inout) :: nf
+    real(dp), intent(inout) :: fc(8), fh(8)
 
 ! Local variables
-    real(dp) :: r(2), disc
-    integer :: i, nr
+    real(dp) :: bb, c
 
-    nr = 0
-    if (a.le.0.0_dp) then
-      if (abs(b).gt.0.0_dp) then
-        nr = 1
-        r(1) = -cc/b
-      end if
-    else
-      disc = b*b - 4*a*cc
-      if (disc.ge.0.0_dp) then
-        nr = 2
-        r(1) = (-b - sign(sqrt(disc), b))/(2*a)
-        r(2) = r(1)
-        if (abs(r(1)).gt.0.0_dp) r(2) = cc/(a*r(1))
-      end if
-    end if
-    do i = 1, nr
-      if (r(i).gt.brk_eps .and. r(i).lt.1 - brk_eps .and. nb.lt.4) then
-        nb = nb + 1
-        brk(nb) = r(i)
-      end if
-    end do
+    bb = dot_product(b, b)
+    if (bb.le.tiny(1.0_dp)) return
+    c = -dot_product(a, b)/bb
+    nf = nf + 1
+    fc(nf) = c
+    fh(nf) = max(norm2(a + c*b)/sqrt(bb), min_width)
 
 ! Finished
     return
-  end subroutine add_breaks
+  end subroutine add_point
 
 
 !=========================================================================================
-! Rule s, ws on [0, ln], base order n (nmid on middle level), oscillation points for
-! phase |k| dzn per unit v.  If on: sinh-mapped per piece between nb breakpoints brk
-! (fractions of ln) about nearest feature: cen (width h), cen2 (h2), breakpoints (hb);
-! reach = width + distance to piece; later candidates win ties.  Piece with nearest
-! feature at one end and another reaching from the other end: halved, each half about
-! its own end (near ridge entering and leaving).
+! Feature of the distance of 0 to line a + s b + v g; kept if the foot there is on
+! 0 <= v <= len - lcol s.
 
-  pure subroutine face_rule(c, ln, cen, h, on, mid, dzn, nb, brk, s, ws, nk, cen2, h2, hb)
+  pure subroutine add_line(a, b, g, len, lcol, nf, fc, fh)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: a(3), b(3), g(3)
+    real(dp), value :: len, lcol
+    integer, intent(inout) :: nf
+    real(dp), intent(inout) :: fc(8), fh(8)
+
+! Local variables
+    real(dp) :: ag(3), bg(3), bb, c, s, v, q(3)
+
+    ag = cross3(a, g)
+    bg = cross3(b, g)
+    bb = dot_product(bg, bg)
+    if (bb.le.par_eps**2*dot_product(b, b)*dot_product(g, g)) return
+    c = -dot_product(ag, bg)/bb
+    s = min(max(c, 0.0_dp), 1.0_dp)
+    q = a + s*b
+    v = -dot_product(q, g)/dot_product(g, g)
+    if (v.lt.-foot_tol .or. v.gt.len - lcol*s + foot_tol) return
+    nf = nf + 1
+    fc(nf) = c
+    fh(nf) = max(norm2(ag + c*bg)/sqrt(bb), min_width)
+
+! Finished
+    return
+  end subroutine add_line
+
+
+!=========================================================================================
+! Feature of the distance of 0 to line p + v (g + s h); kept if the foot there is on
+! 0 <= v <= ln.
+
+  pure subroutine add_turn(p, g, h, ln, nf, fc, fh)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: p(3), g(3), h(3)
+    real(dp), value :: ln
+    integer, intent(inout) :: nf
+    real(dp), intent(inout) :: fc(8), fh(8)
+
+! Local variables
+    real(dp) :: ag(3), bg(3), bb, c, s, v, q(3)
+
+    ag = cross3(p, g)
+    bg = cross3(p, h)
+    bb = dot_product(bg, bg)
+    if (bb.le.par_eps**2*dot_product(p, p)*dot_product(h, h)) return
+    c = -dot_product(ag, bg)/bb
+    s = min(max(c, 0.0_dp), 1.0_dp)
+    q = g + s*h
+    v = -dot_product(p, q)/dot_product(q, q)
+    if (v.le.0 .or. v.gt.ln*(1 + foot_tol)) return
+    nf = nf + 1
+    fc(nf) = c
+    fh(nf) = max(norm2(ag + c*bg)/sqrt(bb), min_width)
+
+! Finished
+    return
+  end subroutine add_turn
+
+
+!=========================================================================================
+! Rule s, ws on [0, 1], base order n, oscillation points for phase |k| dzn per unit.
+! Features (complex zeros fc + i fh) by distance to [0, 1]; one is kept if nearer than
+! near_f and its map is not covered by a kept one: distance < cover x separation.  One
+! sinh map per kept feature, cut midway between neighbours; none kept: plain rule.
+
+  pure subroutine level_rule(c, n, dzn, nf, fc, fh, s, ws, nk)
     implicit none
 
 ! Parameters
     type(pair_tables), intent(in) :: c
-    real(dp), value :: ln, cen, h
-    logical, value :: on, mid
+    integer, value :: n, nf
     real(dp), value :: dzn
-    integer, value :: nb
-    real(dp), intent(in) :: brk(4)
+    real(dp), intent(in) :: fc(8), fh(8)
     real(dp), intent(out) :: s(max_gauss), ws(max_gauss)
     integer, intent(out) :: nk
-    real(dp), value, optional :: cen2, h2
-    real(dp), intent(in), optional :: hb(4)
 
 ! Local variables
-    real(dp) :: b(5), cc(6), hc(6), lo, hi, t, u, reach(6), rb, ro
-    integer :: i, j, k, np, nc, ib, io
+    real(dp) :: x(8), d(8), xk, lo, hi
+    integer :: kept(8), nq, i, j, k, np
+    logical :: ok, used(8)
 
-    if (.not.on .or. (nb.eq.0 .and. .not.present(cen2))) then
-      call pm_sinh_rule(merge(c%nmid, c%n, mid), c%nj, c%ak*dzn, 0.0_dp, ln, cen, h, on, &
+    do i = 1, nf
+      x(i) = min(max(fc(i), 0.0_dp), 1.0_dp)
+      d(i) = sqrt((fc(i) - x(i))**2 + fh(i)**2)
+    end do
+    used = .false.
+    nq = 0
+    do i = 1, nf
+      k = 0
+      do j = 1, nf
+        if (used(j)) cycle
+        if (k.eq.0) k = j
+        if (d(j).lt.d(k)) k = j
+      end do
+      used(k) = .true.
+      if (d(k).ge.near_f) exit
+      ok = .true.
+      do j = 1, nq
+        ok = ok .and. d(k).lt.cover*abs(x(k) - x(kept(j)))
+      end do
+      if (.not.ok) cycle
+      ! Insert by position.
+      nq = nq + 1
+      do j = nq, 2, -1
+        if (x(kept(j - 1)).le.x(k)) exit
+        kept(j) = kept(j - 1)
+      end do
+      kept(j) = k
+    end do
+    nk = 0
+    if (nq.eq.0) then
+      call pm_sinh_rule(n, c%nj, c%ak*dzn, 0.0_dp, 1.0_dp, 0.0_dp, 1.0_dp, .false., &
            s, ws, nk)
       return
     end if
-    b(1:nb) = brk(1:nb)*ln
-    hc(1:nb) = huge(1.0_dp)
-    if (present(hb)) hc(1:nb) = hb(1:nb)
-    b(nb + 1) = ln
-    do i = 2, nb
-      t = b(i)
-      u = hc(i)
-      do j = i - 1, 1, -1
-        if (b(j).le.t) exit
-        b(j + 1) = b(j)
-        hc(j + 1) = hc(j)
-      end do
-      b(j + 1) = t
-      hc(j + 1) = u
-    end do
-    ! Candidates, breakpoints first so they win ties.
-    cc(1:nb) = b(1:nb)
-    nc = nb + 1
-    cc(nc) = cen
-    hc(nc) = h
-    if (present(cen2)) then
-      nc = nc + 1
-      cc(nc) = cen2
-      hc(nc) = h2
-    end if
-    nk = 0
     lo = 0
-    do i = 1, nb + 1
-      hi = b(i)
-      ib = 1
-      do k = 1, nc
-        reach(k) = hc(k) + max(lo - cc(k), cc(k) - hi, 0.0_dp)
-        if (reach(k).lt.reach(ib)) ib = k
-      end do
-      ! Best feature at an end (within its width): best at other end takes other half if
-      ! it reaches the piece within a tenth of its length.
-      io = 0
-      if (cc(ib).le.lo + hc(ib) .or. cc(ib).ge.hi - hc(ib)) then
-        ro = 0.1_dp*(hi - lo)
-        do k = 1, nc
-          if (merge(cc(k).ge.hi - hc(k), cc(k).le.lo + hc(k), cc(ib).le.lo + hc(ib)) &
-               .and. reach(k).lt.ro) then
-            ro = reach(k)
-            io = k
-          end if
-        end do
+    do i = 1, nq
+      k = kept(i)
+      hi = 1
+      if (i.lt.nq) then
+        xk = x(kept(i + 1))
+        hi = 0.5_dp*(x(k) + xk)
       end if
-      j = merge(c%nmid, c%n, mid)
-      if (io.eq.0) then
-        call pm_sinh_rule(j, c%nj, c%ak*dzn, lo, hi, cc(ib), hc(ib), on, s(nk + 1:), &
-             ws(nk + 1:), np)
-        nk = nk + np
-      else
-        rb = 0.5_dp*(lo + hi)
-        if (cc(ib).gt.cc(io)) then
-          k = ib
-          ib = io
-          io = k
-        end if
-        call pm_sinh_rule(j, c%nj, c%ak*dzn, lo, rb, cc(ib), hc(ib), on, s(nk + 1:), &
-             ws(nk + 1:), np)
-        nk = nk + np
-        call pm_sinh_rule(j, c%nj, c%ak*dzn, rb, hi, cc(io), hc(io), on, s(nk + 1:), &
-             ws(nk + 1:), np)
-        nk = nk + np
-      end if
+      call pm_sinh_rule(n, c%nj, c%ak*dzn, lo, hi, fc(k), fh(k), .true., s(nk + 1:), &
+           ws(nk + 1:), np)
+      nk = nk + np
       lo = hi
     end do
 
 ! Finished
     return
-  end subroutine face_rule
+  end subroutine level_rule
 
 
 !=========================================================================================
@@ -1040,131 +1021,5 @@ contains
     return
   end subroutine v_shapes
 
-
-!=========================================================================================
-! Closest point to 0 of p0 + s a + v b on unit square (tri false) or triangle s, v >= 0,
-! s + v <= 1; distance d; e = 0 interior, else active edge (1: s = 0, 2: v = 0,
-! 3: s = 1 or s + v = 1, 4: v = 1).
-
-  pure subroutine closest_patch(p0, a, b, tri, s, v, d, e)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: p0(3), a(3), b(3)
-    logical, value :: tri
-    real(dp), intent(out) :: s, v, d
-    integer, intent(out) :: e
-
-! Local variables
-    real(dp) :: aa, ab, bb, det, s1, v1, u, du, q(3), g(3)
-    integer :: ie, je
-    integer, parameter :: order(4) = [1, 3, 2, 4]
-
-    aa = dot_product(a, a)
-    ab = dot_product(a, b)
-    bb = dot_product(b, b)
-    det = aa*bb - ab*ab
-    s = 0
-    v = 0
-    e = 1
-    d = huge(1.0_dp)
-    ! Interior only if directions clear of parallel (else noise; minimum on an edge).
-    if (det.gt.par_eps*aa*bb) then
-      s1 = (ab*dot_product(p0, b) - bb*dot_product(p0, a))/det
-      v1 = (ab*dot_product(p0, a) - aa*dot_product(p0, b))/det
-      if (min(s1, v1).ge.0 .and. merge(s1 + v1, max(s1, v1), tri).le.1) then
-        s = s1
-        v = v1
-        d = norm2(p0 + s*a + v*b)
-        e = 0
-        return
-      end if
-    end if
-    ! Edges along b (s = 0, 1) first so edges along a win ties: a ridge along s has its
-    ! feature where it crosses an edge along a.
-    do je = 1, merge(3, 4, tri)
-      ie = order(je)
-      select case (ie)
-      case (1)
-        q = p0
-        g = b
-      case (2)
-        q = p0
-        g = a
-      case (3)
-        q = p0 + a
-        g = merge(b - a, b, tri)
-      case default
-        q = p0 + b
-        g = a
-      end select
-      u = min(max(-dot_product(q, g)/dot_product(g, g), 0.0_dp), 1.0_dp)
-      du = norm2(q + u*g)
-      if (du.le.d) then
-        d = du
-        e = ie
-        select case (ie)
-        case (1)
-          s = 0
-          v = u
-        case (2)
-          s = u
-          v = 0
-        case (3)
-          s = merge(1 - u, 1.0_dp, tri)
-          v = u
-        case default
-          s = u
-          v = 1
-        end select
-      end if
-    end do
-
-! Finished
-    return
-  end subroutine closest_patch
-
-
-!=========================================================================================
-! Distance d from 0 to prism z0 + s z1 + a u + b w (s in [0, 1], a, b >= 0, a + b <= 1),
-! parameter s of closest point: min over five faces; sides win ties with ends.
-
-  pure subroutine closest_sweep(z0, z1, u, w, s, d)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: z0(3), z1(3), u(3), w(3)
-    real(dp), intent(out) :: s, d
-
-! Local variables
-    real(dp) :: r1, r2, dj
-    integer :: e
-
-    call closest_patch(z0, u, w, .true., r1, r2, d, e)
-    s = 0
-    call closest_patch(z0 + z1, u, w, .true., r1, r2, dj, e)
-    if (dj.le.d) then
-      d = dj
-      s = 1
-    end if
-    call closest_patch(z0, z1, u, .false., r1, r2, dj, e)
-    if (dj.le.d) then
-      d = dj
-      s = r1
-    end if
-    call closest_patch(z0, z1, w, .false., r1, r2, dj, e)
-    if (dj.le.d) then
-      d = dj
-      s = r1
-    end if
-    call closest_patch(z0 + u, z1, w - u, .false., r1, r2, dj, e)
-    if (dj.le.d) then
-      d = dj
-      s = r1
-    end if
-
-! Finished
-    return
-  end subroutine closest_sweep
 
 end module pm_touch
