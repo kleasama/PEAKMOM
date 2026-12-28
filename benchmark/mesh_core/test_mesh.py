@@ -116,6 +116,12 @@ class Sphere(unittest.TestCase):
         r = np.linalg.norm(c.mid, axis=2)/R
         self.assertTrue((r <= 1 + 1e-12).all() and (r > 0.99).all())
 
+    def test_closest(self):
+        """Point beyond the long side of a triangle: its closest point is on that side."""
+        y, i = sm._closest(np.array([[1., 1, .5]]), np.array([[[0., 0, 0], [1, 0, 0], [0, 1, 0]]]), np.array([[0]]))
+        np.testing.assert_allclose(y, [[.5, .5, 0]], atol=1e-15)
+        self.assertEqual(i[0], 0)
+
     def test_hermite(self):
         """Curved from a coarse STL (icosphere level 2), no snap: nodes and Hermite mids on the smooth surface
         (radius 1 to 2e-3), far error below the snapped mesh (Table tab:hermite).  A cube stays exact; a fold
@@ -206,14 +212,15 @@ class Corner(unittest.TestCase):
         self.assertLess(abs(area(two.P[two.T[two.label == 1]]) - 1), 1e-12)
 
     def test_edge(self):
-        """edge 0.03, h 0.3 on a tilted square with a square standing on its middle line: that size at the rim and the
-        line where the squares meet, h in between; the seams of a sphere are not edges (mesh unchanged)."""
+        """edge 0.03, h 0.3 on a tilted square with a square standing on its middle line (edge 0.1, or none): that
+        size at the rim and the line where the squares meet, h in between; the seams of a sphere are not edges
+        (mesh unchanged)."""
         R = np.linalg.qr(np.array([[1., 2, 3], [0, 1, 4], [5, 6, 0]]))[0]
         q = np.array([[0., 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [1, .5, 0], [1, 1.5, 0], [1, 1.5, 1], [1, .5, 1]])
         low = [[0, 1, 4], [1, 2, 4], [2, 5, 4], [2, 3, 5], [3, 0, 5], [0, 4, 5]]
         V = dict(low=(q @ R)[low], up=(q @ R)[[[4, 5, 6], [4, 6, 7]]])
-        for part in ('low', 'up'):                               # the shared line takes the size of either face
-            f = {k: dict(self.pec, h=.3, edge=.03 if k == part else None) for k in V}
+        for part, other in (('low', .1), ('up', None)):          # the shared line takes the least size
+            f = {k: dict(self.pec, h=.3, edge=.03 if k == part else other) for k in V}
             c = me.solids(V, dict(self.spec, faces=f))
             t = (c.P @ R.T)[c.T[c.label == 0]]
             size = np.linalg.norm(t[:, [1, 2, 0]] - t, axis=2).max(1)
@@ -355,12 +362,15 @@ class Box(unittest.TestCase):
         self.assertLess(abs(Y - Y2), 1e-10*abs(Y2))
 
     def test_checks(self):
-        """Open dielectric boundary is fatal; a junction between faces of different rows is reported and solved
-        (CFIE part beside EFIE parts: seam sets)."""
+        """Open dielectric boundary is fatal; the edge size is relative to the denser side (eps 2); a junction between
+        faces of different rows is reported and solved (CFIE part beside EFIE parts: seam sets)."""
         d = tempfile.mkdtemp()
         c, rows = me.mesh(self.spec(d, open_side=True), d)
         self.assertGreater(fatal(rows)['open region boundary edges'], 0)
         self.assertIn('FATAL', me.report(rows))
+        V = c.P[c.T]
+        size = np.linalg.norm(V[:, [1, 2, 0]] - V, axis=2).max()*8*np.sqrt(2)/(2*np.pi)
+        self.assertAlmostEqual({k: v for k, v, _ in rows}['max edge / (lambda/n)'], size, delta=5.1e-3)
         s = self.spec(d)
         s['faces']['side'].update(type='PEC', ie='EFIE')
         s['faces']['mb'].update(plus=0, minus=1, ie='CFIE')

@@ -191,6 +191,17 @@ class Impedance(unittest.TestCase):
         self.assertFalse(any(st.npe or st.nps is not None for st in m.sets))
         self.assertTrue(any(st.ms for st in m.sets))
 
+    def test_medium(self):
+        """Stack films beside a magnetic medium (1, 4), k0 1, against the exact shell: film between (1, 4) and air
+        2.3e-3; closed air film, (1, 4) on both sides, 5.7e-3.  Impedance of the medium inverted in the mean
+        fields (Eq. npol, npsheet): 5.3e-2, 2.3e-2."""
+        ext = (1, 4)
+        for lay, inner, tol in (((2 + 0.2j, 1, 0, 0.05), (1, 1), 3.5e-3), ((1, 1, 0, 0.02), ext, 8e-3)):
+            m = mo.Model(1.0, [ext] if inner is ext else [ext, inner])
+            m.add(self.S, mo.Face('GIBC', 0, 0 if inner is ext else 1, law=mo.Stack([lay])))
+            ex = se.Layered(1.0, [1.0, 1 - lay[3]], [ext, lay[:2], inner], None, [PW]).far(RH)
+            self.assertLess(rel(self.far(m)[1], ex), tol, lay)
+
     def test_sheet(self):
         """Open sheet (same region on both sides): total J and M (Eq. gstc).  Closed sheet against the series:
         Z = R (resistive), Z matrix of an asymmetric lossy stack (one-J model off by 0.35), bounds 1.5 times the
