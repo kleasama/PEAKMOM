@@ -13,8 +13,7 @@ module pm_near
   use pm_kinds, only: dp, pi4
 ! Interfaces
   use pm_shapes, only: pm_shape_eval, pm_shape_nodes
-  use pm_quadrature, only: pm_tri_rule, &
-       pm_sinh_rule, pm_sinh_max, pm_sinh_interval, &
+  use pm_quadrature, only: pm_tri_rule, pm_sinh_rule, pm_sinh_max, pm_sinh_interval, &
        pm_tri_max_degree, pm_flog, pm_gauss_1d
   use pm_static, only: pm_static_eval, pm_static_lanes
   use pm_geom, only: cross3, dist2, tri_normal, pt_tri, pt_seg_at, seg_seg_at, &
@@ -54,9 +53,9 @@ module pm_near
 ! T' shape growth above which T' is thin (shape_cond); measured: below it collapsed route
 ! gains < 2 decades.
   real(dp), parameter :: thin_gamma = 100.0_dp
-! Remainder degree >= drop_deg (|k| diam > 8): u/2, u^2/24, u^3/720 (and the
-! S' terms) extracted only at distance to T' <= drop_r(1:3) of the larger diam: rounding
-! of the R^5 moment times k^6.
+! Remainder degree >= drop_deg (|k| diam > 8): u/2, u^2/24, u^3/720 (and the S'
+! terms) extracted only at distance to T' <= drop_r(1:3) of the larger diam: rounding of
+! the R^5 moment times k^6.
   integer, parameter :: drop_deg = 32
   real(dp), parameter :: drop_r(3) = [0.6_dp, 0.3_dp, 0.15_dp]
 ! Most points of the remainder rule (degree 34 on 4 sub-triangles).

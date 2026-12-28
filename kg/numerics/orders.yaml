@@ -16,7 +16,7 @@
   doc: [tab:fixed]
   src: [kernel/src/pm_moments.f90#touch_order]
   uses: [orders.frozen]
-  val: {self: 10, edge: 16, vertex_p: [10, 12, 12]}
+  val: {self: 10, edge: 16, vertex_p: [10, 12, 14]}
 - id: orders.near
   is: near outer order; remainder degree by kd band, above kd 16 on 4 sub-triangles
   doc: [tab:fixed, tab:band]
@@ -24,7 +24,7 @@
     kernel/src/pm_moments.f90#frz_rem]
   uses: [orders.kd_band]
   val: {outer: [10, 10, 10, 12, 12, 12], close_or_edge: 12, r_close: 0.01, outer_add_p: [0, 0, 4],
-    remainder: [6, 8, 10, 17, 32, 4 x 26], remainder_add_p: [0, 4, 8]}
+    remainder_p1: [6, 8, 10, 17, 32, 4 x 26]}
 - id: orders.far
   is: far degree by kd band, r row (edges 0.35, 0.5, 0.75, 1, 1.5, 3) and p; far edges own row
   doc: [tab:band]
@@ -35,14 +35,14 @@
     p: 1 (p 2, 3 in tab:band)
     r_lt_0.35: [26, 26, 26, 28, 32, 34]
     r_0.35_0.5: [20, 20, 20, 22, 24, 28]
-    r_0.5_0.75: [14, 14, 17, 18, 24, 28]
+    r_0.5_0.75: [14, 17, 17, 18, 24, 28]
     r_0.75_1: [10, 12, 12, 17, 24, 28]
-    r_1_1.5: [9, 9, 10, 17, 24, 28]
+    r_1_1.5: [9, 10, 10, 17, 24, 28]
     r_1.5_3: [8, 8, 10, 17, 24, 28]
     r_ge_3: [5, 6, 10, 17, 24, 28]
     edge: [28, 28, 28, 32, 32, 36]
     edge_add_p: [0, 8, 16]
-    lossy_min: 6
+    lossy_min: 8
 - id: orders.kd_band
   is: kd = |k| dm, dm larger pair diameter; six bands, upper edges 1, 2, 4, 8, 16
   doc: [ch:orders, tab:band]

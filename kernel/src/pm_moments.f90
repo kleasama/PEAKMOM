@@ -59,7 +59,7 @@ module pm_moments
 !                            >= frz_rclose; frz_nedge below
 !   frz_nedge, frz_point     Gauss order of the near edge and point routes
 !   frz_self, _edge, _vertex(p)  touching order by shared vertices 3, 2, 1
-!   frz_rem(band)            near remainder rule degree; above 40: 40 less, on 4
+!   frz_rem(band, p)         near remainder rule degree; above 40: 40 less, on 4
 !                            congruent sub-triangles of T'
 !   frz_far(band, col, p)    far rule degree; lossy k: at least frz_lossy
 !   frz_fedge(band)          far edge rule degree (nL sums edge terms that cancel)
@@ -68,21 +68,22 @@ module pm_moments
   integer, parameter :: frz_near(6) = [10, 10, 10, 12, 12, 12]
   integer, parameter :: frz_nedge = 12, frz_point = 12
   real(dp), parameter :: frz_rclose = 0.01_dp
-  integer, parameter :: frz_self = 10, frz_edge = 16, frz_vertex(3) = [10, 12, 12]
+  integer, parameter :: frz_self = 10, frz_edge = 16, frz_vertex(3) = [10, 12, 14]
   real(dp), parameter :: frz_kd(5) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 16.0_dp]
-  integer, parameter :: frz_rem(6) = [6, 8, 10, 17, 32, 66]
+  integer, parameter :: frz_rem(6, 3) = reshape([6, 8, 10, 17, 32, 66, &
+       10, 12, 14, 21, 36, 70, 14, 16, 18, 25, 66, 74], [6, 3])
   real(dp), parameter :: frz_r(6) = [0.35_dp, 0.5_dp, 0.75_dp, 1.0_dp, 1.5_dp, 3.0_dp]
   integer, parameter :: frz_far(6, 7, 3) = reshape([ &
-       26, 26, 26, 28, 32, 34, 20, 20, 20, 22, 24, 28, 14, 14, 17, 18, 24, 28, &
-       10, 12, 12, 17, 24, 28, 9, 9, 10, 17, 24, 28, 8, 8, 10, 17, 24, 28, &
-       5, 6, 10, 17, 24, 28, 30, 30, 30, 30, 32, 34, 22, 22, 22, 22, 24, 28, &
-       17, 17, 18, 20, 24, 28, 13, 13, 13, 17, 24, 28, 12, 12, 12, 17, 24, 28, &
+       26, 26, 26, 28, 32, 34, 20, 20, 20, 22, 24, 28, 14, 17, 17, 18, 24, 28, &
+       10, 12, 12, 17, 24, 28, 9, 10, 10, 17, 24, 28, 8, 8, 10, 17, 24, 28, &
+       5, 6, 10, 17, 24, 28, 30, 30, 30, 30, 32, 34, 22, 22, 22, 24, 24, 28, &
+       17, 17, 18, 20, 24, 28, 13, 13, 14, 17, 24, 28, 12, 12, 12, 17, 24, 28, &
        10, 10, 12, 17, 24, 28, 8, 8, 10, 17, 24, 28, 36, 36, 36, 36, 36, 36, &
-       24, 24, 24, 26, 28, 30, 20, 20, 20, 22, 24, 30, 17, 17, 17, 17, 24, 30, &
+       26, 26, 26, 26, 28, 30, 20, 20, 20, 22, 24, 30, 17, 17, 17, 17, 24, 30, &
        14, 14, 14, 17, 24, 30, 13, 13, 13, 17, 24, 30, 10, 10, 12, 17, 24, 30], [6, 7, 3])
   integer, parameter :: frz_fedge(6) = [28, 28, 28, 32, 32, 36]
-  integer, parameter :: add_fedge(3) = [0, 8, 16], add_rem(3) = [0, 4, 8]
-  integer, parameter :: add_near(3) = [0, 0, 4], frz_lossy = 6
+  integer, parameter :: add_fedge(3) = [0, 8, 16]
+  integer, parameter :: add_near(3) = [0, 0, 4], frz_lossy = 8
 ! Routes of route_order.
   integer, parameter :: route_near = 1, route_rem = 2, route_point = 3, route_nedge = 4
 ! Far from distance/diameter far_ratio; bounding-sphere gap from far_sphere; vertices
@@ -319,8 +320,7 @@ contains
       if (wg) g(:, 1:m, 1:m) = g1(:, 1:m, 1:m)
     else if ((wa .or. wc) .and. pc%nsh.eq.0) then
       call pm_near_tri(pc%pt, pc%ps, p, k, &
-           route_order(opts, merge(route_near, route_nedge, pc%r.ge.frz_rclose), kd, &
-           p), &
+           route_order(opts, merge(route_near, route_nedge, pc%r.ge.frz_rclose), kd, p), &
            route_order(opts, route_rem, kd, p), wc, a, c)
     else if (wa .or. wc) then
       call pm_touch_tri(pc%pt, pc%ps, p, k, touch_order(opts, pc%pt, pc%ps, p), wc, a, c)
@@ -394,7 +394,7 @@ contains
     case (route_nedge)
       route_order = frz_nedge + add_near(p)
     case (route_rem)
-      route_order = frz_rem(band) + add_rem(p)
+      route_order = frz_rem(band, p)
     case default
       route_order = frz_point
     end select
