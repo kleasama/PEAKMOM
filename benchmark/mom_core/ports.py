@@ -1,4 +1,6 @@
 """Delta-gap ports: Gap (interface), Feed (sheet), their right-hand sides, currents and network."""
+import copy
+
 import numpy as np
 
 import engine as en
@@ -9,8 +11,9 @@ from sources import Source
 
 
 class Port(Source):
-    """Delta-gap port: voltage V; current I = c . x (Model.current), input impedance V/I, Model.network."""
-    V = 1.0
+    """Delta-gap port: voltage V; current I = c . x (Model.current), input impedance V/I, Model.network.
+    sets: the current sets of the build it is bound to (each Model.build makes a new list)."""
+    V, sets = 1.0, None
 
     def _c(self, m, r=None):
         raise NotImplementedError
@@ -18,8 +21,9 @@ class Port(Source):
 
 class Gap(Port):
     """Delta-gap port on an interface (Model.add with labels): tangential E = V delta_c nu on the PEC faces at
-    the cut c, a chain of mesh edges from vertex a to vertex b: the vertices on the straight line a b, or the
-    vertices where on(P) is true (curved cut).  Flat or curved triangles, any p.  It enters as the known
+    the cut c, one chain of mesh edges from vertex a to vertex b: the vertices on the straight line a b, or the
+    vertices where on(P) is true (a cut that curves or turns).  nu crosses the cut at a; along the chain the
+    crossing direction keeps its side.  Flat or curved triangles, any p, smooth metal or a fold.  It enters as the known
     magnetic line current M = -n x E = V' t delta_c (t: unit tangent of the cut) with end charges
     V' (delta_a - delta_b), sides as a mean M; ng Gauss points per cut edge.  Its line current radiates in
     Model.far and Model.fields."""
@@ -27,6 +31,16 @@ class Gap(Port):
     def __init__(self, a, b, nu, V=1.0, ng=12, on=None):
         self.a, self.b, self.nu, self.V, self.ng, self.on = (np.asarray(a, float), np.asarray(b, float),
                                                              np.asarray(nu, float), V, ng, on)
+
+    @property
+    def Vp(self):
+        """V' of the line current M = V' t delta_c."""
+        return -self.V*self.sign
+
+    @property
+    def Mt(self):
+        """Line current V' t at the cut points (nq, 3)."""
+        return self.Vp*self.tan
 
     def _add_rhs(self, m, b, order, nthreads):
         b += m._gap_rhs(self, order, nthreads)
@@ -66,9 +80,9 @@ class Feed(Port):
         self.on, self.a, self.b, self.V = on, a, b, V
 
     def _v(self, m):
-        if getattr(self, 'model', None) is not m:
-            if not m._built:
-                m.build()
+        if not m._built:
+            m.build()
+        if self.sets is not m.sets:
             cen = m.S.x[:, :9].reshape(-1, 3, 3).mean(1)
             A, B = (np.asarray(s(cen) if callable(s) else s, bool) for s in (self.a, self.b))
             on = [np.asarray(self.on(S.P) if callable(self.on) else self.on, bool) for S, _, _ in m.parts]
@@ -77,11 +91,14 @@ class Feed(Port):
                 if st.kind == 'J' and len(st.edge):            # J only (impedance faces carry RT M too)
                     u, w, tp, tm = st.edge.T
                     o = on[np.searchsorted(m.t0, tp[0], 'right') - 1]
-                    hit = np.flatnonzero(o[u] & o[w] & ((A[tp] & B[tm]) | (B[tp] & A[tm])))
+                    cut = o[u] & o[w]
+                    if (A & B)[st.edge[cut, 2:]].any():
+                        raise ValueError('feed: a triangle at the cut is in a and in b')
+                    hit = np.flatnonzero(cut & ((A[tp] & B[tm]) | (B[tp] & A[tm])))
                     v[st.off + hit] = np.where(A[tp[hit]], 1.0, -1.0)*st.flux[hit]
             if not v.any():
                 raise ValueError('feed: no edge unknown joins a to b on the cut')
-            self.vec, self.model = v, m
+            self.vec, self.sets = v, m.sets
         return self.vec
 
     def _add_rhs(self, m, b, order, nthreads):
@@ -146,6 +163,71 @@ def _self_pot(x, p, k, u0, n=16):
     return A, Phi, C
 
 
+REF = np.array([[0., 0], [1, 0], [0, 1]])                     # vertices of the reference triangle
+
+
+class _CutEdge:
+    """Cut edge u -> v of surface S: triangle left (u, v in its order: on the side n x t of the cut) and right."""
+
+    def __init__(self, S, u, v):
+        self.S, self.u, self.v = S, u, v
+        tri = np.flatnonzero((S.T == u).any(1) & (S.T == v).any(1))
+        fwd = [S.T[t].tolist().index(v) == (S.T[t].tolist().index(u) + 1) % 3 for t in tri]
+        if sorted(fwd) != [False, True]:
+            raise ValueError('gap: a cut edge needs two triangles with one normal side')
+        self.left, self.right = int(tri[fwd.index(True)]), int(tri[fwd.index(False)])
+
+    def ref(self, t, s):
+        """Reference points in triangle t at s in (0, 1) from u to v."""
+        a, b = REF[self.S.T[t] == self.u], REF[self.S.T[t] == self.v]
+        return a + np.outer(s, b - a)
+
+    def at(self, t, s):
+        """Points, tangents dy/ds and unit normals of triangle t at s."""
+        S, uv = self.S, self.ref(t, s)
+        if S.curved:
+            ts = np.full(len(uv), t)
+            J1, J2 = S.mesh.tangents(ts, uv)
+            d = (REF[S.T[t] == self.v] - REF[S.T[t] == self.u])[0]
+            return S.mesh.y(ts[:1], uv)[0], d[0]*J1 + d[1]*J2, S.mesh.normal(ts, uv)
+        a, d = S.P[self.u], S.P[self.v] - S.P[self.u]
+        return a + np.outer(s, d), np.tile(d, (len(uv), 1)), np.tile(S.n[t], (len(uv), 1))
+
+    def _out(self, s):
+        """Unit t x n of the left and of the right triangle at s."""
+        for t in (self.left, self.right):
+            _, d, n = self.at(t, np.atleast_1d(s))
+            yield np.cross(d, n)/np.linalg.norm(d, axis=1)[:, None], n
+
+    def cross(self, s):
+        """Direction t x n across the cut at s: mean of both triangles."""
+        (cl, _), (cr, _) = self._out(s)
+        return (cl + cr)[0]/2
+
+    def wedge(self, s):
+        """Angle between the triangles on the side of the normal, over 2 pi (smooth: 1/2)."""
+        (cl, n), (cr, _) = self._out(s)                        # into left: -cl, into right: cr
+        return np.arctan2(np.einsum('qc,qc->q', cr, n), -np.einsum('qc,qc->q', cr, cl)) % (2*np.pi)/(2*np.pi)
+
+
+def _chain(S, on, hit, a, b):
+    """Vertices of the cut in their order from a to b.  hit: triangles with two vertices in the mask on."""
+    nb = {}
+    for tri in S.T[hit]:
+        u, v = (int(q) for q in tri[on[tri]])
+        nb.setdefault(u, set()).add(v)
+        nb.setdefault(v, set()).add(u)
+    ends = [min(nb, key=lambda i, e=e: np.linalg.norm(S.P[i] - e)) for e in (a, b)]
+    chain = ends[:1]
+    while chain[-1] != ends[1] and len(nb[chain[-1]] - set(chain)) == 1:
+        chain += nb[chain[-1]] - set(chain)
+    if chain[-1] != ends[1] or sum(map(len, nb.values())) != 2*len(chain) - 2 or len(chain) < 2:
+        raise ValueError('gap: the cut is not one chain of mesh edges from a to b')
+    if np.linalg.norm(S.P[ends] - [a, b], axis=1).max() > 1e-6*np.linalg.norm(S.P[chain[0]] - S.P[chain[1]]):
+        raise ValueError('gap: a and b are not the end vertices of the cut')
+    return chain
+
+
 def sparams(Y, z0=50.0):
     """Scattering matrix of admittance matrix Y for reference impedance z0 (ohm)."""
     E = np.eye(len(Y))
@@ -156,40 +238,46 @@ class Ports:
     """Port part of Model."""
 
     def _bind(self, g):
-        """Cut of gap g: Gauss points x, weights w, line current Mt (nq, 3) = V' t, V', sides; cut[set] =
-        (unknowns, flux along nu)."""
-        if getattr(g, 'model', None) is self:
-            return
+        """Cut of gap g: Gauss points x, weights w, tangents tan (a -> b), sides; sign: nu against t x n;
+        cut[set] = (unknowns, flux along nu, wedge angle of the plus side over 2 pi)."""
         if not self._built:
             self.build()
-        f, S, faces, on, hit, t = self._cut_part(g)
+        if g.sets is self.sets:
+            return
+        f, S, faces, on, hit = self._cut_part(g)
         g.sides = faces[0].both
-        x, tan, nrm, cut, wg = self._cut_points(g, f, S, on, hit, t)
-        dl = np.linalg.norm(tan, axis=1)
-        tan = tan/dl[:, None]
-        g.x, g.w = x, dl*np.tile(wg/2, len(cut))
-        g.Vp = -g.V*np.sign(np.cross(nrm[0], g.nu) @ tan[0])
-        g.Mt = g.Vp*tan
-        cen = S.P[S.T].mean(1)
-        g.cut = {}
-        for c, st in enumerate(self.sets):
-            m = np.array([(u, v) in cut for u, v in st.edge[:, :2]], bool) if len(st.edge) else np.zeros(0, bool)
-            if m.any():
-                tp, tm = st.edge[m, 2] - self.t0[f], st.edge[m, 3] - self.t0[f]
-                g.cut[c] = (np.flatnonzero(m), np.sign((cen[tm] - cen[tp]) @ g.nu)*st.flux[m])
-        g.model = self
+        chain = _chain(S, on, hit, g.a, g.b)
+        edges = [_CutEdge(S, u, v) for u, v in zip(chain, chain[1:])]
+        self._cut_points(g, f, S, edges, chain)
+        c = edges[0].cross(0.5) @ g.nu
+        if not abs(c) > 0.1*np.linalg.norm(g.nu):
+            raise ValueError('gap: nu does not cross the cut at a')
+        g.sign, g.cut = np.sign(c), {}
+        s = (np.polynomial.legendre.leggauss(self.p)[0] + 1)/2             # points of the edge unknowns, u < v
+        for n, st in enumerate(self.sets):
+            idx, sg, th = [], [], []
+            for e in edges:
+                k = np.flatnonzero((st.edge[:, :2] == sorted((e.u, e.v))).all(1)
+                                   & np.isin(st.edge[:, 2] - self.t0[f], (e.left, e.right)))
+                if len(k):
+                    idx.append(k)
+                    sg.append(np.where(st.edge[k, 2] == self.t0[f] + e.left, 1.0, -1.0))
+                    th.append(e.wedge(s if e.u < e.v else 1 - s))
+            if len(idx) == len(edges):
+                idx = np.concatenate(idx)
+                g.cut[n] = idx, g.sign*np.concatenate(sg)*st.flux[idx], np.concatenate(th)
+        if not any(self.sets[n].kind == 'J' for n in g.cut):
+            raise ValueError('gap: a cut edge is a junction')
+        g.sets = self.sets
 
     def _cut_part(self, g):
-        """Part with the cut of gap g: its index, surface, faces, vertex mask of the cut, cut triangles, unit
-        vector a -> b."""
-        t = g.b - g.a
-        ln = np.linalg.norm(t)
-        t = t/ln
+        """Part with the cut of gap g: its index, surface, faces, vertex mask of the cut, cut triangles."""
         for f, (S, faces, label) in enumerate(self.parts):
             if g.on is None:
-                d = S.P - g.a
-                s = d @ t
-                on = (np.linalg.norm(d - s[:, None]*t, axis=1) < 1e-9*ln) & (s > -1e-9*ln) & (s < ln*(1 + 1e-9))
+                d, t = S.P - g.a, g.b - g.a
+                ln = np.linalg.norm(t)
+                s = d @ t/ln
+                on = (np.linalg.norm(d - s[:, None]*t/ln, axis=1) < 1e-9*ln) & (s > -1e-9*ln) & (s < ln*(1 + 1e-9))
             else:
                 on = np.asarray(g.on(S.P), bool)
             hit = on[S.T].sum(1) == 2
@@ -199,51 +287,30 @@ class Ports:
             raise ValueError('gap: no interface mesh line from a to b')
         if not all(faces[i].type in ('PEC', 'GIBC') for i in label[hit]):
             raise ValueError('gap on metal faces')
-        return f, S, faces, on, hit, t
+        return f, S, faces, on, hit
 
-    def _cut_points(self, g, f, S, on, hit, t):
-        """Gauss points x, tangents and normals of the cut edges of part f; cut {edge: number}; rule
-        weights; sets g.own (cut points per triangle)."""
+    def _cut_points(self, g, f, S, edges, chain):
+        """Gauss points g.x, weights g.w and unit tangents g.tan of the cut edges of part f; g.own: cut points
+        per triangle (columns, reference points)."""
         xg, wg = np.polynomial.legendre.leggauss(g.ng)
         r = (1 + xg)/2                                         # edge parameter, u -> v
-        ref = np.array([[0., 0], [1, 0], [0, 1]])
-        cut, x, tan, nrm, g.own = {}, [], [], [], {}           # own: cut points per triangle (cols, u0)
-
-        def own(tt, cols, u0):
-            c0, v0 = g.own.get(self.t0[f] + tt, (np.zeros(0, int), np.zeros((0, 2))))
-            g.own[self.t0[f] + tt] = (np.concatenate([c0, cols]), np.concatenate([v0, u0]))
-        for ti in np.flatnonzero(hit):
-            tri = S.T[ti]
-            u, v = (int(q) for q in tri[on[tri]])
-            if (S.P[v] - S.P[u]) @ t < 0:
-                u, v = v, u
-            if (min(u, v), max(u, v)) in cut:
-                continue
-            e = cut[(min(u, v), max(u, v))] = len(cut)
-            for tt in np.flatnonzero((S.T == u).any(1) & (S.T == v).any(1)):
-                ru, rv = ref[list(S.T[tt]).index(u)], ref[list(S.T[tt]).index(v)]
-                own(tt, np.arange(e*g.ng, (e + 1)*g.ng), ru + np.outer(r, rv - ru))
-            if S.curved:
-                ru, rv = ref[list(tri).index(u)], ref[list(tri).index(v)]
-                uv = ru + np.outer(r, rv - ru)
-                ts = np.full(g.ng, ti)
-                x.append(S.mesh.y(np.array([ti]), uv)[0])
-                J1, J2 = S.mesh.tangents(ts, uv)
-                tan.append(J1*(rv - ru)[0] + J2*(rv - ru)[1])
-                nrm.append(S.mesh.normal(ts, uv))
-            else:
-                x.append(S.P[u] + np.outer(r, S.P[v] - S.P[u]))
-                tan.append(np.tile(S.P[v] - S.P[u], (g.ng, 1)))
-                nrm.append(np.tile(S.n[ti], (g.ng, 1)))
-        for j, end in enumerate((g.a, g.b) if S.curved else ()):
-            iv = int(np.argmin(np.linalg.norm(S.P - end, axis=1)))
-            for tt in np.flatnonzero((S.T == iv).any(1)):
-                own(tt, np.array([len(cut)*g.ng + j]), ref[[list(S.T[tt]).index(iv)]])
-        return np.concatenate(x), np.concatenate(tan), np.concatenate(nrm), cut, wg
+        own = {}
+        for i, e in enumerate(edges):
+            for t in (e.left, e.right):
+                own.setdefault(t, []).append((np.arange(i*g.ng, (i + 1)*g.ng), e.ref(t, r)))
+        for j, v in enumerate((chain[0], chain[-1]) if S.curved else ()):       # end charges
+            for t in np.flatnonzero((S.T == v).any(1)):
+                own.setdefault(t, []).append((np.array([len(edges)*g.ng + j]), REF[S.T[t] == v]))
+        g.own = {self.t0[f] + t: tuple(map(np.concatenate, zip(*q))) for t, q in own.items()}
+        g.x = np.concatenate([e.at(e.left, r)[0] for e in edges])
+        tan = np.concatenate([e.at(e.left, r)[1] for e in edges])
+        dl = np.linalg.norm(tan, axis=1)
+        g.tan, g.w = tan/dl[:, None], dl*np.tile(wg/2, len(edges))
 
     def _gap_rhs(self, g, order, nthreads):
         """Minus the rows of the gap line current: operator part at the cut points and ends (reciprocity), and
-        half the gap field on each side (identity) on the unknowns that cross the cut."""
+        the rest 1 - theta_r/2 pi of the gap field (identity, Eq. gapfold; 1/2 on smooth metal) on the unknowns
+        that cross the cut."""
         if not all(st.nps is None for st in self.sets):
             raise ValueError('gap with a closed Stack sheet (Eq. npsheet) in the model')
         self._bind(g)
@@ -281,11 +348,11 @@ class Ports:
             fv = (pos[stri][:, None]*self.nbf + np.arange(self.nbf))
             v = cf[scls, L][:, None]*Lf[fv] + cf[scls, K][:, None]*Kf[fv]
             en.scatter(b, sdof, -v)
-            for c, (idx, fl) in g.cut.items():
+            for c, (idx, fl, th) in g.cut.items():
                 A = self.sets[c]
                 for rr, sa, ta in A.sides:
                     if rr == r:
-                        b[A.off + idx] -= 0.5*ta*cf[c, K]*g.V*fl/ETA0
+                        b[A.off + idx] -= (1 - th if ta > 0 else th)*ta*cf[c, K]*g.V*fl/ETA0
         self._bcrows(b=b)
         return b
 
@@ -302,18 +369,19 @@ class Ports:
         """Vector v (N,): current through the cut of gap g along nu is v . x (all sides, or those in region r)."""
         self._bind(g)
         v = np.zeros(self.N, complex)
-        for c, (idx, fl) in g.cut.items():
+        for c, (idx, fl, _) in g.cut.items():
             st = self.sets[c]
             if st.kind == 'J':
                 v[st.off + idx] += sum(s for rr, s, _ in st.sides if r is None or rr == r)*fl
         return v
 
     def port(self, g, order=0, nthreads=0):
-        """Port g (Gap or Feed) as (b, c): Z x = V b, port current I = c . x, admittance I/V."""
+        """Port g (Gap or Feed) as (b, c): Z x = V b, port current I = c . x, admittance I/V.  Any g.V, also 0."""
         if not isinstance(g, Port):
             raise TypeError('port: Gap or Feed, not %s' % type(g).__name__)
-        b = self.rhs([g], order, nthreads)
-        return b/g.V, g._c(self)
+        c, unit = g._c(self), copy.copy(g)
+        unit.V = 1.0
+        return self.rhs([unit], order, nthreads), c
 
     def network(self, ports, Z=None, loads=None, order=0, nthreads=0):
         """Admittance matrix Y (P, P), Y[q, p] = I_q for 1 V at port p and 0 V at the others.  loads[q] (ohm or

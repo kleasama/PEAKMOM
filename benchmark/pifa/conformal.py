@@ -22,6 +22,7 @@ import pifa as geo
 import view
 
 K = 2*np.pi
+REF = 7.44 + 7.77j                 # self-convergence: Z_in of curved p 2, size 0.005, N 18930 (about 1 %)
 
 
 def build(size, p=1, curved=True):
@@ -61,7 +62,7 @@ def cut(phi, n=181):
 def run(size=0.06, p=1, curved=True, order=0, threads=0, mesher='grid', edge=None):
     """Input impedance (ohm), power check, gain cuts (dBi) and times; mesher 'grid' or 'gmsh' (edge: gmsh_case)."""
     en.threads(threads)                                  # engine and solve
-    t0 = time.time()
+    t = [time.perf_counter()]
     if mesher == 'gmsh':
         c = gmsh_case(size, p, curved, edge=edge)
         m, (fd,) = c.model()
@@ -71,11 +72,13 @@ def run(size=0.06, p=1, curved=True, order=0, threads=0, mesher='grid', edge=Non
         m = mo.Model(K, [(1, 1)])
         m.add(S, mo.Face('PEC', 0, 0))
         fd = mo.Feed(on, ~strip, strip)                      # current from the ground into the strip
-    t1 = time.time()
+    t.append(time.perf_counter())
     Z = m.fill(order, threads)
-    t2 = time.time()
-    x = en.solve(Z, m.rhs([fd]))                         # LU in place
-    t3 = time.time()
+    t.append(time.perf_counter())
+    b = m.rhs([fd])
+    t.append(time.perf_counter())
+    x = en.solve(Z, b)                                   # LU in place
+    t.append(time.perf_counter())
     zin = fd.V/m.current(x, fd)
     pin = 0.5*np.real(1/zin)
     rhat, w = mo.directions(16)
@@ -85,9 +88,10 @@ def run(size=0.06, p=1, curved=True, order=0, threads=0, mesher='grid', edge=Non
         th, d = cut(phi)
         U = (np.abs(m.far(x, d, 0, order, threads))**2).sum(1)/(2*mo.ETA0)
         gain[name] = 10*np.log10(np.maximum(4*np.pi*U/pin, 1e-30))
+    t.append(time.perf_counter())
     return dict(size=size, p=p, curved=curved, mesher=mesher, triangles=S.nt, N=S.N, junction_rows=len(S.extra[0]),
-                zin=zin, power_ratio=float(prad/pin), theta=th, gain=gain, surface=S, raised=up, model=m, x=x,
-                mesh_s=t1 - t0, fill_s=t2 - t1, solve_s=t3 - t2, total_s=time.time() - t0)
+                zin=zin, power_ratio=float(prad/pin), power_err=abs(float(prad/pin) - 1),
+                zin_err=abs(zin/REF - 1), theta=th, gain=gain, surface=S, raised=up, model=m, x=x, times=cli.times(t))
 
 
 def parts(r):
@@ -140,8 +144,7 @@ def document(R, res):
     fig = R.canvas(7, 3)
     plot(fig, res, mesh=False)
     R.figure(fig, 'Gain cuts')
-    R.runtime([(name(q), q['N'], dict(mesh=q['mesh_s'], fill=q['fill_s'], solve=q['solve_s'],
-                                      post=q['total_s'] - q['mesh_s'] - q['fill_s'] - q['solve_s'])) for q in res])
+    R.runtime([(name(q), q['N'], q['times']) for q in res])
 
 
 def main(argv=None):
@@ -159,11 +162,8 @@ def main(argv=None):
     cli.header(('geo', 'p', 'triangles', 'N', 'Zin [ohm]', 'P_rad/P_in', 'fill s', 'solve s'))
     for r in res:
         cli.row(('curved' if r['curved'] else 'flat', r['p'], r['triangles'], r['N'],
-                 f"{r['zin'].real:.4f}{r['zin'].imag:+.4f}j", f"{r['power_ratio']:.6f}", f"{r['fill_s']:.2f}",
-                 f"{r['solve_s']:.2f}"))
-    if a.json:
-        cli.save_json(a.json, res, ('size', 'p', 'curved', 'triangles', 'N', 'power_ratio', 'fill_s', 'solve_s', 'zin',
-                                    'gain'))
+                 f"{r['zin'].real:.4f}{r['zin'].imag:+.4f}j", f"{r['power_ratio']:.6f}", f"{r['times']['fill']:.2f}",
+                 f"{r['times']['solve']:.2f}"))
     if a.png:
         from matplotlib.figure import Figure
         fig = Figure(figsize=(14 if len(res) > 1 else 9.5, 4.2), layout='constrained')
@@ -172,8 +172,9 @@ def main(argv=None):
     if R:
         document(R, res)
         R.write()
-    return res
+    return cli.finish(a, 'conformal', argv, res, ('size', 'p', 'curved', 'triangles', 'N', 'power_ratio', 'power_err',
+                                                  'zin', 'zin_err', 'gain', 'times'))
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
