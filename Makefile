@@ -1,6 +1,6 @@
-# build test   configure, build, all suites; libraries in lib/
-# memcheck     suites under valgrind (build MARCH=sse2 first)
-# coverage     kernel/src line coverage >= 95 %
+# build test   configure, build, all suites (kernel/build/release/test.xml); libraries in lib/
+# memcheck     suites under valgrind, leaks are errors (build MARCH=sse2 first)
+# coverage     kernel/src line coverage >= 95 %, each file >= 90 %
 # curved       curved prototype tests, coverage >= 95 %
 # bench        timings -> reports/bench.md
 # bench-instr  callgrind counts -> reports/instr.md (build MARCH=sse2 first)
@@ -16,6 +16,8 @@ DIST ?= peakmom
 # pipefail: tee keeps the exit code
 SHELL := bash
 .SHELLFLAGS := -o pipefail -c
+# JUnit file with the full output, for gates/skips.py
+JUNIT := --output-junit test.xml --test-output-size-passed 1000000
 K := kernel
 B := benchmark
 R := reports
@@ -32,14 +34,15 @@ build:
 	cd $(K) && cmake --preset $(PRESET) -DPM_MARCH=$(MARCH) && cmake --build --preset $(PRESET)
 
 test:
-	cd $(K) && ctest --preset $(PRESET)
+	cd $(K) && ctest --preset $(PRESET) $(JUNIT)
 
+memcheck: export VALGRIND_OPTS := --leak-check=full --errors-for-leak-kinds=definite
 memcheck:
 	ctest --test-dir $(K)/build/$(PRESET) -L memcheck --no-tests=error --output-on-failure -j $$(nproc)
 
 coverage: | $(R)
-	cd $(K) && cmake --preset coverage && cmake --build --preset coverage && ctest --preset coverage
-	$(PY) $(B)/gates/linecov.py $(K)/build/coverage/CMakeFiles/peakmom_core.dir/src 95 | tee $(R)/coverage.md
+	cd $(K) && cmake --preset coverage && cmake --build --preset coverage && ctest --preset coverage $(JUNIT)
+	$(PY) $(B)/gates/linecov.py $(K)/build/coverage/CMakeFiles/peakmom_core.dir/src 95 90 | tee $(R)/coverage.md
 
 dist:
 	rm -rf dist/$(DIST)
