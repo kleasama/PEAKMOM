@@ -248,7 +248,7 @@ class Layered(unittest.TestCase):
         self.assertLess(r['far'], 4.5e-2)
         self.assertGreater(r['N'], 2000)
         self.assertEqual(layered.main(['--mesher', 'gmsh', '--n', '6', '--geo', 'curved', '--p', '2',
-                                       '--max-far', '3e-3', '--json']), 0)
+                                       '--max', 'far=3e-3']), 0)
 
     def test_impedance(self):
         """sphere/ibc.json, gibc.json on gmsh: IBC core and GIBC sheet faces reach the case (z kept); far error as

@@ -47,7 +47,7 @@ set_tests_properties(${PM_EXAMPLES} PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET
 if(Python3_FOUND)
   set_property(TEST example_py APPEND PROPERTY ENVIRONMENT PYTHONPATH=${K})
   # exit 77 (skip) without SciPy
-  add_test(NAME benchmark COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/sphere/icosphere.py --check)
+  add_test(NAME benchmark COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/sphere/test_icosphere.py)
   set_tests_properties(benchmark PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>" SKIP_RETURN_CODE 77)
   add_test(NAME engine COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/mom_core/test_engine.py)
   set(PM_MODEL core faces junctions media ports sheets sources view)          # one suite per module of mom_core

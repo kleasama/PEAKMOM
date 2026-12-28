@@ -2388,7 +2388,7 @@ Legendre expansion, plane-wave order limit.\\
 prototype literals, flat input, frozen rows, binding pairs, range status.\\
 \code{threads} & All pairs of 54 triangles (self to far), all operators, OpenMP over rows: blocks
 bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
-\code{benchmark} & \code{icosphere.py -{}-check} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, fill bits for 1 and 2 threads, rotated wave, lossy medium, GMRES, result file.\\
+\code{benchmark} & \code{sphere/test\_icosphere.py} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, each form, rotated wave, lossy medium, GMRES, frequency and radius, result file, options.\\
 \code{engine}, \code{model\_*} & \code{mom\_core/test\_engine.py}, \code{test\_*.py} per module of Table~\ref{tab:modules} (Sections~\ref{sec:engine}, \ref{sec:model}).\\
 \code{report} & \code{mom\_core/test\_report.py} (Section~\ref{sec:report}).\\
 \code{layered}, \code{wizard} & \code{sphere/test\_layered.py}, \code{test\_wizard.py} (Sections~\ref{sec:layered}, \ref{sec:wizard}).\\
@@ -2424,7 +2424,7 @@ folder & script & purpose\\
 & \code{basis.py}, \code{geometry.py}, \code{quad.py} & Reference RT($p$), 6-node triangles and icosphere, rules; shared with \code{curved}.\\
 & \code{view.py} & Mesh view (Section~\ref{sec:view}).\\
 & \code{report.py} & PDF report of a run (Section~\ref{sec:report}).\\
-& \code{cli.py} & Command line of \code{inset.py}, \code{yagi.py}, \code{conformal.py}: shared options, stage times, gates (\code{-{}-max KEY=LIMIT}), JSON.\\
+& \code{cli.py} & Command line of \code{icosphere.py}, \code{layered.py}, \code{junction.py}, \code{octants.py}, \code{conformal.py}, \code{inset.py}, \code{yagi.py}: shared options, stage times, gates (\code{-{}-max KEY=LIMIT}), JSON.\\
 & \code{rim.py} & GIBC cap: both forms against the 3D PMCHWT cap (Table~\ref{tab:rim}).\\
 & \code{rt.py}, \code{test\_engine.py} & RT($p$) basis; test \code{engine}.\\
 \code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
@@ -3508,7 +3508,7 @@ Fast preset & \code{sphere/icosphere.py -{}-order -1} & frozen orders & entry er
 \section{Solve modes}
 \label{sec:bench}
 PEC sphere against Mie. \code{sphere/icosphere.py} solves it with the formulations of
-Table~\ref{tab:benchmode} (\code{-{}-form}); fill and fields: the engine of Section~\ref{sec:engine}.
+Table~\ref{tab:benchmode} (\code{-{}-form}): one PEC face of the \code{Model} of Section~\ref{sec:model}. Peak memory: one $Z$.
 
 \paragraph{Basis.} Raviart--Thomas functions of degree $p$ on each flat triangle, by the Piola map
 of the reference triangle. Edge $l$ carries $p$ functions: unit outward normal component at Gauss
@@ -3536,7 +3536,7 @@ option & control & default\\
 \code{-{}-threads} & fill (OpenMP) and BLAS threads & 1\\
 \code{-{}-lib} & library under test, e.g.\ SSE2 or AVX2 + FMA build & \code{lib/}\\
 \code{-{}-out}, \code{-{}-compare} & write a result file; compare result files & ---\\
-\code{-{}-check} & self check (ctest \code{benchmark}) & ---\\
+\code{-{}-json}, \code{-{}-max} & results; gate, e.g.\ \code{far=0.15} (\code{far}: $e_F$; \code{rcs\_db}: $e_{dB}$; \code{current}: $e_J$; \code{entry}) & ---\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -3600,7 +3600,7 @@ level & $p$ & $N$ & \code{L} & \code{nK} & \code{L|nK} & $\mu$s & solve & \code{
 \end{tabular}
 \end{table}
 At $p\ge2$ the flat facets, not the basis, set the error: on the same facets refined
-four times the far field of $p=1,2,3$ converges (\code{-{}-check}); $e_{dB}$ against Mie does not change.
+four times the far field of $p=1,2,3$ converges (ctest \code{benchmark}); $e_{dB}$ against Mie does not change.
 
 \section{Layered sphere}
 \label{sec:layered}
@@ -3748,7 +3748,7 @@ puts the core halves in two regions and removes the core peak.
 \code{sphere/junction\_plots.py OUT [-{}-core ibc]} (matplotlib, 6\,min on 4 threads): geometry and mesh; bistatic RCS and its error;
 convergence; near-field error maps; sweep of $k_0$; \code{table.json}.
 GIBC MFIE, CFIE at a junction edge: refused. Run: \code{python3 sphere/junction.py [-{}-core ibc] [-{}-core-ie
-CFIE] [-{}-ie PS] [-{}-curved -{}-p 2] [-{}-level 2] [-{}-uncut] [-{}-max-far 2e-3]}.
+CFIE] [-{}-ie PS] [-{}-curved -{}-p 2] [-{}-level 2] [-{}-uncut] [-{}-max far=2e-3]}.
 
 \section{Sphere wizard}
 \label{sec:wizard}

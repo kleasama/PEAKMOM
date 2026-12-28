@@ -17,7 +17,6 @@ python3 layered.py --mesh mesh.png        mesh view only (needs matplotlib)
 python3 layered.py --mesher gmsh --n 10   gmsh mesh (needs gmsh)
 python3 layered.py --report               PDF report (mom_core/report.py)
 """
-import argparse
 import json
 import os
 import sys
@@ -27,10 +26,10 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HERE, os.pardir, 'mesh_core')]
+import cli
 import engine as en
 import model as mo
 from case import _zin, _zout
-import report as rp
 import series as se
 import view
 from geometry import icosphere
@@ -125,15 +124,16 @@ class LayeredSphere:
     def solve(self, threads=0):
         """MoM solution; returns (model, x, times)."""
         en.threads(threads)                              # engine and solve
+        t = [time.perf_counter()]
         m = self.model()
-        t0 = time.perf_counter()
+        t.append(time.perf_counter())
         Z = m.fill(self.spec['order'], threads)
-        t1 = time.perf_counter()
+        t.append(time.perf_counter())
         b = m.rhs(self.sources, self.spec['order'], threads)
-        t2 = time.perf_counter()
+        t.append(time.perf_counter())
         x = en.solve(Z, b)                           # LU in place: peak Z
-        t3 = time.perf_counter()
-        return m, x, dict(fill=t1 - t0, rhs=t2 - t1, solve=t3 - t2)
+        t.append(time.perf_counter())
+        return m, x, cli.times(t)
 
     def fields(self, m, x, pts, threads=0):
         """MoM E (P, 3) at pts by region; zero in a conducting core."""
@@ -164,6 +164,7 @@ class LayeredSphere:
         """Errors of the far field (relative L2 over the sphere) and of E at the probes (max over max; probes
         where the series is not converged are left out)."""
         m, x, t = self.last = self.solve(threads)            # kept for a report
+        t0 = time.perf_counter()
         ref = self.reference()
         d, w = mo.directions()
         F, Fr = m.far(x, d, 0, self.spec['order'], threads), ref.far(d)
@@ -174,7 +175,7 @@ class LayeredSphere:
         E = self.fields(m, x, pts, threads)
         near = np.abs(E - Er).max()/np.abs(Er).max() if len(pts) else np.nan
         return dict(geo=self.spec['geo'], p=self.spec['p'], core=self.core or '-', form=self.spec['form'],
-                    N=m.N, far=far, near=float(near), **{k: round(v, 2) for k, v in t.items()})
+                    N=m.N, far=far, near=float(near), times=dict(t, post=time.perf_counter() - t0))
 
 
 def mesh(spec, png):
@@ -212,12 +213,12 @@ def document(R, ls, res):
             v['E'][:, np.any([abs(abs(v['u']) - q) < 0.03*q for q in ls.radii], 0)] = np.nan
         wz.plot(fig, v, name)
         R.figure(fig, cap)
-    R.runtime([(f"{q['geo']} p{q['p']} {q['form']}, N {q['N']}", q['N'], {s: q[s] for s in ('fill', 'rhs', 'solve')})
-               for q in res])
+    R.runtime([(f"{q['geo']} p{q['p']} {q['form']}, N {q['N']}", q['N'], q['times']) for q in res])
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = cli.parser(__doc__, 'layered')
+    ap.set_defaults(order=None)                          # None: order of the spec
     ap.add_argument('--spec', help='JSON file with the spec (default: the built-in case)')
     ap.add_argument('--geo', help='flat, curved or both: flat,curved')
     ap.add_argument('--p', help='RT degree(s), e.g. 1,2')
@@ -226,15 +227,8 @@ def main(argv=None):
     ap.add_argument('--n', type=float, help='gmsh: elements per wavelength')
     ap.add_argument('--form', help='core equation(s): EFIE,MFIE,CFIE')
     ap.add_argument('--core', help='innermost layer: pec, pmc or a dielectric eps (e.g. 4)')
-    ap.add_argument('--order', type=int, help='0 frozen, -1 fast')
-    ap.add_argument('--threads', type=int, default=0, help='engine and solve threads (0: all)')
-    ap.add_argument('--max-far', type=float, help='exit 1 when a far-field error exceeds this')
-    ap.add_argument('--json', action='store_true', help='one JSON line per run')
     ap.add_argument('--mesh', help='write the mesh view of the first case to this PNG and stop')
-    rp.option(ap, 'layered', phase=True)
     a = ap.parse_args(argv)
-    R = None if a.mesh else rp.start(a.report, 'layered', 'Layered sphere against the exact series', argv, a.threads,
-                                     phase=a.phase)
     spec = dict(DEFAULT)
     if a.spec:
         with open(a.spec) as f:
@@ -252,11 +246,9 @@ def main(argv=None):
         mesh(dict(spec, geo=(a.geo or spec['geo']).split(',')[0], p=int((a.p or str(spec['p'])).split(',')[0]),
                   layers=[dict(x, level=int(lv)) if lv else x for x in spec['layers']]), a.mesh)
         return 0
-    bad, res = False, []
-    if not a.json:
-        print(en.thread_note(a.threads))
-        print('| geo | p | core | form | N | far err | near err | fill s | rhs s | solve s |\n'
-              '|---|---|---|---|---|---|---|---|---|---|')
+    R = cli.start(a, argv, 'layered', 'Layered sphere against the exact series')
+    res = []
+    cli.header(('geo', 'p', 'core', 'form', 'N', 'far err', 'near err', 'fill s', 'rhs s', 'solve s'))
     for g in (a.geo or spec['geo']).split(','):
         for p in map(int, (a.p or str(spec['p'])).split(',')):
             for lv in (a.levels.split(',') if a.levels else [None]):
@@ -267,16 +259,12 @@ def main(argv=None):
                     ls = LayeredSphere(s)
                     r = ls.run(a.threads)
                     res.append(r)
-                    bad = bad or (a.max_far is not None and r['far'] > a.max_far)
-                    if a.json:
-                        print(json.dumps(r), flush=True)
-                    else:
-                        print(f"| {r['geo']} | {p} | {r['core']} | {form} | {r['N']} | {r['far']:.2e} | {r['near']:.2e}"
-                              f" | {r['fill']} | {r['rhs']} | {r['solve']} |", flush=True)
+                    cli.row((g, p, r['core'], form, r['N'], f"{r['far']:.2e}", f"{r['near']:.2e}",
+                             *(f"{r['times'][s]:.2f}" for s in ('fill', 'rhs', 'solve'))))
     if R:
         document(R, ls, res)
         R.write()
-    return int(bad)
+    return cli.finish(a, 'layered', argv, res, ('geo', 'p', 'core', 'form', 'N', 'far', 'near', 'times'))
 
 
 if __name__ == '__main__':
