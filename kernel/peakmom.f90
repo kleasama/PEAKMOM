@@ -24,7 +24,7 @@ module peakmom
        peakmom_nxrwg = 2, peakmom_nxtables = 3
   integer(c_int), parameter, public :: peakmom_op_l = 1, peakmom_op_nl = 2, &
        peakmom_op_k = 4, peakmom_op_nk = 8
-! order: fast preset (tested pair, |k| d < 4; else default).
+! order: fast preset; the other values: table in peakmom.h.
   integer(c_int), parameter, public :: peakmom_fast = -1
 
 ! Interface definitions
