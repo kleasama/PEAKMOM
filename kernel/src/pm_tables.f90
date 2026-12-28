@@ -17,6 +17,9 @@
 !   tch_ta, tch_tu         Taylor coefficients (1 + j, node, t), real k, t <= 15:
 !                          l_d(kap) = sum_j (i kap)^j int P_d(2x - 1) x^j dx/j!;
 !                          tch_tu has -i kap A folded into C.
+!   tch_lag(n(a1, f1), n(a, f), p), n(a, f) = a (a + 1)/2 + f + 1, 0 <= f <= a <= p:
+!                          coefficient of v^(a1 - f1) w^f1 in the Lagrange polynomial
+!                          of degree p at the node (v, w) = (a, f)/p
 
 module pm_tables
 ! Constants
@@ -32191,6 +32194,39 @@ module pm_tables
        -4.654866765895439e-29_dp, -1.7248081230041896e-30_dp]
   real(dp), parameter :: tch_tu(28, 7, 15) = reshape([ &
        tch_tu_1, tch_tu_2, tch_tu_3, tch_tu_4, tch_tu_5], [28, 7, 15])
+  real(dp), parameter :: tch_lag(10, 10, 3) = reshape([ &
+       1.0_dp, -1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 1.0_dp, -1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       1.0_dp, -3.0_dp, 0.0_dp, 2.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 4.0_dp, -4.0_dp, -4.0_dp, 4.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 4.0_dp, 0.0_dp, -4.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, -1.0_dp, 1.0_dp, 2.0_dp, -4.0_dp, 2.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 4.0_dp, -4.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, -1.0_dp, 0.0_dp, 0.0_dp, 2.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       1.0_dp, -5.5_dp, 0.0_dp, 9.0_dp, 0.0_dp, 0.0_dp, -4.5_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 9.0_dp, -9.0_dp, -22.5_dp, 22.5_dp, 0.0_dp, 13.5_dp, -13.5_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, 9.0_dp, 0.0_dp, -22.5_dp, 0.0_dp, 0.0_dp, 13.5_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, -4.5_dp, 4.5_dp, 18.0_dp, -31.5_dp, 13.5_dp, -13.5_dp, &
+       27.0_dp, -13.5_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 27.0_dp, -27.0_dp, &
+       0.0_dp, -27.0_dp, 27.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, -4.5_dp, 0.0_dp, 4.5_dp, &
+       13.5_dp, 0.0_dp, 0.0_dp, -13.5_dp, 0.0_dp, 0.0_dp, 1.0_dp, -1.0_dp, -4.5_dp, &
+       9.0_dp, -4.5_dp, 4.5_dp, -13.5_dp, 13.5_dp, -4.5_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, -4.5_dp, 4.5_dp, 0.0_dp, 13.5_dp, -27.0_dp, 13.5_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, -4.5_dp, 4.5_dp, 0.0_dp, 0.0_dp, 13.5_dp, -13.5_dp, 0.0_dp, &
+       0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, -4.5_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       4.5_dp], [10, 10, 3])
   real(dp), parameter :: tch_bq_1(600) = [ &
        0.8872983346207417_dp, 0.0_dp, 0.0_dp, 0.5_dp, 0.0_dp, 0.0_dp, &
        0.1127016653792583_dp, 0.0_dp, 0.0_dp, 0.6997901334827668_dp, &
