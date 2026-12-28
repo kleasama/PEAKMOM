@@ -15,7 +15,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pard
 import solver
 from basis import Space
 from geometry import Mesh
-from layout import GROUND, HEIGHT, RC, lines, sheets, weld  # noqa: F401
+from layout import sheets, weld
 
 K = 2*np.pi
 

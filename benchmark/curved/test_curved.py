@@ -6,13 +6,16 @@ import unittest
 
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'mom_core'))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HERE, os.pardir, os.pardir, 'kernel')]
 import accuracy
 import callbacks
 import near
 import orders
 import outer
-import pifa
+import peakmom as pm
+import pifa  # first: it adds benchmark/pifa to the path
+import layout
 import poly
 import quad
 import rotated
@@ -20,7 +23,7 @@ import solver
 import touch
 import figure
 from basis import RT, Space
-from geometry import CORNERS, NODES6, from_local, monomials, sphere_mesh
+from geometry import CORNERS, NODES6, Mesh, from_local, monomials, sphere_mesh
 from static import StaticMoments
 
 K = 4.5
@@ -403,6 +406,23 @@ class TestTouch(unittest.TestCase):
             self.assertLess(err.max(), 2e-3, op)
             self.assertGreater(err.max(), 1e-8, op)
 
+    def test_blocks_against_the_kernel(self):
+        """Curved self, edge, vertex and far pair of a paraboloid: L, nL (times -ik), K, nK for edge functions times
+        the length of the chord, against tested_pair_curved at order 16."""
+        P = np.array([[0, 0, 0], [1, 0, 0.1], [0.3, 0.9, 0.05], [1.2, 0.9, -0.2], [-0.7, 0.6, 0.2], [-0.5, -0.6, 0.1],
+                      [2.6, 1.1, -0.9], [3.4, 1.9, -1], [2.9, 1.2, -0.1]])
+        T = np.array([[0, 1, 2], [1, 3, 2], [0, 4, 5], [6, 7, 8]])
+        bend = lambda y: y + (y**2 @ [0.25, 0.175, 0])[..., None]*np.array([0, 0, 1])
+        P, k = bend(P), 1.5 + 0.3j
+        mesh = Mesh(P, T, surface=bend)
+        sp, ell = Space(mesh, 1), np.linalg.norm(P[T[:, [1, 2, 0]]] - P[T[:, [2, 0, 1]]], axis=2)
+        for s, cls in enumerate(('self', 'edge', 'vertex', 'far')):
+            b = solver.pair_blocks(sp, k, np.array([[0, s]]), cls, ('L', 'nL', 'K', 'nK'), dict(touch=(14,)*3, far=14))
+            z = pm.tested_pair_curved(mesh.nodes[0], mesh.nodes[s], k, ops=15, order=16)
+            for op, c in (('L', -1j*k), ('nL', -1j*k), ('K', 1), ('nK', 1)):
+                err = np.abs(c*b[op][0]*np.outer(ell[0], ell[s]) - z[op]).max()/np.abs(z[op]).max()
+                self.assertLess(err, 1e-7, (cls, op))
+
     def test_flat_self_pair(self):
         """K and nK are zero in a plane.  nL: principal value against the form integrated by parts,
         <n x f, grad Phi> = boundary integral of (n x f . m) Phi, for div (n x f) = 0 (p = 1)."""
@@ -550,6 +570,12 @@ class TestOrders(unittest.TestCase):
         self.assertEqual(len(text.splitlines()), 6)
         self.assertIn('| far |', text)
 
+    def test_accuracy_of_a_skew_edge_pair(self):
+        truth = (dict(touch=(22, 22, 22)), dict(touch=(20, 20, 20)))
+        err, _, untrusted = accuracy.run(4, [3.0], 1, 1e-6, 1, classes=('edge',), truth=truth)['edge', 'skew']
+        self.assertEqual(untrusted, 0)
+        self.assertLess(err, 1e-6)
+
     def test_accuracy_corpus(self):
         rng = np.random.default_rng(2)
         mesh, r = accuracy.draw(rng, 'edge-small', 'regular')
@@ -589,26 +615,27 @@ class TestSolver(unittest.TestCase):
 
 class TestPifa(unittest.TestCase):
     def test_grid_lines_keep_the_marks_and_the_size(self):
-        x = pifa.lines([0.0, 0.31, 0.1, 1.0], 0.12)
+        x = layout.lines([0.0, 0.31, 0.1, 1.0], 0.12)
         self.assertLess(np.diff(x).max(), 0.12 + 1e-12)
         self.assertGreater(np.diff(x).min(), 0)
         for mark in (0.0, 0.1, 0.31, 1.0):
             self.assertLess(np.abs(x - mark).min(), 1e-12)
 
     def test_mesh_is_on_the_cylinder(self):
-        radius = lambda q: np.hypot(q[..., 0], q[..., 2] + pifa.RC)
+        radius = lambda q: np.hypot(q[..., 0], q[..., 2] + layout.RC)
         mesh, on, tri = pifa.build(0.13)
         level = np.ptp(tri[:, :, 2], axis=1) == 0               # ground and plate triangles
         h = tri[:, 0, 2]
         for t in np.flatnonzero(level):
-            np.testing.assert_allclose(radius(mesh.V[t]), pifa.RC + h[t], rtol=0, atol=1e-12)
-            np.testing.assert_allclose(radius(mesh.y(np.array([t]), NODES6[3:])[0]), pifa.RC + h[t], rtol=0, atol=1e-12)
-        self.assertEqual(sorted(set(h[level])), [0.0, pifa.HEIGHT])
+            np.testing.assert_allclose(radius(mesh.V[t]), layout.RC + h[t], rtol=0, atol=1e-12)
+            mid = mesh.y(np.array([t]), NODES6[3:])[0]
+            np.testing.assert_allclose(radius(mid), layout.RC + h[t], rtol=0, atol=1e-12)
+        self.assertEqual(sorted(set(h[level])), [0.0, layout.HEIGHT])
         flat = pifa.build(0.13, curved=False)[0]
         np.testing.assert_allclose(flat.V, mesh.V, rtol=0, atol=0)
-        sag = radius(flat.y(np.flatnonzero(level), NODES6[3:])) - (pifa.RC + h[level, None])
+        sag = radius(flat.y(np.flatnonzero(level), NODES6[3:])) - (layout.RC + h[level, None])
         self.assertLess(sag.min(), -1e-3)                       # chords cut inside the cylinder
-        np.testing.assert_allclose(mesh.V[0][0][1], -pifa.GROUND[1]/2, rtol=1e-14)
+        np.testing.assert_allclose(mesh.V[0][0][1], -layout.GROUND[1]/2, rtol=1e-14)
         self.assertEqual(len(on), 2)                            # one feed edge at this size
 
     def test_unknowns_on_open_sheets_and_junctions(self):
@@ -708,7 +735,6 @@ class TestFigure(unittest.TestCase):
             self.assertEqual((text.count('#f6dcc6'), text.count('#dfe8f5')), (26, 60))
 
 
-
 class RotatedSource(unittest.TestCase):
     """n x f as source: exact weights, Taylor weights about the nearest point, potentials."""
 
@@ -795,6 +821,7 @@ class RotatedSource(unittest.TestCase):
         A0 = near.potentials(space, s, x, 2.0, Q=(2, 1), n_rem=(12, 12), grad=False)[0]
         self.assertLess(abs(A - np.cross(n[:, None], A0)).max(), 1e-10*abs(A0).max())
         self.assertLess(abs(Phi).max(), 1e-10*abs(A0).max())     # div (n x RWG) = 0 on a flat triangle
+
 
 if __name__ == '__main__':
     unittest.main()
