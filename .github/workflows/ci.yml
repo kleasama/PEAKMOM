@@ -78,8 +78,8 @@ jobs:
       - run: python3 benchmark/sphere/layered.py --max-far 3.6e-2
       # metal core at junction edges: curved p = 2, level 2 (measured 1.4e-3)
       - run: python3 benchmark/sphere/junction.py --curved --p 2 --level 2 --max-far 2e-3
-      - run: python3 benchmark/pifa/conformal.py
-      - run: python3 benchmark/patch/inset.py --max-ref 0.03
+      - run: python3 benchmark/pifa/conformal.py --max power_err=1e-6
+      - run: python3 benchmark/patch/inset.py --max yin_err=0.03
       - run: python3 benchmark/mesh_core/mesh.py
       # STL Yagi-Uda: power, reciprocity, thin-wire reference (Z21 measured 2.4 %)
       - run: python3 benchmark/yagi/yagi.py --check
