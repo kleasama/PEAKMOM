@@ -85,13 +85,13 @@ class Feed(Port):
         if self.sets is not m.sets:
             cen = m.S.x[:, :9].reshape(-1, 3, 3).mean(1)
             A, B = (np.asarray(s(cen) if callable(s) else s, bool) for s in (self.a, self.b))
-            on = [np.asarray(self.on(S.P) if callable(self.on) else self.on, bool) for S, _, _ in m.parts]
+            on = np.concatenate([np.asarray(self.on(S.P) if callable(self.on) else self.on, bool)
+                                 for S, _, _ in m.parts])
             v = np.zeros(m.N)
             for st in m.sets:
                 if st.kind == 'J' and len(st.edge):            # J only (impedance faces carry RT M too)
                     u, w, tp, tm = st.edge.T
-                    o = on[np.searchsorted(m.t0, tp[0], 'right') - 1]
-                    cut = o[u] & o[w]
+                    cut = on[u] & on[w]
                     if (A & B)[st.edge[cut, 2:]].any():
                         raise ValueError('feed: a triangle at the cut is in a and in b')
                     hit = np.flatnonzero(cut & ((A[tp] & B[tm]) | (B[tp] & A[tm])))
@@ -257,7 +257,7 @@ class Ports:
         for n, st in enumerate(self.sets):
             idx, sg, th = [], [], []
             for e in edges:
-                k = np.flatnonzero((st.edge[:, :2] == sorted((e.u, e.v))).all(1)
+                k = np.flatnonzero((st.edge[:, :2] - self.v0[f] == sorted((e.u, e.v))).all(1)
                                    & np.isin(st.edge[:, 2] - self.t0[f], (e.left, e.right)))
                 if len(k):
                     idx.append(k)

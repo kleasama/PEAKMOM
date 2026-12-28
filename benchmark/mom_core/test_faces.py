@@ -6,6 +6,7 @@ import numpy as np
 
 from testlib import P, PW, RH, T, UNIT, octasphere, rel, solve     # first: skip, paths
 import engine as en
+import mie
 import model as mo
 import series as se
 from geometry import icosphere
@@ -308,6 +309,20 @@ class Registry(unittest.TestCase):
             del mo.FORMS[key]
         self.assertTrue(np.array_equal(*Z) and Z[0].shape == (2*m.sets[0].N,)*2)
         self.assertNotIn(key, mo.FORMS)
+
+    def test_gain(self):
+        """PEN sphere with gain (eps 2 - 0.1i) and with real eps, mu < 0 against Mie, curved p = 2: < 5e-3 (2.0e-3,
+        3.7e-3).  eta of the other root: 5.5, 1.8."""
+        th = np.linspace(0.1, 3.0, 9)
+        rh = np.concatenate([np.stack([np.sin(th), 0*th, np.cos(th)], 1), np.stack([0*th, np.sin(th), np.cos(th)], 1)])
+        for eps, mu in ((2 - 0.1j, 1), (-2, -3)):
+            m = mo.Model(self.k0, [(1, 1), (eps, mu)])
+            m.add(self.S, mo.Face('PEN', 0, 1))
+            F = np.linalg.norm(solve(m, [PW], rh)[1], axis=1)
+            Fm = np.concatenate([np.abs(f) for f in mie.far_field(self.k0, th, eps_r=eps, mu_r=mu)])
+            self.assertLess(rel(F, Fm), 5e-3, eps)
+            L = se.Layered(self.k0, [1.0], [(1, 1), (eps, mu)], None, [PW]).far(rh)
+            self.assertLess(rel(np.linalg.norm(L, axis=1), Fm), 1e-10, eps)
 
     def test_errors(self):
         """Face refuses: GIBC without law; two-port law with one side in field; law on PEC; PEN off an interface;
