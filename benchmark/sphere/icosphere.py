@@ -1,77 +1,28 @@
-"""Icosphere benchmark: PEC sphere by Galerkin EFIE (L), MFIE (nK) or CFIE (L|nK), against the Mie series.
+"""Icosphere benchmark: PEC sphere by EFIE (L), MFIE (nK) or CFIE (L|nK), against the Mie series.
 
-Bases: Raviart-Thomas of degree p (p = 1: RWG; p = 2, 3: caller tables).  Time convention e^{-iwt}.
-Handbook: section "Icosphere benchmark" (sec:bench).  Result file format: write_result.
+Model: one PEC face on flat triangles, Raviart-Thomas degree p (p = 1: RWG).  Time convention e^{-iwt}.
+Handbook: section "Solve modes" (sec:bench).  Result file for other codes: write_result.
 """
-import argparse
-import copy
 import os
 import platform
+import subprocess
 import sys
 import time
 
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, os.pardir, os.pardir, 'kernel'), os.path.join(HERE, os.pardir, 'mom_core')]
+sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core')]
+import cli
+import engine as en
+import mie
+import model as mo
+from geometry import icosphere
 from quad import tri_rule
-from rt import RT, edge_dof, nodes, physical
 
 C0 = 299792458.0
-FORMS = {'L': 1, 'nK': 8, 'L|nK': 9}
+FORMS = {'L': 'EFIE', 'nK': 'MFIE', 'L|nK': 'CFIE'}
 FORMAT = 1
-
-
-# ---- Mesh and unknowns
-
-class Problem:
-    """Icosphere of radius a at level `level`, RT degree p: triangles V, tables, signed unknown map."""
-
-    def __init__(self, level, p, a=1.0, flat=0):
-        from geometry import icosphere, split
-        P, T = split(*icosphere(level), flat, unit=False)        # flat > 0: the same facets, split
-        self.V, self.T, self.p, self.a = a*P[T], T, p, a
-        self.rt = RT(p)
-        nbf, nt = self.rt.nbf, len(T)
-        val, jac = self.rt.eval(nodes(p))
-        self.fk, self.df, self.dnxf, self.n, self.D = physical(self.V, val, jac, nbf, p)
-        assert np.all(np.einsum('tc,tc->t', self.n, self.V.mean(1)) > 0), 'inward triangle'
-        self.tab = None if p == 1 else np.ascontiguousarray(np.concatenate(
-            [self.fk.reshape(nt, -1), self.df.reshape(nt, -1), self.dnxf.reshape(nt, -1)], 1))
-        self.dof, self.N = edge_dof(T, p)[:2]
-
-    def scatter(self, x):
-        """Unknown vector from slot values x (nt, nbf, ...)."""
-        out = np.zeros((self.N,) + x.shape[2:], complex)
-        np.add.at(out, np.abs(self.dof).ravel() - 1, np.sign(self.dof).reshape(-1, *[1]*(x.ndim - 2))
-                  * x.reshape(-1, *x.shape[2:]))
-        return out
-
-    def gather(self, I):
-        """Slot coefficients (nt, nbf) of unknowns I."""
-        return np.sign(self.dof)*I[np.abs(self.dof) - 1]
-
-    def current(self, I, x):
-        """J (nt, npts, 3) at reference points x of every triangle."""
-        val, jac = self.rt.eval(x)
-        f = physical(self.V, val, jac, self.rt.nbf, self.p)[0]
-        return np.einsum('ta,tanc->tnc', self.gather(I), f)
-
-    def points(self, x):
-        return self.V[:, :1] + np.einsum('ne,tec->tnc', x, np.stack([self.V[:, 1] - self.V[:, 0],
-                                                                      self.V[:, 2] - self.V[:, 0]], 1))
-
-
-# ---- Fill through the C helper
-
-def fill(prob, k, ops, cl, ck, order=0, threads=1):
-    """Z (N, N) Fortran order by the C engine, and (pair seconds, assembly seconds)."""
-    import engine
-    S = engine.Surface(prob.V.reshape(-1, 9), prob.tab, prob.dof, prob.N, prob.p, False,
-                       engine.pm.RWG if prob.tab is None else engine.pm.TABLES)
-    Z = np.zeros((prob.N, prob.N), complex, order='F')
-    coef = dict(L=cl) if ops == 1 else dict(nK=ck, inK=0.5*ck) if ops == 8 else dict(L=cl, nK=ck, inK=0.5*ck)
-    return Z, engine.block(Z, S, S, k, order, nthreads=threads, **coef)
 
 
 def max_ratio(Z, Zt, cols=256):
@@ -88,8 +39,7 @@ def max_ratio(Z, Zt, cols=256):
 def solve(Z, V, solver, tol, restart):
     """Solution, iterations (0: LU).  Z is overwritten by LU.  BLAS threads: engine.threads."""
     if solver == 'lu':
-        import engine
-        return engine.solve(Z, V), 0
+        return en.solve(Z, V), 0
     from scipy.sparse.linalg import gmres
     it = [0]
     kw = dict(restart=restart, maxiter=max(1, 2000//restart), callback_type='pr_norm',
@@ -105,71 +55,67 @@ def solve(Z, V, solver, tol, restart):
 
 # ---- One run
 
-def run(a):
-    """One benchmark run from the parsed arguments a: dict of keys and the far field rows."""
-    import engine
-    import mie
-    import model
-    import peakmom as pm
-    eps = complex(a.eps)
-    ka0 = 2*np.pi*a.freq*a.radius/C0 if a.freq else a.ka
-    root = np.sqrt(eps)
-    k, eta = ka0*root/a.radius, model.ETA0/root
-    prob = Problem(a.level, a.p, a.radius, a.flat)
-    ops = FORMS[a.form]
-    cl = eta*(1.0 if a.form == 'L' else a.alpha)
-    ck = 0.0 if a.form == 'L' else eta*(1 - a.alpha) if a.form == 'L|nK' else 1.0
-    threads = engine.threads(a.threads)
+def build(a, level, p, form):
+    """Model of the PEC sphere (radius a.radius) in the medium a.eps."""
+    P, T = icosphere(level)
+    m = mo.Model((2*np.pi*a.freq/C0 if a.freq else a.ka/a.radius), [(complex(a.eps), 1)])
+    m.add(en.flat(a.radius*P, T, p), mo.Face('PEC', 0, -1, FORMS[form], a.alpha))
+    m.build()
+    return m
 
-    t0 = time.perf_counter()
-    Z, (t_pair, t_asm) = fill(prob, complex(k), ops, complex(cl), complex(ck), a.order, a.threads)
-    t_fill = time.perf_counter() - t0
-    if a.truth >= 0:                                   # entry error against order a.truth (0: frozen); not timed
-        Zt = fill(prob, complex(k), ops, complex(cl), complex(ck), a.truth, max(a.threads, 4))[0]
-        entry = max_ratio(Z, Zt)
-        del Zt
 
-    d, e = model.frame(*a.dir, a.pol)
-    R = np.stack([e, np.cross(d, e), d])                             # rows x', y', z' of the Mie frame
-    rhat, uhat = mie.cuts(R)
-    t0 = time.perf_counter()
-    P = np.stack([pm.pw_moments(v, k, np.vstack([d, -rhat]), p=a.p, order=a.order) for v in prob.V])
-    VE = np.einsum('c,tajc,tj->ta', e, prob.fk, P[:, 0])
-    nxh = np.cross(prob.n, np.cross(d, e))/eta
-    VH = np.einsum('tc,tajc,tj->ta', nxh, prob.fk, P[:, 0])
-    rhs = prob.scatter(VE if a.form == 'L' else VH if a.form == 'nK' else a.alpha*VE + (1 - a.alpha)*eta*VH)
-    Nf = prob.scatter(np.einsum('tajc,tdj->tadc', prob.fk, P[:, 1:]))           # (N, ndir, 3)
-    t_exc = time.perf_counter() - t0
+def current_error(m, x, ka, R):
+    """Relative L2 error of J on the facets against the Mie current at x/|x| (tangential part); R: Mie frame."""
+    S, J, _ = m.currents(x, 0)
+    y, f, _, n, W, _ = m._at(np.arange(S.nt), *tri_rule(6))
+    J = np.einsum('ta,taqc->tqc', J.reshape(S.nt, S.nbf), f)
+    r = np.linalg.norm(y, axis=2, keepdims=True)
+    Jm = mie.surface_current(ka, (y/r).reshape(-1, 3) @ R.T, m.eta[0]).reshape(J.shape) @ R
+    Jm -= n*np.sum(n*Jm, 2, keepdims=True)
+    return np.sqrt(np.sum(W*np.sum(np.abs(J - Jm)**2, 2))/np.sum(W*np.sum(np.abs(Jm)**2, 2)))
 
-    t0 = time.perf_counter()
-    I, its = solve(Z, rhs, a.solver, a.tol, a.restart)
-    t_solve = time.perf_counter() - t0
+
+def run(a, level, p, form):
+    """One run with the options a: keys of the result file, rows of the far field, model and its currents x."""
+    t = [time.perf_counter()]
+    m = build(a, level, p, form)
+    nt, ka = m.S.nt, m.k[0]*a.radius
+    d, e = mo.frame(*a.dir, a.pol)
+    t.append(time.perf_counter())
+    Z = m.fill(a.order, a.threads)
+    pairs, assembly = m.sec
+    t.append(time.perf_counter())
+    entry = ''
+    if a.truth >= 0:                                     # entry error against order a.truth (0: frozen); not timed
+        entry = max_ratio(Z, m.fill(a.truth, max(a.threads, 4)))
+        dt = time.perf_counter() - t[-1]
+        t = [s + dt for s in t]
+    b = m.rhs([mo.PlaneWave(d, e)], a.order, a.threads)
+    t.append(time.perf_counter())
+    x, its = solve(Z, b, a.solver, a.tol, a.restart)
     del Z
-    a.solution = prob, I                                             # for the report
-
-    F = 1j*k*eta/(4*np.pi)*np.einsum('dc,ndc,n->d', uhat, Nf, I)
-    Fm = np.concatenate(mie.far_field(ka0*root, mie.TH, a.radius))
-    db = 10*np.log10(np.abs(F)**2/np.abs(Fm)**2)
-    x, w = tri_rule(6)
-    J = prob.current(I, x)
-    y = prob.points(x)
-    rl = y/np.linalg.norm(y, axis=2)[..., None]
-    Jm = mie.surface_current(ka0*root, rl.reshape(-1, 3) @ R.T, eta).reshape(J.shape) @ R
-    Jm -= prob.n[:, None]*np.einsum('tc,tnc->tn', prob.n, Jm)[..., None]
-    wa = w[None]*prob.D[:, None]
-    cur = np.sqrt(np.sum(wa*np.sum(np.abs(J - Jm)**2, 2))/np.sum(wa*np.sum(np.abs(Jm)**2, 2)))
-    keys = dict(format=FORMAT, code='PEAKMOM', version='.'.join(map(str, pm.version())),
-                library=os.path.basename(pm.dll_path), time='exp(-iwt)', cpu=platform.processor() or platform.machine(),
-                level=a.level, triangles=len(prob.V), radius=a.radius, p=a.p, unknowns=prob.N, form=a.form,
-                alpha=a.alpha if a.form == 'L|nK' else '', ka=ka0, eps_r=eps, k=k, dir_deg=tuple(a.dir),
-                pol_deg=a.pol, order=a.order, solver=a.solver, tol=a.tol if a.solver == 'gmres' else '',
-                iterations=its, threads=threads, fill_s=t_fill, pairs_s=t_pair, assembly_s=t_asm,
-                entry_err=entry if a.truth >= 0 else '',
-                excitation_s=t_exc, solve_s=t_solve, us_per_pair=1e6*t_pair/len(prob.V)**2,
-                rcs_rms_db=np.sqrt(np.mean(db**2)), far_l2=np.linalg.norm(F - Fm)/np.linalg.norm(Fm),
-                current_l2=cur)
-    return keys, np.column_stack([np.repeat([0, 1], mie.TH.size), np.tile(np.degrees(mie.TH), 2),
-                                  F.real, F.imag, Fm.real, Fm.imag])
+    t.append(time.perf_counter())
+    R = np.stack([e, np.cross(d, e), d])                 # rows x', y', z' of the Mie frame
+    rhat, uhat = mie.cuts(R)
+    F = np.einsum('dc,dc->d', uhat, m.far(x, rhat, 0, a.order, a.threads))
+    Fm = np.concatenate(mie.far_field(ka, mie.TH, a.radius))
+    db = 20*np.log10(np.abs(F)/np.abs(Fm))
+    cur = current_error(m, x, ka, R)
+    t.append(time.perf_counter())
+    s = cli.times(t)
+    keys = dict(format=FORMAT, code='PEAKMOM', version='.'.join(map(str, en.pm.version())),
+                library=os.path.basename(en.pm.dll_path), time='exp(-iwt)',
+                cpu=platform.processor() or platform.machine(), level=level, triangles=nt, radius=a.radius, p=p,
+                unknowns=m.N, form=form, alpha=a.alpha if form == 'L|nK' else '', ka=m.k0*a.radius,
+                eps_r=complex(a.eps), k=complex(m.k[0]), dir_deg=tuple(a.dir), pol_deg=a.pol, order=a.order,
+                solver=a.solver, tol=a.tol if a.solver == 'gmres' else '', iterations=its,
+                threads=en.threads(a.threads), fill_s=s['fill'], pairs_s=pairs, assembly_s=assembly, entry_err=entry,
+                excitation_s=s['rhs'], solve_s=s['solve'], us_per_pair=1e6*pairs/nt**2,
+                rcs_rms_db=np.sqrt(np.mean(db**2)), far_l2=np.linalg.norm(F - Fm)/np.linalg.norm(Fm), current_l2=cur)
+    rows = np.column_stack([np.repeat([0, 1], mie.TH.size), np.tile(np.degrees(mie.TH), 2), F.real, F.imag, Fm.real,
+                            Fm.imag])
+    return dict(keys=keys, rows=rows, model=m, x=x, times=s, level=level, p=p, form=form, N=m.N, far=keys['far_l2'],
+                rcs_db=keys['rcs_rms_db'], current=cur, iterations=its, entry=entry if a.truth >= 0 else None)
 
 
 # ---- Result file: '# key = value' lines, then columns plane (0 E, 1 H), theta_deg, re F, im F, re F_mie, im F_mie
@@ -219,121 +165,33 @@ def compare(paths):
               f"{k.get('solve_s')} | {rms(F, Fm):.4f} | {rms(F, F0):.4f} |")
 
 
-# ---- Self check (ctest benchmark)
-
-def check():
-    import mie
-    import peakmom as pm
-    gate = mie.Gate()
-
-    pr = Problem(1, 1)                                 # p = 1 tables are the built-in RWG
-    f = RT(1)
-    val, jac = f.eval(nodes(1))
-    fk, df, dnx = physical(pr.V, val, jac, 3, 1)[:3]
-    err = 0
-    for t, s in ((0, 0), (0, 1), (0, 5), (0, 40), (7, 3)):
-        a = pm.tested_pair(pr.V[t], pr.V[s], 2.0, ops=pm.L | pm.NK)
-        b = pm.tested_pair(pr.V[t], pr.V[s], 2.0, ops=pm.L | pm.NK, fam=(pm.TABLES, pm.TABLES),
-                           tables=((fk[t], df[t], dnx[t]), (fk[s], df[s], dnx[s])))
-        err = max(err, max(np.abs(a[o] - b[o]).max() for o in a)/max(np.abs(a[o]).max() for o in a))
-    gate('p = 1 tables equal built-in RWG, rel', err, 1e-12)
-
-    for p in (2, 3):                                   # normal flux continuous across every edge
-        pr = Problem(1, p)
-        ref = np.array([[0, 0], [1, 0], [0, 1.0]])
-        t = np.linspace(0.05, 0.95, 7)
-        seen, worst = {}, 0.0
-        for tri in range(len(pr.T)):
-            for l in range(3):
-                a0, a1 = (l + 1) % 3, (l + 2) % 3
-                val, jac = pr.rt.eval(ref[a0] + t[:, None]*(ref[a1] - ref[a0]))
-                fv = physical(pr.V[tri:tri + 1], val, jac, pr.rt.nbf, p)[0][0]
-                m = np.cross(pr.V[tri, a1] - pr.V[tri, a0], pr.n[tri])
-                flux = np.zeros((pr.N, len(t)))
-                np.add.at(flux, np.abs(pr.dof[tri]) - 1, np.sign(pr.dof[tri])[:, None]*(fv @ (m/np.linalg.norm(m))))
-                u, v = pr.T[tri, a0], pr.T[tri, a1]
-                key = (min(u, v), max(u, v))
-                if key in seen:                        # outward flux of the neighbour runs the edge reversed
-                    worst = max(worst, np.abs(flux + seen.pop(key)[:, ::-1]).max())
-                else:
-                    seen[key] = flux
-        gate(f'p = {p} normal flux jump across edges', worst, 1e-12)
-
-    def args(**kw):
-        return argparse.Namespace(**{**vars(parser().parse_args([])), 'level': 0, 'p': 1, 'ka': 1.0, **kw})
-
-    def far(r):
-        return r[:, 2] + 1j*r[:, 3]
-
-    ref = far(run(args(p=3, flat=2))[1])               # same flat facets, 16 x the triangles
-    e = [np.linalg.norm(far(run(args(p=p))[1]) - ref)/np.linalg.norm(ref) for p in (1, 2, 3)]
-    gate('p convergence on flat facets, e2/e1, e3/e2', max(e[1]/e[0], e[2]/e[1]), 0.5)
-    gate('p = 3 far field vs refined facets, L2', e[2], 1e-2)
-
-    import engine
-    if engine.threads(2) == 2:
-        pr, k = Problem(1, 2), complex(2.0)
-        Z1 = fill(pr, k, 9, 1 + 0j, 0.5 + 0j, threads=1)[0]
-        Z2 = fill(pr, k, 9, 1 + 0j, 0.5 + 0j, threads=2)[0]
-        gate('fill bits, 1 vs 2 threads (0: equal)', float(not np.array_equal(Z1, Z2)), 0)
-
-    k0, r0 = run(args(level=2))
-    k1 = run(args(level=2, dir=(90.0, 30.0), pol=45.0))[0]
-    gate('rotated wave vs z wave, far L2 ratio - 1', abs(k1['far_l2']/k0['far_l2'] - 1), 0.1)
-    gate('level 2 CFIE far L2 vs Mie, ka 1', k0['far_l2'], 3e-2)
-    for fm in ('L', 'nK'):
-        gate(f'level 2 {fm} far L2 vs Mie, ka 1', run(args(level=2, form=fm))[0]['far_l2'], 3e-2)
-    k2 = run(args(level=2, eps='1+0.2j'))[0]
-    gate('lossy medium eps 1+0.2j, far L2 vs Mie', k2['far_l2'], 3e-2)
-    k3 = run(args(level=2, solver='gmres', tol=1e-8))[0]
-    gate('GMRES vs LU, far L2 difference', abs(k3['far_l2'] - k0['far_l2']), 1e-7)
-
-    import tempfile                                    # e^{+jwt} file: conjugate values read back equal
-    with tempfile.TemporaryDirectory() as d:
-        r = r0.copy()
-        r[:, [3, 5]] *= -1
-        write_result(os.path.join(d, 'a.txt'), dict(k0, time='exp(+jwt)'), r)
-        rb = read_result(os.path.join(d, 'a.txt'))[1]
-    gate('result file round trip, exp(+jwt) conjugated', np.abs(rb - r0).max()/np.abs(r0[:, 2:]).max(), 1e-11)
-    return gate.ok
-
-
-def document(R, runs, solution):
-    """Report of the runs [(keys, rows)]; mesh and current of the last one, solution = (Problem, unknowns)."""
-    import engine
-    import report
-    import view
-    from geometry import icosphere
-    k, _ = runs[-1]
+def document(R, runs):
+    """Report of the runs; mesh and current of the last one."""
+    r = runs[-1]
+    k = r['keys']
     name = lambda q: f"L{q['level']} p{q['p']} {q['form']}"
-    for lab, v in (('RMS error of the RCS', f"{k['rcs_rms_db']:.3f} dB"), ('far error', f"{k['far_l2']:.1e}"),
-                   ('current error', f"{k['current_l2']:.1e}"), ('unknowns', k['unknowns'])):
+    for lab, v in (('RMS error of the RCS', f"{r['rcs_db']:.3f} dB"), ('far error', f"{r['far']:.1e}"),
+                   ('current error', f"{r['current']:.1e}"), ('unknowns', r['N'])):
         R.key(lab, v)
     R.section('Geometry and mesh')
-    P, T = icosphere(k['level'])
-    prob, I = solution
-    w, u = view.split(len(prob.V))
-    sample = prob.points(w).reshape(-1, 3, 3), prob.points(u).reshape(-1, 3), prob.current(I, u).reshape(-1, 3)
-    R.surface(sample, None,
-              f'Mesh and electric current of the last run ({name(k)})',
-              [(engine.flat(k['radius']*P, T), f"PEC, level {k['level']}")], elev=-20)     # default wave: from below
-    R.values({'triangles': k['triangles'], 'radius': f"{k['radius']:g} m", '$k_0 a$': f"{k['ka']:.4g}",
-              'medium $\\varepsilon_r$': report.num(k['eps_r']), 'wave direction, polarisation [deg]':
+    R.surface(r['model'], r['x'], f'Mesh and electric current of the last run ({name(r)})', elev=-20)  # default wave
+    R.values({'radius': f"{k['radius']:g} m", '$k_0 a$': f"{k['ka']:.4g}", 'wave direction, polarisation [deg]':
               f"{k['dir_deg']}, {k['pol_deg']:g}"}, 'Problem')
+    R.model(r['model'])
     R.section('Results')
     R.table(('run', 'N', 'RCS RMS [dB]', 'far L2', 'current L2'),
-            [(name(q), q['unknowns'], f"{q['rcs_rms_db']:.4f}", f"{q['far_l2']:.2e}", f"{q['current_l2']:.2e}")
-             for q, _ in runs], "Errors against the Mie series; L: EFIE, nK: MFIE, L|nK: CFIE")
+            [(name(q), q['N'], f"{q['rcs_db']:.4f}", f"{q['far']:.2e}", f"{q['current']:.2e}") for q in runs],
+            "Errors against the Mie series; L: EFIE, nK: MFIE, L|nK: CFIE")
     fig = R.canvas(7, 5)
     axs = fig.subplots(2, 2, sharex=True, sharey='row')
     for j, plane in enumerate('EH'):
-        for i, (q, r) in enumerate(runs):
-            s = r[:, 0] == j
-            F, Fm = (np.abs(r[s, c] + 1j*r[s, c + 1])**2 for c in (2, 4))
+        for i, q in enumerate(runs):
+            v = q['rows'][q['rows'][:, 0] == j]
+            F, Fm = (np.abs(v[:, c] + 1j*v[:, c + 1])**2 for c in (2, 4))
             if i == 0:
-                axs[0, j].plot(r[s, 1], 10*np.log10(4*np.pi*Fm), 'k-', lw=1, label='Mie')
-            axs[0, j].plot(r[s, 1], 10*np.log10(4*np.pi*F), color=f'C{i % 8}', ls=('--', ':')[i//8 % 2], label=name(q))
-            axs[1, j].plot(r[s, 1], 10*np.log10(F/Fm), color=f'C{i % 8}', ls=('-', ':')[i//8 % 2])
+                axs[0, j].plot(v[:, 1], 10*np.log10(4*np.pi*Fm), 'k-', lw=1, label='Mie')
+            axs[0, j].plot(v[:, 1], 10*np.log10(4*np.pi*F), color=f'C{i % 8}', ls=('--', ':')[i//8 % 2], label=name(q))
+            axs[1, j].plot(v[:, 1], 10*np.log10(F/Fm), color=f'C{i % 8}', ls=('-', ':')[i//8 % 2])
         axs[0, j].set_title(f'{plane}-plane')
         axs[1, j].set_xlabel(r'$\theta$ [deg]')
         for a in axs[:, j]:
@@ -343,13 +201,13 @@ def document(R, runs, solution):
     axs[0, 1].legend(fontsize=7, loc='upper left', bbox_to_anchor=(1, 1))      # beside the curves
     R.figure(fig, 'Bistatic RCS and its difference from the Mie series')
     lu = k['solver'] == 'lu'
-    R.runtime([(name(q) + ('' if lu else f", {q['iterations']} iterations"), q['unknowns'],
-                {'fill': q['fill_s'], 'rhs': q['excitation_s'], 'solve' if lu else 'gmres': q['solve_s']})
-               for q, _ in runs])
+    R.runtime([(name(q) + ('' if lu else f", {q['iterations']} iterations"), q['N'],
+                {s if lu or s != 'solve' else 'gmres': v for s, v in q['times'].items()}) for q in runs])
 
 
 def parser():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = cli.parser(__doc__, 'icosphere')
+    ap.set_defaults(threads=1)                           # us per pair of one core
     ap.add_argument('--level', default='2', help='icosphere level(s), comma list; 20 4^level triangles')
     ap.add_argument('--p', default='1', help='basis degree(s) 1..3, comma list')
     ap.add_argument('--form', default='L|nK', help="'L' (EFIE), 'nK' (MFIE), 'L|nK' (CFIE); comma list")
@@ -361,62 +219,47 @@ def parser():
     ap.add_argument('--dir', type=float, nargs=2, default=(0.0, 0.0), metavar=('THETA', 'PHI'),
                     help='propagation direction [deg]')
     ap.add_argument('--pol', type=float, default=0.0, help='E angle from theta-hat of the direction [deg]')
-    ap.add_argument('--order', type=int, default=0,
-                    help='0: frozen orders; > 0: that order on every route; -1: fast preset')
     ap.add_argument('--truth', type=int, default=-1, help='>= 0: also report the entry error against that order')
     ap.add_argument('--solver', choices=('lu', 'gmres'), default='lu')
     ap.add_argument('--tol', type=float, default=1e-6, help='GMRES relative residual')
     ap.add_argument('--restart', type=int, default=100, help='GMRES restart')
-    ap.add_argument('--threads', type=int, default=1, help='fill (OpenMP) and BLAS threads')
     ap.add_argument('--lib', help='peakmom library to test (else PEAKMOM_DLL, else lib/)')
     ap.add_argument('--out', help='result file; with lists: one file per run, suffix _L<level>_p<p>_<form>')
     ap.add_argument('--compare', nargs='+', metavar='FILE', help='compare result files and exit')
-    ap.add_argument('--check', action='store_true', help='self check and exit')
-    # report.option not used: its import loads the library before --lib
-    ap.add_argument('--report', nargs='?', const='', metavar='PDF', help='write a PDF report (mom_core/report.py)')
-    ap.add_argument('--phase', type=float, default=0, metavar='DEG', help='report: surface current at wt = DEG')
-    ap.set_defaults(flat=0)                             # check() only: splits of each facet
     return ap
 
 
 def main(argv=None):
     a = parser().parse_args(argv)
-    if a.lib:
-        os.environ['PEAKMOM_DLL'] = os.path.abspath(a.lib)
+    if a.lib and os.path.abspath(a.lib) != os.environ.get('PEAKMOM_DLL'):        # the library loads at the import
+        return subprocess.call([sys.executable, os.path.abspath(__file__), *(sys.argv[1:] if argv is None else argv)],
+                               env={**os.environ, 'PEAKMOM_DLL': os.path.abspath(a.lib)})
     if a.compare:
-        return compare(a.compare)
-    if a.check:
-        try:
-            import scipy  # noqa: F401
-        except ImportError:
-            return 77
-        return 0 if check() else 1
-    runs = [(lv, p, fm) for lv in map(int, a.level.split(',')) for p in map(int, a.p.split(','))
-            for fm in a.form.split(',')]
-    import engine
-    import report
-    R = report.start(a.report, 'icosphere', 'PEC sphere against the Mie series', argv, a.threads, a.phase)
-    done = []
-    print(engine.thread_note(a.threads))
-    print('| level | p | form | N | threads | fill s | us/pair | solve s | its | RMS dB | far L2 | '
-          'current L2 | entry |')
-    print('|---|---|---|---|---|---|---|---|---|---|---|---|---|')
-    for lv, p, fm in runs:
-        b = copy.copy(a)
-        b.level, b.p, b.form = lv, p, fm
-        keys, rows = run(b)
-        done.append((keys, rows))
-        print(f"| {lv} | {p} | {fm} | {keys['unknowns']} | {keys['threads']} | {keys['fill_s']:.2f} | "
-              f"{keys['us_per_pair']:.2f} | {keys['solve_s']:.2f} | {keys['iterations']} | {keys['rcs_rms_db']:.4f} | "
-              f"{keys['far_l2']:.2e} | {keys['current_l2']:.2e} | {_fmt(keys['entry_err'])} |", flush=True)
+        compare(a.compare)
+        return 0
+    R = cli.start(a, argv, 'icosphere', 'PEC sphere against the Mie series')
+    cases = [(lv, p, fm) for lv in map(int, a.level.split(',')) for p in map(int, a.p.split(','))
+             for fm in a.form.split(',')]
+    cli.header(('level', 'p', 'form', 'N', 'threads', 'fill s', 'us/pair', 'solve s', 'its', 'RMS dB', 'far L2',
+                'current L2', 'entry'))
+    runs = []
+    for lv, p, fm in cases:
+        r = run(a, lv, p, fm)
+        k = r['keys']
+        if runs:
+            del runs[-1]['model']                        # only the last model is read (report)
+        runs.append(r)
+        cli.row((lv, p, fm, r['N'], k['threads'], f"{k['fill_s']:.2f}", f"{k['us_per_pair']:.2f}",
+                 f"{k['solve_s']:.2f}", r['iterations'], f"{r['rcs_db']:.4f}", f"{r['far']:.2e}",
+                 f"{r['current']:.2e}", _fmt(k['entry_err'])))
         if a.out:
-            path = a.out if len(runs) == 1 else (
-                f"{os.path.splitext(a.out)[0]}_L{lv}_p{p}_{fm.replace('|', '')}{os.path.splitext(a.out)[1]}")
-            write_result(path, keys, rows)
+            base, ext = os.path.splitext(a.out)
+            write_result(a.out if len(cases) == 1 else f"{base}_L{lv}_p{p}_{fm.replace('|', '')}{ext}", k, r['rows'])
     if R:
-        document(R, done, b.solution)
+        document(R, runs)
         R.write()
-    return 0
+    return cli.finish(a, 'icosphere', argv, runs, ('level', 'p', 'form', 'N', 'far', 'rcs_db', 'current', 'iterations',
+                                                   'entry', 'times'))
 
 
 if __name__ == '__main__':

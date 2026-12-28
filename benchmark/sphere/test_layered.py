@@ -283,8 +283,8 @@ class Benchmark(unittest.TestCase):
                     sources=[dict(type='dipole', kind='m', rho=0.75, phi=30, p=[1, 0, 1j])])
         r = la.LayeredSphere(spec).run()
         self.assertLess(r['far'], 5e-3)
-        self.assertEqual(la.main(['--levels', '1', '--json', '--max-far', '0.15']), 0)
-        self.assertEqual(la.main(['--levels', '1', '--json', '--core', 'pmc', '--max-far', '1e-9']), 1)
+        self.assertEqual(la.main(['--levels', '1', '--max', 'far=0.15']), 0)
+        self.assertEqual(la.main(['--levels', '1', '--core', 'pmc', '--max', 'far=1e-9']), 1)
 
     def test_impedance(self):
         """ibc.json (IBC core, Zs) and gibc.json (GIBC sheet, Stack) against the series; level 2 far error
@@ -298,7 +298,7 @@ class Benchmark(unittest.TestCase):
         a = la.LayeredSphere(spec)
         b = la.LayeredSphere(dict(spec, layers=[dict(spec['layers'][0], z=str(complex(a.zs)))]))
         self.assertTrue(np.array_equal(a.model().fill(), b.model().fill()))
-        self.assertEqual(la.main(['--spec', os.path.join(HERE, 'ibc.json'), '--levels', '1', '--max-far', '1']), 0)
+        self.assertEqual(la.main(['--spec', os.path.join(HERE, 'ibc.json'), '--levels', '1', '--max', 'far=1']), 0)
 
     @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
     def test_mesh(self):
@@ -417,13 +417,13 @@ class Report(unittest.TestCase):
     def test_octants(self):
         """Equal media: Mie error; two media: no reference."""
         s, out = self.source(oc.main, ['--level', '1'], 3)
-        self.assertIn(rp.tex(f"{float(out.split('mie ')[1].split()[0]):.1e}"), s)
+        self.assertIn(rp.tex(f"{float(out.split('|')[-4]):.1e}"), s)
         s = self.source(oc.main, ['--level', '1', '--eps', *'22222223'], 3)[0]
         self.assertIn(r'\key{{-}}{far error against Mie}', s)
 
     def test_junction(self):
         s, out = self.source(ju.main, ['--level', '1', '--uncut'], 3)
-        far, (m, e) = float(out.split('far ')[1].split()[0]), re.search(
+        far, (m, e) = float(out.split('|')[-5]), re.search(
             r'\\key\{(\S+?)\$\\cdot10\^\{(-\d+)\}\$\}\{far error\}', s).groups()
         self.assertAlmostEqual(float(m)*10**int(e)/far, 1, delta=0.03)
 
@@ -517,9 +517,9 @@ class Junction(unittest.TestCase):
 
     def test_cli(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(ju.main(['--level', '1', '--max-far', '0.4']), 0)
-            self.assertEqual(ju.main(['--level', '1', '--max-far', '0.1']), 1)
-        self.assertIn('N 176 junction 24 far 0.306', out.getvalue())
+            self.assertEqual(ju.main(['--level', '1', '--max', 'far=0.4']), 0)
+            self.assertEqual(ju.main(['--level', '1', '--max', 'far=0.1']), 1)
+        self.assertIn('| 176 | 24 | 0.306 |', out.getvalue())
 
 
 if __name__ == '__main__':

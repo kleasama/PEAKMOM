@@ -6,7 +6,6 @@ uncut sphere and Mie.
     python3 sphere/octants.py [--level 2] [--p 1] [--curved] [--ie PMCHWT|PS|CPS] [--eps 2.5 ... (8)]
                               [--report]
 """
-import argparse
 import os
 import sys
 import time
@@ -15,9 +14,9 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core')]
+import cli
 import engine as en
 import model as mo
-import report as rp
 import series as se
 
 def UNIT(m):
@@ -124,7 +123,7 @@ def build(k0, eps, level=2, p=1, curved=False, ie='PMCHWT', cut=True, alpha=0.5)
 
 def document(R, m, x, out, cut, times):
     """Report of one run; cut: (theta in deg, F, series F or None) in the plane y = 0."""
-    for k, v in (('far error against Mie', f"{out['mie']:.1e}" if 'mie' in out else '-'), ('unknowns', out['N']),
+    for k, v in (('far error against Mie', f"{out['far']:.1e}" if out['far'] else '-'), ('unknowns', out['N']),
                  ('junction unknowns', out['junction'])):
         R.key(k, v)
     R.section('Geometry and mesh')
@@ -146,40 +145,42 @@ def document(R, m, x, out, cut, times):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap = cli.parser(__doc__, 'octants')
     ap.add_argument('--level', type=int, default=2)
     ap.add_argument('--p', type=int, default=1)
     ap.add_argument('--curved', action='store_true')
     ap.add_argument('--ie', default='PMCHWT', choices=('PMCHWT', 'PS', 'CPS'))
     ap.add_argument('--k0', type=float, default=2.0)
     ap.add_argument('--eps', type=float, nargs='+', default=[2.5])
-    rp.option(ap, 'octants', phase=True)
     a = ap.parse_args(argv)
-    R = rp.start(a.report, 'octants', 'Sphere of 8 octant regions', argv, phase=a.phase)
+    R = cli.start(a, argv, 'octants', 'Sphere of 8 octant regions')
     pw = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
     d, w = mo.directions()
-    m = build(a.k0, a.eps, a.level, a.p, a.curved, a.ie)
     t = [time.perf_counter()]
-    Z, b = m.fill(), m.rhs([pw])
+    m = build(a.k0, a.eps, a.level, a.p, a.curved, a.ie)
+    t.append(time.perf_counter())
+    Z = m.fill(a.order)
+    t.append(time.perf_counter())
+    b = m.rhs([pw], a.order)
     t.append(time.perf_counter())
     x = en.solve(Z, b)                                   # LU in place
     t.append(time.perf_counter())
-    F = m.far(x, d)
+    F = m.far(x, d, 0, a.order)
     t.append(time.perf_counter())
-    out, series = dict(N=m.N, junction=m.N - m.nset), None
+    out, series = dict(N=m.N, junction=m.N - m.nset, far=None, times=cli.times(t)), None
     if len(set(a.eps)) == 1:
         series = se.Layered(a.k0, [1.0], [(1, 1), (a.eps[0], 1)], None, [pw])
-        ref = series.far(d)
-        out['mie'] = se.far_error(F, ref, w)
-    print(' '.join('%s %s' % kv for kv in out.items()))
+        out['far'] = se.far_error(F, series.far(d), w)
+    cli.header(('N', 'junction', 'far', 'fill s', 'solve s'))
+    cli.row((out['N'], out['junction'], '-' if series is None else f"{out['far']:.3g}",
+             *(f"{out['times'][s]:.2f}" for s in ('fill', 'solve'))))
     if R:
         th = np.linspace(-180, 180, 361)
         c = np.stack([np.sin(np.radians(th)), 0*th, np.cos(np.radians(th))], 1)
-        document(R, m, x, out, (th, m.far(x, c), series and series.far(c)),
-                 dict(zip(('fill', 'solve', 'post'), np.diff(t))))
+        document(R, m, x, out, (th, m.far(x, c), series and series.far(c)), out['times'])
         R.write()
-    return out
+    return cli.finish(a, 'octants', argv, [out], ('N', 'junction', 'far', 'times'))
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
