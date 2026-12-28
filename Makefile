@@ -62,6 +62,7 @@ bench-instr: | $(R)
 gates:
 	$(PY) $(B)/gates/accuracy.py --n 3
 	$(PY) $(B)/gates/accuracy.py --n 1 --p 2,3
+	$(PY) $(B)/gates/accuracy_curved.py --n 2
 	$(PY) $(B)/run.py ci
 
 validate:
