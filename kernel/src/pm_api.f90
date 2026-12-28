@@ -7,15 +7,16 @@ module pm_api
 ! Constants
   use, intrinsic :: iso_c_binding, only: c_associated, c_double, c_double_complex, &
        c_f_pointer, c_int, c_ptr
-  use pm_kinds, only: dp, pm_status_ok, pm_err_null_argument, pm_err_invalid_argument
+  use pm_kinds, only: dp, pm_status_ok, pm_err_null_argument, &
+       pm_err_invalid_argument, pm_err_nonfinite_input
   use pm_quadrature, only: pm_gauss_max_n
   use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate, &
-       pm_ctested_pair, pm_cpotentials, &
-       pm_cpw
+       pm_ctested_pair, pm_cpotentials, pm_cpw, gap_min
 ! Interfaces
-  use pm_geom, only: cross3, tri_check, tri_normal, tri_radius
+  use pm_geom, only: cross3, tri_check, tri_diam, tri_normal, tri_radius
   use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw, pm_fast_order, &
-       pm_pair_order_max, pm_point_order_max
+       pm_pair_order_max, pm_point_order_max, pm_snap, snap_pair, &
+       finite_block
   use pm_shapes, only: pm_max_shapes
   use pm_compose, only: pm_max_bf, pm_family, pm_family_rwg, pm_family_tables, &
        pm_tangential, pm_tested_pair
@@ -190,11 +191,12 @@ contains
     complex(dp) :: wk(pm_max_bf, pm_max_bf), wnk(pm_max_bf, pm_max_bf)
     real(dp) :: w4k(pm_max_bf, pm_max_bf), w4nk(pm_max_bf, pm_max_bf)
     type(pm_cfamily) :: ft, fs
+    real(dp) :: xq(3, 6)
     integer :: st
 
     peakmom_eval_tested_pair_curved = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. ops.lt.1 .or. ops.gt.15 .or. order.lt.-1 .or. &
-         order.gt.pm_gauss_max_n .or. &
+         order.gt.pm_pair_order_max .or. &
          .not.(fam_ok(fam_t, p, nbf_t) .and. fam_ok(fam_s, p, nbf_s))) return
     peakmom_eval_tested_pair_curved = pm_err_null_argument
     if (.not.(want(ops, 1, zl) .and. want(ops, 2, znl) .and. want(ops, 4, zk) .and. &
@@ -206,9 +208,12 @@ contains
     if (fam_t.eq.basis_nxtables .and. .not.c_associated(fht)) return
     if (fam_s.eq.basis_nxtables .and. .not.c_associated(fhs)) return
     call cside(fam_t, p, nbf_t, xt, fht, dht, ft, st)
-    if (st.eq.pm_status_ok) call cside(fam_s, p, nbf_s, xs, fhs, dhs, fs, st)
+    xq = xs
+    if (st.eq.pm_status_ok) call csnap(xt(:, 1:3), xq(:, 1:3), st)
+    if (st.eq.pm_status_ok) call cside(fam_s, p, nbf_s, xq, fhs, dhs, fs, st)
     if (st.eq.pm_status_ok) call pm_ctested_pair(ft, fs, cmplx(kre, kim, dp), ops, &
          order, wl, wnl, wk, wnk, w4k, w4nk, st)
+    if (st.eq.pm_status_ok) st = ops_status(ops, nbf_t, nbf_s, wl, wnl, wk, wnk)
     peakmom_eval_tested_pair_curved = st
     if (st.ne.pm_status_ok) return
     call put_blocks(ops, nbf_t, nbf_s, wl, wnl, wk, wnk, w4k, w4nk, zl, znl, zk, znk, &
@@ -285,6 +290,33 @@ contains
 ! Finished
     return
   end function peakmom_eval_pw_moments
+
+
+!=========================================================================================
+! Vertices ps within pm_snap diameters of a vertex of pt take its coordinates (as the
+! planar pair).  Invalid argument: other vertices closer than gap_min diameters.
+
+  pure subroutine csnap(pt, ps, st)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: pt(3, 3)
+    real(dp), intent(inout) :: ps(3, 3)
+    integer, intent(out) :: st
+
+! Local variables
+    real(dp) :: q(3, 3), dm
+    integer :: ns, nc
+
+    dm = max(tri_diam(pt), tri_diam(ps))
+    call snap_pair(ps, pt, pm_snap*dm, ns)
+    q = ps
+    call snap_pair(q, pt, gap_min*dm, nc)
+    st = merge(pm_status_ok, pm_err_invalid_argument, nc.eq.ns)
+
+! Finished
+    return
+  end subroutine csnap
 
 
 !=========================================================================================
@@ -403,6 +435,31 @@ contains
 ! Finished
     return
   end function peakmom_eval_pw_curved
+
+
+!=========================================================================================
+! Status of the blocks of ops: ok, or non-finite (overflow: growing wave, |k| near 0).
+
+  pure integer function ops_status(ops, nt, ns, wl, wnl, wk, wnk)
+    implicit none
+
+! Parameters
+    integer, value :: ops, nt, ns
+    complex(dp), intent(in) :: wl(:, :), wnl(:, :), wk(:, :), wnk(:, :)
+
+! Local variables
+    logical :: ok
+
+    ok = .true.
+    if (iand(ops, 1).ne.0) ok = finite_block(wl(1:nt, 1:ns))
+    if (iand(ops, 2).ne.0) ok = ok .and. finite_block(wnl(1:nt, 1:ns))
+    if (iand(ops, 4).ne.0) ok = ok .and. finite_block(wk(1:nt, 1:ns))
+    if (iand(ops, 8).ne.0) ok = ok .and. finite_block(wnk(1:nt, 1:ns))
+    ops_status = merge(pm_status_ok, pm_err_nonfinite_input, ok)
+
+! Finished
+    return
+  end function ops_status
 
 
 !=========================================================================================

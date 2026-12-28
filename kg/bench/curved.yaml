@@ -43,7 +43,7 @@
   uses: [curved.proto.geom, route.touch]
 - id: curved.proto.orders
   is: frozen prototype orders by class, kd, r, p; accuracy corpus of random pairs per class
-  doc: [sec:cv-orders, tab:cv-orders, tab:cv-acc]
+  doc: [sec:cv-orders, tab:cv-orders]
   src: [benchmark/curved/orders.py#frozen, benchmark/curved/accuracy.py#run]
   uses: [orders.frozen, contract.accuracy, curved.proto.solve]
 - id: curved.proto.callbacks

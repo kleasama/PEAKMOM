@@ -17,8 +17,7 @@ enum { PEAKMOM_TABLES = 0, PEAKMOM_RWG = 1, PEAKMOM_NXRWG = 2, PEAKMOM_NXTABLES 
 enum { PEAKMOM_OP_L = 1, PEAKMOM_OP_NL = 2, PEAKMOM_OP_K = 4, PEAKMOM_OP_NK = 8 };
 
 /* order: 0 default orders; > 0 that order on every route but the flat near remainder
-   (pair 1..32; point, plane wave 1..64; curved 1..64, near outer and remainder capped
-   at 32);
+   (pair 1..32; point, plane wave 1..64);
    PEAKMOM_FAST fast preset (tested pair; point, plane wave: default). */
 enum { PEAKMOM_FAST = -1 };
 int peakmom_version(int *major, int *minor, int *patch);
@@ -36,8 +35,7 @@ int peakmom_eval_tested_pair(const double *vt, const double *vs, double kre, dou
 /* Curved pair: nodes xt, xs (3, 6) = vertices, then the mid node of the edge opposite
    vertex l; reference tables fh (2, m, nbf), dh (m, nbf), NULL for RWG.  n x f on either
    side: PEAKMOM_NXRWG, or PEAKMOM_NXTABLES (tables fh of f; dh not used).
-   PEAKMOM_INVALID_ARGUMENT also for a near pair too far for the curvature
-   of the source triangle, for a near pair in contact (gap <= 1e-6 diameter), and for
+   PEAKMOM_INVALID_ARGUMENT also for a near pair in contact (gap <= 1e-6 diameter) and for
    order 0 or -1 with |k| d > 16 (d: larger chord diameter; all curved entries). */
 int peakmom_eval_tested_pair_curved(const double *xt, const double *xs, double kre,
                                     double kim, int fam_t, int fam_s, int p, int nbf_t,
@@ -48,13 +46,14 @@ int peakmom_eval_tested_pair_curved(const double *xt, const double *xs, double k
                                     double *i4nk);
 /* Curved source at field points off the surface: a = int g f dS, gphi = grad phi,
    c = curl a (3, nbf, npts); phi = int g div f dS (nbf, npts).  Family as the source of
-   the curved pair (NXRWG, NXTABLES: n x f in place of f). */
+   the curved pair (NXRWG, NXTABLES: n x f in place of f).  Point on the surface: NaN. */
 int peakmom_eval_point_curved(const double *xs, double kre, double kim, int fam, int p,
                               int nbf, const double *fh, const double *dh, int npts,
                               const double *pts /*3,npts*/, int order, peakmom_complex *a,
                               peakmom_complex *phi, peakmom_complex *gphi,
                               peakmom_complex *c);
-/* Curved plane-wave moments pmom (3, nbf, ndir) = int f exp(ik d.y) dS; rot 1: n x f.
+/* Curved plane-wave moments pmom (3, nbf, ndir) = int f exp(ik d.y) dS; rot 1: n x f
+   (NXRWG, NXTABLES with rot 1: -f).  Unit directions, else PEAKMOM_INVALID_ARGUMENT.
    Curved entries, order 0 or -1: |k| d <= 16 (d: chord diameter), else
    PEAKMOM_INVALID_ARGUMENT; handbook tab:cv-range. */
 int peakmom_eval_pw_curved(const double *x, double kre, double kim, int fam, int p, int nbf,

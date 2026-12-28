@@ -334,7 +334,7 @@ code & name & meaning & cases\\
 0 & \code{PEAKMOM\_OK} & done & ---\\
 1 & \code{NULL\_ARGUMENT} & required pointer \code{NULL} & output of a wanted operator; table of a tables basis\\
 2 & \code{INVALID\_ARGUMENT} & input out of range & $p$, \code{ops}, \code{order}, \code{fam},
-\code{nbf}, \code{npts}, \code{ndir}; $|k|\,\diam>10^8$; tested pair with \code{order} $>32$; \code{L} or \code{nL} with $k=0$; tables not tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}; curved near pair beyond the curvature limit or in contact, curved entries at \code{order} 0 or $-1$ with $\kappa_d>16$ (Table~\ref{tab:cv-range})\\
+\code{nbf}, \code{npts}, \code{ndir}; $|k|\,\diam>10^8$; tested pair with \code{order} $>32$; \code{L} or \code{nL} with $k=0$; tables not tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}; curved near pair in contact, other vertices of a curved pair within $10^{-6}$ diameters, curved entries at \code{order} 0 or $-1$ with $\kappa_d>16$ (Table~\ref{tab:cv-range})\\
 3 & \code{NONFINITE} & non-finite value & vertex, $k$ or point not finite; result overflows (lossy $k$ far from the pair)\\
 4 & \code{DEGENERATE} & degenerate triangle & $2A\le10^{-12}\diam^2$; two vertices closer than
 \code{pm\_snap}\\
@@ -1090,8 +1090,8 @@ class & test & method & routine\\
 \midrule
 self, edge, vertex & 3, 2, 1 shared vertices & relative coordinates, sinh maps, no extraction
 (Sections~\ref{sec:cv-touch}, \ref{sec:cv-shape}) & \code{touch\_blocks}\\
-near & no shared vertex, $r<0.25$ & sinh outer rule on $T$; extraction on $T'$ with closed-form add-back
-(Section~\ref{sec:cv-near}) & \code{near\_blocks}\\
+near & no shared vertex, $r<0.25$ & sinh outer rule on $T$; on $T'$ extraction with closed-form add-back, or the
+graded rule \eqref{eq:cv-graded} (Section~\ref{sec:cv-near}) & \code{near\_blocks}\\
 far & $r\ge0.25$ & one symmetric triangle rule on both triangles & \code{far\_blocks}\\
 point & field point off the surface & extraction if $r<0.3$, else the far rule & \code{pm\_cpotentials}\\
 plane wave & directions & symmetric rule, phase by \code{pm\_eik} & \code{pm\_cpw}\\
@@ -1099,8 +1099,10 @@ plane wave & directions & symmetric rule, phase by \code{pm\_eik} & \code{pm\_cp
 \end{tabular}
 \end{table}
 Class: Algorithm~\ref{alg:classify} with the gap of the curved triangles (\code{pm\_cclassify}): shared
-vertices by equal coordinates; else $r$ = least distance of 15 samples a triangle over the larger chord
-diameter (not sampled if the chord spheres are 4 diameters apart). Orders: Table~\ref{tab:cv-orders}.
+vertices by equal coordinates; else $r$ = gap over the larger chord diameter: least distance of 15 samples a
+triangle and, if $r<0.4$, two rounds of projections to the closed triangles from the closest sample (not sampled if the
+chord spheres are 4 diameters apart). The entry gives a vertex of $T'$ within $10^{-9}$ diameters of a vertex of $T$ its
+coordinates. Two elements on the same three vertices are not supported. Orders: Table~\ref{tab:cv-orders}.
 
 \section{Geometry and bases}
 \label{sec:cv-geom}
@@ -1153,8 +1155,7 @@ $\vc u_0$ is the projection of $\vc x$ on the flat triangle of the vertices, plu
 \begin{equation}\vc u_0\leftarrow\vc u_0-\tilde{\vc G}^{-1}\vc b .\label{eq:cv-newton}\end{equation}
 Four steps, no convergence test (three steps leave $2\cdot10^{-6}$ in $\nabla\Phi$ at sagitta / chord 0.14,
 height 0.002). $\tilde{\vc G}$ not positive definite: at the start, restart once from the start
-clamped to $T'$; after a step, halve the step (at most 6 times); then status 2. This happens only
-for points far from $T'$ (far side of a strongly curved $T'$); the foot need not converge there (measured: blocks within $5\cdot10^{-9}$). The expansion is centred ($\vc\rho_0=0$, $w^2=|\vc d_0|^2$), so $c_3$, $c_4$ are
+clamped to $T'$; after a step, halve the step (at most 6 times); then the graded rule \eqref{eq:cv-graded}. The expansion is centred ($\vc\rho_0=0$, $w^2=|\vc d_0|^2$), so $c_3$, $c_4$ are
 homogeneous in $\vc s$ (below). The linear term $2\vc b\cdot\vc\rho$ is not in $T_Q$; the remainder
 rule takes it.
 
@@ -1207,7 +1208,8 @@ J^{d}_{l,0}&=\sum_{k\ge0}\frac{1}{4^k}\binom{2k}{k}\,r_l^{2k}\,
 \end{equation}
 $R_n$, $R_f$: distances to the near and the far end of the edge. The first line loses a factor
 $R_n^2/r_l^2$ per step when $r_l\to0$ (point on the line of an edge). The second line (24 terms) has
-no cancellation. Largest error of both against a composite rule, $d\ge-13$: $4\cdot10^{-12}$.
+no cancellation. Largest relative error of both, library range $d\ge-9$, edge length at least 0.05 of the near
+distance: $2\cdot10^{-12}$ (prototype, to $d=-13$: $4\cdot10^{-12}$).
 \paragraph{Moment.} For a polynomial weight $W$ (a monomial $u^m$), with a fixed rule
 $(\vc u_q,w_q)$ on $\hat T$:
 \begin{equation}
@@ -1221,6 +1223,28 @@ $(i,l)=(3,0),(1,1)$ for $g$ ($n=-1$) and $(4,0),(2,1),(0,2)$ for $g'/R$ ($n=-3$)
 takes them. The limit is a literal. Reduced against full series ($q$ 0.005 to 0.0148, four blocks,
 $p=1$ to 3, 120 pairs, gap 0.004 to 0.15, $\kappa_d$ 0.5 to 16): $8.3\cdot10^{-11}$ (pairs),
 $2\cdot10^{-9}$ (point potentials).
+\paragraph{Limit of the series.} The remainder in \eqref{eq:cv-pot} is smooth only where \eqref{eq:cv-series} converges
+on $T'$. Mid nodes moved along the surface (a flat triangle with a curved rim too) break this at every order. With
+\begin{equation}
+\epsilon=\max_{\hat T}\Big|\frac{R^2}{R_0^2}-1\Big|\ \text{(15 samples)},\qquad
+\epsilon_t=\epsilon\,\frac{(\tilde G_{11}+\tilde G_{22})^2}{\det\tilde{\vc G}},\qquad
+\epsilon_r=\max_{\hat T}\Big|\frac{J_d^2}{J_d^2(\vc u_0)}-1\Big|\ \text{(rotated source)}
+\label{eq:cv-valid}
+\end{equation}
+the graded rule replaces the extraction at the point if $\epsilon>0.2$ (\code{series\_max}), $\epsilon_t>1.8$ (thin
+$T^*$, \code{series\_thin}), $\epsilon_r>1$ (\code{rot\_max}) or $\tilde{\vc G}$ is not positive definite.
+\paragraph{Graded rule} (\code{graded\_potentials}). $\vc u_0$ is the nearest point of the closed $T'$, $h$ its distance.
+Split $\hat T$ from $\vc u_0$ to its edges $\vc v+t\vc e$ ($t$ in $[0,1]$):
+\begin{equation}
+\vc u=\vc u_0+\tau\,(\vc v+t\vc e-\vc u_0),\qquad
+\tau=\frac{h}{|\vc J(\vc v+t\vc e-\vc u_0)|}\sinh s,\qquad \dd\vc u=|(\vc v-\vc u_0)\times\vc e|\,\tau\dd\tau\dd t ,
+\label{eq:cv-graded}
+\end{equation}
+$t$ by \eqref{eq:cv-sinh} about the foot of $\vc u_0$ on the edge in the tangent plane at $\vc u_0$; no extraction. It needs only
+$J_d>0$. Points per direction: the larger of the remainder order and 14, 16, 18, 22, 28 for
+$\kappa_d\le2,4,8,12$, above (\code{graded\_n}).
+\paragraph{Round-off.} The add-back loses digits with the distance of the foot from $T'$, the thinness of $T^*$ and the
+degree. So outer points at 0.3 source diameters or more take the symmetric rule of degree 30 (\code{near\_far}).
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}[scale=1.0,font=\scriptsize,line join=round,>=stealth]
@@ -1245,13 +1269,14 @@ $2\cdot10^{-9}$ (point potentials).
 \label{fig:cv-map}
 \end{figure}
 \begin{algo}{Near block (\code{near\_blocks}, \code{pm\_cnear\_setup}, \code{pm\_cnear\_potentials})}\label{alg:cv-near}
-\item Outer rule on $T$: the rule of Section~\ref{sec:near} on the chord triangles (rays from the vertex
-farthest from $T'$). Sinh centres and widths from the closest points of the curved triangles
-(\code{pm\_cnear\_closest}: grid of step 1/4, six Gauss--Newton steps; edges as curves). Points $\vc x_o$ on the curved $T$.
+\item Outer rule on $T$: the rule of Section~\ref{sec:near} on the chord triangles. Rays run to the near edge of $T$:
+of the edges at most twice as far from the edges of $T'$ as the nearest one (\code{near\_tie}), the longest. Sinh centres and widths from the closest points of the curved triangles
+(\code{pm\_cnear\_closest}: grid of step 1/4, six Gauss--Newton steps; edges as curves), also for the two other edges of
+$T$. Points $\vc x_o$ on the curved $T$.
 \item Source set-up, once per pair: monomial coefficients of $\vc J\hat{\vc f}$, $\hat\nabla\!\cdot\hat{\vc f}$,
 $\vc y\times\vc J\hat{\vc f}$, $\vc y\,\hat\nabla\!\cdot\hat{\vc f}$; remainder rule; series level by $q$ (mild band).
-\item Per outer point: $\vc u_0$ by flat projection and \eqref{eq:cv-newton}; $\tilde{\vc G}$, $w^2$,
-$c_3$, $c_4$ by \eqref{eq:cv-r2}; terms $N_d$ \eqref{eq:cv-tq} for $g$ and $\nabla g$ \eqref{eq:cv-dg}; map
+\item Per outer point: at 0.3 source diameters or more the far rule. Else $\vc u_0$ by flat projection and \eqref{eq:cv-newton}; $\tilde{\vc G}$, $w^2$,
+$c_3$, $c_4$ by \eqref{eq:cv-r2}; if \eqref{eq:cv-valid} fails, the graded rule and no more; terms $N_d$ \eqref{eq:cv-tq} for $g$ and $\nabla g$ \eqref{eq:cv-dg}; map
 \eqref{eq:cv-chol}; static moments on $T^*$ (\code{pm\_cnear\_static}, one set for both kernels); add-back
 \eqref{eq:cv-add}.
 \item Remainder on the fixed rule: moments \eqref{eq:cv-pot}; potentials \eqref{eq:cv-potl}, \eqref{eq:cv-grad}.
@@ -1265,7 +1290,8 @@ used. Coordinates are relative to the shared simplex (local frames, shared verti
 coordinate $\xi$,
 \begin{equation}\hat{\vc x}-\hat{\vc y}=\xi\,\vc z,\qquad R=\xi\,r_z,\ r_z>0\ \text{smooth},\qquad
 \dd\hat{\vc x}\dd\hat{\vc y}\propto\xi^3\dd\xi .\label{eq:cv-touch}\end{equation}
-The integrand is analytic in the four variables on a curved pair also
+Conditions: $J_d>0$ on both triangles, conforming mesh (a common edge has one mid node), no other contact.
+Then the integrand is analytic in the four variables, on a curved pair also
 (\eqref{eq:cv-d}: $\vc x-\vc y=\xi[\vc J\vc z+\tfrac\xi2\vc H[\vc z,\vc z]]$ on a self pair). The
 regions are those of Sauter and Schwab: 6 (self), 5 (edge), 2 (vertex). The radial integral is by Gauss
 rule, not by the Legendre moments of \eqref{eq:tay}. The direction variables have sinh maps
@@ -1361,7 +1387,8 @@ weights \eqref{eq:cv-rot} on the rule. Near points: the extraction needs polynom
 \end{equation}
 truncated at degree $t$ ($t+1$ for the divergence: one derivative). The add-back uses the polynomial
 weight $\vc w_t$; the fixed rule takes $\kappa\,\vc w-T_Q\,\vc w_t$ with the exact weight $\vc w$.
-The library uses $t=3$ (\code{rot\_t}), with $Q$ and the remainder rule of the plain source. Prototype
+This is a local statement: the radius in $\vc\rho$ is the least modulus of the complex zeros of $J_d^2$ along the ray
+(limit $\epsilon_r$ of \eqref{eq:cv-valid}). The library uses $t=3$ (\code{rot\_t}), with $Q$ and the remainder rule of the plain source. Prototype
 (\code{rotated.py}), level-1 sphere, $p=1$, gap 0.02 to 0.1 diameter, largest error of $\vc A$, $\Phi$,
 $\nabla\Phi$, $\vc C$: $t=2$: $2\cdot10^{-5}$; $t=3$: $1.1\cdot10^{-6}$.
 
@@ -1464,7 +1491,8 @@ Gauss points in $s$; $h$: distance of the complex root from $t_0$, at least $10^
 class & direction on the chords & rule\\
 \midrule
 self & $\vc p+e_3\vc q$ per region & $e_2$ Gauss; $e_3$ by \eqref{eq:cv-sinh} (\code{direction\_rule})\\
-vertex & $\vc x=\xi(1-e,e)$, $\vc y=\xi e_2(1-e',e')$ & $e$ and $e'$ by \eqref{eq:cv-sinh}; $e_2$ Gauss\\
+vertex & $\vc x=\xi(1-e,e)$, $\vc y=\xi e_2(1-e',e')$ & $e$ and $e'$ by \eqref{eq:cv-sinh}; $e_2$ by \eqref{eq:cv-sinh}
+with $t_0=0$, $h=2\min|\vc x/\xi|/\max|\vc y/\xi e_2|$ (\code{ratio\_rule})\\
 edge & $\vc c+u\vc a+v\vc b$ on a square or on the triangle $v\le u$ & apex: point of the domain
 nearest the foot of the origin on the plane of $\vc d$; sub-triangles from the apex to each side; angle
 and ray by \eqref{eq:cv-sinh} (\code{edge\_rule})\\
@@ -1535,22 +1563,22 @@ item & range & outside\\
 \midrule
 $\kappa_d=|k|$ (larger chord diameter) & $\le16$ (all entries, \code{order} 0 and $-1$; \code{kd\_max}) &
 \code{INVALID\_ARGUMENT} (measured without the limit: $\kappa_d=24$: $10^{-4}$; 32: $10^{-2}$). \code{order} $>0$: no limit\\
-near pair, true gap & $\ge10^{-5}$ larger diameter & $\le10^{-6}$ (\code{gap\_min}): \code{INVALID\_ARGUMENT}; $10^{-6}$ to $10^{-5}$: finite, not verified\\
-touching pair, $q$ & $\ge0.12$ & self, $q$ 0.06 to 0.12: $6.7\cdot10^{-5}$; vertex, $q<0.12$ and angle
-below $45^\circ$: $8.6\cdot10^{-6}$ ($28^\circ$) to $8\cdot10^{-3}$ ($15^\circ$)\\
-vertex pair, least angle between the sectors & $\ge30^\circ$ & $25^\circ$: $3.7\cdot10^{-6}$; below:
-to $3\cdot10^{-4}$\\
-edge pair, local wedge at the common edge of the curved triangles & $\ge10^\circ$ & $0.3^\circ$ to
-$7^\circ$: $4\cdot10^{-3}$ to $4\cdot10^{-2}$ (band by the chord wedge)\\
-far pair, Jacobian ratio $\min|\vc j_1\times\vc j_2|/\max$ & $\ge0.6$ & 0.45 to 0.6: $9\cdot10^{-6}$;
-0.3 to 0.45: $2.5\cdot10^{-5}$\\
+near pair, true gap & $\ge10^{-3}$ larger diameter; sheets face to face: $\ge3\cdot10^{-3}$ & $\le10^{-6}$ (\code{gap\_min}): \code{INVALID\_ARGUMENT}; between: finite, not gated (seen: $2\cdot10^{-5}$ at 0.002)\\
+any pair or source, $q$ & $\ge0.12$ (aspect 8) & self, $q$ 0.06 to 0.12: $6.7\cdot10^{-5}$; vertex,
+$q$ 0.06 to 0.12, angle $30^\circ$ to $60^\circ$: $2\cdot10^{-7}$; $25^\circ$ to $30^\circ$: $3\cdot10^{-6}$;
+$20^\circ$ to $25^\circ$: $5\cdot10^{-4}$\\
+vertex pair, least angle between the sectors & $\ge30^\circ$ & $25^\circ$ to $30^\circ$: $8\cdot10^{-7}$; $20^\circ$ to
+$25^\circ$: $5\cdot10^{-6}$; $12^\circ$ to $20^\circ$: $10^{-4}$\\
+any triangle, curvature & sagitta / chord $\le0.2$, Jacobian ratio $\min|\vc j_1\times\vc j_2|/\max\ge0.6$ & self, sagitta
+/ chord to 0.3: $5\cdot10^{-6}$; 0.3 to 0.45: $9\cdot10^{-5}$; edge, vertex, 0.3 to 0.45: $5\cdot10^{-6}$; far pair, ratio
+0.45 to 0.6: $9\cdot10^{-6}$; 0.3 to 0.45: $2.5\cdot10^{-5}$; near point, ratio 0.05: $6\cdot10^{-5}$\\
+far pair, plane wave, mid node shift along the surface & $\le0.05$ chord & not measured\\
+far point, rotated source & curvature times diameter $\le2.5$ & $3\cdot10^{-6}$\\
+edge pair, local wedge at the common edge of the curved triangles & $\ge10^\circ$; $q<0.3$: $\ge15^\circ$ & $q$ 0.21, wedge
+$13^\circ$, $\kappa_d=16$: $2\cdot10^{-4}$; $0.3^\circ$ to $7^\circ$: $4\cdot10^{-3}$ to $4\cdot10^{-2}$\\
 phase of $k$ & $\le0.3$ rad & $k d=8\ii$: $2.2\cdot10^{-6}$; $0.5+15\ii$: $4.3\cdot10^{-6}$\\
-thin triangles & aspect $\le12$ & vertex pairs at the widest angle miss $10^{-6}$ (Table~\ref{tab:cv-fshape});
-PIFA walls 12:1: power check $6\cdot10^{-7}$\\
-near point & height below the radius of curvature of $T'$ & $\tilde{\vc G}$ not positive definite
-after restart and halving \eqref{eq:cv-newton}: \code{INVALID\_ARGUMENT}\\
-point on the surface & --- & not supported (finite part of $M^{-3}_{00}$ at $w=0$)\\
-series \eqref{eq:cv-series} & $|c_3+c_4|<R_0^2$ & curvature times diameter above about 1: no convergence\\
+point on the surface & distance $>10^{-10}$ of the size & NaN in \code{a}, \code{phi}, \code{gphi}, \code{c}, status \code{OK}\\
+series \eqref{eq:cv-series} & \eqref{eq:cv-valid} & the graded rule takes over\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1611,12 +1639,13 @@ $n_1..n_4$ = points in $\xi$, $e_1$ and the two last variables.}\label{tab:cv-ft
 class & band & $\kappa_d\le2$ & $\le4$ & $\le8$ & $\le12$ & $\le16$\\
 \midrule
 vertex & 1 & 8, 7, 9, 7 & 9, 7, 9, 7 & 13, 9, 10, 9 & 16, 11, 11, 10 & 19, 12, 13, 12\\
- & 2 & 8, 8, 15, 8 & 9, 9, 14, 9 & 13, 12, 15, 10 & 17, 14, 16, 12 & 20, 15, 16, 14\\
- & 3 & 8, 16, 16, 11 & 9, 16, 15, 11 & 12, 17, 16, 12 & 15, 17, 16, 15 & 18, 18, 17, 17\\
- & angle & 7, 12, 24, 11 & 10, 12, 22, 11 & 11, 13, 22, 12 & 16, 16, 24, 16 & 20, 20, 24, 20\\
-edge & 1 & 8, 8, 8, 8 & 8, 8, 8, 9 & 12, 12, 12, 12 & 12, 12, 12, 12 & 16, 16, 12, 15\\
- & 2 & 8, 8, 20, 15 & 8, 8, 20, 15 & 9, 9, 20, 15 & 10, 10, 20, 15 & 12, 12, 20, 15\\
- & 3 & 12, 12, 20, 17 & 12, 12, 20, 17 & 12, 12, 20, 17 & 12, 12, 20, 17 & 14, 14, 20, 17\\
+ & 2 & 8, 10, 12, 8 & 9, 10, 12, 8 & 12, 11, 14, 10 & 16, 13, 14, 12 & 19, 14, 14, 13\\
+ & 3 & 8, 15, 13, 12 & 9, 15, 12, 12 & 12, 15, 13, 12 & 15, 16, 14, 15 & 18, 18, 16, 17\\
+ & $45^\circ$ & 7, 11, 18, 10 & 9, 11, 17, 10 & 11, 11, 18, 11 & 13, 12, 18, 12 & 16, 14, 19, 13\\
+ & $60^\circ$ & 7, 20, 21, 16 & 8, 20, 21, 16 & 11, 19, 22, 17 & 14, 19, 21, 17 & 17, 19, 21, 18\\
+edge & 1 & 8, 8, 8, 8 & 8, 8, 8, 9 & 12, 12, 12, 12 & 14, 14, 12, 13 & 16, 16, 12, 15\\
+ & 2 & 8, 8, 20, 15 & 8, 8, 20, 15 & 11, 11, 20, 15 & 13, 13, 20, 17 & 15, 15, 20, 20\\
+ & 3 & 12, 12, 20, 17 & 12, 12, 20, 17 & 12, 12, 20, 17 & 14, 14, 20, 21 & 16, 16, 20, 24\\
 self & 1 & 8, 7, 6, 10 & 8, 7, 7, 10 & 9, 9, 9, 10 & 11, 11, 11, 11 & 13, 13, 13, 13\\
  & 2 & 8, 7, 6, 14 & 8, 7, 6, 14 & 9, 9, 9, 14 & 11, 11, 11, 14 & 13, 13, 13, 15\\
  & 3 & 9, 8, 7, 21 & 8, 7, 6, 21 & 9, 9, 8, 21 & 10, 10, 10, 21 & 12, 12, 11, 21\\
@@ -1630,13 +1659,15 @@ rule & value\\
 \midrule
 $q$ & least height on the longest chord / diameter of the two triangles\\
 shape band & 1: $q\ge0.65$ and (edge) wedge $\ge90^\circ$; 2: $q\ge0.3$ and wedge $\ge30^\circ$; 3: other\\
-angle row & vertex pair, least angle between the two sectors below $45^\circ$, $q\ge0.12$\\
+$\kappa_d$, edge pair & $|k|$ times half the longest vertex distance of the pair, at least $|k|$ (larger diameter) / 2\\
+rows $45^\circ$, $60^\circ$ & vertex pair, least angle between the two sectors below this limit; $q\ge0.3$, $q<0.3$\\
 degree $p$ & all $n$ plus $p-1$; $\kappa_d>12$: $n_1$ plus $2(p-1)$ more\\
+bent edge pair & least wedge of the curved surfaces at the common edge (ends, middle) below $30^\circ$ and more than
+$5^\circ$ below the chord wedge: $n_3\ge32$, $n_4\ge24$\\
 thin pair & $q<0.12$: $+6$, $q<0.06$: $+14$ on $n_2,n_3,n_4$ (vertex), $n_3,n_4$ (edge), $n_4$ (self)\\
 rotated source & edge pair, sagitta / chord above 0.2: $+6$ per variable\\
-fit & least $n$ with $3\cdot10^{-7}$ on a random corpus, plain and rotated source. Verified, not fitted: edge
-band 1, $\kappa_d$ 4 to 12; edge band 3. Edge band 2, $\kappa_d$ 4 to 8: $n_1,n_2=9$ (8:
-$6.9\cdot10^{-7}$; 9: $2.7\cdot10^{-8}$)\\
+fit & least $n$ with $3\cdot10^{-7}$ on a random corpus, plain and rotated source; edge bands 1 and 3 verified, not
+fitted\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1650,16 +1681,16 @@ worst errors. $q$: sagitta / chord.}\label{tab:cv-nord}
 item & value\\
 \midrule
 corpus & pairs stacked, shells, offset, folded, gap 0.001 to 0.23, $q$ to 0.15; points at 0.0001 to 0.8 of the diameter; fit $\le3\cdot10^{-7}$ on training seeds; held-out against outer 24 / remainder 36 (pairs) and remainder 44 or collapsed $40\times40$ (points)\\
-pair, outer base order & 10 ($p=1$), 12 ($p>1$); plus 2 if $q$ of $T$ is above 0.08\\
+pair, outer base order & 10, 12, 14 ($p=1$, 2, 3); plus 2 if $q$ of $T$ is above 0.08\\
 pair, remainder & points per dimension by $\kappa_d\le2,4,8,12$, above; $p=1$, $q$ of $T'\le0.08$: 8, 8, 10,
-14, 18; $q>0.08$: 12, 10, 12, 16, 18; $p>1$: 10, 10, 14, 16, 20; $q>0.08$: 12, 12, 16, 20, 24\\
+14, 24; $q>0.08$: 12, 10, 12, 16, 24; $p>1$: 10, 10, 14, 16, 20; $q>0.08$: 12, 12, 16, 20, 24\\
+pair, small $T$ & diameter of $T$ below 0.4 of $T'$: remainder 32 at $r<0.1$, else at least 20\\
+slim triangle & height / diameter below 0.3 at $r<0.1$: $T'$: 4 more remainder points (12 at $p=3$), 20 to 32; $T$: outer order plus 2\\
 pair, contact & closest points on $T$ and $T'$ at most $10^{-6}$ of the larger diameter apart (\code{gap\_min}): \code{INVALID\_ARGUMENT}. Held-out: all 25 pairs with gap $\le1.7\cdot10^{-6}$ refused; $3.7\cdot10^{-6}$: finite\\
 point, class & near for sampled $r<0.3$; far rule degree at least 36 ($r<0.45$), 32 ($r<0.6$), 18
 ($r\ge0.6$; rotated source 20, 22, 24 for $\kappa_d\le8$, $\le12$, above), \code{pm\_cpoint\_order}\\
 point, remainder & by true distance $<0.02$, $<0.1$, above; $\kappa_d\le6$: 28, 24, 20; $\kappa_d\le8$: 32, 24,
 20; above: 32, 32, 24\\
-held-out pairs & gap $\ge0.005$ (36): $\le2\cdot10^{-7}$; gap $<0.005$ (3): $\le1\cdot10^{-7}$; training,
-$\kappa_d=16$, $p=3$ rotated: $3.3\cdot10^{-7}$ (limit)\\
 held-out points & distance $<0.02$: $6\cdot10^{-7}$ ($\kappa_d=16$: $2\cdot10^{-6}$, remainder 32 is the cap);
 0.02 to 0.1: $5\cdot10^{-7}$; $r<0.3$, above 0.1: $2\cdot10^{-7}$; $r$ 0.3 to 0.6: $8\cdot10^{-7}$; $r\ge0.6$:
 $8\cdot10^{-11}$\\
@@ -1709,32 +1740,38 @@ $p$ & $\kappa_d$ & $r<0.3$ & $<0.35$ & $<0.5$ & $<1$ & $<1.5$ & $<3$ & $\ge3$\\
 \bottomrule
 \end{tabular}
 \end{table}
+\subsection{Gate}
+\label{sec:cv-gate}
+\code{gates/accuracy\_curved.py} tests the frozen orders inside Table~\ref{tab:cv-range}, on a seeded corpus. The two
+triangles of a pair are independent (shape, vertex order, half of the pairs of unlike size). Each lies on its own quadric;
+in the classes moved, slit, point and plane wave the mid nodes also move along the surface, by up to 0.1 of the diameter.
+$p=1$ to 3, plain and rotated source, $\arg k=0^\circ$, $17^\circ$, $\kappa_d=0.5$, 2, 4, 8, 12, 16 (the band tops). The
+truth (\code{gates/truth\_curved.py}) shares no code with the kernel: near and points: cells that shrink towards $T'$, graded
+polar rule about the foot; touching: Sauter--Schwab cells; far: product rules. A case above the target is computed again
+with finer truths; a case with no converged truth fails. Exit 1: a case above $10^{-6}$.
+\begin{lstlisting}
+python3 benchmark/gates/accuracy_curved.py --seed 1
+\end{lstlisting}
 \begin{table}[H]
 \centering
-\caption{Accuracy of the frozen touching and near orders (block error, four blocks). Far: Table~\ref{tab:cv-ffacc}; rotated: Table~\ref{tab:cv-frotacc}.}\label{tab:cv-acc}\label{tab:cv-mild}
-\begin{tabular}{@{}lll@{}}
+\caption{Worst error of the gate at \code{order} 0, seeds 1 to 3 (at least 216 cases a class); it includes the error of the truth.}\label{tab:cv-acc}
+\begin{tabular}{@{}lp{76mm}l@{}}
 \toprule
-class & case & worst error\\
+class & cases & worst error\\
 \midrule
-self & band 1, 2; band 3 with $q\ge0.12$ & $4.2\cdot10^{-8}$\\
- & $0.06\le q<0.12$ & $6.7\cdot10^{-5}$ (next $1.3\cdot10^{-6}$)\\
-edge & band 1, 2 & $6.9\cdot10^{-7}$\\
- & band 3, local wedge $\ge10^\circ$ & $1.2\cdot10^{-6}$\\
-vertex & band 1 to 3, angle $\ge45^\circ$ & $2.3\cdot10^{-7}$\\
- & angle row: $35^\circ$ to $45^\circ$; $25^\circ$ to $35^\circ$; below $25^\circ$ & $4.7\cdot10^{-8}$; $3.7\cdot10^{-6}$; $1.3\cdot10^{-4}$\\
- & $q<0.12$, angle below $45^\circ$: $28^\circ$; $15^\circ$ & $8.6\cdot10^{-6}$; $8.0\cdot10^{-3}$\\
-near pair & all; mild band (120 pairs) & $4.7\cdot10^{-7}$; $9.6\cdot10^{-8}$\\
-near point & all, $\kappa_d$ to 16 & $3.9\cdot10^{-7}$\\
-\bottomrule
-\end{tabular}
-
-\smallskip
-\begin{tabular}{@{}lp{116mm}@{}}
-\toprule
-corpus & value\\
-\midrule
-touching & random, 720 cases: $q$ 0.05 to 0.87, wedge 8 to $180^\circ$, vertex angle 5 to $150^\circ$, $\kappa_d$ 0.5 to 16, $p=1$ to 3, plain and rotated source; reference order 36 or 48\\
-near & 574 pairs (stacked, shells, folded, gap 0.0017 to 0.23); 24\,864 points; reference outer 32 / remainder 44\\
+self & curved self pair & $2.3\cdot10^{-8}$\\
+edge & wedge $20^\circ$ to $180^\circ$ & $2.5\cdot10^{-7}$\\
+edge-small & wedge $10^\circ$ to $20^\circ$ & $2.0\cdot10^{-7}$\\
+vertex & sectors at least $30^\circ$ apart & $6.9\cdot10^{-7}$\\
+vertex-small & sectors $30^\circ$ to $60^\circ$ apart & $5.5\cdot10^{-7}$\\
+near & gap 0.01 to 0.25 of the diameter & $5.9\cdot10^{-7}$\\
+moved & as near, mid nodes moved along the surface & $8.6\cdot10^{-7}$\\
+close & gap $10^{-3}$ to $10^{-2}$, not face to face & $6.8\cdot10^{-7}$\\
+slit & coplanar, side by side & $6.7\cdot10^{-7}$\\
+stack & two sheets, gap $3\cdot10^{-3}$ to $2\cdot10^{-2}$ & $5.1\cdot10^{-7}$\\
+far & $r\ge0.25$ & $1.2\cdot10^{-7}$\\
+point & 0.01 to 3 diameters off the source & $1.7\cdot10^{-7}$\\
+wave & 4 directions & $3.1\cdot10^{-13}$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1778,8 +1815,8 @@ Section~\ref{sec:cv-rot}\\
 tables & $\hat{\vc f}_a$ $(2,m,\mathtt{nbf})$ and $\hat\nabla\!\cdot\hat{\vc f}_a$ $(m,\mathtt{nbf})$ at the
 Lagrange nodes of degree $p$, Eq.~\eqref{eq:cv-piola}. Flat triangle: $\vc f=\vc J\hat{\vc f}/2A$,
 $\nabla\!\cdot\vc f=\hat\nabla\!\cdot\hat{\vc f}/2A$\\
-\code{order} & 0: Table~\ref{tab:cv-orders}; $>0$: points per dimension, at most 64 (near: outer base
-order, at most 32, and remainder points, at most 32; $Q$ fixed); $-1$: fast preset, Table~\ref{tab:cv-fast}\\
+\code{order} & 0: Table~\ref{tab:cv-orders}; $>0$: points per dimension, at most 32 (near: outer base
+order and remainder points; $Q$ fixed); $-1$: fast preset, Table~\ref{tab:cv-fast}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1795,7 +1832,7 @@ item & content\\
 \code{nbf}, \code{fh}, \code{dh}, \code{npts}, \code{pts} $(3,\mathtt{npts})$, \code{order}. Output
 \eqref{eq:cv-potl}, \eqref{eq:cv-grad} per source function: \code{a} $=\vc A$, \code{gphi}
 $=\nabla\Phi$, \code{c} $=\vc C$ $(3,\mathtt{nbf},\mathtt{npts})$; \code{phi} $(\mathtt{nbf},\mathtt{npts})$.
-Points off the surface\\
+Points off the surface; on it (Table~\ref{tab:cv-range}): NaN\\
 point class & $r$ = least distance to 28 samples of the triangle over the chord diameter; class and
 orders: Table~\ref{tab:cv-nord}. \code{order} $>0$: near remainder points, at most 32\\
 \code{peakmom\_eval\_pw\_curved} & arguments \code{x}, \code{kre}, \code{kim}, \code{fam}, \code{p},
@@ -1822,7 +1859,7 @@ against planar order 32; rotated source, five classes: $9\cdot10^{-12}$ (touchin
 potentials and plane-wave moments against the RWG sums of the planar entries: $10^{-6}$, $10^{-7}$\\
 reciprocity & \code{L}, \code{K} of $(T,T')$ against $(T',T)$: $10^{-6}$\\
 derivatives & $\nabla\Phi$, $\vc C$ against fourth-order differences of $\Phi$, $\vc A$: $10^{-6}$\\
-PIFA, size 0.1 & $Z_{in}=10.2209394298+8.8300063561\,\ii$; prototype $10.2209389260+8.8300062039\,\ii$;
+PIFA, size 0.1 & $Z_{in}=10.2209394237+8.8300063510\,\ii$; prototype $10.2209389260+8.8300062039\,\ii$;
 engine (Section~\ref{sec:pifa}): $10^{-13}$\\
 \bottomrule
 \end{tabular}
@@ -1871,15 +1908,15 @@ memory & stack per call at most 0.6\,MB (Windows default: 1\,MB). Heap: far rule
 \centering
 \caption{Time of one pair [ms]: \code{L} / four blocks.}\label{tab:cv-time}
 \begin{tabular}{@{}llll@{}}
-\multicolumn{4}{@{}p{140mm}@{}}{Frozen orders, $\kappa_d=2$, one core (AVX2), best of 5, Python call included (0.03\,ms). Far: gap 2.5 diameters. Near: stacked sheets, gap 0.1 (12 to 23 times the planar near pair).}\\[2pt]
+\multicolumn{4}{@{}p{140mm}@{}}{Frozen orders, $\kappa_d=2$, one core (AVX2), best of 7, Python call included (0.03\,ms). Far: gap 2.5 diameters. Near: stacked sheets, gap 0.1.}\\[2pt]
 \toprule
 class & $p=1$ & $p=2$ & $p=3$\\
 \midrule
-self & 0.59 / 2.6 & 1.3 / 6.2 & 2.9 / 14\\
-edge & 2.8 / 6.5 & 7.9 / 18 & 25 / 64\\
-vertex & 0.27 / 0.64 & 0.61 / 1.5 & 1.3 / 2.9\\
-far & 0.04 / 0.06 & 0.05 / 0.08 & 0.09 / 0.17\\
-near & 11 / 21 & 18 / 43 & 25 / 64\\
+self & 0.53 / 2.4 & 1.2 / 5.9 & 2.8 / 14\\
+edge & 2.6 / 5.9 & 7.8 / 18 & 25 / 62\\
+vertex & 0.24 / 0.51 & 0.49 / 1.1 & 1.1 / 2.3\\
+far & 0.03 / 0.05 & 0.04 / 0.07 & 0.08 / 0.16\\
+near & 4.5 / 9.5 & 9.2 / 21 & 17 / 44\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1891,32 +1928,33 @@ near & 11 / 21 & 18 / 43 & 25 / 64\\
 \toprule
 case & $p=1$ \code{L} & $p=1$ four & $p=3$ \code{L} & $p=3$ four\\
 \midrule
-self & 12.0 & 72 & 63 & 461\\
-edge & 114 & 320 & 1109 & 3423\\
-vertex & 17.9 & 41 & 66 & 164\\
-far pair, $r=0.68$ & 0.80 & 1.97 & 5.80 & 17.2\\
-far pair, $r=1.58$ & 0.29 & 0.67 & 1.47 & 4.05\\
-far pair, $r=4.1$ & 0.19 & 0.42 & 1.47 & 4.05\\
+self & 11.0 & 66.6 & 55.6 & 409\\
+edge & 72.8 & 203 & 788 & 2399\\
+vertex & 5.40 & 12.4 & 23.9 & 59.9\\
+far pair, $r=0.68$ & 0.78 & 1.95 & 5.72 & 17.0\\
+far pair, $r=1.58$ & 0.29 & 0.66 & 1.44 & 4.00\\
+far pair, $r=4.1$ & 0.19 & 0.42 & 1.44 & 4.00\\
 100 points, distance 1.6 & & 1.75 & & 9.46\\
 100 points, distance 4 & & 1.39 & & 6.61\\
 100 plane waves, $k=2$ & & 1.03 & & 3.70\\
 100 plane waves, $k=8$ & & 1.98 & & 6.64\\
-near, plain, $q=0.0375$, gap 0.1 & 149 & 319 & 383 & 909\\
-near, plain, $q=0.0125$, gap 0.1 & 96 & 220 & 264 & 666\\
-near, rotated, $q=0.0375$, gap 0.1 & 405 & 799 & 982 & 2174\\
-near, rotated, $q=0.0125$, gap 0.1 & 294 & 596 & 734 & 1670\\
-near, plain, $q=0.0375$, gap 0.002 & 731 & 1560 & 1849 & 4388\\
-near, rotated, $q=0.0375$, gap 0.002 & 1984 & 3910 & 4739 & 10494\\
+near, plain, $q=0.0375$, gap 0.1 & 84 & 180 & 328 & 841\\
+near, plain, $q=0.0125$, gap 0.1 & 66 & 150 & 279 & 761\\
+near, rotated, $q=0.0375$, gap 0.1 & 227 & 444 & 798 & 1804\\
+near, rotated, $q=0.0125$, gap 0.1 & 199 & 399 & 724 & 1680\\
+near, plain, $q=0.0375$, gap 0.002 & 729 & 1569 & 2853 & 7369\\
+near, rotated, $q=0.0375$, gap 0.002 & 1963 & 3846 & 6878 & 15620\\
 \bottomrule
 \end{tabular}
 
 
 \smallskip
 \begin{tabular}{@{}lp{116mm}@{}}
-touching & \code{self\_pair(60)}, \code{edge\_pair(60,0,90)}, \code{vertex\_pair(60,0)}; \code{L}: plain source; four blocks: rotated\\
+basis & $p=1$: \code{RWG}; $p=3$: 15 tables of RT(3)\\
+touching & $60^\circ$ triangle, mid nodes 0.08 of the height along the normal; edge: wedge $90^\circ$; \code{L}: plain source; four blocks: rotated\\
 far pair & $60^\circ$ triangle, mid nodes 0.08 of the height along the normal, source moved; four blocks plain\\
 points, plane waves & 100 points (four potentials); 100 directions\\
-near & paraboloid sheets $z=c(x^2+y^2)$, source moved by $(0.3, 0.2)$ and the gap; $q=0.0375$ is out of the mild band, $q=0.0125$ in it; $p=3$: 10 table functions; orders of Table~\ref{tab:cv-nord}\\
+near & paraboloid sheets $z=c(x^2+y^2)$, source moved by $(0.3, 0.2)$ and the gap; $q=0.0375$ is out of the mild band, $q=0.0125$ in it; orders of Table~\ref{tab:cv-nord}\\
 \end{tabular}
 \end{table}
 
@@ -2094,7 +2132,8 @@ classes & \code{pm\_cclassify} & \code{solver.py}\\
 \code{lane\_potentials} (far) & \code{near.py}, \code{callbacks.py}\\
 outer rule, Section~\ref{sec:near} & \code{near\_blocks}; \code{cn}: \code{pm\_cnear\_closest},
 \code{pm\_cnear\_line} & \code{outer.py}\\
-\eqref{eq:cv-touch}, \eqref{eq:cv-pv}, \eqref{eq:cv-sinh} & \code{touch\_blocks}, \code{direction\_rule},
+\eqref{eq:cv-valid}, \eqref{eq:cv-graded} & \code{cn}: \code{pm\_cnear\_potentials}, \code{graded\_potentials} & ---\\
+\eqref{eq:cv-touch}, \eqref{eq:cv-pv}, \eqref{eq:cv-sinh} & \code{touch\_blocks}, \code{direction\_rule}, \code{ratio\_rule},
 \code{edge\_rule}, \code{line\_rule}, \code{fixed\_block}, \code{free\_block} & \code{quad.py}$^*$, \code{touch.py}\\
 identity terms & \code{identity\_terms} & \code{solver.py}\\
 system & --- & \code{solver.py}: \code{matrix} (one $N\times N$; blocks of 2048 pairs scattered by the signed unknown map), \code{lu\_solve} (in place)\\
@@ -2103,7 +2142,7 @@ system & --- & \code{solver.py}: \code{matrix} (one $N\times N$; blocks of 2048 
 Table~\ref{tab:cv-orders} & \code{pm\_cfar\_degree}, \code{pm\_ctouch\_order}, \code{pm\_cnear\_order},
 \code{pm\_cpoint\_order}, \code{pm\_cfast\_far}, \code{pm\_cfast\_touch} & \code{orders.py}\\
 plane wave & \code{pm\_cpw} & \code{callbacks.py}\\
-PIFA, Table~\ref{tab:cv-pifa}; mesh view; Table~\ref{tab:cv-acc} & --- & \code{pifa.py}, \code{figure.py},
+PIFA, Table~\ref{tab:cv-pifa}; mesh view; prototype orders & --- & \code{pifa.py}, \code{figure.py},
 \code{accuracy.py}\\
 \bottomrule
 \end{tabular}
@@ -2413,7 +2452,7 @@ caller tables.\\
 Legendre expansion, plane-wave order limit.\\
 \code{c} & C caller of \code{peakmom.h}; version.\\
 \code{curved}, \code{curvedcb}, \code{crot}, \code{cnear} & Curved entries (Chapter~\ref{ch:curved}):
-prototype literals, flat input, frozen rows, binding pairs, range status.\\
+prototype literals, flat input, frozen rows, binding pairs, range status, pairs with own truth.\\
 \code{threads} & All pairs of 54 triangles (self to far), all operators, OpenMP over rows: blocks
 bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{benchmark} & \code{sphere/test\_icosphere.py} (Section~\ref{sec:bench}): $p=1$ tables equal RWG, normal flux continuous, $p$ convergence on flat facets, each form, rotated wave, lossy medium, GMRES, frequency and radius, result file, options.\\
@@ -2470,6 +2509,7 @@ folder & script & purpose\\
 folder & script & purpose\\
 \midrule
 \code{gates} & \code{accuracy.py}, \code{truth.py} & The contract of Chapter~\ref{ch:accuracy}; its truth.\\
+& \code{accuracy\_curved.py}, \code{truth\_curved.py} & The same for the curved entries (Section~\ref{sec:cv-gate}).\\
 & \code{independent.py} & $L$ against the independent reference (nightly).\\
 & \code{instr.py}, \code{instr.c} & Callgrind counts (Table~\ref{tab:share}); baseline \code{instr.json}, SSE2 build only.\\
 & \code{bench.py} & Microseconds per pair by class.\\

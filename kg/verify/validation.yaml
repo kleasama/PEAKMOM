@@ -6,6 +6,12 @@
   val: {target: 1e-6, seeds: [1-6], kd: [1, 2, 4, 8, 16, 24], arg_k_deg: [0, 45, 90], im_kd_max: 12, size_ratio: 0.01}
   uses: [contract.mesh]
   reuse: true
+- id: contract.curved
+  is: curved entries <= 1e-6 at kd <= 16 inside tab:cv-range; own truth; pairs, points, plane wave
+  doc: [sec:cv-gate, tab:cv-range, tab:cv-acc]
+  src: [benchmark/gates/accuracy_curved.py, benchmark/gates/truth_curved.py]
+  val: {target: 1e-6, seeds: [1-3], kd: [0.5, 2, 4, 8, 12, 16], arg_k_deg: [0, 17]}
+  uses: [contract.accuracy, curved.range]
 - id: contract.mesh
   is: healthy conforming mesh; pairs meet only at shared vertices or edges
   doc: [tab:limits]

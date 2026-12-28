@@ -1,7 +1,8 @@
 ! Curved near class (handbook sec:cv-near): closest points of quadratic maps against
 ! closed forms; thin gaps (stacked paraboloid sheets, sphere shells) at frozen and fixed
 ! orders; near points and pairs at the frozen orders against literals of remainder 44
-! (benchmark/curved/ prototype key); nearest point from a poor Newton start.
+! (benchmark/curved/ prototype key); nearest point from a poor Newton start; pairs with an
+! own truth (gen/pair_truth.py).
 ! Runs the checks named on the command line.
 
 program test_cnear
@@ -10,7 +11,7 @@ program test_cnear
   use pm_kinds, only: dp
 ! Interfaces
   use pm_cnear, only: pm_cnear_closest, pm_cnear_line, pm_cnear_tri_dist
-  use pm_api, only: peakmom_eval_point_curved
+  use pm_api, only: peakmom_eval_point_curved, peakmom_eval_tested_pair_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set
   use test_common, only: check, run_checks, cblocks, blocks_close, diameter
 
@@ -126,6 +127,115 @@ program test_cnear
        (-2.596117533117e-04_dp, -3.622232908890e-05_dp), &
        (-1.897300068529e-03_dp, -9.509877244103e-05_dp)], [4, 2])
 
+! Pairs of truth (gen/pair_truth.py): nodes of T, T'; |k| times the larger chord diameter;
+! checksums sum w Z of L, nL, K, nK, source RWG, then n x RWG (w as near_points).
+  character(len=*), parameter :: tn(6) = [character(len=6) :: 'beside', 'moved', &
+       'cross', 'small', 'edge', 'bent']
+  real(dp), parameter :: tk(6) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 15.9_dp, &
+       1.0_dp]
+  real(dp), parameter :: tx(3, 6, 2, 6) = reshape([ &
+       -0.7358_dp, 0.6757_dp, 0.0444_dp, -0.8402_dp, -0.2834_dp, 0.4623_dp, &
+       -0.1779_dp, 0.4093_dp, 0.8949_dp, -0.5984_dp, 0.0740_dp, 0.7978_dp, &
+       -0.5371_dp, 0.6378_dp, 0.5521_dp, -0.9263_dp, 0.2306_dp, 0.2978_dp, &
+       0.0000_dp, 0.5257_dp, 0.8507_dp, 0.0000_dp, -0.5257_dp, 0.8507_dp, &
+       0.8507_dp, 0.0000_dp, 0.5257_dp, 0.5000_dp, -0.3090_dp, 0.8090_dp, &
+       0.5000_dp, 0.3090_dp, 0.8090_dp, 0.0000_dp, 0.0000_dp, 1.0000_dp, &
+       0.1200_dp, 0.1300_dp, 0.0300_dp, 0.2500_dp, 0.7500_dp, 0.0200_dp, &
+       0.7500_dp, 0.3500_dp, 0.1000_dp, 0.5000_dp, 0.5500_dp, 0.0600_dp, &
+       0.4350_dp, 0.2400_dp, 0.0650_dp, 0.1850_dp, 0.4400_dp, 0.0250_dp, &
+       0.0000_dp, 0.0000_dp, 0.0000_dp, -0.5700_dp, 0.8200_dp, 0.0000_dp, &
+       -0.7100_dp, -0.1100_dp, 0.0000_dp, -0.5900_dp, 0.3200_dp, 0.0000_dp, &
+       -0.2800_dp, -0.0600_dp, 0.0000_dp, -0.2700_dp, 0.4900_dp, 0.0000_dp, &
+       0.0000_dp, 0.7500_dp, 0.0000_dp, 0.2500_dp, 0.7500_dp, 0.0000_dp, &
+       0.1250_dp, 0.8750_dp, 0.0000_dp, 0.1875_dp, 0.8125_dp, 0.0000_dp, &
+       0.0625_dp, 0.8125_dp, 0.0000_dp, 0.1250_dp, 0.7500_dp, 0.0000_dp, &
+       0.2000_dp, 0.7500_dp, 0.0003_dp, 0.2000_dp, 0.5000_dp, 0.0003_dp, &
+       0.3000_dp, 0.6250_dp, 0.0003_dp, 0.2500_dp, 0.5625_dp, 0.0003_dp, &
+       0.2500_dp, 0.6875_dp, 0.0003_dp, 0.2000_dp, 0.6250_dp, 0.0003_dp, &
+       0.0505_dp, 0.0487_dp, 0.0091_dp, 0.0451_dp, 0.0620_dp, 0.0070_dp, &
+       0.0413_dp, 0.0340_dp, -0.0609_dp, 0.0435_dp, 0.0471_dp, -0.0269_dp, &
+       0.0464_dp, 0.0400_dp, -0.0257_dp, 0.0478_dp, 0.0553_dp, 0.0083_dp, &
+       0.1265_dp, -0.2479_dp, 0.1834_dp, 0.2515_dp, -0.1891_dp, 0.1384_dp, &
+       -0.3780_dp, 0.4370_dp, -0.3218_dp, -0.0642_dp, 0.1259_dp, -0.0914_dp, &
+       -0.1293_dp, 0.0929_dp, -0.0661_dp, 0.1866_dp, -0.2159_dp, 0.1590_dp, &
+       0.0000_dp, 0.0000_dp, 0.0000_dp, 0.5176_dp, 0.0000_dp, 0.0000_dp, &
+       0.2588_dp, 0.9659_dp, 0.0000_dp, 0.3882_dp, 0.4830_dp, 0.0000_dp, &
+       0.1294_dp, 0.4830_dp, 0.0000_dp, 0.2588_dp, 0.0000_dp, 0.0000_dp, &
+       0.5176_dp, 0.0000_dp, 0.0000_dp, 0.0000_dp, 0.0000_dp, 0.0000_dp, &
+       0.2588_dp, -0.9659_dp, 0.0000_dp, 0.1294_dp, -0.4830_dp, 0.0000_dp, &
+       0.3882_dp, -0.4830_dp, 0.0000_dp, 0.2588_dp, 0.0000_dp, 0.0000_dp, &
+       0.3181_dp, -0.4851_dp, 0.4020_dp, -0.4812_dp, -1.5122_dp, 0.1746_dp, &
+       -0.2317_dp, 0.3409_dp, 0.5263_dp, -0.3408_dp, -0.5515_dp, 0.1594_dp, &
+       0.0445_dp, -0.0618_dp, 0.4017_dp, -0.0781_dp, -0.9874_dp, 0.2257_dp, &
+       0.3181_dp, -0.4851_dp, 0.4020_dp, -0.2317_dp, 0.3409_dp, 0.5263_dp, &
+       -0.2480_dp, -0.0388_dp, 0.1358_dp, -0.2417_dp, 0.1529_dp, 0.3294_dp, &
+       0.0364_dp, -0.2635_dp, 0.2634_dp, 0.0445_dp, -0.0618_dp, 0.4017_dp], [3, 6, 2, 6])
+  complex(dp), parameter :: tz(4, 2, 6) = reshape([ &
+       (-3.162182160285e+00_dp, 1.787455270533e+00_dp), &
+       (-4.692978602676e-03_dp, 5.425116544226e-02_dp), &
+       (-1.432056715376e-03_dp, -4.924676915214e-04_dp), &
+       (5.538905835844e-03_dp, 3.639369061615e-03_dp), &
+       (-1.665653703106e-03_dp, 5.161806176366e-03_dp), &
+       (-1.569316463576e-03_dp, 1.190453732999e-02_dp), &
+       (6.460546123987e-04_dp, 2.370833366412e-03_dp), &
+       (1.803701177019e-03_dp, 5.959091216020e-04_dp), &
+       (-1.263428056255e+00_dp, 6.996219125762e-02_dp), &
+       (1.263010591890e-02_dp, -2.892241189188e-02_dp), &
+       (1.224937033844e-03_dp, 1.745199477424e-04_dp), &
+       (-6.043596818039e-04_dp, 4.990434231787e-04_dp), &
+       (7.719056375458e-02_dp, 8.222824262646e-03_dp), &
+       (1.900405828598e-05_dp, -4.353969164655e-03_dp), &
+       (-5.318290611966e-04_dp, -3.946027835705e-04_dp), &
+       (-4.716879755987e-04_dp, -7.954717557870e-04_dp), &
+       (-8.697313764594e-03_dp, -2.789650936137e-02_dp), &
+       (1.182776157396e-03_dp, 4.373844281508e-03_dp), &
+       (-2.013903186201e-05_dp, 9.140704417287e-07_dp), &
+       (-3.552870706048e-05_dp, -6.514015720189e-06_dp), &
+       (-1.236384945511e-03_dp, 3.091639058225e-03_dp), &
+       (-4.496218373639e-03_dp, 1.420457136725e-03_dp), &
+       (3.552870706048e-05_dp, 6.514015720189e-06_dp), &
+       (-2.013903186201e-05_dp, 9.140704417287e-07_dp), &
+       (-5.121449918460e-02_dp, 2.311235863220e-02_dp), &
+       (-1.066536678323e-03_dp, -4.234922372023e-04_dp), &
+       (3.108470635343e-03_dp, 4.457298478179e-04_dp), &
+       (8.828822037048e-04_dp, 1.323874591208e-04_dp), &
+       (4.447869987551e-04_dp, 1.553076546024e-04_dp), &
+       (6.816136988798e-04_dp, -2.653394719881e-04_dp), &
+       (-1.414284157289e-03_dp, -1.269871844614e-03_dp), &
+       (-3.398431768033e-04_dp, -3.766885676060e-04_dp), &
+       (-8.545978483767e-03_dp, -2.921007104296e-02_dp), &
+       (3.603042048088e-03_dp, 4.244387512782e-03_dp), &
+       (0.000000000000e+00_dp, 0.000000000000e+00_dp), &
+       (0.000000000000e+00_dp, 0.000000000000e+00_dp), &
+       (-1.177517973940e-03_dp, -4.656424468012e-03_dp), &
+       (-7.474569831146e-03_dp, -2.258421202256e-02_dp), &
+       (0.000000000000e+00_dp, 0.000000000000e+00_dp), &
+       (0.000000000000e+00_dp, 0.000000000000e+00_dp), &
+       (-4.149189495363e+00_dp, 2.175263799344e+01_dp), &
+       (-5.776606556152e-03_dp, -1.094761901451e+00_dp), &
+       (-5.603288739968e-01_dp, -3.505860203994e-04_dp), &
+       (1.817386986433e-01_dp, -3.478159346910e-04_dp), &
+       (-5.493780718081e-02_dp, 2.708725611161e-01_dp), &
+       (7.438506297795e-05_dp, -5.649285118614e-03_dp), &
+       (2.128788196001e-01_dp, 1.517634059117e-04_dp), &
+       (4.000471254135e-01_dp, -9.844141396230e-04_dp)], [4, 2, 6])
+
+! Slim source (gen/pair_truth.py): nodes of T, T'; u of the p = 3 nodes, f = (u^3, 0) on
+! both sides; Z of L, nL, K, nK.
+  real(dp), parameter :: sx(3, 6, 2) = reshape([ &
+       1.3832_dp, -1.2150_dp, -0.6121_dp, 1.3791_dp, -1.2380_dp, -0.6180_dp, &
+       1.3785_dp, -1.2151_dp, -0.6122_dp, 1.3787_dp, -1.2266_dp, -0.6152_dp, &
+       1.3808_dp, -1.2151_dp, -0.6122_dp, 1.3810_dp, -1.2264_dp, -0.6150_dp, &
+       1.5193_dp, -0.5040_dp, -0.4281_dp, 1.3489_dp, -1.4581_dp, -0.6746_dp, &
+       1.6407_dp, -0.5411_dp, -0.4340_dp, 1.4907_dp, -1.0024_dp, -0.5552_dp, &
+       1.5838_dp, -0.5196_dp, -0.4302_dp, 1.4329_dp, -0.9772_dp, -0.5504_dp], [3, 6, 2])
+  real(dp), parameter :: su(10) = [0, 3, 0, 2, 1, 0, 0, 1, 2, 1]/3.0_dp
+  complex(dp), parameter :: sz(4) = [ &
+       (-1.095033883316e-03_dp, 8.435643876143e-04_dp), &
+       (-1.627363759626e-05_dp, 2.736765892490e-04_dp), &
+       (2.129435927569e-06_dp, 1.565396057093e-07_dp), &
+       (5.921688296055e-05_dp, 4.303842723646e-06_dp)]
+
   call run_checks(one)
 
 contains
@@ -148,6 +258,10 @@ contains
       call near_points()
     case ('newton_start')
       call newton_start()
+    case ('truth')
+      call truth()
+    case ('slim_source')
+      call slim_source()
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -383,5 +497,68 @@ contains
 ! Finished
     return
   end subroutine newton_start
+
+
+!=========================================================================================
+! Frozen orders on the pairs tx against tz: outer points far beside T', moved mid nodes, a
+! near edge at the farthest vertex, a small test triangle, a short common edge, a wedge
+! smaller at the surfaces than at the chords.
+
+  subroutine truth()
+    implicit none
+
+! Local variables
+    complex(dp) :: z(3, 3, 4), s
+    real(dp) :: r(3, 3, 2), w(3, 3)
+    integer :: ip, is, op, st
+
+    w = reshape([(real(op, dp), op = 1, 9)], [3, 3])
+    do ip = 1, 6
+      do is = 1, 2
+        st = cblocks(tx(:, :, 1, ip), tx(:, :, 2, ip), cmplx(tk(ip)/diameter(tx(:, :, 1, &
+             ip), tx(:, :, 2, ip)), 0.0_dp, dp), 15, 0, z, r, is)
+        do op = 1, 4
+          s = sum(w*z(:, :, op))
+          call check(st.eq.0 .and. abs(s - tz(op, is, ip)).lt.3.0e-7_dp* &
+               max(sum(w*abs(z(:, :, op))), 1.0e-3_dp*sum(w*abs(z(:, :, 1)))), &
+               'truth, '//trim(tn(ip))//', source '//achar(48 + is)//': '// &
+               'L nLK nK'(2*op - 1:2*op))
+        end do
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine truth
+
+
+!=========================================================================================
+! Frozen orders at p = 3 on a small test triangle beside a slim curved source: the series
+! of the extraction converges too slowly there.
+
+  subroutine slim_source()
+    implicit none
+
+! Local variables
+    complex(c_double_complex), target :: z(1, 1, 4)
+    real(c_double), target :: fh(2, 10), dh(10), r(1, 1)
+    real(dp) :: k
+    integer :: op, st
+
+    fh(1, :) = su**3
+    fh(2, :) = 0
+    dh = 3*su**2
+    k = 15.9_dp/diameter(sx(:, :, 1), sx(:, :, 2))
+    st = peakmom_eval_tested_pair_curved(sx(:, :, 1), sx(:, :, 2), k, 0.0_dp, 0, 0, &
+         3, 1, 1, c_loc(fh), c_loc(dh), c_loc(fh), c_loc(dh), 15, 0, c_loc(z(1, 1, 1)), &
+         c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), c_loc(r), c_loc(r))
+    do op = 1, 4
+      call check(st.eq.0 .and. abs(z(1, 1, op) - sz(op)).lt.3.0e-7_dp*abs(sz(op)), &
+           'slim source: '//'L nLK nK'(2*op - 1:2*op))
+    end do
+
+! Finished
+    return
+  end subroutine slim_source
 
 end program test_cnear

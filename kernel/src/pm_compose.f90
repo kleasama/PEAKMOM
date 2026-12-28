@@ -26,6 +26,8 @@ module pm_compose
   public :: pm_tested_pair
 
 ! Constant definitions
+! L, nL: least |k| (1/k**2 overflows below 1e-154).
+  real(dp), parameter :: k_min = 1.0e-100_dp
   integer, parameter :: pm_op_l = 1
   integer, parameter :: pm_op_nl = 2
   integer, parameter :: pm_op_k = 4
@@ -171,7 +173,7 @@ contains
     if (.not.(ieee_is_finite(real(k)) .and. ieee_is_finite(aimag(k)))) return
     status = pm_err_invalid_argument
     ka = abs(k)
-    if (iand(ops, pm_op_l + pm_op_nl).ne.0 .and. .not.(ka.gt.0.0_dp)) return
+    if (iand(ops, pm_op_l + pm_op_nl).ne.0 .and. .not.(ka.gt.k_min)) return
     call pm_classify(pt, ps, max(ft%dm, fs%dm), ka, opts, ft%csum, fs%csum, ft%rad, &
          fs%rad, pc, status, ft%p, abs(aimag(k)).gt.0)
     if (status.ne.pm_status_ok) return
