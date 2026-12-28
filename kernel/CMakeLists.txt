@@ -47,6 +47,12 @@ endif()
 option(PM_COVERAGE "Instrument the library and its tests for gcov" OFF)
 set(PM_COV $<$<BOOL:${PM_COVERAGE}>:--coverage>)
 
+string(TOUPPER "${CMAKE_SYSTEM_PROCESSOR}" PM_CPU)
+set(PM_X86 OFF)
+if(PM_CPU MATCHES "^(X86_64|AMD64)$")
+  set(PM_X86 ON)
+endif()
+
 # ---- Flags: GNU or IntelLLVM (Windows: MSVC spelling).  PM_FSTD all Fortran, PM_FFLAGS
 # library, PM_FTEST tests, PM_SIMD_<march> x86-64 SIMD, PM_FLINK library link.  Intel:
 # IEEE arithmetic as GNU, static runtime.
@@ -71,12 +77,16 @@ elseif(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
   set(CMAKE_C_IMPLICIT_LINK_LIBRARIES "")  # ifx links its runtime statically
 else()
   set(PM_FSTD -std=f2018 -ffree-line-length-90 -Wall -Wextra -Wpedantic -Werror)
-  # dynamic: vectorise loops of variable trip count.  unswitch, peel: unroll the short
-  # loops over vertices and shapes.  No -funroll-loops: wrong results with GCC 16.2 on arm64
+  # dynamic: vectorise loops of variable trip count.  PM_UNROLL: unroll the short loops over
+  # vertices and shapes.  x86-64 only: with -fpeel-loops GCC 16.2 on arm64 makes any() wrong
+  # (pm_touch, kernel_strip), and -funroll-loops gives wrong results there too
+  set(PM_UNROLL "")
+  if(PM_X86)
+    set(PM_UNROLL -funswitch-loops -fpeel-loops --param=max-completely-peeled-insns=400)
+  endif()
   set(PM_FFLAGS ${PM_FSTD} -frecursive -fstack-arrays
     $<$<CONFIG:Release>:-O2 -fvect-cost-model=dynamic -fno-tree-loop-distribute-patterns
-      -fno-semantic-interposition -falign-functions=32
-      -funswitch-loops -fpeel-loops --param=max-completely-peeled-insns=400>
+      -fno-semantic-interposition -falign-functions=32 ${PM_UNROLL}>
     $<$<CONFIG:Debug>:-O0 -g -fcheck=all -fbacktrace>)
   set(PM_FTEST -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror)
   set(PM_SIMD_avx2 -march=x86-64-v3)
@@ -87,9 +97,8 @@ else()
     $<$<PLATFORM_ID:Windows,Darwin>:-static-libgcc -static-libgfortran -static-libquadmath>)
 endif()
 # PM_FLAGS: every compile of the library and the Fortran suites; PM_LFLAGS: their links
-string(TOUPPER "${CMAKE_SYSTEM_PROCESSOR}" PM_CPU)
 set(PM_SIMD "")
-if(PM_CPU MATCHES "^(X86_64|AMD64)$")
+if(PM_X86)
   set(PM_SIMD ${PM_SIMD_${PM_MARCH}})
 elseif(PM_MARCH STREQUAL native AND CMAKE_Fortran_COMPILER_ID STREQUAL GNU)
   set(PM_SIMD -mcpu=native)

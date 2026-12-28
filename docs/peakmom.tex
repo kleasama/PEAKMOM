@@ -2395,8 +2395,8 @@ VS Code & open \code{kernel}; kit \code{oneAPI ifx icx} or \code{MSYS2 UCRT64 gf
 presets & \code{release} (default), \code{debug}, \code{coverage}; install prefix
 \code{<build>/inst} (\code{--prefix} to change)\\
 flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cost-model=dynamic};
-\code{-funswitch-loops -fpeel-loops} unroll the short loops over vertices and shapes; no \code{-funroll-loops} (wrong
-results with GCC 16.2 on arm64)\\
+x86-64 also \code{-funswitch-loops -fpeel-loops}: they unroll the short loops over vertices and shapes. Not on arm64: GCC
+16.2 makes \code{any()} wrong there. \code{-funroll-loops} on no system (wrong results, GCC 16.2, arm64)\\
 reassociation & \code{-fassociative-math} (gfortran release) in \code{pm\_compose}, \code{pm\_far}, \code{pm\_touch} only:
 sums in vector lanes. Not in \code{pm\_near}, \code{pm\_static}, \code{pm\_point}, \code{pm\_curved} (cancellation), nor in
 \code{pm\_fmath} (a batch equals its single calls bit for bit). Never \code{-ffast-math}: a NaN passes the input checks
