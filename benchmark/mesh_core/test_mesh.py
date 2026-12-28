@@ -63,12 +63,19 @@ def box():
     return out
 
 
+def folder(test):
+    """Folder that goes at the end of the test."""
+    d = tempfile.TemporaryDirectory()
+    test.addCleanup(d.cleanup)
+    return d.name
+
+
 class Sphere(unittest.TestCase):
     def test_series(self):
         """Demo spec (STL level 3, snapped), curved: far-field error against the series as for layered.py meshes
         of equal size (p 1 8.3e-3; flat: Layered.test_gmsh); no fatal check; nodes and mids on the spheres."""
         for p, n, tol in ((1, 10, 1.2e-2), (2, 6, 2.5e-3)):
-            d = tempfile.mkdtemp()
+            d = folder(self)
             s = dict(me.demo(d), curved=True, p=p, n=n)
             c, rows = me.mesh(s, d)
             self.assertEqual(fatal(rows), {})
@@ -79,7 +86,7 @@ class Sphere(unittest.TestCase):
 
     def test_orientation(self):
         """Core STL reversed with plus and minus swapped: the same case; plus side follows the STL normal."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         s = me.demo(d)
         c0, _ = me.mesh(s, d)
         P, T = icosphere(3)
@@ -96,7 +103,7 @@ class Sphere(unittest.TestCase):
 
     def test_size(self):
         """Edges follow lambda/n of the denser side; n doubled: about four times the triangles."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         s = dict(me.demo(d), curved=False)
         c5, r5 = me.mesh(dict(s, n=5), d)
         c10, r10 = me.mesh(dict(s, n=10), d)
@@ -106,7 +113,7 @@ class Sphere(unittest.TestCase):
 
     def test_onto(self):
         """Curved without snap, mid 'stl': mid nodes on the STL facets (radius between facet and sphere)."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         s = me.demo(d)
         for F in s['faces'].values():
             F.pop('snap')
@@ -119,14 +126,14 @@ class Sphere(unittest.TestCase):
     def test_closest(self):
         """Point beyond the long side of a triangle: its closest point is on that side."""
         y, i = sm._closest(np.array([[1., 1, .5]]), np.array([[[0., 0, 0], [1, 0, 0], [0, 1, 0]]]), np.array([[0]]))
-        np.testing.assert_allclose(y, [[.5, .5, 0]], atol=1e-15)
+        np.testing.assert_allclose(y, [[.5, .5, 0]], rtol=0, atol=1e-15)
         self.assertEqual(i[0], 0)
 
     def test_hermite(self):
         """Curved from a coarse STL (icosphere level 2), no snap: nodes and Hermite mids on the smooth surface
         (radius 1 to 2e-3), far error below the snapped mesh (Table tab:hermite).  A cube stays exact; a fold
         on both triangles of an edge is made straight by safe."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         P, T = icosphere(2)
         me.write_stl(os.path.join(d, 's.stl'), dict(s=P[T]))
         c, rows = me.mesh(dict(stl='s.stl', k0=2.0, n=6, p=2, curved=True, faces=dict(s=dict(plus='o', minus='i')),
@@ -145,7 +152,7 @@ class Sphere(unittest.TestCase):
         t, l = next((t, l) for t in range(1, len(c.T)) for l in range(3) if set(np.delete(c.T[t], l)) == e)
         mid[0, 0] = mid[t, l] = V[0] + 2*(V[1] + V[2] - 2*V[0])     # folds triangle 0 (common to both)
         mid = sm.safe(c.P, c.T, c.label, mid, np.zeros(1, bool))
-        np.testing.assert_allclose(mid[0], (V[[1, 2, 0]] + V[[2, 0, 1]])/2)
+        np.testing.assert_allclose(mid[0], (V[[1, 2, 0]] + V[[2, 0, 1]])/2, rtol=1e-14, atol=1e-15)
 
     def test_cad(self):
         """CAD-style STL: cylinder r 0.5, h 1, 12 sides of one strip (two long facets), fan caps; n 8.  No fatal
@@ -155,7 +162,7 @@ class Sphere(unittest.TestCase):
         Q = lambda i, z: [r*np.cos(ph[i]), r*np.sin(ph[i]), z]
         tri = [t for i in range(12) for t in ([Q(i, 0), Q(i + 1, 0), Q(i + 1, h)], [Q(i, 0), Q(i + 1, h), Q(i, h)],
                                                [[0, 0, 0], Q(i + 1, 0), Q(i, 0)], [[0, 0, h], Q(i, h), Q(i + 1, h)])]
-        d = tempfile.mkdtemp()
+        d = folder(self)
         me.write_stl(os.path.join(d, 'c.stl'), dict(c=np.array(tri, float)))
         c, rows = me.mesh(dict(stl='c.stl', k0=2.0, n=8, p=2, curved=True, faces=dict(c=dict(plus='o', minus='i')),
                                regions=[dict(name='o', eps=1), dict(name='i', eps=2)]), d)
@@ -324,7 +331,7 @@ class Box(unittest.TestCase):
 
     def test_port(self):
         """Port vertices: the line x = 0.5, z = 1 from y 0 to 1; rhs equal to a Gap from a to b on the line."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         c, rows = me.mesh(self.spec(d), d)
         self.assertEqual(fatal(rows), {})
         q = c.P[c.ports[0]['verts']]
@@ -340,7 +347,7 @@ class Box(unittest.TestCase):
 
     def test_gap_identity(self):
         """Air in the cube (eps 1): the interface Gap is the delta gap of the free sheet ma + mb (same mesh)."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         s = self.spec(d)
         s.update(k0=3.0, regions=[dict(name='air', eps=1), dict(name='in', eps=1)])
         s['ports'][0]['load'] = 50
@@ -363,7 +370,7 @@ class Box(unittest.TestCase):
     def test_checks(self):
         """Open dielectric boundary is fatal; the edge size is relative to the denser side (eps 2); a junction between
         faces of different rows is reported and solved (CFIE part beside EFIE parts: seam sets)."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         c, rows = me.mesh(self.spec(d, open_side=True), d)
         self.assertGreater(fatal(rows)['open region boundary edges'], 0)
         self.assertIn('FATAL', me.report(rows))
@@ -420,7 +427,7 @@ class Junction(unittest.TestCase):
     snap = dict(sphere=[0, 0, 0, 1])
 
     def sphere(self, e1, e2, n=6, curved=False):
-        d = tempfile.mkdtemp()
+        d = folder(self)
         halves(d)
         c, rows = me.mesh(dict(stl='s.stl', k0=2.0, n=n, curved=curved, regions=[
             dict(name='o', eps=1), dict(name='u', eps=e1), dict(name='l', eps=e2)], faces=dict(
@@ -446,7 +453,7 @@ class Junction(unittest.TestCase):
         for keep, faces, regions in ((('up', 'disc'), dict(up=dict(plus='o', minus='u', snap=self.snap),
                                                            disc=dict(type='PEC', plus='u', minus='o')), 2),
                                      (('disc',), dict(disc=dict(type='PEC', plus='o', minus='o')), 1)):
-            d = tempfile.mkdtemp()
+            d = folder(self)
             halves(d, keep)
             c, _ = me.mesh(dict(stl='s.stl', k0=2.0, n=8, faces=faces,
                                 regions=[dict(name='o', eps=1), dict(name='u', eps=1)][:regions]), d)
@@ -460,7 +467,7 @@ class Junction(unittest.TestCase):
 class Cli(unittest.TestCase):
     def test_cli(self):
         """Spec file and --out: case files written and read back; no arguments: demo."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         with open(os.path.join(d, 's.json'), 'w') as f:
             json.dump(dict(me.demo(d), curved=False), f)
         c, rows = me.main([os.path.join(d, 's.json'), '--out', os.path.join(d, 'case')])
