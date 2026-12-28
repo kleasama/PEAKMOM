@@ -5,13 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Curved Pair Integrals</title>
 <meta name="claude:search" content="Interactive tutorial on the numerical integration of the method-of-moments pair integrals over curved quadratic triangles. The reader steps through the five pair classes: self, edge, vertex, near and far. Each step has a short statement, an equation, a drawing of the quadrature points and live error charts with sliders for curvature, gap, order and wavenumber. It follows the Fortran routines of the PEAKMOM library.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=STIX+Two+Text:ital@0;1&display=swap" rel="stylesheet">
 <style>
 /* layout: one column, 720 px; tabs = classes, stepper = integration steps; figure above text */
 :root{
   --paper:#f4f6f8; --card:#ffffff; --ink:#16202b; --muted:#5b6876; --line:#d5dbe2;
-  --test:#1f63c9; --source:#c2570c; --mark:#0f7a6c; --soft:#e9eef4;
+  --test:#1f63c9; --source:#c2570c; --mark:#0f7a6c; --on-mark:#fff; --soft:#e9eef4;
   --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
   --math:"STIX Two Text","Cambria Math",Georgia,serif;
@@ -19,12 +17,12 @@
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
     --paper:#10161d; --card:#18212b; --ink:#e6ecf2; --muted:#98a5b3; --line:#2c3947;
-    --test:#6ea8ff; --source:#f0935a; --mark:#4fc4b3; --soft:#202b37; color-scheme:dark;
+    --test:#6ea8ff; --source:#f0935a; --mark:#4fc4b3; --on-mark:#10161d; --soft:#202b37; color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
   --paper:#10161d; --card:#18212b; --ink:#e6ecf2; --muted:#98a5b3; --line:#2c3947;
-  --test:#6ea8ff; --source:#f0935a; --mark:#4fc4b3; --soft:#202b37; color-scheme:dark;
+  --test:#6ea8ff; --source:#f0935a; --mark:#4fc4b3; --on-mark:#10161d; --soft:#202b37; color-scheme:dark;
 }
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -46,7 +44,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--mark);outline-o
 .step-nav{display:flex;gap:8px}
 .step-nav button{font:500 .95rem var(--sans);padding:9px 16px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
 .step-nav button:disabled{opacity:.4;cursor:default}
-.step-nav .next{background:var(--mark);border-color:var(--mark);color:#fff}
+.step-nav .next{background:var(--mark);border-color:var(--mark);color:var(--on-mark)}
 h2{font-size:1.12rem;margin:0;font-weight:600;text-wrap:balance}
 .body p{margin:0 0 8px;max-width:65ch}
 .body p:last-child{margin-bottom:0}
@@ -62,21 +60,21 @@ h2{font-size:1.12rem;margin:0;font-weight:600;text-wrap:balance}
 .ctl input[type=range]{width:100%;accent-color:var(--mark)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:.88rem}
 .chips button{font:500 .82rem var(--mono);padding:5px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
-.chips button.on{background:var(--mark);border-color:var(--mark);color:#fff}
+.chips button.on{background:var(--mark);border-color:var(--mark);color:var(--on-mark)}
 .out{font-size:.9rem}
-.out .big{font:500 1rem var(--mono)}
+.out .big{font:500 1rem var(--mono);white-space:nowrap}
 .tw{overflow-x:auto}
 table{border-collapse:collapse;font-size:.86rem;width:100%}
 th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-weight:600;color:var(--muted);font-size:.78rem;text-transform:uppercase;letter-spacing:.04em}
-td.num,th.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+th{font-weight:600;color:var(--muted);font-size:.78rem;white-space:nowrap}
+td.nb{white-space:nowrap}
 tr.hit td{background:var(--soft);font-weight:600}
 .key{display:flex;gap:14px;flex-wrap:wrap;font-size:.82rem;color:var(--muted)}
 .key span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;background:var(--c)}
-.pill{display:inline-block;font:500 .78rem var(--mono);padding:2px 8px;border-radius:999px;background:var(--mark);color:#fff}
+.pill{display:inline-block;font:500 .78rem var(--mono);padding:2px 8px;border-radius:999px;background:var(--mark);color:var(--on-mark)}
 svg text{font-family:var(--sans);fill:var(--ink)}
 footer{font-size:.8rem;color:var(--muted)}
-@media (max-width:460px){.ctl label{grid-template-columns:6.4rem 1fr 3.2rem}}
+@media (max-width:460px){nav{flex-wrap:wrap}.ctl label{grid-template-columns:6.4rem 1fr 3.2rem}}
 </style>
 </head>
 <body>
@@ -86,7 +84,7 @@ footer{font-size:.8rem;color:var(--muted)}
 <p class="lede">How the PEAKMOM library (<code>pm_curved.f90</code>, <code>pm_cnear.f90</code>) integrates one pair of quadratic triangles. Select a class, then use Next. Blue: test triangle <i>T</i>, point <i>x</i>. Orange: source triangle <i>S</i>, point <i>y</i>.</p>
 </header>
 <nav id="tabs" role="tablist" aria-label="Pair class"></nav>
-<section class="card" id="card" aria-live="polite"></section>
+<section class="card" id="card" role="tabpanel" aria-live="polite"></section>
 <footer>The drawings and charts come from a small JavaScript model of the routes with the scalar kernel e<sup>ikR</sup>/R and plain Gauss rules. The library adds sinh maps for skew and thin pairs and orders per variable and band; the tables give its frozen values. Equation and table numbers: handbook chapter 8.</footer>
 </main>
 <script>
@@ -190,20 +188,18 @@ function parts(f,u,v){                        // R0^2, c3, c4 at the reference p
     c4:f.c4[0]*r1**4+f.c4[1]*r1**3*r2+f.c4[2]*r1*r1*r2*r2+f.c4[3]*r1*r2**3+f.c4[4]*r2**4};
 }
 const binom=(al,j)=>{let o=1;for(let m=0;m<j;m++)o*=(al-m)/(m+1);return o;};
-// near.taylor_terms at one point: T_Q of cos(kR)/R (the odd powers of R)
+// near.taylor_terms at one point: T_Q of e^{ikR}/R (the odd powers of R); Q = 2 also keeps k^4/24 R0^3
 function taylor(pt,k,Q){
   const a=[[-1,1],[1,-k*k/2],[3,k**4/24],[5,-(k**6)/720]],R0=Math.sqrt(pt.R02);
-  let T=0;
+  let T=Q===2?k**4/24*R0**3:0;
   for(const [n,an] of a)for(let i=0;i<=Q-n;i++)for(let l=0;2*l<=Q-n-i;l++){
     const j=i+l;T+=an*binom(n/2,j)*binom(j,i)*pt.c3**i*pt.c4**l*R0**(n-2*j);
   }
   return T;
 }
-// inner integrals of cos(kR)/R over the reference triangle of S, point x
-function innerPlain(S,x,k,n){let s=0;for(const q of triRule(n)){const R=norm(sub(S.y(q[0],q[1]),x));s+=q[2]*Math.cos(k*R)/R;}return s;}
-function innerRemainder(S,x,k,n,Q,f){
-  let s=0;for(const q of triRule(n)){const R=norm(sub(S.y(q[0],q[1]),x));s+=q[2]*(Math.cos(k*R)/R-taylor(parts(f,q[0],q[1]),k,Q));}return s;
-}
+// inner integrals over the reference triangle of S, point x: [re, im]
+const kernel=(S,x,k)=>(u,v)=>{const R=norm(sub(S.y(u,v),x));return [Math.cos(k*R)/R,Math.sin(k*R)/R];};
+function innerSum(n,fun){let re=0,im=0;for(const q of triRule(n)){const z=fun(q[0],q[1]);re+=q[2]*z[0];im+=q[2]*z[1];}return [re,im];}
 // reference: polar rule about the foot point with a sinh map in the radius.  fun(u, v)
 function polar(f,fun,n=40){
   const c=[f.u0[0]+f.rho0[0],f.u0[1]+f.rho0[1]],C=[[0,0],[1,0],[0,1]],g=gauss01(n);
@@ -314,13 +310,16 @@ function outerRule(T,S,n,k){
   });
   out.ia=ia;return out;
 }
-// frozen far degree D, plain source, p = 1 (pm_cfar_degree, handbook Table 8.11)
+// frozen far degree D, plain source, p = 1 to 3 (pm_cfar_degree, Table 8.12: frozen far rules)
 const FAR_R=[0.3,0.35,0.5,1,1.5,3],FAR_K=[1,2,4,8,12,16];
-const FAR_D=[[26,24,22,17,12,10,10],[26,24,22,17,12,12,10],[26,22,20,17,14,12,12],[26,22,20,17,17,14,14],[26,22,20,18,18,18,18],[26,24,24,22,22,22,22]];
+const FAR_D=[
+  [[26,24,22,17,12,10,10],[26,24,22,17,12,12,10],[26,22,20,17,14,12,12],[26,22,20,17,17,14,14],[26,22,20,18,18,18,18],[26,24,24,22,22,22,22]],
+  [[26,24,24,18,14,12,12],[26,24,24,17,14,12,12],[26,24,22,17,14,13,13],[26,24,22,18,17,17,17],[26,24,22,20,20,20,20],[26,24,24,24,24,24,24]],
+  [[32,28,28,22,17,14,12],[32,28,28,22,17,14,14],[32,28,28,20,17,14,14],[32,26,24,20,18,18,18],[32,26,24,22,22,22,22],[32,26,24,24,24,24,24]]];
 const band=(x,e)=>e.filter(t=>x>=t).length;
-const farDeg=(r,kd)=>FAR_D[Math.min(FAR_K.filter(t=>kd>t).length,5)][band(r,FAR_R)];
+const farDeg=(r,kd,p)=>FAR_D[p-1][Math.min(FAR_K.filter(t=>kd>t).length,5)][band(r,FAR_R)];
 // Gauss product rule of the same degree: n = (D + 1)/2, rounded up
-const farOrder=(r,kd,p)=>Math.ceil((farDeg(r,kd)+1)/2)+p-1;
+const farOrder=(r,kd,p)=>Math.ceil((farDeg(r,kd,p)+1)/2);
 // ---- page: parameters, drawings, steps ----
 const S3=Math.sqrt(3)/2,BASE=[[0,0],[1,0],[.5,S3]];
 const P={c:.35,n:3,reg:-1,h:.08,Q:2,kd:2,r:1,pt:1};
@@ -361,7 +360,7 @@ function view(items,flat){
       let d='';for(const [a,b] of it.segs){const p=see(map(a)),q=see(map(b));d+=`M${f(p)}L${f(q)}`;}
       s+=`<path d="${d}" stroke="${it.color}" stroke-width="${it.w||.7}" opacity="${it.op||.55}" fill="none"${it.dash?' stroke-dasharray="3 3"':''}/>`;
     }else if(it.pts){
-      for(const p of it.pts){const q=see(map(p));s+=`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${it.r||2.2}" fill="${it.color}"${it.ring?` stroke="${css('card')}" stroke-width="1.5"`:''}/>`;}
+      for(const p of it.pts){const q=see(map(p));s+=`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${it.r||2.2}" fill="${it.color}"${it.hollow?` fill-opacity="0" stroke="${it.color}" stroke-width="1"`:it.ring?` stroke="${css('card')}" stroke-width="1.5"`:''}/>`;}
     }else if(it.text){const q=see(map(it.at));s+=`<text x="${(q[0]+(it.dx||8)).toFixed(1)}" y="${(q[1]+(it.dy||4)).toFixed(1)}" font-size="13" font-weight="600" style="fill:${it.color||css('ink')}">${it.text}</text>`;}
   }
   const pad=18,fs=Math.max(1,(bx[2]-bx[0]+2*pad)/380);
@@ -389,7 +388,7 @@ function chart(series,mark,xlabel){
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Relative error against the number of points">${s}</svg>${key}`;
 }
 const table=(head,rows,hit=-1)=>`<div class="tw"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${
-  rows.map((r,i)=>`<tr${i===hit?' class="hit"':''}>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  rows.map((r,i)=>`<tr${i===hit?' class="hit"':''}>${r.map(c=>`<td${/^(kd ≤ )?[\d, ]+$/.test(c)?' class="nb"':''}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 
 // touching: points of the rule on the pair
 function touchFig(cls,S,flat){
@@ -398,10 +397,10 @@ function touchFig(cls,S,flat){
   const xs=pts.map(q=>fx(q[0],q[1])),ys=pts.map(q=>fy(q[2],q[3]));
   const items=flat?[{poly:[[0,0,0],[1,0,0],[.5,S3,0]],color:css('muted'),fill:.06}]:
     (cls==='self'?[{tri:T,color:css('muted'),fill:.06}]:[{tri:T,color:css('test'),label:'T'},{tri:src,color:css('source'),label:'S'}]);
-  items.push({segs:xs.map((x,i)=>[x,ys[i]]),color:css('muted'),op:.35},{pts:ys,color:css('source'),r:2},{pts:xs,color:css('test'),r:2.6});
-  return view(items,flat)+`<div class="key"><span style="--c:${css('test')}">x (${pts.length} points)</span><span style="--c:${css('source')}">y, joined to its x</span></div>`;
+  items.push({segs:xs.map((x,i)=>[x,ys[i]]),color:css('muted'),op:.35},{pts:xs,color:css('test'),r:2},{pts:ys,color:css('source'),r:3.4,hollow:1});
+  return view(items,flat)+`<div class="key"><span style="--c:${css('test')}">x (${pts.length} points)</span><span style="--c:${css('source')}">y (rings), joined to its x</span></div>`;
 }
-// frozen touching orders, band 1, p = 1: largest of n1..n4 per kd band (pm_ctouch_order, Table 8.12)
+// frozen touching orders, band 1, p = 1: largest of n1..n4 per kd band (pm_ctouch_order, Table 8.13)
 const REF={self:14,edge:14,vertex:14},TOUCH_K=[2,4,8,12],TOUCH_N={self:[10,10,10,11,13],edge:[8,9,12,12,16],vertex:[9,9,13,16,19]};
 function touchChart(cls,S){
   const g=geo(),T=g.T,src=S(g),ref=pairSum(T,src,P.kd,touchRule(cls,REF[cls]));
@@ -422,7 +421,7 @@ function nearFrameFig(){
     {segs:[[x,foot]],color:css('ink'),w:1.4,op:1},{pts:[S.y(uf[0],uf[1])],color:css('muted'),r:4,ring:1},{pts:[S.y(f.u0[0],f.u0[1])],color:css('mark'),r:4,ring:1},
     {pts:[x],color:css('test'),r:4.5,ring:1},{text:'x',at:x,dy:16},{text:'S',at:S.y(.1,.8),color:css('source'),dx:10,dy:-6}])+
     `<div class="key"><span style="--c:${css('muted')}">flat projection</span><span style="--c:${css('mark')}">u₀ after one Newton step</span></div>
-    <p class="out">Distance to the true nearest point, in <i>u</i>: flat projection <span class="big">${e1(d(uf,ex))}</span>; after one step <span class="big">${e1(d(f.u0,ex))}</span>. The offset ρ₀ in the square takes the rest: no iteration.</p>`;
+    <p class="out">Distance to the true nearest point, in <i>u</i>: flat projection <span class="big">${e1(d(uf,ex))}</span>; after one step <span class="big">${e1(d(f.u0,ex))}</span>. Drawing: 1 step; the offset ρ₀ takes the rest. Library: 4 steps, then ρ₀ = 0.</p>`;
 }
 function nearCut(){
   const {x,S,f}=nearSetup(),k=P.kd,c=[f.u0[0]+f.rho0[0],f.u0[1]+f.rho0[1]];
@@ -437,7 +436,7 @@ function nearCut(){
     <text x="${L}" y="14" font-size="11">kernel, peak ${kmax.toFixed(1)}</text>
     <text x="${W-L}" y="${Y(0)-6}" font-size="11" text-anchor="end" style="fill:${css('test')}">remainder, largest ${e1(rmax)}</text>
     <text x="${W/2}" y="${H-6}" font-size="11" text-anchor="middle" style="fill:${css('muted')}">line u through the nearest point of S</text></svg>
-    <div class="key"><span style="--c:${css('ink')}">cos(kR)/R</span><span style="--c:${css('source')}">T_Q (dashed, on top of it)</span><span style="--c:${css('test')}">kernel − T_Q</span></div>
+    <div class="key"><span style="--c:${css('ink')}">cos(kR)/R</span><span style="--c:${css('source')}">T<sub>Q</sub> (dashed, on top of it)</span><span style="--c:${css('test')}">kernel − T<sub>Q</sub></span></div>
     <p class="out">The remainder is <span class="big">${(kmax/Math.max(rmax,1e-300)).toFixed(0)}×</span> smaller than the peak.</p>`;
 }
 function nearMapFig(){
@@ -449,27 +448,31 @@ function nearMapFig(){
     {segs:[[[.62,.15,0],[.92,.15,0]]],color:css('ink'),w:1.4,op:1},{text:'Lᵀ',at:[.7,.24,0],dx:0}],1)+
     `<div class="key"><span style="--c:${css('source')}">reference triangle of S</span><span style="--c:${css('mark')}">flat image triangle</span><span style="--c:${css('ink')}">nearest point; x is at height w = ${Math.sqrt(f.w2).toFixed(3)} above it</span></div>`;
 }
+// frozen remainder orders per kd band, p = 1, source sagitta / chord <= 0.08 (pm_cnear_order, Table 8.14)
+const NEAR_K=[2,4,8,12],NEAR_N=[8,8,10,14,18];
 function nearChart(){
-  const {x,S,f}=nearSetup(),k=P.kd,ker=(u,v)=>{const R=norm(sub(S.y(u,v),x));return Math.cos(k*R)/R;};
-  const ref=polar(f,ker),tq=polar(f,(u,v)=>taylor(parts(f,u,v),k,P.Q)),ns=[4,6,8,10,12,14,16];
-  const a=ns.map(n=>[n,Math.abs(innerPlain(S,x,k,n)-ref)/ref]),b=ns.map(n=>[n,Math.abs(tq+innerRemainder(S,x,k,n,P.Q,f)-ref)/ref]);
-  return chart([{name:'rule on the kernel',color:css('source'),pts:a},{name:`rule on the remainder, Q = ${P.Q}`,color:css('test'),pts:b}],12,'remainder rule, points per dimension')+
-    `<p class="out">Gap ${P.h.toFixed(2)}: 12 × 12 points give <span class="big">${e1(a[4][1])}</span> on the kernel and <span class="big">${e1(b[4][1])}</span> with extraction. On this page a fine polar rule gives the add-back; the library uses the closed forms.</p>`;
+  const {x,S,f}=nearSetup(),k=P.kd,ker=kernel(S,x,k),tay=(u,v)=>taylor(parts(f,u,v),k,P.Q),ns=[4,6,8,10,12,14,16];
+  const ref=[polar(f,(u,v)=>ker(u,v)[0]),polar(f,(u,v)=>ker(u,v)[1])],tq=polar(f,tay),fz=NEAR_N[NEAR_K.filter(t=>k>t).length];
+  const a=ns.map(n=>[n,relErr(innerSum(n,ker),ref)]);
+  const b=ns.map(n=>{const s=innerSum(n,(u,v)=>{const z=ker(u,v);return [z[0]-tay(u,v),z[1]];});return [n,relErr([tq+s[0],s[1]],ref)];});
+  const at=c=>c.find(p=>p[0]===fz)[1];
+  return chart([{name:'rule on the kernel',color:css('source'),pts:a},{name:`rule on the remainder, Q = ${P.Q}`,color:css('test'),pts:b}],fz,'remainder rule, points per dimension')+
+    `<p class="out">Gap ${P.h.toFixed(2)}: the frozen ${fz} × ${fz} points give <span class="big">${e1(at(a))}</span> on the kernel and <span class="big">${e1(at(b))}</span> with extraction. On this page a fine polar rule gives the add-back; the library uses the closed forms.</p>`;
 }
 function outerFig(){
-  const g=geo(),o=outerRule(g.T.V,g.Sn.V,12,P.kd);
+  const g=geo(),o=outerRule(g.T.V,g.Sn.V,10,P.kd);
   return view([{tri:g.T,color:css('test'),fill:.06},{pts:o.map(q=>g.T.y(q[0],q[1])),color:css('test'),r:1.5},{tri:g.Sn,color:css('source'),label:'S',fill:.1}])+
-    `<p class="out"><span class="big">${o.length}</span> outer points on T at gap ${P.h.toFixed(2)} (base order 10 for p = 1, 12 for p &gt; 1). The points move to the region below S when the gap decreases.</p>`;
+    `<p class="out"><span class="big">${o.length}</span> outer points on T at gap ${P.h.toFixed(2)} (base order 10 for p = 1, 12 for p &gt; 1). The points move to the region below S when the gap decreases. This drawing takes the sinh centres from the flat triangles; the library takes them from the curved ones.</p>`;
 }
 function farFig(){
   const g=geo(),n=farOrder(P.r,P.kd,P.pt),q=triRule(n);
   return view([{tri:g.T,color:css('test'),label:''},{tri:g.Sf,color:css('source')},{pts:q.map(a=>g.T.y(a[0],a[1])),color:css('test'),r:2},{pts:q.map(a=>g.Sf.y(a[0],a[1])),color:css('source'),r:2}])+
-    `<p class="out">r = ${P.r.toFixed(2)}, kd = ${P.kd.toFixed(1)}, p = ${P.pt}: frozen degree <span class="big">D = ${farDeg(P.r,P.kd)}</span> (p = 1; symmetric rule on each triangle). The drawing: Gauss product rule of the same degree, n = ${n}.</p>`;
+    `<p class="out">r = ${P.r.toFixed(2)}, kd = ${P.kd.toFixed(1)}, p = ${P.pt}: frozen degree <span class="big">D = ${farDeg(P.r,P.kd,P.pt)}</span> (symmetric rule on each triangle). The drawing: Gauss product rule of the same degree, n = ${n}.</p>`;
 }
 function farChart(){
   const g=geo(),ref=pairSum(g.T,g.Sf,P.kd,productPairs(20)),ns=[2,4,6,8,10,12];
   const pts=ns.map(n=>[n,relErr(pairSum(g.T,g.Sf,P.kd,productPairs(n)),ref)]),fz=farOrder(P.r,P.kd,1);
-  const rows=FAR_D.map((row,i)=>[`kd ≤ ${FAR_K[i]}`,...row]),kb=Math.min(FAR_K.filter(t=>P.kd>t).length,5);
+  const rows=FAR_D[0].map((row,i)=>[`kd ≤ ${FAR_K[i]}`,...row]),kb=Math.min(FAR_K.filter(t=>P.kd>t).length,5);
   return chart([{name:'error',color:css('test'),pts}],fz,'points per dimension n')+
     `<p class="out">Error at n = ${fz} (the degree of the frozen D): <span class="big">${e1(relErr(pairSum(g.T,g.Sf,P.kd,productPairs(fz)),ref))}</span> (p = 1).</p>`+
     table(['D, p = 1','r &lt; 0.3','&lt; 0.35','&lt; 0.5','&lt; 1','&lt; 1.5','&lt; 3','≥ 3'],rows,kb);
@@ -528,8 +531,8 @@ const TABS=[
   b:`<p>Touching pairs have <i>R</i> = 0 in the domain: a change of variables removes the singularity. Near pairs have a sharp peak: a series takes the peak, a closed form integrates it. Far pairs are smooth.</p>`,
   ref:'touch_blocks · near_blocks · far_blocks'},
  {t:'Frozen orders',fig:()=>ORDERS,
-  b:`<p>Each route has a frozen table for the target 1e-6: compile-time literals, no change at run time. Bands: kd and shape; add p − 1 for basis degree p. Valid for kd ≤ 16; above, the entry returns INVALID_ARGUMENT. order = −1 gives the fast preset.</p>`,
-  ref:'handbook Tables 8.9, 8.11 to 8.13 · pm_ctouch_order · pm_cnear_order · pm_cfar_degree'}]},
+  b:`<p>Each route has a frozen table for the target 1e-6: compile-time literals, no change at run time. Bands: kd and shape. Touching: add p − 1 (kd &gt; 12: n₁ + 2(p − 1) more). Near and far: own rows for each p. Valid for kd ≤ 16; above, the entry returns INVALID_ARGUMENT. order = −1 gives the fast preset.</p>`,
+  ref:'handbook Tables 8.10, 8.12 to 8.14 (frozen orders) · pm_ctouch_order · pm_cnear_order · pm_cfar_degree'}]},
 {id:'self',name:'Self',steps:[
  {t:'The difficulty',fig:productFig,ctl:['c'],
   b:`<p><i>x</i> and <i>y</i> are on the same triangle. The kernel is infinite where <i>x</i> = <i>y</i>. This set is a 2D surface in the 4D domain, thus a product rule fails.</p>`,
@@ -550,8 +553,8 @@ const TABS=[
   eq:`<span class="row">nL: ½ [ <i>I</i>(<i>x</i>, <i>y</i>) + <i>I</i>(<i>y</i>, <i>x</i>) ]</span>`,
   ref:'handbook Table 8.3, (8.20) · touch_blocks'},
  {t:'Frozen order',fig:()=>table(['shape band','kd ≤ 2','≤ 4','≤ 8','≤ 12','≤ 16'],[['1','8, 7, 6, 10','8, 7, 7, 10','9, 9, 9, 10','11, 11, 11, 11','13, 13, 13, 13'],['2','8, 7, 6, 14','8, 7, 6, 14','9, 9, 9, 14','11, 11, 11, 14','13, 13, 13, 15'],['3','9, 8, 7, 21','8, 7, 6, 21','9, 9, 8, 21','10, 10, 10, 21','12, 12, 11, 21']]),
-  b:`<p>Points n₁..n₄ per variable, plus p − 1. Band 1: regular; band 3: skew. Thin triangles add points to n₄. Error below 1e-6 for least angles down to 10° and aspect to 12.</p>`,
-  ref:'handbook Table 8.12 · pm_ctouch_order'}]},
+  b:`<p>Points n₁..n₄ per variable, plus p − 1 (kd &gt; 12: n₁ + 2(p − 1) more). Band 1: regular; band 3: skew. Thin triangles add points to n₄. Error below 1e-6 for least angles down to 10° and aspect to 12.</p>`,
+  ref:'handbook Table 8.13 (frozen touching orders) · pm_ctouch_order'}]},
 {id:'edge',name:'Edge',steps:[
  {t:'A shared edge',fig:()=>touchFig('edge',g=>g.Se),ctl:['n','c'],chips:regionChips('edge'),
   b:`<p><i>R</i> = 0 only where <i>x</i> and <i>y</i> meet on the shared edge: a line in the 4D domain. Local frames: the two triangles start at the same vertex and <i>u</i> runs along the shared edge.</p><p>Five regions. Select one.</p>`,
@@ -563,8 +566,8 @@ const TABS=[
  {t:'Gauss rule on the cube',fig:()=>touchChart('edge',g=>g.Se),ctl:['c','kd'],heavy:1,
   b:`<p>All four operators use these points. Small wedge between the two triangles: the library splits the last two variables at the nearest point and uses sinh maps (<code>edge_rule</code>).</p>`,ref:'touch_blocks · edge_rule'},
  {t:'Frozen order',fig:()=>table(['shape band','kd ≤ 2','≤ 4','≤ 8','≤ 12','≤ 16'],[['1','8, 8, 8, 8','8, 8, 8, 9','12, 12, 12, 12','12, 12, 12, 12','16, 16, 12, 15'],['2','8, 8, 20, 15','8, 8, 20, 15','9, 9, 20, 15','10, 10, 20, 15','12, 12, 20, 15'],['3','12, 12, 20, 17','12, 12, 20, 17','12, 12, 20, 17','12, 12, 20, 17','14, 14, 20, 17']]),
-  b:`<p>Points n₁..n₄ per variable, plus p − 1. Band by shape and wedge. Regions with one side constant compute that side once for all rows (<code>fixed_block</code>).</p>`,
-  ref:'handbook Table 8.12 · pm_ctouch_order'}]},
+  b:`<p>Points n₁..n₄ per variable, plus p − 1 (kd &gt; 12: n₁ + 2(p − 1) more). Band by shape and wedge. Regions with one side constant compute that side once for all rows (<code>fixed_block</code>).</p>`,
+  ref:'handbook Table 8.13 (frozen touching orders) · pm_ctouch_order'}]},
 {id:'vertex',name:'Vertex',steps:[
  {t:'A shared vertex',fig:()=>touchFig('vertex',g=>g.Sv),ctl:['n','c'],chips:regionChips('vertex'),
   b:`<p><i>R</i> = 0 at one point. Local frames: the shared vertex is the origin of the two triangles. Two regions.</p><p>ξ is the scale of the two points from the vertex, thus <i>R</i> = ξ ρ. The Jacobian has ξ³.</p>`,
@@ -574,8 +577,8 @@ const TABS=[
   b:`<p>The triangles extend to two diameters, thus the phase e<sup>i<i>kR</i></sup> needs more points when kd is large. Increase kd above 4.</p>`,
   ref:'touch_blocks'},
  {t:'Frozen order',fig:()=>table(['shape band','kd ≤ 2','≤ 4','≤ 8','≤ 12','≤ 16'],[['1','8, 7, 9, 7','9, 7, 9, 7','13, 9, 10, 9','16, 11, 11, 10','19, 12, 13, 12'],['2','8, 8, 15, 8','9, 9, 14, 9','13, 12, 15, 10','17, 14, 16, 12','20, 15, 16, 14'],['3','8, 16, 16, 11','9, 16, 15, 11','12, 17, 16, 12','15, 17, 16, 15','18, 18, 17, 17'],['angle','7, 12, 24, 11','10, 12, 22, 11','11, 13, 22, 12','16, 16, 24, 16','20, 20, 24, 20']]),
-  b:`<p>Points n₁..n₄ per variable, plus p − 1. The two direction variables have sinh maps. Angle row: least angle between the two sectors below 45°; 1e-6 holds to 30°.</p>`,
-  ref:'handbook Table 8.12 · pm_ctouch_order'}]},
+  b:`<p>Points n₁..n₄ per variable, plus p − 1 (kd &gt; 12: n₁ + 2(p − 1) more). The two direction variables have sinh maps. Angle row: least angle between the two sectors below 45°; 1e-6 holds to 30°.</p>`,
+  ref:'handbook Table 8.13 (frozen touching orders) · pm_ctouch_order'}]},
 {id:'near',name:'Near',steps:[
  {t:'Outer and inner integral',fig:()=>{const {g,x}=nearSetup();return view([{tri:g.T,color:css('test'),label:'T',dy:26},{tri:g.Sn,color:css('source'),label:'S',dy:-10},{pts:[x],color:css('test'),r:4.5,ring:1},{text:'x',at:x,dy:16}]);},ctl:['h','c'],
   b:`<p>No shared vertex, and the gap is below 0.25 diameter. The kernel is finite but has a sharp peak.</p><p>Inner: for each point <i>x</i> on <i>T</i>, integrate over <i>S</i>. This gives the potentials at <i>x</i>. Outer: integrate the potentials over <i>T</i>.</p>`,
@@ -588,16 +591,16 @@ const TABS=[
   b:`<p>The map is quadratic, thus <i>R</i>² is a polynomial of degree 4 in ρ = <i>u</i> − <i>u</i>₀. The first two terms are the distance to a flat triangle: <i>R</i>₀². The cubic and quartic terms <i>c</i>₃, <i>c</i>₄ are the curvature.</p>`,
   eq:`<span class="row"><i>R</i>² = <i>R</i>₀² + <i>c</i>₃(ρ) + <i>c</i>₄(ρ)</span><span class="row"><i>R</i>₀² = <i>w</i>² + (ρ − ρ₀)ᵀ <i>G</i> (ρ − ρ₀)</span>`,
   ref:'handbook (8.5), (8.6) · pm_cnear_potentials'},
- {t:'Inner 3: the series T_Q',fig:nearCut,ctl:['h','Q','c','kd'],
-  b:`<p>The odd powers of <i>R</i> in the kernel are not smooth. Each one is a binomial series in (<i>c</i>₃ + <i>c</i>₄)/<i>R</i>₀². Level Q keeps the terms of joint degree ≤ Q. The result T_Q is a sum of polynomials times odd powers of <i>R</i>₀.</p><p>Set Q = 0, 1, 2 and decrease the gap: the remainder stays flat.</p>`,
+ {t:'Inner 3: the series T<sub>Q</sub>',fig:nearCut,ctl:['h','Q','c','kd'],
+  b:`<p>The odd powers of <i>R</i> in the kernel are not smooth. Each one is a binomial series in (<i>c</i>₃ + <i>c</i>₄)/<i>R</i>₀². Level Q keeps the terms of joint degree ≤ Q. The result T<sub>Q</sub> is a sum of polynomials times odd powers of <i>R</i>₀. The library also keeps the next <i>R</i>₀³ term of each kernel, as this page does for Q = 2.</p><p>Set Q = 0, 1, 2 and decrease the gap: the remainder stays flat.</p>`,
   eq:`<span class="row"><i>R<sup>n</sup></i> = <i>R</i>₀<sup><i>n</i></sup> Σ<sub><i>j</i></sub> C(<i>n</i>/2, <i>j</i>) [(<i>c</i>₃ + <i>c</i>₄)/<i>R</i>₀²]<sup><i>j</i></sup></span><span class="row"><i>T<sub>Q</sub></i> = Σ<sub><i>d</i></sub> <i>N<sub>d</sub></i>(ρ) <i>R</i>₀<sup><i>d</i></sup>,  <i>d</i> odd</span>`,
   ref:'handbook (8.8) to (8.11) · series literals tg, td, ti, tl, tc'},
  {t:'Inner 4: add-back in closed form',fig:nearMapFig,ctl:['h','c'],
-  b:`<p>The Cholesky factor of <i>G</i> maps the reference triangle to a flat image triangle in which <i>R</i>₀ is a true distance. Each term of T_Q becomes a static moment of a flat triangle. The planar kernel has these in closed form (Järvenpää 2006), with the same recurrences.</p>`,
+  b:`<p>The Cholesky factor of <i>G</i> maps the reference triangle to a flat image triangle in which <i>R</i>₀ is a true distance. Each term of T<sub>Q</sub> becomes a static moment of a flat triangle. The planar kernel has these in closed form (Järvenpää 2006), with the same recurrences.</p>`,
   eq:`<span class="row"><i>G</i> = <i>LL</i>ᵀ,  <i>s</i> = <i>L</i>ᵀ(ρ − ρ₀) ⇒ <i>R</i>₀² = <i>w</i>² + |<i>s</i>|²</span><span class="row">∫ <i>s</i>₁<sup><i>a</i></sup> <i>s</i>₂<sup><i>b</i></sup> <i>R</i>₀<sup><i>d</i></sup> d<i>s</i> = <i>M<sup>d</sup><sub>ab</sub></i></span>`,
   ref:'handbook (8.12) to (8.14) · pm_cnear_static'},
  {t:'Inner 5: remainder by a fixed rule',fig:nearChart,ctl:['h','Q','c','kd'],heavy:1,
-  b:`<p>Kernel − T_Q is smooth. A fixed rule on <i>S</i> integrates it: 8 × 8 for p = 1 and kd ≤ 4; more for larger kd, p and curvature. Moment = add-back + remainder.</p><p>Compare with the same rule on the kernel itself.</p>`,
+  b:`<p>Kernel − T<sub>Q</sub> is smooth. A fixed rule on <i>S</i> integrates it: 8 × 8 for p = 1 and kd ≤ 4, 10 × 10 to kd = 8; more for larger kd, p and curvature. Moment = add-back + remainder.</p><p>Compare with the same rule on the kernel itself.</p>`,
   eq:`<span class="row">∫ <i>u<sup>m</sup></i> <i>K</i> d<i>u</i> = ∫ <i>u<sup>m</sup></i> <i>T<sub>Q</sub></i> d<i>u</i> + Σ<sub><i>q</i></sub> <i>w<sub>q</sub> u<sub>q</sub><sup>m</sup></i> (<i>K</i> − <i>T<sub>Q</sub></i>)<sub><i>q</i></sub></span>`,
   ref:'handbook (8.13), (8.15) · pm_cnear_potentials'},
  {t:'Inner 6: four potentials from two moment sets',fig:()=>POTS,
@@ -606,9 +609,9 @@ const TABS=[
  {t:'Outer: sinh rule on T',fig:outerFig,ctl:['h','c'],
   b:`<p>The potentials change fast on the part of <i>T</i> that is near <i>S</i>. Rays start at the vertex of <i>T</i> that is farthest from <i>S</i>. A sinh map collects the points near the nearest approach, on each ray and across the rays. This is the planar rule; the sinh centres come from the closest points of the curved triangles.</p>`,
   ref:'handbook Section 5.4 · near_blocks · pm_cnear_closest'},
- {t:'Test and frozen orders',fig:()=>table(['Item','Frozen value'],[['Level Q for g, κ','2, 1'],['Outer rule','sinh, base order 10 (p = 1), 12 (p &gt; 1); + 2 if T is strongly curved'],['Remainder rule, p = 1','8, 8, 10, 14, 18 by kd ≤ 2, 4, 8, 12, above'],['Newton steps','4']]),
+ {t:'Test and frozen orders',fig:()=>table(['Item','Frozen value'],[['Level Q for g, κ','2, 1; each with its next R₀³ term'],['Outer rule','sinh, base order 10 (p = 1), 12 (p &gt; 1); + 2 if T is strongly curved'],['Remainder rule, p = 1, sagitta / chord ≤ 0.08','8, 8, 10, 14, 18 by kd ≤ 2, 4, 8, 12, above'],['Newton steps','4']]),
   b:`<p>The block is the sum over the outer points of the test weights times the potentials: L = ⟨<i>f</i>, <i>A</i>⟩ − ⟨div <i>f</i>, Φ⟩/k², K = ⟨<i>f</i>, <i>C</i>⟩, and with <i>n</i> × <i>f</i> for nL, nK.</p><p>Range: gap down to 1e-5 of the diameter; contact returns INVALID_ARGUMENT.</p>`,
-  ref:'handbook Tables 8.2, 8.13 · near_blocks · pm_cnear_order'}]},
+  ref:'handbook Tables 8.2, 8.14 (frozen near orders) · near_blocks · pm_cnear_order'}]},
 {id:'far',name:'Far',steps:[
  {t:'Product rule on the two triangles',fig:farFig,ctl:['r','kd','pt','c'],
   b:`<p><i>r</i> ≥ 0.25: the kernel is smooth on the pair. A symmetric triangle rule on each triangle is sufficient (drawing: collapsed Gauss rule of the same degree). The points are in the reference triangle; the map puts them on the curved surface.</p>`,
@@ -618,23 +621,31 @@ const TABS=[
   ref:'far_blocks · lane_potentials'},
  {t:'Order by distance and wavenumber',fig:farChart,ctl:['r','kd','c'],heavy:1,
   b:`<p>The degree D comes from a frozen table: r band and kd band, per p and source. Strongly curved pairs go three rules up. Move r and kd: the marked row and the order follow.</p>`,
-  ref:'handbook Table 8.11 · pm_cfar_degree'}]}];
+  ref:'handbook Table 8.12 (frozen far rules) · pm_cfar_degree'}]}];
 
 // ---- stepper ----
 let tab=0,step=0;
 const $=id=>document.getElementById(id);
-function drawFig(){const s=TABS[tab].steps[step];$('fig').innerHTML=s.fig?s.fig():'';}
+function drawFig(){const s=TABS[tab].steps[step];$('fig').innerHTML=s.fig?s.fig():'';
+  document.querySelectorAll('#fig svg:not([aria-label])').forEach(v=>v.setAttribute('aria-label',s.t.replace(/<[^>]+>/g,'')));}
+// render() builds the controls again: the selector of the same control, or null
+function focusKey(){
+  const b=document.activeElement,d=b&&b.dataset;if(!d)return null;
+  return d.tab!==undefined?'[aria-selected="true"]':d.step!==undefined?'[aria-current]':b.closest('.card')?(b.id==='prev'?'#prev':'#next'):null;
+}
 function render(){
-  const tb=TABS[tab],s=tb.steps[step];
-  $('tabs').innerHTML=TABS.map((t,i)=>`<button role="tab" aria-selected="${i===tab}" data-tab="${i}">${t.name}</button>`).join('');
+  const tb=TABS[tab],s=tb.steps[step],key=focusKey();
+  $('tabs').innerHTML=TABS.map((t,i)=>`<button role="tab" id="tab-${t.id}" aria-controls="card" aria-selected="${i===tab}" data-tab="${i}">${t.name}</button>`).join('');
   if(s.chips&&P.reg>=s.chips.count)P.reg=-1;
   const chips=s.chips?`<div class="chips" id="chips">Region ${[-1,...Array(s.chips.count).keys()].map(i=>`<button data-reg="${i}" class="${P.reg===i?'on':''}">${i<0?'all':i+1}</button>`).join('')}</div>`:'';
   const ctl=(s.ctl||[]).map(k=>{const c=CTL[k];return `<label for="c-${k}">${c.label}<input type="range" id="c-${k}" data-k="${k}" min="${c.min}" max="${c.max}" step="${c.step}" value="${P[k]}"><output id="o-${k}">${c.fmt(P[k])}</output></label>`;}).join('');
-  $('card').innerHTML=`<div class="bar"><div class="dots">${tb.steps.map((_,i)=>`<button class="${i<=step?'on':''}" data-step="${i}" aria-label="Step ${i+1}"></button>`).join('')}</div><span class="count">${tb.name} ${step+1}/${tb.steps.length}</span></div>
+  $('card').innerHTML=`<div class="bar"><div class="dots">${tb.steps.map((_,i)=>`<button class="${i<=step?'on':''}" data-step="${i}" aria-label="Step ${i+1}"${i===step?' aria-current="step"':''}></button>`).join('')}</div><span class="count">${tb.name} ${step+1}/${tb.steps.length}</span></div>
     <h2>${s.t}</h2><div class="fig" id="fig"></div>${chips}${ctl?`<div class="ctl">${ctl}</div>`:''}
     <div class="body">${s.b}</div>${s.eq?`<div class="eq">${s.eq}</div>`:''}<div class="ref">${s.ref||''}</div>
     <div class="step-nav"><button id="prev" ${tab===0&&step===0?'disabled':''}>Back</button><button id="next" class="next" ${tab===TABS.length-1&&step===tb.steps.length-1?'disabled':''}>${step===tb.steps.length-1&&tab<TABS.length-1?'Next: '+TABS[tab+1].name:'Next'}</button></div>`;
+  $('card').setAttribute('aria-labelledby','tab-'+tb.id);
   drawFig();
+  if(key){let b=document.querySelector(key);if(b.disabled)b=$(b.id==='next'?'prev':'next');b.focus({preventScroll:true});}
 }
 function go(d){
   const n=TABS[tab].steps.length;
@@ -659,7 +670,7 @@ function onRange(e,final){
 }
 document.addEventListener('input',e=>onRange(e,false));
 document.addEventListener('change',e=>onRange(e,true));
-document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1);});
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.altKey||e.shiftKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1);});
 function fromHash(){const i=TABS.findIndex(t=>'#'+t.id===location.hash);if(i>=0&&i!==tab){tab=i;step=0;}render();}
 window.addEventListener('hashchange',fromHash);
 fromHash();
