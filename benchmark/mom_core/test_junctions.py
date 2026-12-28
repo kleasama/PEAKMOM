@@ -1,6 +1,7 @@
 """Junction edges: basis, rows, octants, rims, discs, sheets, seams.  ctest model_junctions."""
 import itertools
 import unittest
+import warnings
 
 import numpy as np
 
@@ -30,7 +31,7 @@ class Junction(unittest.TestCase):
         """Sphere as two parts with the same physics (PEC EFIE with alpha 0.5 and 0.6; PEN, PS, CPS twice; PEC CFIE;
         IBC EFIE): the far field of the one-part model to 1e-12; flat p = 1, curved p = 2; curved p = 3 for the
         PEC EFIE pair.  The cut of a PS face is a plain edge: the one-region rows stay (_psmix).  PS beside CPS
-        is not plain: the PMCHWT far field.  IBC CFIE rows at a junction edge are refused."""
+        is not plain: the PMCHWT far field."""
         up = P[T].mean(1)[:, 2] > 0
         pw = mo.PlaneWave([0.3, 0, 0.95], [0, 1, 0])
         pw.region = 0
@@ -58,11 +59,89 @@ class Junction(unittest.TestCase):
                 m.add(en.flat(P, t, 1), mo.Face('PEN', 0, 1, ie))
             F.append(m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH))
         self.assertLess(rel(F[1], F[0]), 1e-10)
-        m = mo.Model(1.0, [(1, 1)])
-        for t in (T[up], T[~up]):
-            m.add(en.flat(P, t, 1), mo.Face('GIBC', 0, -1, 'CFIE', law=10.0))
-        with self.assertRaisesRegex(ValueError, 'junction edge'):
+
+    def test_film_parts(self):
+        """GIBC faces in parts = one part (1e-14): the cut is no junction, and a closed Stack keeps its normal
+        polarisation.  Without the join: coat 4.2e-2, film 0.14, Z 2000i 0.15, closed sheets, CFIE and PS refused.
+        2 parts with their own points, 8 octants; flat p = 1, curved p = 2.  The parts of the model stay."""
+        Q, Tq = octasphere(1)
+        c, z = Q[Tq].mean(1), 2000j*np.array([[1, .3], [.3, 1]])
+        two, octant = (c[:, 0] > 0).astype(int), (c > 0) @ [1, 2, 4]
+        coat, film = mo.Stack([(4, 1, 0, .06)], 'PEC'), mo.Stack([(6, 1, 0, .02)])
+        for curved, law, place, ie in ((0, coat, (0, -1), None), (0, film, (0, 1), None), (0, z, (0, 1), None),
+                                       (0, coat, (0, 0), None), (0, film, (0, 0), None), (0, 50.0, (0, -1), 'CFIE'),
+                                       (0, film, (0, 1), 'PS'), (1, coat, (0, -1), None), (1, film, (0, 1), None)):
+            F = []
+            for lab in (0*two, two, octant)[:2 if curved else 3]:
+                m = mo.Model(1.7, [(1, 1), (3, 1)][:1 + max(place)])
+                for q in range(lab.max() + 1):
+                    u, t = np.unique(Tq[lab == q], return_inverse=True)
+                    t = t.reshape(-1, 3)
+                    m.add(en.curved(Q[u], t, 2, UNIT) if curved else en.flat(Q[u], t, 1),
+                          mo.Face('GIBC', *place, ie, law=law))
+                with warnings.catch_warnings():
+                    warnings.simplefilter('ignore')                     # PS: no normal polarisation
+                    F.append(solve(m, [PW])[1])
+                self.assertEqual((m.N, len(m.parts)), (m.nset, lab.max() + 1))           # no junction function
+            for f in F[1:]:
+                self.assertLess(rel(f, F[0]), 1e-12, (law, place, ie))
+
+    def test_film_labels(self):
+        """A film cut between two parts with labels: its sheet currents cross the cut (1e-14; free edges there:
+        7.5e-2).  Different laws side by side keep their free edges."""
+        Q, Tq = octasphere(1)
+        c = Q[Tq].mean(1)
+        up, x = c[:, 2] > 0, c[:, 0] > 0
+
+        def far(*parts, scale=1):
+            m = mo.Model(1.7, [(1, 1), (3, 1)])
+            for i, (sel, lab) in enumerate(parts):
+                g = mo.Face('GIBC', 0, 1, law=2000j*scale**i*np.array([[1, .3], [.3, 1]]))
+                m.add(en.flat(Q, Tq[sel], 1), *(([mo.Face('PEN', 0, 1), g], up[sel].astype(int)) if lab else (g,)))
+            return m, solve(m, [PW])[1]
+        F0 = far((x | True, 1))[1]
+        for parts in (((x, 1), (~x, 1)), ((~up | x, 1), (up & ~x, 0))):
+            m, F = far(*parts)
+            self.assertLess(rel(F, F0), 1e-12)
+            self.assertTrue(any(st.ms and st.jdof for st in m.sets))
+        m, F = far((x, 1), (~x, 1), scale=1.1)
+        self.assertFalse(any(st.ms and st.jdof for st in m.sets))
+
+    def test_film_turned(self):
+        """Parts with opposite normals: refused for a mean + sheet film and for a closed Stack (its normal
+        polarisation would be lost); a number stays correct (1e-9)."""
+        Q, Tq = octasphere(1)
+        x = Q[Tq].mean(1)[:, 0] > 0
+
+        def far(law, a, b, cut=True):
+            m = mo.Model(1.7, [(1, 1), (3, 1)])
+            m.add(en.flat(Q, Tq[x] if cut else Tq, 1), mo.Face('GIBC', a, b, law=law))
+            if cut:
+                m.add(en.flat(Q, Tq[~x][:, ::-1], 1), mo.Face('GIBC', b, a, law=law))
+            return solve(m, [PW])[1]
+        for law, b in ((2000j*np.array([[1, .3], [.3, 1]]), 1), (mo.Stack([(1, 1, 100.0, .01)]), 1),
+                       (mo.Stack([(4, 1, 0, .06)], 'PEC'), -1)):
+            with self.assertRaisesRegex(ValueError, 'one normal side'):
+                far(law, 0, b)
+        self.assertLess(rel(far(50.0, 0, -1), far(50.0, 0, -1, False)), 1e-9)
+
+    def test_film_slit(self):
+        """A slit inside one part stays open when a second part joins it: the unknowns of the one-part model."""
+        Q, Tq = octasphere(1)
+        c = Q[Tq].mean(1)
+        e = np.flatnonzero((np.abs(Q[:, 1]) < 1e-9) & (Q[:, 0] > 1e-9))          # points on y = 0, x > 0
+        Qs, Ts = np.vstack([Q, Q[e]]), Tq.copy()
+        for i, v in enumerate(e):
+            Ts[(Ts == v) & (c[:, 1] < 0)[:, None]] = len(Q) + i
+        N = []
+        for sel in ([c[:, 0] > -2], [c[:, 0] > 0, c[:, 0] < 0]):
+            m = mo.Model(1.7, [(1, 1)])
+            for s in sel:
+                m.add(en.flat(Qs, Ts[s], 1), mo.Face('GIBC', 0, 0, law=np.full((2, 2), 100.0)))
             m.build()
+            N.append(m.N)
+        self.assertEqual(N[0], N[1])
+        self.assertLess(N[0], en.flat(Q, Tq, 1).N)
 
     def test_merge(self):
         """Parts with rim points 1e-12 apart are joined: far field of the one-part PEC sphere (1e-15; rims left

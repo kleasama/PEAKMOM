@@ -6,6 +6,8 @@ from engine import IK, INK, K, L, NK, NL
 from media import ETA0, Stack
 
 CSHEET = 1.0          # selection: mean + sheet form if c >= CSHEET (Eq. pairs), else the shielding form
+CMAP = 1e12           # CFIE, MFIE film: refused at c >= CMAP (digits of the map lost)
+ASHIELD = 3.0         # PS film: refused at |A| or |D| > ASHIELD
 
 
 def _span(i):
@@ -22,13 +24,18 @@ def _add(Z, r, c, M):
         Z[np.ix_(r, c)] += M
 
 
-def _sheetform(Z):
-    """True if a GIBC film (Z/ETA0) takes the mean + sheet form (Eq. msheet): c = max(|z_e|, |z_o|) >= CSHEET,
-    z_e = (Z11 + Z12 + Z21 + Z22)/4 (mean E per J_s), z_o = Z11 + Z22 - Z12 - Z21 (E jump per mean J).  Small c
-    (metal, thin shields): the shielding form, side M by the local map (Eq. ifimp); Z -> 0 is the PEC face (a check
-    only)."""
-    ze, zo = Z.sum()/4, Z[0, 0] + Z[1, 1] - Z[0, 1] - Z[1, 0]
-    return max(abs(ze), abs(zo)) >= CSHEET
+def _size(h):
+    """c = max(|z_e|, |z_o|) of a chain h (Sheets._chain) times |C|, and |C|: z_e = (Z11 + Z12 + Z21 + Z22)/4 (mean E
+    per J_s), z_o = Z11 + Z22 - Z12 - Z21 (E jump per mean J)."""
+    a, _, c, d, e = h
+    return max(abs(a + d + 2*e)/4, abs(a + d - 2*e)), abs(c)
+
+
+def _sheetform(h):
+    """True if a GIBC film (chain h) takes the mean + sheet form (Eq. msheet): c >= CSHEET (_size).  Small c (metal,
+    thin shields): the shielding form, side M by the local map (Eq. ifimp); Z -> 0 is the PEC face (a check only)."""
+    n, c = _size(h)
+    return n >= CSHEET*c
 
 
 def _closed(T):
@@ -37,16 +44,17 @@ def _closed(T):
     return bool((np.unique(e, axis=0, return_counts=True)[1] == 2).all())
 
 
-def _gstc(z):
-    """Open GIBC sheet rows (z = Z/ETA0, symmetric): (two currents?, (w, cs, cx) of the J row, of the M row),
-    Eq. (gstc), each over its largest coefficient.  z = c ones (resistive sheet): one J, E_a = c J."""
-    n = np.abs(z).max() or 1.0
-    d = (z[0, 0] - 2*z[0, 1] + z[1, 1])/n
-    jr = (d, (z[0, 0]*z[1, 1] - z[0, 1]**2)/n, (z[0, 0] - z[0, 1])/n)
-    if max(map(abs, jr)) <= 1e-12:
-        return False, (1.0, z[0, 1], 0.0), None
+def _gstc(h):
+    """Rows of a GIBC sheet from its chain h: (two currents?, (w, cs, cx) of the J row, of the M row), Eq. (gstc)
+    times C, each over its largest coefficient.  Z = c ones (resistive sheet) and no film (C = 0): one J."""
+    a, b, c, d, e = h
+    u, n = a + d - 2*e, np.abs(h).max()
+    jr = (u, b, a - e)
+    if max(map(abs, jr)) <= 1e-12*n:
+        t = max(abs(c), abs(e))
+        return False, (c/t, e/t, 0.0), None
     s = max(map(abs, jr))
-    mr = (d, 1/n, (z[0, 1] - z[1, 1])/n)
+    mr = (u, c, e - d)
     t = max(map(abs, mr))
     return True, tuple(v/s for v in jr), tuple(v/t for v in mr)
 
@@ -54,20 +62,27 @@ def _gstc(z):
 class Sheets:
     """Impedance part of Model."""
 
-    def _zmat(self, face, deembed=True):
-        """GIBC Z/ETA0 of a face.  A Stack face is de-embedded by its side-b region (Stack.abcd: mesh on the
-        side-a surface); metal in an interface is not (foil on the PEN surface); Stack.deembed overrides."""
+    def _chain(self, face, deembed=True):
+        """Law of a GIBC face as (A, B, C, D, 1) up to a factor (units J, m = M/ETA0), Z/ETA0 = [[A, 1], [1, D]]/C: no
+        division, so it holds without a film too.  A Stack face is de-embedded by its side-b region (Stack.chain:
+        mesh on the side-a surface); metal in an interface is not (foil on the PEN surface); Stack.deembed overrides."""
         z = face.law
-        if face.opaque:                                        # each side sees Zs
-            return self._zs(face)*np.eye(2)
-        if isinstance(z, Stack):
+        if isinstance(z, Stack) and not face.opaque:
             deembed = deembed if z.deembed is None else z.deembed
-            Z = z.z(self.k0, self.media[face.minus] if deembed else None)/ETA0
+            return z.chain(self.k0, self.media[face.minus] if deembed else None)
+        if face.opaque:                                        # each side sees Zs
+            Z = self._zs(face)*np.eye(2)
         else:
             Z = np.asarray(z, complex)*np.ones((2, 2))/ETA0
         if not np.allclose(Z, Z.T, rtol=1e-12, atol=0):
             raise ValueError('GIBC Z must be symmetric (reciprocal)')
-        return Z
+        det = Z[0, 0]*Z[1, 1] - Z[0, 1]**2
+        return np.array([Z[0, 0], det if abs(det) > 1e-15*np.abs(Z).max()**2 else 0, 1, Z[1, 1], Z[0, 1]])
+
+    def _zmat(self, face, deembed=True):
+        """GIBC Z/ETA0 of a face (_chain)."""
+        a, _, c, d, e = self._chain(face, deembed)
+        return np.array([[a, e], [e, d]])/c
 
     def _zs(self, face):
         """Zs/ETA0 of an opaque law."""
@@ -75,26 +90,27 @@ class Sheets:
         return (z.zs(self.k0) if isinstance(z, Stack) else complex(z))/ETA0
 
     def _gamma(self, face):
-        """Gamma of a two-port law for J and m = M/ETA0: [[A, B/ETA0], [C ETA0, D]] = [[z11, det z], [1, z22]]/z12.
-        Stack: its ABCD (de-embedded as _zmat), finite at Z12 -> infinity (no film: identity)."""
-        z = face.law
-        if isinstance(z, Stack):
-            G = z.abcd(self.k0, self.media[face.minus] if z.deembed is not False else None)
-            return G*np.array([[1, 1/ETA0], [ETA0, 1]])
-        z = self._zmat(face)
-        return np.array([[z[0, 0], np.linalg.det(z)], [1, z[1, 1]]])/z[0, 1]
+        """Gamma of a two-port law for J and m = M/ETA0: [[A, B/ETA0], [C ETA0, D]], finite without a film (identity).
+        Refused: a film that shields (|A| or |D| > ASHIELD: side b is a difference of large terms), Z12 = 0."""
+        a, b, c, d, e = self._chain(face)
+        if not max(abs(a), abs(d)) <= ASHIELD*abs(e):
+            raise ValueError('PS: the film shields (|Z11| or |Z22| > %g |Z12|): use EFIE' % ASHIELD)
+        return np.array([[a, b], [c, d]])/e
 
     def _impedance(self, face, n0):
-        """Current sets (kind, sides), maps m = sum c n x J_j and sheet Zsh/ETA0 of a GIBC face; set indices
+        """Current sets (kind, sides), maps m = sum c n x J_j and sheet chain (_chain) of a GIBC face; set indices
         from n0.  A side of a two-port set in the other region has sigma 0 (columns only)."""
         if face.place == 'side':
             zs = self._zs(face)
             r, tau = (face.plus, 1) if face.plus >= 0 else (face.minus, -1)
             return [('J', [(r, 1, tau)])], [((n0, -tau*zs),)], None
-        Z = self._zmat(face)
-        a, b = face.plus, face.minus
+        h, a, b = self._chain(face), face.plus, face.minus
         if a == b:                                             # open sheet: total J and M, Eq. (gstc)
-            return [('J', [(a, 1, 1)])] + ([('M', [(a, 1, 1)])] if _gstc(Z)[0] else []), [()], Z
+            return [('J', [(a, 1, 1)])] + ([('M', [(a, 1, 1)])] if _gstc(h)[0] else []), [()], h
+        n, c = _size(h)
+        if not n < CMAP*c:
+            raise ValueError('CFIE, MFIE: the film is equal to its medium (Z not finite): use EFIE or PS')
+        Z = self._zmat(face)
         return ([('J', [(a, 1, 1), (b, 0, 1)]), ('J', [(b, 1, -1), (a, 0, -1)])],
                 [((n0, -Z[0, 0]), (n0 + 1, -Z[0, 1])), ((n0, Z[1, 0]), (n0 + 1, Z[1, 1]))], None)
 
@@ -111,7 +127,7 @@ class Sheets:
             self.coef[r, a, j, IK] -= cj
 
     def _rows_sheet(self, r, a, A, sa=None):
-        """Row a of a GIBC sheet, open or film (set J, then set M; side a limits; z = Z/ETA0, Eq. (gstc)):
+        """Row a of a GIBC sheet, open or film (set J, then set M; side a limits; z = Z/ETA0, Eq. (gstc) by _gstc):
         J row  D E_a = det(z) J + (z11 - z12) n x M   (E_a = z12 J if z = c ones),
         M row  D H_a = M + (z12 - z22) n x J,  D = z11 - z12 - z21 + z22; rows over max |coefficient|."""
         if A.ms is not None and r != A.ms[0]:                  # film: rows on side a only
@@ -225,13 +241,11 @@ class Sheets:
             (X, ia, _), (D, _, _) = (self._gmat(A, A, q) for q in (1, 2))
             ib = self._space(B)[0]
             assert np.array_equal(ib - B.off, ia - A.off)
-            z, (e, h) = A.zsh, A.nps
-            n, d, det = np.abs(z).max(), z[0, 0] - 2*z[0, 1] + z[1, 1], z[0, 0]*z[1, 1] - z[0, 1]**2
-            s = max(abs(d), abs(det), abs(z[0, 0] - z[0, 1]))/n                 # row scales of _gstc
-            t = max(abs(d), 1, abs(z[0, 1] - z[1, 1]))/n
-            ik, za, zb = 1j*self.k0*n, z[0, 0] - z[0, 1], z[1, 1] - z[0, 1]
+            (za, det, one, zb, z12), (e, h) = A.zsh, A.nps                      # Z11, det Z, 1, Z22, Z12 times C
+            za, zb, ik = za - z12, zb - z12, 1j*self.k0
+            s, t = max(abs(za + zb), abs(det), abs(za)), max(abs(za + zb), abs(one), abs(zb))   # row scales of _gstc
             c = ((zb*e[0] - za*e[1])/(-ik*s), det*(h[0] + h[1])/(ik*s),         # J row: delta E, n x delta H
-                 (e[0] + e[1])/(-ik*t), (za*h[0] - zb*h[1])/(-ik*t))            # M row: n x delta E, delta H
+                 one*(e[0] + e[1])/(-ik*t), (za*h[0] - zb*h[1])/(-ik*t))        # M row: n x delta E, delta H
             A.ops = (ia, ib, self._lu(A).solve, X, D, [((v[0] + v[1])/2, (v[0] - v[1])/2) for v in c])
         return A.ops
 

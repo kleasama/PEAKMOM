@@ -1,5 +1,6 @@
 """Impedance faces against the impedance series, normal polarisation, open sheets.  ctest model_sheets."""
 import unittest
+import warnings
 
 import numpy as np
 
@@ -190,6 +191,69 @@ class Impedance(unittest.TestCase):
         m.build()
         self.assertFalse(any(st.npe or st.nps is not None for st in m.sets))
         self.assertTrue(any(st.ms for st in m.sets))
+
+    def test_npol_back(self):
+        """Opaque Stack against the exact coat on PEC: foil on a spacer 1.5e-3 (weight sum t/eps: 0.14), thick coat
+        1.8e-2 (6.4e-2).  Closed sheet (one region on both sides) = the side face, 1.5e-3 (no term: 1.7e-3, 0.12)."""
+        for lay, tol in (([(1, 1, 1e3, 0.001), (1.5, 1, 0, 0.08)], 2.2e-3), ([(12, 1, 0, 0.2)], 2.7e-2)):
+            rad = 1 - np.cumsum([0] + [L[3] for L in lay])
+            med = [(1, 1)] + [(L[0] + 1j*L[2]*mo.ETA0/self.k0, L[1]) for L in lay]
+            ex = se.Layered(self.k0, rad, med, 'pec', [PW]).far(RH)
+            for minus in (-1, 0):
+                m = mo.Model(self.k0, [(1, 1)])
+                m.add(self.S, mo.Face('GIBC', 0, minus, law=mo.Stack(lay, 'PEC')))
+                self.assertLess(rel(self.far(m)[1], ex), tol, (lay, minus))
+
+    def test_no_film(self):
+        """Film equal to the medium behind it: the PEN face (EFIE, 1e-12; was 1.2 of the PEC far field), no
+        scattering as a sheet in one region; CFIE and MFIE refuse it, PS holds it (1.5e-5)."""
+        st, med = mo.Stack([(2.5, 1, 0, 0.01)]), [(1, 1), (2.5, 1)]
+
+        def run(media, face):
+            m = mo.Model(self.k0, media)
+            m.add(self.S, face)
+            return self.far(m)[1]
+        F0 = run(med, mo.Face('PEN', 0, 1))
+        self.assertLess(rel(run(med, mo.Face('GIBC', 0, 1, law=st)), F0), 1e-12)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            self.assertLess(rel(run(med, mo.Face('GIBC', 0, 1, 'PS', law=st)), F0), 1e-4)
+        self.assertLess(np.abs(run([(2.5, 1)], mo.Face('GIBC', 0, 0, law=st))).max(), 1e-12*np.abs(F0).max())
+        for ie in ('CFIE', 'MFIE'):
+            with self.assertRaisesRegex(ValueError, 'equal to its medium'):
+                run(med, mo.Face('GIBC', 0, 1, ie, law=st))
+
+    def test_thick_shield(self):
+        """Shell eps 10, mu 4, t 0.1 (shielding form) against the exact shell: far field and inner H < 1.1e-2
+        (7.1e-3, 6.3e-3); it needs both weights and Z in the terms of Eq. (npol)."""
+        m = mo.Model(self.k0, [(1, 1), (1, 1)])
+        m.add(self.S, mo.Face('GIBC', 0, 1, law=mo.Stack([(10, 4, 0, 0.1)])))
+        x, F = self.far(m)
+        self.assertTrue(any(s.npm for s in m.sets))
+        L, pin = se.Layered(self.k0, [1.0, 0.9], [(1, 1), (10, 4), (1, 1)], None, [PW]), 0.5*RH[:6]
+        self.assertLess(rel(F, L.far(RH)), 1.1e-2)
+        self.assertLess(rel(m.fields(x, pin, 1)[1], L.fields(pin)[1]), 1.1e-2)
+
+    def test_limits(self):
+        """PS refuses a film that shields and Z12 = 0; closed Stacks warn in MFIE, CFIE, PS, not in EFIE; a Stack
+        with a rim and a number do not warn."""
+        def build(face, t=T):
+            m = mo.Model(self.k0, [(1, 1), (1, 1)][:1 + max(face.minus, 0)])
+            m.add(en.flat(P, t, 1), face)
+            m.build()
+        for law in (mo.Stack([(1, 1, 1e3, 0.01)]), mo.Stack([(1, 1, 5.8e7, 0.001)]), np.diag([50.0, 50.0])):
+            with self.assertRaisesRegex(ValueError, 'PS: the film shields'):
+                build(mo.Face('GIBC', 0, 1, 'PS', law=law))
+        coat, film = mo.Stack([(4, 1, 0, 0.05)], 'PEC'), mo.Stack([(4, 1, 0, 0.05)])
+        for face in (mo.Face('GIBC', 0, -1, 'CFIE', law=coat), mo.Face('GIBC', 0, 1, 'MFIE', law=film),
+                     mo.Face('GIBC', 0, 1, 'PS', law=film)):
+            with self.assertWarnsRegex(UserWarning, 'normal-polarisation'):
+                build(face)
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            build(mo.Face('GIBC', 0, 1, law=film))
+            build(mo.Face('GIBC', 0, -1, 'CFIE', law=50.0))
+            build(mo.Face('GIBC', 0, -1, 'CFIE', law=coat), T[P[T].mean(1)[:, 2] > 0])
 
     def test_medium(self):
         """Stack films beside a magnetic medium (1, 4), k0 1, against the exact shell: film between (1, 4) and air
