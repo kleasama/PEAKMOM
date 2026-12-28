@@ -131,8 +131,26 @@ set_target_properties(peakmom_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(peakmom SHARED $<TARGET_OBJECTS:peakmom_core> exports.def)
 set_target_properties(peakmom PROPERTIES PREFIX "" IMPORT_PREFIX "" OUTPUT_NAME_DEBUG peakmom_debug
   LINKER_LANGUAGE Fortran)
-target_link_options(peakmom PRIVATE ${PM_LFLAGS}
-  ${PM_FLINK} $<$<NOT:$<PLATFORM_ID:Windows,Darwin>>:-Wl,-z,nodelete>)
+target_link_options(peakmom PRIVATE ${PM_LFLAGS} ${PM_FLINK})
+# export the names of exports.def only.  Windows reads the file; Linux: version script; macOS:
+# symbol list
+if(NOT WIN32)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS exports.def)
+  file(STRINGS exports.def PM_EXPORTS REGEX "peakmom_")
+  list(TRANSFORM PM_EXPORTS STRIP)
+  set(PM_EXPFILE ${CMAKE_CURRENT_BINARY_DIR}/exports.txt)
+  if(APPLE)
+    list(TRANSFORM PM_EXPORTS PREPEND _)
+    list(JOIN PM_EXPORTS "\n" PM_EXPORTS)
+    file(CONFIGURE OUTPUT ${PM_EXPFILE} CONTENT "${PM_EXPORTS}\n")
+    target_link_options(peakmom PRIVATE -Wl,-exported_symbols_list,${PM_EXPFILE})
+  else()
+    list(JOIN PM_EXPORTS "; " PM_EXPORTS)
+    file(CONFIGURE OUTPUT ${PM_EXPFILE} CONTENT "{ global: ${PM_EXPORTS}; local: *; };\n")
+    target_link_options(peakmom PRIVATE -Wl,-z,nodelete -Wl,--version-script=${PM_EXPFILE})
+  endif()
+  set_target_properties(peakmom PROPERTIES LINK_DEPENDS ${PM_EXPFILE})
+endif()
 
 # pip install (scikit-build-core): library and binding only
 if(SKBUILD)
@@ -242,7 +260,7 @@ endif()
 add_subdirectory(${PROJECT_SOURCE_DIR}/../benchmark ${CMAKE_BINARY_DIR}/benchmark)
 
 # ---- Install: library, C header, Fortran interface, Python package beside the library,
-# peakmom::peakmom config, peakmom.pc
+# peakmom::peakmom config, peakmom.pc.  CMAKE_INSTALL_LIBDIR: any depth (lib/x86_64-linux-gnu)
 include(GNUInstallDirs)
 set(PM_PYDEST $<IF:${PM_WIN},${CMAKE_INSTALL_BINDIR},${CMAKE_INSTALL_LIBDIR}>)
 include(CMakePackageConfigHelpers)
@@ -256,7 +274,8 @@ if(MINGW)
   install(FILES ${PM_WINPTHREAD} DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 install(TARGETS peakmom EXPORT peakmomTargets LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES peakmom.h ${CMAKE_BINARY_DIR}/mod_api/peakmom.mod DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 # gateway sources and examples: share/peakmom
 install(FILES peakmom.f90 peakmom_mex.c build_mex.m ../LICENSE
@@ -265,15 +284,12 @@ set(PM_EX ${PROJECT_SOURCE_DIR}/../benchmark/examples)
 install(FILES ${PM_EX}/CMakeLists.txt ${PM_EX}/plate.c ${PM_EX}/plate.cpp ${PM_EX}/plate.f90
   ${PM_EX}/plate.m ${PM_EX}/plate.py ${PM_EX}/curved.m DESTINATION ${CMAKE_INSTALL_DATADIR}/peakmom/examples)
 install(FILES peakmom.py DESTINATION ${PM_PYDEST}/peakmom RENAME __init__.py)
-install(EXPORT peakmomTargets NAMESPACE peakmom:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/peakmom)
-file(WRITE ${CMAKE_BINARY_DIR}/peakmomConfig.cmake
-  "include(\${CMAKE_CURRENT_LIST_DIR}/peakmomTargets.cmake)\n"
-  "set_target_properties(peakmom::peakmom PROPERTIES INTERFACE_INCLUDE_DIRECTORIES"
-  " \${CMAKE_CURRENT_LIST_DIR}/../../../${CMAKE_INSTALL_INCLUDEDIR})\n")
-write_basic_package_version_file(${CMAKE_BINARY_DIR}/peakmomConfigVersion.cmake COMPATIBILITY SameMajorVersion)
-install(FILES ${CMAKE_BINARY_DIR}/peakmomConfig.cmake ${CMAKE_BINARY_DIR}/peakmomConfigVersion.cmake
+install(EXPORT peakmomTargets FILE peakmomConfig.cmake NAMESPACE peakmom::
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/peakmom)
-file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/peakmom.pc CONTENT "prefix=\${pcfiledir}/../..
+write_basic_package_version_file(${CMAKE_BINARY_DIR}/peakmomConfigVersion.cmake COMPATIBILITY SameMajorVersion)
+install(FILES ${CMAKE_BINARY_DIR}/peakmomConfigVersion.cmake DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/peakmom)
+file(RELATIVE_PATH PM_UP /${CMAKE_INSTALL_LIBDIR}/pkgconfig /)
+file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/peakmom.pc CONTENT "prefix=\${pcfiledir}/${PM_UP}
 libdir=\${prefix}/${CMAKE_INSTALL_LIBDIR}
 includedir=\${prefix}/${CMAKE_INSTALL_INCLUDEDIR}
 
@@ -290,16 +306,25 @@ if(NOT WIN32)
 ${CMAKE_INSTALL_LIBDIR}/lib$<TARGET_LINKER_FILE_BASE_NAME:peakmom>${CMAKE_SHARED_LIBRARY_SUFFIX} SYMBOLIC)")
 endif()
 
+# ---- Exported symbols (Windows: exports.def is the linker's list)
+if(Python3_FOUND AND NOT WIN32)
+  add_test(NAME exports COMMAND Python3::Interpreter ${PROJECT_SOURCE_DIR}/../benchmark/gates/exports.py
+    $<TARGET_FILE:peakmom> --nm ${CMAKE_NM})
+endif()
+
 # ---- Install tests: install to build/<preset>/inst; build the examples against it; import
+# explicit folders: CMake searches lib/<triplet> of the host only
+set(PM_INSTLIB ${CMAKE_BINARY_DIR}/inst/${CMAKE_INSTALL_LIBDIR})
 add_test(NAME install COMMAND ${CMAKE_COMMAND} --install ${CMAKE_BINARY_DIR}
   --prefix ${CMAKE_BINARY_DIR}/inst --config $<CONFIG>)
 add_test(NAME consumer COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
   ${PROJECT_SOURCE_DIR}/../benchmark/examples ${CMAKE_BINARY_DIR}/consumer --build-generator ${CMAKE_GENERATOR}
-  --build-makeprogram ${CMAKE_MAKE_PROGRAM} --build-options -DCMAKE_PREFIX_PATH=${CMAKE_BINARY_DIR}/inst -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+  --build-makeprogram ${CMAKE_MAKE_PROGRAM} --build-options -Dpeakmom_DIR=${PM_INSTLIB}/cmake/peakmom -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
   -DCMAKE_Fortran_COMPILER=${CMAKE_Fortran_COMPILER} --test-command ${CMAKE_CTEST_COMMAND}
   --output-on-failure)
 set_tests_properties(install PROPERTIES FIXTURES_SETUP inst)
-set_tests_properties(consumer PROPERTIES FIXTURES_REQUIRED inst)
+set_tests_properties(consumer PROPERTIES FIXTURES_REQUIRED inst
+  ENVIRONMENT PKG_CONFIG_PATH=${PM_INSTLIB}/pkgconfig)
 if(Python3_FOUND)
   set(PM_PYDIR ${CMAKE_BINARY_DIR}/inst/${PM_PYDEST})
   add_test(NAME install_py COMMAND Python3::Interpreter -c "import os, sys; \

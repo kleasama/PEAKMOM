@@ -61,6 +61,13 @@ def slots(S, k, ops):
     return out, P
 
 
+class Load(unittest.TestCase):
+
+    def test_engine_beside_library(self):
+        """The engine and the kernel come from one build."""
+        self.assertEqual(*(os.path.realpath(os.path.dirname(f)) for f in (en.LIB._name, pm.dll_path)))
+
+
 class Block(unittest.TestCase):
     def check(self, S, ops, coef, ident):
         ref, _ = slots(S, K, ops)
