@@ -9,37 +9,59 @@ defaults:
   run:
     shell: bash  # pipefail: tee keeps the exit code
 env:
-  APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20
-  GNU: gfortran cmake ninja-build python3-numpy
+  # Ubuntu sources only: an outage of a third-party source must not stop a job
+  APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Dir::Etc::sourceparts=- -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
+  GNU: gfortran cmake ninja-build
 jobs:
-  # wide accuracy sweep: 45 pairs per class at kd 0.5, 3, 12, 24, seeds 1-5; independent L check
+  # wide accuracy sweep: 45 pairs per class at kd 0.5, 3, 12, 24, seeds 1-5; 24 pairs, seeds 6-12 and loss;
+  # triangle rules in 50 digits; layered sphere, curved p = 2
   accuracy:
     timeout-minutes: 120
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: $APT update && $APT install -y $GNU
+      - run: $APT update && $APT install -y $GNU python3-numpy python3-scipy python3-mpmath libopenblas0-pthread
       - run: make build && mkdir -p reports
-      # exit 1: a good or fair pair above target; seeds 1-5 in parallel
+      # exit 1: a good or fair pair above target; 4 seeds in parallel
       - run: |
           seq 1 5 | xargs -P 4 -I{} sh -c 'python3 benchmark/gates/accuracy.py --n 45 --kd 0.5,3,12,24 --seed {} > reports/accuracy-{}.md'
+          seq 6 12 | xargs -P 4 -I{} sh -c 'python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --seed {} > reports/accuracy-{}.md'
           cat reports/accuracy-*.md
-      - run: python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --loss 90 | tee reports/lossy.md
+      - run: |
+          for a in 45 90; do
+            python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --loss $a | tee reports/loss-$a.md
+          done
+      - run: python3 kernel/src/gen/tri_rules.py check
+      # best result of the engine: far error (measured 6.6e-5)
+      - run: python3 benchmark/sphere/layered.py --geo curved --p 2 --levels 2 --max-far 1e-4 | tee reports/layered.md
       - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: accuracy
           path: reports/
           retention-days: 14
-  # L of 10 random pairs against the independent reference (numba, about 30 min); exit 1 above 1e-6
+  # L of 10 random pairs against the independent reference (numba, about 15 min); exit 1 above 1e-6
   independent:
     timeout-minutes: 90
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: $APT update && $APT install -y $GNU python3-pip
+      - run: $APT update && $APT install -y $GNU python3-numpy python3-pip
       - run: make build && pip install --break-system-packages numba scipy
+      - run: python3 kernel/test/gen/reference.py --selftest
       - run: python3 benchmark/gates/independent.py --n 2 --kd 3 --seed $(date +%j)
+  # antennas: PIFA against its self-convergence value (measured 0.6 %), copper patch against system T (0.3 %)
+  antennas:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: >-
+          $APT update && $APT install -y $GNU python3-scipy python3-mpmath python3-pip libopenblas0-pthread
+          libglu1-mesa libxcursor1 libxinerama1 libxft2
+      - run: make build && pip install --break-system-packages --no-deps gmsh
+      - run: python3 benchmark/pifa/conformal.py --mesher gmsh --geo curved --p 2 --max zin_err=0.02 --max power_err=1e-6
+      - run: python3 benchmark/patch/inset.py --copper 0.035 --max yin_err=0.01
   # Intel ifx and icx on Linux: static Intel runtime
   linux-intel:
     timeout-minutes: 30
@@ -49,19 +71,22 @@ jobs:
       - run: |
           wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB | sudo gpg --dearmor -o /usr/share/keyrings/oneapi.gpg
           echo "deb [signed-by=/usr/share/keyrings/oneapi.gpg] https://apt.repos.intel.com/oneapi all main" | sudo tee /etc/apt/sources.list.d/oneapi.list
-          $APT update && $APT install -y intel-oneapi-compiler-fortran intel-oneapi-compiler-dpcpp-cpp $GNU python3-mpmath python3-scipy
+          sudo apt-get update && sudo apt-get -o Acquire::Retries=5 install -y intel-oneapi-compiler-fortran intel-oneapi-compiler-dpcpp-cpp $GNU python3-numpy python3-scipy python3-mpmath python3-matplotlib libopenblas0-pthread
       - run: source /opt/intel/oneapi/setvars.sh && env | grep -E '^(PATH|LD_LIBRARY_PATH|LIBRARY_PATH|CPATH)=' >> "$GITHUB_ENV"
       - run: FC=ifx CC=icx CXX=icpx make build
       - run: make test
         env:
           OMP_NUM_THREADS: 1
           OPENBLAS_NUM_THREADS: 1
-      - run: "! ldd lib/peakmom.so | grep -E 'lib(imf|ifcore|ifport|intlc|irng|svml)'"
+      - run: python3 benchmark/gates/skips.py kernel/build/release/test.xml yagi mesh_gmsh report:1 wizard:1
+      - run: |
+          ldd lib/peakmom.so > /tmp/deps
+          ! grep -E 'lib(imf|ifcore|ifport|intlc|irng|svml)' /tmp/deps
       - run: python3 benchmark/gates/accuracy.py --n 3
       - run: CXX=icpx make dist DIST=peakmom-linux-intel
   # a failed or timed-out run on master opens an issue, or comments on the open one
   report:
-    needs: [accuracy, independent, linux-intel]
+    needs: [accuracy, independent, antennas, linux-intel]
     if: >-
       always() && github.ref == 'refs/heads/master' &&
       (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))

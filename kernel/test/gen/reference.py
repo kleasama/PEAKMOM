@@ -4,7 +4,8 @@ No singularity subtraction, only coordinate maps. Inner potentials S_j(r), S'_j(
 about the projection of r, Duffy (u, tau) with sinh maps in tau and u, panelled Gauss-Legendre. Outer integrals:
 vertex-Duffy tanh-sinh with every edge and close vertex pair on a parameter boundary.
 
-    python reference.py [--selftest]   writes ../test/reference.txt and ../test/reference_point.txt
+    python reference.py   writes ../test/reference.txt and ../test/reference_point.txt
+    python reference.py --selftest   closed-form self terms; exit 1 above 1e-12
 """
 import math
 import os
@@ -679,8 +680,10 @@ if __name__ == '__main__':
         for P in (np.array([[0, 0, 0], [1, 0, 0], [0.5, 3**0.5/2, 0]]),
                   np.array([[0, 0, 0], [1, 0, 0], [0.5, 1e-2, 0]])):
             Gm, J, I1, I1cf = rwg_from_A(P, ref_moments(P, P, 0.0, p=1, parts='A', h_ts=0.1, ng=16)['A'])
-            print(f'static self vs Arcioni: I1 {abs(I1 - I1cf)/abs(I1cf):.1e}, '
-                  f'RWG {np.abs(Gm - J).max()/np.abs(J).max():.1e}')
+            e1, e2 = abs(I1 - I1cf)/abs(I1cf), np.abs(Gm - J).max()/np.abs(J).max()
+            print(f'static self vs Arcioni: I1 {e1:.1e}, RWG {e2:.1e}')
+            if not max(e1, e2) < 1e-12:
+                sys.exit('selftest above 1e-12')
     else:
         here = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir)
         write_points(os.path.join(here, 'reference_point.txt'))

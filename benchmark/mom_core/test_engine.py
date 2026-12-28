@@ -503,14 +503,14 @@ class Solve(unittest.TestCase):
 
 class Threads(unittest.TestCase):
     def test_solve_follows_engine(self):
-        """threads(n) sets the engine and every NumPy and SciPy OpenBLAS to n; 0: all cores."""
+        """threads(n) sets the engine and every OpenBLAS (wheels, else system) to n; 0: all cores."""
         if not en.blas() or en.threads(2) != 2:
             self.skipTest('BLAS is not OpenBLAS, or no OpenMP')
         try:
             for n in (1, 2):
                 self.assertEqual(en.threads(n), n)
                 self.assertEqual(set(en.blas().values()), {n})
-                self.assertIn(f'engine {n}, numpy OpenBLAS {n}', en.thread_note(n))
+                self.assertIn(f'engine {n}, {next(iter(en.blas()))} OpenBLAS {n}', en.thread_note(n))
             t = en.threads(0)
             self.assertEqual(t, len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else os.cpu_count())
             self.assertEqual(set(en.blas().values()), {t})

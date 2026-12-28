@@ -139,14 +139,16 @@ def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power
     en.threads(threads)                                  # engine and solve
     out = []
     for k0 in ks:
-        t0 = time.time()
+        t = [time.perf_counter()]
         m, g, S, cu = build(cell, eps, k0, p, wall, mesher, copper, ie)
+        t.append(time.perf_counter())
         Z = m.fill(order, threads)
-        t1 = time.time()
+        t.append(time.perf_counter())
         b = m.rhs([g], order, threads)
+        t.append(time.perf_counter())
         x = en.solve(Z, b)
         del Z
-        t2 = time.time()
+        t.append(time.perf_counter())
         I = m.current(x, g)
         zin = g.V/I
         pin = 0.5*np.real(g.V*np.conj(I))
@@ -155,12 +157,14 @@ def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power
             rhat, w = mo.directions(16)
             prad = w @ (np.abs(m.far(x, rhat, 0, order, threads, [g]))**2).sum(1)/(2*mo.ETA0)
             psub = substrate_loss(m, x, g, eps, threads=threads)
-        t3 = time.time()
-        out.append(dict(cell=cell, p=p, eps=eps, copper=copper, ie=ie, k=k0, ghz=ghz(k0),
-                        triangles=S.nt, N=m.N, yin=1e3/zin, zin=zin,
-                        s11=20*np.log10(abs((zin - 50)/(zin + 50))), rad=prad/pin, sub=psub/pin,
-                        fill_s=t1 - t0, solve_s=t2 - t1, post_s=t3 - t2, total_s=t3 - t0,
-                        threads=en.threads(threads), model=m, surface=S, metal=cu, x=x))
+        t.append(time.perf_counter())
+        r = dict(cell=cell, p=p, eps=eps, copper=copper, ie=ie, k=k0, ghz=ghz(k0),
+                 triangles=S.nt, N=m.N, yin=1e3/zin, zin=zin,
+                 s11=20*np.log10(abs((zin - 50)/(zin + 50))), rad=prad/pin, sub=psub/pin,
+                 times=cli.times(t), threads=en.threads(threads), model=m, surface=S, metal=cu, x=x)
+        r['ref'] = REF.get(cell) if np.isclose(k0, 0.195) and comparable(r) else None
+        r['yin_err'] = r['ref'] and abs(r['yin']/r['ref'] - 1)
+        out.append(r)
     return out
 
 
@@ -185,8 +189,8 @@ def plot(fig, res):
 
 
 def comparable(r):
-    """True if system T holds for run r: PEC, p 1, PMCHWT, the substrate of the reference."""
-    return r['p'] == 1 and r['ie'] == 'PMCHWT' and not r['copper'] and bool(np.isclose(r['eps'], EPS))
+    """True if system T holds for run r: PEC or its 35 um copper, p 1, PMCHWT, the substrate of the reference."""
+    return r['p'] == 1 and r['ie'] == 'PMCHWT' and r['copper'] in (0, 0.035) and bool(np.isclose(r['eps'], EPS))
 
 
 def limit(h, y):
@@ -218,8 +222,9 @@ def convergence(fig, res):
     a.legend(fontsize=7, ncol=2)
     t = fig.add_subplot(1, 2, 2)
     N = np.array([r['N'] for r in res])
-    for key, mk in (('fill_s', 'o-'), ('solve_s', 's-'), ('post_s', '^-'), ('total_s', 'k.--')):
-        t.loglog(N, [r[key] for r in res], mk, label=key[:-2])
+    for key, mk in (('fill', 'o-'), ('solve', 's-'), ('post', '^-')):
+        t.loglog(N, [r['times'][key] for r in res], mk, label=key)
+    t.loglog(N, [sum(r['times'].values()) for r in res], 'k.--', label='total')
     t.set(xlabel='unknowns N', ylabel='seconds', title=f"run times, {res[0]['threads']} threads")
     t.grid(alpha=0.3, which='both')
     t.legend(fontsize=8)
@@ -267,8 +272,7 @@ def document(R, res):
         fig = R.canvas(9, 3.6)
         curves(fig, res)
         R.figure(fig, 'Input admittance' + ('; reference: system T' if comparable(r) else ''))
-    R.runtime([(f"{q['cell']:g} mm, k {q['k']:g}", q['N'], {s: q[s + '_s'] for s in ('fill', 'solve', 'post')})
-               for q in res])
+    R.runtime([(f"{q['cell']:g} mm, k {q['k']:g}", q['N'], q['times']) for q in res])
 
 
 def main(argv=None):
@@ -281,7 +285,6 @@ def main(argv=None):
     ap.add_argument('--mesher', default='grid', choices=('grid', 'gmsh'), help='grid (default) or gmsh (needs gmsh)')
     ap.add_argument('--copper', type=float, default=0.0, help='copper thickness [mm] (GIBC); 0: PEC (default)')
     ap.add_argument('--ie', default='PMCHWT', choices=('PMCHWT', 'PS'), help='rows of the dielectric faces')
-    ap.add_argument('--max-ref', type=float, help='exit 1 when |Y_in/reference - 1| exceeds this (cells 1, 0.5 mm)')
     a = ap.parse_args(argv)
     R = cli.start(a, argv, 'inset', 'Inset-fed patch antenna')
     res = [r for c in cli.numbers(a.cell)
@@ -290,17 +293,11 @@ def main(argv=None):
     cli.header(('cell [mm]', 'k [1/mm]', 'GHz', 'N', 'Y_in [mS]', 'ref. T', 'Z_in [ohm]', 'S11 [dB]', 'radiated',
                 'substrate', 'sum', 'fill s', 'solve s'))
     c = '{0.real:.2f}{0.imag:+.2f}j'.format
-    bad = []
     for r in res:
-        ref = REF.get(r['cell']) if np.isclose(r['k'], 0.195) and comparable(r) else None
-        if a.max_ref is not None and ref is not None and abs(r['yin']/ref - 1) > a.max_ref:
-            bad.append(r['cell'])
         cli.row((f"{r['cell']:g}", f"{r['k']:.4f}", f"{r['ghz']:.3f}", r['N'], c(r['yin']),
-                 '' if ref is None else c(ref), c(r['zin']), f"{r['s11']:.2f}", f"{r['rad']:.3f}", f"{r['sub']:.3f}",
-                 f"{r['rad'] + r['sub']:.3f}", f"{r['fill_s']:.1f}", f"{r['solve_s']:.1f}"))
-    if a.json:
-        cli.save_json(a.json, res, ('cell', 'k', 'ghz', 'triangles', 'N', 's11', 'rad', 'sub', 'fill_s', 'solve_s',
-                                    'post_s', 'total_s', 'threads', 'yin'))
+                 '' if r['ref'] is None else c(r['ref']), c(r['zin']), f"{r['s11']:.2f}", f"{r['rad']:.3f}",
+                 f"{r['sub']:.3f}", f"{r['rad'] + r['sub']:.3f}",
+                 f"{r['times']['fill']:.1f}", f"{r['times']['solve']:.1f}"))
     if a.png:
         from matplotlib.figure import Figure
         fig = Figure(figsize=(12, 4.6), layout='constrained')
@@ -309,10 +306,9 @@ def main(argv=None):
     if R:
         document(R, res)
         R.write()
-    if bad:
-        sys.exit(f'Y_in off the reference at cells {bad} mm')
-    return res
+    return cli.finish(a, 'inset', argv, res, ('cell', 'k', 'ghz', 'triangles', 'N', 's11', 'rad', 'sub', 'yin',
+                                              'yin_err', 'times'))
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

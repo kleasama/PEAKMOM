@@ -84,26 +84,29 @@ class Patch(unittest.TestCase):
                 png = []
             ip.main(['--cell', '2', '--json', f] + png)
             with open(f) as h:
-                r = json.load(h)[0]
+                r = json.load(h)['runs'][0]
             if png:
                 self.assertGreater(os.path.getsize(png[1]), 10000)
-        self.assertEqual((r['triangles'], r['N'], r['threads'] > 0), (556, 1586, True))
+        self.assertEqual((r['triangles'], r['N']), (556, 1586))
         self.assertLess(abs(complex(*r['yin'])/FROZEN[0] - 1), 1e-8)
         np.testing.assert_allclose([r['rad'], r['sub']], FROZEN[1:], rtol=1e-8)
 
     def test_reference_gate(self):
-        """--max-ref: exit when Y_in is off the reference of its cell size (here a reference 5 % off Y_in)."""
+        """--max yin_err: exit 1 when Y_in is off the reference of its cell size (here a reference 5 % off Y_in),
+        and when no run has a reference; the reference holds for PEC and 35 um copper."""
         keep = dict(ip.REF)
         try:
             ip.REF[2.0] = 1.05*FROZEN[0]
-            args = ['--cell', '2', '--no-power', '--max-ref']
+            args = ['--cell', '2', '--no-power', '--max']
             with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(len(ip.main(args + ['0.06'])), 1)
-                with self.assertRaisesRegex(SystemExit, 'off the reference'):
-                    ip.main(args + ['0.03'])
+                self.assertEqual([ip.main(args + [f'yin_err={x}']) for x in (0.06, 0.03)], [0, 1])
+                del ip.REF[2.0]
+                self.assertEqual(ip.main(args + ['yin_err=0.06']), 1)
         finally:
             ip.REF.clear()
             ip.REF.update(keep)
+        r = dict(p=1, ie='PMCHWT', eps=ip.EPS)
+        self.assertEqual([ip.comparable(dict(r, copper=c)) for c in (0.0, 0.035, 0.07)], [True, True, False])
 
     def test_copper(self):
         """Copper 35 um (GIBC, c 2e-4: shielding form, Eq. ifimp) moves Y_in from PEC by 0.1-0.5 % (cells 2 mm) and
@@ -119,13 +122,13 @@ class Patch(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
             ip.main(['--cell', '2', '--copper', '0.035', '--no-power', '--json', f'{d}/r.json'])
             with open(f'{d}/r.json') as f:
-                self.assertLess(abs(complex(*json.load(f)[0]['yin'])/(1e3*Y[0]) - 1), 1e-12)   # CLI --copper
+                self.assertLess(abs(complex(*json.load(f)['runs'][0]['yin'])/(1e3*Y[0]) - 1), 1e-12)   # CLI --copper
 
     def test_ps(self):
         """PS and CPS rows on the dielectric faces, cells 2 mm, k 0.195: every PS face meets the PEC rim, so all
         PS sets take the PMCHWT rows at 1/2 (Eq. psmix): Y_in of the 4 x 4 form, also with the gap.  Control:
         one-region rows (no _psmix) move Y_in by more than 0.2."""
-        r = ip.main(['--cell', '2', '--ie', 'PS', '--no-power'])[0]
+        r = ip.run(2.0, ie='PS', power=False)[0]
         self.assertEqual(r['N'], 1586)
         self.assertLess(abs(r['yin']/FROZEN[0] - 1), 1e-8)
         m, g, _, _ = ip.build(2.0)
@@ -150,19 +153,21 @@ class Patch(unittest.TestCase):
         except ImportError:
             return
         with tempfile.TemporaryDirectory() as d:
-            r = ip.main(['--cell', '3,2', '--no-power', '--report', os.path.join(d, 'r')])
+            r = [ip.run(c, power=False)[0] for c in (3.0, 2.0)]
+            ip.main(['--cell', '3,2', '--no-power', '--report', os.path.join(d, 'r')])
             with open(os.path.join(d, 'r_tex', 'report.tex')) as f:
                 s = f.read()
         self.assertEqual(s.count('includegraphics'), 3)                # mesh and current, Y_in, run times
         for q in r:
             self.assertIn(f"{q['yin']:.2f}".replace('-', r'\textminus{}'), s)
-        res = [dict(cell=c, k=k, yin=complex(10 + c, -k), N=1000/c, fill_s=c, solve_s=c, post_s=c, total_s=3*c,
+        res = [dict(cell=c, k=k, yin=complex(10 + c, -k), N=1000/c, times=dict(fill=c, solve=c, post=c),
                     threads=1, p=1, eps=ip.EPS, copper=0.0, ie='PMCHWT') for c in (1.0, 0.75, 0.5) for k in (0.19, 0.2)]
         for fn, rr in ((ip.sweeps, res), (ip.convergence, res[::2])):
             fig = Figure()
             fn(fig, rr)
             self.assertEqual(len(fig.axes), 2)
-        for change, n in (({}, 0), (dict(k=0.195), 1), (dict(k=0.195, copper=0.035), 0)):     # reference: its case only
+        for change, n in (({}, 0), (dict(k=0.195), 1), (dict(k=0.195, copper=0.035), 1),
+                          (dict(k=0.195, copper=0.07), 0)):            # reference: its case only
             fig = Figure()
             ip.convergence(fig, [dict(r, **change) for r in res[1::2]])
             labels = [h.get_label() for h in fig.axes[0].lines]
