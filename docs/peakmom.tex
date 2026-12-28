@@ -2349,11 +2349,39 @@ target & action\\
 \code{make memcheck} & The suites under valgrind, leaks are errors (label \code{memcheck}; build \code{MARCH=sse2} first).\\
 \code{make coverage} & Instrumented build, ctest without label \code{slow}, line coverage; fails below 95\,\%, or 90\,\% in one file.\\
 \code{make curved} & Prototype tests of \code{benchmark/curved}; fails below 95\,\% coverage.\\
-\code{make validate} & Chapter~\ref{ch:bench}: \code{layered.py} levels 2, 3; \code{conformal.py} $p=1,2$; \code{inset.py} cells 1, 0.5\,mm; \code{yagi.py} $n=80,160,240$; \code{icosphere.py} level 2, $p=1$--3. Output in \code{reports/}; \code{REPORT=1}: PDF reports too.\\
+\code{make gates} & \code{accuracy.py}, then tier \code{ci} of Table~\ref{tab:suite}: the same as CI.\\
+\code{make validate} & Tier \code{validate} of Table~\ref{tab:suite}; \code{REPORT=1}: PDF reports too.\\
 \code{make bench}, \code{bench-instr} & \code{bench.py}, \code{instr.py} (valgrind: build \code{MARCH=sse2} first).\\
 \code{make dist} & Install to \code{dist/\$(DIST)}; every gateway against it.\\
 \code{make all} & \code{clean build test bench validate}.\\
 \code{make clean} & Remove \code{kernel/build}, \code{reports}, \code{dist}, \code{lib} binaries.\\
+\bottomrule
+\end{tabular}
+\end{table}
+\code{benchmark/run.py [ci|nightly|validate]} runs the benchmarks of Chapter~\ref{ch:bench} from one table of
+commands and limits (\code{SUITE}). Output: \code{reports/<script>.json}; \code{reports/suite.md} with $N$, times and the
+value nearest to its limit. Exit code 1 if a limit fails or a script stops; the other scripts still run.
+\begin{table}[H]
+\centering
+\caption{Benchmark runs and limits, \code{benchmark/run.py}.}\label{tab:suite}
+\begin{tabular}{@{}llll@{}}
+\toprule
+script & \code{ci} & \code{nightly} & \code{validate}\\
+\midrule
+\code{icosphere.py} & level 1, $ka=1$ & --- & level 2, $p=1$--3\\
+\quad\code{far} & 0.15 & --- & 0.15\\
+\code{layered.py} & default & curved, $p=2$, level 2 & levels 2, 3\\
+\quad\code{far} & 0.036 & $10^{-4}$ & 0.036\\
+\code{junction.py} & curved, $p=2$, level 2 & --- & ---\\
+\quad\code{far} & 0.002 & --- & ---\\
+\code{octants.py} & --- & --- & level 3\\
+\quad\code{far} & --- & --- & 0.036\\
+\code{conformal.py} & default & gmsh, curved, $p=2$ & $p=1$, 2\\
+\quad\code{power\_err}; \code{zin\_err} & $10^{-6}$; --- & $10^{-6}$; 0.02 & $10^{-6}$; ---\\
+\code{inset.py} & default & copper 0.035\,mm & cells 1, 0.5\,mm\\
+\quad\code{yin\_err} & 0.03 & 0.01 & 0.03\\
+\code{yagi.py} & $n=160$ & --- & $n=80$, 160, 240\\
+\quad limits & \code{-{}-check} & --- & \code{-{}-check}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2411,6 +2439,7 @@ Folders under \code{benchmark} (Python with NumPy, SciPy) and the generators in 
 \toprule
 folder & script & purpose\\
 \midrule
+\code{benchmark} & \code{run.py} & All benchmarks from one table (Table~\ref{tab:suite}).\\
 \code{sphere} & \code{icosphere.py} & PEC sphere against Mie (Table~\ref{tab:benchmarks}).\\
 & \code{layered.py} & Layered sphere against \code{series.py} (Section~\ref{sec:layered}).\\
 & \code{wizard.py}, \code{wizard\_window.py} & Layered-sphere wizard: run and plots; window (Section~\ref{sec:wizard}).\\
@@ -3506,7 +3535,7 @@ Run and machine & Command, commit, branch, local changes, threads, peak memory, 
 New benchmark: \code{report.option}, \code{report.start}, then \code{key}, \code{section}, \code{figure},
 \code{table}, \code{surface}, \code{model}, \code{runtime}, \code{write} of \code{Report}.
 Test \code{report} (\code{test\_report.py}): text escapes, machine facts, commit of clean and changed checkouts,
-$\mathbf J$ against Mie at 4 points per triangle (level 2: flat $p=1$ $0.13$, curved $p=2$ $4.8\cdot10^{-3}$), arrows, source, missing and failing \LaTeX{}, PDF.
+$\mathbf J$ against Mie at 4 points per triangle (level 2: flat $p=1$ $0.13$, curved $p=2$ $4.8\cdot10^{-3}$), arrows, source, missing and failing \LaTeX{}, PDF; gates of \code{cli.py}; \code{run.py} with a failed gate and a crash.
 
 \chapter{Benchmarks}
 \label{ch:bench}

@@ -162,8 +162,14 @@
   uses: [bench.report, bench.threads]
   tests: [bench.report_check, bench.check, bench.layered_check, bench.patch_check, bench.yagi_check, bench.pifa_check]
   reuse: true
+- id: bench.suite
+  is: "table of all benchmark commands and limits; tiers ci, nightly, validate; errors and times"
+  doc: [tab:make, tab:suite]
+  src: [benchmark/run.py#SUITE, benchmark/run.py#rows, benchmark/run.py#main]
+  uses: [bench.cli]
+  tests: [bench.report_check]
 - id: bench.report_check
-  is: ctest report; escapes, machine facts, commit state, current vs Mie, missing or failing LaTeX, PDF
+  is: ctest report; escapes, machine facts, commit, current vs Mie, LaTeX faults, PDF, gates, run.py
   doc: [sec:report, tab:suites]
   src: [benchmark/mom_core/test_report.py]
 - id: bench.impedance

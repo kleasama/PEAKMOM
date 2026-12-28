@@ -1,8 +1,8 @@
 - id: build.make
-  is: make targets build, test, memcheck, coverage, validate, bench, bench-instr, dist, clean
+  is: make targets build, test, memcheck, coverage, gates, validate, bench, bench-instr, dist, clean
   doc: [tab:make]
   src: [Makefile]
-  uses: [build.cmake]
+  uses: [build.cmake, bench.suite]
 - id: build.cmake
   is: 3 presets; GNU or Intel flag sets by compiler ID; PM_MARCH avx2 (default), sse2, native
   tests: [val.exports]
@@ -21,9 +21,9 @@
   src: [.github/workflows/retry.yml]
   uses: [ci.main, ci.manual]
 - id: ci.nightly
-  is: accuracy.py, independent L, triangle rules, layered p 2, Intel linux; red on master opens an issue
+  is: accuracy.py, independent L, triangle rules, run.py, Intel linux; red on master opens an issue
   src: [.github/workflows/nightly.yml]
-  uses: [contract.accuracy, val.independent, val.skips]
+  uses: [contract.accuracy, val.independent, val.skips, bench.suite]
 - id: kg.check
   is: fails on dangling edge, cycle, missing file, symbol, label, unnamed file, numeric doc cite
   src: [kg/check.py, kg/test_check.py]
