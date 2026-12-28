@@ -59,6 +59,7 @@ contains
 ! Local variables
     complex(c_double_complex), target :: z(3, 3)
     real(c_double), target :: r(3, 3), w(9), fk(3, 3, 3), df(3, 3)
+    integer :: i, j
 
     w = vt
     fk = 0
@@ -118,6 +119,13 @@ contains
          c_loc(fk), c_loc(df), c_loc(df), c_null_ptr, c_null_ptr, c_null_ptr, 1, 0, &
          c_loc(z), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr).eq.3, &
          'nonfinite tables')
+    z = 7
+    w = vt + [((200.0_dp, i = 1, 3), j = 1, 3)]
+    call check(peakmom_eval_tested_pair(vt, w, 1.0_dp, -10.0_dp, 1, 1, 1, 3, 3, &
+         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, 0, &
+         c_loc(z), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr).eq.3, &
+         'overflow')
+    call check(all(abs(z - 7).le.0), 'overflow: no block written')
 
 ! Finished
     return
@@ -174,6 +182,9 @@ contains
     x(1, 2) = inf()
     call check(peakmom_eval_point_moments(vt, 3.0_dp, 0.0_dp, 1, 2, x, 0, s, sp, gs) &
          .eq.3, 'nonfinite point')
+    x(:, 2) = [200.0_dp, 0.0_dp, 0.0_dp]
+    call check(peakmom_eval_point_moments(vt, 1.0_dp, -10.0_dp, 1, 2, x, 0, s, sp, gs) &
+         .eq.3, 'overflow')
     w(7:9) = w(1:3)
     call check(peakmom_eval_point_moments(w, 3.0_dp, 0.0_dp, 1, 1, x, 0, s, sp, gs) &
          .eq.4, 'degenerate')
@@ -223,6 +234,8 @@ contains
          'nonfinite k')
     call check(peakmom_eval_pw_moments([vt(1:3), vt(1:3), vt(7:9)], 3.0_dp, 0.0_dp, 1, &
          1, d, 0, q).eq.4, 'degenerate')
+    call check(peakmom_eval_pw_moments(vt + 200*[d, d, d], 1.0_dp, -10.0_dp, 1, 1, d, &
+         0, q).eq.3, 'overflow')
 
 ! Finished
     return
@@ -231,13 +244,13 @@ contains
 
 !=========================================================================================
 ! Fast preset (order -1): each band of pm_fast_order gives the blocks of its forced
-! order bitwise; point and plane-wave entries give those of order 0.
+! order bitwise; kd >= 4, point and plane-wave entries: those of order 0.
 
   subroutine fast_preset()
     implicit none
 
 ! Local variables
-    real(c_double) :: l, x(3, 1), d(3)
+    real(c_double) :: l, dm, x(3, 1), d(3)
     complex(c_double_complex) :: s(3, 1), sp(3, 1), gs(3, 3, 1), s0(3, 1), sp0(3, 1)
     complex(c_double_complex) :: gs0(3, 3, 1), q(3), q0(3)
     integer :: i, st, st0
@@ -251,8 +264,15 @@ contains
     call fast_same(partner('edge'), (2.0_dp, 0.0_dp), 9, 4, 'edge, L|nK: base order 4')
     call fast_same(fast_away(3*l), (1.0_dp, 0.0_dp), 15, 5, 'D = 3L: degree 5')
     call fast_same(fast_away(6*l), (1.0_dp, 0.0_dp), 15, 3, 'D = 6L < 2 lambda: degree 3')
-    call fast_same(fast_away(30*l), (10.0_dp, 0.0_dp), 15, 2, 'D = 30L, k = 10: degree 2')
+    call fast_same(fast_away(30*l), (2.0_dp, 0.0_dp), 15, 2, 'D = 30L, k = 2: degree 2')
     call fast_same(fast_away(30*l), (0.0_dp, 0.0_dp), 4, 3, 'k = 0: degree 3')
+    ! kd = |k| dm, dm the larger diameter of the pair.
+    dm = tri_diam(reshape(vt, [3, 3]))
+    call fast_same(fast_away(30*l), cmplx(3.99_dp/dm, 0, dp), 15, 2, 'kd 3.99: degree 2')
+    call fast_same(fast_away(30*l), cmplx(4.01_dp/dm, 0, dp), 15, 0, 'kd 4.01: frozen')
+    call fast_same(vt, cmplx(2.9_dp, 2.9_dp, dp)/dm, 15, 0, 'kd 4.1, self, lossy: frozen')
+    call fast_same(3*fast_away(30*l), cmplx(1.4_dp/dm, 0, dp), 15, 0, &
+         'kd 4.2 of the source: frozen')
     x(:, 1) = [0.5_dp, 0.5_dp, 1.0_dp]
     st = peakmom_eval_point_moments(vt, 2.0_dp, 0.0_dp, 1, 1, x, -1, s, sp, gs)
     st0 = peakmom_eval_point_moments(vt, 2.0_dp, 0.0_dp, 1, 1, x, 0, s0, sp0, gs0)

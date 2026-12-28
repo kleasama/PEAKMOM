@@ -85,12 +85,27 @@ static mxArray *checked(int status) {
   return mxCreateDoubleScalar(status);
 }
 
-/* Real array, >= n elements, at argument at. */
+/* Real array of n elements at argument at. */
 static in_t reals(int nrhs, const mxArray **prhs, int at, size_t n) {
   if (at >= nrhs || !mxIsDouble(prhs[at]) || mxIsComplex(prhs[at]) ||
-      mxGetNumberOfElements(prhs[at]) < n)
+      mxGetNumberOfElements(prhs[at]) != n)
     mexErrMsgIdAndTxt("peakmom:argument", "argument %d: %d reals expected", at + 1, (int)n);
   return mxGetDoubles(prhs[at]);
+}
+
+/* Triangle (3, n) at argument at: n = 3 vertices, or 6 curved nodes. */
+static in_t triangle(int nrhs, const mxArray **prhs, int at, int n) {
+  if (at < nrhs && mxGetM(prhs[at]) != 3)
+    mexErrMsgIdAndTxt("peakmom:argument", "argument %d: triangle (3, %d) expected", at + 1, n);
+  return reals(nrhs, prhs, at, 3 * (size_t)n);
+}
+
+/* Points or directions (3, n), n >= 1, at argument at; n returned. */
+static int points(int nrhs, const mxArray **prhs, int at, in_t *x) {
+  size_t n = at < nrhs && mxGetM(prhs[at]) == 3 ? mxGetNumberOfElements(prhs[at]) / 3 : 0;
+  if (n < 1) mexErrMsgIdAndTxt("peakmom:argument", "argument %d: (3, n) reals expected", at + 1);
+  *x = reals(nrhs, prhs, at, 3 * n);
+  return (int)n;
 }
 
 /* Scalar (real part) at argument at, else default. */
@@ -141,6 +156,7 @@ static void pair_args(int nrhs, const mxArray **prhs, int *fam, int *nbf) {
   for (i = 0; i < 2; i++) {
     fam[i] = nrhs > 6 && !mxIsEmpty(prhs[6]) ? (int)reals(nrhs, prhs, 6, 2)[i] : 1;
     nbf[i] = nrhs > 8 && !mxIsEmpty(prhs[8]) ? (int)reals(nrhs, prhs, 8, 2)[i] : 3;
+    if (nbf[i] < 1) mexErrMsgIdAndTxt("peakmom:argument", "argument 9: nbf >= 1 expected");
   }
 }
 
@@ -173,7 +189,8 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     /* ('points', vs, k, x, p, order): S, Sp (M, n), gradS (3, M, n) at x (3, n);
        ('pw', vs, k, d, p, order): P (M, n), unit directions d (3, n) */
     const char *fields[] = {"S", "Sp", "gradS", "P"};
-    int n = nrhs > 3 ? (int)(mxGetNumberOfElements(prhs[3]) / 3) : 0, pw = cmd[1] == 'w';
+    in_t x;
+    int n = points(nrhs, prhs, 3, &x), pw = cmd[1] == 'w';
     int order = (int)scalar(nrhs, prhs, 5, 0);
     out_t s, sp, gs;
     p = (int)scalar(nrhs, prhs, 4, 1);
@@ -184,9 +201,8 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     mxSetField(plhs[0], 0, pw ? "P" : "S", output(1, mxCOMPLEX, 2, d2, &s));
     mxSetField(plhs[0], 0, "Sp", output(!pw, mxCOMPLEX, 2, d2, &sp));
     mxSetField(plhs[0], 0, "gradS", output(!pw, mxCOMPLEX, 3, d3, &gs));
-    st = pw ? f_pw(reals(nrhs, prhs, 1, 9), kre, kim, p, n, reals(nrhs, prhs, 3, 3), order, s)
-            : f_points(reals(nrhs, prhs, 1, 9), kre, kim, p, n, reals(nrhs, prhs, 3, 3), order, s,
-                       sp, gs);
+    st = pw ? f_pw(triangle(nrhs, prhs, 1, 3), kre, kim, p, n, x, order, s)
+            : f_points(triangle(nrhs, prhs, 1, 3), kre, kim, p, n, x, order, s, sp, gs);
     mxDestroyArray(checked(st));
   } else if (!strcmp(cmd, "pair")) {
     /* ('pair', vt, vs, k, ops, order, fam, p, nbf, tabt, tabs): blocks (nbf_t, nbf_s).
@@ -202,8 +218,8 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     for (i = 0; i < 2; i++)
       if (fam[i] == 0 || fam[i] == 3) tables(nrhs, prhs, 9 + i, 3, m, nbf[i], tab + 3 * i);
     plhs[0] = blocks(ops, nbf, z, i4);
-    st = f_pair(reals(nrhs, prhs, 1, 9), reals(nrhs, prhs, 2, 9), kre, kim, fam[0], fam[1], p, nbf[0],
-                nbf[1], tab[0], tab[1], tab[2], tab[3], tab[4], tab[5], ops, order, z[0], z[1], z[2],
+    st = f_pair(triangle(nrhs, prhs, 1, 3), triangle(nrhs, prhs, 2, 3), kre, kim, fam[0], fam[1], p,
+                nbf[0], nbf[1], tab[0], tab[1], tab[2], tab[3], tab[4], tab[5], ops, order, z[0], z[1], z[2],
                 z[3], i4[0], i4[1]);
     mxDestroyArray(checked(st));
   } else if (!strcmp(cmd, "cpoints") || !strcmp(cmd, "cpw")) {
@@ -212,7 +228,8 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
        ('cpw', x6, k, d, order, fam, p, nbf, tab, rot): P (3, nbf, n) of f (rot 1: n x f), unit
        directions d (3, n).  fam 1 RWG (default), 2 n x RWG; 0 tab {fh, dh}, 3 n x f of tab. */
     const char *fields[] = {"A", "Phi", "gradPhi", "C", "P"};
-    int n = nrhs > 3 ? (int)(mxGetNumberOfElements(prhs[3]) / 3) : 0, pw = cmd[1] == 'p' && cmd[2] == 'w';
+    in_t x;
+    int n = points(nrhs, prhs, 3, &x), pw = cmd[1] == 'p' && cmd[2] == 'w';
     int order = (int)scalar(nrhs, prhs, 4, 0), fam = (int)scalar(nrhs, prhs, 5, 1);
     int nbf = (int)scalar(nrhs, prhs, 7, 3), rot = (int)scalar(nrhs, prhs, 9, 0);
     in_t tab[2] = {NULL, NULL};
@@ -230,15 +247,16 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
       mxSetField(plhs[0], 0, "gradPhi", output(!pw, mxCOMPLEX, 3, d3, &g));
       mxSetField(plhs[0], 0, "C", output(!pw, mxCOMPLEX, 3, d3, &c));
     }
-    st = pw ? f_cpw(reals(nrhs, prhs, 1, 18), kre, kim, fam, p, nbf, tab[0], tab[1], rot, n,
-                    reals(nrhs, prhs, 3, 3), order, a)
-            : f_cpoints(reals(nrhs, prhs, 1, 18), kre, kim, fam, p, nbf, tab[0], tab[1], n,
-                        reals(nrhs, prhs, 3, 3), order, a, phi, g, c);
+    st = pw ? f_cpw(triangle(nrhs, prhs, 1, 6), kre, kim, fam, p, nbf, tab[0], tab[1], rot, n, x,
+                    order, a)
+            : f_cpoints(triangle(nrhs, prhs, 1, 6), kre, kim, fam, p, nbf, tab[0], tab[1], n, x,
+                        order, a, phi, g, c);
     mxDestroyArray(checked(st));
   } else if (!strcmp(cmd, "cpair")) {
     /* ('cpair', xt, xs, k, ops, order, fam, p, nbf, tabt, tabs): blocks (nbf_t, nbf_s) of the curved
-       pair xt, xs (3, 6).  fam [fam_t fam_s] (default RWG), nbf [nbf_t nbf_s], tabt, tabs {fh, dh}:
-       family 0 caller reference tables, 2 n x RWG, 3 n x f of the tables. */
+       pair xt, xs (3, 6): vertices, then mid nodes of edges (2,3), (3,1), (1,2).
+       fam [fam_t fam_s] (default RWG), nbf [nbf_t nbf_s], tabt, tabs {fh, dh}: family 0 caller reference
+       tables, 2 n x RWG, 3 n x f of the tables. */
     int ops = (int)scalar(nrhs, prhs, 4, 1), order = (int)scalar(nrhs, prhs, 5, 0), fam[2], nbf[2];
     in_t tab[4] = {NULL, NULL, NULL, NULL};
     out_t z[4], i4[2];
@@ -246,13 +264,11 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     m = (p + 1) * (p + 2) / 2;
     kre = wavenumber(nrhs, prhs, 3, &kim);
     pair_args(nrhs, prhs, fam, nbf);
-    for (i = 0; i < 2; i++) {
-      if (nbf[i] < 1) mexErrMsgIdAndTxt("peakmom:argument", "argument 9: nbf >= 1 expected");
+    for (i = 0; i < 2; i++)
       if (fam[i] == 0 || fam[i] == 3) tables(nrhs, prhs, 9 + i, 2, m, nbf[i], tab + 2 * i);
-    }
     plhs[0] = blocks(ops, nbf, z, i4);
-    st = f_cpair(reals(nrhs, prhs, 1, 18), reals(nrhs, prhs, 2, 18), kre, kim, fam[0], fam[1], p, nbf[0],
-                 nbf[1], tab[0], tab[1], tab[2], tab[3], ops, order, z[0], z[1], z[2], z[3], i4[0],
+    st = f_cpair(triangle(nrhs, prhs, 1, 6), triangle(nrhs, prhs, 2, 6), kre, kim, fam[0], fam[1], p,
+                 nbf[0], nbf[1], tab[0], tab[1], tab[2], tab[3], ops, order, z[0], z[1], z[2], z[3], i4[0],
                  i4[1]);
     mxDestroyArray(checked(st));
   } else {

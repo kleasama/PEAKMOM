@@ -254,6 +254,10 @@ if(PM_OCTAVE_VERSION VERSION_GREATER_EQUAL 8.4)
 build_mex; addpath('${PM_LIB}'); disp(peakmom('version'))")
   set_tests_properties(build_mex PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
     PASS_REGULAR_EXPRESSION "${PROJECT_VERSION_MAJOR} +${PROJECT_VERSION_MINOR} +${PROJECT_VERSION_PATCH}")
+  add_test(NAME gateway_input COMMAND ${PM_OCTAVE} --norc --quiet --eval "addpath('${CMAKE_RUNTIME_OUTPUT_DIRECTORY}'); \
+addpath('${CMAKE_CURRENT_SOURCE_DIR}/test'); test_mex")
+  set_tests_properties(gateway_input PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
+    PASS_REGULAR_EXPRESSION "gateway input: 1")
 endif()
 
 # ---- Examples and benchmarks: same build, same ctest

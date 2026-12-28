@@ -18,7 +18,8 @@
   doc: [sec:cv-port, tab:cv-entry]
   src: [kernel/src/pm_curved.f90#pm_ctested_pair,
         kernel/src/pm_api.f90#peakmom_eval_tested_pair_curved,
-        kernel/peakmom.h#peakmom_eval_tested_pair_curved]
+        kernel/peakmom.h#peakmom_eval_tested_pair_curved, kernel/peakmom.py#tested_pair_curved,
+        kernel/peakmom_mex.c#f_cpair]
   uses: [curved.family, curved.classify, curved.range, curved.far, curved.touch,
          curved.near.outer, curved.fast, curved.speed, api.tested_pair]
 - id: curved.range
@@ -31,7 +32,7 @@
 - id: curved.far
   is: far pairs; symmetric triangle rule of frozen degree by r, kd band and p
   doc: [tab:cv-ffar, tab:cv-ffacc, tab:cv-orders]
-  val: {degree_p1: "10-26", degree_p3: "12-32", curved_band: "sagitta/chord > 0.1: 3 rules up", target: 1e-6}
+  val: {degree_p1: "10-26", degree_p3: "12-32", degree_max: 36, curved_band: "sagitta/chord > 0.1: 3 rules up", target: 1e-6}
   src: [kernel/src/pm_curved.f90#pm_cfar_degree, kernel/src/pm_curved.f90#far_blocks]
   uses: [quad.tables, orders.frozen, route.far]
 - id: curved.touch
@@ -105,12 +106,13 @@
   is: "curved plane-wave entry: moments of f and n x f for a set of directions"
   doc: [tab:cv-fcall]
   src: [kernel/src/pm_curved.f90#pm_cpw, kernel/src/pm_api.f90#peakmom_eval_pw_curved,
-        kernel/peakmom.h#peakmom_eval_pw_curved, kernel/peakmom.py#pw_curved]
+        kernel/peakmom.h#peakmom_eval_pw_curved, kernel/peakmom.py#pw_curved,
+        kernel/peakmom_mex.c#f_cpw]
   uses: [curved.family, api.pw, curved.proto.callbacks]
 - id: curved.fast
-  is: "fast preset (order -1, kd < 4): coarser far, touching and near orders; entry error 3e-4"
+  is: "fast preset (order -1, kd < 4): coarser far, touching and near orders"
   doc: [tab:cv-fast]
-  val: {fast_kd: 4, entry_error: 3e-4}
+  val: {fast_kd: 4, corpus_error: 3e-4, held_out: "1e-3; edge good 9e-3, fair 0.1"}
   src: [kernel/src/pm_curved.f90#pm_cfast_far, kernel/src/pm_curved.f90#pm_cfast_touch,
         kernel/src/pm_curved.f90#fast_d]
   uses: [orders.fast]

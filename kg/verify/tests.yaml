@@ -62,6 +62,10 @@
   is: C caller of peakmom.h; version
   doc: [tab:suites]
   src: [kernel/test/test_c.c]
+- id: test.mex
+  is: Octave gateway refuses triangles, points, directions, nbf of the wrong size
+  doc: [tab:suites, tab:gate]
+  src: [kernel/test/test_mex.m]
 - id: test.threads
   is: OpenMP fill over 54 triangles, all operators; bitwise equal to serial, 1-4 threads
   doc: [tab:suites]

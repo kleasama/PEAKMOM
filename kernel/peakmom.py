@@ -1,7 +1,9 @@
 """NumPy binding of the peakmom library; definitions, layouts: peakmom.h.
 
 Output shapes: each docstring.  order: 0 default orders, > 0 that order everywhere,
-FAST (-1) fast preset (tested pair; point and plane wave: default).
+FAST (-1) fast preset (tested pair with |k| d < 4, d the larger diameter; else default).
+Curved nodes (6, 3): vertices 1, 2, 3, then the mid nodes of the edges (2,3), (3,1), (1,2).  Gmsh, VTK
+order: pass x[[0, 1, 2, 4, 5, 3]]; a wrong order is not detected.
 """
 import ctypes as ct
 import os
@@ -73,10 +75,18 @@ def _buf(*shape, dtype=complex):
 
 def _nodes(v, n=3):
     """Flat float64 copy of one triangle (n, 3): 3 vertices, or 6 curved nodes."""
-    v = np.ascontiguousarray(np.asarray(v, np.float64).reshape(-1))
-    if v.size != 3*n:
-        raise ValueError(f'one triangle ({n}, 3) expected, got {v.size} values')
-    return v
+    v = np.asarray(v, np.float64)
+    if v.shape not in ((n, 3), (3*n,)):
+        raise ValueError(f'one triangle ({n}, 3) expected, got shape {v.shape}')
+    return np.ascontiguousarray(v.reshape(-1))
+
+
+def _points(x):
+    """Points or directions (n, 3), or one (3,)."""
+    x = np.asarray(x, np.float64)
+    if x.shape != (3,) and (x.ndim != 2 or x.shape[1] != 3):
+        raise ValueError(f'points or directions (n, 3) expected, got shape {x.shape}')
+    return np.ascontiguousarray(x.reshape(-1, 3))
 
 
 def _tables(t, shapes, names):
@@ -114,7 +124,7 @@ def tested_pair(vt, vs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None,
 
 
 def tested_pair_curved(xt, xs, k, ops=L, fam=(RWG, RWG), p=1, nbf=(3, 3), tables=(None, None), order=0):
-    """xt, xs (6, 3): vertices, then the mid node of the edge opposite vertex l.  Blocks as tested_pair.
+    """xt, xs (6, 3): vertices, then mid nodes (order: module docstring).  Blocks as tested_pair.
 
     Caller reference tables (fam TABLES) per side: fh (nbf, M, 2), dh (nbf, M).
     n x f on either side: NXRWG, or NXTABLES with the tables of f (dh not used).
@@ -140,7 +150,7 @@ def point_curved(xs, k, pts, fam=RWG, p=1, nbf=3, tables=None, order=0):
     (on it: NaN).  fam NXRWG, NXTABLES: n x f in place of f."""
     k = complex(k)
     x, tab = _curved(xs, p, nbf, tables)
-    pts = np.ascontiguousarray(np.asarray(pts, np.float64).reshape(-1, 3))
+    pts = _points(pts)
     n = len(pts)
     a, phi, g, c = _buf(3, nbf, n), _buf(nbf, n), _buf(3, nbf, n), _buf(3, nbf, n)
     _check(_cpoint(_ptr(x), k.real, k.imag, fam, p, nbf, *map(_ptr, tab), n, _ptr(pts), order,
@@ -152,7 +162,7 @@ def pw_curved(x, k, dirs, fam=RWG, p=1, nbf=3, tables=None, rot=False, order=0):
     """P (n, nbf, 3) = int f exp(ik d.y) dS (rot: n x f) of curved triangle x (6, 3), unit directions dirs (n, 3)."""
     k = complex(k)
     x, tab = _curved(x, p, nbf, tables)
-    d = np.ascontiguousarray(np.asarray(dirs, np.float64).reshape(-1, 3))
+    d = _points(dirs)
     out = _buf(3, nbf, len(d))
     _check(_cpw(_ptr(x), k.real, k.imag, fam, p, nbf, *map(_ptr, tab), int(rot), len(d), _ptr(d), order,
                 _ptr(out)), 'pw_curved')
@@ -162,7 +172,7 @@ def pw_curved(x, k, dirs, fam=RWG, p=1, nbf=3, tables=None, rot=False, order=0):
 def point_moments(vs, k, pts, p=1, order=0):
     """S, Sp (M, n), gradS (3, M, n) of source vs at field points pts (n, 3)."""
     k, m = complex(k), (p + 1)*(p + 2)//2
-    pts = np.ascontiguousarray(np.asarray(pts, np.float64).reshape(-1, 3))
+    pts = _points(pts)
     n = len(pts)
     s, sp, gs = _buf(m, n), _buf(m, n), _buf(3, m, n)
     _check(_point(_ptr(_nodes(vs)), k.real, k.imag, p, n, _ptr(pts), order, _ptr(s), _ptr(sp), _ptr(gs)),
@@ -173,7 +183,7 @@ def point_moments(vs, k, pts, p=1, order=0):
 def pw_moments(vs, k, dirs, p=1, order=0):
     """P (n, M) = int_T N_j exp(ik d.y) of triangle vs, unit directions dirs (n, 3)."""
     k, m = complex(k), (p + 1)*(p + 2)//2
-    d = np.ascontiguousarray(np.asarray(dirs, np.float64).reshape(-1, 3))
+    d = _points(dirs)
     out = _buf(m, len(d))
     _check(_pw(_ptr(_nodes(vs)), k.real, k.imag, p, len(d), _ptr(d), order, _ptr(out)), 'pw_moments')
     return out

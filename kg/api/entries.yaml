@@ -1,4 +1,4 @@
-# C ABI; status 0 = success; no result written on fault.
+# C ABI; status 0 = success; else no valid result (pair entries write none).
 - id: api.tested_pair
   is: tested blocks L, nL, K, nK and identity terms i4k, i4nk of one triangle pair
   doc: [tab:entries, tab:args]
@@ -22,7 +22,7 @@
   src: [kernel/src/pm_api.f90#peakmom_version]
   tests: [test.api]
 - id: api.status
-  is: 0 ok, 1 null pointer, 2 invalid input, 3 non-finite input, 4 degenerate triangle
+  is: 0 ok, 1 null pointer, 2 invalid input, 3 non-finite input or result, 4 degenerate triangle
   doc: [tab:status]
   uses: [geom.kinds, geom.check]
   tests: [test.api]
@@ -31,7 +31,7 @@
   doc: [tab:gate]
   src: [kernel/peakmom.h, kernel/peakmom.f90, kernel/peakmom.py, kernel/peakmom_mex.c,
         kernel/exports.def, kernel/build_mex.m, benchmark/examples/curved.m]
-  tests: [test.c, test.examples, val.exports]
+  tests: [test.c, test.mex, test.examples, val.exports]
 - id: api.threads
   is: library is serial and reentrant; caller threads the pairs, one writer per block
   doc: [sec:threads, tab:threads]
