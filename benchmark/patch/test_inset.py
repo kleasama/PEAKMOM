@@ -7,17 +7,23 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import inset as ip
+import once
 
 en, mo = ip.en, ip.mo
 FROZEN = (9.631010377370536 - 15.269910260339019j, 0.5903165713543014, 0.23480208142998785)  # cells 2 mm, k 0.195
 
 
 class Patch(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        once.share(cls, ip)
+
     def test_mesh(self):
         """Reference meshes: 2136 and 7728 edges, closed, outward normals; the cut has 2 and 4 edges."""
         for cell, ned, ncut in ((1.0, 2136, 2), (0.5, 7728, 4)):
@@ -93,17 +99,12 @@ class Patch(unittest.TestCase):
     def test_reference_gate(self):
         """--max yin_err: exit 1 when Y_in is off the reference of its cell size (here a reference 5 % off Y_in),
         and when no run has a reference; the reference holds for PEC and 35 um copper."""
-        keep = dict(ip.REF)
-        try:
-            ip.REF[2.0] = 1.05*FROZEN[0]
-            args = ['--cell', '2', '--no-power', '--max']
-            with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual([ip.main(args + [f'yin_err={x}']) for x in (0.06, 0.03)], [0, 1])
-                del ip.REF[2.0]
-                self.assertEqual(ip.main(args + ['yin_err=0.06']), 1)
-        finally:
-            ip.REF.clear()
-            ip.REF.update(keep)
+        shared, args = ip.run, ['--cell', '2', '--no-power', '--max']
+        run = mock.patch.object(ip, 'run', lambda *a, **kw: [ip.judged(r) for r in shared(*a, **kw)])
+        with contextlib.redirect_stdout(io.StringIO()), run, mock.patch.dict(ip.REF, {2.0: 1.05*FROZEN[0]}):
+            self.assertEqual([ip.main(args + [f'yin_err={x}']) for x in (0.06, 0.03)], [0, 1])
+            del ip.REF[2.0]
+            self.assertEqual(ip.main(args + ['yin_err=0.06']), 1)
         r = dict(p=1, ie='PMCHWT', eps=ip.EPS)
         self.assertEqual([ip.comparable(dict(r, copper=c)) for c in (0.0, 0.035, 0.07)], [True, True, False])
 
@@ -112,6 +113,9 @@ class Patch(unittest.TestCase):
         equals bare copper (IBC) to 1e-12."""
         Y = []
         for copper, face in ((0.035, None), (0, None), (0, mo.Face('GIBC', 0, 1, law=mo.Stack(back=(ip.SIGMA, 1))))):
+            if not copper and not face:
+                Y.append(ip.run(2.0, power=False)[0]['yin']/1e3)               # PEC: the shared run, 1 V
+                continue
             m, g, S, cu = ip.build(2.0, copper=copper)
             if face:
                 m.parts[0][1][1] = face
@@ -137,7 +141,7 @@ class Patch(unittest.TestCase):
         keep = mo.Model._psmix
         try:
             mo.Model._psmix = lambda self, halves: None
-            y = ip.run(2.0, power=False, ie='PS')[0]['yin']
+            y = ip.run.__wrapped__(2.0, power=False, ie='PS')[0]['yin']       # not the shared run
         finally:
             mo.Model._psmix = keep
         self.assertGreater(abs(y/FROZEN[0] - 1), 0.2)

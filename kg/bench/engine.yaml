@@ -136,7 +136,7 @@
 - id: bench.model_check
   is: "ctest model_<module>: fill vs blocks, threads, faces, cores, junctions, sheets, sources, ports, view"
   doc: [sec:model, tab:suites]
-  src: [benchmark/mom_core/testlib.py, benchmark/mom_core/test_media.py, benchmark/mom_core/test_faces.py,
+  src: [benchmark/mom_core/testlib.py, benchmark/mom_core/once.py, benchmark/mom_core/test_media.py, benchmark/mom_core/test_faces.py,
         benchmark/mom_core/test_sheets.py, benchmark/mom_core/test_junctions.py, benchmark/mom_core/test_sources.py, benchmark/mom_core/test_ports.py,
         benchmark/mom_core/test_core.py, benchmark/mom_core/test_view.py]
 - id: bench.view
