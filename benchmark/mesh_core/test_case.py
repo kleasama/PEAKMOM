@@ -52,6 +52,30 @@ class RoundTrip(unittest.TestCase):
         m2, g2, x = self.same(m, gaps=[g])
         self.assertEqual(m.current(x, g), m2.current(x, g2[0]))
 
+    def test_equal_parts(self):
+        """PEC strips of equal properties (nodes at x = 0.5 equal or 1 ulp off): the common edges stay joined, a
+        slit inside one part stays open, a gap has the common nodes once; N and far field of the parts."""
+        def strip(xs, slit=()):
+            P = np.array([(x, y, 0) for x in xs for y in (0, 0.5, 1)])
+            q = [3*i + j for i in range(len(xs) - 1) if i not in slit for j in (0, 1)]
+            return en.flat(P, np.array([(v, v + a, v + b) for v in q for a, b in ((3, 4), (4, 1))]), 1)
+        rhat = mo.directions(3)[0]
+        g = mo.Gap((0.5, 0, 0), (0.5, 1, 0), (1, 0, 0))
+        for x1 in (0.5, np.nextafter(0.5, 1)):
+            for a, b, N in (((0, 0.5), (x1, 1), 8), ((0, 0.25, 0.25, 0.5), (x1, 1), 11)):
+                m = mo.Model(1.0, [(1, 1)])
+                for xs in (a, b):
+                    m.add(strip(xs, (1,) if len(xs) == 4 else ()), mo.Face('PEC', 0, 0))
+                c = ca.Case.from_model(m, [g])
+                self.assertEqual(c.P[c.ports[0]['verts']].tolist(), [[0.5, y, 0] for y in (0, 0.5, 1)])
+                E = []
+                for m in (m, again(m)[0]):
+                    x = np.linalg.solve(m.fill(), m.rhs([mo.PlaneWave([0, 0, 1], [1, 0, 0])]))
+                    E.append(m.far(x, rhat))
+                    self.assertEqual(m.N, N)
+                self.assertEqual(len(m.parts), 1)
+                self.assertLess(np.linalg.norm(E[1] - E[0]), 1e-12*np.linalg.norm(E[0]))
+
     def test_layered(self):
         """Flat and curved layered sphere with a PEC core (CFIE), plane wave and dipole."""
         for geo in ('flat', 'curved'):

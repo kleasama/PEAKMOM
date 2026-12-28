@@ -3228,6 +3228,8 @@ file & entry & content\\
 \code{Case.model()} gives the \code{Model} and its ports (\code{Gap}, \code{Feed}). Faces of one region pair with a \code{PEN}
 face form one interface (system T); faces with equal properties form one part. Parts share no unknowns: an edge of two parts
 is a junction. \code{junctions()} lists these edges; the model joins them (Eq.~\eqref{eq:junction}).
+\code{Case.from\_model}: nodes of two parts within $10^{-9}$ of the model size become one node, so equal parts keep
+their common edges; coincident nodes of one part only (a slit) stay apart.
 A port given by its faces on a sheet part gives a \code{Feed} (Table~\ref{tab:stl}). Network (\code{Model.network}, Table~\ref{tab:network}): each port as $(\vc b,\vc c)$ with
 $Z\vc x=V\vc b$, $I=\vc c\cdot\vc x$.
 \begin{table}[H]
