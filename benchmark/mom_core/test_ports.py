@@ -4,7 +4,7 @@ import unittest.mock
 
 import numpy as np
 
-from testlib import P, PW, RH, T, UNIT, cap_gap, rel     # first: skip, paths
+from testlib import P, PW, RH, T, UNIT, cap_gap, model_of, rel     # first: skip, paths
 import engine as en
 import model as mo
 import sheets
@@ -49,8 +49,7 @@ class CurvedGap(unittest.TestCase):
     def test_impedance(self):
         """Impedance metal, Zs -> 0: Y_in of PEC."""
         S, (m, g) = en.flat(P, T, 1), cap_gap(en.flat(P, T, 1))
-        z = mo.Model(2.0, m.media)
-        z.add(S, [mo.Face('PEN', 0, 1), mo.Face('GIBC', 0, 1, law=1e-6j)], m.parts[0][2])
+        z = model_of(2.0, m.media, (S, [mo.Face('PEN', 0, 1), mo.Face('GIBC', 0, 1, law=1e-6j)], m.parts[0][2]))
         self.assertLess(abs(z.network([mo.Gap(g.a, g.b, g.nu)])[0, 0]/m.network([g])[0, 0] - 1), 1e-7)
 
     def test_self_pot(self):
@@ -103,8 +102,7 @@ class Fold(unittest.TestCase):
 
     def model(self, al, metal, surf=lambda Q, t: en.flat(Q, t, 1), g=(0, 0.1, 0.3, 1)):
         Q, tri, lab = prism(al, g)
-        m = mo.Model(0.1, [(1, 1), (2.5, 1)])
-        m.add(surf(Q, tri), [mo.Face('PEN', 0, 1), metal], lab)
+        m = model_of(0.1, [(1, 1), (2.5, 1)], (surf(Q, tri), [mo.Face('PEN', 0, 1), metal], lab))
         nu = np.array([1 - np.cos(al), -np.sin(al), 0])
         return m, mo.Gap((0, 0, 0), (0, 0, 1), nu/np.linalg.norm(nu))
 
@@ -155,10 +153,9 @@ class Cut(unittest.TestCase):
     def pair(self, ch, c, nu=None):
         """((model, Gap), (model, Feed)) for the vertices ch of a cut round vertex c; a: the side of c."""
         on = lambda Q: np.linalg.norm(Q[:, None] - self.P[ch], axis=2).min(1) < 1e-9
-        m = mo.Model(1.5, [(1, 1), (1, 1)])
-        m.add(en.flat(self.P, self.T, 1), [mo.Face('PEN', 0, 1), mo.Face('PEC', 0, 1)], self.cap.astype(int))
-        s = mo.Model(1.5, [(1, 1)])
-        s.add(en.flat(self.P, self.T[self.cap], 1), mo.Face('PEC', 0, 0))
+        m = model_of(1.5, [(1, 1), (1, 1)],
+                     (en.flat(self.P, self.T, 1), [mo.Face('PEN', 0, 1), mo.Face('PEC', 0, 1)], self.cap.astype(int)))
+        s = model_of(1.5, [(1, 1)], (en.flat(self.P, self.T[self.cap], 1), mo.Face('PEC', 0, 0)))
         a = (self.T[self.cap] == c).any(1)
         nu = 2*self.P[c] - self.P[ch[0]] - self.P[ch[1]] if nu is None else nu
         return (m, mo.Gap(self.P[ch[0]], self.P[ch[-1]], nu, on=on)), (s, mo.Feed(on, a, ~a))

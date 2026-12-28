@@ -1,5 +1,6 @@
 """Conformal PIFA on the C engine against the prototype path (prototype solver with per-pair library
 blocks), power balance, threads, CLI.  ctest pifa."""
+import importlib.util
 import json
 import os
 import sys
@@ -36,7 +37,7 @@ class Pifa(unittest.TestCase):
         m = cf.mo.Model(cf.K, [(1, 1)])
         m.add(S, cf.mo.Face('PEC', 0, 0))
         v = m.port(cf.mo.Feed(on, ~strip, strip))[1]
-        self.assertAlmostEqual(np.abs(v).sum(), cf.geo.FEED[1])
+        self.assertAlmostEqual(np.abs(v).sum(), cf.layout.FEED[1])
         with self.assertRaisesRegex(ValueError, 'no edge unknown'):
             m.rhs([cf.mo.Feed(lambda P: P[:, 2] > 10, ~strip, strip)])
         self.assertTrue(np.all(up[strip]) and up.sum() > strip.sum())
@@ -50,7 +51,7 @@ class Pifa(unittest.TestCase):
             Z.append(m.fill(0, n))
         self.assertTrue(np.array_equal(*Z))
 
-    def test_cli(self):
+    def test_json(self):
         with tempfile.TemporaryDirectory() as d:
             js = os.path.join(d, 'r.json')
             cf.main(['--size', '0.1', '--geo', 'flat', '--p', '1,2', '--json', js, '--threads', '2'])
@@ -58,10 +59,11 @@ class Pifa(unittest.TestCase):
                 out = json.load(f)['runs']
             self.assertEqual([(o['p'], o['curved']) for o in out], [(1, False), (2, False)])
             self.assertEqual(len(out[0]['gain']['xz']), 181)
-            try:
-                import matplotlib  # noqa: F401
-            except ImportError:
-                self.skipTest('no matplotlib: JSON output passed, no figures')
+
+    @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
+    def test_figures(self):
+        """--png for one and two geometries; --report: one result row per run and 3 figures."""
+        with tempfile.TemporaryDirectory() as d:
             png = os.path.join(d, 'r.png')
             for geo in ('flat', 'flat,curved'):
                 cf.main(['--size', '0.1', '--geo', geo, '--png', png])
@@ -70,7 +72,7 @@ class Pifa(unittest.TestCase):
             cf.main(['--size', '0.1', '--report', os.path.join(d, 'r')])
             with open(os.path.join(d, 'r_tex', 'report.tex')) as f:
                 s = f.read()
-            for q in r:                                              # one result row per run
+            for q in r:
                 self.assertIn(f"& {q['triangles']} & {q['N']} & {q['zin']:.4f} & {q['power_ratio']:.6f}", s)
             self.assertEqual(s.count('includegraphics'), 3)
 

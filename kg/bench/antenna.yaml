@@ -24,7 +24,7 @@
   is: "Yagi-Uda (3 elements) from STL: PEC strips, Feeds drive, refl; reflector load; radome shell"
   val: "n 160, N 1144: Z21 0.47 %, R_in 2.0 %, gain 0.03 dB, F/B 0.05 dB off the wire MoM; radome N 8651 fill 14.5 s (4 thr)"
   doc: [sec:yagi, tab:yagi, eq:yagiload, tab:yagiconv, tab:yagicheck, tab:yagiperf]
-  src: [benchmark/yagi/yagi.py#run, benchmark/yagi/yagi.py#case, benchmark/yagi/yagi.py#solids,
+  src: [benchmark/yagi/yagi.py#run, benchmark/yagi/yagi.py#case, benchmark/yagi/yagi.py#strips,
         benchmark/yagi/yagi.py#loaded, benchmark/yagi/wire.py#Wires, benchmark/yagi/plots.py#main, benchmark/yagi/plots.py#strip_current]
   uses: [bench.model, bench.stl, bench.network, bench.interface, bench.cli]
   tests: [bench.yagi_check]

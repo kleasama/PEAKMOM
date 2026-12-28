@@ -1,4 +1,9 @@
-"""PEC unit sphere against the Mie series: python3 curved/run.py [level 1] [p 1] [flat] [EFIE|MFIE|CFIE]."""
+"""PEC unit sphere (ka 4.5) on the Python prototype, solver.py, against the Mie series.
+No library call; the library is tested against it.
+
+python3 curved/run.py [level] [p] [flat] [EFIE|MFIE|CFIE]
+"""
+import argparse
 import json
 import os
 import sys
@@ -29,8 +34,12 @@ def sphere_error(level, p, curved=True, ka=4.5, equation='EFIE', table=orders.fr
 
 
 if __name__ == '__main__':
-    flags = ('flat', 'EFIE', 'MFIE', 'CFIE')
-    args = [int(a) for a in sys.argv[1:] if a not in flags]
-    level, p = (args + [1, 1][len(args):])[:2]
-    equation = ([a for a in sys.argv[1:] if a in flags[1:]] + ['EFIE'])[0]
-    print(json.dumps(sphere_error(level, p, 'flat' not in sys.argv, 4.5, equation)))
+    FORMS = ('EFIE', 'MFIE', 'CFIE')
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0],
+                                 usage='run.py [level] [p] [flat] [EFIE|MFIE|CFIE]')
+    ap.add_argument('level', nargs='?', type=int, default=1, help='icosphere level (default 1)')
+    ap.add_argument('p', nargs='?', type=int, default=1, help='basis degree (default 1)')
+    words = {w for w in sys.argv[1:] if w in ('flat', *FORMS)}              # at any place; default: curved, EFIE
+    a = ap.parse_args([w for w in sys.argv[1:] if w not in words])
+    form = next((f for f in FORMS if f in words), 'EFIE')
+    print(json.dumps(sphere_error(a.level, a.p, 'flat' not in words, 4.5, form)))

@@ -15,9 +15,10 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import junction as ju
+import junction as ju  # first: it adds mom_core to the path
+import engine as en
+import model as mo
 import report as rp
-from junction import en, mo
 from series import far_error, rcs
 
 IES = ('PMCHWT', 'PS', 'CPS')
@@ -27,6 +28,7 @@ CASES = ('uncut', 'cut', 'cut, one-region rows')
 SHOW = (('PMCHWT, uncut', ('uncut', 'PMCHWT')), ('PMCHWT = PS = CPS, cut', ('cut', 'PMCHWT')),       # near-field maps
         ('PS one-region rows, cut', (CASES[2], 'PS')), ('CPS one-region rows, cut', (CASES[2], 'CPS')))
 W = mo.directions()[1]
+RC = 0.6                                         # core radius: the default of junction.run
 
 
 class OneRegion(mo.Model):
@@ -199,7 +201,9 @@ def near(r, pts, ok):
 
 def near_data(runs, ref, n):
     """Axis (n,) and per plane (title, y label, E of the series, E of the runs SHOW) on n x n points, nan inside the
-    core and near a surface: the plane y = 0.01 and just above the cut (z = 0.03)."""
+    core, closer than gap to a sphere and closer than cut to the cut.
+    Planes y = 0.01 and z = 0.03 (just above the cut)."""
+    gap, cut = 0.02, 0.015
     a = np.linspace(-1.4, 1.4, n)
     A, B = np.meshgrid(a, a)
     out = []
@@ -207,7 +211,7 @@ def near_data(runs, ref, n):
                       ('z = 0.03, above the cut', 'y', (A, B, 0.03 + 0*A))):
         pts = np.stack(x, -1).reshape(-1, 3)
         R = np.linalg.norm(pts, axis=1)
-        ok = (R > 0.6 + 0.02) & (np.abs(R - 1) > 0.02) & ((R > 1) | (np.abs(pts[:, 2]) > 0.015))
+        ok = (R > RC + gap) & (np.abs(R - 1) > gap) & ((R > 1) | (np.abs(pts[:, 2]) > cut))
         S = np.full(pts.shape, np.nan, complex)
         S[ok] = ref.fields(pts[ok])[0]
         out.append((nm, yl, S, [near(runs[key], pts, ok) for _, key in SHOW]))
@@ -235,10 +239,10 @@ def fig_near(data, width=22):
             axs[i, 1 + j].set_title(f'log10 error, {ttl}', fontsize=10)
             fig.colorbar(im, ax=axs[i, 1 + j], shrink=0.8)
         for j, b in enumerate(axs[i]):
-            for R in (1, 0.6):
+            for R in (1, RC):
                 b.plot(R*np.cos(t), R*np.sin(t), color='#191919', lw=0.8)
             if i == 0 and j > 1:                                 # the cut
-                b.plot([-1, -0.6, np.nan, 0.6, 1], [0]*5, color='#191919', lw=0.8)
+                b.plot([-1, -RC, np.nan, RC, 1], [0]*5, color='#191919', lw=0.8)
             b.set(aspect='equal', xlabel='x', ylabel=yl)
     fig.tight_layout()
     return fig
@@ -272,7 +276,7 @@ def document(R, res, runs, sw, far, maps, level):
                  ('junction term', f"{r['junc']:.1e}"), ('unknowns, cut', r['N'])):
         R.key(k, v)
     R.section('Geometry and mesh')
-    R.figure(fig_mesh(r, 0.6, 10), 'Section, mesh back half, core and cut annulus')
+    R.figure(fig_mesh(r, RC, 10), 'Section, mesh back half, core and cut annulus')
     R.surface(r['model'], r['x'], 'Mesh, -y half cut away, and electric current on the outer surface', cut=(0, -1, 0))
     R.model(r['model'])
     R.section('Results')
@@ -304,7 +308,7 @@ def main(argv=None):
     ref = ju.reference(core=a.core)
     sw = sweep((2.7, 2.8) if a.fast else np.round(np.arange(2.0, 3.301, 0.05), 3), a.core, top)
     far, maps = rcs_data(runs, ref), near_data(runs, ref, 21 if a.fast else 141)
-    for name, fig in dict(mesh=fig_mesh(runs['cut', 'PMCHWT'], 0.6), rcs=fig_rcs(far),
+    for name, fig in dict(mesh=fig_mesh(runs['cut', 'PMCHWT'], RC), rcs=fig_rcs(far),
                           convergence=fig_convergence(res), near=fig_near(maps), sweep=fig_sweep(sw)).items():
         fig.savefig(os.path.join(a.out, name + '.png'), dpi=130)
     with open(os.path.join(a.out, 'table.json'), 'w') as f:

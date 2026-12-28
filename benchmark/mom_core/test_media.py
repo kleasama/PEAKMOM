@@ -13,31 +13,39 @@ class Laws(unittest.TestCase):
     """Zs and 2 x 2 Z of a Stack: limits, reciprocity, de-embedding."""
     k0 = 1.3
 
-    def test_stack(self):
-        k0, sg = self.k0, 1e6
-        lz = (1 - 1j)*np.sqrt(k0*mo.ETA0/(2*sg))                       # Leontovich, e^{-iwt}
-        d = np.sqrt(2/(k0*mo.ETA0*sg))                                  # skin depth
-        bare = mo.Stack([], (sg, 1)).zs(k0)
-        self.assertLess(abs(bare/lz - 1), 1e-8)           # displacement current: 2e-9
-        self.assertLess(abs(mo.Stack([(1, 1, sg, 12*d)], 'PEC').zs(k0)/bare - 1), 1e-9)     # thick layer
-        lay = (2.2, 1.1, 30.0, 0.05)
-        self.assertLess(abs(mo.Stack([lay], (sg, 1)).zs(k0)/mo.Stack([lay, (1, 1, sg, 12*d)], 'PEC').zs(k0) - 1),
-                        1e-9)
-        t = 1e-3*d                                                      # thin sheet: Z = 1/(sigma t)
+    metal, a, b = 1e6, (1, 1, 50.0, 0.02), (4.0, 2.0, 0.0, 0.03)                 # conductivity; two unlike layers
+
+    def test_metal(self):
+        """Bare metal: Leontovich impedance (displacement current: 2e-9); a layer of 12 skin depths = bare metal, also
+        under a dielectric; a layer of 1e-3 skin depths: Z = 1/(sigma t) in each entry."""
+        k0, sg = self.k0, self.metal
+        lz, d = (1 - 1j)*np.sqrt(k0*mo.ETA0/(2*sg)), np.sqrt(2/(k0*mo.ETA0*sg))
+        bare, thick, lay = mo.Stack([], (sg, 1)).zs(k0), (1, 1, sg, 12*d), (2.2, 1.1, 30.0, 0.05)
+        self.assertLess(abs(bare/lz - 1), 1e-8)
+        self.assertLess(abs(mo.Stack([thick], 'PEC').zs(k0)/bare - 1), 1e-9)
+        self.assertLess(abs(mo.Stack([lay], (sg, 1)).zs(k0)/mo.Stack([lay, thick], 'PEC').zs(k0) - 1), 1e-9)
+        t = 1e-3*d
         np.testing.assert_allclose(mo.Stack([(1, 1, sg, t)]).z(k0)*sg*t, np.ones((2, 2)), rtol=1e-6)
-        a, b = (1, 1, 50.0, 0.02), (4.0, 2.0, 0.0, 0.03)
-        Z = mo.Stack([a, b]).z(k0)
-        np.testing.assert_allclose(Z, Z.T, rtol=1e-12)                 # reciprocal
+
+    def test_reciprocal(self):
+        """Z of unlike layers: symmetric, unlike sides; turned stack = turned Z; a layer in two halves = one layer."""
+        k0, a, b = self.k0, self.a, self.b
+        Z, half = mo.Stack([a, b]).z(k0), a[:3] + (a[3]/2,)
+        np.testing.assert_allclose(Z, Z.T, rtol=1e-12)
         np.testing.assert_allclose(mo.Stack([b, a]).z(k0), Z[::-1, ::-1], rtol=1e-12)
-        np.testing.assert_allclose(mo.Stack([a[:3] + (0.01,), a[:3] + (0.01,), b]).z(k0), Z, rtol=1e-12)
+        np.testing.assert_allclose(mo.Stack([half, half, b]).z(k0), Z, rtol=1e-12)
         self.assertGreater(abs(Z[0, 0] - Z[1, 1]), 0.1*abs(Z[0, 0]))
-        st, back = mo.Stack([a, b]), (2.5, 1.5)                        # de-embedding (Eq. stack)
-        Zd = st.z(k0, back)
-        np.testing.assert_allclose(Zd, Zd.T, rtol=1e-12)
-        np.testing.assert_allclose(Zd, mo.Stack([a, b, (*back, 0, -0.05)]).z(k0), rtol=1e-12)
-        m = mo.Model(k0, [(1, 1), back])
-        np.testing.assert_allclose(m._zmat(mo.Face('GIBC', 0, 1, law=st))*mo.ETA0, Zd, rtol=1e-12)
-        np.testing.assert_allclose(m._zmat(mo.Face('GIBC', 0, 1, law=st), False)*mo.ETA0, Z, rtol=1e-12)
+
+    def test_deembed(self):
+        """De-embedding (Eq. stack) = a layer of the medium behind with the thickness -t; the Model does it for a face
+        between two media."""
+        k0, st, back = self.k0, mo.Stack([self.a, self.b]), (2.5, 1.5)
+        Z = st.z(k0, back)
+        np.testing.assert_allclose(Z, Z.T, rtol=1e-12)
+        np.testing.assert_allclose(Z, mo.Stack([self.a, self.b, (*back, 0, -0.05)]).z(k0), rtol=1e-12)
+        m, face = mo.Model(k0, [(1, 1), back]), mo.Face('GIBC', 0, 1, law=st)
+        np.testing.assert_allclose(m._zmat(face)*mo.ETA0, Z, rtol=1e-12)
+        np.testing.assert_allclose(m._zmat(face, False)*mo.ETA0, st.z(k0), rtol=1e-12)
 
     def test_sigma(self):
         """A layer with sigma = the layer with eps + i sigma ETA0/k0, in ABCD and the normal-polarisation terms;
