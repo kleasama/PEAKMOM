@@ -70,6 +70,21 @@ class Load(unittest.TestCase):
 
 
 class Block(unittest.TestCase):
+    def test_node_shape(self):
+        """The binding refuses nodes, points and directions stored by columns (3, n), and other sizes."""
+        x = np.arange(18.0).reshape(6, 3)
+        T, d = x[[0, 1, 5]] + np.eye(3), np.array([[0, 0, 1.0]])
+        for f, v, q in ((pm.pw_curved, x.T, d), (pm.pw_curved, x[:3], d), (pm.point_curved, x.T, d),
+                        (pm.pw_moments, x, d), (pm.point_moments, T, x.T), (pm.point_curved, x, x.T),
+                        (pm.pw_moments, T, d.T), (pm.point_moments, T, x.ravel())):
+            with self.subTest(f=f.__name__, v=v.shape, q=q.shape), self.assertRaises(ValueError):
+                f(v, 1.0, q)
+        for a, b in ((x.T, x), (x, x.T)):
+            with self.assertRaises(ValueError):
+                pm.tested_pair_curved(a, b, 1.0)
+        one, row = (pm.point_moments(v, 1.0, q)['S'] for v, q in ((T, 9*d[0]), (T.ravel(), 9*d)))
+        np.testing.assert_array_equal(one, row)
+
     def check(self, S, ops, coef, ident):
         ref, _ = slots(S, K, ops)
         want = sum(c*ref[o] for o, c in coef.items()) + sum(c*ref[o] for o, c in ident.items())
