@@ -2,7 +2,7 @@
 import numpy as np
 
 import engine as en
-from basis import RT
+from basis import RT as RefRT
 from geometry import CORNERS, monomials
 from media import ETA0
 from rt import scales
@@ -157,7 +157,8 @@ class Field(Incident):
 
 
 class Excitations:
-    """Source part of Model."""
+    """Source part of Model.  Needs: sets, slots, wrhs, _sub, _at, _regions (core.py), _divn, _nprhs (sheets.py).
+    Gives: rhs."""
 
     def rhs(self, sources, order=0, nthreads=0):
         """Right-hand side (N,) of the sources (Source: PlaneWave, Dipole, Field, Gap, Feed)."""
@@ -178,8 +179,8 @@ class Excitations:
         r = self._where(src)
         V, tri = src._tested(self, r, order, nthreads)
         pos = {t: i for i, t in enumerate(tri)}
-        stri, scls, sdof = self.slots[r]
-        w = self.wrhs[r][scls]                                 # (nslot, 4)
+        stri, sset, sdof = self.slots[r]
+        w = self.wrhs[r][sset]                                 # (nslot, 4)
         en.scatter(b, sdof, np.einsum('sq,qsa->sa', w, V[:, [pos[t] for t in stri]]))
         for a, A in enumerate(self.sets):
             if A.nps is not None and A.side(r):
@@ -263,7 +264,7 @@ class Excitations:
             u, ct = a[l][:, None] + s[..., None]*e[l][:, None], c[t][:, :, None]
             yu = ct[:, 1] + 2*u[..., :1]*ct[:, 3] + u[..., 1:]*ct[:, 4]
             yv = ct[:, 2] + u[..., :1]*ct[:, 4] + 2*u[..., 1:]*ct[:, 5]
-            val = RT(self.p).eval(u.reshape(-1, 2))[0].reshape((self.nbf,) + u.shape)
+            val = RefRT(self.p).eval(u.reshape(-1, 2))[0].reshape((self.nbf,) + u.shape)
             dl = (yu*e[l][:, None, :1] + yv*e[l][:, None, 1:])*(ds/np.linalg.norm(np.cross(yu, yv), axis=2))[..., None]
             fdl = np.einsum('atqc,tqc->atq', val[..., :1]*yu + val[..., 1:]*yv, dl)*scale[:, t, None]
             d = r0 - np.einsum('tqm,tmc->tqc', monomials(u, 2), c[t])

@@ -3,12 +3,12 @@ import numpy as np
 
 import basis
 from basis import _poly
+from geometry import CORNERS
 
 
 def nodes(p):
     """Lagrange nodes of order p in the handbook order: vertices, edge interiors, interior."""
-    v = np.array([[0, 0], [1, 0], [0, 1.0]])
-    pts = list(v)
+    v, pts = CORNERS, list(CORNERS)
     for l in range(3):
         a, b = v[(l + 1) % 3], v[(l + 2) % 3]
         pts += [a + i/p*(b - a) for i in range(1, p)]

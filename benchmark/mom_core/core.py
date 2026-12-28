@@ -2,7 +2,7 @@
 import numpy as np
 
 import engine as en
-from basis import RT as CurvedRT
+from basis import RT as RefRT
 from engine import IK, INK, K, L, NK, NL
 from faces import Forms, _groups
 from geometry import CORNERS, _curved_frame, monomials
@@ -17,7 +17,18 @@ NEAR = 1.0            # graded rule (_graded): parts of a triangle nearer to a s
 
 
 class Model(Forms, Sheets, Junctions, Excitations, Ports):
-    """Region model (model.py)."""
+    """Region model; usage, face types and sources: model.py.  Parts: Forms (faces.py) set builders; Sheets (sheets.py)
+    impedance rows, projection, normal polarisation; Junctions (junctions.py) junction functions; Excitations
+    (sources.py) rhs; Ports (ports.py) port, network, current.  Here: build, fill, Gram matrices, region, fields.
+
+    set by            attributes
+    __init__, add     k0, media, k, eta; parts [(surface, faces, label or None)]
+    _surface          S (identity surface of all triangles), curved, p, nbf; t0, v0: first triangle, point of each part
+    build             sets [_Set]; caches _gt, _gok, _gm (Gram), _bd, _faced (region boundary)
+    _number           N; nset: unknowns before the junction functions
+    _region_slots     slots [(tri, set, signed unknowns)] per region
+    _coefficients     coef, cproj (stripes), wrhs (right-hand side)
+    fill              sec (pair, assembly seconds)"""
 
     def __init__(self, k0, media):
         self.k0, self.media = k0, list(media)
@@ -110,26 +121,26 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         """slots[r]: (tri, set, unknowns) of the set rows with a side in region r, sorted by triangle."""
         self.slots = []
         for r in range(len(self.k)):
-            tri, cls, dof = [], [], []
+            tri, cset, dof = [], [], []
             for c, st in enumerate(self.sets):
                 if st.side(r):
                     d = st.dof.astype(np.int64)
                     tri.append(st.tri)
-                    cls.append(np.full(len(d), c))
+                    cset.append(np.full(len(d), c))
                     dof.append(np.where(d != 0, np.sign(d)*(np.abs(d) + st.off), 0))
             if tri:
-                tri, cls, dof = np.concatenate(tri), np.concatenate(cls), np.concatenate(dof)
+                tri, cset, dof = np.concatenate(tri), np.concatenate(cset), np.concatenate(dof)
                 o = np.argsort(tri, kind='stable')
-                self.slots.append((tri[o], cls[o], dof[o]))
+                self.slots.append((tri[o], cset[o], dof[o]))
             else:
                 self.slots.append((np.zeros(0, int), np.zeros(0, int), np.zeros((0, self.nbf), int)))
 
     def _coefficients(self):
         """Tables coef, cproj, wrhs from the rows of each set (ROWS)."""
-        nreg, ncls = len(self.k), len(self.sets)
-        self.coef = np.zeros((nreg, ncls, ncls, 6), complex)   # L, nL, K, nK, i4K, i4nK of each set pair
-        self.cproj = np.zeros((nreg, ncls, ncls, 6), complex)  # projected impedance m of column set b
-        self.wrhs = np.zeros((nreg, ncls, 4), complex)          # weights of <t,E>/ETA0, <t,H>, <nxt,E>/ETA0, <nxt,H>
+        nreg, ncset = len(self.k), len(self.sets)
+        self.coef = np.zeros((nreg, ncset, ncset, 6), complex)   # L, nL, K, nK, i4K, i4nK of each set pair
+        self.cproj = np.zeros((nreg, ncset, ncset, 6), complex)  # projected impedance m of column set b
+        self.wrhs = np.zeros((nreg, ncset, 4), complex)          # weights of <t,E>/ETA0, <t,H>, <nxt,E>/ETA0, <nxt,H>
         for r in range(nreg):
             for a, A in enumerate(self.sets):
                 if A.sigma(r):
@@ -226,31 +237,33 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         Z = np.zeros((self.N, self.N), complex, order='F')
         pro = self.cproj.any()
         nps = [a for a, A in enumerate(self.sets) if A.nps is not None]
-        c2 = self.cproj if pro else self._cavg(nps)            # stripe coefficients: m fields, else mean fields
-        cw, cs = (self._cavg(nps, True), self._cavg(nps)) if pro and nps else (None, None)
+        # coefficients of the stripes: m fields; mean fields of the sheets nps, of projected m and of all sets
+        c_stripe = [self.cproj] if pro else []
+        if nps:
+            c_stripe += [self._cavg(nps, True), self._cavg(nps)] if pro else [self._cavg(nps)]
         sec = np.zeros(2)
         for r in range(len(self.k)):
-            rows = np.zeros((len(self.k), 2), np.int32)
-            if not (c2[r].any() or (cs is not None and (cw[r].any() or cs[r].any()))):
-                rows[r, 1] = len(self.slots[r][0])                 # all rows of the region, no stripe
+            if not any(c[r].any() for c in c_stripe):              # no stripe: all rows of the region
+                rows = np.zeros((len(self.k), 2), np.int32)        # pmb_fill skips a region with an empty range
+                rows[r, 1] = len(self.slots[r][0])
                 sec += en.fill(Z, self.S, self.k, self.slots, self.coef, order, nthreads, rows=rows)
                 continue
             if pro:
-                sec += self._fill_rows(Z, r, [self.coef, c2] + ([cw, cs] if nps else []), nps, order, nthreads)
+                sec += self._fill_rows(Z, r, [self.coef] + c_stripe, nps, order, nthreads)
             else:
-                sec += self._fill_columns(Z, r, c2, nps, order, nthreads)
+                sec += self._fill_columns(Z, r, c_stripe[0], nps, order, nthreads)
         for a in nps:
-            self._npsheet(Z, a)
+            self._npsheet_direct(Z, a)
         self.sec = tuple(sec)
         self._bcrows(Z)                                         # last: rim rows are Gram rows only
         self._npol(Z)
         return Z
 
-    def _fill_columns(self, Z, r, c2, nps, order, nthreads):
-        """Region r with sheet mean fields (coefficients c2) in column stripes; (pair s, assembly s)."""
-        on = np.flatnonzero(c2[r].any(axis=(1, 2)))     # row sets with mean fields
-        tri, cls, dof = self.slots[r]
-        v = np.unique(np.abs(dof[np.isin(cls, on)]))
+    def _fill_columns(self, Z, r, c_mean, nps, order, nthreads):
+        """Region r with sheet mean fields (coefficients c_mean) in column stripes; (pair s, assembly s)."""
+        on = np.flatnonzero(c_mean[r].any(axis=(1, 2)))     # row sets with mean fields
+        tri, cset, dof = self.slots[r]
+        v = np.unique(np.abs(dof[np.isin(cset, on)]))
         v = v[v > 0] - 1                                # rows of the stripe
         rmap = np.full(self.N, -1, np.int32)
         rmap[v] = np.arange(len(v))
@@ -262,7 +275,7 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
             cmap = np.full(self.N, -1, np.int32)
             cmap[u] = np.arange(len(u))
             st = np.zeros((len(v), len(u)), complex, order='F')
-            sec += en.fill(Z, self.S, self.k, self.slots, np.concatenate([self.coef, c2], -1), order,
+            sec += en.fill(Z, self.S, self.k, self.slots, np.concatenate([self.coef, c_mean], -1), order,
                            nthreads, st, rows, rmap, cols, cmap)
             for a in nps:
                 self._npsheet(Z, a, st, u, rmap)
@@ -304,8 +317,8 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         key = (id(A.tri), id(A.dof), id(C.tri), id(C.dof), q)
         if key not in self._gm:
             import scipy.sparse as sp
-            R, K, V, ca, cc = self._triplets(A, C, q)
-            self._gm[key] = (sp.csc_matrix((V, (R, K)), shape=(len(ca), len(cc))), ca - A.off, cc - C.off)
+            row, col, val, ca, cc = self._triplets(A, C, q)
+            self._gm[key] = (sp.csc_matrix((val, (row, col)), shape=(len(ca), len(cc))), ca - A.off, cc - C.off)
         M, ca, cc = self._gm[key]
         return M, A.off + ca, C.off + cc
 
@@ -353,7 +366,8 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         return self._gt
 
     def _quad(self, n):
-        """Gauss-Legendre rule (n points per axis) on the collapsed square: points u (nq, 2), weights."""
+        """Gauss-Legendre rule (n points per axis) on the collapsed square: points u (nq, 2), weights.
+        The points of quad.tri_rule to rounding: not bit-equal, do not merge."""
         s, w = np.polynomial.legendre.leggauss(n)
         s, w = (s + 1)/2, w/2
         a, b = np.meshgrid(s, s, indexing='ij')
@@ -374,7 +388,7 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         x = np.einsum('qm,tmc->tqc', monomials(u, 2), c)
         nr = np.cross(yu, yv)
         jd = np.linalg.norm(nr, axis=2)
-        val, dh = CurvedRT(self.p).eval(u)                             # (nbf, nq, 2), (nbf, nq)
+        val, dh = RefRT(self.p).eval(u)                             # (nbf, nq, 2), (nbf, nq)
         f = val[None, ..., :1]*yu[:, None] + val[None, ..., 1:]*yv[:, None]
         return (x, f, np.broadcast_to(dh[None], (len(tri),) + dh.shape), nr/jd[..., None],
                 np.broadcast_to(wq[None], jd.shape), jd)
@@ -489,7 +503,8 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
                    np.outer(np.abs(np.linalg.det(E)), wq).ravel())
 
     def _pieces(self, n):
-        """Corners (m, 3, 3) of the flat pieces of all triangles (curved: n x n each) and pieces per triangle."""
+        """Corners (m, 3, 3) of the flat pieces of all triangles (curved: n x n each) and pieces per triangle.
+        Order of the pieces: not that of view.split."""
         if not self.curved:
             return self.S.x.reshape(self.S.nt, -1, 3)[:, :3], 1
         I, J = np.meshgrid(np.arange(n + 1), np.arange(n + 1), indexing='ij')
@@ -506,11 +521,11 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
     def currents(self, x, r):
         """J, M per triangle function (n,) of the currents that radiate in region r, on its identity surface."""
         Sr, tri = self._sub(r)
-        stri, scls, sdof = self.slots[r]
+        stri, sset, sdof = self.slots[r]
         row, u, sgn = np.searchsorted(tri, stri), np.abs(sdof) - 1, np.sign(sdof)
         J, M = np.zeros((2, len(tri), self.nbf), complex)
-        for c in np.unique(scls):
-            st, s = self.sets[c], scls == c
+        for c in np.unique(sset):
+            st, s = self.sets[c], sset == c
             sig = st.sigma(r)
             g, tw = self._twin(st, r)
             parts = [(st.kind, sig*g, x, 0)]
@@ -530,6 +545,10 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         for s in sources:
             F = s._add_far(self, r, rhat, F)
         return F
+
+    def intensity(self, x, rhat, r=0, order=0, nthreads=0, sources=()):
+        """Radiation intensity U (nd,) = |F|^2/(2 eta), W/sr, of far in the lossless region r."""
+        return (np.abs(self.far(x, rhat, r, order, nthreads, sources))**2).sum(1)/(2*self.eta[r].real)
 
     def fields(self, x, pts, r, sources=(), order=0, nthreads=0):
         """E, H (np, 3) in region r at points off the surfaces: surface currents and the sources (incident
@@ -560,7 +579,7 @@ def _winding(pts, X, sgn):
     masks (np,): on (in a triangle), corner (at a node)."""
     size = np.ptp(X.reshape(-1, 3), 0).max()
     w, on, corner = np.zeros((len(pts), sgn.shape[1])), np.zeros(len(pts), bool), np.zeros(len(pts), bool)
-    nc = max(1, en.STRIPE//(200*len(X)))
+    nc = max(1, en.STRIPE//(200*len(X)))                     # 200: bytes per point and triangle
     for p0 in range(0, len(pts), nc):
         a = X[None] - pts[p0:p0 + nc, None, None]              # (np, m, 3, 3)
         la = np.linalg.norm(a, axis=3)
@@ -599,3 +618,9 @@ def directions(nth=24, nph=None):
     W = np.repeat(w, nph)*2*np.pi/nph
     T, P = T.ravel(), P.ravel()
     return np.stack([np.sin(T)*np.cos(P), np.sin(T)*np.sin(P), np.cos(T)], 1), W
+
+
+def polar(theta, phi):
+    """Unit vectors (..., 3) at the angles theta from z and phi from x, in deg (arrays that broadcast)."""
+    th, ph = np.radians(theta), np.radians(phi)
+    return np.stack([np.sin(th)*np.cos(ph), np.sin(th)*np.sin(ph), np.cos(th)*np.ones_like(ph)], -1)

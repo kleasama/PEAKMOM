@@ -53,12 +53,6 @@ def gmsh_case(size, p=1, curved=True, stl=0.1, edge=None):
                           ports=[dict(name='feed', faces=['ground', 'strip'])]))
 
 
-def cut(phi, n=181):
-    """Directions in the plane phi, theta from -180 to 180 deg."""
-    th = np.radians(np.linspace(-180, 180, n))
-    return np.degrees(th), np.stack([np.sin(th)*np.cos(phi), np.sin(th)*np.sin(phi), np.cos(th)], 1)
-
-
 def run(size=0.06, p=1, curved=True, order=0, threads=0, mesher='grid', edge=None):
     """Input impedance (ohm), power check, gain cuts (dBi) and times; mesher 'grid' or 'gmsh' (edge: gmsh_case)."""
     en.threads(threads)                                  # engine and solve
@@ -75,18 +69,17 @@ def run(size=0.06, p=1, curved=True, order=0, threads=0, mesher='grid', edge=Non
     t.append(time.perf_counter())
     Z = m.fill(order, threads)
     t.append(time.perf_counter())
-    b = m.rhs([fd])
+    b = m.rhs([fd], order, threads)
     t.append(time.perf_counter())
     x = en.solve(Z, b)                                   # LU in place
     t.append(time.perf_counter())
     zin = fd.V/m.current(x, fd)
     pin = 0.5*np.real(1/zin)
     rhat, w = mo.directions(16)
-    prad = w @ (np.abs(m.far(x, rhat, 0, order, threads))**2).sum(1)/(2*mo.ETA0)
-    gain = {}
-    for name, phi in (('xz', 0.0), ('yz', np.pi/2)):
-        th, d = cut(phi)
-        U = (np.abs(m.far(x, d, 0, order, threads))**2).sum(1)/(2*mo.ETA0)
+    prad = w @ m.intensity(x, rhat, 0, order, threads)
+    th, gain = np.linspace(-180, 180, 181), {}
+    for name, phi in (('xz', 0), ('yz', 90)):
+        U = m.intensity(x, mo.polar(th, phi), 0, order, threads)
         gain[name] = 10*np.log10(np.maximum(4*np.pi*U/pin, 1e-30))
     t.append(time.perf_counter())
     return dict(size=size, p=p, curved=curved, mesher=mesher, triangles=S.nt, N=S.N, junction_rows=len(S.extra[0]),

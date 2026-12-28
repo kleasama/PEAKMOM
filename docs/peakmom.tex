@@ -2694,7 +2694,7 @@ module & part of \code{Model} & content\\
 \code{junctions.py} & \code{Junctions} & Junction functions and their rows.\\
 \code{sources.py} & \code{Excitations} & Incident fields, right-hand sides.\\
 \code{ports.py} & \code{Ports} & \code{Gap}, \code{Feed}, their rows, network.\\
-\code{core.py} & \code{Model} & Build, coefficients, fill, Gram matrices, fields.\\
+\code{core.py} & \code{Model} & Build, coefficients, fill, Gram matrices, fields; list of attributes.\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2722,7 +2722,8 @@ type & \code{ie} (first: default) & placement & definition\\
 Placement, from the regions: side (one region $-1$), wall (two regions), sheet (one region on both sides).
 \code{FORMS} maps (type, law, placement, \code{ie}) to the builder of the current sets; \code{ROWS} maps the
 row kind of a set to its coefficient rows. A new formulation is one builder and one \code{FORMS} entry (one
-\code{ROWS} entry if its rows are new); \code{pmb\_fill} is generic. A key not in \code{FORMS} is refused. Bad input
+\code{ROWS} entry if its rows are new). A new face type also needs its set layouts in \code{\_interface} and
+\code{\_film} and, for metal, an entry in \code{METAL}. \code{pmb\_fill} is generic. A key not in \code{FORMS} is refused. Bad input
 (face, interface, gap, layered spec, mesh case) raises \code{ValueError}; a source that is not a \code{Source}
 (Table~\ref{tab:sources}) raises \code{TypeError}.
 \begin{table}[H]
@@ -2743,7 +2744,7 @@ type, law & placement & \code{ie} & current sets & rows (\code{ROWS})\\
 \code{GIBC}, two-port & wall & PS & $\vc J_a$, $\vc M_a$; side $b$ by Eq.~\eqref{eq:psgamma} & Eq.~\eqref{eq:psrows}, twin Eq.~\eqref{eq:pstest}\\
 \code{GIBC}, two-port & wall & EFIE & Eq.~\eqref{eq:select}: $c<1$ side $\vc J$, $\vc M$ (shielding); $c\ge1$ mean $\bar{\vc J}$, $\bar{\vc M}$ and sheet $\vc J_s$, $\vc M_s$ (Eq.~\eqref{eq:msheet}) & field, gram; field with jumps, sheet on side $a$\\
  & wall & MFIE, CFIE & one $\vc J$ per side; $\vc M$ mapped & field\\
- & sheet & EFIE & total $\vc J$ and $\vc M$ & sheet, Eq.~\eqref{eq:gstc}\\
+ & sheet & EFIE & total $\vc J$ and $\vc M$; resistive sheet, \code{law} $=R\,[1,1;1,1]$: one $\vc J$ (a scalar is the opaque $Z_s$) & sheet, Eq.~\eqref{eq:gstc}\\
 \bottomrule
 \end{tabular}
 \end{table}

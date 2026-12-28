@@ -153,7 +153,7 @@ def main(argv=None):
              *(f"{out['times'][s]:.2f}" for s in ('fill', 'solve'))))
     if R:
         th = np.linspace(-180, 180, 361)
-        c = np.stack([np.sin(np.radians(th)), 0*th, np.cos(np.radians(th))], 1)
+        c = mo.polar(th, 0)
         document(R, m, x, out, (th, m.far(x, c), series and series.far(c)), out['times'])
         R.write()
     return cli.finish(a, 'octants', argv, [out], ('N', 'junction', 'far', 'times'))
