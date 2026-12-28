@@ -3,7 +3,8 @@
     python instr.py [--lib ../lib/peakmom.so] [--pairs 20] [--level 2]     markdown table
                     [--save FILE] [--compare FILE] [--tol 0.5]
 
-The SSE2 library is the one valgrind can execute.  Cases: L|nK RWG pairs per class at k diam 2.4 and 24, default
+The SSE2 library is the one valgrind can execute; a baseline of another SIMD target (PM_MARCH of the build) is
+refused.  Cases: L|nK RWG pairs per class at k diam 2.4 and 24, default
 orders, one call per pair; point (potentials 0.1 diam above the centroid); pw (plane-wave moments, n directions in
 one call); fill (icosphere level 2, 320 triangles, ka 4.5, L|nK, one call per pair).  The runs go in parallel,
 longest first.  --save writes the counts per pair as a baseline (gates/instr.json is the tracked one).  --compare
@@ -29,6 +30,16 @@ ROOT = os.path.join(HERE, os.pardir, os.pardir)
 sys.path.insert(0, os.path.join(ROOT, 'benchmark', 'mom_core'))
 CLASSES = ('self', 'edge', 'vertex', 'near', 'far', 'point', 'pw')
 COLS = ('2.4', '24')
+
+
+def march(lib):
+    """PM_MARCH of the release build that made lib; None: another library, or no build tree."""
+    cache = os.path.join(ROOT, 'kernel', 'build', 'release', 'CMakeCache.txt')
+    here = os.path.realpath(os.path.dirname(lib)) == os.path.realpath(os.path.join(ROOT, 'lib'))
+    if not here or not os.path.exists(cache):
+        return None
+    with open(cache) as f:
+        return next((s.strip().split('=')[1] for s in f if s.startswith('PM_MARCH:')), None)
 
 
 def run(exe, args):
@@ -68,10 +79,13 @@ if __name__ == '__main__':
     a = ap.parse_args()
     if not shutil.which('valgrind'):
         sys.exit('valgrind not found')
-    base = json.load(open(a.compare)) if a.compare else None
+    base, simd = json.load(open(a.compare)) if a.compare else None, march(a.lib)
     if base is not None:
         if base.get('library') != os.path.basename(a.lib):
             sys.exit(f'baseline of {base.get("library")}, library {os.path.basename(a.lib)}')
+        if simd and simd != base['march']:
+            sys.exit(f'baseline of an {base["march"]} build, library of an {simd} build: '
+                     f'make build MARCH={base["march"]}')
         a.pairs, a.level = base['pairs'], base['level']
     from geometry import icosphere
     with tempfile.TemporaryDirectory() as tmp:
@@ -95,7 +109,8 @@ if __name__ == '__main__':
           f'ka 4.5, L\\|nK | {c["fill"]*nt**2/1e9:.3f} G | {c["fill"]/1e3:.1f} k |\n\n{out}')
     if a.save:
         with open(a.save, 'w') as f:
-            json.dump(dict(library=os.path.basename(a.lib), pairs=a.pairs, level=a.level, counts=c), f, indent=1)
+            json.dump(dict(library=os.path.basename(a.lib), march=simd, pairs=a.pairs, level=a.level, counts=c),
+                      f, indent=1)
             f.write('\n')
     if base is not None:
         b = base['counts']

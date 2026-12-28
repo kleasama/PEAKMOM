@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 import warnings
+from unittest import mock
 
 import numpy as np
 
@@ -393,6 +394,20 @@ class Report(unittest.TestCase):
             N, far = re.search(rf'\| {g} \|.*?\| (\d+) \| (\S+) \|', out).groups()
             self.assertIn(f'{g} & 1 & pec & CFIE & {N} & {rp.tex(far)} &', s)
 
+    def test_one_series(self):
+        """The runs of one command share one series; each error equals that of a run with its own series."""
+        args, own = ['--levels', '0,1', '--form', 'EFIE,CFIE'], []
+        for lv in (0, 1):
+            for form in ('EFIE', 'CFIE'):
+                layers = [dict(a, level=lv) for a in la.DEFAULT['layers']]
+                r = la.LayeredSphere(dict(la.DEFAULT, layers=layers, form=form)).run()
+                own.append([f"{r['far']:.2e}", f"{r['near']:.2e}"])
+        shared = mock.patch.object(se, 'Layered', wraps=se.Layered)
+        with contextlib.redirect_stdout(io.StringIO()) as out, shared as series:
+            la.main(args)
+        self.assertEqual(series.call_count, 1)
+        self.assertEqual([s.split(' | ')[5:7] for s in out.getvalue().splitlines() if 'pec' in s], own)
+
     def test_unconverged(self):
         """Dipole in a thin layer: grid points without a converged series are nan, not plotted as exact."""
         import wizard as wz
@@ -499,7 +514,9 @@ class Junction(unittest.TestCase):
         import junction_plots as jp
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
             pdf = os.path.join(d, 'report', 'r')                     # --report: every figure and the 24 runs
-            self.assertEqual(jp.main([d, '--fast', '--report', pdf]), 0)
+            with mock.patch.object(ju, 'run', wraps=ju.run) as run:
+                self.assertEqual(jp.main([d, '--fast', '--report', pdf]), 0)
+            self.assertEqual(run.call_count, 18)                     # 3 meshes; the cut system once, not 3 times
             with open(os.path.join(pdf + '_tex', 'report.tex')) as f:
                 s = f.read()
             self.assertEqual(s.count('includegraphics'), 7)
@@ -508,11 +525,10 @@ class Junction(unittest.TestCase):
                                                      'report', 'sweep.png', 'table.json'])
             with open(os.path.join(d, 'table.json')) as f:
                 rows = json.load(f)
-        # sweep: PS and CPS on the cut give the PMCHWT error; uncut and one-region rows are other systems
+        # sweep: uncut PS and CPS are other systems than PMCHWT (on the cut: one system, test_flat)
         far = {(q['case'], q['ie']): q['far'] for q in rows if q.get('k0') == 2.7}
         self.assertEqual(len(far), 8)
         for ie in ('PS', 'CPS'):
-            self.assertLess(abs(far['cut', ie]/far['cut', 'PMCHWT'] - 1), 1e-9)
             self.assertGreater(abs(far['uncut', ie]/far['uncut', 'PMCHWT'] - 1), 1e-5)
 
     def test_cli(self):

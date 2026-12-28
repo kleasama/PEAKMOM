@@ -11,6 +11,7 @@ Lengths in wavelengths (k = 2 pi); e^{-iwt}.
 Checks: P_rad/P_in = 1 (lossless), Y21 = Y12 (reciprocity), and without radome the thin-wire reference
 (wire.py, radius w/4): mutual Z21, input resistance, endfire gain, F/B.
 """
+import functools
 import os
 import sys
 import time
@@ -88,9 +89,9 @@ def loaded(Y, load=None):
     return v2, 1/(Y[0, 0] + v2*Y[0, 1])
 
 
-def run(n=160, p=1, load=None, radome=None, order=0, threads=0, ref=True, nr=10, k=K):
+def run(n=160, p=1, load=None, radome=None, order=0, threads=0, ref=True, nr=10, k=K, gain=True):
     """Results dict: Y (2 x 2), Z_in, S11, gains, F/B, checks, times, solution x; wire reference if no radome.
-    k: wavenumber (geometry fixed; k = 2 pi: design frequency)."""
+    k: wavenumber (geometry fixed; k = 2 pi: design frequency).  gain False: port data only, no far field."""
     en.threads(threads)
     t = [time.perf_counter()]
     c = case(n, p, radome, nr, k)
@@ -106,25 +107,29 @@ def run(n=160, p=1, load=None, radome=None, order=0, threads=0, ref=True, nr=10,
     Y = C @ X                                          # Y[q, p]: I_q for 1 V at port p
     v2, zin = loaded(Y, load)
     x = X[:, 0] + v2*X[:, 1]
-    pin = 0.5*np.real(1/zin)
-    rhat, w = mo.directions(24)
-    U = lambda d: (np.abs(m.far(x, d, 0, order, threads))**2).sum(1)/(2*mo.ETA0)
-    prad = w @ U(rhat) + 0.5*abs(Y[1, 0] + v2*Y[1, 1])**2*complex(load or 0).real
-    phi = np.linspace(-180, 180, 361)
-    gain = dict(H=4*np.pi*U(cut(90, phi))/pin, E=4*np.pi*U(cut(90 - phi, 0))/pin)   # angle from +x (endfire)
-    t.append(time.perf_counter())
     r = dict(n=n, p=p, N=m.N, triangles=len(c.T), load=load, radome=radome, Y=Y, zin=zin,
-             s11=20*np.log10(abs((zin - 50)/(zin + 50))), phi=phi, gain=gain,
-             g_end=10*np.log10(gain['H'][180]), fb=10*np.log10(gain['H'][180]/gain['H'][0]),
-             power=prad/pin, recip=abs(Y[0, 1] - Y[1, 0])/abs(Y[0, 1]), z21=np.linalg.inv(Y)[1, 0],
-             times=cli.times(t), case=c, model=m, x=x)
+             s11=20*np.log10(abs((zin - 50)/(zin + 50))), recip=abs(Y[0, 1] - Y[1, 0])/abs(Y[0, 1]),
+             z21=np.linalg.inv(Y)[1, 0], case=c, model=m, x=x)
+    if gain:
+        pin = 0.5*np.real(1/zin)
+        rhat, w = mo.directions(24)
+        U = lambda d: (np.abs(m.far(x, d, 0, order, threads))**2).sum(1)/(2*mo.ETA0)
+        prad = w @ U(rhat) + 0.5*abs(Y[1, 0] + v2*Y[1, 1])**2*complex(load or 0).real
+        phi = np.linspace(-180, 180, 361)
+        g = dict(H=4*np.pi*U(cut(90, phi))/pin, E=4*np.pi*U(cut(90 - phi, 0))/pin)      # angle from +x (endfire)
+        r.update(phi=phi, gain=g, g_end=10*np.log10(g['H'][180]), fb=10*np.log10(g['H'][180]/g['H'][0]),
+                 power=prad/pin)
+    t.append(time.perf_counter())
+    r['times'] = cli.times(t)
     if ref and not radome:
         r['wire'] = reference(load, k=k)
     return r
 
 
+@functools.lru_cache
 def reference(load=None, nseg=50, k=K):
-    """Thin-wire values of run: z21, Z_in, endfire gain (dBi), F/B (dB); wires W, node currents I, P_in."""
+    """Thin-wire values of run (kept: do not change them): z21, Z_in, endfire gain (dBi), F/B (dB); wires W, node
+    currents I, P_in."""
     W = wi.Wires(LENGTH, POS, WIDTH/4, nseg)
     Y, X = W.solve([1, 0], k=k)                        # ports: driven, reflector
     v2, zin = loaded(Y, load)
@@ -171,7 +176,7 @@ def document(R, res, crit):
     R.figure(plots.fig_surface(r, R.phase), f'Surface current of the last run, $\\omega t = {R.phase:g}^\\circ$; '
              'z to the right, x up, strip width times 8 (arrows: true direction)', 0.85)
     R.figure(plots.fig_current(r, 9), 'Current along each element')
-    R.figure(plots.fig_near(((r, 'last run'),), 81, 11), 'Near electric field; dB of the maximum in the plane')
+    R.figure(plots.fig_near(((r, 'last run'),), 61, 11), 'Near electric field; dB of the maximum in the plane')
     R.runtime([(f"n {q['n']:g}", q['N'], q['times']) for q in res])
 
 

@@ -2,6 +2,7 @@
 ctest engine; exit 77 (skip) without SciPy."""
 import itertools
 import os
+import subprocess
 import sys
 import unittest
 
@@ -606,7 +607,8 @@ class Solve(unittest.TestCase):
 
 class Threads(unittest.TestCase):
     def test_solve_follows_engine(self):
-        """threads(n) sets the engine and every OpenBLAS (wheels, else system) to n; 0: all cores."""
+        """threads(n) sets the engine and, in solve, every OpenBLAS (wheels, else system) to n; 1 BLAS thread outside
+        solve; a count given to one call holds for that call alone."""
         if not en.blas() or en.threads(2) != 2:
             self.skipTest('BLAS is not OpenBLAS, or no OpenMP')
         try:
@@ -614,11 +616,30 @@ class Threads(unittest.TestCase):
                 self.assertEqual(en.threads(n), n)
                 self.assertEqual(set(en.blas().values()), {n})
                 self.assertIn(f'engine {n}, {next(iter(en.blas()))} OpenBLAS {n}', en.thread_note(n))
-            t = en.threads(0)
-            self.assertEqual(t, len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else os.cpu_count())
-            self.assertEqual(set(en.blas().values()), {t})
+            count = lambda: {get() for _, get, _ in en._openblas()}
+            self.assertEqual(count(), {1})
+            with self.assertRaises(KeyError), en.dense():
+                self.assertEqual(count(), {2})
+                raise KeyError
+            self.assertEqual(count(), {1})
+            with en.dense(3):
+                self.assertEqual(count(), {3})
+            en.far(SURF['f1'], K, np.ones(SURF['f1'].N), [[0, 0, 1.0]], nthreads=1)
+            self.assertEqual(en.LIB.pmb_threads(-1), 2)
         finally:
             en.threads(0)
+
+    def test_zero(self):
+        """threads(0) after threads(2): OMP_NUM_THREADS if it is set, else all cores."""
+        code = 'import engine as en; print(en.threads(2), en.threads(0))'
+        env = {k: v for k, v in os.environ.items() if k != 'OMP_NUM_THREADS'}
+        cores = len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else os.cpu_count()
+        for e, n in ((env, cores), (dict(env, OMP_NUM_THREADS='3'), 3)):
+            out = subprocess.run([sys.executable, '-c', code], env=e, cwd=os.path.dirname(os.path.abspath(__file__)),
+                                 capture_output=True, text=True, check=True).stdout.split()
+            if out[0] != '2':
+                self.skipTest('no OpenMP')
+            self.assertEqual(out[1], str(n))
 
 
 class PecSphere(unittest.TestCase):

@@ -213,9 +213,9 @@ def fatal(rows):
 def solids(parts, spec):
     """Case of named triangle sets {name: (nt, 3, 3)} by spec (no stl key), in a temporary folder; raises on a
     failed fatal check."""
-    d = tempfile.mkdtemp()
-    write_stl(os.path.join(d, 'case.stl'), parts)
-    c, rows = mesh(dict(spec, stl='case.stl'), d)
+    with tempfile.TemporaryDirectory() as d:
+        write_stl(os.path.join(d, 'case.stl'), parts)
+        c, rows = mesh(dict(spec, stl='case.stl'), d)
     if fatal(rows):
         raise ValueError('mesh checks: %s' % fatal(rows))
     return c

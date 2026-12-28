@@ -10,7 +10,7 @@ meshes and degrees; `nightly` needs gmsh.
 `--report [PDF]` (layered, junction, junction_plots, octants, icosphere, PIFA, patch, Yagi): PDF report with geometry, mesh, results, run times,
 machine and commit; default `reports/<script>_<date>_<commit>.pdf`. Needs matplotlib and LaTeX.
 `--max KEY=LIMIT` (icosphere, layered, junction, octants, PIFA, patch, Yagi; repeatable): exit 1 if a run is above the limit, NaN, or has no value; `--json FILE` holds the keys.
-`--threads N`: default 0 (all); `icosphere.py` alone 1 (time per pair of one core).
+`--threads N`: default 0 (`OMP_NUM_THREADS` if set, else all cores); `icosphere.py` alone 1 (time per pair of one core).
 `--phase DEG`: surface current in the report at the time wt = DEG (default 0).
 
 | folder | content | first command |
