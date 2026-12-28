@@ -62,6 +62,25 @@ def rel(a, b):
     return np.linalg.norm(a - b)/np.linalg.norm(b)
 
 
+def graded(m, t, r0, n=14, near=0.7):
+    """(u, w): Gauss-Legendre (n per axis) on parts of the reference triangle t, cut in 4 until each is smaller than
+    near times its distance to r0; the rule of the near-source references."""
+    s, w = np.polynomial.legendre.leggauss(n)
+    s, w = (s + 1)/2, w/2
+    a, b = np.meshgrid(s, s, indexing='ij')
+    U, W = np.stack([a.ravel(), (b*(1 - a)).ravel()], 1), np.outer(w*(1 - s), w).ravel()
+    out, todo = [], [np.array([[0., 0], [1, 0], [0, 1]])]
+    while todo:
+        V = todo.pop()
+        x = m._at(np.array([t]), np.vstack([V, V.mean(0)]), np.ones(4))[0][0]
+        if np.linalg.norm(x[:3] - x[[1, 2, 0]], axis=1).max() > near*np.linalg.norm(x - r0, axis=1).min():
+            c = (V + V[[1, 2, 0]])/2
+            todo += [np.array([V[0], c[0], c[2]]), np.array([c[0], V[1], c[1]]), np.array([c[2], c[1], V[2]]), c]
+        else:
+            out.append((V[0] + U @ (V[1:] - V[0]), W*abs(np.linalg.det(V[1:] - V[0]))))
+    return np.vstack([u for u, _ in out]), np.concatenate([w for _, w in out])
+
+
 def cap_gap(S, curved_cut=False):
     """(model, gap): PEC cap (z > 0.3) on an eps 2.5 sphere S at k0 2; gap on the first edge inside the cap,
     straight or as a curved cut (on: the edge ends)."""

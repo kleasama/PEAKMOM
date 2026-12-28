@@ -15,14 +15,20 @@ IES = {'PEN': ('PMCHWT', 'PS', 'CPS'), 'PEC': ('EFIE', 'MFIE', 'CFIE'), 'PMC': (
 
 class Face:
     """Face type, side regions (normal to plus; -1: no field), integral equation ie (None: first of IES),
-    CFIE weight alpha, GIBC law: Zs (ohm, opaque), 2 x 2 Z (ohm, two-port) or Stack."""
+    CFIE, CPS weight alpha in [0, 1], GIBC law: Zs (ohm, opaque), 2 x 2 Z (ohm, two-port) or Stack."""
 
     def __init__(self, type, plus=0, minus=-1, ie=None, alpha=0.5, law=None):
+        if type not in IES:
+            raise ValueError('face type %s: one of %s' % (type, ', '.join(IES)))
         ie = ie or IES[type][0]
         if ie not in IES[type]:
             raise ValueError('%s takes %s' % (type, ', '.join(IES[type])))
         if (law is not None) != (type == 'GIBC'):
             raise ValueError('law for GIBC only')
+        if np.iscomplexobj(alpha) or not 0 <= alpha <= 1:
+            raise ValueError('alpha: real, 0 to 1')
+        if not (law is None or isinstance(law, Stack) or np.shape(law) in ((), (2, 2)) and np.isfinite(law).all()):
+            raise ValueError('law: a finite number, 2 x 2 matrix or Stack')
         self.type, self.plus, self.minus, self.ie, self.alpha, self.law = type, plus, minus, ie, alpha, law
         self.place = 'sheet' if plus == minus else 'side' if min(plus, minus) < 0 else 'wall'
         self.lawkind = None
@@ -107,6 +113,7 @@ class _Set:
         self.seam, self.base = {}, None    # seam sets by row weights (_seam); seam set: its set
         self.roww = None                # seam set: weights of its field rows {region: w} (_jrows)
         self.mix = ()                   # PS: regions with both rows, E and H at 1/2 (_psmix)
+        self.outer = 1                  # CPS: side of its combined J row (_cps_side)
 
     def side(self, r):
         """(sigma, tau) of the set in region r; None: no side there."""
@@ -136,8 +143,10 @@ class Forms:
         """Checked interface: regions a, b, face type per triangle, row controls of the side and mean sets, GIBC
         faces in use."""
         a, b = faces[0].plus, faces[0].minus
-        if not (a != b and (min(a, b) >= 0 or faces[0].opaque)):
+        if a == b:
             raise ValueError('an interface needs two regions')
+        if min(a, b) < 0 and not faces[0].opaque:
+            raise ValueError('interface with one region: opaque GIBC faces only')
         if not all((F.plus, F.minus) == (a, b) and F.ie in ('EFIE',) + IES['PEN']*(F.type == 'PEN') for F in faces):
             raise ValueError('same regions, EFIE rows')
         kind = np.array([F.type for F in faces] + ['none'])[label]           # label -1: none (_groups)
@@ -174,8 +183,7 @@ class Forms:
         """Sets of one interface between regions a (plus) and b, partly covered by metal (PEC or GIBC) or PMC
         faces (system T, classic composite form): mean J and M (sigma 1, -1) on the PEN triangles; side
         currents J1, J2 on metal and M1, M2 on PMC (sigma 1 in one region).  Rim edges are junctions (_junctions).
-        PEN ie PS, CPS: one-region rows on the mean sets; at a PEC or PMC rim the junction function takes the
-        row of the region that the PS face tests (_jrows); beside GIBC: half the PMCHWT rows (_psmix).
+        PEN ie PS, CPS: one-region rows on the mean sets; half the PMCHWT rows if a rim touches metal (_psmix).
         Opaque GIBC: RT M1, M2 per side too, rows <t, M_s> = sum c <t, n x J_j> (Eq. ifimp; rim M is a junction
         function tested by these rows); two-port GIBC: the same with c_sj from both J (shielding, J1 also in b
         and J2 in a with sigma 0), or _film if _sheetform(Z).  Rows: E1 + E2 and H1 + H2 on the mean sets, EFIE1,

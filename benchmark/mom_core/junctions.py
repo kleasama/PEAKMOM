@@ -145,7 +145,7 @@ class Junctions:
             if not hit:
                 continue
             if st.proj or not (st.zsh is None or st.ms):
-                raise ValueError('MFIE, CFIE, PS GIBC or open sheet at a junction edge')
+                raise ValueError('%s at a junction edge' % ('GIBC ' + st.face.ie if st.proj else 'open GIBC sheet'))
             keep = np.ones(st.N + 1, bool)                    # drop the edge unknowns at junction edges
             for i, (_, _, tp, tm) in enumerate(st.edge):
                 ka = set(tv[tp]) & set(tv[tm])
