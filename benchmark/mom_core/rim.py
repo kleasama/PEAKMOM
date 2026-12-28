@@ -9,9 +9,10 @@ import numpy as np
 import engine as en
 import model as mo
 import sheets
-from testlib import PW, UNIT, octasphere, rel
+from geometry import octasphere, unit
+from testlib import PW, rel
 
-PTS = 1.6*UNIT(np.random.default_rng(1).normal(size=(24, 3)))
+PTS = 1.6*unit(np.random.default_rng(1).normal(size=(24, 3)))
 CASES = [(2 + 0.2j, 0.02)] + [(1 + 1j*s, 0.01) for s in (20, 50, 100, 200, 500, 2000, 2e4)]
 
 

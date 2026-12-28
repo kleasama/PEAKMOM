@@ -5,11 +5,11 @@ import warnings
 
 import numpy as np
 
-from testlib import P, PW, RH, T, UNIT, graded, octasphere, rel, solve, theorems     # first: skip, paths
+from testlib import P, PW, RH, T, UNIT, graded, rel, solve, theorems     # first: skip, paths
 import engine as en
 import model as mo
 import series as se
-from geometry import icosphere
+from geometry import icosphere, octasphere
 
 
 class Impedance(unittest.TestCase):

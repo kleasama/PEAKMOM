@@ -5,12 +5,12 @@ import unittest.mock
 
 import numpy as np
 
-from testlib import P, PW, RH, T, UNIT, graded, octasphere, rel, solve     # first: skip, paths
+from testlib import P, PW, RH, T, UNIT, graded, rel, solve     # first: skip, paths
 import core
 import engine as en
 import model as mo
 import series as se
-from geometry import _curved_frame, icosphere
+from geometry import _curved_frame, icosphere, octasphere
 
 
 def quad_rhs(m, src, nq=40):

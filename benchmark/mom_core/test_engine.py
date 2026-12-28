@@ -17,9 +17,9 @@ sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'sphere')]
 import engine as en
 from engine import pm
 from geometry import icosphere
+from geometry import unit as UNIT
 
 K = 1.3 + 0.05j
-UNIT = (lambda m: m/np.linalg.norm(m, axis=1)[:, None])
 
 
 def surfaces():

@@ -10,7 +10,31 @@ from testlib import P, PW, RH, T, UNIT, rel, solve     # first: skip, paths
 import engine as en
 import model as mo
 import series as se
-from geometry import icosphere
+from geometry import icosphere, octasphere
+
+
+class Octasphere(unittest.TestCase):
+    def test_octant_patches(self):
+        """Closed, outward, on the unit sphere; no triangle crosses a plane x_w = 0 (exact zeros); its points
+        there equal the outer ring of the octant discs (octants.quarter)."""
+        import octants as oc
+        for level in range(4):
+            n = 2**level
+            P, T = octasphere(level)
+            self.assertEqual((len(P), len(T)), (4*n*n + 2, 8*n*n))
+            self.assertLess(np.abs(np.linalg.norm(P, axis=1) - 1).max(), 4e-16)
+            E = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]])      # each edge once per direction
+            self.assertEqual(len(np.unique(E, axis=0)), len(E))
+            self.assertEqual({tuple(e) for e in E}, {tuple(e) for e in E[:, ::-1]})
+            V = P[T]
+            self.assertGreater(np.einsum('ti,ti->t', np.cross(V[:, 0], V[:, 1]), V[:, 2]).min(), 0)
+            self.assertFalse(((V.min(1) < 0) & (V.max(1) > 0)).any())
+            for w in range(3):
+                Q = np.vstack([oc.quarter(n, w, a, b)[0] for a, b in itertools.product((1, -1), (1, -1))])
+                Q = Q[np.linalg.norm(Q, axis=1) > 1 - 1e-12]
+                C = P[P[:, w] == 0]
+                self.assertEqual(len(C), 4*n)
+                self.assertLess(np.linalg.norm(C[:, None] - Q, axis=2).min(1).max(), 1e-15)
 
 
 class Fill(unittest.TestCase):
@@ -169,7 +193,7 @@ class Matrices(unittest.TestCase):
         with a second slot row on two triangles (a junction row, _jslot)."""
         import copy
         import octants as oc
-        Ps, Ts = oc.octasphere(1)
+        Ps, Ts = octasphere(1)
         up = Ps[Ts].mean(1)[:, 2] > 0
         m = mo.Model(2.0, [(1, 1), (2.5, 1), (4, 1)])
         for t, r in ((Ts[up], 1), (Ts[~up], 2)):
