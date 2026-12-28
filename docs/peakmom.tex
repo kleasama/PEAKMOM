@@ -3054,7 +3054,7 @@ $\delta\vc E=\delta\vc E_a+\delta\vc E_b$, $\delta\vc H=\delta\vc H_a+\delta\vc 
 $G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the missing scalar part of $nL$ is a surface
 curl, no divergence); one more stripe in the same fill (Row stripes). Incident part exact (\code{\_divn}): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
 At a rim the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there;
-it applies to closed impedance surfaces only (\code{\_closed}, after \code{\_joined}).
+it applies to closed impedance surfaces only (\code{\_closed}, after \code{\_joined}; parts with labels: per part, so a closed film in labelled parts has no term).
 Assembly: one Gram table per triangle (\code{\_tables}), triplets in one array operation (\code{\_triplets}), $G$, $X$, $D$ and
 $G^{-1}$ cached per build.
 \begin{table}[H]
