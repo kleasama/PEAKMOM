@@ -46,9 +46,10 @@
   tests: [bench.engine_check, bench.case_check]
   reuse: true
 - id: bench.threads
-  is: "OpenMP pairs, then column-owned scatter: bitwise equal for any count; threads(n) sets OpenMP, BLAS"
+  is: "OpenMP pairs, then column-owned scatter: bitwise equal for any count; BLAS threads in solve only"
+  val: "threads(0): OMP_NUM_THREADS if set, else all cores; nthreads: one call; dense(): BLAS block for SVD, GMRES"
   doc: [sec:engine, sec:threads]
-  src: [benchmark/mom_core/engine.py#threads, benchmark/mom_core/engine.c#set_threads]
+  src: [benchmark/mom_core/engine.py#threads, benchmark/mom_core/engine.py#dense, benchmark/mom_core/engine.c#pmb_threads]
   uses: [api.threads]
   tests: [bench.engine_check, bench.model_check]
 - id: bench.fields
