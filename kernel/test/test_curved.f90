@@ -21,6 +21,7 @@ program test_curved
        pm_ctouch_order, pm_ctested_pair, pm_ckind_far, pm_ckind_vertex, pm_ckind_edge, &
        pm_ckind_self, pm_ckind_near, pm_cnear_order, pm_cfast_far, pm_cfast_touch, &
        pm_cfamily_rotate, pm_cpoint_order, pm_cpotentials
+  use pm_quadrature, only: pm_gauss_1d
   use test_common, only: vt, vs, unit, k, kc, fa, fb, fc, near_shift, near_bulge, check, &
        rel, blocks, cblocks, run_checks, cnodes, blocks_close, moment_errors, &
        shape_tables, diameter
@@ -410,10 +411,10 @@ program test_curved
        (1.723944681937e-01_dp, 1.114774047653e-01_dp), &
        (-8.498754052926e-03_dp, -1.293234849810e-02_dp), &
        (-2.214993542034e-02_dp, -4.768493134615e-03_dp), &
-       (-1.365750716775e-01_dp, 3.793250372917e-02_dp), &
-       (7.528751883992e-02_dp, -1.102023158746e-01_dp), &
-       (-1.043595741977e-01_dp, -1.063669826106e-02_dp), &
-       (-6.712122165079e-02_dp, -3.979432273613e-02_dp), &
+       (-1.365750716775e-01_dp, 3.793250372901e-02_dp), &
+       (7.528751883977e-02_dp, -1.102023158752e-01_dp), &
+       (-1.043595742028e-01_dp, -1.063669826104e-02_dp), &
+       (-6.712122164720e-02_dp, -3.979432273607e-02_dp), &
        (-6.964893564433e-02_dp, 2.431174158772e-01_dp), &
        (4.285685764974e-01_dp, -7.832974742701e-02_dp), &
        (7.842869478585e-02_dp, 7.656215592457e-03_dp), &
@@ -422,10 +423,10 @@ program test_curved
        (3.343650457398e-02_dp, 6.487707861105e-01_dp), &
        (1.466733091878e-02_dp, -3.110644319356e-03_dp), &
        (-2.531470691531e-02_dp, -1.456312372039e-03_dp), &
-       (-8.488613807643e-02_dp, 7.930017026438e-02_dp), &
-       (4.752775464268e-03_dp, -2.165179507982e-01_dp), &
-       (-6.864849538719e-02_dp, -3.729579795248e-02_dp), &
-       (5.360553618488e-02_dp, 4.214783201708e-04_dp), &
+       (-8.488613807634e-02_dp, 7.930017026444e-02_dp), &
+       (4.752775464053e-03_dp, -2.165179507997e-01_dp), &
+       (-6.864849539161e-02_dp, -3.729579795254e-02_dp), &
+       (5.360553617663e-02_dp, 4.214783200974e-04_dp), &
        (3.017509800492e-01_dp, -8.667409586185e-01_dp), &
        (5.371595279170e-02_dp, 4.578370509826e-02_dp), &
        (2.533626394271e-02_dp, -1.600750803393e-03_dp), &
@@ -438,10 +439,10 @@ program test_curved
        (9.111776255638e-02_dp, 9.242675385414e-03_dp), &
        (2.948561771996e-02_dp, -6.202441119599e-03_dp), &
        (4.286426188896e-02_dp, 8.186502263075e-03_dp), &
-       (-5.292564676807e-02_dp, 2.415805112155e-02_dp), &
-       (-5.014084469745e-03_dp, -1.348009401732e-02_dp), &
-       (1.027342534045e-01_dp, 4.326417979256e-02_dp), &
-       (6.934394865215e-02_dp, -2.929773365082e-03_dp), &
+       (-5.292564676778e-02_dp, 2.415805111996e-02_dp), &
+       (-5.014084469112e-03_dp, -1.348009401857e-02_dp), &
+       (1.027342534050e-01_dp, 4.326417979221e-02_dp), &
+       (6.934394867694e-02_dp, -2.929773364686e-03_dp), &
        (-3.665468037361e-02_dp, 1.588279833280e-01_dp), &
        (7.172805181162e-01_dp, 2.021601170434e+00_dp), &
        (-3.667465185023e-02_dp, 4.101092755680e-03_dp), &
@@ -450,10 +451,10 @@ program test_curved
        (9.468715202102e-02_dp, -3.893799383803e-02_dp), &
        (-6.712204931923e-02_dp, -1.973534930840e-04_dp), &
        (-6.636306383228e-02_dp, -1.727447203897e-02_dp), &
-       (-5.347020024583e-02_dp, 1.391036574142e-01_dp), &
-       (-2.533359968533e-01_dp, 6.845356881010e-01_dp), &
-       (1.004767355576e-01_dp, 4.899185166806e-03_dp), &
-       (-2.134699112653e-02_dp, -1.169296993914e-02_dp), &
+       (-5.347020024578e-02_dp, 1.391036574183e-01_dp), &
+       (-2.533359968574e-01_dp, 6.845356880822e-01_dp), &
+       (1.004767355546e-01_dp, 4.899185166658e-03_dp), &
+       (-2.134699111693e-02_dp, -1.169296993931e-02_dp), &
        (3.171642032497e-01_dp, -1.101792568396e+00_dp), &
        (2.874461830022e-02_dp, 5.336005090179e-01_dp), &
        (4.574893866669e-03_dp, -9.579548299287e-03_dp), &
@@ -466,10 +467,10 @@ program test_curved
        (6.438904000685e-02_dp, -3.579668365740e-02_dp), &
        (-5.576939208863e-02_dp, -1.151179970558e-02_dp), &
        (5.936790952605e-02_dp, 1.921431542356e-02_dp), &
-       (-1.416045434951e-02_dp, -6.351771311969e-03_dp), &
-       (-2.508855976220e-03_dp, 3.181562595579e-02_dp), &
-       (6.699682330974e-03_dp, 9.041763262508e-03_dp), &
-       (-3.247755972645e-02_dp, -8.458087185456e-03_dp), &
+       (-1.416045434971e-02_dp, -6.351771311219e-03_dp), &
+       (-2.508855975581e-03_dp, 3.181562595978e-02_dp), &
+       (6.699682298232e-03_dp, 9.041763262351e-03_dp), &
+       (-3.247755972274e-02_dp, -8.458087185654e-03_dp), &
        (2.015776183921e-02_dp, 5.031247792686e-01_dp), &
        (1.874657434003e+00_dp, 8.043205416116e+00_dp), &
        (-4.840154233509e-02_dp, 1.217395205710e-02_dp), &
@@ -478,10 +479,10 @@ program test_curved
        (1.548687131709e-01_dp, 1.011694249800e+00_dp), &
        (9.229883394282e-02_dp, 1.205630515721e-02_dp), &
        (-9.337777310901e-02_dp, -1.200294984142e-02_dp), &
-       (-5.561200920781e-02_dp, 3.969775065242e-02_dp), &
-       (-2.678446423955e-02_dp, 3.324748893749e-01_dp), &
-       (-6.948768943392e-02_dp, -1.870468445852e-02_dp), &
-       (-1.101024262247e-02_dp, -8.137115192710e-03_dp)], [4, 7, 3])
+       (-5.561200920676e-02_dp, 3.969775065719e-02_dp), &
+       (-2.678446424741e-02_dp, 3.324748893349e-01_dp), &
+       (-6.948768941968e-02_dp, -1.870468445823e-02_dp), &
+       (-1.101024263840e-02_dp, -8.137115192895e-03_dp)], [4, 7, 3])
 ! Binding touching pairs of the held-out corpus: vertex, sector angle 34 deg, q 0.17,
 ! kd 12, rotated source (angle row); vertex, q 0.17, kd 16; self, q 0.19, kd 12, rotated
 ! source.  Nodes bx (3, 6, 2, n) of T and T', k bk, source n x f where brot.  bsum:
@@ -629,6 +630,16 @@ contains
       call point_rows()
     case ('newton_point')
       call newton_point()
+    case ('identity')
+      call identity_value(1, 1)
+      call identity_value(2, 1)
+      call identity_value(1, 2)
+    case ('snap')
+      call snap()
+    case ('far_distorted')
+      call far_distorted()
+    case ('nonfinite')
+      call nonfinite()
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -997,22 +1008,22 @@ contains
          'vertex, sector 60, kd 13')
     call tri_family(o, ex, [0.0_dp, 1.0_dp, 0.0_dp], ft)
     call tri_family(o, s1, s2, fs)
-    call touch_is(ft, fs, pm_ckind_vertex, 4.0_dp, [10, 12, 22, 11], 'vertex, sector 23')
-    call touch_is(ft, fs, pm_ckind_vertex, 13.0_dp, [20, 20, 24, 20], &
+    call touch_is(ft, fs, pm_ckind_vertex, 4.0_dp, [9, 11, 17, 10], 'vertex, sector 23')
+    call touch_is(ft, fs, pm_ckind_vertex, 13.0_dp, [16, 14, 19, 13], &
          'vertex, sector 23, kd 13')
     call tri_family(o, ex, thin, ft)
     call tri_family(o, [-0.5_dp, -0.1_dp, 0.0_dp], -ex, fs)
-    call touch_is(ft, fs, pm_ckind_vertex, 1.0_dp, [8, 22, 22, 17], 'vertex, thin')
+    call touch_is(ft, fs, pm_ckind_vertex, 1.0_dp, [8, 21, 19, 18], 'vertex, thin')
     call tri_family(o, ex, ce, ft)
     call tri_family(ex, o, [0.5_dp, -h, 0.0_dp], fs)
-    call touch_is(ft, fs, pm_ckind_edge, 2.01_dp, [8, 8, 8, 9], 'edge, 180, kd 2.01')
+    call touch_is(ft, fs, pm_ckind_edge, 2.4_dp, [8, 8, 8, 9], 'edge, 180, kd 2.4')
     call touch_is(ft, fs, pm_ckind_edge, 8.0_dp, [12, 12, 12, 12], 'edge, 180, kd 8')
-    call touch_is(ft, fs, pm_ckind_edge, 12.01_dp, [16, 16, 12, 15], &
-         'edge, 180, kd 12.01')
+    call touch_is(ft, fs, pm_ckind_edge, 13.9_dp, [16, 16, 12, 15], &
+         'edge, 180, kd 13.9')
     call tri_family(ex, o, [0.5_dp, h*cos(w20), h*sin(w20)], fs)
     ft%p = 2
-    call touch_is(ft, fs, pm_ckind_edge, 12.01_dp, [17, 15, 21, 18], &
-         'edge, wedge 20, kd 12.01, p 2')
+    call touch_is(ft, fs, pm_ckind_edge, 12.01_dp, [13, 13, 33, 25], &
+         'edge, chord wedge 20, less at the surfaces, kd 12.01, p 2')
     e3 = 0
     e2 = 0
     call pm_cfamily_set(cnodes([ex, o, [0.5_dp, -h, 0.0_dp]], 0.3_dp), 1, 3, .true., e3, &
@@ -1172,9 +1183,9 @@ contains
     call near_pair(xt, xs)
     call pm_cfamily_set(xt, 1, 3, .true., e3, e2, ft, st)
     call pm_cfamily_set(xs, 1, 3, .true., e3, e2, fs, st)
-    call pm_cnear_order(ft, fs, 4.0_dp, .false., n, nrem)
+    call pm_cnear_order(ft, fs, 0.2_dp, 4.0_dp, .false., n, nrem)
     call check(n.eq.10 .and. nrem.eq.8, 'near, p 1, kd 4: outer 10, remainder 8')
-    call pm_cnear_order(ft, fs, 4.1_dp, .false., n, nrem)
+    call pm_cnear_order(ft, fs, 0.2_dp, 4.1_dp, .false., n, nrem)
     call check(n.eq.10 .and. nrem.eq.10, 'near, p 1, kd 4.1: outer 10, remainder 10')
     st = cblocks(xt, xs, kc, 15, 0, z, r)
     st = st + cblocks(xt, xs, kc, 1, 0, zf, r)
@@ -1223,7 +1234,7 @@ contains
 
 !=========================================================================================
 ! Near pair with test points beyond the centre of curvature of the source triangle: the
-! metric with the curvature term is not positive definite; status 2.
+! metric with the curvature term is not positive definite; graded rule, equal to order 32.
 
   subroutine near_curvature()
     implicit none
@@ -1231,12 +1242,15 @@ contains
 ! Local variables
     real(dp), parameter :: vn(9) = [0.3_dp, 0.3_dp, -0.1_dp, 0.5_dp, 0.3_dp, 1.6_dp, &
          0.3_dp, 0.5_dp, 1.6_dp]
-    complex(dp) :: z(3, 3, 4)
+    complex(dp) :: z(3, 3, 4), zr(3, 3, 4)
     real(dp) :: r(3, 3, 2)
     integer :: st
 
     st = cblocks(cnodes(vn, 0.0_dp), cnodes(unit, -0.3_dp), kc, 1, 0, z, r)
-    call check(st.eq.2, 'near pair beyond the centre of curvature: status 2')
+    call check(st.eq.0, 'near pair beyond the centre of curvature: status 0')
+    st = cblocks(cnodes(vn, 0.0_dp), cnodes(unit, -0.3_dp), kc, 1, 32, zr, r)
+    call check(all(abs(z(:, :, 1) - zr(:, :, 1)).lt.1.0e-6_dp*maxval(abs(zr(:, :, 1)))), &
+         'near pair beyond the centre of curvature: L')
 
 ! Finished
     return
@@ -1340,9 +1354,11 @@ contains
     real(dp), parameter :: f(3) = [0.0_dp, -1.0_dp, 0.0_dp]
     type(pm_cfamily) :: ft, fs
     complex(dp) :: z(3, 3)
-    real(dp) :: r, r4(3, 3), dm, up(3)
+    real(dp) :: r, r4(3, 3), dm, up(3), s3(3), e3(1, 1, 1), e2(1, 1)
     integer :: kind, st
 
+    e3 = 0
+    e2 = 0
     dm = sqrt(2.0_dp)
     call tri_family(a, b, c, ft)
     call pm_cclassify(ft, ft, kind, r)
@@ -1357,8 +1373,19 @@ contains
     call tri_family(a + up, b + up, c + up, fs)
     call pm_cclassify(ft, fs, kind, r)
     call pm_ctested_pair(ft, fs, cmplx(k, 0.0_dp, dp), 1, 0, z, z, z, z, r4, r4, st)
-    call check(st.eq.0 .and. kind.eq.pm_ckind_near .and. abs(r - 0.1_dp).lt.1.0e-12_dp, &
-         'gap 0.1 diameter: near, r = 0.1, status 0')
+    call check(st.eq.0 .and. kind.eq.pm_ckind_near .and. &
+         abs(r - 0.0964873_dp).lt.1.0e-6_dp, &
+         'bulged sheets 0.1 diameter apart: near, r 0.0965, status 0')
+    ! Shifted copy: the samples give 0.253; two rounds leave 3e-4 at worst.
+    s3 = [0.5_dp, 0.75_dp**0.5_dp, 0.0_dp]
+    up = [0.125_dp, 0.125_dp/0.75_dp**0.5_dp/2, 0.208_dp]
+    call pm_cfamily_set(cnodes([a, b, s3], 0.0_dp), 1, 3, .true., e3, e2, ft, st)
+    call pm_cfamily_set(cnodes([a + up, b + up, s3 + up], 0.0_dp), 1, 3, .true., e3, e2, &
+         fs, st)
+    call pm_cclassify(ft, fs, kind, r)
+    call check(kind.eq.pm_ckind_near .and. abs(r - 0.208_dp).lt.1.0e-3_dp, &
+         'gap 0.208 between samples: near, r = 0.208')
+    call tri_family(a, b, c, ft)
     up = [0.0_dp, 0.0_dp, 0.4_dp*dm]
     call tri_family(a + up, b + up, c + up, fs)
     call pm_cclassify(ft, fs, kind, r)
@@ -1549,6 +1576,8 @@ contains
     nul = c_null_ptr
     call check(ent(xt, xs, 1, 1, 4, 1, pz, nul, nul).eq.2, 'entry: p = 4')
     call check(ent(xt, xs, 4, 1, 1, 1, pz, nul, nul).eq.2, 'entry: family 4')
+    call check(ent(xt, xs, 1, 1, 1, 1, pz, nul, nul, 32).eq.0, 'entry: order 32')
+    call check(ent(xt, xs, 1, 1, 1, 1, pz, nul, nul, 33).eq.2, 'entry: order 33')
     call check(ent(xt, xs, 1, 1, 1, 1, nul, nul, nul).eq.1, 'entry: null L block')
     call check(ent(xt, xs, 1, 1, 1, 4, nul, pz, nul).eq.1, 'entry: null identity term')
     call check(ent(xt, xs, 0, 1, 1, 1, pz, nul, nul).eq.1, 'entry: null test tables')
@@ -1562,19 +1591,25 @@ contains
 
 
 !=========================================================================================
-! Entry status for nodes xt, xs, families fa, fb, order p, ops, blocks zl, zk and identity
-! term r4.
+! Entry status for nodes xt, xs, families fa, fb, order p, ops, blocks zl, zk, identity
+! term r4 and quadrature order (default 0).
 
-  integer function ent(xt, xs, fa, fb, p, ops, zl, zk, r4)
+  integer function ent(xt, xs, fa, fb, p, ops, zl, zk, r4, order)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: xt(3, 6), xs(3, 6)
     integer, value :: fa, fb, p, ops
     type(c_ptr), value :: zl, zk, r4
+    integer, intent(in), optional :: order
 
+! Local variables
+    integer :: n
+
+    n = 0
+    if (present(order)) n = order
     ent = peakmom_eval_tested_pair_curved(xt, xs, k, 0.0_dp, fa, fb, p, 3, 3, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, ops, 0, zl, c_null_ptr, zk, &
+         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, ops, n, zl, c_null_ptr, zk, &
          c_null_ptr, r4, c_null_ptr)
 
 ! Finished
@@ -1584,7 +1619,7 @@ contains
 !=========================================================================================
 ! Frozen touching rows (tab:cv-ftouch, tab:cv-fast), each cell: the orders of
 ! pm_ctouch_order (p 1, kd 1, 3, 6, 10, 14) and pm_cfast_touch for one pair per class
-! and shape band and for the vertex angle row equal tn, tna, ftc, fna (copies of the
+! and shape band and for the vertex angle rows equal tn, tna, ftc, fna (copies of the
 ! tables).
 
   subroutine touch_rows()
@@ -1595,25 +1630,30 @@ contains
          20.0_dp]
     integer, parameter :: tn(4, 5, 3, 3) = reshape([ &
          8, 7, 9, 7, 9, 7, 9, 7, 13, 9, 10, 9, 16, 11, 11, 10, 19, 12, 13, 12, &
-         8, 8, 15, 8, 9, 9, 14, 9, 13, 12, 15, 10, 17, 14, 16, 12, 20, 15, 16, 14, &
-         8, 16, 16, 11, 9, 16, 15, 11, 12, 17, 16, 12, 15, 17, 16, 15, 18, 18, 17, 17, &
-         8, 8, 8, 8, 8, 8, 8, 9, 12, 12, 12, 12, 12, 12, 12, 12, 16, 16, 12, 15, &
-         8, 8, 20, 15, 8, 8, 20, 15, 9, 9, 20, 15, 10, 10, 20, 15, 12, 12, 20, 15, &
-         12, 12, 20, 17, 12, 12, 20, 17, 12, 12, 20, 17, 12, 12, 20, 17, 14, 14, 20, 17, &
+         8, 10, 12, 8, 9, 10, 12, 8, 12, 11, 14, 10, 16, 13, 14, 12, 19, 14, 14, 13, &
+         8, 15, 13, 12, 9, 15, 12, 12, 12, 15, 13, 12, 15, 16, 14, 15, 18, 18, 16, 17, &
+         8, 8, 8, 8, 8, 8, 8, 9, 12, 12, 12, 12, 14, 14, 12, 13, 16, 16, 12, 15, &
+         8, 8, 20, 15, 8, 8, 20, 15, 11, 11, 20, 15, 13, 13, 20, 17, 15, 15, 20, 20, &
+         12, 12, 20, 17, 12, 12, 20, 17, 12, 12, 20, 17, 14, 14, 20, 21, 16, 16, 20, 24, &
          8, 7, 6, 10, 8, 7, 7, 10, 9, 9, 9, 10, 11, 11, 11, 11, 13, 13, 13, 13, &
          8, 7, 6, 14, 8, 7, 6, 14, 9, 9, 9, 14, 11, 11, 11, 14, 13, 13, 13, 15, &
          9, 8, 7, 21, 8, 7, 6, 21, 9, 9, 8, 21, 10, 10, 10, 21, 12, 12, 11, 21], &
          [4, 5, 3, 3])
-    integer, parameter :: tna(4, 5) = reshape([7, 12, 24, 11, 10, 12, 22, 11, 11, 13, &
-         22, 12, 16, 16, 24, 16, 20, 20, 24, 20], [4, 5])
+    integer, parameter :: tna(4, 5, 2) = reshape([ &
+         7, 11, 18, 10, 9, 11, 17, 10, 11, 11, 18, 11, 13, 12, 18, 12, 16, 14, 19, 13, &
+         7, 20, 21, 16, 8, 20, 21, 16, 11, 19, 22, 17, 14, 19, 21, 17, 17, 19, 21, 18], &
+         [4, 5, 2])
     integer, parameter :: ftc(4, 2, 3) = reshape([5, 4, 5, 4, 5, 8, 9, 6, 5, 5, 5, 5, &
          5, 5, 5, 5, 5, 4, 4, 6, 6, 5, 4, 11], [4, 2, 3])
     integer, parameter :: fna(4) = [5, 10, 14, 9]
     character(*), parameter :: cn(3) = ['vertex', 'edge  ', 'self  ']
+    real(dp), parameter :: w50 = 50*acos(-1.0_dp)/180
     type(pm_cfamily) :: ft, fs
-    real(dp) :: w
-    integer :: n(4), ic, ib, kb
+    real(dp) :: w, kd, e3(1, 1, 1), e2(1, 1)
+    integer :: n(4), ic, ib, kb, st
 
+    e3 = 0
+    e2 = 0
     do ic = 1, 3
       do ib = 1, 3
         if (ic.eq.pm_ckind_vertex) then
@@ -1621,14 +1661,18 @@ contains
           call tri_family(o, [-0.5_dp, -qy(ib), 0.0_dp], -ex, fs)
         else if (ic.eq.pm_ckind_edge) then
           w = wd(ib)*acos(-1.0_dp)/180
-          call tri_family(o, ex, ce, ft)
-          call tri_family(ex, o, [0.5_dp, h*cos(w), h*sin(w)], fs)
+          call pm_cfamily_set(cnodes([o, ex, ce], 0.0_dp), 1, 3, .true., e3, e2, ft, st)
+          call pm_cfamily_set(cnodes([ex, o, [0.5_dp, h*cos(w), h*sin(w)]], 0.0_dp), 1, &
+               3, .true., e3, e2, fs, st)
         else
           call tri_family(o, ex, [0.5_dp, qy(ib), 0.0_dp], ft)
           fs = ft
         end if
         do kb = 1, 5
-          call pm_ctouch_order(ft, fs, ic, kds5(kb), n)
+          ! Edge: kd band of half the longest distance, wedge 180: 2 h.
+          kd = kds5(kb)
+          if (ic.eq.pm_ckind_edge) kd = 2*kd/max(1.0_dp, 2*h*sin(w/2))
+          call pm_ctouch_order(ft, fs, ic, kd, n)
           call check(all(n.eq.tn(:, kb, ib, ic)), 'touching row: '//trim(cn(ic))// &
                ', band '//achar(48 + ib)//', kd band '//achar(48 + kb))
         end do
@@ -1640,10 +1684,19 @@ contains
     call tri_family(o, s1, s2, fs)
     do kb = 1, 5
       call pm_ctouch_order(ft, fs, pm_ckind_vertex, kds5(kb), n)
-      call check(all(n.eq.tna(:, kb)), 'vertex angle row, kd band '//achar(48 + kb))
+      call check(all(n.eq.tna(:, kb, 1)), 'vertex angle row, kd band '//achar(48 + kb))
     end do
     call check(all(pm_cfast_touch(ft, fs, pm_ckind_vertex).eq.fna), &
          'fast vertex angle row')
+    ! Thin first triangle (q 0.2), sectors 50 deg apart.
+    call tri_family(o, ex, [0.5_dp, 0.2_dp, 0.0_dp], ft)
+    call tri_family(o, [cos(w50), -sin(w50), 0.0_dp], [0.0_dp, -1.0_dp, &
+         0.0_dp], fs)
+    do kb = 1, 5
+      call pm_ctouch_order(ft, fs, pm_ckind_vertex, kds5(kb), n)
+      call check(all(n.eq.tna(:, kb, 2)), 'vertex angle row, thin, kd band '// &
+           achar(48 + kb))
+    end do
 
 ! Finished
     return
@@ -1652,7 +1705,7 @@ contains
 
 !=========================================================================================
 ! Frozen near rows (tab:cv-nord, tab:cv-fast), each cell: outer order and remainder
-! points of pm_cnear_order for sagitta / chord 0.07 and 0.13 of T and T', p 1 and 2,
+! points of pm_cnear_order for sagitta / chord 0.07 and 0.13 of T and T', p 1 to 3,
 ! kd 1, 3, 6, 10, 14; fast preset.
 
   subroutine near_rows()
@@ -1661,8 +1714,10 @@ contains
 ! Local variables
     real(dp), parameter :: bq(2) = [0.08_dp, 0.15_dp]
     integer, parameter :: nrm(2, 2, 5) = reshape([8, 12, 10, 12, 8, 10, 10, 12, 10, 12, &
-         14, 16, 14, 16, 16, 20, 18, 18, 20, 24], [2, 2, 5])
-    integer, parameter :: nout(2) = [10, 12], fno(2) = [6, 8]
+         14, 16, 14, 16, 16, 20, 24, 24, 20, 24], [2, 2, 5])
+    integer, parameter :: nout(3) = [10, 12, 14], fno(3) = [6, 8, 8]
+    real(dp), parameter :: slim(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, &
+         0.5_dp, 0.25_dp, 0.0_dp]
     type(pm_cfamily) :: ft, fs
     real(dp) :: e3(1, 1, 1), e2(1, 1)
     integer :: st, n, nrem, iq, ip, kb, it
@@ -1673,20 +1728,37 @@ contains
       call pm_cfamily_set(cnodes(vt, bq(it)), 1, 3, .true., e3, e2, ft, st)
       do iq = 1, 2
         call pm_cfamily_set(cnodes(vt, bq(iq)), 1, 3, .true., e3, e2, fs, st)
-        do ip = 1, 2
+        do ip = 1, 3
           ft%p = ip
           fs%p = ip
           do kb = 1, 5
-            call pm_cnear_order(ft, fs, kds5(kb), .false., n, nrem)
-            call check(n.eq.nout(ip) + 2*(it - 1) .and. nrem.eq.nrm(iq, ip, kb), &
+            call pm_cnear_order(ft, fs, 0.2_dp, kds5(kb), .false., n, nrem)
+            call check(n.eq.nout(ip) + 2*(it - 1) .and. nrem.eq.nrm(iq, min(ip, 2), kb), &
                  'near row: sagitta band '//achar(48 + iq)//', p '//achar(48 + ip)// &
                  ', kd band '//achar(48 + kb))
           end do
-          call pm_cnear_order(ft, fs, 1.0_dp, .true., n, nrem)
+          call pm_cnear_order(ft, fs, 0.2_dp, 1.0_dp, .true., n, nrem)
           call check(n.eq.fno(ip) .and. nrem.eq.6, 'fast near row, p '//achar(48 + ip))
         end do
       end do
     end do
+
+    ! Test triangle 1/3 of the source; slim source: more remainder points at small gaps.
+    call pm_cfamily_set(cnodes(vt/3, 0.0_dp), 1, 3, .true., e3, e2, ft, st)
+    call pm_cfamily_set(cnodes(vt, 0.0_dp), 1, 3, .true., e3, e2, fs, st)
+    call pm_cnear_order(ft, fs, 0.05_dp, 1.0_dp, .false., n, nrem)
+    call check(n.eq.10 .and. nrem.eq.32, 'near, small test triangle, gap 0.05')
+    call pm_cnear_order(ft, fs, 0.15_dp, 1.0_dp, .false., n, nrem)
+    call check(n.eq.10 .and. nrem.eq.20, 'near, small test triangle, gap 0.15')
+    call pm_cnear_order(fs, ft, 0.05_dp, 1.0_dp, .false., n, nrem)
+    call check(n.eq.10 .and. nrem.eq.8, 'near, small source, gap 0.05')
+    call pm_cfamily_set(cnodes(slim, 0.0_dp), 1, 3, .true., e3, e2, fs, st)
+    call pm_cnear_order(fs, fs, 0.05_dp, 1.0_dp, .false., n, nrem)
+    call check(n.eq.12 .and. nrem.eq.20, 'near, slim pair, gap 0.05')
+    call pm_cnear_order(fs, fs, 0.05_dp, 14.0_dp, .false., n, nrem)
+    call check(n.eq.12 .and. nrem.eq.28, 'near, slim pair, gap 0.05, kd 14')
+    call pm_cnear_order(fs, fs, 0.15_dp, 1.0_dp, .false., n, nrem)
+    call check(n.eq.10 .and. nrem.eq.8, 'near, slim pair, gap 0.15')
 
 ! Finished
     return
@@ -1863,19 +1935,194 @@ contains
       call pm_ctested_pair(ft, fs, (16.5_dp, 0.0_dp)/ft%dm, 1, io, z, z, z, z, r4, &
            r4, st)
       call check(st.eq.2, 'pair, kd 16.5, order 0 or -1: status 2')
-      call pm_cpotentials(fs, (16.5_dp, 0.0_dp)/fs%dm, 1, up, io, a, phi, dphi, c, st)
+      call pm_cpotentials(ft, (16.5_dp, 0.0_dp)/ft%dm, 1, up, io, a, phi, dphi, c, st)
       call check(st.eq.2, 'points, kd 16.5, order 0 or -1: status 2')
     end do
     call pm_ctested_pair(ft, fs, (16.0_dp, 0.0_dp)/ft%dm, 1, 0, z, z, z, z, r4, r4, st)
     call check(st.eq.0, 'pair, kd 16: status 0')
     call pm_ctested_pair(ft, fs, (16.5_dp, 0.0_dp)/ft%dm, 1, 12, z, z, z, z, r4, r4, st)
     call check(st.eq.0, 'pair, kd 16.5, order 12: status 0')
-    call pm_cpotentials(fs, (16.5_dp, 0.0_dp)/fs%dm, 1, up, 12, a, phi, dphi, c, st)
+    call pm_cpotentials(ft, (16.5_dp, 0.0_dp)/ft%dm, 1, up, 12, a, phi, dphi, c, st)
     call check(st.eq.0, 'points, kd 16.5, order 12: status 0')
 
 ! Finished
     return
   end subroutine kd_limit
+
+
+!=========================================================================================
+! Values of the self-pair identity terms on a triangle with unequal edge curvature (edge
+! sagittas 0.12, -0.05, 0.02), families ft, fs (1 f = RWG, 2 n x f): i4k = int a.(n x b)
+! dS, i4nk = int (n x a).(n x b) dS by a 20 x 20 rule of the definition, within 1e-12.
+
+  subroutine identity_value(ft, fs)
+    implicit none
+
+! Parameters
+    integer, value :: ft, fs
+
+! Local variables
+    integer, parameter :: n = 20
+    real(dp), parameter :: sag(3) = [0.12_dp, -0.05_dp, 0.02_dp]
+    real(dp), parameter :: uv(2, 3) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, &
+         1.0_dp], [2, 3])
+    complex(dp) :: z(3, 3, 4)
+    real(dp) :: x(3, 6), x0(3, 6), r(3, 3, 2), rr(3, 3, 2), g(n), w(n), u, v, t, j1(3)
+    real(dp) :: j2(3), nn(3), f(3, 3, 2), b(3, 3), du(6), dv(6), jd, l
+    integer :: st, sg, i, j, a, c
+
+    x0 = cnodes(vt, 0.0_dp)
+    x = cnodes(vt, 1.0_dp)
+    do a = 1, 3
+      l = norm2(x0(:, mod(a, 3) + 1) - x0(:, mod(a + 1, 3) + 1))
+      x(:, 3 + a) = x0(:, 3 + a) + sag(a)*l*(x(:, 3 + a) - x0(:, 3 + a))
+    end do
+    call pm_gauss_1d(n, g, w, sg)
+    rr = 0
+    do i = 1, n
+      do j = 1, n
+        u = g(i)
+        v = g(j)*(1 - u)
+        t = 1 - u - v
+        ! Derivatives of the six Lagrange shapes; f dS = j1 (u - u_a) + j2 (v - v_a).
+        du = [1 - 4*t, 4*u - 1, 0.0_dp, 4*v, -4*v, 4*(t - u)]
+        dv = [1 - 4*t, 0.0_dp, 4*v - 1, 4*u, 4*(t - v), -4*u]
+        j1 = matmul(x, du)
+        j2 = matmul(x, dv)
+        nn = cross3(j1, j2)
+        jd = norm2(nn)
+        nn = nn/jd
+        do a = 1, 3
+          l = norm2(x(:, mod(a, 3) + 1) - x(:, mod(a + 1, 3) + 1))
+          f(:, a, 1) = l*((u - uv(1, a))*j1 + (v - uv(2, a))*j2)
+          f(:, a, 2) = cross3(nn, f(:, a, 1))
+          b(:, a) = cross3(nn, f(:, a, fs))
+        end do
+        do c = 1, 3
+          do a = 1, 3
+            rr(a, c, 1) = rr(a, c, 1) + w(i)*w(j)*(1 - u)/jd* &
+                 dot_product(f(:, a, ft), b(:, c))
+            rr(a, c, 2) = rr(a, c, 2) + w(i)*w(j)*(1 - u)/jd* &
+                 dot_product(cross3(nn, f(:, a, ft)), b(:, c))
+          end do
+        end do
+      end do
+    end do
+    st = cblocks(x, x, kc, 12, 0, z, r, fs, ft)
+    call check(st + sg.eq.0 .and. maxval(abs(r - rr)).lt.1.0e-12_dp*maxval(abs(rr)), &
+         'curved self pair: i4K, i4nK equal the quadrature of the definition')
+
+! Finished
+    return
+  end subroutine identity_value
+
+
+!=========================================================================================
+! Far pair of distorted triangles (mid nodes moved in the plane and off it, Jacobian ratio
+! 0.6), k d 0.6: frozen rule within 1e-6 of order 30; far_up = 2 gives 4e-6.
+
+  subroutine far_distorted()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: xt(3, 6) = reshape([0.0_dp, 0.0_dp, 0.0_dp, 0.9_dp, &
+         -0.04_dp, 0.17_dp, -0.12_dp, 1.19_dp, -0.17_dp, 0.52_dp, 0.59_dp, -0.06_dp, &
+         0.1_dp, 0.71_dp, 0.07_dp, 0.41_dp, -0.01_dp, 0.09_dp], [3, 6])
+    real(dp), parameter :: xs(3, 6) = reshape([0.58_dp, 3.3_dp, -1.3_dp, 1.38_dp, &
+         3.18_dp, -1.47_dp, 0.46_dp, 4.4_dp, -1.09_dp, 0.98_dp, 3.82_dp, -1.17_dp, &
+         0.45_dp, 3.86_dp, -1.28_dp, 1.11_dp, 3.09_dp, -1.25_dp], [3, 6])
+    complex(dp) :: z(3, 3, 4), zr(3, 3, 4)
+    real(dp) :: r(3, 3, 2)
+    integer :: st, sr
+
+    st = cblocks(xt, xs, (0.5_dp, 0.0_dp), 15, 0, z, r)
+    sr = cblocks(xt, xs, (0.5_dp, 0.0_dp), 15, 30, zr, r)
+    call blocks_close(st + sr, z, zr, 1.0e-6_dp, 1.0e-3_dp, 'distorted far pair')
+
+! Finished
+    return
+  end subroutine far_distorted
+
+
+!=========================================================================================
+! Self, edge and vertex pair with one or all shared source vertices moved: by one unit in
+! the last place or 5e-11, blocks equal those of the exact pair; by 1e-8, status 2.
+
+  subroutine snap()
+    implicit none
+
+! Local variables
+    complex(dp) :: z(3, 3, 4), zr(3, 3, 4)
+    real(dp) :: r(3, 3, 2), x(3, 6)
+    integer :: st, sr, is, ia, im, nm, i, j
+
+    do is = 1, 3
+      sr = cblocks(xc(:, :, 1), xc(:, :, is), kc, 15, 0, zr, r)
+      do ia = 0, 1
+        do im = 1, 3
+          x = xc(:, :, is)
+          nm = 0
+          do i = 1, 3
+            do j = 1, 3
+              if (norm2(xc(:, i, is) - xc(:, j, 1)).gt.0.0_dp) cycle
+              nm = nm + 1
+              if (nm.gt.1 .and. ia.eq.0) cycle
+              if (im.eq.1) x(:, i) = nearest(x(:, i), 1.0_dp)
+              if (im.gt.1) x(1, i) = x(1, i) + merge(5.0e-11_dp, 1.0e-8_dp, im.eq.2)
+            end do
+          end do
+          st = cblocks(xc(:, :, 1), x, kc, 15, 0, z, r)
+          if (im.lt.3) then
+            call check(sr + st.eq.0 .and. rel([z], [zr]).lt.1.0e-13_dp, &
+                 'shared vertex within rounding: blocks of the exact pair')
+          else
+            call check(st.eq.2, 'shared vertex 1e-8 off: status 2')
+          end if
+        end do
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine snap
+
+
+!=========================================================================================
+! Overflow gives status 3 and leaves the caller arrays as they were: growing wave far from
+! the pair and on the self pair, |k| = 1e-160.  Decaying wave, k = 16/d: status 0.
+
+  subroutine nonfinite()
+    implicit none
+
+! Local variables
+    complex(dp), parameter :: mark = (7.0_dp, -7.0_dp)
+    complex(dp) :: z(3, 3, 4)
+    real(dp) :: r(3, 3, 2), x(3, 6), y(3, 6), d
+    integer :: st
+
+    x = cnodes(vt, bulge(1))
+    y = x
+    y(1, :) = y(1, :) + 100
+    z = mark
+    r = 7
+    st = cblocks(x, y, (0.0_dp, -8.0_dp), 15, 0, z, r)
+    call check(st.eq.3, 'growing wave, far pair: status 3')
+    st = cblocks(x, x, (3.0_dp, -2000.0_dp), 15, 8, z, r)
+    call check(st.eq.3, 'growing wave, self pair: status 3')
+    st = cblocks(x, x, (1.0e-160_dp, 0.0_dp), 15, 0, z, r)
+    call check(st.eq.3, 'k 1e-160: status 3')
+    call check(all(abs(z - mark).le.0.0_dp) .and. all(abs(r - 7).le.0.0_dp), &
+         'status 3: no output written')
+    st = cblocks(x, x, (3.0_dp, 2000.0_dp), 15, 8, z, r)
+    call check(st.eq.0 .and. all(abs(z).lt.huge(1.0_dp)), 'decaying wave: finite')
+    ! d of the caller two units in the last place smaller than the kernel value.
+    d = diameter(x, x)*(1 - 2*epsilon(d))
+    st = cblocks(x, x, cmplx(16/d, 0.0_dp, dp), 1, 0, z, r)
+    call check(st.eq.0, 'k = 16/d, d by another rounding: status 0')
+
+! Finished
+    return
+  end subroutine nonfinite
 
 
 !=========================================================================================
@@ -1916,39 +2163,51 @@ contains
     implicit none
 
 ! Local variables
-    real(dp), parameter :: xn(3, 6) = reshape([0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
-         0.0_dp, 0.55_dp, 0.14_dp, 0.0_dp, 0.775_dp, 0.07_dp, 0.06_dp, 0.275_dp, &
-         0.07_dp, 0.05_dp, 0.5_dp, 0.0_dp, -0.04_dp], [3, 6])
-    real(dp), parameter :: xp(3, 1) = reshape([0.25917255_dp, 0.029430355_dp, &
-         0.029569286_dp], [3, 1])
-    complex(dp), parameter :: nwq(4) = [ &
-         (-5.182555469931e-01_dp, -2.007920285859e-02_dp), &
-         (2.589476437493e+00_dp, 1.824424081420e-01_dp), &
-         (9.144606558650e+00_dp, 4.762215144715e-03_dp), &
-         (6.351583234617e+00_dp, 5.298790647250e-05_dp)]
+    real(dp), parameter :: xn(3, 6, 2) = reshape([0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, &
+         0.0_dp, 0.0_dp, 0.55_dp, 0.14_dp, 0.0_dp, 0.775_dp, 0.07_dp, 0.06_dp, 0.275_dp, &
+         0.07_dp, 0.05_dp, 0.5_dp, 0.0_dp, -0.04_dp, &
+         0.0_dp, 0.0_dp, 0.0_dp, -0.57_dp, 0.82_dp, 0.0_dp, -0.71_dp, -0.11_dp, 0.0_dp, &
+         -0.59_dp, 0.32_dp, 0.0_dp, -0.28_dp, -0.06_dp, 0.0_dp, -0.27_dp, 0.49_dp, &
+         0.0_dp], [3, 6, 2])
+    real(dp), parameter :: xp(3, 2) = reshape([0.25917255_dp, 0.029430355_dp, &
+         0.029569286_dp, 0.095_dp, 0.303_dp, 0.04_dp], [3, 2])
+    real(dp), parameter :: kn(2) = [0.5_dp, 2.0_dp]
+    complex(dp), parameter :: nwq(4, 2) = reshape([ &
+         (-5.182554766331e-01_dp, -2.007920285859e-02_dp), &
+         (2.589476111198e+00_dp, 1.824424081419e-01_dp), &
+         (9.144444759140e+00_dp, 4.762215144715e-03_dp), &
+         (6.351586649013e+00_dp, 5.298790647250e-05_dp), &
+         (6.453863318483e-02_dp, 7.078913908795e-02_dp), &
+         (4.907023763235e-01_dp, 6.968743878701e-01_dp), &
+         (-3.990053600302e+00_dp, -6.951744977613e-01_dp), &
+         (-4.381529967701e-02_dp, -2.765378036910e-02_dp)], [4, 2])
     type(pm_cfamily) :: fs
     complex(dp) :: a(3, 3, 1), phi(3, 1), dphi(3, 3, 1), c(3, 3, 1), q(3, 3, 4)
     real(dp) :: e3(1, 1, 1), e2(1, 1), w(3, 3)
-    integer :: st, i, b, iq
+    integer :: st, i, b, iq, ic
 
     e3 = 0
     e2 = 0
-    call pm_cfamily_set(xn, 1, 3, .true., e3, e2, fs, st)
-    call pm_cpotentials(fs, (0.5_dp, 0.0_dp), 1, xp, 0, a, phi, dphi, c, st)
     do b = 1, 3
       do i = 1, 3
         w(i, b) = b + 0.37_dp*i
       end do
     end do
-    q(:, :, 1) = a(:, :, 1)
-    q(:, :, 2) = 0
-    q(1, :, 2) = phi(:, 1)*[1, 2, 3]/w(1, :)
-    q(:, :, 3) = dphi(:, :, 1)
-    q(:, :, 4) = c(:, :, 1)
-    do iq = 1, 4
-      call check(st.eq.0 .and. &
-           abs(sum(q(:, :, iq)*w) - nwq(iq)).lt.2.0e-9_dp*sum(abs(q(:, :, iq))*w), &
-           'Newton point: '//'A   Phi gPhiC   '(4*iq - 3:4*iq))
+    do ic = 1, 2
+      call pm_cfamily_set(xn(:, :, ic), 1, 3, .true., e3, e2, fs, st)
+      call pm_cpotentials(fs, cmplx(kn(ic), 0.0_dp, dp), 1, xp(:, ic:ic), 0, a, phi, &
+           dphi, c, st)
+      q(:, :, 1) = a(:, :, 1)
+      q(:, :, 2) = 0
+      q(1, :, 2) = phi(:, 1)*[1, 2, 3]/w(1, :)
+      q(:, :, 3) = dphi(:, :, 1)
+      q(:, :, 4) = c(:, :, 1)
+      do iq = 1, 4
+        call check(st.eq.0 .and. abs(sum(q(:, :, iq)*w) - nwq(iq, ic)).lt. &
+             1.0e-8_dp*sum(abs(q(:, :, iq))*w), &
+             merge('Newton point: ', 'moved nodes:  ', ic.eq.1)// &
+             'A   Phi gPhiC   '(4*iq - 3:4*iq))
+      end do
     end do
 
 ! Finished

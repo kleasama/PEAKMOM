@@ -154,6 +154,10 @@ contains
     case ('orders')
       call point_orders()
       call pw_orders()
+    case ('pw_distorted')
+      call pw_distorted()
+    case ('guards')
+      call guards()
     case ('status')
       call status()
       call point_curvature()
@@ -383,7 +387,7 @@ contains
 
 
 !=========================================================================================
-! Near point beyond the centre of curvature of the source triangle: status 2.
+! Near point beyond the centre of curvature of the source triangle: status 0.
 
   subroutine point_curvature()
     implicit none
@@ -395,7 +399,7 @@ contains
 
     x = cnodes(unit, -0.3_dp)
     st = cpoint(x, kc, 1, reshape([0.3_dp, 0.3_dp, -0.1_dp], [3, 1]), 0, a, phi, g, c)
-    call check(st.eq.2, 'near point beyond the centre of curvature: status 2')
+    call check(st.eq.0, 'near point beyond the centre of curvature: status 0')
 
 ! Finished
     return
@@ -556,5 +560,79 @@ contains
 ! Finished
     return
   end subroutine status
+
+!=========================================================================================
+! Plane-wave moments of n x f at k d near 0 on a distorted triangle (mid nodes moved in
+! the plane and off it, Jacobian ratio 0.61): frozen rule within 1e-6 of order 40.
+
+  subroutine pw_distorted()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: mv(3, 3) = reshape([-0.16_dp, -0.16_dp, 0.11_dp, 0.06_dp, &
+         -0.12_dp, 0.02_dp, -0.05_dp, 0.0_dp, 0.16_dp], [3, 3])
+    complex(dp) :: p(3, 3, 2), pr(3, 3, 2)
+    real(dp) :: x(3, 6)
+    integer :: st, sr, i, ir
+
+    x = cnodes(unit, 0.0_dp)
+    x(:, 4:6) = x(:, 4:6) + mv
+    do i = 0, 4
+      do ir = 0, 1
+        st = peakmom_eval_pw_curved(x, 0.05_dp*i, 0.0_dp, 2 - ir, 1, 3, c_null_ptr, &
+             c_null_ptr, ir, 2, dirs, 0, p)
+        sr = peakmom_eval_pw_curved(x, 0.05_dp*i, 0.0_dp, 2 - ir, 1, 3, c_null_ptr, &
+             c_null_ptr, ir, 2, dirs, 40, pr)
+        call check(st + sr.eq.0 .and. rel([p], [pr]).lt.1.0e-6_dp, &
+             'n x f, k d near 0, distorted triangle: frozen equals order 40')
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine pw_distorted
+
+
+!=========================================================================================
+! Limits of the callbacks: point on the triangle (face, edge, vertex, curved mid node):
+! NaN; 1e-9 above it finite.  Status: direction not a unit vector 2; growing wave 3.
+
+  subroutine guards()
+    implicit none
+
+! Local variables
+    complex(dp) :: a(3, 3, 1), phi(3, 1), g(3, 3, 1), c(3, 3, 1), p(3, 3, 1)
+    real(dp) :: x(3, 6), xb(3, 6), q(3, 1)
+    integer :: st, i, ic
+
+    x = cnodes(unit, 0.0_dp)
+    xb = cnodes(unit, bulge)
+    do ic = 0, 1
+      do i = 1, 4
+        if (i.eq.1) q(:, 1) = [0.3_dp, 0.25_dp, 0.0_dp]
+        if (i.eq.2) q(:, 1) = x(:, 6)
+        if (i.eq.3) q(:, 1) = x(:, 2)
+        if (i.eq.4) q(:, 1) = xb(:, 4)
+        st = cpoint(merge(xb, x, i.eq.4), kc, 1, q, 12*ic, a, phi, g, c)
+        call check(st.eq.0 .and. all(a.ne.a) .and. all(phi.ne.phi) .and. all(g.ne.g) &
+             .and. all(c.ne.c), 'point on the triangle: NaN')
+      end do
+    end do
+    q(:, 1) = [0.3_dp, 0.25_dp, 1.0e-9_dp]
+    st = cpoint(x, kc, 1, q, 0, a, phi, g, c)
+    call check(st.eq.0 .and. all(abs(g).lt.1.0e3_dp), 'point 1e-9 off: status 0')
+    q(:, 1) = [0.0_dp, 0.0_dp, 200.0_dp]
+    st = cpoint(x, (0.0_dp, -8.0_dp), 1, q, 0, a, phi, g, c)
+    call check(st.eq.3, 'point, growing wave: status 3')
+    st = peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, c_null_ptr, c_null_ptr, 0, 1, &
+         [0.0_dp, 0.0_dp, 1.001_dp], 0, p)
+    call check(st.eq.2, 'plane wave: direction not a unit vector')
+    st = peakmom_eval_pw_curved(x, 0.0_dp, -2000.0_dp, 1, 1, 3, c_null_ptr, c_null_ptr, &
+         0, 1, [1.0_dp, 0.0_dp, 0.0_dp], 8, p)
+    call check(st.eq.3, 'plane wave, growing wave: status 3')
+
+! Finished
+    return
+  end subroutine guards
 
 end program test_curvedcb

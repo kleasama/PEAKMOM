@@ -6,6 +6,7 @@
 
 module pm_cnear
 ! Constants
+  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
   use pm_kinds, only: dp, pi4
 ! Interfaces
   use pm_shapes, only: pm_max_shapes, pm_shape_nodes
@@ -63,6 +64,19 @@ module pm_cnear
   integer, parameter :: newton = 4
 ! Step halvings of the nearest point when the metric is not positive definite.
   integer, parameter :: newton_halve = 6
+! Series (eq:cv-series) not used where |R^2 / R0^2 - 1| exceeds series_max at a sample of
+! T' (step 1 / series_grid): graded plain rule, n x n points per part, n >= graded_n
+! (kd band graded_kd).
+  real(dp), parameter :: series_max = 0.2_dp
+  integer, parameter :: series_grid = 4
+! Thin image T*: same where that number times (g11 + g22)^2 / det exceeds series_thin.
+  real(dp), parameter :: series_thin = 1.8_dp
+! Rotated source: same where |jd^2 / jd^2 (u0) - 1| exceeds rot_max (series of 1 / jd).
+  real(dp), parameter :: rot_max = 1.0_dp
+  real(dp), parameter :: graded_kd(4) = [2.0_dp, 4.0_dp, 8.0_dp, 12.0_dp]
+  integer, parameter :: graded_n(5) = [14, 16, 18, 22, 28]
+! Point on T': foot distance within on_tol sizes (grad phi loses 1e-6 at 1e-10 off T').
+  real(dp), parameter :: on_tol = 1.0e-10_dp
 ! Closest points of two quadratic maps: start grid step, Gauss-Newton steps.
   integer, parameter :: close_grid = 4, close_steps = 6
 ! Series terms (eq:cv-tq), one per column: group tg, power td of R0, powers ti of c3 and
@@ -110,7 +124,7 @@ module pm_cnear
 ! Degrees lo .. hi of M^d_ab per d; series level lv; grad: g'/R wanted; rot: n x f.
 ! Arrays over the nr rule points are on the heap: a small stack (1 MB) is enough.
   type pm_cnear_src
-    integer :: p = 0, nbf = 0, nr = 0, n1 = 0, n3 = 0, dg = 0, dk = 0, lv = 0
+    integer :: p = 0, nbf = 0, ng = 0, nr = 0, n1 = 0, n3 = 0, dg = 0, dk = 0, lv = 0
     logical :: grad = .false., rot = .false.
     complex(dp) :: k
     real(dp) :: c(3, 6), e(3, 2), gi(3), h(3, 3), c4(0:4)
@@ -260,6 +274,8 @@ contains
     n = min(max(nrem, 1), pm_cnear_rem_max)
     call pm_gauss_1d(n, g, gw, st)
     src%nr = n*n
+    d = 1 + count(abs(k)*sqrt(max(a11, a22, a11 + a22 - 2*a12)).gt.graded_kd)
+    src%ng = max(n, graded_n(d))
     allocate (src%ur(2, n*n), src%wr(n*n), src%yr(3, n*n), src%mv(nmp, n*n))
     q = 0
     do i = 1, n
@@ -1039,7 +1055,7 @@ contains
 ! Potentials at x (eq:cv-potl): a = int g f dS, phi = int g div f dS; grad: dphi = grad
 ! phi, cc = curl a.  ok false: metric not positive definite (x too far for the curvature).
 
-  pure subroutine pm_cnear_potentials(src, x, a, phi, dphi, cc, ok)
+  pure subroutine pm_cnear_potentials(src, x, a, phi, dphi, cc, ok, on)
     implicit none
 
 ! Parameters
@@ -1047,6 +1063,7 @@ contains
     real(dp), intent(in) :: x(3)
     complex(dp), intent(out) :: a(:, :), phi(:), dphi(:, :), cc(:, :)
     logical, intent(out) :: ok
+    logical, intent(out), optional :: on
 
 ! Local variables
     real(dp) :: u(2), y(3), j1(3), j2(3), d0(3), g11, g12, g22, b1, b2, det, w2
@@ -1064,7 +1081,7 @@ contains
     real(dp) :: p3(nrc, 0:4), p4(nrc, 0:2), ip(nrc, -1:6), wq(nrc, 4), gq(nrc, 2)
     real(dp) :: kq(nrc, 6), wgt
     real(dp) :: ar(4), ai(4), br(4), bi(4)
-    complex(dp) :: pm(nm), qm(nm), fac(ngroup), vd, ik, f(3), fd, yf(3), yd(3), kap
+    complex(dp) :: pm(nm), qm(nm), fac(ngroup), vd, ik, kap
     real(dp), parameter :: corner(2, 3) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
          0.0_dp, 1.0_dp], [2, 3])
     integer :: it, i, j, l, q, ia, ib, id, deg, n, grp, m, ngr, nt, nw, dw, nq, nv4, nh
@@ -1072,6 +1089,7 @@ contains
     logical :: cx
 
     ok = .false.
+    if (present(on)) on = .false.
     ik = cmplx(0.0_dp, 1.0_dp, dp)*src%k
     ! Nearest point: flat projection, then Newton steps (eq:cv-newton).
     dv = x - src%c(:, 1)
@@ -1102,7 +1120,10 @@ contains
           if (u(1) + u(2).gt.1) u = u/(u(1) + u(2))
           cycle
         end if
-        if (it.eq.0 .or. nh.ge.newton_halve) return
+        if (it.eq.0 .or. nh.ge.newton_halve) then
+          call graded_potentials(src, x, a, phi, dphi, cc, ok, on)
+          return
+        end if
         nh = nh + 1
         du = du/2
         u = up + du
@@ -1117,8 +1138,18 @@ contains
       end if
       it = it + 1
     end do
-    ok = .true.
     w2 = dot_product(d0, d0)
+    ok = .true.
+    ! Point on T': no value (NaN).
+    if (w2.le.on_tol**2*max(g11, g22) .and. &
+         min(u(1), u(2), 1 - u(1) - u(2)).ge.-on_tol) then
+      if (present(on)) on = .true.
+      a(:, 1:src%nbf) = ieee_value(0.0_dp, ieee_quiet_nan)
+      phi(1:src%nbf) = ieee_value(0.0_dp, ieee_quiet_nan)
+      dphi(:, 1:src%nbf) = ieee_value(0.0_dp, ieee_quiet_nan)
+      cc(:, 1:src%nbf) = ieee_value(0.0_dp, ieee_quiet_nan)
+      return
+    end if
     ! Cholesky factor (eq:cv-chol): s = L^T rho; rho1 = al s1 + be s2, rho2 = ga s2.
     l11 = sqrt(g11)
     l21 = g12/l11
@@ -1126,6 +1157,25 @@ contains
     al = 1/l11
     be = -l21/(l11*l22)
     ga = 1/l22
+    ! Size of the series on T' (a foot off the stationary point counts too).
+    e = 0
+    do i = 0, series_grid
+      do j = 0, series_grid - i
+        s1 = real(i, dp)/series_grid - u(1)
+        s2 = real(j, dp)/series_grid - u(2)
+        dv = d0 + s1*(j1 + s1*src%h(:, 1)/2 + s2*src%h(:, 2)) + s2*(j2 + s2*src%h(:, 3)/2)
+        e = max(e, abs(dot_product(dv, dv)/(w2 + (l11*s1 + l21*s2)**2 + &
+             (l22*s2)**2) - 1))
+        if (.not.src%rot) cycle
+        up = [s1, s2]
+        e = max(e, series_max/rot_max*abs(sq_jd(j1 + matmul(src%h(:, 1:2), up), &
+             j2 + matmul(src%h(:, 2:3), up))/sq_jd(j1, j2) - 1))
+      end do
+    end do
+    if (e.gt.series_max .or. e*(g11 + g22)**2.gt.series_thin*det) then
+      call graded_potentials(src, x, a, phi, dphi, cc, ok, on)
+      return
+    end if
     ! Image triangle T*.
     do l = 1, 3
       rr = corner(:, l) - u
@@ -1394,6 +1444,29 @@ contains
       return
     end if
 
+    call moment_potentials(src, x, pm, qm, a, phi, dphi, cc)
+
+! Finished
+    return
+  end subroutine pm_cnear_potentials
+
+
+!=========================================================================================
+! Potentials from the moments pm (g) and qm (g'/R) of the monomials of u, times 4 pi.
+
+  pure subroutine moment_potentials(src, x, pm, qm, a, phi, dphi, cc)
+    implicit none
+
+! Parameters
+    type(pm_cnear_src), intent(in) :: src
+    real(dp), intent(in) :: x(3)
+    complex(dp), intent(in) :: pm(:), qm(:)
+    complex(dp), intent(out) :: a(:, :), phi(:), dphi(:, :), cc(:, :)
+
+! Local variables
+    complex(dp) :: f(3), fd, yf(3), yd(3)
+    integer :: ib, i
+
     ! Potentials; grad g = -kappa D, D = y - x (eq:cv-grad).
     do ib = 1, src%nbf
       do i = 1, 3
@@ -1416,7 +1489,159 @@ contains
 
 ! Finished
     return
-  end subroutine pm_cnear_potentials
+  end subroutine moment_potentials
+
+
+!=========================================================================================
+! |a x b|^2.
+
+  pure real(dp) function sq_jd(a, b)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: a(3), b(3)
+
+    sq_jd = dot_product(a, a)*dot_product(b, b) - dot_product(a, b)**2
+
+! Finished
+    return
+  end function sq_jd
+
+
+!=========================================================================================
+! Potentials at x by a plain rule: T' split at its point u0 nearest to x, sinh maps of the
+! edge parameter and of the ray, ng x ng points per part.  Any map with jd > 0 on T'.
+
+  pure subroutine graded_potentials(src, x, a, phi, dphi, cc, ok, on)
+    implicit none
+
+! Parameters
+    type(pm_cnear_src), intent(in) :: src
+    real(dp), intent(in) :: x(3)
+    complex(dp), intent(out) :: a(:, :), phi(:), dphi(:, :), cc(:, :)
+    logical, intent(out) :: ok
+    logical, intent(inout), optional :: on
+
+! Local variables
+    integer, parameter :: mb = pm_max_bf, mg = pm_gauss_max_n
+    real(dp), parameter :: vt(2, 4) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, &
+         1.0_dp, 0.0_dp, 0.0_dp], [2, 4])
+    real(dp) :: g(mg), gw(mg), h, u0(2), va(2), ve(2), j1(3), j2(3), ta(3), te(3)
+    real(dp) :: el, t0, b, b0, b1, t, wt, det, ry(2), s, r, sr(mb, 10)
+    real(dp) :: si(mb, 10), w(mb, 4), wx(mb, 3), rq(mg), er(mg), ei(mg), gr, gi
+    real(dp) :: uy(2, mg), dy(3, mg), wq(nrc, 4), mv(nmp, mg), pu(0:wmax), pv(0:wmax)
+    real(dp) :: pr(nm + 2), pi(nm + 2), qr(nm + 2), qi(nm + 2)
+    complex(dp) :: c, kp
+    integer :: l, i, j, ia, ib, m, n, nv, st
+
+    ok = .true.
+    call pm_cnear_tri_dist(src%c, x, h, u0)
+    if (h.le.on_tol*norm2(src%e)) then
+      if (present(on)) on = .true.
+      a(:, 1:src%nbf) = ieee_value(0.0_dp, ieee_quiet_nan)
+      phi(1:src%nbf) = ieee_value(0.0_dp, ieee_quiet_nan)
+      dphi(:, 1:src%nbf) = ieee_value(0.0_dp, ieee_quiet_nan)
+      cc(:, 1:src%nbf) = ieee_value(0.0_dp, ieee_quiet_nan)
+      return
+    end if
+    nv = 4*((src%nbf + 3)/4)
+    call pm_gauss_1d(src%ng, g, gw, st)
+    j1 = src%c(:, 2) + 2*u0(1)*src%c(:, 4) + u0(2)*src%c(:, 5)
+    j2 = src%c(:, 3) + u0(1)*src%c(:, 5) + 2*u0(2)*src%c(:, 6)
+    sr(1:nv, :) = 0
+    si(1:nv, :) = 0
+    n = 4*((merge(src%n3, src%n1, src%grad) + 3)/4)
+    pr(1:n) = 0
+    pi(1:n) = 0
+    qr(1:n) = 0
+    qi(1:n) = 0
+    do l = 1, 3
+      va = vt(:, l) - u0
+      ve = vt(:, l + 1) - vt(:, l)
+      det = va(1)*ve(2) - va(2)*ve(1)
+      if (det.le.1.0e-12_dp) cycle
+      ! Edge parameter t: foot t0 and distance b of y(u0) in the tangent plane at u0.
+      ta = j1*va(1) + j2*va(2)
+      te = j1*ve(1) + j2*ve(2)
+      el = dot_product(te, te)
+      t0 = -dot_product(ta, te)/el
+      b = sqrt(max(dot_product(ta, ta)/el - t0*t0, 1.0e-20_dp))
+      b0 = asinh(-t0/b)
+      b1 = asinh((1 - t0)/b) - b0
+      do i = 1, src%ng
+        s = b0 + b1*g(i)
+        t = t0 + b*sinh(s)
+        ry = va + t*ve
+        r = h/norm2(ta + t*te)
+        wt = det*b1*gw(i)*b*cosh(s)
+        s = asinh(1/r)
+        do j = 1, src%ng
+          t = r*sinh(s*g(j))
+          uy(:, j) = u0 + t*ry
+          wq(j, 1) = wt*gw(j)*s*r*cosh(s*g(j))*t
+          dy(:, j) = src%c(:, 1) + uy(1, j)*(src%c(:, 2) + uy(1, j)*src%c(:, 4) + &
+               uy(2, j)*src%c(:, 5)) + uy(2, j)*(src%c(:, 3) + uy(2, j)*src%c(:, 6)) - x
+          rq(j) = norm2(dy(:, j))
+        end do
+        call pm_eik(src%k, rq, src%ng, er, ei)
+        do j = 1, src%ng
+          c = wq(j, 1)*cmplx(er(j), ei(j), dp)/rq(j)
+          kp = c*(cmplx(0.0_dp, 1.0_dp, dp)*src%k*rq(j) - 1)/rq(j)**2
+          wq(j, :) = [real(c), aimag(c), real(kp), aimag(kp)]
+        end do
+        if (.not.src%rot) then
+          ! Moments of the monomials of u.
+          do j = 1, src%ng
+            pu(0) = 1
+            pv(0) = 1
+            do ia = 1, src%dk
+              pu(ia) = pu(ia - 1)*uy(1, j)
+              pv(ia) = pv(ia - 1)*uy(2, j)
+            end do
+            do ib = 0, src%dk
+              do ia = 0, src%dk - ib
+                mv(mi(ia, ib), j) = pu(ia)*pv(ib)
+              end do
+            end do
+            mv(src%n3 + 1:, j) = 0
+          end do
+          call lane_sums(src%ng, n, src%grad, wq, mv(:, 1:src%ng), pr, pi, qr, qi)
+          cycle
+        end if
+        do j = 1, src%ng
+          call pm_crot_weights(src%c, src%p, nv, src%fm, uy(:, j), w)
+          sr(1:nv, 1:4) = sr(1:nv, 1:4) + wq(j, 1)*w(1:nv, :)
+          si(1:nv, 1:4) = si(1:nv, 1:4) + wq(j, 2)*w(1:nv, :)
+          if (.not.src%grad) cycle
+          gr = -wq(j, 3)
+          gi = -wq(j, 4)
+          do m = 1, 3
+            wx(1:nv, m) = dy(mod(m, 3) + 1, j)*w(1:nv, mod(m + 1, 3) + 1) - &
+                 dy(mod(m + 1, 3) + 1, j)*w(1:nv, mod(m, 3) + 1)
+            sr(1:nv, 4 + m) = sr(1:nv, 4 + m) + gr*dy(m, j)*w(1:nv, 4)
+            si(1:nv, 4 + m) = si(1:nv, 4 + m) + gi*dy(m, j)*w(1:nv, 4)
+          end do
+          sr(1:nv, 8:10) = sr(1:nv, 8:10) + gr*wx(1:nv, :)
+          si(1:nv, 8:10) = si(1:nv, 8:10) + gi*wx(1:nv, :)
+        end do
+      end do
+    end do
+    if (.not.src%rot) then
+      call moment_potentials(src, x, cmplx(pr, pi, dp), cmplx(qr, qi, dp), a, &
+           phi, dphi, cc)
+      return
+    end if
+    do ib = 1, src%nbf
+      a(:, ib) = cmplx(sr(ib, 1:3), si(ib, 1:3), dp)/pi4
+      phi(ib) = cmplx(sr(ib, 4), si(ib, 4), dp)/pi4
+      if (.not.src%grad) cycle
+      dphi(:, ib) = cmplx(sr(ib, 5:7), si(ib, 5:7), dp)/pi4
+      cc(:, ib) = cmplx(sr(ib, 8:10), si(ib, 8:10), dp)/pi4
+    end do
+
+! Finished
+    return
+  end subroutine graded_potentials
 
 
 !=========================================================================================

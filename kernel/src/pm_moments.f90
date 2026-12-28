@@ -30,6 +30,7 @@ module pm_moments
   public :: pm_mom_c
   public :: pm_mom_d
   public :: pm_snap
+  public :: snap_pair
   public :: pm_opts
   public :: pm_fast_order
   public :: pm_pair
@@ -42,6 +43,7 @@ module pm_moments
   public :: pm_mom_point
   public :: pm_mom_pw
   public :: opts_ok
+  public :: finite_block
   public :: far_ratio, far_sphere
   public :: pm_pair_order_max, pm_point_order_max
 

@@ -400,8 +400,8 @@ contains
 
 
 !=========================================================================================
-! Adds sinh centre cen, width wid, to lv if active and not within the width of an
-! existing centre (narrower stays).
+! Adds sinh centre cen, width wid, to lv if active and not within that width of a
+! narrower centre; takes out each wider centre that has cen within its own width.
 
   pure subroutine pm_near_center(lv, cen, wid)
     implicit none
@@ -411,21 +411,24 @@ contains
     real(dp), value :: cen, wid
 
 ! Local variables
-    integer :: i
+    integer :: i, n
 
-    if (.not.(wid.lt.active_ratio) .or. lv%nc.ge.max_centers) return
+    if (.not.(wid.lt.active_ratio)) return
     do i = 1, lv%nc
-      if (abs(cen - lv%cen(i)).le.max(wid, lv%wid(i))) then
-        if (wid.lt.lv%wid(i)) then
-          lv%cen(i) = cen
-          lv%wid(i) = wid
-        end if
-        return
-      end if
+      if (abs(cen - lv%cen(i)).le.wid .and. lv%wid(i).le.wid) return
     end do
-    lv%nc = lv%nc + 1
-    lv%cen(lv%nc) = cen
-    lv%wid(lv%nc) = wid
+    n = 0
+    do i = 1, lv%nc
+      if (abs(cen - lv%cen(i)).le.lv%wid(i)) cycle
+      n = n + 1
+      lv%cen(n) = lv%cen(i)
+      lv%wid(n) = lv%wid(i)
+    end do
+    lv%nc = n
+    if (n.ge.max_centers) return
+    lv%nc = n + 1
+    lv%cen(n + 1) = cen
+    lv%wid(n + 1) = wid
 
 ! Finished
     return
