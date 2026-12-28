@@ -33,7 +33,7 @@ jobs:
           done
       - run: python3 kernel/src/gen/tri_rules.py check
       # best result of the engine: far error (measured 6.6e-5)
-      - run: python3 benchmark/sphere/layered.py --geo curved --p 2 --levels 2 --max-far 1e-4 | tee reports/layered.md
+      - run: python3 benchmark/sphere/layered.py --geo curved --p 2 --levels 2 --max far=1e-4 | tee reports/layered.md
       - uses: actions/upload-artifact@v5
         if: always()
         with:
