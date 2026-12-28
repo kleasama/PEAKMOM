@@ -6,7 +6,8 @@
     { "name": "release", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
     { "name": "debug", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
     { "name": "coverage", "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "PM_COVERAGE": "ON" } }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "PM_COVERAGE": "ON",
+        "CMAKE_INSTALL_LIBDIR": { "type": "STRING", "value": "lib/multiarch" } } }
   ],
   "buildPresets": [
     { "name": "release", "configurePreset": "release" },
