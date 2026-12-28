@@ -1,5 +1,6 @@
 {
  "library": "peakmom.so",
+ "march": "sse2",
  "pairs": 20,
  "level": 2,
  "counts": {

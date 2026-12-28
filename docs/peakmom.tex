@@ -2511,7 +2511,7 @@ folder & script & purpose\\
 \code{gates} & \code{accuracy.py}, \code{truth.py} & The contract of Chapter~\ref{ch:accuracy}; its truth.\\
 & \code{accuracy\_curved.py}, \code{truth\_curved.py} & The same for the curved entries (Section~\ref{sec:cv-gate}).\\
 & \code{independent.py} & $L$ against the independent reference (nightly).\\
-& \code{instr.py}, \code{instr.c} & Callgrind counts (Table~\ref{tab:share}); baseline \code{instr.json}.\\
+& \code{instr.py}, \code{instr.c} & Callgrind counts (Table~\ref{tab:share}); baseline \code{instr.json}, SSE2 build only.\\
 & \code{bench.py} & Microseconds per pair by class.\\
 & \code{linecov.py} & Line coverage from gcov, include files too.\\
 & \code{skips.py} & Gate: only the named tests skip.\\
@@ -2566,7 +2566,8 @@ solve & \code{solve(Z,b)}: LU in place of $Z$ (\code{zgetrf}, \code{zgetrs}); ev
 peak memory & $Z$ + 64\,MB; forms with row stripes (Section~\ref{sec:impedance}): $Z$ + 0.1 to 0.4\,GB, fixed in $N$ (Table~\ref{tab:enginecost})\\
 input & \code{ValueError}: array too small, wrong type or order, index out of range, flat surface without tables where \code{pw}, \code{far}, \code{near}, \code{point} need them. No point, no direction or no triangle: empty result\\
 status & \code{RuntimeError} with the largest status of the pairs (Table~\ref{tab:status}); 99: no memory\\
-threads & \code{engine.threads(n)}: engine and OpenBLAS threads (NumPy, SciPy wheels or system) ($n=0$: all cores); each script prints both counts\\
+threads & \code{engine.threads(n)}: engine and OpenBLAS threads (NumPy, SciPy wheels or system); $n=0$: \code{OMP\_NUM\_THREADS} if set, else all cores; each script prints both counts. A count given to one call (\code{nthreads}) holds for that call\\
+OpenBLAS threads & $n$ in \code{solve} and in a \code{with engine.dense():} block (SVD, GMRES), 1 elsewhere: idle BLAS threads spin and slow other programs\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2579,7 +2580,7 @@ call & entries & result\\
 \midrule
 \code{flat}, \code{curved} & --- & surface: nodes, RT($p$) tables, unknowns (\code{rt.py})\\
 \code{block(Z,T,S,k,..)} & \code{tested\_pair}, \code{\_curved} & $Z[r_0+i,c_0+j]\mathrel{+}=\sum_o c_oB_o+c_{K}I_{4K}+c_{nK}I_{4nK}$\\
-\code{solve(Z,b)} & --- & $x$ of $Zx=b$; LU in place of $Z$\\
+\code{solve(Z,b)} & --- & $x$ of $Zx=b$; LU in place of $Z$, \code{nthreads} as for the entries\\
 \code{pw(S,k,d,rot)} & \code{pw\_moments}, \code{pw\_curved} & $\int\vc f_i e^{ik\hat{\vc d}\cdot\vc y}$ ($\hat{\vc n}\times\vc f_i$), $(N,3,n_d)$; triangle chunks $\le 64$\,MB, each thread owns whole unknowns\\
 \code{far(S,k,J,\^r)} & as \code{pw} & $\int\vc J e^{-ik\hat{\vc r}\cdot\vc y}$; 32 directions per task\\
 \code{near(S,k,J,x)} & \code{point\_moments}, \code{point\_curved} & $\vc A$, $\Phi$, $\nabla\Phi$, $\nabla\times\vc A$ of $\vc J$; $\lceil n_p/16\rceil\le 16$ points per task\\
@@ -3841,7 +3842,7 @@ cut, one-region & CPS & $3.1\cdot10^{-2}$ ($2.6\cdot10^{-3}$) & $1.9\cdot10^{-3}
 Peaks of $\kappa$: 2.85 is the first resonance of the outer sphere filled with region 0 ($k_0=2.744$; the inscribed mesh is
 smaller), PS only; 3.0 is the first resonance of the closed EFIE core ($0.6\,k_0\sqrt{2.5}=2.744$, $k_0=2.89$), each form. The cut
 puts the core halves in two regions and removes the core peak.
-\code{sphere/junction\_plots.py OUT [-{}-core ibc]} (matplotlib, 6\,min on 4 threads): geometry and mesh; bistatic RCS and its error;
+\code{sphere/junction\_plots.py OUT [-{}-core ibc]} (matplotlib, 4.5\,min on 4 threads): geometry and mesh; bistatic RCS and its error;
 convergence; near-field error maps; sweep of $k_0$; \code{table.json}.
 GIBC MFIE, CFIE at a junction edge: refused. Run: \code{python3 sphere/junction.py [-{}-core ibc] [-{}-core-ie
 CFIE] [-{}-ie PS] [-{}-curved -{}-p 2] [-{}-level 2] [-{}-uncut] [-{}-max far=2e-3]}.
@@ -4092,7 +4093,7 @@ radome $\varepsilon_r=3$, 4 threads & 8\,650 & 0.21 & 14.5 (99.5\,\%) & 10.3 & 0
 \end{table}
 Other Python: gmsh import, wire reference. Fill on 4 threads: 3.8 times faster.
 \code{-{}-png}: mesh (radome: back half), gain in the $xy$ and $xz$ planes (\code{plots.fig\_overview}).
-\code{yagi/plots.py OUT} (matplotlib, 3.5\,min on 4 threads): mesh and gap; gain cuts, strips against wire and radome;
+\code{yagi/plots.py OUT} (matplotlib, 1.5\,min on 4 threads): mesh and gap; gain cuts, strips against wire and radome;
 $|I(z)|$ per element, strips (flux through the cut $z$, 5-point Gauss per crossed triangle) against wire;
 $Z_{in}$ against $n$ (40--240) and $f/f_0$ (0.9--1.1, with $S_{11}$ to 50\,$\Omega$); near $E$ in the $xy$ and $xz$ planes
 (\code{Model.region}, \code{Model.fields}).

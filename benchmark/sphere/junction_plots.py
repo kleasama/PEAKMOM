@@ -24,6 +24,8 @@ IES = ('PMCHWT', 'PS', 'CPS')
 COLOUR = dict(PMCHWT='#257de0', PS='#f47230', CPS='#00b894')
 MARK = dict(PMCHWT='o', PS='s', CPS='^')
 CASES = ('uncut', 'cut', 'cut, one-region rows')
+SHOW = (('PMCHWT, uncut', ('uncut', 'PMCHWT')), ('PMCHWT = PS = CPS, cut', ('cut', 'PMCHWT')),       # near-field maps
+        ('PS one-region rows, cut', (CASES[2], 'PS')), ('CPS one-region rows, cut', (CASES[2], 'CPS')))
 W = mo.directions()[1]
 
 
@@ -31,6 +33,11 @@ class OneRegion(mo.Model):
     """PS and CPS keep the one-region rows on each face; a junction function takes the field row alone."""
     def _psmix(self, halves):
         pass
+
+
+def own(case, ie):
+    """True if (case, ie) is a system of its own: on the cut PS and CPS are the PMCHWT system (Eq. psmix)."""
+    return case != 'cut' or ie == 'PMCHWT'
 
 
 def solve(case, ie, **kw):
@@ -43,10 +50,10 @@ def table(meshes, core):
     for c, p, level in meshes:
         for case in CASES:
             for ie in IES[case == CASES[2]:]:
-                r = solve(case, ie, level=level, p=p, curved=c, core=core)
-                same = 'PMCHWT' if case == 'cut' else ie                 # the uncut form with the same rows
-                r['junc'] = far_error(r['F'], out['uncut', same, (c, p, level)]['F'], W) if case != 'uncut' else 0.0
-                out[case, ie, (c, p, level)] = r
+                if own(case, ie):
+                    r = solve(case, ie, level=level, p=p, curved=c, core=core)
+                    r['junc'] = far_error(r['F'], out['uncut', ie, (c, p, level)]['F'], W) if case != 'uncut' else 0.0
+                out[case, ie, (c, p, level)] = r                         # not own: the PMCHWT run before it
                 print('%-21s %-6s %-6s p %d level %d N %5d far %.3e junction term %.2e rec %.1e' % (
                     case, ie, 'curved' if c else 'flat', p, level, r['N'], r['far'], r['junc'], r['rec']), flush=True)
     return out
@@ -60,6 +67,9 @@ def sweep(k0s, core):
         ref = ju.reference(k0, core).far(d)
         for case in CASES:
             for ie in IES[case == CASES[2]:]:
+                if not own(case, ie):
+                    out.setdefault((case, ie), []).append(out[case, 'PMCHWT'][-1])
+                    continue
                 m = ju.build(k0, 2, core=core, ie=ie, cut=case != 'uncut',
                              model=OneRegion if case == CASES[2] else mo.Model)
                 Z, b = m.fill(), m.rhs([ju.PW])
@@ -67,7 +77,8 @@ def sweep(k0s, core):
                 Z, b = Z*s[:, None], b*s
                 q = 1/np.linalg.norm(Z, axis=0)
                 Z = Z*q
-                sv = np.linalg.svd(Z, compute_uv=False)
+                with en.dense():
+                    sv = np.linalg.svd(Z, compute_uv=False)
                 F = m.far(q*en.solve(Z, b), d)
                 out.setdefault((case, ie), []).append((k0, far_error(F, ref, W), sv[0]/sv[-1]))
     return {k: np.array(v) for k, v in out.items()}
@@ -110,28 +121,33 @@ def cuts(n=181):
     return np.degrees(t), dict(E=np.stack([np.sin(t), z, np.cos(t)], 1), H=np.stack([z, np.sin(t), np.cos(t)], 1))
 
 
-def fig_rcs(runs, ref, width=18):
-    """Bistatic RCS of the series and the cut MoM; error |F - F_series|/max|F_series| of each form and case."""
+def rcs_data(runs, ref):
+    """{plane: (series F, {(case, ie): F})} in the directions of cuts, each system once."""
+    return {pl: (ref.far(d), {k: r['model'].far(r['x'], d) for k, r in runs.items() if own(*k)})
+            for pl, d in cuts()[1].items()}
+
+
+def fig_rcs(data, width=18):
+    """Bistatic RCS of the series and the cut MoM; error |F - F_series|/max|F_series| of each form and case; data:
+    rcs_data."""
     from matplotlib.figure import Figure
-    ang, D = cuts()
+    ang, _ = cuts()
     db = lambda F: 10*np.log10(rcs(F))
     fig = Figure(figsize=(width, 7.5*width/18))
     axs = fig.subplots(2, 4, sharex=True)
-    for i, (pl, d) in enumerate(D.items()):
-        R = ref.far(d)
+    for i, (pl, (R, F)) in enumerate(data.items()):
         a = axs[i, 0]
         a.plot(ang, db(R), color='#191919', lw=3, alpha=0.35, label='series')
         for ie, ls in zip(IES, ('-', '--', ':')):
-            r = runs['cut', ie]
-            a.plot(ang, db(r['model'].far(r['x'], d)), ls, color=COLOUR[ie], lw=1.8, label=f'{ie}, cut')
+            a.plot(ang, db(F['cut', 'PMCHWT']), ls, color=COLOUR[ie], lw=1.8, label=f'{ie}, cut')
         a.set(ylabel=f"{pl}-plane ({'xz' if pl == 'E' else 'yz'}): RCS [dBsm]", title='bistatic RCS')
         a.legend(fontsize=8)
         for j, case in enumerate(CASES):
             a = axs[i, 1 + j]
             for ie, lw, ls in zip(IES, (4, 2.2, 1.4), ('-', '-', '--')):
-                if (case, ie) in runs:
-                    r = runs[case, ie]
-                    e = np.linalg.norm(r['model'].far(r['x'], d) - R, axis=1)/np.linalg.norm(R, axis=1).max()
+                key = (case, ie if own(case, ie) else 'PMCHWT')
+                if key in F:
+                    e = np.linalg.norm(F[key] - R, axis=1)/np.linalg.norm(R, axis=1).max()
                     a.semilogy(ang, np.maximum(e, 1e-7), ls, color=COLOUR[ie], lw=lw, label=ie)
             a.set(title=f'error to the series: {case}', ylim=(1e-5, 3e-2))
             a.legend(fontsize=8)
@@ -165,40 +181,50 @@ def fig_convergence(res, width=None):
                   title=('error to the series' if i == 0 else 'junction term: cut to uncut')
                   + f"\n{'curved' if c else 'flat'}, p = {p}")
             a.grid(alpha=0.25, which='both')
-            a.legend(fontsize=7)
-    fig.tight_layout()
+    fig.legend(*axs[0, 0].get_legend_handles_labels(), loc='lower center', ncol=4, fontsize=8)
+    fig.tight_layout(rect=(0, 0.12, 1, 1))
     return fig
 
 
-def near(r, ref, pts):
-    """E of the model and of the series at points (nan inside the core and near a surface)."""
+def near(r, pts, ok):
+    """E of the run r at the points ok, else nan."""
     m, R = r['model'], np.linalg.norm(pts, axis=1)
-    ok = (R > 0.6 + 0.02) & (np.abs(R - 1) > 0.02) & ((R > 1) | (np.abs(pts[:, 2]) > 0.015))
-    E, S = np.full((2,) + pts.shape, np.nan, complex)
+    E = np.full(pts.shape, np.nan, complex)
     reg = np.where(R > 1, 0, np.where(pts[:, 2] > 0, 1, 2) if len(m.k) > 2 else 1)
     for g in np.unique(reg[ok]):
         s = ok & (reg == g)
         E[s] = m.fields(r['x'], pts[s], g, (ju.PW,) if g == 0 else ())[0]
-    S[ok] = ref.fields(pts[ok])[0]
-    return E, S
+    return E
 
 
-def fig_near(runs, ref, n, width=22):
-    """|E| of the series and the error of the forms in the plane y = 0.01 and just above the cut (z = 0.03)."""
-    from matplotlib.figure import Figure
+def near_data(runs, ref, n):
+    """Axis (n,) and per plane (title, y label, E of the series, E of the runs SHOW) on n x n points, nan inside the
+    core and near a surface: the plane y = 0.01 and just above the cut (z = 0.03)."""
     a = np.linspace(-1.4, 1.4, n)
     A, B = np.meshgrid(a, a)
-    planes = (('xz plane, y = 0.01', 'z', np.stack([A, 0.01 + 0*A, B], -1)),
-              ('z = 0.03, above the cut', 'y', np.stack([A, B, 0.03 + 0*A], -1)))
-    show = (('PMCHWT, uncut', ('uncut', 'PMCHWT')), ('PMCHWT = PS = CPS, cut', ('cut', 'PS')),
-            ('PS one-region rows, cut', (CASES[2], 'PS')), ('CPS one-region rows, cut', (CASES[2], 'CPS')))
+    out = []
+    for nm, yl, x in (('xz plane, y = 0.01', 'z', (A, 0.01 + 0*A, B)),
+                      ('z = 0.03, above the cut', 'y', (A, B, 0.03 + 0*A))):
+        pts = np.stack(x, -1).reshape(-1, 3)
+        R = np.linalg.norm(pts, axis=1)
+        ok = (R > 0.6 + 0.02) & (np.abs(R - 1) > 0.02) & ((R > 1) | (np.abs(pts[:, 2]) > 0.015))
+        S = np.full(pts.shape, np.nan, complex)
+        S[ok] = ref.fields(pts[ok])[0]
+        out.append((nm, yl, S, [near(runs[key], pts, ok) for _, key in SHOW]))
+    return a, out
+
+
+def fig_near(data, width=22):
+    """|E| of the series and the error of the forms in two planes; data: near_data."""
+    from matplotlib.figure import Figure
+    a, planes = data
+    A, B = np.meshgrid(a, a)
     fig = Figure(figsize=(width, 8.4*width/22))
     axs = fig.subplots(2, 5)
     t = np.linspace(0, 2*np.pi, 200)
-    for i, (nm, yl, pts) in enumerate(planes):
-        for j, (ttl, key) in enumerate(show):
-            E, S = near(runs[key], ref, pts.reshape(-1, 3))
-            s = np.linalg.norm(S, axis=1)
+    for i, (nm, yl, S, forms) in enumerate(planes):
+        s = np.linalg.norm(S, axis=1)
+        for j, ((ttl, _), E) in enumerate(zip(SHOW, forms)):
             if j == 0:
                 im = axs[i, 0].pcolormesh(A, B, s.reshape(A.shape), cmap='Blues', shading='auto', rasterized=True)
                 axs[i, 0].set_title(f'|E| series, {nm}')
@@ -239,8 +265,8 @@ def fig_sweep(sw, width=15):
     return fig
 
 
-def document(R, res, runs, ref, sw, n):
-    """Report: the table res, runs of the finest curved mesh, sweep sw, near fields on n x n points."""
+def document(R, res, runs, sw, far, maps):
+    """Report: the table res, runs of the finest curved mesh, sweep sw, rcs_data far, near_data maps."""
     r, plain = runs['cut', 'PMCHWT'], runs['uncut', 'PMCHWT']
     for k, v in (('far error, cut', f"{r['far']:.1e}"), ('far error, uncut', f"{plain['far']:.1e}"),
                  ('junction term', f"{r['junc']:.1e}"), ('unknowns, cut', r['N'])):
@@ -256,10 +282,10 @@ def document(R, res, runs, ref, sw, n):
               f"{q['rec']:.1e}") for (c, ie, m), q in res.items()],
             'Far error: to the series; junction term: cut to uncut with the same rows (relative L2)')
     R.figure(fig_convergence(res, 13), 'Convergence with the mesh level')
-    R.figure(fig_rcs(runs, ref, 13), 'Bistatic RCS and error of each form')
-    R.figure(fig_near(runs, ref, n, 16), 'Near electric field of the series and error of each form')
+    R.figure(fig_rcs(far, 13), 'Bistatic RCS and error of each form')
+    R.figure(fig_near(maps, 16), 'Near electric field of the series and error of each form')
     R.figure(fig_sweep(sw, 10), 'Wavenumber sweep, flat p = 1, level 2')
-    R.runtime([(f'{ie}, {c}', q['N'], q['times']) for (c, ie), q in runs.items()])
+    R.runtime([(f'{ie}, {c}', q['N'], q['times']) for (c, ie), q in runs.items() if own(c, ie)])
 
 
 def main(argv=None):
@@ -277,9 +303,9 @@ def main(argv=None):
     runs = {k[:2]: r for k, r in res.items() if k[2] == (1, 2, top)}
     ref = ju.reference(core=a.core)
     sw = sweep((2.7, 2.8) if a.fast else np.round(np.arange(2.0, 3.301, 0.05), 3), a.core)
-    n = 21 if a.fast else 141
-    for name, fig in dict(mesh=fig_mesh(runs['cut', 'PMCHWT'], 0.6), rcs=fig_rcs(runs, ref),
-                          convergence=fig_convergence(res), near=fig_near(runs, ref, n), sweep=fig_sweep(sw)).items():
+    far, maps = rcs_data(runs, ref), near_data(runs, ref, 21 if a.fast else 141)
+    for name, fig in dict(mesh=fig_mesh(runs['cut', 'PMCHWT'], 0.6), rcs=fig_rcs(far),
+                          convergence=fig_convergence(res), near=fig_near(maps), sweep=fig_sweep(sw)).items():
         fig.savefig(os.path.join(a.out, name + '.png'), dpi=130)
     with open(os.path.join(a.out, 'table.json'), 'w') as f:
         json.dump([dict(case=c, ie=ie, curved=bool(m[0]), p=m[1], level=m[2], N=r['N'], far=r['far'],
@@ -288,7 +314,7 @@ def main(argv=None):
                      for v in s.tolist()],
                   f, indent=0)
     if R:
-        document(R, res, runs, ref, sw, n)
+        document(R, res, runs, sw, far, maps)
         R.write()
     print('\n'.join(sorted(f for f in os.listdir(a.out) if f.endswith('.png'))))
     return 0

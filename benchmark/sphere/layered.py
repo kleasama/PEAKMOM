@@ -160,18 +160,21 @@ class LayeredSphere:
         far = [np.linalg.norm(pts - s.r0, axis=1) > 0.1*self.radii[-1] for s in self.sources if hasattr(s, 'r0')]
         return pts[np.all(far, 0)] if far else pts
 
-    def run(self, threads=0):
-        """Errors of the far field (relative L2 over the sphere) and of E at the probes (max over max; probes
-        where the series is not converged are left out)."""
+    def exact(self):
+        """Series values of run: far field on mo.directions(), probes where the series is converged, E there.  They do
+        not depend on the mesh, p or the equation."""
+        ref, pts = self.reference(), self.probes()
+        pts = pts[ref.tail(pts) <= se.TAIL]              # a source in a thin layer: no converged series there
+        return ref.far(mo.directions()[0]), pts, ref.fields(pts)[0]
+
+    def run(self, threads=0, exact=None):
+        """Errors of the far field (relative L2 over the sphere) and of E at the probes (max over max); exact: result
+        of exact() for equal layers, media and sources (None: computed here; not in the times)."""
+        Fr, pts, Er = exact or self.exact()
         m, x, t = self.last = self.solve(threads)            # kept for a report
         t0 = time.perf_counter()
-        ref = self.reference()
         d, w = mo.directions()
-        F, Fr = m.far(x, d, 0, self.spec['order'], threads), ref.far(d)
-        far = se.far_error(F, Fr, w)
-        pts = self.probes()
-        pts = pts[ref.tail(pts) <= se.TAIL]              # a source in a thin layer: no converged series there
-        Er = ref.fields(pts)[0]
+        far = se.far_error(m.far(x, d, 0, self.spec['order'], threads), Fr, w)
         E = self.fields(m, x, pts, threads)
         near = np.abs(E - Er).max()/np.abs(Er).max() if len(pts) else np.nan
         return dict(geo=self.spec['geo'], p=self.spec['p'], core=self.core or '-', form=self.spec['form'],
@@ -247,7 +250,7 @@ def main(argv=None):
                   layers=[dict(x, level=int(lv)) if lv else x for x in spec['layers']]), a.mesh)
         return 0
     R = cli.start(a, argv, 'layered', 'Layered sphere against the exact series')
-    res = []
+    res, exact = [], None
     cli.header(('geo', 'p', 'core', 'form', 'N', 'far err', 'near err', 'fill s', 'rhs s', 'solve s'))
     for g in (a.geo or spec['geo']).split(','):
         for p in map(int, (a.p or str(spec['p'])).split(',')):
@@ -257,7 +260,8 @@ def main(argv=None):
                     if lv is not None:
                         s['layers'] = [dict(x, level=int(lv)) for x in spec['layers']]
                     ls = LayeredSphere(s)
-                    r = ls.run(a.threads)
+                    exact = exact or ls.exact()              # one series for all runs
+                    r = ls.run(a.threads, exact)
                     res.append(r)
                     cli.row((g, p, r['core'], form, r['N'], f"{r['far']:.2e}", f"{r['near']:.2e}",
                              *(f"{r['times'][s]:.2f}" for s in ('fill', 'rhs', 'solve'))))

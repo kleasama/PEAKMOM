@@ -5,6 +5,7 @@ import numpy as np
 
 ETA0 = 376.730313668
 K = 2*np.pi
+CHUNK = 32           # test halves per block of z
 
 
 class Wires:
@@ -31,23 +32,27 @@ class Wires:
         self.N = len(half)//2
 
     def z(self, k=K):
-        """Impedance matrix (N, N)."""
-        a, same = self.a, self.wire[:, None] == self.wire[None]
-        d2 = np.where(same, a*a, (self.x[self.wire][:, None] - self.x[self.wire][None])**2)
-        R = np.sqrt((self.zq[:, None, :, None] - self.zq[None, :, None])**2 + d2[:, :, None, None])
+        """Impedance matrix (N, N), by rows of CHUNK halves (memory)."""
+        s = np.concatenate([self._rows(slice(i, i + CHUNK), k) for i in range(0, 2*self.N, CHUNK)])
+        return -1j*k*ETA0*s.reshape(self.N, 2, self.N, 2).sum((1, 3))
+
+    def _rows(self, o, k):
+        """Moments (Ho, Hs) of the test halves o (slice) and all source halves."""
+        a, same, zq, w = self.a, self.wire[o, None] == self.wire[None], self.zq[o], self.w[o]
+        d2 = np.where(same, a*a, (self.x[self.wire][o, None] - self.x[self.wire][None])**2)
+        R = np.sqrt((zq[:, None, :, None] - self.zq[None, :, None])**2 + d2[:, :, None, None])
         G = (np.exp(1j*k*R) - same[:, :, None, None])/(4*np.pi*R)       # same wire: static part removed
         Af = np.einsum('opts,ps->opt', G*self.w[None, :, None, :], self.f)   # int f_s G ds   (Ho, Hs, nq_t)
         Ad = np.einsum('opts,ps->opt', G*self.w[None, :, None, :], np.ones_like(self.f))*self.d[None, :, None]
-        u0 = self.z0[None, :, None] - self.zq[:, None]                    # (Ho, Hs, nq_t)
-        u1 = self.z1[None, :, None] - self.zq[:, None]
+        u0 = self.z0[None, :, None] - zq[:, None]                    # (Ho, Hs, nq_t)
+        u1 = self.z1[None, :, None] - zq[:, None]
         I0 = (np.arcsinh(u1/a) - np.arcsinh(u0/a))/(4*np.pi)
         I1 = (np.sqrt(u1**2 + a*a) - np.sqrt(u0**2 + a*a))/(4*np.pi)
         h = self.h[None, :, None]
         fz = np.where(self.rise[None, :, None], (-u0*I0 + I1)/h, (u1*I0 - I1)/h)
         Af = Af + same[:, :, None]*fz
         Ad = Ad + same[:, :, None]*self.d[None, :, None]*I0
-        s = np.einsum('ot,opt->op', self.w*self.f, Af) - np.einsum('ot,opt->op', self.w*self.d[:, None], Ad)/k**2
-        return -1j*k*ETA0*s.reshape(self.N, 2, self.N, 2).sum((1, 3))
+        return np.einsum('ot,opt->op', w*self.f[o], Af) - np.einsum('ot,opt->op', w*self.d[o, None], Ad)/k**2
 
     def solve(self, ports, k=K):
         """Port admittance Y (P, P) (1 V at port p, others shorted) and node currents X (N, P)."""

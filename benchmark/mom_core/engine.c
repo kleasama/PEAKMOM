@@ -71,11 +71,13 @@ static cplx cx(double re, double im) {
   return z;
 }
 
-static void set_threads(int threads) {
+/* Threads of one call: threads, or the count of pmb_threads if threads <= 0. */
+static int team(int threads) {
 #ifdef _OPENMP
-  if (threads > 0) omp_set_num_threads(threads);
+  return threads > 0 ? threads : omp_get_max_threads();
 #else
   (void)threads;
+  return 1;
 #endif
 }
 
@@ -188,12 +190,12 @@ BENCH int pmb_block(const pmb_lib *lib, const pmb_surf *T, const pmb_surf *S, do
   cplx *w = malloc(rows * row * sizeof(cplx));
   int ncol = 0, *cp = NULL, *ce = NULL;
   if (!w || col_index(ns, nbs, S->dof, &ncol, &cp, &ce)) status = NOMEM;
-  set_threads(threads);
+  threads = team(threads);
   for (int t0 = 0; t0 < nt && !status; t0 += rows) {
     const int nr = t0 + rows > nt ? nt - t0 : rows;
     double w0 = now();
 #ifdef _OPENMP
-#pragma omp parallel reduction(max : status)
+#pragma omp parallel num_threads(threads) reduction(max : status)
 #endif
     {
       cplx *blk = malloc((size_t)4 * nb * sizeof(cplx)); /* one pair: L, nL, K, nK, then i4K, i4nK */
@@ -214,7 +216,7 @@ BENCH int pmb_block(const pmb_lib *lib, const pmb_surf *T, const pmb_surf *S, do
     double w1 = now();
     /* Each thread owns whole columns of Z and adds rows t, then sources s, in serial order. */
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic, 8)
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 8)
 #endif
     for (int col = 0; col < ncol; col++) {
       cplx *zc = z + (size_t)r0 + (size_t)ld * (size_t)(c0 + col);
@@ -271,7 +273,7 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, int nreg, const double
   const int nbf = S->nbf, nb = nbf * nbf, no = 1 + n2; /* no: outputs z, z2 */
   const size_t npc = (size_t)ncls * ncls * no; /* coefficient sets of a region */
   int status = 0;
-  set_threads(threads);
+  threads = team(threads);
   sec[0] = sec[1] = 0;
   for (int r = 0; r < nreg && !status; r++) {
     const pmb_slots *R = sl + r;
@@ -313,7 +315,7 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, int nreg, const double
       const int nr = g1 - g0, gs = g[g0], nrs = g[g1] - gs;
       double w0 = now();
 #ifdef _OPENMP
-#pragma omp parallel reduction(max : status)
+#pragma omp parallel num_threads(threads) reduction(max : status)
 #endif
       {
         cplx *bq = malloc((size_t)4 * nb * sizeof(cplx)); /* one pair: L, nL, K, nK, then i4K, i4nK */
@@ -347,7 +349,7 @@ BENCH int pmb_fill(const pmb_lib *lib, const pmb_surf *S, int nreg, const double
       double w1 = now();
       /* Each thread owns whole columns of Z and adds groups a, b, then slots i, j, in serial order. */
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic, 8)
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 8)
 #endif
       for (int col = 0; col < ncol; col++) {
         cplx *zc = z + (size_t)ld * (size_t)col;
@@ -416,9 +418,9 @@ static void lu_solve(const pmb_lu *f, const cplx *y, size_t sy, cplx *x, size_t 
 /* b (ld, nrhs) = G^-1 b in place; threads take columns.  0 or NOMEM. */
 BENCH int pmb_gsolve(const pmb_lu *f, int nrhs, cplx *b, long ld, int threads) {
   int status = 0;
-  set_threads(threads);
+  threads = team(threads);
 #ifdef _OPENMP
-#pragma omp parallel reduction(max : status)
+#pragma omp parallel num_threads(threads) reduction(max : status)
 #endif
   {
     cplx *w = malloc((size_t)f->n * sizeof(cplx));
@@ -441,9 +443,9 @@ BENCH int pmb_project(const pmb_lu *f, const int *xp, const int *xi, const doubl
                       const int *off, const double *c, int threads) {
   const int n = f->n, blk = 16;
   int status = 0;
-  set_threads(threads);
+  threads = team(threads);
 #ifdef _OPENMP
-#pragma omp parallel reduction(max : status)
+#pragma omp parallel num_threads(threads) reduction(max : status)
 #endif
   {
     cplx *w = malloc((size_t)n * (blk + 2) * sizeof(cplx));
@@ -587,12 +589,12 @@ static int by_unknown(const pmb_lib *lib, const pmb_surf *S, double kre, double 
   int status = 0, ncol = 0, *cp = NULL, *ce = NULL;
   cplx *buf = malloc((size_t)tc * per * sizeof(cplx));
   if (!buf || col_index(S->nt, nbf, S->dof, &ncol, &cp, &ce)) status = NOMEM;
-  set_threads(threads);
+  threads = team(threads);
   for (int f = 0; f < nf; f++) memset(out[f], 0, (size_t)n * ncomp(f) * nq * sizeof(cplx));
   for (int t0 = 0; t0 < S->nt && !status; t0 += tc) {
     const int nc = t0 + tc > S->nt ? S->nt - t0 : tc;
 #ifdef _OPENMP
-#pragma omp parallel reduction(max : status)
+#pragma omp parallel num_threads(threads) reduction(max : status)
 #endif
     {
       cplx *work = malloc((size_t)ntmp(nf) * m * nq * sizeof(cplx));
@@ -607,7 +609,7 @@ static int by_unknown(const pmb_lib *lib, const pmb_surf *S, double kre, double 
     }
     if (status) break;
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic, 16)
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 16)
 #endif
     for (int col = 0; col < ncol; col++)
       for (int x = cp[col]; x < cp[col + 1]; x++) {
@@ -638,10 +640,10 @@ static int by_current(const pmb_lib *lib, const pmb_surf *S, double kre, double 
   const int nbf = S->nbf, m = nmono(S->p), nblk = (nq + blk - 1) / blk;
   const size_t v3 = (size_t)3 * nbf * blk, per = nval(nf) * nbf * blk;
   int status = 0;
-  set_threads(threads);
+  threads = team(threads);
   for (int f = 0; f < nf; f++) memset(out[f], 0, (size_t)ncomp(f) * ncur * nq * sizeof(cplx));
 #ifdef _OPENMP
-#pragma omp parallel reduction(max : status)
+#pragma omp parallel num_threads(threads) reduction(max : status)
 #endif
   {
     cplx *buf = malloc((per + (size_t)ntmp(nf) * m * blk) * sizeof(cplx));
@@ -713,11 +715,14 @@ BENCH int pmb_point(const pmb_lib *lib, const pmb_surf *S, double kre, double ki
   return by_unknown(lib, S, kre, kim, rot, 4, np, pts, order, n, out, threads);
 }
 
-/* Sets the threads of the next parallel regions (threads <= 0: all cores); returns them, 1 without
-   OpenMP. */
+/* Sets the threads of the next calls (0: the count at the start, OMP_NUM_THREADS or all cores; < 0: no
+   change); returns them, 1 without OpenMP. */
 BENCH int pmb_threads(int threads) {
 #ifdef _OPENMP
-  set_threads(threads > 0 ? threads : omp_get_num_procs());
+  static int start = 0;
+  if (!start) start = omp_get_max_threads();
+  if (threads < 0) return omp_get_max_threads();
+  omp_set_num_threads(threads ? threads : start);
   int n = 1;
 #pragma omp parallel
 #pragma omp single

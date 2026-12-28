@@ -25,7 +25,7 @@ def parser(doc, name, png=None):
     help text png is given."""
     ap = argparse.ArgumentParser(description=doc.splitlines()[0])
     ap.add_argument('--order', type=int, default=0, help='0 frozen orders, -1 fast preset')
-    ap.add_argument('--threads', type=int, default=0, help='engine and solve threads (0: all)')
+    ap.add_argument('--threads', type=int, default=0, help='engine and solve threads (0: OMP_NUM_THREADS or all cores)')
     ap.add_argument('--json', help='write results to this file')
     ap.add_argument('--max', type=limit, action='append', default=[], metavar='KEY=LIMIT',
                     help='exit 1 when the result KEY of a run is above LIMIT (repeatable)')

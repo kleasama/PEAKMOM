@@ -6,12 +6,17 @@ near fields.  The engine calls the library entries in threads; Python only orche
     solve(Z, b)                            x of Z x = b, LU in place of Z
     fields(S, k, eta, J, M, pts)           E, H of the currents J, M at points off S
 """
+import contextlib
 import ctypes as ct
 import os
 import re
 import sys
 
 import numpy as np
+try:                                               # here: not in the time of the first solve
+    from scipy.linalg import lapack
+except ImportError:                                # pragma: no cover
+    lapack = None
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, os.pardir, os.pardir, 'kernel'), HERE]
@@ -96,17 +101,33 @@ def _openblas():
 
 
 def threads(n=0):
-    """Threads of the engine (OpenMP) and of the dense solve (OpenBLAS of the wheels or the system): n > 0 sets them,
-    0 takes all cores.  Returns the count."""
-    t = LIB.pmb_threads(_I(n))
+    """Threads of the engine (OpenMP) and of solve (OpenBLAS of the wheels or the system) until the next call: n > 0,
+    or 0: OMP_NUM_THREADS if it is set, else all cores.  Other BLAS calls get 1 thread, but in a dense() block.
+    Returns the count."""
+    t = LIB.pmb_threads(_I(max(n, 0)))
     for _, _, put in _openblas():
-        put(t)
+        put(1)
     return t
 
 
+@contextlib.contextmanager
+def dense(n=0):
+    """OpenBLAS with n threads (0: as the engine) in the block: LU, SVD, GMRES of a large matrix."""
+    lib = _openblas()
+    old, t = [get() for _, get, _ in lib], n if n > 0 else LIB.pmb_threads(_I(-1))
+    for _, _, put in lib:
+        put(t)
+    try:
+        yield
+    finally:
+        for (_, _, put), t in zip(lib, old):
+            put(t)
+
+
 def blas():
-    """{'numpy': threads, 'scipy': threads} or {'system': threads} of OpenBLAS; empty for another BLAS."""
-    return {name: get() for name, get, _ in _openblas()}
+    """{'numpy': threads, 'scipy': threads} or {'system': threads} of OpenBLAS in solve; empty for another BLAS."""
+    with dense():
+        return {name: get() for name, get, _ in _openblas()}
 
 
 def thread_note(n=0):
@@ -117,19 +138,19 @@ def thread_note(n=0):
     return f'threads: engine {t}, ' + (lib or 'BLAS unknown (set its own variable)')
 
 
-def solve(Z, b):
+def solve(Z, b, nthreads=0):
     """x of Z x = b (b: (N,) or (N, m)) by LU in place of Z: Z is lost, peak memory stays Z.  Z complex,
     Fortran order (as fill makes it).  Without SciPy: a NumPy copy (peak 2 Z)."""
-    try:
-        from scipy.linalg import lapack
-    except ImportError:                            # pragma: no cover
-        return np.linalg.solve(Z, b)
+    if lapack is None:                             # pragma: no cover
+        with dense(nthreads):
+            return np.linalg.solve(Z, b)
     if not (Z.flags.f_contiguous and Z.dtype == complex):
         raise ValueError('Z must be complex, Fortran order')
-    lu, piv, info = lapack.zgetrf(Z, overwrite_a=1)
-    if info:
-        raise np.linalg.LinAlgError(f'zgetrf info {info}')
-    return lapack.zgetrs(lu, piv, np.asarray(b, complex))[0]
+    with dense(nthreads):
+        lu, piv, info = lapack.zgetrf(Z, overwrite_a=1)
+        if info:
+            raise np.linalg.LinAlgError(f'zgetrf info {info}')
+        return lapack.zgetrs(lu, piv, np.asarray(b, complex))[0]
 
 
 def _check(st, what):
