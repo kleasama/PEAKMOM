@@ -35,7 +35,7 @@ def draw(ax, parts, cut=None, alpha=0.7, legend=True):
     polys, cols, handles, count = [], [], [], []
     for i, part in enumerate(parts):
         S, label = part[:2]
-        keep = np.ones(S.nt, bool) if len(part) < 3 else np.asarray(part[2], bool)
+        keep = np.ones(S.nt, bool) if len(part) < 3 else np.array(part[2], bool)
         P = polygons(S)
         if cut is not None:
             keep &= P.mean(1) @ np.asarray(cut, float) <= 0

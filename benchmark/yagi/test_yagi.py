@@ -68,12 +68,14 @@ class Yagi(unittest.TestCase):
         cls.r = ya.run(160, ref=True, threads=0)
 
     def test_checks(self):
-        """Six gates of yagi.checks (thin-wire reference); lossless power balance (1e-10)."""
+        """Six gates of yagi.checks (thin-wire reference); lossless power balance (1e-10);
+        S11 in dB: 1 - |S11|^2 = 4 z0 R/|Z_in + z0|^2."""
         r, rows = self.r, ya.checks(self.r)
         self.assertEqual(len(rows), 6)
         for name, v, lim in rows:
             self.assertLess(v, lim, name)
         self.assertLess(abs(r['power'] - 1), 1e-10)
+        self.assertAlmostEqual(1 - 10**(r['s11']/10), 200*r['zin'].real/abs(r['zin'] + 50)**2, 12)
         self.assertGreater(r['fb'], 10)                                    # a working reflector
 
     def test_load(self):

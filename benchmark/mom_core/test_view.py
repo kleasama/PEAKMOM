@@ -35,6 +35,7 @@ class View(unittest.TestCase):
         S = en.flat(P, T, 1)
         up = P[T].mean(1)[:, 2] > 0
         self.assertEqual(view.draw(ax, [(S, 'top', up), (S, 'rest', ~up)]), [up.sum(), (~up).sum()])
+        self.assertEqual(view.draw(ax, [(S, 'top', up), (S, 'rest', ~up)], cut=(0, 0, 1)), [0, (~up).sum()])
         m = mo.Model(1.0, [(1, 1), (2, 1)])
         m.add(S, [mo.Face('PEN', 0, 1), mo.Face('PEC', 0, 1)], up.astype(int))
         self.assertEqual(view.draw(ax, m), [(~up).sum(), up.sum()])
