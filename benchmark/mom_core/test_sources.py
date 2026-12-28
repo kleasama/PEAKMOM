@@ -1,10 +1,12 @@
 """Sources: plane-wave frame, dipoles, impressed fields, regions.  ctest model_sources."""
 import itertools
 import unittest
+import unittest.mock
 
 import numpy as np
 
 from testlib import P, PW, RH, T, UNIT, graded, rel, solve     # first: skip, paths
+import core
 import engine as en
 import model as mo
 import series as se
@@ -129,6 +131,23 @@ class Sources(unittest.TestCase):
             b1 = m.rhs([mo.Field(lambda x: PW.field(m.k[0], m.eta[0], x))])
             self.assertLess(np.abs(b1 - b0).max(), 1e-12*np.abs(b0).max(), kind)
 
+    def test_passes(self):
+        """Only the test functions with a row weight are integrated (EFIE: f, MFIE: n x f, CFIE: both); b bitwise
+        that of both passes, plane wave, dipole and field."""
+        dp = mo.Dipole([[0, 0, 2.0], [1.5, 0, 0]], [[1, 0, 0], [0, 1j, 0]], region=0)
+        for ie, want in (('EFIE', [False]), ('MFIE', [True]), ('CFIE', [False, True])):
+            m = mo.Model(1.3, [(2, 1.5)])
+            m.add(en.flat(P, T, 1), mo.Face('PEC', 0, -1, ie))
+            m.build()
+            self.assertEqual(m._passes(0), want)
+            for src in (PW, dp, mo.Field(lambda x, m=m: PW.field(m.k[0], m.eta[0], x))):
+                with unittest.mock.patch.object(en, 'pw', wraps=en.pw) as pw, \
+                        unittest.mock.patch.object(en, 'point', wraps=en.point) as pt:
+                    b = m.rhs([src])
+                self.assertEqual(pw.call_count + pt.call_count, 0 if isinstance(src, mo.Field) else len(want))
+                with unittest.mock.patch.object(m, '_passes', lambda r: (False, True)):
+                    self.assertTrue(b.any() and np.array_equal(b, m.rhs([src])), (ie, src))
+
     def test_set(self):
         """An element set equals the sum of its single dipoles (rhs and field); its region comes from the
         points; points in two regions, a region off the model or a wrong kind or shape are refused."""
@@ -207,6 +226,29 @@ class Sources(unittest.TestCase):
         m.add(en.flat(P, T[P[T].mean(1)[:, 2] > 0], 1), mo.Face('PEC', 0, -1))
         with self.assertRaisesRegex(ValueError, 'not closed'):
             m.region([[0, 0, 3.0]])
+
+    def test_region_balls(self):
+        """Regions of a point set (one winding number per ball without a surface) equal those of the single points, on
+        both sides of two nested ellipsoids and in the layer; 300 points in one ball: one winding number."""
+        rng, ax = np.random.default_rng(5), np.array([1.2, 0.7, 1.0])
+        on = lambda q: UNIT(q/ax)*ax
+        for curved in (False, True):
+            m = mo.Model(2.0, [(1, 1), (2, 1), (3, 1)])
+            for s, face in ((1.0, (0, 1)), (0.5, (1, 2))):
+                S = en.curved(P*ax*s, T, 1, lambda q, s=s: s*on(q)) if curved else en.flat(P*ax*s, T, 1)
+                m.add(S, mo.Face('PEN', *face))
+            u = UNIT(rng.normal(size=(120, 3)))*ax
+            s = np.concatenate([1 + 0.02*rng.normal(size=40), 0.5 + 0.02*rng.normal(size=40), 2*rng.random(40)])
+            x = u*s[:, None]
+            q, layer, rim = m._regions(x)
+            one = [np.concatenate(v) for v in zip(*(m._regions(p) for p in x))]
+            self.assertEqual(set(q), {0, 1, 2})
+            self.assertEqual(layer.any(), curved)
+            for a, b in zip((q, layer, rim), one):
+                np.testing.assert_array_equal(a, b)
+            with unittest.mock.patch.object(core, '_winding', wraps=core._winding) as w:
+                np.testing.assert_array_equal(m.region([0, 0, 2.5] + 0.2*UNIT(rng.normal(size=(300, 3)))), 0)
+            self.assertEqual([len(c.args[0]) for c in w.call_args_list], [1])
 
     def test_dipole_region(self):
         """A Dipole with a region that is not the region of its points is refused in rhs and fields: other side of a

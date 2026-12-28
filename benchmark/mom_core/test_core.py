@@ -2,6 +2,7 @@
 ctest model_core."""
 import itertools
 import unittest
+import unittest.mock
 
 import numpy as np
 
@@ -145,6 +146,22 @@ class Matrices(unittest.TestCase):
                 self.assertTrue(extra[0] > 1 and extra[1] < 0.3, extra)
         finally:
             en.STRIPE = keep
+
+    def test_sheet_memory(self):
+        """Closed Stack sheet, STRIPE 4 MB, Z 14 MB: Python peak beside Z in a warm fill < 2.5 stripes (measured 1.7;
+        3.6 with column blocks of one stripe in _npsheet)."""
+        import tracemalloc
+        with unittest.mock.patch.object(en, 'STRIPE', 1 << 22):
+            m = mo.Model(1.3, [(1, 1)])
+            m.add(en.flat(*icosphere(2), 1), mo.Face('GIBC', 0, 0, law=mo.Stack([(2, 1, 0, 0.02)])))
+            m.build()
+            m._npops(0)                                                   # Gram tables and LU cached
+            tracemalloc.start()
+            Z = m.fill()
+            extra = tracemalloc.get_traced_memory()[1] - Z.nbytes
+            tracemalloc.stop()
+        self.assertGreater(Z.nbytes, 3*(1 << 22))
+        self.assertLess(extra, 2.5*(1 << 22))
 
     def test_gram(self):
         """Gram and mixed Gram by quadrature equal the kernel identity terms on strongly curved and on flat

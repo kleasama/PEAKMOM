@@ -38,7 +38,7 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         if not self.parts:
             raise ValueError('model with no part: add a surface')
         self._surface()
-        self._gt, self._gm = None, {}
+        self._gt, self._gm, self._bd = None, {}, {}
         self.sets = []
         for S, faces, label, gt, v0 in self._joined():
             n = len(self.sets)
@@ -411,29 +411,41 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
 
     def _regions(self, pts, n=4):
         """Region of each point (region), and where it is not known: masks layer (curved face) and rim (open
-        boundary)."""
+        boundary).  One winding number per ball without a surface (_balls); curved: flat triangles first, their n x n
+        pieces for the points nearer than both chord heights."""
         if not self._built:
             self.build()
-        X, sgn, vol, rep = self._boundary(n)
         pts = np.atleast_2d(np.asarray(pts, float))
-        w, on, corner = _winding(pts, X, sgn)
-        layer = on & self.curved
-        if (corner | on & ~layer).any():
-            raise ValueError('region: a point on a surface')
-        if self.curved:                                        # piece to map: <= 4/3 of the chord height/n^2
+        w, layer, sag = np.zeros((len(pts), len(self.k))), np.ones(len(pts), bool), 0
+        if self.curved:                                        # piece to map: <= 4/3 of the chord height/m^2
             x = self.S.x.reshape(-1, 6, 3)
             sag = np.linalg.norm(x[:, 3:] - (x[:, [1, 2, 0]] + x[:, [2, 0, 1]])/2, axis=2).max(1)
-            tol = np.repeat(4/3*sag/n**2, rep) + 1e-9*np.ptp(X.reshape(-1, 3), 0).max()
-            layer |= [_touches(p, X, tol) for p in pts]
+        n = n if self.curved else 1
+        for m in sorted({1, n}):
+            i = np.flatnonzero(layer)
+            if not len(i):
+                break
+            X, sgn, _, rep = self._boundary(m)
+            tol = np.repeat(4/3*sag*(1/m**2 + (m < n)/n**2), rep) + 1e-9*np.ptp(X.reshape(-1, 3), 0).max()
+            one, ball = np.unique(_balls(pts[i], X, tol), return_inverse=True)
+            wi, on, corner = _winding(pts[i[one]], X, sgn)
+            if (corner | on & (not self.curved)).any():
+                raise ValueError('region: a point on a surface')
+            if self.curved:
+                on |= [_touches(p, X, tol) for p in pts[i[one]]]
+            w[i], layer[i] = wi[ball], on[ball]
         rim = (np.abs(w - np.round(w)) > 1e-6).any(1) & ~layer
-        inside = (np.round(w) == np.where(vol.sum(0) > 0, 1, 0)) & self._faced
+        inside = (np.round(w) == np.where(self._boundary(n)[2].sum(0) > 0, 1, 0)) & self._faced
         if (inside.sum(1) > 1)[~layer & ~rim].any():
             raise ValueError('region: regions overlap')
         return np.where(inside.any(1), inside.argmax(1), -1), layer, rim
 
     def _boundary(self, n):
         """Flat pieces X (m, 3, 3) of all triangles (_pieces), their signs sgn (m, nreg) as boundary of each region
-        (normal out of it: 1), signed volumes (m, nreg), pieces per triangle; _faced: regions with a face."""
+        (normal out of it: 1), signed volumes (m, nreg), pieces per triangle (cached per build); _faced: regions
+        with a face."""
+        if n in self._bd:
+            return self._bd[n]
         X, rep = self._pieces(n)
         pm = []                                                # (plus, minus) per piece
         for S, faces, lab in self.parts:
@@ -443,7 +455,9 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         self._faced = np.isin(np.arange(len(self.k)), pm)
         pm = np.repeat(pm, rep, axis=0)
         sgn = np.stack([(pm[:, 1] == r).astype(float) - (pm[:, 0] == r) for r in range(len(self.k))], 1)
-        return X, sgn, np.einsum('tc,tc->t', X[:, 0], np.cross(X[:, 1], X[:, 2]))[:, None]*sgn/6, rep
+        vol = np.einsum('tc,tc->t', X[:, 0], np.cross(X[:, 1], X[:, 2]))[:, None]*sgn/6
+        self._bd[n] = X, sgn, vol, rep
+        return self._bd[n]
 
     def _map(self, tri):
         """Coefficients (nt, 6, 3) of the monomials 1, u, v, u^2, uv, v^2 in the map of the triangles tri."""
@@ -492,29 +506,20 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
     def currents(self, x, r):
         """J, M per triangle function (n,) of the currents that radiate in region r, on its identity surface."""
         Sr, tri = self._sub(r)
-        pos = {t: i for i, t in enumerate(tri)}
-        J, M, mp = np.zeros(Sr.N, complex), np.zeros(Sr.N, complex), {}
         stri, scls, sdof = self.slots[r]
-        for i, (t, c) in enumerate(zip(stri, scls)):
-            st = self.sets[c]
+        row, u, sgn = np.searchsorted(tri, stri), np.abs(sdof) - 1, np.sign(sdof)
+        J, M = np.zeros((2, len(tri), self.nbf), complex)
+        for c in np.unique(scls):
+            st, s = self.sets[c], scls == c
             sig = st.sigma(r)
-            d = sdof[i]
             g, tw = self._twin(st, r)
-            v = np.where(d != 0, np.sign(d)*x[np.abs(d) - 1], 0)*sig*g
-            o = pos[t]*self.nbf
-            if st.kind == 'J':
-                J[o:o + self.nbf] += v
-            else:
-                M[o:o + self.nbf] += ETA0*v
+            parts = [(st.kind, sig*g, x, 0)]
             if tw and sig:
-                if c not in mp:
-                    mp[c] = self.mproj(x, st)
-                w = sig*np.where(d != 0, np.sign(d)*mp[c][np.abs(d) - 1 - st.off], 0)
-                if tw == 'J':
-                    J[o:o + self.nbf] += w
-                else:
-                    M[o:o + self.nbf] += ETA0*w
-        return Sr, J, M
+                parts.append((tw, sig, self.mproj(x, st), st.off))
+            for kind, w, y, off in parts:
+                v = np.where(u[s] >= 0, sgn[s]*y[np.maximum(u[s] - off, 0)], 0)*w      # u < 0: no function
+                np.add.at(*((J, row[s], v) if kind == 'J' else (M, row[s], ETA0*v)))
+        return Sr, J.ravel(), M.ravel()
 
     def far(self, x, rhat, r=0, order=0, nthreads=0, sources=()):
         """Far field F (nd, 3) in region r of the surface currents and the known currents of the sources (Gap line
@@ -535,6 +540,19 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         for s in sources:
             E, H = s._add_fields(self, r, pts, E, H)
         return E, H
+
+
+def _balls(pts, X, tol):
+    """For each point the index of a point p that stands for it (itself, or p with the point in the largest ball about p
+    that is farther than tol (m,) from the circumscribed balls of the triangles X (m, 3, 3)): equal winding numbers."""
+    c = X.mean(1)
+    h = np.linalg.norm(X - c[:, None], axis=2).max(1) + tol
+    rep = np.full(len(pts), -1)
+    for i, p in enumerate(pts):
+        if rep[i] < 0:
+            rep[(rep < 0) & (np.linalg.norm(pts - p, axis=1) < (np.linalg.norm(c - p, axis=1) - h).min())] = i
+            rep[i] = i
+    return rep
 
 
 def _winding(pts, X, sgn):

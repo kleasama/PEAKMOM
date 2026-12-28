@@ -109,6 +109,7 @@ class _Set:
         self.nps = None                 # closed open-form Stack sheet J set: Stack.npol weights (e, h)
         self.ms = None                  # sheet set of a film in an interface (_film): (a, mean J, mean M)
         self.ops = None                 # its operators (_npops)
+        self.divn = None                # its quadrature tables (_divn)
         self.rows = 'field'             # coefficient rows (ROWS): 'field', 'gram' (bc) or 'sheet' (zsh)
         self.seam, self.base = {}, None    # seam sets by row weights (_seam); seam set: its set
         self.roww = None                # seam set: weights of its field rows {region: w} (_jrows)

@@ -1,5 +1,6 @@
 """Impedance faces against the impedance series, normal polarisation, open sheets.  ctest model_sheets."""
 import unittest
+import unittest.mock
 import warnings
 
 import numpy as np
@@ -265,6 +266,20 @@ class Impedance(unittest.TestCase):
             m.add(self.S, mo.Face('GIBC', 0, 0 if inner is ext else 1, law=mo.Stack([lay])))
             ex = se.Layered(1.0, [1.0, 1 - lay[3]], [ext, lay[:2], inner], None, [PW]).far(RH)
             self.assertLess(rel(self.far(m)[1], ex), tol, lay)
+
+    def test_divn_tables(self):
+        """Sheet right-hand sides: triangle tables (_at) once per build, second source bitwise that of a new model."""
+        def model():
+            m = mo.Model(1.3, [(1, 1)])
+            m.add(en.flat(P, T, 1), mo.Face('GIBC', 0, 0, law=mo.Stack([(3.0, 1.5, 0.1, 0.05)])))
+            return m
+        m, dp = model(), mo.Dipole([0, 0, 3.0], [1, 0, 1j], region=0)
+        m.fill()
+        with unittest.mock.patch.object(m, '_at', wraps=m._at) as at:
+            m.rhs([PW])
+            b = m.rhs([dp])
+            self.assertEqual(at.call_count, 1)
+        self.assertTrue(np.array_equal(b, model().rhs([dp])))
 
     def test_near_dipole(self):
         """Normal field of a near dipole on a closed Stack sheet (_divn): 0.5 to 0.01 of an edge above a face and an

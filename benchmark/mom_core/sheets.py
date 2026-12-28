@@ -257,9 +257,9 @@ class Sheets:
         J row + De + X G^-1 Dm, M row + X G^-1 De + Dm.  st: stripe of the mean fields: the Delta, Sigma terms;
         None: the j, m terms (once).  Column stripe (rmap: row of st of each unknown; u: its columns of Z): G^-1
         acts on the columns, sparse.  Row stripe (rows u of Z): the columns of D G^-1 of these rows, dense.
-        Column blocks of at most STRIPE bytes."""
+        Column blocks of at most a quarter of STRIPE bytes (four temporaries)."""
         ia, ib, solve, X, D, (jj, jm, mj, mm) = self._npops(a)         # (mean, half difference) weights
-        nb = max(1, en.STRIPE//(16*len(ia)))
+        nb = max(1, en.STRIPE//(64*len(ia)))
         if st is None:
             for c0 in range(0, len(ia), nb):
                 c = slice(c0, c0 + nb)
@@ -272,9 +272,12 @@ class Sheets:
             return
         for rows, (wd, wx), (rd, rx) in ((ia, (jj[1], mj[1]), (ia, ib)), (ib, (mm[1], jm[1]), (ib, ia))):
             if rmap is not None:
-                M = -2*(D @ solve(st[rmap[rows]]))             # D Delta (D Sigma) of the stripe columns
-                _add(Z, rd, u, wd*M)
-                _add(Z, rx, u, wx*(X @ solve(M)))
+                nq = max(1, en.STRIPE//(64*len(rows)))         # temporaries: a quarter of a stripe each
+                for c0 in range(0, len(u), nq):
+                    c = slice(c0, c0 + nq)
+                    M = -2*(D @ solve(st[rmap[rows], c]))      # D Delta (D Sigma) of the stripe columns
+                    _add(Z, rd, u[c], wd*M)
+                    _add(Z, rx, u[c], wx*(X @ solve(M)))
                 continue
             k = np.flatnonzero(np.isin(u, rows))               # stripe rows of this set: unit columns E
             if not len(k):
@@ -301,16 +304,21 @@ class Sheets:
 
     def _divn(self, A, src, r):
         """<div f, n.E/ETA0>, <div f, n.H> (2, N_A) of source src in region r over the functions of set A:
-        quadrature of _gram_tri, graded on the triangles near a source point (_graded)."""
-        def part(tri, u, wq):
+        quadrature of _gram_tri, graded on the triangles near a source point (_graded); tables kept on A."""
+        def tables(tri, u, wq):
             x, _, div, n, W, _ = self._at(tri, u, wq)
+            return x, div, n, W
+
+        def part(x, div, n, W):
             E, H = src.field(self.k[r], self.eta[r], x.reshape(-1, 3))
             nF = np.stack([np.einsum('tqc,tqc->tq', n, F.reshape(x.shape)) for F in (E/ETA0, H)])
             return np.einsum('tq,taq,ktq->kta', W, div, nF)
         rule, pts = self._quad(self.p + 8), src._points()
-        loc = part(A.tri, *rule)
+        if A.divn is None:
+            A.divn = tables(A.tri, *rule)
+        loc = part(*A.divn)
         for t, u, wq in self._graded(A.tri, pts, *rule) if len(pts) else ():
-            loc[:, t] = part(A.tri[t:t + 1], u, wq)[:, 0]
+            loc[:, t] = part(*tables(A.tri[t:t + 1], u, wq))[:, 0]
         out = np.zeros((2, self.N), complex)
         for k in range(2):
             en.scatter(out[k], A.dof, loc[k], A.off)

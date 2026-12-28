@@ -312,7 +312,8 @@ class Gram:
         import scipy.sparse as sp
         import scipy.sparse.linalg as sl
         G = sp.csc_matrix(G)
-        lu = sl.splu(sp.csc_matrix((np.ascontiguousarray(G.data.real, float), G.indices, G.indptr), G.shape))
+        lu = sl.splu(sp.csc_matrix((np.ascontiguousarray(G.data.real, float), G.indices, G.indptr), G.shape),
+                     permc_spec='MMD_AT_PLUS_A')           # symmetric G: less fill-in than COLAMD
         L, U = lu.L.tocsc(), lu.U.tocsc()
         self.n = G.shape[0]
         self._keep = [np.ascontiguousarray(a, t) for a, t in (
