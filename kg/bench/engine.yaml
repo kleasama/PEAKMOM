@@ -14,9 +14,9 @@
   tests: [bench.model_check, bench.pifa_check]
 - id: bench.junctions
   is: edges of different sets (parts, rims); +-1 null-space functions, no line charge per region
-  val: "one row weight per region and function (no line term): equal rows on the halves kept, else the field row alone in a seam set (MFIE, CFIE: 1.5e-3); dielectric edge of N regions: 1 J + 1 M, not N-1; PS, CPS at an edge that is not plain: half PMCHWT rows, PMCHWT result to 1e-15 (octants level 3: 1.9e-4; PMC disc beside PS caps: true error 7.1e-2)"
+  val: "one row weight per region and function (no line term): equal rows on the halves kept, else the field row alone in a seam set (MFIE, CFIE: 1.5e-3); dielectric edge of N regions: 1 J + 1 M, not N-1; PS, CPS at an edge that is not plain: half PMCHWT rows, PMCHWT result to 1e-15 (octants level 3: 1.9e-4; PMC disc beside PS caps: true error 7.1e-2); parts of one GIBC face are one surface (_joined), sheet currents cross a cut inside one film (_filmcut)"
   doc: [sec:model, eq:junction, eq:jrow, tab:junction, tab:jrow, tab:psmix]
-  src: [benchmark/mom_core/junctions.py#_junctions, benchmark/mom_core/junctions.py#_vertices, benchmark/mom_core/junctions.py#_junction_edges,
+  src: [benchmark/mom_core/junctions.py#_joined, benchmark/mom_core/junctions.py#_filmcut, benchmark/mom_core/junctions.py#_junctions, benchmark/mom_core/junctions.py#_vertices, benchmark/mom_core/junctions.py#_junction_edges,
         benchmark/mom_core/junctions.py#_junction_functions, benchmark/mom_core/junctions.py#_nullspace,
         benchmark/mom_core/junctions.py#_merge, benchmark/mom_core/junctions.py#_jslot,
         benchmark/mom_core/junctions.py#_seam, benchmark/mom_core/junctions.py#_jrows, benchmark/mom_core/junctions.py#_tag,
@@ -83,7 +83,7 @@
   reuse: true
 - id: bench.ps
   is: "PS, CPS rows: one region per row; PEN faces and two-port GIBC wall films (x_b = -Gamma x_a)"
-  val: "PS vs PMCHWT 1.1e-5, 5.2e-7 (ico 1, 2; p 2); first cavity k0a 2.744; film 9.0e-5; shielding film: far field only; patch Y_in vs 4x4 30 %/15 % (1, 0.5 mm), limits 5 %; one-region rows on smooth faces and plain cuts, both rows at 1/2 at each other junction edge (metal rims too: patch PS Y_in = 4x4)"
+  val: "PS vs PMCHWT 1.1e-5, 5.2e-7 (ico 1, 2; p 2); first cavity k0a 2.744; film 9.0e-5; film that shields: refused; patch Y_in vs 4x4 30 %/15 % (1, 0.5 mm), limits 5 %; one-region rows on smooth faces and plain cuts, both rows at 1/2 at each other junction edge (metal rims too: patch PS Y_in = 4x4)"
   doc: [sec:ps, eq:psrows, eq:psmix, eq:psgamma, eq:pstest, tab:ps, tab:psmix, tab:psres]
   src: [benchmark/mom_core/faces.py#_f_ps, benchmark/mom_core/sheets.py#_gamma, benchmark/mom_core/sheets.py#_twin,
         benchmark/mom_core/core.py#_rows_field, benchmark/mom_core/junctions.py#_jrows, benchmark/mom_core/junctions.py#_psmix,
@@ -167,7 +167,7 @@
   is: "GIBC opaque EFIE: RT M (ifimp, npol); two-port EFIE: select; CFIE/MFIE: M map; sheet: gstc"
   doc: [sec:model, tab:forms, eq:ifimp, eq:npol, eq:ibcM, eq:ibcP, eq:gstc, tab:ibc, tab:ibcrow]
   src: [benchmark/mom_core/faces.py#_interface, benchmark/mom_core/sheets.py#_impedance,
-        benchmark/mom_core/sheets.py#_rows_sheet, benchmark/mom_core/sheets.py#_gstc,
+        benchmark/mom_core/sheets.py#_rows_sheet, benchmark/mom_core/sheets.py#_gstc, benchmark/mom_core/sheets.py#_sheetform,
         benchmark/mom_core/core.py#_lu, benchmark/mom_core/sheets.py#mproj,
         benchmark/mom_core/engine.c#pmb_fill]
   uses: [bench.model, bench.stack]
@@ -197,12 +197,14 @@
   uses: [bench.engine]
   tests: [bench.engine_check]
 - id: bench.stack
-  is: thin layers by normal-incidence ABCD; IBC Zs; GIBC 2x2 Z, face de-embedded by the side-b medium
+  is: layers by normal-incidence ABCD; IBC Zs; GIBC 2x2 Z, face de-embedded by the side-b medium
+  val: "scaled chain (A, B, C, D, 1) e^-s: finite for no film (C = 0) and thick conductors; real eps, mu < 0: limit of small loss; gain warns"
   doc: [sec:model, eq:stack, tab:deembed]
-  src: [benchmark/mom_core/media.py#Stack, benchmark/mom_core/media.py#medium]
+  src: [benchmark/mom_core/media.py#Stack, benchmark/mom_core/media.py#chain, benchmark/mom_core/media.py#medium,
+        benchmark/mom_core/sheets.py#_chain]
   tests: [bench.model_check]
 - id: bench.npol
-  is: "Stack normal polarisation, reciprocal weights; IBC, GIBC shielding, open, film; closed only"
+  is: "Stack normal polarisation, reciprocal; IBC, GIBC shielding, open, film; closed, EFIE (others warn)"
   val: "Gram tables per triangle, vectorised triplets, G X D G^-1 cached per build: film ico 3 p 1 term 1.48 s"
   doc: [sec:model, eq:npol, eq:npsheet, tab:npol]
   src: [benchmark/mom_core/media.py#npol, benchmark/mom_core/sheets.py#_npol, benchmark/mom_core/sheets.py#_npsheet,

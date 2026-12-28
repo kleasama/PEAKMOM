@@ -2523,7 +2523,8 @@ module & part of \code{Model} & content\\
 Each triangle points to a face:
 \code{Face(type, plus, minus, ie, alpha, law)}. A face holds its type, the regions on its two sides ($+$:
 normal side; $-1$: no field), its integral equation \code{ie} and, for \code{GIBC}, its law. A region holds
-$(\varepsilon_r,\mu_r)$, so $k$ and $\eta$. Region fields come from the currents with the normal into the
+$(\varepsilon_r,\mu_r)$: $k=k_0\sqrt{\varepsilon_r}\sqrt{\mu_r}$ with $\Im k\ge0$, $\eta=\eta_0\mu_rk_0/k$ (\code{medium}). Real
+$\varepsilon_r,\mu_r<0$ are the limit of small loss ($k<0$). Gain ($\Im\varepsilon_r$ or $\Im\mu_r<0$): a warning; the result is that of the gain medium. Region fields come from the currents with the normal into the
 region: $\sigma=+1$ on the $+$ side, $-1$ on the other. Unknowns $\vc J$ and $\vc m=\vc M/\eta_0$.
 One type per face; the faces of a model may differ. The user owns \code{ie}: no closed-face check.
 \begin{table}[H]
@@ -2568,7 +2569,7 @@ type, law & placement & \code{ie} & current sets & rows (\code{ROWS})\\
 \bottomrule
 \end{tabular}
 \end{table}
-Closed Stack film: + Eq.~\eqref{eq:npol} (shielding), Eq.~\eqref{eq:npsheet} (mean + sheet). Faces of one
+Closed Stack: + Eq.~\eqref{eq:npol} (opaque, shielding), Eq.~\eqref{eq:npsheet} (mean + sheet). Faces of one
 interface with labels (\code{Model.add(S, faces, label)}; \code{PEN}, EFIE metal, \code{PMC}): Section~\ref{sec:interface}.
 Not in \code{FORMS} yet: MFIE, CFIE on an opaque wall or on any sheet.
 
@@ -2593,7 +2594,8 @@ film (GIBC, \code{ie} PS) & $\vc J_a$, $\vc M_a$ only; $x_b=-\Gamma x_a$, Eq.~\e
 plain edge & A junction edge where all halves are of one PS face (same $a$, $b$, \code{ie}, $\alpha$): one face in parts. The one-region rows stay (\code{\_psmix}) \\
 other junction edge & Metal rim (PEC, PMC, GIBC), three or more regions, opposite normals, PS beside CPS, a PMCHWT, MFIE or CFIE face. The PS sets there, and the sets that junction edges join to them, take both rows of both regions at $\tfrac12$, Eq.~\eqref{eq:psmix}: half the PMCHWT rows, the PMCHWT result ($10^{-15}$) \\
 metal rim (PEC or PMC in an interface) & Not plain: half the PMCHWT rows, so the patch $Y_{\rm in}$ of PS and CPS is the $4\times4$ value. With one-region rows a PEC cap errs $1.4\times10^{-1}$ (PMCHWT $7.8\times10^{-2}$)\\
-refused & opaque law ($Z_{12}=0$), open face; GIBC \code{ie} PS in a labelled interface or at a junction edge; CPS with a gap port on one-region rows; no normal-polarisation terms\\
+refused & opaque law; film that shields ($|A|$ or $|D|>3$, \code{ASHIELD}; $Z_{12}=0$); open face; GIBC \code{ie} PS in a labelled interface or at a junction edge; CPS with a gap port on one-region rows\\
+warning & closed Stack: no normal-polarisation term\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2624,7 +2626,7 @@ A PMC disc beside PS caps $0|r$ has no $\vc J$: no $\vc J$ function crosses the 
 =\Lambda_b^{-1}\Lambda_a,\qquad AD-BC=1,
 \label{eq:psgamma}
 \end{equation}
-$A,B,C,D$: chain matrix of the film from side $b$ to $a$ (\code{Stack.abcd}; \code{Model.\_gamma}); no film: $\Gamma=I$, the PEN PS matrix. $\Gamma$ is finite where $Z$ is not.
+$A,B,C,D$: chain matrix of the film from side $b$ to $a$ (\code{Model.\_gamma}); no film: $\Gamma=I$, the PEN PS matrix. $\Gamma$ is finite where $Z$ is not. A film that shields has large $A$, $D$: side $b$ is a small difference of large terms (refused).
 With $\mathsf N=\mathsf G^{-1}\mathsf G^\times$ ($\mathsf G^\times$: mixed Gram) and $\mathsf W_b=-\tfrac12\mathsf G^\times+\mathsf K_b$, the tested block for $(\vc J_a,\vc m_a)$ is
 \begin{equation}
 \begin{pmatrix}
@@ -2645,7 +2647,7 @@ PS against PMCHWT far field, sphere $\varepsilon_r=4$, $k_0a=1.3$, curved $p=2$ 
 resonance: PS singular at the PEC cavity values of region $b$ with $k_a$; first $k_0a=2.744$ & sweep $2.50$--$3.00$, icosphere 1, $p=2$, $N=800$: cond PS peak $7.4\times10^{3}$ at $2.75$ (off peak $4.3\times10^{2}$--$5.4\times10^{2}$); CPS ($\alpha=0.5$) $1.5\times10^{2}$--$2.5\times10^{2}$, no peak; PMCHWT $2.8\times10^{2}$--$3.9\times10^{2}$\\
 film against sheet series, unit sphere, $k_0=1.3$, $\varepsilon_r=4$, $t=0.03$, air inside, icosphere 2, $p=2$ & PS $9.0\times10^{-5}$ (cond $2\times10^{4}$); CFIE film form $1.7\times10^{-4}$ ($4\times10^{4}$); PS has 2 unknowns per edge, the film forms 4\\
 inset patch, gap port, $k=0.195$/mm, $Y_{\rm in}$ (mS) & PS, CPS = the 4$\times$4 value (metal rim, Eq.~\eqref{eq:psmix})\\
-shielding film ($t=0.01$, inside $\varepsilon_r=2$): $\sigma=100$ S/m; $10^{3}$ S/m & far field $1.2\times10^{-3}$; region-$b$ fields $1.1\times10^{-2}$; wrong. Use PS for films that transmit\\
+shielding film ($t=0.01$, inside $\varepsilon_r=2$): $\sigma=30$ S/m; $\ge100$ S/m & region-$b$ fields $1.3\times10^{-2}$; refused ($|D|=4.2$ at 100 S/m)\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2705,7 +2707,9 @@ gives a half (its edge function $l$, sign $s$). No line charge in any region:
 \end{equation}
 $H_r^X$: the $X$ halves with a side ($\sigma\ne0$) in $r$. Junction functions: a $\pm1$ basis of the null
 space (exact rational elimination), $p$ per basis vector (Gauss point $q$ along the global edge direction),
-numbered after all sets; a set triangle gets an extra slot row if its slot is taken. Vertices merged across parts get one coordinate before the fill (\code{Model.build}): the kernel finds touching pairs by equal vertex coordinates; a $10^{-16}$ gap sends a touching pair to the near route, which refuses curved points on the source triangle (status 2). Dielectric edge of $N\ge3$ regions: one J and one M function, not $N-1$; the flux of a face current across the edge is $\pm H_t$ ($\vc M$: $\mp E_t$), the field along the edge, one value in all regions. IBC, GIBC rim rules: table. Curved: one mid node per edge (Section~\ref{sec:stl}).
+numbered after all sets. Parts of one GIBC face (one law, \code{ie}, side regions, normal side; no labels) that meet at an edge of
+two triangles are one surface for the sets (\code{\_joined}): the cut is no junction, and the union shows if a Stack is closed. \code{Model.parts}, \code{Feed} masks and \code{Gap} parts do not change.
+Parts with opposite normals are refused for a mean + sheet film and for a closed Stack. A set triangle gets an extra slot row if its slot is taken. Vertices merged across parts get one coordinate before the fill (\code{Model.build}): the kernel finds touching pairs by equal vertex coordinates; a $10^{-16}$ gap sends a touching pair to the near route, which refuses curved points on the source triangle (status 2). Dielectric edge of $N\ge3$ regions: one J and one M function, not $N-1$; the flux of a face current across the edge is $\pm H_t$ ($\vc M$: $\mp E_t$), the field along the edge, one value in all regions. IBC, GIBC rim rules: table. Curved: one mid node per edge (Section~\ref{sec:stl}).
 
 Rows of a junction function (\code{\_jrows}). The kernel moves the gradient of the potential to the test function; a half $h$ tested alone leaves the line term $\tfrac{s_h}{\ell}\int_e\Phi_r\,dl$. With the weight $w_{r,h}$ of the row of region $r$ on half $h$, the line terms of one function are
 \begin{equation}
@@ -2720,10 +2724,10 @@ One weight per region and function; the rule is the same for each face type and 
 \toprule
 case & rows\\
 \midrule
-equal tags in each region (plain cut; PMCHWT, EFIE, film mean sets; PS faces by Eq.~\eqref{eq:psmix}) & each half keeps its row\\
+equal tags in each region (plain cut; PMCHWT, EFIE, film mean sets; $\vc J_s$, $\vc M_s$ at a cut inside one film, \code{\_filmcut}; PS faces by Eq.~\eqref{eq:psmix}) & each half keeps its row\\
 tags differ in a region & the field row alone in each region, $w_r=1$ (PMCHWT row; metal: EFIE row; PMC: H row); PS halves there are mixed (Eq.~\eqref{eq:psmix})\\
 function with a GIBC $\vc M_s$ half & Gram row alone (Eq.~\eqref{eq:ifimp})\\
-refused at a junction edge & a set with projected $\vc m$ (MFIE, CFIE GIBC; PS film): the projection has no junction part; open sheet (GSTC rows)\\
+refused at a junction edge (not a cut inside one face, \code{\_joined}) & a set with projected $\vc m$ (MFIE, CFIE GIBC; PS film): the projection has no junction part; open sheet (GSTC rows)\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2940,7 +2944,7 @@ Mean + sheet: the side currents (normal into the region) are the mean plus or mi
 \end{equation}
 $\vc J_s$, $\vc M_s$: the currents of the open sheet (Eq.~\eqref{eq:gstc}). Sets: $\bar{\vc J}$, $\bar{\vc M}$
 ($\sigma=1,-1$) on the PEN and the film triangles, one RT space across the rim; $\vc J_s$, $\vc M_s$
-($\sigma=\tfrac12,\tfrac12$) on the film, no rim unknown (free sheet edge: no normal flux). Rows: $\bar{\vc J}$, $\bar{\vc M}$: PMCHWT; on the film the side limits give half of each jump, so $i_{4K}$ of
+($\sigma=\tfrac12,\tfrac12$) on the film, no rim unknown (free sheet edge: no normal flux; two different films side by side: the same). Rows: $\bar{\vc J}$, $\bar{\vc M}$: PMCHWT; on the film the side limits give half of each jump, so $i_{4K}$ of
 the sheet column gets minus twice their sum. $\vc J_s$, $\vc M_s$: Eq.~\eqref{eq:gstc} on side $a$ with the fields of
 the region-$a$ currents. All currents RT, all rows tested with $\vc t$: no projection, no twin; the
 form is symmetric (energy: Table~\ref{tab:ifimp}). Unknowns per film edge: 4 (resistive sheet 3). Closed Stack film: Eq.~\eqref{eq:npsheet}, mean fields
@@ -2981,6 +2985,10 @@ Z_s=B/D\ (\text{PEC back}),\qquad Z_s=(A\eta_b+B)/(C\eta_b+D)\ (\text{conductor 
 \end{gathered}
 \label{eq:stack}
 \end{equation}
+Scaled form (\code{Stack.chain}): each factor times $e^{-s_l}$, $s_l=-ik_l|t_l|$, so
+$h=e^{-s}(A,B/\eta_0,C\eta_0,D,1)$, $s=\sum s_l$, is finite for a layer of any thickness (last entry $\to0$) and without a film ($C=0$, $Z$ not
+finite). The code takes the forms, the sheet rows (times $C$) and $\Gamma$ from $h$. A film equal to its medium gives the PEN face (EFIE,
+$10^{-14}$), no scattering (open sheet); CFIE and MFIE refuse it ($c\ge10^{12}$, \code{CMAP}).
 No layers and a conductor back: $Z_s=\eta_b=(1-i)\sqrt{\omega\mu/2\sigma}$. Thin sheet: $Z\to(\sigma t)^{-1}$.
 GIBC face (not in an interface): the mesh is the side-$a$ surface of the stack; the zero-thickness sheet adds
 side-$b$ medium over the stack thickness $T=\sum t_l$, so $\mathbf T$ gets one more factor of that medium with
@@ -3015,13 +3023,12 @@ S_{xy}=\sum_l\frac1{\varepsilon_l}\int_lI_xI_y\,dz\quad(\text{no de-embedding: n
 \end{equation}
 $\delta\vc H_{a,b}$: the dual ($\vc m$, line voltage of unit $\vc m_a$, $\vc m_b$, $\mu$). $\varepsilon_l$ complex. Thin layer: $S_{aa}=S_{bb}=t/3\varepsilon$,
 $S_{ab}=-t/6\varepsilon$. The weight matrix is symmetric: the term is reciprocal, also for a lossy de-embedded film
-(reciprocity $10^{-4}$; with all of $\delta\vc E$ on side $a$: 0.9--10). Conductor back (IBC): $D_n$
-constant, $B_n\approx0$: $\alpha=\sum t_l/\varepsilon_l$ per side, no $\delta\vc H$; bare metal: 0. IBC rows (Eq.~\eqref{eq:ifimp}),
-$\vc E_a-\delta\vc E=Z_s\hat{\vc n}\times\vc H$: side $a$ adds $-XG^{-1}D_\alpha\vc x/(ik_0)$, side $b$ $+XG^{-1}D_\alpha\vc x/(ik_0)$.
-GIBC shielding rows, side $s$: $\vc E_s-\delta\vc E_s=Z_{s1}(\vc J_a-\hat{\vc n}\times\delta\vc H_a)+Z_{s2}(\vc J_b-\hat{\vc n}\times\delta\vc H_b)$;
+(reciprocity $10^{-4}$; with all of $\delta\vc E$ on side $a$: 0.9--10). Opaque law (back): the line ends in $\eta_b$ (PEC: 0), each side
+sees its own stack: $S_{aa}$ and the dual with this $I_a$, $S_{ab}=0$; bare metal: 0. Thin coat on PEC: $I_a\approx1$, $S_{aa}\approx\sum t_l/\varepsilon_l$; not for a foil on a
+spacer (0.14 against $1.5\cdot10^{-3}$, Table~\ref{tab:npol}). Rows, side $s$: $\vc E_s-\delta\vc E_s=Z_{s1}(\vc J_a-\hat{\vc n}\times\delta\vc H_a)+Z_{s2}(\vc J_b-\hat{\vc n}\times\delta\vc H_b)$;
 $D=\langle\nabla\cdot\vc t,\nabla\cdot\vc f\rangle$, and
 $\langle\vc t,\hat{\vc n}\times\nabla_t\psi\rangle$ by the RT projection $XG^{-1}$ (Eq.~\eqref{eq:ibcP}). EFIE faces as
-interfaces; CFIE, MFIE faces: not supported. GIBC (open sheet and film, Eqs.~\eqref{eq:gstc}, \eqref{eq:msheet}): the side currents
+interfaces; opaque: $Z_{ab}=0$. CFIE, MFIE, PS faces have no such term: a warning (error 0.08 to 0.2, column TL of Table~\ref{tab:npol}; use EFIE). GIBC (open sheet and film, Eqs.~\eqref{eq:gstc}, \eqref{eq:msheet}): the side currents
 come from the mean fields $\bar{\vc E}$, $\bar{\vc H}$ (mean of the two side limits, incident field included),
 \begin{equation}
 \begin{gathered}
@@ -3036,7 +3043,7 @@ $\delta\vc E=\delta\vc E_a+\delta\vc E_b$, $\delta\vc H=\delta\vc H_a+\delta\vc 
 $G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the missing scalar part of $nL$ is a surface
 curl, no divergence); one more stripe in the same fill (Row stripes). Incident part exact (\code{\_divn}): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
 At a rim the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there;
-it applies to closed impedance surfaces only (\code{\_closed}, per part).
+it applies to closed impedance surfaces only (\code{\_closed}, after \code{\_joined}).
 Assembly: one Gram table per triangle (\code{\_tables}), triplets in one array operation (\code{\_triplets}), $G$, $X$, $D$ and
 $G^{-1}$ cached per build.
 \begin{table}[H]
@@ -3105,14 +3112,16 @@ shell $\varepsilon_r=2+0.2i$ (de-embedded) & 0.05 & 0.20 & & $6.9\cdot10^{-3}$ (
 shell $\varepsilon_r=4$; $\mu_r=4$ & 0.05 & 0.10; 0.11 & & $3.5\cdot10^{-3}$; $3.4\cdot10^{-3}$\\
 shell $\mu_r=4$, open form & 0.05; 0.01 & 0.11; 0.13 & & $3.4\cdot10^{-3}$; $5.1\cdot10^{-3}$\\
 shell $\sigma=3$, dipole inside & 0.03 & $3.6\cdot10^{-2}$ & & $3.6\cdot10^{-4}$\\
-coat on PEC (IBC) $\varepsilon_r=2+0.2i$ & 0.05; 0.02 & $7.7\cdot10^{-2}$; $2.9\cdot10^{-2}$ & $3.9\cdot10^{-3}$; $5.9\cdot10^{-4}$ & $3.4\cdot10^{-3}$\\
-coat on PEC (IBC) $\mu_r=4$ & 0.05 & 0.16 & $8.9\cdot10^{-3}$ & $8.2\cdot10^{-3}$\\
+coat on PEC (IBC) $\varepsilon_r=2+0.2i$ & 0.05; 0.02 & $8.0\cdot10^{-2}$; $3.0\cdot10^{-2}$ & $3.7\cdot10^{-3}$; $5.9\cdot10^{-4}$ & $3.0\cdot10^{-3}$; $1.0\cdot10^{-3}$\\
+coat on PEC (IBC) $\mu_r=4$ & 0.05 & 0.16 & $7.5\cdot10^{-3}$ & $6.6\cdot10^{-3}$\\
+coat on PEC (IBC) $\varepsilon_r=12$ & 0.2 & 0.12 & & $1.8\cdot10^{-2}$\\
+foil $\sigma=10^3$, 0.001, on $\varepsilon_r=1.5$, 0.08, on PEC & 0.081 & & & $1.5\cdot10^{-3}$\\
 \bottomrule
 \end{tabular}
 \end{table}
 \subsection{Checks}
 TL alone: error about $0.4/\varepsilon_r$, the same for any $t$. With Eq.~\eqref{eq:npol}: $O(t)$ (shell; $p=2$, $t=0.01$: mesh-limited), $O(t^2)$ (coat on PEC).
-Tests \code{model\_media}, \code{model\_sheets}: Stack limits (Leontovich, thick layer, thin sheet, reciprocity, reversal); IBC, IBC stack,
+Tests \code{model\_media}, \code{model\_sheets}: Stack limits (Leontovich, thick layer and conductor, thin sheet, no film, reciprocity, reversal); IBC, IBC stack,
 GIBC, open sheet against the series; $\sigma$ equal to complex $\varepsilon_r$ ($10^{-13}$); closed Stack sheet (open form) against the exact shell;
 films beside a medium $(\varepsilon_r,\mu_r)=(1,4)$ against the exact shell ($2.3\cdot10^{-3}$, $5.7\cdot10^{-3}$); open lossless
 asymmetric cap: optical theorem, reciprocity ($10^{-15}$); $Z=0$ sheet = PEC sheet, $\vc M=0$; CFIE, MFIE flat and curved $p=1$--3; zero impedance equals PEC (bitwise).
@@ -3126,7 +3135,7 @@ case & level 1 & level 2 & level 3\\
 IBC, $Z_s=150-150i\,\Omega$ & $1.5\times10^{-3}$ & $9.2\times10^{-5}$ & --\\
 GIBC, shell $\sigma=100$, $t=0.01$ (sheet series) & $1.2\times10^{-3}$ & $8.0\times10^{-5}$ & --\\
 GIBC face, coat $\varepsilon_r=2+0.2i$, $t=0.05$ (exact shell) & $3.8\times10^{-2}$ & $4.0\times10^{-2}$ & --\\
-IBC face, same coat on PEC (exact) & $3.4\times10^{-3}$ & $3.9\times10^{-3}$ & --\\
+IBC face, same coat on PEC (exact) & $3.0\times10^{-3}$ & $3.5\times10^{-3}$ & --\\
 open sheet, $Z=200$ & $1.3\times10^{-3}$ & $8.1\times10^{-5}$ & --\\
 open sheet, Stack $(6,2,0,0.08)$, $(1,1,300,0.004)$ & $1.2\times10^{-3}$ & $8.0\times10^{-5}$ & --\\
 same, flat $p=1$ & $7.5\times10^{-2}$ & $2.0\times10^{-2}$ & $5.0\times10^{-3}$\\

@@ -29,7 +29,7 @@ import junction as ju
 import octants as oc
 import report as rp
 import series as se
-from model import Dipole, PlaneWave, Stack
+from model import ETA0, Dipole, PlaneWave, Stack
 
 TH = np.radians(np.arange(1.0, 180, 7))
 RH = np.stack([np.sin(TH), 0*TH, np.cos(TH)], 1)
@@ -81,7 +81,7 @@ class Series(unittest.TestCase):
         finite sum of h_n, 36 digits).  Shell of Im kt 31 on a PEC core: far field of the solid lossy sphere
         (mie.py) and E = 0 on the core, seen from the outer 10 % of the shell as the solid sphere."""
         pw = PlaneWave([0, 0, 1], [1, 0, 0])
-        s = se.Layered(1.3, [1.0, 0.998], [(1, 1), (1 + 20j*se.ETA0/1.3, 1), (1, 1)], None, [pw])
+        s = se.Layered(1.3, [1.0, 0.998], [(1, 1), (1 + 20j*ETA0/1.3, 1), (1, 1)], None, [pw])
         self.assertLess(rel(s.far(U3), FOIL), 1e-13)
         self.assertLess(rel(s.fields(0.999*U3)[0], FOILE), 1e-12)
         med = [(1, 1), (2 + 3000j, 1)]
@@ -183,12 +183,12 @@ class Series(unittest.TestCase):
             for i, r in enumerate(radii):
                 Eo, Ho = (tang(v) for v in s.fields(U*r*(1 + 1e-7)))
                 Ei, Hi = (tang(v) for v in s.fields(U*r*(1 - 1e-7)))
-                sc = np.abs(Eo).max() + se.ETA0*np.abs(Ho).max()
+                sc = np.abs(Eo).max() + ETA0*np.abs(Ho).max()
                 if core and i == 2:
-                    self.assertLess(np.abs(Eo if core == 'pec' else se.ETA0*Ho).max(), 1e-5*sc, core)
-                    self.assertGreater(np.abs(se.ETA0*Ho if core == 'pec' else Eo).max(), 1e-2*sc, core)
+                    self.assertLess(np.abs(Eo if core == 'pec' else ETA0*Ho).max(), 1e-5*sc, core)
+                    self.assertGreater(np.abs(ETA0*Ho if core == 'pec' else Eo).max(), 1e-2*sc, core)
                 else:
-                    err = np.abs(Eo - Ei).max() + se.ETA0*np.abs(Ho - Hi).max()
+                    err = np.abs(Eo - Ei).max() + ETA0*np.abs(Ho - Hi).max()
                     self.assertLess(err, 1e-4*sc, (core, i))
 
     def test_impedance(self):
@@ -213,7 +213,7 @@ class Series(unittest.TestCase):
         (Stack.abcd side_b) 0.098, plain 0.70.  LayeredSphere de-embeds its Stack sheets."""
         k0, pw = 1.3, PlaneWave([0, 0, 1], [1, 0, 0])
         e = {}
-        for eps in (1 + 100j*se.ETA0/k0, 4.0):
+        for eps in (1 + 100j*ETA0/k0, 4.0):
             st, t = Stack([(eps, 1, 0, 0.05)]), 0.05
             ex = se.Layered(k0, [1.0, 1 - t], [(1, 1), (eps, 1), (1, 1)], None, [pw]).far(RH)
             for key, r, z in (('out', 1.0, st.z(k0, (1, 1))), ('mid', 1 - t/2, st.z(k0)), ('plain', 1.0, st.z(k0))):

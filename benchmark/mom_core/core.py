@@ -36,21 +36,23 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         self._surface()
         self._gt, self._gm = None, {}
         self.sets = []
-        for f, (S, faces, label) in enumerate(self.parts):
-            t0 = self.t0[f]
+        for S, faces, label, gt, v0 in self._joined():
+            n = len(self.sets)
             if label is not None:
                 for lb in _groups(faces, label):                # one interface call per metal (type, law)
-                    self.sets += self._interface(S, faces, lb, t0)
-                continue
-            self.sets += faces[0].form(self, S, faces[0], t0)
+                    self.sets += self._interface(S, faces, lb, gt)
+            else:
+                self.sets += faces[0].form(self, S, faces[0], gt)
+            for st in self.sets[n:]:
+                st.edge = st.edge + [v0, v0, 0, 0]              # points of the model
         self._number(self._junctions())
         self._region_slots()
         self._coefficients()
         self._built = True
 
     def _surface(self):
-        """Identity surface S of all parts (t0: first triangle of each); shared vertices bitwise equal (kernel
-        classes)."""
+        """Identity surface S of all parts (t0, v0: first triangle, point of each); shared vertices bitwise equal
+        (kernel classes)."""
         S0 = self.parts[0][0]
         self.curved, self.p, self.nbf = S0.curved, S0.p, S0.nbf
         x = np.concatenate([S.x for S, _, _ in self.parts])
@@ -63,6 +65,7 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
             x = x.reshape(len(x), -1)
         tab = S0.tab if self.curved else np.concatenate([S.tab for S, _, _ in self.parts])
         self.t0 = np.cumsum([0] + [S.nt for S, _, _ in self.parts])
+        self.v0 = np.cumsum([0] + [len(S.P) for S, _, _ in self.parts])
         nt = self.t0[-1]
         ident = np.arange(1, nt*self.nbf + 1, dtype=np.int32).reshape(nt, self.nbf)
         self.S = en.Surface(x, tab, ident, nt*self.nbf, self.p, self.curved, S0.fam)
