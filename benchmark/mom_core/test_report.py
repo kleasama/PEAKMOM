@@ -3,6 +3,7 @@ the figures need matplotlib, the PDF a LaTeX engine."""
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import re
 import subprocess
@@ -200,6 +201,28 @@ class Pdf(unittest.TestCase):
         with mock.patch.object(rp, 'ROOT', self.dir), contextlib.redirect_stderr(io.StringIO()):
             R = rp.start('', 'demo', 'Demo', [])
         self.assertRegex(os.path.relpath(R.pdf, self.dir), r'^reports.demo_\d{8}-\d{6}_unknown\.pdf$')
+
+
+class Finish(unittest.TestCase):
+    def test_gates(self):
+        """cli.finish: 0 below the limit; 1 above it, for NaN and for a key without a value; the file names the gate.
+        Every run counts; --max replaces a limit of the script; bad text is a usage error."""
+        import cli
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            f = os.path.join(d, 'r.json')
+            for value, gate, code in ((0.1, 'far=0.2', 0), (0.3, 'far=0.2', 1), (np.nan, 'far=0.2', 1),
+                                      (0.1, 'fra=1', 1), (None, 'far=0.2', 1)):
+                a = cli.parser('x', 'x', 'x').parse_args(['--max', gate, '--json', f])
+                self.assertEqual(cli.finish(a, 'x', [], [dict(far=value, zin=1 + 2j)], ('far', 'zin')), code, gate)
+                with open(f) as h:
+                    r = json.load(h)
+                self.assertEqual((len(r['failed']), r['runs'][0]['zin']), (code, [1, 2]))
+            runs = [dict(far=0.3), dict(far=None), dict(far=0.1)]
+            for args, code in ([], 1), (['--max', 'far=0.4'], 0):
+                a = cli.parser('x', 'x', 'x').parse_args(args)
+                self.assertEqual(cli.finish(a, 'x', args, runs, ('far',), {'far': 0.2}), code)
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                cli.parser('x', 'x', 'x').parse_args(['--max', 'far'])
 
 
 if __name__ == '__main__':

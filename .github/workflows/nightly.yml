@@ -40,6 +40,18 @@ jobs:
       - run: $APT update && $APT install -y $GNU python3-pip
       - run: make build && pip install --break-system-packages numba scipy
       - run: python3 benchmark/gates/independent.py --n 2 --kd 3 --seed $(date +%j)
+  # antennas: PIFA against its self-convergence value (measured 0.6 %), copper patch against system T (0.3 %)
+  antennas:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: >-
+          $APT update && $APT install -y $GNU python3-scipy python3-mpmath python3-pip libopenblas0-pthread
+          libglu1-mesa libxcursor1 libxinerama1 libxft2
+      - run: make build && pip install --break-system-packages --no-deps gmsh
+      - run: python3 benchmark/pifa/conformal.py --mesher gmsh --geo curved --p 2 --max zin_err=0.02 --max power_err=1e-6
+      - run: python3 benchmark/patch/inset.py --copper 0.035 --max yin_err=0.01
   # Intel ifx and icx on Linux: static Intel runtime
   linux-intel:
     timeout-minutes: 30
@@ -61,7 +73,7 @@ jobs:
       - run: CXX=icpx make dist DIST=peakmom-linux-intel
   # a failed or timed-out run on master opens an issue, or comments on the open one
   report:
-    needs: [accuracy, independent, linux-intel]
+    needs: [accuracy, independent, antennas, linux-intel]
     if: >-
       always() && github.ref == 'refs/heads/master' &&
       (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))

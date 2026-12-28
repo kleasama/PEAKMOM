@@ -283,8 +283,7 @@ class Pifa(unittest.TestCase):
         r = cf.run(0.03, 1, False, mesher='gmsh', edge=0)
         self.assertLess(abs(r['power_ratio'] - 1), 1e-8)
         self.assertLess(abs(r['zin']/(8.01 + 8.03j) - 1), 0.03)
-        nt = [cf.main(['--mesher', 'gmsh', '--size', '0.1', '--geo', 'flat', '--edge', e])[0]['triangles']
-              for e in ('0', '0.02')]
+        nt = [cf.run(0.1, 1, False, mesher='gmsh', edge=e)['triangles'] for e in (0, 0.02)]
         self.assertGreater(nt[1], 1.2*nt[0])
 
 
@@ -300,7 +299,7 @@ class Patch(unittest.TestCase):
         self.assertIsInstance(r['model'], mo.Model)
         self.assertLess(abs(r['yin']/inset.REF[1.0] - 1), 0.2)
         self.assertTrue(0.85 < r['rad'] + r['sub'] <= 1)
-        self.assertEqual(len(inset.main(['--mesher', 'gmsh', '--cell', '3', '--no-power'])), 1)
+        self.assertEqual(inset.main(['--mesher', 'gmsh', '--cell', '3', '--no-power']), 0)
 
 
 class Box(unittest.TestCase):

@@ -68,15 +68,12 @@ class Yagi(unittest.TestCase):
         cls.r = ya.run(160, ref=True, threads=0)
 
     def test_checks(self):
-        """Lossless power balance (1e-10), reciprocity (1e-10), thin-wire reference (Z21 3 %, R_in 5 %,
-        gain 0.2 dB, F/B 1 dB)."""
-        r, w = self.r, self.r['wire']
+        """Six gates of yagi.checks (thin-wire reference); lossless power balance (1e-10)."""
+        r, rows = self.r, ya.checks(self.r)
+        self.assertEqual(len(rows), 6)
+        for name, v, lim in rows:
+            self.assertLess(v, lim, name)
         self.assertLess(abs(r['power'] - 1), 1e-10)
-        self.assertLess(r['recip'], 1e-10)
-        self.assertLess(abs(r['z21']/w['z21'] - 1), 3e-2)
-        self.assertLess(abs(r['zin'].real/w['zin'].real - 1), 5e-2)
-        self.assertLess(abs(r['g_end'] - w['g_end']), 0.2)
-        self.assertLess(abs(r['fb'] - w['fb']), 1.0)
         self.assertGreater(r['fb'], 10)                                    # a working reflector
 
     def test_load(self):
@@ -129,7 +126,7 @@ class Yagi(unittest.TestCase):
             self.assertIn('radome eps 1.5', s)
 
     def test_cli(self):
-        """--check: exit 0 at n 160, 1 when a row is above its limit; --json holds Z_in of
+        """--check: exit 0 at n 160, 1 when one of the runs is above its limit; --json holds Z_in of
         each --n; --png writes the figure."""
         with tempfile.TemporaryDirectory() as d:
             f, png = os.path.join(d, 'y.json'), os.path.join(d, 'y.png')
@@ -138,13 +135,13 @@ class Yagi(unittest.TestCase):
                 args += ['--png', png]
             self.assertEqual(ya.main(args), 0)
             with open(f) as h:
-                q, = json.load(h)
+                q, = json.load(h)['runs']
             self.assertLess(abs(complex(*q['zin']) - self.r['zin']), 1e-9)
             if '--png' in args:
                 self.assertGreater(os.path.getsize(png), 10000)
             keep = ya.checks
             try:
-                ya.checks = lambda r: [('P_rad/P_in - 1', 1.0, 0.0)]
+                ya.checks = lambda r: [('P_rad/P_in - 1', float(r['n'] == 40), 0.5)]
                 self.assertEqual(ya.main(['--n', '40,60', '--check']), 1)
             finally:
                 ya.checks = keep
