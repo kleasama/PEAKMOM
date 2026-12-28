@@ -7,7 +7,7 @@
         kernel/src/pm_curved.f90#pm_cpoint]
   uses: [curved.proto.geom]
 - id: curved.classify
-  is: class kind and gap ratio r of a curved pair; far_ratio, far_sphere of route.classify
+  is: class and gap ratio r (samples, projections) of a curved pair; limits of route.classify
   doc: [tab:cv-classes]
   src: [kernel/src/pm_curved.f90#pm_cclassify, kernel/src/pm_curved.f90#pm_ckind_near]
   uses: [route.classify, curved.family]
@@ -20,7 +20,7 @@
   uses: [curved.family, curved.classify, curved.range, curved.far, curved.touch,
          curved.near.outer, curved.fast, curved.speed, api.tested_pair]
 - id: curved.range
-  is: supported range of the frozen orders; invalid-argument and non-finite statuses
+  is: supported range of the frozen orders; invalid-argument, non-finite statuses
   doc: [tab:cv-range, tab:status]
   val: {kd_max: 16, gap_min: 1e-6, target: 1e-6}
   src: [kernel/src/pm_curved.f90#pm_ctested_pair, kernel/src/pm_curved.f90#kd_max,
@@ -36,15 +36,18 @@
   is: self, edge, vertex pairs by sinh-mapped touching rules; line, direction, edge rule
   doc: [sec:cv-shape, eq:cv-sinh, tab:cv-frule, tab:cv-ftouch]
   src: [kernel/src/pm_curved.f90#touch_blocks, kernel/src/pm_curved.f90#line_rule,
-        kernel/src/pm_curved.f90#direction_rule, kernel/src/pm_curved.f90#edge_rule]
+        kernel/src/pm_curved.f90#direction_rule, kernel/src/pm_curved.f90#ratio_rule,
+        kernel/src/pm_curved.f90#edge_rule]
   uses: [curved.touch.orders, curved.proto.touch, route.touch]
 - id: curved.touch.orders
   is: touching orders by kd band, shape q, pair angle and p
   doc: [tab:cv-fshape, tab:cv-orders]
   val: {kd_bands: "2, 4, 8, 12, 16", q_bands: "0.65, 0.3", edge_wedge_bands: "90, 30 deg",
-        vertex_angle_row: "< 45 deg", target: 3e-7}
+        vertex_angle_row: "< 45 deg (q < 0.3: 60)", edge_kd: "|k| longest distance / 2",
+        bent_edge: "surface wedge < 30 deg, 5 deg below the chords: n3 32, n4 24", target: 3e-7}
   src: [kernel/src/pm_curved.f90#pm_ctouch_order, kernel/src/pm_curved.f90#shape_q,
-        kernel/src/pm_curved.f90#pair_angle, kernel/src/pm_curved.f90#sector_cos]
+        kernel/src/pm_curved.f90#pair_angle, kernel/src/pm_curved.f90#sector_cos,
+        kernel/src/pm_curved.f90#edge_extent, kernel/src/pm_curved.f90#local_wedge]
   uses: [orders.frozen]
 - id: curved.near.frame
   is: nearest points of quadratic maps; centres; centred frame; Newton (restart, halving)
@@ -60,17 +63,23 @@
   uses: [curved.near.frame, route.static, curved.proto.addback]
 - id: curved.near.series
   is: literal binomial series of R^n; potentials A, Phi, grad Phi, C of a near point
-  doc: [eq:cv-potl, tab:cv-mild, tab:cv-instr]
-  val: {series_terms: 24, mild_q: 0.015, mild_terms: 19, remainder: "8 to 24"}
+  doc: [eq:cv-potl, eq:cv-series, tab:cv-instr]
+  val: {series_terms: 24, mild_q: 0.015, mild_terms: 19, remainder: "8 to 24; small T 20, 32; slim T' 20 to 28"}
   src: [kernel/src/pm_cnear.f90#pm_cnear_potentials, kernel/src/pm_cnear.f90#pm_cnear_monomials]
   uses: [curved.near.moments, curved.proto.series]
+- id: curved.near.graded
+  is: plain sinh rule split at the nearest point; used where the series of R fails (moved mid nodes)
+  doc: [eq:cv-valid, eq:cv-graded]
+  val: {series_max: 0.2, series_thin: 1.8, rot_max: 1, points: "14 to 28, >= remainder"}
+  src: [kernel/src/pm_cnear.f90#graded_potentials, kernel/src/pm_cnear.f90#moment_potentials]
+  uses: [curved.near.frame]
 - id: curved.near.outer
   is: near blocks; outer sinh rule on the chords, series potentials at each point; frozen orders
   doc: [sec:cv-near, tab:cv-nord]
-  val: {outer: "10 (p 1), 12 (p > 1); +2 curved test", target: 3e-7}
+  val: {outer: "10, 12, 14 (p 1, 2, 3); +2 curved test; +2 slim test, r < 0.1", far_rule: "degree 30 from 0.3 source diameters", target: 3e-7}
   src: [kernel/src/pm_curved.f90#near_blocks, kernel/src/pm_curved.f90#pm_cnear_order,
         kernel/src/pm_near.f90#pm_near_line]
-  uses: [curved.near.series, curved.near.frame, route.near, curved.proto.near]
+  uses: [curved.near.series, curved.near.graded, curved.near.frame, route.near, curved.proto.near]
 - id: curved.rotated
   is: "n x f either side; source: near moments in rho; test: turned tangents, two divergence channels"
   doc: [sec:cv-rot, eq:cv-rot, eq:cv-rott, tab:cv-frot, tab:cv-frotacc, tab:cv-matrix]
