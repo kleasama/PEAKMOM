@@ -9,7 +9,7 @@
   src: [kernel/test/test_accuracy.f90, kernel/test/reference.txt, kernel/test/reference_point.txt]
   uses: [test.common, val.reference, contract.accuracy]
 - id: test.api
-  is: status of every input error, no block written then, orders, entries equal kernel, fast preset
+  is: status of every input error, NaN too, no block then, orders, entries equal kernel, fast preset
   doc: [tab:suites]
   src: [kernel/test/test_api.f90]
   uses: [test.common]

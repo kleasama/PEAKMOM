@@ -18,7 +18,7 @@ module pm_near
   use pm_static, only: pm_static_eval, pm_static_lanes
   use pm_geom, only: cross3, dist2, tri_normal, pt_tri, pt_seg_at, seg_seg_at, &
        seg_tri_at
-  use pm_far, only: pm_eik
+  use pm_fmath, only: pm_eik
 
   implicit none
 

@@ -8,7 +8,7 @@ module pm_pw
   use pm_shapes, only: pm_shape_nodes
   use pm_quadrature, only: pm_gauss_1d, pm_gauss_max_n
   use pm_geom, only: cross3
-  use pm_far, only: pm_eik
+  use pm_fmath, only: pm_eik
 
   implicit none
 

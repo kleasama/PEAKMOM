@@ -15,7 +15,7 @@ module pm_curved
        pm_tri_index, pm_tri_max_degree, pm_tri_max_points
   use pm_tables, only: tri_start
   use pm_geom, only: cross3, tri_check
-  use pm_far, only: pm_eik
+  use pm_fmath, only: pm_eik
   use pm_pw, only: pm_pw_order
   use pm_moments, only: far_ratio, far_sphere, finite_block
   use pm_compose, only: pm_max_bf
