@@ -3,9 +3,14 @@
 `make build` builds this folder with the kernel; `make test` runs its checks. Each script runs with no
 arguments in seconds; `--help` lists the options. Python needs NumPy and SciPy.
 
+`python3 run.py [ci|nightly|validate]` runs all benchmarks from one table of commands and limits, and prints N,
+times, and the value nearest to its limit (`reports/suite.md`). `make gates` = what CI runs; `make validate`: more
+meshes and degrees; `nightly` needs gmsh.
+
 `--report [PDF]` (layered, junction, junction_plots, octants, icosphere, PIFA, patch, Yagi): PDF report with geometry, mesh, results, run times,
 machine and commit; default `reports/<script>_<date>_<commit>.pdf`. Needs matplotlib and LaTeX.
 `--max KEY=LIMIT` (icosphere, layered, junction, octants, PIFA, patch, Yagi; repeatable): exit 1 if a run is above the limit, NaN, or has no value; `--json FILE` holds the keys.
+`--threads N`: default 0 (all); `icosphere.py` alone 1 (time per pair of one core).
 `--phase DEG`: surface current in the report at the time wt = DEG (default 0).
 
 | folder | content | first command |
@@ -19,3 +24,13 @@ machine and commit; default `reports/<script>_<date>_<commit>.pdf`. Needs matplo
 | `mesh_core/` | STL to case: gmsh remeshes named STL solids (one solid = one face) at λ/n, flat or curved; ports; mesh checks. Case = `.npz` arrays + `.json` labels and properties; `Case.model()` gives the `mom_core` model and ports | `python3 mesh_core/mesh.py` (needs `pip install gmsh`; `SPEC.json --out PATH`) or `python3 mesh_core/case.py` (`--csv DIR`) |
 | `gates/` | CI gates: accuracy, instruction counts, SIMD, coverage, skips, bits, gateways, bench | `python3 gates/accuracy.py` |
 | `curved/` | Python prototype of the curved routes (handbook chapter 8, Curved triangles) | `make curved` |
+
+## New benchmark
+
+| step | rule |
+|---|---|
+| script | template `pifa/conformal.py`: `run` returns a dict with `N`, `times` and the errors; `main` ends with `cli.finish` (gates, JSON, exit code 0 or 1) |
+| import path | `sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core')]` before the imports |
+| table | one line with a limit in `SUITE` of `run.py` |
+| test | `test_<name>.py` beside it; `add_test` in `CMakeLists.txt`, label `slow` |
+| texts | row in the table above; handbook section; node in `kg/bench/` |

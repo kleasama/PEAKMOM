@@ -14,7 +14,7 @@ env:
   GNU: gfortran cmake ninja-build
 jobs:
   # wide accuracy sweep: 45 pairs per class and band top, seeds 1-5; p 2, 3;
-  # triangle rules in 50 digits; layered sphere, curved p = 2
+  # triangle rules in 50 digits
   accuracy:
     timeout-minutes: 120
     runs-on: ubuntu-24.04
@@ -28,8 +28,6 @@ jobs:
           python3 benchmark/gates/accuracy.py --n 12 --p 2,3 >> reports/accuracy.md || r=1
           cat reports/accuracy.md; exit ${r:-0}
       - run: python3 kernel/src/gen/tri_rules.py check
-      # best result of the engine: far error (measured 6.6e-5)
-      - run: python3 benchmark/sphere/layered.py --geo curved --p 2 --levels 2 --max far=1e-4 | tee reports/layered.md
       - uses: actions/upload-artifact@v5
         if: always()
         with:
@@ -46,8 +44,8 @@ jobs:
       - run: make build && pip install --break-system-packages numba scipy
       - run: python3 kernel/test/gen/reference.py --selftest
       - run: python3 benchmark/gates/independent.py --n 2 --kd 3 --seed $(date +%j)
-  # antennas: PIFA against its self-convergence value (measured 0.6 %), copper patch against system T (0.3 %)
-  antennas:
+  # best results of the engine: layered sphere, PIFA against its self-convergence value, copper patch against system T
+  benchmarks:
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
@@ -56,8 +54,7 @@ jobs:
           $APT update && $APT install -y $GNU python3-scipy python3-mpmath python3-pip libopenblas0-pthread
           libglu1-mesa libxcursor1 libxinerama1 libxft2
       - run: make build && pip install --break-system-packages --no-deps gmsh
-      - run: python3 benchmark/pifa/conformal.py --mesher gmsh --geo curved --p 2 --max zin_err=0.02 --max power_err=1e-6
-      - run: python3 benchmark/patch/inset.py --copper 0.035 --max yin_err=0.01
+      - run: python3 benchmark/run.py nightly
   # Intel ifx and icx on Linux: static Intel runtime
   linux-intel:
     timeout-minutes: 30
@@ -82,7 +79,7 @@ jobs:
       - run: CXX=icpx make dist DIST=peakmom-linux-intel
   # a failed or timed-out run on master opens an issue, or comments on the open one
   report:
-    needs: [accuracy, independent, antennas, linux-intel]
+    needs: [accuracy, independent, benchmarks, linux-intel]
     if: >-
       always() && github.ref == 'refs/heads/master' &&
       (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
