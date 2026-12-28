@@ -70,7 +70,7 @@ class Yagi(unittest.TestCase):
 
     def test_checks(self):
         """Lossless power balance (1e-10), reciprocity (1e-10), thin-wire reference (Z21 3 %, R_in 5 %,
-        gain 0.2 dB, F/B 1 dB)."""
+        gain 0.2 dB, F/B 1 dB), S11 in dB: 1 - |S11|^2 = 4 z0 R/|Z_in + z0|^2."""
         r, w = self.r, self.r['wire']
         self.assertLess(abs(r['power'] - 1), 1e-10)
         self.assertLess(r['recip'], 1e-10)
@@ -78,6 +78,7 @@ class Yagi(unittest.TestCase):
         self.assertLess(abs(r['zin'].real/w['zin'].real - 1), 5e-2)
         self.assertLess(abs(r['g_end'] - w['g_end']), 0.2)
         self.assertLess(abs(r['fb'] - w['fb']), 1.0)
+        self.assertAlmostEqual(1 - 10**(r['s11']/10), 200*r['zin'].real/abs(r['zin'] + 50)**2, 12)
         self.assertGreater(r['fb'], 10)                                    # a working reflector
 
     def test_load(self):

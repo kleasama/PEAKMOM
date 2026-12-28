@@ -31,7 +31,7 @@
   doc: [tab:gate]
   src: [kernel/peakmom.h, kernel/peakmom.f90, kernel/peakmom.py, kernel/peakmom_mex.c,
         kernel/exports.def, kernel/build_mex.m, benchmark/examples/curved.m]
-  tests: [test.c, test.examples]
+  tests: [test.c, test.examples, val.exports]
 - id: api.threads
   is: library is serial and reentrant; caller threads the pairs, one writer per block
   doc: [sec:threads, tab:threads]

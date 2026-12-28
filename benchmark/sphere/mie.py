@@ -5,7 +5,7 @@ Far field E^s ~ F e^{ikr}/r with F_theta = (i/k) cos(phi) S2(theta), F_phi = -(i
 (Im >= 0 for loss with e^{-iwt}); the PEC sphere is the default.
 """
 import numpy as np
-from scipy.special import spherical_jn, spherical_yn
+from scipy.special import hankel1, jve, spherical_jn, spherical_yn
 
 ETA = 376.730313668
 TH = np.radians(np.arange(181.0))
@@ -30,6 +30,10 @@ def _bessel(x, nmax):
     """n = 1..N and j_n(x), j_n'(x), h_n(x), h_n'(x) with h = h^(1)."""
     n = np.arange(1, (nmax or n_terms(x)) + 1)
     j, dj = spherical_jn(n, x), spherical_jn(n, x, derivative=True)
+    if np.iscomplexobj(x):                              # loss: j + iy cancels
+        s = np.sqrt(np.pi / (2 * x))
+        h = s * hankel1(n + 0.5, x)
+        return n, j, dj, h, s * hankel1(n - 0.5, x) - (n + 1) / x * h
     return n, j, dj, j + 1j * spherical_yn(n, x), dj + 1j * spherical_yn(n, x, derivative=True)
 
 
@@ -55,7 +59,9 @@ def coefficients(x, nmax=None, eps_r=None, mu_r=None):
     m = np.sqrt(complex(eps_r) * complex(mu_r))
     if m.imag < 0:
         m = -m
-    jm, djm = spherical_jn(n, m * x), spherical_jn(n, m * x, derivative=True)
+    s = np.sqrt(np.pi / (2 * m * x))                    # j, j' over e^{Im mx}: a, b are ratios
+    jm = s * jve(n + 0.5, m * x)
+    djm = s * jve(n - 0.5, m * x) - (n + 1) / (m * x) * jm
     psim, dpsim = m * x * jm, jm + m * x * djm
     a = (m * psim * dpsi - mu_r * psi * dpsim) / (m * psim * dxi - mu_r * xi * dpsim)
     b = (mu_r / m * psim * dpsi - psi * dpsim) / (mu_r / m * psim * dxi - xi * dpsim)

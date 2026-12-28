@@ -64,12 +64,24 @@ class Junction(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'junction edge'):
             m.build()
 
+    def test_merge(self):
+        """Parts with rim points 1e-12 apart are joined: far field of the one-part PEC sphere (1e-15; rims left
+        open: other unknowns and field)."""
+        up, F = P[T].mean(1)[:, 2] > 0, []
+        for parts in ([(T, 0)], [(T[up], 0), (T[~up], 1e-12)]):
+            m = mo.Model(1.0, [(1, 1)])
+            for t, shift in parts:
+                m.add(en.flat(P + shift, t, 1), mo.Face('PEC', 0, -1))
+            F.append(solve(m, [PW])[1])
+        self.assertLess(rel(F[1], F[0]), 1e-10)
+
     def test_octants(self):
         """Sphere cut into 8 octant regions (sphere/octants.py: 3 regions on the great circles, 4 on the axes),
         level 2, flat p = 1: one J and one M per junction edge (72 edges).  Equal media (eps 2.5): the far field
         of the uncut sphere, PMCHWT 2.3e-3.  No edge is plain, so PS and CPS take half the PMCHWT rows on all
         faces (_psmix; no seam set): the PMCHWT far field to 1e-10, also with eight media.  One-region rows
-        with role weights: 8.2e-3; level 3: 1.3e-3 against 2.0e-4.  PMCHWT reciprocal to 1e-10."""
+        with role weights: 8.2e-3; level 3: 1.3e-3 against 2.0e-4.  PMCHWT, eight media:
+        reciprocal to 1e-10, optical theorem 1.4e-3 (junction diagonal of Z x 1.1: 9.0e-3)."""
         import octants as oc
         pw = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
         far = lambda m: m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH)
@@ -83,7 +95,9 @@ class Junction(unittest.TestCase):
             self.assertEqual(m.N - m.nset, 144)
             self.assertTrue(all(st.mix == (st.face.plus, st.face.minus) and st.base is None for st in m.sets))
             self.assertLess(rel(far(m), F[e]), 1e-10, (ie, e))
-        self.assertLess(theorems(oc.build(2.0, eps, 2), 2.0)[1], 1e-10)
+        opt, rec = theorems(oc.build(2.0, eps, 2), 2.0)
+        self.assertLess(opt, 2e-3)
+        self.assertLess(rec, 1e-10)
 
     def test_octants_curved(self):
         """Curved octants, level 1, p = 2: disc and sphere vertices differ by 5.6e-16, so the kernel saw no

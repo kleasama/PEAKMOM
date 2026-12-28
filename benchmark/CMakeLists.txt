@@ -70,10 +70,11 @@ if(Python3_FOUND)
     PROPERTIES LABELS slow)
 endif()
 
-# ---- C engine: lib/peakmom_bench, OpenMP if found
+# ---- C engine: peakmom_bench beside peakmom (engine.py looks there first) and in lib/; OpenMP if found
 add_library(peakmom_bench MODULE mom_core/engine.c)
 # library suffix: macOS MODULE default is .so, engine.py wants .dylib
-set_target_properties(peakmom_bench PROPERTIES PREFIX "" SUFFIX ${CMAKE_SHARED_LIBRARY_SUFFIX})
+set_target_properties(peakmom_bench PROPERTIES PREFIX "" SUFFIX ${CMAKE_SHARED_LIBRARY_SUFFIX}
+  LIBRARY_OUTPUT_DIRECTORY $<TARGET_FILE_DIR:peakmom>)
 target_compile_options(peakmom_bench PRIVATE ${PM_CFLAGS})
 target_link_libraries(peakmom_bench PRIVATE $<$<NOT:${PM_WIN}>:m>
   $<$<TARGET_EXISTS:OpenMP::OpenMP_C>:OpenMP::OpenMP_C>)
@@ -82,6 +83,8 @@ if(PM_CL AND OpenMP_C_FOUND)
   get_filename_component(PM_CC_DIR ${CMAKE_C_COMPILER} DIRECTORY)
   find_file(PM_OMP_DLL libiomp5md.dll HINTS ${PM_CC_DIR} ${PM_CC_DIR}/../redist/intel64_win/compiler
     REQUIRED)
+  add_custom_command(TARGET peakmom_bench POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy ${PM_OMP_DLL} $<TARGET_FILE_DIR:peakmom_bench>)
 endif()
 add_custom_command(TARGET peakmom_bench POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:peakmom_bench> ${PM_OMP_DLL} ${PM_LIB})

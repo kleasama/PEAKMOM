@@ -38,6 +38,10 @@
   doc: [tab:build]
   src: [benchmark/gates/gateways.py, benchmark/examples/CMakeLists.txt]
   uses: [api.gateways]
+- id: val.exports
+  is: exported symbols of the library equal exports.def and peakmom.h (Linux, macOS)
+  doc: [tab:lib]
+  src: [benchmark/gates/exports.py]
 - id: val.version
   is: CMake version equals pm_api.f90, CITATION.cff, the handbook title and the release tag
   doc: [tab:scripts]
