@@ -15,7 +15,7 @@ module pm_touch
        tch_wq, tch_mp, tch_ntay, tch_ta, tch_tu
   use pm_shapes, only: pm_shape_nodes, pm_max_shapes
   use pm_geom, only: cross3
-  use pm_far, only: pm_eik
+  use pm_fmath, only: pm_eik
 
   implicit none
 
