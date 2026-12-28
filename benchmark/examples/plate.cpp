@@ -19,7 +19,8 @@ static int tri[NT][3], dof[NT][3], n;  // signed unknown +-(1..n) per half funct
 
 // An exception unless st is PEAKMOM_OK.
 static void check(int st) {
-  if (st != PEAKMOM_OK) throw std::runtime_error("status " + std::to_string(st));
+  static const char *name[] = {"OK", "NULL_ARGUMENT", "INVALID_ARGUMENT", "NONFINITE", "DEGENERATE"};
+  if (st != PEAKMOM_OK) throw std::runtime_error(std::string("PEAKMOM_") + name[st]);
 }
 
 // RWG half function f_a = l_a/(2A) (r - p_a) at vertex j: fk[c + 3*(j + 3*a)].
@@ -105,10 +106,10 @@ int main() try {
   cplx zl[9];
   for (int s = 0; s < NT; s++)
     for (int t = 0; t < NT; t++) {
-      check(peakmom_eval_tested_pair(verts[t], verts[s], k, 0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3,
-                                     nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-                                     PEAKMOM_OP_L, 0, zl, nullptr, nullptr, nullptr, nullptr,
-                                     nullptr));
+      check(peakmom_rwg_pair(verts[t], verts[s], k, 0,       // test, source, k = k + 0i
+                             PEAKMOM_OP_L, 0,                // operator L, default order
+                             zl, nullptr, nullptr, nullptr,  // L; no nL, K, nK
+                             nullptr, nullptr));             // no identity terms
       for (int b = 0; b < 3; b++)
         for (int a = 0; a < 3; a++)
           if (dof[t][a] && dof[s][b])

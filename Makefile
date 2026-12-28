@@ -28,7 +28,7 @@ all: clean build test bench validate
 
 clean:
 	rm -rf $(K)/build $(R) dist
-	rm -f lib/peakmom*.so lib/peakmom*.dylib lib/peakmom*.dll lib/peakmom*.mex
+	rm -f lib/peakmom*.so lib/peakmom*.dylib lib/peakmom*.dll lib/peakmom*.mex lib/peakmom.m
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +
 
 build:

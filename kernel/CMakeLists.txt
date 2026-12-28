@@ -245,10 +245,12 @@ endif()
 if(PM_OCTAVE_VERSION VERSION_GREATER_EQUAL 8.4)
   set(PM_MEX ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/peakmom.mex)
   # -Werror in CI only: mkoctfile adds distribution CFLAGS
-  add_custom_command(OUTPUT ${PM_MEX} DEPENDS peakmom_mex.c
+  add_custom_command(OUTPUT ${PM_MEX} DEPENDS peakmom_mex.c peakmom_help.m
     COMMAND ${PM_MKOCTFILE} --mex -R2018a -Wall -Wextra $<$<BOOL:$ENV{CI}>:-Werror>
       -o ${PM_MEX} ${CMAKE_CURRENT_SOURCE_DIR}/peakmom_mex.c
-    COMMAND ${CMAKE_COMMAND} -E copy ${PM_MEX} ${PM_LIB}/peakmom.mex)
+    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/peakmom_help.m
+      ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/peakmom.m
+    COMMAND ${CMAKE_COMMAND} -E copy ${PM_MEX} ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/peakmom.m ${PM_LIB})
   add_custom_target(peakmom_mex ALL DEPENDS ${PM_MEX})
   add_test(NAME build_mex COMMAND ${PM_OCTAVE} --norc --quiet --eval "addpath('${CMAKE_CURRENT_SOURCE_DIR}'); \
 build_mex; addpath('${PM_LIB}'); disp(peakmom('version'))")
@@ -282,7 +284,7 @@ install(TARGETS peakmom EXPORT peakmomTargets LIBRARY DESTINATION ${CMAKE_INSTAL
   INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES peakmom.h ${CMAKE_BINARY_DIR}/mod_api/peakmom.mod DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 # gateway sources and examples: share/peakmom
-install(FILES peakmom.f90 peakmom_mex.c build_mex.m ../LICENSE
+install(FILES peakmom.f90 peakmom_mex.c peakmom_help.m build_mex.m ../LICENSE
   DESTINATION ${CMAKE_INSTALL_DATADIR}/peakmom)
 set(PM_EX ${PROJECT_SOURCE_DIR}/../benchmark/examples)
 install(FILES ${PM_EX}/CMakeLists.txt ${PM_EX}/plate.c ${PM_EX}/plate.cpp ${PM_EX}/plate.f90
@@ -308,6 +310,13 @@ install(FILES ${CMAKE_BINARY_DIR}/peakmom.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}
 if(NOT WIN32)
   install(CODE "file(CREATE_LINK $<TARGET_FILE_NAME:peakmom> \$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/\
 ${CMAKE_INSTALL_LIBDIR}/lib$<TARGET_LINKER_FILE_BASE_NAME:peakmom>${CMAKE_SHARED_LIBRARY_SUFFIX} SYMBOLIC)")
+endif()
+
+# ---- Python gateway
+if(Python3_FOUND)
+  add_test(NAME gateway_python COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/test_python.py)
+  set_tests_properties(gateway_python PROPERTIES
+    ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>;PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
 
 # ---- Exported symbols (Windows: exports.def is the linker's list)
