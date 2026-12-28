@@ -3156,7 +3156,7 @@ class & rows & \code{fields}; \code{far} & check\\
 \code{Dipole(r0, p, kind, amp, region)} & element set of $n$ points: \code{point} entry by reciprocity, Eq.~\eqref{eq:edgeq}; points in chunks of \code{STRIPE} & incident; --- & set = sum of dipoles ($10^{-15}$)\\
 \code{Field(fn, region=0, n)} & $\vc E$, $\vc H=$ \code{fn(pts)}: Gauss-Legendre $n\times n$ on the collapsed square ($n=p+8$) & \code{fn}; --- & = \code{pw} ($3\cdot10^{-14}$); = \code{point} ($2\cdot10^{-9}$, $n=p+14$)\\
 \code{Gap(a, b, nu, V, ng, on)} & interface, Eq.~\eqref{eq:gapKL}; $I=-$(current along $\hat{\boldsymbol\nu}$) & line current; line current & Table~\ref{tab:network}\\
-\code{Feed(on, a, b, V)} & sheet: $\vc b=V\vc v/\eta_0$, $I=\vc v\cdot\vc x$; $v_n$: flux of unknown $n$ from triangles $a$ to $b$ on the cut & ---; --- & = Gap, $a$ on the $\hat{\boldsymbol\nu}$ side ($10^{-10}$)\\
+\code{Feed(on, a, b, V)} & sheet: $\vc b=V\vc v/\eta_0$, $I=\vc v\cdot\vc x$; $v_n$: flux of unknown $n$ from triangles $a$ to $b$ on the cut (no triangle in both) & ---; --- & = Gap, $a$ on the $\hat{\boldsymbol\nu}$ side ($10^{-10}$)\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -3174,9 +3174,11 @@ $>0$) or $w_r=0$ (unbounded $r$); in no region: $-1$ (a body with no field). A s
 triangles: $4\times4$ flat pieces of the map. A point on a surface is refused.
 
 Gap (\code{Gap(a, b, nu, V, on=None)}): on the PEC faces the tangential field is
-$\vc e_g=V\delta_c\hat{\boldsymbol\nu}$ on the cut $c$, a chain of mesh edges from vertex $\vc a$ to vertex
-$\vc b$: the vertices on the line $\vc a\vc b$, or where \code{on(P)} is true (curved cut); $\hat{\boldsymbol\nu}$
-crosses the cut in the surface. Flat or curved triangles, any $p$. It is a known magnetic current of both sides ($\sigma=1,-1$):
+$\vc e_g=V\delta_c\hat{\boldsymbol\nu}$ on the cut $c$, one chain of mesh edges from vertex $\vc a$ to vertex
+$\vc b$: the vertices on the line $\vc a\vc b$, or where \code{on(P)} is true (a cut that curves or turns).
+\code{nu} gives the crossing direction at $\vc a$; along the chain $\hat{\boldsymbol\nu}=\pm\hat{\vc t}\times\hat{\vc n}$
+keeps that sign. Refused: a branch, a ring, a further mesh edge between two cut vertices, a cut on a junction, \code{nu}
+within about $6^\circ$ of the cut or of the normal. Flat or curved triangles, any $p$. It is a known magnetic current of both sides ($\sigma=1,-1$):
 \begin{equation}
 \vc M^g=-\hat{\vc n}\times\vc e_g=V'\hat{\vc t}\,\delta_c,\qquad
 \nabla\cdot\vc M^g=V'(\delta_{\vc a}-\delta_{\vc b}),\qquad V'=\pm V,
@@ -3193,16 +3195,38 @@ $\vc a$, $\vc b$:
 times the coefficients of Eq.~\eqref{eq:rows} (over $\eta_0$). On the triangles that hold a cut point,
 principal values: flat, $\vc C_m$ normal (the point entry gives a side limit when round-off puts the point
 off the plane); curved, $\vc A_m$, $\Phi_m$, $\vc C_m$ by Piola and Duffy rules at the point ($16\times16$,
-sinh rule along the far edge; \code{\_self\_pot}), as the curved point entry is not finite there. The jump gives each side
-$\tfrac12\tau\sigma\langle\vc f_m,\vc e_g\rangle=\pm\tfrac12Vw_m$ on the unknowns across the cut ($w_m$: flux);
-$\vc J_1$ and $\vc J_2$ each keep $\tfrac12$ ($\bar{\vc J}$ has no unknown across the cut). GIBC film
-(mean + sheet, Eq.~\eqref{eq:msheet}): the $\vc J_s$ row keeps $\tfrac12$ (side $a$), the mean rows none. Port:
+sinh rule along the far edge; \code{\_self\_pot}), as the curved point entry is not finite there. The line current gives a part of the gap voltage in each region. Its field near the cut is
+$E_\phi=V'/(2\pi\rho)$ ($\rho$: distance to the cut), so an arc through region $r$, with the wedge angle $\theta_r$
+between the two triangles, gets $V\theta_r/2\pi$. The identity term gives the rest, on the unknowns across the cut:
+\begin{equation}
+b_m\mathrel{-}=\frac{\tau c_K}{\eta_0}\,V\int_c\Bigl(1-\frac{\theta_r}{2\pi}\Bigr)\vc f_m\cdot\hat{\boldsymbol\nu}\,dl,
+\qquad \theta_++\theta_-=2\pi,
+\label{eq:gapfold}
+\end{equation}
+$c_K$: coefficient of $K$ in Eq.~\eqref{eq:rows}, $\tau c_K=1$ for $\vc J_1$, $\vc J_2$. Smooth metal: $\theta_r=\pi$, half on
+each side; the $\vc J_s$ row of a GIBC film (mean + sheet, Eq.~\eqref{eq:msheet}) has side $a$ alone, and the two sides
+cancel in the mean rows. A metal edge: Table~\ref{tab:gapfold}. A flat mesh of a curved surface has small folds: the same
+rule holds, and its limit is that of the curved mesh. Port:
 $I=-\int_c\hat{\boldsymbol\nu}\cdot\sum_X\sum_r\sigma_X(r)\vc J_X\,dl$ ($\vc J_1+\vc J_2$; film: $\vc J_s$), $Z_{in}=V/I$. \code{far} and
 \code{fields} add the line current (the gap in their sources).
 The two forms give different gap currents at $Z\to0$ (Table~\ref{tab:gapform}, mean + sheet forced): both radiate the
 same power and both converge. Metal ($c<1$, copper) takes the shielding form, so its gap equals the PEC gap at $Z\to0$.
-Test \code{model\_sources}: curved gap (PEC cap, cut on a cap edge): mid nodes on the chords equal flat ($10^{-7}$);
-$Y_{in}$ linear in the curvature towards flat; own-point rule converged ($10^{-8}$).
+Test \code{model\_ports}: curved gap (PEC cap, cut on a cap edge): mid nodes on the chords equal flat ($10^{-7}$);
+$Y_{in}$ linear in the curvature towards flat; own-point rule converged ($10^{-8}$); cuts of 1 to 4 edges round a vertex
+equal the \code{Feed} ($10^{-10}$); a cut on a metal edge (Table~\ref{tab:gapfold}).
+\begin{table}[H]
+\centering
+\caption{Gap on the edge of a metal wedge: line integral of $\vc E$ round the cut (radius 0.2) over $V$, outside / inside.
+Prism, apex angle $\theta$ inside, $\varepsilon_r=2.5$ inside, $k_0=0.1$, sides 1, flat $p=1$. Exact at $k_0\to0$: 1 / 1.}\label{tab:gapfold}
+\begin{tabular}{@{}lll@{}}
+\toprule
+$\theta$ & Eq.~\eqref{eq:gapfold} & $\tfrac12$ on each side\\
+\midrule
+$60^\circ$ & 1.000 / 0.982 & 0.674 / 1.290\\
+$120^\circ$ & 0.994 / 0.983 & 0.835 / 1.138\\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{table}[H]
 \centering
 \caption{Gap on PEC (side currents) and on a GIBC film $Z=10^{-6}\,\mathbf 1$ in the mean + sheet form (\code{CSHEET} $=0$). Cap: $z>0$ of an
@@ -3212,8 +3236,8 @@ Section~\ref{sec:patch}.}\label{tab:gapform}
 \toprule
 check & PEC & mean + sheet, $Z\to0$\\
 \midrule
-cap: $P_{rad}$ & $7.46\cdot10^{-5}$ & $7.50\cdot10^{-5}$\\
-cap: $P_{rad}/P_{in}$ & 1.14 & 1.03\\
+cap: $P_{rad}$ & $7.10\cdot10^{-5}$ & $7.13\cdot10^{-5}$\\
+cap: $P_{rad}/P_{in}$ & 0.99 & 1.01\\
 patch 2\,mm: $(P_{rad}+P_{sub})/P_{in}$ & 0.82 & 0.93\\
 patch 1\,mm: $Y_{in}$ [mS] & $13.82-13.02\,\ii$ & $15.54-13.87\,\ii$\\
 \bottomrule
@@ -3256,7 +3280,7 @@ $Z\vc x=V\vc b$, $I=\vc c\cdot\vc x$.
 \toprule
 item & rule & check\\
 \midrule
-\code{port(g)} & $\vc b$ = right-hand side for $V=1$ (Table~\ref{tab:sources}), $\vc c\cdot\vc x=I$ (\code{current}) & $Y_{11}=I/V$ ($10^{-12}$)\\
+\code{port(g)} & $\vc b$ = right-hand side for $V=1$, for any $V$ of the port (Table~\ref{tab:sources}), $\vc c\cdot\vc x=I$ (\code{current}) & $Y_{11}=I/V$ ($10^{-12}$)\\
 Gap = delta gap & air in a cube with a PEC top: interface Gap $Y$ = free-sheet Feed $Y$ & $10^{-10}$\\
 $Y$ & $Y_{qp}=\vc c_q\cdot Z^{-1}\vc b_p$ (others shorted); $Z$ factored in place: peak $Z$ & $Y_{12}=Y_{21}$\\
 load & series $Z_L=\mathrm{diag}(z_q)$: $I=Y(V-Z_LI)$, $Y_L=(E+YZ_L)^{-1}Y$; no change to $Z$ & $=$ solve of $Z+z\vc b\vc c^{\mathsf T}$ ($10^{-12}$)\\

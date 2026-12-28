@@ -116,10 +116,11 @@
   tests: [bench.model_check]
   reuse: true
 - id: bench.gap
-  is: "ports (I = c . x, Z_in = V/I): Gap on an interface (known M^g), Feed on a sheet (flux)"
-  doc: [sec:gap, eq:gapM, eq:gapKL, tab:gapform, tab:sources]
+  is: "ports (I = c . x): Gap on an interface (known M^g, fold weights), Feed on a sheet (flux)"
+  doc: [sec:gap, eq:gapM, eq:gapKL, eq:gapfold, tab:gapfold, tab:gapform, tab:sources]
   src: [benchmark/mom_core/ports.py#Port, benchmark/mom_core/ports.py#Gap, benchmark/mom_core/ports.py#Feed,
-        benchmark/mom_core/ports.py#_gap_rhs, benchmark/mom_core/ports.py#_cut]
+        benchmark/mom_core/ports.py#_gap_rhs, benchmark/mom_core/ports.py#_cut,
+        benchmark/mom_core/ports.py#_chain, benchmark/mom_core/ports.py#_CutEdge]
   uses: [bench.model, bench.source, api.point]
   tests: [bench.model_check, bench.pifa_check, bench.patch_check]
 - id: bench.network
