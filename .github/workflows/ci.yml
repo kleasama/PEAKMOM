@@ -1,8 +1,8 @@
 name: ci
 on:
   push:
-    branches: [master]
-  pull_request:  # linux, valgrind, coverage; the platform jobs run on master
+    branches: [master, audit]
+  pull_request:  # linux, valgrind, coverage; the platform jobs run after the merge
   workflow_dispatch:
   # release (manual.yml): same jobs at the tag; library packages as artifacts peakmom-<os>-<cpu>
   workflow_call:
@@ -12,11 +12,12 @@ on:
         required: false
 permissions:
   contents: read
-# A new push cancels the old PR run.  Not on PRs: macos, windows*, memcheck step.
+# A new push cancels the old PR run; each commit of master and audit keeps its own run.
+# Not on PRs: macos, windows*, memcheck step.
 # Test steps: one thread per suite (ctest runs suites side by side).
 # Literal prefix: a call from manual.yml must not share its group.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20
