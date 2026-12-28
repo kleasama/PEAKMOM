@@ -198,6 +198,13 @@ class Benchmark(unittest.TestCase):
             self.assertEqual(la.main(['--mesh', png, '--geo', 'curved,flat', '--levels', '1,2', '--p', '2']), 0)
             self.assertGreater(os.path.getsize(png), 10000)
 
+    def test_spec(self):
+        """Dipole at (rho, phi, z) and CFIE weight alpha of the spec reach the model."""
+        a = la.LayeredSphere(dict(alpha=0.3, sources=[dict(type='dipole', kind='e', rho=0.8, phi=30, z=0.1,
+                                                          p=[0, 0, 1])]))
+        np.testing.assert_allclose(a.sources[0].r0.ravel(), [0.4*np.sqrt(3), 0.4, 0.1], atol=1e-15)
+        self.assertEqual((a.face(1).ie, a.face(1).alpha), ('CFIE', 0.3))
+
     def test_spec_errors(self):
         with self.assertRaises(ValueError):
             la.LayeredSphere(dict(layers=[dict(r=0.5, eps=2, level=1), dict(r=1.0, eps=3, level=1)]))

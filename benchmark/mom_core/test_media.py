@@ -1,4 +1,4 @@
-"""Media: Stack impedances.  ctest model_media."""
+"""Media: wavenumber branch, Stack impedances.  ctest model_media."""
 import unittest
 
 import numpy as np
@@ -36,6 +36,21 @@ class Laws(unittest.TestCase):
         m = mo.Model(k0, [(1, 1), back])
         np.testing.assert_allclose(m._zmat(mo.Face('GIBC', 0, 1, law=st))*mo.ETA0, Zd, rtol=1e-12)
         np.testing.assert_allclose(m._zmat(mo.Face('GIBC', 0, 1, law=st), False)*mo.ETA0, Z, rtol=1e-12)
+
+    def test_sigma(self):
+        """A layer with sigma = the layer with eps + i sigma ETA0/k0, in ABCD and the normal-polarisation terms;
+        two-port and on PEC."""
+        k0, sg, t = self.k0, 0.2, 0.05
+        for back in (None, 'PEC'):
+            a, b = mo.Stack([(2, 1.5, sg, t)], back), mo.Stack([(2 + 1j*sg*mo.ETA0/k0, 1.5, 0, t)], back)
+            np.testing.assert_allclose(a.abcd(k0), b.abcd(k0), rtol=1e-13)
+            np.testing.assert_allclose(a.npol(k0), b.npol(k0), rtol=1e-13)
+
+    def test_double_negative(self):
+        """Passive medium with Re eps, Re mu < 0: the wave decays (Im k > 0), runs backward (Re k < 0) and
+        carries power outward (Re eta > 0)."""
+        k, eta = mo.medium(self.k0, -3 + 0.1j, -2 + 0.1j)
+        self.assertTrue(k.imag > 0 and k.real < 0 and eta.real > 0, (k, eta))
 
 
 if __name__ == '__main__':
