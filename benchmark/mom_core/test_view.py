@@ -15,9 +15,9 @@ class View(unittest.TestCase):
         F, C = en.flat(P, T, 1), en.curved(P, T, 1, UNIT)
         np.testing.assert_array_equal(view.polygons(F), P[T])
         Q = view.polygons(C, 4)                                       # (nt, 12, 3): 4 points per edge
-        np.testing.assert_allclose(Q[:, ::4], P[T], atol=1e-15)       # edge starts: the vertices
+        np.testing.assert_allclose(Q[:, ::4], P[T], rtol=0, atol=1e-15)       # edge starts: the vertices
         X = C.x.reshape(C.nt, 6, 3)
-        np.testing.assert_allclose(Q[:, 2::4], X[:, [5, 3, 4]], atol=1e-15)   # t = 1/2: the mid nodes
+        np.testing.assert_allclose(Q[:, 2::4], X[:, [5, 3, 4]], rtol=0, atol=1e-15)   # t = 1/2: the mid nodes
         r = np.linalg.norm(Q, axis=2)
         self.assertLess(np.abs(r - 1).max(), 2e-3)                    # quadratic edges near the sphere
         self.assertGreater(np.abs(np.linalg.norm(view.polygons(en.flat(P, T, 1)).mean(1), axis=1) - 1).max(), 0.05)

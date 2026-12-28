@@ -21,10 +21,11 @@ import os
 import sys
 
 import accuracy as flat                                    # first: one BLAS thread, paths
+import corpus
 import numpy as np
 import truth
 import truth_curved as tc
-from accuracy import ca, pm
+from accuracy import pm
 from engine import curved_tables
 
 import concurrent.futures
@@ -108,7 +109,7 @@ def flat_pair(rng, cls, shape):
     if cls == 'vertex-small':
         while True:
             T, Q = flat.draw(rng, 'vertex', shape)
-            if angles(*(ca.curved(P, None, 0, np.zeros((1, 6))).nodes[0] for P in (T, Q))) < 60:
+            if angles(*(corpus.curved(P, None, 0, np.zeros((1, 6))).nodes[0] for P in (T, Q))) < 60:
                 return T, Q, 1
     if cls[:4] in ('edge', 'vert'):
         T, Q = flat.draw(rng, cls, shape)
@@ -129,7 +130,7 @@ def draw(rng, cls, shape):
     """Nodes (6, 3) of a random pair of class cls in the range of the contract."""
     while True:
         if cls in ('self', 'point', 'wave'):
-            x = ca.curved(flat.tri(rng, shape), None, 1, rng.uniform(-1, 1, (1, 6))).nodes[0]
+            x = corpus.curved(flat.tri(rng, shape), None, 1, rng.uniform(-1, 1, (1, 6))).nodes[0]
             x = move(rng, x, 0 if cls == 'self' else MOVE*rng.random())
             if healthy(x):
                 return x, x
@@ -137,7 +138,7 @@ def draw(rng, cls, shape):
         T, Q, scale = flat_pair(rng, cls, shape)
         if min(height(T), height(Q)) < Q_MIN:
             continue
-        xt, xs = ca.curved(T, Q, scale, rng.uniform(-1, 1, (2, 6))).nodes
+        xt, xs = corpus.curved(T, Q, scale, rng.uniform(-1, 1, (2, 6))).nodes
         if cls in ('moved', 'slit'):
             amp = MOVE*rng.random()
             xt, xs = move(rng, xt, amp), move(rng, xs, amp)
@@ -208,7 +209,7 @@ def case(job):
     q = off(rng, x[0]) if cls == 'point' else rng.normal(size=(4, 3))
     if cls == 'wave':
         q /= np.linalg.norm(q, axis=1)[:, None]
-    err = worst if cls in ('point', 'wave') else ca.error
+    err = worst if cls in ('point', 'wave') else corpus.error
     try:
         z = kernel(cls, x, k, p, rot, a.order, q)
     except pm.PeakmomError as e:

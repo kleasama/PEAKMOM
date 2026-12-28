@@ -7,7 +7,7 @@ import check
 
 TEX = r"\label{sec:a}"
 SRC = "module m\ncontains\nsubroutine foo()\nend subroutine\nend module\n"
-NODE = "- id: a\n  is: x\n  src: [kernel/src/m.f90#foo]\n  doc: [sec:a]\n"
+NODE = "- id: a\n  is: x\n  src: [kernel/src/m.f90#foo]\n  doc: [sec:a]\n  tests: [a]\n"
 
 
 class Tree(unittest.TestCase):
@@ -49,8 +49,20 @@ class Tree(unittest.TestCase):
                           "kernel/src/m.f90:7: missing label tab:z"])
 
     def test_dangling_edge(self):
-        self.assertEqual(self.faults(NODE + "  uses: [b]\n  tests: [a]\n"),
+        self.assertEqual(self.faults(NODE + "  uses: [b]\n"),
                          ["a: uses -> missing node b"])
+
+    def test_untested(self):
+        """A kernel/src node needs a tests edge or a suite that uses it; another user is no test."""
+        bare = NODE.replace("  tests: [a]\n", "")
+        bad = ["a: kernel/src node with no test"]
+        self.assertEqual(self.faults(bare), bad)
+        user = "- id: t\n  is: y\n  src: [%s]\n  uses: [a]\n"
+        r = self.tree(bare + user % "kernel/test/test_m.f90")
+        (r / "kernel/test").mkdir()
+        (r / "kernel/test/test_m.f90").write_text("")
+        self.assertEqual(check.check(r), [])
+        self.assertEqual(self.faults(bare + user % "docs/peakmom.tex"), bad)
 
     def test_cycle(self):
         g = NODE + "  uses: [b]\n- id: b\n  is: y\n  uses: [c]\n- id: c\n  is: z\n  uses: [b]\n"

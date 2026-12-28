@@ -141,7 +141,8 @@ def reference(load=None, nseg=50, k=K):
 
 def checks(r):
     """Rows (name, value, limit) of --check for run r; the wire rows without radome."""
-    rows = [('P_rad/P_in - 1', abs(r['power'] - 1), 1e-3), ('|Y21 - Y12|/|Y12|', r['recip'], 1e-10)]
+    rows = [('P_rad/P_in - 1', abs(r['power'] - 1), 1e-3 if r['radome'] else 1e-9),
+            ('|Y21 - Y12|/|Y12|', r['recip'], 1e-10)]
     if 'wire' in r:
         w = r['wire']
         rows += [('Z21 vs wire', abs(r['z21']/w['z21'] - 1), 3e-2),

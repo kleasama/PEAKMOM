@@ -1,7 +1,7 @@
-! Curved point and plane-wave entries (handbook ch:curved): prototype benchmark/curved/
-! (literals: test/gen/curved_reference.py callbacks); flat nodes against the planar
-! entries; gradient and curl against central differences; frozen against forced orders;
-! status.
+! Curved point and plane-wave entries (handbook ch:curved): frozen literals (potentials:
+! this kernel at high orders; plane wave: the prototype benchmark/curved/ by
+! test/gen/curved_reference.py callbacks); flat nodes against the planar entries; gradient
+! and curl against central differences; frozen against forced orders; status.
 ! Runs the checks named on the command line.
 
 program test_curvedcb
@@ -24,9 +24,10 @@ program test_curvedcb
   real(dp), parameter :: hs(2) = [0.15_dp, 1.5_dp]
   real(dp), parameter :: dirs(3, 2) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.6_dp, 0.0_dp, &
        -0.8_dp], [3, 2])
-! At k = kc: A, Phi, grad Phi, C at the two points (point 1: near remainder 44, equal to
-! 40 within 3e-12 and to the prototype within 3e-9; point 2: collapsed rule 30 x 30, equal
-! to 36 x 36 within 4e-15); plane-wave moments of f and n x f.
+! At k = kc: A, Phi, grad Phi, C of this kernel at the two points (point 1: near
+! remainder 44, equal to 40 within 3e-12 and to the prototype within 3e-9; point 2:
+! collapsed rule 30 x 30, equal to 36 x 36 within 4e-15; an independent rule agrees within
+! 7e-13); plane-wave moments of f and n x f of the prototype.
   complex(dp), parameter :: refa(3, 3, 2) = reshape([ &
        (7.364897645284e-02_dp, 2.806934088055e-02_dp), &
        (7.831271172402e-02_dp, 3.039626815620e-02_dp), &
@@ -209,8 +210,7 @@ contains
 
 
 !=========================================================================================
-! Curved source, near and far point: the potentials equal the reference within 1e-9
-! (near point) and 1e-8 (far point, frozen far rule).
+! Curved source, near and far point: the potentials equal the reference within 1e-9.
 
   subroutine point_prototype()
     implicit none
@@ -227,13 +227,13 @@ contains
     end do
     st = cpoint(x, kc, 2, pts, 0, a, phi, g, c)
     call check(st.eq.0 .and. rel([a(:, :, 1)], [refa(:, :, 1)]).lt.1.0e-9_dp .and. &
-         rel([a(:, :, 2)], [refa(:, :, 2)]).lt.1.0e-8_dp, 'A equals the reference')
+         rel([a(:, :, 2)], [refa(:, :, 2)]).lt.1.0e-9_dp, 'A equals the reference')
     call check(rel([phi(:, 1)], [refphi(:, 1)]).lt.1.0e-9_dp .and. &
-         rel([phi(:, 2)], [refphi(:, 2)]).lt.1.0e-8_dp, 'Phi equals the reference')
+         rel([phi(:, 2)], [refphi(:, 2)]).lt.1.0e-9_dp, 'Phi equals the reference')
     call check(rel([g(:, :, 1)], [refg(:, :, 1)]).lt.1.0e-9_dp .and. &
-         rel([g(:, :, 2)], [refg(:, :, 2)]).lt.1.0e-8_dp, 'grad Phi equals the reference')
+         rel([g(:, :, 2)], [refg(:, :, 2)]).lt.1.0e-9_dp, 'grad Phi equals the reference')
     call check(rel([c(:, :, 1)], [refc(:, :, 1)]).lt.1.0e-9_dp .and. &
-         rel([c(:, :, 2)], [refc(:, :, 2)]).lt.1.0e-8_dp, 'C equals the reference')
+         rel([c(:, :, 2)], [refc(:, :, 2)]).lt.1.0e-9_dp, 'C equals the reference')
 
 ! Finished
     return
@@ -432,7 +432,7 @@ contains
 
 !=========================================================================================
 ! Flat nodes: moments of f equal the RWG sums of the planar moments, moments of n x f
-! their cross product with the normal, within 1e-7.
+! their cross product with the normal, within 1e-12.
 
   subroutine pw_flat()
     implicit none
@@ -463,8 +463,9 @@ contains
         qn(3, ia, id) = nn(1)*q(2, ia, id) - nn(2)*q(1, ia, id)
       end do
     end do
-    call check(sq.eq.0 .and. rel([pm(:, :, :, 1)], [q]).lt.1.0e-7_dp, 'flat moments of f')
-    call check(rel([pm(:, :, :, 2)], [qn]).lt.1.0e-7_dp, 'flat moments of n x f')
+    call check(sq.eq.0 .and. rel([pm(:, :, :, 1)], [q]).lt.1.0e-12_dp, &
+         'flat moments of f')
+    call check(rel([pm(:, :, :, 2)], [qn]).lt.1.0e-12_dp, 'flat moments of n x f')
 
 ! Finished
     return

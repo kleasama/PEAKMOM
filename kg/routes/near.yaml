@@ -14,4 +14,5 @@
   doc: [sec:static, eq:exta, eq:extc, eq:sj, eq:spj, eq:m00, eq:mab, fig:static, tab:static]
   src: [kernel/src/pm_static.f90#pm_static_eval]
   uses: [quad.fastmath]
+  tests: [test.accuracy, test.convergence]
   reuse: true

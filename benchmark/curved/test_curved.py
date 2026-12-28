@@ -131,7 +131,7 @@ class TestGeometry(unittest.TestCase):
     def test_six_nodes_are_on_the_sphere_and_the_rest_is_close(self):
         m = self.mesh
         t = np.arange(m.nt)
-        np.testing.assert_allclose(np.linalg.norm(m.y(t, NODES6), axis=2), 1, atol=1e-13)
+        np.testing.assert_allclose(np.linalg.norm(m.y(t, NODES6), axis=2), 1, rtol=0, atol=1e-13)
         r = np.linalg.norm(m.y(t, quad.tri_rule(5)[0]), axis=2)
         self.assertLess(np.abs(r - 1).max(), 3e-3)             # flat triangles: 4e-2
         self.assertGreater(np.abs(np.linalg.norm(sphere_mesh(1, False).y(t, NODES6), axis=2) - 1).max(), 3e-2)
@@ -140,10 +140,10 @@ class TestGeometry(unittest.TestCase):
         m, t, u, h = self.mesh, np.array([3]), np.array([[0.2, 0.3]]), 1e-4
         J1, J2 = m.tangents(t, u)
         d = lambda du: (m.y(t, u + du)[0, 0] - m.y(t, u - du)[0, 0])/(2*h)
-        np.testing.assert_allclose(J1[0], d(np.array([h, 0])), atol=1e-9)
-        np.testing.assert_allclose(J2[0], d(np.array([0, h])), atol=1e-9)
+        np.testing.assert_allclose(J1[0], d(np.array([h, 0])), rtol=0, atol=1e-9)
+        np.testing.assert_allclose(J2[0], d(np.array([0, h])), rtol=0, atol=1e-9)
         J1b, _ = m.tangents(t, u + np.array([0, h]))
-        np.testing.assert_allclose(m.hessian(t)[0, 1], (J1b - J1)[0]/h, atol=1e-9)
+        np.testing.assert_allclose(m.hessian(t)[0, 1], (J1b - J1)[0]/h, rtol=0, atol=1e-9)
         self.assertLess(np.abs(sphere_mesh(1, False).hessian(t)).max(), 1e-14)
 
     def test_shared_frames_give_the_same_points_on_the_shared_edge(self):
@@ -153,7 +153,7 @@ class TestGeometry(unittest.TestCase):
         for t, s in edge:
             _, ot, os = m.shared(t, s)
             np.testing.assert_allclose(m.y(np.array([t]), from_local(ot, line)),
-                                       m.y(np.array([s]), from_local(os, line)), atol=1e-14)
+                                       m.y(np.array([s]), from_local(os, line)), rtol=0, atol=1e-14)
         self.assertEqual(m.shared(5, 5), (3, (0, 1, 2), (0, 1, 2)))
 
     def test_flat_projection_inverts_the_flat_map(self):
@@ -161,7 +161,7 @@ class TestGeometry(unittest.TestCase):
         u = np.array([[0.3, 0.1], [0.5, 0.4]])
         t = np.array([2, 7])
         x = m.y(t, u[:, None])[:, 0]
-        np.testing.assert_allclose(m.flat_projection(t, x), u, atol=1e-13)
+        np.testing.assert_allclose(m.flat_projection(t, x), u, rtol=0, atol=1e-13)
 
 
 class TestBasis(unittest.TestCase):
@@ -171,8 +171,8 @@ class TestBasis(unittest.TestCase):
         x = np.array([[0, 1 - t] for t in g])                   # edge 1: from (0, 1) to (0, 0), outward normal -x
         val, _ = rt.eval(x)
         flux = -val[:, :, 0]
-        np.testing.assert_allclose(flux[3:6], np.eye(3), atol=1e-12)
-        np.testing.assert_allclose(np.delete(flux, [3, 4, 5], 0), 0, atol=1e-12)
+        np.testing.assert_allclose(flux[3:6], np.eye(3), rtol=0, atol=1e-12)
+        np.testing.assert_allclose(np.delete(flux, [3, 4, 5], 0), 0, rtol=0, atol=1e-12)
 
     def test_piola_coefficients_reproduce_J_f_and_the_charge_is_zero(self):
         for p in (1, 2, 3):
@@ -182,11 +182,11 @@ class TestBasis(unittest.TestCase):
             W = sp.weights(u, np.ones(len(u)))
             J1, J2 = sp.mesh.tangents(np.full(len(u), 4), u)
             direct = np.einsum('nc,an->nac', J1, val[:, :, 0]) + np.einsum('nc,an->nac', J2, val[:, :, 1])
-            np.testing.assert_allclose(W[4, :, :, :3], direct, atol=1e-11)
-            np.testing.assert_allclose(W[4, :, :, 3], div.T, atol=1e-11)
+            np.testing.assert_allclose(W[4, :, :, :3], direct, rtol=0, atol=1e-11)
+            np.testing.assert_allclose(W[4, :, :, 3], div.T, rtol=0, atol=1e-11)
             # a global unknown has zero total charge: its two edge fluxes cancel
             charge = sp.gather(sp.weights(u, w)[..., 3].sum(1).ravel())
-            np.testing.assert_allclose(charge, 0, atol=1e-12)
+            np.testing.assert_allclose(charge, 0, rtol=0, atol=1e-12)
             self.assertEqual(sp.N, p*30 + p*(p - 1)*20)
 
 
@@ -338,9 +338,9 @@ class TestNear(unittest.TestCase):
             Ap, Pp = near.potentials(sp, s, (x + e)[None], K, grad=False, **orders)
             Am, Pm = near.potentials(sp, s, (x - e)[None], K, grad=False, **orders)
             dA[:, :, i] = (Ap - Am)[0]/(2*h)
-            np.testing.assert_allclose(dPhi[0, :, i], (Pp - Pm)[0]/(2*h), atol=2e-6*np.abs(dPhi).max())
+            np.testing.assert_allclose(dPhi[0, :, i], (Pp - Pm)[0]/(2*h), rtol=0, atol=2e-6*np.abs(dPhi).max())
         curl = np.stack([dA[:, 2, 1] - dA[:, 1, 2], dA[:, 0, 2] - dA[:, 2, 0], dA[:, 1, 0] - dA[:, 0, 1]], 1)
-        np.testing.assert_allclose(C[0], curl, atol=2e-6*np.abs(C).max())
+        np.testing.assert_allclose(C[0], curl, rtol=0, atol=2e-6*np.abs(C).max())
 
     def test_blocks_against_fine_product_rule(self):
         sp = Space(self.mesh, 2)
@@ -363,7 +363,7 @@ class TestNear(unittest.TestCase):
         for op in ops:
             self.assertLess(np.abs(B[op][0] - ref[op]).max()/np.abs(ref[op]).max(), 1e-9, op)
         for op in ('L', 'K'):                                   # reciprocity
-            self.assertLess(np.abs(B[op][0] - B[op][1].T).max()/np.abs(B[op][0]).max(), 1e-7, op)
+            self.assertLess(np.abs(B[op][0] - B[op][1].T).max()/np.abs(B[op][0]).max(), 1e-9, op)
 
 
 def polar_rule(P, n):
@@ -396,9 +396,9 @@ class TestTouch(unittest.TestCase):
             B = fine[op]
             scale = np.abs(B).max((1, 2))
             if op in ('L', 'K'):
-                self.assertLess(np.abs(B[0] - B[0].T).max()/scale[0], 1e-6, op)
+                self.assertLess(np.abs(B[0] - B[0].T).max()/scale[0], 1e-12, op)
                 self.assertLess(np.abs(B[1] - B[2].T).max()/scale[1], 1e-5, op)
-                self.assertLess(np.abs(B[3] - B[4].T).max()/scale[3], 1e-5, op)
+                self.assertLess(np.abs(B[3] - B[4].T).max()/scale[3], 1e-12, op)
             err = np.abs(coarse[op] - B).max((1, 2))/scale.max()
             self.assertLess(err.max(), 2e-3, op)
             self.assertGreater(err.max(), 1e-8, op)
@@ -521,7 +521,7 @@ class TestCallbacks(unittest.TestCase):
         xq, wq = quad.tri_rule(24)
         W = self.sp.weights(xq, wq)[..., :3]
         ref = np.einsum('tqac,tqd->tadc', W, np.exp(1j*K*self.sp.mesh.y(np.arange(80), xq) @ d.T))
-        self.assertLess(np.abs(P - ref).max()/np.abs(ref).max(), 1e-8)
+        self.assertLess(np.abs(P - ref).max()/np.abs(ref).max(), 1e-12)
         Pn = callbacks.pw_moments(self.sp, K, d, rotated=True)
         self.assertLess(np.abs(np.einsum('tadc,tc->tad', Pn[:, :, :, :], self.sp.mesh.V.mean(1))).max(),
                         0.2*np.abs(Pn).max())                   # n x f is tangential: small along the radius
@@ -601,14 +601,14 @@ class TestPifa(unittest.TestCase):
         level = np.ptp(tri[:, :, 2], axis=1) == 0               # ground and plate triangles
         h = tri[:, 0, 2]
         for t in np.flatnonzero(level):
-            np.testing.assert_allclose(radius(mesh.V[t]), pifa.RC + h[t], atol=1e-12)
-            np.testing.assert_allclose(radius(mesh.y(np.array([t]), NODES6[3:])[0]), pifa.RC + h[t], atol=1e-12)
+            np.testing.assert_allclose(radius(mesh.V[t]), pifa.RC + h[t], rtol=0, atol=1e-12)
+            np.testing.assert_allclose(radius(mesh.y(np.array([t]), NODES6[3:])[0]), pifa.RC + h[t], rtol=0, atol=1e-12)
         self.assertEqual(sorted(set(h[level])), [0.0, pifa.HEIGHT])
         flat = pifa.build(0.13, curved=False)[0]
-        np.testing.assert_allclose(flat.V, mesh.V, atol=0)
+        np.testing.assert_allclose(flat.V, mesh.V, rtol=0, atol=0)
         sag = radius(flat.y(np.flatnonzero(level), NODES6[3:])) - (pifa.RC + h[level, None])
         self.assertLess(sag.min(), -1e-3)                       # chords cut inside the cylinder
-        np.testing.assert_allclose(mesh.V[0][0][1], -pifa.GROUND[1]/2)
+        np.testing.assert_allclose(mesh.V[0][0][1], -pifa.GROUND[1]/2, rtol=1e-14)
         self.assertEqual(len(on), 2)                            # one feed edge at this size
 
     def test_unknowns_on_open_sheets_and_junctions(self):
@@ -624,7 +624,7 @@ class TestPifa(unittest.TestCase):
             sp = Space(mesh, p)
             self.assertEqual(sp.N, p*sum(m - 1 for m in count.values()) + p*(p - 1)*mesh.nt)
             charge = sp.gather(sp.weights(u, w)[..., 3].sum(1).ravel())
-            np.testing.assert_allclose(charge, 0, atol=1e-12)                   # each unknown: flux out = flux in
+            np.testing.assert_allclose(charge, 0, rtol=0, atol=1e-12)       # each unknown: flux out = flux in
             self.assertAlmostEqual(sum(sp.flux), sp.N/p - (p - 1)*mesh.nt)      # edge fluxes add to 1 per pair
             v = pifa.feed_vector(sp, on, tri)
             self.assertEqual(np.count_nonzero(v), p)
@@ -642,7 +642,7 @@ class TestPifa(unittest.TestCase):
         self.assertAlmostEqual(pifa.radiated_power(space, I, 8)/(0.5*np.real(1/zin)), 1.0, delta=1e-5)
         F = pifa.pattern(space, I, np.array([0.3, 2*np.pi - 0.3]), 0.0)
         G = pifa.pattern(space, I, np.array([0.3]), np.pi)
-        np.testing.assert_allclose(F[:, 1], -G[:, 0], atol=1e-12)               # same direction, unit vectors flip
+        np.testing.assert_allclose(F[:, 1], -G[:, 0], rtol=0, atol=1e-12)     # same direction, unit vectors flip
 
     def test_flat_mesh_moves_the_impedance(self):
         out = pifa.run(0.13, 1, False, cheap)
@@ -656,11 +656,11 @@ class TestFigure(unittest.TestCase):
         rng = np.random.default_rng(4)
         x = rng.normal(size=(5, 3))
         xy, depth = figure.project(x, 20.0, 35.0)
-        np.testing.assert_allclose((xy**2).sum(1) + depth**2, (x**2).sum(1), atol=1e-12)
+        np.testing.assert_allclose((xy**2).sum(1) + depth**2, (x**2).sum(1), rtol=0, atol=1e-12)
         e = np.radians(35.0)
         eye = np.array([np.cos(e)*np.cos(np.radians(20)), np.cos(e)*np.sin(np.radians(20)), np.sin(e)])
         xy, depth = figure.project(np.stack([eye, [0, 0, 1.0]]), 20.0, 35.0)
-        np.testing.assert_allclose(xy[0], 0, atol=1e-12)
+        np.testing.assert_allclose(xy[0], 0, rtol=0, atol=1e-12)
         self.assertAlmostEqual(depth[0], 1.0)
         self.assertGreater(xy[1, 1], 0)                         # z is up on the screen
         self.assertAlmostEqual(xy[1, 0], 0.0)

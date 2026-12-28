@@ -1,8 +1,9 @@
 """SIMD gate: each loop or array statement after a '! vec' line in kernel/src must be
-vectorised.
+vectorised, and TAGS loops have the tag.
 
     python vec.py [BUILD_DIR]     configure + build with -fopt-info-vec-optimized (gfortran);
                                   exit 1 when a tagged loop has no 'loop vectorized' note
+                                  or the number of tags is not TAGS
 """
 import glob
 import os
@@ -11,6 +12,7 @@ import subprocess
 import sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, 'kernel', 'src')
+TAGS = 16                                                  # change it with the '! vec' lines
 
 
 def tagged():
@@ -43,5 +45,6 @@ if __name__ == '__main__':
     bad = [t for t in tagged() if not any((t[0], n) in notes for n in range(t[1], t[2] + 1))]
     for f, i, j in bad:
         print(f'{f}:{i}: tagged loop not vectorised')
-    print(f'{len(tagged()) - len(bad)} of {len(tagged())} tagged loops vectorised')
-    sys.exit(1 if bad else 0)
+    n = len(tagged())
+    print(f'{n - len(bad)} of {n} tagged loops vectorised, {TAGS} tags expected')
+    sys.exit(1 if bad or n != TAGS else 0)
