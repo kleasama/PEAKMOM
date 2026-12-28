@@ -396,10 +396,11 @@ class Report(unittest.TestCase):
     def test_unconverged(self):
         """Dipole in a thin layer: grid points without a converged series are nan, not plotted as exact."""
         import wizard as wz
-        ls = la.LayeredSphere(dict(la.DEFAULT, layers=[dict(r=1.0, eps=2.5, level=0),
-                                                    dict(r=0.94, material='pec', level=0)],
+        ls = la.LayeredSphere(dict(la.DEFAULT, geo='curved', layers=[dict(r=1.0, eps=2.5, level=1),
+                                                                  dict(r=0.94, material='pec', level=1)],
                                    sources=[dict(type='dipole', kind='e', rho=0.97, phi=0, p=[0, 0, 1])]))
         m, x, _ = ls.solve()
+        self.assertEqual(m.region([[0.97, 0, 0]])[0], 1)
         v = wz.views(ls, m, x, 21)
         r = np.hypot(*np.meshgrid(v['u'], v['v']))
         lost = np.isnan(v['Er'])

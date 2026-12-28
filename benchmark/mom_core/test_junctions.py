@@ -314,7 +314,7 @@ class Junction(unittest.TestCase):
         T3 = np.concatenate([q[:, ::-1], q + 16, q + 32])
         _, inv = np.unique(np.round(P3, 9), axis=0, return_inverse=True)
         T3, P3 = inv.ravel()[T3], np.unique(np.round(P3, 9), axis=0)
-        pw = mo.PlaneWave([0.3, 0.2, -0.93], [1, 0, 0.3])
+        pw = mo.PlaneWave([0.3, 0.2, -0.93], [1, 0, 0.3/0.93])
         pw.region = 0
         F, N = [], []
         for parts in ([(T3, 0.5)], [(T3[:36], 0.5), (T3[36:], 0.6)]):
