@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -25,6 +26,8 @@ class Wire(unittest.TestCase):
         W = wi.Wires([0.5, 0.47], [0.0, 0.2], 0.0025, 10)
         Z = W.z()
         self.assertLess(np.abs(Z - Z.T).max(), 1e-13*np.abs(Z).max())
+        with mock.patch.object(wi, 'CHUNK', 7):
+            self.assertLess(np.abs(W.z() - Z).max(), 1e-14*np.abs(Z).max())
         z = np.linspace(-0.25, 0.25, 8001)
         zm, dz = (z[1:] + z[:-1])/2, z[1] - z[0]
         R = np.sqrt((zm[:, None] - zm[None])**2 + W.a**2)
@@ -107,6 +110,23 @@ class Yagi(unittest.TestCase):
         z, v = c[1]
         self.assertLess(abs(v[np.argmin(abs(z))]*self.r['zin'] - 1), 1e-6)
         self.assertLess(max(abs(v[[0, -1]]).max()/abs(v).max() for _, v in c), 0.3)
+
+    def test_port_data(self):
+        """gain False: the same port data, no far field.  case leaves no folder behind."""
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(tempfile, 'tempdir', d):
+            a, b = ya.run(40), ya.run(40, ref=False, gain=False)
+            self.assertEqual(os.listdir(d), [])
+        self.assertEqual((a['zin'], a['recip']), (b['zin'], b['recip']))
+        self.assertEqual(set(a) - set(b), {'phi', 'gain', 'g_end', 'fb', 'power', 'wire'})
+
+    @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'needs matplotlib')
+    def test_zin_sweep(self):
+        """fig_zin: no second run of a mesh and frequency that it has, no far field."""
+        import plots
+        with mock.patch.object(ya, 'run', return_value=dict(self.r, n=40)) as run:
+            plots.fig_zin((40, 160), (0.95, 1.0), self.r)
+        self.assertEqual([(c.args[0], round(c.kwargs['k']/ya.K, 12), c.kwargs['gain']) for c in run.call_args_list],
+                         [(40, 1.0, False), (160, 0.95, False)])
 
     @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'needs matplotlib')
     def test_plots(self):
