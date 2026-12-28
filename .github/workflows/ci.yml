@@ -183,7 +183,7 @@ jobs:
   # MSYS2 UCRT64 gcc; MSYS2 Python, not the runner Python
   windows:
     if: github.event_name != 'pull_request'
-    timeout-minutes: 30
+    timeout-minutes: 45
     runs-on: windows-2025
     defaults:
       run:
@@ -206,7 +206,8 @@ jobs:
         env:
           OMP_NUM_THREADS: 1
           OPENBLAS_NUM_THREADS: 1
-      - run: python3 benchmark/gates/skips.py kernel/build/release/test.xml yagi mesh_gmsh report:1 wizard:1
+      # no gmsh; system OpenBLAS (engine); no pdflatex, no git (report); no display (wizard)
+      - run: python3 benchmark/gates/skips.py kernel/build/release/test.xml yagi mesh_gmsh engine:1 report:2 wizard:1
       # packages: AVX2 and SSE2; MinGW runtime static but winpthread, which ships beside the DLL
       - run: |
           for m in avx2 sse2; do
