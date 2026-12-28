@@ -13,25 +13,25 @@
   reuse: true
 - id: val.reference
   is: independent integrator, coordinate maps only; writes test/reference*.txt
-  doc: [tab:scripts]
+  doc: [tab:gates]
   src: [kernel/test/gen/reference.py]
   reuse: true
 - id: val.independent
   is: nightly L of random pairs vs val.reference (shares no code with the kernel)
-  doc: [ch:accuracy, tab:scripts]
+  doc: [ch:accuracy, tab:gates]
   src: [benchmark/gates/independent.py]
   uses: [val.reference, contract.accuracy]
 - id: val.instr
   is: callgrind instruction counts; 0.5 % gate vs gates/instr.json
-  doc: [tab:scripts, tab:share, tab:bench]
+  doc: [tab:gates, tab:share, tab:bench]
   src: [benchmark/gates/instr.py, benchmark/gates/instr.c, benchmark/gates/instr.json]
 - id: val.vec
   is: SIMD gate; a loop after '! vec' must vectorise (gfortran opt-info)
-  doc: [tab:scripts, ch:build]
+  doc: [tab:gates, ch:build]
   src: [benchmark/gates/vec.py]
 - id: val.bits
   is: SSE2 and AVX2 + FMA libraries agree within 1e-7 on each 3 x 3 block
-  doc: [tab:scripts, ch:build]
+  doc: [tab:gates, ch:build]
   src: [benchmark/gates/bits.py]
 - id: val.gateways
   is: every gateway (C, C++, Fortran, Python, Octave) against an install tree or package
@@ -43,17 +43,21 @@
   doc: [tab:lib]
   src: [benchmark/gates/exports.py]
 - id: val.version
-  is: CMake version equals CITATION.cff and the handbook title
-  doc: [tab:scripts]
+  is: CMake version equals pm_api.f90, CITATION.cff, the handbook title and the release tag
+  doc: [tab:gates]
   src: [benchmark/gates/version.py]
 - id: val.bench
   is: microseconds per pair by class
-  doc: [tab:scripts]
+  doc: [tab:gates]
   src: [benchmark/gates/bench.py]
 - id: val.linecov
-  is: line coverage from gcov; gate 95 %
-  doc: [tab:scripts]
+  is: line coverage from gcov, include files too; gate 95 % in total, 90 % per file
+  doc: [tab:gates]
   src: [benchmark/gates/linecov.py]
+- id: val.skips
+  is: CI gate; a suite or case may skip only if ci.yml names it (JUnit file of ctest)
+  doc: [tab:build, tab:gates]
+  src: [benchmark/gates/skips.py]
 - id: val.icosphere
   is: icosphere fill cost per level; unit sphere, RWG, ka 4.5, L|nK, frozen; instr and wall time
   doc: [ch:bench, tab:bench]
