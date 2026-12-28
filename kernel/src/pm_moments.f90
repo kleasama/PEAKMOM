@@ -317,9 +317,8 @@ contains
     if (present(with_g)) with_g = wg
     kd = abs(k)*pc%dm
     if (pc%kind.eq.pm_kind_far .and. (wg .or. wa .or. wc)) then
-      call pm_far_tri(pc%pt, pc%ps, p, k, pc%deg, .true., wc .and. .not.wg, wg, a1, c1, &
-           g1)
-      a(1:m, 1:m) = a1(1:m, 1:m)
+      call pm_far_tri(pc%pt, pc%ps, p, k, pc%deg, wa, wc .and. .not.wg, wg, a1, c1, g1)
+      if (wa) a(1:m, 1:m) = a1(1:m, 1:m)
       if (wc .and. .not.wg) c(1:m, 1:m) = c1(1:m, 1:m)
       if (wg) g(:, 1:m, 1:m) = g1(:, 1:m, 1:m)
     else if ((wa .or. wc) .and. pc%nsh.eq.0) then
@@ -367,7 +366,8 @@ contains
 ! Parameters
     complex(dp), intent(in) :: z(:, :)
 
-    finite_block = all(ieee_is_finite(real(z))) .and. all(ieee_is_finite(aimag(z)))
+    ! 0 x is 0 for finite x, NaN else: one sum, whole SIMD vectors.
+    finite_block = abs(sum(0.0_dp*real(z) + 0.0_dp*aimag(z))).le.0.0_dp
 
 ! Finished
     return

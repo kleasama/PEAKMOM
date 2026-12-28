@@ -91,6 +91,12 @@ contains
     integer :: m, c, k, j
     real(dp) :: r(0:pm_max_order, 3)
 
+    ! Order 1: the barycentric coordinates.
+    if (p.eq.1) then
+      vals(1:3) = bary
+      status = pm_status_ok
+      return
+    end if
     call pm_shape_count(p, m, status)
     if (status.ne.pm_status_ok) return
     ! r(k, c) = R(k, bary(c)).
