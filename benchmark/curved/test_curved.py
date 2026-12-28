@@ -6,12 +6,14 @@ import unittest
 
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'mom_core'))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HERE, os.pardir, os.pardir, 'kernel')]
 import accuracy
 import callbacks
 import near
 import orders
 import outer
+import peakmom as pm
 import pifa
 import poly
 import quad
@@ -20,7 +22,7 @@ import solver
 import touch
 import figure
 from basis import RT, Space
-from geometry import CORNERS, NODES6, from_local, monomials, sphere_mesh
+from geometry import CORNERS, NODES6, Mesh, from_local, monomials, sphere_mesh
 from static import StaticMoments
 
 K = 4.5
@@ -403,6 +405,23 @@ class TestTouch(unittest.TestCase):
             self.assertLess(err.max(), 2e-3, op)
             self.assertGreater(err.max(), 1e-8, op)
 
+    def test_blocks_against_the_kernel(self):
+        """Curved self, edge, vertex and far pair of a paraboloid: L, nL (times -ik), K, nK for edge functions times
+        the length of the chord, against tested_pair_curved at order 16."""
+        P = np.array([[0, 0, 0], [1, 0, 0.1], [0.3, 0.9, 0.05], [1.2, 0.9, -0.2], [-0.7, 0.6, 0.2], [-0.5, -0.6, 0.1],
+                      [2.6, 1.1, -0.9], [3.4, 1.9, -1], [2.9, 1.2, -0.1]])
+        T = np.array([[0, 1, 2], [1, 3, 2], [0, 4, 5], [6, 7, 8]])
+        bend = lambda y: y + (y**2 @ [0.25, 0.175, 0])[..., None]*np.array([0, 0, 1])
+        P, k = bend(P), 1.5 + 0.3j
+        mesh = Mesh(P, T, surface=bend)
+        sp, ell = Space(mesh, 1), np.linalg.norm(P[T[:, [1, 2, 0]]] - P[T[:, [2, 0, 1]]], axis=2)
+        for s, cls in enumerate(('self', 'edge', 'vertex', 'far')):
+            b = solver.pair_blocks(sp, k, np.array([[0, s]]), cls, ('L', 'nL', 'K', 'nK'), dict(touch=(14,)*3, far=14))
+            z = pm.tested_pair_curved(mesh.nodes[0], mesh.nodes[s], k, ops=15, order=16)
+            for op, c in (('L', -1j*k), ('nL', -1j*k), ('K', 1), ('nK', 1)):
+                err = np.abs(c*b[op][0]*np.outer(ell[0], ell[s]) - z[op]).max()/np.abs(z[op]).max()
+                self.assertLess(err, 1e-7, (cls, op))
+
     def test_flat_self_pair(self):
         """K and nK are zero in a plane.  nL: principal value against the form integrated by parts,
         <n x f, grad Phi> = boundary integral of (n x f . m) Phi, for div (n x f) = 0 (p = 1)."""
@@ -549,6 +568,12 @@ class TestOrders(unittest.TestCase):
         text = accuracy.report(worst)
         self.assertEqual(len(text.splitlines()), 6)
         self.assertIn('| far |', text)
+
+    def test_accuracy_of_a_skew_edge_pair(self):
+        truth = (dict(touch=(22, 22, 22)), dict(touch=(20, 20, 20)))
+        err, _, untrusted = accuracy.run(4, [3.0], 1, 1e-6, 1, classes=('edge',), truth=truth)['edge', 'skew']
+        self.assertEqual(untrusted, 0)
+        self.assertLess(err, 1e-6)
 
     def test_accuracy_corpus(self):
         rng = np.random.default_rng(2)

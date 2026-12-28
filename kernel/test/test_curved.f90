@@ -22,9 +22,9 @@ program test_curved
        pm_ckind_self, pm_ckind_near, pm_cnear_order, pm_cfast_far, pm_cfast_touch, &
        pm_cfamily_rotate, pm_cpoint_order, pm_cpotentials
   use pm_quadrature, only: pm_gauss_1d
-  use test_common, only: vt, vs, unit, k, kc, fa, fb, fc, near_shift, near_bulge, check, &
-       rel, blocks, cblocks, run_checks, cnodes, blocks_close, moment_errors, &
-       shape_tables, diameter
+  use test_common, only: vt, vs, unit, k, kc, cls, partner, fa, fb, fc, near_shift, &
+       near_bulge, check, rel, blocks, cblocks, run_checks, cnodes, blocks_close, &
+       moment_errors, shape_tables, diameter
 
   implicit none
 
@@ -605,7 +605,12 @@ contains
         call far_bind(i)
       end do
     case ('one_operator')
-      call one_operator()
+      call one_operator('near')
+      call one_operator('self')
+    case ('scale')
+      do i = 1, size(cls)
+        call scale(trim(cls(i)))
+      end do
     case ('reciprocity')
       call reciprocity(.false.)
       call reciprocity(.true.)
@@ -1258,29 +1263,89 @@ contains
 
 
 !=========================================================================================
-! One operator alone equals the same operator of the full call.  Frozen order against
-! order 16: prototype; order -1: fast_preset.
+! Each operator alone on the curved pair c of vt, k = kc: its block and the identity
+! terms of the call for all four, a call for another pair between.
 
-  subroutine one_operator()
+  subroutine one_operator(c)
     implicit none
+
+! Parameters
+    character(len=*), intent(in) :: c
 
 ! Local variables
     complex(dp) :: z(3, 3, 4), z1(3, 3, 4)
-    real(dp) :: r(3, 3, 2), xt(3, 6), xs(3, 6)
+    real(dp) :: r(3, 3, 2), r1(3, 3, 2), xt(3, 6), xs(3, 6)
     integer :: st, op
 
-    xt = cnodes(vt, bulge(1))
-    xs = cnodes(vs, bulge(2))
+    call pair_nodes(c, xt, xs)
     st = cblocks(xt, xs, kc, 15, 0, z, r)
     do op = 1, 4
-      st = st + cblocks(xt, xs, kc, 2**(op - 1), 0, z1, r)
-      call check(st.eq.0 .and. rel([z1(:, :, op)], [z(:, :, op)]).lt.1.0e-13_dp, &
-           'one operator alone: '//'L nLK nK'(2*op - 1:2*op))
+      st = st + cblocks(xs, cnodes(vs, bulge(2)), kc, 15, 0, z1, r1)
+      z1 = 7
+      r1 = 7
+      st = st + cblocks(xt, xs, kc, 2**(op - 1), 0, z1, r1)
+      if (op.gt.2) r1(:, :, op - 2) = r1(:, :, op - 2) - r(:, :, op - 2) + 7
+      call check(st.eq.0 .and. rel([z1(:, :, op)], [z(:, :, op)]).lt.1.0e-13_dp .and. &
+           maxval(abs(r1 - 7)).le.1.0e-13_dp, c//' pair, one operator alone: '// &
+           'L nLK nK'(2*op - 1:2*op))
     end do
 
 ! Finished
     return
   end subroutine one_operator
+
+
+!=========================================================================================
+! Nodes of the curved pair c of vt; near: both bulge the same way.
+
+  subroutine pair_nodes(c, xt, xs)
+    implicit none
+
+! Parameters
+    character(len=*), intent(in) :: c
+    real(dp), intent(out) :: xt(3, 6), xs(3, 6)
+
+    xt = cnodes(vt, bulge(1))
+    xs = cnodes(partner(c), merge(bulge(1), bulge(2), c.eq.'self'))
+    if (c.eq.'near') xs = cnodes(vt + [near_shift, near_shift, near_shift], near_bulge(2))
+
+! Finished
+    return
+  end subroutine pair_nodes
+
+
+!=========================================================================================
+! The curved pair c of vt with lengths times 1/8 and 8 at the same kd, orders 0 and -1:
+! the same orders, so the blocks scale by the area to rounding.
+
+  subroutine scale(c)
+    implicit none
+
+! Parameters
+    character(len=*), intent(in) :: c
+
+! Local variables
+    complex(dp) :: z(3, 3, 4), z1(3, 3, 4)
+    real(dp) :: r(3, 3, 2), r1(3, 3, 2), xt(3, 6), xs(3, 6), s, e
+    integer :: st, io, i
+
+    call pair_nodes(c, xt, xs)
+    e = 0
+    st = 0
+    do io = -1, 0
+      st = st + cblocks(xt, xs, kc, 15, io, z, r)
+      do i = -3, 3, 6
+        s = 2.0_dp**i
+        st = st + cblocks(s*xt, s*xs, kc/s, 15, io, z1, r1)
+        e = max(e, maxval(abs(z1/s**2 - z))/maxval(abs(z)), maxval(abs(r1/s**2 - r)))
+      end do
+    end do
+    call check(st.eq.0 .and. e.le.1.0e-12_dp, &
+         c//' pair: blocks scale with the area at equal kd')
+
+! Finished
+    return
+  end subroutine scale
 
 
 !=========================================================================================
@@ -1566,24 +1631,29 @@ contains
 ! Local variables
     complex(dp), target :: z(3, 3)
     real(dp), target :: r(3, 3)
-    real(dp) :: xt(3, 6), xs(3, 6)
+    real(dp) :: xt(3, 6), xs(3, 6), xd(3, 6)
     type(c_ptr) :: pz, pr, nul
 
     xt = cnodes(vt, bulge(1))
     xs = cnodes(vs, bulge(2))
+    z = 7
+    r = 7
     pz = c_loc(z(1, 1))
     pr = c_loc(r(1, 1))
     nul = c_null_ptr
     call check(ent(xt, xs, 1, 1, 4, 1, pz, nul, nul).eq.2, 'entry: p = 4')
     call check(ent(xt, xs, 4, 1, 1, 1, pz, nul, nul).eq.2, 'entry: family 4')
-    call check(ent(xt, xs, 1, 1, 1, 1, pz, nul, nul, 32).eq.0, 'entry: order 32')
     call check(ent(xt, xs, 1, 1, 1, 1, pz, nul, nul, 33).eq.2, 'entry: order 33')
     call check(ent(xt, xs, 1, 1, 1, 1, nul, nul, nul).eq.1, 'entry: null L block')
     call check(ent(xt, xs, 1, 1, 1, 4, nul, pz, nul).eq.1, 'entry: null identity term')
     call check(ent(xt, xs, 0, 1, 1, 1, pz, nul, nul).eq.1, 'entry: null test tables')
     call check(ent(xt, xs, 1, 0, 1, 1, pz, nul, nul).eq.1, 'entry: null source tables')
-    xs(:, 2) = xs(:, 1)
-    call check(ent(xt, xs, 1, 1, 1, 4, nul, pz, pr).eq.4, 'entry: degenerate source')
+    xd = xs
+    xd(:, 2) = xd(:, 1)
+    call check(ent(xt, xd, 1, 1, 1, 4, nul, pz, pr).eq.4, 'entry: degenerate source')
+    call check(all(abs(z - 7).le.0) .and. all(abs(r - 7).le.0), &
+         'entry: no block written on an error')
+    call check(ent(xt, xs, 1, 1, 1, 1, pz, nul, nul, 32).eq.0, 'entry: order 32')
 
 ! Finished
     return
@@ -2141,10 +2211,14 @@ contains
     integer :: st
 
     up = [0.0_dp, 0.0_dp, 1.0e-7_dp, 0.0_dp, 0.0_dp, 1.0e-7_dp, 0.0_dp, 0.0_dp, 1.0e-7_dp]
+    z = 7
+    r = 7
     st = cblocks(cnodes(unit, 0.0_dp), cnodes(unit + up, 0.0_dp), kc, 15, 0, z, r)
     call check(st.eq.2, 'flat copy at gap 1e-7: status 2')
     st = cblocks(cnodes(unit, 0.0_dp), cnodes(fold, 0.0_dp), kc, 15, 0, z, r)
     call check(st.eq.2, 'edge on the face: status 2')
+    call check(all(abs(z - 7).le.0) .and. all(abs(r - 7).le.0), &
+         'contact: no block written')
     st = cblocks(cnodes(unit, 0.0_dp), cnodes(unit + 200*up, 0.0_dp), kc, 15, 0, z, r)
     call check(st.eq.0 .and. all(abs(z).lt.huge(1.0_dp)), &
          'flat copy at gap 2e-5: status 0, finite')

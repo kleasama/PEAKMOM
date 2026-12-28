@@ -3,8 +3,9 @@
 ! the pair moments, the self pair against the closed forms of Arcioni, Bressan and
 ! Perregrini and the plane-wave moments against the integrals of the shapes; the identity
 ! terms of the self pair, independent of k, against the RWG Gram matrix at k = 2.4 and
-! 1 - i, its K blocks zero.  Each at the default orders within 1e-6 and at order 32
-! within 1e-9.  Runs the checks named on the command line.
+! 1 - i, its K blocks zero; the plane-wave moments at k > 0 against a product rule.  Each
+! at the default orders within 1e-6 and at order 32 within 1e-9.  Runs the checks named on
+! the command line.
 
 program test_identity
 ! Constants
@@ -12,6 +13,7 @@ program test_identity
 ! Interfaces
   use pm_geom, only: cross3, tri_normal
   use pm_moments, only: pm_mom_point, pm_mom_pw
+  use pm_quadrature, only: pm_gauss_1d
   use test_common, only: vt, nodes, check, tri, blocks, moments, opts, area, run_checks
 
   implicit none
@@ -51,6 +53,8 @@ contains
       call gram_self()
     case ('pw_static')
       call pw_static()
+    case ('pw_gauss')
+      call pw_gauss()
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -305,6 +309,86 @@ contains
 ! Finished
     return
   end subroutine pw_static
+
+
+!=========================================================================================
+! The plane-wave moments of vt for two directions, orders 1 to 3, k = 0.5, 3 and 6 - i,
+! against a 24 x 24 collapsed Gauss rule of the Lagrange shapes, within the bound.
+
+  subroutine pw_gauss()
+    implicit none
+
+! Local variables
+    integer, parameter :: ng = 24
+    complex(dp), parameter :: kp(3) = [(0.5_dp, 0.0_dp), (3.0_dp, 0.0_dp), &
+         (6.0_dp, -1.0_dp)]
+    complex(dp) :: pw(10, 2), w(10, 2)
+    real(dp) :: g(ng), gw(ng), q(3, 3), u(3, 2), b(3), e
+    integer :: p, m, st, sg, io, ik, i, j
+    logical :: ok
+
+    q = tri(vt)
+    u = reshape([0.36_dp, 0.48_dp, 0.8_dp, 0.6_dp, 0.0_dp, -0.8_dp], [3, 2])
+    call pm_gauss_1d(ng, g, gw, sg)
+    do io = 1, 2
+      ok = sg.eq.0
+      e = 0
+      do p = 1, 3
+        m = (p + 1)*(p + 2)/2
+        do ik = 1, 3
+          w = 0
+          do i = 1, ng
+            do j = 1, ng
+              b = [1 - g(i), g(i)*(1 - g(j)), g(i)*g(j)]
+              w(1:m, :) = w(1:m, :) + 2*area(vt)*gw(i)*gw(j)*g(i)* &
+                   spread(shapes(p, b), 2, 2)*spread(exp((0.0_dp, 1.0_dp)*kp(ik)* &
+                   matmul(matmul(q, b), u)), 1, m)
+            end do
+          end do
+          call pm_mom_pw(q, p, kp(ik), u, opts(ords(io)), pw, st)
+          ok = ok .and. st.eq.0
+          e = max(e, maxval(abs(pw(1:m, :) - w(1:m, :)))/maxval(abs(w(1:m, :))))
+        end do
+      end do
+      call check(ok .and. e.le.bounds(io), 'plane-wave moments of orders 1 to 3 '// &
+           'against a product rule, order '//trim(merge('default', '32     ', io.eq.1)))
+    end do
+
+! Finished
+    return
+  end subroutine pw_gauss
+
+
+!=========================================================================================
+! Lagrange shapes of order p at the barycentric point b, in the order of nodes.
+
+  pure function shapes(p, b) result(f)
+    implicit none
+
+! Parameters
+    integer, value :: p
+    real(dp), intent(in) :: b(3)
+    real(dp) :: f((p + 1)*(p + 2)/2)
+
+! Local variables
+    integer :: l, i, j
+
+    if (p.eq.1) f = b
+    if (p.eq.2) f(1:3) = b*(2*b - 1)
+    if (p.eq.3) then
+      f(1:3) = b*(3*b - 1)*(3*b - 2)/2
+      f(10) = 27*product(b)
+    end if
+    do l = 1, 3
+      i = mod(l, 3) + 1
+      j = mod(l + 1, 3) + 1
+      if (p.eq.2) f(3 + l) = 4*b(i)*b(j)
+      if (p.eq.3) f(2*l + 2:2*l + 3) = 4.5_dp*b(i)*b(j)*[3*b(i) - 1, 3*b(j) - 1]
+    end do
+
+! Finished
+    return
+  end function shapes
 
 
 !=========================================================================================
