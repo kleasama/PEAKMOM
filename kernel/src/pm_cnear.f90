@@ -12,7 +12,7 @@ module pm_cnear
   use pm_shapes, only: pm_max_shapes, pm_shape_nodes
   use pm_quadrature, only: pm_gauss_1d, pm_gauss_max_n, pm_flog, pm_fatan2
   use pm_geom, only: cross3
-  use pm_far, only: pm_eik
+  use pm_fmath, only: pm_eik
   use pm_compose, only: pm_max_bf
 
   implicit none

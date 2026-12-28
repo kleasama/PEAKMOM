@@ -11,7 +11,7 @@ module pm_point
   use pm_quadrature, only: pm_gauss_1d, pm_tri_rule, pm_tri_product, &
        pm_tri_table_max_degree, pm_tri_max_points, pm_fexp, pm_flog
   use pm_geom, only: cross3, tri_diam
-  use pm_far, only: pm_eik
+  use pm_fmath, only: pm_eik
 
   implicit none
 

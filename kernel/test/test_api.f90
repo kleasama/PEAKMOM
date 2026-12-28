@@ -39,6 +39,8 @@ contains
       call same_as_kernel(partner('near'))
       call same_as_kernel(partner('far'))
       call same_points()
+    case ('nan')
+      call nan_input()
     case ('fast_preset')
       call fast_preset()
     case default
@@ -423,6 +425,72 @@ contains
 ! Finished
     return
   end subroutine same_points
+
+!=========================================================================================
+! NaN in k or in a table entry: status 3, no block written (needs a compiler that keeps
+! NaN tests in pm_compose).
+
+  subroutine nan_input()
+    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+    implicit none
+
+! Local variables
+    complex(c_double_complex), target :: z(3, 3)
+    real(c_double), target :: fk(3, 3, 3), df(3, 3), dn(3, 3)
+    real(dp) :: k(2), nan
+    integer :: i, j
+
+    nan = ieee_value(1.0_dp, ieee_quiet_nan)
+    z = 7
+    fk = 0
+    df = 0
+    dn = 0
+    k = [3.0_dp, 0.0_dp]
+    call check(run_tables(k, fk, df, dn, z).eq.0, 'finite input')
+    z = 7
+    do i = 1, 2
+      k(i) = nan
+      call check(run_tables(k, fk, df, dn, z).eq.3, 'NaN k')
+      k = [3.0_dp, 0.0_dp]
+    end do
+    do j = 1, 3
+      do i = 1, 3
+        fk(i, j, 2) = nan
+        call check(run_tables(k, fk, df, dn, z).eq.3, 'NaN f')
+        fk = 0
+        df(i, j) = nan
+        call check(run_tables(k, fk, df, dn, z).eq.3, 'NaN div f')
+        df = 0
+        dn(i, j) = nan
+        call check(run_tables(k, fk, df, dn, z).eq.3, 'NaN div(n x f)')
+        dn = 0
+      end do
+    end do
+    call check(all(abs(z - 7).le.0), 'no block written')
+
+! Finished
+    return
+  end subroutine nan_input
+
+
+!=========================================================================================
+! Status of L of vt (caller tables fk, df, dn) and vs (RWG).
+
+  integer function run_tables(k, fk, df, dn, z)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: k(2)
+    real(c_double), target, intent(in) :: fk(3, 3, 3), df(3, 3), dn(3, 3)
+    complex(c_double_complex), target, intent(inout) :: z(3, 3)
+
+    run_tables = peakmom_eval_tested_pair(vt, vs, k(1), k(2), 0, 1, 1, 3, 3, c_loc(fk), &
+         c_loc(df), c_loc(dn), c_null_ptr, c_null_ptr, c_null_ptr, 1, 0, c_loc(z), &
+         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr)
+
+! Finished
+    return
+  end function run_tables
 
 !=========================================================================================
 ! +Infinity at run time.

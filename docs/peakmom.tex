@@ -2282,19 +2282,20 @@ Outside the gated range, or for more than $10^{-6}$: compare two forced orders. 
 \node (pnt) at (1.0,-3.2) {pm\_point};
 \node (pw) at (-0.4,-4.2) {pm\_pw}; \node (far) at (1.9,-4.2) {pm\_far}; \node (sta) at (-1.6,-4.2) {pm\_static};
 \node (qua) at (-1.6,-5.3) {pm\_quadrature}; \node (shp) at (0.4,-5.3) {pm\_shapes}; \node (geo) at (2.0,-5.3) {pm\_geom};
+\node (fma) at (3.4,-5.3) {pm\_fmath};
 \node (tab) at (-1.0,-6.3) {pm\_tables}; \node (knd) at (1.0,-6.3) {pm\_kinds};
 \end{scope}
 \begin{scope}[dep,black!60]
 \draw (api)--(cmp); \draw (cmp)--(mom); \draw (api)--(cv); \draw (cv)--(cvn); \draw (cv)--(ner);
 \foreach \m in {tch,ner,pnt} \draw (mom)--(\m);
 \draw (mom.south)--(pw.north); \draw (mom.east)-|(far.north east);
-\draw (ner)--(sta); \draw (ner)--(far); \draw (tch.south)--(qua.north west);
-\draw (pnt)--(far); \draw (pw)--(far); \draw (far)--(qua); \draw (far)--(shp); \draw (sta)--(qua);
+\draw (ner)--(sta); \draw (tch.south)--(qua.north west);
+\draw (far)--(fma); \draw (far)--(qua); \draw (far)--(shp); \draw (sta)--(qua);
 \draw (qua)--(tab); \draw (shp)--(knd); \draw (geo)--(knd); \draw (tab)--(knd);
 \end{scope}
 \end{tikzpicture}
 \caption{Derived types ($p\le3$, 20 functions) and module layers. A module uses only modules
-below it; main edges only (almost all use \code{pm\_geom}, \code{pm\_kinds}).}
+below it; main edges only (almost all use \code{pm\_geom}, \code{pm\_kinds}; all routes use \code{pm\_fmath}).}
 \label{fig:types}
 \end{figure}
 \begin{longtable}{@{}p{30mm}p{60mm}>{\raggedright\arraybackslash}p{62mm}@{}}
@@ -2316,13 +2317,14 @@ module & role & public routines\\
 \code{pm\_geom} & Triangle check, diameter, radius, normal; exact distances and closest points &
 \code{tri\_check}, \code{tri\_diam}, \code{tri\_radius}, \code{tri\_normal}, \code{tri\_dist},
 \code{seg\_tri\_dist}, \code{pt\_tri}, \code{*\_at}, \code{cross3}, \code{dist2}\\
+\code{pm\_fmath} & $e^{\ii kR}$ on strips, libm-free & \code{pm\_eik}\\
 \code{pm\_touch} & $A$, $C$ of touching pairs; $B$ of a touching edge & \code{pm\_touch\_tri},
 \code{pm\_touch\_edge}\\
 \code{pm\_static} & Closed-form $\int N_jR^q$, $\int N_jw/R^3$ & \code{pm\_static\_eval}, \code{pm\_static\_lanes}\\
 \code{pm\_point} & $S_j$, $S'_j$, $\nabla S_j$ at a point & \code{pm\_point\_eval}\\
 \code{pm\_near} & $A$, $C$, $B$ of near pairs & \code{pm\_near\_tri}, \code{pm\_near\_edge}\\
-\code{pm\_far} & $A$, $C$, $G$, $B$ of far pairs; $e^{\ii kR}$; weighted shapes & \code{pm\_far\_tri},
-\code{pm\_far\_edge}, \code{pm\_eik}\\
+\code{pm\_far} & $A$, $C$, $G$, $B$ of far pairs; weighted shapes & \code{pm\_far\_tri},
+\code{pm\_far\_edge}\\
 \code{pm\_pw} & Plane-wave moments & \code{pm\_pw\_eval}, \code{pm\_pw\_order}\\
 \code{pm\_moments} & Classification, frozen orders, snapping & \code{pm\_mom\_pair},
 \code{pm\_mom\_point}, \code{pm\_mom\_pw}, \code{pm\_classify}, \code{pm\_pair\_moments},
@@ -2376,7 +2378,12 @@ VS Code & open \code{kernel}; kit \code{oneAPI ifx icx} or \code{MSYS2 UCRT64 gf
 presets & \code{release} (default), \code{debug}, \code{coverage}; install prefix
 \code{<build>/inst} (\code{--prefix} to change)\\
 flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cost-model=dynamic};
-no \code{-funroll-loops} (wrong results with GCC 16.2 on arm64)\\
+\code{-funswitch-loops -fpeel-loops} unroll the short loops over vertices and shapes; no \code{-funroll-loops} (wrong
+results with GCC 16.2 on arm64)\\
+reassociation & \code{-fassociative-math} (gfortran release) in \code{pm\_compose}, \code{pm\_far}, \code{pm\_touch} only:
+sums in vector lanes. Not in \code{pm\_near}, \code{pm\_static}, \code{pm\_point}, \code{pm\_curved} (cancellation), nor in
+\code{pm\_fmath} (a batch equals its single calls bit for bit). Never \code{-ffast-math}: a NaN passes the input checks
+(\code{api.nan})\\
 CPU & \code{PM\_MARCH}: \code{avx2} (default; GNU \code{-march=x86-64-v3}, Intel \code{core-avx2}),
 \code{sse2} (x86-64 baseline), \code{native} (host). arm64: baseline NEON, or \code{native}.\\
 FMA & Changes a block by at most $10^{-7}$ of the block (\code{bits.py}, CI).\\
@@ -2468,7 +2475,7 @@ In the suites \code{layered}, \code{pifa}, \code{patch} and \code{yagi}, tests w
 suite & content\\
 \midrule
 \code{accuracy} & Moments and point potentials against the independent reference.\\
-\code{api} & Status of every input error, order range, entries equal to the kernel, fast preset.\\
+\code{api} & Status of every input error, NaN in $k$ and tables, order range, entries equal to the kernel, fast preset.\\
 \code{operators} & Tested blocks against direct integration, order 32, both sides of the near/far
 threshold, RWG caller tables $p=1$.\\
 \code{geometry} & Classification, snapping, swap symmetry, thin triangles.\\
