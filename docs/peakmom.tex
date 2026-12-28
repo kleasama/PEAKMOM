@@ -2394,6 +2394,16 @@ folder & script & purpose\\
 \code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
 & \code{mesh.py} & STL to case with gmsh; checks (Section~\ref{sec:stl}).\\
 & \code{topology.py}, \code{smooth.py} & Corners and edge grading; curved triangles from the STL.\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Scripts: gates and generators.}\label{tab:gates}
+\begin{tabular}{@{}p{19mm}p{50mm}p{87mm}@{}}
+\toprule
+folder & script & purpose\\
+\midrule
 \code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
 & \code{independent.py} & $L$ against the independent reference (nightly).\\
 & \code{instr.py}, \code{instr.c} & Callgrind counts (Table~\ref{tab:share}); baseline \code{instr.json}.\\
