@@ -14,8 +14,9 @@ static int tri[NT][3], dof[NT][3], n; /* signed unknown +-(1..n) per half functi
 
 /* Exit unless st is PEAKMOM_OK. */
 static void check(int st) {
+  static const char *name[] = {"OK", "NULL_ARGUMENT", "INVALID_ARGUMENT", "NONFINITE", "DEGENERATE"};
   if (st == PEAKMOM_OK) return;
-  fprintf(stderr, "status %d\n", st);
+  fprintf(stderr, "PEAKMOM_%s\n", name[st]);
   exit(1);
 }
 
@@ -124,9 +125,10 @@ int main(void) {
 #pragma omp parallel for schedule(dynamic)
 #endif
     for (s = 0; s < NT; s++)
-      check(peakmom_eval_tested_pair(verts[t], verts[s], k, 0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3, NULL,
-                                     NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 0, zt[s], NULL, NULL,
-                                     NULL, NULL, NULL));
+      check(peakmom_rwg_pair(verts[t], verts[s], k, 0,        /* test, source, k = k + 0i */
+                             PEAKMOM_OP_L, 0,                 /* operator L, default order */
+                             zt[s], NULL, NULL, NULL,         /* L; no nL, K, nK */
+                             NULL, NULL));                    /* no identity terms */
     for (s = 0; s < NT; s++)
       for (b = 0; b < 3; b++)
         for (a = 0; a < 3; a++)
