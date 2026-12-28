@@ -183,8 +183,11 @@ class Interface(unittest.TestCase):
             self.assertFalse(Z[s1.off:s1.off + ns, s2.off:s2.off + ns].any())
             x1, x2 = x[s1.off:s1.off + ns], x[s2.off:s2.off + ns]
             self.assertLess(rel(x1 + x2, xr), 1e-10, (geo, p, kind))
+
+    def test_one_region_refused(self):
+        """Faces by labels with one region on both sides."""
+        m = model_of(1.2, [(1, 1)], (en.flat(P, T, 1), [mo.Face('PEC', 0, 0)], np.zeros(len(T), int)))
         with self.assertRaisesRegex(ValueError, 'needs two regions'):
-            m.add(en.flat(P, T, 1), [mo.Face('PEC', 0, 0)], np.zeros(len(T), int))
             m.build()
 
     def capped(self, law):
