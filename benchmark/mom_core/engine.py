@@ -141,6 +141,27 @@ def _ptr(a):
     return None if a is None else a.ctypes.data_as(_P)
 
 
+def _need(ok, what):
+    if not ok:
+        raise ValueError(what)
+
+
+def _mat(name, Z, nr, nc):
+    """Z: complex, Fortran order, writeable, at least (nr, nc)."""
+    _need(Z.ndim == 2 and Z.flags.f_contiguous and Z.flags.writeable and Z.dtype == complex,
+          name + ' must be complex, Fortran order, 2-D, writeable')
+    _need(Z.shape[0] >= nr and Z.shape[1] >= nc, f'{name}: {Z.shape} is smaller than ({nr}, {nc})')
+
+
+def _index(name, a, n):
+    """All entries of a in 0 .. n - 1."""
+    _need(not a.size or a.min() >= 0 and a.max() < n, f'{name}: entry not in 0 .. {n - 1}')
+
+
+def _tabs(S):
+    _need(S.tab is not None, 'surface without tables: use flat()')
+
+
 def _plain(*surfs):
     if any(len(S.extra[0]) for S in surfs):
         raise ValueError('surface with junctions: use Model')
@@ -158,11 +179,19 @@ class Surface:
     (tri, dof): further unknowns of junction functions (Model only; the other calls take dof)."""
 
     def __init__(self, x, tab, dof, N, p, curved, fam=0, extra=None):
-        self.x, self.tab = np.ascontiguousarray(x, np.float64), None if tab is None else np.ascontiguousarray(tab)
-        self.dof, self.N, self.p, self.curved, self.fam = np.ascontiguousarray(dof, np.int32), N, p, curved, fam
+        self._a = (np.ascontiguousarray(x, np.float64), None if tab is None else np.ascontiguousarray(tab, np.float64),
+                   np.ascontiguousarray(dof, np.int32))
+        self.N, self.p, self.curved, self.fam = N, p, curved, fam
         self.nt, self.nbf = self.dof.shape
+        m = (p + 1)*(p + 2)//2*self.nbf
+        _need(self.x.size == (18 if curved else 9)*self.nt, 'x: nodes of each triangle')
+        _need(fam and not curved if tab is None else self.tab.size == (3*m if curved else 5*m*self.nt),
+              'tab: wrong size, or none on a curved or fam 0 surface')
+        _need(not self.dof.size or max(self.dof.max(), -self.dof.min()) <= N, 'dof: unknown above N')
         self.extra = extra if extra is not None else (np.zeros(0, np.int32), np.zeros((0, self.nbf), np.int32))
         self.c = _Surf(self.nt, int(curved), fam, p, self.nbf, _ptr(self.x), _ptr(self.tab), _ptr(self.dof))
+
+    x, tab, dof = (property(lambda self, i=i: self._a[i]) for i in range(3))       # read-only: c holds the addresses
 
 
 def flat(P, T, p=1):
@@ -211,8 +240,8 @@ def curved(P, T, p=1, project=None, mid=None):
 def block(Z, T, S, k, order=0, r0=0, c0=0, iK=0, inK=0, nthreads=0, **coef):
     """Z[r0 + rows of T, c0 + columns of S] += sum coef[op] B_op + iK i4K + inK i4nK; ops L, nL, K, nK.
     Z complex, Fortran order.  Returns (pair seconds, assembly seconds)."""
-    if not (Z.flags.f_contiguous and Z.dtype == complex):
-        raise ValueError('Z must be complex, Fortran order')
+    _need(r0 >= 0 and c0 >= 0, 'r0, c0 < 0')
+    _mat('Z', Z, r0 + T.N, c0 + S.N)
     _plain(T, S)
     ops = sum(OPS[o] for o in coef)
     if iK and not ops & 4 or inK and not ops & 8:
@@ -232,15 +261,20 @@ def fill(Z, S, k, slots, coef, order=0, nthreads=0, Z2=None, rows=None, rmap=Non
     Z2[s] (Z2: one array or a list of n2; same pair calls).  rows, cols (nreg, 2): row and source triangle
     groups [g0, g1) per region (None: all).  rmap, cmap (N,): row and column of Z2 of each unknown, < 0: none
     (None: identity); Z2 are then row or column stripes.  Returns (pair s, assembly s)."""
-    if not (Z.flags.f_contiguous and Z.dtype == complex):
-        raise ValueError('Z must be complex, Fortran order')
     Z2 = [] if Z2 is None else [Z2] if isinstance(Z2, np.ndarray) else list(Z2)
     keep = [[np.ascontiguousarray(a, np.int32) for a in sl] for sl in slots]
     arr = (_Slots*len(slots))(*[_Slots(len(t), *map(_ptr, (t, c, d))) for t, c, d in keep])
     kk = np.ascontiguousarray(np.stack([np.real(k), np.imag(k)], 1), np.float64)
     cf = np.asarray(coef, complex)
-    if cf.shape[-1] != 6 + 6*len(Z2):
-        raise ValueError('coef: 6 coefficients for Z and for each Z2')
+    _need(len(k) == len(slots) and cf.ndim == 4 and cf.shape == (len(slots), cf.shape[1], cf.shape[1], 6 + 6*len(Z2)),
+          'k (nreg), coef (nreg, ncls, ncls, 6 for Z and for each Z2)')
+    N = 0
+    for t, c, d in keep:
+        _need(t.shape == c.shape == (len(d),) and d.shape == (len(t), S.nbf), 'slots: tri (n), cls (n), dof (n, nbf)')
+        _index('slots: tri', t, S.nt)
+        _index('slots: cls', c, cf.shape[1])
+        N = max(N, int(d.max(initial=0)), -int(d.min(initial=0)))
+    _mat('Z', Z, N, N)
     need = []
     for m in (rmap, cmap):
         if m is not None and len(m) != Z.shape[0]:
@@ -249,11 +283,14 @@ def fill(Z, S, k, slots, coef, order=0, nthreads=0, Z2=None, rows=None, rmap=Non
     rmap, cmap = (None if m is None else np.ascontiguousarray(m, np.int32) for m in (rmap, cmap))
     ld2 = Z2[0].shape[0] if Z2 else Z.shape[0]
     for z in Z2:
-        if not (z.flags.f_contiguous and z.dtype == complex and z.shape[0] == ld2 and z.shape[0] >= need[0]
-                and z.shape[1] >= need[1]):
-            raise ValueError('Z2 must be complex, Fortran order, (rows of rmap, columns of cmap)')
+        _mat('Z2', z, *need)
+        _need(z.shape[0] == ld2, 'Z2: equal rows')
+    if cmap is not None:                           # threads own columns
+        on = cmap[cmap >= 0]
+        _need(not on.size or np.bincount(on).max() == 1, 'cmap: one column for two unknowns')
     rows, cols = (None if q is None else np.ascontiguousarray(q, np.int32).reshape(len(slots), 2)
                   for q in (rows, cols))
+    _need(all(q is None or not q.size or q.min() >= 0 for q in (rows, cols)), 'rows, cols < 0')
     c = np.ascontiguousarray(np.stack([cf.real, cf.imag], -1), np.float64)
     sec = (_D*2)()
     zp = (_P*max(1, len(Z2)))(*[z.ctypes.data for z in Z2])
@@ -297,11 +334,15 @@ class Gram:
         X = X.tocsr()
         xp, xi, xx = (np.ascontiguousarray(a, t) for a, t in ((X.indptr, np.int32), (X.indices, np.int32),
                                                                (X.data.real, float)))
-        if not all(a.flags.f_contiguous and a.dtype == complex for a in (Zm, Z)):
-            raise ValueError('Zm, Z must be complex, Fortran order')
         rows = None if rows is None else np.ascontiguousarray(rows, np.int32)
         off = np.array([o for o, _ in terms], np.int32)
         c = np.array([[complex(v).real, complex(v).imag] for _, v in terms])
+        _need(X.shape == (self.n, self.n) and moff >= 0 and off.min(initial=0) >= 0, 'X (n, n); moff, off >= 0')
+        _mat('Zm', Zm, 0, moff + self.n)
+        _mat('Z', Z, len(Zm) if rows is None else 0, off.max(initial=0) + self.n)
+        if rows is not None:                       # threads own rows
+            _index('rows', rows, len(Z))
+            _need(len(rows) == len(Zm) and (not rows.size or np.bincount(rows).max() == 1), 'rows: one per row of Zm')
         _check(LIB.pmb_project(ct.byref(self.c), _ptr(xp), _ptr(xi), _ptr(xx), _I(Zm.shape[0]), _ptr(Zm),
                                _L(Zm.shape[0]), _L(moff), _ptr(rows), _ptr(Z), _L(Z.shape[0]), _I(len(terms)),
                                _ptr(off), _ptr(c), _I(nthreads)), 'project')
@@ -310,6 +351,7 @@ class Gram:
 def pw(S, k, dirs, rot=False, order=0, nthreads=0):
     """int f_i exp(ik d.y) dS (rot: n x f_i) of the unknowns: (N, 3, nd)."""
     _plain(S)
+    _tabs(S)
     d = np.ascontiguousarray(np.asarray(dirs, np.float64).reshape(-1, 3))
     out, k = np.zeros((S.N, 3, len(d)), complex, order='F'), complex(k)
     _check(LIB.pmb_pw(ct.byref(_ENTRIES), ct.byref(S.c), _D(k.real), _D(k.imag), _I(int(rot)), _I(len(d)),
@@ -319,6 +361,7 @@ def pw(S, k, dirs, rot=False, order=0, nthreads=0):
 
 def _cur(S, cur):
     _plain(S)
+    _tabs(S)
     c = np.asfortranarray(np.asarray(cur, complex).reshape(S.N, -1))
     return c, c.shape[1]
 
@@ -349,6 +392,7 @@ def near(S, k, cur, pts, order=0, nthreads=0):
 def point(S, k, pts, order=0, nthreads=0, rot=False):
     """Potentials of each unknown (rot: n x f) at points off S: A, gradPhi, C (N, 3, np), Phi (N, np)."""
     _plain(S)
+    _tabs(S)
     x = np.ascontiguousarray(np.asarray(pts, np.float64).reshape(-1, 3))
     n, k = len(x), complex(k)
     a, g, cc = (np.zeros((S.N, 3, n), complex, order='F') for _ in range(3))

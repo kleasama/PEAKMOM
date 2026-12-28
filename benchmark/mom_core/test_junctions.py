@@ -314,7 +314,7 @@ class Junction(unittest.TestCase):
         T3 = np.concatenate([q[:, ::-1], q + 16, q + 32])
         _, inv = np.unique(np.round(P3, 9), axis=0, return_inverse=True)
         T3, P3 = inv.ravel()[T3], np.unique(np.round(P3, 9), axis=0)
-        pw = mo.PlaneWave([0.3, 0.2, -0.93], [1, 0, 0.3])
+        pw = mo.PlaneWave([0.3, 0.2, -0.93], [1, 0, 0.3/0.93])
         pw.region = 0
         F, N = [], []
         for parts in ([(T3, 0.5)], [(T3[:36], 0.5), (T3[36:], 0.6)]):
@@ -348,6 +348,20 @@ class Junction(unittest.TestCase):
             self.assertTrue(all(s.face.ie == 'EFIE' and len(s.tri) == 12 for s in seam))   # rim triangles
         cond = [np.linalg.cond(model(2.744, E, b).fill()) for b in (E, C)]
         self.assertTrue(cond[0] > 1e4 and cond[1] < 1e3, cond)
+
+
+class Refused(unittest.TestCase):
+    def test_reason(self):
+        """A face that cannot meet another at a junction edge is refused by its name."""
+        up, film = P[T].mean(1)[:, 2] > 0, mo.Stack([(4, 1, 0, 0.02)])
+        for face, msg in ((mo.Face('GIBC', 0, 1, 'CFIE', law=film), 'GIBC CFIE at a junction edge'),
+                          (mo.Face('GIBC', 0, 1, 'PS', law=film), 'GIBC PS at a junction edge'),
+                          (mo.Face('GIBC', 0, 0, law=50.0), 'open GIBC sheet at a junction edge')):
+            m = mo.Model(1.3, [(1, 1), (2, 1)])
+            m.add(en.flat(P, T[up], 1), face)
+            m.add(en.flat(P, T[~up], 1), mo.Face('PEC', 0, face.minus))
+            with self.assertRaisesRegex(ValueError, msg):
+                m.build()
 
 
 if __name__ == '__main__':

@@ -65,7 +65,7 @@
   src: [benchmark/mom_core/test_engine.py]
 - id: bench.model
   is: region model; Face(type PEN, PEC, PMC, GIBC; side regions; ie; law); pair calls, J/M scatter
-  val: "bad input ValueError; unknown source TypeError"
+  val: "bad input ValueError (face type, alpha 0 to 1, law number, 2 x 2 or Stack, no part); unknown source TypeError"
   doc: [sec:model, tab:types, eq:rows]
   src: [benchmark/mom_core/model.py, benchmark/mom_core/core.py#Model, benchmark/mom_core/faces.py#Face, benchmark/mom_core/engine.c#pmb_fill,
         benchmark/mom_core/engine.py#fill]
@@ -82,12 +82,12 @@
   tests: [bench.model_check]
   reuse: true
 - id: bench.ps
-  is: "PS, CPS rows: one region per row; PEN faces and two-port GIBC wall films (x_b = -Gamma x_a)"
+  is: "PS, CPS rows: one region per row (CPS J: outer region); PEN faces, two-port GIBC walls"
   val: "PS vs PMCHWT 1.1e-5, 5.2e-7 (ico 1, 2; p 2); first cavity k0a 2.744; film 9.0e-5; film that shields: refused; patch Y_in vs 4x4 30 %/15 % (1, 0.5 mm), limits 5 %; one-region rows on smooth faces and plain cuts, both rows at 1/2 at each other junction edge (metal rims too: patch PS Y_in = 4x4)"
-  doc: [sec:ps, eq:psrows, eq:psmix, eq:psgamma, eq:pstest, tab:ps, tab:psmix, tab:psres]
+  doc: [sec:ps, eq:psrows, eq:cpsin, eq:psmix, eq:psgamma, eq:pstest, tab:ps, tab:psmix, tab:psres]
   src: [benchmark/mom_core/faces.py#_f_ps, benchmark/mom_core/sheets.py#_gamma, benchmark/mom_core/sheets.py#_twin,
         benchmark/mom_core/core.py#_rows_field, benchmark/mom_core/junctions.py#_jrows, benchmark/mom_core/junctions.py#_psmix,
-        benchmark/mom_core/core.py#_roww]
+        benchmark/mom_core/core.py#_roww, benchmark/mom_core/core.py#_cps_side]
   uses: [bench.forms, bench.film, bench.interface]
   tests: [bench.model_check]
 - id: bench.interface
@@ -107,11 +107,13 @@
   tests: [bench.model_check, bench.patch_check]
 - id: bench.source
   is: "sources: one list for rhs, fields, far; plane wave, element sets (Dipole), Field; Model.region"
-  doc: [sec:gap, tab:sources, eq:winding, eq:edgeq]
+  val: "dipole to 0.01 of an edge: rhs 4e-9 (n x rows), 1e-7 (closed Stack sheet); given region checked; region refuses the layer of a curved face (eq:layer), an open boundary"
+  doc: [sec:gap, tab:sources, eq:winding, eq:layer, eq:edgeq]
   src: [benchmark/mom_core/sources.py#Source, benchmark/mom_core/sources.py#Incident, benchmark/mom_core/sources.py#PlaneWave,
         benchmark/mom_core/sources.py#Dipole, benchmark/mom_core/sources.py#Field, benchmark/mom_core/sources.py#frame,
         benchmark/mom_core/sources.py#_incident, benchmark/mom_core/sources.py#_tested_field,
-        benchmark/mom_core/core.py#region, benchmark/mom_core/sources.py#_edge_grad]
+        benchmark/mom_core/core.py#region, benchmark/mom_core/core.py#_regions, benchmark/mom_core/sources.py#_edge_grad,
+        benchmark/mom_core/core.py#_graded, benchmark/mom_core/sources.py#_where]
   uses: [bench.model, bench.fields]
   tests: [bench.model_check]
   reuse: true
