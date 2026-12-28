@@ -218,8 +218,8 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     for (i = 0; i < 2; i++)
       if (fam[i] == 0 || fam[i] == 3) tables(nrhs, prhs, 9 + i, 3, m, nbf[i], tab + 3 * i);
     plhs[0] = blocks(ops, nbf, z, i4);
-    st = f_pair(triangle(nrhs, prhs, 1, 3), triangle(nrhs, prhs, 2, 3), kre, kim, fam[0], fam[1], p, nbf[0],
-                nbf[1], tab[0], tab[1], tab[2], tab[3], tab[4], tab[5], ops, order, z[0], z[1], z[2],
+    st = f_pair(triangle(nrhs, prhs, 1, 3), triangle(nrhs, prhs, 2, 3), kre, kim, fam[0], fam[1], p,
+                nbf[0], nbf[1], tab[0], tab[1], tab[2], tab[3], tab[4], tab[5], ops, order, z[0], z[1], z[2],
                 z[3], i4[0], i4[1]);
     mxDestroyArray(checked(st));
   } else if (!strcmp(cmd, "cpoints") || !strcmp(cmd, "cpw")) {
@@ -254,8 +254,9 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     mxDestroyArray(checked(st));
   } else if (!strcmp(cmd, "cpair")) {
     /* ('cpair', xt, xs, k, ops, order, fam, p, nbf, tabt, tabs): blocks (nbf_t, nbf_s) of the curved
-       pair xt, xs (3, 6): vertices, then mid nodes of edges (2,3), (3,1), (1,2).  fam [fam_t fam_s] (default RWG), nbf [nbf_t nbf_s], tabt, tabs {fh, dh}:
-       family 0 caller reference tables, 2 n x RWG, 3 n x f of the tables. */
+       pair xt, xs (3, 6): vertices, then mid nodes of edges (2,3), (3,1), (1,2).
+       fam [fam_t fam_s] (default RWG), nbf [nbf_t nbf_s], tabt, tabs {fh, dh}: family 0 caller reference
+       tables, 2 n x RWG, 3 n x f of the tables. */
     int ops = (int)scalar(nrhs, prhs, 4, 1), order = (int)scalar(nrhs, prhs, 5, 0), fam[2], nbf[2];
     in_t tab[4] = {NULL, NULL, NULL, NULL};
     out_t z[4], i4[2];
@@ -266,8 +267,8 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
     for (i = 0; i < 2; i++)
       if (fam[i] == 0 || fam[i] == 3) tables(nrhs, prhs, 9 + i, 2, m, nbf[i], tab + 2 * i);
     plhs[0] = blocks(ops, nbf, z, i4);
-    st = f_cpair(triangle(nrhs, prhs, 1, 6), triangle(nrhs, prhs, 2, 6), kre, kim, fam[0], fam[1], p, nbf[0],
-                 nbf[1], tab[0], tab[1], tab[2], tab[3], ops, order, z[0], z[1], z[2], z[3], i4[0],
+    st = f_cpair(triangle(nrhs, prhs, 1, 6), triangle(nrhs, prhs, 2, 6), kre, kim, fam[0], fam[1], p,
+                 nbf[0], nbf[1], tab[0], tab[1], tab[2], tab[3], ops, order, z[0], z[1], z[2], z[3], i4[0],
                  i4[1]);
     mxDestroyArray(checked(st));
   } else {
