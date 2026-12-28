@@ -273,7 +273,7 @@ contains
 
 
 !=========================================================================================
-! log x, x > 0, no libm, <= 2 ulp: x = 2^n m, m in [sqrt(1/2), sqrt(2)) from bits;
+! log x, x > 0, no libm, <= 3 ulp: x = 2^n m, m in [sqrt(1/2), sqrt(2)) from bits;
 ! log m = 2 atanh t, t = (m - 1)/(m + 1), |t| < 0.1716, series to t^21 (tail < 1e-18).
 ! Library log outside normal range.
 

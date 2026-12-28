@@ -618,7 +618,7 @@ contains
 
 
 !=========================================================================================
-! exp(i th), th = kr*r = iq pi/2 + t (33-bit two-part pi/2); Taylor degree 15 (sin),
+! exp(i th), th = kr*r = iq pi/2 + t (31-bit two-part pi/2); Taylor degree 15 (sin),
 ! 14 (cos).  Library cos, sin for |th| > 1e8 (iq overflows).
 
   elemental complex(dp) function feik(kr, r)

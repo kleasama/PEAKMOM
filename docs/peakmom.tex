@@ -202,7 +202,7 @@ S_j(\vc x)&=\int_{T'}g\,N_j\dd S', \quad S'_j=\int_{T'}\partial_{n'}g\,N_j\dd S'
 \nabla S_j&=\int_{T'}\nabla g\,N_j\dd S', \qquad
 P_j(\hat{\vc d})=\int_{T'}N_j\,e^{\ii k\hat{\vc d}\cdot\vc y}\dd S'.
 \end{align}
-$e_l$ is edge $l$ of $T$ and $e'_l$ edge $l$ of $T'$ (arc length). For $\vc x$ on $T'$: $S'_j=0$ and $\nabla S_j$ is the tangential principal value. For far pairs the library uses $G_{ij}=\int_T N_i\int_{T'}\nabla g\,N_j$ in place of $B,C,D$ (Section~\ref{sec:far}).
+$e_l$ is edge $l$ of $T$ and $e'_l$ edge $l$ of $T'$ (arc length). For $\vc x$ on $T'$: $S'_j=0$ and $\nabla S_j$ is the tangential principal value (finite part of the polar form about $\vc x$). On an edge of $T'$ the value of one triangle is this finite part; the values of the two coplanar triangles at the edge add to the principal value, but on a fold (a crease) $\nabla S$ has no finite value. For far pairs the library uses $G_{ij}=\int_T N_i\int_{T'}\nabla g\,N_j$ in place of $B,C,D$ (Section~\ref{sec:far}).
 \section{Operators and tested blocks}
 \label{sec:ops}
 With $\eta=\omega\mu/k$, electric and magnetic surface currents $\vc J$, $\vc M$ on $T'$ radiate
@@ -251,14 +251,14 @@ bit & block & tested $\vc a$ & line term\\
 \bottomrule
 \end{tabular}
 \end{table}
-Without the line term, \code{L} of one half-pair is not $\langle\vc a,\mathcal L\vc b\rangle$; the sum over the $\pm$ halves of a div-conforming unknown is. Caller tables tested by \code{L} must be div-conforming. \code{L}, \code{nL}: $k\ne0$. Far pairs need no integration by parts; the $G$ moments give $Z^{nL}_{ab}=-\ii k\sum_{ij}[A_{ij}\vc a_i\!\cdot\!\vc b_j+k^{-2}(\vc a_i\!\cdot\!G_{ij})(\nabla'\!\cdot\!\vc b)_j]$ and $Z^{K}_{ab}=\sum_{ij}G_{ij}\cdot(\vc b_j\times\vc a_i)$.
+Without the line term, \code{L} of one half-pair is not $\langle\vc a,\mathcal L\vc b\rangle$; the sum over the $\pm$ halves of a div-conforming unknown is. Caller tables tested by \code{L} must be div-conforming. A rotated test side (\code{fam} 2, 3) is not: its \code{L} lacks a line term that does not cancel in the sum. A rotated source gives no edge line charge in \code{L}, \code{nL}. \code{L}, \code{nL}: $k\ne0$. Far pairs need no integration by parts; the $G$ moments give $Z^{nL}_{ab}=-\ii k\sum_{ij}[A_{ij}\vc a_i\!\cdot\!\vc b_j+k^{-2}(\vc a_i\!\cdot\!G_{ij})(\nabla'\!\cdot\!\vc b)_j]$ and $Z^{K}_{ab}=\sum_{ij}G_{ij}\cdot(\vc b_j\times\vc a_i)$.
 \section{Identity terms}
 \label{sec:jump}
 Across $T'$ the field jumps: $\mathcal K^{+}\vc b-\mathcal K^{-}\vc b=-\nrmp\times\vc b$ ($+$: side of $\nrmp$). With $z_K$ the principal value, $\langle\vc a,\mathcal K^{\pm}\vc b\rangle=z_K\mp\tfrac12 i_4$, $i_4=\int_T\vc a\cdot(\nrmp\times\vc b)$. The library returns $z_K$ and $i_4$ separately (\code{i4k}, \code{i4nk}). $i_4\ne0$ only if $T=T'$ (any vertex permutation; else $i_4=0$). Then $z_K=0$ and
 \begin{equation}
-i_4=\sum_{iq}G_{iq}\,\vc a_i\cdot(\nrmp\times\vc b_q),\qquad G_{iq}=\int_TN_i\,N'_q\dd S,
+i_4=\sum_{iq}\Gamma_{iq}\,\vc a_i\cdot(\nrmp\times\vc b_q),\qquad \Gamma_{iq}=\int_TN_i\,N'_q\dd S,
 \end{equation}
-where $N'_q$ is the shape of the permuted copy. $G=2A\,\hat G$, $\hat G$ the exact Gram table of $p$ (\code{gram1}--\code{gram3}: integers over 24, 360, 13\,440), columns permuted.
+where $N'_q$ is the shape of the permuted copy. $\Gamma=2|T|\,\hat\Gamma$, $\hat\Gamma$ the exact Gram table of $p$ (\code{gram1}--\code{gram3}: integers over 24, 360, 13\,440), columns permuted.
 \section{Built-in bases}
 \label{sec:bases}
 \begin{table}[H]
@@ -369,7 +369,7 @@ The entries are pure: no state, no initialisation call, no thread; call them fro
 \toprule
 level & triangles & pairs & $10^3$ instr./pair & 1 thread & 2 threads & 4 threads\\
 \midrule
-2 & 320 & 102\,400 & 170 & 0.76\,s & 2.0$\times$ & 4.0$\times$\\
+2 & 320 & 102\,400 & 173 & 0.76\,s & 2.0$\times$ & 4.0$\times$\\
 3 & 1\,280 & 1\,638\,400 & --- & 5.24\,s & 2.1$\times$ & 4.1$\times$\\
 \bottomrule
 \end{tabular}
@@ -550,7 +550,7 @@ $g_a(m,d)=(2d+1)\int t^{k_a}(1-t)^{k_b}\ell_mP_d$ once per pair. Real $k$, $\kap
 \end{equation}
 $C$ likewise from $g_c$, with $-\ii\kappa$ times the $A$ series folded in (\code{tch\_tu}). Else the moments $l_d$, in strips of 8 face points: series for small $|\kappa|$; forward recurrence $l_{d+1}=l_{d-1}+(2d+1)\frac{2\ii}{\kappa}l_d$ for $|\kappa|$ large; Miller backward recurrence between. For $k=0$ a $(p+2)$-point Gauss rule in $t$ is exact.
 \paragraph{Face rules.}
-Each level uses panelled Gauss--Legendre of the base order $n$ (Chapter~\ref{ch:orders}; $\max(2,n-2)$ on a middle level). If the image of the face comes within half its size of the origin, the level uses the sinh map $v=c+h\sinh\sigma$ about the closest-approach parameter $c$, with $h$ the distance over the growth rate; panels have at most 2.3 in $\sigma$. A panel adds $\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$ points for the phase, $n_j=\min(16,\lceil\tfrac12|k|d_{max}\rceil)$. A level is cut at the kinks of the closest point of the level below. The inner level contracts shapes as polynomials in $v$ with the strip moments; the result is scaled by $(2A)(2A')$ ($|e|\,2A'$ for $B$).
+Each level uses panelled Gauss--Legendre of the base order $n$ (Chapter~\ref{ch:orders}; $\max(2,n-2)$ on a middle level). If the image of the face comes within half its size of the origin, the inner level uses the sinh map $v=c+h\sinh\sigma$ about the closest-approach parameter $c$, with $h$ the distance over the growth rate; at most 6 panels of at most 2.3 in $\sigma$. A panel adds $\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$ points for the phase, $n_j=\min(16,\lceil\tfrac12|k|d_{max}\rceil)$. The two outer levels have one such map for each near branch point $c\pm\ii h$ of the integrand of the level below: each end of the inner ray, and the line of the ray where the foot of the origin is on the ray (\code{add\_point}, \code{add\_line}, \code{add\_turn}). A branch point farther than half the interval, or nearer to a kept one than its own distance, gets no map; the cuts are midway between the centres (\code{level\_rule}). The inner level contracts shapes as polynomials in $v$ with the strip moments; the result is scaled by $(2A)(2A')$ ($|e|\,2A'$ for $B$).
 \section{Singularity extraction and static closed forms}
 \label{sec:static}
 Near and touching routes need, at a point $\vc x$ of $T$, the potentials $S_j$ and $S'_j$ of $T'$. Only the even powers of $z=\ii kR$ in $e^z$ are singular; odd powers give $R^{2n}$, a polynomial in $\vc y$. The library subtracts the even powers to $z^6$ ($S_j$) and $z^8$ ($S'_j$), integrates them in closed form, and adds a smooth remainder by quadrature.
@@ -652,7 +652,9 @@ s_d=\sum_{ab}c^j_{ab}\,wM^{-3}_{ab}.
 \code{pm\_near}: a rule over $T$ (or an edge of $T$) of $N_i(\vc x)S_j(\vc x)$ and $N_iS'_j(\vc x)$,
 with $S_j$, $S'_j$ by \eqref{eq:sj}, \eqref{eq:spj}.
 \paragraph{Collapsed outer rule.}
-$T$ is parametrised from its vertex $a$ farthest from $T'$: $\vc x=a+u[(1-v)\vc e_b+v\vc e_c]$, Jacobian $2Au$. The potentials are singular only where a ray from $a$ passes close to $T'$. Each level is a product of panelled Gauss rules of the near order, plus phase points as in Section~\ref{sec:touch}. Sinh centres: the closest approaches of the ray to $T'$ and to each edge of $T'$. A ray parallel to $T'$ has a range of closest points: \code{seg\_tri\_at} keeps the first candidate unless another is nearer by a relative $10^{-10}$, so rounding (scale, compiler) never moves a centre. The interval is cut midway between centres, and each piece is sinh-mapped about its nearest centre. An edge block is one level along the edge.
+$T$ is parametrised from its vertex $a$ farthest from $T'$: $\vc x=a+u[(1-v)\vc e_b+v\vc e_c]$, Jacobian $2Au$. The potentials are singular only where a ray from $a$ passes close to $T'$. Each level is a product of panelled Gauss rules of the near order, plus phase points as in Section~\ref{sec:touch}. Sinh centres: the closest approaches of the ray to $T'$, to each edge and to each vertex of $T'$. A ray parallel to $T'$ has a range of closest points: \code{seg\_tri\_at} keeps the first candidate unless another is nearer by a relative $10^{-10}$, so rounding (scale, compiler) never moves a centre. The interval is cut midway between centres, and each piece is sinh-mapped about its nearest centre. An edge block is one level along the edge.
+\paragraph{Remainder.}
+$r_a$, $r_c$ use one rule on $T'$, of the degree of Table~\ref{tab:band}; for $\kappa_d>16$ the rule is on the four congruent sub-triangles of $T'$, each with $\kappa_d/2$. For $\kappa_d>8$ the closed form of $R$, $R^3$, $R^5$ is subtracted only at distances to $T'$ up to 0.6, 0.3, 0.15 of $\diam_m$ (\code{drop\_r}). Farther out these terms are smooth, and the rounding of the $R^5$ moment times $k^6$ would pass $10^{-6}$.
 \paragraph{Thin $T'$.}
 The closed forms lose digits if the shapes of $T'$ cancel: factor $\gamma=(\diam'\diam_m/2|T'|)^{p+1}$ (\code{shape\_cond}). If $10^{-15}\gamma>10^{-9}$, or if $10^{-15}\gamma\sum_{q\le3}(|k|d_{max})^{2q}/(2q)!>10^{-9}$ and $\gamma>100$, $T'$ is collapsed from its sharpest vertex $c$, $\vc y=c+u\vc d$, and the static moments $\int N_jR^q$ are exact per ray (recurrence in $u$ from stable bases; Gauss--Legendre if the field point is far from the ray).
 \begin{figure}[H]
@@ -684,7 +686,7 @@ $D\le17$, else node elimination of the next even degree (up to 40; 67 to 294 poi
 \section{Point potentials}
 \label{sec:point}
 \code{pm\_point\_eval}: $S_j$, $S'_j$, $\nabla S_j$ at $\vc x$ with $n$ Gauss points (the point order).
-A height or apex distance below $\max(10^{-13}\diam,\,64\,\epsilon\,c_{max})$ counts as zero ($c_{max}$: largest coordinate magnitude). Let $c$ be the point of $T'$ closest to the projection of $\vc x$, $r_0=|\vc x-c|$. A direct rule is used if one of degrees $8,10,12,14,17,20,25,30,35,40$ meets two models of the error, one in $r_0/\diam$ and one in $|k|\diam$ (\code{pick\_rule}). Else $T'$ is split into triangles $(c,q_a,q_b)$ and integrated in polar form about $c$. Along each edge $\tau=\tau_0+(h/\ell)\sinh\sigma$ ($h$: distance of $\vc x$ to the edge line); along the ray from $c$, $u=(r_0/d)\sinh s$; panels have at most 2.5 in the sinh variable and phase 3. Ray moments $m_s(e)=\int_0^1u^{e+1}e^{\ii kR}/R$ and $m_1,m_2$ with $F$ combine with the shape polynomials along the ray. For $\vc x$ on $T'$: $R=ud$, the $u^{-1}$ term takes its finite part (tangential principal value) and $S'_j=0$.
+A height or apex distance below $\max(10^{-13}\diam,\,64\,\epsilon\,c_{max})$ counts as zero ($c_{max}$: largest coordinate magnitude). Let $c$ be the point of $T'$ closest to the projection of $\vc x$, $r_0=|\vc x-c|$. A direct rule is used if one of degrees $8,10,12,14,17,20,25,30,35,40$ meets two models of the error, one in $r_0/\diam$ and one in $|k|\diam$ (\code{pick\_rule}; the target follows $n$, so a forced order below 12 also makes this rule less accurate). Else $T'$ is split into triangles $(c,q_a,q_b)$ and integrated in polar form about $c$; if $\vc x$ is on an edge, the triangle of zero height at that edge is left out. Along each edge $\tau=\tau_0+(h/\ell)\sinh\sigma$ ($h$: distance of $\vc x$ to the edge line); along the ray from $c$, $u=(r_0/d)\sinh s$; panels have at most 2.5 in the sinh variable and phase 3. Ray moments $m_s(e)=\int_0^1u^{e+1}e^{\ii kR}/R$ and $m_1,m_2$ with $F$ combine with the shape polynomials along the ray. For $\vc x$ on $T'$: $R=ud$, the $u^{-1}$ term takes its finite part (tangential principal value) and $S'_j=0$.
 \section{Plane-wave moments}
 \label{sec:pw}
 \code{pm\_pw\_eval}: $N_je^{\ii k\hat{\vc d}\cdot\vc y}$ by the $n\times n$ collapsed rule, nodes
@@ -727,11 +729,11 @@ The orders are constants (\code{pm\_moments}) that meet $10^{-6}$ for every pair
   xlabel={$\kappa_d$},ylabel={degree},title={\small (a) near remainder and far degree},
   legend style={font=\tiny,at={(0.5,-0.32)},anchor=north,legend columns=2,draw=none},tick label style={font=\scriptsize},
   label style={font=\scriptsize},const plot,thick]
-\addplot[black] coordinates {(0.1,6)(1,8)(2,10)(4,14)(8,22)(16,40)(100,40)};
-\addplot[blue!80!black] coordinates {(0.1,24)(1,24)(2,24)(4,26)(8,28)(16,28)(100,28)};
-\addplot[orange!90!black] coordinates {(0.1,13)(1,13)(2,14)(4,17)(8,24)(16,28)(100,28)};
+\addplot[black] coordinates {(0.1,6)(1,8)(2,10)(4,17)(8,32)(16,26)(100,26)};
+\addplot[blue!80!black] coordinates {(0.1,26)(1,26)(2,26)(4,28)(8,32)(16,34)(100,34)};
+\addplot[orange!90!black] coordinates {(0.1,14)(1,14)(2,17)(4,18)(8,24)(16,28)(100,28)};
 \addplot[green!50!black,dashed] coordinates {(0.1,5)(1,6)(2,10)(4,17)(8,24)(16,28)(100,28)};
-\legend{near remainder,far $r<0.35$,far $0.5\le r<0.75$,far $r\ge3$}
+\legend{near remainder (above 16: on 4 sub-triangles),far $r<0.35$,far $0.5\le r<0.75$,far $r\ge3$}
 \end{axis}
 \begin{axis}[at={(a1.east)},anchor=west,xshift=14mm,width=78mm,height=58mm,xmin=0,xmax=170,ymin=0,ymax=68,
   xlabel={$\kappa_d=|k|\diam T'$},ylabel={$n$},title={\small (b) plane-wave Gauss points, Eq.~\eqref{eq:npw}},
@@ -741,7 +743,7 @@ The orders are constants (\code{pm\_moments}) that meet $10^{-6}$ for every pair
 \node[font=\tiny,anchor=east] at (axis cs:166,10) {status 2 beyond};
 \end{axis}
 \end{tikzpicture}
-\caption{Frozen orders against $\kappa_d$ (Tables~\ref{tab:fixed}, \ref{tab:band}).}
+\caption{Frozen orders against $\kappa_d$, $p=1$ (Tables~\ref{tab:fixed}, \ref{tab:band}).}
 \label{fig:orders}
 \end{figure}
 \begin{table}[H]
@@ -751,12 +753,11 @@ The orders are constants (\code{pm\_moments}) that meet $10^{-6}$ for every pair
 \toprule
 route & order & value\\
 \midrule
-near edge (\code{pm\_near\_edge}); near triangle, $r<0.01$ & base order of the outer rule & 12\\
+near edge (\code{pm\_near\_edge}); near triangle, $r<0.01$ & base order of the outer rule & 12 ($p=3$: 16)\\
 point & Gauss points of \code{pm\_point\_eval} & 12\\
 touching, $T=T'$ & base order $n$ & 10\\
 touching, common edge & $n$ & 16\\
-touching, common vertex & $n$ & 10\\
-touching, wedge below $20^\circ$ & $n$ & 28\\
+touching, common vertex & $n$ & 10 ($p\ge2$: 12)\\
 plane wave & $n(\kappa_d)$, Eq.~\eqref{eq:npw} & 8 digits\\
 \bottomrule
 \end{tabular}
@@ -764,7 +765,7 @@ plane wave & $n(\kappa_d)$, Eq.~\eqref{eq:npw} & 8 digits\\
 \begin{equation}\label{eq:npw}
 n=\lceil\min(65,\,4.75+0.26\kappa_d+0.7(64\kappa_d)^{1/3})\rceil,\qquad\kappa_d=|k|\diam T.
 \end{equation}
-$n>64$ ($\kappa_d>168$): status 2. The wedge angle (\code{touch\_order}): for a common edge, the face angle ($180^\circ$ if flat); for a common vertex, the least of the angles between the edge rays of the two triangles and between an edge ray and its projection on the plane of the other triangle (if the projection lies in the other cone), and $0^\circ$ if the line of intersection of the two planes enters both cones.
+$n>64$ ($\kappa_d>168$): status 2.
 \begin{table}[H]
 \centering
 \caption{Degrees by $\kappa_d$ band.}\label{tab:band}
@@ -772,20 +773,37 @@ $n>64$ ($\kappa_d>168$): status 2. The wedge angle (\code{touch\_order}): for a 
 \toprule
 $\kappa_d$ & $\le1$ & $\le2$ & $\le4$ & $\le8$ & $\le16$ & $>16$\\
 \midrule
-near triangle, $r\ge0.01$, base order of the outer rule & 10 & 10 & 10 & 12 & 12 & 12\\
-near remainder degree & 6 & 8 & 10 & 14 & 22 & 40\\
-far, $r<0.35$ & 24 & 24 & 24 & 26 & 28 & 28\\
-far, $0.35\le r<0.5$ & 17 & 17 & 18 & 18 & 24 & 28\\
-far, $0.5\le r<0.75$ & 13 & 13 & 14 & 17 & 24 & 28\\
-far, $0.75\le r<1$ & 10 & 12 & 12 & 17 & 24 & 28\\
-far, $1\le r<1.5$ & 9 & 9 & 10 & 17 & 24 & 28\\
-far, $1.5\le r<3$ & 8 & 8 & 10 & 17 & 24 & 28\\
-far, $r\ge3$ & 5 & 6 & 10 & 17 & 24 & 28\\
-far edge $B$, $D$ & 24 & 24 & 24 & 24 & 28 & 32\\
+near triangle, $r\ge0.01$, base order of the outer rule ($p=3$: $+4$) & 10 & 10 & 10 & 12 & 12 & 12\\
+near remainder degree ($p=2$: $+4$, $p=3$: $+8$) & 6 & 8 & 10 & 17 & 32 & $4\times26$\\
+far edge $B$, $D$ ($p=2$: $+8$, $p=3$: $+16$, at most 40) & 28 & 28 & 28 & 32 & 32 & 36\\
+\midrule
+far, $p=1$, $r<0.35$ & 26 & 26 & 26 & 28 & 32 & 34\\
+far, $p=1$, $0.35\le r<0.5$ & 20 & 20 & 20 & 22 & 24 & 28\\
+far, $p=1$, $0.5\le r<0.75$ & 14 & 14 & 17 & 18 & 24 & 28\\
+far, $p=1$, $0.75\le r<1$ & 10 & 12 & 12 & 17 & 24 & 28\\
+far, $p=1$, $1\le r<1.5$ & 9 & 9 & 10 & 17 & 24 & 28\\
+far, $p=1$, $1.5\le r<3$ & 8 & 8 & 10 & 17 & 24 & 28\\
+far, $p=1$, $r\ge3$ & 5 & 6 & 10 & 17 & 24 & 28\\
+\midrule
+far, $p=2$, $r<0.35$ & 30 & 30 & 30 & 30 & 32 & 34\\
+far, $p=2$, $0.35\le r<0.5$ & 22 & 22 & 22 & 22 & 24 & 28\\
+far, $p=2$, $0.5\le r<0.75$ & 17 & 17 & 18 & 20 & 24 & 28\\
+far, $p=2$, $0.75\le r<1$ & 13 & 13 & 13 & 17 & 24 & 28\\
+far, $p=2$, $1\le r<1.5$ & 12 & 12 & 12 & 17 & 24 & 28\\
+far, $p=2$, $1.5\le r<3$ & 10 & 10 & 12 & 17 & 24 & 28\\
+far, $p=2$, $r\ge3$ & 8 & 8 & 10 & 17 & 24 & 28\\
+\midrule
+far, $p=3$, $r<0.35$ & 36 & 36 & 36 & 36 & 36 & 36\\
+far, $p=3$, $0.35\le r<0.5$ & 24 & 24 & 24 & 26 & 28 & 30\\
+far, $p=3$, $0.5\le r<0.75$ & 20 & 20 & 20 & 22 & 24 & 30\\
+far, $p=3$, $0.75\le r<1$ & 17 & 17 & 17 & 17 & 24 & 30\\
+far, $p=3$, $1\le r<1.5$ & 14 & 14 & 14 & 17 & 24 & 30\\
+far, $p=3$, $1.5\le r<3$ & 13 & 13 & 13 & 17 & 24 & 30\\
+far, $p=3$, $r\ge3$ & 10 & 10 & 12 & 17 & 24 & 30\\
 \bottomrule
 \end{tabular}
 \end{table}
-Edge blocks $B$, $D$ have their own row: $nL$ sums edge terms that cancel. Far rows: least degree for $10^{-6}$ (random, face-on, coplanar pairs) plus one rule step; $r\ge3$, $\kappa_d\le2$: no extra step (worst $1.8\times10^{-7}$; most pairs of a large fill).
+$4\times26$: degree 26 on each of four sub-triangles (Section~\ref{sec:near}). Edge blocks $B$, $D$ have their own row: $nL$ sums edge terms that cancel. Lossy $k$: far degree 6 or more. The rows meet $10^{-6}$ on independent triangles, size ratio down to 0.01, $\arg k$ of $0^\circ$ to $90^\circ$ (Chapter~\ref{ch:accuracy}); most pairs of a large fill are in the last row of $p=1$.
 \paragraph{Forced order.} \code{order} $>0$ replaces every order here; the near remainder keeps Table~\ref{tab:band}. Tested pair: 1 to 32, the touching and near outer cap; above: status 2, so two forced orders never compare one clipped rule. Point, plane wave: 1 to 64.
 \section{Fast preset}
 \label{sec:fast}
@@ -885,7 +903,7 @@ distance $r$; far degree $D(\kappa_d,r)$; class (Alg.~\ref{alg:classify}) \tg{S}
 \node[fit=(fl2l)(fl1)(fe),lp] (fl2) {};
 \draw[dep] (fa)--(fb); \draw[dep] (fb)--(fl2.north-|fb); \draw[dep] (fc)--(fd); \draw[dep] (fl1)--(fe);
 \node[hd] (nh) at (5.6,0) {near: \code{pm\_near\_tri}, $n=10$ or 12};
-\node[st=46mm,mS,below=of nh] (na) {\code{setup}: thin test; remainder rule on $T'$ of degree \code{frz\_rem}$(\kappa_d)$ (table slice; Gauss product above 17); $w_qN_j(\vc y_q)$ \tg{S}\rx};
+\node[st=46mm,mS,below=of nh] (na) {\code{setup}: thin test; remainder rule on $T'$ of degree \code{frz\_rem}$(\kappa_d)$ (table slice; four sub-triangles above $\kappa_d=16$); $w_qN_j(\vc y_q)$ \tg{S}\rx};
 \node[st=46mm,mS,below=of na] (nb) {apex $a$; $v$-level centres \tg{S}};
 \node[st=36mm,mS,below=10mm of nb] (nc) {$u$-level centres \tg{S}};
 \node[st=32mm,mV,below=9mm of nc] (nd) {static $s_0,s_r,s_d$: \code{pm\_static\_eval} (thin: per lane) \tg{V8}};
@@ -899,7 +917,7 @@ distance $r$; far degree $D(\kappa_d,r)$; class (Alg.~\ref{alg:classify}) \tg{S}
 % touch
 \node[hd] (th) at (11.2,0) {touching: \code{pm\_touch\_tri}, $n$};
 \node[st=46mm,mS,below=of th] (ta) {shared vertices; 3, 4 or 2 faces; \code{setup}: slices of \code{pm\_tables} ($t$-nodes, Legendre coefficients) \tg{S}\rx};
-\node[st=36mm,mS,below=16mm of ta] (tb) {outer $o$: sinh about closest approach, kinks \tg{S}};
+\node[st=36mm,mS,below=16mm of ta] (tb) {outer $o$: one sinh map per near branch point \tg{S}};
 \node[st=30mm,mV,below=16mm of tb] (tc) {$R$, $e^{\ii kR}$, radial $t$-moments: Taylor \eqref{eq:tay} or Miller \tg{V8}};
 \node[st=30mm,mv,below=of tc] (td) {$v$-moments; $\beta$-side shapes in $v$ \tg{v}};
 \node[lab,anchor=south west] (tl1l) at ($(tc.north west)+(0,0.12)$) {each 8 $v$ \tg{R}};
@@ -1005,18 +1023,18 @@ Quadrature: \code{pm\_pair\_moments}, \code{pm\_point\_eval}, \code{pm\_pw\_eval
 \toprule
 class & $|k|\diam$ & $10^3$ instr. & quadrature & compose & black box\\
 \midrule
-self & 2.4 & 69 & 83.9\% & 5.8\% & 10.4\%\\
+self & 2.4 & 69 & 84.0\% & 5.7\% & 10.3\%\\
 self & 24 & 128 & 91.3\% & 3.1\% & 5.6\%\\
-edge & 2.4 & 2\,241 & 99.4\% & 0.4\% & 0.3\%\\
-edge & 24 & 7\,980 & 99.8\% & 0.1\% & 0.1\%\\
-vertex & 2.4 & 4\,860 & 99.7\% & 0.2\% & 0.1\%\\
-vertex & 24 & 29\,267 & 100.0\% & 0.0\% & 0.0\%\\
-near & 2.4 & 13\,961 & 99.9\% & 0.1\% & 0.1\%\\
-near & 24 & 245\,195 & 100.0\% & 0.0\% & 0.0\%\\
+edge & 2.4 & 2\,239 & 99.4\% & 0.4\% & 0.3\%\\
+edge & 24 & 7\,943 & 99.8\% & 0.1\% & 0.1\%\\
+vertex & 2.4 & 4\,905 & 99.7\% & 0.2\% & 0.1\%\\
+vertex & 24 & 29\,249 & 100.0\% & 0.0\% & 0.0\%\\
+near & 2.4 & 14\,078 & 99.9\% & 0.1\% & 0.1\%\\
+near & 24 & 296\,186 & 100.0\% & 0.0\% & 0.0\%\\
 far & 2.4 & 147 & 90.1\% & 4.8\% & 5.1\%\\
 far & 24 & 4\,113 & 99.6\% & 0.2\% & 0.2\%\\
-point & 2.4 & 401 & 99.8\% & 0.0\% & 0.2\%\\
-point & 24 & 4\,434 & 100.0\% & 0.0\% & 0.0\%\\
+point & 2.4 & 399 & 99.8\% & 0.0\% & 0.2\%\\
+point & 24 & 4\,405 & 100.0\% & 0.0\% & 0.0\%\\
 plane wave & 2.4 & 10 & 98.2\% & 0.0\% & 1.8\%\\
 plane wave & 24 & 36 & 99.5\% & 0.0\% & 0.5\%\\
 \bottomrule
@@ -1353,7 +1371,7 @@ extraction: far, near and identity terms take the weights \eqref{eq:cv-rot} at t
 (\code{lane\_test}): turned tangents ($\vc j\to\nrm\times\vc j$, $\nrm\times\vc j\to-\vc j$) and the
 divergence in two parts on the monomials of $\hat{\vc f}$ (\code{lane\_source}; sums $c=23, 24$, free sum
 12). Hence \code{K} of $\nrm\times\vc f$ equals \code{nK} of $\vc f$, \code{nK} equals $-$\code{K}, and \code{nL}
-is the full $\langle\vc f,\mathcal L\vc b\rangle$ (no integration by parts). Self pairs: no transpose
+is the full $-\langle\vc f,\mathcal L\vc b\rangle$ (no integration by parts). Self pairs: no transpose
 shortcut.
 \begin{table}[H]
 \centering
@@ -2100,24 +2118,40 @@ The error of a pair is
 \begin{equation}
 \varepsilon=\frac{\max|Z-Z^*|}{\max\big(\max|Z^*|,\;10^{-3}\max|L^*|\big)},
 \end{equation}
-the maxima over the entries of the blocks $L$, $nL$, $K$, $nK$ of RWG pairs. The truth $Z^*$ is
-order 32; a pair is kept only if order 28 agrees with it within $10^{-7}$.
+the maxima over the entries of the blocks $L$, $nL$, $K$, $nK$: RWG for $p=1$, RT tables for $p=2$, 3. One weak block can
+be less accurate on its own scale (seen: $5\cdot10^{-6}$). The truth $Z^*$ (\code{gates/truth.py}) shares no code with the kernel and
+extracts no singularity (Table~\ref{tab:truth}). Order 32 is no truth: it takes the same routes, and a missing
+sinh centre or the remainder rule has the same error at every order.
+\begin{table}[H]
+\centering
+\caption{Truth of the accuracy gate.}\label{tab:truth}
+\begin{tabular}{@{}p{38mm}p{114mm}@{}}
+\toprule
+class & rule for $\int_T\int_{T'}$\\
+\midrule
+far & Tensor product of collapsed Gauss rules.\\
+near, close, slit & $T$ cut into cells that shrink towards the edges of $T'$; at each point the polar rule of the script about the foot on $T'$.\\
+self, edge, vertex & Sauter--Schwab relative coordinates; the regular 4-D cells are cut where the pair is thin.\\
+\bottomrule
+\end{tabular}
+\end{table}
+A pair above the target is computed again with finer truths; a pair with no converged truth fails.
 
 \section{Contract}
-At the frozen orders, $\varepsilon\le10^{-6}$ for good and fair triangles, $|k|\diam$ from 0.5 to 24, in every class of \code{benchmark/gates/accuracy.py}: self, edge, small-angle edge, vertex,
-small-angle vertex, near, close and far (vertex pairs meet only at the shared vertex). Good: all angles above $15^\circ$. Fair: aspect
-ratio 3 to 20. It passes on seeds 1 to 12 (24 pairs per class; nightly: 45 pairs, seeds 1 to 5):
+At the frozen orders, $\varepsilon\le10^{-6}$ for good and fair triangles, $|k|\diam$ to 24, $|\mathrm{Im}\,k|\diam\le12$ and $p=1$, 2, 3.
+Good: all angles above $15^\circ$. Fair: aspect ratio 3 to 20. The two triangles of a pair are independent: own
+shape, own vertex order, half of the pairs of unlike size (ratio to 0.01; common vertex 0.1). Classes: self; edge and vertex, each
+with a small-angle class; near, close (gap $10^{-4}$ to $10^{-2}$), slit (coplanar, side by side); one far class for each $r$
+row of Table~\ref{tab:band}. $\kappa_d=1$, 2, 4, 8, 16, 24: the band tops, where the errors are largest; $\arg k=0^\circ$,
+$45^\circ$, $90^\circ$ by turns. Exit 1: a pair above the target.
 \begin{lstlisting}
-python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --seed 1
+python3 benchmark/gates/accuracy.py --n 24 --seed 1
+python3 benchmark/gates/accuracy.py --n 8 --p 2,3 --seed 1
 \end{lstlisting}
-Lossy medium: \code{-{}-loss} sets $\arg k$ (degrees); $|k|\diam$ stays the band. It passes at
-$\arg k=15^\circ$, $30^\circ$, $45^\circ$, $90^\circ$ on seeds 1 to 3. The order-32 truth converges for every good and
-fair pair at $|\mathrm{Im}\,k|\diam\le12$; above, some near, close and far pairs have no truth and are not gated.
-Exit 1: a good or fair pair exceeds the target. Suite \code{accuracy}: frozen
-orders within $10^{-6}$ and order 32 within $10^{-8}$ of the independent reference
-(\code{kernel/test/reference.txt}, \code{reference\_point.txt}). Nightly, \code{independent.py}: $L$ of random
-good and fair pairs (edge, vertex, near, close, far; $\kappa_d=3$; seed: day of year) within $10^{-6}$ of that reference, which shares no code
-with the kernel; the gate truth (order 32) does.
+CONTRACTRESULT
+Suite \code{accuracy}: frozen orders within $10^{-6}$ and order 32 within $10^{-8}$ of the reference in
+\code{kernel/test/reference.txt}, \code{reference\_point.txt}. Nightly, \code{independent.py}: $L$ of random
+good and fair pairs (edge, vertex, near, close, far; $\kappa_d=3$; seed: day of year) within $10^{-6}$ of the integrator of that reference.
 
 \section{Limits}
 \begin{table}[H]
@@ -2129,18 +2163,18 @@ limit & behaviour\\
 \midrule
 Thin triangles, aspect $>100$ & Not gated. A near pair of a cap of aspect 600 at a gap of
 $1.9\cdot10^{-5}\diam$: $D$ is off by $3.4\cdot10^{-5}$.\\
-Wedges below $3^\circ$ & Not gated.\\
+Wedges below $1^\circ$ (edge), $3^\circ$ (vertex) & Not gated.\\
 $|k|\diam>24$ & Not gated. The suites run to $|k|\diam=9.9\cdot10^{7}$ (scale and extreme checks).\\
-$|\mathrm{Im}\,k|\diam>12$ & Partly gated: near, close and far pairs with no converged order-32 truth are left
-out (at $k\diam=24\ii$: 1 to 3 pairs in 24 per class).\\
+$|\mathrm{Im}\,k|\diam>12$ & Not gated: the blocks are exponentially small, and static terms cancel.\\
 $|k|\diam>10^8$; plane wave $|k|\diam>168$ & Status 2.\\
 $2A\le10^{-12}\diam^2$ & Status 4.\\
+Point within $\max(10^{-13}\diam,64\epsilon c_{max})$ of $T'$ & Taken as on $T'$ (Section~\ref{sec:point}); at $10^6\diam$ from the origin: within $10^{-8}\diam$.\\
 T-junction, coplanar overlap, piercing (not a healthy conforming mesh) & Not supported: classified by shared vertices and distance; result wrong, status 0 or 3.\\
 $p>3$, more than 20 functions & Status 2.\\
 \bottomrule
 \end{tabular}
 \end{table}
-Outside the gated range, or for more than $10^{-6}$: force \code{order} and compare two orders.
+Outside the gated range, or for more than $10^{-6}$: compare two forced orders. They do not show the error of the near remainder: split $T'$ instead.
 
 %======================================================================================
 \chapter{Data structures and source map}
@@ -2394,7 +2428,7 @@ folder & script & purpose\\
 \code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
 & \code{mesh.py} & STL to case with gmsh; checks (Section~\ref{sec:stl}).\\
 & \code{topology.py}, \code{smooth.py} & Corners and edge grading; curved triangles from the STL.\\
-\code{gates} & \code{accuracy.py} & The contract of Chapter~\ref{ch:accuracy}.\\
+\code{gates} & \code{accuracy.py}, \code{truth.py} & The contract of Chapter~\ref{ch:accuracy}; its truth.\\
 & \code{independent.py} & $L$ against the independent reference (nightly).\\
 & \code{instr.py}, \code{instr.c} & Callgrind instruction counts (Table~\ref{tab:share}); baseline \code{instr.json}.\\
 & \code{bench.py} & Microseconds per pair by class.\\

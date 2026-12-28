@@ -256,7 +256,7 @@ contains
 
 
 !=========================================================================================
-! Plane-wave moments P_j(d) = int_T N_j exp(ik d.y) of test triangle vs, pmom (m, ndir),
+! Plane-wave moments P_j(d) = int_T N_j exp(ik d.y) of triangle vs, pmom (m, ndir),
 ! unit directions dirs(3, ndir).
 
   integer(c_int) function peakmom_eval_pw_moments(vs, kre, kim, p, ndir, dirs, order, &
