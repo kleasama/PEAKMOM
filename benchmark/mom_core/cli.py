@@ -20,15 +20,17 @@ def limit(text):
     return key, float(value)
 
 
-def parser(doc, name, png):
-    """ArgumentParser of the script name: --order, --threads, --json, --max, --png (help: png), --report, --phase."""
+def parser(doc, name, png=None):
+    """ArgumentParser of the script name: --order, --threads, --json, --max, --report, --phase; --png if its
+    help text png is given."""
     ap = argparse.ArgumentParser(description=doc.splitlines()[0])
     ap.add_argument('--order', type=int, default=0, help='0 frozen orders, -1 fast preset')
     ap.add_argument('--threads', type=int, default=0, help='engine and solve threads (0: all)')
     ap.add_argument('--json', help='write results to this file')
     ap.add_argument('--max', type=limit, action='append', default=[], metavar='KEY=LIMIT',
                     help='exit 1 when the result KEY of a run is above LIMIT (repeatable)')
-    ap.add_argument('--png', help=png + ' (needs matplotlib)')
+    if png:
+        ap.add_argument('--png', help=png + ' (needs matplotlib)')
     rp.option(ap, name, phase=True)
     return ap
 

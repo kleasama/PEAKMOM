@@ -9,7 +9,6 @@ the coated-sphere series (series.py).
                                [--core-ie EFIE|MFIE|CFIE] [--rc 0.6] [--eps 2.5] [--zs 30-30j] [--k0 2]
                                [--report]
 """
-import argparse
 import os
 import sys
 import time
@@ -18,10 +17,10 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core')]
+import cli
 import engine as en
 import model as mo
 import octants as oc
-import report as rp
 import series as se
 
 PW = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
@@ -78,26 +77,27 @@ def reference(k0=2.0, core='pec', rc=0.6, eps=2.5, zs=30 - 30j, src=(PW,)):
 
 
 def run(level=2, p=1, curved=False, core='pec', ie='PMCHWT', core_ie='EFIE', rc=0.6, eps=2.5, zs=30 - 30j,
-        k0=2.0, cut=True, model=mo.Model):
+        k0=2.0, cut=True, model=mo.Model, order=0):
     """N, junction unknowns, far field F on mo.directions(), its error against the series (weighted L2), the
     reciprocity error, the model and its currents x (first source).
     One fill, LU in place of Z (peak memory one Z), three right-hand sides."""
+    t = [time.perf_counter()]
     m = build(k0, level, p, curved, core, ie, core_ie, rc, eps, zs, cut, model)
     d, w = mo.directions()
     ka, pa, kb, pb = np.array([.6, 0, .8]), np.array([0, 1., 0]), np.array([-.8, .6, 0]), np.array([0, 0, 1.])
     src = [PW, mo.PlaneWave(ka, pa), mo.PlaneWave(-kb, pb)]
-    t = [time.perf_counter()]
-    Z = m.fill()
     t.append(time.perf_counter())
-    b = np.column_stack([m.rhs([s]) for s in src])
+    Z = m.fill(order)
+    t.append(time.perf_counter())
+    b = np.column_stack([m.rhs([s], order) for s in src])
     t.append(time.perf_counter())
     x = en.solve(Z, b)
     t.append(time.perf_counter())
-    F = m.far(x[:, 0], d)
+    F = m.far(x[:, 0], d, 0, order)
     ref = reference(k0, core, rc, eps, zs).far(d)
-    A, B = m.far(x[:, 1], kb[None])[0] @ pb, m.far(x[:, 2], -ka[None])[0] @ pa
-    return dict(N=m.N, junction=m.N - m.nset, F=F, model=m, x=x[:, 0],
-                times=dict(zip(('fill', 'rhs', 'solve'), map(float, np.diff(t)))),
+    A, B = m.far(x[:, 1], kb[None], 0, order)[0] @ pb, m.far(x[:, 2], -ka[None], 0, order)[0] @ pa
+    t.append(time.perf_counter())
+    return dict(N=m.N, junction=m.N - m.nset, F=F, model=m, x=x[:, 0], times=cli.times(t),
                 far=se.far_error(F, ref, w),
                 rec=float(abs(A - B)/abs(A)))
 
@@ -132,7 +132,7 @@ def document(R, r, ref):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap = cli.parser(__doc__, 'junction')
     ap.add_argument('--level', type=int, default=2)
     ap.add_argument('--p', type=int, default=1)
     ap.add_argument('--curved', action='store_true')
@@ -144,16 +144,17 @@ def main(argv=None):
     ap.add_argument('--zs', type=complex, default=30 - 30j)
     ap.add_argument('--k0', type=float, default=2.0)
     ap.add_argument('--uncut', action='store_true')
-    ap.add_argument('--max-far', type=float, help='exit 1 if the far error is larger')
-    rp.option(ap, 'junction', phase=True)
     a = ap.parse_args(argv)
-    R = rp.start(a.report, 'junction', 'Coated sphere cut at z = 0', argv, phase=a.phase)
-    out = run(a.level, a.p, a.curved, a.core, a.ie, a.core_ie, a.rc, a.eps, a.zs, a.k0, not a.uncut)
-    print('N %(N)d junction %(junction)d far %(far).3g rec %(rec).3g' % out)
+    R = cli.start(a, argv, 'junction', 'Coated sphere cut at z = 0')
+    out = run(a.level, a.p, a.curved, a.core, a.ie, a.core_ie, a.rc, a.eps, a.zs, a.k0, not a.uncut,
+              order=a.order)
+    cli.header(('N', 'junction', 'far', 'rec', 'fill s', 'solve s'))
+    cli.row((out['N'], out['junction'], f"{out['far']:.3g}", f"{out['rec']:.3g}",
+             *(f"{out['times'][s]:.2f}" for s in ('fill', 'solve'))))
     if R:
         document(R, out, reference(a.k0, a.core, a.rc, a.eps, a.zs))
         R.write()
-    return int(a.max_far is not None and out['far'] > a.max_far)
+    return cli.finish(a, 'junction', argv, [out], ('N', 'junction', 'far', 'rec', 'times'))
 
 
 if __name__ == '__main__':
