@@ -340,7 +340,7 @@ contains
 !=========================================================================================
 ! Checks status st 0 and the blocks L, nL, K, nK of z against zr: for each, largest
 ! |z - zr| below tol times the larger of the largest |zr| of the block (not when lonly is
-! present) and floor times the largest |L|.
+! present) and floor times the largest |L|; error and bound are printed on a failure.
 
   subroutine blocks_close(st, z, zr, tol, floor, what, lonly)
     implicit none
@@ -353,14 +353,18 @@ contains
     logical, intent(in), optional :: lonly
 
 ! Local variables
-    real(dp) :: sc
+    real(dp) :: sc, e
     integer :: op
+    logical :: ok
 
     do op = 1, 4
       sc = floor*maxval(abs(zr(:, :, 1)))
       if (.not.present(lonly)) sc = max(sc, maxval(abs(zr(:, :, op))))
-      call check(st.eq.0 .and. maxval(abs(z(:, :, op) - zr(:, :, op))).lt.tol*sc, &
-           what//': '//'L nLK nK'(2*op - 1:2*op))
+      e = maxval(abs(z(:, :, op) - zr(:, :, op)))
+      ok = st.eq.0 .and. e.lt.tol*sc
+      call check(ok, what//': '//'L nLK nK'(2*op - 1:2*op))
+      if (.not.ok) write (*, '(6x,a,i0,2(a,es9.2))') 'status ', st, ', error ', e/sc, &
+           ', bound ', tol
     end do
 
 ! Finished

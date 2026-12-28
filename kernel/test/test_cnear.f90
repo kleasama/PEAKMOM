@@ -1,18 +1,19 @@
 ! Curved near class (handbook sec:cv-near): closest points of quadratic maps against
 ! closed forms; thin gaps (stacked paraboloid sheets, sphere shells) at frozen and fixed
 ! orders; near points and pairs at the frozen orders against literals of remainder 44
-! (benchmark/curved/ prototype key); nearest point from a poor Newton start; pairs with an
-! own truth (gen/pair_truth.py).
+! (benchmark/curved/ prototype key); nearest point from a poor Newton start and by
+! halved steps; pairs with an own truth (gen/pair_truth.py).
 ! Runs the checks named on the command line.
 
 program test_cnear
 ! Constants
   use, intrinsic :: iso_c_binding, only: c_loc, c_null_ptr, c_double, c_double_complex
-  use pm_kinds, only: dp
+  use pm_kinds, only: dp, pi4
 ! Interfaces
   use pm_cnear, only: pm_cnear_closest, pm_cnear_line, pm_cnear_tri_dist
   use pm_api, only: peakmom_eval_point_curved, peakmom_eval_tested_pair_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set
+  use pm_quadrature, only: pm_gauss_1d
   use test_common, only: check, run_checks, cblocks, blocks_close, diameter
 
   implicit none
@@ -126,6 +127,20 @@ program test_cnear
        (3.895289646790e-03_dp, -5.640830275268e-02_dp), &
        (-2.596117533117e-04_dp, -3.622232908890e-05_dp), &
        (-1.897300068529e-03_dp, -9.509877244103e-05_dp)], [4, 2])
+
+! Six nodes and a point where the step of the nearest-point search is halved 1, 5 and 2
+! times (random triangles, chord diameter 1).
+  real(dp), parameter :: hx(3, 7, 3) = reshape([ &
+       -0.406_dp, 0.433_dp, 0.249_dp, -0.757_dp, 0.017_dp, 0.309_dp, -0.799_dp, &
+       0.826_dp, -0.278_dp, -0.826_dp, 0.473_dp, 0.090_dp, -0.556_dp, 0.580_dp, &
+       -0.086_dp, -0.550_dp, 0.192_dp, 0.231_dp, -0.715_dp, 0.619_dp, 0.166_dp, &
+       -0.238_dp, -0.230_dp, 0.286_dp, 0.157_dp, 0.231_dp, 0.556_dp, -0.189_dp, &
+       -0.111_dp, -0.318_dp, -0.090_dp, 0.120_dp, 0.125_dp, -0.174_dp, -0.203_dp, &
+       -0.019_dp, 0.015_dp, -0.045_dp, 0.417_dp, -0.167_dp, 0.186_dp, 0.464_dp, &
+       0.423_dp, -0.126_dp, -0.421_dp, -0.366_dp, -0.103_dp, -0.114_dp, 0.465_dp, &
+       -0.637_dp, -0.269_dp, 0.007_dp, -0.405_dp, -0.298_dp, 0.470_dp, -0.360_dp, &
+       -0.280_dp, 0.059_dp, -0.089_dp, -0.190_dp, 0.190_dp, -0.433_dp, -0.529_dp], &
+       [3, 7, 3])
 
 ! Pairs of truth (gen/pair_truth.py): nodes of T, T'; |k| times the larger chord diameter;
 ! checksums sum w Z of L, nL, K, nK, source RWG, then n x RWG (w as near_points).
@@ -249,6 +264,9 @@ contains
 ! Parameters
     character(len=*), intent(in) :: name
 
+! Local variables
+    integer :: i
+
     select case (name)
     case ('closest')
       call closest()
@@ -256,6 +274,10 @@ contains
       call thin_sheets()
     case ('near_points')
       call near_points()
+    case ('newton_halved')
+      do i = 1, 3
+        call newton_halved(i)
+      end do
     case ('newton_start')
       call newton_start()
     case ('truth')
@@ -462,6 +484,53 @@ contains
 ! Finished
     return
   end subroutine near_points
+
+!=========================================================================================
+! Phi and grad Phi of the RWG at the point hx(:, 7, i), k = 2, against a 40 x 40 collapsed
+! Gauss rule of 2 l g and 2 l grad g over the unit triangle, l the length of the edge.
+
+  subroutine newton_halved(i)
+    implicit none
+
+! Parameters
+    integer, value :: i
+
+! Local variables
+    integer, parameter :: n = 40
+    complex(dp) :: a(3, 3, 1), phi(3, 1), dphi(3, 3, 1), c(3, 3, 1), s(4), g
+    real(dp) :: x(3, 6), t(n), w(n), u, v, b, d(3), r, l, e
+    integer :: st, sg, iu, iv, j
+
+    x = hx(:, 1:6, i)
+    st = peakmom_eval_point_curved(x, 2.0_dp, 0.0_dp, rwg, 1, 3, c_null_ptr, c_null_ptr, &
+         1, hx(:, 7:7, i), 0, a, phi, dphi, c)
+    call pm_gauss_1d(n, t, w, sg)
+    s = 0
+    do iu = 1, n
+      do iv = 1, n
+        u = t(iu)
+        v = t(iv)*(1 - u)
+        b = 1 - u - v
+        d = hx(:, 7, i) - matmul(x, [b*(2*b - 1), u*(2*u - 1), v*(2*v - 1), 4*u*v, &
+             4*v*b, 4*b*u])
+        r = norm2(d)
+        g = w(iu)*w(iv)*(1 - u)*2*exp((0.0_dp, 2.0_dp)*r)/(pi4*r)
+        s = s + g*[(1.0_dp, 0.0_dp), ((0.0_dp, 2.0_dp) - 1/r)*d/r]
+      end do
+    end do
+    e = 0
+    do j = 1, 3
+      l = norm2(x(:, mod(j, 3) + 1) - x(:, mod(j + 1, 3) + 1))
+      e = max(e, abs(phi(j, 1) - l*s(1))/abs(l*s(1)), &
+           maxval(abs(dphi(:, j, 1) - l*s(2:4)))/maxval(abs(l*s(2:4))))
+    end do
+    call check(st + sg.eq.0 .and. e.le.1.0e-9_dp, 'nearest point by halved steps: '// &
+         'Phi and grad Phi against a product rule')
+
+! Finished
+    return
+  end subroutine newton_halved
+
 
 !=========================================================================================
 ! Nearest point from a poor start (handbook eq:cv-newton): status 0; checksums of the

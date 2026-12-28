@@ -1,6 +1,6 @@
 ! The tested operator blocks against direct integration, the fixed order 32, the two sides
-! of the near/far threshold, and RWG caller tables of order 1 (orders 2 and 3:
-! test_convergence tables_*).  Runs the checks named on the command line.
+! of the near/far threshold, one operator alone, and RWG caller tables of order 1 (orders
+! 2 and 3: test_convergence tables_*).  Runs the checks named on the command line.
 
 program test_operators
 ! Constants
@@ -103,6 +103,9 @@ contains
       call check(st.eq.0 .and. st2.eq.0 .and. maxval(abs(z(:, :, 3) - z2(:, :, 3))).le. &
            bound*maxval(abs(z2(:, :, 1))), &
            'K of a near pair with a cap source: the default orders within 1e-6 of L')
+    case ('alone')
+      call alone('near')
+      call alone('far')
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -110,6 +113,39 @@ contains
 ! Finished
     return
   end subroutine one
+
+
+!=========================================================================================
+! Each operator alone on the pair c of vt, n x RWG tested, against its block in the call
+! for all four.  A pair of the other class comes between: its blocks must not stay.
+
+  subroutine alone(c)
+    implicit none
+
+! Parameters
+    character(len=*), intent(in) :: c
+
+! Local variables
+    complex(c_double_complex) :: z(3, 3, 4), z1(3, 3, 4), y(3, 3, 4)
+    real(c_double) :: r(3, 3, 2)
+    integer :: st, op
+    logical :: ok
+
+    st = blocks(vt, partner(c), (3.0_dp, 0.0_dp), 2, 1, 15, 0, z, r)
+    do op = 1, 4
+      ok = blocks(1.3_dp*vt, 1.3_dp*partner(merge('far ', 'near', c.eq.'near')), &
+           (2.0_dp, 0.0_dp), 2, 1, 15, 0, y, r).eq.0
+      z1 = 7
+      ok = blocks(vt, partner(c), (3.0_dp, 0.0_dp), 2, 1, 2**(op - 1), 0, z1, r).eq.0 &
+           .and. ok
+      call check(ok .and. st.eq.0 .and. maxval(abs(z1(:, :, op) - z(:, :, op))).le. &
+           1.0e-13_dp*maxval(abs(z(:, :, op))), &
+           c//' pair, one operator alone: '//'L nLK nK'(2*op - 1:2*op))
+    end do
+
+! Finished
+    return
+  end subroutine alone
 
 
 !=========================================================================================

@@ -1,12 +1,15 @@
-! Point potentials: lossy decay far away, the principal value on the surface, a point on
-! an edge that two triangles share, and the default order against order 32.  Runs the
-! checks named on the command line.
+! Point potentials: lossy decay far away, the principal value on the surface, grad S on
+! the surface against edge integrals, a point on an edge that two triangles share, the
+! default order against order 32, |k| r above 1e8.  Runs the checks named on the command
+! line.
 
 program test_points
 ! Constants
-  use pm_kinds, only: dp
+  use pm_kinds, only: dp, pi4
 ! Interfaces
-  use pm_moments, only: pm_opts, pm_mom_point
+  use pm_geom, only: cross3
+  use pm_quadrature, only: pm_gauss_1d
+  use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw
   use test_common, only: vt, unit, check, rel, tri, run_checks
 
   implicit none
@@ -86,6 +89,11 @@ contains
       end do
       call check(st.eq.0 .and. maxval(abs(g)).le.1.0e-10_dp, &
            'grad S on an inner edge does not depend on the cut of the quadrilateral')
+    case ('on_face')
+      call on_face((1.5_dp, 0.0_dp), 'k = 1.5')
+      call on_face(k, 'k = 2 - 0.4i')
+    case ('large_phase')
+      call large_phase()
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -93,5 +101,77 @@ contains
 ! Finished
     return
   end subroutine one
+
+
+!=========================================================================================
+! The shapes add to 1: at a point on the triangle unit, sum grad S_j = -(integral of
+! g nu ds over the edges), nu the outward normal in the plane.  Three points, orders 1 to
+! 3, edges by 60 Gauss points.
+
+  subroutine on_face(k, what)
+    implicit none
+
+! Parameters
+    complex(dp), value :: k
+    character(len=*), intent(in) :: what
+
+! Local variables
+    integer, parameter :: ng = 60
+    real(dp), parameter :: xf(3, 3) = reshape([1/3.0_dp, 1/3.0_dp, 0.0_dp, 0.5_dp, &
+         0.1_dp, 0.0_dp, 0.2_dp, 0.3_dp, 0.0_dp], [3, 3])
+    complex(dp) :: s(10, 3), sp(10, 3), gs(3, 10, 3), w(3, 3)
+    real(dp) :: g(ng), gw(ng), q(3, 3), t(3), r, e
+    integer :: st, sg, p, m, ip, l, i
+
+    q = tri(unit)
+    call pm_gauss_1d(ng, g, gw, sg)
+    w = 0
+    do ip = 1, 3
+      do l = 1, 3
+        t = q(:, mod(l, 3) + 1) - q(:, l)
+        do i = 1, ng
+          r = norm2(q(:, l) + g(i)*t - xf(:, ip))
+          w(:, ip) = w(:, ip) - gw(i)*exp((0.0_dp, 1.0_dp)*k*r)/(pi4*r)* &
+               cross3(t, [0.0_dp, 0.0_dp, 1.0_dp])
+        end do
+      end do
+    end do
+    do p = 1, 3
+      m = (p + 1)*(p + 2)/2
+      call pm_mom_point(q, p, k, xf, pm_opts(), s, sp, gs, st)
+      e = maxval(abs(sum(gs(:, 1:m, :), 2) - w))/maxval(abs(w))
+      call check(st + sg.eq.0 .and. e.le.1.0e-7_dp, 'grad S on the triangle, order '// &
+           achar(48 + p)//', '//what//': edge integrals')
+    end do
+
+! Finished
+    return
+  end subroutine on_face
+
+
+!=========================================================================================
+! At x = R d, R = 3e8, k = 1: S = exp(ikR)/(4 pi R) P(-d), P the plane-wave moments, and
+! grad S = ik d S; the next term is 1/R smaller, the rounding of the phase is 6e-8.
+
+  subroutine large_phase()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: d(3) = [0.0_dp, 0.6_dp, 0.8_dp], r = 3.0e8_dp
+    complex(dp) :: s(10, 1), sp(10, 1), gs(3, 10, 1), pw(10, 1), f(3)
+    integer :: st, st2
+
+    call pm_mom_point(tri(vt), 1, (1.0_dp, 0.0_dp), reshape(r*d, [3, 1]), pm_opts(), s, &
+         sp, gs, st)
+    call pm_mom_pw(tri(vt), 1, (1.0_dp, 0.0_dp), reshape(-d, [3, 1]), pm_opts(), pw, st2)
+    f = cmplx(cos(r), sin(r), dp)/(pi4*r)*pw(1:3, 1)
+    call check(st + st2.eq.0 .and. rel(s(1:3, 1), f).le.1.0e-6_dp .and. &
+         rel(gs(2, 1:3, 1), (0.0_dp, 0.6_dp)*f).le.1.0e-6_dp .and. &
+         rel(gs(3, 1:3, 1), (0.0_dp, 0.8_dp)*f).le.1.0e-6_dp, &
+         'k r = 3e8: S and grad S equal the far field of the plane-wave moments')
+
+! Finished
+    return
+  end subroutine large_phase
 
 end program test_points
