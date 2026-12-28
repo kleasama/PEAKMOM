@@ -11,11 +11,12 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
     import gmsh  # noqa: F401
-    import yagi as ya
-except ImportError:                          # pragma: no cover
+    import scipy  # noqa: F401
+except (ImportError, OSError):               # pragma: no cover
     print('yagi: needs gmsh and SciPy, skipped')
     sys.exit(77)
 import wire as wi
+import yagi as ya
 
 
 class Wire(unittest.TestCase):

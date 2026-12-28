@@ -2,7 +2,7 @@
 
     python tri_rules.py make D [seed ...]   node elimination from the product rule of degree D: rule_D.npz
     python tri_rules.py refine D [D ...]    Newton to machine precision and the Fortran table: orb_D.npz, orbits.inc
-    python tri_rules.py check [D ...]       the table of data/tri_rules.f90 in 50 digits (mpmath)
+    python tri_rules.py check [D ...]       the table of data/tri_rules.f90 in 50 digits (mpmath); exit 1 on a bad rule
 
 make removes orbits from the symmetrized collapsed Gauss product rule one at a time, re-solving the S3-invariant
 moments by damped Gauss-Newton (minimum-norm steps in the orthonormal Koornwinder basis, scaled by the weight and
@@ -378,6 +378,7 @@ def check(degrees, path):
     mp.dps = 50
     first, npts, mult, tab = table(path)
     print('  D  points   residual  monomials  w min      lam min')
+    bad = []
     for D in degrees:
         i = (D - DEGREES[0])//2
         m = mult[first[i] - 1:first[i + 1] - 1]
@@ -397,6 +398,9 @@ def check(degrees, path):
         inside = min(min(x, y, 1 - x - y) for x, y in pts)
         print(f'{D:3d} {len(wts):6d}  {float(r):.2e}   {float(worst):.2e}  {float(min(wts)):.3e}  '
               f'{float(inside):.3e}')
+        if max(r, worst) > 2e-15 or min(min(wts), inside) <= 0:
+            bad.append(D)
+    return bad
 
 
 if __name__ == '__main__':
@@ -407,6 +411,7 @@ if __name__ == '__main__':
     elif cmd == 'refine':
         emit([refine(D, lambda s: print(s, flush=True)) for D in (args or DEGREES)])
     elif cmd == 'check':
-        check(args or DEGREES, os.path.join(os.path.dirname(os.path.abspath(__file__)), SRC))
+        bad = check(args or DEGREES, os.path.join(os.path.dirname(os.path.abspath(__file__)), SRC))
+        sys.exit(f'bad rules: {bad}' if bad else 0)
     else:
         sys.exit(__doc__)

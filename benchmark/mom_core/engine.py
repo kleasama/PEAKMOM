@@ -8,6 +8,7 @@ near fields.  The engine calls the library entries in threads; Python only orche
 """
 import ctypes as ct
 import os
+import re
 import sys
 
 import numpy as np
@@ -61,33 +62,41 @@ _ENTRIES = _Lib(*(ct.cast(f, _P) for f in (pm._pair, pm._cpair, pm._point, pm._c
 _BLAS = []
 
 
+def _mapped():
+    """[(name, path)] of a system OpenBLAS that this process loaded (Linux; e.g. libopenblas0-pthread)."""
+    try:
+        with open('/proc/self/maps') as f:
+            m = {s.split()[-1] for s in f if re.search(r'/libopenblas[^/]*\.so', s)}
+    except OSError:
+        return []
+    return [('system', p) for p in sorted(m)]
+
+
 def _openblas():
-    """[(name, get, set)] of each OpenBLAS in the NumPy and SciPy wheels; empty for another BLAS."""
+    """[(name, get, set)] of each OpenBLAS: NumPy and SciPy wheels, system; empty for another BLAS."""
     import glob
     import importlib
     if not _BLAS:
+        found = []
         for mod in ('numpy', 'scipy'):
             try:
                 d = os.path.dirname(importlib.import_module(mod).__file__)
             except ImportError:
                 continue
-            for path in sorted(sum((glob.glob(x) for x in (os.path.join(d, '.libs', '*openblas*'),
-                                                             os.path.join(d, '.dylibs', '*openblas*'),
-                                                             d + '.libs/*openblas*')), [])):
-                lib = ct.CDLL(path)
-                for p, q in (('scipy_openblas_', '64_'), ('scipy_openblas_', ''), ('openblas_', '')):
-                    if hasattr(lib, p + 'set_num_threads' + q):
-                        _BLAS.append((mod, getattr(lib, p + 'get_num_threads' + q),
-                                      getattr(lib, p + 'set_num_threads' + q)))
-                        break
-                else:
-                    continue
-                break
+            found += [(mod, f) for x in ('/.libs/*openblas*', '/.dylibs/*openblas*', '.libs/*openblas*')
+                      for f in sorted(glob.glob(d + x))][:1]
+        for mod, path in found or _mapped():
+            lib = ct.CDLL(path)
+            for p, q in (('scipy_openblas_', '64_'), ('scipy_openblas_', ''), ('openblas_', '')):
+                if hasattr(lib, p + 'set_num_threads' + q):
+                    _BLAS.append((mod, getattr(lib, p + 'get_num_threads' + q),
+                                  getattr(lib, p + 'set_num_threads' + q)))
+                    break
     return _BLAS
 
 
 def threads(n=0):
-    """Threads of the engine (OpenMP) and of the dense solve (NumPy and SciPy OpenBLAS): n > 0 sets them,
+    """Threads of the engine (OpenMP) and of the dense solve (OpenBLAS of the wheels or the system): n > 0 sets them,
     0 takes all cores.  Returns the count."""
     t = LIB.pmb_threads(_I(n))
     for _, _, put in _openblas():
@@ -96,7 +105,7 @@ def threads(n=0):
 
 
 def blas():
-    """{'numpy': threads, 'scipy': threads} of the OpenBLAS that the solve uses; empty for another BLAS."""
+    """{'numpy': threads, 'scipy': threads} or {'system': threads} of OpenBLAS; empty for another BLAS."""
     return {name: get() for name, get, _ in _openblas()}
 
 

@@ -65,8 +65,9 @@ if(Python3_FOUND)
   add_test(NAME mesh_gmsh COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/mesh_core/test_mesh.py)
   set_tests_properties(engine ${PM_MODEL} report layered wizard pifa patch yagi mesh mesh_gmsh PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
     SKIP_RETURN_CODE 77)
-  # slow: minutes in a coverage build; the coverage preset skips them
-  set_tests_properties(pifa patch yagi mesh mesh_gmsh PROPERTIES LABELS slow)
+  # slow: SciPy or gmsh suites, minutes in a coverage build; the coverage preset leaves them out
+  set_tests_properties(benchmark engine ${PM_MODEL} report layered wizard pifa patch yagi mesh mesh_gmsh
+    PROPERTIES LABELS slow)
 endif()
 
 # ---- C engine: lib/peakmom_bench, OpenMP if found
