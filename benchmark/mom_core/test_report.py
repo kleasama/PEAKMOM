@@ -1,4 +1,5 @@
-"""PDF report: LaTeX text, machine facts, tables of a Model, surface current, compile and its failures.  ctest report;
+"""PDF report: LaTeX text, machine facts, tables of a Model, surface current, compile and its failures;
+gates of cli.finish; table of run.py.  ctest report;
 the figures need matplotlib, the PDF a LaTeX engine."""
 import contextlib
 import importlib.util
@@ -223,6 +224,59 @@ class Finish(unittest.TestCase):
                 self.assertEqual(cli.finish(a, 'x', args, runs, ('far',), {'far': 0.2}), code)
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 cli.parser('x', 'x', 'x').parse_args(['--max', 'far'])
+
+
+SCRIPT = """
+import json, sys
+kind, args = sys.argv[1], sys.argv
+if kind == 'crash':
+    sys.exit(3)
+runs = [dict(N=2000, far=0.1, rec=0.02, times=dict(fill=2.0, solve=0.5)),
+        dict(N=10, far=None, times=dict(fill=1, solve=0))]
+json.dump(dict(limits=dict(far=0.4, rec=0.04), failed=['far 0.5 > 0.4']*(kind == 'bad'), runs=runs),
+          open(args[args.index('--json') + 1], 'w'))
+sys.exit(kind == 'bad' or '--report' in args)
+"""
+
+
+class Suite(unittest.TestCase):
+    """benchmark/run.py: the table of all benchmarks."""
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location('suite', os.path.join(HERE, os.pardir, 'run.py'))
+        cls.run_py = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.run_py)
+
+    def test_table(self):
+        """Each line names a script and has a gate; one line per script in a tier (one result file each)."""
+        for tier, lines in self.run_py.SUITE.items():
+            scripts = [line.split()[0] for line in lines]
+            self.assertEqual(len(set(scripts)), len(scripts), tier)
+            for line in lines:
+                self.assertTrue(os.path.exists(os.path.join(self.run_py.HERE, line.split()[0])), line)
+                self.assertRegex(line, r' --max \w+=| --check$')
+
+    def test_run(self):
+        """Exit 1 for a failed gate and for a crash, after all scripts; a crash does not show the last result."""
+        with tempfile.TemporaryDirectory() as d:
+            for name in 'abc':
+                with open(os.path.join(d, name + '.py'), 'w') as f:
+                    f.write(SCRIPT)
+            suite = {'ci': ('a.py ok',), 'validate': ('a.py crash', 'b.py bad', 'c.py ok')}
+
+            def run(*args):
+                with mock.patch.multiple(self.run_py, HERE=d, OUT=os.path.join(d, 'out'), SUITE=suite), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    code = self.run_py.main(list(args))
+                with open(os.path.join(d, 'out', 'suite.md')) as f:
+                    return code, f.read().splitlines()[2:]
+            good = ['2000 | 2.00 | 2 | 0.50 | 2.50 | rec 0.02 (limit 0.04) |', '10 | 1.00 | 0.0001 | 0.00 | 1.00 | - |']
+            self.assertEqual(run(), (0, ['| a | ' + g for g in good]))
+            self.assertEqual(run('ci', '--report')[0], 1)                # the script gets the option
+            code, table = run('validate')
+            self.assertEqual((code, table), (1, [
+                '| a | - | - | - | - | - | FAIL: exit code 3, no result file |', *('| b | ' + g for g in good),
+                '| b | - | - | - | - | - | FAIL: far 0.5 > 0.4 |', *('| c | ' + g for g in good)]))
 
 
 if __name__ == '__main__':

@@ -4,7 +4,8 @@
 # curved       curved prototype tests, coverage >= 95 %
 # bench        timings -> reports/bench.md
 # bench-instr  callgrind counts -> reports/instr.md (build MARCH=sse2 first)
-# validate     layered, PIFA, patch, Yagi, icosphere -> reports/ (REPORT=1: PDF reports too)
+# gates        accuracy gates and benchmarks of CI -> reports/suite.md
+# validate     benchmarks at more meshes and degrees -> reports/suite.md (REPORT=1: PDF reports too)
 # dist         install to dist/$(DIST), then every gateway against it (gateways.py)
 # all          clean build test bench validate
 # PRESET release | debug;  MARCH avx2 (AVX2 + FMA) | sse2 | native
@@ -22,7 +23,7 @@ K := kernel
 B := benchmark
 R := reports
 
-.PHONY: all clean build test memcheck bench bench-instr validate coverage curved dist
+.PHONY: all clean build test memcheck bench bench-instr gates validate coverage curved dist
 all: clean build test bench validate
 
 clean:
@@ -58,12 +59,13 @@ bench: | $(R)
 bench-instr: | $(R)
 	$(PY) $(B)/gates/instr.py | tee $(R)/instr.md
 
-validate: | $(R)
-	$(PY) $(B)/sphere/layered.py --levels 2,3 $(if $(REPORT),--report) | tee $(R)/layered.md
-	$(PY) $(B)/pifa/conformal.py --p 1,2 $(if $(REPORT),--report) | tee $(R)/pifa.md
-	$(PY) $(B)/patch/inset.py --cell 1,0.5 $(if $(REPORT),--report) | tee $(R)/patch.md
-	$(PY) $(B)/yagi/yagi.py --n 80,160,240 $(if $(REPORT),--report) | tee $(R)/yagi.md
-	$(PY) $(B)/sphere/icosphere.py --level 2 --p 1,2,3 --form 'L,nK,L|nK' $(if $(REPORT),--report) | tee $(R)/icosphere.md
+gates:
+	$(PY) $(B)/gates/accuracy.py --n 3
+	$(PY) $(B)/gates/accuracy.py --n 1 --p 2,3
+	$(PY) $(B)/run.py ci
+
+validate:
+	$(PY) $(B)/run.py validate $(if $(REPORT),--report)
 
 $(R):
 	mkdir -p $(R)
