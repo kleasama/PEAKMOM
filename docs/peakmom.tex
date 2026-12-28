@@ -2459,6 +2459,8 @@ item & rule\\
 fill, per row chunk ($\le64$\,MB) & (1) threads call the entries and store $\sum_oc_oB_o$ per pair; (2) each thread owns whole columns of $Z$, adds rows, then sources, in serial order. No two threads write one entry: bitwise equal for any thread count\\
 solve & \code{solve(Z,b)}: LU in place of $Z$ (\code{zgetrf}, \code{zgetrs}); every benchmark uses it. No driver copies $Z$ (icosphere \code{-{}-truth} holds $Z$, the reference and column blocks)\\
 peak memory & $Z$ + 64\,MB; forms with row stripes (Section~\ref{sec:impedance}): $Z$ + 0.1 to 0.4\,GB, fixed in $N$ (Table~\ref{tab:enginecost})\\
+input & \code{ValueError}: array too small, wrong type or order, index out of range, flat surface without tables where \code{pw}, \code{far}, \code{near}, \code{point} need them. No point, no direction or no triangle: empty result\\
+status & \code{RuntimeError} with the largest status of the pairs (Table~\ref{tab:status}); 99: no memory\\
 threads & \code{engine.threads(n)}: engine and OpenBLAS threads (NumPy, SciPy wheels or system) ($n=0$: all cores); each script prints both counts\\
 \bottomrule
 \end{tabular}
@@ -2593,6 +2595,13 @@ PS tests each equation in one region only; the unknowns are the PMCHWT sets $\vc
 \text{CPS:}\;\; \alpha\,\mathrm{E}_a+(1-\alpha)\,\eta_a\hat{\vc n}\times\mathrm{H}_a\ (\vc J),\ \ \mathrm{H}_b\ (\vc M).
 \label{eq:psrows}
 \end{equation}
+CPS holds for $a$ outside the closed surface. If the normal points into the body, the rows change sides (\code{\_cps\_side}):
+\begin{equation}
+\text{CPS, $a$ inside:}\;\; \alpha\,\mathrm{E}_b-(1-\alpha)\,\eta_b\hat{\vc n}\times\mathrm{H}_b\ (\vc J),\ \ \mathrm{H}_a\ (\vc M).
+\label{eq:cpsin}
+\end{equation}
+Reason: a row of region $\nu$ sees the field of the region-$\nu$ currents in the complement of $\nu$. Only a bounded complement has cavity
+modes. It is bounded for the outer region, so this region needs the combined row.
 \begin{table}[H]
 \centering
 \caption{PS, CPS rules (\code{\_rows\_field}).}\label{tab:ps}
@@ -2602,6 +2611,7 @@ item & rule\\
 \midrule
 extinction sign & A one-region row uses the trace from the far side (zero total field there): the \code{IK} coefficient has the opposite sign of the per-region PMCHWT term (\code{far} $=-1$)\\
 film (GIBC, \code{ie} PS) & $\vc J_a$, $\vc M_a$ only; $x_b=-\Gamma x_a$, Eq.~\eqref{eq:psgamma}; a passive film has no source term\\
+CPS outer region & Triangles that share vertices form one surface. The outer region is the side region whose signed volume, bounded by this surface, is negative, as in Eq.~\eqref{eq:winding}. A face with bodies of both normals is refused: one part per body\\
 plain edge & A junction edge where all halves are of one PS face (same $a$, $b$, \code{ie}, $\alpha$): one face in parts. The one-region rows stay (\code{\_psmix}) \\
 other junction edge & Metal rim (PEC, PMC, GIBC), three or more regions, opposite normals, PS beside CPS, a PMCHWT, MFIE or CFIE face. The PS sets there, and the sets that junction edges join to them, take both rows of both regions at $\tfrac12$, Eq.~\eqref{eq:psmix}: half the PMCHWT rows, the PMCHWT result ($10^{-15}$) \\
 metal rim (PEC or PMC in an interface) & Not plain: half the PMCHWT rows, so the patch $Y_{\rm in}$ of PS and CPS is the $4\times4$ value. With one-region rows a PEC cap errs $1.4\times10^{-1}$ (PMCHWT $7.8\times10^{-2}$)\\
@@ -2656,6 +2666,7 @@ case & result\\
 \midrule
 PS against PMCHWT far field, sphere $\varepsilon_r=4$, $k_0a=1.3$, curved $p=2$ & icosphere 1: $1.1\times10^{-5}$; icosphere 2: $5.2\times10^{-7}$ (series error of PMCHWT)\\
 resonance: PS singular at the PEC cavity values of region $b$ with $k_a$; first $k_0a=2.744$ & sweep $2.50$--$3.00$, icosphere 1, $p=2$, $N=800$: cond PS peak $7.4\times10^{3}$ at $2.75$ (off peak $4.3\times10^{2}$--$5.4\times10^{2}$); CPS ($\alpha=0.5$) $1.5\times10^{2}$--$2.5\times10^{2}$, no peak; PMCHWT $2.8\times10^{2}$--$3.9\times10^{2}$\\
+CPS, normal inward against outward, $k_0a=2.7475$, $p=2$, icosphere 1 & far field equal to $<10^{-4}$. With the combined row in the inner region: cond $1.3\times10^{4}$ (outer: $2.8\times10^{2}$), far error $1.5\times10^{-2}$ ($9.5\times10^{-3}$)\\
 film against sheet series, unit sphere, $k_0=1.3$, $\varepsilon_r=4$, $t=0.03$, air inside, icosphere 2, $p=2$ & PS $9.0\times10^{-5}$ (cond $2\times10^{4}$); CFIE film form $1.7\times10^{-4}$ ($4\times10^{4}$); PS has 2 unknowns per edge, the film forms 4\\
 inset patch, gap port, $k=0.195$/mm, $Y_{\rm in}$ (mS) & PS, CPS = the 4$\times$4 value (metal rim, Eq.~\eqref{eq:psmix})\\
 shielding film ($t=0.01$, inside $\varepsilon_r=2$): $\sigma=30$ S/m; $\ge100$ S/m & region-$b$ fields $1.3\times10^{-2}$; refused ($|D|=4.2$ at 100 S/m)\\
@@ -2686,14 +2697,15 @@ $\langle\vc t,\vc E\rangle/\eta_0$ (E row) or $\langle\vc t,\vc H\rangle$ (H row
 $\langle\hat{\vc n}\times\vc t,\vc H\rangle$ (PEC), $w_2\tau_a$ on $\langle\hat{\vc n}\times\vc t,\vc E\rangle/\eta_0$
 (PMC); PEN rows take $\sigma$. Dipoles by reciprocity from the potentials per unknown at $\vc r_0$
 (\code{point}). The $w_2$ terms use $\hat{\vc n}\times\vc f$, which has a line charge on the triangle edges
-(\code{\_edge\_grad}; $\partial T$ counter-clockwise about $\hat{\vc n}$, sinh rule at the foot of $\vc r_0$):
+(\code{\_edge\_grad}; $\partial T$ counter-clockwise about $\hat{\vc n}$; sinh rule at the foot of $\vc r_0$ on the edge, on
+the quadratic edge if curved; 8 to 64 points, more for a smaller distance over the edge length, \code{EDGE\_N}):
 \begin{equation}
 \int_T\nabla\!\cdot(\hat{\vc n}\times\vc f)\,\nabla g\,dS\;\to\;\int_T\nabla\!\cdot(\hat{\vc n}\times\vc f)\,\nabla g\,dS
 +\oint_{\partial T}(\vc f\cdot d\vc l)\,\nabla g .
 \label{eq:edgeq}
 \end{equation}
 Without the line term: far-field error $2.3\cdot10^{-2}$--$4.3\cdot10^{-2}$ (magnetic dipole, PEC MFIE, CFIE; electric dipole, PMC);
-with it: rhs equal to direct quadrature ($10^{-9}$).
+with it: rhs equal to direct quadrature ($4\cdot10^{-9}$), dipole down to 0.01 of an edge from the edge.
 
 \code{pmb\_fill}: per region, the slots (triangle, set, signed unknowns) sorted by triangle. For each
 pair of triangles of the region: one library call at $k_\nu$ with the operators that its set pairs need,
@@ -3052,7 +3064,8 @@ come from the mean fields $\bar{\vc E}$, $\bar{\vc H}$ (mean of the two side lim
 with $\delta\vc E_{a,b}$, $\delta\vc H_{a,b}$ of Eq.~\eqref{eq:npol} ($\delta\vc E_b$, $\delta\vc H_b$ along the side-$b$ normal: sign $-1$) and
 $\delta\vc E=\delta\vc E_a+\delta\vc E_b$, $\delta\vc H=\delta\vc H_a+\delta\vc H_b$. $\hat{\vc n}\times\bar{\vc H}$, $\hat{\vc n}\times\bar{\vc E}$: RT projection
 $G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the missing scalar part of $nL$ is a surface
-curl, no divergence); one more stripe in the same fill (Row stripes). Incident part exact (\code{\_divn}): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
+curl, no divergence); one more stripe in the same fill (Row stripes). Incident part by quadrature (\code{\_divn}; a triangle nearer to a dipole than its size
+is cut in four until each part is farther than that, \code{\_graded}: $<10^{-7}$ down to 0.01 of an edge): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
 At a rim the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there;
 it applies to closed impedance surfaces only (\code{\_closed}, after \code{\_joined}; parts with labels: per part, so a closed film in labelled parts has no term).
 Assembly: one Gram table per triangle (\code{\_tables}), triplets in one array operation (\code{\_triplets}), $G$, $X$, $D$ and
@@ -3172,7 +3185,7 @@ current $I=\vc c\cdot\vc x$ (\code{current}): $Z_{in}=V/I$, $P_{in}=\tfrac12\Re(
 \toprule
 class & rows & \code{fields}; \code{far} & check\\
 \midrule
-\code{PlaneWave(d, e, region=0)} & \code{pw} entry, row weights (Eq.~\eqref{eq:rows}) & incident; --- & series\\
+\code{PlaneWave(d, e, region=0)} & \code{pw} entry, row weights (Eq.~\eqref{eq:rows}); $\vc e\perp\vc d$, else refused & incident; --- & series\\
 \code{Dipole(r0, p, kind, amp, region)} & element set of $n$ points: \code{point} entry by reciprocity, Eq.~\eqref{eq:edgeq}; points in chunks of \code{STRIPE} & incident; --- & set = sum of dipoles ($10^{-15}$)\\
 \code{Field(fn, region=0, n)} & $\vc E$, $\vc H=$ \code{fn(pts)}: Gauss-Legendre $n\times n$ on the collapsed square ($n=p+8$) & \code{fn}; --- & = \code{pw} ($3\cdot10^{-14}$); = \code{point} ($2\cdot10^{-9}$, $n=p+14$)\\
 \code{Gap(a, b, nu, V, ng, on)} & interface, Eq.~\eqref{eq:gapKL}; $I=-$(current along $\hat{\boldsymbol\nu}$) & line current; line current & Table~\ref{tab:network}\\
@@ -3191,7 +3204,16 @@ w_r(\vc x)=\frac{1}{4\pi}\sum_T s_r(T)\,\Omega_T(\vc x),\qquad s_r=[T^-=r]-[T^+=
 \end{equation}
 $\vc a$, $\vc b$, $\vc c$: vertices of $T$ minus $\vc x$. $\vc x$ is in $r$ if $w_r=1$ (bounded $r$, signed volume
 $>0$) or $w_r=0$ (unbounded $r$); in no region: $-1$ (a body with no field). A sheet cancels; curved
-triangles: $4\times4$ flat pieces of the map. A point on a surface is refused.
+triangles: $4\times4$ flat pieces of the map. Refused: a point on a surface; a region with an open boundary; a point between a
+curved face and its flat pieces, where $w_r$ is that of the other region. The distance of the map to a piece is at most
+\begin{equation}
+\delta=\frac{4}{3}\,\frac{s}{n^2},\qquad s=\max_l\bigl|\vc x_{3+l}-\tfrac12(\vc x_{l+1}+\vc x_{l+2})\bigr|,\qquad n=4,
+\label{eq:layer}
+\end{equation}
+$s$: chord height of the triangle ($\vc x_{3+l}$: node of edge $l$). So a point nearer than $\delta$ to a piece needs \code{region=r} from the caller.
+A given region is compared with \code{Model.region} in \code{rhs} and \code{fields}; an error if they differ. No comparison nearer
+than $\delta$ or with an open boundary. Not checked: the points and the region of \code{fields} (a point in another region gives the
+field of the region-$r$ currents there, not the physical field) and \code{far} of a bounded region.
 
 Gap (\code{Gap(a, b, nu, V, on=None)}): on the PEC faces the tangential field is
 $\vc e_g=V\delta_c\hat{\boldsymbol\nu}$ on the cut $c$, one chain of mesh edges from vertex $\vc a$ to vertex

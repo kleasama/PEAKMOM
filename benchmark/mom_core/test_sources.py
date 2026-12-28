@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from testlib import P, PW, RH, T, UNIT, rel, solve     # first: skip, paths
+from testlib import P, PW, RH, T, UNIT, graded, octasphere, rel, solve     # first: skip, paths
 import engine as en
 import model as mo
 import series as se
@@ -56,6 +56,32 @@ class DipoleNx(unittest.TestCase):
         m = mo.Model(1.3, [(1, 1)])
         m.add(en.curved(P, T, 2, UNIT), mo.Face('PEC', 0, -1, 'MFIE'))
         self.assertLess(rel(solve(m, src)[1], se.Layered(1.3, [1.0], [(1, 1)], 'pec', src).far(RH)), 3e-3)
+
+    def test_near(self):
+        """Dipole 0.1 to 0.01 of an edge above a point of this edge, <n x f, H> (PEC MFIE) and its dual (PMC) against
+        a graded direct quadrature: < 2e-8 (measured 4e-9; a fixed 16-point rule at the chord: flat 7e-4, curved 0.6
+        at 0.01)."""
+        ax = np.array([1.2, 0.9, 1.0])
+        Pe, Te = octasphere(1)
+        for curved, p in ((False, 1), (True, 2)):
+            mid = lambda q: UNIT(q/ax)*ax
+            S = en.curved(Pe*ax, Te, p, mid) if curved else en.flat(Pe*ax, Te, p)
+            a, b = S.x[7].reshape(-1, 3)[1:3]
+            x0 = mid((0.6*a + 0.4*b)[None])[0] if curved else 0.6*a + 0.4*b
+            up = UNIT((x0/ax**2)[None])[0]*np.linalg.norm(b - a)
+            for kind, face in (('m', 'PEC'), ('e', 'PMC')):
+                m = mo.Model(1.7, [(1, 1)])
+                m.add(S, mo.Face(face, 0, -1, 'MFIE'))
+                m.build()
+                for d in (0.1, 0.01):
+                    dp = mo.Dipole(x0 + d*up, [1, 0.5, -0.3], kind, region=0)
+                    V, tri = dp._tested(m, 0, 0, 0)
+                    ref = np.zeros((len(tri), m.nbf), complex)
+                    for i, t in enumerate(tri):
+                        x, f, _, n, W, _ = m._at(tri[i:i + 1], *graded(m, t, dp.r0, near=0.5))
+                        F = dp.field(m.k[0], m.eta[0], x[0])[kind == 'm']/(1 if kind == 'm' else mo.ETA0)
+                        ref[i] = np.einsum('q,aqc,qc->a', W[0], np.cross(n[0], f[0]), F)
+                    self.assertLess(rel(V[3 if kind == 'm' else 2], ref), 2e-8, (curved, kind, d))
 
 
 class Sources(unittest.TestCase):
@@ -153,6 +179,66 @@ class Sources(unittest.TestCase):
         m = mo.Model(2.0, [(1, 1)])
         m.add(en.flat(P, T[P[T].mean(1)[:, 2] > 0], 1), mo.Face('PEC', 0, 0))
         np.testing.assert_array_equal(m.region(pts), 0)
+        m = mo.Model(2.0, [(1, 1), (2, 1), (3, 1)])                          # region 2 has no face: no point is in it
+        m.add(en.flat(P, T, 1), mo.Face('PEN', 0, 1))
+        np.testing.assert_array_equal(m.region(pts), [1, 0, 1, 0, 1])
+
+    def test_region_layer(self):
+        """Curved faces: a point between the face and its flat pieces is refused (it got the other region), a known
+        region is right; a face with a rim is no region boundary: refused by name."""
+        for flip in (False, True):
+            S = en.curved(P, T[:, ::-1] if flip else T, 2, UNIT)
+            m = mo.Model(2.0, [(1, 1), (2.5, 1)])
+            m.add(S, mo.Face('PEN', *((1, 0) if flip else (0, 1))))
+            m.build()
+            x, _, _, n, _, _ = m._at(np.arange(0, S.nt, 7), np.array([[1/3, 1/3], [0.45, 0.1]]), np.ones(2))
+            for d in (0.05, 0.01, 0.003, 1e-4, 1e-8, -1e-8, -1e-4, -0.003, -0.01, -0.05):
+                known = 0
+                for y in (x + (-d if flip else d)*n).reshape(-1, 3):
+                    try:
+                        self.assertEqual(m.region([y])[0], d < 0)
+                        known += 1
+                    except ValueError as e:
+                        self.assertIn('give the region', str(e))
+                        self.assertLess(abs(d), 0.006)
+                if abs(d) >= 0.01:
+                    self.assertEqual(known, 2*len(x))
+        m = mo.Model(2.0, [(1, 1)])
+        m.add(en.flat(P, T[P[T].mean(1)[:, 2] > 0], 1), mo.Face('PEC', 0, -1))
+        with self.assertRaisesRegex(ValueError, 'not closed'):
+            m.region([[0, 0, 3.0]])
+
+    def test_dipole_region(self):
+        """A Dipole with a region that is not the region of its points is refused in rhs and fields: other side of a
+        face, PEC body, on a face.  No check: in the layer of a curved face, beside a face with a rim."""
+        def model(S, *face):
+            m = mo.Model(2.0, [(1, 1), (2.5, 1)])
+            m.add(S, mo.Face(*face))
+            return m
+        flat, curved = en.flat(P, T, 1), en.curved(P, T, 2, UNIT)
+        x, p, top = np.array([0.1, 0.2, 0.3]), [1, 0, 0], UNIT(P[T[:1]].mean(1))[0]
+        for m, r0, r, msg in ((model(flat, 'PEN', 0, 1), x, 0, r'regions \[1\], not 0'),
+                              (model(flat, 'PEN', 0, 1), [x, 9*x], 1, r'regions \[0, 1\], not 1'),
+                              (model(curved, 'PEN', 0, 1), 1.05*top, 1, r'regions \[0\], not 1'),
+                              (model(flat, 'PEC', 0, -1), x, 0, r'regions \[-1\], not 0'),
+                              (model(flat, 'PEC', 0, -1), P[T[0]].mean(0), 0, 'on a surface'),
+                              (model(curved, 'PEC', 0, -1), curved.x[0, 9:12], 0, 'on a surface')):
+            dp = mo.Dipole(r0, np.broadcast_to(p, np.shape(r0)), region=r)
+            with self.assertRaisesRegex(ValueError, msg):
+                m.rhs([dp])
+            with self.assertRaisesRegex(ValueError, msg):
+                m.fields(np.zeros(m.N), [[5, 0, 0]], 0, [dp])
+        for m, r0, r in ((model(curved, 'PEN', 0, 1), 0.998*top, 1),
+                         (model(en.flat(P, T[P[T].mean(1)[:, 2] > 0], 1), 'PEC', 0, -1), x, 0)):
+            self.assertTrue(np.isfinite(m.rhs([mo.Dipole(r0, p, region=r)])).all())
+
+    def test_input(self):
+        """No direction, e along d, a dipole set without points: refused."""
+        for d, e in (([0, 0, 0], [1, 0, 0]), ([0, 0, 1], [1, 0, 0.1])):
+            with self.assertRaisesRegex(ValueError, 'PlaneWave'):
+                mo.PlaneWave(d, e)
+        with self.assertRaisesRegex(ValueError, 'r0, p'):
+            mo.Dipole(np.zeros((0, 3)), np.zeros((0, 3)))
 
 
 if __name__ == '__main__':
