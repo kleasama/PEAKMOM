@@ -16,8 +16,9 @@ enum { PEAKMOM_OK = 0, PEAKMOM_NULL_ARGUMENT = 1, PEAKMOM_INVALID_ARGUMENT = 2,
 enum { PEAKMOM_TABLES = 0, PEAKMOM_RWG = 1, PEAKMOM_NXRWG = 2, PEAKMOM_NXTABLES = 3 };
 enum { PEAKMOM_OP_L = 1, PEAKMOM_OP_NL = 2, PEAKMOM_OP_K = 4, PEAKMOM_OP_NK = 8 };
 
-/* order: 0 default orders; > 0 that order on every route (pair 1..32; point, plane
-   wave 1..64; curved 1..64, near outer and remainder capped at 32);
+/* order: 0 default orders; > 0 that order on every route but the flat near remainder
+   (pair 1..32; point, plane wave 1..64; curved 1..64, near outer and remainder capped
+   at 32);
    PEAKMOM_FAST fast preset (tested pair; point, plane wave: default). */
 enum { PEAKMOM_FAST = -1 };
 int peakmom_version(int *major, int *minor, int *patch);
@@ -63,7 +64,7 @@ int peakmom_eval_pw_curved(const double *x, double kre, double kim, int fam, int
 int peakmom_eval_point_moments(const double *vs, double kre, double kim, int p, int npts,
                                const double *pts /*3,npts*/, int order, peakmom_complex *s,
                                peakmom_complex *sp, peakmom_complex *gs);
-/* Plane-wave moments of one test triangle, unit directions dirs: pmom (m, ndir). */
+/* Plane-wave moments of one triangle, unit directions dirs: pmom (m, ndir). */
 int peakmom_eval_pw_moments(const double *vs, double kre, double kim, int p, int ndir,
                             const double *dirs /*3,ndir*/, int order, peakmom_complex *pmom);
 

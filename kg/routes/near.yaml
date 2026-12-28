@@ -1,9 +1,9 @@
 - id: route.near
-  is: "r < 0.25, no shared vertex: outer rule over T of static closed form plus smooth remainder"
+  is: "r < 0.25, no shared vertex: sinh outer rule of static closed form plus smooth remainder"
   doc: [sec:near, fig:near]
   src: [kernel/src/pm_near.f90#pm_near_tri, kernel/src/pm_near.f90#pm_near_edge]
-  uses: [route.static, route.near.thin, orders.near, orders.kd_band, quad.sinh, quad.product, quad.fastmath]
-  tests: [test.accuracy, test.operators]
+  uses: [route.static, route.near.thin, orders.near, orders.kd_band, quad.sinh, quad.orbits, quad.fastmath]
+  tests: [test.accuracy, test.operators, test.convergence]
 - id: route.near.thin
   is: "thin T' (shape_cond): rays from the sharpest vertex, exact static moments per ray"
   doc: [sec:near]

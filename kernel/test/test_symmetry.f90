@@ -1,9 +1,9 @@
 ! Swap symmetry and Galerkin reciprocity of every pair class against vt:
 ! A(T,T') = A(T',T)^T and B(T,T') = D(T',T)^T per component at orders 1 to 3, C(T,T') =
-! -C(T',T)^T for the parallel copies; every block of the four family pairs of RWG and
-! n x RWG against its swap partner (swap_blocks); at k = 2 and 2 - 0.4i, within 1e-6 of
-! the scale of the pair, the target of the default orders.  Runs the checks named on the
-! command line.
+! -C(T',T)^T for the parallel copies; A, B and D also for hard pairs of unlike
+! triangles; every block of the four family pairs of RWG and n x RWG against its swap
+! partner (swap_blocks); at k = 2 and 2 - 0.4i, within 1e-6 of the scale of the pair, the
+! target of the default orders.  Runs the checks named on the command line.
 
 program test_symmetry
 ! Constants
@@ -13,6 +13,20 @@ program test_symmetry
   use test_common, only: bound, cls, vt, partner, check, blocks, moments, run_checks
 
   implicit none
+
+! Constant definitions
+! Pairs of independent triangles of kind(i).  Without a sinh map about every closest
+! approach the swap error is 1e-4 (edge) and 4e-5 (slit).
+  character(len=*), parameter :: kind(2) = ['edge', 'slit']
+  real(dp), parameter :: hard(9, 2, 2) = reshape([ &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.235_dp, 0.617_dp, 0.755_dp, &
+       0.264_dp, 0.679_dp, 0.683_dp, &
+       0.247_dp, 0.652_dp, 0.721_dp, 0.264_dp, 0.679_dp, 0.683_dp, &
+       0.235_dp, 0.617_dp, 0.755_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, -0.15_dp, 0.98_dp, 0.15_dp, &
+       -0.13_dp, 0.47_dp, 0.12_dp, &
+       -0.07_dp, 0.47_dp, 0.07_dp, -0.15_dp, 0.96_dp, 0.15_dp, &
+       -0.12_dp, 1.47_dp, 0.12_dp], [9, 2, 2])
 
   call run_checks(one)
 
@@ -30,17 +44,22 @@ contains
 ! Local variables
     integer :: i
 
-    do i = 1, size(cls)
-      select case (name)
-      case ('moments')
-        call swap_moments(partner(trim(cls(i))), trim(cls(i)))
-      case ('blocks')
+    select case (name)
+    case ('moments')
+      do i = 1, size(cls)
+        call swap_moments(vt, partner(trim(cls(i))), trim(cls(i)))
+      end do
+    case ('unlike')
+      do i = 1, size(kind)
+        call swap_moments(hard(:, 1, i), hard(:, 2, i), 'unlike '//kind(i))
+      end do
+    case ('blocks')
+      do i = 1, size(cls)
         call swap_blocks(partner(trim(cls(i))), trim(cls(i)))
-      case default
-        call check(.false., 'unknown check '//name)
-        return
-      end select
-    end do
+      end do
+    case default
+      call check(.false., 'unknown check '//name)
+    end select
 
 ! Finished
     return
@@ -48,15 +67,15 @@ contains
 
 
 !=========================================================================================
-! A, B and D of the pair (vt, vs) at orders 1 to 3 against those of (vs, vt), and C
+! A, B and D of the pair (vu, vs) at orders 1 to 3 against those of (vs, vu), and C
 ! against minus its transpose for the parallel copies near and far, within bound of the
 ! scale of A, at k = 2 and 2 - 0.4i.
 
-  subroutine swap_moments(vs, what)
+  subroutine swap_moments(vu, vs, what)
     implicit none
 
 ! Parameters
-    real(dp), intent(in) :: vs(9)
+    real(dp), intent(in) :: vu(9), vs(9)
     character(len=*), intent(in) :: what
 
 ! Local variables
@@ -74,8 +93,8 @@ contains
         ! The two sides filled apart, so that an unwritten output cannot agree.
         x = 1
         y = 2
-        call moments(vt, vs, p, k, 15, 0, x, st)
-        call moments(vs, vt, p, k, 15, 0, y, st2)
+        call moments(vu, vs, p, k, 15, 0, x, st)
+        call moments(vs, vu, p, k, 15, 0, y, st2)
         e = maxval(abs(x(1:m, 1:m, 1) - transpose(y(1:m, 1:m, 1))))
         do l = 1, 3
           e = max(e, maxval(abs(x(1:m, 1:m, 1 + l) - transpose(y(1:m, 1:m, 5 + l)))), &

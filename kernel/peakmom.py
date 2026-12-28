@@ -171,7 +171,7 @@ def point_moments(vs, k, pts, p=1, order=0):
 
 
 def pw_moments(vs, k, dirs, p=1, order=0):
-    """P (n, M) = int_T N_j exp(ik d.y) of test triangle vs, unit directions dirs (n, 3)."""
+    """P (n, M) = int_T N_j exp(ik d.y) of triangle vs, unit directions dirs (n, 3)."""
     k, m = complex(k), (p + 1)*(p + 2)//2
     d = np.ascontiguousarray(np.asarray(dirs, np.float64).reshape(-1, 3))
     out = _buf(m, len(d))
