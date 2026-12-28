@@ -249,14 +249,14 @@ contains
     real(dp), parameter :: ua(2, 3) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, &
          1.0_dp], [2, 3])
     type(pm_cfamily) :: fam
-    real(dp) :: e3(1, 1, 1), e2(1, 1), w(3, 4), y(3), j1(3), j2(3), n(3), b(3), l, fd
+    real(dp) :: e3(1, 1, 1), e2(1, 1), w(4, 4), y(3), j1(3), j2(3), n(3), b(3), l, fd
     real(dp) :: f(2, -1:1, 2), err(2)
     integer :: st, a, i, s
 
     call pm_cfamily_set(cnodes(vt, 0.08_dp), 1, 3, .true., e3, e2, fam, st)
     call pm_cfamily_rotate(fam)
     call check(st.eq.0 .and. fam%rot, 'rotated family: status')
-    call pm_crot_weights(fam%c, 1, 3, fam%fm, u, w)
+    call pm_crot_weights(fam%c, 1, 4, fam%fm, u, w)
     err = 0
     do a = 1, 3
       l = norm2(fam%v(:, mod(a, 3) + 1) - fam%v(:, mod(a + 1, 3) + 1))
@@ -280,7 +280,7 @@ contains
          'rotated divergence equals the differences of the covariant components')
     call pm_cfamily_set(cnodes(vt, 0.0_dp), 1, 3, .true., e3, e2, fam, st)
     call pm_cfamily_rotate(fam)
-    call pm_crot_weights(fam%c, 1, 3, fam%fm, u, w)
+    call pm_crot_weights(fam%c, 1, 4, fam%fm, u, w)
     call check(maxval(abs(w(:, 4))).lt.1.0e-12_dp, 'flat triangle: divergence zero')
 
 ! Finished
