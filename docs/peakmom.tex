@@ -390,7 +390,7 @@ The entries are pure: no state, no initialisation call, no thread; call them fro
 \toprule
 level & triangles & pairs & $10^3$ instr./pair & 1 thread & 2 threads & 4 threads\\
 \midrule
-2 & 320 & 102\,400 & 125 & 0.87\,s & 1.9$\times$ & 4.0$\times$\\
+2 & 320 & 102\,400 & 116 & 0.87\,s & 1.9$\times$ & 4.0$\times$\\
 3 & 1\,280 & 1\,638\,400 & --- & 6.33\,s & 1.9$\times$ & 4.0$\times$\\
 \bottomrule
 \end{tabular}
@@ -1064,7 +1064,7 @@ plane wave & nodes, $\vc e_2$, $\vc e_3$, $2A$ (3), $N_j$, weights (6) & $\ast$ 
 \begin{table}[H]
 \centering
 \caption{Cost share per call. Callgrind of \code{benchmark/gates/instr.py} (SSE2, frozen orders, \code{L} and \code{nK}, RWG pairs; inclusive counts, $2n$ less $n$; baseline \code{gates/instr.json}); plane wave per direction.
-Quadrature: \code{pm\_pair\_moments}, \code{pm\_point\_eval}, \code{pm\_pw\_eval}. Compose: \code{compose\_*}. Black box: the rest (checks, \code{side}, classification, steps 8--11, 15).}\label{tab:share}
+Quadrature: \code{pm\_pair\_moments}, \code{pm\_point\_eval}, \code{pm\_pw\_eval}. Compose: \code{compose\_*}. Black box: the rest (checks, \code{side}, classification, steps 8--11, 15). Far: compose is inlined, so one number holds both.}\label{tab:share}
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
 class & $|k|\diam$ & $10^3$ instr. & quadrature & compose & black box\\
@@ -1075,10 +1075,10 @@ edge & 2.4 & 1\,450 & 99.4\% & 0.3\% & 0.3\%\\
 edge & 24 & 5\,823 & 99.9\% & 0.1\% & 0.1\%\\
 vertex & 2.4 & 3\,467 & 99.7\% & 0.1\% & 0.1\%\\
 vertex & 24 & 21\,417 & 100.0\% & 0.0\% & 0.0\%\\
-near & 2.4 & 12\,602 & 99.9\% & 0.0\% & 0.1\%\\
-near & 24 & 282\,844 & 100.0\% & 0.0\% & 0.0\%\\
-far & 2.4 & 135 & 93.6\% & 2.0\% & 4.4\%\\
-far & 24 & 3\,952 & 99.8\% & 0.1\% & 0.1\%\\
+near & 2.4 & 9\,958 & 99.9\% & 0.0\% & 0.1\%\\
+near & 24 & 256\,282 & 100.0\% & 0.0\% & 0.0\%\\
+far & 2.4 & 120 & 92.0\% & \multicolumn{2}{c}{8.0\%}\\
+far & 24 & 3\,069 & 99.7\% & \multicolumn{2}{c}{0.3\%}\\
 point & 2.4 & 327 & 99.8\% & 0.0\% & 0.2\%\\
 point & 24 & 3\,575 & 100.0\% & 0.0\% & 0.0\%\\
 plane wave & 2.4 & 10 & 98.2\% & 0.0\% & 1.8\%\\
