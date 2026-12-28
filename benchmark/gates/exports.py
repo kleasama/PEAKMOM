@@ -19,6 +19,8 @@ a = ap.parse_args()
 out = subprocess.run([a.nm, *(['-gU'] if MAC else ['-D', '--defined-only']), a.lib],
                      capture_output=True, text=True, check=True).stdout
 got = {f[-1][MAC:] for f in map(str.split, out.splitlines()) if len(f) == 3}
+if MAC:  # weak symbols of the GCC runtime (libemutls_w, libheapt_w): one copy per process
+    got = {n for n in got if not n.startswith(('__emutls_', '__gcc_nested_func_ptr_'))}
 want = set((R / 'kernel/exports.def').read_text().split()[1:])
 head = set(re.findall(r'^int (peakmom_\w+)\(', (R / 'kernel/peakmom.h').read_text(), re.M))
 bad = [f'{what}: {", ".join(sorted(names)[:5])} ({len(names)})' for what, names in (
