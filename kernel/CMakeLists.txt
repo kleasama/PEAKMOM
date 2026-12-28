@@ -288,7 +288,7 @@ install(EXPORT peakmomTargets FILE peakmomConfig.cmake NAMESPACE peakmom::
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/peakmom)
 write_basic_package_version_file(${CMAKE_BINARY_DIR}/peakmomConfigVersion.cmake COMPATIBILITY SameMajorVersion)
 install(FILES ${CMAKE_BINARY_DIR}/peakmomConfigVersion.cmake DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/peakmom)
-file(RELATIVE_PATH PM_UP /${CMAKE_INSTALL_LIBDIR}/pkgconfig /)
+file(RELATIVE_PATH PM_UP ${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_LIBDIR}/pkgconfig ${CMAKE_BINARY_DIR})
 file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/peakmom.pc CONTENT "prefix=\${pcfiledir}/${PM_UP}
 libdir=\${prefix}/${CMAKE_INSTALL_LIBDIR}
 includedir=\${prefix}/${CMAKE_INSTALL_INCLUDEDIR}
