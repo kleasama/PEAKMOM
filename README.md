@@ -45,7 +45,7 @@ Each GitHub release has `peakmom.pdf` and one zip per platform: `linux-x64-avx2`
 | `lib/` or `bin/` | library; Python package `peakmom/` beside it (Linux needs `libgfortran5`) |
 | `include/` | `peakmom.h`; `peakmom.mod` (same gfortran only) |
 | `lib/cmake`, `lib/pkgconfig` | `find_package(peakmom)`, `pkg-config peakmom` |
-| `share/peakmom/` | `peakmom.f90` (Fortran interface, any compiler), `build_mex.m` and `peakmom_mex.c` (MATLAB, Octave), `examples/` |
+| `share/peakmom/` | `peakmom.f90` (Fortran interface, any compiler), `build_mex.m`, `peakmom_mex.c`, `peakmom_help.m` (MATLAB, Octave), `examples/` |
 
 MATLAB or Octave: `cd share/peakmom; addpath(build_mex()); addpath('examples'); plate`.
 

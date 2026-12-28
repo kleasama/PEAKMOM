@@ -1,5 +1,6 @@
-% Builds the gateway peakmom.mex* beside the library it loads, from MATLAB R2018a or later or
-% Octave 8.4 or later (interleaved complex API).  Library folder: lib argument, else ../lib
+% Builds the gateway peakmom.mex* and its help text peakmom.m beside the library it loads, from
+% MATLAB R2018a or later or Octave 8.4 or later (interleaved complex API; needs mkoctfile, in some
+% systems a package of its own, such as octave-dev).  Library folder: lib argument, else ../lib
 % (repository), else ../../bin or ../../lib (release package, share/peakmom).  Then addpath of
 % that folder makes peakmom(cmd, ...) available.
 function lib = build_mex(lib)
@@ -24,4 +25,5 @@ function lib = build_mex(lib)
   else
     mex('-R2018a', '-outdir', lib, '-output', 'peakmom', fullfile(here, 'peakmom_mex.c'));
   end
+  copyfile(fullfile(here, 'peakmom_help.m'), fullfile(lib, 'peakmom.m'));
 end

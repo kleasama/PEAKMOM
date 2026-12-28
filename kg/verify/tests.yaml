@@ -59,13 +59,17 @@
   src: [kernel/test/test_rules.f90]
   uses: [test.common, quad.tables]
 - id: test.c
-  is: C caller of peakmom.h; version
+  is: C caller of peakmom.h; version; peakmom_rwg_pair bitwise equal to the pair entry
   doc: [tab:suites]
   src: [kernel/test/test_c.c]
 - id: test.mex
-  is: Octave gateway refuses triangles, points, directions, nbf of the wrong size
+  is: Octave gateway refuses arrays of the wrong size; status text, help text, tables without dh
   doc: [tab:suites, tab:gate]
   src: [kernel/test/test_mex.m]
+- id: test.python
+  is: Python gateway, status names, RWG as a table, curved n x f without dh
+  doc: [tab:suites, tab:gate]
+  src: [kernel/test/test_python.py]
 - id: test.threads
   is: OpenMP fill over 54 triangles, all operators; bitwise equal to serial, 1-4 threads
   doc: [tab:suites]

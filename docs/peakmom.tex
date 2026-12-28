@@ -291,6 +291,7 @@ entry & result\\
 \midrule
 \code{peakmom\_version} & \code{major}, \code{minor}, \code{patch}.\\
 \code{peakmom\_eval\_tested\_pair} & Blocks \code{zl}, \code{znl}, \code{zk}, \code{znk} and identity terms \code{i4k}, \code{i4nk} of one pair: $T$ (\code{vt}) tested against $T'$ (\code{vs}).\\
+\code{peakmom\_rwg\_pair} & C, C++: the same for RWG on both sides, 12 arguments: \code{vt}, \code{vs}, \code{kre}, \code{kim}, \code{ops}, \code{order} and the six outputs. Inline in the header, no library symbol.\\
 \code{peakmom\_eval\_point\_moments} & $S_j$, $S'_j$, $\nabla S_j$ of one triangle at \code{npts}
 points.\\
 \code{peakmom\_eval\_pw\_moments} & $P_j(\hat{\vc d})$ of one triangle for \code{ndir} unit directions \code{dirs}.\\
@@ -351,12 +352,27 @@ $|k|\,\diam$, overflow. Planar point, plane wave: ranges, \code{NULL}, $k$, tria
 \toprule
 language & file & call\\
 \midrule
-C, C++ & \code{peakmom.h} & the three entries; \code{peakmom\_complex}\\
+C, C++ & \code{peakmom.h} & the entries, \code{peakmom\_rwg\_pair}; \code{peakmom\_complex}; C99 complex (MSVC: compile as C++)\\
 Fortran & \code{peakmom.f90} & module with the interfaces; link the library\\
-Python & \code{peakmom.py} & \code{tested\_pair}, \code{point\_moments}, \code{pw\_moments},
-\code{rwg}, \code{version}; NumPy; \code{PeakmomError} carries the status\\
-MATLAB, Octave & \code{peakmom\_mex.c} & \code{peakmom('pair'|'points'|'pw'|'version', ...)}; interleaved complex (MATLAB R2018a, Octave 8.4)\\
-curved & all four & Section~\ref{sec:cv-port}, Tables~\ref{tab:cv-entry}, \ref{tab:cv-fcall}\\
+Python & \code{peakmom.py} & NumPy; Table~\ref{tab:argorder}, \code{rwg}, \code{version}; \code{PeakmomError.status} is \code{NULL\_ARGUMENT}, \code{INVALID\_ARGUMENT}, \code{NONFINITE} or \code{DEGENERATE}\\
+MATLAB, Octave & \code{peakmom\_mex.c} & \code{peakmom(command, ...)}, Table~\ref{tab:argorder}, \code{help peakmom}; interleaved complex (MATLAB R2018a, Octave 8.4); error \code{peakmom:status} with number and text\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Argument order of the Python functions and MATLAB, Octave commands; curved entries: Section~\ref{sec:cv-port}. Arguments after the semicolon are optional.}\label{tab:argorder}
+\small
+\begin{tabular}{@{}lp{62mm}p{62mm}@{}}
+\toprule
+C entry & Python & MATLAB, Octave\\
+\midrule
+\code{tested\_pair} & \code{tested\_pair(vt, vs, k; ops, fam, p, nbf, tables, order)} & \code{'pair', vt, vs, k; ops, order, fam, p, nbf, tabt, tabs}\\
+\code{point\_moments} & \code{point\_moments(vs, k, pts; p, order)} & \code{'points', vs, k, x; p, order}\\
+\code{pw\_moments} & \code{pw\_moments(vs, k, dirs; p, order)} & \code{'pw', v, k, d; p, order}\\
+\code{tested\_pair\_curved} & \code{tested\_pair\_curved}: as \code{tested\_pair} & \code{'cpair'}: as \code{'pair'}\\
+\code{point\_curved} & \code{point\_curved(xs, k, pts; fam, p, nbf, tables, order)} & \code{'cpoints', xs, k, x; order, fam, p, nbf, tab}\\
+\code{pw\_curved} & \code{pw\_curved(x, k, dirs; fam, p, nbf, tables, rot, order)} & \code{'cpw', x6, k, d; order, fam, p, nbf, tab, rot}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -395,8 +411,9 @@ print(r['L'])
 \begin{lstlisting}[language=C,basicstyle=\ttfamily\footnotesize]
 double vt[9] = {0,0,0, 1,0,0, 0,1,0}, vs[9] = {2,0,0, 3,0,0, 2,1,0};
 peakmom_complex zl[9];
-int st = peakmom_eval_tested_pair(vt, vs, 1.0, 0.0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3,
-    NULL, NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 0, zl, NULL, NULL, NULL, NULL, NULL);
+int st = peakmom_rwg_pair(vt, vs, 1.0, 0.0,        /* T, T', k = 1 + 0i */
+    PEAKMOM_OP_L, 0,                               /* operator L, default order */
+    zl, NULL, NULL, NULL, NULL, NULL);             /* L; no nL, K, nK, identity terms */
 \end{lstlisting}
 \section{Formulations}
 \label{sec:form}
@@ -1843,7 +1860,7 @@ argument & curved entry\\
 Section~\ref{sec:cv-rot}\\
 tables & $\hat{\vc f}_a$ $(2,m,\mathtt{nbf})$ and $\hat\nabla\!\cdot\hat{\vc f}_a$ $(m,\mathtt{nbf})$ at the
 Lagrange nodes of degree $p$, Eq.~\eqref{eq:cv-piola}. Flat triangle: $\vc f=\vc J\hat{\vc f}/2A$,
-$\nabla\!\cdot\vc f=\hat\nabla\!\cdot\hat{\vc f}/2A$\\
+$\nabla\!\cdot\vc f=\hat\nabla\!\cdot\hat{\vc f}/2A$. \code{NXTABLES} does not use \code{dh}: C \code{NULL}, Python \code{(fh,)}, MATLAB \code{\{fh\}}\\
 \code{order} & 0: Table~\ref{tab:cv-orders}; $>0$: points per dimension, at most 32 (near: outer base
 order and remainder points; $Q$ fixed); $-1$: fast preset, Table~\ref{tab:cv-fast}\\
 \bottomrule
@@ -1870,7 +1887,7 @@ orders: Table~\ref{tab:cv-nord}. \code{order} $>0$: near remainder points, at mo
 \code{rot} $=1$: $\vc n\times\vc f$ (\code{NXRWG}, \code{NXTABLES} with \code{rot} 1: $-\vc f$). Rule: symmetric, degree $2n-2$, $n=$ Eq.~\eqref{eq:npw}
 $+\lfloor(p+1)/2\rfloor$ (collapsed $n\times n$ above degree 40); \code{order} $>0$: collapsed
 \code{order} $\times$ \code{order}, at most 64\\
-wrappers & Python \code{point\_curved}, \code{pw\_curved}; MATLAB, Octave \code{peakmom('cpair'|'cpoints'|'cpw', ...)}; Fortran module \code{peakmom}\\
+wrappers & Tables~\ref{tab:gate}, \ref{tab:argorder}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2489,7 +2506,7 @@ caller tables.\\
 \code{extremes} & Thin triangles, degeneracy limit, parallel copy, $|k|\diam$ to $9.9\cdot10^7$.\\
 \code{rules} & Compile-time rules: exactness, interior nodes, touching tables against their
 Legendre expansion, plane-wave order limit.\\
-\code{c} & C caller of \code{peakmom.h}; version.\\
+\code{c} & C caller of \code{peakmom.h}; version; \code{peakmom\_rwg\_pair} bitwise equal to the pair entry.\\
 \code{curved}, \code{curvedcb}, \code{crot}, \code{cnear} & Curved entries (Chapter~\ref{ch:curved}):
 prototype literals, flat input, frozen rows, binding pairs, range status, pairs with own truth.\\
 \code{threads} & All pairs of 54 triangles (self to far), all operators, OpenMP over rows: blocks
@@ -2500,7 +2517,8 @@ bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{layered}, \code{wizard} & \code{sphere/test\_layered.py}, \code{test\_wizard.py} (Sections~\ref{sec:layered}, \ref{sec:wizard}).\\
 \code{pifa}, \code{patch}, \code{yagi} & \code{pifa/test\_conformal.py}, \code{patch/test\_inset.py}, \code{yagi/test\_yagi.py} (Sections~\ref{sec:pifa}, \ref{sec:patch}, \ref{sec:yagi}).\\
 \code{mesh}, \code{mesh\_gmsh} & \code{mesh\_core/test\_case.py}, \code{test\_mesh.py} (Sections~\ref{sec:case}, \ref{sec:stl}).\\
-\code{build\_mex}, \code{gateway\_input} & Octave gateway: build and version; arrays of the wrong size refused (\code{test\_mex.m}).\\
+\code{build\_mex}, \code{gateway\_input} & Octave gateway: build and version; arrays of the wrong size refused, status text, help text (\code{test\_mex.m}).\\
+\code{gateway\_python} & Python gateway: named status codes, RWG as a table, curved $\nrm\times\vc f$ without \code{dh} (\code{test\_python.py}).\\
 examples, \code{gateway\_curved}, \code{install}, \code{consumer}, \code{install\_py} & Plate program in each language; installed tree with CMake and pkg-config; Python import.\\
 \bottomrule
 \end{tabular}

@@ -89,8 +89,12 @@ contains
 ! Parameters
     integer(c_int), intent(in) :: st
 
+! Constant definitions
+    character(16), parameter :: name(4) = [character(16) :: 'null_argument', &
+         'invalid_argument', 'nonfinite', 'degenerate']
+
     if (st.eq.peakmom_ok) return
-    write (error_unit, '(a,i0)') 'status ', st
+    write (error_unit, '(2a)') 'peakmom_', name(st)
     error stop 1
 
 ! Finished
