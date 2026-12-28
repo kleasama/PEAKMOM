@@ -4,6 +4,7 @@
   doc: [ch:orders, tab:fixed, tab:band, fig:orders]
   src: [kernel/src/pm_moments.f90#route_order, kernel/src/pm_moments.f90#far_degree]
   uses: [orders.kd_band, contract.accuracy]
+  tests: [test.accuracy, test.convergence]
   reuse: true
 - id: orders.forced
   is: API order > 0 on every route but the near remainder; pair 1-32, above it status 2
@@ -16,6 +17,7 @@
   doc: [tab:fixed]
   src: [kernel/src/pm_moments.f90#touch_order]
   uses: [orders.frozen]
+  tests: [test.convergence]
   val: {self: 10, edge: 16, vertex_p: [10, 12, 14]}
 - id: orders.near
   is: near outer order; remainder degree by kd band, above kd 16 on 4 sub-triangles
@@ -23,6 +25,7 @@
   src: [kernel/src/pm_moments.f90#frz_near, kernel/src/pm_moments.f90#frz_nedge,
     kernel/src/pm_moments.f90#frz_rem]
   uses: [orders.kd_band]
+  tests: [test.accuracy, test.convergence]
   val: {outer: [10, 10, 10, 12, 12, 12], close_or_edge: 12, r_close: 0.01, outer_add_p: [0, 0, 4],
     remainder_p1: [6, 8, 10, 17, 32, 4 x 26]}
 - id: orders.far
@@ -31,6 +34,7 @@
   src: [kernel/src/pm_moments.f90#frz_far, kernel/src/pm_moments.f90#frz_fedge,
     kernel/src/pm_moments.f90#far_degree]
   uses: [orders.kd_band]
+  tests: [test.convergence, test.operators]
   val:
     p: 1 (p 2, 3 in tab:band)
     r_lt_0.35: [26, 26, 26, 28, 32, 34]
@@ -47,11 +51,13 @@
   is: kd = |k| dm, dm larger pair diameter; six bands, upper edges 1, 2, 4, 8, 16
   doc: [ch:orders, tab:band]
   src: [kernel/src/pm_moments.f90#frz_kd, kernel/src/pm_moments.f90#frz_r]
+  tests: [test.accuracy, test.convergence]
   reuse: true
 - id: orders.point
   is: Gauss points of pm_point_eval
   doc: [tab:fixed]
   src: [kernel/src/pm_moments.f90#frz_point]
+  tests: [test.points, test.accuracy]
   val: {n: 12}
 - id: orders.pw
   is: n = ceil(min(65, 4.75 + 0.26 kd + 0.7 (64 kd)^(1/3))); 8 digits; n > 64 status 2

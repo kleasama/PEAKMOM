@@ -151,7 +151,8 @@ contains
       do i = 1, 3
         d = max(d, rel([x(1:3, 1:3, 1 + i)], [transpose(y(1:3, 1:3, 5 + i))]))
       end do
-      call check(st2.eq.0 .and. d.le.bound .and. maxval(abs(x(1:3, 1:3, 2:4))).gt.0, &
+      call check(st2.eq.0 .and. d.le.1.0e-12_dp .and. &
+           maxval(abs(x(1:3, 1:3, 2:4))).gt.0, &
            'folded cap swapped: D of the swap is B transposed')
     case ('near_edge')
       do i = 1, 4

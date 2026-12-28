@@ -68,7 +68,7 @@ class CurvedGap(unittest.TestCase):
         m, g = cap_gap(en.flat(P, T, 1))
         m._bind(g)
         self.assertEqual((len(g.w), len(g.own)), (12, 2))
-        np.testing.assert_allclose(np.linalg.norm(g.Mt, axis=1), 1)
+        np.testing.assert_allclose(np.linalg.norm(g.Mt, axis=1), 1, rtol=1e-14)
 
 
 def prism(al, g):
@@ -304,11 +304,11 @@ class Port(unittest.TestCase):
 
     def test_sparams(self):
         """Matched Y = 1/z0 gives S = 0, open Y = 0 gives S = 1; a reciprocal Y gives a symmetric S."""
-        np.testing.assert_allclose(mo.sparams(np.eye(2)/50), 0, atol=1e-15)
-        np.testing.assert_allclose(mo.sparams(np.zeros((2, 2))), np.eye(2))
+        np.testing.assert_allclose(mo.sparams(np.eye(2)/50), 0, rtol=0, atol=1e-15)
+        np.testing.assert_allclose(mo.sparams(np.zeros((2, 2))), np.eye(2), rtol=0)
         Y = np.array([[0.02 + 0.01j, -0.005j], [-0.005j, 0.03]])
         S = mo.sparams(Y)
-        np.testing.assert_allclose(S, S.T, atol=1e-15)
+        np.testing.assert_allclose(S, S.T, rtol=0, atol=1e-15)
 
     def test_network(self):
         """One gap port: Y equals V/I of the direct solve (Z_in = V/I); series loads Y_L = (E + Y Z_L)^-1 Y equal

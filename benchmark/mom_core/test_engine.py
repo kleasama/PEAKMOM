@@ -274,7 +274,7 @@ class Unknowns(unittest.TestCase):
             for n in range(1, m):                                       # each unknown: one +, one - side
                 self.assertEqual(sorted(np.sign(d) for d, _ in e if abs(d) == n), [-1, 1])
             self.assertTrue(np.all(S.extra[0] == 0))
-            np.testing.assert_allclose(S.flux, 1.0 if S.curved else 2.0)   # flat: edge length
+            np.testing.assert_allclose(S.flux, 1.0 if S.curved else 2.0, rtol=1e-14)   # flat: edge length
             with self.assertRaises(ValueError):
                 en.far(S, K, np.ones(S.N), [[0, 0, 1.0]])
             with self.assertRaises(ValueError):
@@ -593,12 +593,12 @@ class GramSolve(unittest.TestCase):
             out.append(Z)
         en.threads(0)
         self.assertTrue(np.array_equal(*out))
-        np.testing.assert_allclose(Z[rows, 3:3 + n], 2*W, atol=1e-12)
-        np.testing.assert_allclose(Z[rows, n + 9:], (1 - 1j)*W, atol=1e-12)
+        np.testing.assert_allclose(Z[rows, 3:3 + n], 2*W, rtol=0, atol=1e-12)
+        np.testing.assert_allclose(Z[rows, n + 9:], (1 - 1j)*W, rtol=0, atol=1e-12)
         self.assertFalse(Z[np.setdiff1d(np.arange(50), rows)].any() or Z[:, :3].any())
         Y = np.zeros((37, n), complex, order='F')
         F.project(X, Zm, 5, Y, [(0, 1.0)])                               # rows None: the same rows
-        np.testing.assert_allclose(Y, W, atol=1e-12)
+        np.testing.assert_allclose(Y, W, rtol=0, atol=1e-12)
         with self.assertRaises(ValueError):
             F.project(X, np.ascontiguousarray(Zm), 5, Y, [(0, 1.0)])
 

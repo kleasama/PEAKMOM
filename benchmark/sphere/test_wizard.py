@@ -36,7 +36,7 @@ class Compute(unittest.TestCase):
 
     def test_spec(self):
         s = wz.to_layered(dict(SMALL, plane_wave=dict(on=False, theta=0, phi=0, pol=0)))
-        self.assertAlmostEqual(s['k0'], 2*np.pi*9.5e9/wz.C0/1e3)
+        self.assertAlmostEqual(s['k0'], 2*np.pi*9.5e9/wz.C0/1e3, 14)
         self.assertEqual([a['r'] for a in s['layers']], [10.0, 6.0])
         self.assertEqual(s['layers'][1]['material'], 'pec')
         self.assertEqual(s['sources'][0]['p'], [0j, 0j, 1 + 0j])

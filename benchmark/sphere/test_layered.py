@@ -203,7 +203,7 @@ class Series(unittest.TestCase):
         self.assertLess(np.linalg.norm(Fi - Fc)/np.linalg.norm(Fc), 3e-6)
         self.assertGreater(np.linalg.norm(Fp - Fc)/np.linalg.norm(Fc), 1e-2)
         F0 = se.Layered(k0, [1.0], [(1, 1), (1, 1)], None, [pw], sheets={1: np.zeros((2, 2))}).far(RH)
-        np.testing.assert_allclose(F0, Fp, atol=1e-12*np.abs(Fp).max())
+        np.testing.assert_allclose(F0, Fp, rtol=0, atol=1e-12*np.abs(Fp).max())
         F1, F2 = (se.Layered(k0, [1.0], [(1, 1), (1, 1)], None, [pw], sheets={1: R*np.ones((2, 2))}).far(RH)
                   for R in (1e9, 100))
         self.assertLess(np.abs(F1).max(), 1e-6*np.abs(F2).max())     # transparent sheet
@@ -312,7 +312,7 @@ class Benchmark(unittest.TestCase):
         """Dipole at (rho, phi, z) and CFIE weight alpha of the spec reach the model."""
         a = la.LayeredSphere(dict(alpha=0.3, sources=[dict(type='dipole', kind='e', rho=0.8, phi=30, z=0.1,
                                                           p=[0, 0, 1])]))
-        np.testing.assert_allclose(a.sources[0].r0.ravel(), [0.4*np.sqrt(3), 0.4, 0.1], atol=1e-15)
+        np.testing.assert_allclose(a.sources[0].r0.ravel(), [0.4*np.sqrt(3), 0.4, 0.1], rtol=0, atol=1e-15)
         self.assertEqual((a.face(1).ie, a.face(1).alpha), ('CFIE', 0.3))
 
     def test_spec_errors(self):

@@ -3,7 +3,8 @@
 ! -C(T',T)^T for the parallel copies; A, B and D also for hard pairs of unlike
 ! triangles; every block of the four family pairs of RWG and n x RWG against its swap
 ! partner (swap_blocks); at k = 2 and 2 - 0.4i, within 1e-6 of the scale of the pair, the
-! target of the default orders.  Runs the checks named on the command line.
+! target of the default orders; identity terms within 1e-12.  Runs the checks named on
+! the command line.
 
 program test_symmetry
 ! Constants
@@ -162,7 +163,7 @@ contains
           call check(all(st.eq.0) .and. e.le.bound .and. &
                maxval(abs(r(:, :, 1, a, b) + transpose(q(:, :, 1, b, a))) + &
                abs(r(:, :, 2, a, b) + s*transpose(q(:, :, 1, b, c)))).le. &
-               bound*maxval(abs(r(:, :, :, a, b))), 'blocks of the '//what// &
+               1.0e-12_dp*maxval(abs(r(:, :, :, a, b))), 'blocks of the '//what// &
                ' pair, '//trim(fams(a))//' x '//trim(fams(b))//', under the swap, '// &
                'k = '//trim(merge('2         ', '2 - 0.4i  ', ik.eq.1)))
         end do

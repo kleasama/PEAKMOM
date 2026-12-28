@@ -14,7 +14,6 @@ Error of a pair: max|Z - Z*| / max(max|Z*|, 1e-3 max|L*|) over the four blocks. 
 with a finer truth; a truth that then moves by more than target/10 fails too.  Exit 1: a pair above target.
 """
 import argparse
-import importlib.util
 import os
 import sys
 
@@ -25,16 +24,12 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, os.pardir, os.pardir, 'kernel'))
-sys.path += [os.path.join(HERE, os.pardir, d) for d in ('curved', 'mom_core')]
+sys.path.append(os.path.join(HERE, os.pardir, 'mom_core'))
+import corpus
 import peakmom as pm
 import rt
 import truth
-
-_spec = importlib.util.spec_from_file_location('curved_accuracy',
-                                               os.path.join(HERE, os.pardir, 'curved', 'accuracy.py'))
-ca = importlib.util.module_from_spec(_spec)       # curved/accuracy.py: same name as this script
-_spec.loader.exec_module(ca)
-error, rot = ca.error, ca.rot
+from corpus import error, rot
 
 FAR = (0.25, 0.35, 0.5, 0.75, 1, 1.5, 3, 10)      # frz_r of pm_moments
 CLASSES = ('self', 'edge', 'edge-small', 'vertex', 'vertex-small', 'near', 'close', 'slit') + tuple(
@@ -49,7 +44,7 @@ def normal(P):
 
 def tri(rng, shape):
     """Diameter-1 triangle, random vertex order: good (angles > 15 deg) or fair (height 0.05-0.3)."""
-    P = ca.tri(rng, shape, 15)
+    P = corpus.tri(rng, shape, 15)
     if shape == 'good':
         return P
     e1, n = (P[1] - P[0])/np.linalg.norm(P[1] - P[0]), normal(P)

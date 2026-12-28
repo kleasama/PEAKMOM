@@ -2540,12 +2540,13 @@ folder & script & purpose\\
 \midrule
 \code{gates} & \code{accuracy.py}, \code{truth.py} & The contract of Chapter~\ref{ch:accuracy}; its truth.\\
 & \code{accuracy\_curved.py}, \code{truth\_curved.py} & The same for the curved entries (Section~\ref{sec:cv-gate}).\\
+& \code{corpus.py} & Triangle shapes and error norm of both gates and of the prototype \code{curved/accuracy.py}.\\
 & \code{independent.py} & $L$ against the independent reference (nightly).\\
 & \code{instr.py}, \code{instr.c} & Callgrind counts (Table~\ref{tab:share}); baseline \code{instr.json}, SSE2 build only.\\
 & \code{bench.py} & Microseconds per pair by class.\\
 & \code{linecov.py} & Line coverage from gcov, include files too.\\
 & \code{skips.py} & Gate: only the named tests skip.\\
-& \code{vec.py} & Gate: a loop after \code{!\ vec} vectorises (gfortran opt-info).\\
+& \code{vec.py} & Gate: a loop after \code{!\ vec} vectorises (gfortran opt-info); 16 tags.\\
 & \code{bits.py} & Gate: two libraries (e.g.\ SSE2, AVX2 + FMA) differ by $\le10^{-7}$ of a block.\\
 & \code{gateways.py} & Builds and runs every gateway against an install tree (\code{make dist}).\\
 & \code{version.py} & Gate: CMake version equals \code{pm\_api}, \code{CITATION.cff}, the title and the release tag.\\
@@ -4098,7 +4099,7 @@ $n=160$: $Z_{21}=47.55+4.96\,\ii$, wire $47.69+5.14\,\ii$. $e^{-i\omega t}$: ind
 \toprule
 check & value & limit\\
 \midrule
-$|P_{rad}/P_{in}-1|$ & $7\cdot10^{-13}$ & $10^{-3}$\\
+$|P_{rad}/P_{in}-1|$ & $7\cdot10^{-13}$ & $10^{-9}$\\
 $|Y_{21}-Y_{12}|/|Y_{12}|$ & $7\cdot10^{-13}$ & $10^{-10}$\\
 $Z_{21}$ against wire & 0.5\,\% & 3\,\%\\
 $\Re Z_{in}$ against wire & 2.0\,\% & 5\,\%\\
