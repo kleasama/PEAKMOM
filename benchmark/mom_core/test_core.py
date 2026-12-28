@@ -76,6 +76,17 @@ class Cores(unittest.TestCase):
             Fr = se.Layered(k0, [1.0], [(1, 1)], kind.lower(), src).far(RH)
             self.assertLess(rel(F, Fr), 3e-3, (kind, form))
 
+    def test_far_region(self):
+        """Exterior as region 1: the far field there equals that of the model with regions 0 and 1 exchanged;
+        media (2, 1.5) outside, (1, 1.2) inside (2e-15; k, eta of region 0: 1.0)."""
+        F, out, inner = [], (2, 1.5), (1, 1.2)
+        for r, media in enumerate(([out, inner], [inner, out])):
+            m = mo.Model(1.3, media)
+            m.add(en.flat(P, T, 1), mo.Face('PEN', r, 1 - r))
+            x = np.linalg.solve(m.fill(), m.rhs([mo.PlaneWave([0, 0, 1], [1, 0, 0], r)]))
+            F.append(m.far(x, RH, r))
+        self.assertLess(rel(F[1], F[0]), 1e-11)
+
 
 class Matrices(unittest.TestCase):
     """Fill stripes, Gram tables, triplets."""

@@ -2234,7 +2234,7 @@ identity terms & \code{pm\_tested\_pair}, \code{pm\_family\_rwg}, \code{pm\_fami
 \bottomrule
 \end{longtable}
 Bridges: \code{peakmom.h}, \code{peakmom.f90}, \code{peakmom.py}, \code{peakmom\_mex.c}
-(Table~\ref{tab:gate}); \code{exports.def}: exported symbols.
+(Table~\ref{tab:gate}); \code{exports.def}: the exported symbols, on each system.
 
 %======================================================================================
 
@@ -2271,19 +2271,33 @@ VS Code & open \code{kernel}; kit \code{oneAPI ifx icx} or \code{MSYS2 UCRT64 gf
 \code{oneapi.bat check} prints OK or what is missing\\
 presets & \code{release} (default), \code{debug}, \code{coverage}; install prefix
 \code{<build>/inst} (\code{--prefix} to change)\\
-output & \code{lib/}: \code{peakmom.so}, \code{.dylib}, \code{.dll}\\
 flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cost-model=dynamic};
 no \code{-funroll-loops} (wrong results with GCC 16.2 on arm64)\\
 CPU & \code{PM\_MARCH}: \code{avx2} (default; GNU \code{-march=x86-64-v3}, Intel \code{core-avx2}),
 \code{sse2} (x86-64 baseline), \code{native} (host). arm64: baseline NEON, or \code{native}.\\
+FMA & Changes a block by at most $10^{-7}$ of the block (\code{bits.py}, CI).\\
+SIMD gate & A loop after a \code{!\ vec} line must vectorise (\code{vec.py}, CI).\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Library and packages.}\label{tab:lib}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{124mm}@{}}
+\toprule
+item & value\\
+\midrule
+output & \code{lib/}: \code{peakmom.so}, \code{.dylib}, \code{.dll}; the last build overwrites it. A suite loads library and
+engine from its own build tree\\
+exports & Only the entries of \code{exports.def} (\code{exports.py}, ctest)\\
+library name & File name and SONAME (\code{peakmom.so}) hold no version. Check it with \code{peakmom\_version}
+or \code{find\_package(peakmom 1.1)} (same major version)\\
 packages & \code{make dist DIST=<name>}: install tree in \code{dist/<name>}; \code{gateways.py} builds
 and runs every gateway against it (C, C++, Fortran, Python, Octave). Release: one zip per
 platform beside \code{peakmom.pdf}: \code{linux-x64-avx2}, \code{-sse2}, \code{windows-x64-avx2},
 \code{-sse2}, \code{macos-arm64}. GCC runtime static on Windows (\code{libwinpthread-1.dll} beside the DLL) and macOS; Linux needs
 \code{libgfortran5}. Fortran: \code{peakmom.mod} fits the same gfortran, else compile
 \code{share/peakmom/peakmom.f90}. MATLAB: \code{build\_mex} in \code{share/peakmom}\\
-FMA & Changes a block by at most $10^{-7}$ of the block (\code{bits.py}, CI).\\
-SIMD gate & A loop after a \code{!\ vec} line must vectorise (\code{vec.py}, CI).\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2374,7 +2388,7 @@ folder & script & purpose\\
 & \code{basis.py}, \code{geometry.py}, \code{quad.py} & Reference RT($p$), 6-node triangles and icosphere, rules; shared with \code{curved}.\\
 & \code{view.py} & Mesh view (Section~\ref{sec:view}).\\
 & \code{report.py} & PDF report of a run (Section~\ref{sec:report}).\\
-& \code{cli.py} & Command line of \code{inset.py}, \code{yagi.py}, \code{conformal.py}: shared options, Markdown table, JSON.\\
+& \code{cli.py} & Command line of \code{inset.py}, \code{yagi.py}, \code{conformal.py}: shared options, stage times, gates (\code{-{}-max KEY=LIMIT}), JSON.\\
 & \code{rim.py} & GIBC cap: both forms against the 3D PMCHWT cap (Table~\ref{tab:rim}).\\
 & \code{rt.py}, \code{test\_engine.py} & RT($p$) basis; test \code{engine}.\\
 \code{mesh\_core} & \code{case.py} & Case files of a meshed model; loader to \code{Model} (Section~\ref{sec:case}).\\
@@ -2389,6 +2403,7 @@ folder & script & purpose\\
 & \code{bits.py} & Gate: two libraries (e.g.\ SSE2, AVX2 + FMA) differ by $\le10^{-7}$ of a block.\\
 & \code{gateways.py} & Builds and runs every gateway against an install tree (\code{make dist}).\\
 & \code{version.py} & Gate: CMake version equals \code{pm\_api}, \code{CITATION.cff} and the title.\\
+& \code{exports.py} & Gate: exported symbols equal \code{exports.def} and \code{peakmom.h}.\\
 \code{src/gen} & \code{tri\_rules.py}, \code{tri\_rules.f90} & Make and check the node-elimination triangle rules.\\
 & \code{gen\_tables.py} & Writes \code{src/pm\_tables.f90} (Table~\ref{tab:rules}).\\
 \code{test/gen} & \code{reference.py} & Independent integrator (coordinate maps only); writes \code{test/reference*.txt}.\\
@@ -2674,7 +2689,8 @@ taken for same-triangle pairs only (the term is zero on the other pairs). Thread
 source range per region, row or column stripes as more outputs (Section~\ref{sec:impedance}).
 Tests \code{model\_*}, flat and curved, $p=1$--3: fill equal to the PMCHWT of \code{block}
 ($10^{-13}$); threads bitwise; flipped normals ($\tau=-1$, $10^{-10}$); a 2-face PEC shell shields a dipole;
-every PEC and PMC form against the series; all \code{PEN} equal to one PEN face, all \code{PEC} (\code{PMC}) equal to a
+every PEC and PMC form against the series; plane wave on $\nrm\times\vc f$ rows in a medium against quadrature ($10^{-12}$);
+far field in region 1 equal to that with the regions exchanged ($10^{-11}$); all \code{PEN} equal to one PEN face, all \code{PEC} (\code{PMC}) equal to a
 2-face PEC (PMC) face (bitwise).
 
 
@@ -2727,7 +2743,7 @@ PEN and PEC in one interface (rim) & 1 J & PEC rim at a part edge: two parts = o
 PEN dome on a PEC disc & 1 J, 0 M & air dome = bare disc: $2.4\cdot10^{-2}$ ($n=8$; test bound $3\cdot10^{-2}$)\\
 PEC halves, unequal rows & as one part & sphere halves EFIE $|$ CFIE: series $1.5\cdot10^{-3}$ (one part $1.5\cdot10^{-3}$; own rows 0.32); EFIE $|$ MFIE $2.1\cdot10^{-3}$; CFIE 0.5 $|$ 0.2 $1.6\cdot10^{-3}$; $k_0=2.744$ (interior resonance): cond $3.7\cdot10^2$ (EFIE $1.5\cdot10^4$); curved $p=2$, $k_0=1.5$\\
 PEN and IBC in one interface (rim) & 1 J, 1 M & M row: Gram rows only (Eq.~\eqref{eq:rimrow}, Table~\ref{tab:rimrow})\\
-8 octant regions (\code{sphere/octants.py}; 3 regions on the great circles, 4 on the axes) & 1 J, 1 M & flat, $\varepsilon_r$ 2.5: far error vs uncut, level 1/2/3 ($p=1$): PMCHWT, PS, CPS $6.0\cdot10^{-2}$/$2.3\cdot10^{-3}$/$2.0\cdot10^{-4}$; uncut vs Mie $2.4\cdot10^{-2}$ at level 3. $\varepsilon_r$ 2 to 6 per octant: PMCHWT reciprocity $10^{-11}$. Curved $p=2$ vs uncut, level 1/2: PMCHWT $6.7\cdot10^{-4}$/$2.0\cdot10^{-5}$; PS: the same\\
+8 octant regions (\code{sphere/octants.py}; 3 regions on the great circles, 4 on the axes) & 1 J, 1 M & flat, $\varepsilon_r$ 2.5: far error vs uncut, level 1/2/3 ($p=1$): PMCHWT, PS, CPS $6.0\cdot10^{-2}$/$2.3\cdot10^{-3}$/$2.0\cdot10^{-4}$; uncut vs Mie $2.4\cdot10^{-2}$ at level 3. $\varepsilon_r$ 2 to 6 per octant: PMCHWT reciprocity $10^{-11}$, optical theorem $1.4\cdot10^{-3}$ (level 2). Curved $p=2$ vs uncut, level 1/2: PMCHWT $6.7\cdot10^{-4}$/$2.0\cdot10^{-5}$; PS: the same\\
 3 regions, caps PS or CPS, disc PEN, PEC, PMC, IBC or film & as PMCHWT & far field of PMCHWT caps to $10^{-10}$ (Table~\ref{tab:psmix}; level 2)\\
 PEC or IBC core halves at a 3-region shell cut (\code{sphere/junction.py}) & 1 J, 1 M & coated sphere, fictitious cut (inner circle: 1 J, IBC +1 M): cut = uncut error against the series (Table~\ref{tab:metaljunc}); PS, CPS: the PMCHWT values ($10^{-14}$)\\
 PEN and GIBC film (rim) & 1 J, 1 M & shielding: as IBC; mean + sheet: mean sets continue, no sheet flux (Eq.~\eqref{eq:msheet}); 3D cap (Table~\ref{tab:rim})\\
@@ -2976,7 +2992,7 @@ $t=-T$ (de-embedding; $\det$ stays 1, $Z$ symmetric). Shell against the exact se
 \toprule
 shell & mid radius & outer surface & outer, de-embedded\\
 \midrule
-$\sigma=100$ & $4.4\cdot10^{-2}$ & $2.0\cdot10^{-4}$ & $2.0\cdot10^{-4}$\\
+$\sigma=100$ & $4.4\cdot10^{-2}$ & $2.8\cdot10^{-7}$ & $2.8\cdot10^{-7}$\\
 $\varepsilon_r=4$ & $0.62$ & $0.70$ & $0.098$\\
 \bottomrule
 \end{tabular}
@@ -3097,7 +3113,8 @@ coat on PEC (IBC) $\mu_r=4$ & 0.05 & 0.16 & $8.9\cdot10^{-3}$ & $8.2\cdot10^{-3}
 \subsection{Checks}
 TL alone: error about $0.4/\varepsilon_r$, the same for any $t$. With Eq.~\eqref{eq:npol}: $O(t)$ (shell; $p=2$, $t=0.01$: mesh-limited), $O(t^2)$ (coat on PEC).
 Tests \code{model\_media}, \code{model\_sheets}: Stack limits (Leontovich, thick layer, thin sheet, reciprocity, reversal); IBC, IBC stack,
-GIBC, open sheet against the series; closed Stack sheet (open form) against the exact shell; open lossless
+GIBC, open sheet against the series; $\sigma$ equal to complex $\varepsilon_r$ ($10^{-13}$); closed Stack sheet (open form) against the exact shell;
+films beside a medium $(\varepsilon_r,\mu_r)=(1,4)$ against the exact shell ($2.3\cdot10^{-3}$, $5.7\cdot10^{-3}$); open lossless
 asymmetric cap: optical theorem, reciprocity ($10^{-15}$); $Z=0$ sheet = PEC sheet, $\vc M=0$; CFIE, MFIE flat and curved $p=1$--3; zero impedance equals PEC (bitwise).
 \begin{table}[H]
 \centering
@@ -3139,7 +3156,7 @@ class & rows & \code{fields}; \code{far} & check\\
 \code{Dipole(r0, p, kind, amp, region)} & element set of $n$ points: \code{point} entry by reciprocity, Eq.~\eqref{eq:edgeq}; points in chunks of \code{STRIPE} & incident; --- & set = sum of dipoles ($10^{-15}$)\\
 \code{Field(fn, region=0, n)} & $\vc E$, $\vc H=$ \code{fn(pts)}: Gauss-Legendre $n\times n$ on the collapsed square ($n=p+8$) & \code{fn}; --- & = \code{pw} ($3\cdot10^{-14}$); = \code{point} ($2\cdot10^{-9}$, $n=p+14$)\\
 \code{Gap(a, b, nu, V, ng, on)} & interface, Eq.~\eqref{eq:gapKL}; $I=-$(current along $\hat{\boldsymbol\nu}$) & line current; line current & Table~\ref{tab:network}\\
-\code{Feed(on, a, b, V)} & sheet: $\vc b=V\vc v/\eta_0$, $I=\vc v\cdot\vc x$; $v_n$: flux of unknown $n$ from triangles $a$ to $b$ on the cut & ---; --- & = Gap, $a$ on the $\hat{\boldsymbol\nu}$ side ($10^{-10}$)\\
+\code{Feed(on, a, b, V)} & sheet: $\vc b=V\vc v/\eta_0$, $I=\vc v\cdot\vc x$; $v_n$: flux of unknown $n$ from triangles $a$ to $b$ on the cut (no triangle in both) & ---; --- & = Gap, $a$ on the $\hat{\boldsymbol\nu}$ side ($10^{-10}$)\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -3157,9 +3174,11 @@ $>0$) or $w_r=0$ (unbounded $r$); in no region: $-1$ (a body with no field). A s
 triangles: $4\times4$ flat pieces of the map. A point on a surface is refused.
 
 Gap (\code{Gap(a, b, nu, V, on=None)}): on the PEC faces the tangential field is
-$\vc e_g=V\delta_c\hat{\boldsymbol\nu}$ on the cut $c$, a chain of mesh edges from vertex $\vc a$ to vertex
-$\vc b$: the vertices on the line $\vc a\vc b$, or where \code{on(P)} is true (curved cut); $\hat{\boldsymbol\nu}$
-crosses the cut in the surface. Flat or curved triangles, any $p$. It is a known magnetic current of both sides ($\sigma=1,-1$):
+$\vc e_g=V\delta_c\hat{\boldsymbol\nu}$ on the cut $c$, one chain of mesh edges from vertex $\vc a$ to vertex
+$\vc b$: the vertices on the line $\vc a\vc b$, or where \code{on(P)} is true (a cut that curves or turns).
+\code{nu} gives the crossing direction at $\vc a$; along the chain $\hat{\boldsymbol\nu}=\pm\hat{\vc t}\times\hat{\vc n}$
+keeps that sign. Refused: a branch, a ring, a further mesh edge between two cut vertices, a cut on a junction, \code{nu}
+within about $6^\circ$ of the cut or of the normal. Flat or curved triangles, any $p$. It is a known magnetic current of both sides ($\sigma=1,-1$):
 \begin{equation}
 \vc M^g=-\hat{\vc n}\times\vc e_g=V'\hat{\vc t}\,\delta_c,\qquad
 \nabla\cdot\vc M^g=V'(\delta_{\vc a}-\delta_{\vc b}),\qquad V'=\pm V,
@@ -3176,16 +3195,38 @@ $\vc a$, $\vc b$:
 times the coefficients of Eq.~\eqref{eq:rows} (over $\eta_0$). On the triangles that hold a cut point,
 principal values: flat, $\vc C_m$ normal (the point entry gives a side limit when round-off puts the point
 off the plane); curved, $\vc A_m$, $\Phi_m$, $\vc C_m$ by Piola and Duffy rules at the point ($16\times16$,
-sinh rule along the far edge; \code{\_self\_pot}), as the curved point entry is not finite there. The jump gives each side
-$\tfrac12\tau\sigma\langle\vc f_m,\vc e_g\rangle=\pm\tfrac12Vw_m$ on the unknowns across the cut ($w_m$: flux);
-$\vc J_1$ and $\vc J_2$ each keep $\tfrac12$ ($\bar{\vc J}$ has no unknown across the cut). GIBC film
-(mean + sheet, Eq.~\eqref{eq:msheet}): the $\vc J_s$ row keeps $\tfrac12$ (side $a$), the mean rows none. Port:
+sinh rule along the far edge; \code{\_self\_pot}), as the curved point entry is not finite there. The line current gives a part of the gap voltage in each region. Its field near the cut is
+$E_\phi=V'/(2\pi\rho)$ ($\rho$: distance to the cut), so an arc through region $r$, with the wedge angle $\theta_r$
+between the two triangles, gets $V\theta_r/2\pi$. The identity term gives the rest, on the unknowns across the cut:
+\begin{equation}
+b_m\mathrel{-}=\frac{\tau c_K}{\eta_0}\,V\int_c\Bigl(1-\frac{\theta_r}{2\pi}\Bigr)\vc f_m\cdot\hat{\boldsymbol\nu}\,dl,
+\qquad \theta_++\theta_-=2\pi,
+\label{eq:gapfold}
+\end{equation}
+$c_K$: coefficient of $K$ in Eq.~\eqref{eq:rows}, $\tau c_K=1$ for $\vc J_1$, $\vc J_2$. Smooth metal: $\theta_r=\pi$, half on
+each side; the $\vc J_s$ row of a GIBC film (mean + sheet, Eq.~\eqref{eq:msheet}) has side $a$ alone, and the two sides
+cancel in the mean rows. A metal edge: Table~\ref{tab:gapfold}. A flat mesh of a curved surface has small folds: the same
+rule holds, and its limit is that of the curved mesh. Port:
 $I=-\int_c\hat{\boldsymbol\nu}\cdot\sum_X\sum_r\sigma_X(r)\vc J_X\,dl$ ($\vc J_1+\vc J_2$; film: $\vc J_s$), $Z_{in}=V/I$. \code{far} and
 \code{fields} add the line current (the gap in their sources).
 The two forms give different gap currents at $Z\to0$ (Table~\ref{tab:gapform}, mean + sheet forced): both radiate the
 same power and both converge. Metal ($c<1$, copper) takes the shielding form, so its gap equals the PEC gap at $Z\to0$.
-Test \code{model\_sources}: curved gap (PEC cap, cut on a cap edge): mid nodes on the chords equal flat ($10^{-7}$);
-$Y_{in}$ linear in the curvature towards flat; own-point rule converged ($10^{-8}$).
+Test \code{model\_ports}: curved gap (PEC cap, cut on a cap edge): mid nodes on the chords equal flat ($10^{-7}$);
+$Y_{in}$ linear in the curvature towards flat; own-point rule converged ($10^{-8}$); cuts of 1 to 4 edges round a vertex
+equal the \code{Feed} ($10^{-10}$); a cut on a metal edge (Table~\ref{tab:gapfold}).
+\begin{table}[H]
+\centering
+\caption{Gap on the edge of a metal wedge: line integral of $\vc E$ round the cut (radius 0.2) over $V$, outside / inside.
+Prism, apex angle $\theta$ inside, $\varepsilon_r=2.5$ inside, $k_0=0.1$, sides 1, flat $p=1$. Exact at $k_0\to0$: 1 / 1.}\label{tab:gapfold}
+\begin{tabular}{@{}lll@{}}
+\toprule
+$\theta$ & Eq.~\eqref{eq:gapfold} & $\tfrac12$ on each side\\
+\midrule
+$60^\circ$ & 1.000 / 0.982 & 0.674 / 1.290\\
+$120^\circ$ & 0.994 / 0.983 & 0.835 / 1.138\\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{table}[H]
 \centering
 \caption{Gap on PEC (side currents) and on a GIBC film $Z=10^{-6}\,\mathbf 1$ in the mean + sheet form (\code{CSHEET} $=0$). Cap: $z>0$ of an
@@ -3195,8 +3236,8 @@ Section~\ref{sec:patch}.}\label{tab:gapform}
 \toprule
 check & PEC & mean + sheet, $Z\to0$\\
 \midrule
-cap: $P_{rad}$ & $7.46\cdot10^{-5}$ & $7.50\cdot10^{-5}$\\
-cap: $P_{rad}/P_{in}$ & 1.14 & 1.03\\
+cap: $P_{rad}$ & $7.10\cdot10^{-5}$ & $7.13\cdot10^{-5}$\\
+cap: $P_{rad}/P_{in}$ & 0.99 & 1.01\\
 patch 2\,mm: $(P_{rad}+P_{sub})/P_{in}$ & 0.82 & 0.93\\
 patch 1\,mm: $Y_{in}$ [mS] & $13.82-13.02\,\ii$ & $15.54-13.87\,\ii$\\
 \bottomrule
@@ -3228,6 +3269,8 @@ file & entry & content\\
 \code{Case.model()} gives the \code{Model} and its ports (\code{Gap}, \code{Feed}). Faces of one region pair with a \code{PEN}
 face form one interface (system T); faces with equal properties form one part. Parts share no unknowns: an edge of two parts
 is a junction. \code{junctions()} lists these edges; the model joins them (Eq.~\eqref{eq:junction}).
+\code{Case.from\_model}: nodes of two parts within $10^{-9}$ of the model size become one node, so equal parts keep
+their common edges; coincident nodes of one part only (a slit) stay apart.
 A port given by its faces on a sheet part gives a \code{Feed} (Table~\ref{tab:stl}). Network (\code{Model.network}, Table~\ref{tab:network}): each port as $(\vc b,\vc c)$ with
 $Z\vc x=V\vc b$, $I=\vc c\cdot\vc x$.
 \begin{table}[H]
@@ -3237,7 +3280,7 @@ $Z\vc x=V\vc b$, $I=\vc c\cdot\vc x$.
 \toprule
 item & rule & check\\
 \midrule
-\code{port(g)} & $\vc b$ = right-hand side for $V=1$ (Table~\ref{tab:sources}), $\vc c\cdot\vc x=I$ (\code{current}) & $Y_{11}=I/V$ ($10^{-12}$)\\
+\code{port(g)} & $\vc b$ = right-hand side for $V=1$, for any $V$ of the port (Table~\ref{tab:sources}), $\vc c\cdot\vc x=I$ (\code{current}) & $Y_{11}=I/V$ ($10^{-12}$)\\
 Gap = delta gap & air in a cube with a PEC top: interface Gap $Y$ = free-sheet Feed $Y$ & $10^{-10}$\\
 $Y$ & $Y_{qp}=\vc c_q\cdot Z^{-1}\vc b_p$ (others shorted); $Z$ factored in place: peak $Z$ & $Y_{12}=Y_{21}$\\
 load & series $Z_L=\mathrm{diag}(z_q)$: $I=Y(V-Z_LI)$, $Y_L=(E+YZ_L)^{-1}Y$; no change to $Z$ & $=$ solve of $Z+z\vc b\vc c^{\mathsf T}$ ($10^{-12}$)\\
@@ -3511,12 +3554,20 @@ interface a GIBC face; \code{z}, \code{sheet} as a case face law (Table~\ref{tab
 interface is a face of Table~\ref{tab:types}. Reference \code{sphere/series.py}: per $n$ and wave type
 (TE, TM) one system for the region coefficients; tangential $\vc E$, $\vc H$ continuous; PEC: E rows only,
 PMC: H rows only; IBC core: E row $-c\,Z_s$ H row, $c=i$ (TE), $-i$ (TM); sheet $Z$: the two rows become
-$E_a=c(Z_{11}H_a-Z_{12}H_b)$, $E_b=c(Z_{21}H_a-Z_{22}H_b)$; primary waves of the sources as known columns; solved in \code{mpmath}. Terms of order
-$n$ stop when $|h_n|>10^{250}$ at an interface or a source. Orders at a point: to $q^n<10^{-12}$; in the
+$E_a=c(Z_{11}H_a-Z_{12}H_b)$, $E_b=c(Z_{21}H_a-Z_{22}H_b)$; primary waves of the sources as known columns; solved in \code{mpmath}.
+$h_n$ comes from the upward recurrence, not from $j_n+\ii y_n$, which cancels $2\,\mathrm{Im}\,x$ nepers at $x=kr$:
+\begin{equation}
+h_0=-\ii\frac{e^{\ii x}}{x},\qquad h_1=-(x+\ii)\frac{e^{\ii x}}{x^2},\qquad h_{n+1}=\frac{2n+1}{x}h_n-h_{n-1}.
+\label{eq:hrec}
+\end{equation}
+The factors $e^{\pm\mathrm{Im}\,x}$ of $j_n$, $h_n$ are taken out of the stored coefficients, so metal layers and cores are
+allowed. Orders: $N\ge|kr|+4|kr|^{1/3}+10$ (largest $|kr|$), then until 3 far-field terms are below $10^{-12}$ of the
+largest. They stop when $|j_n|<10^{-250}e^{\mathrm{Im}\,x}$ at an interface or a source; an error is raised if the
+far field is not converged there. Far field: $10^{-12}$ up to $k_0r=450$ against \code{mie.py}. Orders at a point: to $q^n<10^{-12}$; in the
 region of a dipole at $r_0$ (direct field: closed form) $q$ is the image ratio $R\,r_0/r_s^2$ or its inverse,
-in another region $q=R_</R_>$. A dipole in a thin layer has $q\to1$: \code{tail} ($q^n$ at the last order)
+in another region $q=R_</R_>$. A dipole in a thin layer has $q\to1$: \code{tail} ($Nq^N/(1-q)$ after $N$ orders)
 stays above $10^{-6}$, \code{fields} warns, and \code{layered.py} leaves these probes out of the near error
-(\code{coated.json}: film probes, tail $8\cdot10^{-2}$ at order 127; the far field converges).
+(\code{coated.json}: film probes, tail $5\cdot10^2$ at order 126; the far field converges).
 \begin{table}[H]
 \centering
 \caption{Layered sphere, default case.}\label{tab:layered}\label{tab:layeredgmsh}
@@ -3549,9 +3600,11 @@ curved, $p=2$ & 10 & 9\,480 & $1.8\cdot10^{-4}$ & $1.3\cdot10^{-4}$ & --\\
 at $h=\lambda/n$ and snapped to its sphere. It needs about three times the $N$ of the icosphere for the same error;
 a gmsh mesh of the CAD sphere (OpenCASCADE) gives the same (flat $p=1$, $N\approx5\,800$: $1.9\cdot10^{-2}$).
 
-Test \code{layered} (\code{test\_layered.py}): series against Mie ($10^{-11}$) and literals of the
+Test \code{layered} (\code{test\_layered.py}): series against Mie ($10^{-13}$) and literals of the
 two-interface coated series of Section~\ref{sec:cv-coated} ($10^{-12}$); interface conditions; free-space
-limit; \code{mie.py} self-test (29 checks); tail warning; MoM against the series. Class \code{Forms}
+limit; \code{mie.py} self-test (29 checks); tail warning; MoM against the series. Loss and size: a foil against
+literals of an independent solver, metal cores, $k_0r=450$ and lossy backgrounds against \code{mie.py}, dipoles by
+reciprocity, points on the axis and at the centre by rotation. Class \code{Forms}
 (curved $p=2$, level 1, $k_0=1.3$): PEC and PMC wall ($\varepsilon_r=3$ behind), EFIE, MFIE, CFIE, and the
 GIBC two-port wall, EFIE, MFIE, CFIE, against the series ($1.0$ to $1.3\cdot10^{-3}$, bound $2\cdot10^{-3}$);
 open PMC sheet = dual of the PEC sheet ($\hat{\vc r}\times\vc F_{PMC}=\vc F_{PEC}$, $10^{-12}$). Class \code{Junction}: Table~\ref{tab:metaljunc}, bounds 1.1 to 1.5 times the measured values. The series inverts by Gauss-Jordan without an absolute pivot test: a thin
@@ -3694,8 +3747,10 @@ $h$ = size, size/2 on plate, wall and strip, graded to \code{-{}-edge} (default 
 Convergence of $Z_{in}$: a resonance is at $0.95f$, so a 0.1\,\% shift of $f$ changes $Z_{in}$ by 4\,\%. The mesh error
 at the plate rim and the bends acts as such a shift ($+0.23$ and $-0.14$\,\% from element size 0.03 to 0.0025 there,
 $p=2$). The delta gap adds $\Im Y_{in}\propto\ln h$: 0.65\,\% of $|Y_{in}|$ per halving at the feed line.
-Reference: curved $p=2$, size 0.005 at all edges, $N=18\,930$: $7.44+7.77\,\ii\,\Omega$ (about 1\,\%).
-Curved $p=2$, size 0.06, graded: $N=7784$, $7.50+7.76\,\ii\,\Omega$ (0.6\,\%).
+Self-convergence value (same kernel and basis; no independent reference): curved $p=2$, size 0.005 at all edges,
+$N=18\,930$: $7.44+7.77\,\ii\,\Omega$ (about 1\,\%). Curved $p=2$, size 0.06, graded: $N=7784$, $7.50+7.76\,\ii\,\Omega$ (0.6\,\%).
+Gates: \code{-{}-max power\_err=1e-6} (CI; tests energy, not convergence); \code{-{}-max zin\_err=0.02} (nightly, the graded run):
+distance from the self-convergence value.
 \begin{table}[H]
 \centering
 \caption{PIFA, flat $p=1$: grid against gmsh mesh.}\label{tab:pifagmsh}
@@ -3711,7 +3766,7 @@ size & $N$ & $Z_{in}$ [$\Omega$] & $N$ & $Z_{in}$ [$\Omega$] & $N$ & $Z_{in}$ [$
 \bottomrule
 \end{tabular}
 \end{table}
-Test \code{pifa} (\code{test\_conformal.py}): $Z_{in}$ at size 0.1 against the prototype
+Test \code{pifa} (\code{test\_conformal.py}), regression: $Z_{in}$ at size 0.1 against the prototype
 (\code{benchmark/curved/}\allowbreak\code{pifa.py}): curved $10^{-11}$; flat $10^{-7}$ (planar against curved entries with
 flat mid nodes); power check $10^{-8}$; threads bitwise.
 
@@ -3796,7 +3851,8 @@ cell & $N$ grid & $Y_{in}$ grid [mS] & sum & $N$ gmsh & $Y_{in}$ gmsh [mS] & sum
 \bottomrule
 \end{tabular}
 \end{table}
-\code{-{}-max-ref} $x$: exit 1 when $|Y_{in}/Y_{ref}-1|>x$ (CI: 1\,mm, $x=0.03$; measured 0.007).
+\code{-{}-max yin\_err=}$x$: exit 1 when $|Y_{in}/Y_{ref}-1|>x$, or when no run has a reference (CI: 1\,mm, $x=0.03$, measured 0.007;
+nightly: copper, $x=0.01$, measured 0.003).
 Test \code{patch} (\code{test\_inset.py}): the reference mesh counts; equal media: block $\vc J_1$--$\vc J_2$
 zero, $\vc J_1+\vc J_2$ equal to the PEC sheet with a delta gap ($10^{-10}$); the line current alone: near field at
 $10^6$\,mm equal to its far field ($\vc E$, $\vc H$; $10^{-4}$; the end charges keep $\vc H$ transverse);

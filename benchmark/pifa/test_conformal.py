@@ -48,11 +48,11 @@ class Pifa(unittest.TestCase):
     def test_cli(self):
         with tempfile.TemporaryDirectory() as d:
             js = os.path.join(d, 'r.json')
-            res = cf.main(['--size', '0.12', '--geo', 'flat', '--p', '1,2', '--json', js, '--threads', '2'])
+            cf.main(['--size', '0.12', '--geo', 'flat', '--p', '1,2', '--json', js, '--threads', '2'])
             with open(js) as f:
-                out = json.load(f)
+                out = json.load(f)['runs']
             self.assertEqual([o['p'] for o in out], [1, 2])
-            self.assertEqual(len(out[0]['gain']['xz']), len(res[0]['theta']))
+            self.assertEqual(len(out[0]['gain']['xz']), 181)
             try:
                 import matplotlib  # noqa: F401
             except ImportError:
@@ -61,7 +61,8 @@ class Pifa(unittest.TestCase):
             for geo in ('flat', 'flat,curved'):
                 cf.main(['--size', '0.15', '--geo', geo, '--png', png])
                 self.assertGreater(os.path.getsize(png), 10000)
-            r = cf.main(['--size', '0.15', '--report', os.path.join(d, 'r')])
+            r = [cf.run(0.15, 1, c) for c in (False, True)]
+            cf.main(['--size', '0.15', '--report', os.path.join(d, 'r')])
             with open(os.path.join(d, 'r_tex', 'report.tex')) as f:
                 s = f.read()
             for q in r:                                              # one result row per run

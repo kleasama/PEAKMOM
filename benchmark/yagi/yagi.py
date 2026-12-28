@@ -94,11 +94,12 @@ def run(n=160, p=1, load=None, radome=None, order=0, threads=0, ref=True, nr=10,
     en.threads(threads)
     t = [time.perf_counter()]
     c = case(n, p, radome, nr, k)
-    t.append(time.perf_counter())
     m, (fd, fr) = c.model()
+    t.append(time.perf_counter())
     Z = m.fill(order, threads)
     t.append(time.perf_counter())
     (b1, c1), (b2, c2) = m.port(fd, order, threads), m.port(fr, order, threads)
+    t.append(time.perf_counter())
     X = en.solve(Z, np.column_stack([b1, b2]))         # LU in place: peak Z
     t.append(time.perf_counter())
     C = np.stack([c1, c2])
@@ -116,8 +117,7 @@ def run(n=160, p=1, load=None, radome=None, order=0, threads=0, ref=True, nr=10,
              s11=20*np.log10(abs((zin - 50)/(zin + 50))), phi=phi, gain=gain,
              g_end=10*np.log10(gain['H'][180]), fb=10*np.log10(gain['H'][180]/gain['H'][0]),
              power=prad/pin, recip=abs(Y[0, 1] - Y[1, 0])/abs(Y[0, 1]), z21=np.linalg.inv(Y)[1, 0],
-             times=dict(mesh=t[1] - t[0], fill=t[2] - t[1], solve=t[3] - t[2], post=t[4] - t[3]),
-             case=c, model=m, x=x)
+             times=cli.times(t), case=c, model=m, x=x)
     if ref and not radome:
         r['wire'] = reference(load, k=k)
     return r
@@ -203,20 +203,16 @@ def main(argv=None):
     cli.header(('check', 'value', 'limit'))
     for name, v, lim in rows:
         cli.row((name, f'{v:.2e}', f'{lim:g}'))
-    if a.json:
-        cli.save_json(a.json, res, ('n', 'p', 'N', 'triangles', 'load', 'radome', 's11', 'g_end', 'fb', 'power',
-                                    'recip', 'times', 'zin'))
     if a.png:
         import plots
         plots.fig_overview(res).savefig(a.png, dpi=120)
     if R:
         document(R, res, rows)
         R.write()
-    bad = [name for name, v, lim in rows if v > lim]
-    if bad and a.check:
-        print('failed: ' + ', '.join(bad))
-        return 1
-    return 0
+    names, limits = [k for k, *_ in rows], {k: lim for k, _, lim in rows}
+    return cli.finish(a, 'yagi', argv, [dict(q, **{k: v for k, v, _ in checks(q)}) for q in res],
+                      ('n', 'p', 'N', 'triangles', 'load', 'radome', 's11', 'g_end', 'fb', 'power', 'recip', 'times',
+                       'zin', *names), limits if a.check else {})
 
 
 if __name__ == '__main__':

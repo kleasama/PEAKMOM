@@ -93,6 +93,16 @@ class Sources(unittest.TestCase):
         E, H = mo.Field(lambda x: pw.field(2.0, 1.0, x)).field(2.0, 1.0, RH[:3])
         np.testing.assert_array_equal(E, pw.field(2.0, 1.0, RH[:3])[0])
 
+    def test_nx_rows(self):
+        """Field equals PlaneWave on n x rows too (PEC, PMC CFIE), exterior (2, 1.5): the tested E and H take the
+        impedance of the medium (1e-12; ETA0 in its place: 0.11)."""
+        for kind in ('PEC', 'PMC'):
+            m = mo.Model(1.3, [(2, 1.5)])
+            m.add(en.flat(P, T, 1), mo.Face(kind, 0, -1, 'CFIE', 0.3))
+            b0 = m.rhs([PW])
+            b1 = m.rhs([mo.Field(lambda x: PW.field(m.k[0], m.eta[0], x))])
+            self.assertLess(np.abs(b1 - b0).max(), 1e-12*np.abs(b0).max(), kind)
+
     def test_set(self):
         """An element set equals the sum of its single dipoles (rhs and field); its region comes from the
         points; points in two regions, a region off the model or a wrong kind or shape are refused."""
