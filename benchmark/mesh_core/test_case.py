@@ -148,6 +148,22 @@ class Junctions(unittest.TestCase):
         self.assertEqual(c.parts(), [[0, 1]])
         self.assertEqual(len(c.junctions()), 0)
 
+    def test_two_interfaces(self):
+        """Faces 0 to 3 = south of the sphere r = 1 and of r = 0.6, then north of both: each interface has two faces
+        with numbers not in sequence.  Z equal to the model by hand."""
+        P, T = icosphere(1)
+        top = (P[T].mean(1)[:, 2] > 0).astype(int)
+        face = [('PEN', 0, 1), ('PEN', 1, 2), ('PEC', 0, 1), ('PEC', 1, 2)]
+        c = ca.Case(np.concatenate([P, 0.6*P]), np.concatenate([T, T + len(P)]),
+                    np.concatenate([2*top, 2*top + 1]), 1.0, 1, [dict(name=str(e), eps=e, mu=1) for e in (1, 2, 3)],
+                    [dict(name=str(i), type=t, plus=a, minus=b, ie=None, alpha=0.5, law=None)
+                     for i, (t, a, b) in enumerate(face)])
+        self.assertEqual(c.parts(), [[0, 2], [1, 3]])
+        m = mo.Model(1.0, [(1, 1), (2, 1), (3, 1)])
+        for r, (i, j) in ((1.0, (0, 2)), (0.6, (1, 3))):
+            m.add(en.flat(r*P, T, 1), [mo.Face(*face[i]), mo.Face(*face[j])], top)
+        self.assertTrue(np.array_equal(c.model()[0].fill(), m.fill()))
+
 
 class Network(unittest.TestCase):
     """Strip x 0..3, y 0..0.2 (k0 1), PEC faces split at x = 1, 2; feeds at both cuts."""

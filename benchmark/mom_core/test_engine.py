@@ -95,6 +95,16 @@ class Block(unittest.TestCase):
         self.assertLess(np.abs(Z[3:, 5:] - want).max(), 1e-13*np.abs(want).max())
         return Z
 
+    def test_mid_nodes(self):
+        """Curved nodes (6, 3): mid node 3 + l on the edge opposite vertex l, the order of the kernel."""
+        for name in ('c1', 'c2'):
+            S = SURF[name]
+            x = S.x.reshape(-1, 6, 3)
+            want = UNIT((x[:, [1, 2, 0]] + x[:, [2, 0, 1]]).reshape(-1, 3)).reshape(-1, 3, 3)
+            self.assertLess(np.abs(x[:, 3:] - want).max(), 1e-14)
+            mid = S.mesh.y(np.arange(S.nt), np.array([[0.5, 0.5], [0, 0.5], [0.5, 0]]))
+            self.assertLess(np.abs(mid - want).max(), 1e-14)
+
     def test_blocks(self):
         """Flat RWG (all four operators, both i4 terms), flat tables, curved."""
         for name, ops, coef, ident in (('f1', 15, dict(L=2 - 1j, nL=0.3, K=-0.7j, nK=1.1), {'i4K': 0.25, 'i4nK': 0.5j}),
@@ -335,21 +345,23 @@ PTS = np.array([[0.1, 0.2, -0.1], [0, 0, 2.0], [1.4, -0.3, 0.5]] + [[0.05*i, 0.3
 
 
 class Near(unittest.TestCase):
-    def ref(self, S, pts):
-        """Potentials of each unknown (N, ...) from the per-triangle entries."""
+    def ref(self, S, pts, rot=False):
+        """Potentials of each unknown (N, ...) from the per-triangle entries; rot: of n x f."""
         nb, m, n = S.nbf, (S.p + 1)*(S.p + 2)//2, len(pts)
         A, G, C = (np.zeros((S.N, n, 3), complex) for _ in range(3))
         Phi = np.zeros((S.N, n), complex)
         for t in range(S.nt):
             if S.curved:
                 tab = (S.tab[:2*m*nb].reshape(nb, m, 2), S.tab[2*m*nb:].reshape(nb, m))
-                q = pm.point_curved(S.x[t].reshape(6, 3), K, pts, pm.TABLES, S.p, nb, tab)
+                q = pm.point_curved(S.x[t].reshape(6, 3), K, pts, pm.NXTABLES if rot else pm.TABLES, S.p, nb, tab)
                 a, ph, g, c = (np.swapaxes(q[x], 0, 1) for x in ('A', 'Phi', 'gradPhi', 'C'))
             else:
                 q = pm.point_moments(S.x[t].reshape(3, 3), K, pts, p=S.p)
                 s, gs = q['S'], np.moveaxis(q['gradS'], 0, -1).swapaxes(0, 1)   # S (m, n) -> gs (n, m, 3)
                 fk = S.tab[t, :3*m*nb].reshape(nb, m, 3)
                 df = S.tab[t, 3*m*nb:4*m*nb].reshape(nb, m)
+                if rot:
+                    fk, df = np.cross(S.n[t], fk), S.tab[t, 4*m*nb:].reshape(nb, m)
                 a = np.einsum('ajc,jn->anc', fk, s)
                 ph = np.einsum('aj,jn->an', df, s)
                 g = np.einsum('aj,njc->anc', df, gs)
@@ -367,11 +379,12 @@ class Near(unittest.TestCase):
         rng = np.random.default_rng(2)
         for name in ('f1', 'f2', 'c2'):
             S = SURF[name]
-            A, Phi, G, C = self.ref(S, PTS)
-            q = en.point(S, K, PTS)
-            for got, want in ((q['A'], A), (q['gradPhi'], G), (q['C'], C)):
-                self.assertLess(np.abs(np.transpose(got, (0, 2, 1)) - want).max(), 1e-13*np.abs(want).max(), name)
-            self.assertLess(np.abs(q['Phi'] - Phi).max(), 1e-13*np.abs(Phi).max(), name)
+            for rot in (True, False):                            # the last ones serve near below
+                A, Phi, G, C = self.ref(S, PTS, rot)
+                q = en.point(S, K, PTS, rot=rot)
+                for got, want in ((q['A'], A), (q['gradPhi'], G), (q['C'], C)):
+                    self.assertLess(np.abs(np.transpose(got, (0, 2, 1)) - want).max(), 1e-13*np.abs(want).max(), name)
+                self.assertLessEqual(np.abs(q['Phi'] - Phi).max(), 1e-13*np.abs(A).max(), name)
             cur = rng.normal(size=(S.N, 3)) + 1j*rng.normal(size=(S.N, 3))
             r = en.near(S, K, cur, PTS)
             self.assertLess(np.abs(r['C'] - np.einsum('inc,ij->njc', C, cur)).max(), 1e-12*np.abs(C).max()*S.N)
@@ -414,10 +427,10 @@ class Fill(unittest.TestCase):
         S = SURF['c2']
         sl = [(np.arange(S.nt), np.zeros(S.nt, int), S.dof)]
         c = np.zeros((1, 1, 1, 6), complex)
-        c[..., 0], c[..., 2] = 1.0, 0.5
+        c[..., 0], c[..., 2] = 1.0 + 0.2j, 0.5 - 0.3j
         Z, ref = (np.zeros((S.N, S.N), complex, order='F') for _ in range(2))
         en.fill(Z, S, [K], sl, c)
-        en.block(ref, S, S, K, L=1.0, K=0.5)
+        en.block(ref, S, S, K, L=1.0 + 0.2j, K=0.5 - 0.3j)
         self.assertTrue(np.array_equal(Z, ref))
         c2 = np.concatenate([c, c], -1)
         Z3, Z4 = (np.zeros((S.N, S.N), complex, order='F') for _ in range(2))
@@ -576,8 +589,10 @@ class GramSolve(unittest.TestCase):
         rng = np.random.default_rng(3)
         n = 150
         A = sp.random(n, n, 0.03, random_state=1)
-        G, X = (A @ A.T + 3*sp.eye(n)).tocsc(), sp.random(n, n, 0.03, random_state=2)
+        G = A @ A.T + 3*sp.kron(sp.eye(n//2), [[0, 1], [1, 0]])          # small diagonal: the LU exchanges rows
+        G, X = G.tocsc(), sp.random(n, n, 0.03, random_state=2)
         F, lu = en.Gram(G.astype(complex)), sl.splu(G.astype(complex))
+        self.assertFalse(np.array_equal(*F._keep[7:]))
         B = rng.normal(size=(n, 5)) + 1j*rng.normal(size=(n, 5))
         B0 = B.copy()
         for rhs in (B, B[:, 0], np.asfortranarray(B)):

@@ -552,6 +552,12 @@ contains
          pm).eq.3, 'plane wave: non-finite direction')
     call check(peakmom_eval_pw_curved(xd, k, 0.0_dp, 1, 1, 3, nul, nul, 0, 1, dirs, 0, &
          pm).eq.4, 'plane wave: degenerate triangle')
+    st = peakmom_eval_pw_curved(2*x, 10.0_dp, 0.0_dp, 1, 1, 3, nul, nul, 0, 1, dirs, 0, &
+         pm)
+    call check(st.eq.2, 'plane wave: k 10, nodes x 2, kd above 16')
+    st = peakmom_eval_pw_curved(x/2, 20.0_dp, 0.0_dp, 1, 1, 3, nul, nul, 0, 1, dirs, 0, &
+         pm)
+    call check(st.eq.0, 'plane wave: k 20, nodes / 2, kd below 16')
     ! Family not set: p = 0.
     call pm_cpotentials(fam, cmplx(k, 0.0_dp, dp), 1, pt, 0, a, phi, g, c, st)
     call check(st.eq.2, 'potentials: family not set')

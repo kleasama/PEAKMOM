@@ -2,8 +2,9 @@
 ! for every pair class, the point potentials and the plane-wave moments; the static limit
 ! k -> 0 of A and C against its closed forms; M(-conj k) = conj M(k) at strong loss and
 ! gain; the default orders against order 32 for every pair class and for far pairs of
-! orders 2 and 3; a near pair at high |k| against its parts; caller tables of order
-! 2 and 3 with 20 and 13 functions.  Runs the checks named on the command line.
+! orders 2 and 3; the forced order of a pair and a point; a near pair at high |k| against
+! its parts; caller tables of order 2 and 3 with 20 and 13 functions.  Runs the
+! checks named on the command line.
 
 program test_convergence
 ! Constants
@@ -11,6 +12,7 @@ program test_convergence
   use pm_kinds, only: dp, pi4
 ! Interfaces
   use pm_geom, only: cross3, tri_normal
+  use pm_quadrature, only: pm_tri_rule, pm_tri_max_points
   use pm_moments, only: pm_mom_point, pm_mom_pw
   use pm_api, only: peakmom_eval_tested_pair
   use pm_compose, only: pm_family, pm_family_rwg
@@ -53,6 +55,9 @@ contains
       call default_vs_32((2.0_dp, -4.0_dp), '2 - 4i')
     case ('far_orders')
       call far_orders()
+    case ('forced_order')
+      call forced_degree()
+      call forced_order()
     case ('near_split')
       call near_split()
     case ('near_plateau')
@@ -197,6 +202,100 @@ contains
 ! Finished
     return
   end subroutine far_orders
+
+
+!=========================================================================================
+! A forced order n of a far pair is the degree of the rule: A equals the double sum with
+! the rule of degree n, n = 1 to 12.  At n = 2 the edge integrals keep degree 2.
+
+  subroutine forced_degree()
+    implicit none
+
+! Local variables
+    complex(dp), parameter :: k = (1.0_dp, 0.0_dp)
+    real(dp) :: b(3, pm_tri_max_points), w(pm_tri_max_points), v(9), r, e, x(3), y(3)
+    complex(c_double_complex) :: m(10, 10, 8), m2(10, 10, 8)
+    complex(dp) :: a(3, 3)
+    integer :: n, nd, nq, i, j, l, st, sr
+
+    v = vt + [([6.0_dp, 0.8_dp, 1.4_dp], i = 1, 3)]
+    e = 0
+    sr = 0
+    do n = 1, 12
+      call pm_tri_rule(n, nd, nq, b, w, st)
+      sr = sr + st
+      call moments(vt, v, 1, k, 1, n, m, st)
+      sr = sr + st
+      a = 0
+      do i = 1, nq
+        x = matmul(tri(vt), b(:, i))
+        do j = 1, nq
+          y = matmul(tri(v), b(:, j))
+          r = norm2(x - y)
+          do l = 1, 3
+            a(:, l) = a(:, l) + w(i)*w(j)*area(vt)*area(v)*b(:, i)*b(l, j)* &
+                 exp((0.0_dp, 1.0_dp)*k*r)/(pi4*r)
+          end do
+        end do
+      end do
+      e = max(e, maxval(abs(a - m(1:3, 1:3, 1)))/maxval(abs(a)))
+    end do
+    call check(sr.eq.0 .and. e.le.1.0e-12_dp, &
+         'far pair, forced order n: rule of degree n')
+    call moments(vt, v, 1, k, 15, 2, m, st)
+    call moments(vt, v, 1, k, 15, 32, m2, sr)
+    e = 0
+    do l = 1, 4
+      e = max(e, maxval(abs(m(1:3, 1:3, fam(1, l):fam(2, l)) - &
+           m2(1:3, 1:3, fam(1, l):fam(2, l))))/ &
+           maxval(abs(m2(1:3, 1:3, fam(1, l):fam(2, l)))))
+    end do
+    call check(st + sr.eq.0 .and. e.le.0.02_dp, &
+         'far pair, order 2 against 32: A, B, C and D within 2 per cent')
+
+! Finished
+    return
+  end subroutine forced_degree
+
+
+!=========================================================================================
+! The default order of a near pair (gap above 0.01 diam, 8 < kd < 16) and of a point is
+! 12: the same as the forced order 12, not 13.
+
+  subroutine forced_order()
+    implicit none
+
+! Local variables
+    complex(dp), parameter :: k = (10.0_dp, 0.0_dp)
+    real(dp), parameter :: x(3, 1) = reshape([0.5_dp, 0.3_dp, 0.42_dp], [3, 1])
+    complex(c_double_complex) :: m(10, 10, 8), mn(10, 10, 8)
+    complex(dp) :: s(10, 1, 3), sp(10, 1), gs(3, 10, 1)
+    real(dp) :: e(4, 2), ep(2)
+    integer :: l, i, st, sr
+
+    call moments(vt, partner('near'), 1, k, 15, 0, m, sr)
+    call pm_mom_point(tri(vt), 1, k, x, opts(0), s(:, :, 3), sp, gs, st)
+    sr = sr + st
+    do i = 1, 2
+      call moments(vt, partner('near'), 1, k, 15, 11 + i, mn, st)
+      sr = sr + st
+      do l = 1, 4
+        e(l, i) = maxval(abs(mn(1:3, 1:3, fam(1, l):fam(2, l)) - &
+             m(1:3, 1:3, fam(1, l):fam(2, l))))/ &
+             maxval(abs(m(1:3, 1:3, fam(1, l):fam(2, l))))
+      end do
+      call pm_mom_point(tri(vt), 1, k, x, opts(11 + i), s(:, :, i), sp, gs, st)
+      sr = sr + st
+      ep(i) = maxval(abs(s(1:3, 1, i) - s(1:3, 1, 3)))/maxval(abs(s(1:3, 1, 3)))
+    end do
+    call check(sr.eq.0 .and. maxval(e(:, 1)).le.1.0e-14_dp .and. &
+         minval(e(:, 2)).gt.1.0e-14_dp, &
+         'near pair: default order 12')
+    call check(ep(1).le.1.0e-14_dp .and. ep(2).gt.1.0e-14_dp, 'point: default order 12')
+
+! Finished
+    return
+  end subroutine forced_order
 
 
 !=========================================================================================

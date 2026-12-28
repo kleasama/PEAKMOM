@@ -1,6 +1,6 @@
 # Curved entry: ctest suites and validation scripts.
 - id: test.curved
-  is: curved pair entry; flat input equals planar; prototype literals; reciprocity; classes; status
+  is: curved pair entry; flat = planar; prototype literals; reciprocity; scale; classes; status
   doc: [sec:cv-port]
   src: [kernel/test/test_curved.f90]
   uses: [test.common, curved.entry, curved.far, curved.touch, curved.near.outer, curved.range,
@@ -16,7 +16,7 @@
   src: [kernel/test/test_crot.f90]
   uses: [test.common, curved.rotated, val.curved.ref]
 - id: test.cnear
-  is: curved closest points; thin gaps; Newton start; near literals; 7 pairs with own truth
+  is: curved closest points; thin gaps; Newton start, halving; near literals; 7 pairs, own truth
   doc: [sec:cv-near]
   src: [kernel/test/test_cnear.f90, kernel/test/gen/pair_truth.py]
   uses: [test.common, curved.near.frame, curved.near.outer, curved.near.graded]

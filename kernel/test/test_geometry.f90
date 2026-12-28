@@ -1,11 +1,12 @@
-! Touching and thin pairs: classification and snapping, swap symmetry and fixed high
-! orders, thin triangles.  Runs the checks named on the command line.
+! Touching and thin pairs: distances and closest points, classification and snapping, swap
+! symmetry and fixed high orders, thin triangles.  Runs the checks named on the command
+! line.
 
 program test_geometry
 ! Constants
   use pm_kinds, only: dp
 ! Interfaces
-  use pm_geom, only: tri_diam, tri_radius, tri_normal, seg_tri_at
+  use pm_geom, only: tri_diam, tri_radius, tri_normal, tri_dist, seg_tri_at
   use pm_moments, only: pm_opts, pm_pair, pm_classify, pm_snap, pm_kind_far, &
        pm_kind_near, pm_kind_touch
   use test_common, only: bound, vt, partner, tri, rel, check, blocks, moments, run_checks
@@ -46,6 +47,8 @@ contains
            kind_of(vt, partner('near')).eq.pm_kind_near .and. &
            kind_of(vt, partner('far')).eq.pm_kind_far, &
            'pair classes: kind, shared vertices')
+    case ('distances')
+      call distances()
     case ('snap_vertex')
       ! A vertex within the snap distance of one of the partner is that vertex: the pair
       ! is the touching pair to rounding (three shared vertices); at 1e3 times that
@@ -352,5 +355,63 @@ contains
 ! Finished
     return
   end function swapdif
+
+
+!=========================================================================================
+! Closed forms on the 3-4-5 triangle a in the plane z = 0: diameter and radius for each
+! first vertex, distance to a triangle with one vertex over the face or below it, closest
+! point of a to a segment (over an edge, over the face, beside a vertex).
+
+  subroutine distances()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: a(3, 3) = reshape([0.0_dp, 0.0_dp, 0.0_dp, 3.0_dp, 0.0_dp, &
+         0.0_dp, 0.0_dp, 4.0_dp, 0.0_dp], [3, 3])
+    real(dp), parameter :: b(3, 3) = reshape([0.7_dp, 0.8_dp, 0.3_dp, 0.9_dp, 1.1_dp, &
+         2.0_dp, 1.6_dp, 0.7_dp, 1.9_dp], [3, 3])
+! Segment ends, closest point, distance.
+    real(dp), parameter :: s(10, 4) = reshape([ &
+         1.0_dp, -2.0_dp, -1.0_dp, 1.0_dp, -1.0_dp, 1.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, &
+         sqrt(1.8_dp), &
+         -1.0_dp, 0.5_dp, -1.0_dp, -1.0_dp, 1.5_dp, 1.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
+         1.0_dp, &
+         2.0_dp, 5.0_dp, 3.0_dp, 0.5_dp, 0.6_dp, 0.2_dp, 0.5_dp, 0.6_dp, 0.0_dp, 0.2_dp, &
+         4.0_dp, -1.0_dp, 0.0_dp, 5.0_dp, 0.0_dp, 0.0_dp, 3.0_dp, 0.0_dp, 0.0_dp, &
+         sqrt(2.0_dp)], [10, 4])
+    real(dp), parameter :: flip(3) = [1.0_dp, 1.0_dp, -1.0_dp]
+    real(dp) :: q(3, 3), c(3, 3), xc(3), d, e, ed
+    integer :: i, j, n
+
+    e = 0
+    ed = 0
+    do i = 0, 2
+      q = cshift(a, i, 2)
+      e = max(e, abs(tri_diam(q) - 5), abs(tri_radius(q) - sqrt(73.0_dp)/3))
+      do j = 0, 2
+        c = cshift(b, j, 2)
+        ed = max(ed, abs(tri_dist(q, c) - 0.3_dp), abs(tri_dist(c, q) - 0.3_dp))
+        c = c*spread(flip, 2, 3)
+        ed = max(ed, abs(tri_dist(q, c) - 0.3_dp), abs(tri_dist(c, q) - 0.3_dp))
+      end do
+    end do
+    call check(e.le.1.0e-14_dp, 'diameter and radius of a 3-4-5 triangle')
+    call check(ed.le.1.0e-14_dp, 'distance of a triangle with a vertex over the face')
+    do n = 1, size(s, 2)
+      e = 0
+      do i = 0, 2
+        q = cshift(a, i, 2)
+        call seg_tri_at(s(1:3, n), s(4:6, n), q, xc, d)
+        e = max(e, abs(d - s(10, n)), maxval(abs(xc - s(7:9, n))))
+        call seg_tri_at(s(4:6, n), s(1:3, n), q, xc, d)
+        e = max(e, abs(d - s(10, n)), maxval(abs(xc - s(7:9, n))))
+      end do
+      call check(e.le.1.0e-14_dp, 'closest point of a triangle to segment '// &
+           achar(48 + n))
+    end do
+
+! Finished
+    return
+  end subroutine distances
 
 end program test_geometry

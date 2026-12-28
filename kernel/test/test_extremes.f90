@@ -1,11 +1,11 @@
 ! Geometric and electrical extremes: thin triangles (cap, needle and sliver of height 1e-3
 ! to 1e-9 over a unit base) in far, near, common-vertex and common-edge pairs against the
 ! point potentials integrated over them, the degeneracy limit 2A = 1e-12 d^2, a copy
-! 1e-9 diam off against the self pair and the jump of
-! the double layer, the self pair at |k| diam 1e6 and 9.9e7 against its high-frequency
-! expansion, a near pair 1.9e-5 diam apart against a graded reference and the Taylor
-! t-moments of touching pairs (real k) against the recurrence (k + 1e-13 i k).  Runs the
-! checks named on the command line.
+! 1e-9 diam off against the self pair and the jump of the double layer, the self pair at
+! |k| diam 1e6 and 9.9e7 against its high-frequency expansion, a near pair 1.9e-5 diam
+! apart against a graded reference, the Taylor t-moments of touching pairs (real k) against
+! the recurrence (k + 1e-13 i k) and touching pairs at small lossy k.  Runs the checks named
+! on the command line.
 
 program test_extremes
 ! Constants
@@ -15,7 +15,7 @@ program test_extremes
   use pm_quadrature, only: pm_gauss_1d
   use pm_moments, only: pm_mom_point
   use test_common, only: bound, vt, check, rel, tri, moments, opts, run_checks, partner, &
-       area, mass
+       area, mass, cls
 
   implicit none
 
@@ -37,6 +37,9 @@ contains
 ! Parameters
     character(len=*), intent(in) :: name
 
+! Local variables
+    integer :: i
+
     select case (name)
     case ('thin_cap', 'thin_needle', 'thin_sliver')
       call thin(name(6:))
@@ -51,6 +54,10 @@ contains
       call near_cap()
     case ('taylor_paths')
       call taylor_paths()
+    case ('low_lossy')
+      do i = 1, 3
+        call low_lossy(trim(cls(i)))
+      end do
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -388,5 +395,40 @@ contains
 ! Finished
     return
   end subroutine near_cap
+
+
+!=========================================================================================
+! Touching pair c of vt, |k| = 1e-3 to 1e-9 with loss: at order 1, A(k) - A(0) is
+! ik |T| |T'|/(36 pi) and C(k) = C(0), both to k^2.  The recurrence of the strips grows
+! past its limit there and is scaled down.
+
+  subroutine low_lossy(c)
+    implicit none
+
+! Parameters
+    character(len=*), intent(in) :: c
+
+! Local variables
+    complex(dp) :: x(10, 10, 8), y(10, 10, 8), k
+    real(dp) :: v(9), sc, e
+    integer :: st, st2, i
+
+    v = partner(c)
+    call moments(vt, v, 1, (0.0_dp, 0.0_dp), 5, 0, y, st)
+    sc = maxval(abs(y(1:3, 1:3, 1)))
+    e = 0
+    do i = 3, 9, 2
+      k = 10.0_dp**(-i)*(0.8_dp, 0.6_dp)
+      call moments(vt, v, 1, k, 5, 0, x, st2)
+      st = st + st2
+      e = max(e, maxval(abs(x(1:3, 1:3, 1) - y(1:3, 1:3, 1) - (0.0_dp, 1.0_dp)*k* &
+           area(vt)*area(v)/(9*pi4))), maxval(abs(x(1:3, 1:3, 5) - y(1:3, 1:3, 5))))
+    end do
+    call check(st.eq.0 .and. e.le.1.0e-6_dp*sc, c// &
+         ' pair, small lossy k: A and C the static moments and the term in k')
+
+! Finished
+    return
+  end subroutine low_lossy
 
 end program test_extremes
