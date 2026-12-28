@@ -1,4 +1,4 @@
-"""Quadratic (6-node) triangles: y(u) = sum_m c_m u^m, eq:cv-map, and the icosphere mesh."""
+"""Quadratic (6-node) triangles: y(u) = sum_m c_m u^m, eq:cv-map, and the sphere meshes."""
 import numpy as np
 
 CORNERS = np.array([[0, 0], [1, 0], [0, 1.0]])
@@ -25,6 +25,17 @@ def icosphere(level):
          (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10),
          (8, 6, 7), (9, 8, 1)]
     return split(P, T, level)
+
+
+def octasphere(level):
+    """Unit sphere from the octahedron: great circles on the planes x, y, z = 0.  Points (np, 3), triangles (nt, 3)."""
+    T = [(0, 1, 2), (1, 3, 2), (3, 4, 2), (4, 0, 2), (1, 0, 5), (3, 1, 5), (4, 3, 5), (0, 4, 5)]
+    return split(np.vstack([np.eye(3), -np.eye(3)]), T, level)
+
+
+def unit(x):
+    """Points x (n, 3) onto the unit sphere."""
+    return x/np.linalg.norm(x, axis=1)[:, None]
 
 
 def split(P, T, times, unit=True):
@@ -111,7 +122,7 @@ def from_local(order, ul):
 
 def sphere_mesh(level, curved=True):
     P, T = icosphere(level)
-    return Mesh(P, T, (lambda m: m/np.linalg.norm(m, axis=1)[:, None]) if curved else None)
+    return Mesh(P, T, unit if curved else None)
 
 
 def _curved_frame(x, u):

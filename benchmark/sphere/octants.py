@@ -18,30 +18,7 @@ import cli
 import engine as en
 import model as mo
 import series as se
-
-def UNIT(m):
-    """Points m (n, 3) onto the unit sphere."""
-    return m/np.linalg.norm(m, axis=1)[:, None]
-
-
-def octasphere(level):
-    """Unit sphere from the octahedron (great circles on the planes x, y, z = 0), level midpoint subdivisions."""
-    P = [tuple(v) for v in np.vstack([np.eye(3), -np.eye(3)])]
-    T = [(0, 1, 2), (1, 3, 2), (3, 4, 2), (4, 0, 2), (1, 0, 5), (3, 1, 5), (4, 3, 5), (0, 4, 5)]
-    for _ in range(level):
-        ids, new = {v: i for i, v in enumerate(P)}, []
-
-        def mid(i, j):
-            v = tuple(np.round(UNIT(np.add(P[i], P[j])[None])[0], 15))
-            if v not in ids:
-                ids[v] = len(P)
-                P.append(v)
-            return ids[v]
-        for a, b, c in T:
-            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
-            new += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
-        T = new
-    return np.array(P), np.array(T)
+from geometry import octasphere, unit
 
 
 def octant(x):
@@ -114,7 +91,7 @@ def build(k0, eps, level=2, p=1, curved=False, ie='PMCHWT', cut=True, alpha=0.5)
     for Q, S, a, b in parts(level, cut):
         sphere = b > 0 and a == 0
         if curved:
-            surf = en.curved(Q, S, p, UNIT if sphere else arc(n))
+            surf = en.curved(Q, S, p, unit if sphere else arc(n))
         else:
             surf = en.flat(Q, S, p)
         m.add(surf, mo.Face('PEN', a, b, ie, alpha) if ie == 'CPS' else mo.Face('PEN', a, b, ie))

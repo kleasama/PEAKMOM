@@ -4,10 +4,11 @@ import unittest.mock
 
 import numpy as np
 
-from testlib import P, PW, RH, T, UNIT, cap_gap, octasphere, rel     # first: skip, paths
+from testlib import P, PW, RH, T, UNIT, cap_gap, rel     # first: skip, paths
 import engine as en
 import model as mo
 import sheets
+from geometry import octasphere
 from ports import _self_pot
 
 

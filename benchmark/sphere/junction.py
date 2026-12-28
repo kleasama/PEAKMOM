@@ -20,8 +20,8 @@ sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core')]
 import cli
 import engine as en
 import model as mo
-import octants as oc
 import series as se
+from geometry import octasphere, unit
 
 PW = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
 
@@ -57,15 +57,15 @@ def build(k0=2.0, level=2, p=1, curved=False, core='pec', ie='PMCHWT', core_ie='
           zs=30 - 30j, cut=True, model=mo.Model):
     """Model of the cut coated sphere (cut False: one shell region, no annulus); model: the class."""
     m = model(k0, [(1, 1)] + [(eps, 1)]*(2 if cut else 1))
-    P, T = oc.octasphere(level)
+    P, T = octasphere(level)
     up = P[T].mean(1)[:, 2] > 0
     mk = (lambda Q, S, f: en.curved(Q, S, p, f)) if curved else (lambda Q, S, f: en.flat(Q, S, p))
     halves = ((T[up], 1), (T[~up], 2)) if cut else ((T, 1),)
     for t, r in halves:
-        m.add(mk(P, t, oc.UNIT), mo.Face('PEN', 0, r, ie))
+        m.add(mk(P, t, unit), mo.Face('PEN', 0, r, ie))
         metal = (mo.Face('PEC', r, -1, core_ie, 0.5) if core == 'pec'
                  else mo.Face('GIBC', r, -1, core_ie, 0.5, law=zs))
-        m.add(mk(rc*P, t, lambda q: rc*oc.UNIT(q)), metal)
+        m.add(mk(rc*P, t, lambda q: rc*unit(q)), metal)
     if cut:
         m.add(mk(*annulus(level, rc), ring_map(level, rc)), mo.Face('PEN', 1, 2, ie))
     return m
