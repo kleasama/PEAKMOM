@@ -533,6 +533,23 @@ class Fill(unittest.TestCase):
             en.fill(Z, S, [K], sl, c, Z2=[A, np.zeros((2, S.N), complex, order='F')])
 
 
+class GramFill(unittest.TestCase):
+    def test_ordering(self):
+        """Gram LU of the RT(1) sphere, 480 unknowns: entries of L + U below 0.7 of the SciPy default ordering
+        (measured 0.57)."""
+        import scipy.sparse.linalg as sl
+
+        import model as mo
+        P, T = icosphere(2)
+        m = mo.Model(1.0, [(1, 1)])
+        m.add(en.flat(P, T, 1), mo.Face('PEC', 0, -1))
+        m.build()
+        G = m._gmat(m.sets[0], m.sets[0], 0)[0]
+        lu = sl.splu(G.real.copy())
+        c = en.Gram(G)._keep
+        self.assertLess(len(c[2]) + len(c[5]), 0.7*(lu.L.nnz + lu.U.nnz))
+
+
 class GramSolve(unittest.TestCase):
     """en.Gram (sparse LU in the engine) against SciPy: solve of one and of several right-hand sides, B kept;
     project Z[rows, off + j] += c (Zm G^-1 X)_j, other rows untouched; any thread count gives the same bits."""

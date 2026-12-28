@@ -2930,7 +2930,7 @@ G_{mn}=\langle\vc f_m,\vc f_n\rangle,\quad X_{mn}=\langle\vc f_m,\hat{\vc n}\tim
 \label{eq:ibcP}
 \end{equation}
 $\mathbf Z\mathrel{+}=c_{sj}\mathbf Z_M\mathbf G^{-1}\mathbf X$; $\mathbf Z_M$: blocks of the RT source $\vc M$ (all four
-operators exact). $\mathbf G$ real, sparse (LU by \code{splu}, cached per mesh; \code{en.Gram}: the engine applies the
+operators exact). $\mathbf G$ real, sparse (LU by \code{splu}, cached per mesh, ordering of $\mathbf G+\mathbf G^T$: 0.57 of the entries of the default at $N=480$; \code{en.Gram}: the engine applies the
 factors in threads, \code{pmb\_gsolve} per right-hand side, \code{pmb\_project} per row); GIBC sides share $\mathbf G^{-1}\mathbf X$. Flat
 $\mathbf G,\mathbf X$: kernel identity terms $i_{4nK}$, $i_{4K}$; curved: Gauss--Legendre $p+8$ on the collapsed
 square (kernel to $10^{-13}$). \code{pmb\_fill} takes $6+6n_2$ coefficients per set pair: 6 for $\mathbf Z$, 6 for each stripe output \code{z2[s]}, $s<n_2$ (same pair calls). \code{far}, \code{fields},
@@ -2957,6 +2957,7 @@ both in one region & rows & row $k$ adds the dense column $\mathbf D\mathbf G^{-
 A partial row or column sum is valid (both steps are linear); the two stripes of one unknown add up.
 Regions without such terms: one call, no stripe. Stripes of 100\,kB against one stripe (flat $p=1$, warm fill, four
 cases, $N=480$ to 1\,080): $\mathbf Z$ equal to $1.4\cdot10^{-15}$; Python peak beside $\mathbf Z$ is 0.05 to 0.16 of $\mathbf Z$ (one stripe: 3 to 5).
+The steps of a closed Stack sheet use column blocks of a quarter stripe: at most 2 stripes beside $\mathbf Z$ (stripes of 1 to 16\,MB).
 \begin{table}[H]
 \centering
 \caption{IBC by row form, $Z_s=150-150i\,\Omega$, far-field error against the series.}\label{tab:ibcrow}
@@ -3101,7 +3102,7 @@ with $\delta\vc E_{a,b}$, $\delta\vc H_{a,b}$ of Eq.~\eqref{eq:npol} ($\delta\vc
 $\delta\vc E=\delta\vc E_a+\delta\vc E_b$, $\delta\vc H=\delta\vc H_a+\delta\vc H_b$. $\hat{\vc n}\times\bar{\vc H}$, $\hat{\vc n}\times\bar{\vc E}$: RT projection
 $G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the missing scalar part of $nL$ is a surface
 curl, no divergence); one more stripe in the same fill (Row stripes). Incident part by quadrature (\code{\_divn}; a triangle nearer to a dipole than its size
-is cut in four until each part is farther than that, \code{\_graded}: $<10^{-7}$ down to 0.01 of an edge): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
+is cut in four until each part is farther than that, \code{\_graded}: $<10^{-7}$ down to 0.01 of an edge; the triangle tables are kept per build): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
 At a rim the field varies over less than $t$ and the mean fields are singular, so Eq.~\eqref{eq:npol} fails there;
 it applies to closed impedance surfaces only (\code{\_closed}, after \code{\_joined}; parts with labels: per part, so a closed film in labelled parts has no term).
 Assembly: one Gram table per triangle (\code{\_tables}), triplets in one array operation (\code{\_triplets}), $G$, $X$, $D$ and
@@ -3211,7 +3212,8 @@ lossy region (status 2).
 \label{sec:gap}
 Every excitation is a \code{Source}. \code{rhs}, \code{fields} and \code{far} take one list of sources; each
 source adds its rows, its field in a region (total field) and the far field of its known currents
-(Table~\ref{tab:sources}). An incident source acts in one region. A port (\code{Port}) has a voltage $V$ and a
+(Table~\ref{tab:sources}). An incident source acts in one region. Its moments with $\vc f$ and with $\hat{\vc n}\times\vc f$ are
+calculated only if a row of the region has a weight for them (\code{\_passes}): EFIE, PMCHWT and PS have no $\hat{\vc n}\times\vc f$ part. A port (\code{Port}) has a voltage $V$ and a
 current $I=\vc c\cdot\vc x$ (\code{current}): $Z_{in}=V/I$, $P_{in}=\tfrac12\Re(VI^*)$, for all ports.
 \begin{table}[H]
 \centering
@@ -3247,6 +3249,9 @@ curved face and its flat pieces, where $w_r$ is that of the other region. The di
 \label{eq:layer}
 \end{equation}
 $s$: chord height of the triangle ($\vc x_{3+l}$: node of edge $l$). So a point nearer than $\delta$ to a piece needs \code{region=r} from the caller.
+Cost: (1) all points in a ball without a surface have the same $w_r$, calculated once per ball (\code{\_balls}); (2) the flat triangles ($n=1$) give the
+same $w_r$ to a point farther than $\delta(1)+\delta(4)$ from them; only the other points use the $4\times4$ pieces. 300 dipoles, 1\,280 curved triangles:
+1 to 95\,ms (all points with all pieces: 1.25\,s; the other work of the EFIE right-hand side: 0.35\,s).
 A given region is compared with \code{Model.region} in \code{rhs} and \code{fields}; an error if they differ. No comparison nearer
 than $\delta$ or with an open boundary. Not checked: the points and the region of \code{fields} (a point in another region gives the
 field of the region-$r$ currents there, not the physical field) and \code{far} of a bounded region.

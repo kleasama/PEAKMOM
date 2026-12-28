@@ -107,13 +107,14 @@
   tests: [bench.model_check, bench.patch_check]
 - id: bench.source
   is: "sources: one list for rhs, fields, far; plane wave, element sets (Dipole), Field; Model.region"
-  val: "dipole to 0.01 of an edge: rhs 4e-9 (n x rows), 1e-7 (closed Stack sheet); given region checked; region refuses the layer of a curved face (eq:layer), an open boundary"
+  val: "dipole to 0.01 of an edge: rhs 4e-9 (n x rows), 1e-7 (closed Stack sheet); given region checked, one winding number per ball; f or n x f only with a row weight; region refuses the layer of a curved face (eq:layer), an open boundary"
   doc: [sec:gap, tab:sources, eq:winding, eq:layer, eq:edgeq]
   src: [benchmark/mom_core/sources.py#Source, benchmark/mom_core/sources.py#Incident, benchmark/mom_core/sources.py#PlaneWave,
         benchmark/mom_core/sources.py#Dipole, benchmark/mom_core/sources.py#Field, benchmark/mom_core/sources.py#frame,
         benchmark/mom_core/sources.py#_incident, benchmark/mom_core/sources.py#_tested_field,
         benchmark/mom_core/core.py#region, benchmark/mom_core/core.py#_regions, benchmark/mom_core/sources.py#_edge_grad,
-        benchmark/mom_core/core.py#_graded, benchmark/mom_core/sources.py#_where]
+        benchmark/mom_core/core.py#_graded, benchmark/mom_core/core.py#_balls, benchmark/mom_core/sources.py#_where,
+        benchmark/mom_core/sources.py#_passes]
   uses: [bench.model, bench.fields]
   tests: [bench.model_check]
   reuse: true
@@ -176,7 +177,7 @@
   tests: [bench.model_check, bench.engine_check]
 - id: bench.stripes
   is: "fill in stripes, Z_M never stored: rows for projected m (Z_M G^-1 X), columns for sheet mean fields"
-  val: "STRIPE 64 MB; peak beside Z 0.05-0.16 Z (stored Z_M, 3-5 Z); Z equal to 1e-15; both terms in one region: row stripes, dense"
+  val: "STRIPE 64 MB; peak beside Z 0.05-0.16 Z (stored Z_M, 3-5 Z); Z equal to 1e-15; closed sheet: blocks of a quarter stripe, 2 stripes; both terms in one region: row stripes, dense"
   doc: [sec:impedance, eq:ibcP, eq:npsheet, tab:stripekind]
   src: [benchmark/mom_core/core.py#fill, benchmark/mom_core/core.py#_stripes, benchmark/mom_core/core.py#_fill_rows, benchmark/mom_core/core.py#_fill_columns,
         benchmark/mom_core/sheets.py#_project, benchmark/mom_core/sheets.py#_npsheet,
@@ -185,7 +186,7 @@
   tests: [bench.model_check, bench.engine_check]
 - id: bench.gram
   is: sparse LU of the real RT Gram applied in engine threads; one right-hand side or stripe row per task
-  val: "2p-CFIE fill 6.0 s (ico 3, p 1, 4 threads); bits equal for any thread count"
+  val: "2p-CFIE fill 6.0 s (ico 3, p 1, 4 threads); bits equal for any thread count; MMD_AT_PLUS_A: L + U 0.57 of COLAMD"
   doc: [sec:impedance, eq:ibcP]
   src: [benchmark/mom_core/engine.py#Gram, benchmark/mom_core/engine.c#pmb_gsolve,
         benchmark/mom_core/engine.c#pmb_project, benchmark/mom_core/core.py#_lu]

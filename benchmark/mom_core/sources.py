@@ -36,7 +36,8 @@ class Source:
 
 class Incident(Source):
     """Known field in one region (region None: Model.region of its points).  Subclasses give field(k, eta, pts)
-    and _tested(m, r, order, nthreads): <f, E>/ETA0, <f, H>, <n x f, E>/ETA0, <n x f, H> (4, ntri, nbf), tri.
+    and _tested(m, r, order, nthreads): <f, E>/ETA0, <f, H>, <n x f, E>/ETA0, <n x f, H> (4, ntri, nbf), tri;
+    zero for the test functions without a row weight in region r (_passes).
     Not in Model.far: far is the field of the surface currents."""
     region = None
 
@@ -70,7 +71,7 @@ class PlaneWave(Incident):
     def _tested(self, m, r, order, nthreads):
         Sr, tri = m._sub(r)
         out = np.zeros((4, Sr.N), complex)
-        for rot in (False, True):
+        for rot in m._passes(r):
             P = en.pw(Sr, m.k[r], self.d, rot, order, nthreads)[:, :, 0]
             out[2*rot], out[2*rot + 1] = P @ self.e/ETA0, P @ (np.cross(self.d, self.e)/m.eta[r])
         return out.reshape(4, len(tri), m.nbf), tri
@@ -120,7 +121,7 @@ class Dipole(Incident):
         pts, mom = np.atleast_2d(self.r0), np.atleast_2d(self.p)
         nc = max(1, en.STRIPE//(160*Sr.N))             # 10 complex values per function and point
         out = np.zeros((4, Sr.N), complex)
-        for rot in (False, True):
+        for rot in m._passes(r):
             E = H = None
             for c0 in range(0, len(pts), nc):
                 q = en.point(Sr, k, pts[c0:c0 + nc], order, nthreads, rot)
@@ -188,6 +189,10 @@ class Excitations:
                 b[ia] -= rj
                 b[ib] -= rm
 
+    def _passes(self, r):
+        """Test functions (False: f, True: n x f) with a row weight in region r."""
+        return [rot for rot in (False, True) if self.wrhs[r][:, 2*rot:2*rot + 2].any()]
+
     def _where(self, src):
         """Region of the incident source src: src.region, or the one region of all its points.  A given region must be
         the region of the points; no check in the layer of a curved face and at an open boundary (_regions)."""
@@ -220,9 +225,10 @@ class Excitations:
             tt = tri[t0:t0 + nc]
             x, f, _, nrm, W, _ = self._at(tt, u, wq)
             E, H = (np.asarray(F, complex).reshape(x.shape) for F in fn(x.reshape(-1, 3)))
-            nf = np.cross(nrm[:, None], f)
-            for i, (g, F, s) in enumerate(((f, E, 1/ETA0), (f, H, 1), (nf, E, 1/ETA0), (nf, H, 1))):
-                out[i, t0:t0 + nc] = np.einsum('tq,taqc,tqc->ta', W, g, F)*s
+            for rot in self._passes(r):
+                g = np.cross(nrm[:, None], f) if rot else f
+                for i, F, s in ((0, E, 1/ETA0), (1, H, 1)):
+                    out[2*rot + i, t0:t0 + nc] = np.einsum('tq,taqc,tqc->ta', W, g, F)*s
         return out, tri
 
     def _edge_grad(self, tri, k, r0):
