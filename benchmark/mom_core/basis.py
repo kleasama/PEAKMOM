@@ -1,7 +1,7 @@
 """Raviart-Thomas bases of degree p on quadratic triangles, by the Piola map, eq:cv-piola."""
 import numpy as np
 
-from geometry import monomial_list, monomials
+from geometry import CORNERS, monomial_list, monomials
 from quad import tri_rule
 
 
@@ -24,10 +24,9 @@ class RT:
         span = [({m: 1.0}, {}) for m in monomial_list(k)] + [({}, {m: 1.0}) for m in monomial_list(k)]
         span += [({(i + 1, k - i): 1.0}, {(i, k - i + 1): 1.0}) for i in range(k + 1)]
         gauss = (np.polynomial.legendre.leggauss(p)[0] + 1)/2
-        v = np.array([[0, 0], [1, 0], [0, 1.0]])
         dof = []
         for l in range(3):
-            a, b = v[(l + 1) % 3], v[(l + 2) % 3]
+            a, b = CORNERS[(l + 1) % 3], CORNERS[(l + 2) % 3]
             nl = np.array([(b - a)[1], -(b - a)[0]])
             dof += [lambda f, x=a + t*(b - a), nl=nl: f(x[None])[0] @ nl for t in gauss]
         x, w = tri_rule(p + 2)

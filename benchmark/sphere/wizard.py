@@ -100,10 +100,10 @@ def views(ls, m, x, grid=41, plane='xz', threads=0, progress=lambda text: None):
     grid x grid plane (nan: near a dipole, series not converged), errors."""
     progress('series')
     ref = ls.reference()
-    th = np.radians(np.linspace(0.0, 180.0, 181))
-    out = dict(theta=np.degrees(th), N=m.N, model=m, rcs=False, unit=None)
-    for name, ph in (('phi0', 0.0), ('phi90', np.pi/2)):
-        rh = np.stack([np.sin(th)*np.cos(ph), np.sin(th)*np.sin(ph), np.cos(th)], 1)
+    th = np.linspace(0.0, 180.0, 181)
+    out = dict(theta=th, N=m.N, model=m, rcs=False, unit=None)
+    for name, ph in (('phi0', 0), ('phi90', 90)):
+        rh = la.mo.polar(th, ph)
         out[name] = (m.far(x, rh, 0, ls.spec['order'], threads), ref.far(rh))
     d, w = la.mo.directions()
     F, Fr = m.far(x, d, 0, ls.spec['order'], threads), ref.far(d)

@@ -29,7 +29,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HE
 import cli
 import engine as en
 import model as mo
-from case import _zin, _zout
+from case import law_in, law_out
 import series as se
 import view
 from geometry import icosphere
@@ -53,7 +53,7 @@ class LayeredSphere:
         self.core = L[-1].get('material')
         if 'sheet' in L[-1] and self.core:
             raise ValueError('sheet: dielectric layers only')
-        z = {i: _zin(a[q]) for i, a in enumerate(L) for q in ('z', 'sheet') if q in a}
+        z = {i: law_in(a[q]) for i, a in enumerate(L) for q in ('z', 'sheet') if q in a}
         self.z = z                                       # face impedance per layer: number, 2 x 2 or Stack
         self.zs = z.get(len(L) - 1, 0) if self.core == 'ibc' else 0
         self.zs = self.zs.zs(self.k0) if isinstance(self.zs, mo.Stack) else self.zs
@@ -114,7 +114,7 @@ class LayeredSphere:
         for i, a in enumerate(L):
             F = self.face(i)
             faces['L%d' % i] = dict(type=F.type, plus=F.plus, minus=F.minus, ie=F.ie, alpha=F.alpha,
-                                    law=_zout(F.law), snap=dict(sphere=[0, 0, 0, a['r']]))
+                                    law=law_out(F.law), snap=dict(sphere=[0, 0, 0, a['r']]))
         regions = [dict(name='r%d' % r, eps=repr(complex(e)), mu=repr(complex(u)))
                    for r, (e, u) in enumerate(self.media)]
         return me.solids({'L%d' % i: a['r']*P[T] for i, a in enumerate(L)},

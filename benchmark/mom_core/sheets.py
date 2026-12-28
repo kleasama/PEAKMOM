@@ -5,7 +5,7 @@ import engine as en
 from engine import IK, INK, K, L, NK, NL
 from media import ETA0, Stack
 
-CSHEET = 1.0          # selection: mean + sheet form if c >= CSHEET (Eq. pairs), else the shielding form
+CSHEET = 1.0          # selection: mean + sheet form if c >= CSHEET (Eq. select), else the shielding form
 CMAP = 1e12           # CFIE, MFIE film: refused at c >= CMAP (digits of the map lost)
 ASHIELD = 3.0         # PS film: refused at |A| or |D| > ASHIELD
 
@@ -60,7 +60,9 @@ def _gstc(h):
 
 
 class Sheets:
-    """Impedance part of Model."""
+    """Impedance part of Model.  Needs: sets, coefficient tables, _gmat, _lu, _triplets, _at (core.py).  Gives: laws
+    (_chain, _zmat, _gamma), rows gram and sheet (ROWS), projected m (_project, mproj), normal polarisation (_npol,
+    _npsheet)."""
 
     def _chain(self, face, deembed=True):
         """Law of a GIBC face as (A, B, C, D, 1) up to a factor (units J, m = M/ETA0), Z/ETA0 = [[A, 1], [1, D]]/C: no
@@ -73,7 +75,7 @@ class Sheets:
         if face.opaque:                                        # each side sees Zs
             Z = self._zs(face)*np.eye(2)
         else:
-            Z = np.asarray(z, complex)*np.ones((2, 2))/ETA0
+            Z = np.asarray(z, complex)/ETA0
         if not np.allclose(Z, Z.T, rtol=1e-12, atol=0):
             raise ValueError('GIBC Z must be symmetric (reciprocal)')
         det = Z[0, 0]*Z[1, 1] - Z[0, 1]**2
@@ -132,9 +134,9 @@ class Sheets:
         M row  D H_a = M + (z12 - z22) n x J,  D = z11 - z12 - z21 + z22; rows over max |coefficient|."""
         if A.ms is not None and r != A.ms[0]:                  # film: rows on side a only
             return
-        z, j = A.zsh, a if A.kind == 'J' else a - 1
-        g = _gstc(z)
-        two, (w, cs, cx) = g[0], g[1 if A.kind == 'J' else 2]
+        j = a if A.kind == 'J' else a - 1
+        two, jrow, mrow = _gstc(A.zsh)
+        w, cs, cx = jrow if A.kind == 'J' else mrow
         self.wrhs[r, a] = [w, 0, 0, 0] if A.kind == 'J' else [0, w, 0, 0]
         for b, B in enumerate(self.sets):
             sb = B.sigma(r)
@@ -178,9 +180,9 @@ class Sheets:
             if A.bc is None:
                 continue
             for C, w, q in [(A, 1.0, 0)] + [(self.sets[j], -cj, 1) for j, cj in A.bc]:
-                R, K, V, ca, cc = self._triplets(A, C, q)
-                on = ca[R] >= self.nset
-                np.add.at(Z, (ca[R[on]], cc[K[on]]), w*V[on])
+                row, col, val, ca, cc = self._triplets(A, C, q)
+                on = ca[row] >= self.nset
+                np.add.at(Z, (ca[row[on]], cc[col[on]]), w*val[on])
 
     def _project(self, Z, Zm, u=None):
         """Z[u] += c Z_M G^-1 X over the sets with a projected m (CFIE, MFIE impedance faces, Eq. ibcP); Z_M:
@@ -206,7 +208,7 @@ class Sheets:
                 X, solve = self._gmat(A, A, 1)[0], self._lu(A).solve
             for j, c in A.npe:
                 Dm, ca, cc = self._gmat(A, self.sets[j], 2)
-                nb = max(1, en.STRIPE//(16*len(ca)))
+                nb = max(1, en.STRIPE//(16*len(ca)))           # 16: bytes of a complex
                 for c0 in range(0, len(cc), nb):
                     P = X @ solve(Dm[:, c0:c0 + nb].toarray())
                     P *= -(c/(1j*self.k0))                     # in place: no temporaries of the stripe
@@ -243,33 +245,36 @@ class Sheets:
             assert np.array_equal(ib - B.off, ia - A.off)
             (za, det, one, zb, z12), (e, h) = A.zsh, A.nps                      # Z11, det Z, 1, Z22, Z12 times C
             za, zb, ik = za - z12, zb - z12, 1j*self.k0
-            s, t = max(abs(za + zb), abs(det), abs(za)), max(abs(za + zb), abs(one), abs(zb))   # row scales of _gstc
+            # row scales of _gstc to rounding: not bit-equal, do not merge
+            s, t = max(abs(za + zb), abs(det), abs(za)), max(abs(za + zb), abs(one), abs(zb))
             c = ((zb*e[0] - za*e[1])/(-ik*s), det*(h[0] + h[1])/(ik*s),         # J row: delta E, n x delta H
                  one*(e[0] + e[1])/(-ik*t), (za*h[0] - zb*h[1])/(-ik*t))        # M row: n x delta E, delta H
             A.ops = (ia, ib, self._lu(A).solve, X, D, [((v[0] + v[1])/2, (v[0] - v[1])/2) for v in c])
         return A.ops
 
-    def _npsheet(self, Z, a, st=None, u=None, rmap=None):
+    def _npsheet_direct(self, Z, a):
+        """The j, m terms of _npsheet (mean currents), once per fill: column blocks of a quarter of STRIPE bytes."""
+        ia, ib, solve, X, D, (jj, jm, mj, mm) = self._npops(a)         # (mean, half difference) weights
+        nb = max(1, en.STRIPE//(64*len(ia)))
+        for c0 in range(0, len(ia), nb):
+            c = slice(c0, c0 + nb)
+            Dc = D[:, c].toarray()
+            XD = X @ solve(Dc)
+            Z[np.ix_(ia, ia[c])] += jj[0]*Dc
+            Z[np.ix_(ia, ib[c])] += jm[0]*XD
+            Z[np.ix_(ib, ia[c])] += mj[0]*XD
+            Z[np.ix_(ib, ib[c])] += mm[0]*Dc
+
+    def _npsheet(self, Z, a, st, u, rmap=None):
         """Normal-polarisation rows of a closed Stack sheet in the open form (J set a, M set a + 1; rows of
         _rows_sheet), Eq. (npsheet).  Side currents from the mean scattered fields (rows <n x t, H>,
         -<n x t, E>): Delta = J1 - J2 = 2 n x H, Sigma = m1 - m2 = -2 n x E/ETA0 by RT projection G^-1;
         per weight pair (mean, half difference) of _npops: De = D (mean j + dif Delta), Dm = D (mean m + dif Sigma);
-        J row + De + X G^-1 Dm, M row + X G^-1 De + Dm.  st: stripe of the mean fields: the Delta, Sigma terms;
-        None: the j, m terms (once).  Column stripe (rmap: row of st of each unknown; u: its columns of Z): G^-1
-        acts on the columns, sparse.  Row stripe (rows u of Z): the columns of D G^-1 of these rows, dense.
-        Column blocks of at most a quarter of STRIPE bytes (four temporaries)."""
+        J row + De + X G^-1 Dm, M row + X G^-1 De + Dm.  Here the Delta, Sigma terms of the stripe st of the mean
+        fields; the j, m terms: _npsheet_direct.  Column stripe (rmap: row of st of each unknown; u: its columns
+        of Z): G^-1 acts on the columns, sparse.  Row stripe (rows u of Z): the columns of D G^-1 of these rows,
+        dense.  Column blocks of at most a quarter of STRIPE bytes (four temporaries)."""
         ia, ib, solve, X, D, (jj, jm, mj, mm) = self._npops(a)         # (mean, half difference) weights
-        nb = max(1, en.STRIPE//(64*len(ia)))
-        if st is None:
-            for c0 in range(0, len(ia), nb):
-                c = slice(c0, c0 + nb)
-                Dc = D[:, c].toarray()
-                XD = X @ solve(Dc)
-                Z[np.ix_(ia, ia[c])] += jj[0]*Dc
-                Z[np.ix_(ia, ib[c])] += jm[0]*XD
-                Z[np.ix_(ib, ia[c])] += mj[0]*XD
-                Z[np.ix_(ib, ib[c])] += mm[0]*Dc
-            return
         for rows, (wd, wx), (rd, rx) in ((ia, (jj[1], mj[1]), (ia, ib)), (ib, (mm[1], jm[1]), (ib, ia))):
             if rmap is not None:
                 nq = max(1, en.STRIPE//(64*len(rows)))         # temporaries: a quarter of a stripe each

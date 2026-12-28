@@ -77,11 +77,6 @@ def case(n=160, p=1, radome=None, nr=10, k=K):
     return me.solids(solids(radome), dict(k0=k, p=p, n=n, regions=regions, faces=faces, ports=ports))
 
 
-def cut(theta, phi):
-    th, ph = np.radians(theta), np.radians(phi)
-    return np.stack([np.sin(th)*np.cos(ph), np.sin(th)*np.sin(ph), np.cos(th)*np.ones_like(ph)], -1)
-
-
 def loaded(Y, load=None):
     """Reflector under its load [ohm] (None: shorted), 1 V at the driven port: reflector gap voltage v2, Z_in
     (Eq. yagiload) from the port admittance Y."""
@@ -114,10 +109,10 @@ def run(n=160, p=1, load=None, radome=None, order=0, threads=0, ref=True, nr=10,
     if gain:
         pin = 0.5*np.real(1/zin)
         rhat, w = mo.directions(24)
-        U = lambda d: (np.abs(m.far(x, d, 0, order, threads))**2).sum(1)/(2*mo.ETA0)
+        U = lambda d: m.intensity(x, d, 0, order, threads)
         prad = w @ U(rhat) + 0.5*abs(Y[1, 0] + v2*Y[1, 1])**2*complex(load or 0).real
         phi = np.linspace(-180, 180, 361)
-        g = dict(H=4*np.pi*U(cut(90, phi))/pin, E=4*np.pi*U(cut(90 - phi, 0))/pin)      # angle from +x (endfire)
+        g = {c: 4*np.pi*U(mo.polar(*a))/pin for c, a in (('H', (90, phi)), ('E', (90 - phi, 0)))}  # from +x (endfire)
         r.update(phi=phi, gain=g, g_end=10*np.log10(g['H'][180]), fb=10*np.log10(g['H'][180]/g['H'][0]),
                  power=prad/pin)
     t.append(time.perf_counter())

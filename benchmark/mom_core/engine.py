@@ -1,6 +1,9 @@
 """Python side of the C engine (engine.c, lib/peakmom_bench): surfaces, fill, plane-wave moments, far and
 near fields.  The engine calls the library entries in threads; Python only orchestrates.  e^{-iwt}.
 
+Ownership: Python makes and frees all arrays, C keeps no pointer after a call.  A struct holds addresses only: the
+object that made it holds the arrays (Surface._a, Gram._keep, keep of fill).  Outputs are written in place.
+
     S = flat(P, T, p) or curved(P, T, p, project, mid)
     block(Z, T, S, k, L=c, K=c, ...)      Z[rows of T, columns of S] += sum c B
     solve(Z, b)                            x of Z x = b, LU in place of Z
@@ -21,28 +24,31 @@ except ImportError:                                # pragma: no cover
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, os.pardir, os.pardir, 'kernel'), HERE]
 import peakmom as pm
+from basis import RT as RefRT
+from geometry import NODES6, Mesh
 from rt import RT, edge_dof, nodes, physical
 
 _P, _I, _D, _L = ct.c_void_p, ct.c_int, ct.c_double, ct.c_long
 OPS = dict(L=1, nL=2, K=4, nK=8)
 L, NL, K, NK, IK, INK = range(6)      # coefficient columns of fill
-STRIPE = 64 << 20     # bytes of a row stripe of the second matrix in Model.fill (peak memory beside Z)
-# reference nodes of the curved tables (barycentric numerators over p): vertices, edges, interior
+STRIPE = 64 << 20     # bytes of a stripe or work block of the model (memory beside Z); sets the last bits of Z
+# reference nodes of the curved tables (barycentric numerators over p): vertices, edges, interior; the nodes of
+# rt.nodes to rounding: not bit-equal, do not merge
 ABC = {1: [(1, 0, 0), (0, 1, 0), (0, 0, 1)],
        2: [(2, 0, 0), (0, 2, 0), (0, 0, 2), (0, 1, 1), (1, 0, 1), (1, 1, 0)],
        3: [(3, 0, 0), (0, 3, 0), (0, 0, 3), (0, 2, 1), (0, 1, 2), (1, 0, 2), (2, 0, 1), (2, 1, 0), (1, 2, 0),
            (1, 1, 1)]}
 
 
-class _Lib(ct.Structure):
+class _Lib(ct.Structure):          # pmb_lib
     _fields_ = [(n, _P) for n in ('pair', 'cpair', 'point', 'cpoint', 'pw', 'cpw')]
 
 
-class _Slots(ct.Structure):
-    _fields_ = [('n', _I), ('tri', _P), ('cls', _P), ('dof', _P)]
+class _Slots(ct.Structure):        # pmb_slots
+    _fields_ = [('n', _I), ('tri', _P), ('cset', _P), ('dof', _P)]
 
 
-class _Surf(ct.Structure):
+class _Surf(ct.Structure):         # pmb_surf
     _fields_ = [('nt', _I), ('curved', _I), ('fam', _I), ('p', _I), ('nbf', _I), ('x', _P), ('tab', _P),
                 ('dof', _P)]
 
@@ -197,7 +203,10 @@ def scatter(out, dof, v, off=0):
 
 class Surface:
     """Triangles of one interface: nodes x, tables tab, signed unknowns dof (nt, nbf), N unknowns; extra
-    (tri, dof): further unknowns of junction functions (Model only; the other calls take dof)."""
+    (tri, dof): further unknowns of junction functions (Model only; the other calls take dof).
+    Set by flat and curved (None on the identity surfaces of Model): points P, corners T; edge, flux of the edge
+    unknowns (unknowns); flat: vertices V, normals n, area; curved: mesh (geometry.Mesh)."""
+    P = T = edge = flux = V = n = area = mesh = None
 
     def __init__(self, x, tab, dof, N, p, curved, fam=0, extra=None):
         self._a = (np.ascontiguousarray(x, np.float64), None if tab is None else np.ascontiguousarray(tab, np.float64),
@@ -239,15 +248,13 @@ def unknowns(T, P, p, curved):
 
 def curved_tables(p):
     """Reference tables of RT(p) for the curved entries: fh (nbf, M, 2), dh (nbf, M) as one array."""
-    from basis import RT as CRT
-    val, div = CRT(p).eval(np.array([(b, c) for _, b, c in ABC[p]])/p)
+    val, div = RefRT(p).eval(np.array([(b, c) for _, b, c in ABC[p]])/p)
     return np.ascontiguousarray(val), np.ascontiguousarray(div)
 
 
 def curved(P, T, p=1, project=None, mid=None):
     """6-node triangles: mid nodes project((a + b)/2), or mid (nt, 3, 3) (edge l opposite vertex l), else
     flat; RT(p) by Piola."""
-    from geometry import NODES6, Mesh
     mesh = Mesh(np.asarray(P, np.float64), np.asarray(T), project, mid)
     x = np.concatenate([mesh.V, mesh.y(np.arange(mesh.nt), NODES6[3:])], 1)       # (nt, 6, 3)
     dof, N, extra, edge, flux = unknowns(T, P, p, True)
@@ -277,23 +284,24 @@ def block(Z, T, S, k, order=0, r0=0, c0=0, iK=0, inK=0, nthreads=0, **coef):
 
 
 def fill(Z, S, k, slots, coef, order=0, nthreads=0, Z2=None, rows=None, rmap=None, cols=None, cmap=None):
-    """Region fill: Z += blocks of every region r at k[r] over its slots (tri, cls, dof (n, nbf)) sorted
-    by triangle, with coef (nreg, ncls, ncls, 6 + 6 n2) for L, nL, K, nK, i4K, i4nK into Z, then into each
-    Z2[s] (Z2: one array or a list of n2; same pair calls).  rows, cols (nreg, 2): row and source triangle
-    groups [g0, g1) per region (None: all).  rmap, cmap (N,): row and column of Z2 of each unknown, < 0: none
-    (None: identity); Z2 are then row or column stripes.  Returns (pair s, assembly s)."""
+    """Region fill: Z += blocks of every region r at k[r] over its slots (tri, cset, dof (n, nbf)) sorted
+    by triangle (cset: number of the current set), with coef (nreg, ncset, ncset, 6 + 6 n2) for L, nL, K, nK,
+    i4K, i4nK into Z, then into each Z2[s] (stripe outputs: one array or a list of n2; same pair calls).
+    rows, cols (nreg, 2): row and source triangle groups [g0, g1) per region (None: all).  rmap, cmap (N,): row
+    and column of Z2 of each unknown, < 0: none (None: identity); Z2 are then row or column stripes.
+    Returns (pair s, assembly s)."""
     Z2 = [] if Z2 is None else [Z2] if isinstance(Z2, np.ndarray) else list(Z2)
     keep = [[np.ascontiguousarray(a, np.int32) for a in sl] for sl in slots]
     arr = (_Slots*len(slots))(*[_Slots(len(t), *map(_ptr, (t, c, d))) for t, c, d in keep])
     kk = np.ascontiguousarray(np.stack([np.real(k), np.imag(k)], 1), np.float64)
     cf = np.asarray(coef, complex)
     _need(len(k) == len(slots) and cf.ndim == 4 and cf.shape == (len(slots), cf.shape[1], cf.shape[1], 6 + 6*len(Z2)),
-          'k (nreg), coef (nreg, ncls, ncls, 6 for Z and for each Z2)')
+          'k (nreg), coef (nreg, ncset, ncset, 6 for Z and for each Z2)')
     N = 0
     for t, c, d in keep:
-        _need(t.shape == c.shape == (len(d),) and d.shape == (len(t), S.nbf), 'slots: tri (n), cls (n), dof (n, nbf)')
+        _need(t.shape == c.shape == (len(d),) and d.shape == (len(t), S.nbf), 'slots: tri (n), cset (n), dof (n, nbf)')
         _index('slots: tri', t, S.nt)
-        _index('slots: cls', c, cf.shape[1])
+        _index('slots: cset', c, cf.shape[1])
         N = max(N, int(d.max(initial=0)), -int(d.min(initial=0)))
     _mat('Z', Z, N, N)
     need = []
@@ -321,7 +329,7 @@ def fill(Z, S, k, slots, coef, order=0, nthreads=0, Z2=None, rows=None, rmap=Non
     return tuple(sec)
 
 
-class _Lu(ct.Structure):
+class _Lu(ct.Structure):           # pmb_lu
     _fields_ = [('n', _I)] + [(n, _P) for n in ('lp', 'li', 'lx', 'up', 'ui', 'ux', 'ud', 'pr', 'pc')]
 
 
