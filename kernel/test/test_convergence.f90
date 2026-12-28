@@ -16,8 +16,8 @@ program test_convergence
   use pm_moments, only: pm_mom_point, pm_mom_pw
   use pm_api, only: peakmom_eval_tested_pair
   use pm_compose, only: pm_family, pm_family_rwg
-  use test_common, only: bound, cls, vt, partner, nodes, check, blocks, moments, opts, &
-       tri, rel, area, run_checks
+  use test_common, only: check, check_lt, bound, cls, vt, partner, nodes, blocks, &
+       moments, opts, tri, rel, area, run_checks
 
   implicit none
 
@@ -98,9 +98,9 @@ contains
     call moments_vt(partner(c), (2.4_dp, 0.0_dp), 1, 0, m1, st(1), 1.0_dp)
     call moments_vt(partner(c), (2.4_dp, 0.0_dp), 2, 0, m2, st(2), 2.0_dp)
     call moments_vt(partner(c), (2.4_dp, 0.0_dp), 3, 0, m3, st(3), 3.0_dp)
-    call check(all(st.eq.0) .and. max(change(contract(3, m3), m2), &
-         change(contract(2, m2), m1)).le.1.0e-9_dp, c//' pair, k = 2.4: A, B, C, D '// &
-         'of orders 1, 2 contracted from 2, 3')
+    call check_lt(max(change(contract(3, m3), m2), change(contract(2, m2), m1)), &
+         1.0e-9_dp, c//' pair, k = 2.4: A, B, C, D of orders 1, 2 contracted from 2, 3', &
+         sum(st))
 
 ! Finished
     return
@@ -129,8 +129,8 @@ contains
            maxval(abs(y2(:, :, f))), maxval(abs(matmul(shrink(2), y2(:, :, f)) - &
            y1(:, :, f)))/maxval(abs(y1(:, :, f))))
     end do
-    call check(all(st.eq.0) .and. e.le.1.0e-9_dp, 'S, S'', grad S and the plane-wave '// &
-         'moments of orders 1 and 2 contracted from orders 2 and 3')
+    call check_lt(e, 1.0e-9_dp, 'S, S'', grad S and the plane-wave moments of orders '// &
+         '1 and 2 contracted from orders 2 and 3', sum(st))
 
 ! Finished
     return
@@ -152,15 +152,13 @@ contains
     complex(c_double_complex) :: r(3, 3, 8), x(3, 3, 8)
     real(dp) :: e
     integer :: i, st, st2
-    logical :: ok
 
     do i = 1, size(cls)
       call moments_vt(partner(trim(cls(i))), k, 1, 32, r, st, -1.0_dp)
       call moments_vt(partner(trim(cls(i))), k, 1, 0, x, st2, -2.0_dp)
       e = change(x, r)
-      ok = st.eq.0 .and. st2.eq.0 .and. e.le.bound
-      call check(ok, trim(cls(i))//' pair, k = '//what//': default orders within '// &
-           '1e-6 of order 32')
+      call check_lt(e, bound, trim(cls(i))//' pair, k = '//what//': default orders '// &
+           'within 1e-6 of order 32', st + st2)
     end do
 
 ! Finished
@@ -195,8 +193,8 @@ contains
              r(1:m, 1:m, fam(1, f):fam(2, f))))/ &
              maxval(abs(r(1:m, 1:m, fam(1, f):fam(2, f)))))
       end do
-      call check(st.eq.0 .and. st2.eq.0 .and. e.le.0.1_dp*bound, 'far pair at '// &
-           'order '//achar(48 + p)//': default degrees within 1e-7 of order 32')
+      call check_lt(e, 0.1_dp*bound, 'far pair at order '//achar(48 + p)// &
+           ': default degrees within 1e-7 of order 32', st + st2)
     end do
 
 ! Finished
@@ -240,8 +238,7 @@ contains
       end do
       e = max(e, maxval(abs(a - m(1:3, 1:3, 1)))/maxval(abs(a)))
     end do
-    call check(sr.eq.0 .and. e.le.1.0e-12_dp, &
-         'far pair, forced order n: rule of degree n')
+    call check_lt(e, 1.0e-12_dp, 'far pair, forced order n: rule of degree n', sr)
     call moments(vt, v, 1, k, 15, 2, m, st)
     call moments(vt, v, 1, k, 15, 32, m2, sr)
     e = 0
@@ -250,8 +247,8 @@ contains
            m2(1:3, 1:3, fam(1, l):fam(2, l))))/ &
            maxval(abs(m2(1:3, 1:3, fam(1, l):fam(2, l)))))
     end do
-    call check(st + sr.eq.0 .and. e.le.0.02_dp, &
-         'far pair, order 2 against 32: A, B, C and D within 2 per cent')
+    call check_lt(e, 0.02_dp, 'far pair, order 2 against 32: A, B, C and D within 2 '// &
+         'per cent', st + sr)
 
 ! Finished
     return
@@ -288,10 +285,9 @@ contains
       sr = sr + st
       ep(i) = maxval(abs(s(1:3, 1, i) - s(1:3, 1, 3)))/maxval(abs(s(1:3, 1, 3)))
     end do
-    call check(sr.eq.0 .and. maxval(e(:, 1)).le.1.0e-14_dp .and. &
-         minval(e(:, 2)).gt.1.0e-14_dp, &
-         'near pair: default order 12')
-    call check(ep(1).le.1.0e-14_dp .and. ep(2).gt.1.0e-14_dp, 'point: default order 12')
+    call check_lt(maxval(e(:, 1)), 1.0e-14_dp, 'near pair: default order 12', sr, &
+         minval(e(:, 2)).gt.1.0e-14_dp)
+    call check_lt(ep(1), 1.0e-14_dp, 'point: default order 12', also=ep(2).gt.1.0e-14_dp)
 
 ! Finished
     return
@@ -328,9 +324,8 @@ contains
       a = a + matmul(y(1:3, 1:3, 1), transpose(b(:, :, i)))
       c = c + matmul(y(1:3, 1:3, 5), transpose(b(:, :, i)))
     end do
-    call check(st.eq.0 .and. max(maxval(abs(a - x(1:3, 1:3, 1))), &
-         maxval(abs(c - x(1:3, 1:3, 5)))/abs(k)).le.0.1_dp*bound* &
-         maxval(abs(a)), 'near pair, k = 24: sum over 4 sub-triangles')
+    call check_lt([abs(a - x(1:3, 1:3, 1)), abs(c - x(1:3, 1:3, 5))/abs(k)], &
+         0.1_dp*bound*maxval(abs(a)), 'near pair, k = 24: sum over 4 sub-triangles', st)
 
 ! Finished
     return
@@ -339,8 +334,8 @@ contains
 
 !=========================================================================================
 ! The small triangle facing an edge of the equilateral triangle at gap/d 0.24 + j ulp,
-! j = -6, -2, 2, 6, k d 0.3, order 2: A within
-! 1e-6 of the reference of reference.py at gap/d 0.24, converged to 1e-14.
+! j = -6, -2, 2, 6, k d 0.3, order 2: A within 1e-6 of the
+! reference of reference.py at gap/d 0.24, converged to 1e-14.
 
   subroutine near_plateau()
     implicit none
@@ -380,19 +375,17 @@ contains
          1.9824120729730525e-07_dp]
     complex(dp), parameter :: a0(6, 6) = reshape(cmplx(r(1:71:2), r(2:72:2), dp), [6, 6])
     complex(dp) :: a(10, 10, 8)
-    real(dp) :: g
-    integer :: i, st
-    logical :: ok
+    real(dp) :: g, e(4)
+    integer :: j, st(4)
 
-    ok = .true.
-    do i = -6, 6, 4
-      g = 0.24_dp + i*2.0_dp**(-55)
+    do j = 1, 4
+      g = 0.24_dp + (4*j - 10)*2.0_dp**(-55)
       call moments(t, [0.49_dp, -(g + h), 0.0_dp, 0.51_dp, -(g + h), 0.0_dp, 0.5_dp, -g, &
-           0.0_dp], 2, (0.3_dp, 0.0_dp), 1, 0, a, st)
-      ok = ok .and. st.eq.0 .and. rel([a(1:6, 1:6, 1)], [a0]).le.bound
+           0.0_dp], 2, (0.3_dp, 0.0_dp), 1, 0, a, st(j))
+      e(j) = rel([a(1:6, 1:6, 1)], [a0])
     end do
-    call check(ok, 'small triangle facing an edge at gap/d 0.24 + j ulp: A within '// &
-         '1e-6 of the reference')
+    call check_lt(e, bound, 'small triangle facing an edge at gap/d 0.24 + j ulp: A '// &
+         'within 1e-6 of the reference', sum(st))
 
 ! Finished
     return
@@ -410,7 +403,7 @@ contains
 
 ! Local variables
     real(dp), parameter :: k = 0.01_dp
-    complex(dp) :: a(10, 10, 8), a0(10, 10, 8)
+    complex(dp) :: a(10, 10, 8), a0(10, 10, 8), x(3, 3), y(3, 3)
     real(dp) :: v(9), w(3, 3), d, s
     integer :: i, st, st0
 
@@ -423,13 +416,11 @@ contains
       w = area(vt)*area(v)/(9*pi4)
       d = reach(v)
       s = 1.0e-9_dp*maxval(abs(a(1:3, 1:3, 1)))
-      call check(st.eq.0 .and. st0.eq.0 .and. &
-           all(a(1:3, 1:3, 1)%im.le.k*w + s .and. &
-           a(1:3, 1:3, 1)%im.ge.(1 - (k*d)**2/6)*k*w - s) .and. &
-           all(a(1:3, 1:3, 1)%re - a0(1:3, 1:3, 1)%re.le.s .and. &
-           a(1:3, 1:3, 1)%re - a0(1:3, 1:3, 1)%re.ge.-k**2*d/2*w - s), &
-           trim(cls(i))//' pair, k = 0.01: Im A/k and Re A - A(0) within their '// &
-           'static-limit bounds')
+      x = a(1:3, 1:3, 1)
+      y = a(1:3, 1:3, 1) - a0(1:3, 1:3, 1)
+      call check_lt([x%im - k*w, (1 - (k*d)**2/6)*k*w - x%im, y%re, -k**2*d/2*w - y%re], &
+           s, trim(cls(i))//' pair, k = 0.01: Im A/k and Re A - A(0) within their '// &
+           'static-limit bounds', st + st0)
     end do
 
 ! Finished
@@ -463,9 +454,9 @@ contains
         b(j, :) = area(v)/3*area(vt)*(sum(abs(h)) + abs(h(j)))/(36*pi4)
       end do
       d = reach(v)
-      call check(st.eq.0 .and. all(abs(c(1:3, 1:3, 5)%im/k**3 - c0).le. &
-           (k*d)**2/10*b + 1.0e-9_dp*maxval(abs(c(1:3, 1:3, 5)))/k**3), &
-           trim(cls(off(i)))//' pair, k = 0.1: Im C/k^3 within its static-limit bound')
+      b = (k*d)**2/10*b + 1.0e-9_dp*maxval(abs(c(1:3, 1:3, 5)))/k**3
+      call check_lt([abs(c(1:3, 1:3, 5)%im/k**3 - c0)/b], 1.0_dp, trim(cls(off(i)))// &
+           ' pair, k = 0.1: Im C/k^3 within its static-limit bound', st)
     end do
 
 ! Finished
@@ -505,9 +496,9 @@ contains
                max(maxval(abs(z(:, :, l))), maxval(abs(z(:, :, 1)))))
         end do
       end do
-      call check(ok .and. e.le.1.0e-13_dp, 'every pair class, k = 2 '// &
+      call check_lt(e, 1.0e-13_dp, 'every pair class, k = 2 '// &
            merge('+', '-', ks(j)%im.gt.0)//' 20i: A, B, C, D and the RWG blocks at '// &
-           '-conj k conjugate')
+           '-conj k conjugate', also=ok)
     end do
 
 ! Finished
@@ -537,9 +528,9 @@ contains
         s = min(s, maxval(abs(y(:, :, f))))
         e = max(e, maxval(abs(y(:, :, f) - conjg(u(:, :, f))))/maxval(abs(y(:, :, f))))
       end do
-      call check(st.eq.0 .and. st2.eq.0 .and. s.gt.0 .and. e.le.1.0e-13_dp, 'k = 2 '// &
-           merge('+', '-', ks(j)%im.gt.0)//' 20i: S, S'', grad S and the plane-wave '// &
-           'moments at -conj k conjugate')
+      call check_lt(e, 1.0e-13_dp, 'k = 2 '//merge('+', '-', ks(j)%im.gt.0)// &
+           ' 20i: S, S'', grad S and the plane-wave moments at -conj k conjugate', st + &
+           st2, s.gt.0)
     end do
 
 ! Finished
@@ -590,9 +581,9 @@ contains
         e = max(e, maxval(abs(z(ct, cs, l) - zb(:, :, l)))/ &
              max(maxval(abs(zb(:, :, l))), maxval(abs(zb(:, :, 1)))))
       end do
-      call check(all(st.eq.0) .and. e.le.bound, trim(cls(i))//' pair, order-'// &
-           achar(48 + p)//' tables of 20 and 13 functions: L and K reciprocal, the '// &
-           'RWG columns equal the built-in blocks')
+      call check_lt(e, bound, trim(cls(i))//' pair, order-'//achar(48 + p)// &
+           ' tables of 20 and 13 functions: L and K reciprocal, the RWG columns '// &
+           'equal the built-in blocks', sum(st))
     end do
 
 ! Finished

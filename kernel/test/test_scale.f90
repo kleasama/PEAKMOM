@@ -9,8 +9,8 @@ program test_scale
   use pm_kinds, only: dp
 ! Interfaces
   use pm_moments, only: pm_mom_point, pm_mom_pw
-  use test_common, only: bound, cls, vt, partner, tri, rel, check, blocks, moments, &
-       opts, run_checks
+  use test_common, only: check, check_lt, bound, cls, vt, partner, tri, rel, blocks, &
+       moments, opts, run_checks
 
   implicit none
 
@@ -49,10 +49,9 @@ contains
       vc = partner('self')
       call moments(vt, vc, 1, (80.0_dp, 0.0_dp), 1, 0, x, st)
       call moments(vt, vc, 1, (80.0_dp, 0.0_dp), 1, 32, y, st2)
-      call check(st.eq.0 .and. st2.eq.0 .and. &
-           rel([x(1:3, 1:3, 1)], [y(1:3, 1:3, 1)]).le.bound, &
+      call check_lt(rel([x(1:3, 1:3, 1)], [y(1:3, 1:3, 1)]), bound, &
            'self pair, vertices rotated, at k diam = 97: the default orders agree '// &
-           'with order 32')
+           'with order 32', st + st2)
     case ('similar')
       do i = 1, size(cls)
         call similar_pair(partner(trim(cls(i))), trim(cls(i)))
@@ -90,9 +89,10 @@ contains
       z(:, :, :, j) = j
       st(j) = blocks(x, x, (2.0_dp, 0.0_dp), 1, 1, 15, 0, z(:, :, :, j), r)
     end do
-    call check(all(st.eq.0) .and. maxval(abs(z(:, :, :, 1:4) - &
-         spread(z(:, :, :, 0), 4, 4))).le.1.0e-13_dp*maxval(abs(z(:, :, :, 0))), &
-         'right isosceles self pair turned in its plane: the blocks of the unturned pair')
+    call check_lt([abs(z(:, :, :, 1:4) - spread(z(:, :, :, 0), 4, 4))], &
+         1.0e-13_dp*maxval(abs(z(:, :, :, 0))), &
+         'right isosceles self pair turned in its plane: the blocks of the unturned '// &
+         'pair', sum(st))
 
 ! Finished
     return
@@ -114,11 +114,11 @@ contains
 ! Local variables
     complex(dp) :: x(10, 10, 8, 2), k
     complex(c_double_complex) :: z(3, 3, 4, 2)
-    real(dp) :: r(3, 3, 2, 2), xt(9), xs(9), s, f, e, ez, tm
+    real(dp) :: r(3, 3, 2, 2), xt(9), xs(9), s, f, e, ez
     integer :: st(2), sb(2), ik, is, j, l, sc(8)
+    character(len=:), allocatable :: label
 
     sc = [3, 2, 2, 2, 2, 2, 2, 2]
-    tm = ulp
     do ik = 1, 2
       do is = 1, 2
         s = merge(1.0e-6_dp, 1.0e6_dp, is.eq.1)
@@ -140,12 +140,12 @@ contains
         end do
         ez = max(maxval(abs(z(:, :, :, 2)/s**2 - z(:, :, :, 1))), &
              maxval(abs(r(:, :, :, 2)/s**2 - r(:, :, :, 1))))
-        call check(all(st.eq.0) .and. all(sb.eq.0) .and. &
-             e.le.tm*maxval(abs(x(1:6, 1:6, 1, 1))) .and. &
-             ez.le.ulp*max(maxval(abs(z(:, :, :, 1))), maxval(abs(r(:, :, :, 1)))), &
-             'moments and blocks of the '//what//' pair under x -> s (R x + t), k -> '// &
-             'k/s, s = '//trim(merge('1e-6', '1e6 ', is.eq.1))//', k = '// &
-             trim(merge('2       ', '2 - 0.4i', ik.eq.1)))
+        label = ' of the '//what//' pair under x -> s (R x + t), k -> k/s, s = '// &
+             trim(merge('1e-6', '1e6 ', is.eq.1))//', k = '// &
+             trim(merge('2       ', '2 - 0.4i', ik.eq.1))
+        call check_lt(e/maxval(abs(x(1:6, 1:6, 1, 1))), ulp, 'moments'//label, sum(st))
+        call check_lt(ez/max(maxval(abs(z(:, :, :, 1))), maxval(abs(r(:, :, :, 1)))), &
+             ulp, 'blocks'//label, sum(sb))
       end do
     end do
 
@@ -186,10 +186,9 @@ contains
         g = reshape(matmul(rot, reshape(gs(:, :, :, 1), [3, 12])), [3, 6, 2])
         e = max(rel([sv(:, :, 2)/s], [sv(:, :, 1)]), rel([sp(:, :, 2)], [sp(:, :, 1)]), &
              rel([gs(:, :, :, 2)], [g]))
-        call check(all(st.eq.0) .and. e.le.ulp, &
-             'point potentials under x -> s (R x + t), k -> k/s, s = '// &
-             trim(merge('1e-6', '1e6 ', is.eq.1))//', k = '// &
-             trim(merge('2       ', '2 - 0.4i', ik.eq.1)))
+        call check_lt(e, ulp, 'point potentials under x -> s (R x + t), k -> k/s, s '// &
+             '= '//trim(merge('1e-6', '1e6 ', is.eq.1))//', k = '// &
+             trim(merge('2       ', '2 - 0.4i', ik.eq.1)), sum(st))
       end do
     end do
 
@@ -224,10 +223,9 @@ contains
                merge(u, matmul(rot, u), j.eq.1), opts(0), pw(:, :, j), st(j))
         end do
         e = rel([pw(:, :, 2)/s**2], [ph*pw(:, :, 1)])
-        call check(all(st.eq.0) .and. e.le.ulp, &
-             'plane-wave moments under x -> s (R x + t), k -> k/s, s = '// &
-             trim(merge('1e-6', '1e6 ', is.eq.1))//', k = '// &
-             trim(merge('2       ', '2 - 0.4i', ik.eq.1)))
+        call check_lt(e, ulp, 'plane-wave moments under x -> s (R x + t), k -> k/s, '// &
+             's = '//trim(merge('1e-6', '1e6 ', is.eq.1))//', k = '// &
+             trim(merge('2       ', '2 - 0.4i', ik.eq.1)), sum(st))
       end do
     end do
 

@@ -2,7 +2,7 @@
 - id: test.curved
   is: curved pair entry; flat = planar; prototype literals; reciprocity; scale; classes; status
   doc: [sec:cv-port]
-  src: [kernel/test/test_curved.f90]
+  src: [kernel/test/test_curved.f90, kernel/test/test_curved_data.f90]
   uses: [test.common, curved.entry, curved.far, curved.touch, curved.near.outer, curved.range,
          val.curved.ref]
 - id: test.curvedcb
