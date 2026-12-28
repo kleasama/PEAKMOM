@@ -25,7 +25,8 @@ import layered
 import model as mo
 from geometry import icosphere
 
-TMP = tempfile.mkdtemp()
+FOLDER = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)        # goes at exit
+TMP = FOLDER.name
 
 
 def again(m, gaps=(), names=None):
@@ -178,20 +179,20 @@ class Network(unittest.TestCase):
         Yl = self.m.network(self.ports, self.Z.copy(order='F'), self.case.loads())
         self.assertLess(abs(Yl[0, 0] - (Y[0, 0] - Y[0, 1]*Y[1, 0]/(Y[1, 1] + 1/zl))), 1e-10*abs(Y[0, 0]))
         S = mo.sparams(Y, 50.0)
-        np.testing.assert_allclose(S, S.T, atol=1e-10)
+        np.testing.assert_allclose(S, S.T, rtol=0, atol=1e-10)
         self.assertLess(np.linalg.eigvalsh(S.conj().T @ S).max(), 1)
         zin = 1/Y[0, 0]
         self.assertAlmostEqual(mo.sparams(Y[:1, :1])[0, 0], (zin - 50)/(zin + 50), 12)
 
     def test_impedance_feed(self):
-        """Feed on an EFIE IBC face (J and RT M sets): flux on J only; Zs 1e-9 ohm = the PEC face (1e-6)."""
+        """Feed on an EFIE IBC face (J and RT M sets): flux on J only; Zs 1e-9 ohm = the PEC face (1e-9)."""
         Y = []
         for kind, z in (('PEC', None), ('GIBC', 1e-9)):
             c = self.case
             faces = [dict(F, type=kind, minus=-1, law=z) for F in c.faces]
             m, ports = ca.Case(c.P, c.T, c.label, 1.0, 1, c.regions, faces, c.ports).model()
             Y.append(m.network(ports))
-        self.assertLess(np.abs(Y[1] - Y[0]).max(), 1e-6*np.abs(Y[0]).max())
+        self.assertLess(np.abs(Y[1] - Y[0]).max(), 1e-9*np.abs(Y[0]).max())
 
 
 class Files(unittest.TestCase):

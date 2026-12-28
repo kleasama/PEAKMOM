@@ -115,7 +115,7 @@ class Current(unittest.TestCase):
         self.assertLess(np.linalg.norm(c[:, None] - c[k], axis=2).min(1).max(), 0.3)      # no hole
         A = view._arrows(c[k], J[k], n[k], np.full(len(k), 0.2))
         tip = A[:, 3] - (A[:, 0] + A[:, 6])/2
-        np.testing.assert_allclose(tip, 0.2*J[k]/np.linalg.norm(J[k], axis=1)[:, None], atol=1e-12)
+        np.testing.assert_allclose(tip, 0.2*J[k]/np.linalg.norm(J[k], axis=1)[:, None], rtol=0, atol=1e-12)
         self.assertLess(np.abs(np.einsum('avc,ac->av', A - c[k][:, None], n[k])).max(), 1e-12)
         ax = Figure().add_subplot(projection='3d')
         for phase, some in ((90, True), (0, False)):                       # J imaginary: nothing at wt = 0

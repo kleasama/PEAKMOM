@@ -6,30 +6,35 @@
 - id: theory.shapes
   is: Lagrange shapes N_i of order p <= 3 on a flat triangle
   src: [kernel/src/pm_shapes.f90#pm_shape_eval, kernel/src/pm_shapes.f90#pm_shape_nodes]
+  tests: [test.accuracy, test.convergence]
   reuse: true
 - id: theory.mom.A
   is: A_ij = int_T N_i int_T' g N_j
   doc: [sec:moments]
   src: [kernel/src/pm_moments.f90#pm_mom_a]
   uses: [theory.green, theory.shapes]
+  tests: [test.accuracy, test.identity]
   reuse: true
 - id: theory.mom.C
   is: C_ij = int_T N_i int_T' d_n' g N_j
   doc: [sec:moments]
   src: [kernel/src/pm_moments.f90#pm_mom_c]
   uses: [theory.green, theory.shapes]
+  tests: [test.accuracy, test.identity]
   reuse: true
 - id: theory.mom.B
   is: B^l_ij = int_{e_l} N_i int_T' g N_j; edge l of T
   doc: [sec:moments]
   src: [kernel/src/pm_moments.f90#pm_mom_b]
   uses: [theory.green, theory.shapes]
+  tests: [test.accuracy, test.symmetry]
   reuse: true
 - id: theory.mom.D
   is: D^l_ij = int_{e'_l} N_j int_T g N_i; edge l of T'
   doc: [sec:moments]
   src: [kernel/src/pm_moments.f90#pm_mom_d]
   uses: [theory.green, theory.shapes]
+  tests: [test.accuracy, test.symmetry]
   reuse: true
 - id: theory.mom.G
   is: G_ij = int_T N_i int_T' grad g N_j; far pairs only, replaces B, C, D

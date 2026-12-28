@@ -2,7 +2,7 @@
 - id: contract.accuracy
   is: error <= 1e-6 against own truth; good and fair triangles, unlike sizes, p 1-3, every class
   doc: [ch:accuracy, tab:limits]
-  src: [benchmark/gates/accuracy.py, benchmark/gates/truth.py]
+  src: [benchmark/gates/accuracy.py, benchmark/gates/truth.py, benchmark/gates/corpus.py]
   val: {target: 1e-6, seeds: [1-6], kd: [1, 2, 4, 8, 16, 24], arg_k_deg: [0, 45, 90], im_kd_max: 12, size_ratio: 0.01}
   uses: [contract.mesh]
   reuse: true
@@ -35,6 +35,7 @@
   is: SIMD gate; a loop after '! vec' must vectorise (gfortran opt-info)
   doc: [tab:gates, ch:build]
   src: [benchmark/gates/vec.py]
+  val: {tags: 16}
 - id: val.bits
   is: SSE2 and AVX2 + FMA libraries agree within 1e-7 on each 3 x 3 block
   doc: [tab:gates, ch:build]

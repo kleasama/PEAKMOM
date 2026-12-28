@@ -61,7 +61,7 @@ class Pifa(unittest.TestCase):
             try:
                 import matplotlib  # noqa: F401
             except ImportError:
-                return
+                self.skipTest('no matplotlib: JSON output passed, no figures')
             png = os.path.join(d, 'r.png')
             for geo in ('flat', 'flat,curved'):
                 cf.main(['--size', '0.1', '--geo', geo, '--png', png])

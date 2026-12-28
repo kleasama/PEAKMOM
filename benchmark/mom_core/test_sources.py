@@ -99,11 +99,11 @@ class Sources(unittest.TestCase):
     def test_frame(self):
         """Unit d and e, d . e = 0; theta-hat at 90/0/0 is -z, phi-hat at pol 90 is +y."""
         d, e = mo.frame(90, 0, 0)
-        np.testing.assert_allclose((d, e), ([1, 0, 0], [0, 0, -1]), atol=1e-15)
-        np.testing.assert_allclose(mo.frame(90, 0, 90)[1], [0, 1, 0], atol=1e-15)
+        np.testing.assert_allclose((d, e), ([1, 0, 0], [0, 0, -1]), rtol=0, atol=1e-15)
+        np.testing.assert_allclose(mo.frame(90, 0, 90)[1], [0, 1, 0], rtol=0, atol=1e-15)
         d, e = mo.frame(37, 123, 41)
-        self.assertAlmostEqual(np.linalg.norm(e), 1)
-        self.assertAlmostEqual(d @ e, 0)
+        self.assertAlmostEqual(np.linalg.norm(e), 1, 14)
+        self.assertAlmostEqual(d @ e, 0, 14)
 
     def test_field(self):
         """Field (quadrature of a smooth field) equals the point and plane-wave entries: plane wave to 3e-14

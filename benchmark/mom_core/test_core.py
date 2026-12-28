@@ -185,7 +185,7 @@ class Matrices(unittest.TestCase):
                 for R, kw in ((G[i], dict(nK=0, inK=1)), (X[i], dict(K=0, iK=1))):
                     z = np.zeros((m.nbf, m.nbf), complex, order='F')
                     en.block(z, St, St, 1.0, **kw)
-                    np.testing.assert_allclose(z.real, R, atol=1e-13*np.abs(R).max())
+                    np.testing.assert_allclose(z.real, R, rtol=0, atol=1e-13*np.abs(R).max())
 
     def test_triplets(self):
         """_gmat (array triplets) equals a loop over the slot-row pairs on one triangle (1e-15) for all set
@@ -217,7 +217,7 @@ class Matrices(unittest.TestCase):
                     for a, b in itertools.product(range(m.nbf), range(m.nbf)):
                         if ia[i, a] >= 0 and ic[j, b] >= 0:
                             ref[ia[i, a], ic[j, b]] += sa[i, a]*sc[j, b]*tab[A.tri[i], a, b]
-            np.testing.assert_allclose(M.toarray().real, ref, atol=1e-15*max(1, np.abs(ref).max()))
+            np.testing.assert_allclose(M.toarray().real, ref, rtol=0, atol=1e-15*max(1, np.abs(ref).max()))
 
     def test_fin(self):
         """Projected m on a surface with three triangles at an edge (two slot rows on one triangle): mproj equals

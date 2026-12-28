@@ -49,15 +49,15 @@ if(Python3_FOUND)
   # Python suites: name, script, time of one thread in the CI job linux [s].  COST: ctest starts the longest first,
   # so no long suite ends alone.  Exit 77: skip (no SciPy or gmsh).  Label slow: not in the coverage preset.
   foreach(q
-      "layered sphere/test_layered 300"       "model_sheets mom_core/test_sheets 410"
-      "mesh_gmsh mesh_core/test_mesh 300"     "model_junctions mom_core/test_junctions 340"
-      "patch patch/test_inset 150"            "model_faces mom_core/test_faces 310"
-      "yagi yagi/test_yagi 80"                "model_ports mom_core/test_ports 110"
-      "mesh mesh_core/test_case 100"          "model_core mom_core/test_core 100"
-      "engine mom_core/test_engine 50"        "model_sources mom_core/test_sources 50"
-      "report mom_core/test_report 40"        "pifa pifa/test_conformal 40"
-      "benchmark sphere/test_icosphere 30"    "wizard sphere/test_wizard 25"
-      "model_view mom_core/test_view 2"       "model_media mom_core/test_media 1")
+      "model_sheets mom_core/test_sheets 540"       "layered sphere/test_layered 485"
+      "mesh_gmsh mesh_core/test_mesh 485"           "model_junctions mom_core/test_junctions 450"
+      "model_faces mom_core/test_faces 400"         "patch patch/test_inset 170"
+      "model_ports mom_core/test_ports 150"         "model_core mom_core/test_core 130"
+      "mesh mesh_core/test_case 125"                "yagi yagi/test_yagi 95"
+      "engine mom_core/test_engine 65"              "model_sources mom_core/test_sources 60"
+      "report mom_core/test_report 45"              "pifa pifa/test_conformal 40"
+      "benchmark sphere/test_icosphere 35"          "wizard sphere/test_wizard 30"
+      "model_view mom_core/test_view 2"             "model_media mom_core/test_media 1")
     separate_arguments(q)
     list(GET q 0 name)
     list(GET q 1 script)

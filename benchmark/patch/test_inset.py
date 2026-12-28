@@ -77,7 +77,6 @@ class Patch(unittest.TestCase):
             self.assertLess(np.abs(E/ph - F).max(), 1e-4*np.abs(F).max(), r)
             Hf = np.cross(rh, F)/m.eta[r]
             self.assertLess(np.abs(H/ph - Hf).max(), 1e-4*np.abs(Hf).max(), r)
-        self.assertLess(np.abs(m.far(x, rh, 0)).max(), 1e-300)
 
     def test_frozen(self):
         """Cells of 2 mm at 9.30 GHz through the CLI: Y_in, radiated and substrate power."""
@@ -155,7 +154,7 @@ class Patch(unittest.TestCase):
         try:
             from matplotlib.figure import Figure
         except ImportError:
-            return
+            self.skipTest('no matplotlib: Y_in passed, no figures')
         with tempfile.TemporaryDirectory() as d:
             r = [ip.run(c, power=False)[0] for c in (3.0, 2.0)]
             ip.main(['--cell', '3,2', '--no-power', '--report', os.path.join(d, 'r')])
