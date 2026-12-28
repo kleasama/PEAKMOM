@@ -1,7 +1,7 @@
 ! peakmom C ABI: three callbacks, planar and curved.  Column-major arrays; k as
-! (kre, kim).  Each entry returns a status: 0 ok, else invalid input (peakmom.h).
+! (kre, kim).  Each entry returns a status: 0 ok, else no valid result (peakmom.h).
 ! order: 0 default orders, > 0 that order (not the near remainder), -1 fast preset
-! (pm_fast_order; point and plane-wave: 0).
+! (pm_fast_order, curved fast_kd: |k| diam < 4, else 0; point and plane wave: 0).
 
 module pm_api
 ! Constants
@@ -171,7 +171,7 @@ contains
 
 !=========================================================================================
 ! peakmom_eval_tested_pair on curved triangles: nodes xt, xs (3, 6) = vertices, then the
-! mid node of the edge opposite vertex l.  Families RWG (p = 1, nbf = 3) or caller
+! mid nodes of the edges (2, 3), (3, 1), (1, 2).  Families RWG (p = 1, nbf = 3) or caller
 ! reference tables fh (2, m, nbf), dh (m, nbf): f dS = J fh du, div f dS = dh du.
 ! n x f on either side: NXRWG, or NXTABLES (tables fh of f; dh not used).
 

@@ -93,6 +93,8 @@ module pm_moments
   real(dp), parameter :: far_ratio = 0.25_dp
   real(dp), parameter :: far_sphere = 4.0_dp
   real(dp), parameter :: pm_snap = 1.0e-10_dp
+! Fast preset below this |k| diam, else the frozen orders (curved: fast_kd).
+  real(dp), parameter :: fast_kd = 4.0_dp
 ! Max forced order: pair (touching and near outer orders cap at 32), point and plane wave.
   integer, parameter :: pm_pair_order_max = 32, pm_point_order_max = 64
 ! Max |k| diam: phase reductions use default integers.
@@ -411,7 +413,7 @@ contains
 ! reference solver.  D: centroid distance; L: largest centroid-to-vertex distance of
 ! ps; lambda = 2 pi/|k| (k = 0: infinite).  D < 2L: base order 3, or 4 if K or nK
 ! (curl); D < 4L: degree 5 (7 points); D < max(10L, 2 lambda): degree 3; else degree 2
-! (3 points).
+! (3 points).  |k| (larger diameter) >= fast_kd: 0, the frozen orders.
 
   pure integer function pm_fast_order(pt, ps, k, curl)
     implicit none
@@ -425,6 +427,8 @@ contains
     real(dp) :: cs(3), d, l
     integer :: i
 
+    pm_fast_order = 0
+    if (abs(k)*max(tri_diam(pt), tri_diam(ps)).ge.fast_kd) return
     cs = sum(ps, 2)/3
     d = norm2(sum(pt, 2)/3 - cs)
     l = 0
