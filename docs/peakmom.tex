@@ -369,13 +369,13 @@ $3\times3$ array has the right shape: it is not detected.
 The entries are pure: no state, no initialisation call, no thread; call them from any number of threads. Parallel fill: one writer per pair block, then assembly in a fixed order, serial (\code{benchmark/examples/plate.c}) or by threads that own whole columns of $Z$ (\code{engine.c}, Section~\ref{sec:engine}): the matrix is bitwise the same for any thread count. Two threads must not add into one entry of $Z$: the sum order, and so the bits, change.
 \begin{table}[H]
 \centering
-\caption{Icosphere fill: OpenMP rows, 4 cores, gfortran 13.3, AVX2 + FMA; instructions: SSE2, \code{instr.py}.}\label{tab:threads}\label{tab:bench}
+\caption{Icosphere fill: OpenMP rows, 4 cores, gfortran 13.3, AVX2 + FMA, Xeon 2.6\,GHz, \code{L|nK}; instructions: SSE2, \code{instr.py}.}\label{tab:threads}\label{tab:bench}
 \begin{tabular}{@{}rrrrrrr@{}}
 \toprule
 level & triangles & pairs & $10^3$ instr./pair & 1 thread & 2 threads & 4 threads\\
 \midrule
-2 & 320 & 102\,400 & 173 & 0.76\,s & 2.0$\times$ & 4.0$\times$\\
-3 & 1\,280 & 1\,638\,400 & --- & 5.24\,s & 2.1$\times$ & 4.1$\times$\\
+2 & 320 & 102\,400 & 125 & 0.87\,s & 1.9$\times$ & 4.0$\times$\\
+3 & 1\,280 & 1\,638\,400 & --- & 6.33\,s & 1.9$\times$ & 4.0$\times$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1052,18 +1052,18 @@ Quadrature: \code{pm\_pair\_moments}, \code{pm\_point\_eval}, \code{pm\_pw\_eval
 \toprule
 class & $|k|\diam$ & $10^3$ instr. & quadrature & compose & black box\\
 \midrule
-self & 2.4 & 69 & 84.0\% & 5.7\% & 10.3\%\\
-self & 24 & 128 & 91.3\% & 3.1\% & 5.6\%\\
-edge & 2.4 & 2\,239 & 99.4\% & 0.4\% & 0.3\%\\
-edge & 24 & 7\,943 & 99.8\% & 0.1\% & 0.1\%\\
-vertex & 2.4 & 4\,905 & 99.7\% & 0.2\% & 0.1\%\\
-vertex & 24 & 29\,249 & 100.0\% & 0.0\% & 0.0\%\\
-near & 2.4 & 14\,078 & 99.9\% & 0.1\% & 0.1\%\\
-near & 24 & 296\,186 & 100.0\% & 0.0\% & 0.0\%\\
-far & 2.4 & 147 & 90.1\% & 4.8\% & 5.1\%\\
-far & 24 & 4\,113 & 99.6\% & 0.2\% & 0.2\%\\
-point & 2.4 & 399 & 99.8\% & 0.0\% & 0.2\%\\
-point & 24 & 4\,405 & 100.0\% & 0.0\% & 0.0\%\\
+self & 2.4 & 47 & 84.4\% & 3.7\% & 11.9\%\\
+self & 24 & 94 & 92.2\% & 1.8\% & 5.9\%\\
+edge & 2.4 & 1\,450 & 99.4\% & 0.3\% & 0.3\%\\
+edge & 24 & 5\,823 & 99.9\% & 0.1\% & 0.1\%\\
+vertex & 2.4 & 3\,467 & 99.7\% & 0.1\% & 0.1\%\\
+vertex & 24 & 21\,417 & 100.0\% & 0.0\% & 0.0\%\\
+near & 2.4 & 12\,602 & 99.9\% & 0.0\% & 0.1\%\\
+near & 24 & 282\,844 & 100.0\% & 0.0\% & 0.0\%\\
+far & 2.4 & 135 & 93.6\% & 2.0\% & 4.4\%\\
+far & 24 & 3\,952 & 99.8\% & 0.1\% & 0.1\%\\
+point & 2.4 & 327 & 99.8\% & 0.0\% & 0.2\%\\
+point & 24 & 3\,575 & 100.0\% & 0.0\% & 0.0\%\\
 plane wave & 2.4 & 10 & 98.2\% & 0.0\% & 1.8\%\\
 plane wave & 24 & 36 & 99.5\% & 0.0\% & 0.5\%\\
 \bottomrule
