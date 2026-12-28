@@ -369,6 +369,8 @@ class Registry(unittest.TestCase):
         for args, kw, msg in ((('PEX',), {}, 'PEN, PEC, PMC, GIBC'), (('PEC', 0, -1, 'CFIE', np.nan), {}, 'alpha'),
                               (('PEC', 0, -1, 'CFIE', 0.5 + 0.5j), {}, 'alpha'),
                               (('PEN', 0, 1, 'CPS', 1.2), {}, 'alpha'),
+                              (('PEC', 0, -1, 'PS'), {}, 'ie PS, not one of EFIE'),
+                              (('GIBC', 0, -1), {}, 'needs a law'), (('PEC', 0, -1), dict(law=1), 'takes no law'),
                               (('GIBC', 0, 1), dict(law=[50.0]), 'number, 2 x 2'),
                               (('GIBC', 0, -1), dict(law=np.nan), 'number, 2 x 2')):
             with self.assertRaisesRegex(ValueError, msg, msg=args):
@@ -378,6 +380,10 @@ class Registry(unittest.TestCase):
         m = mo.Model(1.0, [(1, 1)])
         m.add(en.flat(P, T, 1), [mo.Face('PEC'), mo.Face('PMC')], (P[T].mean(1)[:, 2] > 0).astype(int))
         with self.assertRaisesRegex(ValueError, 'one region: opaque GIBC'):
+            m.build()
+        m = mo.Model(1.0, [(1, 1), (2, 1), (3, 1)])
+        m.add(en.flat(P, T, 1), [mo.Face('PEN', 0, 1), mo.Face('PEC', 0, 2)], (P[T].mean(1)[:, 2] > 0).astype(int))
+        with self.assertRaisesRegex(ValueError, 'same plus and minus regions'):
             m.build()
         for face in (mo.Face('GIBC', 0, 0, 'MFIE', law=1), mo.Face('GIBC', 0, 1, 'CFIE', law=1)):
             m = mo.Model(self.k0, [(1, 1), (1, 1)])

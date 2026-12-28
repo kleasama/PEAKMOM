@@ -155,7 +155,7 @@ def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power
         prad = psub = np.nan
         if power:
             rhat, w = mo.directions(16)
-            prad = w @ (np.abs(m.far(x, rhat, 0, order, threads, [g]))**2).sum(1)/(2*mo.ETA0)
+            prad = w @ m.intensity(x, rhat, 0, order, threads, [g])
             psub = substrate_loss(m, x, g, eps, threads=threads)
         t.append(time.perf_counter())
         r = dict(cell=cell, p=p, eps=eps, copper=copper, ie=ie, k=k0, ghz=ghz(k0),
