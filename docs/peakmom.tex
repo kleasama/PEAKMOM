@@ -731,7 +731,7 @@ The orders are constants (\code{pm\_moments}) that meet $10^{-6}$ for every pair
   label style={font=\scriptsize},const plot,thick]
 \addplot[black] coordinates {(0.1,6)(1,8)(2,10)(4,17)(8,32)(16,26)(100,26)};
 \addplot[blue!80!black] coordinates {(0.1,26)(1,26)(2,26)(4,28)(8,32)(16,34)(100,34)};
-\addplot[orange!90!black] coordinates {(0.1,14)(1,17)(2,17)(4,18)(8,24)(16,28)(100,28)};
+\addplot[orange!90!black] coordinates {(0.1,14)(1,14)(2,17)(4,18)(8,24)(16,28)(100,28)};
 \addplot[green!50!black,dashed] coordinates {(0.1,5)(1,6)(2,10)(4,17)(8,24)(16,28)(100,28)};
 \legend{near remainder (above 16: on 4 sub-triangles),far $r<0.35$,far $0.5\le r<0.75$,far $r\ge3$}
 \end{axis}
@@ -781,9 +781,9 @@ far edge $B$, $D$ ($p=2$: $+8$, $p=3$: $+16$, at most 40) & 28 & 28 & 28 & 32 & 
 \midrule
 far, $p=1$, $r<0.35$ & 26 & 26 & 26 & 28 & 32 & 34\\
 far, $p=1$, $0.35\le r<0.5$ & 20 & 20 & 20 & 22 & 24 & 28\\
-far, $p=1$, $0.5\le r<0.75$ & 14 & 17 & 17 & 18 & 24 & 28\\
+far, $p=1$, $0.5\le r<0.75$ & 14 & 14 & 17 & 18 & 24 & 28\\
 far, $p=1$, $0.75\le r<1$ & 10 & 12 & 12 & 17 & 24 & 28\\
-far, $p=1$, $1\le r<1.5$ & 9 & 10 & 10 & 17 & 24 & 28\\
+far, $p=1$, $1\le r<1.5$ & 9 & 9 & 10 & 17 & 24 & 28\\
 far, $p=1$, $1.5\le r<3$ & 8 & 8 & 10 & 17 & 24 & 28\\
 far, $p=1$, $r\ge3$ & 5 & 6 & 10 & 17 & 24 & 28\\
 \midrule
@@ -805,7 +805,7 @@ far, $p=3$, $r\ge3$ & 10 & 10 & 12 & 17 & 24 & 30\\
 \bottomrule
 \end{tabular}
 \end{table}
-$4\times26$: degree 26 on each of four sub-triangles (Section~\ref{sec:near}). Edge blocks $B$, $D$ have their own row: $nL$ sums edge terms that cancel. Lossy $k$: far degree 8 or more. The rows meet $10^{-6}$ on independent triangles, size ratio down to 0.01, $\arg k$ of $0^\circ$ to $90^\circ$ (Chapter~\ref{ch:accuracy}); most pairs of a large fill are in the last row of $p=1$.
+$4\times26$: degree 26 on each of four sub-triangles (Section~\ref{sec:near}). Edge blocks $B$, $D$ have their own row: $nL$ sums edge terms that cancel. Lossy $k$, $\kappa_d\le2$: the far degree of the column $\kappa_d\le4$. The rows meet $10^{-6}$ on independent triangles, size ratio down to 0.01, $\arg k$ of $0^\circ$ to $90^\circ$ (Chapter~\ref{ch:accuracy}); most pairs of a large fill are in the last row of $p=1$.
 \paragraph{Forced order.} \code{order} $>0$ replaces every order here; the near remainder keeps Table~\ref{tab:band}. Tested pair: 1 to 32, the touching and near outer cap; above: status 2, so two forced orders never compare one clipped rule. Point, plane wave: 1 to 64.
 \section{Fast preset}
 \label{sec:fast}
@@ -2150,7 +2150,7 @@ $45^\circ$, $90^\circ$ by turns. Exit 1: a pair above the target.
 python3 benchmark/gates/accuracy.py --n 24 --seed 1
 python3 benchmark/gates/accuracy.py --n 8 --p 2,3 --seed 1
 \end{lstlisting}
-CONTRACTRESULT
+It passes on seeds 1 to 6 ($p=1$) and 1 to 3 ($p=2$, 3); nightly: 45 pairs, seeds 1 to 5.
 Suite \code{accuracy}: frozen orders within $10^{-6}$ and order 32 within $10^{-8}$ of the reference in
 \code{kernel/test/reference.txt}, \code{reference\_point.txt}. Nightly, \code{independent.py}: $L$ of random
 good and fair pairs (edge, vertex, near, close, far; $\kappa_d=3$; seed: day of year) within $10^{-6}$ of the integrator of that reference.

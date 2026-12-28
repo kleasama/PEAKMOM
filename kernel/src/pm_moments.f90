@@ -61,7 +61,7 @@ module pm_moments
 !   frz_self, _edge, _vertex(p)  touching order by shared vertices 3, 2, 1
 !   frz_rem(band, p)         near remainder rule degree; above 40: 40 less, on 4
 !                            congruent sub-triangles of T'
-!   frz_far(band, col, p)    far rule degree; lossy k: at least frz_lossy
+!   frz_far(band, col, p)    far rule degree; lossy k: band >= frz_lossy
 !   frz_fedge(band)          far edge rule degree (nL sums edge terms that cancel)
 !   add_*(p)                 added at order p; far edge degree caps at 40
 ! band = 1 + count(|k| diam > frz_kd); col = 1 + count(distance/diam >= frz_r).
@@ -74,8 +74,8 @@ module pm_moments
        10, 12, 14, 21, 36, 70, 14, 16, 18, 25, 66, 74], [6, 3])
   real(dp), parameter :: frz_r(6) = [0.35_dp, 0.5_dp, 0.75_dp, 1.0_dp, 1.5_dp, 3.0_dp]
   integer, parameter :: frz_far(6, 7, 3) = reshape([ &
-       26, 26, 26, 28, 32, 34, 20, 20, 20, 22, 24, 28, 14, 17, 17, 18, 24, 28, &
-       10, 12, 12, 17, 24, 28, 9, 10, 10, 17, 24, 28, 8, 8, 10, 17, 24, 28, &
+       26, 26, 26, 28, 32, 34, 20, 20, 20, 22, 24, 28, 14, 14, 17, 18, 24, 28, &
+       10, 12, 12, 17, 24, 28, 9, 9, 10, 17, 24, 28, 8, 8, 10, 17, 24, 28, &
        5, 6, 10, 17, 24, 28, 30, 30, 30, 30, 32, 34, 22, 22, 22, 24, 24, 28, &
        17, 17, 18, 20, 24, 28, 13, 13, 14, 17, 24, 28, 12, 12, 12, 17, 24, 28, &
        10, 10, 12, 17, 24, 28, 8, 8, 10, 17, 24, 28, 36, 36, 36, 36, 36, 36, &
@@ -83,7 +83,7 @@ module pm_moments
        14, 14, 14, 17, 24, 30, 13, 13, 13, 17, 24, 30, 10, 10, 12, 17, 24, 30], [6, 7, 3])
   integer, parameter :: frz_fedge(6) = [28, 28, 28, 32, 32, 36]
   integer, parameter :: add_fedge(3) = [0, 8, 16]
-  integer, parameter :: add_near(3) = [0, 0, 4], frz_lossy = 8
+  integer, parameter :: add_near(3) = [0, 0, 4], frz_lossy = 3
 ! Routes of route_order.
   integer, parameter :: route_near = 1, route_rem = 2, route_point = 3, route_nedge = 4
 ! Far from distance/diameter far_ratio; bounding-sphere gap from far_sphere; vertices
@@ -457,13 +457,16 @@ contains
     integer, value :: p
     logical, value :: lossy
 
+! Local variables
+    integer :: band
+
     far_degree = opts%order
     if (opts%order.gt.0) return
     if (r.lt.0) then
       far_degree = min(frz_fedge(count(kd.gt.frz_kd) + 1) + add_fedge(p), 40)
     else
-      far_degree = frz_far(count(kd.gt.frz_kd) + 1, count(r.ge.frz_r) + 1, p)
-      if (lossy) far_degree = max(far_degree, frz_lossy)
+      band = max(count(kd.gt.frz_kd) + 1, merge(frz_lossy, 1, lossy))
+      far_degree = frz_far(band, count(r.ge.frz_r) + 1, p)
     end if
 
 ! Finished
