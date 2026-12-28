@@ -5,11 +5,12 @@ import warnings
 
 import numpy as np
 
-from testlib import P, PW, RH, T, UNIT, octasphere, rel, solve, theorems     # first: skip, paths
+from testlib import P, PW, RH, T, UNIT, rel, solve, theorems     # first: skip, paths
 import engine as en
 import model as mo
 import series as se
 import sheets
+from geometry import octasphere
 from junctions import _nullspace
 
 
@@ -197,7 +198,7 @@ class Junction(unittest.TestCase):
         7.0e-2 (reciprocity 0.21), PS disc 6.9e-3: a PEC (PMC) disc leaves no M (J) function at the equator, so
         region 0 has no test function across it; three regions: the field is singular at the edge."""
         import octants as oc
-        Ps, Ts = oc.octasphere(2)
+        Ps, Ts = octasphere(2)
         up = Ps[Ts].mean(1)[:, 2] > 0
         discs = dict(PEN=lambda: mo.Face('PEN', 1, 2), PS=lambda: mo.Face('PEN', 1, 2, 'PS'),
                      PEC=lambda: mo.Face('PEC', 1, 2), PECC=lambda: mo.Face('PEC', 1, 2, 'CFIE'),

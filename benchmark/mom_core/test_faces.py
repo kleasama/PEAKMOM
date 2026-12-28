@@ -4,12 +4,12 @@ import unittest
 
 import numpy as np
 
-from testlib import P, PW, RH, T, UNIT, octasphere, rel, solve     # first: skip, paths
+from testlib import P, PW, RH, T, UNIT, rel, solve     # first: skip, paths
 import engine as en
 import mie
 import model as mo
 import series as se
-from geometry import icosphere
+from geometry import icosphere, octasphere
 
 
 class Faces(unittest.TestCase):

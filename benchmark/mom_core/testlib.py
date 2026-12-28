@@ -14,30 +14,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'sphere')]
 import model as mo
 from geometry import icosphere
+from geometry import unit as UNIT
 
 P, T = icosphere(1)
-UNIT = (lambda m: m/np.linalg.norm(m, axis=1)[:, None])
 RH = UNIT(np.random.default_rng(0).normal(size=(60, 3)))
 PW = mo.PlaneWave([0, 0, 1], [1, 0, 0])
-
-
-def octasphere(level):
-    """Unit sphere from the octahedron (edges on z = 0), level midpoint subdivisions."""
-    P = [tuple(v) for v in np.vstack([np.eye(3), -np.eye(3)])]
-    T = [(0, 1, 2), (1, 3, 2), (3, 4, 2), (4, 0, 2), (1, 0, 5), (3, 1, 5), (4, 3, 5), (0, 4, 5)]
-    for _ in range(level):
-        ids, new = {v: i for i, v in enumerate(P)}, []
-        def mid(i, j):
-            v = tuple(np.round(UNIT(np.add(P[i], P[j])[None])[0], 15))
-            if v not in ids:
-                ids[v] = len(P)
-                P.append(v)
-            return ids[v]
-        for a, b, c in T:
-            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
-            new += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
-        T = new
-    return np.array(P), np.array(T)
 
 
 def solve(m, src, dirs=RH, Z=None):
