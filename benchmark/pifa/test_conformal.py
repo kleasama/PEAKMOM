@@ -10,6 +10,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import conformal as cf
+import once
 
 # Zin (ohm), size 0.1: prototype solver with library blocks per pair (curved entry; flat: flat mid nodes)
 PROTO = {(1, True): 10.220939423709126 + 8.830006351003007j, (1, False): 11.040940133173725 + 10.12430513601754j,
@@ -17,6 +18,10 @@ PROTO = {(1, True): 10.220939423709126 + 8.830006351003007j, (1, False): 11.0409
 
 
 class Pifa(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        once.share(cls, cf)
+
     def test_prototype_path(self):
         for (p, curved), ref in PROTO.items():
             r = cf.run(0.1, p, curved)
@@ -48,10 +53,10 @@ class Pifa(unittest.TestCase):
     def test_cli(self):
         with tempfile.TemporaryDirectory() as d:
             js = os.path.join(d, 'r.json')
-            cf.main(['--size', '0.12', '--geo', 'flat', '--p', '1,2', '--json', js, '--threads', '2'])
+            cf.main(['--size', '0.1', '--geo', 'flat', '--p', '1,2', '--json', js, '--threads', '2'])
             with open(js) as f:
                 out = json.load(f)['runs']
-            self.assertEqual([o['p'] for o in out], [1, 2])
+            self.assertEqual([(o['p'], o['curved']) for o in out], [(1, False), (2, False)])
             self.assertEqual(len(out[0]['gain']['xz']), 181)
             try:
                 import matplotlib  # noqa: F401
@@ -59,10 +64,10 @@ class Pifa(unittest.TestCase):
                 return
             png = os.path.join(d, 'r.png')
             for geo in ('flat', 'flat,curved'):
-                cf.main(['--size', '0.15', '--geo', geo, '--png', png])
+                cf.main(['--size', '0.1', '--geo', geo, '--png', png])
                 self.assertGreater(os.path.getsize(png), 10000)
-            r = [cf.run(0.15, 1, c) for c in (False, True)]
-            cf.main(['--size', '0.15', '--report', os.path.join(d, 'r')])
+            r = [cf.run(0.1, 1, c) for c in (False, True)]
+            cf.main(['--size', '0.1', '--report', os.path.join(d, 'r')])
             with open(os.path.join(d, 'r_tex', 'report.tex')) as f:
                 s = f.read()
             for q in r:                                              # one result row per run

@@ -16,6 +16,7 @@
   ],
   "testPresets": [
     { "name": "base", "hidden": true, "output": { "outputOnFailure": true }, "execution": { "jobs": 4 },
+      "environment": { "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1" },
       "filter": { "exclude": { "label": "memcheck" } } },
     { "name": "release", "inherits": "base", "configurePreset": "release" },
     { "name": "debug", "inherits": "base", "configurePreset": "debug" },

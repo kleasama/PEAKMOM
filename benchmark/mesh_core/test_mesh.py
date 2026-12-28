@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -66,13 +67,21 @@ def box():
 class Sphere(unittest.TestCase):
     def test_series(self):
         """Demo spec (STL level 3, snapped), curved: far-field error against the series as for layered.py meshes
-        of equal size (p 1 8.3e-3; flat: Layered.test_gmsh); no fatal check; nodes and mids on the spheres."""
+        of equal size (p 1 8.3e-3; flat: Layered.test_gmsh); no fatal check; nodes and mids on the spheres.  p 2: the
+        same mesh and the result from the command line of layered.py (flags reach the spec)."""
+        run, args = layered.LayeredSphere.run, '--mesher gmsh --n 6 --geo curved --p 2 --max far=3e-3'
+        with mock.patch.object(layered.LayeredSphere, 'run', autospec=True, side_effect=run) as f:
+            self.assertEqual(layered.main(args.split()), 0)
+        m, x, _ = f.call_args.args[0].last
+        q = ca.Case.from_model(m)
         for p, n, tol in ((1, 10, 1.2e-2), (2, 6, 2.5e-3)):
             d = tempfile.mkdtemp()
             s = dict(me.demo(d), curved=True, p=p, n=n)
             c, rows = me.mesh(s, d)
             self.assertEqual(fatal(rows), {})
-            self.assertLess(far_error(c), tol)
+            if p == 2:
+                self.assertTrue(np.array_equal(c.P[c.T], q.P[q.T]) and np.array_equal(c.mid, q.mid))
+            self.assertLess(far_error(c) if p == 1 else error(m.far(x, D), FR), tol)
             r = np.linalg.norm(c.P, axis=1)
             self.assertTrue(np.allclose(np.sort(np.unique(np.round(r, 12))), [0.6, 1.0]))
             self.assertTrue(np.allclose(np.linalg.norm(c.mid, axis=2), np.where(c.label == 0, 1, .6)[:, None]))
@@ -242,13 +251,10 @@ class Corner(unittest.TestCase):
 
 class Layered(unittest.TestCase):
     def test_gmsh(self):
-        """layered.py --mesher gmsh: far error as Table tab:layeredgmsh (flat n 10: 3.9e-2); CLI flags reach the
-        spec."""
+        """layered.py --mesher gmsh: far error as Table tab:layeredgmsh (flat n 10: 3.9e-2)."""
         r = layered.LayeredSphere(dict(mesher='gmsh', n=10)).run()
         self.assertLess(r['far'], 4.5e-2)
         self.assertGreater(r['N'], 2000)
-        self.assertEqual(layered.main(['--mesher', 'gmsh', '--n', '6', '--geo', 'curved', '--p', '2',
-                                       '--max', 'far=3e-3']), 0)
 
     def test_impedance(self):
         """sphere/ibc.json, gibc.json on gmsh: IBC core and GIBC sheet faces reach the case (z kept); far error as

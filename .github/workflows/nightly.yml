@@ -69,9 +69,6 @@ jobs:
       - run: source /opt/intel/oneapi/setvars.sh && env | grep -E '^(PATH|LD_LIBRARY_PATH|LIBRARY_PATH|CPATH)=' >> "$GITHUB_ENV"
       - run: FC=ifx CC=icx CXX=icpx make build
       - run: make test
-        env:
-          OMP_NUM_THREADS: 1
-          OPENBLAS_NUM_THREADS: 1
       - run: python3 benchmark/gates/skips.py kernel/build/release/test.xml yagi mesh_gmsh report:1 wizard:1
       - run: |
           ldd lib/peakmom.so > /tmp/deps

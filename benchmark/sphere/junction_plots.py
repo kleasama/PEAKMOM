@@ -59,8 +59,8 @@ def table(meshes, core):
     return out
 
 
-def sweep(k0s, core):
-    """Far error and 2-norm condition number of the equilibrated Z against k0 (flat p = 1, level 2)."""
+def sweep(k0s, core, level=2):
+    """Far error and 2-norm condition number of the equilibrated Z against k0 (flat p = 1)."""
     out = {}
     d = mo.directions()[0]
     for k0 in k0s:
@@ -70,7 +70,7 @@ def sweep(k0s, core):
                 if not own(case, ie):
                     out.setdefault((case, ie), []).append(out[case, 'PMCHWT'][-1])
                     continue
-                m = ju.build(k0, 2, core=core, ie=ie, cut=case != 'uncut',
+                m = ju.build(k0, level, core=core, ie=ie, cut=case != 'uncut',
                              model=OneRegion if case == CASES[2] else mo.Model)
                 Z, b = m.fill(), m.rhs([ju.PW])
                 s = 1/np.linalg.norm(Z, axis=1)
@@ -265,8 +265,8 @@ def fig_sweep(sw, width=15):
     return fig
 
 
-def document(R, res, runs, sw, far, maps):
-    """Report: the table res, runs of the finest curved mesh, sweep sw, rcs_data far, near_data maps."""
+def document(R, res, runs, sw, far, maps, level):
+    """Report: the table res, runs of the finest curved mesh, sweep sw on level, rcs_data far, near_data maps."""
     r, plain = runs['cut', 'PMCHWT'], runs['uncut', 'PMCHWT']
     for k, v in (('far error, cut', f"{r['far']:.1e}"), ('far error, uncut', f"{plain['far']:.1e}"),
                  ('junction term', f"{r['junc']:.1e}"), ('unknowns, cut', r['N'])):
@@ -284,7 +284,7 @@ def document(R, res, runs, sw, far, maps):
     R.figure(fig_convergence(res, 13), 'Convergence with the mesh level')
     R.figure(fig_rcs(far, 13), 'Bistatic RCS and error of each form')
     R.figure(fig_near(maps, 16), 'Near electric field of the series and error of each form')
-    R.figure(fig_sweep(sw, 10), 'Wavenumber sweep, flat p = 1, level 2')
+    R.figure(fig_sweep(sw, 10), f'Wavenumber sweep, flat p = 1, level {level}')
     R.runtime([(f'{ie}, {c}', q['N'], q['times']) for (c, ie), q in runs.items() if own(c, ie)])
 
 
@@ -302,7 +302,7 @@ def main(argv=None):
     res = table([(0, 1, l) for l in range(1, top + 2)] + [(1, 2, l) for l in range(1, top + 1)], a.core)
     runs = {k[:2]: r for k, r in res.items() if k[2] == (1, 2, top)}
     ref = ju.reference(core=a.core)
-    sw = sweep((2.7, 2.8) if a.fast else np.round(np.arange(2.0, 3.301, 0.05), 3), a.core)
+    sw = sweep((2.7, 2.8) if a.fast else np.round(np.arange(2.0, 3.301, 0.05), 3), a.core, top)
     far, maps = rcs_data(runs, ref), near_data(runs, ref, 21 if a.fast else 141)
     for name, fig in dict(mesh=fig_mesh(runs['cut', 'PMCHWT'], 0.6), rcs=fig_rcs(far),
                           convergence=fig_convergence(res), near=fig_near(maps), sweep=fig_sweep(sw)).items():
@@ -314,7 +314,7 @@ def main(argv=None):
                      for v in s.tolist()],
                   f, indent=0)
     if R:
-        document(R, res, runs, sw, far, maps)
+        document(R, res, runs, sw, far, maps, top)
         R.write()
     print('\n'.join(sorted(f for f in os.listdir(a.out) if f.endswith('.png'))))
     return 0

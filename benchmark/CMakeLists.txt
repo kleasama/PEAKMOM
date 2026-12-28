@@ -46,28 +46,26 @@ set_tests_properties(${PM_EXAMPLES} PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET
   PASS_REGULAR_EXPRESSION "0 deg[)] = +10[.]229")
 if(Python3_FOUND)
   set_property(TEST example_py APPEND PROPERTY ENVIRONMENT PYTHONPATH=${K})
-  # exit 77 (skip) without SciPy
-  add_test(NAME benchmark COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/sphere/test_icosphere.py)
-  set_tests_properties(benchmark PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>" SKIP_RETURN_CODE 77)
-  add_test(NAME engine COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/mom_core/test_engine.py)
-  set(PM_MODEL core faces junctions media ports sheets sources view)          # one suite per module of mom_core
-  foreach(t ${PM_MODEL})
-    add_test(NAME model_${t} COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/mom_core/test_${t}.py)
+  # Python suites: name, script, time of one thread in the CI job linux [s].  COST: ctest starts the longest first,
+  # so no long suite ends alone.  Exit 77: skip (no SciPy or gmsh).  Label slow: not in the coverage preset.
+  foreach(q
+      "layered sphere/test_layered 300"       "model_sheets mom_core/test_sheets 410"
+      "mesh_gmsh mesh_core/test_mesh 300"     "model_junctions mom_core/test_junctions 340"
+      "patch patch/test_inset 150"            "model_faces mom_core/test_faces 310"
+      "yagi yagi/test_yagi 80"                "model_ports mom_core/test_ports 110"
+      "mesh mesh_core/test_case 100"          "model_core mom_core/test_core 100"
+      "engine mom_core/test_engine 50"        "model_sources mom_core/test_sources 50"
+      "report mom_core/test_report 40"        "pifa pifa/test_conformal 40"
+      "benchmark sphere/test_icosphere 30"    "wizard sphere/test_wizard 25"
+      "model_view mom_core/test_view 2"       "model_media mom_core/test_media 1")
+    separate_arguments(q)
+    list(GET q 0 name)
+    list(GET q 1 script)
+    list(GET q 2 cost)
+    add_test(NAME ${name} COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/${script}.py)
+    set_tests_properties(${name} PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
+      SKIP_RETURN_CODE 77 LABELS slow COST ${cost})
   endforeach()
-  list(TRANSFORM PM_MODEL PREPEND model_)
-  add_test(NAME report COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/mom_core/test_report.py)
-  add_test(NAME layered COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/sphere/test_layered.py)
-  add_test(NAME wizard COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/sphere/test_wizard.py)
-  add_test(NAME pifa COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/pifa/test_conformal.py)
-  add_test(NAME patch COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/patch/test_inset.py)
-  add_test(NAME yagi COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/yagi/test_yagi.py)
-  add_test(NAME mesh COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/mesh_core/test_case.py)
-  add_test(NAME mesh_gmsh COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/mesh_core/test_mesh.py)
-  set_tests_properties(engine ${PM_MODEL} report layered wizard pifa patch yagi mesh mesh_gmsh PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET_FILE:peakmom>"
-    SKIP_RETURN_CODE 77)
-  # slow: SciPy or gmsh suites, minutes in a coverage build; the coverage preset leaves them out
-  set_tests_properties(benchmark engine ${PM_MODEL} report layered wizard pifa patch yagi mesh mesh_gmsh
-    PROPERTIES LABELS slow)
 endif()
 
 # ---- C engine: peakmom_bench beside peakmom (engine.py looks there first) and in lib/; OpenMP if found

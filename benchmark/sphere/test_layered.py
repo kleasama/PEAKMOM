@@ -28,6 +28,7 @@ import mie
 import icosphere as ico
 import junction as ju
 import octants as oc
+import once
 import report as rp
 import series as se
 from model import ETA0, Dipole, PlaneWave, Stack
@@ -457,6 +458,10 @@ class Junction(unittest.TestCase):
     Gates: far error against the series; cut against uncut (same sphere meshes, so the junction term alone);
     reciprocity (EFIE rows); PS and CPS at the non-plain edges give the PMCHWT far field."""
     _w = la.mo.directions()[1]
+
+    @classmethod
+    def setUpClass(cls):
+        once.share(cls, ju)
 
     def rel(self, a, b):
         return se.far_error(a, b, self._w)
