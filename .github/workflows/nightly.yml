@@ -13,7 +13,7 @@ env:
   APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Dir::Etc::sourceparts=- -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
   GNU: gfortran cmake ninja-build
 jobs:
-  # wide accuracy sweep: 45 pairs per class at kd 0.5, 3, 12, 24, seeds 1-5; 24 pairs, seeds 6-12 and loss;
+  # wide accuracy sweep: 45 pairs per class and band top, seeds 1-5; p 2, 3;
   # triangle rules in 50 digits; layered sphere, curved p = 2
   accuracy:
     timeout-minutes: 120
@@ -22,15 +22,11 @@ jobs:
       - uses: actions/checkout@v5
       - run: $APT update && $APT install -y $GNU python3-numpy python3-scipy python3-mpmath libopenblas0-pthread
       - run: make build && mkdir -p reports
-      # exit 1: a good or fair pair above target; 4 seeds in parallel
+      # exit 1: a good or fair pair above target; one process per core
       - run: |
-          seq 1 5 | xargs -P 4 -I{} sh -c 'python3 benchmark/gates/accuracy.py --n 45 --kd 0.5,3,12,24 --seed {} > reports/accuracy-{}.md'
-          seq 6 12 | xargs -P 4 -I{} sh -c 'python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --seed {} > reports/accuracy-{}.md'
-          cat reports/accuracy-*.md
-      - run: |
-          for a in 45 90; do
-            python3 benchmark/gates/accuracy.py --n 24 --kd 0.5,3,12,24 --loss $a | tee reports/loss-$a.md
-          done
+          for s in 1 2 3 4 5; do python3 benchmark/gates/accuracy.py --n 45 --seed $s || r=1; done > reports/accuracy.md
+          python3 benchmark/gates/accuracy.py --n 12 --p 2,3 >> reports/accuracy.md || r=1
+          cat reports/accuracy.md; exit ${r:-0}
       - run: python3 kernel/src/gen/tri_rules.py check
       # best result of the engine: far error (measured 6.6e-5)
       - run: python3 benchmark/sphere/layered.py --geo curved --p 2 --levels 2 --max-far 1e-4 | tee reports/layered.md

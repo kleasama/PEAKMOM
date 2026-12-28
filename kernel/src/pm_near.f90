@@ -1,9 +1,10 @@
 ! Near pairs (no shared vertex, distance < far_ratio diam): A, C over T = pt and B over
 ! an edge of T, against potentials of T' = ps.
-!   Potential at x: e^(ikR)/R expanded in even powers of ikR to the eighth; those
-!     terms in closed form (pm_static), the smooth remainder by a rule on T'.
+!   Potential at x: e^(ikR)/R expanded in even powers of ikR (S to the sixth, S' to the
+!     eighth); those terms in closed form (pm_static), the smooth remainder by a rule on
+!     T'.
 !   Outer rule on T: collapsed from the vertex farthest from T', sinh panels about the
-!     closest approaches to T'.
+!     closest approaches to T', its edges and its vertices.
 !   Thin T' (closed forms cancel, shape_cond): collapsed from its sharpest vertex, exact
 !     ray moments along, panelled rule across.
 
@@ -12,8 +13,7 @@ module pm_near
   use pm_kinds, only: dp, pi4
 ! Interfaces
   use pm_shapes, only: pm_shape_eval, pm_shape_nodes
-  use pm_quadrature, only: pm_tri_max_points, pm_tri_rule, pm_tri_product, &
-       pm_sinh_rule, pm_sinh_max, pm_sinh_interval, pm_tri_table_max_degree, &
+  use pm_quadrature, only: pm_tri_rule, pm_sinh_rule, pm_sinh_max, pm_sinh_interval, &
        pm_tri_max_degree, pm_flog, pm_gauss_1d
   use pm_static, only: pm_static_eval, pm_static_lanes
   use pm_geom, only: cross3, dist2, tri_normal, pt_tri, pt_seg_at, seg_seg_at, &
@@ -53,6 +53,13 @@ module pm_near
 ! T' shape growth above which T' is thin (shape_cond); measured: below it collapsed route
 ! gains < 2 decades.
   real(dp), parameter :: thin_gamma = 100.0_dp
+! Remainder degree >= drop_deg (|k| diam > 8): u/2, u^2/24, u^3/720 (and the S'
+! terms) extracted only at distance to T' <= drop_r(1:3) of the larger diam: rounding of
+! the R^5 moment times k^6.
+  integer, parameter :: drop_deg = 32
+  real(dp), parameter :: drop_r(3) = [0.6_dp, 0.3_dp, 0.15_dp]
+! Most points of the remainder rule (degree 34 on 4 sub-triangles).
+  integer, parameter :: max_rem = 864
 
 ! Type definitions
   type pair_ctx
@@ -60,10 +67,11 @@ module pm_near
     ! nr(i, j) = w_i N_j(yr(:, i)) |T'|/(4 pi); base order n, max nj oscillation points
     ! per panel; thin: T' collapsed from vertex ia_s (exponents abc, 2 area a2s).
     real(dp) :: pt(3, 3), ps(3, 3), nt(3), ns(3), a2, ak, a2s
-    real(dp) :: yr(3, pm_tri_max_points), nr(pm_tri_max_points, 10)
+    real(dp) :: yr(3, max_rem), nr(max_rem, 10)
     complex(dp) :: k
     integer :: p, m, nrem, deg, n, nj, ia_s, abc(3, 10)
     logical :: want_c, thin
+    real(dp) :: dm
   end type pair_ctx
 
   type pm_near_level
@@ -130,6 +138,8 @@ contains
       if (u.gt.1.0e-6_dp) call pm_near_center(lv, v, d/(max(u, 0.1_dp)*el))
       call seg_seg_at(pt(:, ib), pt(:, ic), ps(:, l), ps(:, mod(l, 3) + 1), v, t, d)
       call pm_near_center(lv, v, d/el)
+      call pt_seg_at(ps(:, l), pt(:, ib), pt(:, ic), xc, d)
+      call pm_near_center(lv, dot_product(xc - pt(:, ib), ec - eb)/(el*el), d/el)
       d = dot_product(ps(:, l) - a0, cx%nt)
       call pm_near_collapsed(ps(:, l) - d*cx%nt - a0, eb, ec, cx%nt, u, v)
       if (u.gt.1.0e-6_dp .and. u.lt.1 .and. v.gt.0 .and. v.lt.1) then
@@ -152,6 +162,10 @@ contains
         do l = 1, 3
           call seg_seg_at(a0, a0 + e, ps(:, l), ps(:, mod(l, 3) + 1), u, t, d)
           call pm_near_center(lu, u, d/en)
+        end do
+        do l = 1, 3
+          call pt_seg_at(ps(:, l), a0, a0 + e, xc, d)
+          call pm_near_center(lu, dot_product(xc - a0, e)/(en*en), d/en)
         end do
         iu1 = 1
         do while (iu1.gt.0)
@@ -229,6 +243,10 @@ contains
       call seg_seg_at(e0, e0 + e, ps(:, j), ps(:, mod(j, 3) + 1), u, t, d)
       call pm_near_center(lv, u, d/el)
     end do
+    do j = 1, 3
+      call pt_seg_at(ps(:, j), e0, e0 + e, xc, d)
+      call pm_near_center(lv, dot_product(xc - e0, e)/(el*el), d/el)
+    end do
     iu1 = 1
     do while (iu1.gt.0)
       call pm_near_line(cx%n, cx%nj, lv, cx%ak*el, su, wu, nup, iu1)
@@ -300,7 +318,7 @@ contains
 
 !=========================================================================================
 ! Pair context: geometry, orders (n, oscillation points for pair diameter), remainder
-! rule on T' of degree rdeg (at most the largest rule).
+! rule on T' of degree rdeg.
 
   pure subroutine setup(pt, ps, p, k, n, rdeg, want_c, cx)
     implicit none
@@ -345,7 +363,10 @@ contains
       end do
     end do
     cx%nj = min(max_extra, ceiling(0.5_dp*cx%ak*dmax))
-    cx%deg = min(pm_tri_max_degree, rdeg)
+    cx%deg = rdeg
+    cx%dm = sqrt(max(dist2(pt(:, 1), pt(:, 2)), dist2(pt(:, 2), pt(:, 3)), &
+         dist2(pt(:, 3), pt(:, 1)), dist2(ps(:, 1), ps(:, 2)), &
+         dist2(ps(:, 2), ps(:, 3)), dist2(ps(:, 3), ps(:, 1))))
     call remainder_rule(cx)
 
 ! Finished
@@ -525,6 +546,7 @@ contains
     real(dp), dimension(rstrip) :: ur, ui, ar, ai, br, bi, cr, ci
     real(dp) :: k2, k2i, kr, ki, wr3
     complex(dp) :: kk2
+    real(dp) :: h(3)
     integer :: m, i0, ns, i, j, ip
 
     m = cx%m
@@ -542,11 +564,14 @@ contains
     do ip = 1, np
       x = xl(ip, :)
       w = dot_product(x - cx%ps(:, 1), cx%ns)
-      s(ip, 1:m) = (s0(ip, 1:m) + kk2*(-0.5_dp*sr(ip, 1, 1:m) + kk2*(sr(ip, 2, 1:m)/24 - &
-           kk2*sr(ip, 3, 1:m)/720)))/pi4
+      h = 1
+      if (cx%deg.ge.drop_deg) &
+           h = merge(1.0_dp, 0.0_dp, pt_tri(x, cx%ps).le.drop_r*cx%dm)
+      s(ip, 1:m) = (s0(ip, 1:m) + kk2*(-h(1)*0.5_dp*sr(ip, 1, 1:m) + &
+           kk2*(h(2)*sr(ip, 2, 1:m)/24 - h(3)*kk2*sr(ip, 3, 1:m)/720)))/pi4
       if (cx%want_c) sp(ip, 1:m) = (sd(ip, 1:m) + w*kk2*(0.5_dp*s0(ip, 1:m) + &
-           kk2*(-0.125_dp*sr(ip, 1, 1:m) + kk2*(sr(ip, 2, 1:m)/144 - &
-           kk2*sr(ip, 3, 1:m)/5760))))/pi4
+           kk2*(-h(1)*0.125_dp*sr(ip, 1, 1:m) + kk2*(h(2)*sr(ip, 2, 1:m)/144 - &
+           h(3)*kk2*sr(ip, 3, 1:m)/5760))))/pi4
       if (cx%ak.le.0) cycle
 
       ! Strips, real and imaginary parts as pm_far: u = z^2 = -k^2 R^2; remainders
@@ -565,9 +590,9 @@ contains
         do i = 1, ns
           ur(i) = -k2*r(i)*r(i)
           ui(i) = -k2i*r(i)*r(i)
-          br(i) = 1.0_dp/24 + ur(i)/720
-          bi(i) = ui(i)/720
-          cr(i) = 0.5_dp + ur(i)*br(i) - ui(i)*bi(i)
+          br(i) = h(2)/24 + h(3)*ur(i)/720
+          bi(i) = h(3)*ui(i)/720
+          cr(i) = h(1)*0.5_dp + ur(i)*br(i) - ui(i)*bi(i)
           ci(i) = ur(i)*bi(i) + ui(i)*br(i)
           ar(i) = (er(i) - 1.0_dp - (ur(i)*cr(i) - ui(i)*ci(i)))/r(i)
           ai(i) = (ei(i) - (ur(i)*ci(i) + ui(i)*cr(i)))/r(i)
@@ -578,9 +603,9 @@ contains
         end do
         if (.not.cx%want_c) cycle
         do i = 1, ns
-          br(i) = 1.0_dp/144 + ur(i)/5760
-          bi(i) = ui(i)/5760
-          cr(i) = 0.125_dp + ur(i)*br(i) - ui(i)*bi(i)
+          br(i) = h(2)/144 + h(3)*ur(i)/5760
+          bi(i) = h(3)*ui(i)/5760
+          cr(i) = h(1)*0.125_dp + ur(i)*br(i) - ui(i)*bi(i)
           ci(i) = ur(i)*bi(i) + ui(i)*br(i)
           br(i) = 0.5_dp + ur(i)*cr(i) - ui(i)*ci(i)
           bi(i) = ur(i)*ci(i) + ui(i)*cr(i)
@@ -803,8 +828,8 @@ contains
 
 
 !=========================================================================================
-! Remainder rule on T', degree cx%deg (<= 40): points yr(:, i), weighted shapes
-! nr(i, j) = w_i N_j(yr(:, i)) |T'|/(4 pi).
+! Remainder rule on T': points yr(:, i), weighted shapes nr(i, j) = w_i N_j(yr(:, i))
+! |T'|/(4 pi). Degree cx%deg; above 40: 40 less, on 4 congruent sub-triangles.
 
   pure subroutine remainder_rule(cx)
     implicit none
@@ -813,14 +838,23 @@ contains
     type(pair_ctx), intent(inout) :: cx
 
 ! Local variables
-    real(dp) :: bq(3, pm_tri_max_points), wq(pm_tri_max_points), sc
+    real(dp) :: bq(3, max_rem), wq(max_rem), b(3, max_rem/4), sc
     real(dp) :: nv(10)
-    integer :: rd, i, st
+    integer :: rd, i, n, st
 
-    if (cx%deg.le.pm_tri_table_max_degree) then
+    if (cx%deg.le.pm_tri_max_degree) then
       call pm_tri_rule(cx%deg, rd, cx%nrem, bq, wq, st)
     else
-      call pm_tri_product(cx%deg, rd, cx%nrem, bq, wq, st)
+      ! Sub-triangle i at vertex i, then the inner one.
+      call pm_tri_rule(cx%deg - pm_tri_max_degree, rd, n, b, wq, st)
+      do i = 1, 3
+        bq(:, (i - 1)*n + 1:i*n) = 0.5_dp*b(:, 1:n)
+        bq(i, (i - 1)*n + 1:i*n) = 0.5_dp*(1 + b(i, 1:n))
+        wq(i*n + 1:(i + 1)*n) = wq(1:n)
+      end do
+      bq(:, 3*n + 1:4*n) = 0.5_dp*(1 - b(:, 1:n))
+      cx%nrem = 4*n
+      wq(1:4*n) = 0.25_dp*wq(1:4*n)
     end if
     sc = 0.5_dp*norm2(cross3(cx%ps(:, 2) - cx%ps(:, 1), cx%ps(:, 3) - cx%ps(:, 1)))/pi4
     do i = 1, cx%nrem
