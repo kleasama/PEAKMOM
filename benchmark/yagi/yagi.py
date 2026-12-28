@@ -30,6 +30,7 @@ LENGTH = (0.49, 0.47, 0.44)        # reflector, driven, director
 POS = (-0.2, 0.0, 0.2)             # x of the element axes (endfire +x)
 WIDTH = 0.01                       # strip width (equivalent wire radius WIDTH/4)
 MARGIN, SHELL = 0.1, 0.05          # radome: inner box margin around the elements, wall thickness
+NEAR = 61                          # points per axis of the near maps of a report
 
 
 def rect(x0, x1, z0, z1):
@@ -177,7 +178,7 @@ def document(R, res, crit):
     R.figure(plots.fig_surface(r, R.phase), f'Surface current of the last run, $\\omega t = {R.phase:g}^\\circ$; '
              'z to the right, x up, strip width times 8 (arrows: true direction)', 0.85)
     R.figure(plots.fig_current(r, 9), 'Current along each element')
-    R.figure(plots.fig_near(((r, 'last run'),), 61, 11), 'Near electric field; dB of the maximum in the plane')
+    R.figure(plots.fig_near(((r, 'last run'),), NEAR, 11), 'Near electric field; dB of the maximum in the plane')
     R.runtime([(f"n {q['n']:g}", q['N'], q['times']) for q in res])
 
 

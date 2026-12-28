@@ -86,7 +86,7 @@ class RoundTrip(unittest.TestCase):
 
     def test_pifa(self):
         """Curved PEC sheet with junctions (more than two triangles at an edge)."""
-        S, *_ = conformal.build(0.06, 2, True)
+        S, *_ = conformal.build(0.1, 2, True)
         self.assertGreater(len(S.extra[0]), 0)
         m = mo.Model(conformal.K, [(1, 1)])
         m.add(S, mo.Face('PEC', 0, 0))

@@ -14,7 +14,7 @@ permissions:
   contents: read
 # A new push cancels the old PR run; each commit of master and audit keeps its own run.
 # Not on PRs: macos, windows*, memcheck step.
-# Test steps: one thread per suite (ctest runs suites side by side); then skips.py names what may skip.
+# Test steps: ctest preset (one thread per suite, 4 side by side, longest first); then skips.py names what may skip.
 # Literal prefix: a call from manual.yml must not share its group.
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
@@ -69,9 +69,6 @@ jobs:
       - run: make build
       # xvfb: window tests of wizard
       - run: xvfb-run -a make test
-        env:
-          OMP_NUM_THREADS: 1
-          OPENBLAS_NUM_THREADS: 1
       - run: python3 benchmark/gates/skips.py kernel/build/release/test.xml
       # package: install tree, every gateway against it (Octave included)
       - run: make dist DIST=peakmom-linux-x64-avx2
@@ -123,9 +120,6 @@ jobs:
           ref: ${{ inputs.ref }}
       - run: $APT update && $APT install -y $GNU python3-numpy
       - run: make coverage
-        env:
-          OMP_NUM_THREADS: 1
-          OPENBLAS_NUM_THREADS: 1
       - run: python3 benchmark/gates/skips.py kernel/build/coverage/test.xml
       - uses: actions/upload-artifact@v5
         if: always()
@@ -155,9 +149,6 @@ jobs:
           pip install numpy scipy mpmath matplotlib
       - run: make build
       - run: make test
-        env:
-          OMP_NUM_THREADS: 1
-          OPENBLAS_NUM_THREADS: 1
       # no gmsh; Accelerate, not OpenBLAS (engine); no pdflatex (report); no display (wizard)
       - run: python3 benchmark/gates/skips.py kernel/build/release/test.xml yagi mesh_gmsh engine:1 report:1 wizard:1
       # package: GCC runtime static (no Homebrew path), every gateway against it
@@ -195,9 +186,6 @@ jobs:
           ref: ${{ inputs.ref }}
       - run: Python3_ROOT_DIR=$(cygpath -m /ucrt64) make build
       - run: make test
-        env:
-          OMP_NUM_THREADS: 1
-          OPENBLAS_NUM_THREADS: 1
       # no gmsh; system OpenBLAS (engine); no pdflatex, no git (report); no display (wizard)
       - run: python3 benchmark/gates/skips.py kernel/build/release/test.xml yagi mesh_gmsh engine:1 report:2 wizard:1
       # packages: AVX2 and SSE2; MinGW runtime static but winpthread, which ships beside the DLL
@@ -246,10 +234,7 @@ jobs:
           curl.exe -sL --retry 5 -o "%TEMP%\oneapi.exe" %ONEAPI% || exit /b 1
           start /b /wait "" "%TEMP%\oneapi.exe" -s -x -f oneapi --log extract.log || exit /b 1
           oneapi\bootstrapper.exe -s --action install --components=intel.oneapi.win.ifort-compiler:intel.oneapi.win.cpp-dpcpp-common --eula=accept -p=NEED_VS2022_INTEGRATION=0 --log-dir=.
-      - env:
-          OMP_NUM_THREADS: 1
-          OPENBLAS_NUM_THREADS: 1
-        run: |
+      - run: |
           call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
           cmake --preset release --fresh -S kernel -B kernel/build/release && cd kernel && cmake --build --preset release && ctest --preset release --output-junit test.xml --test-output-size-passed 1000000 && python ..\benchmark\gates\accuracy.py --n 3
       - run: python benchmark\gates\skips.py kernel\build\release\test.xml yagi mesh_gmsh report:1 wizard:1

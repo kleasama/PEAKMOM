@@ -18,6 +18,7 @@ except (ImportError, OSError):               # pragma: no cover
     sys.exit(77)
 import wire as wi
 import yagi as ya
+import once  # after yagi: it adds mom_core to the path
 
 
 class Wire(unittest.TestCase):
@@ -30,8 +31,6 @@ class Wire(unittest.TestCase):
             self.assertLess(np.abs(W.z() - Z).max(), 1e-14*np.abs(Z).max())
         z = np.linspace(-0.25, 0.25, 8001)
         zm, dz = (z[1:] + z[:-1])/2, z[1] - z[0]
-        R = np.sqrt((zm[:, None] - zm[None])**2 + W.a**2)
-        G = np.exp(2j*np.pi*R)/(4*np.pi*R)
 
         def tri(n):
             z0, z1 = W.z0[2*n], W.z1[2*n]
@@ -41,7 +40,11 @@ class Wire(unittest.TestCase):
             return f, d
         for m, n in ((4, 4), (4, 5), (4, 7)):
             (fm, dm), (fn, dn) = tri(m), tri(n)
-            ref = -2j*np.pi*wi.ETA0*(((np.outer(fm, fn) - np.outer(dm, dn)/(2*np.pi)**2)*G).sum()*dz*dz)
+            i, j = np.flatnonzero(fm), np.flatnonzero(fn)                  # the supports: zero outside
+            R = np.sqrt((zm[i, None] - zm[None, j])**2 + W.a**2)
+            G = np.exp(2j*np.pi*R)/(4*np.pi*R)
+            ff = np.outer(fm[i], fn[j]) - np.outer(dm[i], dn[j])/(2*np.pi)**2
+            ref = -2j*np.pi*wi.ETA0*(ff*G).sum()*dz*dz
             self.assertLess(abs(Z[m, n]/ref - 1), 2e-4, (m, n))
 
     def test_dipole(self):
@@ -69,7 +72,8 @@ class Wire(unittest.TestCase):
 class Yagi(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.r = ya.run(160, ref=True, threads=0)
+        once.share(cls, ya)
+        cls.r = ya.run(160)
 
     def test_checks(self):
         """Six gates of yagi.checks (thin-wire reference); lossless power balance (1e-10);
@@ -114,7 +118,8 @@ class Yagi(unittest.TestCase):
     def test_port_data(self):
         """gain False: the same port data, no far field.  case leaves no folder behind."""
         with tempfile.TemporaryDirectory() as d, mock.patch.object(tempfile, 'tempdir', d):
-            a, b = ya.run(40), ya.run(40, ref=False, gain=False)
+            run = ya.run.__wrapped__                                       # not the shared run
+            a, b = run(40), run(40, ref=False, gain=False)
             self.assertEqual(os.listdir(d), [])
         self.assertEqual((a['zin'], a['recip']), (b['zin'], b['recip']))
         self.assertEqual(set(a) - set(b), {'phi', 'gain', 'g_end', 'fb', 'power', 'wire'})
@@ -139,7 +144,7 @@ class Yagi(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'needs matplotlib')
     def test_report(self):
         """--report: values, checks and all figures in the LaTeX source, also with a radome (3D view)."""
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ya, 'NEAR', 21):
             for name, args in (('a', ['--n', '80,160']), ('b', ['--n', '40', '--radome', '1.5'])):
                 self.assertEqual(ya.main([*args, '--report', os.path.join(d, name)]), 0)
                 with open(os.path.join(d, name + '_tex', 'report.tex')) as f:

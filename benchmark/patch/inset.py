@@ -162,10 +162,14 @@ def run(cell=1.0, ks=(0.195,), eps=EPS, p=1, wall=0.6, order=0, threads=0, power
                  triangles=S.nt, N=m.N, yin=1e3/zin, zin=zin,
                  s11=20*np.log10(abs((zin - 50)/(zin + 50))), rad=prad/pin, sub=psub/pin,
                  times=cli.times(t), threads=en.threads(threads), model=m, surface=S, metal=cu, x=x)
-        r['ref'] = REF.get(cell) if np.isclose(k0, 0.195) and comparable(r) else None
-        r['yin_err'] = r['ref'] and abs(r['yin']/r['ref'] - 1)
-        out.append(r)
+        out.append(judged(r))
     return out
+
+
+def judged(r):
+    """r with its reference ref (None: no reference for its case) and yin_err against it."""
+    ref = REF.get(r['cell']) if np.isclose(r['k'], 0.195) and comparable(r) else None
+    return dict(r, ref=ref, yin_err=ref and abs(r['yin']/ref - 1))
 
 
 def plot(fig, res):
