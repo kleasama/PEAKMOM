@@ -90,6 +90,18 @@ class Compute(unittest.TestCase):
 
 @unittest.skipUnless(have('tkinter', 'matplotlib') and os.environ.get('DISPLAY'), 'no tkinter, matplotlib or display')
 class Window(unittest.TestCase):
+    def go(self, w, during=lambda: None):
+        """Run to its end; the Run button is off meanwhile."""
+        w.run()
+        self.assertTrue(w.start.instate(['disabled']))
+        during()
+        for _ in range(6000):
+            w.update()
+            if w.start.instate(['!disabled']):
+                return
+            w.after(10)
+        self.fail('run does not end')
+
     def test_window(self):
         w = wz.window(SMALL, loop=False)
         w.lv['r'].set('8.5')
@@ -117,13 +129,13 @@ class Window(unittest.TestCase):
         w.dtree.selection_set(w.dtree.get_children()[1])
         w.remove_dipole()
         w.adv['grid'].set('7')
-        w.run()
-        for _ in range(6000):
-            w.update()
-            if w.res is not None or w.status.get().startswith('failed'):
-                break
-            w.after(10)
+        with mock.patch.object(wz, 'compute', side_effect=RuntimeError('no memory')):
+            self.go(w)
+        self.assertEqual(w.status.get(), 'failed: no memory')
+        self.go(w, lambda: (w.adv['grid'].set('5'), w.collect()))      # a change during the run: not in its result
         self.assertIsNotNone(w.res, w.status.get())
+        self.assertEqual(len(w.res['u']), 7)
+        w.adv['grid'].set('7')
         for v in ('line', 'map', 'far'):
             w.view.set(v)
             w.draw()
