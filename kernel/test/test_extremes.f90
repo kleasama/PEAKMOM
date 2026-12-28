@@ -3,9 +3,9 @@
 ! point potentials integrated over them, the degeneracy limit 2A = 1e-12 d^2, a copy
 ! 1e-9 diam off against the self pair and the jump of the double layer, the self pair at
 ! |k| diam 1e6 and 9.9e7 against its high-frequency expansion, a near pair 1.9e-5 diam
-! apart against a graded reference, the Taylor t-moments of touching pairs (real k) against
-! the recurrence (k + 1e-13 i k) and touching pairs at small lossy k.  Runs the checks named
-! on the command line.
+! apart against a graded reference, the Taylor t-moments of touching pairs (real k)
+! against the recurrence (k + 1e-13 i k) and touching pairs at small lossy k.  Runs the
+! checks named on the command line.
 
 program test_extremes
 ! Constants
