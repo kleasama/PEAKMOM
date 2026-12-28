@@ -254,6 +254,50 @@ class Cut(unittest.TestCase):
             self.assertLess(abs(y(first, False)/ref - 1), 1e-10)
 
 
+class Joined(unittest.TestCase):
+    """Ports beside films in parts (Junctions._joined): masks and cuts follow the parts of the model."""
+
+    def test_feed(self):
+        """Feed on a resistive film (upper half sphere, cut x = 0), a PEC body between its parts in the list: Y
+        of the one-part film (1e-12).  Film cut across the feed, along it, and both; masks as functions (parts
+        with their own points) and as arrays."""
+        Q, Tq = octasphere(2)
+        c, Y, P2 = Q[Tq].mean(1), [], np.vstack([Q, 0.3*Q])
+        up = c[:, 2] > 0
+        feed = (lambda X: np.abs(X[:, 0]) < 1e-9, lambda x: (x[:, 0] > 0) & (np.linalg.norm(x, axis=1) > 0.5),
+                lambda x: x[:, 0] < 0)
+        for lab in (0*c[:, 0], c[:, 1] > 0, c[:, 0] > 0, (c[:, 0] > 0) + 2*(c[:, 1] > 0)):
+            t = [Tq[up & (lab == q)] for q in np.unique(lab)]
+            t.insert(1, Tq + len(Q))
+            for own in (True, False):
+                m = mo.Model(1.0, [(1, 1)])
+                for i, ti in enumerate(t):
+                    u, tu = np.unique(ti, return_inverse=True)
+                    S = en.flat(P2[u], tu.reshape(-1, 3), 1) if own else en.flat(P2, ti, 1)
+                    m.add(S, mo.Face('PEC', 0, -1) if i == 1 else mo.Face('GIBC', 0, 0, law=np.full((2, 2), 100.0)))
+                cen = P2[np.concatenate(t)].mean(1)
+                Y.append(m.network([mo.Feed(*feed) if own else mo.Feed(feed[0](P2), feed[1](cen), feed[2](cen))])[0, 0])
+        self.assertLess(np.abs(np.array(Y)/Y[0] - 1).max(), 1e-12)
+
+    def test_gap(self):
+        """Gap on an interface after a coated body in 2 parts and before a film in 2 parts: Y of the model with
+        both in one part (1e-12)."""
+        Q, Tq = octasphere(1)
+        x, y = Q[Tq].mean(1)[:, 0] > 0, []
+        for cut in (False, True):
+            m0, g = cap_gap(en.flat(P, T, 1))
+            m = mo.Model(2.0, m0.media)
+            for shift, law in (([3, 0, 0], mo.Stack([(4, 1, 0, .06)], 'PEC')), (None, None),
+                               ([0, 3, 0], 2000j*np.array([[1, .3], [.3, 1]]))):
+                if law is None:
+                    m.add(*m0.parts[0])
+                    continue
+                for t in ((Tq[x], Tq[~x]) if cut else (Tq,)):
+                    m.add(en.flat(0.8*Q + shift, t, 1), mo.Face('GIBC', 0, 1 if shift[1] else -1, law=law))
+            y.append(m.network([mo.Gap(g.a, g.b, g.nu)])[0, 0])
+        self.assertLess(abs(y[1]/y[0] - 1), 1e-12)
+
+
 class Port(unittest.TestCase):
     """Scattering matrix, ports and loads, gap line fields."""
 

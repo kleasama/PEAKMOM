@@ -16,17 +16,11 @@ import mpmath as mp
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'mom_core'))
-from model import ETA0, Dipole, PlaneWave
+from model import Dipole, PlaneWave, medium
 
 mp.mp.dps = 30
 TE, TM = 0, 1
 TAIL = 1e-6                       # tail above this: fields() warns, layered.py drops the probe
-
-
-def medium(k0, eps, mu):
-    """Wavenumber (Im >= 0) and impedance of relative eps, mu."""
-    m = np.sqrt(complex(eps)*complex(mu))
-    return k0*(m if m.imag >= 0 else -m), ETA0*np.sqrt(complex(mu)/complex(eps))
 
 
 def _sph(r):

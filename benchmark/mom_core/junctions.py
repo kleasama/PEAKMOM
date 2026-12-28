@@ -1,7 +1,11 @@
 """Junction edges: triangles of different sets meet; +-1 functions without line charge, their rows."""
+from types import SimpleNamespace
+
 import numpy as np
 
-from faces import Face, _Set
+import engine as en
+from faces import Face, _mkey, _Set
+from sheets import _closed, _sheetform
 
 
 def _nullspace(rows, n):
@@ -49,6 +53,54 @@ class Junctions:
         gid = _merge(P, 1e-9*(np.ptp(P, 0).max() or 1.0)) if len(self.parts) > 1 else np.arange(len(P))
         v0 = np.cumsum([0] + [len(S.P) for S, _, _ in self.parts])
         return P, gid, np.concatenate([gid[v0[f] + S.T] for f, (S, _, _) in enumerate(self.parts)])
+
+    def _joined(self):
+        """Surfaces of the set builders: (S, faces, label, gt, v0), gt: triangles of S in the model, v0: first
+        point.  Parts of one GIBC face (one law, ie, side regions; no labels) that meet at an edge of two triangles
+        are one surface: a cut is no rim, and the union shows if a Stack is closed.  Model.parts stays as it is."""
+        out = [(S, F, lab, np.arange(t, t + S.nt), v) for (S, F, lab), t, v in zip(self.parts, self.t0, self.v0)]
+        gibc = {f: F[0] for f, (_, F, lab) in enumerate(self.parts) if lab is None and F[0].type == 'GIBC'}
+        if len(gibc) < 2:
+            return out
+        P, gid, tv = self._vertices()
+        part, key = np.repeat(np.arange(len(out)), np.diff(self.t0)), {
+            f: (_mkey(F), F.ie, F.alpha if F.ie == 'CFIE' else 0) for f, F in gibc.items()}
+        e = tv[:, [[1, 2], [2, 0], [0, 1]]].reshape(-1, 2)
+        ids, cnt = np.unique(np.sort(e, 1), axis=0, return_inverse=True, return_counts=True)[1:]
+        i, j = np.argsort(ids.ravel(), kind='stable')[(np.cumsum(cnt) - cnt)[cnt == 2][:, None] + [0, 1]].T
+        pairs = np.unique(np.stack([part[i//3], part[j//3], e[i, 0] == e[j, 1]], 1), axis=0)     # same normal side?
+        group, turned = np.arange(len(out)), []
+        for f, g, side in pairs:
+            if f == g or f not in gibc or g not in gibc:
+                continue
+            F, G = gibc[f], gibc[g]
+            if side and key[f] == key[g] and (F.plus, F.minus) == (G.plus, G.minus):
+                group[group == group[g]] = group[f]
+            elif F.place != 'sheet' and (F.plus, F.minus) == (G.minus, G.plus):
+                turned.append((f, g))
+        for f, g in turned:                                    # opposite normals
+            film = all(F.lawkind == 'twoport' and _sheetform(self._chain(F)) for F in (gibc[f], gibc[g]))
+            both = np.isin(group[part], group[[f, g]])
+            if film or key[f] == key[g] and getattr(gibc[f].law, 'layers', None) and _closed(tv[both]):
+                raise ValueError('a GIBC film in parts needs one normal side')
+        for q in np.unique(group):
+            fs = np.flatnonzero(group == q)
+            if len(fs) < 2:
+                continue
+            used = [np.unique(self.v0[f] + self.parts[f][0].T) for f in fs]
+            pts, own = np.concatenate(used), np.repeat(fs, [len(u) for u in used])
+            _, first, inv = np.unique(gid[pts], return_index=True, return_inverse=True)
+            shared = np.isin(inv, inv[own != own[first][inv]])  # points of two parts; a slit in one part stays open
+            vid = np.arange(len(P))
+            vid[pts] = np.where(shared, pts[first][inv], pts)
+            S0, F, gt = self.parts[fs[0]][0], self.parts[fs[0]][1], np.concatenate([out[f][3] for f in fs])
+            S = SimpleNamespace(P=P, T=np.concatenate([vid[self.v0[f] + self.parts[f][0].T] for f in fs]), p=S0.p,
+                                curved=S0.curved, nt=len(gt))
+            S.dof, S.N, S.extra, S.edge, S.flux = en.unknowns(S.T, P, S.p, S.curved)
+            out[fs[0]] = S, F, None, gt, 0
+            for f in fs[1:]:
+                out[f] = None
+        return [o for o in out if o]
 
     def _junctions(self):
         """Edges whose triangles differ in their sets (parts; rims of metal in an interface; vertices merged
@@ -115,7 +167,7 @@ class Junctions:
             rows = [[sd.get(r, 0)*(self.sets[c].kind == kd) for (c, _, _, _), sd in zip(hs, sides)]
                     for kd in 'JM' for r in regions]
             rows += [[int(i == k) for i in range(len(hs))] for k, (c, _, _, _) in enumerate(hs)
-                     if self.sets[c].ms]                       # film J_s, M_s: free sheet edge at every rim
+                     if self.sets[c].ms and not self._filmcut(hs)]     # film J_s, M_s: free sheet edge at a rim
             vecs = _nullspace(rows, len(hs))
             for vec, sets in zip(vecs, self._jrows([c for c, _, _, _ in hs], sides, vecs)):
                 for q in range(p):
@@ -124,6 +176,12 @@ class Junctions:
                             self._jslot(self.sets[c], t, l*p + (q if fwd else p - 1 - q), nj, sg)
                     nj += 1
         return nj
+
+    def _filmcut(self, hs):
+        """True if the halves hs are a cut in one film (parts with labels): two triangles, one law and normal side."""
+        film = {(t, fwd, self.sets[c].face.plus, self.sets[c].zsh.tobytes()) for c, t, _, fwd in hs if self.sets[c].ms}
+        return len({t for _, t, _, _ in hs}) == 2 == len(film) == len({f[1] for f in film}) and \
+            len({f[2:] for f in film}) == 1
 
     def _psmix(self, halves):
         """PS and CPS sets with both rows (st.mix), Eq. (psmix).  One-region rows need a full test space on
