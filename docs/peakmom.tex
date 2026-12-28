@@ -2332,8 +2332,8 @@ Windows (nightly: Linux); one debug job with coverage\\
 CI jobs & Pull request: \code{linux}, \code{valgrind}, \code{coverage}. \code{master} and release: also
 \code{macos}, \code{windows}, \code{windows-intel}. \code{retry.yml} re-runs a run whose job got no
 runner (macOS arm64 capacity)\\
-checks & CI: \code{ruff} (faults, 120 columns; \code{pyproject.toml}); \code{skips.py}: a test may skip only if \code{ci.yml} names it; Octave gateway in job
-\code{linux} only; \code{docs/peakmom.pdf} has the text of a new build. A failed run on \code{master} (CI, release, nightly) opens an issue\\
+checks & CI: \code{ruff} (faults, 120 columns; \code{pyproject.toml}); \code{skips.py}: a test may skip only if
+\code{ci.yml} names it; Octave gateway in job \code{linux} only; \code{docs/peakmom.pdf} has the text of a new build. A failed run on \code{master} (CI, release, nightly) opens an issue\\
 flag sets & GNU or Intel by compiler ID, release or debug; SIMD by \code{PM\_MARCH} only.
 Presets name no compiler: kit or \code{PATH}\\
 Windows Intel & oneAPI prompt, in \code{kernel}: \code{cmake --preset release}, \code{cmake --build
