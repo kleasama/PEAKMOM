@@ -47,6 +47,12 @@ endif()
 option(PM_COVERAGE "Instrument the library and its tests for gcov" OFF)
 set(PM_COV $<$<BOOL:${PM_COVERAGE}>:--coverage>)
 
+string(TOUPPER "${CMAKE_SYSTEM_PROCESSOR}" PM_CPU)
+set(PM_X86 OFF)
+if(PM_CPU MATCHES "^(X86_64|AMD64)$")
+  set(PM_X86 ON)
+endif()
+
 # ---- Flags: GNU or IntelLLVM (Windows: MSVC spelling).  PM_FSTD all Fortran, PM_FFLAGS
 # library, PM_FTEST tests, PM_SIMD_<march> x86-64 SIMD, PM_FLINK library link.  Intel:
 # IEEE arithmetic as GNU, static runtime.
@@ -71,10 +77,16 @@ elseif(CMAKE_Fortran_COMPILER_ID STREQUAL IntelLLVM)
   set(CMAKE_C_IMPLICIT_LINK_LIBRARIES "")  # ifx links its runtime statically
 else()
   set(PM_FSTD -std=f2018 -ffree-line-length-90 -Wall -Wextra -Wpedantic -Werror)
-  # dynamic: vectorise loops of variable trip count.  No -funroll-loops: wrong results
-  # with GCC 16.2 on arm64
+  # dynamic: vectorise loops of variable trip count.  PM_UNROLL: unroll the short loops over
+  # vertices and shapes.  x86-64 only: with -fpeel-loops GCC 16.2 on arm64 makes any() wrong
+  # (pm_touch, kernel_strip), and -funroll-loops gives wrong results there too
+  set(PM_UNROLL "")
+  if(PM_X86)
+    set(PM_UNROLL -funswitch-loops -fpeel-loops --param=max-completely-peeled-insns=400)
+  endif()
   set(PM_FFLAGS ${PM_FSTD} -frecursive -fstack-arrays
-    $<$<CONFIG:Release>:-O2 -fvect-cost-model=dynamic -fno-tree-loop-distribute-patterns>
+    $<$<CONFIG:Release>:-O2 -fvect-cost-model=dynamic -fno-tree-loop-distribute-patterns
+      -fno-semantic-interposition -falign-functions=32 ${PM_UNROLL}>
     $<$<CONFIG:Debug>:-O0 -g -fcheck=all -fbacktrace>)
   set(PM_FTEST -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror)
   set(PM_SIMD_avx2 -march=x86-64-v3)
@@ -85,9 +97,8 @@ else()
     $<$<PLATFORM_ID:Windows,Darwin>:-static-libgcc -static-libgfortran -static-libquadmath>)
 endif()
 # PM_FLAGS: every compile of the library and the Fortran suites; PM_LFLAGS: their links
-string(TOUPPER "${CMAKE_SYSTEM_PROCESSOR}" PM_CPU)
 set(PM_SIMD "")
-if(PM_CPU MATCHES "^(X86_64|AMD64)$")
+if(PM_X86)
   set(PM_SIMD ${PM_SIMD_${PM_MARCH}})
 elseif(PM_MARCH STREQUAL native AND CMAKE_Fortran_COMPILER_ID STREQUAL GNU)
   set(PM_SIMD -mcpu=native)
@@ -113,7 +124,8 @@ find_package(Python3 COMPONENTS Interpreter)
 # ---- Library: peakmom_core (objects), peakmom (shared, no lib prefix)
 set(PM_SOURCES
   src/pm_kinds.f90 src/pm_shapes.f90 src/pm_tables.f90 src/pm_quadrature.f90 src/pm_geom.f90
-  src/pm_touch.f90 src/pm_static.f90 src/pm_point.f90 src/pm_near.f90 src/pm_far.f90 src/pm_pw.f90
+  src/pm_fmath.f90 src/pm_touch.f90 src/pm_static.f90 src/pm_point.f90 src/pm_near.f90
+  src/pm_far.f90 src/pm_pw.f90
   src/pm_moments.f90 src/pm_compose.f90 src/pm_cnear.f90
   src/pm_curved.f90 src/pm_api.f90)
 set_source_files_properties(src/pm_far.f90 PROPERTIES OBJECT_DEPENDS
@@ -122,6 +134,12 @@ set(PM_COMPOSE_INC src/pm_compose_l.inc src/pm_compose_lg.inc src/pm_compose_k.i
   src/pm_compose_kg.inc)
 list(TRANSFORM PM_COMPOSE_INC PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 set_source_files_properties(src/pm_compose.f90 PROPERTIES OBJECT_DEPENDS "${PM_COMPOSE_INC}")
+# GNU: vector sums (reassociation) in these files only.  Not in pm_near, pm_static, pm_point,
+# pm_curved (cancellation), pm_fmath (a batch equals its single calls)
+if(CMAKE_Fortran_COMPILER_ID STREQUAL GNU)
+  set_source_files_properties(src/pm_compose.f90 src/pm_far.f90 src/pm_touch.f90 PROPERTIES COMPILE_OPTIONS
+    "$<$<CONFIG:Release>:-fno-math-errno;-fno-trapping-math;-fno-signed-zeros;-fassociative-math>")
+endif()
 
 add_library(peakmom_core OBJECT ${PM_SOURCES})
 target_compile_options(peakmom_core PRIVATE
