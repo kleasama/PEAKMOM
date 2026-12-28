@@ -72,6 +72,39 @@ class PS(unittest.TestCase):
             smin.append(np.linalg.svd(m.fill(), compute_uv=False)[-1])
         self.assertLess(smin[0], 0.1*smin[1])
 
+    def test_normal(self):
+        """CPS with the normal inward (plus: the body), k0 a = 2.7475, eps 4: smallest singular value and far field of
+        the normal outward (the combined J row in the inner region: 1/60 of it, far error 1.5e-2 against 9.5e-3)."""
+        smin, F = [], []
+        for TT, reg in ((T, (0, 1)), (T[:, ::-1], (1, 0))):
+            m = mo.Model(2.7475, [(1, 1), (4, 1)])
+            m.add(en.curved(P, TT, 2, UNIT), mo.Face('PEN', *reg, 'CPS', 0.5))
+            Z = m.fill()
+            smin.append(np.linalg.svd(Z, compute_uv=False)[-1])
+            F.append(solve(m, [PW], Z=Z)[1])
+        self.assertGreater(smin[1], 0.5*smin[0])
+        self.assertLess(rel(F[1], F[0]), 1e-4)
+
+    def test_combined_side(self):
+        """The combined CPS row is in the region outside the closed surface, for each normal: sphere, core of a coated
+        sphere, a face in two parts.  One part with two bodies of opposite normals: refused."""
+        half, Ti = P[T].mean(1)[:, 0] > 0, T[:, ::-1]
+        S = lambda t, r=1.0: en.flat(r*P, t, 1)
+        cps = lambda a, b: mo.Face('PEN', a, b, 'CPS')
+        for parts, out in (([(S(T), cps(0, 1))], [0]), ([(S(Ti), cps(1, 0))], [0]),
+                           ([(S(T), cps(0, 1)), (S(Ti, 0.6), cps(2, 1))], [0, 1]),
+                           ([(S(Ti[half]), cps(1, 0)), (S(Ti[~half]), cps(1, 0))], [0, 0])):
+            m = mo.Model(1.3, [(1, 1), (2, 1), (4, 1)])
+            for part in parts:
+                m.add(*part)
+            m.build()
+            self.assertEqual([np.flatnonzero(m.wrhs[:, 2*i, 3]).tolist() for i in range(len(out))], [[r] for r in out])
+            self.assertFalse(m.wrhs[:, 1::2, 2:].any())                 # M rows: H alone
+        m = mo.Model(1.3, [(1, 1), (2, 1)])
+        m.add(en.flat(np.vstack([P, P + 3]), np.vstack([T, Ti + len(P)]), 1), cps(0, 1))
+        with self.assertRaisesRegex(ValueError, 'CPS: normals'):
+            m.build()
+
     def test_rim(self):
         """PEC cap on an eps 2.5 sphere in one interface, icosphere 2, flat p = 1.  A metal rim is not a plain
         edge (_psmix): PS and CPS sets take half the PMCHWT rows, so the far field of the 4 x 4 form (PMCHWT)
@@ -333,6 +366,19 @@ class Registry(unittest.TestCase):
                          (('PEN', 0, 1, 'EFIE'), {}), (('PEC', 0, -1, 'PMCHWT'), {}), (('PEC', -1, -1), {})):
             with self.assertRaises(ValueError, msg=args):
                 mo.Face(*args, **kw)
+        for args, kw, msg in ((('PEX',), {}, 'PEN, PEC, PMC, GIBC'), (('PEC', 0, -1, 'CFIE', np.nan), {}, 'alpha'),
+                              (('PEC', 0, -1, 'CFIE', 0.5 + 0.5j), {}, 'alpha'),
+                              (('PEN', 0, 1, 'CPS', 1.2), {}, 'alpha'),
+                              (('GIBC', 0, 1), dict(law=[50.0]), 'number, 2 x 2'),
+                              (('GIBC', 0, -1), dict(law=np.nan), 'number, 2 x 2')):
+            with self.assertRaisesRegex(ValueError, msg, msg=args):
+                mo.Face(*args, **kw)
+        with self.assertRaisesRegex(ValueError, 'no part'):
+            mo.Model(1.0, [(1, 1)]).fill()
+        m = mo.Model(1.0, [(1, 1)])
+        m.add(en.flat(P, T, 1), [mo.Face('PEC'), mo.Face('PMC')], (P[T].mean(1)[:, 2] > 0).astype(int))
+        with self.assertRaisesRegex(ValueError, 'one region: opaque GIBC'):
+            m.build()
         for face in (mo.Face('GIBC', 0, 0, 'MFIE', law=1), mo.Face('GIBC', 0, 1, 'CFIE', law=1)):
             m = mo.Model(self.k0, [(1, 1), (1, 1)])
             m.add(self.S, face)

@@ -5,13 +5,15 @@ import engine as en
 from basis import RT as CurvedRT
 from engine import IK, INK, K, L, NK, NL
 from faces import Forms, _groups
-from geometry import _curved_frame, monomials
+from geometry import CORNERS, _curved_frame, monomials
 from junctions import Junctions
 from media import ETA0, medium
 from ports import Ports
 from rt import RT, physical
 from sheets import Sheets
 from sources import Excitations
+
+NEAR = 1.0            # graded rule (_graded): parts of a triangle nearer to a source point than NEAR of their size
 
 
 class Model(Forms, Sheets, Junctions, Excitations, Ports):
@@ -21,7 +23,7 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         self.k0, self.media = k0, list(media)
         ke = [medium(k0, eps, mu) for eps, mu in media]
         self.k, self.eta = [k for k, _ in ke], [eta for _, eta in ke]
-        self.parts = []
+        self.parts, self._built = [], False
 
     def add(self, S, face, label=None):
         """Surface S as face; its normal points to face.plus.  With label (nt,): face is a list and triangle t
@@ -33,6 +35,8 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
 
     def build(self):
         """All triangles in one surface; current sets, slots per region, coefficient tables."""
+        if not self.parts:
+            raise ValueError('model with no part: add a surface')
         self._surface()
         self._gt, self._gm = None, {}
         self.sets = []
@@ -45,6 +49,7 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
                 self.sets += faces[0].form(self, S, faces[0], gt)
             for st in self.sets[n:]:
                 st.edge = st.edge + [v0, v0, 0, 0]              # points of the model
+        self._cps_side()
         self._number(self._junctions())
         self._region_slots()
         self._coefficients()
@@ -79,6 +84,27 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
             for row, a, n, sg in st.jdof:
                 st.dof[row, a] = sg*(off + n + 1 - st.off)
         self.N, self.nset = off + nj, off
+
+    def _cps_side(self):
+        """st.outer of the CPS sets: the side region (+1 plus, -1 minus) outside the closed surface of the set
+        (triangles that share vertices): the region whose volume, bounded by it, is negative (region)."""
+        cps = [st for st in self.sets if st.face.ie == 'CPS' and st.face.type == 'PEN']
+        if not cps:
+            return
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+        tv = self._vertices()[2]
+        nt, nv = len(tv), tv.max() + 1
+        body = connected_components(coo_matrix((np.ones(3*nt), (np.repeat(np.arange(nt), 3), nt + tv.ravel())),
+                                               (nt + nv, nt + nv)), False)[1][:nt]
+        _, _, vol, rep = self._boundary(2)
+        v = np.zeros((body.max() + 1, len(self.k)))
+        np.add.at(v, np.repeat(body, rep), vol)
+        for st in cps:
+            inward = np.unique(v[body[st.own], st.face.minus] < 0)
+            if len(inward) > 1:
+                raise ValueError('CPS: normals of one face point in and out: one part per body')
+            st.outer = -1 if inward[0] else 1
 
     def _region_slots(self):
         """slots[r]: (tri, set, unknowns) of the set rows with a side in region r, sorted by triangle."""
@@ -116,7 +142,7 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
 
     def _rows_field(self, r, a, A, sa):
         """Field rows of set a (side sa = (sigma, tau)) against the sets in region r: PMCHWT, EFIE, MFIE, CFIE;
-        PS, CPS: J row in the plus region only (E, CPS: E and n x H), M row in the minus region only (H); a
+        PS, CPS: J row in one region only (E, CPS: E and n x H), M row in the other one only (H) (_roww); a
         set at a junction edge that is not plain (metal rims too): both rows in both regions at 1/2 (_psmix,
         _roww)."""
         w = self._roww(A, r)
@@ -142,13 +168,13 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
 
     @staticmethod
     def _roww(A, r):
-        """Weight of the field row of set A in region r.  PS, CPS: 1 for the J row in the plus region and the
-        M row in the minus region, else 0; a region in A.mix (_psmix): 1/2 for both.  Seam set: its weights
-        roww.  Other rows: 1."""
+        """Weight of the field row of set A in region r.  PS, CPS: 1 for the J row in the plus region (CPS: the outer
+        region, _cps_side) and the M row in the other one, else 0; a region in A.mix (_psmix): 1/2 for both.  Seam
+        set: its weights roww.  Other rows: 1."""
         if A.roww is not None:
             return A.roww.get(r, 0.0)
         if A.face.ie in ('PS', 'CPS'):
-            on = r in A.mix or r == (A.face.plus if A.kind == 'J' else A.face.minus)
+            on = r in A.mix or r == (A.face.plus if (A.kind == 'J') == (A.outer > 0) else A.face.minus)
             return on*(0.5 if r in A.mix else 1.0)
         return 1.0
 
@@ -165,11 +191,8 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         return al, (1 - al)*rho
 
     def _row(self, A, r, sig, tau):
-        face = A.face
-        if face.type == 'PEN' and not self._cps(A, r):
-            return [sig, 0, 0, 0] if A.kind == 'J' else [0, sig, 0, 0]
-        w1, w2 = self._weights(A, r)
-        return [w1, 0, 0, -tau*w2] if A.kind == 'J' else [0, w1, tau*w2, 0]
+        w1, w2 = (1, 0) if A.face.type == 'PEN' and not self._cps(A, r) else self._weights(A, r)
+        return [sig*w1, 0, 0, -sig*tau*w2] if A.kind == 'J' else [0, sig*w1, sig*tau*w2, 0]
 
     def _pair(self, A, B, r, s, tau, same, bkind=None):
         """Coefficients (L, nL, K, nK, i4K, i4nK) of row set A against column set B (as bkind) in region r;
@@ -377,24 +400,79 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         """Region of each point (np,), -1 inside a body with no field.  Winding number w_r of the boundary of
         each region r, its normals out of r (side plus: -, minus: +; a sheet cancels): w_r = 1 in a bounded r,
         0 in an unbounded r (signed volume <= 0) and -1 out of it.  Curved triangles: n x n flat pieces of the
-        map.  A point on a surface (in the plane of a piece and inside it, or w not an integer): ValueError."""
+        map.  ValueError: a point on a surface, in the layer between a curved face and its pieces, or a region with
+        an open boundary (a face with a rim)."""
+        q, layer, rim = self._regions(pts, n)
+        if layer.any():
+            raise ValueError('region: a point nearer to a curved face than its chord height: give the region')
+        if rim.any():
+            raise ValueError('region: the boundary of a region is not closed: give the region')
+        return q
+
+    def _regions(self, pts, n=4):
+        """Region of each point (region), and where it is not known: masks layer (curved face) and rim (open
+        boundary)."""
         if not self._built:
             self.build()
+        X, sgn, vol, rep = self._boundary(n)
+        pts = np.atleast_2d(np.asarray(pts, float))
+        w, on, corner = _winding(pts, X, sgn)
+        layer = on & self.curved
+        if (corner | on & ~layer).any():
+            raise ValueError('region: a point on a surface')
+        if self.curved:                                        # piece to map: <= 4/3 of the chord height/n^2
+            x = self.S.x.reshape(-1, 6, 3)
+            sag = np.linalg.norm(x[:, 3:] - (x[:, [1, 2, 0]] + x[:, [2, 0, 1]])/2, axis=2).max(1)
+            tol = np.repeat(4/3*sag/n**2, rep) + 1e-9*np.ptp(X.reshape(-1, 3), 0).max()
+            layer |= [_touches(p, X, tol) for p in pts]
+        rim = (np.abs(w - np.round(w)) > 1e-6).any(1) & ~layer
+        inside = (np.round(w) == np.where(vol.sum(0) > 0, 1, 0)) & self._faced
+        if (inside.sum(1) > 1)[~layer & ~rim].any():
+            raise ValueError('region: regions overlap')
+        return np.where(inside.any(1), inside.argmax(1), -1), layer, rim
+
+    def _boundary(self, n):
+        """Flat pieces X (m, 3, 3) of all triangles (_pieces), their signs sgn (m, nreg) as boundary of each region
+        (normal out of it: 1), signed volumes (m, nreg), pieces per triangle; _faced: regions with a face."""
         X, rep = self._pieces(n)
         pm = []                                                # (plus, minus) per piece
         for S, faces, lab in self.parts:
             fl = np.array([(F.plus, F.minus) for F in faces])
             pm.append(fl[np.zeros(S.nt, int) if lab is None else lab])
-        pm = np.repeat(np.concatenate(pm), rep, axis=0)
+        pm = np.concatenate(pm)
+        self._faced = np.isin(np.arange(len(self.k)), pm)
+        pm = np.repeat(pm, rep, axis=0)
         sgn = np.stack([(pm[:, 1] == r).astype(float) - (pm[:, 0] == r) for r in range(len(self.k))], 1)
-        vol = np.einsum('tc,tc->t', X[:, 0], np.cross(X[:, 1], X[:, 2])) @ sgn/6
-        w = _winding(np.atleast_2d(np.asarray(pts, float)), X, sgn)
-        if np.abs(w - np.round(w)).max(initial=0) > 1e-6:
-            raise ValueError('region: a point on a surface')
-        inside = np.round(w) == np.where(vol > 0, 1, 0)
-        if (inside.sum(1) > 1).any():
-            raise ValueError('region: regions overlap')
-        return np.where(inside.any(1), inside.argmax(1), -1)
+        return X, sgn, np.einsum('tc,tc->t', X[:, 0], np.cross(X[:, 1], X[:, 2]))[:, None]*sgn/6, rep
+
+    def _map(self, tri):
+        """Coefficients (nt, 6, 3) of the monomials 1, u, v, u^2, uv, v^2 in the map of the triangles tri."""
+        if self.curved:
+            return _curved_frame(self.S.x[tri], CORNERS[:1])[0]
+        V = self.S.x[tri].reshape(-1, 3, 3)
+        return np.concatenate([V[:, :1], V[:, 1:] - V[:, :1], np.zeros_like(V)], 1)
+
+    def _graded(self, tri, pts, u, wq):
+        """(row, points, weights) for each row of tri with a point of pts nearer than NEAR of its size: the reference
+        triangle is cut in four until each part is farther than that; rule u, wq on each part."""
+        from scipy.spatial import cKDTree
+        tree, c = cKDTree(pts), self._map(tri)
+        row, part = np.arange(len(tri)), np.tile(CORNERS, (len(tri), 1, 1))
+        rows, parts = [], []
+        while len(row):
+            x = np.einsum('mqk,mkc->mqc', monomials(np.concatenate([part, part.mean(1, keepdims=True)], 1), 2), c[row])
+            size = np.linalg.norm(x[:, :3] - x[:, [1, 2, 0]], axis=2).max(1)
+            cut = NEAR*size > tree.query(x.reshape(-1, 3))[0].reshape(-1, 4).min(1)
+            rows.append(row[~cut])
+            parts.append(part[~cut])
+            V, row = part[cut], np.tile(row[cut], 4)
+            M = (V + V[:, [1, 2, 0]])/2
+            part = np.concatenate([M] + [np.stack([V[:, i], M[:, i], M[:, i - 1]], 1) for i in range(3)])
+        row, V = np.concatenate(rows[1:] or rows[:1]), np.concatenate(parts[1:] or parts[:1])
+        for t in np.unique(row) if len(rows) > 1 else ():
+            E = V[row == t][:, 1:] - V[row == t][:, :1]
+            yield (t, (V[row == t][:, :1] + np.einsum('qi,mic->mqc', u, E)).reshape(-1, 2),
+                   np.outer(np.abs(np.linalg.det(E)), wq).ravel())
 
     def _pieces(self, n):
         """Corners (m, 3, 3) of the flat pieces of all triangles (curved: n x n each) and pieces per triangle."""
@@ -408,7 +486,7 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         idx[I[ok], J[ok]] = np.arange(ok.sum())
         sub = [(idx[i, j], idx[i + 1, j], idx[i, j + 1]) for i in range(n) for j in range(n - i)]
         sub += [(idx[i + 1, j], idx[i + 1, j + 1], idx[i, j + 1]) for i in range(n) for j in range(n - 1 - i)]
-        Y = np.einsum('qm,tmc->tqc', monomials(uv, 2), _curved_frame(self.S.x, uv[:1])[0])
+        Y = np.einsum('qm,tmc->tqc', monomials(uv, 2), self._map(slice(None)))
         return Y[:, np.array(sub)].reshape(-1, 3, 3), len(sub)
 
     def currents(self, x, r):
@@ -460,10 +538,10 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
 
 
 def _winding(pts, X, sgn):
-    """Winding numbers (np, nr) at pts of the triangles X (m, 3, 3) with signs sgn (m, nr): solid angles over 4 pi.
-    A point in a triangle or at a node: ValueError."""
+    """Winding numbers (np, nr) at pts of the triangles X (m, 3, 3) with signs sgn (m, nr): solid angles over 4 pi;
+    masks (np,): on (in a triangle), corner (at a node)."""
     size = np.ptp(X.reshape(-1, 3), 0).max()
-    w = np.zeros((len(pts), sgn.shape[1]))
+    w, on, corner = np.zeros((len(pts), sgn.shape[1])), np.zeros(len(pts), bool), np.zeros(len(pts), bool)
     nc = max(1, en.STRIPE//(200*len(X)))
     for p0 in range(0, len(pts), nc):
         a = X[None] - pts[p0:p0 + nc, None, None]              # (np, m, 3, 3)
@@ -472,11 +550,24 @@ def _winding(pts, X, sgn):
         den = (la[..., 0]*la[..., 1]*la[..., 2] + np.einsum('ptc,ptc->pt', a[:, :, 0], a[:, :, 1])*la[..., 2]
                + np.einsum('ptc,ptc->pt', a[:, :, 1], a[:, :, 2])*la[..., 0]
                + np.einsum('ptc,ptc->pt', a[:, :, 2], a[:, :, 0])*la[..., 1])
-        on = ((np.abs(num) <= 1e-9*la.prod(-1)) & (den <= 0)) | (la.min(-1) <= 1e-9*size)
-        if on.any():
-            raise ValueError('region: a point on a surface')
+        on[p0:p0 + nc] = ((np.abs(num) <= 1e-9*la.prod(-1)) & (den <= 1e-9*la.prod(-1))).any(1)
+        corner[p0:p0 + nc] = (la.min(-1) <= 1e-9*size).any(1)
         w[p0:p0 + nc] = 2*np.arctan2(num, den) @ sgn/(4*np.pi)
-    return w
+    return w, on, corner
+
+
+def _touches(p, X, tol):
+    """True if the point p is within tol (m,) of one of the triangles X (m, 3, 3)."""
+    c = X.mean(1)
+    k = np.linalg.norm(p - c, axis=1) <= tol + np.linalg.norm(X - c[:, None], axis=2).max(1)
+    a = X[k] - p
+    e = a[:, [1, 2, 0]] - a
+    s = np.clip(-np.einsum('tlc,tlc->tl', a, e)/np.einsum('tlc,tlc->tl', e, e), 0, 1)
+    d = np.linalg.norm(a + s[..., None]*e, axis=2).min(1)      # to the edges
+    n = np.cross(e[:, 0], e[:, 1])
+    over = (np.einsum('tlc,tc->tl', np.cross(a, e), n) >= 0).all(1)          # foot of p in the triangle
+    h = np.abs(np.einsum('tc,tc->t', a[:, 0], n))/np.linalg.norm(n, axis=1)
+    return bool((np.where(over, h, d) <= tol[k]).any())
 
 
 ROWS = {'field': Model._rows_field, 'gram': Model._rows_gram, 'sheet': Model._rows_sheet}   # row kind -> rows

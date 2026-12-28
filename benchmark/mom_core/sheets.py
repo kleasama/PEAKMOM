@@ -300,12 +300,17 @@ class Sheets:
         return (jj[1]*De + jm[1]*(X @ solve(Dm)))[:, 0], (mj[1]*(X @ solve(De)) + mm[1]*Dm)[:, 0]
 
     def _divn(self, A, src, r):
-        """<div f, n.E/ETA0>, <div f, n.H> (2, N_A) of source src in region r over the functions of set A
-        (quadrature of _gram_tri)."""
-        x, _, div, n, W, _ = self._at(A.tri, *self._quad(self.p + 8))
-        E, H = src.field(self.k[r], self.eta[r], x.reshape(-1, 3))
-        nF = np.stack([np.einsum('tqc,tqc->tq', n, F.reshape(x.shape)) for F in (E/ETA0, H)])
-        loc = np.einsum('tq,taq,ktq->kta', W, div, nF)
+        """<div f, n.E/ETA0>, <div f, n.H> (2, N_A) of source src in region r over the functions of set A:
+        quadrature of _gram_tri, graded on the triangles near a source point (_graded)."""
+        def part(tri, u, wq):
+            x, _, div, n, W, _ = self._at(tri, u, wq)
+            E, H = src.field(self.k[r], self.eta[r], x.reshape(-1, 3))
+            nF = np.stack([np.einsum('tqc,tqc->tq', n, F.reshape(x.shape)) for F in (E/ETA0, H)])
+            return np.einsum('tq,taq,ktq->kta', W, div, nF)
+        rule, pts = self._quad(self.p + 8), src._points()
+        loc = part(A.tri, *rule)
+        for t, u, wq in self._graded(A.tri, pts, *rule) if len(pts) else ():
+            loc[:, t] = part(A.tri[t:t + 1], u, wq)[:, 0]
         out = np.zeros((2, self.N), complex)
         for k in range(2):
             en.scatter(out[k], A.dof, loc[k], A.off)

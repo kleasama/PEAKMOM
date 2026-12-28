@@ -4,11 +4,11 @@ import warnings
 
 import numpy as np
 
-from testlib import P, PW, RH, T, UNIT, rel, solve, theorems     # first: skip, paths
+from testlib import P, PW, RH, T, UNIT, graded, rel, solve, theorems     # first: skip, paths
 import engine as en
 import model as mo
 import series as se
-from geometry import icosphere
+from geometry import icosphere, octasphere
 
 
 class Impedance(unittest.TestCase):
@@ -265,6 +265,46 @@ class Impedance(unittest.TestCase):
             m.add(self.S, mo.Face('GIBC', 0, 0 if inner is ext else 1, law=mo.Stack([lay])))
             ex = se.Layered(1.0, [1.0, 1 - lay[3]], [ext, lay[:2], inner], None, [PW]).far(RH)
             self.assertLess(rel(self.far(m)[1], ex), tol, lay)
+
+    def test_near_dipole(self):
+        """Normal field of a near dipole on a closed Stack sheet (_divn): 0.5 to 0.01 of an edge above a face and an
+        edge.  Flat p = 1, div f constant: int E_n = (i eta/k) loop H.dl, int H_n = loop E.dl/(i k eta) (Stokes,
+        QUADPACK) < 1e-7; curved p = 2 against another graded rule < 1e-7 (fixed rule: 1.5e-2 at 0.2, 9 at 0.05)."""
+        from scipy.integrate import quad
+        Po, To = octasphere(1)
+        for curved in (False, True):
+            S = en.curved(Po, To, 2, UNIT) if curved else en.flat(Po, To, 1)
+            m = mo.Model(1.7, [(1, 1)])
+            m.add(S, mo.Face('GIBC', 0, 0, law=mo.Stack([(6, 1, 0, 0.02)])))
+            m.build()
+            A, k, eta = m.sets[0], m.k[0], m.eta[0]
+
+            def loop(dp, t):
+                X, out = S.x[t].reshape(3, 3), np.zeros(2, complex)
+                for a, e in zip(X, X[[1, 2, 0]] - X):
+                    s0 = np.clip((dp.r0 - a) @ e/(e @ e), 0.01, 0.99)
+                    for i, j in ((0, 1), (1, 1), (0, 1j), (1, 1j)):
+                        out[i] += j*quad(lambda s: ((dp.field(k, eta, a + s*e)[i][0] @ e)/j).real, 0, 1, points=[s0],
+                                         epsabs=1e-12, epsrel=1e-11, limit=200)[0]
+                return 1j*eta/k*out[1]/mo.ETA0, out[0]/(1j*k*eta)
+
+            face, edge = [1/3, 1/3], [0.5, 0.0]
+            for ub, d, kind in ((face, 0.5, 'e'), (face, 0.2, 'm'), (edge, 0.2, 'e'), (edge, 0.01, 'm'),
+                                (face, 0.01, 'e')):
+                x0, _, _, n, _, _ = m._at(A.tri[5:6], np.array([ub]), np.ones(1))
+                dp = mo.Dipole(x0[0, 0] + 0.7*d*n[0, 0], [0.3, 1, 0.6], kind, region=0)
+                loc = np.zeros((2, len(A.tri), m.nbf), complex)
+                for i, t in enumerate(A.tri):
+                    if curved:
+                        x, _, div, n, W, _ = m._at(A.tri[i:i + 1], *graded(m, t, dp.r0))
+                        E, H = dp.field(k, eta, x[0])
+                        loc[:, i] = [(W*div[0]) @ np.einsum('qc,qc->q', n[0], F) for F in (E/mo.ETA0, H)]
+                    else:
+                        loc[:, i] = np.outer(loop(dp, t), m._at(A.tri[i:i + 1], np.array([ub]), np.ones(1))[2][0, :, 0])
+                for i, got in enumerate(m._divn(A, dp, 0)):
+                    ref = np.zeros(m.N, complex)
+                    en.scatter(ref, A.dof, loc[i], A.off)
+                    self.assertLess(rel(got, ref[m._space(A)[0]]), 1e-7, (curved, ub, d, kind, i))
 
     def test_sheet(self):
         """Open sheet (same region on both sides): total J and M (Eq. gstc).  Closed sheet against the series:

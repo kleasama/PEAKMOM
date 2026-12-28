@@ -154,6 +154,92 @@ class Block(unittest.TestCase):
         with self.assertRaises(RuntimeError):                     # curved, |k| d > 16
             en.block(np.zeros((C.N, C.N), complex, order='F'), C, C, 40.0, L=1.0)
 
+    def test_status(self):
+        """A degenerate triangle (status 4) and a NaN triangle (3): the largest status, not 4 | 3 = 7."""
+        x = SURF['f1'].x.copy()
+        x[3, 3:6], x[7, 0] = x[3, :3], np.nan
+        S = SURF['f1']
+        with self.assertRaisesRegex(RuntimeError, 'status 4$'):
+            en.block(np.zeros((S.N, S.N), complex, order='F'), en.Surface(x, S.tab, S.dof, S.N, 1, False, pm.RWG),
+                     S, K, L=1.0)
+
+
+class Input(unittest.TestCase):
+    """Sizes and types at the engine calls: an error or a correct result, no write outside an array."""
+
+    def test_empty(self):
+        """No directions, no points, no triangles: empty results (was a division by zero, SIGFPE)."""
+        S, none = SURF['f1'], np.zeros((0, 3))
+        self.assertEqual(en.pw(S, K, none).shape, (S.N, 3, 0))
+        self.assertEqual(en.point(S, K, none)['Phi'].shape, (S.N, 0))
+        E = en.Surface(S.x[:0], S.tab[:0], S.dof[:0], 0, 1, False, pm.RWG)
+        Z = np.zeros((S.N, S.N), complex, order='F')
+        en.block(Z, S, E, K, L=1.0)
+        en.block(Z, E, S, K, L=1.0)
+        self.assertFalse(Z.any())
+
+    def test_surface(self):
+        """Tables of any real type are converted; wrong sizes, an unknown above N and calls that need tables that
+        the surface has not are refused; the arrays cannot be exchanged (the engine holds their addresses)."""
+        S, C = SURF['f1'], SURF['c1']
+        base = dict(x=S.x, tab=S.tab, dof=S.dof, N=S.N, p=1, curved=False, fam=pm.RWG)
+        mk = lambda **kw: en.Surface(**{**base, **kw})
+        half = mk(tab=S.tab.astype(np.float32))
+        self.assertLess(np.abs(en.pw(half, K, [0, 0, 1]) - en.pw(S, K, [0, 0, 1])).max(), 1e-6)
+        for kw in (dict(x=S.x[1:]), dict(tab=S.tab[1:]), dict(N=S.N - 1), dict(tab=None, fam=pm.TABLES),
+                   dict(x=C.x[1:], tab=C.tab, curved=True), dict(x=C.x, curved=True),
+                   dict(x=C.x, tab=None, curved=True)):
+            with self.assertRaises(ValueError, msg=str(list(kw))):
+                mk(**kw)
+        bare, cur = mk(tab=None), np.zeros(S.N)
+        for call in (lambda: en.pw(bare, K, [0, 0, 1]), lambda: en.point(bare, K, [0, 0, 3]),
+                     lambda: en.near(bare, K, cur, [0, 0, 3]), lambda: en.far(bare, K, cur, [0, 0, 1])):
+            with self.assertRaisesRegex(ValueError, 'without tables'):
+                call()
+        for name in ('x', 'tab', 'dof'):
+            with self.assertRaises(AttributeError):
+                setattr(bare, name, S.x)
+
+    def test_block(self):
+        S = SURF['f1']
+        z = lambda n, m=None: np.zeros((n, m or n), complex, order='F')
+        ro = z(S.N)
+        ro.flags.writeable = False
+        for Z, kw in ((z(S.N - 1), {}), (z(S.N, S.N - 1), {}), (z(S.N), dict(r0=1)), (z(S.N), dict(c0=1)),
+                      (z(S.N), dict(r0=-1)), (ro, {}), (z(S.N).real, {})):
+            with self.assertRaises(ValueError, msg=(Z.shape, kw)):
+                en.block(Z, S, S, K, L=1.0, **kw)
+
+    def test_fill(self):
+        S, n = SURF['f1'], SURF['f1'].N
+        tri, cls = np.arange(S.nt), np.zeros(S.nt, int)
+        far = S.dof.copy()
+        far[0, 0] = n + 1
+        coef, Z = np.zeros((1, 1, 1, 12), complex), lambda m=n: np.zeros((m, m), complex, order='F')
+        ok = dict(Z=Z(), k=[K], slots=[(tri, cls, S.dof)], coef=coef, Z2=Z())
+        en.fill(S=S, **ok)
+        two = np.arange(n)
+        two[1] = 0
+        for bad in (dict(Z=Z(n - 1)), dict(k=[K, K]), dict(coef=coef[..., :6]), dict(coef=np.zeros((1, 1, 2, 12))),
+                    dict(coef=coef[0]), dict(slots=[(tri + 1, cls, S.dof)]), dict(slots=[(tri, cls + 1, S.dof)]),
+                    dict(slots=[(tri, cls - 1, S.dof)]), dict(slots=[(tri, cls[1:], S.dof)]),
+                    dict(slots=[(tri, cls, S.dof[:, :2])]), dict(slots=[(tri, cls, far)]), dict(Z2=Z(n - 1)),
+                    dict(cmap=two), dict(rmap=two[1:]), dict(rows=[[-1, 2]]), dict(cols=[[-1, 2]])):
+            with self.assertRaises(ValueError, msg=str(list(bad))):
+                en.fill(S=S, **{**ok, **bad})
+
+    def test_project(self):
+        import scipy.sparse as sp
+        n, E = 6, sp.eye(6).tocsr()
+        G, Z = en.Gram(E), lambda r, c: np.zeros((r, c), complex, order='F')
+        ok = dict(X=E, Zm=Z(4, n + 1), moff=1, Z=Z(5, n + 2), terms=[(2, 1.0)], rows=[0, 4, 2, 3])
+        G.project(**ok)
+        for bad in (dict(X=E[:5]), dict(moff=2), dict(moff=-1), dict(terms=[(3, 1.0)]), dict(terms=[(-1, 1.0)]),
+                    dict(rows=[0, 5, 2, 3]), dict(rows=[0, 0, 2, 3]), dict(rows=[0, 1]),
+                    dict(rows=None, Z=Z(3, n + 2))):
+            with self.assertRaises(ValueError, msg=str(list(bad))):
+                G.project(**{**ok, **bad})
+
 
 class Unknowns(unittest.TestCase):
     """Open edges, junctions and orientation of the unknown map (rt.edge_dof)."""
