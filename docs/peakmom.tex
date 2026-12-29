@@ -1930,20 +1930,21 @@ the vectors and divergence shapes of \eqref{eq:cv-rot} at the point, no function
 $W_c(m_t,m_s)$, the constant side once per block, the tables of both sides once at the end
 (\code{fixed\_block}). Vertex pair: the other side does not depend on $e_1$; kept per row from the first $e_1$. Self \code{nL}: the mirror term of \eqref{eq:cv-pv} with the sides exchanged.
 Self pair, same family: \code{L}, \code{K} by regions 1 to 3 plus the transpose. Edge regions 1, 3, 5:
-test side in shape space, one rank-1 update per point and term, source functions in lanes of 4
-(\code{free\_block}, \code{rank1}). Row points in lanes (padded to 4)\\
-far & symmetric rules by degree (Table~\ref{tab:cv-ffar}); rule points padded to 4. Per test point:
+the same factors on the strip, both shapes per point, summed straight into $W_c$
+(\code{free\_block}, \code{strip\_sum}). Row points in lanes (padded to 4)\\
+far & symmetric rules by degree (Table~\ref{tab:cv-ffar}); rule points padded to 4; points and shape values once
+per pair (\code{rule\_points}), weights per side (\code{rule\_weights}). Per test point:
 distances, $e^{\ii kR}$, $g$, $\kappa\vc D$ in lanes of points; then per block of 4 source functions one
-pass for $\vc A$, $\Phi$ and one for $\nabla\Phi$, $\vc C$ (\code{lane\_potentials}); test sums in source
-lanes, $1/k^2$ once per block (\code{lane\_dot}). Point entry: the same potentials per point. Plane wave:
+pass each for $\vc A$, $\Phi$; $\nabla\Phi$; $\vc C$, only those that the operators need (\code{lane\_potentials});
+$\Phi/k^2$ and $\vc A+\nabla\Phi/k^2$ per test point, test sums in source lanes (\code{lane\_dot}, \code{lane\_dot4}). Point entry: the same potentials per point. Plane wave:
 phase by \code{pm\_eik} in lanes of points, sums in lanes of 4 functions\\
 near & edge sums $E^d_{ab}=\int s_1^as_2^bR^d$ of the static moments: on an edge $m_1s_1+m_2s_2=p$, so per
 degree one seed, then $E^d_{a+1,b}=(pE^d_{ab}-m_2E^d_{a,b+1})/m_1$ (division by the larger of $|m_1|$,
-$|m_2|$), all $d$ in lanes (\code{pm\_cnear\_static}); no zero fill of the moment tables per point;
+$|m_2|$), four $d$ per block (\code{pm\_cnear\_static}); no zero fill of the moment tables per point;
 series terms of the remainder rule in lanes over the rule points, monomial sums in lanes of 4;
 add-back by columns of $M^d$; sums in registers, blocks of 4 monomials or functions; rotated source: monomials of $\vc\rho$ in lanes of
 32 rule points, products with $\vc P$ and $g/J_d$ in lanes of the polynomials, functions in lanes at the
-end; series of the mild band (Section~\ref{sec:cv-near})\\
+end; moments to functions (\code{wsum}) and test sums in source lanes; series of the mild band (Section~\ref{sec:cv-near})\\
 memory & stack per call at most 0.6\,MB (Windows default: 1\,MB). Heap: far rule lanes (forced order 40:
 2.8\,MB), remainder rule of $T'$ (points, weights, monomials). Remainder sums in chunks of 256 rule points
 (\code{nrc}), same order of sums\\
@@ -1954,15 +1955,15 @@ memory & stack per call at most 0.6\,MB (Windows default: 1\,MB). Heap: far rule
 \centering
 \caption{Time of one pair [ms]: \code{L} / four blocks.}\label{tab:cv-time}
 \begin{tabular}{@{}llll@{}}
-\multicolumn{4}{@{}p{140mm}@{}}{Frozen orders, $\kappa_d=2$, one core (AVX2), best of 7, Python call included (0.03\,ms). Far: gap 2.5 diameters. Near: stacked sheets, gap 0.1.}\\[2pt]
+\multicolumn{4}{@{}p{140mm}@{}}{Frozen orders, $k=2$, plain families, one core (AVX2), least of 3 runs, C entry. Triangles of Table~\ref{tab:cv-instr}. Far: $r=1.58$. Near: $q=0.0375$, gap 0.1.}\\[2pt]
 \toprule
 class & $p=1$ & $p=2$ & $p=3$\\
 \midrule
-self & 0.53 / 2.4 & 1.2 / 5.9 & 2.8 / 14\\
-edge & 2.6 / 5.9 & 7.8 / 18 & 25 / 62\\
-vertex & 0.24 / 0.51 & 0.49 / 1.1 & 1.1 / 2.3\\
-far & 0.03 / 0.05 & 0.04 / 0.07 & 0.08 / 0.16\\
-near & 4.5 / 9.5 & 9.2 / 21 & 17 / 44\\
+self & 0.42 / 2.7 & 0.99 / 6.6 & 2.2 / 15\\
+edge & 2.4 / 5.9 & 6.4 / 18 & 16 / 48\\
+vertex & 0.20 / 0.43 & 0.38 / 0.96 & 0.86 / 2.2\\
+far & 0.01 / 0.02 & 0.02 / 0.03 & 0.04 / 0.10\\
+near & 4.2 / 7.6 & 8.4 / 15 & 14 / 26\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1974,22 +1975,21 @@ near & 4.5 / 9.5 & 9.2 / 21 & 17 / 44\\
 \toprule
 case & $p=1$ \code{L} & $p=1$ four & $p=3$ \code{L} & $p=3$ four\\
 \midrule
-self & 11.0 & 66.6 & 55.6 & 409\\
-edge & 72.8 & 203 & 788 & 2399\\
-vertex & 5.40 & 12.4 & 23.9 & 59.9\\
-far pair, $r=0.68$ & 0.78 & 1.95 & 5.72 & 17.0\\
-far pair, $r=1.58$ & 0.29 & 0.66 & 1.44 & 4.00\\
-far pair, $r=4.1$ & 0.19 & 0.42 & 1.44 & 4.00\\
-100 points, distance 1.6 & & 1.75 & & 9.46\\
-100 points, distance 4 & & 1.39 & & 6.61\\
-100 plane waves, $k=2$ & & 1.03 & & 3.70\\
-100 plane waves, $k=8$ & & 1.98 & & 6.64\\
-near, plain, $q=0.0375$, gap 0.1 & 84 & 180 & 328 & 841\\
-near, plain, $q=0.0125$, gap 0.1 & 66 & 150 & 279 & 761\\
-near, rotated, $q=0.0375$, gap 0.1 & 227 & 444 & 798 & 1804\\
-near, rotated, $q=0.0125$, gap 0.1 & 199 & 399 & 724 & 1680\\
-near, plain, $q=0.0375$, gap 0.002 & 729 & 1569 & 2853 & 7369\\
-near, rotated, $q=0.0375$, gap 0.002 & 1963 & 3846 & 6878 & 15620\\
+self & 8.35 & 58.2 & 40.8 & 338\\
+edge & 51.0 & 147 & 389 & 1423\\
+vertex & 4.06 & 11.0 & 17.1 & 52.4\\
+far pair, $r=0.68$ & 0.58 & 1.37 & 3.80 & 11.0\\
+far pair, $r=1.58$ & 0.21 & 0.47 & 0.94 & 2.56\\
+far pair, $r=4.1$ & 0.14 & 0.30 & 0.94 & 2.56\\
+100 points, distance 1.6 to 4 & & 2.31 & & 6.84\\
+100 plane waves, $k=2$ & & 0.76 & & 2.25\\
+100 plane waves, $k=8$ & & 1.40 & & 3.91\\
+near, plain, $q=0.0375$, gap 0.1 & 56 & 114 & 201 & 445\\
+near, plain, $q=0.0125$, gap 0.1 & 47 & 100 & 176 & 405\\
+near, rotated, $q=0.0375$, gap 0.1 & 156 & 314 & 582 & 1310\\
+near, rotated, $q=0.0125$, gap 0.1 & 142 & 294 & 543 & 1240\\
+near, plain, $q=0.0375$, gap 0.002 & 492 & 996 & 1750 & 3900\\
+near, rotated, $q=0.0375$, gap 0.002 & 1350 & 2720 & 5010 & 11300\\
 \bottomrule
 \end{tabular}
 
@@ -1997,7 +1997,7 @@ near, rotated, $q=0.0375$, gap 0.002 & 1963 & 3846 & 6878 & 15620\\
 \smallskip
 \begin{tabular}{@{}lp{116mm}@{}}
 basis & $p=1$: \code{RWG}; $p=3$: 15 tables of RT(3)\\
-touching & $60^\circ$ triangle, mid nodes 0.08 of the height along the normal; edge: wedge $90^\circ$; \code{L}: plain source; four blocks: rotated\\
+touching & $60^\circ$ triangle, mid nodes 0.08 of the height along the normal; edge: wedge $90^\circ$; \code{L}: plain source; four blocks: rotated source\\
 far pair & $60^\circ$ triangle, mid nodes 0.08 of the height along the normal, source moved; four blocks plain\\
 points, plane waves & 100 points (four potentials); 100 directions\\
 near & paraboloid sheets $z=c(x^2+y^2)$, source moved by $(0.3, 0.2)$ and the gap; $q=0.0375$ is out of the mild band, $q=0.0125$ in it; orders of Table~\ref{tab:cv-nord}\\
