@@ -1645,6 +1645,8 @@ far pair, plane wave, mid node shift along the surface & $\le0.05$ chord & not m
 far point, rotated source & curvature times diameter $\le2.5$ & $3\cdot10^{-6}$\\
 edge pair, local wedge at the common edge of the curved triangles & $\ge10^\circ$; $q<0.3$: $\ge15^\circ$ & $q$ 0.21, wedge
 $13^\circ$, $\kappa_d=16$: $2\cdot10^{-4}$; $0.3^\circ$ to $7^\circ$: $4\cdot10^{-3}$ to $4\cdot10^{-2}$\\
+edge pair, mid node shift in the plane of the chords & $\le0.02$ chord & 0.03: $1.4\cdot10^{-6}$; 0.05 to 0.1:
+$9\cdot10^{-6}$; $q$ 0.3, 0.1: $2.8\cdot10^{-4}$; 0.15 to 0.2: $1.1\cdot10^{-3}$\\
 phase of $k$ & $\le0.3$ rad & $k d=8\ii$: $2.2\cdot10^{-6}$; $0.5+15\ii$: $4.3\cdot10^{-6}$\\
 point on the surface & distance $>10^{-10}$ of the size & NaN in \code{a}, \code{phi}, \code{gphi}, \code{c}, status \code{OK}\\
 series \eqref{eq:cv-series} & \eqref{eq:cv-valid} & the graded rule takes over\\
@@ -1701,8 +1703,8 @@ held-out & face-on, coplanar and strongly curved pairs (73\,440 cases): worst $9
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Frozen touching orders at $p=1$ (\code{pm\_ctouch\_order}, \code{touch\_n}, \code{touch\_na}):
-$n_1..n_4$ = points in $\xi$, $e_1$ and the two last variables.}\label{tab:cv-ftouch}
+\caption{Frozen touching orders at $p=1$ (\code{pm\_ctouch\_order}, \code{touch\_n}, \code{touch\_na},
+\code{open\_n}): $n_1..n_4$ = points in $\xi$, $e_1$ and the two last variables.}\label{tab:cv-ftouch}
 \begin{tabular}{@{}llccccc@{}}
 \toprule
 class & band & $\kappa_d\le2$ & $\le4$ & $\le8$ & $\le12$ & $\le16$\\
@@ -1715,6 +1717,8 @@ vertex & 1 & 8, 7, 9, 7 & 9, 7, 9, 7 & 13, 9, 10, 9 & 16, 11, 11, 10 & 19, 12, 1
 edge & 1 & 8, 8, 8, 8 & 8, 8, 8, 9 & 12, 12, 12, 12 & 14, 14, 12, 13 & 16, 16, 12, 15\\
  & 2 & 8, 8, 20, 15 & 8, 8, 20, 15 & 11, 11, 20, 15 & 13, 13, 20, 17 & 15, 15, 20, 20\\
  & 3 & 12, 12, 20, 17 & 12, 12, 20, 17 & 12, 12, 20, 17 & 14, 14, 20, 21 & 16, 16, 20, 24\\
+ & open, $q\ge0.65$ & 7, 7, 8, 8 & 8, 8, 8, 8 & 11, 11, 10, 12 & 14, 14, 11, 14 & 16, 16, 11, 16\\
+ & open, $q<0.65$ & 7, 7, 8, 10 & 8, 8, 9, 10 & 11, 11, 12, 13 & 14, 14, 12, 15 & 15, 15, 12, 18\\
 self & 1 & 8, 7, 6, 10 & 8, 7, 7, 10 & 9, 9, 9, 10 & 11, 11, 11, 11 & 13, 13, 13, 13\\
  & 2 & 8, 7, 6, 14 & 8, 7, 6, 14 & 9, 9, 9, 14 & 11, 11, 11, 14 & 13, 13, 13, 15\\
  & 3 & 9, 8, 7, 21 & 8, 7, 6, 21 & 9, 9, 8, 21 & 10, 10, 10, 21 & 12, 12, 11, 21\\
@@ -1731,12 +1735,14 @@ shape band & 1: $q\ge0.65$ and (edge) wedge $\ge90^\circ$; 2: $q\ge0.3$ and wedg
 $\kappa_d$, edge pair & $|k|$ times half the longest vertex distance of the pair, at least $|k|$ (larger diameter) / 2\\
 rows $45^\circ$, $60^\circ$ & vertex pair, least angle between the two sectors below this limit; $q\ge0.3$, $q<0.3$\\
 degree $p$ & all $n$ plus $p-1$; $\kappa_d>12$: $n_1$ plus $2(p-1)$ more\\
+open edge pair & $q\ge0.45$; least wedge of the curved surfaces at the common edge (ends, middle) $\ge80^\circ$; mid nodes moved
+by at most 0.05 of the chord, and at most 0.02 in the plane of the chords: rows \emph{open} in place of the band\\
 bent edge pair & least wedge of the curved surfaces at the common edge (ends, middle) below $30^\circ$ and more than
 $5^\circ$ below the chord wedge: $n_3\ge32$, $n_4\ge24$\\
 thin pair & $q<0.12$: $+6$, $q<0.06$: $+14$ on $n_2,n_3,n_4$ (vertex), $n_3,n_4$ (edge), $n_4$ (self)\\
 rotated source & edge pair, sagitta / chord above 0.2: $+6$ per variable\\
 fit & least $n$ with $3\cdot10^{-7}$ on a random corpus, plain and rotated source; edge bands 1 and 3 verified, not
-fitted\\
+fitted; open rows: Section~\ref{sec:cv-open}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1811,6 +1817,34 @@ $p$ & $\kappa_d$ & $r<0.3$ & $<0.35$ & $<0.5$ & $<1$ & $<1.5$ & $<3$ & $\ge3$\\
 \bottomrule
 \end{tabular}
 \end{table}
+\subsection{Open edge pairs}
+\label{sec:cv-open}
+Most edge pairs of a healthy mesh are open (Table~\ref{tab:cv-ftouch}): well shaped, no sharp fold, mid nodes close to
+the chords. They run with fewer points. Random pairs do not find the worst case, so the rows \code{open\_n} come from
+a search (Table~\ref{tab:cv-open}):
+\begin{enumerate}
+\item freeze: least $n_1$ to $n_4$ on a set of hard pairs;
+\item attack: a hill climb over shape, mid nodes, fold and operator set raises the error at these orders;
+\item where a climb gets near $10^{-6}$, raise the weak order and attack again.
+\end{enumerate}
+\begin{table}[H]
+\centering
+\caption{Search for the open rows. Error: worst block error over all saved hard pairs, $p=1$ to 3, at the band top, against orders $n+4$ to
+$n+7$ (equal to the truth of the gate within $10^{-9}$).}\label{tab:cv-open}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+row & $\kappa_d\le2$ & $\le4$ & $\le8$ & $\le12$ & $\le16$\\
+\midrule
+$q\ge0.65$ & $2.6\cdot10^{-7}$ & $5.7\cdot10^{-7}$ & $1.8\cdot10^{-7}$ & $1.9\cdot10^{-7}$ & $1.6\cdot10^{-7}$\\
+$q<0.65$ & $6.1\cdot10^{-7}$ & $4.2\cdot10^{-7}$ & $2.8\cdot10^{-7}$ & $3.0\cdot10^{-7}$ & $2.3\cdot10^{-7}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+The limit on the shift in the plane of the chords matters most; the band rows feel it too
+(Table~\ref{tab:cv-range}).
+
+Fill time, 1 core, against the band rows: PIFA, 178 triangles (460 of 498 edge pairs open): 0.45; sphere, 320 triangles,
+$ka=4.5$: 0.87; sphere, 80 triangles (sagitta / chord 0.08, no open pair): equal.
 \subsection{Gate}
 \label{sec:cv-gate}
 \code{gates/accuracy\_curved.py} tests the frozen orders inside Table~\ref{tab:cv-range}, on a seeded corpus. The two
@@ -1831,8 +1865,9 @@ python3 benchmark/gates/accuracy_curved.py --seed 1
 class & cases & worst error\\
 \midrule
 self & curved self pair & $2.3\cdot10^{-8}$\\
-edge & wedge $20^\circ$ to $180^\circ$ & $2.5\cdot10^{-7}$\\
-edge-small & wedge $10^\circ$ to $20^\circ$ & $2.0\cdot10^{-7}$\\
+edge & wedge $20^\circ$ to $180^\circ$ & $2.2\cdot10^{-7}$\\
+edge-small & wedge $10^\circ$ to $20^\circ$ & $1.4\cdot10^{-7}$\\
+edge-open & open edge pair, wedge above $80^\circ$ & $1.8\cdot10^{-7}$\\
 vertex & sectors at least $30^\circ$ apart & $6.9\cdot10^{-7}$\\
 vertex-small & sectors $30^\circ$ to $60^\circ$ apart & $5.5\cdot10^{-7}$\\
 near & gap 0.01 to 0.25 of the diameter & $5.9\cdot10^{-7}$\\

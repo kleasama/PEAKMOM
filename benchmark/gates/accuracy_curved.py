@@ -10,7 +10,8 @@ each lies on its own quadric, a common edge has one mid node.  Free mid nodes of
 along the surface, by up to 0.1 diam.
 Classes: self, edge (wedge 20-180 deg), edge-small (10-20 deg), vertex, vertex-small (30-60 deg), near (gap 0.01-0.25
 diam), moved (near, mid nodes moved), close (1e-3-1e-2, not face to face), slit (coplanar, side by side), stack
-(two sheets, gap 3e-3-2e-2), far, point (0.01-3 diam off the source), wave.
+(two sheets, gap 3e-3-2e-2), far, point (0.01-3 diam off the source), wave, edge-open (the pairs of open_n in
+pm_curved, mid nodes moved).
 Range (handbook tab:cv-range; else redrawn): height >= 0.12 diam, Jacobian ratio >= 0.6, sagitta <= 0.2 chord, angle
 between the surfaces at a common vertex >= 30 deg, at a common edge >= 10 deg (15 deg if a height < 0.3).
 Error and second check of the truth as in accuracy.py.  Exit 1: a case above target.
@@ -32,9 +33,10 @@ import concurrent.futures
 
 FAR = (0.25, 0.3, 0.35, 0.5, 1, 1.5, 3, 10)                # far_r of pm_curved
 CLASSES = ('self', 'edge', 'edge-small', 'vertex', 'vertex-small', 'near', 'moved', 'close', 'slit', 'stack', 'far',
-           'point', 'wave')
+           'point', 'wave', 'edge-open')
 GRID = np.array([(i, j) for i in range(9) for j in range(9 - i)])/8
 Q_MIN, J_MIN, SAG_MAX, MOVE = 0.12, 0.6, 0.2, 0.1
+OPEN = 0.45, 0.05, 80, 0.02                               # open_q, open_s, open_a, open_t of pm_curved
 
 
 def height(T):
@@ -54,11 +56,21 @@ def side(x, p=1, rot=False):
     return tc.Side(x, p, *tables(p), rot)
 
 
+def sagitta(x):
+    """Largest shift of a mid node / chord."""
+    v = x[:3]
+    return max(np.linalg.norm(x[3 + i] - (v[i - 1] + v[i - 2])/2)/np.linalg.norm(v[i - 1] - v[i - 2]) for i in range(3))
+
+
+def in_plane(x):
+    """x with its mid nodes projected on the chord plane."""
+    n = flat.normal(x[:3])
+    return x - np.outer((x - x[0]) @ n, n)
+
+
 def healthy(x):
     J = np.linalg.norm(np.cross(*side(x).tangents(GRID)), axis=1)
-    v = x[:3]
-    sag = max(np.linalg.norm(x[3 + i] - (v[i - 1] + v[i - 2])/2)/np.linalg.norm(v[i - 1] - v[i - 2]) for i in range(3))
-    return height(x[:3]) >= Q_MIN and J.min() >= J_MIN*J.max() and sag <= SAG_MAX
+    return height(x[:3]) >= Q_MIN and J.min() >= J_MIN*J.max() and sagitta(x) <= SAG_MAX
 
 
 def move(rng, x, amp):
@@ -111,6 +123,12 @@ def flat_pair(rng, cls, shape):
             T, Q = flat.draw(rng, 'vertex', shape)
             if angles(*(corpus.curved(P, None, 0, np.zeros((1, 6))).nodes[0] for P in (T, Q))) < 60:
                 return T, Q, 1
+    if cls == 'edge-open':
+        low = OPEN[0] if rng.random() < 0.5 else 0.65      # the two rows of open_n
+        while True:
+            T, Q = flat.draw(rng, 'edge', 'good')
+            if min(height(T), height(Q)) >= low:
+                return T, Q, rng.uniform(0, 0.7)
     if cls[:4] in ('edge', 'vert'):
         T, Q = flat.draw(rng, cls, shape)
         return T, Q, 1 if cls != 'edge-small' else 0.2
@@ -142,10 +160,19 @@ def draw(rng, cls, shape):
         if cls in ('moved', 'slit'):
             amp = MOVE*rng.random()
             xt, xs = move(rng, xt, amp), move(rng, xs, amp)
+        if cls == 'edge-open':
+            i, j = next((i, j) for i in range(3, 6) for j in range(3, 6) if (xt[i] == xs[j]).all())
+            amp = OPEN[3]*rng.random()
+            xt, xs = move(rng, xt, amp), move(rng, xs, amp)
+            xs[j] = xt[i]                                  # the common mid node
+            if (max(sagitta(xt), sagitta(xs)) > OPEN[1] or
+                    max(sagitta(in_plane(xt)), sagitta(in_plane(xs))) > OPEN[3]):
+                continue
         if not (healthy(xt) and healthy(xs)):
             continue
         if cls[:4] in ('edge', 'vert'):
-            low = 30 if cls[:4] == 'vert' else 15 if min(height(T), height(Q)) < 0.3 else 10
+            low = {'edge-open': OPEN[2], 'vertex': 30, 'vertex-small': 30}.get(
+                cls, 15 if min(height(T), height(Q)) < 0.3 else 10)
             if angles(xt, xs) >= low:
                 return xt, xs
             continue

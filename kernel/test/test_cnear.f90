@@ -143,11 +143,11 @@ program test_cnear
 
 ! Pairs of truth (gen/pair_truth.py): nodes of T, T'; |k| times the larger chord diameter;
 ! checksums sum w Z of L, nL, K, nK, source RWG, then n x RWG (w as near_points).
-  character(len=*), parameter :: tn(6) = [character(len=6) :: 'beside', 'moved', &
-       'cross', 'small', 'edge', 'bent']
-  real(dp), parameter :: tk(6) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 15.9_dp, &
-       1.0_dp]
-  real(dp), parameter :: tx(3, 6, 2, 6) = reshape([ &
+  character(len=*), parameter :: tn(8) = [character(len=6) :: 'beside', 'moved', &
+       'cross', 'small', 'edge', 'bent', 'open45', 'open65']
+  real(dp), parameter :: tk(8) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 15.9_dp, &
+       1.0_dp, 3.38_dp, 15.71_dp]
+  real(dp), parameter :: tx(3, 6, 2, 8) = reshape([ &
        -0.7358_dp, 0.6757_dp, 0.0444_dp, -0.8402_dp, -0.2834_dp, 0.4623_dp, &
        -0.1779_dp, 0.4093_dp, 0.8949_dp, -0.5984_dp, 0.0740_dp, 0.7978_dp, &
        -0.5371_dp, 0.6378_dp, 0.5521_dp, -0.9263_dp, 0.2306_dp, 0.2978_dp, &
@@ -183,8 +183,20 @@ program test_cnear
        0.0445_dp, -0.0618_dp, 0.4017_dp, -0.0781_dp, -0.9874_dp, 0.2257_dp, &
        0.3181_dp, -0.4851_dp, 0.4020_dp, -0.2317_dp, 0.3409_dp, 0.5263_dp, &
        -0.2480_dp, -0.0388_dp, 0.1358_dp, -0.2417_dp, 0.1529_dp, 0.3294_dp, &
-       0.0364_dp, -0.2635_dp, 0.2634_dp, 0.0445_dp, -0.0618_dp, 0.4017_dp], [3, 6, 2, 6])
-  complex(dp), parameter :: tz(4, 2, 6) = reshape([ &
+       0.0364_dp, -0.2635_dp, 0.2634_dp, 0.0445_dp, -0.0618_dp, 0.4017_dp, &
+       0.0000_dp, 0.0000_dp, 0.0000_dp, 1.0000_dp, 0.0000_dp, 0.0000_dp, &
+       -0.0817_dp, 0.8573_dp, 0.0000_dp, 0.4323_dp, 0.4258_dp, -0.0238_dp, &
+       -0.0576_dp, 0.4307_dp, 0.0276_dp, 0.5102_dp, 0.0169_dp, -0.0020_dp, &
+       1.0000_dp, 0.0000_dp, 0.0000_dp, 0.0000_dp, 0.0000_dp, 0.0000_dp, &
+       0.8340_dp, -0.4732_dp, 0.0007_dp, 0.4058_dp, -0.2378_dp, 0.0123_dp, &
+       0.9212_dp, -0.2284_dp, -0.0155_dp, 0.5102_dp, 0.0169_dp, -0.0020_dp, &
+       0.0000_dp, 0.0000_dp, 0.0000_dp, 1.0000_dp, 0.0000_dp, 0.0000_dp, &
+       0.6350_dp, 1.0371_dp, 0.0000_dp, 0.8294_dp, 0.5359_dp, -0.0302_dp, &
+       0.3185_dp, 0.5390_dp, -0.0513_dp, 0.5106_dp, -0.0162_dp, 0.0131_dp, &
+       1.0000_dp, 0.0000_dp, 0.0000_dp, 0.0000_dp, 0.0000_dp, 0.0000_dp, &
+       0.5899_dp, 0.0324_dp, 0.7001_dp, 0.3023_dp, -0.0245_dp, 0.3679_dp, &
+       0.8009_dp, -0.0158_dp, 0.3582_dp, 0.5106_dp, -0.0162_dp, 0.0131_dp], [3, 6, 2, 8])
+  complex(dp), parameter :: tz(4, 2, 8) = reshape([ &
        (-3.162182160285e+00_dp, 1.787455270533e+00_dp), &
        (-4.692978602676e-03_dp, 5.425116544226e-02_dp), &
        (-1.432056715376e-03_dp, -4.924676915214e-04_dp), &
@@ -232,7 +244,23 @@ program test_cnear
        (-5.493780718081e-02_dp, 2.708725611161e-01_dp), &
        (7.438506297795e-05_dp, -5.649285118614e-03_dp), &
        (2.128788196001e-01_dp, 1.517634059117e-04_dp), &
-       (4.000471254135e-01_dp, -9.844141396230e-04_dp)], [4, 2, 6])
+       (4.000471254135e-01_dp, -9.844141396230e-04_dp), &
+       (-2.027111592025e+00_dp, 1.059163079121e+00_dp), &
+       (-2.356395834280e-02_dp, 9.104140904002e-01_dp), &
+       (-2.094285788778e-03_dp, -6.420899569928e-04_dp), &
+       (-6.385262925212e-03_dp, -2.428490416409e-05_dp), &
+       (1.958224728325e-03_dp, 1.331015429378e-02_dp), &
+       (-4.136849170503e-02_dp, 8.203546393206e-02_dp), &
+       (-1.326307627283e-03_dp, 5.231721698963e-04_dp), &
+       (1.508538324223e-03_dp, -1.946047806458e-03_dp), &
+       (-4.505469848792e-02_dp, -1.867649440392e-02_dp), &
+       (2.352783785371e-02_dp, -2.103336095148e-02_dp), &
+       (-1.748145747212e-02_dp, -2.152051005703e-02_dp), &
+       (7.248017035342e-02_dp, 1.659261442908e-01_dp), &
+       (2.480048067147e-02_dp, 2.733134947695e-02_dp), &
+       (-6.315851236401e-02_dp, -1.193406924847e-01_dp), &
+       (3.244827030861e-02_dp, 1.728825296501e-01_dp), &
+       (6.791981104452e-03_dp, 9.171462407971e-03_dp)], [4, 2, 8])
 
 ! Slim source (gen/pair_truth.py): nodes of T, T'; u of the p = 3 nodes, f = (u^3, 0) on
 ! both sides; Z of L, nL, K, nK.
@@ -570,7 +598,7 @@ contains
 !=========================================================================================
 ! Frozen orders on the pairs tx against tz: outer points far beside T', moved mid nodes, a
 ! near edge at the farthest vertex, a small test triangle, a short common edge, a wedge
-! smaller at the surfaces than at the chords.
+! smaller at the surfaces than at the chords, open edge pairs with moved mid nodes.
 
   subroutine truth()
     implicit none
@@ -581,7 +609,7 @@ contains
     integer :: ip, is, op, st
 
     w = reshape([(real(op, dp), op = 1, 9)], [3, 3])
-    do ip = 1, 6
+    do ip = 1, size(tk)
       do is = 1, 2
         st = cblocks(tx(:, :, 1, ip), tx(:, :, 2, ip), cmplx(tk(ip)/diameter(tx(:, :, 1, &
              ip), tx(:, :, 2, ip)), 0.0_dp, dp), 15, 0, z, r, is)
