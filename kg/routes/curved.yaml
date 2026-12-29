@@ -127,6 +127,7 @@
   is: lanes of 4; touching constant side out; strip sums; SIMD; stack <= 0.6 MB; time per pair
   doc: [sec:cv-speed, tab:cv-speed, tab:cv-instr, tab:cv-time]
   src: [kernel/src/pm_curved.f90#fixed_block, kernel/src/pm_curved.f90#free_block,
+        benchmark/gates/cost_curved.py, benchmark/gates/cost_curved.c,
         kernel/src/pm_curved.f90#fix_side, kernel/src/pm_curved.f90#strip_local,
         kernel/src/pm_curved.f90#lane_source, kernel/src/pm_curved.f90#lane_points,
         kernel/src/pm_curved.f90#lane_potentials, kernel/src/pm_curved.f90#strip_sum,

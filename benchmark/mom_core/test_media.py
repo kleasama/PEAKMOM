@@ -1,4 +1,6 @@
 """Media: wavenumber branch, Stack impedances.  ctest model_media."""
+import contextlib
+import io
 import unittest
 import warnings
 
@@ -135,6 +137,35 @@ class Laws(unittest.TestCase):
             np.testing.assert_array_equal([e[1, 1], h[1, 1], e[0, 1], h[1, 0]], [-e[0, 0], -h[0, 0], 0, 0])
         self.assertLess(abs(mo.Stack([(1, 1, 100.0, 0.01), (1, 1, 0, 0.05)], 'PEC').npol(k0)[0][0, 0]), 1e-4)
         self.assertFalse(mo.Stack([], (1e3, 1)).npol(k0).any())
+
+
+class Tables(unittest.TestCase):
+    def test_deembed(self):
+        """tables.py, handbook tab:deembed, columns mid radius, outer, de-embedded.  Conductor: measured 4.1e-2, 2.8e-7,
+        2.8e-7; eps 4: 0.55, 0.62, 0.10."""
+        import tables
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            tables.TABLES['deembed']()
+        metal, glass = ([float(x) for x in s.split()[-3:]] for s in out.getvalue().splitlines())
+        self.assertGreater(metal[0], 1e-2)
+        self.assertLess(max(metal[1:]), 1e-6)
+        self.assertGreater(min(glass[:2]), 0.4)
+        self.assertLess(glass[2], 0.15)
+
+    def test_npol_core(self):
+        """tables.NpolCore: thickness 0 is the impedance core.  A thin coat nears the exact shell as t^2: measured
+        3.9e-3, 9.3e-4."""
+        import tables
+        pec = tables.NpolCore(0, 1e-9).far(tables.RH)
+        self.assertLess(tables.rel(pec, tables.ibc_series(1e-9)), 1e-12)
+        e = []
+        for t in (0.05, 0.025):
+            lay = (2 + 0.2j, 1, 0, t)
+            zs = mo.Stack([lay], 'PEC').zs(1.3)
+            e.append(tables.rel(tables.NpolCore(t/lay[0], zs).far(tables.RH), tables.exact([lay], 'pec')))
+        self.assertLess(e[0], 5e-3)
+        self.assertLess(e[1], e[0]/3)
 
 
 if __name__ == '__main__':

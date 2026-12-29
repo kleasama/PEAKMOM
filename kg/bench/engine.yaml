@@ -140,6 +140,12 @@
   src: [benchmark/mom_core/testlib.py, benchmark/mom_core/once.py, benchmark/mom_core/test_media.py, benchmark/mom_core/test_faces.py,
         benchmark/mom_core/test_sheets.py, benchmark/mom_core/test_junctions.py, benchmark/mom_core/test_sources.py, benchmark/mom_core/test_ports.py,
         benchmark/mom_core/test_core.py, benchmark/mom_core/test_view.py]
+- id: bench.tables
+  is: "handbook tables with no benchmark script: one function per label; study, not engine"
+  doc: [sec:runs, tab:runset, tab:runsmodel, tab:norun]
+  src: [benchmark/mom_core/tables.py#TABLES]
+  uses: [bench.model, bench.layered]
+  tests: [bench.model_check]
 - id: bench.view
   is: "mesh view: colour per face, curved edges, cut; current view: Re(J e^{-i phase}), arrows, colour"
   doc: [sec:view, eq:instant, tab:currentview]
