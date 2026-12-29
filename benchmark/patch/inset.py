@@ -1,6 +1,6 @@
 """Inset-fed patch antenna (PS-GIBC reference, example 1, system T): substrate box with PEC ground, patch, feed
 line and wall strip; delta-gap port across the wall strip.  PMCHWT on the dielectric faces, 2-face EFIE on the
-metal (mom_core Model interface), C engine fill, NumPy solve.  Lengths in mm; e^{-iwt}.
+metal (mom_core Model interface), C engine fill, LAPACK LU in place.  Lengths in mm; e^{-iwt}.
 
     python3 patch/inset.py                        cells 1 mm, k 0.195 /mm (9.30 GHz)
     python3 patch/inset.py --cell 1,0.5 --k 0.185,0.195,0.205 --png patch.png

@@ -14,7 +14,7 @@ Sources (one list for rhs, fields, far): incident PlaneWave, Dipole (element set
 Feed (sheet) with I = m.current(x, port), Z_in = V/I; m.network(ports) gives Y (Z factored in place).
 
 Types (one per face; faces of one interface may differ, _groups):
-  'PEN'   penetrable interface of two regions: J and M shared by the sides; PMCHWT rows.
+  'PEN'   penetrable interface of two regions: J and M shared by the sides; rows PMCHWT, PS or CPS.
   'PEC'   J per side that faces a region (one J if both sides face one region: sheet, EFIE).
   'PMC'   the dual: M per side; rows H-field IE, M-field IE or their mix.
   'GIBC'  impedance law.  Opaque (Zs or Stack with a back): E_t = Zs n x H on each side in field.  Two-port

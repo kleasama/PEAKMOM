@@ -265,7 +265,7 @@ class Layered(unittest.TestCase):
 
     def test_impedance(self):
         """sphere/ibc.json, gibc.json on gmsh: IBC core and GIBC sheet faces reach the case (z kept); far error as
-        tab:layeredgmsh (flat n 28: 8.3e-3, 5.2e-3)."""
+        tab:layeredimp (flat n 28: 8.3e-3, 5.2e-3)."""
         for f, kind, tol in (('ibc', 'GIBC', 1.1e-2), ('gibc', 'GIBC', 7e-3)):
             spec = dict(json.load(open(os.path.join(HERE, os.pardir, 'sphere', f + '.json'))), mesher='gmsh', n=28)
             s = layered.LayeredSphere(spec)
