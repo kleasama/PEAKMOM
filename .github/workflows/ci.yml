@@ -109,6 +109,7 @@ jobs:
       - if: github.event_name != 'pull_request'
         run: make memcheck
       - run: cmake --preset release -S kernel -B kernel/build/avx2 && cmake --build kernel/build/avx2 --target peakmom
+      # build/release is the SSE2 build of this job
       - run: python3 benchmark/gates/bits.py kernel/build/release/peakmom.so kernel/build/avx2/peakmom.so
 
   coverage:

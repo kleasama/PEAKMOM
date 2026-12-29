@@ -1,4 +1,5 @@
-"""Accuracy of the frozen curved orders on a seeded corpus of pairs of quadratic triangles (L, nL, K, nK).
+"""Frozen orders of the Python prototype on a seeded corpus of pairs of quadratic triangles (L, nL, K, nK).
+No library call; the library is tested against it.
 
     python3 accuracy.py [--n 6] [--kd 0.5,3,12] [--p 2] [--target 1e-6] [--seed 1]
 

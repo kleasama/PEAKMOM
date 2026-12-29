@@ -167,12 +167,8 @@ class Yagi(unittest.TestCase):
             self.assertLess(abs(complex(*q['zin']) - self.r['zin']), 1e-9)
             if '--png' in args:
                 self.assertGreater(os.path.getsize(png), 10000)
-            keep = ya.checks
-            try:
-                ya.checks = lambda r: [('P_rad/P_in - 1', float(r['n'] == 40), 0.5)]
+            with mock.patch.object(ya, 'checks', lambda r: [('P_rad/P_in - 1', float(r['n'] == 40), 0.5)]):
                 self.assertEqual(ya.main(['--n', '40,60', '--check']), 1)
-            finally:
-                ya.checks = keep
 
 
 if __name__ == '__main__':

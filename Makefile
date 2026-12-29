@@ -1,7 +1,7 @@
 # build test   configure, build, all suites (kernel/build/release/test.xml); libraries in lib/
 # memcheck     suites under valgrind, leaks are errors (build MARCH=sse2 first)
 # coverage     kernel/src line coverage >= 95 %, each file >= 90 %
-# curved       curved prototype tests, coverage >= 95 %
+# curved       tests of the Python prototype benchmark/curved (not ctest curved.*), coverage >= 95 %; needs python coverage
 # bench        timings -> reports/bench.md
 # bench-instr  callgrind counts -> reports/instr.md (build MARCH=sse2 first)
 # gates        accuracy gates and benchmarks of CI -> reports/suite.md

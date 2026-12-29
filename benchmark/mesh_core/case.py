@@ -65,6 +65,8 @@ def law_in(z):
 
 
 class Case:
+    """Meshed model: points P (np, 3), triangles T (nt, 3), label (nt,) = index into faces, mid (nt, 3, 3) or None
+    (flat), and the k0, p, regions, faces, ports of the case file (header of this module)."""
     def __init__(self, P, T, label, k0, p, regions, faces, ports=(), mid=None):
         self.P, self.T, self.label = np.asarray(P, np.float64), np.asarray(T, np.int64), np.asarray(label, np.int64)
         self.mid, self.k0, self.p = None if mid is None else np.asarray(mid, np.float64), k0, p

@@ -1,4 +1,4 @@
-"""Conformal PIFA on a cylinder (geometry of benchmark/curved/pifa.py): PEC sheet, EFIE, 1 V delta-gap feed.
+"""Conformal PIFA on a cylinder (geometry: layout.py): PEC sheet, EFIE, 1 V delta-gap feed.
 C engine (mom_core) fill and far field, NumPy solve, Matplotlib plots.  Flat and curved triangles.
 Lengths in wavelengths (k = 2 pi); e^{-iwt}.
 
@@ -14,11 +14,11 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, os.pardir, d) for d in ('mom_core', 'curved', 'mesh_core')]
+sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HERE, os.pardir, 'mesh_core')]
 import cli
 import engine as en
+import layout
 import model as mo
-import pifa as geo
 import view
 
 K = 2*np.pi
@@ -27,8 +27,8 @@ REF = 7.44 + 7.77j                 # self-convergence: Z_in of curved p 2, size 
 
 def build(size, p=1, curved=True):
     """Engine surface, masks (nt,) of vertical (wall, strip) and raised triangles, mask (np,) of the feed line."""
-    tri, feed = geo.sheets(size)
-    P, T, mid, on = geo.weld(tri, feed)
+    tri, feed = layout.sheets(size)
+    P, T, mid, on = layout.weld(tri, feed)
     S = en.curved(P, T, p, mid=mid) if curved else en.flat(P, T, p)
     return S, np.ptp(tri[:, :, 2], axis=1) > 0, tri[:, :, 2].max(1) > 0, np.isin(np.arange(len(P)), list(on))
 
@@ -39,16 +39,16 @@ def gmsh_case(size, p=1, curved=True, stl=0.1, edge=None):
     their edges (rim, bends, feed line; default size/12, 0: no grading)."""
     import mesh as me
     edge = size/12 if edge is None else edge or None
-    tri, _ = geo.sheets(stl)
-    a0 = -geo.GROUND[0]/2 + geo.WALL
+    tri, _ = layout.sheets(stl)
+    a0 = -layout.GROUND[0]/2 + layout.WALL
     flat = np.ptp(tri[:, :, 2], axis=1) == 0
     part = dict(ground=flat & (tri[:, 0, 2] == 0), plate=flat & (tri[:, 0, 2] > 0),
-                wall=~flat & np.isclose(tri[:, 0, 0], a0), strip=~flat & np.isclose(tri[:, 0, 0], a0 + geo.FEED[0]))
-    cyl = lambda r: dict(cylinder=[0, 0, -geo.RC, 0, 1, 0, r])
+                wall=~flat & np.isclose(tri[:, 0, 0], a0), strip=~flat & np.isclose(tri[:, 0, 0], a0 + layout.FEED[0]))
+    cyl = lambda r: dict(cylinder=[0, 0, -layout.RC, 0, 1, 0, r])
     faces = {k: dict(type='PEC', plus=0, minus=0, **({} if k == 'ground' else dict(h=size/2, edge=edge)),
-                     snap=cyl(geo.RC) if k == 'ground' else cyl(geo.RC + geo.HEIGHT) if k == 'plate' else None)
+                     snap=cyl(layout.RC) if k == 'ground' else cyl(layout.RC + layout.HEIGHT) if k == 'plate' else None)
              for k in part}
-    return me.solids({k: geo.to_space(tri[s]) for k, s in part.items()},
+    return me.solids({k: layout.to_space(tri[s]) for k, s in part.items()},
                      dict(k0=K, p=p, curved=curved, n=1/size, regions=[dict(name='air', eps=1)], faces=faces,
                           ports=[dict(name='feed', faces=['ground', 'strip'])]))
 

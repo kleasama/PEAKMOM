@@ -1,6 +1,7 @@
-"""Shared by the model tests: spheres, solve, error norms.  Exit 77 (ctest skip) without SciPy or mpmath."""
+"""Shared by the model tests: spheres, model, solve, error norms.  Exit 77 (ctest skip) without SciPy or mpmath."""
 import os
 import sys
+from unittest import mock
 
 import numpy as np
 
@@ -13,12 +14,25 @@ except ImportError:
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'sphere')]
 import model as mo
-from geometry import icosphere
+from geometry import CORNERS, icosphere
 from geometry import unit as UNIT
 
 P, T = icosphere(1)
 RH = UNIT(np.random.default_rng(0).normal(size=(60, 3)))
 PW = mo.PlaneWave([0, 0, 1], [1, 0, 0])
+
+
+def model_of(k0, media, *parts):
+    """Model of the parts (surface, face) or (surface, faces, labels)."""
+    m = mo.Model(k0, media)
+    for part in parts:
+        m.add(*part)
+    return m
+
+
+def one_region():
+    """Patch: the PS and CPS rows of each half stay one-region rows at every junction edge (no _psmix)."""
+    return mock.patch.object(mo.Model, '_psmix', lambda self, halves: None)
 
 
 def solve(m, src, dirs=RH, Z=None):
@@ -50,7 +64,7 @@ def graded(m, t, r0, n=14, near=0.7):
     s, w = (s + 1)/2, w/2
     a, b = np.meshgrid(s, s, indexing='ij')
     U, W = np.stack([a.ravel(), (b*(1 - a)).ravel()], 1), np.outer(w*(1 - s), w).ravel()
-    out, todo = [], [np.array([[0., 0], [1, 0], [0, 1]])]
+    out, todo = [], [CORNERS]
     while todo:
         V = todo.pop()
         x = m._at(np.array([t]), np.vstack([V, V.mean(0)]), np.ones(4))[0][0]

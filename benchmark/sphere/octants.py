@@ -3,8 +3,7 @@
 x < 0, bit 1: y < 0, bit 2: z < 0).  Equal media: the cut faces are fictitious, so the result must equal the
 uncut sphere and Mie.
 
-    python3 sphere/octants.py [--level 2] [--p 1] [--curved] [--ie PMCHWT|PS|CPS] [--eps 2.5 ... (8)]
-                              [--report]
+    python3 sphere/octants.py --level 2 --ie PS        options: --help
 """
 import os
 import sys
