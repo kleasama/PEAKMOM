@@ -6,7 +6,7 @@
 | triangle rules (Dunavant, orbit 18-40) | dun_*, orbit_* tables of data/tri_rules.f90 |
 | collapsed Gauss rules, degrees 18-40 | Gauss-Legendre above |
 | far weighted shapes (pm_far) | triangle rules, edge Gauss rules |
-| touching tables (pm_touch) | Gauss-Legendre, Dunavant; Taylor terms in 40 digits |
+| touching tables (pm_touch) | Gauss-Legendre, Dunavant; Taylor terms in 40 digits; Lagrange basis exact |
 
 Derived values use IEEE double arithmetic in a fixed order; CI checks the output equals the
 committed file byte for byte.
@@ -14,6 +14,7 @@ committed file byte for byte.
 import os
 import re
 import sys
+from fractions import Fraction
 
 import mpmath as mp
 import numpy as np
@@ -44,6 +45,27 @@ def taylor(nd, ga, gc):
     tu = [[float(tc[j][m] - (sum(c[j - 1][d]*mp.mpf(ga[d][m]) for d in range(nd + 1)) if j else 0))
            for m in range(MAX_LAG)] for j in range(N_TAY + 1)]
     return ta, tu
+
+
+def lagrange(p):
+    """10 x 10, column n(a, f) = a (a + 1)/2 + f: coefficients of v^(a'-f') w^f' (row n(a', f')) of the
+    degree-p Lagrange polynomial at (v, w) = (a, f)/p, 0 <= f <= a <= p."""
+    rows = {(a - f, f): a*(a + 1)//2 + f for a in range(4) for f in range(a + 1)}
+    out = [[0.0]*10 for _ in range(10)]
+    for a in range(p + 1):
+        for f in range(a + 1):
+            q = {(0, 0): Fraction(1)}
+            # R_i(x) = prod_(s < i) (p x - s)/(s + 1) at x = 1 - v, v - w, w; x = x0 + xv v + xw w
+            for i, (x0, xv, xw) in ((p - a, (1, -1, 0)), (a - f, (0, 1, -1)), (f, (0, 0, 1))):
+                for s in range(i):
+                    r = {}
+                    for (e, g), c in q.items():
+                        for k, t in (((e, g), p*x0 - s), ((e + 1, g), p*xv), ((e, g + 1), p*xw)):
+                            r[k] = r.get(k, 0) + c*Fraction(t, s + 1)
+                    q = r
+            for k, c in q.items():
+                out[a*(a + 1)//2 + f][rows[k]] = float(c)
+    return out
 
 
 def gauss(n):
@@ -271,6 +293,9 @@ def main(path):
          '!   tch_ta, tch_tu         Taylor coefficients (1 + j, node, t), real k, t <= 15:',
          '!                          l_d(kap) = sum_j (i kap)^j int P_d(2x - 1) x^j dx/j!;',
          '!                          tch_tu has -i kap A folded into C.',
+         '!   tch_lag(n(a1, f1), n(a, f), p), n(a, f) = a (a + 1)/2 + f + 1, 0 <= f <= a <= p:',
+         '!                          coefficient of v^(a1 - f1) w^f1 in the Lagrange polynomial',
+         '!                          of degree p at the node (v, w) = (a, f)/p',
          '',
          'module pm_tables',
          '! Constants',
@@ -306,6 +331,7 @@ def main(path):
     for k, nm in ((0, 'tch_ta'), (1, 'tch_tu')):
         vals = [c[k][j][m] for c in tay for m in range(MAX_LAG) for j in range(N_TAY + 1)]
         o += emit_real(nm, vals, f'{N_TAY + 1}, {MAX_LAG}, {nt//2}')
+    o += emit_real('tch_lag', [v for p in (1, 2, 3) for col in lagrange(p) for v in col], '10, 10, 3')
     pts = [q for t in tabs for q in t[4]]
     o += emit_real('tch_bq', [v for q in pts for v in q[:3]], f'3, {npt}')
     o += emit_real('tch_tp', [q[3] for q in pts], None)

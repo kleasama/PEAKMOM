@@ -385,13 +385,13 @@ $3\times3$ array has the right shape: it is not detected.
 The entries are pure: no state, no initialisation call, no thread; call them from any number of threads. Parallel fill: one writer per pair block, then assembly in a fixed order, serial (\code{benchmark/examples/plate.c}) or by threads that own whole columns of $Z$ (\code{engine.c}, Section~\ref{sec:engine}): the matrix is bitwise the same for any thread count. Two threads must not add into one entry of $Z$: the sum order, and so the bits, change.
 \begin{table}[H]
 \centering
-\caption{Icosphere fill: OpenMP rows, 4 cores, gfortran 13.3, AVX2 + FMA, Xeon 2.6\,GHz, \code{L|nK}; instructions: SSE2, \code{instr.py}.}\label{tab:threads}\label{tab:bench}
+\caption{Icosphere fill: OpenMP rows, 4 cores, gfortran 13.3, AVX2 + FMA, Xeon 2.1\,GHz, \code{L|nK}; instructions: SSE2, \code{instr.py}.}\label{tab:threads}\label{tab:bench}
 \begin{tabular}{@{}rrrrrrr@{}}
 \toprule
 level & triangles & pairs & $10^3$ instr./pair & 1 thread & 2 threads & 4 threads\\
 \midrule
-2 & 320 & 102\,400 & 116 & 0.87\,s & 1.9$\times$ & 4.0$\times$\\
-3 & 1\,280 & 1\,638\,400 & --- & 6.33\,s & 1.9$\times$ & 4.0$\times$\\
+2 & 320 & 102\,400 & 108 & 0.42\,s & 1.8$\times$ & 3.2$\times$\\
+3 & 1\,280 & 1\,638\,400 & --- & 3.1\,s & 2.1$\times$ & 3.8$\times$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -565,14 +565,21 @@ For fixed $\mu$ and face point, $N_i(\vc x)N_j(\vc y)$ has degree $\le2p$ in $t$
 \int_0^1t^{k_a}(1-t)^{k_b}\ell_m(t)\,e^{\ii\kappa t}\dd t=\sum_{d}g_{a}(m,d)\,l_d(\kappa),\qquad
 l_d(\kappa)=\int_0^1P_d(2t-1)e^{\ii\kappa t}\dd t,\quad \kappa=k\,r_z,
 \end{equation}
-$g_a(m,d)=(2d+1)\int t^{k_a}(1-t)^{k_b}\ell_mP_d$ once per pair. Real $k$, $\kappa\le3$ on all 8 face points of a strip (all strips of the icosphere fill, $ka=4.5$): Taylor series, compile-time coefficients \code{tch\_ta}, \code{tch\_tu} (28 terms, tail $<10^{-16}$),
+$g_a(m,d)=(2d+1)\int t^{k_a}(1-t)^{k_b}\ell_mP_d$ once per pair. Real $k$, $\kappa\le4$ on all 8 face points of a strip (all strips of the icosphere fill, $ka=4.5$): Taylor series, compile-time coefficients \code{tch\_ta}, \code{tch\_tu} (28 terms; 24, 20, 16, 12 for $\kappa\le3$, 2, 1.1, 0.5; tail $<10^{-12}$),
 \begin{equation}
 \sum_dg_a(m,d)\,l_d(\kappa)=\sum_{j=0}^{27}(\ii\kappa)^j\sum_{d\le j}g_a(m,d)\frac{j!}{(j-d)!\,(j+d+1)!}.
 \label{eq:tay}
 \end{equation}
-$C$ likewise from $g_c$, with $-\ii\kappa$ times the $A$ series folded in (\code{tch\_tu}). Else the moments $l_d$, in strips of 8 face points: series for small $|\kappa|$; forward recurrence $l_{d+1}=l_{d-1}+(2d+1)\frac{2\ii}{\kappa}l_d$ for $|\kappa|$ large; Miller backward recurrence between. For $k=0$ a $(p+2)$-point Gauss rule in $t$ is exact.
+$C$ likewise from $g_c$, with $-\ii\kappa$ times the $A$ series folded in (\code{tch\_tu}). Else the moments $l_d$, in strips of 8 face points: for $|\kappa|\ge4$ forward recurrence $l_{d+1}=l_{d-1}+(2d+1)\frac{2\ii}{\kappa}l_d$ from the closed forms of $l_0$, $l_1$ (error $<10^{-11}$, $d\le8$); below, Miller backward recurrence, normalised by $l_0$ or $l_1$ (series for $|\kappa|<\tfrac12$). For $k=0$ a $(p+2)$-point Gauss rule in $t$ is exact.
 \paragraph{Face rules.}
-Each level uses panelled Gauss--Legendre of the base order $n$ (Chapter~\ref{ch:orders}; $\max(2,n-2)$ on a middle level). If the image of the face comes within half its size of the origin, the inner level uses the sinh map $v=c+h\sinh\sigma$ about the closest-approach parameter $c$, with $h$ the distance over the growth rate; at most 6 panels of at most 2.3 in $\sigma$. A panel adds $\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$ points for the phase, $n_j=\min(16,\lceil\tfrac12|k|d_{max}\rceil)$. The two outer levels have one such map for each near branch point $c\pm\ii h$ of the integrand of the level below: each end of the inner ray, and the line of the ray where the foot of the origin is on the ray (\code{add\_point}, \code{add\_line}, \code{add\_turn}). A branch point farther than half the interval, or nearer to a kept one than its own distance, gets no map; the cuts are midway between the centres (\code{level\_rule}). The inner level contracts shapes as polynomials in $v$ with the strip moments; the result is scaled by $(2A)(2A')$ ($|e|\,2A'$ for $B$).
+Each level uses panelled Gauss--Legendre of the base order $n$ (Chapter~\ref{ch:orders}; $\max(2,n-2)$ on a middle level). If the image of the face comes within half its size of the origin, the inner level uses the sinh map $v=c+h\sinh\sigma$ about the closest-approach parameter $c$, with $h$ the distance over the growth rate; at most 6 panels of at most 2.3 in $\sigma$. A panel adds $\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$ points for the phase, $n_j=\min(16,\lceil\tfrac12|k|d_{max}\rceil)$. The two outer levels have one such map for each near branch point $c\pm\ii h$ of the integrand of the level below: each end of the inner ray, and the line of the ray where the foot of the origin is on the ray (\code{add\_point}, \code{add\_line}, \code{add\_turn}). A branch point farther than half the interval, or nearer to a kept one than its own distance, gets no map; the cuts are midway between the centres (\code{level\_rule}). The result is scaled by $(2A)(2A')$ ($|e|\,2A'$ for $B$).
+\paragraph{Shapes.}
+On a face, $c_\alpha$ is linear in $o$, and $c_\beta$ is linear in $v$ and in $x=v\vartheta$ (common vertex) or $x=o$ (two faces of a common edge). So the shapes are polynomials of degree $p$, and the face levels need only the moments of the kernel $G_m$ (radial integral, node $m$, weight included):
+\begin{equation}
+M^m_{aeb}=\int v^a\,\vartheta^e\,o^b\,G_m\,\dd v\,\dd\vartheta\,\dd o,\qquad 0\le a,e,b\le p .
+\label{eq:touch-mom}
+\end{equation}
+The compile-time coefficients \code{tch\_lag} turn $M$ into moments of the Lagrange basis at the lattice nodes $o=b/p$ and $(v,x)=(a,e)/p$, $0\le e\le a\le p$. The shapes are then needed once per face, at these nodes (\code{add\_shapes}), not at each face point.
 \section{Singularity extraction and static closed forms}
 \label{sec:static}
 Near and touching routes need, at a point $\vc x$ of $T$, the potentials $S_j$ and $S'_j$ of $T'$. Only the even powers of $z=\ii kR$ in $e^z$ are singular; odd powers give $R^{2n}$, a polynomial in $\vc y$. The library subtracts the even powers to $z^6$ ($S_j$) and $z^8$ ($S'_j$), integrates them in closed form, and adds a smooth remainder by quadrature.
@@ -964,18 +971,18 @@ distance $r$; far degree $D(\kappa_d,r)$; class (Alg.~\ref{alg:classify}) \tg{S}
 \node[hd] (th) at (11.2,0) {touching: \code{pm\_touch\_tri}, $n$};
 \node[st=46mm,mS,below=of th] (ta) {shared vertices; 3, 4 or 2 faces; \code{setup}: slices of \code{pm\_tables} ($t$-nodes, Legendre coefficients) \tg{S}\rx};
 \node[st=36mm,mS,below=16mm of ta] (tb) {outer $o$: one sinh map per near branch point \tg{S}};
-\node[st=30mm,mV,below=16mm of tb] (tc) {$R$, $e^{\ii kR}$, radial $t$-moments: Taylor \eqref{eq:tay} or Miller \tg{V8}};
-\node[st=30mm,mv,below=of tc] (td) {$v$-moments; $\beta$-side shapes in $v$ \tg{v}};
+\node[st=30mm,mV,below=16mm of tb] (tc) {$R$, $e^{\ii kR}$, radial $t$-moments: Taylor \eqref{eq:tay} or recurrence \tg{V8}};
+\node[st=30mm,mv,below=of tc] (td) {moments of $v^a$ \tg{V4}};
 \node[lab,anchor=south west] (tl1l) at ($(tc.north west)+(0,0.12)$) {each 8 $v$ \tg{R}};
 \node[fit=(tl1l)(tc)(td),lp] (tl1) {};
 \node[lab,anchor=south west] (tl2l) at ($(tl1.north west)+(0,0.12)$) {each $\theta$ \tg{R}};
 \node[fit=(tl2l)(tl1),lp] (tl2) {};
-\node[st=30mm,mR,below=of tl2] (te) {acc $+{=}$ $w\,N_i\,v_a$ \tg{R}};
+\node[st=30mm,mR,below=of tl2] (te) {$M$ \eqref{eq:touch-mom}: $\vartheta^e$, $o^b$ \tg{V4}};
 \node[lab,anchor=south west] (tl3l) at ($(tb.north west)+(-0.25,0.12)$) {each $o$ \tg{R}};
 \node[fit=(tl3l)(tb)(tl2)(te),lp] (tl3) {};
 \node[lab,anchor=south west] (tl4l) at ($(tl3.north west)+(0,0.12)$) {each face \tg{R}};
 \node[fit=(tl4l)(tl3),lp] (tl4) {};
-\node[st=46mm,mS,below=of tl4] (tf) {self: $A=\mathrm{acc}+\mathrm{acc}^T$; else scale \tg{S}};
+\node[st=46mm,mS,below=of tl4] (tf) {\code{add\_shapes}: acc $+{=}$ $M\,N_iN_j$, once per face; self: $A=\mathrm{acc}+\mathrm{acc}^T$; scale \tg{S}};
 \draw[dep] (ta)--(tl4.north-|ta); \draw[dep] (tb)--(tl2.north-|tb); \draw[dep] (tc)--(td); \draw[dep] (tl2)--(te); \draw[dep] (tl4)--(tf);
 \end{tikzpicture}
 \caption{Route kernels of step 12. Dashed: loop. Edge blocks: one level less.}
@@ -1069,12 +1076,12 @@ Quadrature: \code{pm\_pair\_moments}, \code{pm\_point\_eval}, \code{pm\_pw\_eval
 \toprule
 class & $|k|\diam$ & $10^3$ instr. & quadrature & compose & black box\\
 \midrule
-self & 2.4 & 47 & 84.4\% & 3.7\% & 11.9\%\\
-self & 24 & 94 & 92.2\% & 1.8\% & 5.9\%\\
-edge & 2.4 & 1\,450 & 99.4\% & 0.3\% & 0.3\%\\
-edge & 24 & 5\,823 & 99.9\% & 0.1\% & 0.1\%\\
-vertex & 2.4 & 3\,467 & 99.7\% & 0.1\% & 0.1\%\\
-vertex & 24 & 21\,417 & 100.0\% & 0.0\% & 0.0\%\\
+self & 2.4 & 47 & 84.5\% & 3.6\% & 11.9\%\\
+self & 24 & 64 & 88.6\% & 2.7\% & 8.7\%\\
+edge & 2.4 & 1\,125 & 99.2\% & 0.3\% & 0.4\%\\
+edge & 24 & 2\,832 & 99.7\% & 0.1\% & 0.2\%\\
+vertex & 2.4 & 2\,262 & 99.6\% & 0.2\% & 0.2\%\\
+vertex & 24 & 10\,829 & 99.9\% & 0.0\% & 0.0\%\\
 near & 2.4 & 9\,958 & 99.9\% & 0.0\% & 0.1\%\\
 near & 24 & 256\,282 & 100.0\% & 0.0\% & 0.0\%\\
 far & 2.4 & 120 & 92.0\% & \multicolumn{2}{c}{8.0\%}\\
