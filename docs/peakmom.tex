@@ -2614,7 +2614,7 @@ needs & gfortran 13 or newer (or ifx), gcc (C11), CMake 3.22 or newer, Ninja; Py
 NumPy; valgrind for \code{memcheck}, \code{instr.py}\\
 Python packages & NumPy: all. SciPy: benchmarks. mpmath: \code{layered}, \code{wizard}, \code{model\_*}, \code{mesh*}, \code{gen\_tables.py}, \code{tri\_rules.py}. gmsh: \code{mesh.py}, \code{yagi.py}, \code{-{}-mesher gmsh}. matplotlib: plots, reports. coverage: \code{make curved}. numba: \code{reference.py}, \code{independent.py}. PyYAML: \code{kg/}. ruff: lint. Without its package a suite is \code{Skipped}, and ctest still prints ``100\% tests passed''\\
 systems & CI and release: gfortran + gcc on Linux, Windows (MSYS2 UCRT64), macOS arm64; ifx + icx on
-Windows (nightly: Linux); one debug job with coverage\\
+Windows (nightly: Linux). Debug: coverage job; VS Code kit in \code{windows-intel}\\
 CI jobs & Table~\ref{tab:workflows}\\
 checks & CI: \code{ruff} (faults, 120 columns; \code{pyproject.toml}); \code{skips.py}: a test may skip only if
 \code{ci.yml} names it; Octave gateway in job \code{linux} only; \code{docs/peakmom.pdf} has the text of a new build. A failed run on \code{master} (CI, release, nightly) opens an issue\\
