@@ -47,7 +47,7 @@ def box(lo, hi):
     return np.array([v[[q[0], q[1], q[2]]] for q in quads] + [v[[q[0], q[2], q[3]]] for q in quads])
 
 
-def solids(radome=None):
+def strips(radome=None):
     """STL solids {name: (nt, 3, 3)}: elements split at z = 0 where a port sits; radome shell (outer, inner box)."""
     s = {}
     for name, L, x in zip(('refl', 'drive', 'dir'), LENGTH, POS):
@@ -67,14 +67,14 @@ def case(n=160, p=1, radome=None, nr=10, k=K):
     elements per wavelength in the wall; ports drive and refl (Feeds)."""
     import mesh as me
     inner = 2 if radome else 0
-    faces = {nm: dict(type='PEC', plus=inner, minus=inner, h=1/n) for nm in solids()}
+    faces = {nm: dict(type='PEC', plus=inner, minus=inner, h=1/n) for nm in strips()}
     regions = [dict(name='air', eps=1)]
     if radome:
         h = 1/(nr*abs(complex(radome))**0.5)                                 # nr per wavelength in the wall
         faces.update(outer=dict(type='PEN', plus=0, minus=1, h=h), inner=dict(type='PEN', plus=1, minus=2, h=h))
         regions += [dict(name='wall', eps=repr(complex(radome))), dict(name='in', eps=1)]
     ports = [dict(name=e, faces=[e + '_lo', e + '_hi'], nu=[0, 0, 1]) for e in ('drive', 'refl')]
-    return me.solids(solids(radome), dict(k0=k, p=p, n=n, regions=regions, faces=faces, ports=ports))
+    return me.solids(strips(radome), dict(k0=k, p=p, n=n, regions=regions, faces=faces, ports=ports))
 
 
 def loaded(Y, load=None):

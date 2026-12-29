@@ -1,5 +1,5 @@
 """Point and plane-wave callbacks on quadratic triangles, as peakmom_eval_point_moments and
-peakmom_eval_pw_moments (handbook Sections 5.6, 5.7).  Frozen orders: orders.py."""
+peakmom_eval_pw_moments (handbook sec:point, sec:pw).  Frozen orders: orders.py."""
 import numpy as np
 
 import orders

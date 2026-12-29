@@ -11,6 +11,8 @@ SERIES_TERMS = 24                                 # 0.2^24 < 1e-16
 
 
 class StaticMoments:
+    """Moments of N triangles P (N, 3, 2) in the plane; w (N,): height of the observer above the origin.
+    edges: per edge the unit tangent t, normal m, distance p, ends sm, sp and radii Rm, Rp; omega: solid angle."""
     def __init__(self, P, w):
         self.w = w = np.maximum(w, 1e-150)                      # omega / w stays finite off the triangle
         self._J, self._M, self._beta = {}, {}, {}

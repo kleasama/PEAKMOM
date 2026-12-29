@@ -29,9 +29,10 @@ sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HE
 import cli
 import engine as en
 import model as mo
-from case import law_in, law_out
+import layered_plots as lp
 import series as se
 import view
+from case import law_in, law_out
 from geometry import icosphere
 
 DEFAULT = dict(k0=2.0, background=(1, 1),
@@ -42,6 +43,14 @@ DEFAULT = dict(k0=2.0, background=(1, 1),
 
 
 class LayeredSphere:
+    """Checked spec with its model, exact series and errors.  Attributes:
+
+    spec, k0         full spec (DEFAULT filled in) and free-space wavenumber
+    radii, media     outer to inner radii; (eps, mu) of region 0 (outside), 1, ...
+    core             material of the innermost layer, None if dielectric
+    z, zs, sheets    face laws per layer; Zs of an IBC core; GIBC sheet per interface for the series
+    sources          PlaneWave and Dipole objects
+    """
     def __init__(self, spec):
         s = {**DEFAULT, **spec}
         self.spec, self.k0 = s, s['k0']
@@ -193,9 +202,8 @@ def mesh(spec, png):
 
 def document(R, ls, res):
     """Report of the runs res; figures of the last one, ls."""
-    import wizard as wz
     m, x, _ = ls.last
-    r, v = res[-1], wz.views(ls, m, x, 61, threads=R.threads)
+    r, v = res[-1], lp.views(ls, m, x, 61, threads=R.threads)
     for k, val in (('far-field error', f"{r['far']:.1e}"), ('near-field error', f"{r['near']:.1e}"),
                    ('$k_0 r_1$', f'{ls.k0*ls.radii[0]:.3g}'), ('unknowns', r['N'])):
         R.key(k, val)
@@ -214,7 +222,7 @@ def document(R, ls, res):
         fig = R.canvas(7, h)
         if name == 'line':
             v['E'][:, np.any([abs(abs(v['u']) - q) < 0.03*q for q in ls.radii], 0)] = np.nan
-        wz.plot(fig, v, name)
+        lp.plot(fig, v, name)
         R.figure(fig, cap)
     R.runtime([(f"{q['geo']} p{q['p']} {q['form']}, N {q['N']}", q['N'], q['times']) for q in res])
 

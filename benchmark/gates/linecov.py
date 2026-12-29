@@ -1,8 +1,9 @@
-"""Line coverage of the kernel from a coverage build: python linecov.py <object dir> [min %] [min % of a file].
+"""Line coverage of the kernel from a coverage build: python3 linecov.py OBJ [min %] [min % of a file].
 
 Runs gcov over the notes of the baseline library objects, prints a markdown table per source file
 with the unexecuted lines, and exits 1 when the total or a file is below its minimum.
 """
+import argparse
 import glob
 import os
 import shutil
@@ -10,8 +11,12 @@ import subprocess
 import sys
 import tempfile
 
-obj = os.path.abspath(sys.argv[1])
-need, floor = (float(a) for a in (sys.argv[2:] + ['0', '0'])[:2])
+ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+ap.add_argument('obj', help='kernel/build/coverage/CMakeFiles/peakmom_core.dir/src')
+ap.add_argument('need', nargs='?', type=float, default=0, help='minimum of the total [%%]')
+ap.add_argument('floor', nargs='?', type=float, default=0, help='minimum of each file [%%]')
+a = ap.parse_args()
+obj, need, floor = os.path.abspath(a.obj), a.need, a.floor
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, 'kernel', 'src')
 with tempfile.TemporaryDirectory() as tmp:
     for f in glob.glob(os.path.join(SRC, '*.inc')):      # gcov looks for an include file in its own folder

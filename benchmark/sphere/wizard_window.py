@@ -12,11 +12,13 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 
 import layered as la
+import layered_plots as lp
 import wizard as wz
 from wizard import DEFAULT, FORMS, GEOS, MATERIALS
 
 
 class Wizard(tk.Tk):
+    """Main window on the wizard spec g (wizard.DEFAULT); res: result of the last run, None before it."""
     def __init__(self, g):
         super().__init__()
         self.title('PEAKMOM sphere benchmark wizard')
@@ -293,7 +295,7 @@ class Wizard(tk.Tk):
 
     def draw(self):
         if self.res is not None:
-            wz.plot(self.fig, self.res, self.view.get())
+            lp.plot(self.fig, self.res, self.view.get())
             self.figcanvas.draw()
 
     def load(self):

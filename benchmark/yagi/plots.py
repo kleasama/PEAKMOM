@@ -11,8 +11,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import yagi as ya
-from yagi import en, K
+import yagi as ya  # first: it adds mom_core to the path
+import engine as en
 from rt import RT, physical
 
 NAMES = ('reflector', 'driven', 'director')
@@ -170,10 +170,10 @@ def fig_zin(ns, fs, r):
 
     def run(n, f=1.0):
         if (n, f) not in done:
-            done[n, f] = ya.run(n, k=K*f, ref=False, gain=False)
+            done[n, f] = ya.run(n, k=ya.K*f, ref=False, gain=False)
         return done[n, f]
     rows = [run(n) for n in ns]
-    sw = [(f, run(160, f)['zin'], ya.reference(k=K*f)['zin']) for f in fs]
+    sw = [(f, run(160, f)['zin'], ya.reference(k=ya.K*f)['zin']) for f in fs]
     ref = ya.reference()['zin']
     fig = Figure(figsize=(12, 4.5))
     axs = fig.subplots(1, 2)
