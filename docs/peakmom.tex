@@ -3169,6 +3169,10 @@ Not in \code{FORMS} yet: MFIE, CFIE on an opaque wall or on any sheet.
 message & cause or remedy & section\\
 \midrule
 all parts flat or all curved, one p & one geometry type and one $p$ in a model & \ref{sec:model}\\
+k0: finite, $>0$; p: 1 to 3 & wavenumber of the model; basis degree of a surface & \ref{sec:model}\\
+regions plus, minus: integers; region $r$: the model has $n$ & a region is a row of \code{media}, or $-1$ (no field) & \ref{sec:model}\\
+label: one integer for each triangle & index into the list of faces of \code{add} & \ref{sec:interface}\\
+layer: (eps\_r, mu\_r, sigma S/m, t m); back: None, 'PEC' or (sigma, mu\_r) & arguments of \code{Stack} & \ref{sec:impedance}\\
 no formulation for (type, law, placement, ie) & key not in Table~\ref{tab:forms} & \ref{sec:model}\\
 CPS: normals of one face point in and out & one part per body & \ref{sec:ps}\\
 PS: the film shields & use EFIE & \ref{sec:ps}\\
