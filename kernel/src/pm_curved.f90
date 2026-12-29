@@ -137,8 +137,8 @@ module pm_curved
   real(dp), parameter :: open_q = 0.45_dp, open_a = 80.0_dp, open_s = 0.05_dp, &
        open_t = 0.02_dp
   integer, parameter :: open_n(4, 5, 2) = reshape([ &
-        7,  7,  8, 10,  8,  8,  9, 10, 11, 11, 11, 13, 14, 14, 12, 15, 15, 15, 12, 18, &
-        7,  7,  8,  8,  8,  8,  8,  8, 11, 11, 10, 12, 14, 14, 11, 14, 15, 15, 11, 15], &
+        7,  7,  8, 10,  8,  8,  9, 10, 11, 11, 12, 13, 14, 14, 12, 15, 15, 15, 12, 18, &
+        7,  7,  8,  8,  8,  8,  8,  8, 11, 11, 10, 12, 14, 14, 11, 14, 16, 16, 11, 16], &
        [4, 5, 2])
 ! Edge pair whose local wedge is below bent_a and bent_d below the chord wedge (degrees):
 ! n (3 : 4) >= bent_n.
