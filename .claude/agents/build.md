@@ -7,7 +7,7 @@ skills: [kg, build-test, ship]
 
 | item | value |
 |---|---|
-| scope | `Makefile`, `kernel/CMake*`, `pyproject.toml`, `.github/workflows` |
+| scope | `Makefile`, `kernel/CMake*`, `benchmark/CMakeLists.txt`, `benchmark/examples/CMakeLists.txt`, `pyproject.toml`, `.github/workflows` |
 | out of scope | kernel numerics |
 | start | `kg` read: `build.*`, `ci.*` |
 | done | PR and `master` CI green; CI minutes not raised without cause; `kg/build` updated; ship |

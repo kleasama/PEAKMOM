@@ -879,7 +879,7 @@ contains
         pp(d) = pp(d - 2)*rp*rp
         pq(d) = pq(d - 2)*rm*rm
       end do
-      ! J^d_0: logarithm at d = -1, up by (5.9), down by series or recurrence (12.14).
+      ! J^d_0: logarithm at d = -1, up by eq:j0, down by series or eq:cv-jdown.
       jq(4, 0) = pm_flog(merge((sp + rp)/max(sm + rm, tiny(1.0_dp)), &
            merge((rm - sm)/max(rp - sp, tiny(1.0_dp)), &
            (sp + rp)*(rm - sm)/max(r2, tiny(1.0_dp)), sp.le.0.0_dp), sm.ge.0.0_dp))
@@ -985,7 +985,7 @@ contains
          dot_product(r(:, 1), r(:, 3))*rn(2) + dot_product(r(:, 2), r(:, 3))*rn(1)
     om = 2*pm_fatan2(num, den)
 
-    ! M^d_00 = omega / w at d = -3, then up; other moments down in d (5.13).
+    ! M^d_00 = omega / w at d = -3, then up; other moments down in d (eq:mab).
     md(0, 0, 4) = om/w
     md(0, 0, 5) = ps(4) - w*om
     do id = 6, nd

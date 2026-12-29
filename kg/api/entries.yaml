@@ -1,7 +1,7 @@
 # C ABI; status 0 = success; else no valid result (pair entries write none).
 - id: api.tested_pair
   is: tested blocks L, nL, K, nK and identity terms i4k, i4nk of one triangle pair
-  doc: [tab:entries, tab:args]
+  doc: [tab:entries, tab:args, sec:entries]
   src: [kernel/src/pm_api.f90#peakmom_eval_tested_pair, kernel/peakmom.h#peakmom_eval_tested_pair]
   uses: [compose.tested, theory.identity, struct.opts]
   tests: [test.api, test.operators, test.c]
@@ -34,7 +34,7 @@
   tests: [test.api]
 - id: api.gateways
   is: C/C++, Fortran, Python, MATLAB bindings; exported symbols
-  doc: [tab:gate, tab:argorder, tab:shapes, tab:caller, sec:first]
+  doc: [tab:gate, tab:argorder, tab:shapes, tab:caller, sec:first, sec:gateways]
   src: [kernel/peakmom.h, kernel/peakmom.f90, kernel/peakmom.py, kernel/peakmom_mex.c,
         kernel/exports.def, kernel/build_mex.m, kernel/peakmom_help.m, benchmark/examples/curved.m]
   tests: [test.c, test.mex, test.python, test.examples, val.exports]

@@ -1,16 +1,16 @@
 # Pair classes; each class has one route.
 - id: route.classify
   is: "sort a pair into one of five classes: self, edge, vertex, near, far"
-  doc: [alg:classify, tab:classes, fig:classes]
+  doc: [alg:classify, tab:classes, fig:classes, sec:classify]
   src: [kernel/src/pm_moments.f90#pm_classify, kernel/src/pm_moments.f90#pm_mom_pair,
         kernel/src/pm_moments.f90#pm_pair_moments, kernel/src/pm_moments.f90#snap_pair]
   uses: [struct.pair, geom.dist, route.snap, route.touch, route.near, route.far]
-  tests: [test.geometry]
+  tests: [test.geometry, test.scale]
   val: {far_ratio: 0.25, far_sphere: 4, max_kdiam: 1e8}
 - id: route.snap
-  is: vertex of T within pm_snap*dm of a vertex of T' moves onto it
+  is: vertex of T within pm_snap*dm of a vertex of T' moves onto it (curved entry too)
   doc: [alg:classify]
-  src: [kernel/src/pm_moments.f90#pm_snap]
+  src: [kernel/src/pm_moments.f90#pm_snap, kernel/src/pm_api.f90#csnap]
   tests: [test.geometry]
   val: {pm_snap: 1e-10}
 - id: struct.pair
