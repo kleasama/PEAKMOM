@@ -1636,17 +1636,18 @@ near pair, true gap & $\ge10^{-3}$ larger diameter; sheets face to face: $\ge3\c
 any pair or source, $q$ & $\ge0.12$ (aspect 8) & self, $q$ 0.06 to 0.12: $6.7\cdot10^{-5}$; vertex,
 $q$ 0.06 to 0.12, angle $30^\circ$ to $60^\circ$: $2\cdot10^{-7}$; $25^\circ$ to $30^\circ$: $3\cdot10^{-6}$;
 $20^\circ$ to $25^\circ$: $5\cdot10^{-4}$\\
-vertex pair, least angle between the sectors & $\ge30^\circ$ & $25^\circ$ to $30^\circ$: $8\cdot10^{-7}$; $20^\circ$ to
+vertex pair, least angle between the sectors & $\ge30^\circ$; $\tau>0.045$: $\ge45^\circ$ & $25^\circ$ to $30^\circ$: $8\cdot10^{-7}$; $20^\circ$ to
 $25^\circ$: $5\cdot10^{-6}$; $12^\circ$ to $20^\circ$: $10^{-4}$\\
 any triangle, curvature & sagitta / chord $\le0.2$, Jacobian ratio $\min|\vc j_1\times\vc j_2|/\max\ge0.6$ & self, sagitta
 / chord to 0.3: $5\cdot10^{-6}$; 0.3 to 0.45: $9\cdot10^{-5}$; edge, vertex, 0.3 to 0.45: $5\cdot10^{-6}$; far pair, ratio
 0.45 to 0.6: $9\cdot10^{-6}$; 0.3 to 0.45: $2.5\cdot10^{-5}$; near point, ratio 0.05: $6\cdot10^{-5}$\\
 far pair, plane wave, mid node shift along the surface & $\le0.05$ chord & not measured\\
 far point, rotated source & curvature times diameter $\le2.5$ & $3\cdot10^{-6}$\\
-edge pair, local wedge at the common edge of the curved triangles & $\ge10^\circ$; $q<0.3$: $\ge15^\circ$ & $q$ 0.21, wedge
+edge pair, local wedge at the common edge of the curved triangles & $\ge10^\circ$; $q<0.3$: $\ge15^\circ$; $\tau>0.045$: $\ge30^\circ$ & $q$ 0.21, wedge
 $13^\circ$, $\kappa_d=16$: $2\cdot10^{-4}$; $0.3^\circ$ to $7^\circ$: $4\cdot10^{-3}$ to $4\cdot10^{-2}$\\
-edge pair, mid node shift in the plane of the chords & $\le0.02$ chord & 0.03: $1.4\cdot10^{-6}$; 0.05 to 0.1:
-$9\cdot10^{-6}$; $q$ 0.3, 0.1: $2.8\cdot10^{-4}$; 0.15 to 0.2: $1.1\cdot10^{-3}$\\
+touching pair, mid node shift in the plane of the chords & $\le0.1$ chord and $\tau\le0.2$ (Table~\ref{tab:cv-fhard}) &
+not measured\\
+touching pair, larger / smaller diameter & $\le10$ & not measured\\
 phase of $k$ & $\le0.3$ rad & $k d=8\ii$: $2.2\cdot10^{-6}$; $0.5+15\ii$: $4.3\cdot10^{-6}$\\
 point on the surface & distance $>10^{-10}$ of the size & NaN in \code{a}, \code{phi}, \code{gphi}, \code{c}, status \code{OK}\\
 series \eqref{eq:cv-series} & \eqref{eq:cv-valid} & the graded rule takes over\\
@@ -1713,7 +1714,7 @@ vertex & 1 & 8, 7, 9, 7 & 9, 7, 9, 7 & 13, 9, 10, 9 & 16, 11, 11, 10 & 19, 12, 1
  & 2 & 8, 10, 12, 8 & 9, 10, 12, 8 & 12, 11, 14, 10 & 16, 13, 14, 12 & 19, 14, 14, 13\\
  & 3 & 8, 15, 13, 12 & 9, 15, 12, 12 & 12, 15, 13, 12 & 15, 16, 14, 15 & 18, 18, 16, 17\\
  & $45^\circ$ & 7, 11, 18, 10 & 9, 11, 17, 10 & 11, 11, 18, 11 & 13, 12, 18, 12 & 16, 14, 19, 13\\
- & $60^\circ$ & 7, 20, 21, 16 & 8, 20, 21, 16 & 11, 19, 22, 17 & 14, 19, 21, 17 & 17, 19, 21, 18\\
+ & $80^\circ$ & 10, 27, 21, 22 & 10, 27, 21, 22 & 11, 27, 22, 22 & 14, 27, 21, 22 & 17, 27, 21, 22\\
 edge & 1 & 8, 8, 8, 8 & 8, 8, 8, 9 & 12, 12, 12, 12 & 14, 14, 12, 13 & 16, 16, 12, 15\\
  & 2 & 8, 8, 20, 15 & 8, 8, 20, 15 & 11, 11, 20, 15 & 13, 13, 20, 17 & 15, 15, 20, 20\\
  & 3 & 12, 12, 20, 17 & 12, 12, 20, 17 & 12, 12, 20, 17 & 14, 14, 20, 21 & 16, 16, 20, 24\\
@@ -1733,7 +1734,7 @@ rule & value\\
 $q$ & least height on the longest chord / diameter of the two triangles\\
 shape band & 1: $q\ge0.65$ and (edge) wedge $\ge90^\circ$; 2: $q\ge0.3$ and wedge $\ge30^\circ$; 3: other\\
 $\kappa_d$, edge pair & $|k|$ times half the longest vertex distance of the pair, at least $|k|$ (larger diameter) / 2\\
-rows $45^\circ$, $60^\circ$ & vertex pair, least angle between the two sectors below this limit; $q\ge0.3$, $q<0.3$\\
+rows $45^\circ$, $80^\circ$ & vertex pair, least angle between the two sectors below this limit; $q\ge0.3$, $q<0.3$\\
 degree $p$ & all $n$ plus $p-1$; $\kappa_d>12$: $n_1$ plus $2(p-1)$ more\\
 open edge pair & $q\ge0.45$; least wedge of the curved surfaces at the common edge (ends, middle) $\ge80^\circ$; mid nodes moved
 by at most 0.05 of the chord, and at most 0.02 in the plane of the chords: rows \emph{open} in place of the band\\
@@ -1743,6 +1744,52 @@ thin pair & $q<0.12$: $+6$, $q<0.06$: $+14$ on $n_2,n_3,n_4$ (vertex), $n_3,n_4$
 rotated source & edge pair, sagitta / chord above 0.2: $+6$ per variable\\
 fit & least $n$ with $3\cdot10^{-7}$ on a random corpus, plain and rotated source; edge bands 1 and 3 verified, not
 fitted; open rows: Section~\ref{sec:cv-open}\\
+raised pairs & Table~\ref{tab:cv-fhard}\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Raised touching orders at $p=1$ (\code{low\_n}, \code{hard\_n}, \code{hard\_add}; search:
+Section~\ref{sec:cv-hard}).}\label{tab:cv-fhard}
+\begin{tabular}{@{}lp{54mm}l@{}}
+\toprule
+pair & case & $n_1..n_4$\\
+\midrule
+vertex, regular & $a<45^\circ$ & $\ge$ 0, 13, 0, 12\\
+ & $a<53^\circ$ & $\ge$ 0, 12, 0, 12\\
+ & $a<59.5^\circ$ & $\ge$ 0, 9, 0, 8\\
+ & $h<1.3$ and $a<70^\circ$ & $\ge$ 0, 10, 13, 8\\
+ & $h<1.3$ and $a<59.5^\circ$ & $\ge$ 0, 0, 0, 12\\
+vertex, other & $a<59.5^\circ$ & $\ge$ 0, 12, 13, 11\\
+ & $a<45^\circ$ & $\ge$ 9, 15, 0, 12\\
+ & $a<80^\circ$ and ($q<0.45$ or $h<0.6$) & $\ge$ 0, 18, 0, 16\\
+ & $h<1$ & $\ge$ 0, 0, 16, 0\\
+ & $h<1$ and $a<80^\circ$ & $\ge$ 0, 14, 20, 12\\
+ & $h<0.6$ & $\ge$ 0, 0, 20, 0\\
+ & $h<0.6$ and $a<55^\circ$, or $h<0.3$ & $\ge$ 0, 0, 30, 0\\
+ & $h<0.3$ and $a<80^\circ$ & $\ge$ 0, 0, 0, 22\\
+ & $s>0.05$ & $\ge$ 11, 9, 0, 8\\
+edge & local wedge $<45^\circ$ & $\ge$ 0, 0, 28, 24\\
+\midrule
+vertex, skewed & $\tau>0.045$ or $s>0.09$ & $\ge$ 0, 0, 0, 12, + 5, 5, 4, 4 ($q<0.3$: 5, 5, 4, 8)\\
+edge, skewed & $\tau>0.045$ or $s>0.1$ & $\ge$ 0, 0, 16, 14, + 4, 3, 0, 5 ($q<0.3$: 4, 3, 6, 10)\\
+self, skewed & $\tau>0.045$ or $s>0.05$ & + 4, 4, 4, 6 ($q<0.3$: 7, 5, 5, 11)\\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\begin{tabular}{@{}lp{128mm}@{}}
+\toprule
+symbol & meaning\\
+\midrule
+$a$ & least angle between the two sectors of a vertex pair\\
+$s$ & sagitta / chord, larger of the two triangles\\
+$\tau$ & shift of a mid node in the plane of the chords / least height of its triangle, larger of the two\\
+$h$ & 2 (distance from the common vertex to the opposite edge of one triangle) / (longest edge of the other at that
+vertex), smaller of the two ways; small for triangles of unlike size\\
+regular & $q\ge0.45$, $s\le0.085$, $\tau\le0.025$; vertex pair: $h\ge0.8$. Regular and open pairs are never skewed\\
+order & rows of Table~\ref{tab:cv-ftouch}, then all rows $\ge$ that apply, then skewed; each $\ge$ plus $p-1$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1840,11 +1887,31 @@ $q<0.65$ & $6.1\cdot10^{-7}$ & $4.2\cdot10^{-7}$ & $2.8\cdot10^{-7}$ & $3.0\cdot
 \bottomrule
 \end{tabular}
 \end{table}
-The limit on the shift in the plane of the chords matters most; the band rows feel it too
-(Table~\ref{tab:cv-range}).
+The limit on the shift in the plane of the chords matters most.
 
 Fill time, 1 core, against the band rows: PIFA, 178 triangles (460 of 498 edge pairs open): 0.45; sphere, 320 triangles,
 $ka=4.5$: 0.87; sphere, 80 triangles (sagitta / chord 0.08, no open pair): equal.
+\subsection{Raised touching pairs}
+\label{sec:cv-hard}
+The same search on all touching pairs in the range of Table~\ref{tab:cv-range} found pairs that need more points than
+their band row (Table~\ref{tab:cv-hard}). Random pairs of healthy shape do not show them. The orders of
+Table~\ref{tab:cv-fhard} repair them; the last search ($p=1$ to 3, all $\kappa_d$ bands) ends at $8.5\cdot10^{-7}$ or less.
+\begin{table}[H]
+\centering
+\caption{Worst block error found by the search, band rows alone and with Table~\ref{tab:cv-fhard}.}\label{tab:cv-hard}
+\begin{tabular}{@{}lp{62mm}ll@{}}
+\toprule
+pair & weak shape & band rows & raised\\
+\midrule
+self & mid nodes shifted in the plane & $1.7\cdot10^{-3}$ & $1.0\cdot10^{-7}$\\
+edge & the same & $1.8\cdot10^{-3}$ & $2.0\cdot10^{-7}$\\
+vertex & the same; triangles of unlike size (also flat); thin or bent, small angle & $1.5\cdot10^{-3}$ & $8.5\cdot10^{-7}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Fill time, 1 core, against band and open rows alone: sphere, 80 and 320 triangles, $ka=4.5$: 1.01 to 1.03; PIFA, 178 and
+380 triangles: 1.12, 1.07. Regular pairs pay only at small angles or $h<1.3$. One skewed pair, $\tau$ 0.05 to 0.2 (median of
+25): self 5, edge 3, vertex 11 times the band row.
 \subsection{Gate}
 \label{sec:cv-gate}
 \code{gates/accuracy\_curved.py} tests the frozen orders inside Table~\ref{tab:cv-range}, on a seeded corpus. The two
@@ -1866,10 +1933,11 @@ class & cases & worst error\\
 \midrule
 self & curved self pair & $2.3\cdot10^{-8}$\\
 edge & wedge $20^\circ$ to $180^\circ$ & $2.2\cdot10^{-7}$\\
-edge-small & wedge $10^\circ$ to $20^\circ$ & $1.4\cdot10^{-7}$\\
+edge-small & wedge $10^\circ$ to $20^\circ$ & $1.2\cdot10^{-8}$\\
 edge-open & open edge pair, wedge above $80^\circ$ & $1.8\cdot10^{-7}$\\
-vertex & sectors at least $30^\circ$ apart & $6.9\cdot10^{-7}$\\
-vertex-small & sectors $30^\circ$ to $60^\circ$ apart & $5.5\cdot10^{-7}$\\
+skew & self, edge, vertex by turns, mid nodes shifted in the plane by up to 0.1 chord, $\tau\le0.2$ & $1.4\cdot10^{-7}$\\
+vertex & sectors at least $30^\circ$ apart & $1.0\cdot10^{-7}$\\
+vertex-small & sectors $30^\circ$ to $60^\circ$ apart & $1.4\cdot10^{-7}$\\
 near & gap 0.01 to 0.25 of the diameter & $5.9\cdot10^{-7}$\\
 moved & as near, mid nodes moved along the surface & $8.6\cdot10^{-7}$\\
 close & gap $10^{-3}$ to $10^{-2}$, not face to face & $6.8\cdot10^{-7}$\\

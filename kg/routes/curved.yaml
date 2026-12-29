@@ -44,15 +44,18 @@
   uses: [curved.touch.orders, curved.proto.touch, route.touch]
 - id: curved.touch.orders
   is: touching orders by kd band, shape q, pair angle and p
-  doc: [tab:cv-fshape, tab:cv-orders, sec:cv-open]
+  doc: [tab:cv-fshape, tab:cv-orders, sec:cv-open, tab:cv-fhard, sec:cv-hard]
   val: {kd_bands: "2, 4, 8, 12, 16", q_bands: "0.65, 0.3", edge_wedge_bands: "90, 30 deg",
-        vertex_angle_row: "< 45 deg (q < 0.3: 60)", edge_kd: "|k| longest distance / 2",
+        vertex_angle_row: "< 45 deg (q < 0.3: 80)", edge_kd: "|k| longest distance / 2",
         bent_edge: "surface wedge < 30 deg, 5 deg below the chords: n3 32, n4 24", target: 3e-7,
-        open_edge: "q >= 0.45, surface wedge >= 80 deg, sagitta <= 0.05, in-plane shift <= 0.02: open_n"}
+        open_edge: "q >= 0.45, surface wedge >= 80 deg, sagitta <= 0.05, in-plane shift <= 0.02: open_n",
+        regular: "q >= 0.45, sagitta <= 0.085, shift <= 0.025 heights, vertex h >= 0.8",
+        raised: "low_n: small angle, unlike size, bent; hard_n, hard_add: shift > 0.045 heights"}
   src: [kernel/src/pm_curved.f90#pm_ctouch_order, kernel/src/pm_curved.f90#shape_q,
         kernel/src/pm_curved.f90#pair_angle, kernel/src/pm_curved.f90#sector_cos,
         kernel/src/pm_curved.f90#edge_extent, kernel/src/pm_curved.f90#local_wedge,
-        kernel/src/pm_curved.f90#shift_q]
+        kernel/src/pm_curved.f90#shift_q, kernel/src/pm_curved.f90#low_case,
+        kernel/src/pm_curved.f90#ratio_h]
   uses: [orders.frozen]
   tests: [test.curved]
 - id: curved.near.frame

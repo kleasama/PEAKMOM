@@ -144,6 +144,7 @@ contains
     case ('rows')
       call touch_rows()
       call open_rows()
+      call hard_rows()
       call near_rows()
       call far_rows()
       call point_rows()
@@ -759,7 +760,7 @@ contains
          'vertex, sector 60, kd 13')
     call tri_family(org, ex, [0.0_dp, 1.0_dp, 0.0_dp], ft)
     call tri_family(org, s1, s2, fs)
-    call touch_is(ft, fs, pm_ckind_vertex, 4.0_dp, [9, 11, 17, 10], 'vertex, sector 23')
+    call touch_is(ft, fs, pm_ckind_vertex, 4.0_dp, [9, 13, 17, 12], 'vertex, sector 23')
     call touch_is(ft, fs, pm_ckind_vertex, 13.0_dp, [16, 14, 19, 13], &
          'vertex, sector 23, kd 13')
     call tri_family(org, ex, thin, ft)
@@ -772,7 +773,8 @@ contains
     call touch_is(ft, fs, pm_ckind_edge, 8.0_dp, [12, 12, 12, 12], 'edge, 180, kd 8')
     call touch_is(ft, fs, pm_ckind_edge, 13.9_dp, [16, 16, 12, 15], &
          'edge, 180, kd 13.9')
-    call tri_family(ex, org, [0.5_dp, hgt*cos(w20), hgt*sin(w20)], fs)
+    call tri_family(org, ex, ce, ft, 0.05_dp)
+    call tri_family(ex, org, [0.5_dp, hgt*cos(w20), hgt*sin(w20)], fs, 0.05_dp)
     ft%p = 2
     call touch_is(ft, fs, pm_ckind_edge, 12.01_dp, [13, 13, 33, 25], &
          'edge, chord wedge 20, less at the surfaces, kd 12.01, p 2')
@@ -782,11 +784,12 @@ contains
          e3, e2, fs, st)
     call tri_family(org, ex, ce, ft)
     call check_eq(st, 0, 'edge, curved source: family')
-    call touch_is(ft, fs, pm_ckind_edge, 1.0_dp, [8, 8, 8, 8], 'edge, curved source')
+    call touch_is(ft, fs, pm_ckind_edge, 1.0_dp, [12, 11, 16, 19], &
+         'edge, curved source: hard')
     call check_eq(pm_cfast_touch(ft, fs, pm_ckind_edge), [5, 5, 5, 5], 'fast, edge')
     call pm_cfamily_rotate(fs)
-    call touch_is(ft, fs, pm_ckind_edge, 1.0_dp, [14, 14, 14, 14], &
-         'edge, curved rotated source: plus 6')
+    call touch_is(ft, fs, pm_ckind_edge, 1.0_dp, [18, 17, 16, 19], &
+         'edge, curved rotated source: plus 6, hard')
 
 ! Finished
     return
@@ -835,14 +838,15 @@ contains
          8, 15, 13, 12, 9, 15, 12, 12, 12, 15, 13, 12, 15, 16, 14, 15, 18, 18, 16, 17, &
          8, 8, 8, 8, 8, 8, 8, 9, 12, 12, 12, 12, 14, 14, 12, 13, 16, 16, 12, 15, &
          8, 8, 20, 15, 8, 8, 20, 15, 11, 11, 20, 15, 13, 13, 20, 17, 15, 15, 20, 20, &
-         12, 12, 20, 17, 12, 12, 20, 17, 12, 12, 20, 17, 14, 14, 20, 21, 16, 16, 20, 24, &
+         12, 12, 28, 24, 12, 12, 28, 24, 12, 12, 28, 24, 14, 14, 28, 24, 16, 16, 28, 24, &
          8, 7, 6, 10, 8, 7, 7, 10, 9, 9, 9, 10, 11, 11, 11, 11, 13, 13, 13, 13, &
          8, 7, 6, 14, 8, 7, 6, 14, 9, 9, 9, 14, 11, 11, 11, 14, 13, 13, 13, 15, &
          9, 8, 7, 21, 8, 7, 6, 21, 9, 9, 8, 21, 10, 10, 10, 21, 12, 12, 11, 21], &
          [4, 5, 3, 3])
     integer, parameter :: tna(4, 5, 2) = reshape([ &
-         7, 11, 18, 10, 9, 11, 17, 10, 11, 11, 18, 11, 13, 12, 18, 12, 16, 14, 19, 13, &
-         7, 20, 21, 16, 8, 20, 21, 16, 11, 19, 22, 17, 14, 19, 21, 17, 17, 19, 21, 18], &
+         7, 13, 18, 12, 9, 13, 17, 12, 11, 13, 18, 12, 13, 13, 18, 12, 16, 14, 19, 13, &
+         10, 27, 21, 22, 10, 27, 21, 22, 11, 27, 22, 22, 14, 27, 21, 22, 17, 27, 21, &
+         22], &
          [4, 5, 2])
     integer, parameter :: ftc(4, 2, 3) = reshape([5, 4, 5, 4, 5, 8, 9, 6, 5, 5, 5, 5, &
          5, 5, 5, 5, 5, 4, 4, 6, 6, 5, 4, 11], [4, 2, 3])
@@ -902,6 +906,210 @@ contains
 ! Finished
     return
   end subroutine touch_rows
+
+
+!=========================================================================================
+! Raised orders (tab:cv-fhard) at kd band 1, each limit from both sides: vertex pairs in a
+! plane, T' = T turned to the angle a from T and scaled; self and edge pairs with bent or
+! skewed sides.
+
+  subroutine hard_rows()
+    implicit none
+
+! Local variables
+    integer, parameter :: sv(4) = [8, 7, 9, 7], sr(4) = [8, 7, 6, 10]
+    real(dp), parameter :: v6 = 46*hgt*1.0e-3_dp, v4 = 44*hgt*1.0e-3_dp, &
+         v24 = 24*hgt*1.0e-3_dp, v26 = 26*hgt*1.0e-3_dp
+
+    ! Regular vertex pairs.
+    call vertex_is(hgt, 1.0_dp, 61.0_dp, 0.0_dp, 0.0_dp, sv, &
+         'angle 61')
+    call vertex_is(hgt, 1.0_dp, 59.0_dp, 0.0_dp, 0.0_dp, [8, 9, 9, 8], &
+         'angle 59')
+    call vertex_is(hgt, 1.0_dp, 54.0_dp, 0.0_dp, 0.0_dp, [8, 9, 9, 8], &
+         'angle 54')
+    call vertex_is(hgt, 1.0_dp, 52.0_dp, 0.0_dp, 0.0_dp, [8, 12, 9, 12], &
+         'angle 52')
+    call vertex_is(hgt, 1.0_dp, 46.0_dp, 0.0_dp, 0.0_dp, [8, 12, 9, 12], &
+         'angle 46')
+    call vertex_is(hgt, 1.0_dp, 44.0_dp, 0.0_dp, 0.0_dp, [7, 13, 18, 12], &
+         'angle 44')
+    call vertex_is(hgt, 0.76_dp, 69.0_dp, 0.0_dp, 0.0_dp, sv, &
+         'h 1.32')
+    call vertex_is(hgt, 0.74_dp, 69.0_dp, 0.0_dp, 0.0_dp, [8, 10, 13, 8], &
+         'h 1.28')
+    call vertex_is(hgt, 0.47_dp, 69.0_dp, 0.0_dp, 0.0_dp, [8, 10, 13, 8], &
+         'h 0.81')
+    call vertex_is(hgt, 0.45_dp, 69.0_dp, 0.0_dp, 0.0_dp, [8, 14, 20, 12], &
+         'h 0.78')
+    call vertex_is(hgt, 0.6_dp, 69.0_dp, 0.0_dp, v24, [8, 10, 13, 8], &
+         'h 1.04, shift 0.024')
+    call vertex_is(hgt, 0.6_dp, 69.0_dp, 0.0_dp, v26, sv, &
+         'h 1.04, shift 0.026')
+    call vertex_is(hgt, 0.74_dp, 71.0_dp, 0.0_dp, 0.0_dp, sv, &
+         'h 1.28, angle 71')
+    call vertex_is(hgt, 0.74_dp, 61.0_dp, 0.0_dp, 0.0_dp, [8, 10, 13, 8], &
+         'h 1.28, angle 61')
+    call vertex_is(hgt, 0.74_dp, 59.0_dp, 0.0_dp, 0.0_dp, [8, 10, 13, 12], &
+         'h 1.28, angle 59')
+    ! Others.
+    call vertex_is(0.46_dp, 1.0_dp, 79.0_dp, 0.0_dp, 0.0_dp, [8, 10, 12, 8], &
+         'q 0.46')
+    call vertex_is(0.44_dp, 1.0_dp, 79.0_dp, 0.0_dp, 0.0_dp, [8, 18, 12, 16], &
+         'q 0.44')
+    call vertex_is(0.44_dp, 1.0_dp, 81.0_dp, 0.0_dp, 0.0_dp, [8, 10, 12, 8], &
+         'q 0.44, angle 81')
+    call vertex_is(hgt, 1.0_dp, 61.0_dp, 0.0_dp, v26, sv, &
+         'shift 0.026, angle 61')
+    call vertex_is(hgt, 1.0_dp, 59.0_dp, 0.0_dp, v26, [8, 12, 13, 11], &
+         'shift 0.026, angle 59')
+    call vertex_is(hgt, 1.0_dp, 44.0_dp, 0.0_dp, v26, [9, 15, 18, 12], &
+         'shift 0.026, angle 44')
+    call vertex_is(hgt, 0.59_dp, 79.0_dp, 0.0_dp, v26, sv, &
+         'h 1.02')
+    call vertex_is(hgt, 0.57_dp, 79.0_dp, 0.0_dp, v26, [8, 14, 20, 12], &
+         'h 0.99')
+    call vertex_is(hgt, 0.57_dp, 81.0_dp, 0.0_dp, v26, [8, 7, 16, 7], &
+         'h 0.99, angle 81')
+    call vertex_is(hgt, 0.34_dp, 81.0_dp, 0.0_dp, 0.0_dp, [8, 7, 20, 7], &
+         'h 0.59, angle 81')
+    call vertex_is(hgt, 0.34_dp, 79.0_dp, 0.0_dp, 0.0_dp, [8, 18, 20, 16], &
+         'h 0.59')
+    call vertex_is(hgt, 0.34_dp, 56.0_dp, 0.0_dp, 0.0_dp, [8, 18, 20, 16], &
+         'h 0.59, angle 56')
+    call vertex_is(hgt, 0.34_dp, 54.0_dp, 0.0_dp, 0.0_dp, [8, 18, 30, 16], &
+         'h 0.59, angle 54')
+    call vertex_is(hgt, 0.34_dp, 44.0_dp, 0.0_dp, 0.0_dp, [9, 18, 30, 16], &
+         'h 0.59, angle 44')
+    call vertex_is(hgt, 0.36_dp, 44.0_dp, 0.0_dp, 0.0_dp, [9, 15, 20, 12], &
+         'h 0.62, angle 44')
+    call vertex_is(hgt, 0.17_dp, 81.0_dp, 0.0_dp, 0.0_dp, [8, 7, 30, 7], &
+         'h 0.29, angle 81')
+    call vertex_is(hgt, 0.17_dp, 79.0_dp, 0.0_dp, 0.0_dp, [8, 18, 30, 22], &
+         'h 0.29')
+    call vertex_is(hgt, 0.18_dp, 79.0_dp, 0.0_dp, 0.0_dp, [8, 18, 20, 16], &
+         'h 0.31')
+    call vertex_is(hgt, 1.0_dp, 61.0_dp, 0.043_dp, v26, sv, &
+         'sagitta 0.049')
+    call vertex_is(hgt, 1.0_dp, 61.0_dp, 0.046_dp, v26, [11, 9, 9, 8], &
+         'sagitta 0.051')
+    call vertex_is(hgt, 1.0_dp, 61.0_dp, 0.084_dp, 0.0_dp, sv, &
+         'regular, sagitta 0.084')
+    call vertex_is(hgt, 1.0_dp, 61.0_dp, 0.086_dp, 0.0_dp, [11, 9, 9, 8], &
+         'sagitta 0.086')
+    call vertex_is(hgt, 1.0_dp, 61.0_dp, 0.089_dp, 0.0_dp, [11, 9, 9, 8], &
+         'sagitta 0.089')
+    call vertex_is(hgt, 1.0_dp, 61.0_dp, 0.091_dp, 0.0_dp, [16, 14, 13, 16], &
+         'sagitta 0.091')
+    call vertex_is(hgt, 1.0_dp, 61.0_dp, 0.0_dp, v4, sv, &
+         'shift 0.044')
+    call vertex_is(hgt, 1.0_dp, 61.0_dp, 0.0_dp, v6, [13, 12, 13, 16], &
+         'shift 0.046')
+    call self_is(hgt, 0.084_dp, 0.0_dp, sr, 'sagitta 0.084')
+    call self_is(hgt, 0.086_dp, 0.0_dp, [12, 11, 10, 16], 'sagitta 0.086')
+    call self_is(hgt, 0.06_dp, v24, sr, 'sagitta 0.06, shift 0.024')
+    call self_is(hgt, 0.06_dp, v26, [12, 11, 10, 16], 'sagitta 0.06, shift 0.026')
+    call self_is(0.46_dp, 0.05_dp, 0.0_dp, [8, 7, 6, 14], 'sagitta 0.074, q 0.46')
+    call self_is(0.44_dp, 0.05_dp, 0.0_dp, [12, 11, 10, 20], 'sagitta 0.075, q 0.44')
+    call self_is(hgt, 0.043_dp, v26, sr, 'sagitta 0.049, shift 0.026')
+    call self_is(hgt, 0.046_dp, v26, [12, 11, 10, 16], 'sagitta 0.051, shift 0.026')
+    call self_is(hgt, 0.0_dp, v4, sr, 'shift 0.044')
+    call self_is(hgt, 0.0_dp, v6, [12, 11, 10, 16], 'shift 0.046')
+    call self_is(0.2_dp, 0.0_dp, 0.0092_dp, [16, 13, 12, 32], 'q 0.2, shift 0.046')
+    call open_is(0.5_dp, hgt, 0.099_dp, 0.0_dp, 180.0_dp, 1.0_dp, [8, 8, 8, 8], &
+         'sagitta 0.099')
+    call open_is(0.5_dp, hgt, 0.101_dp, 0.0_dp, 180.0_dp, 1.0_dp, [12, 11, 16, 19], &
+         'sagitta 0.101')
+    call open_is(0.5_dp, hgt, 0.0_dp, v4, 180.0_dp, 1.0_dp, [8, 8, 8, 8], 'shift 0.044')
+    call open_is(0.5_dp, hgt, 0.0_dp, v6, 180.0_dp, 1.0_dp, [12, 11, 16, 19], &
+         'shift 0.046')
+    call open_is(0.5_dp, 0.2_dp, 0.0_dp, 0.0092_dp, 180.0_dp, 1.0_dp, &
+         [16, 15, 26, 27], 'q 0.2, shift 0.046')
+    call open_is(0.5_dp, hgt, 0.0_dp, 0.0_dp, 46.0_dp, 1.0_dp, [8, 8, 20, 15], 'wedge 46')
+    call open_is(0.5_dp, hgt, 0.0_dp, 0.0_dp, 44.0_dp, 1.0_dp, [8, 8, 28, 24], 'wedge 44')
+
+! Finished
+    return
+  end subroutine hard_rows
+
+
+!=========================================================================================
+! Checks the orders want at kd 1 of the self pair of T = org, ex, (0.5, cy), mid nodes
+! moved by b along the normal, one by t along its edge.
+
+  subroutine self_is(cy, b, t, want, what)
+    implicit none
+
+! Parameters
+    real(dp), value :: cy, b, t
+    integer, intent(in) :: want(4)
+    character(len=*), intent(in) :: what
+
+! Local variables
+    type(pm_cfamily) :: ft
+
+    call skewed([org, ex, [0.5_dp, cy, 0.0_dp]], b, t, ft)
+    call touch_is(ft, ft, pm_ckind_self, 1.0_dp, want, 'self, '//what)
+
+! Finished
+    return
+  end subroutine self_is
+
+
+!=========================================================================================
+! As self_is, vertex pair of T and T scaled by f, its sector a deg from the sector of T.
+
+  subroutine vertex_is(cy, f, a, b, t, want, what)
+    implicit none
+
+! Parameters
+    real(dp), value :: cy, f, a, b, t
+    integer, intent(in) :: want(4)
+    character(len=*), intent(in) :: what
+
+! Local variables
+    type(pm_cfamily) :: ft, fs
+    real(dp) :: v, w, l
+
+    v = atan2(cy, 0.5_dp)
+    w = v + a*acos(-1.0_dp)/180
+    l = f*hypot(0.5_dp, cy)
+    call skewed([org, ex, [0.5_dp, cy, 0.0_dp]], b, t, ft)
+    call skewed([org, [f*cos(w), f*sin(w), 0.0_dp], [l*cos(w + v), l*sin(w + v), &
+         0.0_dp]], b*f, 0.0_dp, fs)
+    call touch_is(ft, fs, pm_ckind_vertex, 1.0_dp, want, 'vertex, '//what)
+
+! Finished
+    return
+  end subroutine vertex_is
+
+
+!=========================================================================================
+! RWG family fam on the vertices v, mid nodes moved by b along the normal, the one of edge
+! 1 2 also by t along x.
+
+  subroutine skewed(v, b, t, fam)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: v(9)
+    real(dp), value :: b, t
+    type(pm_cfamily), intent(out) :: fam
+
+! Local variables
+    real(dp) :: x(3, 6), e3(1, 1, 1), e2(1, 1)
+    integer :: st
+
+    e3 = 0
+    e2 = 0
+    x = cnodes(v, b)
+    x(1, 6) = x(1, 6) + t
+    call pm_cfamily_set(x, 1, 3, .true., e3, e2, fam, st)
+    call check_eq(st, 0, 'skewed triangle')
+
+! Finished
+    return
+  end subroutine skewed
 
 
 !=========================================================================================
@@ -1001,7 +1209,7 @@ contains
 
     e3 = 0
     e2 = 0
-    d = 0.05_dp
+    d = 0.02_dp
     if (present(bend)) d = bend
     call pm_cfamily_set(cnodes([a, b, c], d), 1, 3, .true., e3, e2, fam, st)
 
@@ -1459,7 +1667,7 @@ contains
     e3 = 0
     e2 = 0
     dm = sqrt(2.0_dp)
-    call tri_family(a, b, c, ft)
+    call tri_family(a, b, c, ft, 0.05_dp)
     call pm_cclassify(ft, ft, kind, r)
     call check_eq(kind, pm_ckind_self, 'three shared vertices: self')
     call tri_family(c, b, d, fs)
@@ -1469,7 +1677,7 @@ contains
     call pm_cclassify(ft, fs, kind, r)
     call check_eq(kind, pm_ckind_vertex, 'one shared vertex: vertex')
     up = [0.0_dp, 0.0_dp, 0.1_dp*dm]
-    call tri_family(a + up, b + up, c + up, fs)
+    call tri_family(a + up, b + up, c + up, fs, 0.05_dp)
     call pm_cclassify(ft, fs, kind, r)
     call pm_ctested_pair(ft, fs, cmplx(k, 0.0_dp, dp), 1, 0, z, z, z, z, r4, r4, st)
     call check_lt(abs(r - 0.0964873_dp), 1.0e-6_dp, &
@@ -1486,12 +1694,12 @@ contains
          'gap 0.208 between samples: near, r = 0.208', also=kind.eq.pm_ckind_near)
     call tri_family(a, b, c, ft)
     up = [0.0_dp, 0.0_dp, 0.4_dp*dm]
-    call tri_family(a + up, b + up, c + up, fs)
+    call tri_family(a + up, b + up, c + up, fs, 0.05_dp)
     call pm_cclassify(ft, fs, kind, r)
     call check_lt(abs(r - 0.4_dp), 1.0e-12_dp, 'gap 0.4 diameter: far, r = 0.4', &
          also=kind.eq.pm_ckind_far)
     up = [0.0_dp, 0.0_dp, 20.0_dp]
-    call tri_family(a + up, b + up, c + up, fs)
+    call tri_family(a + up, b + up, c + up, fs, 0.05_dp)
     call pm_cclassify(ft, fs, kind, r)
     call check_lt(r, 20.0_dp/dm, 'sphere gap above 4 diameters: far without samples', &
          also=kind.eq.pm_ckind_far .and. r.gt.4.0_dp)

@@ -11,9 +11,10 @@ along the surface, by up to 0.1 diam.
 Classes: self, edge (wedge 20-180 deg), edge-small (10-20 deg), vertex, vertex-small (30-60 deg), near (gap 0.01-0.25
 diam), moved (near, mid nodes moved), close (1e-3-1e-2, not face to face), slit (coplanar, side by side), stack
 (two sheets, gap 3e-3-2e-2), far, point (0.01-3 diam off the source), wave, edge-open (the pairs of open_n in
-pm_curved, mid nodes moved).
+pm_curved, mid nodes moved), skew (self, edge, vertex by turns, mid nodes moved by up to 0.1 chord, 0.2 height).
 Range (handbook tab:cv-range; else redrawn): height >= 0.12 diam, Jacobian ratio >= 0.6, sagitta <= 0.2 chord, angle
-between the surfaces at a common vertex >= 30 deg, at a common edge >= 10 deg (15 deg if a height < 0.3).
+between the surfaces at a common vertex >= 30 deg, at a common edge >= 10 deg (15 deg if a height < 0.3);
+skew: >= 45, 30 deg.
 Error and second check of the truth as in accuracy.py.  Exit 1: a case above target.
 """
 import argparse
@@ -33,9 +34,10 @@ import concurrent.futures
 
 FAR = (0.25, 0.3, 0.35, 0.5, 1, 1.5, 3, 10)                # far_r of pm_curved
 CLASSES = ('self', 'edge', 'edge-small', 'vertex', 'vertex-small', 'near', 'moved', 'close', 'slit', 'stack', 'far',
-           'point', 'wave', 'edge-open')
+           'point', 'wave', 'edge-open', 'skew')
 GRID = np.array([(i, j) for i in range(9) for j in range(9 - i)])/8
 Q_MIN, J_MIN, SAG_MAX, MOVE = 0.12, 0.6, 0.2, 0.1
+SKEW = 0.1, 0.2                                            # shift of a mid node in the plane / chord, / height
 OPEN = 0.45, 0.05, 80, 0.02                               # open_q, open_s, open_a, open_t of pm_curved
 
 
@@ -144,8 +146,36 @@ def flat_pair(rng, cls, shape):
     return T, Q, min(1, 4*d) if cls != 'slit' else 0
 
 
+def skewed(x):
+    """Largest shift of a mid node in the plane of the chords / least height."""
+    v, y = x[:3], in_plane(x)
+    return max(np.linalg.norm(y[3 + i] - (v[i - 1] + v[i - 2])/2) for i in range(3))/(height(v)*truth.diam(v))
+
+
+def skew(rng, shape):
+    """Touching pair with mid nodes moved in the plane, within SKEW."""
+    cls = ('self', 'edge', 'vertex')[rng.integers(3)]
+    while True:
+        T = flat.tri(rng, shape)
+        T, Q, _ = (T, T, 1) if cls == 'self' else flat_pair(rng, cls, shape)
+        xt, xs = corpus.curved(T, None if cls == 'self' else Q, 1, rng.uniform(-1, 1, (2, 6))).nodes[[0, -1]]
+        amp = SKEW[1]*min(height(T), height(Q))*rng.random()
+        yt, ys = move(rng, xt, amp), move(rng, xs, amp)
+        if cls == 'self':
+            ys = yt
+        for i, j in np.argwhere((xt[3:, None] == xs[None, 3:]).all(2)):
+            ys[3 + j] = yt[3 + i]
+        if not (healthy(yt) and healthy(ys)) or max(map(skewed, (yt, ys))) > SKEW[1] or max(
+                sagitta(in_plane(yt)), sagitta(in_plane(ys))) > SKEW[0]:
+            continue
+        if cls == 'self' or angles(yt, ys) >= (30 if cls == 'edge' else 45):
+            return yt, ys
+
+
 def draw(rng, cls, shape):
     """Nodes (6, 3) of a random pair of class cls in the range of the contract."""
+    if cls == 'skew':
+        return skew(rng, shape)
     while True:
         if cls in ('self', 'point', 'wave'):
             x = corpus.curved(flat.tri(rng, shape), None, 1, rng.uniform(-1, 1, (1, 6))).nodes[0]
@@ -223,7 +253,7 @@ def true(cls, x, k, p, rot, q, level):
             y, f, _, _ = side(x[0], p, turn).fields(b[:, 1:])
             r.append(np.einsum('qd,qbc->dbc', np.exp(1j*k*(y @ q.T))*w[:, None]/2, f))
         return r
-    kind = 'touch' if cls[:4] in ('self', 'edge', 'vert') else 'far' if cls == 'far' else 'near'
+    kind = 'touch' if cls[:4] in ('self', 'edge', 'vert', 'skew') else 'far' if cls == 'far' else 'near'
     return tc.blocks(kind, side(x[0], p), side(x[1], p, rot), k, level)
 
 
