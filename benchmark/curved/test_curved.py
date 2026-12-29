@@ -14,7 +14,8 @@ import near
 import orders
 import outer
 import peakmom as pm
-import pifa
+import pifa  # first: it adds benchmark/pifa to the path
+import layout
 import poly
 import quad
 import rotated
@@ -614,26 +615,27 @@ class TestSolver(unittest.TestCase):
 
 class TestPifa(unittest.TestCase):
     def test_grid_lines_keep_the_marks_and_the_size(self):
-        x = pifa.lines([0.0, 0.31, 0.1, 1.0], 0.12)
+        x = layout.lines([0.0, 0.31, 0.1, 1.0], 0.12)
         self.assertLess(np.diff(x).max(), 0.12 + 1e-12)
         self.assertGreater(np.diff(x).min(), 0)
         for mark in (0.0, 0.1, 0.31, 1.0):
             self.assertLess(np.abs(x - mark).min(), 1e-12)
 
     def test_mesh_is_on_the_cylinder(self):
-        radius = lambda q: np.hypot(q[..., 0], q[..., 2] + pifa.RC)
+        radius = lambda q: np.hypot(q[..., 0], q[..., 2] + layout.RC)
         mesh, on, tri = pifa.build(0.13)
         level = np.ptp(tri[:, :, 2], axis=1) == 0               # ground and plate triangles
         h = tri[:, 0, 2]
         for t in np.flatnonzero(level):
-            np.testing.assert_allclose(radius(mesh.V[t]), pifa.RC + h[t], rtol=0, atol=1e-12)
-            np.testing.assert_allclose(radius(mesh.y(np.array([t]), NODES6[3:])[0]), pifa.RC + h[t], rtol=0, atol=1e-12)
-        self.assertEqual(sorted(set(h[level])), [0.0, pifa.HEIGHT])
+            np.testing.assert_allclose(radius(mesh.V[t]), layout.RC + h[t], rtol=0, atol=1e-12)
+            mid = mesh.y(np.array([t]), NODES6[3:])[0]
+            np.testing.assert_allclose(radius(mid), layout.RC + h[t], rtol=0, atol=1e-12)
+        self.assertEqual(sorted(set(h[level])), [0.0, layout.HEIGHT])
         flat = pifa.build(0.13, curved=False)[0]
         np.testing.assert_allclose(flat.V, mesh.V, rtol=0, atol=0)
-        sag = radius(flat.y(np.flatnonzero(level), NODES6[3:])) - (pifa.RC + h[level, None])
+        sag = radius(flat.y(np.flatnonzero(level), NODES6[3:])) - (layout.RC + h[level, None])
         self.assertLess(sag.min(), -1e-3)                       # chords cut inside the cylinder
-        np.testing.assert_allclose(mesh.V[0][0][1], -pifa.GROUND[1]/2, rtol=1e-14)
+        np.testing.assert_allclose(mesh.V[0][0][1], -layout.GROUND[1]/2, rtol=1e-14)
         self.assertEqual(len(on), 2)                            # one feed edge at this size
 
     def test_unknowns_on_open_sheets_and_junctions(self):
@@ -733,7 +735,6 @@ class TestFigure(unittest.TestCase):
             self.assertEqual((text.count('#f6dcc6'), text.count('#dfe8f5')), (26, 60))
 
 
-
 class RotatedSource(unittest.TestCase):
     """n x f as source: exact weights, Taylor weights about the nearest point, potentials."""
 
@@ -820,6 +821,7 @@ class RotatedSource(unittest.TestCase):
         A0 = near.potentials(space, s, x, 2.0, Q=(2, 1), n_rem=(12, 12), grad=False)[0]
         self.assertLess(abs(A - np.cross(n[:, None], A0)).max(), 1e-10*abs(A0).max())
         self.assertLess(abs(Phi).max(), 1e-10*abs(A0).max())     # div (n x RWG) = 0 on a flat triangle
+
 
 if __name__ == '__main__':
     unittest.main()

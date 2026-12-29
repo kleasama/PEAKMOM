@@ -5,9 +5,7 @@ and region 2 (z < 0); region 0 outside.  Outer circle: 3-region dielectric junct
 the two core halves (PEC or GIBC) meet the annulus (1 | 2).  The cut is fictitious, so the far field must equal
 the coated-sphere series (series.py).
 
-    python3 sphere/junction.py [--level 2] [--p 1] [--curved] [--core pec|ibc] [--ie PMCHWT|PS|CPS]
-                               [--core-ie EFIE|MFIE|CFIE] [--rc 0.6] [--eps 2.5] [--zs 30-30j] [--k0 2]
-                               [--report]
+    python3 sphere/junction.py --level 2 --curved --core ibc        options: --help
 """
 import os
 import sys

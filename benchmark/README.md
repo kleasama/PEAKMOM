@@ -25,6 +25,14 @@ machine and commit; default `reports/<script>_<date>_<commit>.pdf`. Needs matplo
 | `gates/` | CI gates: accuracy, instruction counts, SIMD, coverage, skips, bits, gateways, bench | `python3 gates/accuracy.py`, `python3 gates/accuracy_curved.py` |
 | `curved/` | Python prototype of the curved routes (handbook chapter 8, Curved triangles) | `make curved` |
 
+One problem, two codes:
+
+| problem | prototype in `curved/` (NumPy, no library call; the library is tested against it) | benchmark of the library |
+|---|---|---|
+| PEC sphere against Mie | `run.py` | `sphere/icosphere.py` |
+| conformal PIFA (`pifa/layout.py`) | `pifa.py` | `pifa/conformal.py` |
+| accuracy of the frozen orders | `accuracy.py` | `gates/accuracy_curved.py` |
+
 ## New benchmark
 
 | step | rule |

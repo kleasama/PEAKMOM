@@ -241,6 +241,8 @@ def main(argv=None):
     R = cli.start(a, argv, 'icosphere', 'PEC sphere against the Mie series')
     cases = [(lv, p, fm) for lv in map(int, a.level.split(',')) for p in map(int, a.p.split(','))
              for fm in a.form.split(',')]
+    ka = 2*np.pi*a.freq/C0*a.radius if a.freq else a.ka
+    print(f'k0 a {ka:g}, PEC, eps {a.eps}; errors against the Mie series; baseline: handbook tab:benchbase')
     cli.header(('level', 'p', 'form', 'N', 'threads', 'fill s', 'us/pair', 'solve s', 'its', 'RMS dB', 'far L2',
                 'current L2', 'entry'))
     runs = []

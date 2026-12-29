@@ -4,6 +4,7 @@ source =
 source_pkgs =
     basis
     geometry
+    layout
     quad
 omit = test_*.py
 [report]

@@ -19,8 +19,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'sphere')]
 import report as rp
 
-PLOTS = importlib.util.find_spec('matplotlib')
-
 
 class Text(unittest.TestCase):
     def test_tex(self):
@@ -98,7 +96,7 @@ class Current(unittest.TestCase):
             for phase, part in ((0, ref.real), (90, ref.imag), (180, -ref.real)):
                 self.assertLess(np.linalg.norm(view.instant(J, phase) - part)/np.linalg.norm(ref), tol)
 
-    @unittest.skipUnless(PLOTS, 'no matplotlib')
+    @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
     def test_arrows(self):
         """Arrows of a z-directed current on a sphere: along J, tangent, apart, none where J(t) = 0; colour scale; view
         from the side of the current."""
@@ -131,7 +129,7 @@ class Current(unittest.TestCase):
         self.assertEqual(ax.azim, -80)
 
 
-@unittest.skipUnless(PLOTS, 'no matplotlib')
+@unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
 class Pdf(unittest.TestCase):
     def setUp(self):
         import matplotlib

@@ -2043,7 +2043,7 @@ Field inside (library, level 1; zero for the exact current; largest of $|\vc E_s
 
 \section{Validation: conformal PIFA}
 \label{sec:cv-pifa}
-Near route, sheets 0.02 apart; planar version: Section~\ref{sec:pifa}. Inverted-F antenna on a cylinder (\code{benchmark/curved/pifa.py}): plate and ground give near pairs; the short
+Near route, sheets 0.02 apart; planar version: Section~\ref{sec:pifa}. Inverted-F antenna on a cylinder (prototype \code{benchmark/curved/pifa.py}, layout \code{benchmark/pifa/layout.py}): plate and ground give near pairs; the short
 wall and the feed strip join the sheets at edges of three triangles. $v_n$: flux of unknown $n$ through
 the feed edge (\code{feed\_vector}).
 \begin{table}[H]
@@ -2094,7 +2094,7 @@ Findings: 450 near pairs with $r\ge0.14$ in one solve. Flat against curved, $Z_{
 \caption{PIFA gain, cuts $\phi=0$ (top) and $\phi=90^\circ$ (bottom); $\theta$ from the outward normal
 at the ground centre. Legend: geometry, $p$, size.}\label{fig:cv-pifa}
 \end{figure}
-Commands (\code{benchmark/curved}): \code{python3 pifa.py [size] [p] [flat]}; \code{python3 figure.py sphere|pifa <level|size> <out.svg|out.tex> [flat]}.
+Commands (\code{benchmark/curved}): \code{python3 pifa.py [size] [p] [flat]}; \code{python3 figure.py [sphere|pifa] [level|size] [out.svg|out.tex] [flat]}.
 
 \section{Validation: coated sphere with a dipole}
 \label{sec:cv-coated}
@@ -2446,7 +2446,7 @@ target & action\\
 \code{make build test} & Build the \code{release} preset and run ctest.\\
 \code{make memcheck} & The suites under valgrind, leaks are errors (label \code{memcheck}; build \code{MARCH=sse2} first).\\
 \code{make coverage} & Instrumented build, ctest without label \code{slow}, line coverage; fails below 95\,\%, or 90\,\% in one file.\\
-\code{make curved} & Prototype tests of \code{benchmark/curved}; fails below 95\,\% coverage.\\
+\code{make curved} & Tests of the Python prototype \code{benchmark/curved} (not ctest \code{curved.*}); fails below 95\,\% coverage.\\
 \code{make gates} & \code{accuracy.py}, then tier \code{ci} of Table~\ref{tab:suite}: the same as CI.\\
 \code{make validate} & Tier \code{validate} of Table~\ref{tab:suite}; \code{REPORT=1}: PDF reports too.\\
 \code{make bench}, \code{bench-instr} & \code{bench.py}, \code{instr.py} (valgrind: build \code{MARCH=sse2} first).\\
@@ -2550,11 +2550,11 @@ folder & script & purpose\\
 \midrule
 \code{benchmark} & \code{run.py} & All benchmarks from one table (Table~\ref{tab:suite}).\\
 \code{sphere} & \code{icosphere.py} & PEC sphere against Mie (Table~\ref{tab:benchmarks}).\\
-& \code{layered.py} & Layered sphere against \code{series.py} (Section~\ref{sec:layered}).\\
-& \code{wizard.py}, \code{wizard\_window.py} & Layered-sphere wizard: run and plots; window (Section~\ref{sec:wizard}).\\
+& \code{layered.py}, \code{layered\_plots.py} & Layered sphere against \code{series.py}; plots for report and wizard (Section~\ref{sec:layered}).\\
+& \code{wizard.py}, \code{wizard\_window.py} & Layered-sphere wizard: run; window (Section~\ref{sec:wizard}).\\
 & \code{junction.py}, \code{junction\_plots.py} & Cut coated sphere; figures of PMCHWT, PS, CPS (Section~\ref{sec:layered}).\\
 & \code{mie.py}, \code{series.py} & Mie series; layered-sphere series.\\
-\code{pifa} & \code{conformal.py} & Conformal PIFA (Section~\ref{sec:pifa}).\\
+\code{pifa} & \code{conformal.py}, \code{layout.py} & Conformal PIFA; its geometry, shared with \code{curved} (Section~\ref{sec:pifa}).\\
 \code{patch} & \code{inset.py} & Inset-fed patch (Section~\ref{sec:patch}).\\
 \code{yagi} & \code{yagi.py}, \code{wire.py}, \code{plots.py} & Yagi-Uda from STL; thin-wire reference (Section~\ref{sec:yagi}).\\
 \code{mom\_core} & \code{engine.c}, \code{engine.py} & Shared threaded fill and fields (Section~\ref{sec:engine}).\\
@@ -3923,7 +3923,7 @@ CFIE] [-{}-ie PS] [-{}-curved -{}-p 2] [-{}-level 2] [-{}-uncut] [-{}-max far=2e
 \label{sec:wizard}
 \code{sphere/wizard.py}: a window (tkinter, matplotlib) that writes the spec of Section~\ref{sec:layered}
 in GHz and mm, runs MoM and the series in a worker thread and plots both. The window is in
-\code{wizard\_window.py}. \code{-{}-png}: no window.
+\code{wizard\_window.py}, the plots in \code{layered\_plots.py}. \code{-{}-png}: no window.
 \begin{table}[H]
 \centering
 \caption{Wizard tabs.}\label{tab:wizard}

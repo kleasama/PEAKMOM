@@ -1,5 +1,6 @@
 """Sphere wizard: spec conversion, computation, plots (with matplotlib), window (with tkinter and a
 display).  ctest wizard; exit 77 (skip) without SciPy or mpmath."""
+import importlib.util
 import json
 import os
 import sys
@@ -16,17 +17,9 @@ except ImportError:
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import wizard as wz
+import layered_plots as lp  # after wizard: it adds mom_core to the path
 
 SMALL = dict(wz.DEFAULT, grid=9, layers=[dict(a, level=1) for a in wz.DEFAULT['layers']])
-
-
-def have(*mods):
-    try:
-        for m in mods:
-            __import__(m)
-        return True
-    except ImportError:
-        return False
 
 
 class Compute(unittest.TestCase):
@@ -71,14 +64,14 @@ class Compute(unittest.TestCase):
         self.assertFalse(r['rcs'])
         self.assertEqual(np.nanmax(np.abs(r['Er'][4, 4])), 0)          # centre: inside the PEC core
 
-    @unittest.skipUnless(have('matplotlib'), 'no matplotlib')
+    @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
     def test_plots_and_cli(self):
         import matplotlib
         matplotlib.use('Agg')
         from matplotlib.figure import Figure
         fig = Figure()
         for v in ('far', 'line', 'map', 'mesh'):
-            wz.plot(fig, dict(self.res, rcs=v == 'far'), v)
+            lp.plot(fig, dict(self.res, rcs=v == 'far'), v)
             self.assertTrue(fig.axes)
         with tempfile.TemporaryDirectory() as d:
             spec, png = os.path.join(d, 's.json'), os.path.join(d, 'r.png')
@@ -88,7 +81,10 @@ class Compute(unittest.TestCase):
             self.assertGreater(os.path.getsize(png), 10000)
 
 
-@unittest.skipUnless(have('tkinter', 'matplotlib') and os.environ.get('DISPLAY'), 'no tkinter, matplotlib or display')
+WINDOW = os.environ.get('DISPLAY') and all(map(importlib.util.find_spec, ('tkinter', '_tkinter', 'matplotlib')))
+
+
+@unittest.skipUnless(WINDOW, 'no tkinter, matplotlib or display')
 class Window(unittest.TestCase):
     def go(self, w, during=lambda: None):
         """Run to its end; the Run button is off meanwhile."""

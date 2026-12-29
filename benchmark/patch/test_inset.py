@@ -1,6 +1,7 @@
 """Inset-fed patch: reference mesh counts, equal media against the PEC sheet with a delta gap, gap line current
 near against far field, frozen Y_in and power split, CLI.  ctest patch."""
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -82,11 +83,7 @@ class Patch(unittest.TestCase):
         """Cells of 2 mm at 9.30 GHz through the CLI: Y_in, radiated and substrate power."""
         with tempfile.TemporaryDirectory() as d:
             f = os.path.join(d, 'r.json')
-            try:
-                import matplotlib  # noqa: F401
-                png = ['--png', os.path.join(d, 'r.png')]
-            except ImportError:
-                png = []
+            png = ['--png', os.path.join(d, 'r.png')] if importlib.util.find_spec('matplotlib') else []
             ip.main(['--cell', '2', '--json', f] + png)
             with open(f) as h:
                 r = json.load(h)['runs'][0]
@@ -138,23 +135,21 @@ class Patch(unittest.TestCase):
         m.parts[0][1][0] = mo.Face('PEN', 0, 1, 'CPS')
         b, c = m.port(g)
         self.assertLess(abs(1e3*(c @ np.linalg.solve(m.fill(), b))/FROZEN[0] - 1), 1e-8)
-        keep = mo.Model._psmix
-        try:
-            mo.Model._psmix = lambda self, halves: None
+        with mock.patch.object(mo.Model, '_psmix', lambda self, halves: None):
             y = ip.run.__wrapped__(2.0, power=False, ie='PS')[0]['yin']       # not the shared run
-        finally:
-            mo.Model._psmix = keep
         self.assertGreater(abs(y/FROZEN[0] - 1), 0.2)
 
-    def test_plots(self):
-        """Without power: same Y_in, no power; the sweep and convergence figures (needs matplotlib)."""
+    def test_no_power(self):
+        """Without power: the same Y_in, rad and sub NaN."""
         a, b = ip.run(3.0)[0], ip.run(3.0, power=False)[0]
         self.assertEqual(a['yin'], b['yin'])
         self.assertTrue(np.isnan(b['rad']) and np.isnan(b['sub']) and a['rad'] > 0)
-        try:
-            from matplotlib.figure import Figure
-        except ImportError:
-            self.skipTest('no matplotlib: Y_in passed, no figures')
+
+    @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
+    def test_figures(self):
+        """Report: 3 figures and Y_in of each cell size; axes of the sweep and convergence figures; reference limits
+        only for the case of the reference."""
+        from matplotlib.figure import Figure
         with tempfile.TemporaryDirectory() as d:
             r = [ip.run(c, power=False)[0] for c in (3.0, 2.0)]
             ip.main(['--cell', '3,2', '--no-power', '--report', os.path.join(d, 'r')])
