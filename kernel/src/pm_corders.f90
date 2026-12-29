@@ -193,7 +193,9 @@ module pm_corders
 ! p = 1 or > 1, kd band).  Test / source diameter < near_small: remainder >= near_wide,
 ! near_top at r < near_close.
 ! Height / diameter < near_slim at r < near_close: source, remainder + near_add(p), >=
-! near_wide; test, outer order + near_outq.
+! near_wide; test, outer order + near_outq.  Source thin (q < near_slim) or a mid
+! node moved > near_t chords in the chord plane, any r: remainder >= near_irr
+! (kd <= 8, above).
   real(dp), parameter :: near_q = 0.08_dp
   real(dp), parameter :: near_kd(4) = [2.0_dp, 4.0_dp, 8.0_dp, 12.0_dp]
   integer, parameter :: near_outer(3) = [10, 12, 14], near_outq = 2
@@ -201,7 +203,9 @@ module pm_corders
         8, 12, 10, 12,  8, 10, 10, 12, 10, 12, 14, 16, 14, 16, 16, 20, 24, 24, 20, 24], &
        [2, 2, 5])
   real(dp), parameter :: near_small = 0.4_dp, near_slim = 0.3_dp, near_close = 0.1_dp
-  integer, parameter :: near_wide = 20, near_top = 32, near_add(3) = [4, 4, 12]
+  integer, parameter :: near_wide = 20, near_irr(2) = [20, 24], near_top = 32, &
+       near_add(3) = [4, 4, 12]
+  real(dp), parameter :: near_t = 0.005_dp
 ! Outer points at >= point_ratio source diameters: far rule of degree near_far; order > 0:
 ! n x n, n >= near_farn.
   integer, parameter :: near_far = 30, near_farn = 16
@@ -549,6 +553,7 @@ contains
     integer, intent(out) :: n, nrem
 
 ! Local variables
+    real(dp) :: t(2)
     integer :: ip
 
     ip = min(fs%p, 2)
@@ -560,6 +565,9 @@ contains
       nrem = min(max(nrem + near_add(fs%p), near_wide), near_top)
     end if
     if (r.lt.near_close .and. shape_q(ft).lt.near_slim) n = n + near_outq
+    t = shift_q(fs)
+    if (t(1).gt.near_t .or. shape_q(fs).lt.near_slim) &
+         nrem = max(nrem, near_irr(1 + count(kd.gt.near_kd(3:3))))
     if (fast) n = fast_near(ip)
     if (fast) nrem = fast_rem
 

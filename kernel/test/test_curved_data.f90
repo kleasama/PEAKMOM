@@ -54,9 +54,9 @@ module test_curved_data
        (0.99_dp, 0.0_dp), (0.96761638_dp, 0.20932879_dp), (12.0_dp, 0.0_dp), &
        (2.8999036_dp, 0.76847828_dp), (0.999_dp, 0.0_dp)]
 ! Worst pairs of a search over the range of tab:cv-range (searched): near, two vertex,
-! far; last a point (first column of the second triangle) of the first triangle.  srch_f:
-! family of test and source, 1 RWG, 2 n x RWG.
-  real(dp), parameter :: srch_x(3, 6, 2, 5) = reshape([ &
+! far, near with a thin source; last a point (first column of the second triangle) of the
+! first triangle.  srch_f: family of test and source, 1 RWG, 2 n x RWG.
+  real(dp), parameter :: srch_x(3, 6, 2, 6) = reshape([ &
        0.0_dp, 0.0_dp, 0.0_dp, 0.07556_dp, -0.04217_dp, 0.03766_dp, -0.18145_dp, &
        -0.35984_dp, -0.06821_dp, -0.04765_dp, -0.19898_dp, -0.01303_dp, -0.08298_dp, &
        -0.17462_dp, -0.03699_dp, 0.03342_dp, -0.01985_dp, 0.03505_dp, 0.13299_dp, &
@@ -80,16 +80,24 @@ module test_curved_data
        -0.06502_dp, 0.23727_dp, -0.60805_dp, -0.02803_dp, 0.17659_dp, -0.63371_dp, &
        -0.04053_dp, 0.16457_dp, -0.67736_dp, -0.03536_dp, 0.17134_dp, -0.65588_dp, &
        -0.05347_dp, 0.20098_dp, -0.64305_dp, -0.04578_dp, 0.2069_dp, -0.61909_dp, &
-       0.0_dp, 0.0_dp, 0.0_dp, 0.19657_dp, -0.50671_dp, -0.19411_dp, 0.35764_dp, &
-       0.47985_dp, -0.16654_dp, 0.27846_dp, -0.01713_dp, -0.13462_dp, 0.1746_dp, &
-       0.22414_dp, -0.14205_dp, 0.10281_dp, -0.22415_dp, -0.09767_dp, 0.3223_dp, &
-       0.03065_dp, -0.13366_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
-       0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp &
-       ], [3, 6, 2, 5])
-  complex(dp), parameter :: srch_k(5) = [ &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.06931_dp, 0.01269_dp, -0.02288_dp, 0.06541_dp, &
+       -0.23997_dp, 0.32939_dp, 0.06767_dp, -0.11468_dp, 0.15295_dp, 0.03031_dp, &
+       -0.121_dp, 0.16503_dp, 0.0367_dp, 0.00631_dp, -0.0128_dp, -0.64319_dp, &
+       -0.12965_dp, 0.26293_dp, 0.23668_dp, -0.26525_dp, -0.01748_dp, -0.62319_dp, &
+       0.08763_dp, 0.35143_dp, -0.20402_dp, -0.09468_dp, 0.15073_dp, -0.63217_dp, &
+       -0.0194_dp, 0.30073_dp, -0.20904_dp, -0.20212_dp, 0.11236_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.19657_dp, -0.50671_dp, -0.19411_dp, 0.35764_dp, 0.47985_dp, &
+       -0.16654_dp, 0.27846_dp, -0.01713_dp, -0.13462_dp, 0.1746_dp, 0.22414_dp, &
+       -0.14205_dp, 0.10281_dp, -0.22415_dp, -0.09767_dp, 0.3223_dp, 0.03065_dp, &
+       -0.13366_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+       0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp &
+       ], [3, 6, 2, 6])
+  complex(dp), parameter :: srch_k(6) = [ &
        (0.9989_dp, 0.0000_dp), (7.9919_dp, 0.0000_dp), (7.9920_dp, 0.0000_dp), &
-       (3.8213_dp, 1.1683_dp), (7.6427_dp, 2.3366_dp)]
-  integer, parameter :: srch_f(2, 5) = reshape([1, 2, 2, 2, 2, 2, 1, 2, 1, 2], [2, 5])
+       (3.8213_dp, 1.1683_dp), (7.6428_dp, 2.3366_dp), &
+       (7.6427_dp, 2.3366_dp)]
+  integer, parameter :: srch_f(2, 6) = reshape([1, 2, 2, 2, 2, 2, 1, 2, 2, 2, 1, 2], &
+       [2, 6])
 ! Binding far pairs (far_bind): nodes fbind_x (3, 6, 2, n) of T and T', k fbind_k, degree
 ! fbind_p, rotated source fbind_rot.
   real(dp), parameter :: fbind_x(3, 6, 2, 8) = reshape([ &

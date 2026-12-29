@@ -1469,7 +1469,7 @@ contains
     real(dp), parameter :: slim(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, &
          0.5_dp, 0.25_dp, 0.0_dp]
     type(pm_cfamily) :: ft, fs
-    real(dp) :: e3(1, 1, 1), e2(1, 1)
+    real(dp) :: e3(1, 1, 1), e2(1, 1), x(3, 6)
     integer :: st, n, nrem, iq, ip, kb, it
 
     e3 = 0
@@ -1508,7 +1508,18 @@ contains
     call pm_cnear_order(fs, fs, 0.05_dp, 14.0_dp, .false., n, nrem)
     call check_eq([n, nrem], [12, 28], 'near, slim pair, gap 0.05, kd 14')
     call pm_cnear_order(fs, fs, 0.15_dp, 1.0_dp, .false., n, nrem)
-    call check_eq([n, nrem], [10, 8], 'near, slim pair, gap 0.15')
+    call check_eq([n, nrem], [10, 20], 'near, slim pair, gap 0.15')
+    ! One mid node of the source moved along its edge by 0.01, 0.004 of the chord.
+    call pm_cfamily_set(cnodes(vt, 0.0_dp), 1, 3, .true., e3, e2, ft, st)
+    do it = 1, 2
+      x = cnodes(vt, 0.0_dp)
+      x(:, 4) = x(:, 4) + merge(0.01_dp, 0.004_dp, it.eq.1)*(x(:, 3) - x(:, 2))
+      call pm_cfamily_set(x, 1, 3, .true., e3, e2, fs, st)
+      call pm_cnear_order(ft, fs, 0.2_dp, 6.0_dp, .false., n, nrem)
+      call check_eq([n, nrem], [10, merge(20, 10, it.eq.1)], 'near, mid node moved')
+      call pm_cnear_order(ft, fs, 0.2_dp, 10.0_dp, .false., n, nrem)
+      call check_eq([n, nrem], [10, merge(24, 14, it.eq.1)], 'mid node moved, kd 10')
+    end do
 
 ! Finished
     return
@@ -1679,14 +1690,14 @@ contains
     implicit none
 
 ! Local variables
-    character(len=9), parameter :: what(4) = ['near     ', 'vertex 1 ', 'vertex 2 ', &
-         'far      ']
+    character(len=9), parameter :: what(5) = ['near     ', 'vertex 1 ', 'vertex 2 ', &
+         'far      ', 'thin near']
     type(pm_cfamily) :: fs
     complex(dp) :: z(3, 3, 4), z32(3, 3, 4), q(3, 3, 4, 2), phi(3, 1)
     real(dp) :: r4(3, 3, 2), e3(1, 1, 1), e2(1, 1), e(4)
     integer :: i, st, s
 
-    do i = 1, 4
+    do i = 1, 5
       st = cblocks(srch_x(:, :, 1, i), srch_x(:, :, 2, i), srch_k(i), 15, 32, z32, r4, &
            srch_f(2, i), srch_f(1, i))
       st = st + cblocks(srch_x(:, :, 1, i), srch_x(:, :, 2, i), srch_k(i), 15, 0, z, r4, &
@@ -1696,10 +1707,10 @@ contains
     end do
     e3 = 0
     e2 = 0
-    call pm_cfamily_set(srch_x(:, :, 1, 5), 1, 3, .true., e3, e2, fs, st)
-    if (srch_f(2, 5).eq.2) call pm_cfamily_rotate(fs)
+    call pm_cfamily_set(srch_x(:, :, 1, 6), 1, 3, .true., e3, e2, fs, st)
+    if (srch_f(2, 6).eq.2) call pm_cfamily_rotate(fs)
     do i = 1, 2
-      call pm_cpotentials(fs, srch_k(5), 1, srch_x(:, 1:1, 2, 5), 32*(i - 1), &
+      call pm_cpotentials(fs, srch_k(6), 1, srch_x(:, 1:1, 2, 6), 32*(i - 1), &
            q(:, :, 1:1, i), phi, q(:, :, 3:3, i), q(:, :, 4:4, i), s)
       st = st + s
       q(:, :, 2, i) = spread(phi(:, 1), 1, 3)

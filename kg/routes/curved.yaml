@@ -98,7 +98,8 @@
 - id: curved.near.outer
   is: near blocks; outer sinh rule on the chords, series potentials at each point; frozen orders
   doc: [sec:cv-near, tab:cv-nord]
-  val: {outer: [10, 12, 14], bent_test: 2, slim_test: 2, far_rule: 30, point_ratio: 0.3}
+  val: {outer: [10, 12, 14], bent_test: 2, slim_test: 2, far_rule: 30, point_ratio: 0.3,
+        irregular_source: {q: 0.3, shift: 0.005, remainder: [20, 24]}}
   src: [kernel/src/pm_curved.f90#near_blocks, kernel/src/pm_corders.f90#pm_cnear_order,
         kernel/src/pm_near.f90#pm_near_line]
   uses: [curved.near.series, curved.near.graded, curved.near.frame, route.near, curved.proto.near]

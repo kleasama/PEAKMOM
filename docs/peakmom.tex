@@ -1909,7 +1909,7 @@ $25^\circ$: $5\cdot10^{-6}$; $12^\circ$ to $20^\circ$: $10^{-4}$\\
 any triangle, curvature & $q\le0.2$, Jacobian ratio $\min|\vc j_1\times\vc j_2|/\max\ge0.6$ & self, $q$
 to 0.3: $5\cdot10^{-6}$; 0.3 to 0.45: $9\cdot10^{-5}$; edge, vertex, 0.3 to 0.45: $5\cdot10^{-6}$; far pair, ratio
 0.45 to 0.6: $9\cdot10^{-6}$; 0.3 to 0.45: $2.5\cdot10^{-5}$; near point, ratio 0.05: $6\cdot10^{-5}$\\
-far and near pair, point, plane wave: mid node shift along the surface & $\le0.05$ chord & near point, to 0.1: $5\cdot10^{-7}$, one source with $q_h=0.12$, shift 0.09: $1.4\cdot10^{-4}$\\
+far and near pair, point, plane wave: mid node shift along the surface & $\le0.05$ chord & near point, to 0.1: $5\cdot10^{-7}$, thin sources ($q_h\le0.13$), shift 0.09: $1.4\cdot10^{-4}$\\
 far point, rotated source & curvature times diameter $\le2.5$ & $3\cdot10^{-6}$\\
 edge pair, local wedge at the common edge of the curved triangles & $\ge10^\circ$; $q_h<0.3$: $\ge15^\circ$; $\tau>0.045$: $\ge30^\circ$ & $q_h$ 0.21, wedge
 $13^\circ$, $\kappa_d=16$: $2\cdot10^{-4}$; $0.3^\circ$ to $7^\circ$: $4\cdot10^{-3}$ to $4\cdot10^{-2}$\\
@@ -2000,6 +2000,7 @@ Fill time, 1 core, against band and open rows alone: sphere, 80 and 320 triangle
 item & weak shape & before & repair & after\\
 \midrule
 near pair & rotated source, mid nodes shifted, $T$ smaller than $T'$ & $3.7\cdot10^{-4}$ & $\epsilon_r$ limit 1 to 0.4 & $4\cdot10^{-7}$\\
+near pair & $T'$ thin or mid nodes shifted & $1.5\cdot10^{-5}$ & remainder at least 20, 24; time of such a pair $\times2$ & $5\cdot10^{-7}$\\
 near point & thin or skewed source & $8\cdot10^{-5}$ & graded rule for all points, 24 to 32 points & $2\cdot10^{-7}$\\
 far point & rotated source, bent or skewed, $\kappa_d=16$ & $1.3\cdot10^{-4}$ & three rules up at $q>0.05$ & $1\cdot10^{-6}$\\
 vertex pair & both triangles thin, angle $<45^\circ$ & $7.3\cdot10^{-6}$ & row in Table~\ref{tab:cv-fhard}; $n_1$ at $\kappa_d\le8$ & $3\cdot10^{-7}$\\
@@ -4937,6 +4938,7 @@ corpus & pairs stacked, shells, offset, folded, gap 0.001 to 0.23, $q$ to 0.15; 
 pair, base order $n$ & 10, 12, 14 ($p=1$, 2, 3); plus 2 if $q$ of $T$ is above 0.08\\
 pair, remainder & points per dimension, second part of the table\\
 pair, small $T$ & diameter of $T$ below 0.4 of $T'$: remainder 32 at $r<0.1$, else at least 20\\
+irregular $T'$ & $q_h$ below 0.3 or a mid node moved along the surface by more than 0.005 of the chord: remainder at least 20 ($\kappa_d\le8$), 24 (above)\\
 slim triangle & $q_h$ below 0.3 at $r<0.1$: $T'$: 4 more remainder points (12 at $p=3$), 20 to 32; $T$: $n$ plus 2\\
 pair, contact & closest points on $T$ and $T'$ at most $10^{-6}$ of the larger diameter apart (\code{gap\_min}): \code{INVALID\_ARGUMENT}. Held-out: all 25 pairs with nominal gap $\le1.7\cdot10^{-6}$ refused; $3.7\cdot10^{-6}$: finite\\
 point, class & near for sampled $r<0.3$; far rule degree at least 36 ($r<0.45$), 32 ($r<0.6$), 18
