@@ -123,7 +123,7 @@ def graded(T, S, k, p, n, ratio):
     l = np.empty((len(u), 3))
     l[:, ia], l[:, (ia + 1) % 3], l[:, (ia + 2) % 3] = 1 - u, u*(1 - v), u*v
     N = shapes(p, l)*(w*u*area2(T))[:, None]
-    r = pm.point_moments(S, k, l @ T, p=p)
+    r = pm.point_moments(S, k, l @ T, p=p, order=16)       # default order 10: 3e-7
     return N.T @ r['S'].T, np.stack([N.T @ r['gradS'][c].T for c in range(3)], 2)
 
 
