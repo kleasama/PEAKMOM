@@ -12,8 +12,8 @@ program test_cnear
 ! Interfaces
   use pm_cnear, only: pm_cnear_closest, pm_cnear_line, pm_cnear_tri_dist
   use pm_api, only: peakmom_eval_point_curved, peakmom_eval_tested_pair_curved
-  use pm_curved, only: pm_cfamily, pm_cfamily_set
   use pm_quadrature, only: pm_gauss_1d
+  use pm_cmap, only: pm_cfamily, pm_cfamily_set
   use test_common, only: check, check_lt, run_checks, cblocks, blocks_close, diameter
 
   implicit none

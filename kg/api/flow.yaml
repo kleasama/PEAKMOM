@@ -1,4 +1,4 @@
-# Data flow, modes, reuse and cost share of the three callbacks (handbook ch:flow).
+# Data flow, modes, reuse and cost share of the three entries (handbook ch:flow).
 - id: flow.modes
   is: "loop mode tags: V strip SIMD, v SIMD possible, P parallel, R reduction, S serial"
   doc: [ch:flow, tab:modes]

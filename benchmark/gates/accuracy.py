@@ -31,7 +31,7 @@ import rt
 import truth
 from corpus import error, rot
 
-FAR = (0.25, 0.35, 0.5, 0.75, 1, 1.5, 3, 10)      # frz_r of pm_moments
+FAR = (0.25, 0.35, 0.5, 0.75, 1, 1.5, 3, 10)      # frz_r of pm_orders
 CLASSES = ('self', 'edge', 'edge-small', 'vertex', 'vertex-small', 'near', 'close', 'slit') + tuple(
     f'far-{r:g}' for r in FAR[:-1])
 SHAPES = ('good', 'fair')

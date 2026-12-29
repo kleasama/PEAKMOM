@@ -766,7 +766,7 @@ Libm-free: \code{pm\_fexp}, \code{pm\_flog}, \code{pm\_fatan2}, \code{pm\_eik}.
 %======================================================================================
 \chapter{Frozen orders}
 \label{ch:orders}
-The orders are constants (\code{pm\_moments}) that meet $10^{-6}$ for every pair class (Chapter~\ref{ch:accuracy}).
+The orders are constants (\code{pm\_orders}) that meet $10^{-6}$ for every pair class (Chapter~\ref{ch:accuracy}).
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}
@@ -1071,7 +1071,7 @@ distance $r$; far degree $D(\kappa_d,r)$; class (Alg.~\ref{alg:classify}) \tg{S}
 \caption{Rebuilt, shareable. $\circlearrowleft_1$: within a call; $\circlearrowleft_\ast$: across calls.}\label{tab:reuse}
 \begin{tabular}{@{}lllp{48mm}@{}}
 \toprule
-callback & quantity & mark & depends on\\
+entry & quantity & mark & depends on\\
 \midrule
 tested pair & \code{side}: check, family, $\nrm$, $\diam$, $\rho$ & $\ast$ & one triangle; built $2N$ times in a fill\\
  & test, source tables (8, 9) & $\ast$ & one triangle\\
@@ -1131,7 +1131,7 @@ $-1.0$\,\% (level 2), $-0.3$\,\% (level 1).\\
 \chapter{Curved triangles}
 \label{ch:curved}
 Quadratic (6-node) triangles: Chapters~\ref{ch:math} to~\ref{ch:orders} on curved surfaces.
-Library: \code{pm\_curved.f90}, \code{pm\_cnear.f90}.
+Library: \code{pm\_curved.f90} (routes), \code{pm\_corders.f90} (classes, orders), \code{pm\_cmap.f90} (map), \code{pm\_cnear.f90} (near potentials).
 \begin{table}[H]
 \centering
 \caption{Curved sections and their planar parts.}\label{tab:cv-map}
@@ -1143,7 +1143,7 @@ section & gives & planar part\\
 \ref{sec:cv-geom} & map, Piola weights, $\mathcal L$ block & Chapter~\ref{ch:math}\\
 \ref{sec:cv-near} & near pairs by extraction & Section~\ref{sec:near}\\
 \ref{sec:cv-touch} & self, edge, vertex pairs & Section~\ref{sec:touch}\\
-\ref{sec:cv-ops} & four blocks, potentials, callbacks & Section~\ref{sec:ops}\\
+\ref{sec:cv-ops} & four blocks, potentials, plane waves & Section~\ref{sec:ops}\\
 \ref{sec:cv-rot} & rotated source & \code{NXRWG}\\
 \ref{sec:cv-shape} & skew and thin touching pairs & Section~\ref{sec:touch}\\
 \bottomrule
@@ -1374,7 +1374,7 @@ Rule points by region: $\xi$, $e_1$ Gauss; the rest by
 Table~\ref{tab:cv-ops}. Self pair, \code{nL}: \eqref{eq:cv-pv}; identity terms by a $12\times12$ rule.
 \end{algo}
 
-\section{Operators and callbacks}
+\section{Operators, points, plane waves}
 \label{sec:cv-ops}
 Potentials of the functions of $T'$ at a point $\vc x$:
 \begin{equation}
@@ -1425,7 +1425,7 @@ On a flat self pair \code{K} and \code{nK} are zero; on a curved one they are we
 \paragraph{Identity term.} $i_4=\int_T\vc f_a\cdot(\nrm\times\vc f_b)\dd S
 =\int_{\hat T}\hat{\vc f}_b\times\hat{\vc f}_a\dd\vc u$ is a polynomial, as on the flat triangle.
 The Gram matrix $\int\vc f_a\cdot\vc f_b\dd S$ has $1/\det$: $12\times12$ rule (\code{identity\_terms}, self pairs).
-\paragraph{Callbacks.} \code{pm\_cpotentials}: \eqref{eq:cv-potl} at points off the surface
+\paragraph{Points, plane waves.} \code{pm\_cpotentials}: \eqref{eq:cv-potl} at points off the surface
 (Table~\ref{tab:cv-fcall}). \code{pm\_cpw}:
 $\int\vc f_a\,e^{\ii k\hat{\vc d}\cdot\vc y}\dd S$ (or $\nrm\times\vc f_a$) with $n$ of \eqref{eq:npw} plus
 $\lfloor(p+1)/2\rfloor$ points per dimension; excitation and far field use it.
@@ -2285,18 +2285,18 @@ Planar map: Chapter~\ref{ch:source}, Table~\ref{tab:src}.
 the five classes: \code{docs/tutorial.html}.
 \begin{table}[H]
 \centering
-\caption{Source map: routine (\code{pm\_curved.f90}; \code{cn}: \code{pm\_cnear.f90}), prototype file ($^*$: in \code{mom\_core}, shared with the engine).}\label{tab:cv-src}
+\caption{Source map: routine (\code{pm\_curved.f90}; \code{cn}: \code{pm\_cnear.f90}; \code{co}: \code{pm\_corders.f90}; \code{cm}: \code{pm\_cmap.f90}), prototype file ($^*$: in \code{mom\_core}, shared with the engine).}\label{tab:cv-src}
 \small
 \begin{tabular}{@{}p{44mm}p{66mm}p{34mm}@{}}
 \toprule
 equation, route & routine & prototype\\
 \midrule
-\eqref{eq:cv-map} & \code{pm\_cpoint}, \code{pm\_cfamily\_set} & \code{geometry.py}$^*$\\
-\eqref{eq:cv-piola} & \code{pm\_cfamily\_set}; \code{cn}: \code{pm\_cnear\_setup} (weights),
+\eqref{eq:cv-map} & \code{cm}: \code{pm\_cpoint}, \code{pm\_cfamily\_set} & \code{geometry.py}$^*$\\
+\eqref{eq:cv-piola} & \code{cm}: \code{pm\_cfamily\_set}; \code{cn}: \code{pm\_cnear\_setup} (weights),
 \code{pm\_cnear\_monomials} & \code{basis.py}$^*$\\
 \eqref{eq:cv-block}, Table~\ref{tab:cv-ops} & \code{pm\_ctested\_pair}: \code{near\_blocks},
 \code{touch\_blocks}, \code{far\_blocks} & \code{near.py}, \code{touch.py}, \code{solver.py}\\
-classes & \code{pm\_cclassify} & \code{solver.py}\\
+classes & \code{co}: \code{pm\_cclassify} & \code{solver.py}\\
 \eqref{eq:cv-d}--\eqref{eq:cv-newton}, \eqref{eq:cv-chol}--\eqref{eq:cv-pot} & \code{cn}: \code{pm\_cnear\_potentials}
 & \code{near.py}\\
 \eqref{eq:cv-series}--\eqref{eq:cv-tq}, \eqref{eq:cv-dg} & \code{cn}: series literals \code{tg}, \code{td}, \code{ti},
@@ -2311,9 +2311,9 @@ outer rule, Section~\ref{sec:near} & \code{near\_blocks}; \code{cn}: \code{pm\_c
 \code{edge\_rule}, \code{line\_rule}, \code{fixed\_block}, \code{free\_block} & \code{quad.py}$^*$, \code{touch.py}\\
 identity terms & \code{identity\_terms} & \code{solver.py}\\
 system & --- & \code{solver.py}: \code{matrix} (one $N\times N$; blocks of 2048 pairs scattered by the signed unknown map), \code{lu\_solve} (in place)\\
-\eqref{eq:cv-rot}, \eqref{eq:cv-rott} & \code{pm\_cfamily\_rotate}; \code{cn}: \code{pm\_crot\_weights},
+\eqref{eq:cv-rot}, \eqref{eq:cv-rott} & \code{cm}: \code{pm\_cfamily\_rotate}; \code{cn}: \code{pm\_crot\_weights},
 \code{rot\_potentials} & \code{rotated.py}\\
-Table~\ref{tab:cv-orders} & \code{pm\_cfar\_degree}, \code{pm\_ctouch\_order}, \code{pm\_cnear\_order},
+Table~\ref{tab:cv-orders} & \code{co}: \code{pm\_cfar\_pair}, \code{pm\_cfar\_degree}, \code{pm\_ctouch\_order}, \code{pm\_cnear\_order},
 \code{pm\_cpoint\_order}, \code{pm\_cfast\_far}, \code{pm\_cfast\_touch} & \code{orders.py}\\
 plane wave & \code{pm\_cpw} & \code{callbacks.py}\\
 PIFA, Table~\ref{tab:cv-pifa}; mesh view; prototype orders & --- & \code{pifa.py}, \code{figure.py},
@@ -2412,31 +2412,31 @@ Outside the gated range, or for more than $10^{-6}$: compare two forced orders. 
 \code{nsh}, \code{kind} & $n_{sh}$, class\\
 \code{deg} & far degree $D$
 \end{tabular}};
-\node[box,text width=60mm,below=3mm of pair] (opt) {\textbf{\code{pm\_opts}} (\code{pm\_moments})\\[2pt]
+\node[box,text width=60mm,below=3mm of pair] (opt) {\textbf{\code{pm\_opts}} (\code{pm\_orders})\\[2pt]
 \begin{tabular}{@{}ll@{}}
-\code{order} & 0 frozen; 1 to 32 forced (point, plane wave 64)\\
-& API $-1$: \code{pm\_fast\_order} per pair (0 at $|k|\,\diam\ge4$)
+\code{order} & 0 frozen; 1 to 32 forced\\
+& (point, plane wave: to 64)\\
+& API $-1$: \code{pm\_fast\_order} per pair
 \end{tabular}};
 % module layers
 \begin{scope}[xshift=86mm,yshift=8mm,every node/.style={draw,rounded corners=2pt,font=\scriptsize\ttfamily,inner sep=2pt,fill=gray!8}]
 \node (api) at (0,0) {pm\_api};
-\node (cv) at (-2.6,-1) {pm\_curved}; \node (cvn) at (-2.6,-2) {pm\_cnear};
-\node (cmp) at (0,-1) {pm\_compose};
-\node (mom) at (0,-2) {pm\_moments};
-\node (tch) at (-2.6,-3.2) {pm\_touch}; \node (ner) at (-1.0,-3.2) {pm\_near};
-\node (pnt) at (1.0,-3.2) {pm\_point};
-\node (pw) at (-0.4,-4.2) {pm\_pw}; \node (far) at (1.9,-4.2) {pm\_far}; \node (sta) at (-1.6,-4.2) {pm\_static};
-\node (qua) at (-1.6,-5.3) {pm\_quadrature}; \node (shp) at (0.4,-5.3) {pm\_shapes}; \node (geo) at (2.0,-5.3) {pm\_geom};
-\node (fma) at (3.4,-5.3) {pm\_fmath};
-\node (tab) at (-1.0,-6.3) {pm\_tables}; \node (knd) at (1.0,-6.3) {pm\_kinds};
+\node (cv) at (-2.4,-0.8) {pm\_curved}; \node (co) at (-2.4,-1.6) {pm\_corders};
+\node (cm) at (-2.4,-2.4) {pm\_cmap}; \node (cvn) at (-2.4,-3.2) {pm\_cnear};
+\node (cmp) at (0,-4.0) {pm\_compose};
+\node (mom) at (0,-4.8) {pm\_moments};
+\node (tch) at (-2.4,-5.8) {pm\_touch}; \node (ner) at (-0.85,-5.8) {pm\_near};
+\node (pnt) at (0.95,-5.8) {pm\_point}; \node (ord) at (2.55,-5.8) {pm\_orders};
+\node (sta) at (-1.05,-6.8) {pm\_static}; \node (pw) at (0.25,-6.8) {pm\_pw}; \node (far) at (1.73,-6.8) {pm\_far};
+\node (qua) at (-1.8,-7.8) {pm\_quadrature}; \node (shp) at (0.6,-7.8) {pm\_shapes}; \node (geo) at (2.55,-7.8) {pm\_geom};
+\node (fma) at (-2.4,-8.7) {pm\_fmath}; \node (tab) at (-0.6,-8.7) {pm\_tables}; \node (knd) at (1.4,-8.7) {pm\_kinds};
 \end{scope}
 \begin{scope}[dep,black!60]
-\draw (api)--(cmp); \draw (cmp)--(mom); \draw (api)--(cv); \draw (cv)--(cvn); \draw (cv)--(ner);
-\foreach \m in {tch,ner,pnt} \draw (mom)--(\m);
-\draw (mom.south)--(pw.north); \draw (mom.east)-|(far.north east);
-\draw (ner)--(sta); \draw (tch.south)--(qua.north west);
-\draw (far)--(fma); \draw (far)--(qua); \draw (far)--(shp); \draw (sta)--(qua);
-\draw (qua)--(tab); \draw (shp)--(knd); \draw (geo)--(knd); \draw (tab)--(knd);
+\draw (api)--(cmp); \draw (cmp)--(mom); \draw (api)--(cv); \draw (cv)--(co); \draw (co)--(cm); \draw (cm)--(cvn); \draw (cvn)--(cmp);
+\foreach \m in {tch,ner,pnt,ord} \draw (mom)--(\m);
+\draw (mom)--(pw); \draw (mom.east)-|(far.north);
+\draw (ner)--(sta); \draw (tch)--(qua); \draw (sta)--(qua); \draw (pw)--(qua); \draw (far)--(shp);
+\draw (ord)--(geo); \draw (qua)--(fma); \draw (qua)--(tab); \draw (shp)--(knd); \draw (geo)--(knd);
 \end{scope}
 \end{tikzpicture}
 \caption{Derived types ($p\le3$, 20 functions) and module layers. A module uses only modules
@@ -2457,12 +2457,11 @@ module & role & public routines\\
 \code{pm\_shapes} & Lagrange shapes $p\le3$ & \code{pm\_shape\_nodes}, \code{pm\_shape\_eval}\\
 \code{pm\_tables} & Generated tables (Table~\ref{tab:rules}) & ---\\
 \code{pm\_quadrature} & Rules of Section~\ref{sec:quad} & \code{pm\_gauss\_1d},
-\code{pm\_tri\_index}, \code{pm\_tri\_rule}, \code{pm\_tri\_product}, \code{pm\_sinh\_rule},
-\code{pm\_fexp}, \code{pm\_flog}, \code{pm\_fatan2}\\
+\code{pm\_tri\_index}, \code{pm\_tri\_rule}, \code{pm\_tri\_product}, \code{pm\_sinh\_rule}\\
 \code{pm\_geom} & Triangle check, diameter, radius, normal; exact distances and closest points &
 \code{tri\_check}, \code{tri\_diam}, \code{tri\_radius}, \code{tri\_normal}, \code{tri\_dist},
 \code{seg\_tri\_dist}, \code{pt\_tri}, \code{*\_at}, \code{cross3}, \code{dist2}\\
-\code{pm\_fmath} & $e^{\ii kR}$ on strips, libm-free & \code{pm\_eik}\\
+\code{pm\_fmath} & Libm-free $e^{\ii kR}$ on strips; exp, log, atan2 & \code{pm\_eik}, \code{pm\_fexp}, \code{pm\_flog}, \code{pm\_fatan2}\\
 \code{pm\_touch} & $A$, $C$ of touching pairs; $B$ of a touching edge & \code{pm\_touch\_tri},
 \code{pm\_touch\_edge}\\
 \code{pm\_static} & Closed-form $\int N_jR^q$, $\int N_jw/R^3$ & \code{pm\_static\_eval}, \code{pm\_static\_lanes}\\
@@ -2471,16 +2470,21 @@ module & role & public routines\\
 \code{pm\_far} & $A$, $C$, $G$, $B$ of far pairs; weighted shapes & \code{pm\_far\_tri},
 \code{pm\_far\_edge}\\
 \code{pm\_pw} & Plane-wave moments & \code{pm\_pw\_eval}, \code{pm\_pw\_order}\\
-\code{pm\_moments} & Classification, frozen orders, snapping & \code{pm\_mom\_pair},
-\code{pm\_mom\_point}, \code{pm\_mom\_pw}, \code{pm\_classify}, \code{pm\_pair\_moments},
-\code{opts\_ok}, \code{pm\_fast\_order}\\
+\code{pm\_orders} & Frozen orders, fast preset, order options (Chapter~\ref{ch:orders}) & \code{route\_order}, \code{far\_degree},
+\code{touch\_order}, \code{pm\_fast\_order}, \code{opts\_ok}\\
+\code{pm\_moments} & Classification, snapping, pair routes & \code{pm\_mom\_pair},
+\code{pm\_mom\_point}, \code{pm\_mom\_pw}, \code{pm\_classify}, \code{pm\_pair\_moments}\\
 \code{pm\_compose} & Bases; tested blocks (\code{L}, \code{K} contractions and the far pair, one body per shape count, \code{pm\_compose\_*.inc});
 identity terms & \code{pm\_tested\_pair}, \code{pm\_family\_rwg}, \code{pm\_family\_tables},
 \code{pm\_tangential}\\
 \code{pm\_cnear} & Curved near potentials: extraction, add-back (Section~\ref{sec:cv-near}) &
 \code{pm\_cnear\_setup}, \code{pm\_cnear\_potentials}, \code{pm\_cnear\_static}\\
-\code{pm\_curved} & Curved classes, frozen orders, routes, point and plane wave (Chapter~\ref{ch:curved}) &
-\code{pm\_ctested\_pair}, \code{pm\_cpotentials}, \code{pm\_cpw}, \code{pm\_cclassify}\\
+\code{pm\_cmap} & Curved triangle and its functions: map, family (Section~\ref{sec:cv-geom}) & \code{pm\_cfamily\_set},
+\code{pm\_cfamily\_rotate}, \code{pm\_cpoint}\\
+\code{pm\_corders} & Curved classes, frozen orders, fast preset (Section~\ref{sec:cv-orders}) & \code{pm\_cclassify}, \code{pm\_cfar\_pair},
+\code{pm\_ctouch\_order}, \code{pm\_cnear\_order}, \code{pm\_cpoint\_order}\\
+\code{pm\_curved} & Curved routes, point and plane wave (Chapter~\ref{ch:curved}) &
+\code{pm\_ctested\_pair}, \code{pm\_cpotentials}, \code{pm\_cpw}\\
 \code{pm\_api} & C ABI, argument checks & \code{peakmom\_*}\\
 \bottomrule
 \end{longtable}
@@ -2526,7 +2530,7 @@ flags & Fortran 2018, warnings as errors; gfortran release: \code{-O2 -fvect-cos
 x86-64 also \code{-funswitch-loops -fpeel-loops}: they unroll the short loops over vertices and shapes. Not on arm64: GCC
 16.2 makes \code{any()} wrong there. \code{-funroll-loops} on no system (wrong results, GCC 16.2, arm64)\\
 reassociation & \code{-fassociative-math} (gfortran release) in \code{pm\_compose}, \code{pm\_touch} only:
-sums in vector lanes. Not in \code{pm\_far} (GCC then takes the source loop, not the lanes), \code{pm\_near}, \code{pm\_static}, \code{pm\_point}, \code{pm\_curved} (cancellation), nor in
+sums in vector lanes. Not in \code{pm\_far} (GCC then takes the source loop, not the lanes), \code{pm\_near}, \code{pm\_static}, \code{pm\_point}, \code{pm\_cnear}, \code{pm\_curved} (cancellation), nor in
 \code{pm\_fmath} (a batch equals its single calls bit for bit). Never \code{-ffast-math}: a NaN passes the input checks
 (\code{api.nan})\\
 CPU & \code{PM\_MARCH}: \code{avx2} (default; GNU \code{-march=x86-64-v3}, Intel \code{core-avx2}),

@@ -21,7 +21,7 @@
 - id: struct.opts
   is: "pm_opts: order (0 frozen, > 0 forced)"
   doc: [ch:source, fig:types]
-  src: [kernel/src/pm_moments.f90#pm_opts, kernel/src/pm_moments.f90#opts_ok]
+  src: [kernel/src/pm_orders.f90#pm_opts, kernel/src/pm_orders.f90#opts_ok]
   tests: [test.api, test.operators]
 - id: struct.family
   is: "pm_family: basis node tables (p, nbf, fk, df, dnxf) and geometry of one triangle"

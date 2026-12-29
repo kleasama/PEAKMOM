@@ -16,7 +16,7 @@ description: Prove a PEAKMOM kernel change keeps the 1e-6 contract and cost. Use
 | physics | `python3 benchmark/sphere/icosphere.py --level 1 --ka 1 --form 'L,nK,L|nK'` | matches Mie |
 
 Order change:
-1. Edit `frz_*` in `kernel/src/pm_moments.f90` only (curved: the tables at the head of `pm_curved.f90`). No run-time ladder, estimate or tol.
+1. Edit `frz_*` in `kernel/src/pm_orders.f90` only (curved: the tables at the head of `pm_corders.f90`). No run-time ladder, estimate or tol.
 2. Order 32 is no truth: the near remainder and a missing sinh centre keep their error. Use the gate.
 3. Run contract and cost gates. Report worst eps and instr/pair before and after as a table.
 4. Update `tab:fixed` or `tab:band` (curved: `tab:cv-nord`, `tab:cv-ftouch`, `tab:cv-ffar`) in `docs/peakmom.tex` and `val` of `orders.*` in `kg/numerics/orders.yaml`.

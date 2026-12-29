@@ -16,10 +16,10 @@ program test_crot
   use pm_shapes, only: node_abc
   use pm_cnear, only: pm_cnear_nd, pm_crot_weights, pm_cnear_src, pm_cnear_setup, &
        pm_cnear_potentials, pm_cnear_monomials
+  use pm_cmap, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate, pm_cpoint
   use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_tested_pair_curved, &
        peakmom_eval_point_curved, peakmom_eval_pw_curved
-  use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate, pm_cpoint, &
-       pm_ctested_pair
+  use pm_curved, only: pm_ctested_pair
   use test_common, only: check, check_lt, check_eq, vt, vs, kcr, kci, kc, fa, fb, fc, &
        near_shift, near_bulge, rel, blocks, cblocks, run_checks, cnodes, blocks_close, &
        moment_errors, shape_tables, cls

@@ -38,9 +38,6 @@ endif()
 # avx2 and sse2 give the baseline (NEON).
 set(PM_MARCH avx2 CACHE STRING "SIMD target: avx2, sse2 or native")
 set_property(CACHE PM_MARCH PROPERTY STRINGS avx2 sse2 native)
-if(PM_MARCH STREQUAL auto)  # old caches
-  set(PM_MARCH avx2)
-endif()
 if(NOT PM_MARCH MATCHES "^(avx2|sse2|native)$")
   message(FATAL_ERROR "PM_MARCH ${PM_MARCH}: avx2, sse2 or native")
 endif()
@@ -88,6 +85,7 @@ else()
     $<$<CONFIG:Release>:-O2 -fvect-cost-model=dynamic -fno-tree-loop-distribute-patterns
       -fno-semantic-interposition -falign-functions=32 ${PM_UNROLL}>
     $<$<CONFIG:Debug>:-O0 -g -fcheck=all -fbacktrace>)
+  # tests: no -Wextra, exact == on reals is intended
   set(PM_FTEST -std=f2018 -ffree-line-length-90 -O2 -Wall -Werror)
   set(PM_SIMD_avx2 -march=x86-64-v3)
   set(PM_SIMD_native -march=native)
@@ -123,11 +121,11 @@ find_package(Python3 COMPONENTS Interpreter)
 
 # ---- Library: peakmom_core (objects), peakmom (shared, no lib prefix)
 set(PM_SOURCES
-  src/pm_kinds.f90 src/pm_shapes.f90 src/pm_tables.f90 src/pm_quadrature.f90 src/pm_geom.f90
-  src/pm_fmath.f90 src/pm_touch.f90 src/pm_static.f90 src/pm_point.f90 src/pm_near.f90
-  src/pm_far.f90 src/pm_pw.f90
-  src/pm_moments.f90 src/pm_compose.f90 src/pm_cnear.f90
-  src/pm_curved.f90 src/pm_api.f90)
+  src/pm_kinds.f90 src/pm_shapes.f90 src/pm_tables.f90 src/pm_fmath.f90
+  src/pm_quadrature.f90 src/pm_geom.f90 src/pm_touch.f90 src/pm_static.f90
+  src/pm_point.f90 src/pm_near.f90 src/pm_far.f90 src/pm_pw.f90 src/pm_orders.f90
+  src/pm_moments.f90 src/pm_compose.f90 src/pm_cnear.f90 src/pm_cmap.f90
+  src/pm_corders.f90 src/pm_curved.f90 src/pm_api.f90)
 set_source_files_properties(src/pm_far.f90 PROPERTIES OBJECT_DEPENDS
   ${CMAKE_CURRENT_SOURCE_DIR}/src/pm_far_core.inc)
 set(PM_COMPOSE_INC src/pm_compose_l.inc src/pm_compose_k.inc
@@ -136,7 +134,7 @@ list(TRANSFORM PM_COMPOSE_INC PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 set_source_files_properties(src/pm_compose.f90 PROPERTIES OBJECT_DEPENDS "${PM_COMPOSE_INC}")
 # GNU: vector sums (reassociation) in these files only.  Not in pm_far (sums in lanes: the
 # flag turns the wrong loop into vectors), pm_near, pm_static, pm_point,
-# pm_curved (cancellation), pm_fmath (a batch equals its single calls)
+# pm_cnear, pm_curved (cancellation), pm_fmath (a batch equals its single calls)
 if(CMAKE_Fortran_COMPILER_ID STREQUAL GNU)
   set_source_files_properties(src/pm_compose.f90 src/pm_touch.f90 PROPERTIES COMPILE_OPTIONS
     "$<$<CONFIG:Release>:-fno-math-errno;-fno-trapping-math;-fno-signed-zeros;-fassociative-math>")
@@ -178,6 +176,11 @@ if(SKBUILD)
   install(FILES peakmom.py DESTINATION peakmom RENAME __init__.py)
   return()
 endif()
+
+# peakmom.mod of the Fortran interface, for the install
+add_library(peakmom_mod OBJECT peakmom.f90)
+target_compile_options(peakmom_mod PRIVATE ${PM_FSTD})
+set_target_properties(peakmom_mod PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_api)
 
 # copy to ../lib by rename: a running process never reads a partial file
 set(PM_LIB ${CMAKE_CURRENT_SOURCE_DIR}/../lib)
@@ -282,7 +285,7 @@ addpath('${CMAKE_CURRENT_SOURCE_DIR}/test'); test_mex")
     PASS_REGULAR_EXPRESSION "gateway input: 1")
 endif()
 
-# ---- Examples and benchmarks: same build, same ctest
+# ---- Examples and benchmarks: same build, same ctest.  After Octave (PM_OCTAVE_VERSION)
 add_subdirectory(${PROJECT_SOURCE_DIR}/../benchmark ${CMAKE_BINARY_DIR}/benchmark)
 
 # ---- Install: library, C header, Fortran interface, Python package beside the library,
@@ -290,9 +293,6 @@ add_subdirectory(${PROJECT_SOURCE_DIR}/../benchmark ${CMAKE_BINARY_DIR}/benchmar
 include(GNUInstallDirs)
 set(PM_PYDEST $<IF:${PM_WIN},${CMAKE_INSTALL_BINDIR},${CMAKE_INSTALL_LIBDIR}>)
 include(CMakePackageConfigHelpers)
-add_library(peakmom_mod OBJECT peakmom.f90)
-target_compile_options(peakmom_mod PRIVATE ${PM_FSTD})
-set_target_properties(peakmom_mod PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/mod_api)
 # MinGW: the one runtime DLL the library still loads goes beside it
 if(MINGW)
   get_filename_component(PM_CC_DIR ${CMAKE_C_COMPILER} DIRECTORY)

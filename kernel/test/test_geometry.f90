@@ -7,8 +7,9 @@ program test_geometry
   use pm_kinds, only: dp
 ! Interfaces
   use pm_geom, only: tri_diam, tri_radius, tri_normal, tri_dist, seg_tri_at
-  use pm_moments, only: pm_opts, pm_pair, pm_classify, pm_snap, pm_kind_far, &
-       pm_kind_near, pm_kind_touch
+  use pm_moments, only: pm_pair, pm_classify, pm_snap, pm_kind_far, pm_kind_near, &
+       pm_kind_touch
+  use pm_orders, only: pm_opts
   use test_common, only: check, check_lt, check_eq, bound, vt, partner, tri, rel, &
        blocks, moments, run_checks
 

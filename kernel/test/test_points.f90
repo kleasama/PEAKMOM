@@ -9,7 +9,8 @@ program test_points
 ! Interfaces
   use pm_geom, only: cross3
   use pm_quadrature, only: pm_gauss_1d
-  use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw
+  use pm_moments, only: pm_mom_point, pm_mom_pw
+  use pm_orders, only: pm_opts
   use test_common, only: check, check_lt, vt, unit, rel, tri, run_checks
 
   implicit none

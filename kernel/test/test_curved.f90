@@ -22,11 +22,12 @@ program test_curved
   use pm_geom, only: cross3
   use pm_cnear, only: pm_cnear_nd
   use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_tested_pair_curved
-  use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cclassify, pm_cfar_degree, &
-       pm_ctouch_order, pm_ctested_pair, pm_ckind_far, pm_ckind_vertex, pm_ckind_edge, &
-       pm_ckind_self, pm_ckind_near, pm_cnear_order, pm_cfast_far, pm_cfast_touch, &
-       pm_cfamily_rotate, pm_cpoint_order, pm_cpotentials
+  use pm_curved, only: pm_ctested_pair, pm_cpotentials
   use pm_quadrature, only: pm_gauss_1d
+  use pm_cmap, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate
+  use pm_corders, only: pm_cclassify, pm_cfar_degree, pm_ctouch_order, pm_ckind_far, &
+       pm_ckind_vertex, pm_ckind_edge, pm_ckind_self, pm_ckind_near, pm_cnear_order, &
+       pm_cfast_far, pm_cfast_touch, pm_cpoint_order
   use test_common, only: check, check_lt, check_eq, vt, vs, unit, k, kc, cls, partner, &
        fa, fb, fc, near_shift, near_bulge, rel, blocks, cblocks, run_checks, cnodes, &
        blocks_close, moment_errors, shape_tables, diameter
