@@ -130,14 +130,15 @@ set(PM_SOURCES
   src/pm_curved.f90 src/pm_api.f90)
 set_source_files_properties(src/pm_far.f90 PROPERTIES OBJECT_DEPENDS
   ${CMAKE_CURRENT_SOURCE_DIR}/src/pm_far_core.inc)
-set(PM_COMPOSE_INC src/pm_compose_l.inc src/pm_compose_lg.inc src/pm_compose_k.inc
-  src/pm_compose_kg.inc)
+set(PM_COMPOSE_INC src/pm_compose_l.inc src/pm_compose_k.inc
+  src/pm_compose_far.inc)
 list(TRANSFORM PM_COMPOSE_INC PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 set_source_files_properties(src/pm_compose.f90 PROPERTIES OBJECT_DEPENDS "${PM_COMPOSE_INC}")
-# GNU: vector sums (reassociation) in these files only.  Not in pm_near, pm_static, pm_point,
+# GNU: vector sums (reassociation) in these files only.  Not in pm_far (sums in lanes: the
+# flag turns the wrong loop into vectors), pm_near, pm_static, pm_point,
 # pm_curved (cancellation), pm_fmath (a batch equals its single calls)
 if(CMAKE_Fortran_COMPILER_ID STREQUAL GNU)
-  set_source_files_properties(src/pm_compose.f90 src/pm_far.f90 src/pm_touch.f90 PROPERTIES COMPILE_OPTIONS
+  set_source_files_properties(src/pm_compose.f90 src/pm_touch.f90 PROPERTIES COMPILE_OPTIONS
     "$<$<CONFIG:Release>:-fno-math-errno;-fno-trapping-math;-fno-signed-zeros;-fassociative-math>")
 endif()
 

@@ -57,22 +57,25 @@ module pm_moments
   integer, parameter :: pm_mom_d = 8
 
 ! Frozen orders: 1e-6 on good and fair triangles (handbook tab:fixed, tab:band).
-!   frz_near(band)           Gauss order of the near triangle route at distance/diam
+!   frz_near(band, p)        Gauss order of the near triangle route at distance/diam
 !                            >= frz_rclose; frz_nedge below
-!   frz_nedge, frz_point     Gauss order of the near edge and point routes
-!   frz_self, _edge, _vertex(p)  touching order by shared vertices 3, 2, 1
+!   frz_nedge(p), frz_point  Gauss order of the near edge (at least frz_near) and point
+!                            routes
+!   frz_self(p), _edge, _vertex(p)  touching order by shared vertices 3, 2, 1
 !   frz_rem(band, p)         near remainder rule degree; above 40: 40 less, on 4
 !                            congruent sub-triangles of T'
 !   frz_far(band, col, p)    far rule degree; lossy k: band >= frz_lossy
 !   frz_fedge(band)          far edge rule degree (nL sums edge terms that cancel)
-!   add_*(p)                 added at order p; far edge degree caps at 40
+!   add_fedge(p)             added at order p; far edge degree caps at 40
 ! band = 1 + count(|k| diam > frz_kd); col = 1 + count(distance/diam >= frz_r).
-  integer, parameter :: frz_near(6) = [10, 10, 10, 12, 12, 12]
-  integer, parameter :: frz_nedge = 12, frz_point = 12
+  integer, parameter :: frz_near(6, 3) = reshape([10, 10, 10, 12, 12, 12, &
+       14, 14, 14, 14, 12, 12, 16, 16, 16, 16, 16, 16], [6, 3])
+  integer, parameter :: frz_nedge(3) = [12, 12, 16], frz_point = 10
   real(dp), parameter :: frz_rclose = 0.01_dp
-  integer, parameter :: frz_self = 10, frz_edge = 16, frz_vertex(3) = [10, 12, 14]
+  integer, parameter :: frz_self(3) = [8, 8, 10], frz_edge = 16, &
+       frz_vertex(3) = [10, 12, 14]
   real(dp), parameter :: frz_kd(5) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 16.0_dp]
-  integer, parameter :: frz_rem(6, 3) = reshape([6, 8, 10, 17, 32, 66, &
+  integer, parameter :: frz_rem(6, 3) = reshape([6, 8, 10, 20, 32, 66, &
        10, 12, 14, 21, 36, 70, 14, 16, 18, 25, 66, 74], [6, 3])
   real(dp), parameter :: frz_r(6) = [0.35_dp, 0.5_dp, 0.75_dp, 1.0_dp, 1.5_dp, 3.0_dp]
   integer, parameter :: frz_far(6, 7, 3) = reshape([ &
@@ -85,7 +88,7 @@ module pm_moments
        14, 14, 14, 17, 24, 30, 13, 13, 13, 17, 24, 30, 10, 10, 12, 17, 24, 30], [6, 7, 3])
   integer, parameter :: frz_fedge(6) = [28, 28, 28, 32, 32, 36]
   integer, parameter :: add_fedge(3) = [0, 8, 16]
-  integer, parameter :: add_near(3) = [0, 0, 4], frz_lossy = 3
+  integer, parameter :: frz_lossy = 3
 ! Routes of route_order.
   integer, parameter :: route_near = 1, route_rem = 2, route_point = 3, route_nedge = 4
 ! Far from distance/diameter far_ratio; bounding-sphere gap from far_sphere; vertices
@@ -93,6 +96,8 @@ module pm_moments
   real(dp), parameter :: far_ratio = 0.25_dp
   real(dp), parameter :: far_sphere = 4.0_dp
   real(dp), parameter :: pm_snap = 1.0e-10_dp
+! Plane wave: collapsed order below pm_pw_order (curved rules need all of it).
+  integer, parameter :: pw_less = 2
 ! Fast preset below this |k| diam, else the frozen orders (curved: fast_kd).
   real(dp), parameter :: fast_kd = 4.0_dp
 ! Max forced order: pair (touching and near outer orders cap at 32), point and plane wave.
@@ -317,9 +322,8 @@ contains
     if (present(with_g)) with_g = wg
     kd = abs(k)*pc%dm
     if (pc%kind.eq.pm_kind_far .and. (wg .or. wa .or. wc)) then
-      call pm_far_tri(pc%pt, pc%ps, p, k, pc%deg, .true., wc .and. .not.wg, wg, a1, c1, &
-           g1)
-      a(1:m, 1:m) = a1(1:m, 1:m)
+      call pm_far_tri(pc%pt, pc%ps, p, k, pc%deg, wa, wc .and. .not.wg, wg, a1, c1, g1)
+      if (wa) a(1:m, 1:m) = a1(1:m, 1:m)
       if (wc .and. .not.wg) c(1:m, 1:m) = c1(1:m, 1:m)
       if (wg) g(:, 1:m, 1:m) = g1(:, 1:m, 1:m)
     else if ((wa .or. wc) .and. pc%nsh.eq.0) then
@@ -367,7 +371,8 @@ contains
 ! Parameters
     complex(dp), intent(in) :: z(:, :)
 
-    finite_block = all(ieee_is_finite(real(z))) .and. all(ieee_is_finite(aimag(z)))
+    ! 0 x is 0 for finite x, NaN else: one sum, whole SIMD vectors.
+    finite_block = abs(sum(0.0_dp*real(z) + 0.0_dp*aimag(z))).le.0.0_dp
 
 ! Finished
     return
@@ -394,9 +399,9 @@ contains
     band = count(kd.gt.frz_kd) + 1
     select case (route)
     case (route_near)
-      route_order = frz_near(band) + add_near(p)
+      route_order = frz_near(band, p)
     case (route_nedge)
-      route_order = frz_nedge + add_near(p)
+      route_order = max(frz_near(band, p), frz_nedge(p))
     case (route_rem)
       route_order = frz_rem(band, p)
     case default
@@ -503,7 +508,7 @@ contains
         if (dist2(pt(:, i), ps(:, j)).le.0.0_dp) l = l + 1
       end do
     end do
-    touch_order = merge(frz_vertex(p), merge(frz_edge, frz_self, l.eq.2), l.eq.1)
+    touch_order = merge(frz_vertex(p), merge(frz_edge, frz_self(p), l.eq.2), l.eq.1)
 
 ! Finished
     return
@@ -600,7 +605,8 @@ contains
 
 !=========================================================================================
 ! P_j(d) = int_T' N_j exp(ik d.y) (T' = ps), unit d = dirs(:, i), collapsed rule of
-! order pm_pw_order (or opts%order).
+! order pm_pw_order - pw_less (or opts%order).  Invalid argument: pm_pw_order above the
+! largest rule.
 
   pure subroutine pm_mom_pw(ps, p, k, dirs, opts, pmom, status)
     implicit none
@@ -625,6 +631,7 @@ contains
     if (.not.all(abs(norm2(dirs, dim=1) - 1.0_dp).le.1.0e-9_dp)) return
     n = merge(opts%order, pm_pw_order(abs(k)*dm), opts%order.gt.0)
     if (n.gt.pm_gauss_max_n) return
+    if (opts%order.le.0) n = n - pw_less
     m = (p + 1)*(p + 2)/2
     call pm_pw_eval(ps, p, k, dirs, n, pmom)
     status = pm_status_ok

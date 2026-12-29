@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, 'kernel', 'src')
-TAGS = 16                                                  # change it with the '! vec' lines
+TAGS = 24                                                  # change it with the '! vec' lines
 
 
 def tagged():

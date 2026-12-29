@@ -130,7 +130,7 @@ contains
       integer, intent(out) :: st
 
 ! Local variables
-      real(dp), pointer :: f3(:, :, :), f2(:, :), g2(:, :)
+      real(dp), pointer, contiguous :: f3(:, :, :), f2(:, :), g2(:, :)
       real(dp) :: d, c
       integer :: i, j, m
 
