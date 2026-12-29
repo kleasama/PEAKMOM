@@ -2022,7 +2022,7 @@ python3 benchmark/gates/accuracy_curved.py --seed 1
 \end{lstlisting}
 \begin{table}[H]
 \centering
-\caption{Worst error of the gate at \code{order} 0, seeds 1 to 3 (at least 216 cases a class; commit d274d77); it includes the error of the truth.}\label{tab:cv-acc}
+\caption{Worst error of the gate at \code{order} 0, seeds 1 to 3 (at least 216 cases a class; orders of 2026-12-29); it includes the error of the truth.}\label{tab:cv-acc}
 \begin{tabular}{@{}lL{76mm}l@{}}
 \toprule
 class & cases & worst error\\
@@ -2039,8 +2039,8 @@ moved & as near, mid nodes moved along the surface & $8.6\cdot10^{-7}$\\
 close & gap $10^{-3}$ to $10^{-2}$, not face to face & $6.8\cdot10^{-7}$\\
 slit & coplanar, side by side & $6.7\cdot10^{-7}$\\
 stack & two sheets, gap $3\cdot10^{-3}$ to $2\cdot10^{-2}$ & $5.1\cdot10^{-7}$\\
-far & $r\ge0.25$ & $1.2\cdot10^{-7}$\\
-point & 0.01 to 3 diameters off the source & $1.7\cdot10^{-7}$\\
+far & $r\ge0.25$ & $3.5\cdot10^{-8}$\\
+point & 0.01 to 3 diameters off the source & $5.5\cdot10^{-8}$\\
 wave & 4 directions & $3.1\cdot10^{-13}$\\
 \bottomrule
 \end{tabular}
@@ -2915,7 +2915,7 @@ table & command\\
 \midrule
 \ref{tab:threads} & \code{sphere/icosphere.py -{}-level 2,3 -{}-threads} $N$, $N=1$, 2, 4\\
 \ref{tab:share}; \ref{tab:threads}, instructions & \code{gates/instr.py}, commit 8b40957 (CI: within 0.5\,\%); time: \code{gates/bench.py}\\
-\ref{tab:cv-acc} & \code{gates/accuracy\_curved.py -{}-seed} $s$, $s=1$ to 3; commit d274d77\\
+\ref{tab:cv-acc} & \code{gates/accuracy\_curved.py -{}-seed} $s$, $s=1$ to 3\\
 \ref{tab:cv-time}, \ref{tab:cv-instr} & \code{gates/cost\_curved.py -{}-time}; \code{gates/cost\_curved.py}\\
 \ref{tab:cv-mie} & \code{mom\_core/tables.py cv-mie}\\
 \ref{tab:cv-zin} & \code{pifa/conformal.py -{}-size} $s$ \code{-{}-geo flat}; \code{-{}-geo curved -{}-p 1,2}; near pairs: \code{curved/pifa.py} $s$\\
