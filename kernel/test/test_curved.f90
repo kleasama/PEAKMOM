@@ -143,6 +143,7 @@ contains
       call near_contact()
     case ('rows')
       call touch_rows()
+      call open_rows()
       call near_rows()
       call far_rows()
       call point_rows()
@@ -765,7 +766,8 @@ contains
     call tri_family(org, [-0.5_dp, -0.1_dp, 0.0_dp], -ex, fs)
     call touch_is(ft, fs, pm_ckind_vertex, 1.0_dp, [8, 21, 19, 18], 'vertex, thin')
     call tri_family(org, ex, ce, ft)
-    call tri_family(ex, org, [0.5_dp, -hgt, 0.0_dp], fs)
+    ! Sagitta / chord above open_s: no open pair.
+    call tri_family(ex, org, [0.5_dp, -hgt, 0.0_dp], fs, 0.06_dp)
     call touch_is(ft, fs, pm_ckind_edge, 2.4_dp, [8, 8, 8, 9], 'edge, 180, kd 2.4')
     call touch_is(ft, fs, pm_ckind_edge, 8.0_dp, [12, 12, 12, 12], 'edge, 180, kd 8')
     call touch_is(ft, fs, pm_ckind_edge, 13.9_dp, [16, 16, 12, 15], &
@@ -848,7 +850,7 @@ contains
     character(*), parameter :: cn(3) = ['vertex', 'edge  ', 'self  ']
     real(dp), parameter :: w50 = 50*acos(-1.0_dp)/180
     type(pm_cfamily) :: ft, fs
-    real(dp) :: w, kd, e3(1, 1, 1), e2(1, 1)
+    real(dp) :: w, kd, b, e3(1, 1, 1), e2(1, 1)
     integer :: n(4), ic, ib, kb, st
 
     e3 = 0
@@ -860,9 +862,11 @@ contains
           call tri_family(org, [-0.5_dp, -qy(ib), 0.0_dp], -ex, fs)
         else if (ic.eq.pm_ckind_edge) then
           w = wd(ib)*acos(-1.0_dp)/180
-          call pm_cfamily_set(cnodes([org, ex, ce], 0.0_dp), 1, 3, .true., e3, e2, ft, st)
+          ! Band 1: sagitta above open_s, no open pair.
+          b = merge(0.06_dp, 0.0_dp, ib.eq.1)
+          call pm_cfamily_set(cnodes([org, ex, ce], b), 1, 3, .true., e3, e2, ft, st)
           call pm_cfamily_set(cnodes([ex, org, [0.5_dp, hgt*cos(w), hgt*sin(w)]], &
-               0.0_dp), 1, 3, .true., e3, e2, fs, st)
+               b), 1, 3, .true., e3, e2, fs, st)
         else
           call tri_family(org, ex, [0.5_dp, qy(ib), 0.0_dp], ft)
           fs = ft
@@ -901,22 +905,105 @@ contains
 
 
 !=========================================================================================
-! Family of the unit-size triangle with vertices a, b, c, flat mid nodes.
+! Rows of the open edge pair (tab:cv-ftouch, open_n): right (q 0.5) and equilateral (q
+! 0.87) triangles folded by 90 deg; each limit (q 0.45, sagitta / chord 0.05, shift
+! in the plane / chord 0.02, wedge 80 deg) from both sides.
 
-  subroutine tri_family(a, b, c, fam)
+  subroutine open_rows()
+    implicit none
+
+! Local variables
+    integer, parameter :: on(4, 5, 2) = reshape([ &
+         7, 7, 8, 10, 8, 8, 9, 10, 11, 11, 11, 13, 14, 14, 12, 15, 15, 15, 12, 18, &
+         7, 7, 8, 8, 8, 8, 8, 8, 11, 11, 10, 12, 14, 14, 11, 14, 15, 15, 11, 15], &
+         [4, 5, 2])
+    integer :: kb
+
+    do kb = 1, 5
+      call open_is(0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 90.0_dp, kds5(kb), on(:, kb, 1), &
+           'q 0.5')
+      call open_is(0.5_dp, hgt, 0.0_dp, 0.0_dp, 90.0_dp, kds5(kb), on(:, kb, 2), 'q 0.87')
+    end do
+    call open_is(0.0_dp, 1.0_dp, 0.049_dp, 0.0_dp, 130.0_dp, 1.0_dp, on(:, 1, 1), &
+         'sagitta 0.049')
+    call open_is(0.0_dp, 1.0_dp, 0.051_dp, 0.0_dp, 130.0_dp, 1.0_dp, [8, 8, 20, 15], &
+         'sagitta 0.051')
+    call open_is(0.0_dp, 1.0_dp, 0.0_dp, 0.019_dp, 90.0_dp, 1.0_dp, on(:, 1, 1), &
+         'shift 0.019')
+    call open_is(0.0_dp, 1.0_dp, 0.0_dp, 0.021_dp, 90.0_dp, 1.0_dp, [8, 8, 20, 15], &
+         'shift 0.021')
+    call open_is(0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 81.0_dp, 1.0_dp, on(:, 1, 1), 'wedge 81')
+    call open_is(0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 79.0_dp, 1.0_dp, [8, 8, 20, 15], &
+         'wedge 79')
+    call open_is(0.5_dp, 0.46_dp, 0.0_dp, 0.0_dp, 90.0_dp, 1.0_dp, on(:, 1, 1), 'q 0.46')
+    call open_is(0.5_dp, 0.44_dp, 0.0_dp, 0.0_dp, 90.0_dp, 1.0_dp, [8, 8, 20, 15], &
+         'q 0.44')
+
+! Finished
+    return
+  end subroutine open_rows
+
+
+!=========================================================================================
+! Checks the orders want of the edge pair of the triangles org, ex, (cx, cy) and its
+! image folded to the wedge deg, at half the longest distance x k: mid nodes moved by b
+! along the normal, the common one by t along its edge.
+
+  subroutine open_is(cx, cy, b, t, deg, x, want, what)
+    implicit none
+
+! Parameters
+    real(dp), value :: cx, cy, b, t, deg, x
+    integer, intent(in) :: want(4)
+    character(len=*), intent(in) :: what
+
+! Local variables
+    type(pm_cfamily) :: ft, fs
+    real(dp) :: w, d, xn(3, 6), e3(1, 1, 1), e2(1, 1)
+    integer :: st
+
+    e3 = 0
+    e2 = 0
+    w = deg*acos(-1.0_dp)/180
+    xn = cnodes([org, ex, [cx, cy, 0.0_dp]], b)
+    xn(1, 6) = xn(1, 6) + t
+    call pm_cfamily_set(xn, 1, 3, .true., e3, e2, ft, st)
+    call check_eq(st, 0, 'open edge pair, test: '//what)
+    xn = cnodes([ex, org, [cx, cy*cos(w), cy*sin(w)]], b)
+    xn(1, 6) = xn(1, 6) + t
+    call pm_cfamily_set(xn, 1, 3, .true., e3, e2, fs, st)
+    call check_eq(st, 0, 'open edge pair, source: '//what)
+    ! kd: |k| (larger diameter); band variable: half the longest vertex distance.
+    d = max(1.0_dp, hypot(cx, cy), hypot(1 - cx, cy))
+    call touch_is(ft, fs, pm_ckind_edge, 2*x/max(1.0_dp, 2*cy*sin(w/2)/d), want, &
+         'open edge pair, '//what)
+
+! Finished
+    return
+  end subroutine open_is
+
+
+!=========================================================================================
+! Family of the unit-size triangle with vertices a, b, c, mid nodes moved along the
+! normal by bend, else 0.05.
+
+  subroutine tri_family(a, b, c, fam, bend)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: a(3), b(3), c(3)
     type(pm_cfamily), intent(out) :: fam
+    real(dp), intent(in), optional :: bend
 
 ! Local variables
-    real(dp) :: e3(1, 1, 1), e2(1, 1)
+    real(dp) :: d, e3(1, 1, 1), e2(1, 1)
     integer :: st
 
     e3 = 0
     e2 = 0
-    call pm_cfamily_set(cnodes([a, b, c], 0.05_dp), 1, 3, .true., e3, e2, fam, st)
+    d = 0.05_dp
+    if (present(bend)) d = bend
+    call pm_cfamily_set(cnodes([a, b, c], d), 1, 3, .true., e3, e2, fam, st)
 
 ! Finished
     return

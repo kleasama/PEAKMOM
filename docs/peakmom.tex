@@ -1683,8 +1683,8 @@ held-out & face-on, coplanar and strongly curved pairs (73\,440 cases): worst $9
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Frozen touching orders at $p=1$ (\code{pm\_ctouch\_order}, \code{touch\_n}, \code{touch\_na}):
-$n_1..n_4$ = points in $\xi$, $e_1$ and the two last variables.}\label{tab:cv-ftouch}
+\caption{Frozen touching orders at $p=1$ (\code{pm\_ctouch\_order}, \code{touch\_n}, \code{touch\_na},
+\code{open\_n}): $n_1..n_4$ = points in $\xi$, $e_1$ and the two last variables.}\label{tab:cv-ftouch}
 \begin{tabular}{@{}llccccc@{}}
 \toprule
 class & band & $\kappa_d\le2$ & $\le4$ & $\le8$ & $\le12$ & $\le16$\\
@@ -1697,6 +1697,8 @@ vertex & 1 & 8, 7, 9, 7 & 9, 7, 9, 7 & 13, 9, 10, 9 & 16, 11, 11, 10 & 19, 12, 1
 edge & 1 & 8, 8, 8, 8 & 8, 8, 8, 9 & 12, 12, 12, 12 & 14, 14, 12, 13 & 16, 16, 12, 15\\
  & 2 & 8, 8, 20, 15 & 8, 8, 20, 15 & 11, 11, 20, 15 & 13, 13, 20, 17 & 15, 15, 20, 20\\
  & 3 & 12, 12, 20, 17 & 12, 12, 20, 17 & 12, 12, 20, 17 & 14, 14, 20, 21 & 16, 16, 20, 24\\
+ & open, $q\ge0.65$ & 7, 7, 8, 8 & 8, 8, 8, 8 & 11, 11, 10, 12 & 14, 14, 11, 13 & 15, 15, 11, 14\\
+ & open, $q<0.65$ & 7, 7, 8, 10 & 8, 8, 9, 10 & 11, 11, 11, 12 & 14, 14, 12, 14 & 15, 15, 12, 15\\
 self & 1 & 8, 7, 6, 10 & 8, 7, 7, 10 & 9, 9, 9, 10 & 11, 11, 11, 11 & 13, 13, 13, 13\\
  & 2 & 8, 7, 6, 14 & 8, 7, 6, 14 & 9, 9, 9, 14 & 11, 11, 11, 14 & 13, 13, 13, 15\\
  & 3 & 9, 8, 7, 21 & 8, 7, 6, 21 & 9, 9, 8, 21 & 10, 10, 10, 21 & 12, 12, 11, 21\\
@@ -1713,12 +1715,14 @@ shape band & 1: $q\ge0.65$ and (edge) wedge $\ge90^\circ$; 2: $q\ge0.3$ and wedg
 $\kappa_d$, edge pair & $|k|$ times half the longest vertex distance of the pair, at least $|k|$ (larger diameter) / 2\\
 rows $45^\circ$, $60^\circ$ & vertex pair, least angle between the two sectors below this limit; $q\ge0.3$, $q<0.3$\\
 degree $p$ & all $n$ plus $p-1$; $\kappa_d>12$: $n_1$ plus $2(p-1)$ more\\
+open edge pair & $q\ge0.45$; least wedge of the curved surfaces at the common edge (ends, middle) $\ge80^\circ$; mid nodes moved
+by at most 0.05 of the chord, and at most 0.02 in the plane of the chords: rows \emph{open} in place of the band\\
 bent edge pair & least wedge of the curved surfaces at the common edge (ends, middle) below $30^\circ$ and more than
 $5^\circ$ below the chord wedge: $n_3\ge32$, $n_4\ge24$\\
 thin pair & $q<0.12$: $+6$, $q<0.06$: $+14$ on $n_2,n_3,n_4$ (vertex), $n_3,n_4$ (edge), $n_4$ (self)\\
 rotated source & edge pair, sagitta / chord above 0.2: $+6$ per variable\\
 fit & least $n$ with $3\cdot10^{-7}$ on a random corpus, plain and rotated source; edge bands 1 and 3 verified, not
-fitted\\
+fitted; open rows: Section~\ref{sec:cv-open}\\
 \bottomrule
 \end{tabular}
 \end{table}

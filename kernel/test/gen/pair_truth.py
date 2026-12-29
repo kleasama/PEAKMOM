@@ -7,6 +7,8 @@ cross   criss-cross plates: the near edge of T starts at the vertex farthest fro
 small   test triangle of 0.07 source diameters beside a curved source
 edge    two 75, 75, 30 degree triangles on their short edge, k d 15.9
 bent    edge pair: wedge of the chords 49 degrees, of the surfaces 17 at one end
+open45  open edge pair, height / diameter 0.450, mid nodes moved: a worst pair of the search for the orders open_n
+open65  as open45, height / diameter 0.701
 slim    (check slim_source) test triangle of 0.02 diameters beside a slim curved source; p = 3, f = (u^3, 0) both sides
 python3 pair_truth.py"""
 import os
@@ -53,7 +55,15 @@ PAIRS = dict(
     bent=(np.array([[0.3181, -0.4851, 0.402], [-0.4812, -1.5122, 0.1746], [-0.2317, 0.3409, 0.5263],
                     [-0.3408, -0.5515, 0.1594], [0.0445, -0.0618, 0.4017], [-0.0781, -0.9874, 0.2257]]),
           np.array([[0.3181, -0.4851, 0.402], [-0.2317, 0.3409, 0.5263], [-0.248, -0.0388, 0.1358],
-                    [-0.2417, 0.1529, 0.3294], [0.0364, -0.2635, 0.2634], [0.0445, -0.0618, 0.4017]]), 1.0))
+                    [-0.2417, 0.1529, 0.3294], [0.0364, -0.2635, 0.2634], [0.0445, -0.0618, 0.4017]]), 1.0),
+    open45=(np.array([[0, 0, 0], [1, 0, 0], [-0.0817, 0.8573, 0],
+                      [0.4323, 0.4258, -0.0238], [-0.0576, 0.4307, 0.0276], [0.5102, 0.0169, -0.002]]),
+            np.array([[1, 0, 0], [0, 0, 0], [0.834, -0.4732, 0.0007],
+                      [0.4058, -0.2378, 0.0123], [0.9212, -0.2284, -0.0155], [0.5102, 0.0169, -0.002]]), 3.38),
+    open65=(np.array([[0, 0, 0], [1, 0, 0], [0.635, 1.0371, 0],
+                      [0.8294, 0.5359, -0.0302], [0.3185, 0.539, -0.0513], [0.5106, -0.0162, 0.0131]]),
+            np.array([[1, 0, 0], [0, 0, 0], [0.5899, 0.0324, 0.7001],
+                      [0.3023, -0.0245, 0.3679], [0.8009, -0.0158, 0.3582], [0.5106, -0.0162, 0.0131]]), 15.71))
 
 SLIM = (np.array([[1.3832, -1.215, -0.6121], [1.3791, -1.238, -0.618], [1.3785, -1.2151, -0.6122],
                   [1.3787, -1.2266, -0.6152], [1.3808, -1.2151, -0.6122], [1.381, -1.2264, -0.615]]),
@@ -73,7 +83,7 @@ if __name__ == '__main__':
         xt, xs = np.round(xt, 4), np.round(xs, 4)
         k = kd/max(truth.diam(xt[:3]), truth.diam(xs[:3]))
         w = np.arange(1, 10).reshape(3, 3).T
-        kind = 'touch' if name in ('edge', 'bent') else 'near'
+        kind = 'touch' if name in ('edge', 'bent', 'open45', 'open65') else 'near'
         z = [tc.blocks(kind, rwg(xt, False), rwg(xs, rot), k, 2) for rot in (False, True)]
         print(f'! {name}\n{literals([xt, xs])}\n{literals(np.einsum("ij,srij->sr", w, z))}')
     xt, xs, kd = SLIM

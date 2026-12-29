@@ -131,6 +131,15 @@ module pm_curved
         9,  8,  7, 21,  8,  7,  6, 21,  9,  9,  8, 21, 10, 10, 10, 21, 12, 12, 11, 21], &
        [4, 5, 3, 3])
   real(dp), parameter :: touch_aa(2) = [45.0_dp, 60.0_dp]
+! Open edge pair: q >= open_q, local wedge >= open_a (degrees), mid nodes / chord moved
+! <= open_s, <= open_t in the chord plane: n = open_n (.., kd band, 1 for q < touch_qb (1),
+! 2 above).
+  real(dp), parameter :: open_q = 0.45_dp, open_a = 80.0_dp, open_s = 0.05_dp, &
+       open_t = 0.02_dp
+  integer, parameter :: open_n(4, 5, 2) = reshape([ &
+        7,  7,  8, 10,  8,  8,  9, 10, 11, 11, 11, 13, 14, 14, 12, 15, 15, 15, 12, 18, &
+        7,  7,  8,  8,  8,  8,  8,  8, 11, 11, 10, 12, 14, 14, 11, 14, 15, 15, 11, 15], &
+       [4, 5, 2])
 ! Edge pair whose local wedge is below bent_a and bent_d below the chord wedge (degrees):
 ! n (3 : 4) >= bent_n.
   real(dp), parameter :: bent_a = 30.0_dp, bent_d = 5.0_dp
@@ -510,27 +519,37 @@ contains
     integer, intent(out) :: n(4)
 
 ! Local variables
-    real(dp) :: q, a, x
+    real(dp) :: q, a, x, w
     integer :: kb, ia
+    logical :: open
 
     q = min(shape_q(ft), shape_q(fs))
     a = pair_angle(ft, fs, kind)
     x = kd
-    if (kind.eq.pm_ckind_edge) x = kd*edge_extent(ft, fs)/2
+    w = a
+    open = .false.
+    if (kind.eq.pm_ckind_edge) then
+      x = kd*edge_extent(ft, fs)/2
+      w = local_wedge(ft, fs)
+      open = q.ge.open_q .and. w.ge.open_a .and. &
+           max(sagitta_q(ft), sagitta_q(fs)).le.open_s .and. &
+           max(shift_q(ft), shift_q(fs)).le.open_t
+    end if
     kb = 1 + count(x.gt.touch_kd)
     ia = merge(2, 1, q.lt.touch_qb(2))
     if (kind.eq.pm_ckind_vertex .and. a.lt.touch_aa(ia)) then
       n = touch_na(:, kb, ia)
+    else if (open) then
+      n = open_n(:, kb, merge(2, 1, q.ge.touch_qb(1)))
     else
       n = touch_n(:, kb, 1 + count(q.lt.touch_qb .or. a.lt.touch_ab(:, kind)), kind)
     end if
     n = n + ft%p - 1 + merge(touch_add(count(q.lt.touch_q)), 0, touch_dim(:, kind))
     if (kb.gt.size(touch_kd)) n(1) = n(1) + 2*(ft%p - 1)
-    if (kind.eq.pm_ckind_edge .and. ((ft%rot .and. sagitta_q(ft).gt.rot_q) .or. &
-         (fs%rot .and. sagitta_q(fs).gt.rot_q))) n = n + rot_add
     if (kind.eq.pm_ckind_edge) then
-      x = local_wedge(ft, fs)
-      if (x.lt.min(bent_a, a - bent_d)) n(3:4) = max(n(3:4), bent_n + ft%p - 1)
+      if ((ft%rot .and. sagitta_q(ft).gt.rot_q) .or. &
+           (fs%rot .and. sagitta_q(fs).gt.rot_q)) n = n + rot_add
+      if (w.lt.min(bent_a, a - bent_d)) n(3:4) = max(n(3:4), bent_n + ft%p - 1)
     end if
     n = min(n, pm_gauss_max_n)
 
@@ -764,6 +783,33 @@ contains
 ! Finished
     return
   end function sagitta_q
+
+
+!=========================================================================================
+! As sagitta_q, mid nodes projected on the plane of the chords.
+
+  pure real(dp) function shift_q(f)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: f
+
+! Local variables
+    type(pm_cfamily) :: g
+    real(dp) :: n(3)
+    integer :: m
+
+    g = f
+    n = cross3(f%v(:, 2) - f%v(:, 1), f%v(:, 3) - f%v(:, 1))
+    n = n/norm2(n)
+    do m = 4, 6
+      g%c(:, m) = f%c(:, m) - dot_product(f%c(:, m), n)*n
+    end do
+    shift_q = sagitta_q(g)
+
+! Finished
+    return
+  end function shift_q
 
 
 !=========================================================================================
