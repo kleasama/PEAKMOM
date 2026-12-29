@@ -71,9 +71,8 @@
   reuse: true
 - id: orders.fast
   is: fast preset, order -1; one forced order per pair from a point ladder; frozen from kd 4
-  doc: [sec:fast, tab:fast, tab:fastpair, tab:ladderres, tab:faststress]
-  src: [kernel/src/pm_orders.f90#pm_fast_order, kernel/src/pm_orders.f90#fast_kd,
-    kernel/src/pm_api.f90#pm_fast_order]
+  doc: [sec:fast, tab:fast, tab:fastpair, tab:ladderres, tab:faststress, sec:ladder]
+  src: [kernel/src/pm_orders.f90#pm_fast_order, kernel/src/pm_orders.f90#fast_kd]
   uses: [orders.forced, orders.far]
   tests: [test.api, bench.check]
   val: {D_lt_2L: [3, 4 curl], D_lt_4L: 5, D_lt_max_10L_2lambda: 3, else: 2,

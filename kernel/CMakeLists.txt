@@ -110,7 +110,8 @@ endif()
 # PM_CL: C compiler with the cl front end (icx on Windows)
 if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")  # quoted: MSVC is also a variable
   set(PM_CL ON)
-  set(PM_CFLAGS /std:c11 /O2 /W4 /WX -D_CRT_SECURE_NO_WARNINGS ${PM_IFP})
+  # debug-option-simd: icx warns of C++ debug iterators at any OpenMP with /MTd; C has none
+  set(PM_CFLAGS /std:c11 /O2 /W4 /WX -Wno-debug-option-simd -D_CRT_SECURE_NO_WARNINGS ${PM_IFP})
 else()
   set(PM_CFLAGS -std=gnu11 -O2 -Wall -Wextra -Wpedantic -Werror
     $<$<C_COMPILER_ID:IntelLLVM>:${PM_IFP}>)
@@ -267,10 +268,12 @@ if(PM_MKOCTFILE AND PM_OCTAVE)
 endif()
 if(PM_OCTAVE_VERSION VERSION_GREATER_EQUAL 8.4)
   set(PM_MEX ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/peakmom.mex)
-  # -Werror in CI only: mkoctfile adds distribution CFLAGS
+  # -Werror in CI only: mkoctfile adds distribution CFLAGS.  No path in -o: it does not
+  # quote a space there
   add_custom_command(OUTPUT ${PM_MEX} DEPENDS peakmom_mex.c peakmom_help.m
-    COMMAND ${PM_MKOCTFILE} --mex -R2018a -Wall -Wextra $<$<BOOL:$ENV{CI}>:-Werror>
-      -o ${PM_MEX} ${CMAKE_CURRENT_SOURCE_DIR}/peakmom_mex.c
+    COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
+      ${PM_MKOCTFILE} --mex -R2018a -Wall -Wextra $<$<BOOL:$ENV{CI}>:-Werror> -o peakmom.mex
+      ${CMAKE_CURRENT_SOURCE_DIR}/peakmom_mex.c
     COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/peakmom_help.m
       ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/peakmom.m
     COMMAND ${CMAKE_COMMAND} -E copy ${PM_MEX} ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/peakmom.m ${PM_LIB})

@@ -347,7 +347,7 @@ class Registry(unittest.TestCase):
 
     def test_face_refused(self):
         """GIBC without law; two-port law with one side in field; law on PEC; PEN off an interface; an ie of another
-        type; no region; unknown type; bad alpha or law."""
+        type; no region; a region that is not an integer >= -1; unknown type; bad alpha or law."""
         for args, kw, msg in ((('PEX',), {}, 'PEN, PEC, PMC, GIBC'), (('PEC', 0, -1, 'CFIE', np.nan), {}, 'alpha'),
                               (('PEC', 0, -1, 'CFIE', 0.5 + 0.5j), {}, 'alpha'),
                               (('PEN', 0, 1, 'CPS', 1.2), {}, 'alpha'),
@@ -357,12 +357,30 @@ class Registry(unittest.TestCase):
                               (('PEN', 0, -1), {}, 'interface of two regions'),
                               (('PEN', 0, 0), {}, 'interface of two regions'),
                               (('PEC', -1, -1), {}, 'needs a region'),
+                              (('PEC', 0, -2), {}, 'regions'), (('PEC', 0, 1.5), {}, 'regions'),
                               (('GIBC', 0, -1), dict(law=np.ones((2, 2))), 'needs regions on both sides'),
                               (('GIBC', 0, -1), {}, 'needs a law'), (('PEC', 0, -1), dict(law=1), 'takes no law'),
                               (('GIBC', 0, 1), dict(law=[50.0]), 'number, 2 x 2'),
                               (('GIBC', 0, -1), dict(law=np.nan), 'number, 2 x 2')):
             with self.assertRaisesRegex(ValueError, msg, msg=args):
                 mo.Face(*args, **kw)
+
+    def test_model_refused(self):
+        """k0 not positive; a region that the model does not have; faces that are no Face; labels of another
+        length, range or type."""
+        S, two, lab = self.S, [mo.Face('PEN', 0, 1), mo.Face('PEC', 0, 1)], np.zeros(len(T), int)
+        for k0 in (0, -1.0, np.nan):
+            with self.assertRaisesRegex(ValueError, 'k0', msg=k0):
+                mo.Model(k0, [(1, 1)])
+        m = mo.Model(1.0, [(1, 1), (2, 1)])
+        for args, err, msg in (((mo.Face('PEC', 0, 2),), ValueError, 'region 2: the model has 2'),
+                               (('PEC',), TypeError, 'Face'), ((two,), TypeError, 'Face'),
+                               ((two, lab[:-1]), ValueError, 'label'), ((two, lab + 2), ValueError, 'label'),
+                               ((two, lab - 1), ValueError, 'label'), ((two, lab + 0.0), ValueError, 'label'),
+                               ((two, lab > 0), ValueError, 'label')):
+            with self.assertRaisesRegex(err, msg, msg=args):
+                m.add(S, *args)
+        self.assertEqual(m.parts, [])
 
     def test_build_refused(self):
         """No part; unlike faces on one region or on other regions; a key that FORMS lacks: MFIE open sheet, CFIE

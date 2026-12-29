@@ -154,6 +154,7 @@ RCS & radar cross section & \ref{sec:example}\\
 \end{tabular}
 \end{table}
 \section{Conventions}
+\label{sec:conv}
 Symbols of the vertices, edges and nodes: Figure~\ref{fig:conv}.
 \begin{longtable}{@{}L{30mm}L{128mm}@{}}
 \caption{Conventions.}\label{tab:conv}\\
@@ -319,6 +320,7 @@ points, so the normal component is continuous. Each triangle also has $p(p-1)$ i
 \chapter{API}
 \label{ch:api}
 \section{Entries}
+\label{sec:entries}
 Declarations: \code{kernel/peakmom.h}. Each entry returns a status (Table~\ref{tab:status}). Status $\ne0$: no valid result. The pair entries then write nothing; the point and plane-wave entries can leave part of the outputs written (overflow, status 3). Complex $k$: \code{kre}, \code{kim}.
 \begin{table}[H]
 \centering
@@ -386,6 +388,7 @@ The status covers the arguments and each triangle, not the mesh or the accuracy 
 Two faults in one call: the first check gives the status. Planar pair: ranges, \code{NULL}, triangles, tables, $k$, $k=0$,
 $|k|\,\diam$, overflow. Planar point, plane wave: ranges, \code{NULL}, $k$, triangle, $|k|\,\diam$, points or directions, overflow.
 \section{Gateways}
+\label{sec:gateways}
 \begin{table}[H]
 \centering
 \caption{Gateways.}\label{tab:gate}
@@ -2431,6 +2434,7 @@ PIFA, Table~\ref{tab:cv-pifa}; mesh view; prototype orders & --- & \code{pifa.py
 \label{ch:accuracy}
 
 \section{Measure}
+\label{sec:measure}
 The error of a pair is
 \begin{equation}
 \varepsilon=\frac{\max|Z-Z^*|}{\max|Z^*|},\label{eq:measure}
@@ -2455,6 +2459,7 @@ self, edge, vertex & Sauter--Schwab relative coordinates; the regular 4-D cells 
 A pair above the target is computed again with finer truths; a pair with no converged truth fails.
 
 \section{Contract}
+\label{sec:contract}
 At the frozen orders, $\varepsilon\le10^{-6}$ for good and fair triangles, $|k|\diam$ to 24, $|\mathrm{Im}\,k|\diam\le12$ and $p=1$, 2, 3.
 Table~\ref{tab:corpus} gives the corpus. $\kappa_d=1$, 2, 4, 8, 16, 24: the band tops, where the errors are largest; $\arg k=0^\circ$,
 $45^\circ$, $90^\circ$ by turns. Exit 1: a pair above the target.
@@ -2489,6 +2494,7 @@ Suite \code{accuracy}: frozen orders within $10^{-6}$ and order 32 within $10^{-
 good and fair pairs (edge, vertex, near, close, far; $\kappa_d=3$; seed: day of year) within $10^{-6}$ of the integrator of that reference.
 
 \section{Limits}
+\label{sec:limits}
 Outside the gated range (Table~\ref{tab:limits}), or for more than $10^{-6}$: compare two forced orders. They do not show the error of the near remainder: split $T'$ instead.
 \begin{table}[H]
 \centering
@@ -2619,6 +2625,7 @@ Bridges: \code{peakmom.h}, \code{peakmom.f90}, \code{peakmom.py}, \code{peakmom\
 \label{ch:build}
 
 \section{Build}
+\label{sec:build}
 \begin{table}[H]
 \centering
 \caption{Build facts.}\label{tab:build}
@@ -2630,7 +2637,7 @@ needs & gfortran 13 or newer (or ifx), gcc (C11), CMake 3.22 or newer, Ninja; Py
 NumPy; valgrind for \code{memcheck}, \code{instr.py}\\
 Python packages & NumPy: all. SciPy: benchmarks. mpmath: \code{layered}, \code{wizard}, \code{model\_*}, \code{mesh*}, \code{gen\_tables.py}, \code{tri\_rules.py}. gmsh: \code{mesh.py}, \code{yagi.py}, \code{-{}-mesher gmsh}. matplotlib: plots, reports. coverage: \code{make curved}. numba: \code{reference.py}, \code{independent.py}. PyYAML: \code{kg/}. ruff: lint. Without its package a suite is \code{Skipped}, and ctest still prints ``100\% tests passed''\\
 systems & CI and release: gfortran + gcc on Linux, Windows (MSYS2 UCRT64), macOS arm64; ifx + icx on
-Windows (nightly: Linux); one debug job with coverage\\
+Windows (nightly: Linux). Debug: coverage job; VS Code kit in \code{windows-intel}\\
 CI jobs & Table~\ref{tab:workflows}\\
 checks & CI: \code{ruff} (faults, 120 columns; \code{pyproject.toml}); \code{skips.py}: a test may skip only if
 \code{ci.yml} names it; Octave gateway in job \code{linux} only; \code{docs/peakmom.pdf} has the text of a new build. A failed run on \code{master} (CI, release, nightly) opens an issue\\
@@ -2814,6 +2821,7 @@ A failed check of a Fortran suite prints the error, the limit and the status, or
 Gate: library line coverage 95\,\%, each file 90\,\% (\code{linecov.py}).
 
 \section{Scripts}
+\label{sec:scripts}
 Folders under \code{benchmark} (Python with NumPy, SciPy) and the generators in \code{kernel/src/gen},
 \code{kernel/test/gen} (\code{reference.py} needs numba). Each script of \code{benchmark} runs with no arguments, most in
 seconds (needs and times: \code{benchmark/README.md}); \code{-{}-help} lists the options. Prototype scripts: Chapter~\ref{ch:curved}.
@@ -3177,6 +3185,10 @@ Not in \code{FORMS} yet: MFIE, CFIE on an opaque wall or on any sheet.
 message & cause or remedy & section\\
 \midrule
 all parts flat or all curved, one p & one geometry type and one $p$ in a model & \ref{sec:model}\\
+k0: finite, $>0$; p: 1 to 3 & wavenumber of the model; basis degree of a surface & \ref{sec:model}\\
+regions plus, minus: integers; region $r$: the model has $n$ & a region is a row of \code{media}, or $-1$ (no field) & \ref{sec:model}\\
+label: one integer for each triangle & index into the list of faces of \code{add} & \ref{sec:interface}\\
+layer: (eps\_r, mu\_r, sigma S/m, t m); back: None, 'PEC' or (sigma, mu\_r) & arguments of \code{Stack} & \ref{sec:impedance}\\
 no formulation for (type, law, placement, ie) & key not in Table~\ref{tab:forms} & \ref{sec:model}\\
 CPS: normals of one face point in and out & one part per body & \ref{sec:ps}\\
 PS: the film shields & use EFIE & \ref{sec:ps}\\

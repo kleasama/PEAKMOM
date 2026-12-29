@@ -1,6 +1,7 @@
 # AI layer: index, agents, skills. Each agent lists its skills in its front matter.
 - id: ai.index
   is: repo entry for AI sessions; load order, commands, rules
+  doc: [sec:guide, tab:guide]
   src: [CLAUDE.md]
   uses: [kg.check, ai.agents, ai.skills]
 - id: ai.agents
