@@ -1,4 +1,5 @@
-"""Frozen orders of the curved routes (handbook tab:cv-orders).  No order changes at run time.
+"""Frozen orders of the prototype, coarser than the library (pm_corders.f90; handbook tab:cv-ftouch, tab:cv-nord,
+tab:cv-ffar).  No order changes at run time.
 
 kd = |k| times the larger diameter; r = gap / larger diameter; p = basis degree.  Validated for kd <= 16."""
 FAR_RATIO = 0.25                                  # near: no shared vertex and r < FAR_RATIO (as planar)
