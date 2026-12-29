@@ -1,6 +1,8 @@
 """Sphere wizard: spec conversion, computation, plots (with matplotlib), window (with tkinter and a
 display).  ctest wizard; exit 77 (skip) without SciPy or mpmath."""
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import sys
@@ -54,6 +56,15 @@ class Compute(unittest.TestCase):
         self.assertEqual((s['layers'][1]['material'], s['layers'][1]['z']), ('ibc', 20 - 20j))
         self.assertEqual(s['layers'][0]['sheet']['layers'], [[1, 1, 10.0, 0.05]])
         self.assertLess(wz.compute(g, lambda m: None)['far_err'], 3e-3)
+
+    def test_layered_spec_is_refused(self):
+        """A layered.py spec (k0) gives a message with the right command, not a KeyError."""
+        spec = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'coated.json')
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as e:
+            wz.main(['--spec', spec, '--png', os.devnull])
+        self.assertEqual(e.exception.code, 2)
+        self.assertIn('sphere/layered.py --spec', err.getvalue())
 
     def test_results(self):
         r = self.res

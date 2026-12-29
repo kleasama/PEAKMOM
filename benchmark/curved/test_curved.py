@@ -403,7 +403,7 @@ class TestTouch(unittest.TestCase):
                 self.assertLess(np.abs(B[1] - B[2].T).max()/scale[1], 1e-5, op)
                 self.assertLess(np.abs(B[3] - B[4].T).max()/scale[3], 1e-12, op)
             err = np.abs(coarse[op] - B).max((1, 2))/scale.max()
-            self.assertLess(err.max(), 2e-3, op)
+            self.assertLess(err.max(), 2e-3, op)               # measured 2.5e-4
             self.assertGreater(err.max(), 1e-8, op)
 
     def test_blocks_against_the_kernel(self):
@@ -421,7 +421,7 @@ class TestTouch(unittest.TestCase):
             z = pm.tested_pair_curved(mesh.nodes[0], mesh.nodes[s], k, ops=15, order=16)
             for op, c in (('L', -1j*k), ('nL', -1j*k), ('K', 1), ('nK', 1)):
                 err = np.abs(c*b[op][0]*np.outer(ell[0], ell[s]) - z[op]).max()/np.abs(z[op]).max()
-                self.assertLess(err, 1e-7, (cls, op))
+                self.assertLess(err, 1e-7, (cls, op))          # measured 6e-9
 
     def test_flat_self_pair(self):
         """K and nK are zero in a plane.  nL: principal value against the form integrated by parts,
@@ -453,7 +453,7 @@ class TestTouch(unittest.TestCase):
                 P = a + s_*(c - a)
                 f = np.einsum('m,mac->ac', monomials(P[None], 2)[0], Kt[..., :3])/area2   # f = J fh / det
                 ref += w*np.outer(np.cross(n, f) @ np.cross(tangent, n), potential(P)[1])/K**2
-        self.assertLess(np.abs(B['nL'][0] - ref).max()/np.abs(ref).max(), 2e-4)
+        self.assertLess(np.abs(B['nL'][0] - ref).max()/np.abs(ref).max(), 2e-4)      # measured 8e-5
 
 
 def cheap(cls, kd, r, p):
@@ -474,13 +474,13 @@ class TestOuter(unittest.TestCase):
             self.assertAlmostEqual(dist, brute, delta=2e-3)
             self.assertAlmostEqual(np.linalg.norm(a + s*(b - a) - c - t*(d - c)), dist, 12)
             y, dist = outer.pt_tri(a, T)
-            self.assertAlmostEqual(dist, np.linalg.norm(lam @ T - a, axis=1).min(), delta=2e-3)
+            self.assertAlmostEqual(dist, np.linalg.norm(lam @ T - a, axis=1).min(), delta=2e-3)  # sampling: 6e-4
             self.assertAlmostEqual(np.linalg.norm(y - a), dist, 12)
             n = np.cross(T[1] - T[0], T[2] - T[0])              # segment on one side of the plane: no piercing
             lift = (1 + max(0, -min((a - T[0]) @ n, (b - T[0]) @ n)/(n @ n)))*n*rng.uniform(0.01, 0.5)
             y, dist = outer.seg_tri(a + lift, b + lift, T)
             brute = np.linalg.norm((lam @ T)[:, None] - (seg + lift)[None], axis=2).min()
-            self.assertAlmostEqual(dist, brute, delta=5e-3)
+            self.assertAlmostEqual(dist, brute, delta=5e-3)     # sampling: 3e-4
 
     def test_centres(self):
         level = []
@@ -574,7 +574,7 @@ class TestOrders(unittest.TestCase):
         truth = (dict(touch=(22, 22, 22)), dict(touch=(20, 20, 20)))
         err, _, untrusted = accuracy.run(4, [3.0], 1, 1e-6, 1, classes=('edge',), truth=truth)['edge', 'skew']
         self.assertEqual(untrusted, 0)
-        self.assertLess(err, 1e-6)
+        self.assertLess(err, 1e-6)                              # measured 1.7e-7
 
     def test_accuracy_corpus(self):
         rng = np.random.default_rng(2)
@@ -603,9 +603,9 @@ class TestSolver(unittest.TestCase):
         import run
         curved = run.sphere_error(1, 1, True, table=cheap)
         flat = run.sphere_error(1, 1, False, table=cheap)
-        self.assertAlmostEqual(curved['rms_db'], 0.659, delta=0.003)
+        self.assertAlmostEqual(curved['rms_db'], 0.659, delta=0.003)                 # off by 3e-4
         self.assertAlmostEqual(flat['rms_db'], 1.318, delta=0.003)   # PEAKMOM flat benchmark: 1.3182
-        self.assertLess(curved['far_l2'], 0.08)
+        self.assertLess(curved['far_l2'], 0.08)                      # measured 0.075
 
     def test_mfie_and_cfie_against_mie(self):
         import run
@@ -735,7 +735,7 @@ class TestFigure(unittest.TestCase):
             self.assertEqual((text.count('#f6dcc6'), text.count('#dfe8f5')), (26, 60))
 
 
-class RotatedSource(unittest.TestCase):
+class TestRotated(unittest.TestCase):
     """n x f as source: exact weights, Taylor weights about the nearest point, potentials."""
 
     def setUp(self):

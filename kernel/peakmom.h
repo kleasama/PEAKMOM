@@ -1,5 +1,8 @@
-/* peakmom C ABI; conventions, layouts, status codes: handbook peakmom.pdf, chapter API.
-   Entries allocate nothing and keep no state: call them from any thread.
+/* peakmom C ABI; handbook peakmom.pdf, chapters Overview (conventions), API, Use.
+   Triangle: 9 doubles, v[3*i + c] = coordinate c of vertex i.  Arrays: column-major, x(i, j) = x[i + n*j].
+   Time e^{-i w t}, g = e^{ikR}/(4 pi R); Im k > 0: loss.
+   Entries keep no state: call them from any thread, one writer per output.  Stack of a thread:
+   1 MB or more, else the process can end with no status.  Curved entries use the heap in a call.
    C needs C99 complex; MSVC: compile as C++. */
 #ifndef PEAKMOM_H
 #define PEAKMOM_H
@@ -30,9 +33,9 @@ enum { PEAKMOM_OP_L = 1, PEAKMOM_OP_NL = 2, PEAKMOM_OP_K = 4, PEAKMOM_OP_NK = 8 
 enum { PEAKMOM_FAST = -1 };
 int peakmom_version(int *major, int *minor, int *patch);
 
-/* One tested pair, vt tested against vs: 9 doubles each, v[3*i + c] coordinate c of vertex i;
-   k = kre + i kim in 1/(unit of the coordinates).
-   Block entry <f_a, L f_b>: zl[a + nbf_t*b], size (nbf_t, nbf_s).  An output is NULL only if its bit
+/* One tested pair, vt tested against vs; k = kre + i kim in 1/(unit of the coordinates).
+   Block Z(a, b) of the half functions f_a of vt, f_b of vs: zl[a + nbf_t*b], size (nbf_t, nbf_s).
+   L has no line term: <f, L f> is the sum over the halves of each RWG.  An output is NULL only if its bit
    is not in ops: L zl, NL znl, K zk and i4k, NK znk and i4nk.
    RWG, NXRWG: p = 1, nbf = 3, tables NULL.  TABLES: fk (3, m, nbf), df, dnxf (m, nbf),
    m = (p + 1)(p + 2)/2; NXTABLES: the same tables of f, the side is n x f.  Any family on either side.

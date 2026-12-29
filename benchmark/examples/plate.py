@@ -1,6 +1,7 @@
 """PEAKMOM tutorial: bistatic RCS of a 1 x 1 wavelength PEC plate, RWG Galerkin EFIE (e^{-iwt}).
-Run: python3 plate.py [out.txt] (pip install . at the repository root, or from the checkout).
-Prints sigma( 0 deg) = 10.229 dB."""
+Run: python3 plate.py [out.txt] (from the checkout, after pip install ., or with
+PYTHONPATH=<prefix>/lib).
+Prints 3 lines; the first: sigma( 0 deg) =  10.2295 dB."""
 import os
 import sys
 
@@ -30,7 +31,7 @@ for t, a in np.ndindex(nt, 3):
         dof[first[edge]], sign[first[edge]], dof[t, a], sign[t, a], n = n, 1, n, -1, n + 1
     first.setdefault(edge, (t, a))
 
-# 3-4. Row t of pair blocks L[s, a, b] = <f_a, L f_b>, added into Z = eta T L T^T: memory Z and one row.
+# 3-4. Row t of pair blocks L[s, a, b] of the half functions, added into Z = eta T L T^T: memory Z and one row.
 Z = np.zeros((n, n), complex)
 for t, vt in enumerate(verts):
     L = np.array([pm.tested_pair(vt, vs, K)['L'] for vs in verts])

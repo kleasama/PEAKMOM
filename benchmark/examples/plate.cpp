@@ -1,6 +1,6 @@
 // PEAKMOM tutorial in C++: bistatic RCS of a 1 x 1 wavelength PEC plate, RWG Galerkin EFIE.
-// Build: c++ -std=c++11 plate.cpp $(pkg-config --cflags --libs peakmom).
-// Prints sigma( 0 deg) = 10.229 dB.  e^{-iwt}; complex data cross peakmom.h as std::complex<double>.
+// Build: c++ -std=c++11 plate.cpp $(pkg-config --cflags --libs peakmom) -Wl,-rpath,<prefix>/lib.
+// Prints 3 lines; the first: sigma( 0 deg) =  10.2295 dB.  e^{-iwt}; complex data cross peakmom.h as std::complex<double>.
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -101,7 +101,7 @@ int main() try {
               tri[s][(b + 2) % 3] == tri[t][(a + 1) % 3])
             dof[s][b] = ++n, dof[t][a] = -n;
 
-  // 3-4. Pair blocks zl[a + 3*b] = <f_a, L f_b>, added into Z = eta T L T^T; solve Z I = V.
+  // 3-4. Pair blocks zl[a + 3*b] of the half functions, added into Z = eta T L T^T; solve Z I = V.
   std::vector<cplx> Z(n * n);
   cplx zl[9];
   for (int s = 0; s < NT; s++)

@@ -8,7 +8,8 @@ import numpy as np
 try:
     import mpmath  # noqa: F401
     import scipy  # noqa: F401
-except ImportError:
+except ImportError as e:
+    print(f'skipped, nothing tested: {e}')
     sys.exit(77)
 
 HERE = os.path.dirname(os.path.abspath(__file__))

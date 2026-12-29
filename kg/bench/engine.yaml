@@ -1,7 +1,7 @@
 # benchmark/mom_core: shared engine mom_core (C, Python) on the C ABI; flat and curved surfaces.
 - id: bench.rt
   is: Raviart-Thomas degree p 1-3 by Piola map; edge functions unit normal at Gauss points; p 1 = RWG
-  doc: [sec:bench]
+  doc: [sec:bases]
   src: [benchmark/mom_core/rt.py#RT, benchmark/mom_core/rt.py#physical]
   uses: [basis.tables, basis.rwg]
   tests: [bench.check]

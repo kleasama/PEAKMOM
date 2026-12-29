@@ -1,4 +1,4 @@
-! Fortran interface to the peakmom C ABI (peakmom.h); compile with caller, link the DLL.
+! Fortran interface to the peakmom C ABI (peakmom.h); compile with caller, link the library.
 ! Arrays whole, any rank; omit unused outputs and built-in family tables by keyword.
 
 module peakmom

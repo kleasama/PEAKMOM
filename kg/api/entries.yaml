@@ -34,17 +34,17 @@
   tests: [test.api]
 - id: api.gateways
   is: C/C++, Fortran, Python, MATLAB bindings; exported symbols
-  doc: [tab:gate, tab:argorder]
+  doc: [tab:gate, tab:argorder, tab:shapes, tab:caller, sec:first]
   src: [kernel/peakmom.h, kernel/peakmom.f90, kernel/peakmom.py, kernel/peakmom_mex.c,
         kernel/exports.def, kernel/build_mex.m, kernel/peakmom_help.m, benchmark/examples/curved.m]
   tests: [test.c, test.mex, test.python, test.examples, val.exports]
 - id: api.threads
-  is: library is serial and reentrant; caller threads the pairs, one writer per block
-  doc: [sec:threads, tab:threads]
+  is: serial, reentrant; caller threads the pairs, one writer per block; stack >= 1 MB per thread
+  doc: [sec:threads, tab:memory, tab:fastfill, tab:threads]
   tests: [test.threads]
 - id: api.example
   is: PEC plate in C, C++, Fortran, Python, MATLAB
-  doc: [sec:example]
+  doc: [sec:example, fig:rwg]
   src: [benchmark/examples/plate.c, benchmark/examples/plate.cpp, benchmark/examples/plate.f90,
         benchmark/examples/plate.py, benchmark/examples/plate.m]
   uses: [basis.rwg, api.tested_pair, api.pw]

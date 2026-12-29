@@ -99,13 +99,16 @@ def window(spec=None, loop=True):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('--spec', help='wizard spec (JSON); default: the built-in case')
+    ap.add_argument('--spec', help='wizard spec (JSON, GHz and mm); default: the built-in case')
     ap.add_argument('--png', help='no window: run the spec and save the three plots to this file')
     a = ap.parse_args(argv)
     g = dict(DEFAULT)
     if a.spec:
         with open(a.spec) as f:
-            g.update(json.load(f))
+            spec = json.load(f)
+        if 'k0' in spec:
+            ap.error(f'{a.spec} is a layered.py spec: python3 sphere/layered.py --spec {a.spec}')
+        g.update(spec)
     if not a.png:
         window(g)
         return 0

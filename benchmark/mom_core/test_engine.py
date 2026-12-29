@@ -673,7 +673,8 @@ class Threads(unittest.TestCase):
 
 
 class PecSphere(unittest.TestCase):
-    """EFIE on the C engine: far field against Mie; E and H vanish inside (extinction)."""
+    """EFIE on the C engine: far field against Mie; E and H vanish inside (extinction).
+    Measured: far 0.029, 1.2e-4, bound 0.05, 0.002; E, H inside 8.4e-4, 9.7e-6, bound 0.1, 0.01 (flat, curved)."""
 
     def test_efie(self):
         import mie

@@ -1,6 +1,7 @@
 /* PEAKMOM tutorial: bistatic RCS of a 1 x 1 wavelength PEC plate, RWG Galerkin EFIE (e^{-iwt}).
-   Build: cc plate.c $(pkg-config --cflags --libs peakmom) -lm [-fopenmp] (or CMakeLists.txt).
-   Prints sigma( 0 deg) = 10.229 dB. */
+   Build: cc plate.c $(pkg-config --cflags --libs peakmom) -lm -Wl,-rpath,<prefix>/lib
+   [-fopenmp] (or CMakeLists.txt).
+   Prints 3 lines; the first: sigma( 0 deg) =  10.2295 dB. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -114,7 +115,7 @@ int main(void) {
             dof[t][a] = -n;
           }
 
-  /* 3-4. Row t of pair blocks zt[s][a + 3*b] = <f_a, L f_b> (OpenMP over s), added into
+  /* 3-4. Row t of pair blocks zt[s][a + 3*b] of the half functions (OpenMP over s), added into
      Z = eta T L T^T (serial); solve Z I = V.  Memory: Z and one row of blocks. */
   zt = malloc(sizeof *zt * NT);
   Z = calloc((size_t)n * n, sizeof *Z);
