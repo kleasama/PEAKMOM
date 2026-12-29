@@ -1,5 +1,5 @@
 ! Potentials of order-p density on T' at x: S_j = int g N_j, S'_j = int dg/dn' N_j,
-! grad S_j = int grad_x g N_j, g = e^(ikR)/(4 pi R).
+! grad S_j = int grad_x g N_j, g = e^(ikR)/(4 pi R) (handbook sec:point).
 !   x far enough (error model, pick_rule): one triangle rule on T'.
 !   Else polar split about the closest point of T' to x, sinh maps along edges and rays.
 
@@ -146,7 +146,7 @@ contains
       lamc = lam
     end if
 
-    ! Target log10 relative error leps for Gauss order nn.
+    ! Target log10 relative error leps for Gauss order nn: a fit, as in pick_rule.
     nn = min(max(n, 2), max_gauss)
     leps = max(-14.5_dp, 5.0_dp - 1.2_dp*real(nn, dp))
     irule = pick_rule(r0/diam, abs(k)*diam, leps)
@@ -538,7 +538,8 @@ contains
 
 !=========================================================================================
 ! nv(j) = N_j(b) = R_i1(b(1)) R_i2(b(2)) R_i3(b(3)), (i1, i2, i3) = abc(:, j),
-! R_i(t) = prod_{l=1..i} (p t - l + 1)/l.
+! R_i(t) = prod_{l=1..i} (p t - l + 1)/l.  Own form of pm_shape_eval: other rounding, do
+! not merge.
 
   pure subroutine shape_vals(p, m, abc, b, nv)
     implicit none
@@ -569,7 +570,7 @@ contains
 
 
 !=========================================================================================
-! cf(j, e) = coefficient of u**e in N_j(b0 + u db).
+! cf(j, e) = coefficient of u**e in N_j(b0 + u db), rounded as shape_vals.
 
   pure subroutine ray_coef(p, m, abc, b0, db, cf)
     implicit none

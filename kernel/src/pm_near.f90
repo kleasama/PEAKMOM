@@ -1,8 +1,8 @@
 ! Near pairs (no shared vertex, distance < far_ratio diam): A, C over T = pt and B over
-! an edge of T, against potentials of T' = ps.
+! an edge of T, against potentials of T' = ps (handbook sec:near).
 !   Potential at x: e^(ikR)/R expanded in even powers of ikR (S to the sixth, S' to the
-!     eighth); those terms in closed form (pm_static), the smooth remainder by a rule on
-!     T'.
+!     eighth; eq:exta, eq:extc); those terms in closed form (pm_static), the smooth
+!     remainder by a rule on T'.
 !   Outer rule on T: collapsed from the vertex farthest from T', sinh panels about the
 !     closest approaches to T', its edges and its vertices.  Split pair (split_order):
 !     closed forms only; the remainder has its own smooth rule on T, of the degree of
@@ -43,7 +43,11 @@ module pm_near
   integer, parameter :: rstrip = 32
   real(dp), parameter :: active_ratio = 0.5_dp
   real(dp), parameter :: min_width = 1.0e-15_dp
-! Static-series cancellation cancel_eps; thin T' judged at thin_tol.
+! Ray through a point at collapsed coordinate u: only if u > ray_u (v is not defined at
+! the apex); the width in v grows as 1/u, at most to 1/wide_u.
+  real(dp), parameter :: ray_u = 1.0e-6_dp
+  real(dp), parameter :: wide_u = 0.1_dp
+! Static-series cancellation cancel_eps; thin T' above thin_tol/10 (shape_cond).
   real(dp), parameter :: cancel_eps = 1.0e-15_dp
   real(dp), parameter :: thin_tol = 1.0e-8_dp
 ! Ray dl >= ray_far of its length from x: Gauss-Legendre, ceiling(mmax/2 + ray_exp/
@@ -141,18 +145,18 @@ contains
     do l = 1, 3
       call seg_tri_at(ps(:, l), ps(:, mod(l, 3) + 1), pt, xc, d)
       call pm_near_collapsed(xc - a0, eb, ec, cx%nt, u, v)
-      if (u.gt.1.0e-6_dp) call pm_near_center(lv, v, d/(max(u, 0.1_dp)*el))
+      if (u.gt.ray_u) call pm_near_center(lv, v, d/(max(u, wide_u)*el))
       call pt_seg_at(a0, ps(:, l), ps(:, mod(l, 3) + 1), xc, d)
       call pm_near_collapsed(xc - a0, eb, ec, cx%nt, u, v)
-      if (u.gt.1.0e-6_dp) call pm_near_center(lv, v, d/(max(u, 0.1_dp)*el))
+      if (u.gt.ray_u) call pm_near_center(lv, v, d/(max(u, wide_u)*el))
       call seg_seg_at(pt(:, ib), pt(:, ic), ps(:, l), ps(:, mod(l, 3) + 1), v, t, d)
       call pm_near_center(lv, v, d/el)
       call pt_seg_at(ps(:, l), pt(:, ib), pt(:, ic), xc, d)
       call pm_near_center(lv, dot_product(xc - pt(:, ib), ec - eb)/(el*el), d/el)
       d = dot_product(ps(:, l) - a0, cx%nt)
       call pm_near_collapsed(ps(:, l) - d*cx%nt - a0, eb, ec, cx%nt, u, v)
-      if (u.gt.1.0e-6_dp .and. u.lt.1 .and. v.gt.0 .and. v.lt.1) then
-        call pm_near_center(lv, v, abs(d)/(max(u, 0.1_dp)*el))
+      if (u.gt.ray_u .and. u.lt.1 .and. v.gt.0 .and. v.lt.1) then
+        call pm_near_center(lv, v, abs(d)/(max(u, wide_u)*el))
       end if
     end do
     ! Each rule in chunks of whole sub-intervals that fit (iv1, iu1: next).
@@ -574,7 +578,8 @@ contains
 ! Closed-form part of the moments over points x(1:npt, :) of T, nq(i, a) = w_a N_i(x_a):
 ! acc(i, j, 1:2) += sum_a nq(i, a) S_j(x_a), acc(i, j, 3:4) += sum_a nq(i, a) S'_j(x_a)
 ! (want_c; real, imaginary part), S_j = int_T' g N_j, S'_j = int_T' dg/dn' N_j: terms
-! 1/R .. R^5 and w/R^3 .. w R^5 (w = (x - y).n') of the even powers of ikR; f: extracted.
+! 1/R .. R^5 and w/R^3 .. w R^5 (w = (x - y).n') of the even powers of ikR (eq:sj,
+! eq:spj); f: extracted.
 
   pure subroutine static_part(cx, npt, x, nq, f, acc)
     implicit none
@@ -788,7 +793,7 @@ contains
     call pm_near_center(lv, 1.0_dp, dd/el)
     xp = x - w*cx%ns
     call pm_near_collapsed(xp - c, eb, ec, cx%ns, ux, vx)
-    if (ux.gt.1.0e-6_dp .and. vx.gt.0 .and. vx.lt.1) then
+    if (ux.gt.ray_u .and. vx.gt.0 .and. vx.lt.1) then
       pv = c + (1 - vx)*eb + vx*ec
       call pt_seg_at(x, c, pv, xc, dd)
       rate = norm2(cross3(e, pv - c))/norm2(pv - c)*min(ux, 1.0_dp)
@@ -905,7 +910,8 @@ contains
 
 !=========================================================================================
 ! Order-p shapes along ray v as polynomials cf(a, j) u^a: local barycentrics 1 - u,
-! (1 - v) u, v u at ia, ib, ic, nodal products of pm_shapes.
+! (1 - v) u, v u at ia, ib, ic, nodal products of pm_shapes (other rounding, do not
+! merge).
 
   pure subroutine ray_shapes(p, m, abc, ia, ib, ic, v, cf)
     implicit none
