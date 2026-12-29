@@ -11,7 +11,8 @@ program test_operators
   use pm_geom, only: cross3, tri_diam, tri_dist, tri_normal
   use pm_api, only: peakmom_eval_tested_pair
   use pm_compose, only: pm_family, pm_family_rwg
-  use test_common, only: bound, vt, vs, k, partner, check, blocks, tri, run_checks
+  use test_common, only: check, check_lt, check_eq, rel, bound, vt, vs, k, partner, &
+       blocks, tri, run_checks
 
   implicit none
 
@@ -47,8 +48,8 @@ contains
       ! (1e-9); the RWG functions of vs as caller tables.
       i = merge(32, 0, name.eq.'far_direct32')
       st = blocks(vt, vs, (3.0_dp, 0.0_dp), 1, 1, 15, i, z, r4)
-      if (name(1:3).eq.'far') then
-        call check(st.eq.0, 'far tested pair ok')
+      if (name.ne.'tables_rwg') then
+        call check_eq(st, 0, 'far tested pair ok')
         call direct(vt, vs, k, z(:, :, 1), z(:, :, 2), z(:, :, 3), z(:, :, 4), &
              merge(1.0e-9_dp, bound, i.eq.32))
       else
@@ -59,8 +60,8 @@ contains
         st = peakmom_eval_tested_pair(vt, vs, k, 0.0_dp, 1, 0, 1, 3, 3, c_null_ptr, &
              c_null_ptr, c_null_ptr, c_loc(fk), c_loc(df), c_loc(dn), 1, 0, c_loc(a), &
              c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr)
-        call check(st.eq.0 .and. maxval(abs(a - z(:, :, 1))).le. &
-             1.0e-15_dp*maxval(abs(z(:, :, 1))), 'tables path equals built-in RWG')
+        call check_lt([abs(a - z(:, :, 1))], 1.0e-15_dp*maxval(abs(z(:, :, 1))), &
+             'tables path equals built-in RWG', st)
       end if
     case ('threshold_below', 'threshold_above')
       ! A copy of vt at a normal offset 1e-4 below or above the far ratio (the distance is
@@ -71,9 +72,9 @@ contains
       t = tri_dist(tri(vt), tri(vc))
       st = blocks(vt, vc, (3.0_dp, 0.0_dp), 1, 1, 15, 0, z, r4)
       st2 = blocks(vt, vc, (3.0_dp, 0.0_dp), 1, 1, 15, 32, z2, r4b)
-      call check(st.eq.0 .and. st2.eq.0 .and. abs(t - d).le.1.0e-12_dp .and. &
-           maxval(abs(z - z2)).le.bound*maxval(abs(z2(:, :, 1))), &
-           'pair at the far ratio '//name(11:)//': both routes agree with order 32')
+      call check_lt([abs(z - z2)], bound*maxval(abs(z2(:, :, 1))), 'pair at the far '// &
+           'ratio '//name(11:)//': both routes agree with order 32', st + st2, &
+           abs(t - d).lt.1.0e-12_dp)
     case ('edge_nl_nk_order32', 'near_nl_nk_order32')
       ! nL and nK of a common-edge pair and of a near pair, composed from the edge moments
       ! of the default orders, against order 32.
@@ -82,12 +83,10 @@ contains
       r4b = 1
       st = blocks(vt, vc, (2.4_dp, 0.0_dp), 1, 1, 10, 0, z, r4)
       st2 = blocks(vt, vc, (2.4_dp, 0.0_dp), 1, 1, 10, 32, z2, r4b)
-      call check(st.eq.0 .and. st2.eq.0 .and. &
-           maxval(abs(z(:, :, 2) - z2(:, :, 2))).le.bound*maxval(abs(z2(:, :, 2))) .and. &
-           maxval(abs(z(:, :, 4) - z2(:, :, 4))).le.bound*maxval(abs(z2(:, :, 4))) .and. &
-           all(r4(:, :, 2).eq.0) .and. all(r4b(:, :, 2).eq.0), &
-           trim(merge('common edge', 'near pair  ', name(1:4).eq.'edge'))// &
-           ': nL and nK of the default orders agree with order 32')
+      call check_lt([rel([z(:, :, 2)], [z2(:, :, 2)]), &
+           rel([z(:, :, 4)], [z2(:, :, 4)])], bound, name(1:4)//' pair: nL and nK of '// &
+           'the default orders agree with order 32', st + st2, &
+           all(r4(:, :, 2).eq.0) .and. all(r4b(:, :, 2).eq.0))
     case ('k_cap_source')
       ! K tested on a well-shaped triangle with a cap of height 3e-5 as the source: the
       ! edge terms of the composed block cancel by the aspect ratio, so the block is
@@ -100,9 +99,9 @@ contains
            -0.20595924310860561_dp, 0.43378889876909971_dp, 0.20492389473352335_dp]
       st = blocks(vc, vj1, (6.0_dp, 0.0_dp), 1, 1, 5, 0, z, r4)
       st2 = blocks(vc, vj1, (6.0_dp, 0.0_dp), 1, 1, 5, 32, z2, r4b)
-      call check(st.eq.0 .and. st2.eq.0 .and. maxval(abs(z(:, :, 3) - z2(:, :, 3))).le. &
-           bound*maxval(abs(z2(:, :, 1))), &
-           'K of a near pair with a cap source: the default orders within 1e-6 of L')
+      call check_lt([abs(z(:, :, 3) - z2(:, :, 3))], bound*maxval(abs(z2(:, :, 1))), &
+           'K of a near pair with a cap source: the default orders within 1e-6 of L', &
+           st + st2)
     case ('alone')
       call alone('near')
       call alone('far')
@@ -138,9 +137,9 @@ contains
       z1 = 7
       ok = blocks(vt, partner(c), (3.0_dp, 0.0_dp), 2, 1, 2**(op - 1), 0, z1, r).eq.0 &
            .and. ok
-      call check(ok .and. st.eq.0 .and. maxval(abs(z1(:, :, op) - z(:, :, op))).le. &
-           1.0e-13_dp*maxval(abs(z(:, :, op))), &
-           c//' pair, one operator alone: '//'L nLK nK'(2*op - 1:2*op))
+      call check_lt([abs(z1(:, :, op) - z(:, :, op))], &
+           1.0e-13_dp*maxval(abs(z(:, :, op))), c//' pair, one operator alone: '// &
+           'L nLK nK'(2*op - 1:2*op), st, ok)
     end do
 
 ! Finished
@@ -215,14 +214,10 @@ contains
         end do
       end do
     end do
-    call check(maxval(abs(zl - dl)).le.tol*maxval(abs(dl)), &
-         'L  vs direct integration')
-    call check(maxval(abs(znl - dnl)).le.tol*maxval(abs(dnl)), &
-         'nL vs direct integration')
-    call check(maxval(abs(zk - dk)).le.tol*maxval(abs(dk)), &
-         'K  vs direct integration')
-    call check(maxval(abs(znk - dnk)).le.tol*maxval(abs(dnk)), &
-         'nK vs direct integration')
+    call check_lt([abs(zl - dl)], tol*maxval(abs(dl)), 'L  vs direct integration')
+    call check_lt([abs(znl - dnl)], tol*maxval(abs(dnl)), 'nL vs direct integration')
+    call check_lt([abs(zk - dk)], tol*maxval(abs(dk)), 'K  vs direct integration')
+    call check_lt([abs(znk - dnk)], tol*maxval(abs(dnk)), 'nK vs direct integration')
 
 ! Finished
     return

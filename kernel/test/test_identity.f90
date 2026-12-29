@@ -14,7 +14,8 @@ program test_identity
   use pm_geom, only: cross3, tri_normal
   use pm_moments, only: pm_mom_point, pm_mom_pw
   use pm_quadrature, only: pm_gauss_1d
-  use test_common, only: vt, nodes, check, tri, blocks, moments, opts, area, run_checks
+  use test_common, only: check, check_lt, vt, nodes, tri, blocks, moments, opts, area, &
+       run_checks
 
   implicit none
 
@@ -110,9 +111,9 @@ contains
         e = max(e, maxval(abs(g - merge([-1.0_dp, h(1)], [0.0_dp, 0.0_dp], &
              sum(abs(x(:, i))).lt.1))/sc))
       end do
-      call check(ok .and. e.le.bounds(io), 'octahedron, order '//achar(48 + p)// &
+      call check_lt(e, bounds(io), 'octahedron, order '//achar(48 + p)// &
            ': sum of S'' and the representation of a harmonic u inside and outside, '// &
-           'order '//trim(merge('default', '32     ', io.eq.1)))
+           'order '//trim(merge('default', '32     ', io.eq.1)), also=ok)
     end do
 
 ! Finished
@@ -165,9 +166,9 @@ contains
         if (p.eq.1) e = max(e, maxval(abs(g(1:3, 2) - area(f(:, l))/24* &
              (sum(matmul(cu, y)) + matmul(cu, y)))/sc(1:3, 2)))
       end do
-      call check(ok .and. e.le.bounds(io), 'octahedron, order '//achar(48 + p)// &
+      call check_lt(e, bounds(io), 'octahedron, order '//achar(48 + p)// &
            ': the double-layer moments of each face over the closed surface, order '// &
-           trim(merge('default', '32     ', io.eq.1)))
+           trim(merge('default', '32     ', io.eq.1)), also=ok)
     end do
 
 ! Finished
@@ -214,9 +215,9 @@ contains
         r = arcioni(v)
         e = max(e, abs(z(1) - r(1))/r(1), maxval(abs(z(2:) - r(2:)))/maxval(abs(r(2:))))
       end do
-      call check(ok .and. e.le.bounds(io), 'static self pairs against the closed '// &
-           'forms of Arcioni, Bressan and Perregrini, order '// &
-           trim(merge('default', '32     ', io.eq.1)))
+      call check_lt(e, bounds(io), 'static self pairs against the closed forms of '// &
+           'Arcioni, Bressan and Perregrini, order '// &
+           trim(merge('default', '32     ', io.eq.1)), also=ok)
     end do
 
 ! Finished
@@ -267,8 +268,8 @@ contains
              maxval(abs(r(:, :, 1) - sg*gm(:, perm, 2))), maxval(abs(z(:, :, 3:4))))
       end do
     end do
-    call check(ok .and. e.le.1.0e-12_dp*maxval(abs(gm(:, :, 1))), &
-         'self pair: identity terms the RWG Gram matrix, K and nK zero')
+    call check_lt(e, 1.0e-12_dp*maxval(abs(gm(:, :, 1))), &
+         'self pair: identity terms the RWG Gram matrix, K and nK zero', also=ok)
 
 ! Finished
     return
@@ -301,9 +302,9 @@ contains
         ok = ok .and. st.eq.0
         e = max(e, maxval(abs(pw(1:m, :) - spread(area(vt)*shape_integrals(p), 2, 2))))
       end do
-      call check(ok .and. e.le.bounds(io)*area(vt), 'plane-wave moments at k = 0: '// &
-           'the integrals of the shapes of orders 1 to 3, order '// &
-           trim(merge('default', '32     ', io.eq.1)))
+      call check_lt(e, bounds(io)*area(vt), 'plane-wave moments at k = 0: the '// &
+           'integrals of the shapes of orders 1 to 3, order '// &
+           trim(merge('default', '32     ', io.eq.1)), also=ok)
     end do
 
 ! Finished
@@ -350,8 +351,8 @@ contains
           e = max(e, maxval(abs(pw(1:m, :) - w(1:m, :)))/maxval(abs(w(1:m, :))))
         end do
       end do
-      call check(ok .and. e.le.bounds(io), 'plane-wave moments of orders 1 to 3 '// &
-           'against a product rule, order '//trim(merge('default', '32     ', io.eq.1)))
+      call check_lt(e, bounds(io), 'plane-wave moments of orders 1 to 3 against a '// &
+           'product rule, order '//trim(merge('default', '32     ', io.eq.1)), also=ok)
     end do
 
 ! Finished
