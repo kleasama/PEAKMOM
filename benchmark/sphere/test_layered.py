@@ -323,7 +323,6 @@ class Benchmark(unittest.TestCase):
             la.LayeredSphere(dict(sources=[dict(type='dipole', kind='e', rho=0.3, phi=0, p=[0, 0, 1])]))
 
 
-
 class Forms(unittest.TestCase):
     """Forms with no other exact gate: unit sphere, k0 1.3, curved p = 2, level 1, against the series."""
     k0 = 1.3
@@ -379,21 +378,24 @@ class Forms(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
 class Report(unittest.TestCase):
-    """--report of the sphere scripts: figures and numbers in the LaTeX source."""
+    """--report of the sphere scripts: figures, and the numbers of --json in the LaTeX source."""
 
     def source(self, main, args, figures):
-        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out:
-            main([*args, '--report', os.path.join(d, 'r')])
-            with open(os.path.join(d, 'r_tex', 'report.tex')) as f:
-                s = f.read()
+        """(LaTeX source, runs of the JSON result)."""
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            js = os.path.join(d, 'r.json')
+            main([*args, '--report', os.path.join(d, 'r'), '--json', js])
+            with open(os.path.join(d, 'r_tex', 'report.tex')) as f, open(js) as g:
+                s, runs = f.read(), json.load(g)['runs']
         self.assertEqual(s.count('includegraphics'), figures)
-        return s, out.getvalue()
+        return s, runs
 
     def test_layered(self):
-        s, out = self.source(la.main, ['--levels', '0', '--geo', 'flat,curved'], 5)
-        for g in ('flat', 'curved'):
-            N, far = re.search(rf'\| {g} \|.*?\| (\d+) \| (\S+) \|', out).groups()
-            self.assertIn(f'{g} & 1 & pec & CFIE & {N} & {rp.tex(far)} &', s)
+        s, runs = self.source(la.main, ['--levels', '0', '--geo', 'flat,curved'], 5)
+        self.assertEqual([r['geo'] for r in runs], ['flat', 'curved'])
+        for r in runs:
+            far = rp.tex(f"{r['far']:.2e}")
+            self.assertIn(f"{r['geo']} & 1 & pec & CFIE & {r['N']} & {far} &", s)
 
     def test_one_series(self):
         """The runs of one command share one series; each error equals that of a run with its own series."""
@@ -411,13 +413,13 @@ class Report(unittest.TestCase):
 
     def test_unconverged(self):
         """Dipole in a thin layer: grid points without a converged series are nan, not plotted as exact."""
-        import wizard as wz
+        import layered_plots as lp
         ls = la.LayeredSphere(dict(la.DEFAULT, geo='curved', layers=[dict(r=1.0, eps=2.5, level=1),
                                                                   dict(r=0.94, material='pec', level=1)],
                                    sources=[dict(type='dipole', kind='e', rho=0.97, phi=0, p=[0, 0, 1])]))
         m, x, _ = ls.solve()
         self.assertEqual(m.region([[0.97, 0, 0]])[0], 1)
-        v = wz.views(ls, m, x, 21)
+        v = lp.views(ls, m, x, 21)
         r = np.hypot(*np.meshgrid(v['u'], v['v']))
         lost = np.isnan(v['Er'])
         self.assertTrue(lost.any() and not lost.all())
@@ -426,30 +428,29 @@ class Report(unittest.TestCase):
 
     def test_icosphere_report(self):
         """Mesh and current, RCS, run times; phase in the caption."""
-        s, out = self.source(ico.main, ['--level', '1', '--p', '2', '--phase', '90'], 3)
+        s, (r,) = self.source(ico.main, ['--level', '1', '--p', '2', '--phase', '90'], 3)
         self.assertIn(r'(L1 p2 L\textbar{}nK); $\omega t = 90^\circ$', s)
-        self.assertIn(rp.tex(out.split('|')[-4].strip()), s)
+        self.assertIn(rp.tex(f"{r['far']:.2e}"), s)
 
     def test_octants(self):
         """Equal media: Mie error; two media: no reference."""
-        s, out = self.source(oc.main, ['--level', '1'], 3)
-        self.assertIn(rp.tex(f"{float(out.split('|')[-4]):.1e}"), s)
+        s, (r,) = self.source(oc.main, ['--level', '1'], 3)
+        self.assertIn(r'\key{%s}{far error against Mie}' % rp.tex(f"{r['far']:.1e}"), s)
         s = self.source(oc.main, ['--level', '1', '--eps', *'22222223'], 3)[0]
         self.assertIn(r'\key{{-}}{far error against Mie}', s)
 
     def test_junction(self):
-        s, out = self.source(ju.main, ['--level', '1', '--uncut'], 3)
-        far, (m, e) = float(out.split('|')[-5]), re.search(
-            r'\\key\{(\S+?)\$\\cdot10\^\{(-\d+)\}\$\}\{far error\}', s).groups()
-        self.assertAlmostEqual(float(m)*10**int(e)/far, 1, delta=0.03)
+        s, (r,) = self.source(ju.main, ['--level', '1', '--uncut'], 3)
+        self.assertIn(r'\key{%s}{far error}' % rp.tex(f"{r['far']:.1e}"), s)
 
     def test_icosphere(self):
-        s, out = self.source(ico.main, ['--level', '1', '--form', 'L,L|nK'], 3)
+        s, runs = self.source(ico.main, ['--level', '1', '--form', 'L,L|nK'], 3)
         self.assertIn('solve [Gflop/s]', s)
         gm = self.source(ico.main, ['--level', '0', '--solver', 'gmres'], 3)[0]
         self.assertRegex(gm, r'L0 p1 L.*nK, \d+ iterations & 30 .* & \{-\}\\\\')           # no LU rate
-        for q in re.findall(r'\| 1 \| 1 \| (\S+) \| (\d+) \|', out):
-            self.assertIn(f'L1 p1 {rp.tex(q[0])} & {q[1]} &', s)
+        self.assertEqual([r['form'] for r in runs], ['L', 'L|nK'])
+        for r in runs:
+            self.assertIn(f"L1 p1 {rp.tex(r['form'])} & {r['N']} &", s)
 
 
 class Junction(unittest.TestCase):

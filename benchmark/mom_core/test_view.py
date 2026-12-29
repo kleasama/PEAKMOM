@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from testlib import P, T, UNIT     # first: skip, paths
+from testlib import P, T, UNIT, model_of     # first: skip, paths
 import engine as en
 import model as mo
 import view
@@ -25,9 +25,9 @@ class View(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
     def test_draw(self):
         from matplotlib.figure import Figure
-        m = mo.Model(1.0, [(1, 1), (2, 1)])
-        m.add(en.flat(P, T, 1), mo.Face('PEN', 0, 1))
-        m.add(en.flat(0.5*P, T, 1), mo.Face('PEC', 1, -1))
+        m = model_of(1.0, [(1, 1), (2, 1)],
+                     (en.flat(P, T, 1), mo.Face('PEN', 0, 1)),
+                     (en.flat(0.5*P, T, 1), mo.Face('PEC', 1, -1)))
         ax = Figure().add_subplot(projection='3d')
         self.assertEqual(view.draw(ax, m), [len(T)]*2)
         half = view.draw(ax, m, cut=(0, -1, 0), legend=False)
@@ -36,8 +36,7 @@ class View(unittest.TestCase):
         up = P[T].mean(1)[:, 2] > 0
         self.assertEqual(view.draw(ax, [(S, 'top', up), (S, 'rest', ~up)]), [up.sum(), (~up).sum()])
         self.assertEqual(view.draw(ax, [(S, 'top', up), (S, 'rest', ~up)], cut=(0, 0, 1)), [0, (~up).sum()])
-        m = mo.Model(1.0, [(1, 1), (2, 1)])
-        m.add(S, [mo.Face('PEN', 0, 1), mo.Face('PEC', 0, 1)], up.astype(int))
+        m = model_of(1.0, [(1, 1), (2, 1)], (S, [mo.Face('PEN', 0, 1), mo.Face('PEC', 0, 1)], up.astype(int)))
         self.assertEqual(view.draw(ax, m), [(~up).sum(), up.sum()])
 
 

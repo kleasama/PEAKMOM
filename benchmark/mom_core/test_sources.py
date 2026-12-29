@@ -5,7 +5,7 @@ import unittest.mock
 
 import numpy as np
 
-from testlib import P, PW, RH, T, UNIT, graded, rel, solve     # first: skip, paths
+from testlib import P, PW, RH, T, UNIT, graded, model_of, rel, solve     # first: skip, paths
 import core
 import engine as en
 import model as mo
@@ -50,13 +50,11 @@ class DipoleNx(unittest.TestCase):
         for S, tol in ((en.flat(P, T, 1), 1e-7), (en.flat(P, T, 2), 1e-7), (en.curved(P, T, 2, UNIT), 1e-7)):
             for kind, face in (('m', 'PEC'), ('e', 'PMC')):
                 for r0 in ([0.9, 1.1, 0.8], [0.7, 0.6, 0.55]):
-                    m = mo.Model(1.3, [(1.5, 1.2)])
-                    m.add(S, mo.Face(face, 0, -1, 'CFIE', 0.3))
+                    m = model_of(1.3, [(1.5, 1.2)], (S, mo.Face(face, 0, -1, 'CFIE', 0.3)))
                     src = mo.Dipole(r0, [1, 0, 1], kind, 1.0, region=0)
                     self.assertLess(rel(m.rhs([src]), quad_rhs(m, src, 80)), tol, (S.curved, S.p, kind, r0))
         src = [mo.Dipole([0.9, 1.1, 0.8], [1, 0, 1], 'm', 1.0, region=0)]
-        m = mo.Model(1.3, [(1, 1)])
-        m.add(en.curved(P, T, 2, UNIT), mo.Face('PEC', 0, -1, 'MFIE'))
+        m = model_of(1.3, [(1, 1)], (en.curved(P, T, 2, UNIT), mo.Face('PEC', 0, -1, 'MFIE')))
         self.assertLess(rel(solve(m, src)[1], se.Layered(1.3, [1.0], [(1, 1)], 'pec', src).far(RH)), 3e-3)
 
     def test_near(self):
@@ -72,8 +70,7 @@ class DipoleNx(unittest.TestCase):
             x0 = mid((0.6*a + 0.4*b)[None])[0] if curved else 0.6*a + 0.4*b
             up = UNIT((x0/ax**2)[None])[0]*np.linalg.norm(b - a)
             for kind, face in (('m', 'PEC'), ('e', 'PMC')):
-                m = mo.Model(1.7, [(1, 1)])
-                m.add(S, mo.Face(face, 0, -1, 'MFIE'))
+                m = model_of(1.7, [(1, 1)], (S, mo.Face(face, 0, -1, 'MFIE')))
                 m.build()
                 for d in (0.1, 0.01):
                     dp = mo.Dipole(x0 + d*up, [1, 0.5, -0.3], kind, region=0)
@@ -92,8 +89,7 @@ class Sources(unittest.TestCase):
     def model(self, curved, p, level=1):
         Pl, Tl = icosphere(level)
         S = en.curved(Pl, Tl, p, UNIT) if curved else en.flat(Pl, Tl, p)
-        m = mo.Model(2.0, [(1, 1), (2.5, 1)])
-        m.add(S, mo.Face('PEN', 0, 1))
+        m = model_of(2.0, [(1, 1), (2.5, 1)], (S, mo.Face('PEN', 0, 1)))
         return m
 
     def test_frame(self):
@@ -125,8 +121,7 @@ class Sources(unittest.TestCase):
         """Field equals PlaneWave on n x rows too (PEC, PMC CFIE), exterior (2, 1.5): the tested E and H take the
         impedance of the medium (1e-12; ETA0 in its place: 0.11)."""
         for kind in ('PEC', 'PMC'):
-            m = mo.Model(1.3, [(2, 1.5)])
-            m.add(en.flat(P, T, 1), mo.Face(kind, 0, -1, 'CFIE', 0.3))
+            m = model_of(1.3, [(2, 1.5)], (en.flat(P, T, 1), mo.Face(kind, 0, -1, 'CFIE', 0.3)))
             b0 = m.rhs([PW])
             b1 = m.rhs([mo.Field(lambda x: PW.field(m.k[0], m.eta[0], x))])
             self.assertLess(np.abs(b1 - b0).max(), 1e-12*np.abs(b0).max(), kind)
@@ -136,8 +131,7 @@ class Sources(unittest.TestCase):
         that of both passes, plane wave, dipole and field."""
         dp = mo.Dipole([[0, 0, 2.0], [1.5, 0, 0]], [[1, 0, 0], [0, 1j, 0]], region=0)
         for ie, want in (('EFIE', [False]), ('MFIE', [True]), ('CFIE', [False, True])):
-            m = mo.Model(1.3, [(2, 1.5)])
-            m.add(en.flat(P, T, 1), mo.Face('PEC', 0, -1, ie))
+            m = model_of(1.3, [(2, 1.5)], (en.flat(P, T, 1), mo.Face('PEC', 0, -1, ie)))
             m.build()
             self.assertEqual(m._passes(0), want)
             for src in (PW, dp, mo.Field(lambda x, m=m: PW.field(m.k[0], m.eta[0], x))):
@@ -149,33 +143,40 @@ class Sources(unittest.TestCase):
                     self.assertTrue(b.any() and np.array_equal(b, m.rhs([src])), (ie, src))
 
     def test_set(self):
-        """An element set equals the sum of its single dipoles (rhs and field); its region comes from the
-        points; points in two regions, a region off the model or a wrong kind or shape are refused."""
+        """An element set equals the sum of its single dipoles (rhs and field); its region comes from the points, and
+        its field is 0 in another region."""
         m = self.model(False, 1)
         r0, p = [[0.1, 0.2, 0.3], [-0.2, 0.1, 0.0]], [[0, 1, 1j], [1, 0, 0]]
-        one = [mo.Dipole(r, q, 'e', 0.7) for r, q in zip(r0, p)]
-        dp = mo.Dipole(r0, p, 'e', 0.7)
+        one, dp = [mo.Dipole(r, q, 'e', 0.7) for r, q in zip(r0, p)], mo.Dipole(r0, p, 'e', 0.7)
         b = m.rhs([dp])
         self.assertLess(np.abs(b - m.rhs(one)).max(), 1e-15*np.abs(b).max())
         self.assertEqual(m._where(dp), 1)
-        pts = 2.0*UNIT(RH[:4])
-        E, H = m.fields(np.zeros(m.N), pts, 0, [dp])
-        np.testing.assert_array_equal(E, 0)                                  # region 1 source: not in region 0
-        E, H = m.fields(np.zeros(m.N), 0.3*UNIT(RH[:4]), 1, [dp])
-        E1 = sum(d.field(m.k[1], m.eta[1], 0.3*UNIT(RH[:4]))[0] for d in one)
+        np.testing.assert_array_equal(m.fields(np.zeros(m.N), 2.0*UNIT(RH[:4]), 0, [dp])[0], 0)
+        pts = 0.3*UNIT(RH[:4])
+        E, E1 = m.fields(np.zeros(m.N), pts, 1, [dp])[0], sum(d.field(m.k[1], m.eta[1], pts)[0] for d in one)
         self.assertLess(np.abs(E - E1).max(), 1e-14*np.abs(E1).max())
+
+    def test_far_scattered(self):
+        """The far field holds no incident wave."""
+        m = self.model(False, 1)
+        m.build()
+        x = np.ones(m.N)
+        np.testing.assert_array_equal(m.far(x, RH[:3], 0, sources=[PW]), m.far(x, RH[:3], 0))
+
+    def test_refused(self):
+        """Points in two regions; a region off the model; no region and no points; wrong kind or shape.  Source and
+        Port have no default rows."""
+        m = self.model(False, 1)
         for bad in (mo.Dipole([[0, 0, 0], [0, 0, 3.0]], [[1, 0, 0], [1, 0, 0]]),
                     mo.Dipole([0, 0, 0], [1, 0, 0], region=2)):
             with self.assertRaisesRegex(ValueError, 'region'):
                 m.rhs([bad])
-        with self.assertRaisesRegex(ValueError, 'regions'):                   # no region, no points
+        with self.assertRaisesRegex(ValueError, 'regions'):
             m.rhs([mo.PlaneWave([0, 0, 1], [1, 0, 0], None)])
-        with self.assertRaises(NotImplementedError):                         # the protocol has no default rows
+        with self.assertRaises(NotImplementedError):
             m.rhs([mo.Source()])
         with self.assertRaises(NotImplementedError):
             mo.Port()._c(m)
-        x = np.ones(m.N)
-        np.testing.assert_array_equal(m.far(x, RH[:3], 0, sources=[PW]), m.far(x, RH[:3], 0))   # incident: not in far
         with self.assertRaisesRegex(ValueError, 'kind'):
             mo.Dipole([0, 0, 0], [1, 0, 0], 'x')
         with self.assertRaisesRegex(ValueError, 'shape|r0, p'):
@@ -192,11 +193,9 @@ class Sources(unittest.TestCase):
             for x in (m.S.x[0, :3], mid):                                    # vertex, edge mid point
                 with self.assertRaisesRegex(ValueError, 'on a surface'):
                     m.region([[0, 0, 0], x])
-        m = mo.Model(2.0, [(1, 1)])
-        m.add(en.flat(P, T, 1), mo.Face('PEC', 0, -1))
+        m = model_of(2.0, [(1, 1)], (en.flat(P, T, 1), mo.Face('PEC', 0, -1)))
         np.testing.assert_array_equal(m.region(pts), [-1, 0, -1, 0, -1])
-        m = mo.Model(2.0, [(1, 1)])
-        m.add(en.flat(P, T[P[T].mean(1)[:, 2] > 0], 1), mo.Face('PEC', 0, 0))
+        m = model_of(2.0, [(1, 1)], (en.flat(P, T[P[T].mean(1)[:, 2] > 0], 1), mo.Face('PEC', 0, 0)))
         np.testing.assert_array_equal(m.region(pts), 0)
         m = mo.Model(2.0, [(1, 1), (2, 1), (3, 1)])                          # region 2 has no face: no point is in it
         m.add(en.flat(P, T, 1), mo.Face('PEN', 0, 1))
@@ -207,8 +206,7 @@ class Sources(unittest.TestCase):
         region is right; a face with a rim is no region boundary: refused by name."""
         for flip in (False, True):
             S = en.curved(P, T[:, ::-1] if flip else T, 2, UNIT)
-            m = mo.Model(2.0, [(1, 1), (2.5, 1)])
-            m.add(S, mo.Face('PEN', *((1, 0) if flip else (0, 1))))
+            m = model_of(2.0, [(1, 1), (2.5, 1)], (S, mo.Face('PEN', *((1, 0) if flip else (0, 1)))))
             m.build()
             x, _, _, n, _, _ = m._at(np.arange(0, S.nt, 7), np.array([[1/3, 1/3], [0.45, 0.1]]), np.ones(2))
             for d in (0.05, 0.01, 0.003, 1e-4, 1e-8, -1e-8, -1e-4, -0.003, -0.01, -0.05):
@@ -222,8 +220,7 @@ class Sources(unittest.TestCase):
                         self.assertLess(abs(d), 0.006)
                 if abs(d) >= 0.01:
                     self.assertEqual(known, 2*len(x))
-        m = mo.Model(2.0, [(1, 1)])
-        m.add(en.flat(P, T[P[T].mean(1)[:, 2] > 0], 1), mo.Face('PEC', 0, -1))
+        m = model_of(2.0, [(1, 1)], (en.flat(P, T[P[T].mean(1)[:, 2] > 0], 1), mo.Face('PEC', 0, -1)))
         with self.assertRaisesRegex(ValueError, 'not closed'):
             m.region([[0, 0, 3.0]])
 
@@ -254,8 +251,7 @@ class Sources(unittest.TestCase):
         """A Dipole with a region that is not the region of its points is refused in rhs and fields: other side of a
         face, PEC body, on a face.  No check: in the layer of a curved face, beside a face with a rim."""
         def model(S, *face):
-            m = mo.Model(2.0, [(1, 1), (2.5, 1)])
-            m.add(S, mo.Face(*face))
+            m = model_of(2.0, [(1, 1), (2.5, 1)], (S, mo.Face(*face)))
             return m
         flat, curved = en.flat(P, T, 1), en.curved(P, T, 2, UNIT)
         x, p, top = np.array([0.1, 0.2, 0.3]), [1, 0, 0], UNIT(P[T[:1]].mean(1))[0]

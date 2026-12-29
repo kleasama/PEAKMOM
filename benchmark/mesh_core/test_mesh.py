@@ -286,18 +286,18 @@ class Pifa(unittest.TestCase):
         v = m.port(fd)[1]
         self.assertAlmostEqual(np.abs(v).sum(), np.count_nonzero(v), 12)           # curved: Piola flux 1 per edge
         m, (fd,) = cf.gmsh_case(0.06, 1, False).model()
-        self.assertAlmostEqual(np.abs(m.port(fd)[1]).sum(), cf.geo.FEED[1], 12)
+        self.assertAlmostEqual(np.abs(m.port(fd)[1]).sum(), cf.layout.FEED[1], 12)
         names = [F['name'] for F in c.faces]
         g = np.unique(c.T[c.label == names.index('ground')])
-        rad = np.hypot(c.P[g, 0], c.P[g, 2] + cf.geo.RC)
-        self.assertTrue(np.allclose(rad, cf.geo.RC))
-        self.assertTrue(np.allclose(np.hypot(c.mid[c.label == 0][..., 0], c.mid[c.label == 0][..., 2] + cf.geo.RC),
-                                    cf.geo.RC))
+        rad = np.hypot(c.P[g, 0], c.P[g, 2] + cf.layout.RC)
+        self.assertTrue(np.allclose(rad, cf.layout.RC))
+        self.assertTrue(np.allclose(np.hypot(c.mid[c.label == 0][..., 0], c.mid[c.label == 0][..., 2] + cf.layout.RC),
+                                    cf.layout.RC))
         V = c.P[c.T]
         ell = np.linalg.norm(V[:, [1, 2, 0]] - V, axis=2).max(1)
         plate = c.label == names.index('plate')
         self.assertLess(ell[plate].max(), 1.6*0.03)
-        self.assertLess(ell[plate & (V[..., 1].max(1) > cf.geo.PLATE[1]/2 - 1e-9)].max(), 2*0.005)       # rim
+        self.assertLess(ell[plate & (V[..., 1].max(1) > cf.layout.PLATE[1]/2 - 1e-9)].max(), 2*0.005)       # rim
         r = cf.run(0.06, 1, False, mesher='gmsh')
         self.assertLess(abs(r['zin']/(7.44 + 7.77j) - 1), 0.06)
         r = cf.run(0.03, 1, False, mesher='gmsh', edge=0)
