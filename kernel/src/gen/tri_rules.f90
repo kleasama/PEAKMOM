@@ -1,5 +1,7 @@
-! Triangle rule source tables, input of gen_tables.py (expanded into src/pm_tables.f90).
+! Triangle rule source tables, input of gen_tables.py (expanded into pm_tables.f90).
 ! Not compiled; the kernel reads only pm_tables.
+!   orbit_*        written by tri_rules.py refine; copy orbits.inc here
+!   d<n>_*, dun_*  entered by hand: Dunavant (1985)
 
 ! Symmetric interior rules, even degrees 18 to 40 (gen/tri_rules.py).  Degree
 ! 18 + 2(i - 1): orbits orbit_first(i) to orbit_first(i + 1) - 1, orbit_npts(i) points.

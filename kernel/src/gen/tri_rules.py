@@ -1,8 +1,8 @@
-"""Fully symmetric positive interior triangle rules of even degree 18 to 40, as tabled in data/tri_rules.f90.
+"""Fully symmetric positive interior triangle rules of even degree 18 to 40, as tabled in tri_rules.f90.
 
     python tri_rules.py make D [seed ...]   node elimination from the product rule of degree D: rule_D.npz
     python tri_rules.py refine D [D ...]    Newton to machine precision and the Fortran table: orb_D.npz, orbits.inc
-    python tri_rules.py check [D ...]       the table of data/tri_rules.f90 in 50 digits (mpmath); exit 1 on a bad rule
+    python tri_rules.py check [D ...]       the table of tri_rules.f90 in 50 digits (mpmath); exit 1 on a bad rule
 
 make removes orbits from the symmetrized collapsed Gauss product rule one at a time, re-solving the S3-invariant
 moments by damped Gauss-Newton (minimum-norm steps in the orthonormal Koornwinder basis, scaled by the weight and
@@ -337,12 +337,10 @@ def emit(rules, path='orbits.inc'):
         mult += [int(v) for v in m]
         first.append(len(rows) + 1)
         npts.append(int(m.sum()))
-    out = ['! Fully symmetric interior rules of the even degrees 18 to 40 by node elimination',
-           '! (kernel/src/gen/tri_rules.py): the orbits of degree 18 + 2(i - 1) are orbit_first(i) to',
-           '! orbit_first(i + 1) - 1 and their points, orbit_npts(i) weighing 1 in all.  Orbit j has',
-           '! orbit_mult(j) points and the weight orbit_tab(1, j): the centroid, the 3 permutations',
-           '! of (a, (1 - a)/2, (1 - a)/2) or the 6 of (1 - a - b, a, b), a = orbit_tab(2, j) and',
-           '! b = orbit_tab(3, j).']
+    out = ['! Symmetric interior rules, even degrees 18 to 40 (gen/tri_rules.py).  Degree',
+           '! 18 + 2(i - 1): orbits orbit_first(i) to orbit_first(i + 1) - 1, orbit_npts(i) points.',
+           '! Orbit j: orbit_mult(j) points, weight orbit_tab(1, j); centroid, 3 permutations of',
+           '! (a, (1 - a)/2, (1 - a)/2) or 6 of (1 - a - b, a, b); a, b = orbit_tab(2:3, j).']
     out += ints('orbit_first', first, 7) + ints('orbit_npts', npts, 8) + ints('orbit_mult', mult, 26)
     cut = [0, 138, 276, len(rows)]
     for c in range(3):
