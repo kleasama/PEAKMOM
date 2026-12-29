@@ -2,9 +2,10 @@
 
 Cases: uncut (no junction edge: PS, CPS use their own rows), cut (all PEN faces touch non-plain junction edges:
 PS, CPS use the PMCHWT rows, Eq. psmix) and cut with one-region rows (OneRegion: PS, CPS keep their own rows;
-measured only, not a mode of the code).  PNG files and table.json in OUT.
+measured only, not a mode of the code).  PNG files and table.json in OUT
+(default reports/junction_plots).
 
-    python3 sphere/junction_plots.py OUT [--core pec|ibc] [--fast] [--report]    --fast: coarse meshes, grids (test)
+    python3 sphere/junction_plots.py [OUT] [--core pec|ibc] [--fast] [--report]    --fast: coarse meshes, grids (test)
 """
 import argparse
 import json
@@ -294,7 +295,8 @@ def document(R, res, runs, sw, far, maps, level):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('out', help='folder for the PNG files and table.json')
+    ap.add_argument('out', nargs='?', default=os.path.join(HERE, os.pardir, os.pardir, 'reports', 'junction_plots'),
+                    help='folder for the PNG files and table.json; default reports/junction_plots')
     ap.add_argument('--core', default='pec', choices=('pec', 'ibc'))
     ap.add_argument('--fast', action='store_true', help='coarse meshes and grids')
     rp.option(ap, 'junction_plots', phase=True)

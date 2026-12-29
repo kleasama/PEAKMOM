@@ -1,6 +1,11 @@
 """Python gateway: every argument has its effect, constants equal peakmom.h, errors raise; n x f from fh alone."""
+import contextlib
+import io
 import os
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 
 import numpy as np
@@ -155,6 +160,34 @@ class Gateway(unittest.TestCase):
             h = {n: int(v) for n, v in re.findall(r'PEAKMOM_(\w+) = (-?\d+)', f.read())}
         self.assertEqual(h, {n: getattr(pm, n[3:] if n.startswith('OP_') else n) for n in h})
         self.assertEqual(len(h), 14)
+
+    def test_first_call(self):
+        """The Python and C programs of README.md equal those of the handbook and print the stated value."""
+        def read(name):
+            with open(os.path.join(os.path.dirname(HEADER), os.pardir, name), encoding='utf-8') as f:
+                return f.read()
+        readme, book = read('README.md'), read(os.path.join('docs', 'peakmom.tex'))
+        py, c = (re.search(rf'```{x}\n(.*?)```', readme, re.S).group(1) for x in ('python', 'c'))
+        for text in (py.split('#')[0].rstrip(), py.split('\n', 1)[1], c):      # line 1: other comment
+            self.assertIn(text, book)
+        re_im = [float(x) for x in re.search(r'`(-\S+) - (\S+)i`', readme).groups()]
+        want = complex(re_im[0], -re_im[1])
+        self.assertIn(f'${re_im[0]}-{re_im[1]}\\,\\ii$', book)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            exec(py, {})
+        self.assertAlmostEqual(complex(out.getvalue()), want, delta=1e-6)
+        if sys.platform == 'linux':
+            with tempfile.TemporaryDirectory() as d:
+                src, exe = os.path.join(d, 'first.c'), os.path.join(d, 'first')
+                with open(src, 'w') as f:
+                    f.write(c)
+                lib = os.path.realpath(pm.dll_path)
+                subprocess.run(['cc', src, '-I' + os.path.dirname(HEADER), lib, '-Wl,-rpath,' + os.path.dirname(lib),
+                                '-o', exe], check=True)
+                st, a, b = subprocess.run([exe], check=True, capture_output=True, text=True).stdout.split()
+            self.assertEqual(st, '0')
+            self.assertAlmostEqual(complex(float(a), float(b)), want, delta=1e-6)
 
 
 if __name__ == '__main__':

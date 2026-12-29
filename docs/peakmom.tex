@@ -12,7 +12,7 @@
 \newcommand{\ru}{\,$\circlearrowleft_1$}
 \newcommand{\rx}{\,$\circlearrowleft_\ast$}
 \usepackage[hidelinks]{hyperref}
-\lstset{basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,frame=single,
+\lstset{showstringspaces=false,basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,frame=single,
   framerule=0.2pt,breaklines=true,xleftmargin=4pt,aboveskip=4pt,belowskip=4pt}
 \newcommand{\code}[1]{\texttt{#1}}
 \newcommand{\dd}{\,\mathrm{d}}
@@ -40,7 +40,8 @@
 
 \begin{document}
 \begin{center}
-{\LARGE\bfseries PEAKMOM 1.1}\\[4pt] {\large Method-of-Moments integrals for flat and curved triangles}\\[4pt] Klearchos Samaras
+{\LARGE\bfseries PEAKMOM 1.1}\\[4pt] {\large Method-of-Moments integrals for flat and curved triangles}\\[4pt] Klearchos Samaras\\[2pt]
+{\small BSD 3-Clause, \copyright\ 2026 Klearchos Samaras; \code{github.com/kleasama/PEAKMOM}}
 \end{center}
 \makeatletter
 \section*{Contents}
@@ -50,7 +51,7 @@
 %======================================================================================
 \chapter{Overview}
 \label{ch:what}
-PEAKMOM is a C-ABI library (Fortran 2018, one C file, no dependencies). It gives the Galerkin Method-of-Moments integrals over flat triangles (Chapters~\ref{ch:math}--\ref{ch:flow}) and quadratic triangles (Chapter~\ref{ch:curved}): the singular, near-singular and regular Helmholtz double integrals of a pair, the potentials of a triangle at points, and plane-wave moments. The caller keeps mesh, unknowns, assembly and solver (Figure~\ref{fig:overview}).
+PEAKMOM is a C-ABI library (Fortran 2018, no dependencies; C header \code{peakmom.h}). It gives the Galerkin Method-of-Moments integrals over flat triangles (Chapters~\ref{ch:math}--\ref{ch:flow}) and quadratic triangles (Chapter~\ref{ch:curved}): the singular, near-singular and regular Helmholtz double integrals of a pair, the potentials of a triangle at points, and plane-wave moments. The caller keeps mesh, unknowns, assembly and solver (Figure~\ref{fig:overview}).
 \section{Reading guide}
 \label{sec:guide}
 Readers: U library user, S solver author, K kernel developer.
@@ -68,7 +69,7 @@ Readers: U library user, S solver author, K kernel developer.
 \ref{ch:routes} & Pair classes, routes & K & classes, routes, formulas\\
 \ref{ch:orders} & Frozen orders & K & quadrature orders\\
 \ref{ch:flow} & Pipelines & K & data flow, reuse, cost\\
-\ref{ch:curved} & Curved triangles & U K & quadratic triangles\\
+\ref{ch:curved} & Curved triangles & U K & quadratic triangles; steps: \code{docs/tutorial.html}\\
 \ref{ch:accuracy} & Accuracy contract & U K & $10^{-6}$, proof\\
 \ref{ch:source} & Data, source map & K & types, files\\
 \ref{ch:build} & Build, test, validation & K & commands, suites, gates\\
@@ -81,13 +82,13 @@ Readers: U library user, S solver author, K kernel developer.
 \centering
 \begin{tikzpicture}[font=\scriptsize]
 \node[box,text width=27mm,minimum height=58mm,fill=gray!8] (c) at (-0.6,0) {\textbf{Caller}\\[3pt]
-mesh, vertex arrays\\[2pt] unknowns: RWG $=$ two half-RWG\\[2pt] assembly $Z=\mathsf T L\mathsf T^T$\\[2pt]
+mesh, vertex arrays\\[2pt] unknowns: RWG $=$ two half-RWG\\[2pt] assembly $Z=\mathsf P L\mathsf P^T$\\[2pt]
 right-hand side\\[2pt] solver, far field};
 \node[box,text width=40mm,fill=blue!6] (e1) at (6.6,1.8) {\textbf{tested pair}\\ \code{peakmom\_eval\_tested\_pair}};
 \node[box,text width=40mm,fill=blue!6] (e2) at (6.6,0) {\textbf{point potentials}\\ \code{peakmom\_eval\_point\_moments}};
 \node[box,text width=40mm,fill=blue!6] (e3) at (6.6,-1.8) {\textbf{plane-wave moments}\\ \code{peakmom\_eval\_pw\_moments}};
 \node[box,text width=29mm,fill=orange!10] (k) at (12.2,0) {\textbf{inside}\\[2pt] checks\\ classify (Ch.~\ref{ch:routes})\\
-route: touching, near, far\\ frozen orders (Ch.~\ref{ch:orders})\\ moments $A,B,C,D,G$\\ compose blocks};
+route: touching, near, far\\ frozen orders (Ch.~\ref{ch:orders})\\ moments $A,B,C,D,\vc G$\\ compose blocks};
 \node[fit=(e1)(e3)(k),draw,dashed,rounded corners=3pt,inner sep=5pt,label={[font=\footnotesize\bfseries]above:PEAKMOM}] (lib) {};
 \draw[dep] ($(c.east)+(0,1.95)$) -- node[above,font=\tiny]{$T,T',k$, basis, \code{ops}} (e1.west|-0,1.95);
 \draw[dep] (e1.west|-0,1.65) -- node[below,font=\tiny]{$L,nL,K,nK$; $i_4$} ($(c.east)+(0,1.65)$);
@@ -119,9 +120,29 @@ $\kappa_d$ & $|k|\diam_m$ (pair); $|k|\diam T'$ (point, plane wave)\\
 $r$ & distance of the pair over $\diam_m$ (Algorithm~\ref{alg:classify})\\
 $n_{sh}$ & shared vertices, 0 to 3\\
 $p$, $M$ & shape order 1 to 3; $M=(p+1)(p+2)/2$ shapes $N_j$\\
-$A,B,C,D,G$ & moments of a pair (Section~\ref{sec:moments})\\
+$A,B,C,D,\vc G$ & moments of a pair (Section~\ref{sec:moments})\\
+$A$ in $2A$, $\ell_i/2A$ & area of the triangle; $\ell_i$: edge opposite $p_i$\\
 $L,nL,K,nK$ & tested blocks (Table~\ref{tab:ops}); $i_4$: identity term (Section~\ref{sec:jump})\\
 $n$, $D$ & base order (Gauss points per panel); far rule degree (Chapter~\ref{ch:orders})\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Abbreviations.}\label{tab:abbr}
+\begin{tabular}{@{}lp{92mm}l@{}}
+\toprule
+short & words & section\\
+\midrule
+EFIE, MFIE, CFIE & electric, magnetic, combined field integral equation & \ref{sec:form}\\
+PMCHWT & Poggio--Miller--Chang--Harrington--Wu--Tsai equations & \ref{sec:form}\\
+RWG, RT($p$) & Rao--Wilton--Glisson; Raviart--Thomas functions of degree $p$ & \ref{sec:bases}\\
+PEC, PMC, PEN & perfect electric, magnetic conductor; penetrable interface & \ref{sec:model}\\
+IBC, GIBC & impedance, generalised impedance boundary condition & \ref{sec:impedance}\\
+PS, CPS & Poincar\'e--Steklov rows; combined PS rows & \ref{sec:model}\\
+TL & transmission line (layers of a \code{Stack}) & \ref{sec:impedance}\\
+PIFA & planar inverted-F antenna & \ref{sec:pifa}\\
+RCS & radar cross section & \ref{sec:example}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -132,8 +153,9 @@ $n$, $D$ & base order (Gauss points per panel); far rule degree (Chapter~\ref{ch
 \endfirsthead
 \toprule
 \endhead
-Time, Green function & $e^{-\ii\omega t}$; $g(R)=e^{\ii kR}/(4\pi R)$, $R=|\vc x-\vc y|$; $k$ is any complex number. Length unit: the unit of the coordinates; $k$ in its inverse.\\
+Time, Green function & $e^{-\ii\omega t}$; $g(R)=e^{\ii kR}/(4\pi R)$, $R=|\vc x-\vc y|$; $k$ is any complex number; $\mathrm{Im}\,k>0$: loss, $\mathrm{Im}\,k<0$: gain. Length unit: the unit of the coordinates; $k$ in its inverse.\\
 Triangle & Nine doubles $p_1,p_2,p_3$ (vertex by vertex). $\nrm=(p_2-p_1)\times(p_3-p_1)/\|\cdot\|$. Edge $l$ runs from $p_{l+1}$ to $p_{l+2}$ (cyclic; opposite vertex $l$). $\mh_l$: outward in-plane unit normal of edge $l$.\\
+Shared vertex & Equal coordinates, to $10^{-10}\diam_m$. The caller joins the vertices of the mesh. A larger offset is a gap: the pair is near, with no message (curved, to $10^{-6}\diam_m$: status 2).\\
 Shape nodes & Vertices; then the interior nodes of edge $l=1,2,3$ from $p_{l+1}$ to $p_{l+2}$; then interior nodes.\\
 Arrays & Column-major. Complex values: \code{double \_Complex}. A block $X(i,j)$ is
 \code{x[i + nbf\_t*j]}.\\
@@ -202,7 +224,7 @@ S_j(\vc x)&=\int_{T'}g\,N_j\dd S', \quad S'_j=\int_{T'}\partial_{n'}g\,N_j\dd S'
 \nabla S_j&=\int_{T'}\nabla g\,N_j\dd S', \qquad
 P_j(\hat{\vc d})=\int_{T'}N_j\,e^{\ii k\hat{\vc d}\cdot\vc y}\dd S'.
 \end{align}
-$e_l$ is edge $l$ of $T$ and $e'_l$ edge $l$ of $T'$ (arc length). For $\vc x$ on $T'$: $S'_j=0$ and $\nabla S_j$ is the tangential principal value (finite part of the polar form about $\vc x$). On an edge of $T'$ the value of one triangle is this finite part; the values of the two coplanar triangles at the edge add to the principal value, but on a fold (a crease) $\nabla S$ has no finite value. For far pairs the library uses $G_{ij}=\int_T N_i\int_{T'}\nabla g\,N_j$ in place of $B,C,D$ (Section~\ref{sec:far}).
+$e_l$ is edge $l$ of $T$ and $e'_l$ edge $l$ of $T'$ (arc length). For $\vc x$ on $T'$: $S'_j=0$ and $\nabla S_j$ is the tangential principal value (finite part of the polar form about $\vc x$). On an edge of $T'$ the value of one triangle is this finite part; the values of the two coplanar triangles at the edge add to the principal value, but on a fold (a crease) $\nabla S$ has no finite value. For far pairs the library uses $\vc G_{ij}=\int_T N_i\int_{T'}\nabla g\,N_j$ in place of $B,C,D$ (Section~\ref{sec:far}).
 \section{Operators and tested blocks}
 \label{sec:ops}
 With $\eta=\omega\mu/k$, electric and magnetic surface currents $\vc J$, $\vc M$ on $T'$ radiate
@@ -227,6 +249,7 @@ Let $\vc a$ be the tested function on $T$ ($\vc a=\vc t$ or $\vc a=\nrm\times\vc
 +\int_T(\vc a\cdot\nrmp)\Big[\oint_{\partial T'}g\,(\vc w\cdot\mh')-\int_{T'}g\,\nabla'\!\cdot\!\vc w\Big].
 \label{eq:K}
 \end{align}
+Block \code{L} is \eqref{eq:L} with $\vc a=\vc t$ and no line term; \code{nL} is \eqref{eq:L} with $\vc a=\nrm\times\vc t$ and all terms ($\vc t$: test function). For \eqref{eq:K}: $\vc b=\vc w\times\nrmp$, so $\nabla g\times\vc b=\vc w\,(\nabla g\cdot\nrmp)-\nrmp\,(\nabla g\cdot\vc w)$. With $\nabla g=-\nabla'g$, the first part is $-\vc w\,\partial_{n'}g$; the divergence theorem on $T'$ gives the second. No tangential derivative stays on $g$.
 A tangential vector polynomial of degree $\le p$ equals its nodal interpolant; so do $\nabla\cdot\vc a$ and $\nabla\cdot(\nrm\times\vc a)$. A basis enters only through its node tables $fk(:,j,a)=\vc f_a(p_j)$, $df(j,a)=\nabla\!\cdot\!\vc f_a(p_j)$, $dnxf(j,a)=\nabla\!\cdot\!(\nrm\times\vc f_a)(p_j)$. The blocks are contractions of the moments (\code{pm\_compose}):
 \begin{align}
 Z^{L}_{ab}&=-\ii k\Big[\sum_{ij}A_{ij}\,\vc a_i\!\cdot\!\vc b_j
@@ -251,7 +274,7 @@ bit & block & tested $\vc a$ & line term\\
 \bottomrule
 \end{tabular}
 \end{table}
-Without the line term, \code{L} of one half-pair is not $\langle\vc a,\mathcal L\vc b\rangle$; the sum over the $\pm$ halves of a div-conforming unknown is. Caller tables tested by \code{L} must be div-conforming. A rotated test side (\code{fam} 2, 3) is not: its \code{L} lacks a line term that does not cancel in the sum. A rotated source gives no edge line charge in \code{L}, \code{nL}. \code{L}, \code{nL}: $k\ne0$. Far pairs need no integration by parts; the $G$ moments give $Z^{nL}_{ab}=-\ii k\sum_{ij}[A_{ij}\vc a_i\!\cdot\!\vc b_j+k^{-2}(\vc a_i\!\cdot\!G_{ij})(\nabla'\!\cdot\!\vc b)_j]$ and $Z^{K}_{ab}=\sum_{ij}G_{ij}\cdot(\vc b_j\times\vc a_i)$.
+Without the line term, \code{L} of one half-pair is not $\langle\vc a,\mathcal L\vc b\rangle$; the sum over the $\pm$ halves of a div-conforming unknown is. Caller tables tested by \code{L} must be div-conforming. A rotated test side (\code{fam} 2, 3) is not: its \code{L} lacks a line term that does not cancel in the sum. A rotated source gives no edge line charge in \code{L}, \code{nL}. \code{L}, \code{nL}: $k\ne0$. Far pairs need no integration by parts; the $\vc G$ moments give $Z^{nL}_{ab}=-\ii k\sum_{ij}[A_{ij}\vc a_i\!\cdot\!\vc b_j+k^{-2}(\vc a_i\!\cdot\!\vc G_{ij})(\nabla'\!\cdot\!\vc b)_j]$ and $Z^{K}_{ab}=\sum_{ij}\vc G_{ij}\cdot(\vc b_j\times\vc a_i)$.
 \section{Identity terms}
 \label{sec:jump}
 Across $T'$ the field jumps: $\mathcal K^{+}\vc b-\mathcal K^{-}\vc b=-\nrmp\times\vc b$ ($+$: side of $\nrmp$). With $z_K$ the principal value, $\langle\vc a,\mathcal K^{\pm}\vc b\rangle=z_K\mp\tfrac12 i_4$, $i_4=\int_T\vc a\cdot(\nrmp\times\vc b)$. The library returns $z_K$ and $i_4$ separately (\code{i4k}, \code{i4nk}). $i_4\ne0$ only if $T=T'$ (any vertex permutation; else $i_4=0$). Then $z_K=0$ and
@@ -276,6 +299,13 @@ where $N'_q$ is the shape of the permuted copy. $\Gamma=2|T|\,\hat\Gamma$, $\hat
 \end{tabular}
 \end{table}
 A half-RWG belongs to one triangle; the caller joins two (Section~\ref{sec:example}).
+\paragraph{Example of caller tables: RT($p$).}
+Raviart--Thomas functions of degree $p$ on each flat triangle, by the Piola map
+of the reference triangle. Edge $l$ carries $p$ functions: unit outward normal component at Gauss
+point $q$ of the edge, zero at the other points and on the other edges. Two triangles share these
+points, so the normal component is continuous. Each triangle also has $p(p-1)$ interior functions
+(zero normal component). Unknowns: $N=\tfrac32 T p+T p(p-1)$ for $T$ triangles. $p=1$ is RWG
+(\code{fam} 1); $p=2,3$: caller tables (\code{fam} 0). Tables: \code{benchmark/mom\_core/rt.py}.
 
 %======================================================================================
 \chapter{API}
@@ -289,16 +319,17 @@ Declarations: \code{kernel/peakmom.h}. Each entry returns a status (Table~\ref{t
 \toprule
 entry & result\\
 \midrule
-\code{peakmom\_version} & \code{major}, \code{minor}, \code{patch}.\\
+\code{peakmom\_version} & \code{major}, \code{minor}, \code{patch}; the three pointers are required, not checked.\\
 \code{peakmom\_eval\_tested\_pair} & Blocks \code{zl}, \code{znl}, \code{zk}, \code{znk} and identity terms \code{i4k}, \code{i4nk} of one pair: $T$ (\code{vt}) tested against $T'$ (\code{vs}).\\
 \code{peakmom\_rwg\_pair} & C, C++: the same for RWG on both sides, 12 arguments: \code{vt}, \code{vs}, \code{kre}, \code{kim}, \code{ops}, \code{order} and the six outputs. Inline in the header, no library symbol.\\
 \code{peakmom\_eval\_point\_moments} & $S_j$, $S'_j$, $\nabla S_j$ of one triangle at \code{npts}
 points.\\
 \code{peakmom\_eval\_pw\_moments} & $P_j(\hat{\vc d})$ of one triangle for \code{ndir} unit directions \code{dirs}.\\
-\code{peakmom\_eval\_*\_curved} & The three entries on quadratic triangles (Section~\ref{sec:cv-port}).\\
+\code{peakmom\_eval\_*\_curved} & The three entries on quadratic triangles (Section~\ref{sec:cv-port}). Pair: the same blocks. Point, plane wave: vectors per basis function, not $S_j$, $P_j$.\\
 \bottomrule
 \end{tabular}
 \end{table}
+Versions: the same \code{major} has the same C ABI (\code{find\_package} accepts it). The frozen orders, and so the last digits of a result, can change with \code{minor}.
 \begin{table}[H]
 \centering
 \caption{Arguments of \code{peakmom\_eval\_tested\_pair}, point and plane-wave arrays.}\label{tab:args}\label{tab:args2}
@@ -335,13 +366,15 @@ code & name & meaning & cases\\
 0 & \code{PEAKMOM\_OK} & done & ---\\
 1 & \code{NULL\_ARGUMENT} & required pointer \code{NULL} & output of a wanted operator; table of a tables basis. Not checked: triangles, nodes, points, directions, version arguments\\
 2 & \code{INVALID\_ARGUMENT} & input out of range & $p$, \code{ops}, \code{order}, \code{fam},
-\code{nbf}, \code{npts}, \code{ndir}; $|k|\,\diam>10^8$; tested pair with \code{order} $>32$; \code{L} or \code{nL} with $k=0$; tables not tangential; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}; curved near pair in contact, other vertices of a curved pair within $10^{-6}$ diameters, curved entries at \code{order} 0 or $-1$ with $\kappa_d>16$ (Table~\ref{tab:cv-range})\\
-3 & \code{NONFINITE} & non-finite value & vertex, $k$ or point not finite; result overflows (lossy $k$ far from the pair)\\
+\code{nbf}, \code{npts} or \code{ndir} $<1$; $|k|\,\diam>10^8$; tested pair with \code{order} $>32$; \code{L} or \code{nL} with $k=0$; tables not tangential; \code{rot} not 0 or 1; a direction not a unit vector; plane wave with $n>64$, Eq.~\eqref{eq:npw}; curved near pair in contact, other vertices of a curved pair within $10^{-6}$ diameters, curved entries at \code{order} 0 or $-1$ with $\kappa_d>16$ (Table~\ref{tab:cv-range})\\
+3 & \code{NONFINITE} & non-finite value & vertex, $k$, point, direction or table value not finite; result overflows (gain, $\mathrm{Im}\,k<0$, far from the pair)\\
 4 & \code{DEGENERATE} & degenerate triangle & $2A\le10^{-12}\diam^2$; two vertices closer than
-\code{pm\_snap}\\
+$10^{-10}\diam$ (\code{pm\_snap})\\
 \bottomrule
 \end{tabular}
 \end{table}
+The status covers the arguments and each triangle, not the mesh or the accuracy range. Table~\ref{tab:limits} lists the inputs that give a wrong result with status 0.
+
 Two faults in one call: the first check gives the status. Planar pair: ranges, \code{NULL}, triangles, tables, $k$, $k=0$,
 $|k|\,\diam$, overflow. Planar point, plane wave: ranges, \code{NULL}, $k$, triangle, $|k|\,\diam$, points or directions, overflow.
 \section{Gateways}
@@ -353,7 +386,7 @@ $|k|\,\diam$, overflow. Planar point, plane wave: ranges, \code{NULL}, $k$, tria
 language & file & call\\
 \midrule
 C, C++ & \code{peakmom.h} & the entries, \code{peakmom\_rwg\_pair}; \code{peakmom\_complex}; C99 complex (MSVC: compile as C++)\\
-Fortran & \code{peakmom.f90} & module with the interfaces; link the library\\
+Fortran & \code{peakmom.f90} & module with the interfaces; link the library. Omit unused arguments by keyword; constants: the C names\\
 Python & \code{peakmom.py} & NumPy; Table~\ref{tab:argorder}, \code{rwg}, \code{version}; \code{PeakmomError.status} is \code{NULL\_ARGUMENT}, \code{INVALID\_ARGUMENT}, \code{NONFINITE} or \code{DEGENERATE}\\
 MATLAB, Octave & \code{peakmom\_mex.c} & \code{peakmom(command, ...)}, Table~\ref{tab:argorder}, \code{help peakmom}; interleaved complex (MATLAB R2018a, Octave 8.4); error \code{peakmom:status} with number and text\\
 \bottomrule
@@ -376,13 +409,61 @@ C entry & Python & MATLAB, Octave\\
 \bottomrule
 \end{tabular}
 \end{table}
-\code{PEAKMOM\_DLL} names the library for Python and MATLAB/Octave. Python: blocks \code{(nbf\_t, nbf\_s)}; tables \code{fk} $(nbf,M,3)$, \code{df}, \code{dnxf} $(nbf,M)$.
+Defaults: \code{ops} \code{L}, \code{order} 0, \code{fam} RWG, \code{p} 1, \code{nbf} 3, no tables, \code{rot} off. Pairs take \code{fam}, \code{nbf} and \code{tables} as (test, source).
+\code{PEAKMOM\_DLL} names the library for Python and MATLAB/Octave. Else Python looks in the package folder, its parent and \code{../lib}.
+\begin{table}[H]
+\centering
+\caption{Results and caller tables by language; $M=(p+1)(p+2)/2$, $n$ points or directions. MATLAB, Octave: the C shapes in a struct; one point or direction: no last dimension.}\label{tab:shapes}
+\small
+\begin{tabular}{@{}lp{64mm}p{60mm}@{}}
+\toprule
+item & C, Fortran; MATLAB, Octave & Python\\
+\midrule
+pair, curved pair & $(nbf_t,nbf_s)$ & \code{dict} of the wanted \code{L}, \code{nL}, \code{K}, \code{nK}, \code{i4K}, \code{i4nK}: $(nbf_t,nbf_s)$\\
+points & \code{s}, \code{sp} $(M,n)$; \code{gs} $(3,M,n)$ & \code{dict} \code{S}, \code{Sp} $(M,n)$; \code{gradS} $(3,M,n)$\\
+plane wave & \code{pmom} $(M,n)$ & array $(n,M)$\\
+curved points & \code{a}, \code{gphi}, \code{c} $(3,nbf,n)$; \code{phi} $(nbf,n)$ & \code{dict} \code{A}, \code{gradPhi}, \code{C} $(n,nbf,3)$; \code{Phi} $(n,nbf)$\\
+curved plane wave & \code{pmom} $(3,nbf,n)$ & array $(n,nbf,3)$\\
+tables & \code{fk} $(3,M,nbf)$; \code{df}, \code{dnxf} $(M,nbf)$ & \code{(fk, df, dnxf)}: $(nbf,M,3)$, $(nbf,M)$\\
+curved tables & \code{fh} $(2,M,nbf)$; \code{dh} $(M,nbf)$ & \code{(fh, dh)}: $(nbf,M,2)$, $(nbf,M)$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Python \code{rwg(v)} has the index order (coordinate, node, function); as \code{fk} pass \code{rwg(v).T}.
 \paragraph{Array shapes.} Python: triangle $(3,3)$, curved nodes $(6,3)$, points and directions $(n,3)$. MATLAB, Octave: the
 transposes $(3,3)$, $(3,6)$, $(3,n)$. Another shape is an error (\code{ValueError}; \code{peakmom:argument}). A transposed
 $3\times3$ array has the right shape: it is not detected.
-\section{Threading}
+\section{Threads, stack, memory}
 \label{sec:threads}
 The entries are pure: no state, no initialisation call, no thread; call them from any number of threads. Parallel fill: one writer per pair block, then assembly in a fixed order, serial (\code{benchmark/examples/plate.c}) or by threads that own whole columns of $Z$ (\code{engine.c}, Section~\ref{sec:engine}): the matrix is bitwise the same for any thread count. Two threads must not add into one entry of $Z$: the sum order, and so the bits, change.
+\begin{table}[H]
+\centering
+\caption{Memory of a call. Stack: measured with gfortran 13.3, AVX2, all operators, $p=1$ to 3.}\label{tab:memory}
+\begin{tabular}{@{}lp{122mm}@{}}
+\toprule
+item & rule\\
+\midrule
+stack & \textbf{Give each thread 1\,MB or more.} A smaller stack can end the process with no status. Need: planar at most 0.35\,MB; curved 0.5\,MB, with a forced order 0.6\,MB. Default of a second thread: Linux 8\,MB, Windows 1\,MB, macOS 0.5\,MB (too small for curved entries). OpenMP: \code{OMP\_STACKSIZE=2M}; pthreads: \code{pthread\_attr\_setstacksize}\\
+heap & planar entries: none; curved entries: for the time of the call (Table~\ref{tab:cv-speed})\\
+arrays & the caller owns all; the library keeps no pointer; outputs must not overlap inputs or each other\\
+types & \code{int} is the C \code{int}; double precision only\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Fast fill. Times: RWG pair, $k=1$, one core.}\label{tab:fastfill}
+\begin{tabular}{@{}p{76mm}p{78mm}@{}}
+\toprule
+do & reason\\
+\midrule
+ask for all operators in one call (\code{ops}: the sum) & four calls take longer: far 3.6, near 3.2, vertex 2.6, edge 2.3, self 1.3 times\\
+make one call per triangle pair, not per RWG pair & the $3\times3$ block serves all unknowns of the pair\\
+use $Z^L(T',T)=Z^L(T,T')^T$, $Z^K(T',T)=Z^K(T,T')^T$ & same basis on both sides; equal to about $10^{-9}$ of the block, not bitwise; not true for \code{nL}, \code{nK}\\
+use \code{order} $=-1$ for a first look only & outside the contract (Section~\ref{sec:fast}); speed: Table~\ref{tab:ladderres}\\
+\bottomrule
+\end{tabular}
+\end{table}
 \begin{table}[H]
 \centering
 \caption{Icosphere fill: OpenMP rows, 4 cores, gfortran 13.3, AVX2 + FMA, Xeon 2.1\,GHz, \code{L|nK}; instructions: SSE2, \code{instr.py}.}\label{tab:threads}\label{tab:bench}
@@ -400,21 +481,75 @@ level & triangles & pairs & $10^3$ instr./pair & 1 thread & 2 threads & 4 thread
 \chapter{Use}
 \label{ch:use}
 \section{First call}
-Two triangles 2~m apart: $3\times3$ block $\langle\vc f_a,\mathcal L\vc f_b\rangle$ of their half-RWG functions ($a$ on $T$, $b$ on $T'$), $k=1$. Coincident, edge-sharing and touching triangles: same call. Python, then C:
+\label{sec:first}
+Two triangles 2~m apart, $k=1$: $3\times3$ block $Z^L$ of their half-RWG functions ($a$ on $T$, $b$ on $T'$), with no line term. The sum over the two halves of each RWG (Figure~\ref{fig:rwg}) is $\langle\vc f,\mathcal L\vc f\rangle$ (Section~\ref{sec:ops}). Coincident, edge-sharing and touching triangles: same call. Python, C, Fortran:
 \begin{lstlisting}[language=Python,basicstyle=\ttfamily\footnotesize]
 import numpy as np, peakmom as pm
-T = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0.0]])     # (3, 3) coordinates
+T = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0.0]])     # (3, 3): one row per vertex
 S = T + [2.0, 0, 0]                                   # 2 m along x
 r = pm.tested_pair(T, S, 1.0, ops=pm.L)               # T tested against S
-print(r['L'])
+print(r['L'][0, 0])
 \end{lstlisting}
 \begin{lstlisting}[language=C,basicstyle=\ttfamily\footnotesize]
-double vt[9] = {0,0,0, 1,0,0, 0,1,0}, vs[9] = {2,0,0, 3,0,0, 2,1,0};
-peakmom_complex zl[9];
-int st = peakmom_rwg_pair(vt, vs, 1.0, 0.0,        /* T, T', k = 1 + 0i */
-    PEAKMOM_OP_L, 0,                               /* operator L, default order */
-    zl, NULL, NULL, NULL, NULL, NULL);             /* L; no nL, K, nK, identity terms */
+#include <stdio.h>
+#include "peakmom.h"
+int main(void) {
+  double vt[9] = {0,0,0, 1,0,0, 0,1,0}, vs[9] = {2,0,0, 3,0,0, 2,1,0};
+  peakmom_complex zl[9];
+  int st = peakmom_rwg_pair(vt, vs, 1.0, 0.0,        /* T, T', k = 1 + 0i */
+      PEAKMOM_OP_L, 0,                               /* operator L, default order */
+      zl, NULL, NULL, NULL, NULL, NULL);             /* L; no nL, K, nK, identity terms */
+  printf("%d %.6f %.6f\n", st, creal(zl[0]), cimag(zl[0]));
+  return st;
+}
 \end{lstlisting}
+\begin{lstlisting}[language=Fortran,basicstyle=\ttfamily\footnotesize]
+! real(c_double) vt(3, 3), vs(3, 3); complex(c_double_complex) zl(3, 3)
+st = peakmom_eval_tested_pair(vt, vs, 1d0, 0d0, peakmom_rwg, peakmom_rwg, 1, 3, 3, &
+                              ops=peakmom_op_l, order=0, zl=zl)
+\end{lstlisting}
+Result: status 0; the first entry (\code{L[0, 0]}, \code{zl[0]}, \code{zl(1, 1)}) is $-0.066375-0.028149\,\ii$.
+\begin{table}[H]
+\centering
+\caption{Build your caller. \code{<prefix>}: install tree or unpacked zip (\code{make dist}: \code{dist/peakmom}). Shared library only.}\label{tab:caller}
+\small
+\begin{tabular}{@{}lp{122mm}@{}}
+\toprule
+from & line\\
+\midrule
+checkout, C & \code{gcc first.c -Ikernel lib/peakmom.so -Wl,-rpath,\$PWD/lib}\\
+checkout, Fortran & \code{gfortran kernel/peakmom.f90 first.f90 lib/peakmom.so -Wl,-rpath,\$PWD/lib}\\
+pkg-config & \code{export PKG\_CONFIG\_PATH=<prefix>/lib/pkgconfig}\newline
+\code{cc first.c \$(pkg-config -{}-cflags -{}-libs peakmom) -Wl,-rpath,<prefix>/lib}\\
+CMake & \code{find\_package(peakmom REQUIRED)}\newline
+\code{target\_link\_libraries(app PRIVATE peakmom::peakmom)}\newline
+configure with \code{-DCMAKE\_PREFIX\_PATH=<prefix>}\\
+Python & \code{pip install .}, or \code{PYTHONPATH=kernel} (checkout), \code{PYTHONPATH=<prefix>/lib} (install tree; Windows: \code{<prefix>\textbackslash bin})\\
+\bottomrule
+\end{tabular}
+\end{table}
+In the checkout the file is \code{peakmom.so}, with no \code{lib} prefix: \code{-lpeakmom} does not find it. Without \code{-rpath} the program links but does not start; \code{LD\_LIBRARY\_PATH} also works.
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.8,font=\footnotesize,line join=round,>=Stealth]
+\coordinate (a) at (0,0); \coordinate (b) at (2.2,-1.1); \coordinate (c) at (2.4,1.3); \coordinate (d) at (4.7,0.2);
+\filldraw[fill=blue!8,thick] (a)--(b)--(c)--cycle;
+\filldraw[fill=orange!15,thick] (b)--(d)--(c)--cycle;
+\draw[red!80!black,line width=1.4pt] (b)--(c);
+\foreach \u in {0.25,0.5,0.75} \draw[->,black!60] ($(a)!0.45!($(b)!\u!(c)$)$)--($(a)!0.85!($(b)!\u!(c)$)$);
+\foreach \u in {0.25,0.5,0.75} \draw[->,black!60] ($(d)!0.85!($(b)!\u!(c)$)$)--($(d)!0.45!($(b)!\u!(c)$)$);
+\node at (0.95,-0.95) {$t_1$, $+1$}; \node at (4.0,-0.85) {$t_2$, $-1$};
+\node[red!80!black] at (2.45,1.6) {edge $n$};
+\node[left] at (a) {$p_{a}$ of $t_1$}; \node[right] at (d) {$p_{b}$ of $t_2$};
+\begin{scope}[xshift=96mm,yshift=-3mm]
+\foreach \x/\v in {0/0,1/{+1},2/0,3/{\cdots},4/0,5/0,6/{-1}} {\draw (0.8*\x,0) rectangle ++(0.8,0.6); \node at (0.8*\x+0.4,0.3) {$\v$};}
+\node[left] at (0,0.3) {row $n$ of $\mathsf P$};
+\node[below,font=\scriptsize] at (1.2,0) {$3t_1+a$}; \node[below,font=\scriptsize] at (5.2,0) {$3t_2+b$};
+\end{scope}
+\end{tikzpicture}
+\caption{RWG $n$ $=$ $\vc f_a$ on $t_1$ less $\vc f_b$ on $t_2$; $a$, $b$: the vertices opposite edge $n$.}
+\label{fig:rwg}
+\end{figure}
 \section{Formulations}
 \label{sec:form}
 \paragraph{PEC.}
@@ -442,7 +577,7 @@ CFIE \eqref{eq:cfie} & 9; \code{L|nK} & $\alpha\eta Z^{L}_{ab}+(1-\alpha)\eta\bi
 Plane wave $\vc E^{inc}=E_0\hat{\vc e}\,e^{\ii k\hat{\vc d}\cdot\vc r}$, $\vc H^{inc}=\eta^{-1}\hat{\vc d}\times\vc E^{inc}$: $V^E_a=E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$, $V^H_a=\frac{E_0}{\eta}\sum_j\big(\vc f_a(p_j)\cdot(\nrm\times(\hat{\vc d}\times\hat{\vc e}))\big)P_j(\hat{\vc d})$.
 \code{benchmark/sphere/icosphere.py} checks all three ($\alpha=\tfrac12$) against the Mie series.
 \paragraph{Penetrable body (PMCHWT).}
-Body ($k_2$, $\eta_2$) in medium 1 ($k_1$, $\eta_1$). With the principal-value blocks of both media:
+Body ($k_2$, $\eta_2$) in medium 1 ($k_1$, $\eta_1$); $\vc J=\nrm\times\vc H$, $\vc M=-\nrm\times\vc E$, $\nrm$ out of the body. With the principal-value blocks of both media:
 \begin{equation}
 \begin{bmatrix}\eta_1Z^{L}_1+\eta_2Z^{L}_2 & Z^{K}_1+Z^{K}_2\\
 -(Z^{K}_1+Z^{K}_2) & Z^{L}_1/\eta_1+Z^{L}_2/\eta_2\end{bmatrix}
@@ -457,12 +592,13 @@ No $i_4$: the exterior and interior traces cancel.
 Fortran, Python and MATLAB/Octave; \code{ctest} runs each. \code{plate.py} runs installed or from the checkout. Each file lists its run line, expected output and comments 1--6 (steps):
 \begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\topsep}{0pt}
 \item Mesh: the caller's; each triangle is nine doubles.
-\item Unknowns: RWG $n$ is $+1$, $-1$ at the half-RWG slots $3t+a$ of interior edge $n$ (a row of a sparse $\mathsf T$).
+\item Unknowns: RWG $n$ is $+1$, $-1$ at the half-RWG slots $3t+a$ of interior edge $n$ (a row of a sparse $\mathsf P$, \code{T} in the programs; Figure~\ref{fig:rwg}).
 \item Pair blocks: row $t$ of $L[t,s]$ = \code{tested\_pair(vt, vs, k)}, $3\times3$ (C: OpenMP over $s$, Section~\ref{sec:threads}).
-\item System: each row added into $Z=\eta\,\mathsf T\,L\,\mathsf T^T$ at once (memory: $Z$ and one row of blocks); solve $ZI=V$ in place of $Z$ (MATLAB \code{\textbackslash}: a copy).
-\item Excitation: $V$ from \code{pw\_moments}, $E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$, summed by $\mathsf T$.
+\item System: each row added into $Z=\eta\,\mathsf P\,L\,\mathsf P^T$ at once (memory: $Z$ and one row of blocks); solve $ZI=V$ in place of $Z$ (MATLAB \code{\textbackslash}: a copy).
+\item Excitation: $V$ from \code{pw\_moments}, $E_0\sum_j(\hat{\vc e}\cdot\vc f_a(p_j))P_j(\hat{\vc d})$, summed by $\mathsf P$.
 \item RCS: the step-5 moments at $\hat{\vc d}=-\hat{\vc r}$.
 \end{enumerate}
+\code{python3 benchmark/examples/plate.py} prints $\sigma/\lambda^2=10.2295$, $6.9710$, $-1.7723$\,dB at $0^\circ$, $30^\circ$, $60^\circ$. Physical optics gives $10.99$\,dB at $0^\circ$: the same size, not a reference. \code{curved.m} is not a tutorial: it checks the curved commands of the gateway.
 
 %======================================================================================
 \chapter{Pair classes and routes}
@@ -1182,7 +1318,7 @@ vertices, three edge midpoints on the true surface.
 \vc J=[\partial_1\vc y,\ \partial_2\vc y],\qquad \vc H_{ij}=\partial_i\partial_j\vc y\ \text{(constant)}.
 \label{eq:cv-map}
 \end{equation}
-Raviart--Thomas functions $\hat{\vc f}_a$ of degree $p$ on $\hat T$ (Section~\ref{sec:bench}) map by Piola:
+Raviart--Thomas functions $\hat{\vc f}_a$ of degree $p$ on $\hat T$ (Section~\ref{sec:bases}) map by Piola:
 \begin{equation}\vc f_a\dd S=\vc J\hat{\vc f}_a\dd\vc u,\qquad \nabla_s\!\cdot\vc f_a\dd S=\hat\nabla\!\cdot\hat{\vc f}_a\dd\vc u .\label{eq:cv-piola}\end{equation}
 Both are polynomials of degree $\le p+1$ in $\vc u$ (no square root of the metric). The
 $\mathcal L$ block of a pair $(t,s)$ is
@@ -2654,7 +2790,7 @@ bitwise equal to the serial fill for 1 to 4 threads. Built if OpenMP is found.\\
 \code{mesh}, \code{mesh\_gmsh} & \code{mesh\_core/test\_case.py}, \code{test\_mesh.py} (Sections~\ref{sec:case}, \ref{sec:stl}).\\
 \code{build\_mex}, \code{gateway\_input} & Octave gateway: build and version; arrays of the wrong size refused, status text, help text (\code{test\_mex.m}).\\
 \code{gateway\_python} & Python gateway: effect of each argument, errors, constants equal to \code{peakmom.h}, RWG as a table, curved
-$\nrm\times\vc f$ without \code{dh} (\code{test\_python.py}).\\
+$\nrm\times\vc f$ without \code{dh}, first call of README and Section~\ref{sec:first} (\code{test\_python.py}).\\
 examples, \code{gateway\_curved}, \code{install}, \code{consumer}, \code{install\_py} & Plate program in each language; installed tree with CMake and pkg-config; Python import.\\
 \bottomrule
 \end{tabular}
@@ -2664,8 +2800,8 @@ Gate: library line coverage 95\,\%, each file 90\,\% (\code{linecov.py}).
 
 \section{Scripts}
 Folders under \code{benchmark} (Python with NumPy, SciPy) and the generators in \code{kernel/src/gen},
-\code{kernel/test/gen} (\code{reference.py} needs numba). Each script runs with no arguments;
-\code{-{}-help} lists the options. Prototype scripts: Chapter~\ref{ch:curved}.
+\code{kernel/test/gen} (\code{reference.py} needs numba). Each script of \code{benchmark} runs with no arguments, most in
+seconds (needs and times: \code{benchmark/README.md}); \code{-{}-help} lists the options. Prototype scripts: Chapter~\ref{ch:curved}.
 \begin{table}[H]
 \centering
 \caption{Scripts.}\label{tab:scripts}
@@ -3804,12 +3940,7 @@ Fast preset & \code{sphere/icosphere.py -{}-order -1} & frozen orders & entry er
 PEC sphere against Mie. \code{sphere/icosphere.py} solves it with the formulations of
 Table~\ref{tab:benchmode} (\code{-{}-form}): one PEC face of the \code{Model} of Section~\ref{sec:model}. Peak memory: one $Z$.
 
-\paragraph{Basis.} Raviart--Thomas functions of degree $p$ on each flat triangle, by the Piola map
-of the reference triangle. Edge $l$ carries $p$ functions: unit outward normal component at Gauss
-point $q$ of the edge, zero at the other points and on the other edges. Two triangles share these
-points, so the normal component is continuous. Each triangle also has $p(p-1)$ interior functions
-(zero normal component). Unknowns: $N=\tfrac32 T p+T p(p-1)$ for $T$ triangles. $p=1$ is RWG
-(\code{fam} 1); $p=2,3$: caller tables (\code{fam} 0).
+\paragraph{Basis.} RT($p$), Section~\ref{sec:bases}.
 \begin{table}[H]
 \centering
 \caption{Controls.}\label{tab:benchctl}

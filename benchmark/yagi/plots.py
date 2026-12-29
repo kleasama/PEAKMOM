@@ -1,7 +1,7 @@
 """Figures of yagi.py (needs matplotlib): mesh, gain cuts and element currents against the thin-wire MoM,
-Z_in against frequency and mesh, near-field maps.  PNG files in OUT.
+Z_in against frequency and mesh, near-field maps.  PNG files in OUT (default reports/yagi_plots).
 
-    python3 yagi/plots.py OUT [--fast]     --fast: coarse grids and sweeps (test)
+    python3 yagi/plots.py [OUT] [--fast]     --fast: coarse grids and sweeps (test)
 """
 import argparse
 import os
@@ -265,7 +265,8 @@ def fig_near(runs, n, width=17):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('out', help='folder for the PNG files')
+    ap.add_argument('out', nargs='?', default=os.path.join(HERE, os.pardir, os.pardir, 'reports', 'yagi_plots'),
+                    help='folder for the PNG files; default reports/yagi_plots')
     ap.add_argument('--fast', action='store_true', help='coarse grids and sweeps')
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)

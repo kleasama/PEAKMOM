@@ -1,7 +1,8 @@
 """Table rim: GIBC cap film (z > 0, thickness t inward) on a core sphere (eps_c) against the full 3D PMCHWT model
 (film as a penetrable region; outer cap, inner cap at 1 - t, flat ring at z = 0; three-region rim junction).  Flat
 p = 2, octasphere level L, k0 = 1; near E at r = 1.6 and far field.  Forms: shielding (side M), mean + sheet, and the
-selected one (sheets._sheetform).  Usage: python3 rim.py [L ...]."""
+selected one (sheets._sheetform).  Makes handbook Table tab:rim: a study, not a part of the
+engine; about 3 minutes.  Usage: python3 rim.py [L ...]."""
 import sys
 
 import numpy as np
