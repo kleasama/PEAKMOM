@@ -3,6 +3,7 @@
 !   R^2 = R0^2 + c3 + c4,  R0^2 = w^2 + |s|^2,  s = L^T (u - u0),  G = L L^T.
 ! Terms c3^i c4^l R0^d by static moments M^d_ab of the image triangle T*; remainder by a
 ! fixed rule on T'.
+! Map tools (node_inverse to pm_crot_weights): also for the other routes of pm_curved.
 
 module pm_cnear
 ! Constants
@@ -50,12 +51,16 @@ module pm_cnear
 ! Remainder rule: most points per dimension; points per chunk (fixed strides keep the
 ! loops in SIMD lanes; 80 kB of stack).
   integer, parameter :: pm_cnear_rem_max = 32, nrc = 256
-! Static moments M^d_ab: d = 2 id - 11, id = 0 .. nd; a + b <= gmax (<= 1 at nd).
+! Rotated source: points per block of the monomials of rho.
+  integer, parameter :: nch = 32
+! Static moments M^d_ab: d = 2 id - id_off, id = 0 .. nd; a + b <= gmax (<= 1 at nd).
   integer, parameter :: pm_cnear_nd = 12
   integer, parameter :: pm_cnear_gmax = 12 + wtop
-  integer, parameter :: nd = pm_cnear_nd, gmax = pm_cnear_gmax
-! Edge integrals J^d_c: d = 2 jd - 9, jd = 0 .. nj.
-  integer, parameter :: nj = 15
+  integer, parameter :: nd = pm_cnear_nd, gmax = pm_cnear_gmax, id_off = 11
+! Edge integrals J^d_c: d = 2 jd - jd_off, jd = 0 .. nj.
+  integer, parameter :: nj = 15, jd_off = 9
+! Odd powers R^d of the end distances of an edge: d = pow_lo .. pow_hi.
+  integer, parameter :: pow_lo = -13, pow_hi = 2*nj - jd_off + 2
 ! Edge series (eq:cv-jdown): r^2 < series_u R^2 at the near end.
   real(dp), parameter :: series_u = 0.2_dp
   integer, parameter :: series_terms = 24
@@ -195,7 +200,8 @@ contains
     src%grad = grad
     src%rot = rot
     src%c = c
-    ! Level by the largest sagitta / chord of the edges.
+    ! Level by the largest sagitta / chord of the edges (as sagitta_q of pm_curved, other
+    ! rounding: do not merge).
     sq = max(norm2(c(:, 4))/norm2(c(:, 2) + c(:, 4)), norm2(c(:, 6))/ &
          norm2(c(:, 3) + c(:, 6)), norm2(c(:, 4) - c(:, 5) + c(:, 6))/ &
          norm2(c(:, 3) + c(:, 6) - c(:, 2) - c(:, 4)))/4
@@ -314,7 +320,7 @@ contains
     src%hi = -1
     do j = 1, merge(tnt(src%lv), tng(src%lv), grad)
       i = tset(j, src%lv)
-      d = (td(i) + 11)/2
+      d = (td(i) + id_off)/2
       deg = 3*ti(i) + 4*tl(i)
       src%lo(d) = min(src%lo(d), deg)
       src%hi(d) = max(src%hi(d), deg + merge(src%dg, src%dk, i.le.nterm_g))
@@ -330,6 +336,8 @@ contains
   end subroutine pm_cnear_setup
 
 
+!=========================================================================================
+! Map tools, used by pm_curved too: from here to pm_crot_weights.
 !=========================================================================================
 ! vm (:, m + 1:2 m): inverse node matrix of degree p, monomial coefficients from nodal
 ! values (Gauss-Jordan with pivots).
@@ -603,7 +611,8 @@ contains
 !=========================================================================================
 ! Rotated weights (eq:cv-rot) at u, lanes 1 to nv (multiple of 4): w (a, 1:3) =
 ! n x J fh_a |j1 x j2|, w (a, 4) = div_s (n x f_a) |j1 x j2|; map c, monomial
-! coefficients fm (lane, m, 1:2), padding zero.
+! coefficients fm (lane, m, 1:2), padding zero.  lane_source (pm_curved) has the same
+! metric block over lanes: change both.
 
   pure subroutine pm_crot_weights(c, p, nv, fm, u, w)
     implicit none
@@ -616,7 +625,7 @@ contains
 ! Local variables
     real(dp) :: mo(mf), m1(mf), m2(mf), pu(-1:3), pv(-1:3), j1(3), j2(3), h(3, 3)
     real(dp) :: g11, g12, g22, det, jd, q1(3), q2(3), d11(2), d12(2), d22(2), dd(2)
-    real(dp) :: f1(4), f2(4), fu1(4), fu2(4), fv1(4), fv2(4), c1, c2, e1, e2, e3
+    real(dp) :: f1(4), f2(4), fu1(4), fu2(4), fv1(4), fv2(4), c1, c2, q12, q22, q11
     integer :: a, b, i, m
 
     m = (p + 1)*(p + 2)/2
@@ -657,9 +666,9 @@ contains
     ! n_c = g_c1 f1 + g_c2 f2; div = -(d1 n2 - d2 n1)/jd + (n2 dd1 - n1 dd2)/(2 jd det).
     c1 = (d11(2) - d12(1))/jd + (g12*dd(1) - g11*dd(2))/(2*jd*det)
     c2 = (d12(2) - d22(1))/jd + (g22*dd(1) - g12*dd(2))/(2*jd*det)
-    e1 = g12/jd
-    e2 = g22/jd
-    e3 = g11/jd
+    q12 = g12/jd
+    q22 = g22/jd
+    q11 = g11/jd
     ! fh and its derivatives in lanes.
     do a = 1, nv, 4
       f1 = 0
@@ -679,7 +688,7 @@ contains
       w(a:a + 3, 1) = f1*q1(1) + f2*q2(1)
       w(a:a + 3, 2) = f1*q1(2) + f2*q2(2)
       w(a:a + 3, 3) = f1*q1(3) + f2*q2(3)
-      w(a:a + 3, 4) = c1*f1 + c2*f2 - e1*fu1 - e2*fu2 + e3*fv1 + e1*fv2
+      w(a:a + 3, 4) = c1*f1 + c2*f2 - q12*fu1 - q22*fu2 + q11*fv1 + q12*fv2
     end do
 
 ! Finished
@@ -798,9 +807,9 @@ contains
 
 
 !=========================================================================================
-! md(a, b, id) = M^d_ab = int_pv s1^a s2^b (w^2 + |s|^2)^(d/2) ds, d = 2 id - 11, for
-! lo(id) <= a + b <= hi(id) (M^d_00 for d >= -3; eq:m00, eq:mab, eq:cv-jdown); others
-! not set.
+! md(a, b, id) = M^d_ab = int_pv s1^a s2^b (w^2 + |s|^2)^(d/2) ds, d = 2 id - id_off, for
+! lo(id) <= a + b <= hi(id) (M^d_00 for d >= -3; eq:m00, eq:mab, eq:cv-jdown); others not
+! set.
 
   pure subroutine pm_cnear_static(pv, w, lo, hi, md)
     implicit none
@@ -817,7 +826,7 @@ contains
     integer :: gl(0:(nj - 3)/4), jl4, jh, cur, prv, m1, m2
     real(dp) :: fs, ts, qa, qp
     logical :: xd
-    real(dp) :: pp(-13:23), pq(-13:23)
+    real(dp) :: pp(pow_lo:pow_hi), pq(pow_lo:pow_hi)
     real(dp) :: cen(2), a(2), b(2), t(2), mo(2), p, sm, sp, r2, rm, rp, f1, f2, e, len
     real(dp) :: near, far, an, af, in2, if2, ck, tot, r(3, 3), rn(3), num, den, om
     integer :: ghi(0:nj), gtop, l, lb, d, jd, c, k, ia, ib, g, id
@@ -860,13 +869,13 @@ contains
       pq(1) = rm
       pp(-1) = 1/rp
       pq(-1) = 1/rm
-      do d = 3, 13, 2
+      do d = 3, -pow_lo, 2
         pp(d) = pp(d - 2)*rp*rp
         pq(d) = pq(d - 2)*rm*rm
         pp(-d) = pp(2 - d)*pp(-1)*pp(-1)
         pq(-d) = pq(2 - d)*pq(-1)*pq(-1)
       end do
-      do d = 15, 23, 2
+      do d = 2 - pow_lo, pow_hi, 2
         pp(d) = pp(d - 2)*rp*rp
         pq(d) = pq(d - 2)*rm*rm
       end do
@@ -875,7 +884,7 @@ contains
            merge((rm - sm)/max(rp - sp, tiny(1.0_dp)), &
            (sp + rp)*(rm - sm)/max(r2, tiny(1.0_dp)), sp.le.0.0_dp), sm.ge.0.0_dp))
       do jd = 5, nj
-        d = 2*jd - 9
+        d = 2*jd - jd_off
         jq(jd, 0) = (sp*pp(d) - sm*pq(d) + d*r2*jq(jd - 1, 0))/(d + 1)
       end do
       near = min(abs(sm), abs(sp))
@@ -884,7 +893,7 @@ contains
         in2 = 1/(r2 + near*near)
         if2 = 1/(r2 + far*far)
         do jd = 3, 0, -1
-          c = 8 - 2*jd
+          c = jd_off - 1 - 2*jd
           an = sqrt(in2)**c
           af = sqrt(if2)**c
           ck = 1
@@ -899,14 +908,14 @@ contains
         end do
       else
         do jd = 3, 0, -1
-          d = 2*jd - 9
+          d = 2*jd - jd_off
           jq(jd, 0) = ((d + 3)*jq(jd + 1, 0) - (sp*pp(d + 2) - sm*pq(d + 2)))/ &
                ((d + 2)*max(r2, tiny(1.0_dp)))
         end do
       end if
       ! J^d_1, then J^d_c = J^(d+2)_(c-2) - r^2 J^d_(c-2).
       do jd = 0, nj
-        d = 2*jd - 9
+        d = 2*jd - jd_off
         jq(jd, 1) = (pp(d + 2) - pq(d + 2))/(d + 2)
       end do
       do c = 2, gtop
@@ -980,16 +989,16 @@ contains
     md(0, 0, 4) = om/w
     md(0, 0, 5) = ps(4) - w*om
     do id = 6, nd
-      d = 2*id - 11
+      d = 2*id - id_off
       md(0, 0, id) = (ps(id - 1) + d*w*w*md(0, 0, id - 1))/(d + 2)
     end do
     ! Degree 1 at nd: edge sums only.
     if (hi(nd).ge.1) then
-      md(1, 0, nd) = s1(nd, 0, 0)/(2*nd - 9)
-      md(0, 1, nd) = s2(nd, 0)/(2*nd - 9)
+      md(1, 0, nd) = s1(nd, 0, 0)/(2*nd - id_off + 2)
+      md(0, 1, nd) = s2(nd, 0)/(2*nd - id_off + 2)
     end if
     do id = nd - 1, 0, -1
-      d = 2*id - 11
+      d = 2*id - id_off
       do g = max(lo(id), 1), hi(id)
         do ia = 0, g
           ib = g - ia
@@ -1078,14 +1087,14 @@ contains
 !=========================================================================================
 ! Lane sums p += sum_q w(q, 1:2) mv(lanes, q); grad: q += w(q, 3:4) mv; n lanes of 4.
 
-  pure subroutine lane_sums(nq, n, grad, wq, mv, pr, pi, qr, qi)
+  pure subroutine lane_sums(nq, n, grad, wq, mv, pr, pim, qr, qi)
     implicit none
 
 ! Parameters
     integer, value :: nq, n
     logical, value :: grad
     real(dp), intent(in) :: wq(nrc, 4), mv(nmp, nq)
-    real(dp), intent(inout) :: pr(n), pi(n), qr(n), qi(n)
+    real(dp), intent(inout) :: pr(n), pim(n), qr(n), qi(n)
 
 ! Local variables
     real(dp) :: ar(4), ai(4), br(4), bi(4)
@@ -1093,7 +1102,7 @@ contains
 
     do lb = 1, n, 4
       ar = pr(lb:lb + 3)
-      ai = pi(lb:lb + 3)
+      ai = pim(lb:lb + 3)
       br = qr(lb:lb + 3)
       bi = qi(lb:lb + 3)
       if (grad) then
@@ -1110,7 +1119,7 @@ contains
         end do
       end if
       pr(lb:lb + 3) = ar
-      pi(lb:lb + 3) = ai
+      pim(lb:lb + 3) = ai
       qr(lb:lb + 3) = br
       qi(lb:lb + 3) = bi
     end do
@@ -1159,27 +1168,38 @@ contains
     logical, intent(out), optional :: on
 
 ! Local variables
-    real(dp) :: u(2), y(3), j1(3), j2(3), d0(3), g11, g12, g22, b1, b2, det, w2
-    real(dp) :: l11, l21, l22, al, be, ga, c3(0:3), pv(2, 3), rr(2)
-    real(dp) :: md(0:gmax, 0:gmax, 0:nd), hf(0:fmax, nform), r1(0:fmax, 0:4)
-    real(dp) :: t(0:fmax), ab(nm, ngroup), ct(nm, nm), pmr(nm, ngroup), e
-    real(dp) :: abt(0:wtop, 0:wtop, ngroup)
-    real(dp) :: dv(3), up(2), du(2)
+    ! Nearest point u0 (Newton) and the frame there.
+    real(dp) :: u0(2), up(2), du(2), y(3), j1(3), j2(3), d0(3), dv(3), b1, b2, w2
+    real(dp) :: g11, g12, g22, det, l11, l21, l22, al, be, ga
+    integer :: nh
     logical :: restart
-    integer, parameter :: nch = 32
-    real(dp) :: pr(nm + 2), pi(nm + 2), qr(nm + 2), qi(nm + 2)
-    real(dp) :: mqv(nch, nm), ru(nch), rv(nch)
-    real(dp) :: xr(pm_max_bf, 10), xi(pm_max_bf, 10)
-    real(dp) :: r(nrc), er(nrc), ei(nrc), s1, s2, r0, i1, i2, c3v, c4v, tv(nrc, ngroup)
-    real(dp) :: p3(nrc, 0:4), p4(nrc, 0:2), ip(nrc, -1:6), wq(nrc, 4), gq(nrc, 2)
-    real(dp) :: kq(nrc, 6), wgt
-    real(dp) :: ar(4), ai(4), br(4), bi(4)
-    complex(dp) :: pm(nm), qm(nm), fac(ngroup), vd, ik, kap
+    ! Size of the series, image triangle T*, forms and static moments.
     real(dp), parameter :: corner(2, 3) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
          0.0_dp, 1.0_dp], [2, 3])
-    integer :: it, i, j, l, q, ia, ib, id, deg, n, grp, m, ngr, nt, nw, dw, nq, nv4, nh
-    integer :: nq4, q0, nb, lb, q1, iq
+    real(dp) :: rho1, rho2, rr(2), pv(2, 3), md(0:gmax, 0:gmax, 0:nd)
+    real(dp) :: c3(0:3), r1(0:fmax, 0:4), hf(0:fmax, nform)
+    ! Add-back.
+    real(dp) :: t(0:fmax), abt(0:wtop, 0:wtop, ngroup), ab(nm, ngroup), ct(nm, nm)
+    real(dp) :: pmr(nm, ngroup), detl
+    complex(dp) :: fac(ngroup)
+    integer :: grp, deg, dw, ngr, nt, nw
+    ! Remainder: chunks of nrc points.
+    real(dp) :: r(nrc), er(nrc), ei(nrc), r02, i1, i2, c3v, c4v, g1, g2, kpr, kpi, wgt
+    real(dp) :: p3(nrc, 0:4), p4(nrc, 0:2), ip(nrc, -1:6), tv(nrc, ngroup), wq(nrc, 4)
+    integer :: q1, nq
+    ! Remainder of a rotated source: exact sums, monomials of rho.
+    real(dp) :: gq(nrc, 2), kq(nrc, 6), xr(pm_max_bf, 10), xi(pm_max_bf, 10)
+    real(dp) :: ar(4), ai(4), br(4), bi(4), mqv(nch, nm), ru(nch), rv(nch)
+    complex(dp) :: vd, kap
+    integer :: nq4, q0, nb, lb, iq, nv4
     logical :: cx
+    ! Moments of the monomials: g (pm), g'/R (qm).
+    real(dp) :: pr(nm + 2), pim(nm + 2), qr(nm + 2), qi(nm + 2)
+    complex(dp) :: pm(nm), qm(nm)
+    ! All phases.
+    complex(dp) :: ik
+    real(dp) :: e
+    integer :: it, i, j, l, m, n, q, ia, ib, id
 
     ok = .false.
     if (present(on)) on = .false.
@@ -1188,19 +1208,19 @@ contains
     dv = x - src%c(:, 1)
     b1 = dot_product(src%e(:, 1), dv)
     b2 = dot_product(src%e(:, 2), dv)
-    u = [src%gi(1)*b1 + src%gi(2)*b2, src%gi(2)*b1 + src%gi(3)*b2]
+    u0 = [src%gi(1)*b1 + src%gi(2)*b2, src%gi(2)*b1 + src%gi(3)*b2]
     ! Metric not positive definite: at the start, restart once from the start clamped to
     ! T'; at a step, halve the step (at most newton_halve times).
     it = 0
     nh = 0
-    up = u
+    up = u0
     du = 0
     restart = .false.
     do while (it.le.newton)
-      y = src%c(:, 1) + u(1)*(src%c(:, 2) + u(1)*src%c(:, 4) + u(2)*src%c(:, 5)) + &
-           u(2)*(src%c(:, 3) + u(2)*src%c(:, 6))
-      j1 = src%c(:, 2) + 2*u(1)*src%c(:, 4) + u(2)*src%c(:, 5)
-      j2 = src%c(:, 3) + u(1)*src%c(:, 5) + 2*u(2)*src%c(:, 6)
+      y = src%c(:, 1) + u0(1)*(src%c(:, 2) + u0(1)*src%c(:, 4) + u0(2)*src%c(:, 5)) + &
+           u0(2)*(src%c(:, 3) + u0(2)*src%c(:, 6))
+      j1 = src%c(:, 2) + 2*u0(1)*src%c(:, 4) + u0(2)*src%c(:, 5)
+      j2 = src%c(:, 3) + u0(1)*src%c(:, 5) + 2*u0(2)*src%c(:, 6)
       d0 = y - x
       g11 = dot_product(j1, j1) + dot_product(d0, src%h(:, 1))
       g12 = dot_product(j1, j2) + dot_product(d0, src%h(:, 2))
@@ -1209,8 +1229,8 @@ contains
       if (.not.(g11.gt.0 .and. det.gt.0)) then
         if (it.eq.0 .and. .not.restart) then
           restart = .true.
-          u = max(u, 0.0_dp)
-          if (u(1) + u(2).gt.1) u = u/(u(1) + u(2))
+          u0 = max(u0, 0.0_dp)
+          if (u0(1) + u0(2).gt.1) u0 = u0/(u0(1) + u0(2))
           cycle
         end if
         if (it.eq.0 .or. nh.ge.newton_halve) then
@@ -1219,15 +1239,15 @@ contains
         end if
         nh = nh + 1
         du = du/2
-        u = up + du
+        u0 = up + du
         cycle
       end if
       if (it.lt.newton) then
         b1 = dot_product(j1, d0)
         b2 = dot_product(j2, d0)
-        up = u
+        up = u0
         du = -[g22*b1 - g12*b2, g11*b2 - g12*b1]/det
-        u = u + du
+        u0 = u0 + du
       end if
       it = it + 1
     end do
@@ -1235,7 +1255,7 @@ contains
     ok = .true.
     ! Point on T': no value (NaN).
     if (w2.le.on_tol**2*max(g11, g22) .and. &
-         min(u(1), u(2), 1 - u(1) - u(2)).ge.-on_tol) then
+         min(u0(1), u0(2), 1 - u0(1) - u0(2)).ge.-on_tol) then
       if (present(on)) on = .true.
       a(:, 1:src%nbf) = ieee_value(0.0_dp, ieee_quiet_nan)
       phi(1:src%nbf) = ieee_value(0.0_dp, ieee_quiet_nan)
@@ -1254,13 +1274,14 @@ contains
     e = 0
     do i = 0, series_grid
       do j = 0, series_grid - i
-        s1 = real(i, dp)/series_grid - u(1)
-        s2 = real(j, dp)/series_grid - u(2)
-        dv = d0 + s1*(j1 + s1*src%h(:, 1)/2 + s2*src%h(:, 2)) + s2*(j2 + s2*src%h(:, 3)/2)
-        e = max(e, abs(dot_product(dv, dv)/(w2 + (l11*s1 + l21*s2)**2 + &
-             (l22*s2)**2) - 1))
+        rho1 = real(i, dp)/series_grid - u0(1)
+        rho2 = real(j, dp)/series_grid - u0(2)
+        dv = d0 + rho1*(j1 + rho1*src%h(:, 1)/2 + rho2*src%h(:, 2)) + &
+             rho2*(j2 + rho2*src%h(:, 3)/2)
+        e = max(e, abs(dot_product(dv, dv)/(w2 + (l11*rho1 + l21*rho2)**2 + &
+             (l22*rho2)**2) - 1))
         if (.not.src%rot) cycle
-        up = [s1, s2]
+        up = [rho1, rho2]
         e = max(e, series_max/rot_max*abs(sq_jd(j1 + matmul(src%h(:, 1:2), up), &
              j2 + matmul(src%h(:, 2:3), up))/sq_jd(j1, j2) - 1))
       end do
@@ -1271,7 +1292,7 @@ contains
     end if
     ! Image triangle T*.
     do l = 1, 3
-      rr = corner(:, l) - u
+      rr = corner(:, l) - u0
       pv(:, l) = [l11*rr(1) + l21*rr(2), l22*rr(2)]
     end do
     call pm_cnear_static(pv, sqrt(w2), src%lo, src%hi, md)
@@ -1289,22 +1310,22 @@ contains
       end do
     end do
     hf = 0
-    hf(0, 1) = 1
+    hf(0, fid(0, 0)) = 1
     do j = 0, 3
-      hf(j:3, 2) = hf(j:3, 2) + c3(j)*ga**j*r1(0:3 - j, 3 - j)
+      hf(j:3, fid(1, 0)) = hf(j:3, fid(1, 0)) + c3(j)*ga**j*r1(0:3 - j, 3 - j)
     end do
     do j = 0, 4
-      hf(j:4, 6) = hf(j:4, 6) + src%c4(j)*ga**j*r1(0:4 - j, 4 - j)
+      hf(j:4, fid(0, 1)) = hf(j:4, fid(0, 1)) + src%c4(j)*ga**j*r1(0:4 - j, 4 - j)
     end do
-    call fmul(hf(:, 2), 3, hf(:, 2), 3, hf(:, 3))
+    call fmul(hf(:, fid(1, 0)), 3, hf(:, fid(1, 0)), 3, hf(:, fid(2, 0)))
     if (src%grad .or. src%lv.eq.0) then
-      call fmul(hf(:, 3), 6, hf(:, 2), 3, hf(:, 4))
-      call fmul(hf(:, 2), 3, hf(:, 6), 4, hf(:, 8))
+      call fmul(hf(:, fid(2, 0)), 6, hf(:, fid(1, 0)), 3, hf(:, fid(3, 0)))
+      call fmul(hf(:, fid(1, 0)), 3, hf(:, fid(0, 1)), 4, hf(:, fid(1, 1)))
     end if
     if (src%grad .and. src%lv.eq.0) then
-      call fmul(hf(:, 4), 9, hf(:, 2), 3, hf(:, 5))
-      call fmul(hf(:, 6), 4, hf(:, 6), 4, hf(:, 7))
-      call fmul(hf(:, 3), 6, hf(:, 6), 4, hf(:, 9))
+      call fmul(hf(:, fid(3, 0)), 9, hf(:, fid(1, 0)), 3, hf(:, fid(4, 0)))
+      call fmul(hf(:, fid(0, 1)), 4, hf(:, fid(0, 1)), 4, hf(:, fid(0, 2)))
+      call fmul(hf(:, fid(2, 0)), 6, hf(:, fid(0, 1)), 4, hf(:, fid(2, 1)))
     end if
 
     ! Add-back (eq:cv-add): ab(m, group) = int s1^a s2^b T ds / det L; lanes over a.
@@ -1314,7 +1335,7 @@ contains
     do it = 1, nt
       i = tset(it, src%lv)
       grp = tg(i)
-      id = (td(i) + 11)/2
+      id = (td(i) + id_off)/2
       deg = 3*ti(i) + 4*tl(i)
       t = tc(i)*hf(:, fid(ti(i), tl(i)))
       dw = merge(src%dg, src%dk, grp.le.ngroup_g)
@@ -1348,7 +1369,7 @@ contains
         m = mi(i, j)
         if (i.ge.1) then
           q = mi(i - 1, j)
-          if (.not.src%rot) ct(1:mi(0, deg - 1), m) = u(1)*ct(1:mi(0, deg - 1), q)
+          if (.not.src%rot) ct(1:mi(0, deg - 1), m) = u0(1)*ct(1:mi(0, deg - 1), q)
           do l = n, deg - 1
             do ib = 0, l
               e = ct(mi(l - ib, ib), q)
@@ -1358,7 +1379,7 @@ contains
           end do
         else
           q = mi(0, j - 1)
-          if (.not.src%rot) ct(1:mi(0, deg - 1), m) = u(2)*ct(1:mi(0, deg - 1), q)
+          if (.not.src%rot) ct(1:mi(0, deg - 1), m) = u0(2)*ct(1:mi(0, deg - 1), q)
           do l = n, deg - 1
             do ib = 0, l
               ct(mi(l - ib, ib + 1), m) = ct(mi(l - ib, ib + 1), m) + &
@@ -1368,13 +1389,13 @@ contains
         end if
       end do
     end do
-    det = l11*l22
+    detl = l11*l22
     do grp = 1, ngr
       do deg = 0, merge(src%dg, src%dk, grp.le.ngroup_g)
         i = merge(mi(deg, 0), 1, src%rot)
         j = mi(0, deg)
         do m = mi(deg, 0), j
-          pmr(m, grp) = dot_product(ct(i:j, m), ab(i:j, grp))/det
+          pmr(m, grp) = dot_product(ct(i:j, m), ab(i:j, grp))/detl
         end do
       end do
     end do
@@ -1390,7 +1411,7 @@ contains
     nv4 = 4*((src%nbf + 3)/4)
     cx = abs(aimag(src%k)).gt.0
     pr(1:n) = 0
-    pi(1:n) = 0
+    pim(1:n) = 0
     qr(1:n) = 0
     qi(1:n) = 0
     if (src%rot) then
@@ -1406,21 +1427,21 @@ contains
       end do
       call pm_eik(src%k, r, nq, er, ei)
       do q = 1, nq
-        s1 = src%ur(1, q1 + q - 1) - u(1)
-        s2 = src%ur(2, q1 + q - 1) - u(2)
-        c3v = s1*(s1*(c3(0)*s1 + c3(1)*s2) + c3(2)*s2*s2) + c3(3)*s2**3
-        c4v = s1*(s1*(s1*(src%c4(0)*s1 + src%c4(1)*s2) + src%c4(2)*s2*s2) + &
-             src%c4(3)*s2**3) + src%c4(4)*s2**4
-        r0 = w2 + (l11*s1 + l21*s2)**2 + (l22*s2)**2
-        i2 = 1/r0
+        rho1 = src%ur(1, q1 + q - 1) - u0(1)
+        rho2 = src%ur(2, q1 + q - 1) - u0(2)
+        c3v = rho1*(rho1*(c3(0)*rho1 + c3(1)*rho2) + c3(2)*rho2*rho2) + c3(3)*rho2**3
+        c4v = rho1*(rho1*(rho1*(src%c4(0)*rho1 + src%c4(1)*rho2) + &
+             src%c4(2)*rho2*rho2) + src%c4(3)*rho2**3) + src%c4(4)*rho2**4
+        r02 = w2 + (l11*rho1 + l21*rho2)**2 + (l22*rho2)**2
+        i2 = 1/r02
         ip(q, 1) = sqrt(i2)
-        ip(q, 0) = r0*ip(q, 1)
+        ip(q, 0) = r02*ip(q, 1)
         ip(q, 2) = ip(q, 1)*i2
         ip(q, 3) = ip(q, 2)*i2
         ip(q, 4) = ip(q, 3)*i2
         ip(q, 5) = ip(q, 4)*i2
         ip(q, 6) = ip(q, 5)*i2
-        ip(q, -1) = r0*ip(q, 0)
+        ip(q, -1) = r02*ip(q, 0)
         p3(q, 0) = 1
         p3(q, 1) = c3v
         p3(q, 2) = c3v*c3v
@@ -1444,14 +1465,14 @@ contains
       do q = 1, nq
         wgt = src%wr(q1 + q - 1)
         i1 = 1/r(q)
-        s1 = er(q)*i1
-        s2 = ei(q)*i1
+        g1 = er(q)*i1
+        g2 = ei(q)*i1
         if (src%rot) then
           ! Series weights wq for the monomials of rho; kernel gq, kappa D kq for bx.
           wq(q, 1) = -wgt*(tv(q, 1) + real(fac(2))*tv(q, 2) + real(fac(3))*tv(q, 3))
           wq(q, 2) = -wgt*(aimag(fac(2))*tv(q, 2) + aimag(fac(3))*tv(q, 3))
-          gq(q, 1) = wgt*s1
-          gq(q, 2) = wgt*s2
+          gq(q, 1) = wgt*g1
+          gq(q, 2) = wgt*g2
           if (src%grad) then
             vd = -wgt*(fac(4)*tv(q, 4) + fac(5)*tv(q, 5) + fac(6)*tv(q, 6) + &
                  fac(7)*tv(q, 7))
@@ -1464,8 +1485,8 @@ contains
           cycle
         end if
         ! Weights wq of (kernel - T) for the monomials of u.
-        wq(q, 1) = wgt*(s1 - tv(q, 1) - real(fac(2))*tv(q, 2) - real(fac(3))*tv(q, 3))
-        wq(q, 2) = wgt*(s2 - aimag(fac(2))*tv(q, 2) - aimag(fac(3))*tv(q, 3))
+        wq(q, 1) = wgt*(g1 - tv(q, 1) - real(fac(2))*tv(q, 2) - real(fac(3))*tv(q, 3))
+        wq(q, 2) = wgt*(g2 - aimag(fac(2))*tv(q, 2) - aimag(fac(3))*tv(q, 3))
       end do
       if (.not.src%rot) then
         if (src%grad) then
@@ -1473,17 +1494,17 @@ contains
           do q = 1, nq
             i1 = 1/r(q)
             wgt = src%wr(q1 + q - 1)
-            s1 = er(q)*i1*i1*i1
-            s2 = ei(q)*i1*i1*i1
-            e = real(ik)*r(q) - 1
-            b1 = aimag(ik)*r(q)
-            wq(q, 3) = wgt*(e*s1 - b1*s2 + tv(q, 4) - real(fac(5))*tv(q, 5) - &
+            g1 = er(q)*i1*i1*i1
+            g2 = ei(q)*i1*i1*i1
+            kpr = real(ik)*r(q) - 1
+            kpi = aimag(ik)*r(q)
+            wq(q, 3) = wgt*(kpr*g1 - kpi*g2 + tv(q, 4) - real(fac(5))*tv(q, 5) - &
                  real(fac(6))*tv(q, 6) - real(fac(7))*tv(q, 7))
-            wq(q, 4) = wgt*(e*s2 + b1*s1 - aimag(fac(5))*tv(q, 5) - &
+            wq(q, 4) = wgt*(kpr*g2 + kpi*g1 - aimag(fac(5))*tv(q, 5) - &
                  aimag(fac(6))*tv(q, 6) - aimag(fac(7))*tv(q, 7))
           end do
         end if
-        call lane_sums(nq, n, src%grad, wq, src%mv(:, q1:q1 + nq - 1), pr, pi, qr, qi)
+        call lane_sums(nq, n, src%grad, wq, src%mv(:, q1:q1 + nq - 1), pr, pim, qr, qi)
         cycle
       end if
       ! Exact sums xr + i xi (lane, comp).
@@ -1527,8 +1548,8 @@ contains
         nb = min(nch, nq4 - q0 + 1)
         do q = 1, nb
           i = q1 - 1 + min(q0 + q - 1, nq)
-          ru(q) = src%ur(1, i) - u(1)
-          rv(q) = src%ur(2, i) - u(2)
+          ru(q) = src%ur(1, i) - u0(1)
+          rv(q) = src%ur(2, i) - u0(2)
         end do
         mqv(1:nb, 1) = 1
         do deg = 1, dw
@@ -1540,17 +1561,17 @@ contains
           mqv(1:nb, i + deg) = rv(1:nb)*mqv(1:nb, i - 1)
         end do
         call mdot(nb, src%n1, mqv, wq(q0:, 1), pr)
-        if (cx) call mdot(nb, src%n1, mqv, wq(q0:, 2), pi)
+        if (cx) call mdot(nb, src%n1, mqv, wq(q0:, 2), pim)
         if (src%grad) then
           call mdot(nb, src%n3, mqv, wq(q0:, 3), qr)
           if (cx) call mdot(nb, src%n3, mqv, wq(q0:, 4), qi)
         end if
       end do
     end do
-    pm(1:src%n1) = pm(1:src%n1) + cmplx(pr(1:src%n1), pi(1:src%n1), dp)
+    pm(1:src%n1) = pm(1:src%n1) + cmplx(pr(1:src%n1), pim(1:src%n1), dp)
     if (src%grad) qm(1:src%n3) = qm(1:src%n3) + cmplx(qr(1:src%n3), qi(1:src%n3), dp)
     if (src%rot) then
-      call rot_potentials(src, u, j1, j2, d0, pm, qm, xr, xi, a, phi, dphi, cc)
+      call rot_potentials(src, u0, j1, j2, d0, pm, qm, xr, xi, a, phi, dphi, cc)
       return
     end if
 
@@ -1644,7 +1665,7 @@ contains
     real(dp) :: el, t0, b, b0, b1, t, wt, det, ry(2), s, r, sr(mb, 10)
     real(dp) :: si(mb, 10), w(mb, 4), wx(mb, 3), rq(mg), er(mg), ei(mg), gr, gi
     real(dp) :: uy(2, mg), dy(3, mg), wq(nrc, 4), mv(nmp, mg), pu(0:wmax), pv(0:wmax)
-    real(dp) :: pr(nm + 2), pi(nm + 2), qr(nm + 2), qi(nm + 2)
+    real(dp) :: pr(nm + 2), pim(nm + 2), qr(nm + 2), qi(nm + 2)
     complex(dp) :: c, kp
     integer :: l, i, j, ia, ib, m, n, nv, st
 
@@ -1666,7 +1687,7 @@ contains
     si(1:nv, :) = 0
     n = 4*((merge(src%n3, src%n1, src%grad) + 3)/4)
     pr(1:n) = 0
-    pi(1:n) = 0
+    pim(1:n) = 0
     qr(1:n) = 0
     qi(1:n) = 0
     do l = 1, 3
@@ -1719,7 +1740,7 @@ contains
             end do
             mv(src%n3 + 1:, j) = 0
           end do
-          call lane_sums(src%ng, n, src%grad, wq, mv(:, 1:src%ng), pr, pi, qr, qi)
+          call lane_sums(src%ng, n, src%grad, wq, mv(:, 1:src%ng), pr, pim, qr, qi)
           cycle
         end if
         do j = 1, src%ng
@@ -1741,7 +1762,7 @@ contains
       end do
     end do
     if (.not.src%rot) then
-      call moment_potentials(src, x, cmplx(pr, pi, dp), cmplx(qr, qi, dp), a, &
+      call moment_potentials(src, x, cmplx(pr, pim, dp), cmplx(qr, qi, dp), a, &
            phi, dphi, cc)
       return
     end if
