@@ -5,6 +5,9 @@
 #include <string.h>
 #include "../peakmom.h"
 
+/* Stops at the first failed check and prints it. */
+#define CHECK(c) do { if (!(c)) { printf("test_c: line %d: FAIL %s\n", __LINE__, #c); return 1; } } while (0)
+
 typedef struct { peakmom_complex z[4][9]; double i4[2][9]; } blocks_t;
 
 /* peakmom_rwg_pair gives the status and the bits of the entry: each ops, all six outputs distinct. */
@@ -34,16 +37,17 @@ int main(void) {
   const double d[3] = {0.0, 0.6, 0.8};
   peakmom_complex zl[9], zk[9], q[3];
   double i4[9];
-  int v[3], i, ok;
+  int v[3], i;
 
-  ok = peakmom_version(&v[0], &v[1], &v[2]) == PEAKMOM_OK && v[0] == 1 && v[1] == 1 && v[2] == 0;
-  ok = ok && peakmom_rwg_pair(vt, vs, 3.0, 0.0, PEAKMOM_OP_L | PEAKMOM_OP_K, 0, zl, NULL, zk, NULL, i4,
-                              NULL) == PEAKMOM_OK;
-  for (i = 0; i < 9; i++) ok = ok && isfinite(creal(zl[i])) && isfinite(cimag(zk[i])) && i4[i] == 0.0;
-  ok = ok && peakmom_eval_pw_moments(vt, 3.0, 0.0, 1, 1, d, 0, q) == PEAKMOM_OK && isfinite(creal(q[0]));
-  ok = ok && peakmom_rwg_pair(vt, vs, 3.0, 0.0, PEAKMOM_OP_L, 0, NULL, NULL, NULL, NULL, NULL, NULL) ==
-                 PEAKMOM_NULL_ARGUMENT;
-  ok = ok && same_pair(vt, vs) && same_pair(vt, vt);  /* far; self: identity terms not zero */
-  printf("test_c: %s\n", ok ? "all checks passed" : "FAIL");
-  return ok ? 0 : 1;
+  CHECK(peakmom_version(&v[0], &v[1], &v[2]) == PEAKMOM_OK && v[0] == 1 && v[1] == 1 && v[2] == 0);
+  CHECK(peakmom_rwg_pair(vt, vs, 3.0, 0.0, PEAKMOM_OP_L | PEAKMOM_OP_K, 0, zl, NULL, zk, NULL, i4, NULL) ==
+        PEAKMOM_OK);
+  for (i = 0; i < 9; i++) CHECK(isfinite(creal(zl[i])) && isfinite(cimag(zk[i])) && i4[i] == 0.0);
+  CHECK(peakmom_eval_pw_moments(vt, 3.0, 0.0, 1, 1, d, 0, q) == PEAKMOM_OK && isfinite(creal(q[0])));
+  CHECK(peakmom_rwg_pair(vt, vs, 3.0, 0.0, PEAKMOM_OP_L, 0, NULL, NULL, NULL, NULL, NULL, NULL) ==
+        PEAKMOM_NULL_ARGUMENT);
+  CHECK(same_pair(vt, vs));  /* far */
+  CHECK(same_pair(vt, vt));  /* self: identity terms not zero */
+  printf("test_c: all checks passed\n");
+  return 0;
 }

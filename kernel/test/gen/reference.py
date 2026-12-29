@@ -4,7 +4,7 @@ No singularity subtraction, only coordinate maps. Inner potentials S_j(r), S'_j(
 about the projection of r, Duffy (u, tau) with sinh maps in tau and u, panelled Gauss-Legendre. Outer integrals:
 vertex-Duffy tanh-sinh with every edge and close vertex pair on a parameter boundary.
 
-    python reference.py   writes ../test/reference.txt and ../test/reference_point.txt
+    python reference.py   writes ../reference.txt and ../reference_point.txt
     python reference.py --selftest   closed-form self terms; exit 1 above 1e-12
 """
 import math

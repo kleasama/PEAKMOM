@@ -20,9 +20,9 @@ program test_crot
        peakmom_eval_point_curved, peakmom_eval_pw_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate, pm_cpoint, &
        pm_ctested_pair
-  use test_common, only: vt, vs, kcr, kci, kc, fa, fb, fc, near_shift, near_bulge, &
-       check, rel, blocks, cblocks, run_checks, cnodes, blocks_close, moment_errors, &
-       shape_tables, cls
+  use test_common, only: check, check_lt, check_eq, vt, vs, kcr, kci, kc, fa, fb, fc, &
+       near_shift, near_bulge, rel, blocks, cblocks, run_checks, cnodes, blocks_close, &
+       moment_errors, shape_tables, cls
 
   implicit none
 
@@ -158,7 +158,7 @@ contains
 ! Local variables
     integer :: p, i
 
-    p = ichar(name(len(name):)) - ichar('0')
+    p = ichar(name(len(name):)) - ichar('0')  ! last digit of the name: cases _1, _2, _3
     select case (name)
     case ('weights')
       call weights()
@@ -197,7 +197,7 @@ contains
 !=========================================================================================
 ! Nodes (3, 6) of triangle it of the curved touching set.
 
-  pure function snodes(it) result(x)
+  pure function tnodes(it) result(x)
     implicit none
 
 ! Parameters
@@ -216,7 +216,7 @@ contains
 
 ! Finished
     return
-  end function snodes
+  end function tnodes
 
 
 !=========================================================================================
@@ -275,13 +275,13 @@ contains
       fd = -((f(2, 1, 1) - f(2, -1, 1)) - (f(1, 1, 2) - f(1, -1, 2)))/(2*h)
       err(2) = max(err(2), abs(w(a, 4) - fd))
     end do
-    call check(err(1).lt.1.0e-12_dp, 'rotated weights equal n x J fh')
-    call check(err(2).lt.1.0e-7_dp .and. maxval(abs(w(:, 4))).gt.1.0e-2_dp, &
-         'rotated divergence equals the differences of the covariant components')
+    call check_lt(err(1), 1.0e-12_dp, 'rotated weights equal n x J fh')
+    call check_lt(err(2), 1.0e-7_dp, 'rotated divergence equals the differences of '// &
+         'the covariant components', also=maxval(abs(w(:, 4))).gt.1.0e-2_dp)
     call pm_cfamily_set(cnodes(vt, 0.0_dp), 1, 3, .true., e3, e2, fam, st)
     call pm_cfamily_rotate(fam)
     call pm_crot_weights(fam%c, 1, 4, fam%fm, u, w)
-    call check(maxval(abs(w(:, 4))).lt.1.0e-12_dp, 'flat triangle: divergence zero')
+    call check_lt([abs(w(:, 4))], 1.0e-12_dp, 'flat triangle: divergence zero')
 
 ! Finished
     return
@@ -314,7 +314,7 @@ contains
     st = st + cblocks(cnodes(t, 0.0_dp), cnodes(s, 0.0_dp), kc, 15, 0, z, r, nxrwg)
     call blocks_close(st, z, zp, merge(1.0e-8_dp, 1.0e-6_dp, ic.le.3), 1.0_dp, &
          'flat pair, rotated source, equals planar', .true.)
-    call check(maxval(abs(r - rp)).lt.1.0e-12_dp, 'identity terms equal the planar entry')
+    call check_lt([abs(r - rp)], 1.0e-12_dp, 'identity terms equal the planar entry')
     if (ic.eq.1) call check(maxval(abs(rp)).gt.1.0e-3_dp, 'self pair: identity terms set')
 
 ! Finished
@@ -366,8 +366,8 @@ contains
          'close pair, rotated: frozen equals 28')
     st = cblocks(xt, xs, kc, 15, -1, z, r, nxrwg) + &
          cblocks(xt, xs, kc, 15, 28, zr, r, nxrwg)
-    call check(st.eq.0 .and. rel([z], [zr]).lt.1.0e-3_dp .and. &
-         rel([z], [zr]).gt.1.0e-12_dp, 'close pair, rotated source: fast preset')
+    call check_lt(rel([z], [zr]), 1.0e-3_dp, 'close pair, rotated source: fast preset', &
+         st, rel([z], [zr]).gt.1.0e-12_dp)
 
 ! Finished
     return
@@ -397,12 +397,10 @@ contains
       tol = merge(2.0e-6_dp, 5.0e-7_dp, i.eq.1)
       sa = tol*maxval(abs(refa(:, :, i)))
       sc = tol*maxval(abs(refc(:, :, i)))
-      call check(st.eq.0 .and. maxval(abs(a(:, :, i) - refa(:, :, i))).lt.sa, &
-           'A equals the rule')
-      call check(maxval(abs(phi(:, i) - refphi(:, i))).lt.sa, 'Phi equals the rule')
-      call check(maxval(abs(g(:, :, i) - refg(:, :, i))).lt.sc, &
-           'grad Phi equals the rule')
-      call check(maxval(abs(c(:, :, i) - refc(:, :, i))).lt.sc, 'C equals the rule')
+      call check_lt([abs(a(:, :, i) - refa(:, :, i))], sa, 'A equals the rule', st)
+      call check_lt([abs(phi(:, i) - refphi(:, i))], sa, 'Phi equals the rule')
+      call check_lt([abs(g(:, :, i) - refg(:, :, i))], sc, 'grad Phi equals the rule')
+      call check_lt([abs(c(:, :, i) - refc(:, :, i))], sc, 'C equals the rule')
     end do
 
 ! Finished
@@ -425,18 +423,18 @@ contains
     real(dp), target :: r(3, 3, 2), rr(3, 3, 2)
     integer :: st
 
-    st = cblocks(snodes(1), snodes(is), kc, 15, 0, z, r, nxrwg)
-    st = st + cblocks(snodes(1), snodes(is), kc, 15, 24, zr, rr, nxrwg)
+    st = cblocks(tnodes(1), tnodes(is), kc, 15, 0, z, r, nxrwg)
+    st = st + cblocks(tnodes(1), tnodes(is), kc, 15, 24, zr, rr, nxrwg)
     call blocks_close(st, z, zr, 1.0e-7_dp, 1.0_dp, &
          'touching, rotated: frozen equals 24', .true.)
     if (is.eq.1) then
-      st = peakmom_eval_tested_pair_curved(snodes(1), snodes(1), kcr, kci, rwg, rwg, &
+      st = peakmom_eval_tested_pair_curved(tnodes(1), tnodes(1), kcr, kci, rwg, rwg, &
            1, 3, 3, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 12, 0, c_null_ptr, &
            c_null_ptr, c_loc(zr(1, 1, 3)), c_loc(zr(1, 1, 4)), c_loc(rr(1, 1, 1)), &
            c_loc(rr(1, 1, 2)))
-      call check(st.eq.0 .and. maxval(abs(r(:, :, 1) + rr(:, :, 2))).lt.1.0e-12_dp .and. &
-           maxval(abs(r(:, :, 2) - rr(:, :, 1))).lt.1.0e-12_dp .and. &
-           maxval(abs(r)).gt.1.0e-3_dp, 'identity terms of the rotated source')
+      call check_lt([abs(r(:, :, 1) + rr(:, :, 2)), abs(r(:, :, 2) - rr(:, :, 1))], &
+           1.0e-12_dp, 'identity terms of the rotated source', st, &
+           maxval(abs(r)).gt.1.0e-3_dp)
     else
       call check(all(abs(r).le.0.0_dp), 'identity terms are zero')
     end if
@@ -482,13 +480,12 @@ contains
            c_loc(y(1, 1, 1)), c_loc(y(1, 1, 2)), c_loc(y(1, 1, 3)), c_loc(y(1, 1, 4)), &
            c_loc(r(1, 1, 1)), c_loc(r(1, 1, 2)))
       st = st + cblocks(xt, xs, kc, 15, 0, yr, rr, nxrwg)
-      call check(st.eq.0 .and. rel([y], [yr]).lt.1.0e-13_dp, &
-           'rotated RWG tables equal NXRWG')
+      call check_lt(rel([y], [yr]), 1.0e-13_dp, 'rotated RWG tables equal NXRWG', st)
     end if
     call shape_tables(p, nb, 0.0_dp, fh, dh)
     do ic = 1, 3
-      xt = snodes(1)
-      xs = snodes(merge(1, 3, ic.eq.1))
+      xt = tnodes(1)
+      xs = tnodes(merge(1, 3, ic.eq.1))
       if (ic.eq.3) then
         xt = cnodes(vt, near_bulge(1))
         xs = cnodes(vt + [near_shift, near_shift, near_shift], near_bulge(2))
@@ -529,8 +526,8 @@ contains
          0.9_dp], [2, 3])
     real(dp), parameter :: org(2) = [0.3_dp, 0.25_dp]
 
-    call check(all(moment_errors(tri - spread(org, 2, 3), 0.05_dp, lo, hi, 12, 24) &
-         .lt.1.0e-9_dp), 'static moments of high degree against a composite rule')
+    call check_lt([moment_errors(tri - spread(org, 2, 3), 0.05_dp, lo, hi, 12, 24)], &
+         1.0e-9_dp, 'static moments of high degree against a composite rule')
 
 ! Finished
     return
@@ -563,7 +560,7 @@ contains
       x = cnodes(vt, 0.006_dp*(i + 1)*e)
       call pm_cfamily_set(x, 1, 3, .true., e3, e2, fam, st)
       call pm_cnear_setup(fam%c, 1, 3, fam%fh, fam%dh, kc, 12, .true., ifam.eq.2, src)
-      call check(src%lv.eq.2 - i, 'series level of the sagitta')
+      call check_eq(src%lv, 2 - i, 'series level of the sagitta')
     end do
     x = cnodes(vt, 0.012_dp*e)
     nn = cross3(x(:, 2) - x(:, 1), x(:, 3) - x(:, 1))
@@ -578,12 +575,11 @@ contains
     end do
     do i = 1, 3
       sc = 1.0e-8_dp*maxval(abs(a(:, :, i, 2)))
-      call check(st.eq.0 .and. maxval(abs(a(:, :, i, 1) - a(:, :, i, 2))).lt.sc, &
-           'mild band: A')
-      call check(maxval(abs(phi(:, i, 1) - phi(:, i, 2))).lt.sc, 'mild band: Phi')
+      call check_lt([abs(a(:, :, i, 1) - a(:, :, i, 2))], sc, 'mild band: A', st)
+      call check_lt([abs(phi(:, i, 1) - phi(:, i, 2))], sc, 'mild band: Phi')
       sc = 1.0e-8_dp*maxval(abs(c(:, :, i, 2)))
-      call check(maxval(abs(g(:, :, i, 1) - g(:, :, i, 2))).lt.sc, 'mild band: grad Phi')
-      call check(maxval(abs(c(:, :, i, 1) - c(:, :, i, 2))).lt.sc, 'mild band: C')
+      call check_lt([abs(g(:, :, i, 1) - g(:, :, i, 2))], sc, 'mild band: grad Phi')
+      call check_lt([abs(c(:, :, i, 1) - c(:, :, i, 2))], sc, 'mild band: C')
     end do
 
 ! Finished
@@ -654,7 +650,7 @@ contains
     do ic = 1, 4
       grad = mod(ic, 2).eq.1
       call pm_cnear_setup(fam%c, 1, 3, fam%fh, fam%dh, kc, 8, grad, ic.gt.2, src)
-      call check(src%lv.eq.1, 'mild path: series level 1')
+      call check_eq(src%lv, 1, 'mild path: series level 1')
       s = 0
       do i = 1, 3
         pt3 = sum(x(:, 4:6), 2)/3 + dx(:, i) + hp(i)*nn
@@ -668,8 +664,8 @@ contains
       ! Scale of a pair (A, Phi), (grad Phi, C): Phi of n x f is small against A.
       do j = 1, merge(4, 2, grad)
         sc = maxval(abs(refm(2*((j + 1)/2) - 1:2*((j + 1)/2), ic)))
-        call check(abs(s(j) - refm(j, ic)).lt.1.0e-11_dp*sc, &
-             'mild path: checksum '//'A   Phi gPhiC   '(4*j - 3:4*j))
+        call check_lt(abs(s(j) - refm(j, ic)), 1.0e-11_dp*sc, 'mild path: checksum '// &
+             'A   Phi gPhiC   '(4*j - 3:4*j))
       end do
     end do
     xs = x
@@ -688,8 +684,8 @@ contains
       end do
     end do
     do j = 1, 5
-      call check(st.eq.0 .and. abs(sp(j) - refp(j)).lt.1.0e-11_dp*abs(refp(j)), &
-           'mild path: near pair checksum')
+      call check_lt(abs(sp(j) - refp(j)), 1.0e-11_dp*abs(refp(j)), &
+           'mild path: near pair checksum', st)
     end do
 
 ! Finished
@@ -749,7 +745,7 @@ contains
              r)
         call blocks_close(st + sp, z, zp, merge(1.0e-6_dp, 1.0e-7_dp, ic.eq.5), 1.0_dp, &
              'matrix, flat: equals planar '//trim(cls(ic)))
-        call check(maxval(abs(r - rp)).lt.1.0e-11_dp, 'matrix, flat: identity terms')
+        call check_lt([abs(r - rp)], 1.0e-11_dp, 'matrix, flat: identity terms')
       end do
       if (p.gt.1) cycle
       do i = 1, 4
@@ -761,27 +757,25 @@ contains
     end do
     ! Curved pairs: touching set, near and far copies moved along z.
     do ic = 1, 5
-      xt = snodes(1)
-      xs = snodes(min(ic, 3))
+      xt = tnodes(1)
+      xs = tnodes(min(ic, 3))
       if (ic.eq.4) xs(3, :) = xt(3, :) + 0.15_dp
       if (ic.eq.5) xs(3, :) = xt(3, :) + 3.0_dp
       do i = 1, 2
         st = tpair(xt, xs, nxtables, fs(2*i), p, fh, dh, 0, z, r)
         st = st + tpair(xt, xs, tables, fs(2*i), p, fh, dh, 0, zp, rp)
-        call check(st.eq.0 .and. maxval(abs(z(:, :, 3) - zp(:, :, 4))).le. &
-             1.0e-12_dp*maxval(abs(zp(:, :, 4))) .and. maxval(abs(z(:, :, 4) + &
-             zp(:, :, 3))).le.1.0e-12_dp*maxval(abs(zp(:, :, 3))), &
-             'matrix, curved: K, nK of n x f equal nK, -K of f '//trim(cls(ic)))
-        call check(maxval(abs(r(:, :, 1) - rp(:, :, 2))).lt.1.0e-12_dp .and. &
-             maxval(abs(r(:, :, 2) + rp(:, :, 1))).lt.1.0e-12_dp, &
-             'matrix, curved: identity terms of n x f')
+        call check_lt([rel([z(:, :, 3)], [zp(:, :, 4)]), rel([-z(:, :, 4)], &
+             [zp(:, :, 3)])], 1.0e-12_dp, 'matrix, curved: K, nK of n x f equal nK, '// &
+             '-K of f '//trim(cls(ic)), st)
+        call check_lt([abs(r(:, :, 1) - rp(:, :, 2)), abs(r(:, :, 2) + rp(:, :, 1))], &
+             1.0e-12_dp, 'matrix, curved: identity terms of n x f')
       end do
       do i = 1, 4
         st = tpair(xt, xs, ft(i), fs(i), p, fh, dh, 0, z, r)
         st = st + tpair(xs, xt, fs(i), ft(i), p, fh, dh, 0, zq, rq)
-        call check(st.eq.0 .and. rel([z(:, :, 1)], [transpose(zq(:, :, 1))]).lt. &
-             1.0e-7_dp .and. rel([z(:, :, 3)], [transpose(zq(:, :, 3))]).lt.1.0e-7_dp, &
-             'matrix, curved: L, K reciprocal '//trim(cls(ic)))
+        call check_lt([rel([z(:, :, 1)], [transpose(zq(:, :, 1))]), &
+             rel([z(:, :, 3)], [transpose(zq(:, :, 3))])], 1.0e-7_dp, &
+             'matrix, curved: L, K reciprocal '//trim(cls(ic)), st)
         if (ic.gt.3 .or. ft(i).ne.nxtables) cycle
         st = tpair(xt, xs, ft(i), fs(i), p, fh, dh, 24, zp, rp)
         call blocks_close(st, z, zp, 1.0e-7_dp, 1.0_dp, &
@@ -790,14 +784,14 @@ contains
     end do
     ! Plane wave: n x f family, rot 0 and 1, against f with rot 1 and 0.
     do i = 1, 4
-      st = peakmom_eval_pw_curved(snodes(1), kcr, kci, merge(tables, nxtables, &
+      st = peakmom_eval_pw_curved(tnodes(1), kcr, kci, merge(tables, nxtables, &
            i.le.2), p, nb, c_loc(fh(1, 1, 1)), c_loc(dh(1, 1)), mod(i + 1, 2), 1, dir, &
            0, pw(:, :, :, i))
-      call check(st.eq.0, 'matrix: plane wave status')
+      call check_eq(st, 0, 'matrix: plane wave status')
     end do
-    call check(maxval(abs(pw(:, :, :, 3) - pw(:, :, :, 2))).lt.1.0e-14_dp .and. &
-         maxval(abs(pw(:, :, :, 4) + pw(:, :, :, 1))).lt.1.0e-14_dp .and. &
-         maxval(abs(pw(:, :, :, 1))).gt.1.0e-2_dp, 'matrix: plane wave of n x f')
+    call check_lt([abs(pw(:, :, :, 3) - pw(:, :, :, 2)), &
+         abs(pw(:, :, :, 4) + pw(:, :, :, 1))], 1.0e-14_dp, &
+         'matrix: plane wave of n x f', also=maxval(abs(pw(:, :, :, 1))).gt.1.0e-2_dp)
 
 ! Finished
     return
@@ -956,32 +950,32 @@ contains
     xs = cnodes(vs, 0.05_dp)
     st = peakmom_eval_tested_pair_curved(xt, xs, kcr, kci, nxtables, rwg, 1, 3, 3, &
          nul, nul, nul, nul, 1, 0, zl, nul, nul, nul, nul, nul)
-    call check(st.eq.1, 'rotated test tables: null fh')
+    call check_eq(st, 1, 'rotated test tables: null fh')
     st = peakmom_eval_pw_curved(xt, kcr, kci, nxtables, 1, 3, nul, nul, 0, 1, dir, 0, &
          pm)
-    call check(st.eq.1, 'plane wave: rotated tables, null fh')
+    call check_eq(st, 1, 'plane wave: rotated tables, null fh')
     st = peakmom_eval_pw_curved(xt, kcr, kci, 4, 1, 3, nul, nul, 0, 1, dir, 0, pm)
-    call check(st.eq.2, 'plane wave: family 4')
+    call check_eq(st, 2, 'plane wave: family 4')
     st = peakmom_eval_tested_pair(vt, vs, kcr, kci, nxtables, rwg, 1, 3, 3, &
          c_loc(f1(1, 1, 1)), nul, nul, nul, nul, nul, 1, 0, zl, nul, nul, nul, nul, nul)
-    call check(st.eq.1, 'planar: rotated tables, null tables')
+    call check_eq(st, 1, 'planar: rotated tables, null tables')
     st = peakmom_eval_tested_pair(vt, vs, kcr, kci, rwg, 4, 1, 3, 3, nul, nul, nul, &
          nul, nul, nul, 1, 0, zl, nul, nul, nul, nul, nul)
-    call check(st.eq.2, 'planar: family 4')
+    call check_eq(st, 2, 'planar: family 4')
     st = peakmom_eval_tested_pair_curved(xt, xs, kcr, kci, rwg, 4, 1, 3, 3, nul, &
          nul, nul, nul, 1, 0, zl, nul, nul, nul, nul, nul)
-    call check(st.eq.2, 'family 4')
+    call check_eq(st, 2, 'family 4')
     st = peakmom_eval_tested_pair_curved(xt, xs, kcr, kci, rwg, nxtables, 1, 3, 3, &
          nul, nul, nul, nul, 1, 0, zl, nul, nul, nul, nul, nul)
-    call check(st.eq.1, 'rotated tables: null fh')
+    call check_eq(st, 1, 'rotated tables: null fh')
     st = peakmom_eval_point_curved(xs, kcr, kci, nxtables, 1, 3, nul, nul, 1, &
          xt(:, 1:1), 0, z(:, :, 1:1), pm(:, 1, :), z(:, :, 2:2), z(:, :, 3:3))
-    call check(st.eq.1, 'point: rotated tables, null fh')
+    call check_eq(st, 1, 'point: rotated tables, null fh')
     call pm_cfamily_set(xt, 1, 3, .true., e3, e2, ft, st)
     call pm_cfamily_set(xs, 2, 3, .true., e3, e2, fs, st)
     call pm_ctested_pair(ft, fs, kc, 1, 0, z(:, :, 1), z(:, :, 2), z(:, :, 3), &
          z(:, :, 4), r(:, :, 1), r(:, :, 2), st)
-    call check(st.eq.2, 'core: mixed p')
+    call check_eq(st, 2, 'core: mixed p')
 
 ! Finished
     return

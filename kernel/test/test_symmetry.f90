@@ -11,7 +11,8 @@ program test_symmetry
   use, intrinsic :: iso_c_binding, only: c_double_complex
   use pm_kinds, only: dp
 ! Interfaces
-  use test_common, only: bound, cls, vt, partner, check, blocks, moments, run_checks
+  use test_common, only: check, check_lt, bound, cls, vt, partner, blocks, moments, &
+       run_checks
 
   implicit none
 
@@ -82,32 +83,33 @@ contains
 ! Local variables
     complex(c_double_complex) :: x(10, 10, 8), y(10, 10, 8)
     complex(dp) :: k
-    real(dp) :: e
+    real(dp) :: e(3)
     integer :: st, st2, l, ik, p, m
-    logical :: ok
 
     do ik = 1, 2
       k = cmplx(2.0_dp, merge(0.0_dp, -0.4_dp, ik.eq.1), dp)
-      ok = .true.
+      st = 0
       do p = 1, 3
         m = (p + 1)*(p + 2)/2
         ! The two sides filled apart, so that an unwritten output cannot agree.
         x = 1
         y = 2
-        call moments(vu, vs, p, k, 15, 0, x, st)
+        call moments(vu, vs, p, k, 15, 0, x, st2)
+        st = st + st2
         call moments(vs, vu, p, k, 15, 0, y, st2)
-        e = maxval(abs(x(1:m, 1:m, 1) - transpose(y(1:m, 1:m, 1))))
+        st = st + st2
+        e(p) = maxval(abs(x(1:m, 1:m, 1) - transpose(y(1:m, 1:m, 1))))
         do l = 1, 3
-          e = max(e, maxval(abs(x(1:m, 1:m, 1 + l) - transpose(y(1:m, 1:m, 5 + l)))), &
+          e(p) = max(e(p), &
+               maxval(abs(x(1:m, 1:m, 1 + l) - transpose(y(1:m, 1:m, 5 + l)))), &
                maxval(abs(x(1:m, 1:m, 5 + l) - transpose(y(1:m, 1:m, 1 + l)))))
         end do
         if (what.eq.'near' .or. what.eq.'far') &
-             e = max(e, maxval(abs(x(1:m, 1:m, 5) + transpose(y(1:m, 1:m, 5)))))
-        ok = ok .and. st.eq.0 .and. st2.eq.0 .and. &
-             e.le.bound*maxval(abs(x(1:m, 1:m, 1)))
+             e(p) = max(e(p), maxval(abs(x(1:m, 1:m, 5) + transpose(y(1:m, 1:m, 5)))))
+        e(p) = e(p)/maxval(abs(x(1:m, 1:m, 1)))
       end do
-      call check(ok, 'moments of the '//what//' pair at orders 1 to 3 under the '// &
-           'swap, k = '//trim(merge('2         ', '2 - 0.4i  ', ik.eq.1)))
+      call check_lt(e, bound, 'moments of the '//what//' pair at orders 1 to 3 under '// &
+           'the swap, k = '//trim(merge('2         ', '2 - 0.4i  ', ik.eq.1)), st)
     end do
 
 ! Finished
@@ -137,6 +139,7 @@ contains
     complex(dp) :: k
     real(dp) :: e, s
     integer :: st(2, 2, 2), ik, a, b, c
+    character(len=:), allocatable :: label
 
     do ik = 1, 2
       k = cmplx(2.0_dp, merge(0.0_dp, -0.4_dp, ik.eq.1), dp)
@@ -160,12 +163,17 @@ contains
                dif(z(:, :, 4, a, b), w(:, :, 3, b, c), s, z(:, :, 1, a, b)))
           if (b.eq.2) e = max(e, dif(z(:, :, 2, a, b), w(:, :, 1, b, c), s, &
                z(:, :, 1, a, b)))
-          call check(all(st.eq.0) .and. e.le.bound .and. &
-               maxval(abs(r(:, :, 1, a, b) + transpose(q(:, :, 1, b, a))) + &
-               abs(r(:, :, 2, a, b) + s*transpose(q(:, :, 1, b, c)))).le. &
-               1.0e-12_dp*maxval(abs(r(:, :, :, a, b))), 'blocks of the '//what// &
-               ' pair, '//trim(fams(a))//' x '//trim(fams(b))//', under the swap, '// &
-               'k = '//trim(merge('2         ', '2 - 0.4i  ', ik.eq.1)))
+          label = ' of the '//what//' pair, '//trim(fams(a))//' x '//trim(fams(b))// &
+               ', under the swap, k = '//trim(merge('2         ', '2 - 0.4i  ', ik.eq.1))
+          call check_lt(e, bound, 'blocks'//label, sum(st))
+          if (what.eq.'self') then
+            call check_lt([abs(r(:, :, 1, a, b) + transpose(q(:, :, 1, b, a))), &
+                 abs(r(:, :, 2, a, b) + s*transpose(q(:, :, 1, b, c)))], &
+                 1.0e-12_dp*maxval(abs(r(:, :, :, a, b))), 'identity terms'//label)
+          else
+            call check(all(abs(r).le.0) .and. all(abs(q).le.0), 'identity terms'// &
+                 label//': zero')
+          end if
         end do
       end do
     end do

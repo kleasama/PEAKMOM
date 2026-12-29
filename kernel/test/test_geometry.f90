@@ -9,7 +9,8 @@ program test_geometry
   use pm_geom, only: tri_diam, tri_radius, tri_normal, tri_dist, seg_tri_at
   use pm_moments, only: pm_opts, pm_pair, pm_classify, pm_snap, pm_kind_far, &
        pm_kind_near, pm_kind_touch
-  use test_common, only: bound, vt, partner, tri, rel, check, blocks, moments, run_checks
+  use test_common, only: check, check_lt, check_eq, bound, vt, partner, tri, rel, &
+       blocks, moments, run_checks
 
   implicit none
 
@@ -40,12 +41,10 @@ contains
     select case (name)
     case ('classify')
       ! Each pair class of vt lands in its kind; shared vertices of the touching pairs.
-      call check(kind_of(vt, partner('self')).eq.pm_kind_touch .and. &
-           nshared(vt, partner('self')).eq.3 .and. &
-           nshared(vt, partner('edge')).eq.2 .and. &
-           nshared(vt, partner('vertex')).eq.1 .and. &
-           kind_of(vt, partner('near')).eq.pm_kind_near .and. &
-           kind_of(vt, partner('far')).eq.pm_kind_far, &
+      call check_eq([kind_of(vt, partner('self')), nshared(vt, partner('self')), &
+           nshared(vt, partner('edge')), nshared(vt, partner('vertex')), &
+           kind_of(vt, partner('near')), kind_of(vt, partner('far'))], &
+           [pm_kind_touch, 3, 2, 1, pm_kind_near, pm_kind_far], &
            'pair classes: kind, shared vertices')
     case ('distances')
       call distances()
@@ -62,10 +61,10 @@ contains
       i = nshared(vt, vc)
       vc(1) = vc(1) + 1.0e3_dp*pm_snap*d
       call moments(vt, vc, 1, kc, 1, 0, x1, st3)
-      call check(st.eq.0 .and. st2.eq.0 .and. st3.eq.0 .and. adif(y, x).le.1.0e-10_dp &
-           .and. i.eq.3 .and. nshared(vt, vc).eq.2 .and. adif(x1, x).le.1.0e-5_dp .and. &
-           adif(x1, x).gt.1.0e-9_dp, &
-           'snapped pair is the touching pair, a vertex 1e3 snaps off is a near pair')
+      call check_lt(adif(y, x), 1.0e-10_dp, 'snapped pair is the touching pair', &
+           st + st2, i.eq.3)
+      call check_lt(adif(x1, x), 1.0e-5_dp, 'a vertex 1e3 snaps off is a near pair', &
+           st3, nshared(vt, vc).eq.2 .and. adif(x1, x).gt.1.0e-9_dp)
     case ('needle_subsnap_tip')
       ! A needle whose tip edge is below the snapping distance, touching a triangle at the
       ! tip: no vertex may be snapped onto another vertex of its own triangle.
@@ -73,10 +72,9 @@ contains
       vc = [1.0_dp, 1.0e-11_dp, 0.0_dp, 1.3_dp, 0.5_dp, 0.4_dp, 0.9_dp, 0.6_dp, -0.3_dp]
       call moments(vj1, vc, 1, (2.4_dp, 0.0_dp), 15, 0, x, st)
       call moments(vc, vj1, 1, (2.4_dp, 0.0_dp), 1, 0, y, st2)
-      call check(st.eq.0 .and. st2.eq.0 .and. all(abs(x(1:3, 1:3, 1)).lt.huge(1.0_dp)) &
-           .and. swapdif(x, y).le.bound, &
-           'needle with a sub-snap tip edge touching at the tip: evaluated, '// &
-           'swap-symmetric')
+      call check_lt(swapdif(x, y), bound, 'needle with a sub-snap tip edge touching '// &
+           'at the tip: evaluated, swap-symmetric', st + st2, &
+           all(abs(x(1:3, 1:3, 1)).lt.huge(1.0_dp)))
     case ('sliver_1e9')
       ! A sliver of height 1e-9 sharing a vertex at k = 0: two kinks of a middle rule
       ! coincide and leave an empty piece, which must not divide by its length.  The area
@@ -89,17 +87,16 @@ contains
            2.04668921644355_dp]
       call moments(vj1, vc, 1, (0.0_dp, 0.0_dp), 1, 0, x, st)
       call moments(vc, vj1, 1, (0.0_dp, 0.0_dp), 1, 0, y, st2)
-      call check(st.eq.0 .and. st2.eq.0 .and. swapdif(x, y).le.1.0e-5_dp, &
-           'sliver of height 1e-9 sharing a vertex: evaluated in both roles')
+      call check_lt(swapdif(x, y), 1.0e-5_dp, &
+           'sliver of height 1e-9 sharing a vertex: evaluated in both roles', st + st2)
     case ('sliver_source_near')
       ! A near pair whose source is a sliver (height 1e-5): both roles agree.
       vj1 = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp]
       vc = [0.1_dp, 0.2_dp, 0.05_dp, 0.9_dp, 0.3_dp, 0.05_dp, 0.5_dp, 0.25001_dp, 0.05_dp]
       call moments(vj1, vc, 1, (2.4_dp, 0.0_dp), 1, 0, x, st)
       call moments(vc, vj1, 1, (2.4_dp, 0.0_dp), 1, 0, y, st2)
-      call check(st.eq.0 .and. st2.eq.0 .and. kind_of(vj1, vc).eq.pm_kind_near .and. &
-           swapdif(x, y).le.bound, &
-           'near pair with a sliver source: both roles agree')
+      call check_lt(swapdif(x, y), bound, 'near pair with a sliver source: both '// &
+           'roles agree', st + st2, kind_of(vj1, vc).eq.pm_kind_near)
     case ('sphere_facets')
       ! Two adjacent facets of a sphere mesh with rounded coordinates: they share an edge.
       vj1 = [0.16100639750493273_dp, 0.9048389750750361_dp, 0.39413623171137374_dp, &
@@ -108,8 +105,8 @@ contains
       vc = [0.08232358003196016_dp, 0.912982492932299_dp, 0.3996070517018512_dp, &
            vj1(4:6), vj1(1:3)]
       call moments(vj1, vc, 1, (4.493_dp, 0.0_dp), 15, 0, x, st)
-      call check(st.eq.0 .and. nshared(vj1, vc).eq.2 .and. &
-           kind_of(vj1, vc).eq.pm_kind_touch, 'adjacent sphere facets: a common edge')
+      call check_eq([st, nshared(vj1, vc), kind_of(vj1, vc)], [0, 2, pm_kind_touch], &
+           'adjacent sphere facets: a common edge')
     case ('sliver_edge_not_coincident')
       ! A sliver (height 1e-11) on one edge of a triangle: an edge pair, so K is not zero
       ! and no identity term.
@@ -132,8 +129,8 @@ contains
            0.14341349567015643_dp, 0.0024151555279357012_dp, -0.00026157720016403105_dp]
       call moments(vj1, vc, 1, (24.94_dp, 0.0_dp), 15, 0, x, st)
       call moments(vj1, vc, 1, (24.94_dp, 0.0_dp), 1, 32, y, st2)
-      call check(st.eq.0 .and. st2.eq.0 .and. adif(x, y).le.bound, &
-           'slivers of a tip fan side by side: A within 1e-6 of order 32')
+      call check_lt(adif(x, y), bound, 'slivers of a tip fan side by side: A within '// &
+           '1e-6 of order 32', st + st2)
     case ('folded_cap')
       ! A cap folded onto itself about half of its base (common edge, aspect 860): the
       ! edge from the apex runs beside the other triangle's edge.  B(3, 3) of edge 2
@@ -146,17 +143,16 @@ contains
            -0.51623805308211_dp, -0.41139126811790666_dp, -0.410171333835878_dp, &
            0.3657189649345318_dp, -0.8621503950570155_dp, -0.272446870314377_dp]
       call moments(vj1, vc, 1, (10.0_dp, 0.0_dp), 2, 0, x, st)
-      call check(st.eq.0 .and. abs(x(3, 3, 3) - &
-           (6.161432142297085e-05_dp, 2.0973926490111275e-05_dp)).le. &
-           bound*1.02e-4_dp, 'folded cap sharing half its base: edge block within 1e-6')
+      call check_lt(abs(x(3, 3, 3) - (6.161432142297085e-05_dp, &
+           2.0973926490111275e-05_dp)), bound*1.02e-4_dp, &
+           'folded cap sharing half its base: edge block within 1e-6', st)
       call moments(vc, vj1, 1, (10.0_dp, 0.0_dp), 8, 0, y, st2)
       d = 0
       do i = 1, 3
         d = max(d, rel([x(1:3, 1:3, 1 + i)], [transpose(y(1:3, 1:3, 5 + i))]))
       end do
-      call check(st2.eq.0 .and. d.le.1.0e-12_dp .and. &
-           maxval(abs(x(1:3, 1:3, 2:4))).gt.0, &
-           'folded cap swapped: D of the swap is B transposed')
+      call check_lt(d, 1.0e-12_dp, 'folded cap swapped: D of the swap is B transposed', &
+           st2, maxval(abs(x(1:3, 1:3, 2:4))).gt.0)
     case ('near_edge')
       do i = 1, 4
         call near_edge(i, '0134'(i:i))
@@ -199,7 +195,7 @@ contains
       y = sc(i)*(matmul(rot, a - 0.1_dp*n) + tr)
       e = max(e, norm2(xc - y)/(sc(i)*tri_diam(t)), abs(d/sc(i) - 0.1_dp))
     end do
-    call check(e.le.1.0e-12_dp, 'segment parallel to the triangle: closest point '// &
+    call check_lt(e, 1.0e-12_dp, 'segment parallel to the triangle: closest point '// &
          'below the first end at every scale')
 
 ! Finished
@@ -251,9 +247,9 @@ contains
 
     call moments(g(1:9, c), g(10:18, c), 1, cmplx(g(19, c), 0.0_dp, dp), 15, 0, x, st)
     call moments(g(1:9, c), g(10:18, c), 1, cmplx(g(19, c), 0.0_dp, dp), 15, 32, y, st2)
-    call check(st.eq.0 .and. st2.eq.0 .and. rel([x(1:3, 1:3, :)], [y(1:3, 1:3, :)]).le. &
-         bound, 'thin triangle by an edge, case '//label//': default orders '// &
-         'within 1e-6 of order 32')
+    call check_lt(rel([x(1:3, 1:3, :)], [y(1:3, 1:3, :)]), bound, &
+         'thin triangle by an edge, case '//label// &
+         ': default orders within 1e-6 of order 32', st + st2)
 
 ! Finished
     return
@@ -395,8 +391,8 @@ contains
         ed = max(ed, abs(tri_dist(q, c) - 0.3_dp), abs(tri_dist(c, q) - 0.3_dp))
       end do
     end do
-    call check(e.le.1.0e-14_dp, 'diameter and radius of a 3-4-5 triangle')
-    call check(ed.le.1.0e-14_dp, 'distance of a triangle with a vertex over the face')
+    call check_lt(e, 1.0e-14_dp, 'diameter and radius of a 3-4-5 triangle')
+    call check_lt(ed, 1.0e-14_dp, 'distance of a triangle with a vertex over the face')
     do n = 1, size(s, 2)
       e = 0
       do i = 0, 2
@@ -406,7 +402,7 @@ contains
         call seg_tri_at(s(4:6, n), s(1:3, n), q, xc, d)
         e = max(e, abs(d - s(10, n)), maxval(abs(xc - s(7:9, n))))
       end do
-      call check(e.le.1.0e-14_dp, 'closest point of a triangle to segment '// &
+      call check_lt(e, 1.0e-14_dp, 'closest point of a triangle to segment '// &
            achar(48 + n))
     end do
 
