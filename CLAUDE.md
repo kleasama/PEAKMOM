@@ -17,7 +17,7 @@ Galerkin MoM moments and tested blocks over flat and curved (6-node) triangles; 
 |---|---|
 | build, test | `make build test` |
 | one suite | `ctest --test-dir kernel/build/release -R '^<theme>\.' --output-on-failure` |
-| benchmark suites | same, `-R '^(benchmark|engine|model_.*|report|layered|wizard|pifa|patch|yagi|mesh|mesh_gmsh)$'` |
+| benchmark suites | same, `-L slow` |
 | accuracy | `python3 benchmark/gates/accuracy.py --n 3`; curved: `accuracy_curved.py --n 2` |
 | gates of CI | `make gates`: accuracy, benchmarks with limits (`benchmark/run.py`) |
 | lint | `ruff check .` |

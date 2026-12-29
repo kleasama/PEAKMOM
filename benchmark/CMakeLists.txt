@@ -1,14 +1,16 @@
-# Examples and benchmarks; added by kernel/CMakeLists.txt (shared flags, ctest)
+# Examples and benchmarks; added by kernel/CMakeLists.txt (same build, same ctest).  From there:
+# target peakmom; PM_CFLAGS, PM_FSTD, PM_FLINK, PM_CL, PM_WIN, PM_LIB; Python3, OpenMP, PM_OCTAVE,
+# PM_OCTAVE_VERSION
 set(K ${PROJECT_SOURCE_DIR})
-set(E ${CMAKE_CURRENT_SOURCE_DIR}/examples)
+set(PM_EX ${CMAKE_CURRENT_SOURCE_DIR}/examples)
 
 # ---- Examples: one plate, one RCS in C, C++, Fortran, Python, Octave
-add_executable(example_c ${E}/plate.c)
+add_executable(example_c ${PM_EX}/plate.c)
 target_compile_options(example_c PRIVATE ${PM_CFLAGS})
 target_include_directories(example_c PRIVATE ${K})
 target_link_libraries(example_c PRIVATE peakmom $<$<NOT:${PM_WIN}>:m>
   $<$<TARGET_EXISTS:OpenMP::OpenMP_C>:OpenMP::OpenMP_C>)
-add_executable(example_f ${K}/peakmom.f90 ${E}/plate.f90)
+add_executable(example_f ${K}/peakmom.f90 ${PM_EX}/plate.f90)
 target_compile_options(example_f PRIVATE ${PM_FSTD})
 target_link_libraries(example_f PRIVATE peakmom)
 target_link_options(example_f PRIVATE ${PM_FLINK})
@@ -19,7 +21,7 @@ include(CheckLanguage)
 check_language(CXX)
 if(CMAKE_CXX_COMPILER)
   enable_language(CXX)
-  add_executable(example_cpp ${E}/plate.cpp)
+  add_executable(example_cpp ${PM_EX}/plate.cpp)
   if(PM_CL)
     target_compile_options(example_cpp PRIVATE /std:c++14 /O2 /W4 /WX)
   else()
@@ -31,11 +33,11 @@ if(CMAKE_CXX_COMPILER)
   list(APPEND PM_EXAMPLES example_cpp)
 endif()
 if(Python3_FOUND)
-  add_test(NAME example_py COMMAND Python3::Interpreter ${E}/plate.py)
+  add_test(NAME example_py COMMAND Python3::Interpreter ${PM_EX}/plate.py)
   list(APPEND PM_EXAMPLES example_py)
 endif()
 if(PM_OCTAVE_VERSION VERSION_GREATER_EQUAL 8.4)
-  set(PM_PATH "addpath('${CMAKE_RUNTIME_OUTPUT_DIRECTORY}'); addpath('${E}');")
+  set(PM_PATH "addpath('${CMAKE_RUNTIME_OUTPUT_DIRECTORY}'); addpath('${PM_EX}');")
   add_test(NAME example_octave COMMAND ${PM_OCTAVE} --norc --quiet --eval "${PM_PATH} plate")
   list(APPEND PM_EXAMPLES example_octave)
   add_test(NAME gateway_curved COMMAND ${PM_OCTAVE} --norc --quiet --eval "${PM_PATH} curved")
@@ -47,7 +49,8 @@ set_tests_properties(${PM_EXAMPLES} PROPERTIES ENVIRONMENT "PEAKMOM_DLL=$<TARGET
 if(Python3_FOUND)
   set_property(TEST example_py APPEND PROPERTY ENVIRONMENT PYTHONPATH=${K})
   # Python suites: name, script, time of one thread in the CI job linux [s].  COST: ctest starts the longest first,
-  # so no long suite ends alone.  Exit 77: skip (no SciPy or gmsh).  Label slow: not in the coverage preset.
+  # so no long suite ends alone.  Exit 77: skip (a package is missing).
+  # Label slow: these suites only; not in the coverage preset.
   foreach(q
       "model_sheets mom_core/test_sheets 540"       "layered sphere/test_layered 485"
       "mesh_gmsh mesh_core/test_mesh 485"           "model_junctions mom_core/test_junctions 450"
