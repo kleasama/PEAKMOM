@@ -57,7 +57,7 @@
   is: compile-time rules exact, interior; touching tables; short buffer; exp, log without libm
   doc: [tab:suites]
   src: [kernel/test/test_rules.f90]
-  uses: [test.common, quad.tables]
+  uses: [test.common]
 - id: test.c
   is: C caller of peakmom.h; version; peakmom_rwg_pair bitwise equal to the pair entry
   doc: [tab:suites]
@@ -74,7 +74,6 @@
   is: OpenMP fill over 54 triangles, all operators; bitwise equal to serial, 1-4 threads
   doc: [tab:suites]
   src: [kernel/test/test_threads.c]
-  uses: [api.threads]
 - id: test.examples
   is: plate program per language; install tree via CMake and pkg-config; Python import
   doc: [tab:suites]

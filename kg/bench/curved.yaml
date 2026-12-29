@@ -52,13 +52,13 @@
   src: [benchmark/curved/callbacks.py#point_moments, benchmark/curved/callbacks.py#pw_moments]
   uses: [curved.proto.ops]
 - id: curved.proto.rotated
-  is: n x f as source; weights by rule; near points by Taylor weights about u0, degree 3
+  is: n x f as source; weights by rule; near points by Taylor weights about u0, degree t (2; library 3)
   doc: [sec:cv-rot, eq:cv-rot, eq:cv-rott, tab:cv-rot]
   src: [benchmark/curved/rotated.py#Rotated]
   uses: [curved.proto.near, curved.proto.geom]
 - id: curved.proto.solve
   is: planar classes; one N x N matrix, LU in place; EFIE, MFIE, CFIE on the unit sphere vs Mie
-  doc: [sec:cv-results, tab:cv-mie, tab:cv-src, tab:cv-limits]
+  doc: [sec:cv-results, tab:cv-mie, tab:cv-src, tab:cv-limits, tab:cv-fmie]
   src: [benchmark/curved/solver.py#matrix, benchmark/curved/solver.py#classify, benchmark/curved/run.py#sphere_error]
   uses: [curved.proto.near, curved.proto.touch, curved.proto.callbacks, bench.solve]
 - id: curved.proto.pifa
@@ -79,6 +79,6 @@
   uses: [curved.proto.touch, curved.proto.near, curved.proto.outer, curved.proto.orders]
 - id: curved.proto.tests
   is: unittest against brute force, reciprocity, finite differences, Mie; coverage gate 95 %
-  doc: [tab:cv-src]
+  doc: [sec:cv-proto, tab:make]
   src: [benchmark/curved/test_curved.py, Makefile#curved]
   uses: [curved.proto.solve]

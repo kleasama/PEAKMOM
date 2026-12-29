@@ -38,6 +38,14 @@ class Laws(unittest.TestCase):
         np.testing.assert_allclose(mo.Stack([half, half, b]).z(k0), Z, rtol=1e-12)
         self.assertGreater(abs(Z[0, 0] - Z[1, 1]), 0.1*abs(Z[0, 0]))
 
+    def test_refused(self):
+        """A layer without 4 values; a back that is not None, 'PEC' or (sigma, mu)."""
+        with self.assertRaisesRegex(ValueError, 'layer'):
+            mo.Stack([(2, 1, 0.01)])
+        for back in ('pec', 5.8e7, (5.8e7,)):
+            with self.assertRaisesRegex(ValueError, 'back', msg=back):
+                mo.Stack([], back)
+
     def test_deembed(self):
         """De-embedding (Eq. stack) = a layer of the medium behind with the thickness -t; the Model does it for a face
         between two media."""

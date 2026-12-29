@@ -205,8 +205,9 @@ class Input(unittest.TestCase):
         self.assertFalse(Z.any())
 
     def test_surface(self):
-        """Tables of any real type are converted; wrong sizes, an unknown above N and calls that need tables that
-        the surface has not are refused; the arrays cannot be exchanged (the engine holds their addresses)."""
+        """Tables of any real type are converted; wrong sizes, an unknown above N, p above 3 and calls that need
+        tables that the surface has not are refused; the arrays cannot be exchanged (the engine holds their
+        addresses)."""
         S, C = SURF['f1'], SURF['c1']
         base = dict(x=S.x, tab=S.tab, dof=S.dof, N=S.N, p=1, curved=False, fam=pm.RWG)
         mk = lambda **kw: en.Surface(**{**base, **kw})
@@ -222,6 +223,9 @@ class Input(unittest.TestCase):
                      lambda: en.near(bare, K, cur, [0, 0, 3]), lambda: en.far(bare, K, cur, [0, 0, 1])):
             with self.assertRaisesRegex(ValueError, 'without tables'):
                 call()
+        for surface in (en.flat, en.curved):
+            with self.assertRaisesRegex(ValueError, 'p 4', msg=surface):
+                surface(S.P, S.T, 4)
         for name in ('x', 'tab', 'dof'):
             with self.assertRaises(AttributeError):
                 setattr(bare, name, S.x)
