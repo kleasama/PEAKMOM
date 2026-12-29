@@ -606,7 +606,8 @@ contains
 
 !=========================================================================================
 ! Cases of low_n at shape q and angle a [deg] (vertex: pair_angle, edge: local_wedge);
-! h: singular point of the ratio variable of a vertex pair (ratio_h).
+! h: singular point of the ratio variable of a vertex pair (ratio_h). 59.5: no change of
+! orders by round-off at equilateral triangles.
 
   pure function low_case(ft, fs, kind, q, a, reg) result(low)
     implicit none
@@ -630,12 +631,12 @@ contains
     if (reg .and. h.ge.reg_h) then
       low(12) = a.lt.45
       low(13) = a.lt.53
-      low(14) = a.lt.60
+      low(14) = a.lt.59.5_dp
       low(15) = h.lt.1.3_dp .and. a.lt.70
-      low(16) = h.lt.1.3_dp .and. a.lt.60
+      low(16) = h.lt.1.3_dp .and. a.lt.59.5_dp
       return
     end if
-    low(1) = a.lt.60
+    low(1) = a.lt.59.5_dp
     low(2) = a.lt.80 .and. (q.lt.0.45_dp .or. h.lt.0.6_dp)
     low(3) = h.lt.1
     low(4) = h.lt.1 .and. a.lt.80
