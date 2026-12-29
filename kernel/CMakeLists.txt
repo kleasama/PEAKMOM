@@ -267,10 +267,12 @@ if(PM_MKOCTFILE AND PM_OCTAVE)
 endif()
 if(PM_OCTAVE_VERSION VERSION_GREATER_EQUAL 8.4)
   set(PM_MEX ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/peakmom.mex)
-  # -Werror in CI only: mkoctfile adds distribution CFLAGS
+  # -Werror in CI only: mkoctfile adds distribution CFLAGS.  No path in -o: it does not
+  # quote a space there
   add_custom_command(OUTPUT ${PM_MEX} DEPENDS peakmom_mex.c peakmom_help.m
-    COMMAND ${PM_MKOCTFILE} --mex -R2018a -Wall -Wextra $<$<BOOL:$ENV{CI}>:-Werror>
-      -o ${PM_MEX} ${CMAKE_CURRENT_SOURCE_DIR}/peakmom_mex.c
+    COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
+      ${PM_MKOCTFILE} --mex -R2018a -Wall -Wextra $<$<BOOL:$ENV{CI}>:-Werror> -o peakmom.mex
+      ${CMAKE_CURRENT_SOURCE_DIR}/peakmom_mex.c
     COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/peakmom_help.m
       ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/peakmom.m
     COMMAND ${CMAKE_COMMAND} -E copy ${PM_MEX} ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/peakmom.m ${PM_LIB})
