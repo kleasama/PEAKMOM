@@ -65,7 +65,12 @@ jobs:
       - run: |
           wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB | sudo gpg --dearmor -o /usr/share/keyrings/oneapi.gpg
           echo "deb [signed-by=/usr/share/keyrings/oneapi.gpg] https://apt.repos.intel.com/oneapi all main" | sudo tee /etc/apt/sources.list.d/oneapi.list
-          sudo apt-get update && sudo apt-get -o Acquire::Retries=5 install -y intel-oneapi-compiler-fortran intel-oneapi-compiler-dpcpp-cpp $GNU python3-numpy python3-scipy python3-mpmath python3-matplotlib libopenblas0-pthread
+          # Intel index damaged (2026-12-28): apt stops at a section with no Package line; show it, drop it, go on
+          sudo apt-get update || for f in /var/lib/apt/lists/apt.repos.intel.com_*_Packages; do
+            perl -00 -ne 'print unless /^Package:/m' "$f"
+            sudo perl -00 -ni -e 'print if /^Package:/m' "$f"
+          done
+          sudo apt-get -o Acquire::Retries=5 install -y intel-oneapi-compiler-fortran intel-oneapi-compiler-dpcpp-cpp $GNU python3-numpy python3-scipy python3-mpmath python3-matplotlib libopenblas0-pthread
       - run: source /opt/intel/oneapi/setvars.sh && env | grep -E '^(PATH|LD_LIBRARY_PATH|LIBRARY_PATH|CPATH)=' >> "$GITHUB_ENV"
       - run: FC=ifx CC=icx CXX=icpx make build
       - run: make test
