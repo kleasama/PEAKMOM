@@ -132,6 +132,7 @@ def _fmt(v):
 
 
 def write_result(path, keys, rows):
+    """Text file: keys {name: value} as `# name = value`; rows (n, 6): plane, theta (deg), Re and Im of F, of F Mie."""
     with open(path, 'w') as f:
         for kk, v in keys.items():
             f.write(f'# {kk} = {_fmt(v)}\n')
