@@ -21,4 +21,5 @@ Rules:
 - After a failure, re-run only the failed suite until it passes.
 - A fix adds a regression case in `kernel/test/test_<theme>.f90` that fails on the old source.
 - A case is a `case ('label')` line in the suite's select; CMake registers it as a ctest.
+- Compare with `check_lt(err, tol, what, st)` or `check_eq(got, want, what)` of `test_common`: a failure prints the numbers. `check` is for logicals only.
 - Toolchain: gfortran >= 13, gcc, CMake >= 3.22, Ninja.

@@ -1852,7 +1852,7 @@ plane wave & 6 directions, against product rule $30\times30$: $\le1.5\cdot10^{-7
 Entries differ from the planar entry (Table~\ref{tab:args}; Chapter~\ref{ch:api}) as in Table~\ref{tab:cv-entry}.
 \code{peakmom\_eval\_\allowbreak tested\_\allowbreak pair\_\allowbreak curved} (\code{pm\_curved.f90}; near potentials \code{pm\_cnear.f90}): same operators, blocks and identity terms. Planar scale:
 $\mathtt{zl}=-\ii k\,L$, $\mathtt{znl}=-\ii k\,nL$ (Table~\ref{tab:cv-ops}); \code{zk}, \code{znk} unchanged. A flat input ($\vc H=0$) returns the planar result (Table~\ref{tab:cv-fnear}).
-Suites: \code{curved}, \code{curvedcb}, \code{crot}, \code{cnear} (\code{kernel/test/test\_<suite>.f90}).
+Suites: \code{curved}, \code{curvedcb}, \code{crot}, \code{cnear} (\code{kernel/test/test\_<suite>.f90}); literals of \code{curved}: \code{test\_curved\_data.f90}.
 \begin{table}[H]
 \centering
 \caption{Curved entry against the planar entry.}\label{tab:cv-entry}
@@ -2534,6 +2534,7 @@ examples, \code{gateway\_curved}, \code{install}, \code{consumer}, \code{install
 \bottomrule
 \end{tabular}
 \end{table}
+A failed check of a Fortran suite prints the error, the limit and the status, or the integers found and expected.
 Gate: library line coverage 95\,\%, each file 90\,\% (\code{linecov.py}).
 
 \section{Scripts}

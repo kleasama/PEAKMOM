@@ -10,7 +10,7 @@ program test_points
   use pm_geom, only: cross3
   use pm_quadrature, only: pm_gauss_1d
   use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw
-  use test_common, only: vt, unit, check, rel, tri, run_checks
+  use test_common, only: check, check_lt, vt, unit, rel, tri, run_checks
 
   implicit none
 
@@ -45,8 +45,8 @@ contains
       x(:, 1) = [1.0_dp/3, 1.0_dp/3, 720.0_dp]
       s1 = 1
       call pm_mom_point(tri(unit), 1, (1.0_dp, 1.0_dp), x, pm_opts(), s1, sp1, gs1, st)
-      call check(st.eq.0 .and. maxval(abs(s1(1:3, 1))).le.1.0e-300_dp, &
-           'lossy potentials far away vanish instead of overflowing')
+      call check_lt([abs(s1(1:3, 1))], 1.0e-300_dp, &
+           'lossy potentials far away vanish instead of overflowing', st)
     case ('centroid_principal_value')
       ! The centroid of a tilted triangle of 1e-6 at a 3 m offset is on it to the rounding
       ! of its own coordinates: the principal value (S' = 0), not a one-sided limit of
@@ -74,8 +74,8 @@ contains
         e = max(e, rel([s2(1:m, :)], [s3(1:m, :)]), rel([sp2(1:m, :)], [sp3(1:m, :)]), &
              rel([gs2(:, 1:m, :)], [gs3(:, 1:m, :)]))
       end do
-      call check(st.eq.0 .and. e.gt.0 .and. e.le.1.0e-6_dp, &
-           'default order against order 32: S, S'' and grad S within 1e-6')
+      call check_lt(e, 1.0e-6_dp, 'default order against order 32: S, S'' and grad S '// &
+           'within 1e-6', st, e.gt.0)
     case ('inner_edge')
       ! Unit density on the plane quadrilateral q(1:4), x on its diagonal q1 q3: grad S
       ! does not depend on the diagonal that cuts q into two triangles.
@@ -87,8 +87,8 @@ contains
         st = st + st2
         g = g + merge(1, -1, i.le.2)*sum(gs1(:, 1:3, 1), 2)
       end do
-      call check(st.eq.0 .and. maxval(abs(g)).le.1.0e-10_dp, &
-           'grad S on an inner edge does not depend on the cut of the quadrilateral')
+      call check_lt([abs(g)], 1.0e-10_dp, 'grad S on an inner edge does not depend '// &
+           'on the cut of the quadrilateral', st)
     case ('on_face')
       call on_face((1.5_dp, 0.0_dp), 'k = 1.5')
       call on_face(k, 'k = 2 - 0.4i')
@@ -140,8 +140,8 @@ contains
       m = (p + 1)*(p + 2)/2
       call pm_mom_point(q, p, k, xf, pm_opts(), s, sp, gs, st)
       e = maxval(abs(sum(gs(:, 1:m, :), 2) - w))/maxval(abs(w))
-      call check(st + sg.eq.0 .and. e.le.1.0e-7_dp, 'grad S on the triangle, order '// &
-           achar(48 + p)//', '//what//': edge integrals')
+      call check_lt(e, 1.0e-7_dp, 'grad S on the triangle, order '//achar(48 + p)// &
+           ', '//what//': edge integrals', st + sg)
     end do
 
 ! Finished
@@ -165,10 +165,10 @@ contains
          sp, gs, st)
     call pm_mom_pw(tri(vt), 1, (1.0_dp, 0.0_dp), reshape(-d, [3, 1]), pm_opts(), pw, st2)
     f = cmplx(cos(r), sin(r), dp)/(pi4*r)*pw(1:3, 1)
-    call check(st + st2.eq.0 .and. rel(s(1:3, 1), f).le.1.0e-6_dp .and. &
-         rel(gs(2, 1:3, 1), (0.0_dp, 0.6_dp)*f).le.1.0e-6_dp .and. &
-         rel(gs(3, 1:3, 1), (0.0_dp, 0.8_dp)*f).le.1.0e-6_dp, &
-         'k r = 3e8: S and grad S equal the far field of the plane-wave moments')
+    call check_lt([rel(s(1:3, 1), f), rel(gs(2, 1:3, 1), (0.0_dp, 0.6_dp)*f), &
+         rel(gs(3, 1:3, 1), (0.0_dp, 0.8_dp)*f)], 1.0e-6_dp, &
+         'k r = 3e8: S and grad S equal the far field of the plane-wave moments', st + &
+         st2)
 
 ! Finished
     return

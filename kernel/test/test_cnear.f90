@@ -14,7 +14,7 @@ program test_cnear
   use pm_api, only: peakmom_eval_point_curved, peakmom_eval_tested_pair_curved
   use pm_curved, only: pm_cfamily, pm_cfamily_set
   use pm_quadrature, only: pm_gauss_1d
-  use test_common, only: check, run_checks, cblocks, blocks_close, diameter
+  use test_common, only: check, check_lt, run_checks, cblocks, blocks_close, diameter
 
   implicit none
 
@@ -48,9 +48,8 @@ program test_cnear
        -3.4503920415512063e-01_dp, 7.8910628773710204e-02_dp, &
        7.3805400223572765e-02_dp, -5.0229865705306076e-01_dp, &
        -2.4526172514355121e-01_dp], [3, 5])
-! Parts of pk as named constants: ifx 2026 passes pk%re, pk%im of a named constant as 0.
+! Parts of the wavenumber k = pkr + i pki.
   real(dp), parameter :: pkr = 11.731101615709608_dp, pki = 2.510565829456438_dp
-  complex(dp), parameter :: pk = (pkr, pki)
 ! Checksums sum w A, sum w Phi, sum w grad Phi, sum w C per point (w as mild_path of
 ! test_crot): near remainder 44 (r < 0.2) or collapsed far rule 40 x 40.
   complex(dp), parameter :: pref(4, 5) = reshape([ &
@@ -366,28 +365,29 @@ contains
     x = pnodes(vp, [-0.5_dp, -0.433_dp], 0.4_dp, 0.0_dp)
     call pm_cfamily_set(x, 1, 3, .true., e3, e2, fam, st)
     call pm_cnear_tri_dist(fam%c, [0.0_dp, 0.0_dp, 0.3_dp], d, r)
-    call check(abs(d - 0.3_dp).lt.1.0e-12_dp .and. &
-         all(abs(r - [0.25_dp, 0.5_dp]).lt.1.0e-12_dp), 'closest: paraboloid apex')
+    call check_lt([abs(d - 0.3_dp), abs(r - [0.25_dp, 0.5_dp])], 1.0e-12_dp, &
+         'closest: paraboloid apex')
     x = pnodes(vp, [0.0_dp, 0.0_dp], 0.0_dp, 0.0_dp)
     call pm_cfamily_set(x, 1, 3, .true., e3, e2, fam, st)
     call pm_cnear_tri_dist(fam%c, [0.5_dp, -0.2_dp, 0.1_dp], d, r)
-    call check(abs(d - sqrt(0.05_dp)).lt.1.0e-12_dp .and. &
-         all(abs(r - [0.5_dp, 0.0_dp]).lt.1.0e-12_dp), 'closest: beside an edge')
+    call check_lt([abs(d - sqrt(0.05_dp)), abs(r - [0.5_dp, 0.0_dp])], 1.0e-12_dp, &
+         'closest: beside an edge')
     p = 0
     p(:, 2) = [1.0_dp, 0.0_dp, 0.0_dp]
     q = 0
     q(:, 1) = [0.3_dp, -0.5_dp, 0.2_dp]
     q(:, 2) = [0.0_dp, 1.0_dp, 0.0_dp]
     call pm_cnear_closest(p, 1, q, 1, s, t, d)
-    call check(abs(d - 0.2_dp).lt.1.0e-12_dp .and. abs(s(1) - 0.3_dp).lt.1.0e-12_dp &
-         .and. abs(t(1) - 0.5_dp).lt.1.0e-12_dp, 'closest: skew segments')
+    call check_lt([abs(d - 0.2_dp), abs(s(1) - 0.3_dp), abs(t(1) - 0.5_dp)], 1.0e-12_dp, &
+         'closest: skew segments')
     ! Shell patch: edge 3 (u = 0) as a curve; points inside and outside the patch
     ! against samples of step 1 / ns (bound: step^2).
     x = snodes(1.0_dp, 0.0_dp)
     call pm_cfamily_set(x, 1, 3, .true., e3, e2, fam, st)
     call pm_cnear_line(fam%c, [0.0_dp, 0.0_dp], [0.0_dp, 1.0_dp], q)
-    call check(norm2(q(:, 1) + 0.4_dp*(q(:, 2) + 0.4_dp*q(:, 4)) - (fam%c(:, 1) + &
-         0.4_dp*(fam%c(:, 3) + 0.4_dp*fam%c(:, 6)))).lt.1.0e-14_dp, 'closest: edge curve')
+    call check_lt(norm2(q(:, 1) + 0.4_dp*(q(:, 2) + 0.4_dp*q(:, 4)) - &
+         (fam%c(:, 1) + 0.4_dp*(fam%c(:, 3) + 0.4_dp*fam%c(:, 6)))), 1.0e-14_dp, &
+         'closest: edge curve')
     do i = 1, 2
       y = [0.02_dp, 0.05_dp, 0.95_dp]
       if (i.eq.2) y = [0.6_dp, 0.0_dp, 1.1_dp]
@@ -401,8 +401,8 @@ contains
                v*fam%c(:, 5)) + v*(fam%c(:, 3) + v*fam%c(:, 6)) - y))
         end do
       end do
-      call check(d.le.ds + 1.0e-14_dp .and. d.gt.ds - 1.0_dp/ns**2, &
-           'closest: shell patch, point '//achar(48 + i))
+      call check_lt(d, ds + 1.0e-14_dp, 'closest: shell patch, point '//achar(48 + i), &
+           also=d.gt.ds - 1.0_dp/ns**2)
     end do
 
 ! Finished
@@ -474,10 +474,9 @@ contains
            sum(wv*c(:, :, q))]
       do j = 1, 3, 2
         sc = max(abs(pref(j, q)), abs(pref(j + 1, q)))
-        call check(st.eq.0 .and. max(abs(s(j) - pref(j, q)), &
-             abs(s(j + 1) - pref(j + 1, q))).lt.3.0e-7_dp*sc, &
-             'near points: point '//achar(48 + q)//', '// &
-             merge('A, Phi      ', 'grad Phi, C ', j.eq.1))
+        call check_lt(max(abs(s(j) - pref(j, q)), abs(s(j + 1) - pref(j + 1, q))), &
+             3.0e-7_dp*sc, 'near points: point '//achar(48 + q)//', '// &
+             merge('A, Phi      ', 'grad Phi, C ', j.eq.1), st)
       end do
     end do
 
@@ -524,8 +523,8 @@ contains
       e = max(e, abs(phi(j, 1) - l*s(1))/abs(l*s(1)), &
            maxval(abs(dphi(:, j, 1) - l*s(2:4)))/maxval(abs(l*s(2:4))))
     end do
-    call check(st + sg.eq.0 .and. e.le.1.0e-9_dp, 'nearest point by halved steps: '// &
-         'Phi and grad Phi against a product rule')
+    call check_lt(e, 1.0e-9_dp, 'nearest point by halved steps: Phi and grad Phi '// &
+         'against a product rule', st + sg)
 
 ! Finished
     return
@@ -556,9 +555,9 @@ contains
         do op = 1, 4
           s = sum(wv*z(:, :, op))
           sc = max(abs(nref(op, ig)), 1.0e-3_dp*abs(nref(1, ig)))
-          call check(st.eq.0 .and. abs(s - nref(op, ig)).lt.tol*sc, &
-               'Newton start, '//merge('frozen', 'fast  ', io.eq.0)//': '//what(ig)// &
-               ': '//'L nLK nK'(2*op - 1:2*op))
+          call check_lt(abs(s - nref(op, ig)), tol*sc, 'Newton start, '// &
+               merge('frozen', 'fast  ', io.eq.0)//': '//what(ig)//': '// &
+               'L nLK nK'(2*op - 1:2*op), st)
         end do
       end do
     end do
@@ -588,10 +587,10 @@ contains
              ip), tx(:, :, 2, ip)), 0.0_dp, dp), 15, 0, z, r, is)
         do op = 1, 4
           s = sum(w*z(:, :, op))
-          call check(st.eq.0 .and. abs(s - tz(op, is, ip)).lt.3.0e-7_dp* &
-               max(sum(w*abs(z(:, :, op))), 1.0e-3_dp*sum(w*abs(z(:, :, 1)))), &
+          call check_lt(abs(s - tz(op, is, ip)), &
+               3.0e-7_dp*max(sum(w*abs(z(:, :, op))), 1.0e-3_dp*sum(w*abs(z(:, :, 1)))), &
                'truth, '//trim(tn(ip))//', source '//achar(48 + is)//': '// &
-               'L nLK nK'(2*op - 1:2*op))
+               'L nLK nK'(2*op - 1:2*op), st)
         end do
       end do
     end do
@@ -622,8 +621,8 @@ contains
          3, 1, 1, c_loc(fh), c_loc(dh), c_loc(fh), c_loc(dh), 15, 0, c_loc(z(1, 1, 1)), &
          c_loc(z(1, 1, 2)), c_loc(z(1, 1, 3)), c_loc(z(1, 1, 4)), c_loc(r), c_loc(r))
     do op = 1, 4
-      call check(st.eq.0 .and. abs(z(1, 1, op) - sz(op)).lt.3.0e-7_dp*abs(sz(op)), &
-           'slim source: '//'L nLK nK'(2*op - 1:2*op))
+      call check_lt(abs(z(1, 1, op) - sz(op)), 3.0e-7_dp*abs(sz(op)), 'slim source: '// &
+           'L nLK nK'(2*op - 1:2*op), st)
     end do
 
 ! Finished

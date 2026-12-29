@@ -1,5 +1,6 @@
 """Reference blocks of the curved entry from the prototype benchmark/curved/, as Fortran literals for
-kernel/test/test_curved.f90; RWG scaling and the factor -ik of the library.
+kernel/test: test_curved_data.f90 (far, touch, near), test_curvedcb.f90 (callbacks), test_crot.f90 (rot);
+RWG scaling and the factor -ik of the library.
 
 Far (default): pair of test_common (vt, vs), mid nodes moved along the chord normal by BULGE; rule 16.
 Touching (argument touch): nodes xc of three triangles on the surface SURF and blocks of the pairs
