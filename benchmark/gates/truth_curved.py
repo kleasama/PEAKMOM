@@ -102,15 +102,18 @@ def closest(S, x):
     d = x[:, None] - S.y(g)
     u = g[dot(d, d).argmin(1)]
     step = np.array([(i, j) for i in range(-3, 4) for j in range(-3, 4)])/3
+    J = np.array(S.tangents(np.full((1, 2), 1/3)))[:, 0]
+    L = np.linalg.cholesky(J @ J.T)                        # equal steps in space: thin triangles
+    step = step @ np.linalg.inv(L)*np.linalg.norm(J, axis=1).max()
     size = 0.1
-    for _ in range(18):
+    for _ in range(36):
         v = np.clip(u[:, None] + size*step, 0, 1)
         v /= np.maximum(v.sum(2), 1)[..., None]
         d = x[:, None] - S.y(v)
         d = dot(d, d)
         i = d.argmin(1)
         u = v[np.arange(len(x)), i]
-        size *= 0.45
+        size *= 0.6
     return u, np.sqrt(d.min(1))
 
 

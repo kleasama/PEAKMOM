@@ -5,7 +5,7 @@ module pm_orders
 ! Constants
   use pm_kinds, only: dp, pi4
 ! Interfaces
-  use pm_geom, only: tri_diam
+  use pm_geom, only: cross3, tri_diam
   use pm_quadrature, only: pm_gauss_max_n
 
   implicit none
@@ -27,9 +27,13 @@ module pm_orders
 !   frz_nedge(p)             base order of the near edge route (at least frz_near)
 !   frz_point                Gauss points of the point route
 !   frz_self(p), _edge, _vertex(p)  touching order by shared vertices 3, 2, 1
+!   add_edge(p)              added to frz_edge in the last band
+!   add_sharp                added to frz_vertex for sharp_vertex: height/diam below
+!                            sharp_h, or angle of the triangles below acos(sharp_cos)
 !   frz_rem(band, p)         near remainder rule degree; above 40: 40 less, on 4
 !                            congruent sub-triangles of T'
-!   frz_far(band, col, p)    far rule degree; lossy k: band >= frz_lossy
+!   frz_far(band, col, p)    far rule degree; lossy k: band >= frz_lossy,
+!                            plus add_lossy(col)
 !   frz_fedge(band)          far edge rule degree (nL sums edge terms that cancel)
 !   add_fedge(p)             added at order p; far edge degree caps at 40
 ! band = 1 + count(|k| diam > frz_kd); col = 1 + count(distance/diam >= frz_r).
@@ -38,7 +42,8 @@ module pm_orders
   integer, parameter :: frz_nedge(3) = [12, 12, 16], frz_point = 10
   real(dp), parameter :: frz_rclose = 0.01_dp
   integer, parameter :: frz_self(3) = [8, 8, 10], frz_edge = 16, &
-       frz_vertex(3) = [10, 12, 14]
+       frz_vertex(3) = [10, 12, 14], add_sharp = 4, add_edge(3) = [0, 4, 4]
+  real(dp), parameter :: sharp_h = 0.29_dp, sharp_cos = 0.87_dp
   real(dp), parameter :: frz_kd(5) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 16.0_dp]
   integer, parameter :: frz_rem(6, 3) = reshape([6, 8, 10, 20, 32, 66, &
        10, 12, 14, 21, 36, 70, 14, 16, 18, 25, 66, 74], [6, 3])
@@ -54,6 +59,7 @@ module pm_orders
   integer, parameter :: frz_fedge(6) = [28, 28, 28, 32, 32, 36]
   integer, parameter :: add_fedge(3) = [0, 8, 16]
   integer, parameter :: frz_lossy = 3
+  integer, parameter :: add_lossy(7) = [4, 2, 2, 2, 2, 0, 0]
 ! Routes of route_order.
   integer, parameter :: route_near = 1, route_rem = 2, route_point = 3, route_nedge = 4
 ! Distance ratio of far_degree that selects the far edge row frz_fedge.
@@ -141,7 +147,7 @@ contains
     logical, value :: lossy
 
 ! Local variables
-    integer :: band
+    integer :: band, col
 
     far_degree = opts%order
     if (opts%order.gt.0) return
@@ -149,7 +155,8 @@ contains
       far_degree = min(frz_fedge(count(kd.gt.frz_kd) + 1) + add_fedge(p), 40)
     else
       band = max(count(kd.gt.frz_kd) + 1, merge(frz_lossy, 1, lossy))
-      far_degree = frz_far(band, count(r.ge.frz_r) + 1, p)
+      col = count(r.ge.frz_r) + 1
+      far_degree = frz_far(band, col, p) + merge(add_lossy(col), 0, lossy)
     end if
 
 ! Finished
@@ -158,33 +165,92 @@ contains
 
 
 !=========================================================================================
-! Touching order of pt, ps (shared vertices exactly equal): opts%order if positive; else
-! frz_self, frz_edge, frz_vertex by the number of shared vertices.
+! Touching order of pt, ps (shared vertices exactly equal) at |k| diam kd: opts%order if
+! positive; else frz_self, frz_edge (last band: add_edge), frz_vertex (sharp_vertex:
+! add_sharp) by the number of shared vertices.
 
-  pure integer function touch_order(opts, pt, ps, p)
+  pure integer function touch_order(opts, pt, ps, p, kd)
     implicit none
 
 ! Parameters
     type(pm_opts), intent(in) :: opts
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
     integer, value :: p
+    real(dp), value :: kd
 
 ! Local variables
-    integer :: i, j, l
+    integer :: i, j, l, it, js
 
     touch_order = opts%order
     if (opts%order.gt.0) return
     l = 0
+    it = 1
+    js = 1
     do i = 1, 3
       do j = 1, 3
-        if (sum(abs(pt(:, i) - ps(:, j))).le.0.0_dp) l = l + 1
+        if (sum(abs(pt(:, i) - ps(:, j))).gt.0.0_dp) cycle
+        l = l + 1
+        it = i
+        js = j
       end do
     end do
-    touch_order = merge(frz_vertex(p), merge(frz_edge, frz_self(p), l.eq.2), l.eq.1)
+    touch_order = merge(frz_edge + merge(add_edge(p), 0, kd.gt.frz_kd(5)), frz_self(p), &
+         l.eq.2)
+    if (l.ne.1) return
+    touch_order = frz_vertex(p)
+    if (sharp_vertex(pt, it, ps, js)) touch_order = touch_order + add_sharp
 
 ! Finished
     return
   end function touch_order
+
+
+!=========================================================================================
+! True if pt, ps with the common vertex pt(:, i) = ps(:, j) need add_sharp: one is thin
+! (height/diam < sharp_h) or their least angle at the vertex is below acos(sharp_cos).
+! Least angle: side to side, or side of one to its projection inside the other.
+
+  pure logical function sharp_vertex(pt, i, ps, j)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: pt(3, 3), ps(3, 3)
+    integer, value :: i, j
+
+! Local variables
+    real(dp) :: u(3, 2, 2), n(3, 2), x(3), h(2)
+    integer :: m, a, b
+
+    ! Unit sides u (:, side, triangle) from the vertex, unit normals n.
+    do m = 1, 2
+      u(:, m, 1) = pt(:, mod(i + m - 1, 3) + 1) - pt(:, i)
+      u(:, m, 2) = ps(:, mod(j + m - 1, 3) + 1) - ps(:, j)
+    end do
+    h = [tri_diam(pt), tri_diam(ps)]
+    do m = 1, 2
+      n(:, m) = cross3(u(:, 1, m), u(:, 2, m))
+      h(m) = norm2(n(:, m))/h(m)**2
+      n(:, m) = n(:, m)/norm2(n(:, m))
+      do a = 1, 2
+        u(:, a, m) = u(:, a, m)/norm2(u(:, a, m))
+      end do
+    end do
+    sharp_vertex = minval(h).lt.sharp_h .or. &
+         maxval(matmul(transpose(u(:, :, 1)), u(:, :, 2))).gt.sharp_cos
+    if (sharp_vertex) return
+    do m = 1, 2
+      b = 3 - m
+      do a = 1, 2
+        x = u(:, a, m) - dot_product(u(:, a, m), n(:, b))*n(:, b)
+        if (dot_product(cross3(u(:, 1, b), x), n(:, b)).lt.0) cycle
+        if (dot_product(cross3(x, u(:, 2, b)), n(:, b)).lt.0) cycle
+        sharp_vertex = sharp_vertex .or. norm2(x).gt.sharp_cos
+      end do
+    end do
+
+! Finished
+    return
+  end function sharp_vertex
 
 
 !=========================================================================================

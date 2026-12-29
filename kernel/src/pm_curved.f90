@@ -95,7 +95,7 @@ contains
 !=========================================================================================
 ! Blocks zl, znl, zk, znk and identity terms i4k, i4nk of one pair; ops as pm_compose.
 ! order 0 frozen; -1 fast (kd < fast_kd); > 0 points per dimension (near: outer and
-! remainder).  Invalid argument: near pair too far for the curvature or in contact;
+! remainder).  Invalid argument: near pair in contact;
 ! order <= 0 and kd > kd_max.
 
   pure subroutine pm_ctested_pair(ft, fs, k, ops, order, zl, znl, zk, znk, i4k, i4nk, &
@@ -1531,14 +1531,15 @@ contains
     real(dp) :: cr(mb, 3), ci(mb, 3)
     integer :: ia, ib, ic, l, i, j, iv, iu, nvp, nup, iv1, iu1, nbt, nbs, nb, ne, nl, nq
     integer :: nv, lb
-    logical :: grad, ok
+    logical :: grad
 
     status = pm_err_invalid_argument
     nbt = ft%nbf
     nbs = fs%nbf
     ik = cmplx(0.0_dp, 1.0_dp, dp)*k
     grad = iand(ops, op_grad).ne.0
-    call pm_cnear_setup(fs%c, fs%p, nbs, fs%fh, fs%dh, k, nrem, grad, fs%rot, src)
+    call pm_cnear_setup(fs%c, fs%p, nbs, fs%fh, fs%dh, k, nrem, grad, fs%rot, &
+         .false., src)
     pt = ft%v
     ps = fs%v
     ak = abs(k)
@@ -1660,8 +1661,7 @@ contains
             wq = u*wu(iu)*wv(iv)
             call point_weights(ft, bary(2:3), x, wt, wnt)
             if (sample_dist(sf, x).lt.point_ratio*fs%dm) then
-              call pm_cnear_potentials(src, x, a, phi, dphi, c, ok)
-              if (.not.ok) return
+              call pm_cnear_potentials(src, x, a, phi, dphi, c)
             else
               call lane_potentials(k, x, nl, yf, wf, nv, ops, ar, ai, pr, pim, dr, di, &
                    cr, ci)
@@ -2244,8 +2244,8 @@ contains
 !=========================================================================================
 ! Potentials at points x off the surface (eq:cv-potl): a = int g f dS, phi = int g div f
 ! dS, dphi = grad phi, c = curl a.  Near: extraction; far: symmetric rule.  order <= 0:
-! pm_cpoint_order; > 0: remainder and far rule order x order.  Invalid argument: near
-! point too far for the curvature; order <= 0 and kd > kd_max.
+! pm_cpoint_order; > 0: remainder and far rule order x order.  Invalid argument: order
+! <= 0 and kd > kd_max.
 
   pure subroutine pm_cpotentials(fs, k, npts, x, order, a, phi, dphi, c, status)
     implicit none
@@ -2266,7 +2266,7 @@ contains
     real(dp) :: cr(mb, 3), ci(mb, 3)
     real(dp) :: pt(3, np), kd, rr
     integer :: n, d, nrem, nq, nl, dlast, q, ib, nb, nv, ir
-    logical :: ok, on, fin, ready(3)
+    logical :: on, fin, ready(3)
 
     status = pm_err_invalid_argument
     if (fs%p.lt.1 .or. npts.lt.1 .or. order.lt.-1 .or. order.gt.pm_gauss_max_n) return
@@ -2296,13 +2296,11 @@ contains
       if (ir.gt.0) then
         if (.not.ready(ir)) then
           call pm_cnear_setup(fs%c, fs%p, nb, fs%fh, fs%dh, k, nrem, .true., &
-               fs%rot, src(ir))
+               fs%rot, .true., src(ir))
           ready(ir) = .true.
         end if
         call pm_cnear_potentials(src(ir), x(:, q), a(:, 1:nb, q), phi(1:nb, q), &
-             dphi(:, 1:nb, q), c(:, 1:nb, q), ok, on)
-        status = pm_err_invalid_argument
-        if (.not.ok) return
+             dphi(:, 1:nb, q), c(:, 1:nb, q), on)
         fin = fin .and. (on .or. finite_block(a(:, 1:nb, q)) .and. &
              finite_block(dphi(:, 1:nb, q)))
         cycle

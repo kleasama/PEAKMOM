@@ -91,7 +91,11 @@ module pm_corders
        26, 26, 22, 22, 22, 22, 20, &
        26, 26, 24, 24, 24, 24, 22], &
        [6, 7, 3, 2], order=[2, 1, 3, 4])
-! Strongly curved pair (larger sagitta_q > far_q): far_up steps up the degree list far_l.
+! Pair with a triangle of height / diameter < irr_q, sizes in a ratio < irr_h or a mid
+! node moved > irr_t chords in the chord plane: far_irr steps up the degree list far_l;
+! strongly curved (larger sagitta_q > far_q): far_up steps.
+  real(dp), parameter :: irr_q = 0.3_dp, irr_h = 0.4_dp, irr_t = 0.02_dp
+  integer, parameter :: far_irr = 2
   real(dp), parameter :: far_q = 0.1_dp
   integer, parameter :: far_up = 3
   integer, parameter :: far_l(15) = [10, 12, 13, 14, 17, 18, 20, 22, 24, 26, 28, 30, 32, &
@@ -119,7 +123,7 @@ module pm_corders
   real(dp), parameter :: touch_aa(2) = [45.0_dp, 80.0_dp]
   integer, parameter :: touch_na(4, 5, 2) = reshape([ &
         7, 11, 18, 10,  9, 11, 17, 10, 11, 11, 18, 11, 13, 12, 18, 12, 16, 14, 19, 13, &
-       10, 27, 21, 22, 10, 27, 21, 22, 11, 27, 22, 22, 14, 27, 21, 22, 17, 27, 21, 22], &
+       10, 27, 21, 22, 10, 27, 21, 22, 13, 27, 22, 22, 14, 27, 21, 22, 17, 27, 21, 22], &
        [4, 5, 2])
 ! Open edge pair: q >= open_q, local wedge >= open_a (degrees), mid nodes / chord moved
 ! <= open_s, <= open_t in the chord plane: n = open_n (.., kd band, 1 for q < touch_qb(1),
@@ -136,11 +140,11 @@ module pm_corders
        reg_h = 0.8_dp
 ! Vertex and edge pairs: n >= low_n (.., i) + p - 1 in case i of low_case (small angle,
 ! thin or unlike triangles).
-  integer, parameter :: low_n(4, 16) = reshape([ &
+  integer, parameter :: low_n(4, 17) = reshape([ &
         0, 12, 13, 11,  0, 18,  0, 16,  0,  0, 16,  0,  0, 14, 20, 12,  0,  0, 20,  0, &
         0,  0, 30,  0,  0,  0, 30,  0,  0,  0,  0, 22, 11,  9,  0,  8,  0,  0, 28, 24, &
         9, 15,  0, 12,  0, 13,  0, 12,  0, 12,  0, 12,  0,  9,  0,  8, &
-        0, 10, 13,  8,  0,  0,  0, 12], [4, 16])
+        0, 10, 13,  8,  0,  0,  0, 12,  0, 40, 32,  0], [4, 17])
 ! Skewed or bent pair, not open or regular: a mid node moved > skew_t heights in the
 ! chord plane, or sagitta / chord > bend_s (class): n >= hard_n + p - 1, then + hard_add
 ! (.., 2 for q < touch_qb (2), class).
@@ -205,14 +209,14 @@ module pm_corders
 ! point_r, kd band point_kd).  Far: degree >= point_d (r band point_far); rotated source
 ! in the last r band: >= point_dr (kd band point_dk).
   real(dp), parameter :: point_ratio = 0.3_dp
-  real(dp), parameter :: point_r(2) = [0.02_dp, 0.1_dp]
+  real(dp), parameter :: point_r(2) = [0.02_dp, 0.15_dp]
   real(dp), parameter :: point_kd(2) = [6.0_dp, 8.0_dp]
   integer, parameter :: point_rem(3, 3) = reshape([ &
-       28, 24, 20, 32, 24, 20, 32, 32, 24], [3, 3])
-  real(dp), parameter :: point_far(2) = [0.45_dp, 0.6_dp]
+       28, 28, 24, 32, 28, 24, 32, 32, 28], [3, 3])
+  real(dp), parameter :: point_q = 0.05_dp, point_far(2) = [0.45_dp, 0.6_dp]
   integer, parameter :: point_d(3) = [36, 32, 18]
   real(dp), parameter :: point_dk(2) = [8.0_dp, 12.0_dp]
-  integer, parameter :: point_dr(3) = [20, 22, 24]
+  integer, parameter :: point_dr(3) = [20, 22, 26]
 ! Plane wave, n x f: least pm_pw_order (its weight has 1/jd, no polynomial).
   integer, parameter :: pw_rot = 9
 
@@ -306,13 +310,55 @@ contains
       pm_cfar_pair = pm_cfast_far(r, kd, ft%p)
     else
       pm_cfar_pair = pm_cfar_degree(r, kd, ft%p, ft%rot .or. fs%rot)
-      if (max(sagitta_q(ft), sagitta_q(fs)).gt.far_q) &
-           pm_cfar_pair = far_l(min(size(far_l), count(far_l.le.pm_cfar_pair) + far_up))
+      if (max(sagitta_q(ft), sagitta_q(fs)).gt.far_q) then
+        pm_cfar_pair = far_step(pm_cfar_pair, far_up)
+      else if (irregular(ft, fs)) then
+        pm_cfar_pair = far_step(pm_cfar_pair, far_irr)
+      end if
     end if
 
 ! Finished
     return
   end function pm_cfar_pair
+
+
+!=========================================================================================
+! True if ft, fs are thin, of unlike size or with mid nodes moved in the plane (irr_*).
+
+  pure logical function irregular(ft, fs)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: ft, fs
+
+! Local variables
+    real(dp) :: t(2)
+
+    irregular = min(ft%dm, fs%dm).lt.irr_h*max(ft%dm, fs%dm) .or. &
+         min(shape_q(ft), shape_q(fs)).lt.irr_q
+    if (irregular) return
+    t = max(shift_q(ft), shift_q(fs))
+    irregular = t(1).gt.irr_t
+
+! Finished
+    return
+  end function irregular
+
+
+!=========================================================================================
+! Far rule degree d raised by steps entries of far_l.
+
+  pure integer function far_step(d, steps)
+    implicit none
+
+! Parameters
+    integer, value :: d, steps
+
+    far_step = far_l(min(size(far_l), count(far_l.le.d) + steps))
+
+! Finished
+    return
+  end function far_step
 
 
 !=========================================================================================
@@ -453,6 +499,7 @@ contains
     low(8) = h.lt.0.3_dp .and. a.lt.80
     low(9) = max(sagitta_q(ft), sagitta_q(fs)).gt.0.05_dp
     low(11) = a.lt.45
+    low(17) = a.lt.45 .and. q.lt.touch_qb(2)
 
 ! Finished
     return
@@ -549,6 +596,7 @@ contains
     ib = 1 + count(rr.ge.point_far)
     d = max(pm_cfar_degree(rr, kd, fs%p, fs%rot), point_d(ib))
     if (fs%rot .and. ib.eq.3) d = max(d, point_dr(1 + count(kd.gt.point_dk)))
+    if (sagitta_q(fs).gt.point_q) d = max(d, min(far_step(d, far_up), point_d(1)))
 
 ! Finished
     return

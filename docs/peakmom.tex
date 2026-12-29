@@ -995,7 +995,7 @@ plane wave & Gauss points per direction & $n-2$, Eq.~\eqref{eq:npw}\\
 \begin{equation}\label{eq:npw}
 n=\lceil\min(65,\,4.75+0.26\kappa_d+0.7(64\kappa_d)^{1/3})\rceil,\qquad\kappa_d=|k|\diam T'.
 \end{equation}
-Near edge, $p=2$, $\kappa_d>8$: 12. Plane wave: $n>64$ ($\kappa_d>168$) gives status 2. Flat triangles use $n-2$ points (error to $7\cdot10^{-11}$, $p=1$ to 3); the curved rule starts from $n$ (Table~\ref{tab:cv-nord}).
+Near edge, $p=2$, $\kappa_d>8$: 12. Common edge, $p=2$ and 3, $\kappa_d>16$: 20. Common vertex, sharp pair (\code{sharp\_vertex}): $+4$. Sharp: a triangle with height $<0.29\,\diam$, or an angle $<29.5^\circ$ at the common vertex between the sides of $T$ and $T'$, or between a side and the other triangle. Plane wave: $n>64$ ($\kappa_d>168$) gives status 2. Flat triangles use $n-2$ points (error to $7\cdot10^{-11}$, $p=1$ to 3); the curved rule starts from $n$ (Table~\ref{tab:cv-nord}).
 \begin{table}[H]
 \centering
 \caption{Degrees by $\kappa_d$ band.}\label{tab:band}
@@ -1037,7 +1037,7 @@ far, $p=3$, $r\ge3$ & 10 & 10 & 12 & 17 & 24 & 30\\
 \bottomrule
 \end{tabular}
 \end{table}
-$4\times26$: degree 26 on each of four sub-triangles (Section~\ref{sec:near}). Edge blocks $B$, $D$ have their own row: $nL$ sums edge terms that cancel. Lossy $k$, $\kappa_d\le2$: the far degree of the column $\kappa_d\le4$. The rows meet $10^{-6}$ on independent triangles, size ratio down to 0.01, $\arg k$ of $0^\circ$ to $90^\circ$ (Chapter~\ref{ch:accuracy}); most pairs of a large fill are in the last row of $p=1$.
+$4\times26$: degree 26 on each of four sub-triangles (Section~\ref{sec:near}). Edge blocks $B$, $D$ have their own row: $nL$ sums edge terms that cancel. Lossy $k$, $\kappa_d\le2$: the far degree of the column $\kappa_d\le4$. Lossy $k$, all bands: far degree $+4$ for $r<0.35$, $+2$ for $0.35\le r<1.5$. The rows meet $10^{-6}$ on independent triangles, size ratio down to 0.01, $\arg k$ of $0^\circ$ to $90^\circ$ (Chapter~\ref{ch:accuracy}); most pairs of a large fill are in the last row of $p=1$.
 \paragraph{Forced order.} \code{order} $>0$ replaces every order here; the near remainder keeps Table~\ref{tab:band}. Tested pair: 1 to 32, the touching and near outer cap; above: status 2, so two forced orders never compare one clipped rule. Point, plane wave: 1 to 64.
 \section{Fast preset}
 \label{sec:fast}
@@ -1496,7 +1496,7 @@ on $T'$. Mid nodes moved along the surface (a flat triangle with a curved rim to
 \label{eq:cv-valid}
 \end{equation}
 the graded rule replaces the extraction at the point if $\epsilon>0.2$ (\code{series\_max}), $\epsilon_t>1.8$ (thin
-$T^*$, \code{series\_thin}), $\epsilon_r>1$ (\code{rot\_max}) or $\tilde{\vc G}$ is not positive definite.
+$T^*$, \code{series\_thin}), $\epsilon_r>0.4$ (\code{rot\_max}) or $\tilde{\vc G}$ is not positive definite.
 \paragraph{Graded rule} (\code{graded\_potentials}). $\vc u_0$ is the nearest point of the closed $T'$, $h$ its distance.
 Split $\hat T$ from $\vc u_0$ to its edges $\vc v+t\vc e$ ($t$ in $[0,1]$):
 \begin{equation}
@@ -1504,8 +1504,9 @@ Split $\hat T$ from $\vc u_0$ to its edges $\vc v+t\vc e$ ($t$ in $[0,1]$):
 \tau=\frac{h}{|\vc J(\vc v+t\vc e-\vc u_0)|}\sinh s,\qquad \dd\vc u=|(\vc v-\vc u_0)\times\vc e|\,\tau\dd\tau\dd t ,
 \label{eq:cv-graded}
 \end{equation}
-$t$ by \eqref{eq:cv-sinh} about the foot of $\vc u_0$ on the edge in the tangent plane at $\vc u_0$; no extraction. It needs only
-$J_d>0$. Points per direction: the larger of the remainder order and 14, 16, 18, 22, 28 for
+$t$ by \eqref{eq:cv-sinh} about the foot of $\vc u_0$ on the edge in the tangent plane at $\vc u_0$. After the integral in $\tau$ the
+singular point in $t$ is at $\sqrt{b^2+h^2}$ ($b$: distance of $\vc u_0$ from the edge), so this is the distance in \eqref{eq:cv-sinh}. No extraction: the rule needs only
+$J_d>0$. Near points (\code{pm\_cpotentials}) always take it: no average over $T$ hides the error of the remainder. Points per direction: the larger of the remainder order and 14, 16, 18, 22, 28 for
 $\kappa_d\le2,4,8,12$, above (\code{graded\_n}).
 \paragraph{Round-off.} The add-back loses digits with the distance of the expansion point from $T'$, the thinness of $T^*$ and the
 degree. So outer points at 0.3 source diameters or more take the symmetric rule of degree 30 (\code{near\_far}).
@@ -1905,7 +1906,7 @@ $25^\circ$: $5\cdot10^{-6}$; $12^\circ$ to $20^\circ$: $10^{-4}$\\
 any triangle, curvature & $q\le0.2$, Jacobian ratio $\min|\vc j_1\times\vc j_2|/\max\ge0.6$ & self, $q$
 to 0.3: $5\cdot10^{-6}$; 0.3 to 0.45: $9\cdot10^{-5}$; edge, vertex, 0.3 to 0.45: $5\cdot10^{-6}$; far pair, ratio
 0.45 to 0.6: $9\cdot10^{-6}$; 0.3 to 0.45: $2.5\cdot10^{-5}$; near point, ratio 0.05: $6\cdot10^{-5}$\\
-far pair, plane wave, mid node shift along the surface & $\le0.05$ chord & not measured\\
+far and near pair, point, plane wave: mid node shift along the surface & $\le0.05$ chord & near point, to 0.1: $5\cdot10^{-7}$, one source with $q_h=0.12$, shift 0.09: $1.4\cdot10^{-4}$\\
 far point, rotated source & curvature times diameter $\le2.5$ & $3\cdot10^{-6}$\\
 edge pair, local wedge at the common edge of the curved triangles & $\ge10^\circ$; $q_h<0.3$: $\ge15^\circ$; $\tau>0.045$: $\ge30^\circ$ & $q_h$ 0.21, wedge
 $13^\circ$, $\kappa_d=16$: $2\cdot10^{-4}$; $0.3^\circ$ to $7^\circ$: $4\cdot10^{-3}$ to $4\cdot10^{-2}$\\
@@ -1914,7 +1915,7 @@ not measured\\
 touching pair, larger / smaller diameter & $\le10$ & not measured\\
 phase of $k$ & $\le0.3$ rad & 0.55 rad, $|k|d\le4.2$: $3.4\cdot10^{-8}$ (Table~\ref{tab:cv-coatf}); $k d=8\ii$: $2.2\cdot10^{-6}$; $0.5+15\ii$: $4.3\cdot10^{-6}$\\
 point on the surface & distance $>10^{-10}$ of the size & NaN in \code{a}, \code{phi}, \code{gphi}, \code{c}, status \code{OK}. The caller takes the term of the own triangle from the self pair or an own rule (Section~\ref{sec:gap})\\
-series \eqref{eq:cv-series} & \eqref{eq:cv-valid} & the graded rule takes over\\
+series \eqref{eq:cv-series} & \eqref{eq:cv-valid} & pair: the graded rule takes over; point: always the graded rule\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1971,7 +1972,7 @@ $ka=4.5$: 0.87; sphere, 80 triangles (sagitta / chord 0.08, no open pair): equal
 \label{sec:cv-hard}
 The same search on all touching pairs in the range of Table~\ref{tab:cv-range} found pairs that need more points than
 their band row (Table~\ref{tab:cv-hard}). Random pairs of healthy shape do not show them. The orders of
-Table~\ref{tab:cv-fhard} repair them; the last search ($p=1$ to 3, all $\kappa_d$ bands) ends at $8.5\cdot10^{-7}$ or less.
+Table~\ref{tab:cv-fhard} repair them; the last search ($p=1$ to 3, all $\kappa_d$ bands) ends at $8.5\cdot10^{-7}$ or less. Table~\ref{tab:cv-searched}: later search, all classes.
 \begin{table}[H]
 \centering
 \caption{Worst pair error found by the search, band rows alone and with Table~\ref{tab:cv-fhard}.}\label{tab:cv-hard}
@@ -1988,6 +1989,21 @@ vertex & the same; triangles of unlike size (also flat); thin or bent, small ang
 Fill time, 1 core, against band and open rows alone: sphere, 80 and 320 triangles, $ka=4.5$: 1.01 to 1.03; PIFA, 178 and
 380 triangles: 1.12, 1.07. Regular pairs pay only at small angles or $h<1.3$. One skewed pair, $\tau$ 0.05 to 0.2 (median of
 25): self 5, edge 3, vertex 11 times the band row.
+\begin{table}[H]
+\centering
+\caption{Later search on all curved classes (pair error; point: per quantity; truth: \code{truth\_curved.py}).}\label{tab:cv-searched}
+\begin{tabular}{@{}lL{44mm}lL{44mm}l@{}}
+\toprule
+item & weak shape & before & repair & after\\
+\midrule
+near pair & rotated source, mid nodes shifted, $T$ smaller than $T'$ & $3.7\cdot10^{-4}$ & $\epsilon_r$ limit 1 to 0.4 & $4\cdot10^{-7}$\\
+near point & thin or skewed source & $8\cdot10^{-5}$ & graded rule for all points, 24 to 32 points & $2\cdot10^{-7}$\\
+far point & rotated source, bent or skewed, $\kappa_d=16$ & $1.3\cdot10^{-4}$ & three rules up at $q>0.05$ & $1\cdot10^{-6}$\\
+vertex pair & both triangles thin, angle $<45^\circ$ & $7.3\cdot10^{-6}$ & row in Table~\ref{tab:cv-fhard}; $n_1$ at $\kappa_d\le8$ & $3\cdot10^{-7}$\\
+far pair & thin, skewed, unlike size & $5.0\cdot10^{-6}$ & two rules up (Table~\ref{tab:cv-ffar}) & $7\cdot10^{-7}$\\
+\bottomrule
+\end{tabular}
+\end{table}
 \subsection{Gate}
 \label{sec:cv-gate}
 \code{gates/accuracy\_curved.py} tests the frozen orders inside Table~\ref{tab:cv-range}, on a seeded corpus. The two
@@ -2089,7 +2105,7 @@ item & content\\
 $=\nabla\Phi$, \code{c} $=\vc C$ $(3,\mathtt{nbf},\mathtt{npts})$; \code{phi} $(\mathtt{nbf},\mathtt{npts})$; all four required.
 Points off the surface; on it (Table~\ref{tab:cv-range}): NaN\\
 point class & $r$ = least distance to 28 samples of the triangle over the chord diameter; class and
-orders: Table~\ref{tab:cv-nord}. \code{order} $>0$, at most 32: near points: remainder points; far points: collapsed \code{order} $\times$ \code{order} rule\\
+orders: Table~\ref{tab:cv-nord}. \code{order} $>0$, at most 32: near points: points per direction, at least \code{graded\_n}; far points: collapsed \code{order} $\times$ \code{order} rule\\
 \code{peakmom\_eval\_pw\_curved} & arguments \code{x}, \code{kre}, \code{kim}, \code{fam}, \code{p},
 \code{nbf}, \code{fh}, \code{dh}, \code{rot}, \code{ndir}, \code{dirs}, \code{order}. Output
 \code{pmom} $(3,\mathtt{nbf},\mathtt{ndir})=\int\vc f\,e^{\ii k\hat{\vc d}\cdot\vc y}\dd S$;
@@ -2771,7 +2787,7 @@ $|k|R=3\cdot10^8$ against the far field.\\
 \code{identity} & $k=0$ closed forms (Gauss law, Green representation), plane-wave moments against a
 product rule, identity terms against the RWG Gram matrix.\\
 \code{convergence} & Order $p-1$ from order $p$, static limit, loss and gain, default against order 32,
-forced order of a pair and a point, caller tables.\\
+forced order of a pair and a point, caller tables; worst pairs of a search: lossy far, sharp vertex, edge at high $\kappa_d$.\\
 \code{extremes} & Thin triangles, degeneracy limit, parallel copy, $|k|\diam$ to $9.9\cdot10^7$,
 small lossy $k$.\\
 \code{rules} & Compile-time rules: exactness, interior nodes, touching tables against their
@@ -4799,6 +4815,7 @@ points & $d_f=10$: 25, 12: 33, 13: 37, 14: 42, 17: 61, 18: 67, 20: 81, 22: 99, 2
 freeze & least $d_f$ with error $\le3\cdot10^{-7}$ on the far corpus (Table~\ref{tab:cv-ffacc}); each band at least the degree of the farther bands; seven cells one rule up\\
 curved pair & larger $q$ of the two triangles $>0.1$ (\code{far\_q}): three rules up the list 10,
 12, 13, 14, 17, 18, 20, \dots, 36 (\code{far\_l}, \code{far\_up})\\
+irregular pair & else, if $q_h<0.3$, diameters in a ratio below 0.4 or a mid node moved by more than 0.02 of the chord in the chord plane: two rules up (\code{far\_irr})\\
 held-out & face-on, coplanar and strongly curved pairs (73\,440 cases): worst $9.7\cdot10^{-7}$\\
 \bottomrule
 \end{tabular}
@@ -4816,7 +4833,7 @@ vertex & 1 & 8, 7, 9, 7 & 9, 7, 9, 7 & 13, 9, 10, 9 & 16, 11, 11, 10 & 19, 12, 1
  & 2 & 8, 10, 12, 8 & 9, 10, 12, 8 & 12, 11, 14, 10 & 16, 13, 14, 12 & 19, 14, 14, 13\\
  & 3 & 8, 15, 13, 12 & 9, 15, 12, 12 & 12, 15, 13, 12 & 15, 16, 14, 15 & 18, 18, 16, 17\\
  & $45^\circ$ & 7, 11, 18, 10 & 9, 11, 17, 10 & 11, 11, 18, 11 & 13, 12, 18, 12 & 16, 14, 19, 13\\
- & $80^\circ$ & 10, 27, 21, 22 & 10, 27, 21, 22 & 11, 27, 22, 22 & 14, 27, 21, 22 & 17, 27, 21, 22\\
+ & $80^\circ$ & 10, 27, 21, 22 & 10, 27, 21, 22 & 13, 27, 22, 22 & 14, 27, 21, 22 & 17, 27, 21, 22\\
 edge & 1 & 8, 8, 8, 8 & 8, 8, 8, 9 & 12, 12, 12, 12 & 14, 14, 12, 13 & 16, 16, 12, 15\\
  & 2 & 8, 8, 20, 15 & 8, 8, 20, 15 & 11, 11, 20, 15 & 13, 13, 20, 17 & 15, 15, 20, 20\\
  & 3 & 12, 12, 20, 17 & 12, 12, 20, 17 & 12, 12, 20, 17 & 14, 14, 20, 21 & 16, 16, 20, 24\\
@@ -4871,6 +4888,7 @@ vertex, other & $a<59.5^\circ$ & $\ge$ 0, 12, 13, 11\\
  & $h<0.6$ and $a<55^\circ$, or $h<0.3$ & $\ge$ 0, 0, 30, 0\\
  & $h<0.3$ and $a<80^\circ$ & $\ge$ 0, 0, 0, 22\\
  & $q>0.05$ & $\ge$ 11, 9, 0, 8\\
+ & $q_h<0.3$ and $a<45^\circ$ & $\ge$ 0, 40, 32, 0\\
 edge & local wedge $<45^\circ$ & $\ge$ 0, 0, 28, 24\\
 \midrule
 vertex, skewed & $\tau>0.045$ or $q>0.09$ & $\ge$ 0, 0, 0, 12, + 5, 5, 4, 4 ($q_h<0.3$: 5, 5, 4, 8)\\
@@ -4910,12 +4928,10 @@ pair, small $T$ & diameter of $T$ below 0.4 of $T'$: remainder 32 at $r<0.1$, el
 slim triangle & $q_h$ below 0.3 at $r<0.1$: $T'$: 4 more remainder points (12 at $p=3$), 20 to 32; $T$: $n$ plus 2\\
 pair, contact & closest points on $T$ and $T'$ at most $10^{-6}$ of the larger diameter apart (\code{gap\_min}): \code{INVALID\_ARGUMENT}. Held-out: all 25 pairs with nominal gap $\le1.7\cdot10^{-6}$ refused; $3.7\cdot10^{-6}$: finite\\
 point, class & near for sampled $r<0.3$; far rule degree at least 36 ($r<0.45$), 32 ($r<0.6$), 18
-($r\ge0.6$; rotated source 20, 22, 24 for $\kappa_d\le8$, $\le12$, above), \code{pm\_cpoint\_order}\\
-point, remainder & by true distance $<0.02$, $<0.1$, above; $\kappa_d\le6$: 28, 24, 20; $\kappa_d\le8$: 32, 24,
-20; above: 32, 32, 24\\
-held-out points & distance $<0.02$: $6\cdot10^{-7}$ ($\kappa_d=16$: $2\cdot10^{-6}$, remainder 32 is the cap);
-0.02 to 0.1: $5\cdot10^{-7}$; $r<0.3$, above 0.1: $2\cdot10^{-7}$; $r$ 0.3 to 0.6: $8\cdot10^{-7}$; $r\ge0.6$:
-$8\cdot10^{-11}$\\
+($r\ge0.6$; rotated source 20, 22, 26 for $\kappa_d\le8$, $\le12$, above); $q>0.05$ (\code{point\_q}): three rules up, at most 36; \code{pm\_cpoint\_order}\\
+point, graded rule & points per direction by true distance $<0.02$, $<0.15$, above; $\kappa_d\le6$: 28, 28, 24; $\kappa_d\le8$: 32, 28,
+24; above: 32, 32, 28\\
+searched points & distance $\ge0.01$: Table~\ref{tab:cv-searched}; 0.001 to 0.01, $\kappa_d=16$: to $10^{-5}$ (32 points is the cap)\\
 thin gap & outer centres from the closest points of the curved triangles: stacked paraboloid, gap 0.0019: $7\cdot10^{-12}$; shells of radius ratio 1.01, 1.002, also turned by 0.15: held-out $\le4.3\cdot10^{-7}$ (gap 0.0023, $\kappa_d=0.5$, rotated source); test bound $10^{-6}$ (\code{test\_cnear})\\
 \bottomrule
 \end{tabular}

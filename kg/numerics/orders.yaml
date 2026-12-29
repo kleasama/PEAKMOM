@@ -15,10 +15,11 @@
 - id: orders.touch
   is: touching base order by number of shared vertices and p
   doc: [tab:fixed]
-  src: [kernel/src/pm_orders.f90#touch_order]
+  src: [kernel/src/pm_orders.f90#touch_order, kernel/src/pm_orders.f90#sharp_vertex]
   uses: [orders.frozen]
   tests: [test.convergence]
-  val: {self: 8, self_p3: 10, edge: 16, vertex_p: [10, 12, 14]}
+  val: {self: 8, self_p3: 10, edge: 16, vertex_p: [10, 12, 14],
+    edge_add_kd_gt_16: [0, 4, 4], sharp_vertex_add: 4, sharp_height: 0.29, sharp_angle_deg: 29.5}
 - id: orders.near
   is: near outer order; remainder degree by kd band, above kd 16 on 4 sub-triangles
   doc: [tab:fixed, tab:band]
@@ -47,6 +48,7 @@
     edge: [28, 28, 28, 32, 32, 36]
     edge_add_p: [0, 8, 16]
     lossy_min_band: 3
+    lossy_add_r: [4, 2, 2, 2, 2, 0, 0]
 - id: orders.kd_band
   is: kd = |k| dm, dm larger pair diameter; six bands, upper edges 1, 2, 4, 8, 16
   doc: [ch:orders, tab:band]

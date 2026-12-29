@@ -77,7 +77,7 @@ module pm_cnear
 ! Thin image T*: same where that number times (g11 + g22)^2 / det exceeds series_thin.
   real(dp), parameter :: series_thin = 1.8_dp
 ! Rotated source: same where |jd^2 / jd^2 (u0) - 1| exceeds rot_max (series of 1 / jd).
-  real(dp), parameter :: rot_max = 1.0_dp
+  real(dp), parameter :: rot_max = 0.4_dp
   real(dp), parameter :: graded_kd(4) = [2.0_dp, 4.0_dp, 8.0_dp, 12.0_dp]
   integer, parameter :: graded_n(5) = [14, 16, 18, 22, 28]
 ! Point on T': foot distance within on_tol sizes (grad phi loses 1e-6 at 1e-10 off T').
@@ -126,11 +126,12 @@ module pm_cnear
 ! c4.  Monomial coefficients of the weights: wf (J fh, dh; degree
 ! dg, n1 terms), wy (y x J fh, y dh; degree dk, n3 terms); fm of fh.  Remainder rule ur,
 ! wr, yr = y(ur), mv = monomials at ur; rotated: bx (lane, 4, nr) = n x J fh, div_s.
-! Degrees lo .. hi of M^d_ab per d; series level lv; grad: g'/R wanted; rot: n x f.
+! Degrees lo .. hi of M^d_ab per d; series level lv; grad: g'/R wanted; rot: n x f;
+! plain: graded rule only.
 ! Arrays over the nr rule points are on the heap: a small stack (1 MB) is enough.
   type pm_cnear_src
     integer :: p = 0, nbf = 0, ng = 0, nr = 0, n1 = 0, n3 = 0, dg = 0, dk = 0, lv = 0
-    logical :: grad = .false., rot = .false.
+    logical :: grad = .false., rot = .false., plain = .false.
     complex(dp) :: k
     real(dp) :: c(3, 6), e(3, 2), gi(3), h(3, 3), c4(0:4)
     real(dp) :: wf(pm_max_bf, 4, nmp), wy(pm_max_bf, 6, nmp), fm(pm_max_bf, mf, 2)
@@ -173,9 +174,10 @@ contains
 
 !=========================================================================================
 ! Source data: map c, degree p, nbf functions with tables fh (2, m, nbf), dh (m, nbf) at
-! the Lagrange nodes, remainder rule nrem x nrem; grad: g'/R wanted; rot: n x f.
+! the Lagrange nodes, remainder rule nrem x nrem; grad: g'/R wanted; rot: n x f; plain:
+! graded rule only, at least nrem points.
 
-  pure subroutine pm_cnear_setup(c, p, nbf, fh, dh, k, nrem, grad, rot, src)
+  pure subroutine pm_cnear_setup(c, p, nbf, fh, dh, k, nrem, grad, rot, plain, src)
     implicit none
 
 ! Parameters
@@ -184,7 +186,7 @@ contains
     real(dp), intent(in) :: fh(:, :, :), dh(:, :)
     complex(dp), value :: k
     integer, value :: nrem
-    logical, value :: grad, rot
+    logical, value :: grad, rot, plain
     type(pm_cnear_src), intent(out) :: src
 
 ! Local variables
@@ -199,6 +201,7 @@ contains
     src%k = k
     src%grad = grad
     src%rot = rot
+    src%plain = plain
     src%c = c
     ! Level by the largest sagitta / chord of the edges (as sagitta_q of pm_corders, other
     ! rounding: do not merge).
@@ -283,10 +286,11 @@ contains
 
     ! Remainder rule: collapsed Gauss n x n on the reference triangle.
     n = min(max(nrem, 1), pm_cnear_rem_max)
-    call pm_gauss_1d(n, g, gw, st)
-    src%nr = n*n
     d = 1 + count(abs(k)*sqrt(max(a11, a22, a11 + a22 - 2*a12)).gt.graded_kd)
     src%ng = max(n, graded_n(d))
+    if (plain) n = 1
+    call pm_gauss_1d(n, g, gw, st)
+    src%nr = n*n
     allocate (src%ur(2, n*n), src%wr(n*n), src%yr(3, n*n), src%mv(nmp, n*n))
     q = 0
     do i = 1, n
@@ -879,7 +883,7 @@ contains
         pp(d) = pp(d - 2)*rp*rp
         pq(d) = pq(d - 2)*rm*rm
       end do
-      ! J^d_0: logarithm at d = -1, up by (5.9), down by series or recurrence (12.14).
+      ! J^d_0: logarithm at d = -1, up by eq:j0, down by eq:cv-jdown.
       jq(4, 0) = pm_flog(merge((sp + rp)/max(sm + rm, tiny(1.0_dp)), &
            merge((rm - sm)/max(rp - sp, tiny(1.0_dp)), &
            (sp + rp)*(rm - sm)/max(r2, tiny(1.0_dp)), sp.le.0.0_dp), sm.ge.0.0_dp))
@@ -985,7 +989,7 @@ contains
          dot_product(r(:, 1), r(:, 3))*rn(2) + dot_product(r(:, 2), r(:, 3))*rn(1)
     om = 2*pm_fatan2(num, den)
 
-    ! M^d_00 = omega / w at d = -3, then up; other moments down in d (5.13).
+    ! M^d_00 = omega / w at d = -3, then up; other moments down in d (eq:mab).
     md(0, 0, 4) = om/w
     md(0, 0, 5) = ps(4) - w*om
     do id = 6, nd
@@ -1155,16 +1159,15 @@ contains
 
 !=========================================================================================
 ! Potentials at x (eq:cv-potl): a = int g f dS, phi = int g div f dS; grad: dphi = grad
-! phi, cc = curl a.  ok false: metric not positive definite (x too far for the curvature).
+! phi, cc = curl a; on: x on T', values NaN.
 
-  pure subroutine pm_cnear_potentials(src, x, a, phi, dphi, cc, ok, on)
+  pure subroutine pm_cnear_potentials(src, x, a, phi, dphi, cc, on)
     implicit none
 
 ! Parameters
     type(pm_cnear_src), intent(in) :: src
     real(dp), intent(in) :: x(3)
     complex(dp), intent(out) :: a(:, :), phi(:), dphi(:, :), cc(:, :)
-    logical, intent(out) :: ok
     logical, intent(out), optional :: on
 
 ! Local variables
@@ -1201,8 +1204,11 @@ contains
     real(dp) :: e
     integer :: it, i, j, l, m, n, q, ia, ib, id
 
-    ok = .false.
     if (present(on)) on = .false.
+    if (src%plain) then
+      call graded_potentials(src, x, a, phi, dphi, cc, on)
+      return
+    end if
     ik = cmplx(0.0_dp, 1.0_dp, dp)*src%k
     ! Nearest point: flat projection, then Newton steps (eq:cv-newton).
     dv = x - src%c(:, 1)
@@ -1234,7 +1240,7 @@ contains
           cycle
         end if
         if (it.eq.0 .or. nh.ge.newton_halve) then
-          call graded_potentials(src, x, a, phi, dphi, cc, ok, on)
+          call graded_potentials(src, x, a, phi, dphi, cc, on)
           return
         end if
         nh = nh + 1
@@ -1252,7 +1258,6 @@ contains
       it = it + 1
     end do
     w2 = dot_product(d0, d0)
-    ok = .true.
     ! Point on T': no value (NaN).
     if (w2.le.on_tol**2*max(g11, g22) .and. &
          min(u0(1), u0(2), 1 - u0(1) - u0(2)).ge.-on_tol) then
@@ -1287,7 +1292,7 @@ contains
       end do
     end do
     if (e.gt.series_max .or. e*(g11 + g22)**2.gt.series_thin*det) then
-      call graded_potentials(src, x, a, phi, dphi, cc, ok, on)
+      call graded_potentials(src, x, a, phi, dphi, cc, on)
       return
     end if
     ! Image triangle T*.
@@ -1647,14 +1652,13 @@ contains
 ! Potentials at x by a plain rule: T' split at its point u0 nearest to x, sinh maps of the
 ! edge parameter and of the ray, ng x ng points per part.  Any map with jd > 0 on T'.
 
-  pure subroutine graded_potentials(src, x, a, phi, dphi, cc, ok, on)
+  pure subroutine graded_potentials(src, x, a, phi, dphi, cc, on)
     implicit none
 
 ! Parameters
     type(pm_cnear_src), intent(in) :: src
     real(dp), intent(in) :: x(3)
     complex(dp), intent(out) :: a(:, :), phi(:), dphi(:, :), cc(:, :)
-    logical, intent(out) :: ok
     logical, intent(inout), optional :: on
 
 ! Local variables
@@ -1669,7 +1673,6 @@ contains
     complex(dp) :: c, kp
     integer :: l, i, j, ia, ib, m, n, nv, st
 
-    ok = .true.
     call pm_cnear_tri_dist(src%c, x, h, u0)
     if (h.le.on_tol*norm2(src%e)) then
       if (present(on)) on = .true.
@@ -1695,12 +1698,13 @@ contains
       ve = vt(:, l + 1) - vt(:, l)
       det = va(1)*ve(2) - va(2)*ve(1)
       if (det.le.1.0e-12_dp) cycle
-      ! Edge parameter t: foot t0 and distance b of y(u0) in the tangent plane at u0.
+      ! Edge parameter t: foot t0 of y(u0) in the tangent plane at u0, singular point at
+      ! distance b of x (offset h) from the edge.
       ta = j1*va(1) + j2*va(2)
       te = j1*ve(1) + j2*ve(2)
       el = dot_product(te, te)
       t0 = -dot_product(ta, te)/el
-      b = sqrt(max(dot_product(ta, ta)/el - t0*t0, 1.0e-20_dp))
+      b = sqrt(max((dot_product(ta, ta) + h*h)/el - t0*t0, 1.0e-20_dp))
       b0 = asinh(-t0/b)
       b1 = asinh((1 - t0)/b) - b0
       do i = 1, src%ng

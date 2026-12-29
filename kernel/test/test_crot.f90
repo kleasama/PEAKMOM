@@ -559,7 +559,8 @@ contains
     do i = 1, 2
       x = cnodes(vt, 0.006_dp*(i + 1)*e)
       call pm_cfamily_set(x, 1, 3, .true., e3, e2, fam, st)
-      call pm_cnear_setup(fam%c, 1, 3, fam%fh, fam%dh, kc, 12, .true., ifam.eq.2, src)
+      call pm_cnear_setup(fam%c, 1, 3, fam%fh, fam%dh, kc, 12, .true., ifam.eq.2, &
+           .false., src)
       call check_eq(src%lv, 2 - i, 'series level of the sagitta')
     end do
     x = cnodes(vt, 0.012_dp*e)
@@ -633,7 +634,7 @@ contains
     complex(dp) :: a(3, 3), phi(3), g(3, 3), c(3, 3), s(4), sp(5)
     real(dp) :: x(3, 6), xs(3, 6), nn(3), pt3(3), e3(1, 1, 1), e2(1, 1), e, sc, wv(3, 3)
     integer :: st, i, j, ic, op
-    logical :: ok, grad
+    logical :: grad
 
     allocate (src)
     do j = 1, 3
@@ -649,13 +650,13 @@ contains
     call pm_cfamily_set(x, 1, 3, .true., e3, e2, fam, st)
     do ic = 1, 4
       grad = mod(ic, 2).eq.1
-      call pm_cnear_setup(fam%c, 1, 3, fam%fh, fam%dh, kc, 8, grad, ic.gt.2, src)
+      call pm_cnear_setup(fam%c, 1, 3, fam%fh, fam%dh, kc, 8, grad, ic.gt.2, &
+           .false., src)
       call check_eq(src%lv, 1, 'mild path: series level 1')
       s = 0
       do i = 1, 3
         pt3 = sum(x(:, 4:6), 2)/3 + dx(:, i) + hp(i)*nn
-        call pm_cnear_potentials(src, pt3, a, phi, g, c, ok)
-        call check(ok, 'mild path: metric')
+        call pm_cnear_potentials(src, pt3, a, phi, g, c)
         s(1) = s(1) + sum(wv*a)
         s(2) = s(2) + sum(wv(1, :)*phi)
         if (grad) s(3) = s(3) + sum(wv*g)

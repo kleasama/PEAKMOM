@@ -271,7 +271,8 @@ contains
            route_order(opts, merge(route_near, route_nedge, pc%r.ge.frz_rclose), kd, p), &
            route_order(opts, route_rem, kd, p), wc, a, c)
     else if (wa .or. wc) then
-      call pm_touch_tri(pc%pt, pc%ps, p, k, touch_order(opts, pc%pt, pc%ps, p), wc, a, c)
+      call pm_touch_tri(pc%pt, pc%ps, p, k, touch_order(opts, pc%pt, pc%ps, p, kd), wc, &
+           a, c)
     end if
     do l = 1, 3
       if (iand(parts, pm_mom_b).ne.0 .and. .not.wg) then
@@ -331,7 +332,7 @@ contains
     dm = max(tri_diam(pt), tri_diam(ps))
     kd = abs(k)*dm
     if (touch) then
-      call pm_touch_edge(pt, l, ps, p, k, touch_order(opts, pt, ps, p), b)
+      call pm_touch_edge(pt, l, ps, p, k, touch_order(opts, pt, ps, p, kd), b)
       return
     end if
     r = seg_tri_dist(ea, eb, ps)/dm
