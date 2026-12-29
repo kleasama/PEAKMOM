@@ -247,7 +247,7 @@ jobs:
           set "PATH=%PM_IFX%;%PATH%"
           call kernel\.vscode\oneapi.bat check || exit /b 1
           cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_Fortran_COMPILER=ifx -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icx -S kernel -B kernel/build/Debug || exit /b 1
-          cmake --build kernel/build/Debug || exit /b 1
+          cmake --build kernel/build/Debug -- -k 0 || exit /b 1
           ctest --test-dir kernel/build/Debug -R "^(api\.|c$|threads|example_|gateway_python|install|consumer)" --no-tests=error --output-on-failure
       # no Intel runtime DLL beside peakmom.dll
       - run: |

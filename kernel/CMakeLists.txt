@@ -110,7 +110,8 @@ endif()
 # PM_CL: C compiler with the cl front end (icx on Windows)
 if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")  # quoted: MSVC is also a variable
   set(PM_CL ON)
-  set(PM_CFLAGS /std:c11 /O2 /W4 /WX -D_CRT_SECURE_NO_WARNINGS ${PM_IFP})
+  # debug-option-simd: icx warns of C++ debug iterators at any OpenMP with /MTd; C has none
+  set(PM_CFLAGS /std:c11 /O2 /W4 /WX -Wno-debug-option-simd -D_CRT_SECURE_NO_WARNINGS ${PM_IFP})
 else()
   set(PM_CFLAGS -std=gnu11 -O2 -Wall -Wextra -Wpedantic -Werror
     $<$<C_COMPILER_ID:IntelLLVM>:${PM_IFP}>)
