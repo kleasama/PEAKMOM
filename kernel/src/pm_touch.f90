@@ -4,7 +4,7 @@
 !     (x - y).n'/R^3; radial t integrals exact via Legendre moments of e^(i kap t).
 !   Face levels: panelled Gauss-Legendre; one sinh map for each near branch point of the
 !     integrand (add_point, add_line, add_turn), cut midway between them (level_rule).
-!   Inner level: shapes exact against kernel moments.
+!   Shapes exact: moments of the kernel per face, on a lattice of shape values.
 
 module pm_touch
 ! Constants
@@ -12,7 +12,7 @@ module pm_touch
 ! Interfaces
   use pm_quadrature, only: pm_sinh_rule, pm_sinh_interval
   use pm_tables, only: tch_nl, tch_nd, tch_ga, tch_gc, tch_start, tch_bq, tch_tp, &
-       tch_wq, tch_mp, tch_ntay, tch_ta, tch_tu
+       tch_wq, tch_mp, tch_ntay, tch_ta, tch_tu, tch_lag
   use pm_shapes, only: pm_shape_nodes, pm_max_shapes
   use pm_geom, only: cross3
   use pm_fmath, only: pm_eik
@@ -37,8 +37,12 @@ module pm_touch
   integer, parameter :: max_simplex = 12
   integer, parameter :: max_points = max_lagrange*max_simplex
   integer, parameter :: max_legendre = 8
-  ! Taylor t-moments for real k up to kap_tay (tch_ntay terms: tail < 1e-16).
-  real(dp), parameter :: kap_tay = 3.0_dp
+  ! Tensor points at all lattice nodes of a face: 4 x 84 (self), 10 x 28 (edge), p = 3.
+  integer, parameter :: max_eval = 4*max_points
+  ! Real k up to kap_tay: Taylor t-moments, tch_ntay + 1 terms, four fewer up to each
+  ! kap_n (tail < 1e-12).  Any k from kap_tay: forward recurrence (error < 1e-11).
+  real(dp), parameter :: kap_tay = 4.0_dp
+  real(dp), parameter :: kap_n(4) = [0.5_dp, 1.1_dp, 2.0_dp, 3.0_dp]
   ! Inner level: sinh map if d < size/2, ties too; foot of 0 at most foot_tol off a ray.
   real(dp), parameter :: near_on = 0.5_dp + 1.0e-12_dp
   real(dp), parameter :: min_width = 1.0e-15_dp
@@ -72,8 +76,9 @@ module pm_touch
 ! Type definitions
   type pair_tables
     ! Order p, m shapes, nl Lagrange nodes in t, np tensor points, Legendre degree nd,
-    ! base orders n, nmid (middle levels), max nj extra oscillation points; table t.
-    integer :: p, m, nl, np, nd, n, nmid, nj, t
+    ! base orders n, nmid (middle levels), max nj extra oscillation points; table t;
+    ! nc parts: 1, 2 real and imaginary A; 3, 4 C (if wanted).
+    integer :: p, m, nl, np, nd, n, nmid, nj, t, nc
     ! Shape exponents at local vertices of x, y; Lagrange node per point.
     integer :: lx(3, pm_max_shapes), ly(3, pm_max_shapes), mp(max_points)
     ! Tensor points: local barycentrics bq = (1 - t) mu, tp = t, weight wq of mu.
@@ -118,7 +123,7 @@ contains
 ! Local variables
     type(pair_tables) :: cx
     type(face) :: f(4)
-    complex(dp) :: acc(pm_max_shapes, pm_max_shapes), ccc(pm_max_shapes, pm_max_shapes)
+    real(dp) :: acc(pm_max_shapes, pm_max_shapes, 4)
     real(dp) :: e(3, 4), nv(3), a2t, a2s, dmax
     integer :: it(3), js(3), ix(3), iy(3), abc(3, pm_max_shapes), bet(3)
     integer :: nsh, nf, m, i, j, jj, st
@@ -201,9 +206,8 @@ contains
     end select
     cx%nrm = nv/a2s
     acc = 0
-    ccc = 0
     do i = 1, nf
-      call add_face(cx, f(i), acc, ccc)
+      call add_face(cx, f(i), acc)
     end do
     if (nsh.eq.3) then
       ! Shape j of ps = shape jj of pt; faces cover half of T x T, A = acc + acc^T.
@@ -211,12 +215,14 @@ contains
       do j = 1, m
         bet(it) = abc(js, j)
         do jj = 1, m
-          if (all(abc(:, jj).eq.bet)) a(1:m, j) = (acc(1:m, jj) + acc(jj, 1:m))*(a2t*a2t)
+          if (any(abc(:, jj).ne.bet)) cycle
+          a(1:m, j) = cmplx(acc(1:m, jj, 1) + acc(jj, 1:m, 1), &
+               acc(1:m, jj, 2) + acc(jj, 1:m, 2), dp)*(a2t*a2t)
         end do
       end do
     else
-      a(1:m, 1:m) = acc(1:m, 1:m)*(a2t*a2s)
-      c(1:m, 1:m) = ccc(1:m, 1:m)*(a2t*a2s)
+      a(1:m, 1:m) = cmplx(acc(1:m, 1:m, 1), acc(1:m, 1:m, 2), dp)*(a2t*a2s)
+      c(1:m, 1:m) = cmplx(acc(1:m, 1:m, 3), acc(1:m, 1:m, 4), dp)*(a2t*a2s)
     end if
 
 ! Finished
@@ -243,7 +249,7 @@ contains
 ! Local variables
     type(pair_tables) :: cx
     type(face) :: f(3)
-    complex(dp) :: acc(pm_max_shapes, pm_max_shapes), ccc(pm_max_shapes, pm_max_shapes)
+    real(dp) :: acc(pm_max_shapes, pm_max_shapes, 4)
     real(dp) :: e(3, 4), dmax
     integer :: ia, ib, ja, jb, i0, i1, j0, ix(3), iy(3), m, i, j, nf
 
@@ -299,12 +305,11 @@ contains
     end if
     cx%nrm = 0
     acc = 0
-    ccc = 0
     do i = 1, nf
-      call add_face(cx, f(i), acc, ccc)
+      call add_face(cx, f(i), acc)
     end do
-    b(1:m, 1:m) = acc(1:m, 1:m)*(norm2(e(:, 1))*norm2(cross3(ps(:, 2) - ps(:, 1), &
-         ps(:, 3) - ps(:, 1))))
+    b(1:m, 1:m) = cmplx(acc(1:m, 1:m, 1), acc(1:m, 1:m, 2), dp)*(norm2(e(:, 1)) &
+         *norm2(cross3(ps(:, 2) - ps(:, 1), ps(:, 3) - ps(:, 1))))
 
 ! Finished
     return
@@ -341,6 +346,7 @@ contains
     c%ak = abs(k)
     c%stat = c%ak.le.0.0_dp
     c%wantc = wantc
+    c%nc = merge(4, 2, wantc)
     call pm_shape_nodes(p, abc, st)
     do j = 1, c%m
       c%lx(:, j) = abc(ix, j)
@@ -367,155 +373,129 @@ contains
 
 
 !=========================================================================================
-! Adds face f to acc (A), ccc (C): alpha-side shapes (outer o only) times inner sums
-! against beta-side shapes.  o, th rules: level_rule about the branch points of the
-! levels below: ends of the inner rays, and their lines where the foot of 0 is on the
-! ray.  Inner v: beta-side shapes polynomial, exact against kernel v-moments on the same
-! rule.
+! Adds face f to acc.  o, th rules: level_rule about the branch points of the levels
+! below: ends of the inner rays, and their lines where the foot of 0 is on the ray.
+! The levels add up moments of the kernel; shapes enter once per face (add_shapes).
 
-  pure subroutine add_face(c, f, acc, ccc)
+  pure subroutine add_face(c, f, acc)
     implicit none
 
 ! Parameters
     type(pair_tables), intent(in) :: c
     type(face), intent(in) :: f
-    complex(dp), intent(inout) :: acc(pm_max_shapes, pm_max_shapes)
-    complex(dp), intent(inout) :: ccc(pm_max_shapes, pm_max_shapes)
+    real(dp), intent(inout) :: acc(pm_max_shapes, pm_max_shapes, 4)
 
 ! Local variables
     real(dp) :: so(max_gauss), wo(max_gauss), sm(max_gauss), wm(max_gauss)
-    real(dp) :: sv(max_gauss), wv(max_gauss), bl(3, max_points)
-    real(dp) :: na(pm_max_shapes, max_points), cf(0:3, pm_max_shapes, max_points)
-    real(dp) :: ca(3), cb0(3), cb3(3), pz(3), dz(3), zp(3), b0(3), b1(3)
-    real(dp) :: rz(strip), zn(strip), ww(strip), vv(strip), ve(strip), fc(8), fh(8)
-    real(dp) :: o, d, ln, vs, dzn
-    complex(dp) :: va(pm_max_shapes, max_points), vc(pm_max_shapes, max_points)
-    complex(dp) :: ma(strip, max_lagrange), mc(strip, max_lagrange)
-    complex(dp) :: mv(0:3, max_lagrange), mcv(0:3, max_lagrange)
-    integer :: la(3, pm_max_shapes), lb(3, pm_max_shapes)
-    integer :: i, j, k0, kk, q, jj, e, ml, ns, no, nm, nk, m, npt, nb
-    logical :: fixa
+    real(dp) :: sv(max_gauss), wv(max_gauss)
+    real(dp) :: mo(0:3, max_lagrange, 4, 0:3, 0:3), mi(0:3, max_lagrange, 4, 0:3)
+    real(dp) :: mv(0:3, max_lagrange, 4), ms(strip, max_lagrange, 4), vp(0:3, strip)
+    real(dp), dimension(strip) :: vv, ww, zx, zy, zz, rz, zn
+    real(dp) :: pz(3), dz(3), fc(8), fh(8), ar(0:3), pw, o, d, ln, vs, dzn
+    integer :: i, j, k0, kk, b, e, ic, ml, ns, no, nm, nk, nf, nl, pa, px, pt, po
+    logical :: mid
 
-    m = c%m
-    npt = c%np
-    if (f%ax) then
-      la = c%lx
-      lb = c%ly
-    else
-      la = c%ly
-      lb = c%lx
-    end if
+    nl = c%nl
+    mid = f%kmid.eq.1
+    ! Degrees: alpha side in o; beta side in x = v th (mid) or x = o; moments in th, o.
+    pa = merge(c%p, 0, any(abs(f%ca1).gt.0))
+    px = merge(c%p, 0, any(abs(f%cb1).gt.0) .or. any(abs(f%cb4).gt.0))
+    pt = merge(px, 0, mid)
+    po = merge(pa, max(pa, px), mid)
 
     ! Outer rule; sinh width = closest distance over its growth rate in o.
     no = 1
     so(1) = 0
     wo(1) = 1
+    nf = 0
     select case (f%kout)
     case (2)
       ! Ends v = 0, v = 1 - lcol o of the inner ray; its line if the foot is on it.
-      nb = 0
-      call add_point(f%z0, f%z1, nb, fc, fh)
-      call add_point(f%z0 + f%z3, f%z1 - f%lcol*f%z3, nb, fc, fh)
-      call add_line(f%z0, f%z1, f%z3, 1.0_dp, real(f%lcol, dp), nb, fc, fh)
-      call level_rule(c, c%n, norm2(f%z1), nb, fc, fh, so, wo, no)
+      call add_point(f%z0, f%z1, nf, fc, fh)
+      call add_point(f%z0 + f%z3, f%z1 - f%lcol*f%z3, nf, fc, fh)
+      call add_line(f%z0, f%z1, f%z3, 1.0_dp, real(f%lcol, dp), nf, fc, fh)
+      call level_rule(c, c%n, norm2(f%z1), nf, fc, fh, so, wo, no)
     case (3)
-      nb = 0
-      call add_line(f%z0, f%z1, f%z3, 1.0_dp, 0.0_dp, nb, fc, fh)
-      call add_line(f%z0, f%z1, f%z3 + f%z4, 1.0_dp, 0.0_dp, nb, fc, fh)
-      call add_line(f%z0 + f%z3, f%z1, f%z4, 1.0_dp, 0.0_dp, nb, fc, fh)
-      call add_point(f%z0, f%z1, nb, fc, fh)
-      call add_point(f%z0 + f%z3, f%z1, nb, fc, fh)
-      call add_point(f%z0 + f%z3 + f%z4, f%z1, nb, fc, fh)
-      call level_rule(c, c%n, norm2(f%z1), nb, fc, fh, so, wo, no)
+      call add_line(f%z0, f%z1, f%z3, 1.0_dp, 0.0_dp, nf, fc, fh)
+      call add_line(f%z0, f%z1, f%z3 + f%z4, 1.0_dp, 0.0_dp, nf, fc, fh)
+      call add_line(f%z0 + f%z3, f%z1, f%z4, 1.0_dp, 0.0_dp, nf, fc, fh)
+      call add_point(f%z0, f%z1, nf, fc, fh)
+      call add_point(f%z0 + f%z3, f%z1, nf, fc, fh)
+      call add_point(f%z0 + f%z3 + f%z4, f%z1, nf, fc, fh)
+      call level_rule(c, c%n, norm2(f%z1), nf, fc, fh, so, wo, no)
     end select
 
-    ! ca1 = 0: alpha-side shapes fixed; va, vc sum all outer nodes.
-    fixa = sum(abs(f%ca1)).le.0
+    mo(:, 1:nl, 1:c%nc, 0:pt, 0:po) = 0
     do i = 1, no
       o = so(i)
-      if (i.eq.1 .or. .not.fixa) then
-        ca = f%ca0 + o*f%ca1
-        do q = 1, npt
-          bl(:, q) = c%bq(:, q) + c%tp(q)*ca
-        end do
-        call local_shapes(c%p, m, la, npt, bl, na)
-        va(1:m, 1:npt) = 0
-        vc(1:m, 1:npt) = 0
-      end if
       pz = f%z0 + o*f%z1
-      cb0 = f%cb0 + o*f%cb1
       ln = 1 - f%lcol*o
       nm = 1
       sm(1) = 0
       wm(1) = 1
-      if (f%kmid.eq.1) then
-        nb = 0
-        call add_point(pz + ln*f%z3, ln*f%z4, nb, fc, fh)
-        call add_turn(pz, f%z3, f%z4, ln, nb, fc, fh)
-        call level_rule(c, c%nmid, norm2(f%z4), nb, fc, fh, sm, wm, nm)
+      if (mid) then
+        nf = 0
+        call add_point(pz + ln*f%z3, ln*f%z4, nf, fc, fh)
+        call add_turn(pz, f%z3, f%z4, ln, nf, fc, fh)
+        call level_rule(c, c%nmid, norm2(f%z4), nf, fc, fh, sm, wm, nm)
       end if
+      mi(:, 1:nl, 1:c%nc, 0:pt) = 0
       do j = 1, nm
         dz = f%z3 + sm(j)*f%z4
-        cb3 = f%cb3 + sm(j)*f%cb4
         dzn = norm2(dz)
         vs = -dot_product(pz, dz)/(dzn*dzn)
         d = norm2(pz + vs*dz)
         call pm_sinh_rule(c%n, c%nj, c%ak*dzn, 0.0_dp, ln, vs, max(d/dzn, min_width), &
              norm2(pz + min(max(vs, 0.0_dp), ln)*dz).lt.near_on*dzn*ln, sv, wv, nk)
 
-        ! mv(e, ml) = sum_v v^e ma(v, ml) over the rule.
-        mv(0:c%p, 1:c%nl) = 0
-        mcv(0:c%p, 1:c%nl) = 0
+        ! Over the rules of v, th, o: mv(a, l, part) = int v^a (kernel, node l), mi(.., e)
+        ! with th^e, mo(.., b) with o^b; powers vp(a, lane).
+        mv(:, 1:nl, 1:c%nc) = 0
         do k0 = 1, nk, strip
+          ! Unused lanes repeat lane ns with weight 0.
           ns = min(strip, nk - k0 + 1)
-          vv = 0
-          zn = 0
-          ww = 0
-          do kk = 1, ns
-            vv(kk) = sv(k0 + kk - 1)
-            zp = pz + vv(kk)*dz
-            rz(kk) = sqrt(dot_product(zp, zp))
-            zn(kk) = dot_product(zp, c%nrm)
-            ww(kk) = wo(i)*wm(j)*wv(k0 + kk - 1)
-            if (f%jp.eq.1) ww(kk) = ww(kk)*vv(kk)
-          end do
-          rz(ns + 1:) = rz(ns)
-          call kernel_strip(c, ns, rz, zn, ww, ma, mc)
-          ve = 1
-          do e = 0, c%p
-            do ml = 1, c%nl
-              ! vec
-              mv(e, ml) = mv(e, ml) + sum(ve*ma(:, ml))
-              if (c%wantc) mcv(e, ml) = mcv(e, ml) + sum(ve*mc(:, ml))
+          vv(:ns) = sv(k0:k0 + ns - 1)
+          vv(ns + 1:) = vv(ns)
+          ww(:ns) = wv(k0:k0 + ns - 1)
+          ww(ns + 1:) = 0
+          ww = wo(i)*wm(j)*ww
+          if (f%jp.eq.1) ww = ww*vv
+          zx = pz(1) + vv*dz(1)
+          zy = pz(2) + vv*dz(2)
+          zz = pz(3) + vv*dz(3)
+          ! vec
+          rz = sqrt(zx*zx + zy*zy + zz*zz)
+          zn = zx*c%nrm(1) + zy*c%nrm(2) + zz*c%nrm(3)
+          call kernel_strip(c, ns, rz, zn, ww, ms)
+          vp(0, :) = 1
+          vp(1, :) = vv
+          vp(2, :) = vv*vv
+          vp(3, :) = vp(2, :)*vv
+          do ic = 1, c%nc
+            do ml = 1, nl
+              ar = mv(:, ml, ic)
+              do kk = 1, merge(strip/2, strip, ns.le.strip/2)
+                ar = ar + vp(:, kk)*ms(kk, ml, ic)
+              end do
+              mv(:, ml, ic) = ar
             end do
-            ve = ve*vv
           end do
         end do
-
-        ! Beta-side shapes at bl = b0 + v b1 as polynomials cf in v, contracted with mv.
-        do q = 1, npt
-          b0 = c%bq(:, q) + c%tp(q)*cb0
-          b1 = c%tp(q)*cb3
-          call v_shapes(c%p, m, lb, b0, b1, cf(:, :, q))
-          do jj = 1, m
-            va(jj, q) = va(jj, q) + sum(cf(0:c%p, jj, q)*mv(0:c%p, c%mp(q)))
-            if (c%wantc) vc(jj, q) = vc(jj, q) + sum(cf(0:c%p, jj, q)*mcv(0:c%p, c%mp(q)))
-          end do
+        pw = 1
+        do e = 0, pt
+          mi(:, 1:nl, 1:c%nc, e) = mi(:, 1:nl, 1:c%nc, e) + pw*mv(:, 1:nl, 1:c%nc)
+          pw = pw*sm(j)
         end do
       end do
-      if (fixa .and. i.lt.no) cycle
-      do q = 1, npt
-        do jj = 1, m
-          if (f%ax) then
-            acc(1:m, jj) = acc(1:m, jj) + (c%wq(q)*va(jj, q))*na(1:m, q)
-            if (c%wantc) ccc(1:m, jj) = ccc(1:m, jj) + (c%wq(q)*vc(jj, q))*na(1:m, q)
-          else
-            acc(1:m, jj) = acc(1:m, jj) + (c%wq(q)*na(jj, q))*va(1:m, q)
-            if (c%wantc) ccc(1:m, jj) = ccc(1:m, jj) + (c%wq(q)*na(jj, q))*vc(1:m, q)
-          end if
-        end do
+      pw = 1
+      do b = 0, po
+        mo(:, 1:nl, 1:c%nc, 0:pt, b) = mo(:, 1:nl, 1:c%nc, 0:pt, b) &
+             + pw*mi(:, 1:nl, 1:c%nc, 0:pt)
+        pw = pw*o
       end do
     end do
+
+    call add_shapes(c, f, pa, px, mo, acc)
 
 ! Finished
     return
@@ -523,72 +503,158 @@ contains
 
 
 !=========================================================================================
-! t-moments ma (A), mc (C) of kernels against Lagrange basis at a strip of face points;
-! first ns lanes active; rz = |zp|, zn = zp.n', face weights ww (unused lanes: rz of lane
-! ns, ww = 0).  Legendre moments l(d) = int_0^1 P_d(2t-1) e^(i kap t) dt, kap = k rz,
-! real and imaginary strips.  Real k, kap <= kap_tay (all lanes): Taylor series in i kap,
-! compile-time coefficients; even and odd terms in -kap^2 per lane.  Else |kap| < kap_fwd:
-! Miller backward recurrence l(d-1) = l(d+1) - (2d+1) (2i/kap) l(d) from degree
-! nd + 8 + |kap|/2 (largest such lane), rescaled past 1e100, normalised by l(0) or l(1)
-! (Taylor for |kap| < 1/2).
-! |kap| >= kap_fwd: forward recurrence from l(0), l(1), stable for d < |kap|/2.
+! Adds the moments mo of face f (add_face) times the shapes of both sides to acc.
+! Alpha-side shapes are polynomials of degree pa in o; beta-side shapes of degree p in v
+! and x, x = v th (cb4) or x = o (cb1), px = 0: no x.  tch_lag turns mo into moments of
+! the Lagrange basis; shapes na, nb at its nodes o = b/p and (v, x) = (a, e)/p, e <= a.
 
-  pure subroutine kernel_strip(c, ns, rz, zn, ww, ma, mc)
+  pure subroutine add_shapes(c, f, pa, px, mo, acc)
+    implicit none
+
+! Parameters
+    type(pair_tables), intent(in) :: c
+    type(face), intent(in) :: f
+    integer, value :: pa, px
+    real(dp), intent(in) :: mo(0:3, max_lagrange, 4, 0:3, 0:3)
+    real(dp), intent(inout) :: acc(pm_max_shapes, pm_max_shapes, 4)
+
+! Local variables
+    real(dp) :: bl(3, max_eval), na(pm_max_shapes, max_eval), nb(pm_max_shapes, max_eval)
+    real(dp) :: vb(pm_max_shapes, max_points), mn(pm_max_shapes, max_lagrange)
+    real(dp) :: wl(max_lagrange), lo(0:3), cq(3)
+    integer :: la(3, pm_max_shapes), lb(3, pm_max_shapes)
+    integer :: a, b, e, ic, jj, kk, kn, ml, q, p, m, npt
+    logical :: xo
+
+    p = c%p
+    m = c%m
+    npt = c%np
+    la = merge(c%lx, c%ly, f%ax)
+    lb = merge(c%ly, c%lx, f%ax)
+    xo = any(abs(f%cb1).gt.0)
+
+    ! Shapes at the lattice nodes: alpha side na, beta side nb.
+    do b = 0, pa
+      cq = f%ca0 + (b*one_over(p))*f%ca1
+      do q = 1, npt
+        bl(:, b*npt + q) = c%bq(:, q) + c%tp(q)*cq
+      end do
+    end do
+    call local_shapes(p, m, la, (pa + 1)*npt, bl, na)
+    kk = 0
+    do a = 0, p
+      do e = 0, min(a, px)
+        cq = f%cb0 + (a*one_over(p))*f%cb3 &
+             + (e*one_over(p))*(f%cb1 + f%cb4)
+        do q = 1, npt
+          bl(:, kk + q) = c%bq(:, q) + c%tp(q)*cq
+        end do
+        kk = kk + npt
+      end do
+    end do
+    call local_shapes(p, m, lb, kk, bl, nb)
+
+    do b = 0, pa
+      ! Lagrange polynomial b in o: 1 if pa = 0.
+      lo = [1.0_dp, 0.0_dp, 0.0_dp, 0.0_dp]
+      if (pa.gt.0) lo = tch_lag([1, 2, 4, 7], b*(b + 1)/2 + 1, pa)
+      do ic = 1, c%nc
+        ! mn(kn, l): moment of v^(a - e) x^e times polynomial b, kn = a (a + 1)/2 + e + 1.
+        mn(:, 1:c%nl) = 0
+        do a = 0, p
+          do e = 0, min(a, px)
+            kn = a*(a + 1)/2 + e + 1
+            do ml = 1, c%nl
+              if (xo) then
+                mn(kn, ml) = mo(a - e, ml, ic, 0, e)
+              else
+                mn(kn, ml) = sum(lo(0:pa)*mo(a, ml, ic, e, 0:pa))
+              end if
+            end do
+          end do
+        end do
+        vb(:, 1:npt) = 0
+        kk = 0
+        do a = 0, p
+          do e = 0, min(a, px)
+            kn = a*(a + 1)/2 + e + 1
+            do ml = 1, c%nl
+              wl(ml) = sum(tch_lag(1:m, kn, p)*mn(1:m, ml))
+            end do
+            do q = 1, npt
+              vb(1:m, q) = vb(1:m, q) + (c%wq(q)*wl(c%mp(q)))*nb(1:m, kk + q)
+            end do
+            kk = kk + npt
+          end do
+        end do
+        do q = 1, npt
+          do jj = 1, m
+            if (f%ax) then
+              acc(1:m, jj, ic) = acc(1:m, jj, ic) + vb(jj, q)*na(1:m, b*npt + q)
+            else
+              acc(1:m, jj, ic) = acc(1:m, jj, ic) + na(jj, b*npt + q)*vb(1:m, q)
+            end if
+          end do
+        end do
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine add_shapes
+
+
+!=========================================================================================
+! t-moments ms(lane, l, part) of kernels against Lagrange basis at a strip of face points
+! (parts: pair_tables); rz = |zp|, zn = zp.n', face weights ww.  First ns lanes active
+! (others: rz, zn of lane ns, ww = 0); upper half not set if ns <= strip/2 and Taylor.
+! Legendre moments l(d) = int_0^1 P_d(2t-1) e^(i kap t) dt, kap = k rz, r = 2i/kap:
+!   real k, kap <= kap_tay in all lanes: Taylor series in i kap, compile-time
+!     coefficients; even and odd terms in -kap^2 per lane;
+!   |kap| < kap_tay: Miller backward recurrence l(d-1) = l(d+1) - (2d+1) r l(d) from
+!     degree nd + 8 + |kap|/2 (largest such lane), rescaled past 1e100, normalised by
+!     l(0) or l(1) (Taylor for |kap| < 1/2);
+!   |kap| >= kap_tay: forward recurrence from l(0), l(1); no Miller if all lanes.
+
+  pure subroutine kernel_strip(c, ns, rz, zn, ww, ms)
     implicit none
 
 ! Parameters
     type(pair_tables), intent(in) :: c
     integer, value :: ns
     real(dp), intent(in) :: rz(strip), zn(strip), ww(strip)
-    complex(dp), intent(out) :: ma(strip, max_lagrange), mc(strip, max_lagrange)
+    real(dp), intent(out) :: ms(strip, max_lagrange, 4)
 
 ! Local variables
     real(dp), parameter :: big = 1.0e100_dp
     real(dp), dimension(strip) :: g, ak, kr, ki, er, ei, rr, ri, l0r, l0i, l1r, l1i, gz
     real(dp), dimension(strip) :: far, fai, fbr, fbi, fcr, fci, wr, wi, tr, ti
-    real(dp) :: lr(strip, 0:max_legendre), li(strip, 0:max_legendre), akm, kap_fwd
+    real(dp) :: lr(strip, 0:max_legendre), li(strip, 0:max_legendre), akm
     real(dp), dimension(strip) :: s0r, s0i, s1r, s1i
-    real(dp) :: xr, xi
-    integer :: ml, d, ds, kk
+    integer :: ml, d, ds, kk, nt
     logical :: sel(strip), fwd(strip), grd
 
     g = ww/(pi4*rz)
     if (c%stat) then
       do ml = 1, c%nl
-        ma(:, ml) = c%ga(0, ml)*g
-        if (c%wantc) mc(:, ml) = c%gc(0, ml)*(g*zn/rz**2)
+        ms(:, ml, 1) = c%ga(0, ml)*g
+        ms(:, ml, 2) = 0
+        if (c%wantc) ms(:, ml, 3) = c%gc(0, ml)*(g*zn/rz**2)
+        if (c%wantc) ms(:, ml, 4) = 0
       end do
       return
     end if
     kr = c%kr*rz
     ki = c%ki*rz
     ak = c%ak*rz
-    if (c%ki.le.0.0_dp .and. c%ki.ge.0.0_dp .and. maxval(ak(1:ns)).le.kap_tay) then
+    akm = maxval(ak(1:ns))
+    if (c%ki.le.0.0_dp .and. c%ki.ge.0.0_dp .and. akm.le.kap_tay) then
+      nt = tch_ntay - 4*count(akm.le.kap_n)
       tr = -ak*ak
-      do ml = 1, c%nl
-        do kk = 1, strip
-          xr = tch_ta(tch_ntay, ml, c%t)
-          xi = tch_ta(tch_ntay + 1, ml, c%t)
-          do d = tch_ntay - 2, 1, -2
-            xr = xr*tr(kk) + tch_ta(d, ml, c%t)
-            xi = xi*tr(kk) + tch_ta(d + 1, ml, c%t)
-          end do
-          ma(kk, ml) = cmplx(xr*g(kk), xi*kr(kk)*g(kk), dp)
-        end do
-      end do
+      call taylor_strip(c%nl, nt, ns, tch_ta(:, :, c%t), tr, g, kr*g, ms(:, :, 1:2))
       if (.not.c%wantc) return
       gz = g*zn/rz**2
-      do ml = 1, c%nl
-        do kk = 1, strip
-          xr = tch_tu(tch_ntay, ml, c%t)
-          xi = tch_tu(tch_ntay + 1, ml, c%t)
-          do d = tch_ntay - 2, 1, -2
-            xr = xr*tr(kk) + tch_tu(d, ml, c%t)
-            xi = xi*tr(kk) + tch_tu(d + 1, ml, c%t)
-          end do
-          mc(kk, ml) = cmplx(xr*gz(kk), xi*kr(kk)*gz(kk), dp)
-        end do
-      end do
+      call taylor_strip(c%nl, nt, ns, tch_tu(:, :, c%t), tr, gz, kr*gz, ms(:, :, 3:4))
       return
     end if
     call pm_eik(c%k, rz, strip, er, ei)
@@ -626,67 +692,67 @@ contains
       l1i = merge(y1i, l1i, sel)
       end associate
     end if
-    ! Start degree from active lanes below kap_fwd; padding lanes repeat lane ns.
-    kap_fwd = 2*c%nd + 40
-    fwd = .false.
-    fwd(1:ns) = ak(1:ns).ge.kap_fwd
-    akm = 0
-    do kk = 1, ns
-      if (.not.fwd(kk)) akm = max(akm, ak(kk))
-    end do
-    ds = c%nd + 8 + ceiling(0.5_dp*akm)
-    ! f(d-1) = f(d+1) - (2d+1) r f(d) from f(ds+1) = 0, f(ds) = 1; three steps per turn,
-    ! rotating fa, fb, fc.  Lane past big scaled down with its stored values (only
-    ! |kap| < 0.02 can get there).
-    grd = any(ak(1:ns).ge.1.0e-10_dp .and. ak(1:ns).lt.0.02_dp)
-    far = 0
-    fai = 0
-    fbr = 1
-    fbi = 0
-    d = ds
-    do while (d.ge.3)
-      call miller(d, c%nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
-      call miller(d - 1, c%nd, rr, ri, fbr, fbi, fcr, fci, far, fai, lr, li)
-      call miller(d - 2, c%nd, rr, ri, fcr, fci, far, fai, fbr, fbi, lr, li)
-      d = d - 3
-      if (.not.grd) cycle
-      sel = abs(far).gt.big .or. abs(fai).gt.big
-      if (any(sel)) then
-        tr = merge(1/big, 1.0_dp, sel)
-        far = far*tr
-        fai = fai*tr
-        fbr = fbr*tr
-        fbi = fbi*tr
-        do kk = max(d, 0), c%nd
-          lr(:, kk) = lr(:, kk)*tr
-          li(:, kk) = li(:, kk)*tr
-        end do
+    ! Start degree from lanes below kap_tay; padding lanes repeat lane ns.
+    fwd = ak.ge.kap_tay
+    if (all(fwd)) then
+      lr(:, 0:c%nd) = 0
+      li(:, 0:c%nd) = 0
+    else
+      akm = maxval(merge(0.0_dp, ak, fwd))
+      ds = c%nd + 8 + ceiling(0.5_dp*akm)
+      ! f(d-1) = f(d+1) - (2d+1) r f(d) from f(ds+1) = 0, f(ds) = 1; three steps per turn,
+      ! rotating fa, fb, fc.  Lane past big scaled down with its stored values (only
+      ! |kap| < 0.02 can get there).
+      grd = any(ak(1:ns).ge.1.0e-10_dp .and. ak(1:ns).lt.0.02_dp)
+      far = 0
+      fai = 0
+      fbr = 1
+      fbi = 0
+      d = ds
+      do while (d.ge.3)
+        call miller(d, c%nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
+        call miller(d - 1, c%nd, rr, ri, fbr, fbi, fcr, fci, far, fai, lr, li)
+        call miller(d - 2, c%nd, rr, ri, fcr, fci, far, fai, fbr, fbi, lr, li)
+        d = d - 3
+        if (.not.grd) cycle
+        sel = abs(far).gt.big .or. abs(fai).gt.big
+        if (any(sel)) then
+          tr = merge(1/big, 1.0_dp, sel)
+          far = far*tr
+          fai = fai*tr
+          fbr = fbr*tr
+          fbi = fbi*tr
+          do kk = max(d, 0), c%nd
+            lr(:, kk) = lr(:, kk)*tr
+            li(:, kk) = li(:, kk)*tr
+          end do
+        end if
+      end do
+      if (d.eq.2) then
+        call miller(2, c%nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
+        call miller(1, c%nd, rr, ri, fbr, fbi, fcr, fci, far, fai, lr, li)
+      else if (d.eq.1) then
+        call miller(1, c%nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
       end if
-    end do
-    if (d.eq.2) then
-      call miller(2, c%nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
-      call miller(1, c%nd, rr, ri, fbr, fbi, fcr, fci, far, fai, lr, li)
-    else if (d.eq.1) then
-      call miller(1, c%nd, rr, ri, far, fai, fbr, fbi, fcr, fci, lr, li)
+      ! Scale each lane by w/l(d), d = 0 or 1 (larger |l|); er, ei spent.
+      associate (qr => er, qi => ei)
+      sel = l0r**2 + l0i**2.ge.l1r**2 + l1i**2
+      wr = merge(l0r, l1r, sel)
+      wi = merge(l0i, l1i, sel)
+      tr = merge(lr(:, 0), lr(:, 1), sel)
+      ti = merge(li(:, 0), li(:, 1), sel)
+      qr = 1/max(tr*tr + ti*ti, tiny(1.0_dp))
+      qi = (wi*tr - wr*ti)*qr
+      qr = (wr*tr + wi*ti)*qr
+      do d = 0, c%nd
+        tr = lr(:, d)
+        lr(:, d) = qr*tr - qi*li(:, d)
+        li(:, d) = qr*li(:, d) + qi*tr
+      end do
+      end associate
     end if
-    ! Scale each lane by w/l(d), d = 0 or 1 (larger |l|); er, ei spent.
-    associate (qr => er, qi => ei)
-    sel = l0r**2 + l0i**2.ge.l1r**2 + l1i**2
-    wr = merge(l0r, l1r, sel)
-    wi = merge(l0i, l1i, sel)
-    tr = merge(lr(:, 0), lr(:, 1), sel)
-    ti = merge(li(:, 0), li(:, 1), sel)
-    qr = 1/max(tr*tr + ti*ti, tiny(1.0_dp))
-    qi = (wi*tr - wr*ti)*qr
-    qr = (wr*tr + wi*ti)*qr
-    do d = 0, c%nd
-      tr = lr(:, d)
-      lr(:, d) = qr*tr - qi*li(:, d)
-      li(:, d) = qr*li(:, d) + qi*tr
-    end do
-    end associate
     if (any(fwd)) then
-      ! l(d+1) = l(d-1) + (2d+1) r l(d) from l(0), l(1); lanes >= kap_fwd.
+      ! l(d+1) = l(d-1) + (2d+1) r l(d) from l(0), l(1); lanes >= kap_tay.
       far = l0r
       fai = l0i
       fbr = l1r
@@ -727,7 +793,8 @@ contains
         s0r = s0r + lr(:, d)*c%ga(d, ml)
         s0i = s0i + li(:, d)*c%ga(d, ml)
       end do
-      ma(:, ml) = cmplx(s0r*g, s0i*g, dp)
+      ms(:, ml, 1) = s0r*g
+      ms(:, ml, 2) = s0i*g
       if (.not.c%wantc) cycle
       s1r = 0
       s1i = 0
@@ -736,12 +803,50 @@ contains
         s1r = s1r + lr(:, d)*c%gc(d, ml)
         s1i = s1i + li(:, d)*c%gc(d, ml)
       end do
-      mc(:, ml) = cmplx((s1r + kr*s0i + ki*s0r)*gz, (s1i - kr*s0r + ki*s0i)*gz, dp)
+      ms(:, ml, 3) = (s1r + kr*s0i + ki*s0r)*gz
+      ms(:, ml, 4) = (s1i - kr*s0r + ki*s0i)*gz
     end do
 
 ! Finished
     return
   end subroutine kernel_strip
+
+
+!=========================================================================================
+! Taylor t-moments: ms(:, l, 1) = gr sum_j tab(1 + 2 j, l) t^j, ms(:, l, 2) = gi sum_j
+! tab(2 + 2 j, l) t^j, t = -kap^2, terms to tab(nt + 1); lanes in fours, upper four not
+! set if ns <= 4.
+
+  pure subroutine taylor_strip(nl, nt, ns, tab, t, gr, gi, ms)
+    implicit none
+
+! Parameters
+    integer, value :: nl, nt, ns
+    real(dp), intent(in) :: tab(tch_ntay + 1, max_lagrange)
+    real(dp), intent(in), dimension(strip) :: t, gr, gi
+    real(dp), intent(inout) :: ms(strip, max_lagrange, 2)
+
+! Local variables
+    real(dp), dimension(4) :: xr, xi, t4
+    integer :: ml, kk, d
+
+    do ml = 1, nl
+      do kk = 1, ns, 4
+        xr = tab(nt, ml)
+        xi = tab(nt + 1, ml)
+        t4 = t(kk:kk + 3)
+        do d = nt - 2, 1, -2
+          xr = xr*t4 + tab(d, ml)
+          xi = xi*t4 + tab(d + 1, ml)
+        end do
+        ms(kk:kk + 3, ml, 1) = xr*gr(kk:kk + 3)
+        ms(kk:kk + 3, ml, 2) = xi*gi(kk:kk + 3)
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine taylor_strip
 
 
 !=========================================================================================
@@ -950,8 +1055,8 @@ contains
     integer, value :: p, m
     integer, intent(in) :: lab(3, pm_max_shapes)
     integer, value :: npt
-    real(dp), intent(in) :: bl(3, max_points)
-    real(dp), intent(out) :: v(pm_max_shapes, max_points)
+    real(dp), intent(in) :: bl(3, max_eval)
+    real(dp), intent(out) :: v(pm_max_shapes, max_eval)
 
 ! Local variables
     real(dp) :: r(0:3, 3)
@@ -970,56 +1075,6 @@ contains
 ! Finished
     return
   end subroutine local_shapes
-
-
-!=========================================================================================
-! cf(e, j) = coefficient of v^e in order-p N_j at local barycentrics b0 + v b1;
-! lab(:, j) = node j exponents at local vertices.
-
-  pure subroutine v_shapes(p, m, lab, b0, b1, cf)
-    implicit none
-
-! Parameters
-    integer, value :: p, m
-    integer, intent(in) :: lab(3, pm_max_shapes)
-    real(dp), intent(in) :: b0(3), b1(3)
-    real(dp), intent(out) :: cf(0:3, pm_max_shapes)
-
-! Local variables
-    real(dp) :: pc(0:3, 0:3, 3), t(0:3), a0, a1
-    integer :: c, i, e, j, e1, e2
-
-    ! pc(e, i, c) = coefficient of v^e in R_i(b0(c) + v b1(c)).
-    pc = 0
-    do c = 1, 3
-      pc(0, 0, c) = 1
-      do i = 1, p
-        a0 = (p*b0(c) - (i - 1))*one_over(i)
-        a1 = p*b1(c)*one_over(i)
-        pc(0, i, c) = a0*pc(0, i - 1, c)
-        do e = 1, i
-          pc(e, i, c) = a0*pc(e, i - 1, c) + a1*pc(e - 1, i - 1, c)
-        end do
-      end do
-    end do
-    do j = 1, m
-      t = 0
-      do e1 = 0, lab(1, j)
-        do e2 = 0, lab(2, j)
-          t(e1 + e2) = t(e1 + e2) + pc(e1, lab(1, j), 1)*pc(e2, lab(2, j), 2)
-        end do
-      end do
-      cf(:, j) = 0
-      do e1 = 0, lab(1, j) + lab(2, j)
-        do e2 = 0, lab(3, j)
-          cf(e1 + e2, j) = cf(e1 + e2, j) + t(e1)*pc(e2, lab(3, j), 3)
-        end do
-      end do
-    end do
-
-! Finished
-    return
-  end subroutine v_shapes
 
 
 end module pm_touch
