@@ -102,14 +102,14 @@ contains
     type(pm_near_level) :: lv, lu
     real(dp) :: sv(pm_sinh_max), wv(pm_sinh_max), su(pm_sinh_max), wu(pm_sinh_max)
     real(dp) :: a0(3), eb(3), ec(3), e(3), xc(3), bary(3), dv(3)
-    real(dp) :: xl(pm_static_lanes, 3), wl(pm_static_lanes), nvl(10, pm_static_lanes)
+    real(dp) :: xq(pm_sinh_max, 3), nq(10, pm_sinh_max), f(pm_sinh_max, 3)
+    real(dp) :: acc(10, 10, 4)
     real(dp) :: u, v, d, el, en, t
-    complex(dp) :: s(pm_static_lanes, 10), sp(pm_static_lanes, 10)
-    integer :: ia, ib, ic, l, j, iv, i0, ip, np, nvp, nup, st, iv1, iu1
+    integer :: ia, ib, ic, l, iv, ip, nvp, nup, st, iv1, iu1, m
 
     call setup(pt, ps, p, k, n, rdeg, want_c, cx)
-    a(1:cx%m, 1:cx%m) = 0
-    if (want_c) c(1:cx%m, 1:cx%m) = 0
+    m = cx%m
+    acc(1:m, 1:m, :) = 0
 
     ! Apex a0: vertex of T farthest from T'; rays to edge (b, c).
     do l = 1, 3
@@ -170,32 +170,23 @@ contains
         iu1 = 1
         do while (iu1.gt.0)
           call pm_near_line(cx%n, cx%nj, lu, cx%ak*en, su, wu, nup, iu1)
-          do i0 = 1, nup, pm_static_lanes
-            np = min(pm_static_lanes, nup - i0 + 1)
-            do ip = 1, np
-              u = su(i0 + ip - 1)
-              xl(ip, :) = a0 + u*e
-              bary(ia) = 1 - u
-              bary(ib) = u*(1 - v)
-              bary(ic) = u*v
-              wl(ip) = cx%a2*u*wu(i0 + ip - 1)*wv(iv)
-              call pm_shape_eval(cx%p, bary, nvl(:, ip), st)
-            end do
-            do ip = np + 1, pm_static_lanes
-              xl(ip, :) = xl(np, :)
-            end do
-            call potentials(cx, np, xl, s, sp)
-            do ip = 1, np
-              do j = 1, cx%m
-                a(1:cx%m, j) = a(1:cx%m, j) + (wl(ip)*s(ip, j))*nvl(1:cx%m, ip)
-                if (want_c) c(1:cx%m, j) = c(1:cx%m, j) + &
-                     (wl(ip)*sp(ip, j))*nvl(1:cx%m, ip)
-              end do
-            end do
+          do ip = 1, nup
+            u = su(ip)
+            xq(ip, :) = a0 + u*e
+            bary(ia) = 1 - u
+            bary(ib) = u*(1 - v)
+            bary(ic) = u*v
+            call pm_shape_eval(cx%p, bary, nq(:, ip), st)
+            nq(1:m, ip) = (cx%a2*u*wu(ip)*wv(iv))*nq(1:m, ip)
           end do
+          call extracted(cx, nup, xq, f)
+          call static_part(cx, nup, xq, nq, f, acc)
+          call remainder(cx, nup, xq, nq, f, acc)
         end do
       end do
     end do
+    a(1:m, 1:m) = cmplx(acc(1:m, 1:m, 1), acc(1:m, 1:m, 2), dp)
+    if (want_c) c(1:m, 1:m) = cmplx(acc(1:m, 1:m, 3), acc(1:m, 1:m, 4), dp)
 
 ! Finished
     return
@@ -223,13 +214,14 @@ contains
     type(pair_ctx) :: cx
     type(pm_near_level) :: lv
     real(dp) :: su(pm_sinh_max), wu(pm_sinh_max), e0(3), e(3), xc(3), bary(3)
-    real(dp) :: xl(pm_static_lanes, 3), wl(pm_static_lanes), nvl(10, pm_static_lanes)
+    real(dp) :: xq(pm_sinh_max, 3), nq(10, pm_sinh_max), f(pm_sinh_max, 3)
+    real(dp) :: acc(10, 10, 4)
     real(dp) :: u, t, d, el
-    complex(dp) :: s(pm_static_lanes, 10), sp(pm_static_lanes, 10)
-    integer :: ia, ib, j, i0, ip, np, nup, st, iu1
+    integer :: ia, ib, j, ip, nup, st, iu1, m
 
     call setup(pt, ps, p, k, n, rdeg, .false., cx)
-    b(1:cx%m, 1:cx%m) = 0
+    m = cx%m
+    acc(1:m, 1:m, 1:2) = 0
     ia = 1 + mod(l, 3)
     ib = 1 + mod(ia, 3)
     e0 = pt(:, ia)
@@ -250,28 +242,20 @@ contains
     iu1 = 1
     do while (iu1.gt.0)
       call pm_near_line(cx%n, cx%nj, lv, cx%ak*el, su, wu, nup, iu1)
-      do i0 = 1, nup, pm_static_lanes
-        np = min(pm_static_lanes, nup - i0 + 1)
-        do ip = 1, np
-          u = su(i0 + ip - 1)
-          xl(ip, :) = e0 + u*e
-          bary = 0
-          bary(ia) = 1 - u
-          bary(ib) = u
-          wl(ip) = el*wu(i0 + ip - 1)
-          call pm_shape_eval(cx%p, bary, nvl(:, ip), st)
-        end do
-        do ip = np + 1, pm_static_lanes
-          xl(ip, :) = xl(np, :)
-        end do
-        call potentials(cx, np, xl, s, sp)
-        do ip = 1, np
-          do j = 1, cx%m
-            b(1:cx%m, j) = b(1:cx%m, j) + (wl(ip)*s(ip, j))*nvl(1:cx%m, ip)
-          end do
-        end do
+      do ip = 1, nup
+        u = su(ip)
+        xq(ip, :) = e0 + u*e
+        bary = 0
+        bary(ia) = 1 - u
+        bary(ib) = u
+        call pm_shape_eval(cx%p, bary, nq(:, ip), st)
+        nq(1:m, ip) = (el*wu(ip))*nq(1:m, ip)
       end do
+      call extracted(cx, nup, xq, f)
+      call static_part(cx, nup, xq, nq, f, acc)
+      call remainder(cx, nup, xq, nq, f, acc)
     end do
+    b(1:m, 1:m) = cmplx(acc(1:m, 1:m, 1), acc(1:m, 1:m, 2), dp)
 
 ! Finished
     return
@@ -527,107 +511,205 @@ contains
 
 
 !=========================================================================================
-! S_j = int_T' g N_j, with want_c S'_j = int_T' dg/dn' N_j at x: terms 1/R .. R^5 and
-! w/R^3 .. w R^5 (w = (x - y).n') of even powers of ikR closed form; remainders
-! (e^z - 1 - z^2/2 - z^4/24 - z^6/720)/R and
-! w ((1 - z) e^z - 1 + z^2/2 + z^4/8 + z^6/144 + z^8/5760)/R^3, z = ikR, by rule on T'
-! in strips.
+! f(i, 1:3) = 1 if the terms of R, R^3, R^5 are extracted at x(i, :), else 0 (drop_deg).
 
-  pure subroutine potentials(cx, np, xl, s, sp)
+  pure subroutine extracted(cx, npt, x, f)
     implicit none
 
 ! Parameters
     type(pair_ctx), intent(in) :: cx
-    integer, value :: np
-    real(dp), intent(in) :: xl(pm_static_lanes, 3)
-    complex(dp), intent(out) :: s(pm_static_lanes, 10), sp(pm_static_lanes, 10)
+    integer, value :: npt
+    real(dp), intent(in) :: x(:, :)
+    real(dp), intent(out) :: f(:, :)
 
 ! Local variables
-    real(dp) :: s0(pm_static_lanes, 10), sr(pm_static_lanes, 3, 10)
-    real(dp) :: sd(pm_static_lanes, 10), s0t(10), srt(3, 10), sdt(10)
-    real(dp) :: x(3), w, r(rstrip), er(rstrip), ei(rstrip)
-    real(dp), dimension(rstrip) :: ur, ui, ar, ai, br, bi, cr, ci
-    real(dp) :: k2, k2i, kr, ki, wr3
-    complex(dp) :: kk2
-    real(dp) :: h(3)
-    integer :: m, i0, ns, i, j, ip
+    integer :: i
+
+    f(1:npt, :) = 1
+    if (cx%deg.lt.drop_deg) return
+    do i = 1, npt
+      f(i, :) = merge(1.0_dp, 0.0_dp, pt_tri(x(i, :), cx%ps).le.drop_r*cx%dm)
+    end do
+
+! Finished
+    return
+  end subroutine extracted
+
+
+!=========================================================================================
+! Closed-form part of the moments over points x(1:npt, :) of T, nq(i, a) = w_a N_i(x_a):
+! acc(i, j, 1:2) += sum_a nq(i, a) S_j(x_a), acc(i, j, 3:4) += sum_a nq(i, a) S'_j(x_a)
+! (want_c; real, imaginary part), S_j = int_T' g N_j, S'_j = int_T' dg/dn' N_j: terms
+! 1/R .. R^5 and w/R^3 .. w R^5 (w = (x - y).n') of the even powers of ikR; f: extracted.
+
+  pure subroutine static_part(cx, npt, x, nq, f, acc)
+    implicit none
+
+! Parameters
+    type(pair_ctx), intent(in) :: cx
+    integer, value :: npt
+    real(dp), intent(in), contiguous :: x(:, :), nq(:, :), f(:, :)
+    real(dp), intent(inout) :: acc(10, 10, 4)
+
+! Local variables
+    integer, parameter :: nx = pm_static_lanes, nh = nx/2
+    real(dp) :: s0(nx, 10), sr(nx, 3, 10), sd(nx, 10), s0t(10), srt(3, 10), sdt(10)
+    real(dp) :: xl(nx, 3), w(nx), wn(nx, 10), s(nx, 4), t(nh), e(nx, 3)
+    complex(dp) :: kk2, ca(3), cc(4)
+    integer :: m, nacc, i0, np, i, j, ip, q
 
     m = cx%m
-    if (cx%thin) then
-      do ip = 1, np
-        call thin_static(cx, xl(ip, :), s0t, srt, sdt)
-        s0(ip, 1:m) = s0t(1:m)
-        sr(ip, 1:3, 1:m) = srt(1:3, 1:m)
-        sd(ip, 1:m) = sdt(1:m)
-      end do
-    else
-      call pm_static_eval(xl, cx%ps, cx%p, cx%abc, s0, sr, sd)
-    end if
+    nacc = merge(4, 2, cx%want_c)
+    ! Series coefficients of R, R^3, R^5 and of w/R, w R, w R^3, w R^5.
     kk2 = cx%k*cx%k
-    do ip = 1, np
-      x = xl(ip, :)
-      w = dot_product(x - cx%ps(:, 1), cx%ns)
-      h = 1
-      if (cx%deg.ge.drop_deg) &
-           h = merge(1.0_dp, 0.0_dp, pt_tri(x, cx%ps).le.drop_r*cx%dm)
-      s(ip, 1:m) = (s0(ip, 1:m) + kk2*(-h(1)*0.5_dp*sr(ip, 1, 1:m) + &
-           kk2*(h(2)*sr(ip, 2, 1:m)/24 - h(3)*kk2*sr(ip, 3, 1:m)/720)))/pi4
-      if (cx%want_c) sp(ip, 1:m) = (sd(ip, 1:m) + w*kk2*(0.5_dp*s0(ip, 1:m) + &
-           kk2*(-h(1)*0.125_dp*sr(ip, 1, 1:m) + kk2*(h(2)*sr(ip, 2, 1:m)/144 - &
-           h(3)*kk2*sr(ip, 3, 1:m)/5760))))/pi4
-      if (cx%ak.le.0) cycle
-
-      ! Strips, real and imaginary parts as pm_far: u = z^2 = -k^2 R^2; remainders
-      ! a = (e^z - 1 - u/2 - u^2/24 - u^3/720)/R,
-      ! c = w ((1 - z) e^z - 1 + u/2 + u^2/8 + u^3/144 + u^4/5760)/R^3, z = ikR.
-      kr = real(cx%k, dp)
-      ki = aimag(cx%k)
-      k2 = real(kk2, dp)
-      k2i = aimag(kk2)
-      do i0 = 1, cx%nrem, rstrip
-        ns = min(rstrip, cx%nrem - i0 + 1)
-        do i = 1, ns
-          r(i) = sqrt(dist2(x, cx%yr(:, i0 + i - 1)))
+    ca = [-kk2/2, kk2**2/24, -kk2**3/720]/pi4
+    cc = [kk2/2, -kk2**2/8, kk2**3/144, -kk2**4/5760]/pi4
+    do i0 = 1, npt, nx
+      ! Lanes above np: last point, weight 0.
+      np = min(nx, npt - i0 + 1)
+      wn(:, 1:m) = 0
+      do ip = 1, nx
+        xl(ip, :) = x(i0 + min(ip, np) - 1, :)
+        e(ip, :) = f(i0 + min(ip, np) - 1, :)
+      end do
+      do ip = 1, np
+        wn(ip, 1:m) = nq(1:m, i0 + ip - 1)
+      end do
+      if (cx%thin) then
+        s0 = 0
+        sr = 0
+        sd = 0
+        do ip = 1, np
+          call thin_static(cx, xl(ip, :), s0t, srt, sdt)
+          s0(ip, 1:m) = s0t(1:m)
+          sr(ip, 1:3, 1:m) = srt(1:3, 1:m)
+          sd(ip, 1:m) = sdt(1:m)
         end do
-        call pm_eik(cx%k, r, ns, er, ei)
-        do i = 1, ns
-          ur(i) = -k2*r(i)*r(i)
-          ui(i) = -k2i*r(i)*r(i)
-          br(i) = h(2)/24 + h(3)*ur(i)/720
-          bi(i) = h(3)*ui(i)/720
-          cr(i) = h(1)*0.5_dp + ur(i)*br(i) - ui(i)*bi(i)
-          ci(i) = ur(i)*bi(i) + ui(i)*br(i)
-          ar(i) = (er(i) - 1.0_dp - (ur(i)*cr(i) - ui(i)*ci(i)))/r(i)
-          ai(i) = (ei(i) - (ur(i)*ci(i) + ui(i)*cr(i)))/r(i)
+      else
+        call pm_static_eval(xl, cx%ps, cx%p, cx%abc, s0, sr, sd)
+      end if
+      w = (xl(:, 1) - cx%ps(1, 1))*cx%ns(1) + (xl(:, 2) - cx%ps(2, 1))*cx%ns(2) &
+           + (xl(:, 3) - cx%ps(3, 1))*cx%ns(3)
+      do j = 1, m
+        do q = 1, 3
+          sr(:, q, j) = e(:, q)*sr(:, q, j)
         end do
-        do j = 1, m
-          s(ip, j) = s(ip, j) + cmplx(dot_product(ar(1:ns), cx%nr(i0:i0 + ns - 1, j)), &
-               dot_product(ai(1:ns), cx%nr(i0:i0 + ns - 1, j)), dp)
-        end do
-        if (.not.cx%want_c) cycle
-        do i = 1, ns
-          br(i) = h(2)/144 + h(3)*ur(i)/5760
-          bi(i) = h(3)*ui(i)/5760
-          cr(i) = h(1)*0.125_dp + ur(i)*br(i) - ui(i)*bi(i)
-          ci(i) = ur(i)*bi(i) + ui(i)*br(i)
-          br(i) = 0.5_dp + ur(i)*cr(i) - ui(i)*ci(i)
-          bi(i) = ur(i)*ci(i) + ui(i)*cr(i)
-          cr(i) = 1.0_dp + ki*r(i)                      ! 1 - z = 1 + ki R - i kr R
-          ci(i) = -kr*r(i)
-          wr3 = w/(r(i)*r(i)*r(i))
-          ar(i) = wr3*(cr(i)*er(i) - ci(i)*ei(i) - 1.0_dp + ur(i)*br(i) - ui(i)*bi(i))
-          ai(i) = wr3*(cr(i)*ei(i) + ci(i)*er(i) + ur(i)*bi(i) + ui(i)*br(i))
-        end do
-        do j = 1, m
-          sp(ip, j) = sp(ip, j) + cmplx(dot_product(ar(1:ns), cx%nr(i0:i0 + ns - 1, j)), &
-               dot_product(ai(1:ns), cx%nr(i0:i0 + ns - 1, j)), dp)
+        s(:, 1) = s0(:, j)/pi4 + real(ca(1), dp)*sr(:, 1, j) &
+             + real(ca(2), dp)*sr(:, 2, j) + real(ca(3), dp)*sr(:, 3, j)
+        s(:, 2) = aimag(ca(1))*sr(:, 1, j) + aimag(ca(2))*sr(:, 2, j) &
+             + aimag(ca(3))*sr(:, 3, j)
+        if (cx%want_c) then
+          s(:, 3) = sd(:, j)/pi4 + w*(real(cc(1), dp)*s0(:, j) &
+               + real(cc(2), dp)*sr(:, 1, j) + real(cc(3), dp)*sr(:, 2, j) &
+               + real(cc(4), dp)*sr(:, 3, j))
+          s(:, 4) = w*(aimag(cc(1))*s0(:, j) + aimag(cc(2))*sr(:, 1, j) &
+               + aimag(cc(3))*sr(:, 2, j) + aimag(cc(4))*sr(:, 3, j))
+        end if
+        ! Sum over lanes: halves first (SIMD), then across the half.
+        do q = 1, nacc
+          do i = 1, m
+            t = wn(1:nh, i)*s(1:nh, q) + wn(nh + 1:, i)*s(nh + 1:, q)
+            acc(i, j, q) = acc(i, j, q) + sum(t)
+          end do
         end do
       end do
     end do
 
 ! Finished
     return
-  end subroutine potentials
+  end subroutine static_part
+
+
+!=========================================================================================
+! Smooth remainder of static_part (same arguments, same acc) by the rule on T' (yr, nr):
+! kernels (e^z - 1 - f1 z^2/2 - f2 z^4/24 - f3 z^6/720)/(4 pi R) and, with want_c,
+! w ((1 - z) e^z - 1 + z^2/2 + f1 z^4/8 + f2 z^6/144 + f3 z^8/5760)/(4 pi R^3), z = ikR.
+! Strips of points of T; real and imaginary parts as pm_far.
+
+  pure subroutine remainder(cx, npt, x, nq, f, acc)
+    implicit none
+
+! Parameters
+    type(pair_ctx), intent(in) :: cx
+    integer, value :: npt
+    real(dp), intent(in), contiguous :: x(:, :), nq(:, :), f(:, :)
+    real(dp), intent(inout) :: acc(10, 10, 4)
+
+! Local variables
+    real(dp), dimension(rstrip) :: w, r, er, ei, ur, ui, ar, ai, br, bi, cr, ci, wr3
+    real(dp) :: h(rstrip, 10, 4), e(rstrip, 3), k2, k2i, kr, ki, y(3)
+    integer :: m, i0, ns, i, j, iy, q, nacc
+
+    if (cx%ak.le.0) return
+    m = cx%m
+    nacc = merge(4, 2, cx%want_c)
+    kr = real(cx%k, dp)
+    ki = aimag(cx%k)
+    k2 = real(cx%k*cx%k, dp)
+    k2i = aimag(cx%k*cx%k)
+    do i0 = 1, npt, rstrip
+      ns = min(rstrip, npt - i0 + 1)
+      do i = 1, ns
+        w(i) = (x(i0 + i - 1, 1) - cx%ps(1, 1))*cx%ns(1) + (x(i0 + i - 1, 2) - &
+             cx%ps(2, 1))*cx%ns(2) + (x(i0 + i - 1, 3) - cx%ps(3, 1))*cx%ns(3)
+        e(i, :) = f(i0 + i - 1, :)
+      end do
+      h(1:ns, 1:m, 1:nacc) = 0
+      do iy = 1, cx%nrem
+        y = cx%yr(:, iy)
+        do i = 1, ns
+          r(i) = sqrt((x(i0 + i - 1, 1) - y(1))**2 + (x(i0 + i - 1, 2) - y(2))**2 &
+               + (x(i0 + i - 1, 3) - y(3))**2)
+        end do
+        call pm_eik(cx%k, r, ns, er, ei)
+        ! u = z^2 = -k^2 R^2; a = (e^z - 1 - u/2 - u^2/24 - u^3/720)/R.
+        do i = 1, ns
+          ur(i) = -k2*r(i)*r(i)
+          ui(i) = -k2i*r(i)*r(i)
+          br(i) = e(i, 2)/24 + e(i, 3)*ur(i)/720
+          bi(i) = e(i, 3)*ui(i)/720
+          cr(i) = e(i, 1)*0.5_dp + ur(i)*br(i) - ui(i)*bi(i)
+          ci(i) = ur(i)*bi(i) + ui(i)*br(i)
+          ar(i) = (er(i) - 1.0_dp - (ur(i)*cr(i) - ui(i)*ci(i)))/r(i)
+          ai(i) = (ei(i) - (ur(i)*ci(i) + ui(i)*cr(i)))/r(i)
+        end do
+        do j = 1, m
+          h(1:ns, j, 1) = h(1:ns, j, 1) + cx%nr(iy, j)*ar(1:ns)
+          h(1:ns, j, 2) = h(1:ns, j, 2) + cx%nr(iy, j)*ai(1:ns)
+        end do
+        if (.not.cx%want_c) cycle
+        ! c = w ((1 - z) e^z - 1 + u/2 + u^2/8 + u^3/144 + u^4/5760)/R^3.
+        do i = 1, ns
+          br(i) = e(i, 2)/144 + e(i, 3)*ur(i)/5760
+          bi(i) = e(i, 3)*ui(i)/5760
+          cr(i) = e(i, 1)*0.125_dp + ur(i)*br(i) - ui(i)*bi(i)
+          ci(i) = ur(i)*bi(i) + ui(i)*br(i)
+          br(i) = 0.5_dp + ur(i)*cr(i) - ui(i)*ci(i)
+          bi(i) = ur(i)*ci(i) + ui(i)*cr(i)
+          cr(i) = 1.0_dp + ki*r(i)                      ! 1 - z = 1 + ki R - i kr R
+          ci(i) = -kr*r(i)
+          wr3(i) = w(i)/(r(i)*r(i)*r(i))
+          ar(i) = wr3(i)*(cr(i)*er(i) - ci(i)*ei(i) - 1.0_dp + ur(i)*br(i) - &
+               ui(i)*bi(i))
+          ai(i) = wr3(i)*(cr(i)*ei(i) + ci(i)*er(i) + ur(i)*bi(i) + ui(i)*br(i))
+        end do
+        do j = 1, m
+          h(1:ns, j, 3) = h(1:ns, j, 3) + cx%nr(iy, j)*ar(1:ns)
+          h(1:ns, j, 4) = h(1:ns, j, 4) + cx%nr(iy, j)*ai(1:ns)
+        end do
+      end do
+      do q = 1, nacc
+        do j = 1, m
+          do i = 1, ns
+            acc(1:m, j, q) = acc(1:m, j, q) + h(i, j, q)*nq(1:m, i0 + i - 1)
+          end do
+        end do
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine remainder
 
 
 !=========================================================================================

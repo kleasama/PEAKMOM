@@ -114,25 +114,36 @@ contains
 
 ! Parameters
     integer, value :: p, nbf
-    real(dp), intent(in) :: fk(:, :, :), df(:, :), dnxf(:, :)
+    real(dp), intent(in), contiguous :: fk(:, :, :), df(:, :), dnxf(:, :)
     type(pm_family), intent(out) :: fam
     integer, intent(out) :: status
 
 ! Local variables
-    integer :: m
+    real(dp), parameter :: big = huge(1.0_dp)
+    integer :: m, i, j, bad
 
     status = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. nbf.lt.1 .or. nbf.gt.pm_max_bf) return
     m = (p + 1)*(p + 2)/2
     status = pm_err_nonfinite_input
-    if (.not.(all(ieee_is_finite(fk(:, 1:m, 1:nbf))) .and. &
-         all(ieee_is_finite(df(1:m, 1:nbf))) .and. &
-         all(ieee_is_finite(dnxf(1:m, 1:nbf))))) return
+    ! Copy; count non-finite values (the comparison is false for NaN).
+    bad = 0
+    do j = 1, nbf
+      ! vec
+      do i = 1, m
+        fam%fk(1, i, j) = fk(1, i, j)
+        fam%fk(2, i, j) = fk(2, i, j)
+        fam%fk(3, i, j) = fk(3, i, j)
+        fam%df(i, j) = df(i, j)
+        fam%dnxf(i, j) = dnxf(i, j)
+        bad = bad + merge(0, 1, abs(fk(1, i, j)).le.big .and. abs(fk(2, i, j)).le.big &
+             .and. abs(fk(3, i, j)).le.big .and. abs(df(i, j)).le.big .and. &
+             abs(dnxf(i, j)).le.big)
+      end do
+    end do
+    if (bad.gt.0) return
     fam%p = p
     fam%nbf = nbf
-    fam%fk(:, 1:m, 1:nbf) = fk(:, 1:m, 1:nbf)
-    fam%df(1:m, 1:nbf) = df(1:m, 1:nbf)
-    fam%dnxf(1:m, 1:nbf) = dnxf(1:m, 1:nbf)
     status = pm_status_ok
 
 ! Finished
@@ -178,7 +189,8 @@ contains
          fs%rad, pc, status, ft%p, abs(aimag(k)).gt.0)
     if (status.ne.pm_status_ok) return
     if (pc%kind.eq.pm_kind_far) then
-      parts = merge(pm_mom_a + pm_mom_c, pm_mom_a, iand(ops, 14).ne.0)
+      parts = merge(pm_mom_a, 0, iand(ops, 3).ne.0) + &
+           merge(pm_mom_c, 0, iand(ops, 14).ne.0)
       call pm_pair_moments(pc, ft%p, k, parts, opts, ma, mb, mc, md, status, mg, wg)
       if (status.eq.pm_status_ok) &
            call tested_far(k, ft, fs, ops, ma, mg, zl, znl, zk, znk, i4k, i4nk)
@@ -319,6 +331,10 @@ contains
 
 !=========================================================================================
 ! pm_tested_pair blocks for a far pair from moments a, g; identity terms vanish.
+!   L:  z = -ik sum_i [g_i.(A f)_i - div g_i (A div f)_i/k^2]
+!   nL: z = -ik sum_i (n x g)_i.[(A f)_i + (G div f)_i/k^2]
+!   K, nK: z = sum_i g_i.(G x f)_i, (n x g)_i.(G x f)_i
+! (A f)_i = sum_j A_ij f_j and so on; core per shape count.
 
   pure subroutine tested_far(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
     implicit none
@@ -331,35 +347,88 @@ contains
     complex(dp), intent(inout) :: zl(:, :), znl(:, :), zk(:, :), znk(:, :)
     real(dp), intent(inout) :: i4k(:, :), i4nk(:, :)
 
-! Local variables
-    real(dp) :: gn(3, ms, pm_max_bf)
-    integer :: m, nbt, nbs, i, j
-
-    m = (ft%p + 1)*(ft%p + 2)/2
-    nbt = ft%nbf
-    nbs = fs%nbf
-    do i = 1, merge(nbt, 0, iand(ops, pm_op_nl + pm_op_nk).ne.0)
-      do j = 1, m
-        gn(:, j, i) = cross3(ft%n, ft%fk(:, j, i))
-      end do
-    end do
-    ! L: no edge term (line false), so the mgl, b slots (gn, g) are not read.
-    if (iand(ops, pm_op_l).ne.0) then
-      call compose_l(m, nbt, nbs, k, ft%fk, ft%df, .false., gn, fs, a, g, zl)
-    end if
-    if (iand(ops, pm_op_nl).ne.0) call compose_lg(m, nbt, nbs, k, gn, fs, a, g, znl)
-    if (iand(ops, pm_op_k).ne.0) then
-      i4k(1:nbt, 1:nbs) = 0
-      call compose_kg(m, nbt, nbs, ft%fk, fs, g, zk)
-    end if
-    if (iand(ops, pm_op_nk).ne.0) then
-      i4nk(1:nbt, 1:nbs) = 0
-      call compose_kg(m, nbt, nbs, gn, fs, g, znk)
-    end if
+    select case (ft%p)
+    case (1)
+      call tested_far3(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
+    case (2)
+      call tested_far6(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
+    case default
+      call tested_far10(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
+    end select
 
 ! Finished
     return
   end subroutine tested_far
+
+
+!=========================================================================================
+! tested_far, order 1 (3 shapes).
+
+  pure subroutine tested_far3(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 3, mp = 4
+
+    include 'pm_compose_far.inc'
+  end subroutine tested_far3
+
+
+!=========================================================================================
+! tested_far, order 2 (6 shapes).
+
+  pure subroutine tested_far6(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 6, mp = 8
+
+    include 'pm_compose_far.inc'
+  end subroutine tested_far6
+
+
+!=========================================================================================
+! tested_far, order 3 (10 shapes).
+
+  pure subroutine tested_far10(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
+    implicit none
+
+! Constant definitions
+    integer, parameter :: m = 10, mp = 12
+
+    include 'pm_compose_far.inc'
+  end subroutine tested_far10
+
+
+!=========================================================================================
+! zr + i zi (1:np) = sum_i sum_c t(:, i, c) (sr + i si)(i, c).
+
+  pure subroutine far_dot(np, m, mp, t, sr, si, zr, zi)
+    implicit none
+
+! Parameters
+    integer, value :: np, m, mp
+    real(dp), intent(in) :: t(pm_max_bf, m, 3), sr(mp, 3), si(mp, 3)
+    real(dp), intent(out) :: zr(np), zi(np)
+
+! Local variables
+    integer :: i, ia
+
+    zr = 0
+    zi = 0
+    do i = 1, m
+      ! vec
+      do ia = 1, np
+        zr(ia) = zr(ia) + (t(ia, i, 1)*sr(i, 1) + t(ia, i, 2)*sr(i, 2) + &
+             t(ia, i, 3)*sr(i, 3))
+        zi(ia) = zi(ia) + (t(ia, i, 1)*si(i, 1) + t(ia, i, 2)*si(i, 2) + &
+             t(ia, i, 3)*si(i, 3))
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine far_dot
 
 
 !=========================================================================================
@@ -500,140 +569,6 @@ contains
 
 
 !=========================================================================================
-! Far: z = -ik sum_ij [A_ij g_i.f_j + (g_i.G_ij) div f_j/k^2] = -ik sum_i g_i.v_i,
-! v_i = sum_j [A_ij f_j + G_ij div f_j/k^2].
-
-  pure subroutine compose_lg(m, nbt, nbs, k, gk, fs, a, g, z)
-    implicit none
-
-! Parameters
-    integer, value :: m, nbt, nbs
-    complex(dp), value :: k
-    real(dp), intent(in) :: gk(:, :, :)
-    type(pm_family), intent(in) :: fs
-    complex(dp), intent(in) :: a(:, :), g(:, :, :)
-    complex(dp), intent(inout) :: z(:, :)
-
-    select case (m)
-    case (3)
-      call compose_lg3(nbt, nbs, k, gk, fs, a, g, z)
-    case (6)
-      call compose_lg6(nbt, nbs, k, gk, fs, a, g, z)
-    case default
-      call compose_lg10(nbt, nbs, k, gk, fs, a, g, z)
-    end select
-
-! Finished
-    return
-  end subroutine compose_lg
-
-
-!=========================================================================================
-! compose_lg, order 1 (3 shapes).
-
-  pure subroutine compose_lg3(nbt, nbs, k, gk, fs, a, g, z)
-    implicit none
-
-! Constant definitions
-    integer, parameter :: m = 3
-
-    include 'pm_compose_lg.inc'
-  end subroutine compose_lg3
-
-
-!=========================================================================================
-! compose_lg, order 2 (6 shapes).
-
-  pure subroutine compose_lg6(nbt, nbs, k, gk, fs, a, g, z)
-    implicit none
-
-! Constant definitions
-    integer, parameter :: m = 6
-
-    include 'pm_compose_lg.inc'
-  end subroutine compose_lg6
-
-
-!=========================================================================================
-! compose_lg, order 3 (10 shapes).
-
-  pure subroutine compose_lg10(nbt, nbs, k, gk, fs, a, g, z)
-    implicit none
-
-! Constant definitions
-    integer, parameter :: m = 10
-
-    include 'pm_compose_lg.inc'
-  end subroutine compose_lg10
-
-
-!=========================================================================================
-! Far: z = sum_ij G_ij.(f_j x g_i) = sum_i g_i.h_i, h_i = sum_j G_ij x f_j.
-
-  pure subroutine compose_kg(m, nbt, nbs, gk, fs, g, z)
-    implicit none
-
-! Parameters
-    integer, value :: m, nbt, nbs
-    real(dp), intent(in) :: gk(:, :, :)
-    type(pm_family), intent(in) :: fs
-    complex(dp), intent(in) :: g(:, :, :)
-    complex(dp), intent(inout) :: z(:, :)
-
-    select case (m)
-    case (3)
-      call compose_kg3(nbt, nbs, gk, fs, g, z)
-    case (6)
-      call compose_kg6(nbt, nbs, gk, fs, g, z)
-    case default
-      call compose_kg10(nbt, nbs, gk, fs, g, z)
-    end select
-
-! Finished
-    return
-  end subroutine compose_kg
-
-
-!=========================================================================================
-! compose_kg, order 1 (3 shapes).
-
-  pure subroutine compose_kg3(nbt, nbs, gk, fs, g, z)
-    implicit none
-
-! Constant definitions
-    integer, parameter :: m = 3
-
-    include 'pm_compose_kg.inc'
-  end subroutine compose_kg3
-
-
-!=========================================================================================
-! compose_kg, order 2 (6 shapes).
-
-  pure subroutine compose_kg6(nbt, nbs, gk, fs, g, z)
-    implicit none
-
-! Constant definitions
-    integer, parameter :: m = 6
-
-    include 'pm_compose_kg.inc'
-  end subroutine compose_kg6
-
-
-!=========================================================================================
-! compose_kg, order 3 (10 shapes).
-
-  pure subroutine compose_kg10(nbt, nbs, gk, fs, g, z)
-    implicit none
-
-! Constant definitions
-    integer, parameter :: m = 10
-
-    include 'pm_compose_kg.inc'
-  end subroutine compose_kg10
-
-
-!=========================================================================================
 ! out(a, b) = int_T g_a.(n' x f_b), T = T', any vertex permutation; exact Gram matrix
 ! (gram1-3) with source shape j at tested node sg(j).
 
@@ -701,14 +636,17 @@ contains
 
 ! Local variables
     real(dp) :: big, off
-    integer :: i, j
+    integer :: i, j, m
 
     big = 0
     off = 0
+    m = (fam%p + 1)*(fam%p + 2)/2
     do j = 1, fam%nbf
-      do i = 1, (fam%p + 1)*(fam%p + 2)/2
-        big = max(big, maxval(abs(fam%fk(:, i, j))))
-        off = max(off, abs(dot_product(fam%n, fam%fk(:, i, j))))
+      ! vec
+      do i = 1, m
+        big = max(big, abs(fam%fk(1, i, j)), abs(fam%fk(2, i, j)), abs(fam%fk(3, i, j)))
+        off = max(off, abs(fam%n(1)*fam%fk(1, i, j) + fam%n(2)*fam%fk(2, i, j) + &
+             fam%n(3)*fam%fk(3, i, j)))
       end do
     end do
     pm_tangential = off.le.1.0e-9_dp*big

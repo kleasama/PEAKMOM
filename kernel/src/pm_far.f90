@@ -3,7 +3,6 @@
 
 module pm_far
 ! Constants
-  use, intrinsic :: iso_c_binding, only: c_intptr_t, c_loc
   use pm_kinds, only: dp, pi4
 ! Interfaces
   use pm_fmath, only: pm_eik
@@ -24,7 +23,7 @@ module pm_far
 
 ! Constant definitions
 ! Max Gauss points per edge direction, max rule degree, max triangle-rule points,
-! observation points per exp(ikR) strip.
+! observation points per strip (A alone).
   integer, parameter :: max_gauss = far_ng
   integer, parameter :: pm_far_maxdeg = pm_tri_max_degree
   integer, parameter :: max_points = 294
@@ -37,9 +36,7 @@ contains
 ! A_ij = int_T N_i int_T' g N_j, C_ij = int_T N_i int_T' dg/dn' N_j, with want_g
 ! G_ij = int_T N_i int_T' grad g N_j; T = pt, T' = ps, degree-deg rule on both; a, c
 ! (m, m), g (3, m, m).  grad g = (x - y) F, dg/dn' = (y - x).n' F,
-! F = (ikR - 1) exp(ikR)/(4 pi R^3).  Core per order (far_core3, 6, 10).  Strips
-! start 32-byte aligned in w: 16-byte stack (Win64) would split vector accesses over
-! cache lines.
+! F = (ikR - 1) exp(ikR)/(4 pi R^3).  Core per order (far_core3, 6, 10).
 
   pure subroutine pm_far_tri(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     implicit none
@@ -51,23 +48,13 @@ contains
     logical, value :: want_a, want_c, want_g
     complex(dp), intent(inout), contiguous :: a(:, :), c(:, :), g(:, :, :)
 
-! Local variables
-    real(dp), target :: w(strip_len*(5 + 10*((p + 1)*(p + 2)/2)) + 3)
-    integer :: o(8)
-
-    o(1) = 1 + int(iand(ishft(-transfer(c_loc(w), 0_c_intptr_t), -3), 3_c_intptr_t))
-    o(2:6) = o(1) + strip_len*[1, 2, 3, 4, 5]
-    o(7:8) = o(6) + strip_len*((p + 1)*(p + 2))*[1, 2]
     select case (p)
     case (1)
-      call far_core3(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
-           w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
+      call far_core3(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     case (2)
-      call far_core6(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
-           w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
+      call far_core6(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     case default
-      call far_core10(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
-           w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
+      call far_core10(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     end select
 
 ! Finished
@@ -76,45 +63,75 @@ contains
 
 
 !=========================================================================================
-! pm_far_tri, order 1 (3 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
+! pm_far_tri, order 1 (3 shapes).
 
-  pure subroutine far_core3(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
-       er, ei, gr, gi, ha, hc, hy)
+  pure subroutine far_core3(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     implicit none
 
 ! Constant definitions
-    integer, parameter :: m = 3
+    integer, parameter :: m = 3, mp = 4
 
     include 'pm_far_core.inc'
   end subroutine far_core3
 
 
 !=========================================================================================
-! pm_far_tri, order 2 (6 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
+! pm_far_tri, order 2 (6 shapes).
 
-  pure subroutine far_core6(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
-       er, ei, gr, gi, ha, hc, hy)
+  pure subroutine far_core6(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     implicit none
 
 ! Constant definitions
-    integer, parameter :: m = 6
+    integer, parameter :: m = 6, mp = 8
 
     include 'pm_far_core.inc'
   end subroutine far_core6
 
 
 !=========================================================================================
-! pm_far_tri, order 3 (10 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
+! pm_far_tri, order 3 (10 shapes).
 
-  pure subroutine far_core10(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
-       er, ei, gr, gi, ha, hc, hy)
+  pure subroutine far_core10(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     implicit none
 
 ! Constant definitions
-    integer, parameter :: m = 10
+    integer, parameter :: m = 10, mp = 12
 
     include 'pm_far_core.inc'
   end subroutine far_core10
+
+
+!=========================================================================================
+! gr + i gi = exp(ikR) on entry, exp(ikR)/R on return; fr + i fi = 4 pi F; r = R.
+
+  pure subroutine far_kernel(kr, ki, n, r, gr, gi, fr, fi)
+    implicit none
+
+! Parameters
+    real(dp), value :: kr, ki
+    integer, value :: n
+    real(dp), intent(in) :: r(n)
+    real(dp), intent(inout) :: gr(n), gi(n)
+    real(dp), intent(out) :: fr(n), fi(n)
+
+! Local variables
+    real(dp) :: t, u, v
+    integer :: i
+
+    ! vec
+    do i = 1, n
+      t = 1/r(i)
+      u = gr(i)
+      v = gi(i)
+      gr(i) = u*t
+      gi(i) = v*t
+      fr(i) = ((-ki*u - kr*v) - gr(i))*t*t
+      fi(i) = ((kr*u - ki*v) - gi(i))*t*t
+    end do
+
+! Finished
+    return
+  end subroutine far_kernel
 
 
 !=========================================================================================
