@@ -10,8 +10,9 @@ module pm_compose
 ! Interfaces
   use pm_shapes, only: pm_max_shapes, node_abc
   use pm_geom, only: cross3
-  use pm_moments, only: pm_opts, pm_pair, pm_classify, pm_pair_moments, pm_kind_far, &
-       opts_ok, pm_pair_order_max, pm_mom_a, pm_mom_b, pm_mom_c, pm_mom_d
+  use pm_moments, only: pm_pair, pm_classify, pm_pair_moments, pm_kind_far, pm_mom_a, &
+       pm_mom_b, pm_mom_c, pm_mom_d
+  use pm_orders, only: pm_opts, pm_pair_order_max, opts_ok
 
   implicit none
 

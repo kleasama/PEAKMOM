@@ -12,8 +12,9 @@ program test_api
   use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_point_moments, &
        peakmom_eval_pw_moments
   use pm_geom, only: tri_diam, tri_radius, cross3
-  use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw
+  use pm_moments, only: pm_mom_point, pm_mom_pw
   use pm_compose, only: pm_family, pm_family_rwg, pm_tested_pair
+  use pm_orders, only: pm_opts
   use test_common, only: check, check_eq, vt, vs, partner, blocks, run_checks
 
   implicit none

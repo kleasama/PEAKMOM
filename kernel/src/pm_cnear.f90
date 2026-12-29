@@ -3,7 +3,7 @@
 !   R^2 = R0^2 + c3 + c4,  R0^2 = w^2 + |s|^2,  s = L^T (u - u0),  G = L L^T.
 ! Terms c3^i c4^l R0^d by static moments M^d_ab of the image triangle T*; remainder by a
 ! fixed rule on T'.
-! Map tools (node_inverse to pm_crot_weights): also for the other routes of pm_curved.
+! Map tools (node_inverse to pm_crot_weights): also for the other curved modules.
 
 module pm_cnear
 ! Constants
@@ -11,9 +11,9 @@ module pm_cnear
   use pm_kinds, only: dp, pi4
 ! Interfaces
   use pm_shapes, only: pm_max_shapes, pm_shape_nodes
-  use pm_quadrature, only: pm_gauss_1d, pm_gauss_max_n, pm_flog, pm_fatan2
+  use pm_quadrature, only: pm_gauss_1d, pm_gauss_max_n
   use pm_geom, only: cross3
-  use pm_fmath, only: pm_eik
+  use pm_fmath, only: pm_eik, pm_flog, pm_fatan2
   use pm_compose, only: pm_max_bf
 
   implicit none
@@ -200,7 +200,7 @@ contains
     src%grad = grad
     src%rot = rot
     src%c = c
-    ! Level by the largest sagitta / chord of the edges (as sagitta_q of pm_curved, other
+    ! Level by the largest sagitta / chord of the edges (as sagitta_q of pm_corders, other
     ! rounding: do not merge).
     sq = max(norm2(c(:, 4))/norm2(c(:, 2) + c(:, 4)), norm2(c(:, 6))/ &
          norm2(c(:, 3) + c(:, 6)), norm2(c(:, 4) - c(:, 5) + c(:, 6))/ &
@@ -337,7 +337,7 @@ contains
 
 
 !=========================================================================================
-! Map tools, used by pm_curved too: from here to pm_crot_weights.
+! Map tools, used by the other curved modules too: from here to pm_crot_weights.
 !=========================================================================================
 ! vm (:, m + 1:2 m): inverse node matrix of degree p, monomial coefficients from nodal
 ! values (Gauss-Jordan with pivots).

@@ -10,7 +10,7 @@ module pm_touch
 ! Constants
   use pm_kinds, only: dp, pi4
 ! Interfaces
-  use pm_quadrature, only: pm_sinh_rule, pm_sinh_interval
+  use pm_quadrature, only: pm_sinh_rule, pm_sinh_interval, pm_max_extra
   use pm_tables, only: tch_nl, tch_nd, tch_ga, tch_gc, tch_start, tch_bq, tch_tp, &
        tch_wq, tch_mp, tch_ntay, tch_ta, tch_tu, tch_lag
   use pm_shapes, only: pm_shape_nodes, pm_max_shapes
@@ -27,10 +27,8 @@ module pm_touch
   public :: pm_touch_edge
 
 ! Constant definitions
-! Max base order, oscillation points per panel, level points (at most 8 pieces), inner
-! strip points.
+! Max base order, level points (at most 8 pieces), inner strip points.
   integer, parameter :: max_order = 32
-  integer, parameter :: max_extra = 16
   integer, parameter :: max_gauss = 8*pm_sinh_interval
   integer, parameter :: strip = 8
   integer, parameter :: max_lagrange = 7
@@ -365,7 +363,7 @@ contains
       cx%ly(:, j) = abc(iy, j)
     end do
     cx%nmid = max(2, cx%n - 2)
-    cx%nj = min(max_extra, ceiling(0.5_dp*cx%ak*dmax))
+    cx%nj = min(pm_max_extra, ceiling(0.5_dp*cx%ak*dmax))
     ! Table t: case (ka, kb) (pm_tables order), order p, k = 0.
     t = 3*(2 - ka - kb) + kb + 1 + 5*(p - 1) + merge(15, 0, cx%stat)
     cx%t = t

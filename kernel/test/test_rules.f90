@@ -10,13 +10,13 @@ program test_rules
   use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument
 ! Interfaces
   use pm_quadrature, only: pm_gauss_1d, pm_gauss_max_n, pm_tri_rule, pm_tri_product, &
-       pm_tri_max_degree, pm_tri_max_points, pm_sinh_rule, &
-       pm_fexp, pm_flog
+       pm_tri_max_degree, pm_tri_max_points, pm_sinh_rule
   use pm_near, only: pm_near_level, pm_near_center, pm_near_line
   use pm_tables, only: tri_start, tch_nl, tch_nd, tch_ga, tch_gc, tch_start, tch_bq, &
        tch_tp, tch_wq
   use pm_api, only: peakmom_eval_pw_moments
   use pm_geom, only: tri_diam
+  use pm_fmath, only: pm_fexp, pm_flog
   use test_common, only: check, check_lt, vt, tri, run_checks
 
   implicit none

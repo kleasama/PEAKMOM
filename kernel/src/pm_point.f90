@@ -7,11 +7,11 @@ module pm_point
 ! Constants
   use pm_kinds, only: dp, pi4, two_over_pi, pio2_hi, pio2_lo
 ! Interfaces
-  use pm_shapes, only: pm_shape_nodes
+  use pm_shapes, only: pm_shape_nodes, pm_max_shapes
   use pm_quadrature, only: pm_gauss_1d, pm_tri_rule, pm_tri_product, &
-       pm_tri_table_max_degree, pm_tri_max_points, pm_fexp, pm_flog
+       pm_tri_table_max_degree, pm_tri_max_points, pm_gauss_max_n
   use pm_geom, only: cross3, tri_diam
-  use pm_fmath, only: pm_eik
+  use pm_fmath, only: pm_eik, pm_fexp, pm_flog
 
   implicit none
 
@@ -22,7 +22,7 @@ module pm_point
   public :: pm_point_eval
 
 ! Constant definitions
-  integer, parameter :: max_gauss = 64
+  integer, parameter :: max_gauss = pm_gauss_max_n
   integer, parameter :: strip = 8
 ! v0 = (z - 1) e^z + 1 = z^2/2 + z^3/3 + ..., ascending.
   real(dp), parameter :: v0c(0:11) = [0.0_dp, 0.0_dp, 0.5_dp, 1.0_dp/3, 1.0_dp/8, &
@@ -69,7 +69,7 @@ contains
 ! Local variables
     real(dp) :: q(3, 3), nrm(3), xr(3), rho(3), lam(3), lamc(3), cpt(3), rc(3)
     real(dp) :: a2, diam, w0, r0, e(3), c0(3), t, dd, best, leps, ztol
-    integer :: abc(3, 10), status
+    integer :: abc(3, pm_max_shapes), status
     integer :: m, l, ia, ib, nn, irule, iv
     logical :: wc, wg
 
@@ -213,7 +213,7 @@ contains
 
 ! Local variables
     real(dp) :: bary(3, pm_tri_max_points), w(pm_tri_max_points)
-    real(dp) :: nv(10), dx(3), r, wq
+    real(dp) :: nv(pm_max_shapes), dx(3), r, wq
     complex(dp) :: ex, g, f
     integer :: rd, np, status, iq
 
@@ -267,7 +267,7 @@ contains
 
 ! Local variables
     real(dp) :: xg(max_gauss), wg1(max_gauss), v(3, 3), ex(3), pa(3), ec(3), eb(3)
-    real(dp) :: cf(10, 0:3)
+    real(dp) :: cf(pm_max_shapes, 0:3)
     real(dp) :: fac, ell, ell2, tau0, tau1, hh, slo, shi, plen, s1, s2, sa, sb, dl
     real(dp) :: es, ts, jt, tau, omt, d, beta, wt, ak
     complex(dp) :: ms(0:3), m1(0:3), m2(0:3), zs, z1, z2

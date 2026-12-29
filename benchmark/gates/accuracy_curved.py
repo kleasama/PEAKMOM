@@ -32,13 +32,13 @@ from engine import curved_tables
 
 import concurrent.futures
 
-FAR = (0.25, 0.3, 0.35, 0.5, 1, 1.5, 3, 10)                # far_r of pm_curved
+FAR = (0.25, 0.3, 0.35, 0.5, 1, 1.5, 3, 10)                # far_r of pm_corders
 CLASSES = ('self', 'edge', 'edge-small', 'vertex', 'vertex-small', 'near', 'moved', 'close', 'slit', 'stack', 'far',
            'point', 'wave', 'edge-open', 'skew')
 GRID = np.array([(i, j) for i in range(9) for j in range(9 - i)])/8
 Q_MIN, J_MIN, SAG_MAX, MOVE = 0.12, 0.6, 0.2, 0.1
 SKEW = 0.1, 0.2                                            # shift of a mid node in the plane / chord, / height
-OPEN = 0.45, 0.05, 80, 0.02                               # open_q, open_s, open_a, open_t of pm_curved
+OPEN = 0.45, 0.05, 80, 0.02                               # open_q, open_s, open_a, open_t of pm_corders
 
 
 def height(T):

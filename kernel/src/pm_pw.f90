@@ -5,7 +5,7 @@ module pm_pw
 ! Constants
   use pm_kinds, only: dp
 ! Interfaces
-  use pm_shapes, only: pm_shape_nodes
+  use pm_shapes, only: pm_shape_nodes, pm_max_shapes
   use pm_quadrature, only: pm_gauss_1d, pm_gauss_max_n
   use pm_geom, only: cross3
   use pm_fmath, only: pm_eik
@@ -20,6 +20,7 @@ module pm_pw
   public :: pm_pw_order
 
 ! Constant definitions
+  integer, parameter :: ms = pm_max_shapes
   integer, parameter :: block_size = 64
 
 contains
@@ -40,9 +41,9 @@ contains
     real(dp) :: x(pm_gauss_max_n), w(pm_gauss_max_n), e2(3), e3(3), t(3), f(0:3, 3)
     real(dp) :: a2(block_size), a3(block_size), r(block_size*pm_gauss_max_n)
     real(dp) :: er(block_size*pm_gauss_max_n), ei(block_size*pm_gauss_max_n)
-    real(dp) :: hr(10, block_size), hi(10, block_size)
-    real(dp) :: gr(10, block_size), gi(10, block_size), u, y, wn, c, s
-    integer :: abc(3, 10), m, ndir, i0, nc, iu, iv, i, j, l, status
+    real(dp) :: hr(ms, block_size), hi(ms, block_size)
+    real(dp) :: gr(ms, block_size), gi(ms, block_size), u, y, wn, c, s
+    integer :: abc(3, ms), m, ndir, i0, nc, iu, iv, i, j, l, status
     complex(dp) :: z
 
     m = (p + 1)*(p + 2)/2

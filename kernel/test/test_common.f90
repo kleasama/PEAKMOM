@@ -10,9 +10,10 @@ module test_common
   use pm_geom, only: cross3
 ! Interfaces
   use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_tested_pair_curved
-  use pm_moments, only: pm_opts, pm_mom_pair
+  use pm_moments, only: pm_mom_pair
   use pm_cnear, only: pm_cnear_static, pm_cnear_nd, pm_cnear_gmax
   use pm_quadrature, only: pm_gauss_1d
+  use pm_orders, only: pm_opts
 
   implicit none
 

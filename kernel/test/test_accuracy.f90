@@ -6,7 +6,8 @@ program test_accuracy
 ! Constants
   use pm_kinds, only: dp, pm_status_ok
 ! Interfaces
-  use pm_moments, only: pm_opts, pm_mom_pair, pm_mom_point
+  use pm_moments, only: pm_mom_pair, pm_mom_point
+  use pm_orders, only: pm_opts
 
   implicit none
 

@@ -8,7 +8,8 @@ module pm_static
   use pm_kinds, only: dp
 ! Interfaces
   use pm_geom, only: cross3, tri_normal
-  use pm_quadrature, only: pm_flog, pm_fatan2
+  use pm_fmath, only: pm_flog, pm_fatan2
+  use pm_shapes, only: pm_max_shapes
 
   implicit none
 
@@ -20,6 +21,7 @@ module pm_static
   public :: pm_static_lanes
 
 ! Constant definitions
+  integer, parameter :: ms = pm_max_shapes
 ! Field points per strip (one SIMD lane each).
   integer, parameter :: pm_static_lanes = 8
 
@@ -37,9 +39,9 @@ contains
 ! Parameters
     real(dp), intent(in) :: xs(pm_static_lanes, 3), ps(3, 3)
     integer, value :: p
-    integer, intent(in) :: abc(3, 10)
-    real(dp), intent(out) :: s0(pm_static_lanes, 10), sr(pm_static_lanes, 3, 10)
-    real(dp), intent(out) :: sd(pm_static_lanes, 10)
+    integer, intent(in) :: abc(3, ms)
+    real(dp), intent(out) :: s0(pm_static_lanes, ms), sr(pm_static_lanes, 3, ms)
+    real(dp), intent(out) :: sd(pm_static_lanes, ms)
 
 ! Local variables
     integer, parameter :: nx = pm_static_lanes
@@ -52,7 +54,7 @@ contains
     real(dp) :: em1(nx, 3, 0:2, 0:2), ep1(nx, 3, 0:2, 0:2), ep3(nx, 3, 0:2, 0:2)
     real(dp) :: ep5(nx, 3, 0:2, 0:2), ep7(nx, 3, 0:2, 0:2)
     real(dp) :: wm3(nx, 0:3, 0:3), mm1(nx, 0:3, 0:3), mp1(nx, 0:3, 0:3), mp3(nx, 0:3, 0:3)
-    real(dp) :: mp5(nx, 0:3, 0:3), mp7(nx, 0:1, 0:1), cf(nx, 0:3, 0:3, 10)
+    real(dp) :: mp5(nx, 0:3, 0:3), mp7(nx, 0:1, 0:1), cf(nx, 0:3, 0:3, ms)
     integer :: l, lb, a, b, d, i, j, mj, nq
 
     ! Vertices q(i, :, l) in frame (e1, e2) about projection of point i; a2 = 2 area.
@@ -324,8 +326,8 @@ contains
 ! Parameters
     integer, value :: p
     real(dp), intent(in) :: q(pm_static_lanes, 2, 3), a2(pm_static_lanes)
-    integer, intent(in) :: abc(3, 10)
-    real(dp), intent(out) :: cf(pm_static_lanes, 0:3, 0:3, 10)
+    integer, intent(in) :: abc(3, ms)
+    real(dp), intent(out) :: cf(pm_static_lanes, 0:3, 0:3, ms)
     integer, intent(out) :: m
 
 ! Local variables

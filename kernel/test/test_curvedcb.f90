@@ -11,9 +11,10 @@ program test_curvedcb
   use pm_kinds, only: dp
 ! Interfaces
   use pm_geom, only: cross3
+  use pm_cmap, only: pm_cfamily
   use pm_api, only: peakmom_eval_point_moments, peakmom_eval_pw_moments, &
        peakmom_eval_point_curved, peakmom_eval_pw_curved
-  use pm_curved, only: pm_cfamily, pm_cpotentials, pm_cpw
+  use pm_curved, only: pm_cpotentials, pm_cpw
   use test_common, only: check, check_lt, check_eq, vt, unit, k, kcr, kci, kc, rel, &
        run_checks, cnodes
 

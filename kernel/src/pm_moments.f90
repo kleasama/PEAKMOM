@@ -1,22 +1,27 @@
 ! Moments A, B, C, D of triangle pairs, point potentials, plane-wave moments; orders
-! from the frozen tables below (or one caller order).  Handbook ch:routes, ch:orders.
-!   Pair routes: touching (pm_touch), near (pm_near), far (pm_far); pm_classify picks.
+! from pm_orders.  Handbook ch:routes.
+!   Classes:      snap_pair, pm_classify
+!   Pair routes:  pm_mom_pair, pm_pair_moments, edge_block; touching (pm_touch), near
+!                 (pm_near), far (pm_far)
+!   One triangle: pm_mom_point, pm_mom_pw, source_check
 !   Healthy conforming mesh: pairs meet only at shared vertices or edges.
 
 module pm_moments
 ! Constants
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-  use pm_kinds, only: dp, pi4, pm_status_ok, pm_err_invalid_argument, &
+  use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument, &
        pm_err_nonfinite_input, pm_err_degenerate_triangle
 ! Interfaces
   use pm_shapes, only: pm_max_shapes
-  use pm_geom, only: dist2, cross3, tri_check, tri_diam, tri_radius, tri_dist, &
-       seg_tri_dist
+  use pm_geom, only: dist2, tri_check, tri_diam, tri_radius, tri_dist, seg_tri_dist
   use pm_touch, only: pm_touch_tri, pm_touch_edge
   use pm_near, only: pm_near_tri, pm_near_edge
   use pm_far, only: pm_far_tri, pm_far_edge
   use pm_point, only: pm_point_eval
   use pm_pw, only: pm_pw_eval, pm_pw_order
+  use pm_orders, only: pm_opts, opts_ok, route_order, far_degree, touch_order, &
+       route_near, route_rem, route_point, route_nedge, frz_rclose, r_far_edge, &
+       far_ratio, far_sphere, pw_less, pm_pair_order_max, pm_point_order_max
   use pm_quadrature, only: pm_gauss_max_n
 
   implicit none
@@ -31,8 +36,6 @@ module pm_moments
   public :: pm_mom_d
   public :: pm_snap
   public :: snap_pair
-  public :: pm_opts
-  public :: pm_fast_order
   public :: pm_pair
   public :: pm_kind_far
   public :: pm_kind_near
@@ -42,10 +45,7 @@ module pm_moments
   public :: pm_pair_moments
   public :: pm_mom_point
   public :: pm_mom_pw
-  public :: opts_ok
-  public :: finite_block
-  public :: far_ratio, far_sphere
-  public :: pm_pair_order_max, pm_point_order_max
+  public :: finite_block, unit_tol
 
 ! Constant definitions
 ! parts bits: A_ij = int_T N_i int_T' g N_j, C_ij = int_T N_i int_T' dg/dn' N_j,
@@ -56,65 +56,14 @@ module pm_moments
   integer, parameter :: pm_mom_c = 4
   integer, parameter :: pm_mom_d = 8
 
-! Frozen orders: 1e-6 on good and fair triangles (handbook tab:fixed, tab:band).
-!   frz_near(band, p)        base order of the near triangle route at distance/diam
-!                            >= frz_rclose; frz_nedge below
-!   frz_nedge(p)             base order of the near edge route (at least frz_near)
-!   frz_point                Gauss points of the point route
-!   frz_self(p), _edge, _vertex(p)  touching order by shared vertices 3, 2, 1
-!   frz_rem(band, p)         near remainder rule degree; above 40: 40 less, on 4
-!                            congruent sub-triangles of T'
-!   frz_far(band, col, p)    far rule degree; lossy k: band >= frz_lossy
-!   frz_fedge(band)          far edge rule degree (nL sums edge terms that cancel)
-!   add_fedge(p)             added at order p; far edge degree caps at 40
-! band = 1 + count(|k| diam > frz_kd); col = 1 + count(distance/diam >= frz_r).
-  integer, parameter :: frz_near(6, 3) = reshape([10, 10, 10, 12, 12, 12, &
-       14, 14, 14, 14, 12, 12, 16, 16, 16, 16, 16, 16], [6, 3])
-  integer, parameter :: frz_nedge(3) = [12, 12, 16], frz_point = 10
-  real(dp), parameter :: frz_rclose = 0.01_dp
-  integer, parameter :: frz_self(3) = [8, 8, 10], frz_edge = 16, &
-       frz_vertex(3) = [10, 12, 14]
-  real(dp), parameter :: frz_kd(5) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 16.0_dp]
-  integer, parameter :: frz_rem(6, 3) = reshape([6, 8, 10, 20, 32, 66, &
-       10, 12, 14, 21, 36, 70, 14, 16, 18, 25, 66, 74], [6, 3])
-  real(dp), parameter :: frz_r(6) = [0.35_dp, 0.5_dp, 0.75_dp, 1.0_dp, 1.5_dp, 3.0_dp]
-  integer, parameter :: frz_far(6, 7, 3) = reshape([ &
-       26, 26, 26, 28, 32, 34, 20, 20, 20, 22, 24, 28, 14, 14, 17, 18, 24, 28, &
-       10, 12, 12, 17, 24, 28, 9, 9, 10, 17, 24, 28, 8, 8, 10, 17, 24, 28, &
-       5, 6, 10, 17, 24, 28, 30, 30, 30, 30, 32, 34, 22, 22, 22, 24, 24, 28, &
-       17, 17, 18, 20, 24, 28, 13, 13, 14, 17, 24, 28, 12, 12, 12, 17, 24, 28, &
-       10, 10, 12, 17, 24, 28, 8, 8, 10, 17, 24, 28, 36, 36, 36, 36, 36, 36, &
-       26, 26, 26, 26, 28, 30, 20, 20, 20, 22, 24, 30, 17, 17, 17, 17, 24, 30, &
-       14, 14, 14, 17, 24, 30, 13, 13, 13, 17, 24, 30, 10, 10, 12, 17, 24, 30], [6, 7, 3])
-  integer, parameter :: frz_fedge(6) = [28, 28, 28, 32, 32, 36]
-  integer, parameter :: add_fedge(3) = [0, 8, 16]
-  integer, parameter :: frz_lossy = 3
-! Routes of route_order.
-  integer, parameter :: route_near = 1, route_rem = 2, route_point = 3, route_nedge = 4
-! Distance ratio of far_degree that selects the far edge row frz_fedge.
-  real(dp), parameter :: r_far_edge = -1.0_dp
-! Far from distance/diameter far_ratio; bounding-sphere gap from far_sphere; vertices
-! within pm_snap diameters are one.
-  real(dp), parameter :: far_ratio = 0.25_dp
-  real(dp), parameter :: far_sphere = 4.0_dp
+! Vertices within pm_snap diameters are one.
   real(dp), parameter :: pm_snap = 1.0e-10_dp
-! Plane wave: collapsed order below pm_pw_order (curved rules need all of it).
-  integer, parameter :: pw_less = 2
-! Fast preset below this |k| diam, else the frozen orders (curved: fast_kd).
-  real(dp), parameter :: fast_kd = 4.0_dp
-! Max forced order: pair (touching and near outer orders cap at 32), point and plane wave.
-  integer, parameter :: pm_pair_order_max = 32, pm_point_order_max = 64
 ! Unit directions: | |d| - 1 | <= unit_tol.
   real(dp), parameter :: unit_tol = 1.0e-9_dp
 ! Max |k| diam: phase reductions use default integers (as pm_eik).
   real(dp), parameter :: max_kdiam = 1.0e8_dp
 
 ! Type definitions
-! order: 0 frozen table, > 0 that order on every route but the near remainder.
-  type pm_opts
-    integer :: order = 0
-  end type pm_opts
-
 ! Classified pair in frame of T' (pm_classify): snapped local triangles, larger diameter
 ! dm, shared vertices nsh, distance ratio r, far-rule degree, kind.
   integer, parameter :: pm_kind_far = 1
@@ -126,23 +75,6 @@ module pm_moments
   end type pm_pair
 
 contains
-
-!=========================================================================================
-! True if order is 0 to omax.
-
-  pure logical function opts_ok(o, omax)
-    implicit none
-
-! Parameters
-    type(pm_opts), intent(in) :: o
-    integer, value :: omax
-
-    opts_ok = o%order.ge.0 .and. o%order.le.omax
-
-! Finished
-    return
-  end function opts_ok
-
 
 !=========================================================================================
 ! Snap each pt vertex within eps onto an unmatched ps vertex, exact matches first (else
@@ -371,160 +303,6 @@ contains
 
 
 !=========================================================================================
-! True if all z finite.
-
-  pure logical function finite_block(z)
-    implicit none
-
-! Parameters
-    complex(dp), intent(in) :: z(:, :)
-
-    ! 0 x is 0 for finite x, NaN else: one sum, whole SIMD vectors.
-    finite_block = abs(sum(0.0_dp*real(z) + 0.0_dp*aimag(z))).le.0.0_dp
-
-! Finished
-    return
-  end function finite_block
-
-
-!=========================================================================================
-! Near triangle, near edge, remainder, point order at |k| diam kd: opts%order if
-! positive (not the remainder), else the frozen table.
-
-  pure integer function route_order(opts, route, kd, p)
-    implicit none
-
-! Parameters
-    type(pm_opts), intent(in) :: opts
-    integer, value :: route, p
-    real(dp), value :: kd
-
-! Local variables
-    integer :: band
-
-    route_order = opts%order
-    if (opts%order.gt.0 .and. route.ne.route_rem) return
-    band = count(kd.gt.frz_kd) + 1
-    select case (route)
-    case (route_near)
-      route_order = frz_near(band, p)
-    case (route_nedge)
-      route_order = max(frz_near(band, p), frz_nedge(p))
-    case (route_rem)
-      route_order = frz_rem(band, p)
-    case default
-      route_order = frz_point
-    end select
-
-! Finished
-    return
-  end function route_order
-
-
-!=========================================================================================
-! Fast preset (order -1; sec:fast, tab:fast): one order for the whole pair from the
-! point-count ladder of a reference solver.  D: centroid distance; L: largest
-! centroid-to-vertex distance of ps; lambda = 2 pi/|k| (k = 0: infinite).  D < 2L: base
-! order 3, or 4 if K or nK (curl); D < 4L: degree 5 (7 points); D < max(10L, 2 lambda):
-! degree 3; else degree 2 (3 points).  |k| (larger diameter) >= fast_kd: 0, the frozen
-! orders.
-
-  pure integer function pm_fast_order(pt, ps, k, curl)
-    implicit none
-
-! Parameters
-    real(dp), intent(in) :: pt(3, 3), ps(3, 3)
-    complex(dp), value :: k
-    logical, value :: curl
-
-! Local variables
-    real(dp) :: cs(3), d, l
-    integer :: i
-
-    pm_fast_order = 0
-    if (abs(k)*max(tri_diam(pt), tri_diam(ps)).ge.fast_kd) return
-    cs = sum(ps, 2)/3
-    d = norm2(sum(pt, 2)/3 - cs)
-    l = 0
-    do i = 1, 3
-      l = max(l, norm2(ps(:, i) - cs))
-    end do
-    if (d.lt.2*l) then
-      pm_fast_order = merge(4, 3, curl)
-    else if (d.lt.4*l) then
-      pm_fast_order = 5
-    else if (d*abs(k).lt.max(10*l*abs(k), pi4)) then
-      pm_fast_order = 3
-    else
-      pm_fast_order = 2
-    end if
-
-! Finished
-    return
-  end function pm_fast_order
-
-
-!=========================================================================================
-! Far degree at |k| diam kd, distance ratio r: opts%order if positive, else frz_far;
-! r < 0 (r_far_edge): frz_fedge.
-
-  pure integer function far_degree(opts, kd, r, p, lossy)
-    implicit none
-
-! Parameters
-    type(pm_opts), intent(in) :: opts
-    real(dp), value :: kd, r
-    integer, value :: p
-    logical, value :: lossy
-
-! Local variables
-    integer :: band
-
-    far_degree = opts%order
-    if (opts%order.gt.0) return
-    if (r.lt.0) then
-      far_degree = min(frz_fedge(count(kd.gt.frz_kd) + 1) + add_fedge(p), 40)
-    else
-      band = max(count(kd.gt.frz_kd) + 1, merge(frz_lossy, 1, lossy))
-      far_degree = frz_far(band, count(r.ge.frz_r) + 1, p)
-    end if
-
-! Finished
-    return
-  end function far_degree
-
-
-!=========================================================================================
-! Touching order of pt, ps (shared vertices exactly equal): opts%order if positive; else
-! frz_self, frz_edge, frz_vertex by the number of shared vertices.
-
-  pure integer function touch_order(opts, pt, ps, p)
-    implicit none
-
-! Parameters
-    type(pm_opts), intent(in) :: opts
-    real(dp), intent(in) :: pt(3, 3), ps(3, 3)
-    integer, value :: p
-
-! Local variables
-    integer :: i, j, l
-
-    touch_order = opts%order
-    if (opts%order.gt.0) return
-    l = 0
-    do i = 1, 3
-      do j = 1, 3
-        if (sum(abs(pt(:, i) - ps(:, j))).le.0.0_dp) l = l + 1
-      end do
-    end do
-    touch_order = merge(frz_vertex(p), merge(frz_edge, frz_self(p), l.eq.2), l.eq.1)
-
-! Finished
-    return
-  end function touch_order
-
-
-!=========================================================================================
 ! B_ij = int_{edge l of T} N_i int_T' g N_j (T = pt, T' = ps): touching if an end is a
 ! T' vertex; near if distance/diameter < far_ratio; else far.
 
@@ -681,5 +459,22 @@ contains
 ! Finished
     return
   end subroutine source_check
+
+
+!=========================================================================================
+! True if all z finite.
+
+  pure logical function finite_block(z)
+    implicit none
+
+! Parameters
+    complex(dp), intent(in) :: z(:, :)
+
+    ! 0 x is 0 for finite x, NaN else: one sum, whole SIMD vectors.
+    finite_block = abs(sum(0.0_dp*real(z) + 0.0_dp*aimag(z))).le.0.0_dp
+
+! Finished
+    return
+  end function finite_block
 
 end module pm_moments

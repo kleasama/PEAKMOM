@@ -14,13 +14,13 @@ module pm_near
 ! Constants
   use pm_kinds, only: dp, pi4
 ! Interfaces
-  use pm_shapes, only: pm_shape_eval, pm_shape_nodes
+  use pm_shapes, only: pm_shape_eval, pm_shape_nodes, pm_max_shapes
   use pm_quadrature, only: pm_tri_rule, pm_sinh_rule, pm_sinh_max, pm_sinh_interval, &
-       pm_tri_max_degree, pm_tri_max_points, pm_flog, pm_gauss_1d
+       pm_tri_max_degree, pm_tri_max_points, pm_gauss_1d, pm_max_extra
   use pm_static, only: pm_static_eval, pm_static_lanes
   use pm_geom, only: cross3, dist2, tri_normal, pt_tri, pt_seg_at, seg_seg_at, &
        seg_tri_at
-  use pm_fmath, only: pm_eik
+  use pm_fmath, only: pm_eik, pm_flog
 
   implicit none
 
@@ -34,12 +34,14 @@ module pm_near
   public :: pm_near_level
   public :: pm_near_center
   public :: pm_near_line
+  public :: pm_near_order_max
 
 ! Constant definitions
-! Centres per level, oscillation points per panel, points per remainder strip, centre
-! activation width, minimum width.
+  integer, parameter :: ms = pm_max_shapes
+! Centres per level, max order, points per remainder strip, centre activation width,
+! minimum width.
   integer, parameter :: max_centers = 12
-  integer, parameter :: max_extra = 16
+  integer, parameter :: pm_near_order_max = 32
   integer, parameter :: rstrip = 32
   real(dp), parameter :: active_ratio = 0.5_dp
   real(dp), parameter :: min_width = 1.0e-15_dp
@@ -80,9 +82,9 @@ module pm_near
     ! nr(i, j) = w_i N_j(yr(:, i)) |T'|/(4 pi); base order n, max nj oscillation points
     ! per panel; thin: T' collapsed from vertex ia_s (exponents abc, 2 area a2s).
     real(dp) :: pt(3, 3), ps(3, 3), nt(3), ns(3), a2, ak, a2s
-    real(dp) :: yr(3, max_rem), nr(max_rem, 10)
+    real(dp) :: yr(3, max_rem), nr(max_rem, ms)
     complex(dp) :: k
-    integer :: p, m, nrem, deg, n, nj, ia_s, abc(3, 10)
+    integer :: p, m, nrem, deg, n, nj, ia_s, abc(3, ms)
     logical :: want_c, thin, split
     real(dp) :: dm
   end type pair_ctx
@@ -115,8 +117,8 @@ contains
     type(pm_near_level) :: lv, lu
     real(dp) :: sv(pm_sinh_max), wv(pm_sinh_max), su(pm_sinh_max), wu(pm_sinh_max)
     real(dp) :: a0(3), eb(3), ec(3), e(3), xc(3), bary(3), dv(3)
-    real(dp) :: xq(pm_sinh_max, 3), nq(10, pm_sinh_max), f(pm_sinh_max, 3)
-    real(dp) :: bq(3, pm_tri_max_points), wq(pm_tri_max_points), acc(10, 10, 4)
+    real(dp) :: xq(pm_sinh_max, 3), nq(ms, pm_sinh_max), f(pm_sinh_max, 3)
+    real(dp) :: bq(3, pm_tri_max_points), wq(pm_tri_max_points), acc(ms, ms, 4)
     real(dp) :: u, v, d, el, en, t
     integer :: ia, ib, ic, l, iv, ip, nvp, nup, st, iv1, iu1, m
 
@@ -237,8 +239,8 @@ contains
     type(pair_ctx) :: cx
     type(pm_near_level) :: lv
     real(dp) :: su(pm_sinh_max), wu(pm_sinh_max), e0(3), e(3), xc(3), bary(3)
-    real(dp) :: xq(pm_sinh_max, 3), nq(10, pm_sinh_max), f(pm_sinh_max, 3)
-    real(dp) :: acc(10, 10, 4)
+    real(dp) :: xq(pm_sinh_max, 3), nq(ms, pm_sinh_max), f(pm_sinh_max, 3)
+    real(dp) :: acc(ms, ms, 4)
     real(dp) :: u, t, d, el
     integer :: ia, ib, j, ip, nup, st, iu1, m
 
@@ -376,14 +378,14 @@ contains
     cx%p = p
     cx%m = (p + 1)*(p + 2)/2
     cx%want_c = want_c
-    cx%n = min(max(n, 1), 32)
+    cx%n = min(max(n, 1), pm_near_order_max)
     dmax = 0
     do i = 1, 3
       do j = 1, 3
         dmax = max(dmax, norm2(pt(:, i) - ps(:, j)))
       end do
     end do
-    cx%nj = min(max_extra, ceiling(0.5_dp*cx%ak*dmax))
+    cx%nj = min(pm_max_extra, ceiling(0.5_dp*cx%ak*dmax))
     cx%deg = rdeg
     cx%split = cx%n.ge.split_order .and. p.le.split_p .and. rdeg.lt.drop_deg
     cx%dm = sqrt(max(dist2(pt(:, 1), pt(:, 2)), dist2(pt(:, 2), pt(:, 3)), &
@@ -588,12 +590,12 @@ contains
     type(pair_ctx), intent(in) :: cx
     integer, value :: npt
     real(dp), intent(in), contiguous :: x(:, :), nq(:, :), f(:, :)
-    real(dp), intent(inout) :: acc(10, 10, 4)
+    real(dp), intent(inout) :: acc(ms, ms, 4)
 
 ! Local variables
     integer, parameter :: nx = pm_static_lanes, nh = nx/2
-    real(dp) :: s0(nx, 10), sr(nx, 3, 10), sd(nx, 10), s0t(10), srt(3, 10), sdt(10)
-    real(dp) :: xl(nx, 3), w(nx), wn(nx, 10), s(nx, 4), t(nh), e(nx, 3)
+    real(dp) :: s0(nx, ms), sr(nx, 3, ms), sd(nx, ms), s0t(ms), srt(3, ms), sdt(ms)
+    real(dp) :: xl(nx, 3), w(nx), wn(nx, ms), s(nx, 4), t(nh), e(nx, 3)
     complex(dp) :: kk2, ca(3), cc(4)
     integer :: m, nacc, i0, np, i, j, ip, q
 
@@ -672,12 +674,12 @@ contains
 ! Parameters
     type(pair_ctx), intent(in) :: cx
     integer, value :: npt
-    real(dp), intent(in) :: x(pm_sinh_max, 3), nq(10, pm_sinh_max), f(pm_sinh_max, 3)
-    real(dp), intent(inout) :: acc(10, 10, 4)
+    real(dp), intent(in) :: x(pm_sinh_max, 3), nq(ms, pm_sinh_max), f(pm_sinh_max, 3)
+    real(dp), intent(inout) :: acc(ms, ms, 4)
 
 ! Local variables
     real(dp), dimension(rstrip) :: w, r, er, ei, ur, ui, ar, ai, br, bi, cr, ci, wr3
-    real(dp) :: h(rstrip, 10, 4), e(rstrip, 3), k2, k2i, kr, ki, y(3)
+    real(dp) :: h(rstrip, ms, 4), e(rstrip, 3), k2, k2i, kr, ki, y(3)
     integer :: m, i0, ns, i, j, iy, q, nacc
 
     if (cx%ak.le.0) return
@@ -765,13 +767,13 @@ contains
 ! Parameters
     type(pair_ctx), intent(in) :: cx
     real(dp), intent(in) :: x(3)
-    real(dp), intent(out) :: s0(10), sr(3, 10), sd(10)
+    real(dp), intent(out) :: s0(ms), sr(3, ms), sd(ms)
 
 ! Local variables
     type(pm_near_level) :: lv
     real(dp) :: sv(4*pm_sinh_interval), wv(4*pm_sinh_interval)
     real(dp) :: c(3), e(3), eb(3), ec(3), xc(3), xp(3)
-    real(dp) :: d(3), pv(3), cf(0:3, 10), mo(0:10, 5), w, el, dd, ux, vx, rate, v, sc
+    real(dp) :: d(3), pv(3), cf(0:3, ms), mo(0:10, 5), w, el, dd, ux, vx, rate, v, sc
     integer :: ia, ib, ic, iv, nv, j, a, q, iv1
 
     ia = cx%ia_s
@@ -918,9 +920,9 @@ contains
 
 ! Parameters
     integer, value :: p, m, ia, ib, ic
-    integer, intent(in) :: abc(3, 10)
+    integer, intent(in) :: abc(3, ms)
     real(dp), value :: v
-    real(dp), intent(out) :: cf(0:3, 10)
+    real(dp), intent(out) :: cf(0:3, ms)
 
 ! Local variables
     real(dp) :: f0(3), f1(3), c(0:3), g0, g1
@@ -966,7 +968,7 @@ contains
 
 ! Local variables
     real(dp) :: bq(3, max_rem), wq(max_rem), b(3, max_rem/4), sc
-    real(dp) :: nv(10)
+    real(dp) :: nv(ms)
     integer :: rd, i, n, st
 
     if (cx%deg.le.pm_tri_max_degree) then

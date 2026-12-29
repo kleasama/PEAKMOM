@@ -1,8 +1,6 @@
 ! peakmom C ABI (handbook ch:api): tested pair, point and plane-wave entries, planar and
 ! curved.  Column-major arrays; k as (kre, kim).  Each entry returns a status: 0 ok, else
-! no valid result (tab:status).
-! order: 0 default orders, > 0 that order (not the near remainder), -1 fast preset
-! (pm_fast_order, curved fast_kd: |k| diam < 4, else 0; point and plane wave: 0).
+! no valid result (tab:status).  Meaning of order: table in peakmom.h.
 
 module pm_api
 ! Constants
@@ -13,13 +11,13 @@ module pm_api
   use pm_quadrature, only: pm_gauss_max_n
 ! Interfaces
   use pm_geom, only: cross3, tri_check, tri_diam, tri_normal, tri_radius
-  use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw, pm_fast_order, &
-       pm_pair_order_max, pm_point_order_max, pm_snap, snap_pair, finite_block
+  use pm_moments, only: pm_mom_point, pm_mom_pw, pm_snap, snap_pair, finite_block
   use pm_shapes, only: pm_max_shapes
   use pm_compose, only: pm_max_bf, pm_family, pm_family_rwg, pm_family_tables, &
        pm_tangential, pm_tested_pair, pm_op_l, pm_op_nl, pm_op_k, pm_op_nk
-  use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate, &
-       pm_ctested_pair, pm_cpotentials, pm_cpw, gap_min
+  use pm_orders, only: pm_opts, pm_fast_order, pm_pair_order_max, pm_point_order_max
+  use pm_cmap, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate
+  use pm_curved, only: pm_ctested_pair, pm_cpotentials, pm_cpw, gap_min
 
   implicit none
 
@@ -37,6 +35,7 @@ module pm_api
 
 ! Constant definitions
   integer, parameter :: version(3) = [1, 1, 0]
+! Families: values of peakmom.h.
   integer, parameter :: basis_tables = 0
   integer, parameter :: basis_rwg = 1
   integer, parameter :: basis_nxrwg = 2
