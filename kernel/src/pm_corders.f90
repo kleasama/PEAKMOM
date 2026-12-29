@@ -205,9 +205,10 @@ module pm_corders
 ! Outer points at >= point_ratio source diameters: far rule of degree near_far; order > 0:
 ! n x n, n >= near_farn.
   integer, parameter :: near_far = 30, near_farn = 16
-! Points: near if distance / diameter < point_ratio; remainder point_rem (distance band
-! point_r, kd band point_kd).  Far: degree >= point_d (r band point_far); rotated source
-! in the last r band: >= point_dr (kd band point_dk).
+! Points: near if distance / diameter < point_ratio; graded rule of point_rem points
+! (distance band point_r, kd band point_kd).  Far: degree >= point_d (r band point_far);
+! rotated source in the last r band: >= point_dr (kd band point_dk); sagitta / chord
+! > point_q: far_up steps up.
   real(dp), parameter :: point_ratio = 0.3_dp
   real(dp), parameter :: point_r(2) = [0.02_dp, 0.15_dp]
   real(dp), parameter :: point_kd(2) = [6.0_dp, 8.0_dp]

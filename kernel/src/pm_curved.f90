@@ -2243,8 +2243,8 @@ contains
 
 !=========================================================================================
 ! Potentials at points x off the surface (eq:cv-potl): a = int g f dS, phi = int g div f
-! dS, dphi = grad phi, c = curl a.  Near: extraction; far: symmetric rule.  order <= 0:
-! pm_cpoint_order; > 0: remainder and far rule order x order.  Invalid argument: order
+! dS, dphi = grad phi, c = curl a.  Near: graded rule; far: symmetric rule.  order <= 0:
+! pm_cpoint_order; > 0: near and far rule order x order.  Invalid argument: order
 ! <= 0 and kd > kd_max.
 
   pure subroutine pm_cpotentials(fs, k, npts, x, order, a, phi, dphi, c, status)
