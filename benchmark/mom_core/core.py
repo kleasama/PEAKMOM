@@ -4,7 +4,7 @@ import numpy as np
 import engine as en
 from basis import RT as RefRT
 from engine import IK, INK, K, L, NK, NL
-from faces import Forms, _groups
+from faces import Face, Forms, _groups
 from geometry import CORNERS, _curved_frame, monomials
 from junctions import Junctions
 from media import ETA0, medium
@@ -31,6 +31,8 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
     fill              sec (pair, assembly seconds)"""
 
     def __init__(self, k0, media):
+        if not (np.isfinite(k0) and np.real(k0) > 0):
+            raise ValueError('k0: finite, > 0')
         self.k0, self.media = k0, list(media)
         ke = [medium(k0, eps, mu) for eps, mu in media]
         self.k, self.eta = [k for k, _ in ke], [eta for _, eta in ke]
@@ -41,7 +43,17 @@ class Model(Forms, Sheets, Junctions, Excitations, Ports):
         is face[label[t]] (_interface)."""
         if self.parts and (S.curved, S.p) != (self.parts[0][0].curved, self.parts[0][0].p):
             raise ValueError('all parts flat or all curved, one p')
-        self.parts.append((S, [face] if label is None else list(face), None if label is None else np.asarray(label)))
+        faces = [face] if label is None else list(face)
+        for F in faces:
+            if not isinstance(F, Face):
+                raise TypeError('add: a Face, or a list of Face with a label for each triangle')
+            if max(F.plus, F.minus) >= len(self.k):
+                raise ValueError('region %d: the model has %d' % (max(F.plus, F.minus), len(self.k)))
+        if label is not None:
+            label = np.asarray(label)
+            if not (label.shape == (S.nt,) and label.dtype.kind in 'iu' and np.isin(label, range(len(faces))).all()):
+                raise ValueError('label: one integer for each triangle, 0 to %d' % (len(faces) - 1))
+        self.parts.append((S, faces, label))
         self._built = False
 
     def build(self):

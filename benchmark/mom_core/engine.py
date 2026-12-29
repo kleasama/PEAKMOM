@@ -226,6 +226,7 @@ class Surface:
 
 def flat(P, T, p=1):
     """Flat triangles T (nt, 3) on points P; RT(p) by caller tables (p = 1: the pair entries use RWG)."""
+    _need(p in ABC, 'p %s: 1 to 3' % p)
     V = np.asarray(P, np.float64)[np.asarray(T)]
     rt = RT(p)
     val, jac = rt.eval(nodes(p))
@@ -255,6 +256,7 @@ def curved_tables(p):
 def curved(P, T, p=1, project=None, mid=None):
     """6-node triangles: mid nodes project((a + b)/2), or mid (nt, 3, 3) (edge l opposite vertex l), else
     flat; RT(p) by Piola."""
+    _need(p in ABC, 'p %s: 1 to 3' % p)
     mesh = Mesh(np.asarray(P, np.float64), np.asarray(T), project, mid)
     x = np.concatenate([mesh.V, mesh.y(np.arange(mesh.nt), NODES6[3:])], 1)       # (nt, 6, 3)
     dof, N, extra, edge, flux = unknowns(T, P, p, True)

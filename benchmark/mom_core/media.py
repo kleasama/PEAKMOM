@@ -24,7 +24,12 @@ class Stack:
     default (faces yes, interface metal no)."""
 
     def __init__(self, layers=(), back=None, deembed=None):
-        self.layers, self.back, self.deembed = [tuple(L) for L in layers], back, deembed
+        layers = [tuple(L) for L in layers]
+        if any(len(L) != 4 for L in layers):
+            raise ValueError('layer: (eps_r, mu_r, sigma S/m, t m)')
+        if not (back is None or np.shape(back) == (2,) or isinstance(back, str) and back == 'PEC'):
+            raise ValueError("back: None, 'PEC' or (sigma, mu_r)")
+        self.layers, self.back, self.deembed = layers, back, deembed
 
     def _scaled(self, k0, side_b=None):
         """(T, s): ABCD = T e^s from side b to side a; T, e^-s bounded for a layer of any thickness.  side_b:

@@ -32,6 +32,8 @@ class Face:
             raise ValueError('alpha: real, 0 to 1')
         if not (law is None or isinstance(law, Stack) or np.shape(law) in ((), (2, 2)) and np.isfinite(law).all()):
             raise ValueError('law: a finite number, 2 x 2 matrix or Stack')
+        if not all(isinstance(r, (int, np.integer)) and r >= -1 for r in (plus, minus)):
+            raise ValueError('regions plus, minus: integers, -1 for no field')
         self.type, self.plus, self.minus, self.ie, self.alpha, self.law = type, plus, minus, ie, alpha, law
         self.place = 'sheet' if plus == minus else 'side' if min(plus, minus) < 0 else 'wall'
         self.lawkind = None
