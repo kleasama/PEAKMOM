@@ -124,7 +124,7 @@ SIMD: `MARCH=avx2|sse2|native`.
 
 [`docs/peakmom.pdf`](docs/peakmom.pdf) (source `docs/peakmom.tex`): mathematics, API, routes, orders, benchmarks, accuracy,
 cost, curved triangles.
-From a concept to its code, formula and tests: `python3 kg/check.py --show <id>`; ids in `kg/`.
+From a concept to its code, formula and tests: `python3 kg/check.py --show <id>`; ids: `--find <file, symbol or label>`.
 Contributors: `CONTRIBUTING.md`.
 
 ## Benchmarks and examples

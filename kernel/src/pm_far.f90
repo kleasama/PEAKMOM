@@ -1,5 +1,5 @@
 ! Far-pair moments A, C, G (triangle x triangle), B (edge x triangle): symmetric triangle
-! rules of an a-priori degree, libm-free exp(ikr) over strips (handbook sec:far).
+! rules of the degree given, libm-free exp(ikr) over strips (handbook sec:far).
 
 module pm_far
 ! Constants

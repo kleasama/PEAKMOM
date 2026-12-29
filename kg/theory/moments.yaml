@@ -1,7 +1,7 @@
 # Integrals per triangle pair or source triangle. e^{-iwt}.
 - id: theory.green
   is: g = e^{ikR}/(4 pi R), complex k, e^{-iwt}
-  doc: [tab:conv]
+  doc: [tab:conv, sec:conv, sec:notation, fig:conv]
   reuse: true
 - id: theory.shapes
   is: Lagrange shapes N_i of order p <= 3 on a flat triangle
