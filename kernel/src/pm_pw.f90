@@ -1,5 +1,5 @@
-! Plane-wave moments P_j(d) = int_T' N_j(y) e^(ik d.y) dS, collapsed Gauss-Legendre rule,
-! blocks of directions (handbook sec:pw).
+! Plane-wave moments P_j(d) = int_T' N_j(y) e^(ik d.y) dS of one triangle T', collapsed
+! Gauss-Legendre rule, blocks of directions (handbook sec:pw).
 
 module pm_pw
 ! Constants

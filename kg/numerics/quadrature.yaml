@@ -1,7 +1,7 @@
 - id: quad.tables
   is: all rules are generated literals in pm_tables.f90; CI checks them against the generator
   doc: [tab:rules]
-  src: [kernel/src/pm_tables.f90, kernel/src/gen/gen_tables.py]
+  src: [kernel/src/pm_tables.f90, kernel/src/gen/gen_tables.py, kernel/src/pm_quadrature.f90#pm_tri_index]
   tests: [test.rules]
   val: {gauss_max_n: 64}
   reuse: true

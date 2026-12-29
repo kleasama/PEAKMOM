@@ -1,6 +1,6 @@
 - id: route.touch
   is: shared vertices; radial t-map cancels 1/R; one sinh map per near branch point
-  doc: [sec:touch, tab:touch]
+  doc: [sec:touch, tab:touch, fig:touch]
   src: [kernel/src/pm_touch.f90#pm_touch_tri, kernel/src/pm_touch.f90#pm_touch_edge,
     kernel/src/pm_touch.f90#level_rule]
   uses: [orders.touch, route.touch.radial, route.touch.taylor, route.touch.shapes, quad.sinh, geom.closest]

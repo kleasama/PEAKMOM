@@ -154,7 +154,7 @@ module pm_corders
 ! n (3 : 4) >= bent_n.
   real(dp), parameter :: bent_a = 30.0_dp, bent_d = 5.0_dp
   integer, parameter :: bent_n(2) = [32, 24]
-! Fast preset (order -1, kd < fast_kd, error 3e-4): touching n (4) per band (regular,
+! Fast preset (order -1, kd < fast_kd; tab:cv-fast): touching n (4) per band (regular,
 ! other) and class, vertex angle row fast_na; near outer order (p = 1, > 1), remainder;
 ! far degree fast_d (kd band, r band, p), rows as tab:cv-fastd.
   real(dp), parameter :: fast_kd = 4.0_dp
