@@ -1,11 +1,11 @@
-"""Layered sphere benchmark: concentric layers, dielectric or PEC/PMC core, plane wave and dipoles, MoM on
+"""Layered sphere benchmark: concentric layers, dielectric, PEC, PMC or IBC core, plane wave and dipoles, MoM on
 the mom_core region model against the exact series.  e^{-iwt}; lengths in units of 1/k0.
 
 Spec (JSON-like dict; the GUI writes the same):
     k0                    free-space wavenumber
     background            (eps, mu) of the exterior
     layers                outer to inner: {r, eps, mu, level, sheet}; the innermost may be {r, material:
-                          'pec'|'pmc'|'ibc', z, level}; z (IBC Zs) and sheet (GIBC 2 x 2 Z) as in a case face z
+                          'pec'|'pmc'|'ibc', z, level}; z (IBC Zs) and sheet (GIBC 2 x 2 Z) as the law of a case face
     form, alpha           core equation: EFIE, MFIE or CFIE (alpha EFIE + eta (1 - alpha) MFIE; dual for PMC)
     geo, p, order         'flat' | 'curved', RT degree, 0 frozen | -1 fast
     mesher, n             'icosphere' (level per layer) | 'gmsh' (mesh_core, n elements per wavelength, snapped)

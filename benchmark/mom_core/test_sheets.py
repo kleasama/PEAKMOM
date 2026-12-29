@@ -347,7 +347,7 @@ class Sheet(unittest.TestCase):
 
     def test_series(self):
         """Closed sheet against the sheet series: Z = R (resistive) 1.26e-3, Z matrix of an asymmetric lossy stack
-        1.25e-3 (one-J model: 0.35); bounds 1.5 times the measured error."""
+        1.31e-3 (one-J model: 0.35); bounds 1.5 times the measured error."""
         st = mo.Stack([(6, 2, 0, 0.08), (1, 1, 300, 0.004)])
         for z, kinds in ((200.0, ['J']), (st.z(self.k0, (1, 1)), ['J', 'M'])):
             m, z = self.closed(z*np.ones((2, 2))), z*np.ones((2, 2))

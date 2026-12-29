@@ -572,7 +572,7 @@ $g_a(m,d)=(2d+1)\int t^{k_a}(1-t)^{k_b}\ell_mP_d$ once per pair. Real $k$, $\kap
 \end{equation}
 $C$ likewise from $g_c$, with $-\ii\kappa$ times the $A$ series folded in (\code{tch\_tu}). Else the moments $l_d$, in strips of 8 face points: for $|\kappa|\ge4$ forward recurrence $l_{d+1}=l_{d-1}+(2d+1)\frac{2\ii}{\kappa}l_d$ from the closed forms of $l_0$, $l_1$ (error $<10^{-11}$, $d\le8$); below, Miller backward recurrence, normalised by $l_0$ or $l_1$ (series for $|\kappa|<\tfrac12$). For $k=0$ a $(p+2)$-point Gauss rule in $t$ is exact.
 \paragraph{Face rules.}
-Each level uses panelled Gauss--Legendre of the base order $n$ (Chapter~\ref{ch:orders}; $\max(2,n-2)$ on a middle level). If the image of the face comes within half its size of the origin, the inner level uses the sinh map $v=c+h\sinh\sigma$ about the closest-approach parameter $c$, with $h$ the distance over the growth rate; at most 6 panels of at most 2.3 in $\sigma$. A panel adds $\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$ points for the phase, $n_j=\min(16,\lceil\tfrac12|k|d_{max}\rceil)$. The two outer levels have one such map for each near branch point $c\pm\ii h$ of the integrand of the level below: each end of the inner ray, and the line of the ray where the foot of the origin is on the ray (\code{add\_point}, \code{add\_line}, \code{add\_turn}). A branch point farther than half the interval, or nearer to a kept one than its own distance, gets no map; the cuts are midway between the centres (\code{level\_rule}). The result is scaled by $(2A)(2A')$ ($|e|\,2A'$ for $B$).
+Each level uses panelled Gauss--Legendre of the base order $n$ (Chapter~\ref{ch:orders}; $\max(2,n-2)$ on a middle level). If the image of the face comes within half its size of the origin, the inner level uses the sinh map $v=c+h\sinh\sigma$ about the closest-approach parameter $c$, with $h$ the distance over the growth rate; panels of 2.3 in $\sigma$, at most 6 (longer if the range is above 13.8). A panel adds $\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$ points for the phase, $n_j=\min(16,\lceil\tfrac12|k|d_{max}\rceil)$. The two outer levels have one such map for each near branch point $c\pm\ii h$ of the integrand of the level below: each end of the inner ray, and the line of the ray where the foot of the origin is on the ray (\code{add\_point}, \code{add\_line}, \code{add\_turn}). A branch point farther than half the interval, or nearer to a kept one than its own distance, gets no map; the cuts are midway between the centres (\code{level\_rule}). The result is scaled by $(2A)(2A')$ ($|e|\,2A'$ for $B$).
 \paragraph{Shapes.}
 On a face, $c_\alpha$ is linear in $o$, and $c_\beta$ is linear in $v$ and in $x=v\vartheta$ (common vertex) or $x=o$ (two faces of a common edge). So the shapes are polynomials of degree $p$, and the face levels need only the moments of the kernel $G_m$ (radial integral, node $m$, weight included):
 \begin{equation}
@@ -582,7 +582,7 @@ M^m_{aeb}=\int v^a\,\vartheta^e\,o^b\,G_m\,\dd v\,\dd\vartheta\,\dd o,\qquad 0\l
 The compile-time coefficients \code{tch\_lag} turn $M$ into moments of the Lagrange basis at the lattice nodes $o=b/p$ and $(v,x)=(a,e)/p$, $0\le e\le a\le p$. The shapes are then needed once per face, at these nodes (\code{add\_shapes}), not at each face point.
 \section{Singularity extraction and static closed forms}
 \label{sec:static}
-Near and touching routes need, at a point $\vc x$ of $T$, the potentials $S_j$ and $S'_j$ of $T'$. Only the even powers of $z=\ii kR$ in $e^z$ are singular; odd powers give $R^{2n}$, a polynomial in $\vc y$. The library subtracts the even powers to $z^6$ ($S_j$) and $z^8$ ($S'_j$), integrates them in closed form, and adds a smooth remainder by quadrature.
+The near route (near pairs; near edges of touching pairs) needs, at a point $\vc x$ of $T$, the potentials $S_j$ and $S'_j$ of $T'$. Only the even powers of $z=\ii kR$ in $e^z$ are singular; odd powers give $R^{2n}$, a polynomial in $\vc y$. The library subtracts the even powers to $z^6$ ($S_j$) and $z^8$ ($S'_j$), integrates them in closed form, and adds a smooth remainder by quadrature.
 \paragraph{Extraction.} With $w=(\vc x-\vc y)\cdot\nrmp$ (constant on $T'$),
 $\partial_{n'}g=w(1-z)e^z/(4\pi R^3)$ and $(1-z)e^z=\sum_n\frac{1-n}{n!}z^n$:
 \begin{align}
@@ -681,11 +681,29 @@ s_d=\sum_{ab}c^j_{ab}\,wM^{-3}_{ab}.
 \code{pm\_near}: a rule over $T$ (or an edge of $T$) of $N_i(\vc x)S_j(\vc x)$ and $N_iS'_j(\vc x)$,
 with $S_j$, $S'_j$ by \eqref{eq:sj}, \eqref{eq:spj}.
 \paragraph{Collapsed outer rule.}
-$T$ is parametrised from its vertex $a$ farthest from $T'$: $\vc x=a+u[(1-v)\vc e_b+v\vc e_c]$, Jacobian $2Au$. The potentials are singular only where a ray from $a$ passes close to $T'$. Each level is a product of panelled Gauss rules of the near order, plus phase points as in Section~\ref{sec:touch}. Sinh centres: the closest approaches of the ray to $T'$, to each edge and to each vertex of $T'$. A ray parallel to $T'$ has a range of closest points: \code{seg\_tri\_at} keeps the first candidate unless another is nearer by a relative $10^{-10}$, so rounding (scale, compiler) never moves a centre. The interval is cut midway between centres, and each piece is sinh-mapped about its nearest centre. An edge block is one level along the edge.
+$T$ is parametrised from its vertex $a$ farthest from $T'$: $\vc x=a+u[(1-v)\vc e_b+v\vc e_c]$, Jacobian $2Au$. The potentials are singular only where a ray from $a$ passes close to $T'$. Each level is a panelled Gauss rule of the base order $n$, plus phase points as in Section~\ref{sec:touch}. Sinh centres: Table~\ref{tab:centres}. A ray parallel to $T'$ has a range of closest points: \code{seg\_tri\_at} keeps the first candidate unless another is nearer by a relative $10^{-10}$, so rounding (scale, compiler) never moves a centre. The interval is cut midway between centres, and each piece is sinh-mapped about its nearest centre. An edge block is one level along the edge.
+\begin{table}[H]
+\centering
+\caption{Sinh centres of the collapsed rule (\code{pm\_near\_center}). Width: distance over the growth rate; $\ell=|\vc e_c-\vc e_b|$, $\vc e=(1-v)\vc e_b+v\vc e_c$; $u,v$ at the centre, $u'=\max(u,0.1)$.}\label{tab:centres}
+\begin{tabular}{@{}lp{76mm}p{46mm}@{}}
+\toprule
+level & centre & width\\
+\midrule
+$v$ & $v=0$, $v=1$ & distance of $\vc b$, $\vc c$ to $T'$, over $\ell$\\
+ & per edge of $T'$: ray through its point nearest to $T$; ray through its point nearest to $a$ (each if $u>10^{-6}$) & distance to $T$, to $a$, over $u'\ell$\\
+ & per edge of $T'$: closest approach to the edge $(\vc b,\vc c)$ & distance over $\ell$\\
+ & per vertex of $T'$: nearest point of the edge $(\vc b,\vc c)$ & distance over $\ell$\\
+ & per vertex of $T'$: projection on $T$, if inside $T$ & height over $u'\ell$\\
+$u$; edge block & closest approach of the ray (edge) to $T'$, to its 3 edges, to its 3 vertices & distance over $|\vc e|$ (edge length)\\
+\midrule
+kept & \multicolumn{2}{p{126mm}@{}}{width below 0.5; not within its own width of a narrower centre. A wider centre with the added one inside its width goes out. At most 12}\\
+\bottomrule
+\end{tabular}
+\end{table}
 \paragraph{Remainder.}
 $r_a$, $r_c$ use one rule on $T'$, of the degree of Table~\ref{tab:band}; for $\kappa_d>16$ ($p=3$: 8) the rule is on the four congruent sub-triangles of $T'$, each with $\kappa_d/2$. For $\kappa_d>8$ the closed form of $R$, $R^3$, $R^5$ is subtracted only at distances to $T'$ up to 0.6, 0.3, 0.15 of $\diam_m$ (\code{drop\_r}). Farther out these terms are smooth, and the rounding of the $R^5$ moment times $k^6$ would pass $10^{-6}$.
 \paragraph{Split pair.}
-The remainder is smooth on $T$ too. For $p\le2$, $\kappa_d\le8$ and an outer order of 10 or more it has its own rule on $T$: the triangle rule of the degree $D$ used on $T'$, or $\lfloor3D/4\rfloor+1$ Gauss points on an edge. The collapsed rule then carries the closed forms only. The other pairs take both parts at the collapsed points:
+The remainder is smooth on $T$ too. For $p\le2$, $\kappa_d\le8$ and $n\ge10$ it has its own rule on $T$: the triangle rule of the degree $D$ used on $T'$, or $\lfloor3D/4\rfloor+1$ Gauss points on an edge. The collapsed rule then carries the closed forms only. The other pairs take both parts at the collapsed points:
 \begin{table}[H]
 \centering
 \caption{Pairs that are not split.}\label{tab:nosplit}
@@ -693,9 +711,9 @@ The remainder is smooth on $T$ too. For $p\le2$, $\kappa_d\le8$ and an outer ord
 \toprule
 pair & reason\\
 \midrule
-$p=3$ & missed $10^{-6}$ in a trial with lower outer orders ($2.5\cdot10^{-6}$); not frozen again\\
+$p=3$ & missed $10^{-6}$ in a trial with lower $n$ ($2.5\cdot10^{-6}$); not frozen again\\
 $\kappa_d>8$ & every term must be subtracted at every point of $T$; at large $R$ the terms cancel and lose digits (seen: $3\cdot10^{-5}$, lossy, $\kappa_d=16$)\\
-order below 10 & the errors of closed forms and remainder cancel at the same points only (fast preset)\\
+$n<10$ & the errors of closed forms and remainder cancel at the same points only (fast preset)\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -727,7 +745,7 @@ The closed forms lose digits if the shapes of $T'$ cancel: factor $\gamma=(\diam
 \section{Far pairs}
 \label{sec:far}
 \code{pm\_far\_tri}: one symmetric rule of degree $D$ on both triangles: Dunavant for
-$D\le17$, else node elimination of the next even degree (up to 40; 67 to 294 points). $B$ uses $\lfloor(D+2)/2\rfloor$ Gauss points on the edge (\code{pm\_far\_edge}). $R$ and $e^{\ii kR}$ (\code{pm\_eik}: Taylor series after reducing $\mathrm{Re}(k)R$ modulo $\pi/2$ and $-\mathrm{Im}(k)R$ modulo $\ln2$; no libm call) are in SIMD lanes. With $F$: 4 observation points in 4 lanes, all $\vc y_q$ in one buffer, then one pass per source shape with its ten sums in registers. $A$ alone (\code{L}) has two sums per shape: strips of 32 observation points, sums in memory. The test side adds each point to the weighted test shapes, in lanes over $i$. One pass gives $A$, $C$ and $G$ from $g$, $F=(z-1)e^z/(4\pi R^3)$ and $\vc yF$. The tested blocks of a far pair use $A$ and $G$ only (Section~\ref{sec:ops}); $i_4=0$.
+$D\le17$, else node elimination of the next even degree (up to 40; 67 to 294 points). $B$ uses $\lfloor(D+2)/2\rfloor$ Gauss points on the edge (\code{pm\_far\_edge}). $R$ and $e^{\ii kR}$ (\code{pm\_eik}: Taylor series after reducing $\mathrm{Re}(k)R$ modulo $\pi/2$ and $-\mathrm{Im}(k)R$ modulo $\ln2$; no libm call for $|k|R\le10^8$ and $|\mathrm{Im}\,k|R\le440$) are in SIMD lanes. With $F$: 4 observation points in 4 lanes, all $\vc y_q$ in one buffer, then one pass per source shape with its ten sums in registers. $A$ alone (\code{L}) has two sums per shape: strips of 32 observation points, sums in memory. The test side adds each point to the weighted test shapes, in lanes over $i$. One pass gives $A$, $C$ and $G$ from $g$, $F=(z-1)e^z/(4\pi R^3)$ and $\vc yF$. The tested blocks of a far pair use $A$ and $G$ only (Section~\ref{sec:ops}); $i_4=0$.
 \section{Point potentials}
 \label{sec:point}
 \code{pm\_point\_eval}: $S_j$, $S'_j$, $\nabla S_j$ at $\vc x$ with $n$ Gauss points (the point order).
@@ -761,7 +779,7 @@ Sinh-mapped Gauss & per pair & geometry; Gauss table only\\
 \bottomrule
 \end{tabular}
 \end{table}
-Libm-free: \code{pm\_fexp}, \code{pm\_flog}, \code{pm\_fatan2}, \code{pm\_eik}.
+Libm-free in the working range: \code{pm\_eik} (Section~\ref{sec:far}), \code{pm\_fexp} ($|x|\le700$), \code{pm\_flog} (normal positive numbers), \code{pm\_fatan2} (no zero argument). Outside it they call the library function.
 
 %======================================================================================
 \chapter{Frozen orders}
@@ -798,7 +816,7 @@ The orders are constants (\code{pm\_orders}) that meet $10^{-6}$ for every pair 
 \toprule
 route & order & value\\
 \midrule
-near edge; near triangle, $r<0.01$ & outer base order & 12 ($p=2$: 14, $p=3$: 16)\\
+near edge; near triangle, $r<0.01$ & base order $n$ & 12 ($p=2$: 14, $p=3$: 16)\\
 point & Gauss points of \code{pm\_point\_eval} & 10\\
 touching, $T=T'$ & base order $n$ & 8 ($p=3$: 10)\\
 touching, common edge & $n$ & 16\\
@@ -808,7 +826,7 @@ plane wave & Gauss points per direction & $n-2$, Eq.~\eqref{eq:npw}\\
 \end{tabular}
 \end{table}
 \begin{equation}\label{eq:npw}
-n=\lceil\min(65,\,4.75+0.26\kappa_d+0.7(64\kappa_d)^{1/3})\rceil,\qquad\kappa_d=|k|\diam T.
+n=\lceil\min(65,\,4.75+0.26\kappa_d+0.7(64\kappa_d)^{1/3})\rceil,\qquad\kappa_d=|k|\diam T'.
 \end{equation}
 Near edge, $p=2$, $\kappa_d>8$: 12. Plane wave: $n>64$ ($\kappa_d>168$) gives status 2. Flat triangles use $n-2$ points (error to $7\cdot10^{-11}$, $p=1$ to 3); the curved rule starts from $n$ (Table~\ref{tab:cv-nord}).
 \begin{table}[H]
@@ -818,9 +836,9 @@ Near edge, $p=2$, $\kappa_d>8$: 12. Plane wave: $n>64$ ($\kappa_d>168$) gives st
 \toprule
 $\kappa_d$ & $\le1$ & $\le2$ & $\le4$ & $\le8$ & $\le16$ & $>16$\\
 \midrule
-near triangle, $r\ge0.01$, outer base order, $p=1$ & 10 & 10 & 10 & 12 & 12 & 12\\
-near triangle, $r\ge0.01$, outer base order, $p=2$ & 14 & 14 & 14 & 14 & 12 & 12\\
-near triangle, $r\ge0.01$, outer base order, $p=3$ & 16 & 16 & 16 & 16 & 16 & 16\\
+near triangle, $r\ge0.01$, base order $n$, $p=1$ & 10 & 10 & 10 & 12 & 12 & 12\\
+near triangle, $r\ge0.01$, base order $n$, $p=2$ & 14 & 14 & 14 & 14 & 12 & 12\\
+near triangle, $r\ge0.01$, base order $n$, $p=3$ & 16 & 16 & 16 & 16 & 16 & 16\\
 near remainder degree, $p=1$ & 6 & 8 & 10 & 20 & 32 & $4\times26$\\
 near remainder degree, $p=2$ & 10 & 12 & 14 & 21 & 36 & $4\times30$\\
 near remainder degree, $p=3$ & 14 & 16 & 18 & 25 & $4\times26$ & $4\times34$\\
@@ -1171,7 +1189,7 @@ Class: Algorithm~\ref{alg:classify} with the gap of the curved triangles (\code{
 vertices by equal coordinates; else $r$ = gap over the larger chord diameter: least distance of 15 samples a
 triangle and, if $r<0.4$, two rounds of projections to the closed triangles from the closest sample (not sampled if the
 chord spheres are 4 diameters apart). The entry gives a vertex of $T'$ within $10^{-10}$ diameters (\code{pm\_snap}) of a vertex of $T$ its
-coordinates. Two elements on the same three vertices are not supported. Orders: Table~\ref{tab:cv-orders}.
+coordinates. The refusal of a contact uses the true gap, not the samples (Table~\ref{tab:cv-nord}). Two elements on the same three vertices are not supported. Orders: Table~\ref{tab:cv-orders}.
 
 \section{Geometry and bases}
 \label{sec:cv-geom}
@@ -1368,7 +1386,7 @@ rule, not by the Legendre moments of \eqref{eq:tay}. The direction variables hav
 and for a wedge below $20^\circ$.
 \begin{algo}{Touching block (\code{touch\_blocks})}\label{alg:cv-touch}
 \item Shared vertices; local vertex orders of $T$ and $T'$ (shared first).
-Rule points by region: $\xi$, $e_1$ Gauss; the rest by
+Rule points by region: $\xi$ Gauss; $e_1$ Gauss (vertex pair: sinh); the rest by
 \code{direction\_rule} or \code{edge\_rule} (Table~\ref{tab:cv-frule}). Orders: Table~\ref{tab:cv-ftouch}.
 \item Sum the weighted kernels $g$ and $\kappa$ \eqref{eq:cv-grad} times the weights \eqref{eq:cv-piola}:
 Table~\ref{tab:cv-ops}. Self pair, \code{nL}: \eqref{eq:cv-pv}; identity terms by a $12\times12$ rule.
@@ -1554,13 +1572,13 @@ e=t_0+h\sinh s,\quad \dd e=h\cosh s\dd s ,
 Gauss points in $s$; $h$: distance of the complex root from $t_0$, at least $10^{-6}$.
 \begin{table}[H]
 \centering
-\caption{Direction rules. $\xi$, $e_1$: Gauss; the rest as listed.}\label{tab:cv-frule}
+\caption{Direction rules. $\xi$: Gauss; $e_1$: Gauss (vertex pair: sinh); the rest as listed.}\label{tab:cv-frule}
 \begin{tabular}{@{}lp{58mm}p{66mm}@{}}
 \toprule
 class & direction on the chords & rule\\
 \midrule
 self & $\vc p+e_3\vc q$ per region & $e_2$ Gauss; $e_3$ by \eqref{eq:cv-sinh} (\code{direction\_rule})\\
-vertex & $\vc x=\xi(1-e,e)$, $\vc y=\xi e_2(1-e',e')$ & $e$ and $e'$ by \eqref{eq:cv-sinh}; $e_2$ by \eqref{eq:cv-sinh}
+vertex & $\vc x=\xi(1-e,e)$, $\vc y=\xi e_2(1-e',e')$ & $(e,e')=(e_1,e_3)$, exchanged in region 2: \eqref{eq:cv-sinh} (\code{direction\_rule}); $e_2$ by \eqref{eq:cv-sinh}
 with $t_0=0$, $h=2\min|\vc x/\xi|/\max|\vc y/\xi e_2|$ (\code{ratio\_rule})\\
 edge & $\vc c+u\vc a+v\vc b$ on a square or on the triangle $v\le u$ & apex: point of the domain
 nearest the foot of the origin on the plane of $\vc d$; sub-triangles from the apex to each side; angle
@@ -1587,7 +1605,7 @@ near, slit in one surface, gap 0.02 to 0.0005, aspect 1 and 12 & $4\cdot10^{-7}$
 \bottomrule
 \end{tabular}
 \end{table}
-Four blocks, $\kappa_d$ 0.5 to 16, $p=1$; reference: 22 to 34 points per variable; block error (Table~\ref{tab:cv-terms}).
+Four blocks, $\kappa_d$ 0.5 to 16, $p=1$; reference: 22 to 34 points per variable; pair error (Table~\ref{tab:cv-terms}).
 
 \section{Frozen orders, range and accuracy}
 \label{sec:cv-orders}
@@ -1601,7 +1619,7 @@ term & meaning\\
 \midrule
 \code{order} & $0$: frozen; $-1$: fast preset (Tables~\ref{tab:cv-fast}, \ref{tab:cv-fastd}; $\kappa_d<4$, else frozen); $>0$: points per dimension\\
 $\kappa_d$ & $|k|$ times the larger chord diameter\\
-block error & largest entry error over the largest entry of the block (at least $10^{-3}$ of \code{L}); largest of \code{L}, \code{nL}, \code{K}, \code{nK}, as Chapter~\ref{ch:accuracy}\\
+pair error & largest entry error over the largest entry of the four blocks \code{L}, \code{nL}, \code{K}, \code{nK} together, Eq.~\eqref{eq:measure}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1613,7 +1631,7 @@ block error & largest entry error over the largest entry of the block (at least 
 route & order & value\\
 \midrule
 touching & $n_1..n_4$ per class, $\kappa_d$, shape & Table~\ref{tab:cv-ftouch}; identity terms $12\times12$\\
-near pair & outer base order, remainder points & Table~\ref{tab:cv-nord}; levels $Q=2$ ($g$), $1$ ($g'/R$)\\
+near pair & base order $n$, remainder points & Table~\ref{tab:cv-nord}; levels $Q=2$ ($g$), $1$ ($g'/R$). Remainder: points per dimension, set by a forced order also (planar: rule degree on $T'$, kept)\\
 far pair & degree $D$ of the symmetric rule & Table~\ref{tab:cv-ffar}; \code{order} $>0$: collapsed product rule\\
 point & class, remainder points, far degree & Table~\ref{tab:cv-nord}, rows point\\
 plane wave & $n$ & \eqref{eq:npw} plus $\lfloor(p+1)/2\rfloor$; symmetric rule of degree $2n-2$
@@ -1626,7 +1644,7 @@ plane wave & $n$ & \eqref{eq:npw} plus $\lfloor(p+1)/2\rfloor$; symmetric rule o
 \caption{Range of the $10^{-6}$ contract at \code{order} 0.}\label{tab:cv-range}\label{tab:cv-limits}
 \small
 \begin{tabular}{@{}p{38mm}p{34mm}p{72mm}@{}}
-\multicolumn{3}{@{}p{144mm}@{}}{Pairs: block error; points: per point. Outside: status where marked, else the frozen rule with the measured error. $q$: least height / diameter.}\\[2pt]
+\multicolumn{3}{@{}p{144mm}@{}}{Pairs: pair error; points: per point. Outside: status where marked, else the frozen rule with the measured error. $q$: least height / diameter.}\\[2pt]
 \toprule
 item & range & outside\\
 \midrule
@@ -1706,6 +1724,7 @@ held-out & face-on, coplanar and strongly curved pairs (73\,440 cases): worst $9
 \centering
 \caption{Frozen touching orders at $p=1$ (\code{pm\_ctouch\_order}, \code{touch\_n}, \code{touch\_na},
 \code{open\_n}): $n_1..n_4$ = points in $\xi$, $e_1$ and the two last variables.}\label{tab:cv-ftouch}
+\setlength{\tabcolsep}{4.5pt}
 \begin{tabular}{@{}llccccc@{}}
 \toprule
 class & band & $\kappa_d\le2$ & $\le4$ & $\le8$ & $\le12$ & $\le16$\\
@@ -1752,7 +1771,7 @@ raised pairs & Table~\ref{tab:cv-fhard}\\
 \centering
 \caption{Raised touching orders at $p=1$ (\code{low\_n}, \code{hard\_n}, \code{hard\_add}; search:
 Section~\ref{sec:cv-hard}).}\label{tab:cv-fhard}
-\begin{tabular}{@{}lp{54mm}l@{}}
+\begin{tabular}{@{}lp{52mm}l@{}}
 \toprule
 pair & case & $n_1..n_4$\\
 \midrule
@@ -1803,11 +1822,10 @@ worst errors. $q$: sagitta / chord.}\label{tab:cv-nord}
 item & value\\
 \midrule
 corpus & pairs stacked, shells, offset, folded, gap 0.001 to 0.23, $q$ to 0.15; points at 0.0001 to 0.8 of the diameter; fit $\le3\cdot10^{-7}$ on training seeds; held-out against outer 24 / remainder 36 (pairs) and remainder 44 or collapsed $40\times40$ (points)\\
-pair, outer base order & 10, 12, 14 ($p=1$, 2, 3); plus 2 if $q$ of $T$ is above 0.08\\
-pair, remainder & points per dimension by $\kappa_d\le2,4,8,12$, above; $p=1$, $q$ of $T'\le0.08$: 8, 8, 10,
-14, 24; $q>0.08$: 12, 10, 12, 16, 24; $p>1$: 10, 10, 14, 16, 20; $q>0.08$: 12, 12, 16, 20, 24\\
+pair, base order $n$ & 10, 12, 14 ($p=1$, 2, 3); plus 2 if $q$ of $T$ is above 0.08\\
+pair, remainder & points per dimension, second part of the table\\
 pair, small $T$ & diameter of $T$ below 0.4 of $T'$: remainder 32 at $r<0.1$, else at least 20\\
-slim triangle & height / diameter below 0.3 at $r<0.1$: $T'$: 4 more remainder points (12 at $p=3$), 20 to 32; $T$: outer order plus 2\\
+slim triangle & height / diameter below 0.3 at $r<0.1$: $T'$: 4 more remainder points (12 at $p=3$), 20 to 32; $T$: $n$ plus 2\\
 pair, contact & closest points on $T$ and $T'$ at most $10^{-6}$ of the larger diameter apart (\code{gap\_min}): \code{INVALID\_ARGUMENT}. Held-out: all 25 pairs with gap $\le1.7\cdot10^{-6}$ refused; $3.7\cdot10^{-6}$: finite\\
 point, class & near for sampled $r<0.3$; far rule degree at least 36 ($r<0.45$), 32 ($r<0.6$), 18
 ($r\ge0.6$; rotated source 20, 22, 24 for $\kappa_d\le8$, $\le12$, above), \code{pm\_cpoint\_order}\\
@@ -1819,11 +1837,23 @@ $8\cdot10^{-11}$\\
 thin gap & outer centres from the closest points of the curved triangles: stacked paraboloid, gap 0.0019: $7\cdot10^{-12}$; shells of radius ratio 1.01, 1.002, also turned by 0.15: held-out $\le4.3\cdot10^{-7}$ (gap 0.0023, $\kappa_d=0.5$, rotated source); test bound $10^{-6}$ (\code{test\_cnear})\\
 \bottomrule
 \end{tabular}
+
+\smallskip
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+\multicolumn{2}{@{}l}{pair, remainder} & $\kappa_d\le2$ & $\le4$ & $\le8$ & $\le12$ & $>12$\\
+\midrule
+$p=1$ & $q$ of $T'\le0.08$ & 8 & 8 & 10 & 14 & 24\\
+ & $q>0.08$ & 12 & 10 & 12 & 16 & 24\\
+$p>1$ & $q\le0.08$ & 10 & 10 & 14 & 16 & 20\\
+ & $q>0.08$ & 12 & 12 & 16 & 20 & 24\\
+\bottomrule
+\end{tabular}
 \end{table}
 \begin{table}[H]
 \centering
 \caption{Fast preset, \code{order} $=-1$, $\kappa_d<4$ (else frozen; points and plane waves frozen). Orders
-$n_1..n_4$ plus $p-1$; bands as Table~\ref{tab:cv-ftouch} (regular = band 1). Block error (Table~\ref{tab:cv-terms}) against frozen; time: frozen over fast. Planar: Table~\ref{tab:fastpair}.}\label{tab:cv-fast}
+$n_1..n_4$ plus $p-1$; bands as Table~\ref{tab:cv-ftouch} (regular = band 1). Pair error (Table~\ref{tab:cv-terms}) against frozen; time: frozen over fast. Planar: Table~\ref{tab:fastpair}.}\label{tab:cv-fast}
 \begin{tabular}{@{}lp{58mm}lp{30mm}l@{}}
 \toprule
 class & order & error & held-out & time\\
@@ -1831,7 +1861,7 @@ class & order & error & held-out & time\\
 self & regular 5, 4, 4, 6; other 6, 5, 4, 11 & $3\cdot10^{-4}$ & $7\cdot10^{-4}$; rotated source, near-zero \code{K}, \code{nK}: $10^{-2}$ & ---\\
 edge & 5, 5, 5, 5 & $6\cdot10^{-5}$ & good $9\cdot10^{-3}$, fair $0.1$ (99\,\%: $4\cdot10^{-2}$) & 6 to 10\\
 vertex & regular 5, 4, 5, 4; other 5, 8, 9, 6; angle row 5, 10, 14, 9 & $3\cdot10^{-4}$ & $8\cdot10^{-4}$ & ---\\
-near & outer base 6 ($p=1$), 8; remainder $6\times6$ & $3\cdot10^{-5}$ & $10^{-3}$ & 5\\
+near & base order $n$: 6 ($p=1$), 8; remainder $6\times6$ & $3\cdot10^{-5}$ & $10^{-3}$ & 5\\
 far & degree \code{fast\_d}, Table~\ref{tab:cv-fastd} & $5\cdot10^{-4}$ & $5.4\cdot10^{-4}$ & 1.5 to 4\\
 \bottomrule
 \end{tabular}
@@ -1876,7 +1906,7 @@ a search (Table~\ref{tab:cv-open}):
 \end{enumerate}
 \begin{table}[H]
 \centering
-\caption{Search for the open rows. Error: worst block error over all saved hard pairs, $p=1$ to 3, at the band top, against orders $n+4$ to
+\caption{Search for the open rows. Error: worst pair error over all saved hard pairs, $p=1$ to 3, at the band top, against orders $n+4$ to
 $n+7$ (equal to the truth of the gate within $10^{-9}$).}\label{tab:cv-open}
 \begin{tabular}{@{}lccccc@{}}
 \toprule
@@ -1898,7 +1928,7 @@ their band row (Table~\ref{tab:cv-hard}). Random pairs of healthy shape do not s
 Table~\ref{tab:cv-fhard} repair them; the last search ($p=1$ to 3, all $\kappa_d$ bands) ends at $8.5\cdot10^{-7}$ or less.
 \begin{table}[H]
 \centering
-\caption{Worst block error found by the search, band rows alone and with Table~\ref{tab:cv-fhard}.}\label{tab:cv-hard}
+\caption{Worst pair error found by the search, band rows alone and with Table~\ref{tab:cv-fhard}.}\label{tab:cv-hard}
 \begin{tabular}{@{}lp{62mm}ll@{}}
 \toprule
 pair & weak shape & band rows & raised\\
@@ -1951,7 +1981,7 @@ wave & 4 directions & $3.1\cdot10^{-13}$\\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Far corpus and accuracy of the frozen far rules (block error); rules: Table~\ref{tab:cv-ffar}.}\label{tab:cv-ffacc}
+\caption{Far corpus and accuracy of the frozen far rules (pair error); rules: Table~\ref{tab:cv-ffar}.}\label{tab:cv-ffacc}
 \begin{tabular}{@{}lp{116mm}@{}}
 \toprule
 item & result\\
@@ -1972,7 +2002,7 @@ plane wave & 6 directions, against product rule $30\times30$: $\le1.5\cdot10^{-7
 \label{sec:cv-port}
 Entries differ from the planar entry (Table~\ref{tab:args}; Chapter~\ref{ch:api}) as in Table~\ref{tab:cv-entry}.
 \code{peakmom\_eval\_\allowbreak tested\_\allowbreak pair\_\allowbreak curved} (\code{pm\_curved.f90}; near potentials \code{pm\_cnear.f90}): same operators, blocks and identity terms. Planar scale:
-$\mathtt{zl}=-\ii k\,L$, $\mathtt{znl}=-\ii k\,nL$ (Table~\ref{tab:cv-ops}); \code{zk}, \code{znk} unchanged. A flat input ($\vc H=0$) returns the planar result (Table~\ref{tab:cv-fnear}).
+$\mathtt{zl}=-\ii k\,L$, $\mathtt{znl}=-\ii k\,nL$ (Table~\ref{tab:cv-ops}); \code{zk}, \code{znk} unchanged. A flat input ($\vc H=0$) returns the planar result (Table~\ref{tab:cv-checks}).
 Suites: \code{curved}, \code{curvedcb}, \code{crot}, \code{cnear} (\code{kernel/test/test\_<suite>.f90}); literals of \code{curved}: \code{test\_curved\_data.f90}.
 \begin{table}[H]
 \centering
@@ -1989,8 +2019,8 @@ Section~\ref{sec:cv-rot}\\
 tables & $\hat{\vc f}_a$ $(2,m,\mathtt{nbf})$ and $\hat\nabla\!\cdot\hat{\vc f}_a$ $(m,\mathtt{nbf})$ at the
 Lagrange nodes of degree $p$, Eq.~\eqref{eq:cv-piola}. Flat triangle: $\vc f=\vc J\hat{\vc f}/2A$,
 $\nabla\!\cdot\vc f=\hat\nabla\!\cdot\hat{\vc f}/2A$. \code{NXTABLES} does not use \code{dh}: C \code{NULL}, Python \code{(fh,)}, MATLAB \code{\{fh\}}\\
-\code{order} & 0: Table~\ref{tab:cv-orders}; $>0$: points per dimension, at most 32 (near: outer base
-order and remainder points; $Q$ fixed); $-1$: fast preset, Table~\ref{tab:cv-fast}\\
+\code{order} & 0: Table~\ref{tab:cv-orders}; $>0$: points per dimension, at most 32 (near: base
+order $n$ and remainder points; $Q$ fixed); $-1$: fast preset, Table~\ref{tab:cv-fast}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2021,7 +2051,7 @@ wrappers & Tables~\ref{tab:gate}, \ref{tab:argorder}\\
 \end{table}
 \begin{table}[H]
 \centering
-\caption{Checks of the curved entries (largest relative difference).}\label{tab:cv-fnear}
+\caption{Checks of the curved entries (largest relative difference).}\label{tab:cv-checks}
 \small
 \begin{tabular}{@{}lp{122mm}@{}}
 \toprule
@@ -2033,8 +2063,8 @@ against planar order 32; rotated source, five classes: $9\cdot10^{-12}$ (touchin
 potentials and plane-wave moments against the RWG sums of the planar entries: $10^{-6}$, $10^{-7}$\\
 reciprocity & \code{L}, \code{K} of $(T,T')$ against $(T',T)$: $10^{-6}$\\
 derivatives & $\nabla\Phi$, $\vc C$ against fourth-order differences of $\Phi$, $\vc A$: $10^{-6}$\\
-PIFA, size 0.1 & $Z_{in}=10.2209394237+8.8300063510\,\ii$; prototype $10.2209389260+8.8300062039\,\ii$;
-engine (Section~\ref{sec:pifa}): $10^{-13}$\\
+PIFA, size 0.1 & $Z_{in}=10.22093943+8.83000635\,\ii$; prototype $10.2209389260+8.8300062039\,\ii$;
+engine (Section~\ref{sec:pifa}): $10^{-12}$ (test bound $10^{-11}$)\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2136,20 +2166,22 @@ near & paraboloid sheets $z=c(x^2+y^2)$, source moved by $(0.3, 0.2)$ and the ga
 \label{sec:cv-results}
 Planar benchmark: Chapter~\ref{ch:bench}. Unit sphere, $ka=4.5$, level 1 (edge 0.55, curvature times edge 0.55) unless stated. EFIE: $\ii k\eta\,L\,I=-\langle\vc f,\vc E^{inc}\rangle$.
 MFIE: $(\tfrac12G+nK)\,I=-\langle\nrm\times\vc f,\vc H^{inc}\rangle$. CFIE:
-$\alpha\,$EFIE$\,+(1-\alpha)\,\eta\,$MFIE.
+$\alpha\,$EFIE$\,+(1-\alpha)\,\eta\,$MFIE. The EFIE here is $-\langle\vc f,\vc E\rangle=0$; the CFIE of the region model
+(Chapter~\ref{ch:solver}) adds $+\langle\vc f,\vc E\rangle$. Both have one solution on a closed surface; the mesh error differs
+(level 1, $p=1$: 1.3175 against 1.1383 in Table~\ref{tab:cv-mie}; $p=2$: 0.1072 against 0.1065).
 \begin{table}[H]
 \centering
-\caption{RCS against Mie, $e_{dB}$ of \eqref{eq:benchErr}. Curved: prototype (\code{run.py}), equal to the library entries at level 1 (EFIE $p=1,2,3$, MFIE $p=1$, CFIE $p=2$). Flat: library, Table~\ref{tab:benchbase}. No near pair (least $r$ 0.74).}\label{tab:cv-mie}\label{tab:cv-fmie}
+\caption{RCS against Mie, $e_{dB}$ of \eqref{eq:benchErr}. Curved: prototype (\code{run.py}), equal to the library entries at level 1 (EFIE, MFIE $p=1,2,3$, CFIE $p=2$); MFIE, level 2, $p=1$, 3: library. Flat: library, Table~\ref{tab:benchbase}. No near pair (least $r$ 0.74).}\label{tab:cv-mie}\label{tab:cv-fmie}
 \begin{tabular}{@{}rrrllll@{}}
 \toprule
 level & $p$ & $N$ & flat EFIE & curved EFIE & MFIE & CFIE\\
 \midrule
 1 & 1 & 120 & 1.3182 & 0.6593 & 2.8614 & 1.1383\\
-1 & 2 & 400 & 1.4134 & 0.0797 & 0.1296 & 0.1065\\
-1 & 3 & 840 & 1.3945 & 0.0287 & 0.0305 & ---\\
-2 & 1 & 480 & 0.3754 & 0.0404 & --- & ---\\
+1 & 2 & 400 & 1.4134 & 0.0797 & 0.1294 & 0.1065\\
+1 & 3 & 840 & 1.3945 & 0.0287 & 0.0306 & ---\\
+2 & 1 & 480 & 0.3754 & 0.0404 & 0.5705 & ---\\
 2 & 2 & 1600 & 0.3487 & 0.0031 & 0.0076 & 0.0051\\
-2 & 3 & 3360 & 0.3483 & 0.00165 & --- & ---\\
+2 & 3 & 3360 & 0.3483 & 0.00165 & 0.00169 & ---\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2280,7 +2312,7 @@ series & power balance, lossless limit: $1.8\cdot10^{-15}$\\
 \label{sec:cv-proto}
 Planar map: Chapter~\ref{ch:source}, Table~\ref{tab:src}.
 \code{benchmark/curved/}: Python (NumPy) prototype on quadratic triangles, outside the library and the C ABI. Slow, high-order reference: the Fortran test literals come from it
-(\code{kernel/test/gen/curved\_reference.py}); it runs the Mie, PIFA and accuracy studies. Its touching rule has no sinh maps. Tests: \code{make curved} (line coverage gate 95\,\%). Commands:
+(\code{kernel/test/gen/curved\_reference.py}); it runs the Mie, PIFA and accuracy studies. Its touching rule has no sinh maps, and its orders (\code{orders.py}) are its own, coarser than Table~\ref{tab:cv-orders}; \code{accuracy.py} reports their error and is no gate. Tests: \code{make curved} (line coverage gate 95\,\%). Commands:
 \code{python3 benchmark/curved/run.py 1 2 [MFIE]}, \code{python3 benchmark/curved/accuracy.py --p 1}; steps of
 the five classes: \code{docs/tutorial.html}.
 \begin{table}[H]
@@ -2331,10 +2363,10 @@ PIFA, Table~\ref{tab:cv-pifa}; mesh view; prototype orders & --- & \code{pifa.py
 \section{Measure}
 The error of a pair is
 \begin{equation}
-\varepsilon=\frac{\max|Z-Z^*|}{\max\big(\max|Z^*|,\;10^{-3}\max|L^*|\big)},
+\varepsilon=\frac{\max|Z-Z^*|}{\max|Z^*|},\label{eq:measure}
 \end{equation}
-the maxima over the entries of the blocks $L$, $nL$, $K$, $nK$: RWG for $p=1$, RT tables for $p=2$, 3. One weak block can
-be less accurate on its own scale (seen: $5\cdot10^{-6}$). The truth $Z^*$ (\code{gates/truth.py}) shares no code with the kernel and
+each maximum over all entries of the four blocks $L$, $nL$, $K$, $nK$ together: RWG for $p=1$, RT tables for $p=2$, 3. A block much
+smaller than the largest has fewer correct digits (seen: far $K$, $5\cdot10^{-6}$ of itself). The truth $Z^*$ (\code{gates/truth.py}) shares no code with the kernel and
 extracts no singularity (Table~\ref{tab:truth}). Order 32 is no truth: it takes the same routes, and a missing
 sinh centre or the remainder rule has the same error at every order.
 \begin{table}[H]
@@ -2435,7 +2467,7 @@ Outside the gated range, or for more than $10^{-6}$: compare two forced orders. 
 \draw (api)--(cmp); \draw (cmp)--(mom); \draw (api)--(cv); \draw (cv)--(co); \draw (co)--(cm); \draw (cm)--(cvn); \draw (cvn)--(cmp);
 \foreach \m in {tch,ner,pnt,ord} \draw (mom)--(\m);
 \draw (mom)--(pw); \draw (mom.east)-|(far.north);
-\draw (ner)--(sta); \draw (tch)--(qua); \draw (sta)--(qua); \draw (pw)--(qua); \draw (far)--(shp);
+\draw (ner)--(sta); \draw (tch)--(qua); \draw (sta)--(shp); \draw (pw)--(qua); \draw (far)--(shp);
 \draw (ord)--(geo); \draw (qua)--(fma); \draw (qua)--(tab); \draw (shp)--(knd); \draw (geo)--(knd);
 \end{scope}
 \end{tikzpicture}
@@ -2521,7 +2553,7 @@ Windows Intel & oneAPI prompt, in \code{kernel}: \code{cmake --preset release}, 
 from \code{PATH}; Ninja from \code{PATH}, else Visual Studio. MSVC-style options; Intel runtime static;
 \code{libiomp5md.dll} copied to \code{lib/}. No administrator rights\\
 VS Code & open \code{kernel}; kit \code{oneAPI ifx icx} or \code{MSYS2 UCRT64 gfortran gcc}
-(\code{kernel/.vscode}; MSYS2 in \code{C:/msys64}). The oneAPI kit runs \code{oneapi.bat}: oneAPI from
+(\code{kernel/.vscode}; MSYS2 in \code{C:/msys64}). Kits, not presets (a preset names no compiler); build folder \code{build/<build type>}. The oneAPI kit runs \code{oneapi.bat}: oneAPI from
 \code{ONEAPI\_ROOT}, \code{PATH} or the default folder; Visual Studio by \code{vswhere};
 \code{oneapi.bat check} prints OK or what is missing\\
 presets & \code{release} (default), \code{debug}, \code{coverage}; install prefix
@@ -2753,7 +2785,7 @@ passes the entries as function pointers, builds the surfaces and solves. Convent
 \begin{table}[H]
 \centering
 \caption{Engine rules.}\label{tab:enginerules}
-\begin{tabular}{@{}lp{118mm}@{}}
+\begin{tabular}{@{}lp{111mm}@{}}
 \toprule
 item & rule\\
 \midrule
@@ -2762,7 +2794,7 @@ solve & \code{solve(Z,b)}: LU in place of $Z$ (\code{zgetrf}, \code{zgetrs}); ev
 peak memory & $Z$ + 64\,MB; forms with row stripes (Section~\ref{sec:impedance}): $Z$ + 0.1 to 0.4\,GB, fixed in $N$ (Table~\ref{tab:enginecost})\\
 input & \code{ValueError}: array too small, wrong type or order, index out of range, flat surface without tables where \code{pw}, \code{far}, \code{near}, \code{point} need them. No point, no direction or no triangle: empty result\\
 status & \code{RuntimeError} with the largest status of the pairs (Table~\ref{tab:status}); 99: no memory\\
-threads & \code{engine.threads(n)}: engine and OpenBLAS threads (NumPy, SciPy wheels or system); $n=0$: \code{OMP\_NUM\_THREADS} if set, else all cores; each script prints both counts. A count given to one call (\code{nthreads}) holds for that call\\
+threads & \code{engine.threads(n)}: engine and OpenBLAS threads (NumPy, SciPy wheels or system); $n=0$: \code{OMP\_NUM\_THREADS} if set, else all cores; the scripts of \code{cli.py} print both counts. A count given to one call (\code{nthreads}) holds for that call\\
 OpenBLAS threads & $n$ in \code{solve} and in a \code{with engine.dense():} block (SVD, GMRES), 1 elsewhere: idle BLAS threads spin and slow other programs\\
 \bottomrule
 \end{tabular}
@@ -2845,7 +2877,7 @@ One type per face; the faces of a model may differ. The user owns \code{ie}: no 
 \begin{table}[H]
 \centering
 \caption{Face types.}\label{tab:types}
-\begin{tabular}{@{}llp{38mm}p{62mm}@{}}
+\begin{tabular}{@{}llp{38mm}p{61mm}@{}}
 \toprule
 type & \code{ie} (first: default) & placement & definition\\
 \midrule
@@ -2888,6 +2920,21 @@ type, law & placement & \code{ie} & current sets & rows (\code{ROWS})\\
 Closed Stack: + Eq.~\eqref{eq:npol} (opaque, shielding), Eq.~\eqref{eq:npsheet} (mean + sheet). Faces of one
 interface with labels (\code{Model.add(S, faces, label)}; \code{PEN}, EFIE metal, \code{PMC}): Section~\ref{sec:interface}.
 Not in \code{FORMS} yet: MFIE, CFIE on an opaque wall or on any sheet.
+\begin{table}[H]
+\centering
+\caption{Limits of the forms. The code gives no message for them.}\label{tab:formlimits}
+\begin{tabular}{@{}p{46mm}p{106mm}@{}}
+\toprule
+case & limit\\
+\midrule
+$p=1$, rows with $\hat{\vc n}\times\vc t$ (MFIE, CFIE, CPS) & one order lower than EFIE, PMCHWT (curved: 2.0 against 3.2 to 3.4). Use $p\ge2$: no loss\\
+closed film as a sheet in one region & a film that shields: the field behind it is wrong (incident and scattered field cancel); error inside, $t=0.01$: $1.6\cdot10^{-2}$ at $\sigma=100$\,S/m, 1.4 at 1000. The far field is right ($1.2\cdot10^{-3}$). Use two regions\\
+MFIE, CFIE film & absolute far error, constant in $c$: over the far field of a PEC sphere, CFIE $8.4\cdot10^{-3}$, $1.9\cdot10^{-3}$ (curved $p=1$, level 1, 2), $5\cdot10^{-5}$ ($p=2$, level 1). The far field of a thin film falls as $1/c$, so its relative error grows with $c$\\
+\code{PEN} faces, PS or CPS, in one interface with a mean + sheet film & take the PMCHWT rows\\
+PMC sheet that ends at $90^\circ$ on a dielectric surface & field $\sim\rho^{\nu-1}$ at the edge, $\tan^2(\nu\pi/2)=1/\varepsilon_r$ ($\varepsilon_r=2.5$: $\nu=0.36$). Grade the mesh to the edge\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{PS (Poincar\'e--Steklov) and CPS rows}
 \label{sec:ps}
@@ -2908,7 +2955,7 @@ modes. It is bounded for the outer region, so this region needs the combined row
 \begin{table}[H]
 \centering
 \caption{PS, CPS rules (\code{\_rows\_field}).}\label{tab:ps}
-\begin{tabular}{@{}lp{105mm}@{}}
+\begin{tabular}{@{}lp{92mm}@{}}
 \toprule
 item & rule\\
 \midrule
@@ -2933,13 +2980,14 @@ Why: region $r$ tested by $\mathrm E_r$ alone needs a $\vc J$ test function with
 In the far-field error $\sum_r\langle Y^\ast_r-W_r y_h,\gamma c_r\rangle$ ($c_r$: extinction field of $r$; $Y^\ast_r$: adjoint traces; $W_r$: row weights; $y_h$: any test vector) PMCHWT tests all traces of $c_r$. PS gets the untested ones from the Poincar\'e--Steklov map of the complement of $r$, singular at an edge of $r$. One PS face at a metal rim is complete, but its error is twice that of PMCHWT, so the rim takes Eq.~\eqref{eq:psmix} (Table~\ref{tab:psmix}).
 \begin{table}[H]
 \centering
-\caption{Sphere caps $0|1$, $0|2$ (\code{ie} of the column) and equator disc $1|2$; $\varepsilon_r=1,\,2.5,\,4$; flat $p=1$, $k_0=2$. Far-field error against PMCHWT, $p=2$, each triangle cut in 16 on the same polyhedron (octahedral level 1; test meshes cut in 4, $N=544$ to 560). One-region rows: PS rows on the caps without Eq.~\eqref{eq:psmix}. Test \code{Junction.test\_mix}: PS, CPS caps against PMCHWT caps $10^{-10}$ for each disc.}\label{tab:psmix}
+\caption{Sphere caps $0|1$, $0|2$ (\code{ie} of the column) and equator disc $1|2$; $\varepsilon_r=1,\,2.5,\,4$; flat $p=1$, $k_0=2$. Far-field error against PMCHWT, $p=2$, each triangle cut in 16 on the same polyhedron (octahedral level 1; test meshes cut in 4, $N=544$ to 560). One-region: PS rows without Eq.~\eqref{eq:psmix}, caps $0|r$ or $r|0$; the value 0.40 (PMC) does not change with the mesh. Test \code{Junction.test\_mix}: PS, CPS caps against PMCHWT caps $10^{-10}$ for each disc.}\label{tab:psmix}
+\small
 \begin{tabular}{@{}lllll@{}}
 \toprule
-disc & PMCHWT & one-region rows, caps $0|r$ & caps $r|0$ & PS, CPS (code)\\
+disc & PMCHWT & one-region, $0|r$ & one-region, $r|0$ & PS, CPS (code)\\
 \midrule
 PEC & $3.5\times10^{-2}$ & $7.4\times10^{-2}$ & $1.7\times10^{-1}$ & $3.5\times10^{-2}$\\
-PMC & $7.1\times10^{-2}$ & $4.0\times10^{-1}$ (no change with the mesh) & $1.8\times10^{-1}$ & $7.1\times10^{-2}$\\
+PMC & $7.1\times10^{-2}$ & $4.0\times10^{-1}$ & $1.8\times10^{-1}$ & $7.1\times10^{-2}$\\
 PEN (three dielectric regions) & $7.7\times10^{-3}$ & $1.0\times10^{-2}$ & $2.4\times10^{-2}$ & $7.7\times10^{-3}$\\
 \bottomrule
 \end{tabular}
@@ -2968,9 +3016,9 @@ $A$, $D$ scale the region-$b$ columns; the $\hat{\vc n}\times$ terms are project
 case & result\\
 \midrule
 PS against PMCHWT far field, sphere $\varepsilon_r=4$, $k_0a=1.3$, curved $p=2$ & icosphere 1: $1.1\times10^{-5}$; icosphere 2: $5.2\times10^{-7}$ (series error of PMCHWT)\\
-resonance: PS singular at the PEC cavity values of region $b$ with $k_a$; first $k_0a=2.744$ & sweep $2.50$--$3.00$, icosphere 1, $p=2$, $N=800$: cond PS peak $7.4\times10^{3}$ at $2.75$ (off peak $4.3\times10^{2}$--$5.4\times10^{2}$); CPS ($\alpha=0.5$) $1.5\times10^{2}$--$2.5\times10^{2}$, no peak; PMCHWT $2.8\times10^{2}$--$3.9\times10^{2}$\\
+resonance: PS is singular at the PEC cavity values with $k_a$ if the complement of $a$ has a bounded part, and at the PMC cavity values with $k_b$ if the complement of $b$ has one; first here: $k_0a=2.744$ & sweep $2.50$--$3.00$, icosphere 1, $p=2$, $N=800$: cond PS peak $7.4\times10^{3}$ at $2.75$ (off peak $4.3\times10^{2}$--$5.4\times10^{2}$); CPS ($\alpha=0.5$) $1.5\times10^{2}$--$2.5\times10^{2}$, no peak; PMCHWT $2.8\times10^{2}$--$3.9\times10^{2}$\\
 CPS, normal inward against outward, $k_0a=2.7475$, $p=2$, icosphere 1 & far field equal to $<10^{-4}$. With the combined row in the inner region: cond $1.3\times10^{4}$ (outer: $2.8\times10^{2}$), far error $1.5\times10^{-2}$ ($9.5\times10^{-3}$)\\
-film against sheet series, unit sphere, $k_0=1.3$, $\varepsilon_r=4$, $t=0.03$, air inside, icosphere 2, $p=2$ & PS $9.0\times10^{-5}$ (cond $2\times10^{4}$); CFIE film form $1.7\times10^{-4}$ ($4\times10^{4}$); PS has 2 unknowns per edge, the film forms 4\\
+film against sheet series, unit sphere, $k_0=1.3$, $\varepsilon_r=4$, $t=0.03$, air inside, icosphere 2, $p=2$ & PS $9.0\times10^{-5}$; CFIE film $1.7\times10^{-4}$; cond (2-norm) $8.1\times10^{3}$, $4.3\times10^{3}$. Unknowns per edge: PS and CFIE film 2, EFIE film 4\\
 inset patch, gap port, $k=0.195$/mm, $Y_{\rm in}$ (mS) & PS, CPS = the 4$\times$4 value (metal rim, Eq.~\eqref{eq:psmix})\\
 shielding film ($t=0.01$, inside $\varepsilon_r=2$): $\sigma=30$ S/m; $\ge100$ S/m & region-$b$ fields $1.3\times10^{-2}$; refused ($|D|=4.2$ at 100 S/m)\\
 \bottomrule
@@ -3035,7 +3083,7 @@ $H_r^X$: the $X$ halves with a side ($\sigma\ne0$) in $r$. Junction functions: a
 space (exact rational elimination), $p$ per basis vector (Gauss point $q$ along the global edge direction),
 numbered after all sets. Parts of one GIBC face (one law, \code{ie}, side regions, normal side; no labels) that meet at an edge of
 two triangles are one surface for the sets (\code{\_joined}): the cut is no junction, and the union shows if a Stack is closed. \code{Model.parts}, \code{Feed} masks and \code{Gap} parts do not change.
-Parts with opposite normals are refused for a mean + sheet film and for a closed Stack. A set triangle gets an extra slot row if its slot is taken. Vertices merged across parts get one coordinate before the fill (\code{Model.build}): the kernel finds touching pairs by equal vertex coordinates; a $10^{-16}$ gap sends a touching pair to the near route, which refuses curved points on the source triangle (status 2). Dielectric edge of $N\ge3$ regions: one J and one M function, not $N-1$; the flux of a face current across the edge is $\pm H_t$ ($\vc M$: $\mp E_t$), the field along the edge, one value in all regions. IBC, GIBC rim rules: table. Curved: one mid node per edge (Section~\ref{sec:stl}).
+Parts with opposite normals are refused for a mean + sheet film and for a closed Stack. A set triangle gets an extra slot row if its slot is taken. Vertices merged across parts get one coordinate before the fill (\code{Model.build}): the kernel finds touching pairs by equal vertex coordinates; a $10^{-16}$ gap sends a touching pair to the near route, which refuses curved points on the source triangle (status 2). Dielectric edge of $N\ge3$ regions: one J and one M function, not $N-1$, if each region has one wedge at the edge (two bodies that touch at an edge, regions $0|1|0|1$: 3 of each, a larger valid space); the flux of a face current across the edge is $\pm H_t$ ($\vc M$: $\mp E_t$), the field along the edge, one value in all regions. IBC, GIBC rim rules: table. Curved: one mid node per edge (Section~\ref{sec:stl}).
 
 Rows of a junction function (\code{\_jrows}). The kernel moves the gradient of the potential to the test function; a half $h$ tested alone leaves the line term $\tfrac{s_h}{\ell}\int_e\Phi_r\,dl$. With the weight $w_{r,h}$ of the row of region $r$ on half $h$, the line terms of one function are
 \begin{equation}
@@ -3132,8 +3180,8 @@ $z\to z^\gamma$ on the sphere, same $N$. Test \code{Junction.test\_gibc\_rim}.}\
 \toprule
 check & result\\
 \midrule
-$Z_s=10^{-6}i$ against the PEC face & $5\cdot10^{-9}$\\
-law as $\mathrm{diag}(Z_s,Z_s)$, shielding form & bitwise equal\\
+$Z_s=10^{-6}i$ against the PEC face & about $10^{-8}$\\
+law as $\mathrm{diag}(Z_s,Z_s)$, shielding form & equal to rounding\\
 the same law, mean + sheet form (other unknowns, symmetric rows): far difference & $50+50i$: $1.8\cdot10^{-2}$ / $1.2\cdot10^{-2}$ / $5.0\cdot10^{-3}$; $10i$: $4.8\cdot10^{-2}$ / $1.9\cdot10^{-2}$ / $1.6\cdot10^{-2}$\\
 far field against the PEC face, $10i$ ($\ell=0.013$) & 0.11 / 0.13 / 0.15 (layer not resolved)\\
 own convergence, level 1, 2 against 3, $10i$ & $5.0\cdot10^{-2}$, $2.6\cdot10^{-2}$ (mean + sheet $9.3\cdot10^{-2}$, $4.4\cdot10^{-2}$; PEC $2.5\cdot10^{-2}$, $8.1\cdot10^{-3}$)\\
@@ -3146,7 +3194,7 @@ reciprocity error with no rim (GIBC wall), levels 1 / 2, $10i$ & $3.4\cdot10^{-5
 \centering
 \caption{Sets of an interface. Side currents (normal into the region): on PEN $\vc J_a=-\vc J_b=\bar{\vc J}$; on
 metal $\vc J_a=\vc J_1$, $\vc J_b=\vc J_2$, plus the rim functions of $\bar{\vc J}$; the dual for $\vc M$.}\label{tab:interface}
-\begin{tabular}{@{}llll@{}}
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{30mm}>{\raggedright\arraybackslash}p{40mm}@{}}
 \toprule
 set & triangles & $\sigma_a,\sigma_b$ & rows\\
 \midrule
@@ -3175,7 +3223,7 @@ sheet $\vc J_s$, $\vc M_s$ & GIBC film ($c\ge1$) inner edges & $\tfrac12,\tfrac1
 EFIE faces: IBC as RT $\vc M$ sets with the Gram rows of Eq.~\eqref{eq:ifimp}, GIBC by Eq.~\eqref{eq:select}. CFIE, MFIE faces: $\vc m$ by the RT projection
 (Eq.~\eqref{eq:ibcP}); own side adds $w_1\tau_a$ to $i_{4K}$ ($\vc E_t=\tau\hat{\vc n}\times\vc M$); a GIBC set enters the
 other region with $\sigma=0$ (columns only).
-Open sheet (both sides in one region; \code{Model.\_sheet}): RT unknowns $\vc J=\vc J_a+\vc J_b$ and
+Open sheet (both sides in one region; \code{Model.\_f\_map}, rows \code{\_rows\_sheet}): RT unknowns $\vc J=\vc J_a+\vc J_b$ and
 $\vc M=-\hat{\vc n}\times(\vc E_a-\vc E_b)$; side currents $\vc J_a=\hat{\vc n}\times\vc H_a$ (definition),
 $\vc J_b=\vc J-\vc J_a$, and $\vc E_b=\vc E_a-\hat{\vc n}\times\vc M$. Fields on side $a$ are limits: each $K$
 term carries its half jump on $i_{4K}$.
@@ -3246,9 +3294,11 @@ flat $p=1$ IBC CFIE 2.8\,s (PEC 1.5\,s); curved $p=2$ 44.5\,s (PEC 27.5\,s).
 GIBC film in an interface or EFIE GIBC face: two forms, one per face, chosen by the size of the impedance
 (\code{\_sheetform}, threshold \code{CSHEET}):
 \begin{equation}
-z_e=\tfrac14(Z_{11}+Z_{12}+Z_{21}+Z_{22}),\quad z_o=Z_{11}+Z_{22}-Z_{12}-Z_{21},\quad
+\begin{gathered}
+z_e=\tfrac14(Z_{11}+Z_{12}+Z_{21}+Z_{22}),\qquad z_o=Z_{11}+Z_{22}-Z_{12}-Z_{21},\\
 c=\max(|z_e|,|z_o|)/\eta_0:\quad
 \begin{cases}c<1&\text{shielding form}\\ c\ge1&\text{mean + sheet form}\end{cases}
+\end{gathered}
 \label{eq:select}
 \end{equation}
 $z_e$: mean $\vc E$ per $\vc J_s$; $z_o$: jump of $\vc E$ per $\bar{\vc J}$ (symmetric film: $\bar{\vc M}=-z_e\hat{\vc n}\times\vc J_s$,
@@ -3352,7 +3402,7 @@ $\delta\vc H_{a,b}$: the dual ($\vc m$, line voltage of unit $\vc m_a$, $\vc m_b
 $S_{ab}=-t/6\varepsilon$. The weight matrix is symmetric: the term is reciprocal, also for a lossy de-embedded film
 (reciprocity $10^{-4}$; with all of $\delta\vc E$ on side $a$: 0.9--10). Opaque law (back): the line ends in $\eta_b$ (PEC: 0), each side
 sees its own stack: $S_{aa}$ and the dual with this $I_a$, $S_{ab}=0$; bare metal: 0. Thin coat on PEC: $I_a\approx1$, $S_{aa}\approx\sum t_l/\varepsilon_l$; not for a foil on a
-spacer (0.14 against $1.5\cdot10^{-3}$, Table~\ref{tab:npol}). Rows, side $s$: $\vc E_s-\delta\vc E_s=Z_{s1}(\vc J_a-\hat{\vc n}\times\delta\vc H_a)+Z_{s2}(\vc J_b-\hat{\vc n}\times\delta\vc H_b)$;
+spacer (0.14 against $1.5\cdot10^{-3}$, Table~\ref{tab:npol}). Rows, side $s$: $\vc E_s-\delta\vc E_s=Z_{s1}(\vc J_a-\hat{\vc n}\times\delta\vc H_a)+Z_{s2}(\vc J_b+\hat{\vc n}\times\delta\vc H_b)$;
 $D=\langle\nabla\cdot\vc t,\nabla\cdot\vc f\rangle$, and
 $\langle\vc t,\hat{\vc n}\times\nabla_t\psi\rangle$ by the RT projection $XG^{-1}$ (Eq.~\eqref{eq:ibcP}). EFIE faces as
 interfaces; opaque: $Z_{ab}=0$. CFIE, MFIE, PS faces have no such term: a warning (error 0.08 to 0.2, column TL of Table~\ref{tab:npol}; use EFIE). GIBC (open sheet and film, Eqs.~\eqref{eq:gstc}, \eqref{eq:msheet}): the side currents
@@ -3365,8 +3415,8 @@ come from the mean fields $\bar{\vc E}$, $\bar{\vc H}$ (mean of the two side lim
 \end{gathered}
 \label{eq:npsheet}
 \end{equation}
-with $\delta\vc E_{a,b}$, $\delta\vc H_{a,b}$ of Eq.~\eqref{eq:npol} ($\delta\vc E_b$, $\delta\vc H_b$ along the side-$b$ normal: sign $-1$) and
-$\delta\vc E=\delta\vc E_a+\delta\vc E_b$, $\delta\vc H=\delta\vc H_a+\delta\vc H_b$. $\hat{\vc n}\times\bar{\vc H}$, $\hat{\vc n}\times\bar{\vc E}$: RT projection
+with $\delta\vc E_{a,b}$, $\delta\vc H_{a,b}$ of Eq.~\eqref{eq:npol} (one frame for both sides, $\hat{\vc n}$ into $a$) and
+$\delta\vc E=\delta\vc E_a-\delta\vc E_b$, $\delta\vc H=\delta\vc H_a-\delta\vc H_b$. $\hat{\vc n}\times\bar{\vc H}$, $\hat{\vc n}\times\bar{\vc E}$: RT projection
 $G^{-1}\langle\hat{\vc n}\times\vc t,\cdot\rangle$ ($nK$, $nL$ without jump; the missing scalar part of $nL$ is a surface
 curl, no divergence); one more stripe in the same fill (Row stripes). Incident part by quadrature (\code{\_divn}; a triangle nearer to a dipole than its size
 is cut in four until each part is farther than that, \code{\_graded}: $<10^{-7}$ down to 0.01 of an edge; the triangle tables are kept per build): $\nabla\cdot(\hat{\vc n}\times\vc H_i)=ikE_{n,i}/\eta$, $\nabla\cdot(\hat{\vc n}\times\vc E_i)=-ik\eta H_{n,i}$. No division by $\Delta$ (small for a thin film).
@@ -3380,6 +3430,7 @@ $G^{-1}$ cached per build.
 3D PMCHWT model (film as a penetrable region: outer cap, inner cap at $1-t$, ring at $z=0$; three-region rim junction): near
 $\vc E$ at $r=1.6$, flat $p=2$, octasphere level $L$, $k_0=1$ (\code{mom\_core/rim.py}). Shielding / mean + sheet; bold:
 the form of Eq.~\eqref{eq:select}.}\label{tab:rim}
+\small\setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lllll@{}}
 \toprule
 film & $c$ & $L=1$ & $L=2$ & $L=3$\\
@@ -3462,7 +3513,7 @@ case & level 1 & level 2 & level 3\\
 \midrule
 IBC, $Z_s=150-150i\,\Omega$ & $1.5\times10^{-3}$ & $9.2\times10^{-5}$ & --\\
 GIBC, shell $\sigma=100$, $t=0.01$ (sheet series) & $1.2\times10^{-3}$ & $8.0\times10^{-5}$ & --\\
-GIBC face, coat $\varepsilon_r=2+0.2i$, $t=0.05$ (exact shell) & $3.8\times10^{-2}$ & $4.0\times10^{-2}$ & --\\
+GIBC face, coat $\varepsilon_r=2+0.2i$, $t=0.05$ (exact shell) & $6.9\times10^{-3}$ & $9.2\times10^{-3}$ & --\\
 IBC face, same coat on PEC (exact) & $3.0\times10^{-3}$ & $3.5\times10^{-3}$ & --\\
 open sheet, $Z=200$ & $1.3\times10^{-3}$ & $8.1\times10^{-5}$ & --\\
 open sheet, Stack $(6,2,0,0.08)$, $(1,1,300,0.004)$ & $1.2\times10^{-3}$ & $8.0\times10^{-5}$ & --\\
@@ -3503,8 +3554,10 @@ class & rows & \code{fields}; \code{far} & check\\
 is a \code{Field}. A \code{Dipole} with \code{region=None} takes its region from its points
 (\code{Model.region}): winding number of the boundary of each region $r$, normals out of $r$,
 \begin{equation}
-w_r(\vc x)=\frac{1}{4\pi}\sum_T s_r(T)\,\Omega_T(\vc x),\qquad s_r=[T^-=r]-[T^+=r],\qquad
+\begin{gathered}
+w_r(\vc x)=\frac{1}{4\pi}\sum_T s_r(T)\,\Omega_T(\vc x),\qquad s_r=[T^-=r]-[T^+=r],\\
 \tan\frac{\Omega_T}{2}=\frac{\vc a\cdot(\vc b\times\vc c)}{abc+(\vc a\cdot\vc b)c+(\vc b\cdot\vc c)a+(\vc c\cdot\vc a)b},
+\end{gathered}
 \label{eq:winding}
 \end{equation}
 $\vc a$, $\vc b$, $\vc c$: vertices of $T$ minus $\vc x$. $\vc x$ is in $r$ if $w_r=1$ (bounded $r$, signed volume
@@ -3560,7 +3613,11 @@ rule holds, and its limit is that of the curved mesh. Port:
 $I=-\int_c\hat{\boldsymbol\nu}\cdot\sum_X\sum_r\sigma_X(r)\vc J_X\,dl$ ($\vc J_1+\vc J_2$; film: $\vc J_s$), $Z_{in}=V/I$. \code{far} and
 \code{fields} add the line current (the gap in their sources).
 The two forms give different gap currents at $Z\to0$ (Table~\ref{tab:gapform}, mean + sheet forced): both radiate the
-same power and both converge. Metal ($c<1$, copper) takes the shielding form, so its gap equals the PEC gap at $Z\to0$.
+same power. Metal ($c<1$, copper) takes the shielding form, so its gap equals the PEC gap at $Z\to0$.
+The cut must go from rim to rim of the metal. If an end is inside the metal, $Y$ has no limit: $\Im Y\sim1/h$, and on a resistive film
+$\Re Y\sim\ln(1/h)$. So the cap of Table~\ref{tab:gapform} (one inner edge) compares the two forms on one mesh only; the cut of the
+patch goes across the strip. On a film the \code{Gap} loss uses the projected $\vc M$: the error against \code{Feed} falls
+with $h$ (rim to rim, $100\,\Omega$, shielding form, levels 1 to 3: 8, 5, 2\,\%).
 Test \code{model\_ports}: curved gap (PEC cap, cut on a cap edge): mid nodes on the chords equal flat ($10^{-7}$);
 $Y_{in}$ linear in the curvature towards flat; own-point rule converged ($10^{-8}$); cuts of 1 to 4 edges round a vertex
 equal the \code{Feed} ($10^{-10}$); a cut on a metal edge (Table~\ref{tab:gapfold}).
@@ -3580,7 +3637,7 @@ $120^\circ$ & 0.994 / 0.983 & 0.835 / 1.138\\
 \begin{table}[H]
 \centering
 \caption{Gap on PEC (side currents) and on a GIBC film $Z=10^{-6}\,\mathbf 1$ in the mean + sheet form (\code{CSHEET} $=0$). Cap: $z>0$ of an
-octahedral sphere level 2, $\varepsilon_r=2.5$ inside, $k_0=1$, one-edge cut at the pole, flat $p=3$; patch:
+octahedral sphere level 2, $\varepsilon_r=2.5$ inside, $k_0=1$, one-edge cut at the pole (an inner cut: no limit for finer meshes), flat $p=3$; patch:
 Section~\ref{sec:patch}.}\label{tab:gapform}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -3873,7 +3930,7 @@ rows & \code{plane theta\_deg re\_F im\_F re\_F\_mie im\_F\_mie}; plane 0: E, 1:
 \centering
 \caption{Baseline.}\label{tab:benchbase}
 Setting: $ka=4.5$, LU, 1 thread, AVX2 + FMA, gfortran 13.3, Xeon 2.3\,GHz, commit 576d633. Fill, solve
-[s]; $\mu$s per pair of \code{L|nK}; $e_{dB}$, $e_J$ of \eqref{eq:benchErr} ($e_J$: \code{L|nK}).
+[s]; $\mu$s per pair of \code{L|nK}; $e_{dB}$, $e_J$ of \eqref{eq:benchErr} ($e_J$: \code{L|nK}).\par\smallskip
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}rrrrrrrrrrrr@{}}
 \toprule
@@ -3923,7 +3980,7 @@ stays above $10^{-6}$, \code{fields} warns, and \code{layered.py} leaves these p
 \caption{Layered sphere, default case.}\label{tab:layered}\label{tab:layeredgmsh}
 Setting (\code{python3 layered.py}): $k_0=2$, layer $r=1$, $\varepsilon_r=2.5$; PEC core $r=0.6$, CFIE
 $\alpha=0.5$; plane wave $\hat{\vc z}$ and electric dipole $\hat{\vc z}$ at $\rho=0.8$; 4 threads. Far: relative L2
-error; near: $\max|\Delta\vc E|/\max|\vc E|$ at probes in each region.
+error; near: $\max|\Delta\vc E|/\max|\vc E|$ at probes in each region.\par\smallskip
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
 mesh & level, $n$ & $N$ & far & near & fill [s]\\
@@ -3960,11 +4017,11 @@ GIBC two-port wall, EFIE, MFIE, CFIE, against the series ($1.0$ to $1.3\cdot10^{
 open PMC sheet = dual of the PEC sheet ($\hat{\vc r}\times\vc F_{PMC}=\vc F_{PEC}$, $10^{-12}$). Class \code{Junction}: Table~\ref{tab:metaljunc}, bounds 1.1 to 1.5 times the measured values. The series inverts by Gauss-Jordan without an absolute pivot test: a thin
 lossy film gives pivots far below 1 with full relative accuracy (\code{mp.inverse} fails at $n=47$).
 
-Specs of Table~\ref{tab:layeredimp} (plane wave): \code{coated.json} (Section~\ref{sec:cv-coated}); \code{ibc.json}
+Specs of Table~\ref{tab:layeredimp}: \code{coated.json} (dipole in the film, Section~\ref{sec:cv-coated}); plane wave: \code{ibc.json}
 ($k_0=1.3$, $r=1$, $Z_s=150-150i$); \code{gibc.json} (sheet, Stack $\sigma=100$, $t=0.01$). Far error only.
 \begin{table}[H]
 \centering
-\caption{Coated, IBC, GIBC: icosphere level $\ell$ against gmsh $n$; far error, CFIE.}\label{tab:layeredimp}
+\caption{Coated, IBC, GIBC: icosphere level $\ell$ against gmsh $n$; far error. Coated: PMCHWT; IBC: CFIE; GIBC: EFIE.}\label{tab:layeredimp}
 \begin{tabular}{@{}llrrlrr@{}}
 \toprule
 spec & mesh & $\ell$ & $N$ & far & $n$, $N$ (gmsh) & far (gmsh)\\
@@ -3973,8 +4030,8 @@ coated & flat, $p=1$ & 3 & 7\,680 & $7.1\cdot10^{-3}$ & 10, 14\,874 & $8.4\cdot1
 coated & curved, $p=2$ & 2 & 6\,400 & $4.2\cdot10^{-3}$ & 5, 13\,040 & $1.1\cdot10^{-3}$\\
 IBC & flat, $p=1$ & 3 & 1\,920 & $6.3\cdot10^{-3}$ & 28, 1\,551 & $8.3\cdot10^{-3}$\\
 IBC & curved, $p=2$ & 1 & 400 & $1.5\cdot10^{-3}$ & 6, 250 & $4.8\cdot10^{-3}$\\
-GIBC & flat, $p=1$ & 3 & 3\,840 & $4.1\cdot10^{-3}$ & 28, 3\,102 & $5.2\cdot10^{-3}$\\
-GIBC & curved, $p=2$ & 1 & 800 & $1.0\cdot10^{-3}$ & 6, 500 & $3.2\cdot10^{-3}$\\
+GIBC & flat, $p=1$ & 3 & 7\,680 & $4.1\cdot10^{-3}$ & 28, 6\,204 & $5.2\cdot10^{-3}$\\
+GIBC & curved, $p=2$ & 1 & 1\,600 & $1.0\cdot10^{-3}$ & 6, 1\,040 & $3.2\cdot10^{-3}$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -4116,7 +4173,7 @@ size & $N$ & $Z_{in}$ [$\Omega$] & $N$ & $Z_{in}$ [$\Omega$] & $N$ & $Z_{in}$ [$
 \bottomrule
 \end{tabular}
 \end{table}
-Test \code{pifa} (\code{test\_conformal.py}), regression: $Z_{in}$ at size 0.1 against the prototype
+Test \code{pifa}, regression: $Z_{in}$ at size 0.1 against the prototype
 (\code{benchmark/curved/}\allowbreak\code{pifa.py}): curved $10^{-11}$; flat $10^{-7}$ (planar against curved entries with
 flat mid nodes); power check $10^{-8}$; threads bitwise.
 
@@ -4138,7 +4195,7 @@ Reference values are $e^{+j\omega t}$, conjugated here.
 \caption{Patch, $k_0=0.195$/mm (9.30\,GHz).}\label{tab:patch}
 Setting: \code{-{}-cell 1,0.75,0.6,0.5,0.4}, 4 threads, LU in place (0.4\,mm: 9.9\,GB); cell in mm. Reference: system T,
 copper $\sigma=5.8\cdot10^7$\,S/m (loss 0.008 of $P_{in}$). Power over $P_{in}$. Limit: first-order line through the
-3 finest meshes; all 5: $19.15-15.41\,\ii$.
+3 finest meshes; all 5: $19.15-15.41\,\ii$.\par\smallskip
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrlllrrrr@{}}
 \toprule
@@ -4157,7 +4214,7 @@ limit & & $18.19-15.26\,\ii$ & $18.97-15.11\,\ii$ & & & & & \\
 \centering
 \caption{Copper $t=35\,\mu$m (GIBC, $c=2\cdot10^{-4}$: shielding form) against PEC.}\label{tab:patchcu}
 Setting: $k_0=0.195$/mm. Copper = bare copper IBC to $10^{-12}$. Mean + sheet form at $Z\to0$, 1\,mm: $15.54-13.87\,\ii$
-(Table~\ref{tab:gapform}). Copper loss: drop of $P_{rad}+P_{sub}$ from PEC.
+(Table~\ref{tab:gapform}). Copper loss: drop of $P_{rad}+P_{sub}$ from PEC.\par\smallskip
 \begin{tabular}{@{}llll@{}}
 \toprule
 cell & PEC & copper & reference\\
@@ -4171,7 +4228,7 @@ loss (1) & -- & 0.008 & 0.008\\
 \begin{table}[H]
 \centering
 \caption{Patch sweep: $G=\Re Y_{in}$ [mS].}\label{tab:patchsweep}
-Setting: \code{-{}-k 0.185,... -{}-no-power}; reference: system T. Cells 0.75, 0.6\,mm lie between the 1 and 0.5\,mm rows.
+Setting: \code{-{}-k 0.185,... -{}-no-power}; reference: system T. Cells 0.75, 0.6\,mm lie between the 1 and 0.5\,mm rows.\par\smallskip
 \begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
 $k_0$ [1/mm] & 0.185 & 0.19 & 0.1925 & 0.195 & 0.1975 & 0.2 & 0.205\\
@@ -4307,7 +4364,7 @@ reaches the 3-point band.
 \centering
 \caption{Fast preset against frozen.}\label{tab:ladderres}
 Setting: level 3, $p=1$, $ka=4.5$, 1 thread. Entry error $\max|Z-Z^*|/\max|Z^*|$, $Z^*$ frozen (levels 1, 2 with order 32:
-same magnitude). $e_{dB}$, $e_F$ of \eqref{eq:benchErr}.
+same magnitude). $e_{dB}$, $e_F$ of \eqref{eq:benchErr}.\par\smallskip
 \begin{tabular}{@{}llrrrr@{}}
 \toprule
 mode & orders & $\mu$s per pair & entry error & $e_{dB}$ & $e_F$\\
@@ -4325,7 +4382,7 @@ mode & orders & $\mu$s per pair & entry error & $e_{dB}$ & $e_F$\\
 \centering
 \caption{Fast preset under stress.}\label{tab:faststress}
 Setting: 1 thread; plate times of release 1.0.0. Entry error against order 32 (plates) or frozen (sphere); RCS: RMS dB of the fast far field against
-frozen (sphere) or order 32 (plates).
+frozen (sphere) or order 32 (plates).\par\smallskip
 \begin{tabular}{@{}p{70mm}rrrr@{}}
 \toprule
 case & \multicolumn{2}{c}{$\mu$s per pair} & entry & RCS\\
