@@ -28,7 +28,7 @@
   uses: [orders.kd_band]
   tests: [test.accuracy, test.convergence]
   val: {outer_p1: [10, 10, 10, 12, 12, 12], outer_p2: [14, 14, 14, 14, 12, 12], outer_p3: [16, 16, 16, 16, 16, 16],
-    close_or_edge_min: [12, 12, 16], r_close: 0.01, remainder_p1: [6, 8, 10, 20, 32, 4 x 26]}
+    close_or_edge_min: [12, 12, 16], r_close: 0.01, remainder_p1: [6, 8, 10, 20, 34, 4 x 26]}
 - id: orders.far
   is: far degree by kd band, r row (edges 0.35, 0.5, 0.75, 1, 1.5, 3) and p; far edges own row
   doc: [tab:band]

@@ -45,7 +45,7 @@ module pm_orders
        frz_vertex(3) = [10, 12, 14], add_sharp = 4, add_edge(3) = [0, 4, 4]
   real(dp), parameter :: sharp_h = 0.29_dp, sharp_cos = 0.87_dp
   real(dp), parameter :: frz_kd(5) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 16.0_dp]
-  integer, parameter :: frz_rem(6, 3) = reshape([6, 8, 10, 20, 32, 66, &
+  integer, parameter :: frz_rem(6, 3) = reshape([6, 8, 10, 20, 34, 66, &
        10, 12, 14, 21, 36, 70, 14, 16, 18, 25, 66, 74], [6, 3])
   real(dp), parameter :: frz_r(6) = [0.35_dp, 0.5_dp, 0.75_dp, 1.0_dp, 1.5_dp, 3.0_dp]
   integer, parameter :: frz_far(6, 7, 3) = reshape([ &

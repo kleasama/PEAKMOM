@@ -441,7 +441,7 @@ contains
 
 
 !=========================================================================================
-! A and C of a near pair of diameter 1 at k = 24, within 1e-7 of the sum over the 4
+! Moments of a near pair of diameter 1 at k = 24, within 1e-7 of the sum over the 4
 ! congruent sub-triangles of T': |k| diam half as large, another remainder rule.
 
   subroutine near_split()
@@ -462,8 +462,8 @@ contains
 
 
 !=========================================================================================
-! A and C of t, v (default orders, p = 1) within tol of the sum over the 4 congruent
-! sub-triangles of T' = v.
+! A, B and C of t, v (default orders, p = 1) within tol of the sum over the 4
+! congruent sub-triangles of T' = v.
 
   subroutine sub_sum(t, v, k, tol, what)
     implicit none
@@ -480,20 +480,25 @@ contains
          0, 0, 2, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0, 2, 0, 1, 1, 1, 0, 1, 1, 1, 0], &
          [3, 3, 4])
     complex(c_double_complex) :: x(10, 10, 8), y(10, 10, 8)
-    complex(dp) :: a(3, 3), c(3, 3)
-    integer :: i, st, st2
+    complex(dp) :: a(3, 3, 5)
+    real(dp) :: e(3)
+    integer :: i, l, st, st2
 
-    call moments(t, v, 1, k, 5, 0, x, st)
+    call moments(t, v, 1, k, 7, 0, x, st)
     a = 0
-    c = 0
     do i = 1, 4
-      call moments(t, [matmul(tri(v), b(:, :, i))], 1, k, 5, 0, y, st2)
+      call moments(t, [matmul(tri(v), b(:, :, i))], 1, k, 7, 0, y, st2)
       st = st + st2
-      a = a + matmul(y(1:3, 1:3, 1), transpose(b(:, :, i)))
-      c = c + matmul(y(1:3, 1:3, 5), transpose(b(:, :, i)))
+      do l = 1, 5
+        a(:, :, l) = a(:, :, l) + matmul(y(1:3, 1:3, l), transpose(b(:, :, i)))
+      end do
     end do
-    call check_lt([abs(a - x(1:3, 1:3, 1)), abs(c - x(1:3, 1:3, 5))/abs(k)], &
-         tol*maxval(abs(a)), what, st)
+    do l = 1, 3
+      e(l) = maxval(abs(a(:, :, fam(1, l):fam(2, l)) - &
+           x(1:3, 1:3, fam(1, l):fam(2, l))))/ &
+           maxval(abs(a(:, :, fam(1, l):fam(2, l))))
+    end do
+    call check_lt(e, tol, what, st)
 
 ! Finished
     return
@@ -501,10 +506,10 @@ contains
 
 
 !=========================================================================================
-! Two near rows at their worst pairs.  p = 2, slim T beside a small T', |k| diam 1: outer
+! Near rows at their worst pairs.  p = 2, slim T beside a small T', |k| diam 1: outer
 ! order (all moments against order 32).  p = 1, small T beside a slim T', k = 9.423i,
-! |k| diam 8: remainder degree (A and C against the sum over the 4 congruent
-! sub-triangles of T').
+! |k| diam 8, and a vertex pair, |k| diam 16: remainder degree (moments against the sum
+! over the 4 congruent sub-triangles of T').
 
   subroutine near_rows()
     implicit none
@@ -518,6 +523,12 @@ contains
          0.027_dp, -0.046_dp, 0.059_dp, 0.055_dp]
     real(dp), parameter :: v1(9) = [-0.373_dp, 0.006_dp, -0.213_dp, -0.484_dp, &
          -0.089_dp, 0.623_dp, 0.296_dp, 0.028_dp, 0.309_dp]
+    real(dp), parameter :: t3(9) = [0.0_dp, 0.0_dp, 0.0_dp, &
+         -0.0682_dp, 0.1357_dp, 0.0176_dp, &
+         -0.0616_dp, 0.14_dp, 0.0189_dp]
+    real(dp), parameter :: v3(9) = [-0.1299_dp, -0.1634_dp, 0.4497_dp, &
+         -0.0682_dp, 0.1357_dp, 0.0176_dp, &
+         0.0767_dp, 0.1962_dp, -0.4603_dp]
     complex(c_double_complex) :: x(10, 10, 8), y(10, 10, 8)
     real(dp) :: e
     integer :: l, st, st2
@@ -533,6 +544,8 @@ contains
     call check_lt(e, 1.0e-7_dp, 'near pair, p = 2, slim T: default order', st + st2)
     call sub_sum(t1, v1, (0.0_dp, 9.423_dp), 1.0e-7_dp, &
          'near pair, k = 9.423i, slim T'': sum over 4 sub-triangles')
+    call sub_sum(t3, v3, (11.31_dp, 11.31_dp), 6.0e-8_dp, &
+         'vertex pair, |k| diam 16, slim T'': sum over 4 sub-triangles')
 
 ! Finished
     return
