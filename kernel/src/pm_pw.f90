@@ -1,5 +1,5 @@
 ! Plane-wave moments P_j(d) = int_T' N_j(y) e^(ik d.y) dS, collapsed Gauss-Legendre rule,
-! blocks of directions.
+! blocks of directions (handbook sec:pw).
 
 module pm_pw
 ! Constants
@@ -62,7 +62,8 @@ contains
 
       ! b = ((1 - u)(1 - v), u, (1 - u) v), 1 - x(i) = x(n + 1 - i); weight
       ! s (1 - u) w_u w_v, s = 2 area; t = p b;
-      ! f(i, c) = prod_{l=1..i} (t(c) - l + 1)/l.
+      ! f(i, c) = prod_{l=1..i} (t(c) - l + 1)/l (own form of pm_shape_eval: other
+      ! rounding, do not merge).
       hr(1:m, 1:nc) = 0
       hi(1:m, 1:nc) = 0
       do iu = 1, n
@@ -111,8 +112,8 @@ contains
 
 
 !=========================================================================================
-! Collapsed rule order for 8 digits (<= pm_gauss_max_n + 1; above max: kdiam > 168):
-! ceiling of 4.75 + 0.26 kdiam + 0.7 (64 kdiam)^(1/3), kdiam = |k| diam.
+! Collapsed rule order (eq:npw) for 8 digits (<= pm_gauss_max_n + 1; above max: kdiam >
+! 168): ceiling of 4.75 + 0.26 kdiam + 0.7 (64 kdiam)^(1/3), kdiam = |k| diam.
 
   pure integer function pm_pw_order(kdiam)
     implicit none

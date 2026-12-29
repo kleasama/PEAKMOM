@@ -1,7 +1,8 @@
-! Rules, all fixed at compile time in pm_tables (src/gen/gen_tables.py): Gauss-Legendre
-! on [0, 1]; symmetric triangle rules of degree 1 to 40 (Dunavant to 17, orbit rules 18 to
-! 40); collapsed Gauss rules of degree 18 to 40.  Panelled sinh-mapped Gauss-Legendre on
-! an interval.  Libm-free pm_fexp, pm_flog, pm_fatan2.
+! Rules (handbook sec:quad, tab:rules), all fixed at compile time in pm_tables
+! (src/gen/gen_tables.py): Gauss-Legendre on [0, 1]; symmetric triangle rules of degree
+! 1 to 40 (Dunavant to 17, orbit rules 18 to 40); collapsed Gauss rules of degree 18 to
+! 40.  Panelled sinh-mapped Gauss-Legendre on an interval.  Libm-free pm_fexp, pm_flog,
+! pm_fatan2.
 ! Triangle nodes barycentric; weights sum to 1.
 
 module pm_quadrature
@@ -169,11 +170,11 @@ contains
 
 
 !=========================================================================================
-! Rule s, ws on [lo, hi]: n Gauss points per panel, plus one per phase 2 of ak (phase per
-! unit length) beyond phase 2, max nj more.  If on: sinh map v = cen + h sinh(sigma),
-! h <= interval length, panels <= sinh_step in sigma, one exponential per point.  nk
-! points total, none on an empty interval; points beyond size(s) counted, not written
-! (nk > size(s): no fit).
+! Rule s, ws on [lo, hi]: n Gauss points per panel, plus one per phase 2.5 of ak (phase
+! per unit length) beyond phase 2.5, max nj more.  If on: sinh map v = cen + h
+! sinh(sigma), h <= interval length, panels <= sinh_step in sigma, one exponential per
+! point.  nk points total, none on an empty interval; points beyond size(s) counted, not
+! written (nk > size(s): no fit).
 
   pure subroutine pm_sinh_rule(n, nj, ak, lo, hi, cen, h, on, s, ws, nk)
     implicit none

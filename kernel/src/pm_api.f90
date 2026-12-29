@@ -1,5 +1,6 @@
-! peakmom C ABI: three callbacks, planar and curved.  Column-major arrays; k as
-! (kre, kim).  Each entry returns a status: 0 ok, else no valid result (peakmom.h).
+! peakmom C ABI (handbook ch:api): tested pair, point and plane-wave entries, planar and
+! curved.  Column-major arrays; k as (kre, kim).  Each entry returns a status: 0 ok, else
+! no valid result (tab:status).
 ! order: 0 default orders, > 0 that order (not the near remainder), -1 fast preset
 ! (pm_fast_order, curved fast_kd: |k| diam < 4, else 0; point and plane wave: 0).
 
@@ -10,16 +11,15 @@ module pm_api
   use pm_kinds, only: dp, pm_status_ok, pm_err_null_argument, &
        pm_err_invalid_argument, pm_err_nonfinite_input
   use pm_quadrature, only: pm_gauss_max_n
-  use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate, &
-       pm_ctested_pair, pm_cpotentials, pm_cpw, gap_min
 ! Interfaces
   use pm_geom, only: cross3, tri_check, tri_diam, tri_normal, tri_radius
   use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw, pm_fast_order, &
-       pm_pair_order_max, pm_point_order_max, pm_snap, snap_pair, &
-       finite_block
+       pm_pair_order_max, pm_point_order_max, pm_snap, snap_pair, finite_block
   use pm_shapes, only: pm_max_shapes
   use pm_compose, only: pm_max_bf, pm_family, pm_family_rwg, pm_family_tables, &
-       pm_tangential, pm_tested_pair
+       pm_tangential, pm_tested_pair, pm_op_l, pm_op_nl, pm_op_k, pm_op_nk
+  use pm_curved, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate, &
+       pm_ctested_pair, pm_cpotentials, pm_cpw, gap_min
 
   implicit none
 
@@ -65,20 +65,20 @@ contains
 
 
 !=========================================================================================
-! Tested blocks L, nL, K, nK (ops 1, 2, 4, 8), identity terms i4k, i4nk (nbf_t, nbf_s)
-! of one pair; families RWG, n x RWG (p = 1, nbf = 3) or caller tables fk (3, m, nbf),
-! df, dnxf (m, nbf), m = (p + 1)(p + 2)/2 (NXTABLES: tables of f, n x f used).
+! Tested blocks L, nL, K, nK (ops: sum of pm_op_*), identity terms i4k, i4nk (nbf_t,
+! nbf_s) of one pair; families RWG, n x RWG (p = 1, nbf = 3) or caller tables fk (3, m,
+! nbf), df, dnxf (m, nbf), m = (p + 1)(p + 2)/2 (NXTABLES: tables of f, n x f used).
 
   integer(c_int) function peakmom_eval_tested_pair(vt, vs, kre, kim, fam_t, fam_s, p, &
-       nbf_t, nbf_s, fkt, dft, dnxt, fks, dfs, dnxs, ops, order, zl, znl, zk, znk, i4k, &
-       i4nk) bind(c, name='peakmom_eval_tested_pair')
+       nbf_t, nbf_s, fkt, dft, dnxft, fks, dfs, dnxfs, ops, order, zl, znl, zk, znk, &
+       i4k, i4nk) bind(c, name='peakmom_eval_tested_pair')
     implicit none
 
 ! Parameters
     real(c_double), intent(in) :: vt(3, 3), vs(3, 3)
     real(c_double), value :: kre, kim
     integer(c_int), value :: fam_t, fam_s, p, nbf_t, nbf_s, ops, order
-    type(c_ptr), value :: fkt, dft, dnxt, fks, dfs, dnxs, zl, znl, zk, znk, i4k, i4nk
+    type(c_ptr), value :: fkt, dft, dnxft, fks, dfs, dnxfs, zl, znl, zk, znk, i4k, i4nk
 
 ! Local variables
     complex(dp) :: wl(pm_max_bf, pm_max_bf), wnl(pm_max_bf, pm_max_bf)
@@ -93,17 +93,16 @@ contains
          order.gt.pm_pair_order_max .or. .not.(fam_ok(fam_t, p, nbf_t) .and. &
          fam_ok(fam_s, p, nbf_s))) return
     peakmom_eval_tested_pair = pm_err_null_argument
-    if (.not.(want(ops, 1, zl) .and. want(ops, 2, znl) .and. want(ops, 4, zk) .and. &
-         want(ops, 8, znk) .and. want(ops, 4, i4k) .and. want(ops, 8, i4nk))) return
-    if (mod(fam_t, 3).eq.basis_tables .and. &
-         .not.(c_associated(fkt) .and. c_associated(dft) .and. c_associated(dnxt))) return
-    if (mod(fam_s, 3).eq.basis_tables .and. &
-         .not.(c_associated(fks) .and. c_associated(dfs) .and. c_associated(dnxs))) return
-    call side(fam_t, nbf_t, vt, fkt, dft, dnxt, ft, st)
-    if (st.eq.pm_status_ok) call side(fam_s, nbf_s, vs, fks, dfs, dnxs, fs, st)
+    if (.not.blocks_ok(ops, zl, znl, zk, znk, i4k, i4nk)) return
+    if (is_tables(fam_t) .and. .not.(c_associated(fkt) .and. &
+         c_associated(dft) .and. c_associated(dnxft))) return
+    if (is_tables(fam_s) .and. .not.(c_associated(fks) .and. &
+         c_associated(dfs) .and. c_associated(dnxfs))) return
+    call side(fam_t, nbf_t, vt, fkt, dft, dnxft, ft, st)
+    if (st.eq.pm_status_ok) call side(fam_s, nbf_s, vs, fks, dfs, dnxfs, fs, st)
     o%order = max(order, 0)
     if (order.eq.-1) o%order = pm_fast_order(vt, vs, cmplx(kre, kim, dp), &
-         iand(ops, 12).ne.0)
+         iand(ops, pm_op_k + pm_op_nk).ne.0)
     if (st.eq.pm_status_ok) call pm_tested_pair(vt, vs, cmplx(kre, kim, dp), ft, fs, &
          ops, o, wl, wnl, wk, wnk, w4k, w4nk, st)
     peakmom_eval_tested_pair = st
@@ -136,7 +135,7 @@ contains
 
       call tri_check(v, d, c, st)
       if (st.ne.pm_status_ok) return
-      if (mod(family, 3).eq.basis_tables) then
+      if (is_tables(family)) then
         m = (p + 1)*(p + 2)/2
         call c_f_pointer(fk, f3, [3, m, nbf])
         call c_f_pointer(df, f2, [m, nbf])
@@ -199,14 +198,8 @@ contains
          order.gt.pm_pair_order_max .or. &
          .not.(fam_ok(fam_t, p, nbf_t) .and. fam_ok(fam_s, p, nbf_s))) return
     peakmom_eval_tested_pair_curved = pm_err_null_argument
-    if (.not.(want(ops, 1, zl) .and. want(ops, 2, znl) .and. want(ops, 4, zk) .and. &
-         want(ops, 8, znk) .and. want(ops, 4, i4k) .and. want(ops, 8, i4nk))) return
-    if (fam_t.eq.basis_tables .and. &
-         .not.(c_associated(fht) .and. c_associated(dht))) return
-    if (fam_s.eq.basis_tables .and. &
-         .not.(c_associated(fhs) .and. c_associated(dhs))) return
-    if (fam_t.eq.basis_nxtables .and. .not.c_associated(fht)) return
-    if (fam_s.eq.basis_nxtables .and. .not.c_associated(fhs)) return
+    if (.not.blocks_ok(ops, zl, znl, zk, znk, i4k, i4nk)) return
+    if (.not.(ctables_ok(fam_t, fht, dht) .and. ctables_ok(fam_s, fhs, dhs))) return
     call cside(fam_t, p, nbf_t, xt, fht, dht, ft, st)
     xq = xs
     if (st.eq.pm_status_ok) call csnap(xt(:, 1:3), xq(:, 1:3), st)
@@ -342,7 +335,7 @@ contains
     e2 = 0
     f3 => e3
     f2 => e2
-    if (family.eq.basis_tables .or. family.eq.basis_nxtables) then
+    if (is_tables(family)) then
       call c_f_pointer(fh, f3, [2, (p + 1)*(p + 2)/2, nbf])
       if (family.eq.basis_tables) then
         call c_f_pointer(dh, f2, [(p + 1)*(p + 2)/2, nbf])
@@ -387,8 +380,7 @@ contains
          order.gt.pm_gauss_max_n .or. .not.fam_ok(fam, p, nbf)) return
     peakmom_eval_point_curved = pm_err_null_argument
     if (.not.(present(a) .and. present(phi) .and. present(gphi) .and. present(c))) return
-    if (fam.eq.basis_tables .and. .not.(c_associated(fh) .and. c_associated(dh))) return
-    if (fam.eq.basis_nxtables .and. .not.c_associated(fh)) return
+    if (.not.ctables_ok(fam, fh, dh)) return
     call cside(fam, p, nbf, xs, fh, dh, fs, st)
     if (st.eq.pm_status_ok) call pm_cpotentials(fs, cmplx(kre, kim, dp), npts, &
          pts(:, 1:npts), order, a(:, :, 1:npts), phi(:, 1:npts), gphi(:, :, 1:npts), &
@@ -425,8 +417,7 @@ contains
          .not.fam_ok(fam, p, nbf)) return
     peakmom_eval_pw_curved = pm_err_null_argument
     if (.not.present(pmom)) return
-    if (fam.eq.basis_tables .and. .not.(c_associated(fh) .and. c_associated(dh))) return
-    if (fam.eq.basis_nxtables .and. .not.c_associated(fh)) return
+    if (.not.ctables_ok(fam, fh, dh)) return
     call cside(fam, p, nbf, x, fh, dh, ft, st)
     if (st.eq.pm_status_ok) call pm_cpw(ft, cmplx(kre, kim, dp), ndir, dirs(:, 1:ndir), &
          order, rot.eq.1, pmom(:, :, 1:ndir), st)
@@ -451,10 +442,10 @@ contains
     logical :: ok
 
     ok = .true.
-    if (iand(ops, 1).ne.0) ok = finite_block(wl(1:nt, 1:ns))
-    if (iand(ops, 2).ne.0) ok = ok .and. finite_block(wnl(1:nt, 1:ns))
-    if (iand(ops, 4).ne.0) ok = ok .and. finite_block(wk(1:nt, 1:ns))
-    if (iand(ops, 8).ne.0) ok = ok .and. finite_block(wnk(1:nt, 1:ns))
+    if (iand(ops, pm_op_l).ne.0) ok = finite_block(wl(1:nt, 1:ns))
+    if (iand(ops, pm_op_nl).ne.0) ok = ok .and. finite_block(wnl(1:nt, 1:ns))
+    if (iand(ops, pm_op_k).ne.0) ok = ok .and. finite_block(wk(1:nt, 1:ns))
+    if (iand(ops, pm_op_nk).ne.0) ok = ok .and. finite_block(wnk(1:nt, 1:ns))
     ops_status = merge(pm_status_ok, pm_err_nonfinite_input, ok)
 
 ! Finished
@@ -479,21 +470,21 @@ contains
     complex(dp), pointer :: z(:, :)
     real(dp), pointer :: r(:, :)
 
-    if (iand(ops, 1).ne.0) then
+    if (iand(ops, pm_op_l).ne.0) then
       call c_f_pointer(zl, z, [nbf_t, nbf_s])
       z = wl(1:nbf_t, 1:nbf_s)
     end if
-    if (iand(ops, 2).ne.0) then
+    if (iand(ops, pm_op_nl).ne.0) then
       call c_f_pointer(znl, z, [nbf_t, nbf_s])
       z = wnl(1:nbf_t, 1:nbf_s)
     end if
-    if (iand(ops, 4).ne.0) then
+    if (iand(ops, pm_op_k).ne.0) then
       call c_f_pointer(zk, z, [nbf_t, nbf_s])
       z = wk(1:nbf_t, 1:nbf_s)
       call c_f_pointer(i4k, r, [nbf_t, nbf_s])
       r = w4k(1:nbf_t, 1:nbf_s)
     end if
-    if (iand(ops, 8).ne.0) then
+    if (iand(ops, pm_op_nk).ne.0) then
       call c_f_pointer(znk, z, [nbf_t, nbf_s])
       z = wnk(1:nbf_t, 1:nbf_s)
       call c_f_pointer(i4nk, r, [nbf_t, nbf_s])
@@ -506,20 +497,58 @@ contains
 
 
 !=========================================================================================
-! False if bit set in mask and ptr null.
+! True if every block of ops has an output pointer.
 
-  pure logical function want(mask, bit, ptr)
+  pure logical function blocks_ok(ops, zl, znl, zk, znk, i4k, i4nk)
     implicit none
 
 ! Parameters
-    integer, value :: mask, bit
-    type(c_ptr), intent(in) :: ptr
+    integer, value :: ops
+    type(c_ptr), intent(in) :: zl, znl, zk, znk, i4k, i4nk
 
-    want = iand(mask, bit).eq.0 .or. c_associated(ptr)
+    blocks_ok = &
+         (iand(ops, pm_op_l).eq.0 .or. c_associated(zl)) .and. &
+         (iand(ops, pm_op_nl).eq.0 .or. c_associated(znl)) .and. &
+         (iand(ops, pm_op_k).eq.0 .or. (c_associated(zk) .and. c_associated(i4k))) .and. &
+         (iand(ops, pm_op_nk).eq.0 .or. (c_associated(znk) .and. c_associated(i4nk)))
 
 ! Finished
     return
-  end function want
+  end function blocks_ok
+
+
+!=========================================================================================
+! True for caller tables (TABLES, NXTABLES).
+
+  pure logical function is_tables(fam)
+    implicit none
+
+! Parameters
+    integer, value :: fam
+
+    is_tables = fam.eq.basis_tables .or. fam.eq.basis_nxtables
+
+! Finished
+    return
+  end function is_tables
+
+
+!=========================================================================================
+! True if the curved tables that fam needs are there: fh and dh (TABLES), fh (NXTABLES).
+
+  pure logical function ctables_ok(fam, fh, dh)
+    implicit none
+
+! Parameters
+    integer, value :: fam
+    type(c_ptr), intent(in) :: fh, dh
+
+    ctables_ok = .not.is_tables(fam) .or. (c_associated(fh) .and. &
+         (fam.eq.basis_nxtables .or. c_associated(dh)))
+
+! Finished
+    return
+  end function ctables_ok
 
 
 !=========================================================================================
@@ -533,12 +562,10 @@ contains
     integer, value :: fam, p, nbf
 
     fam_ok = ((fam.eq.basis_rwg .or. fam.eq.basis_nxrwg) .and. p.eq.1 .and. &
-         nbf.eq.3) .or. ((fam.eq.basis_tables .or. fam.eq.basis_nxtables) .and. &
-         nbf.ge.1 .and. nbf.le.pm_max_bf)
+         nbf.eq.3) .or. (is_tables(fam) .and. nbf.ge.1 .and. nbf.le.pm_max_bf)
 
 ! Finished
     return
   end function fam_ok
-
 
 end module pm_api

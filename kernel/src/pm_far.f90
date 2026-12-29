@@ -1,5 +1,5 @@
-! Far-pair moments A, C (triangle x triangle), B (edge x triangle): symmetric triangle
-! rules, a-priori degree model, libm-free exp(ikr) over strips.
+! Far-pair moments A, C, G (triangle x triangle), B (edge x triangle): symmetric triangle
+! rules of an a-priori degree, libm-free exp(ikr) over strips (handbook sec:far).
 
 module pm_far
 ! Constants
@@ -22,13 +22,12 @@ module pm_far
   public :: pm_far_edge
 
 ! Constant definitions
-! Max Gauss points per edge direction, max rule degree, max triangle-rule points,
-! observation points per strip (A alone).
+! Max Gauss points per edge direction, max rule degree, max triangle-rule points (degree
+! 40), observation points per strip (A alone).
   integer, parameter :: max_gauss = far_ng
   integer, parameter :: pm_far_maxdeg = pm_tri_max_degree
   integer, parameter :: max_points = 294
   integer, parameter :: strip_len = 32
-! Weighted shapes of triangle and edge rules: far_nw<p>, far_ne<p> (pm_tables).
 
 contains
 

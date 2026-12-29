@@ -18,7 +18,8 @@ contains
 
 !=========================================================================================
 ! er + i ei = exp(ikr), r(1:n): Taylor after reducing Re(k) r mod pi/2, -Im(k) r mod
-! ln 2; libm-free so loops vectorise.  exp if |k| r > 1e8 or |Im k| r > 440.
+! ln 2; libm-free so loops vectorise.  exp if |k| r > 1e8 (default integers; max_kdiam of
+! pm_moments) or |Im k| r > 440.
 
   pure subroutine pm_eik(k, r, n, er, ei)
     implicit none

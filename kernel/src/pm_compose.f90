@@ -1,6 +1,7 @@
 ! Tested blocks L, nL, K, nK: moment matrices contracted with nodal tables fk = f(p_j),
 ! df = div f(p_j), dnxf = div(n x f)(p_j).
 ! K^(+/-) = zk -/+ i4/2, i4 = int_T g_a.(n' x f_b), nonzero only for T = T'.
+! Handbook sec:ops, tab:ops, sec:jump.
 
 module pm_compose
 ! Constants
@@ -18,6 +19,7 @@ module pm_compose
   private
 
 ! Public entities.
+  public :: pm_op_l, pm_op_nl, pm_op_k, pm_op_nk
   public :: pm_max_bf
   public :: pm_family
   public :: pm_family_rwg
@@ -28,6 +30,9 @@ module pm_compose
 ! Constant definitions
 ! L, nL: least |k| (1/k**2 overflows below 1e-154).
   real(dp), parameter :: k_min = 1.0e-100_dp
+! Largest normal part of a tangential table value, relative to the largest entry.
+  real(dp), parameter :: tangent_tol = 1.0e-9_dp
+! Operator bits of ops; moments of near and touching pairs: L A; nL A, B; K, nK A, C, D.
   integer, parameter :: pm_op_l = 1
   integer, parameter :: pm_op_nl = 2
   integer, parameter :: pm_op_k = 4
@@ -189,8 +194,9 @@ contains
          fs%rad, pc, status, ft%p, abs(aimag(k)).gt.0)
     if (status.ne.pm_status_ok) return
     if (pc%kind.eq.pm_kind_far) then
-      parts = merge(pm_mom_a, 0, iand(ops, 3).ne.0) + &
-           merge(pm_mom_c, 0, iand(ops, 14).ne.0)
+      ! pm_mom_c with mg present: G in place of C.
+      parts = merge(pm_mom_a, 0, iand(ops, pm_op_l + pm_op_nl).ne.0) + &
+           merge(pm_mom_c, 0, iand(ops, pm_op_nl + pm_op_k + pm_op_nk).ne.0)
       call pm_pair_moments(pc, ft%p, k, parts, opts, ma, mb, mc, md, status, mg, wg)
       if (status.eq.pm_status_ok) &
            call tested_far(k, ft, fs, ops, ma, mg, zl, znl, zk, znk, i4k, i4nk)
@@ -433,7 +439,7 @@ contains
 
 !=========================================================================================
 ! z = -ik [sum_c [g_c] A [f_c]^T + (-[dg] A [df]^T + line: sum_l [mg_l] B_l [df]^T)/k^2]
-! for tested tables gk, dg, mgl and source family fs; core per shape count.
+! (eq:L, tab:ops), tested tables gk, dg, mgl, source family fs; core per shape count.
 
   pure subroutine compose_l(m, nbt, nbs, k, gk, dg, line, mgl, fs, a, b, z)
     implicit none
@@ -502,7 +508,7 @@ contains
 
 !=========================================================================================
 ! z = -sum_c [g_c] C [w_c]^T + sum_l [ng] D_l [mw_l]^T - [ng] A [dw]^T, w = n' x f,
-! dw = div w; last term only if anydw; core per shape count.
+! dw = div w (eq:K, tab:ops); last term only if anydw; core per shape count.
 
   pure subroutine compose_k(m, nbt, nbs, gk, ng, fs, anydw, w, mwl, a, c, d, z)
     implicit none
@@ -570,7 +576,7 @@ contains
 
 !=========================================================================================
 ! out(a, b) = int_T g_a.(n' x f_b), T = T', any vertex permutation; exact Gram matrix
-! (gram1-3) with source shape j at tested node sg(j).
+! (gram1-3) with source shape j at tested node sg(j) (sec:jump).
 
   pure subroutine identity(qt, qs, p, m, nbt, nbs, gk, fs, ns, out)
     implicit none
@@ -626,7 +632,7 @@ contains
 
 
 !=========================================================================================
-! True if every nodal value of fam is orthogonal to fam%n within 1e-9 of largest entry.
+! True if every nodal value of fam is orthogonal to fam%n (tangent_tol).
 
   pure logical function pm_tangential(fam)
     implicit none
@@ -649,7 +655,7 @@ contains
              fam%n(3)*fam%fk(3, i, j)))
       end do
     end do
-    pm_tangential = off.le.1.0e-9_dp*big
+    pm_tangential = off.le.tangent_tol*big
 
 ! Finished
     return

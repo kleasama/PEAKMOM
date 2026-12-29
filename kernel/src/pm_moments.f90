@@ -1,5 +1,5 @@
 ! Moments A, B, C, D of triangle pairs, point potentials, plane-wave moments; orders
-! from the frozen tables below (or one caller order).
+! from the frozen tables below (or one caller order).  Handbook ch:routes, ch:orders.
 !   Pair routes: touching (pm_touch), near (pm_near), far (pm_far); pm_classify picks.
 !   Healthy conforming mesh: pairs meet only at shared vertices or edges.
 
@@ -57,10 +57,10 @@ module pm_moments
   integer, parameter :: pm_mom_d = 8
 
 ! Frozen orders: 1e-6 on good and fair triangles (handbook tab:fixed, tab:band).
-!   frz_near(band, p)        Gauss order of the near triangle route at distance/diam
+!   frz_near(band, p)        base order of the near triangle route at distance/diam
 !                            >= frz_rclose; frz_nedge below
-!   frz_nedge(p), frz_point  Gauss order of the near edge (at least frz_near) and point
-!                            routes
+!   frz_nedge(p)             base order of the near edge route (at least frz_near)
+!   frz_point                Gauss points of the point route
 !   frz_self(p), _edge, _vertex(p)  touching order by shared vertices 3, 2, 1
 !   frz_rem(band, p)         near remainder rule degree; above 40: 40 less, on 4
 !                            congruent sub-triangles of T'
@@ -91,6 +91,8 @@ module pm_moments
   integer, parameter :: frz_lossy = 3
 ! Routes of route_order.
   integer, parameter :: route_near = 1, route_rem = 2, route_point = 3, route_nedge = 4
+! Distance ratio of far_degree that selects the far edge row frz_fedge.
+  real(dp), parameter :: r_far_edge = -1.0_dp
 ! Far from distance/diameter far_ratio; bounding-sphere gap from far_sphere; vertices
 ! within pm_snap diameters are one.
   real(dp), parameter :: far_ratio = 0.25_dp
@@ -102,7 +104,9 @@ module pm_moments
   real(dp), parameter :: fast_kd = 4.0_dp
 ! Max forced order: pair (touching and near outer orders cap at 32), point and plane wave.
   integer, parameter :: pm_pair_order_max = 32, pm_point_order_max = 64
-! Max |k| diam: phase reductions use default integers.
+! Unit directions: | |d| - 1 | <= unit_tol.
+  real(dp), parameter :: unit_tol = 1.0e-9_dp
+! Max |k| diam: phase reductions use default integers (as pm_eik).
   real(dp), parameter :: max_kdiam = 1.0e8_dp
 
 ! Type definitions
@@ -142,7 +146,8 @@ contains
 
 !=========================================================================================
 ! Snap each pt vertex within eps onto an unmatched ps vertex, exact matches first (else
-! two pt vertices could end on one point); nshared = distinct shared vertices.
+! two pt vertices could end on one point); nshared = distinct shared vertices.  Shared
+! vertices are bitwise equal after it: the later tests compare with 0.
 
   pure subroutine snap_pair(pt, ps, eps, nshared)
     implicit none
@@ -184,8 +189,9 @@ contains
 
 
 !=========================================================================================
-! Classify T = pt0, T' = ps0 (checked; dm larger diameter, tsum, ssum vertex sums,
-! trad, srad radii about centroids); pc holds both translated by -ps0(:, 1).
+! Classify T = pt0, T' = ps0 (alg:classify, tab:classes).  Both checked; dm larger
+! diameter, tsum, ssum vertex sums, trad, srad radii about centroids; pc holds both
+! translated by -ps0(:, 1).
 !   r = bounding-sphere gap/dm.  If r < far_sphere: snap vertices, count shared nsh,
 !   and if nsh = 0 set r = exact distance/dm.
 !   Kind: touching if nsh > 0, else far if r >= far_ratio, else near.
@@ -327,6 +333,8 @@ contains
       if (wc .and. .not.wg) c(1:m, 1:m) = c1(1:m, 1:m)
       if (wg) g(:, 1:m, 1:m) = g1(:, 1:m, 1:m)
     else if ((wa .or. wc) .and. pc%nsh.eq.0) then
+      ! Near (pm_kind_near): not far, no shared vertex.  Closer than frz_rclose the outer
+      ! rule takes the near edge order.
       call pm_near_tri(pc%pt, pc%ps, p, k, &
            route_order(opts, merge(route_near, route_nedge, pc%r.ge.frz_rclose), kd, p), &
            route_order(opts, route_rem, kd, p), wc, a, c)
@@ -414,11 +422,12 @@ contains
 
 
 !=========================================================================================
-! Fast preset (order -1): one order for the whole pair from the point-count ladder of a
-! reference solver.  D: centroid distance; L: largest centroid-to-vertex distance of
-! ps; lambda = 2 pi/|k| (k = 0: infinite).  D < 2L: base order 3, or 4 if K or nK
-! (curl); D < 4L: degree 5 (7 points); D < max(10L, 2 lambda): degree 3; else degree 2
-! (3 points).  |k| (larger diameter) >= fast_kd: 0, the frozen orders.
+! Fast preset (order -1; sec:fast, tab:fast): one order for the whole pair from the
+! point-count ladder of a reference solver.  D: centroid distance; L: largest
+! centroid-to-vertex distance of ps; lambda = 2 pi/|k| (k = 0: infinite).  D < 2L: base
+! order 3, or 4 if K or nK (curl); D < 4L: degree 5 (7 points); D < max(10L, 2 lambda):
+! degree 3; else degree 2 (3 points).  |k| (larger diameter) >= fast_kd: 0, the frozen
+! orders.
 
   pure integer function pm_fast_order(pt, ps, k, curl)
     implicit none
@@ -457,7 +466,7 @@ contains
 
 !=========================================================================================
 ! Far degree at |k| diam kd, distance ratio r: opts%order if positive, else frz_far;
-! r < 0: far edge, frz_fedge.
+! r < 0 (r_far_edge): frz_fedge.
 
   pure integer function far_degree(opts, kd, r, p, lossy)
     implicit none
@@ -505,7 +514,7 @@ contains
     l = 0
     do i = 1, 3
       do j = 1, 3
-        if (dist2(pt(:, i), ps(:, j)).le.0.0_dp) l = l + 1
+        if (sum(abs(pt(:, i) - ps(:, j))).le.0.0_dp) l = l + 1
       end do
     end do
     touch_order = merge(frz_vertex(p), merge(frz_edge, frz_self(p), l.eq.2), l.eq.1)
@@ -552,7 +561,7 @@ contains
       call pm_near_edge(pt, l, ps, p, k, route_order(opts, route_nedge, kd, p), &
            route_order(opts, route_rem, kd, p), b)
     else
-      call pm_far_edge(pt, l, ps, p, k, far_degree(opts, kd, -1.0_dp, p, .false.), b)
+      call pm_far_edge(pt, l, ps, p, k, far_degree(opts, kd, r_far_edge, p, .false.), b)
     end if
 
 ! Finished
@@ -584,7 +593,7 @@ contains
     if (.not.all(ieee_is_finite(pts))) return
     m = (p + 1)*(p + 2)/2
     np = size(pts, 2)
-    n = route_order(opts, route_point, 0.0_dp, 1)
+    n = route_order(opts, route_point, 0.0_dp, 1)       ! kd, p not used
     o = ps0(:, 1)
     do i = 1, 3
       ps(:, i) = ps0(:, i) - o
@@ -628,7 +637,7 @@ contains
     status = pm_err_nonfinite_input
     if (.not.all(ieee_is_finite(dirs))) return
     status = pm_err_invalid_argument
-    if (.not.all(abs(norm2(dirs, dim=1) - 1.0_dp).le.1.0e-9_dp)) return
+    if (.not.all(abs(norm2(dirs, dim=1) - 1.0_dp).le.unit_tol)) return
     n = merge(opts%order, pm_pw_order(abs(k)*dm), opts%order.gt.0)
     if (n.gt.pm_gauss_max_n) return
     if (opts%order.le.0) n = n - pw_less
