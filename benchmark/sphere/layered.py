@@ -186,8 +186,9 @@ class LayeredSphere:
         far = se.far_error(m.far(x, d, 0, self.spec['order'], threads), Fr, w)
         E = self.fields(m, x, pts, threads)
         near = np.abs(E - Er).max()/np.abs(Er).max() if len(pts) else np.nan
-        return dict(geo=self.spec['geo'], p=self.spec['p'], core=self.core or '-', form=self.spec['form'],
-                    N=m.N, far=far, near=float(near), times=dict(t, post=time.perf_counter() - t0))
+        return dict(geo=self.spec['geo'], p=self.spec['p'], core=self.core or '-',
+                    form=self.spec['form'] if self.core else '-', N=m.N, far=far, near=float(near),
+                    times=dict(t, post=time.perf_counter() - t0))
 
 
 def mesh(spec, png):
@@ -271,7 +272,7 @@ def main(argv=None):
                     exact = exact or ls.exact()              # one series for all runs
                     r = ls.run(a.threads, exact)
                     res.append(r)
-                    cli.row((g, p, r['core'], form, r['N'], f"{r['far']:.2e}", f"{r['near']:.2e}",
+                    cli.row((g, p, r['core'], r['form'], r['N'], f"{r['far']:.2e}", f"{r['near']:.2e}",
                              *(f"{r['times'][s]:.2f}" for s in ('fill', 'rhs', 'solve'))))
     if R:
         document(R, ls, res)

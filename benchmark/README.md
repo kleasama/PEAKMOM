@@ -26,7 +26,7 @@ Commands from this folder. Time: 2 to 4 cores, no arguments. All need NumPy; "ne
 | | figures of the Yagi-Uda, in `reports/yagi_plots` | `python3 yagi/plots.py` (`--fast`: coarse) | gmsh, matplotlib | 2 min |
 | `mom_core/` | shared engine and region model: table below | `python3 mom_core/test_faces.py Registry` | SciPy, mpmath | 3 s |
 | `mesh_core/` | STL to case: gmsh remeshes named STL solids (one solid = one face) at λ/n, flat or curved; ports; mesh checks. Case = `.npz` arrays + `.json` labels and properties; `Case.model()` gives the `mom_core` model and ports | `python3 mesh_core/mesh.py` (`SPEC.json --out PATH`) or `python3 mesh_core/case.py` (`--csv DIR`) | gmsh (`mesh.py`) | 1 s |
-| `gates/` | CI gates: accuracy, instruction counts, SIMD, coverage, skips, bits, gateways, bench | `python3 gates/accuracy.py`, `python3 gates/accuracy_curved.py` | | 1 min |
+| `gates/` | CI gates: accuracy, instruction counts, SIMD, coverage, skips, bits, gateways, bench; cost of the curved entries (`cost_curved.py`) | `python3 gates/accuracy.py`, `python3 gates/accuracy_curved.py` | | 1 min |
 | `curved/` | Python prototype of the curved routes (handbook, chapter Curved triangles) | `make curved` (repository root) | coverage | 1 min |
 
 | `sphere/` script | content | command | needs |
@@ -50,6 +50,7 @@ Two kinds of `--spec` file: `layered.py` (`k0`, lengths in its unit; the three J
 | `cli.py`, `report.py`, `view.py` | command line, PDF report, mesh view |
 | `testlib.py`, `once.py` | helpers of the tests |
 | `rim.py` | a study, not engine: makes handbook table `tab:rim`; 3 min |
+| `tables.py` | a study: values of the handbook tables that no other script prints; `python3 mom_core/tables.py deembed` (1 s), `all` (about 1 h) |
 
 New formulation or face type: the docstring of `model.py`. The `model_*` suites take minutes; `Registry` above
 is the fast check of the face table.
