@@ -13,7 +13,7 @@ The caller keeps the mesh, the matrix assembly and the solver.
 
 ## What you get
 
-| callback | returns |
+| entry | returns |
 |---|---|
 | `peakmom_eval_tested_pair` | tested EFIE and MFIE blocks (L, n x L, K, n x K) of one triangle pair |
 | `peakmom_eval_point_moments` | potentials of one triangle at many points |
