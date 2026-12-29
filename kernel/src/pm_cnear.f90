@@ -883,11 +883,7 @@ contains
         pp(d) = pp(d - 2)*rp*rp
         pq(d) = pq(d - 2)*rm*rm
       end do
-<<<<<<< HEAD
-      ! J^d_0: logarithm at d = -1, up by eq:j0, down by eq:cv-jdown.
-=======
       ! J^d_0: logarithm at d = -1, up by eq:j0, down by series or eq:cv-jdown.
->>>>>>> origin/audit
       jq(4, 0) = pm_flog(merge((sp + rp)/max(sm + rm, tiny(1.0_dp)), &
            merge((rm - sm)/max(rp - sp, tiny(1.0_dp)), &
            (sp + rp)*(rm - sm)/max(r2, tiny(1.0_dp)), sp.le.0.0_dp), sm.ge.0.0_dp))
