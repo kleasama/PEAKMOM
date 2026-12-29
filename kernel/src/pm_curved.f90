@@ -136,7 +136,7 @@ module pm_curved
         8,  7,  6, 14,  8,  7,  6, 14,  9,  9,  9, 14, 11, 11, 11, 14, 13, 13, 13, 15, &
         9,  8,  7, 21,  8,  7,  6, 21,  9,  9,  8, 21, 10, 10, 10, 21, 12, 12, 11, 21], &
        [4, 5, 3, 3])
-  real(dp), parameter :: touch_aa(2) = [45.0_dp, 60.0_dp]
+  real(dp), parameter :: touch_aa(2) = [45.0_dp, 80.0_dp]
 ! Open edge pair: q >= open_q, local wedge >= open_a (degrees), mid nodes / chord moved
 ! <= open_s, <= open_t in the chord plane: n = open_n (.., kd band, 1 for q < touch_qb(1),
 ! 2 above).
@@ -146,13 +146,33 @@ module pm_curved
         7,  7,  8, 10,  8,  8,  9, 10, 11, 11, 12, 13, 14, 14, 12, 15, 15, 15, 12, 18, &
         7,  7,  8,  8,  8,  8,  8,  8, 11, 11, 10, 12, 14, 14, 11, 14, 16, 16, 11, 16], &
        [4, 5, 2])
+! Regular pair: q >= reg_q, sagitta / chord <= reg_s, in-plane shift <= reg_t heights;
+! vertex pair also h (ratio_h) >= reg_h.
+  real(dp), parameter :: reg_q = 0.45_dp, reg_s = 0.085_dp, reg_t = 0.025_dp, &
+       reg_h = 0.8_dp
+! Vertex and edge pairs: n >= low_n (.., i) + p - 1 in case i of low_case (small angle,
+! thin or unlike triangles).
+  integer, parameter :: low_n(4, 16) = reshape([ &
+        0, 12, 13, 11,  0, 18,  0, 16,  0,  0, 16,  0,  0, 14, 20, 12,  0,  0, 20,  0, &
+        0,  0, 30,  0,  0,  0, 30,  0,  0,  0,  0, 22, 11,  9,  0,  8,  0,  0, 28, 24, &
+        9, 15,  0, 12,  0, 13,  0, 12,  0, 12,  0, 12,  0,  9,  0,  8, &
+        0, 10, 13,  8,  0,  0,  0, 12], [4, 16])
+! Skewed or bent pair, not open or regular: a mid node moved > skew_t heights in the
+! chord plane, or sagitta / chord > bend_s (class): n >= hard_n + p - 1, then + hard_add
+! (.., 2 for q < touch_qb (2), class).
+  real(dp), parameter :: skew_t = 0.045_dp, bend_s(3) = [0.09_dp, 0.1_dp, 0.05_dp]
+  integer, parameter :: hard_n(4, 3) = reshape([ &
+        0,  0,  0, 12,  0,  0, 16, 14,  0,  0,  0,  0], [4, 3])
+  integer, parameter :: hard_add(4, 2, 3) = reshape([ &
+        5,  5,  4,  4,  5,  5,  4,  8,  4,  3,  0,  5,  4,  3,  6, 10, &
+        4,  4,  4,  6,  7,  5,  5, 11], [4, 2, 3])
 ! Edge pair whose local wedge is below bent_a and bent_d below the chord wedge (degrees):
 ! n (3 : 4) >= bent_n.
   real(dp), parameter :: bent_a = 30.0_dp, bent_d = 5.0_dp
   integer, parameter :: bent_n(2) = [32, 24]
   integer, parameter :: touch_na(4, 5, 2) = reshape([ &
         7, 11, 18, 10,  9, 11, 17, 10, 11, 11, 18, 11, 13, 12, 18, 12, 16, 14, 19, 13, &
-        7, 20, 21, 16,  8, 20, 21, 16, 11, 19, 22, 17, 14, 19, 21, 17, 17, 19, 21, 18], &
+       10, 27, 21, 22, 10, 27, 21, 22, 11, 27, 22, 22, 14, 27, 21, 22, 17, 27, 21, 22], &
        [4, 5, 2])
 ! Fast preset (order -1, kd < fast_kd, error 3e-4): touching n (4) per band (regular,
 ! other) and class, vertex angle row fast_na; near outer order (p = 1, > 1), remainder;
@@ -538,21 +558,22 @@ contains
     integer, intent(out) :: n(4)
 
 ! Local variables
-    real(dp) :: q, a, x, w
-    integer :: kb, ia
-    logical :: open
+    real(dp) :: q, a, x, w, s, t(2)
+    integer :: kb, ia, i
+    logical :: open, reg, low(size(low_n, 2))
 
     q = min(shape_q(ft), shape_q(fs))
     a = pair_angle(ft, fs, kind)
+    s = max(sagitta_q(ft), sagitta_q(fs))
+    t = max(shift_q(ft), shift_q(fs))
+    reg = q.ge.reg_q .and. s.le.reg_s .and. t(2).le.reg_t
     x = kd
     w = a
     open = .false.
     if (kind.eq.pm_ckind_edge) then
       x = kd*edge_extent(ft, fs)/2
       w = local_wedge(ft, fs)
-      open = q.ge.open_q .and. w.ge.open_a .and. &
-           max(sagitta_q(ft), sagitta_q(fs)).le.open_s .and. &
-           max(shift_q(ft), shift_q(fs)).le.open_t
+      open = q.ge.open_q .and. w.ge.open_a .and. s.le.open_s .and. t(1).le.open_t
     end if
     kb = 1 + count(x.gt.touch_kd)
     ia = merge(2, 1, q.lt.touch_qb(2))
@@ -570,11 +591,64 @@ contains
            (fs%rot .and. sagitta_q(fs).gt.rot_q)) n = n + rot_add
       if (w.lt.min(bent_a, a - bent_d)) n(3:4) = max(n(3:4), bent_n + ft%p - 1)
     end if
+    low = low_case(ft, fs, kind, q, w, reg)
+    do i = 1, size(low)
+      if (low(i)) n = max(n, low_n(:, i) + ft%p - 1)
+    end do
+    if (.not.(open .or. reg) .and. (t(2).gt.skew_t .or. s.gt.bend_s(kind))) &
+         n = max(n, hard_n(:, kind) + ft%p - 1) + hard_add(:, ia, kind)
     n = min(n, pm_gauss_max_n)
 
 ! Finished
     return
   end subroutine pm_ctouch_order
+
+
+!=========================================================================================
+! Cases of low_n at shape q and angle a [deg] (vertex: pair_angle, edge: local_wedge);
+! h: singular point of the ratio variable of a vertex pair (ratio_h).
+
+  pure function low_case(ft, fs, kind, q, a, reg) result(low)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: ft, fs
+    integer, value :: kind
+    real(dp), value :: q, a
+    logical, value :: reg
+    logical :: low(size(low_n, 2))
+
+! Local variables
+    real(dp) :: h
+    integer :: ot(3), os(3)
+
+    low = .false.
+    if (kind.eq.pm_ckind_edge) low(10) = a.lt.45
+    if (kind.ne.pm_ckind_vertex) return
+    call local_orders(ft, fs, ot, os)
+    h = min(ratio_h(ft, ot, fs, os), ratio_h(fs, os, ft, ot))
+    if (reg .and. h.ge.reg_h) then
+      low(12) = a.lt.45
+      low(13) = a.lt.53
+      low(14) = a.lt.60
+      low(15) = h.lt.1.3_dp .and. a.lt.70
+      low(16) = h.lt.1.3_dp .and. a.lt.60
+      return
+    end if
+    low(1) = a.lt.60
+    low(2) = a.lt.80 .and. (q.lt.0.45_dp .or. h.lt.0.6_dp)
+    low(3) = h.lt.1
+    low(4) = h.lt.1 .and. a.lt.80
+    low(5) = h.lt.0.6_dp
+    low(6) = h.lt.0.6_dp .and. a.lt.55
+    low(7) = h.lt.0.3_dp
+    low(8) = h.lt.0.3_dp .and. a.lt.80
+    low(9) = max(sagitta_q(ft), sagitta_q(fs)).gt.0.05_dp
+    low(11) = a.lt.45
+
+! Finished
+    return
+  end function low_case
 
 
 !=========================================================================================
@@ -806,26 +880,32 @@ contains
 
 
 !=========================================================================================
-! As sagitta_q, mid nodes projected on the plane of the chords.
+! Largest shift of a mid node of f in the plane of the chords / its chord (1), / the least
+! height of f (2).
 
-  pure real(dp) function shift_q(f)
+  pure function shift_q(f) result(t)
     implicit none
 
 ! Parameters
     type(pm_cfamily), intent(in) :: f
+    real(dp) :: t(2)
 
 ! Local variables
-    type(pm_cfamily) :: g
-    real(dp) :: n(3)
-    integer :: m
+    real(dp) :: n(3), d(3, 3), l(3), a
+    integer :: i
 
-    g = f
+    d(:, 1) = f%c(:, 4)/4
+    d(:, 2) = f%c(:, 6)/4
+    d(:, 3) = d(:, 1) + d(:, 2) - f%c(:, 5)/4
+    l = [norm2(f%v(:, 2) - f%v(:, 1)), norm2(f%v(:, 3) - f%v(:, 1)), norm2(f%v(:, 3) - &
+         f%v(:, 2))]
     n = cross3(f%v(:, 2) - f%v(:, 1), f%v(:, 3) - f%v(:, 1))
-    n = n/norm2(n)
-    do m = 4, 6
-      g%c(:, m) = f%c(:, m) - dot_product(f%c(:, m), n)*n
+    a = norm2(n)
+    n = n/a
+    t = 0
+    do i = 1, 3
+      t = max(t, norm2(d(:, i) - dot_product(d(:, i), n)*n)*[1/l(i), f%dm/a])
     end do
-    shift_q = sagitta_q(g)
 
 ! Finished
     return
@@ -1048,19 +1128,36 @@ contains
     integer, value :: n
     real(dp), intent(inout) :: g(:), gw(:)
 
-! Local variables
-    real(dp) :: a(3), b(3), h
-
-    a = fx%v(:, ox(2)) - fx%v(:, ox(1))
-    b = fx%v(:, ox(3)) - fx%v(:, ox(2))
-    h = norm2(a + min(max(-dot_product(a, b)/dot_product(b, b), 0.0_dp), 1.0_dp)*b)
-    h = 2*h/max(norm2(fy%v(:, oy(2)) - fy%v(:, oy(1))), norm2(fy%v(:, oy(3)) - &
-         fy%v(:, oy(1))))
-    call line_rule([h, 0.0_dp, 0.0_dp], [0.0_dp, 1.0_dp, 0.0_dp], n, g, gw)
+    call line_rule([ratio_h(fx, ox, fy, oy), 0.0_dp, 0.0_dp], [0.0_dp, 1.0_dp, 0.0_dp], &
+         n, g, gw)
 
 ! Finished
     return
   end subroutine ratio_rule
+
+
+!=========================================================================================
+! h of ratio_rule.
+
+  pure real(dp) function ratio_h(fx, ox, fy, oy)
+    implicit none
+
+! Parameters
+    type(pm_cfamily), intent(in) :: fx, fy
+    integer, intent(in) :: ox(3), oy(3)
+
+! Local variables
+    real(dp) :: a(3), b(3)
+
+    a = fx%v(:, ox(2)) - fx%v(:, ox(1))
+    b = fx%v(:, ox(3)) - fx%v(:, ox(2))
+    ratio_h = norm2(a + min(max(-dot_product(a, b)/dot_product(b, b), 0.0_dp), 1.0_dp)*b)
+    ratio_h = 2*ratio_h/max(norm2(fy%v(:, oy(2)) - fy%v(:, oy(1))), &
+         norm2(fy%v(:, oy(3)) - fy%v(:, oy(1))))
+
+! Finished
+    return
+  end function ratio_h
 
 
 !=========================================================================================

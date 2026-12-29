@@ -14,8 +14,8 @@ import conformal as cf
 import once
 
 # Zin (ohm), size 0.1: prototype solver with library blocks per pair (curved entry; flat: flat mid nodes)
-PROTO = {(1, True): 10.220939423709126 + 8.830006351003007j, (1, False): 11.040940133173725 + 10.12430513601754j,
-       (2, True): 9.882380742798238 + 10.019651309680537j}
+PROTO = {(1, True): 10.220939425164508 + 8.830006351895696j, (1, False): 11.040940133173725 + 10.12430513601754j,
+       (2, True): 9.88238074321452 + 10.019651310008488j}
 
 
 class Pifa(unittest.TestCase):
