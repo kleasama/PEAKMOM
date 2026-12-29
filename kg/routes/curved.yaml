@@ -33,8 +33,10 @@
 - id: curved.far
   is: far pairs; symmetric triangle rule of frozen degree by r, kd band and p
   doc: [tab:cv-ffar, tab:cv-ffacc, tab:cv-orders]
-  val: {degree_p1: 10-26, degree_p3: 12-32, degree_max: 36, bent: "sagitta/chord > 0.1: 3 rules up"}
+  val: {degree_p1: 10-26, degree_p3: 12-32, degree_max: 36, bent: "sagitta/chord > 0.1: 3 rules up",
+        irregular: {q: 0.3, size_ratio: 0.4, shift: 0.02, rules_up: 2}}
   src: [kernel/src/pm_corders.f90#pm_cfar_pair, kernel/src/pm_corders.f90#pm_cfar_degree,
+        kernel/src/pm_corders.f90#irregular, kernel/src/pm_corders.f90#far_step,
         kernel/src/pm_curved.f90#far_blocks]
   uses: [quad.tables, orders.frozen, route.far]
   tests: [test.curved]
@@ -55,7 +57,8 @@
         open: {q: 0.45, wedge: 80, sagitta: 0.05, shift: 0.02},
         regular: {q: 0.45, sagitta: 0.085, shift: 0.025, h: 0.8},
         hard: {shift: 0.045, sagitta: [0.09, 0.1, 0.05]},
-        bent_edge: {wedge: 30, below_chords: 5, n3_n4: [32, 24]}}
+        bent_edge: {wedge: 30, below_chords: 5, n3_n4: [32, 24]},
+        thin_vertex: {q_h: 0.3, angle: 45, n2_n3: [40, 32]}}
   src: [kernel/src/pm_corders.f90#pm_ctouch_order, kernel/src/pm_corders.f90#shape_q,
         kernel/src/pm_corders.f90#pair_angle, kernel/src/pm_corders.f90#sector_cos,
         kernel/src/pm_corders.f90#edge_extent, kernel/src/pm_corders.f90#local_wedge,
@@ -86,16 +89,17 @@
   uses: [curved.near.moments, curved.proto.series]
   tests: [test.curved, test.cnear]
 - id: curved.near.graded
-  is: plain sinh rule split at the nearest point; used where the series of R fails (moved mid nodes)
+  is: plain sinh rule split at the nearest point; all near points; pairs where the series of R fails
   doc: [eq:cv-valid, eq:cv-graded]
-  val: {series_max: 0.2, series_thin: 1.8, rot_max: 1, points: 14-28}
+  val: {series_max: 0.2, series_thin: 1.8, rot_max: 0.4, points: 14-28}
   src: [kernel/src/pm_cnear.f90#graded_potentials, kernel/src/pm_cnear.f90#moment_potentials]
   uses: [curved.near.frame]
   tests: [test.cnear]
 - id: curved.near.outer
   is: near blocks; outer sinh rule on the chords, series potentials at each point; frozen orders
   doc: [sec:cv-near, tab:cv-nord]
-  val: {outer: [10, 12, 14], bent_test: 2, slim_test: 2, far_rule: 30, point_ratio: 0.3}
+  val: {outer: [10, 12, 14], bent_test: 2, slim_test: 2, far_rule: 30, point_ratio: 0.3,
+        irregular_source: {q: 0.3, shift: 0.005, remainder: [20, 24]}}
   src: [kernel/src/pm_curved.f90#near_blocks, kernel/src/pm_corders.f90#pm_cnear_order,
         kernel/src/pm_near.f90#pm_near_line]
   uses: [curved.near.series, curved.near.graded, curved.near.frame, route.near, curved.proto.near]
@@ -111,12 +115,13 @@
 - id: curved.point
   is: "curved point entry: potentials A, Phi, grad Phi, C at points; near and far rules by r"
   doc: [tab:cv-fcall, tab:cv-nord, eq:cv-grad]
-  val: {point_ratio: 0.3, point_rem: 20-32, far_r: [0.45, 0.6], far_degree: [36, 32, 18],
-        far_degree_rotated: [20, 22, 24], kd_max: 16}
+  val: {point_ratio: 0.3, point_rem: 24-32, far_r: [0.45, 0.6], far_degree: [36, 32, 18],
+        far_degree_rotated: [20, 22, 26],
+        bent: "sagitta/chord > 0.05: 3 rules up", kd_max: 16}
   src: [kernel/src/pm_curved.f90#pm_cpotentials, kernel/src/pm_corders.f90#pm_cpoint_order,
         kernel/src/pm_api.f90#peakmom_eval_point_curved, kernel/peakmom.h#peakmom_eval_point_curved,
         kernel/peakmom.py#point_curved, kernel/peakmom_mex.c#f_cpoints]
-  uses: [curved.family, curved.near.series, curved.far, api.point, curved.proto.callbacks]
+  uses: [curved.family, curved.near.graded, curved.far, api.point, curved.proto.callbacks]
   tests: [test.curvedcb]
 - id: curved.pw
   is: "curved plane-wave entry: moments of f and n x f for a set of directions"

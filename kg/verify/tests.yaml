@@ -44,7 +44,7 @@
   src: [kernel/test/test_identity.f90]
   uses: [test.common]
 - id: test.convergence
-  is: order p-1 from p, static limit, loss, frozen vs order 32, forced order, caller tables
+  is: order p-1 from p, limits, frozen vs order 32 (also worst pairs found), forced, tables
   doc: [tab:suites]
   src: [kernel/test/test_convergence.f90]
   uses: [test.common]

@@ -1,16 +1,22 @@
 ! Curved entry (handbook ch:curved): blocks, classes, frozen orders and status of curved
 ! pairs.  Flat 6-node input against the planar entry; curved input against the prototype
 ! benchmark/curved/ (literals: test_curved_data.f90).  Runs the checks named on the
-! command line.  routines          kernel routine                     cases far pairs     
-!    pm_ctested_pair, pm_cfar_degree    flat prototype orders bind rows                   
-!                                   far_corpus far_distorted touching pairs   
-! pm_ctested_pair, pm_ctouch_order   flat prototype skew_* thin_* identity                
-!                                      touch_* orders bind rows snap near pairs       
-! pm_cnear*, pm_cnear_order          flat prototype orders rows near_static               
-!                                       newton_point status every class      
-! pm_cclassify, fast presets         classes one_operator scale                           
-!                           reciprocity fast_preset rows arguments         status codes of
-! the entry          status nonfinite
+! command line.
+!   routine                            cases
+! far pairs
+!   pm_ctested_pair, pm_cfar_degree    flat prototype orders bind rows far_corpus
+!                                      far_distorted
+! touching pairs
+!   pm_ctested_pair, pm_ctouch_order   flat prototype skew_* thin_* identity touch_*
+!                                      orders bind rows snap
+! near pairs
+!   pm_cnear*, pm_cnear_order          flat prototype orders rows near_static newton_point
+!                                      status
+! every class
+!   pm_cclassify, fast presets         classes one_operator scale reciprocity fast_preset
+!                                      rows arguments searched
+! entry
+!   status codes                       status nonfinite
 
 program test_curved
 ! Constants
@@ -25,15 +31,15 @@ program test_curved
   use pm_curved, only: pm_ctested_pair, pm_cpotentials
   use pm_quadrature, only: pm_gauss_1d
   use pm_cmap, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate
-  use pm_corders, only: pm_cclassify, pm_cfar_degree, pm_ctouch_order, pm_ckind_far, &
-       pm_ckind_vertex, pm_ckind_edge, pm_ckind_self, pm_ckind_near, pm_cnear_order, &
-       pm_cfast_far, pm_cfast_touch, pm_cpoint_order
+  use pm_corders, only: pm_cclassify, pm_cfar_degree, pm_cfar_pair, &
+       pm_ctouch_order, pm_ckind_far, pm_ckind_vertex, pm_ckind_edge, pm_ckind_self, &
+       pm_ckind_near, pm_cnear_order, pm_cfast_far, pm_cfast_touch, pm_cpoint_order
   use test_common, only: check, check_lt, check_eq, vt, vs, unit, k, kc, cls, partner, &
        fa, fb, fc, near_shift, near_bulge, rel, blocks, cblocks, run_checks, cnodes, &
        blocks_close, moment_errors, shape_tables, diameter
   use test_curved_data, only: corpus_x, corpus_k, fbind_x, fbind_k, fbind_p, fbind_rot, &
        far_ref, touch_ref, near_ref, touch_x, path_sum, tbind_x, tbind_k, tbind_rot, &
-       tbind_sum
+       tbind_sum, srch_x, srch_k, srch_f
 
   implicit none
 
@@ -157,6 +163,8 @@ contains
       call identity_value(1, 2)
     case ('snap')
       call snap()
+    case ('searched')
+      call searched()
     case ('far_distorted')
       call far_distorted()
     case ('nonfinite')
@@ -445,8 +453,12 @@ contains
          17, 14, 14, 17, 14, 12, 17, 14, 12, 10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, &
          20, 20, 20, 18, 18, 17, 18, 18, 17, 14, 14, 12, 10, 10, 10, 9, 10, 10, 8, 8, &
          10], [3, 7, 3])
-    integer :: ik, ir, p, rot, bad
+    type(pm_cfamily) :: ft, fs
+    real(dp) :: x(3, 6), e3(1, 1, 1), e2(1, 1)
+    integer :: ik, ir, p, rot, bad, st
 
+    e3 = 0
+    e2 = 0
     bad = 0
     do rot = 0, 1
       do p = 1, 3
@@ -462,6 +474,19 @@ contains
       end do
     end do
     call check_eq(bad, 0, 'far rows: 252 frozen and 63 fast cells equal the tables')
+    ! Degree of the pair: row 17; thin, unlike size, skewed 2 steps up; bent 3 steps.
+    call tri_family(org, ex, ce, ft)
+    call check_eq(pm_cfar_pair(ft, ft, 0.7_dp, 0.5_dp, .false.), 17, 'far pair: row')
+    call tri_family(org, ex, 0.3_dp*ce, fs)
+    call check_eq(pm_cfar_pair(ft, fs, 0.7_dp, 0.5_dp, .false.), 20, 'far pair: thin')
+    call tri_family(org, 0.35_dp*ex, 0.35_dp*ce, fs)
+    call check_eq(pm_cfar_pair(fs, ft, 0.7_dp, 0.5_dp, .false.), 20, 'far pair: small')
+    x = cnodes([org, ex, ce], 0.0_dp)
+    x(2, 6) = x(2, 6) - 0.03_dp
+    call pm_cfamily_set(x, 1, 3, .true., e3, e2, fs, st)
+    call check_eq(pm_cfar_pair(ft, fs, 0.7_dp, 0.5_dp, .false.), 20, 'far pair: skewed')
+    call tri_family(org, ex, ce, fs, 0.12_dp)
+    call check_eq(pm_cfar_pair(ft, fs, 0.7_dp, 0.5_dp, .false.), 22, 'far pair: bent')
 
 ! Finished
     return
@@ -846,7 +871,7 @@ contains
          [4, 5, 3, 3])
     integer, parameter :: tna(4, 5, 2) = reshape([ &
          7, 13, 18, 12, 9, 13, 17, 12, 11, 13, 18, 12, 13, 13, 18, 12, 16, 14, 19, 13, &
-         10, 27, 21, 22, 10, 27, 21, 22, 11, 27, 22, 22, 14, 27, 21, 22, 17, 27, 21, &
+         10, 27, 21, 22, 10, 27, 21, 22, 13, 27, 22, 22, 14, 27, 21, 22, 17, 27, 21, &
          22], &
          [4, 5, 2])
     integer, parameter :: ftc(4, 2, 3) = reshape([5, 4, 5, 4, 5, 8, 9, 6, 5, 5, 5, 5, &
@@ -1444,7 +1469,7 @@ contains
     real(dp), parameter :: slim(9) = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, &
          0.5_dp, 0.25_dp, 0.0_dp]
     type(pm_cfamily) :: ft, fs
-    real(dp) :: e3(1, 1, 1), e2(1, 1)
+    real(dp) :: e3(1, 1, 1), e2(1, 1), x(3, 6)
     integer :: st, n, nrem, iq, ip, kb, it
 
     e3 = 0
@@ -1483,7 +1508,18 @@ contains
     call pm_cnear_order(fs, fs, 0.05_dp, 14.0_dp, .false., n, nrem)
     call check_eq([n, nrem], [12, 28], 'near, slim pair, gap 0.05, kd 14')
     call pm_cnear_order(fs, fs, 0.15_dp, 1.0_dp, .false., n, nrem)
-    call check_eq([n, nrem], [10, 8], 'near, slim pair, gap 0.15')
+    call check_eq([n, nrem], [10, 20], 'near, slim pair, gap 0.15')
+    ! One mid node of the source moved along its edge by 0.01, 0.004 of the chord.
+    call pm_cfamily_set(cnodes(vt, 0.0_dp), 1, 3, .true., e3, e2, ft, st)
+    do it = 1, 2
+      x = cnodes(vt, 0.0_dp)
+      x(:, 4) = x(:, 4) + merge(0.01_dp, 0.004_dp, it.eq.1)*(x(:, 3) - x(:, 2))
+      call pm_cfamily_set(x, 1, 3, .true., e3, e2, fs, st)
+      call pm_cnear_order(ft, fs, 0.2_dp, 6.0_dp, .false., n, nrem)
+      call check_eq([n, nrem], [10, merge(20, 10, it.eq.1)], 'near, mid node moved')
+      call pm_cnear_order(ft, fs, 0.2_dp, 10.0_dp, .false., n, nrem)
+      call check_eq([n, nrem], [10, merge(24, 14, it.eq.1)], 'mid node moved, kd 10')
+    end do
 
 ! Finished
     return
@@ -1645,6 +1681,49 @@ contains
 
 
 ! ---- Every class, points ----
+
+!=========================================================================================
+! Worst pairs and point of a search (srch_x): default order against order 32 within 1e-6;
+! pairs in the norm of the accuracy gate, the point per quantity.
+
+  subroutine searched()
+    implicit none
+
+! Local variables
+    character(len=9), parameter :: what(5) = ['near     ', 'vertex 1 ', 'vertex 2 ', &
+         'far      ', 'thin near']
+    type(pm_cfamily) :: fs
+    complex(dp) :: z(3, 3, 4), z32(3, 3, 4), q(3, 3, 4, 2), phi(3, 1)
+    real(dp) :: r4(3, 3, 2), e3(1, 1, 1), e2(1, 1), e(4)
+    integer :: i, st, s
+
+    do i = 1, 5
+      st = cblocks(srch_x(:, :, 1, i), srch_x(:, :, 2, i), srch_k(i), 15, 32, z32, r4, &
+           srch_f(2, i), srch_f(1, i))
+      st = st + cblocks(srch_x(:, :, 1, i), srch_x(:, :, 2, i), srch_k(i), 15, 0, z, r4, &
+           srch_f(2, i), srch_f(1, i))
+      call check_lt(maxval(abs(z - z32))/maxval(abs(z32)), 1.0e-6_dp, &
+           'searched '//trim(what(i))//' pair: default against order 32', st)
+    end do
+    e3 = 0
+    e2 = 0
+    call pm_cfamily_set(srch_x(:, :, 1, 6), 1, 3, .true., e3, e2, fs, st)
+    if (srch_f(2, 6).eq.2) call pm_cfamily_rotate(fs)
+    do i = 1, 2
+      call pm_cpotentials(fs, srch_k(6), 1, srch_x(:, 1:1, 2, 6), 32*(i - 1), &
+           q(:, :, 1:1, i), phi, q(:, :, 3:3, i), q(:, :, 4:4, i), s)
+      st = st + s
+      q(:, :, 2, i) = spread(phi(:, 1), 1, 3)
+    end do
+    do i = 1, 4
+      e(i) = maxval(abs(q(:, :, i, 1) - q(:, :, i, 2)))/maxval(abs(q(:, :, i, 2)))
+    end do
+    call check_lt(e, 1.0e-6_dp, 'searched near point: default against order 32', st)
+
+! Finished
+    return
+  end subroutine searched
+
 
 !=========================================================================================
 ! Classes of pairs with 3, 2, 1 shared vertices, at gap 0.1 and 0.4 diameter, and far by
@@ -1870,10 +1949,10 @@ contains
     implicit none
 
 ! Local variables
-    real(dp), parameter :: hs(3) = [0.01_dp, 0.05_dp, 0.2_dp]
+    real(dp), parameter :: hs(3) = [0.01_dp, 0.05_dp, 0.25_dp]
     real(dp), parameter :: kds(3) = [3.0_dp, 7.0_dp, 10.0_dp]
     real(dp), parameter :: kr(3) = [0.5_dp, 10.0_dp, 14.0_dp]
-    integer, parameter :: prem(3, 3) = reshape([28, 24, 20, 32, 24, 20, 32, 32, 24], &
+    integer, parameter :: prem(3, 3) = reshape([28, 28, 24, 32, 28, 24, 32, 32, 28], &
          [3, 3])
     type(pm_cfamily) :: fs
     real(dp) :: e3(1, 1, 1), e2(1, 1)
@@ -1903,7 +1982,7 @@ contains
     call check_eq(d, 32, 'far point, rotated source, r 0.5: floor 32')
     do kb = 1, 3
       call pm_cpoint_order(fs, [0.3_dp, 0.3_dp, 0.8_dp], kr(kb), 0.7_dp, ir, nrem, d)
-      call check_eq(d, 18 + 2*kb, 'far point, rotated source, r 0.7: floor by kd')
+      call check_eq(d, 18 + 2*kb + kb/3*2, 'far point, rotated, r 0.7: floor by kd')
     end do
 
 ! Finished
