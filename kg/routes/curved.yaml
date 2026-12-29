@@ -118,13 +118,14 @@
   uses: [orders.fast]
   tests: [test.curved]
 - id: curved.speed
-  is: lanes of 4; touching constant side out; rank-1 sums; SIMD; stack <= 0.6 MB; time per pair
+  is: lanes of 4; touching constant side out; strip sums; SIMD; stack <= 0.6 MB; time per pair
   doc: [sec:cv-speed, tab:cv-speed, tab:cv-instr, tab:cv-time]
   src: [kernel/src/pm_curved.f90#fixed_block, kernel/src/pm_curved.f90#free_block,
         kernel/src/pm_curved.f90#fix_side, kernel/src/pm_curved.f90#strip_local,
         kernel/src/pm_curved.f90#lane_source, kernel/src/pm_curved.f90#lane_points,
-        kernel/src/pm_curved.f90#lane_potentials, kernel/src/pm_curved.f90#rank1,
-        kernel/src/pm_curved.f90#rule_lanes, kernel/src/pm_curved.f90#rule_weights,
+        kernel/src/pm_curved.f90#lane_potentials, kernel/src/pm_curved.f90#strip_sum,
+        kernel/src/pm_curved.f90#rule_lanes, kernel/src/pm_curved.f90#rule_points,
+        kernel/src/pm_curved.f90#rule_weights,
         kernel/src/pm_cnear.f90#pm_cnear_static, kernel/src/pm_cnear.f90#lane_sums]
   uses: [curved.touch, curved.far, api.threads, build.cmake]
   tests: [test.curved]
