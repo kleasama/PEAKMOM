@@ -240,13 +240,15 @@ jobs:
           cmake --preset release --fresh -S kernel -B kernel/build/release && cd kernel && cmake --build --preset release && ctest --preset release --output-junit test.xml --test-output-size-passed 1000000 && python ..\benchmark\gates\accuracy.py --n 3
       - run: python benchmark\gates\skips.py kernel\build\release\test.xml yagi mesh_gmsh report:1 wizard:1
       # VS Code kit, clean shell: oneapi.bat finds oneAPI in the default folder, then above ifx;
-      # Visual Studio via vswhere
+      # Visual Studio via vswhere; then the Debug build of the kit
       - run: call kernel\.vscode\oneapi.bat check
       - run: |
           for /f "delims=" %%i in ('where /r "C:\Program Files (x86)\Intel\oneAPI" ifx.exe ^| findstr /v /c:".envs"') do set "PM_IFX=%%~dpi"
           set "PATH=%PM_IFX%;%PATH%"
           call kernel\.vscode\oneapi.bat check || exit /b 1
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_Fortran_COMPILER=ifx -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icx -S kernel -B kernel/build/Debug
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_Fortran_COMPILER=ifx -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icx -S kernel -B kernel/build/Debug || exit /b 1
+          cmake --build kernel/build/Debug -- -k 0 || exit /b 1
+          ctest --test-dir kernel/build/Debug -R "^(api\.|c$|threads|example_|gateway_python|install|consumer)" --no-tests=error --output-on-failure
       # no Intel runtime DLL beside peakmom.dll
       - run: |
           call "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
