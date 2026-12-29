@@ -132,7 +132,7 @@ module pm_curved
        [4, 5, 3, 3])
   real(dp), parameter :: touch_aa(2) = [45.0_dp, 60.0_dp]
 ! Open edge pair: q >= open_q, local wedge >= open_a (degrees), mid nodes / chord moved
-! <= open_s, <= open_t in the chord plane: n = open_n (.., kd band, 1 for q < touch_qb (1),
+! <= open_s, <= open_t in the chord plane: n = open_n (.., kd band, 1 for q < touch_qb(1),
 ! 2 above).
   real(dp), parameter :: open_q = 0.45_dp, open_a = 80.0_dp, open_s = 0.05_dp, &
        open_t = 0.02_dp
