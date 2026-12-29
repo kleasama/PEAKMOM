@@ -2,16 +2,17 @@
 ! for every pair class, the point potentials and the plane-wave moments; the static limit
 ! k -> 0 of A and C against its closed forms; M(-conj k) = conj M(k) at strong loss and
 ! gain; the default orders against order 32 for every pair class and for far pairs of
-! orders 2 and 3; the forced order of a pair and a point; a near pair at high |k| against
-! its parts; caller tables of order 2 and 3 with 20 and 13 functions.  Runs the
-! checks named on the command line.
+! orders 2 and 3; the forced order of a pair, a point and a plane wave; near pairs at high
+! |k| against their parts; caller tables of order 2 and 3 with 20 and 13 functions.  Runs
+! the checks named on the command line.
 
 program test_convergence
 ! Constants
   use, intrinsic :: iso_c_binding, only: c_double_complex, c_ptr, c_loc
   use pm_kinds, only: dp, pi4
 ! Interfaces
-  use pm_geom, only: cross3, tri_normal
+  use pm_geom, only: cross3, tri_normal, tri_diam
+  use pm_pw, only: pm_pw_order
   use pm_quadrature, only: pm_tri_rule, pm_tri_max_points
   use pm_moments, only: pm_mom_point, pm_mom_pw
   use pm_api, only: peakmom_eval_tested_pair
@@ -60,6 +61,8 @@ contains
       call forced_order()
     case ('near_split')
       call near_split()
+    case ('near_rows')
+      call near_rows()
     case ('near_plateau')
       call near_plateau()
     case ('static')
@@ -256,8 +259,9 @@ contains
 
 
 !=========================================================================================
-! The default order of a near pair (gap above 0.01 diam, 8 < kd < 16) and of a point is
-! 12: the same as the forced order 12, not 13.
+! The default order of a near pair (gap above 0.01 diam, 8 < kd < 16) is 12, of a point
+! 10, of a self pair 8 (p = 3: 10), of a plane wave pm_pw_order - 2: the same as that
+! forced order, not the next one.
 
   subroutine forced_order()
     implicit none
@@ -267,8 +271,9 @@ contains
     real(dp), parameter :: x(3, 1) = reshape([0.5_dp, 0.3_dp, 0.42_dp], [3, 1])
     complex(c_double_complex) :: m(10, 10, 8), mn(10, 10, 8)
     complex(dp) :: s(10, 1, 3), sp(10, 1), gs(3, 10, 1)
-    real(dp) :: e(4, 2), ep(2)
-    integer :: l, i, st, sr
+    real(dp) :: e(4, 2), ep(2), es(2), ew(2)
+    complex(dp) :: pw(10, 1, 3)
+    integer :: l, i, p, n, st, sr
 
     call moments(vt, partner('near'), 1, k, 15, 0, m, sr)
     call pm_mom_point(tri(vt), 1, k, x, opts(0), s(:, :, 3), sp, gs, st)
@@ -281,13 +286,34 @@ contains
              m(1:3, 1:3, fam(1, l):fam(2, l))))/ &
              maxval(abs(m(1:3, 1:3, fam(1, l):fam(2, l))))
       end do
-      call pm_mom_point(tri(vt), 1, k, x, opts(11 + i), s(:, :, i), sp, gs, st)
+      call pm_mom_point(tri(vt), 1, k, x, opts(9 + i), s(:, :, i), sp, gs, st)
       sr = sr + st
       ep(i) = maxval(abs(s(1:3, 1, i) - s(1:3, 1, 3)))/maxval(abs(s(1:3, 1, 3)))
     end do
     call check_lt(maxval(e(:, 1)), 1.0e-14_dp, 'near pair: default order 12', sr, &
          minval(e(:, 2)).gt.1.0e-14_dp)
-    call check_lt(ep(1), 1.0e-14_dp, 'point: default order 12', also=ep(2).gt.1.0e-14_dp)
+    call check_lt(ep(1), 1.0e-14_dp, 'point: default order 10', also=ep(2).gt.1.0e-14_dp)
+    do p = 1, 3
+      n = merge(8, 10, p.le.2)
+      call moments(vt, vt, p, 0.1_dp*k, 1, 0, m, sr)
+      do i = 1, 2
+        call moments(vt, vt, p, 0.1_dp*k, 1, n + i - 1, mn, st)
+        l = (p + 1)*(p + 2)/2
+        es(i) = maxval(abs(mn(1:l, 1:l, 1) - m(1:l, 1:l, 1)))/maxval(abs(m(1:l, 1:l, 1)))
+      end do
+      call check_lt(es(1), 1.0e-15_dp, 'self pair: default order', sr + st, &
+           es(2).gt.1.0e-14_dp)
+    end do
+    n = pm_pw_order(0.1_dp*abs(k)*tri_diam(tri(vt))) - 2
+    call pm_mom_pw(tri(vt), 3, 0.1_dp*k, reshape([0.6_dp, 0.0_dp, 0.8_dp], [3, 1]), &
+         opts(0), pw(:, :, 3), sr)
+    do i = 1, 2
+      call pm_mom_pw(tri(vt), 3, 0.1_dp*k, reshape([0.6_dp, 0.0_dp, 0.8_dp], [3, 1]), &
+           opts(n + 1 - i), pw(:, :, i), st)
+      ew(i) = maxval(abs(pw(:, 1, i) - pw(:, 1, 3)))/maxval(abs(pw(:, 1, 3)))
+    end do
+    call check_lt(ew(1), 1.0e-15_dp, 'plane wave: default order', sr + st, &
+         ew(2).gt.1.0e-14_dp)
 
 ! Finished
     return
@@ -307,6 +333,28 @@ contains
          -0.167_dp, 0.758_dp, 0.394_dp, -0.519_dp]
     real(dp), parameter :: v(9) = [0.755_dp, 0.402_dp, -0.519_dp, 1.223_dp, 0.785_dp, &
          -0.866_dp, 1.61_dp, 0.477_dp, -1.032_dp]
+
+    call sub_sum(t, v, k, 0.1_dp*bound, 'near pair, k = 24: sum over 4 sub-triangles')
+
+! Finished
+    return
+  end subroutine near_split
+
+
+!=========================================================================================
+! A and C of t, v (default orders, p = 1) within tol of the sum over the 4 congruent
+! sub-triangles of T' = v.
+
+  subroutine sub_sum(t, v, k, tol, what)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: t(9), v(9)
+    complex(dp), value :: k
+    real(dp), value :: tol
+    character(len=*), intent(in) :: what
+
+! Local variables
 ! Barycentric coordinates of the vertices of the sub-triangles.
     real(dp), parameter :: b(3, 3, 4) = 0.5_dp*reshape([2, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, &
          0, 0, 2, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0, 2, 0, 1, 1, 1, 0, 1, 1, 1, 0], &
@@ -325,11 +373,50 @@ contains
       c = c + matmul(y(1:3, 1:3, 5), transpose(b(:, :, i)))
     end do
     call check_lt([abs(a - x(1:3, 1:3, 1)), abs(c - x(1:3, 1:3, 5))/abs(k)], &
-         0.1_dp*bound*maxval(abs(a)), 'near pair, k = 24: sum over 4 sub-triangles', st)
+         tol*maxval(abs(a)), what, st)
 
 ! Finished
     return
-  end subroutine near_split
+  end subroutine sub_sum
+
+
+!=========================================================================================
+! Two near rows at their worst pairs.  p = 2, slim T beside a small T', |k| diam 1: outer
+! order (all moments against order 32).  p = 1, small T beside a slim T', k = 9.423i,
+! |k| diam 8: remainder degree (A and C against the sum over the 4 congruent
+! sub-triangles of T').
+
+  subroutine near_rows()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: t2(9) = [0.0_dp, 0.0_dp, 0.0_dp, 0.772_dp, 0.221_dp, &
+         0.599_dp, -0.045_dp, -0.038_dp, -0.113_dp]
+    real(dp), parameter :: v2(9) = [0.322_dp, -0.004_dp, 0.338_dp, 0.323_dp, 0.001_dp, &
+         0.294_dp, 0.247_dp, -0.021_dp, 0.231_dp]
+    real(dp), parameter :: t1(9) = [0.0_dp, 0.0_dp, 0.0_dp, -0.023_dp, 0.055_dp, &
+         0.027_dp, -0.046_dp, 0.059_dp, 0.055_dp]
+    real(dp), parameter :: v1(9) = [-0.373_dp, 0.006_dp, -0.213_dp, -0.484_dp, &
+         -0.089_dp, 0.623_dp, 0.296_dp, 0.028_dp, 0.309_dp]
+    complex(c_double_complex) :: x(10, 10, 8), y(10, 10, 8)
+    real(dp) :: e
+    integer :: l, st, st2
+
+    call moments(t2, v2, 2, (0.897_dp, 0.0_dp), 15, 0, x, st)
+    call moments(t2, v2, 2, (0.897_dp, 0.0_dp), 15, 32, y, st2)
+    e = 0
+    do l = 1, 4
+      e = max(e, maxval(abs(x(1:6, 1:6, fam(1, l):fam(2, l)) - &
+           y(1:6, 1:6, fam(1, l):fam(2, l))))/ &
+           maxval(abs(y(1:6, 1:6, fam(1, l):fam(2, l)))))
+    end do
+    call check_lt(e, 1.0e-7_dp, 'near pair, p = 2, slim T: default order', st + st2)
+    call sub_sum(t1, v1, (0.0_dp, 9.423_dp), 1.0e-7_dp, &
+         'near pair, k = 9.423i, slim T'': sum over 4 sub-triangles')
+
+! Finished
+    return
+  end subroutine near_rows
 
 
 !=========================================================================================

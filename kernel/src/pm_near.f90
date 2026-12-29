@@ -4,7 +4,9 @@
 !     eighth); those terms in closed form (pm_static), the smooth remainder by a rule on
 !     T'.
 !   Outer rule on T: collapsed from the vertex farthest from T', sinh panels about the
-!     closest approaches to T', its edges and its vertices.
+!     closest approaches to T', its edges and its vertices.  Split pair (split_order):
+!     closed forms only; the remainder has its own smooth rule on T, of the degree of
+!     the rule on T'.
 !   Thin T' (closed forms cancel, shape_cond): collapsed from its sharpest vertex, exact
 !     ray moments along, panelled rule across.
 
@@ -14,7 +16,7 @@ module pm_near
 ! Interfaces
   use pm_shapes, only: pm_shape_eval, pm_shape_nodes
   use pm_quadrature, only: pm_tri_rule, pm_sinh_rule, pm_sinh_max, pm_sinh_interval, &
-       pm_tri_max_degree, pm_flog, pm_gauss_1d
+       pm_tri_max_degree, pm_tri_max_points, pm_flog, pm_gauss_1d
   use pm_static, only: pm_static_eval, pm_static_lanes
   use pm_geom, only: cross3, dist2, tri_normal, pt_tri, pt_seg_at, seg_seg_at, &
        seg_tri_at
@@ -60,6 +62,13 @@ module pm_near
   real(dp), parameter :: drop_r(3) = [0.6_dp, 0.3_dp, 0.15_dp]
 ! Most points of the remainder rule (degree 34 on 4 sub-triangles).
   integer, parameter :: max_rem = 864
+! Split pair: base order >= split_order (below it the errors of closed forms and remainder
+! cancel), p <= split_p (p = 3 not frozen), remainder degree < drop_deg (above it the
+! terms at large R lose digits).
+  integer, parameter :: split_order = 10, split_p = 2
+! Remainder of a split pair: |k| R >= rem_floor (points of the two rules can coincide at a
+! small gap: rounding times 1/R^3).
+  real(dp), parameter :: rem_floor = 1.0e-4_dp
 
 ! Type definitions
   type pair_ctx
@@ -70,7 +79,7 @@ module pm_near
     real(dp) :: yr(3, max_rem), nr(max_rem, 10)
     complex(dp) :: k
     integer :: p, m, nrem, deg, n, nj, ia_s, abc(3, 10)
-    logical :: want_c, thin
+    logical :: want_c, thin, split
     real(dp) :: dm
   end type pair_ctx
 
@@ -103,7 +112,7 @@ contains
     real(dp) :: sv(pm_sinh_max), wv(pm_sinh_max), su(pm_sinh_max), wu(pm_sinh_max)
     real(dp) :: a0(3), eb(3), ec(3), e(3), xc(3), bary(3), dv(3)
     real(dp) :: xq(pm_sinh_max, 3), nq(10, pm_sinh_max), f(pm_sinh_max, 3)
-    real(dp) :: acc(10, 10, 4)
+    real(dp) :: bq(3, pm_tri_max_points), wq(pm_tri_max_points), acc(10, 10, 4)
     real(dp) :: u, v, d, el, en, t
     integer :: ia, ib, ic, l, iv, ip, nvp, nup, st, iv1, iu1, m
 
@@ -181,10 +190,20 @@ contains
           end do
           call extracted(cx, nup, xq, f)
           call static_part(cx, nup, xq, nq, f, acc)
-          call remainder(cx, nup, xq, nq, f, acc)
+          if (.not.cx%split) call remainder(cx, nup, xq, nq, f, acc)
         end do
       end do
     end do
+    if (cx%split) then
+      call pm_tri_rule(cx%deg, l, nup, bq, wq, st)
+      do ip = 1, nup
+        xq(ip, :) = matmul(pt, bq(:, ip))
+        call pm_shape_eval(cx%p, bq(:, ip), nq(:, ip), st)
+        nq(1:m, ip) = (0.5_dp*cx%a2*wq(ip))*nq(1:m, ip)
+      end do
+      call extracted(cx, nup, xq, f)
+      call remainder(cx, nup, xq, nq, f, acc)
+    end if
     a(1:m, 1:m) = cmplx(acc(1:m, 1:m, 1), acc(1:m, 1:m, 2), dp)
     if (want_c) c(1:m, 1:m) = cmplx(acc(1:m, 1:m, 3), acc(1:m, 1:m, 4), dp)
 
@@ -253,8 +272,22 @@ contains
       end do
       call extracted(cx, nup, xq, f)
       call static_part(cx, nup, xq, nq, f, acc)
-      call remainder(cx, nup, xq, nq, f, acc)
+      if (.not.cx%split) call remainder(cx, nup, xq, nq, f, acc)
     end do
+    if (cx%split) then
+      nup = 3*cx%deg/4 + 1
+      call pm_gauss_1d(nup, su, wu, st)
+      do ip = 1, nup
+        xq(ip, :) = e0 + su(ip)*e
+        bary = 0
+        bary(ia) = 1 - su(ip)
+        bary(ib) = su(ip)
+        call pm_shape_eval(cx%p, bary, nq(:, ip), st)
+        nq(1:m, ip) = (el*wu(ip))*nq(1:m, ip)
+      end do
+      call extracted(cx, nup, xq, f)
+      call remainder(cx, nup, xq, nq, f, acc)
+    end if
     b(1:m, 1:m) = cmplx(acc(1:m, 1:m, 1), acc(1:m, 1:m, 2), dp)
 
 ! Finished
@@ -348,6 +381,7 @@ contains
     end do
     cx%nj = min(max_extra, ceiling(0.5_dp*cx%ak*dmax))
     cx%deg = rdeg
+    cx%split = cx%n.ge.split_order .and. p.le.split_p .and. rdeg.lt.drop_deg
     cx%dm = sqrt(max(dist2(pt(:, 1), pt(:, 2)), dist2(pt(:, 2), pt(:, 3)), &
          dist2(pt(:, 3), pt(:, 1)), dist2(ps(:, 1), ps(:, 2)), &
          dist2(ps(:, 2), ps(:, 3)), dist2(ps(:, 3), ps(:, 1))))
@@ -621,7 +655,8 @@ contains
 
 
 !=========================================================================================
-! Smooth remainder of static_part (same arguments, same acc) by the rule on T' (yr, nr):
+! Smooth remainder of static_part (same arguments, same acc; split pair: points x of the
+! smooth rule on T) by the rule on T' (yr, nr):
 ! kernels (e^z - 1 - f1 z^2/2 - f2 z^4/24 - f3 z^6/720)/(4 pi R) and, with want_c,
 ! w ((1 - z) e^z - 1 + z^2/2 + f1 z^4/8 + f2 z^6/144 + f3 z^8/5760)/(4 pi R^3), z = ikR.
 ! Strips of points of T; real and imaginary parts as pm_far.
@@ -632,7 +667,7 @@ contains
 ! Parameters
     type(pair_ctx), intent(in) :: cx
     integer, value :: npt
-    real(dp), intent(in), contiguous :: x(:, :), nq(:, :), f(:, :)
+    real(dp), intent(in) :: x(pm_sinh_max, 3), nq(10, pm_sinh_max), f(pm_sinh_max, 3)
     real(dp), intent(inout) :: acc(10, 10, 4)
 
 ! Local variables
@@ -661,6 +696,7 @@ contains
           r(i) = sqrt((x(i0 + i - 1, 1) - y(1))**2 + (x(i0 + i - 1, 2) - y(2))**2 &
                + (x(i0 + i - 1, 3) - y(3))**2)
         end do
+        if (cx%split) r(1:ns) = max(r(1:ns), rem_floor/cx%ak)
         call pm_eik(cx%k, r, ns, er, ei)
         ! u = z^2 = -k^2 R^2; a = (e^z - 1 - u/2 - u^2/24 - u^3/720)/R.
         do i = 1, ns

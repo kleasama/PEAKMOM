@@ -78,12 +78,12 @@ contains
            'within 1e-6', st, e.gt.0)
     case ('inner_edge')
       ! Unit density on the plane quadrilateral q(1:4), x on its diagonal q1 q3: grad S
-      ! does not depend on the diagonal that cuts q into two triangles.
+      ! does not depend on the diagonal that cuts q into two triangles (order 12).
       x(:, 1) = 0.6_dp*q(:, 1) + 0.4_dp*q(:, 3)
       g = 0
       st = 0
       do i = 1, 4
-        call pm_mom_point(q(:, cuts(:, i)), 1, k, x, pm_opts(), s1, sp1, gs1, st2)
+        call pm_mom_point(q(:, cuts(:, i)), 1, k, x, pm_opts(12), s1, sp1, gs1, st2)
         st = st + st2
         g = g + merge(1, -1, i.le.2)*sum(gs1(:, 1:3, 1), 2)
       end do
