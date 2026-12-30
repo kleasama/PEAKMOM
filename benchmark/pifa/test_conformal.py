@@ -1,5 +1,6 @@
 """Conformal PIFA on the C engine against the prototype path (prototype solver with per-pair library
 blocks), power balance, threads, CLI.  ctest pifa."""
+import importlib.util
 import json
 import os
 import sys
@@ -10,13 +11,18 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import conformal as cf
+import once
 
 # Zin (ohm), size 0.1: prototype solver with library blocks per pair (curved entry; flat: flat mid nodes)
-PROTO = {(1, True): 10.220939430101657 + 8.830006356826507j, (1, False): 11.040940133173725 + 10.12430513601754j,
-       (2, True): 9.88238074314581 + 10.019651309857018j}
+PROTO = {(1, True): 10.220939425164508 + 8.830006351895696j, (1, False): 11.040940133173725 + 10.12430513601754j,
+       (2, True): 9.88238074321452 + 10.019651310008488j}
 
 
 class Pifa(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        once.share(cls, cf)
+
     def test_prototype_path(self):
         for (p, curved), ref in PROTO.items():
             r = cf.run(0.1, p, curved)
@@ -31,7 +37,7 @@ class Pifa(unittest.TestCase):
         m = cf.mo.Model(cf.K, [(1, 1)])
         m.add(S, cf.mo.Face('PEC', 0, 0))
         v = m.port(cf.mo.Feed(on, ~strip, strip))[1]
-        self.assertAlmostEqual(np.abs(v).sum(), cf.geo.FEED[1])
+        self.assertAlmostEqual(np.abs(v).sum(), cf.layout.FEED[1])
         with self.assertRaisesRegex(ValueError, 'no edge unknown'):
             m.rhs([cf.mo.Feed(lambda P: P[:, 2] > 10, ~strip, strip)])
         self.assertTrue(np.all(up[strip]) and up.sum() > strip.sum())
@@ -45,26 +51,28 @@ class Pifa(unittest.TestCase):
             Z.append(m.fill(0, n))
         self.assertTrue(np.array_equal(*Z))
 
-    def test_cli(self):
+    def test_json(self):
         with tempfile.TemporaryDirectory() as d:
             js = os.path.join(d, 'r.json')
-            res = cf.main(['--size', '0.12', '--geo', 'flat', '--p', '1,2', '--json', js, '--threads', '2'])
+            cf.main(['--size', '0.1', '--geo', 'flat', '--p', '1,2', '--json', js, '--threads', '2'])
             with open(js) as f:
-                out = json.load(f)
-            self.assertEqual([o['p'] for o in out], [1, 2])
-            self.assertEqual(len(out[0]['gain']['xz']), len(res[0]['theta']))
-            try:
-                import matplotlib  # noqa: F401
-            except ImportError:
-                return
+                out = json.load(f)['runs']
+            self.assertEqual([(o['p'], o['curved']) for o in out], [(1, False), (2, False)])
+            self.assertEqual(len(out[0]['gain']['xz']), 181)
+
+    @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
+    def test_figures(self):
+        """--png for one and two geometries; --report: one result row per run and 3 figures."""
+        with tempfile.TemporaryDirectory() as d:
             png = os.path.join(d, 'r.png')
             for geo in ('flat', 'flat,curved'):
-                cf.main(['--size', '0.15', '--geo', geo, '--png', png])
+                cf.main(['--size', '0.1', '--geo', geo, '--png', png])
                 self.assertGreater(os.path.getsize(png), 10000)
-            r = cf.main(['--size', '0.15', '--report', os.path.join(d, 'r')])
+            r = [cf.run(0.1, 1, c) for c in (False, True)]
+            cf.main(['--size', '0.1', '--report', os.path.join(d, 'r')])
             with open(os.path.join(d, 'r_tex', 'report.tex')) as f:
                 s = f.read()
-            for q in r:                                              # one result row per run
+            for q in r:
                 self.assertIn(f"& {q['triangles']} & {q['N']} & {q['zin']:.4f} & {q['power_ratio']:.6f}", s)
             self.assertEqual(s.count('includegraphics'), 3)
 

@@ -40,13 +40,12 @@ def best(repeat, call):
     return min(t)
 
 
-def pair_call(vt, vs, k, ops, order):
-    """A bound C call of one tested pair: buffers and pointers made once."""
-    vt, vs = (np.ascontiguousarray(v, np.float64) for v in (vt, vs))
+def pair_call(k, ops, order):
+    """call(vt, vs) of the C entry for one tested pair, vt, vs vertex pointers; the other arguments are bound once."""
     blk = [pm._buf(3, 3, dtype=t) if ops & bit else None for _, bit, t in pm._BLOCKS]
-    args = (pm._ptr(vt), pm._ptr(vs), k, 0.0, pm.RWG, pm.RWG, 1, 3, 3, None, None, None, None, None, None, ops, order,
+    args = (k, 0.0, pm.RWG, pm.RWG, 1, 3, 3, None, None, None, None, None, None, ops, order,
             *map(pm._ptr, blk))
-    return lambda: pm._pair(*args)
+    return lambda vt, vs: pm._pair(vt, vs, *args)
 
 
 def classes(kd, order, repeat, d=1.2):
@@ -56,14 +55,13 @@ def classes(kd, order, repeat, d=1.2):
     S = dict(self=T, edge=np.array([T[1], T[0], [0.5*d, -0.7*d, 0.4*d]]),
              vertex=np.array([T[0], [-0.9*d, -0.2*d, 0.3*d], [-0.4*d, -0.9*d, -0.2*d]]),
              near=T + [0.1*d, 0.05*d, 0.1*d], far=T + [3*d, 0.4*d, 0.7*d])
-    out = {}
+    out, call, vt = {}, pair_call(kd/d, pm.L | pm.NK, order), pm._ptr(T)
     for name, s in S.items():
-        n = 20 if name == 'near' else 400
-        f = pair_call(T, s, kd/d, pm.L | pm.NK, order)
+        n, vs = 20 if name == 'near' else 400, pm._ptr(s)
 
         def run():
             for _ in range(n):
-                f()
+                call(vt, vs)
         out[name] = 1e6/n*best(repeat, run)
     x = np.tile(T.mean(0) + [0, 0, 0.1*d], (400, 1))
     out['point'] = 1e6/400*best(repeat, lambda: pm.point_moments(T, kd/d, x, order=order))
@@ -87,12 +85,13 @@ if __name__ == '__main__':
         print(f'| {name} | ' + ' | '.join(f'{r[name]:.3g}' for r in res) + ' |')
     P, F = icosphere(a.level)
     V = P[F]
+    ptr = [pm._ptr(v) for v in V]
     print(f'\n| {len(V)}-triangle sphere, ka {a.ka:g} | us per pair |\n|---|---|')
     for label, ops in (('L', pm.L), ('L, nK', pm.L | pm.NK)):
-        calls = [pair_call(vt, vs, a.ka, ops, 0) for vt in V for vs in V]
+        call = pair_call(a.ka, ops, 0)
 
         def fill():
-            for f in calls:
-                f()
+            for vt in ptr:
+                for vs in ptr:
+                    call(vt, vs)
         print(f'| {label} | {1e6*best(a.repeat, fill)/len(V)**2:.3f} |', flush=True)
-        del calls

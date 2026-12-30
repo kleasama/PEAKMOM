@@ -2,7 +2,7 @@ name: retry
 # A ci or manual run failed because a hosted runner never started (macOS arm64 capacity:
 # job cancelled after 15 min, no step run) and no job failed otherwise: re-run the failed
 # jobs, at most 2 times.
-# A master or release run that stays failed opens an issue, or comments on the open one.
+# A master or release run that stays failed, or is cancelled (time limit), opens an issue, or comments on the open one.
 # workflow_run: GitHub reads this file from master only.
 on:
   workflow_run:
@@ -37,7 +37,7 @@ jobs:
     needs: rerun
     if: >-
       always() && needs.rerun.outputs.again != 'true' &&
-      contains(fromJSON('["failure","timed_out","startup_failure"]'), github.event.workflow_run.conclusion) &&
+      contains(fromJSON('["failure","timed_out","startup_failure","cancelled"]'), github.event.workflow_run.conclusion) &&
       (github.event.workflow_run.event == 'release' ||
       (github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.event != 'pull_request'))
     timeout-minutes: 5

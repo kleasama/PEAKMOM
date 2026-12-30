@@ -15,4 +15,5 @@ skills: [kg, build-test, accuracy-gate, handbook, ship]
 Rules:
 - pure routines; one contract comment per routine; no dead code
 - frozen orders and compile-time tables only; no run-time ladders or tol
+- healthy mesh (`contract.mesh`): no defensive mesh checks
 - no threads in the library; speed comes from reuse and SIMD only

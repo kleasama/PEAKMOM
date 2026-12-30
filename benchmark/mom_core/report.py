@@ -159,6 +159,7 @@ def machine():
 # ---- report
 
 class Report:
+    """One PDF report of a run: collects tables and figures in <pdf>_tex, then LaTeX makes the file `pdf`."""
     def __init__(self, path, name, title, argv=(), threads=0, phase=0):
         try:
             import matplotlib

@@ -2,10 +2,12 @@
 import numpy as np
 
 import engine as en
-from basis import RT
-from geometry import _curved_frame
+from basis import RT as RefRT
+from geometry import CORNERS, monomials
 from media import ETA0
 from rt import scales
+
+EDGE_N = ((1.5, 8), (0.4, 16), (0.15, 24), (0.05, 32), (0.015, 48), (0, 64))   # _edge_grad: (distance above, points)
 
 
 def frame(theta, phi, pol):
@@ -34,7 +36,8 @@ class Source:
 
 class Incident(Source):
     """Known field in one region (region None: Model.region of its points).  Subclasses give field(k, eta, pts)
-    and _tested(m, r, order, nthreads): <f, E>/ETA0, <f, H>, <n x f, E>/ETA0, <n x f, H> (4, ntri, nbf), tri.
+    and _tested(m, r, order, nthreads): <f, E>/ETA0, <f, H>, <n x f, E>/ETA0, <n x f, H> (4, ntri, nbf), tri;
+    zero for the test functions without a row weight in region r (_passes).
     Not in Model.far: far is the field of the surface currents."""
     region = None
 
@@ -52,11 +55,14 @@ class Incident(Source):
 
 
 class PlaneWave(Incident):
-    """E = e exp(ik d.r) in region (default 0)."""
+    """E = e exp(ik d.r) in region (default 0); e normal to d."""
 
     def __init__(self, d, e, region=0):
-        d = np.asarray(d, float)
-        self.d, self.e, self.region = d/np.linalg.norm(d), np.asarray(e, complex), region
+        d, e = np.asarray(d, float), np.asarray(e, complex)
+        nd = np.linalg.norm(d)
+        if not (nd > 0 and abs(e @ d) <= 1e-9*nd*np.linalg.norm(e)):
+            raise ValueError('PlaneWave: direction d not zero, e normal to d')
+        self.d, self.e, self.region = d/nd, e, region
 
     def field(self, k, eta, r):
         ph = np.exp(1j*k*(np.atleast_2d(r) @ self.d))[:, None]
@@ -65,7 +71,7 @@ class PlaneWave(Incident):
     def _tested(self, m, r, order, nthreads):
         Sr, tri = m._sub(r)
         out = np.zeros((4, Sr.N), complex)
-        for rot in (False, True):
+        for rot in m._passes(r):
             P = en.pw(Sr, m.k[r], self.d, rot, order, nthreads)[:, :, 0]
             out[2*rot], out[2*rot + 1] = P @ self.e/ETA0, P @ (np.cross(self.d, self.e)/m.eta[r])
         return out.reshape(4, len(tri), m.nbf), tri
@@ -74,15 +80,16 @@ class PlaneWave(Incident):
 class Dipole(Incident):
     """Electric (kind 'e': moment p in A m, I l) or magnetic ('m': K l, V m) current elements at points r0, times
     amp.  r0, p: (3,) one dipole, or (n, 3) a set of elements (impressed current J dV, J dS or I dl sampled by a
-    quadrature of the caller; points off the surfaces).  region None: Model.region of the points."""
+    quadrature of the caller; points off the surfaces).  region None: Model.region of the points; a given region is
+    checked against it (_where)."""
 
     def __init__(self, r0, p, kind='e', amp=1.0, region=None):
         if kind not in ('e', 'm'):
             raise ValueError("Dipole kind 'e' or 'm'")
         self.r0, self.p, self.kind, self.amp, self.region = (np.asarray(r0, float), np.asarray(p, complex), kind,
                                                              amp, region)
-        if self.r0.shape[-1] != 3 or self.r0.shape != self.p.shape or self.r0.ndim > 2:
-            raise ValueError('Dipole r0, p: (3,) or (n, 3)')
+        if self.r0.shape[-1:] != (3,) or self.r0.shape != self.p.shape or self.r0.ndim > 2 or not self.r0.size:
+            raise ValueError('Dipole r0, p: (3,) or (n, 3), n > 0')
 
     def _points(self):
         return np.atleast_2d(self.r0)
@@ -114,7 +121,7 @@ class Dipole(Incident):
         pts, mom = np.atleast_2d(self.r0), np.atleast_2d(self.p)
         nc = max(1, en.STRIPE//(160*Sr.N))             # 10 complex values per function and point
         out = np.zeros((4, Sr.N), complex)
-        for rot in (False, True):
+        for rot in m._passes(r):
             E = H = None
             for c0 in range(0, len(pts), nc):
                 q = en.point(Sr, k, pts[c0:c0 + nc], order, nthreads, rot)
@@ -150,7 +157,8 @@ class Field(Incident):
 
 
 class Excitations:
-    """Source part of Model."""
+    """Source part of Model.  Needs: sets, slots, wrhs, _sub, _at, _regions (core.py), _divn, _nprhs (sheets.py).
+    Gives: rhs."""
 
     def rhs(self, sources, order=0, nthreads=0):
         """Right-hand side (N,) of the sources (Source: PlaneWave, Dipole, Field, Gap, Feed)."""
@@ -171,8 +179,8 @@ class Excitations:
         r = self._where(src)
         V, tri = src._tested(self, r, order, nthreads)
         pos = {t: i for i, t in enumerate(tri)}
-        stri, scls, sdof = self.slots[r]
-        w = self.wrhs[r][scls]                                 # (nslot, 4)
+        stri, sset, sdof = self.slots[r]
+        w = self.wrhs[r][sset]                                 # (nslot, 4)
         en.scatter(b, sdof, np.einsum('sq,qsa->sa', w, V[:, [pos[t] for t in stri]]))
         for a, A in enumerate(self.sets):
             if A.nps is not None and A.side(r):
@@ -182,17 +190,28 @@ class Excitations:
                 b[ia] -= rj
                 b[ib] -= rm
 
+    def _passes(self, r):
+        """Test functions (False: f, True: n x f) with a row weight in region r."""
+        return [rot for rot in (False, True) if self.wrhs[r][:, 2*rot:2*rot + 2].any()]
+
     def _where(self, src):
-        """Region of the incident source src: src.region, or the one region of all its points."""
+        """Region of the incident source src: src.region, or the one region of all its points.  A given region must be
+        the region of the points; no check in the layer of a curved face and at an open boundary (_regions)."""
+        pts = src._points()
         if src.region is not None:
             r = src.region
         else:
-            rs = np.unique(self.region(src._points()))
+            rs = np.unique(self.region(pts))
             if len(rs) != 1:
                 raise ValueError('source points in regions %s: give one region' % rs.tolist())
             r = int(rs[0])
         if not 0 <= r < len(self.k):
             raise ValueError('source region %d: not a region of the model' % r)
+        if src.region is not None and len(pts):
+            q, layer, rim = self._regions(pts)
+            q = np.unique(q[~(layer | rim)])
+            if (q != r).any():
+                raise ValueError('source points in regions %s, not %d' % (q.tolist(), r))
         return r
 
     def _tested_field(self, r, fn, n):
@@ -207,44 +226,49 @@ class Excitations:
             tt = tri[t0:t0 + nc]
             x, f, _, nrm, W, _ = self._at(tt, u, wq)
             E, H = (np.asarray(F, complex).reshape(x.shape) for F in fn(x.reshape(-1, 3)))
-            nf = np.cross(nrm[:, None], f)
-            for i, (g, F, s) in enumerate(((f, E, 1/ETA0), (f, H, 1), (nf, E, 1/ETA0), (nf, H, 1))):
-                out[i, t0:t0 + nc] = np.einsum('tq,taqc,tqc->ta', W, g, F)*s
+            for rot in self._passes(r):
+                g = np.cross(nrm[:, None], f) if rot else f
+                for i, F, s in ((0, E, 1/ETA0), (1, H, 1)):
+                    out[2*rot + i, t0:t0 + nc] = np.einsum('tq,taqc,tqc->ta', W, g, F)*s
         return out, tri
 
-    def _edge_grad(self, tri, k, r0, n=16):
+    def _edge_grad(self, tri, k, r0):
         """Line-charge part of grad Phi of n x f at point r0, Eq. (edgeq): sum over the edges of each triangle
-        of int grad_x g (f . dl), counter-clockwise; (len(tri) nbf, 3).  sinh rule (n points) at the foot of r0
-        on the chord of each edge."""
-        x, ref = self.S.x[tri], np.array([[0., 0], [1, 0], [0, 1]])
-        if self.curved:
-            c, scale = _curved_frame(x, ref[:1])[0], 1.0
-        else:
-            V = x.reshape(-1, 3, 3)
-            c = np.zeros((len(tri), 6, 3))
-            c[:, 0], c[:, 1], c[:, 2] = V[:, 0], V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]
-            D = np.linalg.norm(np.cross(c[:, 1], c[:, 2]), axis=1)
-            scale = scales(V, D, self.nbf, self.p).T[:, :, None, None]
-        y = lambda u: (c[:, None, 0] + u[..., :1]*c[:, None, 1] + u[..., 1:]*c[:, None, 2] + u[..., :1]**2*c[:, None, 3]
-                       + u[..., :1]*u[..., 1:]*c[:, None, 4] + u[..., 1:]**2*c[:, None, 5])
-        a, e = ref, ref[[1, 2, 0]] - ref                                       # edge l: a_l + s e_l, s in (0, 1)
-        P1, ch = y(a[None]), y((a + e)[None]) - y(a[None])                     # (nt, 3, 3): chord
-        L2 = np.einsum('tlc,tlc->tl', ch, ch)
-        s0 = np.einsum('tlc,tlc->tl', r0 - P1, ch)/L2                          # foot of r0 on the chord
-        h = np.maximum(np.linalg.norm(r0 - P1 - s0[..., None]*ch, axis=2)/np.sqrt(L2), 1e-12)
-        g, w = np.polynomial.legendre.leggauss(n)
-        a0, a1 = np.arcsinh(-s0/h), np.arcsinh((1 - s0)/h)
-        mu = a0[..., None] + (a1 - a0)[..., None]*(g + 1)/2
-        s = s0[..., None] + h[..., None]*np.sinh(mu)                           # (nt, 3, n)
-        ds = h[..., None]*np.cosh(mu)*(a1 - a0)[..., None]*w/2
-        u = (a[None, :, None] + s[..., None]*e[None, :, None]).reshape(len(tri), -1, 2)
-        ee = np.repeat(e, n, axis=0)[None]                                     # (1, 3 n, 2)
-        yu = c[:, None, 1] + 2*u[..., :1]*c[:, None, 3] + u[..., 1:]*c[:, None, 4]
-        yv = c[:, None, 2] + u[..., :1]*c[:, None, 4] + 2*u[..., 1:]*c[:, None, 5]
-        val = RT(self.p).eval(u.reshape(-1, 2))[0].reshape(self.nbf, len(tri), -1, 2)
-        f = (val[..., :1]*yu + val[..., 1:]*yv)/np.linalg.norm(np.cross(yu, yv), axis=2)[..., None]*scale
-        fdl = np.einsum('atqc,tqc->atq', f, yu*ee[..., :1] + yv*ee[..., 1:])*ds.reshape(len(tri), -1)
-        d = r0 - y(u)
-        R = np.linalg.norm(d, axis=2)
-        dG = np.exp(1j*k*R)/(4*np.pi*R)*(1j*k - 1/R)/R                         # grad_x g = d dG
-        return np.einsum('atq,tq,tqc->tac', fdl, dG, d).reshape(-1, 3)
+        of int grad_x g (f . dl), counter-clockwise; (len(tri) nbf, 3).  sinh rule at the foot of r0 on each edge
+        y(s) (curved: Newton), points by the distance over the edge length (EDGE_N)."""
+        c, scale = self._map(tri), np.ones((self.nbf, len(tri)))
+        if not self.curved:
+            V = self.S.x[tri].reshape(-1, 3, 3)
+            scale = scales(V, np.linalg.norm(np.cross(c[:, 1], c[:, 2]), axis=1), self.nbf, self.p).T
+        a, e = CORNERS, CORNERS[[1, 2, 0]] - CORNERS                           # edge l: a_l + s e_l, s in (0, 1)
+        y0, ym, y1 = np.einsum('jlm,tmc->jtlc', monomials(a + np.array([0, 0.5, 1])[:, None, None]*e, 2), c)
+        q2 = 2*(y0 + y1 - 2*ym)                                                # y = y0 + s q1 + s^2 q2
+        q1, dot = y1 - y0 - q2, lambda p, q: np.einsum('tlc,tlc->tl', p, q)
+        s0 = np.clip(dot(r0 - y0, y1 - y0)/dot(y1 - y0, y1 - y0), 0, 1)
+        for _ in range(8 if self.curved else 0):
+            d, dy = r0 - y0 - s0[..., None]*(q1 + s0[..., None]*q2), q1 + 2*s0[..., None]*q2
+            s0 = np.clip(s0 + dot(d, dy)/np.maximum(dot(dy, dy) - 2*dot(d, q2), dot(dy, dy)/2), 0, 1)
+        d, dy = r0 - y0 - s0[..., None]*(q1 + s0[..., None]*q2), q1 + 2*s0[..., None]*q2
+        h = np.maximum(np.sqrt(dot(d, d)/dot(dy, dy)), 1e-12)
+        out, far = np.zeros((len(tri), self.nbf, 3), complex), np.inf
+        for near, n in EDGE_N:
+            t, l = np.nonzero((h > near) & (h <= far))
+            far = near
+            if not len(t):
+                continue
+            g, w = np.polynomial.legendre.leggauss(n)
+            ht, st = h[t, l][:, None], s0[t, l][:, None]
+            m0, m1 = np.arcsinh(-st/ht), np.arcsinh((1 - st)/ht)
+            mu = m0 + (m1 - m0)*(g + 1)/2
+            s, ds = st + ht*np.sinh(mu), ht*np.cosh(mu)*(m1 - m0)*w/2          # (ne, n)
+            u, ct = a[l][:, None] + s[..., None]*e[l][:, None], c[t][:, :, None]
+            yu = ct[:, 1] + 2*u[..., :1]*ct[:, 3] + u[..., 1:]*ct[:, 4]
+            yv = ct[:, 2] + u[..., :1]*ct[:, 4] + 2*u[..., 1:]*ct[:, 5]
+            val = RefRT(self.p).eval(u.reshape(-1, 2))[0].reshape((self.nbf,) + u.shape)
+            dl = (yu*e[l][:, None, :1] + yv*e[l][:, None, 1:])*(ds/np.linalg.norm(np.cross(yu, yv), axis=2))[..., None]
+            fdl = np.einsum('atqc,tqc->atq', val[..., :1]*yu + val[..., 1:]*yv, dl)*scale[:, t, None]
+            d = r0 - np.einsum('tqm,tmc->tqc', monomials(u, 2), c[t])
+            R = np.linalg.norm(d, axis=2)
+            dG = np.exp(1j*k*R)/(4*np.pi*R)*(1j*k - 1/R)/R                     # grad_x g = d dG
+            np.add.at(out, t, np.einsum('atq,tq,tqc->tac', fdl, dG, d))
+        return out.reshape(-1, 3)

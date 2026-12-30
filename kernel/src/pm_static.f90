@@ -1,5 +1,6 @@
 ! Closed-form static potentials of order p <= 3 shapes on a flat triangle: monomial
-! moments int u^a v^b R^q about the field point projection reduced to edge integrals.
+! moments int u^a v^b R^q about the field point projection reduced to edge integrals
+! (handbook sec:static, tab:static).
 ! Strip of field points, one lane each; triangle frame and nodes built once per strip.
 
 module pm_static
@@ -7,7 +8,8 @@ module pm_static
   use pm_kinds, only: dp
 ! Interfaces
   use pm_geom, only: cross3, tri_normal
-  use pm_quadrature, only: pm_flog, pm_fatan2
+  use pm_fmath, only: pm_flog, pm_fatan2
+  use pm_shapes, only: pm_max_shapes
 
   implicit none
 
@@ -19,6 +21,7 @@ module pm_static
   public :: pm_static_lanes
 
 ! Constant definitions
+  integer, parameter :: ms = pm_max_shapes
 ! Field points per strip (one SIMD lane each).
   integer, parameter :: pm_static_lanes = 8
 
@@ -36,21 +39,22 @@ contains
 ! Parameters
     real(dp), intent(in) :: xs(pm_static_lanes, 3), ps(3, 3)
     integer, value :: p
-    integer, intent(in) :: abc(3, 10)
-    real(dp), intent(out) :: s0(:, :), sr(:, :, :), sd(:, :)
+    integer, intent(in) :: abc(3, ms)
+    real(dp), intent(out) :: s0(pm_static_lanes, ms), sr(pm_static_lanes, 3, ms)
+    real(dp), intent(out) :: sd(pm_static_lanes, ms)
 
 ! Local variables
     integer, parameter :: nx = pm_static_lanes
     real(dp) :: e1(3), e2(3), nrm(3)
-    real(dp), dimension(nx) :: w, om, a2, t1, t2, tn, mo1, mo2, p0, f1, f2, sm, sq
+    real(dp), dimension(nx) :: w, om, a2, t1, t2, tn, mo1, mo2, p0, f1, f2, sm, sp
     real(dp), dimension(nx) :: rm, rp, r02, lg
     real(dp) :: q(nx, 2, 3), r(nx, 3, 3), mu(nx, 3), mv(nx, 3), pm0(nx, 3), c(nx, 0:2)
-    real(dp) :: jm1(nx, 0:2, 3), j1(nx, 0:2, 3), j3(nx, 0:2, 3), j5(nx, 0:2, 3)
-    real(dp) :: j7(nx, 0:2, 3), j9(nx, 3)
-    real(dp) :: em1(nx, 0:2, 0:2, 3), ep1(nx, 0:2, 0:2, 3), ep3(nx, 0:2, 0:2, 3)
-    real(dp) :: ep5(nx, 0:2, 0:2, 3), ep7(nx, 0:2, 0:2, 3)
+    real(dp) :: jm1(nx, 3, 0:2), j1(nx, 3, 0:2), j3(nx, 3, 0:2), j5(nx, 3, 0:2)
+    real(dp) :: j7(nx, 3, 0:2), j9(nx, 3)
+    real(dp) :: em1(nx, 3, 0:2, 0:2), ep1(nx, 3, 0:2, 0:2), ep3(nx, 3, 0:2, 0:2)
+    real(dp) :: ep5(nx, 3, 0:2, 0:2), ep7(nx, 3, 0:2, 0:2)
     real(dp) :: wm3(nx, 0:3, 0:3), mm1(nx, 0:3, 0:3), mp1(nx, 0:3, 0:3), mp3(nx, 0:3, 0:3)
-    real(dp) :: mp5(nx, 0:3, 0:3), mp7(nx, 0:1, 0:1), cf(nx, 0:3, 0:3, 10)
+    real(dp) :: mp5(nx, 0:3, 0:3), mp7(nx, 0:1, 0:1), cf(nx, 0:3, 0:3, ms)
     integer :: l, lb, a, b, d, i, j, mj, nq
 
     ! Vertices q(i, :, l) in frame (e1, e2) about projection of point i; a2 = 2 area.
@@ -70,9 +74,10 @@ contains
     a2 = (q(:, 1, 2) - q(:, 1, 1))*(q(:, 2, 3) - q(:, 2, 1)) &
          - (q(:, 2, 2) - q(:, 2, 1))*(q(:, 1, 3) - q(:, 1, 1))
 
-    ! Edge l, q(i, :, l) to q(i, :, lb): f + s t, s in [sm, sq], outward normal mo,
-    ! R^2 = r02 + s^2; jm1(i, a, l), j1, ..., j9 = int s^a R^d ds (d = -1, 1, ..., 9);
-    ! em1(i, a, b, l), ep1, ..., ep7 = int u^a v^b R^d ds, (u, v) = f + s t;
+    ! --- Edge integrals (eq:j0, eq:j12) ---
+    ! Edge l, q(i, :, l) to q(i, :, lb): f + s t, s in [sm, sp], outward normal mo,
+    ! R^2 = r02 + s^2; jm1(i, l, a), j1, ..., j9 = int s^a R^d ds (d = -1, 1, ..., 9);
+    ! em1(i, l, a, b), ep1, ..., ep7 = int u^a v^b R^d ds, (u, v) = f + s t;
     ! a, a + b <= nq = p - 1.
     nq = p - 1
     j9 = 0
@@ -89,34 +94,34 @@ contains
       f1 = p0*mo1
       f2 = p0*mo2
       sm = q(:, 1, l)*t1 + q(:, 2, l)*t2
-      sq = q(:, 1, lb)*t1 + q(:, 2, lb)*t2
+      sp = q(:, 1, lb)*t1 + q(:, 2, lb)*t2
       r02 = p0*p0 + w*w
       rm = sqrt(r02 + sm*sm)
-      rp = sqrt(r02 + sq*sq)
+      rp = sqrt(r02 + sp*sp)
       ! Log argument chosen by edge-parameter signs to avoid cancellation (edge ahead,
       ! behind, across).  Unselected forms may divide by zero: guarded.
-      lg = pm_flog(merge((sq + rp)/max(sm + rm, tiny(1.0_dp)), &
-           merge((rm - sm)/max(rp - sq, tiny(1.0_dp)), &
-           (sq + rp)*(rm - sm)/max(r02, tiny(1.0_dp)), sq.le.0.0_dp), sm.ge.0.0_dp))
-      jm1(:, 0, l) = lg
-      j1(:, 0, l) = 0.5_dp*(sq*rp - sm*rm + r02*lg)
-      j3(:, 0, l) = 0.25_dp*(sq*rp**3 - sm*rm**3 + 3*r02*j1(:, 0, l))
-      j5(:, 0, l) = (sq*rp**5 - sm*rm**5 + 5*r02*j3(:, 0, l))/6
-      j7(:, 0, l) = (sq*rp**7 - sm*rm**7 + 7*r02*j5(:, 0, l))/8
+      lg = pm_flog(merge((sp + rp)/max(sm + rm, tiny(1.0_dp)), &
+           merge((rm - sm)/max(rp - sp, tiny(1.0_dp)), &
+           (sp + rp)*(rm - sm)/max(r02, tiny(1.0_dp)), sp.le.0.0_dp), sm.ge.0.0_dp))
+      jm1(:, l, 0) = lg
+      j1(:, l, 0) = 0.5_dp*(sp*rp - sm*rm + r02*lg)
+      j3(:, l, 0) = 0.25_dp*(sp*rp**3 - sm*rm**3 + 3*r02*j1(:, l, 0))
+      j5(:, l, 0) = (sp*rp**5 - sm*rm**5 + 5*r02*j3(:, l, 0))/6
+      j7(:, l, 0) = (sp*rp**7 - sm*rm**7 + 7*r02*j5(:, l, 0))/8
       if (nq.ge.1) then
-        jm1(:, 1, l) = rp - rm
-        j1(:, 1, l) = (rp**3 - rm**3)/3
-        j3(:, 1, l) = (rp**5 - rm**5)/5
-        j5(:, 1, l) = (rp**7 - rm**7)/7
-        j7(:, 1, l) = (rp**9 - rm**9)/9
+        jm1(:, l, 1) = rp - rm
+        j1(:, l, 1) = (rp**3 - rm**3)/3
+        j3(:, l, 1) = (rp**5 - rm**5)/5
+        j5(:, l, 1) = (rp**7 - rm**7)/7
+        j7(:, l, 1) = (rp**9 - rm**9)/9
       end if
       if (nq.ge.2) then
-        jm1(:, 2, l) = 0.5_dp*(sq*rp - sm*rm - r02*lg)
-        j1(:, 2, l) = 0.25_dp*(sq*rp**3 - sm*rm**3 - r02*j1(:, 0, l))
-        j3(:, 2, l) = (sq*rp**5 - sm*rm**5 - r02*j3(:, 0, l))/6
-        j5(:, 2, l) = (sq*rp**7 - sm*rm**7 - r02*j5(:, 0, l))/8
-        j7(:, 2, l) = (sq*rp**9 - sm*rm**9 - r02*j7(:, 0, l))/10
-        j9(:, l) = (sq*rp**9 - sm*rm**9 + 9*r02*j7(:, 0, l))/10
+        jm1(:, l, 2) = 0.5_dp*(sp*rp - sm*rm - r02*lg)
+        j1(:, l, 2) = 0.25_dp*(sp*rp**3 - sm*rm**3 - r02*j1(:, l, 0))
+        j3(:, l, 2) = (sp*rp**5 - sm*rm**5 - r02*j3(:, l, 0))/6
+        j5(:, l, 2) = (sp*rp**7 - sm*rm**7 - r02*j5(:, l, 0))/8
+        j7(:, l, 2) = (sp*rp**9 - sm*rm**9 - r02*j7(:, l, 0))/10
+        j9(:, l) = (sp*rp**9 - sm*rm**9 + 9*r02*j7(:, l, 0))/10
       end if
       mu(:, l) = mo1
       mv(:, l) = mo2
@@ -124,20 +129,21 @@ contains
       do a = 0, nq
         do b = 0, nq - a
           call binom(f1, f2, t1, t2, a, b, c)
-          call contract(c, jm1(:, :, l), a + b, em1(:, a, b, l))
-          call contract(c, j1(:, :, l), a + b, ep1(:, a, b, l))
-          call contract(c, j3(:, :, l), a + b, ep3(:, a, b, l))
-          call contract(c, j5(:, :, l), a + b, ep5(:, a, b, l))
-          call contract(c, j7(:, :, l), a + b, ep7(:, a, b, l))
+          call contract(c, jm1, l, a + b, em1(:, l, a, b))
+          call contract(c, j1, l, a + b, ep1(:, l, a, b))
+          call contract(c, j3, l, a + b, ep3(:, l, a, b))
+          call contract(c, j5, l, a + b, ep5(:, l, a, b))
+          call contract(c, j7, l, a + b, ep7(:, l, a, b))
         end do
       end do
     end do
 
-    ! M^d_ab = int u^a v^b R^d (mm1 = M^-1, mp1 = M^1, ..., wm3 = w M^-3) by
-    ! div(rho R^d) = (2 + d) R^d - d w^2 R^(d-2), d/du R^(d+2) = (d + 2) u R^d, from
-    ! solid angle om = w M^-3_00.  om by Van Oosterom-Strackee, edge work arrays reused:
-    ! rm, rp, r02 = |r_l|; (mo1, mo2, p0) = r_2 x r_3; sm = r_1.(r_2 x r_3); sq = its
-    ! denominator.
+    ! --- Solid angle om = w M^-3_00 (eq:omega) ---
+    ! Edge work arrays, new meaning:
+    !   rm, rp, r02     |r_1|, |r_2|, |r_3|
+    !   mo1, mo2, p0    r_2 x r_3
+    !   sm, sp          numerator r_1.(r_2 x r_3), denominator
+    !   t1, t2, tn      r_1.r_2, r_1.r_3, r_2.r_3
     rm = sqrt(r(:, 1, 1)**2 + r(:, 2, 1)**2 + r(:, 3, 1)**2)
     rp = sqrt(r(:, 1, 2)**2 + r(:, 2, 2)**2 + r(:, 3, 2)**2)
     r02 = sqrt(r(:, 1, 3)**2 + r(:, 2, 3)**2 + r(:, 3, 3)**2)
@@ -148,40 +154,39 @@ contains
     t1 = r(:, 1, 1)*r(:, 1, 2) + r(:, 2, 1)*r(:, 2, 2) + r(:, 3, 1)*r(:, 3, 2)
     t2 = r(:, 1, 1)*r(:, 1, 3) + r(:, 2, 1)*r(:, 2, 3) + r(:, 3, 1)*r(:, 3, 3)
     tn = r(:, 1, 2)*r(:, 1, 3) + r(:, 2, 2)*r(:, 2, 3) + r(:, 3, 2)*r(:, 3, 3)
-    sq = rm*rp*r02 + t1*r02 + t2*rp + tn*rm
-    om = merge(-2*pm_fatan2(sm, sq), 0.0_dp, abs(w).gt.0.0_dp)
-    wm3 = 0
-    mm1 = 0
-    mp1 = 0
-    mp3 = 0
-    mp5 = 0
+    sp = rm*rp*r02 + t1*r02 + t2*rp + tn*rm
+    om = merge(-2*pm_fatan2(sm, sp), 0.0_dp, abs(w).gt.0.0_dp)
+
+    ! --- Surface moments (eq:m00, eq:mab) ---
+    ! M^d_ab = int u^a v^b R^d: mm1 = M^-1, mp1 = M^1, ..., mp7 = M^7; wm3 = w M^-3.
     wm3(:, 0, 0) = om
-    mm1(:, 0, 0) = suml(pm0, jm1(:, 0, :)) - abs(w)*abs(om)
-    mp1(:, 0, 0) = (suml(pm0, j1(:, 0, :)) + w*w*mm1(:, 0, 0))/3
-    mp3(:, 0, 0) = (suml(pm0, j3(:, 0, :)) + 3*w*w*mp1(:, 0, 0))/5
-    mp5(:, 0, 0) = (suml(pm0, j5(:, 0, :)) + 5*w*w*mp3(:, 0, 0))/7
-    mp7(:, 0, 0) = (suml(pm0, j7(:, 0, :)) + 7*w*w*mp5(:, 0, 0))/9
+    mm1(:, 0, 0) = suml(pm0, jm1(:, :, 0)) - abs(w)*abs(om)
+    mp1(:, 0, 0) = (suml(pm0, j1(:, :, 0)) + w*w*mm1(:, 0, 0))/3
+    mp3(:, 0, 0) = (suml(pm0, j3(:, :, 0)) + 3*w*w*mp1(:, 0, 0))/5
+    mp5(:, 0, 0) = (suml(pm0, j5(:, :, 0)) + 5*w*w*mp3(:, 0, 0))/7
+    mp7(:, 0, 0) = (suml(pm0, j7(:, :, 0)) + 7*w*w*mp5(:, 0, 0))/9
     mp7(:, 1, 0) = suml(mu, j9)/9
     mp7(:, 0, 1) = suml(mv, j9)/9
     do d = 1, p
       do a = 0, d
         b = d - a
         if (a.gt.0) then
-          wm3(:, a, b) = -w*(suml(mu, em1(:, a - 1, b, :)) - (a - 1)*get(mm1, a - 2, b))
-          mm1(:, a, b) = suml(mu, ep1(:, a - 1, b, :)) - (a - 1)*get(mp1, a - 2, b)
-          mp1(:, a, b) = (suml(mu, ep3(:, a - 1, b, :)) - (a - 1)*get(mp3, a - 2, b))/3
-          mp3(:, a, b) = (suml(mu, ep5(:, a - 1, b, :)) - (a - 1)*get(mp5, a - 2, b))/5
-          mp5(:, a, b) = (suml(mu, ep7(:, a - 1, b, :)) - (a - 1)*get(mp7, a - 2, b))/7
+          wm3(:, a, b) = -w*(suml(mu, em1(:, :, a - 1, b)) - (a - 1)*get(mm1, a - 2, b))
+          mm1(:, a, b) = suml(mu, ep1(:, :, a - 1, b)) - (a - 1)*get(mp1, a - 2, b)
+          mp1(:, a, b) = (suml(mu, ep3(:, :, a - 1, b)) - (a - 1)*get(mp3, a - 2, b))/3
+          mp3(:, a, b) = (suml(mu, ep5(:, :, a - 1, b)) - (a - 1)*get(mp5, a - 2, b))/5
+          mp5(:, a, b) = (suml(mu, ep7(:, :, a - 1, b)) - (a - 1)*get(mp7, a - 2, b))/7
         else
-          wm3(:, a, b) = -w*(suml(mv, em1(:, a, b - 1, :)) - (b - 1)*get(mm1, a, b - 2))
-          mm1(:, a, b) = suml(mv, ep1(:, a, b - 1, :)) - (b - 1)*get(mp1, a, b - 2)
-          mp1(:, a, b) = (suml(mv, ep3(:, a, b - 1, :)) - (b - 1)*get(mp3, a, b - 2))/3
-          mp3(:, a, b) = (suml(mv, ep5(:, a, b - 1, :)) - (b - 1)*get(mp5, a, b - 2))/5
-          mp5(:, a, b) = (suml(mv, ep7(:, a, b - 1, :)) - (b - 1)*get(mp7, a, b - 2))/7
+          wm3(:, a, b) = -w*(suml(mv, em1(:, :, a, b - 1)) - (b - 1)*get(mm1, a, b - 2))
+          mm1(:, a, b) = suml(mv, ep1(:, :, a, b - 1)) - (b - 1)*get(mp1, a, b - 2)
+          mp1(:, a, b) = (suml(mv, ep3(:, :, a, b - 1)) - (b - 1)*get(mp3, a, b - 2))/3
+          mp3(:, a, b) = (suml(mv, ep5(:, :, a, b - 1)) - (b - 1)*get(mp5, a, b - 2))/5
+          mp5(:, a, b) = (suml(mv, ep7(:, :, a, b - 1)) - (b - 1)*get(mp7, a, b - 2))/7
         end if
       end do
     end do
 
+    ! --- Contraction with the shape coefficients ---
     call shape_polys(p, q, a2, abc, cf, mj)
     do j = 1, mj
       s0(:, j) = 0
@@ -190,7 +195,7 @@ contains
       sr(:, 3, j) = 0
       sd(:, j) = 0
       do b = 0, p
-        do a = 0, p
+        do a = 0, p - b
           s0(:, j) = s0(:, j) + cf(:, a, b, j)*mm1(:, a, b)
           sr(:, 1, j) = sr(:, 1, j) + cf(:, a, b, j)*mp1(:, a, b)
           sr(:, 2, j) = sr(:, 2, j) + cf(:, a, b, j)*mp3(:, a, b)
@@ -212,7 +217,7 @@ contains
     implicit none
 
 ! Parameters
-    real(dp), intent(in) :: a(:, :), b(:, :)
+    real(dp), intent(in) :: a(pm_static_lanes, 3), b(pm_static_lanes, 3)
     real(dp) :: s(pm_static_lanes)
 
     s = a(:, 1)*b(:, 1) + a(:, 2)*b(:, 2) + a(:, 3)*b(:, 3)
@@ -242,22 +247,22 @@ contains
 
 
 !=========================================================================================
-! e(i) = sum_a c(i, a) j(i, a), a <= nab.
+! e(i) = sum_a c(i, a) j(i, l, a), a <= nab.
 
-  pure subroutine contract(c, j, nab, e)
+  pure subroutine contract(c, j, l, nab, e)
     implicit none
 
 ! Parameters
-    real(dp), intent(in) :: c(pm_static_lanes, 0:2), j(pm_static_lanes, 0:2)
-    integer, value :: nab
+    real(dp), intent(in) :: c(pm_static_lanes, 0:2), j(pm_static_lanes, 3, 0:2)
+    integer, value :: l, nab
     real(dp), intent(out) :: e(pm_static_lanes)
 
 ! Local variables
     integer :: a
 
-    e = c(:, 0)*j(:, 0)
+    e = c(:, 0)*j(:, l, 0)
     do a = 1, nab
-      e = e + c(:, a)*j(:, a)
+      e = e + c(:, a)*j(:, l, a)
     end do
 
 ! Finished
@@ -313,7 +318,7 @@ contains
 
 !=========================================================================================
 ! cf(i, a, b, j): coefficients of u^a v^b in N_j (order p, exponents abc), vertices
-! q(i, :, 1:3); a2 = 2 area.
+! q(i, :, 1:3); a2 = 2 area.  Own form of pm_shape_eval: other rounding, do not merge.
 
   pure subroutine shape_polys(p, q, a2, abc, cf, m)
     implicit none
@@ -321,8 +326,8 @@ contains
 ! Parameters
     integer, value :: p
     real(dp), intent(in) :: q(pm_static_lanes, 2, 3), a2(pm_static_lanes)
-    integer, intent(in) :: abc(3, 10)
-    real(dp), intent(out) :: cf(pm_static_lanes, 0:3, 0:3, 10)
+    integer, intent(in) :: abc(3, ms)
+    real(dp), intent(out) :: cf(pm_static_lanes, 0:3, 0:3, ms)
     integer, intent(out) :: m
 
 ! Local variables

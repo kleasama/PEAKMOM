@@ -1,18 +1,21 @@
-! C ABI: statuses of the three entries on each input error, order range, entry results
+! C ABI: statuses of the three entries on each input error (a tested pair then writes no
+! block), order range, kd limit, tables off the plane, entry results
 ! equal to the kernel at the default order and at a forced one, fast preset (version:
 ! test_c.c).  Runs the checks named on the command line.
 
 program test_api
 ! Constants
-  use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_loc, c_null_ptr
+  use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_loc, c_null_ptr, &
+       c_ptr
   use pm_kinds, only: dp
 ! Interfaces
   use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_point_moments, &
        peakmom_eval_pw_moments
-  use pm_geom, only: tri_diam, tri_radius
-  use pm_moments, only: pm_opts, pm_mom_point, pm_mom_pw
+  use pm_geom, only: tri_diam, tri_radius, cross3
+  use pm_moments, only: pm_mom_point, pm_mom_pw
   use pm_compose, only: pm_family, pm_family_rwg, pm_tested_pair
-  use test_common, only: vt, vs, partner, check, blocks, run_checks
+  use pm_orders, only: pm_opts
+  use test_common, only: check, check_eq, vt, vs, partner, blocks, run_checks
 
   implicit none
 
@@ -39,6 +42,8 @@ contains
       call same_as_kernel(partner('near'))
       call same_as_kernel(partner('far'))
       call same_points()
+    case ('nan')
+      call nan_input()
     case ('fast_preset')
       call fast_preset()
     case default
@@ -51,73 +56,71 @@ contains
 
 
 !=========================================================================================
-! Tested pair: each bad input gives its status.
+! Tested pair: each bad input gives its status and leaves the blocks as they were.
 
   subroutine status_pair()
     implicit none
 
 ! Local variables
-    complex(c_double_complex), target :: z(3, 3)
+    complex(c_double_complex), target :: z(3, 3), y(3, 3)
     real(c_double), target :: r(3, 3), w(9), fk(3, 3, 3), df(3, 3)
+    real(c_double) :: off(3)
+    type(c_ptr) :: nul
+    integer :: i, j
 
+    nul = c_null_ptr
+    z = 7
     w = vt
     fk = 0
     df = 0
-    call check(pair(vt, vs, 1, 1, 1, 3, 15, 0).eq.0, 'ok')
-    call check(pair(vt, vs, 1, 1, 2, 3, 1, 0).eq.2, 'p = 2 RWG')
-    call check(pair(vt, vs, 1, 1, 4, 3, 1, 0).eq.2, 'p = 4')
-    call check(pair(vt, vs, 1, 1, 1, 3, 0, 0).eq.2, 'ops 0')
-    call check(pair(vt, vs, 1, 1, 1, 3, 16, 0).eq.2, 'ops 16')
-    call check(pair(vt, vs, 1, 1, 1, 3, 1, -2).eq.2, 'order -2')
-    call check(pair(vt, vs, 1, 1, 1, 3, 1, 33).eq.2, 'order 33')
-    call check(pair(vt, vs, 4, 1, 1, 3, 1, 0).eq.2, 'family 4')
-    call check(pair(vt, vs, 0, 1, 1, 21, 1, 0).eq.2, 'nbf 21')
+    call check_eq(pair(vt, vs, 1, 1, 1, 3, 15, 0), 0, 'ok')
+    call check_eq(pair(vt, vs, 1, 1, 2, 3, 1, 0), 2, 'p = 2 RWG')
+    call check_eq(pair(vt, vs, 1, 1, 4, 3, 1, 0), 2, 'p = 4')
+    call check_eq(pair(vt, vs, 1, 1, 1, 3, 0, 0), 2, 'ops 0')
+    call check_eq(pair(vt, vs, 1, 1, 1, 3, 16, 0), 2, 'ops 16')
+    call check_eq(pair(vt, vs, 1, 1, 1, 3, 1, -2), 2, 'order -2')
+    call check_eq(pair(vt, vs, 1, 1, 1, 3, 1, 33), 2, 'order 33')
+    call check_eq(pair(vt, vs, 4, 1, 1, 3, 1, 0), 2, 'family 4')
+    call check_eq(pair(vt, vs, 0, 1, 1, 21, 1, 0), 2, 'nbf 21')
     w(4:6) = w(1:3)
-    call check(pair(w, vs, 1, 1, 1, 3, 1, 0).eq.4, 'degenerate')
+    call check_eq(pair(w, vs, 1, 1, 1, 3, 1, 0), 4, 'degenerate')
     w = vt
     w(5) = inf()
-    call check(pair(w, vs, 1, 1, 1, 3, 1, 0).eq.3, 'nonfinite vertex')
-    call check(peakmom_eval_tested_pair(vt, vs, 3.0_dp, inf(), 1, 1, 1, 3, 3, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, 0, &
-         c_loc(z), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr).eq.3, &
+    call check_eq(pair(w, vs, 1, 1, 1, 3, 1, 0), 3, 'nonfinite vertex')
+    call check_eq(pair_entry(vs, 3.0_dp, inf(), 1, 1, 1, c_loc(z), nul, nul), 3, &
          'nonfinite k')
-    call check(peakmom_eval_tested_pair(vt, vs, 3.0_dp, 0.0_dp, 1, 1, 1, 3, 3, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, 0, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr).eq.1, &
-         'null zl')
-    call check(peakmom_eval_tested_pair(vt, vs, 3.0_dp, 0.0_dp, 1, 1, 1, 3, 3, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 4, 0, &
-         c_null_ptr, c_null_ptr, c_loc(z), c_null_ptr, c_null_ptr, c_null_ptr).eq.1, &
+    call check_eq(pair_entry(vs, 3.0_dp, 0.0_dp, 1, 1, 1, nul, nul, nul), 1, 'null zl')
+    call check_eq(pair_entry(vs, 3.0_dp, 0.0_dp, 1, 1, 4, nul, c_loc(z), nul), 1, &
          'null i4k')
-    call check(peakmom_eval_tested_pair(vt, vs, 3.0_dp, 0.0_dp, 0, 1, 1, 3, 3, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, 0, &
-         c_loc(z), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr).eq.1, &
+    call check_eq(pair_entry(vs, 3.0_dp, 0.0_dp, 0, 1, 1, c_loc(z), nul, nul), 1, &
          'null test tables')
-    call check(peakmom_eval_tested_pair(vt, vs, 3.0_dp, 0.0_dp, 1, 0, 1, 3, 3, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, 0, &
-         c_loc(z), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr).eq.1, &
+    call check_eq(pair_entry(vs, 3.0_dp, 0.0_dp, 1, 0, 1, c_loc(z), nul, nul), 1, &
          'null source tables')
     ! Caller tables with a normal component: not tangential.
     fk(3, :, :) = 1
-    call check(peakmom_eval_tested_pair(vt, vs, 3.0_dp, 0.0_dp, 0, 1, 1, 3, 3, &
-         c_loc(fk), c_loc(df), c_loc(df), c_null_ptr, c_null_ptr, c_null_ptr, 1, 0, &
-         c_loc(z), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr).eq.2, &
-         'normal tables')
-    call check(peakmom_eval_tested_pair(vt, vs, 0.0_dp, 0.0_dp, 1, 1, 1, 3, 3, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 1, 0, &
-         c_loc(z), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr).eq.2, &
+    call check_eq(pair_entry(vs, 3.0_dp, 0.0_dp, 0, 1, 1, c_loc(z), nul, nul, c_loc(fk), &
+         c_loc(df)), 2, 'normal tables')
+    ! Tables 1e-4 off the plane are not tangential, 1e-12 off are.
+    off = [vt(4:6) - vt(1:3)]
+    fk = spread(spread(off + 1.0e-4_dp*normal(), 2, 3), 3, 3)
+    call check_eq(pair_entry(vs, 3.0_dp, 0.0_dp, 0, 1, 1, c_loc(z), nul, nul, c_loc(fk), &
+         c_loc(df)), 2, 'tables 1e-4 off the plane')
+    fk = spread(spread(off + 1.0e-12_dp*normal(), 2, 3), 3, 3)
+    call check_eq(pair_entry(vs, 3.0_dp, 0.0_dp, 0, 1, 1, c_loc(y), nul, nul, c_loc(fk), &
+         c_loc(df)), 0, 'tables 1e-12 off the plane')
+    call check_eq(pair_entry(vs, 0.0_dp, 0.0_dp, 1, 1, 1, c_loc(z), nul, nul), 2, &
          'L at k = 0')
-    call check(peakmom_eval_tested_pair(vt, vs, 0.0_dp, 0.0_dp, 1, 1, 1, 3, 3, &
-         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, 4, 0, &
-         c_null_ptr, c_null_ptr, c_loc(z), c_null_ptr, c_loc(r), c_null_ptr).eq.0, &
+    call check_eq(pair_entry(vs, 0.0_dp, 0.0_dp, 1, 1, 4, nul, c_loc(y), c_loc(r)), 0, &
          'K at k = 0')
-    call check(pair(vt, partner('near'), 1, 1, 1, 3, 15, 32).eq.0, 'near, order 32')
+    call check_eq(pair(vt, partner('near'), 1, 1, 1, 3, 15, 32), 0, 'near, order 32')
     fk = 0
     fk(1, 1, 1) = inf()
-    call check(peakmom_eval_tested_pair(vt, vs, 3.0_dp, 0.0_dp, 0, 1, 1, 3, 3, &
-         c_loc(fk), c_loc(df), c_loc(df), c_null_ptr, c_null_ptr, c_null_ptr, 1, 0, &
-         c_loc(z), c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr).eq.3, &
-         'nonfinite tables')
+    call check_eq(pair_entry(vs, 3.0_dp, 0.0_dp, 0, 1, 1, c_loc(z), nul, nul, c_loc(fk), &
+         c_loc(df)), 3, 'nonfinite tables')
+    w = vt + [((200.0_dp, i = 1, 3), j = 1, 3)]
+    call check_eq(pair_entry(w, 1.0_dp, -10.0_dp, 1, 1, 1, c_loc(z), nul, nul), 3, &
+         'overflow')
+    call check(all(abs(z - 7).le.0), 'no block written on an error')
 
 ! Finished
     return
@@ -125,7 +128,35 @@ contains
 
 
 !=========================================================================================
-! Status of the RWG pair v, w at k = 3, all ops.
+! Status of the pair (vt, w), k = kr + i ki, families ft, fs, order-1 functions, ops;
+! outputs L, K, i4K; test tables tk = fk, td = df = dn.
+
+  integer function pair_entry(w, kr, ki, ft, fs, ops, zl, zk, r4, tk, td)
+    implicit none
+
+! Parameters
+    real(c_double), intent(in) :: w(9)
+    real(c_double), value :: kr, ki
+    integer, value :: ft, fs, ops
+    type(c_ptr), value :: zl, zk, r4
+    type(c_ptr), intent(in), optional :: tk, td
+
+! Local variables
+    type(c_ptr) :: t(3), nul
+
+    nul = c_null_ptr
+    t = nul
+    if (present(tk)) t = [tk, td, td]
+    pair_entry = peakmom_eval_tested_pair(vt, w, kr, ki, ft, fs, 1, 3, 3, t(1), t(2), &
+         t(3), nul, nul, nul, ops, 0, zl, nul, zk, nul, r4, nul)
+
+! Finished
+    return
+  end function pair_entry
+
+
+!=========================================================================================
+! Status of the RWG pair v, w at k = 3, all ops; -1 if an error writes a block.
 
   integer function pair(v, w, ft, fs, p, nbf, ops, order)
     implicit none
@@ -138,10 +169,13 @@ contains
     complex(c_double_complex), target :: z(4, 20, 20)
     real(c_double), target :: r(2, 20, 20)
 
+    z = 7
+    r = 7
     pair = peakmom_eval_tested_pair(v, w, 3.0_dp, 0.0_dp, ft, fs, p, nbf, nbf, &
          c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, ops, &
          order, c_loc(z(1, 1, 1)), c_loc(z(2, 1, 1)), c_loc(z(3, 1, 1)), &
          c_loc(z(4, 1, 1)), c_loc(r(1, 1, 1)), c_loc(r(2, 1, 1)))
+    if (pair.ne.0 .and. .not.(all(abs(z - 7).le.0) .and. all(abs(r - 7).le.0))) pair = -1
 
 ! Finished
     return
@@ -161,22 +195,27 @@ contains
     x(:, 1) = [0.5_dp, 0.5_dp, 1.0_dp]
     x(:, 2) = [2.0_dp, 0.0_dp, 0.0_dp]
     w = vt
-    call check(peakmom_eval_point_moments(vt, 3.0_dp, 0.0_dp, 3, 2, x, 0, s, sp, gs) &
-         .eq.0, 'ok')
-    call check(peakmom_eval_point_moments(vt, 3.0_dp, 0.0_dp, 0, 2, x, 0, s, sp, gs) &
-         .eq.2, 'p = 0')
-    call check(peakmom_eval_point_moments(vt, 3.0_dp, 0.0_dp, 1, 0, x, 0, s, sp, gs) &
-         .eq.2, 'npts 0')
-    call check(peakmom_eval_point_moments(vt, 3.0_dp, 0.0_dp, 1, 2, x, 65, s, sp, gs) &
-         .eq.2, 'order 65')
-    call check(peakmom_eval_point_moments(vt, 3.0_dp, 0.0_dp, 1, 2, x, 0, s, sp) &
-         .eq.1, 'null gs')
+    call check_eq(peakmom_eval_point_moments(vt, 3.0_dp, 0.0_dp, 3, 2, x, 0, s, sp, gs), &
+         0, 'ok')
+    call check_eq(peakmom_eval_point_moments(vt, 3.0_dp, 0.0_dp, 0, 2, x, 0, s, sp, gs), &
+         2, 'p = 0')
+    call check_eq(peakmom_eval_point_moments(vt, 3.0_dp, 0.0_dp, 1, 0, x, 0, s, sp, gs), &
+         2, 'npts 0')
+    call check_eq(peakmom_eval_point_moments(vt, 3.0_dp, 0.0_dp, 1, 2, x, 65, s, sp, &
+         gs), 2, 'order 65')
+    call check_eq(peakmom_eval_point_moments(vt, 1.0e9_dp, 0.0_dp, 1, 2, x, 0, s, sp, &
+         gs), 2, 'k diam above 1e8')
+    call check_eq(peakmom_eval_point_moments(vt, 3.0_dp, 0.0_dp, 1, 2, x, 0, s, sp), 1, &
+         'null gs')
     x(1, 2) = inf()
-    call check(peakmom_eval_point_moments(vt, 3.0_dp, 0.0_dp, 1, 2, x, 0, s, sp, gs) &
-         .eq.3, 'nonfinite point')
+    call check_eq(peakmom_eval_point_moments(vt, 3.0_dp, 0.0_dp, 1, 2, x, 0, s, sp, gs), &
+         3, 'nonfinite point')
+    x(:, 2) = [200.0_dp, 0.0_dp, 0.0_dp]
+    call check_eq(peakmom_eval_point_moments(vt, 1.0_dp, -10.0_dp, 1, 2, x, 0, s, sp, &
+         gs), 3, 'overflow')
     w(7:9) = w(1:3)
-    call check(peakmom_eval_point_moments(w, 3.0_dp, 0.0_dp, 1, 1, x, 0, s, sp, gs) &
-         .eq.4, 'degenerate')
+    call check_eq(peakmom_eval_point_moments(w, 3.0_dp, 0.0_dp, 1, 1, x, 0, s, sp, gs), &
+         4, 'degenerate')
 
 ! Finished
     return
@@ -199,7 +238,7 @@ contains
 
     d = [0.6_dp, 0.0_dp, 0.8_dp]
     q = 1
-    call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 3, 1, d, 0, q).eq.0, 'ok')
+    call check_eq(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 3, 1, d, 0, q), 0, 'ok')
     q0 = 2
     call pm_mom_pw(reshape(vt, [3, 3]), 3, (3.0_dp, 0.0_dp), reshape(d, [3, 1]), &
          pm_opts(), q0, st)
@@ -212,17 +251,25 @@ contains
     end do
     st = peakmom_eval_pw_moments(vt, 3.0_dp, 0.5_dp, 3, nd, db, 0, qb)
     call check(good .and. st.eq.0 .and. all(qb.eq.qs), 'batch equals single directions')
-    call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 0, d, 0, q).eq.2, 'ndir 0')
-    call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 4, 1, d, 0, q).eq.2, 'p = 4')
-    call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, d, -2, q).eq.2, &
+    call check_eq(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 0, d, 0, q), 2, 'ndir 0')
+    call check_eq(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 4, 1, d, 0, q), 2, 'p = 4')
+    call check_eq(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, d, -2, q), 2, &
          'order -2')
-    call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, d, 0).eq.1, 'null pmom')
-    call check(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, 2*d, 0, q).eq.2, &
+    call check_eq(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, d, 64, q), 0, &
+         'order 64')
+    call check_eq(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, d, 65, q), 2, &
+         'order 65')
+    call check_eq(peakmom_eval_pw_moments(vt, 1.0e9_dp, 0.0_dp, 1, 1, d, 0, q), 2, &
+         'k diam above 1e8')
+    call check_eq(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, d, 0), 1, 'null pmom')
+    call check_eq(peakmom_eval_pw_moments(vt, 3.0_dp, 0.0_dp, 1, 1, 2*d, 0, q), 2, &
          'not unit')
-    call check(peakmom_eval_pw_moments(vt, 3.0_dp, inf(), 1, 1, d, 0, q).eq.3, &
+    call check_eq(peakmom_eval_pw_moments(vt, 3.0_dp, inf(), 1, 1, d, 0, q), 3, &
          'nonfinite k')
-    call check(peakmom_eval_pw_moments([vt(1:3), vt(1:3), vt(7:9)], 3.0_dp, 0.0_dp, 1, &
-         1, d, 0, q).eq.4, 'degenerate')
+    call check_eq(peakmom_eval_pw_moments([vt(1:3), vt(1:3), vt(7:9)], 3.0_dp, 0.0_dp, &
+         1, 1, d, 0, q), 4, 'degenerate')
+    call check_eq(peakmom_eval_pw_moments(vt + 200*[d, d, d], 1.0_dp, -10.0_dp, 1, 1, d, &
+         0, q), 3, 'overflow')
 
 ! Finished
     return
@@ -231,13 +278,13 @@ contains
 
 !=========================================================================================
 ! Fast preset (order -1): each band of pm_fast_order gives the blocks of its forced
-! order bitwise; point and plane-wave entries give those of order 0.
+! order bitwise; kd >= 4, point and plane-wave entries: those of order 0.
 
   subroutine fast_preset()
     implicit none
 
 ! Local variables
-    real(c_double) :: l, x(3, 1), d(3)
+    real(c_double) :: l, dm, x(3, 1), d(3)
     complex(c_double_complex) :: s(3, 1), sp(3, 1), gs(3, 3, 1), s0(3, 1), sp0(3, 1)
     complex(c_double_complex) :: gs0(3, 3, 1), q(3), q0(3)
     integer :: i, st, st0
@@ -251,8 +298,15 @@ contains
     call fast_same(partner('edge'), (2.0_dp, 0.0_dp), 9, 4, 'edge, L|nK: base order 4')
     call fast_same(fast_away(3*l), (1.0_dp, 0.0_dp), 15, 5, 'D = 3L: degree 5')
     call fast_same(fast_away(6*l), (1.0_dp, 0.0_dp), 15, 3, 'D = 6L < 2 lambda: degree 3')
-    call fast_same(fast_away(30*l), (10.0_dp, 0.0_dp), 15, 2, 'D = 30L, k = 10: degree 2')
+    call fast_same(fast_away(30*l), (2.0_dp, 0.0_dp), 15, 2, 'D = 30L, k = 2: degree 2')
     call fast_same(fast_away(30*l), (0.0_dp, 0.0_dp), 4, 3, 'k = 0: degree 3')
+    ! kd = |k| dm, dm the larger diameter of the pair.
+    dm = tri_diam(reshape(vt, [3, 3]))
+    call fast_same(fast_away(30*l), cmplx(3.99_dp/dm, 0, dp), 15, 2, 'kd 3.99: degree 2')
+    call fast_same(fast_away(30*l), cmplx(4.01_dp/dm, 0, dp), 15, 0, 'kd 4.01: frozen')
+    call fast_same(vt, cmplx(2.9_dp, 2.9_dp, dp)/dm, 15, 0, 'kd 4.1, self, lossy: frozen')
+    call fast_same(3*fast_away(30*l), cmplx(1.4_dp/dm, 0, dp), 15, 0, &
+         'kd 4.2 of the source: frozen')
     x(:, 1) = [0.5_dp, 0.5_dp, 1.0_dp]
     st = peakmom_eval_point_moments(vt, 2.0_dp, 0.0_dp, 1, 1, x, -1, s, sp, gs)
     st0 = peakmom_eval_point_moments(vt, 2.0_dp, 0.0_dp, 1, 1, x, 0, s0, sp0, gs0)
@@ -403,6 +457,91 @@ contains
 ! Finished
     return
   end subroutine same_points
+
+!=========================================================================================
+! NaN in k or in a table entry: status 3, no block written (needs a compiler that keeps
+! NaN tests in pm_compose).
+
+  subroutine nan_input()
+    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+    implicit none
+
+! Local variables
+    complex(c_double_complex), target :: z(3, 3)
+    real(c_double), target :: fk(3, 3, 3), df(3, 3), dn(3, 3)
+    real(dp) :: k(2), nan
+    integer :: i, j
+
+    nan = ieee_value(1.0_dp, ieee_quiet_nan)
+    z = 7
+    fk = 0
+    df = 0
+    dn = 0
+    k = [3.0_dp, 0.0_dp]
+    call check_eq(run_tables(k, fk, df, dn, z), 0, 'finite input')
+    z = 7
+    do i = 1, 2
+      k(i) = nan
+      call check_eq(run_tables(k, fk, df, dn, z), 3, 'NaN k')
+      k = [3.0_dp, 0.0_dp]
+    end do
+    do j = 1, 3
+      do i = 1, 3
+        fk(i, j, 2) = nan
+        call check_eq(run_tables(k, fk, df, dn, z), 3, 'NaN f')
+        fk = 0
+        df(i, j) = nan
+        call check_eq(run_tables(k, fk, df, dn, z), 3, 'NaN div f')
+        df = 0
+        dn(i, j) = nan
+        call check_eq(run_tables(k, fk, df, dn, z), 3, 'NaN div(n x f)')
+        dn = 0
+      end do
+    end do
+    call check(all(abs(z - 7).le.0), 'no block written')
+
+! Finished
+    return
+  end subroutine nan_input
+
+
+
+!=========================================================================================
+! Status of L of vt (caller tables fk, df, dn) and vs (RWG).
+
+  integer function run_tables(k, fk, df, dn, z)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: k(2)
+    real(c_double), target, intent(in) :: fk(3, 3, 3), df(3, 3), dn(3, 3)
+    complex(c_double_complex), target, intent(inout) :: z(3, 3)
+
+    run_tables = peakmom_eval_tested_pair(vt, vs, k(1), k(2), 0, 1, 1, 3, 3, c_loc(fk), &
+         c_loc(df), c_loc(dn), c_null_ptr, c_null_ptr, c_null_ptr, 1, 0, c_loc(z), &
+         c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr, c_null_ptr)
+
+! Finished
+    return
+  end function run_tables
+
+!=========================================================================================
+! Unit normal of vt.
+
+  function normal() result(n)
+    implicit none
+
+! Local variables
+    real(dp) :: n(3), q(3, 3)
+
+    q = reshape(vt, [3, 3])
+    n = cross3(q(:, 2) - q(:, 1), q(:, 3) - q(:, 1))
+    n = n/norm2(n)
+
+! Finished
+    return
+  end function normal
+
 
 !=========================================================================================
 ! +Infinity at run time.

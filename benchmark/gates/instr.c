@@ -18,18 +18,17 @@ static void pair(const char *cls, double *T, double *S) {
   else for (j = 0; j < 9; j++) S[j] = t[j] + d * (j % 3 == 0 ? 3 : j % 3 == 1 ? 0.4 : 0.7);
 }
 
-static int tested(const double *T, const double *S, double k, int order) {
+static int tested(const double *T, const double *S, double k) {
   peakmom_complex zl[9], znk[9];
   double i4[9];
   return peakmom_eval_tested_pair(T, S, k, 0.0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3, NULL, NULL, NULL, NULL, NULL,
-                                  NULL, PEAKMOM_OP_L | PEAKMOM_OP_NK, order, zl, NULL, NULL, znk, NULL, i4);
+                                  NULL, PEAKMOM_OP_L | PEAKMOM_OP_NK, 0, zl, NULL, NULL, znk, NULL, i4);
 }
 
 int main(int argc, char **argv) {
   const char *cls = argc > 1 ? argv[1] : "self";
   int n = argc > 2 ? atoi(argv[2]) : 20, i, j, rc = 0;
   double kd = argc > 3 ? atof(argv[3]) : 2.4;
-  int order = argc > 4 ? atoi(argv[4]) : 0;
   double T[9], S[9];
   if (!strcmp(cls, "fill")) {
     FILE *f = fopen(argv[2], "r");
@@ -40,7 +39,7 @@ int main(int argc, char **argv) {
     for (i = 0; i < 9 * nt; i++) if (fscanf(f, "%lf", v + i) != 1) return 2;
     fclose(f);
     for (i = 0; i < nt && !rc; i++)
-      for (j = 0; j < nt && !rc; j++) rc = tested(v + 9 * i, v + 9 * j, kd, order);
+      for (j = 0; j < nt && !rc; j++) rc = tested(v + 9 * i, v + 9 * j, kd);
     printf("fill %d triangles: rc %d\n", nt, rc);
     return rc != PEAKMOM_OK;
   }
@@ -49,14 +48,14 @@ int main(int argc, char **argv) {
     double *x = malloc(3 * n * sizeof *x);
     peakmom_complex *s = malloc(15 * n * sizeof *s);
     for (i = 0; i < 3 * n; i++) x[i] = (T[i % 3] + T[i % 3 + 3] + T[i % 3 + 6]) / 3 + (i % 3 == 2 ? 0.1 * d : 0);
-    rc = peakmom_eval_point_moments(T, kd / d, 0.0, 1, n, x, order, s, s + 3 * n, s + 6 * n);
+    rc = peakmom_eval_point_moments(T, kd / d, 0.0, 1, n, x, 0, s, s + 3 * n, s + 6 * n);
   } else if (!strcmp(cls, "pw")) {
     double *u = malloc(3 * n * sizeof *u);
     peakmom_complex *m = malloc(3 * n * sizeof *m);
     for (i = 0; i < 3 * n; i++) u[i] = i % 3 == 0 ? 0.36 : i % 3 == 1 ? 0.48 : 0.8;
-    rc = peakmom_eval_pw_moments(T, kd / d, 0.0, 1, n, u, order, m);
+    rc = peakmom_eval_pw_moments(T, kd / d, 0.0, 1, n, u, 0, m);
   } else
-    for (i = 0; i < n && !rc; i++) rc = tested(T, S, kd / d, order);
+    for (i = 0; i < n && !rc; i++) rc = tested(T, S, kd / d);
   printf("%s x %d: rc %d\n", cls, n, rc);
   return rc != PEAKMOM_OK;
 }

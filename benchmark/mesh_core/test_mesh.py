@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -63,23 +64,38 @@ def box():
     return out
 
 
+def folder(test):
+    """Folder that goes at the end of the test."""
+    d = tempfile.TemporaryDirectory()
+    test.addCleanup(d.cleanup)
+    return d.name
+
+
 class Sphere(unittest.TestCase):
     def test_series(self):
         """Demo spec (STL level 3, snapped), curved: far-field error against the series as for layered.py meshes
-        of equal size (p 1 8.3e-3; flat: Layered.test_gmsh); no fatal check; nodes and mids on the spheres."""
+        of equal size (p 1 8.3e-3; flat: Layered.test_gmsh); no fatal check; nodes and mids on the spheres.  p 2: the
+        same mesh and the result from the command line of layered.py (flags reach the spec)."""
+        run, args = layered.LayeredSphere.run, '--mesher gmsh --n 6 --geo curved --p 2 --max far=3e-3'
+        with mock.patch.object(layered.LayeredSphere, 'run', autospec=True, side_effect=run) as f:
+            self.assertEqual(layered.main(args.split()), 0)
+        m, x, _ = f.call_args.args[0].last
+        q = ca.Case.from_model(m)
         for p, n, tol in ((1, 10, 1.2e-2), (2, 6, 2.5e-3)):
-            d = tempfile.mkdtemp()
+            d = folder(self)
             s = dict(me.demo(d), curved=True, p=p, n=n)
             c, rows = me.mesh(s, d)
             self.assertEqual(fatal(rows), {})
-            self.assertLess(far_error(c), tol)
+            if p == 2:
+                self.assertTrue(np.array_equal(c.P[c.T], q.P[q.T]) and np.array_equal(c.mid, q.mid))
+            self.assertLess(far_error(c) if p == 1 else error(m.far(x, D), FR), tol)
             r = np.linalg.norm(c.P, axis=1)
             self.assertTrue(np.allclose(np.sort(np.unique(np.round(r, 12))), [0.6, 1.0]))
             self.assertTrue(np.allclose(np.linalg.norm(c.mid, axis=2), np.where(c.label == 0, 1, .6)[:, None]))
 
     def test_orientation(self):
         """Core STL reversed with plus and minus swapped: the same case; plus side follows the STL normal."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         s = me.demo(d)
         c0, _ = me.mesh(s, d)
         P, T = icosphere(3)
@@ -96,7 +112,7 @@ class Sphere(unittest.TestCase):
 
     def test_size(self):
         """Edges follow lambda/n of the denser side; n doubled: about four times the triangles."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         s = dict(me.demo(d), curved=False)
         c5, r5 = me.mesh(dict(s, n=5), d)
         c10, r10 = me.mesh(dict(s, n=10), d)
@@ -106,7 +122,7 @@ class Sphere(unittest.TestCase):
 
     def test_onto(self):
         """Curved without snap, mid 'stl': mid nodes on the STL facets (radius between facet and sphere)."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         s = me.demo(d)
         for F in s['faces'].values():
             F.pop('snap')
@@ -116,11 +132,17 @@ class Sphere(unittest.TestCase):
         r = np.linalg.norm(c.mid, axis=2)/R
         self.assertTrue((r <= 1 + 1e-12).all() and (r > 0.99).all())
 
+    def test_closest(self):
+        """Point beyond the long side of a triangle: its closest point is on that side."""
+        y, i = sm._closest(np.array([[1., 1, .5]]), np.array([[[0., 0, 0], [1, 0, 0], [0, 1, 0]]]), np.array([[0]]))
+        np.testing.assert_allclose(y, [[.5, .5, 0]], rtol=0, atol=1e-15)
+        self.assertEqual(i[0], 0)
+
     def test_hermite(self):
         """Curved from a coarse STL (icosphere level 2), no snap: nodes and Hermite mids on the smooth surface
         (radius 1 to 2e-3), far error below the snapped mesh (Table tab:hermite).  A cube stays exact; a fold
         on both triangles of an edge is made straight by safe."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         P, T = icosphere(2)
         me.write_stl(os.path.join(d, 's.stl'), dict(s=P[T]))
         c, rows = me.mesh(dict(stl='s.stl', k0=2.0, n=6, p=2, curved=True, faces=dict(s=dict(plus='o', minus='i')),
@@ -139,7 +161,7 @@ class Sphere(unittest.TestCase):
         t, l = next((t, l) for t in range(1, len(c.T)) for l in range(3) if set(np.delete(c.T[t], l)) == e)
         mid[0, 0] = mid[t, l] = V[0] + 2*(V[1] + V[2] - 2*V[0])     # folds triangle 0 (common to both)
         mid = sm.safe(c.P, c.T, c.label, mid, np.zeros(1, bool))
-        np.testing.assert_allclose(mid[0], (V[[1, 2, 0]] + V[[2, 0, 1]])/2)
+        np.testing.assert_allclose(mid[0], (V[[1, 2, 0]] + V[[2, 0, 1]])/2, rtol=1e-14, atol=1e-15)
 
     def test_cad(self):
         """CAD-style STL: cylinder r 0.5, h 1, 12 sides of one strip (two long facets), fan caps; n 8.  No fatal
@@ -149,7 +171,7 @@ class Sphere(unittest.TestCase):
         Q = lambda i, z: [r*np.cos(ph[i]), r*np.sin(ph[i]), z]
         tri = [t for i in range(12) for t in ([Q(i, 0), Q(i + 1, 0), Q(i + 1, h)], [Q(i, 0), Q(i + 1, h), Q(i, h)],
                                                [[0, 0, 0], Q(i + 1, 0), Q(i, 0)], [[0, 0, h], Q(i, h), Q(i + 1, h)])]
-        d = tempfile.mkdtemp()
+        d = folder(self)
         me.write_stl(os.path.join(d, 'c.stl'), dict(c=np.array(tri, float)))
         c, rows = me.mesh(dict(stl='c.stl', k0=2.0, n=8, p=2, curved=True, faces=dict(c=dict(plus='o', minus='i')),
                                regions=[dict(name='o', eps=1), dict(name='i', eps=2)]), d)
@@ -206,14 +228,15 @@ class Corner(unittest.TestCase):
         self.assertLess(abs(area(two.P[two.T[two.label == 1]]) - 1), 1e-12)
 
     def test_edge(self):
-        """edge 0.03, h 0.3 on a tilted square with a square standing on its middle line: that size at the rim and the
-        line where the squares meet, h in between; the seams of a sphere are not edges (mesh unchanged)."""
+        """edge 0.03, h 0.3 on a tilted square with a square standing on its middle line (edge 0.1, or none): that
+        size at the rim and the line where the squares meet, h in between; the seams of a sphere are not edges
+        (mesh unchanged)."""
         R = np.linalg.qr(np.array([[1., 2, 3], [0, 1, 4], [5, 6, 0]]))[0]
         q = np.array([[0., 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [1, .5, 0], [1, 1.5, 0], [1, 1.5, 1], [1, .5, 1]])
         low = [[0, 1, 4], [1, 2, 4], [2, 5, 4], [2, 3, 5], [3, 0, 5], [0, 4, 5]]
         V = dict(low=(q @ R)[low], up=(q @ R)[[[4, 5, 6], [4, 6, 7]]])
-        for part in ('low', 'up'):                               # the shared line takes the size of either face
-            f = {k: dict(self.pec, h=.3, edge=.03 if k == part else None) for k in V}
+        for part, other in (('low', .1), ('up', None)):          # the shared line takes the least size
+            f = {k: dict(self.pec, h=.3, edge=.03 if k == part else other) for k in V}
             c = me.solids(V, dict(self.spec, faces=f))
             t = (c.P @ R.T)[c.T[c.label == 0]]
             size = np.linalg.norm(t[:, [1, 2, 0]] - t, axis=2).max(1)
@@ -235,17 +258,14 @@ class Corner(unittest.TestCase):
 
 class Layered(unittest.TestCase):
     def test_gmsh(self):
-        """layered.py --mesher gmsh: far error as Table tab:layeredgmsh (flat n 10: 3.9e-2); CLI flags reach the
-        spec."""
+        """layered.py --mesher gmsh: far error as Table tab:layeredgmsh (flat n 10: 3.9e-2)."""
         r = layered.LayeredSphere(dict(mesher='gmsh', n=10)).run()
         self.assertLess(r['far'], 4.5e-2)
         self.assertGreater(r['N'], 2000)
-        self.assertEqual(layered.main(['--mesher', 'gmsh', '--n', '6', '--geo', 'curved', '--p', '2',
-                                       '--max-far', '3e-3', '--json']), 0)
 
     def test_impedance(self):
         """sphere/ibc.json, gibc.json on gmsh: IBC core and GIBC sheet faces reach the case (z kept); far error as
-        tab:layeredgmsh (flat n 28: 8.3e-3, 5.2e-3)."""
+        tab:layeredimp (flat n 28: 8.3e-3, 5.2e-3)."""
         for f, kind, tol in (('ibc', 'GIBC', 1.1e-2), ('gibc', 'GIBC', 7e-3)):
             spec = dict(json.load(open(os.path.join(HERE, os.pardir, 'sphere', f + '.json'))), mesher='gmsh', n=28)
             s = layered.LayeredSphere(spec)
@@ -266,25 +286,24 @@ class Pifa(unittest.TestCase):
         v = m.port(fd)[1]
         self.assertAlmostEqual(np.abs(v).sum(), np.count_nonzero(v), 12)           # curved: Piola flux 1 per edge
         m, (fd,) = cf.gmsh_case(0.06, 1, False).model()
-        self.assertAlmostEqual(np.abs(m.port(fd)[1]).sum(), cf.geo.FEED[1], 12)
+        self.assertAlmostEqual(np.abs(m.port(fd)[1]).sum(), cf.layout.FEED[1], 12)
         names = [F['name'] for F in c.faces]
         g = np.unique(c.T[c.label == names.index('ground')])
-        rad = np.hypot(c.P[g, 0], c.P[g, 2] + cf.geo.RC)
-        self.assertTrue(np.allclose(rad, cf.geo.RC))
-        self.assertTrue(np.allclose(np.hypot(c.mid[c.label == 0][..., 0], c.mid[c.label == 0][..., 2] + cf.geo.RC),
-                                    cf.geo.RC))
+        rad = np.hypot(c.P[g, 0], c.P[g, 2] + cf.layout.RC)
+        self.assertTrue(np.allclose(rad, cf.layout.RC))
+        self.assertTrue(np.allclose(np.hypot(c.mid[c.label == 0][..., 0], c.mid[c.label == 0][..., 2] + cf.layout.RC),
+                                    cf.layout.RC))
         V = c.P[c.T]
         ell = np.linalg.norm(V[:, [1, 2, 0]] - V, axis=2).max(1)
         plate = c.label == names.index('plate')
         self.assertLess(ell[plate].max(), 1.6*0.03)
-        self.assertLess(ell[plate & (V[..., 1].max(1) > cf.geo.PLATE[1]/2 - 1e-9)].max(), 2*0.005)       # rim
+        self.assertLess(ell[plate & (V[..., 1].max(1) > cf.layout.PLATE[1]/2 - 1e-9)].max(), 2*0.005)       # rim
         r = cf.run(0.06, 1, False, mesher='gmsh')
         self.assertLess(abs(r['zin']/(7.44 + 7.77j) - 1), 0.06)
         r = cf.run(0.03, 1, False, mesher='gmsh', edge=0)
         self.assertLess(abs(r['power_ratio'] - 1), 1e-8)
         self.assertLess(abs(r['zin']/(8.01 + 8.03j) - 1), 0.03)
-        nt = [cf.main(['--mesher', 'gmsh', '--size', '0.1', '--geo', 'flat', '--edge', e])[0]['triangles']
-              for e in ('0', '0.02')]
+        nt = [cf.run(0.1, 1, False, mesher='gmsh', edge=e)['triangles'] for e in (0, 0.02)]
         self.assertGreater(nt[1], 1.2*nt[0])
 
 
@@ -300,7 +319,7 @@ class Patch(unittest.TestCase):
         self.assertIsInstance(r['model'], mo.Model)
         self.assertLess(abs(r['yin']/inset.REF[1.0] - 1), 0.2)
         self.assertTrue(0.85 < r['rad'] + r['sub'] <= 1)
-        self.assertEqual(len(inset.main(['--mesher', 'gmsh', '--cell', '3', '--no-power'])), 1)
+        self.assertEqual(inset.main(['--mesher', 'gmsh', '--cell', '3', '--no-power']), 0)
 
 
 class Box(unittest.TestCase):
@@ -318,7 +337,7 @@ class Box(unittest.TestCase):
 
     def test_port(self):
         """Port vertices: the line x = 0.5, z = 1 from y 0 to 1; rhs equal to a Gap from a to b on the line."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         c, rows = me.mesh(self.spec(d), d)
         self.assertEqual(fatal(rows), {})
         q = c.P[c.ports[0]['verts']]
@@ -334,7 +353,7 @@ class Box(unittest.TestCase):
 
     def test_gap_identity(self):
         """Air in the cube (eps 1): the interface Gap is the delta gap of the free sheet ma + mb (same mesh)."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         s = self.spec(d)
         s.update(k0=3.0, regions=[dict(name='air', eps=1), dict(name='in', eps=1)])
         s['ports'][0]['load'] = 50
@@ -355,12 +374,15 @@ class Box(unittest.TestCase):
         self.assertLess(abs(Y - Y2), 1e-10*abs(Y2))
 
     def test_checks(self):
-        """Open dielectric boundary is fatal; a junction between faces of different rows is reported and solved
-        (CFIE part beside EFIE parts: seam sets)."""
-        d = tempfile.mkdtemp()
+        """Open dielectric boundary is fatal; the edge size is relative to the denser side (eps 2); a junction between
+        faces of different rows is reported and solved (CFIE part beside EFIE parts: seam sets)."""
+        d = folder(self)
         c, rows = me.mesh(self.spec(d, open_side=True), d)
         self.assertGreater(fatal(rows)['open region boundary edges'], 0)
         self.assertIn('FATAL', me.report(rows))
+        V = c.P[c.T]
+        size = np.linalg.norm(V[:, [1, 2, 0]] - V, axis=2).max()*8*np.sqrt(2)/(2*np.pi)
+        self.assertAlmostEqual({k: v for k, v, _ in rows}['max edge / (lambda/n)'], size, delta=5.1e-3)
         s = self.spec(d)
         s['faces']['side'].update(type='PEC', ie='EFIE')
         s['faces']['mb'].update(plus=0, minus=1, ie='CFIE')
@@ -411,7 +433,7 @@ class Junction(unittest.TestCase):
     snap = dict(sphere=[0, 0, 0, 1])
 
     def sphere(self, e1, e2, n=6, curved=False):
-        d = tempfile.mkdtemp()
+        d = folder(self)
         halves(d)
         c, rows = me.mesh(dict(stl='s.stl', k0=2.0, n=n, curved=curved, regions=[
             dict(name='o', eps=1), dict(name='u', eps=e1), dict(name='l', eps=e2)], faces=dict(
@@ -437,7 +459,7 @@ class Junction(unittest.TestCase):
         for keep, faces, regions in ((('up', 'disc'), dict(up=dict(plus='o', minus='u', snap=self.snap),
                                                            disc=dict(type='PEC', plus='u', minus='o')), 2),
                                      (('disc',), dict(disc=dict(type='PEC', plus='o', minus='o')), 1)):
-            d = tempfile.mkdtemp()
+            d = folder(self)
             halves(d, keep)
             c, _ = me.mesh(dict(stl='s.stl', k0=2.0, n=8, faces=faces,
                                 regions=[dict(name='o', eps=1), dict(name='u', eps=1)][:regions]), d)
@@ -451,7 +473,7 @@ class Junction(unittest.TestCase):
 class Cli(unittest.TestCase):
     def test_cli(self):
         """Spec file and --out: case files written and read back; no arguments: demo."""
-        d = tempfile.mkdtemp()
+        d = folder(self)
         with open(os.path.join(d, 's.json'), 'w') as f:
             json.dump(dict(me.demo(d), curved=False), f)
         c, rows = me.main([os.path.join(d, 's.json'), '--out', os.path.join(d, 'case')])

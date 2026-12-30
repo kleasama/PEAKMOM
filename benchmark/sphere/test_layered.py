@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 import warnings
+from unittest import mock
 
 import numpy as np
 
@@ -27,9 +28,10 @@ import mie
 import icosphere as ico
 import junction as ju
 import octants as oc
+import once
 import report as rp
 import series as se
-from model import Dipole, PlaneWave, Stack
+from model import ETA0, Dipole, PlaneWave, Stack
 
 TH = np.radians(np.arange(1.0, 180, 7))
 RH = np.stack([np.sin(TH), 0*TH, np.cos(TH)], 1)
@@ -41,6 +43,19 @@ COATED = np.array([[-1.480487478676627e+01-1.260485883365372e+01j, 0, 1.97398330
                     1.077487361011316e+00+5.582549801425324e+00j],
                    [-1.242924217976541e+01-1.445817491166558e+01j, -3.525400480363110e+00-4.987275647023749e+00j,
                     1.262699458516447e+01+1.551920210283395e+01j]])
+
+FOIL = np.array([[-0.1200726412650377+0.3135149948849725j, 0, 0.1600968550200502-0.4180199931799634j],  # far
+                 [0.3309681268041165+0.7364399591780182j, 0, 0],
+                 [0.2040304856380933+0.5557060825578648j, -0.2475774010821084-0.1632472606707337j,
+                  0.0790809492859066-0.2637352550395858j]])
+FOILE = np.array([[-0.018033793903521-0.0288820048056116j, 0, 0.024427176031664+0.0384197364179801j],    # E in the foil
+                  [0.0466652091842813-0.0337712824158209j, 0, 0],
+                  [0.0210289097134994-0.0232212666805493j, -0.0281158695257858-0.0073711241293143j,
+                   0.0108089965536285+0.0242831812038699j]])
+
+
+def rel(a, b):
+    return np.linalg.norm(a - b)/np.linalg.norm(b)
 
 
 def tang(E):
@@ -54,7 +69,7 @@ class Series(unittest.TestCase):
             s = se.Layered(ka, [1.0], med, core, [PlaneWave([0, 0, 1], [1, 0, 0])])
             ref = mie.far_field(ka, TH, nmax=40, **kw)[0]
             F = np.einsum('pc,pc->p', s.far(RH), THE)
-            self.assertLess(np.abs(F - ref).max(), 1e-11*np.abs(ref).max(), core)
+            self.assertLess(np.abs(F - ref).max(), 1e-13*np.abs(ref).max(), core)
 
     def test_coated_series(self):
         """Lossy coated sphere, z dipole in the film: far field of the independent two-interface series
@@ -62,6 +77,102 @@ class Series(unittest.TestCase):
         m = [(1, 1), (3 + 0.2j, 1), (4 + 0.8j, 2 + 0.4j)]
         s = se.Layered(1.0, [1.0, 0.9], m, None, [Dipole([0.95, 0, 0], [0, 0, 1.0])])
         self.assertLess(np.abs(s.far(U3) - COATED).max(), 1e-12*np.abs(COATED).max())
+
+    def test_lossy_layer(self):
+        """Foil 20 S/m, t 0.002 (Im kr 71): far field and E inside against literals of an independent solver (exact
+        finite sum of h_n, 36 digits).  Shell of Im kt 31 on a PEC core: far field of the solid lossy sphere
+        (mie.py) and E = 0 on the core, seen from the outer 10 % of the shell as the solid sphere."""
+        pw = PlaneWave([0, 0, 1], [1, 0, 0])
+        s = se.Layered(1.3, [1.0, 0.998], [(1, 1), (1 + 20j*ETA0/1.3, 1), (1, 1)], None, [pw])
+        self.assertLess(rel(s.far(U3), FOIL), 1e-13)
+        self.assertLess(rel(s.fields(0.999*U3)[0], FOILE), 1e-12)
+        med = [(1, 1), (2 + 3000j, 1)]
+        s, solid = se.Layered(2.0, [1.0, 0.6], med, 'pec', [pw]), se.Layered(2.0, [1.0], med, None, [pw])
+        self.assertLess(rel(np.sum(s.far(RH)*THE, 1), mie.far_field(2.0, TH, eps_r=med[1][0])[0]), 1e-12)
+        self.assertLess(rel(s.fields(0.95*U)[0], solid.fields(0.95*U)[0]), 1e-12)
+        E, Ein = s.fields(0.6*(1 + 1e-9)*U)[0], s.fields(0.61*U)[0]
+        self.assertLess(np.abs(tang(E)).max(), 1e-6*np.abs(tang(Ein)).max())
+
+    def test_metal_core(self):
+        """Dielectric core of Im kr 660 to 1e4 (|j_n| past the double range): far field against mie.py; E just inside
+        against the surface impedance (O(1/|kr|))."""
+        for eps in (3 + 5.4e5j, 3 + 1e8j):
+            s = se.Layered(1.3, [1.0], [(1, 1), (eps, 1.5)], None, [PlaneWave([0, 0, 1], [1, 0, 0])])
+            self.assertLess(rel(np.sum(s.far(RH)*THE, 1), mie.far_field(1.3, TH, eps_r=eps, mu_r=1.5)[0]), 1e-13)
+            E, H = s.fields(U*(1 - 1e-12))
+            self.assertLess(rel(tang(E), s.eta[1]*np.cross(U, H)), 3/abs(s.k[1]))
+
+    def test_large(self):
+        """More than 400 orders (ka 450) against mie.py."""
+        s = se.Layered(450.0, [1.0], [(1, 1)], 'pec', [PlaneWave([0, 0, 1], [1, 0, 0])])
+        self.assertGreater(s.nmax, 450)
+        self.assertLess(rel(np.sum(s.far(RH)*THE, 1), mie.far_field(450.0, TH)[0]), 1e-11)
+
+    def test_lossy_exterior(self):
+        """Lossy background: series against mie.py (far field, surface current), E = 0 on the PEC."""
+        for eb in (2 + 20j, 2 + 50j, 1 + 400j):
+            s = se.Layered(4.5, [1.0], [(eb, 1)], 'pec', [PlaneWave([0, 0, 1], [1, 0, 0])])
+            self.assertLess(rel(np.sum(s.far(RH)*THE, 1), mie.far_field(s.k[0], TH)[0]), 1e-11, eb)
+            E, H = s.fields(U*(1 + 1e-12))
+            self.assertLess(np.abs(tang(E)).max(), 1e-9*np.abs(E).max(), eb)
+            self.assertLess(rel(np.cross(U, H), mie.surface_current(s.k[0], U, s.eta[0])), 1e-8, eb)
+
+    def test_reciprocity(self):
+        """Far field of a dipole = field of a plane wave at the dipole: in a lossy film, in a metal core (known
+        waves past the double range), behind a shield, outside."""
+        d = np.array([0.48, 0.6, 0.64])
+        e, p = np.array([0.8, 0, -0.6]), np.array([0.3, 1.0, -0.4])
+        k0, src = 1.3, PlaneWave(-d, e)
+        for med, r in (([(1, 1), (1 + 3000j, 1), (2, 1)], 0.98), ([(1, 1), (1 + 1e6j, 1)], 0.999),
+                       ([(1, 1), (1 + 1e4j, 1), (2, 1)], 0.5), ([(1, 1), (3 + 5000j, 2), (4, 1)], 1.4)):
+            rad, r0 = [1.0, 0.9][:len(med) - 1], r*np.array([0, 0.6, 0.8])
+            w = se.Layered(k0, rad, med, None, [src])
+            E, H = (v[0] for v in w.fields(r0))
+            if r > 1:                                            # scattered part
+                ph = np.exp(-1j*k0*(r0 @ d))
+                E, H = E - e*ph, H + np.cross(d, e)/w.eta[0]*ph
+            for kind, v in (('e', p @ E), ('m', -p @ H)):
+                F = se.Layered(k0, rad, med, None, [Dipole(r0, p, kind)]).far(d)[0] @ e
+                ref = 1j*k0*w.eta[0]/(4*np.pi)*v
+                self.assertLess(abs(F - ref), 1e-12*abs(ref), (med, kind))
+
+    def test_axis_and_centre(self):
+        """Rotated problem = rotated field, 1e-13: points on the axis, 1e-6 off it, at the centre.  A dipole at
+        the centre = mean of two at +-1e-4 (O(1e-8))."""
+        Q = np.linalg.qr(np.random.default_rng(2).normal(size=(3, 3)))[0]
+        Q *= np.sign(np.linalg.det(Q))
+        x = np.array([[0, 0, 0.3], [0, 0, -0.9], [1e-6, 0, 0.9], [0, 1e-6, -1.5], [0, 0, 0], [0.3, 0.2, 0.1]])
+        med = [(1, 1), (2.5 + 0.1j, 1), (4, 1)]
+        a, b = (se.Layered(2.0, [1.0, 0.6], med, None, [
+            PlaneWave(R @ [0.6, 0, 0.8], R @ [0.8, 0, -0.6]), Dipole(R @ [0.5, 0.3, 0.6], R @ [1, 2, 0.5], 'e', 0.01)])
+            for R in (np.eye(3), Q))
+        for f, g in zip(a.fields(x), b.fields(x @ Q.T)):
+            self.assertLess((np.linalg.norm(f @ Q.T - g, axis=1)/np.linalg.norm(g, axis=1)).max(), 1e-13)
+        self.assertLess(rel(a.far(x[:4]) @ Q.T, b.far(x[:4] @ Q.T)), 1e-13)
+        for kind in 'em':
+            c, *q = (se.Layered(2.0, [1.0, 0.6], med, None, [Dipole([z, 0, 0], [1, 0, 0.5], kind)])
+                     for z in (0, 1e-4, -1e-4))
+            self.assertLess(rel(c.far(U), 0.5*(q[0].far(U) + q[1].far(U))), 1e-7)
+            self.assertLess(rel(c.fields(0.8*U)[0], 0.5*sum(s.fields(0.8*U)[0] for s in q)), 1e-6)
+
+    def test_not_converged(self):
+        """No silent zero or cut series: ValueError when the far field is past the double range (background
+        Im kr 707); tail is an upper bound of the error of a cut series.  The
+        series share the source object: each one has its own angular tables."""
+        pw = PlaneWave([0, 0, 1], [1, 0, 0])
+        with self.assertRaisesRegex(ValueError, 'series not converged'):
+            se.Layered(1.0, [1.0], [(1 + 1e6j, 1)], 'pec', [pw])
+        src = Dipole([0.45, 0, 0.6], [0.2, 1.0, -0.4])
+        for core, med, r in ((None, [(1, 1), (2, 1.5), (5, 1)], 0.72), ('pec', [(1, 1), (4 + 0.3j, 1)], 0.9)):
+            a = se.Layered(1.3, [1.0, 0.7], med, core, [src])
+            for n in (30, 50, 80):
+                b = se.Layered(1.3, [1.0, 0.7], med, core, [src], nmax=n)
+                b.cap = n
+                with warnings.catch_warnings():
+                    warnings.simplefilter('ignore')
+                    err = rel(b.fields(r*U3)[0], a.fields(r*U3)[0])
+                self.assertLess(err, b.tail(r*U3).max(), (core, n))
+                self.assertGreater(err, 1e-4*b.tail(r*U3).max(), (core, n))
 
     def test_interfaces(self):
         """Tangential E, H continuous at each interface; tangential E (PEC) or H (PMC) zero on the core."""
@@ -74,12 +185,12 @@ class Series(unittest.TestCase):
             for i, r in enumerate(radii):
                 Eo, Ho = (tang(v) for v in s.fields(U*r*(1 + 1e-7)))
                 Ei, Hi = (tang(v) for v in s.fields(U*r*(1 - 1e-7)))
-                sc = np.abs(Eo).max() + se.ETA0*np.abs(Ho).max()
+                sc = np.abs(Eo).max() + ETA0*np.abs(Ho).max()
                 if core and i == 2:
-                    self.assertLess(np.abs(Eo if core == 'pec' else se.ETA0*Ho).max(), 1e-5*sc, core)
-                    self.assertGreater(np.abs(se.ETA0*Ho if core == 'pec' else Eo).max(), 1e-2*sc, core)
+                    self.assertLess(np.abs(Eo if core == 'pec' else ETA0*Ho).max(), 1e-5*sc, core)
+                    self.assertGreater(np.abs(ETA0*Ho if core == 'pec' else Eo).max(), 1e-2*sc, core)
                 else:
-                    err = np.abs(Eo - Ei).max() + se.ETA0*np.abs(Ho - Hi).max()
+                    err = np.abs(Eo - Ei).max() + ETA0*np.abs(Ho - Hi).max()
                     self.assertLess(err, 1e-4*sc, (core, i))
 
     def test_impedance(self):
@@ -93,25 +204,25 @@ class Series(unittest.TestCase):
         self.assertLess(np.linalg.norm(Fi - Fc)/np.linalg.norm(Fc), 3e-6)
         self.assertGreater(np.linalg.norm(Fp - Fc)/np.linalg.norm(Fc), 1e-2)
         F0 = se.Layered(k0, [1.0], [(1, 1), (1, 1)], None, [pw], sheets={1: np.zeros((2, 2))}).far(RH)
-        np.testing.assert_allclose(F0, Fp, atol=1e-12*np.abs(Fp).max())
+        np.testing.assert_allclose(F0, Fp, rtol=0, atol=1e-12*np.abs(Fp).max())
         F1, F2 = (se.Layered(k0, [1.0], [(1, 1), (1, 1)], None, [pw], sheets={1: R*np.ones((2, 2))}).far(RH)
                   for R in (1e9, 100))
         self.assertLess(np.abs(F1).max(), 1e-6*np.abs(F2).max())     # transparent sheet
 
     def test_deembed(self):
         """Stack sheet against the exact shell (R 1, k0 1.3).  sigma 100, t 0.05: sheet on the outer surface
-        2.0e-4, at mid radius 4.4e-2.  eps 4, t 0.05 (outer surface): de-embedded by the inner medium
+        2.8e-7, at mid radius 4.4e-2.  eps 4, t 0.05 (outer surface): de-embedded by the inner medium
         (Stack.abcd side_b) 0.098, plain 0.70.  LayeredSphere de-embeds its Stack sheets."""
         k0, pw = 1.3, PlaneWave([0, 0, 1], [1, 0, 0])
         e = {}
-        for eps in (1 + 100j*se.ETA0/k0, 4.0):
+        for eps in (1 + 100j*ETA0/k0, 4.0):
             st, t = Stack([(eps, 1, 0, 0.05)]), 0.05
             ex = se.Layered(k0, [1.0, 1 - t], [(1, 1), (eps, 1), (1, 1)], None, [pw]).far(RH)
             for key, r, z in (('out', 1.0, st.z(k0, (1, 1))), ('mid', 1 - t/2, st.z(k0)), ('plain', 1.0, st.z(k0))):
                 F = se.Layered(k0, [r], [(1, 1)]*2, None, [pw], sheets={1: z}).far(RH)
                 e[eps.real > 2, key] = np.linalg.norm(F - ex)/np.linalg.norm(ex)
-        self.assertLess(e[False, 'out'], 3e-4)
-        self.assertGreater(e[False, 'mid'], 100*e[False, 'out'])
+        self.assertLess(e[False, 'out'], 1e-6)
+        self.assertGreater(e[False, 'mid'], 0.03)
         self.assertLess(e[True, 'out'], 0.15)
         self.assertGreater(e[True, 'plain'], 4*e[True, 'out'])
         with self.assertRaises(ValueError):                       # sheet on a PEC core
@@ -127,15 +238,15 @@ class Series(unittest.TestCase):
         self.assertEqual((out.getvalue().count('PASS'), out.getvalue().count('FAIL')), (29, 0))
 
     def test_tail(self):
-        """Orders stop at the double range (order 127 for coated.json: dipole in a film of 0.02).  There the
-        images fall as 0.98^n: tail 8e-2 in the film, fields() warns; outside and in the core the series is
+        """Orders stop at the double range (order 126 for coated.json: dipole in a film of 0.02).  There the
+        images fall as 0.98^n: tail 5e2 in the film, fields() warns; outside and in the core the series is
         converged (tail < 1e-12, no warning).  Default case: converged at every probe."""
         a = la.LayeredSphere(json.load(open(os.path.join(HERE, 'coated.json'))))
         ref, pts = a.reference(), a.probes()
         reg = np.array([a.region(x) for x in pts])
         t = ref.tail(pts)
         self.assertEqual(len(ref.coef), ref.cap)
-        self.assertTrue(np.all(t[reg == 1] > 1e-2) and np.all(t[reg != 1] < 1e-12), t)
+        self.assertTrue(np.all(t[reg == 1] > 1) and np.all(t[reg != 1] < 1e-12), t)
         with self.assertWarnsRegex(UserWarning, 'not converged at 6 points'):
             ref.fields(pts)
         with warnings.catch_warnings():
@@ -174,8 +285,8 @@ class Benchmark(unittest.TestCase):
                     sources=[dict(type='dipole', kind='m', rho=0.75, phi=30, p=[1, 0, 1j])])
         r = la.LayeredSphere(spec).run()
         self.assertLess(r['far'], 5e-3)
-        self.assertEqual(la.main(['--levels', '1', '--json', '--max-far', '0.15']), 0)
-        self.assertEqual(la.main(['--levels', '1', '--json', '--core', 'pmc', '--max-far', '1e-9']), 1)
+        self.assertEqual(la.main(['--levels', '1', '--max', 'far=0.15']), 0)
+        self.assertEqual(la.main(['--levels', '1', '--core', 'pmc', '--max', 'far=1e-9']), 1)
 
     def test_impedance(self):
         """ibc.json (IBC core, Zs) and gibc.json (GIBC sheet, Stack) against the series; level 2 far error
@@ -189,7 +300,7 @@ class Benchmark(unittest.TestCase):
         a = la.LayeredSphere(spec)
         b = la.LayeredSphere(dict(spec, layers=[dict(spec['layers'][0], z=str(complex(a.zs)))]))
         self.assertTrue(np.array_equal(a.model().fill(), b.model().fill()))
-        self.assertEqual(la.main(['--spec', os.path.join(HERE, 'ibc.json'), '--levels', '1', '--max-far', '1']), 0)
+        self.assertEqual(la.main(['--spec', os.path.join(HERE, 'ibc.json'), '--levels', '1', '--max', 'far=1']), 0)
 
     @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
     def test_mesh(self):
@@ -198,12 +309,18 @@ class Benchmark(unittest.TestCase):
             self.assertEqual(la.main(['--mesh', png, '--geo', 'curved,flat', '--levels', '1,2', '--p', '2']), 0)
             self.assertGreater(os.path.getsize(png), 10000)
 
+    def test_spec(self):
+        """Dipole at (rho, phi, z) and CFIE weight alpha of the spec reach the model."""
+        a = la.LayeredSphere(dict(alpha=0.3, sources=[dict(type='dipole', kind='e', rho=0.8, phi=30, z=0.1,
+                                                          p=[0, 0, 1])]))
+        np.testing.assert_allclose(a.sources[0].r0.ravel(), [0.4*np.sqrt(3), 0.4, 0.1], rtol=0, atol=1e-15)
+        self.assertEqual((a.face(1).ie, a.face(1).alpha), ('CFIE', 0.3))
+
     def test_spec_errors(self):
         with self.assertRaises(ValueError):
             la.LayeredSphere(dict(layers=[dict(r=0.5, eps=2, level=1), dict(r=1.0, eps=3, level=1)]))
         with self.assertRaises(ValueError):
             la.LayeredSphere(dict(sources=[dict(type='dipole', kind='e', rho=0.3, phi=0, p=[0, 0, 1])]))
-
 
 
 class Forms(unittest.TestCase):
@@ -261,30 +378,48 @@ class Forms(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
 class Report(unittest.TestCase):
-    """--report of the sphere scripts: figures and numbers in the LaTeX source."""
+    """--report of the sphere scripts: figures, and the numbers of --json in the LaTeX source."""
 
     def source(self, main, args, figures):
-        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out:
-            main([*args, '--report', os.path.join(d, 'r')])
-            with open(os.path.join(d, 'r_tex', 'report.tex')) as f:
-                s = f.read()
+        """(LaTeX source, runs of the JSON result)."""
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            js = os.path.join(d, 'r.json')
+            main([*args, '--report', os.path.join(d, 'r'), '--json', js])
+            with open(os.path.join(d, 'r_tex', 'report.tex')) as f, open(js) as g:
+                s, runs = f.read(), json.load(g)['runs']
         self.assertEqual(s.count('includegraphics'), figures)
-        return s, out.getvalue()
+        return s, runs
 
     def test_layered(self):
-        s, out = self.source(la.main, ['--levels', '0', '--geo', 'flat,curved'], 5)
-        for g in ('flat', 'curved'):
-            N, far = re.search(rf'\| {g} \|.*?\| (\d+) \| (\S+) \|', out).groups()
-            self.assertIn(f'{g} & 1 & pec & CFIE & {N} & {rp.tex(far)} &', s)
+        s, runs = self.source(la.main, ['--levels', '0', '--geo', 'flat,curved'], 5)
+        self.assertEqual([r['geo'] for r in runs], ['flat', 'curved'])
+        for r in runs:
+            far = rp.tex(f"{r['far']:.2e}")
+            self.assertIn(f"{r['geo']} & 1 & pec & CFIE & {r['N']} & {far} &", s)
+
+    def test_one_series(self):
+        """The runs of one command share one series; each error equals that of a run with its own series."""
+        args, own = ['--levels', '0,1', '--form', 'EFIE,CFIE'], []
+        for lv in (0, 1):
+            for form in ('EFIE', 'CFIE'):
+                layers = [dict(a, level=lv) for a in la.DEFAULT['layers']]
+                r = la.LayeredSphere(dict(la.DEFAULT, layers=layers, form=form)).run()
+                own.append([f"{r['far']:.2e}", f"{r['near']:.2e}"])
+        shared = mock.patch.object(se, 'Layered', wraps=se.Layered)
+        with contextlib.redirect_stdout(io.StringIO()) as out, shared as series:
+            la.main(args)
+        self.assertEqual(series.call_count, 1)
+        self.assertEqual([s.split(' | ')[5:7] for s in out.getvalue().splitlines() if 'pec' in s], own)
 
     def test_unconverged(self):
         """Dipole in a thin layer: grid points without a converged series are nan, not plotted as exact."""
-        import wizard as wz
-        ls = la.LayeredSphere(dict(la.DEFAULT, layers=[dict(r=1.0, eps=2.5, level=0),
-                                                    dict(r=0.94, material='pec', level=0)],
+        import layered_plots as lp
+        ls = la.LayeredSphere(dict(la.DEFAULT, geo='curved', layers=[dict(r=1.0, eps=2.5, level=1),
+                                                                  dict(r=0.94, material='pec', level=1)],
                                    sources=[dict(type='dipole', kind='e', rho=0.97, phi=0, p=[0, 0, 1])]))
         m, x, _ = ls.solve()
-        v = wz.views(ls, m, x, 21)
+        self.assertEqual(m.region([[0.97, 0, 0]])[0], 1)
+        v = lp.views(ls, m, x, 21)
         r = np.hypot(*np.meshgrid(v['u'], v['v']))
         lost = np.isnan(v['Er'])
         self.assertTrue(lost.any() and not lost.all())
@@ -293,30 +428,29 @@ class Report(unittest.TestCase):
 
     def test_icosphere_report(self):
         """Mesh and current, RCS, run times; phase in the caption."""
-        s, out = self.source(ico.main, ['--level', '1', '--p', '2', '--phase', '90'], 3)
+        s, (r,) = self.source(ico.main, ['--level', '1', '--p', '2', '--phase', '90'], 3)
         self.assertIn(r'(L1 p2 L\textbar{}nK); $\omega t = 90^\circ$', s)
-        self.assertIn(rp.tex(out.split('|')[-4].strip()), s)
+        self.assertIn(rp.tex(f"{r['far']:.2e}"), s)
 
     def test_octants(self):
         """Equal media: Mie error; two media: no reference."""
-        s, out = self.source(oc.main, ['--level', '1'], 3)
-        self.assertIn(rp.tex(f"{float(out.split('mie ')[1].split()[0]):.1e}"), s)
+        s, (r,) = self.source(oc.main, ['--level', '1'], 3)
+        self.assertIn(r'\key{%s}{far error against Mie}' % rp.tex(f"{r['far']:.1e}"), s)
         s = self.source(oc.main, ['--level', '1', '--eps', *'22222223'], 3)[0]
         self.assertIn(r'\key{{-}}{far error against Mie}', s)
 
     def test_junction(self):
-        s, out = self.source(ju.main, ['--level', '1', '--uncut'], 3)
-        far, (m, e) = float(out.split('far ')[1].split()[0]), re.search(
-            r'\\key\{(\S+?)\$\\cdot10\^\{(-\d+)\}\$\}\{far error\}', s).groups()
-        self.assertAlmostEqual(float(m)*10**int(e)/far, 1, delta=0.03)
+        s, (r,) = self.source(ju.main, ['--level', '1', '--uncut'], 3)
+        self.assertIn(r'\key{%s}{far error}' % rp.tex(f"{r['far']:.1e}"), s)
 
     def test_icosphere(self):
-        s, out = self.source(ico.main, ['--level', '1', '--form', 'L,L|nK'], 3)
+        s, runs = self.source(ico.main, ['--level', '1', '--form', 'L,L|nK'], 3)
         self.assertIn('solve [Gflop/s]', s)
         gm = self.source(ico.main, ['--level', '0', '--solver', 'gmres'], 3)[0]
         self.assertRegex(gm, r'L0 p1 L.*nK, \d+ iterations & 30 .* & \{-\}\\\\')           # no LU rate
-        for q in re.findall(r'\| 1 \| 1 \| (\S+) \| (\d+) \|', out):
-            self.assertIn(f'L1 p1 {rp.tex(q[0])} & {q[1]} &', s)
+        self.assertEqual([r['form'] for r in runs], ['L', 'L|nK'])
+        for r in runs:
+            self.assertIn(f"L1 p1 {rp.tex(r['form'])} & {r['N']} &", s)
 
 
 class Junction(unittest.TestCase):
@@ -325,6 +459,10 @@ class Junction(unittest.TestCase):
     Gates: far error against the series; cut against uncut (same sphere meshes, so the junction term alone);
     reciprocity (EFIE rows); PS and CPS at the non-plain edges give the PMCHWT far field."""
     _w = la.mo.directions()[1]
+
+    @classmethod
+    def setUpClass(cls):
+        once.share(cls, ju)
 
     def rel(self, a, b):
         return se.far_error(a, b, self._w)
@@ -382,7 +520,9 @@ class Junction(unittest.TestCase):
         import junction_plots as jp
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
             pdf = os.path.join(d, 'report', 'r')                     # --report: every figure and the 24 runs
-            self.assertEqual(jp.main([d, '--fast', '--report', pdf]), 0)
+            with mock.patch.object(ju, 'run', wraps=ju.run) as run:
+                self.assertEqual(jp.main([d, '--fast', '--report', pdf]), 0)
+            self.assertEqual(run.call_count, 18)                     # 3 meshes; the cut system once, not 3 times
             with open(os.path.join(pdf + '_tex', 'report.tex')) as f:
                 s = f.read()
             self.assertEqual(s.count('includegraphics'), 7)
@@ -391,18 +531,17 @@ class Junction(unittest.TestCase):
                                                      'report', 'sweep.png', 'table.json'])
             with open(os.path.join(d, 'table.json')) as f:
                 rows = json.load(f)
-        # sweep: PS and CPS on the cut give the PMCHWT error; uncut and one-region rows are other systems
+        # sweep: uncut PS and CPS are other systems than PMCHWT (on the cut: one system, test_flat)
         far = {(q['case'], q['ie']): q['far'] for q in rows if q.get('k0') == 2.7}
         self.assertEqual(len(far), 8)
         for ie in ('PS', 'CPS'):
-            self.assertLess(abs(far['cut', ie]/far['cut', 'PMCHWT'] - 1), 1e-9)
             self.assertGreater(abs(far['uncut', ie]/far['uncut', 'PMCHWT'] - 1), 1e-5)
 
     def test_cli(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(ju.main(['--level', '1', '--max-far', '0.4']), 0)
-            self.assertEqual(ju.main(['--level', '1', '--max-far', '0.1']), 1)
-        self.assertIn('N 176 junction 24 far 0.306', out.getvalue())
+            self.assertEqual(ju.main(['--level', '1', '--max', 'far=0.4']), 0)
+            self.assertEqual(ju.main(['--level', '1', '--max', 'far=0.1']), 1)
+        self.assertIn('| 176 | 24 | 0.306 |', out.getvalue())
 
 
 if __name__ == '__main__':

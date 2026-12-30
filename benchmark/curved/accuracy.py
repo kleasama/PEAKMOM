@@ -1,9 +1,10 @@
-"""Accuracy of the frozen curved orders on a seeded corpus of pairs of quadratic triangles (L, nL, K, nK).
+"""Frozen orders of the Python prototype on a seeded corpus of pairs of quadratic triangles (L, nL, K, nK).
+No library call; the library is tested against it.
 
     python3 accuracy.py [--n 6] [--kd 0.5,3,12] [--p 2] [--target 1e-6] [--seed 1]
 
 Classes and shapes as benchmark/gates/accuracy.py.  Each triangle of diameter 1 lies on a quadric with
-principal curvatures up to CURV (the 80-triangle icosphere has 0.6).  Error of a pair:
+principal curvatures up to corpus.CURV (the 80-triangle icosphere has 0.6).  Error of a pair:
 max|Z - Z*| / max(max|Z*|, 1e-3 max|L*|) over the four blocks; truth Z* at high orders, kept only when a
 second high order agrees within target/10.
 """
@@ -13,23 +14,17 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'mom_core'))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, os.pardir, 'mom_core'))
+sys.path.append(os.path.join(HERE, os.pardir, 'gates'))    # last: it has an accuracy.py too
 import orders
 from basis import Space
-from geometry import Mesh
+from corpus import curved, error, rot, tri
 from solver import pair_blocks
 
 CLASSES = ('self', 'edge', 'edge-small', 'vertex', 'near', 'far')
 SHAPES = ('regular', 'skew')
 OPS = ('L', 'nL', 'K', 'nK')
-CURV, BEND = 0.6, 0.02
-
-
-def rot(axis, ang):
-    x, y, z = np.asarray(axis, float)/np.linalg.norm(axis)
-    c, s, C = np.cos(ang), np.sin(ang), 1 - np.cos(ang)
-    return np.array([[c + x*x*C, x*y*C - z*s, x*z*C + y*s], [y*x*C + z*s, c + y*y*C, y*z*C - x*s],
-                     [z*x*C - y*s, z*y*C + x*s, c + z*z*C]])
 
 
 def fold(T, ang):
@@ -40,19 +35,6 @@ def fold(T, ang):
     return np.array([b, a, m + rot(ax, np.pi - ang) @ (m - c)])
 
 
-def tri(rng, shape, lo=None, hi=61):
-    """Diameter-1 triangle with least angle in (lo, hi) deg; shape regular: (30, 61), skew: (15, 30)."""
-    if lo is None:
-        lo, hi = (30, 61) if shape == 'regular' else (15, 30)
-    while True:
-        P = rng.normal(size=(3, 3))
-        P /= max(np.linalg.norm(P[i] - P[j]) for i in range(3) for j in range(i))
-        e = [P[(i + 1) % 3] - P[i] for i in range(3)]
-        if lo < min(np.degrees(np.arccos(-e[i] @ e[i - 1]/np.linalg.norm(e[i])/np.linalg.norm(e[i - 1])))
-                    for i in range(3)) < hi:
-            return P
-
-
 def sample(mesh, t, n=8):
     g = np.array([(i/n, j/n) for i in range(n + 1) for j in range(n + 1 - i)])
     return mesh.y(np.array([t]), g)[0]
@@ -60,37 +42,6 @@ def sample(mesh, t, n=8):
 
 def gap(mesh):
     return np.sqrt(((sample(mesh, 0)[:, None] - sample(mesh, 1)[None])**2).sum(2)).min()
-
-
-def curved(T, Q, scale, rnd):
-    """Mesh of T and, if not None, Q (shared vertices equal).  Triangle t lies on a quadric of principal
-    curvatures scale * CURV * rnd[t, :2] (diameter 1) about its plane, so the mid-edge node of edge e is
-    off the chord by e^T K e / 8 along the normal; its edges also bend in the plane by up to BEND of
-    the height.  A shared edge takes the node of T."""
-    P, index = [], []
-    for v in (T if Q is None else np.concatenate([T, Q])):
-        hit = [i for i, p in enumerate(P) if np.linalg.norm(p - v) < 1e-12]
-        index.append(hit[0] if hit else len(P))
-        if not hit:
-            P.append(v)
-    tris = np.array(index).reshape(-1, 3)
-    nodes, mid = {}, np.zeros((len(tris), 3, 3))
-    for t, V in enumerate(np.array(P)[tris]):
-        e1 = (V[1] - V[0])/np.linalg.norm(V[1] - V[0])
-        n = np.cross(e1, V[2] - V[0])
-        height = np.linalg.norm(n)/max(np.linalg.norm(V[i] - V[i - 1]) for i in range(3))
-        n /= np.linalg.norm(n)
-        e2 = np.cross(n, e1)
-        c, s_ = np.cos(np.pi*rnd[t, 2]), np.sin(np.pi*rnd[t, 2])
-        K = scale*CURV*(rnd[t, 0]*np.outer([c, s_], [c, s_]) + rnd[t, 1]*np.outer([-s_, c], [-s_, c]))
-        for l in range(3):
-            a, b = tris[t, (l + 1) % 3], tris[t, (l + 2) % 3]
-            e = P[b] - P[a]
-            ee = np.array([e @ e1, e @ e2])
-            inplane = np.cross(n, e)/np.linalg.norm(e)
-            mid[t, l] = nodes.setdefault((min(a, b), max(a, b)), (P[a] + P[b])/2 + (ee @ K @ ee)/8*n
-                                         + BEND*scale*height*rnd[t, 3 + l]*inplane)
-    return Mesh(np.array(P), tris, mid=mid)
 
 
 def draw(rng, cls, shape):
@@ -127,10 +78,6 @@ def blocks(mesh, cls, p, k, o):
     """Blocks of triangle 0 against the last triangle with the orders o: (4, nbf, nbf)."""
     B = pair_blocks(Space(mesh, p), k, np.array([[0, mesh.nt - 1]]), cls.split('-')[0], OPS, o)
     return np.array([B[op][0] for op in OPS])
-
-
-def error(Z, ref):
-    return np.abs(Z - ref).max()/max(np.abs(ref).max(), 1e-3*np.abs(ref[0]).max())
 
 
 TRUTH = (dict(touch=(18, 18, 18), Q=(2, 3), outer=16, rem=(14, 14), far=20),

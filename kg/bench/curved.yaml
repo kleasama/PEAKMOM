@@ -1,9 +1,9 @@
 # benchmark/curved (basis, geometry, quad: mom_core): Python prototype of the curved pair classes (p = 1 to 3), not in the library.
 # The library is tested against it (kg/verify/curved.yaml).
 - id: curved.proto.geom
-  is: 6-node quadratic triangle y(u), tangents, Hessian; RT degree p by Piola; icosphere mesh
+  is: 6-node quadratic triangle y(u), tangents, Hessian; RT degree p by Piola; sphere meshes
   doc: [sec:cv-geom, eq:cv-map, eq:cv-piola, eq:cv-block]
-  src: [benchmark/mom_core/geometry.py#Mesh, benchmark/mom_core/geometry.py#from_local, benchmark/mom_core/basis.py#Space,
+  src: [benchmark/mom_core/geometry.py#Mesh, benchmark/mom_core/geometry.py#from_local, benchmark/mom_core/geometry.py#split, benchmark/mom_core/basis.py#Space,
         benchmark/mom_core/basis.py#RT]
   uses: [bench.rt]
 - id: curved.proto.frame
@@ -43,7 +43,7 @@
   uses: [curved.proto.geom, route.touch]
 - id: curved.proto.orders
   is: frozen prototype orders by class, kd, r, p; accuracy corpus of random pairs per class
-  doc: [sec:cv-orders, tab:cv-orders, tab:cv-acc]
+  doc: [sec:cv-orders, tab:cv-orders]
   src: [benchmark/curved/orders.py#frozen, benchmark/curved/accuracy.py#run]
   uses: [orders.frozen, contract.accuracy, curved.proto.solve]
 - id: curved.proto.callbacks
@@ -52,19 +52,19 @@
   src: [benchmark/curved/callbacks.py#point_moments, benchmark/curved/callbacks.py#pw_moments]
   uses: [curved.proto.ops]
 - id: curved.proto.rotated
-  is: n x f as source; weights by rule; near points by Taylor weights about u0, degree 3
+  is: n x f as source; weights by rule; near points by Taylor weights about u0, degree t (2; library 3)
   doc: [sec:cv-rot, eq:cv-rot, eq:cv-rott, tab:cv-rot]
   src: [benchmark/curved/rotated.py#Rotated]
   uses: [curved.proto.near, curved.proto.geom]
 - id: curved.proto.solve
   is: planar classes; one N x N matrix, LU in place; EFIE, MFIE, CFIE on the unit sphere vs Mie
-  doc: [sec:cv-results, tab:cv-mie, tab:cv-src, tab:cv-limits]
+  doc: [sec:cv-results, tab:cv-mie, tab:cv-src, tab:cv-limits, tab:cv-fmie]
   src: [benchmark/curved/solver.py#matrix, benchmark/curved/solver.py#classify, benchmark/curved/run.py#sphere_error]
   uses: [curved.proto.near, curved.proto.touch, curved.proto.callbacks, bench.solve]
 - id: curved.proto.pifa
   is: conformal PIFA on a cylinder; delta gap; junction unknowns; power check
   doc: [sec:cv-pifa, tab:cv-pifa, tab:cv-zin, fig:cv-pifa, tab:cv-pifafind]
-  src: [benchmark/curved/pifa.py#solve, benchmark/curved/pifa.py#build, benchmark/curved/pifa.py#weld,
+  src: [benchmark/curved/pifa.py#solve, benchmark/curved/pifa.py#build, benchmark/pifa/layout.py#weld,
         benchmark/curved/pifa.py#feed_vector]
   uses: [curved.proto.solve, curved.proto.near]
 - id: curved.proto.figure
@@ -79,6 +79,6 @@
   uses: [curved.proto.touch, curved.proto.near, curved.proto.outer, curved.proto.orders]
 - id: curved.proto.tests
   is: unittest against brute force, reciprocity, finite differences, Mie; coverage gate 95 %
-  doc: [tab:cv-src]
+  doc: [sec:cv-proto, tab:make]
   src: [benchmark/curved/test_curved.py, Makefile#curved]
   uses: [curved.proto.solve]

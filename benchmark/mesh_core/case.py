@@ -10,7 +10,8 @@
     c = Case.from_model(m, gaps); c.write('pifa'); c = read('pifa'); m, gaps = c.model()
 
 Faces with the same region pair and a 'PEN' face form one interface (Model.add with labels); faces with equal
-properties form one part.  An edge of two parts is a junction: Model joins it by junction functions (no line charge).
+properties form one part.  from_model: parts share the nodes at common points, so equal parts stay joined.
+An edge of two parts is a junction: Model joins it by junction functions (no line charge).
 """
 import argparse
 import json
@@ -38,14 +39,14 @@ def _in(v):
     return [_in(u) for u in v] if isinstance(v, list) else complex(v)
 
 
-def _zout(z):
+def law_out(z):
     """JSON of a face law: None, number, 2 x 2 or Stack."""
     if isinstance(z, mo.Stack):
         return dict(layers=_out(z.layers), back=z.back if z.back in (None, 'PEC') else _out(z.back), deembed=z.deembed)
     return None if z is None else _out(z)
 
 
-IFACE = ('PEN', 'PEC', 'PMC', 'GIBC')             # face types that join an interface (same region pair)
+IFACE = tuple(mo.IES)                             # face types that join an interface (same region pair)
 
 
 def _real(v):
@@ -54,7 +55,8 @@ def _real(v):
     return v.real if v.imag == 0 else v
 
 
-def _zin(z):
+def law_in(z):
+    """Face law of its JSON (law_out)."""
     if isinstance(z, dict):
         back = z['back'] if z['back'] in (None, 'PEC') else [c.real for c in _in(z['back'])]
         return mo.Stack([[c if i < 2 else c.real for i, c in enumerate(_in(L))] for L in z['layers']], back,
@@ -63,6 +65,8 @@ def _zin(z):
 
 
 class Case:
+    """Meshed model: points P (np, 3), triangles T (nt, 3), label (nt,) = index into faces, mid (nt, 3, 3) or None
+    (flat), and the k0, p, regions, faces, ports of the case file (header of this module)."""
     def __init__(self, P, T, label, k0, p, regions, faces, ports=(), mid=None):
         self.P, self.T, self.label = np.asarray(P, np.float64), np.asarray(T, np.int64), np.asarray(label, np.int64)
         self.mid, self.k0, self.p = None if mid is None else np.asarray(mid, np.float64), k0, p
@@ -71,19 +75,22 @@ class Case:
     @classmethod
     def from_model(cls, m, gaps=(), names=None):
         """Case of a Model m (before or after fill) and its gaps."""
-        P, T, label, mid, faces, off = [], [], [], [], [], 0
+        T, label, mid, faces, off = [], [], [], [], 0
         for S, fl, lab in m.parts:
-            P.append(S.P)
             T.append(S.T + off)
             label.append(len(faces) + (np.zeros(S.nt, int) if lab is None else lab))
             if S.curved:
                 mid.append(S.mesh.nodes[:, 3:])
-            faces += [dict(type=F.type, plus=F.plus, minus=F.minus, ie=F.ie, alpha=F.alpha, law=_zout(F.law))
+            faces += [dict(type=F.type, plus=F.plus, minus=F.minus, ie=F.ie, alpha=F.alpha, law=law_out(F.law))
                       for F in fl]
             off += len(S.P)
         for i, F in enumerate(faces):
             F['name'] = names[i] if names else 'face%d' % i
-        P = np.concatenate(P)
+        P, gid, _ = m._vertices()
+        part = np.repeat(np.arange(len(m.parts)), [len(S.P) for S, _, _ in m.parts])
+        first = np.unique(gid, return_index=True)[1][gid]      # nodes of two parts at one place become one node;
+        shared = np.isin(gid, gid[part != part[first]])        # a slit inside one part stays open
+        keep, gid = np.unique(np.where(shared, first, np.arange(len(P))), return_inverse=True)
         ports = []
         for i, g in enumerate(gaps):
             on, off = [], 0
@@ -100,9 +107,9 @@ class Case:
                 on.append(off + np.flatnonzero(hit))
                 off += len(S.P)
             ports.append(dict(name='port%d' % i, nu=list(map(float, g.nu)), V=_out(g.V), ng=g.ng,
-                              verts=np.concatenate(on), ab=np.stack([g.a, g.b])))
+                              verts=np.unique(gid[np.concatenate(on)]), ab=np.stack([g.a, g.b])))
         regions = [dict(name='region%d' % r, eps=e, mu=u) for r, (e, u) in enumerate(m.media)]
-        return cls(P, np.concatenate(T), np.concatenate(label), m.k0, m.parts[0][0].p,
+        return cls(P[keep], gid[np.concatenate(T)], np.concatenate(label), m.k0, m.parts[0][0].p,
                    regions, faces, ports, np.concatenate(mid) if mid else None)
 
     def write(self, path):
@@ -158,7 +165,7 @@ class Case:
                 S = en.flat(self.P, T, self.p)
             else:
                 S = en.curved(self.P, T, self.p, mid=self.mid[sel])
-            faces = [mo.Face(F['type'], F['plus'], F['minus'], F['ie'], F['alpha'], _zin(F['law']))
+            faces = [mo.Face(F['type'], F['plus'], F['minus'], F['ie'], F['alpha'], law_in(F['law']))
                      for F in (self.faces[g] for g in group)]
             if not any(F.type == 'PEN' for F in faces):
                 m.add(S, faces[0])

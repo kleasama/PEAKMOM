@@ -1,6 +1,6 @@
 % PEAKMOM tutorial: bistatic RCS of a 1 x 1 wavelength PEC plate, RWG Galerkin EFIE (e^{-iwt}).
 % Run: plate, in MATLAB or Octave with the gateway peakmom.mex* on the path.
-% Prints sigma( 0 deg) = 10.229 dB.
+% Prints 3 lines; the first: sigma( 0 deg) =  10.2295 dB.
 function plate
   ETA = 376.730313668; K = 2*pi; N = 8;
 
@@ -22,7 +22,7 @@ function plate
   T = sparse([1:numel(n), 1:numel(n)], [half(n); half(n + 1)], [ones(size(n)); -ones(size(n))], ...
              numel(n), 3*nt);
 
-  % 3-4. Row t of pair blocks L(a, b, s) = <f_a, L f_b>, added into Z = eta T L T^T: memory Z and one row.
+  % 3-4. Row t of pair blocks L(a, b, s) of the half functions, added into Z = eta T L T^T: memory Z and one row.
   Z = zeros(size(T, 1));
   for t = 1:nt
     L = zeros(3, 3, nt);

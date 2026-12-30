@@ -1,4 +1,5 @@
 """Window of the sphere benchmark wizard (wizard.py): problem, sources, advanced and results tabs."""
+import copy
 import json
 import queue
 import threading
@@ -11,11 +12,13 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 
 import layered as la
+import layered_plots as lp
 import wizard as wz
 from wizard import DEFAULT, FORMS, GEOS, MATERIALS
 
 
 class Wizard(tk.Tk):
+    """Main window on the wizard spec g (wizard.DEFAULT); res: result of the last run, None before it."""
     def __init__(self, g):
         super().__init__()
         self.title('PEAKMOM sphere benchmark wizard')
@@ -30,7 +33,10 @@ class Wizard(tk.Tk):
         bar = ttk.Frame(self)
         bar.pack(fill='x')
         for t, c in (('Run', self.run), ('Load spec', self.load), ('Save spec', self.save)):
-            ttk.Button(bar, text=t, command=c).pack(side='left', padx=3, pady=3)
+            b = ttk.Button(bar, text=t, command=c)
+            b.pack(side='left', padx=3, pady=3)
+            if t == 'Run':
+                self.start = b                                # disabled during a run
         self.status = tk.StringVar(value='Set the problem, then Run.')
         ttk.Label(bar, textvariable=self.status).pack(side='left', padx=8)
         self.refresh()
@@ -119,7 +125,7 @@ class Wizard(tk.Tk):
         for i, (k, t, vals) in enumerate((('geo', 'triangles', GEOS), ('p', 'basis degree p', ('1', '2', '3')),
                                           ('order', 'quadrature (0 frozen, -1 fast)', ('0', '-1')),
                                           ('alpha', 'CFIE alpha', None),
-                                          ('threads', 'engine and solve threads (0: all)', None),
+                                          ('threads', 'engine and solve threads (0: default)', None),
                                           ('grid', 'near-field grid points per side', None),
                                           ('plane', 'near-field plane', ('xz', 'xy')))):
             self.field(f, t, self.adv[k], i, values=vals)
@@ -252,28 +258,28 @@ class Wizard(tk.Tk):
 
     def run(self):
         try:
-            g = self.collect()
+            g = copy.deepcopy(self.collect())                 # the run keeps its spec when the window changes
             la.LayeredSphere(wz.to_layered(g))                    # checks the spec now
         except (ValueError, KeyError) as e:
             messagebox.showerror('spec', str(e) or 'invalid spec')
             return
         self.status.set('running ...')
+        self.start.state(['disabled'])
         q = queue.Queue()                                     # Tk is not thread-safe: the worker only queues
 
         def work():
             try:
                 q.put(('done', wz.compute(g, lambda m: q.put(('status', m)))))
             except Exception as e:                            # shown, not raised, in the window
-                q.put(('status', f'failed: {e}'))
+                q.put(('failed', e))
 
         def poll():
             while not q.empty():
                 kind, v = q.get()
-                if kind == 'done':
-                    return self.done(v)
+                if kind != 'status':
+                    self.start.state(['!disabled'])
+                    return self.done(v) if kind == 'done' else self.status.set(f'failed: {v}')
                 self.status.set(v)
-                if v.startswith('failed'):
-                    return
             self.after(100, poll)
         threading.Thread(target=work, daemon=True).start()
         self.after(100, poll)
@@ -289,7 +295,7 @@ class Wizard(tk.Tk):
 
     def draw(self):
         if self.res is not None:
-            wz.plot(self.fig, self.res, self.view.get())
+            lp.plot(self.fig, self.res, self.view.get())
             self.figcanvas.draw()
 
     def load(self):

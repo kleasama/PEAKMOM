@@ -6,7 +6,8 @@
     { "name": "release", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
     { "name": "debug", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
     { "name": "coverage", "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "PM_COVERAGE": "ON" } }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "PM_COVERAGE": "ON",
+        "CMAKE_INSTALL_LIBDIR": { "type": "STRING", "value": "lib/multiarch" } } }
   ],
   "buildPresets": [
     { "name": "release", "configurePreset": "release" },
@@ -15,6 +16,7 @@
   ],
   "testPresets": [
     { "name": "base", "hidden": true, "output": { "outputOnFailure": true }, "execution": { "jobs": 4 },
+      "environment": { "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1" },
       "filter": { "exclude": { "label": "memcheck" } } },
     { "name": "release", "inherits": "base", "configurePreset": "release" },
     { "name": "debug", "inherits": "base", "configurePreset": "debug" },

@@ -1,19 +1,28 @@
 - id: route.touch
-  is: shared vertex (self, edge, vertex); radial t-map cancels 1/R exactly
-  doc: [sec:touch, tab:touch]
-  src: [kernel/src/pm_touch.f90#pm_touch_tri, kernel/src/pm_touch.f90#pm_touch_edge]
-  uses: [orders.touch, route.touch.radial, route.touch.taylor, quad.sinh, geom.closest]
+  is: shared vertices; radial t-map cancels 1/R; one sinh map per near branch point
+  doc: [sec:touch, tab:touch, fig:touch]
+  src: [kernel/src/pm_touch.f90#pm_touch_tri, kernel/src/pm_touch.f90#pm_touch_edge,
+    kernel/src/pm_touch.f90#level_rule]
+  uses: [orders.touch, route.touch.radial, route.touch.taylor, route.touch.shapes, quad.sinh, geom.closest]
   tests: [test.accuracy, test.symmetry, test.extremes]
 - id: route.touch.radial
-  is: Legendre moments l_d(kappa) by series, forward or Miller recurrence (complex k, kappa > 3)
+  is: Legendre moments l_d(kappa) by series, forward or Miller recurrence (complex k, kappa > 4)
   doc: [sec:touch]
   src: [kernel/src/pm_touch.f90#kernel_strip, kernel/src/pm_touch.f90#miller]
   uses: [quad.gauss, quad.tables]
+  tests: [test.accuracy, test.extremes]
 - id: route.touch.taylor
-  is: "real k, kappa <= 3 per strip: Taylor series in i kappa, 28 compile-time coefficients"
-  val: {terms: 28, kappa_max: 3, agrees_with_recurrence: 1e-15}
+  is: "real k, kappa <= 4 per strip: Taylor series in i kappa, 12 to 28 compile-time coefficients"
+  val: {terms: 12-28, kappa_max: 4, tail: 1e-12}
   doc: [sec:touch, eq:tay]
-  src: [kernel/src/pm_touch.f90#kernel_strip, kernel/src/pm_tables.f90#tch_ta,
+  src: [kernel/src/pm_touch.f90#taylor_strip, kernel/src/pm_tables.f90#tch_ta,
         kernel/src/gen/gen_tables.py#taylor]
   uses: [quad.tables, route.touch.radial]
   tests: [test.extremes]
+- id: route.touch.shapes
+  is: shapes once per face, at lattice nodes, against kernel moments in v, theta, o
+  doc: [sec:touch, eq:touch-mom]
+  src: [kernel/src/pm_touch.f90#add_face, kernel/src/pm_touch.f90#add_shapes, kernel/src/pm_tables.f90#tch_lag,
+        kernel/src/gen/gen_tables.py#lagrange]
+  uses: [quad.tables, theory.shapes]
+  tests: [test.accuracy, test.symmetry, test.extremes]

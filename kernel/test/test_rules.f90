@@ -1,6 +1,7 @@
 ! Compile-time rules (pm_tables, pm_quadrature): Gauss-Legendre exact to degree 2n - 1,
 ! symmetric and collapsed triangle rules exact to their rule degree, touching tables
-! against the Legendre expansion they stand for, the plane-wave order limit.  Runs the
+! against the Legendre expansion they stand for, the plane-wave order limit; the sinh rule
+! in parts when the buffer is short; exp and log without libm.  Runs the
 ! checks named on the command line.
 
 program test_rules
@@ -9,12 +10,14 @@ program test_rules
   use pm_kinds, only: dp, pm_status_ok, pm_err_invalid_argument
 ! Interfaces
   use pm_quadrature, only: pm_gauss_1d, pm_gauss_max_n, pm_tri_rule, pm_tri_product, &
-       pm_tri_max_degree, pm_tri_max_points
+       pm_tri_max_degree, pm_tri_max_points, pm_sinh_rule
+  use pm_near, only: pm_near_level, pm_near_center, pm_near_line
   use pm_tables, only: tri_start, tch_nl, tch_nd, tch_ga, tch_gc, tch_start, tch_bq, &
        tch_tp, tch_wq
   use pm_api, only: peakmom_eval_pw_moments
   use pm_geom, only: tri_diam
-  use test_common, only: vt, tri, check, run_checks
+  use pm_fmath, only: pm_fexp, pm_flog
+  use test_common, only: check, check_lt, vt, tri, run_checks
 
   implicit none
 
@@ -41,6 +44,10 @@ contains
       call touch_tables()
     case ('pw_limit')
       call pw_limit()
+    case ('exp_log')
+      call exp_log()
+    case ('short_buffer')
+      call short_buffer()
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -78,7 +85,7 @@ contains
     ok = ok .and. st.eq.pm_err_invalid_argument
     call pm_gauss_1d(pm_gauss_max_n + 1, x, w, st)
     ok = ok .and. st.eq.pm_err_invalid_argument
-    call check(ok .and. e.le.1.0e-14_dp, 'Gauss-Legendre 1-64 exact, symmetric, bounded')
+    call check_lt(e, 1.0e-14_dp, 'Gauss-Legendre 1-64 exact, symmetric, bounded', also=ok)
 
 ! Finished
     return
@@ -130,8 +137,8 @@ contains
       call pm_tri_rule(d0 - 1, rd, np, b, w, st)
     end if
     ok = ok .and. st.eq.pm_err_invalid_argument .and. np.eq.0
-    call check(ok .and. e.le.4.0e-15_dp, merge('collapsed', 'symmetric', prod)// &
-         ' rules exact to their degree, interior')
+    call check_lt(e, 4.0e-15_dp, merge('collapsed', 'symmetric', prod)// &
+         ' rules exact to their degree, interior', also=ok)
 
 ! Finished
     return
@@ -195,7 +202,7 @@ contains
       if (kb.lt.2) ok = ok .and. all(tch_bq(3, i0:i0 + np - 1).eq.0)
       if (kb.eq.0) ok = ok .and. all(tch_bq(2, i0:i0 + np - 1).eq.0)
     end do
-    call check(ok .and. e.le.1.0e-12_dp, 'touching tables equal their expansions')
+    call check_lt(e, 1.0e-12_dp, 'touching tables equal their expansions', also=ok)
 
 ! Finished
     return
@@ -223,5 +230,82 @@ contains
 ! Finished
     return
   end subroutine pw_limit
+
+
+!=========================================================================================
+! A level with two centres takes several calls with a short buffer: the parts joined are
+! the rule of one call; the rule integrates 1/(v - c)^2 + h^2.  pm_sinh_rule counts
+! the points that do not fit and leaves the entries past its last whole panel.
+
+  subroutine short_buffer()
+    implicit none
+
+! Local variables
+    integer, parameter :: n = 8, nb = 200
+    real(dp), parameter :: c(2) = [0.2_dp, 0.7_dp], h = 1.0e-3_dp
+    type(pm_near_level) :: lv
+    real(dp) :: s(nb), w(nb), t(nb), v(nb), a(nb), b(nb), e
+    integer :: nk, nt, np, i1, i, calls
+
+    lv%nc = 0
+    call pm_near_center(lv, c(1), h)
+    call pm_near_center(lv, c(2), h)
+    i1 = 1
+    call pm_near_line(n, 0, lv, 0.0_dp, s, w, nk, i1)
+    e = 0
+    do i = 1, 2
+      e = max(e, abs(sum(w(1:nk)*h/((s(1:nk) - c(i))**2 + h*h))/ &
+           (atan((1 - c(i))/h) + atan(c(i)/h)) - 1))
+    end do
+    call check_lt(e, 1.0e-6_dp, 'rule of two centres', also=i1.eq.0 .and. nk.le.nb)
+    nt = 0
+    i1 = 1
+    calls = 0
+    do while (i1.gt.0 .and. calls.lt.10)
+      calls = calls + 1
+      call pm_near_line(n, 0, lv, 0.0_dp, a(1:nk - 1), b(1:nk - 1), np, i1)
+      t(nt + 1:nt + np) = a(1:np)
+      v(nt + 1:nt + np) = b(1:np)
+      nt = nt + np
+    end do
+    call check(calls.eq.2 .and. nt.eq.nk .and. maxval(abs(t(1:nk) - s(1:nk))).le.0 .and. &
+         maxval(abs(v(1:nk) - w(1:nk))).le.0, 'rule in two calls: the rule of one call')
+    call pm_sinh_rule(n, 0, 0.0_dp, 0.0_dp, 1.0_dp, c(1), h, .true., s, w, nk)
+    a = -1
+    call pm_sinh_rule(n, 0, 0.0_dp, 0.0_dp, 1.0_dp, c(1), h, .true., a(1:nk - 1), &
+         b(1:nk - 1), np)
+    call check(np.eq.nk .and. maxval(abs(a(1:nk - n) - s(1:nk - n))).le.0 .and. &
+         all(a(nk - n + 1:).lt.0), 'sinh rule: points that do not fit are counted')
+
+! Finished
+    return
+  end subroutine short_buffer
+
+
+!=========================================================================================
+! pm_fexp and pm_flog against the intrinsics to 8 ulp over the range of real(dp),
+! subnormal numbers (library branch) too; exp below the range is 0.
+
+  subroutine exp_log()
+    implicit none
+
+! Local variables
+    real(dp) :: x, e, el
+    integer :: i
+
+    e = 0
+    el = 0
+    do i = -7440, 7090
+      x = 0.1_dp*i + 0.037_dp
+      e = max(e, abs(pm_fexp(x) - exp(x))/max(exp(x), tiny(x)))
+      if (exp(x).gt.0) el = max(el, abs(pm_flog(exp(x)) - log(exp(x)))/ &
+           max(1.0_dp, abs(x)))
+    end do
+    call check_lt(e, 8*epsilon(x), 'exp without libm', also=pm_fexp(-1.0e3_dp).le.0)
+    call check_lt(el, 8*epsilon(x), 'log without libm')
+
+! Finished
+    return
+  end subroutine exp_log
 
 end program test_rules

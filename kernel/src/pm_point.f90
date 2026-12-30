@@ -1,5 +1,5 @@
 ! Potentials of order-p density on T' at x: S_j = int g N_j, S'_j = int dg/dn' N_j,
-! grad S_j = int grad_x g N_j, g = e^(ikR)/(4 pi R).
+! grad S_j = int grad_x g N_j, g = e^(ikR)/(4 pi R) (handbook sec:point).
 !   x far enough (error model, pick_rule): one triangle rule on T'.
 !   Else polar split about the closest point of T' to x, sinh maps along edges and rays.
 
@@ -7,11 +7,11 @@ module pm_point
 ! Constants
   use pm_kinds, only: dp, pi4, two_over_pi, pio2_hi, pio2_lo
 ! Interfaces
-  use pm_shapes, only: pm_shape_nodes
+  use pm_shapes, only: pm_shape_nodes, pm_max_shapes
   use pm_quadrature, only: pm_gauss_1d, pm_tri_rule, pm_tri_product, &
-       pm_tri_table_max_degree, pm_tri_max_points, pm_fexp, pm_flog
+       pm_tri_table_max_degree, pm_tri_max_points, pm_gauss_max_n
   use pm_geom, only: cross3, tri_diam
-  use pm_far, only: pm_eik
+  use pm_fmath, only: pm_eik, pm_fexp, pm_flog
 
   implicit none
 
@@ -22,7 +22,7 @@ module pm_point
   public :: pm_point_eval
 
 ! Constant definitions
-  integer, parameter :: max_gauss = 64
+  integer, parameter :: max_gauss = pm_gauss_max_n
   integer, parameter :: strip = 8
 ! v0 = (z - 1) e^z + 1 = z^2/2 + z^3/3 + ..., ascending.
   real(dp), parameter :: v0c(0:11) = [0.0_dp, 0.0_dp, 0.5_dp, 1.0_dp/3, 1.0_dp/8, &
@@ -69,7 +69,7 @@ contains
 ! Local variables
     real(dp) :: q(3, 3), nrm(3), xr(3), rho(3), lam(3), lamc(3), cpt(3), rc(3)
     real(dp) :: a2, diam, w0, r0, e(3), c0(3), t, dd, best, leps, ztol
-    integer :: abc(3, 10), status
+    integer :: abc(3, pm_max_shapes), status
     integer :: m, l, ia, ib, nn, irule, iv
     logical :: wc, wg
 
@@ -146,14 +146,14 @@ contains
       lamc = lam
     end if
 
-    ! Target log10 relative error leps for Gauss order nn.
+    ! Target log10 relative error leps for Gauss order nn: a fit, as in pick_rule.
     nn = min(max(n, 2), max_gauss)
     leps = max(-14.5_dp, 5.0_dp - 1.2_dp*real(nn, dp))
     irule = pick_rule(r0/diam, abs(k)*diam, leps)
     if (irule.gt.0) then
       call direct(rule_degree(irule), q, nrm, a2, xr, w0, k, p, m, abc, wc, wg, s, sp, gs)
     else
-      call polar(q, nrm, w0, cpt, rc, r0, lamc, k, p, m, abc, nn, wc, wg, s, sp, gs)
+      call polar(q, nrm, w0, cpt, rc, r0, ztol, lamc, k, p, m, abc, nn, wc, wg, s, sp, gs)
     end if
 
 ! Finished
@@ -213,7 +213,7 @@ contains
 
 ! Local variables
     real(dp) :: bary(3, pm_tri_max_points), w(pm_tri_max_points)
-    real(dp) :: nv(10), dx(3), r, wq
+    real(dp) :: nv(pm_max_shapes), dx(3), r, wq
     complex(dp) :: ex, g, f
     integer :: rd, np, status, iq
 
@@ -252,12 +252,13 @@ contains
 ! rc = rho - cpt, r0 = |x - cpt|, lamc barycentric of cpt; sinh maps along each edge
 ! (scale dist(x, edge)) and ray (scale r0).
 
-  pure subroutine polar(q, nrm, w0, cpt, rc, r0, lamc, k, p, m, abc, n, wc, wg, s, sp, gs)
+  pure subroutine polar(q, nrm, w0, cpt, rc, r0, ztol, lamc, k, p, m, abc, n, wc, wg, &
+       s, sp, gs)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: q(3, 3), nrm(3), cpt(3), rc(3), lamc(3)
-    real(dp), value :: w0, r0
+    real(dp), value :: w0, r0, ztol
     complex(dp), value :: k
     integer, value :: p, m, n
     integer, intent(in) :: abc(3, m)
@@ -266,7 +267,7 @@ contains
 
 ! Local variables
     real(dp) :: xg(max_gauss), wg1(max_gauss), v(3, 3), ex(3), pa(3), ec(3), eb(3)
-    real(dp) :: cf(10, 0:3)
+    real(dp) :: cf(pm_max_shapes, 0:3)
     real(dp) :: fac, ell, ell2, tau0, tau1, hh, slo, shi, plen, s1, s2, sa, sb, dl
     real(dp) :: es, ts, jt, tau, omt, d, beta, wt, ak
     complex(dp) :: ms(0:3), m1(0:3), m2(0:3), zs, z1, z2
@@ -289,6 +290,8 @@ contains
       ex = v(:, ib) - v(:, ia)
       ell2 = dot_product(ex, ex)
       ell = sqrt(ell2)
+      ! x on this edge: sub-triangle of zero height.
+      if (r0.le.0.0_dp .and. fac.le.ztol*ell) cycle
       pa = rc - v(:, ia)
       tau0 = dot_product(pa, ex)/ell2
       tau1 = dot_product(v(:, ib) - rc, ex)/ell2
@@ -354,6 +357,12 @@ contains
         end do
       end do
     end do
+    ! x in the plane of T': no normal part.
+    if (wg .and. abs(w0).le.0.0_dp) then
+      do j = 1, m
+        gs(:, j) = gs(:, j) - (gs(1, j)*nrm(1) + gs(2, j)*nrm(2) + gs(3, j)*nrm(3))*nrm
+      end do
+    end if
 
 ! Finished
     return
@@ -529,7 +538,8 @@ contains
 
 !=========================================================================================
 ! nv(j) = N_j(b) = R_i1(b(1)) R_i2(b(2)) R_i3(b(3)), (i1, i2, i3) = abc(:, j),
-! R_i(t) = prod_{l=1..i} (p t - l + 1)/l.
+! R_i(t) = prod_{l=1..i} (p t - l + 1)/l.  Own form of pm_shape_eval: other rounding, do
+! not merge.
 
   pure subroutine shape_vals(p, m, abc, b, nv)
     implicit none
@@ -560,7 +570,7 @@ contains
 
 
 !=========================================================================================
-! cf(j, e) = coefficient of u**e in N_j(b0 + u db).
+! cf(j, e) = coefficient of u**e in N_j(b0 + u db), rounded as shape_vals.
 
   pure subroutine ray_coef(p, m, abc, b0, db, cf)
     implicit none
@@ -609,7 +619,7 @@ contains
 
 
 !=========================================================================================
-! exp(i th), th = kr*r = iq pi/2 + t (33-bit two-part pi/2); Taylor degree 15 (sin),
+! exp(i th), th = kr*r = iq pi/2 + t (31-bit two-part pi/2); Taylor degree 15 (sin),
 ! 14 (cos).  Library cos, sin for |th| > 1e8 (iq overflows).
 
   elemental complex(dp) function feik(kr, r)

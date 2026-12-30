@@ -1,7 +1,7 @@
 - id: quad.tables
   is: all rules are generated literals in pm_tables.f90; CI checks them against the generator
   doc: [tab:rules]
-  src: [kernel/src/pm_tables.f90, kernel/src/gen/gen_tables.py]
+  src: [kernel/src/pm_tables.f90, kernel/src/gen/gen_tables.py, kernel/src/pm_quadrature.f90#pm_tri_index]
   tests: [test.rules]
   val: {gauss_max_n: 64}
   reuse: true
@@ -39,9 +39,11 @@
   doc: [sec:quad]
   src: [kernel/src/pm_quadrature.f90#pm_sinh_rule]
   uses: [quad.gauss]
+  tests: [test.accuracy]
   reuse: true
 - id: quad.fastmath
   is: libm-free exp, log, atan2; two-part pi/2, ln 2 shared with route.far.eik
   doc: [sec:quad]
-  src: [kernel/src/pm_quadrature.f90#pm_fexp, kernel/src/pm_quadrature.f90#pm_flog,
-        kernel/src/pm_quadrature.f90#pm_fatan2, kernel/src/pm_kinds.f90#pio2_hi]
+  src: [kernel/src/pm_fmath.f90#pm_fexp, kernel/src/pm_fmath.f90#pm_flog,
+        kernel/src/pm_fmath.f90#pm_fatan2, kernel/src/pm_kinds.f90#pio2_hi]
+  tests: [test.accuracy]

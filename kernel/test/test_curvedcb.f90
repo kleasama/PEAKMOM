@@ -1,7 +1,7 @@
-! Curved point and plane-wave entries (handbook ch:curved): prototype benchmark/curved/
-! (literals: test/gen/curved_reference.py callbacks); flat nodes against the planar
-! entries; gradient and curl against central differences; frozen against forced orders;
-! status.
+! Curved point and plane-wave entries (handbook ch:curved): frozen literals (potentials:
+! this kernel at high orders; plane wave: the prototype benchmark/curved/ by
+! test/gen/curved_reference.py callbacks); flat nodes against the planar entries; gradient
+! and curl against central differences; frozen against forced orders; status.
 ! Runs the checks named on the command line.
 
 program test_curvedcb
@@ -11,10 +11,12 @@ program test_curvedcb
   use pm_kinds, only: dp
 ! Interfaces
   use pm_geom, only: cross3
+  use pm_cmap, only: pm_cfamily
   use pm_api, only: peakmom_eval_point_moments, peakmom_eval_pw_moments, &
        peakmom_eval_point_curved, peakmom_eval_pw_curved
-  use pm_curved, only: pm_cfamily, pm_cpotentials, pm_cpw
-  use test_common, only: vt, unit, k, kcr, kci, kc, check, rel, run_checks, cnodes
+  use pm_curved, only: pm_cpotentials, pm_cpw
+  use test_common, only: check, check_lt, check_eq, vt, unit, k, kcr, kci, kc, rel, &
+       run_checks, cnodes
 
   implicit none
 
@@ -24,9 +26,10 @@ program test_curvedcb
   real(dp), parameter :: hs(2) = [0.15_dp, 1.5_dp]
   real(dp), parameter :: dirs(3, 2) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.6_dp, 0.0_dp, &
        -0.8_dp], [3, 2])
-! At k = kc: A, Phi, grad Phi, C at the two points (point 1: near remainder 44, equal to
-! 40 within 3e-12 and to the prototype within 3e-9; point 2: collapsed rule 30 x 30, equal
-! to 36 x 36 within 4e-15); plane-wave moments of f and n x f.
+! At k = kc: A, Phi, grad Phi, C of this kernel at the two points (point 1: near
+! remainder 44, equal to 40 within 3e-12 and to the prototype within 3e-9; point 2:
+! collapsed rule 30 x 30, equal to 36 x 36 within 4e-15; an independent rule agrees within
+! 7e-13); plane-wave moments of f and n x f of the prototype.
   complex(dp), parameter :: refa(3, 3, 2) = reshape([ &
        (7.364897645284e-02_dp, 2.806934088055e-02_dp), &
        (7.831271172402e-02_dp, 3.039626815620e-02_dp), &
@@ -154,6 +157,10 @@ contains
     case ('orders')
       call point_orders()
       call pw_orders()
+    case ('pw_distorted')
+      call pw_distorted()
+    case ('guards')
+      call guards()
     case ('status')
       call status()
       call point_curvature()
@@ -205,8 +212,7 @@ contains
 
 
 !=========================================================================================
-! Curved source, near and far point: the potentials equal the reference within 1e-9
-! (near point) and 1e-8 (far point, frozen far rule).
+! Curved source, near and far point: the potentials equal the reference within 1e-9.
 
   subroutine point_prototype()
     implicit none
@@ -222,14 +228,14 @@ contains
       pts(:, i) = sum(x(:, 1:3), 2)/3 + hs(i)*nn
     end do
     st = cpoint(x, kc, 2, pts, 0, a, phi, g, c)
-    call check(st.eq.0 .and. rel([a(:, :, 1)], [refa(:, :, 1)]).lt.1.0e-9_dp .and. &
-         rel([a(:, :, 2)], [refa(:, :, 2)]).lt.1.0e-8_dp, 'A equals the reference')
-    call check(rel([phi(:, 1)], [refphi(:, 1)]).lt.1.0e-9_dp .and. &
-         rel([phi(:, 2)], [refphi(:, 2)]).lt.1.0e-8_dp, 'Phi equals the reference')
-    call check(rel([g(:, :, 1)], [refg(:, :, 1)]).lt.1.0e-9_dp .and. &
-         rel([g(:, :, 2)], [refg(:, :, 2)]).lt.1.0e-8_dp, 'grad Phi equals the reference')
-    call check(rel([c(:, :, 1)], [refc(:, :, 1)]).lt.1.0e-9_dp .and. &
-         rel([c(:, :, 2)], [refc(:, :, 2)]).lt.1.0e-8_dp, 'C equals the reference')
+    call check_lt([rel([a(:, :, 1)], [refa(:, :, 1)]), &
+         rel([a(:, :, 2)], [refa(:, :, 2)])], 1.0e-9_dp, 'A equals the reference', st)
+    call check_lt([rel([phi(:, 1)], [refphi(:, 1)]), rel([phi(:, 2)], [refphi(:, 2)])], &
+         1.0e-9_dp, 'Phi equals the reference')
+    call check_lt([rel([g(:, :, 1)], [refg(:, :, 1)]), &
+         rel([g(:, :, 2)], [refg(:, :, 2)])], 1.0e-9_dp, 'grad Phi equals the reference')
+    call check_lt([rel([c(:, :, 1)], [refc(:, :, 1)]), &
+         rel([c(:, :, 2)], [refc(:, :, 2)])], 1.0e-9_dp, 'C equals the reference')
 
 ! Finished
     return
@@ -277,11 +283,10 @@ contains
         pg(:, ia, i) = 2*l/a2*sum(gs(:, :, i), 2)
       end do
     end do
-    call check(st + sq.eq.0 .and. rel([a], [pa]).lt.1.0e-6_dp, &
-         'flat A equals the planar entry')
-    call check(rel([phi], [pphi]).lt.1.0e-6_dp, 'flat Phi equals the planar entry')
-    call check(rel([g], [pg]).lt.1.0e-6_dp, 'flat grad Phi equals the planar entry')
-    call check(rel([c], [pc]).lt.1.0e-6_dp, 'flat C equals the planar entry')
+    call check_lt(rel([a], [pa]), 1.0e-6_dp, 'flat A equals the planar entry', st + sq)
+    call check_lt(rel([phi], [pphi]), 1.0e-6_dp, 'flat Phi equals the planar entry')
+    call check_lt(rel([g], [pg]), 1.0e-6_dp, 'flat grad Phi equals the planar entry')
+    call check_lt(rel([c], [pc]), 1.0e-6_dp, 'flat C equals the planar entry')
 
 ! Finished
     return
@@ -327,9 +332,10 @@ contains
         dc(2, ia) = da(1, ia, 3) - da(3, ia, 1)
         dc(3, ia) = da(2, ia, 1) - da(1, ia, 2)
       end do
-      call check(st.eq.0 .and. rel([g(:, :, 1)], [dg]).lt.1.0e-6_dp, &
-           'grad Phi equals the difference')
-      call check(rel([c(:, :, 1)], [dc]).lt.1.0e-6_dp, 'C equals the curl by differences')
+      call check_lt(rel([g(:, :, 1)], [dg]), 1.0e-6_dp, &
+           'grad Phi equals the difference', st)
+      call check_lt(rel([c(:, :, 1)], [dc]), 1.0e-6_dp, &
+           'C equals the curl by differences')
     end do
 
 ! Finished
@@ -370,11 +376,10 @@ contains
                phi(:, i:i, io), g(:, :, i:i, io), c(:, :, i:i, io))
         end do
       end do
-      call check(st.eq.0 .and. rel([a(:, :, :, 1)], [a(:, :, :, 2)]).lt.1.0e-6_dp, &
-           'frozen A')
-      call check(rel([phi(:, :, 1)], [phi(:, :, 2)]).lt.1.0e-6_dp, 'frozen Phi')
-      call check(rel([g(:, :, :, 1)], [g(:, :, :, 2)]).lt.1.0e-6_dp, 'frozen grad Phi')
-      call check(rel([c(:, :, :, 1)], [c(:, :, :, 2)]).lt.1.0e-6_dp, 'frozen C')
+      call check_lt(rel([a(:, :, :, 1)], [a(:, :, :, 2)]), 1.0e-6_dp, 'frozen A', st)
+      call check_lt(rel([phi(:, :, 1)], [phi(:, :, 2)]), 1.0e-6_dp, 'frozen Phi')
+      call check_lt(rel([g(:, :, :, 1)], [g(:, :, :, 2)]), 1.0e-6_dp, 'frozen grad Phi')
+      call check_lt(rel([c(:, :, :, 1)], [c(:, :, :, 2)]), 1.0e-6_dp, 'frozen C')
     end do
 
 ! Finished
@@ -383,7 +388,7 @@ contains
 
 
 !=========================================================================================
-! Near point beyond the centre of curvature of the source triangle: status 2.
+! Near point beyond the centre of curvature of the source triangle: status 0.
 
   subroutine point_curvature()
     implicit none
@@ -395,7 +400,7 @@ contains
 
     x = cnodes(unit, -0.3_dp)
     st = cpoint(x, kc, 1, reshape([0.3_dp, 0.3_dp, -0.1_dp], [3, 1]), 0, a, phi, g, c)
-    call check(st.eq.2, 'near point beyond the centre of curvature: status 2')
+    call check_eq(st, 0, 'near point beyond the centre of curvature: status 0')
 
 ! Finished
     return
@@ -417,8 +422,9 @@ contains
     do rot = 0, 1
       st = peakmom_eval_pw_curved(x, kcr, kci, 1, 1, 3, c_null_ptr, c_null_ptr, rot, &
            2, dirs, 0, pm)
-      call check(st.eq.0 .and. rel([pm], [refpw(:, :, :, rot + 1)]).lt.1.0e-9_dp, &
-           'plane-wave moments equal the prototype: '//merge('n x f', 'f    ', rot.eq.1))
+      call check_lt(rel([pm], [refpw(:, :, :, rot + 1)]), 1.0e-9_dp, &
+           'plane-wave moments equal the prototype: '// &
+           merge('n x f', 'f    ', rot.eq.1), st)
     end do
 
 ! Finished
@@ -428,7 +434,7 @@ contains
 
 !=========================================================================================
 ! Flat nodes: moments of f equal the RWG sums of the planar moments, moments of n x f
-! their cross product with the normal, within 1e-7.
+! their cross product with the normal, within 1e-12.
 
   subroutine pw_flat()
     implicit none
@@ -459,8 +465,8 @@ contains
         qn(3, ia, id) = nn(1)*q(2, ia, id) - nn(2)*q(1, ia, id)
       end do
     end do
-    call check(sq.eq.0 .and. rel([pm(:, :, :, 1)], [q]).lt.1.0e-7_dp, 'flat moments of f')
-    call check(rel([pm(:, :, :, 2)], [qn]).lt.1.0e-7_dp, 'flat moments of n x f')
+    call check_lt(rel([pm(:, :, :, 1)], [q]), 1.0e-12_dp, 'flat moments of f', sq)
+    call check_lt(rel([pm(:, :, :, 2)], [qn]), 1.0e-12_dp, 'flat moments of n x f')
 
 ! Finished
     return
@@ -486,10 +492,10 @@ contains
         do io = 1, 2
           st = peakmom_eval_pw_curved(x, ks(ik), 0.0_dp, 1, 1, 3, c_null_ptr, &
                c_null_ptr, rot, 2, dirs, 48*(io - 1), pm(:, :, :, io))
-          call check(st.eq.merge(2, 0, ik.eq.3 .and. io.eq.1), &
+          call check_eq(st, merge(2, 0, ik.eq.3 .and. io.eq.1), &
                'curved plane-wave moments: status')
         end do
-        if (ik.lt.3) call check(rel([pm(:, :, :, 1)], [pm(:, :, :, 2)]).lt.1.0e-7_dp, &
+        if (ik.lt.3) call check_lt(rel([pm(:, :, :, 1)], [pm(:, :, :, 2)]), 1.0e-7_dp, &
              'default plane-wave order')
       end do
     end do
@@ -521,40 +527,120 @@ contains
     bad(2, 1) = ieee_value(1.0_dp, ieee_quiet_nan)
     xd = x
     xd(:, 2) = xd(:, 1)
-    call check(peakmom_eval_point_curved(x, k, 0.0_dp, 1, 4, 3, nul, nul, 1, pt, 0, a, &
-         phi, g, c).eq.2, 'point: p = 4')
-    call check(peakmom_eval_point_curved(x, k, 0.0_dp, 4, 1, 3, nul, nul, 1, pt, 0, a, &
-         phi, g, c).eq.2, 'point: family 4')
-    call check(peakmom_eval_point_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 0, pt, 0, a, &
-         phi, g, c).eq.2, 'point: no points')
-    call check(peakmom_eval_point_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 1, pt, 0, a, &
-         phi, g).eq.1, 'point: null output')
-    call check(peakmom_eval_point_curved(x, k, 0.0_dp, 0, 1, 3, nul, nul, 1, pt, 0, a, &
-         phi, g, c).eq.1, 'point: null tables')
-    call check(cpoint(x, cmplx(k, 0.0_dp, dp), 1, bad, 0, a, phi, g, c).eq.3, &
+    call check_eq(peakmom_eval_point_curved(x, k, 0.0_dp, 1, 4, 3, nul, nul, 1, pt, 0, &
+         a, phi, g, c), 2, 'point: p = 4')
+    call check_eq(peakmom_eval_point_curved(x, k, 0.0_dp, 4, 1, 3, nul, nul, 1, pt, 0, &
+         a, phi, g, c), 2, 'point: family 4')
+    call check_eq(peakmom_eval_point_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 0, pt, 0, &
+         a, phi, g, c), 2, 'point: no points')
+    call check_eq(peakmom_eval_point_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 1, pt, 0, &
+         a, phi, g), 1, 'point: null output')
+    call check_eq(peakmom_eval_point_curved(x, k, 0.0_dp, 0, 1, 3, nul, nul, 1, pt, 0, &
+         a, phi, g, c), 1, 'point: null tables')
+    call check_eq(cpoint(x, cmplx(k, 0.0_dp, dp), 1, bad, 0, a, phi, g, c), 3, &
          'point: non-finite point')
-    call check(cpoint(xd, cmplx(k, 0.0_dp, dp), 1, pt, 0, a, phi, g, c).eq.4, &
+    call check_eq(cpoint(xd, cmplx(k, 0.0_dp, dp), 1, pt, 0, a, phi, g, c), 4, &
          'point: degenerate source')
-    call check(peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 4, 3, nul, nul, 0, 1, dirs, 0, &
-         pm).eq.2, 'plane wave: p = 4')
-    call check(peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 2, 1, dirs, 0, &
-         pm).eq.2, 'plane wave: rot = 2')
-    call check(peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 0, 1, dirs, &
-         0).eq.1, 'plane wave: null output')
-    call check(peakmom_eval_pw_curved(x, k, 0.0_dp, 0, 1, 3, nul, nul, 0, 1, dirs, 0, &
-         pm).eq.1, 'plane wave: null tables')
-    call check(peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 0, 1, bad, 0, &
-         pm).eq.3, 'plane wave: non-finite direction')
-    call check(peakmom_eval_pw_curved(xd, k, 0.0_dp, 1, 1, 3, nul, nul, 0, 1, dirs, 0, &
-         pm).eq.4, 'plane wave: degenerate triangle')
+    call check_eq(peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 4, 3, nul, nul, 0, 1, dirs, 0, &
+         pm), 2, 'plane wave: p = 4')
+    call check_eq(peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 2, 1, dirs, 0, &
+         pm), 2, 'plane wave: rot = 2')
+    call check_eq(peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 0, 1, dirs, &
+         0), 1, 'plane wave: null output')
+    call check_eq(peakmom_eval_pw_curved(x, k, 0.0_dp, 0, 1, 3, nul, nul, 0, 1, dirs, 0, &
+         pm), 1, 'plane wave: null tables')
+    call check_eq(peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, nul, nul, 0, 1, bad, 0, &
+         pm), 3, 'plane wave: non-finite direction')
+    call check_eq(peakmom_eval_pw_curved(xd, k, 0.0_dp, 1, 1, 3, nul, nul, 0, 1, dirs, &
+         0, pm), 4, 'plane wave: degenerate triangle')
+    st = peakmom_eval_pw_curved(2*x, 10.0_dp, 0.0_dp, 1, 1, 3, nul, nul, 0, 1, dirs, 0, &
+         pm)
+    call check_eq(st, 2, 'plane wave: k 10, nodes x 2, kd above 16')
+    st = peakmom_eval_pw_curved(x/2, 20.0_dp, 0.0_dp, 1, 1, 3, nul, nul, 0, 1, dirs, 0, &
+         pm)
+    call check_eq(st, 0, 'plane wave: k 20, nodes / 2, kd below 16')
     ! Family not set: p = 0.
     call pm_cpotentials(fam, cmplx(k, 0.0_dp, dp), 1, pt, 0, a, phi, g, c, st)
-    call check(st.eq.2, 'potentials: family not set')
+    call check_eq(st, 2, 'potentials: family not set')
     call pm_cpw(fam, cmplx(k, 0.0_dp, dp), 1, dirs(:, 1:1), 0, .false., pm, st)
-    call check(st.eq.2, 'plane wave: family not set')
+    call check_eq(st, 2, 'plane wave: family not set')
 
 ! Finished
     return
   end subroutine status
+
+!=========================================================================================
+! Plane-wave moments of n x f at k d near 0 on a distorted triangle (mid nodes moved in
+! the plane and off it, Jacobian ratio 0.61): frozen rule within 1e-6 of order 40.
+
+  subroutine pw_distorted()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: mv(3, 3) = reshape([-0.16_dp, -0.16_dp, 0.11_dp, 0.06_dp, &
+         -0.12_dp, 0.02_dp, -0.05_dp, 0.0_dp, 0.16_dp], [3, 3])
+    complex(dp) :: p(3, 3, 2), pr(3, 3, 2)
+    real(dp) :: x(3, 6)
+    integer :: st, sr, i, ir
+
+    x = cnodes(unit, 0.0_dp)
+    x(:, 4:6) = x(:, 4:6) + mv
+    do i = 0, 4
+      do ir = 0, 1
+        st = peakmom_eval_pw_curved(x, 0.05_dp*i, 0.0_dp, 2 - ir, 1, 3, c_null_ptr, &
+             c_null_ptr, ir, 2, dirs, 0, p)
+        sr = peakmom_eval_pw_curved(x, 0.05_dp*i, 0.0_dp, 2 - ir, 1, 3, c_null_ptr, &
+             c_null_ptr, ir, 2, dirs, 40, pr)
+        call check_lt(rel([p], [pr]), 1.0e-6_dp, &
+             'n x f, k d near 0, distorted triangle: frozen equals order 40', st + sr)
+      end do
+    end do
+
+! Finished
+    return
+  end subroutine pw_distorted
+
+
+!=========================================================================================
+! Limits of the callbacks: point on the triangle (face, edge, vertex, curved mid node):
+! NaN; 1e-9 above it finite.  Status: direction not a unit vector 2; growing wave 3.
+
+  subroutine guards()
+    implicit none
+
+! Local variables
+    complex(dp) :: a(3, 3, 1), phi(3, 1), g(3, 3, 1), c(3, 3, 1), p(3, 3, 1)
+    real(dp) :: x(3, 6), xb(3, 6), q(3, 1)
+    integer :: st, i, ic
+
+    x = cnodes(unit, 0.0_dp)
+    xb = cnodes(unit, bulge)
+    do ic = 0, 1
+      do i = 1, 4
+        if (i.eq.1) q(:, 1) = [0.3_dp, 0.25_dp, 0.0_dp]
+        if (i.eq.2) q(:, 1) = x(:, 6)
+        if (i.eq.3) q(:, 1) = x(:, 2)
+        if (i.eq.4) q(:, 1) = xb(:, 4)
+        st = cpoint(merge(xb, x, i.eq.4), kc, 1, q, 12*ic, a, phi, g, c)
+        call check(st.eq.0 .and. all(a.ne.a) .and. all(phi.ne.phi) .and. all(g.ne.g) &
+             .and. all(c.ne.c), 'point on the triangle: NaN')
+      end do
+    end do
+    q(:, 1) = [0.3_dp, 0.25_dp, 1.0e-9_dp]
+    st = cpoint(x, kc, 1, q, 0, a, phi, g, c)
+    call check_lt([abs(g)], 1.0e3_dp, 'point 1e-9 off: status 0', st)
+    q(:, 1) = [0.0_dp, 0.0_dp, 200.0_dp]
+    st = cpoint(x, (0.0_dp, -8.0_dp), 1, q, 0, a, phi, g, c)
+    call check_eq(st, 3, 'point, growing wave: status 3')
+    st = peakmom_eval_pw_curved(x, k, 0.0_dp, 1, 1, 3, c_null_ptr, c_null_ptr, 0, 1, &
+         [0.0_dp, 0.0_dp, 1.001_dp], 0, p)
+    call check_eq(st, 2, 'plane wave: direction not a unit vector')
+    st = peakmom_eval_pw_curved(x, 0.0_dp, -2000.0_dp, 1, 1, 3, c_null_ptr, c_null_ptr, &
+         0, 1, [1.0_dp, 0.0_dp, 0.0_dp], 8, p)
+    call check_eq(st, 3, 'plane wave, growing wave: status 3')
+
+! Finished
+    return
+  end subroutine guards
 
 end program test_curvedcb

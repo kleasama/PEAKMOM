@@ -1,6 +1,7 @@
 /* PEAKMOM tutorial: bistatic RCS of a 1 x 1 wavelength PEC plate, RWG Galerkin EFIE (e^{-iwt}).
-   Build: cc plate.c $(pkg-config --cflags --libs peakmom) -lm [-fopenmp] (or CMakeLists.txt).
-   Prints sigma( 0 deg) = 10.229 dB. */
+   Build: cc plate.c $(pkg-config --cflags --libs peakmom) -lm -Wl,-rpath,<prefix>/lib
+   [-fopenmp] (or CMakeLists.txt).
+   Prints 3 lines; the first: sigma( 0 deg) =  10.2295 dB. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,8 +15,9 @@ static int tri[NT][3], dof[NT][3], n; /* signed unknown +-(1..n) per half functi
 
 /* Exit unless st is PEAKMOM_OK. */
 static void check(int st) {
+  static const char *name[] = {"OK", "NULL_ARGUMENT", "INVALID_ARGUMENT", "NONFINITE", "DEGENERATE"};
   if (st == PEAKMOM_OK) return;
-  fprintf(stderr, "status %d\n", st);
+  fprintf(stderr, "PEAKMOM_%s\n", name[st]);
   exit(1);
 }
 
@@ -113,7 +115,7 @@ int main(void) {
             dof[t][a] = -n;
           }
 
-  /* 3-4. Row t of pair blocks zt[s][a + 3*b] = <f_a, L f_b> (OpenMP over s), added into
+  /* 3-4. Row t of pair blocks zt[s][a + 3*b] of the half functions (OpenMP over s), added into
      Z = eta T L T^T (serial); solve Z I = V.  Memory: Z and one row of blocks. */
   zt = malloc(sizeof *zt * NT);
   Z = calloc((size_t)n * n, sizeof *Z);
@@ -124,9 +126,10 @@ int main(void) {
 #pragma omp parallel for schedule(dynamic)
 #endif
     for (s = 0; s < NT; s++)
-      check(peakmom_eval_tested_pair(verts[t], verts[s], k, 0, PEAKMOM_RWG, PEAKMOM_RWG, 1, 3, 3, NULL,
-                                     NULL, NULL, NULL, NULL, NULL, PEAKMOM_OP_L, 0, zt[s], NULL, NULL,
-                                     NULL, NULL, NULL));
+      check(peakmom_rwg_pair(verts[t], verts[s], k, 0,        /* test, source, k = k + 0i */
+                             PEAKMOM_OP_L, 0,                 /* operator L, default order */
+                             zt[s], NULL, NULL, NULL,         /* L; no nL, K, nK */
+                             NULL, NULL));                    /* no identity terms */
     for (s = 0; s < NT; s++)
       for (b = 0; b < 3; b++)
         for (a = 0; a < 3; a++)

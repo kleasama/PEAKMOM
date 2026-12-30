@@ -1,4 +1,4 @@
-! Fortran interface to the peakmom C ABI (peakmom.h); compile with caller, link the DLL.
+! Fortran interface to the peakmom C ABI (peakmom.h); compile with caller, link the library.
 ! Arrays whole, any rank; omit unused outputs and built-in family tables by keyword.
 
 module peakmom
@@ -24,7 +24,7 @@ module peakmom
        peakmom_nxrwg = 2, peakmom_nxtables = 3
   integer(c_int), parameter, public :: peakmom_op_l = 1, peakmom_op_nl = 2, &
        peakmom_op_k = 4, peakmom_op_nk = 8
-! order: fast preset (tested pair).
+! order: fast preset; the other values: table in peakmom.h.
   integer(c_int), parameter, public :: peakmom_fast = -1
 
 ! Interface definitions
@@ -49,6 +49,7 @@ module peakmom
       real(c_double), intent(out), optional :: i4k(*), i4nk(*)
     end function peakmom_eval_tested_pair
 
+    ! Curved nodes: vertices, then mid nodes of the edges (2, 3), (3, 1), (1, 2).
     ! Curved entries, order 0 or -1: |k| d <= 16 (d: larger chord diameter), else
     ! status 2; near pair in contact (gap <= 1e-6 d): status 2 (handbook tab:cv-range).
     integer(c_int) function peakmom_eval_tested_pair_curved(xt, xs, kre, kim, fam_t, &

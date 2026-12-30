@@ -1,9 +1,16 @@
 - id: route.near
-  is: "r < 0.25, no shared vertex: outer rule over T of static closed form plus smooth remainder"
-  doc: [sec:near, fig:near]
-  src: [kernel/src/pm_near.f90#pm_near_tri, kernel/src/pm_near.f90#pm_near_edge]
-  uses: [route.static, route.near.thin, orders.near, orders.kd_band, quad.sinh, quad.product, quad.fastmath]
-  tests: [test.accuracy, test.operators]
+  is: "r < 0.25, no shared vertex: sinh outer rule of static closed form plus smooth remainder"
+  doc: [sec:near, fig:near, tab:centres]
+  src: [kernel/src/pm_near.f90#pm_near_tri, kernel/src/pm_near.f90#pm_near_edge,
+        kernel/src/pm_near.f90#pm_near_center]
+  uses: [route.static, route.near.split, route.near.thin, orders.near, orders.kd_band, quad.sinh, quad.orbits, quad.fastmath]
+  tests: [test.accuracy, test.operators, test.convergence]
+- id: route.near.split
+  is: "remainder on its own smooth rule on T; p <= 2, kd <= 8, base order >= 10"
+  doc: [sec:near, tab:nosplit]
+  src: [kernel/src/pm_near.f90#split_order, kernel/src/pm_near.f90#rem_floor]
+  uses: [orders.near]
+  tests: [test.accuracy, test.convergence, test.extremes]
 - id: route.near.thin
   is: "thin T' (shape_cond): rays from the sharpest vertex, exact static moments per ray"
   doc: [sec:near]
@@ -11,7 +18,9 @@
   tests: [test.extremes]
 - id: route.static
   is: even powers of ikR to z^6 (S), z^8 (S') in closed form; C^6 remainder by rule
-  doc: [sec:static, eq:exta, eq:extc, eq:sj, eq:spj, eq:m00, eq:mab, fig:static, tab:static]
+  doc: [sec:static, eq:exta, eq:extc, eq:sj, eq:spj, eq:m00, eq:mab, fig:static, tab:static, eq:divrho,
+        eq:omega, eq:j0, eq:j12]
   src: [kernel/src/pm_static.f90#pm_static_eval]
   uses: [quad.fastmath]
+  tests: [test.accuracy, test.convergence]
   reuse: true

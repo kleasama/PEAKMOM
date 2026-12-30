@@ -5,13 +5,15 @@
 module test_common
 ! Constants
   use, intrinsic :: iso_c_binding, only: c_double, c_double_complex, c_loc, c_null_ptr
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
   use pm_kinds, only: dp
   use pm_geom, only: cross3
 ! Interfaces
   use pm_api, only: peakmom_eval_tested_pair, peakmom_eval_tested_pair_curved
-  use pm_moments, only: pm_opts, pm_mom_pair
+  use pm_moments, only: pm_mom_pair
   use pm_cnear, only: pm_cnear_static, pm_cnear_nd, pm_cnear_gmax
   use pm_quadrature, only: pm_gauss_1d
+  use pm_orders, only: pm_opts
 
   implicit none
 
@@ -21,7 +23,8 @@ module test_common
 ! Declare the public entities.
   public :: vt, vs, unit, k, cls, bound, kcr, kci, kc, fa, fb, fc, near_shift, &
        near_bulge
-  public :: partner, nodes, check, rel, blocks, moments, opts, tri, area, mass
+  public :: check, check_lt, check_eq
+  public :: partner, nodes, rel, blocks, moments, opts, tri, area, mass
   public :: run_checks, cnodes, cblocks, blocks_close, moment_errors, shape_tables, &
        diameter
 
@@ -60,6 +63,14 @@ module test_common
       character(len=*), intent(in) :: name
     end subroutine one_check
   end interface
+
+! Checks that print their numbers on a failure: one value or an array.
+  interface check_lt
+    module procedure check_lt_one, check_lt_all
+  end interface check_lt
+  interface check_eq
+    module procedure check_eq_one, check_eq_all
+  end interface check_eq
 
 contains
 
@@ -149,6 +160,101 @@ contains
 
 
 !=========================================================================================
+! Checks err < tol for every err (a NaN fails), the status st 0 and also true, where
+! present; prints the largest error (NaN if there is one), the limit and st on a failure.
+
+  subroutine check_lt_all(err, tol, what, st, also)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: err(:)
+    real(dp), value :: tol
+    character(len=*), intent(in) :: what
+    integer, intent(in), optional :: st
+    logical, intent(in), optional :: also
+
+! Local variables
+    real(dp) :: e
+    logical :: ok
+
+    e = maxval(err)
+    if (any(ieee_is_nan(err))) e = sum(err)
+    ok = all(err.lt.tol)
+    if (present(st)) ok = ok .and. st.eq.0
+    if (present(also)) ok = ok .and. also
+    call check(ok, what)
+    if (.not.ok) then
+      write (*, '(6x,2(a,es10.3))') 'error ', e, ', limit ', tol
+      if (present(st)) write (*, '(6x,a,i0)') 'status ', st
+      if (present(also)) write (*, '(6x,a,l1)') 'second condition ', also
+    end if
+
+! Finished
+    return
+  end subroutine check_lt_all
+
+
+!=========================================================================================
+! check_lt_all for one error.
+
+  subroutine check_lt_one(err, tol, what, st, also)
+    implicit none
+
+! Parameters
+    real(dp), value :: err, tol
+    character(len=*), intent(in) :: what
+    integer, intent(in), optional :: st
+    logical, intent(in), optional :: also
+
+    call check_lt_all([err], tol, what, st, also)
+
+! Finished
+    return
+  end subroutine check_lt_one
+
+
+!=========================================================================================
+! Checks got = want (status, class, orders); prints both on a failure.
+
+  subroutine check_eq_all(got, want, what)
+    implicit none
+
+! Parameters
+    integer, intent(in) :: got(:), want(:)
+    character(len=*), intent(in) :: what
+
+! Local variables
+    logical :: ok
+
+    ok = size(got).eq.size(want)
+    if (ok) ok = all(got.eq.want)
+    call check(ok, what)
+    if (.not.ok) write (*, '(6x,a,*(i0,:,1x))') 'got ', got
+    if (.not.ok) write (*, '(6x,a,*(i0,:,1x))') 'want ', want
+
+! Finished
+    return
+  end subroutine check_eq_all
+
+
+!=========================================================================================
+! check_eq_all for one number.
+
+  subroutine check_eq_one(got, want, what)
+    implicit none
+
+! Parameters
+    integer, value :: got, want
+    character(len=*), intent(in) :: what
+
+    call check_eq_all([got], [want], what)
+
+! Finished
+    return
+  end subroutine check_eq_one
+
+
+!=========================================================================================
 ! The vertices v as columns.
 
   pure function tri(v) result(q)
@@ -199,7 +305,7 @@ contains
 
 
 !=========================================================================================
-! Largest |x - y| over the largest |y| (pass arrays as [x], [y]).
+! Largest |x - y| over the largest |y| (pass arrays as [x], [y]); a NaN in x gives NaN.
 
   pure real(dp) function rel(x, y)
     implicit none
@@ -208,6 +314,7 @@ contains
     complex(dp), intent(in) :: x(:), y(:)
 
     rel = maxval(abs(x - y))/maxval(abs(y))
+    if (any(ieee_is_nan(abs(x)))) rel = sum(abs(x))
 
 ! Finished
     return
@@ -359,8 +466,8 @@ contains
     do op = 1, 4
       sc = floor*maxval(abs(zr(:, :, 1)))
       if (.not.present(lonly)) sc = max(sc, maxval(abs(zr(:, :, op))))
-      call check(st.eq.0 .and. maxval(abs(z(:, :, op) - zr(:, :, op))).lt.tol*sc, &
-           what//': '//'L nLK nK'(2*op - 1:2*op))
+      call check_lt([abs(z(:, :, op) - zr(:, :, op))]/sc, tol, &
+           what//': '//'L nLK nK'(2*op - 1:2*op), st)
     end do
 
 ! Finished

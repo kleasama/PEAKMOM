@@ -1,4 +1,4 @@
-"""Conformal PIFA on a cylinder (geometry of benchmark/curved/pifa.py): PEC sheet, EFIE, 1 V delta-gap feed.
+"""Conformal PIFA on a cylinder (geometry: layout.py): PEC sheet, EFIE, 1 V delta-gap feed.
 C engine (mom_core) fill and far field, NumPy solve, Matplotlib plots.  Flat and curved triangles.
 Lengths in wavelengths (k = 2 pi); e^{-iwt}.
 
@@ -14,20 +14,21 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, os.pardir, d) for d in ('mom_core', 'curved', 'mesh_core')]
+sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HERE, os.pardir, 'mesh_core')]
 import cli
 import engine as en
+import layout
 import model as mo
-import pifa as geo
 import view
 
 K = 2*np.pi
+REF = 7.44 + 7.77j                 # self-convergence: Z_in of curved p 2, size 0.005, N 18930 (about 1 %)
 
 
 def build(size, p=1, curved=True):
     """Engine surface, masks (nt,) of vertical (wall, strip) and raised triangles, mask (np,) of the feed line."""
-    tri, feed = geo.sheets(size)
-    P, T, mid, on = geo.weld(tri, feed)
+    tri, feed = layout.sheets(size)
+    P, T, mid, on = layout.weld(tri, feed)
     S = en.curved(P, T, p, mid=mid) if curved else en.flat(P, T, p)
     return S, np.ptp(tri[:, :, 2], axis=1) > 0, tri[:, :, 2].max(1) > 0, np.isin(np.arange(len(P)), list(on))
 
@@ -38,30 +39,24 @@ def gmsh_case(size, p=1, curved=True, stl=0.1, edge=None):
     their edges (rim, bends, feed line; default size/12, 0: no grading)."""
     import mesh as me
     edge = size/12 if edge is None else edge or None
-    tri, _ = geo.sheets(stl)
-    a0 = -geo.GROUND[0]/2 + geo.WALL
+    tri, _ = layout.sheets(stl)
+    a0 = -layout.GROUND[0]/2 + layout.WALL
     flat = np.ptp(tri[:, :, 2], axis=1) == 0
     part = dict(ground=flat & (tri[:, 0, 2] == 0), plate=flat & (tri[:, 0, 2] > 0),
-                wall=~flat & np.isclose(tri[:, 0, 0], a0), strip=~flat & np.isclose(tri[:, 0, 0], a0 + geo.FEED[0]))
-    cyl = lambda r: dict(cylinder=[0, 0, -geo.RC, 0, 1, 0, r])
+                wall=~flat & np.isclose(tri[:, 0, 0], a0), strip=~flat & np.isclose(tri[:, 0, 0], a0 + layout.FEED[0]))
+    cyl = lambda r: dict(cylinder=[0, 0, -layout.RC, 0, 1, 0, r])
     faces = {k: dict(type='PEC', plus=0, minus=0, **({} if k == 'ground' else dict(h=size/2, edge=edge)),
-                     snap=cyl(geo.RC) if k == 'ground' else cyl(geo.RC + geo.HEIGHT) if k == 'plate' else None)
+                     snap=cyl(layout.RC) if k == 'ground' else cyl(layout.RC + layout.HEIGHT) if k == 'plate' else None)
              for k in part}
-    return me.solids({k: geo.to_space(tri[s]) for k, s in part.items()},
+    return me.solids({k: layout.to_space(tri[s]) for k, s in part.items()},
                      dict(k0=K, p=p, curved=curved, n=1/size, regions=[dict(name='air', eps=1)], faces=faces,
                           ports=[dict(name='feed', faces=['ground', 'strip'])]))
-
-
-def cut(phi, n=181):
-    """Directions in the plane phi, theta from -180 to 180 deg."""
-    th = np.radians(np.linspace(-180, 180, n))
-    return np.degrees(th), np.stack([np.sin(th)*np.cos(phi), np.sin(th)*np.sin(phi), np.cos(th)], 1)
 
 
 def run(size=0.06, p=1, curved=True, order=0, threads=0, mesher='grid', edge=None):
     """Input impedance (ohm), power check, gain cuts (dBi) and times; mesher 'grid' or 'gmsh' (edge: gmsh_case)."""
     en.threads(threads)                                  # engine and solve
-    t0 = time.time()
+    t = [time.perf_counter()]
     if mesher == 'gmsh':
         c = gmsh_case(size, p, curved, edge=edge)
         m, (fd,) = c.model()
@@ -71,23 +66,25 @@ def run(size=0.06, p=1, curved=True, order=0, threads=0, mesher='grid', edge=Non
         m = mo.Model(K, [(1, 1)])
         m.add(S, mo.Face('PEC', 0, 0))
         fd = mo.Feed(on, ~strip, strip)                      # current from the ground into the strip
-    t1 = time.time()
+    t.append(time.perf_counter())
     Z = m.fill(order, threads)
-    t2 = time.time()
-    x = en.solve(Z, m.rhs([fd]))                         # LU in place
-    t3 = time.time()
+    t.append(time.perf_counter())
+    b = m.rhs([fd], order, threads)
+    t.append(time.perf_counter())
+    x = en.solve(Z, b)                                   # LU in place
+    t.append(time.perf_counter())
     zin = fd.V/m.current(x, fd)
     pin = 0.5*np.real(1/zin)
     rhat, w = mo.directions(16)
-    prad = w @ (np.abs(m.far(x, rhat, 0, order, threads))**2).sum(1)/(2*mo.ETA0)
-    gain = {}
-    for name, phi in (('xz', 0.0), ('yz', np.pi/2)):
-        th, d = cut(phi)
-        U = (np.abs(m.far(x, d, 0, order, threads))**2).sum(1)/(2*mo.ETA0)
+    prad = w @ m.intensity(x, rhat, 0, order, threads)
+    th, gain = np.linspace(-180, 180, 181), {}
+    for name, phi in (('xz', 0), ('yz', 90)):
+        U = m.intensity(x, mo.polar(th, phi), 0, order, threads)
         gain[name] = 10*np.log10(np.maximum(4*np.pi*U/pin, 1e-30))
+    t.append(time.perf_counter())
     return dict(size=size, p=p, curved=curved, mesher=mesher, triangles=S.nt, N=S.N, junction_rows=len(S.extra[0]),
-                zin=zin, power_ratio=float(prad/pin), theta=th, gain=gain, surface=S, raised=up, model=m, x=x,
-                mesh_s=t1 - t0, fill_s=t2 - t1, solve_s=t3 - t2, total_s=time.time() - t0)
+                zin=zin, power_ratio=float(prad/pin), power_err=abs(float(prad/pin) - 1),
+                zin_err=abs(zin/REF - 1), theta=th, gain=gain, surface=S, raised=up, model=m, x=x, times=cli.times(t))
 
 
 def parts(r):
@@ -140,8 +137,7 @@ def document(R, res):
     fig = R.canvas(7, 3)
     plot(fig, res, mesh=False)
     R.figure(fig, 'Gain cuts')
-    R.runtime([(name(q), q['N'], dict(mesh=q['mesh_s'], fill=q['fill_s'], solve=q['solve_s'],
-                                      post=q['total_s'] - q['mesh_s'] - q['fill_s'] - q['solve_s'])) for q in res])
+    R.runtime([(name(q), q['N'], q['times']) for q in res])
 
 
 def main(argv=None):
@@ -159,11 +155,8 @@ def main(argv=None):
     cli.header(('geo', 'p', 'triangles', 'N', 'Zin [ohm]', 'P_rad/P_in', 'fill s', 'solve s'))
     for r in res:
         cli.row(('curved' if r['curved'] else 'flat', r['p'], r['triangles'], r['N'],
-                 f"{r['zin'].real:.4f}{r['zin'].imag:+.4f}j", f"{r['power_ratio']:.6f}", f"{r['fill_s']:.2f}",
-                 f"{r['solve_s']:.2f}"))
-    if a.json:
-        cli.save_json(a.json, res, ('size', 'p', 'curved', 'triangles', 'N', 'power_ratio', 'fill_s', 'solve_s', 'zin',
-                                    'gain'))
+                 f"{r['zin'].real:.4f}{r['zin'].imag:+.4f}j", f"{r['power_ratio']:.6f}", f"{r['times']['fill']:.2f}",
+                 f"{r['times']['solve']:.2f}"))
     if a.png:
         from matplotlib.figure import Figure
         fig = Figure(figsize=(14 if len(res) > 1 else 9.5, 4.2), layout='constrained')
@@ -172,8 +165,9 @@ def main(argv=None):
     if R:
         document(R, res)
         R.write()
-    return res
+    return cli.finish(a, 'conformal', argv, res, ('size', 'p', 'curved', 'triangles', 'N', 'power_ratio', 'power_err',
+                                                  'zin', 'zin_err', 'gain', 'times'))
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

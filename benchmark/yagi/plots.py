@@ -1,7 +1,7 @@
 """Figures of yagi.py (needs matplotlib): mesh, gain cuts and element currents against the thin-wire MoM,
-Z_in against frequency and mesh, near-field maps.  PNG files in OUT.
+Z_in against frequency and mesh, near-field maps.  PNG files in OUT (default reports/yagi_plots).
 
-    python3 yagi/plots.py OUT [--fast]     --fast: coarse grids and sweeps (test)
+    python3 yagi/plots.py [OUT] [--fast]     --fast: coarse grids and sweeps (test)
 """
 import argparse
 import os
@@ -11,8 +11,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import yagi as ya
-from yagi import en, K
+import yagi as ya  # first: it adds mom_core to the path
+import engine as en
 from rt import RT, physical
 
 NAMES = ('reflector', 'driven', 'director')
@@ -163,10 +163,17 @@ def fig_surface(r, phase=0, stretch=8):
     return fig
 
 
-def fig_zin(ns, fs):
+def fig_zin(ns, fs, r):
+    """Z_in against the mesh n at f0 and against f/f0 at n 160, with the wire reference; r: a finished run."""
     from matplotlib.figure import Figure
-    rows = [ya.run(n, ref=False) for n in ns]
-    sw = [(f, ya.run(160, k=K*f, ref=False)['zin'], ya.reference(k=K*f)['zin']) for f in fs]
+    done = {(r['n'], 1.0): r}
+
+    def run(n, f=1.0):
+        if (n, f) not in done:
+            done[n, f] = ya.run(n, k=ya.K*f, ref=False, gain=False)
+        return done[n, f]
+    rows = [run(n) for n in ns]
+    sw = [(f, run(160, f)['zin'], ya.reference(k=ya.K*f)['zin']) for f in fs]
     ref = ya.reference()['zin']
     fig = Figure(figsize=(12, 4.5))
     axs = fig.subplots(1, 2)
@@ -258,7 +265,8 @@ def fig_near(runs, n, width=17):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('out', help='folder for the PNG files')
+    ap.add_argument('out', nargs='?', default=os.path.join(HERE, os.pardir, os.pardir, 'reports', 'yagi_plots'),
+                    help='folder for the PNG files; default reports/yagi_plots')
     ap.add_argument('--fast', action='store_true', help='coarse grids and sweeps')
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
@@ -268,7 +276,7 @@ def main(argv=None):
     rr = ya.run(n, radome=3, nr=5 if a.fast else 10, ref=False)
     figs = dict(mesh=fig_mesh(r, rr), gain=fig_pattern(r, rr), current=fig_current(r),
                 zin=fig_zin((40, 80) if a.fast else (40, 80, 120, 160, 200, 240),
-                            (0.95, 1.05) if a.fast else np.round(np.arange(0.90, 1.101, 0.02), 2)),
+                            (0.95, 1.05) if a.fast else np.round(np.arange(0.90, 1.101, 0.02), 2), r),
                 near=fig_near(((r, 'strips'), (rr, 'radome eps 3')), 21 if a.fast else 161))
     for name, fig in figs.items():
         fig.savefig(os.path.join(a.out, name + '.png'), dpi=130)

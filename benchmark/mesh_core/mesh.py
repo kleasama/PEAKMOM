@@ -57,7 +57,7 @@ def mesh(spec, folder='.'):
         F['ie'] = F['ie'] or mo.IES[F['type']][0]
     names = list(faces)
     k = [mo.medium(s['k0'], complex(R['eps']), complex(R.get('mu', 1)))[0] for R in s['regions']]
-    h = {f: F.get('h') or min(2*math.pi/k[r].real/s['n'] for r in (F['plus'], F['minus']) if r >= 0)
+    h = {f: F.get('h') or min(2*math.pi/abs(k[r].real)/s['n'] for r in (F['plus'], F['minus']) if r >= 0)
          for f, F in faces.items()}
     angle = math.radians(s['angle'])
     gmsh.initialize(['', '-nopopup'])
@@ -192,7 +192,7 @@ def check(c, n=10):
     ang = np.degrees(np.arcsin(np.clip(2*area[:, None]/(ell.max(1)[:, None]*ell), 0, 1)))
     rows.append(('min angle deg', round(float(ang.min()), 1), False))
     k = [mo.medium(c.k0, R['eps'], R['mu'])[0].real for R in c.regions]
-    lam = np.array([min(2*np.pi/k[r] for r in (F['plus'], F['minus']) if r >= 0) for F in c.faces])
+    lam = np.array([min(2*np.pi/abs(k[r]) for r in (F['plus'], F['minus']) if r >= 0) for F in c.faces])
     rows.append(('max edge / (lambda/n)', round(float((ell.max(1)/(lam[c.label]/n)).max()), 2), False))
     if c.mid is not None:
         rows.append(('curved: Jacobian <= 0', int(np.sum(sm.jacobians(c.P, c.T, c.mid) <= 0)), True))
@@ -213,9 +213,9 @@ def fatal(rows):
 def solids(parts, spec):
     """Case of named triangle sets {name: (nt, 3, 3)} by spec (no stl key), in a temporary folder; raises on a
     failed fatal check."""
-    d = tempfile.mkdtemp()
-    write_stl(os.path.join(d, 'case.stl'), parts)
-    c, rows = mesh(dict(spec, stl='case.stl'), d)
+    with tempfile.TemporaryDirectory() as d:
+        write_stl(os.path.join(d, 'case.stl'), parts)
+        c, rows = mesh(dict(spec, stl='case.stl'), d)
     if fatal(rows):
         raise ValueError('mesh checks: %s' % fatal(rows))
     return c

@@ -1,10 +1,16 @@
-# C ABI; status 0 = success; no result written on fault.
+# C ABI; status 0 = success; else no valid result (pair entries write none).
 - id: api.tested_pair
   is: tested blocks L, nL, K, nK and identity terms i4k, i4nk of one triangle pair
-  doc: [tab:entries, tab:args]
+  doc: [tab:entries, tab:args, sec:entries]
   src: [kernel/src/pm_api.f90#peakmom_eval_tested_pair, kernel/peakmom.h#peakmom_eval_tested_pair]
   uses: [compose.tested, theory.identity, struct.opts]
   tests: [test.api, test.operators, test.c]
+- id: api.rwg_pair
+  is: "tested pair with RWG on both sides, 12 arguments; inline in peakmom.h, no library symbol"
+  doc: [tab:entries]
+  src: [kernel/peakmom.h#peakmom_rwg_pair]
+  uses: [api.tested_pair, basis.rwg]
+  tests: [test.c]
 - id: api.point
   is: potentials S_j, S'_j, grad S_j of one triangle at npts points
   doc: [tab:entries, tab:args2]
@@ -22,23 +28,23 @@
   src: [kernel/src/pm_api.f90#peakmom_version]
   tests: [test.api]
 - id: api.status
-  is: 0 ok, 1 null pointer, 2 invalid input, 3 non-finite input, 4 degenerate triangle
+  is: 0 ok, 1 null pointer, 2 invalid input, 3 non-finite input or result, 4 degenerate triangle
   doc: [tab:status]
   uses: [geom.kinds, geom.check]
   tests: [test.api]
 - id: api.gateways
   is: C/C++, Fortran, Python, MATLAB bindings; exported symbols
-  doc: [tab:gate]
+  doc: [tab:gate, tab:argorder, tab:shapes, tab:caller, sec:first, sec:gateways]
   src: [kernel/peakmom.h, kernel/peakmom.f90, kernel/peakmom.py, kernel/peakmom_mex.c,
-        kernel/exports.def, kernel/build_mex.m, benchmark/examples/curved.m]
-  tests: [test.c, test.examples]
+        kernel/exports.def, kernel/build_mex.m, kernel/peakmom_help.m, benchmark/examples/curved.m]
+  tests: [test.c, test.mex, test.python, test.examples, val.exports]
 - id: api.threads
-  is: library is serial and reentrant; caller threads the pairs, one writer per block
-  doc: [sec:threads, tab:threads]
+  is: serial, reentrant; caller threads the pairs, one writer per block; stack >= 1 MB per thread
+  doc: [sec:threads, tab:memory, tab:fastfill, tab:threads]
   tests: [test.threads]
 - id: api.example
   is: PEC plate in C, C++, Fortran, Python, MATLAB
-  doc: [sec:example]
+  doc: [sec:example, fig:rwg]
   src: [benchmark/examples/plate.c, benchmark/examples/plate.cpp, benchmark/examples/plate.f90,
         benchmark/examples/plate.py, benchmark/examples/plate.m]
   uses: [basis.rwg, api.tested_pair, api.pw]

@@ -1,14 +1,17 @@
 """Junction edges: basis, rows, octants, rims, discs, sheets, seams.  ctest model_junctions."""
 import itertools
 import unittest
+import warnings
+from unittest import mock
 
 import numpy as np
 
-from testlib import P, PW, RH, T, UNIT, octasphere, rel, solve, theorems     # first: skip, paths
+from testlib import P, PW, RH, T, UNIT, model_of, one_region, rel, solve, theorems     # first: skip, paths
 import engine as en
 import model as mo
 import series as se
 import sheets
+from geometry import octasphere
 from junctions import _nullspace
 
 
@@ -30,7 +33,7 @@ class Junction(unittest.TestCase):
         """Sphere as two parts with the same physics (PEC EFIE with alpha 0.5 and 0.6; PEN, PS, CPS twice; PEC CFIE;
         IBC EFIE): the far field of the one-part model to 1e-12; flat p = 1, curved p = 2; curved p = 3 for the
         PEC EFIE pair.  The cut of a PS face is a plain edge: the one-region rows stay (_psmix).  PS beside CPS
-        is not plain: the PMCHWT far field.  IBC CFIE rows at a junction edge are refused."""
+        is not plain: the PMCHWT far field."""
         up = P[T].mean(1)[:, 2] > 0
         pw = mo.PlaneWave([0.3, 0, 0.95], [0, 1, 0])
         pw.region = 0
@@ -46,33 +49,116 @@ class Junction(unittest.TestCase):
                     :3 if F1.type == 'PEC' and F1.ie == 'EFIE' else 2]:
                 F = []
                 for parts in ([(T, F1)], [(T[up], F1), (T[~up], F2)]):
-                    m = mo.Model(2.0, media)
-                    for t, f in parts:
-                        m.add(mk(t), f)
-                    F.append(m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH))
+                    m = model_of(2.0, media, *((mk(t), f) for t, f in parts))
+                    F.append(solve(m, [pw])[1])
                 self.assertLess(rel(F[1], F[0]), 1e-12, F1.type)
         F = []
         for ies in (('PMCHWT', 'PMCHWT'), ('PS', 'CPS')):
-            m = mo.Model(2.0, [(1, 1), (2.5, 1)])
-            for t, ie in zip((T[up], T[~up]), ies):
-                m.add(en.flat(P, t, 1), mo.Face('PEN', 0, 1, ie))
-            F.append(m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH))
+            m = model_of(2.0, [(1, 1), (2.5, 1)],
+                         *((en.flat(P, t, 1), mo.Face('PEN', 0, 1, ie)) for t, ie in zip((T[up], T[~up]), ies)))
+            F.append(solve(m, [pw])[1])
         self.assertLess(rel(F[1], F[0]), 1e-10)
-        m = mo.Model(1.0, [(1, 1)])
-        for t in (T[up], T[~up]):
-            m.add(en.flat(P, t, 1), mo.Face('GIBC', 0, -1, 'CFIE', law=10.0))
-        with self.assertRaisesRegex(ValueError, 'junction edge'):
+
+    def test_film_parts(self):
+        """GIBC faces in parts = one part (1e-14): the cut is no junction, and a closed Stack keeps its normal
+        polarisation.  Without the join: coat 4.2e-2, film 0.14, Z 2000i 0.15, closed sheets, CFIE and PS refused.
+        2 parts with their own points, 8 octants; flat p = 1, curved p = 2.  The parts of the model stay."""
+        Q, Tq = octasphere(1)
+        c, z = Q[Tq].mean(1), 2000j*np.array([[1, .3], [.3, 1]])
+        two, octant = (c[:, 0] > 0).astype(int), (c > 0) @ [1, 2, 4]
+        coat, film = mo.Stack([(4, 1, 0, .06)], 'PEC'), mo.Stack([(6, 1, 0, .02)])
+        for curved, law, place, ie in ((0, coat, (0, -1), None), (0, film, (0, 1), None), (0, z, (0, 1), None),
+                                       (0, coat, (0, 0), None), (0, film, (0, 0), None), (0, 50.0, (0, -1), 'CFIE'),
+                                       (0, film, (0, 1), 'PS'), (1, coat, (0, -1), None), (1, film, (0, 1), None)):
+            F = []
+            for lab in (0*two, two, octant)[:2 if curved else 3]:
+                m = mo.Model(1.7, [(1, 1), (3, 1)][:1 + max(place)])
+                for q in range(lab.max() + 1):
+                    u, t = np.unique(Tq[lab == q], return_inverse=True)
+                    t = t.reshape(-1, 3)
+                    m.add(en.curved(Q[u], t, 2, UNIT) if curved else en.flat(Q[u], t, 1),
+                          mo.Face('GIBC', *place, ie, law=law))
+                with warnings.catch_warnings():
+                    warnings.simplefilter('ignore')                     # PS: no normal polarisation
+                    F.append(solve(m, [PW])[1])
+                self.assertEqual((m.N, len(m.parts)), (m.nset, lab.max() + 1))           # no junction function
+            for f in F[1:]:
+                self.assertLess(rel(f, F[0]), 1e-12, (law, place, ie))
+
+    def test_film_labels(self):
+        """A film cut between two parts with labels: its sheet currents cross the cut (1e-14; free edges there:
+        7.5e-2).  Different laws side by side keep their free edges."""
+        Q, Tq = octasphere(1)
+        c = Q[Tq].mean(1)
+        up, x = c[:, 2] > 0, c[:, 0] > 0
+
+        def far(*parts, scale=1):
+            m = mo.Model(1.7, [(1, 1), (3, 1)])
+            for i, (sel, lab) in enumerate(parts):
+                g = mo.Face('GIBC', 0, 1, law=2000j*scale**i*np.array([[1, .3], [.3, 1]]))
+                m.add(en.flat(Q, Tq[sel], 1), *(([mo.Face('PEN', 0, 1), g], up[sel].astype(int)) if lab else (g,)))
+            return m, solve(m, [PW])[1]
+        F0 = far((x | True, 1))[1]
+        for parts in (((x, 1), (~x, 1)), ((~up | x, 1), (up & ~x, 0))):
+            m, F = far(*parts)
+            self.assertLess(rel(F, F0), 1e-12)
+            self.assertTrue(any(st.ms and st.jdof for st in m.sets))
+        m, F = far((x, 1), (~x, 1), scale=1.1)
+        self.assertFalse(any(st.ms and st.jdof for st in m.sets))
+
+    def test_film_turned(self):
+        """Parts with opposite normals: refused for a mean + sheet film and for a closed Stack (its normal
+        polarisation would be lost); a number stays correct (1e-9)."""
+        Q, Tq = octasphere(1)
+        x = Q[Tq].mean(1)[:, 0] > 0
+
+        def far(law, a, b, cut=True):
+            m = model_of(1.7, [(1, 1), (3, 1)], (en.flat(Q, Tq[x] if cut else Tq, 1), mo.Face('GIBC', a, b, law=law)))
+            if cut:
+                m.add(en.flat(Q, Tq[~x][:, ::-1], 1), mo.Face('GIBC', b, a, law=law))
+            return solve(m, [PW])[1]
+        for law, b in ((2000j*np.array([[1, .3], [.3, 1]]), 1), (mo.Stack([(1, 1, 100.0, .01)]), 1),
+                       (mo.Stack([(4, 1, 0, .06)], 'PEC'), -1)):
+            with self.assertRaisesRegex(ValueError, 'one normal side'):
+                far(law, 0, b)
+        self.assertLess(rel(far(50.0, 0, -1), far(50.0, 0, -1, False)), 1e-9)
+
+    def test_film_slit(self):
+        """A slit inside one part stays open when a second part joins it: the unknowns of the one-part model."""
+        Q, Tq = octasphere(1)
+        c = Q[Tq].mean(1)
+        e = np.flatnonzero((np.abs(Q[:, 1]) < 1e-9) & (Q[:, 0] > 1e-9))          # points on y = 0, x > 0
+        Qs, Ts = np.vstack([Q, Q[e]]), Tq.copy()
+        for i, v in enumerate(e):
+            Ts[(Ts == v) & (c[:, 1] < 0)[:, None]] = len(Q) + i
+        N = []
+        for sel in ([c[:, 0] > -2], [c[:, 0] > 0, c[:, 0] < 0]):
+            m = model_of(1.7, [(1, 1)],
+                         *((en.flat(Qs, Ts[s], 1), mo.Face('GIBC', 0, 0, law=np.full((2, 2), 100.0))) for s in sel))
             m.build()
+            N.append(m.N)
+        self.assertEqual(N[0], N[1])
+        self.assertLess(N[0], en.flat(Q, Tq, 1).N)
+
+    def test_merge(self):
+        """Parts with rim points 1e-12 apart are joined: far field of the one-part PEC sphere (1e-15; rims left
+        open: other unknowns and field)."""
+        up, F = P[T].mean(1)[:, 2] > 0, []
+        for parts in ([(T, 0)], [(T[up], 0), (T[~up], 1e-12)]):
+            m = model_of(1.0, [(1, 1)], *((en.flat(P + shift, t, 1), mo.Face('PEC', 0, -1)) for t, shift in parts))
+            F.append(solve(m, [PW])[1])
+        self.assertLess(rel(F[1], F[0]), 1e-10)
 
     def test_octants(self):
         """Sphere cut into 8 octant regions (sphere/octants.py: 3 regions on the great circles, 4 on the axes),
         level 2, flat p = 1: one J and one M per junction edge (72 edges).  Equal media (eps 2.5): the far field
         of the uncut sphere, PMCHWT 2.3e-3.  No edge is plain, so PS and CPS take half the PMCHWT rows on all
         faces (_psmix; no seam set): the PMCHWT far field to 1e-10, also with eight media.  One-region rows
-        with role weights: 8.2e-3; level 3: 1.3e-3 against 2.0e-4.  PMCHWT reciprocal to 1e-10."""
+        with role weights: 8.2e-3; level 3: 1.3e-3 against 2.0e-4.  PMCHWT, eight media:
+        reciprocal to 1e-10, optical theorem 1.4e-3 (junction diagonal of Z x 1.1: 9.0e-3)."""
         import octants as oc
         pw = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
-        far = lambda m: m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH)
+        far = lambda m: solve(m, [pw])[1]
         eps = [2, 3, 4, 5, 2.5, 3.5, 4.5, 6]
         F0 = far(oc.build(2.0, 2.5, 2, cut=False))
         F = {e: far(oc.build(2.0, [2.5, eps][e], 2)) for e in (0, 1)}
@@ -83,7 +169,9 @@ class Junction(unittest.TestCase):
             self.assertEqual(m.N - m.nset, 144)
             self.assertTrue(all(st.mix == (st.face.plus, st.face.minus) and st.base is None for st in m.sets))
             self.assertLess(rel(far(m), F[e]), 1e-10, (ie, e))
-        self.assertLess(theorems(oc.build(2.0, eps, 2), 2.0)[1], 1e-10)
+        opt, rec = theorems(oc.build(2.0, eps, 2), 2.0)
+        self.assertLess(opt, 2e-3)
+        self.assertLess(rec, 1e-10)
 
     def test_octants_curved(self):
         """Curved octants, level 1, p = 2: disc and sphere vertices differ by 5.6e-16, so the kernel saw no
@@ -91,7 +179,7 @@ class Junction(unittest.TestCase):
         merged vertex.  Equal media against the uncut sphere: PMCHWT 6.7e-4; PS: the PMCHWT far field."""
         import octants as oc
         pw = mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])
-        far = lambda m: m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH)
+        far = lambda m: solve(m, [pw])[1]
         F0, F = far(oc.build(2.0, 2.5, 1, 2, True, cut=False)), far(oc.build(2.0, 2.5, 1, 2, True))
         self.assertLess(rel(F, F0), 1e-3)
         self.assertLess(rel(far(oc.build(2.0, 2.5, 1, 2, True, 'PS')), F), 1e-10)
@@ -104,7 +192,7 @@ class Junction(unittest.TestCase):
         7.0e-2 (reciprocity 0.21), PS disc 6.9e-3: a PEC (PMC) disc leaves no M (J) function at the equator, so
         region 0 has no test function across it; three regions: the field is singular at the edge."""
         import octants as oc
-        Ps, Ts = oc.octasphere(2)
+        Ps, Ts = octasphere(2)
         up = Ps[Ts].mean(1)[:, 2] > 0
         discs = dict(PEN=lambda: mo.Face('PEN', 1, 2), PS=lambda: mo.Face('PEN', 1, 2, 'PS'),
                      PEC=lambda: mo.Face('PEC', 1, 2), PECC=lambda: mo.Face('PEC', 1, 2, 'CFIE'),
@@ -112,9 +200,8 @@ class Junction(unittest.TestCase):
                      film=lambda: mo.Face('GIBC', 1, 2, law=mo.Stack([(6, 1, 0, 0.02)])))
 
         def far(ie, disc):
-            m = mo.Model(2.0, [(1, 1), (2.5, 1), (4, 1)])
-            for t, r in ((Ts[up], 1), (Ts[~up], 2)):
-                m.add(en.flat(Ps, t, 1), mo.Face('PEN', 0, r, ie))
+            m = model_of(2.0, [(1, 1), (2.5, 1), (4, 1)],
+                         *((en.flat(Ps, t, 1), mo.Face('PEN', 0, r, ie)) for t, r in ((Ts[up], 1), (Ts[~up], 2))))
             for su, sv in itertools.product((1, -1), (1, -1)):
                 m.add(en.flat(*oc.quarter(4, 2, su, sv), 1), discs[disc]())
             return solve(m, [mo.PlaneWave([0.3, 0.2, 0.93], [1, 0, -0.3/0.93])])[1]
@@ -122,13 +209,9 @@ class Junction(unittest.TestCase):
         self.assertLess(rel(F0['PS'], F0['PEN']), 1e-10)               # PS disc beside PMCHWT caps
         for ie, disc in itertools.product(('PS', 'CPS'), discs):
             self.assertLess(rel(far(ie, disc), F0[disc]), 1e-10, (ie, disc))
-        keep = mo.Model._psmix
-        try:
-            mo.Model._psmix = lambda self, halves: None
+        with one_region():
             for disc, lo in (('PEC', 5e-3), ('PMC', 3e-2), ('PS', 2e-3)):
                 self.assertGreater(rel(far('PS', disc), F0[disc]), lo, disc)
-        finally:
-            mo.Model._psmix = keep
 
     def test_rim(self):
         """Interface (eps 2.5 inside) with PEC triangles at the equator next to PEN triangles, as one part and as
@@ -146,10 +229,8 @@ class Junction(unittest.TestCase):
         for mk in (lambda t: en.flat(P2, t, 1), lambda t: en.curved(P2, t, 2, UNIT)):
             F = []
             for parts in ([(T2, lab)], [(T2[up], lab[up]), (T2[~up], lab[~up])]):
-                m = mo.Model(2.0, [(1, 1), (2.5, 1)])
-                for t, lb in parts:
-                    m.add(mk(t), faces, lb)
-                F.append(m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH))
+                m = model_of(2.0, [(1, 1), (2.5, 1)], *((mk(t), faces, lb) for t, lb in parts))
+                F.append(solve(m, [pw])[1])
             self.assertLess(rel(F[1], F[0]), 1e-12)
 
     def test_gibc_rim(self):
@@ -166,13 +247,10 @@ class Junction(unittest.TestCase):
         def run(law, csheet, gamma=1):
             Q = P2*np.array([1, 1, 0]) + np.sign(P2)*np.abs(P2)**gamma*np.array([0, 0, 1])
             Q[:, :2] *= np.sqrt((1 - Q[:, 2]**2)/np.maximum((Q[:, :2]**2).sum(1), 1e-300))[:, None]
-            keep, sheets.CSHEET = sheets.CSHEET, csheet
-            try:
+            with mock.patch.object(sheets, 'CSHEET', csheet):
                 m = mo.Model(2.0, [(1, 1), (2.5, 1)])
                 m.add(en.flat(Q, T2, 1), [mo.Face('PEN', 0, 1), mo.Face('GIBC', 0, 1, law=law)], (~up).astype(int))
                 Z = m.fill()
-            finally:
-                sheets.CSHEET = keep
             far = lambda k, e, d: solve(m, [mo.PlaneWave(k, e)], d, Z)[1]
             A, B = far(ka, pa, kb[None])[0] @ pb, far(-kb, pb, -ka[None])[0] @ pa
             return abs(A - B)/abs(A), far([0.3, 0.2, 0.93], [1, 0, -0.3/0.93], RH)
@@ -201,10 +279,10 @@ class Junction(unittest.TestCase):
         up = P[T].mean(1)[:, 2] > 0
         flat = lambda m: m/np.where(np.linalg.norm(m, axis=1) > 0.9, np.linalg.norm(m, axis=1), 1)[:, None]
         for p, mk in ((1, lambda t, pr: en.flat(Pd, t, 1)), (2, lambda t, pr: en.curved(Pd, t, 2, pr))):
-            m = mo.Model(2.0, [(1, 1), (2.5, 1), (4.0, 1)])
-            m.add(mk(T[up], UNIT), mo.Face('PEN', 0, 1))
-            m.add(mk(T[~up], UNIT), mo.Face('PEN', 0, 2))
-            m.add(mk(disc, flat), mo.Face('PEN', 1, 2))
+            m = model_of(2.0, [(1, 1), (2.5, 1), (4.0, 1)],
+                         (mk(T[up], UNIT), mo.Face('PEN', 0, 1)),
+                         (mk(T[~up], UNIT), mo.Face('PEN', 0, 2)),
+                         (mk(disc, flat), mo.Face('PEN', 1, 2)))
             opt, rec = theorems(m, 2.0)
             self.assertEqual(m.N - sum(st.N for st in m.sets), 2*p*len(ring))
             self.assertLess(opt, 1.5e-3)
@@ -221,14 +299,12 @@ class Junction(unittest.TestCase):
         T3 = np.concatenate([q[:, ::-1], q + 16, q + 32])
         _, inv = np.unique(np.round(P3, 9), axis=0, return_inverse=True)
         T3, P3 = inv.ravel()[T3], np.unique(np.round(P3, 9), axis=0)
-        pw = mo.PlaneWave([0.3, 0.2, -0.93], [1, 0, 0.3])
+        pw = mo.PlaneWave([0.3, 0.2, -0.93], [1, 0, 0.3/0.93])
         pw.region = 0
         F, N = [], []
         for parts in ([(T3, 0.5)], [(T3[:36], 0.5), (T3[36:], 0.6)]):
-            m = mo.Model(2.0, [(1, 1)])
-            for t, a in parts:
-                m.add(en.flat(P3, t, 2), mo.Face('PEC', 0, 0, 'EFIE', a))
-            F.append(m.far(np.linalg.solve(m.fill(), m.rhs([pw])), RH))
+            m = model_of(2.0, [(1, 1)], *((en.flat(P3, t, 2), mo.Face('PEC', 0, 0, 'EFIE', a)) for t, a in parts))
+            F.append(solve(m, [pw])[1])
             N.append(m.N)
         self.assertEqual(N[0], N[1])
         self.assertLess(rel(F[1], F[0]), 1e-12)
@@ -241,9 +317,9 @@ class Junction(unittest.TestCase):
         the CFIE half removes it: cond(Z) < 1e3 (measured 3.7e2; EFIE 1.5e4)."""
         up = P[T].mean(1)[:, 2] > 0
         def model(k0, a, b):
-            m = mo.Model(k0, [(1, 1)])
-            m.add(en.curved(P, T[up], 2, UNIT), mo.Face('PEC', 0, -1, *a))
-            m.add(en.curved(P, T[~up], 2, UNIT), mo.Face('PEC', 0, -1, *b))
+            m = model_of(k0, [(1, 1)],
+                         (en.curved(P, T[up], 2, UNIT), mo.Face('PEC', 0, -1, *a)),
+                         (en.curved(P, T[~up], 2, UNIT), mo.Face('PEC', 0, -1, *b)))
             return m
         E, C = ('EFIE',), ('CFIE', 0.5)
         ref = se.Layered(1.5, [1.0], [(1, 1)], 'pec', [PW]).far(RH)
@@ -255,6 +331,20 @@ class Junction(unittest.TestCase):
             self.assertTrue(all(s.face.ie == 'EFIE' and len(s.tri) == 12 for s in seam))   # rim triangles
         cond = [np.linalg.cond(model(2.744, E, b).fill()) for b in (E, C)]
         self.assertTrue(cond[0] > 1e4 and cond[1] < 1e3, cond)
+
+
+class Refused(unittest.TestCase):
+    def test_reason(self):
+        """A face that cannot meet another at a junction edge is refused by its name."""
+        up, film = P[T].mean(1)[:, 2] > 0, mo.Stack([(4, 1, 0, 0.02)])
+        for face, msg in ((mo.Face('GIBC', 0, 1, 'CFIE', law=film), 'GIBC CFIE at a junction edge'),
+                          (mo.Face('GIBC', 0, 1, 'PS', law=film), 'GIBC PS at a junction edge'),
+                          (mo.Face('GIBC', 0, 0, law=50.0), 'open GIBC sheet at a junction edge')):
+            m = model_of(1.3, [(1, 1), (2, 1)],
+                         (en.flat(P, T[up], 1), face),
+                         (en.flat(P, T[~up], 1), mo.Face('PEC', 0, face.minus)))
+            with self.assertRaisesRegex(ValueError, msg):
+                m.build()
 
 
 if __name__ == '__main__':

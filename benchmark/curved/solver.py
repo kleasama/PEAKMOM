@@ -1,4 +1,5 @@
-"""PEC scattering on a mesh of quadratic triangles with the PEAKMOM pair classes.  e^{-iwt}.
+"""Python prototype: PEC scattering on a mesh of quadratic triangles, PEAKMOM pair classes.  e^{-iwt}.
+No library call; the library is tested against it.
 
 E^inc = x e^{ikz}, H^inc = y e^{ikz}/eta.  Kernel blocks L, nL, K, nK: tab:cv-ops.
 EFIE: ik eta L I = -<f, E^inc>.  MFIE: (G/2 + nK) I = -<n x f, H^inc>.  CFIE: alpha EFIE + (1 - alpha) eta MFIE.

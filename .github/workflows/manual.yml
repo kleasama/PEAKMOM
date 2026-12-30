@@ -1,10 +1,10 @@
 name: manual
 on:
   push:
-    branches: [master]
-    paths: [docs/peakmom.tex, 'docs/fig/**', benchmark/examples/plate.*, .github/workflows/manual.yml]
+    branches: [master, audit]
+    paths: [docs/peakmom.tex, docs/peakmom.pdf, docs/tutorial.html, 'docs/fig/**', benchmark/examples/plate.*, .github/workflows/manual.yml]
   pull_request:
-    paths: [docs/peakmom.tex, 'docs/fig/**', benchmark/examples/plate.*, .github/workflows/manual.yml]
+    paths: [docs/peakmom.tex, docs/peakmom.pdf, docs/tutorial.html, 'docs/fig/**', benchmark/examples/plate.*, .github/workflows/manual.yml]
   release:
     types: [published]
   workflow_dispatch:
@@ -15,12 +15,13 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
-  APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20
+  # Ubuntu sources only: an outage of a third-party source must not stop a job
+  APT: sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Dir::Etc::sourceparts=- -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
 jobs:
-  # handbook PDF; fails on undefined or duplicate references
+  # handbook PDF; fails on undefined or duplicate references, a box more than 1 pt over the page, a wrong handbook number in the tutorial, or a stale docs/peakmom.pdf
   pdf:
     timeout-minutes: 30
     runs-on: ubuntu-24.04
@@ -28,15 +29,24 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.tag }}
-      - run: $APT update && $APT install -y --no-install-recommends latexmk lmodern texlive-latex-recommended texlive-pictures texlive-plain-generic
+      - run: $APT update && $APT install -y --no-install-recommends latexmk lmodern texlive-latex-recommended texlive-pictures texlive-plain-generic poppler-utils python3-yaml
       - working-directory: docs
         run: |
           latexmk -pdf -halt-on-error -interaction=nonstopmode -outdir=build peakmom.tex
           if grep -E "LaTeX Warning: (Reference|Citation|Label|There were (undefined|multiply))" build/peakmom.log; then exit 1; fi
+          if grep -A1 -E "^Overfull \\\\[hv]box \(([1-9][0-9]*)\.[0-9]*pt" build/peakmom.log; then exit 1; fi
+      - run: python3 kg/check.py --aux docs/build/peakmom.aux  # handbook numbers in docs/tutorial.html
+      # same text as the PDF in the repo
+      - working-directory: docs
+        run: |
+          pdftotext -layout peakmom.pdf /tmp/repo.txt
+          pdftotext -layout build/peakmom.pdf /tmp/new.txt
+          diff /tmp/repo.txt /tmp/new.txt || { echo "docs/peakmom.pdf is stale: build it from peakmom.tex and commit it"; exit 1; }
       - uses: actions/upload-artifact@v5
         with:
           name: peakmom-pdf
           path: docs/build/peakmom.pdf
+          if-no-files-found: error
           retention-days: 14
   # all CI jobs at the tag; they leave the library packages as artifacts peakmom-<os>-<cpu>
   ci:
@@ -44,7 +54,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ github.event.release.tag_name || inputs.tag }}
-  # attach the PDF and one zip per package to the release
+  # attach the PDF, one zip per package (5) and SHA256SUMS to the release
   release:
     if: github.event_name == 'release' || inputs.tag != ''
     needs: [pdf, ci]
@@ -61,8 +71,17 @@ jobs:
           pattern: peakmom-*-*
           path: pkg
       - run: |
-          for d in pkg/*/; do n=$(basename "$d"); (cd "$d" && zip -qr "../../${n/peakmom/peakmom-$TAG}.zip" .); done
-          gh release upload "$TAG" peakmom.pdf peakmom-"$TAG"-*.zip --clobber --repo "$GITHUB_REPOSITORY"
+          for d in pkg/*/; do
+            n=$(basename "$d")
+            # the artifact holds a copy of the library in place of the link
+            for e in so dylib; do
+              if [ -f "$d/lib/libpeakmom.$e" ]; then ln -sf "peakmom.$e" "$d/lib/libpeakmom.$e"; fi
+            done
+            (cd "$d" && zip -qry "../../${n/peakmom/peakmom-$TAG}.zip" .)
+          done
+          test "$(ls peakmom-"$TAG"-*.zip | wc -l)" -eq 5
+          sha256sum peakmom.pdf peakmom-"$TAG"-*.zip > SHA256SUMS
+          gh release upload "$TAG" peakmom.pdf peakmom-"$TAG"-*.zip SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}

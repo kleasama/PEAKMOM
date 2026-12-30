@@ -11,6 +11,7 @@ Lengths in wavelengths (k = 2 pi); e^{-iwt}.
 Checks: P_rad/P_in = 1 (lossless), Y21 = Y12 (reciprocity), and without radome the thin-wire reference
 (wire.py, radius w/4): mutual Z21, input resistance, endfire gain, F/B.
 """
+import functools
 import os
 import sys
 import time
@@ -29,6 +30,7 @@ LENGTH = (0.49, 0.47, 0.44)        # reflector, driven, director
 POS = (-0.2, 0.0, 0.2)             # x of the element axes (endfire +x)
 WIDTH = 0.01                       # strip width (equivalent wire radius WIDTH/4)
 MARGIN, SHELL = 0.1, 0.05          # radome: inner box margin around the elements, wall thickness
+NEAR = 61                          # points per axis of the near maps of a report
 
 
 def rect(x0, x1, z0, z1):
@@ -45,7 +47,7 @@ def box(lo, hi):
     return np.array([v[[q[0], q[1], q[2]]] for q in quads] + [v[[q[0], q[2], q[3]]] for q in quads])
 
 
-def solids(radome=None):
+def strips(radome=None):
     """STL solids {name: (nt, 3, 3)}: elements split at z = 0 where a port sits; radome shell (outer, inner box)."""
     s = {}
     for name, L, x in zip(('refl', 'drive', 'dir'), LENGTH, POS):
@@ -65,19 +67,14 @@ def case(n=160, p=1, radome=None, nr=10, k=K):
     elements per wavelength in the wall; ports drive and refl (Feeds)."""
     import mesh as me
     inner = 2 if radome else 0
-    faces = {nm: dict(type='PEC', plus=inner, minus=inner, h=1/n) for nm in solids()}
+    faces = {nm: dict(type='PEC', plus=inner, minus=inner, h=1/n) for nm in strips()}
     regions = [dict(name='air', eps=1)]
     if radome:
         h = 1/(nr*abs(complex(radome))**0.5)                                 # nr per wavelength in the wall
         faces.update(outer=dict(type='PEN', plus=0, minus=1, h=h), inner=dict(type='PEN', plus=1, minus=2, h=h))
         regions += [dict(name='wall', eps=repr(complex(radome))), dict(name='in', eps=1)]
     ports = [dict(name=e, faces=[e + '_lo', e + '_hi'], nu=[0, 0, 1]) for e in ('drive', 'refl')]
-    return me.solids(solids(radome), dict(k0=k, p=p, n=n, regions=regions, faces=faces, ports=ports))
-
-
-def cut(theta, phi):
-    th, ph = np.radians(theta), np.radians(phi)
-    return np.stack([np.sin(th)*np.cos(ph), np.sin(th)*np.sin(ph), np.cos(th)*np.ones_like(ph)], -1)
+    return me.solids(strips(radome), dict(k0=k, p=p, n=n, regions=regions, faces=faces, ports=ports))
 
 
 def loaded(Y, load=None):
@@ -88,43 +85,47 @@ def loaded(Y, load=None):
     return v2, 1/(Y[0, 0] + v2*Y[0, 1])
 
 
-def run(n=160, p=1, load=None, radome=None, order=0, threads=0, ref=True, nr=10, k=K):
+def run(n=160, p=1, load=None, radome=None, order=0, threads=0, ref=True, nr=10, k=K, gain=True):
     """Results dict: Y (2 x 2), Z_in, S11, gains, F/B, checks, times, solution x; wire reference if no radome.
-    k: wavenumber (geometry fixed; k = 2 pi: design frequency)."""
+    k: wavenumber (geometry fixed; k = 2 pi: design frequency).  gain False: port data only, no far field."""
     en.threads(threads)
     t = [time.perf_counter()]
     c = case(n, p, radome, nr, k)
-    t.append(time.perf_counter())
     m, (fd, fr) = c.model()
+    t.append(time.perf_counter())
     Z = m.fill(order, threads)
     t.append(time.perf_counter())
     (b1, c1), (b2, c2) = m.port(fd, order, threads), m.port(fr, order, threads)
+    t.append(time.perf_counter())
     X = en.solve(Z, np.column_stack([b1, b2]))         # LU in place: peak Z
     t.append(time.perf_counter())
     C = np.stack([c1, c2])
     Y = C @ X                                          # Y[q, p]: I_q for 1 V at port p
     v2, zin = loaded(Y, load)
     x = X[:, 0] + v2*X[:, 1]
-    pin = 0.5*np.real(1/zin)
-    rhat, w = mo.directions(24)
-    U = lambda d: (np.abs(m.far(x, d, 0, order, threads))**2).sum(1)/(2*mo.ETA0)
-    prad = w @ U(rhat) + 0.5*abs(Y[1, 0] + v2*Y[1, 1])**2*complex(load or 0).real
-    phi = np.linspace(-180, 180, 361)
-    gain = dict(H=4*np.pi*U(cut(90, phi))/pin, E=4*np.pi*U(cut(90 - phi, 0))/pin)   # angle from +x (endfire)
-    t.append(time.perf_counter())
     r = dict(n=n, p=p, N=m.N, triangles=len(c.T), load=load, radome=radome, Y=Y, zin=zin,
-             s11=20*np.log10(abs((zin - 50)/(zin + 50))), phi=phi, gain=gain,
-             g_end=10*np.log10(gain['H'][180]), fb=10*np.log10(gain['H'][180]/gain['H'][0]),
-             power=prad/pin, recip=abs(Y[0, 1] - Y[1, 0])/abs(Y[0, 1]), z21=np.linalg.inv(Y)[1, 0],
-             times=dict(mesh=t[1] - t[0], fill=t[2] - t[1], solve=t[3] - t[2], post=t[4] - t[3]),
-             case=c, model=m, x=x)
+             s11=20*np.log10(abs((zin - 50)/(zin + 50))), recip=abs(Y[0, 1] - Y[1, 0])/abs(Y[0, 1]),
+             z21=np.linalg.inv(Y)[1, 0], case=c, model=m, x=x)
+    if gain:
+        pin = 0.5*np.real(1/zin)
+        rhat, w = mo.directions(24)
+        U = lambda d: m.intensity(x, d, 0, order, threads)
+        prad = w @ U(rhat) + 0.5*abs(Y[1, 0] + v2*Y[1, 1])**2*complex(load or 0).real
+        phi = np.linspace(-180, 180, 361)
+        g = {c: 4*np.pi*U(mo.polar(*a))/pin for c, a in (('H', (90, phi)), ('E', (90 - phi, 0)))}  # from +x (endfire)
+        r.update(phi=phi, gain=g, g_end=10*np.log10(g['H'][180]), fb=10*np.log10(g['H'][180]/g['H'][0]),
+                 power=prad/pin)
+    t.append(time.perf_counter())
+    r['times'] = cli.times(t)
     if ref and not radome:
         r['wire'] = reference(load, k=k)
     return r
 
 
+@functools.lru_cache
 def reference(load=None, nseg=50, k=K):
-    """Thin-wire values of run: z21, Z_in, endfire gain (dBi), F/B (dB); wires W, node currents I, P_in."""
+    """Thin-wire values of run (kept: do not change them): z21, Z_in, endfire gain (dBi), F/B (dB); wires W, node
+    currents I, P_in."""
     W = wi.Wires(LENGTH, POS, WIDTH/4, nseg)
     Y, X = W.solve([1, 0], k=k)                        # ports: driven, reflector
     v2, zin = loaded(Y, load)
@@ -136,7 +137,8 @@ def reference(load=None, nseg=50, k=K):
 
 def checks(r):
     """Rows (name, value, limit) of --check for run r; the wire rows without radome."""
-    rows = [('P_rad/P_in - 1', abs(r['power'] - 1), 1e-3), ('|Y21 - Y12|/|Y12|', r['recip'], 1e-10)]
+    rows = [('P_rad/P_in - 1', abs(r['power'] - 1), 1e-3 if r['radome'] else 1e-9),
+            ('|Y21 - Y12|/|Y12|', r['recip'], 1e-10)]
     if 'wire' in r:
         w = r['wire']
         rows += [('Z21 vs wire', abs(r['z21']/w['z21'] - 1), 3e-2),
@@ -171,7 +173,7 @@ def document(R, res, crit):
     R.figure(plots.fig_surface(r, R.phase), f'Surface current of the last run, $\\omega t = {R.phase:g}^\\circ$; '
              'z to the right, x up, strip width times 8 (arrows: true direction)', 0.85)
     R.figure(plots.fig_current(r, 9), 'Current along each element')
-    R.figure(plots.fig_near(((r, 'last run'),), 81, 11), 'Near electric field; dB of the maximum in the plane')
+    R.figure(plots.fig_near(((r, 'last run'),), NEAR, 11), 'Near electric field; dB of the maximum in the plane')
     R.runtime([(f"n {q['n']:g}", q['N'], q['times']) for q in res])
 
 
@@ -203,20 +205,16 @@ def main(argv=None):
     cli.header(('check', 'value', 'limit'))
     for name, v, lim in rows:
         cli.row((name, f'{v:.2e}', f'{lim:g}'))
-    if a.json:
-        cli.save_json(a.json, res, ('n', 'p', 'N', 'triangles', 'load', 'radome', 's11', 'g_end', 'fb', 'power',
-                                    'recip', 'times', 'zin'))
     if a.png:
         import plots
         plots.fig_overview(res).savefig(a.png, dpi=120)
     if R:
         document(R, res, rows)
         R.write()
-    bad = [name for name, v, lim in rows if v > lim]
-    if bad and a.check:
-        print('failed: ' + ', '.join(bad))
-        return 1
-    return 0
+    names, limits = [k for k, *_ in rows], {k: lim for k, _, lim in rows}
+    return cli.finish(a, 'yagi', argv, [dict(q, **{k: v for k, v, _ in checks(q)}) for q in res],
+                      ('n', 'p', 'N', 'triangles', 'load', 'radome', 's11', 'g_end', 'fb', 'power', 'recip', 'times',
+                       'zin', *names), limits if a.check else {})
 
 
 if __name__ == '__main__':

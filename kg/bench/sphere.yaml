@@ -1,9 +1,9 @@
 # benchmark/sphere: icosphere reference benchmark against other codes; layered sphere; wizard.
 - id: bench.solve
-  is: PEC icosphere by L (EFIE), nK (MFIE) or L|nK (CFIE) against Mie; every control an option
+  is: PEC icosphere (one PEC face of Model) by L (EFIE), nK (MFIE) or L|nK (CFIE) against Mie
   doc: [sec:bench, tab:benchmode, tab:benchctl, eq:benchErr, tab:benchbase]
   src: [benchmark/sphere/icosphere.py#run, benchmark/sphere/mie.py]
-  uses: [theory.formulations, bench.rt, bench.engine, bench.result]
+  uses: [theory.formulations, bench.rt, bench.model, bench.cli, bench.result]
   tests: [bench.check]
   reuse: true
 - id: bench.result
@@ -13,24 +13,30 @@
   tests: [bench.check]
   reuse: true
 - id: bench.check
-  is: ctest benchmark; RWG tables, flux, p convergence, thread bits, rotation, loss, GMRES, file
+  is: ctest benchmark; RWG tables, flux, p convergence, forms, rotation, loss, GMRES, units, file, options
   doc: [sec:bench, tab:suites]
-  src: [benchmark/sphere/icosphere.py#check]
+  src: [benchmark/sphere/test_icosphere.py]
 - id: bench.layered
   is: layered sphere; dielectric/PEC/PMC/IBC core, impedance sheets, plane wave, dipoles; MoM vs series
-  doc: [sec:layered, tab:layered, tab:layeredgmsh, tab:layeredimp]
-  src: [benchmark/sphere/layered.py#LayeredSphere, benchmark/sphere/series.py#Layered,
-        benchmark/sphere/coated.json, benchmark/sphere/ibc.json, benchmark/sphere/gibc.json]
+  doc: [sec:layered, eq:hrec, tab:layered, tab:layeredgmsh, tab:layeredimp]
+  src: [benchmark/sphere/layered.py#LayeredSphere, benchmark/sphere/layered_plots.py#views,
+        benchmark/sphere/layered_plots.py#plot, benchmark/sphere/series.py#Layered,
+        benchmark/sphere/ibc.json, benchmark/sphere/gibc.json]
   uses: [bench.model, bench.stl]
   tests: [bench.layered_check, bench.stl_check]
   reuse: true
+- id: bench.coated
+  is: lossy film (0.02 a) on a lossy magnetic sphere, current element in the film; curved near route
+  doc: [sec:cv-coated, tab:cv-coatspec, tab:cv-coated, tab:cv-coatf, fig:cv-coated]
+  src: [benchmark/sphere/coated.json, benchmark/sphere/layered.py]
+  uses: [bench.layered, curved.near.outer]
+  tests: [bench.layered_check]
 - id: bench.layered_check
   is: ctest layered; Mie self-test, series checks, tail warning, MoM vs series, forms with no other gate
   doc: [sec:layered, tab:suites]
   src: [benchmark/sphere/test_layered.py]
 - id: bench.metaljunc
   is: coated sphere cut at z = 0; PEC, IBC core at junction edges; PMCHWT, PS, CPS vs series
-  val: "cut error = uncut error; junction term flat EFIE 2.4e-3 -> 2.7e-4 (level 2 -> 3), curved p 2 6.4e-4 -> 3.4e-5 -> 1.4e-6 (level 1 to 3); PS, CPS = PMCHWT 1e-14; one-region rows: term 7 (flat, level 3) to 32 (curved, level 2) times larger"
   doc: [sec:layered, tab:metaljunc, tab:psmie, tab:junction]
   src: [benchmark/sphere/junction.py#build, benchmark/sphere/junction.py#annulus, benchmark/sphere/junction.py#run,
         benchmark/sphere/junction_plots.py#OneRegion, benchmark/sphere/junction_plots.py#main]

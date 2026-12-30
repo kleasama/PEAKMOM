@@ -25,7 +25,8 @@ import layered
 import model as mo
 from geometry import icosphere
 
-TMP = tempfile.mkdtemp()
+FOLDER = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)        # goes at exit
+TMP = FOLDER.name
 
 
 def again(m, gaps=(), names=None):
@@ -52,6 +53,30 @@ class RoundTrip(unittest.TestCase):
         m2, g2, x = self.same(m, gaps=[g])
         self.assertEqual(m.current(x, g), m2.current(x, g2[0]))
 
+    def test_equal_parts(self):
+        """PEC strips of equal properties (nodes at x = 0.5 equal or 1 ulp off): the common edges stay joined, a
+        slit inside one part stays open, a gap has the common nodes once; N and far field of the parts."""
+        def strip(xs, slit=()):
+            P = np.array([(x, y, 0) for x in xs for y in (0, 0.5, 1)])
+            q = [3*i + j for i in range(len(xs) - 1) if i not in slit for j in (0, 1)]
+            return en.flat(P, np.array([(v, v + a, v + b) for v in q for a, b in ((3, 4), (4, 1))]), 1)
+        rhat = mo.directions(3)[0]
+        g = mo.Gap((0.5, 0, 0), (0.5, 1, 0), (1, 0, 0))
+        for x1 in (0.5, np.nextafter(0.5, 1)):
+            for a, b, N in (((0, 0.5), (x1, 1), 8), ((0, 0.25, 0.25, 0.5), (x1, 1), 11)):
+                m = mo.Model(1.0, [(1, 1)])
+                for xs in (a, b):
+                    m.add(strip(xs, (1,) if len(xs) == 4 else ()), mo.Face('PEC', 0, 0))
+                c = ca.Case.from_model(m, [g])
+                self.assertEqual(c.P[c.ports[0]['verts']].tolist(), [[0.5, y, 0] for y in (0, 0.5, 1)])
+                E = []
+                for m in (m, again(m)[0]):
+                    x = np.linalg.solve(m.fill(), m.rhs([mo.PlaneWave([0, 0, 1], [1, 0, 0])]))
+                    E.append(m.far(x, rhat))
+                    self.assertEqual(m.N, N)
+                self.assertEqual(len(m.parts), 1)
+                self.assertLess(np.linalg.norm(E[1] - E[0]), 1e-12*np.linalg.norm(E[0]))
+
     def test_layered(self):
         """Flat and curved layered sphere with a PEC core (CFIE), plane wave and dipole."""
         for geo in ('flat', 'curved'):
@@ -61,7 +86,7 @@ class RoundTrip(unittest.TestCase):
 
     def test_pifa(self):
         """Curved PEC sheet with junctions (more than two triangles at an edge)."""
-        S, *_ = conformal.build(0.06, 2, True)
+        S, *_ = conformal.build(0.1, 2, True)
         self.assertGreater(len(S.extra[0]), 0)
         m = mo.Model(conformal.K, [(1, 1)])
         m.add(S, mo.Face('PEC', 0, 0))
@@ -123,6 +148,22 @@ class Junctions(unittest.TestCase):
         self.assertEqual(c.parts(), [[0, 1]])
         self.assertEqual(len(c.junctions()), 0)
 
+    def test_two_interfaces(self):
+        """Faces 0 to 3 = south of the sphere r = 1 and of r = 0.6, then north of both: each interface has two faces
+        with numbers not in sequence.  Z equal to the model by hand."""
+        P, T = icosphere(1)
+        top = (P[T].mean(1)[:, 2] > 0).astype(int)
+        face = [('PEN', 0, 1), ('PEN', 1, 2), ('PEC', 0, 1), ('PEC', 1, 2)]
+        c = ca.Case(np.concatenate([P, 0.6*P]), np.concatenate([T, T + len(P)]),
+                    np.concatenate([2*top, 2*top + 1]), 1.0, 1, [dict(name=str(e), eps=e, mu=1) for e in (1, 2, 3)],
+                    [dict(name=str(i), type=t, plus=a, minus=b, ie=None, alpha=0.5, law=None)
+                     for i, (t, a, b) in enumerate(face)])
+        self.assertEqual(c.parts(), [[0, 2], [1, 3]])
+        m = mo.Model(1.0, [(1, 1), (2, 1), (3, 1)])
+        for r, (i, j) in ((1.0, (0, 2)), (0.6, (1, 3))):
+            m.add(en.flat(r*P, T, 1), [mo.Face(*face[i]), mo.Face(*face[j])], top)
+        self.assertTrue(np.array_equal(c.model()[0].fill(), m.fill()))
+
 
 class Network(unittest.TestCase):
     """Strip x 0..3, y 0..0.2 (k0 1), PEC faces split at x = 1, 2; feeds at both cuts."""
@@ -154,20 +195,20 @@ class Network(unittest.TestCase):
         Yl = self.m.network(self.ports, self.Z.copy(order='F'), self.case.loads())
         self.assertLess(abs(Yl[0, 0] - (Y[0, 0] - Y[0, 1]*Y[1, 0]/(Y[1, 1] + 1/zl))), 1e-10*abs(Y[0, 0]))
         S = mo.sparams(Y, 50.0)
-        np.testing.assert_allclose(S, S.T, atol=1e-10)
+        np.testing.assert_allclose(S, S.T, rtol=0, atol=1e-10)
         self.assertLess(np.linalg.eigvalsh(S.conj().T @ S).max(), 1)
         zin = 1/Y[0, 0]
         self.assertAlmostEqual(mo.sparams(Y[:1, :1])[0, 0], (zin - 50)/(zin + 50), 12)
 
     def test_impedance_feed(self):
-        """Feed on an EFIE IBC face (J and RT M sets): flux on J only; Zs 1e-9 ohm = the PEC face (1e-6)."""
+        """Feed on an EFIE IBC face (J and RT M sets): flux on J only; Zs 1e-9 ohm = the PEC face (1e-9)."""
         Y = []
         for kind, z in (('PEC', None), ('GIBC', 1e-9)):
             c = self.case
             faces = [dict(F, type=kind, minus=-1, law=z) for F in c.faces]
             m, ports = ca.Case(c.P, c.T, c.label, 1.0, 1, c.regions, faces, c.ports).model()
             Y.append(m.network(ports))
-        self.assertLess(np.abs(Y[1] - Y[0]).max(), 1e-6*np.abs(Y[0]).max())
+        self.assertLess(np.abs(Y[1] - Y[0]).max(), 1e-9*np.abs(Y[0]).max())
 
 
 class Files(unittest.TestCase):

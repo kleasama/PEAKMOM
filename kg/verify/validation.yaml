@@ -1,55 +1,70 @@
 # benchmark/gates, benchmark/sphere, kernel/test/gen scripts (Python, NumPy, SciPy).
 - id: contract.accuracy
-  is: error <= 1e-6 against order 32; good and fair triangles; kd 0.5-24; every class
-  doc: [ch:accuracy, tab:limits]
-  src: [benchmark/gates/accuracy.py, benchmark/curved/accuracy.py#tri]
-  val: {target: 1e-6, truth_order: 32, seeds: [1-12], kd: [0.5, 3, 12, 24], arg_k_deg: [0, 15, 30, 45, 90], im_kd_full: 12}
+  is: error <= 1e-6 against own truth; good and fair triangles, unlike sizes, p 1-3, every class
+  doc: [ch:accuracy, tab:limits, sec:measure, sec:contract, eq:measure, tab:corpus, tab:truth]
+  src: [benchmark/gates/accuracy.py, benchmark/gates/truth.py, benchmark/gates/corpus.py]
+  val: {target: 1e-6, seeds: [1-6], kd: [1, 2, 4, 8, 16, 24], arg_k_deg: [0, 45, 90], im_kd_max: 12, size_ratio: 0.01}
   uses: [contract.mesh]
   reuse: true
+- id: contract.curved
+  is: curved entries <= 1e-6 at kd <= 16 inside tab:cv-range; own truth; pairs, points, plane wave
+  doc: [sec:cv-gate, tab:cv-range, tab:cv-acc]
+  src: [benchmark/gates/accuracy_curved.py, benchmark/gates/truth_curved.py]
+  val: {target: 1e-6, seeds: [1-3], kd: [0.5, 2, 4, 8, 12, 16], arg_k_deg: [0, 17]}
+  uses: [contract.accuracy, curved.range]
 - id: contract.mesh
   is: healthy conforming mesh; pairs meet only at shared vertices or edges
-  doc: [tab:limits]
+  doc: [tab:limits, sec:limits]
   src: [benchmark/gates/accuracy.py#crosses]
   reuse: true
 - id: val.reference
   is: independent integrator, coordinate maps only; writes test/reference*.txt
-  doc: [tab:scripts]
+  doc: [tab:gates]
   src: [kernel/test/gen/reference.py]
   reuse: true
 - id: val.independent
   is: nightly L of random pairs vs val.reference (shares no code with the kernel)
-  doc: [ch:accuracy, tab:scripts]
+  doc: [ch:accuracy, tab:gates]
   src: [benchmark/gates/independent.py]
   uses: [val.reference, contract.accuracy]
 - id: val.instr
   is: callgrind instruction counts; 0.5 % gate vs gates/instr.json
-  doc: [tab:scripts, tab:share, tab:bench]
+  doc: [tab:gates, tab:share, tab:bench, tab:runskernel]
   src: [benchmark/gates/instr.py, benchmark/gates/instr.c, benchmark/gates/instr.json]
 - id: val.vec
   is: SIMD gate; a loop after '! vec' must vectorise (gfortran opt-info)
-  doc: [tab:scripts, ch:build]
+  doc: [tab:gates, ch:build]
   src: [benchmark/gates/vec.py]
+  val: {tags: 24}
 - id: val.bits
   is: SSE2 and AVX2 + FMA libraries agree within 1e-7 on each 3 x 3 block
-  doc: [tab:scripts, ch:build]
+  doc: [tab:gates, ch:build]
   src: [benchmark/gates/bits.py]
 - id: val.gateways
   is: every gateway (C, C++, Fortran, Python, Octave) against an install tree or package
   doc: [tab:build]
   src: [benchmark/gates/gateways.py, benchmark/examples/CMakeLists.txt]
   uses: [api.gateways]
+- id: val.exports
+  is: exported symbols of the library equal exports.def and peakmom.h (Linux, macOS)
+  doc: [tab:lib]
+  src: [benchmark/gates/exports.py]
 - id: val.version
-  is: CMake version equals CITATION.cff and the handbook title
-  doc: [tab:scripts]
+  is: CMake version equals pm_api.f90, CITATION.cff, the handbook title and the release tag
+  doc: [tab:gates]
   src: [benchmark/gates/version.py]
 - id: val.bench
   is: microseconds per pair by class
-  doc: [tab:scripts]
+  doc: [tab:gates]
   src: [benchmark/gates/bench.py]
 - id: val.linecov
-  is: line coverage from gcov; gate 95 %
-  doc: [tab:scripts]
+  is: line coverage from gcov, include files too; gate 95 % in total, 90 % per file
+  doc: [tab:gates]
   src: [benchmark/gates/linecov.py]
+- id: val.skips
+  is: CI gate; a suite or case may skip only if ci.yml names it (JUnit file of ctest)
+  doc: [tab:build, tab:gates]
+  src: [benchmark/gates/skips.py]
 - id: val.icosphere
   is: icosphere fill cost per level; unit sphere, RWG, ka 4.5, L|nK, frozen; instr and wall time
   doc: [ch:bench, tab:bench]

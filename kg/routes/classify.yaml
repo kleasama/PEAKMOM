@@ -1,26 +1,30 @@
 # Pair classes; each class has one route.
 - id: route.classify
   is: "sort a pair into one of five classes: self, edge, vertex, near, far"
-  doc: [alg:classify, tab:classes, fig:classes]
+  doc: [alg:classify, tab:classes, fig:classes, sec:classify]
   src: [kernel/src/pm_moments.f90#pm_classify, kernel/src/pm_moments.f90#pm_mom_pair,
         kernel/src/pm_moments.f90#pm_pair_moments, kernel/src/pm_moments.f90#snap_pair]
   uses: [struct.pair, geom.dist, route.snap, route.touch, route.near, route.far]
-  tests: [test.geometry]
+  tests: [test.geometry, test.scale]
   val: {far_ratio: 0.25, far_sphere: 4, max_kdiam: 1e8}
 - id: route.snap
-  is: vertex of T within pm_snap*dm of a vertex of T' moves onto it
+  is: vertex of T within pm_snap*dm of a vertex of T' moves onto it (curved entry too)
   doc: [alg:classify]
-  src: [kernel/src/pm_moments.f90#pm_snap]
+  src: [kernel/src/pm_moments.f90#pm_snap, kernel/src/pm_api.f90#csnap]
+  tests: [test.geometry]
   val: {pm_snap: 1e-10}
 - id: struct.pair
   is: "pm_pair: snapped vertices pt, ps; diameter dm; ratio r; degree; shared count; class"
   doc: [ch:source, fig:types]
   src: [kernel/src/pm_moments.f90#pm_pair]
+  tests: [test.geometry]
 - id: struct.opts
   is: "pm_opts: order (0 frozen, > 0 forced)"
   doc: [ch:source, fig:types]
-  src: [kernel/src/pm_moments.f90#pm_opts, kernel/src/pm_moments.f90#opts_ok]
+  src: [kernel/src/pm_orders.f90#pm_opts, kernel/src/pm_orders.f90#opts_ok]
+  tests: [test.api, test.operators]
 - id: struct.family
   is: "pm_family: basis node tables (p, nbf, fk, df, dnxf) and geometry of one triangle"
   doc: [ch:source, fig:types]
   src: [kernel/src/pm_compose.f90#pm_family]
+  tests: [test.operators, test.convergence]

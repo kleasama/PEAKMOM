@@ -1,11 +1,11 @@
-"""Layered sphere benchmark: concentric layers, dielectric or PEC/PMC core, plane wave and dipoles, MoM on
+"""Layered sphere benchmark: concentric layers, dielectric, PEC, PMC or IBC core, plane wave and dipoles, MoM on
 the mom_core region model against the exact series.  e^{-iwt}; lengths in units of 1/k0.
 
 Spec (JSON-like dict; the GUI writes the same):
     k0                    free-space wavenumber
     background            (eps, mu) of the exterior
     layers                outer to inner: {r, eps, mu, level, sheet}; the innermost may be {r, material:
-                          'pec'|'pmc'|'ibc', z, level}; z (IBC Zs) and sheet (GIBC 2 x 2 Z) as in a case face z
+                          'pec'|'pmc'|'ibc', z, level}; z (IBC Zs) and sheet (GIBC 2 x 2 Z) as the law of a case face
     form, alpha           core equation: EFIE, MFIE or CFIE (alpha EFIE + eta (1 - alpha) MFIE; dual for PMC)
     geo, p, order         'flat' | 'curved', RT degree, 0 frozen | -1 fast
     mesher, n             'icosphere' (level per layer) | 'gmsh' (mesh_core, n elements per wavelength, snapped)
@@ -17,7 +17,6 @@ python3 layered.py --mesh mesh.png        mesh view only (needs matplotlib)
 python3 layered.py --mesher gmsh --n 10   gmsh mesh (needs gmsh)
 python3 layered.py --report               PDF report (mom_core/report.py)
 """
-import argparse
 import json
 import os
 import sys
@@ -27,12 +26,13 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'mom_core'), os.path.join(HERE, os.pardir, 'mesh_core')]
+import cli
 import engine as en
 import model as mo
-from case import _zin, _zout
-import report as rp
+import layered_plots as lp
 import series as se
 import view
+from case import law_in, law_out
 from geometry import icosphere
 
 DEFAULT = dict(k0=2.0, background=(1, 1),
@@ -43,6 +43,14 @@ DEFAULT = dict(k0=2.0, background=(1, 1),
 
 
 class LayeredSphere:
+    """Checked spec with its model, exact series and errors.  Attributes:
+
+    spec, k0         full spec (DEFAULT filled in) and free-space wavenumber
+    radii, media     outer to inner radii; (eps, mu) of region 0 (outside), 1, ...
+    core             material of the innermost layer, None if dielectric
+    z, zs, sheets    face laws per layer; Zs of an IBC core; GIBC sheet per interface for the series
+    sources          PlaneWave and Dipole objects
+    """
     def __init__(self, spec):
         s = {**DEFAULT, **spec}
         self.spec, self.k0 = s, s['k0']
@@ -54,7 +62,7 @@ class LayeredSphere:
         self.core = L[-1].get('material')
         if 'sheet' in L[-1] and self.core:
             raise ValueError('sheet: dielectric layers only')
-        z = {i: _zin(a[q]) for i, a in enumerate(L) for q in ('z', 'sheet') if q in a}
+        z = {i: law_in(a[q]) for i, a in enumerate(L) for q in ('z', 'sheet') if q in a}
         self.z = z                                       # face impedance per layer: number, 2 x 2 or Stack
         self.zs = z.get(len(L) - 1, 0) if self.core == 'ibc' else 0
         self.zs = self.zs.zs(self.k0) if isinstance(self.zs, mo.Stack) else self.zs
@@ -115,7 +123,7 @@ class LayeredSphere:
         for i, a in enumerate(L):
             F = self.face(i)
             faces['L%d' % i] = dict(type=F.type, plus=F.plus, minus=F.minus, ie=F.ie, alpha=F.alpha,
-                                    law=_zout(F.law), snap=dict(sphere=[0, 0, 0, a['r']]))
+                                    law=law_out(F.law), snap=dict(sphere=[0, 0, 0, a['r']]))
         regions = [dict(name='r%d' % r, eps=repr(complex(e)), mu=repr(complex(u)))
                    for r, (e, u) in enumerate(self.media)]
         return me.solids({'L%d' % i: a['r']*P[T] for i, a in enumerate(L)},
@@ -125,15 +133,16 @@ class LayeredSphere:
     def solve(self, threads=0):
         """MoM solution; returns (model, x, times)."""
         en.threads(threads)                              # engine and solve
+        t = [time.perf_counter()]
         m = self.model()
-        t0 = time.perf_counter()
+        t.append(time.perf_counter())
         Z = m.fill(self.spec['order'], threads)
-        t1 = time.perf_counter()
+        t.append(time.perf_counter())
         b = m.rhs(self.sources, self.spec['order'], threads)
-        t2 = time.perf_counter()
+        t.append(time.perf_counter())
         x = en.solve(Z, b)                           # LU in place: peak Z
-        t3 = time.perf_counter()
-        return m, x, dict(fill=t1 - t0, rhs=t2 - t1, solve=t3 - t2)
+        t.append(time.perf_counter())
+        return m, x, cli.times(t)
 
     def fields(self, m, x, pts, threads=0):
         """MoM E (P, 3) at pts by region; zero in a conducting core."""
@@ -160,21 +169,26 @@ class LayeredSphere:
         far = [np.linalg.norm(pts - s.r0, axis=1) > 0.1*self.radii[-1] for s in self.sources if hasattr(s, 'r0')]
         return pts[np.all(far, 0)] if far else pts
 
-    def run(self, threads=0):
-        """Errors of the far field (relative L2 over the sphere) and of E at the probes (max over max; probes
-        where the series is not converged are left out)."""
-        m, x, t = self.last = self.solve(threads)            # kept for a report
-        ref = self.reference()
-        d, w = mo.directions()
-        F, Fr = m.far(x, d, 0, self.spec['order'], threads), ref.far(d)
-        far = se.far_error(F, Fr, w)
-        pts = self.probes()
+    def exact(self):
+        """Series values of run: far field on mo.directions(), probes where the series is converged, E there.  They do
+        not depend on the mesh, p or the equation."""
+        ref, pts = self.reference(), self.probes()
         pts = pts[ref.tail(pts) <= se.TAIL]              # a source in a thin layer: no converged series there
-        Er = ref.fields(pts)[0]
+        return ref.far(mo.directions()[0]), pts, ref.fields(pts)[0]
+
+    def run(self, threads=0, exact=None):
+        """Errors of the far field (relative L2 over the sphere) and of E at the probes (max over max); exact: result
+        of exact() for equal layers, media and sources (None: computed here; not in the times)."""
+        Fr, pts, Er = exact or self.exact()
+        m, x, t = self.last = self.solve(threads)            # kept for a report
+        t0 = time.perf_counter()
+        d, w = mo.directions()
+        far = se.far_error(m.far(x, d, 0, self.spec['order'], threads), Fr, w)
         E = self.fields(m, x, pts, threads)
         near = np.abs(E - Er).max()/np.abs(Er).max() if len(pts) else np.nan
-        return dict(geo=self.spec['geo'], p=self.spec['p'], core=self.core or '-', form=self.spec['form'],
-                    N=m.N, far=far, near=float(near), **{k: round(v, 2) for k, v in t.items()})
+        return dict(geo=self.spec['geo'], p=self.spec['p'], core=self.core or '-',
+                    form=self.spec['form'] if self.core else '-', N=m.N, far=far, near=float(near),
+                    times=dict(t, post=time.perf_counter() - t0))
 
 
 def mesh(spec, png):
@@ -189,9 +203,8 @@ def mesh(spec, png):
 
 def document(R, ls, res):
     """Report of the runs res; figures of the last one, ls."""
-    import wizard as wz
     m, x, _ = ls.last
-    r, v = res[-1], wz.views(ls, m, x, 61, threads=R.threads)
+    r, v = res[-1], lp.views(ls, m, x, 61, threads=R.threads)
     for k, val in (('far-field error', f"{r['far']:.1e}"), ('near-field error', f"{r['near']:.1e}"),
                    ('$k_0 r_1$', f'{ls.k0*ls.radii[0]:.3g}'), ('unknowns', r['N'])):
         R.key(k, val)
@@ -210,14 +223,14 @@ def document(R, ls, res):
         fig = R.canvas(7, h)
         if name == 'line':
             v['E'][:, np.any([abs(abs(v['u']) - q) < 0.03*q for q in ls.radii], 0)] = np.nan
-        wz.plot(fig, v, name)
+        lp.plot(fig, v, name)
         R.figure(fig, cap)
-    R.runtime([(f"{q['geo']} p{q['p']} {q['form']}, N {q['N']}", q['N'], {s: q[s] for s in ('fill', 'rhs', 'solve')})
-               for q in res])
+    R.runtime([(f"{q['geo']} p{q['p']} {q['form']}, N {q['N']}", q['N'], q['times']) for q in res])
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = cli.parser(__doc__, 'layered')
+    ap.set_defaults(order=None)                          # None: order of the spec
     ap.add_argument('--spec', help='JSON file with the spec (default: the built-in case)')
     ap.add_argument('--geo', help='flat, curved or both: flat,curved')
     ap.add_argument('--p', help='RT degree(s), e.g. 1,2')
@@ -226,15 +239,8 @@ def main(argv=None):
     ap.add_argument('--n', type=float, help='gmsh: elements per wavelength')
     ap.add_argument('--form', help='core equation(s): EFIE,MFIE,CFIE')
     ap.add_argument('--core', help='innermost layer: pec, pmc or a dielectric eps (e.g. 4)')
-    ap.add_argument('--order', type=int, help='0 frozen, -1 fast')
-    ap.add_argument('--threads', type=int, default=0, help='engine and solve threads (0: all)')
-    ap.add_argument('--max-far', type=float, help='exit 1 when a far-field error exceeds this')
-    ap.add_argument('--json', action='store_true', help='one JSON line per run')
     ap.add_argument('--mesh', help='write the mesh view of the first case to this PNG and stop')
-    rp.option(ap, 'layered', phase=True)
     a = ap.parse_args(argv)
-    R = None if a.mesh else rp.start(a.report, 'layered', 'Layered sphere against the exact series', argv, a.threads,
-                                     phase=a.phase)
     spec = dict(DEFAULT)
     if a.spec:
         with open(a.spec) as f:
@@ -252,11 +258,9 @@ def main(argv=None):
         mesh(dict(spec, geo=(a.geo or spec['geo']).split(',')[0], p=int((a.p or str(spec['p'])).split(',')[0]),
                   layers=[dict(x, level=int(lv)) if lv else x for x in spec['layers']]), a.mesh)
         return 0
-    bad, res = False, []
-    if not a.json:
-        print(en.thread_note(a.threads))
-        print('| geo | p | core | form | N | far err | near err | fill s | rhs s | solve s |\n'
-              '|---|---|---|---|---|---|---|---|---|---|')
+    R = cli.start(a, argv, 'layered', 'Layered sphere against the exact series')
+    res, exact = [], None
+    cli.header(('geo', 'p', 'core', 'form', 'N', 'far err', 'near err', 'fill s', 'rhs s', 'solve s'))
     for g in (a.geo or spec['geo']).split(','):
         for p in map(int, (a.p or str(spec['p'])).split(',')):
             for lv in (a.levels.split(',') if a.levels else [None]):
@@ -265,18 +269,15 @@ def main(argv=None):
                     if lv is not None:
                         s['layers'] = [dict(x, level=int(lv)) for x in spec['layers']]
                     ls = LayeredSphere(s)
-                    r = ls.run(a.threads)
+                    exact = exact or ls.exact()              # one series for all runs
+                    r = ls.run(a.threads, exact)
                     res.append(r)
-                    bad = bad or (a.max_far is not None and r['far'] > a.max_far)
-                    if a.json:
-                        print(json.dumps(r), flush=True)
-                    else:
-                        print(f"| {r['geo']} | {p} | {r['core']} | {form} | {r['N']} | {r['far']:.2e} | {r['near']:.2e}"
-                              f" | {r['fill']} | {r['rhs']} | {r['solve']} |", flush=True)
+                    cli.row((g, p, r['core'], r['form'], r['N'], f"{r['far']:.2e}", f"{r['near']:.2e}",
+                             *(f"{r['times'][s]:.2f}" for s in ('fill', 'rhs', 'solve'))))
     if R:
         document(R, ls, res)
         R.write()
-    return int(bad)
+    return cli.finish(a, 'layered', argv, res, ('geo', 'p', 'core', 'form', 'N', 'far', 'near', 'times'))
 
 
 if __name__ == '__main__':

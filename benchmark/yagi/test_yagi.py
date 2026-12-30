@@ -5,17 +5,20 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
     import gmsh  # noqa: F401
-    import yagi as ya
-except ImportError:                          # pragma: no cover
+    import scipy  # noqa: F401
+except (ImportError, OSError):               # pragma: no cover
     print('yagi: needs gmsh and SciPy, skipped')
     sys.exit(77)
 import wire as wi
+import yagi as ya
+import once  # after yagi: it adds mom_core to the path
 
 
 class Wire(unittest.TestCase):
@@ -24,10 +27,10 @@ class Wire(unittest.TestCase):
         W = wi.Wires([0.5, 0.47], [0.0, 0.2], 0.0025, 10)
         Z = W.z()
         self.assertLess(np.abs(Z - Z.T).max(), 1e-13*np.abs(Z).max())
+        with mock.patch.object(wi, 'CHUNK', 7):
+            self.assertLess(np.abs(W.z() - Z).max(), 1e-14*np.abs(Z).max())
         z = np.linspace(-0.25, 0.25, 8001)
         zm, dz = (z[1:] + z[:-1])/2, z[1] - z[0]
-        R = np.sqrt((zm[:, None] - zm[None])**2 + W.a**2)
-        G = np.exp(2j*np.pi*R)/(4*np.pi*R)
 
         def tri(n):
             z0, z1 = W.z0[2*n], W.z1[2*n]
@@ -37,7 +40,11 @@ class Wire(unittest.TestCase):
             return f, d
         for m, n in ((4, 4), (4, 5), (4, 7)):
             (fm, dm), (fn, dn) = tri(m), tri(n)
-            ref = -2j*np.pi*wi.ETA0*(((np.outer(fm, fn) - np.outer(dm, dn)/(2*np.pi)**2)*G).sum()*dz*dz)
+            i, j = np.flatnonzero(fm), np.flatnonzero(fn)                  # the supports: zero outside
+            R = np.sqrt((zm[i, None] - zm[None, j])**2 + W.a**2)
+            G = np.exp(2j*np.pi*R)/(4*np.pi*R)
+            ff = np.outer(fm[i], fn[j]) - np.outer(dm[i], dn[j])/(2*np.pi)**2
+            ref = -2j*np.pi*wi.ETA0*(ff*G).sum()*dz*dz
             self.assertLess(abs(Z[m, n]/ref - 1), 2e-4, (m, n))
 
     def test_dipole(self):
@@ -65,18 +72,18 @@ class Wire(unittest.TestCase):
 class Yagi(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.r = ya.run(160, ref=True, threads=0)
+        once.share(cls, ya)
+        cls.r = ya.run(160)
 
     def test_checks(self):
-        """Lossless power balance (1e-10), reciprocity (1e-10), thin-wire reference (Z21 3 %, R_in 5 %,
-        gain 0.2 dB, F/B 1 dB)."""
-        r, w = self.r, self.r['wire']
+        """Six gates of yagi.checks (thin-wire reference); lossless power balance (1e-10);
+        S11 in dB: 1 - |S11|^2 = 4 z0 R/|Z_in + z0|^2."""
+        r, rows = self.r, ya.checks(self.r)
+        self.assertEqual(len(rows), 6)
+        for name, v, lim in rows:
+            self.assertLess(v, lim, name)
         self.assertLess(abs(r['power'] - 1), 1e-10)
-        self.assertLess(r['recip'], 1e-10)
-        self.assertLess(abs(r['z21']/w['z21'] - 1), 3e-2)
-        self.assertLess(abs(r['zin'].real/w['zin'].real - 1), 5e-2)
-        self.assertLess(abs(r['g_end'] - w['g_end']), 0.2)
-        self.assertLess(abs(r['fb'] - w['fb']), 1.0)
+        self.assertAlmostEqual(1 - 10**(r['s11']/10), 200*r['zin'].real/abs(r['zin'] + 50)**2, 12)
         self.assertGreater(r['fb'], 10)                                    # a working reflector
 
     def test_load(self):
@@ -108,6 +115,24 @@ class Yagi(unittest.TestCase):
         self.assertLess(abs(v[np.argmin(abs(z))]*self.r['zin'] - 1), 1e-6)
         self.assertLess(max(abs(v[[0, -1]]).max()/abs(v).max() for _, v in c), 0.3)
 
+    def test_port_data(self):
+        """gain False: the same port data, no far field.  case leaves no folder behind."""
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(tempfile, 'tempdir', d):
+            run = ya.run.__wrapped__                                       # not the shared run
+            a, b = run(40), run(40, ref=False, gain=False)
+            self.assertEqual(os.listdir(d), [])
+        self.assertEqual((a['zin'], a['recip']), (b['zin'], b['recip']))
+        self.assertEqual(set(a) - set(b), {'phi', 'gain', 'g_end', 'fb', 'power', 'wire'})
+
+    @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'needs matplotlib')
+    def test_zin_sweep(self):
+        """fig_zin: no second run of a mesh and frequency that it has, no far field."""
+        import plots
+        with mock.patch.object(ya, 'run', return_value=dict(self.r, n=40)) as run:
+            plots.fig_zin((40, 160), (0.95, 1.0), self.r)
+        self.assertEqual([(c.args[0], round(c.kwargs['k']/ya.K, 12), c.kwargs['gain']) for c in run.call_args_list],
+                         [(40, 1.0, False), (160, 0.95, False)])
+
     @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'needs matplotlib')
     def test_plots(self):
         import plots
@@ -119,7 +144,7 @@ class Yagi(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'needs matplotlib')
     def test_report(self):
         """--report: values, checks and all figures in the LaTeX source, also with a radome (3D view)."""
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ya, 'NEAR', 21):
             for name, args in (('a', ['--n', '80,160']), ('b', ['--n', '40', '--radome', '1.5'])):
                 self.assertEqual(ya.main([*args, '--report', os.path.join(d, name)]), 0)
                 with open(os.path.join(d, name + '_tex', 'report.tex')) as f:
@@ -129,7 +154,7 @@ class Yagi(unittest.TestCase):
             self.assertIn('radome eps 1.5', s)
 
     def test_cli(self):
-        """--check: exit 0 at n 160, 1 when a row is above its limit; --json holds Z_in of
+        """--check: exit 0 at n 160, 1 when one of the runs is above its limit; --json holds Z_in of
         each --n; --png writes the figure."""
         with tempfile.TemporaryDirectory() as d:
             f, png = os.path.join(d, 'y.json'), os.path.join(d, 'y.png')
@@ -138,16 +163,12 @@ class Yagi(unittest.TestCase):
                 args += ['--png', png]
             self.assertEqual(ya.main(args), 0)
             with open(f) as h:
-                q, = json.load(h)
+                q, = json.load(h)['runs']
             self.assertLess(abs(complex(*q['zin']) - self.r['zin']), 1e-9)
             if '--png' in args:
                 self.assertGreater(os.path.getsize(png), 10000)
-            keep = ya.checks
-            try:
-                ya.checks = lambda r: [('P_rad/P_in - 1', 1.0, 0.0)]
+            with mock.patch.object(ya, 'checks', lambda r: [('P_rad/P_in - 1', float(r['n'] == 40), 0.5)]):
                 self.assertEqual(ya.main(['--n', '40,60', '--check']), 1)
-            finally:
-                ya.checks = keep
 
 
 if __name__ == '__main__':

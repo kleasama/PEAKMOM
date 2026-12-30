@@ -1,17 +1,20 @@
 """Handbook figures: orthographic drawing of the curved triangles as SVG or TikZ.  No plot library.
 
-python3 curved/figure.py [sphere <level> | pifa <size>] [out.svg|out.tex] [flat]      default: sphere 1 mesh.svg
+python3 curved/figure.py [sphere <level> | pifa <size>] [out.svg|out.tex] [flat]
 """
+import argparse
 import os
 import pathlib
 import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'mom_core'))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, os.pardir, 'mom_core'))
+from geometry import CORNERS, sphere_mesh
 
+OUT = os.path.join(os.path.dirname(HERE), 'reports', 'mesh.svg')
 EDGE = np.linspace(0, 1, 9)[:, None]
-CORNERS = np.array([[0, 0], [1, 0], [0, 1.0]])
 
 
 def project(x, az=-55.0, el=28.0):
@@ -71,7 +74,8 @@ def tikz(mesh, path, az=-55.0, el=28.0, width=11.0, cull=False, mark=None):
 
 
 def plot(path, x, curves, xlabel, ylabel, size=(120, 62), every=1):
-    """Write line curves as a pgfplots axis.  curves: (label, y, pgfplots style); size in mm."""
+    """Write line curves as a pgfplots axis (docs/fig: cv_rcs, cv_rcs_err, cv_coated).
+    curves: (label, y, pgfplots style); size in mm."""
     out = ['\\begin{tikzpicture}',
            f'\\begin{{axis}}[width={size[0]}mm,height={size[1]}mm,xmin={x[0]:g},xmax={x[-1]:g},xlabel={{{xlabel}}},'
            f'ylabel={{{ylabel}}},grid=major,grid style={{gray!25}},tick label style={{font=\\scriptsize}},'
@@ -85,16 +89,22 @@ def plot(path, x, curves, xlabel, ylabel, size=(120, 62), every=1):
 
 
 def main(argv):
-    flat = 'flat' in argv
-    kind, size, path = ([a for a in argv if a != 'flat'] + ['sphere', '1', 'mesh.svg'][len(argv) - flat:])[:3]
-    if kind == 'sphere':
-        from geometry import sphere_mesh
-        mesh, mark = sphere_mesh(int(size), not flat), None
+    """Write one drawing; returns its number of triangles."""
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0],
+                                 usage='figure.py [sphere <level> | pifa <size>] [out.svg|out.tex] [flat]')
+    ap.add_argument('kind', nargs='?', choices=('sphere', 'pifa'), default='sphere')
+    ap.add_argument('size', nargs='?', default='1', help='icosphere level or PIFA mesh size (default 1)')
+    ap.add_argument('path', nargs='?', default=OUT, help='.svg or .tex file (default reports/mesh.svg)')
+    a, curved = ap.parse_args([w for w in argv if w != 'flat']), 'flat' not in argv
+    if a.kind == 'sphere':
+        mesh, mark = sphere_mesh(int(a.size), curved), None
     else:
         import pifa
-        mesh, _, tri = pifa.build(float(size), not flat)
+        mesh, _, tri = pifa.build(float(a.size), curved)
         mark = tri[:, :, 2].max(1) > 0                          # plate, short wall, feed strip
-    (tikz if path.endswith('.tex') else svg)(mesh, path, cull=kind == 'sphere', mark=mark)
+    os.makedirs(os.path.dirname(os.path.abspath(a.path)), exist_ok=True)
+    (tikz if a.path.endswith('.tex') else svg)(mesh, a.path, cull=a.kind == 'sphere', mark=mark)
+    print(a.path)
     return mesh.nt
 
 

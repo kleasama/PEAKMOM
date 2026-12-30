@@ -1,10 +1,10 @@
 ! Geometric and electrical extremes: thin triangles (cap, needle and sliver of height 1e-3
 ! to 1e-9 over a unit base) in far, near, common-vertex and common-edge pairs against the
 ! point potentials integrated over them, the degeneracy limit 2A = 1e-12 d^2, a copy
-! 1e-9 diam off against the self pair and the jump of
-! the double layer, the self pair at |k| diam 1e6 and 9.9e7 against its high-frequency
-! expansion, a near pair 1.9e-5 diam apart against a graded reference and the Taylor
-! t-moments of touching pairs (real k) against the recurrence (k + 1e-13 i k).  Runs the
+! 1e-9 diam off against the self pair and the jump of the double layer, the self pair at
+! |k| diam 1e6 and 9.9e7 against its high-frequency expansion, a near pair 1.9e-5 diam
+! apart against a graded reference, the Taylor t-moments of touching pairs (real k)
+! against the recurrence (k + 1e-13 i k) and touching pairs at small lossy k.  Runs the
 ! checks named on the command line.
 
 program test_extremes
@@ -14,8 +14,8 @@ program test_extremes
   use pm_geom, only: tri_normal
   use pm_quadrature, only: pm_gauss_1d
   use pm_moments, only: pm_mom_point
-  use test_common, only: bound, vt, check, rel, tri, moments, opts, run_checks, partner, &
-       area, mass
+  use test_common, only: check, check_lt, check_eq, bound, vt, rel, tri, moments, opts, &
+       run_checks, partner, area, mass, cls
 
   implicit none
 
@@ -37,6 +37,9 @@ contains
 ! Parameters
     character(len=*), intent(in) :: name
 
+! Local variables
+    integer :: i
+
     select case (name)
     case ('thin_cap', 'thin_needle', 'thin_sliver')
       call thin(name(6:))
@@ -51,6 +54,10 @@ contains
       call near_cap()
     case ('taylor_paths')
       call taylor_paths()
+    case ('low_lossy')
+      do i = 1, 3
+        call low_lossy(trim(cls(i)))
+      end do
     case default
       call check(.false., 'unknown check '//name)
     end select
@@ -80,28 +87,23 @@ contains
          0.5_dp, -0.2_dp, -0.7_dp, 0.4_dp, 0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, &
          0.0_dp, 0.4_dp, -0.2_dp, 0.8_dp], [9, 4])
     complex(dp) :: a(10, 10, 8), b(10, 10, 8), r(3, 3)
-    real(dp) :: t(9), x, e
-    integer :: i, j, l, st(2)
-    logical :: ok
+    real(dp) :: t(9), x, e(2, 3)
+    integer :: i, j, st(2, 3)
 
     x = merge(0.5_dp, merge(1.0_dp, 0.3_dp, kind.eq.'needle'), kind.eq.'cap')
     do i = 1, size(cls)
-      ok = .true.
       do j = 1, 3
         t = [0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.0_dp, x, 10.0_dp**(-3*j), 0.0_dp]
         a = 1
         b = 2
-        call moments(t, sv(:, i), 1, (2.4_dp, 0.0_dp), 1, 0, a, st(1))
-        call moments(sv(:, i), t, 1, (2.4_dp, 0.0_dp), 1, 0, b, st(2))
+        call moments(t, sv(:, i), 1, (2.4_dp, 0.0_dp), 1, 0, a, st(1, j))
+        call moments(sv(:, i), t, 1, (2.4_dp, 0.0_dp), 1, 0, b, st(2, j))
         r = truth(t, sv(:, i))
-        do l = 1, 2
-          e = maxval(abs(merge(a(1:3, 1:3, 1), transpose(b(1:3, 1:3, 1)), l.eq.1) - r))/ &
-               maxval(abs(r))
-          ok = ok .and. st(l).eq.0 .and. e.le.bound
-        end do
+        e(1, j) = rel([a(1:3, 1:3, 1)], [r])
+        e(2, j) = rel([transpose(b(1:3, 1:3, 1))], [r])
       end do
-      call check(ok, kind//' of height 1e-3 to 1e-9, '//trim(cls(i))//' pair: A '// &
-           'against the point potentials over the '//kind)
+      call check_lt([e], bound, kind//' of height 1e-3 to 1e-9, '//trim(cls(i))// &
+           ' pair: A against the point potentials over the '//kind, sum(st))
     end do
 
 ! Finished
@@ -174,11 +176,11 @@ contains
         call moments(t, merge(t, t + 3, j.eq.1), 1, (2.4_dp, 0.0_dp), 1, 0, &
              a(:, :, :, j), st(j, i))
       end do
-      if (i.eq.1) ok = all(st(:, 1).eq.0) .and. &
-           all(abs(a(1:3, 1:3, 1, :)).lt.huge(1.0_dp)) .and. &
+      if (i.eq.1) ok = all(abs(a(1:3, 1:3, 1, :)).lt.huge(1.0_dp)) .and. &
            all(a(1:3, 1:3, 1, 1)%re.gt.0)
     end do
-    call check(ok .and. all(st(:, 2).eq.4), 'cap of 2A = 1.01e-12 d^2 evaluated, of '// &
+    call check(ok, 'cap of 2A = 1.01e-12 d^2: A finite, self diagonal positive')
+    call check_eq([st], [0, 0, 4, 4], 'cap of 2A = 1.01e-12 d^2 evaluated, of '// &
          '0.99e-12 d^2 degenerate')
 
 ! Finished
@@ -197,9 +199,8 @@ contains
 ! Local variables
     integer, parameter :: lo(3) = [1, 2, 6], hi(3) = [1, 4, 8]
     complex(dp) :: x(10, 10, 8, -1:1)
-    real(dp) :: v(3, 3), n(3), m(3, 3), e
+    real(dp) :: v(3, 3), n(3), m(3, 3), e(0:3, -1:1)
     integer :: j, f, st(-1:1)
-    logical :: ok
 
     v = tri(vt)
     n = 1.0e-9_dp*maxval(norm2(v - cshift(v, 1, 2), dim=1))*tri_normal(v)
@@ -208,16 +209,14 @@ contains
       x(:, :, :, j) = j + 2
       call moments(vt, vt + j*[n, n, n], 1, (2.4_dp, 0.0_dp), 15, 0, x(:, :, :, j), st(j))
     end do
-    ok = all(st.eq.0)
     do j = -1, 1, 2
-      e = maxval(abs(x(1:3, 1:3, 5, j) + j*m/2))/maxval(m/2)
+      e(0, j) = maxval(abs(x(1:3, 1:3, 5, j) + j*m/2))/maxval(m/2)
       do f = 1, 3
-        e = max(e, rel([x(1:3, 1:3, lo(f):hi(f), j)], [x(1:3, 1:3, lo(f):hi(f), 0)]))
+        e(f, j) = rel([x(1:3, 1:3, lo(f):hi(f), j)], [x(1:3, 1:3, lo(f):hi(f), 0)])
       end do
-      ok = ok .and. e.le.bound
     end do
-    call check(ok, 'copy 1e-9 diam above and below: A, B and D of the self pair, C '// &
-         'of the jump -M/2 and M/2')
+    call check_lt([e(:, -1), e(:, 1)], bound, 'copy 1e-9 diam above and below: A, B '// &
+         'and D of the self pair, C of the jump -M/2 and M/2', sum(st))
 
 ! Finished
     return
@@ -253,9 +252,9 @@ contains
     call moments(vt, vt, 1, cmplx(k, 0.0_dp, dp), 1, 0, a, st)
     e = maxval(abs(a(1:3, 1:3, 1) - ((0, 1)*m/(2*k) + b/(pi4/2*k**2))))/ &
          maxval(abs(a(1:3, 1:3, 1)))
-    call check(st.eq.0 .and. e.le.bound + 10/kd**2, 'self pair at |k| diam '// &
-         trim(merge('1e6  ', '9.9e7', kd.lt.1.0e7_dp))//': A against i M/(2k) + '// &
-         'E/(2 pi k^2)')
+    call check_lt(e, bound + 10/kd**2, 'self pair at |k| diam '// &
+         trim(merge('1e6  ', '9.9e7', kd.lt.1.0e7_dp))// &
+         ': A against i M/(2k) + E/(2 pi k^2)', st)
 
 ! Finished
     return
@@ -292,8 +291,8 @@ contains
         end do
       end do
     end do
-    call check(ok .and. e.le.1.0e-10_dp, 'touching pairs, orders 1-3: Taylor '// &
-         't-moments within 1e-10 of the recurrence')
+    call check_lt(e, 1.0e-10_dp, 'touching pairs, orders 1-3: Taylor t-moments '// &
+         'within 1e-10 of the recurrence', also=ok)
 
 ! Finished
     return
@@ -379,14 +378,48 @@ contains
     call moments(t, s, 1, kc, 8, 0, x, st)
     call moments(t, s, 1, kc, 4, 0, y, st2)
     r = cmplx(ref(1, :, :, :), ref(2, :, :, :), dp)
-    call check(st.eq.0 .and. rel([x(1:3, 1:3, 6:8)], [r]).le.cap_bound, &
-         'near pair 1.9e-5 diam apart: D against the reference')
-    call check(st2.eq.0 .and. rel([y(1:3, 1:3, 5)], &
-         [cmplx(rc(1, :, :), rc(2, :, :), dp)]).le.bound, &
-         'near pair 1.9e-5 diam apart: C against the reference')
+    call check_lt(rel([x(1:3, 1:3, 6:8)], [r]), cap_bound, &
+         'near pair 1.9e-5 diam apart: D against the reference', st)
+    call check_lt(rel([y(1:3, 1:3, 5)], [cmplx(rc(1, :, :), rc(2, :, :), dp)]), bound, &
+         'near pair 1.9e-5 diam apart: C against the reference', st2)
 
 ! Finished
     return
   end subroutine near_cap
+
+
+!=========================================================================================
+! Touching pair c of vt, |k| = 1e-3 to 1e-9 with loss: at order 1, A(k) - A(0) is
+! ik |T| |T'|/(36 pi) and C(k) = C(0), both to k^2.  The recurrence of the strips grows
+! past its limit there and is scaled down.
+
+  subroutine low_lossy(c)
+    implicit none
+
+! Parameters
+    character(len=*), intent(in) :: c
+
+! Local variables
+    complex(dp) :: x(10, 10, 8), y(10, 10, 8), k
+    real(dp) :: v(9), sc, e
+    integer :: st, st2, i
+
+    v = partner(c)
+    call moments(vt, v, 1, (0.0_dp, 0.0_dp), 5, 0, y, st)
+    sc = maxval(abs(y(1:3, 1:3, 1)))
+    e = 0
+    do i = 3, 9, 2
+      k = 10.0_dp**(-i)*(0.8_dp, 0.6_dp)
+      call moments(vt, v, 1, k, 5, 0, x, st2)
+      st = st + st2
+      e = max(e, maxval(abs(x(1:3, 1:3, 1) - y(1:3, 1:3, 1) - (0.0_dp, 1.0_dp)*k* &
+           area(vt)*area(v)/(9*pi4))), maxval(abs(x(1:3, 1:3, 5) - y(1:3, 1:3, 5))))
+    end do
+    call check_lt(e, 1.0e-6_dp*sc, c//' pair, small lossy k: A and C the static '// &
+         'moments and the term in k', st)
+
+! Finished
+    return
+  end subroutine low_lossy
 
 end program test_extremes

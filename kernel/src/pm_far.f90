@@ -1,12 +1,11 @@
-! Far-pair moments A, C (triangle x triangle), B (edge x triangle): symmetric triangle
-! rules, a-priori degree model, libm-free exp(ikr) over strips.
+! Far-pair moments A, C, G (triangle x triangle), B (edge x triangle): symmetric triangle
+! rules of the degree given, libm-free exp(ikr) over strips (handbook sec:far).
 
 module pm_far
 ! Constants
-  use, intrinsic :: iso_c_binding, only: c_intptr_t, c_loc
-  use, intrinsic :: iso_fortran_env, only: int64
-  use pm_kinds, only: dp, pi4, two_over_pi, pio2_hi, pio2_lo, inv_ln2, ln2_hi, ln2_lo
+  use pm_kinds, only: dp, pi4
 ! Interfaces
+  use pm_fmath, only: pm_eik
   use pm_shapes, only: pm_max_shapes
   use pm_quadrature, only: pm_tri_max_degree, pm_tri_index, pm_gauss_1d
   use pm_tables, only: tri_start, pm_tri_b, far_ng, far_nw1, far_nw2, far_nw3, far_ne1, &
@@ -21,16 +20,14 @@ module pm_far
 ! Public entities.
   public :: pm_far_tri
   public :: pm_far_edge
-  public :: pm_eik
 
 ! Constant definitions
-! Max Gauss points per edge direction, max rule degree, max triangle-rule points,
-! observation points per exp(ikR) strip.
+! Max Gauss points per edge direction, max rule degree, max triangle-rule points (degree
+! 40), observation points per strip (A alone).
   integer, parameter :: max_gauss = far_ng
   integer, parameter :: pm_far_maxdeg = pm_tri_max_degree
   integer, parameter :: max_points = 294
   integer, parameter :: strip_len = 32
-! Weighted shapes of triangle and edge rules: far_nw<p>, far_ne<p> (pm_tables).
 
 contains
 
@@ -38,9 +35,7 @@ contains
 ! A_ij = int_T N_i int_T' g N_j, C_ij = int_T N_i int_T' dg/dn' N_j, with want_g
 ! G_ij = int_T N_i int_T' grad g N_j; T = pt, T' = ps, degree-deg rule on both; a, c
 ! (m, m), g (3, m, m).  grad g = (x - y) F, dg/dn' = (y - x).n' F,
-! F = (ikR - 1) exp(ikR)/(4 pi R^3).  Core per order (far_core3, 6, 10).  Strips
-! start 32-byte aligned in w: 16-byte stack (Win64) would split vector accesses over
-! cache lines.
+! F = (ikR - 1) exp(ikR)/(4 pi R^3).  Core per order (far_core3, 6, 10).
 
   pure subroutine pm_far_tri(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     implicit none
@@ -52,23 +47,13 @@ contains
     logical, value :: want_a, want_c, want_g
     complex(dp), intent(inout), contiguous :: a(:, :), c(:, :), g(:, :, :)
 
-! Local variables
-    real(dp), target :: w(strip_len*(5 + 10*((p + 1)*(p + 2)/2)) + 3)
-    integer :: o(8)
-
-    o(1) = 1 + int(iand(ishft(-transfer(c_loc(w), 0_c_intptr_t), -3), 3_c_intptr_t))
-    o(2:6) = o(1) + strip_len*[1, 2, 3, 4, 5]
-    o(7:8) = o(6) + strip_len*((p + 1)*(p + 2))*[1, 2]
     select case (p)
     case (1)
-      call far_core3(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
-           w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
+      call far_core3(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     case (2)
-      call far_core6(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
-           w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
+      call far_core6(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     case default
-      call far_core10(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, w(o(1)), &
-           w(o(2)), w(o(3)), w(o(4)), w(o(5)), w(o(6)), w(o(7)), w(o(8)))
+      call far_core10(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     end select
 
 ! Finished
@@ -77,45 +62,75 @@ contains
 
 
 !=========================================================================================
-! pm_far_tri, order 1 (3 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
+! pm_far_tri, order 1 (3 shapes).
 
-  pure subroutine far_core3(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
-       er, ei, gr, gi, ha, hc, hy)
+  pure subroutine far_core3(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     implicit none
 
 ! Constant definitions
-    integer, parameter :: m = 3
+    integer, parameter :: m = 3, mp = 4
 
     include 'pm_far_core.inc'
   end subroutine far_core3
 
 
 !=========================================================================================
-! pm_far_tri, order 2 (6 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
+! pm_far_tri, order 2 (6 shapes).
 
-  pure subroutine far_core6(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
-       er, ei, gr, gi, ha, hc, hy)
+  pure subroutine far_core6(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     implicit none
 
 ! Constant definitions
-    integer, parameter :: m = 6
+    integer, parameter :: m = 6, mp = 8
 
     include 'pm_far_core.inc'
   end subroutine far_core6
 
 
 !=========================================================================================
-! pm_far_tri, order 3 (10 shapes); strip workspaces r, er, ei, gr, gi, ha, hc, hy.
+! pm_far_tri, order 3 (10 shapes).
 
-  pure subroutine far_core10(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g, r, &
-       er, ei, gr, gi, ha, hc, hy)
+  pure subroutine far_core10(pt, ps, p, k, deg, want_a, want_c, want_g, a, c, g)
     implicit none
 
 ! Constant definitions
-    integer, parameter :: m = 10
+    integer, parameter :: m = 10, mp = 12
 
     include 'pm_far_core.inc'
   end subroutine far_core10
+
+
+!=========================================================================================
+! gr + i gi = exp(ikR) on entry, exp(ikR)/R on return; fr + i fi = 4 pi F; r = R.
+
+  pure subroutine far_kernel(kr, ki, n, r, gr, gi, fr, fi)
+    implicit none
+
+! Parameters
+    real(dp), value :: kr, ki
+    integer, value :: n
+    real(dp), intent(in) :: r(n)
+    real(dp), intent(inout) :: gr(n), gi(n)
+    real(dp), intent(out) :: fr(n), fi(n)
+
+! Local variables
+    real(dp) :: t, u, v
+    integer :: i
+
+    ! vec
+    do i = 1, n
+      t = 1/r(i)
+      u = gr(i)
+      v = gi(i)
+      gr(i) = u*t
+      gi(i) = v*t
+      fr(i) = ((-ki*u - kr*v) - gr(i))*t*t
+      fi(i) = ((kr*u - ki*v) - gi(i))*t*t
+    end do
+
+! Finished
+    return
+  end subroutine far_kernel
 
 
 !=========================================================================================
@@ -225,86 +240,5 @@ contains
 ! Finished
     return
   end subroutine far_setup
-
-
-!=========================================================================================
-! er + i ei = exp(ikr), r(1:n): Taylor after reducing Re(k) r mod pi/2, -Im(k) r mod
-! ln 2; libm-free so loops vectorise.  exp if |k| r > 1e8 or |Im k| r > 440.
-
-  pure subroutine pm_eik(k, r, n, er, ei)
-    implicit none
-
-! Parameters
-    complex(dp), value :: k
-    integer, value :: n
-    real(dp), intent(in) :: r(n)
-    real(dp), intent(out) :: er(n), ei(n)
-
-! Local variables
-    complex(dp) :: z
-    real(dp) :: kr, ki, t, u, u2, sn, cs, e, rmax
-    integer :: i, q
-
-    kr = real(k, dp)
-    ki = aimag(k)
-    if (n.lt.1) return
-    rmax = 0
-    ! vec
-    do i = 1, n
-      rmax = max(rmax, abs(r(i)))
-    end do
-    if ((kr*kr + ki*ki)*(rmax*rmax).gt.1.0e16_dp .or. abs(ki)*rmax.gt.440) then
-      do i = 1, n
-        z = exp(cmplx(-ki*r(i), kr*r(i), dp))
-        er(i) = real(z, dp)
-        ei(i) = aimag(z)
-      end do
-      return
-    end if
-
-    ! cos t + i sin t, t = Re(k) r, from u = t - q pi/2 and quadrant q.
-    if (abs(kr).gt.0) then
-      ! vec
-      do i = 1, n
-        t = kr*r(i)
-        q = int(t*two_over_pi + sign(0.5_dp, t))
-        u = (t - q*pio2_hi) - q*pio2_lo
-        u2 = u*u
-        sn = u*(1 + u2*(-1/6.0_dp + u2*(1/120.0_dp + u2*(-1/5040.0_dp + &
-             u2*(1/362880.0_dp + u2*(-1/39916800.0_dp + u2*(1/6227020800.0_dp + &
-             u2*(-1/1307674368000.0_dp + u2*(1/355687428096000.0_dp)))))))))
-        cs = 1 + u2*(-0.5_dp + u2*(1/24.0_dp + u2*(-1/720.0_dp + u2*(1/40320.0_dp + &
-             u2*(-1/3628800.0_dp + u2*(1/479001600.0_dp + u2*(-1/87178291200.0_dp + &
-             u2*(1/20922789888000.0_dp))))))))
-        t = merge(cs, sn, iand(q, 1).eq.1)
-        u = merge(-sn, cs, iand(q, 1).eq.1)
-        ei(i) = merge(-t, t, iand(q, 2).eq.2)
-        er(i) = merge(-u, u, iand(q, 2).eq.2)
-      end do
-    else
-      er = 1
-      ei = 0
-    end if
-
-    ! Scale by exp(t) = exp(u) 2^q, t = -Im(k) r, u = t - q ln 2 (2^q bitwise).
-    if (abs(ki).gt.0) then
-      ! vec
-      do i = 1, n
-        t = -ki*r(i)
-        q = int(t*inv_ln2 + sign(0.5_dp, t))
-        u = (t - q*ln2_hi) - q*ln2_lo
-        e = 1 + u*(1 + u*(0.5_dp + u*(1/6.0_dp + u*(1/24.0_dp + u*(1/120.0_dp + &
-             u*(1/720.0_dp + u*(1/5040.0_dp + u*(1/40320.0_dp + u*(1/362880.0_dp + &
-             u*(1/3628800.0_dp + u*(1/39916800.0_dp + u*(1/479001600.0_dp + &
-             u*(1/6227020800.0_dp)))))))))))))
-        e = e*transfer(ishft(int(q + 1023, int64), 52), 1.0_dp)
-        er(i) = e*er(i)
-        ei(i) = e*ei(i)
-      end do
-    end if
-
-! Finished
-    return
-  end subroutine pm_eik
 
 end module pm_far

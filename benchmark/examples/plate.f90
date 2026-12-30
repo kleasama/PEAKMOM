@@ -1,6 +1,7 @@
 ! PEAKMOM tutorial: bistatic RCS of a 1 x 1 wavelength PEC plate, RWG Galerkin EFIE.
-! Build: gfortran -I<prefix>/include plate.f90 -L<prefix>/lib -lpeakmom (or CMakeLists.txt).
-! Prints sigma( 0 deg) = 10.229 dB.  e^{-iwt}.
+! Build: gfortran -I<prefix>/include plate.f90 -L<prefix>/lib -lpeakmom -Wl,-rpath,<prefix>/lib
+!        (or CMakeLists.txt).
+! Prints 3 lines; the first: sigma( 0 deg) =  10.2295 dB.  e^{-iwt}.
 
 program plate
 ! Constants
@@ -50,7 +51,7 @@ program plate
     end do
   end do
 
-  ! 3-4. Pair blocks zl(a, b) = <f_a, L f_b>, added into Z = eta T L T^T; solve Z I = V.
+  ! 3-4. Pair blocks zl(a, b) of the half functions, added into Z = eta T L T^T; solve Z I = V.
   allocate (z(nu, nu), cur(nu), w(nu))
   z = 0
   do s = 1, nt
@@ -89,8 +90,12 @@ contains
 ! Parameters
     integer(c_int), intent(in) :: st
 
+! Constant definitions
+    character(16), parameter :: name(4) = [character(16) :: 'null_argument', &
+         'invalid_argument', 'nonfinite', 'degenerate']
+
     if (st.eq.peakmom_ok) return
-    write (error_unit, '(a,i0)') 'status ', st
+    write (error_unit, '(2a)') 'peakmom_', name(st)
     error stop 1
 
 ! Finished

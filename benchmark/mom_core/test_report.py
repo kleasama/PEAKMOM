@@ -1,8 +1,10 @@
-"""PDF report: LaTeX text, machine facts, tables of a Model, surface current, compile and its failures.  ctest report;
+"""PDF report: LaTeX text, machine facts, tables of a Model, surface current, compile and its failures;
+gates of cli.finish; table of run.py.  ctest report;
 the figures need matplotlib, the PDF a LaTeX engine."""
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import re
 import subprocess
@@ -16,8 +18,6 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, 'sphere')]
 import report as rp
-
-PLOTS = importlib.util.find_spec('matplotlib')
 
 
 class Text(unittest.TestCase):
@@ -96,7 +96,7 @@ class Current(unittest.TestCase):
             for phase, part in ((0, ref.real), (90, ref.imag), (180, -ref.real)):
                 self.assertLess(np.linalg.norm(view.instant(J, phase) - part)/np.linalg.norm(ref), tol)
 
-    @unittest.skipUnless(PLOTS, 'no matplotlib')
+    @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
     def test_arrows(self):
         """Arrows of a z-directed current on a sphere: along J, tangent, apart, none where J(t) = 0; colour scale; view
         from the side of the current."""
@@ -113,7 +113,7 @@ class Current(unittest.TestCase):
         self.assertLess(np.linalg.norm(c[:, None] - c[k], axis=2).min(1).max(), 0.3)      # no hole
         A = view._arrows(c[k], J[k], n[k], np.full(len(k), 0.2))
         tip = A[:, 3] - (A[:, 0] + A[:, 6])/2
-        np.testing.assert_allclose(tip, 0.2*J[k]/np.linalg.norm(J[k], axis=1)[:, None], atol=1e-12)
+        np.testing.assert_allclose(tip, 0.2*J[k]/np.linalg.norm(J[k], axis=1)[:, None], rtol=0, atol=1e-12)
         self.assertLess(np.abs(np.einsum('avc,ac->av', A - c[k][:, None], n[k])).max(), 1e-12)
         ax = Figure().add_subplot(projection='3d')
         for phase, some in ((90, True), (0, False)):                       # J imaginary: nothing at wt = 0
@@ -129,7 +129,7 @@ class Current(unittest.TestCase):
         self.assertEqual(ax.azim, -80)
 
 
-@unittest.skipUnless(PLOTS, 'no matplotlib')
+@unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'no matplotlib')
 class Pdf(unittest.TestCase):
     def setUp(self):
         import matplotlib
@@ -200,6 +200,81 @@ class Pdf(unittest.TestCase):
         with mock.patch.object(rp, 'ROOT', self.dir), contextlib.redirect_stderr(io.StringIO()):
             R = rp.start('', 'demo', 'Demo', [])
         self.assertRegex(os.path.relpath(R.pdf, self.dir), r'^reports.demo_\d{8}-\d{6}_unknown\.pdf$')
+
+
+class Finish(unittest.TestCase):
+    def test_gates(self):
+        """cli.finish: 0 below the limit; 1 above it, for NaN and for a key without a value; the file names the gate.
+        Every run counts; --max replaces a limit of the script; bad text is a usage error."""
+        import cli
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            f = os.path.join(d, 'r.json')
+            for value, gate, code in ((0.1, 'far=0.2', 0), (0.3, 'far=0.2', 1), (np.nan, 'far=0.2', 1),
+                                      (0.1, 'fra=1', 1), (None, 'far=0.2', 1)):
+                a = cli.parser('x', 'x', 'x').parse_args(['--max', gate, '--json', f])
+                self.assertEqual(cli.finish(a, 'x', [], [dict(far=value, zin=1 + 2j)], ('far', 'zin')), code, gate)
+                with open(f) as h:
+                    r = json.load(h)
+                self.assertEqual((len(r['failed']), r['runs'][0]['zin']), (code, [1, 2]))
+            runs = [dict(far=0.3), dict(far=None), dict(far=0.1)]
+            for args, code in ([], 1), (['--max', 'far=0.4'], 0):
+                a = cli.parser('x', 'x', 'x').parse_args(args)
+                self.assertEqual(cli.finish(a, 'x', args, runs, ('far',), {'far': 0.2}), code)
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                cli.parser('x', 'x', 'x').parse_args(['--max', 'far'])
+
+
+SCRIPT = """
+import json, sys
+kind, args = sys.argv[1], sys.argv
+if kind == 'crash':
+    sys.exit(3)
+runs = [dict(N=2000, far=0.1, rec=0.02, times=dict(fill=2.0, solve=0.5)),
+        dict(N=10, far=None, times=dict(fill=1, solve=0))]
+json.dump(dict(limits=dict(far=0.4, rec=0.04), failed=['far 0.5 > 0.4']*(kind == 'bad'), runs=runs),
+          open(args[args.index('--json') + 1], 'w'))
+sys.exit(kind == 'bad' or '--report' in args)
+"""
+
+
+class Suite(unittest.TestCase):
+    """benchmark/run.py: the table of all benchmarks."""
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location('suite', os.path.join(HERE, os.pardir, 'run.py'))
+        cls.run_py = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.run_py)
+
+    def test_table(self):
+        """Each line names a script and has a gate; one line per script in a tier (one result file each)."""
+        for tier, lines in self.run_py.SUITE.items():
+            scripts = [line.split()[0] for line in lines]
+            self.assertEqual(len(set(scripts)), len(scripts), tier)
+            for line in lines:
+                self.assertTrue(os.path.exists(os.path.join(self.run_py.HERE, line.split()[0])), line)
+                self.assertRegex(line, r' --max \w+=| --check$')
+
+    def test_run(self):
+        """Exit 1 for a failed gate and for a crash, after all scripts; a crash does not show the last result."""
+        with tempfile.TemporaryDirectory() as d:
+            for name in 'abc':
+                with open(os.path.join(d, name + '.py'), 'w') as f:
+                    f.write(SCRIPT)
+            suite = {'ci': ('a.py ok',), 'validate': ('a.py crash', 'b.py bad', 'c.py ok')}
+
+            def run(*args):
+                with mock.patch.multiple(self.run_py, HERE=d, OUT=os.path.join(d, 'out'), SUITE=suite), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    code = self.run_py.main(list(args))
+                with open(os.path.join(d, 'out', 'suite.md')) as f:
+                    return code, f.read().splitlines()[2:]
+            good = ['2000 | 2.00 | 2 | 0.50 | 2.50 | rec 0.02 (limit 0.04) |', '10 | 1.00 | 0.0001 | 0.00 | 1.00 | - |']
+            self.assertEqual(run(), (0, ['| a | ' + g for g in good]))
+            self.assertEqual(run('ci', '--report')[0], 1)                # the script gets the option
+            code, table = run('validate')
+            self.assertEqual((code, table), (1, [
+                '| a | - | - | - | - | - | FAIL: exit code 3, no result file |', *('| b | ' + g for g in good),
+                '| b | - | - | - | - | - | FAIL: far 0.5 > 0.4 |', *('| c | ' + g for g in good)]))
 
 
 if __name__ == '__main__':
