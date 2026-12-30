@@ -535,7 +535,7 @@ pkg-config & \code{export PKG\_CONFIG\_PATH=<prefix>/lib/pkgconfig}\newline
 CMake & \code{find\_package(peakmom REQUIRED)}\newline
 \code{target\_link\_libraries(app PRIVATE peakmom::peakmom)}\newline
 configure with \code{-DCMAKE\_PREFIX\_PATH=<prefix>}\\
-Python & \code{pip install .}, or \code{PYTHONPATH=kernel} (checkout), \code{PYTHONPATH=<prefix>/lib} (install tree; Windows: \code{<prefix>\textbackslash bin})\\
+Python & \code{pip install git+https://github.com/kleasama/PEAKMOM} (needs git, gfortran, gcc), \code{pip install .} or \code{PYTHONPATH=kernel} (checkout), \code{PYTHONPATH=<prefix>/lib} (install tree; Windows: \code{<prefix>\textbackslash bin})\\
 \bottomrule
 \end{tabular}
 \end{table}
