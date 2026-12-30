@@ -76,6 +76,21 @@ class Gateway(unittest.TestCase):
     def test_curved_tables(self):
         self.tables(pm.tested_pair_curved, XT, XS, curved_tables)
 
+    def test_pointers(self):
+        """Read-only input gives the same block; no points: the library's error; a pointer keeps its array."""
+        t = T.copy()
+        t.flags.writeable = False
+        np.testing.assert_array_equal(pm.tested_pair(t, S, K)['L'], pm.tested_pair(T, S, K)['L'])
+        with self.assertRaises(pm.PeakmomError) as e:
+            pm.point_moments(T, K, np.zeros((0, 3)))
+        self.assertEqual(e.exception.status, pm.INVALID_ARGUMENT)
+        for a in (T.copy(), t):
+            n = sys.getrefcount(a)
+            p = pm._ptr(a)
+            self.assertGreater(sys.getrefcount(a), n)
+            del p
+            self.assertEqual(sys.getrefcount(a), n)
+
     def test_defaults(self):
         """Defaults: L, RWG, order 0; the fast preset differs."""
         for pair, vt, vs in ((pm.tested_pair, T, S), (pm.tested_pair_curved, XT, XS)):

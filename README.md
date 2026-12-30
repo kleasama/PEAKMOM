@@ -37,11 +37,13 @@ python3 benchmark/examples/plate.py   # needs NumPy; sigma( 0 deg) =  10.2295 dB
 
 ## First call
 
+Python only: `pip install git+https://github.com/kleasama/PEAKMOM` (needs git, gfortran >= 13, gcc; pip gets the rest).
+
 Two triangles 2 m apart, k = 1: 3 x 3 block of operator L. All three programs give
 `-0.066375 - 0.028149i` as first entry (Fortran: handbook, section First call).
 
 ```python
-import numpy as np, peakmom as pm                     # PYTHONPATH=kernel, or pip install .
+import numpy as np, peakmom as pm                     # after pip, or PYTHONPATH=kernel
 T = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0.0]])     # (3, 3): one row per vertex
 S = T + [2.0, 0, 0]                                   # 2 m along x
 r = pm.tested_pair(T, S, 1.0, ops=pm.L)               # T tested against S
