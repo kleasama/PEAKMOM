@@ -206,6 +206,8 @@ contains
         js = j
       end do
     end do
+    if (.not.opts%fast) touch_order = frz_self(p)
+    if (l.eq.3) return
     h = min(rel_height(pt), rel_height(ps))
     c = 0
     if (l.eq.1) c = vertex_cos(pt, it, ps, js)
@@ -214,8 +216,6 @@ contains
       if (sharp) touch_order = opts%order + fast_sharp
       return
     end if
-    touch_order = frz_self(p)
-    if (l.eq.3) return
     low = kd.le.frz_kd(1) .and. h.ge.good_h
     if (l.eq.2) then
       touch_order = frz_edge
