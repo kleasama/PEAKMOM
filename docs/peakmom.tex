@@ -1296,7 +1296,7 @@ self pairs and for far pairs at low $\kappa_d$.
 \caption{Cost per call; plane wave per direction.}\label{tab:share}
 Setting: frozen orders, \code{L} and \code{nK}, RWG pairs. Instructions: \code{instr.py} (SSE2; the count of $2n$ calls less that of $n$ calls, over $n$;
 baseline \code{gates/instr.json}). Shares: \code{callgrind\_annotate -{}-inclusive=yes} on the same runs. Time: \code{bench.py}, one core, AVX2 + FMA; it includes about 1\,$\mu$s of Python per pair.
-Quadrature: \code{pm\_pair\_moments}, \code{pm\_point\_eval}, \code{pm\_pw\_eval}. Compose: \code{compose\_*}. Black box: the rest (checks, \code{side}, classification, steps 8--11, 15). Far: compose is inlined, so one number holds both.\par\smallskip
+Quadrature: \code{pm\_far\_tri}, \code{pm\_pair\_moments}, \code{pm\_point\_eval}, \code{pm\_pw\_eval}. Compose: \code{compose\_*}. Black box: the rest (checks, \code{side}, classification, steps 8--11, 15). Far: compose is inlined, so one number holds both.\par\smallskip
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
 class & $|k|\diam$ & $10^3$ instr. & time [$\mu$s] & quadrature & compose & black box\\

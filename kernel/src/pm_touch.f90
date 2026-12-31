@@ -54,7 +54,6 @@ module pm_touch
   real(dp), parameter :: bary1(3) = [1.0_dp, 0.0_dp, 0.0_dp]
   real(dp), parameter :: bary2(3) = [0.0_dp, 1.0_dp, 0.0_dp]
   real(dp), parameter :: bary3(3) = [0.0_dp, 0.0_dp, 1.0_dp]
-  real(dp), parameter :: zero3(3) = 0.0_dp
   real(dp), parameter :: one_over(3) = [1.0_dp, 0.5_dp, 1.0_dp/3]
   ! Series l0 = sum z^d/(d + 1)!, l1 = sum d z^d/(d + 2)!, z = i kap.
   real(dp), parameter :: sc0(0:16) = [ &
@@ -76,9 +75,6 @@ module pm_touch
   ! than cover x its separation.
   real(dp), parameter :: near_f = 0.5_dp, cover = 1.0_dp
 
-! Outer level of a face (kout): none; o, v; o, theta, v (tab:touch).
-  integer, parameter :: lev_none = 0, lev_ov = 2, lev_otv = 3
-
 ! Type definitions
   type pair_tables
     ! Order p, m shapes, nl Lagrange nodes in t, np tensor points, Legendre degree nd,
@@ -99,16 +95,17 @@ module pm_touch
   end type pair_tables
 
   type face
-    ! One constructor row: ax, kout, kmid, jp, lcol, ca0, ca1 / cb0, cb1, cb3, cb4 /
-    ! z0, z1, z3, z4.
-    ! Face zp = z0 + o z1 + v (z3 + th z4), outer o, middle th, inner v.  Local
-    ! barycentrics (1 - t) mu + t c, mu on shared simplex; alpha side (x if ax)
-    ! c = ca0 + o ca1, beta side c = cb0 + o cb1 + v (cb3 + th cb4).
-    logical :: ax
-    ! kout: lev_none (o = 0), lev_ov (zp = z0 + o z1 + v z3) or lev_otv (with middle
-    ! level); kmid = 1 middle level; jp = 1 Jacobian v; lcol = 1 for v <= 1 - o.
-    integer :: kout, kmid, jp, lcol
-    real(dp), dimension(3) :: ca0, ca1, cb0, cb1, cb3, cb4, z0, z1, z3, z4
+    ! Points x - y = t zp of one part of the pair boundary (fig:touch, tab:touch).
+    ! Face point zp = z0 + o z1 + v (z3 + th z4): levels outer o, middle th, inner v in
+    ! [0, 1 - cut o].  Local barycentrics of x and y: (1 - t) mu + t c, mu on the shared
+    ! simplex; c = ca0 + o ca1 on the alpha side (x if alpha_x, else y),
+    ! c = cb0 + o cb1 + v (cb3 + th cb4) on the beta side.
+    logical :: alpha_x
+    ! Levels of this face; without outer o = 0, without middle th = 0.
+    logical :: outer = .false., middle = .false.
+    integer :: cut = 0
+    real(dp), dimension(3) :: ca0, ca1 = 0, cb0, cb1 = 0, cb3, cb4 = 0
+    real(dp), dimension(3) :: z0, z1 = 0, z3, z4 = 0
   end type face
 
 contains
@@ -130,11 +127,10 @@ contains
 
 ! Local variables
     type(pair_tables) :: cx
-    type(face) :: f(4)
     real(dp) :: acc(pm_max_shapes, pm_max_shapes, 4)
     real(dp) :: e(3, 4), nv(3), a2t, a2s, dmax
     integer :: it(3), js(3), ix(3), iy(3), abc(3, pm_max_shapes), bet(3)
-    integer :: nsh, nf, m, i, j, jj, st
+    integer :: nsh, m, i, j, jj, st
 
     if (p.lt.1 .or. p.gt.3) return
     m = (p + 1)*(p + 2)/2
@@ -156,23 +152,24 @@ contains
     a2t = norm2(cross3(pt(:, 2) - pt(:, 1), pt(:, 3) - pt(:, 1)))
     nv = cross3(ps(:, 2) - ps(:, 1), ps(:, 3) - ps(:, 1))
     a2s = norm2(nv)
+    nv = nv/a2s
+    acc = 0
     select case (nsh)
     case (3)
       ! Self (level v): e1, e2 from vertex 1, pt vertex order both sides.
       ix = [1, 2, 3]
       e(:, 1) = pt(:, 2) - pt(:, 1)
       e(:, 2) = pt(:, 3) - pt(:, 1)
-      call setup(p, k, n, 0, 2, dmax, ix, ix, .false., cx)
-      f(1) = face(.true., lev_none, 0, 0, 0, bary1, zero3, &
-           bary2, zero3, bary3 - bary2, zero3, &
-           e(:, 1), zero3, e(:, 2) - e(:, 1), zero3)
-      f(2) = face(.false., lev_none, 0, 0, 0, bary3, zero3, &
-           bary1, zero3, bary2 - bary1, zero3, &
-           e(:, 2), zero3, -e(:, 1), zero3)
-      f(3) = face(.true., lev_none, 0, 0, 0, bary2, zero3, &
-           bary3, zero3, bary1 - bary3, zero3, &
-           e(:, 2) - e(:, 1), zero3, -e(:, 2), zero3)
-      nf = 3
+      call setup(p, k, n, 0, 2, dmax, ix, ix, .false., nv, cx)
+      call add_face(cx, face(alpha_x=.true., ca0=bary1, &
+           cb0=bary2, cb3=bary3 - bary2, &
+           z0=e(:, 1), z3=e(:, 2) - e(:, 1)), acc)
+      call add_face(cx, face(alpha_x=.false., ca0=bary3, &
+           cb0=bary1, cb3=bary2 - bary1, &
+           z0=e(:, 2), z3=-e(:, 1)), acc)
+      call add_face(cx, face(alpha_x=.true., ca0=bary2, &
+           cb0=bary3, cb3=bary1 - bary3, &
+           z0=e(:, 2) - e(:, 1), z3=-e(:, 2)), acc)
     case (2)
       ! Common edge (levels o, v): local vertices 1, 2 shared; from vertex 1, e1 along
       ! edge, e2, e3 to opposite vertices of pt, ps.
@@ -181,20 +178,21 @@ contains
       e(:, 1) = pt(:, ix(2)) - pt(:, ix(1))
       e(:, 2) = pt(:, ix(3)) - pt(:, ix(1))
       e(:, 3) = ps(:, iy(3)) - pt(:, ix(1))
-      call setup(p, k, n, 1, 1, dmax, ix, iy, want_c, cx)
-      f(1) = face(.true., lev_ov, 0, 0, 0, bary3, bary2 - bary3, &
-           bary1, zero3, bary3 - bary1, zero3, &
-           e(:, 2), e(:, 1) - e(:, 2), -e(:, 3), zero3)
-      f(2) = face(.false., lev_ov, 0, 0, 1, bary3, zero3, &
-           bary1, bary2 - bary1, bary3 - bary1, zero3, &
-           -e(:, 3), e(:, 1), e(:, 2), zero3)
-      f(3) = face(.true., lev_ov, 0, 0, 1, bary3, zero3, &
-           bary1, bary2 - bary1, bary3 - bary1, zero3, &
-           e(:, 2), -e(:, 1), -e(:, 3), zero3)
-      f(4) = face(.false., lev_ov, 0, 0, 0, bary3, bary2 - bary3, &
-           bary1, zero3, bary3 - bary1, zero3, &
-           -e(:, 3), e(:, 3) - e(:, 1), e(:, 2), zero3)
-      nf = 4
+      call setup(p, k, n, 1, 1, dmax, ix, iy, want_c, nv, cx)
+      call add_face(cx, face(alpha_x=.true., outer=.true., &
+           ca0=bary3, ca1=bary2 - bary3, &
+           cb0=bary1, cb3=bary3 - bary1, &
+           z0=e(:, 2), z1=e(:, 1) - e(:, 2), z3=-e(:, 3)), acc)
+      call add_face(cx, face(alpha_x=.false., outer=.true., cut=1, ca0=bary3, &
+           cb0=bary1, cb1=bary2 - bary1, cb3=bary3 - bary1, &
+           z0=-e(:, 3), z1=e(:, 1), z3=e(:, 2)), acc)
+      call add_face(cx, face(alpha_x=.true., outer=.true., cut=1, ca0=bary3, &
+           cb0=bary1, cb1=bary2 - bary1, cb3=bary3 - bary1, &
+           z0=e(:, 2), z1=-e(:, 1), z3=-e(:, 3)), acc)
+      call add_face(cx, face(alpha_x=.false., outer=.true., &
+           ca0=bary3, ca1=bary2 - bary3, &
+           cb0=bary1, cb3=bary3 - bary1, &
+           z0=-e(:, 3), z1=e(:, 3) - e(:, 1), z3=e(:, 2)), acc)
     case default
       ! Common vertex (levels o, theta, v): local vertex 1 shared; edges e1, e2 of pt, e3,
       ! e4 of ps.
@@ -204,20 +202,16 @@ contains
       e(:, 2) = pt(:, ix(3)) - pt(:, ix(1))
       e(:, 3) = ps(:, iy(2)) - pt(:, ix(1))
       e(:, 4) = ps(:, iy(3)) - pt(:, ix(1))
-      call setup(p, k, n, 2, 0, dmax, ix, iy, want_c, cx)
-      f(1) = face(.true., lev_otv, 1, 1, 0, bary3, bary2 - bary3, &
-           bary1, zero3, bary2 - bary1, bary3 - bary2, &
-           e(:, 2), e(:, 1) - e(:, 2), -e(:, 3), e(:, 3) - e(:, 4))
-      f(2) = face(.false., lev_otv, 1, 1, 0, bary3, bary2 - bary3, &
-           bary1, zero3, bary2 - bary1, bary3 - bary2, &
-           -e(:, 4), e(:, 4) - e(:, 3), e(:, 1), e(:, 2) - e(:, 1))
-      nf = 2
+      call setup(p, k, n, 2, 0, dmax, ix, iy, want_c, nv, cx)
+      call add_face(cx, face(alpha_x=.true., outer=.true., middle=.true., &
+           ca0=bary3, ca1=bary2 - bary3, &
+           cb0=bary1, cb3=bary2 - bary1, cb4=bary3 - bary2, &
+           z0=e(:, 2), z1=e(:, 1) - e(:, 2), z3=-e(:, 3), z4=e(:, 3) - e(:, 4)), acc)
+      call add_face(cx, face(alpha_x=.false., outer=.true., middle=.true., &
+           ca0=bary3, ca1=bary2 - bary3, &
+           cb0=bary1, cb3=bary2 - bary1, cb4=bary3 - bary2, &
+           z0=-e(:, 4), z1=e(:, 4) - e(:, 3), z3=e(:, 1), z4=e(:, 2) - e(:, 1)), acc)
     end select
-    cx%nrm = nv/a2s
-    acc = 0
-    do i = 1, nf
-      call add_face(cx, f(i), acc)
-    end do
     if (nsh.eq.3) then
       ! Shape j of ps = shape jj of pt; faces cover half of T x T, A = acc + acc^T.
       call pm_shape_nodes(p, abc, st)
@@ -257,10 +251,9 @@ contains
 
 ! Local variables
     type(pair_tables) :: cx
-    type(face) :: f(3)
     real(dp) :: acc(pm_max_shapes, pm_max_shapes, 4)
-    real(dp) :: e(3, 4), dmax
-    integer :: ia, ib, ja, jb, i0, i1, j0, ix(3), iy(3), m, i, j, nf
+    real(dp) :: e(3, 4), nv(3), dmax
+    integer :: ia, ib, ja, jb, i0, i1, j0, ix(3), iy(3), m, j
 
     if (p.lt.1 .or. p.gt.3 .or. l.lt.1 .or. l.gt.3) return
     m = (p + 1)*(p + 2)/2
@@ -276,23 +269,24 @@ contains
     end do
     b(1:m, 1:m) = 0
     if (ja.eq.0 .and. jb.eq.0) return
+    nv = 0
+    acc = 0
     if (ja.gt.0 .and. jb.gt.0) then
       ! Both ends shared (level v): from first, e1 along edge, e3 to third vertex of ps.
       ix = [ia, ib, l]
       iy = [ja, jb, 6 - ja - jb]
       e(:, 1) = pt(:, ib) - pt(:, ia)
       e(:, 3) = ps(:, iy(3)) - pt(:, ia)
-      call setup(p, k, n, 0, 1, dmax, ix, iy, .false., cx)
-      f(1) = face(.true., lev_none, 0, 0, 0, bary2, zero3, &
-           bary1, zero3, bary3 - bary1, zero3, &
-           e(:, 1), zero3, -e(:, 3), zero3)
-      f(2) = face(.false., lev_none, 0, 0, 0, bary3, zero3, &
-           bary1, zero3, bary2 - bary1, zero3, &
-           -e(:, 3), zero3, e(:, 1), zero3)
-      f(3) = face(.true., lev_none, 0, 0, 0, bary1, zero3, &
-           bary3, zero3, bary2 - bary3, zero3, &
-           -e(:, 3), zero3, e(:, 3) - e(:, 1), zero3)
-      nf = 3
+      call setup(p, k, n, 0, 1, dmax, ix, iy, .false., nv, cx)
+      call add_face(cx, face(alpha_x=.true., ca0=bary2, &
+           cb0=bary1, cb3=bary3 - bary1, &
+           z0=e(:, 1), z3=-e(:, 3)), acc)
+      call add_face(cx, face(alpha_x=.false., ca0=bary3, &
+           cb0=bary1, cb3=bary2 - bary1, &
+           z0=-e(:, 3), z3=e(:, 1)), acc)
+      call add_face(cx, face(alpha_x=.true., ca0=bary1, &
+           cb0=bary3, cb3=bary2 - bary3, &
+           z0=-e(:, 3), z3=e(:, 3) - e(:, 1)), acc)
     else
       ! One end shared (levels theta, v and o, v): e1 edge from it; e3, e4 edges of ps
       ! from it.
@@ -304,20 +298,15 @@ contains
       e(:, 1) = pt(:, i1) - pt(:, i0)
       e(:, 3) = ps(:, iy(2)) - pt(:, i0)
       e(:, 4) = ps(:, iy(3)) - pt(:, i0)
-      call setup(p, k, n, 1, 0, dmax, ix, iy, .false., cx)
-      f(1) = face(.true., lev_none, 1, 1, 0, bary2, zero3, &
-           bary1, zero3, bary2 - bary1, bary3 - bary2, &
-           e(:, 1), zero3, -e(:, 3), e(:, 3) - e(:, 4))
-      f(2) = face(.false., lev_ov, 0, 0, 0, bary2, bary3 - bary2, &
-           bary1, zero3, bary2 - bary1, zero3, &
-           -e(:, 3), e(:, 3) - e(:, 4), e(:, 1), zero3)
-      nf = 2
+      call setup(p, k, n, 1, 0, dmax, ix, iy, .false., nv, cx)
+      call add_face(cx, face(alpha_x=.true., middle=.true., ca0=bary2, &
+           cb0=bary1, cb3=bary2 - bary1, cb4=bary3 - bary2, &
+           z0=e(:, 1), z3=-e(:, 3), z4=e(:, 3) - e(:, 4)), acc)
+      call add_face(cx, face(alpha_x=.false., outer=.true., &
+           ca0=bary2, ca1=bary3 - bary2, &
+           cb0=bary1, cb3=bary2 - bary1, &
+           z0=-e(:, 3), z1=e(:, 3) - e(:, 4), z3=e(:, 1)), acc)
     end if
-    cx%nrm = 0
-    acc = 0
-    do i = 1, nf
-      call add_face(cx, f(i), acc)
-    end do
     b(1:m, 1:m) = cmplx(acc(1:m, 1:m, 1), acc(1:m, 1:m, 2), dp)*(norm2(e(:, 1)) &
          *norm2(cross3(ps(:, 2) - ps(:, 1), ps(:, 3) - ps(:, 1))))
 
@@ -332,7 +321,7 @@ contains
 ! coefficients of t^ka (1-t)^kb L_m(t) (C kernel t^(ka-1); k = 0: p+2 Gauss nodes,
 ! weights), tensor points on the shared simplex of dimension kb.
 
-  pure subroutine setup(p, k, n, ka, kb, dmax, ix, iy, wantc, cx)
+  pure subroutine setup(p, k, n, ka, kb, dmax, ix, iy, wantc, nrm, cx)
     implicit none
 
 ! Parameters
@@ -342,6 +331,7 @@ contains
     real(dp), value :: dmax
     integer, intent(in) :: ix(3), iy(3)
     logical, value :: wantc
+    real(dp), intent(in) :: nrm(3)
     type(pair_tables), intent(out) :: cx
 
 ! Local variables
@@ -356,6 +346,7 @@ contains
     cx%ak = abs(k)
     cx%stat = cx%ak.le.0.0_dp
     cx%wantc = wantc
+    cx%nrm = nrm
     cx%nc = merge(4, 2, wantc)
     call pm_shape_nodes(p, abc, st)
     do j = 1, cx%m
@@ -405,29 +396,26 @@ contains
     real(dp), dimension(strip) :: vv, ww, zx, zy, zz, rz, zn
     real(dp) :: pz(3), dz(3), fc(8), fh(8), ar(0:3), pw, o, d, ln, vs, dzn
     integer :: i, j, k0, kk, b, e, ic, ml, ns, no, nm, nk, nf, nl, pa, px, pt, po
-    logical :: mid
 
     nl = cx%nl
-    mid = f%kmid.eq.1
-    ! Degrees: alpha side in o; beta side in x = v th (mid) or x = o; moments in th, o.
+    ! Degrees: alpha side in o; beta side in x = v th (middle) or x = o; moments in th, o.
     pa = merge(cx%p, 0, any(abs(f%ca1).gt.0))
     px = merge(cx%p, 0, any(abs(f%cb1).gt.0) .or. any(abs(f%cb4).gt.0))
-    pt = merge(px, 0, mid)
-    po = merge(pa, max(pa, px), mid)
+    pt = merge(px, 0, f%middle)
+    po = merge(pa, max(pa, px), f%middle)
 
     ! Outer rule; sinh width = closest distance over its growth rate in o.
     no = 1
     so(1) = 0
     wo(1) = 1
     nf = 0
-    select case (f%kout)
-    case (lev_ov)
-      ! Ends v = 0, v = 1 - lcol o of the inner ray; its line if the foot is on it.
+    if (f%outer .and. .not.f%middle) then
+      ! Ends v = 0, v = 1 - cut o of the inner ray; its line if the foot is on it.
       call add_point(f%z0, f%z1, nf, fc, fh)
-      call add_point(f%z0 + f%z3, f%z1 - f%lcol*f%z3, nf, fc, fh)
-      call add_line(f%z0, f%z1, f%z3, 1.0_dp, real(f%lcol, dp), nf, fc, fh)
+      call add_point(f%z0 + f%z3, f%z1 - f%cut*f%z3, nf, fc, fh)
+      call add_line(f%z0, f%z1, f%z3, 1.0_dp, real(f%cut, dp), nf, fc, fh)
       call level_rule(cx, cx%n, norm2(f%z1), nf, fc, fh, so, wo, no)
-    case (lev_otv)
+    else if (f%outer) then
       call add_line(f%z0, f%z1, f%z3, 1.0_dp, 0.0_dp, nf, fc, fh)
       call add_line(f%z0, f%z1, f%z3 + f%z4, 1.0_dp, 0.0_dp, nf, fc, fh)
       call add_line(f%z0 + f%z3, f%z1, f%z4, 1.0_dp, 0.0_dp, nf, fc, fh)
@@ -435,17 +423,17 @@ contains
       call add_point(f%z0 + f%z3, f%z1, nf, fc, fh)
       call add_point(f%z0 + f%z3 + f%z4, f%z1, nf, fc, fh)
       call level_rule(cx, cx%n, norm2(f%z1), nf, fc, fh, so, wo, no)
-    end select
+    end if
 
     mo(:, 1:nl, 1:cx%nc, 0:pt, 0:po) = 0
     do i = 1, no
       o = so(i)
       pz = f%z0 + o*f%z1
-      ln = 1 - f%lcol*o
+      ln = 1 - f%cut*o
       nm = 1
       sm(1) = 0
       wm(1) = 1
-      if (mid) then
+      if (f%middle) then
         nf = 0
         call add_point(pz + ln*f%z3, ln*f%z4, nf, fc, fh)
         call add_turn(pz, f%z3, f%z4, ln, nf, fc, fh)
@@ -471,7 +459,7 @@ contains
           ww(:ns) = wv(k0:k0 + ns - 1)
           ww(ns + 1:) = 0
           ww = wo(i)*wm(j)*ww
-          if (f%jp.eq.1) ww = ww*vv
+          if (f%middle) ww = ww*vv       ! Jacobian of x = v th
           zx = pz(1) + vv*dz(1)
           zy = pz(2) + vv*dz(2)
           zz = pz(3) + vv*dz(3)
@@ -541,8 +529,8 @@ contains
     p = cx%p
     m = cx%m
     npt = cx%np
-    la = merge(cx%lx, cx%ly, f%ax)
-    lb = merge(cx%ly, cx%lx, f%ax)
+    la = merge(cx%lx, cx%ly, f%alpha_x)
+    lb = merge(cx%ly, cx%lx, f%alpha_x)
     xo = any(abs(f%cb1).gt.0)
 
     ! Shapes at the lattice nodes: alpha side na, beta side nb.
@@ -601,7 +589,7 @@ contains
         end do
         do q = 1, npt
           do jj = 1, m
-            if (f%ax) then
+            if (f%alpha_x) then
               acc(1:m, jj, ic) = acc(1:m, jj, ic) + vb(jj, q)*na(1:m, b*npt + q)
             else
               acc(1:m, jj, ic) = acc(1:m, jj, ic) + na(jj, b*npt + q)*vb(1:m, q)

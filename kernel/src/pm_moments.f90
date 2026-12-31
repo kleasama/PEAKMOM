@@ -182,8 +182,7 @@ contains
 !=========================================================================================
 ! Parts of T = pt0, T' = ps0, order p (pm_pair_moments of classified pair).
 
-  pure subroutine pm_mom_pair(pt0, ps0, p, k, parts, opts, a, b, c, d, status, &
-       g, with_g)
+  pure subroutine pm_mom_pair(pt0, ps0, p, k, parts, opts, a, b, c, d, status)
     implicit none
 
 ! Parameters
@@ -191,17 +190,14 @@ contains
     integer, value :: p, parts
     complex(dp), value :: k
     type(pm_opts), intent(in) :: opts
-    complex(dp), intent(inout) :: a(:, :), b(:, :, :), c(:, :), d(:, :, :)
+    complex(dp), intent(inout), contiguous :: a(:, :), b(:, :, :), c(:, :), d(:, :, :)
     integer, intent(out) :: status
-    complex(dp), intent(inout), optional :: g(:, :, :)
-    logical, intent(out), optional :: with_g
 
 ! Local variables
     type(pm_pair) :: pc
     real(dp) :: dm, d2, cond, ct0(3), cs0(3)
     integer :: l
 
-    if (present(with_g)) with_g = .false.
     status = pm_err_invalid_argument
     if (p.lt.1 .or. p.gt.3 .or. .not.opts_ok(opts, pm_pair_order_max)) return
     status = pm_err_nonfinite_input
@@ -216,7 +212,7 @@ contains
     call pm_classify(pt0, ps0, max(dm, d2), abs(k), opts, ct0, cs0, tri_radius(pt0), &
          tri_radius(ps0), pc, status, p, abs(aimag(k)).gt.0)
     if (status.ne.pm_status_ok) return
-    call pm_pair_moments(pc, p, k, parts, opts, a, b, c, d, status, g, with_g)
+    call pm_pair_moments(pc, p, k, parts, opts, a, b, c, d, status)
 
 ! Finished
     return
@@ -224,11 +220,9 @@ contains
 
 
 !=========================================================================================
-! Parts of pc, order p.  With g: far pair wanting B, C, D returns G_ij = int_T N_i
-! int_T' grad g N_j instead, with_g = .true.
+! Moments parts (sum of pm_mom_*) of pair pc, order p.
 
-  pure subroutine pm_pair_moments(pc, p, k, parts, opts, a, b, c, d, status, &
-       g, with_g)
+  pure subroutine pm_pair_moments(pc, p, k, parts, opts, a, b, c, d, status)
     implicit none
 
 ! Parameters
@@ -236,34 +230,26 @@ contains
     integer, value :: p, parts
     complex(dp), value :: k
     type(pm_opts), intent(in) :: opts
-    complex(dp), intent(inout) :: a(:, :), b(:, :, :), c(:, :), d(:, :, :)
+    complex(dp), intent(inout), contiguous :: a(:, :), b(:, :, :), c(:, :), d(:, :, :)
     integer, intent(out) :: status
-    complex(dp), intent(inout), optional :: g(:, :, :)
-    logical, intent(out), optional :: with_g
 
 ! Local variables
-    complex(dp), dimension(pm_max_shapes, pm_max_shapes) :: a1, c1
-    complex(dp) :: g1(3, pm_max_shapes, pm_max_shapes), w(pm_max_shapes, pm_max_shapes)
+    complex(dp) :: g(3, pm_max_shapes, pm_max_shapes), w(pm_max_shapes, pm_max_shapes)
     real(dp) :: kd
     integer :: l, m
-    logical :: wa, wc, wg, ok
+    logical :: wa, wb, wc, wd, ok
 
-    if (present(with_g)) with_g = .false.
     status = pm_err_invalid_argument
     if (parts.lt.1 .or. parts.gt.15) return
     m = (p + 1)*(p + 2)/2
     status = pm_status_ok
     wa = iand(parts, pm_mom_a).ne.0
+    wb = iand(parts, pm_mom_b).ne.0
     wc = iand(parts, pm_mom_c).ne.0
-    wg = present(g) .and. pc%kind.eq.pm_kind_far .and. &
-         iand(parts, pm_mom_b + pm_mom_c + pm_mom_d).ne.0
-    if (present(with_g)) with_g = wg
+    wd = iand(parts, pm_mom_d).ne.0
     kd = abs(k)*pc%dm
-    if (pc%kind.eq.pm_kind_far .and. (wg .or. wa .or. wc)) then
-      call pm_far_tri(pc%pt, pc%ps, p, k, pc%deg, wa, wc .and. .not.wg, wg, a1, c1, g1)
-      if (wa) a(1:m, 1:m) = a1(1:m, 1:m)
-      if (wc .and. .not.wg) c(1:m, 1:m) = c1(1:m, 1:m)
-      if (wg) g(:, 1:m, 1:m) = g1(:, 1:m, 1:m)
+    if (pc%kind.eq.pm_kind_far .and. (wa .or. wc)) then
+      call pm_far_tri(pc%pt, pc%ps, p, k, pc%deg, wa, wc, .false., a, c, g)
     else if ((wa .or. wc) .and. pc%nsh.eq.0) then
       ! Near (pm_kind_near): not far, no shared vertex.  Closer than frz_rclose the outer
       ! rule takes the near edge order.
@@ -275,10 +261,8 @@ contains
            a, c)
     end if
     do l = 1, 3
-      if (iand(parts, pm_mom_b).ne.0 .and. .not.wg) then
-        call edge_block(pc%pt, l, pc%ps, p, k, opts, b(:, :, l))
-      end if
-      if (iand(parts, pm_mom_d).ne.0 .and. .not.wg) then
+      if (wb) call edge_block(pc%pt, l, pc%ps, p, k, opts, b(:, :, l))
+      if (wd) then
         call edge_block(pc%ps, l, pc%pt, p, k, opts, w)
         d(1:m, 1:m, l) = transpose(w(1:m, 1:m))
       end if
@@ -287,14 +271,10 @@ contains
     ! Overflow (lossy k far from pair) is an error.
     ok = .true.
     if (wa) ok = finite_block(a(1:m, 1:m))
-    if (wc .and. .not.wg) ok = ok .and. finite_block(c(1:m, 1:m))
+    if (wc) ok = ok .and. finite_block(c(1:m, 1:m))
     do l = 1, 3
-      if (wg) then
-        ok = ok .and. finite_block(g(l, 1:m, 1:m))
-      else
-        if (iand(parts, pm_mom_b).ne.0) ok = ok .and. finite_block(b(1:m, 1:m, l))
-        if (iand(parts, pm_mom_d).ne.0) ok = ok .and. finite_block(d(1:m, 1:m, l))
-      end if
+      if (wb) ok = ok .and. finite_block(b(1:m, 1:m, l))
+      if (wd) ok = ok .and. finite_block(d(1:m, 1:m, l))
     end do
     if (.not.ok) status = pm_err_nonfinite_input
 

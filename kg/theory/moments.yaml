@@ -39,6 +39,8 @@
 - id: theory.mom.G
   is: G_ij = int_T N_i int_T' grad g N_j; far pairs only, replaces B, C, D
   doc: [sec:moments, sec:far]
+  src: [kernel/src/pm_far.f90#pm_far_tri]
+  tests: [test.operators]
   uses: [theory.green, theory.shapes]
   reuse: true
 - id: theory.mom.S

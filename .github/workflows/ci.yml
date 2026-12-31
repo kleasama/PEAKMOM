@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [master, audit]
+    branches: [master]
   pull_request:  # linux, valgrind, coverage; the platform jobs run after the merge
   workflow_dispatch:
   # release (manual.yml): same jobs at the tag; library packages as artifacts peakmom-<os>-<cpu>
@@ -12,7 +12,7 @@ on:
         required: false
 permissions:
   contents: read
-# A new push cancels the old PR run; each commit of master and audit keeps its own run.
+# A new push cancels the old PR run; each commit of master keeps its own run.
 # Not on PRs: macos, windows*, memcheck step.
 # Test steps: ctest preset (one thread per suite, 4 side by side, longest first); then skips.py names what may skip.
 # Literal prefix: a call from manual.yml must not share its group.
