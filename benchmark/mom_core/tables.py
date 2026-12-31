@@ -378,6 +378,35 @@ def enginecost():
         say(*case[2:5], *case[5][:-1], 'N', N, 'Z %.0f MB, peak %.0f MB' % (16*N*N/2**20, mb))
 
 
+def fastbox():
+    """Box rows: 1 x 1 x 0.02 wavelengths, 13 x 13 x 1 cells, 1 thread, least time of 3; entry error against frozen."""
+    n, h = 13, 0.02
+    i, j = (v.ravel() for v in np.mgrid[:n, :n])
+    quads = []                                                   # corners (cell, 4, 3), normal out
+    for a, b in ((1, 1), (0, 0)):                                # top, bottom; then the four walls
+        q = np.stack([np.stack([i + u, j + v, 0*i + a], 1) for u, v in ((0, 0), (1, 0), (1, 1), (0, 1))], 1)
+        quads.append(q if b else q[:, ::-1])
+    m = np.arange(n)
+    for axis, side in ((0, 0), (0, n), (1, 0), (1, n)):
+        q = np.zeros((n, 4, 3), int)
+        q[:, :, axis], q[:, :, 1 - axis] = side, np.stack([m, m + 1, m + 1, m], 1)
+        q[:, 2:, 2] = 1
+        quads.append(q if (axis == 0) != (side == 0) else q[:, ::-1])
+    q = np.vstack(quads)
+    P, t = np.unique(q[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3), axis=0, return_inverse=True)
+    S = en.flat(P*[1/n, 1/n, h], t.reshape(-1, 3), 1)
+    for ops in ('L', 'K', 'LK'):
+        r = {}
+        for order in (0, -1):
+            sec = []
+            for _ in range(3):
+                Z = np.zeros((S.N, S.N), complex, order='F')
+                sec.append(en.block(Z, S, S, 2*np.pi, order, nthreads=1, **{o: 1 for o in ops})[0])
+            r[order] = Z, 1e6*min(sec)/S.nt**2
+        say('box', ops, 'N', S.N, 'us per pair', r[0][1], r[-1][1], 'entry',
+            float(abs(r[-1][0] - r[0][0]).max()/abs(r[0][0]).max()))
+
+
 def faststress():
     """Plate rows: PEC, 1 x 1 wavelength, EFIE, 1 thread; error and RCS (RMS dB, 1 degree cuts) against order 32."""
     th = np.radians(np.r_[0:90, 91:181])
@@ -428,7 +457,7 @@ def junction():
 
 TABLES = {f.__name__.replace('_', '-'): f for f in (
     cv_mie, cv_coatf, enginecost, psmix, psres, rimrow, ibcrow, ifimp, deembed, mixed, npol, ibc, gapform, hermite,
-    faststress, metaljunc, junction)}
+    faststress, fastbox, metaljunc, junction)}
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

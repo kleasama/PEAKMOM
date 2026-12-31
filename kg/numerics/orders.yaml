@@ -72,12 +72,11 @@
   val: {max_n: 64, max_kd: 168, flat_less: 2}
   reuse: true
 - id: orders.fast
-  is: fast preset, order -1; order by distance, more for close or sharp pairs; frozen from kd 4
+  is: fast preset, order -1; 1e-4 of the largest entry; one short table; frozen from kd 4
   doc: [sec:fast, tab:fast, tab:fastpair, tab:ladderres, tab:faststress, sec:ladder]
-  src: [kernel/src/pm_orders.f90#pm_fast_order, kernel/src/pm_orders.f90#fast_far,
+  src: [kernel/src/pm_orders.f90#fast_order, kernel/src/pm_orders.f90#fast_far,
     kernel/src/pm_orders.f90#fast_kd]
   uses: [orders.forced, orders.far, orders.touch]
   tests: [test.api, bench.check]
-  val: {D_lt_4L: 6, sharp_vertex: 8, D_lt_max_10L_2lambda: 3, else: 2,
-    far_least: {r_035: 14, r_05: 10, r_075: 8, edge: 14}, fast_kd: 4,
-    pair_error_p1: "worst 3e-3 to kd 2, 5e-2 at kd 3.9"}
+  val: {touch_near_rem: 6, far: [12, 8, 6, 5, 3, 3, 3], far_from_kd_2: 6, per_p: 2, fast_kd: 4,
+    pair_error_p1: "random pairs 5e-4, climb 1e-2"}
