@@ -277,8 +277,9 @@ contains
 
 
 !=========================================================================================
-! Fast preset (order -1): each band of pm_fast_order gives the blocks of its forced
-! order bitwise; kd >= 4, point and plane-wave entries: those of order 0.
+! Fast preset (order -1): each band of tab:fast gives the blocks of its forced order
+! bitwise; thin bodies: fast_near_frozen; kd >= 4, point and plane-wave entries: those of
+! order 0.
 
   subroutine fast_preset()
     implicit none
@@ -293,10 +294,15 @@ contains
     do i = 1, 3
       l = max(l, norm2(vt(3*i - 2:3*i) - (vt(1:3) + vt(4:6) + vt(7:9))/3))
     end do
-    call fast_same(partner('self'), (2.0_dp, 0.0_dp), 1, 3, 'self, L: base order 3')
-    call fast_same(partner('self'), (2.0_dp, 0.0_dp), 15, 4, 'self, curl: base order 4')
-    call fast_same(partner('edge'), (2.0_dp, 0.0_dp), 9, 4, 'edge, L|nK: base order 4')
-    call fast_same(fast_away(3*l), (1.0_dp, 0.0_dp), 15, 5, 'D = 3L: degree 5')
+    call fast_same(partner('self'), (2.0_dp, 0.0_dp), 15, 6, 'self: base order 6')
+    call fast_same(partner('edge'), (2.0_dp, 0.0_dp), 9, 6, 'edge, L|nK: base order 6')
+    call fast_same(vt([1, 2, 3, 1, 2, 3, 1, 2, 3]) + [0.0_dp, 0.0_dp, 0.0_dp, -0.9_dp, &
+         -0.2_dp, 0.3_dp, -0.9_dp, 0.0_dp, 0.3_dp], (2.0_dp, 0.0_dp), 1, 8, &
+         'sharp vertex: base order 8')
+    call fast_same(fast_away(0.45_dp), (1.0_dp, 0.0_dp), 15, 14, 'r 0.31: degree 14')
+    call fast_same(fast_away(0.6_dp), (1.0_dp, 0.0_dp), 15, 10, 'r 0.41: degree 10')
+    call fast_same(fast_away(0.9_dp), (1.0_dp, 0.0_dp), 15, 8, 'r 0.62: degree 8')
+    call fast_same(fast_away(3*l), (1.0_dp, 0.0_dp), 15, 6, 'D = 3L, r 1.4: degree 6')
     call fast_same(fast_away(6*l), (1.0_dp, 0.0_dp), 15, 3, 'D = 6L < 2 lambda: degree 3')
     call fast_same(fast_away(30*l), (2.0_dp, 0.0_dp), 15, 2, 'D = 30L, k = 2: degree 2')
     call fast_same(fast_away(30*l), (0.0_dp, 0.0_dp), 4, 3, 'k = 0: degree 3')
@@ -307,6 +313,7 @@ contains
     call fast_same(vt, cmplx(2.9_dp, 2.9_dp, dp)/dm, 15, 0, 'kd 4.1, self, lossy: frozen')
     call fast_same(3*fast_away(30*l), cmplx(1.4_dp/dm, 0, dp), 15, 0, &
          'kd 4.2 of the source: frozen')
+    call fast_near_frozen()
     x(:, 1) = [0.5_dp, 0.5_dp, 1.0_dp]
     st = peakmom_eval_point_moments(vt, 2.0_dp, 0.0_dp, 1, 1, x, -1, s, sp, gs)
     st0 = peakmom_eval_point_moments(vt, 2.0_dp, 0.0_dp, 1, 1, x, 0, s0, sp0, gs0)
@@ -320,6 +327,61 @@ contains
 ! Finished
     return
   end subroutine fast_preset
+
+
+!=========================================================================================
+! Pairs of thin bodies, k = 2: L and K of the fast preset within 2e-4 of the frozen ones,
+! each on its own scale.
+
+  subroutine fast_near_frozen()
+    implicit none
+
+! Local variables
+    real(c_double), parameter :: o(3) = 0, thin(9) = [o, 1.0_dp, 0.0_dp, 0.0_dp, &
+         0.0_dp, 0.15_dp, 0.0_dp], wide(9) = [o, 1.0_dp, 0.0_dp, 0.0_dp, &
+         0.0_dp, 1.0_dp, 0.0_dp]
+
+    call fast_close(thin, [0.1_dp, 0.05_dp, 0.3_dp, 1.1_dp, 0.1_dp, 0.3_dp, 1.0_dp, &
+         0.25_dp, 0.35_dp], 'opposite faces, gap 0.3')
+    call fast_close(thin, [0.2_dp, 0.05_dp, 0.1_dp, 0.9_dp, 0.4_dp, 0.6_dp, 0.3_dp, &
+         0.7_dp, 0.5_dp], 'near pair with far edges')
+    call fast_close(thin, [o, 0.9_dp, 0.1_dp, 0.12_dp, 0.8_dp, 0.35_dp, 0.3_dp], &
+         'sharp vertex')
+    call fast_close(wide, [o, -0.08_dp, 0.02_dp, 0.06_dp, -0.02_dp, -0.07_dp, 0.08_dp], &
+         'small source at a vertex')
+
+! Finished
+    return
+  end subroutine fast_near_frozen
+
+
+!=========================================================================================
+! L, K of the pair t, w at order -1 within 2e-4 of order 0, and not equal.
+
+  subroutine fast_close(t, w, what)
+    implicit none
+
+! Parameters
+    real(c_double), intent(in) :: t(9), w(9)
+    character(len=*), intent(in) :: what
+
+! Local variables
+    complex(c_double_complex), target :: z(3, 3, 4), z0(3, 3, 4)
+    real(c_double), target :: r(3, 3, 2), r0(3, 3, 2)
+    real(dp) :: e
+    integer :: st, st0, i
+
+    st = blocks(t, w, (2.0_dp, 0.0_dp), 1, 1, 5, -1, z, r)
+    st0 = blocks(t, w, (2.0_dp, 0.0_dp), 1, 1, 5, 0, z0, r0)
+    do i = 1, 3, 2
+      e = maxval(abs(z(:, :, i) - z0(:, :, i)))/maxval(abs(z0(:, :, i)))
+      call check(st.eq.0 .and. st0.eq.0 .and. e.gt.0 .and. e.lt.2.0e-4_dp, &
+           'fast against frozen, '//what//merge(', L', ', K', i.eq.1))
+    end do
+
+! Finished
+    return
+  end subroutine fast_close
 
 
 !=========================================================================================

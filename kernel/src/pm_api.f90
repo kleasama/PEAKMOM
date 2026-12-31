@@ -100,8 +100,8 @@ contains
     call side(fam_t, nbf_t, vt, fkt, dft, dnxft, ft, st)
     if (st.eq.pm_status_ok) call side(fam_s, nbf_s, vs, fks, dfs, dnxfs, fs, st)
     o%order = max(order, 0)
-    if (order.eq.-1) o%order = pm_fast_order(vt, vs, cmplx(kre, kim, dp), &
-         iand(ops, pm_op_k + pm_op_nk).ne.0)
+    if (order.eq.-1) o%order = pm_fast_order(vt, vs, cmplx(kre, kim, dp))
+    o%fast = order.eq.-1 .and. o%order.gt.0
     if (st.eq.pm_status_ok) call pm_tested_pair(vt, vs, cmplx(kre, kim, dp), ft, fs, &
          ops, o, wl, wnl, wk, wnk, w4k, w4nk, st)
     peakmom_eval_tested_pair = st
