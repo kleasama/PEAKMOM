@@ -27,8 +27,10 @@ module pm_orders
 !   frz_nedge(p)             base order of the near edge route (at least frz_near)
 !   frz_point                Gauss points of the point route
 !   frz_self(p), _edge, _vertex(p)  touching order by shared vertices 3, 2, 1
+!   low_edge(p), low_vertex(p)  the same in the first band for well-shaped pairs:
+!                            height/diam from good_h; vertex: angle from acos(good_cos)
 !   add_edge(p)              added to frz_edge in the last band
-!   add_sharp                added to frz_vertex for sharp_vertex: height/diam below
+!   add_sharp                added to frz_vertex for sharp pairs: height/diam below
 !                            sharp_h, or angle of the triangles below acos(sharp_cos)
 !   frz_rem(band, p)         near remainder rule degree; above 40: 40 less, on 4
 !                            congruent sub-triangles of T'
@@ -43,7 +45,9 @@ module pm_orders
   real(dp), parameter :: frz_rclose = 0.01_dp
   integer, parameter :: frz_self(3) = [8, 8, 10], frz_edge = 16, &
        frz_vertex(3) = [10, 12, 14], add_sharp = 4, add_edge(3) = [0, 4, 4]
+  integer, parameter :: low_edge(3) = [12, 14, 14], low_vertex(3) = [8, 12, 14]
   real(dp), parameter :: sharp_h = 0.29_dp, sharp_cos = 0.87_dp
+  real(dp), parameter :: good_h = 0.49_dp, good_cos = 0.72_dp
   real(dp), parameter :: frz_kd(5) = [1.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 16.0_dp]
   integer, parameter :: frz_rem(6, 3) = reshape([6, 8, 10, 20, 34, 66, &
        10, 12, 14, 21, 36, 70, 14, 16, 18, 25, 66, 74], [6, 3])
@@ -72,7 +76,7 @@ module pm_orders
 ! Fast preset below this |k| diam, else the frozen orders (curved: fast_kd).
   real(dp), parameter :: fast_kd = 4.0_dp
 ! Fast preset: least far rule degree by col (frz_r); far edges: col 1.  Added for a
-! sharp_vertex: fast_sharp.
+! sharp vertex pair: fast_sharp.
   integer, parameter :: fast_far(7) = [14, 10, 8, 0, 0, 0, 0], fast_sharp = 2
 ! Max forced order: pair (touching and near outer orders cap at 32), point and plane wave.
   integer, parameter :: pm_pair_order_max = 32, pm_point_order_max = pm_gauss_max_n
@@ -172,8 +176,8 @@ contains
 
 !=========================================================================================
 ! Touching order of pt, ps (shared vertices exactly equal) at |k| diam kd: opts%order if
-! positive, else frz_self, frz_edge (last band: add_edge), frz_vertex by the number of
-! shared vertices.  More for a sharp_vertex: add_sharp, fast fast_sharp.
+! positive (fast: fast_sharp more for a sharp vertex pair); else by the number of shared
+! vertices, |k| diam and the shape of the pair.
 
   pure integer function touch_order(opts, pt, ps, p, kd)
     implicit none
@@ -185,7 +189,9 @@ contains
     real(dp), value :: kd
 
 ! Local variables
+    real(dp) :: h, c
     integer :: i, j, l, it, js
+    logical :: low, sharp
 
     touch_order = opts%order
     if (opts%order.gt.0 .and. .not.opts%fast) return
@@ -200,14 +206,26 @@ contains
         js = j
       end do
     end do
-    if (opts%order.eq.0) then
-      if (l.eq.3) touch_order = frz_self(p)
-      if (l.eq.2) touch_order = frz_edge + merge(add_edge(p), 0, kd.gt.frz_kd(5))
-      if (l.eq.1) touch_order = frz_vertex(p)
+    h = min(rel_height(pt), rel_height(ps))
+    c = 0
+    if (l.eq.1) c = vertex_cos(pt, it, ps, js)
+    sharp = l.eq.1 .and. (h.lt.sharp_h .or. c.gt.sharp_cos)
+    if (opts%fast) then
+      if (sharp) touch_order = opts%order + fast_sharp
+      return
     end if
-    if (l.ne.1) return
-    if (sharp_vertex(pt, it, ps, js)) touch_order = touch_order + &
-         merge(fast_sharp, add_sharp, opts%fast)
+    touch_order = frz_self(p)
+    if (l.eq.3) return
+    low = kd.le.frz_kd(1) .and. h.ge.good_h
+    if (l.eq.2) then
+      touch_order = frz_edge
+      if (low) touch_order = low_edge(p)
+      if (kd.gt.frz_kd(5)) touch_order = frz_edge + add_edge(p)
+    else
+      touch_order = frz_vertex(p)
+      if (low .and. c.le.good_cos) touch_order = low_vertex(p)
+      if (sharp) touch_order = frz_vertex(p) + add_sharp
+    end if
 
 ! Finished
     return
@@ -215,11 +233,26 @@ contains
 
 
 !=========================================================================================
-! True if pt, ps with the common vertex pt(:, i) = ps(:, j) need add_sharp: one is thin
-! (height/diam < sharp_h) or their least angle at the vertex is below acos(sharp_cos).
-! Least angle: side to side, or side of one to its projection inside the other.
+! Least height of triangle v over its diameter (equilateral: 0.87).
 
-  pure logical function sharp_vertex(pt, i, ps, j)
+  pure real(dp) function rel_height(v)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: v(3, 3)
+
+    rel_height = norm2(cross3(v(:, 2) - v(:, 1), v(:, 3) - v(:, 1)))/tri_diam(v)**2
+
+! Finished
+    return
+  end function rel_height
+
+
+!=========================================================================================
+! Cosine of the least angle of pt, ps at the common vertex pt(:, i) = ps(:, j): side to
+! side, or side of one to its projection inside the other.
+
+  pure real(dp) function vertex_cos(pt, i, ps, j)
     implicit none
 
 ! Parameters
@@ -227,7 +260,7 @@ contains
     integer, value :: i, j
 
 ! Local variables
-    real(dp) :: u(3, 2, 2), n(3, 2), x(3), h(2)
+    real(dp) :: u(3, 2, 2), n(3, 2), x(3)
     integer :: m, a, b
 
     ! Unit sides u (:, side, triangle) from the vertex, unit normals n.
@@ -235,31 +268,27 @@ contains
       u(:, m, 1) = pt(:, mod(i + m - 1, 3) + 1) - pt(:, i)
       u(:, m, 2) = ps(:, mod(j + m - 1, 3) + 1) - ps(:, j)
     end do
-    h = [tri_diam(pt), tri_diam(ps)]
     do m = 1, 2
       n(:, m) = cross3(u(:, 1, m), u(:, 2, m))
-      h(m) = norm2(n(:, m))/h(m)**2
       n(:, m) = n(:, m)/norm2(n(:, m))
       do a = 1, 2
         u(:, a, m) = u(:, a, m)/norm2(u(:, a, m))
       end do
     end do
-    sharp_vertex = minval(h).lt.sharp_h .or. &
-         maxval(matmul(transpose(u(:, :, 1)), u(:, :, 2))).gt.sharp_cos
-    if (sharp_vertex) return
+    vertex_cos = maxval(matmul(transpose(u(:, :, 1)), u(:, :, 2)))
     do m = 1, 2
       b = 3 - m
       do a = 1, 2
         x = u(:, a, m) - dot_product(u(:, a, m), n(:, b))*n(:, b)
         if (dot_product(cross3(u(:, 1, b), x), n(:, b)).lt.0) cycle
         if (dot_product(cross3(x, u(:, 2, b)), n(:, b)).lt.0) cycle
-        sharp_vertex = sharp_vertex .or. norm2(x).gt.sharp_cos
+        vertex_cos = max(vertex_cos, norm2(x))
       end do
     end do
 
 ! Finished
     return
-  end function sharp_vertex
+  end function vertex_cos
 
 
 !=========================================================================================

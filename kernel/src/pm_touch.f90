@@ -362,7 +362,8 @@ contains
       cx%lx(:, j) = abc(ix, j)
       cx%ly(:, j) = abc(iy, j)
     end do
-    cx%nmid = max(2, cx%n - 2)
+    ! Middle levels: 2 points less, but order 8 needs all.
+    cx%nmid = merge(cx%n, max(2, cx%n - 2), cx%n.eq.8)
     cx%nj = min(pm_max_extra, ceiling(0.5_dp*cx%ak*dmax))
     ! Table t: case (ka, kb) (pm_tables order), order p, k = 0.
     t = 3*(2 - ka - kb) + kb + 1 + 5*(p - 1) + merge(15, 0, cx%stat)

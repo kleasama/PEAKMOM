@@ -741,7 +741,7 @@ $g_a(m,d)=(2d+1)\int t^{k_a}(1-t)^{k_b}\ell_mP_d$ once per pair. Real $k$, $\chi
 \end{equation}
 $C$ likewise from $g_c$, with $-\ii\chi$ times the $A$ series folded in (\code{tch\_tu}). Else the moments $l_d$, in strips of 8 face points: for $|\chi|\ge4$ forward recurrence $l_{d+1}=l_{d-1}+(2d+1)\frac{2\ii}{\chi}l_d$ from the closed forms of $l_0$, $l_1$ (error $<10^{-11}$, $d\le8$); below, Miller backward recurrence, normalised by $l_0$ or $l_1$ (series for $|\chi|<\tfrac12$). For $k=0$ a $(p+2)$-point Gauss rule in $t$ is exact.
 \paragraph{Face rules.}
-Each level uses panels and sinh maps (Section~\ref{sec:quad}): Gauss--Legendre of the base order $n$ (Chapter~\ref{ch:orders}; $\max(2,n-2)$ on a middle level). If the image of the face comes within half its size of the origin, the inner level uses the sinh map $v=c+h\sinh\sigma$ about the closest-approach parameter $c$, with $h$ the distance over the growth rate; panels of 2.3 in $\sigma$, at most 6 (longer if the range is above 13.8). A panel adds $\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$ points for the phase, $n_j=\min(16,\lceil\tfrac12|k|d_{max}\rceil)$. The two outer levels have one such map for each near branch point $c\pm\ii h$ of the integrand of the level below: each end of the inner ray, and the line of the ray where the foot of the origin is on the ray (\code{add\_point}, \code{add\_line}, \code{add\_turn}). A branch point farther than half the interval, or nearer to a kept one than its own distance, gets no map; the cuts are midway between the centres (\code{level\_rule}). The result is scaled by $(2A)(2A')$ ($|e|\,2A'$ for $B$).
+Each level uses panels and sinh maps (Section~\ref{sec:quad}): Gauss--Legendre of the base order $n$ (Chapter~\ref{ch:orders}; $\max(2,n-2)$ on a middle level, but 8 for $n=8$). If the image of the face comes within half its size of the origin, the inner level uses the sinh map $v=c+h\sinh\sigma$ about the closest-approach parameter $c$, with $h$ the distance over the growth rate; panels of 2.3 in $\sigma$, at most 6 (longer if the range is above 13.8). A panel adds $\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$ points for the phase, $n_j=\min(16,\lceil\tfrac12|k|d_{max}\rceil)$. The two outer levels have one such map for each near branch point $c\pm\ii h$ of the integrand of the level below: each end of the inner ray, and the line of the ray where the foot of the origin is on the ray (\code{add\_point}, \code{add\_line}, \code{add\_turn}). A branch point farther than half the interval, or nearer to a kept one than its own distance, gets no map; the cuts are midway between the centres (\code{level\_rule}). The result is scaled by $(2A)(2A')$ ($|e|\,2A'$ for $B$).
 \paragraph{Shapes.}
 On a face, $c_\alpha$ is linear in $o$, and $c_\beta$ is linear in $v$ and in $x=v\vartheta$ (common vertex) or $x=o$ (two faces of a common edge). So the shapes are polynomials of degree $p$, and the face levels need only the moments of the kernel $G_m$ (radial integral, node $m$, weight included):
 \begin{equation}
@@ -990,7 +990,9 @@ near edge; near triangle, $r<0.01$ & base order $n$ & 12 ($p=2$: 14, $p=3$: 16)\
 point & Gauss points of \code{pm\_point\_eval} & 10\\
 touching, $T=T'$ & base order $n$ & 8 ($p=3$: 10)\\
 touching, common edge & $n$ & 16\\
+the same, low and well shaped & $n$ & 12 ($p=2$, 3: 14)\\
 touching, common vertex & $n$ & 10 ($p=2$: 12, $p=3$: 14)\\
+the same, low and well shaped & $n$ & 8 ($p=2$: 12, $p=3$: 14)\\
 plane wave & Gauss points per direction & $n-2$, Eq.~\eqref{eq:npw}\\
 \bottomrule
 \end{tabular}
@@ -998,7 +1000,7 @@ plane wave & Gauss points per direction & $n-2$, Eq.~\eqref{eq:npw}\\
 \begin{equation}\label{eq:npw}
 n=\lceil\min(65,\,4.75+0.26\kappa_d+0.7(64\kappa_d)^{1/3})\rceil,\qquad\kappa_d=|k|\diam T'.
 \end{equation}
-Near edge, $p=2$, $\kappa_d>8$: 12. Common edge, $p=2$ and 3, $\kappa_d>16$: 20. Common vertex, sharp pair (\code{sharp\_vertex}): $+4$. Sharp: a triangle with height $<0.29\,\diam$, or an angle $<29.5^\circ$ at the common vertex between the sides of $T$ and $T'$, or between a side and the other triangle. Plane wave: $n>64$ ($\kappa_d>168$) gives status 2. Flat triangles use $n-2$ points (error to $7\cdot10^{-11}$, $p=1$ to 3); the curved rule starts from $n$ (Table~\ref{tab:cv-nord}).
+Near edge, $p=2$, $\kappa_d>8$: 12. Common edge, $p=2$ and 3, $\kappa_d>16$: 20. Low and well shaped: $\kappa_d\le1$, both heights $\ge0.49\,\diam$ and, for a common vertex, angle $\ge43.9^\circ$. Common vertex, sharp pair: $+4$. Sharp: a triangle with height $<0.29\,\diam$, or angle $<29.5^\circ$. Height: the least one of the triangle (\code{rel\_height}). Angle: the least one at the common vertex between the sides of $T$ and $T'$, or between a side and the other triangle (\code{vertex\_cos}). Plane wave: $n>64$ ($\kappa_d>168$) gives status 2. Flat triangles use $n-2$ points (error to $7\cdot10^{-11}$, $p=1$ to 3); the curved rule starts from $n$ (Table~\ref{tab:cv-nord}).
 \begin{table}[H]
 \centering
 \caption{Degrees by $\kappa_d$ band.}\label{tab:band}
@@ -1078,7 +1080,7 @@ class & $p=1$, $|k|\,\diam\le2$ & $p=1$, 3.9 & $p=2$, $\le2$ & $p=3$, $\le2$\\
 \midrule
 self & $3\cdot10^{-7}$ & $2\cdot10^{-7}$ & $3\cdot10^{-6}$ & $2\cdot10^{-6}$\\
 edge, fold $1^\circ$ to $180^\circ$ & $4\cdot10^{-5}$ & $2\cdot10^{-5}$ & $6\cdot10^{-5}$ & $7\cdot10^{-3}$\\
-vertex, angle from $3^\circ$ & $9\cdot10^{-6}$ & $10^{-4}$ & $3\cdot10^{-5}$ & $2\cdot10^{-4}$\\
+vertex, angle from $3^\circ$ & $9\cdot10^{-6}$ & $3\cdot10^{-5}$ & $3\cdot10^{-5}$ & $7\cdot10^{-5}$\\
 near, close, slit & $5\cdot10^{-5}$ & $10^{-5}$ & $8\cdot10^{-5}$ & $10^{-3}$\\
 far, $r<1$ & $10^{-4}$ & $10^{-4}$ & $2\cdot10^{-4}$ & $10^{-2}$\\
 far, $1\le r<3$ & $3\cdot10^{-5}$ & $8\cdot10^{-3}$ & $3\cdot10^{-3}$ & $8\cdot10^{-2}$\\
@@ -2801,7 +2803,7 @@ $|k|R=3\cdot10^8$ against the far field.\\
 \code{identity} & $k=0$ closed forms (Gauss law, Green representation), plane-wave moments against a
 product rule, identity terms against the RWG Gram matrix.\\
 \code{convergence} & Order $p-1$ from order $p$, static limit, loss and gain, default against order 32,
-forced order of a pair and a point, caller tables; worst pairs of a search: lossy far, sharp vertex, edge at high $\kappa_d$.\\
+forced order of a pair and a point, caller tables; worst pairs of a search: lossy far, sharp vertex, edge at high $\kappa_d$, touching at low $\kappa_d$; limits of the touching orders.\\
 \code{extremes} & Thin triangles, degeneracy limit, parallel copy, $|k|\diam$ to $9.9\cdot10^7$,
 small lossy $k$.\\
 \code{rules} & Compile-time rules: exactness, interior nodes, touching tables against their
@@ -4753,12 +4755,12 @@ $e_{dB}$, $e_F$ of \eqref{eq:benchErr}.\par\smallskip
 \toprule
 mode & orders & $\mu$s per pair & entry error & $e_{dB}$ & $e_F$\\
 \midrule
-\code{L} & frozen & 2.02 & $<10^{-6}$ & 0.0910 & 0.0113\\
- & fast & 1.45 & $3.8\cdot10^{-7}$ & 0.0910 & 0.0113\\
-\code{nK} & frozen & 2.60 & $<10^{-6}$ & 0.1895 & 0.0264\\
+\code{L} & frozen & 1.84 & $<10^{-6}$ & 0.0910 & 0.0113\\
+ & fast & 1.46 & $3.8\cdot10^{-7}$ & 0.0910 & 0.0113\\
+\code{nK} & frozen & 2.61 & $<10^{-6}$ & 0.1895 & 0.0264\\
  & fast & 1.83 & $2.3\cdot10^{-7}$ & 0.1895 & 0.0264\\
-\code{L|nK} & frozen & 2.83 & $<10^{-6}$ & 0.1380 & 0.0160\\
- & fast & 2.03 & $3.6\cdot10^{-7}$ & 0.1380 & 0.0160\\
+\code{L|nK} & frozen & 2.56 & $<10^{-6}$ & 0.1380 & 0.0160\\
+ & fast & 2.04 & $3.6\cdot10^{-7}$ & 0.1380 & 0.0160\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -4772,12 +4774,12 @@ frozen (sphere) or order 32 (plates).\par\smallskip
 case & \multicolumn{2}{c}{$\mu$s per pair} & entry & RCS\\
  & frozen & fast & error & change [dB]\\
 \midrule
-sphere level 4, $ka=12$, \code{L|nK} (reaches 3-point band) & 2.01 & 1.51 & $6.5\cdot10^{-6}$ & 0.0001\\
-sphere level 3, $ka=2.744$ (resonance), \code{L} & 1.94 & 1.44 & $3.2\cdot10^{-7}$ & 0.0000\\
-\quad \code{nK} & 2.59 & 1.82 & $2.1\cdot10^{-7}$ & 0.0000\\
-\quad \code{L|nK} & 2.82 & 2.05 & $3.2\cdot10^{-7}$ & 0.0000\\
-plate $1\lambda$, $10\times100$ cells, aspect 10, \code{L} & 5.72 & 2.44 & $5.7\cdot10^{-7}$ & 0.0000\\
-plate $1\lambda$, $5\times200$ cells, aspect 40, \code{L} & 13.80 & 5.62 & $2.8\cdot10^{-6}$ & 0.0000\\
+sphere level 4, $ka=12$, \code{L|nK} (reaches 3-point band) & 2.05 & 1.51 & $6.5\cdot10^{-6}$ & 0.0001\\
+sphere level 3, $ka=2.744$ (resonance), \code{L} & 1.82 & 1.45 & $3.2\cdot10^{-7}$ & 0.0000\\
+\quad \code{nK} & 2.36 & 1.87 & $2.1\cdot10^{-7}$ & 0.0000\\
+\quad \code{L|nK} & 2.58 & 2.07 & $3.2\cdot10^{-7}$ & 0.0000\\
+plate $1\lambda$, $10\times100$ cells, aspect 10, \code{L} & 5.72 & 2.60 & $5.7\cdot10^{-7}$ & 0.0000\\
+plate $1\lambda$, $5\times200$ cells, aspect 40, \code{L} & 13.80 & 5.93 & $2.8\cdot10^{-6}$ & 0.0000\\
 \bottomrule
 \end{tabular}
 \end{table}
