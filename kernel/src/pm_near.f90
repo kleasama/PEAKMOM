@@ -116,10 +116,10 @@ contains
     type(pair_ctx) :: cx
     type(pm_near_level) :: lv, lu
     real(dp) :: sv(pm_sinh_max), wv(pm_sinh_max), su(pm_sinh_max), wu(pm_sinh_max)
-    real(dp) :: a0(3), eb(3), ec(3), e(3), xc(3), bary(3), dv(3)
+    real(dp) :: a0(3), eb(3), ec(3), e(3), bary(3), dv(3)
     real(dp) :: xq(pm_sinh_max, 3), nq(ms, pm_sinh_max), f(pm_sinh_max, 3)
     real(dp) :: bq(3, pm_tri_max_points), wq(pm_tri_max_points), acc(ms, ms, 4)
-    real(dp) :: u, v, d, el, en, t
+    real(dp) :: u, v, el, en
     integer :: ia, ib, ic, l, iv, ip, nvp, nup, st, iv1, iu1, m
 
     call setup(pt, ps, p, k, n, rdeg, want_c, cx)
@@ -138,29 +138,8 @@ contains
     ec = pt(:, ic) - a0
     el = norm2(ec - eb)
 
-    ! v-level sinh centres (width in v): edges (a0, b), (a0, c) at v = 0, 1; per edge of
-    ! T', rays through its closest points to T and to a0, closest approach of (b, c) to
-    ! it, and the projection of its first vertex.
-    lv%nc = 0
-    call pm_near_center(lv, 0.0_dp, pt_tri(pt(:, ib), ps)/el)
-    call pm_near_center(lv, 1.0_dp, pt_tri(pt(:, ic), ps)/el)
-    do l = 1, 3
-      call seg_tri_at(ps(:, l), ps(:, mod(l, 3) + 1), pt, xc, d)
-      call pm_near_collapsed(xc - a0, eb, ec, cx%nt, u, v)
-      if (u.gt.ray_u) call pm_near_center(lv, v, d/(max(u, wide_u)*el))
-      call pt_seg_at(a0, ps(:, l), ps(:, mod(l, 3) + 1), xc, d)
-      call pm_near_collapsed(xc - a0, eb, ec, cx%nt, u, v)
-      if (u.gt.ray_u) call pm_near_center(lv, v, d/(max(u, wide_u)*el))
-      call seg_seg_at(pt(:, ib), pt(:, ic), ps(:, l), ps(:, mod(l, 3) + 1), v, t, d)
-      call pm_near_center(lv, v, d/el)
-      call pt_seg_at(ps(:, l), pt(:, ib), pt(:, ic), xc, d)
-      call pm_near_center(lv, dot_product(xc - pt(:, ib), ec - eb)/(el*el), d/el)
-      d = dot_product(ps(:, l) - a0, cx%nt)
-      call pm_near_collapsed(ps(:, l) - d*cx%nt - a0, eb, ec, cx%nt, u, v)
-      if (u.gt.ray_u .and. u.lt.1 .and. v.gt.0 .and. v.lt.1) then
-        call pm_near_center(lv, v, abs(d)/(max(u, wide_u)*el))
-      end if
-    end do
+    ! Collapsed rule: rays v, points u on each ray.
+    call v_centers(cx, ia, dv, lv)
     ! Each rule in chunks of whole sub-intervals that fit (iv1, iu1: next).
     iv1 = 1
     do while (iv1.gt.0)
@@ -169,19 +148,7 @@ contains
         v = sv(iv)
         e = (1 - v)*eb + v*ec
         en = norm2(e)
-        ! u-level centres: closest approach of the ray to T' and to its edges.
-        lu%nc = 0
-        call seg_tri_at(a0, a0 + e, ps, xc, d)
-        call pm_near_center(lu, min(max(dot_product(xc - a0, e)/(en*en), 0.0_dp), &
-             1.0_dp), d/en)
-        do l = 1, 3
-          call seg_seg_at(a0, a0 + e, ps(:, l), ps(:, mod(l, 3) + 1), u, t, d)
-          call pm_near_center(lu, u, d/en)
-        end do
-        do l = 1, 3
-          call pt_seg_at(ps(:, l), a0, a0 + e, xc, d)
-          call pm_near_center(lu, dot_product(xc - a0, e)/(en*en), d/en)
-        end do
+        call segment_centers(a0, e, ps, lu)
         iu1 = 1
         do while (iu1.gt.0)
           call pm_near_line(cx%n, cx%nj, lu, cx%ak*en, su, wu, nup, iu1)
@@ -238,11 +205,11 @@ contains
 ! Local variables
     type(pair_ctx) :: cx
     type(pm_near_level) :: lv
-    real(dp) :: su(pm_sinh_max), wu(pm_sinh_max), e0(3), e(3), xc(3), bary(3)
+    real(dp) :: su(pm_sinh_max), wu(pm_sinh_max), e0(3), e(3), bary(3)
     real(dp) :: xq(pm_sinh_max, 3), nq(ms, pm_sinh_max), f(pm_sinh_max, 3)
     real(dp) :: acc(ms, ms, 4)
-    real(dp) :: u, t, d, el
-    integer :: ia, ib, j, ip, nup, st, iu1, m
+    real(dp) :: u, el
+    integer :: ia, ib, ip, nup, st, iu1, m
 
     call setup(pt, ps, p, k, n, rdeg, .false., cx)
     m = cx%m
@@ -252,18 +219,7 @@ contains
     e0 = pt(:, ia)
     e = pt(:, ib) - e0
     el = norm2(e)
-    lv%nc = 0
-    call seg_tri_at(e0, e0 + e, ps, xc, d)
-    call pm_near_center(lv, min(max(dot_product(xc - e0, e)/(el*el), 0.0_dp), 1.0_dp), &
-         d/el)
-    do j = 1, 3
-      call seg_seg_at(e0, e0 + e, ps(:, j), ps(:, mod(j, 3) + 1), u, t, d)
-      call pm_near_center(lv, u, d/el)
-    end do
-    do j = 1, 3
-      call pt_seg_at(ps(:, j), e0, e0 + e, xc, d)
-      call pm_near_center(lv, dot_product(xc - e0, e)/(el*el), d/el)
-    end do
+    call segment_centers(e0, e, ps, lv)
     iu1 = 1
     do while (iu1.gt.0)
       call pm_near_line(cx%n, cx%nj, lv, cx%ak*el, su, wu, nup, iu1)
@@ -299,6 +255,96 @@ contains
 ! Finished
     return
   end subroutine pm_near_edge
+
+
+!=========================================================================================
+! Sinh centres lv of the v level (tab:centres): rays from the apex a (vertex ia) of T to
+! the edge (b, c) that pass close to T'.  dv: distances of the vertices of T to T'.
+! Widths are in v.
+
+  pure subroutine v_centers(cx, ia, dv, lv)
+    implicit none
+
+! Parameters
+    type(pair_ctx), intent(in) :: cx
+    integer, value :: ia
+    real(dp), intent(in) :: dv(3)
+    type(pm_near_level), intent(out) :: lv
+
+! Local variables
+    real(dp), dimension(3) :: a, b, c, eb, ec, s1, s2, xc
+    real(dp) :: u, v, d, el, t
+    integer :: ib, ic, l
+
+    ib = mod(ia, 3) + 1
+    ic = mod(ib, 3) + 1
+    a = cx%pt(:, ia)
+    b = cx%pt(:, ib)
+    c = cx%pt(:, ic)
+    eb = b - a
+    ec = c - a
+    el = norm2(ec - eb)
+    call pm_near_center(lv, 0.0_dp, dv(ib)/el)
+    call pm_near_center(lv, 1.0_dp, dv(ic)/el)
+    do l = 1, 3
+      s1 = cx%ps(:, l)
+      s2 = cx%ps(:, mod(l, 3) + 1)
+      ! Rays through the points of edge (s1, s2) of T' closest to T and to a.
+      call seg_tri_at(s1, s2, cx%pt, xc, d)
+      call pm_near_collapsed(xc - a, eb, ec, cx%nt, u, v)
+      if (u.gt.ray_u) call pm_near_center(lv, v, d/(max(u, wide_u)*el))
+      call pt_seg_at(a, s1, s2, xc, d)
+      call pm_near_collapsed(xc - a, eb, ec, cx%nt, u, v)
+      if (u.gt.ray_u) call pm_near_center(lv, v, d/(max(u, wide_u)*el))
+      ! Points of edge (b, c) closest to edge (s1, s2) and to its vertex s1.
+      call seg_seg_at(b, c, s1, s2, v, t, d)
+      call pm_near_center(lv, v, d/el)
+      call pt_seg_at(s1, b, c, xc, d)
+      call pm_near_center(lv, dot_product(xc - b, ec - eb)/(el*el), d/el)
+      ! Projection of s1, if inside T.
+      d = dot_product(s1 - a, cx%nt)
+      call pm_near_collapsed(s1 - d*cx%nt - a, eb, ec, cx%nt, u, v)
+      if (u.gt.ray_u .and. u.lt.1 .and. v.gt.0 .and. v.lt.1) then
+        call pm_near_center(lv, v, abs(d)/(max(u, wide_u)*el))
+      end if
+    end do
+
+! Finished
+    return
+  end subroutine v_centers
+
+
+!=========================================================================================
+! Sinh centres lv of the segment a + u e, 0 <= u <= 1 (tab:centres): its closest
+! approach to T' = ps, to the edges and to the vertices of T'.  Widths are in u.
+
+  pure subroutine segment_centers(a, e, ps, lv)
+    implicit none
+
+! Parameters
+    real(dp), intent(in) :: a(3), e(3), ps(3, 3)
+    type(pm_near_level), intent(out) :: lv
+
+! Local variables
+    real(dp) :: xc(3), u, t, d, en
+    integer :: l
+
+    en = norm2(e)
+    call seg_tri_at(a, a + e, ps, xc, d)
+    call pm_near_center(lv, min(max(dot_product(xc - a, e)/(en*en), 0.0_dp), 1.0_dp), &
+         d/en)
+    do l = 1, 3
+      call seg_seg_at(a, a + e, ps(:, l), ps(:, mod(l, 3) + 1), u, t, d)
+      call pm_near_center(lv, u, d/en)
+    end do
+    do l = 1, 3
+      call pt_seg_at(ps(:, l), a, a + e, xc, d)
+      call pm_near_center(lv, dot_product(xc - a, e)/(en*en), d/en)
+    end do
+
+! Finished
+    return
+  end subroutine segment_centers
 
 
 !=========================================================================================

@@ -11,7 +11,8 @@ module pm_compose
   use pm_shapes, only: pm_max_shapes, node_abc
   use pm_geom, only: cross3
   use pm_moments, only: pm_pair, pm_classify, pm_pair_moments, pm_kind_far, pm_mom_a, &
-       pm_mom_b, pm_mom_c, pm_mom_d
+       pm_mom_b, pm_mom_c, pm_mom_d, finite_block
+  use pm_far, only: pm_far_tri
   use pm_orders, only: pm_opts, pm_pair_order_max, opts_ok
 
   implicit none
@@ -160,7 +161,8 @@ contains
 !=========================================================================================
 ! Blocks zl, znl, zk, znk, identity terms i4k, i4nk (ft%nbf, fs%nbf): ft on pt tested
 ! against fs on ps, operators ops (sum of pm_op_*); families carry normals, diameters.
-! Far pair: A and G moments (tested_far).
+! Far pair: moments A and G_ij = int_T N_i int_T' grad g N_j (tested_far); near and
+! touching pairs: A, B, C, D (tested_direct).
 
   pure subroutine pm_tested_pair(pt, ps, k, ft, fs, ops, opts, zl, znl, zk, znk, i4k, &
        i4nk, status)
@@ -178,10 +180,10 @@ contains
 
 ! Local variables
     type(pm_pair) :: pc
-    complex(dp) :: ma(ms, ms), mb(ms, ms, 3), mc(ms, ms), md(ms, ms, 3), mg(3, ms, ms)
+    complex(dp) :: a(ms, ms), c(ms, ms), g(3, ms, ms)
     real(dp) :: ka
-    integer :: parts
-    logical :: wg
+    integer :: m
+    logical :: want_a, want_g, ok
 
     status = pm_err_invalid_argument
     if (ft%p.lt.1 .or. ft%p.ne.fs%p .or. ops.lt.1 .or. ops.gt.15 .or. &
@@ -195,12 +197,20 @@ contains
          fs%rad, pc, status, ft%p, abs(aimag(k)).gt.0)
     if (status.ne.pm_status_ok) return
     if (pc%kind.eq.pm_kind_far) then
-      ! pm_mom_c with mg present: G in place of C.
-      parts = merge(pm_mom_a, 0, iand(ops, pm_op_l + pm_op_nl).ne.0) + &
-           merge(pm_mom_c, 0, iand(ops, pm_op_nl + pm_op_k + pm_op_nk).ne.0)
-      call pm_pair_moments(pc, ft%p, k, parts, opts, ma, mb, mc, md, status, mg, wg)
-      if (status.eq.pm_status_ok) &
-           call tested_far(k, ft, fs, ops, ma, mg, zl, znl, zk, znk, i4k, i4nk)
+      want_a = iand(ops, pm_op_l + pm_op_nl).ne.0
+      want_g = iand(ops, pm_op_nl + pm_op_k + pm_op_nk).ne.0
+      call pm_far_tri(pc%pt, pc%ps, ft%p, k, pc%deg, want_a, .false., want_g, a, c, g)
+      ! Overflow (lossy k far from pair) is an error.
+      m = (ft%p + 1)*(ft%p + 2)/2
+      ok = .true.
+      if (want_a) ok = finite_block(a(1:m, 1:m))
+      if (want_g) ok = ok .and. finite_block(g(1, 1:m, 1:m)) .and. &
+           finite_block(g(2, 1:m, 1:m)) .and. finite_block(g(3, 1:m, 1:m))
+      if (ok) then
+        call tested_far(k, ft, fs, ops, a, g, zl, znl, zk, znk, i4k, i4nk)
+      else
+        status = pm_err_nonfinite_input
+      end if
       return
     end if
     call tested_direct(pc, k, ft, fs, ops, opts, zl, znl, zk, znk, i4k, i4nk, status)
