@@ -1046,46 +1046,52 @@ $4\times26$: degree 26 on each of four sub-triangles (Section~\ref{sec:near}). E
 \paragraph{Forced order.} \code{order} $>0$ replaces every order here; the near remainder keeps Table~\ref{tab:band}. Tested pair: 1 to 32, the touching and near outer cap; above: status 2, so two forced orders never compare one clipped rule. Point, plane wave: 1 to 64.
 \section{Fast preset}
 \label{sec:fast}
-\code{order} $=-1$ (\code{PEAKMOM\_FAST}, \code{pm.FAST}, \code{peakmom\_fast}) gives each pair one forced order from the point-count
-ladder of a reference MoM solver (\code{pm\_fast\_order}). $d_c$: centroid distance; $r_v$: largest centroid-to-vertex distance of $T'$; $\lambda=2\pi/|k|$. The preset gives one integer per band; the class (Algorithm~\ref{alg:classify}), not the band, selects the route and so the meaning: base order (touching, near) or rule degree (far; 3 and 4: the same 6-point rule). $|k|\,\diam\ge4$ (\code{fast\_kd}; larger diameter of the pair): the frozen orders.
-
+\code{order} $=-1$ (\code{PEAKMOM\_FAST}, \code{pm.FAST}, \code{peakmom\_fast}) gives each pair one order from its distance (\code{pm\_fast\_order}).
+Two rules raise it: \code{fast\_far} for close far pairs, \code{fast\_sharp} for sharp vertex pairs.
+$d_c$: centroid distance; $r_v$: larger centroid-to-vertex distance of the two triangles; $\lambda=2\pi/|k|$; $r$: distance over $\diam$, the larger diameter.
+$|k|\,\diam\ge4$ (\code{fast\_kd}): the frozen orders.
+\begin{table}[H]
+\centering
+\caption{Fast preset. The class (Algorithm~\ref{alg:classify}) selects the column; degrees 3 and 4: the same 6-point rule.}\label{tab:fast}
+\begin{tabular}{@{}lL{44mm}L{44mm}@{}}
+\toprule
+band & touching, near: base order & far: rule degree\\
+\midrule
+$d_c<4r_v$ & 6; sharp vertex pair\newline (Chapter~\ref{ch:orders}): 8 & $r<0.35$: 14; $r<0.5$: 10;\newline $r<0.75$: 8; else 6\\
+$4r_v\le d_c<\max(10r_v,2\lambda)$ & --- & 3\\
+$d_c\ge\max(10r_v,2\lambda)$ & --- & 2\\
+\midrule
+far edge of a near or touching pair & --- & 14\\
+\bottomrule
+\end{tabular}
+\end{table}
 Outside the contract of Chapter~\ref{ch:accuracy}; no status tells it. Error against the largest entry of the matrix, $p=1$:
-to $4\cdot10^{-4}$ on a sphere (Table~\ref{tab:ladderres}), to $2\cdot10^{-3}$ on thin triangles (Table~\ref{tab:faststress}).
-One pair has a larger error (Table~\ref{tab:fastpair}); use the preset for $p=1$ only.
-Use: far fields and RCS on healthy meshes, where the change is below $0.005$\,dB (Tables~\ref{tab:ladderres}, \ref{tab:faststress}). For near fields, block
+Tables~\ref{tab:ladderres}, \ref{tab:faststress}. One pair has a larger error (Table~\ref{tab:fastpair}).
+Use: far fields and RCS, thin bodies too; $p\le2$, $|k|\,\diam\le2$. For near fields, block
 compression or a convergence study use order 0.
 \begin{table}[H]
 \centering
-\caption{Fast preset.}\label{tab:fast}
-\begin{tabular}{@{}L{38mm}L{62mm}L{50mm}@{}}
+\caption{Fast preset, worst error of one pair.}\label{tab:fastpair}
+Commands: Table~\ref{tab:runskernel}. Error~\eqref{eq:measure} against the truth, real $k$, classes of Table~\ref{tab:corpus}; pairs per class: 48, 24, 12, 12.
+One operator on its own scale can have a larger error.
+\begin{tabular}{@{}lcccc@{}}
 \toprule
-band & reference points & order value\\
+class & $p=1$, $|k|\,\diam\le2$ & $p=1$, 3.9 & $p=2$, $\le2$ & $p=3$, $\le2$\\
 \midrule
-$d_c<2r_v$ & 7, singularity extraction; $K$: 16; static terms 13, 16 & base order 3; 4 with \code{K} or \code{nK}\\
-$2r_v\le d_c<4r_v$ & 7 & degree 5 (7 points)\\
-$4r_v\le d_c<\max(10r_v,2\lambda)$ & 4 & degree 3 (6 points, positive weights)\\
-$d_c\ge\max(10r_v,2\lambda)$ & 3 & degree 2 (3 points)\\
+self & $3\cdot10^{-7}$ & $2\cdot10^{-7}$ & $3\cdot10^{-6}$ & $2\cdot10^{-6}$\\
+edge, fold $1^\circ$ to $180^\circ$ & $4\cdot10^{-5}$ & $2\cdot10^{-5}$ & $6\cdot10^{-5}$ & $7\cdot10^{-3}$\\
+vertex, angle from $3^\circ$ & $9\cdot10^{-6}$ & $3\cdot10^{-5}$ & $3\cdot10^{-5}$ & $7\cdot10^{-5}$\\
+near, close, slit & $5\cdot10^{-5}$ & $10^{-5}$ & $8\cdot10^{-5}$ & $10^{-3}$\\
+far, $r<1$ & $10^{-4}$ & $10^{-4}$ & $2\cdot10^{-4}$ & $10^{-2}$\\
+far, $1\le r<3$ & $3\cdot10^{-5}$ & $8\cdot10^{-3}$ & $3\cdot10^{-3}$ & $8\cdot10^{-2}$\\
+far, $r\ge3$ & $3\cdot10^{-3}$ & $5\cdot10^{-2}$ & $4\cdot10^{-3}$ & $3\cdot10^{-2}$\\
 \bottomrule
 \end{tabular}
 \end{table}
-\begin{table}[H]
-\centering
-\caption{Fast preset, error of one pair: median / worst.}\label{tab:fastpair}
-Commit 6685d49, no script (Table~\ref{tab:norun}). Pairs of \code{accuracy.py} (Chapter~\ref{ch:accuracy}), real $k$, $0.05\le|k|\,\diam<4$, 540 to 840 pairs a cell. Error: largest
-difference to the frozen blocks over their largest entry, \code{L}, \code{nL}, \code{K}, \code{nK} together. The smallest of the four on
-its own scale can be wrong by more than its size.
-\begin{tabular}{@{}lccc@{}}
-\toprule
-class & $p=1$ & $p=2$ & $p=3$\\
-\midrule
-self & $10^{-6}$ / $10^{-4}$ & $10^{-5}$ / $6\cdot10^{-4}$ & $4\cdot10^{-5}$ / $10^{-3}$\\
-edge & $3\cdot10^{-4}$ / $9\cdot10^{-3}$ & $2\cdot10^{-3}$ / $8\cdot10^{-2}$ & $2\cdot10^{-2}$ / 1.3\\
-vertex & $8\cdot10^{-4}$ / $4\cdot10^{-2}$ & $10^{-2}$ / 0.2 & 0.1 / 20\\
-near & $6\cdot10^{-5}$ / $3\cdot10^{-2}$ & $10^{-3}$ / 0.2 & $10^{-2}$ / 7\\
-far & $5\cdot10^{-5}$ / $3\cdot10^{-2}$ & $2\cdot10^{-3}$ / 0.2 & $7\cdot10^{-2}$ / 10\\
-\bottomrule
-\end{tabular}
-\end{table}
+A hill climb over the shapes ($p=1$, height $\ge0.05\,\diam$, $|k|\,\diam$ 0.3, 1.5) finds no pair above $3\cdot10^{-3}$ for $r<0.75$ (Table~\ref{tab:norun}); self and wider pairs: not climbed.
+\paragraph{Cause of the bands.}
+A close far pair needs its degree by distance: 6 points gave errors of \code{K} to 6\,\% of the row on a box of thickness 0.02 with elements of 0.075.
+The same holds for a far edge of a near or touching pair.
 
 %======================================================================================
 \chapter{Pipelines}
@@ -2917,6 +2923,7 @@ table & command\\
 \midrule
 \ref{tab:threads} & \code{sphere/icosphere.py -{}-level 2,3 -{}-threads} $N$, $N=1$, 2, 4\\
 \ref{tab:share}; \ref{tab:threads}, instructions & \code{gates/instr.py}, commit 8b40957 (CI: within 0.5\,\%); time: \code{gates/bench.py}\\
+\ref{tab:fastpair} & \code{gates/accuracy.py -{}-order -1 -{}-loss 0}; $p=1$: \code{-{}-n 24 -{}-kd 0.5,2}, \code{-{}-n 24 -{}-kd 3.9}; $p=2$, 3: \code{-{}-n 6 -{}-kd 0.5,2 -{}-p 2,3}\\
 \ref{tab:cv-acc} & \code{gates/accuracy\_curved.py -{}-seed} $s$, $s=1$ to 3\\
 \ref{tab:cv-time}, \ref{tab:cv-instr} & \code{gates/cost\_curved.py -{}-time}; \code{gates/cost\_curved.py}\\
 \ref{tab:cv-mie} & \code{mom\_core/tables.py cv-mie}\\
@@ -2988,7 +2995,7 @@ Table~\ref{tab:cv-coatf}, near blocks & version not known\\
 Table~\ref{tab:ifimp}, last row & this map is no option of the code; version not known\\
 Table~\ref{tab:mixed}, PEC $\mid$ film, 3D & version not known\\
 Tables~\ref{tab:junction}, \ref{tab:meshcheck}, \ref{tab:hermite}, rows other than those of Table~\ref{tab:runsmodel} & bounds in the tests of the suites\\
-Table~\ref{tab:fastpair} & commit 6685d49; pairs of \code{accuracy.py}\\
+Section~\ref{sec:fast}, hill climb & search of 31 December 2026\\
 Table~\ref{tab:patchsweep}, 0.4\,mm, not at $k_0=0.195$ & same command, \code{-{}-cell 0.4} (10\,GB); version not known\\
 Table~\ref{tab:cv-open} & search at commit 1259e12\\
 Table~\ref{tab:cv-hard} & search at commit d274d77\\
@@ -4742,43 +4749,41 @@ reaches the 3-point band.
 \begin{table}[H]
 \centering
 \caption{Fast preset against frozen.}\label{tab:ladderres}
-Setting: level 3, $p=1$, $ka=4.5$, 1 thread. Entry error $\max|Z-Z^*|/\max|Z^*|$, $Z^*$ frozen (levels 1, 2 with order 32:
-same magnitude). $e_{dB}$, $e_F$ of \eqref{eq:benchErr}.\par\smallskip
+Setting: level 3, $p=1$, $ka=4.5$, 1 thread, Xeon 2.8\,GHz (times: not those of Table~\ref{tab:runset}). Entry error $\max|Z-Z^*|/\max|Z^*|$, $Z^*$ frozen.
+$e_{dB}$, $e_F$ of \eqref{eq:benchErr}.\par\smallskip
 \begin{tabular}{@{}llrrrr@{}}
 \toprule
 mode & orders & $\mu$s per pair & entry error & $e_{dB}$ & $e_F$\\
 \midrule
-\code{L} & frozen & 1.46 & $<10^{-6}$ & 0.0910 & 0.0113\\
- & fast & 1.07 & $3.6\cdot10^{-4}$ & 0.0913 & 0.0113\\
-\code{nK} & frozen & 1.83 & $<10^{-6}$ & 0.1895 & 0.0264\\
- & fast & 1.18 & $7.6\cdot10^{-6}$ & 0.1898 & 0.0265\\
-\code{L|nK} & frozen & 2.03 & $<10^{-6}$ & 0.1380 & 0.0160\\
- & fast & 1.35 & $9.2\cdot10^{-5}$ & 0.1380 & 0.0160\\
+\code{L} & frozen & 1.84 & $<10^{-6}$ & 0.0910 & 0.0113\\
+ & fast & 1.46 & $3.8\cdot10^{-7}$ & 0.0910 & 0.0113\\
+\code{nK} & frozen & 2.61 & $<10^{-6}$ & 0.1895 & 0.0264\\
+ & fast & 1.83 & $2.3\cdot10^{-7}$ & 0.1895 & 0.0264\\
+\code{L|nK} & frozen & 2.56 & $<10^{-6}$ & 0.1380 & 0.0160\\
+ & fast & 2.04 & $3.6\cdot10^{-7}$ & 0.1380 & 0.0160\\
 \bottomrule
 \end{tabular}
 \end{table}
 \begin{table}[H]
 \centering
 \caption{Fast preset under stress.}\label{tab:faststress}
-Setting: 1 thread. Entry error against order 32 (plates) or frozen (sphere); RCS: RMS dB of the fast far field against
+Setting: 1 thread, machine of Table~\ref{tab:ladderres}. Entry error against order 32 (plates) or frozen (sphere); RCS: RMS dB of the fast far field against
 frozen (sphere) or order 32 (plates).\par\smallskip
 \begin{tabular}{@{}L{70mm}rrrr@{}}
 \toprule
 case & \multicolumn{2}{c}{$\mu$s per pair} & entry & RCS\\
  & frozen & fast & error & change [dB]\\
 \midrule
-sphere level 4, $ka=12$, \code{L|nK} (reaches 3-point band) & 1.36 & 0.98 & $9.9\cdot10^{-5}$ & 0.0001\\
-sphere level 3, $ka=2.744$ (resonance), \code{L} & 1.46 & 1.08 & $3.5\cdot10^{-4}$ & 0.0001\\
-\quad \code{nK} & 1.85 & 1.20 & $7.6\cdot10^{-6}$ & 0.0046\\
-\quad \code{L|nK} & 1.96 & 1.36 & $8.7\cdot10^{-5}$ & 0.0001\\
-plate $1\lambda$, $10\times100$ cells, aspect 10, \code{L} & 4.38 & 1.37 & $1.0\cdot10^{-3}$ & 0.0001\\
-plate $1\lambda$, $5\times200$ cells, aspect 40, \code{L} & 8.55 & 2.26 & $2.3\cdot10^{-3}$ & 0.0012\\
+sphere level 4, $ka=12$, \code{L|nK} (reaches 3-point band) & 2.05 & 1.51 & $6.5\cdot10^{-6}$ & 0.0001\\
+sphere level 3, $ka=2.744$ (resonance), \code{L} & 1.82 & 1.45 & $3.2\cdot10^{-7}$ & 0.0000\\
+\quad \code{nK} & 2.36 & 1.87 & $2.1\cdot10^{-7}$ & 0.0000\\
+\quad \code{L|nK} & 2.58 & 2.07 & $3.2\cdot10^{-7}$ & 0.0000\\
+plate $1\lambda$, $10\times100$ cells, aspect 10, \code{L} & 5.72 & 2.60 & $5.7\cdot10^{-7}$ & 0.0000\\
+plate $1\lambda$, $5\times200$ cells, aspect 40, \code{L} & 13.80 & 5.93 & $2.8\cdot10^{-6}$ & 0.0000\\
 \bottomrule
 \end{tabular}
 \end{table}
-Sphere rows: RCS change is the change of $e_{dB}$ against Mie. Thin triangles raise the entry error of
-the fast preset to $2\cdot10^{-3}$; the RCS moves by $<0.002$\,dB.
-
+Sphere rows: RCS change is the change of $e_{dB}$ against Mie.
 
 %======================================================================================
 %======================================================================================

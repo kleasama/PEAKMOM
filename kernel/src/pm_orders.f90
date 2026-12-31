@@ -5,7 +5,7 @@ module pm_orders
 ! Constants
   use pm_kinds, only: dp, pi4
 ! Interfaces
-  use pm_geom, only: cross3, tri_diam
+  use pm_geom, only: cross3, tri_diam, tri_radius
   use pm_quadrature, only: pm_gauss_max_n
 
   implicit none
@@ -75,13 +75,18 @@ module pm_orders
   integer, parameter :: pw_less = 2
 ! Fast preset below this |k| diam, else the frozen orders (curved: fast_kd).
   real(dp), parameter :: fast_kd = 4.0_dp
+! Fast preset: least far rule degree by col (frz_r); far edges: col 1.  Added for a
+! sharp vertex pair: fast_sharp.
+  integer, parameter :: fast_far(7) = [14, 10, 8, 0, 0, 0, 0], fast_sharp = 2
 ! Max forced order: pair (touching and near outer orders cap at 32), point and plane wave.
   integer, parameter :: pm_pair_order_max = 32, pm_point_order_max = pm_gauss_max_n
 
 ! Type definitions
 ! order: 0 frozen table, > 0 that order on every route but the near remainder.
+! fast: fast preset; order of pm_fast_order, raised by fast_far, fast_sharp.
   type pm_opts
     integer :: order = 0
+    logical :: fast = .false.
   end type pm_opts
 
 contains
@@ -138,8 +143,8 @@ contains
 
 
 !=========================================================================================
-! Far degree at |k| diam kd, distance ratio r: opts%order if positive, else frz_far;
-! r < 0 (r_far_edge): frz_fedge.
+! Far degree at |k| diam kd, distance ratio r: opts%order if positive (fast: at least
+! fast_far), else frz_far; r < 0 (r_far_edge): frz_fedge.
 
   pure integer function far_degree(opts, kd, r, p, lossy)
     implicit none
@@ -153,13 +158,14 @@ contains
 ! Local variables
     integer :: band, col
 
+    col = count(r.ge.frz_r) + 1
     far_degree = opts%order
+    if (opts%fast) far_degree = max(opts%order, fast_far(col))
     if (opts%order.gt.0) return
     if (r.lt.0) then
       far_degree = min(frz_fedge(count(kd.gt.frz_kd) + 1) + add_fedge(p), 40)
     else
       band = max(count(kd.gt.frz_kd) + 1, merge(frz_lossy, 1, lossy))
-      col = count(r.ge.frz_r) + 1
       far_degree = frz_far(band, col, p) + merge(add_lossy(col), 0, lossy)
     end if
 
@@ -170,7 +176,8 @@ contains
 
 !=========================================================================================
 ! Touching order of pt, ps (shared vertices exactly equal) at |k| diam kd: opts%order if
-! positive; else by the number of shared vertices, |k| diam and the shape of the pair.
+! positive (fast: fast_sharp more for a sharp vertex pair); else by the number of shared
+! vertices, |k| diam and the shape of the pair.
 
   pure integer function touch_order(opts, pt, ps, p, kd)
     implicit none
@@ -184,10 +191,10 @@ contains
 ! Local variables
     real(dp) :: h, c
     integer :: i, j, l, it, js
-    logical :: low
+    logical :: low, sharp
 
     touch_order = opts%order
-    if (opts%order.gt.0) return
+    if (opts%order.gt.0 .and. .not.opts%fast) return
     l = 0
     it = 1
     js = 1
@@ -199,19 +206,25 @@ contains
         js = j
       end do
     end do
-    touch_order = frz_self(p)
+    if (.not.opts%fast) touch_order = frz_self(p)
     if (l.eq.3) return
     h = min(rel_height(pt), rel_height(ps))
+    c = 0
+    if (l.eq.1) c = vertex_cos(pt, it, ps, js)
+    sharp = l.eq.1 .and. (h.lt.sharp_h .or. c.gt.sharp_cos)
+    if (opts%fast) then
+      if (sharp) touch_order = opts%order + fast_sharp
+      return
+    end if
     low = kd.le.frz_kd(1) .and. h.ge.good_h
     if (l.eq.2) then
       touch_order = frz_edge
       if (low) touch_order = low_edge(p)
       if (kd.gt.frz_kd(5)) touch_order = frz_edge + add_edge(p)
     else
-      c = vertex_cos(pt, it, ps, js)
       touch_order = frz_vertex(p)
       if (low .and. c.le.good_cos) touch_order = low_vertex(p)
-      if (h.lt.sharp_h .or. c.gt.sharp_cos) touch_order = frz_vertex(p) + add_sharp
+      if (sharp) touch_order = frz_vertex(p) + add_sharp
     end if
 
 ! Finished
@@ -279,37 +292,28 @@ contains
 
 
 !=========================================================================================
-! Fast preset (order -1; sec:fast, tab:fast): one order for the whole pair from the
-! point-count ladder of a reference solver.  D: centroid distance; L: largest
-! centroid-to-vertex distance of ps; lambda = 2 pi/|k| (k = 0: infinite).  D < 2L: base
-! order 3, or 4 if K or nK (curl); D < 4L: degree 5 (7 points); D < max(10L, 2 lambda):
-! degree 3; else degree 2 (3 points).  |k| (larger diameter) >= fast_kd: 0, the frozen
-! orders.
+! Fast preset (order -1; sec:fast, tab:fast): one order for the pair.  D: centroid
+! distance; L: larger tri_radius; lambda = 2 pi/|k| (k = 0: infinite).
+!   D < 4L: 6; D < max(10L, 2 lambda): 3; else 2.
+! far_degree and touch_order raise it (fast_far, fast_sharp).  |k| (larger diameter) >=
+! fast_kd: 0, the frozen orders.
 
-  pure integer function pm_fast_order(pt, ps, k, curl)
+  pure integer function pm_fast_order(pt, ps, k)
     implicit none
 
 ! Parameters
     real(dp), intent(in) :: pt(3, 3), ps(3, 3)
     complex(dp), value :: k
-    logical, value :: curl
 
 ! Local variables
-    real(dp) :: cs(3), d, l
-    integer :: i
+    real(dp) :: d, l
 
     pm_fast_order = 0
     if (abs(k)*max(tri_diam(pt), tri_diam(ps)).ge.fast_kd) return
-    cs = sum(ps, 2)/3
-    d = norm2(sum(pt, 2)/3 - cs)
-    l = 0
-    do i = 1, 3
-      l = max(l, norm2(ps(:, i) - cs))
-    end do
-    if (d.lt.2*l) then
-      pm_fast_order = merge(4, 3, curl)
-    else if (d.lt.4*l) then
-      pm_fast_order = 5
+    d = norm2(sum(pt, 2) - sum(ps, 2))/3
+    l = max(tri_radius(pt), tri_radius(ps))
+    if (d.lt.4*l) then
+      pm_fast_order = 6
     else if (d*abs(k).lt.max(10*l*abs(k), pi4)) then
       pm_fast_order = 3
     else
