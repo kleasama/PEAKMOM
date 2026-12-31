@@ -15,7 +15,7 @@ module pm_api
   use pm_shapes, only: pm_max_shapes
   use pm_compose, only: pm_max_bf, pm_family, pm_family_rwg, pm_family_tables, &
        pm_tangential, pm_tested_pair, pm_op_l, pm_op_nl, pm_op_k, pm_op_nk
-  use pm_orders, only: pm_opts, pm_fast_order, pm_pair_order_max, pm_point_order_max
+  use pm_orders, only: pm_opts, pm_pair_order_max, pm_point_order_max
   use pm_cmap, only: pm_cfamily, pm_cfamily_set, pm_cfamily_rotate
   use pm_curved, only: pm_ctested_pair, pm_cpotentials, pm_cpw, gap_min
 
@@ -100,8 +100,7 @@ contains
     call side(fam_t, nbf_t, vt, fkt, dft, dnxft, ft, st)
     if (st.eq.pm_status_ok) call side(fam_s, nbf_s, vs, fks, dfs, dnxfs, fs, st)
     o%order = max(order, 0)
-    if (order.eq.-1) o%order = pm_fast_order(vt, vs, cmplx(kre, kim, dp))
-    o%fast = order.eq.-1 .and. o%order.gt.0
+    o%fast = order.eq.-1
     if (st.eq.pm_status_ok) call pm_tested_pair(vt, vs, cmplx(kre, kim, dp), ft, fs, &
          ops, o, wl, wnl, wk, wnk, w4k, w4nk, st)
     peakmom_eval_tested_pair = st
