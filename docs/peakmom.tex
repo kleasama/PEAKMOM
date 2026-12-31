@@ -741,7 +741,7 @@ $g_a(m,d)=(2d+1)\int t^{k_a}(1-t)^{k_b}\ell_mP_d$ once per pair. Real $k$, $\chi
 \end{equation}
 $C$ likewise from $g_c$, with $-\ii\chi$ times the $A$ series folded in (\code{tch\_tu}). Else the moments $l_d$, in strips of 8 face points: for $|\chi|\ge4$ forward recurrence $l_{d+1}=l_{d-1}+(2d+1)\frac{2\ii}{\chi}l_d$ from the closed forms of $l_0$, $l_1$ (error $<10^{-11}$, $d\le8$); below, Miller backward recurrence, normalised by $l_0$ or $l_1$ (series for $|\chi|<\tfrac12$). For $k=0$ a $(p+2)$-point Gauss rule in $t$ is exact.
 \paragraph{Face rules.}
-Each level uses panels and sinh maps (Section~\ref{sec:quad}): Gauss--Legendre of the base order $n$ (Chapter~\ref{ch:orders}; $\max(2,n-2)$ on a middle level). If the image of the face comes within half its size of the origin, the inner level uses the sinh map $v=c+h\sinh\sigma$ about the closest-approach parameter $c$, with $h$ the distance over the growth rate; panels of 2.3 in $\sigma$, at most 6 (longer if the range is above 13.8). A panel adds $\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$ points for the phase, $n_j=\min(16,\lceil\tfrac12|k|d_{max}\rceil)$. The two outer levels have one such map for each near branch point $c\pm\ii h$ of the integrand of the level below: each end of the inner ray, and the line of the ray where the foot of the origin is on the ray (\code{add\_point}, \code{add\_line}, \code{add\_turn}). A branch point farther than half the interval, or nearer to a kept one than its own distance, gets no map; the cuts are midway between the centres (\code{level\_rule}). The result is scaled by $(2A)(2A')$ ($|e|\,2A'$ for $B$).
+Each level uses panels and sinh maps (Section~\ref{sec:quad}): Gauss--Legendre of the base order $n$ (Chapter~\ref{ch:orders}; $\max(2,n-2)$ on a middle level, but 8 for $n=8$). If the image of the face comes within half its size of the origin, the inner level uses the sinh map $v=c+h\sinh\sigma$ about the closest-approach parameter $c$, with $h$ the distance over the growth rate; panels of 2.3 in $\sigma$, at most 6 (longer if the range is above 13.8). A panel adds $\min(n_j,\lceil0.4|k|\Delta v-1\rceil)$ points for the phase, $n_j=\min(16,\lceil\tfrac12|k|d_{max}\rceil)$. The two outer levels have one such map for each near branch point $c\pm\ii h$ of the integrand of the level below: each end of the inner ray, and the line of the ray where the foot of the origin is on the ray (\code{add\_point}, \code{add\_line}, \code{add\_turn}). A branch point farther than half the interval, or nearer to a kept one than its own distance, gets no map; the cuts are midway between the centres (\code{level\_rule}). The result is scaled by $(2A)(2A')$ ($|e|\,2A'$ for $B$).
 \paragraph{Shapes.}
 On a face, $c_\alpha$ is linear in $o$, and $c_\beta$ is linear in $v$ and in $x=v\vartheta$ (common vertex) or $x=o$ (two faces of a common edge). So the shapes are polynomials of degree $p$, and the face levels need only the moments of the kernel $G_m$ (radial integral, node $m$, weight included):
 \begin{equation}
@@ -990,7 +990,9 @@ near edge; near triangle, $r<0.01$ & base order $n$ & 12 ($p=2$: 14, $p=3$: 16)\
 point & Gauss points of \code{pm\_point\_eval} & 10\\
 touching, $T=T'$ & base order $n$ & 8 ($p=3$: 10)\\
 touching, common edge & $n$ & 16\\
+the same, low and well shaped & $n$ & 12 ($p=2$, 3: 14)\\
 touching, common vertex & $n$ & 10 ($p=2$: 12, $p=3$: 14)\\
+the same, low and well shaped & $n$ & 8 ($p=2$: 12, $p=3$: 14)\\
 plane wave & Gauss points per direction & $n-2$, Eq.~\eqref{eq:npw}\\
 \bottomrule
 \end{tabular}
@@ -998,7 +1000,7 @@ plane wave & Gauss points per direction & $n-2$, Eq.~\eqref{eq:npw}\\
 \begin{equation}\label{eq:npw}
 n=\lceil\min(65,\,4.75+0.26\kappa_d+0.7(64\kappa_d)^{1/3})\rceil,\qquad\kappa_d=|k|\diam T'.
 \end{equation}
-Near edge, $p=2$, $\kappa_d>8$: 12. Common edge, $p=2$ and 3, $\kappa_d>16$: 20. Common vertex, sharp pair (\code{sharp\_vertex}): $+4$. Sharp: a triangle with height $<0.29\,\diam$, or an angle $<29.5^\circ$ at the common vertex between the sides of $T$ and $T'$, or between a side and the other triangle. Plane wave: $n>64$ ($\kappa_d>168$) gives status 2. Flat triangles use $n-2$ points (error to $7\cdot10^{-11}$, $p=1$ to 3); the curved rule starts from $n$ (Table~\ref{tab:cv-nord}).
+Near edge, $p=2$, $\kappa_d>8$: 12. Common edge, $p=2$ and 3, $\kappa_d>16$: 20. Low and well shaped: $\kappa_d\le1$, both heights $\ge0.49\,\diam$ and, for a common vertex, angle $\ge43.9^\circ$. Common vertex, sharp pair: $+4$. Sharp: a triangle with height $<0.29\,\diam$, or angle $<29.5^\circ$. Height: the least one of the triangle (\code{rel\_height}). Angle: the least one at the common vertex between the sides of $T$ and $T'$, or between a side and the other triangle (\code{vertex\_cos}). Plane wave: $n>64$ ($\kappa_d>168$) gives status 2. Flat triangles use $n-2$ points (error to $7\cdot10^{-11}$, $p=1$ to 3); the curved rule starts from $n$ (Table~\ref{tab:cv-nord}).
 \begin{table}[H]
 \centering
 \caption{Degrees by $\kappa_d$ band.}\label{tab:band}
@@ -2795,7 +2797,7 @@ $|k|R=3\cdot10^8$ against the far field.\\
 \code{identity} & $k=0$ closed forms (Gauss law, Green representation), plane-wave moments against a
 product rule, identity terms against the RWG Gram matrix.\\
 \code{convergence} & Order $p-1$ from order $p$, static limit, loss and gain, default against order 32,
-forced order of a pair and a point, caller tables; worst pairs of a search: lossy far, sharp vertex, edge at high $\kappa_d$.\\
+forced order of a pair and a point, caller tables; worst pairs of a search: lossy far, sharp vertex, edge at high $\kappa_d$, touching at low $\kappa_d$; limits of the touching orders.\\
 \code{extremes} & Thin triangles, degeneracy limit, parallel copy, $|k|\diam$ to $9.9\cdot10^7$,
 small lossy $k$.\\
 \code{rules} & Compile-time rules: exactness, interior nodes, touching tables against their
