@@ -243,8 +243,8 @@ contains
 
 
 !=========================================================================================
-! Common-vertex pairs from the same search, one per sharp limit of touch_order: thin (height /
-! diameter 0.05), 10 deg from side to side, 13 deg from side to face.
+! Common-vertex pairs from the same search, one per sharp limit of touch_order: thin
+! (height / diameter 0.05), 10 deg from side to side, 13 deg from side to face.
 
   subroutine vertex_sharp()
     implicit none
@@ -351,7 +351,8 @@ contains
 
 
 !=========================================================================================
-! T of touch_limits turned about its right angle: gap deg from its first side to the y axis.
+! T of touch_limits turned about its right angle: gap deg from its first side to the y
+! axis.
 
   pure function turned(gap) result(s)
     implicit none
