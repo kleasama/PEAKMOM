@@ -12,6 +12,7 @@ program test_convergence
   use pm_kinds, only: dp, pi4
 ! Interfaces
   use pm_geom, only: cross3, tri_normal, tri_diam
+  use pm_orders, only: pm_opts, touch_order
   use pm_pw, only: pm_pw_order
   use pm_quadrature, only: pm_tri_rule, pm_tri_max_points
   use pm_moments, only: pm_mom_point, pm_mom_pw
@@ -62,6 +63,9 @@ contains
       call vertex_sharp()
     case ('edge_high')
       call edge_high()
+    case ('touch_low')
+      call touch_low()
+      call touch_limits()
     case ('forced_order')
       call forced_degree()
       call forced_order()
@@ -239,8 +243,8 @@ contains
 
 
 !=========================================================================================
-! Common-vertex pairs from the same search, one per limit of sharp_vertex: thin (height /
-! diameter 0.05), 10 deg from side to side, 13 deg from side to face.
+! Common-vertex pairs from the same search, one per sharp limit of touch_order: thin
+! (height / diameter 0.05), 10 deg from side to side, 13 deg from side to face.
 
   subroutine vertex_sharp()
     implicit none
@@ -294,6 +298,101 @@ contains
 ! Finished
     return
   end subroutine edge_high
+
+
+!=========================================================================================
+! Worst common edge and common vertex pairs of the search in the first kd band, where
+! well-shaped pairs take lower orders.
+
+  subroutine touch_low()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: v(9, 2, 2) = reshape([ &
+         0.0_dp, 0.0_dp, 0.0_dp, 0.2335_dp, 0.4585_dp, 0.4368_dp, 0.3479_dp, 0.4937_dp, &
+         -0.5792_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.2335_dp, 0.4585_dp, 0.4368_dp, &
+         0.4923_dp, 0.6771_dp, -0.7081_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.2663_dp, &
+         0.2863_dp, -0.1046_dp, 0.5463_dp, -0.085_dp, 0.3969_dp, 0.5463_dp, -0.085_dp, &
+         0.3969_dp, 0.7847_dp, 0.0109_dp, 0.0026_dp, 0.3763_dp, -0.5193_dp, &
+         0.1582_dp], [9, 2, 2])
+
+    call searched('well-shaped touching pair, |k| diam <= 1', v, &
+         [(0.618_dp, 0.532_dp), (0.432_dp, 1.389_dp)])
+
+! Finished
+    return
+  end subroutine touch_low
+
+
+!=========================================================================================
+! Orders of touch_order at p = 1, 2, 3 on each side of its limits.  T: right isosceles
+! triangle (height / diameter 0.5) on the x and y axes; partners in its plane.
+
+  subroutine touch_limits()
+    implicit none
+
+! Local variables
+    real(dp), parameter :: t(3, 3) = reshape([0, 0, 0, 1, 0, 0, 0, 1, 0], [3, 3])
+    real(dp), parameter :: e(3, 3) = reshape([0, 0, 0, 1, 0, 0, 0, -1, 0], [3, 3])
+    real(dp), parameter :: slim(3) = [0.5_dp, -0.45_dp, 0.0_dp]
+
+    call expect('edge, |k| diam 1', t, e, 1.0_dp, [12, 14, 14])
+    call expect('edge, |k| diam 1.01', t, e, 1.01_dp, [16, 16, 16])
+    call expect('edge, height 0.45', t, reshape([e(:, 1:2), slim], [3, 3]), 1.0_dp, &
+         [16, 16, 16])
+    call expect('vertex 45 deg, |k| diam 1', t, turned(45), 1.0_dp, [8, 12, 14])
+    call expect('vertex 45 deg, |k| diam 1.01', t, turned(45), 1.01_dp, [10, 12, 14])
+    call expect('vertex 40 deg', t, turned(40), 1.0_dp, [10, 12, 14])
+    call expect('vertex 25 deg', t, turned(25), 1.0_dp, [14, 16, 18])
+
+! Finished
+    return
+  end subroutine touch_limits
+
+
+!=========================================================================================
+! T of touch_limits turned about its right angle: gap deg from its first side to the y
+! axis.
+
+  pure function turned(gap) result(s)
+    implicit none
+
+! Parameters
+    integer, value :: gap
+    real(dp) :: s(3, 3)
+
+! Local variables
+    real(dp) :: a
+
+    a = (90 + gap)*pi4/720
+    s = reshape([0.0_dp, 0.0_dp, 0.0_dp, cos(a), sin(a), 0.0_dp, -sin(a), cos(a), &
+         0.0_dp], [3, 3])
+
+! Finished
+    return
+  end function turned
+
+
+!=========================================================================================
+! Checks the default touch_order of t, s at |k| diam kd for p = 1, 2, 3.
+
+  subroutine expect(what, t, s, kd, n)
+    implicit none
+
+! Parameters
+    character(len=*), intent(in) :: what
+    real(dp), intent(in) :: t(3, 3), s(3, 3), kd
+    integer, intent(in) :: n(3)
+
+! Local variables
+    integer :: p
+
+    call check(all([(touch_order(pm_opts(), t, s, p, kd), p = 1, 3)].eq.n), &
+         'touching order: '//what)
+
+! Finished
+    return
+  end subroutine expect
 
 
 !=========================================================================================
